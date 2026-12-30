@@ -1,0 +1,325 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "模型训练 · 管理看板",
+  "subtitle": "面向企业与个人训练专属决策模型的交付 Pack：通过全局、可版本化的模型训练 Ability 编排训练数据谱系、就绪门禁、打包、外部训练作业、冻结评估、晋升门禁与 adapter 回滚消费；Pack 提供流程技能、管理看板、training-loop/training-memory/training-ontology 三个 Toolkit、永忆记忆配方与版本化领域本体，不复制训练内核。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 4,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 0,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 2,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 13,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-capabilities",
+          "type": "metric",
+          "title": "能力项",
+          "static": true,
+          "value": 4,
+          "hint": "capabilities",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-abilities",
+          "type": "metric",
+          "title": "全局 Ability",
+          "static": true,
+          "value": 10,
+          "hint": "abilityRefs",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-abilities",
+          "type": "table",
+          "title": "全局 Ability",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "model-training-adapter-consumption",
+              "kind": "model-training-adapter-consumption",
+              "detail": "^1.0.0"
+            },
+            {
+              "name": "model-training-adapter-registry",
+              "kind": "model-training-adapter-registry",
+              "detail": "^1.0.0"
+            },
+            {
+              "name": "model-training-data-export",
+              "kind": "model-training-data-export",
+              "detail": "^1.0.0"
+            },
+            {
+              "name": "model-training-eval-gate",
+              "kind": "model-training-eval-gate",
+              "detail": "^1.0.0"
+            },
+            {
+              "name": "model-training-eval-report",
+              "kind": "model-training-eval-report",
+              "detail": "^1.0.0"
+            },
+            {
+              "name": "model-training-eval-set",
+              "kind": "model-training-eval-set",
+              "detail": "^1.0.0"
+            },
+            {
+              "name": "model-training-job",
+              "kind": "model-training-job",
+              "detail": "^1.0.0"
+            },
+            {
+              "name": "model-training-lineage",
+              "kind": "model-training-lineage",
+              "detail": "^1.0.0"
+            },
+            {
+              "name": "model-training-loop-api",
+              "kind": "model-training-loop-api",
+              "detail": "^1.0.0"
+            },
+            {
+              "name": "model-training-package",
+              "kind": "model-training-package",
+              "detail": "^1.0.0"
+            }
+          ]
+        },
+        {
+          "id": "table-skills",
+          "type": "table",
+          "title": "技能",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "model-training-workflow",
+              "kind": "",
+              "detail": "模型训练端到端编排：数据谱系与导出 → 打包 → 外部 trainer → 冻结评估与门禁 → adapter 消费与回滚。"
+            },
+            {
+              "name": "model-training-admin",
+              "kind": "",
+              "detail": "模型训练 Pack 安装后自检、Toolkit/记忆/本体核对、Ability 挂载排查与门禁/运行时故障定位。"
+            },
+            {
+              "name": "model-training-memory",
+              "kind": "",
+              "detail": "模型训练专属记忆方案：五类有类型记忆（运行/裁决/证据/偏好/产物索引）在永忆上的页键、读写与护栏。"
+            },
+            {
+              "name": "model-training-ontology",
+              "kind": "",
+              "detail": "模型训练本体：8 类实体、11 类关系、10 类事件与 validate_event 事件契约，以及产物校验工具用法。"
+            }
+          ]
+        },
+        {
+          "id": "table-mcp",
+          "type": "table",
+          "title": "MCP 服务",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "fd-memory",
+              "kind": "8 tools",
+              "detail": "永忆：按模型训练记忆配方读写运行、裁决、证据、偏好与 adapter 索引。"
+            },
+            {
+              "name": "model-training",
+              "kind": "5 tools",
+              "detail": "模型训练工具集：外部 bench_obs 闭环 CLI、领域本体与记忆配方只读工具。"
+            }
+          ]
+        },
+        {
+          "id": "table-entries",
+          "type": "table",
+          "title": "能力与入口",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "model-training-workflow",
+              "kind": "model-training-workflow",
+              "detail": "模型训练端到端闭环编排与护栏"
+            },
+            {
+              "name": "model-training-admin",
+              "kind": "model-training-admin",
+              "detail": "模型训练 Pack 自检与故障定位"
+            },
+            {
+              "name": "model-training-memory",
+              "kind": "model-training-memory",
+              "detail": "模型训练专属记忆配方与读写护栏"
+            },
+            {
+              "name": "model-training-ontology",
+              "kind": "model-training-ontology",
+              "detail": "模型训练领域本体与产物/事件校验"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "guide",
+      "title": "使用指引",
+      "widgets": [
+        {
+          "id": "guide-steps",
+          "type": "text",
+          "title": "步骤",
+          "static": true,
+          "span": {
+            "col": 3
+          },
+          "text": "1. 确认 Ability、Toolkit、记忆与本体\n2. 走完训练闭环并校验产物\n3. 评估、晋升、消费与复盘"
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "title": "说明",
+      "widgets": [
+        {
+          "id": "notes",
+          "type": "text",
+          "title": "说明",
+          "static": true,
+          "span": {
+            "col": 3
+          },
+          "text": "真实 GPU QLoRA/SFT、真实权重加载与外部评估器属于外部资源边界；model_training_cli 只是外部 bench_obs.py 的显式包装，未配置 MODEL_TRAINING_CLI 或依赖缺失时报错，不假装执行。fixture 只验证契约，不冒充真实训练结论。本体为 Pack 内版本化资产 model-training-ontology/1（平台暂无通用 manifest.ontology 字段），通过 MCP 工具提供查询与校验；记忆通过永忆 fd-memory 与 model-training-memory-recipe/1 落地，只存摘要与证据，不存原始样本或权重。不自动修复泄漏、不自动重切 split、不改训练行或评估样本来通过门禁。缺失观测与缺失标签保持 null/unavailable，不估算、不补 0。晋升、回滚与训练执行只走显式 CLI 与门禁；只读闭环 API 不成为第二套控制面。"
+        }
+      ]
+    }
+  ]
+}

@@ -202,9 +202,21 @@ export function Workbench({
 
     switch (widget.type) {
       case "metric": {
+        // 静态值（`static: true` + `value`）用于由生成器从 manifest 直接算出的只读计数（pack-overview）：
+        // 它不绑定 ability，宿主也没有 data 可注入；没有静态值时仍显示 "—"，绝不伪装成 0。
+        const staticMetric =
+          widget.static === true && (widget as { value?: unknown }).value !== undefined
+            ? {
+                label: widget.title ?? widget.id,
+                value: (widget as { value?: unknown }).value as ReactNode,
+                ...((widget as { hint?: ReactNode }).hint !== undefined ? { hint: (widget as { hint?: ReactNode }).hint } : {}),
+              }
+            : null;
         const metric = isObj(widgetData)
           ? { ...(widgetData as Record<string, unknown>), label: (widgetData as { label?: ReactNode }).label ?? widget.title ?? widget.id }
-          : { label: widget.title ?? widget.id, value: widgetData ?? "—" };
+          : widgetData !== undefined
+            ? { label: widget.title ?? widget.id, value: widgetData as ReactNode }
+            : staticMetric ?? { label: widget.title ?? widget.id, value: "—" };
         return (
           <div data-workbench-widget={widget.id} data-widget-type="metric">
             <KPIRow metrics={[metric as never]} columns={1} />

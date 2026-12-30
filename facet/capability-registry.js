@@ -164,6 +164,7 @@ export function normalizeInstalledPacks(rawPacks) {
       return {
         id,
         legacy: decl.legacy === true,
+        spec: workbenchSpecFromSection(section),
         title,
         description: `${packName} · v${row?.version ?? m.version ?? "—"}`,
         href,
@@ -433,6 +434,29 @@ function toolkitServerSummary(servers) {
     const allowTools = typeof s === "string" ? null : cleanTools(s?.allowTools);
     return { registryName, allowTools };
   });
+}
+
+/**
+ * A pack dashboard declaration carries its workbench-spec/1 inside `files`
+ * (`web/spec.json`, or `spec.json`), the same bytes the generator writes to
+ * disk — the manifest is the only install channel (`pack-dashboard-spec.js`).
+ * Returns the parsed spec only when it is a plain object with a schema; an
+ * unparsable or missing file is `undefined` (entry stays legacy, never invents
+ * a spec).
+ */
+function workbenchSpecFromSection(section) {
+  if (!isObj(section)) return undefined;
+  if (isObj(section.spec)) return section.spec;
+  const files = isObj(section.files) ? section.files : null;
+  if (!files) return undefined;
+  const raw = files["web/spec.json"] ?? files["spec.json"];
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    return isObj(parsed) && typeof parsed.schema === "string" ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function buildCapabilityRegistry({

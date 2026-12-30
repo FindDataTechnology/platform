@@ -1,0 +1,129 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "领域 MCP 声明 · 投研与商业 · 管理看板",
+  "subtitle": "投研与商业分析领域技能依赖的 MCP 声明：报告检索、DaaS、发现数据商业检索与 OpenData 4 个服务器，按官方柏讯套件的 allowTools 收窄到技能必需工具。 只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 0,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 0,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 4,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 47,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-mcp",
+          "type": "table",
+          "title": "MCP 服务",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "fd-cn-report",
+              "kind": "17 tools",
+              "detail": "A股/债券/宏观报告检索与财务报表抽取：17 个报告、指标、公司与部委统计工具。"
+            },
+            {
+              "name": "fd-daas-mcp",
+              "kind": "6 tools",
+              "detail": "DaaS 指标与实体检索：实体/指标查询、搜索与运行 6 个只读工具。"
+            },
+            {
+              "name": "fd-find-data-business-mcp",
+              "kind": "16 tools",
+              "detail": "发现数据商业检索面：企业/区域/年鉴/图谱/法规等查询工具。"
+            },
+            {
+              "name": "fd-open-data-mcp",
+              "kind": "8 tools",
+              "detail": "OpenData 开放数据：实体解析、指标序列、覆盖报告与概念 8 个工具。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "title": "说明",
+      "widgets": [
+        {
+          "id": "notes",
+          "type": "text",
+          "title": "说明",
+          "static": true,
+          "span": {
+            "col": 3
+          },
+          "text": "声明来源为远程市场官方领域包（柏讯 · 投研三镜头、柏讯 · 个股投研套件、柏讯 · 宏观研究套件、柏讯 · 估值套件、生意体检 · 零售信号包）与对象技能目录 objects/skills-catalog.json；由 FACET 启动时作为内置声明包刷新。"
+        }
+      ]
+    }
+  ]
+}

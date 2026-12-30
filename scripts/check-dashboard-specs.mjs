@@ -12,18 +12,41 @@
 //
 // Wired to `npm run check:dashboards`.
 
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { BUILTIN_DASHBOARDS } from "../facet/dashboard-catalog.js";
 import { buildCapabilityRegistry } from "../facet/capability-registry.js";
 import { dashboardSpecReport } from "../lib/dashboard-spec.js";
 
 const strict = process.argv.includes("--strict");
 
-// Platform layer declarations come from the registry's own defaults: omitting the
-// argument keeps the baseline honest (builtins + every layer board, pack boards
-// need an installed-pack store and are counted by the route, not here).
+// Platform layer declarations come from the registry's own defaults. Pack boards
+// are read straight from the repo's `packs/*/manifest.json` (the same declarations
+// the boot bootstrap installs), so a generated spec is checked here before it can
+// ship; a pack board without `web/spec.json` keeps counting as legacy.
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const packsDir = path.join(REPO_ROOT, "packs");
+const packs = fs.existsSync(packsDir)
+  ? fs
+      .readdirSync(packsDir)
+      .sort()
+      .map((packId) => {
+        const manifestPath = path.join(packsDir, packId, "manifest.json");
+        if (!fs.existsSync(manifestPath)) return null;
+        try {
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+          return { packId, name: manifest.name ?? packId, manifest };
+        } catch {
+          return { packId, name: packId, manifest: {} };
+        }
+      })
+      .filter(Boolean)
+  : [];
+
 const registry = buildCapabilityRegistry({
   builtins: BUILTIN_DASHBOARDS,
-  packs: [],
+  packs,
 });
 
 const entryReport = dashboardSpecReport(registry.capabilities.dashboards);
@@ -38,7 +61,7 @@ const bySource = registry.capabilities.dashboards.reduce((acc, entry) => {
   return acc;
 }, {});
 console.log(
-  `  entries ${entryReport.total} — spec ${entryReport.spec} / href ${entryReport.href} (invalid ${entryReport.invalid})`,
+  `  entries ${entryReport.total} — spec ${entryReport.spec} (workbench ${entryReport.workbench} / surface ${entryReport.surface}) / href ${entryReport.href} (invalid ${entryReport.invalid})`,
 );
 console.log(`  by source: ${Object.entries(bySource).map(([k, v]) => `${k}=${v}`).join(" ")}`);
 if (entryReport.legacyKeys.length > 0) {

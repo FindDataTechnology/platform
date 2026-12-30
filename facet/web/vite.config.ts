@@ -72,6 +72,9 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     sourcemap: false,
+    // surface budget (scripts/check-surface-budget.mjs) measures the entry graph
+    // from the vite manifest instead of summing every chunk.
+    manifest: true,
   },
   server: {
     port: 5174,

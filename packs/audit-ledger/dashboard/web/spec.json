@@ -1,0 +1,140 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "audit-ledger · 管理看板",
+  "subtitle": "首个真实 facet 插件（openspec: audit-ledger-plugin）。把插件宿主的装/卸/启停事件落到插件自己的 JSONL 台账，GET /audit/events 读回；GET /audit/ping 是存活探针。装即多一面、卸即摘面，核心零改动。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 1,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 0,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 0,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 0,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-plugin",
+          "type": "metric",
+          "title": "插件",
+          "static": true,
+          "value": 1,
+          "hint": "facetPlugin",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-skills",
+          "type": "table",
+          "title": "技能",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "audit-ledger",
+              "kind": "",
+              "detail": "读本插件自己的审计台账（GET /audit/events）：宿主每次 add/enable/disable/remove 都有一行，含时间、动作、插件 id、声明哈希与操作者。当用户问装了谁/卸了谁/声明变没变时使用。"
+            }
+          ]
+        },
+        {
+          "id": "table-entries",
+          "type": "table",
+          "title": "能力与入口",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "audit",
+              "kind": "audit",
+              "detail": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

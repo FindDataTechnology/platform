@@ -1,0 +1,224 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "fd-pages 站点发布 · 管理看板",
+  "subtitle": "站点发布与分享交付包：通过全局、可版本化的 site-publishing Ability 编排 fd-pages 的发布、版本管理、受控分享、部署令牌与 Git 自动化部署、自定义域名和站点级备份恢复。Pack 只携带工作流、排障护栏与管理看板，不复制 fd-pages 内核，也不把对象存储、CDN、多副本、WAF 等云厂商基础设施包装成能力。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 2,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 0,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 0,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 0,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-capabilities",
+          "type": "metric",
+          "title": "能力项",
+          "static": true,
+          "value": 2,
+          "hint": "capabilities",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-abilities",
+          "type": "metric",
+          "title": "全局 Ability",
+          "static": true,
+          "value": 1,
+          "hint": "abilityRefs",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-abilities",
+          "type": "table",
+          "title": "全局 Ability",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "site-publishing",
+              "kind": "site-publishing",
+              "detail": "^1.0.0"
+            }
+          ]
+        },
+        {
+          "id": "table-skills",
+          "type": "table",
+          "title": "技能",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "fd-pages-publishing-workflow",
+              "kind": "",
+              "detail": "fd-pages 站点发布、受控分享、部署令牌、自定义域名与备份恢复的端到端工作流与护栏。"
+            },
+            {
+              "name": "fd-pages-publishing-admin",
+              "kind": "",
+              "detail": "站点发布 Pack 安装自检、Ability 挂载排查、连接与告警/备份运维口径定位。"
+            }
+          ]
+        },
+        {
+          "id": "table-entries",
+          "type": "table",
+          "title": "能力与入口",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "fd-pages-publishing-workflow",
+              "kind": "fd-pages-publishing-workflow",
+              "detail": "静态站点发布、分享与自动化部署编排"
+            },
+            {
+              "name": "fd-pages-publishing-admin",
+              "kind": "fd-pages-publishing-admin",
+              "detail": "站点发布 Pack 自检与故障定位"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "guide",
+      "title": "使用指引",
+      "widgets": [
+        {
+          "id": "guide-steps",
+          "type": "text",
+          "title": "步骤",
+          "static": true,
+          "span": {
+            "col": 3
+          },
+          "text": "1. 确认 Ability 与凭据\n2. 发布并生成交付入口\n3. 绑定域名与验收"
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "title": "说明",
+      "widgets": [
+        {
+          "id": "notes",
+          "type": "text",
+          "title": "说明",
+          "static": true,
+          "span": {
+            "col": 3
+          },
+          "text": "site-publishing 只封装 fd-pages 应用层控制面：发布、版本、分享、部署令牌、域名管理与站点级备份恢复；对象存储、CDN、多副本 HA、WAF/DDoS 与公网证书签发等云厂商基础设施不作为 Ability 或 Pack 交付项。对外公开、下载、索引、删除、撤销与暂停等动作需用户明确意图；不能用本地仓库状态代替线上实测。"
+        }
+      ]
+    }
+  ]
+}

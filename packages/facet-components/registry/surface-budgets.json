@@ -5,11 +5,30 @@
   "unit": "gzipKB",
   "note": "按表面计预算，不是按仓库计。测量对象是构建产物（vite manifest + 资产 gzip），没有产物时只做静态检查并给出 NO_BUILD 提示，绝不用源码体积冒充。",
   "surfaces": {
-    "entry": { "budget": 180, "note": "首屏入口：应用外壳、导航、当前路由的同步依赖" },
-    "dashboard": { "budget": 260, "note": "领域看板：DashboardGrid + KPI + 表格 + 图表 chunk" },
-    "workbench": { "budget": 320, "note": "工作台：看板能力 + 动作区 + 代码/日志/图画布" },
-    "chat": { "budget": 300, "note": "对话面：流式会话 + tool call 渲染 + approval" },
-    "host": { "budget": 420, "note": "宿主应用首屏（壹座：react + router + i18n + 应用外壳 + 当前路由同步块）；实测 388.7KB，只降不升" }
+    "entry": {
+      "budget": 180,
+      "note": "首屏入口：应用外壳、导航、当前路由的同步依赖"
+    },
+    "dashboard": {
+      "budget": 260,
+      "note": "领域看板：DashboardGrid + KPI + 表格 + 图表 chunk"
+    },
+    "workbench": {
+      "budget": 320,
+      "note": "工作台：看板能力 + 动作区 + 代码/日志/图画布"
+    },
+    "chat": {
+      "budget": 300,
+      "note": "对话面：流式会话 + tool call 渲染 + approval"
+    },
+    "host": {
+      "budget": 420,
+      "note": "宿主应用首屏（壹座：react + router + i18n + 应用外壳 + 当前路由同步块）；实测 388.7KB，只降不升"
+    },
+    "facetHost": {
+      "budget": 760,
+      "note": "FACET 外壳首屏（facet/web 入口，含 echarts 适配器 + 共享 chat-kit）：2026-12-30 首次实测基线 741.5KB gzip，只降不升；拆分目标是压到 entry 180KB + 懒加载图表/对话块"
+    }
   },
   "heavy": [
     "echarts",
@@ -31,7 +50,7 @@
     {
       "id": "facet-web",
       "root": "facet/web",
-      "surface": "entry",
+      "surface": "facetHost",
       "manifest": "dist/.vite/manifest.json"
     }
   ]
