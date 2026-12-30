@@ -783,6 +783,93 @@ const CHECKS = {
     // /metrics=200 且 Prometheus 文本暴露 lease/queue 计数。
     return runDeployConvergenceScenario("A2");
   },
+  "us-wxr-controller-ha.A1": () => {
+    // 真跑真实 PostgreSQL advisory lock + 两个真实 `facet fleet up` 副本进程：
+    // 同时启动只有唯一 leader（leader=replica-a，standby=replica-b 不驱动任何 goal）。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "fleet controller HA", "--test-reporter=tap", "test/fleet-controller-ha.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 180_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`controller-ha A1 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`controller-ha A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：两个 controller 副本同时启动只有一个 leader、另一个 standby 待命（A1）";
+  },
+  "us-wxr-controller-ha.A2": () => {
+    // 真跑：kill -9 正在执行 ACP turn 的 leader 后，standby 在 30s 内接管
+    // （实测 takeoverMs 远小于 30s），同一 round 的 work 只执行一次（acpPrompts=1、rounds=1）。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "fleet controller HA", "--test-reporter=tap", "test/fleet-controller-ha.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 180_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`controller-ha A2 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`controller-ha A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：kill -9 leader 后 30s 内 standby 接管且该轮 work 不被执行两次（A2）";
+  },
+  "us-wxr-tenant-fairness.A1": () => {
+    // 真跑 ChildManager 槽位准入：租户 A 打满自身配额进入排队，B/C 仍立即获得槽位并完成。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/tenant-fairness.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-fairness A1 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-fairness A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：租户 A 配额满排队时 B/C 仍获槽并完成（A1）";
+  },
+  "us-wxr-tenant-fairness.A2": () => {
+    // 真跑：部署声明 tenant_quota 生效（max_concurrent/weight），非法声明以结构化原因拒绝。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/tenant-fairness.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-fairness A2 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-fairness A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：tenant_quota 声明生效且非法声明被结构化拒绝（A2）";
+  },
+  "us-wxr-lease-semantics.A1": () => {
+    // 真跑 execution-lease：serving 租约心跳停超时 → 回收为 expired 且 attempt+1，
+    // 同 runner 其他租约不受影响（2 条 A1 用例）。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/execution-lease.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass [1-9]/.test(out) || !/# fail 0/.test(out)) fail(`lease-semantics A1 未产出 pass≥1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`lease-semantics A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：心跳停超时回收为 expired+attempt+1，其他租约不受影响（A1）";
+  },
+  "us-wxr-lease-semantics.A2": () => {
+    // 真跑 execution-lease：同一 lease_id+attempt 重复/并发投递不二次执行，返回既有终态（4 条 A2 用例）。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/execution-lease.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass [1-9]/.test(out) || !/# fail 0/.test(out)) fail(`lease-semantics A2 未产出 pass≥1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`lease-semantics A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：同 lease_id+attempt 重复投递不二次执行并返回既有终态（A2）";
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
