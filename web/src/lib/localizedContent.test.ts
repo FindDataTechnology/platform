@@ -18,6 +18,22 @@ test("pickLocalizedText resolves locale -> primary -> en -> legacy -> zh", () =>
     "pt-br": { label: "Português" },
   };
   assert.equal(pickLocalizedText({ base: "中文", i18n, locale: "zh-CN", field: "label" }), "中文");
+  assert.equal(
+    pickLocalizedText({ base: "English base", i18n: { "zh-cn": { label: "中文覆盖" } }, locale: "zh-CN", field: "label" }),
+    "中文覆盖",
+  );
+  assert.equal(
+    pickLocalizedText({ base: "English base", i18n: { "zh-CN": { label: "中文区域覆盖" } }, locale: "zh-CN", field: "label" }),
+    "中文区域覆盖",
+  );
+  assert.equal(
+    pickLocalizedText({ base: "English base", i18n: { "pt-BR": { label: "Português" } }, locale: "pt-br", field: "label" }),
+    "Português",
+  );
+  assert.equal(
+    pickLocalizedText({ base: "中文", i18n: { zh: { label: "中文统一覆盖" } }, locale: "zh-CN", field: "label" }),
+    "中文统一覆盖",
+  );
   assert.equal(pickLocalizedText({ base: "中文", i18n, locale: "ja-JP", field: "label" }), "日本語");
   assert.equal(pickLocalizedText({ base: "中文", i18n, locale: "pt-BR", field: "label" }), "Português");
   assert.equal(pickLocalizedText({ base: "中文", i18n, locale: "es", field: "label" }), "English");

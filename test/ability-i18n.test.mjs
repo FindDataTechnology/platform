@@ -21,21 +21,23 @@ const baseManifest = {
   skills: [{ name: "research", content: "检索指引" }],
 };
 
-test("validateAbilityManifest accepts BCP-47 i18n overlays and rejects Chinese keys / bad shapes", () => {
+test("validateAbilityManifest accepts any lower-case BCP-47 overlay (including zh) and rejects bad shapes", () => {
   const valid = {
     ...baseManifest,
     i18n: {
       en: { name: "Legal research", description: "Search statutes and verify force." },
       es: { name: "Investigación legal" },
       "pt-BR": { name: "Pesquisa jurídica" },
+      "zh-CN": { name: "法律检索（简体覆盖）" },
+      zh: { name: "法律检索（覆盖）" },
     },
   };
   assert.equal(validateAbilityManifest(valid).ok, true);
 
   const cases = [
     [{ i18n: {} }, "ABILITY_I18N_INVALID"],
-    [{ i18n: { zh: { name: "法律检索" } } }, "ABILITY_I18N_INVALID"],
-    [{ i18n: { "zh-CN": { name: "法律检索" } } }, "ABILITY_I18N_INVALID"],
+    [{ i18n: { zh: {} } }, "ABILITY_I18N_INVALID"],
+    [{ i18n: { "zh-CN": { name: "" } } }, "ABILITY_I18N_INVALID"],
     [{ i18n: { EN: { name: "Legal" } } }, "ABILITY_I18N_INVALID"],
     [{ i18n: { en: {} } }, "ABILITY_I18N_INVALID"],
     [{ i18n: { en: { label: "Legal" } } }, "ABILITY_I18N_INVALID"],
@@ -50,12 +52,33 @@ test("validateAbilityManifest accepts BCP-47 i18n overlays and rejects Chinese k
   }
 });
 
-test("pickAbilityLocalized falls back locale -> primary -> en -> legacy -> zh", () => {
+test("pickAbilityLocalized falls back locale -> primary -> en -> legacy -> base, with zh overlays supported", () => {
   const i18n = {
     en: { name: "Legal research", description: "English description" },
     "pt-br": { name: "Pesquisa jurídica", description: "Descrição" },
   };
   assert.equal(pickAbilityLocalized({ base: "法律检索", i18n, locale: "zh-CN", field: "name" }), "法律检索");
+  // An explicit zh-CN or zh overlay wins; an English-base ability can localize to Chinese.
+  assert.equal(
+    pickAbilityLocalized({ base: "Legal research", i18n: { "zh-cn": { name: "法律检索" } }, locale: "zh-CN", field: "name" }),
+    "法律检索",
+  );
+  assert.equal(
+    pickAbilityLocalized({ base: "Legal research", i18n: { "zh-CN": { name: "法律检索（大写区域）" } }, locale: "zh-CN", field: "name" }),
+    "法律检索（大写区域）",
+  );
+  assert.equal(
+    pickAbilityLocalized({ base: "Legal research", i18n: { "pt-BR": { name: "Pesquisa" } }, locale: "pt-br", field: "name" }),
+    "Pesquisa",
+  );
+  assert.equal(
+    pickAbilityLocalized({ base: "Legal research", i18n: { zh: { name: "法律检索" } }, locale: "zh-CN", field: "name" }),
+    "法律检索",
+  );
+  assert.equal(
+    pickAbilityLocalized({ base: "法律检索", i18n: { "zh-cn": { name: "法律检索（覆盖）" } }, locale: "zh-CN", field: "name" }),
+    "法律检索（覆盖）",
+  );
   assert.equal(pickAbilityLocalized({ base: "法律检索", i18n, locale: "pt-BR", field: "name" }), "Pesquisa jurídica");
   assert.equal(pickAbilityLocalized({ base: "法律检索", i18n, locale: "es", field: "name" }), "Legal research");
   assert.equal(pickAbilityLocalized({ base: "法律检索", legacyEn: "Legacy", i18n: null, locale: "es", field: "name" }), "Legacy");
@@ -85,6 +108,10 @@ test("projectAbilitySummaryForLocale projects versioned ability and keeps base f
   assert.equal(fr.description, "English");
   const zh = projectAbilitySummaryForLocale(ability, "zh-CN");
   assert.equal(zh.name, "法律检索");
+  const englishBase = { ...ability, name: "Legal research", i18n: { "zh-cn": { name: "法律检索", description: "中文" } } };
+  const zhOverlay = projectAbilitySummaryForLocale(englishBase, "zh-CN");
+  assert.equal(zhOverlay.name, "法律检索");
+  assert.equal(zhOverlay.description, "中文");
   assert.equal(ability.name, "法律检索");
   assert.equal(normalizeAbilityLocale(" zh-CN "), "zh-cn");
   assert.equal(normalizeAbilityLocale("bad locale"), null);
@@ -111,8 +138,8 @@ test("projectAbilityDisplayForLocale localizes static catalog entries and alias 
 
 test("normalizeAbilityFieldI18n accepts manifest keys and translates label aliases", () => {
   assert.deepEqual(
-    normalizeAbilityFieldI18n({ en: { name: "N", description: "D" }, zh: { label: "忽略" }, EN: { label: "x" } }),
-    { en: { label: "N", description: "D" } },
+    normalizeAbilityFieldI18n({ en: { name: "N", description: "D" }, zh: { label: "中文" }, "zh-cn": { name: "简体中文" }, EN: { label: "x" } }),
+    { en: { label: "N", description: "D" }, zh: { label: "中文" }, "zh-cn": { label: "简体中文" } },
   );
   assert.equal(normalizeAbilityFieldI18n({}), null);
   assert.equal(validateAbilityI18n({ en: { label: "ok" } }, { fields: ["label", "description"] }).length, 0);
