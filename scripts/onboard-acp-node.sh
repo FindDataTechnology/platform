@@ -35,7 +35,12 @@ PROJECT_ROOT="C:/facet/root"
 CLI_PATH="C:/Users/Administrator/AppData/Local/doubao_cli/app/current/doubao.exe" # // absolute-ok: Windows 目标机固定 CLI 路径（仅目标端使用）
 CAPABILITIES="windows,doubao-acp"
 TASK_NAME="facetwork"
-STORE="${FACET_WORK_STORE_URL:-postgres://fleetwork:eb85a4223981c373801533c889365abe18350698@100.64.0.2:5432/facet_work?schema=fleet}"
+# 工作台账连接串含凭据且指向内网主机，只能由环境变量给出（公开快照不得带默认值）。
+STORE="${FACET_WORK_STORE_URL:-}"
+if [ -z "$STORE" ]; then
+  echo "missing FACET_WORK_STORE_URL (postgres://<user>:<password>@<pg-host>:5432/facet_work?schema=fleet)" >&2
+  exit 2
+fi
 SPACE="${FACET_WORK_SPACE:-tide}"
 HB_MAX_AGE="${HB_MAX_AGE:-45}"
 WAIT_TICKS="${WAIT_TICKS:-12}"
