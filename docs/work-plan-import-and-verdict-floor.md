@@ -239,3 +239,71 @@ harness 没起来、额度墙、被取消、worker 中途死掉）的卡，`stat
 `card-a` 在 `_smoke/plan2-a.txt` 写成 `card-ws-a`，`card-b` 相对 `content` 根在 `_smoke/plan2-b.txt`
 写成 `card-ws-b`，分别 committed。被 reverify 卡取代的三张旧失败卡（ep02 / dom-cs / web-pages）
 已 `work cancel` 收口为 abandoned，台账 `content-ops` 的 `infraFailed` 归零。
+
+## 10. 计划的执行节律：`cadence` → 每张卡的定时/周期
+
+到第 9 节为止，计划能表达"谁先谁后"（`needs`）和"同时跑几个"（`budget.maxConcurrent` /
+worker `--slots`），但**不能表达"什么时候跑、跑几次"**：`planToRunCards` 把每张卡都写成
+`cadence: { at: 物化时刻 + 2s }` 的一次性卡。宣传视频那种"每天出三版"、运营那种"每小时巡检"
+根本没有入口，只能人手 declare。
+
+修法（不改内核语义，只把内核已有的三种节律接到计划上）：
+- `execution-plan/1` 顶层新增可选 `cadence`，`cards[].cadence` 可单卡覆盖：
+  - `{ at: "<ISO>" }` 一次性定时。指向过去的时间在**物化时**直接拒（`PLAN_CADENCE_AT_PAST`）——
+    一次性卡声明即过期等于永远不跑，这种"排了却没跑"必须当场报错而不是留个死行。
+  - `{ every: { number: 1..200, unit: "minute"|"hour"|"day"|"week" }, anchor? }` 周期。
+    `anchor` 省略时用物化时刻，不用作者手算启点。
+  - `{ cron: "<分 时 日 月 周>", tz: "<IANA>" }` 周期，5 字段、必须带时区。
+  - 共用可选 `maxRuns` / `missPolicy` / `toleranceMs`（与内核同一套规则）。
+- 校验直接调内核的 `parseCadence`：计划里能过的，`declare` 一定也能过，不会出现"计划校验通过、
+  物化到一半才炸"的半成品台账。存回的是可序列化形状，校验产物能再校验一遍。
+- 不写 `cadence` = 物化后 2s 一次性到期，旧计划行为完全不变。
+- 提示词多一行 `节律：…`，执行会话知道自己是"每 1 分钟"还是"每天 09:00"。
+- 周期 + 顺序可以叠：内核的依赖闸门对周期上游用 `lastRunState === "committed"` 判定
+  （上游 commit 后重新挂起也算满足），所以"每小时抓数 → 汇总"这种链每一轮都会重跑。
+
+### 10.1 线上实测（2026-12-31，`plan-cron-e2e-20261231`）
+
+一条 1 分钟周期 + 依赖链的计划，在真实 `facet_work`（schema `fleet`）与常驻 worker 上跑：
+
+- 物化后两张卡的 `card.cadence` 都是
+  `{"kind":"every","every":{"unit":"minute","number":1},"anchor":"…T20:59:38.684Z","stepMs":60000,"maxRuns":2,"missPolicy":"skip"}`，
+  `nextAt` 随每次结算推进（`20:59:38 → 21:00:38`）。
+- 第 1 轮 `poll` 撞 doubao「本月额度已用完」→ `predicate_failed` + `failureClass: quota_exhausted`，
+  但 `settlement.reason = "recurring_failed"`、`nextAt = +1min`：**环境失败不打断周期**，还留下
+  `missed{missed:2, policy:"skip"}` 的显式记录。
+- 第 2 轮 `poll` `committed`、`settlement.reason = "max_runs"`、`runs = 2`、`nextAt = null`：
+  `maxRuns` 不是"只写在文档里"，它在真实台账上跑满就停。
+- 下游 `digest`（`needs:["poll"]`）在上游 `lastRunState = committed` 之后被放行——周期上游
+  重新挂起也算满足依赖，所以"抓数 → 汇总"每轮都会跟着跑。
+
+## 11. 常驻 worker 的看门狗：一个卡死的 tick 不该等于一条 lane 静默停摆
+
+上面这套周期 / 并行能力全押在 `facet work up` 上，而它的循环是「上一个 tick 返回了才开下一个」。
+于是有一个比任何单点 bug 都更贵的死法：**某个 tick 永不返回**（harness 握手挂住、tool 端点不回包、
+store 卡住），进程既不退出也不再拾取任何卡；节点心跳照旧，`audit` 看到的是一条"有人服务"的 lane，
+实际上一条计划都跑不动。它连 SIGTERM 都吃不下——停机流程本身在等那个 in-flight tick。
+
+现场证据（2026-12-31 本机）：内容 lane 的 worker 在 20:59 之后不再写任何 tick 日志，一条 1 分钟节律的
+计划排在它后面干等 7 分钟；同时另有一个跑旧 release 的 worker 已经 `stopping/waitingForTick` 卡了
+1 小时 50 分，正常 SIGTERM 打不动，只能 `kill -9`。
+
+修法（`facet work up` 层，不碰内核语义）：
+- 每个 tick 武装一个看门狗 `startTickWatchdog({ tickTimeoutMs, trigger, pid, log, exit })`；tick 正常
+  返回就 `cancel()`，超时则写一行 `{"event":"tick_timeout","timeoutMs":…,"message":"tick 超过 … ms 未返回…"}`
+  并以 **1** 退出——交给 supervisor（launchd）重启。同步写 stdout，保证这行不会被 `process.exit` 截断。
+- 为什么不自己重试：卡死的执行器往往连 stop 都不响应，进程内"再开一个 tick"只会把同一条 lane 上
+  两个 worker 变成互相抢租约。退出后 tick 租约自然过期，进入内核既有的过期租约回收，比进程内硬撑干净。
+- `--tick-timeout-ms` / `FACET_WORK_TICK_TIMEOUT_MS` 可调，`0` 关闭（确有超长卡时）。默认 **45 分钟**：
+  必须高于最宽的合法 tick（计划卡默认 `deadline.seconds_max = 1800`，而一个 tick 要等它整批 slot 跑完），
+  否则看门狗会去砍正常的长活。
+- `up` 的启动行现在带 `tickTimeoutMs`，事后判读日志时不用猜这个节点当初配了多久。
+
+验证：
+- 单测 `test/facet-work-up-watchdog.test.mjs`（3 条）：超时 → 一行 `tick_timeout` + `exit(1)`；tick 正常
+  返回并 `cancel()` → 永不退出；`0/null/NaN` → 关闭。
+- 真机接线实测：起一个"收包不回"的 tool 端点，卡 `requires.kinds:["tool"]`、`--tick-timeout-ms 3000`，
+  worker 在 `3.7s` 时写下 `tick_timeout`（那一刻那张卡的 HTTP 调用仍挂着）并以 `exit=1` 退出——
+  看门狗不是只在单测里成立。
+- 回归：`execution-plan* + facet-plan-* + facet-work-* + facet-harness-failure-classes` 共
+  **238 tests / 234 pass / 4 skip / 0 fail**。

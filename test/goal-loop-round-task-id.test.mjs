@@ -1,0 +1,143 @@
+// Pure tests for round work-task id resolution (no PG, no work store).
+// The work store never overwrites a task id, so the deterministic round id can
+// be squatted by a leftover card from an earlier run of the same goal name.
+// Adopting such a card binds the round to a stranger's terminal state (real
+// incident: `predicate_failed / worker_lost: lease expired` charged to a fresh
+// round, costing a harness retry). These tests pin the shift rule.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  goalRoundWorkTaskId,
+  roundTaskAdoption,
+  resolveGoalRoundWorkTaskId,
+} from "../lib/goal-loop-work-adapter.js";
+
+const ROUND_CREATED = "2026-12-31T04:00:00.000Z";
+
+function roundOf({ roundNumber = 1, localAttempts = 0, ciRetries = 0, createdAt = ROUND_CREATED, execution = undefined } = {}) {
+  const goalId = "fleet-demo";
+  return {
+    roundId: `${goalId}:r${roundNumber}`,
+    roundNumber,
+    localAttempts,
+    ciRetries,
+    createdAt,
+    ...(execution ? { execution } : {}),
+  };
+}
+
+function taskOf(id, { goalId = "fleet-demo", roundId = "fleet-demo:r1", createdAt = "2026-12-31T04:00:10.000Z", state = "pending" } = {}) {
+  return {
+    id,
+    state,
+    createdAt,
+    input: { goalLoop: { schema: "goal-loop-work/1", goalId, roundId, taskId: id } },
+  };
+}
+
+function engineOf(tasks) {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  return { get: (id) => byId.get(id) ?? null };
+}
+
+test("adopts the base id when nothing holds it", () => {
+  const round = roundOf();
+  const res = resolveGoalRoundWorkTaskId(engineOf([]), "fleet-demo", round);
+  assert.equal(res.baseTaskId, "goal-fleet-demo-r1-a0-c0");
+  assert.equal(res.taskId, res.baseTaskId);
+  assert.equal(res.shifted, 0);
+  assert.equal(res.task, null);
+});
+
+test("adopts this round's own card (declared after the round)", () => {
+  const round = roundOf();
+  const own = taskOf("goal-fleet-demo-r1-a0-c0", { state: "working" });
+  const res = resolveGoalRoundWorkTaskId(engineOf([own]), "fleet-demo", round);
+  assert.equal(res.taskId, own.id);
+  assert.equal(res.task.state, "working");
+  assert.equal(res.shifted, 0);
+  assert.equal(res.reason, "own");
+});
+
+test("shifts past a stale leftover card with the same goal + round id", () => {
+  // Same goal name, same round: only the creation time proves it is not ours.
+  const round = roundOf();
+  const stale = taskOf("goal-fleet-demo-r1-a0-c0", { createdAt: "2026-12-29T06:37:37.059Z", state: "predicate_failed" });
+  const res = resolveGoalRoundWorkTaskId(engineOf([stale]), "fleet-demo", round);
+  assert.equal(res.taskId, "goal-fleet-demo-r1-a0-c0-x1");
+  assert.equal(res.baseTaskId, "goal-fleet-demo-r1-a0-c0");
+  assert.equal(res.shifted, 1);
+  assert.equal(res.task, null);
+  assert.match(res.reason, /stale_before_round/);
+});
+
+test("shifts past a stale leftover card whose timestamps are bigint ms (goal store shape)", () => {
+  // The goal store keeps created_at as bigint ms; a task card may carry either
+  // ISO or ms. Production hit exactly this: Date.parse("1798664367944") is NaN,
+  // so the staleness check silently passed and a leftover card was adopted.
+  const roundCreated = Date.parse(ROUND_CREATED);
+  const round = roundOf({ createdAt: String(roundCreated) });
+  const stale = taskOf("goal-fleet-demo-r1-a0-c0", { createdAt: roundCreated - 6_000, state: "abandoned" });
+  const res = resolveGoalRoundWorkTaskId(engineOf([stale]), "fleet-demo", round);
+  assert.equal(res.taskId, "goal-fleet-demo-r1-a0-c0-x1");
+  assert.equal(res.shifted, 1);
+  assert.match(res.reason, /stale_before_round/);
+});
+
+test("shifts past a card another goal declared", () => {
+  const round = roundOf();
+  const foreign = taskOf("goal-fleet-demo-r1-a0-c0", { goalId: "fleet-other", roundId: "fleet-other:r1" });
+  const res = resolveGoalRoundWorkTaskId(engineOf([foreign]), "fleet-demo", round);
+  assert.equal(res.taskId, "goal-fleet-demo-r1-a0-c0-x1");
+  assert.match(res.reason, /^shifted:/);
+});
+
+test("shifts twice when base and -x1 are foreign rounds", () => {
+  const round = roundOf();
+  const a = taskOf("goal-fleet-demo-r1-a0-c0", { goalId: "fleet-demo", roundId: "fleet-demo:r7", createdAt: "2026-12-31T05:00:00.000Z" });
+  const b = taskOf("goal-fleet-demo-r1-a0-c0-x1", { goalId: "fleet-demo", roundId: "fleet-demo:r8", createdAt: "2026-12-31T05:00:00.000Z" });
+  const res = resolveGoalRoundWorkTaskId(engineOf([a, b]), "fleet-demo", round);
+  assert.equal(res.taskId, "goal-fleet-demo-r1-a0-c0-x2");
+  assert.equal(res.shifted, 2);
+  assert.equal(res.task, null);
+  assert.match(res.reason, /^shifted:/);
+});
+
+test("pins the shifted id once the round has bound it", () => {
+  const boundId = "goal-fleet-demo-r1-a0-c0-x1";
+  const round = roundOf({ execution: { workTaskId: boundId } });
+  const stale = taskOf("goal-fleet-demo-r1-a0-c0", { createdAt: "2026-12-29T06:37:37.059Z" });
+  const own = taskOf(boundId, { createdAt: "2026-12-31T04:00:10.000Z" });
+  const res = resolveGoalRoundWorkTaskId(engineOf([stale, own]), "fleet-demo", round);
+  assert.equal(res.taskId, boundId);
+  assert.equal(res.shifted, 1);
+  assert.equal(res.reason, "bound");
+  assert.equal(res.task.id, boundId);
+});
+
+test("keeps the bound base id even if its card is terminal", () => {
+  const round = roundOf({ execution: { workTaskId: "goal-fleet-demo-r1-a0-c0" } });
+  const own = taskOf("goal-fleet-demo-r1-a0-c0", { state: "pass" });
+  const res = resolveGoalRoundWorkTaskId(engineOf([own]), "fleet-demo", round);
+  assert.equal(res.taskId, own.id);
+  assert.equal(res.task.state, "pass");
+});
+
+test("reports exhaustion instead of silently reusing a squatted id", () => {
+  const round = roundOf();
+  const base = "goal-fleet-demo-r1-a0-c0";
+  const ids = [base, ...[1, 2, 3, 4, 5].map((n) => `${base}-x${n}`)];
+  const tasks = ids.map((id) => taskOf(id, { createdAt: "2026-12-29T06:37:37.059Z", state: "abandoned" }));
+  const res = resolveGoalRoundWorkTaskId(engineOf(tasks), "fleet-demo", round);
+  assert.equal(res.exhausted, true);
+  assert.equal(res.shifted, 0);
+  assert.equal(res.reason, "shift_exhausted");
+  assert.equal(res.taskId, base);
+});
+
+test("roundTaskAdoption tolerates small clock skew on the same card", () => {
+  const round = roundOf();
+  const skewed = taskOf("goal-fleet-demo-r1-a0-c0", { createdAt: "2026-12-31T03:59:59.600Z" });
+  assert.equal(roundTaskAdoption(skewed, { goalId: "fleet-demo", round }).adopt, true);
+  assert.equal(goalRoundWorkTaskId("fleet-demo", round), "goal-fleet-demo-r1-a0-c0");
+});

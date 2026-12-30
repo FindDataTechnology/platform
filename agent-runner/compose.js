@@ -818,6 +818,17 @@ export function podKeyFor(packId) {
 //     so members with distinct bound channels could not be routed — one
 //     shared channel (or none) only.
 export function packPodEligibility(entries) {
+  // Harness: the pod runtime is the dsh harness only. A member that declares
+  // another harness (acp-claude-code, …) must serve SOLO through its own
+  // adapter — absorbing it into the pod silently downgraded the declared
+  // harness (live 2026-12-31: a pack whose ACP member declared persona+skill
+  // was served by the dsh pod and never materialized .claude/skills).
+  for (const entry of entries) {
+    const h = entry?.metadata?.harness;
+    if (typeof h === "string" && h && h !== "dsh") {
+      return { ok: false, reason: `member ${agentKeyFor(entry)} declares harness '${h}' — the pod hosts dsh only, it serves solo` };
+    }
+  }
   const keys = new Set();
   for (const entry of entries) {
     const ref = entry?.metadata?.billing_key_ref ?? null;
