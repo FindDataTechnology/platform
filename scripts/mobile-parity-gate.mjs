@@ -369,6 +369,199 @@ function validateStatusObject(client, value, inventory) {
   return problems;
 }
 
+// ── phone primary entries (single source across three clients) ──────────────
+//
+// Round 3 gave web a bottom bar; the mini-program and the native app still had
+// their own idea of "primary", and nothing could see the drift. The list now
+// lives in @platform/core (lib/mobile-entries.ts) and each client only adapts it.
+// This section machine-checks three things the kernel cannot check itself:
+//   1. the canonical list parses and is non-trivial (≥2 unique slugs, webPath on
+//      every declaration, declaration count matching the slug count);
+//   2. neither adapter re-declares the list (its own literal array would let a
+//      client silently fork the order again) and both import the kernel;
+//   3. a client that claims `ready: true` really can land the entry today — the
+//      target must exist in that client's registered pages/routes. A `ready:
+//      false` entry must say WHY (`pendingReason`), so a gap is a named gap and
+//      never an unexplained shorter bar.
+
+export const MOBILE_ENTRIES_SCHEMA = "mobile-entries-parity/1";
+export const MOBILE_ENTRIES_CORE_REL = "packages/core/src/lib/mobile-entries.ts";
+export const MOBILE_ENTRY_ADAPTERS = {
+  miniapp: "miniapp/src/mobile-entries.ts",
+  app: "app/src/lib/mobile-entries.ts",
+};
+
+/** Parse `MOBILE_PRIMARY_SLUGS = [...]` out of the kernel declaration. */
+export function parseMobileEntrySlugs(source) {
+  const src = stripComments(source);
+  const m = /MOBILE_PRIMARY_SLUGS\s*=\s*\[([^\]]*)\]/.exec(src);
+  if (!m) return { slugs: [], error: "找不到 MOBILE_PRIMARY_SLUGS 字面量（内核必须显式列出手机主入口）" };
+  const slugs = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  return { slugs, error: null };
+}
+
+/**
+ * Parse the destination table: for every `slug: "x"` declaration block, read its
+ * webPath plus the miniapp/app `{ target, ready, pendingReason }` objects. The
+ * block layout is ours and stable; an unparsable table is fail-closed (the gate
+ * reports a problem rather than a pass).
+ */
+export function parseMobileEntryDeclarations(source) {
+  const src = stripComments(source);
+  const marks = [...src.matchAll(/\bslug:\s*"([^"]+)"/g)];
+  const declarations = [];
+  const problems = [];
+  for (let i = 0; i < marks.length; i += 1) {
+    const slug = marks[i][1];
+    const start = marks[i].index;
+    const end = i + 1 < marks.length ? marks[i + 1].index : src.length;
+    const block = src.slice(start, end);
+    const webPath = /\bwebPath:\s*"([^"]*)"/.exec(block)?.[1] ?? null;
+    const client = (name) => {
+      const idx = new RegExp(`\\b${name}:\\s*\\{`).exec(block)?.index;
+      if (idx === undefined) return null;
+      const open = block.indexOf("{", idx);
+      const obj = readBalanced(block, open);
+      if (!obj) return null;
+      const target = /\btarget:\s*"([^"]*)"/.exec(obj)?.[1] ?? null;
+      const readyRaw = /\bready:\s*(true|false)/.exec(obj)?.[1] ?? null;
+      const pendingReason = /\bpendingReason:\s*"([^"]*)"/.exec(obj)?.[1] ?? null;
+      return { target, ready: readyRaw === null ? null : readyRaw === "true", pendingReason };
+    };
+    const miniapp = client("miniapp");
+    const app = client("app");
+    if (!miniapp) problems.push(`${slug}: 缺少 miniapp 落点声明`);
+    if (!app) problems.push(`${slug}: 缺少 app 落点声明`);
+    declarations.push({ slug, webPath, miniapp, app });
+  }
+  return { declarations, problems };
+}
+
+/**
+ * Evaluate the three-client entry contract. Pure: takes sources + inventories.
+ */
+export function evaluateMobileEntries({ coreSource, adapters = {}, miniappPages = [], appRoutes = [] }) {
+  const problems = [];
+  const { slugs, error: slugError } = parseMobileEntrySlugs(coreSource ?? "");
+  if (slugError) problems.push(slugError);
+  if (slugs.length < 2) problems.push(`手机主入口只有 ${slugs.length} 项（至少要两项，否则谈不上“同一套入口”）`);
+  const dupes = slugs.filter((s, i) => slugs.indexOf(s) !== i);
+  if (dupes.length) problems.push(`主入口 slug 重复：${[...new Set(dupes)].join(", ")}`);
+
+  const { declarations, problems: declProblems } = parseMobileEntryDeclarations(coreSource ?? "");
+  problems.push(...declProblems);
+  if (declarations.length !== slugs.length) {
+    problems.push(`落点声明 ${declarations.length} 条与 slug 清单 ${slugs.length} 项不一致`);
+  }
+  for (const d of declarations) {
+    if (!slugs.includes(d.slug)) problems.push(`${d.slug}: 有落点声明但不在 MOBILE_PRIMARY_SLUGS 里`);
+    if (!d.webPath || !d.webPath.startsWith("/")) problems.push(`${d.slug}: webPath 缺失或不以 / 开头`);
+  }
+  for (const s of slugs) {
+    if (!declarations.some((d) => d.slug === s)) problems.push(`${s}: 在 slug 清单里但没有落点声明`);
+  }
+
+  const miniappPageSet = new Set(miniappPages);
+  const appRouteSet = new Set(appRoutes.map((r) => String(r).replace(/^\/+/, "")));
+  const perClient = {};
+
+  for (const [clientName, rel] of Object.entries(MOBILE_ENTRY_ADAPTERS)) {
+    const source = adapters[clientName];
+    if (typeof source !== "string") {
+      problems.push(`${clientName}: 适配层缺失（${rel}）——没有适配层，这个客户端就还是自己一套入口`);
+      perClient[clientName] = { file: rel, ready: 0, pending: 0, entries: [] };
+      continue;
+    }
+    if (!/from\s+"@platform\/core"/.test(source)) {
+      problems.push(`${clientName}: 适配层没有从 @platform/core 引入主入口清单（${rel}）`);
+    }
+    // A literal array of ≥2 canonical slugs means the client re-declared the
+    // order locally instead of adapting the kernel's.
+    const literal = new RegExp(`\\[\\s*"(?:${slugs.join("|")})"\\s*,`).exec(source);
+    if (literal) {
+      problems.push(`${clientName}: 适配层里出现了自建的 slug 字面量数组，等于把入口顺序又抄了一遍（${rel}）`);
+    }
+    const inventory = clientName === "miniapp" ? miniappPageSet : appRouteSet;
+    const entries = [];
+    for (const d of declarations) {
+      const dest = d[clientName];
+      if (!dest) continue;
+      const row = { slug: d.slug, target: dest.target, ready: dest.ready, pendingReason: dest.pendingReason };
+      if (dest.ready === null) {
+        problems.push(`${clientName}.${d.slug}: ready 未声明（必须显式 true/false）`);
+      } else if (dest.ready) {
+        // "/" normalizes to "" — the expo-router root route — so an empty
+        // string is a REAL target here, not a missing one.
+        const target = clientName === "miniapp" ? dest.target : String(dest.target ?? "").replace(/^\/+/, "");
+        if (target === null || target === undefined || !inventory.has(target)) {
+          problems.push(`${clientName}.${d.slug}: 声明 ready 但落点 ${dest.target ?? "(空)"} 不在该客户端已注册的页面/路由里`);
+          row.verified = false;
+        } else {
+          row.verified = true;
+        }
+      } else {
+        if (!dest.pendingReason) {
+          problems.push(`${clientName}.${d.slug}: ready=false 但没有 pendingReason（缺口语必须点名原因）`);
+        }
+        row.verified = false;
+      }
+      entries.push(row);
+    }
+    perClient[clientName] = {
+      file: rel,
+      ready: entries.filter((e) => e.verified).length,
+      pending: entries.filter((e) => !e.verified).length,
+      entries,
+    };
+  }
+
+  return {
+    schema: MOBILE_ENTRIES_SCHEMA,
+    ok: problems.length === 0,
+    counts: {
+      canonical: slugs.length,
+      perClient: Object.fromEntries(Object.entries(perClient).map(([k, v]) => [k, { ready: v.ready, pending: v.pending }])),
+    },
+    canonical: { slugs, declarations },
+    clients: perClient,
+    problems,
+  };
+}
+
+/** Render the entries section of the parity report. */
+export function renderMobileEntriesMarkdown(section) {
+  if (!section) return [];
+  const lines = [];
+  lines.push("");
+  lines.push("## 手机主入口（三端同一套）");
+  lines.push("");
+  lines.push(
+    `- 规范源：\`${MOBILE_ENTRIES_CORE_REL}\`（schema \`${MOBILE_ENTRIES_SCHEMA}\`）· 主入口 ${section.counts.canonical} 项`,
+  );
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  lines.push("");
+  lines.push("| slug | web | miniapp 落点 | app 落点 |");
+  lines.push("|---|---|---|---|");
+  const cell = (dest) => {
+    if (!dest) return "—";
+    const mark = dest.ready ? "ready" : "pending";
+    const why = dest.ready ? "" : `：${mdCell(dest.pendingReason ?? "无原因")}`;
+    return `${mark} \`${mdCell(dest.target ?? "")}\`${why}`;
+  };
+  for (const d of section.canonical.declarations) {
+    lines.push(`| \`${mdCell(d.slug)}\` | \`${mdCell(d.webPath ?? "")}\` | ${cell(d.miniapp)} | ${cell(d.app)} |`);
+  }
+  for (const [client, info] of Object.entries(section.clients ?? {})) {
+    lines.push("");
+    lines.push(`- ${client}：ready ${info.ready} / pending ${info.pending}（\`${info.file}\`）`);
+  }
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 /**
  * Pure classification evaluation. Inputs are the parsed inventories plus the
  * manifest object. Returns items/problems/unclassified/candidates.
@@ -529,7 +722,10 @@ export function renderParityMarkdown(report) {
   lines.push(`- 来源 commit：\`${report.sourceCommit}\``);
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
-  lines.push(`- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`);
+  lines.push(
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+  );
+  lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -664,6 +860,22 @@ export function runParityGate({
     throw e;
   }
   const evaluation = evaluateParity({ webRoutes, miniapp, appRoutes, classification });
+  // Phone primary entries: one list owned by the kernel, adapted per client.
+  // Read as text (the kernel file is TS) — the section is fail-closed on parse
+  // errors, so a reformat that breaks the parser turns the gate red, never green.
+  const coreFile = path.join(ws, MOBILE_ENTRIES_CORE_REL);
+  const coreSource = existsSync(coreFile) ? readFileSync(coreFile, "utf8") : "";
+  const adapters = {};
+  for (const [client, rel] of Object.entries(MOBILE_ENTRY_ADAPTERS)) {
+    const abs = path.join(ws, rel);
+    adapters[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
+  }
+  const mobileEntries = evaluateMobileEntries({
+    coreSource,
+    adapters,
+    miniappPages: miniapp.pages,
+    appRoutes,
+  });
   const sourceCommit = commit || gitHead(ws);
   const inputs = {
     web: { file: "web/src/App.tsx", pageRoutes: webRoutes.pageRoutes.length, redirectRoutes: webRoutes.redirectRoutes.length },
@@ -676,6 +888,11 @@ export function runParityGate({
     },
   };
   const report = buildParityReport({ evaluation, generatedAt, sourceCommit, inputs });
+  report.mobileEntries = mobileEntries;
+  if (!mobileEntries.ok) {
+    report.verdict = "fail";
+    report.problems = [...(report.problems ?? []), ...mobileEntries.problems];
+  }
 
   let written = null;
   if (write) {

@@ -148,6 +148,11 @@ export {
   handoffLinkFrom,
   handoffIsExpired,
 } from "./mobile-handoff";
+
+// The phone's primary entries, declared once (openspec: mobile-clients /
+// S-mobile-shell-one-nav). Web, miniapp and the native app all render this
+// list, so "what is primary on a phone" has exactly one owner.
+export * from "./lib/mobile-entries";
 export { NOTIFICATION_TEMPLATE_KEYS, notificationDeepLink, notificationTemplateParams, templateKeys } from "./notification-deeplink";
 
 // The room SCREEN's state rules, shared by the mini-program and the app (3.3 /

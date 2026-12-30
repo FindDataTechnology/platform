@@ -15,21 +15,23 @@
  */
 import { NavLink, useLocation } from "react-router-dom";
 import { MessageSquare, MoreHorizontal } from "lucide-react";
-import { NAV_GLYPH_IDS, NAV_SURFACES } from "@platform/core";
+import { MOBILE_PRIMARY_SLUGS, mobileEntrySurfaces, NAV_GLYPH_IDS } from "@platform/core";
 import { useTranslation } from "react-i18next";
 import { GLYPH_COMPONENTS } from "@/components/Sidebar";
 
-/** The four thumb-reachable primary surfaces, in the registry's own order. */
-export const MOBILE_PRIMARY_SLUGS = ["chat", "projects", "machines", "inbox"] as const;
+// The bar order is NOT declared here any more: @platform/core owns the phone's
+// primary entry list (lib/mobile-entries), and the native app + miniapp read the
+// same list. Re-exported only so existing imports keep working.
+export { MOBILE_PRIMARY_SLUGS };
 
 export function MobileTabBar({ onMore }: { onMore: () => void }) {
   const { t } = useTranslation();
   const location = useLocation();
   if (location.pathname.startsWith("/chat")) return null;
 
-  const entries = MOBILE_PRIMARY_SLUGS.map((slug) => NAV_SURFACES.find((s) => s.slug === slug)).filter(
-    (e): e is (typeof NAV_SURFACES)[number] => Boolean(e),
-  );
+  // Throws (in dev) if a slug ever stops being a reserved nav surface, instead
+  // of silently rendering a bar with a missing entry.
+  const entries = mobileEntrySurfaces();
 
   return (
     <nav
