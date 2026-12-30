@@ -147,11 +147,27 @@ git 初始化的那段本来就这么做，只是告警段漏了）。
 早先的 `win-admin-quota-rearm-1` / `win-admin-quota-backoff-1` 仍在 pending，`nextAt` 同为恢复时刻。
 
 
+## 第六轮：win-admin 换成有额度账号 → 首单交付 + 三机同轮并行交付（2026-12-31）
+
+用户在 `win-admin` 上把 `doubao.exe` 换成另一个账号登录（`auth status --verify`：用户 ID 由 `3753048586351163` 变为 `560077828011808`，设备 ID 不变）。
+CLI 换账号后要重启 ACP 连接，所以原参数重跑一遍 onboard（`STOP_NODE 20856` → 新 `NODE_PROC`，全绿，`GIT_DELIVERY=1 / GIT_REMOTE=origin / GIT_BASE_REF=main` 未变）。
+
+- `win-admin-delivery-20261231b`（`src/array.mjs` 的 `unique()` + `test/array.test.mjs`）：`working` 约 40s，`committed`/`verdict=pass`；
+  账本 `seq 2126` `latency 44148ms`，`output` 收尾 `WINADMIN-DELIVERY-OK`（`node --test` 11/11）。
+  交付分支 `facet-work/win-admin-delivery-20261231b` = `ee31b9b`，中央合并 `ca1d1eb`，
+  `files:["src/array.mjs","test/array.test.mjs"]`，`origin/main` 推到 `ca1d1eb`，`node --test` 11/11。
+- 三机同轮并行（同一基线 `ca1d1eb`，改互不相交的文件，03:19:23–03:20:58 三台都在 working）：
+  - `win-admin-round2-20261231`（`src/array.mjs` 追加 `chunk()` + `test/chunk.test.mjs`）→ 交付 `bab89c5` → 合并 `220c7d6`，`files:["src/array.mjs","test/chunk.test.mjs"]`；
+  - `xinru2-number-20261231`（新 `src/number.mjs` `clamp()` + `test/number.test.mjs`）→ 交付 `867fe1f` → 合并 `8c064a3`；
+  - `xinru3-object-20261231`（新 `src/object.mjs` `pick()` + `test/object.test.mjs`）→ 交付 `7ab2fe9` → 合并 `772a2b2`。
+  三张卡全部 `committed`/pass，中央依次合并，最终 `origin/main=772a2b2`，`node --test` **16/16**。
+
+
 ## 边界
 
-- 已开交付并真卡交付成功的节点是 `win-xinru3` 与 `win-xinru2-acp`；`win-admin` 已重接、克隆 `C:/facet/ws/facet`、
-  启动器 `FACET_WORK_GIT_DELIVERY=1`（`NODE_PROC=20856`），但它的 CLI 登录账号「近 7 天免费额度已用完，预计 1月5日 04:53 恢复」，
-  发卡即 `quota_exhausted`、再发「继续」卡也是同一条提示，交付这一环要等换有额度账号或 2027-01-05 04:53 后才能实测。
+- 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16）。
+  `win-admin` 的旧 CLI 账号是「近 7 天免费额度已用完，预计 1月5日 04:53 恢复」，该账号下发卡即 `quota_exhausted`、再发「继续」卡也是同一条提示；
+  换账号后必须先 `doubao login` 再重接（重启）ACP 节点进程。
 - 交付用的是共享沙箱仓 `fleet-sandbox.git`（项目名 `facet`），不是本仓库；它本来就是这条链的 origin。
 - 合并是在 Mac 的临时克隆 `/tmp/fleet-sandbox-central` 里做的，验证的是 `integrateGitDelivery`
   这件能力本身；Goal Loop 驱动里的合并入口走的是同一个函数。
