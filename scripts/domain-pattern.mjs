@@ -7,8 +7,8 @@
 //   node scripts/domain-pattern.mjs plan   --domain <id> [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs verify --domain <id> [--json] [--strict] [--repo <dir>]
 //   node scripts/domain-pattern.mjs verify --all [--json] [--repo <dir>]
-//   node scripts/domain-pattern.mjs apply  --domain <id> [--write] [--upgrade] [--json] [--repo <dir>]
-//   node scripts/domain-pattern.mjs apply  --all [--write] [--upgrade] [--json] [--repo <dir>]
+//   node scripts/domain-pattern.mjs apply  --domain <id> [--write] [--upgrade] [--migrate] [--json] [--repo <dir>]
+//   node scripts/domain-pattern.mjs apply  --all [--write] [--upgrade] [--migrate] [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs diff   --domain <id> [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs diff   <id>@<from> <id>@<to> [--json] [--repo <dir>]
 //
@@ -37,6 +37,7 @@ function parseArgs(argv) {
     else if (a === "--strict") args.strict = true;
     else if (a === "--write") args.write = true;
     else if (a === "--upgrade") args.upgrade = true;
+    else if (a === "--migrate") args.migrate = true;
     else if (a === "--all") args.all = true;
     else if (a === "--repo") args.repo = argv[++i];
     else if (a === "--domain") args.domain = argv[++i];
@@ -66,7 +67,7 @@ function main() {
     process.exit(2);
   }
   if (!cmd || !["list", "validate", "plan", "verify", "apply", "diff"].includes(cmd)) {
-    console.error("用法：node scripts/domain-pattern.mjs <list|validate|plan|verify|apply|diff> [--domain <id>] [--all] [--json] [--strict] [--write] [--upgrade] [--repo <dir>]");
+    console.error("用法：node scripts/domain-pattern.mjs <list|validate|plan|verify|apply|diff> [--domain <id>] [--all] [--json] [--strict] [--write] [--upgrade] [--migrate] [--repo <dir>]");
     process.exit(2);
   }
 
@@ -138,11 +139,11 @@ function main() {
       process.exit(portfolio.ok ? 0 : 1);
     }
     if (cmd === "apply" && args.all) {
-      const res = applyAllDomainPatterns({ root, write: Boolean(args.write), upgrade: Boolean(args.upgrade) });
+      const res = applyAllDomainPatterns({ root, write: Boolean(args.write), upgrade: Boolean(args.upgrade), migrate: Boolean(args.migrate) });
       if (args.json) console.log(JSON.stringify(res, null, 2));
       else if (res.error) console.error(`apply --all 失败：${res.error}`);
       else {
-        console.log(`全量 apply${res.write ? "（已写入）" : "（dry-run）"}${res.upgrade ? " [upgrade]" : ""} ok=${res.ok} domains=${res.domains.length} written=${res.written.length} planned=${res.planned.length}`);
+        console.log(`全量 apply${res.write ? "（已写入）" : "（dry-run）"}${res.upgrade ? " [upgrade]" : ""}${res.migrate ? " [migrate]" : ""} ok=${res.ok} domains=${res.domains.length} written=${res.written.length} planned=${res.planned.length}`);
         for (const d of res.domains) {
           if (d.skipped) console.log(`  skip ${d.domain}: ${d.skipped}`);
           else if (d.ok === false) console.log(`  error ${d.domain}: ${d.error}`);
@@ -180,10 +181,10 @@ function main() {
       }
       process.exit(report.ok ? 0 : 1);
     }
-    const res = applyDomainPattern({ root, domain: args.domain, write: Boolean(args.write), upgrade: Boolean(args.upgrade) });
+    const res = applyDomainPattern({ root, domain: args.domain, write: Boolean(args.write), upgrade: Boolean(args.upgrade), migrate: Boolean(args.migrate) });
     if (args.json) console.log(JSON.stringify(res, null, 2));
     else {
-      console.log(`领域 ${args.domain} apply${res.write ? "（已写入）" : "（dry-run）"} ok=${res.ok}`);
+      console.log(`领域 ${args.domain} apply${res.write ? "（已写入）" : "（dry-run）"} ok=${res.ok}${args.upgrade ? " [upgrade]" : ""}${args.migrate ? " [migrate]" : ""}`);
       for (const w of res.written) console.log(`  written: ${w.file} ← ${w.action} ${w.pin || ""}${w.version ? ` (blueprint v${w.version})` : ""}`);
       for (const p of res.planned) console.log(`  planned: ${p.action} ${p.file || ""} ${p.pin || ""}`);
       for (const d of res.decisions) console.log(`  decision: ${d}`);
