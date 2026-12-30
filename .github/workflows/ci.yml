@@ -1369,6 +1369,18 @@ jobs:
           echo "node raw: $node_results"
           echo "browser raw: $browser_results"
 
+      # A4 historical backfill ledger: audit is intentionally non-blocking for
+      # historical uncovered stories (it writes a browsable gap report into the
+      # uploaded tide-verification-evidence artifact), while the manifest
+      # validate step in gates stays the hard gate. Missing manifest or
+      # structural errors still surface red on this step's log and exit code.
+      - name: Verification backfill audit (non-blocking ledger)
+        continue-on-error: true
+        run: |
+          node scripts/tide-verification-audit.mjs \
+            --out verification-artifacts/verification-backfill/backfill-report.md \
+            --json-out verification-artifacts/verification-backfill/backfill-summary.json
+
       - name: Sync verification iteration + customer evidence bundle
         id: sync
         continue-on-error: true
