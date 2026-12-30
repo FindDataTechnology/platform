@@ -1,0 +1,14 @@
+# 本 change 故事验收声明：两条场景由仓内可复跑探针判定。
+# 有引擎的机器（Windows admin：ngspice 47 / Lean 4.37.1）跑全量断言；
+# 无引擎的机器（macOS 本机）只输出显式 env_gated，绝不输出 pass —— 故 expect 取 "ok"，且探针必须带 --allow-env-gated。
+scenarios:
+  - story: us-vs-sample-real-engine
+    scenario: acc-us-vs-sample-real-engine-1
+    kind: command-succeeds
+    target: 'node scripts/probe-verification-sample-spice.mjs --scenario acc-us-vs-sample-real-engine-1 --allow-env-gated'
+    expect: "ok"
+  - story: us-vs-sample-real-engine
+    scenario: acc-us-vs-sample-real-engine-2
+    kind: command-succeeds
+    target: 'node scripts/probe-verification-sample-lean.mjs --scenario acc-us-vs-sample-real-engine-2 --allow-env-gated'
+    expect: "ok"

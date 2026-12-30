@@ -210,7 +210,28 @@ user_stories:
         when: 把其中一份回放的第 7 tick 哈希改掉再自检；再把另一份的某个 tick 哈希清空再自检
         then: 首个分歧得到 fail 并报出分歧 tick 下标，缺哈希得到 undetermined，两次都不是 pass
 
+  - id: us-vs-sample-real-engine
+    as_a: R-builder
+    i_want: 校验侧直接接线到行业既有校验工具（SPICE / Lean 4 内核），不自建引擎；引擎不在的机器上必须显式 env_gated 而不是 pass
+    so_that: 我知道这套脚手架在「行业已有基准」的方向上是接线而非重造，且绝不会把没验过的当成验过
+    status: draft
+    roles: [R-builder, R-owner, R-plat]
+    links:
+      changes: [verification-scaffold-sample-real-engine]
+    acceptance:
+      - id: acc-us-vs-sample-real-engine-1
+        given: 一台装了 ngspice 的机器与 RC 低通样板
+        when: 跑原算例；再把 R 改成 2k 重跑；再把引擎指到不存在的路径跑一次
+        then: 原算例 pass 且读数接近解析解（−1.4451 dB 对理论 −1.4443），改电路 fail（−4.1147 dB），无引擎 undetermined；读数必须来自本次仿真，不复用旧文件
+      - id: acc-us-vs-sample-real-engine-2
+        given: 一台装了 Lean 4 的机器与命题样板
+        when: 跑闭包干净的证明；跑用 sorry 蒙过的假命题；跑老实去证的假命题；再把引擎指到不存在的路径跑一次
+        then: 干净证明 pass 且公理闭包 3/3 ⊆ 核心白名单，sorry 假命题 fail(sorry_used) 尽管其 Lean 退出码为 0，内核拒绝 fail(kernel_rejected)，无引擎不产出 pass
+
 history:
+  - version: 4
+    date: 2026-12-30
+    note: 加第八条故事 us-vs-sample-real-engine：校验侧接真引擎（ngspice 47 / Lean 4.37.1），用「引擎不在时必须 env_gated」把「没验过≠验过」钉成硬语义；科研方向取公理闭包而非退出码，因为 sorry 会让假命题编过
   - version: 3
     date: 2026-12-30
     note: 加第七条故事 us-vs-sample-second-domain（游戏逐 tick 回放样板），用第二领域证明换领域不改结构；附四个领域四问 spec

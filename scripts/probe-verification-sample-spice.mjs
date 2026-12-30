@@ -36,6 +36,12 @@ const first = runCheck("deck.cir");
 
 if (/no_verifier/.test(first.stdout ?? "")) {
   console.log(`env_gated ${STORY}.${want} (no_verifier: 本机没有 ngspice，需在有引擎的机器上跑；Windows admin 那台已备)`);
+  // 无引擎的机器（如本机 Mac）默认退出 3，让 CI 显式看到环境受限；加 --allow-env-gated 才记为 gate-ok，
+  // 但绝不打印 pass —— 没验过就是没验过。
+  if (args.includes("--allow-env-gated")) {
+    console.log(`env_gated ${STORY}: ok-with-explicit-gate`);
+    process.exit(0);
+  }
   process.exit(3);
 }
 

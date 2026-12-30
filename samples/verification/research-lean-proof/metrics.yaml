@@ -1,0 +1,15 @@
+schema: metric-contract/1
+metric: axiom_free_theorems
+unit: count
+tolerance: 0        # 计数指标，误差界为 0：要么全部闭包干净，要么不是
+owner: ""           # 待签
+evidence: proof.lean 经 Lean 4 内核检查后，逐条 #print axioms 的公理闭包
+resolution: 0
+verdict_rule:
+  pass: 全部命题被接受，且每条公理闭包 ⊆ {propext, Classical.choice, Quot.sound}
+  fail: 内核报错（命题不成立 / 证明不通过），或闭包含 sorryAx 等非白名单公理
+  undetermined: 找不到 lean 可执行文件，或没有拿到公理闭包输出
+caveat: |
+  「Lean 编过」不等于「证明成立」：sorry 会让文件照常编过，只是把命题变成假设。
+  所以本契约不把退出码当结论，必须复核公理闭包（见 INV-1：先有 falsifier 再有 prover）。
+  白名单只覆盖 Lean 核心三条公理；接入 Mathlib 或自定义 axiom 时必须逐条登记，不得整体放宽。

@@ -47,7 +47,7 @@ YAML 输入依赖 `yaml` 包；目标机没有该依赖时用 JSON 输入，走�
 | 事项 | 实测 |
 |---|---|
 | 引擎 | ngspice 47（官方 `ngspice-47_64.7z`，sha256 `59225971…8f5a`，BSD-3-Clause），装在 `C:\Users\chengsi\vs-bundle\Spice64\bin` |
-| 获取方式 | Windows 机**无外网**（HTTPS 全部失败），所以在 Mac 下载后 scp 过去；压缩包校验和与 SourceForge 发布信息一致 |
+| 获取方式 | 首轮在 Mac 下载后 scp；后修正为**Windows 机直连下载**（见下节「外网其实通」），压缩包校验和与 SourceForge 发布信息一致 |
 | 算例 | `samples/verification/hardware-rc-filter/deck.cir`：一阶 RC（R=1k, C=100n），`.ac dec 10 10 100k` + `wrdata gain.txt v(out)` |
 | 结果 1（原算例） | `pass gain_db (within_tolerance: measured -1.4451 dB ±0.02, target -1.44 ±0.029)` exit 0 |
 | 结果 2（R=2k） | `fail gain_db (out_of_tolerance: measured -4.1147 dB …)` exit 1 |
@@ -56,6 +56,51 @@ YAML 输入依赖 `yaml` 包；目标机没有该依赖时用 JSON 输入，走�
 解析对照：1 kHz 理论 −1.4443 dB，实测 −1.4451 dB；R=2k 理论 −4.112 dB，实测 −4.1147 dB。
 
 探针 `scripts/probe-verification-sample-spice.mjs` 做成环境感知：**没有引擎的机器返回 `env_gated`（退出 3）而不是 pass**，有引擎的机器跑两条断言。同一份代码在 Mac 上 `env_gated`、在 Windows 上 `ok`，这正是要证明的：环境受限显式暴露，不靠猜。
+
+## 外网其实通：先前的「无外网」是误判（2026-12-30 修正）
+
+早前三次 HTTPS 探测（sourceforge / registry.npmjs.org / github）全部 `The underlying connection was closed`，据此判断「Windows 机无外网」并改成 Mac 下载 + scp。这个判断是错的，成因是两个：
+
+1. **机器上有代理**：Clash Party（`mihomo`）监听 `127.0.0.1:7890/7891`，登录 shell 里已经带了 `HTTP_PROXY/HTTPS_PROXY=http://127.0.0.1:7890`。
+2. **PowerShell 不吃环境变量代理**：`Invoke-WebRequest` 默认走系统 WinINET 设置，必须显式 `-Proxy`；`curl.exe` 还要加 `--ssl-no-revoke`，否则 schannel 会因 `CRYPT_E_REVOCATION_OFFLINE` 直接失败（看起来像网络断，其实是吊销列表查不到）。
+
+实测矩阵（同一台机）：
+
+| 目标 | 直连 | 经 `-x 127.0.0.1:7890` |
+|---|---|---|
+| `registry.npmmirror.com`（国内镜像） | 200 | 200 |
+| `api.github.com` | TLS 握手失败 | TLS 握手失败（该规则走直连） |
+| `gh-proxy.com/https://api.github.com/` | 200 | — |
+
+结论：**国内源直连可用，GitHub 类资源走 gh-proxy 镜像可用**，不需要再从 Mac 搬运。后续下载统一在目标机就地完成。
+
+## 科研方向：Windows 上接真实 Lean 4 内核（2026-12-30 补）
+
+| 事项 | 实测 |
+|---|---|
+| 引擎 | Lean 4.37.1（官方 release `lean-4.37.1-windows.tar.zst`，688,151,277 B），经 gh-proxy 下载，`tar.exe`（bsdtar 3.8.9 + libzstd）就地解包 |
+| 位置 | `C:\Users\chengsi\vs-bundle\lean\lean-4.37.1-windows\bin\lean.exe`；解包后 C: 余量 3.45 GiB |
+| 判据 | 两道门：内核接受（退出码）+ 逐条 `#print axioms` 公理闭包 ⊆ `{propext, Classical.choice, Quot.sound}` |
+| 结果 1（干净证明） | `pass axiom_free_theorems (axiom_closure_clean: 3/3 条命题闭包 ⊆ …)` exit 0 |
+| 结果 2（假命题 + sorry） | `fail axiom_free_theorems (sorry_used: bad_two_plus_two -> [sorryAx])` exit 1 —— **该文件 Lean 退出码是 0**，只看退出码会误判成 pass |
+| 结果 3（假命题老实证） | `fail axiom_free_theorems (kernel_rejected: …)` exit 1 |
+| 结果 4（无引擎） | `undetermined axiom_free_theorems (no_verifier: 找不到 lean …)` exit 1 |
+
+这就是科研方向样板的存在理由：**「编过」和「证完」是两件事**，后者只有内核的公理闭包能回答。
+
+## 全量复跑（8 个 change × 2 场景 = 16 条）
+
+```
+# macOS 本机（无引擎）
+engines lean- ngspice-
+acceptance passed 14 env_gated 2 failed 0 (platform darwin, node v26.13.0)
+
+# Windows admin（两引擎就位）
+engines lean+ ngspice+
+acceptance passed 16 env_gated 0 failed 0 (platform win32, node v24.15.0)
+```
+
+`env_gated` 单独计数、**不计入 passed**：Mac 上没有引擎的两条只证明「环境受限被如实暴露」，真正的断言由 Windows 那 16 条给出。
 
 ## 复跑前提
 
