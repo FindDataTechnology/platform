@@ -34,7 +34,7 @@ import { loadDispatchHealth } from "../../lib/tide-dispatch-health.js";
 import { listWorkstreamModeDrifts, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../../lib/tide-mode-lifecycle.js";
 import { recommendModesForTask } from "../../lib/tide-mode-router.js";
 import { benchmarkTagsOf, createBenchmarkPlan, evaluateBenchmarkReport, tagRunForBenchmark, validateBenchmarkPlan } from "../../lib/tide-mode-benchmark.js";
-import { loadBenchmarkRecords, runBaselineRow, selectBenchmarkRows, benchmarkStoreDir } from "../../lib/tide-benchmark-runner.js";
+import { loadBenchmarkRecords, runBaselineRow, selectBenchmarkRows, benchmarkStoreDir, saveBenchmarkPlan, saveBenchmarkReport } from "../../lib/tide-benchmark-runner.js";
 import { readSprintRecord, saveSprintRecord } from "../../lib/facet-sprint.js";
 import { inferTaskProfile, normalizeTaskProfile } from "../../lib/tide-task-profile.js";
 import { readTideEvents, resolveTideTelemetryFile, summarizeTideEvents } from "../../lib/tide-telemetry.js";
@@ -1031,8 +1031,9 @@ export async function modeMain(argv = [], deps = {}) {
           requiredSamples: flags.samples ?? 3,
           createdBy: flags.by ?? "operator",
         });
+        const storedPlan = saveBenchmarkPlan(plan, { dir: flags["bench-dir"] ?? null });
         if (flags.out) fs.writeFileSync(path.resolve(String(flags.out)), JSON.stringify(plan, null, 2) + "\n", "utf8");
-        log(JSON.stringify({ ok: true, ...(flags.out ? { out: path.resolve(String(flags.out)) } : {}), plan }));
+        log(JSON.stringify({ ok: true, ...(flags.out ? { out: path.resolve(String(flags.out)) } : {}), storedPlan, plan }));
         return 0;
       }
       if (sub === "report") {
@@ -1041,8 +1042,9 @@ export async function modeMain(argv = [], deps = {}) {
         const history = loadModeHistoryRecords({ dir: flags["sprint-dir"] ?? null });
         const benchRecords = loadBenchmarkRecords(plan.id, { dir: flags["bench-dir"] ?? null });
         const report = evaluateBenchmarkReport({ plan, records: [...history.records, ...benchRecords] });
+        const storedReport = saveBenchmarkReport(report, { dir: flags["bench-dir"] ?? null });
         if (flags.out) fs.writeFileSync(path.resolve(String(flags.out)), JSON.stringify(report, null, 2) + "\n", "utf8");
-        log(JSON.stringify({ ok: true, ...(flags.out ? { out: path.resolve(String(flags.out)) } : {}), report }));
+        log(JSON.stringify({ ok: true, ...(flags.out ? { out: path.resolve(String(flags.out)) } : {}), storedReport, report }));
         return report.conclusionAllowed ? 0 : 1;
       }
       if (sub === "run") {

@@ -1171,3 +1171,74 @@ test("mode experiment board API: read, start, fail-closed apply, stop, apply dec
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("POST /api/tide/monitor/ack acknowledges and clears local alerts with same-origin auth", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-monitor-ack-"));
+  const saved = {
+    FACET_SPRINT_DIR: process.env.FACET_SPRINT_DIR,
+    TIDE_DISPATCH_DIR: process.env.TIDE_DISPATCH_DIR,
+    TIDE_ALERT_STATE_FILE: process.env.TIDE_ALERT_STATE_FILE,
+  };
+  process.env.FACET_SPRINT_DIR = path.join(root, "sprint");
+  process.env.TIDE_DISPATCH_DIR = path.join(root, "dispatch");
+  process.env.TIDE_ALERT_STATE_FILE = path.join(root, "alert-acks.json");
+  const app = express();
+  app.use(express.json());
+  registerSprintRoutes(app, {
+    resolveUser: (req) => (req.headers.authorization === "Bearer test" ? { email: "owner@local" } : null),
+    writeEnabled: true,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { authorization: "Bearer test", "content-type": "application/json" };
+  try {
+    const unauth = await fetch(`${base}/api/tide/monitor/ack`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "ack", id: "LOW_VERIFIED_COMPLETION:fast-sprint" }),
+    });
+    assert.equal(unauth.status, 401);
+
+    const crossOrigin = await fetch(`${base}/api/tide/monitor/ack`, {
+      method: "POST",
+      headers: { ...headers, origin: "http://evil.example" },
+      body: JSON.stringify({ action: "ack", id: "LOW_VERIFIED_COMPLETION:fast-sprint" }),
+    });
+    assert.equal(crossOrigin.status, 403);
+
+    const invalid = await fetch(`${base}/api/tide/monitor/ack`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action: "ack" }),
+    });
+    assert.equal(invalid.status, 400);
+
+    const ack = await fetch(`${base}/api/tide/monitor/ack`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action: "ack", id: "LOW_VERIFIED_COMPLETION:fast-sprint", hours: 24, note: "看板确认" }),
+    });
+    assert.equal(ack.status, 200);
+    const ackBody = await ack.json();
+    assert.equal(ackBody.ok, true);
+    assert.equal(ackBody.ack.alertId, "LOW_VERIFIED_COMPLETION:fast-sprint");
+    const state = JSON.parse(fs.readFileSync(process.env.TIDE_ALERT_STATE_FILE, "utf8"));
+    assert.equal(state.acks["LOW_VERIFIED_COMPLETION:fast-sprint"].note, "看板确认");
+
+    const unack = await fetch(`${base}/api/tide/monitor/ack`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action: "unack", id: "LOW_VERIFIED_COMPLETION:fast-sprint" }),
+    });
+    assert.equal(unack.status, 200);
+    assert.equal((await unack.json()).removed, true);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});

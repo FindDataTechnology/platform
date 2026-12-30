@@ -50,11 +50,12 @@ import {
 import { globalSlotStatus, landLockStatus, resolveDispatchDir as resolveSlotDispatchDir } from "../lib/tide-slot-pool.js";
 import { readTideEvents, resolveTideTelemetryFile, summarizeTideEvents } from "../lib/tide-telemetry.js";
 import { buildModeScorecards, evaluateRun, latestBatchCi } from "../lib/tide-evaluation.js";
-import { buildTideHealth, runTimeline, summarizeRun } from "../lib/tide-monitoring.js";
+import { ackAlert, buildTideHealth, clearAlertAck, runTimeline, summarizeRun } from "../lib/tide-monitoring.js";
 import { loadDispatchHealth } from "../lib/tide-dispatch-health.js";
 import { listWorkstreamModeDrifts, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../lib/tide-mode-lifecycle.js";
 import { recommendModesForTask } from "../lib/tide-mode-router.js";
-import { evaluateBenchmarkReport } from "../lib/tide-mode-benchmark.js";
+import { evaluateBenchmarkReport, validateBenchmarkPlan } from "../lib/tide-mode-benchmark.js";
+import { listBenchmarkPlans, loadBenchmarkRecords, loadBenchmarkReport } from "../lib/tide-benchmark-runner.js";
 import { inferTaskProfile, normalizeTaskProfile } from "../lib/tide-task-profile.js";
 
 const SPRINT_SCHEMA = "facet-sprint/1";
@@ -375,13 +376,59 @@ export function buildRunEvalPayload({ runId = null, env = process.env, now = Dat
 }
 
 export function buildBenchmarkPayload({ planFile = null, env = process.env, now = Date.now() } = {}) {
-  if (!planFile || !fs.existsSync(planFile)) {
+  let resolved = planFile && fs.existsSync(planFile) ? path.resolve(planFile) : null;
+  if (!resolved && !planFile) {
+    const latest = listBenchmarkPlans({ env })[0];
+    if (latest?.file) resolved = latest.file;
+  }
+  if (!resolved || !fs.existsSync(resolved)) {
     return { ok: true, schema: "tide-mode-benchmark-view/1", generatedAt: now, plan: null, report: null, error: "benchmark plan file not provided or missing" };
   }
-  const plan = JSON.parse(fs.readFileSync(planFile, "utf8"));
+  const plan = validateBenchmarkPlan(JSON.parse(fs.readFileSync(resolved, "utf8")));
   const history = loadModeHistoryRecords({ env });
-  const report = evaluateBenchmarkReport({ plan, records: history.records });
-  return { ok: true, schema: "tide-mode-benchmark-view/1", generatedAt: now, planFile, plan, report };
+  const benchRecords = loadBenchmarkRecords(plan.id, { env });
+  const report = evaluateBenchmarkReport({ plan, records: [...history.records, ...benchRecords], now });
+  return { ok: true, schema: "tide-mode-benchmark-view/1", generatedAt: now, planFile: resolved, plan, report };
+}
+
+export function buildBenchmarkCatalogPayload({ env = process.env, now = Date.now() } = {}) {
+  const entries = [];
+  for (const { file, plan: rawPlan, updatedAt } of listBenchmarkPlans({ env })) {
+    try {
+      const plan = validateBenchmarkPlan(rawPlan);
+      const history = loadModeHistoryRecords({ env });
+      const benchRecords = loadBenchmarkRecords(plan.id, { env });
+      const report = evaluateBenchmarkReport({ plan, records: [...history.records, ...benchRecords], now });
+      const savedReport = loadBenchmarkReport(plan.id, { env });
+      entries.push({
+        id: plan.id,
+        title: plan.title || plan.description || plan.id,
+        planFile: file,
+        updatedAt,
+        tasks: Array.isArray(plan.tasks) ? plan.tasks.length : 0,
+        arms: Array.isArray(plan.arms) ? plan.arms.map((a) => ({ id: a.id, kind: a.kind, mode: a.mode ?? null })) : [],
+        requiredSamplesPerCell: plan.sampleRequirements?.requiredSamplesPerCell ?? plan.requiredSamples ?? null,
+        status: report.status,
+        conclusionAllowed: report.conclusionAllowed,
+        conclusion: report.conclusion,
+        sampleRequirements: report.sampleRequirements,
+        comparisons: report.comparisons ?? [],
+        failureCases: (report.failureCases ?? []).length,
+        savedReportAt: savedReport?.generatedAt ?? null,
+        reportUrl: `/api/tide/modes/benchmark?plan=${encodeURIComponent(file)}`,
+      });
+    } catch (err) {
+      entries.push({
+        id: rawPlan?.id ?? null,
+        planFile: file,
+        updatedAt,
+        status: "invalid",
+        conclusionAllowed: false,
+        error: String(err?.message ?? err).slice(0, 300),
+      });
+    }
+  }
+  return { ok: true, schema: "tide-mode-benchmark-catalog/1", generatedAt: now, count: entries.length, entries };
 }
 
 function experimentErrorStatus(code) {
@@ -1616,6 +1663,22 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
     }
   });
 
+  app.get("/api/tide/modes/benchmarks", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      res.status(200).json(buildBenchmarkCatalogPayload({ env: process.env }));
+    } catch (err) {
+      console.error("[tide-modes] benchmark catalog failed:", err?.message ?? err);
+      res.status(500).json({ ok: false, error: "mode_benchmark_catalog_failed", detail: String(err?.message ?? err).slice(0, 240) });
+    }
+  });
+
   app.get("/api/tide/modes/benchmark", (req, res) => {
     for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
     res.setHeader("Cache-Control", "no-store");
@@ -1725,6 +1788,43 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
   // ONLY when the process is in local loopback-no-login posture; hosted
   // deployments do not register the handler at all (route-not-present).
   if (writeEnabled) {
+    app.post("/api/tide/monitor/ack", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (isCrossOriginRequest(req)) {
+        res.status(403).json({ ok: false, error: "cross_origin_forbidden", detail: "alert acknowledgements are only available same-origin" });
+        return;
+      }
+      const user = resolveUser(req);
+      if (!user) {
+        res.status(401).json({ ok: false, error: "Authentication required", loginUrl: "/auth/login" });
+        return;
+      }
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      const alertId = typeof body.id === "string" ? body.id.trim() : "";
+      if (!alertId) {
+        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "id is required" });
+        return;
+      }
+      try {
+        const action = body.action === "unack" ? "unack" : "ack";
+        if (action === "unack") {
+          const out = clearAlertAck(alertId, { env: process.env });
+          res.json({ ok: true, action, id: alertId, removed: out.removed });
+          return;
+        }
+        const hours = body.hours === undefined ? 24 : Number(body.hours);
+        const ack = ackAlert(alertId, {
+          hours: Number.isFinite(hours) && hours > 0 ? hours : 24,
+          note: typeof body.note === "string" ? body.note : "",
+          by: typeof body.by === "string" && body.by.trim() ? body.by.trim() : (user.email || "dashboard"),
+          env: process.env,
+        });
+        res.json({ ok: true, action, id: alertId, ack });
+      } catch (err) {
+        res.status(500).json({ ok: false, error: "tide_alert_ack_failed", detail: String(err?.message ?? err).slice(0, 240) });
+      }
+    });
+
     app.post("/api/tide/modes/experiments/start", (req, res) => {
       res.setHeader("Cache-Control", "no-store");
       if (isCrossOriginRequest(req)) {

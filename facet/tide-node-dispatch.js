@@ -39,8 +39,7 @@ import {
   recordTaskEvent,
 } from "../packages/facet-runtime/src/index.js";
 import { registerTideCard } from "../server/tide-pack.js";
-import { createWorkEngine } from "../packages/facet-kernel/src/work.js";
-import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
+import { readWorkNodes } from "../lib/facet-work-nodes.js";
 
 export const TIDE_DISPATCH_NODES_ROUTE = "/api/facet/tide-dispatch/nodes";
 export const TIDE_DISPATCH_CARDS_ROUTE = "/api/facet/tide-dispatch/cards";
@@ -160,28 +159,6 @@ function summarizeNode(node) {
     hostname: node.hostname ?? null,
     heartbeatAt: node.heartbeatAt ?? null,
   };
-}
-
-/**
- * Read the shared node registry from the facet work store (the same store
- * `facet work nodes` and `facet work up --node` use). Opens/closes per read so
- * a long-lived facet host never holds a second connection pool.
- */
-export function readWorkNodes({ env = process.env, now = Date.now() } = {}) {
-  const root = str(env?.FACET_ROOT) ?? path.join(os.homedir(), ".facet");
-  const storeUrl = str(env?.FACET_WORK_STORE_URL);
-  const explicitRoot = Boolean(str(env?.FACET_ROOT));
-  const backend = str(env?.FACET_WORK_STORE_BACKEND)
-    ? (storeUrl ? "postgres" : explicitRoot ? str(env.FACET_WORK_STORE_BACKEND) : "auto")
-    : storeUrl ? "postgres" : "auto";
-  const space = str(env?.FACET_WORK_SPACE) ?? "default";
-  const store = createWorkStore({ dir: path.join(root, "work"), backend, url: storeUrl });
-  try {
-    const engine = createWorkEngine({ store, space });
-    return engine.nodes({ now });
-  } finally {
-    try { store.close(); } catch { /* best-effort */ }
-  }
 }
 
 /**

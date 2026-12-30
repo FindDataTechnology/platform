@@ -507,6 +507,17 @@
     <div class="panel-pad" id="monitorEvalBody"><div class="muted" style="font-size:12px">正在加载监控与评测…</div></div>
   </section>
 
+  <section class="panel" id="benchmarkPanel">
+    <div class="panel-head">
+      <div>
+        <h2>跨模式基准评测（tide-mode-benchmark）</h2>
+        <p>按任务匹配对照 baseline 与 Tide mode 的严格有效完成率；计划与报告落盘在 ~/.facet/benchmarks，可在此查看样本进度并导出完整 JSON 报告</p>
+      </div>
+      <div id="benchmarkBadge"></div>
+    </div>
+    <div class="panel-pad" id="benchmarkBody"><div class="muted" style="font-size:12px">正在加载基准评测…</div></div>
+  </section>
+
   <section class="panel">
     <div class="panel-head">
       <div>
@@ -646,6 +657,12 @@
     workstreamDetailError: null,
     workstreamError: null,
     workstreamNotice: "",
+    monitorData: null,
+    monitorError: null,
+    monitorTick: 0,
+    benchmarkCatalog: null,
+    benchmarkError: null,
+    benchmarkNotice: "",
     ledgerFilters: (() => {
       const q = new URLSearchParams(location.search);
       return {
@@ -2830,9 +2847,19 @@
     if (!data) { body.innerHTML = '<div class="muted" style="font-size:12px">正在加载监控与评测…</div>'; return; }
     const health = data.health || {};
     const counts = health.counts || {};
+    const dispatch = data.dispatch || health.dispatch || {};
     const statusColor = health.status === "healthy" ? "#dcfce7;color:#166534" : (health.status === "attention" ? "#fef3c7;color:#92400e" : "#fee2e2;color:#b91c1c");
     badge.innerHTML = '<span class="tag" style="background:' + statusColor + '">' + esc(String(health.status || "unknown")) + '</span>';
-    const alerts = (health.alerts || []).slice(0, 12).map((a) => '<div class="mode-rec-row"><div><strong>' + esc(a.code) + '</strong> <span class="muted">· ' + esc(a.severity) + '</span><div class="muted">' + esc(a.message || "") + '</div></div></div>').join("");
+    const alerts = (health.alerts || []).slice(0, 16).map((a) => {
+      const ack = a.ack || null;
+      const ackInfo = a.acknowledged
+        ? ' <span class="tag" style="background:#dbeafe;color:#1e40af">已确认</span><div class="muted">' + esc(ack?.by || "operator") + (ack?.note ? "：" + esc(ack.note) : "") + (ack?.expiresAt ? " · 有效至 " + esc(new Date(ack.expiresAt).toLocaleString()) : "") + '</div>'
+        : '';
+      const btn = a.acknowledged
+        ? '<button type="button" data-monitor-unack="' + esc(a.id) + '">取消确认</button>'
+        : '<button type="button" data-monitor-ack="' + esc(a.id) + '">确认 24h</button>';
+      return '<div class="mode-rec-row"><div><strong>' + esc(a.code) + '</strong> <span class="muted">· ' + esc(a.severity) + '</span>' + ackInfo + '<div class="muted">' + esc(a.message || "") + '</div></div>' + btn + '</div>';
+    }).join("");
     const modes = (data.scorecards && data.scorecards.modes) || [];
     const rows = modes.map((m) => {
       const o = m.overall || {};
@@ -2841,12 +2868,116 @@
     const drifts = data.modeDrifts || [];
     const driftHtml = drifts.length ? drifts.slice(0, 20).map((d) => '<div class="mode-rec-row"><div><strong>' + esc(d.workstreamId) + '</strong> <span class="mono muted">' + esc(d.mode) + '</span><div class="muted">差异：' + esc((d.differences || []).join("、")) + (d.repairable ? "" : " · 不可自动迁移") + '</div></div>' + (d.repairable ? '<button type="button" data-monitor-migrate="' + esc(d.workstreamId) + '">迁移到当前快照</button>' : '') + '</div>').join("") : '<div class="muted" style="font-size:12px">没有 mode 快照漂移</div>';
     const eventSummary = data.eventSummary || {};
+    const nodeList = Array.isArray(dispatch.nodes) ? dispatch.nodes : [];
+    const nodeRows = nodeList.map((n) => {
+      const offlineWithWork = !n.online && ((n.activeTasks || 0) > 0 || (n.assignedTasks || 0) > 0);
+      const statusBadge = n.online ? '<span class="tag" style="background:#dcfce7;color:#166534">online</span>'
+        : '<span class="tag" style="background:' + (offlineWithWork ? "#fee2e2;color:#b91c1c" : "#e5e7eb;color:#374151") + '">' + esc(String(n.status || "offline")) + '</span>';
+      const statusDist = Object.entries(n.statusCounts || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ":" + v).join(" · ") || "—";
+      const capabilities = Array.isArray(n.capabilities) && n.capabilities.length ? n.capabilities.join(", ") : "—";
+      const projects = Array.isArray(n.projects) && n.projects.length ? n.projects.join(", ") : "—";
+      return '<tr style="' + (offlineWithWork ? 'background:#fef2f2' : '') + '"><td><strong>' + esc(n.nodeId) + '</strong>' + (n.unregistered ? ' <span class="muted">(未注册)</span>' : '') + '</td><td>' + statusBadge + '</td><td>' + esc(n.hostname || "—") + '</td><td>' + esc(n.harness || "—") + '</td><td>' + esc(capabilities) + '</td><td>' + esc(projects) + '</td><td>' + (n.activeTasks ?? 0) + ' / ' + (n.assignedTasks ?? 0) + (n.stalledTasks ? ' / <strong style="color:#b91c1c">' + n.stalledTasks + '</strong>' : ' / 0') + '</td><td>' + esc(statusDist) + '</td><td>' + (n.heartbeatAgeMs == null ? "—" : fmtMonitorDuration(n.heartbeatAgeMs) + "前") + '</td></tr>';
+    }).join("");
+    const dispatchStatus = Object.entries(dispatch.statusCounts || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ":" + v).join(" · ") || "—";
+    const dispatchHtml = dispatch.available
+      ? '<div class="muted" style="font-size:12px;margin-bottom:6px">任务 ' + (dispatch.tasks ?? 0) + ' · 活跃 ' + (dispatch.activeTasks ?? 0) + ' / 滞留 ' + (dispatch.stalledTasks ?? 0) + ' · 24h 完成 ' + (dispatch.tasksCompleted24h ?? 0) + ' · 24h 事件 ' + (dispatch.taskEvents24h ?? 0) + ' · 状态分布：' + esc(dispatchStatus) + '</div>'
+        + '<div class="muted" style="font-size:12px;margin-bottom:6px">节点注册表：' + (dispatch.nodesAvailable ? (dispatch.nodesOnline ?? 0) + ' 在线 / ' + (dispatch.nodesOffline ?? 0) + ' 离线 / ' + (dispatch.nodesTotal ?? 0) + ' 总计' + (dispatch.nodesError ? '（' + esc(dispatch.nodesError) + '）' : '') : '不可用' + (dispatch.nodesError ? '：' + esc(dispatch.nodesError) : '')) + '</div>'
+        + '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th align="left">节点</th><th>状态</th><th align="left">主机</th><th align="left">harness</th><th align="left">能力</th><th align="left">项目</th><th>活跃 / 已分配 / 滞留</th><th align="left">任务状态分布</th><th>最近心跳</th></tr></thead><tbody>' + (nodeRows || '<tr><td colspan="9" class="muted">暂无节点数据</td></tr>') + '</tbody></table></div>'
+      : '<div class="muted" style="font-size:12px">派发台账不可用：' + esc(dispatch.error?.message || "未知原因") + '</div>';
+    const activeDispatch = Array.isArray(dispatch.active) && dispatch.active.length
+      ? '<div style="font-size:12px;font-weight:700;margin:8px 0 4px">活跃派发任务（' + dispatch.active.length + '）</div>' + dispatch.active.slice(0, 12).map((t) => '<div class="mode-rec-row"><div><span class="mono">' + esc(t.taskId) + '</span> <span class="muted">· ' + esc(t.nodeId || t.leaseOwner || t.assignTo || "未绑定节点") + ' · ' + esc(t.status) + '</span>' + (t.stalled ? ' <span class="tag" style="background:#fee2e2;color:#b91c1c">滞留</span>' : '') + '</div></div>').join("")
+      : "";
     body.innerHTML = ''
-      + '<div class="muted" style="font-size:12px;margin-bottom:8px">active run ' + (counts.activeRuns ?? 0) + ' · 卡住 ' + (counts.stalledRuns ?? 0) + ' · 告警 ' + (counts.alerts ?? 0) + '（error ' + (counts.error ?? 0) + ' / warning ' + (counts.warning ?? 0) + '） · 24h 事件 ' + (counts.events24h ?? 0) + ' / 总事件 ' + (eventSummary.total ?? counts.events ?? 0) + '</div>'
+      + '<div class="muted" style="font-size:12px;margin-bottom:8px">active run ' + (counts.activeRuns ?? 0) + ' · 卡住 ' + (counts.stalledRuns ?? 0) + ' · 告警 ' + (counts.alerts ?? 0) + '（error ' + (counts.error ?? 0) + ' / warning ' + (counts.warning ?? 0) + '） · 24h 事件 ' + (counts.events24h ?? 0) + ' / 总事件 ' + (eventSummary.total ?? counts.events ?? 0) + ' · 派发活跃 ' + (counts.dispatchActiveTasks ?? 0) + ' / 滞留 ' + (counts.dispatchStalledTasks ?? 0) + ' · 节点在线 ' + (counts.dispatchNodesOnline ?? 0) + ' / 离线 ' + (counts.dispatchNodesOffline ?? 0) + '</div>'
       + '<div style="font-size:12px;font-weight:700;margin:10px 0 4px">告警</div>' + (alerts || '<div class="muted" style="font-size:12px">当前无告警</div>')
+      + '<div style="font-size:12px;font-weight:700;margin:12px 0 4px">派发台账与多节点（FACET dispatch）</div>' + dispatchHtml + activeDispatch
       + '<div style="font-size:12px;font-weight:700;margin:12px 0 4px">mode 评测记分卡（严格有效完成）</div>'
       + '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th align="left">mode</th><th>已结束/总 run</th><th>包</th><th>严格有效完成</th><th>落地成功</th><th>首过</th><th>人工介入</th><th>冲突</th><th>均耗</th></tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="muted">暂无历史数据</td></tr>') + '</tbody></table></div>'
       + '<div style="font-size:12px;font-weight:700;margin:12px 0 4px">workstream mode 快照漂移（' + drifts.length + '）</div>' + driftHtml;
+  }
+
+  async function loadBenchmarks() {
+    try {
+      const res = await fetch("/api/tide/modes/benchmarks", { credentials: "same-origin", cache: "no-store" });
+      let body = null;
+      try { body = await res.json(); } catch { body = null; }
+      if (!res.ok || !body || !body.ok) throw new Error((body && (body.detail || body.error)) || ("HTTP " + res.status));
+      state.benchmarkCatalog = body;
+      state.benchmarkError = null;
+    } catch (err) {
+      state.benchmarkError = err instanceof Error ? err.message : String(err);
+    } finally {
+      renderBenchmarks();
+    }
+  }
+
+  function renderBenchmarks() {
+    const body = $("benchmarkBody");
+    const badge = $("benchmarkBadge");
+    if (!body || !badge) return;
+    if (state.benchmarkError) {
+      badge.innerHTML = '<span class="tag" style="background:#fee2e2;color:#b91c1c">读取失败</span>';
+      body.innerHTML = '<div class="banner error" style="margin:0">基准评测读取失败：' + esc(state.benchmarkError) + '</div>';
+      return;
+    }
+    const catalog = state.benchmarkCatalog;
+    if (!catalog) { body.innerHTML = '<div class="muted" style="font-size:12px">正在加载基准评测…</div>'; return; }
+    const entries = Array.isArray(catalog.entries) ? catalog.entries : [];
+    const complete = entries.filter((e) => e.status === "complete").length;
+    badge.innerHTML = '<span class="tag" style="background:' + (complete ? "#dcfce7;color:#166534" : entries.length ? "#fef3c7;color:#92400e" : "#e5e7eb;color:#374151") + '">' + entries.length + ' 个计划 · ' + complete + ' 个可下结论</span>';
+    const rows = entries.map((e) => {
+      const statusColor = e.status === "complete" ? "#dcfce7;color:#166534" : (e.status === "invalid" ? "#fee2e2;color:#b91c1c" : "#fef3c7;color:#92400e");
+      const comps = Array.isArray(e.comparisons) ? e.comparisons : [];
+      const compHtml = comps.length ? comps.map((c) => '<div class="muted">' + esc(c.armId) + ' vs ' + esc(c.baselineArmId) + '：' + esc(c.claim) + '（匹配任务 ' + (c.matchedTasks ?? 0) + '，胜/平/负 ' + (c.wins ?? 0) + '/' + (c.ties ?? 0) + '/' + (c.losses ?? 0) + '，Δ ' + (c.verifiedRateDelta == null ? '—' : Math.round(c.verifiedRateDelta * 1000) / 10 + '%') + '）</div>').join("") : '<div class="muted">暂无 matched 对照</div>';
+      const sample = e.sampleRequirements ? (e.sampleRequirements.sufficientCells ?? 0) + '/' + (e.sampleRequirements.cells ?? 0) + ' 单元达标（每单元需 ' + (e.sampleRequirements.requiredSamplesPerCell ?? "—") + ' 样本）' : '—';
+      return '<tr><td><strong>' + esc(e.id || "—") + '</strong><div class="muted">' + esc(e.planFile || "") + '</div></td><td><span class="tag" style="background:' + statusColor + '">' + esc(e.status || "unknown") + '</span>' + (e.error ? '<div class="muted">' + esc(e.error) + '</div>' : '') + '</td><td>' + (e.tasks ?? 0) + ' 任务 · ' + ((e.arms || []).length) + ' arm</td><td>' + esc(sample) + '</td><td>' + compHtml + (e.failureCases ? '<div class="muted">失败案例 ' + e.failureCases + '</div>' : '') + '</td><td>' + esc(e.conclusion || "—") + '</td><td><button type="button" data-benchmark-export="' + esc(e.id || "") + '">导出 JSON</button></td></tr>';
+    }).join("");
+    body.innerHTML = (state.benchmarkNotice ? '<div class="muted" style="font-size:12px;margin-bottom:6px">' + esc(state.benchmarkNotice) + '</div>' : '')
+      + '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th align="left">计划</th><th>状态</th><th>规模</th><th>样本进度</th><th>对照结论</th><th>边界说明</th><th></th></tr></thead><tbody>'
+      + (rows || '<tr><td colspan="7" class="muted">暂无已落盘的计划。运行 <span class="mono">facet mode benchmark plan --id &lt;id&gt; --tasks tasks.json</span> 后会自动出现在这里。</td></tr>')
+      + '</tbody></table></div>';
+  }
+
+  async function exportBenchmarkReport(id) {
+    const catalog = state.benchmarkCatalog || {};
+    const entry = (catalog.entries || []).find((e) => e.id === id);
+    if (!entry) return;
+    try {
+      const res = await fetch(entry.reportUrl, { credentials: "same-origin", cache: "no-store" });
+      const body = await res.json();
+      if (!res.ok || !body || !body.ok) throw new Error((body && (body.detail || body.error)) || ("HTTP " + res.status));
+      const blob = new Blob([JSON.stringify(body.report ?? body, null, 2) + "\n"], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "tide-benchmark-" + String(id || "report").replace(/[^a-zA-Z0-9._-]+/g, "-") + ".json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      state.benchmarkNotice = "已导出基准报告：" + a.download;
+      renderBenchmarks();
+    } catch (err) {
+      window.alert("导出基准报告失败：" + (err instanceof Error ? err.message : String(err)));
+    }
+  }
+
+  async function submitMonitorAck(action, id) {
+    if (!id) return;
+    try {
+      const res = await fetch("/api/tide/monitor/ack", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, id, hours: 24, note: action === "ack" ? "看板确认" : undefined }),
+      });
+      let out = null;
+      try { out = await res.json(); } catch { out = null; }
+      if (!res.ok || !out || !out.ok) throw new Error((out && (out.detail || out.error)) || ("HTTP " + res.status));
+      await loadMonitor();
+    } catch (err) {
+      window.alert("更新告警确认失败：" + (err instanceof Error ? err.message : String(err)));
+    }
   }
 
   async function migrateMonitorWorkstream(id) {
@@ -2871,6 +3002,18 @@
     if (btn) void migrateMonitorWorkstream(btn.getAttribute("data-monitor-migrate"));
   });
 
+  document.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("[data-benchmark-export]") : null;
+    if (btn) void exportBenchmarkReport(btn.getAttribute("data-benchmark-export"));
+  });
+
+  document.addEventListener("click", (e) => {
+    const ackBtn = e.target && e.target.closest ? e.target.closest("[data-monitor-ack]") : null;
+    if (ackBtn) { void submitMonitorAck("ack", ackBtn.getAttribute("data-monitor-ack")); return; }
+    const unackBtn = e.target && e.target.closest ? e.target.closest("[data-monitor-unack]") : null;
+    if (unackBtn) void submitMonitorAck("unack", unackBtn.getAttribute("data-monitor-unack"));
+  });
+
   function scheduleTimer() {
     if (state.timer) clearInterval(state.timer);
     state.timer = null;
@@ -2887,6 +3030,8 @@
   load();
   loadModes();
   loadWorkstreams();
+  void loadMonitor();
+  void loadBenchmarks();
   scheduleTimer();
 })();
 </script>

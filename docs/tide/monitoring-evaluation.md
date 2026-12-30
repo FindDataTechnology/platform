@@ -59,8 +59,9 @@
 - `MODE_SNAPSHOT_DRIFT`：workstream 冻结快照与当前 manifest 不一致（聚合告警）。
 - `LOW_VERIFIED_COMPLETION` / `HIGH_CONFLICT_RATE`：mode 样本足够且严格完成率 < 50% 或冲突率 ≥ 50%。
 - `DISPATCH_TASK_STALLED`：FACET 派发内核 `task_ledger` 中存在活跃任务超过 30 分钟无心跳/更新，或 lease 已过期（`health.dispatch` / 顶层 `dispatch` 同时给出 statusCounts、active、stalled、recentErrors 与 task_events 类型计数）。
+- `DISPATCH_NODE_OFFLINE`：FACET 共享节点注册表（`facet work nodes` / `work_nodes`）中离线或失联节点仍持有活跃/已分配任务（`dispatch.offlineNodesWithWork`）；未注册节点仅展示，不产生离线告警。
 
-FACET 派发健康投影：监控直接读取 FACET 派发内核使用的 `task_ledger`/`task_events`（`lib/tide-dispatch-health.js`），不另建第二套派发状态；数据库不可用时返回 `dispatch.available=false`，不阻塞其他监控项。
+FACET 派发健康投影：监控直接读取 FACET 派发内核使用的 `task_ledger`/`task_events`（`lib/tide-dispatch-health.js`），不另建第二套派发状态；数据库不可用时返回 `dispatch.available=false`，不阻塞其他监控项。多节点维度复用共享 `work_nodes` 注册表（`lib/facet-work-nodes.js`，与节点派发路由同一读取实现），按 `lease_owner`/`assign_to` 把台账任务归到节点，输出 `nodes`（状态/harness/能力/项目/心跳/任务状态分布/active/assigned/stalled）与 `nodesOnline`/`nodesOffline`，`/api/tide/monitor`、`facet mode monitor` 与 `/sprint` 面板同源。
 
 告警生命周期：`facet mode monitor --ack-alert <id> [--hours 24] [--note ...]` 把某条告警标记为已确认（写入 `~/.facet/dispatch/telemetry/alert-acks.json`，到期自动失效），已确认告警仍在列表中并带 `acknowledged:true`，但不计入健康状态和未确认数；`--unack-alert <id>` 取消，`--list-acks` 查看。
 
@@ -72,10 +73,12 @@ HTTP（同源读）：
 - `GET /api/tide/eval/run?runId=...`：单 run 评测、摘要、timeline、最新 CI。
 - `GET /api/tide/modes/scorecards`：mode × 任务类记分卡与 mode 评测配置/合同告警。
 - `GET /api/tide/modes/route?goal=...&strategy=balanced`：任务画像路由推荐；可传 `profile=<json>`。
-- `GET /api/tide/modes/benchmark?plan=plan.json`：按计划评估已打标 run。
+- `GET /api/tide/modes/benchmark?plan=plan.json`：按计划评估已打标 run（计划已落盘时可省略 `plan` 取最新）；合并 mode 历史记录与 baseline 臂记录（`~/.facet/benchmarks/<id>/records`）统一评测。
+- `GET /api/tide/modes/benchmarks`：已落盘基准计划目录（`~/.facet/benchmarks/plans/*.json`），每条包含实时样本进度、对照结论、失败案例数与报告导出地址。
+- `POST /api/tide/monitor/ack`：`{action:"ack"|"unack", id, hours?, note?}` 在本机可写面确认/取消确认告警（同源 + 登录校验），写入 `alert-acks.json`，与 CLI `--ack-alert/--unack-alert` 同一存储。
 - `POST /api/tide/workstreams/action`：`{id, action:"mode-migrate", apply:true}` 显式迁移快照。
 
-`/sprint` 看板新增「监控与评测」面板，展示健康/告警、严格记分卡、快照漂移，并可直接点击迁移。
+`/sprint` 看板的「监控与评测」面板展示健康/告警（未确认告警可一键确认 24h，已确认可取消确认）、派发台账与多节点表（节点状态/harness/能力/项目/活跃与已分配任务/最近心跳/活跃派发任务）、严格记分卡、快照漂移，并可直接点击迁移；紧邻新增「跨模式基准评测」面板，列出已落盘计划的样本进度与对照结论，可一键导出完整报告 JSON。
 
 CLI：
 
@@ -84,10 +87,10 @@ facet mode scorecards [--out file]
 facet mode monitor [--out file]
 facet mode doctor [--id ws] [--apply --all]
 facet mode route --goal "..." [--profile profile.json] [--strategy balanced]
-facet mode benchmark plan --id <id> --tasks tasks.json [--arms single-agent-direct,fast-sprint] [--samples 3] --out plan.json
+facet mode benchmark plan --id <id> --tasks tasks.json [--arms single-agent-direct,fast-sprint] [--samples 3] [--out plan.json]  # 同时自动落盘到 ~/.facet/benchmarks/plans/<id>.json
 facet mode benchmark run --plan plan.json [--task id] [--arm single-agent-direct] [--sample 1] [--dry-run]
 facet mode benchmark tag --plan plan.json --run <runId> --task <taskId> --arm <arm> [--sample 1] [--packet pkt-001]
-facet mode benchmark report --plan plan.json [--bench-dir dir] --out report.json
+facet mode benchmark report --plan plan.json [--bench-dir dir] [--out report.json]  # 同时自动落盘报告快照 ~/.facet/benchmarks/reports/<id>.json
 ```
 
 ## 跨 mode 基准协议

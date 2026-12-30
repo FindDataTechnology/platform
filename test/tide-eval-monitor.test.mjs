@@ -12,14 +12,14 @@ import { saveSprintRecord, readSprintRecord } from "../lib/facet-sprint.js";
 import { evaluateRun, buildModeScorecards, wilsonInterval } from "../lib/tide-evaluation.js";
 import { buildTideHealth, runTimeline, summarizeRun } from "../lib/tide-monitoring.js";
 import { buildDispatchHealth, readDispatchLedgerSnapshot } from "../lib/tide-dispatch-health.js";
-import { runBaselineRow, loadBenchmarkRecords, selectBenchmarkRows } from "../lib/tide-benchmark-runner.js";
+import { runBaselineRow, loadBenchmarkRecords, selectBenchmarkRows, saveBenchmarkPlan, listBenchmarkPlans, saveBenchmarkReport, loadBenchmarkReport } from "../lib/tide-benchmark-runner.js";
 import { checkWorkstreamModeDrift, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../lib/tide-mode-lifecycle.js";
 import { recommendModesForTask } from "../lib/tide-mode-router.js";
 import { benchmarkTagsOf, createBenchmarkPlan, evaluateBenchmarkReport, tagRunForBenchmark, validateBenchmarkPlan } from "../lib/tide-mode-benchmark.js";
 import { normalizeTaskProfile, inferTaskProfile } from "../lib/tide-task-profile.js";
 import { createWorkstream, saveWorkstream, readWorkstream } from "../lib/tide-workstreams.js";
 import { listDevModes, loadDevModeSnapshot } from "../lib/development-modes.js";
-import { buildTideMonitorPayload, buildRunEvalPayload, buildModeRouterPayload, buildModeScorecardsPayload, buildBenchmarkPayload } from "../facet/sprint-routes.js";
+import { buildTideMonitorPayload, buildRunEvalPayload, buildModeRouterPayload, buildModeScorecardsPayload, buildBenchmarkPayload, buildBenchmarkCatalogPayload } from "../facet/sprint-routes.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -590,6 +590,79 @@ test("dispatch health projects FACET task ledger stalls and recent errors into m
   assert.equal(snap.tasks.length, 1);
   assert.equal(snap.tasks[0].taskId, "t1");
   assert.equal(snap.events[0].detail.verdict, "block");
+});
+
+test("dispatch health projects multi-node registry status and alerts on offline nodes holding work", () => {
+  const now = 1_700_000_000_000;
+  const health = buildDispatchHealth({
+    now,
+    tasks: [
+      { taskId: "t-run", status: "running", leaseOwner: "win-a", heartbeatAt: now - 1000, updatedAt: now - 1000, createdAt: now - 10_000 },
+      { taskId: "t-offer", status: "offered", assignTo: "win-b", updatedAt: now - 1000, createdAt: now - 10_000 },
+      { taskId: "t-done", status: "completed", leaseOwner: "win-a", updatedAt: now - 1000, createdAt: now - 1000 },
+    ],
+    nodes: [
+      { nodeId: "win-a", hostname: "a", status: "online", harness: "doubao-cdp", capabilities: ["windows"], projects: ["facet"], heartbeatAt: now - 1000, staleAfterMs: 180_000 },
+      { nodeId: "win-b", hostname: "b", status: "stale", harness: "doubao-cdp", capabilities: ["windows"], projects: ["facet"], heartbeatAt: now - 400_000, staleAfterMs: 180_000 },
+    ],
+    nodesAvailable: true,
+    events: [],
+  });
+  assert.equal(health.nodesAvailable, true);
+  assert.equal(health.nodesTotal, 2);
+  assert.equal(health.nodesOnline, 1);
+  assert.equal(health.nodesOffline, 1);
+  const a = health.nodes.find((n) => n.nodeId === "win-a");
+  const b = health.nodes.find((n) => n.nodeId === "win-b");
+  assert.equal(a.tasksTotal, 2);
+  assert.equal(a.activeTasks, 1);
+  assert.equal(b.assignedTasks, 1);
+  assert.equal(b.activeTasks, 0);
+  assert.equal(health.offlineNodesWithWork.length, 1);
+  assert.equal(health.offlineNodesWithWork[0].nodeId, "win-b");
+  const monitor = buildTideHealth({
+    records: [], events: [], workstreams: [], modeDrifts: [], now, dispatch: health,
+    alertState: { schema: "tide-alert-acks/1", acks: {} },
+  });
+  assert.ok(monitor.alerts.some((a) => a.code === "DISPATCH_NODE_OFFLINE"));
+  assert.equal(monitor.counts.dispatchNodesOnline, 1);
+  assert.equal(monitor.counts.dispatchNodesOffline, 1);
+});
+
+test("benchmark plans persist to the default store and the catalog recomputes reports with baseline records", () => {
+  const root = tmpDir("tide-bench-catalog-");
+  const env = { ...process.env, HOME: root, TIDE_BENCHMARK_DIR: path.join(root, "benchmarks"), FACET_SPRINT_DIR: path.join(root, "sprint"), TIDE_DISPATCH_DIR: path.join(root, "dispatch") };
+  const plan = createBenchmarkPlan({
+    id: "bench-catalog",
+    tasks: [{ id: "task-a", goal: "implement feature", profile: { taskClass: "implementation", artifactType: "code" } }],
+    arms: [{ id: "single-agent-direct", kind: "baseline" }, { id: "fast-sprint", kind: "tide", mode: "fast-sprint" }],
+    requiredSamples: 1,
+  });
+  const planFile = saveBenchmarkPlan(plan, { env });
+  assert.equal(listBenchmarkPlans({ env }).length, 1);
+  assert.equal(listBenchmarkPlans({ env })[0].plan.id, "bench-catalog");
+  const baseRecord = tagRunForBenchmark(makeCompletedExample("cat-base", { ci: true }), { benchmarkId: plan.id, taskId: "task-a", arm: "single-agent-direct" });
+  const recordFile = path.join(root, "benchmarks", plan.id, "records", "base.json");
+  fs.mkdirSync(path.dirname(recordFile), { recursive: true });
+  fs.writeFileSync(recordFile, JSON.stringify(baseRecord), "utf8");
+  const tideRecord = tagRunForBenchmark(makeCompletedExample("cat-tide", { ci: true }), { benchmarkId: plan.id, taskId: "task-a", arm: "fast-sprint" });
+  saveSprintRecord(tideRecord, { env });
+  const report = evaluateBenchmarkReport({ plan, records: [baseRecord, tideRecord] });
+  const stored = saveBenchmarkReport(report, { env });
+  assert.equal(loadBenchmarkReport(plan.id, { env }).planId, plan.id);
+  assert.ok(fs.existsSync(stored));
+  const catalog = buildBenchmarkCatalogPayload({ env });
+  assert.equal(catalog.count, 1);
+  const entry = catalog.entries[0];
+  assert.equal(entry.id, "bench-catalog");
+  assert.equal(entry.planFile, planFile);
+  assert.equal(entry.status, "complete");
+  assert.equal(entry.conclusionAllowed, true);
+  assert.equal(entry.comparisons[0].matchedTasks, 1);
+  assert.equal(entry.savedReportAt, report.generatedAt);
+  const view = buildBenchmarkPayload({ env });
+  assert.equal(view.plan.id, "bench-catalog");
+  assert.equal(view.report.taggedRuns, 2);
 });
 
 test("built-in development modes fall back to runtime when the business repo carries no modes/", () => {
