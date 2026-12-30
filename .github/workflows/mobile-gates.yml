@@ -4,10 +4,21 @@ name: mobile-gates
 # S-mobile-touch-and-perf-gate / S-mobile-version-drift-gate）:
 #
 #   1. parity gate   —— web / miniapp / app 三端路由对照 + 决策表完整性
-#                       (scripts/mobile-parity-gate.mjs -- 未分类即红)
+#                       (scripts/mobile-parity-gate.mjs -- 未分类即红) → 本工作流跑
 #   2. viewport gate —— iPhone 13 390×844 真机视口: 横向溢出 0、独立控件
 #                       ≥44×44pt、LCP 预算、按路由分级的初始 JS 预算 + 棘轮
-#                       (scripts/mobile-viewport-gate.mjs)
+#                       (scripts/mobile-viewport-gate.mjs) → api-backed lane 跑（见下）
+#
+# 为什么 viewport gate 不在 CI 里跑：它判的是「用户真会看到的页面」，而静态
+# origin 把每条 /api 都回 503 —— 每页只剩「无法加载认证状态」错误卡，r23 起
+# 报错态/骨架屏一律不算通过（page-error-state 违规）。所以 CI 只做三件不需要
+# 后端的事：门规则的纯函数单测、三端对账门、web 构建（含 check-locales）；
+# 页面级测量在 api-backed lane 跑（本地 release 或上线后的正式域名）：
+#   node scripts/serve-spa-static.mjs --root web/dist --port 4180 --api http://127.0.0.1:3155
+#   node scripts/mobile-viewport-gate.mjs --base http://127.0.0.1:4180 \
+#     --paths /,/login,/chat,/inbox,/settings,/fleet,/projects,/machines,/abilities,/domains,/tide \
+#     --baseline scripts/mobile-budget-baseline.json --out evidence/mobile-audit --name <轮次>
+# 每轮的实测结论落在 evidence/mobile-audit/（STATUS.md + api-mode-r*/）。
 #
 # 为什么要棘轮：单条全局 ≤350KB 的首屏预算对这棵树不可达（react-dom ≈180KB，
 # 共享 @platform/core + 外壳 ≈800KB），永远红等于没有门。预算按路由分级，
@@ -21,6 +32,7 @@ on:
       - "packages/core/**"
       - "scripts/mobile-*.mjs"
       - "scripts/mobile-*.json"
+      - "scripts/dynamic-key-whitelist.txt"
       - "scripts/serve-spa-static.mjs"
       - "test/mobile-*.test.mjs"
       - "product-blueprints/mobile-clients.yaml"
@@ -32,6 +44,7 @@ on:
       - "packages/core/**"
       - "scripts/mobile-*.mjs"
       - "scripts/mobile-*.json"
+      - "scripts/dynamic-key-whitelist.txt"
       - "scripts/serve-spa-static.mjs"
       - "test/mobile-*.test.mjs"
       - "product-blueprints/mobile-clients.yaml"
@@ -44,7 +57,7 @@ concurrency:
 
 jobs:
   gates:
-    name: parity → web build → viewport (iPhone 13)
+    name: parity → web build (viewport gate 走 api-backed 验收)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -56,8 +69,13 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Install web dependencies
-        run: npm --prefix web ci
+      # 根 + web 一起装（照 Dockerfile 的装法）：packages/core/src 直接 import 根依赖
+      # （@finddatatechnology/fd-conversation-kit、zustand 等），vite 从 packages/core 解析裸包名；
+      # 只装 web/node_modules 会在 Build web 阶段 "Failed to resolve import" 直接红。
+      - name: Install dependencies (root + web, same shape as the image build)
+        run: |
+          npm ci --omit=dev --ignore-scripts
+          npm --prefix web ci --ignore-scripts
 
       - name: "Gate unit tests (pure rules: budgets + ratchet)"
         run: node --test test/mobile-viewport-budget-policy.test.mjs
@@ -68,41 +86,6 @@ jobs:
 
       - name: Build web
         run: npm --prefix web run build
-
-      - name: Serve web/dist (SPA fallback)
-        run: |
-          node scripts/serve-spa-static.mjs --root web/dist --port 4173 &
-          for i in $(seq 1 40); do
-            if curl -sf -o /dev/null http://127.0.0.1:4173/; then echo "ready"; exit 0; fi
-            sleep 0.5
-          done
-          echo "static server did not come up"; exit 1
-
-      # Playwright 不是本仓声明的依赖（本地由开发者环境提供）；CI 显式装，
-      # 版本与本地实测一致，避免“本地绿、CI 红”。
-      - name: Install Playwright (chromium only)
-        run: |
-          npm install --no-save --no-package-lock playwright@1.65.1
-          npx playwright install --with-deps chromium
-
-      # 只跑路由分类的预算（policy 上限），不跑基线棘轮：棘轮记录的是
-      # api-backed 实测值（scripts/mobile-budget-baseline.json 由本地
-      # `--base http://127.0.0.1:4180 --api … --update-baseline` 登记），
-      # CI 这里没有后端，拿静态入口的值去比会把它当“回归”误报。
-      # 真机页面级验收在 api-backed lane 跑：
-      #   node scripts/serve-spa-static.mjs --root web/dist --port 4180 --api http://127.0.0.1:3155
-      #   node scripts/mobile-viewport-gate.mjs --base http://127.0.0.1:4180 \
-      #     --paths <…> --baseline scripts/mobile-budget-baseline.json
-      - name: Viewport gate (390×844, per-route budgets)
-        env:
-          MOBILE_GATE_BASE: http://127.0.0.1:4173
-        run: |
-          node scripts/mobile-viewport-gate.mjs \
-            --base "$MOBILE_GATE_BASE" \
-            --paths /,/login,/chat,/inbox,/settings,/fleet \
-            --policy scripts/mobile-budget-policy.json \
-            --out evidence/mobile-audit/out \
-            --name viewport-audit
 
       - name: Upload gate evidence
         if: always()
