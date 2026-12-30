@@ -8,6 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   goalRoundWorkTaskId,
+  harnessWaitInfo,
   roundTaskAdoption,
   resolveGoalRoundWorkTaskId,
 } from "../lib/goal-loop-work-adapter.js";
@@ -140,4 +141,25 @@ test("roundTaskAdoption tolerates small clock skew on the same card", () => {
   const skewed = taskOf("goal-fleet-demo-r1-a0-c0", { createdAt: "2026-12-31T03:59:59.600Z" });
   assert.equal(roundTaskAdoption(skewed, { goalId: "fleet-demo", round }).adopt, true);
   assert.equal(goalRoundWorkTaskId("fleet-demo", round), "goal-fleet-demo-r1-a0-c0");
+});
+
+test("harnessWaitInfo names paused/completed goals instead of blaming no_open_round", () => {
+  const pausedRound = { ...roundOf(), status: "paused", pauseReason: "local_attempts_exhausted" };
+  const paused = harnessWaitInfo(
+    { goalId: "fleet-demo", status: "paused", pauseReason: "local_attempts_exhausted" },
+    [pausedRound],
+    { now: 1 },
+  );
+  assert.equal(paused.waiting, false);
+  assert.equal(paused.reason, "goal_paused");
+  assert.equal(paused.pauseReason, "local_attempts_exhausted");
+
+  const verifiedRound = { ...roundOf(), status: "verified" };
+  const completed = harnessWaitInfo({ goalId: "fleet-demo", status: "completed", pauseReason: "candidates_exhausted" }, [verifiedRound], { now: 1 });
+  assert.equal(completed.waiting, false);
+  assert.equal(completed.reason, "goal_completed");
+
+  const fresh = harnessWaitInfo({ goalId: "fleet-demo", status: "active", pauseReason: null }, [], { now: 1 });
+  assert.equal(fresh.waiting, false);
+  assert.equal(fresh.reason, "no_open_round");
 });
