@@ -30,12 +30,30 @@
 // 'timed_out' (never left 'waiting'), the loop rejects with a structured code
 // TENANT_QUEUE_TIMEOUT, and a later release cannot admit the timed-out waiter.
 //
+// Heartbeat + TTL reclaim (us-wxr-tenant-slot-reclaim): every slot row carries
+// its owner (`runner_id`, `holder`) and a `heartbeat_at`. A live replica that
+// holds a slot renews that heartbeat periodically (the ledger auto-renews the
+// leases it handed out unless `heartbeatIntervalMs` is 0 — then the caller
+// drives `lease.renew()` itself). A runner process that is killed / crashes
+// stops renewing; once `now - heartbeat_at > slotTtlMs` the next admission (or
+// waiter poll, or an explicit `reclaimExpired` sweep) deletes the expired row
+// under the tenant lock BEFORE counting, so the quota goes to the new request
+// instead of staying held forever. An expired slot is never revived by a late
+// renew (`renewSlot` only updates rows whose heartbeat is still fresh). Each
+// reclaim is recorded structurally: an event `tenant_slot_reclaimed` pushed to
+// `subscribe()` listeners, a JSON log line via `log.warn`, and the bounded
+// `listReclaims()` history; `snapshot()` flags expired slots. With `slotTtlMs`
+// unset/null the ledger keeps the pre-TTL behaviour: slots live until released.
+//
 // Without a PostgreSQL URL the runner constructs no ledger and TenantFairQueue
 // keeps its in-process default behaviour — this module is inert unless wired.
 
 import { randomUUID } from "node:crypto";
 
 export const TENANT_QUEUE_TIMEOUT = "TENANT_QUEUE_TIMEOUT";
+export const SLOT_RECLAIMED_EVENT = "tenant_slot_reclaimed";
+export const DEFAULT_SLOT_TTL_MS = 60_000;
+const RECLAIM_HISTORY_MAX = 200;
 
 export const TENANT_QUOTA_LEDGER_TABLES = Object.freeze({
   policies: "agent_runner_tenant_quota_policies",
@@ -66,6 +84,14 @@ function delay(ms, signal) {
   });
 }
 
+function resolveHeartbeatInterval(ttlMs, requested) {
+  if (ttlMs == null) return 0;
+  if (requested === 0 || requested === false) return 0;
+  const n = Number(requested);
+  if (Number.isFinite(n) && n > 0) return Math.floor(n);
+  return Math.max(10, Math.floor(ttlMs / 3));
+}
+
 function ledgerDdl(schema) {
   const { policies, slots, waiters } = TENANT_QUOTA_LEDGER_TABLES;
   return [
@@ -80,9 +106,16 @@ function ledgerDdl(schema) {
       tenant TEXT NOT NULL,
       runner_id TEXT NOT NULL,
       holder TEXT NOT NULL,
-      acquired_at BIGINT NOT NULL
+      acquired_at BIGINT NOT NULL,
+      heartbeat_at BIGINT NOT NULL
     )`,
+    // Existing ledgers (created before us-wxr-tenant-slot-reclaim) have no
+    // heartbeat_at: add it in place and backfill from acquired_at so the
+    // upgrade needs no downtime and stale pre-upgrade slots still expire.
+    `ALTER TABLE ${schema}.${slots} ADD COLUMN IF NOT EXISTS heartbeat_at BIGINT`,
+    `UPDATE ${schema}.${slots} SET heartbeat_at = acquired_at WHERE heartbeat_at IS NULL`,
     `CREATE INDEX IF NOT EXISTS idx_${slots}_tenant ON ${schema}.${slots}(tenant)`,
+    `CREATE INDEX IF NOT EXISTS idx_${slots}_heartbeat ON ${schema}.${slots}(heartbeat_at)`,
     `CREATE TABLE IF NOT EXISTS ${schema}.${waiters} (
       waiter_id BIGSERIAL PRIMARY KEY,
       tenant TEXT NOT NULL,
@@ -105,8 +138,18 @@ function ledgerDdl(schema) {
  * @param {() => number} [opts.now] injectable clock
  * @param {number} [opts.pollIntervalMs] waiter poll cadence (default 25 ms)
  * @param {{warn?: Function}} [opts.log]
+ * @param {number|null} [opts.slotTtlMs] slot heartbeat TTL; a slot whose heartbeat is older than this is expired and reclaimed. null/0 = slots never expire (legacy).
+ * @param {number|null} [opts.heartbeatIntervalMs] auto-renew cadence for held slots (default slotTtlMs/3); 0 = manual renew only via lease.renew()
  */
-export function createPostgresTenantQuotaLedger({ pool, schema = "public", now = () => Date.now(), pollIntervalMs = 25, log = null } = {}) {
+export function createPostgresTenantQuotaLedger({
+  pool,
+  schema = "public",
+  now = () => Date.now(),
+  pollIntervalMs = 25,
+  log = null,
+  slotTtlMs = null,
+  heartbeatIntervalMs = null,
+} = {}) {
   if (!pool || typeof pool.query !== "function" || typeof pool.connect !== "function") {
     throw new Error("createPostgresTenantQuotaLedger needs a pg Pool (query() + connect())");
   }
@@ -115,6 +158,84 @@ export function createPostgresTenantQuotaLedger({ pool, schema = "public", now =
   const slots = `${ns}.${TENANT_QUOTA_LEDGER_TABLES.slots}`;
   const waiters = `${ns}.${TENANT_QUOTA_LEDGER_TABLES.waiters}`;
   const pollMs = Number.isFinite(Number(pollIntervalMs)) && Number(pollIntervalMs) > 0 ? Number(pollIntervalMs) : 25;
+  const ttlCandidate = Number(slotTtlMs);
+  const ttlActive = Number.isFinite(ttlCandidate) && ttlCandidate > 0;
+  const ttlMs = ttlActive ? Math.floor(ttlCandidate) : null;
+  const heartbeatMs = resolveHeartbeatInterval(ttlMs, heartbeatIntervalMs);
+
+  const listeners = new Set();
+  const reclaims = [];
+  const heldLeases = new Map(); // slotId → lease auto-renewed by this ledger
+  let heartbeatTimer = null;
+
+  function slotFromRow(r) {
+    const acquiredAt = Number(r.acquired_at);
+    return {
+      slotId: r.slot_id,
+      tenant: r.tenant,
+      runnerId: r.runner_id,
+      holder: r.holder,
+      acquiredAt,
+      heartbeatAt: r.heartbeat_at == null ? acquiredAt : Number(r.heartbeat_at),
+    };
+  }
+
+  function subscribe(listener) {
+    if (typeof listener !== "function") return () => {};
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+
+  function recordReclaims(deleted, { trigger, at }) {
+    const records = [];
+    for (const slot of deleted) {
+      const record = {
+        kind: SLOT_RECLAIMED_EVENT,
+        tenant: slot.tenant,
+        slotId: slot.slotId,
+        runnerId: slot.runnerId,
+        holder: slot.holder,
+        acquiredAt: slot.acquiredAt,
+        heartbeatAt: slot.heartbeatAt,
+        expiredAt: slot.heartbeatAt + ttlMs,
+        reclaimedAt: at,
+        ttlMs,
+        reason: "heartbeat_ttl_expired",
+        trigger,
+      };
+      records.push(record);
+      reclaims.push(record);
+      if (reclaims.length > RECLAIM_HISTORY_MAX) reclaims.shift();
+      try {
+        log?.warn?.(`[agent-runner] tenant quota slot reclaimed: ${JSON.stringify(record)}`);
+      } catch {
+        /* logging must never break reclaim */
+      }
+      for (const listener of [...listeners]) {
+        try {
+          listener({ kind: SLOT_RECLAIMED_EVENT, payload: record });
+        } catch {
+          /* observers must never break reclaim */
+        }
+      }
+    }
+    return records;
+  }
+
+  // Delete expired slot rows for one tenant inside an open transaction (the
+  // caller holds the tenant advisory lock). Returns the raw deleted rows; the
+  // structured record is emitted by the caller AFTER the transaction commits.
+  async function reclaimExpiredRowsLocked(client, tenant) {
+    if (!ttlActive) return [];
+    const cutoff = now() - ttlMs;
+    const res = await client.query(
+      `DELETE FROM ${slots}
+       WHERE tenant = $1 AND COALESCE(heartbeat_at, acquired_at) < $2
+       RETURNING slot_id, tenant, runner_id, holder, acquired_at, heartbeat_at`,
+      [tenant, cutoff],
+    );
+    return (res?.rows ?? []).map(slotFromRow);
+  }
 
   async function ensureSchema() {
     for (const ddl of ledgerDdl(ns)) await pool.query(ddl);
@@ -191,26 +312,32 @@ export function createPostgresTenantQuotaLedger({ pool, schema = "public", now =
   }
 
   // One atomic attempt to take a slot without joining the waiting line.
+  // Expired slots of this tenant are reclaimed inside the same locked
+  // transaction before the quota count, so a crashed holder's slot is freed
+  // for this request instead of blocking it.
   async function tryAcquireDirect({ tenant, runnerId = "runner", holder = "", policy = null, slotId = null } = {}) {
     const id = String(tenant ?? "").trim();
     if (!id) throw new Error("tryAcquireDirect requires a tenant");
-    return withTenantLock(id, async (client) => {
+    const out = await withTenantLock(id, async (client) => {
+      const reclaimed = await reclaimExpiredRowsLocked(client, id);
       const pol = await readPolicy(client, id, policy);
       const active = await activeCount(client, id);
       if (active >= pol.maxConcurrent) {
-        return { admitted: false, reason: "tenant_quota", active, quota: quotaOf(pol.maxConcurrent), weight: pol.weight };
+        return { result: { admitted: false, reason: "tenant_quota", active, quota: quotaOf(pol.maxConcurrent), weight: pol.weight }, reclaimed };
       }
       const at = now();
-      const slot = { slotId: slotId ?? randomUUID(), tenant: id, runnerId: String(runnerId ?? ""), holder: String(holder ?? ""), acquiredAt: at };
-      await client.query(`INSERT INTO ${slots} (slot_id, tenant, runner_id, holder, acquired_at) VALUES ($1, $2, $3, $4, $5)`, [
+      const slot = { slotId: slotId ?? randomUUID(), tenant: id, runnerId: String(runnerId ?? ""), holder: String(holder ?? ""), acquiredAt: at, heartbeatAt: at };
+      await client.query(`INSERT INTO ${slots} (slot_id, tenant, runner_id, holder, acquired_at, heartbeat_at) VALUES ($1, $2, $3, $4, $5, $5)`, [
         slot.slotId,
         slot.tenant,
         slot.runnerId,
         slot.holder,
         slot.acquiredAt,
       ]);
-      return { admitted: true, slot, active: active + 1, quota: quotaOf(pol.maxConcurrent), weight: pol.weight };
+      return { result: { admitted: true, slot, active: active + 1, quota: quotaOf(pol.maxConcurrent), weight: pol.weight }, reclaimed };
     });
+    if (out.reclaimed.length) recordReclaims(out.reclaimed, { trigger: "admission", at: now() });
+    return out.result;
   }
 
   async function enqueue({ tenant, runnerId = "runner", holder = "" } = {}) {
@@ -227,6 +354,8 @@ export function createPostgresTenantQuotaLedger({ pool, schema = "public", now =
   }
 
   // Admit ONLY the head of the tenant's waiting line when a slot is free.
+  // Expired slots of this tenant are reclaimed before the quota count, and
+  // other tenants' expired slots do not count as occupying their quota.
   async function tryAdmitWaiter({ waiterId, policy = null } = {}) {
     const wid = Number(waiterId);
     if (!Number.isInteger(wid) || wid <= 0) throw new Error(`tryAdmitWaiter: invalid waiterId ${JSON.stringify(waiterId)}`);
@@ -235,35 +364,40 @@ export function createPostgresTenantQuotaLedger({ pool, schema = "public", now =
     if (!row) return { admitted: false, reason: "gone", state: null };
     if (row.state !== "waiting") return { admitted: false, reason: "gone", state: row.state };
     const tenant = row.tenant;
-    return withTenantLock(tenant, async (client) => {
+    const out = await withTenantLock(tenant, async (client) => {
       const cur = (await client.query(`SELECT state FROM ${waiters} WHERE waiter_id = $1`, [wid]))?.rows?.[0];
-      if (!cur || cur.state !== "waiting") return { admitted: false, reason: "gone", state: cur?.state ?? null };
+      if (!cur || cur.state !== "waiting") return { result: { admitted: false, reason: "gone", state: cur?.state ?? null }, reclaimed: [] };
       const headRes = await client.query(`SELECT waiter_id FROM ${waiters} WHERE tenant = $1 AND state = 'waiting' ORDER BY waiter_id LIMIT 1`, [tenant]);
       const head = headRes?.rows?.[0];
-      if (!head || Number(head.waiter_id) !== wid) return { admitted: false, reason: "queued" };
+      if (!head || Number(head.waiter_id) !== wid) return { result: { admitted: false, reason: "queued" }, reclaimed: [] };
+      const reclaimed = await reclaimExpiredRowsLocked(client, tenant);
       // Cross-tenant fairness without head-of-line blocking: defer to an older
       // waiter that could be admitted right now (its tenant is under quota);
       // an older waiter parked behind its own tenant's quota does not block us.
+      // Expired slots do not occupy their tenant's quota.
+      const cutoff = ttlActive ? now() - ttlMs : null;
       const olderReady = await client.query(
         `SELECT 1 FROM ${waiters} w
          WHERE w.state = 'waiting' AND w.waiter_id < $1
            AND EXISTS (
              SELECT 1 FROM ${policies} p
              WHERE p.tenant = w.tenant
-               AND (SELECT count(*) FROM ${slots} s WHERE s.tenant = w.tenant) < p.max_concurrent
+               AND (SELECT count(*) FROM ${slots} s
+                    WHERE s.tenant = w.tenant
+                      AND ($2::bigint IS NULL OR COALESCE(s.heartbeat_at, s.acquired_at) >= $2)) < p.max_concurrent
            )
          LIMIT 1`,
-        [wid],
+        [wid, cutoff],
       );
-      if (olderReady?.rows?.length) return { admitted: false, reason: "queued", scope: "older_waiter" };
+      if (olderReady?.rows?.length) return { result: { admitted: false, reason: "queued", scope: "older_waiter" }, reclaimed };
       const pol = await readPolicy(client, tenant, policy);
       const active = await activeCount(client, tenant);
       if (active >= pol.maxConcurrent) {
-        return { admitted: false, reason: "tenant_quota", active, quota: quotaOf(pol.maxConcurrent), weight: pol.weight };
+        return { result: { admitted: false, reason: "tenant_quota", active, quota: quotaOf(pol.maxConcurrent), weight: pol.weight }, reclaimed };
       }
       const at = now();
-      const slot = { slotId: `waiter-${wid}-${randomUUID()}`, tenant, runnerId: row.runner_id, holder: row.holder, acquiredAt: at };
-      await client.query(`INSERT INTO ${slots} (slot_id, tenant, runner_id, holder, acquired_at) VALUES ($1, $2, $3, $4, $5)`, [
+      const slot = { slotId: `waiter-${wid}-${randomUUID()}`, tenant, runnerId: row.runner_id, holder: row.holder, acquiredAt: at, heartbeatAt: at };
+      await client.query(`INSERT INTO ${slots} (slot_id, tenant, runner_id, holder, acquired_at, heartbeat_at) VALUES ($1, $2, $3, $4, $5, $5)`, [
         slot.slotId,
         slot.tenant,
         slot.runnerId,
@@ -271,8 +405,10 @@ export function createPostgresTenantQuotaLedger({ pool, schema = "public", now =
         slot.acquiredAt,
       ]);
       await client.query(`UPDATE ${waiters} SET state = 'admitted', updated_at = $2 WHERE waiter_id = $1`, [wid, at]);
-      return { admitted: true, slot, active: active + 1, quota: quotaOf(pol.maxConcurrent), weight: pol.weight };
+      return { result: { admitted: true, slot, active: active + 1, quota: quotaOf(pol.maxConcurrent), weight: pol.weight }, reclaimed };
     });
+    if (out.reclaimed.length) recordReclaims(out.reclaimed, { trigger: "admit_waiter", at: now() });
+    return out.result;
   }
 
   // Mark a waiting waiter as cancelled / timed_out. Only a 'waiting' row moves,
@@ -289,35 +425,160 @@ export function createPostgresTenantQuotaLedger({ pool, schema = "public", now =
     return { cancelled: Boolean(row), tenant: row?.tenant ?? null, state: row ? String(state) : null };
   }
 
-  // Idempotent slot release: the row's absence means the slot is free.
+  // Idempotent slot release: the row's absence means the slot is free (a
+  // second release, or a release of an already reclaimed slot, deletes
+  // nothing and can never touch another holder's slot — slot ids are unique
+  // and never reused).
   async function release(slotId) {
     const id = String(slotId ?? "").trim();
     if (!id) return null;
-    const res = await pool.query(`DELETE FROM ${slots} WHERE slot_id = $1 RETURNING slot_id, tenant, runner_id, holder, acquired_at`, [id]);
+    const res = await pool.query(
+      `DELETE FROM ${slots} WHERE slot_id = $1 RETURNING slot_id, tenant, runner_id, holder, acquired_at, heartbeat_at`,
+      [id],
+    );
     const row = res?.rows?.[0];
-    return row
-      ? { slotId: row.slot_id, tenant: row.tenant, runnerId: row.runner_id, holder: row.holder, acquiredAt: Number(row.acquired_at) }
-      : null;
+    return row ? slotFromRow(row) : null;
+  }
+
+  // Heartbeat renewal (us-wxr-tenant-slot-reclaim): refresh heartbeat_at for
+  // a slot this caller still owns. A slot whose heartbeat already fell past
+  // the TTL is expired and is NEVER revived (renewed=false, reason='expired');
+  // it will be reclaimed on the next admission / waiter poll / explicit
+  // sweep. A missing row is a released or already reclaimed slot ('gone').
+  async function renewSlot(slotId, { runnerId = null } = {}) {
+    const id = String(slotId ?? "").trim();
+    if (!id) return { renewed: false, reason: "invalid_slot" };
+    const at = now();
+    const owner = runnerId == null ? null : String(runnerId);
+    if (!ttlActive) {
+      const res = await pool.query(
+        `UPDATE ${slots} SET heartbeat_at = $2
+         WHERE slot_id = $1 AND ($3::text IS NULL OR runner_id = $3)
+         RETURNING slot_id, tenant, runner_id, holder, acquired_at, heartbeat_at`,
+        [id, at, owner],
+      );
+      const row = res?.rows?.[0];
+      return row ? { renewed: true, slot: slotFromRow(row) } : { renewed: false, reason: "gone" };
+    }
+    const cutoff = at - ttlMs;
+    const res = await pool.query(
+      `UPDATE ${slots} SET heartbeat_at = $2
+       WHERE slot_id = $1 AND ($3::text IS NULL OR runner_id = $3)
+         AND COALESCE(heartbeat_at, acquired_at) >= $4
+       RETURNING slot_id, tenant, runner_id, holder, acquired_at, heartbeat_at`,
+      [id, at, owner, cutoff],
+    );
+    const row = res?.rows?.[0];
+    if (row) return { renewed: true, slot: slotFromRow(row) };
+    const existing = (
+      await pool.query(`SELECT slot_id, COALESCE(heartbeat_at, acquired_at) AS heartbeat_at FROM ${slots} WHERE slot_id = $1`, [id])
+    )?.rows?.[0];
+    if (!existing) return { renewed: false, reason: "gone" };
+    return Number(existing.heartbeat_at) < cutoff ? { renewed: false, reason: "expired" } : { renewed: false, reason: "not_owner" };
+  }
+
+  // Explicit sweep: reclaim every expired slot (optionally scoped to one
+  // tenant). Admission and waiter polling also reclaim lazily, so this is the
+  // operator/test entry point when no new request has arrived yet.
+  async function reclaimExpired({ tenant = null, trigger = "manual" } = {}) {
+    if (!ttlActive) return { reclaimed: [], count: 0 };
+    const filter = tenant == null ? null : String(tenant).trim();
+    let deleted = [];
+    if (filter) {
+      deleted = await withTenantLock(filter, (client) => reclaimExpiredRowsLocked(client, filter));
+    } else {
+      const cutoff = now() - ttlMs;
+      const res = await pool.query(
+        `DELETE FROM ${slots}
+         WHERE COALESCE(heartbeat_at, acquired_at) < $1
+         RETURNING slot_id, tenant, runner_id, holder, acquired_at, heartbeat_at`,
+        [cutoff],
+      );
+      deleted = (res?.rows ?? []).map(slotFromRow);
+    }
+    const records = recordReclaims(deleted, { trigger, at: now() });
+    return { reclaimed: records, count: records.length };
+  }
+
+  function ensureHeartbeatTimer() {
+    if (!ttlActive || heartbeatMs <= 0 || heartbeatTimer) return;
+    heartbeatTimer = setInterval(() => {
+      void runHeartbeatTick();
+    }, heartbeatMs);
+    heartbeatTimer.unref?.();
+  }
+
+  function stopHeartbeatTimerIfIdle() {
+    if (heldLeases.size > 0 || !heartbeatTimer) return;
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+
+  async function runHeartbeatTick() {
+    for (const lease of [...heldLeases.values()]) {
+      if (lease.released) {
+        heldLeases.delete(lease.slotId);
+        continue;
+      }
+      try {
+        const ok = await lease.renew();
+        if (!ok) heldLeases.delete(lease.slotId);
+      } catch (e) {
+        try {
+          log?.warn?.(`[agent-runner] tenant quota slot heartbeat failed (${lease.slotId}): ${e?.message || e}`);
+        } catch {
+          /* logging must never break the heartbeat */
+        }
+      }
+    }
+    stopHeartbeatTimerIfIdle();
   }
 
   function leaseFor(slot) {
     let released = false;
-    return {
+    let heartbeatAt = slot.heartbeatAt ?? slot.acquiredAt;
+    const lease = {
       tenant: slot.tenant,
       slotId: slot.slotId,
       runnerId: slot.runnerId,
       holder: slot.holder,
       acquiredAt: slot.acquiredAt,
+      get heartbeatAt() {
+        return heartbeatAt;
+      },
+      get expiresAt() {
+        return ttlActive ? heartbeatAt + ttlMs : null;
+      },
       get released() {
         return released;
+      },
+      // Manual heartbeat: renews this slot's lease; false when the slot was
+      // already released/reclaimed or expired past the TTL.
+      renew: async () => {
+        if (released) return false;
+        const out = await renewSlot(slot.slotId, { runnerId: slot.runnerId });
+        if (out.renewed) {
+          heartbeatAt = out.slot.heartbeatAt;
+          return true;
+        }
+        heldLeases.delete(lease.slotId);
+        stopHeartbeatTimerIfIdle();
+        return false;
       },
       release: async () => {
         if (released) return false;
         released = true;
+        heldLeases.delete(lease.slotId);
+        stopHeartbeatTimerIfIdle();
         await release(slot.slotId);
         return true;
       },
     };
+    if (ttlActive && heartbeatMs > 0) {
+      heldLeases.set(lease.slotId, lease);
+      ensureHeartbeatTimer();
+    }
+    return lease;
   }
 
   /**
@@ -405,14 +666,16 @@ export function createPostgresTenantQuotaLedger({ pool, schema = "public", now =
 
   // Read-only ledger view for operators/tests: per-tenant active slots,
   // waiting requests, declared quota/weight, and the raw slot/waiter rows.
+  // Each slot carries heartbeatAt/expiresAt/expired (expired = past TTL but
+  // not yet reclaimed), and the view reports the active slotTtlMs.
   async function snapshot(tenant = null) {
     const tenantFilter = tenant == null ? null : String(tenant);
     const policyRows = (tenantFilter == null
       ? await pool.query(`SELECT tenant, max_concurrent, weight FROM ${policies}`)
       : await pool.query(`SELECT tenant, max_concurrent, weight FROM ${policies} WHERE tenant = $1`, [tenantFilter]))?.rows ?? [];
     const slotRows = (tenantFilter == null
-      ? await pool.query(`SELECT slot_id, tenant, runner_id, holder, acquired_at FROM ${slots} ORDER BY acquired_at, slot_id`)
-      : await pool.query(`SELECT slot_id, tenant, runner_id, holder, acquired_at FROM ${slots} WHERE tenant = $1 ORDER BY acquired_at, slot_id`, [tenantFilter]))?.rows ?? [];
+      ? await pool.query(`SELECT slot_id, tenant, runner_id, holder, acquired_at, COALESCE(heartbeat_at, acquired_at) AS heartbeat_at FROM ${slots} ORDER BY acquired_at, slot_id`)
+      : await pool.query(`SELECT slot_id, tenant, runner_id, holder, acquired_at, COALESCE(heartbeat_at, acquired_at) AS heartbeat_at FROM ${slots} WHERE tenant = $1 ORDER BY acquired_at, slot_id`, [tenantFilter]))?.rows ?? [];
     const waiterRows = (tenantFilter == null
       ? await pool.query(`SELECT waiter_id, tenant, runner_id, holder, enqueued_at FROM ${waiters} WHERE state = 'waiting' ORDER BY waiter_id`)
       : await pool.query(`SELECT waiter_id, tenant, runner_id, holder, enqueued_at FROM ${waiters} WHERE tenant = $1 AND state = 'waiting' ORDER BY waiter_id`, [tenantFilter]))?.rows ?? [];
@@ -431,9 +694,19 @@ export function createPostgresTenantQuotaLedger({ pool, schema = "public", now =
       e.quota = Number(p.max_concurrent);
       e.weight = Number(p.weight);
     }
+    const at = now();
     for (const s of slotRows) {
       const e = entryOf(s.tenant);
-      e.slots.push({ slotId: s.slot_id, runnerId: s.runner_id, holder: s.holder, acquiredAt: Number(s.acquired_at) });
+      const heartbeatAt = Number(s.heartbeat_at);
+      e.slots.push({
+        slotId: s.slot_id,
+        runnerId: s.runner_id,
+        holder: s.holder,
+        acquiredAt: Number(s.acquired_at),
+        heartbeatAt,
+        expiresAt: ttlActive ? heartbeatAt + ttlMs : null,
+        expired: ttlActive ? at - heartbeatAt > ttlMs : false,
+      });
     }
     for (const w of waiterRows) {
       const e = entryOf(w.tenant);
@@ -443,6 +716,7 @@ export function createPostgresTenantQuotaLedger({ pool, schema = "public", now =
     return {
       kind: "postgres",
       schema: ns,
+      slotTtlMs: ttlMs,
       tenants,
       active: tenants.reduce((n, t) => n + t.active, 0),
       waiting: tenants.reduce((n, t) => n + t.waiting, 0),
@@ -454,6 +728,8 @@ export function createPostgresTenantQuotaLedger({ pool, schema = "public", now =
     schema: ns,
     tables: { policies, slots, waiters },
     pollIntervalMs: pollMs,
+    slotTtlMs: ttlMs,
+    heartbeatIntervalMs: heartbeatMs,
     ensureSchema,
     declarePolicy,
     readPolicy: readPolicyRow,
@@ -462,12 +738,23 @@ export function createPostgresTenantQuotaLedger({ pool, schema = "public", now =
     tryAdmitWaiter,
     cancelWaiter,
     release,
+    renewSlot,
+    reclaimExpired,
+    subscribe,
+    listReclaims: () => reclaims.map((r) => ({ ...r })),
     acquire,
     listWaiters,
     snapshot,
     // The pool belongs to the caller (index.js owns it for the process
-    // lifetime); close() is the explicit no-op so callers can mirror stores.
-    async close() {},
+    // lifetime); close() only stops this ledger's heartbeat timer so callers
+    // can mirror stores.
+    async close() {
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+      heldLeases.clear();
+    },
     log,
   };
 }
