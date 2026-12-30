@@ -15,6 +15,9 @@ verification-scaffold 收尾：9 条故事从 draft 批为 ready 并经 change �
 tide 人读面（openspec:tide-human-surface）：把内部台账/状态机从人的视线里拿开，只在机器面保留。
 
 ### Added
+- **`scripts/verify-on-windows.sh`**：一条命令把 change 验收发到有能力机器（默认 windows-admin）跑、
+  把带机器标识的回执 `--import` 回来，并按 `pass > env_gated > fail` 打印每个 change 的判词与机器来源；
+  看板行有 25s 上限，台账读不到时照实说「台账暂不可读」而不是把回执的绿当成看板的绿。
 - **gate 回执三态与机器身份**（`scripts/tide-gate-record.mjs`、`scripts/tide-blueprint.mjs`）：场景态由探针
   标记决定（`env_gated` 优先 → 其次 `pass <story>.<scenario>` 断言 → 最后退出码），回执判词 `pass / env_gated / fail`
   （fail 优先于 env_gated，env_gated 优先于 pass），CLI 只有 pass 退出 0；回执增 `machine{id,host,platform,arch,node}`，

@@ -30,6 +30,8 @@ import {
   archiveCatalogSnapshot,
 } from "../../lib/capability-assembly-service.js";
 import { createWorkEngine, createSessionHarnessExecutor, createToolExecutor, workError } from "../../packages/facet-kernel/src/work.js";
+import { readExecutionPlanRecord } from "../../lib/execution-plan-store.js";
+import { materializePlanToWork } from "../../server/execution-plan-work.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
 import {
   gitDeliveryConfig,
@@ -53,7 +55,7 @@ import {
 } from "./work-session.mjs";
 
 export const WORK_USAGE = [
-  "usage: facet work <declare|list|show|ledger|nodes|pause|resume|run-now|cancel|tick|up> [options]",
+  "usage: facet work <declare|import-plan|list|show|ledger|nodes|pause|resume|run-now|cancel|tick|up> [options]",
   "",
   "  declare --card <path|json> [--now <iso|ms>]",
   "          [--goal <text>] [--role <r>] [--require <id,id>] [--max-tokens N]",
@@ -64,6 +66,10 @@ export const WORK_USAGE = [
   "          (--goal assembles a capability-set/1 snapshot from the catalog;",
   "           --profile resolves a capability-profile/1 role into its snapshot;",
   "           a card that already carries capabilitySet is refused.)",
+  "  import-plan --id <planId> [--at-delay-ms N] [--deadline-seconds N] [--harness <name>]",
+  "          (execution-plan/1 → run cards: needs edges keep the wave order,",
+  "           one-shot due at now+delay, later waves released once upstream commits;",
+  "           --space defaults to plan:<planId>, pin --space to land elsewhere)",
   "  list",
   "  show <id>",
   "  ledger [--task <id>]",
@@ -83,12 +89,19 @@ export const WORK_USAGE = [
   "                --projects '<json id→path>'              projects hosted here (env FACET_WORK_PROJECTS)",
   "node width:     --slots <n>                             due cards one tick runs at once on this node",
   "                                                        (env FACET_WORK_SLOTS; default 1 = strictly serial)",
+  "acceptance:     default ON — a harness card must carry one artifact assertion",
+  "                --no-strict-acceptance                   turn the gate off (env FACET_WORK_STRICT_ACCEPTANCE=0)",
+  "                --acceptance-exempt-spaces <a,b>         exempt lanes from the gate",
+  "                                                        (env FACET_WORK_STRICT_ACCEPTANCE_EXEMPT_SPACES)",
+  "                --strict-acceptance                      force the gate on (env FACET_WORK_STRICT_ACCEPTANCE=1)",
+  "                --node-profile '<json>'                  node hardware/os profile (env FACET_WORK_NODE_PROFILE)",
+  "                                                         e.g. '{\"cpu\":8,\"mem\":16,\"disk\":200,\"gpu\":1,\"os\":\"linux\"}'",
   "tool executor:  --tool-endpoint <url>                     JSON-RPC tools/call endpoint (env FACET_WORK_TOOL_ENDPOINT)",
   "                --tool-name <tool>                       MCP tool called for tool cards (env FACET_WORK_TOOL_NAME; default crawl_run_task)",
   "                --tool-capabilities <a,b>                capabilities this tool executor advertises (env FACET_WORK_TOOL_CAPABILITIES)",
 ].join("\n");
 
-const BOOLEAN_FLAGS = new Set(["json", "once", "help", "allow-all-permissions"]);
+const BOOLEAN_FLAGS = new Set(["json", "once", "help", "allow-all-permissions", "strict-acceptance", "no-strict-acceptance"]);
 
 function parseWorkArgs(argv) {
   const flags = {};
@@ -216,6 +229,27 @@ function parseProjectMap(raw) {
   return out;
 }
 
+// Node hardware/os profile reported on this node's heartbeat: a JSON object
+// `{"cpu":8,"mem":16,"disk":200,"gpu":1,"os":"linux"}` (flag --node-profile or
+// env FACET_WORK_NODE_PROFILE). Absent → the engine detects cpu/mem/disk/os of
+// this host and defaults gpu to 0. Malformed JSON / non-object fails closed.
+function parseNodeProfileJson(raw) {
+  if (raw === undefined || raw === null || raw === true || raw === "") return null;
+  if (typeof raw === "object" && !Array.isArray(raw)) return raw;
+  const text = String(raw).trim();
+  if (!text) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw usageError(`--node-profile / FACET_WORK_NODE_PROFILE must be a JSON object of node profile fields: ${err?.message || err}`);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw usageError("--node-profile / FACET_WORK_NODE_PROFILE must be a JSON object of node profile fields");
+  }
+  return parsed;
+}
+
 async function buildContext({ flags, deps = {} } = {}) {
   const env = deps.env ?? process.env;
   const explicitRoot = Boolean(strFlag(flags, "root") || (typeof env.FACET_ROOT === "string" && env.FACET_ROOT.trim()));
@@ -227,6 +261,7 @@ async function buildContext({ flags, deps = {} } = {}) {
   const node = strFlag(flags, "node") ?? (typeof env.FACET_WORK_NODE === "string" && env.FACET_WORK_NODE ? env.FACET_WORK_NODE : null);
   const capabilities = parseCapabilityList(flags.capabilities ?? env.FACET_WORK_CAPABILITIES);
   const projects = parseProjectMap(flags.projects ?? env.FACET_WORK_PROJECTS);
+  const profile = parseNodeProfileJson(flags["node-profile"] ?? env.FACET_WORK_NODE_PROFILE);
   // Harness name advertised on this node's heartbeat: FACET_WORK_ACP_SPEC's
   // `harness` is the concrete runner name (`doubao-cdp`, `marvis-cdp` …); the
   // --harness flag is the fallback when no ACP spec is set. A malformed spec
@@ -377,8 +412,36 @@ const openSession = deps.openSession ?? (async (task, meta = {}) => {
     throw usageError("--node-stale-ms must be a positive number");
   }
 
-  const engine = createWorkEngine({ store, space, holder, node, capabilities, projects, harness, executors, tickTtlMs, taskTtlMs, nodeStaleMs });
-  return { engine, store, root, space, holder, node, capabilities, projects, cwd, env, backend: store.backend ?? null, storeUrl, availability };
+  // Acceptance strictness is ON by default (the kernel default): a harness card
+  // must carry an objective assertion. Escape hatches, in increasing width:
+  //   --no-strict-acceptance / FACET_WORK_STRICT_ACCEPTANCE=0   turn it off
+  //   --acceptance-exempt-spaces a,b                           exempt lanes
+  //     (env FACET_WORK_STRICT_ACCEPTANCE_EXEMPT_SPACES)
+  //   --strict-acceptance                                       force it on
+  //     (env FACET_WORK_STRICT_ACCEPTANCE=1) even where an exempt list says otherwise
+  const truthy = (v) => ["1", "true", "yes", "on"].includes(String(v ?? "").trim().toLowerCase());
+  const falsy = (v) => ["0", "false", "no", "off"].includes(String(v ?? "").trim().toLowerCase());
+  const rawStrict = flags["strict-acceptance"] === true
+    ? "1"
+    : flags["no-strict-acceptance"] === true
+      ? "0"
+      : (flags["strict-acceptance"] !== undefined ? flags["strict-acceptance"] : env.FACET_WORK_STRICT_ACCEPTANCE);
+  const strictAcceptance = rawStrict === undefined || rawStrict === null || rawStrict === ""
+    ? true
+    : truthy(rawStrict) && !falsy(rawStrict);
+  const strictAcceptanceExemptSpaces = String(flags["acceptance-exempt-spaces"] ?? env.FACET_WORK_STRICT_ACCEPTANCE_EXEMPT_SPACES ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+  let engine;
+  try {
+    engine = createWorkEngine({ store, space, holder, node, capabilities, projects, profile, harness, executors, tickTtlMs, taskTtlMs, nodeStaleMs, strictAcceptance, strictAcceptanceExemptSpaces });
+  } catch (err) {
+    try { store.close(); } catch { /* keep the original error */ }
+    throw err;
+  }
+  return { engine, store, root, space, holder, node, capabilities, projects, profile: engine.profile, cwd, env, backend: store.backend ?? null, storeUrl, availability };
 }
 
 /**
@@ -626,6 +689,52 @@ function assembleProfileCapabilityFromFlags(flags, deps = {}) {
   };
 }
 
+/**
+ * `facet work import-plan --id <planId>`: execution-plan/1 → run cards.
+ *
+ * The plan already knows its waves (card `needs` + `planSchedule`); the work
+ * kernel already knows how to hold cards back until upstream commits and how to
+ * run N of them at once (`tick --slots`). This command is the seam: it compiles
+ * one plan record into cards in ONE space, so a content/video plan never has to
+ * be squeezed into the code-change ledger just to get ordering.
+ */
+async function cmdImportPlan({ flags, positional = [], deps = {} }) {
+  const planId = (typeof flags.id === "string" && flags.id.trim()) || (typeof positional[1] === "string" ? positional[1].trim() : "");
+  if (!planId) throw usageError("import-plan needs --id <planId> (see `facet plan list`)");
+  const record = readExecutionPlanRecord(planId, { dir: deps.plansDir ?? null });
+  if (!record) throw Object.assign(new Error(`执行计划不存在：${planId}`), { code: "PLAN_NOT_FOUND" });
+  if (!record.plan || typeof record.plan !== "object") {
+    throw Object.assign(new Error(`计划记录缺少 plan 主体：${planId}`), { code: "PLAN_INVALID" });
+  }
+  const now = resolveNow(flags, deps);
+  // Space: a plan is its own product-line lane unless the caller pins
+  // `--space`/FACET_WORK_SPACE. The engine has to be built with the same space
+  // the cards declare, because `needs` gating is same-space only.
+  const explicitSpace = (typeof flags.space === "string" && flags.space.trim())
+    || ((deps.env ?? process.env).FACET_WORK_SPACE ?? "").trim();
+  const space = explicitSpace || `plan:${planId}`;
+  const ctx = await buildContext({ flags: explicitSpace ? flags : { ...flags, space }, deps });
+  try {
+    const atDelayMs = flags["at-delay-ms"] === undefined ? 2_000 : Number(flags["at-delay-ms"]);
+    if (!Number.isFinite(atDelayMs) || atDelayMs < 0) throw usageError("--at-delay-ms must be a non-negative number");
+    const deadlineSeconds = flags["deadline-seconds"] === undefined ? 1_800 : Number(flags["deadline-seconds"]);
+    if (!Number.isFinite(deadlineSeconds) || deadlineSeconds <= 0) throw usageError("--deadline-seconds must be a positive number");
+    const harness = (typeof flags.harness === "string" && flags.harness.trim()) || null;
+    const result = materializePlanToWork(record.plan, {
+      engine: ctx.engine,
+      space,
+      now,
+      atDelayMs,
+      harness,
+      deadlineSeconds,
+    });
+    emit(deps, { ok: true, root: ctx.root, backend: ctx.backend, planId, ...result });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
 async function cmdList({ flags, deps = {} }) {
   const ctx = await buildContext({ flags, deps });
   try {
@@ -798,7 +907,7 @@ async function cmdUp({ flags, deps = {} }) {
     });
   };
 
-  log(JSON.stringify({ event: "up", root: ctx.root, space: ctx.space, backend: ctx.backend, holder: ctx.holder, node: ctx.node, capabilities: ctx.capabilities, intervalMs, pid: process.pid }));
+  log(JSON.stringify({ event: "up", root: ctx.root, space: ctx.space, backend: ctx.backend, holder: ctx.holder, node: ctx.node, capabilities: ctx.capabilities, profile: ctx.profile, intervalMs, pid: process.pid }));
   timer = setInterval(() => { void tickOnce("interval"); }, intervalMs);
   void tickOnce("boot");
 
@@ -855,6 +964,7 @@ export async function workMain(argv = [], deps = {}) {
     }
     switch (sub) {
       case "declare": return await cmdDeclare({ flags, positional, deps });
+      case "import-plan": return await cmdImportPlan({ flags, positional, deps });
       case "list": return await cmdList({ flags, positional, deps });
       case "show": return await cmdShow({ flags, positional, deps });
       case "ledger": return await cmdLedger({ flags, positional, deps });

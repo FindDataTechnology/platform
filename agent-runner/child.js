@@ -14,6 +14,9 @@
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { DshHarnessAdapter } from "./harness/dsh.js";
 import { platformCredentialKeysIn } from "../lib/platform-credential-keys.js";
 
@@ -44,6 +47,313 @@ export function scrubbedChildEnv(env = process.env) {
   return out;
 }
 
+// ── Per-child resource boundary (story us-wxr-child-isolation) ──────────────
+//
+// Every child gets its OWN ceiling and its OWN enforcement handle. Exceeding a
+// ceiling must never touch a sibling child: the cgroup/watcher is keyed by the
+// child's pid, and the kill path signals only that pid (plus the adapter's own
+// cleanup). The default plan is OFF (`isolation:"off"`) — arming is opt-in
+// through runner config, and when off no sampler/timer/cgroup is created, so
+// spawn spec/env/args stay byte-identical to the pre-isolation path.
+//
+// Backends:
+//   - Linux cgroup v2: a dedicated `<root>/agent-runner/<child>-<pid>` cgroup
+//     with `memory.max` + `cpu.max`; the kernel OOM-kills only members of that
+//     cgroup on memory breach (cpu.max throttles the cgroup). We watch
+//     `memory.events` oom_kill deltas to record the event.
+//   - Portable watchdog (macOS / Windows / cgroup unavailable): per-child
+//     sampler of RSS + cumulative CPU time; crossing the memory ceiling (or a
+//     sustained CPU > ceiling for 3 polls) terminates only that pid and emits
+//     the same event shape. No shared state between children.
+
+const ISOLATION_OFF = Object.freeze({ enabled: false, isolation: "off" });
+
+export function normalizeChildIsolation(raw, { platform = process.platform } = {}) {
+  if (!raw) return ISOLATION_OFF;
+  const enabled = raw === true || raw.enabled === true
+    || ["1", "true", "yes", "on", "enabled"].includes(String(raw.enabled ?? raw ?? "").trim().toLowerCase());
+  if (!enabled) return ISOLATION_OFF;
+  const positive = (value, fallback) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : fallback);
+  const memoryMb = positive(raw.memoryMb, 1024);
+  const cpuPercent = positive(raw.cpuPercent, 100);
+  const pollMs = Math.max(10, positive(raw.pollMs, 500));
+  const cgroupRoot = typeof raw.cgroupRoot === "string" && raw.cgroupRoot.trim() ? raw.cgroupRoot.trim() : "/sys/fs/cgroup";
+  const requested = String(raw.backend ?? raw.isolation ?? "").trim().toLowerCase();
+  const isolation = ["cgroup-v2", "portable"].includes(requested)
+    ? requested
+    : (platform === "linux" ? "cgroup-v2" : "portable");
+  return Object.freeze({ enabled: true, isolation, memoryMb, cpuPercent, pollMs, cgroupRoot, platform });
+}
+
+function pidAlive(pid) {
+  if (!pid || !Number.isFinite(pid)) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === "EPERM";
+  }
+}
+
+export function parsePsCpuTime(text) {
+  const raw = String(text ?? "").trim();
+  if (!raw) return null;
+  const [dayPart, clockPart] = raw.includes("-") ? raw.split("-", 2) : [null, raw];
+  const parts = clockPart.split(":").map((p) => Number(p));
+  if (parts.length === 0 || parts.some((n) => !Number.isFinite(n))) return null;
+  let seconds = 0;
+  for (const part of parts) seconds = seconds * 60 + part;
+  if (dayPart != null) {
+    const days = Number(dayPart);
+    if (!Number.isFinite(days)) return null;
+    seconds += days * 86400;
+  }
+  return Math.round(seconds * 1000);
+}
+
+export function sampleChildRssBytes(pid) {
+  if (!pid || !Number.isFinite(pid)) return null;
+  if (process.platform !== "win32") {
+    try {
+      const status = readFileSync(`/proc/${pid}/status`, "utf8");
+      const m = /VmRSS:\s+(\d+)\s+kB/.exec(status);
+      if (m) return Number(m[1]) * 1024;
+    } catch { /* not Linux, or the process is gone */ }
+  }
+  if (process.platform === "win32") {
+    try {
+      const out = execFileSync(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-Command", `(Get-Process -Id ${pid} -ErrorAction Stop).WorkingSet64`],
+        { encoding: "utf8", timeout: 3000, windowsHide: true },
+      );
+      const n = Number(String(out).trim());
+      return Number.isFinite(n) && n > 0 ? n : null;
+    } catch { return null; }
+  }
+  try {
+    const out = execFileSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8", timeout: 3000 });
+    const kb = Number(String(out).trim());
+    return Number.isFinite(kb) && kb > 0 ? kb * 1024 : null;
+  } catch { return null; }
+}
+
+export function sampleChildCpuMs(pid) {
+  if (!pid || !Number.isFinite(pid)) return null;
+  if (process.platform === "linux") {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const rest = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      const utime = Number(rest[11]);
+      const stime = Number(rest[12]);
+      if (!Number.isFinite(utime) || !Number.isFinite(stime)) return null;
+      return ((utime + stime) * 1000) / 100;
+    } catch { return null; }
+  }
+  if (process.platform === "win32") {
+    try {
+      const out = execFileSync(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-Command", `[math]::Round((Get-Process -Id ${pid} -ErrorAction Stop).TotalProcessorTime.TotalMilliseconds)`],
+        { encoding: "utf8", timeout: 3000, windowsHide: true },
+      );
+      const n = Number(String(out).trim());
+      return Number.isFinite(n) ? n : null;
+    } catch { return null; }
+  }
+  try {
+    const out = execFileSync("ps", ["-o", "time=", "-p", String(pid)], { encoding: "utf8", timeout: 3000 });
+    return parsePsCpuTime(out);
+  } catch { return null; }
+}
+
+export function cgroupDirFor({ cgroupRoot, childKey, pid }) {
+  const safe = String(childKey ?? "child").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "child";
+  return path.join(cgroupRoot, "agent-runner", `${safe}-${pid}`);
+}
+
+export function readCgroupMemoryEvents(dir) {
+  try {
+    const raw = readFileSync(path.join(dir, "memory.events"), "utf8");
+    const out = {};
+    for (const line of raw.split("\n")) {
+      const [name, value] = line.trim().split(/\s+/);
+      if (!name) continue;
+      const n = Number(value);
+      if (Number.isFinite(n)) out[name] = n;
+    }
+    return out;
+  } catch { return null; }
+}
+
+// Arm one child's cgroup v2 boundary. Any filesystem/permission refusal is
+// returned as `{ok:false, reason}` (never thrown) so the caller can degrade to
+// the portable watchdog without failing the child spawn.
+export function armCgroupV2({ cgroupRoot, childKey = "child", pid, memoryMb, cpuPercent }) {
+  if (!Number.isFinite(pid) || pid <= 0) return { ok: false, reason: "invalid_pid" };
+  if (!cgroupRoot) return { ok: false, reason: "cgroup_root_missing" };
+  let dir = null;
+  try {
+    const controllersPath = path.join(cgroupRoot, "cgroup.controllers");
+    if (!existsSync(controllersPath)) return { ok: false, reason: "cgroup_v2_not_mounted" };
+    const controllers = readFileSync(controllersPath, "utf8");
+    if (!/\bmemory\b/.test(controllers)) return { ok: false, reason: "memory_controller_unavailable" };
+    if (!/\bcpu\b/.test(controllers)) return { ok: false, reason: "cpu_controller_unavailable" };
+    dir = cgroupDirFor({ cgroupRoot, childKey, pid });
+    try { rmSync(dir, { recursive: true, force: true }); } catch { /* stale dir may be busy */ }
+    mkdirSync(dir, { recursive: true });
+    // Enable the controllers on the root and on our per-runner subtree. Both
+    // writes are best-effort and one controller per write (a single write
+    // naming an unavailable controller would fail atomically); the limit writes
+    // below are the real gate — any refusal degrades to the portable watchdog.
+    for (const parent of [cgroupRoot, path.dirname(dir)]) {
+      for (const controller of ["memory", "cpu"]) {
+        try { writeFileSync(path.join(parent, "cgroup.subtree_control"), `+${controller}\n`); } catch { /* pre-enabled or read-only */ }
+      }
+    }
+    writeFileSync(path.join(dir, "memory.max"), `${Math.round(memoryMb * 1_048_576)}\n`);
+    // CPU ceiling as quota/period (100ms period): 100% == one full core.
+    const period = 100_000;
+    const quota = Math.max(1_000, Math.round((cpuPercent / 100) * period));
+    writeFileSync(path.join(dir, "cpu.max"), `${quota} ${period}\n`);
+    const initial = readCgroupMemoryEvents(dir) ?? {};
+    writeFileSync(path.join(dir, "cgroup.procs"), `${pid}\n`);
+    return {
+      ok: true,
+      dir,
+      initialOomKills: Number(initial.oom_kill) || 0,
+      initialOomGroupKills: Number(initial.oom_group_kill) || 0,
+    };
+  } catch (e) {
+    if (dir) { try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ } }
+    return { ok: false, reason: e?.code || e?.message || String(e) };
+  }
+}
+
+class PortableIsolationGuard {
+  constructor({ pid, plan, onBreach, onGone = null, now = () => Date.now(), readRss = sampleChildRssBytes, readCpu = sampleChildCpuMs, alive = pidAlive }) {
+    this.pid = pid;
+    this.memoryMb = plan.memoryMb;
+    this.cpuPercent = plan.cpuPercent;
+    this.pollMs = plan.pollMs;
+    this.cpuSustainSamples = Math.max(1, plan.cpuSustainSamples ?? 3);
+    this.onBreach = onBreach;
+    this.onGone = onGone;
+    this.now = now;
+    this.readRss = readRss;
+    this.readCpu = readCpu;
+    this.alive = alive;
+    this.timer = null;
+    this.done = false;
+    this.lastCpu = null;
+    this.cpuStrikes = 0;
+  }
+
+  start() {
+    if (this.timer || this.done) return;
+    this.timer = setInterval(() => this.#sample(), this.pollMs);
+    this.timer.unref?.();
+  }
+
+  dispose() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.done = true;
+  }
+
+  #sample() {
+    if (this.done) return;
+    try {
+      if (!this.alive(this.pid)) {
+        this.dispose();
+        this.onGone?.();
+        return;
+      }
+      const rss = this.readRss(this.pid);
+      if (Number.isFinite(rss) && rss > this.memoryMb * 1_048_576) {
+        this.#breach("memory", { rss_mb: Math.round(rss / 1_048_576), limit_mb: this.memoryMb });
+        return;
+      }
+      const cpuMs = this.readCpu(this.pid);
+      const t = this.now();
+      if (Number.isFinite(cpuMs)) {
+        if (this.lastCpu && cpuMs >= this.lastCpu.cpuMs) {
+          const wallMs = t - this.lastCpu.t;
+          const pct = wallMs > 0 ? ((cpuMs - this.lastCpu.cpuMs) / wallMs) * 100 : 0;
+          if (pct > this.cpuPercent) this.cpuStrikes += 1;
+          else this.cpuStrikes = 0;
+          if (this.cpuStrikes >= this.cpuSustainSamples) {
+            this.#breach("cpu", { cpu_percent: Math.round(pct), limit_cpu_percent: this.cpuPercent, samples: this.cpuStrikes });
+            return;
+          }
+        }
+        this.lastCpu = { t, cpuMs };
+      } else {
+        this.lastCpu = null;
+        this.cpuStrikes = 0;
+      }
+    } catch { /* a sampling failure must never break the runner or sibling children */ }
+  }
+
+  #breach(resource, info) {
+    if (this.done) return;
+    this.done = true;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.onBreach({ resource, action: "terminated", ...info });
+  }
+}
+
+class CgroupV2IsolationGuard {
+  constructor({ pid, dir, initialOomKills = 0, initialOomGroupKills = 0, plan, onBreach, onGone = null }) {
+    this.pid = pid;
+    this.dir = dir;
+    this.initialOomKills = initialOomKills;
+    this.initialOomGroupKills = initialOomGroupKills;
+    this.memoryMb = plan.memoryMb;
+    this.pollMs = plan.pollMs;
+    this.onBreach = onBreach;
+    this.onGone = onGone;
+    this.timer = null;
+    this.done = false;
+  }
+
+  start() {
+    if (this.timer || this.done) return;
+    this.timer = setInterval(() => this.#sample(), this.pollMs);
+    this.timer.unref?.();
+  }
+
+  dispose() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    if (this.done) return;
+    this.done = true;
+    try { rmSync(this.dir, { recursive: true, force: true }); } catch { /* cgroup dir cleanup is best-effort */ }
+  }
+
+  #sample() {
+    if (this.done) return;
+    try {
+      const events = readCgroupMemoryEvents(this.dir);
+      const oomKills = Number(events?.oom_kill) || 0;
+      const oomGroupKills = Number(events?.oom_group_kill) || 0;
+      if (oomKills > this.initialOomKills || oomGroupKills > this.initialOomGroupKills) {
+        if (this.timer) clearInterval(this.timer);
+        this.timer = null;
+        this.done = true;
+        this.onBreach({ resource: "memory", action: "terminated_by_kernel", limit_mb: this.memoryMb, oom_kill: oomKills });
+        try { rmSync(this.dir, { recursive: true, force: true }); } catch { /* best-effort */ }
+        return;
+      }
+      if (!pidAlive(this.pid)) {
+        this.dispose();
+        this.onGone?.();
+      }
+    } catch { /* never break the runner or sibling children */ }
+  }
+}
+
 export class AgentChild {
   // `turnTimeoutMs` IS this child's effective turn budget (add-serving-budgets
   // D3: the descriptor's minutes, else the runner default); `budgetLabel` is
@@ -60,9 +370,15 @@ export class AgentChild {
   // several same-pack members in one process; turns then name their member and
   // run per-member budgets. `costFloorMb` is the warm-zone planning floor (a
   // pod counts once at the pod floor, not per member).
-  constructor({ key, spawnSpec, turnTimeoutMs = 180_000, budgetLabel, clientFactory, log = console, notifyHandler, onExit = null, podMembers = null, costFloorMb = null, budgetCancelGraceMs = 10_000, adapter = null }) {
+  constructor({ key, spawnSpec, turnTimeoutMs = 180_000, budgetLabel, clientFactory, log = console, notifyHandler, onExit = null, podMembers = null, costFloorMb = null, budgetCancelGraceMs = 10_000, adapter = null, isolation = null, onIsolationEvent = null, onIsolationTerminated = null }) {
     this.key = key;
     this.spawnSpec = spawnSpec; // { dshBin, profile, patchPaths, cwd, env, provider, model, presetId }
+    this.isolation = normalizeChildIsolation(isolation);
+    this.onIsolationEvent = typeof onIsolationEvent === "function" ? onIsolationEvent : null;
+    this.onIsolationTerminated = typeof onIsolationTerminated === "function" ? onIsolationTerminated : null;
+    this.isolationGuard = null;
+    this.isolationKilled = false;
+    this.isolationBackend = this.isolation.isolation;
     this.turnTimeoutMs = turnTimeoutMs;
     this.budgetLabel = budgetLabel ?? `${Math.max(1, Math.ceil(turnTimeoutMs / 60_000))}m`;
     this.log = log;
@@ -137,9 +453,121 @@ export class AgentChild {
     return DshHarnessAdapter.wireSessionId(agentKey, sessionId);
   }
 
+  #emitIsolation(kind, payload) {
+    if (!this.onIsolationEvent) return;
+    try { this.onIsolationEvent({ kind, payload }); } catch { /* observability must never break serving */ }
+  }
+
+  #armIsolation() {
+    const plan = this.isolation;
+    if (!plan.enabled) {
+      // A2: default path — no timer, no cgroup, no sampler; only the explicit
+      // telemetry marker that the child is running without isolation.
+      this.isolationBackend = "off";
+      this.#emitIsolation("child_isolation", { isolation: "off", enabled: false });
+      return;
+    }
+    const pid = this.pid;
+    const hasPid = Number.isFinite(pid) && pid > 0;
+    if (plan.isolation === "cgroup-v2" && hasPid) {
+      const arm = armCgroupV2({ cgroupRoot: plan.cgroupRoot, childKey: this.key, pid, memoryMb: plan.memoryMb, cpuPercent: plan.cpuPercent });
+      if (arm.ok) {
+        this.isolationBackend = "cgroup-v2";
+        this.isolationGuard = new CgroupV2IsolationGuard({
+          pid,
+          dir: arm.dir,
+          initialOomKills: arm.initialOomKills,
+          initialOomGroupKills: arm.initialOomGroupKills,
+          plan,
+          onBreach: (info) => this.#onIsolationBreach("cgroup-v2", info),
+          onGone: () => { this.isolationGuard = null; },
+        });
+        this.isolationGuard.start();
+        this.#emitIsolation("child_isolation", {
+          isolation: "cgroup-v2",
+          enabled: true,
+          armed: true,
+          memory_mb: plan.memoryMb,
+          cpu_percent: plan.cpuPercent,
+          pid,
+          cgroup: arm.dir,
+        });
+        return;
+      }
+      // cgroup v2 requested but unavailable: degrade to the portable watchdog
+      // for THIS child only, and say so in the event instead of pretending.
+      this.log.warn?.(`[agent-runner:${this.key}] cgroup v2 unavailable (${arm.reason}) — falling back to portable per-child isolation`);
+      this.#armPortable(plan, pid, hasPid, { requested_isolation: "cgroup-v2", degraded: true, reason: arm.reason });
+      return;
+    }
+    this.#armPortable(plan, pid, hasPid, null);
+  }
+
+  #armPortable(plan, pid, hasPid, degraded) {
+    if (!hasPid) {
+      const declared = degraded ? "portable" : plan.isolation;
+      this.isolationBackend = declared;
+      this.#emitIsolation("child_isolation", {
+        isolation: declared,
+        enabled: true,
+        armed: false,
+        reason: degraded?.reason ?? "no-child-pid",
+        memory_mb: plan.memoryMb,
+        cpu_percent: plan.cpuPercent,
+        ...(degraded ?? {}),
+      });
+      return;
+    }
+    this.isolationBackend = "portable";
+    this.isolationGuard = new PortableIsolationGuard({
+      pid,
+      plan,
+      onBreach: (info) => this.#onIsolationBreach("portable", info),
+      onGone: () => { this.isolationGuard = null; },
+    });
+    this.isolationGuard.start();
+    this.#emitIsolation("child_isolation", {
+      isolation: "portable",
+      enabled: true,
+      armed: true,
+      memory_mb: plan.memoryMb,
+      cpu_percent: plan.cpuPercent,
+      pid,
+      ...(degraded ?? {}),
+    });
+  }
+
+  #onIsolationBreach(backend, info) {
+    if (this.isolationKilled) return;
+    this.isolationKilled = true;
+    this.isolationGuard = null;
+    const pid = this.pid;
+    this.#emitIsolation("child_resource_exceeded", {
+      isolation: backend,
+      ...info,
+      ...(Number.isFinite(pid) ? { pid } : {}),
+    });
+    this.log.warn?.(`[agent-runner:${this.key}] isolation: ${info.resource} ceiling exceeded (${backend}) — terminating only this child (pid ${pid})`);
+    try { if (Number.isFinite(pid) && pid > 0) process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+    try {
+      const stopped = this.adapter.stop?.();
+      if (stopped && typeof stopped.catch === "function") stopped.catch(() => {});
+    } catch { /* best-effort cleanup */ }
+    try { this.onIsolationTerminated?.(info); } catch { /* never break the runner */ }
+  }
+
+  #disarmIsolation() {
+    const guard = this.isolationGuard;
+    this.isolationGuard = null;
+    try { guard?.dispose?.(); } catch { /* best-effort */ }
+  }
+
   async start() {
     if (this.ready) return;
     await this.adapter.start();
+    try { this.#armIsolation(); } catch (e) {
+      this.log.warn?.(`[agent-runner:${this.key}] isolation arm failed: ${e?.message || e}`);
+    }
     return undefined;
   }
 
@@ -176,7 +604,16 @@ export class AgentChild {
         { code: -32006, capability: "restart" },
       );
     }
-    return this.adapter.restart();
+    // The rebuilt process is a new pid: drop the old boundary before stopping
+    // it (a normal restart must never look like a resource breach), then arm
+    // the replacement after it is up.
+    this.#disarmIsolation();
+    const out = await this.adapter.restart();
+    this.isolationKilled = false;
+    try { this.#armIsolation(); } catch (e) {
+      this.log.warn?.(`[agent-runner:${this.key}] isolation re-arm failed: ${e?.message || e}`);
+    }
+    return out;
   }
 
   touch() {
@@ -199,6 +636,7 @@ export class AgentChild {
   }
 
   async stop() {
+    this.#disarmIsolation();
     await this.adapter.stop();
   }
 }

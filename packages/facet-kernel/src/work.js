@@ -546,20 +546,138 @@ export function occurrencesBetween(cadence, afterMs, untilMs, cap = 1000) {
 
 // ── Dispatch (D7) ──────────────────────────────────────────────────────────
 
+// ── Node profile & resource placement (us-wxr-node-placement) ───────────────
+//
+// A fleet node reports a hardware/os profile in its heartbeat:
+//   { cpu: <cores>, mem: <GiB>, disk: <GiB>, gpu: <count>, os: <platform> }
+// plus the derived `labels` string map ({"cpu":"8", ..., "os":"linux"}) that
+// rides the same node record (`work_nodes.json`). A card declares its resource
+// request on `requires.resources` with the same five keys: numeric fields are
+// minimums (node value >= request), `os` is an exact case-insensitive match.
+// A field the node did not report can never satisfy a request — unknown never
+// matches. Cards without `requires.resources` keep the pre-profile behaviour.
+
+export const NODE_PROFILE_FIELDS = Object.freeze(["cpu", "mem", "disk", "gpu", "os"]);
+const NODE_PROFILE_NUMERIC_FIELDS = Object.freeze(["cpu", "mem", "disk", "gpu"]);
+const GIB = 1024 ** 3;
+
+function normalizeNodeProfile(raw) {
+  if (raw === undefined || raw === null) fail("INVALID_PROFILE", "node profile must be an object with cpu/mem/disk/gpu/os fields");
+  if (!isObject(raw)) fail("INVALID_PROFILE", "node profile must be an object with cpu/mem/disk/gpu/os fields");
+  const keys = Object.keys(raw);
+  if (keys.length === 0) fail("INVALID_PROFILE", "node profile must declare at least one field (cpu, mem, disk, gpu, os)");
+  for (const key of keys) {
+    if (!NODE_PROFILE_FIELDS.includes(key)) fail("INVALID_PROFILE", `node profile has unknown field '${key}' (known: ${NODE_PROFILE_FIELDS.join(", ")})`);
+  }
+  const out = { cpu: null, mem: null, disk: null, gpu: null, os: null };
+  for (const field of NODE_PROFILE_NUMERIC_FIELDS) {
+    if (raw[field] === undefined || raw[field] === null) continue;
+    const value = raw[field];
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      fail("INVALID_PROFILE", `node profile.${field} must be a non-negative number`);
+    }
+    out[field] = value;
+  }
+  if (raw.os !== undefined && raw.os !== null) {
+    if (typeof raw.os !== "string" || !raw.os.trim()) fail("INVALID_PROFILE", "node profile.os must be a non-empty string");
+    out.os = raw.os.trim().toLowerCase();
+  }
+  return out;
+}
+
+/** Derive the node's `labels` string map from a normalized profile. */
+export function nodeProfileLabels(profile) {
+  const labels = {};
+  if (!profile || typeof profile !== "object") return labels;
+  for (const field of NODE_PROFILE_FIELDS) {
+    const value = profile[field];
+    if (value === null || value === undefined) continue;
+    labels[field] = String(value);
+  }
+  return labels;
+}
+
+/** Best-effort host profile for a node that did not declare one explicitly. */
+function detectHostNodeProfile() {
+  const cpus = typeof os.cpus === "function" ? os.cpus() : [];
+  const cpu = Array.isArray(cpus) && cpus.length > 0 ? cpus.length : null;
+  const totalMem = typeof os.totalmem === "function" ? Number(os.totalmem()) : NaN;
+  const mem = Number.isFinite(totalMem) && totalMem > 0 ? Math.floor(totalMem / GIB) : null;
+  let disk = null;
+  try {
+    const stats = typeof fs.statfsSync === "function" ? fs.statfsSync(process.cwd() || os.homedir()) : null;
+    const total = stats ? Number(stats.blocks) * Number(stats.bsize) : NaN;
+    if (Number.isFinite(total) && total > 0) disk = Math.floor(total / GIB);
+  } catch {
+    // Unknown stays null — never fabricate capacity.
+  }
+  // GPU count has no portable probe: default 0 (under-reporting is safe; an
+  // operator declares the real count with --profile / FACET_WORK_PROFILE).
+  return { cpu, mem, disk, gpu: 0, os: process.platform };
+}
+
+function normalizeResourceRequest(raw) {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isObject(raw)) fail("INVALID_CARD", "requires.resources must be an object with cpu/mem/disk/gpu/os fields");
+  const keys = Object.keys(raw);
+  if (keys.length === 0) fail("INVALID_CARD", "requires.resources must declare at least one resource (cpu, mem, disk, gpu, os)");
+  const out = {};
+  for (const key of keys) {
+    if (!NODE_PROFILE_FIELDS.includes(key)) fail("INVALID_CARD", `requires.resources has unknown field '${key}' (known: ${NODE_PROFILE_FIELDS.join(", ")})`);
+    if (key === "os") {
+      if (typeof raw.os !== "string" || !raw.os.trim()) fail("INVALID_CARD", "requires.resources.os must be a non-empty string");
+      out.os = raw.os.trim().toLowerCase();
+      continue;
+    }
+    const value = raw[key];
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      fail("INVALID_CARD", `requires.resources.${key} must be a non-negative number`);
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * Pure placement check: does a node profile satisfy a resource request?
+ * Returns `{ok:true, unmatched:[]}` or `{ok:false, unmatched:[{resource,required,actual}]}`.
+ * Missing profile fields are `actual: null` and never match a requirement.
+ */
+export function matchNodeResources(profile, resources) {
+  const req = isObject(resources) ? resources : {};
+  const unmatched = [];
+  for (const [key, required] of Object.entries(req)) {
+    if (key === "os") {
+      const actual = typeof profile?.os === "string" && profile.os ? profile.os : null;
+      if (!actual || actual.toLowerCase() !== String(required).toLowerCase()) {
+        unmatched.push({ resource: "os", required, actual });
+      }
+      continue;
+    }
+    const raw = profile?.[key];
+    const actual = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+    if (actual === null || actual < Number(required)) {
+      unmatched.push({ resource: key, required: Number(required), actual });
+    }
+  }
+  return { ok: unmatched.length === 0, unmatched };
+}
+
 function normalizeRequires(requires) {
   if (requires === undefined || requires === null) return { capabilities: [], kinds: [] };
   if (typeof requires === "string") return { capabilities: [requires], kinds: [] };
   if (Array.isArray(requires)) return { capabilities: requires.map(String), kinds: [] };
-  if (!isObject(requires)) fail("INVALID_CARD", "requires must be an array or {capabilities,kinds,project,node}");
+  if (!isObject(requires)) fail("INVALID_CARD", "requires must be an array or {capabilities,kinds,project,node,resources}");
   const capabilities = Array.isArray(requires.capabilities) ? requires.capabilities.map(String) : [];
   const kinds = Array.isArray(requires.kinds) ? requires.kinds.map(String) : [];
   for (const kind of kinds) {
     if (!EXECUTOR_KINDS.includes(kind)) fail("INVALID_CARD", `requires.kinds '${kind}' is not a known executor kind (tool|harness)`);
   }
-  // `project` / `node` are optional routing constraints: a project id the
-  // claiming node must host (its heartbeat advertises `projects`), and an
-  // explicit node pin. Absent keys stay absent so existing card shapes and
-  // deep-equal assertions are unchanged.
+  // `project` / `node` / `resources` are optional routing constraints: a
+  // project id the claiming node must host (its heartbeat advertises
+  // `projects`), an explicit node pin, and a resource request matched against
+  // the node's heartbeat profile/labels. Absent keys stay absent so existing
+  // card shapes and deep-equal assertions are unchanged.
   const out = { capabilities, kinds };
   if (requires.project !== undefined && requires.project !== null) {
     const project = typeof requires.project === "string" ? requires.project.trim() : "";
@@ -571,6 +689,8 @@ function normalizeRequires(requires) {
     if (!node) fail("INVALID_CARD", "requires.node must be a non-empty string");
     out.node = node;
   }
+  const resources = normalizeResourceRequest(requires.resources);
+  if (resources !== undefined) out.resources = resources;
   return out;
 }
 
@@ -724,6 +844,48 @@ export function evaluateEvidence(acceptance, evidence, { judge = null } = {}) {
   }
   const outcome = failed.length > 0 ? "fail" : unknown.length > 0 || declared.length === 0 ? "unknown" : "pass";
   return { outcome, items, failed, unknown };
+}
+
+/**
+ * Settlement verdict = acceptance evaluation + the executor's own report.
+ *
+ * `evaluateEvidence` only knows the card's assertions; it never looks at what the
+ * executor said about itself. That let a real failure settle green: a session
+ * that hit "额度已用完" returned `success:false / failureClass:quota_exhausted`,
+ * yet an assertion that happened to match its output (or one judged leniently)
+ * produced `outcome:"pass"` → `committed`. A lie must never be cheaper than an
+ * honest failure, so the executor's report is a one-way floor: reported failure
+ * forces `fail`, and can never lift an acceptance failure back to pass.
+ *
+ * `outcome:"unknown"` stays `unknown` — a failed executor is a definite failure,
+ * not missing evidence, and downstream `needs` gating distinguishes the two.
+ */
+export function settleVerdict(acceptance, evidence, { judge = null } = {}) {
+  const verdict = evaluateEvidence(acceptance, evidence, { judge });
+  const reported = evidence?.success === false;
+  const reportedClass = typeof evidence?.failureClass === "string" && evidence.failureClass
+    ? evidence.failureClass
+    : typeof evidence?.facts?.failureClass === "string" && evidence.facts.failureClass
+      ? evidence.facts.failureClass
+      : typeof evidence?.evidence?.failureClass === "string" && evidence.evidence.failureClass
+        ? evidence.evidence.failureClass
+        : null;
+  if (!reported || verdict.outcome === "fail") return verdict;
+  const item = {
+    id: "executor-report",
+    kind: "executor-self-report",
+    outcome: "fail",
+    reason: typeof evidence?.error === "string" && evidence.error
+      ? evidence.error.slice(0, 300)
+      : `executor reported failure${reportedClass ? ` (${reportedClass})` : ""}`,
+    ...(reportedClass ? { failureClass: reportedClass } : {}),
+  };
+  return {
+    ...verdict,
+    outcome: "fail",
+    failed: [...(verdict.failed ?? []), item],
+    floor: { reason: item.reason, ...(reportedClass ? { failureClass: reportedClass } : {}) },
+  };
 }
 
 // ── Executors (D8) ─────────────────────────────────────────────────────────
@@ -993,7 +1155,10 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
                 : `agent declared ${declaration.status}`;
             } else if (quotaNotice) {
               failureClass = "quota_exhausted";
-              retryable = true;
+              // Quota exhaustion is not jitter: retrying inside the same tick
+              // only burns more of an already-empty account and delays the
+              // operator signal. It settles as its own class, not retryable.
+              retryable = false;
               errorText = quotaNotice;
             } else {
               errorText = errorTextOnNormalEnd ?? (hasError
@@ -1229,12 +1394,12 @@ export function classifyHarnessFailure({ message = "", code = null, stopReason =
   const reason = stopReason == null ? null : String(stopReason);
   const text = String(message ?? "");
   if (cancelled || reason === "cancelled") return { failureClass: "cancelled", retryable: false };
-  if (reason && QUOTA_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "quota_exhausted", retryable: true };
+  if (reason && QUOTA_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "quota_exhausted", retryable: false };
   if (/^agent declared blocked\b/i.test(text)) return { failureClass: "agent_blocked", retryable: false };
   if (/^agent declared (?:incomplete|failed)\b/i.test(text)) return { failureClass: "agent_incomplete", retryable: false };
   if (code && /^(AUTH|INVALID|PERMISSION|MCP_)/i.test(String(code))) return { failureClass: "infra_failed", retryable: false };
   if (NON_RETRYABLE_HARNESS_PATTERNS.some((re) => re.test(text))) return { failureClass: "infra_failed", retryable: false };
-  if (QUOTA_FAILURE_PATTERNS.some((re) => re.test(text))) return { failureClass: "quota_exhausted", retryable: true };
+  if (QUOTA_FAILURE_PATTERNS.some((re) => re.test(text))) return { failureClass: "quota_exhausted", retryable: false };
   if (reason && INFRA_RETRYABLE_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "infra_failed", retryable: true };
   if (reason && AGENT_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "agent_failed", retryable: false };
   if (reason && reason !== "end_turn") return { failureClass: "agent_failed", retryable: false };
@@ -1332,7 +1497,33 @@ function normalizeAcceptance(acceptance) {
   });
 }
 
-export function validateRunCard(card) {
+/**
+ * Objective (machine-checkable, artifact-shaped) acceptance kinds. `llm-judged`
+ * is deliberately NOT here: a judge is the one gate a session can talk its way
+ * through. Content/video cards have real deliverables (a file, a frame set, a
+ * manifest, a command exit) and must assert on them.
+ */
+export const OBJECTIVE_ACCEPTANCE_KINDS = Object.freeze(["artifact-exists", "output-contains", "file-contains", "exit-code", "command-succeeds"]);
+
+/**
+ * Strict acceptance gate: a card that runs on a harness (an LLM session) must
+ * carry at least one objective assertion. Off by default and turnable on per
+ * space, so the 500-odd historical fleet cards keep validating while content
+ * spaces opt in.
+ */
+export function assertObjectiveAcceptance(card) {
+  const kinds = Array.isArray(card?.requires?.kinds) ? card.requires.kinds : [];
+  if (!kinds.includes("harness")) return;
+  const acceptance = Array.isArray(card?.acceptance) ? card.acceptance : [];
+  const objective = acceptance.filter((a) => OBJECTIVE_ACCEPTANCE_KINDS.includes(a?.kind));
+  if (objective.length === 0) {
+    fail("CARD_WEAK_ACCEPTANCE", `card '${card?.id ?? "(unknown)"}' runs on a harness but accepts only on non-artifact assertions; add at least one of ${OBJECTIVE_ACCEPTANCE_KINDS.join(", ")}`, {
+      acceptance: acceptance.map((a) => a?.kind ?? null),
+    });
+  }
+}
+
+export function validateRunCard(card, { strictAcceptance = false, strictAcceptanceExemptSpaces = [] } = {}) {
   if (!isObject(card)) fail("INVALID_CARD", "card must be an object");
   if (card.schema !== undefined && card.schema !== "run-card/1") fail("INVALID_CARD", `unsupported card schema '${card.schema}' (expected run-card/1)`);
   for (const key of FORBIDDEN_CARD_KEYS) {
@@ -1370,6 +1561,12 @@ export function validateRunCard(card) {
     fail("INVALID_CARD", "card.input.prompt is required", { legal: "input: { prompt: string }" });
   }
   const acceptance = normalizeAcceptance(card.acceptance);
+  // Opt-in strictness: global switch, or a space whitelist (content spaces).
+  const spaceOfCard = typeof card.space === "string" ? card.space : null;
+  const exempt = Array.isArray(strictAcceptanceExemptSpaces) ? strictAcceptanceExemptSpaces : [];
+  if (strictAcceptance === true && !(spaceOfCard && exempt.includes(spaceOfCard))) {
+    assertObjectiveAcceptance({ ...card, acceptance });
+  }
   const deadlineSeconds = Number(card.deadline?.seconds_max);
   if (card.deadline === undefined) fail("INVALID_CARD", "card.deadline is required (no default is fabricated)", { legal: "deadline: { seconds_max: number }" });
   if (!Number.isFinite(deadlineSeconds) || deadlineSeconds <= 0) fail("INVALID_CARD", "card.deadline.seconds_max must be a positive number");
@@ -1438,6 +1635,14 @@ function _resetForCycle(task, nowMs) {
  * and `requires.node` pins a task to one node id. `capabilities`, `projects`
  * and `node` are all additive constraints on the same `dispatch()` filter —
  * none of them is pack-specific.
+ *
+ * Profile placement: a node reports `profile` (cpu cores, mem/disk GiB, gpu
+ * count, os) in its heartbeat, plus the derived `labels` map. When no profile
+ * is passed the host's cpu/mem/disk/os are detected best-effort (gpu defaults
+ * to 0). A card declaring `requires.resources` is only claimed by a node
+ * whose profile satisfies every requested field; unmatched tasks stay pending
+ * and the tick reports `no_matching_node` with the unmatched fields. Claimed
+ * runs record `node` and `labels` on the run event.
  */
 export function createWorkEngine({
   store,
@@ -1445,6 +1650,7 @@ export function createWorkEngine({
   node = null,
   capabilities = [],
   projects = null,
+  profile = null,
   harness = null,
   holder = node ?? `kernel-${typeof process !== "undefined" ? process.pid : "x"}`,
   executors = [],
@@ -1454,6 +1660,14 @@ export function createWorkEngine({
   taskTtlMs = 300_000,
   nodeStaleMs = null,
   slots = 1,
+  // Acceptance strictness (see assertObjectiveAcceptance): DEFAULT ON. A card
+  // that runs on a harness must carry at least one assertion a machine can
+  // check against a real artifact — this lives in the engine, not in one CLI,
+  // because cards are also declared over HTTP, by the goal-loop adapter and by
+  // work cells; a rule only the CLI enforces is a rule nobody else obeys.
+  // Opt out per space (legacy lanes) or globally with strictAcceptance: false.
+  strictAcceptance = true,
+  strictAcceptanceExemptSpaces = [],
 } = {}) {
   if (!store || typeof store.putTask !== "function") fail("INVALID_STORE", "work engine needs a work store");
   // This node's steady-state concurrency: how many due cards one tick runs at
@@ -1472,6 +1686,14 @@ export function createWorkEngine({
   // (the CLI uses them as the harness session cwd for that project).
   const nodeProjects = Object.freeze(normalizeProjects(projects));
   const nodeProjectIds = Object.freeze(Object.keys(nodeProjects).sort());
+  // Node hardware/os profile + derived labels (fleet nodes only). An explicit
+  // profile is validated fail-closed; absent one, the host is detected.
+  const nodeProfile = nodeId
+    ? Object.freeze(profile === undefined || profile === null
+      ? normalizeNodeProfile(detectHostNodeProfile())
+      : normalizeNodeProfile(profile))
+    : null;
+  const nodeLabels = nodeProfile ? Object.freeze(nodeProfileLabels(nodeProfile)) : null;
   // Harness name this node runs (e.g. "doubao-cdp"); rides the heartbeat so the
   // control plane can fill a card's input.harness without knowing node envs.
   const nodeHarness = nodeId && typeof harness === "string" && harness.trim() ? harness.trim() : null;
@@ -1497,6 +1719,7 @@ export function createWorkEngine({
       capabilities: [...nodeCaps],
       projects: [...nodeProjectIds],
       harness: nodeHarness,
+      ...(nodeProfile ? { profile: { ...nodeProfile }, labels: { ...nodeLabels } } : {}),
       heartbeatAt: nowMs,
       firstSeenAt: previous?.firstSeenAt ?? nowMs,
       staleAfterMs,
@@ -1517,6 +1740,8 @@ export function createWorkEngine({
         capabilities: Array.isArray(entry.capabilities) ? entry.capabilities : [],
         projects: Array.isArray(entry.projects) ? entry.projects : [],
         harness: typeof entry.harness === "string" && entry.harness ? entry.harness : null,
+        profile: entry.profile && typeof entry.profile === "object" ? entry.profile : null,
+        labels: entry.labels && typeof entry.labels === "object" ? entry.labels : {},
         status: last + ttl >= nowMs ? "online" : "stale",
       };
     });
@@ -1525,16 +1750,34 @@ export function createWorkEngine({
   /**
    * Can this node claim the task? Reuses the same pure `dispatch()` that
    * picks executors for a listing snapshot, so capability semantics are one
-   * function. Local engines (no node) have no fleet restriction.
+   * function, then checks the declared resource request against this node's
+   * profile. Local engines (no node) have no fleet restriction.
+   * Returns `{ok:true}` or `{ok:false, reason, detail?}`: capability / project /
+   * node mismatches keep `capability_mismatch`; a resource-profile mismatch is
+   * `no_matching_node` with the unmatched fields.
    */
-  function nodeCanRun(task) {
-    if (!nodeId) return true;
+  function nodePlacementVerdict(task) {
+    if (!nodeId) return { ok: true };
+    const req = task?.card?.requires ?? {};
     const snapshot = [{ id: nodeId, verified: "present", capabilities: [...nodeCaps], projects: [...nodeProjectIds], score: 1 }];
+    let capable = false;
     try {
-      return dispatch(task?.card?.requires ?? {}, snapshot).length > 0;
+      capable = dispatch(req, snapshot).length > 0;
     } catch {
-      return false; // a malformed requirement never widens eligibility
+      capable = false; // a malformed requirement never widens eligibility
     }
+    if (!capable) return { ok: false, reason: "capability_mismatch" };
+    if (req.resources) {
+      const placed = matchNodeResources(nodeProfile, req.resources);
+      if (!placed.ok) {
+        return {
+          ok: false,
+          reason: "no_matching_node",
+          detail: { node: nodeId, labels: { ...nodeLabels }, unmatched: placed.unmatched },
+        };
+      }
+    }
+    return { ok: true };
   }
 
   /**
@@ -1748,7 +1991,7 @@ export function createWorkEngine({
     // released in `finally`), so `complete()` has nothing stale to inherit.
     task.leaseHolder = null;
     task.leaseExpiresAt = null;
-    const verdict = evaluateEvidence(task.acceptance, evidence, { judge });
+    const verdict = settleVerdict(task.acceptance, evidence, { judge });
     // Capability assembly (capability-set/1): when the card carries an assembly
     // snapshot, copy its digest + selected ids into the evidence and ledger rows
     // so "which set ran → what came out" is joinable. Cards without one keep
@@ -1867,6 +2110,7 @@ export function createWorkEngine({
       missed,
       manual,
       windowStart,
+      ...(nodeId ? { node: nodeId, labels: { ...nodeLabels } } : {}),
       ...(abilityExecutionId ? { executionId: abilityExecutionId } : {}),
     });
     delete task.deferred;
@@ -1937,8 +2181,15 @@ export function createWorkEngine({
     // Fleet gate: a node must not claim (nor settle `no_executor` for) a task
     // whose `requires` it cannot satisfy — that task belongs to another node.
     // Local engines (no `node`) keep the old single-host behaviour.
-    if (!nodeCanRun(task)) {
-      return { taskId: task.id, state: task.state, skipped: true, reason: "capability_mismatch" };
+    const placement = nodePlacementVerdict(task);
+    if (!placement.ok) {
+      return {
+        taskId: task.id,
+        state: task.state,
+        skipped: true,
+        reason: placement.reason,
+        ...(placement.detail ? { detail: placement.detail } : {}),
+      };
     }
     const startedAt = nowMs;
     const capabilityNeeds = task.card.requires.capabilities ?? [];
@@ -2025,6 +2276,7 @@ export function createWorkEngine({
           missed,
           manual,
           windowStart,
+          ...(nodeId ? { node: nodeId, labels: { ...nodeLabels } } : {}),
         });
         // The real worker lease is released by the `finally` below, but the
         // persisted row still needs a recovery deadline: a host that crashes,
@@ -2127,6 +2379,8 @@ export function createWorkEngine({
     node: nodeId,
     capabilities: nodeId ? [...nodeCaps] : null,
     projects: nodeId ? [...nodeProjectIds] : null,
+    profile: nodeProfile ? { ...nodeProfile } : null,
+    labels: nodeLabels ? { ...nodeLabels } : null,
     harness: nodeHarness,
     /** Absolute workspace path this node declared for `project`, or null. */
     projectPath(project) {
@@ -2147,7 +2401,7 @@ export function createWorkEngine({
     /** Declare a task envelope. Idempotent by card id. */
     declare(card, { now = Date.now(), id = null } = {}) {
       const nowMs = toMs(now);
-      const normalized = validateRunCard(card);
+      const normalized = validateRunCard(card, { strictAcceptance, strictAcceptanceExemptSpaces });
       const taskId = normalized.id ?? id ?? `work_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
       const existing = store.getTask(taskId);
       if (existing) return engine.get(taskId, { now: nowMs });
@@ -2195,7 +2449,7 @@ export function createWorkEngine({
       const nowMs = toMs(now);
       const task = store.getTask(id);
       if (!task) return null;
-      const normalized = validateRunCard({ ...card, id });
+      const normalized = validateRunCard({ ...card, id }, { strictAcceptance, strictAcceptanceExemptSpaces });
       assertNeedsResolvable(normalized, id, task.space ?? space);
       // A terminal row is not revived by an edit: a cancelled `abandoned` row
       // (nextAt already null — an interrupted one keeps its future window and
@@ -2389,10 +2643,17 @@ export function createWorkEngine({
             }
             return;
           }
-          if (!nodeCanRun(current)) {
+          const placement = nodePlacementVerdict(current);
+          if (!placement.ok) {
             // Another node's task: skip it whole — no missed-window count, no
             // trigger, and above all no `no_executor` settlement on this node.
-            skipped.push({ taskId: current.id, reason: "capability_mismatch" });
+            // Resource-profile mismatches carry the unmatched fields so the
+            // operator sees WHY no node took it.
+            skipped.push({
+              taskId: current.id,
+              reason: placement.reason,
+              ...(placement.detail ? { detail: placement.detail } : {}),
+            });
             return;
           }
           if (current.nextAt == null || Date.parse(current.nextAt) > nowMs) {

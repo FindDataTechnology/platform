@@ -142,21 +142,35 @@ test("1.2 re-materialization replaces pack content and never removes data", () =
 test("1.2 an unmapped harness serves bare with the gap named", () => {
   const root = mkdtempSync(path.join(tmpRoot, "bare-"));
   const warns = [];
-  const spec = materializeAcpWorkspace({
-    homeRoot: root,
-    agentKey: "k",
-    entry: entryFixture(),
-    skillContents: skills,
-    harnessName: "acp-gemini-x",
-    log: { log() {}, warn: (m) => warns.push(m), error() {} },
-  });
+  // harden-acp-runtime-boundary D4 refuses this deployment by default
+  // (CONTEXT_LANDING_UNSUPPORTED, pinned by test/runtime-boundary-closure.test.mjs).
+  // Opt into the recorded degrade mode: this case pins what the bare
+  // deployment still writes and names when degradation is accepted.
+  const prevLanding = process.env.FACET_CONTEXT_LANDING;
+  process.env.FACET_CONTEXT_LANDING = "degrade";
+  let spec;
+  try {
+    spec = materializeAcpWorkspace({
+      homeRoot: root,
+      agentKey: "k",
+      entry: entryFixture(),
+      skillContents: skills,
+      harnessName: "acp-gemini-x",
+      log: { log() {}, warn: (m) => warns.push(m), error() {} },
+    });
+  } finally {
+    if (prevLanding === undefined) delete process.env.FACET_CONTEXT_LANDING;
+    else process.env.FACET_CONTEXT_LANDING = prevLanding;
+  }
   assert.equal(spec.layout, null);
   assert.ok(existsSync(spec.workspace), "the bare workspace still exists — the adapter needs an absolute cwd");
   assert.ok(!existsSync(path.join(spec.workspace, "CLAUDE.md")), "no persona file was pretended");
   assert.ok(!existsSync(path.join(spec.workspace, ".claude")), "no skills were pretended");
   assert.deepEqual(spec.unmapped, ["persona", "skills", "mcpServers"], "every declared-but-unmapped part is named");
-  assert.equal(warns.length, 1);
+  assert.equal(spec.contextLanding, "degraded", "the degradation is recorded on the returned summary");
+  assert.equal(warns.length, 2, "the unmapped-part warning plus the recorded degrade warning");
   assert.match(warns[0], /acp-gemini-x.*persona, skills, mcpServers/);
+  assert.match(warns[1], /acp-gemini-x.*cannot land persona, skills.*degraded/);
   assert.ok(spec.dataDir && existsSync(spec.dataDir), "the data workspace is harness-neutral and still lands");
 });
 

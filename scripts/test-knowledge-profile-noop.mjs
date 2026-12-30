@@ -42,6 +42,31 @@ function baselineProfileModule() {
 
 const clone = (v) => (v === undefined ? undefined : structuredClone(v));
 
+// Drift AFTER the change under test is not a regression OF it. The profile
+// gained `project` (the knowledge-space id, fix(knowledge): enforce team
+// knowledge space boundary) after the `read` spelling this baseline sits on;
+// for every declaration below it is null. It is NAMED here so the comparison
+// still catches any OTHER added field, or `project` holding a surprise value.
+const EXPLAINED_ADDED_FIELDS = { project: null };
+function explainedFieldDrift(before, after, label, differences) {
+  for (const key of Object.keys(after)) {
+    if (key in before) continue;
+    if (!(key in EXPLAINED_ADDED_FIELDS)) {
+      differences.push(`${label}: unexplained new profile field ${key}=${JSON.stringify(after[key])}`);
+    } else if (JSON.stringify(after[key]) !== JSON.stringify(EXPLAINED_ADDED_FIELDS[key])) {
+      differences.push(`${label}: explained field ${key} changed from ${JSON.stringify(EXPLAINED_ADDED_FIELDS[key])} to ${JSON.stringify(after[key])}`);
+    }
+  }
+  for (const key of Object.keys(EXPLAINED_ADDED_FIELDS)) {
+    if (key in before) differences.push(`${label}: explained field ${key} no longer added by the current module — retire it from EXPLAINED_ADDED_FIELDS`);
+  }
+}
+const dropExplained = (obj) => {
+  const out = { ...obj };
+  for (const key of Object.keys(EXPLAINED_ADDED_FIELDS)) delete out[key];
+  return out;
+};
+
 // Declarations an EXISTING pack can carry: only `knowledge.memory` (+ the
 // collections refs that predate this work). No `read`, no four-axis block — those
 // are new spellings and a difference there would be the point of the change.
@@ -174,7 +199,8 @@ test("the resolved profile is identical except for the enabled/scope pair", asyn
         }
         continue;
       }
-      const strip = (p) => ({ ...p, memory: { budget: p.memory.budget }, collections: p.collections });
+      explainedFieldDrift(before.profile, after.profile, label, differences);
+      const strip = (p) => ({ ...dropExplained(p), memory: { budget: p.memory.budget }, collections: p.collections });
       if (JSON.stringify(strip(before.profile)) !== JSON.stringify(strip(after.profile))) {
         differences.push(`${label}\n  before: ${JSON.stringify(before.profile)}\n  after:  ${JSON.stringify(after.profile)}`);
       }
@@ -227,7 +253,9 @@ test("the wholesale merge of cell default over deployment override is unchanged"
     for (const [label, [cell, deployment]] of Object.entries(PAIRS)) {
       const before = old.effectiveProfile(clone(cell), clone(deployment));
       const after = effectiveProfile(clone(cell), clone(deployment));
-      if (JSON.stringify(before) !== JSON.stringify(after)) {
+      if (before.ok && after.ok) explainedFieldDrift(before.profile, after.profile, label, differences);
+      const mask = (r) => (r.ok ? { ...r, profile: dropExplained(r.profile) } : r);
+      if (JSON.stringify(mask(before)) !== JSON.stringify(mask(after))) {
         differences.push(`${label}\n  before: ${JSON.stringify(before)}\n  after:  ${JSON.stringify(after)}`);
       }
     }
@@ -263,6 +291,7 @@ test("enabled=false and scope=off now close each other, and that is deliberate",
     assert.deepEqual(normalizeKnowledgeProfile({ memory: { enabled: false } }).profile, {
       memory: { enabled: false, scope: "off", budget: 1200 },
       collections: [],
+      project: null, // added after this baseline (see EXPLAINED_ADDED_FIELDS)
     });
     assert.deepEqual(old.normalizeKnowledgeProfile({ memory: { scope: "off" } }).profile, {
       memory: { enabled: true, scope: "off", budget: 1200 },
@@ -271,6 +300,7 @@ test("enabled=false and scope=off now close each other, and that is deliberate",
     assert.deepEqual(normalizeKnowledgeProfile({ memory: { scope: "off" } }).profile, {
       memory: { enabled: false, scope: "off", budget: 1200 },
       collections: [],
+      project: null, // added after this baseline (see EXPLAINED_ADDED_FIELDS)
     });
     // The half-switched profiles both meant "no memory" to the consumer; assert
     // that explicitly so the inertness claim is tested, not just written down.

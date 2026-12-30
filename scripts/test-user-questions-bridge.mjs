@@ -87,6 +87,22 @@ function fakeCtx() {
       if (event === "user-questions/request") listener = fn;
       return () => {};
     },
+    // dsh-sdk-jsonrpc-server 0.2.2-rc.5's HarnessSdkJsonRpcServer constructor
+    // injects a "goals" service: ctx.inject(deps, cb) calls cb with a child
+    // context and returns a disposer. The bridge never touches goals; the fake
+    // models the seam so the REAL server class can be constructed.
+    inject(_deps, fn) {
+      const child = { effect: () => () => {} };
+      fn(child);
+      // The server disposes the injected scope on shutdown (goalLifetime.dispose()).
+      return { dispose() {} };
+    },
+    // Cordis-style service lookup: the server reads optional services
+    // ("subagents", "attachments", "llm", …) with ctx.get(name); none is
+    // registered in this unit fake, so every lookup is absent.
+    get(_name) {
+      return undefined;
+    },
   };
   return {
     ctx,

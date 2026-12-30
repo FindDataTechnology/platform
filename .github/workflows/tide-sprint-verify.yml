@@ -11,6 +11,12 @@ name: Tide fast-sprint gate
 # baseline is green again (tracked in docs/tide/fast-sprint.md).
 on:
   workflow_dispatch:
+    inputs:
+      # Tide batch CI passes the integration head sha it is verifying.
+      sha:
+        description: "integration head sha under verification"
+        type: string
+        required: false
   pull_request:
     paths:
       - "modes/**"

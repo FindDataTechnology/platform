@@ -54,6 +54,14 @@ function hasCommit(sha) {
 }
 
 const REAL_DATA = hasCommit(SNAPSHOT_BASE) && hasCommit(JUDGED_HEAD) && hasCommit(JUDGED_OLD);
+// The snapshot commit e294591eb lives in the PUBLIC repo's snapshot line, not
+// in gitee/main's history: a fresh CI checkout of a branch has the base and the
+// judged shas above, but not the snapshot object itself. Arms that make git
+// canonicalise the snapshot sha locally (or read its subject from the object
+// store) therefore need this extra precondition — without it they demanded a
+// local commit they never checked for and CI went red on "not a commit" while
+// a full dev clone (which also carries github refs) stayed green.
+const SNAPSHOT_OBJECT_LOCAL = REAL_DATA && hasCommit(SNAPSHOT_COMMIT);
 
 /**
  * A real ledger (temp file) with one queued implement card. The acceptance
@@ -274,7 +282,7 @@ test("unproven: an unreadable snapshot subject refuses (exit 2) and points at --
 // that participates in the relation query runs against THIS repo's object
 // store, so each one is canonicalised from a real git object or refused.
 
-test("short sha spellings are canonicalised from local git objects before the pin is filed", { skip: !REAL_DATA && "repo object store lacks the 2026-12-12 shas" }, async () => {
+test("short sha spellings are canonicalised from local git objects before the pin is filed", { skip: !SNAPSHOT_OBJECT_LOCAL && "this clone lacks the public snapshot object e294591eb (it is not on gitee/main)" }, async () => {
   const fx = await makeFixture({ taskId: "pin-short-sha", baseSha: JUDGED_OLD });
   try {
     // Offline on purpose: with `gh` failing, the ONLY way to canonicalise is a
@@ -331,7 +339,7 @@ test("a base that is not one exact commit here is refused, naming the value as t
 // would file a green for a tree the snapshot never contained, so the pin must
 // refuse rather than record the caller's tree as the audit handle.
 
-test("an explicit --ci-snapshot-base that disagrees with the snapshot's own subject is refused", { skip: !REAL_DATA && "repo object store lacks the 2026-12-12 shas" }, async () => {
+test("an explicit --ci-snapshot-base that disagrees with the snapshot's own subject is refused", { skip: !SNAPSHOT_OBJECT_LOCAL && "this clone lacks the public snapshot object e294591eb (its subject is unreadable here)" }, async () => {
   const fx = await makeFixture({ taskId: "pin-base-lie", baseSha: JUDGED_OLD });
   try {
     // e294591eb's subject names 2440f93fa. b40ebe6ff is a DIFFERENT commit that

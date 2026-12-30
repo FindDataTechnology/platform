@@ -357,6 +357,21 @@ IMPORTED 2 receipt(s) → ~/.facet/blueprint-gate-receipts.json (store now 14)
 
 看板结果：`verified 10/10 · ready 0 · blocked 0 · draft 0`。其中 `us-vs-sample-real-engine` 与 `us-vs-sample-domain-health` 的 verified 依据是**能力机上的 pass 回执**（含 `pass us-vs-sample-…` 断言原文与 `machine.id`），不是 Mac 上那条 gated 运行；把能力机回执删掉，这两条会立刻回落 `ready + 设备尾巴未验`——这是本轮修复的核心断言，由 `probe-gate-receipt-identity` 的第 1、3 条场景钉住。
 
+只留 win32 回执跑一遍看板同样得到 `verified 10/10`，即这十条 verified 全部挂在能力机上（`TIDE_GATE_RECEIPTS=<只含 win32 行的回执库>`）。
+
+### 一条命令：`scripts/verify-on-windows.sh`
+
+上面那套手工步骤已收敛成脚本（`TIDE_WIN_HOST` / `TIDE_WIN_KEY` / `TIDE_WIN_DIR` / `TIDE_ENGINES` 可覆盖）：
+
+```bash
+scripts/verify-on-windows.sh                                  # 全部 verification-* change
+scripts/verify-on-windows.sh verification-scaffold-kernel     # 指定 change
+```
+
+它做四件事：把 `lib scripts server packages samples` + 目标 change 目录流过去（远端 `node_modules` 不动，需 `js-yaml@4.3.2`、健康方向另需 `cql-execution`）→ 在远端跑同一条 `tide-gate-record`（人类可读行回 stderr，回执 JSON 回 stdout，一次 ssh 拿全）→ 本地 `--import` → 按 `pass > env_gated > fail` 打印每个 change 的判词与机器来源。
+
+看板那行是可选加分项并加了 25s 上限：台账读面没有自己的连接超时，2026-12-30 实测本机 PG 在听、但一次看板读卡住，脚本照实打「台账暂不可读」而不是把回执库的绿说成看板的绿。同一份回执库在台账可读时仍给出 `verified 10/10`。
+
 自证：`node scripts/probe-gate-receipt-identity.mjs` 三条场景（gated 单独成态 / 有断言才叫 pass / 跨机并存与回填），含反例（原缺陷本身、失败与混合、被拒导入），不依赖任何引擎，故在任何机器上都应判 pass。
 
 ### 结论与边界
