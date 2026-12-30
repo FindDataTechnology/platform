@@ -1,0 +1,220 @@
+# 项目规划素材包 · 索引（唯一入口；人机同源）
+# schema v2（text-first）：path = canonical 真源；view/viewHtml/viewHash = 派生视图（可重建，禁止当源改）。
+# v3 商业分析扩展（2026-12-28）：领域调研档案 sources/research/investment-research.md 为一级依据；本领域=商业分析（开小店/单店经营、宏观/国家/全球、行业与产业链、上市公司/企业、信息源/工具/看板/建议/商业计划书/投资建议）；投资分析是其中一支。
+# 历史：v1 由脚手架生成并误用「不做投资建议」旧边界；v2 纠偏为投研→投资建议；v3 按用户口径扩展为商业分析。
+
+schema: "project-material-pack/2"
+domain: "investment-research"
+domainPack: "../../domains/investment-research.yaml"
+project:
+  id: "wire-investment-research"
+  name: "柏讯 · 商业分析（商业与投研决策）"
+  canonicalDomain: "investment-research"
+  repo: "/Users/chengsishi/finddata/paas-domain-ops-all-20261227"
+  researchDossier: "sources/research/investment-research.md"
+  blueprint: "sources/product-blueprints/investment-research.yaml"
+  domainsJsonSnapshot: "sources/domains.json#investment-research"
+  domainsJsonSha256: "4bcb0e70996348fb0496ca70c2dac5846fcb5c0c8c05cee01ee8584a84de39b6"
+  blueprintSha256: "42a89213dfdcccc9f3a48bea81b7b3287b442b61851e045d6b588b3c149ace8b"
+  blueprintVersion: 7
+version: 3
+updated: "2026-12-28"
+status: "draft"
+owner: "main-agent"
+reviewer: null
+reviewNote: "v3 商业分析扩展（2026-12-28）：按用户新口径把 investment-research 定位为「商业分析（商业与投研决策）」——不是只有投资分析；覆盖单店/开店经营、宏观/国家/全球、行业/产业链、上市公司/企业现金流与经营、快速构造信息源/分析方式/分析工具/看板、可执行建议/商业计划书/投资建议卡。投资建议保留为核心交付之一，不保证收益、不冒用持牌主体、不代客下单。"
+slots:
+  - id: "canvas"
+    question: "为什么做、给谁、什么算成功、不做什么、关键假设"
+    summary: "一句话定位（商业分析：快速搭起信息源+分析方式+分析工具+看板→可执行建议/商业计划书/投资建议）；覆盖小微开店/单店经营、宏观/国家/全球、行业与产业链、上市公司/企业；outcomes 6 条；边界 8 条；关键数字（business MCP 26 域工具 / GTA 1,000+ / 城市面板 209×297 / 年鉴 53,925 / ia35 ~288M / GTA/WB；fd-cn-report 31 行业 21,698 规则；42 垂类技能；DAAS 161 工具）"
+    readIf: "需要理解商业分析到底是什么、整体追求、为什么包含开店/公司/行业/宏观与投资建议、真正边界时"
+    path: "01-project-canvas.md"
+    carrier: "markdown"
+    required: true
+    status: "draft"
+    rev: 3
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/research/investment-research.md; fd-find-data-business-mcp/README.md; fd-open-data-mcp/README.md; fd-cn-report/README.md; fd-vertical-packs/skills/*; DAAS; fd-wire; wire-ops-mcp"
+    changeNote: "rev 3（v3 商业分析扩展）：从投研/投资建议扩为商业分析全域（开店/宏观/产业链/公司/信息源/工具/看板/商业计划书）"
+  - id: "delivery-map"
+    question: "用户最终拿到什么、链路怎么走、每站产出与状态出口"
+    summary: "5 站链路 商业问题与决策请求 → 信息源/分析能力装配 → 取证·计算·建模 → 交付（信息源清单/看板/建议/商业计划书/投资建议卡）→ 边界异常；stage_status 4 + outcome_status 4；图例 4 行；关键数字 6 项"
+    readIf: "需要知道一个商业分析请求从问题到建议/商业计划书/投资建议的流转时"
+    path: "02-delivery-map.yaml"
+    carrier: "yaml"
+    required: true
+    view: "02-delivery-map.png"
+    viewHtml: "02-delivery-map.html"
+    renderer: "render-views.mjs"
+    status: "draft"
+    rev: 3
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/research/investment-research.md; fd-vertical-packs/skills/mb-business-checkup/SKILL.md; macro-cycle-analysis; industry-chain-analysis; corporate-fundamental-analysis; DAAS/research-workflow"
+    changeNote: "rev 3：5 站链路升为商业分析：问题→信息源/能力→取证计算→多形态交付→边界"
+    viewHash: ffe5d2d5328e
+  - id: "scenario-journey"
+    question: "谁在什么触发下走哪几步、失败怎么收场"
+    summary: "角色速记（小老板/个体户、投资经理/分析师、企业经营/商业分析、服务机构、agent、评审人）；主场景 S1 早餐店选址与开店商业分析；主场景 S2 上市公司+产业链+宏观投资分析；失败场景 S3 数据/凭据/计算器阻断、S4 越界（保证收益/代客下单/伪造数据）、S5 stale/冲突/代理误读、S6 未验证/无模板不伪装、S7 源漂移/档案过期"
+    readIf: "需要走查开店商业分析、上市公司分析、商业计划书交付与异常分支时"
+    path: "03-scenario-journey.md"
+    carrier: "markdown"
+    required: true
+    status: "draft"
+    rev: 3
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/research/investment-research.md; mb-business-checkup; mb-breakeven-calculator; mb-margin-structure-calculator; mb-cashflow-terms-calculator; macro-cycle-analysis; industry-chain-analysis; corporate-fundamental-analysis; equity-valuation"
+    changeNote: "rev 3：新增早餐店/单店主场景与上市公司链主场景，失败场景按商业分析边界重写"
+  - id: "capability-map"
+    question: "靠哪些层/组件/依赖支撑、如何映射到交付链路"
+    summary: "LikeC4：5 层（L1 入口：商业问题/商业数据联邦/开放数据本体/财报研报/DAAS/wire → L2 能力：信息源装配/单店经营/宏观国家城市/行业产业链/公司投资 → L3 工具与规则：42 垂类技能/计算器/MCP/证据门 → L4 数据与证据：宏观城市/公司/单店/交付物 → L5 交付与边界：建议/商业计划书/投资建议卡/看板/证据/缺口/边界）；capability + delivery-trace"
+    readIf: "需要知道商业分析从问题到建议的能力层、工具、数据与边界如何落在系统里、谁调用谁时"
+    path: "architecture/04-capability-map.c4"
+    carrier: "likec4"
+    required: true
+    view: "04-capability-map.png"
+    renderer: "likec4@1.62.0"
+    mainView: "capability"
+    extraView: "delivery-trace"
+    extraViews: "04-capability-trace.png"
+    textViews: "04-capability-map.mmd"
+    extraTextViews: "04-capability-trace.mmd"
+    status: "draft"
+    rev: 3
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "architecture/04-capability-map.c4 (LikeC4 1.62.0); sources/research/investment-research.md; fd-find-data-business-mcp; fd-open-data-mcp; fd-cn-report; fd-vertical-packs; DAAS"
+    changeNote: "rev 3：能力图重画为商业分析五层（信息源/单店/宏观/产业链/公司/交付边界）"
+    viewHash: b71e59481b29
+  - id: "glossary-rules"
+    question: "术语/状态/规则/数据源的唯一口径是什么"
+    summary: "14 术语（商业分析 / 信息源 / 单店生意体检 / 商业计划书 / 投资建议卡 / 产业链传导 / 代理信号 / 周期定位 等）；stage_status 4 + outcome_status 4；8 条硬规则 D-01–D-08（调研真源/商业分析全域/证据与期数/计算器口径/缺失与降级/建议与边界/入口授权/改源纪律）；数据源 + 复跑命令"
+    readIf: "写材料/做验收前需要确认商业分析术语、状态枚举、计算器口径与硬规则时（其他槽位引用这里的 id）"
+    path: "05-glossary-and-rules.yaml"
+    carrier: "yaml"
+    required: true
+    status: "draft"
+    rev: 3
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/research/investment-research.md; fd-vertical-packs/skills/*; fd-find-data-business-mcp/README.md; fd-open-data-mcp/README.md; fd-cn-report/README.md"
+    changeNote: "rev 3：术语/规则改为商业分析口径：信息源、单店体检、计算器、代理信号、宏观/产业链/公司分析、建议与商业计划书边界"
+  - id: "golden-samples"
+    question: "有没有真实可复跑的金样本与反例"
+    summary: "domain-entry.json + product-blueprint.yaml v7 + source-index.json + verify-golden.py + research-evidence.md（跨仓库证据索引：business-mcp/open-data/cn-report/vertical-packs/DAAS/fd-wire/sentiment 等）+ 10 条反例（含 只做投资分析、无计算器给数字、城市均值套单店、编造关店数 等）"
+    readIf: "需要对照真实目录条目/蓝图原文、复核商业分析证据或重跑金样本校验时"
+    path: "06-golden-samples"
+    carrier: "directory"
+    required: true
+    status: "draft"
+    rev: 3
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/domains.json#investment-research; sources/product-blueprints/investment-research.yaml v7; sources/research/investment-research.md"
+    changeNote: "rev 3：新增商业分析跨仓库证据索引与 10 条反例；保留原始快照一致性校验"
+  - id: "acceptance-rubric"
+    question: "凭什么算好、怎么验"
+    summary: "7 条机器/文本门 G1–G7（含 G6 商业分析定位复核、G7 调研档案可追溯）+ 5 项人工判据 H1–H5（H1 能给出可执行建议/商业计划书/投资建议）+ 3 件交付物 DoD + 四维 rubric + 红线（不得只做投资分析、不得编造/软数字、不得把建议做成保证收益）"
+    readIf: "开工或验收前需要知道可复跑命令、期望输出与人工判据时"
+    path: "07-acceptance-rubric.yaml"
+    carrier: "yaml"
+    required: true
+    status: "draft"
+    rev: 3
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "06-golden-samples; check-pack.mjs; check-workspace.mjs; sources/research/investment-research.md"
+    changeNote: "rev 3：验收标尺加入商业分析定位复核、信息源/看板/商业计划书/建议交付与口径红线"
+  - id: "roadmap-risks"
+    question: "接下来做什么、有哪些风险与待拍板"
+    summary: "5 个里程碑 M0–M4（调研重写 → 商业计划书生成能力 → 开店/上市公司标杆实跑 → 信息源/工具/看板快速构造 → 评审同步）+ 8 条风险 R-01–R-08（旧定位偏差/商业计划书缺口/单店数据边界/宏观行业估值缺口/代理信号误读/入口未实测/合规边界/待验源）+ 3 个待拍板 + 复跑命令"
+    readIf: "需要知道商业分析下一步优先级、已知风险与待拍板时"
+    path: "08-roadmap-and-risks.md"
+    carrier: "markdown"
+    required: false
+    status: "draft"
+    rev: 3
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/research/investment-research.md; fd-find-data-business-mcp; fd-vertical-packs; DAAS"
+    changeNote: "rev 3：路线图改为商业计划书/标杆实跑/信息源与看板构造；风险台账覆盖小微数据短板、代理信号、商业计划书缺口"
+  - id: "pack-review"
+    question: "人从哪一页看全整套素材"
+    summary: "单页评审入口（人读）：8 槽位 + 可缩放渲染视图（②交付图 + ④LikeC4 主视图/动态时序图）+ 口径/金样本/标尺/路线图 + 版本与校验命令"
+    readIf: "人评审时；agent 不需要读本页（agent 读 index + 各槽位真源）"
+    path: "00-pack-review.html"
+    carrier: "html"
+    required: true
+    status: "draft"
+    rev: 3
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "本素材包全部槽位（human view；内容以各 canonical 为准）"
+    changeNote: "rev 3：由 build-review.mjs 从 index + 新槽位真源重建"
+revHistory:
+  - slot: "canvas"
+    from: 2
+    to: 3
+    date: "2026-12-28"
+    note: "商业分析扩展：从投研/投资建议扩为商业分析（单店/宏观/产业链/公司/信息源/看板/商业计划书）"
+  - slot: "delivery-map"
+    from: 2
+    to: 3
+    date: "2026-12-28"
+    note: "5 站链路升为商业分析：商业问题→信息源/能力装配→取证计算→建议/商业计划书/投资建议卡/看板→边界"
+  - slot: "scenario-journey"
+    from: 2
+    to: 3
+    date: "2026-12-28"
+    note: "新增早餐店/单店主场景与上市公司/产业链主场景；失败场景按商业分析边界重写"
+  - slot: "capability-map"
+    from: 2
+    to: 3
+    date: "2026-12-28"
+    note: "LikeC4 五层重画：商业问题/数据联邦/开放数据/财报研报/DAAS/wire → 信息源/单店/宏观/产业链/公司 → 技能/计算器/MCP/证据门"
+  - slot: "glossary-rules"
+    from: 2
+    to: 3
+    date: "2026-12-28"
+    note: "术语/规则改为商业分析口径：信息源、单店生意体检、计算器、代理信号、宏观/产业链/公司分析"
+  - slot: "golden-samples"
+    from: 2
+    to: 3
+    date: "2026-12-28"
+    note: "新增商业分析跨仓库证据索引与 10 条反例（只做投资分析、无计算器给数字、城市均值套单店、编造关店数等）"
+  - slot: "acceptance-rubric"
+    from: 2
+    to: 3
+    date: "2026-12-28"
+    note: "验收门加入商业分析定位复核与信息源/看板/商业计划书/建议交付"
+  - slot: "roadmap-risks"
+    from: 2
+    to: 3
+    date: "2026-12-28"
+    note: "里程碑与风险台账按商业分析重写"
+  - slot: "pack-review"
+    from: 2
+    to: 3
+    date: "2026-12-28"
+    note: "随新槽位真源重建单页评审"
+history:
+  - version: 1
+    date: "2026-12-28"
+    note: "首版（横向覆盖）：投研（数据/看板/MCP）；沿用 domains.json 旧边界「不做投资建议」，已被 v2 取代"
+  - version: 2
+    date: "2026-12-28"
+    note: "投研纠偏：柏讯 · 投研与投资建议；投资建议为一等交付"
+  - version: 3
+    date: "2026-12-28"
+    note: "商业分析扩展：柏讯 · 商业分析（商业与投研决策）；覆盖开店/单店、宏观/国家/全球、行业/产业链、上市公司/企业现金流、信息源/工具/看板、可执行建议/商业计划书/投资建议卡"

@@ -1,0 +1,163 @@
+# 05 · 口径表与规则（canonical 真源）
+# 槽位：⑤ 口径表与规则 ｜ rev: 1 ｜ 更新：2026-12-28
+# 唯一真源：Agent 与人都直接读本文件；不得用其他文档覆盖这里的枚举与硬规则。
+# 依据：marketing/brand-packs/finddata-tide/brand-pack.json（v0.1.0）· marketing/brand-packs/README.md（规范 v0.1）
+#       marketing/content-production-fleet/{cast,manifest,template}.json（v9）· content-production-roles/{cast,manifest,template}.json（v8）
+#       SNAPSHOT_CONTRACT.md · ROLLUP_AND_TRIAGE.md · ONTOLOGY_CONSUMPTION.md
+
+schema: glossary-rules/1
+slot: glossary-rules
+project: finddata-tide-content
+rev: 1
+updated: 2026-12-28
+
+# 状态分组：键名与 domains/content-production.yaml 的 checks.delivery_map.exit_kinds 对齐
+# material_status = 单件物料过闸与交付结果层（汇总层，02 图例必须覆盖）
+material_status:
+  accepted:
+    label: 审片通过
+    meaning: 闸位经 decide_event 提交 accepted；仍需用户拍板才可分发/交付
+  rejected:
+    label: 审片打回
+    meaning: 闸位经 decide_event 提交 rejected，附时间码/位置 + 改法，回制作/编导修订
+  escalated:
+    label: 升级人工
+    meaning: 同一成品第 4 轮打回，或 gate_escalations ≥ 1；不再循环
+  distributed:
+    label: 已分发 / 已交付
+    meaning: 用户拍板后分发位完成交付/发布，distribution[] 与链接已回写
+
+# production_status = 物料生产阶段层（对应团队工作流）
+production_status:
+  topic_grounded:
+    label: 选题立证
+    meaning: 选题卡带一手 source_evidence（出处 + 时间）与定位种子；无证据不立题
+  planned:
+    label: 方案与样板就绪
+    meaning: 编导已绑定 Brand Pack、交定位卡 + 3 钩子 + 方案包 + 对应样板，停在确认门
+  confirmed:
+    label: 确认门通过
+    meaning: 用户已确认「内容 / 品牌资产与风格 / 物料样板」三件套，放行制作
+  produced:
+    label: 成品与 QC 完成
+    meaning: 制作位输出成品 + brandPack 版本 + assetManifest + QC，送闸位；不自审自放
+
+terms:
+  - term: 七岗（岗位 preset）
+    definition: "归因 content-analyst / 选题 content-scout / 编导 content-writer / 制作 content-producer / 闸位 content-reviewer / 分发 content-publisher / 互动 content-engager；岗位与物料解耦"
+  - term: 六类物料
+    definition: "视频（video-promo）/ PPT·幻灯片（deck）/ Landing Page（landing-page）/ 文档·PDF（doc）/ 图片·海报（visual-design）/ 文章·公众号长文（article）"
+  - term: Brand Pack（品牌公共资产包）
+    definition: "品牌层（跨物料恒定）+ 物料层（按形态复用）的版本化包；目录 `marketing/brand-packs/<brand-slug>/brand-pack.json`；当前 Tide 为 `finddata-tide@0.1.0`"
+  - term: 品牌 / 产品层级
+    definition: "寻数科技 / FindData（公司）→ FACET（平台/基础设施层，对外正式定义未取得，不得把 Tide 等同 FACET 全部）→ Tide（企业级 Multi-Harness × BDD 解决方案）"
+  - term: 定位卡
+    definition: "编导方案必备：品牌/产品层级、目标受众、旧方案/替代方案、单一主张、≤4 支柱 + 证据、禁用表述；视频另含 3 个 3 秒钩子候选（经去品牌名测试后选 1）"
+  - term: 去品牌名测试
+    definition: "把钩子/主张中的品牌名去掉检验是否仍成立/有辨识度；泛化 AI 开场（含旧钩子）不得使用"
+  - term: 确认门（三件套）
+    definition: "进入生产前的用户确认：内容 / 品牌资产与风格 / 物料样板；缺 Brand Pack 先交最小 Brand Pack v0.1 一并确认；未确认不进制作"
+  - term: 最小 Brand Pack v0.1
+    definition: "七项底线：品牌/产品层级与一句定位；Logo 或字标（官方未取得写「未取得：原因」并占位）；3–5 主色 + 1 套字体；语气与禁用表述；固定 CTA/免责；至少 1 套基础模板；默认口播音色或声音方向"
+  - term: 样板件
+    definition: "视频 2–3 张风格样板帧 + ≥2 口播试听（复杂产品/架构类另 ≥15 秒 animatic 或 6 帧关键帧时间轴）；PPT 2–3 页实际排版样板页；落地页首屏/关键区块桌面+移动截图；文档 ≥1 页实际排版样张；图片同比例样板图；文章 ≥1 屏移动样张"
+  - term: 闸位（唯一放行门）
+    definition: "content-reviewer；审片结论只能经 decide_event 提交（accepted / rejected）；先核方案/品牌资产门 → 定位闸 → 红线/事实/质量/适配/证据链 → 8 维审美/创意闸"
+  - term: 8 维审美/创意闸
+    definition: "钩子强度与前三秒信息密度、构图/版式层级与留白、字体层级与移动端可读性、色彩与品牌一致性、动效节奏、视听/音画同步、视觉叙事与信息主次、去模板味/原创性；每项 1–5 分；任一维 <3 或均分 <3.5 打回；缺 Brand Pack 或泛化 AI 开场直接打回"
+  - term: 第 4 轮升级人工
+    definition: "同一成品第 4 轮打回 / gate_escalations ≥ 1 → escalated；不再自动循环"
+  - term: 指标本体
+    definition: "知验台 `content-production-metrics` v1：22 metric / 3 layer concepts / 27 references；digest `8090c477c1ec…`；fleet 内嵌 `ontology_snapshot.json` 与发布物一致；每项带 metric_id 与 ontology_ref"
+  - term: 快照契约（metrics_snapshots）
+    definition: "单条快照可采信的最低约定：必填身份/来源/窗口/availability/value；比例类带 numerator/denominator 并按本体舍入；效果层 ok 必须带 caliber；unavailable → value=null + missing_reason 以「未取得：」开头"
+  - term: incomplete / unavailable / null
+    definition: "rollup 三态：组内全部 ok → complete 有值；部分 ok + 部分 unavailable 或同组多个 caliber → incomplete 且 value=null；全部 unavailable → unavailable 且 value=null；缺失与 0 严格区分，不补零"
+
+rules:
+  - id: C-01
+    title: Brand Pack 版本化绑定，不原地静默修改
+    rule: "对外物料必须先绑定 `brandPack: <id>@<version>`，并分别列 `reusedAssets[]` 与 `newAssets[]`（说明新增原因并请用户确认）；被引用后不得原地静默修改，改内容升语义化版本并写 changelog；无 Brand Pack 时先交最小 v0.1 随方案包确认，禁止每条片子另造样式。"
+    source: "marketing/brand-packs/README.md §3/§4/§5 · brand-pack.json::version,changelog · content-production-roles/manifest.json::agents[content-writer].description"
+  - id: C-02
+    title: 官方资产未取得就写未取得，不得编造
+    rule: "官方 Logo 源文件/安全区、品牌手册、FACET 正式定义等未取得的资产必须写「未取得：<原因>」，可暂用已声明占位（Tide 文字字标 + 三波纹/三条水平波形线）并请用户确认，不得把占位稿伪装成官方资产；Logo 未取得时不得声称已取得。"
+    source: "brand-pack.json::visual.logo, brand.brand.hierarchy[1].status · BRAND_PACK.md §3/§6 · brand-packs/README.md §5"
+  - id: C-03
+    title: 品牌层级与禁用表述红线
+    rule: "必须保留 寻数科技/FindData → FACET → Tide 层级，不得把 Tide 说成 FACET 或寻数全部；禁用旧片钩子「AI 很会回答问题，但靠什么把事做完？」、内部口径「18 槽位」、无来源客户案例/性能倍率/排名；「全球一流」不得升级为「全球第一」；不得编造官方 Logo/FACET 定义。"
+    source: "brand-pack.json::brand.positioning.forbidden_claims, brand.brand.hierarchy · BRAND_PACK.md §1/§2"
+  - id: C-04
+    title: 确认门前置于生产（三件套）
+    rule: "进入制作前必须获得用户对「内容 / 品牌资产与风格 / 物料样板」三件套的确认；缺 Brand Pack、无定位卡或对应样板时，不得进入生产；制作位不得先做后补；确认前只允许做方案与样板。"
+    source: "content-production-fleet/manifest.json::skills[marketing-material-gate] · content-production-fleet/cast.json::outcomes[2] · content-production-fleet/manifest.json::acceptance[a17]"
+  - id: C-05
+    title: 编导必交定位卡 + 3 钩子候选 + 方案包 + 样板
+    rule: "编导必须先绑定 Brand Pack、写领域定位卡（层级/受众/旧方案/单一主张/≤4 支柱 + 证据/禁用表述），视频另写 3 个 3 秒钩子候选（去品牌名测试后选 1）并交对应材料样板，然后停在用户确认门；不得跳过方案直接生产。"
+    source: "content-production-roles/manifest.json::agents[content-writer].description · content-production-fleet/manifest.json::fleet.members[writer].cadence.promptTemplate · acceptance[a17]"
+  - id: C-06
+    title: 样板件硬要求（按六类物料）
+    rule: "视频：2–3 张风格样板帧 + ≥2 个口播试听（默认 101001 智瑜，备选 101013 智辉），复杂产品/架构类另 ≥15 秒 animatic 或 6 帧关键帧时间轴；PPT：2–3 页实际排版样板页；落地页：首屏/关键区块桌面+移动截图；文档/PDF：≥1 页实际排版样张；图片/海报：同比例样板图；文章：≥1 屏移动样张。缺项不得进确认门/生产。"
+    source: "content-production-fleet/manifest.json::fleet.members[writer].cadence.promptTemplate · skills[*-playbook].description · brand-pack.json::voice"
+  - id: C-07
+    title: 制作位不自审自放，必须记录品牌与 QC
+    rule: "制作位核验确认门后才加载 Brand Pack 生产；产出必须记录 `brandPack` 版本 + `assetManifest`（实际使用的 Logo/色板/字体/模板/音色/CTA）+ QC（品牌一致、首 3 秒、手机可读、静音主线、animatic 一致）；视频按实测配音时长倒排镜头，不按估算语速硬凑；最终放行权只在闸位。"
+    source: "content-production-roles/manifest.json::agents[content-producer].description · brand-pack.json::voice.delivery · fleet/manifest.json::board[制作位日报卡]"
+  - id: C-08
+    title: 闸位唯一放行门与审美/创意闸
+    rule: "闸位先核方案/品牌资产门，再审定位闸、红线/事实/质量/适配/证据链，并逐项 1–5 分审 8 维审美/创意；任一维 <3 或均分 <3.5、缺 Brand Pack 绑定或定位卡、使用泛化 AI 开场均打回；放行/驳回只能经 `decide_event` 提交 accepted/rejected，打回需附时间码/页码/位置 + 改法；同一成品第 4 轮打回或 gate_escalations ≥ 1 升级人工；禁止用文件/口头结论代替 decide_event。"
+    source: "content-production-fleet/manifest.json::acceptance[a12], monitoring.metrics[gate_first_pass_rate/gate_reject_rate/gate_escalations/gate_violations] · roles/manifest.json::agents[content-reviewer].description"
+  - id: C-09
+    title: 分发只对已过审 + 用户拍板成品，回写 distribution[]
+    rule: "分发位只对 `review.passed` 且用户拍板的成品出交付/发布确认清单，等用户确认后按物料渠道交付或发布；回写 `distribution[]` 与链接/路径；发布清单必须注明 Brand Pack 版本与复用的公共资产；用户拍板前不得发布或交付。"
+    source: "content-production-roles/manifest.json::agents[content-publisher].description · fleet/manifest.json::acceptance[a12], board[分发位日报卡] · ROLLUP_AND_TRIAGE.md A4"
+  - id: C-10
+    title: 互动六类分类、审核队列、先审后发
+    rule: "互动位把每条评论/反馈归入六类之一：咨询 / 意向 / 纠错 / 负面 / 垃圾 / 其他；只对咨询与纠错出回复草稿进审核队列，高意向标 lead，负面/垃圾只记录不回复；审核队列通过前不得发出；全量写 `reply_log` 可追溯原评论 id 与分类；不刷量、不引战、不索隐私。"
+    source: "content-production-fleet/manifest.json::acceptance[a13], skills[content-reply-policy] · roles/manifest.json::agents[content-engager].description"
+  - id: C-11
+    title: 证据台账：无证据不立题，数字/因果/承诺有来源
+    rule: "所有对外物料建证据台账：无证据不立题；数字、因果、承诺逐条落来源；取不到写「未取得：<原因分类>」（含出处与时间，缺来源不得计入 topics_picked）；引用指标口径前先查知验台本体；不使用无来源案例/倍率/排名；证据覆盖率 <100% 机器判 high。"
+    source: "content-production-fleet/manifest.json::acceptance[a14], skills[content-evidence-ledger] · ROLLUP_AND_TRIAGE.md A1"
+  - id: C-12
+    title: 指标快照契约 fail-closed（22 项本体 v1）
+    rule: "每条 metrics_snapshots 必填 snapshot_id / material_id / channel / metric / ontology_ref / unit / window_start / window_end / observed_at / source / availability / value；metric、ontology_ref、unit 必须命中本体；source 必须属于该指标 trust_levels 且不命中 excluded_sources（demo/seed/estimated/placeholder 全层排除；效果层仅 platform_backend 或 authorized_export）；比例类 ok 必须带 numerator/denominator（分子≥0、分母>0）并按本体舍入（engagement_rate/conversion_rate 2 位，其余 6 项 1 位）；效果层 ok 必须带非空 caliber；unavailable → value=null + missing_reason 以「未取得：」开头且不带 numerator/denominator/platform_raw；时间戳带时区且 window_end > window_start、observed_at >= window_start，snapshot_id 不重复；任一不合规整批退出 1。"
+    source: "SNAPSHOT_CONTRACT.md §必填字段/机器强制规则1-6 · content-production-fleet/manifest.json::acceptance[a27] · tooling/validate_content_production_snapshots.py"
+  - id: C-13
+    title: Rollup 汇总按本体 aggregation，缺失保持 null，不混口径
+    rule: "先通过 v8 校验器才允许汇总（任一快照失败整批退出 1、不产出 rollup）；按 metric + channel + window_start + window_end 分组，按本体 aggregation（ratio 8 / window_sum 8 / window_count 2 / channel_sum 1 / max_streak 1 / average 1）汇总；组内全部 ok → complete 有值；部分 ok + 部分 unavailable 或同组多个 caliber → incomplete 且 value=null；全部 unavailable → unavailable 且 value=null；不输出 partial 数值、不补零、不估算；12 条机器异常判据未覆盖的不得说成已通过。"
+    source: "ROLLUP_AND_TRIAGE.md §汇总规则1-4/机器异常判定 · tooling/rollup_content_production_snapshots.py · fleet/manifest.json::acceptance[a29]"
+  - id: C-14
+    title: 岗位工具面只收窄；令牌与密钥不入库
+    rule: "每岗运行时可见工具面 = 该岗绑定 toolkits ∩ 本岗 resources.mcpTools ∩ 包级 allowTools，只收窄不扩张；制作位拿全量制作工具（vaas-wanxing 15 件 + 账本读写），闸位只有 query_events + decide_event（无 submit_event）；知验台消费令牌只以 sha256 哈希保存在知验台，明文放 `~/.facet/secrets/`（700/600），不得写入仓库、pack、日志或 manifest。"
+    source: "content-production-fleet/manifest.json::acceptance[a15] · content-production-roles/manifest.json::toolkits, agents[].resources.mcpTools · ONTOLOGY_CONSUMPTION.md §消费方登记"
+  - id: C-15
+    title: 模板资产状态如实标注
+    rule: "Brand Pack 13 个模板条目中 4 个为 `derived_from_user_confirmed_v4_style`（背景蓝图、竖屏字幕、竖/横封面），9 个为 `to_build`；片头/片尾/Logo 动效/lower-third/数据卡/PPT 母版/首屏/文档样式/图片模板/文章版式未建好前不得当作已批准；新建模板完成并确认后再回写新版本。"
+    source: "brand-pack.json::templates[].status · BRAND_PACK.md §5 · brand-packs/README.md §4"
+
+data_sources:
+  - path: "marketing/brand-packs/finddata-tide/brand-pack.json"
+    role: "Tide Brand Pack 机器真源（v0.1.0，status approved，approval 2026-12-27）；BRAND_PACK.md 与 README 状态文字滞后，以 JSON 为准并待同步"
+  - path: "marketing/brand-packs/README.md"
+    role: "Brand Pack 规范 v0.1：流程、最小七项、版本绑定、审批与缺口纪律"
+  - path: "marketing/content-production-fleet/{cast,manifest,template}.json"
+    role: "舰队 v9：7 members / 10 skills / 22 metrics / console 6 块 / acceptance 32 臂（a1–a32）"
+  - path: "marketing/content-production-roles/{cast,manifest,template}.json"
+    role: "岗位包 v8：7 岗 preset、4 toolkits（ledger-read / ledger-write / ledger-decide / vaas-produce 15 件）、工具面交集"
+  - path: "marketing/content-production-fleet/ontology_snapshot.json + metric_snapshot.schema.json"
+    role: "知验台 content-production-metrics v1 内嵌本体（22 metric / 3 layer / 27 refs，digest 8090c477c1ec…）与快照 schema"
+  - path: "metrics_snapshots / distribution[] / reply_log / content_notes（lessons，30 天过期）"
+    role: "运行数据落盘：快照、分发回写、互动回复与复盘结论"
+  - path: "tooling/{validate,query,rollup,check}_content_production_*.py"
+    role: "指标契约工具：20 / 9 / 22 自测臂与本体漂移检查"
+
+commands:
+  validator_self_test: "python3 tooling/validate_content_production_snapshots.py --self-test"
+  ontology_query_self_test: "python3 tooling/query_content_production_ontology.py --self-test"
+  rollup_self_test: "python3 tooling/rollup_content_production_snapshots.py --self-test"
+  ontology_check: "python3 tooling/check_content_production_ontology.py"
+  validate_manifests: "python3 tooling/validate_manifest.py marketing/content-production-fleet/manifest.json && python3 tooling/validate_manifest.py marketing/content-production-roles/manifest.json"
+  pack_check: "node check-pack.mjs packs/finddata-tide-content"
+  render_views: "node render-views.mjs packs/finddata-tide-content"
+  build_review: "node build-review.mjs packs/finddata-tide-content"

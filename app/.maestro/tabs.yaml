@@ -1,0 +1,50 @@
+# Work-mode tab navigation: all work tabs render their titles. After the
+# Chat/Work split the work shell has no Chat tab (Chat lives behind the mode
+# switch on the Work screen), so the old final tap on "对话|Chat" failed from
+# Library where ModeSwitch is not mounted.
+appId: com.finddata.platform
+---
+- launchApp
+- runFlow:
+    label: Record walkthrough video (Maestro engine on iOS; Android records via emulator host)
+    when:
+      platform: iOS
+    commands:
+      - startRecording:
+          path: tabs-walkthrough
+          label: Record the tabs walkthrough
+          optional: true
+# Let the first frame settle on the work surface. Trailing `.*` on every tab
+# label is required on iOS: React Navigation exposes each tab's accessibility
+# label as "<label>, tab, <n> of <total>", so an anchored `.*Work` (no trailing
+# wildcard) passed the mode switch but never matched the bottom tab bar
+# (run 51943632647 failed at tapOn Scheduled after pairing/Work went green).
+- assertVisible: '.*工作.*|.*Work.*'
+- takeScreenshot:
+    path: tabs-01-work
+    label: Work home surface is visible
+- tapOn: '.*待办.*|.*Inbox.*'
+- assertVisible: '.*待办.*|.*Inbox.*'
+- takeScreenshot:
+    path: tabs-02-inbox
+    label: Inbox tab is visible
+- tapOn: '.*定时任务.*|.*Scheduled.*'
+- assertVisible: '.*定时任务.*|.*Scheduled.*'
+- takeScreenshot:
+    path: tabs-03-scheduled
+    label: Scheduled tasks tab is visible
+- tapOn: '.*资源库.*|.*Library.*'
+- assertVisible: '.*资源库.*|.*Library.*'
+- takeScreenshot:
+    path: tabs-04-library
+    label: Resource library tab is visible
+- tapOn: '.*工作.*|.*Work.*'
+- assertVisible: '.*工作.*|.*Work.*'
+- takeScreenshot:
+    path: tabs-05-work-return
+    label: Returning to Work keeps the tab shell intact
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopRecording

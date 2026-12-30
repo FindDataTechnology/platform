@@ -1,0 +1,180 @@
+// 04 · 能力 / 系统图（canonical 真源 · LikeC4 C4 model）
+// 槽位：④ 能力 / 系统图 ｜ rev: 3 ｜ 更新：2026-12-27
+// 唯一真源：Agent 直接读本文件；人看由 LikeC4 导出的 04-capability-map.png（视图，请勿手改）。
+// 改内容只改这里 + likec4.config.json metadata → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+// 依赖开源 LikeC4（MIT）：npx likec4 validate / export png / export json / gen mermaid
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element orchestration
+  element dependency
+  element store
+}
+
+model {
+  operator = actor '操作者' {
+    description '发起 sprint / 看状态 / 跑集成 / 人工复核 integration 分支'
+  }
+
+  tide = system 'Tide Fast Sprint（facet-sprint/1）' {
+    metadata {
+      slot 'capability-map'
+      project 'tide-fast-sprint'
+      rev '3'
+      updated '2026-12-27'
+      blueprint_mapping '''
+- section: boundary
+  mapping: "v0 边界：不直接合 main · 不做文件归属内核锁 · 不做看板 · 不读历史台账（`docs/tide/fast-sprint.md`）"
+- section: dataSources
+  mapping: "`product-blueprints/*.yaml`（默认）；`openspec/changes/*`（仅 `--include-changes`）"
+- section: fleet · agents
+  mapping: "操作者 + 每包一个 `doubao-acp` 执行会话（prompt 由 `buildPacketPrompt` 生成）"
+- section: mcpServers
+  mapping: "通过 `facet chat` 的 harness 会话执行；sprint 自身无额外 MCP 声明"
+- section: board
+  mapping: "CLI JSON（`sprint status / show`）；v0 无 dashboard 面板"
+- section: monitoring
+  mapping: "`stats.byStatus` · `lastError` · `quotaContinues` · `interrupted`"
+- section: acceptance
+  mapping: "故事 acceptance 从蓝图带入 packet；集成级：`verify-command` + `git diff --check`"
+- section: i18n
+  mapping: "不适用：内部 CLI 工具，JSON 字段英文输出"
+'''
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口层' {
+      description '人只碰这一层'
+      cli = entry 'facet sprint CLI' {
+        description '6 个子命令：`plan · list · show · status · run · integrate`；JSON 输出'
+        metadata {
+          fn 'facet/cli/facet.js → sprint-commands.mjs'
+        }
+      }
+      record_view = entry 'sprint 记录（读）' {
+        description '唯一状态真源：`~/.facet/sprint/<sprintId>.json`（`facet-sprint/1`）'
+      }
+    }
+
+    l2 = layer 'L2 · ORCHESTRATION｜编排层' {
+      description 'lib/facet-sprint.js + sprint-commands.mjs'
+      plan = orchestration '① plan · 选包并落盘' {
+        description '`scanRepoGaps` 实时缺口 → `selectSprintCandidates` 按蓝图轮转 → `buildSprintPlan`（带 objective / acceptance / branch）→ `saveSprintRecord`'
+        metadata {
+          fn 'buildSprintPlan · selectSprintCandidates'
+        }
+      }
+      run = orchestration '② run · 并发执行' {
+        description '串行 `ensureWorktree` → worker 池（1–18）→ `runOnePacket`：`buildPacketPrompt` → 会话（可额度续跑）→ `parseSprintResult` → `commitPacketWorktree`'
+        metadata {
+          fn 'runRun · runOnePacket · runSessionWithQuotaContinue'
+        }
+      }
+      integrate = orchestration '③ integrate · 串行验收' {
+        description '逐包 `git merge --no-ff` → `git diff --check` → verify 命令 → 通过 `integrated`；失败 reset 回合并前；冲突 abort'
+        metadata {
+          fn 'runIntegrate'
+        }
+      }
+    }
+
+    l3 = layer 'L3 · EXECUTION & DEPS｜依赖与执行层' {
+      description '真正干活的五件事'
+      scan = dependency '实时缺口扫描' {
+        description 'blueprint ready 故事 + 未勾 change 任务；不读历史台账'
+        metadata {
+          fn 'lib/goal-loop-scanner.js::scanRepoGaps'
+        }
+      }
+      acp = dependency '持久 ACP 会话' {
+        description '每包一个会话；`facet chat --harness doubao-acp --work <worktree>`，`--resume` 续跑'
+        metadata {
+          fn 'facet chat · doubao-acp'
+        }
+      }
+      quota = dependency '额度续跑' {
+        description '额度提示 → 同会话发「继续」≤ max 次 → 耗尽则 `interrupted`'
+        metadata {
+          fn 'scripts/lib/quota-continue.mjs'
+        }
+      }
+      worktree = dependency 'git worktree' {
+        description '包工作树 `workbenches/pkt-NNN` + 集成工作树 `workbenches/integration`；先串行建树'
+        metadata {
+          fn 'git worktree add'
+        }
+      }
+      merge = dependency '合并 / 回滚' {
+        description '`merge --no-ff --no-edit`；冲突 `merge --abort`；验收失败 `reset --hard` 到合并前'
+        metadata {
+          fn 'git merge · git reset'
+        }
+      }
+    }
+
+    l4 = layer 'L4 · DATA & STATE｜数据与状态层' {
+      description '读什么 · 写什么'
+      blueprint = store '蓝图（输入）' {
+        description '`product-blueprints/*.yaml`（schema `product-blueprint/v1`）'
+      }
+      changes = store 'change 缺口（可选）' {
+        description '`openspec/changes/<id>/`（仅 `--include-changes`）'
+      }
+      record = store 'sprint 记录' {
+        description '`~/.facet/sprint/<id>.json`（`facet-sprint/1` · 唯一状态真源）'
+      }
+      worktrees = store '工作树' {
+        description '`workbenches/pkt-NNN` · `workbenches/integration`'
+      }
+      branches = store '分支' {
+        description '`sprint/<id>/pkt-NNN` · `sprint/<id>/integration`'
+      }
+    }
+  }
+
+  operator -> cli '使用'
+  operator -> integrate '人工复核 integration 分支'
+  cli -> plan 'plan'
+  cli -> run 'run'
+  cli -> integrate 'integrate'
+  cli -> record_view '读状态'
+  plan -> scan 'scanRepoGaps 实时扫描'
+  plan -> record 'saveSprintRecord 写状态'
+  scan -> blueprint '读 ready 故事'
+  scan -> changes '可选 change 任务'
+  run -> worktree '串行 ensureWorktree'
+  run -> acp '每包一个持久会话'
+  run -> quota '额度提示续跑'
+  run -> record '写状态 / commitSha'
+  integrate -> merge '逐包合并与回滚'
+  integrate -> branches '集成分支'
+  integrate -> record '更新状态'
+  acp -> worktree '在 worktree 内执行'
+  worktree -> worktrees '创建 / 清理'
+}
+
+views {
+  view capability {
+    title 'Tide Fast Sprint · 四层能力与调用链'
+    description '入口层 → 编排层 → 依赖与执行层 → 数据与状态层；对应蓝图九段（metadata.blueprint_mapping）'
+    include operator, tide.**
+  }
+
+  dynamic view run-integrate-trace {
+    title '一条调用链 · run + integrate'
+    variant sequence
+    operator -> cli 'facet sprint run'
+    cli -> run 'runRun'
+    run -> worktree 'ensureWorktree（串行）'
+    run -> acp 'worker pool ≤ 18 · runOnePacket'
+    acp -> quota '额度提示 → 继续'
+    run -> record 'parseSprintResult · commitPacketWorktree'
+    operator -> cli 'facet sprint integrate'
+    cli -> integrate 'runIntegrate'
+    integrate -> merge 'git merge --no-ff · git diff --check · verify-command'
+    integrate -> record 'integrated / rollback'
+    integrate -> branches 'sprint/<id>/integration'
+  }
+}

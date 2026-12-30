@@ -1,0 +1,71 @@
+# 法律方言规格：个人所得税税率表一（综合所得适用）
+# 原文来源：国家税务总局政策法规库《个人所得税税率表（综合所得适用）》
+#   https://fgk.chinatax.gov.cn/zcfgk/c100012/c5221099/5221099/files/个人所得税税率表（综合所得适用）.pdf
+# 口径：全年应纳税所得额 = 居民个人综合所得收入额 − 60000 元 − 专项扣除 − 专项附加扣除 − 依法确定的其他扣除；
+#       应纳税额 = 全年应纳税所得额 × 适用税率 − 速算扣除数（四舍五入到分）。
+# 边界语义逐项显式声明：「不超过…的」= upper inclusive；「超过…至…」= lower exclusive + upper inclusive；
+# 「超过 960000 元的」= lower exclusive + 无上界。
+# 本文件字段由法律方言层 legal-dialect.mjs 解释；内核 parser.mjs 与 kernel-spec.md 零改动。
+
+source "国家税务总局：个人所得税税率表一（综合所得适用）"
+
+clause tax.annual.1
+  dialect legal.tax_bracket
+  text "不超过36000元的"
+  upper 36000 inclusive
+  rate 3%
+  quick_deduction 0
+end
+
+clause tax.annual.2
+  dialect legal.tax_bracket
+  text "超过36000元至144000元的"
+  lower 36000 exclusive
+  upper 144000 inclusive
+  rate 10%
+  quick_deduction 2520
+end
+
+clause tax.annual.3
+  dialect legal.tax_bracket
+  text "超过144000元至300000元的"
+  lower 144000 exclusive
+  upper 300000 inclusive
+  rate 20%
+  quick_deduction 16920
+end
+
+clause tax.annual.4
+  dialect legal.tax_bracket
+  text "超过300000元至420000元的"
+  lower 300000 exclusive
+  upper 420000 inclusive
+  rate 25%
+  quick_deduction 31920
+end
+
+clause tax.annual.5
+  dialect legal.tax_bracket
+  text "超过420000元至660000元的"
+  lower 420000 exclusive
+  upper 660000 inclusive
+  rate 30%
+  quick_deduction 52920
+end
+
+clause tax.annual.6
+  dialect legal.tax_bracket
+  text "超过660000元至960000元的"
+  lower 660000 exclusive
+  upper 960000 inclusive
+  rate 35%
+  quick_deduction 85920
+end
+
+clause tax.annual.7
+  dialect legal.tax_bracket
+  text "超过960000元的"
+  lower 960000 exclusive
+  rate 45%
+  quick_deduction 181920
+end

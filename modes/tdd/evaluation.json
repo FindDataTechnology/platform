@@ -1,0 +1,25 @@
+{
+  "schema": "tide-mode-eval-profile/1",
+  "mode": "tdd",
+  "taskClasses": {
+    "implementation": 0.85,
+    "maintenance": 0.85,
+    "spec-contract": 0.55,
+    "large-cross-cutting": 0.4,
+    "unknown": 0.45
+  },
+  "slo": {
+    "verifiedCompletionRate": 0.85,
+    "firstPassRate": 0.65,
+    "maxHumanInterventionRate": 0.15,
+    "maxConflictRate": 0.08
+  },
+  "strengths": [
+    "测试先行",
+    "回归保护"
+  ],
+  "knownFailureModes": [
+    "per-item 串行吞吐低",
+    "跨模块大改造成本高"
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "schema": "erp-template-switch-fixture/v1",
+  "source": {
+    "templates": "跨境/餐饮/仓配三套行业模板的科目表与映射取自 fd-erp-vertical-templates@20edf96d1e044ff1197ccb6c458cc2a415b4ead8 的 account-mapping packs（与 test/fixtures/erp/industry-account-mappings.json 同源）。",
+    "switch_receipt_note": "本 fixture 的演示租户 acme 跨境模板历史分录与 2026-12-28 模板切换回执，是仓内判据口径器 lib/erp-template-switch.js 构造的演示样本，不是线上 fd-erp-vertical-api / fd-erp-ledger-mcp 的模板切换实测回执——仓内无带日期的线上模板切换回执，us-erp-template-switch 的 status 保持 draft、acc-erp-ts-1 / acc-erp-ts-2 拿到线上实测回执前不可判过。"
+  },
+  "demo_tenant": "acme",
+  "from_template": "crossborder",
+  "to_template": "restaurant",
+  "initialized_at": "2026-12-01",
+  "switched_at": "2026-12-28",
+  "disposition": "retain_balances",
+  "disposition_label": "保留余额",
+  "historical_entries": [
+    {
+      "id": "ACME-SW-0001",
+      "date": "2026-12-05",
+      "memo": "下单：应收平台款 / 平台销售收入",
+      "ref": "SW-HIST-0001",
+      "source": "fixture:crossborder-history",
+      "action": "order.placed",
+      "template": "crossborder",
+      "reversalOf": null,
+      "lines": [
+        { "accountCode": "X-0005", "direction": "debit", "amount": "120.00", "currency": "CNY" },
+        { "accountCode": "X-0001", "direction": "credit", "amount": "120.00", "currency": "CNY" }
+      ]
+    },
+    {
+      "id": "ACME-SW-0002",
+      "date": "2026-12-06",
+      "memo": "收款：平台在途回款 / 应收平台款",
+      "ref": "SW-HIST-0002",
+      "source": "fixture:crossborder-history",
+      "action": "payment.received",
+      "template": "crossborder",
+      "reversalOf": null,
+      "lines": [
+        { "accountCode": "X-0006", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+        { "accountCode": "X-0005", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+      ]
+    },
+    {
+      "id": "ACME-SW-0003",
+      "date": "2026-12-07",
+      "memo": "入库：商品库存 / 供应商应付",
+      "ref": "SW-HIST-0003",
+      "source": "fixture:crossborder-history",
+      "action": "inventory.inbound",
+      "template": "crossborder",
+      "reversalOf": null,
+      "lines": [
+        { "accountCode": "X-0007", "direction": "debit", "amount": "80.00", "currency": "CNY" },
+        { "accountCode": "X-0008", "direction": "credit", "amount": "80.00", "currency": "CNY" }
+      ]
+    }
+  ],
+  "expected_before": {
+    "template": "crossborder",
+    "template_label": "跨境",
+    "template_version": "1.1.2",
+    "account_codes": ["X-0001", "X-0002", "X-0003", "X-0004", "X-0005", "X-0006", "X-0007", "X-0008"],
+    "balances": [
+      { "account_code": "X-0001", "debit": "0.00", "credit": "120.00", "balance": "-120.00", "entries": 1 },
+      { "account_code": "X-0005", "debit": "120.00", "credit": "50.00", "balance": "70.00", "entries": 2 },
+      { "account_code": "X-0006", "debit": "50.00", "credit": "0.00", "balance": "50.00", "entries": 1 },
+      { "account_code": "X-0007", "debit": "80.00", "credit": "0.00", "balance": "80.00", "entries": 1 },
+      { "account_code": "X-0008", "debit": "0.00", "credit": "80.00", "balance": "-80.00", "entries": 1 }
+    ]
+  },
+  "expected_after_switch": {
+    "template": "restaurant",
+    "template_label": "餐饮",
+    "template_version": "1.0.0",
+    "account_codes": ["R-0001", "R-0002", "R-0003", "R-0004", "R-0005", "R-0006", "R-0007", "K-1401"],
+    "posting_rules": {
+      "order.placed": { "debit": "R-0006", "credit": "R-0001", "debit_maps_to": "1100", "credit_maps_to": "4000" },
+      "payment.received": { "debit": "R-0005", "credit": "R-0006", "debit_maps_to": "1300", "credit_maps_to": "1100" },
+      "inventory.inbound": { "debit": "K-1401", "credit": "R-0007", "debit_maps_to": "1200", "credit_maps_to": "2000" },
+      "inventory.outbound": { "debit": "R-0002", "credit": "K-1401", "debit_maps_to": "5000", "credit_maps_to": "1200" }
+    },
+    "retired_account_codes": ["X-0001", "X-0002", "X-0003", "X-0004", "X-0005", "X-0006", "X-0007", "X-0008"],
+    "disposition": "retain_balances",
+    "disposition_label": "保留余额"
+  },
+  "post_switch_events": [
+    {
+      "action": "order.placed",
+      "amount": "66.00",
+      "currency": "CNY",
+      "occurredAt": "2026-12-28",
+      "ref": "SW-NEW-0001"
+    },
+    {
+      "action": "inventory.outbound",
+      "amount": "20.00",
+      "currency": "CNY",
+      "occurredAt": "2026-12-29",
+      "ref": "SW-NEW-0002"
+    }
+  ],
+  "expected_after_postings": {
+    "entry_count": 5,
+    "new_entry_ids": ["acme:order.placed:SW-NEW-0001", "acme:inventory.outbound:SW-NEW-0002"],
+    "balances": [
+      { "account_code": "K-1401", "debit": "0.00", "credit": "20.00", "balance": "-20.00", "entries": 1 },
+      { "account_code": "R-0001", "debit": "0.00", "credit": "66.00", "balance": "-66.00", "entries": 1 },
+      { "account_code": "R-0002", "debit": "20.00", "credit": "0.00", "balance": "20.00", "entries": 1 },
+      { "account_code": "R-0006", "debit": "66.00", "credit": "0.00", "balance": "66.00", "entries": 1 },
+      { "account_code": "X-0001", "debit": "0.00", "credit": "120.00", "balance": "-120.00", "entries": 1 },
+      { "account_code": "X-0005", "debit": "120.00", "credit": "50.00", "balance": "70.00", "entries": 2 },
+      { "account_code": "X-0006", "debit": "50.00", "credit": "0.00", "balance": "50.00", "entries": 1 },
+      { "account_code": "X-0007", "debit": "80.00", "credit": "0.00", "balance": "80.00", "entries": 1 },
+      { "account_code": "X-0008", "debit": "0.00", "credit": "80.00", "balance": "-80.00", "entries": 1 }
+    ],
+    "totals": { "debit": "336.00", "credit": "336.00" }
+  },
+  "pre_switch_event": {
+    "action": "order.placed",
+    "amount": "30.00",
+    "currency": "CNY",
+    "occurredAt": "2026-12-27",
+    "ref": "SW-LATE-0001"
+  }
+}

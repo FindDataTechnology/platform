@@ -1,0 +1,184 @@
+{
+  "id": "serious-social",
+  "visibility": "public",
+  "label": "严肃社交（智语）",
+  "label_en": "Serious social",
+  "tagline": "和你的智能体分身同场开会说话",
+  "tagline_en": "Co-attend with your own agent avatar",
+  "line": "lex",
+  "lineLabel": "识律 Lex",
+  "lineLabel_en": "Lex",
+  "entry": {
+    "kind": "web",
+    "name": "智语",
+    "name_en": "Zhiyu",
+    "url": "https://zhiyu.finddatatech.cloud/"
+  },
+  "access": "public",
+  "intro": "智能体要么关在聊天框里，要么只能跑腿——「和我一起在场」没有产品形态。你会拿到：一场里人和分身同席对话、IM 群与网站嵌入都是同一场的入口、谁在场以谁的授权说话全程可判。",
+  "intro_en": "Agents are either boxed in a chat window or sent on errands — \"be here with me\" has no product shape. You get: humans and their avatars sharing one room, IM bridges and site embeds as entrances to the same conversation, and a single read on presence and authorization.",
+  "state": "surface-only",
+  "externalLinkAllowed": false,
+  "dossier": {
+    "problem": "智能体要么关在聊天框里，要么只能替人跑腿——「和我一起在场」没有产品形态：会议要它旁听、群聊要它接话、网站接待要它应门，各用一套系统，分身的话重复、丢失或串台。",
+    "problem_en": "Agents are either boxed in a chat window or sent on errands — \"be here with me\" has no product shape. Meetings want it listening, group chats want it replying, site reception wants it answering the door — each a separate system, where avatar speech duplicates, drops or crosses wires.",
+    "outcomes": [
+      {
+        "zh": "人和自己的智能体分身同处一个语音/会议空间，双方发言可分、可回溯",
+        "en": "Humans and their agent avatars share one voice/meeting space, with distinguishable, replayable speech"
+      },
+      {
+        "zh": "同一场对话可延伸到四平台 IM 群，消息去重不串台",
+        "en": "The same conversation extends into IM groups on four platforms, deduplicated and never crossed"
+      },
+      {
+        "zh": "网站嵌入访客席位不登录也能进门，权限止于本场",
+        "en": "Embedded guest seats need no sign-in, with scope ending at that room"
+      }
+    ],
+    "quickstart": "在我的智语空间里，让我的分身一起参加这个讨论，并把这场的 IM 群也接进来。",
+    "quickstart_en": "In my Zhiyu room, have my avatar join this discussion and bridge the room’s IM group in as well.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "需要人与智能体同场开会的团队",
+          "en": "Teams that need people and their agents in the same meeting room"
+        },
+        {
+          "zh": "需要在 IM 群或网站接待里让分身代为在场的人",
+          "en": "People who need an avatar present in IM groups or site reception"
+        },
+        {
+          "zh": "需要该领域结果而非通用聊天的人",
+          "en": "People who need this domain's result, not generic chat"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "只需要通用聊天的人",
+          "en": "People who only need generic chat"
+        },
+        {
+          "zh": "要求平台替代专业判断的人",
+          "en": "People expecting the platform to replace professional judgment"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "创建一场智语空间并拉入自己的智能体分身",
+        "en": "Create a Zhiyu room and bring your agent avatar into it"
+      },
+      {
+        "zh": "把会议、IM 群或网站嵌入接进同一场对话",
+        "en": "Attach meetings, IM groups or site embeds to the same conversation"
+      },
+      {
+        "zh": "按在场与授权读面查看谁说了什么，授权止于本场",
+        "en": "Inspect who said what through the presence and authorization read, scoped to that room"
+      }
+    ],
+    "included": {
+      "packs": [],
+      "skills": [],
+      "mcp": [],
+      "tools": null
+    },
+    "boundaries": [
+      {
+        "zh": "智能体分身的话由模型生成，不是本人事实陈述；重要决定需本人确认",
+        "en": "An avatar's words are model output, not the person's factual statement; consequential decisions need the person's confirmation"
+      },
+      {
+        "zh": "能力边界以实际返回与凭据为准",
+        "en": "The actual return and credentials define the boundary"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "怎么试？",
+        "q_en": "How to try?",
+        "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+        "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+      },
+      {
+        "q_zh": "需要凭据吗？",
+        "q_en": "Are credentials needed?",
+        "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+        "a_en": "Depends on the channel; the entry is hidden without credentials"
+      }
+    ],
+    "distinct": "唯一把「人与自己的智能体分身同场」做成产品形态的空间：语音/会议、四平台 IM 桥、网站嵌入访客席位都是同一场对话的入口，在场与授权有单一读面。",
+    "distinct_en": "The only space that makes \"human and their own agent avatar sharing one room\" a product form: voice/meetings, IM bridges on four platforms and embedded guest seats are entrances to the same conversation, with a single read on presence and authorization.",
+    "solves": [
+      {
+        "problem_zh": "智能体只能替人跑腿，不能和人同场——会议、群聊、网站接待各一套系统，分身的话重复、丢失或串台",
+        "problem_en": "Agents run errands instead of co-attending; meetings, group chats and site reception are separate systems where avatar speech duplicates, drops or crosses wires",
+        "evidence_zh": "PRODUCT.md:15/34 multi-party rooms where humans and agent avatars share one table（含 WeCom/Feishu bridges 与 embed guest seats）；实现面 server/zhiyu-im-bridge.js、zhiyu-manager-mcp.js、capture-room-messages.js（2026-12-16 核）",
+        "evidence_en": "PRODUCT.md:15/34 multi-party rooms where humans and agent avatars share one table, with WeCom/Feishu bridges and embed guest seats; implemented by server/zhiyu-im-bridge.js, zhiyu-manager-mcp.js, capture-room-messages.js (checked 2026-12-16)"
+      }
+    ],
+    "uses": [
+      "wanxing"
+    ]
+  },
+  "demo": {
+    "kind": "web",
+    "prompt": "在我的智语空间里，让我的分身一起参加这个讨论，并把这场的 IM 群也接进来。",
+    "screens": [
+      {
+        "src": "/domain-demo/serious-social/page.webp",
+        "alt": "智语 Zhiyu 官网",
+        "captured_at": "2026-11-29",
+        "alt_en": "Zhiyu homepage"
+      }
+    ],
+    "entry": {
+      "kind": "product",
+      "label": "打开智语",
+      "url": "https://zhiyu.finddatatech.cloud/"
+    }
+  },
+  "status": {
+    "kind": "available",
+    "last_verified": "2026-12-26",
+    "time_to_try_sec": 120
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-25T18:08:34+00:00",
+    "public_ok": true,
+    "click_ok": true,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "pack",
+    "packs": [
+      "情报舆情团队"
+    ],
+    "recipe": null
+  },
+  "faces": [
+    {
+      "kind": "web",
+      "url": "https://zhiyu.finddatatech.cloud/",
+      "verified_at": "2026-12-26"
+    }
+  ],
+  "distinct": {
+    "zh": "唯一把「人与自己的智能体分身同场」做成产品形态的空间：语音会议、四平台 IM 桥、网站嵌入访客席位都是同一场对话的入口。",
+    "en": "The only space that makes \"human and their own agent avatar sharing one room\" a product form: voice meetings, IM bridges on four platforms and embedded guest seats are entrances to the same conversation."
+  },
+  "solves": [
+    {
+      "problem_zh": "智能体只能替人跑腿，不能和人同场——会议、群聊、网站接待各一套系统，分身的话重复、丢失或串台",
+      "problem_en": "Agents run errands instead of co-attending; meetings, group chats and site reception are separate systems where avatar speech duplicates, drops or crosses wires",
+      "evidence_zh": "PRODUCT.md:15/34 记载 multi-party rooms where humans and agent avatars share one table，含 WeCom/Feishu bridges 与 embed guest seats；实现面 server/zhiyu-im-bridge.js、zhiyu-manager-mcp.js、capture-room-messages.js（2026-12-16 核）",
+      "evidence_en": "PRODUCT.md:15/34 documents multi-party rooms where humans and agent avatars share one table, with WeCom/Feishu bridges and embed guest seats; implemented by server/zhiyu-im-bridge.js, zhiyu-manager-mcp.js, capture-room-messages.js (checked 2026-12-16)"
+    }
+  ],
+  "uses": [
+    "sentiment"
+  ]
+}

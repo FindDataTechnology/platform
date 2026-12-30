@@ -1,0 +1,272 @@
+{
+  "schema": "model-training-ontology/1",
+  "version": "1.0.0",
+  "domain": "model-training",
+  "title": "模型训练本体",
+  "description": "面向企业与个人训练专属决策模型的最小可用领域本体：约束训练数据集、训练包、训练作业、训练运行、冻结评估集、评估报告、adapter 与晋升/回滚决策之间的实体关系、事件契约、量纲与不可违反的不变量。本体只描述契约和证据关系，不代替训练内核或评估器。",
+  "measurement": {
+    "units": {
+      "accuracy": {"kind": "ratio", "min": 0, "max": 1, "nullable": true},
+      "precision": {"kind": "ratio", "min": 0, "max": 1, "nullable": true},
+      "recall": {"kind": "ratio", "min": 0, "max": 1, "nullable": true},
+      "f1": {"kind": "ratio", "min": 0, "max": 1, "nullable": true},
+      "loss": {"kind": "scalar", "min": 0, "nullable": true},
+      "count": {"kind": "integer", "min": 0, "nullable": false},
+      "bytes": {"kind": "integer", "min": 0, "nullable": false},
+      "duration_ms": {"kind": "integer", "min": 0, "nullable": false},
+      "digest": {"kind": "sha256_hex", "nullable": false}
+    },
+    "missing_value_rule": "缺失观测、缺失指标与缺失标签保持 null/unavailable；不估算、不补 0、不把缺失当作通过。"
+  },
+  "entities": [
+    {
+      "type": "training_dataset",
+      "title": "训练数据集导出",
+      "identity_field": "dataset_id",
+      "artifact": "export manifest.json",
+      "required_fields": ["dataset_id", "schema", "counts", "files"],
+      "key_fields": ["parent_dataset_id", "generated_at", "splits", "counts", "digests"],
+      "source_schema": "bench-observation training export manifest",
+      "invariants": [
+        "数据集必须经 validate-export 校验后才可进入打包阶段。",
+        "派生数据集必须保留 parent_dataset_id 或显式声明 unrelated 原因。"
+      ]
+    },
+    {
+      "type": "training_package",
+      "title": "训练包",
+      "identity_field": "package_id",
+      "artifact": "package_manifest.json",
+      "required_fields": ["schema", "package_id", "dataset_id", "counts", "files", "readiness"],
+      "key_fields": ["source.manifest_digest", "readiness.ready", "readiness.status", "readiness.failed_blockers"],
+      "source_schema": "bench-observation training package manifest",
+      "invariants": [
+        "package 必须绑定一个有效 dataset_id。",
+        "进入训练作业准入前 readiness.ready 必须为 true 且 failed_blockers 为空。"
+      ]
+    },
+    {
+      "type": "training_job",
+      "title": "训练作业",
+      "identity_field": "job_id",
+      "artifact": "training_job.json",
+      "required_fields": ["schema", "job_id", "package_id", "dataset_id", "config", "seed"],
+      "key_fields": ["config.base_model", "config.base_model_revision", "config.adapter_format", "package_manifest_sha256", "input_files_sha256"],
+      "source_schema": "bench-observation-training-job.v1",
+      "invariants": [
+        "job_id 由 package_id、dataset_id、package manifest 摘要、输入文件摘要、config hash 与 seed 确定性派生。",
+        "不得为未通过 validate-package 或未 ready 的包创建作业。"
+      ]
+    },
+    {
+      "type": "training_run",
+      "title": "训练运行",
+      "identity_field": "run_id",
+      "artifact": "training_run.json",
+      "required_fields": ["schema", "run_id", "job_id", "package_id", "dataset_id", "adapter_id", "adapter_digest"],
+      "key_fields": ["adapter_manifest_digest", "config_hash", "trainer_label", "prebuilt_adapter"],
+      "source_schema": "bench-observation-training-run.v1",
+      "invariants": [
+        "run 必须绑定 admitted job、adapter 摘要与 package 证据。",
+        "预构建 adapter 必须如实标记来源，fixture 不得冒充真实训练结果。",
+        "运行后必须重新校验输入包未变化。"
+      ]
+    },
+    {
+      "type": "eval_set",
+      "title": "冻结评估集",
+      "identity_field": "eval_set_digest",
+      "artifact": "eval_set_manifest.json",
+      "required_fields": ["schema", "package_id", "dataset_id", "eval_set_sha256", "eval_set_digest", "counts"],
+      "key_fields": ["sample_keys", "ability_counts", "source_split"],
+      "source_schema": "bench-observation-eval-set-manifest.v1",
+      "invariants": [
+        "评估集只从 ready package 的 splits/test.jsonl 投影冻结。",
+        "训练内容（messages/response/prompt）不得复制进评估集或 manifest。",
+        "validate-eval-set 必须拒绝 train/validation 泄漏。"
+      ]
+    },
+    {
+      "type": "eval_report",
+      "title": "评估报告",
+      "identity_field": "report_id",
+      "artifact": "eval_report.json",
+      "required_fields": ["schema", "report_id", "run_id", "adapter_id", "adapter_digest", "package_id", "dataset_id", "eval_set_digest", "overall", "per_ability"],
+      "key_fields": ["metrics", "sample_count", "missing_samples", "null", "absent", "eval_run_id"],
+      "source_schema": "bench-observation-eval-report.v1",
+      "invariants": [
+        "report 必须绑定固定 eval set、run、adapter 与 package 证据链。",
+        "缺失指标保持 null/absent，不补 0、不估算、不伪造样本标签。",
+        "逐 ability 与 overall 指标必须来自同一评估集样本聚合。"
+      ]
+    },
+    {
+      "type": "adapter",
+      "title": "可消费 Adapter",
+      "identity_field": "adapter_id",
+      "artifact": "adapter record in registry",
+      "required_fields": ["adapter_id", "adapter_digest", "adapter_manifest_digest", "run_id", "package_id", "dataset_id", "provenance"],
+      "key_fields": ["adapter_format", "base_model", "base_model_revision", "file_digests", "registry_sequence"],
+      "source_schema": "bench-observation-adapter.v1",
+      "invariants": [
+        "adapter 记录不可变，旧 adapter 不得删除。",
+        "active 指针只能指向已注册 adapter，晋升前必须收到通过的 gate 结果。"
+      ]
+    },
+    {
+      "type": "gate_decision",
+      "title": "评估门禁裁决",
+      "identity_field": "decision_id",
+      "artifact": "gate result / registry audit event",
+      "required_fields": ["schema", "decision", "report_id", "run_id", "adapter_id", "thresholds", "failure_reasons"],
+      "key_fields": ["baseline_report_id", "rollback_basis", "promoted", "blocked"],
+      "source_schema": "bench-observation-adapter-gate.v1 + adapter registry audit",
+      "invariants": [
+        "阈值必须显式声明，不使用隐含默认值。",
+        "blocked 结果不得移动 active 指针，且必须保留上一 active 作为 rollback_basis。",
+        "晋升、阻塞与回滚必须写入 append-only audit 事件。"
+      ]
+    }
+  ],
+  "relations": [
+    {"type": "derived_from", "from": "training_dataset", "to": "training_dataset", "cardinality": "many_to_one", "meaning": "增量/合并数据集指向父数据集"},
+    {"type": "packaged_as", "from": "training_dataset", "to": "training_package", "cardinality": "one_to_many", "meaning": "数据集被构建为一个或多个训练包"},
+    {"type": "admitted_as", "from": "training_package", "to": "training_job", "cardinality": "one_to_many", "meaning": "就绪训练包被准入为训练作业"},
+    {"type": "executes", "from": "training_run", "to": "training_job", "cardinality": "many_to_one", "meaning": "训练运行执行已准入作业"},
+    {"type": "produces_adapter", "from": "training_run", "to": "adapter", "cardinality": "many_to_one", "meaning": "训练运行产出或登记 adapter"},
+    {"type": "frozen_from", "from": "eval_set", "to": "training_package", "cardinality": "one_to_one", "meaning": "冻结评估集来自训练包的 held-out 测试划分"},
+    {"type": "tested_by", "from": "adapter", "to": "eval_set", "cardinality": "many_to_many", "meaning": "adapter 在冻结评估集上评估"},
+    {"type": "reported_by", "from": "eval_report", "to": "training_run", "cardinality": "many_to_one", "meaning": "评估报告绑定训练运行与 adapter 证据"},
+    {"type": "decided_by", "from": "gate_decision", "to": "eval_report", "cardinality": "many_to_one", "meaning": "晋升或阻塞裁决基于一份评估报告"},
+    {"type": "promoted_to", "from": "adapter", "to": "gate_decision", "cardinality": "many_to_one", "meaning": "通过门禁后登记为候选活跃 adapter"},
+    {"type": "rolled_back_to", "from": "adapter", "to": "adapter", "cardinality": "many_to_one", "meaning": "回滚指针回到此前已注册 adapter"}
+  ],
+  "events": [
+    {
+      "type": "dataset_exported",
+      "title": "数据集导出",
+      "subject_entity": "training_dataset",
+      "actor_types": ["pipeline", "user"],
+      "payload_required": ["dataset_id", "manifest_digest", "counts"],
+      "source_command": "export-training"
+    },
+    {
+      "type": "package_built",
+      "title": "训练包构建/校验",
+      "subject_entity": "training_package",
+      "actor_types": ["pipeline", "user"],
+      "payload_required": ["package_id", "dataset_id", "package_manifest_sha256", "readiness_status"],
+      "source_command": "package-export / validate-package"
+    },
+    {
+      "type": "training_job_prepared",
+      "title": "训练作业准入",
+      "subject_entity": "training_job",
+      "actor_types": ["pipeline", "user"],
+      "payload_required": ["job_id", "package_id", "dataset_id", "config_hash", "seed"],
+      "source_command": "prepare-training-job"
+    },
+    {
+      "type": "training_run_recorded",
+      "title": "训练运行记录",
+      "subject_entity": "training_run",
+      "actor_types": ["trainer", "pipeline", "user"],
+      "payload_required": ["run_id", "job_id", "adapter_id", "adapter_digest"],
+      "source_command": "run-training-job"
+    },
+    {
+      "type": "eval_set_frozen",
+      "title": "冻结评估集",
+      "subject_entity": "eval_set",
+      "actor_types": ["pipeline", "user"],
+      "payload_required": ["package_id", "eval_set_digest", "eval_set_sha256", "counts"],
+      "source_command": "export-eval-set"
+    },
+    {
+      "type": "eval_run_recorded",
+      "title": "外部评估执行记录",
+      "subject_entity": "eval_set",
+      "actor_types": ["evaluator", "pipeline", "user"],
+      "payload_required": ["eval_run_id", "run_id", "adapter_id", "eval_set_digest"],
+      "source_command": "run-eval"
+    },
+    {
+      "type": "gate_evaluated",
+      "title": "评估门禁裁决",
+      "subject_entity": "gate_decision",
+      "actor_types": ["pipeline", "user"],
+      "payload_required": ["report_id", "adapter_id", "thresholds", "decision", "failure_reasons"],
+      "source_command": "apply-eval-gate"
+    },
+    {
+      "type": "adapter_promoted",
+      "title": "Adapter 晋升",
+      "subject_entity": "adapter",
+      "actor_types": ["pipeline", "user"],
+      "payload_required": ["adapter_id", "report_id", "previous_active_adapter_id"],
+      "source_command": "apply-eval-gate"
+    },
+    {
+      "type": "adapter_rolled_back",
+      "title": "Adapter 回滚",
+      "subject_entity": "adapter",
+      "actor_types": ["pipeline", "user"],
+      "payload_required": ["from_adapter_id", "to_adapter_id", "rollback_basis", "reason"],
+      "source_command": "rollback-adapter"
+    },
+    {
+      "type": "active_adapter_resolved",
+      "title": "活跃 Adapter 只读解析",
+      "subject_entity": "adapter",
+      "actor_types": ["runtime", "pipeline", "user"],
+      "payload_required": ["adapter_id", "adapter_digest", "active_pointer"],
+      "source_command": "resolve-active-adapter"
+    }
+  ],
+  "event_contract": {
+    "event_kind": "event",
+    "event_types": [
+      "dataset_exported",
+      "package_built",
+      "training_job_prepared",
+      "training_run_recorded",
+      "eval_set_frozen",
+      "eval_run_recorded",
+      "gate_evaluated",
+      "adapter_promoted",
+      "adapter_rolled_back",
+      "active_adapter_resolved"
+    ],
+    "write_gate": "validate_event",
+    "participant_relation_kinds": ["actor_of", "affects"],
+    "required_fields": ["event_type", "occurred_at", "external_key"],
+    "optional_fields": ["ends_at"],
+    "rules": [
+      "event_type 必须属于 event_types 闭集。",
+      "occurred_at 必填且为 ISO-8601 时间戳；ends_at 可选但不得早于 occurred_at。",
+      "external_key 必填且前缀为 event:<event_type>:。",
+      "参与者关系写成 actor_of（entity → event）与 affects（event → entity），两条边都不省略。"
+    ]
+  },
+  "lifecycle": {
+    "stages": [
+      "dataset_exported",
+      "package_built",
+      "training_job_prepared",
+      "training_run_recorded",
+      "eval_set_frozen",
+      "eval_run_recorded",
+      "gate_evaluated",
+      "adapter_promoted",
+      "active_adapter_resolved"
+    ],
+    "rollback_stage": "adapter_rolled_back",
+    "rule": "后一阶段只能引用前一阶段已存在且 digest 一致的证据；阻断与回滚走显式审计事件，不删除旧证据。"
+  },
+  "guardrails": [
+    "不伪造真实训练或真实权重加载结果；fixture 只验证契约。",
+    "不自动修复泄漏、不自动重切 split、不改训练行或评估样本来通过门禁。",
+    "缺失信号保持 null/unavailable，不估算、不补 0。",
+    "晋升、回滚与训练执行只走显式命令与门禁；只读闭环 API 不成为第二套控制面。"
+  ]
+}

@@ -1,0 +1,185 @@
+# 项目规划素材包 · 索引（唯一入口；人机同源）
+# schema v2（text-first）：path = canonical 真源（agent 读、进 Git、可 diff、可校验）；
+#                          view / viewHtml / viewHash = 由源渲染的视图（给人看，可弃可重建，禁止当源改）。
+# 槽位固定 8 个；领域差异在 domainPack 的载体要求里。
+schema: project-material-pack/2
+domain: content-production
+domainPack: ../../domains/content-production.yaml
+project:
+  id: finddata-tide-content
+  name: 寻数 Tide 内容生产（Brand Pack 复用链路）
+  repo: /Users/chengsishi/finddata/fleet-packs-wt-solution-rollout
+  brandPack: marketing/brand-packs/finddata-tide/brand-pack.json
+  fleetManifest: marketing/content-production-fleet/manifest.json
+version: 1
+updated: 2026-12-28
+status: draft
+owner: main-agent
+reviewer: null
+reviewNote: "首版（覆盖扩展 · pack 03）：内容制作领域试点；基于 Brand Pack finddata-tide@0.1.0、fleet v9、roles v8 与指标契约工具真实自测落齐 8 槽位。"
+
+# 槽位字段说明：
+#   question   该槽位回答什么问题（人看）
+#   summary    一句话摘要（agent 先读这一句决定要不要读全文）
+#   readIf     什么情况下需要读这个槽位（agent 路由用）
+#   path       canonical 真源路径（文本/结构化）
+#   carrier    真源载体类型：markdown | yaml | likec4 | directory | html（仅 pack-review）
+#   view/viewHtml/viewHash  渲染视图（派生；viewHash = 源文件 sha256 前 12 位）
+#   rev        内容/载体版本（整数）；reviewedRev 是人审批过的那一版；改源后 rev+1、status 回 draft
+#   changeNote 本 rev 改了什么（一句话）
+slots:
+  - id: canvas
+    question: 为什么做、给谁、什么算成功、不做什么、关键假设
+    summary: 一句话定位（七岗通用内容团队 + finddata-tide@0.1.0 Brand Pack）；Why/Who（用户/七岗）；O1–O5 可观测判据；6 条 out_of_scope；关键数字（7 岗/6 物料/10 技能/13 模板 4+9/22 指标/20-9-22 臂/acceptance 32）
+    readIf: 需要理解内容生产项目目标、边界与关键假设时
+    path: 01-project-canvas.md
+    carrier: markdown
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: marketing/brand-packs/finddata-tide/brand-pack.json v0.1.0; marketing/content-production-fleet/manifest.json v9; marketing/content-production-roles/manifest.json v8; content-production-fleet/{SNAPSHOT_CONTRACT,ROLLUP_AND_TRIAGE,ONTOLOGY_CONSUMPTION}.md
+    changeNote: 首版（rev 1）：基于真实 Brand Pack / fleet v9 / roles v8 落项目一页纸
+
+  - id: delivery-map
+    question: 用户最终拿到什么、链路怎么走、每站产出与状态出口
+    summary: 5 站链路 选题立证→编导方案与品牌绑定→用户确认门→制作与 QC→审片闸；production_status 4 阶段 + material_status 4 结果；图例 4 行；关键数字 6 项；边界与来源
+    readIf: 需要知道内容物料从信号到交付的链路、每站产出或状态如何流转时
+    path: 02-delivery-map.yaml
+    carrier: yaml
+    view: 02-delivery-map.png
+    viewHtml: 02-delivery-map.html
+    renderer: render-views.mjs
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: marketing/content-production-fleet/manifest.json v9; content-production-roles/manifest.json v8; content-production-fleet/SNAPSHOT_CONTRACT.md
+    changeNote: 首版（rev 1）：定义 5 站链路与 production_status/material_status 出口，与 05 分组交叉引用
+
+    viewHash: deb7efb4a8ed
+  - id: scenario-journey
+    question: 谁在什么触发下走哪几步、失败怎么收场
+    summary: 角色速记（用户+七岗，含 07:00–19:00 错峰）；S1 一条 Tide 视频 9 步 happy path；失败场景 S2 无证据选题 / S3 品牌资产越界 / S4 审美打回与第 4 轮升级 / S5 确认门被绕过 / S6 指标缺失与口径混用 / S7 互动越权与工具面越界
+    readIf: 需要走查一条内容物料的真实流程、异常分支与失败语义时
+    path: 03-scenario-journey.md
+    carrier: markdown
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: brand-pack.json v0.1.0; content-production-fleet/manifest.json v9; content-production-roles/manifest.json v8; SNAPSHOT_CONTRACT.md; ROLLUP_AND_TRIAGE.md
+    changeNote: 首版（rev 1）：主场景 9 步 + 6 类失败场景覆盖确认门/审片/数据/互动/工具越权
+
+  - id: capability-map
+    question: 靠哪些层/组件/依赖支撑、如何映射到交付链路
+    summary: LikeC4 C4 模型：4 层（L1 入口与确认 → L2 七岗与错峰调度 → L3 执行与资产 Brand Pack/样板/playbook/vaas/ledger/指标工具 → L4 数据与状态）+ capability 主视图与 content-flow 动态时序图；6 阶段 pipeline_mapping 在 system metadata
+    readIf: 需要知道七岗、Brand Pack、工具面与数据状态如何落在系统里、谁调用谁时（直接读 architecture/04-capability-map.c4）
+    path: architecture/04-capability-map.c4
+    carrier: likec4
+    mainView: capability
+    extraView: content-flow
+    view: 04-capability-map.png
+    extraViews: 04-content-flow.png
+    textViews: 04-capability-map.mmd
+    extraTextViews: 04-content-flow.mmd
+    renderer: likec4@1.62.0
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: architecture/04-capability-map.c4 (LikeC4 1.62.0); marketing/brand-packs/finddata-tide/brand-pack.json; content-production-fleet/manifest.json v9; content-production-roles/manifest.json v8
+    changeNote: 首版（rev 1）：LikeC4 四层能力图 + content-flow 动态时序图 + 6 阶段 pipeline_mapping
+
+    viewHash: 88d086a7bfe5
+  - id: glossary-rules
+    question: 术语/状态/规则/数据源的唯一口径是什么
+    summary: 15 术语；material_status 4 结果（accepted/rejected/escalated/distributed）+ production_status 4 阶段（topic_grounded/planned/confirmed/produced）；15 条硬规则 C-01–C-15（带 source）；7 个数据源；8 个命令
+    readIf: 写代码/写物料/验收前需要确认 Brand Pack 绑定、确认门、闸位评判、指标快照与 rollup 口径时（其他槽位引用这里的 id）
+    path: 05-glossary-and-rules.yaml
+    carrier: yaml
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: marketing/brand-packs/finddata-tide/brand-pack.json; marketing/brand-packs/README.md; content-production-fleet/{cast,manifest,template}.json v9; content-production-roles/{cast,manifest,template}.json v8; SNAPSHOT_CONTRACT.md; ROLLUP_AND_TRIAGE.md; ONTOLOGY_CONSUMPTION.md
+    changeNote: 首版（rev 1）：口径表（双状态分组）+ 15 条硬规则 C-01–C-15 + 数据源/命令
+
+  - id: golden-samples
+    question: 做对了长什么样、哪样肯定不对
+    summary: finddata-tide.brand-pack.json（真实拷贝，sha256 f79724f4bf37）+ fleet-gates-and-metrics.json（真实提取：7 岗 cron / 10 skills / 2 MCP allowTools / acceptance 32 抽样 / 22 指标 / 7 agents / 4 toolkits）+ 可复跑 extract-content-golden.py + 18 条反例 + test-evidence（20/9/22 自测 + degraded manifest）
+    readIf: 需要对照真实 Brand Pack/manifest 字段、核查反例或复跑金样本自测时
+    path: 06-golden-samples
+    carrier: directory
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: /Users/chengsishi/finddata/fleet-packs-wt-solution-rollout/marketing + tooling; 本机实跑 2026-12-28
+    changeNote: 首版（rev 1）：真实提取金样本 + 18 反例 + 如实测试取证（含 degraded=true）
+
+  - id: acceptance-rubric
+    question: 凭什么算好、怎么验
+    summary: 9 条机器门 G1–G9（G1–G8 阻断、G9 非阻断，含 last_observed）+ 8 项人工判据 H1–H8 + 4 件交付物 DoD + 五维 1–5 评分（通过 ≥4.0 且无 <3）+ 8 条红线
+    readIf: 开工或验收前需要知道可复跑命令、期望输出与人工判据时
+    path: 07-acceptance-rubric.yaml
+    carrier: yaml
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: 06-golden-samples/test-evidence.md; content-production-fleet/{manifest,SNAPSHOT_CONTRACT,ROLLUP_AND_TRIAGE}.md; brand-pack.json v0.1.0
+    changeNote: 首版（rev 1）：机器门 + 人工判据 + 交付物 DoD + 五维 rubric，区分自测通过与 degraded
+
+  - id: roadmap-risks
+    question: 接下来做什么、有哪些风险与待拍板
+    summary: 6 个里程碑 M0–M5（M1 首条视频样板走通、M2 补齐 9 个 to_build 模板）+ 10 条风险台账 R-01–R-10（Logo/FACET 未取得、Brand Pack 文档漂移、29 vs 32 臂、manifest degraded、模板 to_build、泛化开场、数据补零、无实盘快照、工具越权、多物料维护）+ 本期边界 + 复跑命令
+    readIf: 需要知道下一步优先级、已知风险与本期边界时
+    path: 08-roadmap-and-risks.md
+    carrier: markdown
+    required: false
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: brand-pack.json v0.1.0; content-production-fleet/manifest.json v9; content-production-roles/manifest.json v8; SNAPSHOT_CONTRACT.md; ROLLUP_AND_TRIAGE.md; 本机 2026-12-28 校验输出
+    changeNote: 首版（rev 1）：里程碑 + 风险台账 + 边界 + 复跑命令
+
+  - id: pack-review
+    question: 人从哪一页看全整套素材
+    summary: 单页评审入口（人读）：8 槽位 + 可放大缩放的渲染视图（②交付图 + ④LikeC4 主视图/动态时序图）+ 口径/金样本/标尺/路线图 + 版本与校验命令
+    readIf: 人评审时；agent 不需要读本页（agent 读 index + 各槽位真源）
+    path: 00-pack-review.html
+    carrier: html
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: 本素材包全部槽位（human view；内容以各 canonical 为准）
+    changeNote: 首版（rev 1）：由 build-review.mjs 从 index + 各槽位真源生成
+
+# 版本变更登记：任一槽位 rev>1 必须在这里登记（校验器强制）
+revHistory: []
+
+# 包级版本记录
+history:
+  - version: 1
+    date: 2026-12-28
+    note: 首版（覆盖扩展 · 03）：内容制作领域 · 寻数 Tide 内容生产（Brand Pack 复用链路）；8 槽位 + LikeC4 视图 + 真实金样本 + 评审页

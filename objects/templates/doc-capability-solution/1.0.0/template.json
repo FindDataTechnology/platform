@@ -1,0 +1,20 @@
+{
+  "schema": "object-template/1",
+  "objectType": "document",
+  "id": "doc-capability-solution",
+  "version": "1.0.0",
+  "kind": "capability-solution",
+  "title": "领域能力解决方案",
+  "description": "把一个业务领域表达为可装配的能力原子、岗位能力档案与证据缺口；适用于商业分析、法律、政务等解决方案。",
+  "envelope": "spec-envelope/1",
+  "blocksSchema": "blocks.schema.json",
+  "prompt": "prompt.md",
+  "checks": ["no-placeholder-markers", "refs-resolve"],
+  "views": [
+    {
+      "id": "review",
+      "title": "领域解决方案评审页",
+      "renderer": "html-sections@1"
+    }
+  ]
+}

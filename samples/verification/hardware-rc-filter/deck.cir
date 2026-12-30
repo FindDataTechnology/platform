@@ -1,0 +1,12 @@
+* RC low-pass L0 check: real SPICE engine, no self-built solver
+.param R=1k
+.param C=100n
+V1 in 0 AC 1
+R1 in out {R}
+C1 out 0 {C}
+.ac dec 10 10 100k
+.control
+run
+wrdata gain.txt v(out)
+.endc
+.end

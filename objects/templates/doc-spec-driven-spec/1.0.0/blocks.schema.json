@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spec-Driven 规格 blocks",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "summary",
+    "goals",
+    "nonGoals",
+    "requirements",
+    "verification"
+  ],
+  "properties": {
+    "summary": {
+      "title": "规格摘要",
+      "type": "string",
+      "minLength": 20
+    },
+    "goals": {
+      "title": "目标",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 4
+      }
+    },
+    "nonGoals": {
+      "title": "非目标",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "requirements": {
+      "title": "需求",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "statement",
+          "acceptance"
+        ],
+        "properties": {
+          "id": {
+            "title": "需求编号",
+            "type": "string",
+            "pattern": "^REQ-[A-Z0-9-]+$"
+          },
+          "statement": {
+            "title": "需求陈述",
+            "type": "string",
+            "minLength": 8
+          },
+          "acceptance": {
+            "title": "验收条件",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 4
+            }
+          }
+        }
+      }
+    },
+    "interfaces": {
+      "title": "接口契约",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "contract"
+        ],
+        "properties": {
+          "name": {
+            "title": "接口/入口名",
+            "type": "string",
+            "minLength": 1
+          },
+          "contract": {
+            "title": "输入输出/行为契约",
+            "type": "string",
+            "minLength": 4
+          }
+        }
+      }
+    },
+    "verification": {
+      "title": "验证方式",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "command",
+          "expected"
+        ],
+        "properties": {
+          "command": {
+            "title": "验证命令",
+            "type": "string",
+            "minLength": 1
+          },
+          "expected": {
+            "title": "预期结果",
+            "type": "string",
+            "minLength": 4
+          }
+        }
+      }
+    }
+  }
+}

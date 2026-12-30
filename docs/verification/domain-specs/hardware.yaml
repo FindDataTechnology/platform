@@ -1,0 +1,11 @@
+# 领域四问 · 硬件（电路与气动/热工仿真）
+name: hardware-circuit-aero-thermal
+verifier_source: local          # 本地可跑：ngspice(BSD-3) 电路批处理 / OpenFOAM(GPL) CFD
+coverage: 主流器件与标准工况；小家电等长尾工况需自建 case 与网格
+coverage_note: 覆盖判断来自所用求解器已有算例库，非本项目自建物理引擎
+cost_per_run: { value: 45, unit: min }
+target:
+  measurable: true
+  metric: 风扇噪声
+  unit: dB(A)
+  tolerance: 1.5

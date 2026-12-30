@@ -1,0 +1,246 @@
+# 产品蓝图：facet-infra-observability（平台基础层观测台）
+#
+# 依据（写文件前复核，2026-12-25）：
+# - 用户原话：「知库、永忆、rbac、mcp、skills和packs，在facet的交互也要设计吧……
+#   这些相当于平台的基础设施层了，在我看来。应该有很好的观察和管理才是最好的，
+#   我必须要看到这些，才能确信agent也能看到这些。」
+# - 用户追加（同日）：永忆/知库等基础层自己也会有 dashboard、toolkit；Packs 缺「基础层」
+#   整体展示；Agents 类似；它们其实是同一批底层事实的不同视角产物。用户认可方案：
+#   「Provider → Capability → Binding → Consumer 一条装配链，四种投影」
+#   （基础层供给面 / Pack 装配面 / Agent 主体面 / 能力目录消费面）。
+# - 现状实测：六层各有后端读面（/api/rbac/*、/api/mcp-catalog、/api/skills-catalog、
+#   /api/mypacks、知库 /api/knowledge/*、平台 /api/memory/*），但没有任何一个地方
+#   把「人类可见事实 + Agent 实际可见面 + 数据来源/缺口」放在一起；RBAC 的 fs 显式
+#   策略不进 RESOURCE_CATALOG 投影，mcp-catalog 的 numTools=0 被误读为「0 个工具」。
+#   v1 六层并列后仍看不到「看板/工具包/角色模板由谁声明、被谁消费、如何装配」。
+# - 用户追加（同日）：云端五页（介绍/智能体市场/素材目录/领域方案/使用指南）占顶部注意力，
+#   不合适；本地是主产品，云端可作为可禁用、可替换的 remote provider/插件接入。
+#   v3 落地：云端声明为 kind:"remote" 的 capability provider（remote:facet-cloud），
+#   五个页面作为只读 views 能力进入统一注册表；壳层只消费 /api/cloud-provider 的投影，
+#   状态显示连接/已配置/不可达，使用指南改由全局帮助入口承接，「我的功能集」投影云端来源。
+#
+# 落地 change：openspec/changes/facet-infra-observability。
+schema: product-blueprint/v1
+version: 3
+updated: 2026-12-25
+
+vision: >-
+  Facet 提供「平台基础层观测台」（#/infra），把知库、永忆、RBAC、MCP、Skills、Packs
+  六层放进同一份快照，但它不是六组并列数字，而是「一条装配链、四种视角」：
+  Provider → Capability → Binding → Consumer 是同一批底层事实，分别投影为
+  ① 基础层供给面（每层状态/条目/缺口 + 该层自身声明的看板与工具包）、
+  ② Pack 基础层装配面（Pack → 角色模板 → 工具包 → MCP 服务 → 交付面）、
+  ③ Agent 主体面（角色模板与运行时主体分开看有效工具面、技能、看板、记忆策略与 RBAC 放行面）、
+  ④ 能力目录消费面（跨层看板/工具包目录 + remote provider 的只读视图，可反查消费它的 Agent）。
+  人类页面、/api/infra/overview（JSON）、/api/infra/overview.md（Markdown）、/api/dashboards、
+  /api/toolkits、/api/cloud-provider 全部是同一个 capability registry / remote provider 声明的投影，
+  Agent 读到的与人类看到的是同一份事实。全局壳层只把本地工作面放主导航；云端五页收进「云端」remote
+  provider，作为可禁用的只读能力投影（状态、帮助入口与「我的功能集」云端来源共用一份声明）。
+
+problem: >-
+  六层基础设施各有读面却彼此分散，且缺少「Agent 视角」的统一证据：
+  人类只能看到某层的一部分状态，无法确信 Agent 是否也看得到同样的服务、技能、工具允许集与策略；
+  未配置、诚实为空、读不到三种状态经常被混成 0 或空列表；MCP 目录缺失工具快照时还会显示 0。
+  更深一层：看板、工具包、角色模板分散在宿主、平台层与已装 pack 三处，各自维护清单；
+  同一张能力在不同页面各算一套，Packs 看不到完整装配，Agents 只有角色名字看不到有效工具面，
+  平台层（知库/永忆/RBAC/MCP/Skills/Packs）自己也无法声明「我提供哪些看板和工具包」。
+  结果是用户无法在一个地方判断基础层是否真的可用，也无法让智能体直接读取同一份事实做深度调试。
+  同时，云端介绍/市场/目录/领域/指南五页占着全局顶部导航的主要注意力，与本地工作台定位不符；
+  壳层若硬编码云端入口，又无法把云端当作可禁用、可替换的插件来观察连接状态与离线降级。
+
+outcomes:
+  - id: O1
+    text: 单一入口 #/infra 覆盖知库/永忆/RBAC/MCP/Skills/Packs 六层，每层状态明确区分 ok / degraded / unconfigured / unavailable
+  - id: O2
+    text: 每层同时给出可数 summary、Agent 视角（可调用工具/允许集/投影/声明来源）、来源状态与缺口说明，未配置与空不混写、读不到不伪造 0
+  - id: O3
+    text: 人类页面与 Agent 读同一份快照（JSON + 同源 Markdown），并可在页面内复制与预览
+  - id: O4
+    text: 知库层提供与 Agent 同源的检索框与页面阅读器，当场核对检索命中与正文；其余层不重复造管理动作而深链既有管理面
+  - id: O5
+    text: 统一 capability registry 作为唯一真相源：/api/infra/overview（schemaVersion=2）输出 providers 与 dashboards/toolkits/agents，/api/dashboards 与 /api/toolkits 只是同一注册表的投影，键集必须一致
+  - id: O6
+    text: 平台六层可声明自己的看板与工具包（owner=layer:*），Packs 层可下钻单个 pack 的完整装配链与每个角色的有效工具面与记忆策略
+  - id: O7
+    text: Agent 视角区分 pack 角色模板与运行时主体；角色模板未被 RBAC 绑定时如实标注「未绑定」，运行时主体展示直接策略资源；能力目录可从工具包反查消费方 Agent 并深链过去
+  - id: O8
+    text: 云端作为 kind=remote 的可禁用 remote provider 接入 capability registry：五个只读视图由 provider 声明，/api/cloud-provider 与 /api/infra/overview 共用声明；壳层主导航只保留本地工作面，显示云端连接状态，使用指南改由全局帮助入口承接，「我的功能集」展示云端来源
+
+roles:
+  - id: r-owner
+    name: 平台主人
+    wants: 在一页里看清六层基础设施当前是否可用、Agent 实际看到什么，并能跳去对应管理面处理
+  - id: r-agent
+    name: 智能体
+    wants: 通过一个只读快照接口拿到与人类页面完全一致的结构化事实（JSON/Markdown），用于自检与调试
+  - id: r-operator
+    name: 运维与审核者
+    wants: 区分「未配置 / 诚实为空 / 读不到」，核对 MCP 工具允许集、RBAC 显式策略与 pack 绑定是否真的传到 Agent
+  - id: r-pack-author
+    name: Pack 作者
+    wants: 看清一个 pack 从角色模板、工具包、MCP 服务到交付面的完整装配，以及每个角色最终拿到哪些工具
+
+out_of_scope:
+  - 不在 #/infra 里新建/编辑 RBAC 策略、安装 pack、启停 MCP 或修改平台记忆；这些动作深链既有管理面
+  - 不代理平台写接口；知库 HTTP 代理只放行只读接口（health/pages/metrics/stale/search/page）
+  - 不把 harness 会话工作目录直接加载的 skills 计入本页口径（归 Context 检查器/运行目录）
+  - 不自建第二套通知/告警系统
+  - 不把角色模板声明的工具面冒充运行时已放行（RBAC 未绑定时必须显式标注未绑定）
+  - 不在本轮新增可写的 capability 编辑器；平台层声明先由代码注册表声明，不开放任意写入
+
+uses:
+  domains: []
+  components:
+    - DataTable
+
+user_stories:
+  - id: us-infra-six-layer-overview
+    title: 六层基础设施一页看清，未配置/空/读不到分开说
+    as_a: r-owner
+    i_want: 打开 #/infra 就看到六层状态、可数事实、数据来源和缺口说明，并能确认管理入口
+    so_that: 我不用分别打开六个页面猜哪层没配好，也不会把「读不到」误当成「空」
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      changes: [facet-infra-observability]
+    acceptance:
+      - id: A1
+        given: 本地 Facet 以 loopback 运行，已安装若干 pack，知库 HTTP 面可达，平台永忆服务未启动
+        when: 打开 #/infra 并等待快照返回
+        then: 顶部出现六张层卡（知库/永忆/RBAC/MCP/Skills/Packs）与总状态行；每张卡显示状态徽标（可用/部分可用/未配置/读不到）与第一项可数事实；永忆显示「读不到」且条目为「—」，不显示 0 或伪造条目
+      - id: A2
+        given: 某层数据来源不可达或未配置（如平台 3211 未监听、未设 MP_TOKEN_SECRET）
+        when: 查看该层的来源与缺口侧栏
+        then: 来源项逐条列出 id/label/state/detail，缺口区列出具名 code 与原因；页面不隐藏该层也不编造数字
+      - id: A3
+        given: 各层已有管理面（#/rbac、#/catalog?species=mcp|skill、#/packs、#/packs?view=mine、平台知库/永忆工作台）
+        when: 查看任意一层头部
+        then: 显示对应管理面深链：站内链走 hash 路由，平台链新窗口打开；不在本页重复实现写动作
+
+  - id: us-infra-agent-view
+    title: 每层展示 Agent 实际看到的声明面、投影面与允许集
+    as_a: r-owner
+    i_want: 在每层右侧看到「Agent 看到的是什么」：可调用工具/允许动作、投影与绑定，以及口径说明
+    so_that: 我能确信 Agent 看到的与页面展示的是同一套事实，而不是只看到人类侧的一个摘要
+    status: ready
+    roles: [r-owner, r-agent, r-operator]
+    domains: []
+    links:
+      changes: [facet-infra-observability]
+    acceptance:
+      - id: A1
+        given: 已安装 pack 声明了 MCP 绑定与 allowTools（如主理人团队绑定 fd-memory 并声明 memory_query 等），且 MCP 目录未携带每个服务的工具快照
+        when: 打开 MCP 层的 Agent 侧栏与服务表
+        then: 右侧列出 pack 绑定 → allowTools 的完整允许集与「可调用工具/动作」；服务表的工具列对缺失快照显示「未携带」，summary 工具面显示「—/未携带工具快照」而不是伪造 0；顶部显示可见服务总数与 pack 绑定服务数
+      - id: A2
+        given: RBAC 有显式非目录策略（如 fs:/Users/... read/update）与目录投影
+        when: 打开 RBAC 层
+        then: 展示 Agent 默认档/服务默认档/人类默认档/策略默认模式、Agent 投影（显式策略、目录允许资源与动作、MCP 工具）、生效策略表与最近裁决；fs 显式策略单列在 directPolicies 而不因不在目录中消失
+      - id: A3
+        given: 知库/永忆/Skills/Packs 各有 Agent 可见面
+        when: 分别打开对应层
+        then: 知库列出 MCP 只读工具（search_knowledge/read_page 等）与共享范围；永忆在服务不可达时仍展示已安装 pack 声明的 fd-memory 工具；Skills 合并展示目录/pack/平台来源并保留 provenance；Packs 展示角色、skills、MCP allowTools 与看板计数
+
+  - id: us-infra-same-snapshot-agent-readable
+    title: 人类页面与 Agent 读同一份快照，知库可同源检索核对
+    as_a: r-agent
+    i_want: 通过 GET /api/infra/overview（JSON）与 /api/infra/overview.md（Markdown）读取与页面完全一致的对象，并在页面内直接复制/预览
+    so_that: 智能体和无头调试脚本不需要解析页面就能拿到六层事实，人类也能确认两边口径一致
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: []
+    links:
+      changes: [facet-infra-observability]
+    acceptance:
+      - id: A1
+        given: "#/infra 已加载快照"
+        when: 点击「复制 Agent JSON」/「Agent Markdown」并打开预览
+        then: JSON 复制的对象与页面消费的 overview 一致；Markdown 预览内容以 `# Facet Infrastructure Snapshot` 开头，包含 Agent-visible summary、六层 Summary/Agent sees/Sources/缺口与已安装 pack；复制操作给出可见反馈
+      - id: A2
+        given: 知库 HTTP 面可达且有页面
+        when: 在知库层输入关键词（如 RBAC）并提交，或点击命中项/页面行
+        then: 调 GET /api/infra/knowledge/search 走平台 /api/knowledge/search 同源检索，命中项高亮 <mark> 而不是显示原始标签；点击后调 GET /api/infra/knowledge/page?id=... 在弹层展示正文；默认不传 includeStale 时与 Agent 默认检索一致
+      - id: A3
+        given: 知库未连接或未配置 FACET_KNOWLEDGE_URL 且平台不可达
+        when: 打开知库层
+        then: 不展示检索框与伪造命中，明示知库读面不可用及缺口原因；若配置了 URL 但服务端返回错误（如索引未就绪），检索框保留但显示真实错误码 knowledge_index_not_ready，不用空命中冒充无结果
+
+  - id: us-infra-capability-registry-views
+    title: 一条装配链四种视角：基础层供给、Pack 装配、Agent 主体与共享能力目录
+    as_a: r-owner
+    i_want: 从统一能力注册表出发，在基础层看每层自己声明了哪些看板/工具包，在 Packs 下钻一个 pack 的完整装配与角色有效工具面，在 Agent 视角区分角色模板与运行时主体，在能力目录跨层看全部看板/工具包并反查消费方
+    so_that: 我不再面对六组互不相干的数字，而是能沿 Provider → Capability → Binding → Consumer 一条链核对每个能力由谁声明、装进哪个 pack、被哪个 Agent 实际拿到，且与 /api/dashboards、/api/toolkits 和 Agent 读到的是同一份注册表
+    status: ready
+    roles: [r-owner, r-agent, r-operator, r-pack-author]
+    domains: []
+    links:
+      changes: [facet-infra-observability]
+    acceptance:
+      - id: A1
+        given: 本地 3220 已启动并加载 3 个已安装 pack
+        when: 请求 GET /api/infra/overview、/api/dashboards、/api/toolkits
+        then: overview 的 schemaVersion 为 2，顶层含 capabilities.{dashboards,toolkits,agents,views} 与 capabilityProviders，summary.capabilities 为 {providers:11,dashboards:9,toolkits:9,agents:9,views:5,remoteProviders:1,remoteViews:5,layerDashboards:6,packDashboards:1,builtinDashboards:2,layerToolkits:3,packToolkits:6,roleTemplates:8,runtimeAgents:1}；/api/dashboards 的 9 条 key 与 registry.dashboards 逐项相同，/api/toolkits 的 9 条 key 与 registry.toolkits 逐项相同；overview.md 含 `## Capability registry (shared by UI and agents)`
+      - id: A2
+        given: 平台六层在 capability registry 中声明各自的看板与工具包（owner=layer:<id>）
+        when: 打开 #/infra 基础层模式的知库层，或打开 #/dashboards
+        then: 知库详情左侧出现「该层提供的能力」，列出知库工作台与知识只读检索（allowTools=search_knowledge/read_page/search_feed/read_feed_page）；/api/dashboards 返回 6 条 layer 看板（知库工作台/永忆工作台/权限与决策/MCP 目录/技能目录/我的功能集）+ 2 条 builtin + 1 条 pack；#/dashboards 的平台看板分组合并 builtin+layer 并显示「基础层：知库」等来源标签，套装看板分组保留潮汐开发舰队
+      - id: A3
+        given: 点击 #/infra Packs 层的「主理人团队」pack 卡
+        when: 查看 Pack 基础层装配卡
+        then: 展示装配链 Pack → 角色模板(5) → 工具包(3) → MCP 服务(3) → 交付面(0 看板·1 技能)；5 个角色模板各展示工具包引用、经 effectiveMcpTools 计算的 MCP 有效工具面（fd-memory 8 个允许工具/library 4 个/zhiyu-manager 7 个）、技能 steward-duty、记忆策略 store.home=member 等轴；卡片与上方 pack 摘要卡分离，不重复计数
+      - id: A4
+        given: 在 Pack 装配卡点击某角色的「在 Agent 视角打开」
+        when: 进入 Agent 视角
+        then: 主体清单按「Pack 角色模板(8)」与「运行时主体(1)」分组，顶部提示 8 个角色模板未绑定 RBAC；主理人详情显示有效工具面 3 个服务 19 个工具、技能 steward-duty、记忆策略四轴、RBAC 明确显示「未绑定」并说明未在 RBAC 投影找到 agent:steward；切换到运行时主体 agent:acp-chat 时显示策略 2、直接策略资源 fs:/Users/chengsishi/finddata/* [read, update] allow enforce 与 fs:/Users/chengsishi/.facet/worktrees/*，并不与角色模板混为一类
+      - id: A5
+        given: 切换到能力目录模式，或直接访问 #/infra?view=agents&agent=<key>
+        when: 查看看板目录/工具包目录并点击工具包上的消费方 Agent 芯片，或刷新深链页
+        then: Provider 供给方条列出 11 个 provider（host:facet / 6 个 layer:* / remote:facet-cloud / 3 个 pack:*）及各自看板/工具包/Agent/只读视图计数；工具包卡展示 allowTools 或「全量工具面」与 usedByAgents 跳转芯片，点击芯片切到 Agent 视角并选中对应主体；刷新 `#/infra?view=agents&agent=pack:facet-steward-team:agent:steward` 后仍停留在 Agent 视角且同一主体选中
+
+  - id: us-infra-cloud-remote-provider-views
+    title: 云端作为可禁用 remote provider：只读视图、连接状态、帮助入口与云端来源
+    as_a: r-owner
+    i_want: 把云端介绍/智能体市场/素材目录/领域方案/使用指南作为 remote provider 声明的只读能力接入本地壳层，同时在壳层只看到本地主导航、云端连接状态、全局帮助入口和「我的功能集」里的云端来源
+    so_that: 云端不再是占顶部注意力的平行站点，而是可以被观察、禁用与替换的插件式供给；本地核心功能不依赖云端，我也确信人类入口与 Agent 读到的是同一份 capability 声明
+    status: ready
+    roles: [r-owner, r-agent, r-operator]
+    domains: []
+    links:
+      changes: [facet-infra-observability]
+    acceptance:
+      - id: A1
+        given: 本地 3220 启动且 FACET_CLOUD_URL 未禁用（默认 https://facet.finddatatech.cloud）
+        when: 请求 GET /api/cloud-provider 与 GET /api/infra/overview
+        then: 返回 provider.id=remote:facet-cloud、kind=remote、readOnly=true、status ∈ {connected,configured,unreachable}，views 按顺序声明 intro/packs/catalog/domains/docs 五项只读视图；overview.summary.capabilities 增 views=5、remoteProviders=1、remoteViews=5，capabilities.views 每项含 source=remote、owner=remote:facet-cloud、readOnly=true、href；overview.md 含 ### Remote provider views (read-only) 并列出五个视图
+      - id: A2
+        given: 打开本地 3220 任意页面，全局 header 已加载 /api/cloud-provider
+        when: 查看主导航与右上角云端控件
+        then: 主导航只显示本地工作面（对话/基础层/创作台/看板/我的团队/权限与决策）；右上角为「云端」下拉，按钮同时显示连接状态（connected=已连接、configured=已配置、unreachable=不可达）；菜单项只列 provider.views 中除 docs 外的四项（介绍/智能体市场/素材目录/领域方案），处于云端页时显示当前页名并打勾；Esc 与外部点击关闭
+      - id: A3
+        given: provider.views 包含 docs 视图
+        when: 查看 header 右侧帮助按钮并点击
+        then: 出现带 aria-label=使用指南 的全局帮助图标按钮，hash 变为 #/docs；英文 locale 下 aria-label 为 Guide
+      - id: A4
+        given: 已登录打开「我的功能集」（#/packs?view=mine）
+        when: 查看页面底部云端来源卡
+        then: 出现「云端来源」卡并显示 provider 名称与连接状态；提供打开智能体市场/素材目录的入口，点击素材目录 hash 变为 #/catalog；此时云端下拉按钮仍显示「云端 · 状态」而不是把「我的功能集」误标为智能体市场激活态；禁用云端 provider 时该卡不渲染
+      - id: A5
+        given: 本地以 FACET_CLOUD_PROVIDER=off（或 FACET_CLOUD_DISABLED=1）启动
+        when: 请求 /api/cloud-provider 并打开壳层
+        then: provider.status=disabled 且 views=[]；/api/cloud-provider 不向上游探测；壳层隐藏云端下拉、云端帮助按钮与「我的功能集」云端来源卡，本地主导航与页面保持可用；/api/infra/overview 的 capabilities.views 为空而 remote provider 仍以 status=disabled 出现在 provider 供给方条
+      - id: A6
+        given: 能力目录模式（#/infra?view=capabilities）
+        when: 查看 Provider 供给方与云端只读视图卡
+        then: provider 条显示 11 个 provider（含 remote:facet-cloud，5 只读视图 + 连接状态 + endpoint）；出现「云端只读视图（5）」卡，逐项展示五个 view 的标题、owner、providerStatus、href 与 read-only 标记；禁用态显示该 provider 已禁用且未声明任何视图
+
+history:
+  - version: 1
+    date: 2026-12-25
+    note: 首版：用户提出六层基础设施需要有好的观察与管理，并且必须看到以确信 Agent 也能看到；按 Tide 流程落蓝图与 change。
+  - version: 2
+    date: 2026-12-25
+    note: 用户追加：永忆/知库等基础层自身也有 dashboard/toolkit，Packs 缺基础层展示，Agents 类似，它们是同一批事实的不同视角产物；认可「一条装配链、四种视角」方案，新增统一 capability registry 与 us-infra-capability-registry-views。
+  - version: 3
+    date: 2026-12-25
+    note: 用户追加：云端五页占顶部注意力不合适，本地可以把云端当作插件/remote provider；落地 remote:facet-cloud 只读 views 声明、/api/cloud-provider、壳层云端状态与全局帮助、我的功能集云端来源，新增 us-infra-cloud-remote-provider-views。

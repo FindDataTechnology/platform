@@ -1,0 +1,100 @@
+# 05 · 口径表与规则（canonical 真源）
+# 槽位：⑤ 口径表与规则 ｜ rev: 1 ｜ 更新：2026-12-28
+# 依据：sources/domains.json#bench · sources/product-blueprints/bench.yaml v4（2026-12-15）
+
+schema: "glossary-rules/1"
+slot: "glossary-rules"
+project: "bench-zhiyantai"
+rev: 1
+updated: "2026-12-28"
+stage_status:
+  intake_grounded:
+    label: "入口与请求明确"
+    meaning: "有明确请求/quickstart，入口 kind/access/state 已知"
+  capability_assembled:
+    label: "能力已装配"
+    meaning: "按目录登记的 packs / skills / MCP / abilities 装配，不越界扩张"
+  execution_grounded:
+    label: "执行并取证"
+    meaning: "调用登记工具/入口，回填来源与证据状态（含 stale 标注）"
+  artifact_ready:
+    label: "结果可核对"
+    meaning: "产出可核对结果，附来源、边界与未取得项"
+outcome_status:
+  delivered:
+    label: "已交付"
+    meaning: "按目录/蓝图口径交付，带来源与边界；不自动等于线上实测回执"
+  degraded:
+    label: "降级"
+    meaning: "证据 stale、入口受限或部分未取得，必须显式标注"
+  blocked:
+    label: "阻断"
+    meaning: "缺凭据、通道未开或上游不可达，停止外推"
+  out_of_scope:
+    label: "越界"
+    meaning: "超出领域边界或受众不适用，转人工/退回"
+terms:
+  - term: "canonical domain"
+    definition: "`bench`（基准（知验台 / bench） · 识律 Lex / lex），以 sources/domains.json 快照为准"
+  - term: "领域口径"
+    definition: "目录口径（tagline/intro/outcomes/boundaries） + 产品蓝图（sources/product-blueprints/bench.yaml v4）；两者冲突时在 08 风险台账如实登记"
+  - term: "入口与面（faces）"
+    definition: "入口 知验台（web）；目录 faces 1 个：web"
+  - term: "能力面（included）"
+    definition: "packs 1 / skills 0 / MCP 1 / tools 0；以目录登记为准"
+  - term: "证据（solves）"
+    definition: "目录 solves 3 条，其中 stale 0 条；stale 不得写成本机实测/最新"
+  - term: "demo"
+    definition: "目录 demo.prompt/expected 是文档口径，不是本包复跑回执；未复跑不得冒充线上实测"
+  - term: "源快照"
+    definition: "domains.json sha256 4bcb0e709963…（2026-12-26T21:35:20+00:00）+ sources/product-blueprints/bench.yaml sha256 843c35aeb4af…"
+  - term: "边界"
+    definition: "需要登录；没有公开 demo"
+rules:
+  - id: "D-01"
+    title: "单一真源：目录快照 + 产品蓝图 + 06 金样本"
+    rule: "本领域规划与验收以 `sources/domains.json#bench` 与 `sources/product-blueprints/bench.yaml` 冻结快照为真源；快照时间 2026-12-26T21:35:20+00:00。文档/线上/蓝图冲突时不得静默择一，必须在 08 风险台账登记。"
+    source: "sources/domains.json#bench · sources/product-blueprints/bench.yaml · 06-golden-samples/source-index.json"
+  - id: "D-02"
+    title: "领域边界红线"
+    rule: "不得越过以下边界承诺或交付：需要登录；没有公开 demo；能力边界以实际返回与凭据为准；不做数据采集、抓取调度与落库：采集归爬虫平台（site-plaza/capability-domains.json:33-51 的 cra…。越界请求一律走 `out_of_scope` 出口。"
+    source: "sources/domains.json#bench::dossier.boundaries · sources/product-blueprints/bench.yaml::out_of_scope"
+  - id: "D-03"
+    title: "证据新鲜度如实标注"
+    rule: "目录 solves 中 stale 0 条：目录未标 stale。未在本机重新实测前不得写成「最新实测」或「已验证」；引用时必须保留 stale/日期口径。"
+    source: "sources/domains.json#bench::solves[].evidence_status"
+  - id: "D-04"
+    title: "未取得/未演示就写未取得，不补造"
+    rule: "目录未给的入口、数字、回执、demo 或工具面一律写「未取得：<原因>」；demo.prompt/expected 只是文档口径，不冒充本机回执；不编造线上状态。"
+    source: "sources/domains.json#bench::demo · 06-golden-samples/README.md"
+  - id: "D-05"
+    title: "入口、凭据与通道限制"
+    rule: "入口 知验台（web），visibility=public，state=clickable，access=auth，externalLinkAllowed=true；state=surface-only 或需凭据时不得宣称可直接线上试用。 缺凭据或通道不可达时走 `blocked`，不得静默成功。"
+    source: "sources/domains.json#bench::visibility,state,access,entry,externalLinkAllowed"
+  - id: "D-06"
+    title: "受众与用途边界"
+    rule: "适合：评测与研究者；需要该领域结果而非通用聊天的人。不适合：只需要通用聊天的人；要求平台替代专业判断的人。 不替代领域专业判断（以边界第一条为准）。"
+    source: "sources/domains.json#bench::dossier.audience · 05 terms"
+  - id: "D-07"
+    title: "改源纪律：改文本真源 → 升 rev → 重渲染"
+    rule: "改内容只能改 01–08 文本/结构化源；槽位 rev+1 且 revHistory 登记，然后 `render-views.mjs` → `check-pack.mjs` → `build-review.mjs`。禁止手改 PNG/HTML/评审页当作改内容。"
+    source: "index.yaml · check-pack.mjs · render-views.mjs"
+  - id: "D-08"
+    title: "规划素材包不等同线上实时状态"
+    rule: "本包是规划、验收与人机对齐材料；线上状态以源服务与真实回执为准。任何对外/对 agent 引用须带快照日期与 sha256 前 12 位，并复跑 `extract_domain_sources.py --check`。"
+    source: "sources/domain-registry.yaml · 07-acceptance-rubric.yaml G1"
+data_sources:
+  - path: "sources/domains.json#bench"
+    role: "领域目录条目（真实快照）"
+  - path: "sources/product-blueprints/bench.yaml"
+    role: "产品蓝图快照 v4（真实拷贝）"
+  - path: "packs/bench-zhiyantai/06-golden-samples/domain-entry.json"
+    role: "领域条目原样拷贝（金样本）"
+  - path: "packs/bench-zhiyantai/06-golden-samples/product-blueprint.yaml"
+    role: "蓝图原文拷贝（金样本）"
+commands:
+  - "python3 tools/extract_domain_sources.py --check"
+  - "python3 packs/bench-zhiyantai/06-golden-samples/verify-golden.py"
+  - "node render-views.mjs packs/bench-zhiyantai"
+  - "node check-pack.mjs packs/bench-zhiyantai"
+  - "node check-workspace.mjs"

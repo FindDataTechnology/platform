@@ -1,0 +1,25 @@
+{
+  "schema": "tide-mode-eval-profile/1",
+  "mode": "ddd",
+  "taskClasses": {
+    "implementation": 0.65,
+    "spec-contract": 0.7,
+    "large-cross-cutting": 0.85,
+    "exploration": 0.5,
+    "unknown": 0.45
+  },
+  "slo": {
+    "verifiedCompletionRate": 0.8,
+    "firstPassRate": 0.55,
+    "maxHumanInterventionRate": 0.2,
+    "maxConflictRate": 0.12
+  },
+  "strengths": [
+    "领域边界建模",
+    "持续领域工作流"
+  ],
+  "knownFailureModes": [
+    "小任务过重",
+    "领域边界不清晰时误判"
+  ]
+}

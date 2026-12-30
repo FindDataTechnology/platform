@@ -1,0 +1,277 @@
+{
+  "schema": "rbac-domains/v1",
+  "updated": "2026-12-26",
+  "note": "领域解决方案 RBAC 覆盖注册表：17 个产品域 + 13 个能力域逐一登记处理方式。http-api 域必须绑定至少一个 rbac/services/*.json 清单；mcp-surface / platform-host / no-api 必须写明入口与理由，不能静默缺失。",
+  "domains": [
+    {
+      "id": "serious-text",
+      "title": "严肃文本（识律 / 时论）",
+      "status": "http-api",
+      "services": ["lex", "shilun"],
+      "surfaces": [
+        { "kind": "mcp", "name": "fd-legal-search-mcp", "note": "法律检索工具面走 MCP RBAC 统一裁决" }
+      ]
+    },
+    {
+      "id": "law-workbench",
+      "title": "知验台（法律事项工作台）",
+      "status": "http-api",
+      "services": ["zhiyantai"],
+      "surfaces": [
+        { "kind": "web", "name": "lawbench.finddatatech.cloud/workspace", "note": "事项工作区、审查表、引证核验、导出与行业包/合规模块/技能模板页面；REST 清单 rbac/services/zhiyantai.json（enforce）" }
+      ]
+    },
+    {
+      "id": "data-ontology",
+      "title": "数据本体",
+      "status": "mcp-surface",
+      "services": [],
+      "surfaces": [
+        { "kind": "mcp", "name": "fd-legal-kg / lawbench", "note": "本体与评测为 MCP/库能力，本地无独立 HTTP 业务 API；工具面归 MCP RBAC" }
+      ]
+    },
+    {
+      "id": "serious-social",
+      "title": "严肃社交",
+      "status": "platform-host",
+      "services": [],
+      "surfaces": [
+        { "kind": "host", "name": "zhiyu + 平台通信内核", "note": "协作/交流面复用平台级 agent 通信内核，不另起业务 API；宿主写路由由平台 RBAC 中间件覆盖" }
+      ]
+    },
+    {
+      "id": "bench",
+      "title": "评测 Bench",
+      "status": "mcp-surface",
+      "services": [],
+      "surfaces": [
+        { "kind": "mcp", "name": "lawbench / bench-ops-mcp", "note": "评测工具面走 MCP RBAC；无独立 REST 业务 API" }
+      ]
+    },
+    {
+      "id": "investment-research",
+      "title": "投研",
+      "status": "http-api",
+      "services": ["research"],
+      "surfaces": [
+        { "kind": "mcp", "name": "fd-daas-mcp", "note": "取数工具面走 MCP RBAC；research 清单覆盖数据/告警/看板 REST" }
+      ]
+    },
+    {
+      "id": "securities-trading",
+      "title": "证券交易",
+      "status": "http-api",
+      "services": ["paper-trading"],
+      "surfaces": [
+        { "kind": "mcp", "name": "fd-quant", "note": "量化工具面走 MCP RBAC；模拟交易 REST 由 paper-trading 清单覆盖" }
+      ]
+    },
+    {
+      "id": "gov-politics",
+      "title": "政务 / 政治认知",
+      "status": "http-api",
+      "services": ["zhengxin", "zhesi"],
+      "surfaces": [
+        { "kind": "mcp", "name": "fd-info", "note": "信息检索工具面走 MCP RBAC" }
+      ]
+    },
+    {
+      "id": "marketing",
+      "title": "营销",
+      "status": "mcp-surface",
+      "services": [],
+      "surfaces": [
+        { "kind": "mcp", "name": "fd-open-data-mcp", "note": "市场公开数据取数面走 MCP RBAC，无独立营销 REST API" }
+      ]
+    },
+    {
+      "id": "education",
+      "title": "教育（启材）",
+      "status": "http-api",
+      "services": ["edu-lti"],
+      "surfaces": [
+        { "kind": "web", "name": "启材 Web / LTI", "note": "LTI 接入面已建服务清单；其余为前端/MCP 装配面" }
+      ]
+    },
+    {
+      "id": "facet",
+      "title": "Facet 工作面",
+      "status": "platform-host",
+      "services": [],
+      "surfaces": [
+        { "kind": "host", "name": "paas-tide facet", "note": "RBAC 裁决点宿主；自身写路由经 rbacMiddleware / rbac-wire 接入，capsule 内业务路由按接入清单逐步补齐" }
+      ]
+    },
+    {
+      "id": "commitment-market",
+      "title": "承诺市场",
+      "status": "no-api",
+      "services": [],
+      "surfaces": [
+        { "kind": "none", "name": "fd-commitment-registry", "note": "本地仓只有数据模型/CLI，无独立 HTTP 路由；未来起 API 时须先补服务清单" }
+      ]
+    },
+    {
+      "id": "video-creation",
+      "title": "视频创作（剧创）",
+      "status": "http-api",
+      "services": ["juchuang"],
+      "surfaces": [
+        { "kind": "mcp", "name": "video-generation", "note": "生成工具面走 MCP RBAC；剧创业务 REST 由 juchuang 清单覆盖" }
+      ]
+    },
+    {
+      "id": "wanxing",
+      "title": "万兴",
+      "status": "http-api",
+      "services": ["wanxing"],
+      "surfaces": [
+        { "kind": "web", "name": "wanxing-facade", "note": "Facade REST 全量路由已入清单" }
+      ]
+    },
+    {
+      "id": "yizuo-platform",
+      "title": "壹座平台",
+      "status": "platform-host",
+      "services": [],
+      "surfaces": [
+        { "kind": "host", "name": "paas-tide platform server", "note": "平台宿主面；统一裁决点在 facet /api/rbac，宿主写路由经 RBAC 中间件，独立服务须接入服务清单" }
+      ]
+    },
+    {
+      "id": "erp",
+      "title": "ERP（供应链 / 农业 / 餐饮 / 酒店）",
+      "status": "http-api",
+      "services": ["erp", "agriculture", "restaurant", "hotel"],
+      "surfaces": [
+        { "kind": "mcp", "name": "fd-erp-ledger-mcp", "note": "账本工具面走 MCP RBAC；四个行业 API 各有独立清单与角色模板" }
+      ]
+    },
+    {
+      "id": "ecommerce",
+      "title": "电商",
+      "status": "http-api",
+      "services": ["ecommerce", "shop-directory"],
+      "surfaces": [
+        { "kind": "web", "name": "storefront + shop directory", "note": "店面交易与商城目录 REST 全量入清单" }
+      ]
+    },
+    {
+      "id": "data-intelligence",
+      "title": "数据获取与分析",
+      "status": "http-api",
+      "services": ["wire"],
+      "surfaces": [
+        { "kind": "mcp", "name": "fd-open-data-mcp", "note": "取数 MCP 工具面走 MCP RBAC；数线 Wire 平台 REST 由 wire 清单覆盖" }
+      ]
+    },
+    {
+      "id": "crawl-platform",
+      "title": "采集平台",
+      "status": "http-api",
+      "services": ["open-data-control"],
+      "surfaces": [
+        { "kind": "mcp", "name": "fd-open-data-mcp", "note": "采集工具面走 MCP RBAC；scope 与 edge 控制面 REST 由 open-data-control 清单覆盖" }
+      ]
+    },
+    {
+      "id": "legal-text",
+      "title": "法律文本",
+      "status": "http-api",
+      "services": ["lex", "shilun"],
+      "surfaces": [
+        { "kind": "mcp", "name": "fd-legal-search-mcp", "note": "检索工具面走 MCP RBAC" }
+      ]
+    },
+    {
+      "id": "document-processing",
+      "title": "文档处理 / 知库",
+      "status": "http-api",
+      "services": ["knowledge"],
+      "surfaces": [
+        { "kind": "web", "name": "fd-knowledge HTTP API", "note": "知库文档页、检索、审核与发布 REST 全量入清单" }
+      ]
+    },
+    {
+      "id": "video-generation",
+      "title": "视频生成",
+      "status": "http-api",
+      "services": ["juchuang", "wanxing"],
+      "surfaces": [
+        { "kind": "mcp", "name": "video-generation", "note": "生成工具面走 MCP RBAC" }
+      ]
+    },
+    {
+      "id": "coding-workspace",
+      "title": "Coding 工作区",
+      "status": "http-api",
+      "services": ["acp-chat"],
+      "surfaces": [
+        { "kind": "web", "name": "facet #/chat ACP 工作区", "note": "40 条业务路由已全量入清单，24 条写路由经 rbac-wire 显式动作映射" }
+      ]
+    },
+    {
+      "id": "zhiyu-communication",
+      "title": "智语沟通",
+      "status": "platform-host",
+      "services": [],
+      "surfaces": [
+        { "kind": "host", "name": "agent 通信内核", "note": "平台级统一交流机制由宿主 RBAC 覆盖；不单列业务 API" }
+      ]
+    },
+    {
+      "id": "yongyi-memory",
+      "title": "用忆记忆",
+      "status": "mcp-surface",
+      "services": [],
+      "surfaces": [
+        { "kind": "mcp", "name": "fd-memory MCP", "note": "记忆读写全部走 MCP RBAC 工具面，无独立 REST 业务 API" }
+      ]
+    },
+    {
+      "id": "service-desk",
+      "title": "服务台",
+      "status": "no-api",
+      "services": [],
+      "surfaces": [
+        { "kind": "none", "name": "service desk plans", "note": "本地尚无独立 HTTP 服务仓；建 API 前须先完成服务清单与合规扫描" }
+      ]
+    },
+    {
+      "id": "wanxing-runtime",
+      "title": "万兴运行时",
+      "status": "http-api",
+      "services": ["wanxing"],
+      "surfaces": [
+        { "kind": "web", "name": "wanxing-facade runtime routes", "note": "集群/设备/任务/发布等运行时 REST 已全量入清单" }
+      ]
+    },
+    {
+      "id": "yizuo-cluster",
+      "title": "壹座集群",
+      "status": "platform-host",
+      "services": [],
+      "surfaces": [
+        { "kind": "host", "name": "deploy substrate", "note": "部署/集群管理面走平台宿主与基础设施，不在领域 API 清单范围；新增对外 API 须补清单" }
+      ]
+    },
+    {
+      "id": "artifact-studio",
+      "title": "产物工坊",
+      "status": "http-api",
+      "services": ["file-service"],
+      "surfaces": [
+        { "kind": "web", "name": "fd-file-service", "note": "文件上传/确认/下载/回收站/配额 REST 入清单；产物生成工具面走 MCP RBAC" }
+      ]
+    },
+    {
+      "id": "tide-orchestration",
+      "title": "Tide 编排",
+      "status": "platform-host",
+      "services": [],
+      "surfaces": [
+        { "kind": "host", "name": "paas-tide Tide work 内核", "note": "Tide 调度面在平台宿主内，统一裁决点已接入 facet RBAC；对独立服务的操作须经服务清单" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "_meta": {
+    "story": "us-bench-domain-units",
+    "captured_at": "2026-12-27T18:56:28.140Z",
+    "endpoint": "https://mcp.finddatatech.cloud/zhiyantai/mcp",
+    "tool": "domain_units",
+    "arguments": {
+      "domain": "data-ontology",
+      "kind": "entity"
+    },
+    "note": "实读 receipts（2026-12-28）：知验台 MCP 真取，原样保存，供纯函数与 MCP 客户端测试做真实形状夹具。"
+  },
+  "rows": [
+    {
+      "external_key": "securities_industry_monitor",
+      "kind": "entity",
+      "tier": "silver",
+      "preview": "实体声明：证券业线监控快照（数据集 securities_industry_monitor，49 行 12 列；业务名直译自数据集键 securities_industry_monitor / 显示名「证券业线 · 监控快照（ROE/业绩预告/数据新鲜度）」）；主键 (code, metric, period)；显示列 code, name, metric, period。主键依据：盘账员对 (c",
+      "updated_at": "2026-11-21T04:06:44.222070+00:00"
+    },
+    {
+      "external_key": "securities_company_financials",
+      "kind": "entity",
+      "tier": "silver",
+      "preview": "实体声明：证券业线企业财务细分数据（数据集 securities_company_financials，90 行 12 列）；主键 (code,item,period)（聚合验证 90/90 唯一）；显示列 name,label；来源列 code/item/name/label/period/value/unit/status/source/layer/note",
+      "updated_at": "2026-11-21T04:06:12.003238+00:00"
+    }
+  ]
+}

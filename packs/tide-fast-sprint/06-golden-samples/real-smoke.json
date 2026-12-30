@@ -1,0 +1,93 @@
+{
+  "schema": "facet-sprint/1",
+  "sprintId": "real-smoke",
+  "repoRoot": "/tmp/facet-sprint-real-repo",
+  "baseSha": "9ca2cde94ecfa76a21e826bbfcbadf7e8ef621ed",
+  "createdAt": 1798376422801,
+  "updatedAt": 1798376465372,
+  "status": "integrated",
+  "capacity": 1,
+  "worktreeRoot": "/tmp/facet-sprint-real-store/real-smoke",
+  "filters": {
+    "blueprint": null,
+    "domain": null,
+    "changes": null,
+    "scanBlueprints": true,
+    "scanChanges": false,
+    "limit": 200
+  },
+  "scanStats": {
+    "blueprintsScanned": 1,
+    "activeChangesScanned": 0,
+    "changeGaps": 0,
+    "storyGaps": 1,
+    "total": 1,
+    "skippedExisting": 0,
+    "returned": 1
+  },
+  "stats": {
+    "total": 1,
+    "byStatus": {
+      "integrated": 1
+    }
+  },
+  "packets": [
+    {
+      "id": "pkt-001",
+      "candidateId": "story:demo:us-hello",
+      "title": "补全故事：新增 greet 模块并带单测",
+      "source": "blueprint_story",
+      "blueprint": "demo",
+      "storyId": "us-hello",
+      "changeId": null,
+      "objective": "作为 使用者，我希望 调用 greet(name) 得到 Hello, name!，以便 验证快速迭代闭环。",
+      "evidence": [
+        "product-blueprints/demo.yaml: story us-hello status=ready",
+        "linked changes: (none)",
+        "无活跃/已归档载体 change（acceptance 1 条）",
+        "acceptance: 1 条 Given/When/Then 场景"
+      ],
+      "scope": [
+        "product-blueprints/demo.yaml"
+      ],
+      "acceptance": [
+        {
+          "id": "A1",
+          "given": "输入(name)为世界",
+          "when": "调用 greet(\"世界\")",
+          "expect": "返回 \"Hello, 世界!\" 且 node --test greet.test.mjs 通过"
+        }
+      ],
+      "status": "integrated",
+      "attempts": 1,
+      "sessionId": "facet-acp-my5uw10v-euvkvp",
+      "branch": "sprint/real-smoke/pkt-001",
+      "worktree": "/tmp/facet-sprint-real-store/real-smoke/workbenches/pkt-001",
+      "commitSha": "ead779ce66c165cd69d0124eae548636b342ff38",
+      "changedFiles": [
+        "greet.mjs",
+        "greet.test.mjs"
+      ],
+      "summary": "已为 `us-hello` 完成最小实现，并补上针对验收场景 A1 的单元测试。 改动摘要： - 新增 `greet.mjs`：导出 `greet(name)`，调用后返回 `Hello, ${name}!` - 新增 `greet.test.mjs`：验证调用 `greet(\"世界\")` 时返回 `Hello, 世界!` - 未修改 `product-blueprints/demo.yaml`，也未执行提交、推送、切分支或合并操作 验证命令与结果： - `node --test greet.test.mjs`：通过，1 个测试全部通过 SPRINT_RESULT: DONE",
+      "lastError": null,
+      "resultMarker": "DONE",
+      "startedAt": 1798376422989,
+      "finishedAt": 1798376458727,
+      "integratedAt": 1798376465353
+    }
+  ],
+  "integration": {
+    "branch": "sprint/real-smoke/integration",
+    "worktree": "/tmp/facet-sprint-real-store/real-smoke/workbenches/integration",
+    "verifyCommand": "node --test greet.test.mjs",
+    "head": "99a2901f20352b2be5b0e97b4212291ba5b31848",
+    "updatedAt": 1798376465372,
+    "results": [
+      {
+        "id": "pkt-001",
+        "status": "integrated",
+        "head": "99a2901f20352b2be5b0e97b4212291ba5b31848"
+      }
+    ]
+  }
+}

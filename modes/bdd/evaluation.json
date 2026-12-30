@@ -1,0 +1,25 @@
+{
+  "schema": "tide-mode-eval-profile/1",
+  "mode": "bdd",
+  "taskClasses": {
+    "implementation": 0.7,
+    "spec-contract": 0.75,
+    "documentation": 0.4,
+    "maintenance": 0.65,
+    "unknown": 0.4
+  },
+  "slo": {
+    "verifiedCompletionRate": 0.85,
+    "firstPassRate": 0.65,
+    "maxHumanInterventionRate": 0.15,
+    "maxConflictRate": 0.08
+  },
+  "strengths": [
+    "行为场景驱动",
+    "小步切片"
+  ],
+  "knownFailureModes": [
+    "per-item 串行降低批量吞吐",
+    "场景描述质量依赖输入"
+  ]
+}

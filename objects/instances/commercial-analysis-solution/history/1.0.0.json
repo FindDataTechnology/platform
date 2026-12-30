@@ -1,0 +1,194 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "commercial-analysis-solution",
+  "title": "商业分析能力解决方案（ability-v1 试点）",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.0.0",
+    "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "商业分析解决方案把商业与投研决策拆成 7 个可装配能力原子，覆盖单店经营、行业产业链、宏观周期与上市公司分析；通过岗位档案选择能力集并固定快照供复现。",
+    "capabilities": [
+      {
+        "id": "info-source-dashboard",
+        "summary": "按商业问题列出信息源、指标口径、地区年份、工具、看板指标与缺口清单",
+        "status": "declared",
+        "roles": [
+          "store-advisor",
+          "equity-analyst",
+          "industry-macro-analyst"
+        ]
+      },
+      {
+        "id": "store-business-checkup",
+        "summary": "单店四段式经营体检，覆盖盈亏平衡、毛利率结构与现金流周期口径",
+        "status": "declared",
+        "roles": [
+          "store-advisor"
+        ]
+      },
+      {
+        "id": "business-plan-draft",
+        "summary": "把单店体检与信息源整理成商业计划书草稿，明确未验证假设",
+        "status": "declared",
+        "roles": [
+          "store-advisor"
+        ]
+      },
+      {
+        "id": "macro-cycle-analysis",
+        "summary": "宏观六域与周期传导分析，给出景气位置与传导链判断",
+        "status": "declared",
+        "roles": [
+          "equity-analyst",
+          "industry-macro-analyst"
+        ]
+      },
+      {
+        "id": "industry-chain-analysis",
+        "summary": "行业格局四要素与产业链传导四问，定位上下游与利润分配",
+        "status": "declared",
+        "roles": [
+          "equity-analyst",
+          "industry-macro-analyst"
+        ]
+      },
+      {
+        "id": "corporate-fundamental-analysis",
+        "summary": "上市公司三表、杜邦分解、现金流质量与财务红旗分析",
+        "status": "declared",
+        "roles": [
+          "equity-analyst"
+        ]
+      },
+      {
+        "id": "company-valuation",
+        "summary": "估值分析与本地 DAAS 价格市值通道，受 market.valuation.read 权限门控制",
+        "status": "declared",
+        "roles": [
+          "valuation-analyst"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "store-advisor",
+        "required": [
+          "commercial-analysis:info-source-dashboard",
+          "commercial-analysis:store-business-checkup",
+          "commercial-analysis:business-plan-draft"
+        ],
+        "optional": [],
+        "permissions": [],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 0
+        }
+      },
+      {
+        "role": "equity-analyst",
+        "required": [
+          "commercial-analysis:info-source-dashboard",
+          "commercial-analysis:corporate-fundamental-analysis",
+          "commercial-analysis:macro-cycle-analysis",
+          "commercial-analysis:industry-chain-analysis"
+        ],
+        "optional": [
+          "commercial-analysis:company-valuation"
+        ],
+        "permissions": [
+          "market.valuation.read"
+        ],
+        "budget": {
+          "maxTokens": 8000,
+          "maxOptional": 1
+        }
+      },
+      {
+        "role": "industry-macro-analyst",
+        "required": [
+          "commercial-analysis:info-source-dashboard",
+          "commercial-analysis:macro-cycle-analysis",
+          "commercial-analysis:industry-chain-analysis"
+        ],
+        "optional": [],
+        "permissions": [],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 0
+        }
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "FACET capability catalog 可编目商业分析 manifest：1 pack / declared=7 / derived=0 / skipped=0",
+        "source": "pilots/ability-v1/README.md",
+        "status": "verified"
+      },
+      {
+        "claim": "store-advisor 选 3 项/2900 tokens；industry-macro-analyst 选 3 项/2300 tokens；equity-analyst 未授权时 company-valuation 进 excluded，授权后进 selected（3900/8000 tokens）",
+        "source": "pilots/ability-v1/instances/nanshan-breakfast-store/assembly/",
+        "status": "verified"
+      },
+      {
+        "claim": "早餐店真实租金、客流、竞品、供应商 BOM、证照尚未核实，A1–A9 为演示假设",
+        "source": "pilots/ability-v1/instances/nanshan-breakfast-store/outputs/04-evidence-and-verdict.yaml",
+        "status": "unverified"
+      },
+      {
+        "claim": "三计算器技能与餐饮信号包没有实际安装运行，02 店的数字是按公开公式的演示演算",
+        "source": "pilots/ability-v1/README.md",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "商业计划书专用模板待建",
+      "FACET work store 的 declare → settle → attribute → revisions 闭环未在本次试点跑通",
+      "早餐店真实经营数据与三计算器/餐饮信号包尚未接入"
+    ],
+    "next_steps": [
+      "补商业计划书模板并安装三计算器与餐饮信号包",
+      "迁入 FACET work store 验证快照入账与归因",
+      "把 58 份产品蓝图按 ability／architecture／product-intent 分拣"
+    ]
+  },
+  "refs": [
+    {
+      "id": "manifest",
+      "path": "../../../pilots/ability-v1/packs/commercial-analysis/manifest.json"
+    },
+    {
+      "id": "profile",
+      "path": "../../../pilots/ability-v1/capability-profiles/commercial-analysis.yaml"
+    },
+    {
+      "id": "instance",
+      "path": "../../../pilots/ability-v1/instances/nanshan-breakfast-store/instance.yaml"
+    },
+    {
+      "id": "assembly",
+      "path": "../../../pilots/ability-v1/instances/nanshan-breakfast-store/assembly"
+    },
+    {
+      "id": "verdict",
+      "path": "../../../pilots/ability-v1/instances/nanshan-breakfast-store/outputs/04-evidence-and-verdict.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 ability-v1 试点事实初始化：7 个能力原子 + 3 个岗位档案 + 证据与缺口"
+    }
+  ]
+}

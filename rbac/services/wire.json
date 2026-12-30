@@ -1,0 +1,3011 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "wire",
+  "title": "数线 Wire 数据平台 API",
+  "description": "数线数据集、实体、数据面、市场、管线、质量、溯源、订阅与权限管理 API 全量路由。",
+  "domain": "data-intelligence",
+  "kind": "external",
+  "owner": "data-intelligence",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "wire"
+  },
+  "upstream": {
+    "baseUrlEnv": "WIRE_API_URL",
+    "repo": "fd-wire"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-wire",
+    "files": [
+      "api/fd_wire_api/admin/routes.py",
+      "api/fd_wire_api/ai/routes.py",
+      "api/fd_wire_api/alerts/routes.py",
+      "api/fd_wire_api/app.py",
+      "api/fd_wire_api/artifacts/routes.py",
+      "api/fd_wire_api/assets/routes.py",
+      "api/fd_wire_api/bench_pull/routes.py",
+      "api/fd_wire_api/billing/routes.py",
+      "api/fd_wire_api/catalog/routes.py",
+      "api/fd_wire_api/cell_provision/routes.py",
+      "api/fd_wire_api/console/preferences.py",
+      "api/fd_wire_api/console/routes.py",
+      "api/fd_wire_api/console/team.py",
+      "api/fd_wire_api/contact/routes.py",
+      "api/fd_wire_api/data_plane/data_routes.py",
+      "api/fd_wire_api/data_plane/routes.py",
+      "api/fd_wire_api/datasets/connector_routes.py",
+      "api/fd_wire_api/datasets/routes.py",
+      "api/fd_wire_api/demands/admin_routes.py",
+      "api/fd_wire_api/demands/pipeline_routes.py",
+      "api/fd_wire_api/demands/routes.py",
+      "api/fd_wire_api/domain_actions/routes.py",
+      "api/fd_wire_api/downloads/routes.py",
+      "api/fd_wire_api/entities/internal.py",
+      "api/fd_wire_api/entities/routes.py",
+      "api/fd_wire_api/market/artifact_routes.py",
+      "api/fd_wire_api/market/routes.py",
+      "api/fd_wire_api/market/showcase_routes.py",
+      "api/fd_wire_api/materialization/routes.py",
+      "api/fd_wire_api/metering/routes.py",
+      "api/fd_wire_api/packs/routes.py",
+      "api/fd_wire_api/pipeline/routes.py",
+      "api/fd_wire_api/pipelines/routes.py",
+      "api/fd_wire_api/provenance/routes.py",
+      "api/fd_wire_api/quality/routes.py",
+      "api/fd_wire_api/routes/example.py",
+      "api/fd_wire_api/schedules/routes.py",
+      "api/fd_wire_api/share/routes.py",
+      "api/fd_wire_api/subjects/routes.py",
+      "api/fd_wire_api/workbench.py",
+      "api/fd_wire_api/xingyan/routes.py"
+    ],
+    "framework": "fastapi",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/api/version",
+      "/.well-known/*",
+      "/metrics",
+      "/openapi.json",
+      "/docs",
+      "/redoc"
+    ]
+  },
+  "actions": [
+    {
+      "name": "get-internal-admin-plans",
+      "title": "GET /internal/admin/plans",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/admin/plans"
+    },
+    {
+      "name": "post-internal-admin-plans",
+      "title": "POST /internal/admin/plans",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/admin/plans"
+    },
+    {
+      "name": "get-internal-admin-customers",
+      "title": "GET /internal/admin/customers",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/admin/customers"
+    },
+    {
+      "name": "post-internal-admin-customers",
+      "title": "POST /internal/admin/customers",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/admin/customers"
+    },
+    {
+      "name": "patch-internal-admin-customers-2adf69",
+      "title": "PATCH /internal/admin/customers/{customer_id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/internal/admin/customers/{customer_id}"
+    },
+    {
+      "name": "get-internal-admin-customers-c-8466e7",
+      "title": "GET /internal/admin/customers/{customer_id}/usage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/admin/customers/{customer_id}/usage"
+    },
+    {
+      "name": "get-internal-admin-ledger",
+      "title": "GET /internal/admin/ledger",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/admin/ledger"
+    },
+    {
+      "name": "get-internal-admin-demands",
+      "title": "GET /internal/admin/demands",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/admin/demands"
+    },
+    {
+      "name": "post-internal-admin-demands-de-c12b33",
+      "title": "POST /internal/admin/demands/{demand_id}/transition",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/admin/demands/{demand_id}/transition"
+    },
+    {
+      "name": "post-internal-admin-demands-de-f01340",
+      "title": "POST /internal/admin/demands/{demand_id}/scope-retry",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/admin/demands/{demand_id}/scope-retry"
+    },
+    {
+      "name": "post-internal-admin-demands-de-4bd7c6",
+      "title": "POST /internal/admin/demands/{demand_id}/workorder",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/admin/demands/{demand_id}/workorder"
+    },
+    {
+      "name": "post-internal-admin-demands-de-19bc8f",
+      "title": "POST /internal/admin/demands/{demand_id}/wanxing-dispatch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/admin/demands/{demand_id}/wanxing-dispatch"
+    },
+    {
+      "name": "get-internal-admin-catalog-pending",
+      "title": "GET /internal/admin/catalog/pending",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/admin/catalog/pending"
+    },
+    {
+      "name": "post-internal-admin-catalog-in-bce633",
+      "title": "POST /internal/admin/catalog/{indicator_id}/verify-note",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/admin/catalog/{indicator_id}/verify-note"
+    },
+    {
+      "name": "get-internal-admin-catalog-ind-fbff73",
+      "title": "GET /internal/admin/catalog/{indicator_id}/notes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/admin/catalog/{indicator_id}/notes"
+    },
+    {
+      "name": "get-internal-admin-usage-overview",
+      "title": "GET /internal/admin/usage/overview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/admin/usage/overview"
+    },
+    {
+      "name": "get-internal-admin-contact-messages",
+      "title": "GET /internal/admin/contact-messages",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/admin/contact-messages"
+    },
+    {
+      "name": "patch-internal-admin-contact-m-dd9afa",
+      "title": "PATCH /internal/admin/contact-messages/{message_id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/internal/admin/contact-messages/{message_id}"
+    },
+    {
+      "name": "get-internal-admin-cell-provis-f7ace9",
+      "title": "GET /internal/admin/cell-provision-requests",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/admin/cell-provision-requests"
+    },
+    {
+      "name": "post-api-v1-ai-conversations",
+      "title": "POST /api/v1/ai/conversations",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ai/conversations"
+    },
+    {
+      "name": "get-api-v1-ai-conversations",
+      "title": "GET /api/v1/ai/conversations",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ai/conversations"
+    },
+    {
+      "name": "get-api-v1-ai-conversations-co-acd952",
+      "title": "GET /api/v1/ai/conversations/{conversation_id}/messages",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ai/conversations/{conversation_id}/messages"
+    },
+    {
+      "name": "post-api-v1-ai-conversations-c-ef43ad",
+      "title": "POST /api/v1/ai/conversations/{conversation_id}/messages",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ai/conversations/{conversation_id}/messages"
+    },
+    {
+      "name": "post-api-v1-ai-conversations-c-a0c61f",
+      "title": "POST /api/v1/ai/conversations/{conversation_id}/messages/stream",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ai/conversations/{conversation_id}/messages/stream"
+    },
+    {
+      "name": "get-api-v1-ai-conversations-co-64e494",
+      "title": "GET /api/v1/ai/conversations/{conversation_id}/artifacts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ai/conversations/{conversation_id}/artifacts"
+    },
+    {
+      "name": "post-api-v1-ai-answer",
+      "title": "POST /api/v1/ai/answer",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ai/answer"
+    },
+    {
+      "name": "post-api-v1-ai-actions-propose",
+      "title": "POST /api/v1/ai/actions/propose",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ai/actions/propose"
+    },
+    {
+      "name": "post-api-v1-ai-actions-proposa-3d6cbd",
+      "title": "POST /api/v1/ai/actions/{proposal_id}/approve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ai/actions/{proposal_id}/approve"
+    },
+    {
+      "name": "post-api-v1-ai-actions-proposa-24d37c",
+      "title": "POST /api/v1/ai/actions/{proposal_id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ai/actions/{proposal_id}/reject"
+    },
+    {
+      "name": "get-api-v1-ai-actions-proposal-id",
+      "title": "GET /api/v1/ai/actions/{proposal_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ai/actions/{proposal_id}"
+    },
+    {
+      "name": "get-api-v1-ai-actions",
+      "title": "GET /api/v1/ai/actions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ai/actions"
+    },
+    {
+      "name": "get-api-v1-alerts-states",
+      "title": "GET /api/v1/alerts/states",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/alerts/states"
+    },
+    {
+      "name": "get-api-v1-alerts-events",
+      "title": "GET /api/v1/alerts/events",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/alerts/events"
+    },
+    {
+      "name": "post-api-v1-artifacts-artifact-e1b198",
+      "title": "POST /api/v1/artifacts/{artifact_id}/alert/test",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{artifact_id}/alert/test"
+    },
+    {
+      "name": "get-readyz",
+      "title": "GET /readyz",
+      "kind": "read",
+      "method": "GET",
+      "path": "/readyz"
+    },
+    {
+      "name": "get-api-v1-artifacts",
+      "title": "GET /api/v1/artifacts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/artifacts"
+    },
+    {
+      "name": "get-api-v1-artifacts-artifact-id",
+      "title": "GET /api/v1/artifacts/{artifact_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{artifact_id}"
+    },
+    {
+      "name": "get-api-v1-artifacts-artifact-774d06",
+      "title": "GET /api/v1/artifacts/{artifact_id}/evidence",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{artifact_id}/evidence"
+    },
+    {
+      "name": "put-api-v1-artifacts-artifact-id",
+      "title": "PUT /api/v1/artifacts/{artifact_id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/artifacts/{artifact_id}"
+    },
+    {
+      "name": "get-api-v1-artifacts-artifact-293b3a",
+      "title": "GET /api/v1/artifacts/{artifact_id}/versions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{artifact_id}/versions"
+    },
+    {
+      "name": "get-api-v1-artifacts-artifact-84f89a",
+      "title": "GET /api/v1/artifacts/{artifact_id}/versions/{version}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{artifact_id}/versions/{version}"
+    },
+    {
+      "name": "post-api-v1-artifacts-artifact-d401fe",
+      "title": "POST /api/v1/artifacts/{artifact_id}/publish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{artifact_id}/publish"
+    },
+    {
+      "name": "post-api-v1-artifacts-artifact-cf8ff2",
+      "title": "POST /api/v1/artifacts/{artifact_id}/republish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{artifact_id}/republish"
+    },
+    {
+      "name": "post-api-v1-artifacts-artifact-e110d9",
+      "title": "POST /api/v1/artifacts/{artifact_id}/archive",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{artifact_id}/archive"
+    },
+    {
+      "name": "post-api-v1-artifacts-artifact-2adb8f",
+      "title": "POST /api/v1/artifacts/{artifact_id}/restore",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{artifact_id}/restore"
+    },
+    {
+      "name": "post-api-v1-artifacts",
+      "title": "POST /api/v1/artifacts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts"
+    },
+    {
+      "name": "post-api-v1-artifacts-from-draft",
+      "title": "POST /api/v1/artifacts/from-draft",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/from-draft"
+    },
+    {
+      "name": "post-api-v1-artifacts-artifact-88c6ca",
+      "title": "POST /api/v1/artifacts/{artifact_id}/refresh",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{artifact_id}/refresh"
+    },
+    {
+      "name": "post-api-v1-artifacts-query-preview",
+      "title": "POST /api/v1/artifacts/query-preview",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/query-preview"
+    },
+    {
+      "name": "post-api-v1-artifacts-artifact-874df4",
+      "title": "POST /api/v1/artifacts/{artifact_id}/record-view/preview",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{artifact_id}/record-view/preview"
+    },
+    {
+      "name": "get-api-v1-artifacts-artifact-id-draft",
+      "title": "GET /api/v1/artifacts/{artifact_id}/draft",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{artifact_id}/draft"
+    },
+    {
+      "name": "put-api-v1-artifacts-artifact-id-draft",
+      "title": "PUT /api/v1/artifacts/{artifact_id}/draft",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/artifacts/{artifact_id}/draft"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-969ee7",
+      "title": "GET /api/v1/datasets/{dataset_id}/asset-meta",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/asset-meta"
+    },
+    {
+      "name": "patch-api-v1-datasets-dataset-0a8987",
+      "title": "PATCH /api/v1/datasets/{dataset_id}/asset-meta",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/v1/datasets/{dataset_id}/asset-meta"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-9e3a77",
+      "title": "GET /api/v1/datasets/{dataset_id}/asset-meta/events",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/asset-meta/events"
+    },
+    {
+      "name": "get-api-v1-assets",
+      "title": "GET /api/v1/assets",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/assets"
+    },
+    {
+      "name": "get-api-v1-internal-bench-onto-b4aa37",
+      "title": "GET /api/v1/internal/bench-ontology/domains",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/internal/bench-ontology/domains"
+    },
+    {
+      "name": "get-api-v1-internal-bench-onto-d24b6f",
+      "title": "GET /api/v1/internal/bench-ontology/{domain_key}/versions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/internal/bench-ontology/{domain_key}/versions"
+    },
+    {
+      "name": "get-api-v1-internal-bench-onto-5a4260",
+      "title": "GET /api/v1/internal/bench-ontology/{domain_key}/entities",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/internal/bench-ontology/{domain_key}/entities"
+    },
+    {
+      "name": "get-api-v1-internal-bench-onto-276e14",
+      "title": "GET /api/v1/internal/bench-ontology/{domain_key}/relationships",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/internal/bench-ontology/{domain_key}/relationships"
+    },
+    {
+      "name": "post-api-v1-internal-bench-ont-4f69f8",
+      "title": "POST /api/v1/internal/bench-ontology/{domain_key}/pull",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/internal/bench-ontology/{domain_key}/pull"
+    },
+    {
+      "name": "get-api-v1-plans",
+      "title": "GET /api/v1/plans",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/plans"
+    },
+    {
+      "name": "get-internal-quota-caller",
+      "title": "GET /internal/quota/{caller}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/quota/{caller}"
+    },
+    {
+      "name": "get-api-v1-catalog-indicators",
+      "title": "GET /api/v1/catalog/indicators",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/catalog/indicators"
+    },
+    {
+      "name": "get-api-v1-catalog-stats",
+      "title": "GET /api/v1/catalog/stats",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/catalog/stats"
+    },
+    {
+      "name": "get-api-v1-catalog-indicators-1188ca",
+      "title": "GET /api/v1/catalog/indicators/{indicator_ref}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/catalog/indicators/{indicator_ref}"
+    },
+    {
+      "name": "post-internal-catalog-sync",
+      "title": "POST /internal/catalog/sync",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/catalog/sync"
+    },
+    {
+      "name": "post-internal-cell-provision-next",
+      "title": "POST /internal/cell-provision/next",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/cell-provision/next"
+    },
+    {
+      "name": "post-internal-cell-provision-r-86f9bb",
+      "title": "POST /internal/cell-provision/{request_id}/result",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/cell-provision/{request_id}/result"
+    },
+    {
+      "name": "get-api-console-me-preferences",
+      "title": "GET /api/console/me/preferences",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/me/preferences"
+    },
+    {
+      "name": "put-api-console-me-preferences",
+      "title": "PUT /api/console/me/preferences",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/console/me/preferences"
+    },
+    {
+      "name": "get-api-console-auth-config",
+      "title": "GET /api/console/auth/config",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/auth/config"
+    },
+    {
+      "name": "post-api-console-session",
+      "title": "POST /api/console/session",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/console/session"
+    },
+    {
+      "name": "get-api-console-usage",
+      "title": "GET /api/console/usage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/usage"
+    },
+    {
+      "name": "get-api-console-teams",
+      "title": "GET /api/console/teams",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/teams"
+    },
+    {
+      "name": "post-api-console-team-switch",
+      "title": "POST /api/console/team/switch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/console/team/switch"
+    },
+    {
+      "name": "get-api-console-team",
+      "title": "GET /api/console/team",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/team"
+    },
+    {
+      "name": "post-api-console-team-invites",
+      "title": "POST /api/console/team/invites",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/console/team/invites"
+    },
+    {
+      "name": "delete-api-console-team-invite-9db733",
+      "title": "DELETE /api/console/team/invites/{invite_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/console/team/invites/{invite_id}"
+    },
+    {
+      "name": "patch-api-console-team-members-sub",
+      "title": "PATCH /api/console/team/members/{sub}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/console/team/members/{sub}"
+    },
+    {
+      "name": "delete-api-console-team-members-sub",
+      "title": "DELETE /api/console/team/members/{sub}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/console/team/members/{sub}"
+    },
+    {
+      "name": "post-api-v1-contact",
+      "title": "POST /api/v1/contact",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/contact"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-id-query",
+      "title": "POST /api/v1/datasets/{dataset_id}/query",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/query"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-4ad207",
+      "title": "POST /api/v1/datasets/{dataset_id}/aggregate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/aggregate"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-3f3040",
+      "title": "POST /api/v1/datasets/{dataset_id}/rows:batchWrite",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/rows:batchWrite"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-id-columns",
+      "title": "POST /api/v1/datasets/{dataset_id}/columns",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/columns"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-id-derive",
+      "title": "POST /api/v1/datasets/{dataset_id}/derive",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/derive"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-id-join",
+      "title": "POST /api/v1/datasets/{dataset_id}/join",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/join"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-id-filter",
+      "title": "POST /api/v1/datasets/{dataset_id}/filter",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/filter"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-id-project",
+      "title": "POST /api/v1/datasets/{dataset_id}/project",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/project"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-19090b",
+      "title": "POST /api/v1/datasets/{dataset_id}/aggregate/derive",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/aggregate/derive"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-id-union",
+      "title": "POST /api/v1/datasets/{dataset_id}/union",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/union"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-id-window",
+      "title": "POST /api/v1/datasets/{dataset_id}/window",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/window"
+    },
+    {
+      "name": "post-api-v1-data-datasets-data-379116",
+      "title": "POST /api/v1/data/datasets/{dataset_id}/window",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/data/datasets/{dataset_id}/window"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-83db1d",
+      "title": "POST /api/v1/datasets/{dataset_id}/sql/preview",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/sql/preview"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-id-sql",
+      "title": "POST /api/v1/datasets/{dataset_id}/sql",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/sql"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-id-refresh",
+      "title": "POST /api/v1/datasets/{dataset_id}/refresh",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/refresh"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-lineage",
+      "title": "GET /api/v1/datasets/{dataset_id}/lineage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/lineage"
+    },
+    {
+      "name": "put-api-v1-datasets-dataset-id-schedule",
+      "title": "PUT /api/v1/datasets/{dataset_id}/schedule",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/datasets/{dataset_id}/schedule"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-schedule",
+      "title": "GET /api/v1/datasets/{dataset_id}/schedule",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/schedule"
+    },
+    {
+      "name": "delete-api-v1-datasets-dataset-c2daba",
+      "title": "DELETE /api/v1/datasets/{dataset_id}/schedule",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/datasets/{dataset_id}/schedule"
+    },
+    {
+      "name": "get-api-v1-data-plane-keys",
+      "title": "GET /api/v1/data-plane-keys",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/data-plane-keys"
+    },
+    {
+      "name": "post-api-v1-data-plane-keys",
+      "title": "POST /api/v1/data-plane-keys",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/data-plane-keys"
+    },
+    {
+      "name": "delete-api-v1-data-plane-keys-key-id",
+      "title": "DELETE /api/v1/data-plane-keys/{key_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/data-plane-keys/{key_id}"
+    },
+    {
+      "name": "get-api-v1-platform-indicators-pathpath",
+      "title": "GET /api/v1/platform-indicators/{path:path}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/platform-indicators/{path:path}"
+    },
+    {
+      "name": "post-api-v1-platform-indicator-23f261",
+      "title": "POST /api/v1/platform-indicators/{path:path}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/platform-indicators/{path:path}"
+    },
+    {
+      "name": "put-api-v1-platform-indicators-pathpath",
+      "title": "PUT /api/v1/platform-indicators/{path:path}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/platform-indicators/{path:path}"
+    },
+    {
+      "name": "patch-api-v1-platform-indicato-519030",
+      "title": "PATCH /api/v1/platform-indicators/{path:path}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/v1/platform-indicators/{path:path}"
+    },
+    {
+      "name": "delete-api-v1-platform-indicat-889ae6",
+      "title": "DELETE /api/v1/platform-indicators/{path:path}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/platform-indicators/{path:path}"
+    },
+    {
+      "name": "post-api-v1-connectors-pair",
+      "title": "POST /api/v1/connectors/pair",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/connectors/pair"
+    },
+    {
+      "name": "post-api-v1-connector-heartbeat",
+      "title": "POST /api/v1/connector/heartbeat",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/connector/heartbeat"
+    },
+    {
+      "name": "get-api-v1-connector-config",
+      "title": "GET /api/v1/connector/config",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/connector/config"
+    },
+    {
+      "name": "post-api-v1-connector-syncs",
+      "title": "POST /api/v1/connector/syncs",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/connector/syncs"
+    },
+    {
+      "name": "post-api-v1-connector-syncs-sy-8a69fe",
+      "title": "POST /api/v1/connector/syncs/{sync_id}/chunks",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/connector/syncs/{sync_id}/chunks"
+    },
+    {
+      "name": "post-api-v1-connector-syncs-sy-a20f21",
+      "title": "POST /api/v1/connector/syncs/{sync_id}/commit",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/connector/syncs/{sync_id}/commit"
+    },
+    {
+      "name": "post-api-v1-connector-syncs-sy-3d8bd7",
+      "title": "POST /api/v1/connector/syncs/{sync_id}/abort",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/connector/syncs/{sync_id}/abort"
+    },
+    {
+      "name": "get-internal-datasets-overview",
+      "title": "GET /internal/datasets/overview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/datasets/overview"
+    },
+    {
+      "name": "post-api-v1-datasets-uploads",
+      "title": "POST /api/v1/datasets/uploads",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/uploads"
+    },
+    {
+      "name": "post-api-v1-datasets",
+      "title": "POST /api/v1/datasets",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets"
+    },
+    {
+      "name": "get-api-v1-datasets",
+      "title": "GET /api/v1/datasets",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets"
+    },
+    {
+      "name": "get-api-v1-datasets-quota",
+      "title": "GET /api/v1/datasets/quota",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/quota"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id",
+      "title": "GET /api/v1/datasets/{dataset_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}"
+    },
+    {
+      "name": "delete-api-v1-datasets-dataset-id",
+      "title": "DELETE /api/v1/datasets/{dataset_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/datasets/{dataset_id}"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-rows",
+      "title": "GET /api/v1/datasets/{dataset_id}/rows",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/rows"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-230ac6",
+      "title": "POST /api/v1/datasets/{dataset_id}/corrections",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/corrections"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-80170d",
+      "title": "GET /api/v1/datasets/{dataset_id}/corrections",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/corrections"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-59564d",
+      "title": "POST /api/v1/datasets/{dataset_id}/corrections/{correction_id}/revert",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/corrections/{correction_id}/revert"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-export",
+      "title": "GET /api/v1/datasets/{dataset_id}/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/export"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-syncs",
+      "title": "GET /api/v1/datasets/{dataset_id}/syncs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/syncs"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-id-resume",
+      "title": "POST /api/v1/datasets/{dataset_id}/resume",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/resume"
+    },
+    {
+      "name": "patch-api-v1-datasets-dataset-42075b",
+      "title": "PATCH /api/v1/datasets/{dataset_id}/sync-settings",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/v1/datasets/{dataset_id}/sync-settings"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-access",
+      "title": "GET /api/v1/datasets/{dataset_id}/access",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/access"
+    },
+    {
+      "name": "put-api-v1-datasets-dataset-id-access",
+      "title": "PUT /api/v1/datasets/{dataset_id}/access",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/datasets/{dataset_id}/access"
+    },
+    {
+      "name": "post-api-v1-connectors-pairing-tokens",
+      "title": "POST /api/v1/connectors/pairing-tokens",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/connectors/pairing-tokens"
+    },
+    {
+      "name": "get-api-v1-connectors",
+      "title": "GET /api/v1/connectors",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/connectors"
+    },
+    {
+      "name": "patch-api-v1-connectors-connector-id",
+      "title": "PATCH /api/v1/connectors/{connector_id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/v1/connectors/{connector_id}"
+    },
+    {
+      "name": "delete-api-v1-connectors-connector-id",
+      "title": "DELETE /api/v1/connectors/{connector_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/connectors/{connector_id}"
+    },
+    {
+      "name": "get-internal-demands-demand-id",
+      "title": "GET /internal/demands/{demand_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/demands/{demand_id}"
+    },
+    {
+      "name": "post-internal-demands-demand-i-a37c39",
+      "title": "POST /internal/demands/{demand_id}/evaluate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/demands/{demand_id}/evaluate"
+    },
+    {
+      "name": "post-internal-demands-demand-i-0f7d64",
+      "title": "POST /internal/demands/{demand_id}/pipeline",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/demands/{demand_id}/pipeline"
+    },
+    {
+      "name": "post-internal-demands-demand-i-1ae8e0",
+      "title": "POST /internal/demands/{demand_id}/gate-result",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/demands/{demand_id}/gate-result"
+    },
+    {
+      "name": "post-internal-demands-demand-id-deliver",
+      "title": "POST /internal/demands/{demand_id}/deliver",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/demands/{demand_id}/deliver"
+    },
+    {
+      "name": "post-internal-demands-demand-i-b6be98",
+      "title": "POST /internal/demands/{demand_id}/publish-authorization",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/demands/{demand_id}/publish-authorization"
+    },
+    {
+      "name": "post-api-v1-demands",
+      "title": "POST /api/v1/demands",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/demands"
+    },
+    {
+      "name": "get-api-v1-demands",
+      "title": "GET /api/v1/demands",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/demands"
+    },
+    {
+      "name": "get-api-v1-demands-demand-id",
+      "title": "GET /api/v1/demands/{demand_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/demands/{demand_id}"
+    },
+    {
+      "name": "post-internal-demands-demand-i-74956a",
+      "title": "POST /internal/demands/{demand_id}/transition",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/demands/{demand_id}/transition"
+    },
+    {
+      "name": "post-internal-demands-demand-i-f2277d",
+      "title": "POST /internal/demands/{demand_id}/scope-retry",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/demands/{demand_id}/scope-retry"
+    },
+    {
+      "name": "post-internal-demands-demand-i-24718c",
+      "title": "POST /internal/demands/{demand_id}/evaluation",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/demands/{demand_id}/evaluation"
+    },
+    {
+      "name": "post-internal-demands-demand-id-quote",
+      "title": "POST /internal/demands/{demand_id}/quote",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/demands/{demand_id}/quote"
+    },
+    {
+      "name": "post-api-v1-demands-demand-id-workorder",
+      "title": "POST /api/v1/demands/{demand_id}/workorder",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/demands/{demand_id}/workorder"
+    },
+    {
+      "name": "post-api-v1-demands-demand-id-ef52b0",
+      "title": "POST /api/v1/demands/{demand_id}/wanxing-dispatch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/demands/{demand_id}/wanxing-dispatch"
+    },
+    {
+      "name": "get-internal-demands-workorders-pending",
+      "title": "GET /internal/demands/workorders/pending",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/demands/workorders/pending"
+    },
+    {
+      "name": "post-internal-demands-workorders-ack",
+      "title": "POST /internal/demands/workorders/ack",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/demands/workorders/ack"
+    },
+    {
+      "name": "get-internal-demands-workorders-tracked",
+      "title": "GET /internal/demands/workorders/tracked",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/demands/workorders/tracked"
+    },
+    {
+      "name": "post-internal-demands-workorders-status",
+      "title": "POST /internal/demands/workorders/status",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/demands/workorders/status"
+    },
+    {
+      "name": "get-api-v1-entities-entity-id-actions",
+      "title": "GET /api/v1/entities/{entity_id}/actions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/entities/{entity_id}/actions"
+    },
+    {
+      "name": "post-api-v1-entities-entity-id-actions",
+      "title": "POST /api/v1/entities/{entity_id}/actions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/entities/{entity_id}/actions"
+    },
+    {
+      "name": "put-api-v1-entities-entity-id-502d0a",
+      "title": "PUT /api/v1/entities/{entity_id}/actions/{type_id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/entities/{entity_id}/actions/{type_id}"
+    },
+    {
+      "name": "delete-api-v1-entities-entity-322c56",
+      "title": "DELETE /api/v1/entities/{entity_id}/actions/{type_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/entities/{entity_id}/actions/{type_id}"
+    },
+    {
+      "name": "post-api-v1-domain-actions-propose",
+      "title": "POST /api/v1/domain-actions/propose",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/domain-actions/propose"
+    },
+    {
+      "name": "get-api-v1-domain-actions",
+      "title": "GET /api/v1/domain-actions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/domain-actions"
+    },
+    {
+      "name": "get-api-v1-domain-actions-instances",
+      "title": "GET /api/v1/domain-actions/instances",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/domain-actions/instances"
+    },
+    {
+      "name": "get-api-v1-domain-actions-inst-f5521e",
+      "title": "GET /api/v1/domain-actions/instances/{instance_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/domain-actions/instances/{instance_id}"
+    },
+    {
+      "name": "get-api-v1-downloads-connector-d7ca2a",
+      "title": "GET /api/v1/downloads/connector/manifest.json",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/downloads/connector/manifest.json"
+    },
+    {
+      "name": "get-api-v1-downloads-connector-platform",
+      "title": "GET /api/v1/downloads/connector/{platform}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/downloads/connector/{platform}"
+    },
+    {
+      "name": "get-api-v1-internal-entities-graph",
+      "title": "GET /api/v1/internal/entities/graph",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/internal/entities/graph"
+    },
+    {
+      "name": "get-api-v1-entities-graph",
+      "title": "GET /api/v1/entities/graph",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/entities/graph"
+    },
+    {
+      "name": "put-api-v1-entities-entity-id",
+      "title": "PUT /api/v1/entities/{entity_id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/entities/{entity_id}"
+    },
+    {
+      "name": "delete-api-v1-entities-entity-id",
+      "title": "DELETE /api/v1/entities/{entity_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/entities/{entity_id}"
+    },
+    {
+      "name": "post-api-v1-entities-entity-id-5dc373",
+      "title": "POST /api/v1/entities/{entity_id}/relationships",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/entities/{entity_id}/relationships"
+    },
+    {
+      "name": "delete-api-v1-entities-entity-744971",
+      "title": "DELETE /api/v1/entities/{entity_id}/relationships/{rel_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/entities/{entity_id}/relationships/{rel_id}"
+    },
+    {
+      "name": "put-api-v1-entities-entity-id-e9973e",
+      "title": "PUT /api/v1/entities/{entity_id}/relationships/{rel_id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/entities/{entity_id}/relationships/{rel_id}"
+    },
+    {
+      "name": "post-api-v1-entities-entity-id-680310",
+      "title": "POST /api/v1/entities/{entity_id}/relationships/{rel_id}/materialize",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/entities/{entity_id}/relationships/{rel_id}/materialize"
+    },
+    {
+      "name": "get-api-v1-entities-entity-id-objects",
+      "title": "GET /api/v1/entities/{entity_id}/objects",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/entities/{entity_id}/objects"
+    },
+    {
+      "name": "get-api-v1-entities-entity-id-f136db",
+      "title": "GET /api/v1/entities/{entity_id}/objects/{key}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/entities/{entity_id}/objects/{key}"
+    },
+    {
+      "name": "get-api-v1-entities-entity-id-8977e6",
+      "title": "GET /api/v1/entities/{entity_id}/objects/{key}/relations/{rel_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/entities/{entity_id}/objects/{key}/relations/{rel_id}"
+    },
+    {
+      "name": "get-api-v1-ontology-versions",
+      "title": "GET /api/v1/ontology/versions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ontology/versions"
+    },
+    {
+      "name": "post-api-v1-ontology-versions",
+      "title": "POST /api/v1/ontology/versions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ontology/versions"
+    },
+    {
+      "name": "get-api-v1-ontology-versions-v-c1aa40",
+      "title": "GET /api/v1/ontology/versions/{version}/diff",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ontology/versions/{version}/diff"
+    },
+    {
+      "name": "get-api-v1-ontology-export",
+      "title": "GET /api/v1/ontology/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ontology/export"
+    },
+    {
+      "name": "post-api-v1-ontology-versions-acb18c",
+      "title": "POST /api/v1/ontology/versions/{version}/rollback/plan",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ontology/versions/{version}/rollback/plan"
+    },
+    {
+      "name": "post-api-v1-ontology-versions-bf81dd",
+      "title": "POST /api/v1/ontology/versions/{version}/rollback",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ontology/versions/{version}/rollback"
+    },
+    {
+      "name": "get-api-v1-ontology-integrity",
+      "title": "GET /api/v1/ontology/integrity",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ontology/integrity"
+    },
+    {
+      "name": "get-api-v1-artifacts-artifact-074c99",
+      "title": "GET /api/v1/artifacts/{artifact_id}/visibility",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{artifact_id}/visibility"
+    },
+    {
+      "name": "put-api-v1-artifacts-artifact-680ced",
+      "title": "PUT /api/v1/artifacts/{artifact_id}/visibility",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/artifacts/{artifact_id}/visibility"
+    },
+    {
+      "name": "get-api-v1-artifacts-artifact-id-grants",
+      "title": "GET /api/v1/artifacts/{artifact_id}/grants",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{artifact_id}/grants"
+    },
+    {
+      "name": "post-api-v1-artifacts-artifact-715640",
+      "title": "POST /api/v1/artifacts/{artifact_id}/grants",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{artifact_id}/grants"
+    },
+    {
+      "name": "delete-api-v1-artifacts-artifa-1ae16e",
+      "title": "DELETE /api/v1/artifacts/{artifact_id}/grants/{grant_customer_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/artifacts/{artifact_id}/grants/{grant_customer_id}"
+    },
+    {
+      "name": "get-api-v1-market-artifacts",
+      "title": "GET /api/v1/market/artifacts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/market/artifacts"
+    },
+    {
+      "name": "get-api-v1-market-artifacts-artifact-id",
+      "title": "GET /api/v1/market/artifacts/{artifact_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/market/artifacts/{artifact_id}"
+    },
+    {
+      "name": "post-api-v1-market-artifacts-a-6f1fb9",
+      "title": "POST /api/v1/market/artifacts/{artifact_id}/subscribe",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/market/artifacts/{artifact_id}/subscribe"
+    },
+    {
+      "name": "delete-api-v1-market-artifacts-917bce",
+      "title": "DELETE /api/v1/market/artifacts/{artifact_id}/subscribe",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/market/artifacts/{artifact_id}/subscribe"
+    },
+    {
+      "name": "delete-api-v1-market-artifacts-801ef2",
+      "title": "DELETE /api/v1/market/artifacts/{artifact_id}/unsubscribe",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/market/artifacts/{artifact_id}/unsubscribe"
+    },
+    {
+      "name": "post-api-v1-market-artifacts-a-ff595b",
+      "title": "POST /api/v1/market/artifacts/{artifact_id}/access-requests",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/market/artifacts/{artifact_id}/access-requests"
+    },
+    {
+      "name": "get-api-v1-artifacts-artifact-463740",
+      "title": "GET /api/v1/artifacts/{artifact_id}/access-requests",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{artifact_id}/access-requests"
+    },
+    {
+      "name": "post-api-v1-artifacts-artifact-232875",
+      "title": "POST /api/v1/artifacts/{artifact_id}/access-requests/{request_id}/approve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{artifact_id}/access-requests/{request_id}/approve"
+    },
+    {
+      "name": "post-api-v1-artifacts-artifact-56180e",
+      "title": "POST /api/v1/artifacts/{artifact_id}/access-requests/{request_id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{artifact_id}/access-requests/{request_id}/reject"
+    },
+    {
+      "name": "get-api-v1-market-artifacts-ar-f38982",
+      "title": "GET /api/v1/market/artifacts/{artifact_id}/render",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/market/artifacts/{artifact_id}/render"
+    },
+    {
+      "name": "post-api-v1-market-artifacts-a-eb05d3",
+      "title": "POST /api/v1/market/artifacts/{artifact_id}/copy",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/market/artifacts/{artifact_id}/copy"
+    },
+    {
+      "name": "put-api-v1-datasets-dataset-id-014601",
+      "title": "PUT /api/v1/datasets/{dataset_id}/visibility",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/datasets/{dataset_id}/visibility"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-58e575",
+      "title": "GET /api/v1/datasets/{dataset_id}/visibility",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/visibility"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-8bbfba",
+      "title": "POST /api/v1/datasets/{dataset_id}/market/publish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/market/publish"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-32d7b7",
+      "title": "POST /api/v1/datasets/{dataset_id}/market/unpublish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/market/unpublish"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-grants",
+      "title": "GET /api/v1/datasets/{dataset_id}/grants",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/grants"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-id-grants",
+      "title": "POST /api/v1/datasets/{dataset_id}/grants",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/grants"
+    },
+    {
+      "name": "delete-api-v1-datasets-dataset-4d0f67",
+      "title": "DELETE /api/v1/datasets/{dataset_id}/grants/{grant_customer_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/datasets/{dataset_id}/grants/{grant_customer_id}"
+    },
+    {
+      "name": "get-api-v1-market-datasets",
+      "title": "GET /api/v1/market/datasets",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/market/datasets"
+    },
+    {
+      "name": "get-api-v1-market-datasets-dataset-id",
+      "title": "GET /api/v1/market/datasets/{dataset_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/market/datasets/{dataset_id}"
+    },
+    {
+      "name": "post-api-v1-market-datasets-da-d9ced2",
+      "title": "POST /api/v1/market/datasets/{dataset_id}/subscribe",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/market/datasets/{dataset_id}/subscribe"
+    },
+    {
+      "name": "delete-api-v1-market-datasets-a522ab",
+      "title": "DELETE /api/v1/market/datasets/{dataset_id}/unsubscribe",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/market/datasets/{dataset_id}/unsubscribe"
+    },
+    {
+      "name": "delete-api-v1-market-datasets-7fe223",
+      "title": "DELETE /api/v1/market/datasets/{dataset_id}/subscribe",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/market/datasets/{dataset_id}/subscribe"
+    },
+    {
+      "name": "post-api-v1-market-datasets-da-4a2e8f",
+      "title": "POST /api/v1/market/datasets/{dataset_id}/access-requests",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/market/datasets/{dataset_id}/access-requests"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-16bcc9",
+      "title": "GET /api/v1/datasets/{dataset_id}/access-requests",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/access-requests"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-a93100",
+      "title": "POST /api/v1/datasets/{dataset_id}/access-requests/{request_id}/approve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/access-requests/{request_id}/approve"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-cff6b9",
+      "title": "POST /api/v1/datasets/{dataset_id}/access-requests/{request_id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/access-requests/{request_id}/reject"
+    },
+    {
+      "name": "get-api-v1-showcase-dashboards",
+      "title": "GET /api/v1/showcase/dashboards",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/showcase/dashboards"
+    },
+    {
+      "name": "get-api-v1-showcase-dashboards-81f6ba",
+      "title": "GET /api/v1/showcase/dashboards/{artifact_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/showcase/dashboards/{artifact_id}"
+    },
+    {
+      "name": "post-internal-materialization-173985",
+      "title": "POST /internal/materialization/{artifact_id}/promote",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/materialization/{artifact_id}/promote"
+    },
+    {
+      "name": "get-internal-materialization-a-d3fa07",
+      "title": "GET /internal/materialization/{artifact_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/materialization/{artifact_id}"
+    },
+    {
+      "name": "post-internal-metering-events",
+      "title": "POST /internal/metering/events",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/metering/events"
+    },
+    {
+      "name": "post-internal-metering-ingest-poll",
+      "title": "POST /internal/metering/ingest/poll",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/metering/ingest/poll"
+    },
+    {
+      "name": "get-internal-metering-usage",
+      "title": "GET /internal/metering/usage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/metering/usage"
+    },
+    {
+      "name": "get-internal-metering-anomalies-count",
+      "title": "GET /internal/metering/anomalies/count",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/metering/anomalies/count"
+    },
+    {
+      "name": "get-internal-metering-anomalies",
+      "title": "GET /internal/metering/anomalies",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/metering/anomalies"
+    },
+    {
+      "name": "get-internal-metering-channel-status",
+      "title": "GET /internal/metering/channel-status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/metering/channel-status"
+    },
+    {
+      "name": "get-api-v1-packs-subscriptions",
+      "title": "GET /api/v1/packs/subscriptions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/packs/subscriptions"
+    },
+    {
+      "name": "get-api-v1-packs-pack-id",
+      "title": "GET /api/v1/packs/{pack_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/packs/{pack_id}"
+    },
+    {
+      "name": "post-api-v1-packs-pack-id-subscribe",
+      "title": "POST /api/v1/packs/{pack_id}/subscribe",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/packs/{pack_id}/subscribe"
+    },
+    {
+      "name": "delete-api-v1-packs-pack-id-subscribe",
+      "title": "DELETE /api/v1/packs/{pack_id}/subscribe",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/packs/{pack_id}/subscribe"
+    },
+    {
+      "name": "post-api-v1-packs-pack-id-unsubscribe",
+      "title": "POST /api/v1/packs/{pack_id}/unsubscribe",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/packs/{pack_id}/unsubscribe"
+    },
+    {
+      "name": "delete-api-v1-packs-pack-id-unsubscribe",
+      "title": "DELETE /api/v1/packs/{pack_id}/unsubscribe",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/packs/{pack_id}/unsubscribe"
+    },
+    {
+      "name": "get-api-v1-pipeline-graph",
+      "title": "GET /api/v1/pipeline/graph",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/graph"
+    },
+    {
+      "name": "put-api-v1-pipelines-pipeline-id",
+      "title": "PUT /api/v1/pipelines/{pipeline_id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/pipelines/{pipeline_id}"
+    },
+    {
+      "name": "get-api-v1-pipelines-pipeline-id",
+      "title": "GET /api/v1/pipelines/{pipeline_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipelines/{pipeline_id}"
+    },
+    {
+      "name": "post-api-v1-pipelines-pipeline-id-run",
+      "title": "POST /api/v1/pipelines/{pipeline_id}/run",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipelines/{pipeline_id}/run"
+    },
+    {
+      "name": "get-api-v1-pipelines-pipeline-id-runs",
+      "title": "GET /api/v1/pipelines/{pipeline_id}/runs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipelines/{pipeline_id}/runs"
+    },
+    {
+      "name": "get-api-v1-pipelines-pipeline-656ca6",
+      "title": "GET /api/v1/pipelines/{pipeline_id}/runs/{run_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipelines/{pipeline_id}/runs/{run_id}"
+    },
+    {
+      "name": "post-api-v1-pipelines-pipeline-754fe0",
+      "title": "POST /api/v1/pipelines/{pipeline_id}/runs/{run_id}/cancel",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipelines/{pipeline_id}/runs/{run_id}/cancel"
+    },
+    {
+      "name": "post-api-v1-pipelines-runs-run-21c7e7",
+      "title": "POST /api/v1/pipelines/runs/{run_id}/cancel",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipelines/runs/{run_id}/cancel"
+    },
+    {
+      "name": "put-api-v1-pipelines-pipeline-eb4b29",
+      "title": "PUT /api/v1/pipelines/{pipeline_id}/schedule",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/pipelines/{pipeline_id}/schedule"
+    },
+    {
+      "name": "get-api-v1-pipelines-pipeline-b16e9c",
+      "title": "GET /api/v1/pipelines/{pipeline_id}/schedule",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipelines/{pipeline_id}/schedule"
+    },
+    {
+      "name": "post-api-v1-pipelines-pipeline-7e24dc",
+      "title": "POST /api/v1/pipelines/{pipeline_id}/schedule/pause",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipelines/{pipeline_id}/schedule/pause"
+    },
+    {
+      "name": "post-api-v1-pipelines-pipeline-4a8dd1",
+      "title": "POST /api/v1/pipelines/{pipeline_id}/schedule/resume",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipelines/{pipeline_id}/schedule/resume"
+    },
+    {
+      "name": "delete-api-v1-pipelines-pipeli-674db9",
+      "title": "DELETE /api/v1/pipelines/{pipeline_id}/schedule",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/pipelines/{pipeline_id}/schedule"
+    },
+    {
+      "name": "get-api-v1-provenance-overview",
+      "title": "GET /api/v1/provenance/overview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/provenance/overview"
+    },
+    {
+      "name": "get-api-v1-provenance-datasets-4eecbb",
+      "title": "GET /api/v1/provenance/datasets/{key}/events",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/provenance/datasets/{key}/events"
+    },
+    {
+      "name": "get-api-v1-provenance-datasets-537258",
+      "title": "GET /api/v1/provenance/datasets/{key}/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/provenance/datasets/{key}/status"
+    },
+    {
+      "name": "post-api-v1-provenance-dataset-63ed88",
+      "title": "POST /api/v1/provenance/datasets/{key}/tier",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/provenance/datasets/{key}/tier"
+    },
+    {
+      "name": "post-api-v1-provenance-ingest",
+      "title": "POST /api/v1/provenance/ingest",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/provenance/ingest"
+    },
+    {
+      "name": "get-api-v1-provenance-evidence-package",
+      "title": "GET /api/v1/provenance/evidence-package",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/provenance/evidence-package"
+    },
+    {
+      "name": "get-api-v1-provenance-checkpoints-epoch",
+      "title": "GET /api/v1/provenance/checkpoints/{epoch}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/provenance/checkpoints/{epoch}"
+    },
+    {
+      "name": "get-api-v1-provenance-selfcheck",
+      "title": "GET /api/v1/provenance/selfcheck",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/provenance/selfcheck"
+    },
+    {
+      "name": "post-api-v1-provenance-selfcheck-run",
+      "title": "POST /api/v1/provenance/selfcheck/run",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/provenance/selfcheck/run"
+    },
+    {
+      "name": "get-api-v1-quality-summary",
+      "title": "GET /api/v1/quality/summary",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/quality/summary"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-quality",
+      "title": "GET /api/v1/datasets/{dataset_id}/quality",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/quality"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-45a5df",
+      "title": "POST /api/v1/datasets/{dataset_id}/quality/refresh",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/quality/refresh"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-776ea9",
+      "title": "GET /api/v1/datasets/{dataset_id}/quality-rules",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/quality-rules"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-a32a2e",
+      "title": "POST /api/v1/datasets/{dataset_id}/quality-rules",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/quality-rules"
+    },
+    {
+      "name": "patch-api-v1-datasets-dataset-11d3b9",
+      "title": "PATCH /api/v1/datasets/{dataset_id}/quality-rules/{rule_id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/v1/datasets/{dataset_id}/quality-rules/{rule_id}"
+    },
+    {
+      "name": "delete-api-v1-datasets-dataset-28679b",
+      "title": "DELETE /api/v1/datasets/{dataset_id}/quality-rules/{rule_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/datasets/{dataset_id}/quality-rules/{rule_id}"
+    },
+    {
+      "name": "post-api-v1-datasets-dataset-i-f817b4",
+      "title": "POST /api/v1/datasets/{dataset_id}/quality-rules/run",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/datasets/{dataset_id}/quality-rules/run"
+    },
+    {
+      "name": "get-api-v1-datasets-dataset-id-e0aa77",
+      "title": "GET /api/v1/datasets/{dataset_id}/quality-rules/results",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/datasets/{dataset_id}/quality-rules/results"
+    },
+    {
+      "name": "get-api-v1-contracts",
+      "title": "GET /api/v1/contracts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/contracts"
+    },
+    {
+      "name": "delete-api-v1-refresh-schedule-f002a5",
+      "title": "DELETE /api/v1/refresh-schedules/{schedule_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/refresh-schedules/{schedule_id}"
+    },
+    {
+      "name": "post-api-v1-refresh-schedules-337c97",
+      "title": "POST /api/v1/refresh-schedules/{schedule_id}/pause",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/refresh-schedules/{schedule_id}/pause"
+    },
+    {
+      "name": "post-api-v1-refresh-schedules-364caa",
+      "title": "POST /api/v1/refresh-schedules/{schedule_id}/resume",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/refresh-schedules/{schedule_id}/resume"
+    },
+    {
+      "name": "post-api-v1-artifacts-artifact-id-share",
+      "title": "POST /api/v1/artifacts/{artifact_id}/share",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{artifact_id}/share"
+    },
+    {
+      "name": "get-api-v1-share-dashboard-artifact-id",
+      "title": "GET /api/v1/share/dashboard/{artifact_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/share/dashboard/{artifact_id}"
+    },
+    {
+      "name": "get-api-v1-share-doc-artifact-id",
+      "title": "GET /api/v1/share/doc/{artifact_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/share/doc/{artifact_id}"
+    },
+    {
+      "name": "get-api-v1-share-form-artifact-id",
+      "title": "GET /api/v1/share/form/{artifact_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/share/form/{artifact_id}"
+    },
+    {
+      "name": "post-api-v1-share-form-artifac-b3fad2",
+      "title": "POST /api/v1/share/form/{artifact_id}/submit",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/share/form/{artifact_id}/submit"
+    },
+    {
+      "name": "get-api-v1-share-form-artifact-c0b560",
+      "title": "GET /api/v1/share/form/{artifact_id}/options",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/share/form/{artifact_id}/options"
+    },
+    {
+      "name": "get-api-v1-share-record-view-a-aa1550",
+      "title": "GET /api/v1/share/record-view/{artifact_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/share/record-view/{artifact_id}"
+    },
+    {
+      "name": "get-api-v1-subjects-subject-id",
+      "title": "GET /api/v1/subjects/{subject_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/subjects/{subject_id}"
+    },
+    {
+      "name": "delete-api-v1-subjects-subject-id",
+      "title": "DELETE /api/v1/subjects/{subject_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/subjects/{subject_id}"
+    },
+    {
+      "name": "post-api-v1-subjects-subject-i-fb1302",
+      "title": "POST /api/v1/subjects/{subject_id}/channels",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/subjects/{subject_id}/channels"
+    },
+    {
+      "name": "delete-api-v1-subjects-subject-b0baab",
+      "title": "DELETE /api/v1/subjects/{subject_id}/channels/{channel_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/subjects/{subject_id}/channels/{channel_id}"
+    },
+    {
+      "name": "get-api-v1-subjects-subject-id-read",
+      "title": "GET /api/v1/subjects/{subject_id}/read",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/subjects/{subject_id}/read"
+    },
+    {
+      "name": "post-api-v1-subjects-subject-i-5686f8",
+      "title": "POST /api/v1/subjects/{subject_id}/snapshot",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/subjects/{subject_id}/snapshot"
+    },
+    {
+      "name": "get-api-v1-xingyan-items",
+      "title": "GET /api/v1/xingyan/items",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/xingyan/items"
+    },
+    {
+      "name": "get-api-v1-xingyan-stats",
+      "title": "GET /api/v1/xingyan/stats",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/xingyan/stats"
+    },
+    {
+      "name": "get-api-v1-xingyan-items-slug",
+      "title": "GET /api/v1/xingyan/items/{slug}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/xingyan/items/{slug}"
+    },
+    {
+      "name": "get-api-v1-xingyan-claims-slug-claim-id",
+      "title": "GET /api/v1/xingyan/claims/{slug}/{claim_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/xingyan/claims/{slug}/{claim_id}"
+    },
+    {
+      "name": "post-internal-xingyan-sync",
+      "title": "POST /internal/xingyan/sync",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/xingyan/sync"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-internal-admin-plans",
+        "get-internal-admin-customers",
+        "get-internal-admin-customers-c-8466e7",
+        "get-internal-admin-ledger",
+        "get-internal-admin-demands",
+        "get-internal-admin-catalog-pending",
+        "get-internal-admin-catalog-ind-fbff73",
+        "get-internal-admin-usage-overview",
+        "get-internal-admin-contact-messages",
+        "get-internal-admin-cell-provis-f7ace9",
+        "get-api-v1-ai-conversations",
+        "get-api-v1-ai-conversations-co-acd952",
+        "get-api-v1-ai-conversations-co-64e494",
+        "get-api-v1-ai-actions-proposal-id",
+        "get-api-v1-ai-actions",
+        "get-api-v1-alerts-states",
+        "get-api-v1-alerts-events",
+        "get-readyz",
+        "get-api-v1-artifacts",
+        "get-api-v1-artifacts-artifact-id",
+        "get-api-v1-artifacts-artifact-774d06",
+        "get-api-v1-artifacts-artifact-293b3a",
+        "get-api-v1-artifacts-artifact-84f89a",
+        "get-api-v1-artifacts-artifact-id-draft",
+        "get-api-v1-datasets-dataset-id-969ee7",
+        "get-api-v1-datasets-dataset-id-9e3a77",
+        "get-api-v1-assets",
+        "get-api-v1-internal-bench-onto-b4aa37",
+        "get-api-v1-internal-bench-onto-d24b6f",
+        "get-api-v1-internal-bench-onto-5a4260",
+        "get-api-v1-internal-bench-onto-276e14",
+        "get-api-v1-plans",
+        "get-internal-quota-caller",
+        "get-api-v1-catalog-indicators",
+        "get-api-v1-catalog-stats",
+        "get-api-v1-catalog-indicators-1188ca",
+        "get-api-console-me-preferences",
+        "get-api-console-auth-config",
+        "get-api-console-usage",
+        "get-api-console-teams",
+        "get-api-console-team",
+        "get-api-v1-datasets-dataset-id-lineage",
+        "get-api-v1-datasets-dataset-id-schedule",
+        "get-api-v1-data-plane-keys",
+        "get-api-v1-platform-indicators-pathpath",
+        "get-api-v1-connector-config",
+        "get-internal-datasets-overview",
+        "get-api-v1-datasets",
+        "get-api-v1-datasets-quota",
+        "get-api-v1-datasets-dataset-id",
+        "get-api-v1-datasets-dataset-id-rows",
+        "get-api-v1-datasets-dataset-id-80170d",
+        "get-api-v1-datasets-dataset-id-export",
+        "get-api-v1-datasets-dataset-id-syncs",
+        "get-api-v1-datasets-dataset-id-access",
+        "get-api-v1-connectors",
+        "get-internal-demands-demand-id",
+        "get-api-v1-demands",
+        "get-api-v1-demands-demand-id",
+        "get-internal-demands-workorders-pending",
+        "get-internal-demands-workorders-tracked",
+        "get-api-v1-entities-entity-id-actions",
+        "get-api-v1-domain-actions",
+        "get-api-v1-domain-actions-instances",
+        "get-api-v1-domain-actions-inst-f5521e",
+        "get-api-v1-downloads-connector-d7ca2a",
+        "get-api-v1-downloads-connector-platform",
+        "get-api-v1-internal-entities-graph",
+        "get-api-v1-entities-graph",
+        "get-api-v1-entities-entity-id-objects",
+        "get-api-v1-entities-entity-id-f136db",
+        "get-api-v1-entities-entity-id-8977e6",
+        "get-api-v1-ontology-versions",
+        "get-api-v1-ontology-versions-v-c1aa40",
+        "get-api-v1-ontology-export",
+        "get-api-v1-ontology-integrity",
+        "get-api-v1-artifacts-artifact-074c99",
+        "get-api-v1-artifacts-artifact-id-grants",
+        "get-api-v1-market-artifacts",
+        "get-api-v1-market-artifacts-artifact-id",
+        "get-api-v1-artifacts-artifact-463740",
+        "get-api-v1-market-artifacts-ar-f38982",
+        "get-api-v1-datasets-dataset-id-58e575",
+        "get-api-v1-datasets-dataset-id-grants",
+        "get-api-v1-market-datasets",
+        "get-api-v1-market-datasets-dataset-id",
+        "get-api-v1-datasets-dataset-id-16bcc9",
+        "get-api-v1-showcase-dashboards",
+        "get-api-v1-showcase-dashboards-81f6ba",
+        "get-internal-materialization-a-d3fa07",
+        "get-internal-metering-usage",
+        "get-internal-metering-anomalies-count",
+        "get-internal-metering-anomalies",
+        "get-internal-metering-channel-status",
+        "get-api-v1-packs-subscriptions",
+        "get-api-v1-packs-pack-id",
+        "get-api-v1-pipeline-graph",
+        "get-api-v1-pipelines-pipeline-id",
+        "get-api-v1-pipelines-pipeline-id-runs",
+        "get-api-v1-pipelines-pipeline-656ca6",
+        "get-api-v1-pipelines-pipeline-b16e9c",
+        "get-api-v1-provenance-overview",
+        "get-api-v1-provenance-datasets-4eecbb",
+        "get-api-v1-provenance-datasets-537258",
+        "get-api-v1-provenance-evidence-package",
+        "get-api-v1-provenance-checkpoints-epoch",
+        "get-api-v1-provenance-selfcheck",
+        "get-api-v1-quality-summary",
+        "get-api-v1-datasets-dataset-id-quality",
+        "get-api-v1-datasets-dataset-id-776ea9",
+        "get-api-v1-datasets-dataset-id-e0aa77",
+        "get-api-v1-contracts",
+        "get-api-v1-share-dashboard-artifact-id",
+        "get-api-v1-share-doc-artifact-id",
+        "get-api-v1-share-form-artifact-id",
+        "get-api-v1-share-form-artifact-c0b560",
+        "get-api-v1-share-record-view-a-aa1550",
+        "get-api-v1-subjects-subject-id",
+        "get-api-v1-subjects-subject-id-read",
+        "get-api-v1-xingyan-items",
+        "get-api-v1-xingyan-stats",
+        "get-api-v1-xingyan-items-slug",
+        "get-api-v1-xingyan-claims-slug-claim-id"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "get-internal-admin-plans",
+        "post-internal-admin-plans",
+        "get-internal-admin-customers",
+        "post-internal-admin-customers",
+        "patch-internal-admin-customers-2adf69",
+        "get-internal-admin-customers-c-8466e7",
+        "get-internal-admin-ledger",
+        "get-internal-admin-demands",
+        "post-internal-admin-demands-de-c12b33",
+        "post-internal-admin-demands-de-f01340",
+        "post-internal-admin-demands-de-4bd7c6",
+        "post-internal-admin-demands-de-19bc8f",
+        "get-internal-admin-catalog-pending",
+        "post-internal-admin-catalog-in-bce633",
+        "get-internal-admin-catalog-ind-fbff73",
+        "get-internal-admin-usage-overview",
+        "get-internal-admin-contact-messages",
+        "patch-internal-admin-contact-m-dd9afa",
+        "get-internal-admin-cell-provis-f7ace9",
+        "post-api-v1-ai-conversations",
+        "get-api-v1-ai-conversations",
+        "get-api-v1-ai-conversations-co-acd952",
+        "post-api-v1-ai-conversations-c-ef43ad",
+        "post-api-v1-ai-conversations-c-a0c61f",
+        "get-api-v1-ai-conversations-co-64e494",
+        "post-api-v1-ai-answer",
+        "post-api-v1-ai-actions-propose",
+        "post-api-v1-ai-actions-proposa-3d6cbd",
+        "post-api-v1-ai-actions-proposa-24d37c",
+        "get-api-v1-ai-actions-proposal-id",
+        "get-api-v1-ai-actions",
+        "get-api-v1-alerts-states",
+        "get-api-v1-alerts-events",
+        "post-api-v1-artifacts-artifact-e1b198",
+        "get-readyz",
+        "get-api-v1-artifacts",
+        "get-api-v1-artifacts-artifact-id",
+        "get-api-v1-artifacts-artifact-774d06",
+        "put-api-v1-artifacts-artifact-id",
+        "get-api-v1-artifacts-artifact-293b3a",
+        "get-api-v1-artifacts-artifact-84f89a",
+        "post-api-v1-artifacts-artifact-d401fe",
+        "post-api-v1-artifacts-artifact-cf8ff2",
+        "post-api-v1-artifacts-artifact-e110d9",
+        "post-api-v1-artifacts-artifact-2adb8f",
+        "post-api-v1-artifacts",
+        "post-api-v1-artifacts-from-draft",
+        "post-api-v1-artifacts-artifact-88c6ca",
+        "post-api-v1-artifacts-query-preview",
+        "post-api-v1-artifacts-artifact-874df4",
+        "get-api-v1-artifacts-artifact-id-draft",
+        "put-api-v1-artifacts-artifact-id-draft",
+        "get-api-v1-datasets-dataset-id-969ee7",
+        "patch-api-v1-datasets-dataset-0a8987",
+        "get-api-v1-datasets-dataset-id-9e3a77",
+        "get-api-v1-assets",
+        "get-api-v1-internal-bench-onto-b4aa37",
+        "get-api-v1-internal-bench-onto-d24b6f",
+        "get-api-v1-internal-bench-onto-5a4260",
+        "get-api-v1-internal-bench-onto-276e14",
+        "post-api-v1-internal-bench-ont-4f69f8",
+        "get-api-v1-plans",
+        "get-internal-quota-caller",
+        "get-api-v1-catalog-indicators",
+        "get-api-v1-catalog-stats",
+        "get-api-v1-catalog-indicators-1188ca",
+        "post-internal-catalog-sync",
+        "post-internal-cell-provision-next",
+        "post-internal-cell-provision-r-86f9bb",
+        "get-api-console-me-preferences",
+        "put-api-console-me-preferences",
+        "get-api-console-auth-config",
+        "post-api-console-session",
+        "get-api-console-usage",
+        "get-api-console-teams",
+        "post-api-console-team-switch",
+        "get-api-console-team",
+        "post-api-console-team-invites",
+        "patch-api-console-team-members-sub",
+        "post-api-v1-contact",
+        "post-api-v1-datasets-dataset-id-query",
+        "post-api-v1-datasets-dataset-i-4ad207",
+        "post-api-v1-datasets-dataset-i-3f3040",
+        "post-api-v1-datasets-dataset-id-columns",
+        "post-api-v1-datasets-dataset-id-derive",
+        "post-api-v1-datasets-dataset-id-join",
+        "post-api-v1-datasets-dataset-id-filter",
+        "post-api-v1-datasets-dataset-id-project",
+        "post-api-v1-datasets-dataset-i-19090b",
+        "post-api-v1-datasets-dataset-id-union",
+        "post-api-v1-datasets-dataset-id-window",
+        "post-api-v1-data-datasets-data-379116",
+        "post-api-v1-datasets-dataset-i-83db1d",
+        "post-api-v1-datasets-dataset-id-sql",
+        "post-api-v1-datasets-dataset-id-refresh",
+        "get-api-v1-datasets-dataset-id-lineage",
+        "put-api-v1-datasets-dataset-id-schedule",
+        "get-api-v1-datasets-dataset-id-schedule",
+        "get-api-v1-data-plane-keys",
+        "post-api-v1-data-plane-keys",
+        "get-api-v1-platform-indicators-pathpath",
+        "post-api-v1-platform-indicator-23f261",
+        "put-api-v1-platform-indicators-pathpath",
+        "patch-api-v1-platform-indicato-519030",
+        "post-api-v1-connectors-pair",
+        "post-api-v1-connector-heartbeat",
+        "get-api-v1-connector-config",
+        "post-api-v1-connector-syncs",
+        "post-api-v1-connector-syncs-sy-8a69fe",
+        "post-api-v1-connector-syncs-sy-a20f21",
+        "post-api-v1-connector-syncs-sy-3d8bd7",
+        "get-internal-datasets-overview",
+        "post-api-v1-datasets-uploads",
+        "post-api-v1-datasets",
+        "get-api-v1-datasets",
+        "get-api-v1-datasets-quota",
+        "get-api-v1-datasets-dataset-id",
+        "get-api-v1-datasets-dataset-id-rows",
+        "post-api-v1-datasets-dataset-i-230ac6",
+        "get-api-v1-datasets-dataset-id-80170d",
+        "post-api-v1-datasets-dataset-i-59564d",
+        "get-api-v1-datasets-dataset-id-export",
+        "get-api-v1-datasets-dataset-id-syncs",
+        "post-api-v1-datasets-dataset-id-resume",
+        "patch-api-v1-datasets-dataset-42075b",
+        "get-api-v1-datasets-dataset-id-access",
+        "put-api-v1-datasets-dataset-id-access",
+        "post-api-v1-connectors-pairing-tokens",
+        "get-api-v1-connectors",
+        "patch-api-v1-connectors-connector-id",
+        "get-internal-demands-demand-id",
+        "post-internal-demands-demand-i-a37c39",
+        "post-internal-demands-demand-i-0f7d64",
+        "post-internal-demands-demand-i-1ae8e0",
+        "post-internal-demands-demand-id-deliver",
+        "post-internal-demands-demand-i-b6be98",
+        "post-api-v1-demands",
+        "get-api-v1-demands",
+        "get-api-v1-demands-demand-id",
+        "post-internal-demands-demand-i-74956a",
+        "post-internal-demands-demand-i-f2277d",
+        "post-internal-demands-demand-i-24718c",
+        "post-internal-demands-demand-id-quote",
+        "post-api-v1-demands-demand-id-workorder",
+        "post-api-v1-demands-demand-id-ef52b0",
+        "get-internal-demands-workorders-pending",
+        "post-internal-demands-workorders-ack",
+        "get-internal-demands-workorders-tracked",
+        "post-internal-demands-workorders-status",
+        "get-api-v1-entities-entity-id-actions",
+        "post-api-v1-entities-entity-id-actions",
+        "put-api-v1-entities-entity-id-502d0a",
+        "post-api-v1-domain-actions-propose",
+        "get-api-v1-domain-actions",
+        "get-api-v1-domain-actions-instances",
+        "get-api-v1-domain-actions-inst-f5521e",
+        "get-api-v1-downloads-connector-d7ca2a",
+        "get-api-v1-downloads-connector-platform",
+        "get-api-v1-internal-entities-graph",
+        "get-api-v1-entities-graph",
+        "put-api-v1-entities-entity-id",
+        "post-api-v1-entities-entity-id-5dc373",
+        "put-api-v1-entities-entity-id-e9973e",
+        "post-api-v1-entities-entity-id-680310",
+        "get-api-v1-entities-entity-id-objects",
+        "get-api-v1-entities-entity-id-f136db",
+        "get-api-v1-entities-entity-id-8977e6",
+        "get-api-v1-ontology-versions",
+        "post-api-v1-ontology-versions",
+        "get-api-v1-ontology-versions-v-c1aa40",
+        "get-api-v1-ontology-export",
+        "post-api-v1-ontology-versions-acb18c",
+        "post-api-v1-ontology-versions-bf81dd",
+        "get-api-v1-ontology-integrity",
+        "get-api-v1-artifacts-artifact-074c99",
+        "put-api-v1-artifacts-artifact-680ced",
+        "get-api-v1-artifacts-artifact-id-grants",
+        "post-api-v1-artifacts-artifact-715640",
+        "get-api-v1-market-artifacts",
+        "get-api-v1-market-artifacts-artifact-id",
+        "post-api-v1-market-artifacts-a-6f1fb9",
+        "post-api-v1-market-artifacts-a-ff595b",
+        "get-api-v1-artifacts-artifact-463740",
+        "post-api-v1-artifacts-artifact-232875",
+        "post-api-v1-artifacts-artifact-56180e",
+        "get-api-v1-market-artifacts-ar-f38982",
+        "post-api-v1-market-artifacts-a-eb05d3",
+        "put-api-v1-datasets-dataset-id-014601",
+        "get-api-v1-datasets-dataset-id-58e575",
+        "post-api-v1-datasets-dataset-i-8bbfba",
+        "post-api-v1-datasets-dataset-i-32d7b7",
+        "get-api-v1-datasets-dataset-id-grants",
+        "post-api-v1-datasets-dataset-id-grants",
+        "get-api-v1-market-datasets",
+        "get-api-v1-market-datasets-dataset-id",
+        "post-api-v1-market-datasets-da-d9ced2",
+        "post-api-v1-market-datasets-da-4a2e8f",
+        "get-api-v1-datasets-dataset-id-16bcc9",
+        "post-api-v1-datasets-dataset-i-a93100",
+        "post-api-v1-datasets-dataset-i-cff6b9",
+        "get-api-v1-showcase-dashboards",
+        "get-api-v1-showcase-dashboards-81f6ba",
+        "post-internal-materialization-173985",
+        "get-internal-materialization-a-d3fa07",
+        "post-internal-metering-events",
+        "post-internal-metering-ingest-poll",
+        "get-internal-metering-usage",
+        "get-internal-metering-anomalies-count",
+        "get-internal-metering-anomalies",
+        "get-internal-metering-channel-status",
+        "get-api-v1-packs-subscriptions",
+        "get-api-v1-packs-pack-id",
+        "post-api-v1-packs-pack-id-subscribe",
+        "post-api-v1-packs-pack-id-unsubscribe",
+        "get-api-v1-pipeline-graph",
+        "put-api-v1-pipelines-pipeline-id",
+        "get-api-v1-pipelines-pipeline-id",
+        "post-api-v1-pipelines-pipeline-id-run",
+        "get-api-v1-pipelines-pipeline-id-runs",
+        "get-api-v1-pipelines-pipeline-656ca6",
+        "post-api-v1-pipelines-pipeline-754fe0",
+        "post-api-v1-pipelines-runs-run-21c7e7",
+        "put-api-v1-pipelines-pipeline-eb4b29",
+        "get-api-v1-pipelines-pipeline-b16e9c",
+        "post-api-v1-pipelines-pipeline-7e24dc",
+        "post-api-v1-pipelines-pipeline-4a8dd1",
+        "get-api-v1-provenance-overview",
+        "get-api-v1-provenance-datasets-4eecbb",
+        "get-api-v1-provenance-datasets-537258",
+        "post-api-v1-provenance-dataset-63ed88",
+        "post-api-v1-provenance-ingest",
+        "get-api-v1-provenance-evidence-package",
+        "get-api-v1-provenance-checkpoints-epoch",
+        "get-api-v1-provenance-selfcheck",
+        "post-api-v1-provenance-selfcheck-run",
+        "get-api-v1-quality-summary",
+        "get-api-v1-datasets-dataset-id-quality",
+        "post-api-v1-datasets-dataset-i-45a5df",
+        "get-api-v1-datasets-dataset-id-776ea9",
+        "post-api-v1-datasets-dataset-i-a32a2e",
+        "patch-api-v1-datasets-dataset-11d3b9",
+        "post-api-v1-datasets-dataset-i-f817b4",
+        "get-api-v1-datasets-dataset-id-e0aa77",
+        "get-api-v1-contracts",
+        "post-api-v1-refresh-schedules-337c97",
+        "post-api-v1-refresh-schedules-364caa",
+        "post-api-v1-artifacts-artifact-id-share",
+        "get-api-v1-share-dashboard-artifact-id",
+        "get-api-v1-share-doc-artifact-id",
+        "get-api-v1-share-form-artifact-id",
+        "post-api-v1-share-form-artifac-b3fad2",
+        "get-api-v1-share-form-artifact-c0b560",
+        "get-api-v1-share-record-view-a-aa1550",
+        "get-api-v1-subjects-subject-id",
+        "post-api-v1-subjects-subject-i-fb1302",
+        "get-api-v1-subjects-subject-id-read",
+        "post-api-v1-subjects-subject-i-5686f8",
+        "get-api-v1-xingyan-items",
+        "get-api-v1-xingyan-stats",
+        "get-api-v1-xingyan-items-slug",
+        "get-api-v1-xingyan-claims-slug-claim-id",
+        "post-internal-xingyan-sync"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "data_analyst",
+      "title": "数据分析师",
+      "actions": [
+        "post-api-v1-ai-conversations",
+        "get-api-v1-ai-conversations",
+        "get-api-v1-ai-conversations-co-acd952",
+        "post-api-v1-ai-conversations-c-ef43ad",
+        "post-api-v1-ai-conversations-c-a0c61f",
+        "get-api-v1-ai-conversations-co-64e494",
+        "post-api-v1-ai-answer",
+        "post-api-v1-ai-actions-propose",
+        "post-api-v1-ai-actions-proposa-3d6cbd",
+        "post-api-v1-ai-actions-proposa-24d37c",
+        "get-api-v1-ai-actions-proposal-id",
+        "get-api-v1-ai-actions",
+        "get-api-v1-alerts-states",
+        "get-api-v1-alerts-events",
+        "post-api-v1-artifacts-artifact-e1b198",
+        "get-api-v1-artifacts",
+        "get-api-v1-artifacts-artifact-id",
+        "get-api-v1-artifacts-artifact-774d06",
+        "put-api-v1-artifacts-artifact-id",
+        "get-api-v1-artifacts-artifact-293b3a",
+        "get-api-v1-artifacts-artifact-84f89a",
+        "post-api-v1-artifacts-artifact-d401fe",
+        "post-api-v1-artifacts-artifact-cf8ff2",
+        "post-api-v1-artifacts-artifact-e110d9",
+        "post-api-v1-artifacts-artifact-2adb8f",
+        "post-api-v1-artifacts",
+        "post-api-v1-artifacts-from-draft",
+        "post-api-v1-artifacts-artifact-88c6ca",
+        "post-api-v1-artifacts-query-preview",
+        "post-api-v1-artifacts-artifact-874df4",
+        "get-api-v1-artifacts-artifact-id-draft",
+        "put-api-v1-artifacts-artifact-id-draft",
+        "get-api-v1-datasets-dataset-id-969ee7",
+        "get-api-v1-datasets-dataset-id-9e3a77",
+        "get-api-v1-assets",
+        "get-api-v1-plans",
+        "get-api-v1-catalog-indicators",
+        "get-api-v1-catalog-stats",
+        "get-api-v1-catalog-indicators-1188ca",
+        "get-api-console-me-preferences",
+        "put-api-console-me-preferences",
+        "post-api-v1-contact",
+        "post-api-v1-datasets-dataset-id-query",
+        "post-api-v1-datasets-dataset-id-columns",
+        "post-api-v1-datasets-dataset-id-derive",
+        "post-api-v1-datasets-dataset-id-join",
+        "post-api-v1-datasets-dataset-id-filter",
+        "post-api-v1-datasets-dataset-id-project",
+        "post-api-v1-datasets-dataset-i-19090b",
+        "post-api-v1-datasets-dataset-id-union",
+        "post-api-v1-datasets-dataset-id-window",
+        "post-api-v1-datasets-dataset-i-83db1d",
+        "post-api-v1-datasets-dataset-id-sql",
+        "get-api-v1-datasets-dataset-id-lineage",
+        "get-api-v1-datasets-dataset-id-schedule",
+        "get-api-v1-datasets",
+        "get-api-v1-datasets-quota",
+        "get-api-v1-datasets-dataset-id",
+        "get-api-v1-datasets-dataset-id-rows",
+        "get-api-v1-datasets-dataset-id-80170d",
+        "get-api-v1-datasets-dataset-id-export",
+        "get-api-v1-datasets-dataset-id-syncs",
+        "get-api-v1-datasets-dataset-id-access",
+        "get-api-v1-entities-entity-id-actions",
+        "get-api-v1-downloads-connector-d7ca2a",
+        "get-api-v1-downloads-connector-platform",
+        "get-api-v1-entities-graph",
+        "get-api-v1-entities-entity-id-objects",
+        "get-api-v1-entities-entity-id-f136db",
+        "get-api-v1-entities-entity-id-8977e6",
+        "get-api-v1-ontology-versions",
+        "get-api-v1-ontology-versions-v-c1aa40",
+        "get-api-v1-ontology-export",
+        "get-api-v1-ontology-integrity",
+        "get-api-v1-artifacts-artifact-074c99",
+        "put-api-v1-artifacts-artifact-680ced",
+        "get-api-v1-artifacts-artifact-id-grants",
+        "post-api-v1-artifacts-artifact-715640",
+        "delete-api-v1-artifacts-artifa-1ae16e",
+        "get-api-v1-market-artifacts",
+        "get-api-v1-market-artifacts-artifact-id",
+        "get-api-v1-artifacts-artifact-463740",
+        "post-api-v1-artifacts-artifact-232875",
+        "post-api-v1-artifacts-artifact-56180e",
+        "get-api-v1-market-artifacts-ar-f38982",
+        "get-api-v1-datasets-dataset-id-58e575",
+        "get-api-v1-datasets-dataset-id-grants",
+        "get-api-v1-market-datasets",
+        "get-api-v1-market-datasets-dataset-id",
+        "get-api-v1-datasets-dataset-id-16bcc9",
+        "get-api-v1-showcase-dashboards",
+        "get-api-v1-showcase-dashboards-81f6ba",
+        "get-api-v1-packs-subscriptions",
+        "get-api-v1-packs-pack-id",
+        "post-api-v1-packs-pack-id-subscribe",
+        "delete-api-v1-packs-pack-id-subscribe",
+        "post-api-v1-packs-pack-id-unsubscribe",
+        "delete-api-v1-packs-pack-id-unsubscribe",
+        "get-api-v1-pipeline-graph",
+        "get-api-v1-pipelines-pipeline-id",
+        "get-api-v1-pipelines-pipeline-id-runs",
+        "get-api-v1-pipelines-pipeline-656ca6",
+        "get-api-v1-pipelines-pipeline-b16e9c",
+        "get-api-v1-provenance-overview",
+        "get-api-v1-provenance-datasets-4eecbb",
+        "get-api-v1-provenance-datasets-537258",
+        "get-api-v1-provenance-evidence-package",
+        "get-api-v1-provenance-checkpoints-epoch",
+        "get-api-v1-provenance-selfcheck",
+        "get-api-v1-quality-summary",
+        "get-api-v1-datasets-dataset-id-quality",
+        "get-api-v1-datasets-dataset-id-776ea9",
+        "get-api-v1-datasets-dataset-id-e0aa77",
+        "get-api-v1-contracts",
+        "post-api-v1-artifacts-artifact-id-share",
+        "get-api-v1-share-dashboard-artifact-id",
+        "get-api-v1-share-doc-artifact-id",
+        "get-api-v1-share-form-artifact-id",
+        "post-api-v1-share-form-artifac-b3fad2",
+        "get-api-v1-share-form-artifact-c0b560",
+        "get-api-v1-share-record-view-a-aa1550",
+        "get-api-v1-subjects-subject-id",
+        "get-api-v1-subjects-subject-id-read",
+        "get-api-v1-xingyan-items",
+        "get-api-v1-xingyan-stats",
+        "get-api-v1-xingyan-items-slug",
+        "get-api-v1-xingyan-claims-slug-claim-id"
+      ]
+    },
+    {
+      "id": "data_engineer",
+      "title": "数据工程师",
+      "actions": [
+        "get-api-v1-datasets-dataset-id-969ee7",
+        "patch-api-v1-datasets-dataset-0a8987",
+        "get-api-v1-datasets-dataset-id-9e3a77",
+        "post-api-v1-datasets-dataset-id-query",
+        "post-api-v1-datasets-dataset-i-4ad207",
+        "post-api-v1-datasets-dataset-i-3f3040",
+        "post-api-v1-datasets-dataset-id-columns",
+        "post-api-v1-datasets-dataset-id-derive",
+        "post-api-v1-datasets-dataset-id-join",
+        "post-api-v1-datasets-dataset-id-filter",
+        "post-api-v1-datasets-dataset-id-project",
+        "post-api-v1-datasets-dataset-i-19090b",
+        "post-api-v1-datasets-dataset-id-union",
+        "post-api-v1-datasets-dataset-id-window",
+        "post-api-v1-data-datasets-data-379116",
+        "post-api-v1-datasets-dataset-i-83db1d",
+        "post-api-v1-datasets-dataset-id-sql",
+        "post-api-v1-datasets-dataset-id-refresh",
+        "get-api-v1-datasets-dataset-id-lineage",
+        "put-api-v1-datasets-dataset-id-schedule",
+        "get-api-v1-datasets-dataset-id-schedule",
+        "delete-api-v1-datasets-dataset-c2daba",
+        "get-api-v1-data-plane-keys",
+        "post-api-v1-data-plane-keys",
+        "delete-api-v1-data-plane-keys-key-id",
+        "get-api-v1-platform-indicators-pathpath",
+        "post-api-v1-platform-indicator-23f261",
+        "put-api-v1-platform-indicators-pathpath",
+        "patch-api-v1-platform-indicato-519030",
+        "delete-api-v1-platform-indicat-889ae6",
+        "post-api-v1-connectors-pair",
+        "post-api-v1-connector-heartbeat",
+        "get-api-v1-connector-config",
+        "post-api-v1-connector-syncs",
+        "post-api-v1-connector-syncs-sy-8a69fe",
+        "post-api-v1-connector-syncs-sy-a20f21",
+        "post-api-v1-connector-syncs-sy-3d8bd7",
+        "post-api-v1-datasets-uploads",
+        "post-api-v1-datasets",
+        "get-api-v1-datasets",
+        "get-api-v1-datasets-quota",
+        "get-api-v1-datasets-dataset-id",
+        "delete-api-v1-datasets-dataset-id",
+        "get-api-v1-datasets-dataset-id-rows",
+        "post-api-v1-datasets-dataset-i-230ac6",
+        "get-api-v1-datasets-dataset-id-80170d",
+        "post-api-v1-datasets-dataset-i-59564d",
+        "get-api-v1-datasets-dataset-id-export",
+        "get-api-v1-datasets-dataset-id-syncs",
+        "post-api-v1-datasets-dataset-id-resume",
+        "patch-api-v1-datasets-dataset-42075b",
+        "get-api-v1-datasets-dataset-id-access",
+        "put-api-v1-datasets-dataset-id-access",
+        "post-api-v1-connectors-pairing-tokens",
+        "get-api-v1-connectors",
+        "patch-api-v1-connectors-connector-id",
+        "delete-api-v1-connectors-connector-id",
+        "get-api-v1-entities-entity-id-actions",
+        "post-api-v1-entities-entity-id-actions",
+        "put-api-v1-entities-entity-id-502d0a",
+        "delete-api-v1-entities-entity-322c56",
+        "post-api-v1-domain-actions-propose",
+        "get-api-v1-domain-actions",
+        "get-api-v1-domain-actions-instances",
+        "get-api-v1-domain-actions-inst-f5521e",
+        "get-api-v1-downloads-connector-d7ca2a",
+        "get-api-v1-downloads-connector-platform",
+        "get-api-v1-entities-graph",
+        "put-api-v1-entities-entity-id",
+        "delete-api-v1-entities-entity-id",
+        "post-api-v1-entities-entity-id-5dc373",
+        "delete-api-v1-entities-entity-744971",
+        "put-api-v1-entities-entity-id-e9973e",
+        "post-api-v1-entities-entity-id-680310",
+        "get-api-v1-entities-entity-id-objects",
+        "get-api-v1-entities-entity-id-f136db",
+        "get-api-v1-entities-entity-id-8977e6",
+        "get-api-v1-ontology-versions",
+        "post-api-v1-ontology-versions",
+        "get-api-v1-ontology-versions-v-c1aa40",
+        "get-api-v1-ontology-export",
+        "post-api-v1-ontology-versions-acb18c",
+        "post-api-v1-ontology-versions-bf81dd",
+        "get-api-v1-ontology-integrity",
+        "put-api-v1-datasets-dataset-id-014601",
+        "get-api-v1-datasets-dataset-id-58e575",
+        "post-api-v1-datasets-dataset-i-8bbfba",
+        "post-api-v1-datasets-dataset-i-32d7b7",
+        "get-api-v1-datasets-dataset-id-grants",
+        "post-api-v1-datasets-dataset-id-grants",
+        "delete-api-v1-datasets-dataset-4d0f67",
+        "get-api-v1-datasets-dataset-id-16bcc9",
+        "post-api-v1-datasets-dataset-i-a93100",
+        "post-api-v1-datasets-dataset-i-cff6b9",
+        "get-api-v1-pipeline-graph",
+        "put-api-v1-pipelines-pipeline-id",
+        "get-api-v1-pipelines-pipeline-id",
+        "post-api-v1-pipelines-pipeline-id-run",
+        "get-api-v1-pipelines-pipeline-id-runs",
+        "get-api-v1-pipelines-pipeline-656ca6",
+        "post-api-v1-pipelines-pipeline-754fe0",
+        "post-api-v1-pipelines-runs-run-21c7e7",
+        "put-api-v1-pipelines-pipeline-eb4b29",
+        "get-api-v1-pipelines-pipeline-b16e9c",
+        "post-api-v1-pipelines-pipeline-7e24dc",
+        "post-api-v1-pipelines-pipeline-4a8dd1",
+        "delete-api-v1-pipelines-pipeli-674db9",
+        "get-api-v1-provenance-overview",
+        "get-api-v1-provenance-datasets-4eecbb",
+        "get-api-v1-provenance-datasets-537258",
+        "post-api-v1-provenance-dataset-63ed88",
+        "post-api-v1-provenance-ingest",
+        "get-api-v1-provenance-evidence-package",
+        "get-api-v1-provenance-checkpoints-epoch",
+        "get-api-v1-provenance-selfcheck",
+        "post-api-v1-provenance-selfcheck-run",
+        "get-api-v1-quality-summary",
+        "get-api-v1-datasets-dataset-id-quality",
+        "post-api-v1-datasets-dataset-i-45a5df",
+        "get-api-v1-datasets-dataset-id-776ea9",
+        "post-api-v1-datasets-dataset-i-a32a2e",
+        "patch-api-v1-datasets-dataset-11d3b9",
+        "delete-api-v1-datasets-dataset-28679b",
+        "post-api-v1-datasets-dataset-i-f817b4",
+        "get-api-v1-datasets-dataset-id-e0aa77",
+        "delete-api-v1-refresh-schedule-f002a5",
+        "post-api-v1-refresh-schedules-337c97",
+        "post-api-v1-refresh-schedules-364caa"
+      ]
+    },
+    {
+      "id": "connector_operator",
+      "title": "连接器运维",
+      "actions": [
+        "get-api-v1-alerts-states",
+        "get-api-v1-alerts-events",
+        "get-api-v1-datasets-dataset-id-969ee7",
+        "get-api-v1-datasets-dataset-id-9e3a77",
+        "post-api-v1-data-datasets-data-379116",
+        "get-api-v1-datasets-dataset-id-lineage",
+        "get-api-v1-datasets-dataset-id-schedule",
+        "get-api-v1-data-plane-keys",
+        "delete-api-v1-data-plane-keys-key-id",
+        "post-api-v1-connectors-pair",
+        "post-api-v1-connector-heartbeat",
+        "get-api-v1-connector-config",
+        "post-api-v1-connector-syncs",
+        "post-api-v1-connector-syncs-sy-8a69fe",
+        "post-api-v1-connector-syncs-sy-a20f21",
+        "post-api-v1-connector-syncs-sy-3d8bd7",
+        "get-api-v1-datasets",
+        "get-api-v1-datasets-quota",
+        "get-api-v1-datasets-dataset-id",
+        "get-api-v1-datasets-dataset-id-rows",
+        "get-api-v1-datasets-dataset-id-80170d",
+        "get-api-v1-datasets-dataset-id-export",
+        "get-api-v1-datasets-dataset-id-syncs",
+        "get-api-v1-datasets-dataset-id-access",
+        "post-api-v1-connectors-pairing-tokens",
+        "get-api-v1-connectors",
+        "patch-api-v1-connectors-connector-id",
+        "delete-api-v1-connectors-connector-id",
+        "get-api-v1-downloads-connector-d7ca2a",
+        "get-api-v1-downloads-connector-platform",
+        "get-api-v1-datasets-dataset-id-58e575",
+        "get-api-v1-datasets-dataset-id-grants",
+        "get-api-v1-datasets-dataset-id-16bcc9",
+        "get-api-v1-provenance-overview",
+        "get-api-v1-provenance-datasets-4eecbb",
+        "get-api-v1-provenance-datasets-537258",
+        "get-api-v1-provenance-evidence-package",
+        "get-api-v1-provenance-checkpoints-epoch",
+        "get-api-v1-provenance-selfcheck",
+        "get-api-v1-quality-summary",
+        "get-api-v1-datasets-dataset-id-quality",
+        "get-api-v1-datasets-dataset-id-776ea9",
+        "get-api-v1-datasets-dataset-id-e0aa77"
+      ]
+    },
+    {
+      "id": "market_publisher",
+      "title": "市场发布者",
+      "actions": [
+        "get-api-v1-artifacts",
+        "get-api-v1-artifacts-artifact-id",
+        "get-api-v1-artifacts-artifact-774d06",
+        "get-api-v1-artifacts-artifact-293b3a",
+        "get-api-v1-artifacts-artifact-84f89a",
+        "get-api-v1-artifacts-artifact-id-draft",
+        "get-api-v1-catalog-indicators",
+        "get-api-v1-catalog-stats",
+        "get-api-v1-catalog-indicators-1188ca",
+        "get-api-v1-artifacts-artifact-074c99",
+        "get-api-v1-artifacts-artifact-id-grants",
+        "get-api-v1-market-artifacts",
+        "get-api-v1-market-artifacts-artifact-id",
+        "post-api-v1-market-artifacts-a-6f1fb9",
+        "delete-api-v1-market-artifacts-917bce",
+        "delete-api-v1-market-artifacts-801ef2",
+        "post-api-v1-market-artifacts-a-ff595b",
+        "get-api-v1-artifacts-artifact-463740",
+        "get-api-v1-market-artifacts-ar-f38982",
+        "post-api-v1-market-artifacts-a-eb05d3",
+        "get-api-v1-market-datasets",
+        "get-api-v1-market-datasets-dataset-id",
+        "post-api-v1-market-datasets-da-d9ced2",
+        "delete-api-v1-market-datasets-a522ab",
+        "delete-api-v1-market-datasets-7fe223",
+        "post-api-v1-market-datasets-da-4a2e8f",
+        "get-api-v1-showcase-dashboards",
+        "get-api-v1-showcase-dashboards-81f6ba",
+        "get-api-v1-packs-subscriptions",
+        "get-api-v1-packs-pack-id",
+        "post-api-v1-packs-pack-id-subscribe",
+        "delete-api-v1-packs-pack-id-subscribe",
+        "post-api-v1-packs-pack-id-unsubscribe",
+        "delete-api-v1-packs-pack-id-unsubscribe",
+        "post-api-v1-artifacts-artifact-id-share",
+        "get-api-v1-share-dashboard-artifact-id",
+        "get-api-v1-share-doc-artifact-id",
+        "get-api-v1-share-form-artifact-id",
+        "post-api-v1-share-form-artifac-b3fad2",
+        "get-api-v1-share-form-artifact-c0b560",
+        "get-api-v1-share-record-view-a-aa1550",
+        "get-api-v1-subjects-subject-id",
+        "delete-api-v1-subjects-subject-id",
+        "post-api-v1-subjects-subject-i-fb1302",
+        "delete-api-v1-subjects-subject-b0baab",
+        "get-api-v1-subjects-subject-id-read",
+        "post-api-v1-subjects-subject-i-5686f8"
+      ]
+    },
+    {
+      "id": "workspace_admin",
+      "title": "工作区管理员",
+      "actions": [
+        "get-internal-admin-plans",
+        "get-internal-admin-customers",
+        "get-internal-admin-customers-c-8466e7",
+        "get-internal-admin-ledger",
+        "get-internal-admin-demands",
+        "post-internal-admin-demands-de-c12b33",
+        "post-internal-admin-demands-de-f01340",
+        "post-internal-admin-demands-de-4bd7c6",
+        "post-internal-admin-demands-de-19bc8f",
+        "get-internal-admin-catalog-pending",
+        "post-internal-admin-catalog-in-bce633",
+        "get-internal-admin-catalog-ind-fbff73",
+        "get-internal-admin-usage-overview",
+        "get-internal-admin-contact-messages",
+        "patch-internal-admin-contact-m-dd9afa",
+        "get-internal-admin-cell-provis-f7ace9",
+        "get-api-v1-ai-conversations",
+        "get-api-v1-ai-conversations-co-acd952",
+        "get-api-v1-ai-conversations-co-64e494",
+        "get-api-v1-ai-actions-proposal-id",
+        "get-api-v1-ai-actions",
+        "get-api-v1-alerts-states",
+        "get-api-v1-alerts-events",
+        "get-readyz",
+        "get-api-v1-artifacts",
+        "get-api-v1-artifacts-artifact-id",
+        "get-api-v1-artifacts-artifact-774d06",
+        "get-api-v1-artifacts-artifact-293b3a",
+        "get-api-v1-artifacts-artifact-84f89a",
+        "get-api-v1-artifacts-artifact-id-draft",
+        "get-api-v1-datasets-dataset-id-969ee7",
+        "get-api-v1-datasets-dataset-id-9e3a77",
+        "get-api-v1-assets",
+        "get-api-v1-internal-bench-onto-b4aa37",
+        "get-api-v1-internal-bench-onto-d24b6f",
+        "get-api-v1-internal-bench-onto-5a4260",
+        "get-api-v1-internal-bench-onto-276e14",
+        "get-api-v1-plans",
+        "get-internal-quota-caller",
+        "get-api-v1-catalog-indicators",
+        "get-api-v1-catalog-stats",
+        "get-api-v1-catalog-indicators-1188ca",
+        "get-api-console-me-preferences",
+        "put-api-console-me-preferences",
+        "get-api-console-auth-config",
+        "post-api-console-session",
+        "get-api-console-usage",
+        "get-api-console-teams",
+        "post-api-console-team-switch",
+        "get-api-console-team",
+        "post-api-console-team-invites",
+        "delete-api-console-team-invite-9db733",
+        "patch-api-console-team-members-sub",
+        "delete-api-console-team-members-sub",
+        "get-api-v1-datasets-dataset-id-lineage",
+        "get-api-v1-datasets-dataset-id-schedule",
+        "get-api-v1-data-plane-keys",
+        "get-api-v1-platform-indicators-pathpath",
+        "get-api-v1-connector-config",
+        "get-internal-datasets-overview",
+        "get-api-v1-datasets",
+        "get-api-v1-datasets-quota",
+        "get-api-v1-datasets-dataset-id",
+        "get-api-v1-datasets-dataset-id-rows",
+        "get-api-v1-datasets-dataset-id-80170d",
+        "get-api-v1-datasets-dataset-id-export",
+        "get-api-v1-datasets-dataset-id-syncs",
+        "get-api-v1-datasets-dataset-id-access",
+        "get-api-v1-connectors",
+        "get-internal-demands-demand-id",
+        "post-internal-demands-demand-i-a37c39",
+        "post-internal-demands-demand-i-0f7d64",
+        "post-internal-demands-demand-i-1ae8e0",
+        "post-internal-demands-demand-id-deliver",
+        "post-internal-demands-demand-i-b6be98",
+        "post-api-v1-demands",
+        "get-api-v1-demands",
+        "get-api-v1-demands-demand-id",
+        "post-internal-demands-demand-i-74956a",
+        "post-internal-demands-demand-i-f2277d",
+        "post-internal-demands-demand-i-24718c",
+        "post-internal-demands-demand-id-quote",
+        "post-api-v1-demands-demand-id-workorder",
+        "post-api-v1-demands-demand-id-ef52b0",
+        "get-internal-demands-workorders-pending",
+        "post-internal-demands-workorders-ack",
+        "get-internal-demands-workorders-tracked",
+        "post-internal-demands-workorders-status",
+        "get-api-v1-entities-entity-id-actions",
+        "get-api-v1-domain-actions",
+        "get-api-v1-domain-actions-instances",
+        "get-api-v1-domain-actions-inst-f5521e",
+        "get-api-v1-downloads-connector-d7ca2a",
+        "get-api-v1-downloads-connector-platform",
+        "get-api-v1-internal-entities-graph",
+        "get-api-v1-entities-graph",
+        "get-api-v1-entities-entity-id-objects",
+        "get-api-v1-entities-entity-id-f136db",
+        "get-api-v1-entities-entity-id-8977e6",
+        "get-api-v1-ontology-versions",
+        "get-api-v1-ontology-versions-v-c1aa40",
+        "get-api-v1-ontology-export",
+        "get-api-v1-ontology-integrity",
+        "get-api-v1-artifacts-artifact-074c99",
+        "get-api-v1-artifacts-artifact-id-grants",
+        "get-api-v1-market-artifacts",
+        "get-api-v1-market-artifacts-artifact-id",
+        "get-api-v1-artifacts-artifact-463740",
+        "get-api-v1-market-artifacts-ar-f38982",
+        "get-api-v1-datasets-dataset-id-58e575",
+        "get-api-v1-datasets-dataset-id-grants",
+        "get-api-v1-market-datasets",
+        "get-api-v1-market-datasets-dataset-id",
+        "get-api-v1-datasets-dataset-id-16bcc9",
+        "get-api-v1-showcase-dashboards",
+        "get-api-v1-showcase-dashboards-81f6ba",
+        "get-internal-materialization-a-d3fa07",
+        "get-internal-metering-usage",
+        "get-internal-metering-anomalies-count",
+        "get-internal-metering-anomalies",
+        "get-internal-metering-channel-status",
+        "get-api-v1-packs-subscriptions",
+        "get-api-v1-packs-pack-id",
+        "get-api-v1-pipeline-graph",
+        "get-api-v1-pipelines-pipeline-id",
+        "get-api-v1-pipelines-pipeline-id-runs",
+        "get-api-v1-pipelines-pipeline-656ca6",
+        "get-api-v1-pipelines-pipeline-b16e9c",
+        "get-api-v1-provenance-overview",
+        "get-api-v1-provenance-datasets-4eecbb",
+        "get-api-v1-provenance-datasets-537258",
+        "get-api-v1-provenance-evidence-package",
+        "get-api-v1-provenance-checkpoints-epoch",
+        "get-api-v1-provenance-selfcheck",
+        "get-api-v1-quality-summary",
+        "get-api-v1-datasets-dataset-id-quality",
+        "get-api-v1-datasets-dataset-id-776ea9",
+        "get-api-v1-datasets-dataset-id-e0aa77",
+        "get-api-v1-contracts",
+        "get-api-v1-share-dashboard-artifact-id",
+        "get-api-v1-share-doc-artifact-id",
+        "get-api-v1-share-form-artifact-id",
+        "get-api-v1-share-form-artifact-c0b560",
+        "get-api-v1-share-record-view-a-aa1550",
+        "get-api-v1-subjects-subject-id",
+        "get-api-v1-subjects-subject-id-read",
+        "get-api-v1-xingyan-items",
+        "get-api-v1-xingyan-stats",
+        "get-api-v1-xingyan-items-slug",
+        "get-api-v1-xingyan-claims-slug-claim-id"
+      ]
+    }
+  ]
+}

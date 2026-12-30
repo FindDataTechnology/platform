@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="壹座（Base · 开源执行底座） 封面">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080e1e"/><stop offset="0.55" stop-color="#0b1630"/><stop offset="1" stop-color="#0a1328"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.86" cy="0.18" r="0.62">
+      <stop offset="0" stop-color="#45e8cf" stop-opacity="0.32"/><stop offset="0.45" stop-color="#3a9cff" stop-opacity="0.11"/><stop offset="1" stop-color="#3a9cff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.08" cy="0.96" r="0.46">
+      <stop offset="0" stop-color="#3a9cff" stop-opacity="0.18"/><stop offset="1" stop-color="#3a9cff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0 H0 V48" fill="none" stroke="rgba(255,255,255,0.055)" stroke-width="1"/>
+    </pattern>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="26"/></filter>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#grid)"/>
+  <rect width="1200" height="675" fill="url(#glow)"/>
+  <rect width="1200" height="675" fill="url(#glow2)"/>
+  <circle cx="960" cy="310" r="240" fill="#45e8cf" opacity="0.07" filter="url(#soft)"/>
+  <g font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',-apple-system,sans-serif">
+    <rect x="72" y="92" width="110" height="36" rx="18" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.14)"/>
+    <text x="92" y="116" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15.5" letter-spacing="1.6" fill="#45e8cf">PLATFORM</text>
+    <text x="72" y="252" font-size="82" font-weight="750" letter-spacing="-1.5" fill="#f2f5ff">壹座</text>
+    <text x="74" y="296" font-size="23" fill="#45e8cf" opacity="0.92">Base · 开源执行底座</text>
+    <rect x="74" y="328" width="56" height="4" rx="2" fill="#45e8cf"/>
+    <text x="74" y="380" font-size="23" fill="#b8c5e8">构建自己的 Harness</text>
+    <text x="74" y="596" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15" letter-spacing="1" fill="rgba(184,197,232,0.62)">4 EVIDENCE · 6 OPEN-SOURCE REPO</text>
+    <text x="74" y="630" font-size="14" letter-spacing="2.5" fill="rgba(184,197,232,0.42)">FINDATA · 千面 FACET</text>
+  </g>
+  <g>
+        <rect x="802" y="152" width="290" height="230" rx="18" fill="rgba(13,23,48,0.96)" stroke="rgba(255,255,255,0.16)" stroke-width="1.5"/>
+        <rect x="802" y="152" width="290" height="38" rx="18" fill="rgba(255,255,255,0.06)"/>
+        <circle cx="830" cy="171" r="5" fill="#ff7d7d"/><circle cx="848" cy="171" r="5" fill="#ffd17a"/><circle cx="866" cy="171" r="5" fill="#45e8cf"/>
+        <text x="836" y="226" font-family="ui-monospace,Menlo,monospace" font-size="17" fill="rgba(255,255,255,0.6)">▸ $</text><text x="836" y="254" font-family="ui-monospace,Menlo,monospace" font-size="17" fill="#45e8cf">• harness</text><text x="836" y="282" font-family="ui-monospace,Menlo,monospace" font-size="17" fill="rgba(255,255,255,0.6)">• tools</text><text x="836" y="310" font-family="ui-monospace,Menlo,monospace" font-size="17" fill="rgba(255,255,255,0.6)">• memory</text><text x="836" y="338" font-family="ui-monospace,Menlo,monospace" font-size="17" fill="rgba(255,255,255,0.6)">• workspace</text><text x="836" y="366" font-family="ui-monospace,Menlo,monospace" font-size="17" fill="#3a9cff">• deploy</text>
+        <rect x="840" y="402" width="56" height="42" rx="9" fill="#45e8cf" opacity="0.8"/><rect x="918" y="402" width="56" height="33" rx="9" fill="#3a9cff" opacity="0.8"/><rect x="996" y="402" width="56" height="24" rx="9" fill="rgba(255,255,255,0.25)" opacity="0.8"/>
+        <path d="M874 424 h142" stroke="rgba(255,255,255,0.2)" stroke-width="2" stroke-dasharray="4 8"/></g>
+  <rect x="0.75" y="0.75" width="1198.5" height="673.5" rx="0" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+</svg>

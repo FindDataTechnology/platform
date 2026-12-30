@@ -1,0 +1,103 @@
+# 07 · 验收标尺（Acceptance Rubric）
+# 槽位：⑦ 验收标尺 ｜ 状态：draft v1 ｜ 更新：2026-12-27
+# 用途：交付物级 DoD。机器能判的写成命令；不能的写成人工判据（0/1/2 档）。
+
+schema: acceptance-rubric/1
+project: tide-fast-sprint
+version: 1
+updated: 2026-12-27
+status: draft
+repo: /Users/chengsishi/finddata/paas-tide-pump-wt
+
+# ── 机器可检（gate / 每次改动必跑） ────────────────────────────────────
+machine_checks:
+  - id: MC-01
+    name: 核心单测全过
+    command: "node --test test/facet-sprint.test.mjs"
+    expect: "exit 0；tests 4 / pass 4 / fail 0"
+    last_run: "2026-12-27 21:15 CST → 4/4 pass（duration ~1.7s）"
+  - id: MC-02
+    name: sprint 子命令已注册且 usage 完整
+    command: "node facet/cli/facet.js sprint --help"
+    expect: "最后一行 JSON 的 ok=true，usage 含 plan / list / show / run / status / integrate 六条"
+    last_run: "2026-12-27 21:19 CST → ok=true，6 条 usage"
+  - id: MC-03
+    name: sprint 记录 schema 字段齐
+    command: >-
+      node -e "const r=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));
+      for (const k of ['schema','sprintId','repoRoot','baseSha','status','capacity','worktreeRoot','stats','scanStats','packets'])
+      if (!(k in r)) throw new Error('missing '+k);
+      if (r.schema!=='facet-sprint/1') throw new Error('bad schema');
+      console.log('ok', r.status, r.stats.total)" 06-golden-samples/real-smoke.json
+    expect: "exit 0，输出 ok integrated 1"
+    last_run: "2026-12-27 21:20 CST → ok integrated 1"
+  - id: MC-04
+    name: 冒烟终态可证明「plan→run→integrate」
+    file: 06-golden-samples/real-smoke.json
+    expect: "status=integrated；stats.byStatus.integrated=1；integration.head 非空；packets[0].commitSha 非空 且 changedFiles 至少 1 个；verifyCommand=node --test greet.test.mjs"
+    last_run: "2026-12-27 21:16 CST → 全满足"
+  - id: MC-05
+    name: 真实 sprint 记录可读
+    command: "node facet/cli/facet.js sprint status --id sprint-1798376623792"
+    expect: "exit 0；输出 JSON ok=true、stats.total=18、packets 每项含 id/status/branch/sessionId 字段（值可空）"
+    last_run: "2026-12-27 21:20 CST → ok=true，18 包（快照 21:25 CST：16 awaiting_integration / 2 failed，状态分钟级变化）"
+
+# ── 交付物级 DoD ──────────────────────────────────────────────────────
+deliverables:
+  - id: D1
+    name: sprint 记录（facet-sprint/1 JSON）
+    must:
+      - "schema == facet-sprint/1"
+      - "顶层字段：sprintId / repoRoot / baseSha / status / capacity / worktreeRoot / stats / scanStats / packets"
+      - "每个 packet：id(pkt-NNN) / title / source / objective / acceptance[] / status / branch / worktree；有改动时 commitSha 与 changedFiles 非空"
+      - "packet.status 取值在 05 口径表的闭集内"
+  - id: D2
+    name: 包分支与提交
+    must:
+      - "每包分支名 = sprint/<sprintId>/pkt-NNN，可在 git show-ref 查到"
+      - "commitSha != baseSha；changedFiles 与 git diff --name-only baseSha..commitSha 一致"
+      - "不 push、不合并主分支、不改 product-blueprints/*.yaml 或归档"
+  - id: D3
+    name: 集成结果
+    must:
+      - "sprint/<sprintId>/integration 分支存在；integration.head 非空"
+      - "integration.results[] 记录每包结果（integrated / merge_conflict / verify_failed）"
+      - "verify_failed 的包已 reset 回合并前；merge_conflict 已 merge --abort"
+      - "sprint.status ∈ {integrated, partially_integrated}"
+  - id: D4
+    name: CLI 返回值
+    must:
+      - "plan → ok=true, sprintId, stats, scan, packets[]"
+      - "run → ok=true, ran, stats, results[]"
+      - "integrate → ok=true, branch, worktree, head, integrated, results[], stats"
+      - "非法参数 → 非 0 退出码且带 error.code"
+
+# ── 人工判据（审片 rubric，0/1/2 档；总分 < 8/10 打回） ────────────────
+rubric:
+  - id: HR-01
+    item: 范围真实
+    question: packet 的 objective / acceptance 是否来自蓝图或 change（不是凭空写的）？
+    score_guide: "2=逐包可追到 blueprint story 或 change 源；1=部分缺失；0=凭空编"
+  - id: HR-02
+    item: 交付可核
+    question: integration 分支的 diff 与 `results[]`、`changedFiles` 是否对得上？
+    score_guide: "2=逐包可对；1=个别对不上；0=对不上或空"
+  - id: HR-03
+    item: 状态诚实
+    question: blocked / failed 是否如实带 lastError 与原因，没有把失败写成完成？
+    score_guide: "2=全部如实；1=个别含糊；0=有伪装完成"
+  - id: HR-04
+    item: 不越界
+    question: 有没有碰 main、改蓝图/归档、push 等禁止动作？
+    score_guide: "2=零越界；0=有越界（一票否决）"
+  - id: HR-05
+    item: 可复核
+    question: 每包能否从记录里拿到 branch / commitSha / sessionId / lastError 以便重放或复盘？
+    score_guide: "2=全有；1=缺个别；0=大面积缺"
+
+# ── 一轮 sprint 的通过判据（综合） ─────────────────────────────────────
+sprint_pass_criteria:
+  - "machine_checks MC-01..MC-05 全绿"
+  - "sprint.status ∈ {integrated, partially_integrated} 且 integration.head 非空"
+  - "所有 packet.status == integrated，或非 integrated 的包都能在 lastError/summary 里读到明确原因（blocked/no_changes/interrupted/failed/merge_conflict/verify_failed）"
+  - "integration.verifyCommand 非空（不能只剩 whitespace check）"

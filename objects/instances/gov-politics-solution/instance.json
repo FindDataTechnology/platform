@@ -1,0 +1,203 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "gov-politics-solution",
+  "title": "政务/政法信息流能力解决方案（政信）",
+  "version": "1.1.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "gov-politics",
+  "pack": "wire-gov-politics",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "政务/政法（政信）按来源提供政务信息流与最近水位，实时暴露来源健康状态（停更、水位异常、连续失败），并通过同一工具面提供政体指标与实体档案（后者待补回执）。",
+    "capabilities": [
+      {
+        "id": "gov-stream-watermark",
+        "summary": "按来源查看政务信息流与最近水位：watermark_published、last_success_at、lag_p95_seconds 等字段可核",
+        "status": "declared",
+        "roles": [
+          "gov-stream-analyst",
+          "link-ops",
+          "domain-researcher"
+        ]
+      },
+      {
+        "id": "source-health-alert",
+        "summary": "每源健康状态实时可查：status、last_error、consecutive_failures 机器可读，停更与水位异常先暴露",
+        "status": "declared",
+        "roles": [
+          "gov-stream-analyst",
+          "link-ops",
+          "domain-researcher"
+        ]
+      },
+      {
+        "id": "zhengxin-entity-indicators",
+        "summary": "政体指标与实体档案经同一工具面取用（virtual/zhengxin）",
+        "status": "planned",
+        "roles": [
+          "gov-stream-analyst",
+          "domain-researcher"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "gov-stream-analyst",
+        "required": [
+          "wire-gov-politics:gov-stream-watermark",
+          "wire-gov-politics:source-health-alert"
+        ],
+        "optional": [
+          "wire-gov-politics:zhengxin-entity-indicators"
+        ],
+        "budget": {
+          "maxTokens": 5500,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "info.stream.read"
+        ]
+      },
+      {
+        "role": "link-ops",
+        "required": [
+          "wire-gov-politics:source-health-alert",
+          "wire-gov-politics:gov-stream-watermark"
+        ],
+        "optional": [],
+        "budget": {
+          "maxTokens": 4500,
+          "maxOptional": 0
+        },
+        "permissions": [
+          "info.stream.admin"
+        ]
+      },
+      {
+        "role": "domain-researcher",
+        "required": [
+          "wire-gov-politics:gov-stream-watermark"
+        ],
+        "optional": [
+          "wire-gov-politics:source-health-alert",
+          "wire-gov-politics:zhengxin-entity-indicators"
+        ],
+        "budget": {
+          "maxTokens": 4000,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "info.stream.read"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "fd-info stream_health 返回每源 recent_count、last_fetched_at、status（异常源标红），2026-11-30 实测 9 条真实信号",
+        "source": "packs/wire-gov-politics/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "fd-info stream_health（2026-12-06 样例）返回每源 status、watermark_published、last_success_at、last_error、consecutive_failures、lag_p95_seconds 等字段，异常源可识别",
+        "source": "packs/wire-gov-politics/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "政体指标与实体档案目前只有 domains.json 文案与 market-catalog 合同描述，无带日期的 virtual/zhengxin 调用回执",
+        "source": "packs/wire-gov-politics/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/wire-gov-politics 与 python3 packs/wire-gov-politics/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/wire-gov-politics/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "政体指标与实体档案（virtual/zhengxin）尚无带日期调用回执，本项在拿到回执前不可判过（O3）",
+      "不替代专业政治判断：不裁定利害、不给立场结论或行动建议，也不承诺来源覆盖完备性",
+      "来源覆盖取决于上游站点与网络；停更与水位异常只反映已接入源",
+      "目录入口含 web 与 MCP，但本包尚未实跑端到端入口回执（R-03/R-05）"
+    ],
+    "next_steps": [
+      "补 virtual/zhengxin 政体指标与实体档案的带日期调用回执",
+      "在政信 web 与 fd-info MCP 各跑一条来源水位/健康端到端回执",
+      "刷新目录快照并复跑校验"
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/wire-gov-politics/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/wire-gov-politics/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/wire-gov-politics/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/wire-gov-politics/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/wire-gov-politics/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/wire-gov-politics/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/wire-gov-politics/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/wire-gov-politics/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/wire-gov-politics/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/wire-gov-politics/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/wire-gov-politics/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/wire-gov-politics 真源生成领域能力解决方案：3 个能力原子 + 3 个岗位档案 + 4 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "schema": "ability/1",
+  "id": "model-training-eval-report",
+  "name": "评估报告与稳健性汇总",
+  "description": "把外部评估器逐样本结果聚合成总体与逐 ability 的 value/n/null/absent 指标，并对多份报告汇总均值、样本标准差与 95% 区间。",
+  "owner": "finddata/model-training",
+  "domain": "model-training",
+  "version": "1.0.0",
+  "contract": {
+    "input": "绑定冻结评估集的外部评估器逐样本结果（可多份重复报告）。",
+    "output": "逐 ability 评估报告与多报告稳健性汇总，缺失值保持 unavailable。",
+    "boundary": "不估算缺失标签、不把 absent 补成 0；评估执行由外部 evaluator 提供。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "model-training-eval-report",
+      "content": "# 评估报告与稳健性汇总\n\n## 何时使用\n当任务涉及「评估报告与稳健性汇总」时加载本能力。把外部评估器逐样本结果聚合成总体与逐 ability 的 value/n/null/absent 指标，并对多份报告汇总均值、样本标准差与 95% 区间。\n\n## 输入与输出\n- 输入：绑定冻结评估集的外部评估器逐样本结果（可多份重复报告）。\n- 输出：逐 ability 评估报告与多报告稳健性汇总，缺失值保持 unavailable。\n\n## 执行步骤\n1. 用 `build-eval-report` 聚合评估结果，输出总体与逐 ability 指标。\n2. 汇总多份重复报告时计算均值、样本标准差与 95% 区间，并保留逐 ability 样本边界。\n\n## 护栏\n- 执行前在 zhiyantai-internal 仓库运行 `python scripts/bench_obs.py <command> --help` 确认真实参数；以命令输出与退出码为准，不编造结果。\n- 不估算缺失标签、不把 absent 补成 0；评估执行由外部 evaluator 提供。\n- 缺失标签保持 null/unavailable，不估算、不补 0。\n- 逐 ability 样本数不足时如实报告，不在汇总中隐藏。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": []
+}

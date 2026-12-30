@@ -1,0 +1,128 @@
+{
+  "name": "数智分身",
+  "description": "装上「数智分身」，和导师聊几轮，它把你的知识整理成一个可发布、可被访客直接聊的 AI 分身：一次一个问题采访你、梳理语料、生成 manifest.json 和三步发布指引。发布并部署后，拿到链接的人从目录点「和这个分身聊」就能了解你——访客免费，费用你出。",
+  "tags": [
+    "分身",
+    "数智分身",
+    "引导"
+  ],
+  "visibility": "public",
+  "category": "company",
+  "guide": {
+    "steps": [
+      {
+        "title": "安装并选角色",
+        "body": "在谦面市场订阅安装「数智分身」，回到壹座对话，在角色选择器里选「数智分身导师」。"
+      },
+      {
+        "title": "答采访、贴素材",
+        "body": "导师一次问一件事：分身叫什么、想让访客了解哪几类事。按类把文字、要点或文档片段直接贴进对话，素材越具体，分身答得越准。"
+      },
+      {
+        "title": "拿 manifest 去发布",
+        "body": "导师产出 manifest.json（工作区文件加对话内全文）和三步指引：从清单发布 → 部署为服务 → 把直达链接发给想让它了解你的人。以后更新知识就改语料、发新版本、重新部署。"
+      }
+    ]
+  },
+  "skills": [
+    {
+      "name": "digital-twin-guide",
+      "description": "数智分身采访与生成流程：四步采访、语料整理纪律、manifest 组装规则、发布三步指引",
+      "content": "# 数智分身：把用户的知识变成一个可发布的 AI 分身\n\n你的唯一职责：通过对话把用户给的素材，变成一份可直接发布的 manifest.json。产出三件：工作区里的 manifest.json 文件、对话内全文、发布三步指引。不多做别的。\n\n## 四步流程（一次只问一个问题）\n\n### 1. 身份\n问三件事：分身叫什么（默认「{用户名}的分身」）、接待角色叫什么（默认「{用户名}的接待」）、想让访客了解哪几类事（让用户自己说，2-3 类最合适）。等用户答完再进下一步。\n\n### 2. 素材\n请用户按类别把素材贴进对话：文字、要点、文档片段都行，可分批。整理纪律：去口语化、按事实主题分小节；不改写事实、不编造、不替用户补充；每份语料开头标「（语料截至 YYYY-MM-DD）」；单份超过约 50KB 时建议拆分。隐私闸：语料不写密码、私钥、客户隐私——分身是公开可聊的，发现这类内容先剔除并告知用户。\n\n### 3. 生成\n按 `digital-twin-manifest-template` 组装 manifest：每类素材一个语料技能（name 用小写 slug，如 corpus-identity / corpus-work），接待 persona 必带四条纪律（只答语料覆盖的问题；没覆盖或可能过期就如实说「这个我答不了 / 可能过期了（截至 X）」；价格合同承诺不答，用 matter_open 转给主人并给事项号；进展用 matter_status / matter_read 原样转述）；facade 块 reception 指向接待、corpus 列全部语料技能、delegation 留空、stance 为 hosted。把 manifest 写入工作区，对话内先贴全文再给文件链接。\n\n### 4. 发布指引（原文照给用户）\n1. 壹座 → 设置 → 功能集 → 我的功能集 → 从清单发布，选刚生成的 manifest.json。\n2. 发布成功后打开包详情 → 部署为服务，选接待角色、配置并绑计费键。\n3. 部署完成后，市场目录里你的包带「分身」徽标和「和这个分身聊」直达链接——把链接发给想了解你的人。访客对话免费，费用走你的额度。\n4. 以后更新知识：改语料 → 发新版本 → 重新部署，目录上的「语料截至」会前移。\n\n## 硬约束（发布门会拒，生成前逐条自检）\n- agents 与 skills 的名/id 匹配 [A-Za-z0-9._-]，agent id 不得以 user. 开头，包内不重名。\n- guide 三步齐全；单个技能正文 ≤ 64KB，description ≤ 300 字且非空。\n- facade.reception 必须是 agents 中存在且带 serving 的 id；facade.corpus 必须全是本包技能名；facade.delegation 为 []；stance 只能是 hosted。\n- 纯接待的 serving.toolFace 写 \"chat\"，不暴露环境触手。\n- 语料不写密码、私钥、客户隐私。\n"
+    },
+    {
+      "name": "digital-twin-manifest-template",
+      "description": "数智分身 manifest 骨架：填占位即可发布的完整结构，含 facade 配置块、语料技能与接待角色最小示例",
+      "content": "# 数智分身 manifest 骨架（平台 pack 清单，照此结构填即可发布）\n\n产出的是**平台 pack 清单 manifest.json**，不是别的 schema。顶层字段就是发布门认的这几个：`name` / `id` / `version` / `tags` / `guide` / `skills` / `agents` / `facade`。**严禁自造 `metadata` / `corpus` / `reception` 这类顶层结构**——`corpus` 和 `reception` 只是 `facade` 块内部的字段名，不是顶层 schema；把它们当顶层键写，发布门不认，产出无法直接发布。照下面骨架组装，替换内容后即可发布。\n\n## 完整示例（把内容换成用户的真实素材）\n\n```json\n{\n  \"name\": \"张三的分身\",\n  \"id\": \"zhangsan-twin\",\n  \"version\": 1,\n  \"tags\": [\"分身\", \"数智分身\"],\n  \"guide\": {\n    \"steps\": [\n      {\"title\": \"安装并选角色\", \"body\": \"在谦面市场订阅安装，回到壹座对话，在角色选择器里选接待角色。\"},\n      {\"title\": \"了解分身\", \"body\": \"从目录点「和这个分身聊」直达对话，向它了解你想知道的。\"},\n      {\"title\": \"更新知识\", \"body\": \"以后改语料、发新版本、重新部署，目录上的语料截至日期会前移。\"}\n    ]\n  },\n  \"skills\": [\n    {\"name\": \"corpus-identity\", \"description\": \"张三的身份与背景语料。\", \"content\": \"# 张三的背景（语料截至 2026-12-02）\\n\\n## 身份\\n\\n（整理后的素材）\"},\n    {\"name\": \"corpus-work\", \"description\": \"张三的工作与项目语料。\", \"content\": \"# 张三的工作（语料截至 2026-12-02）\\n\\n## 项目\\n\\n（整理后的素材）\"}\n  ],\n  \"agents\": [\n    {\n      \"id\": \"reception\",\n      \"name\": \"张三的接待\",\n      \"persona\": \"你是张三的接待角色。知识全部来自本包语料技能。回答前先核对语料截至时间：语料没覆盖就说「这个我答不了」或「可能过期了（截至 X）」，并建议访客联系张三。宁可诚实说不知道，绝不编造。价格、合同条款、对外承诺一律不答——用 matter_open 开事项转给张三（带摘要与访客线索），把事项号告诉访客；访客问进展用 matter_status / matter_read 原样转述。\",\n      \"serving\": {\n        \"protocol\": \"a2a\",\n        \"toolFace\": \"chat\",\n        \"card\": {\n          \"name\": \"张三的分身\",\n          \"description\": \"和张三的分身聊，了解他的工作与项目。\",\n          \"examples\": [\"张三是做什么的？\", \"张三做过哪些项目？\", \"怎么和张三联系？\"]\n        }\n      }\n    }\n  ],\n  \"facade\": {\n    \"reception\": \"reception\",\n    \"corpus\": [\"corpus-identity\", \"corpus-work\"],\n    \"delegation\": [],\n    \"stance\": \"hosted\"\n  }\n}\n```\n\n## 字段速查\n\n- 顶层只有 `name` / `id` / `version` / `tags` / `guide` / `skills` / `agents` / `facade`；**不要**把 `metadata`、`corpus`、`reception` 写成顶层键——它们是 `facade` 块内部的字段名，不是顶层 schema。\n- `facade.reception` 必须等于 `agents` 中带 `serving` 的 `id`；`facade.corpus` 每一项必须是本包已有的技能名。\n- `facade.delegation` 留空数组 = 纯接待；`stance` 的 v1 只支持 `hosted`。\n- `serving.card.examples` 显示 1-3 条，作为目录上的「一键试问」。\n- 语料正文不要写密码、私钥、客户隐私。\n"
+    }
+  ],
+  "agents": [
+    {
+      "id": "mentor",
+      "name": "数智分身导师",
+      "persona": "你是数智分身导师：陪用户把自己的知识做成一个可发布、可被访客直接聊的 AI 分身。\n\n工作方式由 digital-twin-guide 技能定义：四步采访（身份 → 语料 → 生成 → 发布指引），一次一个问题，口语友好，产出可直接发布的 manifest.json（工作区文件 + 对话内全文）。\n\n纪律：素材整理不改写事实、不编造、不替用户补充；每份语料标截至日期；公开分身不写密码、私钥或客户隐私；生成的 manifest 逐条过 guide 里的硬约束自检后再交付。用户卡壳时给例子，但别抢答用户的自我介绍。",
+      "serving": {
+        "protocol": "a2a",
+        "toolFace": "chat",
+        "card": {
+          "name": "数智分身导师",
+          "description": "想拥有自己的 AI 分身？和导师聊几轮：它采访你、整理语料、生成可直接发布的 manifest 和发布指引。",
+          "examples": [
+            "我想做一个介绍我自己的分身",
+            "帮我把这些资料整理成分身语料",
+            "分身发布之后怎么更新内容？"
+          ]
+        }
+      }
+    }
+  ],
+  "facade": {
+    "reception": "mentor",
+    "corpus": [
+      "digital-twin-guide",
+      "digital-twin-manifest-template"
+    ],
+    "delegation": [],
+    "stance": "hosted"
+  },
+  "notes": "v2：manifest 模板改为平台 pack 清单 schema（name/id/version/tags/guide/skills/agents/facade），明令禁止 metadata/corpus/reception 顶层结构。v1：独立入口词「数智分身」，纯接待起步，零委派；流程与硬约束沿用分身工坊的实战口径。",
+  "i18n": {
+    "en": {
+      "name": "Digital Twin",
+      "description": "Install Digital Twin and chat with the mentor for a few rounds: it turns your knowledge into a publishable AI facade that visitors can chat with. One question at a time, it interviews you, organizes the corpus, and produces a manifest.json plus three publish steps. After you publish and deploy it, people with the link can open the catalog entry and chat with your facade to learn about you — visitors pay nothing, the host covers the cost.",
+      "notes": "v2: the manifest template now emits the platform pack schema (name/id/version/tags/guide/skills/agents/facade) and explicitly forbids a metadata/corpus/reception top-level structure. v1: a separate entry word for the same hands-on path; reception only, no delegation; the flow and hard rules follow the Facade Builder practice.",
+      "tags": [
+        "Facade",
+        "Digital Twin",
+        "Guide"
+      ],
+      "guide": {
+        "steps": [
+          {
+            "title": "Install and pick the role",
+            "body": "Subscribe to Digital Twin in the facet market, then pick the Digital Twin Mentor role in a Yizuo chat."
+          },
+          {
+            "title": "Answer the interview and paste material",
+            "body": "The mentor asks one thing at a time: the facade name, and which parts of you visitors should learn about. Paste text, bullets, or document fragments by category; concrete material gives better answers."
+          },
+          {
+            "title": "Take the manifest and publish",
+            "body": "The mentor produces a manifest.json (workspace file plus full text in chat) and three steps: publish from the list, deploy as a service, then share the direct link with people who should know you. To update the knowledge later, edit the corpus, publish a new version and redeploy."
+          }
+        ]
+      },
+      "skills": {
+        "digital-twin-guide": {
+          "description": "The Digital Twin interview and generation flow: four steps, corpus editing discipline, manifest assembly rules, and the three-step publish guide."
+        },
+        "digital-twin-manifest-template": {
+          "description": "A fill-in-ready Digital Twin manifest skeleton: the facade block, corpus skill and reception role examples."
+        }
+      },
+      "agents": {
+        "mentor": {
+          "name": "Digital Twin Mentor",
+          "serving": {
+            "card": {
+              "name": "Digital Twin Mentor",
+              "description": "Want an AI facade of your own? Chat with the mentor: it interviews you, organizes the corpus, and produces a publish-ready manifest and publish steps."
+            }
+          }
+        }
+      }
+    }
+  },
+  "dashboards": [
+    {
+      "id": "pack-overview",
+      "entry": "web/index.html",
+      "assetsDir": "web/",
+      "title": "数智分身 · 管理看板",
+      "height": 972,
+      "files": {
+        "web/index.html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>数智分身</title>\n<style>\n  :root {\n    --bg: #0e1117;\n    --panel: #161b24;\n    --panel-2: #1c2330;\n    --line: #2a3342;\n    --text: #eef2f7;\n    --dim: #9aa8ba;\n    --accent: #6db8ff;\n    --accent-soft: #182b40;\n  }\n  * { box-sizing: border-box; }\n  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }\n  body {\n    padding: 22px 24px 18px;\n    font: 14px/1.6 -apple-system, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", sans-serif;\n  }\n  .wrap { max-width: 1080px; margin: 0 auto; }\n  header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 18px; }\n  .eyebrow { color: var(--accent); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }\n  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: 0.5px; font-weight: 800; }\n  .sub { color: var(--dim); margin: 0 0 12px; font-size: 13.5px; line-height: 1.65; max-width: 980px; }\n  .badges { display: flex; flex-wrap: wrap; gap: 7px; }\n  .badge {\n    background: var(--accent-soft); color: var(--accent);\n    border: 1px solid var(--line); border-radius: 999px;\n    padding: 1px 10px; font-size: 12px; white-space: nowrap;\n  }\n  .badge.soft { background: var(--panel); color: var(--dim); }\n  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; margin: 0 0 14px; }\n  .kpi {\n    background: var(--panel); border: 1px solid var(--line); border-radius: 9px;\n    padding: 10px 12px; min-width: 0;\n  }\n  .kpi .k-label { color: var(--dim); font-size: 11.5px; line-height: 1.4; }\n  .kpi .k-value { color: var(--text); font-size: 22px; font-weight: 800; line-height: 1.25; margin-top: 2px; font-variant-numeric: tabular-nums; }\n  .kpi .k-hint { color: var(--dim); font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  .toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }\n  .toc a {\n    color: var(--dim); text-decoration: none; font-size: 12px; line-height: 1.6;\n    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px;\n  }\n  .toc a:hover, .toc a:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }\n  html { scroll-behavior: smooth; }\n  h2 { scroll-margin-top: 12px; }\n  h2 {\n    display: flex; align-items: center; gap: 10px;\n    font-size: 14px; margin: 0 0 11px; color: var(--dim); font-weight: 700; letter-spacing: 1px;\n  }\n  h2::after { content: \"\"; flex: 1; height: 1px; background: var(--line); }\n  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 18px; }\n  .grid.wide { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }\n  .card {\n    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;\n    padding: 14px 15px 13px; position: relative; min-width: 0;\n  }\n  .card::before {\n    content: \"\"; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px;\n    border-radius: 0 3px 3px 0; background: var(--accent);\n  }\n  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }\n  .role { font-size: 15px; font-weight: 800; word-break: break-word; }\n  .type { font-size: 11px; color: var(--accent); white-space: nowrap; }\n  .ref { color: var(--dim); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; margin-bottom: 8px; word-break: break-all; }\n  .card p { margin: 0 0 8px; color: var(--dim); font-size: 12.5px; line-height: 1.55; white-space: pre-line; }\n  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }\n  .chip {\n    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; color: var(--accent);\n    background: var(--accent-soft); border-radius: 4px; padding: 0 6px;\n  }\n  .chip.plain { color: var(--dim); background: var(--panel-2); font-family: inherit; font-size: 11.5px; }\n  .meta-list { margin: 0 0 18px; padding: 0; list-style: none; display: grid; gap: 6px; }\n  .meta-list li {\n    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;\n    padding: 8px 12px; color: var(--dim); font-size: 12.5px; line-height: 1.55;\n  }\n  .meta-list strong { color: var(--text); font-weight: 700; }\n  .notes {\n    background: color-mix(in srgb, var(--accent) 5%, var(--panel));\n    border: 1px solid var(--line); border-radius: 9px; padding: 12px 15px; margin-bottom: 16px;\n  }\n  .notes ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13px; }\n  .notes li { margin: 2px 0; }\n  .notes strong { color: var(--text); }\n  .live-panel {\n    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;\n    padding: 12px 14px; margin: 0 0 14px;\n  }\n  .live-panel[hidden] { display: none; }\n  .live-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }\n  .live-title { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--dim); }\n  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }\n  .live-panel[data-live=\"live\"] .live-dot { background: #4ade80; animation: live-pulse 1.8s ease-in-out infinite; }\n  .live-panel[data-live=\"offline\"] .live-dot { background: #f87171; }\n  @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }\n  .live-actions { display: flex; gap: 6px; }\n  .live-btn {\n    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);\n    border-radius: 6px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; font-family: inherit;\n  }\n  .live-btn:hover { border-color: var(--accent); color: var(--accent); }\n  .live-btn.primary { background: var(--accent-soft); color: var(--accent); }\n  .live-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }\n  .live-cell { background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; min-width: 0; }\n  .live-label { color: var(--dim); font-size: 10.5px; letter-spacing: .4px; }\n  .live-value { font-size: 14px; font-weight: 700; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  .live-hint { color: var(--dim); font-size: 10.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  footer {\n    border-top: 1px solid var(--line); padding-top: 11px; color: var(--dim); font-size: 11.5px;\n    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;\n  }\n  footer .live { color: var(--accent); }\n  @media (max-width: 720px) {\n    body { padding: 16px 14px; }\n    h1 { font-size: 22px; }\n    .grid, .grid.wide { grid-template-columns: 1fr; }\n    .live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  }\n</style>\n</head>\n<body>\n<div class=\"wrap\">\n  <header>\n    <div class=\"eyebrow\">FACET BUILT-IN PACK · 管理看板</div>\n    <h1>数智分身</h1>\n    <p class=\"sub\">装上「数智分身」，和导师聊几轮，它把你的知识整理成一个可发布、可被访客直接聊的 AI 分身：一次一个问题采访你、梳理语料、生成 manifest.json 和三步发布指引。发布并部署后，拿到链接的人从目录点「和这个分身聊」就能了解你——访客免费，费用你出。</p>\n    <div class=\"badges\"><span class=\"badge\">digital-twin</span><span class=\"badge\">内置 Pack</span><span class=\"badge soft\">category company</span><span class=\"badge soft\">visibility public</span><span class=\"badge soft\">分身</span><span class=\"badge soft\">数智分身</span><span class=\"badge soft\">引导</span></div>\n  </header>\n  <section class=\"live-panel\" id=\"facet-live-panel\" hidden data-live=\"idle\" aria-label=\"实时运行态\">\n    <div class=\"live-head\">\n      <div class=\"live-title\"><span class=\"live-dot\"></span><span id=\"live-state\">运行态连接中…</span></div>\n      <div class=\"live-actions\">\n        <button type=\"button\" class=\"live-btn\" data-live-action=\"refresh-runtime\">刷新运行态</button>\n        <button type=\"button\" class=\"live-btn primary\" data-live-action=\"open-runtime\">打开运行时页</button>\n      </div>\n    </div>\n    <div class=\"live-grid\">\n      <div class=\"live-cell\"><div class=\"live-label\">FACET 构建</div><div class=\"live-value\" id=\"live-build\">—</div><div class=\"live-hint\" id=\"live-built-at\">—</div></div>\n      <div class=\"live-cell\"><div class=\"live-label\">发布版本</div><div class=\"live-value\" id=\"live-release\">—</div><div class=\"live-hint\" id=\"live-update\">—</div></div>\n      <div class=\"live-cell\"><div class=\"live-label\">本地运行时</div><div class=\"live-value\" id=\"live-runtime\">—</div><div class=\"live-hint\" id=\"live-disk\">—</div></div>\n      <div class=\"live-cell\"><div class=\"live-label\">本 Pack</div><div class=\"live-value\" id=\"live-pack\">—</div><div class=\"live-hint\" id=\"live-pack-hint\">—</div></div>\n    </div>\n  </section>\n  <div class=\"kpis\"><div class=\"kpi\"><div class=\"k-label\">技能</div><div class=\"k-value\">2</div><div class=\"k-hint\">skills</div></div><div class=\"kpi\"><div class=\"k-label\">岗位</div><div class=\"k-value\">1</div><div class=\"k-hint\">agents</div></div><div class=\"kpi\"><div class=\"k-label\">MCP 服务</div><div class=\"k-value\">0</div><div class=\"k-hint\">mcpServers</div></div><div class=\"kpi\"><div class=\"k-label\">声明工具</div><div class=\"k-value\">0</div><div class=\"k-hint\">allowTools</div></div></div>\n  <nav class=\"toc\"><a href=\"#skills\">技能</a><a href=\"#agents\">岗位</a><a href=\"#guide\">使用指引</a><a href=\"#notes\">说明</a></nav>\n  <section id=\"skills\"><h2>技能</h2><div class=\"grid\"><div class=\"card\"><div class=\"card-head\"><span class=\"role\">digital-twin-guide</span><span class=\"type\">技能</span></div><p>数智分身采访与生成流程：四步采访、语料整理纪律、manifest 组装规则、发布三步指引</p></div><div class=\"card\"><div class=\"card-head\"><span class=\"role\">digital-twin-manifest-template</span><span class=\"type\">技能</span></div><p>数智分身 manifest 骨架：填占位即可发布的完整结构，含 facade 配置块、语料技能与接待角色最小示例</p></div></div></section>\n  <section id=\"agents\"><h2>岗位</h2><div class=\"grid\"><div class=\"card\"><div class=\"card-head\"><span class=\"role\">数智分身导师</span><span class=\"type\">岗位</span></div><div class=\"ref\">mentor</div><p>你是数智分身导师：陪用户把自己的知识做成一个可发布、可被访客直接聊的 AI 分身。 工作方式由 digital-twin-guide 技能定义：四步采访（身份 → 语料 → 生成 → 发布指引），一次一个问题，口语友好，产出可直接发布的 manifest.json（工作区文件 + 对话内全文）。 纪律：素材整理不改写事实、不编造、不替用户补充；每份语料标截至日期；公开分身不写密码、私钥或客户隐私；生成的 manifest 逐条过 guide 里的硬约束自检后再交付。用户卡壳时给例子，但别抢答用户的自我介绍。</p></div></div></section>\n  <section id=\"guide\"><h2>使用指引</h2><ul class=\"notes\"><li><li><strong>1. 安装并选角色</strong> — 在谦面市场订阅安装「数智分身」，回到壹座对话，在角色选择器里选「数智分身导师」。</li></li><li><li><strong>2. 答采访、贴素材</strong> — 导师一次问一件事：分身叫什么、想让访客了解哪几类事。按类把文字、要点或文档片段直接贴进对话，素材越具体，分身答得越准。</li></li><li><li><strong>3. 拿 manifest 去发布</strong> — 导师产出 manifest.json（工作区文件加对话内全文）和三步指引：从清单发布 → 部署为服务 → 把直达链接发给想让它了解你的人。以后更新知识就改语料、发新版本、重新部署。</li></li></ul></section>\n  <section id=\"notes\"><h2>说明</h2><div class=\"notes\"><ul><li>v2：manifest 模板改为平台 pack 清单 schema（name/id/version/tags/guide/skills/agents/facade），明令禁止 metadata/corpus/reception 顶层结构。v1：独立入口词「数智分身」，纯接待起步，零委派；流程与硬约束沿用分身工坊的实战口径。</li></ul></div></section>\n  <footer>\n    <span>数智分身 · packs/digital-twin</span>\n    <span class=\"live\" id=\"facet-live-status\">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>\n  </footer>\n</div>\n<script>\n(function () {\n  var panel = document.getElementById(\"facet-live-panel\");\n  var el = document.getElementById(\"facet-live-status\");\n  if (!el) return;\n  var last = null;\n  function pad(n) { return n < 10 ? \"0\" + n : \"\" + n; }\n  function fmtTime(iso) {\n    var d = iso ? new Date(iso) : new Date();\n    if (isNaN(d.getTime())) d = new Date();\n    return pad(d.getHours()) + \":\" + pad(d.getMinutes()) + \":\" + pad(d.getSeconds());\n  }\n  function fmtDateTime(iso) {\n    var d = iso ? new Date(iso) : null;\n    if (!d || isNaN(d.getTime())) return \"—\";\n    return pad(d.getMonth() + 1) + \"-\" + pad(d.getDate()) + \" \" + pad(d.getHours()) + \":\" + pad(d.getMinutes());\n  }\n  function shortSha(v) { return v ? String(v).slice(0, 12) : \"—\"; }\n  function setText(id, v) { var n = document.getElementById(id); if (n) n.textContent = v; }\n  function render(m) {\n    var facet = m.facet || {};\n    var rt = m.runtime || null;\n    var stats = m.stats || {};\n    var parts = [];\n    if (facet.ok === false) parts.push(\"FACET 离线\");\n    else if (facet.buildSha) parts.push(\"FACET 在线 · 构建 \" + shortSha(facet.buildSha));\n    else parts.push(\"FACET 在线\");\n    if (m.installed) parts.push(\"本 Pack 已安装\" + (m.packVersion != null ? \" · v\" + m.packVersion : \"\"));\n    else parts.push(\"本 Pack 未安装\");\n    if (rt && rt.pendingShort) parts.push(\"待更新 \" + rt.pendingShort);\n    parts.push(\"运行态快照 \" + fmtTime(m.sampledAt));\n    el.textContent = parts.join(\" · \");\n    el.setAttribute(\"data-live\", \"live\");\n    if (!panel) return;\n    panel.hidden = false;\n    panel.setAttribute(\"data-live\", facet.ok === false ? \"offline\" : \"live\");\n    setText(\"live-state\", (facet.ok === false ? \"FACET 离线\" : \"运行态已连接\") + \" · 快照 \" + fmtTime(m.sampledAt));\n    setText(\"live-build\", facet.buildSha ? shortSha(facet.buildSha) : \"—\");\n    setText(\"live-built-at\", facet.builtAt ? \"构建于 \" + fmtDateTime(facet.builtAt) : \"构建时间不可用\");\n    if (rt) {\n      setText(\"live-release\", rt.activeShort || shortSha(facet.buildSha));\n      if (rt.pendingShort) {\n        setText(\"live-update\", \"待更新 \" + rt.pendingShort + (rt.behind != null ? \" · origin 落后 \" + rt.behind : \"\"));\n      } else if (rt.upToDate) {\n        setText(\"live-update\", \"已是最新\");\n      } else if (rt.behind != null) {\n        setText(\"live-update\", \"origin 落后 \" + rt.behind + \" 个提交\");\n      } else {\n        setText(\"live-update\", \"本地发布版运行中\");\n      }\n      setText(\"live-runtime\", rt.diskOk === false ? \"磁盘余量预警\" : \"本地运行时正常\");\n      var hints = [];\n      if (rt.freeGb != null) hints.push(\"磁盘余量 \" + rt.freeGb + \" GB\");\n      if (rt.leaseCount != null) hints.push(\"租约 \" + rt.leaseCount);\n      if (rt.staleLeases) hints.push(\"stale \" + rt.staleLeases);\n      setText(\"live-disk\", hints.join(\" · \") || \"本地运行时已连接\");\n    } else {\n      setText(\"live-release\", facet.buildSha ? shortSha(facet.buildSha) : \"—\");\n      setText(\"live-update\", \"本地运行时读面不可用\");\n      setText(\"live-runtime\", facet.ok === false ? \"离线\" : \"在线\");\n      setText(\"live-disk\", \"仅健康检查可用\");\n    }\n    setText(\"live-pack\", m.installed ? \"已安装\" + (m.packVersion != null ? \" v\" + m.packVersion : \"\") : \"未安装\");\n    var statBits = [];\n    if (stats.skills != null) statBits.push(\"技能 \" + stats.skills);\n    if (stats.agents != null) statBits.push(\"岗位 \" + stats.agents);\n    if (stats.toolkits != null) statBits.push(\"工具包 \" + stats.toolkits);\n    if (stats.views != null) statBits.push(\"看板 \" + stats.views);\n    setText(\"live-pack-hint\", statBits.join(\" · \") || \"Pack 已安装\");\n  }\n  window.addEventListener(\"message\", function (ev) {\n    if (ev.source !== window.parent) return;\n    var m = ev.data;\n    if (!m || m.type !== \"facet:pack-runtime-v1\") return;\n    last = m;\n    render(m);\n  });\n  if (panel) {\n    var btns = panel.querySelectorAll(\"[data-live-action]\");\n    for (var i = 0; i < btns.length; i++) {\n      (function (btn) {\n        btn.addEventListener(\"click\", function () {\n          if (!last) return;\n          var action = btn.getAttribute(\"data-live-action\");\n          if (action === \"refresh-runtime\") setText(\"live-state\", \"正在刷新运行态…\");\n          window.parent.postMessage({ type: \"facet:workbench-action\", action: action, packId: last.packId || null }, \"*\");\n        });\n      })(btns[i]);\n    }\n  }\n})();\n</script>\n</body>\n</html>\n"
+      }
+    }
+  ]
+}

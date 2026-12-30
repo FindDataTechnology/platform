@@ -1,0 +1,23 @@
+{
+  "schema": "ability/1",
+  "id": "model-training-eval-gate",
+  "name": "评估门禁与晋升裁决",
+  "description": "将绑定评估集的报告与阈值门禁比对；仅当最小重复次数、逐 ability 最小样本与区间下界全部通过时才晋升 adapter。",
+  "owner": "finddata/model-training",
+  "domain": "model-training",
+  "version": "1.0.0",
+  "contract": {
+    "input": "绑定评估集的评估报告、门禁阈值与当前 adapter registry 状态。",
+    "output": "带审计记录的晋升或拒绝裁决；失败时保留当前 active adapter 与回滚依据。",
+    "boundary": "门禁不通过不替换当前 adapter；不自动放宽阈值绕过失败。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "model-training-eval-gate",
+      "content": "# 评估门禁与晋升裁决\n\n## 何时使用\n当任务涉及「评估门禁与晋升裁决」时加载本能力。将绑定评估集的报告与阈值门禁比对；仅当最小重复次数、逐 ability 最小样本与区间下界全部通过时才晋升 adapter。\n\n## 输入与输出\n- 输入：绑定评估集的评估报告、门禁阈值与当前 adapter registry 状态。\n- 输出：带审计记录的晋升或拒绝裁决；失败时保留当前 active adapter 与回滚依据。\n\n## 执行步骤\n1. 用 `apply-eval-gate` 对绑定评估集的报告执行阈值判断。\n2. 仅在全部门槛通过时晋升 adapter，并保留失败时的当前指针与回滚依据。\n\n## 护栏\n- 执行前在 zhiyantai-internal 仓库运行 `python scripts/bench_obs.py <command> --help` 确认真实参数；以命令输出与退出码为准，不编造结果。\n- 门禁不通过不替换当前 adapter；不自动放宽阈值绕过失败。\n- 门禁失败必须保持当前 adapter 并给出可复核原因。\n- 不得跳过最小重复次数、逐 ability 样本或区间下界要求。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": []
+}

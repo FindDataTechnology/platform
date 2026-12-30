@@ -1,0 +1,6 @@
+{
+  "name": "verification-sample-health-screening-age",
+  "private": true,
+  "type": "module",
+  "dependencies": { "cql-execution": "^3.3.3" }
+}

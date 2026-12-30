@@ -1,0 +1,167 @@
+# 项目规划素材包 · 索引（唯一入口；人机同源）
+# schema v2（text-first）：path = canonical 真源；view/viewHtml/viewHash = 派生视图（可重建，禁止当源改）。
+# 生成：tools/scaffold_pack.py ← sources/seeds/serious-social.json；人工补事实改各槽位源并升 rev。
+
+schema: "project-material-pack/2"
+domain: "serious-social"
+domainPack: "../../domains/serious-social.yaml"
+project:
+  id: "serious-social-zhiyu"
+  name: "严肃社交 · 智语（同场分身）"
+  canonicalDomain: "serious-social"
+  repo: "/Users/chengsishi/finddata/paas-domain-ops-all-20261227"
+  blueprint: "sources/product-blueprints/serious-social.yaml"
+  domainsJsonSnapshot: "sources/domains.json#serious-social"
+  domainsJsonSha256: "4bcb0e70996348fb0496ca70c2dac5846fcb5c0c8c05cee01ee8584a84de39b6"
+  blueprintSha256: "6773f8c11d15ce04f3e228808df8935e32fc9a7bb911b4ed11c66700628361e2"
+  blueprintVersion: 9
+version: 1
+updated: "2026-12-28"
+status: "draft"
+owner: "main-agent"
+reviewer: null
+reviewNote: "首版（横向覆盖扩展）：严肃社交（智语）（serious-social）规划素材包；目录快照 2026-12-26T21:35:20+00:00 + 产品蓝图 v9；真实金样本拷贝 + 反例；未含线上实时回执（stale 0 条如实标注）。"
+slots:
+  - id: "canvas"
+    question: "为什么做、给谁、什么算成功、不做什么、关键假设"
+    summary: "一句话定位（严肃场合里，人和自己的智能体分身坐在同一张桌子边说话：语音会议、IM 群、网站 接待都是同一场对话的不同入口；分身带着…）；outcomes 4 条蓝图 + 3 条目录；边界 8 条；关键数字（蓝图 v9 / faces 1 / solves 1 · stale 0）"
+    readIf: "需要理解该领域项目目标、边界与关键假设时"
+    path: "01-project-canvas.md"
+    carrier: "markdown"
+    required: true
+    status: "draft"
+    rev: 1
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/domains.json#serious-social; sources/product-blueprints/serious-social.yaml v9"
+    changeNote: "首版（rev 1）：目录快照 + 蓝图 v9 落项目一页纸"
+  - id: "delivery-map"
+    question: "用户最终拿到什么、链路怎么走、每站产出与状态出口"
+    summary: "5 站链路 入口→能力装配→执行取证→交付→边界；stage_status 4 阶段 + outcome_status 4 结果；图例 4 行；关键数字 6 项"
+    readIf: "需要知道领域请求从入口到交付/边界的状态流转时"
+    path: "02-delivery-map.yaml"
+    carrier: "yaml"
+    required: true
+    view: "02-delivery-map.png"
+    viewHtml: "02-delivery-map.html"
+    renderer: "render-views.mjs"
+    status: "draft"
+    rev: 1
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/domains.json#serious-social; sources/product-blueprints/serious-social.yaml v9"
+    changeNote: "首版（rev 1）：5 站链路与 stage_status/outcome_status 出口，与 05 分组交叉引用"
+    viewHash: 1359d3cee955
+  - id: "scenario-journey"
+    question: "谁在什么触发下走哪几步、失败怎么收场"
+    summary: "角色速记（3 个蓝图角色 + AI agent + 人）；主场景 S1 五步；失败场景 S2 凭据阻断 / S3 越界 / S4 证据 stale（0 条）/ S5 无 demo 缺口 / S6 源漂移"
+    readIf: "需要走查一条真实领域请求、异常分支与失败语义时"
+    path: "03-scenario-journey.md"
+    carrier: "markdown"
+    required: true
+    status: "draft"
+    rev: 1
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/domains.json#serious-social; sources/product-blueprints/serious-social.yaml v9"
+    changeNote: "首版（rev 1）：主场景 S1 + 失败场景 S2–S6（凭据/越界/stale/无 demo/源漂移）"
+  - id: "capability-map"
+    question: "靠哪些层/组件/依赖支撑、如何映射到交付链路"
+    summary: "LikeC4：5 层（L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界）+ capability 主视图与 delivery-trace 动态时序图；domain_mapping 写 system metadata"
+    readIf: "需要知道入口、能力装配、工具、证据与边界如何落在系统里、谁调用谁时"
+    path: "architecture/04-capability-map.c4"
+    carrier: "likec4"
+    required: true
+    view: "04-capability-map.png"
+    renderer: "likec4@1.62.0"
+    mainView: "capability"
+    extraView: "delivery-trace"
+    extraViews: "04-capability-trace.png"
+    textViews: "04-capability-map.mmd"
+    extraTextViews: "04-capability-trace.mmd"
+    status: "draft"
+    rev: 1
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "architecture/04-capability-map.c4 (LikeC4 1.62.0); sources/domains.json#serious-social; sources/product-blueprints/serious-social.yaml v9"
+    changeNote: "首版（rev 1）：LikeC4 五层能力图 + delivery-trace 动态时序图 + domain_mapping"
+    viewHash: 966fed1d5c44
+  - id: "glossary-rules"
+    question: "术语/状态/规则/数据源的唯一口径是什么"
+    summary: "8 术语；stage_status 4 阶段 + outcome_status 4 结果；8 条硬规则 D-01–D-08（边界/证据 stale 0/入口/受众/改源/快照）；4 个数据源；5 条命令"
+    readIf: "写材料/做验收前需要确认状态枚举、硬规则、边界与数据源时（其他槽位引用这里的 id）"
+    path: "05-glossary-and-rules.yaml"
+    carrier: "yaml"
+    required: true
+    status: "draft"
+    rev: 1
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/domains.json#serious-social; sources/product-blueprints/serious-social.yaml v9"
+    changeNote: "首版（rev 1）：8 术语 + 两套状态枚举 + 8 条硬规则（带 source）"
+  - id: "golden-samples"
+    question: "有没有真实可复跑的金样本与反例"
+    summary: "domain-entry.json（原样） + product-blueprint.yaml v9 + source-index.json + verify-golden.py + 6 条反例（含 stale 0）"
+    readIf: "需要对照真实目录条目/蓝图字段、核查反例或复跑金样本校验时"
+    path: "06-golden-samples"
+    carrier: "directory"
+    required: true
+    status: "draft"
+    rev: 1
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/domains.json#serious-social; sources/product-blueprints/serious-social.yaml v9; 本机 2026-12-28 抽取"
+    changeNote: "首版（rev 1）：原样拷贝 + source-index + verify-golden.py + 反例（含 stale 标注）"
+  - id: "acceptance-rubric"
+    question: "凭什么算好、怎么验"
+    summary: "6 条机器门 G1–G6（G1–G5 阻断，含 golden/pack/workspace/视图/评审页快检）+ 5 项人工判据 H1–H5 + 3 件交付物 DoD + 四维 rubric + 6 条红线"
+    readIf: "开工或验收前需要知道可复跑命令、期望输出与人工判据时"
+    path: "07-acceptance-rubric.yaml"
+    carrier: "yaml"
+    required: true
+    status: "draft"
+    rev: 1
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "06-golden-samples; check-pack.mjs; check-workspace.mjs; 本机 2026-12-28 校验"
+    changeNote: "首版（rev 1）：机器门 G1–G6 + 人工判据 + DoD + 四维 rubric + 红线"
+  - id: "roadmap-risks"
+    question: "接下来做什么、有哪些风险与待拍板"
+    summary: "5 个里程碑 M0–M4 + 7 条风险 R-01–R-07（stale/漂移/入口/边界/demo/实现边界/维护）+ 3 个待拍板 + 复跑命令"
+    readIf: "需要知道下一步优先级、已知风险与本期边界时"
+    path: "08-roadmap-and-risks.md"
+    carrier: "markdown"
+    required: false
+    status: "draft"
+    rev: 1
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/domains.json#serious-social; sources/product-blueprints/serious-social.yaml v9; 本机 2026-12-28 校验输出"
+    changeNote: "首版（rev 1）：里程碑 + 风险台账 + 边界 + 复跑命令"
+  - id: "pack-review"
+    question: "人从哪一页看全整套素材"
+    summary: "单页评审入口（人读）：8 槽位 + 可缩放渲染视图（②交付图 + ④LikeC4 主视图/动态时序图）+ 口径/金样本/标尺/路线图 + 版本与校验命令"
+    readIf: "人评审时；agent 不需要读本页（agent 读 index + 各槽位真源）"
+    path: "00-pack-review.html"
+    carrier: "html"
+    required: true
+    status: "draft"
+    rev: 1
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "本素材包全部槽位（human view；内容以各 canonical 为准）"
+    changeNote: "首版（rev 1）：由 build-review.mjs 从 index + 各槽位真源生成"
+revHistory: []
+history:
+  - version: 1
+    date: "2026-12-28"
+    note: "首版：严肃社交（智语） · 严肃社交 · 智语（同场分身）（canonical serious-social）；8 槽位 + LikeC4 5 层 + 真实快照金样本 + 评审页"

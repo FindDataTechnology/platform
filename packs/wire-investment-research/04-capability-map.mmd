@@ -1,0 +1,97 @@
+---
+title: "柏讯 · 商业分析（商业与投研决策）· 五层能力与边界"
+---
+graph TB
+  User@{ shape: rectangle, label: "小老板 / 投资经理 / 商业分析师 / 服务机构" }
+  Harness@{ shape: rectangle, label: "AI Agent / Harness（含接入方 agent）" }
+  subgraph Sys["`柏讯 · 商业分析（商业与投研决策）（investment-research）`"]
+    subgraph Sys.L4["`L4 · DATA & PROVENANCE｜数据与证据`"]
+      Sys.L4.D_store@{ shape: rectangle, label: "单店档案与计算输出" }
+      Sys.L4.D_macro@{ shape: rectangle, label: "宏观 / 城市 / 国家数据" }
+      Sys.L4.D_company@{ shape: rectangle, label: "公司 / 上市公司 / 企业数据与研报" }
+      Sys.L4.D_deliver@{ shape: rectangle, label: "信息源清单 / 看板 / 商业计划书 / 投资建议卡" }
+      Sys.L4.D_gap@{ shape: rectangle, label: "证据台账 / 缺口与未验证" }
+    end
+    subgraph Sys.L1["`L1 · ENTRY｜入口与触发`"]
+      Sys.L1.E_request@{ shape: rectangle, label: "商业问题与决策请求（开店 / 公司 / 行业 / 国家 / 全球）" }
+      Sys.L1.E_wire@{ shape: rectangle, label: "fd-wire / wire-ops-mcp 操作面" }
+      Sys.L1.E_biz_mcp@{ shape: rectangle, label: "fd-find-data-business-mcp 商业数据联邦" }
+      Sys.L1.E_open@{ shape: rectangle, label: "fd-open-data-mcp 开放数据语义本体" }
+      Sys.L1.E_report@{ shape: rectangle, label: "fd-cn-report 财报/研报抽取" }
+      Sys.L1.E_daas@{ shape: rectangle, label: "DAAS / fd-daas-mcp 研究面" }
+    end
+    subgraph Sys.L2["`L2 · CAPABILITIES｜领域能力装配`"]
+      Sys.L2.Cap_source@{ shape: rectangle, label: "信息源与口径装配" }
+      Sys.L2.Cap_macro@{ shape: rectangle, label: "宏观 / 国家 / 城市与区域分析" }
+      Sys.L2.Cap_corp@{ shape: rectangle, label: "公司 / 上市公司与投资建议" }
+      Sys.L2.Cap_chain@{ shape: rectangle, label: "行业 / 产业链分析" }
+      Sys.L2.Cap_store@{ shape: rectangle, label: "单店 / 开店经营分析" }
+    end
+    subgraph Sys.L3["`L3 · MECHANISMS & TOOLS｜机制与工具`"]
+      Sys.L3.Mech_mcp@{ shape: rectangle, label: "MCP 工具面（business / open-data / cn-report / DAAS / wire）" }
+      Sys.L3.Mech_skills@{ shape: rectangle, label: "fd-vertical-packs（42 垂类技能）" }
+      Sys.L3.Mech_calc@{ shape: rectangle, label: "计算器与代理信号口径" }
+      Sys.L3.Mech_research@{ shape: rectangle, label: "研究流水线（research-workflow 五阶段）与看板/预警" }
+      Sys.L3.Mech_gate@{ shape: rectangle, label: "证据 / 假设 / 风险 / 授权门" }
+    end
+    subgraph Sys.L5["`L5 · OUTCOMES & BOUNDARY｜交付与边界`"]
+      Sys.L5.Out_decision@{ shape: rectangle, label: "可执行建议 + 商业计划书 + 投资建议卡" }
+      Sys.L5.Out_boundary@{ shape: rectangle, label: "边界出口（blocked / degraded / out_of_scope）" }
+      Sys.L5.Out_insight@{ shape: rectangle, label: "信息源 + 分析工具 + 看板" }
+      Sys.L5.Out_trace@{ shape: rectangle, label: "来源 / 期数 / 公式 / 假设 / 版本可回溯" }
+      Sys.L5.Out_verified@{ shape: rectangle, label: "已验证 vs 未验证/缺口明确标注" }
+    end
+  end
+  User -. "`提出商业问题与要的交付`" .-> Sys.L1.E_request
+  User -. "`企业需求单/数据面操作`" .-> Sys.L1.E_wire
+  Harness -. "`取宏观/城市/公司/工商/文书证据`" .-> Sys.L1.E_biz_mcp
+  Harness -. "`概念解析与多源排序`" .-> Sys.L1.E_open
+  Harness -. "`取财报/研报抽取`" .-> Sys.L1.E_report
+  Harness -. "`跑研究流水线/单店实体/看板/预警`" .-> Sys.L1.E_daas
+  Sys.L1.E_request -. "`先配信息源与口径`" .-> Sys.L2.Cap_source
+  Sys.L1.E_biz_mcp -. "`按域装配数据源`" .-> Sys.L2.Cap_source
+  Sys.L1.E_open -. "`宏观/城市概念供给`" .-> Sys.L2.Cap_macro
+  Sys.L1.E_open -. "`公司与行业概念供给`" .-> Sys.L2.Cap_corp
+  Sys.L1.E_report -. "`行业规则与观点`" .-> Sys.L2.Cap_chain
+  Sys.L1.E_report -. "`财报/研报证据`" .-> Sys.L2.Cap_corp
+  Sys.L1.E_daas -. "`单店实体/计算器/看板`" .-> Sys.L2.Cap_store
+  Sys.L1.E_daas -. "`宏观序列/看板`" .-> Sys.L2.Cap_macro
+  Sys.L1.E_daas -. "`行业面板实证`" .-> Sys.L2.Cap_chain
+  Sys.L1.E_daas -. "`研究包/报告/预警`" .-> Sys.L2.Cap_corp
+  Sys.L1.E_wire -. "`需求单/数据面/市场操作`" .-> Sys.L3.Mech_mcp
+  Sys.L2.Cap_source -. "`装配技能/计算器`" .-> Sys.L3.Mech_skills
+  Sys.L2.Cap_source -. "`按地图取证并标缺口`" .-> Sys.L3.Mech_mcp
+  Sys.L2.Cap_store -. "`mb-business-checkup + 3 计算器`" .-> Sys.L3.Mech_skills
+  Sys.L2.Cap_store -. "`算单店账并标代理信号`" .-> Sys.L3.Mech_calc
+  Sys.L2.Cap_store -. "`落单店实体/看板/跟踪`" .-> Sys.L3.Mech_research
+  Sys.L2.Cap_store -. "`行动清单 + 商业计划书`" .-> Sys.L5.Out_decision
+  Sys.L4.D_store -. "`算账/现金流与假设`" .-> Sys.L2.Cap_store
+  Sys.L2.Cap_macro -. "`宏观周期/区域比较`" .-> Sys.L3.Mech_skills
+  Sys.L2.Cap_macro -. "`取宏观/城市/国家序列`" .-> Sys.L4.D_macro
+  Sys.L2.Cap_macro -. "`宏观/国家定位与传导`" .-> Sys.L5.Out_decision
+  Sys.L4.D_macro -. "`周期/景气/区域读数`" .-> Sys.L2.Cap_macro
+  Sys.L2.Cap_chain -. "`行业链分析`" .-> Sys.L3.Mech_skills
+  Sys.L2.Cap_chain -. "`GTA 面板/财报/行业观点实证`" .-> Sys.L4.D_company
+  Sys.L2.Cap_chain -. "`行业链结论与风险`" .-> Sys.L5.Out_decision
+  Sys.L4.D_company -. "`产业链实证读数`" .-> Sys.L2.Cap_chain
+  Sys.L2.Cap_corp -. "`基本面/财报周期/估值/个股`" .-> Sys.L3.Mech_skills
+  Sys.L2.Cap_corp -. "`三表/现金流/红旗/估值通道`" .-> Sys.L4.D_company
+  Sys.L2.Cap_corp -. "`投资建议卡`" .-> Sys.L5.Out_decision
+  Sys.L4.D_company -. "`基本面/财报/同业分位`" .-> Sys.L2.Cap_corp
+  Sys.L3.Mech_skills -. "`按五阶段产出研究包/报告`" .-> Sys.L3.Mech_research
+  Sys.L3.Mech_calc -. "`公式/输入/来源与计算输出`" .-> Sys.L4.D_store
+  Sys.L3.Mech_mcp -. "`缺数据/域不可用/授权判定`" .-> Sys.L3.Mech_gate
+  Sys.L3.Mech_mcp -. "`来源+期数`" .-> Sys.L4.D_macro
+  Sys.L3.Mech_mcp -. "`来源+批次/期数`" .-> Sys.L4.D_company
+  Sys.L3.Mech_research -. "`证据/缺口/越界判定`" .-> Sys.L3.Mech_gate
+  Sys.L3.Mech_research -. "`生成看板/报告/建议/计划书草稿`" .-> Sys.L4.D_deliver
+  Sys.L3.Mech_gate -. "`未验证/缺口/模板待建登记`" .-> Sys.L4.D_gap
+  Sys.L3.Mech_gate -. "`缺失/越界/冲突收场`" .-> Sys.L5.Out_boundary
+  Sys.L4.D_macro -. "`信息源与指标清单`" .-> Sys.L5.Out_insight
+  Sys.L4.D_company -. "`信息源与指标清单`" .-> Sys.L5.Out_insight
+  Sys.L4.D_store -. "`公式/输入/来源可复核`" .-> Sys.L5.Out_trace
+  Sys.L4.D_deliver -. "`看板/建议/商业计划书/投资建议卡`" .-> Sys.L5.Out_decision
+  Sys.L4.D_gap -. "`缺口与未验证如实标注`" .-> Sys.L5.Out_verified
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class User,Harness,Sys.L4.D_store,Sys.L1.E_request,Sys.L1.E_wire,Sys.L1.E_biz_mcp,Sys.L1.E_open,Sys.L1.E_report,Sys.L1.E_daas,Sys.L2.Cap_source,Sys.L2.Cap_macro,Sys.L2.Cap_corp,Sys.L2.Cap_chain,Sys.L2.Cap_store,Sys.L3.Mech_mcp,Sys.L3.Mech_skills,Sys.L3.Mech_calc,Sys.L4.D_macro,Sys.L4.D_company,Sys.L3.Mech_research,Sys.L3.Mech_gate,Sys.L4.D_deliver,Sys.L4.D_gap,Sys.L5.Out_decision,Sys.L5.Out_boundary,Sys.L5.Out_insight,Sys.L5.Out_trace,Sys.L5.Out_verified primary
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49 stroke:#8D8D8D,stroke-dasharray:8 4

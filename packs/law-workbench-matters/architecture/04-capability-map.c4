@@ -1,0 +1,136 @@
+// 04 · 能力 / 系统图（LikeC4 canonical 真源）
+// 领域：知验台（法律事项工作台）（law-workbench）｜ 项目：law-workbench-matters ｜ rev: 1 ｜ 更新：2026-12-28
+// 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+// 读图顺序：L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element capability
+  element tool
+  element data
+  element outcome
+}
+
+model {
+  user = actor '律师' {
+    description '按事项收材料、跑审查表、核验引证并导出报告与修订稿直接交付'
+  }
+  agent = actor 'AI Agent / Harness' {
+    description '按登记入口/MCP 调用领域能力；不越过 allowTools、凭据与 05 边界'
+  }
+
+  sys = system '知验台（法律事项工作台） · 领域系统' {
+    description '法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的 审查报告与 Word 修订稿；批量材料、垂直行业包、企业合规自查与 Skills 模板开箱即用， 每条结论都能回溯到引证核验结果。'
+    metadata {
+      slot 'capability-map'
+      project 'law-workbench-matters'
+      rev '1'
+      updated '2026-12-28'
+      canonical_domain 'law-workbench'
+      domain_mapping '''
+- section: vision
+  mapping: "法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的 审查报告与 Word 修订稿；批量材料、垂直行业包、企业合规自查与 Skills 模板开箱即用， 每条结论都能回溯到引证核验结果。"
+- section: problem
+  mapping: "法律审查工作散在聊天、Word 与表格里：材料没有事项归档，审查结论不成表，引证核验 要人工回查法条，交付时还要手工拼报告/修订稿/引证清单；B 端批量纠纷与企业合规自查 缺少可复用的行业包与清单。law-bench…"
+- section: outcomes
+  mapping: "O1 一个事项归集材料、审查运行与技能；运行记录可回看，不随会话丢失；O2 审查表逐条结论 + 引证核验（ok/warn/fail/unverifie…；O3 可交付：审查报告（md/docx）、引证清单 csv、Word 修订稿（w…"
+- section: roles
+  mapping: "律师；企业法务；AI agent"
+- section: out_of_scope
+  mapping: "不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查…；不做 Office 原生加载项（不做 Word/WPS add-i…；合规自查清单为通用法律要点（6 模块各带法条依据），不替代审计/认…"
+- section: user_stories
+  mapping: "9 条用户故事（蓝图快照）"
+- section: dataSources
+  mapping: "sources/domains.json#law-workbench；sources/product-blueprints/law-workbench.yaml v7"
+'''
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口与触发' {
+      description '目录入口、MCP / 工作区与外部 harness 接入面'
+      e_main = entry '知验台' {
+        description 'web · https://zhiyantai.finddatatech.cloud/workspace'
+      }
+      e_mcp = entry 'MCP / Harness 接入面' {
+        description '目录登记：fd-legal-search-mcp、fd-text-core'
+      }
+    }
+
+    l2 = layer 'L2 · CAPABILITIES｜领域能力装配' {
+      description 'packs / skills / abilities 按请求装配；能力目录与工具有效性以源为准'
+      cap_main = capability '6 个垂直行业包' {
+        description '6 个技能模板'
+      }
+      cap_support = capability '6 个技能模板' {
+        description '按任务与 05 规则装配，不扩张承诺'
+      }
+    }
+
+    l3 = layer 'L3 · TOOLS & RULES｜工具与口径' {
+      description 'MCP / 工具面与 05 口径、07 验收标尺'
+      t_mcp = tool 'MCP / 工具面（fd-legal-search-mcp、fd-text-core）' {
+        description 'packs 1 / skills 1 / MCP 2'
+      }
+      t_rules = tool '口径与验收（05 · 07）' {
+        description 'stage_status / outcome_status / 硬规则 / 验收 gates'
+      }
+    }
+
+    l4 = layer 'L4 · DATA & PROVENANCE｜数据与证据' {
+      description '目录条目与产品蓝图冻结快照；运行态以源服务回执为准'
+      d_catalog = data 'domains.json#law-workbench' {
+        description 'public · clickable · auth · status 2026-12-26'
+      }
+      d_blueprint = data 'law-workbench.yaml v7' {
+        description 'product-blueprint/v1 · updated 2026-12-27 · 9 stories'
+      }
+    }
+
+    l5 = layer 'L5 · OUTCOMES & BOUNDARY｜交付与边界' {
+      description '可核对结果与边界/异常出口'
+      o_deliver = outcome '一个事项归集材料、审查运行与技能，运行记录可回看，不随会话丢失' {
+        description '带来源/出处/边界的领域结果'
+      }
+      o_boundary = outcome '域外 / 阻断 / 降级出口' {
+        description '不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查材料，不构成正式法律意见」，引用前须人工复核'
+      }
+    }
+  }
+
+  user -> sys.l1.e_main '一句话请求 / quickstart'
+  user -> sys.l1.e_mcp '外部 harness 接入'
+  sys.l1.e_main -> sys.l2.cap_main '路由与装配'
+  sys.l1.e_mcp -> sys.l2.cap_support '按工具面装配'
+  sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+  sys.l2.cap_support -> sys.l3.t_mcp '按 allowTools 收窄'
+  sys.l2.cap_main -> sys.l4.d_catalog '读目录口径'
+  sys.l2.cap_support -> sys.l4.d_blueprint '对齐蓝图边界'
+  sys.l3.t_mcp -> sys.l3.t_rules '按口径/验收标尺'
+  sys.l3.t_rules -> sys.l4.d_catalog '证据与来源'
+  sys.l3.t_rules -> sys.l2.cap_main '结果回填'
+  sys.l4.d_catalog -> sys.l5.o_deliver '形成可核对结果'
+  sys.l4.d_blueprint -> sys.l5.o_boundary '边界判定'
+  sys.l5.o_boundary -> sys.l5.o_deliver '未越界则交付'
+  sys.l4.d_catalog -> sys.l2.cap_support '口径约束'
+}
+
+views {
+  view capability {
+    title '知验台（法律事项工作台） · 五层能力与边界'
+    description 'L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界；对应 metadata.domain_mapping'
+    include user, agent, sys.**
+  }
+
+  dynamic view delivery-trace {
+    title '一条领域请求 · 从入口到交付/边界'
+    variant sequence
+    user -> sys.l1.e_main '提出领域请求'
+    sys.l1.e_main -> sys.l2.cap_main '装配能力'
+    sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+    sys.l3.t_mcp -> sys.l4.d_catalog '核对领域口径'
+    sys.l3.t_mcp -> sys.l5.o_deliver '返回带来源结果'
+    sys.l4.d_blueprint -> sys.l5.o_boundary '越界 / 缺凭据则阻断'
+  }
+}

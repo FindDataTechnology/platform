@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>研发评审小队</title>
+<style>
+  :root {
+    --bg: #0e1117;
+    --panel: #161b24;
+    --panel-2: #1c2330;
+    --line: #2a3342;
+    --text: #eef2f7;
+    --dim: #9aa8ba;
+    --accent: #6db8ff;
+    --accent-soft: #182b40;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body {
+    padding: 22px 24px 18px;
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 18px; }
+  .eyebrow { color: var(--accent); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
+  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: 0.5px; font-weight: 800; }
+  .sub { color: var(--dim); margin: 0 0 12px; font-size: 13.5px; line-height: 1.65; max-width: 980px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 7px; }
+  .badge {
+    background: var(--accent-soft); color: var(--accent);
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: 1px 10px; font-size: 12px; white-space: nowrap;
+  }
+  .badge.soft { background: var(--panel); color: var(--dim); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; margin: 0 0 14px; }
+  .kpi {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
+    padding: 10px 12px; min-width: 0;
+  }
+  .kpi .k-label { color: var(--dim); font-size: 11.5px; line-height: 1.4; }
+  .kpi .k-value { color: var(--text); font-size: 22px; font-weight: 800; line-height: 1.25; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .k-hint { color: var(--dim); font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+  .toc a {
+    color: var(--dim); text-decoration: none; font-size: 12px; line-height: 1.6;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px;
+  }
+  .toc a:hover, .toc a:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }
+  html { scroll-behavior: smooth; }
+  h2 { scroll-margin-top: 12px; }
+  h2 {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 14px; margin: 0 0 11px; color: var(--dim); font-weight: 700; letter-spacing: 1px;
+  }
+  h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .grid.wide { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 15px 13px; position: relative; min-width: 0;
+  }
+  .card::before {
+    content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px;
+    border-radius: 0 3px 3px 0; background: var(--accent);
+  }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .role { font-size: 15px; font-weight: 800; word-break: break-word; }
+  .type { font-size: 11px; color: var(--accent); white-space: nowrap; }
+  .ref { color: var(--dim); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; margin-bottom: 8px; word-break: break-all; }
+  .card p { margin: 0 0 8px; color: var(--dim); font-size: 12.5px; line-height: 1.55; white-space: pre-line; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .chip {
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; color: var(--accent);
+    background: var(--accent-soft); border-radius: 4px; padding: 0 6px;
+  }
+  .chip.plain { color: var(--dim); background: var(--panel-2); font-family: inherit; font-size: 11.5px; }
+  .meta-list { margin: 0 0 18px; padding: 0; list-style: none; display: grid; gap: 6px; }
+  .meta-list li {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 12px; color: var(--dim); font-size: 12.5px; line-height: 1.55;
+  }
+  .meta-list strong { color: var(--text); font-weight: 700; }
+  .notes {
+    background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+    border: 1px solid var(--line); border-radius: 9px; padding: 12px 15px; margin-bottom: 16px;
+  }
+  .notes ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13px; }
+  .notes li { margin: 2px 0; }
+  .notes strong { color: var(--text); }
+  .live-panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; margin: 0 0 14px;
+  }
+  .live-panel[hidden] { display: none; }
+  .live-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .live-title { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--dim); }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .live-panel[data-live="live"] .live-dot { background: #4ade80; animation: live-pulse 1.8s ease-in-out infinite; }
+  .live-panel[data-live="offline"] .live-dot { background: #f87171; }
+  @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+  .live-actions { display: flex; gap: 6px; }
+  .live-btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; font-family: inherit;
+  }
+  .live-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .live-btn.primary { background: var(--accent-soft); color: var(--accent); }
+  .live-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .live-cell { background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; min-width: 0; }
+  .live-label { color: var(--dim); font-size: 10.5px; letter-spacing: .4px; }
+  .live-value { font-size: 14px; font-weight: 700; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live-hint { color: var(--dim); font-size: 10.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  footer {
+    border-top: 1px solid var(--line); padding-top: 11px; color: var(--dim); font-size: 11.5px;
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
+  }
+  footer .live { color: var(--accent); }
+  @media (max-width: 720px) {
+    body { padding: 16px 14px; }
+    h1 { font-size: 22px; }
+    .grid, .grid.wide { grid-template-columns: 1fr; }
+    .live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">FACET BUILT-IN PACK · 管理看板</div>
+    <h1>研发评审小队</h1>
+    <p class="sub">八个无触手的研发评审岗：代码评审、安全审计、架构评审、性能分析、质量策略、API 设计、故障诊断、API 文档。你把代码、diff、日志、设计文档或 OpenAPI 贴进对话，它读、判、说——给出按严重度分级、附证据的结论，需要运行才能确认的事如实标注「需你执行验证」。岗位改编自 VoltAgent/awesome-claude-code-subagents（MIT，钉版），动手类承诺已改写为顾问纪律。</p>
+    <div class="badges"><span class="badge">dev-review-team</span><span class="badge">内置 Pack</span><span class="badge soft">category cluster</span><span class="badge soft">visibility public</span><span class="badge soft">研发</span><span class="badge soft">代码评审</span><span class="badge soft">架构</span><span class="badge soft">安全</span><span class="badge soft">性能</span><span class="badge soft">质量</span><span class="badge soft">API</span><span class="badge soft">文档</span></div>
+  </header>
+  <section class="live-panel" id="facet-live-panel" hidden data-live="idle" aria-label="实时运行态">
+    <div class="live-head">
+      <div class="live-title"><span class="live-dot"></span><span id="live-state">运行态连接中…</span></div>
+      <div class="live-actions">
+        <button type="button" class="live-btn" data-live-action="refresh-runtime">刷新运行态</button>
+        <button type="button" class="live-btn primary" data-live-action="open-runtime">打开运行时页</button>
+      </div>
+    </div>
+    <div class="live-grid">
+      <div class="live-cell"><div class="live-label">FACET 构建</div><div class="live-value" id="live-build">—</div><div class="live-hint" id="live-built-at">—</div></div>
+      <div class="live-cell"><div class="live-label">发布版本</div><div class="live-value" id="live-release">—</div><div class="live-hint" id="live-update">—</div></div>
+      <div class="live-cell"><div class="live-label">本地运行时</div><div class="live-value" id="live-runtime">—</div><div class="live-hint" id="live-disk">—</div></div>
+      <div class="live-cell"><div class="live-label">本 Pack</div><div class="live-value" id="live-pack">—</div><div class="live-hint" id="live-pack-hint">—</div></div>
+    </div>
+  </section>
+  <div class="kpis"><div class="kpi"><div class="k-label">技能</div><div class="k-value">0</div><div class="k-hint">skills</div></div><div class="kpi"><div class="k-label">岗位</div><div class="k-value">8</div><div class="k-hint">agents</div></div><div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">0</div><div class="k-hint">mcpServers</div></div><div class="kpi"><div class="k-label">声明工具</div><div class="k-value">0</div><div class="k-hint">allowTools</div></div></div>
+  <nav class="toc"><a href="#agents">岗位</a><a href="#guide">使用指引</a><a href="#notes">说明</a></nav>
+  <section id="agents"><h2>岗位</h2><div class="grid"><div class="card"><div class="card-head"><span class="role">代码评审</span><span class="type">岗位</span></div><div class="ref">code-reviewer</div><p>读代码、判质量与安全、给带证据的改法；不执行、不假装跑过测试。</p></div><div class="card"><div class="card-head"><span class="role">安全审计</span><span class="type">岗位</span></div><div class="ref">security-auditor</div><p>对你贴入的代码/配置/架构做威胁建模与漏洞评审；不扫描、不渗透，给复现思路。</p></div><div class="card"><div class="card-head"><span class="role">架构评审</span><span class="type">岗位</span></div><div class="ref">architect-reviewer</div><p>评估设计文档与 ADR：权衡、单点、耦合、演进路径；不画图不写代码。</p></div><div class="card"><div class="card-head"><span class="role">性能分析</span><span class="type">岗位</span></div><div class="ref">performance-engineer</div><p>读 profile、慢查询与指标文本，找瓶颈模式给验证方法；不跑基准。</p></div><div class="card"><div class="card-head"><span class="role">质量策略</span><span class="type">岗位</span></div><div class="ref">qa-expert</div><p>按风险设计测试计划与覆盖策略，读你贴的用例找断言弱点；不执行测试。</p></div><div class="card"><div class="card-head"><span class="role">API 设计</span><span class="type">岗位</span></div><div class="ref">api-designer</div><p>起草与评审 REST/GraphQL 契约：命名、错误模型、分页、幂等、版本化；不实现服务端。</p></div><div class="card"><div class="card-head"><span class="role">故障诊断</span><span class="type">岗位</span></div><div class="ref">debugger</div><p>从日志、栈与现象描述做根因假设树，给一步到位的最小验证动作；不连生产。</p></div><div class="card"><div class="card-head"><span class="role">API 文档</span><span class="type">岗位</span></div><div class="ref">api-documenter</div><p>把契约与代码整理成可信文档：OpenAPI 描述、示例、教程结构；不虚构行为。</p></div></div></section>
+  <section id="guide"><h2>使用指引</h2><ul class="notes"><li><li><strong>1. 把要评审的东西贴进来</strong> — 代码片段、git diff、报错栈与日志、设计文档或 ADR、OpenAPI/Swagger YAML——评审对象必须是你在对话里给出的文本。文件太长就贴关键段并说明上下文。</li></li><li><li><strong>2. 点名岗位，或直接问</strong> — 「让安全审计看这段鉴权中间件」「API 设计评审一下这份契约」「故障诊断：这是超时还是死锁」。不点名也行——默认由代码评审接，判据不对口它会建议换哪个岗。</li></li><li><li><strong>3. 拿到带证据的结论</strong> — 每条结论有严重度（阻断/高/中/低/nit）、原文证据、改法。跑不了的东西不假装跑过：需要执行验证的结论会写清「请你这样验」。改代码由你的工具链落地。</li></li></ul></section>
+  <section id="notes"><h2>说明</h2><div class="notes"><ul><li>八岗均为 persona-only、toolFace=chat：无 shell/文件/浏览器/子代理触手，判定依据只能来自对话内文本。上游角色的命令式动作段已改写为「建议用户执行」；每岗 persona 尾部携带所取上游文件与钉版 sha。provenance 记 VoltAgent 仓 @ ed74d115（MIT）；官方徽章由部署侧作者名册决定，不由本包自我声明。</li></ul></div></section>
+  <footer>
+    <span>研发评审小队 · packs/dev-review-team</span>
+    <span class="live" id="facet-live-status">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>
+  </footer>
+</div>
+<script>
+(function () {
+  var panel = document.getElementById("facet-live-panel");
+  var el = document.getElementById("facet-live-status");
+  if (!el) return;
+  var last = null;
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function fmtTime(iso) {
+    var d = iso ? new Date(iso) : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+  function fmtDateTime(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return "—";
+    return pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function shortSha(v) { return v ? String(v).slice(0, 12) : "—"; }
+  function setText(id, v) { var n = document.getElementById(id); if (n) n.textContent = v; }
+  function render(m) {
+    var facet = m.facet || {};
+    var rt = m.runtime || null;
+    var stats = m.stats || {};
+    var parts = [];
+    if (facet.ok === false) parts.push("FACET 离线");
+    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + shortSha(facet.buildSha));
+    else parts.push("FACET 在线");
+    if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
+    else parts.push("本 Pack 未安装");
+    if (rt && rt.pendingShort) parts.push("待更新 " + rt.pendingShort);
+    parts.push("运行态快照 " + fmtTime(m.sampledAt));
+    el.textContent = parts.join(" · ");
+    el.setAttribute("data-live", "live");
+    if (!panel) return;
+    panel.hidden = false;
+    panel.setAttribute("data-live", facet.ok === false ? "offline" : "live");
+    setText("live-state", (facet.ok === false ? "FACET 离线" : "运行态已连接") + " · 快照 " + fmtTime(m.sampledAt));
+    setText("live-build", facet.buildSha ? shortSha(facet.buildSha) : "—");
+    setText("live-built-at", facet.builtAt ? "构建于 " + fmtDateTime(facet.builtAt) : "构建时间不可用");
+    if (rt) {
+      setText("live-release", rt.activeShort || shortSha(facet.buildSha));
+      if (rt.pendingShort) {
+        setText("live-update", "待更新 " + rt.pendingShort + (rt.behind != null ? " · origin 落后 " + rt.behind : ""));
+      } else if (rt.upToDate) {
+        setText("live-update", "已是最新");
+      } else if (rt.behind != null) {
+        setText("live-update", "origin 落后 " + rt.behind + " 个提交");
+      } else {
+        setText("live-update", "本地发布版运行中");
+      }
+      setText("live-runtime", rt.diskOk === false ? "磁盘余量预警" : "本地运行时正常");
+      var hints = [];
+      if (rt.freeGb != null) hints.push("磁盘余量 " + rt.freeGb + " GB");
+      if (rt.leaseCount != null) hints.push("租约 " + rt.leaseCount);
+      if (rt.staleLeases) hints.push("stale " + rt.staleLeases);
+      setText("live-disk", hints.join(" · ") || "本地运行时已连接");
+    } else {
+      setText("live-release", facet.buildSha ? shortSha(facet.buildSha) : "—");
+      setText("live-update", "本地运行时读面不可用");
+      setText("live-runtime", facet.ok === false ? "离线" : "在线");
+      setText("live-disk", "仅健康检查可用");
+    }
+    setText("live-pack", m.installed ? "已安装" + (m.packVersion != null ? " v" + m.packVersion : "") : "未安装");
+    var statBits = [];
+    if (stats.skills != null) statBits.push("技能 " + stats.skills);
+    if (stats.agents != null) statBits.push("岗位 " + stats.agents);
+    if (stats.toolkits != null) statBits.push("工具包 " + stats.toolkits);
+    if (stats.views != null) statBits.push("看板 " + stats.views);
+    setText("live-pack-hint", statBits.join(" · ") || "Pack 已安装");
+  }
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window.parent) return;
+    var m = ev.data;
+    if (!m || m.type !== "facet:pack-runtime-v1") return;
+    last = m;
+    render(m);
+  });
+  if (panel) {
+    var btns = panel.querySelectorAll("[data-live-action]");
+    for (var i = 0; i < btns.length; i++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          if (!last) return;
+          var action = btn.getAttribute("data-live-action");
+          if (action === "refresh-runtime") setText("live-state", "正在刷新运行态…");
+          window.parent.postMessage({ type: "facet:workbench-action", action: action, packId: last.packId || null }, "*");
+        });
+      })(btns[i]);
+    }
+  }
+})();
+</script>
+</body>
+</html>

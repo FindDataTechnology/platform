@@ -1,0 +1,133 @@
+{
+  "id": "fd-pages-publishing",
+  "name": "fd-pages 站点发布",
+  "version": "1.0.0",
+  "description": "站点发布与分享交付包：通过全局、可版本化的 site-publishing Ability 编排 fd-pages 的发布、版本管理、受控分享、部署令牌与 Git 自动化部署、自定义域名和站点级备份恢复。Pack 只携带工作流、排障护栏与管理看板，不复制 fd-pages 内核，也不把对象存储、CDN、多副本、WAF 等云厂商基础设施包装成能力。",
+  "tags": [
+    "fd-pages",
+    "static-site",
+    "publishing",
+    "sharing",
+    "deploy",
+    "custom-domain",
+    "backup"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "skills": [
+    {
+      "name": "fd-pages-publishing-workflow",
+      "description": "fd-pages 站点发布、受控分享、部署令牌、自定义域名与备份恢复的端到端工作流与护栏。",
+      "content": "# fd-pages 站点发布工作流\n\n## 何时使用\n\n当用户要把静态站点、单文件 HTML、报告或前端构建产物发布为可访问页面，并需要分享链接、Git/CI 部署、自定义域名或站点备份时加载本技能。\n\n## 先确认边界与凭据\n\n- **能力边界**：本 Pack 只编排 fd-pages 的应用层控制面（发布、版本、分享、部署令牌、自定义域名、站点备份恢复）。对象存储、CDN、多副本 HA、WAF/DDoS、公网 TLS 基础设施由云厂商/平台运维负责，不在本技能范围。\n- **连接凭据**：通过环境变量 `FD_PAGES_URL`（管理 API 地址）与 `PAGES_API_TOKEN`（作用域 API 令牌，通常 `fda_` 前缀）连接；不要把令牌写进命令、仓库、分享链接或回复。\n- **对外暴露需有明确意图**：默认保持分享私有（需要访问口令/有效期/次数上限时按用户要求设置），不要擅自设置 `--allow-index` 或 `allow_download`。删除站点、撤销/轮换分享、暂停站点等破坏性动作需用户明确要求。\n\n## 发布主流程\n\n1. **发布前检查**\n   ```bash\n   fd-pages preflight <dir|zip|html> --strict --json\n   ```\n   读取 `ok`、`errors`、`warnings` 与 `securityScan`；有错误先修复，不要绕过内容安全拦截。\n\n2. **创建站点并发布**\n   ```bash\n   fd-pages publish <dir|zip|html> --name \"<名称>\" --spa --json\n   ```\n   记录返回的 `site.id`、当前版本与公开 URL；只对确知是 SPA 的构建传 `--spa`。需要指定归属或检索元数据时可加 `--owner` / `--project` / `--task` / `--source` / `--tags`。\n\n3. **创建交付入口（按需二选一或并行）**\n   - 临时/受控分享：\n     ```bash\n     fd-pages share create <siteId> --ttl-hours 24 --label \"<标签>\" --json\n     ```\n     需要公开下载或更多门禁时按 `fd-pages-share` 技能设置固定版本、IP 白名单、访问口令、下载上限或定时生效。\n   - 自动化部署：按 `fd-pages-deploy` 技能创建站点级部署令牌；CI 中通过 `fd-pages deploy-git <token> ...` 或 `fd-pages deploy <token> ...` 发布，令牌只保存在 CI secret 中。\n\n4. **迭代版本**\n   ```bash\n   fd-pages version upload <siteId> <dir|zip|html> --note \"<说明>\" --json\n   ```\n   需要灰度/待审时加 `--no-activate` 生成草稿，再用 `fd-pages version schedule <siteId> <version> <ISO时间>` 定时激活；可用 `fd-pages diff <siteId> <from> <to>` 与 `fd-pages manifest <siteId>` 核对变更。\n\n5. **绑定自定义域名（按需）**\n   使用 `fd-pages domain add/verify/check/activate`；只有 `domain check` 显示 `active` 且用自定义 Host 实测可访问时才能声称域名生效。\n\n6. **验收与留证**\n   用 `fd-pages sites --q <名称> --json`、`fd-pages analytics --site <siteId> --json`、`fd-pages audit --json` 核对真实输出；关键产物（发布 URL、站点/版本 ID、分享 URL、验收命令结果）如实记录。\n\n## 护栏\n\n- 不编造命令输出或线上状态；以 JSON 返回、HTTP 状态与退出码为准。\n- 公网 WAF 拦截上传且返回非 JSON 403 时，优先用 CLI `--base64` 兼容上传路径重试，不尝试绕过安全策略。\n- 出错按真实错误码处理：`422 content_blocked` 先整改内容；`429 quota_exceeded` 说明配额超限；`409 slug_taken` 换 slug；`401` 检查令牌是否失效/作用域不足。\n- 不在聊天中索要明文令牌；不把服务端内部地址写给外部用户，公网使用 `https://pages.finddatatech.cloud`。"
+    },
+    {
+      "name": "fd-pages-publishing-admin",
+      "description": "站点发布 Pack 安装自检、Ability 挂载排查、连接与告警/备份运维口径定位。",
+      "content": "# fd-pages 站点发布 Pack 自检与排障\n\n## 何时使用\n\n当用户反馈“fd-pages 站点发布 Pack 看不到/装不上”“`site-publishing` Ability 无法解析”“发布或告警状态不符合预期”时加载本技能。本技能只做只读自检与定位，不擅自变更生产配置。\n\n## Ability 与 Pack 自检\n\n1. 校验全局 Ability manifest：\n   ```bash\n   node facet/cli/facet.js ability validate --file abilities/fd-pages/site-publishing.json\n   ```\n2. 本机开发环境发布到 FACET Ability 注册表（仅操作本机库）：\n   ```bash\n   node facet/cli/facet.js ability publish \\\n     --file abilities/fd-pages/site-publishing.json \\\n     --url postgres://chengsishi@127.0.0.1:5432/facet \\\n     --published-by fd-pages-publishing-pack\n   ```\n   重复发布同版本同内容应幂等；同版本不同内容会被 `409 ability_version_immutable` 拒绝，应升版本而不是改历史版本。\n3. Pack 仓库校验：确认 `packs/fd-pages-publishing/manifest.json` 通过 `validatePackManifest`，`skills` 与磁盘 `SKILL.md` 一致，`dashboards[0].files[entry]` 与 `dashboard/web/index.html` 一致，并运行 `node --test test/fd-pages-publishing-pack.test.mjs`。\n4. 安装/挂载后确认 `site-publishing@^1.0.0` 能在 Ability 目录解析；若不可见，先检查 Pack 是否启用以及 Ability 是否已发布，不要把未发布说成已上线。\n\n## 连接与健康检查\n\n```bash\nfd-pages meta --json\nfd-pages whoami --json\ncurl -fsS \"$FD_PAGES_URL/healthz\"\ncurl -fsS \"$FD_PAGES_URL/readyz\"\ncurl -fsS \"$FD_PAGES_URL/metrics\" | head -60\n```\n\n- `whoami` 可确认令牌作用域与 owner 绑定；`403 forbidden_owner_scope` 表示 owner 级令牌访问了全局端点。\n- `/metrics` 提供请求计数/时延直方图、存储配额与数据盘水位、定时发布/Webhook 积压、active 自定义域名数量；`/healthz`、`/readyz` 用于存活与就绪探测。\n\n## 告警与备份运维口径\n\n- 平台级备份、恢复演练与主动告警由部署仓运维脚本/定时器执行（v0.19/v0.20）：每日备份并外置留存、每日检查远端最新备份、每周恢复演练；告警评估输出应关注 `evaluated`、`firing`、`unknown`、`delivery_failures`。\n- `unknown` 不能当作健康；真实告警需验证送达、去重与恢复通知。不要在生产实测中留下站点/分享/域名测试数据，验收后清理。\n- 云厂商基础设施（对象存储、CDN、多副本 HA、WAF/DDoS、公网证书签发）不属于本 Pack 的 Ability 缺口；不要将其包装成自建控制面。\n\n## 护栏\n\n- 只读自检优先；任何发布、删除、撤销、暂停、轮换令牌动作需明确目标与用户授权。\n- 不打印或回显 `PAGES_API_TOKEN`、`fdp_` 部署令牌、Webhook secret 或 Cookie。\n- 状态判断以生产 API 实际响应为准，不以本地仓库文件或旧克隆推断线上已生效。"
+    }
+  ],
+  "abilityRefs": [
+    {
+      "id": "site-publishing",
+      "range": "^1.0.0"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "fd-pages-publishing-workflow",
+      "kind": "skill",
+      "ref": "fd-pages-publishing-workflow",
+      "summary": "静态站点发布、分享与自动化部署编排",
+      "provides": [
+        "站点发布与版本管理",
+        "受控分享与二维码",
+        "部署令牌与 Git 自动化部署",
+        "自定义域名绑定",
+        "站点级备份恢复"
+      ],
+      "triggers": [
+        "发布静态站点",
+        "分享页面链接",
+        "Git 自动部署",
+        "绑定自定义域名",
+        "站点备份恢复"
+      ]
+    },
+    {
+      "id": "fd-pages-publishing-admin",
+      "kind": "skill",
+      "ref": "fd-pages-publishing-admin",
+      "summary": "站点发布 Pack 自检与故障定位",
+      "provides": [
+        "安装自检",
+        "Ability 挂载排查",
+        "健康与告警口径定位"
+      ],
+      "triggers": [
+        "站点发布 Pack 不可见",
+        "site-publishing Ability 无法解析",
+        "fd-pages 发布失败"
+      ]
+    }
+  ],
+  "guide": {
+    "steps": [
+      {
+        "title": "确认 Ability 与凭据",
+        "body": "安装后确认全局 Ability site-publishing 已发布且可解析；按环境配置 FD_PAGES_URL 与 PAGES_API_TOKEN，令牌只放在环境变量或密钥管理中。"
+      },
+      {
+        "title": "发布并生成交付入口",
+        "body": "先用 preflight 预检，再 publish 创建站点或 version upload 迭代版本；按需创建受控分享链接，或创建站点级部署令牌接入 Git/CI 部署。"
+      },
+      {
+        "title": "绑定域名与验收",
+        "body": "需要自定义域名时按 domain add/verify/check 流程操作，并以实际状态确认生效；通过 analytics、audit 与站点级 backup export/verify 留证，云厂商基础设施不在本 Pack 范围。"
+      }
+    ]
+  },
+  "notes": "site-publishing 只封装 fd-pages 应用层控制面：发布、版本、分享、部署令牌、域名管理与站点级备份恢复；对象存储、CDN、多副本 HA、WAF/DDoS 与公网证书签发等云厂商基础设施不作为 Ability 或 Pack 交付项。对外公开、下载、索引、删除、撤销与暂停等动作需用户明确意图；不能用本地仓库状态代替线上实测。",
+  "i18n": {
+    "en": {
+      "name": "fd-pages Site Publishing",
+      "description": "Site publishing and sharing delivery pack: orchestrates fd-pages publishing, versioning, controlled sharing, deploy tokens and Git automation, custom domains, and site-level backup/restore through the global versioned site-publishing ability. The pack carries workflow, troubleshooting guardrails and a management dashboard without duplicating the fd-pages kernel or treating cloud-provider infrastructure (object storage, CDN, replicas, WAF) as abilities.",
+      "skills": {
+        "fd-pages-publishing-workflow": {
+          "description": "End-to-end workflow and guardrails for fd-pages site publishing, controlled sharing, deploy tokens, custom domains, and backup/restore."
+        },
+        "fd-pages-publishing-admin": {
+          "description": "Post-install self-check, ability-mount diagnostics, and connection/alert/backup operational troubleshooting for the site publishing pack."
+        }
+      },
+      "guide": {
+        "steps": [
+          {
+            "title": "Confirm ability and credentials",
+            "body": "After install, confirm the global site-publishing ability is published and resolvable; set FD_PAGES_URL and PAGES_API_TOKEN via environment or secret storage."
+          },
+          {
+            "title": "Publish and create delivery entry",
+            "body": "Run preflight before publish or version upload; create a controlled share link or a site-level deploy token for Git/CI deployment as needed."
+          },
+          {
+            "title": "Bind domain and verify",
+            "body": "For a custom domain, follow domain add/verify/check and confirm active status with a real request; keep analytics, audit and site-level backup export/verify as evidence. Cloud-provider infrastructure is out of scope."
+          }
+        ]
+      },
+      "notes": "site-publishing covers only the fd-pages application control plane: publishing, versions, sharing, deploy tokens, domain management, and site-level backup/restore. Cloud-provider infrastructure such as object storage, CDN, multi-replica HA, WAF/DDoS and public certificate issuance is not delivered as an ability or pack. Public exposure, downloads, indexing, deletion, revocation and suspension require explicit user intent; local repository state never substitutes for live verification."
+    }
+  },
+  "dashboards": [
+    {
+      "id": "pack-overview",
+      "entry": "web/index.html",
+      "assetsDir": "web/",
+      "title": "fd-pages 站点发布 · 管理看板",
+      "height": 948,
+      "files": {
+        "web/index.html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>fd-pages 站点发布</title>\n<style>\n  :root {\n    --bg: #0e1117;\n    --panel: #161b24;\n    --panel-2: #1c2330;\n    --line: #2a3342;\n    --text: #eef2f7;\n    --dim: #9aa8ba;\n    --accent: #6db8ff;\n    --accent-soft: #182b40;\n  }\n  * { box-sizing: border-box; }\n  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }\n  body {\n    padding: 22px 24px 18px;\n    font: 14px/1.6 -apple-system, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", sans-serif;\n  }\n  .wrap { max-width: 1080px; margin: 0 auto; }\n  header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 18px; }\n  .eyebrow { color: var(--accent); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }\n  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: 0.5px; font-weight: 800; }\n  .sub { color: var(--dim); margin: 0 0 12px; font-size: 13.5px; line-height: 1.65; max-width: 980px; }\n  .badges { display: flex; flex-wrap: wrap; gap: 7px; }\n  .badge {\n    background: var(--accent-soft); color: var(--accent);\n    border: 1px solid var(--line); border-radius: 999px;\n    padding: 1px 10px; font-size: 12px; white-space: nowrap;\n  }\n  .badge.soft { background: var(--panel); color: var(--dim); }\n  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; margin: 0 0 14px; }\n  .kpi {\n    background: var(--panel); border: 1px solid var(--line); border-radius: 9px;\n    padding: 10px 12px; min-width: 0;\n  }\n  .kpi .k-label { color: var(--dim); font-size: 11.5px; line-height: 1.4; }\n  .kpi .k-value { color: var(--text); font-size: 22px; font-weight: 800; line-height: 1.25; margin-top: 2px; font-variant-numeric: tabular-nums; }\n  .kpi .k-hint { color: var(--dim); font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  .toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }\n  .toc a {\n    color: var(--dim); text-decoration: none; font-size: 12px; line-height: 1.6;\n    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px;\n  }\n  .toc a:hover, .toc a:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }\n  html { scroll-behavior: smooth; }\n  h2 { scroll-margin-top: 12px; }\n  h2 {\n    display: flex; align-items: center; gap: 10px;\n    font-size: 14px; margin: 0 0 11px; color: var(--dim); font-weight: 700; letter-spacing: 1px;\n  }\n  h2::after { content: \"\"; flex: 1; height: 1px; background: var(--line); }\n  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 18px; }\n  .grid.wide { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }\n  .card {\n    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;\n    padding: 14px 15px 13px; position: relative; min-width: 0;\n  }\n  .card::before {\n    content: \"\"; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px;\n    border-radius: 0 3px 3px 0; background: var(--accent);\n  }\n  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }\n  .role { font-size: 15px; font-weight: 800; word-break: break-word; }\n  .type { font-size: 11px; color: var(--accent); white-space: nowrap; }\n  .ref { color: var(--dim); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; margin-bottom: 8px; word-break: break-all; }\n  .card p { margin: 0 0 8px; color: var(--dim); font-size: 12.5px; line-height: 1.55; white-space: pre-line; }\n  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }\n  .chip {\n    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; color: var(--accent);\n    background: var(--accent-soft); border-radius: 4px; padding: 0 6px;\n  }\n  .chip.plain { color: var(--dim); background: var(--panel-2); font-family: inherit; font-size: 11.5px; }\n  .meta-list { margin: 0 0 18px; padding: 0; list-style: none; display: grid; gap: 6px; }\n  .meta-list li {\n    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;\n    padding: 8px 12px; color: var(--dim); font-size: 12.5px; line-height: 1.55;\n  }\n  .meta-list strong { color: var(--text); font-weight: 700; }\n  .notes {\n    background: color-mix(in srgb, var(--accent) 5%, var(--panel));\n    border: 1px solid var(--line); border-radius: 9px; padding: 12px 15px; margin-bottom: 16px;\n  }\n  .notes ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13px; }\n  .notes li { margin: 2px 0; }\n  .notes strong { color: var(--text); }\n  .live-panel {\n    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;\n    padding: 12px 14px; margin: 0 0 14px;\n  }\n  .live-panel[hidden] { display: none; }\n  .live-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }\n  .live-title { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--dim); }\n  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }\n  .live-panel[data-live=\"live\"] .live-dot { background: #4ade80; animation: live-pulse 1.8s ease-in-out infinite; }\n  .live-panel[data-live=\"offline\"] .live-dot { background: #f87171; }\n  @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }\n  .live-actions { display: flex; gap: 6px; }\n  .live-btn {\n    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);\n    border-radius: 6px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; font-family: inherit;\n  }\n  .live-btn:hover { border-color: var(--accent); color: var(--accent); }\n  .live-btn.primary { background: var(--accent-soft); color: var(--accent); }\n  .live-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }\n  .live-cell { background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; min-width: 0; }\n  .live-label { color: var(--dim); font-size: 10.5px; letter-spacing: .4px; }\n  .live-value { font-size: 14px; font-weight: 700; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  .live-hint { color: var(--dim); font-size: 10.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  footer {\n    border-top: 1px solid var(--line); padding-top: 11px; color: var(--dim); font-size: 11.5px;\n    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;\n  }\n  footer .live { color: var(--accent); }\n  @media (max-width: 720px) {\n    body { padding: 16px 14px; }\n    h1 { font-size: 22px; }\n    .grid, .grid.wide { grid-template-columns: 1fr; }\n    .live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  }\n</style>\n</head>\n<body>\n<div class=\"wrap\">\n  <header>\n    <div class=\"eyebrow\">FACET BUILT-IN PACK · 管理看板</div>\n    <h1>fd-pages 站点发布</h1>\n    <p class=\"sub\">站点发布与分享交付包：通过全局、可版本化的 site-publishing Ability 编排 fd-pages 的发布、版本管理、受控分享、部署令牌与 Git 自动化部署、自定义域名和站点级备份恢复。Pack 只携带工作流、排障护栏与管理看板，不复制 fd-pages 内核，也不把对象存储、CDN、多副本、WAF 等云厂商基础设施包装成能力。</p>\n    <div class=\"badges\"><span class=\"badge\">fd-pages-publishing</span><span class=\"badge\">内置 Pack</span><span class=\"badge soft\">version 1.0.0</span><span class=\"badge soft\">category tool</span><span class=\"badge soft\">visibility public</span><span class=\"badge soft\">fd-pages</span><span class=\"badge soft\">static-site</span><span class=\"badge soft\">publishing</span><span class=\"badge soft\">sharing</span><span class=\"badge soft\">deploy</span><span class=\"badge soft\">custom-domain</span><span class=\"badge soft\">backup</span></div>\n  </header>\n  <section class=\"live-panel\" id=\"facet-live-panel\" hidden data-live=\"idle\" aria-label=\"实时运行态\">\n    <div class=\"live-head\">\n      <div class=\"live-title\"><span class=\"live-dot\"></span><span id=\"live-state\">运行态连接中…</span></div>\n      <div class=\"live-actions\">\n        <button type=\"button\" class=\"live-btn\" data-live-action=\"refresh-runtime\">刷新运行态</button>\n        <button type=\"button\" class=\"live-btn primary\" data-live-action=\"open-runtime\">打开运行时页</button>\n      </div>\n    </div>\n    <div class=\"live-grid\">\n      <div class=\"live-cell\"><div class=\"live-label\">FACET 构建</div><div class=\"live-value\" id=\"live-build\">—</div><div class=\"live-hint\" id=\"live-built-at\">—</div></div>\n      <div class=\"live-cell\"><div class=\"live-label\">发布版本</div><div class=\"live-value\" id=\"live-release\">—</div><div class=\"live-hint\" id=\"live-update\">—</div></div>\n      <div class=\"live-cell\"><div class=\"live-label\">本地运行时</div><div class=\"live-value\" id=\"live-runtime\">—</div><div class=\"live-hint\" id=\"live-disk\">—</div></div>\n      <div class=\"live-cell\"><div class=\"live-label\">本 Pack</div><div class=\"live-value\" id=\"live-pack\">—</div><div class=\"live-hint\" id=\"live-pack-hint\">—</div></div>\n    </div>\n  </section>\n  <div class=\"kpis\"><div class=\"kpi\"><div class=\"k-label\">技能</div><div class=\"k-value\">2</div><div class=\"k-hint\">skills</div></div><div class=\"kpi\"><div class=\"k-label\">岗位</div><div class=\"k-value\">0</div><div class=\"k-hint\">agents</div></div><div class=\"kpi\"><div class=\"k-label\">MCP 服务</div><div class=\"k-value\">0</div><div class=\"k-hint\">mcpServers</div></div><div class=\"kpi\"><div class=\"k-label\">声明工具</div><div class=\"k-value\">0</div><div class=\"k-hint\">allowTools</div></div><div class=\"kpi\"><div class=\"k-label\">能力项</div><div class=\"k-value\">2</div><div class=\"k-hint\">capabilities</div></div><div class=\"kpi\"><div class=\"k-label\">全局 Ability</div><div class=\"k-value\">1</div><div class=\"k-hint\">abilityRefs</div></div></div>\n  <nav class=\"toc\"><a href=\"#abilities\">全局 Ability</a><a href=\"#skills\">技能</a><a href=\"#entries\">能力与入口</a><a href=\"#guide\">使用指引</a><a href=\"#notes\">说明</a></nav>\n  <section id=\"abilities\"><h2>全局 Ability</h2><div class=\"grid\"><div class=\"card\"><div class=\"card-head\"><span class=\"role\">site-publishing</span><span class=\"type\">ability/1</span></div><div class=\"ref\">range ^1.0.0</div></div></div></section>\n  <section id=\"skills\"><h2>技能</h2><div class=\"grid\"><div class=\"card\"><div class=\"card-head\"><span class=\"role\">fd-pages-publishing-workflow</span><span class=\"type\">技能</span></div><p>fd-pages 站点发布、受控分享、部署令牌、自定义域名与备份恢复的端到端工作流与护栏。</p></div><div class=\"card\"><div class=\"card-head\"><span class=\"role\">fd-pages-publishing-admin</span><span class=\"type\">技能</span></div><p>站点发布 Pack 安装自检、Ability 挂载排查、连接与告警/备份运维口径定位。</p></div></div></section>\n  <section id=\"entries\"><h2>能力与入口</h2><ul class=\"meta-list\"><li><strong>fd-pages-publishing-workflow</strong> · skill · 静态站点发布、分享与自动化部署编排 · provides 站点发布与版本管理、受控分享与二维码、部署令牌与 Git 自动化部署、自定义域名绑定、站点级备份恢复</li><li><strong>fd-pages-publishing-admin</strong> · skill · 站点发布 Pack 自检与故障定位 · provides 安装自检、Ability 挂载排查、健康与告警口径定位</li></ul></section>\n  <section id=\"guide\"><h2>使用指引</h2><ul class=\"notes\"><li><li><strong>1. 确认 Ability 与凭据</strong> — 安装后确认全局 Ability site-publishing 已发布且可解析；按环境配置 FD_PAGES_URL 与 PAGES_API_TOKEN，令牌只放在环境变量或密钥管理中。</li></li><li><li><strong>2. 发布并生成交付入口</strong> — 先用 preflight 预检，再 publish 创建站点或 version upload 迭代版本；按需创建受控分享链接，或创建站点级部署令牌接入 Git/CI 部署。</li></li><li><li><strong>3. 绑定域名与验收</strong> — 需要自定义域名时按 domain add/verify/check 流程操作，并以实际状态确认生效；通过 analytics、audit 与站点级 backup export/verify 留证，云厂商基础设施不在本 Pack 范围。</li></li></ul></section>\n  <section id=\"notes\"><h2>说明</h2><div class=\"notes\"><ul><li>site-publishing 只封装 fd-pages 应用层控制面：发布、版本、分享、部署令牌、域名管理与站点级备份恢复；对象存储、CDN、多副本 HA、WAF/DDoS 与公网证书签发等云厂商基础设施不作为 Ability 或 Pack 交付项。对外公开、下载、索引、删除、撤销与暂停等动作需用户明确意图；不能用本地仓库状态代替线上实测。</li></ul></div></section>\n  <footer>\n    <span>fd-pages 站点发布 · packs/fd-pages-publishing</span>\n    <span class=\"live\" id=\"facet-live-status\">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>\n  </footer>\n</div>\n<script>\n(function () {\n  var panel = document.getElementById(\"facet-live-panel\");\n  var el = document.getElementById(\"facet-live-status\");\n  if (!el) return;\n  var last = null;\n  function pad(n) { return n < 10 ? \"0\" + n : \"\" + n; }\n  function fmtTime(iso) {\n    var d = iso ? new Date(iso) : new Date();\n    if (isNaN(d.getTime())) d = new Date();\n    return pad(d.getHours()) + \":\" + pad(d.getMinutes()) + \":\" + pad(d.getSeconds());\n  }\n  function fmtDateTime(iso) {\n    var d = iso ? new Date(iso) : null;\n    if (!d || isNaN(d.getTime())) return \"—\";\n    return pad(d.getMonth() + 1) + \"-\" + pad(d.getDate()) + \" \" + pad(d.getHours()) + \":\" + pad(d.getMinutes());\n  }\n  function shortSha(v) { return v ? String(v).slice(0, 12) : \"—\"; }\n  function setText(id, v) { var n = document.getElementById(id); if (n) n.textContent = v; }\n  function render(m) {\n    var facet = m.facet || {};\n    var rt = m.runtime || null;\n    var stats = m.stats || {};\n    var parts = [];\n    if (facet.ok === false) parts.push(\"FACET 离线\");\n    else if (facet.buildSha) parts.push(\"FACET 在线 · 构建 \" + shortSha(facet.buildSha));\n    else parts.push(\"FACET 在线\");\n    if (m.installed) parts.push(\"本 Pack 已安装\" + (m.packVersion != null ? \" · v\" + m.packVersion : \"\"));\n    else parts.push(\"本 Pack 未安装\");\n    if (rt && rt.pendingShort) parts.push(\"待更新 \" + rt.pendingShort);\n    parts.push(\"运行态快照 \" + fmtTime(m.sampledAt));\n    el.textContent = parts.join(\" · \");\n    el.setAttribute(\"data-live\", \"live\");\n    if (!panel) return;\n    panel.hidden = false;\n    panel.setAttribute(\"data-live\", facet.ok === false ? \"offline\" : \"live\");\n    setText(\"live-state\", (facet.ok === false ? \"FACET 离线\" : \"运行态已连接\") + \" · 快照 \" + fmtTime(m.sampledAt));\n    setText(\"live-build\", facet.buildSha ? shortSha(facet.buildSha) : \"—\");\n    setText(\"live-built-at\", facet.builtAt ? \"构建于 \" + fmtDateTime(facet.builtAt) : \"构建时间不可用\");\n    if (rt) {\n      setText(\"live-release\", rt.activeShort || shortSha(facet.buildSha));\n      if (rt.pendingShort) {\n        setText(\"live-update\", \"待更新 \" + rt.pendingShort + (rt.behind != null ? \" · origin 落后 \" + rt.behind : \"\"));\n      } else if (rt.upToDate) {\n        setText(\"live-update\", \"已是最新\");\n      } else if (rt.behind != null) {\n        setText(\"live-update\", \"origin 落后 \" + rt.behind + \" 个提交\");\n      } else {\n        setText(\"live-update\", \"本地发布版运行中\");\n      }\n      setText(\"live-runtime\", rt.diskOk === false ? \"磁盘余量预警\" : \"本地运行时正常\");\n      var hints = [];\n      if (rt.freeGb != null) hints.push(\"磁盘余量 \" + rt.freeGb + \" GB\");\n      if (rt.leaseCount != null) hints.push(\"租约 \" + rt.leaseCount);\n      if (rt.staleLeases) hints.push(\"stale \" + rt.staleLeases);\n      setText(\"live-disk\", hints.join(\" · \") || \"本地运行时已连接\");\n    } else {\n      setText(\"live-release\", facet.buildSha ? shortSha(facet.buildSha) : \"—\");\n      setText(\"live-update\", \"本地运行时读面不可用\");\n      setText(\"live-runtime\", facet.ok === false ? \"离线\" : \"在线\");\n      setText(\"live-disk\", \"仅健康检查可用\");\n    }\n    setText(\"live-pack\", m.installed ? \"已安装\" + (m.packVersion != null ? \" v\" + m.packVersion : \"\") : \"未安装\");\n    var statBits = [];\n    if (stats.skills != null) statBits.push(\"技能 \" + stats.skills);\n    if (stats.agents != null) statBits.push(\"岗位 \" + stats.agents);\n    if (stats.toolkits != null) statBits.push(\"工具包 \" + stats.toolkits);\n    if (stats.views != null) statBits.push(\"看板 \" + stats.views);\n    setText(\"live-pack-hint\", statBits.join(\" · \") || \"Pack 已安装\");\n  }\n  window.addEventListener(\"message\", function (ev) {\n    if (ev.source !== window.parent) return;\n    var m = ev.data;\n    if (!m || m.type !== \"facet:pack-runtime-v1\") return;\n    last = m;\n    render(m);\n  });\n  if (panel) {\n    var btns = panel.querySelectorAll(\"[data-live-action]\");\n    for (var i = 0; i < btns.length; i++) {\n      (function (btn) {\n        btn.addEventListener(\"click\", function () {\n          if (!last) return;\n          var action = btn.getAttribute(\"data-live-action\");\n          if (action === \"refresh-runtime\") setText(\"live-state\", \"正在刷新运行态…\");\n          window.parent.postMessage({ type: \"facet:workbench-action\", action: action, packId: last.packId || null }, \"*\");\n        });\n      })(btns[i]);\n    }\n  }\n})();\n</script>\n</body>\n</html>\n"
+      }
+    }
+  ]
+}

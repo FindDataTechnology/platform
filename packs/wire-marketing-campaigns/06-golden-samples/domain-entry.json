@@ -1,0 +1,264 @@
+{
+  "id": "marketing",
+  "visibility": "public",
+  "label": "营销（信号 → 线索 → 战役）",
+  "label_en": "Marketing",
+  "tagline": "信号→线索→战役，营销情报一条链路跑通",
+  "tagline_en": "Signal → lead → campaign on one marketing-intel path",
+  "line": "wire",
+  "lineLabel": "柏讯 Wire",
+  "lineLabel_en": "Wire",
+  "entry": {
+    "kind": "web",
+    "name": "营销落地页",
+    "name_en": "Marketing",
+    "url": "https://marketing.finddatatech.cloud/"
+  },
+  "access": "public",
+  "intro": "信号、线索、战役各在一套系统，来了没人接、跟丢、复盘对不上。你会拿到：一条链路上的信号→线索→战役、经出口层取回的境外采购信号、能承接咨询的客服台。",
+  "intro_en": "Signals, leads and campaigns sit in separate systems. You get one signal-to-lead-to-campaign path, overseas procurement signals through the egress layer, and a support desk that takes inquiries.",
+  "state": "surface-only",
+  "externalLinkAllowed": false,
+  "dossier": {
+    "problem": "营销信号、线索与战役各在一套系统里，信号来了没人接、线索跟丢、战役复盘对不上。",
+    "problem_en": "Marketing signals, leads and campaigns live in separate systems: signals go unanswered, leads get lost, and campaign reviews do not reconcile.",
+    "outcomes": [
+      {
+        "zh": "信号→线索→战役一条链路可见",
+        "en": "Signal → lead → campaign visible on one path"
+      },
+      {
+        "zh": "境外采购与招标信号可经出口层真实取回",
+        "en": "Overseas procurement and tender signals fetched for real through the egress layer"
+      },
+      {
+        "zh": "公开落地页含客服台入口，可直接承接咨询",
+        "en": "The public landing page includes a support-desk entry to take inquiries"
+      }
+    ],
+    "quickstart": "从营销信号里找出最近的境外采购信号，列出来源与时间。",
+    "quickstart_en": "Find the latest overseas procurement signals in marketing and list their sources and dates.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "营销运营团队",
+          "en": "Marketing ops teams"
+        },
+        {
+          "zh": "需要该领域结果而非通用聊天的人",
+          "en": "People who need this domain's result, not generic chat"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "只需要通用聊天的人",
+          "en": "People who only need generic chat"
+        },
+        {
+          "zh": "要求平台替代专业判断的人",
+          "en": "People expecting the platform to replace professional judgment"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "提出一句该领域的请求",
+        "en": "Ask one domain request"
+      },
+      {
+        "zh": "agent 调用该领域登记的工具",
+        "en": "The agent calls the domain's registered tools"
+      },
+      {
+        "zh": "返回带出处/来源的结果",
+        "en": "A result returns with provenance"
+      }
+    ],
+    "included": {
+      "packs": [],
+      "skills": [],
+      "mcp": [
+        "market-public",
+        "marketing-signals"
+      ],
+      "tools": null
+    },
+    "boundaries": [
+      {
+        "zh": "境外信号依赖出口层，可能延迟或失败",
+        "en": "Overseas signals depend on the egress layer and may fail"
+      },
+      {
+        "zh": "能力边界以实际返回与凭据为准",
+        "en": "The actual return and credentials define the boundary"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "怎么试？",
+        "q_en": "How to try?",
+        "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+        "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+      },
+      {
+        "q_zh": "需要凭据吗？",
+        "q_en": "Are credentials needed?",
+        "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+        "a_en": "Depends on the channel; the entry is hidden without credentials"
+      }
+    ],
+    "distinct": "唯一把信号→线索→战役跑通、且境外采购招标信号经自建出口层（fd-proxy-service）真实取回的营销情报链路。",
+    "distinct_en": "The only marketing intel path that runs signal→lead→campaign end-to-end and fetches overseas procurement signals via a custom egress layer (fd-proxy-service).",
+    "solves": [
+      {
+        "step": {
+          "zh": "信号、线索、战役各在一套系统，来了没人接、跟丢、复盘对不上",
+          "en": "Signals, leads, campaigns in separate systems; signals unanswered, leads lost, reviews don't reconcile"
+        },
+        "evidence": {
+          "zh": "marketing.finddatatech.cloud 落地页含对话营销/萬星发布/网店支持/跨境电商四条线与客服台入口（2026-11-28 实测页面结构）",
+          "en": "marketing.finddatatech.cloud landing page has conversational marketing/Wanxing launch/store support/cross-border ecommerce four lines plus support desk (page structure live 2026-11-28)"
+        }
+      },
+      {
+        "step": {
+          "zh": "境外采购招标信号抓不到，上游在集群内直连全被网络层挡",
+          "en": "Overseas procurement signals not fetchable; upstream blocked by network layer in cluster"
+        },
+        "evidence": {
+          "zh": "fd-proxy-service acquire/release 接入 market-public，仅代理两境外源（TED/世行），NFRA 直连；实测 18.9s 返回 9 条真实信号（捷克/德国招标、世行光伏），零源失败",
+          "en": "fd-proxy-service acquire/release integrated into market-public, proxying only two overseas sources (TED/World Bank), NFRA direct; live 18.9s returns 9 real signals (CZ/DE tenders, WB solar), zero source failures"
+        }
+      },
+      {
+        "step": {
+          "zh": "营销信号无法转成线索并关联战役复盘",
+          "en": "Marketing signals cannot convert to leads linked to campaign reviews"
+        },
+        "evidence": {
+          "zh": "market-public list_entities 返回 56 个国家实体，信号→实体→战役链路在同一服务内可查（gateway_m2m_probe.py 实测 0.8s）",
+          "en": "market-public list_entities returns 56 country entities; signal→entity→campaign path queryable within same service (gateway_m2m_probe.py live 0.8s)"
+        }
+      }
+    ],
+    "uses": [
+      "marketing-intel"
+    ]
+  },
+  "demo": {
+    "kind": "web",
+    "prompt": "从营销信号里找出最近的境外采购信号，列出来源与时间。",
+    "screens": [
+      {
+        "src": "/domain-demo/marketing/page.webp",
+        "alt": "寻数·营销官网（营业历书）",
+        "captured_at": "2026-11-29",
+        "alt_en": "FindData Marketing homepage (almanac)"
+      }
+    ],
+    "entry": {
+      "kind": "product",
+      "label": "打开营销落地页",
+      "url": "https://marketing.finddatatech.cloud/"
+    },
+    "agent": {
+      "name": "营销情报助手",
+      "name_en": "Marketing intel assistant",
+      "blurb": "信号→线索→战役，境外信号经出口层真实取回。",
+      "blurb_en": "Signal to lead to campaign; overseas signals fetched through the egress layer."
+    },
+    "prompt_en": "Find the latest overseas procurement signals in marketing and list their sources and dates.",
+    "channels": [
+      "product"
+    ],
+    "expected": {
+      "zh": "你会看到「寻数·营销官网（营业历书）」这样的产品界面；登录后进入对应工作台。",
+      "en": "You should see the product surface shown here (\"FindData Marketing homepage (almanac)\"); sign in to reach its workspace.",
+      "source": "market-public/list_entities MCP",
+      "as_of": "2026-12-06"
+    },
+    "steps": [
+      {
+        "zh": "打开营销落地页，按页面提示浏览或登录。",
+        "en": "Open the marketing landing page and browse or sign in as the page explains."
+      },
+      {
+        "zh": "把上面的现场请求粘贴到输入框并发送。",
+        "en": "Paste the request above into the composer and send it."
+      },
+      {
+        "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+        "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+      }
+    ],
+    "cold_start": {
+      "typical_sec": 120,
+      "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+      "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
+    },
+    "sample": {
+      "body": "{\"entity_type\":\"country\",\"count\":3,\"total_count\":56,\"offset\":0,\"rows\":[{\"id\":300930,\"entity_type\":\"country\",\"code\":\"ABW\",\"name_en\":\"Aruba\",\"name_zh\":\"阿鲁巴\",\"anchors\":[]},{\"id\":11,\"entity_type\":\"country\",\"code\":\"AU\",\"name_en\":\"Australia\",\"name_zh\":\"澳大利亚\",\"anchors\":[{\"source\":\"datacommons\",\"identifier\":\"country/AUS\"},{\"source\":\"wbgapi\",\"identifier\":\"AUS\"},{\"source\":\"worldbank\",\"identifier\":\"AU\"},{\"source\":\"wto-eping\",\"identifier\":\"Australia\"}]},{\"id\":300906,\"entity_type\":\"country\",\"code\":\"AUT\",\"name_en\":\"Austria\",\"name_zh\":\"奥地利\",\"anchors\":[]}],\"truncated\":{\"returned\":3,\"total\":56,\"how_to_get_more\":\"用 offset=3 取下一页，或显式提高 limit\"},\"notes\":[\"已按体积上限只返回 3 行（共 56 行）；翻页用 offset/limit，metadata 字段需显式传 include_metadata=True\"]}",
+      "body_en": "{\"entity_type\":\"country\",\"count\":3,\"total_count\":56,\"offset\":0,\"rows\":[{\"id\":300930,\"entity_type\":\"country\",\"code\":\"ABW\",\"name_en\":\"Aruba\",\"name_zh\":\"阿鲁巴\",\"anchors\":[]},{\"id\":11,\"entity_type\":\"country\",\"code\":\"AU\",\"name_en\":\"Australia\",\"name_zh\":\"澳大利亚\",\"anchors\":[{\"source\":\"datacommons\",\"identifier\":\"country/AUS\"},{\"source\":\"wbgapi\",\"identifier\":\"AUS\"},{\"source\":\"worldbank\",\"identifier\":\"AU\"},{\"source\":\"wto-eping\",\"identifier\":\"Australia\"}]},{\"id\":300906,\"entity_type\":\"country\",\"code\":\"AUT\",\"name_en\":\"Austria\",\"name_zh\":\"奥地利\",\"anchors\":[]}],\"truncated\":{\"returned\":3,\"total\":56,\"how_to_get_more\":\"用 offset=3 取下一页，或显式提高 limit\"},\"notes\":[\"已按体积上限只返回 3 行（共 56 行）；翻页用 offset/limit，metadata 字段需显式传 include_metadata=True\"]}",
+      "source": "market-public/list_entities MCP",
+      "as_of": "2026-12-06"
+    },
+    "channel_evidence": {
+      "product": {
+        "verified_at": "2026-11-30",
+        "evidence": "product: marketing.finddatatech.cloud 200"
+      }
+    }
+  },
+  "status": {
+    "kind": "available",
+    "last_verified": "2026-11-30",
+    "time_to_try_sec": 120
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-06T10:22:34+00:00",
+    "public_ok": true,
+    "click_ok": true,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "none",
+    "packs": [],
+    "recipe": null
+  },
+  "faces": [
+    {
+      "kind": "web",
+      "url": "https://marketing.finddatatech.cloud/",
+      "verified_at": "2026-11-30"
+    }
+  ],
+  "distinct": {
+    "zh": "唯一把信号→线索→战役跑通、且境外采购招标信号经自建出口层（fd-proxy-service）真实取回的营销情报链路。",
+    "en": "The only marketing intel path that runs signal→lead→campaign end-to-end and fetches overseas procurement signals via a custom egress layer (fd-proxy-service)."
+  },
+  "solves": [
+    {
+      "problem_zh": "信号、线索、战役各在一套系统，来了没人接、跟丢、复盘对不上",
+      "problem_en": "Signals, leads, campaigns in separate systems; signals unanswered, leads lost, reviews don't reconcile",
+      "evidence_zh": "marketing.finddatatech.cloud 落地页含对话营销/萬星发布/网店支持/跨境电商四条线与客服台入口（2026-11-28 实测页面结构）",
+      "evidence_en": "marketing.finddatatech.cloud landing page has conversational marketing/Wanxing launch/store support/cross-border ecommerce four lines plus support desk (page structure live 2026-11-28)"
+    },
+    {
+      "problem_zh": "境外采购招标信号抓不到，上游在集群内直连全被网络层挡",
+      "problem_en": "Overseas procurement signals not fetchable; upstream blocked by network layer in cluster",
+      "evidence_zh": "fd-proxy-service acquire/release 接入 market-public，仅代理两境外源（TED/世行），NFRA 直连；实测 18.9s 返回 9 条真实信号（捷克/德国招标、世行光伏），零源失败",
+      "evidence_en": "fd-proxy-service acquire/release integrated into market-public, proxying only two overseas sources (TED/World Bank), NFRA direct; live 18.9s returns 9 real signals (CZ/DE tenders, WB solar), zero source failures"
+    },
+    {
+      "problem_zh": "营销信号无法转成线索并关联战役复盘",
+      "problem_en": "Marketing signals cannot convert to leads linked to campaign reviews",
+      "evidence_zh": "market-public list_entities 返回 56 个国家实体，信号→实体→战役链路在同一服务内可查（gateway_m2m_probe.py 实测 0.8s）",
+      "evidence_en": "market-public list_entities returns 56 country entities; signal→entity→campaign path queryable within same service (gateway_m2m_probe.py live 0.8s)"
+    }
+  ],
+  "uses": [
+    "marketing-intel"
+  ]
+}

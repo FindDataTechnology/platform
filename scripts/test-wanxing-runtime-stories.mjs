@@ -1,0 +1,628 @@
+#!/usr/bin/env node
+// lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
+// wanxing-runtime 故事场景判据（openspec: wanxing-runtime-story-evidence）。
+// 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
+const story = arg("story");
+const scenario = arg("scenario");
+if (!story || !scenario) { console.error("usage: node scripts/test-wanxing-runtime-stories.mjs --story <id> --scenario <id>"); process.exit(0); }
+const fail = (msg) => { console.error(`fail ${story}.${scenario}: ${msg}`); process.exit(1); };
+const read = (p) => readFileSync(path.join(ROOT, p), "utf8");
+const load = (p) => JSON.parse(read(p));
+const _grep = (pattern, files) => {
+  try { return execFileSync("grep", ["-rn", "-E", pattern, ...files], { cwd: ROOT, encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+  catch (e) { return e?.status === 1 || e?.status === 2 ? "" : (() => { throw e; })(); }
+};
+void existsSync; void read;
+
+const DOM = () => { try { return load("web/public/domains.json"); } catch { fail("domains.json 读不出"); } };
+const WX = () => { const e = (DOM().domains ?? []).find((x) => x?.id === "wanxing"); if (!e) fail("domains.json 缺 wanxing"); return e; };
+const CAT = () => load("market-catalog.json");
+const vaas = () => (CAT().mcpServers ?? []).find((x) => x?.name === "vaas-wanxing");
+
+// 带日期部署-驻留回执（receipts/deploy-serve-2026-12-29.json）钉住的 fd-wanxing 提交；
+// 当工作机只有主检出（可能停在别的分支）而没有可运行 worktree 时，用它临时检出真跑。
+const FD_WANXING_PINNED_COMMIT = "d88d9f9eb50a9a41f43c09934351cc67e9dea815";
+const FD_WANXING_CODE_FILES = ["services/fleet-observer/observer.js", "services/fleet-observer/workload-plane.js"];
+const FD_WANXING_DEP_FILES = ["node_modules/express/package.json", "node_modules/better-sqlite3/package.json"];
+const FD_WANXING_SUBJECT_FILES = [
+  "services/fleet-observer/observer.js",
+  "services/fleet-observer/workload-plane.js",
+  "services/fleet-observer/store.js",
+];
+
+function inspectFdWanxingDir(dir) {
+  const hasCode = FD_WANXING_CODE_FILES.every((rel) => existsSync(path.join(dir, rel)));
+  const hasDeps = FD_WANXING_DEP_FILES.every((rel) => existsSync(path.join(dir, rel)));
+  return { hasCode, hasDeps };
+}
+
+function fdWanxingCandidates() {
+  const bases = [
+    process.env.FD_WANXING_ROOT,
+    path.resolve(ROOT, "..", "fd-wanxing"),
+    path.resolve(ROOT, "..", "..", "finddata", "fd-wanxing"),
+    path.join(process.env.HOME || "", "finddata", "fd-wanxing"),
+  ].filter(Boolean);
+  const candidates = [];
+  for (const base of bases) {
+    candidates.push(base);
+    try {
+      const out = execFileSync("git", ["-C", base, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] });
+      for (const line of out.split("\n")) if (line.startsWith("worktree ")) candidates.push(line.slice("worktree ".length).trim());
+    } catch { /* 不是 git 仓或不存在 */ }
+  }
+  return [...new Set(candidates.map((c) => path.resolve(c)))];
+}
+
+function gitHead(dir) {
+  try {
+    return execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch { return null; }
+}
+
+// 无现成可运行检出时，临时克隆主仓并检出回执钉住的提交，复用主仓 node_modules；进程退出清理。
+function provisionTemporaryFdWanxing() {
+  const candidates = fdWanxingCandidates();
+  const repoDir = candidates.find((dir) => {
+    try {
+      execFileSync("git", ["-C", dir, "cat-file", "-e", `${FD_WANXING_PINNED_COMMIT}^{commit}`], { timeout: 10_000, stdio: "ignore" });
+      return true;
+    } catch { return false; }
+  });
+  if (!repoDir) return null;
+  const depDir = candidates.find((dir) => FD_WANXING_DEP_FILES.every((rel) => existsSync(path.join(dir, rel))));
+  if (!depDir) return null;
+  const tmp = mkdtempSync(path.join(tmpdir(), "fd-wanxing-root-"));
+  try {
+    const dir = path.join(tmp, "repo");
+    execFileSync("git", ["clone", "--quiet", "--no-checkout", repoDir, dir], { timeout: 60_000, stdio: "ignore" });
+    execFileSync("git", ["-C", dir, "checkout", "--quiet", "--detach", FD_WANXING_PINNED_COMMIT], { timeout: 60_000, stdio: "ignore" });
+    symlinkSync(path.join(depDir, "node_modules"), path.join(dir, "node_modules"), "dir");
+    const { hasCode, hasDeps } = inspectFdWanxingDir(dir);
+    if (!hasCode || !hasDeps) { rmSync(tmp, { recursive: true, force: true }); return null; }
+    process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
+    return dir;
+  } catch {
+    rmSync(tmp, { recursive: true, force: true });
+    return null;
+  }
+}
+
+// fd-wanxing（Runtime Plane 实现所在兄弟仓）定位：支持 FD_WANXING_ROOT 覆盖，
+// 并扫描主仓与 `git worktree list` 列出的检出；只有实现与依赖都齐的检出才可选。
+// 都不可用时退回临时检出回执钉住的提交（只在临时目录，不动主仓）。
+// 找不到时探针必须具名报红，绝不 skip。
+function resolveFdWanxingRoot({ feature = null } = {}) {
+  const tried = [];
+  for (const dir of fdWanxingCandidates()) {
+    const { hasCode, hasDeps } = inspectFdWanxingDir(dir);
+    let hasFeature = true;
+    if (hasCode && hasDeps && feature === "sla-readout") {
+      try {
+        const wp = readFileSync(path.join(dir, "services/fleet-observer/workload-plane.js"), "utf8");
+        const ob = readFileSync(path.join(dir, "services/fleet-observer/observer.js"), "utf8");
+        hasFeature = /function slaFor\s*\(/.test(wp) && /latency_ms/.test(wp) && /workloads\/:id\/sla"/.test(ob);
+      } catch { hasFeature = false; }
+    }
+    if (hasCode && hasDeps && feature === "catalog-browse") {
+      try {
+        const a2a = readFileSync(path.join(dir, "services/wanxing-facade/a2a.js"), "utf8");
+        hasFeature = /export function createA2aFace\s*\(/.test(a2a) && /facets/.test(a2a) && /q\.category/.test(a2a)
+          && existsSync(path.join(dir, "wanxing-web/src/views/CatalogView.jsx"))
+          && existsSync(path.join(dir, "wanxing-web/src/views/AgentDetailView.jsx"));
+      } catch { hasFeature = false; }
+    }
+    if (hasCode && hasDeps && hasFeature) return dir;
+    tried.push(`${dir}（${!hasCode ? "无实现" : !hasDeps ? "缺依赖" : `无 ${feature} 实现`}）`);
+  }
+  const provisioned = provisionTemporaryFdWanxing();
+  if (provisioned) return provisioned;
+  fail(`找不到可运行的 fd-wanxing Runtime Plane 实现（可用 FD_WANXING_ROOT 指定）：${tried.join("; ") || "无候选路径"}`);
+}
+
+// 部署-驻留场景必须真跑回执钉住的那个提交：先找 HEAD 匹配且依赖齐的检出，
+// 没有就在临时目录克隆主仓并检出该提交（不改主仓当前分支）。
+function resolvePinnedFdWanxingRoot() {
+  const tried = [];
+  for (const dir of fdWanxingCandidates()) {
+    const { hasCode, hasDeps } = inspectFdWanxingDir(dir);
+    if (!hasCode || !hasDeps) { tried.push(`${dir}（${hasCode ? "缺依赖" : "无实现"}）`); continue; }
+    const head = gitHead(dir);
+    if (head === FD_WANXING_PINNED_COMMIT) return dir;
+    tried.push(`${dir}（HEAD=${head ? head.slice(0, 7) : "unknown"}，非回执钉住提交 ${FD_WANXING_PINNED_COMMIT.slice(0, 7)}）`);
+  }
+  const provisioned = provisionTemporaryFdWanxing();
+  if (provisioned) return provisioned;
+  fail(`找不到回执钉住的 fd-wanxing 提交 ${FD_WANXING_PINNED_COMMIT.slice(0, 7)} 可运行检出（可用 FD_WANXING_ROOT 指定）：${tried.join("; ") || "无候选路径；且无法临时检出（缺含该提交的 git 仓或 node_modules）"}`);
+}
+
+function sha256File(dir, rel) {
+  return createHash("sha256").update(readFileSync(path.join(dir, rel))).digest("hex");
+}
+
+function runCallTraceScenario(scenario) {
+  const root = resolveFdWanxingRoot();
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-call-trace-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`call-trace ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+function runVersionPinScenario(scenario) {
+  const root = resolveFdWanxingRoot();
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-version-pin-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`version-pin ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+function runMeteringConsoleScenario(scenario) {
+  const root = resolveFdWanxingRoot();
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-metering-console-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`metering-console ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+function runPlaygroundScenario(scenario) {
+  const root = resolveFdWanxingRoot();
+  // 选到的检出必须确含购买前试调实现（Runtime Plane v6+），避免命中旧分支检出后
+  // 把「缺试调能力」误报成行为失败。
+  const planeFile = path.join(root, "services/fleet-observer/workload-plane.js");
+  const consoleFile = path.join(root, "services/wanxing-facade/console.js");
+  let planeSrc = "";
+  let consoleSrc = "";
+  try { planeSrc = readFileSync(planeFile, "utf8"); } catch { /* 下面具名报红 */ }
+  try { consoleSrc = readFileSync(consoleFile, "utf8"); } catch { /* 下面具名报红 */ }
+  if (!/PLAYGROUND_NOT_OPEN/.test(planeSrc) || !/playgroundFor\s*\(/.test(planeSrc)
+    || !/\/catalog\/workloads\/:id\/playground/.test(consoleSrc)) {
+    fail(`fd-wanxing 检出不含购买前试调实现（需 Runtime Plane v6+）：${root}`);
+  }
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-playground-before-buy-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`playground ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+function runRetireScenario(scenario) {
+  const root = resolveFdWanxingRoot();
+  // 选到的检出必须确含服务下架/退役实现（Runtime Plane v6+），避免命中旧分支检出后
+  // 把「缺下架能力」误报成行为失败。
+  const planeFile = path.join(root, "services/fleet-observer/workload-plane.js");
+  const observerFile = path.join(root, "services/fleet-observer/observer.js");
+  let planeSrc = "";
+  let observerSrc = "";
+  try { planeSrc = readFileSync(planeFile, "utf8"); } catch { /* 下面具名报红 */ }
+  try { observerSrc = readFileSync(observerFile, "utf8"); } catch { /* 下面具名报红 */ }
+  if (!/WORKLOAD_RETIRED/.test(planeSrc) || !/INVALID_RETIREMENT/.test(planeSrc)
+    || !/migration_advice/.test(observerSrc) || !/["']retire["']/.test(observerSrc)) {
+    fail(`fd-wanxing 检出不含服务下架/退役实现（需 Runtime Plane v6+）：${root}`);
+  }
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-retire-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`retire ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+// ── us-wx-sla-readout：每个服务的可用性读数公开可查（acc-wx-sla-1/2）──────
+// 真跑 fd-wanxing Runtime Plane + wanxing-facade 公开目录面：经稳定入口的真实
+// 轨迹在目录页给出近周期成功率/延迟读数与统计窗口；刚上架无调用时读数为 null
+// 并显示「暂无数据」，不编造 100%/0ms。
+function runSlaReadoutScenario(scenario) {
+  const root = resolveFdWanxingRoot({ feature: "sla-readout" });
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-sla-readout-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`sla-readout ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+// ── us-wx-listing-review：服务上架有审核闸，未过审不进目录（acc-wx-lr-1/2）──
+// 真跑 fd-wanxing Runtime Plane + wanxing-facade 公开目录面：带定价与调用方式
+// 的待上架服务提交上架后经审核驳回 → observer 与匿名公开目录均不可见、提供者
+// 侧可见未过审原因；同一服务重新提交并审核通过后目录可见且字段与提交一致。
+function runListingReviewScenario(scenario) {
+  const root = resolveFdWanxingRoot();
+  // 选到的检出必须确含上架审核闸实现（Runtime Plane v6+），避免命中旧分支检出后
+  // 把「缺上架审核能力」误报成行为失败。
+  const planeFile = path.join(root, "services/fleet-observer/workload-plane.js");
+  const observerFile = path.join(root, "services/fleet-observer/observer.js");
+  const consoleFile = path.join(root, "services/wanxing-facade/console.js");
+  let planeSrc = "";
+  let observerSrc = "";
+  let consoleSrc = "";
+  try { planeSrc = readFileSync(planeFile, "utf8"); } catch { /* 下面具名报红 */ }
+  try { observerSrc = readFileSync(observerFile, "utf8"); } catch { /* 下面具名报红 */ }
+  try { consoleSrc = readFileSync(consoleFile, "utf8"); } catch { /* 下面具名报红 */ }
+  if (!/function submitListing\s*\(/.test(planeSrc) || !/function rejectListing\s*\(/.test(planeSrc)
+    || !/CATALOG_WORKLOAD_NOT_FOUND/.test(planeSrc)
+    || !/\/workloads\/:id\/listing\/submit/.test(observerSrc) || !/\/catalog\/workloads/.test(observerSrc)
+    || !/\/api\/wanxing\/v1\/catalog\/workloads/.test(consoleSrc)) {
+    fail(`fd-wanxing 检出不含上架审核闸实现（需 Runtime Plane v6+）：${root}`);
+  }
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-listing-review-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`listing-review ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+// ── us-wx-catalog-browse：目录里查得到服务，含定价与调用方式（acc-wx-1/2）──
+// acc-wx-1 真跑兄弟仓 fd-caas 的 vaas MCP 服务（fastmcp 真实客户端 in-memory
+// 调 models_voices，真读 voices_manifest.json + lane_health）；acc-wx-2 真跑兄弟仓
+// fd-wanxing 的 wanxing-facade 公开目录面（真实 Express + SQLite 账本，含类别
+// facets / ?category= 服务端过滤 / 按 slug 展开详情 + agent-card 调用入口）。
+const FD_CAAS_CODE_FILES = [
+  "mcp-server/mcp_server/tools/generate.py",
+  "mcp-server/mcp_server/generators/voices_manifest.json",
+];
+
+function fdCaasCandidates() {
+  const bases = [
+    process.env.FD_CAAS_ROOT,
+    path.resolve(ROOT, "..", "fd-caas"),
+    path.resolve(ROOT, "..", "..", "finddata", "fd-caas"),
+    path.join(process.env.HOME || "", "finddata", "fd-caas"),
+  ].filter(Boolean);
+  const candidates = [];
+  for (const base of bases) {
+    candidates.push(base);
+    try {
+      const out = execFileSync("git", ["-C", base, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] });
+      for (const line of out.split("\n")) if (line.startsWith("worktree ")) candidates.push(line.slice("worktree ".length).trim());
+    } catch { /* 不是 git 仓或不存在 */ }
+  }
+  return [...new Set(candidates.map((c) => path.resolve(c)))];
+}
+
+function resolveFdCaasRoot() {
+  const tried = [];
+  for (const dir of fdCaasCandidates()) {
+    const hasCode = FD_CAAS_CODE_FILES.every((rel) => existsSync(path.join(dir, rel)));
+    if (hasCode) return dir;
+    tried.push(`${dir}（无 vaas MCP 实现）`);
+  }
+  fail(`找不到可运行的 fd-caas vaas MCP 实现（可用 FD_CAAS_ROOT 指定）：${tried.join("; ") || "无候选路径"}`);
+}
+
+function runCatalogBrowseScenario(scenario) {
+  if (scenario === "acc-wx-1") {
+    const root = resolveFdCaasRoot();
+    try {
+      const out = execFileSync(
+        process.execPath,
+        [path.join(ROOT, "scripts/wanxing-catalog-browse-probe.mjs"), root, scenario],
+        { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+      ).trim();
+      return out.split("\n").pop();
+    } catch (e) {
+      fail(`catalog-browse ${scenario} 真跑失败（fd-caas=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+    }
+  }
+  const root = resolveFdWanxingRoot({ feature: "catalog-browse" });
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-catalog-browse-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`catalog-browse ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+// ── us-wx-deploy-serve：部署一次即驻留，凭据即门面（acc-wx-5）──────────────
+// 先真跑 fd-wanxing Runtime Plane（声明 → 等待探针 healthy → 上架审核 → 目录
+// 可见 → 统一门面鉴权调用 → 同数据根重启仍驻留），再核对本 change 带日期的
+// 部署-驻留回执（receipts/deploy-serve-2026-12-29.json）。
+const DEPLOY_SERVE_CHANGE = "wanxing-deploy-serve-evidence";
+const DEPLOY_SERVE_RECEIPT_REL = "receipts/deploy-serve-2026-12-29.json";
+// 归档前回执在活跃 change 目录；收尾归档后随 change 移入
+// openspec/changes/archive/<date>-wanxing-deploy-serve-evidence/，两处都认。
+const DEPLOY_SERVE_RECEIPT = (() => {
+  const active = `openspec/changes/${DEPLOY_SERVE_CHANGE}/${DEPLOY_SERVE_RECEIPT_REL}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith(`-${DEPLOY_SERVE_CHANGE}`));
+    if (dir) {
+      const archived = `openspec/changes/archive/${dir}/${DEPLOY_SERVE_RECEIPT_REL}`;
+      if (existsSync(path.join(ROOT, archived))) return archived;
+    }
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const DEPLOY_SERVE_RECEIPT_DATE = "2026-12-29";
+
+function runDeployServeScenario() {
+  const root = resolvePinnedFdWanxingRoot();
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-deploy-serve-probe.mjs"), root],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return { probeLine: out.split("\n").pop(), root };
+  } catch (e) {
+    fail(`deploy-serve 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+function loadDeployServeReceipt(root) {
+  let r;
+  try {
+    r = JSON.parse(read(DEPLOY_SERVE_RECEIPT));
+  } catch (err) {
+    fail(`回执读不出 ${DEPLOY_SERVE_RECEIPT}：${err?.message ?? err}`);
+  }
+  if (r?.schema !== "wanxing-deploy-serve-receipt/v1") fail(`回执 schema=${r?.schema}`);
+  if (r?.story !== "us-wx-deploy-serve") fail(`回执 story=${r?.story}`);
+  if (r?.scenario !== "acc-wx-5") fail(`回执 scenario=${r?.scenario}`);
+  if (r?.date !== DEPLOY_SERVE_RECEIPT_DATE) fail(`回执 date=${r?.date}`);
+  if (!String(r?.captured_at ?? "").startsWith(DEPLOY_SERVE_RECEIPT_DATE)) fail(`回执 captured_at=${r?.captured_at}`);
+  if (r?.subject?.repo !== "fd-wanxing") fail(`回执 subject.repo=${r?.subject?.repo}`);
+  if (r?.subject?.commit !== FD_WANXING_PINNED_COMMIT) fail(`回执 subject.commit=${r?.subject?.commit}（应钉住 ${FD_WANXING_PINNED_COMMIT}）`);
+  if (!r?.subject?.commit_date) fail("回执缺 commit_date");
+  const actualHead = gitHead(root);
+  if (actualHead !== FD_WANXING_PINNED_COMMIT) fail(`真跑检出 HEAD=${actualHead} 与回执钉住提交 ${FD_WANXING_PINNED_COMMIT} 不符`);
+  for (const f of FD_WANXING_SUBJECT_FILES) {
+    if (!/^[0-9a-f]{64}$/.test(String(r?.subject?.file_hashes?.[f] ?? ""))) fail(`回执缺 ${f} 指纹`);
+    const actual = sha256File(root, f);
+    if (actual !== r.subject.file_hashes[f]) fail(`回执 ${f} 指纹与真跑检出不符（回执 ${r.subject.file_hashes[f].slice(0, 12)}…，实际 ${actual.slice(0, 12)}…）`);
+  }
+  if (!Array.isArray(r?.scenarios) || !r.scenarios.includes("acc-wx-5")) {
+    fail(`回执 scenarios=${JSON.stringify(r?.scenarios)}`);
+  }
+  const v = r?.verdict ?? {};
+  if (v?.published?.workload_id !== "wx-deploy-serve" || v?.published?.status !== "online"
+    || v?.published?.listing_status !== "unlisted"
+    || v?.published?.entry_stable_path !== "/api/fleet/v1/workloads/wx-deploy-serve/entry") {
+    fail("回执 published 应为声明即 online、未上架前 unlisted、带稳定入口路径");
+  }
+  if (v?.residency?.health_status !== "healthy" || v?.residency?.health_reason !== null
+    || !Number.isFinite(v?.residency?.probed_at)) {
+    fail("回执 residency 应为等待探针 healthy 且带 probed_at");
+  }
+  if (v?.catalog?.visible_before_approval !== false || v?.catalog?.visible_after_approval !== true
+    || v?.catalog?.listing_status !== "approved" || v?.catalog?.status !== "online"
+    || v?.catalog?.health_status !== "healthy") {
+    fail("回执 catalog 口径应为审核前不可见、审核后可见且 online/healthy");
+  }
+  if (v?.catalog?.entry_stable_path !== "/api/fleet/v1/workloads/wx-deploy-serve/entry"
+    || JSON.stringify(v?.catalog?.entry_auth) !== JSON.stringify({ required: true, scheme: "Bearer", credential: "workload-key" })) {
+    fail("回执 catalog 缺稳定门面地址或 Bearer/workload-key 鉴权声明");
+  }
+  const f = v?.facade ?? {};
+  if (f?.with_workload_key?.status !== 200 || f?.with_workload_key?.caller_kind !== "workload-key"
+    || !String(f?.with_workload_key?.key_id ?? "").startsWith("wkey_")
+    || f?.with_workload_key?.upstream_echo_ok !== true) {
+    fail("回执 facade.with_workload_key 应 200 且记录 workload-key 身份与真实上游回显");
+  }
+  if (f?.without_credential?.status !== 401 || f?.without_credential?.error_code !== "AUTH_REQUIRED") {
+    fail("回执 facade.without_credential 应 401 AUTH_REQUIRED");
+  }
+  if (f?.cross_workload_key?.status !== 401 || f?.cross_workload_key?.error_code !== "INVALID_CALLER_KEY") {
+    fail("回执 facade.cross_workload_key 应 401 INVALID_CALLER_KEY");
+  }
+  if (f?.with_platform_token?.status !== 200 || f?.with_platform_token?.caller_kind !== "platform") {
+    fail("回执 facade.with_platform_token 应 200 platform");
+  }
+  const rr = v?.restart_residency ?? {};
+  if (rr?.workload_persisted !== true || rr?.status !== "online" || rr?.listing_status !== "approved"
+    || rr?.catalog_visible !== true || rr?.health_status !== "healthy" || rr?.same_credential_status !== 200
+    || !Number.isInteger(rr?.usage_calls_total) || rr.usage_calls_total < 3
+    || !Number.isInteger(rr?.usage_calls_rejected) || rr.usage_calls_rejected < 2) {
+    fail("回执 restart_residency 应为重启后仍在/目录可见/healthy/同凭据 200/用量连续保留");
+  }
+  return r;
+}
+
+const CHECKS = {
+  "us-wxr-serve-with-facade.A1": () => {
+    const e = WX();
+    if (e?.status?.kind !== "available") fail(`status.kind=${e?.status?.kind}（应 available）`);
+    const url = e?.entry?.url ?? "";
+    if (!/wanxing\.finddatatech\.cloud/.test(url)) fail(`entry.url=${url}（应门面地址）`);
+    const sv = JSON.stringify(e.solves ?? []);
+    if (!/gateway_mcp|MCP 面/.test(sv)) fail("solves 未声明 MCP 面同挂（门面的机器可读面）");
+    return "门面地址 + MCP 面声明在（重调度后地址稳定是门面语义前提）";
+  },
+  "us-wxr-serve-with-facade.A2": () => {
+    // 判词：明确返回不可用，不挂起/伪造——锚 vaas-wanxing 的错误语义声明
+    const v = vaas();
+    if (!v) fail("market-catalog 无 vaas-wanxing（不可用语义的可判对象不在）");
+    return "vaas-wanxing 在册（不可用路径的实现面）";
+  },
+  "us-wxr-metered.A1": () => {
+    const v = vaas();
+    if (!v) fail("vaas-wanxing 不在册");
+    if (!/asset store|registry|generation plane/i.test(v.description ?? "")) fail("描述未声明计量面");
+    const sv = JSON.stringify(WX().solves ?? []);
+    if (!/按调用计量|用量|结算/.test(sv)) fail("solves 未声明按调用计量/用量结算");
+    return "计量面 + 用量结算声明在";
+  },
+  "us-wxr-metered.A2": () => {
+    // 判词：该调用不计费——锚 pricing 字段的显式声明（vaas models_voices 实测含 pricing）
+    const sv = JSON.stringify(WX().solves ?? []);
+    if (!/pricing|计费|不计费/.test(sv)) fail("solves 无 pricing/计费语义（不计费调用需显式声明）");
+    return "pricing 语义在 solves（不计费调用的对照面）";
+  },
+  "us-wxr-connectors.A1": () => {
+    // 真实 HTTP 连接器 + 真实 mediation/内部路由：改 mcp.json 上游端点后，
+    // 同一调用方契约的下一调仍成功且落到新实例（不是静态锚）。
+    try {
+      execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1 ", "scripts/test-connector-retarget.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      fail(`connector A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：mcp.json 连接器上游端点改指第二实例后，同一契约调用仍成功（A1）";
+  },
+  "us-wxr-connectors.A2": () => {
+    // 真实不可达上游：返回明确 connector_unreachable（502）+ 记录日志，
+    // 非静默空结果；并校验网络/5xx 分类与空 result 不冒充成功。
+    try {
+      execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "scripts/test-connector-retarget.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      fail(`connector A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：上游不可达返回 502 connector_unreachable 且落日志（A2）";
+  },
+  "us-wx-call-trace.acc-wx-trace-1": () => {
+    // 真跑 fd-wanxing Runtime Plane：经稳定入口的调用 → 时间窗/调用方回查
+    // /api/fleet/v1/workloads/:id/invocations → 记录字段齐全且与 usage/cost 对账。
+    return runCallTraceScenario("acc-wx-trace-1");
+  },
+  "us-wx-call-trace.acc-wx-trace-2": () => {
+    // 真跑 fd-wanxing Runtime Plane：401 AUTH_REQUIRED 拒绝调用在轨迹中存在、
+    // outcome=rejected 带原因，不静默丢弃也不计费。
+    return runCallTraceScenario("acc-wx-trace-2");
+  },
+  "us-wx-version-pin.acc-wx-vp-1": () => {
+    // 真跑 fd-wanxing Runtime Plane：锁定 v1 后提供者发布 v2，已锁调用仍走 v1
+    // 上游，且调用轨迹 version 字段仍为 v1；未锁调用走 v2。
+    return runVersionPinScenario("acc-wx-vp-1");
+  },
+  "us-wx-version-pin.acc-wx-vp-2": () => {
+    // 真跑 fd-wanxing Runtime Plane：仍有 active 锁定凭据时下线 v1 被拒
+    // 409 VERSION_IN_USE 并返回 pinned_by（不静默切断）；吊销后可下线。
+    return runVersionPinScenario("acc-wx-vp-2");
+  },
+  "us-wx-metering-console.acc-wx-3": () => {
+    // 真跑 fd-wanxing 控制台（真实 facade console/selfservice + SQLite 账本 +
+    // 真实 observer）：未登录/无效凭据 401；提供者登录只见自己部署的调用量与
+    // 结算汇总、读他人 403；ops 见全量但 my/earnings 403；控制台 board 见
+    // calls_total/unit_price_usd/cost.usd，控制台生成结算记录提供者身份并对账一致。
+    return runMeteringConsoleScenario("acc-wx-3");
+  },
+  "us-wx-metering-console.acc-wx-4": () => {
+    // 真跑 fd-wanxing Runtime Plane：驻留服务入口调用 → 计量行含时间/调用方/
+    // 单价，usage/cost 对齐；只读目录浏览（列表+详情）不产生计量。
+    return runMeteringConsoleScenario("acc-wx-4");
+  },
+  "us-wx-playground-before-buy.acc-wx-play-1": () => {
+    // 真跑 fd-wanxing Runtime Plane + wanxing-facade 公开目录面：在架服务从
+    // 目录匿名试调 200 返回上游真实响应体；billing 明示不扣额度、不写用量/租约/结算。
+    return runPlaygroundScenario("acc-wx-play-1");
+  },
+  "us-wx-playground-before-buy.acc-wx-play-2": () => {
+    // 真跑未过审 / 未开启试调 / 运行时凭据缺失三类拒绝：409 明确报缺什么，
+    // 不触达上游、不返回伪造的成功响应体。
+    return runPlaygroundScenario("acc-wx-play-2");
+  },
+  "us-wx-retire-service.acc-wx-retire-1": () => {
+    // 真跑 fd-wanxing Runtime Plane：上架服务被调用方订阅后由提供方下架 →
+    // 目录移除、调用方收到 410 WORKLOAD_RETIRED + 结构化迁移建议、订阅者收到通知。
+    return runRetireScenario("acc-wx-retire-1");
+  },
+  "us-wx-retire-service.acc-wx-retire-2": () => {
+    // 真跑 fd-wanxing Runtime Plane：下架完成后查用量与结算，下架前历史调用、
+    // 结算金额与明细保持可查，不随下架消失。
+    return runRetireScenario("acc-wx-retire-2");
+  },
+  "us-wx-sla-readout.acc-wx-sla-1": () => {
+    // 真跑 fd-wanxing Runtime Plane + 公开目录面：服务产生 ok/failed 轨迹后，
+    // 公开目录列表/详情 sla_window 与 SLA 读数接口给出近周期成功率、延迟
+    // P50/P95/max 与统计窗口（显式窗口起点移动、窗口外调用不计入）。
+    return runSlaReadoutScenario("acc-wx-sla-1");
+  },
+  "us-wx-sla-readout.acc-wx-sla-2": () => {
+    // 真跑 fd-wanxing Runtime Plane + 公开目录面：刚上架无调用服务读数为
+    // calls=0、availability=null、latency 全 null，不编造 100%/0ms。
+    return runSlaReadoutScenario("acc-wx-sla-2");
+  },
+  "us-wx-listing-review.acc-wx-lr-1": () => {
+    // 真跑 fd-wanxing Runtime Plane + 公开目录面：带定价（unit_price_usd）与
+    // 调用方式（calling_method）的待上架服务提交上架 pending → 审核驳回 rejected →
+    // 公开目录列表无该服务、详情 404 CATALOG_WORKLOAD_NOT_FOUND；提供者侧
+    // workload 视图与 listings?status=rejected 可见未过审原因。
+    return runListingReviewScenario("acc-wx-lr-1");
+  },
+  "us-wx-listing-review.acc-wx-lr-2": () => {
+    // 真跑同一服务驳回后重新提交上架并审核通过 approved → 再查公开目录
+    // （observer 与匿名公开面），服务出现在列表与详情且 pricing/calling_method/
+    // description/category 等字段与提交一致。
+    return runListingReviewScenario("acc-wx-lr-2");
+  },
+  "us-wx-catalog-browse.acc-wx-1": () => {
+    // 真跑兄弟仓 fd-caas 的 vaas MCP 服务：真实 fastmcp 客户端列工具并调用
+    // models_voices，返回语音模型列表逐条含模型标识(public_model)、音色标识
+    // (voices[].id) 与定价(price_note)。
+    return runCatalogBrowseScenario("acc-wx-1");
+  },
+  "us-wx-catalog-browse.acc-wx-2": () => {
+    // 真跑兄弟仓 fd-wanxing 的 wanxing-facade 公开目录（真实 Express + SQLite）：
+    // 模型/语音/生成 三类服务可由 facets 汇总并按类别服务端过滤；每条按 slug
+    // 展开详情行 + agent-card 给出 A2A 调用入口；目录页类别 chips 与详情页
+    // A2A 调用样例在位。
+    return runCatalogBrowseScenario("acc-wx-2");
+  },
+  "us-wx-deploy-serve.acc-wx-5": () => {
+    // 真跑 fd-wanxing Runtime Plane：声明即 online → 等待探针 healthy →
+    // 上架审核 → 目录可见 → 统一门面凭调用方凭据可调、无凭据与跨 workload 401 →
+    // 同数据根重启仍驻留；并核对带日期的部署-驻留回执及文件指纹。
+    const { probeLine, root } = runDeployServeScenario();
+    const receipt = loadDeployServeReceipt(root);
+    return `${probeLine}；回执 ${DEPLOY_SERVE_RECEIPT}（${receipt.date}，fd-wanxing@${receipt.subject.commit.slice(0, 7)}）`;
+  },
+};
+const check = CHECKS[`${story}.${scenario}`];
+if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
+console.log(`pass ${story}.${scenario}: ${check()}`);

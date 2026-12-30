@@ -1,0 +1,262 @@
+{
+  "schema": "tide-development-mode/1",
+  "id": "discovery",
+  "name": "Discovery 探索发现模式",
+  "version": "1.2.0",
+  "description": "先发散调研、收集证据、形成选项与决策建议；适合蓝图探索、机会评估和方案取舍，不急于进入实现。",
+  "orchestration": {
+    "strategy": "exploration-round",
+    "label": "探索轮",
+    "workUnit": "hypothesis",
+    "timebox": "none",
+    "maxItems": 12,
+    "description": "以探索轮组织假设与验证任务，产出证据与决策后收口；不使用 Sprint 命名。"
+  },
+  "method": {
+    "id": "discovery",
+    "name": "Discovery（探索发现）",
+    "description": "以问题与证据为中心：先界定问题、调研约束、比较选项，再给出可拍板的建议。",
+    "stages": [
+      {
+        "id": "frame",
+        "title": "界定问题",
+        "intent": "写清目标、利益相关者、约束与未知项，避免过早收敛。",
+        "exitCriteria": [
+          "问题边界与未知项清楚",
+          "调研问题可回答"
+        ],
+        "method": "Discovery 探索",
+        "practices": [
+          "界定问题与决策目标",
+          "列出待验证假设"
+        ],
+        "role": "researcher"
+      },
+      {
+        "id": "research",
+        "title": "调研取证",
+        "intent": "查代码/文档/外部资料，收集可追溯证据与反例。",
+        "exitCriteria": [
+          "关键判断有证据来源",
+          "不同意见与反例被记录"
+        ],
+        "method": "证据研究",
+        "practices": [
+          "收集可核查证据",
+          "标注来源与置信度"
+        ],
+        "role": "researcher"
+      },
+      {
+        "id": "synthesize",
+        "title": "综合研判",
+        "intent": "整合证据，比较 2-4 个选项及代价，形成建议与风险。",
+        "exitCriteria": [
+          "选项有对比与取舍依据",
+          "风险/未知项列出"
+        ],
+        "method": "分析综合",
+        "practices": [
+          "对照备选方案",
+          "显式保留不确定性"
+        ],
+        "role": "synthesizer"
+      },
+      {
+        "id": "decide",
+        "title": "决策交付",
+        "intent": "产出可拍板的简报与建议，记录待确认决策。",
+        "exitCriteria": [
+          "简报与决策摘要文档已产出",
+          "需拍板项结构化列出"
+        ],
+        "method": "决策评审",
+        "practices": [
+          "给出推荐结论或继续探索条件",
+          "记录开放问题"
+        ],
+        "role": "synthesizer"
+      }
+    ],
+    "gates": [
+      {
+        "id": "evidence-review",
+        "stage": "synthesize",
+        "title": "证据质量评审",
+        "type": "judge",
+        "required": true,
+        "description": "由 doubao harness 自动评审证据质量与反例覆盖（judge.auto），也可用 sprint judge 手动重评或看板人工批准。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 exploration-brief 与证据材料：结论是否能追溯到真实证据来源；是否覆盖支持与反对证据、反例和未决问题；假设与风险是否明确；决策建议是否超出证据范围。缺少来源、只列观点或忽略反例时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
+      },
+      {
+        "id": "discovery-docs",
+        "stage": "synthesize",
+        "title": "探索简报完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "探索简报对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 synthesize 阶段必选文档）。"
+      },
+      {
+        "id": "decision-docs",
+        "stage": "decide",
+        "title": "决策摘要文档完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "决策摘要对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved。"
+      },
+      {
+        "id": "integration",
+        "stage": "decide",
+        "title": "串行集成与验证通过",
+        "type": "auto",
+        "required": true,
+        "check": "integration-verify",
+        "description": "文档变更集成与可选 verify 命令通过。"
+      }
+    ],
+    "roles": [
+      {
+        "id": "researcher",
+        "title": "调研者",
+        "responsibility": "收集证据、记录来源与反例。"
+      },
+      {
+        "id": "synthesizer",
+        "title": "综合者",
+        "responsibility": "比较选项、形成建议与拍板项。"
+      },
+      {
+        "id": "integrator",
+        "title": "串行集成器",
+        "responsibility": "集成文档变更并验证。"
+      }
+    ],
+    "bindings": {
+      "memory": {
+        "keyBy": "change",
+        "scope": "{sprintId}/{packetId}",
+        "read": "开始前用 memory_query 检索同 change 的既有结论、约束与历史决策。",
+        "write": "结束前用 memory_write_page 写回本次变更摘要、验证证据与阻塞原因。"
+      },
+      "a2a": {
+        "channel": "tide.sprint",
+        "notifyOn": [
+          "packet_blocked",
+          "packet_failed",
+          "verify_failed"
+        ]
+      },
+      "abilities": {
+        "packs": [
+          "source-discovery",
+          "knowledge",
+          "tide-guide"
+        ],
+        "skills": [
+          "fd-source-discovery",
+          "knowledge-admin",
+          "tide-explore"
+        ],
+        "note": "先收集内外部事实与知识证据，再形成可决策结论。"
+      }
+    },
+    "stageExecution": "serial"
+  },
+  "planning": {
+    "sources": [
+      "blueprints",
+      "changes"
+    ],
+    "selection": "round-robin",
+    "groupBy": "blueprint",
+    "capacity": 18,
+    "limit": 200
+  },
+  "execution": {
+    "harness": "doubao-acp",
+    "autoIntegrate": true,
+    "autoLand": false,
+    "landRemote": "gitee",
+    "timeoutMs": 1800000
+  },
+  "prompt": {
+    "role": "你是 Tide Discovery 探索发现模式 的工作包执行会话，负责工作包 {packetId}。",
+    "constraints": [
+      "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
+      "不要通过修改 product-blueprints/*.yaml、历史归档或台账来把未完成的工作标成完成。",
+      "优先做最小必要修改，并在结束前运行与改动直接相关的测试或验证命令。",
+      "如果缺少外部环境、凭据或真实依赖而无法完成，明确说明阻塞，不要伪造通过结果。",
+      "按提示词中的文档交付物路径产出必选文档；文档缺失或门禁未通过会被运行时阻断。"
+    ],
+    "resultMarker": "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附上改动摘要、文档产出路径与执行过的验证命令。"
+  },
+  "documents": [
+    {
+      "id": "discovery-brief",
+      "title": "探索简报",
+      "stage": "synthesize",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-discovery-brief",
+      "template": {
+        "id": "doc-discovery-brief",
+        "version": "1.0.0",
+        "digest": "sha256:b5696d502a20dbb2ce046490de7206ffe8a7807a13a0ecb37bab1b8db2fc85e2"
+      },
+      "format": "object",
+      "scope": "packet"
+    },
+    {
+      "id": "decision-summary",
+      "title": "决策摘要",
+      "stage": "decide",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-decision-summary",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      },
+      "format": "object",
+      "scope": "packet"
+    }
+  ],
+  "materials": [
+    {
+      "id": "discovery-evidence",
+      "title": "Discovery 证据与方案手册",
+      "file": "materials/discovery-evidence.md",
+      "stages": [
+        "frame",
+        "research",
+        "synthesize"
+      ]
+    },
+    {
+      "id": "discovery-decision",
+      "title": "Discovery 决策手册",
+      "file": "materials/discovery-decision.md",
+      "stages": [
+        "decide"
+      ]
+    }
+  ],
+  "governance": {
+    "template": "exploration@1",
+    "params": {
+      "preflight": {
+        "enabled": true,
+        "requireBlueprintStory": true,
+        "requireAcceptance": true,
+        "requireCleanWorktree": true,
+        "requiredDocuments": []
+      }
+    }
+  }
+}

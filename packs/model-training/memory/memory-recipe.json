@@ -1,0 +1,121 @@
+{
+  "schema": "model-training-memory-recipe/1",
+  "version": "1.0.0",
+  "title": "模型训练记忆配方",
+  "description": "模型训练 Pack 的专属记忆方案：以永忆 fd-memory 为存储基底，把训练运行、门禁裁决、证据引用、任务偏好与产物索引拆成五种可复用记忆类型，按显式页键写入与召回；只存证据摘要与裁决，不把原始训练数据/评估样本灌进记忆。",
+  "provider": "fd-memory",
+  "memory_declaration": {
+    "store": {"home": "member"},
+    "read": {"scope": "own+shared", "budget": 1200},
+    "write": {"authority": "private"},
+    "process": {"distill": "on"}
+  },
+  "write_policy": {
+    "default_authority": "private",
+    "shared_promotion": "只有人类显式确认的裁决、adapter 版本和任务偏好可提升为 shared；单次运行日志默认 private。",
+    "never_store": [
+      "原始训练样本正文或评估样本正文",
+      "模型权重、adapter 二进制文件",
+      "凭据、令牌、连接串",
+      "未经门禁证的指标或推测补全值"
+    ],
+    "always_include": ["pack_id", "ontology_version", "evidence_digest", "written_by_session", "written_at"]
+  },
+  "retention": {
+    "run": "保留到对应 adapter 被淘汰或任务关闭；至少保留最近 20 次运行摘要。",
+    "decision": "append-only，与 adapter registry 审计同寿命。",
+    "evidence": "保留到所引用数据集/评估集失效或被清理；仅存摘要和路径引用。",
+    "preference": "长期偏好，覆盖更新时保留 revised_at 与旧值摘要。",
+    "artifact": "active adapter 与最近回滚目标长期保留，其余按任务生命周期清理。"
+  },
+  "namespaces": {
+    "run": "model-training/run/{dataset_id}/{job_id}/{run_id}",
+    "decision": "model-training/decision/{adapter_id}/{report_id}",
+    "evidence": "model-training/evidence/{dataset_id}/{digest}",
+    "preference": "model-training/preference/{task_key}",
+    "artifact": "model-training/artifact/{adapter_id}"
+  },
+  "types": [
+    {
+      "type": "run_memory",
+      "title": "训练运行记忆",
+      "namespace": "run",
+      "purpose": "记录一次训练运行的目标、数据/包摘要、训练配置、adapter 摘要和结果结论，支持跨会话继续比较与复盘。",
+      "write_when": ["run-training-job 记录 training_run.json 后", "记录预构建 adapter 的契约冒烟结果时"],
+      "read_when": ["继续上一轮训练或比较多次运行", "准备评估与门禁前确认当前候选 adapter 来源"],
+      "schema": {
+        "required": ["run_id", "job_id", "package_id", "dataset_id", "adapter_id", "adapter_digest", "status"],
+        "optional": ["trainer_label", "config_summary", "prebuilt_adapter", "observed_metrics", "notes"],
+        "enum": {"status": ["prebuilt_adapter", "trained", "failed", "unknown"]}
+      },
+      "conflict_rule": "同一 run_id 以 registry 证据为准，不覆盖原始记录，只追加更正说明。",
+      "confidence_rule": "observed_metrics 缺失时写 null/unavailable，不估算。"
+    },
+    {
+      "type": "decision_memory",
+      "title": "门禁与裁决记忆",
+      "namespace": "decision",
+      "purpose": "记录评估门禁的阈值、基线、failure_reasons 与晋升/阻塞/回滚裁决，作为可审计的决策先例。",
+      "write_when": ["apply-eval-gate 返回后", "rollback-adapter 执行后", "人工复核推翻自动结论时"],
+      "read_when": ["设置新门禁阈值前查历史裁决", "解释 active adapter 为什么不是更高分候选时"],
+      "schema": {
+        "required": ["adapter_id", "report_id", "decision", "thresholds", "failure_reasons"],
+        "optional": ["baseline_report_id", "rollback_basis", "rationale", "approved_by"],
+        "enum": {"decision": ["promote", "block", "rollback", "review"]}
+      },
+      "conflict_rule": "append-only；同一 report_id 的新裁决另起条目并显式引用前一条，不覆盖。",
+      "confidence_rule": "failure_reasons 为空不能作为通过依据：必须同时有 decision=promote 且阈值显式存在。"
+    },
+    {
+      "type": "evidence_memory",
+      "title": "证据索引记忆",
+      "namespace": "evidence",
+      "purpose": "保存数据集/训练包/冻结评估集/评估报告的可验证摘要与位置，供后续会话快速定位证据链。",
+      "write_when": ["validate-export/assess-export 通过后", "package-export/validate-package 后", "export-eval-set/validate-eval-set 后", "eval_report 生成后"],
+      "read_when": ["复现门禁前核对 digest", "审计数据泄漏与 split 覆盖率时"],
+      "schema": {
+        "required": ["artifact_type", "artifact_id", "digest", "schema_version"],
+        "optional": ["path", "counts", "readiness", "eval_set_digest", "source_manifest_digest"],
+        "enum": {"artifact_type": ["training_dataset", "training_package", "eval_set", "eval_report", "training_job", "training_run"]}
+      },
+      "conflict_rule": "同一 artifact_id 以 digest 匹配；digest 不一致视为不同证据，不能互相覆盖。",
+      "confidence_rule": "路径只是线索，验证以 digest 与源文件校验为准；只读引用，不缓存正文。"
+    },
+    {
+      "type": "preference_memory",
+      "title": "任务偏好记忆",
+      "namespace": "preference",
+      "purpose": "记录某个决策任务的业务指标、门禁阈值偏好、基线选择、合规约束与人工审批习惯。",
+      "write_when": ["用户明确指定目标指标或门禁阈值", "用户纠正默认流程或审批偏好", "任务说明新增合规约束时"],
+      "read_when": ["开始新训练轮次或构造门禁配置前", "生成用户可读的训练报告时"],
+      "schema": {
+        "required": ["task_key", "goal", "metrics"],
+        "optional": ["thresholds", "baseline_policy", "compliance_constraints", "approval_policy", "owner"],
+        "value_schema": {"metrics": "string[]"}
+      },
+      "conflict_rule": "以最新用户明确确认为准，保留旧值摘要与 revised_at；不得用推测覆盖显式偏好。",
+      "confidence_rule": "用户口述优先于系统默认；未确认的建议不写入 preference，改写 run/decision 提案。"
+    },
+    {
+      "type": "artifact_index",
+      "title": "产物与活跃 Adapter 索引",
+      "namespace": "artifact",
+      "purpose": "维护每个 adapter 的注册摘要、active 指针位置、回滚目标与推理消费入口，避免会话重新猜路径。",
+      "write_when": ["adapter 注册/晋升/回滚后", "resolve-active-adapter 成功解析后"],
+      "read_when": ["推理运行时需要加载计划", "用户问当前线上是哪个 adapter 版本时"],
+      "schema": {
+        "required": ["adapter_id", "adapter_digest", "state"],
+        "optional": ["active_pointer", "previous_active_adapter_id", "rollback_target", "registry_path", "adapter_manifest_digest"],
+        "enum": {"state": ["active", "candidate", "rollback_target", "retired"]}
+      },
+      "conflict_rule": "以 adapter registry 的 active.json 与审计序为准；记忆索引落后时标记 stale，不自行改 active。",
+      "confidence_rule": "未通过 validate-adapter-registry 的指针不得标记为 active 可用。"
+    }
+  ],
+  "recipes": {
+    "continue_training_task": ["preference", "artifact_index", "run", "decision"],
+    "audit_gate_decision": ["decision", "evidence", "artifact_index"],
+    "prepare_eval_gate": ["preference", "run", "evidence"],
+    "resolve_runtime_adapter": ["artifact_index", "decision"]
+  }
+}

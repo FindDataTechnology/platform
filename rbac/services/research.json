@@ -1,0 +1,152 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "research",
+  "title": "投研数据/告警/看板 API",
+  "description": "投研数据系列、告警订阅与看板接口（本地 DAAS SQLite REST façade 试点验证）；写操作默认拒绝。",
+  "domain": "investment-research",
+  "kind": "external",
+  "owner": "investment-research",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "research"
+  },
+  "upstream": {
+    "baseUrlEnv": "RESEARCH_API_URL",
+    "repo": "fd-daas"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "actions": [
+    {
+      "name": "series-list",
+      "title": "数据系列列表",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/research/series"
+    },
+    {
+      "name": "series-read",
+      "title": "数据系列详情",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/research/series/{series_id}"
+    },
+    {
+      "name": "data-query",
+      "title": "取数查询",
+      "kind": "call",
+      "method": "POST",
+      "path": "/api/research/query"
+    },
+    {
+      "name": "alert-list",
+      "title": "告警列表",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/research/alerts"
+    },
+    {
+      "name": "alert-subscribe",
+      "title": "订阅告警",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/research/alerts"
+    },
+    {
+      "name": "alert-unsubscribe",
+      "title": "取消告警",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/research/alerts/{alert_id}"
+    },
+    {
+      "name": "dashboard-read",
+      "title": "读看板",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/research/dashboards/{dashboard_id}"
+    },
+    {
+      "name": "dashboard-create",
+      "title": "建看板",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/research/dashboards"
+    },
+    {
+      "name": "dashboard-update",
+      "title": "改看板",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/research/dashboards/{dashboard_id}"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "投研只读",
+      "actions": [
+        "series-list",
+        "series-read",
+        "data-query",
+        "alert-list",
+        "dashboard-read"
+      ]
+    },
+    {
+      "id": "alert_operator",
+      "title": "告警运营",
+      "actions": [
+        "series-list",
+        "series-read",
+        "data-query",
+        "alert-list",
+        "dashboard-read",
+        "alert-subscribe",
+        "alert-unsubscribe"
+      ]
+    },
+    {
+      "id": "dashboard_editor",
+      "title": "看板编辑",
+      "actions": [
+        "series-list",
+        "series-read",
+        "data-query",
+        "alert-list",
+        "dashboard-read",
+        "dashboard-create",
+        "dashboard-update"
+      ]
+    },
+    {
+      "id": "analyst",
+      "title": "投研分析师",
+      "actions": [
+        "series-list",
+        "series-read",
+        "data-query",
+        "alert-list",
+        "alert-subscribe",
+        "alert-unsubscribe",
+        "dashboard-read",
+        "dashboard-create",
+        "dashboard-update"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "投研管理员",
+      "actions": [
+        "*"
+      ]
+    }
+  ]
+}

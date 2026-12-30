@@ -1,0 +1,222 @@
+# 项目规划素材包 · 索引（唯一入口；人机同源）
+# schema v2（text-first）：path = canonical 真源（agent 读、进 Git、可 diff、可校验）；
+#                          view / viewHtml / viewHash = 由源渲染的视图（给人看，可弃可重建，禁止当源改）。
+# 槽位固定 8 个；领域差异在 domainPack 的载体要求里。
+schema: project-material-pack/2
+domain: software-development
+domainPack: ../../domains/software-development.yaml
+project:
+  id: tide-fast-sprint
+  name: Tide Fast Sprint（facet-sprint/1）
+  repo: /Users/chengsishi/finddata/paas-tide-pump-wt
+  productBlueprint: product-blueprints/tide.yaml
+  featureDoc: docs/tide/fast-sprint.md
+version: 4
+updated: 2026-12-28
+status: draft
+owner: main-agent
+reviewer: null
+reviewNote: "v4：优化人读展示体验 —— 复杂图表加全屏查看器（放大/缩小/适应屏幕/放大阅读、滚轮/双指缩放、拖拽平移、双击切换、Esc 关闭）；评审页移动端重排（导航/槽位卡/表格横向滚动/图表预览），适配手机、平板、桌面。"
+
+# 槽位字段说明：
+#   question   该槽位回答什么问题（人看）
+#   summary    一句话摘要（agent 先读这一句决定要不要读全文）
+#   readIf     什么情况下需要读这个槽位（agent 路由用）
+#   path       canonical 真源路径（文本/结构化）
+#   carrier    真源载体类型：markdown | yaml | likec4 | directory | html（仅 pack-review）
+#   view/viewHtml/viewHash  渲染视图（派生；viewHash = 源文件 sha256 前 12 位）
+#   rev        内容/载体版本（整数）；reviewedRev 是人审批过的那一版；改源后 rev+1、status 回 draft
+#   changeNote 本 rev 改了什么（一句话）
+slots:
+  - id: canvas
+    question: 为什么做、给谁、什么算成功、不做什么、关键假设
+    summary: 一句话定位、Why/Who、O1–O6 成功判据、Out of scope、A1–A4 假设与关键数字
+    readIf: 需要理解项目目标、边界与关键假设时
+    path: 01-project-canvas.md
+    carrier: markdown
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-27
+    owner: main-agent
+    source: docs/tide/fast-sprint.md; lib/facet-sprint.js; facet/cli/sprint-commands.mjs; git commits b6c14fce9d/addf8b492b/a5364677a9
+    changeNote: 首版（v1），本次未改内容
+
+  - id: delivery-map
+    question: 用户最终拿到什么、链路怎么走、每站产出与状态出口
+    summary: 5 站链路 plan→run→status→integrate→integration 分支；状态出口、关键数字、v0 边界
+    readIf: 需要知道 sprint 对外交付链路、每站产出或状态怎么流转时
+    path: 02-delivery-map.yaml
+    carrier: yaml
+    view: 02-delivery-map.png
+    viewHtml: 02-delivery-map.html
+    viewHash: 56774fa41b05
+    renderer: render-views.mjs
+    required: true
+    status: draft
+    rev: 2
+    reviewedRev: null
+    updated: 2026-12-27
+    owner: main-agent
+    source: docs/tide/fast-sprint.md; facet/cli/sprint-commands.mjs (plan/run/status/integrate)
+    changeNote: 载体 PNG → YAML 真源 02-delivery-map.yaml；PNG/HTML 降级为 render-views.mjs 渲染视图
+
+  - id: scenario-journey
+    question: 谁在什么触发下走哪几步、失败怎么收场
+    summary: 主场景 S1 五步；S2 BLOCKED / S3 额度续跑 / S4 集成失败 / S5 run+integrate 重试矩阵
+    readIf: 需要走查操作者真实流程、异常分支与重试规则时
+    path: 03-scenario-journey.md
+    carrier: markdown
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-27
+    owner: main-agent
+    source: facet/cli/sprint-commands.mjs; lib/facet-sprint.js
+    changeNote: 首版（v1），本次未改内容
+
+  - id: capability-map
+    question: 靠哪些层/组件/依赖支撑、对应蓝图九段
+    summary: LikeC4 C4 模型：4 层 16 节点 19 关系（L1 入口→L2 编排→L3 依赖与执行→L4 数据与状态）+ run+integrate 动态时序图；蓝图九段映射在 system metadata
+    readIf: 需要知道实现落在哪些文件/层、依赖什么、谁调用谁、和蓝图九段怎么对应时（直接读 architecture/04-capability-map.c4；也可用 likec4 mcp 查询）
+    path: architecture/04-capability-map.c4
+    carrier: likec4
+    view: 04-capability-map.png
+    extraViews: 04-capability-trace.png
+    textViews: 04-capability-map.mmd
+    extraTextViews: 04-capability-trace.mmd
+    viewHash: cc4b86f8b236
+    renderer: likec4@1.62.0
+    required: true
+    status: draft
+    rev: 3
+    reviewedRev: null
+    updated: 2026-12-27
+    owner: main-agent
+    source: architecture/04-capability-map.c4 (LikeC4 1.62.0); lib/facet-sprint.js; facet/cli/sprint-commands.mjs; lib/goal-loop-scanner.js; scripts/lib/quota-continue.mjs
+    changeNote: 迁到开源 LikeC4（MIT，C4 模型/视图分离 + 自动布局）：真源改 .c4；导出主视图 PNG + 动态时序图 PNG + Mermaid 文本视图；蓝图九段映射写入 system metadata
+
+  - id: glossary-rules
+    question: 术语/状态/规则/数据源的唯一口径是什么
+    summary: 15 术语、11 个包状态、7 个 sprint 状态、9 条硬规则 R1–R9、5 个数据源、6 个命令
+    readIf: 写代码或验收前需要确认状态名、口径、硬规则时（其他槽位引用这里的 id）
+    path: 05-glossary-and-rules.yaml
+    carrier: yaml
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-27
+    owner: main-agent
+    source: lib/facet-sprint.js; facet/cli/sprint-commands.mjs; docs/tide/fast-sprint.md
+    changeNote: 首版（v1），本次未改内容
+
+  - id: golden-samples
+    question: 做对了长什么样、哪样肯定不对
+    summary: real-smoke.json（真实 integrated 1 包）+ live-sprint-excerpt.json（18 包快照）+ counter-examples.md（R-01–R-06）
+    readIf: 需要对照真实记录/产物校准「做对了」或核查反例时
+    path: 06-golden-samples
+    carrier: directory
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-27
+    owner: main-agent
+    source: /tmp/facet-sprint-real-store/real-smoke.json; ~/.facet/sprint/sprint-1798376623792.json
+    changeNote: 首版（v1），本次未改内容
+
+  - id: acceptance-rubric
+    question: 凭什么算好、怎么验
+    summary: 5 条机器检查 MC-01–MC-05（含 last_run）+ 4 个交付物 DoD + 5 项人工 rubric HR-01–HR-05 + 4 条通过判据
+    readIf: 开工或验收前需要知道机器可检命令与人工判据时
+    path: 07-acceptance-rubric.yaml
+    carrier: yaml
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-27
+    owner: main-agent
+    source: test/facet-sprint.test.mjs; real-smoke.json; sprint-commands.mjs
+    changeNote: 首版（v1），本次未改内容
+
+  - id: roadmap-risks
+    question: 接下来做什么、有哪些风险与待拍板
+    summary: M0–M3 里程碑、N1–N6 下一步、RK-01–RK-08 风险台账、3 个待拍板问题
+    readIf: 需要知道下一步优先级、已知风险与待决策问题时
+    path: 08-roadmap-and-risks.md
+    carrier: markdown
+    required: false
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-27
+    owner: main-agent
+    source: docs/tide/fast-sprint.md; live sprint record (2026-12-27)
+    changeNote: 首版（v1），本次未改内容
+
+  - id: pack-review
+    question: 人从哪一页看全整套素材
+    summary: 单页评审入口（人读）：8 槽位 + 可放大缩放的渲染视图（②自定义模板 + ④LikeC4 主视图/时序图）+ 口径/金样本/标尺/路线图 + v2/v3/v4 变更说明
+    readIf: 人评审时；agent 不需要读本页（agent 读 index + 各槽位真源）
+    path: 00-pack-review.html
+    carrier: html
+    required: true
+    status: draft
+    rev: 4
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: 本素材包全部槽位（human view；内容以各 canonical 为准）
+    changeNote: v4：人读展示体验 —— 图卡圆角网格底纹 + 放大查看器（缩放/拖拽/适应屏/放大阅读）+ 响应式重排；v3 内容保留
+
+# 版本变更登记：任一槽位 rev>1 必须在这里登记（校验器强制）
+revHistory:
+  - slot: delivery-map
+    from: 1
+    to: 2
+    date: 2026-12-27
+    note: 载体从 PNG 改为 YAML 真源 02-delivery-map.yaml；PNG/HTML 降级为 render-views.mjs 渲染视图
+  - slot: capability-map
+    from: 1
+    to: 2
+    date: 2026-12-27
+    note: 载体从 PNG 改为 YAML 真源 04-capability-map.yaml；PNG/HTML 降级为 render-views.mjs 渲染视图
+  - slot: pack-review
+    from: 1
+    to: 2
+    date: 2026-12-27
+    note: 增加 v2 变更说明与「版本与变更」章节；槽位卡 ②④ 改为 YAML 源 + 视图
+  - slot: capability-map
+    from: 2
+    to: 3
+    date: 2026-12-27
+    note: 迁到开源 LikeC4：真源改为 architecture/04-capability-map.c4（C4 模型 + 视图分离）；导出主视图 PNG + 动态时序图 + Mermaid 文本视图
+  - slot: pack-review
+    from: 2
+    to: 3
+    date: 2026-12-27
+    note: v3：④ 区改 LikeC4 视图 + 时序图；新增「为什么用 LikeC4」与开源选型说明
+  - slot: pack-review
+    from: 3
+    to: 4
+    date: 2026-12-28
+    note: 人读体验：复杂图表全屏查看器（缩放/拖拽/适应屏幕/放大阅读）+ 移动端响应式重排
+
+# 包级版本记录
+history:
+  - version: 1
+    date: 2026-12-27
+    note: 首版（试点：软件研发 · Tide Fast Sprint）；8 槽位 + 评审页 + 领域包 + 校验脚本
+  - version: 2
+    date: 2026-12-27
+    note: 按评审意见改 text-first：②④ 载体改 YAML 真源 + 可重建视图；新增 rev/reviewedRev/readIf/summary；check-pack 升级三段校验；新增 render-views.mjs、material-diff.mjs
+  - version: 3
+    date: 2026-12-27
+    note: 架构图（④）迁到开源 LikeC4（C4 模型/视图分离 + 自动布局 + 多格式导出）；② 保持自定义 YAML 模板；新增 LikeC4 校验/导出接入 check-pack、render-views、material-diff
+  - version: 4
+    date: 2026-12-28
+    note: 人读展示体验：图卡美化 + 图放大查看器（缩放/拖拽/适应屏/放大阅读/双指缩放）+ 手机/平板/桌面响应式适配

@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FACET 本地运行时 · Runtime</title>
+<style>
+  :root {
+    --bg: #f3f5fb;
+    --panel: #ffffff;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --muted: #64748b;
+    --subtle: #94a3b8;
+    --indigo: #4f46e5;
+    --blue: #2563eb;
+    --blue-bg: #dbeafe;
+    --green: #059669;
+    --green-bg: #d1fae5;
+    --amber: #b45309;
+    --amber-bg: #fef3c7;
+    --red: #b91c1c;
+    --red-bg: #fee2e2;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif; }
+  header.top { background: linear-gradient(120deg, #312e81, #4f46e5 60%, #2563eb); color: #fff; padding: 22px 28px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header.top h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: .2px; }
+  header.top .sub { margin-top: 4px; opacity: .82; font-size: 12.5px; }
+  .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; background: rgba(255,255,255,.16); color: #fff; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #6ee7b7; box-shadow: 0 0 0 3px rgba(110,231,183,.22); }
+  .dot.err { background: #fca5a5; box-shadow: 0 0 0 3px rgba(252,165,165,.25); }
+  button, a.btn { border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.14); color: #fff; border-radius: 7px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; text-decoration: none; }
+  button:hover, a.btn:hover { background: rgba(255,255,255,.24); }
+  main { padding: 22px 28px 40px; max-width: 1440px; margin: 0 auto; }
+  .banner { display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 9px; background: var(--red-bg); color: var(--red); border: 1px solid #fecaca; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 14px; }
+  .card, section.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+  .card { padding: 16px 17px; }
+  .card .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; font-weight: 700; }
+  .card .value { margin-top: 8px; font-size: 19px; font-weight: 750; overflow-wrap: anywhere; }
+  .card .value.mono { font-family: var(--mono); font-size: 16px; }
+  .card .detail { margin-top: 7px; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+  .card.good { border-top: 3px solid var(--green); }
+  .card.warn { border-top: 3px solid #d97706; }
+  .card.bad { border-top: 3px solid #dc2626; }
+  .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 8px; font-size: 11.5px; font-weight: 700; margin-left: 4px; }
+  .badge.ok { background: var(--green-bg); color: #047857; }
+  .badge.warn { background: var(--amber-bg); color: var(--amber); }
+  .badge.bad { background: var(--red-bg); color: var(--red); }
+  .badge.info { background: var(--blue-bg); color: var(--blue); }
+  .meter { margin-top: 10px; height: 8px; border-radius: 99px; background: #e2e8f0; overflow: hidden; }
+  .meter > i { display: block; height: 100%; border-radius: 99px; background: var(--green); }
+  .meter.warn > i { background: #f59e0b; }
+  .meter.bad > i { background: #dc2626; }
+  section.panel { margin-top: 16px; overflow: hidden; }
+  section.panel > h2 { margin: 0; padding: 13px 17px; font-size: 14px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  section.panel > h2 small { color: var(--muted); font-weight: 500; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  th { text-align: left; padding: 9px 14px; color: var(--muted); background: #f8fafc; border-bottom: 1px solid var(--border); white-space: nowrap; font-weight: 700; }
+  td { padding: 9px 14px; border-bottom: 1px solid #eef2f7; vertical-align: top; overflow-wrap: anywhere; }
+  tr:last-child td { border-bottom: none; }
+  td.mono, .mono { font-family: var(--mono); font-size: 12px; }
+  .empty { color: var(--subtle); padding: 14px 17px; font-size: 12.5px; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .split section.panel { margin-top: 16px; }
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 6px 10px; padding: 13px 17px; font-size: 12.5px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .event-info { color: var(--blue); }
+  .event-warn { color: var(--amber); }
+  .event-error { color: var(--red); }
+  ul.rollbacks { margin: 0; padding: 12px 17px 14px 32px; font-size: 12.5px; }
+  ul.rollbacks li { margin: 4px 0; }
+  footer { margin-top: 20px; color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  @media (max-width: 850px) { .split { grid-template-columns: 1fr; } header.top, main { padding-left: 16px; padding-right: 16px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>FACET 本地运行时</h1>
+    <div class="sub">immutable release · staging/clonefile · lease · self-protect · 结构化事件</div>
+  </div>
+  <div class="top-actions">
+    <span class="pill"><span id="live-dot" class="dot"></span><span id="live-text">连接中…</span></span>
+    <button id="refresh-btn" type="button">刷新</button>
+    <a class="btn" href="/api/runtime/status" target="_blank" rel="noopener">JSON</a>
+  </div>
+</header>
+<main>
+  <div id="error" class="banner"></div>
+  <div class="grid" id="cards">
+    <div class="card"><div class="label">加载中</div><div class="value">…</div><div class="detail">读取 /api/runtime/status</div></div>
+  </div>
+
+  <section class="panel">
+    <h2>活动租约 <small>leases — 谁在用哪个 release</small></h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>服务 / entry</th><th>release</th><th>wrapper pid</th><th>child pid</th><th>启动</th><th>最近心跳</th><th>到期</th></tr></thead>
+      <tbody id="leases-body"><tr><td colspan="7" class="empty">加载中…</td></tr></tbody>
+    </table></div>
+  </section>
+
+  <section class="panel">
+    <h2>Releases <small>本机保留的不可变版本</small></h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>sha</th><th>标记</th><th>构建时间</th><th>物化方式</th><th>web asset</th><th>占用</th><th>路径</th></tr></thead>
+      <tbody id="releases-body"><tr><td colspan="7" class="empty">加载中…</td></tr></tbody>
+    </table></div>
+  </section>
+
+  <div class="split">
+    <section class="panel">
+      <h2>最近构建 <small>release 创建 + web 缓存</small></h2>
+      <dl class="kv" id="build-kv"><dt>状态</dt><dd>加载中…</dd></dl>
+      <h2 style="border-top:1px solid var(--border)">回滚历史 <small>rollbackHistory</small></h2>
+      <ul class="rollbacks" id="rollbacks"><li class="empty">暂无</li></ul>
+    </section>
+    <section class="panel">
+      <h2>最近事件 <small>logs/events.jsonl</small></h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>时间</th><th>event</th><th>详情</th></tr></thead>
+        <tbody id="events-body"><tr><td colspan="3" class="empty">加载中…</td></tr></tbody>
+      </table></div>
+    </section>
+  </div>
+
+  <footer>
+    <span id="foot-left">runtime: —</span>
+    <span id="foot-right">auto refresh · 5s</span>
+  </footer>
+</main>
+<script>
+(function () {
+  const REFRESH_MS = 5000;
+  const $ = (id) => document.getElementById(id);
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function short(sha) { return sha ? String(sha).slice(0, 12) : "—"; }
+  function bytes(n) {
+    if (n == null || !isFinite(Number(n))) return "?";
+    const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let v = Number(n), i = 0;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i += 1; }
+    return v.toFixed(v >= 10 || i === 0 ? 0 : 1) + " " + units[i];
+  }
+  function fmtTime(value) {
+    if (!value) return "—";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return String(value);
+    return d.toLocaleString("zh-CN", { hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+  function ago(value) {
+    if (!value) return "—";
+    const t = Date.parse(value);
+    if (!Number.isFinite(t)) return "—";
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 60) return s + " 秒前";
+    if (s < 3600) return Math.round(s / 60) + " 分钟前";
+    if (s < 86400) return Math.round(s / 3600) + " 小时前";
+    return Math.round(s / 86400) + " 天前";
+  }
+  function badge(text, cls) { return '<span class="badge ' + cls + '">' + esc(text) + "</span>"; }
+
+  function render(data) {
+    $("live-dot").className = "dot";
+    $("live-text").textContent = "实时";
+    const d = data.disk || {};
+    const diskPct = d.supported && d.totalBytes ? Math.max(0, Math.min(100, Math.round((d.freeBytes / d.totalBytes) * 100))) : 0;
+    const diskCls = !d.ok ? "bad" : diskPct < 15 ? "warn" : "good";
+    const origin = data.origin || {};
+    const behind = origin.behindKnown ? origin.behind : null;
+    const schema = data.schema || {};
+    const manager = data.manager || {};
+    const lb = data.lastBuild || data.lastBuildAttempt || null;
+    const cards = [
+      {
+        label: "Active release",
+        value: data.active ? short(data.active.sha) : "(none)",
+        mono: true,
+        cls: data.active ? "good" : "warn",
+        detail: data.active
+          ? `${esc(fmtTime(data.active.builtAt))} · ${esc(data.active.webAsset || "no web asset")} · ${esc(data.active.materialize || "legacy")}`
+          : "current 链接尚未建立",
+      },
+      {
+        label: "origin/" + esc((data.config || {}).branch || "main") + " 落后",
+        value: behind == null ? "未知" : behind === 0 ? "已最新" : behind + " 个提交",
+        cls: behind === 0 ? "good" : behind == null ? "warn" : "warn",
+        detail: origin.targetSha ? `远端 ${esc(short(origin.targetSha))} · 上次检查 ${esc(ago(origin.lastCheckAt))}` : "尚未 fetch 到 tracking ref",
+      },
+      {
+        label: "磁盘水位",
+        value: d.supported ? bytes(d.freeBytes) + " 可用" : "不可用",
+        cls: diskCls,
+        detail: d.supported ? `总计 ${esc(bytes(d.totalBytes))} · 水位 ${esc(d.minFreeGb)} GiB` + (d.ok ? "" : " · " + esc(d.reason || "低于水位")) : esc(d.error || "statfs 失败"),
+        meter: d.supported ? { pct: diskPct, cls: diskCls } : null,
+      },
+      {
+        label: "Schema / Contract",
+        value: schema.ok === false ? "不兼容" : "健康 v" + esc((schema.manager || {}).version ?? "?"),
+        cls: schema.ok === false ? "bad" : "good",
+        detail: schema.ok === false ? esc((schema.issues || []).join("; ")) : `state v${esc(schema.stateVersion ?? 0)} · manager/state/lease 契约一致`,
+      },
+      {
+        label: "Manager 自更新",
+        value: manager.current ? short(manager.current.sha) : "legacy",
+        mono: true,
+        cls: manager.managerExists ? "good" : "warn",
+        detail: (manager.previous && manager.previous.sha ? "previous " + esc(short(manager.previous.sha)) : "无 previous 备份") + " · " + (manager.bootstrapExists ? "bootstrap ✓" : "bootstrap 缺失"),
+      },
+      {
+        label: "最近构建",
+        value: lb ? (lb.totalMs != null ? lb.totalMs + " ms" : "—") : "无记录",
+        cls: data.lastError ? "warn" : lb ? "good" : "",
+        detail: lb ? `${esc(short(lb.sha))} · 物化 ${esc(lb.materialize || "?")} ${esc(lb.materializeMs ?? "?")}ms · web ${esc(lb.webMs ?? "?")}ms ${badge(lb.cacheHit ? "cache hit" : "cache miss", lb.cacheHit ? "ok" : "info")}` : "尚未通过 runtime 构建",
+      },
+    ];
+    $("cards").innerHTML = cards.map((c) =>
+      '<div class="card ' + (c.cls || "") + '">' +
+        '<div class="label">' + esc(c.label) + "</div>" +
+        '<div class="value' + (c.mono ? " mono" : "") + '">' + esc(c.value) + "</div>" +
+        (c.meter ? '<div class="meter ' + esc(c.meter.cls) + '"><i style="width:' + c.meter.pct + '%"></i></div>' : "") +
+        '<div class="detail">' + (c.detail || "") + "</div>" +
+      "</div>"
+    ).join("");
+
+    const leases = data.leases || [];
+    $("leases-body").innerHTML = leases.length
+      ? leases.map((l) => "<tr>" +
+          "<td><strong>" + esc(l.service || l.entry || "service") + "</strong>" + (l.entry ? '<div class="mono" style="color:var(--muted)">' + esc(l.entry) + "</div>" : "") + "</td>" +
+          '<td class="mono">' + esc(short(l.releaseSha || l.releaseDir)) + "</td>" +
+          '<td class="mono">' + esc(l.pid ?? "—") + "</td>" +
+          '<td class="mono">' + esc(l.childPid ?? "—") + "</td>" +
+          "<td>" + esc(fmtTime(l.startedAt)) + "</td>" +
+          "<td>" + esc(ago(l.heartbeatAt)) + "</td>" +
+          "<td>" + esc(fmtTime(l.expiresAt)) + "</td>" +
+        "</tr>").join("")
+      : '<tr><td colspan="7" class="empty">当前没有活动租约' + (data.staleLeases ? "（另有 " + esc(data.staleLeases) + " 个过期租约）" : "") + "</td></tr>";
+
+    const releases = data.releases || [];
+    $("releases-body").innerHTML = releases.length
+      ? releases.map((r) => {
+          const flags = [];
+          if (r.active) flags.push(badge("active", "ok"));
+          if (r.previous) flags.push(badge("previous", "info"));
+          if (r.inUse && r.inUse.inUse) flags.push(badge("in use", "warn"));
+          const useParts = [];
+          if (r.inUse && r.inUse.pids && r.inUse.pids.length) useParts.push("pid " + r.inUse.pids.join(","));
+          if (r.inUse && r.inUse.leaseIds && r.inUse.leaseIds.length) useParts.push("lease " + r.inUse.leaseIds.length);
+          return "<tr>" +
+            '<td class="mono">' + esc(r.short) + "</td>" +
+            "<td>" + (flags.join(" ") || "—") + "</td>" +
+            "<td>" + esc(fmtTime(r.builtAt)) + "</td>" +
+            "<td>" + esc(r.materialize || "legacy") + "</td>" +
+            '<td class="mono">' + esc(r.webAsset || "—") + "</td>" +
+            "<td>" + esc(useParts.join(" · ") || "—") + "</td>" +
+            '<td class="mono" style="color:var(--muted)">' + esc(r.dir || "") + "</td>" +
+          "</tr>";
+        }).join("")
+      : '<tr><td colspan="7" class="empty">暂无 release</td></tr>';
+
+    const attempt = data.lastBuildAttempt || null;
+    const rows = [
+      ["构建 SHA", lb ? '<span class="mono">' + esc(short(lb.sha)) + "</span>" : "—"],
+      ["总耗时", lb && lb.totalMs != null ? esc(lb.totalMs) + " ms" : "—"],
+      ["物化", lb ? esc(lb.materialize || "?") + " · " + esc(lb.materializeMs ?? "?") + " ms" + (lb.stagingMs != null ? " (staging " + esc(lb.stagingMs) + "ms / clone " + esc(lb.cloneMs ?? "?") + "ms)" : "") : "—"],
+      ["Web dist", lb ? (lb.cacheHit ? "cache hit" : "cache miss") + " · " + esc(lb.webMs ?? "?") + " ms" : "—"],
+      ["缓存键", lb && lb.cacheKey ? '<span class="mono">' + esc(lb.cacheKey) + "</span>" : "—"],
+      ["上次成功", data.lastSuccessAt ? esc(fmtTime(data.lastSuccessAt)) + "（" + esc(ago(data.lastSuccessAt)) + "）" : "—"],
+      ["上次错误", data.lastError ? '<span style="color:var(--red)">' + esc(data.lastError) + "</span><br>" + esc(fmtTime(data.lastErrorAt)) : "无"],
+      ["上次跳过", data.lastSkip ? esc(data.lastSkip.reason) + " · " + esc(fmtTime(data.lastSkip.at)) + (data.lastSkip.freeBytes != null ? " · 可用 " + esc(bytes(data.lastSkip.freeBytes)) : "") : "无"],
+      ["Pending", data.pending ? '<span class="mono">' + esc(short(data.pending.sha)) + "</span> · since " + esc(ago(data.pending.since)) : "无"],
+      ["Previous", data.previous ? '<span class="mono">' + esc(short(data.previous.sha)) + "</span>" : "无"],
+      ["最后检查", data.lastCheckAt ? esc(fmtTime(data.lastCheckAt)) + "（" + esc(ago(data.lastCheckAt)) + "）" : "—"],
+    ];
+    if (attempt && lb && attempt.startedAt !== lb.startedAt) {
+      rows.push(["最近尝试", '<span class="mono">' + esc(short(attempt.sha)) + "</span> · " + esc(attempt.totalMs ?? "?") + " ms"]);
+    }
+    $("build-kv").innerHTML = rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + v + "</dd>").join("");
+
+    const history = data.rollbackHistory || [];
+    $("rollbacks").innerHTML = history.length
+      ? history.slice().reverse().map((r) => "<li><strong>" + esc(fmtTime(r.at)) + "</strong> " + esc(short(r.fromSha)) + " → " + esc(r.toShort || (r.toSha ? short(r.toSha) : "无")) + " · " + esc(r.reason || "") + "</li>").join("")
+      : '<li class="empty">暂无回滚记录</li>';
+
+    const events = (data.events || []).slice().reverse();
+    $("events-body").innerHTML = events.length
+      ? events.map((ev) => {
+          const cls = ev.event === "sync_failed" || ev.event === "build_failed" || ev.event === "health_failed" || ev.event === "rollback" || ev.event === "manager_rejected" || ev.event === "wrapper_rejected" || ev.event === "schema_incompatible" || ev.event === "sync_skipped" ? "event-error" : (ev.event || "").includes("rollback") || ev.event === "prune_kept" ? "event-warn" : "event-info";
+          const detail = Object.keys(ev).filter((k) => !["ts", "event", "pid"].includes(k)).map((k) => k + "=" + (typeof ev[k] === "object" ? JSON.stringify(ev[k]) : String(ev[k]))).join(" ");
+          return "<tr>" +
+            '<td class="mono" style="white-space:nowrap">' + esc(fmtTime(ev.ts)) + "</td>" +
+            '<td class="' + cls + ' mono">' + esc(ev.event) + "</td>" +
+            '<td class="mono">' + esc(detail) + "</td>" +
+          "</tr>";
+        }).join("")
+      : '<tr><td colspan="3" class="empty">暂无事件</td></tr>';
+
+    $("foot-left").textContent = "runtime: " + (data.runtimeDir || "—") + " · generated " + fmtTime(data.generatedAt);
+    $("foot-right").textContent = "active " + (data.active ? short(data.active.sha) : "—") + " · auto refresh 5s";
+  }
+
+  async function load() {
+    try {
+      const res = await fetch("/api/runtime/status", { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      if (!data || data.ok === false) throw new Error((data && data.error) || "runtime status error");
+      $("error").style.display = "none";
+      render(data);
+    } catch (err) {
+      $("live-dot").className = "dot err";
+      $("live-text").textContent = "断开";
+      const banner = $("error");
+      banner.textContent = "读取 /api/runtime/status 失败：" + (err && err.message ? err.message : err);
+      banner.style.display = "block";
+    }
+  }
+  $("refresh-btn").addEventListener("click", load);
+  load();
+  setInterval(load, REFRESH_MS);
+})();
+</script>
+</body>
+</html>

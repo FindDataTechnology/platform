@@ -1,0 +1,180 @@
+# 产品蓝图：bench-observation（知验台统一观测内核 · P0 契约）
+
+# 归属与分工：统一观测内核归知验台（`zhiyantai-internal`）；本蓝图登记知验台侧 4 条产品故事与 FACET/Tide 侧 1 条消费故事。P0 只交蓝图/契约/映射，运行时由后续 change 实现（`bench-observation-runtime` 等）。
+#
+# 现状依据（2026-12-28 只读审计）：现有四套指标目录（`facet-metric-ontology/v1` 62 条、`tide-eval/v2` 日/批字段、`collab-metric-catalog/v1` 35 条、`solution-ops/v1` 5 域）与多个快照落点（`tide_eval_v2_snapshots` 按 bucket 覆盖、`collab_metric_snapshots` 无定时采集且混存 v4–v7、`solution-ops` 请求现算）；知验台已有模板分层、域资产创作/评审/发布、`eval-verdict-ledger` 与 kernel FastAPI，可作为统一观测基础设施。
+
+schema: product-blueprint/v1
+version: 4
+updated: 2026-12-29
+
+vision: >-
+  知验台成为全平台唯一的观测内核：所有领域的事实信封、指标/检查定义、append-only 快照、判定结论与采集健康都按同一份契约进入独立 `bench_obs` 库；
+  FACET/Tide 只负责把源表映射为观测事实并消费同源读面，不再各造指标目录与快照表；
+  人类和 Agent 看到的每个数字都能回答「按哪个定义版本、从哪张源表、哪个窗口、多少样本、有没有缺口」。
+
+problem: >-
+  各产品线与领域目前各自维护指标与采集：FACET 侧四套指标目录并存，快照落点、刷新节奏、空值/样本量与排除项语义不一致；
+  `tide_eval_v2_snapshots` 按 bucket 覆盖历史，`collab_metric_snapshots` 无定时任务且混存多个 catalog 版本，`solution-ops` 请求时现算没有历史；
+  同一指标在多个目录重复声明，难以审计口径漂移，也无法用统一事实/快照/判定指导实际迭代；
+  若继续在 FACET 另建第二套内核，会与知验台既有本体、域资产与评测结论台账重复并长期分叉。
+
+outcomes:
+  - id: O1
+    text: P0 冻结 `bench-observation-v1` 契约：独立 `bench_obs` 库/role、统一事实信封、域资产指标/检查定义与不可变 catalog release、append-only 快照（分母 0 报不可评、不写 0）
+  - id: O2
+    text: P0 完成现有目录清账映射：四套指标目录与既有源表逐项标注 canonical 目标、缺口、优先级；Tide 作为 P1 首个 dogfood，collab/solution-ops/platform 为 P2
+  - id: O3
+    text: 判定复用 `eval-verdict-ledger`（门 `{no-worse, regression, all-pass, calibrated}`、结局 `{pass, fail, inconclusive}`）；口径迁移/样本不足判 inconclusive，不另造 verdict 存储
+  - id: O4
+    text: 每个采集器提供健康（declared vs produced、维度覆盖、freshness、catalog/collector drift、源对账）、增量游标、幂等重放与 append-only revision 重建；高量 trace 默认不进事实库
+  - id: O5
+    text: 人类读面、MCP 与 FACET/Tide 消费面读同一份定义/快照；新域仅靠域模板+指标定义+采集器接入，不改内核代码
+
+roles:
+  - id: r-platform-architect
+    name: 平台架构师
+    wants: 统一观测内核归属、契约边界与阶段计划清晰可验收，避免在 FACET 与知验台重复造内核
+  - id: r-domain-owner
+    name: 领域负责人
+    wants: 用域资产定义指标/检查的口径、排除项与 owner，并让数字可直接指导本域迭代
+  - id: r-ops
+    name: 运维与采集负责人
+    wants: 看到每个采集器的覆盖、新鲜度、口径漂移与源对账缺口，并能停机重放/重建而不覆盖历史
+  - id: r-agent
+    name: 智能体
+    wants: 通过同源 MCP 读取指标定义、快照、质量与判定依据，解释数字而不猜口径
+  - id: r-facet-consumer
+    name: FACET/Tide 消费方
+    wants: 以薄客户端消费统一读面，双跑对拍后平滑切换，不在本地保留第二套公式
+
+out_of_scope:
+  - 不在 P0 改任何业务写路径、建 `bench_obs` 表/库、运行采集或切换读面
+  - 不在 FACET 另建第二套观测内核、指标目录或 verdict 存储
+  - 不把运行观测事实当成本体知识单元（KU）灌入 `knowledge_units`；不占用外部 `observation` 模板层
+  - 不默认把 Agent 对话原文/工具 span 落库；B 层采样独立、短 TTL、脱敏
+  - 不在本蓝图辖内新建 FACET 看板页面；看板归 pack 消费同源读面
+  - 不在 cheap 集群内保存观测备份/冷归档
+
+uses:
+  domains:
+    - bench
+
+user_stories:
+  - id: us-bench-obs-unified-fact-snapshot
+    title: 统一观测事实与 append-only 快照落独立库，口径可解释可重放
+    as_a: r-platform-architect
+    i_want: 所有域的事实按同一信封进入独立 bench_obs 库，指标快照带定义版本与递增 revision，分母为 0 或样本不足如实报不可评
+    so_that: 任意数字都能追溯到定义、窗口、样本量与源表，历史不被重算覆盖，跨域比较有共同语义
+    status: draft
+    links:
+      repos: [zhiyantai-internal]
+      changes: [add-bench-observation, facet-bench-observation-trace, bench-observation-fact-snapshot-evidence]
+    roles: [r-platform-architect, r-ops]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-obs-fact-1
+        given: P0 契约已冻结，P1 的 bench_obs 库/role 与 obs_fact_events/obs_metric_snapshots 表已就绪
+        when: 采集器写入同一 tenant_id+event_id 的观测事实两次，并对同一逻辑快照因迟到数据重算
+        then: 事实幂等不重复计数；快照新增 revision n+1，revision n 仍保留可查；源表与 knowledge_units 均无新增/改动
+      - id: acc-bench-obs-fact-2
+        given: 某窗口有效分母为 0
+        when: 计算并写入该指标快照
+        then: value=null、quality.status=no_denominator 且带具名 quality_gap_code；不返回 0 或伪造百分比
+
+  - id: us-bench-obs-ontology-metric-defs
+    title: 在知验台域资产中定义并发布指标/检查，消费者绑定同一份 catalog release
+    as_a: r-domain-owner
+    i_want: 在知验台域工作区用域资产维护指标/检查的单位、总体、分子分母、排除项、空值策略、维度、owner 与版本，并发布不可变 catalog release
+    so_that: 公式与口径只定义一次，看板、日报与 Agent 不再各自维护一套解释
+    status: draft
+    links:
+      repos: [zhiyantai-internal]
+      changes: [add-bench-observation, bench-observation-ontology-metric-defs-evidence]
+    roles: [r-domain-owner, r-platform-architect]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-obs-defs-1
+        given: 领域负责人在域工作区提交 MetricDefinition 并通过评审发布
+        when: 发布该定义版本
+        then: 生成带 digest 的不可变 catalog release；bench_obs 可按 digest 幂等加载；新快照带 definition_id/version/catalog_digest；旧 ID alias 可解析且不产生双份口径
+      - id: acc-bench-obs-defs-2
+        given: 某指标定义声明了排除项（如 infra_red）与空值策略
+        when: 读取该指标的快照与定义
+        then: 读面同时返回排除项、分母构成与 definition_version；仅凭快照数字无法解释口径时不视作完成
+
+  - id: us-bench-obs-verdict-ledger-bridge
+    title: 观测判定复用 eval-verdict-ledger，不另造 verdict 存储
+    as_a: r-domain-owner
+    i_want: 观测检查/回归门把结论写入知验台既有 eval-verdict-ledger，带 subject、baseline 与 ruler digest
+    so_that: 门/三态/基线可比性与 provisional 规则统一，口径迁移与样本不足不会被误判为回归
+    status: draft
+    links:
+      repos: [zhiyantai-internal]
+      changes: [add-bench-observation]
+    roles: [r-domain-owner, r-agent]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-obs-verdict-1
+        given: 观测检查对一个指标窗口执行回归判断，样本量小于定义声明的 min_samples
+        when: 写入判定
+        then: 结论为 inconclusive 且带具名原因，不写 fail；verdict 记录 subject/baseline/ruler_digest，快照只存 verdict_id 引用
+      - id: acc-bench-obs-verdict-2
+        given: 新快照的排除项或定义版本变化导致 ruler_digest 与基线不同
+        when: 执行回归判断
+        then: 判为口径迁移/inconclusive，不直接判 regression；必须在新 ruler 下重建基线后才能判 no-worse/regression
+
+  - id: us-bench-obs-health-replay
+    title: 采集健康、重放与重建可核验，高量 trace 默认不进事实库
+    as_a: r-ops
+    i_want: 每个采集器报告 declared vs produced、维度覆盖、新鲜度、catalog/collector drift 与源对账；可幂等重放与重建 revision，原始对话/span 默认不落事实库
+    so_that: 断流、缺字段与口径漂移当天可见，补数不破坏历史，隐私与存储成本可控
+    status: draft
+    links:
+      repos: [zhiyantai-internal]
+      changes: [add-bench-observation]
+    roles: [r-ops, r-platform-architect]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-obs-health-1
+        given: 某采集器声明的字段在源表缺失，且运行中 catalog_digest 与已发布 release 不一致
+        when: 本次采集结束写入 obs_collector_health
+        then: 健康为 partial/unavailable 或 drift 并列出具体缺失字段/漂移 gap；不把缺失块填 0，不推出冒充当前口径的快照
+      - id: acc-bench-obs-health-2
+        given: 需要对指定窗口做迟到数据修复
+        when: 执行 rebuild --from --to --metric ... --reason
+        then: 新 revision 落库、旧 revision 保留、重放幂等；源表不变；Agent 对话原文默认未写入 obs_fact_events
+
+  - id: us-bench-obs-facet-consumer
+    title: FACET/Tide 以薄消费面接入统一观测，双跑对拍后切换
+    as_a: r-facet-consumer
+    i_want: FACET/Tide 只提供源表到观测事实的映射与薄客户端，消费知验台同源读面/MCP，并在 30 天回填与实时双跑对拍通过后切换读面开关
+    so_that: FACET 不再保留第二套公式与快照表，旧数据可平滑迁移且可回退
+    status: draft
+    links:
+      changes: [facet-bench-observation-consumer]
+    roles: [r-facet-consumer, r-domain-owner]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-obs-facet-1
+        given: facet-bench-observation-consumer 的 P0 映射完成，知验台 P1 读面已上线
+        when: 对 Tide 选定指标回填 30 天并实时双跑对拍
+        then: 每个快照的值、分子、分母、sample_count、quality 与定义版本可逐项对拍；差异以具名 gap 报告，未通过前不切 FACET 读面
+      - id: acc-bench-obs-facet-2
+        given: 读面开关切换到统一观测
+        when: 从 FACET/Tide 查询同一指标窗口
+        then: 返回与知验台 /api/v1/obs/* 及 MCP 同源的 definition_version、catalog_digest、window、sample_count、quality；FACET 侧无本地公式二次计算
+
+history:
+  - version: 4
+    date: 2026-12-29
+    note: us-bench-obs-ontology-metric-defs.links.changes 追加 bench-observation-ontology-metric-defs-evidence（定义口径层+alias 唯一解析+统一观测读面口径返回与 fail-closed+2 条只读场景验收声明）；故事 status 保持 draft，verified 由 Tide gate/verdict 按场景证据判定
+  - version: 3
+    date: 2026-12-29
+    note: us-bench-obs-unified-fact-snapshot.links.changes 追加 bench-observation-fact-snapshot-evidence（story-evidence 载体：2 条场景 acceptance.yaml + 只读探针设置 bench_obs.tenant_id RLS 上下文修复）；故事 status 保持 draft，verified 由 Tide gate/verdict 按场景证据判定
+  - version: 2
+    date: 2026-12-28
+    note: us-bench-obs-unified-fact-snapshot.links.changes 追加 facet-bench-observation-trace 做双侧登记（故事 status 保持 draft）
+  - version: 1
+    date: 2026-12-28
+    note: 首版；按用户确认的「知验台作为统一观测基础设施、独立 bench_obs 库、复用本体与 bench」方案登记 4 条知验台 story + 1 条 FACET 消费 story，P0 只落契约与映射

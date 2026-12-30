@@ -1,0 +1,279 @@
+{
+  "id": "gov-politics",
+  "visibility": "public",
+  "label": "政务/政法",
+  "label_en": "Government & politics",
+  "tagline": "政务信息流与来源水位，健康状态可实时查",
+  "tagline_en": "Government info streams with source-level health, live",
+  "line": "wire",
+  "lineLabel": "柏讯 Wire",
+  "lineLabel_en": "Wire",
+  "entry": {
+    "kind": "web",
+    "name": "政心",
+    "name_en": "Zhengxin",
+    "url": "https://zhengxin.finddatatech.cloud/"
+  },
+  "access": "public",
+  "intro": "政务信息源多、口径不一，某个源停更几天后才发现。你会拿到：按来源看的信息流与水位、实时来源健康、政体指标与实体档案。",
+  "intro_en": "Government streams are many and uneven; a stopped source is noticed days later. You get per-source streams and volume, live source health, and regime indicators with entity profiles.",
+  "state": "surface-only",
+  "externalLinkAllowed": false,
+  "dossier": {
+    "problem": "政务信息流来源多、口径不一，某个源停更或水位异常时，下游往往几天后才发现。",
+    "problem_en": "Government information streams have many sources and uneven calibers; when one stops or runs dry, downstream users notice days later.",
+    "outcomes": [
+      {
+        "zh": "按来源查看政务信息流与最近水位",
+        "en": "Inspect government streams and recent volume by source"
+      },
+      {
+        "zh": "来源健康状态可实时查，异常先暴露",
+        "en": "Source health is queryable in real time; anomalies surface early"
+      },
+      {
+        "zh": "政体指标与实体档案可经同一工具面取用",
+        "en": "Regime indicators and entity profiles are available on the same tool face"
+      }
+    ],
+    "quickstart": "列出最近的政务信息流来源，并指出哪个来源当前水位异常。",
+    "quickstart_en": "List the recent government stream sources and flag any source whose volume looks abnormal.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "政务信息流分析师",
+          "en": "Government stream analysts"
+        },
+        {
+          "zh": "需要该领域结果而非通用聊天的人",
+          "en": "People who need this domain's result, not generic chat"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "只需要通用聊天的人",
+          "en": "People who only need generic chat"
+        },
+        {
+          "zh": "要求平台替代专业判断的人",
+          "en": "People expecting the platform to replace professional judgment"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "提出一句该领域的请求",
+        "en": "Ask one domain request"
+      },
+      {
+        "zh": "agent 调用该领域登记的工具",
+        "en": "The agent calls the domain's registered tools"
+      },
+      {
+        "zh": "返回带出处/来源的结果",
+        "en": "A result returns with provenance"
+      }
+    ],
+    "included": {
+      "packs": [
+        "识律政心监测团队"
+      ],
+      "skills": [],
+      "mcp": [
+        "fd-info",
+        "virtual/zhengxin"
+      ],
+      "tools": null
+    },
+    "boundaries": [
+      {
+        "zh": "来源覆盖取决于上游站点与网络",
+        "en": "Coverage depends on upstream sites and network"
+      },
+      {
+        "zh": "能力边界以实际返回与凭据为准",
+        "en": "The actual return and credentials define the boundary"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "怎么试？",
+        "q_en": "How to try?",
+        "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+        "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+      },
+      {
+        "q_zh": "需要凭据吗？",
+        "q_en": "Are credentials needed?",
+        "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+        "a_en": "Depends on the channel; the entry is hidden without credentials"
+      }
+    ],
+    "distinct": "唯一把来源级水位、实时源健康、政体指标与实体档案放在同一工具面（fd-info + virtual/zhengxin）的政务域。",
+    "distinct_en": "The only government domain that puts per-source volume, live source health, regime indicators and entity profiles on one tool face (fd-info + virtual/zhengxin).",
+    "solves": [
+      {
+        "step": {
+          "zh": "政务信息源多、口径不一，某源停更几天才发现",
+          "en": "Many government sources with uneven calibers; stopped source noticed days later"
+        },
+        "evidence": {
+          "zh": "fd-info stream_health 返回每源 recent_count、last_fetched_at、status（异常源标红），2026-11-30 实测 9 条真实信号",
+          "en": "fd-info stream_health returns per-source recent_count, last_fetched_at, status (anomalies flagged); 9 real signals live 2026-11-30"
+        }
+      },
+      {
+        "step": {
+          "zh": "政体指标与实体档案散在不同系统，无法同一工具面取用",
+          "en": "Regime indicators and entity profiles scattered across systems, not on one tool face"
+        },
+        "evidence": {
+          "zh": "virtual/zhengxin 暴露 6 个工具（source_status、regime_timeseries、entity_dossier 等）同一 MCP 面可调（gateway_mcp 实测）",
+          "en": "virtual/zhengxin exposes 6 tools (source_status, regime_timeseries, entity_dossier etc.) on one MCP face (gateway_mcp live)"
+        }
+      },
+      {
+        "step": {
+          "zh": "没有可实时查的来源健康状态",
+          "en": "No real-time queryable source health status"
+        },
+        "evidence": {
+          "zh": "政心官网（zhengxin.finddatatech.cloud）展示来源水位与健康，fd-info stream_health 为机器可读版本（domain-demo-channels.json product verified_at 2026-11-30）",
+          "en": "Zhengxin website shows source volume and health; fd-info stream_health is machine-readable version (domain-demo-channels.json product verified_at 2026-11-30)"
+        }
+      }
+    ],
+    "uses": [
+      "gov-info"
+    ]
+  },
+  "demo": {
+    "kind": "web",
+    "prompt": "列出最近的政务信息流来源，并指出哪个来源当前水位异常。",
+    "screens": [
+      {
+        "src": "/domain-demo/zhengxin/page.webp",
+        "alt": "政心 Zhengxin 官网",
+        "captured_at": "2026-11-29",
+        "alt_en": "Zhengxin homepage"
+      }
+    ],
+    "entry": {
+      "kind": "product",
+      "label": "打开政心",
+      "url": "https://zhengxin.finddatatech.cloud/"
+    },
+    "agent": {
+      "name": "政心监测助手",
+      "name_en": "Zhengxin monitor",
+      "blurb": "看政务信息流与来源水位，异常来源先暴露。",
+      "blurb_en": "Watches government streams and source-level volume, surfacing anomalies early."
+    },
+    "prompt_en": "List the recent government stream sources and flag any source whose volume looks abnormal.",
+    "channels": [
+      "product"
+    ],
+    "expected": {
+      "zh": "你会看到「政心 Zhengxin 官网」这样的产品界面；登录后进入对应工作台。",
+      "en": "You should see the product surface shown here (\"Zhengxin homepage\"); sign in to reach its workspace.",
+      "source": "fd-info/stream_health MCP",
+      "as_of": "2026-12-06"
+    },
+    "steps": [
+      {
+        "zh": "打开政心，按页面提示浏览或登录。",
+        "en": "Open Zhengxin and browse or sign in as the page explains."
+      },
+      {
+        "zh": "把上面的现场请求粘贴到输入框并发送。",
+        "en": "Paste the request above into the composer and send it."
+      },
+      {
+        "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+        "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+      }
+    ],
+    "cold_start": {
+      "typical_sec": 120,
+      "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+      "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
+    },
+    "sample": {
+      "body": "{\"sources\":[{\"source\":\"cn-gov\",\"status\":\"ok\",\"watermark_published\":\"2026-12-04T00:00:00Z\",\"watermark_item_id\":\"fe660be18facca16f3f5a3c688b4043ad74cba8f\",\"last_success_at\":\"2026-12-06T12:16:45Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":124219.0},{\"source\":\"cninfo\",\"status\":\"ok\",\"watermark_published\":\"2026-12-04T00:00:00Z\",\"watermark_item_id\":\"ffd4d686beba82f65991ca82a1185884d3ee3336\",\"last_success_at\":\"2026-12-06T12:15:16Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":87608.0},{\"source\":\"govcn\",\"status\":\"ok\",\"watermark_published\":null,\"watermark_item_id\":null,\"last_success_at\":\"2026-12-05T21:17:06Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":312802713.0},{\"source\":\"news-rss\",\"status\":\"ok\",\"watermark_published\":\"2026-12-06T11:55:50Z\",\"watermark_item_id\":\"e3eef00ceef2d63a82f7af09b6bb72e523c8ace9\",\"last_success_at\":\"2026-12-06T12:04:06Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":3862.0},{\"source\":\"sse-interaction\",\"st",
+      "body_en": "{\"sources\":[{\"source\":\"cn-gov\",\"status\":\"ok\",\"watermark_published\":\"2026-12-04T00:00:00Z\",\"watermark_item_id\":\"fe660be18facca16f3f5a3c688b4043ad74cba8f\",\"last_success_at\":\"2026-12-06T12:16:45Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":124219.0},{\"source\":\"cninfo\",\"status\":\"ok\",\"watermark_published\":\"2026-12-04T00:00:00Z\",\"watermark_item_id\":\"ffd4d686beba82f65991ca82a1185884d3ee3336\",\"last_success_at\":\"2026-12-06T12:15:16Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":87608.0},{\"source\":\"govcn\",\"status\":\"ok\",\"watermark_published\":null,\"watermark_item_id\":null,\"last_success_at\":\"2026-12-05T21:17:06Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":312802713.0},{\"source\":\"news-rss\",\"status\":\"ok\",\"watermark_published\":\"2026-12-06T11:55:50Z\",\"watermark_item_id\":\"e3eef00ceef2d63a82f7af09b6bb72e523c8ace9\",\"last_success_at\":\"2026-12-06T12:04:06Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":3862.0},{\"source\":\"sse-interaction\",\"st",
+      "source": "fd-info/stream_health MCP",
+      "as_of": "2026-12-06"
+    },
+    "channel_evidence": {
+      "product": {
+        "verified_at": "2026-11-30",
+        "evidence": "product: zhengxin.finddatatech.cloud 200"
+      }
+    }
+  },
+  "status": {
+    "kind": "available",
+    "last_verified": "2026-12-26",
+    "time_to_try_sec": 120
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-25T18:08:34+00:00",
+    "public_ok": true,
+    "click_ok": true,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "pack",
+    "packs": [
+      "识律政心监测团队",
+      "柏讯 · 政策传导"
+    ],
+    "recipe": null
+  },
+  "faces": [
+    {
+      "kind": "gateway_mcp",
+      "url": "https://mcp.finddatatech.cloud/fd-info/mcp",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "gateway_mcp",
+      "url": "https://mcp.finddatatech.cloud/virtual/zhengxin/",
+      "verified_at": "2026-11-30"
+    },
+    {
+      "kind": "web",
+      "url": "https://zhengxin.finddatatech.cloud/",
+      "verified_at": "2026-11-30"
+    }
+  ],
+  "distinct": {
+    "zh": "唯一把来源级水位、实时源健康、政体指标与实体档案放在同一工具面（fd-info + virtual/zhengxin）的政务域。",
+    "en": "The only government domain that puts per-source volume, live source health, regime indicators and entity profiles on one tool face (fd-info + virtual/zhengxin)."
+  },
+  "solves": [
+    {
+      "problem_zh": "政务信息源多、口径不一，某源停更几天才发现",
+      "problem_en": "Many government sources with uneven calibers; stopped source noticed days later",
+      "evidence_zh": "fd-info stream_health 返回每源 recent_count、last_fetched_at、status（异常源标红），2026-11-30 实测 9 条真实信号",
+      "evidence_en": "fd-info stream_health returns per-source recent_count, last_fetched_at, status (anomalies flagged); 9 real signals live 2026-11-30"
+    },
+    {
+      "problem_zh": "政体指标与实体档案散在不同系统，无法同一工具面取用",
+      "problem_en": "Regime indicators and entity profiles scattered across systems, not on one tool face",
+      "evidence_zh": "virtual/zhengxin 暴露 6 个工具（source_status、regime_timeseries、entity_dossier 等）同一 MCP 面可调（gateway_mcp 实测）",
+      "evidence_en": "virtual/zhengxin exposes 6 tools (source_status, regime_timeseries, entity_dossier etc.) on one MCP face (gateway_mcp live)"
+    },
+    {
+      "problem_zh": "没有可实时查的来源健康状态",
+      "problem_en": "No real-time queryable source health status",
+      "evidence_zh": "政心官网（zhengxin.finddatatech.cloud）展示来源水位与健康，fd-info stream_health 为机器可读版本（domain-demo-channels.json product verified_at 2026-11-30）",
+      "evidence_en": "Zhengxin website shows source volume and health; fd-info stream_health is machine-readable version (domain-demo-channels.json product verified_at 2026-11-30)"
+    }
+  ],
+  "uses": [
+    "gov-info"
+  ]
+}

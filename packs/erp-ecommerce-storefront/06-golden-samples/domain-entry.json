@@ -1,0 +1,282 @@
+{
+  "id": "ecommerce",
+  "visibility": "public",
+  "label": "电商（店面）",
+  "label_en": "E-commerce (storefront)",
+  "tagline": "匿名可读、可下单的自有店面：商品、付款指引与查单",
+  "tagline_en": "An anonymous-readable, orderable storefront: catalog, payment instructions and order lookup",
+  "line": "erp",
+  "lineLabel": "ERP 板块",
+  "lineLabel_en": "ERP",
+  "entry": {
+    "kind": "web",
+    "name": "演示店面",
+    "name_en": "Demo storefront",
+    "url": "https://erp.finddatatech.cloud/shop/"
+  },
+  "access": "web",
+  "intro": "自有店面要么绑死平台，要么没有匿名可读的商品面。你会拿到：匿名可读、可下单的自有店面（erp.finddatatech.cloud/shop/acme/ 服务端渲染商品与价格）、按精确路径隔离的租户读面。",
+  "intro_en": "A self-owned storefront is either locked to a platform or has no anonymous product surface. You get an anonymous-readable storefront you can order from (erp.finddatatech.cloud/shop/acme/ server-renders products and prices) with tenant reads isolated by exact path.",
+  "state": "surface-only",
+  "externalLinkAllowed": false,
+  "dossier": {
+    "problem": "自有店面要么绑死在某个平台，要么没有匿名可读的商品面；买家想先看商品与价格还得先登录。",
+    "problem_en": "A self-owned storefront is either locked to a platform or has no anonymous product surface; buyers must sign in just to see the catalog and prices.",
+    "outcomes": [
+      {
+        "zh": "匿名可读、可下单的店面页面，直接展示在售 SKU、价格与付款指引",
+        "en": "An anonymous-readable, orderable storefront showing on-sale SKUs, prices and payment instructions"
+      },
+      {
+        "zh": "租户按精确路径隔离，读面不泄露他租户",
+        "en": "Tenants isolated by exact path; the read surface does not leak other tenants"
+      },
+      {
+        "zh": "商品、价格与库存同源，可直接被 agent 调用",
+        "en": "Products, prices and stock share one source, callable by agents"
+      }
+    ],
+    "quickstart": "读取演示店面 acme 的商品目录，挑一个 SKU 说明价格与库存。",
+    "quickstart_en": "Read the acme demo storefront catalog and pick one SKU to explain its price and stock.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "店面目录开发者",
+          "en": "Storefront catalog developers"
+        },
+        {
+          "zh": "需要该领域结果而非通用聊天的人",
+          "en": "People who need this domain's result, not generic chat"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "只需要通用聊天的人",
+          "en": "People who only need generic chat"
+        },
+        {
+          "zh": "要求平台替代专业判断的人",
+          "en": "People expecting the platform to replace professional judgment"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "提出一句该领域的请求",
+        "en": "Ask one domain request"
+      },
+      {
+        "zh": "agent 调用该领域登记的工具",
+        "en": "The agent calls the domain's registered tools"
+      },
+      {
+        "zh": "返回带出处/来源的结果",
+        "en": "A result returns with provenance"
+      }
+    ],
+    "included": {
+      "packs": [],
+      "skills": [],
+      "mcp": [],
+      "tools": null
+    },
+    "boundaries": [
+      {
+        "zh": "店面页面匿名可读；下单生成预付单与付款指引，资金直进商家自有账户，平台不经手",
+        "en": "The storefront page is anonymously readable; ordering creates a prepaid order and payment instructions, with funds going directly to the merchant and never through the platform"
+      },
+      {
+        "zh": "能力边界以实际返回与凭据为准",
+        "en": "The actual return and credentials define the boundary"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "怎么试？",
+        "q_en": "How to try?",
+        "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+        "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+      },
+      {
+        "q_zh": "需要凭据吗？",
+        "q_en": "Are credentials needed?",
+        "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+        "a_en": "Depends on the channel; the entry is hidden without credentials"
+      }
+    ],
+    "example_exchange": {
+      "source": "api_slice_probe.py · domain-example-exchange-candidates/v1 · 2026-12-06",
+      "as_of": "2026-12-06",
+      "turns": [
+        {
+          "role": "user",
+          "zh": "读一下演示店面的公开商品目录接口，返回的条数和 HTTP 状态是什么？",
+          "en": "Read the demo storefront public catalog API: how many rows came back and what was the HTTP status?"
+        },
+        {
+          "role": "agent",
+          "zh": "{\"domain\": \"ecommerce\", \"detail\": \"data 3 条\", \"status\": 200}",
+          "en": "{\"domain\": \"ecommerce\", \"detail\": \"data 3 rows\", \"status\": 200}"
+        }
+      ]
+    },
+    "distinct": "匿名可读、按租户路径隔离、商品/价格/库存同源并可直接下单的自有店面。",
+    "distinct_en": "A self-owned storefront that is anonymously readable, isolated by tenant path, shares product/price/stock source and accepts orders directly.",
+    "solves": [
+      {
+        "step": {
+          "zh": "自有店面要么绑死平台，要么无匿名可读商品面",
+          "en": "Self-owned storefront either locked to platform or has no anonymous product surface"
+        },
+        "evidence": {
+          "zh": "erp.finddatatech.cloud/shop/acme/ 匿名 200 返回 3 个在售 SKU（SKU-DEMO-001/002/003 含价格与库存），2026-12-26 实测",
+          "en": "erp.finddatatech.cloud/shop/acme/ anonymously returns 3 on-sale SKUs (SKU-DEMO-001/002/003 with prices and stock), live 2026-12-26"
+        }
+      },
+      {
+        "step": {
+          "zh": "租户隔离不彻底，读面泄露他租户数据",
+          "en": "Tenant isolation incomplete; read surface leaks other tenant data"
+        },
+        "evidence": {
+          "zh": "租户闸按精确路径清单豁免，/shop/<tenant>/* 仅见该租户数据；/shop/acme/ 无租户上下文头回 401 属正确形态（api_slice_probe.py 实测）",
+          "en": "Tenant gate allowlists exact paths; /shop/<tenant>/* sees only that tenant; /shop/acme/ without tenant context header returns 401, correct behavior (api_slice_probe.py live)"
+        }
+      },
+      {
+        "step": {
+          "zh": "商品、价格、库存不同源，页面与目录各说各话",
+          "en": "Products, prices and stock from different sources; page and catalog disagree"
+        },
+        "evidence": {
+          "zh": "erp.finddatatech.cloud/shop/acme/ 同一页面展示 productId、name、category、price 与 stock 数据（2026-12-26 实测 3 个 SKU）",
+          "en": "erp.finddatatech.cloud/shop/acme/ shows productId, name, category, price and stock from one source (live 2026-12-26, 3 SKUs)"
+        }
+      }
+    ],
+    "uses": [
+      "erp"
+    ]
+  },
+  "demo": {
+    "kind": "tool",
+    "prompt": "读取演示店面 acme 的商品目录，挑一个 SKU 说明价格与库存。",
+    "sample": {
+      "kind": "json",
+      "title": "acme 店面商品目录（历史 API 返回）",
+      "source": "platform.finddatatech.cloud /shop/acme/products · 2026-11-29",
+      "as_of": "2026-11-29",
+      "body": "{\"ok\":true,\"rows_returned\":3,\"data\":[{\"productId\":\"SKU-DEMO-001\",\"title\":\"矿泉水 550ml\",\"category\":\"饮品\",\"unit_price\":\"128\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-002\",\"title\":\"苏打水 380ml\",\"category\":\"饮品\",\"unit_price\":\"66\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-003\",\"title\":\"纸杯 200 只\",\"category\":\"耗材\",\"unit_price\":\"299\",\"currency\":\"CNY\"}],\"day\":\"2026-11-29\",\"channel\":\"retail-online\"}",
+      "body_en": "{\"ok\":true,\"rows_returned\":3,\"data\":[{\"productId\":\"SKU-DEMO-001\",\"title\":\"Mineral water 550ml\",\"category\":\"Drinks\",\"unit_price\":\"128\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-002\",\"title\":\"Soda water 380ml\",\"category\":\"Drinks\",\"unit_price\":\"66\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-003\",\"title\":\"Paper cups (200)\",\"category\":\"Supplies\",\"unit_price\":\"299\",\"currency\":\"CNY\"}],\"day\":\"2026-11-29\",\"channel\":\"retail-online\"}",
+      "title_en": "acme storefront catalog (historical API return)"
+    },
+    "entry": {
+      "kind": "product",
+      "label": "打开演示店面",
+      "url": "https://erp.finddatatech.cloud/shop/acme/"
+    },
+    "agent": {
+      "name": "店面目录助手",
+      "name_en": "Storefront catalog assistant",
+      "blurb": "匿名读商品目录，返回真实在售 SKU 与价格。",
+      "blurb_en": "Reads the anonymous product catalog with live SKUs and prices."
+    },
+    "prompt_en": "Read the acme demo storefront catalog and pick one SKU to explain its price and stock.",
+    "channels": [
+      "product"
+    ],
+    "expected": {
+      "zh": "{\"ok\":true,\"rows_returned\":3,\"data\":[{\"productId\":\"SKU-DEMO-001\",\"title\":\"矿泉水 550ml\",\"category\":\"饮品\",\"unit_price\":\"128\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-002\",\"title\":\"苏打水 380ml\",\"category\":\"饮品\",\"unit_price\":\"66\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-003\",\"title\":\"纸杯 200 只\",\"category\":\"耗材\",\"unit_price\":\"299\",\"currency\":\"CNY\"}],\"day\":\"2026-11-29\",\"channel\":\"retail-online\"}",
+      "en": "{\"ok\":true,\"rows_returned\":3,\"data\":[{\"productId\":\"SKU-DEMO-001\",\"title\":\"Mineral water 550ml\",\"category\":\"Drinks\",\"unit_price\":\"128\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-002\",\"title\":\"Soda water 380ml\",\"category\":\"Drinks\",\"unit_price\":\"66\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-003\",\"title\":\"Paper cups (200)\",\"category\":\"Supplies\",\"unit_price\":\"299\",\"currency\":\"CNY\"}],\"day\":\"2026-11-29\",\"channel\":\"retail-online\"}",
+      "source": "platform.finddatatech.cloud /shop/acme/products · 2026-11-29",
+      "as_of": "2026-11-29"
+    },
+    "steps": [
+      {
+        "zh": "打开商品目录 API，按页面提示浏览或登录。",
+        "en": "Open the product catalog API and browse or sign in as the page explains."
+      },
+      {
+        "zh": "把上面的现场请求粘贴到输入框并发送。",
+        "en": "Paste the request above into the composer and send it."
+      },
+      {
+        "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+        "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+      }
+    ],
+    "cold_start": {
+      "typical_sec": 120,
+      "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+      "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
+    },
+    "channel_evidence": {
+      "product": {
+        "verified_at": "2026-12-26",
+        "evidence": "product: erp.finddatatech.cloud/shop/acme/ 200 返回 3 个在售 SKU（2026-12-26 实测）"
+      }
+    }
+  },
+  "status": {
+    "kind": "available",
+    "last_verified": "2026-12-26",
+    "time_to_try_sec": 120
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-25T18:08:34+00:00",
+    "public_ok": true,
+    "click_ok": true,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "none",
+    "packs": [],
+    "recipe": null
+  },
+  "faces": [
+    {
+      "kind": "gateway_mcp",
+      "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/mcp",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "web",
+      "url": "https://erp.finddatatech.cloud/",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "product",
+      "url": "https://erp.finddatatech.cloud/shop/acme/",
+      "verified_at": "2026-12-26"
+    }
+  ],
+  "distinct": {
+    "zh": "匿名可读、按租户路径隔离、商品/价格/库存同源并可直接下单的自有店面。",
+    "en": "A self-owned storefront that is anonymously readable, isolated by tenant path, shares product/price/stock source and accepts orders directly."
+  },
+  "solves": [
+    {
+      "problem_zh": "自有店面要么绑死平台，要么无匿名可读商品面",
+      "problem_en": "Self-owned storefront either locked to platform or has no anonymous product surface",
+      "evidence_zh": "erp.finddatatech.cloud/shop/acme/ 匿名 200 返回 3 个在售 SKU（SKU-DEMO-001/002/003 含价格与库存），2026-12-26 实测",
+      "evidence_en": "erp.finddatatech.cloud/shop/acme/ anonymously returns 3 on-sale SKUs (SKU-DEMO-001/002/003 with prices and stock), live 2026-12-26"
+    },
+    {
+      "problem_zh": "租户隔离不彻底，读面泄露他租户数据",
+      "problem_en": "Tenant isolation incomplete; read surface leaks other tenant data",
+      "evidence_zh": "租户闸按精确路径清单豁免，/shop/<tenant>/* 仅见该租户数据；/shop/acme/ 无租户上下文头回 401 属正确形态（api_slice_probe.py 实测）",
+      "evidence_en": "Tenant gate allowlists exact paths; /shop/<tenant>/* sees only that tenant; /shop/acme/ without tenant context header returns 401, correct behavior (api_slice_probe.py live)"
+    },
+    {
+      "problem_zh": "商品、价格、库存不同源，页面与目录各说各话",
+      "problem_en": "Products, prices and stock from different sources; page and catalog disagree",
+      "evidence_zh": "erp.finddatatech.cloud/shop/acme/ 同一页面展示 productId、name、category、price 与 stock 数据（2026-12-26 实测 3 个 SKU）",
+      "evidence_en": "erp.finddatatech.cloud/shop/acme/ shows productId, name, category, price and stock from one source (live 2026-12-26, 3 SKUs)"
+    }
+  ],
+  "uses": [
+    "erp"
+  ]
+}

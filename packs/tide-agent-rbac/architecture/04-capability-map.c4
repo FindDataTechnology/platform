@@ -1,0 +1,201 @@
+// 04 · 能力 / 系统图（canonical 真源 · LikeC4 C4 model）
+// 槽位：④ 能力 / 系统图 ｜ rev: 1 ｜ 更新：2026-12-28
+// 唯一真源：Agent 直接读本文件；人看由 LikeC4 导出的 04-capability-map.png（视图，请勿手改）。
+// 改内容只改这里 + metadata rev → index.yaml 升 rev + 写 changeNote → node render-views.mjs packs/tide-agent-rbac → node check-pack.mjs packs/tide-agent-rbac
+// 依赖开源 LikeC4（MIT）：likec4 validate / export png / export json / gen mermaid
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element orchestration
+  element dependency
+  element store
+}
+
+model {
+  principal = actor '主体（人 / Agent / 服务 / 团队 / 岗位）' {
+    description 'principal = { kind: user|agent|team|role|service, id, teamId?, roleId?, ownerId? }'
+  }
+
+  tide_rbac = system 'Tide Agent RBAC（统一权限内核）' {
+    metadata {
+      slot 'capability-map'
+      project 'tide-agent-rbac'
+      rev '1'
+      updated '2026-12-28'
+      blueprint_mapping '''
+- section: boundary
+  mapping: "7 条 out_of_scope：不替换 Logto、不做计费/配额、不引入低代码平台、不做跨组织联邦、不动 dsh/ACP 运行时本体、新层只叠加不放宽既有四层闸、不重写 registry scope"
+- section: dataSources
+  mapping: "rbac_policies / rbac_decisions / rbac_settings / rbac/services/*.json / lib/rbac-host-routes.js"
+- section: fleet · agents
+  mapping: "团队授权缺省继承 + 岗位声明只能收窄；建队四层交集 userPreferences ∩ teamGrants ∩ roleDeclaration ∩ pack.allowTools"
+- section: mcpServers
+  mapping: "MCP adapter：tools/list 只投影授权工具面，tools/call 转发前强制裁决；Runner 远端 authorize fail-closed"
+- section: board
+  mapping: "`#/rbac` 可见面：策略表 / 决策表 / 人类视图与 Agent 能力视图 / 全局默认档 / 权限面报警"
+- section: monitoring
+  mapping: "rbac_decisions / fleet_rbac_decisions 可按主体与时间检索；GET /api/rbac/surface 聚合 RBAC_SURFACE_UNENFORCED；800ms 熔断 30s"
+- section: acceptance
+  mapping: "蓝图 39 条 story 的 acceptance；核心纯函数单测 30/30；离线重放 31/31；blueprint strict 通过"
+- section: i18n
+  mapping: "不适用：资源名 / action / verdict 为英文规范，前端文案中文"
+'''
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口层' {
+      description '所有调用与观测从这里进入'
+      rbac_api = entry 'RBAC HTTP API' {
+        description '`POST /api/rbac/decide|check|authorize|toolface|dir-check|policies|settings`；`GET policies/decisions/views/mcp-tools/role-scope/surface/catalog`（`facet/rbac-routes.js`）'
+        metadata {
+          fn 'facet/rbac-routes.js'
+        }
+      }
+      rbac_ui = entry 'RBAC 可见面 #/rbac' {
+        description '策略表、决策表、双视图投影面板、全局默认档切换、权限面报警区'
+      }
+    }
+
+    l2 = layer 'L2 · ORCHESTRATION｜规则内核' {
+      description '纯函数规则层：无 DB / 无 env / 无缓存'
+      decision = orchestration '统一裁决点 lib/rbac-decision.js' {
+        description '`evaluate()`：主体匹配 → 动作匹配 → 资源匹配 → 条件求值 → 岗位收窄 → deny 优先（shadow 只记不拦）→ 默认档；`decisionRecord()` 统一 schema'
+        metadata {
+          fn 'evaluate · validatePolicy · decisionRecord'
+        }
+      }
+      conditions = orchestration '条件表达式 lib/rbac-conditions.js' {
+        description 'all/any/not + 12 个叶子运算符；深度 ≤5、节点 ≤64、分支 ≤32；allow 失败按未命中、deny 失败按命中（fail-closed）'
+        metadata {
+          fn 'validateConditions · evaluateConditions'
+        }
+      }
+      roles = orchestration '角色 / 团队边界 lib/rbac-roles.js · lib/team-rbac.js' {
+        description '`<teamId>:<roleId>` 团队隔离；岗位声明只减不增；建队四层交集只收窄；未知项 fail-closed'
+        metadata {
+          fn 'validateRoleDeclaration · roleScopeReport'
+        }
+      }
+      toolface = orchestration '工具面交集 lib/rbac-toolface.js' {
+        description 'packs ∩ 团队 ∩ 岗位 ∩ 装包组门（取交集非并集）；模式仅 `*` / `prefix*` / 精确；`requiredGroupsGate` 照旧生效'
+        metadata {
+          fn 'effectiveToolFace · evaluateToolCall · requiredGroupsGate'
+        }
+      }
+      projection = orchestration '双视图投影 lib/rbac-projection.js' {
+        description '同一策略投影人类的「后台视图」与 Agent 的「能力视图」：条件 allow 标 conditional 并带 conditions；无条件 deny 优先隐藏；MCP 工具只从能力视图生成'
+        metadata {
+          fn 'projectPolicies'
+        }
+      }
+      wire = orchestration '动作规范与中间件 lib/rbac-wire.js' {
+        description '写路由映射到稳定 `api:<service>/<action>`；未收录回退 raw path 不绕闸；`rbacMiddleware` 默认档 allow/shadow/enforce、800ms 熔断 30s'
+        metadata {
+          fn 'matchBusinessRoute · rbacMiddleware'
+        }
+      }
+    }
+
+    l3 = layer 'L3 · EXECUTION｜五类执行面' {
+      description '同一颗裁决点接到工具 / 目录 / 业务 API / MCP / CRUD'
+      http_gate = dependency 'Facet HTTP 写闸' {
+        description '`rbacMiddleware` 验签身份 → 读 `rbac_settings` 档位 → 调 `decide()` → 403 `RBAC_DENIED` 或放行；Agent 默认 deny、人类默认 allow'
+      }
+      business_gate = dependency '业务 API / 清单闸 lib/rbac-business-api.js' {
+        description '资源 `api:<service>/<action>`；清单 route → 动作；shadow 只记 / enforce 403；清单外写路由 `RBAC_ROUTE_UNMAPPED`；外部代理 `rbac-proxy` 不可达 503 不转发'
+      }
+      mcp_gate = dependency 'MCP / Runner 执行面 lib/rbac-mcp-adapter.js' {
+        description '`tools/list` 投影授权工具面；`tools/call` 转发前强制裁决；无身份 / 远端失败 / 非法返回一律 fail-closed'
+      }
+      acp_fs = dependency 'ACP 目录 / 文件闸 lib/rbac-directory.js' {
+        description 'fs 路径归一；ro→[read]、rw→[read,update]；默认拒绝；`#fsGate` 拒时回 `-32001` 不读写；无权限请求面时如实报警'
+      }
+      crud_gen = dependency 'CRUD 生成 lib/rbac-crud-gen.js' {
+        description '资源 `crud:<name>`，动作 list→read / create / modify→update / delete；每动作走唯一 `decide()`；归属不符 403 `RBAC_OWNER_DENIED`'
+      }
+      identity = dependency '短期签名身份 lib/rbac-identity.js' {
+        description '`rbac1.<payload>.<hmac-sha256>`；默认 TTL 15 分钟、最大 24 小时、允许 60s 偏差；非法/过期 401 `RBAC_IDENTITY_INVALID`，不回退裸 header'
+      }
+    }
+
+    l4 = layer 'L4 · DATA & STATE｜数据与状态' {
+      description '策略、决策、档位与清单'
+      policies = store 'rbac_policies（PostgreSQL）' {
+        description '策略 JSON（含 conditions / mode / 软删）；策略每次传入裁决函数，不缓存'
+      }
+      decisions = store 'rbac_decisions / fleet_rbac_decisions（PostgreSQL）' {
+        description '统一 decisionRecord：principalKind / principalId / teamId / action / resource / verdict / decision / enforced / policyId / mode / reason / channel / requestId / at'
+      }
+      settings = store 'rbac_settings（PostgreSQL）' {
+        description '全局默认档（Agent/服务默认 deny，人类沿用登录鉴权；`FACET_RBAC_DEFAULT_EFFECT=allow` 可显式退回）；5s 短缓存 + 熔断沿用上次已知档位'
+      }
+      manifests = store '服务清单 rbac/services/*.json' {
+        description '每个服务 mode（enforce/shadow）、identity.require、真实业务角色、路由动作；21 个清单 / 1672 动作（2026-12-25 实测口径）'
+      }
+      host_routes = store '宿主动作表 lib/rbac-host-routes.js' {
+        description 'facet-host 656 动作（345 写 + 311 读）由 `rbac-host-wire-gen.mjs` 生成；当前清单 mode=shadow，运行档由 rbac_settings 控制'
+      }
+      surface_alarm = store '权限面报警（日志 / SSE / 快照）' {
+        description '回合跑过却零 `session/request_permission` → `RBAC_SURFACE_UNENFORCED`；`GET /api/rbac/surface` 聚合'
+      }
+    }
+  }
+
+  principal -> rbac_api '调用 / 管理策略'
+  principal -> rbac_ui '查看策略 / 决策 / 投影'
+  rbac_api -> principal '返回裁决 / 403'
+  rbac_api -> decision '每次裁决 / 预演'
+  rbac_api -> projection '读双视图与 MCP 工具'
+  rbac_api -> roles '角色范围 / 保存校验'
+  rbac_api -> wire '宿主写路由动作规范'
+  rbac_api -> decisions '落 decisionRecord'
+  rbac_ui -> projection '展示能力视图'
+  rbac_ui -> decisions '查决策'
+  rbac_ui -> surface_alarm '看报警'
+  decision -> conditions '条件求值（fail-closed）'
+  decision -> roles '岗位声明收窄'
+  decision -> toolface '工具面评估'
+  decision -> policies '读策略（每次传入 · 不缓存）'
+  roles -> policies '团队授权 / 岗位声明'
+  projection -> policies '策略投影'
+  projection -> decision '复用唯一裁决语义'
+  wire -> http_gate 'rbacMiddleware'
+  http_gate -> identity '验签 rbac1.… 凭证'
+  http_gate -> decision 'authorize'
+  http_gate -> decisions '写决策记录'
+  http_gate -> settings '读全局档位'
+  business_gate -> decision '清单业务闸'
+  business_gate -> manifests '读服务清单'
+  mcp_gate -> decision 'tools/call 强制裁决'
+  mcp_gate -> projection 'tools/list 投影'
+  mcp_gate -> manifests '工具面声明'
+  acp_fs -> decision '目录读写裁决'
+  acp_fs -> surface_alarm '未生效报警'
+  crud_gen -> decision '每动作走 decide()'
+  identity -> decisions '主体 / channel 上下文'
+  manifests -> host_routes '生成宿主动作表'
+}
+
+views {
+  view capability {
+    title 'Tide Agent RBAC · 四层能力与调用链'
+    description '入口层 → 规则内核 → 五类执行面 → 数据与状态；对应蓝图九段（metadata.blueprint_mapping）'
+    include principal, tide_rbac.**
+  }
+
+  dynamic view decision-trace {
+    title '一次裁决 · 从请求到 decisionRecord'
+    variant sequence
+    principal -> rbac_api 'POST /api/rbac/authorize（channel=api）'
+    rbac_api -> identity '验签 x-rbac-identity / Bearer rbac1.…'
+    rbac_api -> roles '定位主体策略 + 岗位声明'
+    roles -> policies '热读策略（不缓存）'
+    rbac_api -> decision 'evaluate(主体 × 动作 × 资源 × 条件)'
+    decision -> conditions '条件求值 / 岗位收窄 / deny 优先'
+    decision -> rbac_api 'verdict · decision · enforced · policyId'
+    rbac_api -> decisions 'decisionRecord（统一 schema）'
+    rbac_api -> principal 'allow→放行 / deny→403 RBAC_DENIED（shadow 只记）'
+  }
+}

@@ -1,0 +1,88 @@
+schema: tide-iteration-blueprint-proposal/1
+status: approved
+target: product-blueprints/tide.yaml
+base_version: 60
+proposed_version: 61
+updated: '2026-12-29'
+rationale: >-
+  Tide 已具备 8 个开发模式、Workstream、模式文档契约与运行态台账，但这些迭代尚未进入蓝图故事与证据闭环；
+  同时缺少从大版本蓝图提案、模式选择、阶段材料审核到审批后 Workstream 运行的正式提案对象。
+  本版本补齐 3 条产品故事，并把已上线的 2 条故事纳入同一 Hybrid 批次完成 change 与真实证据闭环。
+add_stories:
+  - id: us-tide-iteration-proposal
+    title: 版本提案与人在环审核——从蓝图故事生成可审阅的大版本提案
+    as_a: 产品拥有者 / 主理人
+    i_want: >-
+      输入一组蓝图故事、目标与约束后，生成一个可审阅的版本提案（目标、纳入与排除的故事范围、验收矩阵、非目标与指标、风险与回滚、推荐模式与阶段材料草稿），
+      提案独立于正式蓝图保存，支持 draft → review → approved / rejected 状态流转和审批审计（who / at / note）；未获 approved 前不修改正式 product-blueprints/*.yaml、不创建 Workstream、不启动 Run
+    so_that: 大版本迭代先对齐方向和范围再进入开发，蓝图变更与运行启动都有可追溯的人在环确认，不会由 agent 直接写入正式蓝图或偷跑实现
+    status: ready
+    roles:
+      - r-operator
+    domains: []
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 当前 Tide 蓝图与一组候选故事 id（每条故事带非空 acceptance）
+        when: 调用版本提案创建面（拟议 CLI：facet iteration propose <proposal.json>，拟议 API：POST /api/tide/iterations）
+        then: 生成状态为 draft 或 review 的提案记录，正式蓝图文件字节不变；故事 id 不存在、缺 acceptance 或缺少提案理由时 fail-closed 返回结构化错误且不写入提案
+      - id: A2
+        given: 一个处于 draft 或 review 的提案
+        when: 主理人执行 approve 或 reject（拟议 CLI：facet iteration approve/reject <id> --by <who> --note <text>）
+        then: 状态按合法转移变更并记录 who/at/note 审计；未获 approved 的提案尝试创建 Workstream 或启动 Run 时被拒绝且不产生 Workstream/Run；非法状态回退（如 rejected 直接 approved）fail-closed
+  - id: us-tide-mode-material-package
+    title: 模式选择与阶段材料包——按选定模式的文档契约生成可审阅草稿
+    as_a: 产品拥有者 / 开发者
+    i_want: >-
+      版本提案根据目标与历史统计给出模式推荐并允许人工选定一个开发模式（8 个内置模式均可选）；按所选模式的 stages、documents 与模板 pin 生成阶段材料草稿，
+      每份材料标明 template id/version/digest 与所属阶段，支持审核前预览和修改，且不伪造 approved/passing 状态；材料包随提案版本化保存
+    so_that: 选模式和写阶段文档不再靠口头描述，审核者能在开发前看到完整的行为规格、领域模型、测试计划与风险边界，且草稿不会被当作最终通过回执
+    status: ready
+    roles:
+      - r-operator
+    domains: []
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 一个待审版本提案与迭代目标说明
+        when: 查询模式推荐并选定 hybrid（拟议 API：GET /api/tide/modes/recommend 与提案选择模式动作）
+        then: 返回推荐排序与理由；选定 hybrid 后材料包按 6 阶段 / 5 文档契约生成 discovery-brief、domain-model、behavior-spec、test-plan、change-summary 五份草稿，每份模板 id/version/digest 与 objects/registry 一致
+      - id: A2
+        given: 已生成的阶段材料草稿与所选模式文档契约
+        when: 运行对象模板与材料校验（object-template validate 或提案材料校验）
+        then: 草稿状态保持 draft 或 review，不出现伪造的 approved 或 passing；无待填占位符标记；缺少必选文档、模板 pin 摘要不匹配或引用不存在路径时 fail-closed 并返回字段级诊断
+      - id: A3
+        given: 一个已选模式且已生成阶段材料的版本提案
+        when: 查询提案详情或导出审核包（拟议 CLI：facet iteration show <id> --json）
+        then: 返回每阶段文档清单、模板版本、验收矩阵、Workstream dry-run 计划与风险/回滚清单；此动作只读，不创建 Workstream、不占用槽位、不启动 ACP 会话
+  - id: us-tide-approved-run-evidence-loop
+    title: 审批后执行与证据回挂——从已批准提案创建 Workstream 并把真实证据结算回蓝图故事
+    as_a: 操作者 / 主理人
+    i_want: >-
+      只有 approved 的版本提案才能创建 Workstream 并启动 Run；启动前提供 dry-run 计划（候选故事、mode 快照、scope、maxItems/maxSlots、阶段/门禁/文档清单），
+      确认后才运行；Run 完成后把阶段文档回执、门禁结果、verify/integration 证据与 change 关联回提案和故事，故事 verified 只由真实证据推导
+    so_that: 已审批的蓝图真正进入执行并产出可追溯证据，未审批提案无法偷跑；蓝图故事不会因手改 status 而假 verified
+    status: ready
+    roles:
+      - r-operator
+    domains: []
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 一个 draft、review 或 rejected 状态的版本提案
+        when: 尝试基于该提案创建 Workstream 或启动 Run
+        then: 返回结构化拒绝错误（如 ITERATION_NOT_APPROVED）且不产生 Workstream 与 Run；给定 approved 提案，when 请求 dry-run，then 只读返回提案纳入的故事候选、modeSnapshot 摘要、阶段/门禁/文档计划，不占槽位、不启动 ACP 会话
+      - id: A2
+        given: 一个 approved 提案与确认后的 dry-run 计划
+        when: 创建 Workstream 并运行真实 Run
+        then: Workstream 与 Run 记录 proposalId、modeSnapshot、候选包；完成包的阶段结果与门禁结果写入运行记录，必选文档在文档台账为 present、invalid=0，verify-command 与 integration 有真实 passed 记录
+      - id: A3
+        given: 一个已产生真实运行证据的提案
+        when: 查询蓝图故事 / 提案详情
+        then: 返回关联 Run、change、文档回执与 acceptance 场景覆盖；只有该故事全部 acceptance 场景都有真实通过证据时 verdict 才是 verified，仅有文档或部分证据时保持 ready，缺证据时不出现伪造 verified
+proposed_history_note: >-
+  新增 us-tide-iteration-proposal、us-tide-mode-material-package、us-tide-approved-run-evidence-loop（用户 2026-12-29 确认启动 Tide 自举交付 v1 审核流程）；
+  补齐版本提案、人在环审批、模式材料包与审批后执行证据闭环；3 条故事暂无承载 change，状态保持 ready，不伪造 verified。

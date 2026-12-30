@@ -1,0 +1,187 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "file-service",
+  "title": "文件服务 API",
+  "description": "文件上传、确认、列表、回收站、下载、删除、恢复、配额与维护 API 全量路由。",
+  "domain": "artifact-studio",
+  "kind": "external",
+  "owner": "artifact-studio",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "file-service"
+  },
+  "upstream": {
+    "baseUrlEnv": "FILE_SERVICE_API_URL",
+    "repo": "fd-file-service"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-file-service",
+    "files": [
+      "fd_file_service/app.py"
+    ],
+    "framework": "fastapi",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/.well-known/*",
+      "/metrics"
+    ]
+  },
+  "actions": [
+    {
+      "name": "post-files-upload-url",
+      "title": "POST /files/upload-url",
+      "kind": "create",
+      "method": "POST",
+      "path": "/files/upload-url"
+    },
+    {
+      "name": "post-files-file-id-confirm",
+      "title": "POST /files/{file_id}/confirm",
+      "kind": "create",
+      "method": "POST",
+      "path": "/files/{file_id}/confirm"
+    },
+    {
+      "name": "get-files",
+      "title": "GET /files",
+      "kind": "read",
+      "method": "GET",
+      "path": "/files"
+    },
+    {
+      "name": "get-files-trash",
+      "title": "GET /files/trash",
+      "kind": "read",
+      "method": "GET",
+      "path": "/files/trash"
+    },
+    {
+      "name": "get-files-file-id-download-url",
+      "title": "GET /files/{file_id}/download-url",
+      "kind": "read",
+      "method": "GET",
+      "path": "/files/{file_id}/download-url"
+    },
+    {
+      "name": "delete-files-file-id",
+      "title": "DELETE /files/{file_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/files/{file_id}"
+    },
+    {
+      "name": "post-files-file-id-restore",
+      "title": "POST /files/{file_id}/restore",
+      "kind": "create",
+      "method": "POST",
+      "path": "/files/{file_id}/restore"
+    },
+    {
+      "name": "get-quota",
+      "title": "GET /quota",
+      "kind": "read",
+      "method": "GET",
+      "path": "/quota"
+    },
+    {
+      "name": "post-maintenance-purge",
+      "title": "POST /maintenance/purge",
+      "kind": "create",
+      "method": "POST",
+      "path": "/maintenance/purge"
+    },
+    {
+      "name": "get-config",
+      "title": "GET /config",
+      "kind": "read",
+      "method": "GET",
+      "path": "/config"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-files",
+        "get-files-trash",
+        "get-files-file-id-download-url",
+        "get-quota",
+        "get-config"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "post-files-upload-url",
+        "post-files-file-id-confirm",
+        "get-files",
+        "get-files-trash",
+        "get-files-file-id-download-url",
+        "post-files-file-id-restore",
+        "get-quota",
+        "post-maintenance-purge",
+        "get-config"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "uploader",
+      "title": "上传者",
+      "actions": [
+        "post-files-upload-url",
+        "post-files-file-id-confirm",
+        "get-files",
+        "get-files-trash",
+        "get-files-file-id-download-url",
+        "post-files-file-id-restore",
+        "get-quota",
+        "get-config"
+      ]
+    },
+    {
+      "id": "file_manager",
+      "title": "文件管理员",
+      "actions": [
+        "post-files-upload-url",
+        "post-files-file-id-confirm",
+        "get-files",
+        "get-files-trash",
+        "get-files-file-id-download-url",
+        "delete-files-file-id",
+        "post-files-file-id-restore",
+        "get-quota",
+        "get-config"
+      ]
+    },
+    {
+      "id": "maintenance_operator",
+      "title": "运维清理员",
+      "actions": [
+        "get-files",
+        "get-files-trash",
+        "get-files-file-id-download-url",
+        "get-quota",
+        "post-maintenance-purge",
+        "get-config"
+      ]
+    }
+  ]
+}

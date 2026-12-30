@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "id": "p1", "recordType": "Patient", "name": "A", "gender": "M", "birthDate": "1980-02-17" },
+    { "id": "p2", "recordType": "Patient", "name": "B", "gender": "F", "birthDate": "1945-06-01" },
+    { "id": "p3", "recordType": "Patient", "name": "C", "gender": "F", "birthDate": "2000-05-05" }
+  ]
+}

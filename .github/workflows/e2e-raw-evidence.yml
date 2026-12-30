@@ -1,0 +1,105 @@
+name: e2e-raw-evidence
+
+# Reusable GitHub Actions → RAW E2E evidence producer (provider-neutral, Tide-
+# schema-free). It ONLY runs the E2E command and uploads the raw materials
+# (screenshots / videos / logs / test reports) as an artifact. It does not
+# know Tide's verify-evidence-bundle schema, verdict, changeId or customer view.
+#
+# Call it from a concrete E2E workflow:
+#
+#   jobs:
+#     e2e:
+#       uses: ./.github/workflows/e2e-raw-evidence.yml
+#       with:
+#         e2e_command: npm run e2e
+#         artifact_path: e2e-artifacts/
+#         # artifact_name: ci-evidence-raw
+#
+# Tide consumes the artifact in two Tide-side steps:
+#   node scripts/tide-import-raw-evidence.mjs --repo <owner/repo> --run-id <id> \
+#     --change <change-id> --workspace <tide-worktree>
+#   node scripts/tide-map-evidence.mjs --raw <raw-dir> --map <mapping.json> \
+#     --workspace <tide-worktree> [--evidence-root "$FACET_EVIDENCE_DIR"]
+#
+# Notes:
+#   · pull_request workflows check out pull_request.head.sha (never the
+#     synthetic merge commit), so the imported raw commit matches Tide HEAD;
+#   · videos that Tide's dashboard serves must be .mp4 (transcode .webm with
+#     ffmpeg, preinstalled on ubuntu-latest);
+#   · artifact name defaults to `ci-evidence-raw` (or pass `ci-evidence-raw-<change>`,
+#     but Tide's raw importer also accepts an explicit --artifact).
+
+on:
+  workflow_call:
+    inputs:
+      e2e_command:
+        description: Command that runs E2E and writes raw evidence files
+        required: true
+        type: string
+      artifact_path:
+        description: Path(s) whose files are uploaded as raw CI evidence
+        required: true
+        type: string
+      artifact_name:
+        description: Raw artifact name (default ci-evidence-raw)
+        required: false
+        type: string
+        default: ci-evidence-raw
+      install_command:
+        description: Dependency install command
+        required: false
+        type: string
+        default: npm ci
+      node_version:
+        description: Node.js version
+        required: false
+        type: string
+        default: "22"
+      ref:
+        description: Commit/ref to test (default PR head or github.sha)
+        required: false
+        type: string
+        default: ""
+      retention_days:
+        description: GitHub artifact retention days
+        required: false
+        type: number
+        default: 30
+      timeout_minutes:
+        description: Job timeout in minutes
+        required: false
+        type: number
+        default: 45
+
+jobs:
+  e2e-raw-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+
+      - name: Install dependencies
+        run: ${{ inputs.install_command }}
+
+      - name: Run E2E
+        run: ${{ inputs.e2e_command }}
+
+      - name: Upload raw E2E evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: ${{ inputs.artifact_path }}
+          retention-days: ${{ inputs.retention_days }}
+          if-no-files-found: error

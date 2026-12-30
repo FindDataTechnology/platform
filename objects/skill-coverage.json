@@ -1,0 +1,700 @@
+{
+  "schema": "skill-coverage/1",
+  "catalog": {
+    "skills": 95,
+    "toolkits": 1,
+    "generatedAt": "2026-12-29"
+  },
+  "summary": {
+    "solutions": 20,
+    "capabilities": 96,
+    "bound": 39,
+    "unbound": 57,
+    "boundPct": 40.6,
+    "uniqueBoundSkills": 72,
+    "uniqueBoundToolkits": 1,
+    "triageKinds": {
+      "external-service": 20,
+      "planned": 13,
+      "platform-property": 24
+    },
+    "triageEntries": 57
+  },
+  "solutions": [
+    {
+      "id": "legal-solution-abilities",
+      "domain": "serious-text",
+      "pack": "legal-solution",
+      "capabilities": 8,
+      "bound": 8,
+      "unbound": 0
+    },
+    {
+      "id": "law-workbench-solution",
+      "domain": "law-workbench",
+      "pack": "law-workbench-matters",
+      "capabilities": 5,
+      "bound": 1,
+      "unbound": 4
+    },
+    {
+      "id": "data-ontology-solution",
+      "domain": "data-ontology",
+      "pack": "data-ontology-kg",
+      "capabilities": 5,
+      "bound": 0,
+      "unbound": 5
+    },
+    {
+      "id": "bench-solution",
+      "domain": "bench",
+      "pack": "bench-zhiyantai",
+      "capabilities": 3,
+      "bound": 0,
+      "unbound": 3
+    },
+    {
+      "id": "video-creation-solution",
+      "domain": "video-creation",
+      "pack": "constellation-video-creation",
+      "capabilities": 3,
+      "bound": 0,
+      "unbound": 3
+    },
+    {
+      "id": "erp-solution",
+      "domain": "erp",
+      "pack": "erp-ledger-core",
+      "capabilities": 3,
+      "bound": 3,
+      "unbound": 0
+    },
+    {
+      "id": "ecommerce-solution",
+      "domain": "ecommerce",
+      "pack": "erp-ecommerce-storefront",
+      "capabilities": 3,
+      "bound": 0,
+      "unbound": 3
+    },
+    {
+      "id": "serious-social-solution",
+      "domain": "serious-social",
+      "pack": "serious-social-zhiyu",
+      "capabilities": 4,
+      "bound": 0,
+      "unbound": 4
+    },
+    {
+      "id": "commitment-market-solution",
+      "domain": "commitment-market",
+      "pack": "facet-commitment-market",
+      "capabilities": 5,
+      "bound": 2,
+      "unbound": 3
+    },
+    {
+      "id": "facet-solution",
+      "domain": "facet",
+      "pack": "facet-market",
+      "capabilities": 7,
+      "bound": 5,
+      "unbound": 2
+    },
+    {
+      "id": "content-production-solution",
+      "domain": "content-production",
+      "pack": "finddata-tide-content",
+      "capabilities": 7,
+      "bound": 4,
+      "unbound": 3
+    },
+    {
+      "id": "education-solution",
+      "domain": "education",
+      "pack": "qicai-education",
+      "capabilities": 5,
+      "bound": 3,
+      "unbound": 2
+    },
+    {
+      "id": "gov-politics-solution",
+      "domain": "gov-politics",
+      "pack": "wire-gov-politics",
+      "capabilities": 3,
+      "bound": 0,
+      "unbound": 3
+    },
+    {
+      "id": "marketing-solution",
+      "domain": "marketing",
+      "pack": "wire-marketing-campaigns",
+      "capabilities": 5,
+      "bound": 0,
+      "unbound": 5
+    },
+    {
+      "id": "investment-research-solution",
+      "domain": "investment-research",
+      "pack": "wire-investment-research",
+      "capabilities": 6,
+      "bound": 6,
+      "unbound": 0
+    },
+    {
+      "id": "securities-trading-solution",
+      "domain": "securities-trading",
+      "pack": "wire-securities-trading",
+      "capabilities": 4,
+      "bound": 0,
+      "unbound": 4
+    },
+    {
+      "id": "wanxing-solution",
+      "domain": "wanxing",
+      "pack": "wanxing-cloud-runtime",
+      "capabilities": 4,
+      "bound": 0,
+      "unbound": 4
+    },
+    {
+      "id": "yizuo-platform-solution",
+      "domain": "yizuo-platform",
+      "pack": "yizuo-platform-base",
+      "capabilities": 6,
+      "bound": 1,
+      "unbound": 5
+    },
+    {
+      "id": "tide-fast-sprint-solution",
+      "domain": "software-development",
+      "pack": "tide-fast-sprint",
+      "capabilities": 5,
+      "bound": 5,
+      "unbound": 0
+    },
+    {
+      "id": "tide-agent-rbac-solution",
+      "domain": "software-development",
+      "pack": "tide-agent-rbac",
+      "capabilities": 5,
+      "bound": 1,
+      "unbound": 4
+    }
+  ],
+  "triageEntries": [
+    {
+      "solutionId": "law-workbench-solution",
+      "domain": "law-workbench",
+      "capabilityId": "review-table-provenance",
+      "capabilitySummary": "审查表逐条结论 + 引证核验（ok/warn/fail/unverified）统计与风险提示",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "审查表与引证核验由法律工作台运行产出；审查技能 contract-review-cn 等已绑定在法律能力方案对应能力上"
+    },
+    {
+      "solutionId": "law-workbench-solution",
+      "domain": "law-workbench",
+      "capabilityId": "deliverable-export",
+      "capabilitySummary": "导出审查报告（md/docx）、引证清单 csv、Word 修订稿（w:ins 修订 + 批注 + 引证核验表）与交付包 zip（manifest 带 size/sha256）",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "导出 md/docx/csv/zip 由工作台导出功能提供；文书生成技能 litigation-drafting 等已绑定在法律能力方案"
+    },
+    {
+      "solutionId": "law-workbench-solution",
+      "domain": "law-workbench",
+      "capabilityId": "batch-review",
+      "capabilitySummary": "多文件批量审查（单次上限 120 格）并批量导出 csv",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "多文件批量调度属工作台平台能力，不需要单独技能"
+    },
+    {
+      "solutionId": "law-workbench-solution",
+      "domain": "law-workbench",
+      "capabilityId": "vertical-packs",
+      "capabilitySummary": "6 个垂直行业包、6 个合规模块（每项带法条依据）、6 个技能模板开箱即用；Skills 可编辑且仅 owner 可改",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "垂直行业包、合规模块与技能模板属工作台目录/权限能力，不需要单独运行技能"
+    },
+    {
+      "solutionId": "data-ontology-solution",
+      "domain": "data-ontology",
+      "capabilityId": "ontology-declaration",
+      "capabilitySummary": "领域、实体与关系以可机读本体声明提供；每个实体带 external_key、kind、tier、keys、display_columns",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "本体声明由数据本体控制台的机读声明/API 提供，属平台能力"
+    },
+    {
+      "solutionId": "data-ontology-solution",
+      "domain": "data-ontology",
+      "capabilityId": "legal-kg-citation",
+      "capabilitySummary": "法律知识图谱可查实体与关系，以及谁引用、被谁推翻/取代的引证链路",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "法律知识图谱查询由 fd-legal-kg/MCP 服务提供，不需要本地技能"
+    },
+    {
+      "solutionId": "data-ontology-solution",
+      "domain": "data-ontology",
+      "capabilityId": "unit-quality-gate",
+      "capabilitySummary": "单元质量有机器判定：silver 为止可代表 actor 执行，gold 必须人工签名",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "单元质量门由数据服务与人工签名流程判定，属平台能力"
+    },
+    {
+      "solutionId": "data-ontology-solution",
+      "domain": "data-ontology",
+      "capabilityId": "entity-graph-build",
+      "capabilitySummary": "建图方直接消费实体声明构图",
+      "status": "planned",
+      "kind": "planned",
+      "reason": "建图能力为蓝图目标，尚无技能实现"
+    },
+    {
+      "solutionId": "data-ontology-solution",
+      "domain": "data-ontology",
+      "capabilityId": "unified-domain-console",
+      "capabilitySummary": "法律知识图谱与数据本体共用一套域控制台",
+      "status": "planned",
+      "kind": "planned",
+      "reason": "统一域控制台为蓝图目标，尚无技能实现"
+    },
+    {
+      "solutionId": "bench-solution",
+      "domain": "bench",
+      "capabilityId": "eval-batch-query",
+      "capabilitySummary": "一张表列出法律/政务/数据本体三域评测批次，字段含 contract_type、rubric_name、score、n_passed、n_criteria、domain",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "bench 评测批次查询由 bench 控制台/API 读面提供，属平台查询能力，不需要单独运行技能"
+    },
+    {
+      "solutionId": "bench-solution",
+      "domain": "bench",
+      "capabilityId": "eval-mcp-access",
+      "capabilitySummary": "经网关 M2M 调 pipeline_list 无人值守求值（控制台根路径需 forward_auth 鉴权）",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "经网关 M2M 调用求值属服务端鉴权与网关能力，不需要本地技能"
+    },
+    {
+      "solutionId": "bench-solution",
+      "domain": "bench",
+      "capabilityId": "domain-unit-drilldown",
+      "capabilitySummary": "按领域分组查看领域单元与指标覆盖，bench 面可按域筛选",
+      "status": "planned",
+      "kind": "planned",
+      "reason": "目标读面尚未落地（planned），待 bench 面按域筛选实现后再评估技能"
+    },
+    {
+      "solutionId": "video-creation-solution",
+      "domain": "video-creation",
+      "capabilityId": "script-to-storyboard",
+      "capabilitySummary": "剧本经 MCP 生成工具链拆成分镜与生成提示词，24 个生成工具覆盖图/视频/渲染",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "剧本到分镜与生成提示词由 CAAS MCP 生成工具链提供"
+    },
+    {
+      "solutionId": "video-creation-solution",
+      "domain": "video-creation",
+      "capabilityId": "generation-task-lifecycle",
+      "capabilitySummary": "生成任务可提交、轮询并取回真实产物（1024×1024 PNG、4.04s 960×960 mp4），每步带 asset_id 与 file_path",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "生成任务提交、轮询与产物取回由 CAAS 服务提供"
+    },
+    {
+      "solutionId": "video-creation-solution",
+      "domain": "video-creation",
+      "capabilityId": "readonly-capability-probe",
+      "capabilitySummary": "能力探测只读不触发计费，先验车道再使用生成额度",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "能力探测由只读 API/MCP 提供，不需要本地技能"
+    },
+    {
+      "solutionId": "ecommerce-solution",
+      "domain": "ecommerce",
+      "capabilityId": "public-catalog",
+      "capabilitySummary": "匿名可读的商品目录 API，返回真实在售 SKU、价格与库存",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "匿名商品目录由店面公共 API 提供，属服务端能力"
+    },
+    {
+      "solutionId": "ecommerce-solution",
+      "domain": "ecommerce",
+      "capabilityId": "tenant-path-isolation",
+      "capabilitySummary": "按 /shop/<tenant>/* 精确路径隔离，无租户头回 401，读面不泄露他租户",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "租户路径隔离是服务端路由/鉴权属性，不需要技能"
+    },
+    {
+      "solutionId": "ecommerce-solution",
+      "domain": "ecommerce",
+      "capabilityId": "commerce-source-sync",
+      "capabilitySummary": "商品、价格、库存同源，与 ERP 账本共享同一数据底座，可被 agent 直接调用",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "商品/价格/库存与 ERP 同源由服务端数据底座保证"
+    },
+    {
+      "solutionId": "serious-social-solution",
+      "domain": "serious-social",
+      "capabilityId": "co-attend-voice-room",
+      "capabilitySummary": "人和自己的智能体分身同处一个语音/会议空间，双方发言可分且可回溯",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "语音/会议空间由实时音视频与社交服务提供"
+    },
+    {
+      "solutionId": "serious-social-solution",
+      "domain": "serious-social",
+      "capabilityId": "im-bridge-dedup",
+      "capabilitySummary": "同一场对话可延伸到四平台 IM 群（WeCom/Feishu/Telegram/微信公众号），消息去重不串台",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "四平台 IM 桥接与去重由消息服务实现"
+    },
+    {
+      "solutionId": "serious-social-solution",
+      "domain": "serious-social",
+      "capabilityId": "guest-lane",
+      "capabilitySummary": "网站嵌入的访客席位不登录也能进门，权限止于该场的声明范围",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "访客通行由站点与服务端权限控制提供"
+    },
+    {
+      "solutionId": "serious-social-solution",
+      "domain": "serious-social",
+      "capabilityId": "presence-read",
+      "capabilitySummary": "「分身此刻是否在场、以谁的授权说话」有单一读面可判",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "在场与授权读面由服务 API 提供"
+    },
+    {
+      "solutionId": "commitment-market-solution",
+      "domain": "commitment-market",
+      "capabilityId": "evidence-bound-bid",
+      "capabilitySummary": "蓝图目标：竞价书与承诺 id、判据版本绑定，每条判据至少一条可复跑证据；引用陈旧裁决的证据不计入",
+      "status": "planned",
+      "kind": "planned",
+      "reason": "蓝图目标行为，尚无技能与协议实现"
+    },
+    {
+      "solutionId": "commitment-market-solution",
+      "domain": "commitment-market",
+      "capabilityId": "exposure-budget",
+      "capabilitySummary": "蓝图目标：需求方承诺组合有在险额预算与期限视图；超预算发布必须显式追加授权并留痕，未裁决承诺不得抵扣预算",
+      "status": "planned",
+      "kind": "planned",
+      "reason": "蓝图目标行为，尚无技能与协议实现"
+    },
+    {
+      "solutionId": "commitment-market-solution",
+      "domain": "commitment-market",
+      "capabilityId": "dispute-rehearing",
+      "capabilitySummary": "蓝图目标：异议走二次裁决（未参与首次裁决的裁决者、同一冻结判据）；结论不一致进入三人合议并留痕分歧",
+      "status": "planned",
+      "kind": "planned",
+      "reason": "蓝图目标行为，尚无技能与协议实现"
+    },
+    {
+      "solutionId": "facet-solution",
+      "domain": "facet",
+      "capabilityId": "goal-capability-assembly",
+      "capabilitySummary": "按目标+岗位+权限+预算装配最小充分能力集，输出确定可复现、带摘要的 capability-set/1 快照并说明选中/延后/排除原因",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "能力最小充分集装配由 FACET 核心装配/解析面提供，尚无独立运行技能"
+    },
+    {
+      "solutionId": "facet-solution",
+      "domain": "facet",
+      "capabilityId": "agent-rbac-verdict",
+      "capabilitySummary": "Agent RBAC 统一裁决可审计：主体×动作×资源一处裁决，deny 优先、未知 action fail-closed、策略不缓存、撤销即时生效",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "统一裁决点由 RBAC 服务模块提供；接入技能 rbac-onboarding 已绑定在 Tide RBAC 方案的执行面能力"
+    },
+    {
+      "solutionId": "content-production-solution",
+      "domain": "content-production",
+      "capabilityId": "user-confirmation-gate",
+      "capabilitySummary": "用户确认门：确认「内容 / 品牌资产与风格 / 物料样板」三件套后才允许进入制作",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "用户确认门是岗位链流程闸门，由工作流/门禁执行而非独立技能"
+    },
+    {
+      "solutionId": "content-production-solution",
+      "domain": "content-production",
+      "capabilityId": "independent-review-gate",
+      "capabilitySummary": "闸位唯一放行门：先核方案/品牌资产门，再过定位闸、红线/事实/质量/适配/证据链与 8 维审美/创意（任一 <3 或均分 <3.5 打回），经 decide_event 留档",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "审片闸门与 8 维审美闸属流程门禁，由岗位链评审机制执行"
+    },
+    {
+      "solutionId": "content-production-solution",
+      "domain": "content-production",
+      "capabilityId": "distribution-attribution",
+      "capabilitySummary": "仅分发已过审且用户拍板的成品；互动回复按策略；按 22 项指标本体写快照与 rollup，unavailable/incomplete 保持 null，不估算不补零",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "分发与归因依赖平台指标快照/rollup 服务，目录尚无独立技能"
+    },
+    {
+      "solutionId": "education-solution",
+      "domain": "education",
+      "capabilityId": "readonly-edu-mcp",
+      "capabilitySummary": "只读 MCP 目标：返回与网页同一份素材记录，不复制第二份数据、不触碰订阅写面；三工具名与 Bearer token 口径冲突未裁决，无带日期回执",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "只读教育 MCP 访问属服务端 MCP 能力，技能侧已有 edu-* 绑定其他教学能力"
+    },
+    {
+      "solutionId": "education-solution",
+      "domain": "education",
+      "capabilityId": "subscription-watch",
+      "capabilitySummary": "订阅/盯梢：唯一写面只碰订阅表，空结果与通道故障按 reason 枚举区分",
+      "status": "planned",
+      "kind": "planned",
+      "reason": "订阅/盯梢写面为蓝图目标，尚无技能实现"
+    },
+    {
+      "solutionId": "gov-politics-solution",
+      "domain": "gov-politics",
+      "capabilityId": "gov-stream-watermark",
+      "capabilitySummary": "按来源查看政务信息流与最近水位：watermark_published、last_success_at、lag_p95_seconds 等字段可核",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "政务信息流与水位由采集数据服务接口提供"
+    },
+    {
+      "solutionId": "gov-politics-solution",
+      "domain": "gov-politics",
+      "capabilityId": "source-health-alert",
+      "capabilitySummary": "每源健康状态实时可查：status、last_error、consecutive_failures 机器可读，停更与水位异常先暴露",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "源健康状态与告警由采集监控服务提供"
+    },
+    {
+      "solutionId": "gov-politics-solution",
+      "domain": "gov-politics",
+      "capabilityId": "zhengxin-entity-indicators",
+      "capabilitySummary": "政体指标与实体档案经同一工具面取用（virtual/zhengxin）",
+      "status": "planned",
+      "kind": "planned",
+      "reason": "政体指标与实体档案为蓝图目标，尚无工具面/技能实现"
+    },
+    {
+      "solutionId": "marketing-solution",
+      "domain": "marketing",
+      "capabilityId": "public-landing",
+      "capabilitySummary": "公开落地页含客服台入口，可直接承接咨询（不必先登录）",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "公开落地页与客服台入口由站点服务提供"
+    },
+    {
+      "solutionId": "marketing-solution",
+      "domain": "marketing",
+      "capabilityId": "entity-catalog-query",
+      "capabilitySummary": "经 market-public/list_entities 按实体类型查目录，返回带 code、名称、外部 anchors 的真实行",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "entity 目录查询由 market-public 服务接口提供"
+    },
+    {
+      "solutionId": "marketing-solution",
+      "domain": "marketing",
+      "capabilityId": "signals-recent-provenance",
+      "capabilitySummary": "只读营销信号面 signals_recent/signals_by_entity；带 provenance 为角色诉求，尚无带日期调用回执",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "只读营销信号面由信号服务接口提供，尚无带日期调用回执"
+    },
+    {
+      "solutionId": "marketing-solution",
+      "domain": "marketing",
+      "capabilityId": "overseas-signal-fetch",
+      "capabilitySummary": "境外采购/招标信号经出口层 fd-proxy-service 真实取回并带来源与时间",
+      "status": "planned",
+      "kind": "planned",
+      "reason": "境外信号经出口层取回为蓝图目标，尚无技能实现"
+    },
+    {
+      "solutionId": "marketing-solution",
+      "domain": "marketing",
+      "capabilityId": "signal-lead-campaign-loop",
+      "capabilitySummary": "信号→实体→线索→战役在同一链路可见且可复盘",
+      "status": "planned",
+      "kind": "planned",
+      "reason": "信号→实体→线索→战役闭环为蓝图目标，尚无技能实现"
+    },
+    {
+      "solutionId": "securities-trading-solution",
+      "domain": "securities-trading",
+      "capabilityId": "paper-account-read",
+      "capabilitySummary": "注册即得模拟账户；账户摘要、持仓与最近成交返回机读字段（账户/持仓/last_fill）",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "模拟盘账户/持仓/成交由 paper 服务 API 提供"
+    },
+    {
+      "solutionId": "securities-trading-solution",
+      "domain": "securities-trading",
+      "capabilityId": "paper-order-fill",
+      "capabilitySummary": "目标行为：市价单进入撮合并返回成交与成交价（验证下单→成交→持仓链路）；只有 solve 文案、无独立订单回执，不进已核实",
+      "status": "planned",
+      "kind": "planned",
+      "reason": "市价单撮合成交为目标行为，尚无独立订单回执与技能"
+    },
+    {
+      "solutionId": "securities-trading-solution",
+      "domain": "securities-trading",
+      "capabilityId": "deterministic-quant-tools",
+      "capabilitySummary": "目标行为：52 个确定性量化工具可调且结果带 evidence 字段（计算步骤与参数）；domains.json 52 与 market-catalog.json 58 计数冲突、无单工具带日期回执",
+      "status": "planned",
+      "kind": "planned",
+      "reason": "确定性量化工具由外部量化服务提供，尚缺带日期回执与技能绑定"
+    },
+    {
+      "solutionId": "securities-trading-solution",
+      "domain": "securities-trading",
+      "capabilityId": "paper-account-reset",
+      "capabilitySummary": "演示账户可随时复位重来，避免试完留下垃圾数据",
+      "status": "declared",
+      "kind": "external-service",
+      "reason": "演示账户复位由 paper 服务 API 提供"
+    },
+    {
+      "solutionId": "wanxing-solution",
+      "domain": "wanxing",
+      "capabilityId": "declare-to-run",
+      "capabilitySummary": "上线即运行：agent、模型端点、MCP/工具服务、沙箱、数据与抓取作业一次声明即上线——驻留、可达、健康自愈、一个稳定入口",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "一次声明即上线由萬星云端控制面实现，属平台行为"
+    },
+    {
+      "solutionId": "wanxing-solution",
+      "domain": "wanxing",
+      "capabilityId": "unified-control-plane",
+      "capabilitySummary": "一个平面管所有线上运行：租约、配额与并发、预算、凭据与权限、准入、计量计费、审计、可观测与 SLA 用一套口径",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "统一控制平面（租约/配额/计费/审计等）由萬星平台实现"
+    },
+    {
+      "solutionId": "wanxing-solution",
+      "domain": "wanxing",
+      "capabilityId": "infrastructure-adoption",
+      "capabilitySummary": "纳管其他 AI 原生基础设施：runner 机群、模型网关、registry、记忆、共享工作区、沙箱的清单/健康/容量/成本/SLA/生命周期，契约接入、可重指向",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "基础设施纳管由萬星平台契约接入能力实现"
+    },
+    {
+      "solutionId": "wanxing-solution",
+      "domain": "wanxing",
+      "capabilityId": "multi-form-delivery",
+      "capabilitySummary": "交付形态目标：公有云、私有化、多机同形；外部团队把 AI 服务放进萬星即可上线（尚无真实部署验收）",
+      "status": "declared",
+      "kind": "planned",
+      "reason": "公有云/私有化/多机同形交付为蓝图目标，尚无真实部署验收与技能"
+    },
+    {
+      "solutionId": "yizuo-platform-solution",
+      "domain": "yizuo-platform",
+      "capabilityId": "role-workspace-assembly",
+      "capabilitySummary": "按角色装配 workspace：套装、专家与首屏",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "角色工作区装配由壹座平台 workspace 装配面实现"
+    },
+    {
+      "solutionId": "yizuo-platform-solution",
+      "domain": "yizuo-platform",
+      "capabilityId": "team-template-instantiation",
+      "capabilitySummary": "智能体团队可按模板实例化并值守",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "团队模板实例化与值守由壹座平台实现"
+    },
+    {
+      "solutionId": "yizuo-platform-solution",
+      "domain": "yizuo-platform",
+      "capabilityId": "work-surface-audit",
+      "capabilitySummary": "工作面、运行记录与权限裁决可查，用量可结算",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "工作面、运行记录、权限裁决与用量结算由壹座平台读面提供"
+    },
+    {
+      "solutionId": "yizuo-platform-solution",
+      "domain": "yizuo-platform",
+      "capabilityId": "story-acceptance-aggregation",
+      "capabilitySummary": "任意时刻能回答「这个用户故事验没验过」，答案由聚合器算出而非人填；面板显示故事总数、verified 比例、blocked 数",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "故事验收状态由产品蓝图/门禁聚合器计算，属平台读模型"
+    },
+    {
+      "solutionId": "yizuo-platform-solution",
+      "domain": "yizuo-platform",
+      "capabilityId": "story-change-trace",
+      "capabilitySummary": "每条故事都能双向追到落地它的 change（故事→change、change→故事）",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "故事与 change 双向追踪由产品蓝图与 change 索引聚合提供"
+    },
+    {
+      "solutionId": "tide-agent-rbac-solution",
+      "domain": "software-development",
+      "capabilityId": "unified-decision",
+      "capabilitySummary": "统一裁决点：主体×动作×资源×条件→allow/deny；deny 优先、未知 action fail-closed、策略不缓存（撤销即时生效）",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "统一裁决点在服务端 RBAC 模块实现；接入技能 rbac-onboarding 已绑定在执行面能力"
+    },
+    {
+      "solutionId": "tide-agent-rbac-solution",
+      "domain": "software-development",
+      "capabilityId": "team-role-narrowing",
+      "capabilitySummary": "团队授权被岗位缺省继承，岗位只能收窄不能放宽；改一处声明，工具面与目录面同时变",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "团队授权继承与岗位收窄由 RBAC 策略内核提供"
+    },
+    {
+      "solutionId": "tide-agent-rbac-solution",
+      "domain": "software-development",
+      "capabilityId": "toolface-projection",
+      "capabilitySummary": "双视图投影与工具面交集：策略投影与 MCP tools/list 一致，工具面声明与执行面同源",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "策略与工具面双视图投影由 RBAC 服务提供"
+    },
+    {
+      "solutionId": "tide-agent-rbac-solution",
+      "domain": "software-development",
+      "capabilityId": "decision-audit-query",
+      "capabilitySummary": "同 schema 决策记录落 PG（rbac_decisions / fleet_rbac_decisions），可按主体与时间检索（含 revoke 前后相反判定），降级面如实呈现 RBAC_SURFACE_UNENFORCED",
+      "status": "declared",
+      "kind": "platform-property",
+      "reason": "决策记录落 PG 与检索由 RBAC 数据面/API 提供"
+    }
+  ]
+}

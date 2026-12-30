@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="电商（店面） 封面">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080e1e"/><stop offset="0.55" stop-color="#0b1630"/><stop offset="1" stop-color="#0a1328"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.86" cy="0.18" r="0.62">
+      <stop offset="0" stop-color="#77e6a8" stop-opacity="0.32"/><stop offset="0.45" stop-color="#37c7b5" stop-opacity="0.11"/><stop offset="1" stop-color="#37c7b5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.08" cy="0.96" r="0.46">
+      <stop offset="0" stop-color="#37c7b5" stop-opacity="0.18"/><stop offset="1" stop-color="#37c7b5" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0 H0 V48" fill="none" stroke="rgba(255,255,255,0.055)" stroke-width="1"/>
+    </pattern>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="26"/></filter>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#grid)"/>
+  <rect width="1200" height="675" fill="url(#glow)"/>
+  <rect width="1200" height="675" fill="url(#glow2)"/>
+  <circle cx="960" cy="310" r="240" fill="#77e6a8" opacity="0.07" filter="url(#soft)"/>
+  <g font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',-apple-system,sans-serif">
+    <rect x="72" y="92" width="202" height="36" rx="18" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.14)"/>
+    <text x="92" y="116" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15.5" letter-spacing="1.6" fill="#77e6a8">ERP &amp; OPERATIONS</text>
+    <text x="72" y="252" font-size="82" font-weight="750" letter-spacing="-1.5" fill="#f2f5ff">电商</text>
+    <text x="74" y="296" font-size="23" fill="#77e6a8" opacity="0.92">店面</text>
+    <rect x="74" y="328" width="56" height="4" rx="2" fill="#77e6a8"/>
+    <text x="74" y="380" font-size="23" fill="#b8c5e8">匿名可读、可下单的店面</text>
+    <text x="74" y="596" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15" letter-spacing="1" fill="rgba(184,197,232,0.62)">5 EVIDENCE · 4 OPEN-SOURCE REPO</text>
+    <text x="74" y="630" font-size="14" letter-spacing="2.5" fill="rgba(184,197,232,0.42)">FINDATA · 千面 FACET</text>
+  </g>
+  <g>
+        <rect x="780" y="134" width="330" height="316" rx="20" fill="rgba(18,28,58,0.78)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <rect x="780" y="134" width="330" height="66" rx="20" fill="rgba(255,255,255,0.06)"/>
+        <rect x="808" y="158" width="132" height="16" rx="8" fill="#77e6a8" opacity="0.88"/>
+        <circle cx="1066" cy="168" r="8" fill="#37c7b5"/><circle cx="1042" cy="168" r="8" fill="rgba(255,255,255,0.3)"/>
+        <rect x="808" y="228" width="132" height="138" rx="14" fill="rgba(26,38,76,0.9)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <rect x="960" y="228" width="124" height="138" rx="14" fill="rgba(26,38,76,0.9)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <path d="M846 262 l18 8 l18 -8 v28 l-18 8 l-18 -8 z" fill="#77e6a8" opacity="0.55"/>
+        <circle cx="1022" cy="274" r="21" fill="#37c7b5" opacity="0.5"/>
+        <rect x="808" y="392" width="172" height="10" rx="5" fill="rgba(255,255,255,0.32)"/>
+        <rect x="808" y="416" width="96" height="8" rx="4" fill="rgba(255,255,255,0.22)"/>
+        <rect x="1016" y="392" width="68" height="26" rx="8" fill="#77e6a8"/></g>
+  <rect x="0.75" y="0.75" width="1198.5" height="673.5" rx="0" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+</svg>

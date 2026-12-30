@@ -1,0 +1,228 @@
+{
+  "schema": "solution-abilities/v1",
+  "domain": "serious-text",
+  "ok": true,
+  "generated_at": "2026-12-27T21:12:29.162Z",
+  "summary": {
+    "packs": 2,
+    "packs_ready": 2,
+    "abilities": 8,
+    "skills": 27,
+    "toolkits": 1,
+    "unassigned_skills": 0,
+    "unassigned_toolkits": 0
+  },
+  "packs": [
+    {
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "name": "识律 · 法律工作台",
+      "version": 1,
+      "ready": true,
+      "skills": [
+        "statute-validity-check",
+        "case-retrieval-report",
+        "legal-concept-map",
+        "legal-corpus-explorer",
+        "statute-lifecycle-tracker",
+        "contract-review-cn",
+        "civil-nine-step-workflow",
+        "criminal-defense-workflow",
+        "criminal-plea-and-nonprosecution",
+        "criminal-trial-examination-outline",
+        "labor-arbitration-workflow",
+        "labor-compensation-calculator",
+        "personal-injury-calculator",
+        "litigation-drafting",
+        "evidence-card-organizer",
+        "format-conversion-elementized",
+        "policy-impact-read",
+        "political-entity-trail"
+      ],
+      "toolkits": [
+        "legal-research"
+      ]
+    },
+    {
+      "packId": "kIWhSZNDno-jsOk1e5yoNg",
+      "name": "识律 · 法律自助",
+      "version": 1,
+      "ready": true,
+      "skills": [
+        "selfhelp-router",
+        "consumer-penalty-calculator",
+        "injury-compensation-calculator",
+        "public-security-response",
+        "assault-liability",
+        "settlement-agreement",
+        "marriage-family-workflow",
+        "evidence-card-organizer",
+        "litigation-drafting"
+      ],
+      "toolkits": []
+    }
+  ],
+  "abilities": [
+    {
+      "id": "legal-research",
+      "label": "法律检索与效力核查",
+      "label_en": "Legal research & validity check",
+      "description": "按文书口径检索法条、案例与法律文档，核验条文效力、生命周期与法律概念关系。",
+      "description_en": "Retrieve statutes, cases and legal documents by document caliber, and verify validity, lifecycle and legal concept relationships.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "statute-validity-check",
+        "case-retrieval-report",
+        "legal-concept-map",
+        "legal-corpus-explorer",
+        "statute-lifecycle-tracker"
+      ],
+      "toolkits": [
+        "legal-research"
+      ],
+      "packVersion": 1,
+      "missingSkills": [],
+      "missingToolkits": []
+    },
+    {
+      "id": "contract-review",
+      "label": "合同审查",
+      "label_en": "Contract review",
+      "description": "以行业审查卡为骨架审查中国法合同，核验法条效力并输出风险清单、审查备忘录与修订对比表。",
+      "description_en": "Review PRC-law contracts with industry review cards, verify statutory validity, and produce a risk list, review memo and redline table.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "contract-review-cn"
+      ],
+      "toolkits": [],
+      "packVersion": 1,
+      "missingSkills": [],
+      "missingToolkits": []
+    },
+    {
+      "id": "civil-litigation",
+      "label": "民事诉讼九步",
+      "label_en": "Civil litigation nine-step workflow",
+      "description": "按九步流程梳理民事案件事实、争点、证据与诉讼路径。",
+      "description_en": "Work through civil case facts, issues, evidence and litigation paths with a nine-step workflow.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "civil-nine-step-workflow"
+      ],
+      "toolkits": [],
+      "packVersion": 1,
+      "missingSkills": [],
+      "missingToolkits": []
+    },
+    {
+      "id": "criminal-defense",
+      "label": "刑事辩护",
+      "label_en": "Criminal defense",
+      "description": "覆盖刑事辩护工作流、认罪认罚与不起诉评估、庭审发问提纲。",
+      "description_en": "Covers the criminal defense workflow, plea and non-prosecution assessment, and trial examination outlines.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "criminal-defense-workflow",
+        "criminal-plea-and-nonprosecution",
+        "criminal-trial-examination-outline"
+      ],
+      "toolkits": [],
+      "packVersion": 1,
+      "missingSkills": [],
+      "missingToolkits": []
+    },
+    {
+      "id": "labor-compensation",
+      "label": "劳动争议与赔偿计算",
+      "label_en": "Labor disputes & compensation",
+      "description": "劳动仲裁流程、劳动赔偿与人身损害赔偿计算。",
+      "description_en": "Labor arbitration workflow plus labor compensation and personal injury damage calculators.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "labor-arbitration-workflow",
+        "labor-compensation-calculator",
+        "personal-injury-calculator"
+      ],
+      "toolkits": [],
+      "packVersion": 1,
+      "missingSkills": [],
+      "missingToolkits": []
+    },
+    {
+      "id": "litigation-docs",
+      "label": "诉讼文书与证据整理",
+      "label_en": "Litigation drafting & evidence",
+      "description": "起草诉讼文书、整理证据卡并将材料格式化为要素式文书。",
+      "description_en": "Draft litigation documents, organize evidence cards and format materials into element-based filings.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "litigation-drafting",
+        "evidence-card-organizer",
+        "format-conversion-elementized"
+      ],
+      "toolkits": [],
+      "packVersion": 1,
+      "missingSkills": [],
+      "missingToolkits": []
+    },
+    {
+      "id": "policy-interpretation",
+      "label": "政策与政治主体解读",
+      "label_en": "Policy & political-entity reading",
+      "description": "按原文提取政策作用范围与名义方向，跟踪政治主体公开信息与出处。",
+      "description_en": "Extract a policy's scope and nominal direction verbatim, and trace public information and sources on political entities.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "policy-impact-read",
+        "political-entity-trail"
+      ],
+      "toolkits": [],
+      "packVersion": 1,
+      "missingSkills": [],
+      "missingToolkits": []
+    },
+    {
+      "id": "legal-selfhelp",
+      "label": "法律自助",
+      "label_en": "Legal self-service",
+      "description": "面向普通人的问题分流、消费维权、人身损害与治安应对、婚姻家事、和解协议与文书草稿。",
+      "description_en": "Plain-language routing for the public: consumer rights, personal injury, public-security response, family matters, settlement agreements and document drafts.",
+      "packId": "kIWhSZNDno-jsOk1e5yoNg",
+      "pack": "识律 · 法律自助",
+      "audience": "self-service",
+      "skills": [
+        "selfhelp-router",
+        "consumer-penalty-calculator",
+        "injury-compensation-calculator",
+        "public-security-response",
+        "assault-liability",
+        "settlement-agreement",
+        "marriage-family-workflow",
+        "evidence-card-organizer",
+        "litigation-drafting"
+      ],
+      "toolkits": [],
+      "packVersion": 1,
+      "missingSkills": [],
+      "missingToolkits": []
+    }
+  ],
+  "unassigned": {
+    "skills": [],
+    "toolkits": []
+  },
+  "issues": []
+}

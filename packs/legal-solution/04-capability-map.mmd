@@ -1,0 +1,89 @@
+---
+title: "法律领域解决方案 · 2 Pack × 8 Ability 能力架构"
+---
+graph TB
+  Pro@{ shape: rectangle, label: "律师 / 企业法务" }
+  Public@{ shape: rectangle, label: "普通用户" }
+  Agent@{ shape: rectangle, label: "AI Agent / Harness" }
+  Reviewer@{ shape: rectangle, label: "复核者 / 运营" }
+  subgraph Legal["`FACET · 法律领域解决方案（serious-text / 识律）`"]
+    subgraph Legal.L2["`L2 · ABILITY｜任务能力层（8）`"]
+      subgraph Legal.L2.Ability_hub["`8 个 Ability（任务视角 · 目录读模型）`"]
+        Legal.L2.Ability_hub.Ab_research@{ shape: rectangle, label: "legal-research · 法律检索与效力核查" }
+        Legal.L2.Ability_hub.Ab_contract@{ shape: rectangle, label: "contract-review · 合同审查" }
+        Legal.L2.Ability_hub.Ab_civil@{ shape: rectangle, label: "civil-litigation · 民事诉讼九步" }
+        Legal.L2.Ability_hub.Ab_criminal@{ shape: rectangle, label: "criminal-defense · 刑事辩护" }
+        Legal.L2.Ability_hub.Ab_labor@{ shape: rectangle, label: "labor-compensation · 劳动争议与赔偿计算" }
+        Legal.L2.Ability_hub.Ab_docs@{ shape: rectangle, label: "litigation-docs · 诉讼文书与证据整理" }
+        Legal.L2.Ability_hub.Ab_policy@{ shape: rectangle, label: "policy-interpretation · 政策与政治主体解读" }
+        Legal.L2.Ability_hub.Ab_selfhelp@{ shape: rectangle, label: "legal-selfhelp · 法律自助" }
+      end
+    end
+    subgraph Legal.L3["`L3 · AGENT PACK｜交付壳层（2）`"]
+      subgraph Legal.L3.Pack_wb["`识律 · 法律工作台（required）`"]
+        Legal.L3.Pack_wb.Wb_agent@{ shape: rectangle, label: "Agent · lex-legal-workbench" }
+        Legal.L3.Pack_wb.Serious_board@{ shape: rectangle, label: "Dashboard · serious-text-board" }
+      end
+      subgraph Legal.L3.Pack_sh["`识律 · 法律自助（optional）`"]
+        Legal.L3.Pack_sh.Sh_agent@{ shape: rectangle, label: "Agent · lex-selfhelp-advisor" }
+      end
+    end
+    subgraph Legal.L4["`L4 · SKILLS / TOOLKIT｜技能与工具包层`"]
+      Legal.L4.Skills_wb@{ shape: rectangle, label: "工作台 Skills（18）" }
+      Legal.L4.Skills_sh@{ shape: rectangle, label: "自助 Skills（9）" }
+      Legal.L4.Toolkit_legal@{ shape: rectangle, label: "Toolkit · legal-research" }
+    end
+    subgraph Legal.L1["`L1 · ENTRY｜入口层`"]
+      Legal.L1.Domain_page@{ shape: rectangle, label: "领域页 #/domains/serious-text" }
+      Legal.L1.Mcp_gw@{ shape: rectangle, label: "MCP 网关 mcp.finddatatech.cloud" }
+      Legal.L1.Zhiyantai_ws@{ shape: rectangle, label: "知验台工作台 /workspace" }
+      Legal.L1.Ability_catalog@{ shape: rectangle, label: "跨域能力目录 #/abilities" }
+    end
+    subgraph Legal.L5["`L5 · MCP｜工具与数据连接层`"]
+      Legal.L5.Mcp_legal@{ shape: rectangle, label: "fd-legal-search-mcp" }
+      Legal.L5.Mcp_data@{ shape: rectangle, label: "fd-find-data-business-mcp" }
+      Legal.L5.Mcp_zyt@{ shape: rectangle, label: "zhiyantai（MCP · fullSurface）" }
+      Legal.L5.Mcp_zx@{ shape: rectangle, label: "fd-zhengxin" }
+    end
+    subgraph Legal.L6["`L6 · DATA & EVIDENCE｜数据与证据层`"]
+      Legal.L6.Legal_sources@{ shape: rectangle, label: "法律数据源" }
+      Legal.L6.Provenance@{ shape: rectangle, label: "Provenance & authority_verify" }
+      Legal.L6.Matter@{ shape: rectangle, label: "事项与材料（matter）" }
+    end
+    subgraph Legal.L7["`L7 · DELIVERABLE｜交付物层`"]
+      Legal.L7.Deliverable@{ shape: rectangle, label: "交付物" }
+    end
+  end
+  Pro -. "`选专业 ability`" .-> Legal.L1.Domain_page
+  Public -. "`选法律自助`" .-> Legal.L1.Domain_page
+  Agent -. "`跨域发现能力`" .-> Legal.L1.Ability_catalog
+  Agent -. "`按 pack 调工具`" .-> Legal.L1.Mcp_gw
+  Reviewer -. "`复核事项与交付`" .-> Legal.L1.Zhiyantai_ws
+  Legal.L1.Domain_page -. "`同源 8 ability / 0 漂移`" .-> Legal.L1.Ability_catalog
+  Legal.L1.Mcp_gw -. "`按 ability 暴露工具面`" .-> Legal.L1.Ability_catalog
+  Legal.L4.Skills_wb -. "`组合为研究面`" .-> Legal.L4.Toolkit_legal
+  Legal.L4.Skills_wb -. "`取证：法条 / 类案 / 指南 / 政策`" .-> Legal.L5.Mcp_legal
+  Legal.L4.Skills_wb -. "`取数 / 工资 / 概念`" .-> Legal.L5.Mcp_data
+  Legal.L4.Skills_wb -. "`条款装配与评审`" .-> Legal.L5.Mcp_zyt
+  Legal.L4.Skills_wb -. "`主体 / 文书分析`" .-> Legal.L5.Mcp_zx
+  Legal.L4.Toolkit_legal -. "`检索工具组合`" .-> Legal.L5.Mcp_legal
+  Legal.L4.Skills_sh -. "`取证`" .-> Legal.L5.Mcp_legal
+  Legal.L4.Skills_sh -. "`取数`" .-> Legal.L5.Mcp_data
+  Legal.L5.Mcp_legal -. "`只读查询`" .-> Legal.L6.Legal_sources
+  Legal.L5.Mcp_legal -. "`回填 provenance + authority_verify`" .-> Legal.L6.Provenance
+  Legal.L5.Mcp_data -. "`只读查询`" .-> Legal.L6.Legal_sources
+  Legal.L5.Mcp_zyt -. "`事项 / 材料 / 运行`" .-> Legal.L6.Matter
+  Legal.L5.Mcp_zx -. "`只读分析`" .-> Legal.L6.Legal_sources
+  Legal.L6.Provenance -. "`引证核验表 / 效力标注`" .-> Legal.L7.Deliverable
+  Legal.L6.Matter -. "`导出报告 / 修订稿 / 交付包`" .-> Legal.L7.Deliverable
+  Legal.L1.Domain_page -. "`展示并路由`" .-> Legal.L2.Ability_hub
+  Legal.L1.Ability_catalog -. "`读模型生成`" .-> Legal.L2.Ability_hub
+  Legal.L1.Zhiyantai_ws -. "`事项走能力`" .-> Legal.L2.Ability_hub
+  Legal.L2.Ability_hub -. "`professional 7 个 ability`" .-> Legal.L3.Pack_wb
+  Legal.L2.Ability_hub -. "`self-service 1 个 ability`" .-> Legal.L3.Pack_sh
+  Legal.L3.Pack_wb -. "`18 skills`" .-> Legal.L4.Skills_wb
+  Legal.L3.Pack_wb -. "`toolkit`" .-> Legal.L4.Toolkit_legal
+  Legal.L3.Pack_sh -. "`9 skills`" .-> Legal.L4.Skills_sh
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class Pro,Public,Agent,Reviewer,Legal.L2.Ability_hub.Ab_research,Legal.L2.Ability_hub.Ab_contract,Legal.L2.Ability_hub.Ab_civil,Legal.L2.Ability_hub.Ab_criminal,Legal.L2.Ability_hub.Ab_labor,Legal.L2.Ability_hub.Ab_docs,Legal.L2.Ability_hub.Ab_policy,Legal.L2.Ability_hub.Ab_selfhelp,Legal.L3.Pack_wb.Wb_agent,Legal.L3.Pack_wb.Serious_board,Legal.L3.Pack_sh.Sh_agent,Legal.L1.Domain_page,Legal.L1.Mcp_gw,Legal.L1.Zhiyantai_ws,Legal.L1.Ability_catalog,Legal.L4.Skills_wb,Legal.L4.Skills_sh,Legal.L4.Toolkit_legal,Legal.L5.Mcp_legal,Legal.L5.Mcp_data,Legal.L5.Mcp_zyt,Legal.L5.Mcp_zx,Legal.L6.Legal_sources,Legal.L6.Provenance,Legal.L6.Matter,Legal.L7.Deliverable primary
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29 stroke:#8D8D8D,stroke-dasharray:8 4

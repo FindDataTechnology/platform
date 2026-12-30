@@ -1,0 +1,1685 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Facet 观测看板 — 工位 · 运行时 · 收尾质量</title>
+<style>
+  :root { color-scheme: dark; --bg:#0e1116; --panel:#131923; --card:#0f141d; --line:#1f2a3a; --muted:#8b95a5; --text:#e6e9ef;
+    --green:#48d17b; --yellow:#ffc857; --red:#ff6b6b; --blue:#4c8dff; --purple:#b07cff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 16px 24px 8px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; background: rgba(14,17,22,.92); backdrop-filter: blur(8px); }
+  header h1 { font-size: 19px; margin: 0; font-weight: 650; }
+  header .meta { color: var(--muted); font-size: 12px; }
+  button { background: #1c2430; color: #dfe6f1; border: 1px solid #2c3a4d; border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 12px; }
+  button:hover { background: #243040; }
+  main { padding: 6px 24px 40px; display: grid; gap: 20px; }
+  section { background: var(--panel); border: 1px solid #202a38; border-radius: 14px; padding: 14px 16px; }
+  section h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  section .sub { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; background: #0f141d; border: 1px solid var(--line); border-radius: 99px; padding: 2px 9px; font-size: 11px; color: #b9c3d3; font-weight: 400; }
+  .pill b { color: #fff; font-weight: 600; }
+  /* ── 数字工位墙 ── */
+  .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 10px; }
+  .wall-grouped { display: block; }
+  .seat-group { margin-bottom: 12px; }
+  .seat-group:last-child { margin-bottom: 0; }
+  .seat-group-title { font-size: 12px; color: var(--muted); font-weight: 650; margin: 0 0 6px; letter-spacing: .02em; }
+  .seat-group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 10px; }
+  .desk { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px 9px; cursor: pointer; transition: border-color .15s, transform .15s; min-height: 132px; display: flex; flex-direction: column; gap: 5px; }
+  .desk:hover { border-color: #3a4d66; transform: translateY(-1px); }
+  .desk.working { border-left: 3px solid var(--green); }
+  .desk.stale { border-left: 3px solid var(--yellow); }
+  .desk.dead { border-left: 3px solid var(--red); }
+  .desk.idle { border-left: 3px solid #2a3444; opacity: .58; cursor: default; }
+  .desk .top { display: flex; align-items: center; gap: 6px; }
+  .desk .seat { font-weight: 650; font-size: 13px; letter-spacing: .02em; }
+  .desk .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #4a5568; }
+  .desk.working .dot { background: var(--green); box-shadow: 0 0 0 0 rgba(72,209,123,.6); animation: pulse 2s infinite; }
+  .desk.stale .dot { background: var(--yellow); }
+  .desk.dead .dot { background: var(--red); }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(72,209,123,.55); } 70% { box-shadow: 0 0 0 7px rgba(72,209,123,0); } 100% { box-shadow: 0 0 0 0 rgba(72,209,123,0); } }
+  .desk .mode { font-size: 10px; padding: 1px 6px; border-radius: 5px; background: #1b2431; color: #aeb9c9; text-transform: uppercase; letter-spacing: .03em; }
+  .desk .mode.rework { color: #d3b6ff; background: #2a2044; }
+  .desk .mode.pool { color: #9ec1ff; background: #16243c; }
+  .desk .right { margin-left: auto; font-size: 11px; color: var(--muted); }
+  .desk .change { font-size: 13px; font-weight: 550; line-height: 1.25; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .desk .timer { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+  .desk.working .timer { color: #e9f7ee; } .desk.stale .timer { color: var(--yellow); } .desk.dead .timer { color: var(--red); }
+  .desk .ev { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .desk .foot { margin-top: auto; display: flex; justify-content: space-between; font-size: 11px; color: #7f8b9c; }
+  .desk .state-tag { font-size: 11px; }
+  .desk.working .state-tag { color: var(--green); } .desk.stale .state-tag { color: var(--yellow); } .desk.dead .state-tag { color: var(--red); }
+  .empty { color: var(--muted); font-size: 12px; padding: 10px 0; }
+  /* ── KPI cards ── */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card .k { color: var(--muted); font-size: 11px; }
+  .card .v { font-size: 22px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .card .u { color: #7d8a9c; font-size: 11px; margin-left: 3px; font-weight: 400; }
+  .bad { color: var(--red); } .good { color: var(--green); } .warn { color: var(--yellow); }
+  .bars { margin-top: 12px; display: grid; gap: 6px; }
+  .bar { display: grid; grid-template-columns: 220px 1fr 52px; gap: 8px; align-items: center; font-size: 12px; }
+  .bar .track { height: 8px; background: #1b2431; border-radius: 99px; overflow: hidden; }
+  .bar .fill { height: 100%; background: var(--blue); border-radius: 99px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 10px; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid #1d2735; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; }
+  .err { color: #ff9b9b; font-size: 12px; margin-top: 8px; }
+  code { color: #9ec1ff; }
+  /* ── 抽屉 ── */
+  #backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; z-index: 20; }
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 92vw); background: #121822; border-left: 1px solid #263447; padding: 18px 20px; overflow-y: auto; z-index: 21; transform: translateX(100%); transition: transform .18s ease; }
+  #drawer.open { transform: translateX(0); }
+  #backdrop.open { display: block; }
+  #drawer h3 { margin: 0 0 4px; font-size: 17px; }
+  #drawer .kv { display: grid; grid-template-columns: 96px 1fr; gap: 4px 10px; font-size: 12px; margin: 12px 0; }
+  #drawer .kv .k { color: var(--muted); }
+  #drawer .evlist { display: grid; gap: 4px; font-size: 12px; margin-top: 6px; }
+  #drawer .evlist div { padding: 5px 8px; background: #0f141d; border-radius: 6px; border: 1px solid #1d2735; word-break: break-all; }
+  #drawer pre { background: #0d121a; border: 1px solid #1d2735; border-radius: 8px; padding: 10px; font-size: 11px; overflow-x: auto; color: #b9c3d3; }
+  #drawer .close { float: right; }
+  .plan-list { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .plan-list span { font-size: 11px; background: #0f141d; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; color: #aeb9c9; }
+
+  /* ── 观测助手（只读对话侧栏） ── */
+  body.chat-open main, body.chat-open header { margin-right: 372px; }
+  #chatPanel { position: fixed; top: 0; right: 0; bottom: 0; width: 372px; max-width: 92vw; background: #101620; border-left: 1px solid #263447; display: flex; flex-direction: column; z-index: 19; transform: translateX(100%); transition: transform .18s ease; }
+  #chatPanel.open { transform: translateX(0); }
+  #chatPanel .chat-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #1d2735; }
+  #chatPanel .chat-head b { font-size: 14px; }
+  #chatPanel .chat-model { color: #8b95a5; font-size: 11px; flex: 1; }
+  #chatPanel .chat-quick { display: flex; gap: 6px; padding: 8px 12px; flex-wrap: wrap; border-bottom: 1px solid #1d2735; }
+  #chatPanel .chat-quick button { font-size: 11px; padding: 3px 8px; border-radius: 99px; }
+  #chatPanel .chat-msgs { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  #chatPanel .chat-hint { color: #7f8b9c; font-size: 12px; line-height: 1.5; }
+  #chatPanel .msg { font-size: 13px; line-height: 1.55; padding: 8px 10px; border-radius: 10px; white-space: pre-wrap; word-break: break-word; max-width: 96%; }
+  #chatPanel .msg.user { align-self: flex-end; background: #1c2b44; border: 1px solid #2b4166; }
+  #chatPanel .msg.assistant { align-self: flex-start; background: #0f141d; border: 1px solid #1f2a3a; }
+  #chatPanel .msg.assistant.err { color: #ff9b9b; }
+  #chatPanel .msg .stamp { display: block; margin-top: 6px; color: #6f7c8f; font-size: 10px; }
+  #chatPanel .chat-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #1d2735; }
+  #chatPanel textarea { flex: 1; resize: none; background: #0c1118; color: #e6e9ef; border: 1px solid #2a3648; border-radius: 8px; padding: 8px; font: inherit; font-size: 13px; }
+  #chatPanel .chat-form button { align-self: flex-end; }
+
+  /* ── 固定工位墙（席位） ── */
+  .wall { grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); }
+  .seat-group-grid { grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); }
+  .desk { min-height: 168px; gap: 4px; cursor: pointer; }
+  .desk .timer { font-size: 14px; font-weight: 600; color: #b9c3d3 !important; }
+  .desk.working .timer { color: #e9f7ee !important; }
+  .desk.preparing .timer { color: #9ec1ff !important; }
+  .desk.stale .timer { color: var(--yellow) !important; }
+  .desk.dead .timer { color: var(--red) !important; }
+  .desk .badge { font-size: 10px; padding: 1px 5px; border-radius: 5px; background: #16243c; color: #9ec1ff; white-space: nowrap; }
+  .desk .stage { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: #2a2044; color: #d3b6ff; margin-right: 5px; white-space: nowrap; }
+  .desk .taskline { font-size: 11.5px; color: #cfd8e6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .desk .taskid { font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
+  .desk .bpline { font-size: 11px; color: #9fb0c7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .desk .modelline { font-size: 10.5px; color: #7f8b9c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .desk .change { -webkit-line-clamp: 1; font-size: 13px; }
+  .idle-note { margin-top: 8px; font-size: 12px; color: var(--yellow); }
+  .plan-chip { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 5px; margin: 2px 4px 0 0; background: #0f141d; border: 1px solid var(--line); color: #aeb9c9; }
+  .plan-chip.claimable { color: #9ec1ff; border-color: #2b4166; }
+  .plan-chip.claimed { color: #8fd6a6; border-color: #24503a; }
+  .plan-chip.in-flight { color: #d3b6ff; border-color: #3a2d5c; }
+  .plan-chip.paused { color: #ffc857; border-color: #5a4a22; }
+  .bp-wrap { max-height: 460px; overflow-y: auto; border: 1px solid #1d2735; border-radius: 8px; }
+  .bp-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .bp-table thead th { position: sticky; top: 0; background: #111925; }
+  .bp-table th, .bp-table td { padding: 5px 8px; border-bottom: 1px solid #1d2735; text-align: right; }
+  .bp-table th:first-child, .bp-table td:first-child { text-align: left; }
+  .bp-table th { color: var(--muted); font-weight: 500; }
+  #drawer .sec-t { margin: 14px 0 4px; color: #8b95a5; font-size: 12px; font-weight: 600; }
+  #drawer .kv > div { word-break: break-word; }
+  #drawer .evlist code { font-size: 11px; }
+
+  /* ── 长期协作指标（O7） ── */
+  #collab-metrics { scroll-margin-top: 64px; }
+  .cm-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 6px; }
+  .cm-controls label { font-size:11px; color:var(--muted); display:flex; gap:4px; align-items:center; }
+  .cm-controls select, .cm-controls input { background:#0c1118; color:#e6e9ef; border:1px solid #2a3648; border-radius:7px; padding:4px 7px; font-size:12px; }
+  .cm-wrap { overflow:auto; max-height:520px; border:1px solid #1d2735; border-radius:8px; margin-top:10px; }
+  .cm-wrap table { margin-top:0; }
+  .cm-wrap thead th { position:sticky; top:0; background:#111925; z-index:1; }
+  .nullval { color:#7d8a9c; }
+  .cm-tag { display:inline-block; font-size:10px; padding:1px 6px; border-radius:5px; border:1px solid var(--line); background:#0f141d; color:#aeb9c9; white-space:nowrap; }
+  .cm-tag.bad { color:var(--red); border-color:#5a2a2a; }
+  .cm-tag.warn { color:var(--yellow); border-color:#5a4a22; }
+  .cm-tag.good { color:var(--green); border-color:#24503a; }
+  .cm-tag.info { color:#9ec1ff; border-color:#2b4166; }
+  .cm-fams { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin-top:10px; }
+  .cm-fam { background:var(--card); border:1px solid var(--line); border-radius:9px; padding:8px 10px; font-size:12px; }
+  .cm-fam b { display:block; font-size:13px; margin-bottom:3px; }
+  .cm-fam .muted { color:var(--muted); font-size:11px; }
+  .cm-subhead { margin-top:16px; font-size:13px; font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .cm-subhead select { background:#0c1118; color:#e6e9ef; border:1px solid #2a3648; border-radius:7px; padding:4px 7px; font-size:12px; }
+  .cm-reg { color:var(--red); font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Facet 观测看板</h1>
+  <span class="meta" id="meta">加载中…</span>
+  <button onclick="refreshAll()">立即刷新</button>
+  <button id="chatToggle" onclick="toggleChat()">观测助手</button>
+  <a href="/artifacts" style="margin-left:6px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;color:inherit;text-decoration:none;font-size:13px">产出物看板</a>
+</header>
+<main>
+  <section>
+    <h2>数字工位墙（固定席位） <span class="pill">真实在跑 <b id="s-working">—</b> / <b id="s-target">—</b></span>
+      <span class="pill">启动中 <b id="s-preparing">—</b></span>
+      <span class="pill">异常 <b id="s-troubled">—</b></span>
+      <span class="pill">worker 进程 <b id="s-worker-procs">—</b></span>
+      <span class="pill">认领 <b id="s-claims">—</b></span><span class="pill">可领 <b id="s-claimable">—</b></span>
+      <span class="pill">计划 <b id="s-queue">—</b></span>
+      <span class="pill">流程 <b id="s-flows">—</b></span>
+      <span class="pill">supervisor <b id="s-sup">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/tide/runtime</code>：只读聚合快照（<b>真实在跑</b>只认活跃 agent 回合/会话/台账 running；<b>启动中</b>=已领 claim 但还没起会话，不算在跑）；固定席位 1..18，进程树给出 harness/模型/任务卡/阶段，蓝图来自 product-blueprints；每 5 秒刷新，点卡片看详情与验证入口</div>
+    <div class="wall" id="wall"></div>
+    <div class="idle-note" id="idleNote"></div>
+    <div class="err" id="sloterr"></div>
+  </section>
+  <section>
+    <h2>蓝图进度与预计完成时间</h2>
+    <div class="sub">来源：<code>product-blueprints/*.yaml</code>（故事↔change）+ PG 5432 <code>task_ledger</code>（卡 done/total、近 12h 完成）+ <code>openspec/changes/archive</code>（已归档 change 记完成，避免旧 change 被算成未完成）。未建卡 change 单列不计入 ETA；ETA 只按「可推进卡（queued/ready/running/offered）÷ 近 12h 实际完成卡数」线性外推，blocked 单列不计入，样本少时波动大。<b>在跑席位</b>只计真实 working 席位（有 facet chat/会话/台账 running），按进程树归属到蓝图，仅领 claim 的启动中席位不计入；未挂蓝图的 change 在表尾单列，跨蓝图共享的席位会在各蓝图重复计入</div>
+    <div id="bpGrid"></div>
+  </section>
+  <section id="bdd-acceptance">
+    <h2>BDD 验收覆盖 <span class="pill">场景声明覆盖 <b id="bdd-ratio">—</b></span>
+      <span class="pill">完整覆盖故事 <b id="bdd-stories">—</b></span>
+      <span class="pill">已声明场景 <b id="bdd-declared">—</b></span>
+      <span class="pill">缺声明场景 <b id="bdd-missing">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/tide/stories</code> 的 <code>acceptance</code> 汇总 + 每故事 <code>scenarioCoverage</code>：蓝图故事 Given/When/Then 场景 ↔ 各 change 的 <code>acceptance.yaml</code> 声明覆盖（缺声明 = 无证据生产者；与右侧“证据覆盖”分开显示）。CI 侧只产 raw evidence、Tide 侧按受管映射消费，不把 CI 输出直接等同于此声明覆盖率。</div>
+    <div class="cards" id="bddCards"></div>
+    <div class="bp-wrap" id="bddTable"></div>
+    <div class="err" id="bdderr"></div>
+  </section>
+  <section id="harness-layer">
+    <h2>规范驱动 Harness 层 <span class="pill">契约故事 <b id="hl-contract-stories">—</b></span>
+      <span class="pill">open 契约失败 <b id="hl-open-failures">—</b></span>
+      <span class="pill">ready 能力 <b id="hl-ready-caps">—</b></span>
+      <span class="pill">能力候选 <b id="hl-capability-candidates">—</b></span>
+      <span class="pill">记忆候选 <b id="hl-memory-candidates">—</b></span>
+      <span class="pill">记忆维护 <b id="hl-memory-maintenance">—</b></span>
+      <span class="pill">记忆评审/固定 <b id="hl-memory-reviews">—</b></span>
+      <span class="pill">评审队列 <b id="hl-memory-review-queue">—</b></span>
+      <span class="pill">评审批量 <b id="hl-memory-review-batches">—</b></span>
+      <span class="pill">记忆传递 <b id="hl-memory-transfer">—</b></span>
+      <span class="pill">记忆冲突 <b id="hl-memory-conflicts">—</b></span>
+      <span class="pill">记忆血缘 <b id="hl-memory-lineage">—</b></span>
+      <span class="pill">记忆卫生 <b id="hl-hygiene">—</b></span>
+      <span class="pill">跨 harness 一致 <b id="hl-recall">—</b></span>
+      <span class="pill">待处理交互 <b id="hl-interactions">—</b></span>
+      <span class="pill">运行装配 <b id="hl-runtime-assemblies">—</b></span>
+      <span class="pill">运行执行 <b id="hl-runtime-executions">—</b></span>
+      <span class="pill">检查点 <b id="hl-runtime-checkpoints">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/harness/overview</code>（harness-contract-audit/1 · capability-ledger/1 · capability-candidate/1 · memory-precipitation/1 · memory-maintenance/1 · memory-review/1 · memory-review-queue/1 · memory-review-batch/1 · memory-transfer-bundle/1 · memory-transfer-import/1 · memory-conflict/1 · memory-conflict-resolution/1 · memory-lineage/1 · memory-lineage-summary/1 · harness-memory-contract/1 · perspective-ledger/1 · runtime-assembly/1）：规范驱动契约审计、可复用能力账本、AI 沉淀的能力候选（复用优先判重→显式晋升）、运行时自动沉淀的记忆候选（仅 pending→显式 accept）与记忆复用回执（成功回合同时计入 success/lastVerified）、记忆维护计划（默认 dry-run→显式 apply 过期并可审计）、记忆评审与固定（keep 刷新 reviewed_at / pin 防自动过期 / unpin 解除 / expire 人工过期，保留审计）、记忆评审队列（维护动作按优先级与推荐决策排序）与评审批量（dry-run 规划→显式 apply，fail-closed 事务与 append-only 批次审计）、跨 harness 记忆传递（digest 寻址 bundle 导出→目标地址 dry-run 规划→显式 apply 事务写入并记录 provenance/fail-closed 冲突策略）、记忆传递冲突收件箱（冲突快照持久化→显式 keep_target/merge_evidence/accept_source 解决，目标内容变化时 fail-closed stale）、记忆血缘与溯源审计（supersede/transfer/conflict 图→来源 harness/外部 origin/异常检测）、跨 harness 记忆卫生/写回回执/同源召回、结构化智能体交互、能力层+记忆层持久化后的运行时沙箱装配；读不到时显式报错，不伪造 0。</div>
+    <div class="cards" id="harnessCards"></div>
+    <div id="harnessContractTable"></div>
+    <div id="harnessCapsTable"></div>
+    <div id="harnessCapCandidateTable"></div>
+    <div id="harnessMemoryTable"></div>
+    <div id="harnessMemoryCandidateTable"></div>
+    <div id="harnessMemoryMaintenanceTable"></div>
+    <div id="harnessMemoryReviewQueueTable"></div>
+    <div id="harnessMemoryReviewBatchTable"></div>
+    <div id="harnessMemoryTransferTable"></div>
+    <div id="harnessMemoryConflictTable"></div>
+    <div id="harnessMemoryLineageTable"></div>
+    <div id="harnessMemoryReviewTable"></div>
+    <div id="harnessInteractionsTable"></div>
+    <div id="harnessRuntimeTable"></div>
+    <div id="harnessRuntimeExecTable"></div>
+    <div id="harnessRuntimeCheckpointTable"></div>
+    <div class="err" id="harnesserr"></div>
+  </section>
+  <section>
+    <h2>L1 · Facet 平台运行时</h2>
+    <div class="sub">来源 <code>GET /api/metrics</code>（broker 进程内环形缓冲，每 15 秒自动刷新）</div>
+    <div class="cards" id="l1"></div>
+    <div class="err" id="l1err"></div>
+  </section>
+  <section>
+    <h2>Tide 收尾与质量（L3）</h2>
+    <div class="sub">来源 <code>GET /api/tide/retro?days=7</code>（tide-retro 日桶快照 · 会话最后总结）</div>
+    <div class="cards" id="retro"></div>
+    <div id="retroExtra"></div>
+    <div class="err" id="retroerr"></div>
+  </section>
+  <section>
+    <h2>Tide 评测 v2 · 节拍 / 质量 / 成本 <span class="pill">代码级 gate 通过 <b id="ev-code">—</b></span>
+      <span class="pill">槽位有效占用 <b id="ev-util">—</b></span><span class="pill">快照 <b id="ev-at">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/tide/eval?days=7</code>（tide-eval/v2 小时快照：同刻对齐 · gate 剔除 CI 基础设施噪声 · 节拍分解 · 单卡槽时）</div>
+    <div class="cards" id="evalCards"></div>
+    <div id="evalTable"></div>
+    <div class="err" id="evalerr"></div>
+    <div style="margin-top:18px;color:#8b95a5;font-size:12px">change 事务化 · 4 项批设计指标（P0；来源同 <code>/api/tide/eval</code> 的 <code>batch_metrics</code>，自 2026-12-23 起随每日快照累积）</div>
+    <div class="cards" id="batchCards"></div>
+    <div id="batchTrend"></div>
+  </section>
+  <section id="unified-observation">
+    <h2>统一观测 · bench_obs <span class="pill">来源 <b id="obs-source">—</b></span>
+      <span class="pill">窗口 <b id="obs-range">—</b></span>
+      <span class="pill">快照数 <b id="obs-count">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/tide/observation?days=7</code>（知验台 <code>/api/v1/obs/*</code> 同源读面：catalog 定义驱动、只读完整自然日、无分母显示 — 而非 0；上游不可用或契约不符时 fail-closed 显示 gap）</div>
+    <div class="cards" id="obsCards"></div>
+    <div id="obsTable"></div>
+    <div class="err" id="obserr"></div>
+  </section>
+  <section>
+    <h2>能力装配自迭代闭环（L4） <span class="pill">带快照卡 <b id="cap-snaps">—</b></span>
+      <span class="pill">带快照执行 <b id="cap-execs">—</b></span>
+      <span class="pill">待批修订草稿 <b id="cap-drafts">—</b></span>
+      <span class="pill">已应用修订 <b id="cap-applied">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/capability/loop?days=7</code> + <code>POST /api/capability/revisions/{approve,reject,apply}</code>（work book 的 <code>capabilitySet</code> 快照 ↔ evidence/ledger 归因 + 草稿叠加修订账本 <code>capability-revisions/1</code>；草稿需人批准后应用，验证体系草稿另需独立复核人）</div>
+    <div class="cards" id="capCards"></div>
+    <div id="capTable"></div>
+    <div id="capProposals"></div>
+    <div class="err" id="caperr"></div>
+  </section>
+  <section>
+    <h2>目标驱动自迭代（Goal Loop） <span class="pill">目标 <b id="goal-total">—</b></span>
+      <span class="pill">活跃 <b id="goal-active">—</b></span>
+      <span class="pill">暂停待决 <b id="goal-paused">—</b></span>
+      <span class="pill">已完成 <b id="goal-done">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/goal/loops</code>（goal-loop/1：证据候选 → 本地收敛 round → CI 验证 → Artifact Ledger 产出物评审/新鲜度门禁；<code>facet goal scan</code> 自动发现缺口，<code>facet goal drive</code> 派生 work 任务、回填独立验证事件并自动登记产出物；产出物待评审/修改会进入下一轮候选，未达标不会停机完成）</div>
+    <div class="cards" id="goalCards"></div>
+    <div id="goalTable"></div>
+    <div class="err" id="goalerr"></div>
+  </section>
+  <section>
+    <h2>持续工作叙事（Work Narrative） <span class="pill">叙事 <b id="nar-total">—</b></span>
+      <span class="pill">未读 <b id="nar-unread">—</b></span>
+      <span class="pill">目标 <b id="nar-goal">—</b></span>
+      <span class="pill">变更 <b id="nar-change">—</b></span>
+      <span class="pill">工作 <b id="nar-work">—</b></span>
+      <span class="pill">值守 <b id="nar-fleet">—</b></span>
+      <a href="/work-narratives" style="font-size:13px">打开叙事看板 →</a></h2>
+    <div class="sub">来源 <code>GET /api/work-narratives</code>（work-narrative/1：Goal Loop / Tide change+verify+CI / Facet work / fleet 值守的权威台账只读投影；每条持续工作对象对应一个智语长期话题，支持未读 delta、带证据引用的里程碑/周报摘要、筛选与导出）</div>
+    <div class="cards" id="narCards"></div>
+    <div id="narTable"></div>
+    <div class="err" id="narerr"></div>
+  </section>
+  <section id="collab-metrics">
+    <h2>长期协作指标 <span class="pill">口径 <b id="cm-schema">—</b></span>
+      <span class="pill">目录 <b id="cm-catalog">—</b></span>
+      <span class="pill">完整 <b id="cm-complete">—</b></span>
+      <span class="pill">缺失 <b id="cm-missing">—</b></span>
+      <a href="/work-narratives" style="font-size:13px">叙事看板 →</a></h2>
+    <div class="sub">来源 <code>GET /api/collab-metrics</code> + <code>GET /api/collab-metrics/compare</code>（collab-metric-snapshot/1：35 指标 × 7 族，按 cohort 必填维度隔离；缺失值为 <code>—</code> 而非 0，跨租户 cohort 被屏蔽）</div>
+    <div class="cm-controls">
+      <label>租户 <input id="cm-tenant" value="default" size="8" /></label>
+      <label>窗口 <select id="cm-window" onchange="refreshCollabMetrics()"><option value="24h">24h</option><option value="7d">7d</option><option value="14d" selected>14d</option><option value="30d">30d</option></select></label>
+      <label>世代 <input id="cm-generation" value="g1" size="4" /></label>
+      <label>Profile <select id="cm-profile" onchange="refreshCollabMetrics()"><option value="system-default@v1">system-default@v1</option><option value="ops-concise@v2">ops-concise@v2</option><option value="exec-weekly@v1">exec-weekly@v1</option></select></label>
+      <label>Harness <input id="cm-harness" value="all" size="5" /></label>
+      <label>Role <input id="cm-role" value="all" size="5" /></label>
+      <button onclick="refreshCollabMetrics()">加载快照</button>
+    </div>
+    <div id="cm-cohort" class="sub"></div>
+    <div class="cards" id="cmCards"></div>
+    <div class="cm-fams" id="cmFamilies"></div>
+    <div class="cm-wrap" id="cmTable"></div>
+    <div class="err" id="cmErr"></div>
+    <div class="cm-subhead">世代 / Profile 对比 <span class="pill">回退 <b id="cm-reg-count">—</b></span>
+      <select id="cm-compare-mode" aria-label="对比模式"><option value="generation">generation</option><option value="profile">profile</option></select>
+      <select id="cm-left" aria-label="左快照"><option value="">左快照（cohort）</option></select>
+      <select id="cm-right" aria-label="右快照"><option value="">右快照（cohort）</option></select>
+      <button onclick="refreshCollabCompare()">对比</button>
+    </div>
+    <div class="sub" id="cmCompareInfo"></div>
+    <div class="cards" id="cmCompareCards"></div>
+    <div class="cm-wrap" id="cmCompareTable"></div>
+    <div class="err" id="cmCompareErr"></div>
+    <div class="sub" style="margin-top:8px">
+      <button onclick="refreshCollabTrend()">连续窗口回归检查</button>
+      <span id="cmTrendInfo">尚未检查（按当前窗口/世代/profile 计算最近 3 个对齐窗口，北极星回退需连续 2 个窗口确认）</span>
+    </div>
+  </section>
+</main>
+<aside id="chatPanel" aria-label="观测助手">
+  <div class="chat-head"><b>观测助手</b><span class="chat-model" id="chatModel">只读 · 基于实时快照</span><button onclick="toggleChat()">收起</button></div>
+  <div class="chat-quick">
+    <button onclick="askQuick('现在谁卡住了？')">谁卡住了</button>
+    <button onclick="askQuick('待领队列还有啥？')">待领队列</button>
+    <button onclick="askQuick('返工率怎么样？')">返工率</button>
+    <button onclick="askQuick('总结一下现在的整体状态。')">总结现状</button>
+  </div>
+  <div class="chat-msgs" id="chatMsgs"><div class="chat-hint">问我工位墙、运行时、收尾质量的问题。只读，不会执行任何操作；每次回答都基于当下的实时快照。</div></div>
+  <form class="chat-form" onsubmit="sendChat(event)">
+    <textarea id="chatInput" rows="2" placeholder="问点什么，比如：#2 工位跑多久了？" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat(event)}"></textarea>
+    <button type="submit" id="chatSend">发送</button>
+  </form>
+</aside>
+<div id="backdrop" onclick="closeDrawer()"></div>
+<aside id="drawer"></aside>
+<script>
+const $ = (id) => document.getElementById(id);
+const pct = (v) => (v == null ? "—" : (Number(v) * 100).toFixed(1) + "%");
+const mb = (b) => (b == null ? "—" : (Number(b) / 1048576).toFixed(1));
+const secs = (s) => { if (s == null) return "—"; s = Math.max(0, Math.floor(Number(s))); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60; return h > 0 ? `${h}:${String(m).padStart(2,"0")}:${String(r).padStart(2,"0")}` : `${m}:${String(r).padStart(2,"0")}`; };
+const clock = (ms) => (ms ? new Date(ms).toLocaleTimeString() : "—");
+function card(k, v, u = "", cls = "") { return `<div class="card"><div class="k">${k}</div><div class="v ${cls}">${v}<span class="u">${u}</span></div></div>`; }
+function bars(list) {
+  if (!list || !list.length) return "";
+  const max = Math.max(...list.map((x) => x.count || 0), 1);
+  return `<div class="bars">` + list.map((x) => `<div class="bar"><div>${x.key}</div><div class="track"><div class="fill" style="width:${Math.max(2, (x.count / max) * 100)}%"></div></div><div>${x.count}</div></div>`).join("") + `</div>`;
+}
+let SLOTS = [];
+const STATUS_TEXT = { working: "在跑", preparing: "启动中（无会话）", stale: "疑似卡住", dead: "失联", idle: "空闲" };
+const PHASE_TEXT = { running: "", preparing: "准备中（同步工作树）", claimed: "启动中" };
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const seatNo = (s) => "#" + String(s.seat ?? "").padStart(2, "0");
+function renderBlueprints(list, active) {
+  const el = $("bpGrid"); if (!el) return;
+  if (!list || !list.length) { el.innerHTML = `<div class="empty">暂无蓝图数据</div>`; return; }
+  const ba = active || {};
+  const sumBp = ba.sumByBlueprint ?? list.reduce((n, b) => n + (b.activeSlots || 0), 0);
+  const unassigned = ba.unassignedActiveSlots ?? 0;
+  const totalActive = ba.totalActiveSlots ?? sumBp;
+  const assigned = ba.assignedActiveSlots ?? Math.max(0, totalActive - unassigned);
+  const shared = ba.sharedActiveSlots ?? 0;
+  const unChanges = ba.unassignedChanges || [];
+  const unassignedRow = unassigned > 0
+    ? `<tr class="bp-extra"><td><b>未归属蓝图</b><div class="sub">${esc(unChanges.map((x) => `${x.changeId}${x.slots > 1 ? "×" + x.slots : ""}`).join("、"))}</div></td><td>—</td><td>—</td><td title="这些在跑 change 还没挂到任何 product-blueprint 的 user_story.links.changes">${unassigned}</td><td>—</td><td>—</td><td>—</td><td>未挂蓝图，不计入任何蓝图的进度/ETA</td></tr>`
+    : "";
+  el.innerHTML =
+    `<div class="sub" style="margin-bottom:6px">在跑席位对账：<b>${totalActive}</b> 个在跑席位 = 蓝图归属 <b>${assigned}</b> 席 + 未归属蓝图 <b>${unassigned}</b> 席${shared > 0 ? `；同一席位挂多个蓝图多计 ${shared} 席（分蓝图加总 ${sumBp}）` : ""}${unChanges.length ? `；未归属 change：${esc(unChanges.map((x) => x.changeId).join("、"))}` : ""}</div>` +
+    `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>蓝图</th><th>故事 · change 完成/挂接</th><th>卡 done/total</th><th>在跑席位</th><th>可推进</th><th>阻塞</th><th>近12h完成</th><th>预计完成</th></tr></thead><tbody>` +
+    list.map((b) => {
+      const chg = `${b.changesDone ?? 0}/${b.changes ?? 0}${b.changesUncarded ? `（未建卡 ${b.changesUncarded}）` : ""}`;
+      const act = b.actionable ?? ((b.queued ?? 0) + (b.running ?? 0));
+      const slotTxt = `${b.activeSlots}${b.running !== b.activeSlots ? ` · 台账${b.running}` : ""}`;
+      return `<tr><td><b>${esc(b.name)}</b></td><td>${b.stories ?? "—"} · ${chg}</td><td>${b.done}/${b.total}</td><td title="来自 worker 进程树；台账 task_ledger 中 running/leased/offered 卡数=${b.running}，已归档 change ${b.changesArchived ?? 0} 个">${slotTxt}</td><td>${act}</td><td>${b.blocked ?? 0}</td><td>${b.done12h ?? 0}</td><td title="可推进卡 ÷ 近 12h 实际完成速率线性外推，不含 blocked/未建卡 change">${esc(b.etaText)}</td></tr>`;
+    }).join("") + unassignedRow +
+    `</tbody></table></div>` + `<div class="sub" style="margin-top:6px">共 ${list.length} 个蓝图（按在跑席位 / 台账 running / 剩余卡排序）；change 完成 = openspec 已归档或台账卡全 done；分蓝图在跑席位加总 ${sumBp}${unassigned ? ` + 未归属 ${unassigned}` : ""} = ${sumBp + unassigned}${totalActive && sumBp + unassigned !== totalActive ? `（跨蓝图共享 ${shared}）` : ""}</div>`;
+}
+function renderWall(d) {
+  SLOTS = d.slots || [];
+  const working = d.working ?? SLOTS.filter((s) => s.status === "working").length;
+  const preparing = d.preparing ?? SLOTS.filter((s) => s.status === "preparing").length;
+  const troubled = (d.stale ?? 0) + (d.dead ?? 0);
+  $("s-working").textContent = working;
+  $("s-target").textContent = d.target ?? "—";
+  $("s-preparing").textContent = preparing;
+  $("s-troubled").textContent = troubled;
+  if ($("s-worker-procs")) $("s-worker-procs").textContent = d.workers ?? "—";
+  $("s-claims").textContent = d.claims ?? "—";
+  $("s-queue").textContent = d.queue ?? "—";
+  if ($("s-claimable")) $("s-claimable").textContent = d.claimable ?? "—";
+  $("s-sup").textContent = d.supervisors ?? "—";
+  $("idleNote").textContent = d.idleNote ? "空闲说明：" + d.idleNote : "";
+  if (!SLOTS.length) { $("wall").innerHTML = `<div class="empty">暂无槽位数据</div>`; return; }
+  const deskHtml = (s, i) => {
+    if (s.status === "idle") {
+      return `<div class="desk idle" onclick="openDrawer(${i})">
+        <div class="top"><span class="dot"></span><span class="seat">${seatNo(s)}</span><span class="right">${esc(s.slot || "")}</span></div>
+        <div class="change" style="color:#5d6a7d">空闲</div>
+        <div class="ev">${esc(s.idleReason || "等下一轮")}</div>
+        <div class="foot"><span>—</span><span class="state-tag">idle</span></div>
+      </div>`;
+    }
+    const mode = s.mode || "unknown";
+    const taskText = s.taskId || PHASE_TEXT[s.phase] || "已领取，等进程信息";
+    const stageText = s.stageLabel ? `<span class="stage">${esc(s.stageLabel)}</span>` : "";
+    const harnessText = s.harness ? `${s.harness}${s.harnessCli ? "→" + s.harnessCli : ""}` : "—";
+    const modelText = [s.model, s.agent].filter(Boolean).join(" · ");
+    const bpText = s.blueprint ? `蓝图 ${s.blueprint.name} · ${s.blueprint.storyId}` : "未挂蓝图";
+    const ev = s.lastEvent ? s.lastEvent.text : (s.phase === "preparing" ? "同步工作树 / 启动中…" : "");
+    return `<div class="desk ${s.status}" onclick="openDrawer(${i})">
+      <div class="top"><span class="dot"></span><span class="seat">${seatNo(s)}</span>
+        <span class="mode ${mode === "rework" || mode === "pool" ? mode : ""}">${esc(mode)}</span>
+        <span class="badge">${esc(harnessText)}</span>
+        <span class="timer right" data-claimed="${s.claimedAt || 0}">${s.claimedAt ? secs((Date.now() - s.claimedAt) / 1000) : "—"}</span></div>
+      <div class="change" title="${esc(s.change)}">${esc(s.change || "—")}</div>
+      <div class="taskline" title="${esc(taskText)}">${stageText}${esc(taskText)}</div>
+      <div class="bpline" title="${esc(bpText)}">${esc(bpText)}${s.blueprint?.progress ? " · " + esc(s.blueprint.progress) : ""}</div>
+      ${modelText ? `<div class="modelline" title="${esc(modelText)}">${esc(modelText)}</div>` : ""}
+      <div class="ev" title="${esc(ev)}">${esc(ev)}</div>
+      <div class="foot"><span>完成 ${s.completions ?? 0}${s.avgSecs != null ? " · 均 " + s.avgSecs + "s" : ""}</span><span class="state-tag">${STATUS_TEXT[s.status] || s.status}</span></div>
+    </div>`;
+  };
+  const seatGroups = [
+    { key: "working", label: "在跑", match: (s) => s.status === "working" },
+    { key: "preparing", label: "启动中（无会话）", match: (s) => s.status === "preparing" },
+    { key: "troubled", label: "异常（疑似卡住 / 失联）", match: (s) => s.status === "stale" || s.status === "dead" },
+    { key: "idle", label: "空闲", match: (s) => s.status === "idle" },
+  ];
+  $("wall").classList.add("wall-grouped");
+  $("wall").innerHTML = seatGroups.map((g) => {
+    const items = SLOTS.map((s, i) => ({ s, i })).filter(({ s }) => g.match(s));
+    if (!items.length) return "";
+    return `<div class="seat-group" data-group="${g.key}"><div class="seat-group-title">${g.label} · ${items.length}</div><div class="seat-group-grid">${items.map(({ s, i }) => deskHtml(s, i)).join("")}</div></div>`;
+  }).join("");
+  renderBlueprints(d.blueprints, d.blueprintActive);
+  if (d.planPreview && d.planPreview.length) {
+    const stTag = { claimed: "已领", "in-flight": "在跑", paused: "暂停", claimable: "可领" };
+    $("sloterr").style.color = "#8b95a5";
+    $("sloterr").innerHTML = `计划队列（updated ${clock(d.planUpdatedAt)}）：` + d.planPreview.slice(0, 24).map((p) => `<span class="plan-chip ${esc(p.status)}">${esc(`${p.mode}|${p.changeId}`)} [${stTag[p.status] || p.status}]${p.priority ? " p" + p.priority : ""}</span>`).join(" ");
+  } else { $("sloterr").textContent = ""; }
+}
+setInterval(() => {
+  document.querySelectorAll(".timer[data-claimed]").forEach((el) => {
+    const at = Number(el.dataset.claimed) || 0;
+    if (at) el.textContent = secs((Date.now() - at) / 1000);
+  });
+}, 1000);
+function openDrawer(i) {
+  const s = SLOTS[i]; if (!s) return;
+  if (s.status === "idle") {
+    $("drawer").innerHTML = `<button class="close" onclick="closeDrawer()">关闭</button>
+      <h3>工位 ${seatNo(s)} · 空闲</h3>
+      <div class="kv"><div class="k">槽位</div><div>${esc(s.slot || "—")}</div>
+      <div class="k">空闲原因</div><div>${esc(s.idleReason || "—")}</div></div>
+      <div class="evlist"><div>${esc($("idleNote").textContent || "等待下一轮派发")}</div></div>`;
+    $("drawer").classList.add("open"); $("backdrop").classList.add("open"); return;
+  }
+  const evs = (s.events || []).slice().reverse().map((e) => `<div>[${esc(e.type)}] ${esc(e.text)}</div>`).join("") || "<div>暂无事件</div>";
+  const acc = (s.verify?.acceptance || []).map((c) => `<div><code>${esc(c)}</code></div>`).join("") || "<div>—</div>";
+  const wl = (s.verify?.whitelist || []).map((f) => `<code>${esc(f)}</code>`).join(" ") || "—";
+  const bp = s.blueprint;
+  $("drawer").innerHTML = `<button class="close" onclick="closeDrawer()">关闭</button>
+    <h3>工位 ${seatNo(s)} · ${esc(s.change || "")}</h3>
+    <div class="meta" style="color:#8b95a5;font-size:12px">${STATUS_TEXT[s.status] || s.status} · ${esc(s.mode || "")}</div>
+    <div class="sec-t">任务</div>
+    <div class="kv">
+      <div class="k">任务卡</div><div>${esc(s.taskId || PHASE_TEXT[s.phase] || "—")}</div>
+      <div class="k">当前阶段</div><div>${esc(s.stageLabel || "—")}</div>
+      <div class="k">波次</div><div>${esc(s.wave || "—")}</div>
+      <div class="k">优先级</div><div>${s.priority ?? "—"}</div>
+      <div class="k">已耗时</div><div>${s.claimedAt ? secs((Date.now() - s.claimedAt) / 1000) : "—"}（认领于 ${clock(s.claimedAt)}）</div>
+      <div class="k">分支</div><div>${esc(s.branch || "—")}</div>
+      <div class="k">工作树</div><div>${esc(s.worktree || "—")}</div>
+    </div>
+    <div class="sec-t">谁在干（执行者）</div>
+    <div class="kv">
+      <div class="k">Harness</div><div>${esc(s.harness || "—")}${s.harnessCli ? " → " + esc(s.harnessCli) : ""}</div>
+      <div class="k">模型</div><div>${esc(s.model || "—")}</div>
+      <div class="k">岗位</div><div>${esc(s.agent || "—")}</div>
+      <div class="k">进程</div><div>worker pid ${s.workerPid ?? "—"} / task pid ${s.taskPid ?? "—"} / ${s.alive ? "alive" : "dead"}</div>
+      <div class="k">近期完成</div><div>${s.completions ?? 0} 次${s.avgSecs != null ? " · 平均 " + s.avgSecs + "s" : ""}</div>
+    </div>
+    <div class="sec-t">蓝图与预计完成</div>
+    <div class="kv">
+      <div class="k">蓝图</div><div>${bp ? esc(bp.name) + "（" + esc(bp.file) + "）" : "未挂蓝图"}</div>
+      <div class="k">用户故事</div><div>${bp ? esc(bp.storyId) + " — " + esc(bp.storyTitle) : "—"}</div>
+      <div class="k">蓝图进度</div><div>${bp?.progress ? esc(bp.progress) : "—"}${bp?.changeProgress ? " · " + esc(bp.changeProgress) : ""}</div>
+      <div class="k">预计完成</div><div>${bp?.etaText ? esc(bp.etaText) : "—"}</div>
+    </div>
+    <div class="sec-t">我到哪验证</div>
+    <div class="kv">
+      <div class="k">CLI 查卡</div><div><code>${esc(s.verify?.taskCmd || "tide list --change " + (s.change || ""))}</code></div>
+      <div class="k">规格 / 变更</div><div><code>${esc(s.verify?.openspecDir || "")}</code>（工作树内）</div>
+      <div class="k">验收判据</div><div>${acc}</div>
+      <div class="k">验证笔记</div><div><code>${esc(s.verify?.notesPath || "")}</code> ${s.verify?.notesExists ? "（已落盘）" : "（尚未生成）"}</div>
+      <div class="k">改动白名单</div><div>${wl}</div>
+    </div>
+    <div class="sec-t">最近事件（/tmp/pull-slots.log）</div>
+    <div class="evlist">${evs}</div>`;
+  $("drawer").classList.add("open"); $("backdrop").classList.add("open");
+}
+function closeDrawer() { $("drawer").classList.remove("open"); $("backdrop").classList.remove("open"); }
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+
+async function refreshSlots() {
+  try {
+    const runtime = await fetch("api/tide/runtime", { cache: "no-store" }).then((r) => r.json());
+    if (!runtime.ok || !runtime.slots) throw new Error(runtime.error || "slots_missing");
+    const d = runtime.slots;
+    if (d.ok === false) throw new Error(d.error + " " + (d.detail || ""));
+    renderWall(d);
+    const flows = runtime.summary?.flows ?? runtime.changes?.flows;
+    if (flows?.counts) {
+      const parts = Object.entries(flows.counts).map(([k, v]) => `${k}×${v}`);
+      $("s-flows").textContent = parts.join(" ") || "—";
+      $("s-flows").title = flows.unknown > 0 ? `未知显式模板 ${flows.unknown} 个（fail-closed）` : "来自 /api/tide/runtime summary.flows";
+    }
+    if (runtime.stale) {
+      $("sloterr").style.color = "#ffc857";
+      $("sloterr").textContent = `快照已 ${Math.round((runtime.ageMs || 0) / 1000)}s 未刷新（可能正在后台重采集）`;
+    }
+  } catch (e) { $("sloterr").style.color = "#ff9b9b"; $("sloterr").textContent = "读取 /api/tide/runtime 失败：" + e; }
+}
+async function refreshL1() {
+  try {
+    const m = await fetch("api/metrics", { cache: "no-store" }).then((r) => r.json());
+    $("l1").innerHTML = [
+      card("broker 存活", m.ok ? "1" : "0", "bool", m.ok ? "good" : "bad"),
+      card("近 1 分钟请求", m.requests1m ?? "—", "req"),
+      card("QPS", m.qps1m ?? "—", "req/s"),
+      card("5xx 错误率", m.errorRate5m == null ? "—" : pct(m.errorRate5m), "", (m.errorRate5m ?? 0) > 0.05 ? "bad" : "good"),
+      card("延迟 P50", m.latencyP50Ms ?? "—", "ms"),
+      card("延迟 P95", m.latencyP95Ms ?? "—", "ms"),
+      card("RSS", mb(m.rssBytes), "MiB"),
+      card("运行时长", secs(m.uptimeSec), ""),
+      card("累计 /api 请求", m.requestsTotal ?? "—", "req"),
+    ].join("");
+    $("l1err").textContent = "";
+  } catch (e) { $("l1err").textContent = "读取 /api/metrics 失败：" + e; }
+}
+async function refreshRetro() {
+  try {
+    const r = await fetch("api/tide/retro?days=7", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error + " " + (r.detail || ""));
+    const m = r.metrics || {};
+    $("retro").innerHTML = [
+      card("收尾 ok 率", pct(m.settle_ok_rate), "", (m.settle_ok_rate ?? 1) < 0.6 ? "bad" : "good"),
+      card("一次通过率", pct(m.first_pass_rate), "", (m.first_pass_rate ?? 1) < 0.8 ? "warn" : "good"),
+      card("返工率", pct(m.rework_rate), "", (m.rework_rate ?? 0) > 0.15 ? "bad" : "good"),
+      card("代码级 gate 通过率", pct(m.gate_pass_code), "", m.gate_pass_code == null ? "" : m.gate_pass_code < 0.85 ? "bad" : "good"),
+      card("审核通过率 (wave_reviews)", pct(m.review_pass_rate), ""),
+      card("收尾总数", m.settled_total ?? "—", "条"),
+      card("收尾 ok", m.settled_ok ?? "—", "条"),
+      card("返工卡", m.rework_cards ?? "—", "张"),
+      card("一次通过卡", m.first_pass_cards ?? "—", "张"),
+      card("gate 判定/通过", (m.gate_total ?? "—") + " / " + (m.gate_pass ?? "—"), "次"),
+      card("CI 噪声 gate", m.gate_infra_red ?? "—", "次"),
+      card("超时事件", m.timeout_events ?? "—", "次"),
+    ].join("");
+    const rows = (r.buckets || []).map((b) => { const x = b.metrics || {}; return `<tr><td>${b.bucket}</td><td>${x.settled_total ?? "—"}</td><td>${pct(x.settle_ok_rate)}</td><td>${pct(x.first_pass_rate)}</td><td>${pct(x.rework_rate)}</td><td>${pct(x.gate_pass_code)}</td><td>${pct(x.review_pass_rate)}</td></tr>`; }).join("");
+    $("retroExtra").innerHTML =
+      `<div style="margin-top:14px;color:#8b95a5;font-size:12px">主阻塞原因（top block reasons）</div>` + bars(r.top_block_reasons) +
+      `<div style="margin-top:14px;color:#8b95a5;font-size:12px">收尾标签（closing tags）</div>` + bars(r.closing_tags_top) +
+      (rows ? `<table><thead><tr><th>日桶</th><th>收尾总数</th><th>收尾 ok 率</th><th>一次通过率</th><th>返工率</th><th>代码级 gate 通过率</th><th>审核通过率</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="err">暂无日桶快照（${r.empty || "等待 tide-retro 首次采集"}）</div>`);
+    $("retroerr").textContent = "";
+  } catch (e) { $("retroerr").textContent = "读取 /api/tide/retro 失败：" + e; }
+}
+const OBS_METRICS = [
+  { id: "tide.done_cards", label: "完成卡", unit: "张", digits: 0 },
+  { id: "tide.sessions", label: "会话数", unit: "个", digits: 0 },
+  { id: "tide.sessions_per_done_card", label: "会话/完成卡", unit: "", digits: 1 },
+  { id: "retro.gate_total", label: "Gate 判定", unit: "次", digits: 0 },
+  { id: "retro.gate_pass", label: "Gate 通过", unit: "次", digits: 0 },
+  { id: "retro.gate_pass_code", label: "代码级 gate 通过", unit: "%", digits: 1 },
+  { id: "tide.stale_reap", label: "stale 回收会话", unit: "个", digits: 0 },
+  { id: "tide.eval.slot_hours_per_card_attributed", label: "单卡归因槽时", unit: "槽时", digits: 2 },
+  { id: "tide.eval.slot_hours_per_card_attributed_effective", label: "归因剔 stale 槽时", unit: "槽时", digits: 2 },
+];
+function obsFmt(v, digits) {
+  if (v == null) return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? (digits ? n.toFixed(digits) : String(Math.round(n))) : "—";
+}
+async function refreshObservation() {
+  try {
+    const r = await fetch("api/tide/observation?days=7", { cache: "no-store" }).then((x) => x.json());
+    const digest = Array.isArray(r.catalog_digests) && r.catalog_digests[0] ? r.catalog_digests[0].slice(0, 12) : "—";
+    $("obs-source").textContent = r.available ? "bench_obs · " + digest : "unavailable";
+    $("obs-range").textContent = r.range ? `${r.range.from}..${r.range.to}` : "—";
+    $("obs-count").textContent = r.available ? String(r.snapshot_count ?? 0) : "—";
+    if (!r.available || !r.ok) {
+      const gap = (r.gaps || [])[0];
+      const detail = gap ? `${gap.code}: ${gap.detail || ""}` : ((r.quality && r.quality.gaps && r.quality.gaps[0] && r.quality.gaps[0].detail) || "观察读面不可用");
+      $("obsCards").innerHTML = "";
+      $("obsTable").innerHTML = `<div class="empty">统一观测不可用（${esc(detail)}）</div>`;
+      $("obserr").textContent = "bench_obs 读面降级：" + detail;
+      return;
+    }
+    const days = r.days || [];
+    const latest = days[days.length - 1] || { values: {} };
+    $("obsCards").innerHTML = OBS_METRICS.map((m) => {
+      const v = latest.values ? latest.values[m.id] : null;
+      return card(m.label, obsFmt(v, m.digits), m.unit);
+    }).join("");
+    const head = OBS_METRICS.map((m) => `<th>${esc(m.label)}</th>`).join("");
+    const rows = days.map((d) => {
+      const cells = OBS_METRICS.map((m) => {
+        const q = d.quality ? d.quality[m.id] : null;
+        const v = d.values ? d.values[m.id] : null;
+        return `<td>${q === "no_denominator" ? "—" : obsFmt(v, m.digits)}</td>`;
+      }).join("");
+      return `<tr><td>${esc(d.bucket)}</td>${cells}</tr>`;
+    }).join("");
+    $("obsTable").innerHTML = days.length
+      ? `<table><thead><tr><th>日期</th>${head}</tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">暂无完整自然日快照</div>`;
+    $("obserr").textContent = "";
+  } catch (e) {
+    $("obs-source").textContent = "unavailable";
+    $("obsCards").innerHTML = "";
+    $("obsTable").innerHTML = `<div class="empty">读取 /api/tide/observation 失败：${esc(String(e && e.message ? e.message : e))}</div>`;
+    $("obserr").textContent = "读取 /api/tide/observation 失败：" + (e && e.message ? e.message : e);
+  }
+}
+const BATCH_SERIES = [
+  { key: "intra_change_concurrency", label: "批内并行度", unit: "×", digits: 2 },
+  { key: "landing_wait_share_p50", label: "落地等待占比 p50", unit: "%", digits: 1 },
+  { key: "ci_collateral_wait_hours", label: "CI 连带冻结", unit: "h", digits: 1 },
+  { key: "ci_skip_events", label: "CI 冻结事件（暴露重复刷事件）", unit: "条", digits: 0 },
+  { key: "forced_closed_cards", label: "强制关波遗留卡", unit: "张", digits: 0 },
+  { key: "stale_reap_slot_share", label: "stale 回收槽时占比", unit: "%", digits: 1 },
+  { key: "rework_slot_share", label: "rework 槽时占比", unit: "%", digits: 1 },
+];
+const batchNum = (v, digits) => (v == null ? "—" : Number(v).toFixed(digits));
+function batchSpark(pts) {
+  const w = 170, h = 34, pad = 5;
+  if (!pts.length) return `<span style="color:#7f8b9c">暂无采样</span>`;
+  const vs = pts.map((p) => Number(p.v));
+  const lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const x = (i) => (pts.length === 1 ? w / 2 : pad + (i * (w - pad * 2)) / (pts.length - 1));
+  const y = (v) => h - pad - ((v - lo) / span) * (h - pad * 2);
+  const d = vs.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const dots = vs.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.3" fill="#4c8dff"><title>${esc(pts[i].bucket)} ${v}</title></circle>`).join("");
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="trend"><path d="${d}" fill="none" stroke="#4c8dff" stroke-width="1.6"></path>${dots}</svg>`;
+}
+function renderBatchMetrics(rows, latest) {
+  const cardsEl = $("batchCards"), trendEl = $("batchTrend");
+  if (!cardsEl || !trendEl) return;
+  const b = latest && latest.batch_metrics ? latest.batch_metrics : null;
+  if (!b) { cardsEl.innerHTML = `<div class="empty">最新快照还没有 batch_metrics（等下一轮 eval 快照）</div>`; trendEl.innerHTML = ""; return; }
+  cardsEl.innerHTML = [
+    card("批内并行度", batchNum(b.intra_change_concurrency, 2), "×", (b.intra_change_concurrency ?? 1) > 1 ? "good" : ""),
+    card("批内并行占比", batchNum(b.intra_change_parallel_share, 1), "%", (b.intra_change_parallel_share ?? 0) > 0 ? "good" : ""),
+    card("落地等待 p50", batchNum(b.landing_wait_share_p50, 1), "%"),
+    card("落地等待 p90", batchNum(b.landing_wait_p90_min, 0), "min"),
+    card("CI 连带冻结", batchNum(b.ci_collateral_wait_hours, 1), "h", (b.ci_collateral_wait_hours ?? 0) > 0 ? "warn" : "good"),
+    card("CI 在等", batchNum(b.ci_wait_ongoing_hours, 1), "h", (b.ci_wait_ongoing_hours ?? 0) > 0 ? "warn" : ""),
+    card("CI 等待卡", batchNum(b.ci_wait_cards, 0), "张"),
+    card("CI 冻结事件/卡", batchNum(b.ci_skip_events, 0) + " / " + batchNum(b.ci_skip_cards, 0), "", (b.ci_skip_events ?? 0) > (b.ci_skip_cards ?? 0) * 2 ? "warn" : ""),
+    card("强制关波遗留", batchNum(b.forced_closed_cards, 0), "张", (b.forced_closed_cards ?? 0) > 0 ? "warn" : "good"),
+    card("stale 回收槽时", batchNum(b.stale_reap_slot_hours, 1), "h", (b.stale_reap_slot_hours ?? 0) > 0 ? "warn" : ""),
+    card("merge 积压", batchNum(b.merge_backlog_hours, 1), "h"),
+    card("rework 槽时占比", batchNum(b.rework_slot_share, 1), "%", (b.rework_slot_share ?? 0) > 50 ? "warn" : ""),
+    card("rework 卡级占比", batchNum(b.rework_settled_ratio, 1), "%"),
+    card("策略 policySha", latest.policy_sha ?? "—", ""),
+  ].join("");
+  const days = (rows || []).map((d) => ({ bucket: d.bucket, bm: d.batch_metrics || null }));
+  const sampled = days.filter((d) => d.bm).length;
+  trendEl.innerHTML = `<div style="margin-top:12px;color:#8b95a5;font-size:12px">走势（${sampled}/${days.length} 天有 batch 采样${sampled < 2 ? "，曲线从 12-23 起随每日快照累积" : ""}）</div>` +
+    `<table><thead><tr><th>指标</th><th style="text-align:left">近 7 天</th><th>最新</th></tr></thead><tbody>` +
+    BATCH_SERIES.map((s) => {
+      const pts = days.filter((d) => d.bm && d.bm[s.key] != null).map((d) => ({ bucket: d.bucket, v: d.bm[s.key] }));
+      const last = pts.length ? pts[pts.length - 1].v : null;
+      return `<tr><td>${s.label}</td><td style="text-align:left">${batchSpark(pts)}</td><td><b>${batchNum(last, s.digits)}${last == null ? "" : s.unit}</b></td></tr>`;
+    }).join("") + `</tbody></table>`;
+}
+async function refreshEval() {
+  try {
+    const r = await fetch("api/tide/eval?days=7", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error((r.empty && r.empty.reason) || r.error || "no eval snapshot");
+    const rows = r.days || [];
+    const x = r.latest || rows[rows.length - 1] || {};
+    const t = (v) => (v == null ? "—" : String(v));
+    $("evalCards").innerHTML = [
+      card("完成卡", t(x.done_cards), "张", x.done_cards > 0 ? "good" : ""),
+      card("同刻完成", t(x.done_cards_aligned), "张"),
+      card("周期中位", t(x.cycle_p50), "min"),
+      card("执行中位", t(x.exec_p50), "min"),
+      card("判据等待", t(x.gate_wait_p50), "min"),
+      card("代码级 gate 通过", x.gate_pass_code == null ? "—" : x.gate_pass_code + "%", "", x.gate_pass_code != null && x.gate_pass_code < 85 ? "bad" : "good"),
+      card("CI 基础设施红", t(x.gate_infra_red) + (x.gate_infra_red_share == null ? "" : "（" + t(x.gate_infra_red_share) + "%）"), "次", (x.gate_infra_red ?? 0) > 0 ? "warn" : ""),
+      card("流式槽时/卡", t(x.slot_hours_per_card), "槽时", (x.slot_hours_per_card ?? 0) > 10 ? "warn" : ""),
+      card("单卡归因槽时", t(x.slot_hours_per_card_attributed), "槽时", "剔同日 done 腰斩失真"),
+      card("归因剔 stale 回收", t(x.slot_hours_per_card_attributed_effective), "槽时"),
+      card("stale 回收槽时", x.stale_reap_minutes_pct == null ? "—" : x.stale_reap_minutes_pct + "%", "", (x.stale_reap_minutes_pct ?? 0) > 30 ? "warn" : ""),
+      card("CI 冻结卡", t(x.ci_pending_cards), "张", (x.ci_pending_cards ?? 0) > 0 ? "warn" : ""),
+      card("强制关波遗留", t(x.forced_closed_cards), "张", (x.forced_closed_cards ?? 0) > 0 ? "warn" : ""),
+      card("槽位有效占用", x.slot_util_pct == null ? "—" : x.slot_util_pct + "%", "", (x.slot_util_pct ?? 0) < 50 ? "warn" : "good"),
+      card("会话数", t(x.sessions), "个"),
+      card("stale_reap", x.stale_reap_pct == null ? "—" : x.stale_reap_pct + "%", "", (x.stale_reap_pct ?? 0) > 25 ? "warn" : ""),
+      card("noop claim", x.noop_pct == null ? "—" : x.noop_pct + "%", "", (x.noop_pct ?? 0) > 15 ? "bad" : "good"),
+    ].join("");
+    $("ev-code").textContent = x.gate_pass_code == null ? "—" : x.gate_pass_code + "%";
+    $("ev-util").textContent = x.slot_util_pct == null ? "—" : x.slot_util_pct + "%";
+    $("ev-at").textContent = r.generatedAt ? new Date(r.generatedAt).toLocaleTimeString() : "—";
+    const tr = rows.map((d) => `<tr><td>${d.bucket}${d.partial_day ? "（部分）" : ""}</td><td>${t(d.done_cards)}</td><td>${t(d.done_cards_aligned)}</td><td>${t(d.queue_wait_p50)}</td><td>${t(d.exec_p50)}</td><td>${t(d.gate_wait_p50)}</td><td>${t(d.cycle_p50)}</td><td>${t(d.gate_pass_raw)}%</td><td>${t(d.gate_infra_red)}${d.gate_infra_red_share == null ? "" : "（" + t(d.gate_infra_red_share) + "%）"}</td><td><b>${t(d.gate_pass_code)}%</b></td><td>${t(d.sessions)}</td><td>${t(d.stale_reap_pct)}%</td><td>${t(d.slot_hours_per_card)}</td><td>${t(d.slot_hours_per_card_attributed)}</td><td>${t(d.slot_hours_per_card_attributed_effective)}</td><td>${t(d.ci_pending_cards)}</td><td>${t(d.forced_closed_cards)}</td><td>${t(d.noop_pct)}%</td><td>${t(d.refusals)}</td></tr>`).join("");
+    $("evalTable").innerHTML = `<table><thead><tr><th>日期</th><th>完成</th><th>同刻</th><th>排队</th><th>执行</th><th>判据等</th><th>周期</th><th>gate原始%</th><th>溶CI</th><th>代码过%</th><th>会话</th><th>stale%</th><th>流式槽时/卡</th><th>归因槽时/卡</th><th>归因剔stale</th><th>CI冻卡</th><th>强关卡</th><th>noop%</th><th>拒绝</th></tr></thead><tbody>${tr}</tbody></table>`;
+    renderBatchMetrics(rows, x);
+    $("evalerr").textContent = "";
+  } catch (e) { $("evalerr").textContent = "读取 /api/tide/eval 失败：" + (e && e.message ? e.message : e); }
+}
+async function refreshCapability() {
+  try {
+    const r = await fetch("api/capability/loop?days=7", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error + " " + (r.detail || ""));
+    const a = r.attribution || {};
+    const t = a.totals || {};
+    const caps = Array.isArray(a.capabilities) ? a.capabilities : [];
+    const proposals = Array.isArray(r.proposals?.proposals) ? r.proposals.proposals : [];
+    const passRate = (t.executions ?? 0) > 0 ? (t.pass ?? 0) / t.executions : null;
+    const dev = a.costDeviation || {};
+    const misaligned = (dev.overestimated ?? 0) + (dev.underestimated ?? 0);
+    const draftCount = proposals.filter((p) => (p.status ?? "draft") === "draft").length;
+    const appliedCount = r.revisions?.counts?.applied ?? 0;
+    $("cap-snaps").textContent = t.snapshots ?? "—";
+    $("cap-execs").textContent = t.executions ?? "—";
+    $("cap-drafts").textContent = draftCount;
+    $("cap-applied").textContent = appliedCount;
+    $("capCards").innerHTML = [
+      card("带快照任务卡", t.snapshots ?? "—", "张"),
+      card("带快照执行", t.executions ?? "—", "次"),
+      card("验收通过率", pct(passRate), "", passRate == null ? "" : passRate < 0.7 ? "bad" : "good"),
+      card("成本偏离能力", misaligned, "个", misaligned > 0 ? "warn" : "good"),
+      card("权限排除", a.excludedReasons?.permission ?? 0, "次"),
+      card("待批修订草稿", draftCount, "个", draftCount ? "warn" : "good"),
+    ].join("");
+    const rows = caps.map((c) => `<tr><td>${esc(c.id)}</td><td>${c.selectedCount ?? 0}</td><td>${c.executionCount ?? 0}</td><td>${pct(c.acceptancePassRate)}</td><td>${c.avgRealTokens == null ? "—" : Math.round(c.avgRealTokens)}</td><td>${c.costDeviationRatio == null ? "—" : (Number(c.costDeviationRatio) * 100).toFixed(1) + "%"}</td><td>${c.deferredNoMatchCount ?? 0} / ${c.deferredBudgetCount ?? 0} / ${c.deferredMaxOptionalCount ?? 0}</td><td>${c.excludedPermissionCount ?? 0}</td></tr>`).join("");
+    $("capTable").innerHTML = rows
+      ? `<table><thead><tr><th>能力</th><th>入选</th><th>执行</th><th>验收通过率</th><th>实测均摊 tokens</th><th>成本偏差</th><th>deferred 无匹配 / 预算 / 上限</th><th>权限排除</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">近 7 天没有带 capabilitySet 快照的卡或执行记录（${esc(r.root || "")} · ${esc(r.space || "")}，已扫 ${r.packs ?? 0} 个 pack）</div>`;
+    const trail = (p) => {
+      const out = [];
+      if (p.approval) out.push("批准 " + p.approval.by + (p.approval.method === "auto-policy" ? "（自动策略）" : ""));
+      if (p.independentReview) out.push("独立复核 " + p.independentReview.by);
+      if (p.rejection) out.push("拒绝 " + p.rejection.by + (p.rejection.reason ? "：" + p.rejection.reason : ""));
+      if (p.application) {
+        const files = (p.application.changes || []).map((c) => c.field ? (String(c.file || "").split("/").pop() + ":" + c.field) : "").filter(Boolean);
+        out.push("应用 " + p.application.by + " → " + (files.join(", ") || (p.application.calibration ? "acceptanceGuide" : "已记录")));
+      }
+      return out.join(" · ") || "—";
+    };
+    const actionButtons = (p) => {
+      const st = p.status || "draft";
+      const enc = encodeURIComponent(p.id);
+      const btns = [];
+      if (st === "draft") btns.push(`<button onclick="capDecision('approve','${enc}')">批准</button>`);
+      if (st === "approved") btns.push(`<button onclick="capDecision('apply','${enc}')">应用</button>`);
+      if (st === "draft" || st === "approved") btns.push(`<button onclick="capDecision('reject','${enc}')">拒绝</button>`);
+      return btns.join(" ") || "—";
+    };
+    const cals = Array.isArray(r.revisions?.calibrations) ? r.revisions.calibrations : [];
+    const calHtml = cals.length
+      ? `<div style="margin-top:12px;color:#8b95a5;font-size:12px">已应用的验证体系校准（capability-revisions/1 · 人批 + 独立复核）</div>` +
+        `<ul style="font-size:12px">` + cals.map((c) => `<li><code>${esc(c.id)}</code> · ${esc(c.appliedBy || "")} → ${esc(c.acceptanceGuide || "")}</li>`).join("") + `</ul>`
+      : "";
+    $("capProposals").innerHTML = (proposals.length
+      ? `<div style="margin-top:16px;color:#8b95a5;font-size:12px">修订草稿与审批（草稿 → 批准 → 应用 / 拒绝；验证体系草稿「人批 + 独立复核」须由不同的人复核；账本落 <code>capability-revisions/1</code>）</div>` +
+        `<table><thead><tr><th>对象 / 动作</th><th>能力</th><th>标题</th><th>状态</th><th>所需审批</th><th>审批轨迹</th><th>操作</th></tr></thead><tbody>` +
+        proposals.map((p) => `<tr><td>${esc(p.target)}/${esc(p.action)}</td><td>${esc(p.capabilityId ?? "global")}</td><td style="text-align:left">${esc(p.title)}</td><td>${esc(p.status ?? "draft")}</td><td>${p.requiresIndependentReview ? "人批 + 独立复核" : p.requiresHumanApproval ? "人批" : "—"}</td><td style="text-align:left;font-size:12px">${esc(trail(p))}</td><td>${actionButtons(p)}</td></tr>`).join("") +
+        `</tbody></table>`
+      : `<div class="empty" style="margin-top:12px">没有待批修订草稿</div>`) + calHtml;
+    $("caperr").textContent = "";
+  } catch (e) { $("caperr").textContent = "读取 /api/capability/loop 失败：" + (e && e.message ? e.message : e); }
+}
+async function capDecision(kind, encId) {
+  const id = decodeURIComponent(encId);
+  try {
+    const r = await fetch("api/capability/loop?days=7", { cache: "no-store" }).then((x) => x.json());
+    const p = (Array.isArray(r.proposals?.proposals) ? r.proposals.proposals : []).find((x) => x.id === id);
+    const body = { id };
+    if (kind === "approve") {
+      if (p?.requiresIndependentReview) {
+        const reviewer = prompt("独立复核人（须与批准人不同；批准人取当前登录用户）：");
+        if (reviewer === null) return;
+        if (!reviewer.trim()) { $("caperr").textContent = "需要独立复核人才能批准验证体系草稿"; return; }
+        body.reviewBy = reviewer.trim();
+      }
+    } else if (kind === "reject") {
+      const reason = prompt("拒绝理由（可留空）：");
+      if (reason === null) return;
+      if (reason.trim()) body.reason = reason.trim();
+    } else if (kind === "apply") {
+      if (p && (p.action === "revise-capability" || p.action === "rewrite-triggers")) {
+        const raw = prompt("修订补丁 JSON（可用键：triggers / summary / requires / cost）：", '{"triggers":[]}');
+        if (raw === null) return;
+        try { body.patch = JSON.parse(raw); } catch (e) { $("caperr").textContent = "补丁不是合法 JSON：" + (e && e.message ? e.message : e); return; }
+      } else if (p && p.target === "verification-system") {
+        const guide = prompt("验证体系校准说明 acceptanceGuide（人写：可机判断言 / 判定策略）：");
+        if (guide === null) return;
+        if (!guide.trim()) { $("caperr").textContent = "验证体系校准需要填写 acceptanceGuide"; return; }
+        body.patch = { acceptanceGuide: guide.trim() };
+      }
+    }
+    const res = await fetch("api/capability/revisions/" + kind, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((x) => x.json()).catch((e) => ({ ok: false, error: "network", detail: e && e.message ? e.message : String(e) }));
+    if (!res.ok) { $("caperr").textContent = "操作失败（" + (res.error || "unknown") + "）：" + (res.detail || ""); return; }
+    await refreshCapability();
+  } catch (e) { $("caperr").textContent = "操作失败：" + (e && e.message ? e.message : e); }
+}
+async function refreshBddCoverage() {
+  const errEl = $("bdderr");
+  const reset = () => {
+    for (const id of ["bdd-ratio", "bdd-stories", "bdd-declared", "bdd-missing"]) { const el = $(id); if (el) el.textContent = "—"; }
+    if ($("bddCards")) $("bddCards").innerHTML = "";
+    if ($("bddTable")) $("bddTable").innerHTML = "";
+  };
+  try {
+    const r = await fetch("api/tide/stories", { cache: "no-store" }).then((x) => x.json());
+    const acc = r && r.acceptance;
+    if (!acc || acc.available !== true) {
+      reset();
+      errEl.textContent = "当前 /api/tide/stories 未返回场景声明覆盖（acceptance.available=false；需新版 broker）";
+      return;
+    }
+    const totalSc = Number(acc.scenarios) || 0;
+    const declared = Number(acc.declared) || 0;
+    const missingCount = Number(acc.missing) || 0;
+    const storyCount = Number(acc.stories) || 0;
+    const fullStories = Number(acc.storiesFullyDeclared) || 0;
+    $("bdd-ratio").textContent = pct(acc.coverageRatio);
+    $("bdd-stories").textContent = `${fullStories}/${storyCount}`;
+    $("bdd-declared").textContent = `${declared}/${totalSc}`;
+    $("bdd-missing").textContent = String(missingCount);
+    $("bddCards").innerHTML = [
+      card("故事全场景声明", `${fullStories}/${storyCount}`, "个故事", missingCount ? "warn" : "good"),
+      card("场景声明覆盖", pct(acc.coverageRatio), `${declared}/${totalSc}`),
+      card("缺声明场景", String(missingCount), "待补 acceptance.yaml", missingCount ? "warn" : "good"),
+      card("未完整覆盖故事", String(Math.max(0, storyCount - fullStories)), "个故事"),
+    ].join("");
+    const rows = [];
+    for (const p of (Array.isArray(r.products) ? r.products : [])) {
+      for (const s of (Array.isArray(p.index) ? p.index : [])) {
+        const cov = s && s.scenarioCoverage;
+        if (!cov || !Array.isArray(cov.missing) || cov.missing.length === 0) continue;
+        rows.push({ product: p.productId || p.name || "—", storyId: s.storyId || "—", title: s.title || "", missing: cov.missing, cov, s });
+      }
+    }
+    rows.sort((a, b) => b.missing.length - a.missing.length || String(a.product).localeCompare(String(b.product)) || String(a.storyId).localeCompare(String(b.storyId)));
+    if (!rows.length) {
+      $("bddTable").innerHTML = `<div class="empty">所有故事的全部场景均已在 acceptance.yaml 声明</div>`;
+    } else {
+      const top = rows.slice(0, 60);
+      const trs = top.map(({ product, storyId, title, missing, cov, s }) => {
+        const ev = s.scenarios || {};
+        return `<tr><td>${esc(product)}</td><td><b>${esc(storyId)}</b><div class="sub">${esc(title)}</div></td><td>${Number(cov.declared) || 0}/${Number(cov.total) || 0}</td><td>${ev.covered ?? 0}/${ev.total ?? 0}</td><td>${esc((missing || []).join("、"))}</td><td>${esc(s.verdict || "—")}</td></tr>`;
+      }).join("");
+      $("bddTable").innerHTML = `<div class="sub" style="margin-bottom:6px">按缺声明场景数排序，显示前 ${top.length} / ${rows.length} 个未完整覆盖故事</div><table class="bp-table"><thead><tr><th>产品/蓝图</th><th>故事</th><th>场景声明</th><th>证据覆盖</th><th>缺声明场景</th><th>判定</th></tr></thead><tbody>${trs}</tbody></table>`;
+    }
+    if (r.ok === false && r.error) {
+      errEl.textContent = "看板部分降级：" + String(r.error.reason || r.error.message || r.error);
+    } else {
+      errEl.textContent = "";
+    }
+  } catch (e) {
+    reset();
+    errEl.textContent = "读取 /api/tide/stories 失败：" + (e && e.message ? e.message : e);
+  }
+}
+async function refreshGoals() {
+  try {
+    const r = await fetch("api/goal/loops", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error + " " + (r.detail || ""));
+    const goals = Array.isArray(r.goals) ? r.goals : [];
+    const active = goals.filter((g) => g.status === "active").length;
+    const paused = goals.filter((g) => g.status === "paused").length;
+    const done = goals.filter((g) => g.status === "completed").length;
+    $("goal-total").textContent = goals.length;
+    $("goal-active").textContent = active;
+    $("goal-paused").textContent = paused;
+    $("goal-done").textContent = done;
+    $("goalCards").innerHTML = [
+      card("目标总数", goals.length, "个"),
+      card("活跃迭代中", active, "个", active ? "good" : ""),
+      card("暂停待决", paused, "个", paused ? "warn" : "good"),
+      card("已完成", done, "个", done ? "good" : ""),
+    ].join("");
+    const rows = goals.map((g) => {
+      const st = g.stats || {};
+      const open = g.openRound || null;
+      const ex = open && open.execution ? open.execution : {};
+      const statusCls = g.status === "paused" ? "warn" : g.status === "active" ? "good" : "";
+      const roundText = open
+        ? `r${open.roundNumber} · ${esc(open.status)} · ${esc(open.candidateId || "")}`
+        : "—";
+      const execBits = [];
+      if (ex.workTaskId) execBits.push("task " + ex.workTaskId);
+      if (ex.workState) execBits.push("work=" + ex.workState);
+      if (ex.localVerify && ex.localVerify.status) execBits.push("local=" + ex.localVerify.status);
+      if (ex.ciVerify && ex.ciVerify.status) execBits.push("ci=" + ex.ciVerify.status);
+      const execText = execBits.join(" · ") || "—";
+      const decision = g.decision && g.decision.reason ? esc(g.decision.reason) : "—";
+      const ag = g.artifactGate;
+      const artifactText = ag
+        ? `${ag.satisfied ?? 0}/${ag.declared ?? 0} 达标${ag.ok ? " ✓" : ""}${ag.waiting ? ` · 待评审/发布 ${ag.waiting}` : ""}${ag.actionable ? ` · 缺口 ${ag.actionable}` : ""}${ag.unchecked ? ` · 未检查 ${ag.unchecked}` : ""}`
+        : (g.declaredArtifacts ? `${g.declaredArtifacts} 声明（gate 不可用）` : "—");
+      return `<tr><td><b>${esc(g.goalId)}</b></td><td style="text-align:left">${esc(g.title || "")}</td><td class="${statusCls}">${esc(g.status)}</td><td style="text-align:left">${roundText}</td><td style="text-align:left;font-size:12px">${esc(execText)}</td><td>${esc(g.pauseReason || "—")}</td><td>${st.candidates ?? 0} 候选 / ${st.verifiedCandidates ?? 0} 已验证 / ${st.totalRounds ?? 0}/${st.maxRounds ?? "—"} rounds</td><td style="text-align:left;font-size:12px">${esc(artifactText)}</td><td>${decision}</td></tr>`;
+    }).join("");
+    $("goalTable").innerHTML = rows
+      ? `<table><thead><tr><th>目标</th><th>标题</th><th>状态</th><th>当前 round</th><th>执行元数据（work / 本地验证 / CI）</th><th>暂停原因</th><th>候选 / 轮次</th><th>产出物门禁</th><th>停机决策</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">还没有 Goal Loop 目标（<code>facet goal declare --file &lt;goal.json&gt;</code>）</div>`;
+    $("goalerr").textContent = "";
+  } catch (e) {
+    $("goalerr").textContent = "读取 /api/goal/loops 失败：" + (e && e.message ? e.message : e);
+  }
+}
+async function refreshNarratives() {
+  try {
+    const r = await fetch("api/work-narratives?limit=200", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error + " " + (r.message || ""));
+    const list = Array.isArray(r.narratives) ? r.narratives : [];
+    const f = r.facets || {};
+    const byKind = f.byKind || {};
+    $("nar-total").textContent = f.total ?? list.length;
+    $("nar-unread").textContent = f.unread ?? list.filter((n) => n.unreadCount > 0).length;
+    $("nar-goal").textContent = byKind.goal ?? 0;
+    $("nar-change").textContent = byKind.change ?? 0;
+    $("nar-work").textContent = byKind.work ?? 0;
+    $("nar-fleet").textContent = byKind.fleet_duty ?? 0;
+    $("narCards").innerHTML = [
+      card("叙事总数", f.total ?? list.length, "条"),
+      card("未读 delta", f.unread ?? 0, "条", (f.unread ?? 0) ? "warn" : "good"),
+      card("目标迭代", byKind.goal ?? 0, "条"),
+      card("活跃 / 受阻", list.filter((n) => n.status === "active").length + " / " + list.filter((n) => n.status === "blocked").length, "条"),
+    ].join("");
+    const rows = list.slice(0, 15).map((n) => {
+      const topic = n.topicUrl ? `<a href="${esc(n.topicUrl)}" target="_blank" rel="noopener">智语话题</a>` : "—";
+      return `<tr><td><b>${esc(n.narrativeId)}</b></td><td>${esc(n.kindLabel || n.kind)}</td><td>${esc(n.statusLabel || n.status)}</td><td style="text-align:left">${esc(n.title || "")}</td><td style="text-align:left;font-size:12px">${esc(n.summary || "")}</td><td>${n.unreadCount > 0 ? `<b>${n.unreadCount}</b>` : "0"}</td><td>${topic}</td></tr>`;
+    }).join("");
+    $("narTable").innerHTML = rows
+      ? `<table><thead><tr><th>叙事 ID</th><th>类型</th><th>状态</th><th>标题</th><th>当前概要</th><th>未读</th><th>长期话题</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">还没有叙事投影；运行 <code>facet narrative sync</code> 或打开 <a href="/work-narratives">叙事看板</a> 同步来源。</div>`;
+    $("narerr").textContent = "";
+  } catch (e) {
+    $("narerr").textContent = "读取 /api/work-narratives 失败：" + (e && e.message ? e.message : e);
+  }
+}
+const CM_FAMILY_LABEL = { continuity: "连续性与新鲜度", memory_knowledge: "记忆与知识", decisions: "决策与审批", standards: "标准与治理", self_iteration: "自迭代与交付", experience: "体验与噪声", guardrail: "护栏" };
+const CM_QUALITY_LABEL = { ok: "正常", partial: "代理/部分", missing: "缺失" };
+function fmtMetricValue(m, v = m && m.value) {
+  if (v === null || v === undefined || !Number.isFinite(Number(v))) return "—";
+  const n = Number(v);
+  const unit = (m && m.unit) || "";
+  if (unit === "ratio") return (n * 100).toFixed(1) + "%";
+  if (unit === "seconds") return n >= 3600 ? (n / 3600).toFixed(1) + " h" : n >= 60 ? (n / 60).toFixed(1) + " min" : n.toFixed(1) + " s";
+  if (unit === "hours") return n.toFixed(2) + " h";
+  if (unit === "minutes") return n.toFixed(2) + " min";
+  if (unit === "count") return String(Math.round(n));
+  if (unit === "usd") return "$" + n.toFixed(3);
+  return n.toFixed(2) + (unit ? " " + unit : "");
+}
+function fmtMetricDelta(m, delta) {
+  if (delta === null || delta === undefined || !Number.isFinite(Number(delta))) return "—";
+  const n = Number(delta);
+  const unit = (m && m.unit) || "";
+  const sign = n > 0 ? "+" : "";
+  if (unit === "ratio") return sign + (n * 100).toFixed(1) + "pp";
+  if (unit === "seconds") {
+    const abs = Math.abs(n);
+    if (abs >= 3600) return sign + (n / 3600).toFixed(2) + " h";
+    if (abs >= 60) return sign + (n / 60).toFixed(1) + " min";
+    return sign + n.toFixed(1) + " s";
+  }
+  if (unit === "hours") return sign + n.toFixed(2) + " h";
+  if (unit === "minutes") return sign + n.toFixed(2) + " min";
+  if (unit === "count") return sign + String(Math.round(n));
+  if (unit === "usd") return sign + "$" + n.toFixed(3);
+  return sign + n.toFixed(2) + (unit ? " " + unit : "");
+}
+function cmTag(text, cls) { return `<span class="cm-tag ${cls || ""}">${esc(text)}</span>`; }
+function cmSources(sc) {
+  if (!sc || typeof sc !== "object") return "—";
+  const parts = Object.entries(sc).filter(([, v]) => v !== null && v !== undefined).slice(0, 4).map(([k, v]) => `${k}:${typeof v === "number" && !Number.isInteger(v) ? v.toFixed(2) : v}`);
+  return parts.length ? esc(parts.join(" · ")) : "—";
+}
+function cmQuality(m) {
+  const q = (m && m.dataQuality) || {};
+  const st = ["ok", "partial", "missing"].includes(q.status) ? q.status : "missing";
+  const cls = st === "ok" ? "good" : st === "partial" ? "warn" : "bad";
+  const reason = q.reason ? " · " + q.reason : "";
+  return `<span title="${esc((q.note || "") + reason)}">${cmTag((CM_QUALITY_LABEL[st] || st) + reason, cls)}</span>`;
+}
+let cmCohortsAutoDone = false;
+let cmCohortList = [];
+function cmTenant() { return (($("cm-tenant") && $("cm-tenant").value) || "default").trim() || "default"; }
+function cmWindowLabelMs(label) {
+  const m = /^(\d+)(h|d)$/.exec(String(label || "").trim());
+  return m ? Number(m[1]) * (m[2] === "h" ? 3600000 : 86400000) : null;
+}
+function cmCohortWindowMs(c) {
+  const w = c && c.window ? c.window : {};
+  const ms = Number(w.sizeMs);
+  if (Number.isFinite(ms) && ms > 0) return ms;
+  const a = Number(w.start), b = Number(w.end);
+  return Number.isFinite(a) && Number.isFinite(b) && b > a ? b - a : null;
+}
+function cmCohortPairMode(a, b) {
+  const da = (a && a.dimensions) || {}, db = (b && b.dimensions) || {};
+  if (!da.tenantId || !db.tenantId || da.tenantId !== db.tenantId) return null;
+  if (Number(da.metricSchemaVersion) !== Number(db.metricSchemaVersion)) return null;
+  const wa = cmCohortWindowMs(a), wb = cmCohortWindowMs(b);
+  if (!wa || !wb || wa !== wb) return null;
+  if (da.profileId === db.profileId && da.profileVersion === db.profileVersion && da.generation !== db.generation) return "generation";
+  if (da.generation === db.generation && (da.profileId !== db.profileId || da.profileVersion !== db.profileVersion)) return "profile";
+  return null;
+}
+function cmFindCohort(key) { return cmCohortList.find((c) => c.cohortKey === key) || null; }
+function cmCohortTime(c) {
+  const end = Number(c && c.window && c.window.end);
+  return Number.isFinite(end) ? new Date(end).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+}
+function cmCohortLabel(c) {
+  const d = (c && c.dimensions) || {};
+  return `${d.generation || "?"} · ${d.profileId || "system-default"}@${d.profileVersion || "v1"} · ${(c && c.window && c.window.size) || "?"} · ${cmCohortTime(c)}`;
+}
+function cmPickCohortPair(list) {
+  const arr = Array.isArray(list) ? list : [];
+  const tenant = cmTenant();
+  const preferredMs = cmWindowLabelMs($("cm-window") && $("cm-window").value);
+  const cands = [];
+  for (let i = 0; i < arr.length; i += 1) {
+    for (let j = i + 1; j < arr.length; j += 1) {
+      const a = arr[i], b = arr[j];
+      if ((a.dimensions && a.dimensions.tenantId) !== tenant) continue;
+      const mode = cmCohortPairMode(a, b);
+      if (!mode) continue;
+      const aAt = Number(a.computedAt) || 0, bAt = Number(b.computedAt) || 0;
+      const older = aAt < bAt || (aAt === bAt && Number(a.window?.start) <= Number(b.window?.start)) ? a : b;
+      const newer = older === a ? b : a;
+      const size = cmCohortWindowMs(a);
+      let score = mode === "generation" ? 4 : 2;
+      if (preferredMs && size === preferredMs) score += 1;
+      cands.push({ left: older, right: newer, mode, score, newestAt: Math.max(aAt, bAt) });
+    }
+  }
+  cands.sort((x, y) => y.score - x.score || y.newestAt - x.newestAt || Number(y.right.window?.end || 0) - Number(x.right.window?.end || 0));
+  return cands[0] || null;
+}
+function cmProfileParts() {
+  const raw = ($("cm-profile") && $("cm-profile").value) || "system-default@v1";
+  const at = raw.lastIndexOf("@");
+  return at > 0 ? [raw.slice(0, at), raw.slice(at + 1)] : [raw, "v1"];
+}
+async function refreshCollabMetrics() {
+  const errEl = $("cmErr");
+  try {
+    const tenant = cmTenant();
+    const [profileId, profileVersion] = cmProfileParts();
+    const qs = new URLSearchParams({
+      tenant,
+      window: $("cm-window").value || "14d",
+      generation: ($("cm-generation").value || "g1").trim() || "g1",
+      profileId,
+      profileVersion,
+      harness: ($("cm-harness").value || "all").trim() || "all",
+      role: ($("cm-role").value || "all").trim() || "all",
+    });
+    const r = await fetch("api/collab-metrics?" + qs.toString(), { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error((r.error || "HTTP") + " " + (r.message || ""));
+    const metrics = Array.isArray(r.metrics) ? r.metrics : [];
+    if (!metrics.length) throw new Error("接口未返回任何指标快照");
+    const summary = r.summary || {};
+    const missing = metrics.filter((m) => m.value === null || m.value === undefined).length;
+    const present = metrics.length - missing;
+    $("cm-schema").textContent = "v" + (r.metricSchemaVersion ?? "—");
+    $("cm-catalog").textContent = "v" + (r.catalogVersion ?? "—");
+    $("cm-complete").textContent = r.complete ? "是" : "否";
+    $("cm-missing").textContent = missing;
+    const cohort = r.cohort || {};
+    $("cm-cohort").textContent = "cohort " + (r.cohortKey || "—") + " · 窗口 " + (r.window?.size || "—") + " · git " + (r.dimensions?.gitSha || "—") + " · 蓝图 v" + (r.dimensions?.blueprintVersion || "—") + " · " + (cohort.profileFallback ? "profile 回退默认" : "profile " + (r.dimensions?.profileId || "—") + "@" + (r.dimensions?.profileVersion || "—"));
+    const ns = metrics.find((m) => m.id === "north_star_continuation_success_rate") || null;
+    const guard = metrics.filter((m) => m.guardrail);
+    const breaches = Array.isArray(summary.guardrailBreaches) ? summary.guardrailBreaches : [];
+    $("cmCards").innerHTML = [
+      card("北极星接力成功率", ns && ns.value !== null ? fmtMetricValue(ns) : "—", ns && ns.value === null ? "等待访问日志" : ""),
+      card("护栏告警", breaches.length ? String(breaches.length) : "0", breaches.length ? "项触发" : "项", breaches.length ? "bad" : "good"),
+      card("有值指标", present + " / " + metrics.length, "项", present === metrics.length ? "good" : ""),
+      card("显式缺失", String(missing), "项", missing ? "warn" : "good"),
+    ].join("");
+    const fams = {};
+    for (const m of metrics) {
+      const fam = m.family || "unknown";
+      if (!fams[fam]) fams[fam] = { total: 0, present: 0, missing: [], families: [] };
+      fams[fam].total += 1;
+      if (m.value === null || m.value === undefined) fams[fam].missing.push(m.id);
+      else fams[fam].present += 1;
+    }
+    $("cmFamilies").innerHTML = Object.entries(fams).map(([fam, v]) => `<div class="cm-fam"><b>${esc(CM_FAMILY_LABEL[fam] || fam)}</b><div>${v.present}/${v.total} 有值 · 缺失 ${v.missing.length}</div><div class="muted">${esc(v.missing.slice(0, 2).join(" · ") || "全部有值")}</div></div>`).join("");
+    $("cmTable").innerHTML = `<table><thead><tr><th>指标</th><th>族</th><th>值</th><th>分子 / 分母</th><th>方向</th><th>数据口径 / 来源计数</th><th>质量</th><th>目录状态</th></tr></thead><tbody>` + metrics.map((m) => {
+      const dir = m.direction === "lower_is_better" ? "越低越好 ↓" : "越高越好 ↑";
+      const num = m.numeratorValue === null || m.numeratorValue === undefined ? "—" : m.numeratorValue;
+      const den = m.denominatorValue === null || m.denominatorValue === undefined ? "—" : m.denominatorValue;
+      const val = m.value === null || m.value === undefined ? `<span class="nullval">—</span>` : `<b>${esc(fmtMetricValue(m))}</b>`;
+      return `<tr><td><b>${esc(m.title || m.id)}</b><div class="muted" style="color:#7f8b9c;font-size:10px">${esc(m.id)}</div></td><td>${esc(CM_FAMILY_LABEL[m.family] || m.family || "—")}</td><td>${val}</td><td>${esc(String(num))} / ${esc(String(den))}</td><td>${esc(dir)}</td><td style="text-align:left;font-size:11px">${cmSources(m.sourceCounts)}<div style="color:#7f8b9c">${esc(m.window || "")}</div></td><td>${cmQuality(m)}</td><td>${cmTag(m.status || "—", m.status === "available" ? "good" : m.status === "partial" ? "warn" : "info")}</td></tr>`;
+    }).join("") + `</tbody></table>`;
+    if (errEl) errEl.textContent = "";
+    if (typeof refreshCollabCohorts === "function") await refreshCollabCohorts();
+  } catch (e) {
+    for (const id of ["cm-schema", "cm-catalog", "cm-complete", "cm-missing"]) { if ($(id)) $(id).textContent = "—"; }
+    $("cmCards").innerHTML = "";
+    $("cmFamilies").innerHTML = "";
+    $("cmTable").innerHTML = `<div class="empty">指标快照不可用</div>`;
+    $("cmErr").textContent = "读取 /api/collab-metrics 失败：" + (e && e.message ? e.message : e);
+  }
+}
+async function refreshCollabCohorts() {
+  try {
+    const tenant = cmTenant();
+    const r = await fetch("api/collab-metrics/cohorts?tenant=" + encodeURIComponent(tenant) + "&limit=60", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error((r.error || "HTTP") + " " + (r.message || ""));
+    const list = Array.isArray(r.cohorts) ? r.cohorts : [];
+    cmCohortList = list;
+    const opts = list.map((c) => {
+      const label = `${cmCohortLabel(c)} · ${String(c.cohortKey || "").slice(0, 10)}`;
+      return `<option value="${esc(c.cohortKey)}">${esc(label)}</option>`;
+    }).join("");
+    for (const id of ["cm-left", "cm-right"]) {
+      const el = $(id); const prev = el.value;
+      el.innerHTML = `<option value="">选择 cohort 快照</option>` + opts;
+      if (prev && list.some((c) => c.cohortKey === prev)) el.value = prev;
+    }
+    if (list.length >= 2 && !cmCohortsAutoDone) {
+      cmCohortsAutoDone = true;
+      const pair = cmPickCohortPair(list);
+      if (pair) {
+        $("cm-left").value = pair.left.cohortKey;
+        $("cm-right").value = pair.right.cohortKey;
+        $("cm-compare-mode").value = pair.mode;
+        await refreshCollabCompare();
+      } else {
+        $("cm-left").value = "";
+        $("cm-right").value = "";
+        $("cmCompareInfo").textContent = "暂无可比 cohort：需要同租户、同口径版本、同窗口大小的两代或两 profile 快照";
+        $("cmCompareCards").innerHTML = "";
+        $("cmCompareTable").innerHTML = "";
+        $("cm-reg-count").textContent = "—";
+      }
+    }
+  } catch (e) {
+    $("cmCompareErr").textContent = "读取 /api/collab-metrics/cohorts 失败：" + (e && e.message ? e.message : e);
+  }
+}
+async function refreshCollabCompare() {
+  const errEl = $("cmCompareErr");
+  try {
+    const tenant = cmTenant();
+    const left = $("cm-left").value;
+    const right = $("cm-right").value;
+    const mode = $("cm-compare-mode").value || "generation";
+    if (!left || !right) {
+      $("cmCompareErr").textContent = "请先加载快照并选择左右两个 cohort 再对比";
+      $("cmCompareCards").innerHTML = "";
+      $("cmCompareTable").innerHTML = "";
+      $("cm-reg-count").textContent = "—";
+      return;
+    }
+    const lc = cmFindCohort(left), rc = cmFindCohort(right);
+    if (lc && rc) {
+      const ld = lc.dimensions || {}, rd = rc.dimensions || {};
+      let mismatch = null;
+      if (!cmCohortPairMode(lc, rc)) mismatch = "两边需同租户、同口径版本、同窗口大小";
+      else if (mode === "generation" && (ld.profileId !== rd.profileId || ld.profileVersion !== rd.profileVersion)) mismatch = "generation 对比需要同 profileId/profileVersion";
+      else if (mode === "generation" && ld.generation === rd.generation) mismatch = "generation 对比需要两个不同世代";
+      else if (mode === "profile" && ld.generation !== rd.generation) mismatch = "profile 对比需要同 generation";
+      else if (mode === "profile" && ld.profileId === rd.profileId && ld.profileVersion === rd.profileVersion) mismatch = "profile 对比需要两个不同 profile";
+      if (mismatch) {
+        errEl.textContent = "不可对比：" + mismatch;
+        $("cmCompareInfo").textContent = "";
+        $("cmCompareCards").innerHTML = "";
+        $("cmCompareTable").innerHTML = "";
+        $("cm-reg-count").textContent = "—";
+        return;
+      }
+    }
+    const qs = new URLSearchParams({ tenant, mode, left, right });
+    const r = await fetch("api/collab-metrics/compare?" + qs.toString(), { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error((r.error || "HTTP") + " " + (r.message || ""));
+    const metrics = Array.isArray(r.metrics) ? r.metrics : [];
+    const summary = r.summary || {};
+    $("cm-reg-count").textContent = String(summary.regressed ?? 0);
+    $("cmCompareCards").innerHTML = [
+      card("对比结论", summary.hasRegression ? "发现回退" : "无回退", "", summary.hasRegression ? "bad" : "good"),
+      card("回退指标", String(summary.regressed ?? 0), "项", (summary.regressed ?? 0) ? "bad" : "good"),
+      card("改善指标", String(summary.improved ?? 0), "项"),
+      card("小样本/无判定", String(summary.noVerdict ?? 0), "项", (summary.noVerdict ?? 0) ? "warn" : ""),
+    ].join("");
+    if (r.schemaMismatch) {
+      $("cmCompareErr").textContent = "口径不同：" + (r.schemaMismatchNote || "左右快照 metricSchemaVersion 不一致，delta 仅供参考");
+    } else {
+      $("cmCompareErr").textContent = "";
+    }
+    if (lc && rc) {
+      $("cmCompareInfo").textContent = `当前对比：${cmCohortLabel(lc)} → ${cmCohortLabel(rc)} · mode=${mode} · 对比 ID ${r.comparisonId || "—"}`;
+    }
+    const rows = metrics.map((m) => {
+      const trendCls = m.regressed ? "bad" : m.trend === "improved" ? "good" : m.trend === "worsened" ? "warn" : "";
+      const verdict = m.regressed
+        ? cmTag("回退 · " + (m.regressionRules || []).join(","), "bad")
+        : m.verdict === "no_verdict_small_sample"
+          ? cmTag("小样本/仅趋势", "warn")
+          : cmTag("正常", "good");
+      return `<tr><td><b>${esc(m.title || m.id)}</b><div style="color:#7f8b9c;font-size:10px">${esc(m.id)}</div></td><td>${m.left === null || m.left === undefined ? "—" : esc(fmtMetricValue(m, m.left))}</td><td>${m.right === null || m.right === undefined ? "—" : esc(fmtMetricValue(m, m.right))}</td><td class="${trendCls}">${esc(fmtMetricDelta(m, m.delta))}</td><td class="${trendCls}">${esc(m.trend || "—")}</td><td>${verdict}</td><td>${esc(m.sampleSize ?? "—")}${m.smallSample ? " · 小样本" : ""}</td></tr>`;
+    }).join("");
+    $("cmCompareTable").innerHTML = rows
+      ? `<table><thead><tr><th>指标</th><th>基线（左）</th><th>候选（右）</th><th>delta</th><th>趋势</th><th>判定</th><th>样本</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">对比未返回指标</div>`;
+  } catch (e) {
+    $("cm-reg-count").textContent = "—";
+    $("cmCompareCards").innerHTML = "";
+    $("cmCompareTable").innerHTML = "";
+    $("cmCompareErr").textContent = "读取 /api/collab-metrics/compare 失败：" + (e && e.message ? e.message : e);
+  }
+}
+
+async function refreshCollabTrend() {
+  const info = $("cmTrendInfo");
+  try {
+    if (info) info.textContent = "连续窗口检查中…";
+    const tenant = cmTenant();
+    const [profileId, profileVersion] = cmProfileParts();
+    const qs = new URLSearchParams({
+      tenant,
+      window: $("cm-window").value || "14d",
+      buckets: "3",
+      generation: ($("cm-generation").value || "g1").trim() || "g1",
+      profileId,
+      profileVersion,
+      harness: ($("cm-harness").value || "all").trim() || "all",
+      role: ($("cm-role").value || "all").trim() || "all",
+    });
+    const r = await fetch("api/collab-metrics/trend?" + qs.toString(), { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error((r.error || "HTTP") + " " + (r.message || ""));
+    const t = r.trend || {};
+    const verdictLabel = { regression: "判定回退", needs_confirmation: "单窗下降，待下一窗口确认", ok: "正常", no_verdict_small_sample: "小样本/无判定" }[t.latestVerdict] || t.latestVerdict || "—";
+    const anyNsSample = (r.buckets || []).some((b) => b && b.northStar && b.northStar.value !== null && b.northStar.value !== undefined);
+    const verdictText = !anyNsSample && t.latestVerdict === "ok" ? "正常（北极星窗口无样本）" : verdictLabel;
+    const pts = (r.buckets || []).map((b) => {
+      const v = b.northStar && b.northStar.value;
+      return v === null || v === undefined ? "—" : (Number(v) * 100).toFixed(1) + "%（n=" + (b.northStar.denominatorValue ?? "—") + "）";
+    }).join(" → ");
+    if (info) info.textContent = `连续 ${r.window ? r.window.buckets : 3}×${r.window ? r.window.label : "?"}：${verdictText} · 连续两窗北极星回退=${t.consecutiveNorthStarDrop ? "是" : "否"} · 待确认=${t.pendingConfirmation ? "是" : "否"} · 北极星 ${pts || "—"}`;
+    return r;
+  } catch (e) {
+    if (info) info.textContent = "读取 /api/collab-metrics/trend 失败：" + (e && e.message ? e.message : e);
+    return null;
+  }
+}
+async function refreshHarnessLayer() {
+  const errEl = $("harnesserr");
+  const pillIds = ["hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-memory-candidates", "hl-memory-maintenance", "hl-memory-reviews", "hl-memory-review-queue", "hl-memory-review-batches", "hl-memory-transfer", "hl-memory-conflicts", "hl-memory-lineage", "hl-hygiene", "hl-recall", "hl-interactions", "hl-runtime-assemblies", "hl-runtime-executions", "hl-runtime-checkpoints"];
+  const reset = () => {
+    for (const id of pillIds) { const el = $(id); if (el) el.textContent = "—"; }
+    for (const id of ["harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessMemoryCandidateTable", "harnessMemoryMaintenanceTable", "harnessMemoryReviewQueueTable", "harnessMemoryReviewBatchTable", "harnessMemoryTransferTable", "harnessMemoryConflictTable", "harnessMemoryLineageTable", "harnessMemoryReviewTable", "harnessInteractionsTable", "harnessRuntimeTable", "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable"]) {
+      const el = $(id); if (el) el.innerHTML = "";
+    }
+  };
+  try {
+    const harnessQuery = new URLSearchParams(location.search);
+    const harnessProject = harnessQuery.get("projectId") || harnessQuery.get("project") || "";
+    const harnessOverviewUrl = harnessProject ? `api/harness/overview?projectId=${encodeURIComponent(harnessProject)}` : "api/harness/overview";
+    const r = await fetch(harnessOverviewUrl, { cache: "no-store" }).then((x) => x.json());
+    if (!r || r.ok !== true) throw new Error((r && r.error ? r.error : "HTTP") + " " + (r && (r.detail || r.message) || ""));
+    const cb = r.contractBoard || {};
+    const cap = r.capabilities || {};
+    const mem = r.memory || {};
+    const health = mem.health || {};
+    const board = mem.board || {};
+    const recall = mem.recall || {};
+    const inter = r.interactions || {};
+    const runtime = r.runtimeAssemblies || {};
+    const runtimeExec = r.runtimeExecutions || {};
+    const runtimeCkpt = r.runtimeCheckpoints || {};
+    const runtimeLease = r.runtimeLeases || {};
+    const capCand = r.capabilityCandidates || {};
+    const capCandAudit = capCand.audit || {};
+    const memCand = mem.candidates || {};
+    const memCandAudit = memCand.audit || {};
+    const memMaint = mem.maintenance || {};
+    const memMaintPlan = memMaint.plan || {};
+    const memMaintSummary = memMaintPlan.summary || {};
+    const memMaintActions = Array.isArray(memMaintPlan.actions) ? memMaintPlan.actions : [];
+    const maintLast = memMaint.lastRun ? `${memMaint.lastRun.dryRun ? "dry-run" : "apply"} @ ${memMaint.lastRun.createdAt ? new Date(Number(memMaint.lastRun.createdAt)).toLocaleString() : "—"}` : "—";
+    const memReviews = mem.reviews || {};
+    const memReviewRows = Array.isArray(memReviews.recent) ? memReviews.recent : [];
+    const memReviewPinned = Number(memReviews.pinned ?? 0);
+    const memReviewTotal = Number(memReviews.total ?? memReviewRows.length);
+    const memReviewLast = memReviews.lastReview ? `${memReviews.lastReview.decision || "—"} · ${esc(memReviews.lastReview.note || "—")}` : "—";
+    const memReviewQueue = mem.reviewQueue || {};
+    const memReviewQueueSummary = memReviewQueue.summary || {};
+    const memReviewQueueItems = Array.isArray(memReviewQueue.items) ? memReviewQueue.items : [];
+    const memReviewQueueHigh = Number(memReviewQueueSummary.highPriority ?? 0);
+    const memReviewQueueTotal = Number(memReviewQueueSummary.total ?? memReviewQueueItems.length);
+    const memReviewQueuePinned = Number(memReviewQueueSummary.pinned ?? 0);
+    const memReviewBatch = mem.reviewBatches || {};
+    const memReviewBatchRows = Array.isArray(memReviewBatch.recent) ? memReviewBatch.recent : [];
+    const memReviewBatchLast = memReviewBatch.lastBatch || null;
+    const memReviewBatchSummary = memReviewBatchLast ? `${memReviewBatchLast.apply ? "apply" : "dry-run"} · ${memReviewBatchLast.summary?.planned ?? 0}/${memReviewBatchLast.summary?.applied ?? 0}${memReviewBatchLast.actor ? " · " + esc(memReviewBatchLast.actor) : ""}` : "—";
+    const memTransfer = mem.transfer || {};
+    const memTransferRows = Array.isArray(memTransfer.recent) ? memTransfer.recent : [];
+    const memTransferLast = memTransfer.lastRun || null;
+    const memTransferSummary = memTransferLast ? `${memTransferLast.apply ? "apply" : "dry-run"} · ${memTransferLast.summary?.planned ?? 0}/${memTransferLast.summary?.applied ?? 0}${memTransferLast.actor ? " · " + esc(memTransferLast.actor) : ""}` : "—";
+    const memConflict = mem.conflicts || {};
+    const memConflictRows = Array.isArray(memConflict.recent) ? memConflict.recent : [];
+    const memConflictSummary = memConflict.summary || {};
+    const memConflictOpen = Number(memConflict.open ?? memConflictSummary.open ?? 0);
+    const memConflictResolved = Number(memConflictSummary.resolved ?? 0);
+    const memConflictTotal = Number(memConflict.total ?? memConflictRows.length);
+    const memLineage = mem.lineage || {};
+    const memLineageAvailable = memLineage.available === true && Boolean(memLineage.summary);
+    const memLineageSummary = memLineage.summary || {};
+    const memLineageRows = Array.isArray(memLineage.recent) ? memLineage.recent : [];
+    const memLineageTotal = Number(memLineage.total ?? memLineageSummary.chains ?? 0);
+    const memLineageAnomalies = Number(memLineageSummary.anomalies ?? 0);
+    const memLineageCross = Number(memLineageSummary.crossHarnessChains ?? 0);
+    const memLineageTransferred = Number(memLineageSummary.transferredEntries ?? 0);
+    const memLineageConflictChains = Number(memLineageSummary.conflictChains ?? 0);
+    const memLineageMaxHops = Number(memLineageSummary.maxHops ?? 0);
+    $("hl-contract-stories").textContent = cb.available === false ? "—" : String(cb.contractStories ?? "—");
+    $("hl-open-failures").textContent = cb.available === false ? "—" : String(cb.openGateFailures ?? "—");
+    $("hl-ready-caps").textContent = String(cap.ready ?? "—");
+    $("hl-capability-candidates").textContent = String(capCand.proposed ?? "—") + "/" + String(capCand.total ?? "—");
+    $("hl-memory-candidates").textContent = String(memCand.pending ?? "—") + "/" + String(memCand.total ?? "—");
+    $("hl-memory-maintenance").textContent = String(memMaintSummary.expire ?? "—") + "/" + String(memMaintSummary.review ?? "—");
+    $("hl-memory-reviews").textContent = String(memReviews.pinned ?? "—") + "/" + String(memReviews.total ?? "—");
+    $("hl-memory-review-queue").textContent = String(memReviewQueueHigh) + "/" + String(memReviewQueueTotal);
+    $("hl-memory-review-batches").textContent = String(memReviewBatchRows.length) + "/" + String(memReviewBatch.total ?? memReviewBatchRows.length);
+    $("hl-memory-transfer").textContent = String(memTransferRows.length) + "/" + String(memTransfer.total ?? memTransferRows.length);
+    $("hl-memory-conflicts").textContent = String(memConflictOpen) + "/" + String(memConflictTotal);
+    $("hl-memory-lineage").textContent = memLineageAvailable ? (String(memLineageTotal) + " 链" + (memLineageAnomalies ? " · " + String(memLineageAnomalies) + " 异常" : "")) : "—";
+    $("hl-hygiene").textContent = board.available === false ? "—" : pct(board.hygieneScore);
+    $("hl-recall").textContent = recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致");
+    $("hl-interactions").textContent = String(inter.open ?? "—");
+    $("hl-runtime-assemblies").textContent = String(runtime.total ?? "—");
+    $("hl-runtime-executions").textContent = String(runtimeExec.total ?? "—");
+    $("hl-runtime-checkpoints").textContent = String(runtimeCkpt.total ?? "—");
+    $("harnessCards").innerHTML = [
+      card("契约故事", cb.available === false ? "—" : String(cb.contractStories ?? "—"), "契约能力 " + (cb.requiredCapabilitiesDistinct ?? "—") + " 项", cb.gateOk ? "good" : "bad"),
+      card("open 契约失败", cb.available === false ? "—" : String(cb.openGateFailures ?? "—"), "change", cb.gateOk ? "good" : "bad"),
+      card("能力账本", String(cap.ready ?? "—") + "/" + String(cap.total ?? "—"), "ready/total", cap.deprecated ? "warn" : ""),
+      card("能力复用", pct(cap.reuseRate), String(cap.reuseEvents ?? "—") + " 次事件"),
+      card("能力候选（待评审）", String(capCand.proposed ?? "—") + " / " + String(capCand.total ?? "—"), "已晋升 " + String(capCand.promoted ?? "—") + " · 建议复用 " + String((capCand.byRecommendation || {}).reuse ?? "—") + " · 建议采纳 " + String((capCand.byRecommendation || {}).adopt ?? "—"), capCand.proposed ? "warn" : (capCand.total ? "good" : "")),
+      card("记忆候选（待评审）", String(memCand.pending ?? "—") + " / " + String(memCand.total ?? "—"), "已接受 " + String(memCand.accepted ?? "—") + " · 复用回执 " + String(memCandAudit.usageReceipts?.total ?? "—") + " · 复用条目 " + String(memCandAudit.entries?.reused ?? "—"), memCand.pending ? "warn" : (memCand.total ? "good" : "")),
+      card("记忆维护", String(memMaintSummary.expire ?? "—") + " / " + String(memMaintSummary.review ?? "—"), "active " + String(memMaintSummary.active ?? "—") + " · 近期 " + maintLast, memMaintSummary.expire ? "warn" : (memMaintSummary.review ? "warn" : "good")),
+      card("记忆评审/固定", String(memReviewPinned) + " / " + String(memReviewTotal), "pinned / reviews · 最近 " + memReviewLast, memReviewLast !== "—" ? "good" : ""),
+      card("记忆评审队列", String(memReviewQueueHigh) + " / " + String(memReviewQueueTotal), "高优先 / 待评审 · 固定 " + memReviewQueuePinned + " · 建议 expire " + String((memReviewQueueSummary.byRecommendedDecision || {}).expire ?? 0), memReviewQueueHigh ? "warn" : (memReviewQueueTotal ? "" : "good")),
+      card("记忆评审批量", String(memReviewBatchRows.length), "最近运行 " + memReviewBatchSummary + " · 已记录 " + String(memReviewBatch.total ?? memReviewBatchRows.length), memReviewBatchLast ? (memReviewBatchLast.apply ? "good" : "warn") : ""),
+      card("记忆传递", String(memTransferRows.length), "最近运行 " + memTransferSummary + " · 已记录 " + String(memTransfer.total ?? memTransferRows.length), memTransferLast ? (memTransferLast.apply ? "good" : "warn") : ""),
+      card("记忆冲突", String(memConflictOpen) + " / " + String(memConflictTotal), "open / 全部 · 已解决 " + String(memConflictResolved) + " · 来源 harness " + String(Object.keys(memConflictSummary.bySourceHarness || {}).length) + " 个", memConflictOpen ? "warn" : (memConflictTotal ? "good" : "")),
+      card("记忆血缘", memLineageAvailable ? String(memLineageTotal) : "—", "链 · 跨 harness " + (memLineageAvailable ? String(memLineageCross) : "—") + " · 传递条目 " + (memLineageAvailable ? String(memLineageTransferred) : "—") + " · 异常 " + (memLineageAvailable ? String(memLineageAnomalies) : "—"), !memLineageAvailable ? "warn" : (memLineageAnomalies ? "bad" : (memLineageTotal ? "good" : ""))),
+      card("记忆卫生", board.available === false ? "—" : pct(board.hygieneScore), "active " + (board.active ?? "—"), board.available === false ? "warn" : ""),
+      card("写回回执覆盖", board.available === false ? "—" : pct(board.candidateReceiptCoverage), String(board.candidates ?? "—") + " 候选 / " + String(board.receipts ?? "—") + " 回执"),
+      card("跨 harness 一致", recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致"), String(recall.checked ?? "—") + " harness", recall.consistent ? "good" : "warn"),
+      card("待处理交互", String(inter.open ?? "—"), "open / " + String(inter.total ?? "—") + " total", inter.open ? "warn" : ""),
+      card("运行装配（沙箱）", String(runtime.total ?? "—"), "capability+memory 持久层 → 运行时", runtime.total ? "good" : ""),
+      card("运行执行记录", String(runtimeExec.total ?? "—"), "按 attempt 记录 · 活跃租约 " + String(runtimeLease.active ?? 0), runtimeExec.total ? "good" : ""),
+      card("恢复检查点", String(runtimeCkpt.total ?? "—"), "原生恢复降级时的持久兜底", runtimeCkpt.total ? "good" : ""),
+    ].join("");
+    // Contract audit: declared stories + open failures.
+    const scs = Array.isArray(r.contract?.storyContracts) ? r.contract.storyContracts : [];
+    const fails = Array.isArray(r.contract?.openFailures) ? r.contract.openFailures : [];
+    if (cb.available === false) {
+      $("harnessContractTable").innerHTML = `<div class="empty">契约审计不可用：${esc(cb.reason || "unknown")}</div>`;
+    } else if (!scs.length && !fails.length) {
+      $("harnessContractTable").innerHTML = `<div class="empty">暂无声明 harness_contract 的蓝图故事</div>`;
+    } else {
+      const srows = scs.map((x) => `<tr><td>${esc(x.blueprintId || "—")}</td><td><b>${esc(x.storyId || "—")}</b></td><td>${esc((x.requiredCapabilities || []).join("、") || "—")}</td><td>${esc((x.legacyTouchpoints || []).join("、") || "—")}</td><td>${esc(String((x.invariants || []).length))}</td></tr>`).join("");
+      const frows = fails.map((f) => `<tr><td><b>${esc(f.changeId || "—")}</b></td><td>${esc((f.errors || []).map((e) => e.code || e.message || "?").join("、"))}</td></tr>`).join("");
+      $("harnessContractTable").innerHTML =
+        `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>蓝图</th><th>故事</th><th>required capabilities</th><th>legacy touchpoints</th><th>不变量</th></tr></thead><tbody>${srows || `<tr><td colspan="5">—</td></tr>`}</tbody></table></div>` +
+        (fails.length ? `<div class="bp-wrap" style="margin-top:8px"><table class="bp-table"><thead><tr><th>open change 契约失败</th><th>错误码</th></tr></thead><tbody>${frows}</tbody></table></div>` : "");
+    }
+    // Capability ledger.
+    const caps = Array.isArray(cap.capabilities) ? cap.capabilities.slice().sort((a, b) => (Number(b.reuseCount) || 0) - (Number(a.reuseCount) || 0) || String(a.id).localeCompare(String(b.id))) : [];
+    if (!caps.length) {
+      $("harnessCapsTable").innerHTML = `<div class="empty">能力账本暂无条目</div>`;
+    } else {
+      const top = caps.slice(0, 16);
+      $("harnessCapsTable").innerHTML = `<div class="sub" style="margin-top:10px">可复用能力账本（按复用次数排序，显示 ${top.length}/${caps.length}）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>能力</th><th>名称</th><th>种类</th><th>状态</th><th>复用次数</th></tr></thead><tbody>${top.map((c) => `<tr><td><b>${esc(c.id)}</b></td><td>${esc(c.name || "")}</td><td>${esc(c.kind || "—")}</td><td>${esc(c.status || "—")}</td><td>${Number(c.reuseCount) || 0}</td></tr>`).join("")}</tbody></table></div>`;
+    }
+    // Capability candidates: AI proposes with evidence, reuse-first, explicit promotion only.
+    const candRows = Array.isArray(capCand.recent) ? capCand.recent : [];
+    if (!candRows.length) {
+      $("harnessCapCandidateTable").innerHTML = `<div class="sub" style="margin-top:10px">能力候选（0 条 · runtime 成功回合自动沉淀 unbound/proposal 候选；使用 <code>facet spec capability propose/promote/reject</code>）</div>`;
+    } else {
+      const crows = candRows.slice(0, 12).map((c) => {
+        const matches = Array.isArray(c.ledgerMatches) ? c.ledgerMatches : (Array.isArray(c.ledger_matches) ? c.ledger_matches : []);
+        const evidence = Array.isArray(c.evidenceRefs) ? c.evidenceRefs : (Array.isArray(c.evidence_refs) ? c.evidence_refs : []);
+        const recTone = c.recommendation === "reuse" ? "good" : (c.recommendation === "merge" ? "warn" : "");
+        const statusTone = c.status === "promoted" ? "good" : (c.status === "rejected" ? "warn" : "");
+        const rejected = c.rejectionReason ? ` · ${esc(c.rejectionReason)}` : "";
+        const promoted = c.promotedCapabilityId ? `<br><small>→ ${esc(c.promotedCapabilityId)}</small>` : "";
+        const topMatch = matches.length ? `${esc(matches[0].id || "—")}${matches[0].score != null ? ` (${matches[0].score})` : ""}` : "—";
+        return `<tr><td><b>${esc(c.candidateId || "—")}</b><br><small>${esc(c.suggestedCapabilityId || "")}</small></td><td>${esc(c.kind || "—")} · ${esc(c.name || "—")}<br><small>${esc(c.sourceKind || c.source_kind || "manual")}${c.sourceRef || c.source_ref ? " · " + esc(c.sourceRef || c.source_ref) : ""}</small></td><td class="${recTone}">${esc(c.recommendation || "—")}<br><small>匹配 ${topMatch} · ${matches.length} 项</small></td><td>${evidence.length} 条<br><small>${esc(evidence.slice(0, 2).join("、") || "—")}</small></td><td class="${statusTone}">${esc(c.status || "—")}${promoted}${rejected}</td><td>${esc(c.updatedAt ? new Date(Number(c.updatedAt)).toLocaleString() : "—")}</td></tr>`;
+      }).join("");
+      $("harnessCapCandidateTable").innerHTML = `<div class="sub" style="margin-top:10px">能力候选（proposed ${capCandAudit.proposed ?? capCand.proposed ?? "—"} · promoted ${capCandAudit.promoted ?? capCand.promoted ?? "—"} · rejected ${capCandAudit.rejected ?? capCand.rejected ?? "—"}；自动沉淀只落到 proposed，晋升 ready 需 contract/tests/sourceRefs）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>候选</th><th>种类 / 名称 / 来源</th><th>复用推荐</th><th>证据</th><th>状态</th><th>更新时间</th></tr></thead><tbody>${crows}</tbody></table></div>`;
+    }
+    // Memory health + cross-harness recall.
+    const memRows = [];
+    if (health.schema) {
+      memRows.push(`<tr><td>记忆条目</td><td>${health.active ?? "—"} active · ${health.totalEntries ?? "—"} total</td><td>superseded ${health.superseded ?? "—"} · expired ${health.expired ?? "—"}</td><td>${health.staleRate == null ? "—" : "stale " + pct(health.staleRate)}</td><td>${health.duplicateRate == null ? "—" : "dup " + pct(health.duplicateRate)}</td><td>${health.uncitedRate == null ? "—" : "uncited " + pct(health.uncitedRate)}</td></tr>`);
+      memRows.push(`<tr><td>复用 / 写回</td><td>复用率 ${pct(health.reuse?.reuseRate)}</td><td>used ${health.reuse?.usedCount ?? "—"} · success ${health.reuse?.successCount ?? "—"} · contradicted ${health.reuse?.contradictedCount ?? "—"}</td><td colspan="3">候选回执覆盖 ${pct(health.writeback?.candidateReceiptCoverage)}（候选 ${health.writeback?.candidates ?? "—"} / 回执 ${health.writeback?.receipts ?? "—"} / 待决 ${health.writeback?.pending ?? "—"}）</td></tr>`);
+    }
+    const harnesses = Array.isArray(recall.harnesses) ? recall.harnesses : [];
+    const recallRows = harnesses.map((h) => `<tr><td>${esc(h.harness)}</td><td>liveMcp=${h.liveMcp ? "是" : "否"} · prompt=${h.promptInjection ? "是" : "否"}</td><td>${esc(h.reason || "—")}</td><td>${Number(h.memoryIds?.length || 0)} 条</td><td>${esc(h.version || "—")}</td><td class="${h.matchesBaseline ? "good" : "warn"}">${h.matchesBaseline ? "一致" : "不一致"}</td></tr>`).join("");
+    $("harnessMemoryTable").innerHTML = memRows.length || recallRows
+      ? `<div class="sub" style="margin-top:10px">记忆卫生与跨 harness 同源召回（地址 ${esc(r.tenantId || "—")}/${esc(r.projectId || "—")}/${esc(r.scope || "—")}）</div>` +
+        (memRows.length ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>维度</th><th>规模</th><th>状态</th><th>陈旧</th><th>重复</th><th>证据</th></tr></thead><tbody>${memRows.join("")}</tbody></table></div>` : "") +
+        (recallRows ? `<div class="bp-wrap" style="margin-top:8px"><table class="bp-table"><thead><tr><th>harness</th><th>传输</th><th>原因</th><th>召回记忆</th><th>记忆版本</th><th>同源一致</th></tr></thead><tbody>${recallRows}</tbody></table></div>` : "") +
+        (recall.available === false ? `<div class="empty">跨 harness 召回不可用：${esc(recall.reason || "unknown")}</div>` : "")
+      : `<div class="empty">暂无记忆健康或跨 harness 召回数据</div>`;
+    // Memory candidates: runtime auto-proposed PENDING memories with reuse-first plan; explicit accept only.
+    const memCandRows = Array.isArray(memCand.recent) ? memCand.recent : [];
+    if (!memCandRows.length) {
+      $("harnessMemoryCandidateTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆候选（0 条 · 成功回合自动沉淀 result.memoryProposals 为 pending，显式 accept 后才写 active；使用 <code>facet spec memory accept/reject</code>）</div>`;
+    } else {
+      const mcrows = memCandRows.slice(0, 12).map((c) => {
+        const evidence = Array.isArray(c.evidenceRefs) ? c.evidenceRefs : (Array.isArray(c.evidence_refs) ? c.evidence_refs : []);
+        const matches = Array.isArray(c.matches) ? c.matches : [];
+        const recTone = c.recommendation === "reuse" ? "good" : (["supersede", "merge", "rejected"].includes(c.recommendation) ? "warn" : "");
+        const statusTone = c.status === "accepted" ? "good" : (c.status === "rejected" ? "warn" : "");
+        const decided = c.decidedBy ? ` · ${esc(c.decidedBy)}` : "";
+        const reason = c.reason ? `<br><small>${esc(c.reason)}</small>` : "";
+        return `<tr><td><b>${esc(c.subject || "—")}</b><br><small>${esc(c.candidateId || "")}</small></td><td>${esc(c.kind || "—")} · ${esc(c.title || "—")}<br><small>${esc(c.source?.harness || c.sourceHarness || "—")} · ${esc(c.scope || "—")}</small></td><td class="${recTone}">${esc(c.recommendation || "—")}<br><small>匹配 ${matches.length} 项</small></td><td>${evidence.length} 条<br><small>${esc(evidence.slice(0, 2).join("、") || "—")}</small></td><td class="${statusTone}">${esc(c.status || "—")}${decided}${reason}</td><td>${esc(c.updatedAt ? new Date(Number(c.updatedAt)).toLocaleString() : "—")}</td></tr>`;
+      }).join("");
+      $("harnessMemoryCandidateTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆自主沉淀（pending ${memCandAudit.pending ?? memCand.pending ?? "—"} · accepted ${memCandAudit.accepted ?? memCand.accepted ?? "—"} · rejected ${memCandAudit.rejected ?? memCand.rejected ?? "—"} · 复用回执 ${memCandAudit.usageReceipts?.total ?? "—"} · 条目复用率 ${pct(memCandAudit.entries?.reuseRate)}；自动沉淀仅落 pending，accept 后才写 active 并生成 receipt）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>候选</th><th>种类 / 标题 / 来源</th><th>复用推荐</th><th>证据</th><th>状态</th><th>更新时间</th></tr></thead><tbody>${mcrows}</tbody></table></div>`;
+    }
+    // Memory maintenance: dry-run plan by default; explicit apply expires entries with audit runs.
+    const mmRows = memMaintActions.slice(0, 12).map((a) => {
+      const action = a.action === "expire" ? "expire" : "review";
+      const tone = action === "expire" ? "bad" : "warn";
+      const pinTag = a.pinned ? " · pinned" : "";
+      return `<tr><td><b>${esc(a.subject || "—")}</b><br><small>${esc(a.entryId || "")}</small></td><td>${esc(a.kind || "—")} · ${esc(a.title || "—")}<br><small>${esc(a.scope || "—")}</small></td><td class="${tone}">${esc(a.action || "—")}${pinTag}<br><small>${esc(a.reason || "—")}</small></td><td>used ${Number(a.usedCount || 0)} · success ${Number(a.successCount || 0)} · contradicted ${Number(a.contradictedCount || 0)}</td><td>age ${esc(a.ageDays ?? "—")}d · idle ${esc(a.idleDays ?? "—")}d</td></tr>`;
+    }).join("");
+    $("harnessMemoryMaintenanceTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆自主维护（扫描 ${memMaintSummary.scanned ?? "—"} · active ${memMaintSummary.active ?? "—"} · pinned ${memMaintSummary.pinned ?? "—"} · expire ${memMaintSummary.expire ?? "—"} · review ${memMaintSummary.review ?? "—"} · keep ${memMaintSummary.keep ?? "—"} · 已有 expired ${memMaintSummary.expired ?? "—"}；默认 dry-run，显式 apply 才过期；pinned 条目不自动过期，矛盾仍进入 pinned_contradicted review；最近运行 ${esc(maintLast)}）</div>` +
+      (mmRows
+        ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>条目</th><th>种类 / 标题 / 范围</th><th>维护动作 / 原因</th><th>复用反馈</th><th>年龄 / 空闲</th></tr></thead><tbody>${mmRows}</tbody></table></div>`
+        : `<div class="empty">暂无需要维护的记忆（矛盾主导或长期未复用者会进入 expire；低置信/陈旧/未验证矛盾进入 review）</div>`);
+    // Review queue: unresolved maintenance actions ranked with recommendations.
+    const mqRows = memReviewQueueItems.slice(0, 12).map((q) => {
+      const pTone = q.priority === "high" ? "bad" : (q.priority === "normal" ? "warn" : "");
+      const rTone = q.recommendedDecision === "expire" ? "bad" : (q.recommendedDecision === "pin" ? "good" : "");
+      const last = q.lastReviewDecision ? `${esc(q.lastReviewDecision)} · ${esc(q.lastReviewActor || "—")}` : "—";
+      return `<tr><td><b>${esc(q.entryId || "—")}</b><br><small>${esc(q.queueId || "")}</small></td><td>${esc(q.title || q.subject || "—")}<br><small>${esc(q.scope || "—")}</small></td><td>${esc(q.action || "—")}<br><small>${esc(q.reason || "—")}</small></td><td class="${pTone}">${esc(q.priority || "—")}<br><small class="${rTone}">→ ${esc(q.recommendedDecision || "—")} · ${esc(q.recommendationWhy || "")}</small></td><td>${q.pinned ? "pinned · " : ""}used ${Number(q.usedCount || 0)} · success ${Number(q.successCount || 0)} · contradicted ${Number(q.contradictedCount || 0)}</td><td>${last}</td></tr>`;
+    }).join("");
+    $("harnessMemoryReviewQueueTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆评审队列（待评审 ${memReviewQueueTotal} · 高优先 ${memReviewQueueHigh} · 固定 ${memReviewQueuePinned}；推荐决策仅作建议，仍需显式 review / review-batch apply；不自动修改任何记忆）</div>` +
+      (mqRows
+        ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>条目 / 队列</th><th>标题 / 范围</th><th>维护动作 / 原因</th><th>优先级 / 建议</th><th>固定 / 复用反馈</th><th>最近评审</th></tr></thead><tbody>${mqRows}</tbody></table></div>`
+        : `<div class="empty">当前没有待评审的记忆（维护计划没有 review / expire 动作）</div>`);
+    // Review batches: dry-run plans and explicit apply runs.
+    const mbRows = memReviewBatchRows.slice(0, 8).map((b) => {
+      const mode = b.apply ? "apply" : "dry-run";
+      const modeTone = b.apply ? "good" : "warn";
+      const itemCount = Array.isArray(b.items) ? b.items.length : 0;
+      return `<tr><td><b>${esc(b.batchId || "—")}</b><br><small>${itemCount} items</small></td><td class="${modeTone}">${mode}<br><small>${Number(b.summary?.applied ?? 0)} applied</small></td><td>${esc(b.actor || "—")}<br><small>${esc(b.note || "—")}</small></td><td>${esc(JSON.stringify(b.summary?.byDecision || {}))}</td><td>${esc(b.createdAt ? new Date(Number(b.createdAt)).toLocaleString() : "—")}</td></tr>`;
+    }).join("");
+    $("harnessMemoryReviewBatchTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆评审批量（最近 ${memReviewBatchRows.length} / 共 ${memReviewBatch.total ?? memReviewBatchRows.length}；默认 dry-run 规划，显式 apply 才事务写入条目与 append-only 评审审计；批次记录持久化于 harness_memory_review_batches）</div>` +
+      (mbRows
+        ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>批次</th><th>模式</th><th>操作者 / 备注</th><th>决策分布</th><th>时间</th></tr></thead><tbody>${mbRows}</tbody></table></div>`
+        : `<div class="empty">暂无记忆评审批量（使用 <code>facet spec memory review-batch --file &lt;batch.json&gt; --apply</code> 或 POST /api/harness/memory/review-batches）</div>`);
+    // Memory transfers: deterministic bundle export, dry-run import plans and explicit apply runs.
+    const mtRows = memTransferRows.slice(0, 8).map((t) => {
+      const mode = t.apply ? "apply" : "dry-run";
+      const modeTone = t.apply ? "good" : "warn";
+      const sm = t.summary || {};
+      const from = t.source ? `${esc(t.source.tenantId || "—")}/${esc(t.source.projectId || "—")}/${esc(t.source.scope || "—")}` : "—";
+      const to = `${esc(t.tenantId || "—")}/${esc(t.projectId || "—")}/${esc(t.scope || "—")}`;
+      const itemCount = Array.isArray(t.items) ? t.items.length : 0;
+      return `<tr><td><b>${esc(t.runId || "—")}</b><br><small>${esc(t.bundleId || "")} · ${itemCount} items</small></td><td>${from}<br><small>→ ${to}</small></td><td class="${modeTone}">${mode}<br><small>policy ${esc(t.policy || "—")} · ${Number(sm.applied ?? 0)} applied / ${Number(sm.planned ?? 0)} planned</small></td><td>insert ${Number(sm.insert ?? 0)} · supersede ${Number(sm.supersede ?? 0)}<br><small>duplicate ${Number(sm.duplicate ?? 0)} · conflict ${Number(sm.conflict ?? 0)} · skip ${Number(sm.skip ?? 0)}</small></td><td>${esc(t.actor || "—")}<br><small>${esc(t.note || "—")}</small></td><td>${esc(t.createdAt ? new Date(Number(t.createdAt)).toLocaleString() : "—")}</td></tr>`;
+    }).join("");
+    $("harnessMemoryTransferTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆传递（最近 ${memTransferRows.length} / 共 ${memTransfer.total ?? memTransferRows.length}；导出生成 digest 寻址 bundle，导入默认 dry-run 规划→显式 apply 才在事务内写入条目并记录 provenance；冲突默认 skip，supersede 需显式；批次记录持久化于 harness_memory_transfer_runs）</div>` +
+      (mtRows
+        ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>批次 / bundle</th><th>来源 → 目标</th><th>模式 / 策略</th><th>结果分布</th><th>操作者 / 备注</th><th>时间</th></tr></thead><tbody>${mtRows}</tbody></table></div>`
+        : `<div class="empty">暂无记忆传递记录（使用 <code>facet spec memory transfer-export</code> 导出 bundle，再 <code>facet spec memory transfer-import --file &lt;bundle.json&gt; --apply</code> 或 POST /api/harness/memory/transfer/import）</div>`);
+    // Memory transfer conflicts: durable inbox with explicit resolution actions.
+    const mcRows = memConflictRows.slice(0, 12).map((c) => {
+      const src = c.sourceItem || {};
+      const tgt = c.targetSnapshot || {};
+      const srcEv = Array.isArray(src.evidenceRefs) ? src.evidenceRefs : [];
+      const tgtEv = Array.isArray(tgt.evidenceRefs) ? tgt.evidenceRefs : [];
+      const srcTags = Array.isArray(src.tags) ? src.tags : [];
+      const tgtTags = Array.isArray(tgt.tags) ? tgt.tags : [];
+      const res = c.resolution || null;
+      const statusCell = c.status === "resolved"
+        ? `<span class="good">resolved</span><br><small>${esc(res?.action || "—")}${res?.actor ? " · " + esc(res.actor) : ""}</small>`
+        : `<span class="warn">open</span><br><small>等待显式解决</small>`;
+      const srcScope = c.source ? `${esc(c.source.tenantId || "—")}/${esc(c.source.projectId || "—")}/${esc(c.source.scope || "—")}` : "—";
+      return `<tr><td><b>${esc(c.conflictId || "—")}</b><br><small>${esc(c.sourceEntryId || "")} → ${esc(c.targetEntryId || "")}</small><br><small>bundle ${esc(c.bundleId || "")}</small></td><td>${srcScope}<br><small>harness ${esc(c.source?.harness || "unknown")}</small></td><td>${esc(c.scope || "—")} / ${esc(c.projectId || "—")}<br><small>${esc(c.addressKey || "")}</small></td><td>${esc(src.title || "—")}<br><small>${esc(src.body || "")}</small></td><td>${esc(tgt.title || "—")}<br><small>${esc(tgt.body || "")}</small></td><td>来源 ${srcEv.length} 条 / 目标 ${tgtEv.length} 条<br><small>tags ${srcTags.length} → ${tgtTags.length}</small></td><td>${statusCell}<br><small>${esc(res?.note || "")}</small></td><td>${esc(c.createdAt ? new Date(Number(c.createdAt)).toLocaleString() : "—")}</td></tr>`;
+    }).join("");
+    $("harnessMemoryConflictTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆冲突（open ${memConflictOpen} / 共 ${memConflictTotal}；传递冲突默认 skip 时持久化为快照收件箱，显式 keep_target / merge_evidence / accept_source 解决，目标内容已变化时 fail-closed stale；持久化于 harness_memory_conflicts）</div>` +
+      (mcRows
+        ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>冲突</th><th>来源地址 / harness</th><th>目标地址</th><th>来源内容</th><th>目标内容</th><th>证据 / 标签差异</th><th>状态 / 解决方式</th><th>时间</th></tr></thead><tbody>${mcRows}</tbody></table></div>`
+        : `<div class="empty">暂无记忆冲突（使用 <code>facet spec memory transfer-import --file &lt;bundle.json&gt; --apply</code> 导入同名 active 冲突，再用 <code>facet spec memory conflict-resolve --id &lt;id&gt; --action keep_target|merge_evidence|accept_source</code> 或 POST /api/harness/memory/conflicts/:id/resolve）</div>`);
+    // Memory lineage: provenance graph over supersede / transfer / conflict resolution.
+    if (!memLineageAvailable) {
+      $("harnessMemoryLineageTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆血缘不可用：${esc(memLineage.reason || "overview 未返回 memory.lineage")}</div>`;
+    } else {
+      const mlRows = memLineageRows.slice(0, 12).map((c) => {
+        const origin = c.origin || {};
+        const originText = origin.kind === "transfer"
+          ? `外部 ${esc(origin.harness || "unknown")} · ${esc(origin.entryId || "—")}`
+          : `本地 ${esc(origin.harness || "unknown")} · ${esc(origin.entryId || "—")}`;
+        const chain = Array.isArray(c.chain) ? c.chain : [];
+        const chainHtml = chain.map((n) => `${esc(n.status || "—")} · ${esc(n.sourceHarness || "unknown")}${n.imported ? " · import" : ""}<br><small>${esc(n.entryId || "")}${n.title ? " · " + esc(n.title) : ""}</small>`).join("<br>↓ ");
+        const st = c.stats || {};
+        const anoms = Array.isArray(c.anomalies) ? c.anomalies : [];
+        const anomalyHtml = anoms.length ? `<span class="bad">${esc(anoms.map((a) => a.code).join("、"))}</span>` : `<span class="good">无</span>`;
+        const conflictHtml = (Array.isArray(c.conflicts) && c.conflicts.length)
+          ? c.conflicts.map((x) => `${esc(x.status || "—")}${x.action ? " · " + esc(x.action) : ""}`).join("<br>")
+          : "—";
+        return `<tr><td><b>${esc(c.subject || "—")}</b><br><small>${esc(c.lineageId || "")}</small></td><td>${esc(c.scope || "—")} / ${esc(c.projectId || "—")}<br><small>${esc(c.addressKey || "")}</small></td><td>${originText}<br><small>→ 当前 ${esc(c.headHarness || "unknown")}${c.crossHarness ? " · 跨 harness" : ""}</small></td><td>${chainHtml || "—"}</td><td>${Number(c.hops || 0)} 步<br><small>active ${Number(st.active || 0)} · superseded ${Number(st.superseded || 0)} · expired ${Number(st.expired || 0)}</small></td><td>传递 ${Number(st.transferredEntries || 0)} · 冲突 ${Number(st.conflictResolutions || 0)} 解决 / ${Number(st.openConflicts || 0)} open<br><small>${conflictHtml}</small></td><td>${anomalyHtml}</td></tr>`;
+      }).join("");
+      $("harnessMemoryLineageTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆血缘（${memLineageTotal} 条链 · 跨 harness ${memLineageCross} · 传递条目 ${memLineageTransferred} · 冲突链 ${memLineageConflictChains} · 最长 ${memLineageMaxHops} 步 · 异常 ${memLineageAnomalies}；按 address×subject 由 supersede/transfer/conflict 持久事实构建，异常 fail-closed 标出，不修改任何条目）</div>` +
+        (mlRows
+          ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>主题 / 血缘</th><th>地址</th><th>origin → 当前 harness</th><th>条目链（旧 → 新）</th><th>深度 / 状态</th><th>传递 / 冲突</th><th>异常</th></tr></thead><tbody>${mlRows}</tbody></table></div>`
+          : `<div class="empty">暂无记忆血缘（写入或传递记忆后自动投影）</div>`);
+    }
+    // Memory reviews: explicit keep/pin/unpin/expire decisions (append-only audit).
+    const mrRows = memReviewRows.slice(0, 12).map((rv) => {
+      const tone = rv.decision === "expire" ? "bad" : (rv.decision === "unpin" ? "warn" : "good");
+      const pinState = (rv.pinnedBefore ? "pinned" : "—") + " → " + (rv.pinnedAfter ? "pinned" : "—");
+      return `<tr><td><b>${esc(rv.entryId || "—")}</b><br><small>${esc(rv.reviewId || "")}</small></td><td class="${tone}">${esc(rv.decision || "—")}<br><small>${esc(rv.fromStatus || "—")} → ${esc(rv.toStatus || "—")}</small></td><td>${esc(pinState)}</td><td>${esc(rv.actor || "—")}<br><small>${esc(rv.note || "—")}</small></td><td>${esc(rv.createdAt ? new Date(Number(rv.createdAt)).toLocaleString() : "—")}</td></tr>`;
+    }).join("");
+    $("harnessMemoryReviewTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆评审与固定（pinned ${memReviewPinned} · 评审记录 ${memReviewTotal}；keep 刷新 reviewed_at 而不虚增 success、pin 防自动过期、unpin 解除保护、expire 写 review:manual 人工过期；append-only 审计，不删除条目）</div>` +
+      (mrRows
+        ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>条目 / 评审</th><th>决策 / 状态</th><th>固定变化</th><th>操作者 / 备注</th><th>时间</th></tr></thead><tbody>${mrRows}</tbody></table></div>`
+        : `<div class="empty">暂无记忆评审记录（使用 <code>facet spec memory review --entry &lt;id&gt; --decision keep|pin|unpin|expire</code> 或 POST /api/harness/memory/reviews）</div>`);
+    // Structured agent interactions (recent).
+    const recent = Array.isArray(inter.recent) ? inter.recent : [];
+    if (!recent.length) {
+      $("harnessInteractionsTable").innerHTML = `<div class="sub" style="margin-top:10px">结构化智能体交互（最近 0 条）</div>`;
+    } else {
+      const rows = recent.slice(0, 12).map((i) => `<tr><td>${esc(i.intent || "—")}</td><td>${esc(i.from?.agentId || i.from?.role || "?")} → ${esc(i.to?.agentId || i.to?.role || "all")}</td><td>${esc(i.summary || "")}</td><td>${esc(i.status || "—")}</td><td>${esc((i.evidenceRefs || []).join("、") || "—")}</td></tr>`).join("");
+      $("harnessInteractionsTable").innerHTML = `<div class="sub" style="margin-top:10px">结构化智能体交互（最近 ${Math.min(12, recent.length)}/${inter.total ?? recent.length}，open ${inter.open ?? "—"}）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>intent</th><th>from → to</th><th>摘要</th><th>状态</th><th>证据</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    }
+    // Runtime assemblies: persistent capability+memory layers mounted in an ephemeral sandbox.
+    const assemblies = Array.isArray(runtime.recent) ? runtime.recent : [];
+    if (!assemblies.length) {
+      $("harnessRuntimeTable").innerHTML = `<div class="sub" style="margin-top:10px">运行时装配（最近 0 条 · POST /api/harness/runtime/assemblies 或 facet spec runtime assemble）</div>`;
+    } else {
+      const arows = assemblies.slice(0, 12).map((a) => {
+        const kinds = Object.entries(a.byKind || {}).map(([k, v]) => `${k}=${v}`).join(" ") || "—";
+        const mem = a.persistentLayers?.memory || {};
+        const memText = mem.attached ? `${esc(mem.address || "—")} · ${(mem.entryIds || []).length} 条 · v${esc(mem.packVersion || "—")}` : "未挂载";
+        const mounted = a.mountedCounts || {};
+        const at = a.createdAt ? new Date(Number(a.createdAt)).toLocaleString() : "—";
+        const ledger = a.ledger || {};
+        const ledgerText = ledger.checked ? `账本 bound ${ledger.bound ?? 0}/unbound ${ledger.unbound ?? 0}${ledger.required ? " · required" : ""}` : "账本未传入";
+        const enforcement = a.sandboxEnforcement || {};
+        const ckpt = a.checkpoint || {};
+        return `<tr><td><b>${esc(a.assemblyId || "—")}</b><br><small>${esc(String(a.digest || "").slice(0, 19))}…</small></td><td>${esc(a.goal || "—")}</td><td>${Number(a.capabilityCount) || 0} 项（${esc(kinds)}）<br><small>${esc(ledgerText)}</small></td><td>${memText}<br><small>${ckpt.attached ? "检查点 " + esc(ckpt.status || "?") + " · attempts " + (ckpt.attempts ?? 0) : "无检查点"}</small></td><td>${esc(a.mode || "—")} · skills=${mounted.skills ?? 0} mcp=${mounted.mcp ?? 0} api=${mounted.apis ?? 0} rbac=${mounted.rbac ?? 0}<br><small>${esc(enforcement.backend || "—")} · hostWrites=${esc(enforcement.hostWrites || "?")} · secrets=${esc(enforcement.secrets || "?")}</small></td><td>会话 ${esc(a.sessionKey || "—")} · ${a.resumable ? "可恢复" : "不可恢复"}</td><td>${esc(at)}</td></tr>`;
+      }).join("");
+      $("harnessRuntimeTable").innerHTML = `<div class="sub" style="margin-top:10px">运行时装配（最近 ${Math.min(12, assemblies.length)}/${runtime.total ?? assemblies.length}：能力层与记忆层持久化，运行时为临时沙箱）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>装配</th><th>目标</th><th>能力层</th><th>记忆层</th><th>运行时沙箱</th><th>可恢复会话</th><th>时间</th></tr></thead><tbody>${arows}</tbody></table></div>`;
+    }
+    // Runtime executions: per-attempt automatic audit trail.
+    const execs = Array.isArray(runtimeExec.recent) ? runtimeExec.recent : [];
+    if (!execs.length) {
+      $("harnessRuntimeExecTable").innerHTML = `<div class="sub" style="margin-top:10px">运行执行记录（最近 0 条 · work session 每次 attempt 自动落库）</div>`;
+    } else {
+      const erows = execs.slice(0, 12).map((e) => {
+        const st = e.status || "—";
+        const tone = st === "succeeded" ? "good" : (st === "failed" ? "warn" : "");
+        const flags = [e.recovered ? "recovered" : "", e.resumeDegraded ? "resumeDegraded" : "", e.resumed ? `resumed=${e.resumed}` : ""].filter(Boolean).join(" · ") || "—";
+        const at = e.createdAt ? new Date(Number(e.createdAt)).toLocaleString() : "—";
+        return `<tr><td><b>${esc(e.executionId || "—")}</b></td><td>${esc(e.sessionKey || "—")}<br><small>${esc(e.sessionId || "")}</small></td><td>${esc(e.harness || "—")} · #${Number(e.attempt) || 1}</td><td class="${tone}">${esc(st)}</td><td>${esc(flags)}</td><td>${esc(e.error || "—")}</td><td>${esc(e.assemblyId || "—")}</td><td>${esc(at)}</td></tr>`;
+      }).join("");
+      $("harnessRuntimeExecTable").innerHTML = `<div class="sub" style="margin-top:10px">运行执行记录（最近 ${Math.min(12, execs.length)}/${runtimeExec.total ?? execs.length}：装配 + 会话 + attempt + 恢复状态，自动审计）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>执行</th><th>会话</th><th>harness / attempt</th><th>状态</th><th>恢复标记</th><th>错误</th><th>装配</th><th>时间</th></tr></thead><tbody>${erows}</tbody></table></div>`;
+    }
+    // Runtime checkpoints: persisted fallback when native resume degrades.
+    const ckpts = Array.isArray(runtimeCkpt.recent) ? runtimeCkpt.recent : [];
+    if (ckpts.length) {
+      const crows = ckpts.slice(0, 8).map((c) => `<tr><td><b>${esc(c.sessionKey || "—")}</b><br><small>${esc(c.harness || "—")}</small></td><td>${esc(c.status || "—")} · attempts ${c.attempts ?? 0}</td><td>${esc(c.summary || "—")}</td><td>${esc(c.updatedAt ? new Date(Number(c.updatedAt)).toLocaleString() : "—")}</td></tr>`).join("");
+      $("harnessRuntimeCheckpointTable").innerHTML = `<div class="sub" style="margin-top:10px">持久检查点（最近 ${Math.min(8, ckpts.length)}/${runtimeCkpt.total ?? ckpts.length}：原生 session/load 失败时带 resumeDegraded 续接）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>会话</th><th>状态</th><th>进展摘要</th><th>更新时间</th></tr></thead><tbody>${crows}</tbody></table></div>`;
+    } else {
+      $("harnessRuntimeCheckpointTable").innerHTML = "";
+    }
+    const degraded = [];
+    if (cb.available === false) degraded.push("契约审计不可用：" + (cb.reason || "unknown"));
+    if (board.available === false) degraded.push("记忆健康不可用：" + (board.reason || "unknown"));
+    if (recall.available === false) degraded.push("跨 harness 召回不可用：" + (recall.reason || "unknown"));
+    errEl.textContent = degraded.join("；");
+  } catch (e) {
+    reset();
+    errEl.textContent = "读取 /api/harness/overview 失败：" + (e && e.message ? e.message : e);
+  }
+}
+async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals(), refreshNarratives(), refreshCollabMetrics(), refreshBddCoverage(), refreshHarnessLayer(), refreshObservation()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s / 叙事 60s / 长期协作指标 60s / BDD 验收 60s / Harness 层 60s / 统一观测 60s"; }
+
+// ── 观测助手：只读对话，SSE 流式 ──
+let chatOpen = false;
+let chatBusy = false;
+let chatHist = [];
+function toggleChat() { chatOpen = !chatOpen; $("chatPanel").classList.toggle("open", chatOpen); document.body.classList.toggle("chat-open", chatOpen); if (chatOpen) $("chatInput").focus(); }
+function appendChat(role, text) { const el = document.createElement("div"); el.className = "msg " + role; el.textContent = text; $("chatMsgs").appendChild(el); $("chatMsgs").scrollTop = $("chatMsgs").scrollHeight; return el; }
+function askQuick(q) { if (chatBusy) return; $("chatInput").value = q; sendChat(null); }
+async function sendChat(ev) {
+  if (ev && ev.preventDefault) ev.preventDefault();
+  const input = $("chatInput"); const text = input.value.trim(); if (!text || chatBusy) return;
+  chatBusy = true; $("chatSend").disabled = true; input.value = "";
+  appendChat("user", text);
+  chatHist.push({ role: "user", content: text }); if (chatHist.length > 16) chatHist = chatHist.slice(-16);
+  const bubble = appendChat("assistant", "…");
+  let full = ""; let stamp = "";
+  try {
+    const r = await fetch("api/assistant/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: chatHist }) });
+    if (!r.ok || !r.body || !(r.headers.get("content-type") || "").includes("text/event-stream")) {
+      let t = ""; try { t = await r.text(); } catch { /* ignore */ }
+      let msg = "HTTP " + r.status; try { const j = JSON.parse(t); msg += " " + (j.error || "") + (j.detail ? "：" + j.detail : ""); } catch { msg += " " + t.slice(0, 160); }
+      throw new Error(msg);
+    }
+    const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let m = /\r?\n\r?\n/.exec(buf);
+      while (m) {
+        const block = buf.slice(0, m.index); buf = buf.slice(m.index + m[0].length);
+        for (const line of block.split(/\r?\n/)) {
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim(); if (!data || data === "[DONE]") continue;
+          let j; try { j = JSON.parse(data); } catch { continue; }
+          if (j.snapshotTime) stamp = j.snapshotTime;
+          if (j.error) throw new Error(j.error);
+          if (j.delta) { full += j.delta; bubble.textContent = full; $("chatMsgs").scrollTop = $("chatMsgs").scrollHeight; }
+        }
+        m = /\r?\n\r?\n/.exec(buf);
+      }
+    }
+    if (!full) { bubble.textContent = "（没有返回内容）"; }
+    else {
+      chatHist.push({ role: "assistant", content: full });
+      const s = document.createElement("span"); s.className = "stamp"; s.textContent = stamp ? "基于 " + stamp + " 快照 · 只读" : "只读";
+      bubble.appendChild(s);
+    }
+  } catch (e) {
+    bubble.classList.add("err"); bubble.textContent = "请求失败：" + (e && e.message ? e.message : e);
+  } finally { chatBusy = false; $("chatSend").disabled = false; }
+}
+refreshAll();
+setInterval(refreshSlots, 5000);
+setInterval(refreshL1, 15000);
+setInterval(refreshRetro, 30000);
+setInterval(refreshEval, 60000);
+setInterval(refreshObservation, 60000);
+setInterval(refreshCapability, 60000);
+setInterval(refreshGoals, 60000);
+setInterval(refreshCollabMetrics, 60000);
+setInterval(refreshBddCoverage, 60000);
+setInterval(refreshHarnessLayer, 60000);
+</script>
+</body>
+</html>

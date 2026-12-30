@@ -1,0 +1,458 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "acp-chat",
+  "title": "Coding 工作区 API（ACP 会话 / 文件 / 命令 / 提交）",
+  "description": "Coding 工作区业务面全量 45 条路由（28 写 + 17 读）：会话、回合、权限回应、文件/条目、命令、PTY、git、规则发布、删除。资源命名与 lib/rbac-wire.js 同口径（api:acp-chat/*）。",
+  "domain": "coding-workspace",
+  "kind": "internal",
+  "owner": "coding",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "facet"
+  },
+  "upstream": {
+    "repo": "paas-tide"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "actions": [
+    {
+      "name": "harnesses-list",
+      "title": "列出 harnesses",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/harnesses"
+    },
+    {
+      "name": "harness-install",
+      "title": "按需安装 harness",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/harnesses/{id}/install"
+    },
+    {
+      "name": "registry-refresh",
+      "title": "刷新 harness 注册表",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/registry/refresh"
+    },
+    {
+      "name": "files-list",
+      "title": "列出文件",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/files"
+    },
+    {
+      "name": "outcomes-list",
+      "title": "列出产出物",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/outcomes"
+    },
+    {
+      "name": "rules-list",
+      "title": "列出已发布规则",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/rules"
+    },
+    {
+      "name": "sessions-list",
+      "title": "列出会话",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/sessions"
+    },
+    {
+      "name": "session-read",
+      "title": "读会话",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/sessions/{id}"
+    },
+    {
+      "name": "session-context-read",
+      "title": "读取会话上下文快照",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/sessions/{id}/context"
+    },
+    {
+      "name": "upload-content-read",
+      "title": "读上传附件内容",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/sessions/{id}/uploads/{uploadId}/content"
+    },
+    {
+      "name": "workspace-tree",
+      "title": "读工作区目录树",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/tree"
+    },
+    {
+      "name": "workspace-file-read",
+      "title": "读工作区文件",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/file"
+    },
+    {
+      "name": "workspace-raw",
+      "title": "读工作区原始文件",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/raw"
+    },
+    {
+      "name": "workspace-git-status",
+      "title": "读工作区 git 状态",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/git"
+    },
+    {
+      "name": "workspace-git-branches",
+      "title": "列出 git 分支",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/git/branches"
+    },
+    {
+      "name": "workspace-git-log",
+      "title": "读 git 日志",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/git/log"
+    },
+    {
+      "name": "workspace-git-show",
+      "title": "读 git 提交内容",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/git/show"
+    },
+    {
+      "name": "workspace-git-diff",
+      "title": "读 git diff",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/git/diff"
+    },
+    {
+      "name": "session-files-list",
+      "title": "列出会话文件",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/sessions/{id}/files"
+    },
+    {
+      "name": "session-create",
+      "title": "开会话",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/acp-chat/sessions"
+    },
+    {
+      "name": "session-update",
+      "title": "更新会话",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/acp-chat/sessions/{id}"
+    },
+    {
+      "name": "turn",
+      "title": "发一轮",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/sessions/{id}/turn"
+    },
+    {
+      "name": "cancel",
+      "title": "取消回合",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/sessions/{id}/cancel"
+    },
+    {
+      "name": "session-warm",
+      "title": "预热会话",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/sessions/{id}/warm"
+    },
+    {
+      "name": "session-config",
+      "title": "切换会话配置",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/sessions/{id}/config"
+    },
+    {
+      "name": "session-context",
+      "title": "设置会话上下文注入",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/sessions/{id}/context"
+    },
+    {
+      "name": "upload-create",
+      "title": "上传附件",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/acp-chat/sessions/{id}/uploads"
+    },
+    {
+      "name": "permission-respond",
+      "title": "回应权限请求",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/sessions/{id}/permissions/{permissionId}"
+    },
+    {
+      "name": "rule-review",
+      "title": "规则审查",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/acp-chat/outcomes/rule-review"
+    },
+    {
+      "name": "rule-publish",
+      "title": "发布规则",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/outcomes/rule-publish"
+    },
+    {
+      "name": "rule-revoke",
+      "title": "撤销规则",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/outcomes/rule-revoke"
+    },
+    {
+      "name": "file-write",
+      "title": "写工作区文件",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/acp-chat/workspace/file"
+    },
+    {
+      "name": "workspace-entry-create",
+      "title": "新建工作区条目",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/acp-chat/workspace/entry"
+    },
+    {
+      "name": "workspace-entry-rename",
+      "title": "重命名工作区条目",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/workspace/entry/rename"
+    },
+    {
+      "name": "workspace-entry-delete",
+      "title": "删除工作区条目",
+      "kind": "delete",
+      "method": "POST",
+      "path": "/api/acp-chat/workspace/entry/delete"
+    },
+    {
+      "name": "git-checkout",
+      "title": "git checkout",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/workspace/git/checkout"
+    },
+    {
+      "name": "git-stage",
+      "title": "git add",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/workspace/git/stage"
+    },
+    {
+      "name": "git-commit",
+      "title": "git commit",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/workspace/git/commit"
+    },
+    {
+      "name": "exec",
+      "title": "执行命令",
+      "kind": "call",
+      "method": "POST",
+      "path": "/api/acp-chat/workspace/exec"
+    },
+    {
+      "name": "exec-cancel",
+      "title": "取消命令",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/workspace/exec/{runId}/cancel"
+    },
+    {
+      "name": "pty-open",
+      "title": "打开终端",
+      "kind": "call",
+      "method": "POST",
+      "path": "/api/acp-chat/workspace/pty"
+    },
+    {
+      "name": "pty-input",
+      "title": "终端输入",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/workspace/pty/{runId}/input"
+    },
+    {
+      "name": "pty-resize",
+      "title": "终端调整大小",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/workspace/pty/{runId}/resize"
+    },
+    {
+      "name": "pty-cancel",
+      "title": "关闭终端",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/acp-chat/workspace/pty/{runId}/cancel"
+    },
+    {
+      "name": "session-delete",
+      "title": "删会话",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/acp-chat/sessions/{id}"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读观察",
+      "actions": [
+        "harnesses-list",
+        "files-list",
+        "outcomes-list",
+        "rules-list",
+        "sessions-list",
+        "session-read",
+        "session-context-read",
+        "upload-content-read",
+        "workspace-tree",
+        "workspace-file-read",
+        "workspace-raw",
+        "workspace-git-status",
+        "workspace-git-branches",
+        "workspace-git-log",
+        "workspace-git-show",
+        "workspace-git-diff",
+        "session-files-list",
+        "session-create"
+      ]
+    },
+    {
+      "id": "reviewer",
+      "title": "规则审核员",
+      "actions": [
+        "harnesses-list",
+        "files-list",
+        "outcomes-list",
+        "rules-list",
+        "sessions-list",
+        "session-read",
+        "session-context-read",
+        "upload-content-read",
+        "workspace-tree",
+        "workspace-file-read",
+        "workspace-raw",
+        "workspace-git-status",
+        "workspace-git-branches",
+        "workspace-git-log",
+        "workspace-git-show",
+        "workspace-git-diff",
+        "session-files-list",
+        "session-create",
+        "rule-review"
+      ]
+    },
+    {
+      "id": "coder",
+      "title": "编码 Agent",
+      "actions": [
+        "harnesses-list",
+        "files-list",
+        "outcomes-list",
+        "rules-list",
+        "sessions-list",
+        "session-read",
+        "session-context-read",
+        "upload-content-read",
+        "workspace-tree",
+        "workspace-file-read",
+        "workspace-raw",
+        "workspace-git-status",
+        "workspace-git-branches",
+        "workspace-git-log",
+        "workspace-git-show",
+        "workspace-git-diff",
+        "session-files-list",
+        "session-create",
+        "session-update",
+        "turn",
+        "cancel",
+        "session-warm",
+        "upload-create",
+        "permission-respond",
+        "rule-review",
+        "file-write",
+        "workspace-entry-create",
+        "workspace-entry-rename",
+        "workspace-entry-delete",
+        "git-checkout",
+        "git-stage",
+        "git-commit",
+        "exec",
+        "exec-cancel",
+        "pty-open",
+        "pty-input",
+        "pty-resize",
+        "pty-cancel",
+        "session-delete",
+        "harness-install",
+        "registry-refresh",
+        "session-config",
+        "session-context"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    }
+  ],
+  "scan": {
+    "repo": "self",
+    "files": [
+      "facet/acp-chat.js"
+    ],
+    "framework": "express",
+    "prefix": "/api/acp-chat",
+    "exclude": []
+  }
+}

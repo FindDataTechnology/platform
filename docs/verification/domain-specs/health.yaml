@@ -1,0 +1,20 @@
+# 领域四问 · 健康（指南/表型的可计算一致性）
+name: health-rule-conformance
+# 2026-12-30 更新：规则执行侧已经本地可跑（cql-execution 官方 JS 参考实现，Node 直接跑，不需要 JDK）；
+# 仍然只在机构侧的是「真实患者数据」——数据接入要机构 EHR 授权，那一段才是 L2 代理校验。
+verifier_source: local          # 规则执行 local（cql-execution）；真实数据 delegated（机构 EHR / FHIR 端点）
+coverage: 已写成 CQL 的指南与表型定义；不覆盖真实临床终点与个体化风险
+coverage_note: |
+  规则逻辑可本地复核（samples/verification/health-screening-age，cohort_match 计数指标，误差界 0）；
+  队列来自 Simple 模型样板数据，真实患者数据仍需机构 EHR 授权后经 cql-exec-fhir 接入，那一层才是 L2。
+cost_per_run: { value: 1, unit: min }
+target:
+  measurable: true
+  metric: cohort_match
+  unit: count
+  tolerance: 0
+evidence:
+  engine: cql-execution@3.3.3（CQFramework 官方 JS 参考实现，HL7 CQL）
+  sample: samples/verification/health-screening-age
+  states: [pass 3/3 与手算基准一致, fail 错队列指到 p2, undetermined 缺出生日期不折算成 false, no_verifier 引擎指空不回退]
+  cross_machine: [macOS (darwin, node v26.13.0), Windows admin (win32, node v24.15.0)]

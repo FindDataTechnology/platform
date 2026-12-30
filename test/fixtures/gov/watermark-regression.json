@@ -1,0 +1,107 @@
+{
+  "_fixture": {
+    "kind": "synthetic-contract-shape",
+    "not_a_receipt": true,
+    "note": "仅供契约形状测试；非 fd-info 实时调用回执，不构成 acc-gov-reg-1/acc-gov-reg-2 已判过依据。",
+    "modeled_on": [
+      "web/public/domains.json gov-politics demo.sample stream_health 行字段形状：source/status/watermark_published/watermark_item_id/last_success_at/last_error/consecutive_failures/lag_p95_seconds",
+      "product-blueprints/gov-politics.yaml us-gov-watermark-regression-guard：水位早于上一轮或条目 id 不回指上一轮时标出 regression 并保留上次高水位；当前 watermark_published=null 对照上一轮非空水位判为异常候选并附 lag_p95_seconds 与 consecutive_failures"
+    ]
+  },
+  "source": "cn-gov",
+  "previous_round": {
+    "sources": [
+      {
+        "source": "cn-gov",
+        "status": "ok",
+        "watermark_published": "2026-12-04T00:00:00Z",
+        "watermark_item_id": "fe660be18facca16f3f5a3c688b4043ad74cba8f",
+        "last_success_at": "2026-12-06T12:16:45Z",
+        "last_error": null,
+        "consecutive_failures": 0,
+        "lag_p95_seconds": 124219.0
+      },
+      {
+        "source": "govcn",
+        "status": "ok",
+        "watermark_published": "2026-12-05T21:17:06Z",
+        "watermark_item_id": "govcn:2026-12-05:doc-0001",
+        "last_success_at": "2026-12-05T21:17:06Z",
+        "last_error": null,
+        "consecutive_failures": 0,
+        "lag_p95_seconds": 4200.0
+      }
+    ]
+  },
+  "current_round_time_regressed": {
+    "sources": [
+      {
+        "source": "cn-gov",
+        "status": "ok",
+        "watermark_published": "2026-12-03T00:00:00Z",
+        "watermark_item_id": "cn-gov:2026-12-03:doc-0002",
+        "last_success_at": "2026-12-06T12:20:00Z",
+        "last_error": null,
+        "consecutive_failures": 0,
+        "lag_p95_seconds": 150000.0
+      }
+    ]
+  },
+  "current_round_item_unlinked": {
+    "sources": [
+      {
+        "source": "cn-gov",
+        "status": "ok",
+        "watermark_published": "2026-12-04T00:00:00Z",
+        "watermark_item_id": "cn-gov:2026-12-04:doc-reset",
+        "last_success_at": "2026-12-06T12:20:00Z",
+        "last_error": null,
+        "consecutive_failures": 0,
+        "lag_p95_seconds": 150000.0
+      }
+    ]
+  },
+  "current_round_chain_break": {
+    "sources": [
+      {
+        "source": "cn-gov",
+        "status": "ok",
+        "watermark_published": "2026-12-05T00:00:00Z",
+        "watermark_item_id": "cn-gov:2026-12-05:doc-0005",
+        "previous_watermark_item_id": "cn-gov:2026-12-02:doc-0000",
+        "last_success_at": "2026-12-06T12:20:00Z",
+        "last_error": null,
+        "consecutive_failures": 0,
+        "lag_p95_seconds": 150000.0
+      }
+    ]
+  },
+  "current_round_advance": {
+    "sources": [
+      {
+        "source": "cn-gov",
+        "status": "ok",
+        "watermark_published": "2026-12-05T00:00:00Z",
+        "watermark_item_id": "cn-gov:2026-12-05:doc-0005",
+        "last_success_at": "2026-12-06T12:20:00Z",
+        "last_error": null,
+        "consecutive_failures": 0,
+        "lag_p95_seconds": 150000.0
+      }
+    ]
+  },
+  "current_round_null_govcn": {
+    "sources": [
+      {
+        "source": "govcn",
+        "status": "ok",
+        "watermark_published": null,
+        "watermark_item_id": null,
+        "last_success_at": "2026-12-06T12:20:00Z",
+        "last_error": null,
+        "consecutive_failures": 2,
+        "lag_p95_seconds": 312802713.0
+      }
+    ]
+  }
+}

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="营销（信号 → 线索 → 战役） 封面">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080e1e"/><stop offset="0.55" stop-color="#0b1630"/><stop offset="1" stop-color="#0a1328"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.86" cy="0.18" r="0.62">
+      <stop offset="0" stop-color="#ffb36b" stop-opacity="0.32"/><stop offset="0.45" stop-color="#ff6f61" stop-opacity="0.11"/><stop offset="1" stop-color="#ff6f61" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.08" cy="0.96" r="0.46">
+      <stop offset="0" stop-color="#ff6f61" stop-opacity="0.18"/><stop offset="1" stop-color="#ff6f61" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0 H0 V48" fill="none" stroke="rgba(255,255,255,0.055)" stroke-width="1"/>
+    </pattern>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="26"/></filter>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#grid)"/>
+  <rect width="1200" height="675" fill="url(#glow)"/>
+  <rect width="1200" height="675" fill="url(#glow2)"/>
+  <circle cx="960" cy="310" r="240" fill="#ffb36b" opacity="0.07" filter="url(#soft)"/>
+  <g font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',-apple-system,sans-serif">
+    <rect x="72" y="92" width="225" height="36" rx="18" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.14)"/>
+    <text x="92" y="116" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15.5" letter-spacing="1.6" fill="#ffb36b">MARKETING &amp; GROWTH</text>
+    <text x="72" y="252" font-size="82" font-weight="750" letter-spacing="-1.5" fill="#f2f5ff">营销</text>
+    <text x="74" y="296" font-size="23" fill="#ffb36b" opacity="0.92">信号 → 线索 → 战役</text>
+    <rect x="74" y="328" width="56" height="4" rx="2" fill="#ffb36b"/>
+    <text x="74" y="380" font-size="23" fill="#b8c5e8">信号 → 线索 → 战役</text>
+    <text x="74" y="596" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15" letter-spacing="1" fill="rgba(184,197,232,0.62)">5 EVIDENCE · 4 OPEN-SOURCE REPO</text>
+    <text x="74" y="630" font-size="14" letter-spacing="2.5" fill="rgba(184,197,232,0.42)">FINDATA · 千面 FACET</text>
+  </g>
+  <g>
+        <circle cx="1010" cy="282" r="160" fill="none" stroke="#ffb36b" stroke-width="2" opacity="0.28"/>
+        <circle cx="1010" cy="282" r="112" fill="none" stroke="#ffb36b" stroke-width="2" opacity="0.42" stroke-dasharray="6 10"/>
+        <circle cx="1010" cy="282" r="62" fill="none" stroke="#ff6f61" stroke-width="2" opacity="0.65"/>
+        <path d="M1010 122 L1030 262 L1170 282 L1030 302 L1010 442 L990 302 L850 282 L990 262 Z" fill="#ffb36b" opacity="0.16"/>
+        <path d="M800 174 L884 236 L952 282 L1010 300 L1068 312" fill="none" stroke="#ffb36b" stroke-width="4" stroke-linecap="round" stroke-dasharray="3 10" opacity="0.85"/>
+        <circle cx="800" cy="174" r="16" fill="#ffb36b"/>
+        <circle cx="884" cy="236" r="11" fill="#ff6f61"/>
+        <circle cx="1010" cy="300" r="12" fill="#fff" opacity="0.85"/>
+        <rect x="928" y="398" width="176" height="86" rx="16" fill="rgba(20,30,62,0.9)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <rect x="950" y="420" width="58" height="9" rx="4.5" fill="#ffb36b"/>
+        <rect x="1020" y="414" width="62" height="22" rx="6" fill="#ff6f61" opacity="0.7"/>
+        <rect x="950" y="446" width="104" height="7" rx="3.5" fill="rgba(255,255,255,0.26)"/></g>
+  <rect x="0.75" y="0.75" width="1198.5" height="673.5" rx="0" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+</svg>

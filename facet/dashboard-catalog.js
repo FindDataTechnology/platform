@@ -1,0 +1,105 @@
+// ── Facet dashboard catalog ─────────────────────────────────────────────────
+//
+// One discovery model for every dashboard the host can show:
+//   - built-in Facet boards (declared here, owned by the host),
+//   - platform layer dashboards (declared by the shared capability registry),
+//   - pack-provided boards (declared by an installed pack's legacy
+//     `manifest.dashboard` or its `manifest.dashboards[]`, served by
+//     `/api/pack-dashboard/<packId>/<dashboardId>/`).
+//
+// This file is a PROJECTION of `capability-registry.js`: it does not compute a
+// second count or merge its own list. Product views read this catalog, so
+// installing a pack with a dashboard makes it appear, uninstalling removes it,
+// and adding a provider declaration only touches the registry.
+
+import {
+  buildCapabilityRegistry,
+  normalizeInstalledPacks,
+} from "./capability-registry.js";
+
+export const BUILTIN_DASHBOARDS = Object.freeze([
+  Object.freeze({
+    id: "observability",
+    title: "Facet 观测看板",
+    description: "数字工位墙、运行时健康、Tide 收尾质量与评测指标",
+    href: "/observability.html",
+    kind: "static",
+    openMode: "new-tab",
+  }),
+  Object.freeze({
+    id: "artifacts",
+    title: "产出物看板",
+    description: "人可读成果：架构图、规范、报告、证据包与交互页面；版本化评审、发布门禁与来源证据",
+    href: "/artifacts",
+    kind: "static",
+    openMode: "new-tab",
+  }),
+  Object.freeze({
+    id: "tide-sprint",
+    title: "Tide 快速冲刺看板",
+    description: "全量任务看板：分组状态、18 槽泵运行态、任务流水线说明与给智能体的只读 API（/api/tide/sprint）",
+    href: "/sprint",
+    kind: "static",
+    openMode: "new-tab",
+  }),
+  Object.freeze({
+    id: "tide-human-board",
+    title: "Tide 人工看板",
+    description: "我现在该关心什么、多智能体、波次全景、产品故事全景、系统活动与编制配置",
+    href: "#/tide",
+    kind: "native",
+    openMode: "same-tab",
+  }),
+]);
+
+/** Built-in entries carry a stable `builtin:<id>` key and no pack fields. */
+export function builtinDashboardEntries(builtins = BUILTIN_DASHBOARDS) {
+  return buildCapabilityRegistry({
+    builtins,
+    packs: [],
+    platformDeclarations: [],
+  }).capabilities.dashboards;
+}
+
+/**
+ * Pack dashboard entries, projected from the installed packs through the
+ * capability registry. A pack yields one entry per declared board: legacy
+ * `manifest.dashboard` keeps its original `pack:<packId>` key and bare href;
+ * `manifest.dashboards[]` entries get one catalog row each with their stable
+ * `dashboardId` and a `/api/pack-dashboard/<packId>/<dashboardId>/` href.
+ */
+export function packDashboardEntries(installedPacks = []) {
+  const registry = buildCapabilityRegistry({
+    packs: normalizeInstalledPacks(installedPacks),
+    builtins: [],
+    platformDeclarations: [],
+  });
+  return registry.capabilities.dashboards.filter((d) => d.source === "pack");
+}
+
+export function buildDashboardCatalogPayload({
+  builtins = BUILTIN_DASHBOARDS,
+  packs = [],
+  now = Date.now(),
+  store = null,
+  error = null,
+  platformDeclarations = undefined,
+  workspaceUrl = undefined,
+  workbenchUrls = undefined,
+} = {}) {
+  const registry = buildCapabilityRegistry({
+    packs: normalizeInstalledPacks(packs),
+    builtins,
+    ...(platformDeclarations !== undefined ? { platformDeclarations } : {}),
+    ...(workspaceUrl !== undefined ? { workspaceUrl } : {}),
+    ...(workbenchUrls !== undefined ? { workbenchUrls } : {}),
+  });
+  return {
+    ok: true,
+    dashboards: registry.capabilities.dashboards,
+    sources: ["builtin_dashboards", "platform_layers", "installed_packs"],
+    sampledAt: now,
+    ...(store ? { store } : {}),
+    ...(error ? { error } : {}),
+  };
+}

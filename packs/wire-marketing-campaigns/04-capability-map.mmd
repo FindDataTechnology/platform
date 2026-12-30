@@ -1,0 +1,46 @@
+---
+title: "营销（信号 → 线索 → 战役） · 五层能力与边界"
+---
+graph TB
+  User@{ shape: rectangle, label: "营销运营团队" }
+  Agent@{ shape: rectangle, label: "AI Agent / Harness" }
+  subgraph Sys["`营销（信号 → 线索 → 战役） · 领域系统`"]
+    subgraph Sys.L3["`L3 · TOOLS & RULES｜工具与口径`"]
+      Sys.L3.T_rules@{ shape: rectangle, label: "口径与验收（05 · 07）" }
+      Sys.L3.T_mcp@{ shape: rectangle, label: "MCP / 工具面（market-public、marketing-signals）" }
+    end
+    subgraph Sys.L1["`L1 · ENTRY｜入口与触发`"]
+      Sys.L1.E_main@{ shape: rectangle, label: "营销落地页" }
+      Sys.L1.E_mcp@{ shape: rectangle, label: "MCP / Harness 接入面" }
+    end
+    subgraph Sys.L2["`L2 · CAPABILITIES｜领域能力装配`"]
+      Sys.L2.Cap_main@{ shape: rectangle, label: "营销（信号 → 线索 → 战役） 主能力" }
+      Sys.L2.Cap_support@{ shape: rectangle, label: "领域任务编排" }
+    end
+    subgraph Sys.L4["`L4 · DATA & PROVENANCE｜数据与证据`"]
+      Sys.L4.D_catalog@{ shape: rectangle, label: "domains.json#marketing" }
+      Sys.L4.D_blueprint@{ shape: rectangle, label: "marketing.yaml v4" }
+    end
+    subgraph Sys.L5["`L5 · OUTCOMES & BOUNDARY｜交付与边界`"]
+      Sys.L5.O_boundary@{ shape: rectangle, label: "域外 / 阻断 / 降级出口" }
+      Sys.L5.O_deliver@{ shape: rectangle, label: "信号→线索→战役一条链路可见" }
+    end
+  end
+  User -. "`一句话请求 / quickstart`" .-> Sys.L1.E_main
+  User -. "`外部 harness 接入`" .-> Sys.L1.E_mcp
+  Sys.L1.E_main -. "`路由与装配`" .-> Sys.L2.Cap_main
+  Sys.L1.E_mcp -. "`按工具面装配`" .-> Sys.L2.Cap_support
+  Sys.L2.Cap_main -. "`调用登记工具`" .-> Sys.L3.T_mcp
+  Sys.L2.Cap_main -. "`读目录口径`" .-> Sys.L4.D_catalog
+  Sys.L3.T_rules -. "`结果回填`" .-> Sys.L2.Cap_main
+  Sys.L2.Cap_support -. "`按 allowTools 收窄`" .-> Sys.L3.T_mcp
+  Sys.L2.Cap_support -. "`对齐蓝图边界`" .-> Sys.L4.D_blueprint
+  Sys.L4.D_catalog -. "`口径约束`" .-> Sys.L2.Cap_support
+  Sys.L3.T_mcp -. "`按口径/验收标尺`" .-> Sys.L3.T_rules
+  Sys.L3.T_rules -. "`证据与来源`" .-> Sys.L4.D_catalog
+  Sys.L4.D_catalog -. "`形成可核对结果`" .-> Sys.L5.O_deliver
+  Sys.L4.D_blueprint -. "`边界判定`" .-> Sys.L5.O_boundary
+  Sys.L5.O_boundary -. "`未越界则交付`" .-> Sys.L5.O_deliver
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class User,Agent,Sys.L3.T_rules,Sys.L1.E_main,Sys.L1.E_mcp,Sys.L2.Cap_main,Sys.L2.Cap_support,Sys.L3.T_mcp,Sys.L4.D_catalog,Sys.L4.D_blueprint,Sys.L5.O_boundary,Sys.L5.O_deliver primary
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14 stroke:#8D8D8D,stroke-dasharray:8 4

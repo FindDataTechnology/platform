@@ -1,0 +1,98 @@
+{
+  "_fixture": {
+    "kind": "synthetic-contract-shape",
+    "not_a_receipt": true,
+    "note": "仅供契约形状测试；非 fd-info / fd-zhengxin-reference 实时调用回执，不构成 acc-gov-export-1/acc-gov-export-2 已判过依据。",
+    "modeled_on": [
+      "market-catalog.json fd-info 合同五工具：list_since/get_item/search_info/locate_evidence/stream_health（公告/部委/SSE互动三源）",
+      "market-catalog.json fd-zhengxin-reference 合同描述：政体指标时序（V-Dem v2x_* 聚合指数，国家×年，附口径与 provenance）；全只读，空结果必带 reason",
+      "product-blueprints/gov-politics.yaml us-gov-export-dataset：一次研究涉及多条信息流条目与若干政体指标（outcomes[2] 同一工具面取用），导出数据包逐条含出处（来源+条目 id+取数时间），条目数与被引用数一致；不可取引用标「取数时有效，现不可达」并保留快照"
+    ]
+  },
+  "note": "合成样例（非真实数据），仅用于 us-gov-export-dataset 的场景判据。",
+  "research_id": "gov-research-2026-12-06-demo",
+  "title": "政务信息流与政体指标交叉观察（样例研究）",
+  "citation_count": 5,
+  "citations": [
+    {
+      "citation_id": "c1",
+      "kind": "stream_entry",
+      "via": "fd-info/get_item",
+      "source": "cn-gov",
+      "item_id": "cn-gov:2026-12-04:doc-0001",
+      "fetched_at": "2026-12-06T12:16:45Z",
+      "snapshot": {
+        "doc_id": "cn-gov:2026-12-04:doc-0001",
+        "title": "样例条目 A：某部委年度工作要点发布",
+        "url": "https://example.gov.cn/notices/2026-12-04/doc-0001",
+        "published_at": "2026-12-04T00:00:00Z",
+        "body_status": "full",
+        "summary": "样例摘要：年度工作要点列出若干重点任务（合成文本）。"
+      }
+    },
+    {
+      "citation_id": "c2",
+      "kind": "stream_entry",
+      "via": "fd-info/get_item",
+      "source": "cninfo",
+      "item_id": "cninfo:2026-12-04:doc-0002",
+      "fetched_at": "2026-12-06T12:15:16Z",
+      "snapshot": {
+        "doc_id": "cninfo:2026-12-04:doc-0002",
+        "title": "样例条目 B：某上市公司公告（示例）",
+        "url": "https://example.com.cn/disclosure/2026-12-04/doc-0002",
+        "published_at": "2026-12-04T00:00:00Z",
+        "body_status": "full",
+        "summary": "样例摘要：公告披露一项常规业务安排（合成文本）。"
+      }
+    },
+    {
+      "citation_id": "c3",
+      "kind": "stream_entry",
+      "via": "fd-info/get_item",
+      "source": "news-rss",
+      "item_id": "news-rss:2026-12-06:item-0003",
+      "fetched_at": "2026-12-06T12:04:06Z",
+      "snapshot": {
+        "doc_id": "news-rss:2026-12-06:item-0003",
+        "title": "样例条目 C：行业动态简讯",
+        "url": "https://example.com/rss/2026-12-06/item-0003",
+        "published_at": "2026-12-06T11:55:50Z",
+        "body_status": "partial",
+        "summary": "样例摘要：简讯提及一项行业会议安排（合成文本）。"
+      }
+    },
+    {
+      "citation_id": "c4",
+      "kind": "regime_indicator",
+      "via": "fd-zhengxin-reference/regime_timeseries",
+      "source": "v-dem",
+      "item_id": "v2x_polyarchy:EXA:2023",
+      "fetched_at": "2026-12-06T12:20:00Z",
+      "snapshot": {
+        "country": "EXA",
+        "indicator": "v2x_polyarchy",
+        "year": 2023,
+        "value": 0.42,
+        "indicator_note": "样例口径：选举民主指数（v2x_polyarchy，合成值）",
+        "snapshot_version": "vdem-2026-03"
+      }
+    },
+    {
+      "citation_id": "c5",
+      "kind": "regime_indicator",
+      "via": "fd-zhengxin-reference/regime_timeseries",
+      "source": "v-dem",
+      "item_id": "v2x_liberal:EXB:2023",
+      "fetched_at": "2026-12-06T12:20:00Z",
+      "snapshot": {
+        "country": "EXB",
+        "indicator": "v2x_liberal",
+        "year": 2023,
+        "value": 0.31,
+        "indicator_note": "样例口径：自由民主指数（v2x_liberal，合成值）",
+        "snapshot_version": "vdem-2026-03"
+      }
+    }
+  ]
+}

@@ -1,0 +1,133 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "hotel",
+  "title": "ERP 酒店垂直 API",
+  "description": "ERP 酒店房态与预订业务面 API；与 ERP 共用上游，独立服务清单与权限模板。",
+  "domain": "erp",
+  "kind": "external",
+  "owner": "erp",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "hotel"
+  },
+  "upstream": {
+    "baseUrlEnv": "ERP_VERTICAL_API_URL",
+    "repo": "fd-erp-vertical-api"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-erp-vertical-api",
+    "files": [
+      "fd_erp_vertical_api/hotel_face.py"
+    ],
+    "framework": "fastapi",
+    "prefix": "/erp/hotel/v1",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/.well-known/*",
+      "/metrics"
+    ]
+  },
+  "actions": [
+    {
+      "name": "post-erp-hotel-v1-availability",
+      "title": "POST /erp/hotel/v1/availability",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/hotel/v1/availability"
+    },
+    {
+      "name": "get-erp-hotel-v1-availability",
+      "title": "GET /erp/hotel/v1/availability",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/hotel/v1/availability"
+    },
+    {
+      "name": "post-erp-hotel-v1-bookings",
+      "title": "POST /erp/hotel/v1/bookings",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/hotel/v1/bookings"
+    },
+    {
+      "name": "get-erp-hotel-v1-bookings",
+      "title": "GET /erp/hotel/v1/bookings",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/hotel/v1/bookings"
+    },
+    {
+      "name": "post-erp-hotel-v1-night-audit",
+      "title": "POST /erp/hotel/v1/night-audit",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/hotel/v1/night-audit"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-erp-hotel-v1-availability",
+        "get-erp-hotel-v1-bookings"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "post-erp-hotel-v1-availability",
+        "get-erp-hotel-v1-availability",
+        "post-erp-hotel-v1-bookings",
+        "get-erp-hotel-v1-bookings",
+        "post-erp-hotel-v1-night-audit"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "front_desk",
+      "title": "前台",
+      "actions": [
+        "post-erp-hotel-v1-availability",
+        "get-erp-hotel-v1-availability",
+        "post-erp-hotel-v1-bookings",
+        "get-erp-hotel-v1-bookings"
+      ]
+    },
+    {
+      "id": "night_auditor",
+      "title": "夜审员",
+      "actions": [
+        "get-erp-hotel-v1-availability",
+        "get-erp-hotel-v1-bookings",
+        "post-erp-hotel-v1-night-audit"
+      ]
+    },
+    {
+      "id": "revenue_manager",
+      "title": "收益经理",
+      "actions": [
+        "post-erp-hotel-v1-availability",
+        "get-erp-hotel-v1-availability",
+        "get-erp-hotel-v1-bookings"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,302 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  abilityDigest,
+  abilityRolloutBucket,
+  canonicalJson,
+  compareSemver,
+  diffAbilityManifests,
+  normalizeAbilityRefs,
+  resolveAbilityBindings,
+  satisfiesRange,
+  selectVersion,
+  validateAbilityManifest,
+} from "./ability.js";
+
+const base = (over = {}) => ({
+  schema: "ability/1",
+  id: "legal-research",
+  name: "法律检索",
+  description: "检索法律法规与案例并核验效力",
+  version: "1.0.0",
+  skills: [{ name: "research", content: "先核验效力，再给结论。" }],
+  ...over,
+});
+
+test("validateAbilityManifest accepts a minimal skill ability", () => {
+  assert.deepEqual(validateAbilityManifest(base()), { ok: true, errors: [] });
+});
+
+test("validateAbilityManifest rejects bad id/version and empty ability", () => {
+  const r = validateAbilityManifest(base({ id: "Bad ID", version: "v1", skills: [] }));
+  assert.equal(r.ok, false);
+  const codes = r.errors.map((e) => e.code || e.entry);
+  assert.ok(codes.includes("ABILITY_ID_INVALID"));
+  assert.ok(codes.includes("ABILITY_VERSION_INVALID"));
+  assert.ok(codes.includes("ABILITY_EMPTY"));
+});
+
+test("semver ranges select the highest compatible version", () => {
+  const versions = ["1.0.0", "1.2.0", "1.2.3", "1.3.0", "2.0.0", "2.1.0-beta.1"];
+  assert.equal(selectVersion(versions, "*"), "2.0.0");
+  assert.equal(selectVersion(versions, "^1.0.0"), "1.3.0");
+  assert.equal(selectVersion(versions, "~1.2.0"), "1.2.3");
+  assert.equal(selectVersion(versions, "1.x"), "1.3.0");
+  assert.equal(selectVersion(versions, ">=1.2.1 <1.3.0"), "1.2.3");
+  assert.equal(selectVersion(versions, "2.1.0-beta.1"), "2.1.0-beta.1");
+  assert.equal(satisfiesRange("1.2.3", "^1.2.0"), true);
+  assert.equal(satisfiesRange("2.0.0", "^1.2.0"), false);
+  assert.equal(compareSemver("1.3.0", "1.2.3") > 0, true);
+});
+
+test("normalizeAbilityRefs accepts strings and objects", () => {
+  const r = normalizeAbilityRefs(["legal-research", { id: "legal-draft", range: "^1.0.0", channel: "canary" }]);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.refs, [
+    { id: "legal-research", range: "*", channel: null },
+    { id: "legal-draft", range: "^1.0.0", channel: "canary" },
+  ]);
+  assert.equal(normalizeAbilityRefs([{ id: "Bad" }]).ok, false);
+});
+
+test("resolveAbilityBindings pins exact ranges and follows wildcard updates", () => {
+  const v100 = base({ version: "1.0.0" });
+  const v110 = base({ version: "1.1.0", skills: [{ name: "research", content: "更新后的检索指引" }] });
+  const v200 = base({ version: "2.0.0" });
+  const versionsById = { "legal-research": [v100, v110, v200] };
+  const exact = resolveAbilityBindings({ bindings: [{ id: "legal-research", range: "1.0.0" }], versionsById, now: "2026-12-29T00:00:00Z" });
+  assert.equal(exact.ok, true);
+  assert.equal(exact.snapshot.abilities[0].version, "1.0.0");
+  const caret = resolveAbilityBindings({ bindings: [{ id: "legal-research", range: "^1.0.0" }], versionsById });
+  assert.equal(caret.snapshot.abilities[0].version, "1.1.0");
+  const floating = resolveAbilityBindings({ bindings: ["legal-research"], versionsById, channelsById: { "legal-research": { stable: "1.0.0" } } });
+  assert.equal(floating.snapshot.abilities[0].version, "1.0.0", "channel stable pins version when no range given");
+  const updated = resolveAbilityBindings({ bindings: ["legal-research"], versionsById, channelsById: { "legal-research": { stable: "1.1.0" } } });
+  assert.notEqual(updated.snapshot.digest, floating.snapshot.digest);
+  assert.equal(updated.snapshot.abilities[0].digest, abilityDigest(v110));
+});
+
+test("resolveAbilityBindings reports missing ability", () => {
+  const r = resolveAbilityBindings({ bindings: [{ id: "nope" }], versionsById: {} });
+  assert.equal(r.ok, false);
+  assert.match(r.errors[0].error, /not published/);
+});
+
+test("resolveAbilityBindings only selects active versions via lifecycleById", () => {
+  const v100 = base({ version: "1.0.0" });
+  const v110 = base({ version: "1.1.0", skills: [{ name: "research", content: "v1.1.0 检索指引" }] });
+  const lifecycleById = {
+    "legal-research@1.0.0": { status: "deprecated", replacedBy: { abilityId: "legal-research", version: "1.1.0" } },
+  };
+  const upgraded = resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range: "^1.0.0" }],
+    versionsById: { "legal-research": [v100, v110] },
+    lifecycleById,
+  });
+  assert.equal(upgraded.ok, true);
+  assert.equal(upgraded.snapshot.abilities[0].version, "1.1.0");
+  assert.equal(upgraded.snapshot.abilities[0].digest, abilityDigest(v110));
+
+  // No active version satisfies the range: structured lifecycle error, not "no version satisfies".
+  const blocked = resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range: "^1.0.0" }],
+    versionsById: { "legal-research": [v100] },
+    lifecycleById,
+  });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.errors.length, 1);
+  assert.equal(blocked.errors[0].abilityId, "legal-research");
+  assert.equal(blocked.errors[0].version, "1.0.0");
+  assert.equal(blocked.errors[0].lifecycle.status, "deprecated");
+  assert.deepEqual(blocked.errors[0].replacedBy, { abilityId: "legal-research", version: "1.1.0" });
+  assert.deepEqual(blocked.errors[0].lifecycle.replacedBy, { abilityId: "legal-research", version: "1.1.0" });
+  assert.match(blocked.errors[0].error, /deprecated.*legal-research@1\.1\.0/);
+
+  for (const status of ["archived", "retired"]) {
+    const r = resolveAbilityBindings({
+      bindings: [{ id: "legal-research", range: "1.0.0" }],
+      versionsById: { "legal-research": [v100] },
+      lifecycleById: { "legal-research@1.0.0": { status, replacedBy: "legal-research@1.1.0" } },
+    });
+    assert.equal(r.ok, false);
+    assert.equal(r.errors[0].lifecycle.status, status);
+    assert.equal(r.errors[0].replacedBy, "legal-research@1.1.0");
+  }
+
+  // Channel-pinned non-active version is refused instead of silently resolved.
+  const pinned = resolveAbilityBindings({
+    bindings: ["legal-research"],
+    versionsById: { "legal-research": [v100, v110] },
+    channelsById: { "legal-research": { stable: "1.0.0" } },
+    lifecycleById,
+  });
+  assert.equal(pinned.ok, false);
+  assert.equal(pinned.errors[0].lifecycle.status, "deprecated");
+
+  // Active versions (explicit lifecycle entry or none) still resolve.
+  const active = resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range: "1.0.0" }],
+    versionsById: { "legal-research": [v100] },
+    lifecycleById: { "legal-research@1.0.0": { status: "active", replacedBy: null } },
+  });
+  assert.equal(active.ok, true);
+  assert.equal(active.snapshot.abilities[0].version, "1.0.0");
+});
+
+test("canonicalJson is key-order independent", () => {
+  assert.equal(canonicalJson({ b: 1, a: { y: 2, x: 1 } }), canonicalJson({ a: { x: 1, y: 2 }, b: 1 }));
+});
+
+test("validateAbilityManifest validates compatibility declaration", () => {
+  assert.equal(validateAbilityManifest(base({ compatibility: { breaking: true, notes: "v2 contract" } })).ok, true);
+  assert.equal(validateAbilityManifest(base({ compatibility: { breaking: false } })).ok, true);
+  for (const bad of ["yes", { breaking: "true" }, { notes: "no flag" }, { breaking: true, notes: 7 }]) {
+    const r = validateAbilityManifest(base({ compatibility: bad }));
+    assert.equal(r.ok, false, JSON.stringify(bad));
+    assert.ok(r.errors.some((e) => e.entry === "compatibility" || String(e.entry || "").startsWith("compatibility.") || String(e.error).includes("compatibility")));
+  }
+});
+
+test("validateAbilityManifest accepts optional compatibility declaration", () => {
+  assert.deepEqual(
+    validateAbilityManifest(base({ compatibility: { breaking: true, notes: "契约升级：skills 结构变化" } })),
+    { ok: true, errors: [] },
+  );
+  assert.deepEqual(validateAbilityManifest(base({ compatibility: { breaking: false } })), { ok: true, errors: [] });
+});
+
+test("validateAbilityManifest rejects malformed compatibility declarations", () => {
+  for (const compatibility of ["breaking", { breaking: "yes" }, { notes: "missing breaking" }, { breaking: true, notes: 42 }]) {
+    const r = validateAbilityManifest(base({ compatibility }));
+    assert.equal(r.ok, false);
+    assert.ok(r.errors.some((e) => e.code === "ABILITY_COMPATIBILITY_INVALID"), JSON.stringify(compatibility));
+    assert.ok(r.errors.some((e) => e.entry?.startsWith("compatibility")));
+  }
+});
+
+
+test("diffAbilityManifests reports bump, breaking declaration, sections and warnings", () => {
+  const from = base({
+    version: "1.0.0",
+    owner: "team-a",
+    contract: { inputs: ["query"], outputs: "brief" },
+    skills: [{ name: "research", content: "先核验效力，再给结论。" }],
+    mcpServers: [{ registryName: "legal", allowTools: ["search", "verify"], required: false }],
+    permissions: ["network:read"],
+  });
+  const to = base({
+    version: "2.0.0",
+    owner: "team-b",
+    compatibility: { breaking: true, notes: "移除旧检索技能" },
+    contract: { inputs: ["query", "jurisdiction"], outputs: "brief" },
+    skills: [
+      { name: "research", content: "先核验效力，再给结论。v2" },
+      { name: "cite-check", content: "检查引证。" },
+    ],
+    mcpServers: [
+      { registryName: "legal", allowTools: ["verify", "trace"], required: true },
+      { registryName: "statute", allowTools: ["lookup"], required: true },
+    ],
+    permissions: ["network:read", "file:write"],
+  });
+  const diff = diffAbilityManifests(from, to);
+  assert.equal(diff.schema, "ability-diff/1");
+  assert.equal(diff.abilityId, "legal-research");
+  assert.equal(diff.fromVersion, "1.0.0");
+  assert.equal(diff.toVersion, "2.0.0");
+  assert.equal(diff.bump, "major");
+  assert.equal(diff.changed, true);
+  assert.equal(diff.breaking.declared, true);
+  assert.equal(diff.breaking.semverMajor, true);
+  assert.equal(diff.breaking.notes, "移除旧检索技能");
+  assert.deepEqual(diff.contract.fields.map((f) => f.field), ["inputs"]);
+  assert.deepEqual(diff.skills.added, ["cite-check"]);
+  assert.deepEqual(diff.skills.removed, []);
+  assert.deepEqual(diff.skills.changed, ["research"]);
+  assert.deepEqual(diff.mcpServers.added.map((s) => s.registryName), ["statute"]);
+  assert.deepEqual(diff.mcpServers.changed.map((s) => ({
+    name: s.registryName, added: s.allowToolsAdded, removed: s.allowToolsRemoved, requiredFrom: s.requiredFrom, requiredTo: s.requiredTo,
+  })), [{ name: "legal", added: ["trace"], removed: ["search"], requiredFrom: false, requiredTo: true }]);
+  assert.deepEqual(diff.permissions, { added: ["file:write"], removed: [] });
+  assert.deepEqual(diff.metadata.changedFields, ["owner"]);
+  const codes = diff.warnings.map((w) => w.code);
+  for (const code of ["major_version_bump", "breaking_change_declared", "contract_changed", "skills_content_changed", "mcp_required_added", "permissions_added"]) {
+    assert.ok(codes.includes(code), code);
+  }
+});
+
+test("diffAbilityManifests treats version-only bumps as no capability diff and detects patch/minor", () => {
+  const from = base({ version: "1.0.0" });
+  const same = diffAbilityManifests(from, base({ version: "1.0.0" }));
+  assert.equal(same.bump, "none");
+  assert.equal(same.changed, false);
+  assert.deepEqual(same.warnings, []);
+  const patch = diffAbilityManifests(from, base({ version: "1.0.1" }));
+  assert.equal(patch.bump, "patch");
+  assert.equal(patch.changed, false);
+  assert.deepEqual(patch.warnings, []);
+  const minor = diffAbilityManifests(from, base({ version: "1.1.0", skills: [{ name: "research", content: "旧" }, { name: "extra", content: "新" }] }));
+  assert.equal(minor.bump, "minor");
+  assert.equal(minor.changed, true);
+  assert.deepEqual(minor.skills.added, ["extra"]);
+  assert.deepEqual(minor.skills.changed, ["research"]);
+  assert.ok(minor.warnings.some((w) => w.code === "skills_content_changed"));
+});
+
+test("resolveAbilityBindings applies deterministic percentage rollouts only to wildcard bindings", () => {
+  const v1 = base({ version: "1.0.0" });
+  const v2 = base({ version: "1.1.0", description: "v2" });
+  const versionsById = { "legal-research": [v1, v2] };
+  const channelsById = { "legal-research": { stable: "1.0.0", canary: "1.1.0" } };
+  const rolloutsById = {
+    "legal-research": {
+      stable: { version: "1.1.0", baselineVersion: "1.0.0", percentage: 50 },
+    },
+  };
+  let low = null;
+  let high = null;
+  for (let i = 0; i < 500 && (low == null || high == null); i += 1) {
+    const key = `cohort-${i}`;
+    const bucket = abilityRolloutBucket({ abilityId: "legal-research", channel: "stable", cohortKey: key });
+    assert.equal(bucket, abilityRolloutBucket({ abilityId: "legal-research", channel: "stable", cohortKey: key }));
+    if (bucket < 50 && low == null) low = key;
+    if (bucket >= 50 && high == null) high = key;
+  }
+  assert.ok(low && high);
+  const resolve = (cohortKey, range = "*") => resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range, channel: "stable" }],
+    versionsById,
+    channelsById,
+    rolloutsById,
+    cohortKey,
+    mode: "spawn",
+  });
+  const lowRes = resolve(low);
+  assert.equal(lowRes.ok, true);
+  assert.equal(lowRes.snapshot.abilities[0].version, "1.1.0");
+  assert.equal(resolve(high).snapshot.abilities[0].version, "1.0.0");
+  assert.equal(resolve(null).snapshot.abilities[0].version, "1.0.0");
+  assert.equal(resolve(low, "1.0.0").snapshot.abilities[0].version, "1.0.0");
+
+  const full = resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range: "*", channel: "stable" }],
+    versionsById,
+    channelsById,
+    rolloutsById: { "legal-research": { stable: { version: "1.1.0", baselineVersion: "1.0.0", percentage: 100 } } },
+    cohortKey: high,
+    mode: "spawn",
+  });
+  assert.equal(full.snapshot.abilities[0].version, "1.1.0");
+
+  // Deprecated rollout target is ignored and baseline remains in use.
+  const retired = resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range: "*", channel: "stable" }],
+    versionsById,
+    channelsById,
+    lifecycleById: { "legal-research@1.1.0": { status: "deprecated", replacedBy: { id: "legal-research", version: "2.0.0" } } },
+    rolloutsById,
+    cohortKey: low,
+    mode: "spawn",
+  });
+  assert.equal(retired.snapshot.abilities[0].version, "1.0.0");
+});

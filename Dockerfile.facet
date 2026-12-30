@@ -1,0 +1,162 @@
+# syntax=docker/dockerfile:1
+# ── Facet-only image（谦面独立镜像） ──────────────────────────────────────────
+#
+# 背景：facet 一直是 platform 同片的「第二个角色」（`node facet/index.js`，见
+# Dockerfile 头注）。代价是市场面每滚一次都要捎上平台的全部负重：/opt/dsh
+# (219MB 依赖 + 数百 MB 解包)、/opt/harness-acp (~80MB)、/opt/browser-mcp
+# （chromium ~250MB + playwright 系统库）、平台 SPA 的 web/dist、agent-runner。
+# 2026-12-20 实测线上该片压缩 1.25GB / 展开 ~3.5GB，而 facet 自己的代码只有
+# /app/facet 16MB。市场面被 hostPath + hostNetwork 钉在单台节点上，那块盘只剩
+# ~5.5GB，每滚一版都要先驱逐一轮缓存 —— 这是本文件存在的理由。
+#
+# 本镜像只装 facet 跑起来真正需要的东西：
+#   · 入口 facet/index.js 的**本地导入闭包**（2026-12-21 实测 339 个文件：
+#     lib 116 / server 87 / facet 44 / 根 .js 33 / fd-payments 22 /
+#     packages 15 / gateway 14 / scripts 7 / services 1），
+#   · 该闭包用到的 node_modules（root 生产依赖，facet/web 的构建依赖不进 runtime），
+#   · facet/web/dist（薄 SPA）与 site-plaza 门厅静态物，
+#   · packs/ 的**内置模板骨架**（knowledge/memory/zhiyu 六个 444KB 目录；用户
+#     pack 数据在挂载的 /data/facet/packs.db，永远不进镜像）。
+# 明确**不装**：/opt/dsh、/opt/harness-acp、/opt/browser-mcp、web/dist、
+# agent-runner、supervisor、bootstrap、electron、dsh-matrix。
+#
+# 三者关系（别再退回同片）：
+#   platform 镜像 = 壹座本体（dsh + 浏览器 + harness + 平台 SPA）
+#   facet 镜像    = 市场面（本文件，独立 tag law-bench/facet:sha-XXXXXXX）
+#   pack 数据     = /data/facet（hostPath；按用户/租户绑定，随 PostgreSQL-ish
+#                   SQLite 库走，跟镜像版本无关）
+#
+#   docker build -f Dockerfile.facet -t law-bench/facet:dev .
+#   docker run -p 3200:3200 -e AUTH_MODE=none -v facet-data:/data/facet law-bench/facet:dev
+#
+# 两个阶段都用 node:25（与生产 platform 片同版本；npm 11 才读得懂 lockfile，
+# 且原生插件 ABI 必须与构建期一致：better-sqlite3 / tree-sitter）。
+
+ARG BASE_IMAGE=node:25-bookworm-slim
+
+# ── Builder ─────────────────────────────────────────────────────────────────
+FROM ${BASE_IMAGE} AS builder
+
+# python3/make/g++ 编原生插件；curl/tar 留给可能的资源构建。
+# 国内构建机 deb.debian.org 只有 ~130KB/s，换阿里源。
+RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        python3 make g++ ca-certificates git curl tar \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# 与 platform 片同一条内存纪律：构建峰值不许把宿主（4GB、同时跑生产 pod）打穿。
+ENV NODE_OPTIONS=--max-old-space-size=1024 \
+    npm_config_jobs=1 \
+    UV_THREADPOOL_SIZE=2
+
+# 先装依赖（可缓存层）。facet/web 的 devDeps 必须装（vite 在里头），
+# 但它的 node_modules 只用于构建，不进 runtime。
+# web/ 的依赖也要装：facet/web 的 vite alias 指进 ../web/src（薄 SPA 复用平台组件），
+# 那些组件的第三方依赖（lucide-react 等）挂在 web/node_modules 下——不装就在
+# rollup 解析阶段炸（2026-12-21 首片实测：Rollup failed to resolve import
+# "lucide-react" from /app/web/src/components/ui/icon.tsx）。同样只用于构建。
+COPY package*.json ./
+COPY facet/web/package*.json ./facet/web/
+COPY web/package*.json ./web/
+RUN npm ci --omit=dev --ignore-scripts \
+    && npm --prefix web ci --ignore-scripts \
+    && npm --prefix facet/web ci --ignore-scripts
+
+COPY . .
+
+# 出片溯源：公开快照会带 BUILD-INFO.json；私有仓/分支没有，就给诚实的 unknown。
+RUN [ -f BUILD-INFO.json ] || printf '%s\n' \
+      '{"baseRef":"unknown","baseCommit":"unknown","builtAt":null}' > BUILD-INFO.json
+
+# 薄 SPA。约 16MB（含五语 locale 与素材）。
+RUN npm --prefix facet/web run build \
+    && cp facet/web/public/domains.json facet/web/dist/domains.json
+
+# 构建树裁剪：runtime 直接整目录 COPY /app/facet，先在这里把非运行物删掉，
+# 免得靠一份会漂移的 allowlist（platform 片那份 40 项清单就是漂移过的：
+# 漏一个 facet 模块 → 只有 facet 角色 crashloop，平台侧 smoke 抓不到）。
+# ⚠️ facet/cli 不能删（只有 772KB，却是运行时代码）：board-dispatch.js 静态 import
+# ./cli/harness-config.mjs，marketplace-repo.js import ./cli/mcp-auth-capability.js，
+# plugin-host.js 读 ./cli/package.json；首片把它当「npm 包源码」删掉，冒烟立刻
+# ERR_MODULE_NOT_FOUND（2026-12-21 实测）。
+# 真正可删的只有构建输入与平台面：web/src、web/node_modules、web/public（dist 里
+# 已带 domains.json）、平台 web/、electron、resources。
+RUN rm -rf facet/web/src facet/web/node_modules facet/web/public \
+           web electron resources .git
+
+# ── Runtime ─────────────────────────────────────────────────────────────────
+FROM ${BASE_IMAGE} AS runtime
+
+# ca-certificates：出站 HTTPS（Logto、registry、DAAS）。
+# curl：CI 冒烟探针 + 运维排查。
+# python3/pip：facet 的 studio 预览面（docx/xlsx/pptx 生成）与平台共用 office 层，
+# 依赖清单固定在同仓 requirements-office.txt（~60MB）。
+RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl python3 python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# 依赖 + 导入闭包。--chown 随 COPY 落地，避免事后 chown -R 把整棵树复制成新层。
+COPY --chown=node:node --from=builder /app/node_modules ./node_modules
+COPY --chown=node:node --from=builder /app/facet ./facet
+COPY --chown=node:node --from=builder /app/gateway ./gateway
+COPY --chown=node:node --from=builder /app/server ./server
+COPY --chown=node:node --from=builder /app/lib ./lib
+COPY --chown=node:node --from=builder /app/packages ./packages
+COPY --chown=node:node --from=builder /app/fd-payments ./fd-payments
+COPY --chown=node:node --from=builder /app/scripts ./scripts
+# RBAC 治理资产（服务清单 rbac/services/*.json、领域登记 domains.json、
+# 接入来源 onboarding-sources.json）：宿主运行时闸与
+# `node scripts/rbac-onboarding.mjs check` 都从 /app/rbac 读取。platform
+# 片（Dockerfile:417）已有同一层；facet 独立片漏了这一层时，宿主不会
+# 启动失败，但清单校验会直接报「服务清单目录不存在」——2026-12-26 生产
+# 复检抓到的真实缺口，故在此显式补齐。
+COPY --chown=node:node --from=builder /app/rbac ./rbac
+# 只带一个文件：services/search-relay/ 里还有 gitignored 的真凭据 keys.json，
+# 整目录 COPY 会把生产密钥打进镜像（platform 片同款窄拷贝）。
+COPY --chown=node:node --from=builder /app/services/search-relay/scoped-token.js ./services/search-relay/scoped-token.js
+# 内置 pack 模板（knowledge/memory/zhiyu 等六个骨架，444KB）。用户 pack 在
+# /data/facet/packs.db，不进镜像；这层只是 boot 时刷新模板清单用的。
+COPY --chown=node:node --from=builder /app/packs ./packs
+# 门厅静态物：页面资产 + 五语 locale。generated/（运行时导出）与 deploy/（手册）不进镜像。
+COPY --chown=node:node --from=builder /app/site-plaza/index.html /app/site-plaza/style.css /app/site-plaza/script.js /app/site-plaza/capability-domains.json /app/site-plaza/favicon.svg /app/site-plaza/og.png ./site-plaza/
+COPY --chown=node:node --from=builder /app/site-plaza/locales ./site-plaza/locales
+
+# 根源码与运行时 JSON。ESM：package.json 的 "type":"module" 决定 .js 的解释方式，
+# 少这一份 = 整个镜像按 CJS 解析、第一条 import 就炸。
+COPY --chown=node:node --from=builder /app/package.json /app/platform.bundle.json /app/mcp.example.json /app/agents.json ./
+COPY --chown=node:node --from=builder /app/market-catalog.json /app/market-catalog-skills.json /app/market-starters.json /app/market-starters-skills.json /app/market-annotations.json /app/builtin-annotations.json /app/chart-replay-allowlist.json ./
+COPY --chown=node:node --from=builder /app/*.js ./
+COPY --chown=node:node --from=builder /app/BUILD-INFO.json ./
+
+# office 执行层（studio 预览）。放在源码 COPY 之后：requirements 变更只 cache-bust
+# 这一层，不动上面 1GB+ 的 node_modules 层。
+COPY --chown=node:node --from=builder /app/requirements-office.txt ./
+RUN pip3 install --no-cache-dir --break-system-packages \
+        -i https://mirrors.aliyun.com/pypi/simple/ \
+        -r requirements-office.txt \
+    && rm requirements-office.txt
+
+# runtime 状态全在挂载点：/data/facet（packs.db 等）与 /srv/facet-site（导出物）。
+# 只在这两个目录可写；部署侧 hostPath 会盖掉这层，属主由 initContainer 修
+# （2026-11-21 实祸：DirectoryOrCreate 建出来是 root:root，容器以 node 跑 → EACCES）。
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=3200 \
+    FACET_DATA_ROOT=/data/facet \
+    FACET_SITE_ROOT=/srv/facet-site \
+    FACET_WEB_DIST=/app/facet/web/dist
+
+RUN mkdir -p /data/facet /srv/facet-site && chown -R node:node /data /srv
+
+USER node
+
+EXPOSE 3200
+
+# 单一角色，不再有「按 deployment 覆盖 command」这回事。
+CMD ["node", "facet/index.js"]

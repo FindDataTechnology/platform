@@ -1,0 +1,1378 @@
+# 产品蓝图：long-term-collaboration（长期协作层 · Long-Term Collaboration Layer）
+#
+# 依据（写文件前核对，2026-12-26）：
+# - 用户 2026-12-26 明确：智能体持续迭代、长期任务的沟通协作与展示必须打磨得非常好；
+#   对标 Anthropic/OpenAI 内部供 agent 使用的调度、执行、审批与信息交流系统；
+#   要构建 AI native Multi-agent Multi-harness、以天/月为单位的长期协作，
+#   必须构建长期记忆、长期标准，并让所有智能体都能看到且可迭代。
+# - 用户同日要求：先确定蓝图，再通过自迭代/Goal Loop 等方式尝试实现；建立可跨世代、
+#   跨企业交互模式比较的监控指标；纳入知识库、永忆（fd-memory）等配套基础设施。
+# - 既有底座：product-blueprints/work-narrative.yaml 的 Work Narrative v1（叙事/事件 PG 表、
+#   智语长期话题复用、/work-narratives 看板、observability 面板）、Goal Loop 与
+#   goal-loop-scanner（未覆盖蓝图故事自动成为 story:<blueprint>:<storyId> 候选）、
+#   agent_messages 任务义务/拍板账本、agent-memory-foundation（永忆 fd-memory，
+#   metadata 一等字段、supersede-not-delete、namespace 隔离）、智语长期话题、文档库。
+#
+# 架构结论：长期协作层不新建第二套话题/消息/义务账本，也不替代调度/执行内核；它是在
+# 既有权威对象之上做「统一投影 + 机器可读上下文 + 版本化标准索引 + 统一 attention
+# queue + 可配置交互 profile + 记忆/知识回写检索 + 分代分企业指标」的组合层。
+# 一套事实同时服务人类看板与智能体上下文；企业差异是数据（profile）而不是代码分支。
+# 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
+
+schema: product-blueprint/v1
+version: 23
+updated: 2026-12-27
+
+vision: >-
+  FACET 为 AI native、Multi-agent、Multi-harness 的长期协作（天、月、年）提供统一的长期
+  协作层：Goal Loop、Tide change、Facet work、fleet 值守、长期标准、拍板决策与记忆/知识
+  这些权威对象，自动投影成人类可读、实时新鲜的工作叙事，同时生成同一来源、可预算裁剪、
+  可追溯引用的智能体上下文包。任何 harness 接手同一长期任务都能拿到目标、阶段、决策、
+  标准生效版本、证据与相关记忆；任何企业或角色都能用数据配置自己的信息密度、节奏、
+  通知与升级规则；每一次改版与每一种企业交互模式都用同一套可比较的指标衡量是否真的让
+  连续协作变好，而不是凭感觉迭代。
+
+problem: >-
+  Work Narrative v1 已经能投影 Goal Loop、Tide change、Facet work 与 fleet 值守并复用智语
+  长期话题，但仍是需要手动或 Goal 命令触发的快照：看板没有常驻自动刷新与投影失败重试；
+  智能体开工时拿不到与看板同源的长期上下文，跨会话、跨 harness 接力仍靠人重复交代背景；
+  长期标准散落在产品蓝图、OpenSpec、工作区约束、skills/rubrics 中，没有统一目录、生效版本
+  与修订叙事；需要人拍板的事项散落在 Goal 决策包、Tide 合并门、fleet 升级与标准修订里，
+  没有统一 attention queue 与超时升级；企业/角色交互差异一改就要改代码；里程碑与周报没有
+  按幂等规则回写永忆与文档库，跨月仍会丢判断；最后，没有按世代（generation）、企业 profile、
+  tenant、harness、角色切分的指标，无法判断新一轮改版或某个企业适配到底有没有让协作变好。
+  若不补齐，长期协作会退化成人工翻日志、模型自述和一次性提示词。
+
+outcomes:
+  - id: O1
+    text: 常驻自动投影与实时工作驾驶舱：Goal Loop、Tide change、Facet work、fleet、标准与决策事件在源变化后按配置 tick 自动投影到叙事与智语话题，看板实时刷新，投影延迟与失败重试可见，不再依赖人手 sync
+  - id: O2
+    text: 智能体上下文包与跨 harness 接力：同一叙事同时提供人类看板视图与机器可读 context pack（CLI/API/MCP），按角色/企业 profile 与 token 预算确定性裁剪，包含目标、下一步、决策、未决问题、适用标准版本、证据与相关记忆/知识引用，开工前注入 work card/harness
+  - id: O3
+    text: 长期标准目录与版本治理：产品蓝图、OpenSpec 规范、工作区约束、skills/rubrics 统一编目为带 id、版本/内容哈希、适用范围、所有者、状态、审批引用的目录；所有叙事/上下文引用生效版本，修订走 提议→审核→生效→叙事事件
+  - id: O4
+    text: 统一审批/拍板队列：Goal 决策包、Tide 合并/落地审批、fleet 升级、标准修订、人工请求进入同一 attention queue，带来源、等待时长、责任人、截止与升级规则；拍板结果回到叙事、智语话题与既有义务/决策账本
+  - id: O5
+    text: 可配置的企业/角色交互 profile：同一套数据按企业、角色、世代配置信息密度、默认筛选、看板布局、通知渠道/节奏、静默时段、摘要周期、升级 SLA、语言与上下文预算；差异可审计、可对比，不复制代码或数据库
+  - id: O6
+    text: 长期记忆与知识库联动：已验证里程碑、周报、决策、标准版本按幂等 digestId 回写永忆（fd-memory，metadata 一等字段、supersede-not-delete）与文档库，带 provenance 与租户权限；context pack 在预算内按权限检索引用，依赖不可用显式降级
+  - id: O7
+    text: 分世代/分企业 profile 的长期协作指标：统一指标目录与快照，携带 metricSchemaVersion、generation/blueprintVersion、profileId、tenantId、harness、role 等维度，支持两代/两 profile 对比与回归告警，缺失数据显式 null
+  - id: O8
+    text: 自迭代闭环：蓝图故事保持 ready 且无载体时由 Goal Loop 扫描成为候选，按 story→change→验证证据→指标前后对比推进；每次迭代记录世代，指标不改善或护栏回退则回到候选取代而非宣称完成
+
+roles:
+  - id: r-owner
+    name: 用户 / 目标提出者
+    wants: 在一个实时看板里看到所有长期工作到哪了、哪些待拍板、下一步是什么、证据与话题在哪里，并能按自己的企业和习惯筛选信息
+  - id: r-operator
+    name: 平台运维者 / 值守者
+    wants: 投影常驻自动运行、失败可见可重试、标准与指标可复算，企业 profile 可审计，不靠人手工维护状态或编造数字
+  - id: r-agent
+    name: 协作智能体（任意 harness）
+    wants: 开工前拿到确定性、有预算、带引用与标准版本的上下文包，接力时不用重复问背景，并能把自己的进展与拍板结果写回同一叙事
+  - id: r-standard-owner
+    name: 标准 / 蓝图维护者
+    wants: 统一看到长期标准目录与生效版本，修订经过审核并留叙事，上下文里不会混入未生效草稿
+  - id: r-enterprise-admin
+    name: 企业管理员 / 交互配置者
+    wants: 为不同企业、角色与世代配置交互模式、通知节奏、升级 SLA 与数据权限，且不跨租户泄露
+  - id: r-reviewer
+    name: 审核 / 验收者
+    wants: 看到每条决策、标准修订和自迭代的完整证据链与指标对比，拒绝无证据的完成声明
+
+out_of_scope:
+  - 不新建第二套话题/消息/义务/审批账本：长期话题与消息复用 gateway/zhiyu，任务义务与拍板仍归 agent_messages 账本，长期协作层只做投影、索引、上下文与视图
+  - 不替代 Goal Loop、Tide change store、Facet work kernel、fleet 值守等权威执行/调度系统，也不做通用即时通讯/群聊平台，不找回已退役的 Mattermost
+  - 不把企业差异写成代码分支或独立部署：企业/角色交互差异只通过带版本的交互 profile 数据表达
+  - 不跨企业/跨租户共享记忆、知识或指标；跨租户汇总仅在显式授权与脱敏口径下提供
+  - 不由模型生成无证据的状态、指标或摘要：所有叙事/上下文/指标必须能回溯到权威台账、事件或可复核引用，缺失数据记 null 不记 0
+  - 不自动批准标准修订或替代人工拍板：高风险决策与标准生效仍需显式审批
+  - 不引入 SQLite 回退：共享 PostgreSQL 5432 是唯一持久层
+  - 不把仓库内声明当作运行事实；每条故事的验收必须能落到真实可见面、真实 PG 或真实 CI/证据
+
+uses:
+  domains:
+    - facet
+  components: []
+  capabilities: []
+
+user_stories:
+  - id: us-collab-auto-projection
+    title: 常驻自动投影、实时工作驾驶舱与失败重试
+    as_a: r-operator
+    i_want: 让 Goal Loop、Tide change、Facet work、fleet、标准与决策事件在源变化后按固定 tick 自动投影到工作叙事与智语话题，看板实时刷新并展示投影延迟、上次错误与重试状态
+    so_that: 长期协作对象始终新鲜，用户与智能体看到的是同一当前版本，不依赖某次手工 sync 或模型自述
+    status: ready
+    roles:
+      - r-operator
+      - r-owner
+    links:
+      changes:
+        - facet-collab-auto-context
+    acceptance:
+      - id: ac-collab-auto-projection-tick
+        given: 启用叙事自动投影的 Facet tick/调度进程与临时 PG 中的 Goal、change、work、fleet 夹具
+        when: 修改任一权威对象后等待配置的投影间隔（默认不超过 60 秒，可配置）并重复 tick
+        then: 对应叙事、事件与智语话题在间隔内出现且带 sourceVersion/fingerprint；重复 tick 不产生重复事件或重复话题消息；每次投影记录 startedAt/finishedAt/lag 指标；/work-narratives 看板通过 SSE 或轮询在刷新间隔内看到新事件，无需手动点击同步
+      - id: ac-collab-projection-failure-recovery
+        given: 自动投影运行中某类投影器抛错或共享 PG 短暂不可用
+        when: 连续执行两次 tick 且第二次依赖恢复
+        then: 其他投影器与控制面不被阻塞；失败持久化 lastError/retryCount/nextRetryAt 并在看板显式展示；下一次成功 tick 重试并清除失败状态；接口不可用时不返回伪造的 0 计数
+
+  - id: us-collab-context-pack
+    title: 智能体可读上下文包与跨 harness 接力
+    as_a: r-agent
+    i_want: 开工前通过 CLI/API/MCP 获取同一叙事的确定性上下文包，按角色、企业 profile 与 token 预算裁剪出目标、阶段、下一步、阻塞、决策、未决问题、适用标准版本、证据与相关记忆/知识引用
+    so_that: 任意会话或 harness 接手同一长期任务都能连续工作，不再重复问用户背景，并引用同一套标准与证据
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+    links:
+      changes:
+        - facet-collab-auto-context
+    acceptance:
+      - id: ac-collab-context-deterministic
+        given: 一个含事件、决策、标准引用与记忆/知识链接的叙事，以及角色、harness 与 tokenBudget 参数
+        when: 通过 facet narrative context（CLI/API/MCP）在两个不同时刻请求上下文包
+        then: 同一状态返回字节级稳定的 JSON/Markdown 摘要，包含 narrativeId、sourceWatermark/version、objective、stage、nextActions、decisions、openQuestions、standards（id+生效版本）、evidenceEventIds、memory/knowledge citations；裁剪严格按文档化优先级执行且不越过预算；无引用的状态断言不出现
+      - id: ac-collab-cross-harness-continuity
+        given: 同一叙事与两个不同 harness 会话（至少覆盖 doubao-acp 与 doubao-cdp 或重启后的新会话）及一个待接力任务夹具
+        when: 两个会话分别加载 context pack 后继续执行并把进展写回既有叙事/工作账本
+        then: 两者报告相同的目标、下一步与决策引用，不再向用户重复询问已有答案；work card/harness 上下文包含 narrative context 引用；不存在的叙事返回显式 NOT_FOUND 错误而不是空成功
+
+  - id: us-collab-standards-registry
+    title: 长期标准目录、生效版本引用与修订叙事
+    as_a: r-standard-owner
+    i_want: 把产品蓝图、OpenSpec 规范、工作区约束、skills/rubrics 等长期标准统一编目为带 id、版本/内容哈希、适用范围、所有者、状态与审批引用的目录，并让修订经过审核与叙事记录
+    so_that: 长期协作有稳定可追溯的标准版本，智能体引用的是生效版本，标准演进本身也进入叙事与指标
+    status: ready
+    roles:
+      - r-standard-owner
+      - r-reviewer
+      - r-agent
+    links:
+      changes:
+        - facet-collab-standards
+    acceptance:
+      - id: ac-collab-standards-catalog-version
+        given: 仓库内 product-blueprints、openspec/specs、工作区约束与 skills/rubrics 的真实文件
+        when: 构建或刷新长期标准目录两次，其中一次修改某份标准内容
+        then: 每项标准有稳定 id、kind、version 或内容哈希、sourceRef、owner、appliesTo、status；无重复 id；未改动时刷新幂等不新增版本；内容变化生成新版本并记录变更事件，不覆盖历史版本
+      - id: ac-collab-standards-revision-approval
+        given: 针对某一生效标准的草稿修订
+        when: 依次提交、拒绝、重新提交并批准；同时构造一条未批准修订的生效引用
+        then: 生效指针只在显式批准后切换，修订与批准各产生带前后版本与审批引用的叙事事件；未批准修订不会出现在智能体 context pack 的生效标准中；缺少审批人或权限不足的批准被拒绝并给出明确错误
+
+  - id: us-collab-attention-queue
+    title: 统一审批/拍板队列与决策闭环
+    as_a: r-owner
+    i_want: 在同一个 attention queue 看到来自 Goal 决策包、Tide 合并/落地审批、fleet 升级、标准修订与人工请求的全部待拍板项，带来源、等待时长、责任人、截止/升级规则，并可直接批准、拒绝、指派
+    so_that: 需要人拍板的事项不再埋在各条时间线里，决策结果自动回到叙事、智语话题与既有义务/决策账本
+    status: ready
+    roles:
+      - r-owner
+      - r-operator
+      - r-reviewer
+    links:
+      changes:
+        - facet-collab-attention
+    acceptance:
+      - id: ac-collab-attention-unified
+        given: 来自 Goal、Tide、fleet、标准修订与人工请求的待拍板夹具
+        when: 打开 /work-narratives 的 attention 视图并调用对应只读 API
+        then: 统一列表按稳定 itemId 去重并按紧迫度/等待时长排序，展示 kind、sourceRef、narrativeId、waitedSince、owner、deadline、status 与来源链接；每类来源均可见且可从 item 跳到对应叙事与话题；审批权限不足的项与可操作项区分展示
+      - id: ac-collab-attention-close-loop
+        given: 一个 pending 的 attention item
+        when: 执行批准、拒绝、指派，并重复执行同一动作一次；另将一项置于超时
+        then: 首次动作产生带 actor/time/reason 的决策事件，同步到叙事与智语话题并写入/关联 agent_messages 账本；item 离开 pending；重复动作幂等不产生第二条决策；超时项按生效交互 profile 的 SLA 产生升级记录与指标；无权限动作被拒绝
+
+  - id: us-collab-interaction-profiles
+    title: 企业/角色交互 profile 与可审计差异
+    as_a: r-enterprise-admin
+    i_want: 用版本化数据配置不同企业、角色、世代的看板密度与默认筛选、布局、通知渠道/节奏、静默时段、摘要周期、升级 SLA、语言与上下文预算，而不复制代码或数据库
+    so_that: 不同企业内部的信息交互模式可以各自适配且可比较，改版可通过切换/对比 profile 验证效果，不再硬编码成一套交互
+    status: ready
+    roles:
+      - r-enterprise-admin
+      - r-owner
+      - r-agent
+    links:
+      changes:
+        - facet-collab-profiles
+    acceptance:
+      - id: ac-collab-profile-same-data-diff
+        given: 同一份叙事数据与两个合法 profile（例如精简日常运维版与高管周报版），其信息密度、通知节奏、静默时段、摘要周期、升级 SLA、语言与上下文预算不同
+        when: 分别渲染 /work-narratives 看板、生成通知/摘要与 context pack
+        then: 可见字段、默认筛选、布局、通知渠道与节奏、静默时段、摘要窗口、升级 SLA、语言与上下文预算按各自 profile 生效；底层叙事数据不变；返回与审计事件均带 profileId/profileVersion
+      - id: ac-collab-profile-validation-audit
+        given: 非法 profile（未知通知渠道、非法节奏、负数或缺失 SLA、跨租户 scope）与一次合法更新
+        when: 保存或校验 profile，并在无 profile 指定时请求视图/上下文包
+        then: 非法配置按字段返回错误并保持旧生效版本不变；合法更新产生审计事件与叙事事件；缺失 profile 使用文档化的系统默认并显式标记 profileFallback=true，不静默伪装
+
+  - id: us-collab-memory-knowledge
+    title: 长期记忆与知识库回写/检索（永忆 fd-memory + 文档库）
+    as_a: r-operator
+    i_want: 把已验证里程碑、周报、决策与标准版本按 digestId 幂等回写永忆（fd-memory）与文档库，带 narrativeId/eventIds/standardVersions/tenant/as_of 等 provenance metadata，并在 context pack 与看板中按权限检索引用
+    so_that: 长期协作不止靠当前叙事窗口，跨月/跨代仍能找回决策原因、标准沿革与证据，同时不把企业私密数据带出权限边界
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+      - r-enterprise-admin
+    links:
+      changes:
+        - facet-collab-memory
+    acceptance:
+      - id: ac-collab-memory-writeback-provenance
+        given: 已验证里程碑/摘要 digest 与配置好的永忆（fd-memory）/文档库适配器
+        when: 同一 digestId 连续执行两次回写，再修改内容生成新 digestId 回写
+        then: 每个 digestId 只产生一条记忆页/文档记录，metadata 含 narrativeId、eventIds、standardVersions、tenant、as_of、digestId；重复回写幂等；内容修订按 supersede-not-delete 关联旧页；适配器失败记录错误并可重试且不破坏叙事同步
+      - id: ac-collab-memory-retrieval-permission
+        given: 两个不同租户/profile 权限下已写入的记忆与文档库条目
+        when: 分别为两个租户的智能体请求 context pack
+        then: 仅返回本租户有权限且相关的记忆/知识引用，附稳定引用与来源；跨租户条目绝不泄露；适配器不可用时返回显式 degraded/不可用标记而不是编造记忆；检索访问记录可审计
+
+  - id: us-collab-evolution-metrics
+    title: 分世代/分企业 profile 的长期协作指标、快照与看板
+    as_a: r-operator
+    i_want: 用统一指标目录按窗口计算长期协作健康度，快照带 metricSchemaVersion、generation/blueprintVersion/gitSha、profileId、tenantId、harness、role 等维度，支持两代或两企业 profile 对比、回归告警与缺失数据显式展示
+    so_that: 每次改版与每个企业的交互差异都能用同一把尺子衡量，知道是否真的提升了接力成功率、决策效率与标准遵从，而不是凭感觉迭代
+    status: ready
+    roles:
+      - r-operator
+      - r-owner
+    links:
+      changes:
+        - facet-collab-metrics
+    acceptance:
+      - id: ac-collab-metrics-catalog-snapshot
+        given: 真实叙事、决策、标准、Goal Loop 与 Facet work 夹具，以及 docs/long-term-collaboration-metrics.yaml 指标目录（与同名 .md 口径一致）
+        when: 计算指定时间窗口与 cohort 的指标快照，并对同一窗口重复计算
+        then: 快照包含每个指标的 id、定义版本、分子/分母/窗口/数据源与值；缺失数据的值为 null 而非 0；携带 metricSchemaVersion 与全部必填维度；同一窗口重复计算幂等；计算命令/API 返回可核对的口径与来源计数
+      - id: ac-collab-metrics-compare-dashboard
+        given: 同一租户的 generation v1 与 v2 快照，以及 profile A 与 profile B 快照，其中至少一项指标回退
+        when: 调用 /api/collab-metrics 的对比能力并打开 observability.html 或 /work-narratives 指标面板
+        then: 返回逐指标 delta/趋势/cohort 元数据并按文档化规则标出回退；未授权或跨租户 cohort 被屏蔽；看板展示趋势、cohort 筛选与 null 缺失标记，接口失败显式报错；测试覆盖分母为 0 与跨租户屏蔽场景
+
+  - id: us-collab-metrics-telemetry
+    title: 长期协作遥测补齐：上下文加载日志、接力成功率与标准引用扫描
+    as_a: r-operator
+    i_want: 每次 context pack 加载（HTTP/Markdown/CLI/work-session）都留下可审计访问记录，指标能基于真实访问日志计算北极星接力成功率、上下文加载率与预算合规率，并能扫描叙事/事件/访问日志中的标准引用解析出生效版本解析率与被取代版本漂移数
+    so_that: 长期协作指标不再因遥测缺口长期为 null，改版与企业 profile 对比能看到真实趋势与退化，标准引用是否仍指向生效版本也可被机器持续核查
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+      - r-owner
+    links:
+      changes:
+        - facet-collab-metrics-telemetry
+    acceptance:
+      - id: ac-collab-telemetry-access-log
+        given: 一条存在叙事与共享 PostgreSQL 的 context pack 请求（HTTP JSON/Markdown、CLI 或 work-session）
+        when: 加载上下文包并随后以同一租户按窗口读取长期协作指标
+        then: 访问日志写入 collab_context_pack_access（access_id/schema/tenant/narrative/context_pack_version/token_budget/estimated_tokens/trimmed/within_budget/format/source/session_id/task_id/profile/harness/standards/created_at），replay 幂等、跨租户隔离；日志写入失败不阻断 context pack 返回且不伪报成功；context_budget_compliance_rate 基于访问日志产出真实比值，context_pack_load_rate 与 north_star_continuation_success_rate 在日志缺失时仍显式 null 并标注代理口径
+      - id: ac-collab-telemetry-standard-scan
+        given: 窗口内叙事 metadata、work_* 事件 refs/evidence、standard 事件与 context pack 访问日志中引用了标准 id 及生效/旧版本
+        when: 计算 standard_reference_resolution_rate 与 standard_drift_count
+        then: 无版本引用在标准生效时算已解析；显式生效版本或可等价哈希前缀算已解析；指向已知但非 active 的版本计入漂移数；未知标准/未知版本计入未解析；无标准或扫描源缺失时显式 null/缺失原因，不伪造 0 或全解析
+
+  - id: us-collab-notification-center
+    title: 通知中心：投递计划、逐渠道回执、反馈与降噪遥测
+    as_a: r-owner
+    i_want: 把 attention 待拍板项与交互 profile 摘要转成按企业/角色 profile 的渠道、节奏、静默时段与升级规则规划的确定性通知意图，逐渠道记录投递回执（in_app 真实送达，智语话题/agent_message 显式 pending_adapter），并支持确认已读、有用/噪音/静音反馈与降噪指标
+    so_that: 需要人处理的事项能按合适节奏送达而不淹没负责人，通知是否送达、是否被确认、是否构成噪音都可核对，长期协作的沟通与信息交流闭环有真实遥测可用
+    status: ready
+    roles:
+      - r-owner
+      - r-operator
+      - r-agent
+    links:
+      changes:
+        - facet-collab-notification-center
+    acceptance:
+      - id: ac-collab-notification-delivery-plan
+        given: 同一 attention 源项与一份交互 profile（含渠道、静默时段、节奏与升级 SLA）
+        when: 连续两次 emit 通知，并分别构造普通待拍板、静默时段普通通知、urgent 通知与强制 immediate 通知
+        then: notificationId/receiptId 按 tenant/recipient/source 确定性生成且重复 emit 不产生重复行；in_app 按送达计划 delivered，未接入渠道显式 pending_adapter 且不伪报送达；静默时段普通通知 scheduled 到 nextAllowedAt；urgent 绕过静默且不算噪音；强制 immediate 越过静默/节奏时回执标 noiseFlag 与 override 原因
+      - id: ac-collab-notification-receipt-feedback
+        given: 已送达与未送达的通知回执，以及来自两个租户/不同 recipient 的访问主体
+        when: 依次执行确认已读、重复确认、有用/噪音/静音反馈、未送达确认、跨租户/非收件人操作，并在叙事已读时联动确认通知
+        then: 已送达回执确认成功且重复确认幂等保留首次 ackedAt/ackActor；未送达确认被拒（409）；反馈校验 verdict 且同 verdict/reason 幂等；跨租户 403 且列表/详情只返回本租户本收件人通知；叙事 read 按 tenant+narrative+recipient 批量确认 delivered in_app 回执且通知失败不阻断 read；/work-narratives 通知中心可查看渠道回执并操作
+      - id: ac-collab-notification-metrics
+        given: 窗口内包含 delivered、acked、scheduled、pending_adapter 以及 noisy/muted/noiseFlag 的通知回执
+        when: 调用 /api/collab-metrics 计算长期协作指标快照
+        then: notification_ack_rate=已确认送达回执÷已送达回执、notification_ack_latency_p50_minutes=已确认回执 ackedAt-deliveredAt 的 p50 分钟数、noise_ratio=噪音/静音/超节奏送达回执÷已送达回执，均返回分子/分母/sourceCounts；有回执但无送达时三项显式 null 并给缺失原因，不伪造 0；规则与真源写入 docs/long-term-collaboration-metrics.yaml（version 6）
+
+  - id: us-collab-metrics-completeness
+    title: 长期协作指标补齐：验证后退回/重开、token 账本、隐式未读与跨租户隔离审计
+    as_a: r-operator
+    i_want: 把剩余无值指标补齐到真实可计算：从 tide 评审/返工事件计算验证后返工率，建立可写入可归属的 token 账本计算单次验证通过变更 token 成本，为无读游标的活跃叙事建立隐式未读口径，并通过真实跨租户事务隔离审计给出泄露护栏值；同时用真实 Goal Loop 轮次产出 goal 验证率与人工介入率样本
+    so_that: 长期协作指标目录不再有纯占位项，缺失仅由真实无数据触发且显式 null 并给原因，所有指标计算逻辑可审计、可测试、可随真实工作产生样本
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+      - r-owner
+    links:
+      changes:
+        - facet-collab-metrics-completeness
+    acceptance:
+      - id: ac-collab-metrics-rework-unread
+        given: tide 窗口内 wave_reviews（pass/block）与 task_events 的 task.rework/task.wave_reopened/task.forced_redo，以及含活跃/完成叙事与显式/缺失读游标的 work_narratives/events/reads
+        when: 计算 iteration_rework_rate 与 unread_age_p95_hours
+        then: 仅统计每个 change 首次 pass 之后出现的 block/reopen 为返工分子、首次 pass 的 change 数为分母；无 wave_reviews 源或无已验证 change 时显式 null 并给原因；无显式读游标的 active|blocked 叙事按默认读者 owner@local lastSeq=0 计入隐式未读，completed/已有显式游标不重复计入，无未读样本显式 null
+      - id: ac-collab-metrics-token-ledger
+        given: 共享 PostgreSQL facet 库、一个已验证 change（archived+landed_sha 或 review pass）以及归属到该 change 的 token 账本记录
+        when: 通过 POST/GET /api/collab-metrics/token-ledger 或 facet collab-metrics token-record/token-list 写入并查询，然后计算 cost_per_verified_change_tokens
+        then: 账本 entry_id 确定性幂等、按租户隔离、非法负数/缺 changeId 拒收；指标分子只汇总归属到窗口内已验证 change 的 token，分母为已验证 change 数；无账本条目显式 null（no_token_ledger_entries），不伪造 token 数；sourceCounts 暴露 entries/coveredEntries/uncoveredEntries/coveredVerifiedChanges
+      - id: ac-collab-metrics-tenant-audit-goal
+        given: 共享 PostgreSQL facet 库中的记忆条目、检索与 token 账本表，以及真实 Goal Loop 轮次声明/关闭事件
+        when: 执行 facet collab-metrics tenant-audit 或 POST /api/collab-metrics/tenant-audit；通过 facet goal declare/tick + local_green + ci_green 关闭一个真实轮次；再计算 cross_tenant_leak_incidents、goal_round_verified_rate 与 human_intervention_rate
+        then: 隔离审计在事务内向 collab_memory_entries/collab_memory_retrievals/collab_token_ledger 写入被审计租户与临时 peer 租户 synthetic 行，验证 own 可见 foreign 不可见后回滚无残留，6 probes 落账 collab_tenant_isolation_audits；无审计显式 null，有审计汇总 leaks 为真实 0；真实 verified Goal round 使 goal_round_verified_rate 与 human_intervention_rate 有非空真实值，无已关闭轮次仍显式 null
+
+  - id: us-collab-metrics-regression
+    title: 长期协作指标对比可用性修复与连续窗口回归判定
+    as_a: r-operator
+    i_want: 在指标看板中自动选择同租户、同口径版本、同窗口大小的可对比 cohort，避免跨窗口误配报错；并能通过趋势检查按连续对齐窗口验证北极星回退（连续 2 个窗口才升级回退，单窗进入待确认），同时修复 cohort 列表按最新计算时间截断的排序缺陷
+    so_that: 长期协作的世代/企业 profile 对比和自迭代回归判定可以直接在真实看板上使用，单窗波动不会被误判为回退，连续退化能被及时识别，指标口径与文档一致可审计
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+      - r-owner
+    links:
+      changes:
+        - facet-collab-metrics-regression
+    acceptance:
+      - id: ac-collab-trend-consecutive
+        given: 同一租户/世代/profile 的连续 3 个对齐窗口真实指标（北极星成功率依次 90%、80%、70%，右窗口样本均 ≥30）及含护栏越界的窗口
+        when: 调用 GET /api/collab-metrics/trend 或 facet collab-metrics trend，并分别评估单窗下降与连续两窗下降
+        then: 窗口按 epoch 对齐、首尾相接、大小为 24h/7d/14d/30d 且 buckets 限 2..12；单次北极星下降只返回 needs_confirmation/pendingConfirmation=true 而不判回退；连续 2 个相邻窗口均下降才返回 consecutiveNorthStarDrop=true 与 latestVerdict=regression；护栏/新鲜度/决策回退在最新窗口立即判回退；小样本不判回退；无数据时显式 null 不伪造 0
+      - id: ac-collab-compare-usability
+        given: 共享 PG 中多代/多窗口的 collab_metric_snapshots，及可能混有不同窗口大小的 cohort 列表
+        when: 调用 GET /api/collab-metrics/cohorts（含 windowSizeMs 过滤与 limit）及打开 observability.html#collab-metrics 对比区
+        then: cohort 列表按 computed_at DESC/window_end DESC 在外层排序后再 LIMIT，windowSizeMs 过滤只返回同窗口大小 cohort；看板自动配对同租户、同 metricSchemaVersion、同窗口大小的两代或两 profile cohort 并成功对比（无报错红字）；无兼容组合时显示“暂无可比 cohort”提示；手动选择不兼容组合显示“不可对比：…”且不发请求；新增连续窗口回归检查按钮并显示判定与北极星三窗值
+
+  - id: us-collab-bdd-acceptance-coverage
+    title: BDD 验收契约覆盖审计、门禁与看板（自迭代验收层）
+    as_a: r-operator
+    i_want: 让每个蓝图故事的全部 Given/When/Then 场景都能追溯到 change 的 acceptance.yaml 声明，在 open change 与归档前拦截缺声明覆盖，并在看板看到真实声明覆盖率与缺口清单
+    so_that: 自迭代 loop 的验收层是闭合的：故事场景有明确证据生产者，缺失不会被藏在证据命令文本里，CI raw→Tide 映射证据也能沿同一场景口径持续接入
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+      - r-owner
+    links:
+      changes:
+        - facet-bdd-acceptance-gate
+    acceptance:
+      - id: ac-bdd-coverage-audit
+        given: 仓库 product-blueprints 与 openspec/changes（含 archive）中的 acceptance.yaml 声明，以及缺声明的归档变更
+        when: 运行 node scripts/tide-audit-acceptance.mjs --json（或 --blueprint long-term-collaboration）
+        then: 输出 story-acceptance-audit/1，含全仓/分蓝图/分故事场景声明总数、已声明、缺失场景与覆盖率、完整覆盖故事数、change 有/无声明、open 门禁失败数与归档缺声明债务；O11 story us-collab-metrics-regression 两条场景均已声明并完整覆盖
+      - id: ac-bdd-open-change-gate
+        given: open change 在 proposal.md 声明了某蓝图的用户故事，但缺少 acceptance.yaml 或只声明部分场景
+        when: 运行 node scripts/check-product-blueprint.mjs changes --strict，以及 tide-archive-sweep 归档判定
+        then: check-product-blueprint 以 SCENARIO_NOT_DECLARED 逐条报错（strict 退出 1），全场景声明才通过；archiveDecisionFor 在 acceptanceOk=false 时返回 ready=false 并说明 acceptance coverage missing；归档历史缺声明仅作为审计债务/warning，不追溯判红
+      - id: ac-bdd-board-coverage
+        given: 真实仓库的 buildBoard / GET /api/tide/stories 与 observability.html
+        when: 调用 GET /api/tide/stories 并打开 observability.html#bdd-acceptance
+        then: 响应包含 acceptance 汇总（available/stories/scenarios/declared/missing/storiesFullyDeclared/coverageRatio）与每故事 scenarioCoverage{total,declared,missing}；看板显示场景声明覆盖率、完整覆盖故事、缺声明数及缺声明故事清单，读不到声明时显式提示而非伪造 0；CI 侧 raw 证据由 Tide 侧 verify-evidence-map/1 受管映射消费，不把 CI 输出直接等同声明覆盖
+
+  - id: us-collab-spec-harness-contract
+    title: 规范驱动的 Harness 契约层：开工前装配基础设施与旧设施处置
+    as_a: r-operator
+    i_want: 在蓝图故事里提前声明该领域需要的基础设施能力、架构边界、需要特殊处置的旧设施触点和不变量，并让每个 open change 用 harness-contract.yaml 在实现前逐项解析复用或新建能力、适配旧设施、确认边界并给出不变量验证证据
+    so_that: 迭代不再把基础设施留到事后补丁或靠概率重新生成，AI 可以在有约束的 Harness 包络内稳定复用公共能力、显式处理旧设施，规范驱动的开发真正提前装配能力层
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+      - r-reviewer
+    harness_contract:
+      required_capabilities:
+        - cap.harness-contract-evaluator
+        - cap.spec-gate-integration
+      boundaries:
+        - 不绕过 OpenSpec 蓝图与既有 acceptance/story 门禁另建一套规范系统
+        - 旧故事未声明 harness_contract 时保持字节等价，不做追溯判红
+      legacy_touchpoints:
+        - id: legacy-check-product-blueprint
+          path: scripts/check-product-blueprint.mjs
+          risk: 既有 changes 校验入口同时承载故事声明、acceptance 覆盖与关系校验，扩展契约门禁必须保持原有语义
+        - id: legacy-archive-sweep
+          path: scripts/tide-archive-sweep.mjs
+          risk: 归档门禁需要区分 open 阻断与归档历史债务，不能把旧变更重新判红
+      invariants:
+        - id: inv-contract-gate-truth
+          text: 声明 harness_contract 的故事必须由 change 的 harness-contract.yaml 解析全部能力、遗留触点、边界与不变量，缺失即红
+        - id: inv-legacy-no-regression
+          text: 未声明 harness_contract 的旧故事不新增任何门禁错误
+      non_goals:
+        - 不自动绕过 Tide 合并门或替代人工拍板
+    links:
+      changes:
+        - facet-spec-harness-contract
+    acceptance:
+      - id: ac-harness-contract-preflight
+        given: 蓝图故事声明了 required_capabilities/boundaries/legacy_touchpoints/invariants，open change 的 harness-contract.yaml 缺失、能力未解析、遗留触点缺适配或边界/不变量未确认
+        when: 运行 node scripts/tide-audit-contract.mjs --ledger --json 与 node scripts/check-product-blueprint.mjs changes --strict
+        then: 缺文件报 HARNESS_CONTRACT_MISSING；reuse 能力需 ref 且账本状态 ready（CAPABILITY_NOT_READY），new 能力需 ref+tests（NEW_CAPABILITY_UNVERIFIED）；遗留触点需 adapter 与 characterization（LEGACY_ADAPTER_MISSING/LEGACY_CHARACTERIZATION_MISSING）；边界需 boundaries_acknowledged，不变量需 verified_by；全部解析才通过
+      - id: ac-harness-contract-compat
+        given: 没有 harness_contract 的旧故事，以及带 harness_contract 故事的归档历史 change
+        when: 运行契约审计与 check-product-blueprint changes
+        then: 未声明 harness_contract 的旧故事不启用契约门禁且不产生新错误；归档历史缺契约仅计入 archivedDebt/warning，不阻断当前 open change；仓库自身两个新 change 的 harness-contract.yaml 通过门禁
+  - id: us-collab-capability-ledger
+    title: 能力账本：AI 自主沉淀、验证与复用优先（reuse-first）的公共能力
+    as_a: r-agent
+    i_want: 把每次迭代沉淀出的工具、脚本、技能、组件、适配器、服务契约与标准登记为带契约、所有者、版本、源码和测试证据的能力，并记录每次 change 的真实复用事件与结果，让下一次迭代先查账本再决定复用
+    so_that: 公共能力会被持续沉淀和复用而不是每轮重新生成，能力 readiness 与复用效果可核对，形成项目持续迭代的工具与方法论资产
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-standard-owner
+    harness_contract:
+      required_capabilities:
+        - cap.capability-ledger-core
+        - cap.capability-ledger-store
+        - cap.capability-ledger-surface
+      boundaries:
+        - 能力账本只记录可复用能力与复用证据，不替代 pack 运行时的领域目录，也不新建独立数据库实例
+        - 能力晋升 ready 必须有 contract、tests 与 sourceRefs，禁止无证据置 ready
+      legacy_touchpoints:
+        - id: legacy-capability-catalog
+          path: lib/capability-catalog.js
+          risk: 既有 pack/能力集目录按运行时装配使用，不是跨迭代可复用账本；账本排序必须作为只读复用预检衔接而不改目录语义
+      invariants:
+        - id: inv-capability-ready-evidence
+          text: 任何 ready 能力必须同时具备 contract、tests 与 sourceRefs，缺一即拒收
+        - id: inv-reuse-events-evidence
+          text: 每次复用事件必须带 capabilityId、changeId、outcome 与 evidenceRef，非 ready 能力不可记录复用
+        - id: inv-reuse-first-order
+          text: 复用预检排序对同一输入确定性一致，优先匹配且优先复用次数高的 ready 能力，非 ready 能力不参与
+      non_goals:
+        - 不把能力账本变成第二个插件市场或组件库发布系统
+    links:
+      changes:
+        - facet-spec-harness-contract
+    acceptance:
+      - id: ac-capability-ledger-core
+        given: 一份包含 draft/ready 能力、标签、契约、源码与测试引用的账本，以及复用事件
+        when: 运行 node --test test/capability-ledger.test.mjs，校验 normalizeCapability/normalizeReuseEvent/rankReuseCandidates/buildCapabilityAudit
+        then: ready 缺 contract/tests/sourceRefs 分别报 CAPABILITY_CONTRACT_MISSING/CAPABILITY_TESTS_MISSING/CAPABILITY_SOURCE_MISSING；复用事件缺 changeId/evidenceRef/非法 outcome 被拒；排序忽略非 ready 并稳定优先匹配/复用次数；审计输出 ready/draft/deprecated、reuseEvents、reuseRate 与逐能力计数
+      - id: ac-capability-ledger-pg-surface
+        given: 共享 PostgreSQL facet 库与 /api/harness/capabilities、/api/harness/capabilities/reuse 路由
+        when: 运行 node --test test/harness-layer-store-pg.test.mjs test/harness-routes-pg.test.mjs，注册 ready 能力、记录复用并查询账本
+        then: 能力与复用事件持久化到 harness_capabilities/harness_capability_reuse_events；账本返回复用计数与审计；HTTP 与 CLI 能注册/查询并记录复用；非 ready 记录复用被拒收
+  - id: us-collab-harness-memory-contract
+    title: Multi-Harness 记忆契约：统一地址、跨 harness 同源召回、写回回执与卫生治理
+    as_a: r-agent
+    i_want: 让同一任务在 ACP（带实时 MCP）与 CDP（无 MCP 桥）等不同 harness 下读到同一地址、同一版本的记忆上下文包，所有写回都走统一的候选-回执-证据流程并支持 supersede 而非删除，同时按真实存储行计算重复/陈旧/无引用/复用/矛盾与候选回执覆盖率
+    so_that: 多 harness 协作时记忆传递、维护与复用不再靠人复制或丢失：CDP 也能收到渲染好的记忆包并按契约写回，记忆卫生可衡量，下一轮智能体能稳定复用已有结论
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.harness-memory-contract
+        - cap.harness-memory-store
+        - cap.work-session-memory-injection
+      boundaries:
+        - 记忆地址不包含 harness 名；harness 只作为来源与传输差异记录
+        - 复用共享 PostgreSQL 逻辑隔离与既有长期记忆底座，不另建第二套记忆库或消息系统
+        - CDP 桥不承载 mcpServers 时必须通过 prompt 渲染包交付，不得假装实时 MCP 已挂载
+      legacy_touchpoints:
+        - id: legacy-work-session
+          path: facet/cli/work-session.mjs
+          risk: 既有能力集上下文、pack persona、叙事上下文注入与 executor 包装顺序不能回归
+        - id: legacy-collab-memory
+          path: lib/collab-memory-store.js
+          risk: 既有长期协作记忆写回/检索与审计继续保留，新记忆契约通过独立地址与候选回执补齐而非覆盖旧表
+      invariants:
+        - id: inv-memory-address-agnostic
+          text: 同一 tenant/project/scope 的地址与上下文包版本在不同 harness 间完全一致，只有 transport 元数据不同
+        - id: inv-memory-supersede-not-delete
+          text: 同地址同 subject 的新证据记忆必须 supersede 旧 active 条目并保留历史行，禁止静默删除或重复 active
+        - id: inv-memory-writeback-evidence
+          text: 共享记忆写入必须经过候选、evidenceRefs、候选回执三要素，重复候选幂等返回同一回执
+      non_goals:
+        - 不新建独立的第二套数据库实例或通用聊天消息系统
+    links:
+      changes:
+        - facet-harness-memory-perspective
+    acceptance:
+      - id: ac-memory-contract-address-transport
+        given: 同一 tenant/project/scope 的 active 记忆、能力账本与 ACP/CDP harness
+        when: 运行 node --test test/harness-memory-contract.test.mjs，调用 buildMemoryContextPack 与 evaluateCrossHarnessRecall
+        then: memoryAddress 输出 hmem:<tenant>:<project>:<scope> 且不含 harness；ACP liveMcp=true 需 role token，CDP reason=cdp-bridge-no-mcp/liveMcp=false；同地址两 harness 选择、citations、version 完全一致；token 预算裁剪后 estimatedTokens 不超预算且标记 trimmed；候选缺 evidenceRefs 报 MEMORY_EVIDENCE_MISSING；同候选重复写回返回同一回执
+      - id: ac-memory-writeback-hygiene-reuse
+        given: 共享 PG 中多候选（接受/拒绝/重复/新证据）、supersede 后条目、反馈 used/success/contradicted 与回执
+        when: 运行 node --test test/harness-layer-store-pg.test.mjs，执行候选写回/接受/拒绝/反馈/健康评估/上下文包/跨 harness 评测
+        then: accepted 候选生成 active 记忆与 accepted 回执，重复候选幂等；同 subject 新证据 supersede 旧条目且旧行保留；拒绝候选无记忆条目但有 rejected 回执；feedback 累加 used/success/contradicted；health 返回 duplicate/stale/uncited、reuse 与 candidateReceiptCoverage 真实值；ACP/CDP 上下文包验证同 version/同 citations；HTTP 路由返回同样候选、回执、健康与 context-pack Markdown
+      - id: ac-memory-work-session-injection
+        given: 一个带真实任务 id 的 work card、PG 中该任务地址的 active 记忆与 ready 能力，以及 doubao-cdp 与 claude 两种 harness
+        when: 运行 node --test test/harness-work-session-memory.test.mjs，通过 openWorkHarnessSession 打开会话
+        then: doubao-cdp 会话 mcpServers 为空但 systemPrompt/promptPrefix 含同一记忆包、记忆引用、地址、cdp-bridge-no-mcp 与写回契约；claude 收到同一版本与 citations；会话返回 harnessMemory 摘要；既有能力集上下文不被破坏
+  - id: us-collab-perspective-ledger
+    title: 多视角账本与结构化智能体交互：全任务、单任务、单变更同源投影
+    as_a: r-agent
+    i_want: 用同一份叙事事件与结构化智能体交互流投影出全任务、单任务、单变更三种视角，交互以 request/offer/handoff/objection/decision/ack 结构化并携带义务与证据，让不同智能体在长期协作中看到各自需要的消息源知识视图
+    so_that: 人与智能体、智能体与智能体之间不再靠自由聊天和重复同步，所有任务维度共享权威事件但按视角呈现目标、决策、阻塞、未决问题与待处理交互，长期协作保持可追溯与可核对
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-owner
+    harness_contract:
+      required_capabilities:
+        - cap.perspective-ledger
+        - cap.harness-layer-store
+        - cap.harness-routes-surface
+      boundaries:
+        - 不新建第二套聊天/消息账本：交互行是结构化 agent interaction，事件仍来自 Work Narrative 与权威台账
+        - 决策/异议类智能体交互必须带证据引用，不接受无证据拍板
+      legacy_touchpoints:
+        - id: legacy-work-narrative
+          path: lib/work-narrative.js
+          risk: 既有叙事事件 envelope 与投影器继续作为权威源；多视角投影只读消费，不改旧事件结构
+      invariants:
+        - id: inv-perspective-single-source
+          text: all_tasks/task/change 三种视角必须由同一事件与交互流投影，无法找到目标任务时不伪造数据
+        - id: inv-interaction-evidence
+          text: decision/objection 交互必须有 evidenceRefs；request/handoff 等携带 obligation 时可查询与 ack
+        - id: inv-perspective-no-duplicate-ledger
+          text: 多视角与交互存储复用共享 PG 逻辑隔离，不新建第二套消息账本
+      non_goals:
+        - 不替代智语/现有交流中心做通用群聊
+    links:
+      changes:
+        - facet-harness-memory-perspective
+    acceptance:
+      - id: ac-perspective-projection-scopes
+        given: 同一批叙事（goal 与 change）、事件与结构化交互
+        when: 运行 node --test test/perspective-ledger.test.mjs，分别投影 all_tasks/task/change 视角
+        then: all_tasks 汇总任务数/状态/待处理交互并按待处理交互排序；task 返回目标、决策、阻塞、未决问题记录与关联交互；change 能按 changeId 或 change:<id> 找到对应叙事/交互；不存在的 task 报 PERSPECTIVE_NOT_FOUND；三种视角共享同一交互流且 Markdown 渲染可读
+      - id: ac-agent-interaction-structured
+        given: 来自不同 harness 智能体的 request/decision/objection/ack 交互与 obligation
+        when: 运行 node --test test/perspective-ledger.test.mjs test/harness-layer-store-pg.test.mjs，校验结构、落库、ack 与查询
+        then: intent 仅允许 request/offer/handoff/objection/decision/ack；缺 from/summary 被拒；decision/objection 缺 evidenceRefs 报 INTERACTION_EVIDENCE_MISSING；ack 默认状态 acked 且记录 ackedAt；PG 持久化 open→acked 状态转换与列表查询；决策交互默认 resolved 不计入待处理义务
+      - id: ac-harness-layer-surface
+        given: 运行中的 Facet broker 与真实 PG，及 /api/harness/* 与 facet spec CLI
+        when: 运行 node --test test/harness-routes-pg.test.mjs test/harness-spec-cli.test.mjs，并访问 observability.html#harness-layer
+        then: 未认证 401、跨租户 403；overview 聚合契约/能力/记忆健康/跨 harness 召回与交互计数；context-pack 支持 JSON 与 Markdown；capabilities/memory/interactions/perspective 读写接口与 CLI 返回真实持久化结果；看板展示契约、能力账本、记忆卫生、跨 harness 一致性与多视角面板且读不到时显式报错
+
+  - id: us-collab-capability-runtime
+    title: 能力与记忆持久化，运行时沙箱按 capability-set 临时装配
+    as_a: r-agent
+    i_want: 把 skills、MCP、API、RBAC、知识库、工具等统一为 capability（可带 binding 元数据），能力层与记忆层作为持久化层保存，每次智能体运行时按 capability-set 确定性装配出 runtime-assembly/1 的临时沙箱环境并可审计、可持久查询
+    so_that: 构建智能体或新能力时不再把工具/权限/记忆硬编码进运行时，持久层可持续沉淀与复用，沙箱运行态可销毁重建而不丢能力与记忆，保持灵活性与可持续迭代
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.capability-runtime-assembly
+        - cap.capability-runtime-store
+        - cap.capability-runtime-surface
+      boundaries:
+        - 能力层（skill/mcp/knowledge/tool/api/rbac）与记忆层是持久层；智能体运行时是 runtime.mode=ephemeral-sandbox 的临时装配，不得把临时进程状态写成持久资产
+        - api/rbac 等能力声明可携带 binding（对象、最多 16 键）；缺少所需权限或 binding 非法时装配必须 fail-closed
+        - 复用共享 PostgreSQL facet 库逻辑隔离，不新增 SQLite 或独立数据库实例
+      legacy_touchpoints:
+        - id: legacy-capability-assembly
+          path: packages/facet-kernel/src/capability-assembly.js
+          risk: 既有 skill/mcp/knowledge/tool 能力集与 capability-set/1 快照校验不能回归，api/rbac 与 binding 必须为可选扩展
+        - id: legacy-goal-work-card
+          path: lib/goal-loop-work-adapter.js
+          risk: 既有 goal round work card 字段、能力集与叙事上下文保持兼容，只追加 sessionKey/harnessRetry/runtimeAssembly
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板读面保留，只追加运行装配 pill/卡片/表格
+      invariants:
+        - id: inv-capability-kinds-unified
+          text: skills/MCP/API/RBAC/知识库/工具均作为统一 capability kind 声明并可携带 binding，不再按类型另建平行注册体系
+        - id: inv-persistent-vs-ephemeral
+          text: 运行时装配必须显式区分 persistentLayers.capability/memory 与 runtime.mode=ephemeral-sandbox，禁止把沙箱进程状态写成持久层
+        - id: inv-runtime-assembly-deterministic
+          text: 同 capability-set 与记忆层输入生成相同 assemblyId/digest；篡改装配或跨 goal 快照必须拒绝
+        - id: inv-runtime-assembly-fail-closed
+          text: 缺 capability-set、权限不足、非法 binding 或目标不一致必须拒绝装配
+      non_goals:
+        - 不新建平行能力注册系统、独立数据库实例或 SQLite 回退
+    links:
+      changes:
+        - facet-capability-sandbox-runtime
+    acceptance:
+      - id: ac-capability-kinds-binding
+        given: 带 api/rbac 能力声明与 binding 的 manifest，以及非法 binding 声明
+        when: 运行 node --test test/capability-runtime.test.mjs，调用 validateCapabilityDeclarations 与 capabilityAtomsFromManifest
+        then: api/rbac 合法声明校验通过且 atom 保留 binding；非对象 binding 报 capability_binding_invalid；runtime assembly 将 api/rbac 分别挂载到 mounted.apis/mounted.rbac 并保留 binding
+      - id: ac-runtime-assembly-deterministic
+        given: 同一 capability-set/1、记忆上下文包、权限与会话 key
+        when: 运行 node --test test/capability-runtime.test.mjs，构建、验证并渲染 runtime-assembly/1
+        then: 两次构建 assemblyId/digest 完全一致；persistentLayers.capability/memory 标记 persistent=true；runtime.mode=ephemeral-sandbox 且边界声明 workspaceWrites=task-cwd-only/hostWrites=forbidden；篡改 goal 或 digest 校验失败；缺权限/跨 goal/缺快照分别报 RUNTIME_PERMISSION_DENIED/RUNTIME_GOAL_MISMATCH/CAPABILITY_SET_REQUIRED；Markdown 渲染包含持久层、mode 与可恢复会话
+      - id: ac-runtime-assembly-persist-surface
+        given: 运行中的共享 PG 与真实 Facet HTTP broker，以及 facet spec runtime CLI
+        when: 运行 node --test test/harness-runtime-pg.test.mjs，POST/GET /api/harness/runtime/assemblies、GET /api/harness/overview、CLI assemble/list/show，并访问 observability.html#harness-layer
+        then: 装配持久化到 harness_runtime_assemblies 且可按 assemblyId 读回；未认证 401、跨租户 403、篡改快照 400、不存在 404；overview 返回 runtimeAssemblies；CLI 与看板展示真实装配记录（assemblyId、goal、能力层、记忆层、挂载计数、可恢复会话、时间）
+  - id: us-collab-acp-session-continuity
+    title: 可恢复 ACP 会话：重启或额度失败后带原始上下文续接同一会话
+    as_a: r-agent
+    i_want: Goal 轮次工作卡携带稳定 sessionKey 与重试策略，work-session 为同一 goal 生成稳定 sessionId；ACP 重启后优先用 session/load（兼容 session/resume）恢复 agent-side 原始会话，遇到 429/quota/超时/传输/ACP 退出等可重试失败时按退避策略最多重试 7 次且每次重开同一 sessionId，并记录 attempts/attemptHistory/resumed/恢复事实
+    so_that: 一个 ACP 会话反复迭代 7 次时，即使中途因额度或进程原因停止也能带着原始上下文续接，而不是空白重启丢掉已有推理与工作，从而提高迭代质量并降低重复上下文注入与重做成本
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+    harness_contract:
+      required_capabilities:
+        - cap.acp-session-load-resume
+        - cap.resumable-work-executor
+      boundaries:
+        - 恢复的是 harness agent-side 原生会话历史，不是单纯重启进程；普通 lane 两者都不支持时回落 session/new 并如实标记 resumed=new，flotilla lane 必须抛 SessionResumeRequiredError
+        - 只重试可重试错误（429/quota/rate limit/timeout/transport/ACP exit）；auth/401/403、MCP startup failed、-32601/-32602 等不可重试错误立即失败
+        - 临时 ACP 进程不写持久层；跨 harness 长期记忆仍走既有 harness-memory-contract/1
+      legacy_touchpoints:
+        - id: legacy-acp-adapter
+          path: agent-runner/harness/acp.js
+          risk: 既有 session/new、flotilla journal、会话索引与 resumed 语义不能回归；恢复顺序必须 load 优先、resume 兼容、最后才 new
+        - id: legacy-session-executor
+          path: packages/facet-kernel/src/work.js
+          risk: 既有 createSessionHarnessExecutor 成功/失败返回结构、legacy createHarnessExecutor 与单次 turn 行为保持不变，重试只发生在可重试失败且达到重试上限后返回最后一次失败
+        - id: legacy-work-session-id
+          path: facet/cli/work-session.mjs
+          risk: 既有 pack/persona/能力集/记忆注入顺序不能破坏；稳定 sessionId 仅由 sessionKey+harness 确定，避免每轮随机
+      invariants:
+        - id: inv-acp-resume-load-first
+          text: 恢复必须优先调用 session/load，仅当 agent 不支持或失败才尝试 session/resume，二者都失败才回落 session/new（flotilla 例外报错）
+        - id: inv-stable-goal-session
+          text: 同一 goal 跨 work card、轮次与进程使用同一 sessionKey 与 worker sessionId，禁止每轮生成随机会话 ID
+        - id: inv-retry-same-session
+          text: 可重试失败后的每次重试必须重新打开同一 sessionId 并通过 agent-side 会话恢复保留原始上下文；每次 attempt 记入 attemptHistory，成功恢复条目 recovered=true
+        - id: inv-retry-fail-closed
+          text: 不可重试错误必须立即返回失败，不得消耗重试或更换会话
+      non_goals:
+        - 不实现 CDP 桥的原生会话恢复（CDP 无原生恢复，运行时装配仅声明能力边界）
+    links:
+      changes:
+        - facet-capability-sandbox-runtime
+    acceptance:
+      - id: ac-acp-session-load-resume
+        given: 同一 goal sessionKey 的连续两个 work task，以及模拟 ACP 进程退出后重新启动的新进程；另有真实 doubao ACP 双进程探针
+        when: 运行 node --test test/acp-session-continuity.test.mjs，并在本机运行 node scripts/probe-acp-session-load.mjs
+        then: 同一 goal 生成稳定 sessionId facet-goal-<sessionKey>-<harness>；首轮 session/new，跨进程续接通过 session/load 且 resumed=resume，第二轮能回答首轮记住的词；work card 含 sessionKey=goal:<id>、harnessRetry 与 runtimeAssembly；真实探针跨进程恢复并输出「蓝鲸7742」
+      - id: ac-executor-retry-same-session
+        given: 首 attempt 返回 429 quota exceeded (710022004) 且会话已存入 agent-side 存储的可恢复 ACP 会话，以及 MCP startup failed/auth 不可重试失败
+        when: 运行 node --test test/acp-session-continuity.test.mjs，执行 createSessionHarnessExecutor
+        then: quota 失败后按 baseDelayMs 退避重试且 log 记录 session/new→session/load；重试经 session/load 复用同一 agent-side 会话并恢复上下文；facts/evidence 含 attempts=2、recoveredAttempts=true、resumed=resume、attemptHistory 两条（失败 retryable=true + 成功 recovered=true）；不可重试失败 attempts=1、无 sleep、不重试
+
+  - id: us-collab-runtime-enforcement-closure
+    title: 运行时沙箱强制、账本绑定与可恢复执行闭环
+    as_a: r-agent
+    i_want: 运行时沙箱的写入与环境边界被宿主真实强制执行，能力 atom 绑定 ready 能力账本并在装配落库时自动记复用，每个 work-session 回合自动写运行执行审计与持久检查点，同 goal 并发会话用租约隔离并派生确定性 fork lane，原生会话恢复降级时显式标记并用检查点兜底
+    so_that: 第一版“持久层 + 临时沙箱 + 可恢复会话”从声明骨架变成有真实约束的执行闭环：沙箱真的隔离、能力真的受账本约束、失败可审计可续接、并发不互相覆盖、重试不重复副作用
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.runtime-sandbox-enforced
+        - cap.runtime-ledger-binding
+        - cap.runtime-lifecycle-audit
+        - cap.runtime-degraded-resume-checkpoint
+      boundaries:
+        - 沙箱边界必须实际执行：workspaceWrites=task-cwd-only/hostWrites=forbidden 在 macOS 由 sandbox-exec 只允许写任务 cwd、临时目录与 agent 状态目录；secrets=by-reference 过滤环境中的凭证类变量并保留显式声明绑定；网络白名单当前只做声明审计，不得伪报 OS 级拦截
+        - 选中的能力 atom 可携带 ledgerId 绑定能力账本能力；被绑定能力必须 ready，严格模式下未绑定也 fail-closed；装配落库时自动幂等记录能力复用事件
+        - 每回合自动写运行执行审计与持久检查点；同 tenant+project+sessionKey+harness 只允许一个 base lane 写者，竞争者派生确定性 #lane-<8hex> fork；已完成回合按 task+prompt 幂等重放，抛异常/失败回合不得记为 completed
+        - 原生 session/load/resume 不可用回落 session/new 时显式标 resumeDegraded/resumeError，并在下次 systemPrompt 注入上次成功检查点摘要与输出摘要
+        - 复用共享 PostgreSQL facet 库逻辑隔离，不新增 SQLite 或独立数据库实例
+      legacy_touchpoints:
+        - id: legacy-capability-assembly
+          path: packages/facet-kernel/src/capability-assembly.js
+          risk: 既有 skill/mcp/knowledge/tool 能力集与 capability-set/1 快照校验不能回归，ledgerId 仅在声明提供时进入快照摘要，旧快照摘要保持兼容
+        - id: legacy-facet-openacp-sandbox
+          path: facet/cli/facet.js
+          risk: 无 sandbox 参数时 openAcpSession 的 spawnSpec/env 行为保持不变；有 sandbox 时只包装 command/args/filtered env，不改 ACP 会话协议
+        - id: legacy-acp-adapter
+          path: agent-runner/harness/acp.js
+          risk: 保留 session/load→resume→new 顺序与 flotilla 行为，仅追加 resumeDegraded/resumeError 事实字段
+        - id: legacy-session-executor
+          path: packages/facet-kernel/src/work.js
+          risk: 保留 createSessionHarnessExecutor 成功/失败返回结构，仅透传 attempt 与 runtimeAudit/resumeDegraded 证据
+        - id: legacy-work-session-id
+          path: facet/cli/work-session.mjs
+          risk: 保留 pack/persona/能力集/记忆注入顺序与稳定 sessionId 规则；仅追加租约/检查点/运行审计，冲突时用确定性 fork sessionKey；无 PG/无 runtime store 时安全跳过
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 保留既有 #harness-layer 面板，仅追加运行执行/检查点卡片与表格及装配表增强列
+      invariants:
+        - id: inv-runtime-sandbox-enforced
+          text: 沙箱边界不是只声明：越出任务 cwd/临时目录/agent 状态目录的写入必须被 OS 沙箱拒绝；cwd 逃逸 workspaceRoot 必须报 SANDBOX_CWD_ESCAPE；凭证类环境变量默认不进入子进程
+        - id: inv-ledger-ready-binding
+          text: 能力 atom 绑定账本能力时以 ready 为运行前提；账本能力缺失/未就绪必须 fail-closed，保存装配成功后才记录复用事件
+        - id: inv-per-turn-audit-checkpoint
+          text: 每次执行 attempt 的 turn 必须写运行执行审计（assembly/session/attempt/resumed/resumeDegraded/recovered/错误）；成功回合必须更新持久检查点，跨进程原生恢复不可用时以检查点与记忆层兜底并显式标记降级
+        - id: inv-single-writer-lease-fork
+          text: 同一 tenant+project+sessionKey+harness 同时只允许一个 base lane holder；竞争第二会话必须派生 lane-<8hex> fork 并可审计，stop 时释放租约
+        - id: inv-idempotent-completed-turn
+          text: 已完成且 fingerprint 相同的回合必须返回持久结果并标 idempotent-replay，不重复执行副作用；抛出异常/失败的回合绝不能写成 completed
+      non_goals:
+        - 本轮不做网络出站白名单的 OS 级拦截（只声明并如实标记 enforced=false）
+        - 不新建平行能力注册系统、独立数据库实例或 SQLite 回退
+    links:
+      changes:
+        - facet-runtime-enforcement-closure
+    acceptance:
+      - id: ac-runtime-sandbox-enforced
+        given: 任务 cwd、HOME 下非 agent 状态目录、以及本机真实 doubao ACP agent
+        when: 运行 node --test test/runtime-closure-pg.test.mjs 与 node scripts/probe-acp-sandbox.mjs
+        then: 沙箱内允许写任务 cwd、拒绝写 HOME 非状态目录（sandbox-exec 实测非零退出且目标文件不存在）；cwd 逃逸 workspaceRoot 报 SANDBOX_CWD_ESCAPE；凭证类环境变量被过滤、显式声明绑定保留；真实 doubao ACP 在 darwin:sandbox-exec + env-allowlist 下 initialize 并 end_turn 输出「沙箱」
+      - id: ac-runtime-ledger-binding
+        given: 能力账本中 ready 与 draft 能力、带 ledgerId 的能力声明与 capability-set 快照
+        when: 运行 node --test test/runtime-closure-pg.test.mjs
+        then: ledgerId 经 manifest→atom→capability-set 保留；装配绑定 ready 能力且 saveRuntimeAssembly 幂等写入复用事件；draft 能力报 RUNTIME_CAPABILITY_NOT_READY；严格模式未绑定报 RUNTIME_CAPABILITY_NOT_BOUND；无 ledgerId 旧快照仍兼容
+      - id: ac-runtime-audit-checkpoint-lease
+        given: 真实共享 PG facet 库、同一 goal sessionKey 的工作任务、以及一个进行中的 base lane 会话
+        when: 运行 node --test test/runtime-closure-pg.test.mjs test/harness-runtime-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI 读面
+        then: 每个 attempt 自动写入 harness_runtime_executions 与 harness_runtime_turns；成功回合写 harness_runtime_checkpoints 并注入下次 systemPrompt；同 task+prompt 二次执行幂等重放且不增加 ACP turn 次数；并发第二会话得到 #lane-<8hex> fork 且 base holder 被如实记录；stop 后租约清空；executions/checkpoints/leases/turns 的 HTTP 与 CLI 读面返回一致记录且 overview/看板展示计数与表格
+      - id: ac-runtime-degraded-resume-checkpoint
+        given: 可恢复 ACP 会话的持久检查点，以及不支持或恢复失败的 agent（普通 lane 回落 session/new）
+        when: 运行 node --test test/acp-session-continuity.test.mjs test/runtime-closure-pg.test.mjs
+        then: 原生恢复降级时 turn 结果与运行执行审计带 resumeDegraded=true 与 resumeError；重试失败回合不被误记为 completed；重启后的 systemPrompt 含上次检查点摘要与输出摘要，标明降级时不得假装从未执行
+
+  - id: us-collab-capability-precipitation
+    title: 能力候选自主沉淀、复用优先判重与显式晋升闭环
+    as_a: r-agent
+    i_want: 运行时成功回合把未绑定账本的 atom 与结构化 capabilityProposals 自动沉淀为带 runtime-turn/runtime-assembly 证据的能力候选，按既有 ready/draft 能力给出 reuse/merge/adopt 建议并对重复观测幂等累积证据，且只在显式 promote 且通过 contract/tests/sourceRefs 校验后才晋升为 ready 能力
+    so_that: 规范驱动 Harness 能从每次真实迭代里自主沉淀可复用能力而不是每轮重新生成；同时保持 AI 只能提议、账本 ready 必须由真实契约与测试证据把关，避免能力库被低质候选污染
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.capability-candidate-core
+        - cap.capability-candidate-store
+        - cap.capability-candidate-runtime-hook
+        - cap.capability-candidate-surface
+      boundaries:
+        - 自动沉淀只产生 proposed 候选，绝不自动写 ready；晋升必须显式调用 promote 并通过 normalizeCapability 的 contract/tests/sourceRefs 校验，缺一即 fail-closed
+        - 候选身份由 tenantId+projectId+kind+归一化 name 确定性生成；重复观测幂等合并 evidenceRefs/sourceRefs/tests/tags，不重复建行，不改变已 promoted/rejected 决策
+        - 候选提议前必须在同租户 ready 能力账本上做 reuse-first 判重：高相似或精确匹配给出 recommendation=reuse 与 ledgerMatches，同名 draft/deprecated 给出 merge，其余 adopt
+        - 运行时只在成功回合后沉淀候选（unbound atom + result.capabilityProposals），证据 ref 至少含 runtime-turn:<turnKey> 与 runtime-assembly:<assemblyId>；失败/幂等重放回合不重复沉淀
+        - 复用共享 PostgreSQL facet 库 harness_capability_candidates 表，tenant/project 隔离，HTTP/CLI 跨租户 fail-closed
+      legacy_touchpoints:
+        - id: legacy-capability-ledger
+          path: lib/capability-ledger.js
+          risk: 既有能力规范化/复用事件/排序/审计不能回归；候选晋升复用同一 normalizeCapability ready 校验，不新增第二套 ready 规则
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有能力账本/记忆/交互/运行审计表与查询行为不变；只新增 harness_capability_candidates 与候选方法
+        - id: legacy-work-session-runtime-audit
+          path: facet/cli/work-session.mjs
+          risk: 既有 runtimeAssembly/检查点/幂等/租约/fork 行为不变；候选沉淀只发生在成功回合且失败不阻断成功结果，仅把摘要写入 runtimeAudit/execution metadata
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/* 路由与错误语义不变；只追加 capability-candidates 路由与 overview.capabilityCandidates
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 capability list/register/reuse/audit 子命令输出兼容；只追加 candidates/candidate/propose/promote/reject
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板与无数据降级渲染不变；只追加能力候选 pill/卡片/表格
+      invariants:
+        - id: inv-candidate-never-auto-ready
+          text: 自动沉淀与 HTTP/CLI propose 只能创建/更新 proposed 候选，禁止直接写 ready；promote 必须经过 contract/tests/sourceRefs 校验（缺失返回 CAPABILITY_*_MISSING），被拒/已晋升候选不得被误晋升或误拒绝
+        - id: inv-candidate-dedupe-and-reuse-first
+          text: 同一 tenant+project+kind+name 的候选必须幂等合并并累积去重后的 evidenceRefs；判重必须在 ready 账本上输出 ledgerMatches 与 reuse/merge/adopt 建议，重复观测不产生第二行
+        - id: inv-candidate-evidence-trail
+          text: 运行时自动沉淀的每个候选必须可追溯到 runtime-turn:<turnKey> 与 runtime-assembly:<assemblyId>（以及可选 changeId/taskId/sessionId），候选与晋升能力 metadata 保留 candidateId 与 evidenceRefs
+        - id: inv-candidate-tenant-isolation
+          text: 候选读写/晋升/拒绝按 tenant/project 隔离，未认证 401、跨租户 403；PG 不可用时显式报错，不静默返回空结果冒充 0
+      non_goals:
+        - 本轮不做自动晋升或自动修改既有 ready 能力内容（必须显式 promote/人工或受控自动化）
+        - 不引入独立数据库/SQLite 或第二套能力注册表
+    links:
+      changes:
+        - facet-capability-precipitation
+    acceptance:
+      - id: ac-capability-candidate-propose-dedupe
+        given: runtime assembly 中未绑定账本的 atom 与 turn result 中结构化 capabilityProposals，以及已有 ready/draft 能力账本
+        when: 运行 node --test test/capability-precipitation.test.mjs test/capability-precipitation-pg.test.mjs 并执行真实 work-session 成功回合
+        then: 成功回合自动产生带 runtime-turn/runtime-assembly 证据的 proposed 候选；重复观测只合并证据不新增行；已有 ready 相似能力给出 reuse + ledgerMatches，同名 draft 给出 merge，其余 adopt；kind/name/evidence 非法 fail-closed；失败/幂等重放回合不新增候选
+      - id: ac-capability-candidate-promote-reject
+        given: 带 contract/sourceRefs 但缺 tests 的候选、带完整证据的候选与被拒候选
+        when: 运行 node --test test/capability-precipitation-pg.test.mjs，调用 store/HTTP/CLI promote 与 reject
+        then: 缺 tests/sourceRefs/contract 的晋升分别报 CAPABILITY_TESTS_MISSING/CAPABILITY_SOURCE_MISSING/CAPABILITY_CONTRACT_MISSING；完整候选显式 promote 后候选 status=promoted 且账本出现 ready 能力（metadata 保留 candidateId 与 evidenceRefs）；重复 promote 幂等 alreadyPromoted=true；被拒候选 status=rejected 且再晋升报 CAPABILITY_CANDIDATE_REJECTED；已晋升候选拒绝报 CAPABILITY_CANDIDATE_ALREADY_PROMOTED
+      - id: ac-capability-candidate-surface
+        given: 真实共享 PG facet 库与已启动 Harness HTTP 路由、CLI 与 observability 看板
+        when: 运行 node --test test/capability-precipitation-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI/overview 读面
+        then: 匿名访问 401、跨租户候选详情 403；POST 提议首次 201、重复 200 duplicate=true；GET 列表与 audit 返回 proposed/promoted/rejected 计数；overview.capabilityCandidates 与看板能力候选 pill/卡片/表格真实展示；CLI candidates/propose/promote/reject 输出 JSON 与 PG 一致；runtime execution metadata 与检查点 state 记录 capabilityCandidates 摘要/ID
+
+  - id: us-collab-memory-precipitation
+    title: 运行时记忆自主沉淀、复用优先合并与复用回执闭环
+    as_a: r-agent
+    i_want: 运行时成功回合把结构化 memoryProposals 自动沉淀为带 runtime-turn/runtime-assembly 证据的 pending 记忆候选，按同地址 active 记忆与既有候选/回执给出 adopt/reuse/merge/supersede/rejected 建议并幂等合并证据，注入记忆在成功回合产生按 (entryId, turnKey) 幂等的复用回执，且只有显式 accept 才写 active 记忆与写回回执
+    so_that: Multi-Harness 的持久记忆层能由真实迭代自主沉淀、跨 harness 复用并受显式接受与同源证据约束，避免记忆库被重复/低质内容污染，也避免注入记忆的复用价值无法计量
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-precipitation-core
+        - cap.memory-precipitation-store
+        - cap.memory-precipitation-runtime-hook
+        - cap.memory-precipitation-surface
+      boundaries:
+        - 自动沉淀只产生 pending 候选，绝不自动 accept 或绕过写回回执；accept/reject 仍走既有显式流程并保留 receipt
+        - 判重按同租户/地址进行 reuse-first：命中相同 contentHash 的 active 条目给出 reuse 并累积证据；已拒绝候选不复活；pending 候选合并证据；同 subject 不同内容仅推荐 supersede，显式 accept 才真正 supersede 旧 active
+        - 复用回执按 (entryId, turnKey) 生成确定性事件 mue:<sha1[:24]>，同回合/幂等重放不重复递增 used_count；跨租户/不存在/非 active 条目跳过；只统计已注入且成功完成的回合
+        - 运行时自动沉淀与复用回执只在成功回合生效（result.memoryProposals/memoryCandidates 与注入记忆 citations）；抛异常/失败回合与幂等重放不沉淀、不计数
+        - 复用共享 PostgreSQL facet 库 harness_memory_candidates 扩展列与 harness_memory_usage_events 表；tenant/project/scope/address 隔离；读不到时显式报错，不伪造 0
+      legacy_touchpoints:
+        - id: legacy-harness-memory-contract
+          path: lib/harness-memory-contract.js
+          risk: 既有候选规范化/写回回执/上下文包/卫生与复用评估行为不变；本能力不改既有写回契约，仅在其上叠加运行时沉淀计划与复用事件
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 harness_memory_candidates/entries/receipts 读写与 writeMemoryCandidate/accept/reject 默认自动接受行为兼容；只追加列、usage events 表与 proposeMemoryCandidate/recordMemoryUsage/listMemoryUsageEvents/memoryPrecipitationAudit，并修正 pending 重复写入 duplicate 标记
+        - id: legacy-work-session-memory-injection
+          path: facet/cli/work-session.mjs
+          risk: 既有记忆上下文包注入、runtime audit/检查点/幂等/租约/能力候选沉淀行为不变；只追加成功回合后的 pending 记忆提议与注入记忆复用回执，失败不阻断成功回合
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 路由语义不变；只扩展候选列表 projectId/kind/recommendation 过滤与 overview.memory.candidates
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory writeback/candidates/accept/reject/entries/feedback/health/context/eval 子命令输出兼容；只追加 candidates 过滤参数与 audit/usage 子命令
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板记忆卫生/召回表格与无数据降级不变；只追加记忆候选 pill/卡片/表格与 memory-precipitation/1 来源说明
+      invariants:
+        - id: inv-memory-never-auto-accept
+          text: 运行时自动沉淀与候选提议只能产生/更新 pending 候选，禁止自动 accept 或直接写 active；只有显式 accept 才创建 active 条目与写回回执，被拒候选重复观测保持 rejected 不复活
+        - id: inv-memory-reuse-first-evidence-merge
+          text: 同一 tenant/address 的 active 记忆按 contentHash reuse-first：相同内容复用现有条目并合并证据不新建行，pending 重复候选合并证据，同 subject 不同内容只给 supersede 建议且 accept 时才 supersede；所有候选/条目证据去重并保留 runtime-turn/runtime-assembly
+        - id: inv-memory-reuse-receipt-idempotent
+          text: 注入记忆的复用回执按 entryId+turnKey 确定性幂等，同回合/幂等重放不重复递增 used_count；只记录成功完成回合且仅限同租户 active 条目，跨租户/不存在/非 active 跳过；失败回合不产生回执
+        - id: inv-memory-tenant-project-isolation
+          text: 候选、条目、复用事件与审计按 tenant/project/scope/address 隔离；候选列表过滤、overview 与 CLI 只返回当前 tenant/project 数据，读不到时显式报错而非伪造空 0
+      non_goals:
+        - 本轮不做自动 accept 记忆候选或自动改写/删除既有 active 记忆内容（supersede 仍由显式 accept 触发）
+        - 不新增独立数据库/SQLite 或第二套记忆存储，复用共享 PG facet.harness_memory_* 表
+    links:
+      changes:
+        - facet-memory-precipitation
+    acceptance:
+      - id: ac-memory-candidate-propose-dedupe
+        given: 运行时成功回合结果包含结构化 memoryProposals/memoryCandidates，且同地址已有 active 记忆、pending 候选、accepted 候选与 rejected 候选
+        when: 运行 node --test test/memory-precipitation.test.mjs test/memory-precipitation-pg.test.mjs 并执行真实 work-session 成功回合
+        then: 提取与规范化补齐 runtime-turn/runtime-assembly 证据且非法项隔离不阻断回合；首次提议落 pending adopt；重复提议合并证据（merge）不新增行；相同 content 命中 active 给出 reuse 并累积证据；同 subject 不同内容给出 supersede 建议且仅显式 accept 后旧 active 才 superseded；被拒候选保持 rejected 不复活；自动沉淀绝不新增 active 条目
+      - id: ac-memory-reuse-receipts
+        given: 任务 scope 下有 active 记忆条目被注入运行时上下文包，并存在失败回合与幂等重放场景
+        when: 运行 node --test test/memory-precipitation-pg.test.mjs，驱动真实 work-session 成功/失败/重放回合与 store recordMemoryUsage
+        then: 成功回合按注入 entryId 记录 memory-reuse-receipt/1 事件并递增 used_count；同回合再次记录或幂等重放不重复计数；失败回合不沉淀、不记录回执；跨租户/不存在/非 active 条目跳过；同 subject 新记忆显式 accept 后下一回合注入并各自计一次，runtimeAudit/execution metadata/checkpoint 记录 memoryCandidates 与 memoryReuse 摘要/ID
+      - id: ac-memory-candidate-surface
+        given: 真实共享 PG facet 库与已启动 Harness HTTP 路由、CLI 与 observability 看板
+        when: 运行 node --test test/memory-precipitation-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI/overview 读面
+        then: 匿名访问记忆候选 401；POST autoAccept=false 首次 201、重复 200 duplicate=true；accept/reject 产出 receipt/状态；GET 列表按 projectId/status 过滤；overview.memory.candidates 返回 total/pending/accepted/rejected/recent/audit；CLI memory candidates（project/status/recommendation 过滤）、memory audit、memory usage 输出 JSON 与 PG 一致；observability.html 展示记忆候选 pill/卡片/表格（pending/total、复用回执、复用率、候选行）
+  - id: us-collab-memory-maintenance
+    title: 记忆效果反馈、自主维护计划与过期治理闭环
+    as_a: r-agent
+    i_want: 成功回合复用注入记忆时同步计入有效成功与最近校验时间，并由确定性维护策略扫描 active 记忆给出 expire/review 计划；默认 dry-run，只有显式 apply 才把矛盾主导或长期未复用的记忆置为 expired 并留存可审计运行记录，使过期记忆自动退出运行时上下文包
+    so_that: Multi-Harness 的持久记忆层不只是沉淀和复用计数，还能持续按证据做效果反馈、陈旧/矛盾治理与显式过期，避免低质或过时记忆长期污染上下文，也避免维护动作不可解释或不可审计
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-maintenance-core
+        - cap.memory-maintenance-store
+        - cap.memory-reuse-success-feedback
+        - cap.memory-maintenance-surface
+      boundaries:
+        - 维护策略只读 active 记忆并输出确定性 expire/review/keep 判定与原因；superseded/expired 不进入维护动作
+        - 默认 dry-run，任何自动/定时或显式维护都必须显式 apply 才把 expire 动作写为 status=expired；只做状态迁移不物理删除，不自动改写记忆正文
+        - 成功回合的注入记忆复用回执同时计入 used_count 与 success_count 并刷新 last_verified_at；幂等重放/失败回合不重复计数
+        - 过期记忆必须不进入 active 记忆上下文包；维护运行记录（dry-run 与 apply）持久化到共享 PG harness_memory_maintenance_runs 并可按 tenant/project/scope 查询
+        - 维护与过期按 tenant/project/scope 隔离；读不到时显式报错，不伪造 0
+      legacy_touchpoints:
+        - id: legacy-harness-memory-contract
+          path: lib/harness-memory-contract.js
+          risk: 既有候选规范化、上下文包、卫生与复用评估口径不变；维护模块只消费既有条目字段与状态，不改变写回契约
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 harness_memory_entries 读写/反馈/健康/上下文包兼容；只追加 expired_at/expire_reason 列、harness_memory_maintenance_runs 表与 planMemoryMaintenance/runMemoryMaintenance/listMemoryMaintenanceRuns，并让 recordMemoryUsage 首次回执同步递增 success_count/last_verified_at
+        - id: legacy-memory-precipitation
+          path: lib/memory-precipitation.js
+          risk: 既有 memory-precipitation/1 候选提议/复用推荐/复用回执/审计行为不变；维护计划独立成模块，不改变已有候选与回执 schema
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 路由与 overview 字段语义不变；只追加 GET/POST /api/harness/memory/maintenance、GET /api/harness/memory/maintenance/runs 与 overview.memory.maintenance
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory 子命令输出兼容；只追加 memory maintenance / maintenance-runs 子命令与 --apply/策略阈值 flags
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板记忆候选/卫生表格与显式读失败降级不变；只追加记忆维护 pill/卡片/维护表与 memory-maintenance/1 来源说明
+      invariants:
+        - id: inv-memory-maintenance-dry-run-default
+          text: 维护计划默认 dry-run 不改变条目；只有显式 apply 才将 expire 动作迁移为 status=expired（写 expired_at/expire_reason，不删除行），且维护运行无论 dry-run/apply 都持久化审计记录
+        - id: inv-memory-maintenance-policy-deterministic
+          text: 维护判定仅依赖 active 条目字段与策略（contradicted 主导或超过 maxAgeDays 且从未复用→expire；未验证矛盾/矛盾压力/低置信/陈旧空闲→review；其余 keep），同输入同 now 输出确定性排序与原因
+        - id: inv-memory-reuse-success-feedback
+          text: 成功回合的注入记忆复用回执首次写入时同步 used_count+1、success_count+1 并刷新 last_verified_at；同 entryId+turnKey 幂等重放不重复计数，失败回合不产生回执或成功反馈
+        - id: inv-memory-expired-exits-context
+          text: expired 条目必须被 active 上下文包与上下文评估排除，health 只按 active 统计复用/矛盾；维护与过期操作严格按 tenant/project/scope 过滤，不跨租户影响
+      non_goals:
+        - 本轮不做后台定时自动 apply，也不做物理删除/正文重写或自动降级 review 条目
+        - 不新增独立数据库/SQLite 或第二套记忆存储，沿用共享 PG facet.harness_memory_* 表
+    links:
+      changes:
+        - facet-memory-maintenance
+    acceptance:
+      - id: ac-memory-maintenance-plan-policy
+        given: active 记忆同时包含矛盾主导、从未复用的过期条目、低置信条目、陈旧空闲条目与近期成功复用条目
+        when: 运行 node --test test/memory-maintenance.test.mjs 并调用真实 store planMemoryMaintenance
+        then: 策略规范化默认与边界正确；矛盾主导与从未复用过期判 expire，低置信/未验证矛盾/矛盾压力/陈旧空闲判 review，近期成功复用判 keep；排序与原因确定；superseded/expired 不产生动作
+      - id: ac-memory-maintenance-apply-expiry
+        given: 真实共享 PG facet 库中存在 active/矛盾/陈旧记忆与跨租户条目，且成功回合记录过注入记忆复用回执
+        when: 运行 node --test test/memory-maintenance-pg.test.mjs，先 dry-run 再显式 apply 维护并读取上下文包/健康/runs
+        then: 复用回执同步递增 used_count 与 success_count 并刷新 last_verified_at（幂等重放不重复）；dry-run 不改条目但记录 run；apply 仅将 expire 条目迁为 expired（写 expired_at 与 maintenance:<reason>），不删除行；过期条目退出 active 上下文包；runs 可按 tenant/project/scope 查询且跨租户条目保持 active；再次 apply 幂等
+      - id: ac-memory-maintenance-surface
+        given: 真实共享 PG facet 与 Harness HTTP 路由、CLI 与 observability 看板
+        when: 运行 node --test test/memory-maintenance-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI/overview 读面
+        then: 匿名访问维护接口 401；GET 维护返回 memory-maintenance/1 计划与 runs；POST 默认 dry-run、显式 apply 过期并返回 expiredEntryIds；overview.memory.maintenance 返回 plan/lastRun/runs；CLI memory maintenance（--apply/策略 flags）与 maintenance-runs JSON 与 PG 一致；observability.html 展示记忆维护 pill、卡片与维护动作表格（expire/review、原因、复用反馈、年龄/空闲）
+
+  - id: us-collab-memory-review
+    title: 记忆评审与固定（pin/keep/expire/unpin）生命周期闭环
+    as_a: r-agent
+    i_want: 维护计划与人工/智能体评审形成闭环：对 active 记忆显式执行 keep 刷新校验时间、pin 固定为长期规则、unpin 解除保护或 expire 人工过期，每次决策都留 append-only 审计；被固定的记忆不被自动维护过期，但矛盾证据仍会升级为待评审，并在上下文包中优先携带 pinned 标记
+    so_that: Multi-Harness 的持久记忆层不会在“自动过期”与“永不清理”之间二选一，而是把维护建议交给可审计的评审决策，使长期规则、一次性经验和矛盾记忆各有明确的保护/淘汰路径
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-review-core
+        - cap.memory-review-store
+        - cap.memory-pin-protection
+        - cap.memory-review-surface
+      boundaries:
+        - 只有 active 条目可评审；keep/pin/unpin/expire 四种决策的迁移与审计记录确定且不可物理删除条目或改写正文
+        - keep 只刷新 reviewed_at/reviewed_by/review_note（不虚增 used_count/success_count）；pin 保护条目不被维护自动过期，但矛盾证据仍暴露为 review（pinned_contradicted），需人工 keep/unpin/expire
+        - expire 为人工显式过期（status=expired、expired_at、expire_reason=review:manual）；评审记录 append-only 持久化到共享 PG harness_memory_reviews 并可按 tenant/entry/decision 查询
+        - pinned 记忆在上下文包中优先排序并携带 pinned 标记；未固定条目排序与既有行为不变
+        - 评审严格按 tenant 隔离（跨租户返回不可见）；读不到时显式报错，不伪造 0
+      legacy_touchpoints:
+        - id: legacy-harness-memory-contract
+          path: lib/harness-memory-contract.js
+          risk: 既有候选规范化/上下文包/卫生与复用评估口径不变；仅追加 normalizeMemoryEntry 评审字段、上下文包 pinned 优先排序与 citation.pinned 标记
+        - id: legacy-memory-maintenance
+          path: lib/memory-maintenance.js
+          risk: 既有 expire/review/keep 判定与 dry-run/apply 审计不变；仅在策略中追加 pinned 保护（矛盾转 pinned_contradicted review）与 reviewedAt 计入活动、从未复用过期需同时满足 idle 阈值
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 harness_memory_entries/candidates/receipts/usage/maintenance 读写与反馈口径兼容；只追加 pinned/reviewed 列、harness_memory_reviews 表与 reviewMemoryEntry/listMemoryReviews，不改变既有反馈与过期语义
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 与 overview 字段语义不变；只追加 GET/POST /api/harness/memory/reviews 与 overview.memory.reviews
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory 子命令输出兼容；只追加 memory review / memory reviews 子命令
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板记忆候选/维护表格与显式读失败降级不变；只追加记忆评审/固定 pill、卡片、评审表与维护表 pinned 标记
+      invariants:
+        - id: inv-memory-review-decisions-active-only
+          text: 只有 active 条目可被评审；keep 仅刷新 reviewed_at 不虚增 used/success，pin/unpin 更新固定保护与审计，expire 只做状态迁移为 expired（review:manual）并保留行；同一评审幂等重放 duplicate=true
+        - id: inv-memory-pin-protects-auto-expiry
+          text: pinned active 条目不会进入自动维护 expire（老/低置信/闲置仍 keep），但存在矛盾反馈时进入 review（pinned_contradicted）等待人工决策；unpin 后恢复自动过期资格，keep 后从 reviewed_at 重新计算陈旧窗口
+        - id: inv-memory-review-audit-append-only
+          text: 每次评审决策都向共享 PG harness_memory_reviews 追加不可覆盖记录（review_id 确定性、含 from/to 状态、pinned 前后与 actor/note），可按 tenant/project/entry/decision 查询且不删除原始条目
+        - id: inv-memory-review-tenant-isolation
+          text: 评审读写严格按 tenant 隔离（跨租户条目返回 MEMORY_ENTRY_NOT_FOUND）；overview/CLI/HTTP 只返回当前租户数据，读不到时显式报错而非伪造空 0
+      non_goals:
+        - 本轮不做后台自动评审/自动 keep 或自动 apply，不做恢复 expired 条目或物理删除/正文重写
+        - 不新增独立数据库/SQLite 或第二套记忆存储，沿用共享 PG facet.harness_memory_* 表
+    links:
+      changes:
+        - facet-memory-review
+    acceptance:
+      - id: ac-memory-review-decisions
+        given: active 记忆条目与多租户环境（含已过期条目与其他租户条目）
+        when: 运行 node --test test/memory-review.test.mjs test/memory-review-pg.test.mjs 并执行 store reviewMemoryEntry
+        then: keep/pin/unpin/expire 产生确定状态迁移与审查字段，expired 条目不可再评审，跨租户条目不可见；keep 不虚增 used/success；每次决策 append-only 记录 harness_memory_reviews 并可按 entry/decision 查询、幂等重放 duplicate=true
+      - id: ac-memory-pin-protection
+        given: 老且从未复用的 pinned 记忆、被矛盾反馈的 pinned 记忆与 unpinned 对照条目
+        when: 运行纯策略与真实 PG 维护计划/apply 测试
+        then: pinned 条目不进入自动 expire（老/低置信仍 keep）；pinned 矛盾进入 review（pinned_contradicted）；unpin 后经过陈旧窗口恢复可过期；keep 刷新 reviewed_at 后从该时间重新计算陈旧窗口；上下文包 pinned 优先并带 pinned 标记
+      - id: ac-memory-review-surface
+        given: 真实共享 PG 与 Harness HTTP 路由、CLI、observability 看板
+        when: 运行 node --test test/memory-review-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI/overview
+        then: 匿名访问 reviews 401；POST reviews 返回 memory-review/1 并更新条目/审计；GET reviews 支持 entryId/decision 过滤并返回 pinned；overview.memory.reviews 返回 pinned/total/recent/lastReview，overview.memory.maintenance 计划标记 pinned；CLI memory review/reviews JSON 与 PG 一致；看板展示记忆评审/固定 pill、卡片与评审表及维护表 pinned 标记
+
+  - id: us-collab-memory-review-queue
+    title: 记忆评审队列与批量治理（dry-run→显式 apply、fail-closed 事务与审计）
+    as_a: r-agent
+    i_want: 把维护计划中未解决的 review/expire 动作整理成按优先级排序的评审队列，给出可解释的推荐决策；并支持对多条 active 记忆进行批量评审（keep/pin/unpin/expire）——默认 dry-run 只规划不写入，显式 apply 才在单事务内对全部条目迁移状态并追加带 batch_id 的评审审计，任何一条无效/缺失/跨租户/非 active 都拒绝整批
+    so_that: 长期记忆治理可以从逐条决策升级为可运营的队列与批量操作，同时保持 fail-closed、租户隔离、幂等重放与 append-only 审计，不让自动化绕过“显式决策”
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-review-queue-core
+        - cap.memory-review-batch-planner
+        - cap.memory-review-batch-store
+        - cap.memory-review-queue-surface
+      boundaries:
+        - 评审队列是只读建议层：只消费维护计划的 review/expire 动作，按高→普通→低优先级、expire 先于 review、矛盾数降序、空闲天数降序、entryId 升序排序；recommendedDecision 永不自动执行
+        - 批量评审要求 items 非空且 ≤200、entryId 不重复、每条均为 active 且属于当前租户；任一校验失败整批拒绝且不写条目/不写批次；apply 在事务内逐条 FOR UPDATE 后更新并插入带 batch_id 的 append-only 评审行，dry-run 只持久化批次运行记录
+        - 批次 ID 由 (tenant, project, apply, actor, note, at, 规范化 items) 确定性生成（items 顺序不敏感）；相同批次重放返回 duplicate=true 且不重复插评审行；同 ID 属于其他租户返回 409 冲突
+        - 批次运行记录持久化在共享 PG harness_memory_review_batches，可按 tenant/project/apply 查询并出现在 overview/CLI/HTTP/看板；跨租户不可见且读不到时不伪造 0
+      legacy_touchpoints:
+        - id: legacy-memory-review
+          path: lib/memory-review.js
+          risk: 既有单条评审 keep/pin/unpin/expire 决策与 planMemoryReview 校验完全复用不改变；批量只在其上组合并在评审行追加可选 batch_id
+        - id: legacy-memory-maintenance
+          path: lib/memory-maintenance.js
+          risk: 维护策略与 dry-run/apply 语义不变；评审队列只读取其 plan actions 生成建议，不改变维护判定与过期口径
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 entries/reviews/maintenance 方法兼容；只追加 harness_memory_reviews.batch_id、harness_memory_review_batches 表与 run/get/listMemoryReviewBatch(s)，reviewMemoryEntry 保持原行为仅接受可选 batchId
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 与 overview 字段不变；只追加 review-queue、review-batches 路由、reviews 的 batchId 过滤与 overview.memory.reviewQueue/reviewBatches
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory 子命令输出兼容；只追加 memory review-queue、review-batch、review-batches 与 reviews 的 --batch 过滤
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 记忆/维护/评审面板降级行为不变；只追加评审队列/评审批量 pill、卡片、队列表与批量运行表
+      invariants:
+        - id: inv-memory-review-queue-recommendation-only
+          text: 评审队列只读且确定性：仅 review/expire 动作进入队列并附 lastReview 信息，按优先级/动作/矛盾数/空闲天数/entryId 排序；推荐决策只是建议，不修改条目或评审记录
+        - id: inv-memory-review-batch-fail-closed
+          text: 批量评审先整体校验（非空≤200、entryId 唯一、全部 active 且同租户）再执行；任一失败整批拒绝无副作用；apply 在单事务内更新条目与追加 batch_id 评审行，dry-run 只落批次运行记录
+        - id: inv-memory-review-batch-idempotent
+          text: 批次 ID 为 mrb:<sha1[:20]> 且对 items 顺序不敏感；相同内容/时间/模式重放返回 duplicate=true 且不新增评审行；同 ID 跨租户返回 MEMORY_REVIEW_BATCH_CONFLICT（409）
+        - id: inv-memory-review-batch-audit-visible
+          text: 每次 dry-run/apply 都持久化到 harness_memory_review_batches（含 summary/items/reviewIds），可按 tenant/project/apply 查询并暴露在 HTTP/CLI/overview/看板；跨租户不可见
+      non_goals:
+        - 本轮不做自动按推荐决策 apply、定时批量清理或审批工作流编排；批量决策仍必须显式给出 items 并 apply
+        - 不新增独立数据库/第二套记忆存储，沿用共享 PG facet.harness_memory_* 表
+    links:
+      changes:
+        - facet-memory-review-queue
+    acceptance:
+      - id: ac-memory-review-queue-ranked
+        given: active 记忆的维护计划动作（review/expire）与历史评审记录
+        when: 运行 node --test test/memory-review-queue.test.mjs 并调用 buildMemoryReviewQueue / filterMemoryReviewQueue
+        then: 队列只包含 review/expire 动作并按确定性规则排序；每条带 priority/recommendedDecision/recommendationWhy 与 lastReview 信息；summary 按 reason/action/priority/recommendedDecision 计数；过滤与 limit 生效
+      - id: ac-memory-review-batch-failclosed
+        given: 真实共享 PG 中的多租户 active/expired 记忆与批量评审请求
+        when: 运行 node --test test/memory-review-queue-pg.test.mjs 并调用 runMemoryReviewBatch（dry-run、apply、缺失/跨租户/非 active/重复条目、重放、跨租户冲突）
+        then: dry-run 不修改条目且不产生评审行但落批次记录；apply 事务内完成条目迁移与带 batch_id 的 append-only 评审行；任一无效项整批拒绝无副作用；同批次重放 duplicate=true；跨租户不可见且冲突返回 MEMORY_REVIEW_BATCH_CONFLICT
+      - id: ac-memory-review-batch-surface
+        given: 真实共享 PG 与 Harness HTTP/CLI/overview/看板
+        when: 运行 node --test test/memory-review-queue-pg.test.mjs facet/observability-html.test.mjs 并调用 review-queue/review-batches/review-batch
+        then: 匿名访问队列/批量接口 401；GET review-queue 返回 schema/summary/排序项与 priority/action/reason 过滤；POST review-batches 默认 dry-run、显式 apply 生效并返回 batchId/reviewIds；GET review-batches/:id 支持详情且跨租户 404；overview.memory.reviewQueue/reviewBatches、CLI review-queue/review-batch/review-batches 与看板队列/批量表展示一致，读不到时显式降级
+
+  - id: us-collab-memory-transfer
+    title: 跨 harness 记忆传递（digest 寻址 bundle、fail-closed 导入规划与事务 apply 审计）
+    as_a: r-agent
+    i_want: 把一个作用域里经过评审的 active 记忆导出为确定性 digest 寻址 bundle，并在另一个 harness/作用域先 dry-run 规划目标地址冲突（insert/supersede/duplicate/conflict/skip），显式 apply 才在事务内写入并保留 provenance
+    so_that: Multi-Harness 之间可以稳定传递、复用和迁移长期记忆，不靠手工复制或概率重述，且不覆盖目标作用域既有评审/固定/计数状态
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-transfer-bundle
+        - cap.memory-transfer-planner
+        - cap.memory-transfer-store
+        - cap.memory-transfer-surface
+      boundaries:
+        - 导出只包含 active 记忆的内容、证据与来源，不导出 used/success/contradicted/pinned/reviewed 等本地运行状态；bundle 按 sourceEntryId 排序、digest 覆盖 source/generatedAt/note/items、bundleId=mtb:<sha1[:20]>，空集合/缺证据/重复/非 active 一律 fail-closed
+        - 导入先校验 schema/条目数≤200/证据/kind/digest/bundleId，再按目标地址重算内容 hash 并给出确定性动作：duplicate 同内容幂等跳过；conflict 默认 skip 不覆盖；supersede 仅在显式 onConflict=supersede 时替换旧 active；目标同内容非 active 记 skip 不复活
+        - 导入运行记录持久化在共享 PG harness_memory_transfer_runs；dry-run 只落审计不改条目；apply 在单事务内对目标地址行锁、supersede 旧 active 并插入新条目，新条目重置计数/pin/review 并写 source.transfer provenance（bundleId/bundleDigest/fromEntryId/from/importedAt）
+        - 导入运行 ID 为 mti:<sha1[:20]> 且对 bundleId/目标/策略/模式/actor/note/时间敏感；相同 ID 重放返回 duplicate=true 不重复写入；同 ID 跨租户返回 409 冲突；外部只读导出与运行记录均按租户隔离
+      legacy_touchpoints:
+        - id: legacy-harness-memory-contract
+          path: lib/harness-memory-contract.js
+          risk: 复用 memoryAddress/normalizeMemoryEntry 计算目标地址与内容 hash 和校验证据；既有记忆契约与本地评审/计数语义不变
+        - id: legacy-memory-review
+          path: lib/memory-review.js
+          risk: 评审/固定状态属于来源本地状态，不进入 bundle；导入后的新条目以未评审/未固定状态开始，需在目标作用域重新评审
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 entries/reviews/candidates/maintenance 方法兼容；只新增 harness_memory_transfer_runs 表与 exportMemoryTransfer/runMemoryTransferImport/get/listMemoryTransferRuns
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 与 overview 字段不变；只追加 transfer/export|import|runs 路由与 overview.memory.transfer
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory 子命令输出兼容；只追加 memory transfer-export、transfer-import、transfer-runs
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 记忆/评审面板降级行为不变；只追加记忆传递 pill、卡片与传递运行表
+      invariants:
+        - id: inv-memory-transfer-bundle-deterministic
+          text: bundle 是内容与证据的确定性快照：条目按 sourceEntryId 排序、只含 active 且证据必填，不携带本地计数器/pin/review 状态；digest/bundleId 对内容、来源、时间与备注敏感，任何篡改或缺失都 fail-closed
+        - id: inv-memory-transfer-import-fail-closed
+          text: 导入先验证 bundle 再规划；冲突默认 skip 不覆盖目标，supersede 必须显式策略；不含任何自动覆盖或静默复活路径
+        - id: inv-memory-transfer-dry-run-then-apply
+          text: dry-run 只持久化审计运行记录且不修改目标条目；apply 在单事务内行锁与事务写入，任一步失败整体回滚；新条目重置运行计数/pin/review 并写 source.transfer provenance
+        - id: inv-memory-transfer-idempotent-visible
+          text: 运行 ID 由 bundleId/目标/策略/模式/actor/note/时间确定性生成；相同运行 ID 重放 duplicate=true 不重复写入，跨租户冲突 409；导出与运行记录在 PG/HTTP/CLI/overview/看板可见且租户隔离
+      non_goals:
+        - 本轮不做自动跨租户同步、定时双向复制、冲突自动合并或跨 harness 实时订阅推送；传递仍是显式 export→dry-run→apply
+        - 不新增独立数据库或第二套记忆存储，沿用共享 PG facet.harness_memory_* 表
+    links:
+      changes:
+        - facet-memory-transfer
+    acceptance:
+      - id: ac-memory-transfer-bundle-failclosed
+        given: 作用域内 active/expired 记忆与证据
+        when: 运行 node --test test/memory-transfer.test.mjs 并调用 buildMemoryTransferBundle / verifyMemoryTransferBundle
+        then: 只导出 active 且按 sourceEntryId 排序、证据必填、拒绝空集合/重复/非法 kind/非 active；digest 覆盖 source/generatedAt/note/items 且 bundleId=mtb:<digest[:20]>，任何字段或条目篡改都验证失败；bundle 不含 used/success/pinned/reviewed 本地状态
+      - id: ac-memory-transfer-plan-policies
+        given: 目标作用域已有 active/superseded 记忆与导入 bundle
+        when: 调用 planMemoryTransferImport 规划 insert/duplicate/conflict/supersede/skip 与导入 ID 生成
+        then: 同内容 active 记 duplicate；同 subject 不同内容默认 conflict(skip) 且不覆盖；显式 supersede 规划旧 active 替换并填 supersedes；目标同内容非 active 记 skip 不复活；import ID 对 bundle/目标/策略/模式/actor/note/时间敏感
+      - id: ac-memory-transfer-pg-surface
+        given: 真实共享 PG、Harness HTTP/CLI/overview/看板与多租户
+        when: 运行 node --test test/memory-transfer-pg.test.mjs facet/observability-html.test.mjs 并调用 transfer-export/transfer-import/transfer-runs 与 HTTP 端点
+        then: 导出→dry-run 不写条目但落审计→显式 apply 事务写入并带 source.transfer provenance、supersede 只替换旧 active；同 runId 重放 duplicate=true；跨租户详情 404/冲突 409；overview.memory.transfer 与看板传递表显示一致；context pack 使用导入记忆
+
+  - id: us-collab-memory-conflict-resolution
+    title: 记忆传递冲突收件箱与显式解决（快照、keep/merge/accept 与 stale fail-closed）
+    as_a: r-agent
+    i_want: 把跨 harness 导入时跳过的主体冲突持久化为收件箱快照，并显式选择保留目标、合并证据或接受来源来完成解决，同时阻止基于已变化目标的误操作
+    so_that: Multi-Harness 的记忆冲突不会只留在一次导入审计里无人治理，也不会被静默覆盖或基于过期状态解决
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-conflict-core
+        - cap.memory-conflict-resolver
+        - cap.memory-conflict-store
+        - cap.memory-conflict-surface
+      boundaries:
+        - 冲突记录只在显式 import apply 且规划动作是 conflict（默认 skip 策略）时创建；dry-run 只规划不建冲突行；同一 bundle/目标/来源冲突重放保持同一确定性 mcf:<sha1[:20]> 冲突 ID 且不重复建行；冲突快照同时保存 sourceItem 与 targetSnapshot/targetContentHash
+        - 解决动作仅限 keep_target（目标条目不动）、merge_evidence（只并集 evidenceRefs/tags 与 updatedAt，不改 title/body/confidence/contentHash）、accept_source（同一地址同 subject 的 active 目标全部标记 superseded，写入新 active 条目并重置 used/success/contradicted 与 pin/review 状态，source 保留 transfer+conflictId provenance）
+        - 解决前必须校验冲突为 open、目标仍存在且为 active 且 contentHash 与快照一致；否则 fail-closed（已解决 409 ALREADY_RESOLVED，目标变化/消失 409 TARGET_STALE），事务内锁定冲突行与目标地址全部条目
+        - 冲突收件箱与解决结果持久化在共享 PG facet.harness_memory_conflicts；HTTP/CLI/overview/看板按租户隔离并暴露 open/resolved 汇总与最近记录，跨租户详情/解决 404
+      legacy_touchpoints:
+        - id: legacy-memory-transfer
+          path: lib/memory-transfer.js
+          risk: 导入规划动作与 bundle 语义不变；conflict 仍默认 skip 不覆盖，只追加在 apply 事务内持久化冲突快照与 item.conflictId
+        - id: legacy-harness-memory-contract
+          path: lib/harness-memory-contract.js
+          risk: 复用 memoryAddress/normalizeMemoryEntry 校验目标地址与内容 hash；冲突解决不绕过记忆契约
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 entries/transfer 方法兼容；只新增 harness_memory_conflicts 表、get/listMemoryConflicts 与 resolveMemoryConflict，并在 import apply 的 conflict 分支建冲突行
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 字段兼容；只追加 conflicts 列表/详情/解决路由与 overview.memory.conflicts，错误码 400/404/409 映射
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory 子命令兼容；只追加 memory conflicts、conflict、conflict-resolve
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板降级行为不变；只追加记忆冲突 pill、卡片与冲突表
+      invariants:
+        - id: inv-memory-conflict-durable-snapshot
+          text: 冲突是持久化快照而非视图：sourceItem、targetSnapshot、targetContentHash、bundle/run 来源在创建时冻结；列表与详情只读该持久化记录
+        - id: inv-memory-conflict-explicit-resolution
+          text: 冲突只能通过显式 keep_target/merge_evidence/accept_source 解决；没有自动合并/自动覆盖路径；解决动作产生确定性 mcr 审计 ID 与操作者/备注/时间
+        - id: inv-memory-conflict-stale-failclosed
+          text: 目标已非 active、目标内容 hash 与快照不一致或目标缺失时必须拒绝解决且不修改条目/冲突；并发解决通过行锁与 status='open' 条件更新保证只成功一次
+        - id: inv-memory-conflict-visible-isolated
+          text: 冲突收件箱在 PG/HTTP/CLI/overview/看板可见且按租户隔离；overview 暴露 summary 与最近记录，读不到时显式降级，不伪造 0
+      non_goals:
+        - 本轮不做冲突自动合并、基于 LLM 的自动仲裁、跨租户全局收件箱或冲突实时推送；解决始终是显式人工/智能体动作
+        - 不新增独立数据库或第二套记忆存储，沿用共享 PG facet.harness_memory_* 表
+    links:
+      changes:
+        - facet-memory-conflict-resolution
+    acceptance:
+      - id: ac-memory-conflict-core
+        given: 冲突来源快照、目标快照与 active 目标记忆
+        when: 运行 node --test test/memory-conflict.test.mjs 并调用 buildMemoryConflictRecord / planMemoryConflictResolution / summarizeMemoryConflicts
+        then: 冲突 ID 确定性且对租户/地址/bundle/双方条目敏感；记录校验 subject/地址/证据/kind 并保存双方快照；keep_target/merge_evidence/accept_source 规划正确（merge 只并集证据/tags 不改内容 hash，accept 生成带 transfer+conflict provenance 的新 active 条目并 supersede 同 subject active）；已解决/目标 stale/缺失 fail-closed；summary 汇总 open/resolved/action/harness/scope/最老 open 时长
+      - id: ac-memory-conflict-pg
+        given: 真实共享 PG、跨 harness 导入冲突与多租户
+        when: 运行 node --test test/memory-conflict-pg.test.mjs 并通过 store 调用 runMemoryTransferImport / listMemoryConflicts / getMemoryConflict / resolveMemoryConflict
+        then: dry-run 不建冲突行；apply skip 为每个冲突建持久化快照并回填 item.conflictId，重放同 runId duplicate=true，重复导入相同 bundle 保持同一冲突 ID 不重复建行；keep_target 不改条目；merge_evidence 并集证据与 tags；accept_source 旧 active 变 superseded 且新条目带 transfer.conflictId/resolvedBy；已解决再解 409，目标 superseded 后 stale 409 且冲突保持 open；跨租户不可见且解决 404
+      - id: ac-memory-conflict-surface
+        given: 真实共享 PG 与 Harness HTTP/CLI/overview/看板
+        when: 运行 node --test test/memory-conflict-pg.test.mjs facet/observability-html.test.mjs 并调用 conflicts/conflict/conflict-resolve 与 HTTP /api/harness/memory/conflicts*
+        then: 匿名访问 401；GET 列表支持 status/runId/scope/limit 且默认 open；GET 详情跨租户 404；POST resolve 校验动作 400、已解决 409、未知冲突 404，principal 优先为 actor；overview.memory.conflicts 返回 schema/summary/total/open/recent/recentOpen；CLI conflicts/conflict/conflict-resolve 输出与 HTTP 一致；看板记忆冲突 pill、卡片与冲突表展示一致
+  - id: us-collab-memory-lineage
+    title: 记忆血缘与跨 harness 溯源审计（supersede / transfer / conflict 图与 fail-closed 异常）
+    as_a: r-agent
+    i_want: 对任意记忆条目追溯它从本地写入、跨 harness 传递、冲突解决到 supersede 的完整血缘链，并显式暴露断链、循环、多 active 头与悬空 provenance 异常
+    so_that: Multi-Harness 记忆的来源与演化可审计、可复核，智能体复用时能判断来源 harness 与证据链，断链不会被静默吞掉
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-lineage-core
+        - cap.memory-lineage-audit
+        - cap.memory-lineage-store
+        - cap.memory-lineage-surface
+      boundaries:
+        - 血缘只是只读投影，不新增/修改记忆条目，也不新增表；事实来源仅为 harness_memory_entries（supersedes、source.transfer、status）、harness_memory_conflicts 与 harness_memory_transfer_runs 的 bundle 存在性
+        - 血缘单元为 addressKey × subject；链顺序从旧到新按 supersede 的旧→新优先级确定性排序，transfer/conflict_resolution 仅在两端都是本地条目时参与排序；origin 追溯至最早本地条目，若其为导入条目则记录外部 fromEntryId/来源 harness/地址（不复制外部条目）
+        - 异常必须 fail-closed 显式列出：supersede_reference_missing、supersede_cycle、multiple_active_nodes、transfer_provenance_invalid、transfer_run_missing、transfer_conflict_missing、transfer_conflict_unresolved、conflict_result_missing；不得静默修复、丢弃或伪造正常
+        - 所有读取按 tenant 隔离；HTTP 详情跨租户/不存在 404，列表与 overview 只返回当前 tenant/project/scope；overview 读取失败时 available=false 且不伪造 0
+      legacy_touchpoints:
+        - id: legacy-memory-conflict
+          path: lib/memory-conflict.js
+          risk: 冲突记录/解决语义不变；血缘只读取快照与 resolution（action、resultEntryId、superseded）生成冲突链与 resolvedConflicts，不触发解决
+        - id: legacy-memory-transfer
+          path: lib/memory-transfer.js
+          risk: 传递 bundle/import 规划与审计不变；血缘只消费条目 source.transfer provenance 与 transfer run 的 bundle 存在性
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 entries/conflicts/transfer 方法兼容；只新增 getMemoryLineage 与 listMemoryLineages 两个只读方法，不修改任何写入事务
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 字段兼容；只追加 GET /api/harness/memory/lineage、GET /api/harness/memory/entries/:id/lineage 与 overview.memory.lineage，错误码 404 映射
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory 子命令兼容；只追加 memory lineage --id 与 memory lineages
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板降级行为不变；只追加记忆血缘 pill、卡片与血缘表
+      invariants:
+        - id: inv-memory-lineage-readonly-projection
+          text: 血缘是严格只读投影：不写 harness_memory_entries/conflicts/transfer_runs，不新增表，不修改计数与状态；同一事实重算结果稳定
+        - id: inv-memory-lineage-deterministic-graph
+          text: 对相同条目/冲突/bundle 集合，lineageId、chain 顺序、nodes、edges、conflicts 与 anomalies 必须与输入顺序无关且确定性；冲突解决记录按 conflictId 归并到结果条目
+        - id: inv-memory-lineage-failclosed-anomalies
+          text: 断链（缺失 supersede 引用/冲突结果）、循环、多 active 头、无效 transfer provenance、找不到 transfer run 或 conflict、未解决 conflict 被 entry provenance 引用都必须作为显式 anomaly 输出，不自动修复
+        - id: inv-memory-lineage-tenant-visible
+          text: 血缘读取按租户/项目/范围过滤；HTTP 列表、详情、overview 与 CLI/看板一致，跨租户详情 404；读不到时显式降级不伪造 0
+      non_goals:
+        - 本轮不做跨租户全局血缘、外部条目本地复制、历史表重写或自动修复断链/循环
+        - 不做图形可视化 UI 或 LLM 推理来源；看板仅展示确定性链与异常列表，不新增第二套存储
+    links:
+      changes:
+        - facet-memory-lineage
+    acceptance:
+      - id: ac-memory-lineage-core
+        given: 本地 supersede 链、跨 harness 导入条目、冲突 accept_source/merge_evidence 记录与异常构造数据
+        when: 运行 node --test test/memory-lineage.test.mjs 并调用 buildMemoryLineage / buildMemoryLineages / summarizeMemoryLineages / collectMemoryLineageAnomalies / compactMemoryLineage
+        then: 链按旧→新确定性排序并识别 active head；本地 origin 与外部 transfer origin 正确；transfer/conflict_resolution/supersede 边与 resolvedConflicts 正确；八类 anomaly 全部 fail-closed 命中；summary 汇总 chains/entries/transferred/crossHarness/conflict/anomaly；输入乱序结果一致；空条目抛 MEMORY_LINEAGE_INVALID
+      - id: ac-memory-lineage-pg
+        given: 真实共享 PG、跨 harness 传递与冲突解决后的真实条目
+        when: 运行 node --test test/memory-lineage-pg.test.mjs 并通过 store 调用 runMemoryTransferImport / resolveMemoryConflict / getMemoryLineage / listMemoryLineages
+        then: accept_source 链包含 supersede+transfer+conflict_resolution 三边、旧条目 superseded、新条目 active 且带 accept 审计；插入条目 origin=transfer external；merge/open 冲突挂在对应链；summary 计数与真实数据一致且 anomalies=0；跨租户 get 返回 null、list 为空
+      - id: ac-memory-lineage-surface
+        given: 真实共享 PG 与 Harness HTTP/CLI/overview/看板
+        when: 运行 node --test test/memory-lineage-pg.test.mjs facet/observability-html.test.mjs 并调用 HTTP /api/harness/memory/lineage、/entries/:id/lineage 与 CLI memory lineage/lineages
+        then: 匿名 401；列表按 project/scope 过滤并返回 lineageListSchema/total/summary/chains/anomalies；详情返回完整 lineage（focusEntryId/chain/edges/nodes/origin/stats）；未知或跨租户 404 MEMORY_LINEAGE_ENTRY_NOT_FOUND；overview.memory.lineage 返回 schema/summary/total/recent/anomalies（失败 available=false 不伪造 0）；CLI 与 HTTP 一致，缺 --id 退出码 2；看板记忆血缘 pill、卡片与血缘表展示链/harness/传递/冲突/异常
+
+history:
+  - version: 1
+    date: 2026-12-26
+    note: 首版：定义长期协作层蓝图（7 条 ready 故事，未挂 change，供 Goal Loop 自动扫描为自迭代候选）；配套指标口径见 docs/long-term-collaboration-metrics.md，覆盖自动投影/实时看板、智能体上下文接力、标准目录、统一审批队列、企业交互 profile、永忆/知识库联动、分代分企业指标与自迭代闭环。
+  - version: 2
+    date: 2026-12-26
+    note: 首批两条基础故事 us-collab-auto-projection 与 us-collab-context-pack 挂载 change facet-collab-auto-context 并落地实现（常驻自动投影/失败退避/看板轮询、确定性上下文包/预算裁剪/CLI-API-MCP/跨 harness 注入接力）。
+  - version: 3
+    date: 2026-12-26
+    note: 第三条故事 us-collab-standards-registry 挂载 change facet-collab-standards 并落地实现（标准扫描与内容寻址版本、PG 目录与不可覆盖历史、修订 propose→reject→resubmit→approve 审批、standard 叙事与审批引用事件、上下文包解析生效版本、HTTP/CLI/看板入口）。
+  - version: 4
+    date: 2026-12-26
+    note: 第四条故事 us-collab-attention-queue 挂载 change facet-collab-attention 并落地实现（统一五类待拍板来源、稳定 itemId 去重与紧迫度排序、PG 投影/动作/升级账本、批准/拒绝/指派幂等闭环并写回叙事与智语话题及 agent_messages、SLA 超时升级与生效 profile 记录、HTTP/CLI/看板 attention 视图与实时指标）。
+  - version: 5
+    date: 2026-12-26
+    note: 第五条故事 us-collab-interaction-profiles 挂载 change facet-collab-profiles 并落地实现（collab-profile/1 版本化数据配置、字段级校验与不可覆盖版本历史/审计/profile 叙事、tenant+role+generation 解析与 system-default/profileFallback 标记、diff/静默时段/通知计划/确定性双语摘要、/work-narratives 密度布局字段语言与切换器、context pack 预算语言、attention SLA 与 HTTP/CLI 入口）。
+  - version: 6
+    date: 2026-12-26
+    note: 第六条故事 us-collab-memory-knowledge 挂载 change facet-collab-memory 并落地实现（collab-memory/1 纯核心与 PG 三表 jobs/entries/retrievals、digestId 幂等回写与 metadata provenance、内容修订新 digestId 按 supersede-not-delete 关联旧页、适配器失败记录可重试且不破坏调用方、租户隔离检索/context pack 引用/degraded|unavailable 显式标记与检索审计、fd-memory MCP 适配器与本地 PG 文档库适配器、HTTP/CLI/看板入口）。
+  - version: 7
+    date: 2026-12-26
+    note: 第七条故事 us-collab-evolution-metrics 挂载 change facet-collab-metrics 并落地实现（collab-metric-snapshot/1 与 collab-metric-comparison/1：35 指标 × 7 族目录校验、必填维度与 cohortKey、窗口解析与缺失显式 null/分母 0 为 null、PG 两表 collab_metric_snapshots 幂等 upsert 与跨 metric_schema_version 保留、collab_metric_comparisons 幂等审计、世代/企业 profile 对比与护栏/新鲜度/决策/北极星/小样本回归判定、跨租户 403 与跨口径默认拒绝、/api/collab-metrics 与 compare/cohorts/catalog、facet collab-metrics CLI、observability 指标面板与 /work-narratives 指标入口）。
+
+  - version: 8
+    date: 2026-12-26
+    note: 第八条故事 us-collab-metrics-telemetry 挂载 change facet-collab-metrics-telemetry 并落地实现（collab-context-access/1 访问日志表与安全记录器、HTTP JSON/Markdown/CLI/work-session 四路接线且失败不阻断、context_pack_access 进入指标数据加载、context_budget_compliance_rate 真实比值、context_pack_load_rate 与 north_star_continuation_success_rate 代理口径、标准引用扫描解析生效版本/哈希前缀/旧版本漂移/未知引用与无源显式缺失）。
+  - version: 9
+    date: 2026-12-26
+    note: 第九条故事 us-collab-notification-center 挂载 change facet-collab-notification-center 并落地实现（collab-notification/1 确定性通知意图与投递计划、静默/节奏/urgent/immediate 语义、PG 两表 collab_notifications/collab_notification_receipts 逐渠道回执、in_app 真实送达与 zhiyu_topic/agent_message 显式 pending_adapter、ack/反馈/噪音标记、attention 手动与同步自动发射、叙事已读联动确认、profile 摘要 notify、HTTP/CLI 与 /work-narratives 通知中心看板、三项通知/噪音指标真实计算）。
+  - version: 10
+    date: 2026-12-26
+    note: 第十条故事 us-collab-metrics-completeness 挂载 change facet-collab-metrics-completeness 并落地实现（iteration_rework_rate 接真实 tide wave_reviews + task_events 验证后 block/reopen；collab_token_ledger + HTTP/CLI token 账本与 cost_per_verified_change_tokens；collab_tenant_isolation_audits + 事务探针隔离审计与 cross_tenant_leak_incidents 真实 0；unread_age_p95_hours 活跃叙事隐式未读游标；真实 Goal Loop 轮次产出 goal_round_verified_rate/human_intervention_rate 非空值；指标目录 version 7）。
+  - version: 11
+    date: 2026-12-26
+    note: 第十一条故事 us-collab-metrics-regression 挂载 change facet-collab-metrics-regression 并落地实现（连续对齐窗口 trend 判定：北极星单窗待确认、连续两窗才回退、护栏/新鲜度/决策回退立即生效；/api/collab-metrics/trend 与 CLI trend；listCohorts 外层排序修复与 windowSizeMs 过滤；observability 对比自动配对、兼容性校验、可读标签与连续窗口回归检查入口；指标目录口径保持 version 7，文档 §3 状态表与 YAML 对齐并新增 §15）。
+  - version: 12
+    date: 2026-12-26
+    note: 第十二条故事 us-collab-bdd-acceptance-coverage 挂载 change facet-bdd-acceptance-gate 并落地实现（story-acceptance-audit/1 全仓声明覆盖审计 CLI 与 O11 acceptance.yaml 补齐；open change 全场景声明覆盖门禁 SCENARIO_NOT_DECLARED 与 archive-sweep 归档前校验；buildBoard /api/tide/stories acceptance 汇总与 scenarioCoverage；observability.html#bdd-acceptance 覆盖率卡片与缺声明故事清单；CI raw→Tide verify-evidence-map/1 受管映射边界保持解耦兼容）。
+  - version: 13
+    date: 2026-12-26
+    note: 第十三/十四条故事 us-collab-spec-harness-contract 与 us-collab-capability-ledger 挂载 change facet-spec-harness-contract；第十五/十六条故事 us-collab-harness-memory-contract 与 us-collab-perspective-ledger 挂载 change facet-harness-memory-perspective。落地规范驱动 Harness 契约（故事 harness_contract + change harness-contract.yaml + open 门禁/审计）、能力账本（契约/测试/源码证据晋升 ready、复用事件、reuse-first 排序、PG/HTTP/CLI/看板）、Multi-Harness 记忆契约（harness 无关地址、ACP/CDP 同源召回、CDP prompt 注入、候选-回执写回、supersede、卫生与复用指标）、多视角账本（all_tasks/task/change 同源投影与结构化智能体交互）。
+  - version: 14
+    date: 2026-12-26
+    note: 第十七/十八条故事 us-collab-capability-runtime 与 us-collab-acp-session-continuity 挂载 change facet-capability-sandbox-runtime。落地统一 capability（skills/MCP/API/RBAC/知识库/工具 + binding）与 runtime-assembly/1 临时沙箱装配（持久层 capability/memory、确定性 digest、fail-closed、PG harness_runtime_assemblies、HTTP/CLI/看板）以及可恢复 ACP 会话（稳定 goal sessionKey/sessionId、session/load 优先 + session/resume 兼容、quota/timeout/ACP exit 最多 7 次同会话重试与 attemptHistory 审计、真实 doubao ACP 双进程恢复探针）。
+  - version: 15
+    date: 2026-12-26
+    note: 新增第十九条故事 us-collab-runtime-enforcement-closure 并挂载 change facet-runtime-enforcement-closure。落地运行时沙箱强制（macOS sandbox-exec 越界写拒绝 + env 凭证过滤，网络仍只审计）、能力 atom ledgerId 绑定 ready 能力账本并自动幂等记复用、每回合运行执行审计/持久检查点、同 goal 并发租约与确定性 fork lane、完成回合幂等重放且异常失败不记 completed、原生恢复降级 resumeDegraded 与检查点兜底，以及 HTTP/CLI/看板 executions/checkpoints/leases/turns 读面。
+  - version: 16
+    date: 2026-12-26
+    note: 新增第二十条故事 us-collab-capability-precipitation 并挂载 change facet-capability-precipitation。落地能力自主沉淀闭环：runtime 成功回合自动从 unbound atom 与 result.capabilityProposals 沉淀 proposed 候选（带 runtime-turn/runtime-assembly 证据）、按 ready/draft 账本 reuse-first 判重并幂等合并证据、显式 promote 经 contract/tests/sourceRefs 校验后晋升 ready（拒绝/已晋升不可误改）、PG harness_capability_candidates 与 HTTP/CLI/overview/看板能力候选读面。
+  - version: 17
+    date: 2026-12-26
+    note: 新增第二十一条故事 us-collab-memory-precipitation 并挂载 change facet-memory-precipitation。落地运行时记忆自主沉淀与复用回执闭环：成功回合从 result.memoryProposals 自动沉淀 pending 记忆候选（带 runtime-turn/runtime-assembly 证据）、按同地址 active/候选/回执 reuse-first 判重（adopt/reuse/merge/supersede/rejected）并幂等合并证据、仅显式 accept 才写 active 与 receipt、注入记忆按 entryId+turnKey 幂等记录复用回执而不重复递增 used_count（失败/重放不计数）、PG harness_memory_usage_events 与候选扩展列、HTTP/CLI/overview/看板记忆候选与复用审计读面。
+  - version: 18
+    date: 2026-12-26
+    note: 新增第二十二条故事 us-collab-memory-maintenance 并挂载 change facet-memory-maintenance。落地记忆效果反馈与维护闭环：成功回合复用回执同步计入 success_count/last_verified_at；lib/memory-maintenance.js 确定性策略输出 expire/review/keep（矛盾主导/从未复用过期→expire；未验证矛盾/矛盾压力/低置信/陈旧空闲→review）；PG 新增 expired_at/expire_reason 与 harness_memory_maintenance_runs，默认 dry-run、显式 apply 仅状态迁移不删除并存审计；过期记忆退出上下文包；HTTP/CLI/overview/看板新增记忆维护读面与 apply 入口。
+  - version: 19
+    date: 2026-12-26
+    note: 新增第二十三条故事 us-collab-memory-review 并挂载 change facet-memory-review。落地记忆评审与固定生命周期：lib/memory-review.js 的 memory-review/1 决策（keep/pin/unpin/expire）纯核心与 mrev 确定性审计 id；PG harness_memory_entries 追加 pinned/reviewed 列与 append-only harness_memory_reviews 表、reviewMemoryEntry/listMemoryReviews；维护策略 pinned 保护（不自动过期，矛盾转 pinned_contradicted review）与 reviewedAt/空闲阈值；上下文包 pinned 优先并携带 pinned 标记；HTTP /api/harness/memory/reviews、overview.memory.reviews、CLI memory review/reviews 与看板记忆评审/固定 pill、卡片、评审表。
+  - version: 20
+    date: 2026-12-26
+    note: 新增第二十四条故事 us-collab-memory-review-queue 并挂载 change facet-memory-review-queue。落地记忆评审队列与批量治理：lib/memory-review-queue.js（memory-review-queue/1 排序与可解释推荐决策、memory-review-batch/1 输入归一化/fail-closed 规划/确定性 mrb 批次 ID）；PG harness_memory_reviews 追加 batch_id 与 harness_memory_review_batches 表、runMemoryReviewBatch（dry-run 仅落批次记录；apply 事务内行锁迁移+append-only 评审审计，幂等重放）与 get/listMemoryReviewBatches；HTTP review-queue/review-batches、reviews batchId 过滤、overview.memory.reviewQueue/reviewBatches、CLI memory review-queue/review-batch/review-batches 与看板评审队列/批量运行表。
+  - version: 21
+    date: 2026-12-26
+    note: 新增第二十五条故事 us-collab-memory-transfer 并挂载 change facet-memory-transfer。落地跨 harness 记忆传递：lib/memory-transfer.js（memory-transfer-bundle/1 确定性 digest 寻址导出、fail-closed 校验、memory-transfer-plan/1 目标地址冲突规划与确定性 mti 导入 ID）；PG harness_memory_transfer_runs 审计表、exportMemoryTransfer/runMemoryTransferImport（dry-run 只落审计、显式 apply 单事务行锁写入并写 source.transfer provenance、幂等重放、跨租户冲突 409）与 get/listMemoryTransferRuns；HTTP transfer/export|import|runs、overview.memory.transfer、CLI memory transfer-export/transfer-import/transfer-runs 与看板记忆传递 pill/卡片/运行表。
+  - version: 22
+    date: 2026-12-26
+    note: 新增第二十六条故事 us-collab-memory-conflict-resolution 并挂载 change facet-memory-conflict-resolution。落地记忆传递冲突收件箱与显式解决：lib/memory-conflict.js（memory-conflict/1 快照记录、确定性 mcf 冲突 ID、memory-conflict-resolution/1 的 keep_target/merge_evidence/accept_source 规划、stale/已解决 fail-closed 与 memory-conflict-summary/1 汇总）；PG harness_memory_conflicts 表与 import apply 事务内建冲突行、get/listMemoryConflicts、resolveMemoryConflict（行锁冲突+地址条目、accept_source 旧 active 变 superseded 并写 transfer/conflict provenance）；HTTP /api/harness/memory/conflicts* 与 overview.memory.conflicts、CLI memory conflicts/conflict/conflict-resolve、看板记忆冲突 pill/卡片/冲突表。
+  - version: 23
+    date: 2026-12-27
+    note: 新增第二十七条故事 us-collab-memory-lineage 并挂载 change facet-memory-lineage。落地记忆血缘与跨 harness 溯源审计：lib/memory-lineage.js（memory-lineage/1 按 addressKey×subject 构建 supersede / transfer / conflict_resolution 图、确定性旧→新链排序、active head、local/transfer origin、harnesses/crossHarness、resolvedConflicts、八类 fail-closed 异常、memory-lineage-summary/1 汇总与 compact/anomaly flatten）；store 只读 getMemoryLineage/listMemoryLineages（租户/项目/范围隔离、bundle run 存在性核对，不新增表不改写入）；HTTP /api/harness/memory/lineage 与 /entries/:id/lineage、overview.memory.lineage、CLI memory lineage/lineages、看板记忆血缘 pill/卡片/血缘表。

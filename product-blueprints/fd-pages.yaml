@@ -1,0 +1,308 @@
+# 产品蓝图：fd-pages（受控静态站点分享与托管 · 产品蓝图）
+#
+# 说明：
+# - 本文件在 fd-pages 仓库内是 Tide sprint（`facet sprint plan --repo <fd-pages> --blueprint fd-pages --mode bdd`）的直接输入。
+# - 平台 Tide 看板的镜像副本：paas-tide `product-blueprints/fd-pages.yaml`（内容保持一致，供蓝图看板可见）。
+# - 基线故事（us-fp-site-publishing / us-fp-operations-governance / us-fp-custom-domain-seo /
+#   us-fp-content-safety-integrations）登记到已归档载体 `fd-pages-v01-v16-baseline`，避免 Tide 把已上线能力当缺口重做。
+# - v0.17 故事（us-fp-domain-edge-activation-check / us-fp-site-backup-restore）由 Tide BDD sprint
+#   sprint-1798558281512 实现并发布 v0.17.0，登记到已归档载体 `fd-pages-v017-domain-activation-backup`；
+#   不手改 status: verified，由 Tide 看板按已归档证据结算。
+# - v0.18 候选故事（us-fp-domain-self-service-activation / us-fp-custom-domain-edge-tls）双侧登记到
+#   活跃 change `fd-pages-v018-domain-self-service-tls`，等待 Tide BDD 实现与生产验收。
+# - v0.19/v0.20 生产运维故事（us-fp-backup-automation / us-fp-observability-alerts）登记到已归档载体
+#   `fd-pages-v019-v020-production-operations`；这两项由运维自动化直接实现并在生产验收，属应用层运维闭环，
+#   云厂商负责的对象存储、CDN、多副本、WAF/DDoS 与公网证书基础设施不在蓝图范围内。
+schema: product-blueprint/v1
+version: 4
+updated: 2026-12-30
+
+history:
+  - version: 1
+    date: 2026-12-29
+    note: 首版：把 fd-pages v0.1–v0.16 已有能力按四条基线故事登记到归档载体 fd-pages-v01-v16-baseline，并登记两条下一轮 BDD 候选故事（域名边缘激活自检、站点全量备份恢复）。
+  - version: 2
+    date: 2026-12-30
+    note: v0.17.0 发布验收后，将 us-fp-domain-edge-activation-check 与 us-fp-site-backup-restore 双侧登记到归档 change fd-pages-v017-domain-activation-backup（Tide BDD sprint sprint-1798558281512 完成实现与集成，发布代码 68ed361、生产镜像 sha-68ed361、部署提交 357d43df），保持 status ready 由 Tide 按证据结算。
+  - version: 3
+    date: 2026-12-30
+    note: 规划 v0.18 下一轮：新增 us-fp-domain-self-service-activation 与 us-fp-custom-domain-edge-tls 两条故事并双侧登记到活跃 change fd-pages-v018-domain-self-service-tls；目标是把自定义域名从“人工边缘配置 + 激活自检”推进到“独立自定义域名边缘按域授权自动签发/续期 HTTPS + 用户一键自助激活 active”，不再受 SafeLine 社区版站点数与静态多 SAN 证书清单限制。
+  - version: 4
+    date: 2026-12-30
+    note: 回填 v0.19/v0.20 已上线生产运维能力：新增 us-fp-backup-automation（集群外定时备份、远端校验、每周恢复演练与心跳）与 us-fp-observability-alerts（/metrics 指标、14 条主动告警规则与 Mattermost 送达/去重/恢复验证），双侧登记到归档 change fd-pages-v019-v020-production-operations；同时明确 out_of_scope 只保留云厂商基础设施，不把已补齐的应用层运维自动化列为缺口。
+
+vision: >-
+  把任意静态站点（ZIP 或多文件 HTML/前端构建产物）变成受控、可追溯、可迁移的分享链接或自定义域名：
+  平台 `/p/` 分享可设访问口令、次数、过期、下载控制与内容安全；自定义域名可验证归属、自助激活并自动获得可信 HTTPS；
+  站点与元数据可完整备份恢复，为多副本和对象存储演进留出清晰边界。
+
+problem: >-
+  fd-pages 在 v0.1–v0.16 已经具备站点版本、分享门禁、下载上限、定时发布、分析、Webhook、部署令牌、
+  自定义域名、SEO 开关、内容安全扫描与 Git 部署等能力，但此前是直接按版本迭代，没有进入 Tide 产品蓝图与
+  开发模式闭环：需求、验收、证据和后续缺口不可在一个看板上追踪。同时“域名已创建”与“公网 HTTPS 真正激活”
+  仍依赖边缘人工操作，且站点缺少可移植的全量备份恢复能力，运维迁移与灾备仍靠手工拼装文件与数据库。
+
+outcomes:
+  - id: O1
+    text: 发布者能上传/版本化/回滚站点并以受控分享链接安全分发
+  - id: O2
+    text: 所有者与运维能观察并治理配额、令牌、审计、Webhook、分析与下载
+  - id: O3
+    text: 自定义域名可验证归属、按 Host 提供正确内容并如实报告边缘 HTTPS 状态
+  - id: O4
+    text: 站点与元数据可移植备份并校验恢复，为对象存储/多副本的后继演进铺路
+  - id: O5
+    text: 自定义域名完成归属验证与 DNS 指向后可自助触发、自动完成边缘 HTTPS 签发与 active 激活，无需人工改边缘配置
+  - id: O6
+    text: 站点与数据库备份定时外置留存、每日检查远端最新备份并每周恢复演练，备份可用性可验证
+  - id: O7
+    text: 发布、时延、存储配额、定时发布/Webhook 积压与自定义域名状态可观测，异常能主动告警并按规则去重与恢复
+
+roles:
+  - id: r-publisher
+    name: 站点发布者
+    wants: 快速把构建产物发成可访问链接，能更新版本、回滚并控制访问范围
+  - id: r-owner
+    name: 站点所有者
+    wants: 站点、域名、令牌与数据只归自己管理，并能看到使用和审计信息
+  - id: r-operator
+    name: 平台运维
+    wants: 能验证域名激活状态、备份恢复站点、定位内容安全与部署问题
+  - id: r-visitor
+    name: 访问者
+    wants: 通过分享链接或自定义域名稳定访问页面与静态资源
+
+out_of_scope:
+  - 动态 ERP/店铺后端运行时不在 fd-pages 范围，边界与架构建议见 docs/RUNTIME_BOUNDARY.md
+  - 不在 cheap 集群内保存备份（遵守既有备份裁决），备份副本应放外部主机或 RustFS
+  - 不自研 WAF/CDN/对象存储/多副本与公网证书基础设施；这些云厂商能力不在 fd-pages 自建范围。自定义域名自动 HTTPS 由独立自定义域名边缘入口（按域授权 + on-demand TLS/ACME）承担，不改造既有 SafeLine 主站与平台证书链路，也不承诺全球 CDN/多活
+
+uses:
+  domains: []
+  components: []
+
+user_stories:
+  - id: us-fp-site-publishing
+    title: 站点发布、版本化与受控分享
+    as_a: r-publisher
+    i_want: 上传 ZIP 或单个/多个 HTML 成为站点，持续产生版本并生成带访问门禁、下载上限和有效期的分享链接
+    so_that: 我能把静态产物快速、安全地交付给指定访问者且随时回滚
+    status: ready
+    roles: [r-publisher, r-visitor]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v01-v16-baseline]
+    acceptance:
+      - id: A1
+        given: 一个合法 ZIP 站点或单个 HTML 文件
+        when: 通过 API/CLI/管理台上传并发布，再更新一个新版本
+        then: 站点创建成功、平台分享路径 `/p/<ident>/` 可访问且 SPA fallback/重定向/404/资源响应正确；版本列表保留历史，激活旧版本或回滚后公网内容切换且原版本仍可追溯
+      - id: A2
+        given: 一个已发布站点及其分享链接
+        when: 配置访问口令、最大访问次数、起止时间、IP 白名单、单次下载上限、禁用下载、固定版本、自定义横幅、二维码或批量克隆
+        then: 受控条件按配置生效（未授权/过期/超次/暂停分别返回明确状态），下载计数与上限被记录并强制，撤销分享后立即不可访问
+
+  - id: us-fp-operations-governance
+    title: 运维治理、可观测性与配额
+    as_a: r-operator
+    i_want: 用作用域令牌、所有者隔离、配额、审计、Webhook、流量分析与定时发布治理服务
+    so_that: 平台运营可追踪、可审计、可限制滥用并支持自动化集成
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v01-v16-baseline]
+    acceptance:
+      - id: A1
+        given: root 管理员与 owner 作用域 API 令牌
+        when: 访问令牌、站点、分析和管理端点
+        then: owner 令牌只能操作自己的站点且全局端点返回 forbidden_owner_scope；站点/版本/文件/域名/令牌配额按配置强制执行；未认证访问管理 API 返回 401 且不泄露数据
+      - id: A2
+        given: 站点产生访问、下载和版本变更事件
+        when: 查询分析、审计、Webhook 投递与定时发布/保留策略
+        then: 每日访问/下载统计按站点和日期可见，审计事件可分页/导出，Webhook 按 HMAC 签名重试并可由重放接口验证，定时发布到点激活且保留/GC 清理过期版本与孤儿数据
+
+  - id: us-fp-custom-domain-seo
+    title: 自定义域名验证、Host 路由与搜索引擎收录开关
+    as_a: r-owner
+    i_want: 绑定自己的域名经 DNS TXT 验证后由平台按 Host 服务站点，并只对已验证的自定义域名按开关允许搜索引擎收录
+    so_that: 对外站点可用自有域名访问，同时平台分享路径不意外被搜索引擎收录
+    status: ready
+    roles: [r-owner, r-operator, r-visitor]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v01-v16-baseline]
+    acceptance:
+      - id: A1
+        given: 一个已发布站点和一个自定义主机名
+        when: 创建域名绑定、添加 TXT 记录并触发验证，随后以该 Host 访问
+        then: 创建返回 pending 与 TXT/CNAME 指引，未验证时 verify 返回 409 且不改状态，保留后缀与重复主机被拒；验证成功后状态为 active，Host 请求返回站点内容且支持 SPA、根相对重定向、自定义 404、ETag/Range/HEAD，非 GET/HEAD 返回 405，暂停站点返回 410
+      - id: A2
+        given: 已验证的自定义域名与平台 `/p/` 分享链接
+        when: 切换站点 allow_index 并访问 robots.txt、HTML 响应头
+        then: 仅自定义域名在 allow_index=true 时移除 noindex 并返回允许抓取的 robots.txt（无自定义 robots 时）；`/p/` 分享链接始终返回 noindex，根 robots 禁止抓取；未完成边缘激活时 TLS 状态如实返回 edge_activation_required
+
+  - id: us-fp-content-safety-integrations
+    title: 内容安全扫描、WAF 兼容上传与 Git 部署集成
+    as_a: r-publisher
+    i_want: 发布前自动阻断危险脚本与凭据采集页面，能通过 base64 上传绕过边缘 WAF 的二进制拦截，并从 GitHub/Gitee 仓库自动部署
+    so_that: 恶意内容无法上线，同时不同网络入口和部署链路都能可靠交付
+    status: ready
+    roles: [r-publisher, r-operator]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v01-v16-baseline]
+    acceptance:
+      - id: A1
+        given: 包含危险扩展名、外部密码表单、混淆脚本或钱包助记词采集组合的站点内容
+        when: 通过上传、版本、发布、Git 部署或重扫入口提交
+        then: 默认 block 模式返回 422 content_blocked 并列出 findings，写审计 site.scan_blocked 且不激活恶意版本；warn 模式标记不阻断；clean 站点重新扫描返回 clean
+      - id: A2
+        given: 部署令牌与 GitHub/Gitee 仓库归档地址，以及被 WAF 拦截二进制 ZIP 的公网入口
+        when: 使用 base64 上传头提交 ZIP/HTML，或调用 `/deploy/<token>/git` 部署指定 repo/ref/subdir
+        then: base64 上传流式解码成功并执行同样扫描/发布流程；Git 部署校验 provider/repo/ref/subdir，成功激活新版本并清理旧草稿，错误返回 400/422/502 的明确错误码；SDK/CLI/管理台均能完成对应操作
+
+  - id: us-fp-domain-edge-activation-check
+    title: 自定义域名边缘激活自检（DNS/HTTPS/Host 三重探测）
+    as_a: r-owner
+    i_want: 在完成 DNS 和边缘转发配置后，一键检查域名是否真正能从公网收到有效 HTTPS 响应，并把检查结果如实落到域名状态
+    so_that: 不用把“已创建域名”误当成“公网 HTTPS 已激活”，失败时能知道具体卡在哪一步
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v017-domain-activation-backup]
+    acceptance:
+      - id: A1
+        given: 一个已通过 TXT 验证但 DNS 尚未指向平台入口或边缘证书尚未配置的自定义域名
+        when: 调用域名激活自检接口/CLI/管理台按钮
+        then: 返回结构化的 dnsA/dnsCname/httpsCertificate/httpsHost 检查结果（成功/失败与原因），tls 状态保持 edge_activation_required 并带阻塞项说明；不把未完成项误报为 active，不修改站点内容或触发发布
+      - id: A2
+        given: DNS A/CNAME 已指向平台入口且边缘 HTTPS 证书与该 Host 路由已生效
+        when: 执行激活自检并重复执行一次
+        then: 检查通过后返回 ok=true，域名持久化 tlsStatus=active（含 checkedAt 与探测摘要），写事件/Webhook `site.domain.activated`，CLI `fd-pages domain check` 与管理台详情同步展示 active；重复检查幂等不重复发事件，所有检查通过前绝不标记 active
+
+  - id: us-fp-site-backup-restore
+    title: 站点全量备份与可移植恢复
+    as_a: r-owner
+    i_want: 导出一个包含站点配置、全部保留版本和文件校验清单的可移植备份包，并能在当前或另一实例恢复成可用站点
+    so_that: 站点迁移、灾备演练和跨环境恢复不依赖手工拷贝目录与拼数据库
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v017-domain-activation-backup]
+    acceptance:
+      - id: A1
+        given: 一个含多个版本、SPA 与备注配置的站点，以及 owner 令牌和另一 owner 的令牌
+        when: 导出站点备份包并查看 manifest
+        then: 导出包含 manifest.json（site 元数据、版本列表、当前版本、每文件 sha256/大小、总字节与包级 digest）及所有保留版本文件；owner 令牌只能导出自己的站点，跨 owner 返回 404/403；CLI 能下载并校验备份摘要
+      - id: A2
+        given: 一个合法的站点备份包和一个已存在的 slug/名称
+        when: 将备份恢复到当前实例（或另一 fd-pages 实例），并分别尝试恶意备份与重复 slug
+        then: 恢复创建新的站点 id（不改写原站点），保留全部版本内容、当前版本、SPA、备注与 owner 归属，恢复后的站点公网页面与文件 sha256 和备份包一致，且执行内容安全扫描（恶意内容返回 422 content_blocked）；重复 slug 返回明确冲突或按显式参数改名，不静默覆盖既有站点
+
+  - id: us-fp-domain-self-service-activation
+    title: 自定义域名自助激活与自动 HTTPS 闭环
+    as_a: r-owner
+    i_want: 在完成 TXT 归属验证和 DNS 指向后，通过 API/CLI/管理台一键触发自定义域名激活，让平台自动协调边缘证书授权与 Host 路由，并明确展示激活进度与阻塞项
+    so_that: 我不需要等运维人工改边缘配置就能让自有域名通过可信 HTTPS 上线，也不会把待激活误认为已激活
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v018-domain-self-service-tls]
+    acceptance:
+      - id: A1
+        given: 一个已发布站点和一个未验证或未完成 DNS 指向的自定义域名
+        when: 通过 API/CLI/管理台创建域名或触发激活
+        then: 返回 TXT 验证与 CNAME/A 指向自定义域名边缘入口的明确指引；未通过 TXT 归属验证时激活返回 409 domain_not_verified 且不向边缘发起证书授权；保留后缀、重复主机、配额与 owner 隔离约束保持生效
+      - id: A2
+        given: 一个已通过 TXT 验证且 DNS 已指向平台自定义域名边缘入口的域名
+        when: 调用激活接口/CLI domain activate/管理台「一键激活」，并等待平台完成边缘授权与证书签发
+        then: 返回可查询的激活状态（pending/provisioning/active/blocked 与 blockers，不把未完成状态误报为 active）；成功后持久化 tlsStatus=active、checkedAt 与探测摘要，activated=true 时写审计 site.domain.activate 并只发一次 Webhook site.domain.activated；重复激活/自检幂等不重复发事件，CLI/SDK/管理台同步展示状态与阻塞项
+      - id: A3
+        given: 域名激活过程中 DNS 未生效、边缘证书失败，或域名/站点随后被暂停、过期、删除
+        when: 查看激活状态、修复后重试激活，或继续以该 Host 访问
+        then: 失败时给出具体 blockers 并支持原地重试、不要求重建域名；站点暂停时访问返回 410，域名或站点删除/过期后边缘按域授权立即拒绝，Host 不再签发新证书或不泄露站点内容，相关失败与撤销写入审计
+  - id: us-fp-custom-domain-edge-tls
+    title: 自定义域名边缘按域签发与自动 HTTPS 路由
+    as_a: r-operator
+    i_want: 为自定义域名提供一个独立边缘 HTTPS 入口，按 fd-pages 的按域授权自动签发/续期证书并把 Host 请求转发到 fd-pages
+    so_that: 任意客户域名不必受 SafeLine 社区版站点上限或静态多 SAN 证书清单限制，合法域名能自动获得可信 HTTPS 并正确回源
+    status: ready
+    roles: [r-operator, r-owner]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v018-domain-self-service-tls]
+    acceptance:
+      - id: A1
+        given: 配置了共享服务令牌的 fd-pages 按域授权端点与自定义域名边缘
+        when: 边缘收到 TLS 握手请求并执行 on-demand TLS ask 授权
+        then: 仅当 hostname 属于 TXT 已验证、站点未暂停/未过期且未被删除的自定义域名时才允许签发；未验证、保留后缀、已暂停/过期/删除或不存在的域名一律拒绝；授权端点使用服务令牌鉴权且 fd-pages 不可用时 fail-closed，不绕过既有域名归属与 owner 隔离
+      - id: A2
+        given: 一个已授权域名，其 DNS CNAME/A 已指向平台自定义域名边缘入口
+        when: 通过 HTTPS 访问该域名并触发证书签发，随后重复访问和续期
+        then: 边缘通过 ACME 自动获得覆盖该 hostname 的有效证书且不要求逐域重启；请求经 Host 路由转发到 fd-pages 并返回正确站点内容及值为 custom-domain 的 X-FD-Pages-Edge 响应头；证书复用、自动续期、证书存储持久化；域名/站点删除或暂停后授权失效且访问返回明确 404/410
+      - id: A3
+        given: 自定义域名边缘配置需要部署或变更
+        when: 通过部署仓应用配置并执行健康检查与回滚演练
+        then: 既有 pages.finddatatech.cloud/SafeLine 主站链路不受影响；边缘配置可重复部署/校验、失败可回滚，并有健康与证书到期可观测检查及操作文档；生产使用真实可控测试域名完成 TXT→DNS→自动签发→active→删除/暂停撤销的全链路验收
+
+  - id: us-fp-backup-automation
+    title: 备份外置留存、远端校验与每周恢复演练自动化
+    as_a: r-operator
+    i_want: 定时把 fd-pages 数据库与站点数据备份到集群外主机，每日检查远端最新备份与心跳、每周自动执行恢复演练，并在缺失或过期时告警
+    so_that: 备份是否真的可恢复不再依赖人工记忆，故障前能提前发现备份链路失效
+    status: ready
+    roles: [r-operator]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v019-v020-production-operations]
+    acceptance:
+      - id: A1
+        given: 生产 fd-pages 数据与集群外备份主机（遵守不在 cheap 集群内保存备份的既有裁决）
+        when: 定时器每日执行备份任务并上传 bundle
+        then: 备份产物包含数据库与站点文件并带 UTC 时间戳目录写入外部主机，同时更新本机状态/心跳；cron 与脚本源登记在部署仓，生产已产出真实 bundle（如 20261229T221301Z/20261229T221713Z）且不创建集群内备份卷或 backup PVC
+      - id: A2
+        given: 已完成至少一次成功备份且外部主机可达
+        when: 每日检查任务核对远端最新备份新鲜度与心跳，每周执行恢复演练
+        then: 检查任务对缺失/过期/上传失败返回非零并告警；恢复演练在隔离临时实例恢复数据库与站点文件，核验数据计数与健康/就绪/公开分享页面及标题匹配，并清理临时资源，生产记录包含 COUNTS_OK（计数一致）、healthz=200、readyz=200、publicShare=200、publicShareTitleMatch=true
+      - id: A3
+        given: 备份失败、远端最新备份过期或恢复演练失败
+        when: 检查/演练任务运行并触发告警
+        then: 通过既有 Mattermost 运维通道发送明确失败信息（含任务/原因），恢复后能发送恢复通知；状态与日志可追溯，且不把失败/缺失静默当作成功
+
+  - id: us-fp-observability-alerts
+    title: 指标可观测性与主动告警评估闭环
+    as_a: r-operator
+    i_want: 从 `/healthz`、`/readyz`、`/metrics` 读取服务版本、请求计数/时延、存储配额与数据盘、定时发布/Webhook 积压和活跃自定义域名，并由定时告警规则评估异常后主动通知且支持去重与恢复
+    so_that: 性能、容量与积压异常在用户受影响前暴露，告警链路本身也经过真实送达验证
+    status: ready
+    roles: [r-operator]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v019-v020-production-operations]
+    acceptance:
+      - id: A1
+        given: 运行中的生产 fd-pages v0.20.0 实例
+        when: 请求健康端点与 `/metrics`
+        then: "健康端点 `/healthz` 返回 ok=true、service=fd-pages、version=0.20.0 的 JSON，`/readyz` 反映就绪；`/metrics` 暴露请求计数与时延直方图、存储配额与数据盘使用、定时发布/Webhook 积压、active 自定义域名等指标，且不暴露令牌或敏感数据"
+      - id: A2
+        given: 部署仓提供的主动告警脚本与定时器（14 条规则）
+        when: 定时评估生产指标与备份/健康状态
+        then: 输出可解析的 `evaluated/firing/unknown/delivery_failures` 摘要；`unknown` 明确保留不被当作健康；触发时按规则去重、异常恢复后发送恢复通知；生产验收记录包含 `evaluated=14 firing=0 unknown=0 sent=0 delivery_failures=0` 等稳定运行输出
+      - id: A3
+        given: 一条可安全自证的告警规则与真实 Mattermost 通知通道
+        when: 制造测试告警并在确认送达后恢复
+        then: 告警真实送达且去重有效、恢复通知可见，随后清理测试站点/版本/分享/域名/API 令牌/Webhook 与临时 Pod；生产业务表保持测试后零残留，验收证据写入部署仓文档与 `docs/STABILITY.md`

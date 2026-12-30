@@ -1,0 +1,71 @@
+---
+title: "Tide Agent RBAC · 四层能力与调用链"
+---
+graph TB
+  Principal@{ shape: rectangle, label: "主体（人 / Agent / 服务 / 团队 / 岗位）" }
+  subgraph Tide_rbac["`Tide Agent RBAC（统一权限内核）`"]
+    subgraph Tide_rbac.L3["`L3 · EXECUTION｜五类执行面`"]
+      Tide_rbac.L3.Http_gate@{ shape: rectangle, label: "Facet HTTP 写闸" }
+      Tide_rbac.L3.Business_gate@{ shape: rectangle, label: "业务 API / 清单闸 lib/rbac-business-api.js" }
+      Tide_rbac.L3.Mcp_gate@{ shape: rectangle, label: "MCP / Runner 执行面 lib/rbac-mcp-adapter.js" }
+      Tide_rbac.L3.Acp_fs@{ shape: rectangle, label: "ACP 目录 / 文件闸 lib/rbac-directory.js" }
+      Tide_rbac.L3.Crud_gen@{ shape: rectangle, label: "CRUD 生成 lib/rbac-crud-gen.js" }
+      Tide_rbac.L3.Identity@{ shape: rectangle, label: "短期签名身份 lib/rbac-identity.js" }
+    end
+    subgraph Tide_rbac.L1["`L1 · ENTRY｜入口层`"]
+      Tide_rbac.L1.Rbac_api@{ shape: rectangle, label: "RBAC HTTP API" }
+      Tide_rbac.L1.Rbac_ui@{ shape: rectangle, label: "RBAC 可见面 #/rbac" }
+    end
+    subgraph Tide_rbac.L2["`L2 · ORCHESTRATION｜规则内核`"]
+      Tide_rbac.L2.Projection@{ shape: rectangle, label: "双视图投影 lib/rbac-projection.js" }
+      Tide_rbac.L2.Wire@{ shape: rectangle, label: "动作规范与中间件 lib/rbac-wire.js" }
+      Tide_rbac.L2.Decision@{ shape: rectangle, label: "统一裁决点 lib/rbac-decision.js" }
+      Tide_rbac.L2.Conditions@{ shape: rectangle, label: "条件表达式 lib/rbac-conditions.js" }
+      Tide_rbac.L2.Roles@{ shape: rectangle, label: "角色 / 团队边界 lib/rbac-roles.js · lib/team-rbac.js" }
+      Tide_rbac.L2.Toolface@{ shape: rectangle, label: "工具面交集 lib/rbac-toolface.js" }
+    end
+    subgraph Tide_rbac.L4["`L4 · DATA & STATE｜数据与状态`"]
+      Tide_rbac.L4.Decisions@{ shape: rectangle, label: "rbac_decisions / fleet_rbac_decisions（PostgreSQL）" }
+      Tide_rbac.L4.Surface_alarm@{ shape: rectangle, label: "权限面报警（日志 / SSE / 快照）" }
+      Tide_rbac.L4.Policies@{ shape: rectangle, label: "rbac_policies（PostgreSQL）" }
+      Tide_rbac.L4.Settings@{ shape: rectangle, label: "rbac_settings（PostgreSQL）" }
+      Tide_rbac.L4.Manifests@{ shape: rectangle, label: "服务清单 rbac/services/*.json" }
+      Tide_rbac.L4.Host_routes@{ shape: rectangle, label: "宿主动作表 lib/rbac-host-routes.js" }
+    end
+  end
+  Principal -. "`调用 / 管理策略`" .-> Tide_rbac.L1.Rbac_api
+  Principal -. "`查看策略 / 决策 / 投影`" .-> Tide_rbac.L1.Rbac_ui
+  Tide_rbac.L1.Rbac_api -. "`返回裁决 / 403`" .-> Principal
+  Tide_rbac.L1.Rbac_api -. "`每次裁决 / 预演`" .-> Tide_rbac.L2.Decision
+  Tide_rbac.L1.Rbac_api -. "`角色范围 / 保存校验`" .-> Tide_rbac.L2.Roles
+  Tide_rbac.L1.Rbac_api -. "`读双视图与 MCP 工具`" .-> Tide_rbac.L2.Projection
+  Tide_rbac.L1.Rbac_api -. "`宿主写路由动作规范`" .-> Tide_rbac.L2.Wire
+  Tide_rbac.L1.Rbac_api -. "`落 decisionRecord`" .-> Tide_rbac.L4.Decisions
+  Tide_rbac.L1.Rbac_ui -. "`展示能力视图`" .-> Tide_rbac.L2.Projection
+  Tide_rbac.L1.Rbac_ui -. "`查决策`" .-> Tide_rbac.L4.Decisions
+  Tide_rbac.L1.Rbac_ui -. "`看报警`" .-> Tide_rbac.L4.Surface_alarm
+  Tide_rbac.L2.Decision -. "`条件求值（fail-closed）`" .-> Tide_rbac.L2.Conditions
+  Tide_rbac.L2.Decision -. "`岗位声明收窄`" .-> Tide_rbac.L2.Roles
+  Tide_rbac.L2.Decision -. "`工具面评估`" .-> Tide_rbac.L2.Toolface
+  Tide_rbac.L2.Decision -. "`读策略（每次传入 · 不缓存）`" .-> Tide_rbac.L4.Policies
+  Tide_rbac.L2.Projection -. "`复用唯一裁决语义`" .-> Tide_rbac.L2.Decision
+  Tide_rbac.L3.Http_gate -. "`authorize`" .-> Tide_rbac.L2.Decision
+  Tide_rbac.L3.Business_gate -. "`清单业务闸`" .-> Tide_rbac.L2.Decision
+  Tide_rbac.L3.Mcp_gate -. "`tools/call 强制裁决`" .-> Tide_rbac.L2.Decision
+  Tide_rbac.L3.Acp_fs -. "`目录读写裁决`" .-> Tide_rbac.L2.Decision
+  Tide_rbac.L3.Crud_gen -. "`每动作走 decide()`" .-> Tide_rbac.L2.Decision
+  Tide_rbac.L2.Roles -. "`团队授权 / 岗位声明`" .-> Tide_rbac.L4.Policies
+  Tide_rbac.L2.Projection -. "`策略投影`" .-> Tide_rbac.L4.Policies
+  Tide_rbac.L3.Mcp_gate -. "`tools/list 投影`" .-> Tide_rbac.L2.Projection
+  Tide_rbac.L2.Wire -. "`rbacMiddleware`" .-> Tide_rbac.L3.Http_gate
+  Tide_rbac.L3.Http_gate -. "`验签 rbac1.… 凭证`" .-> Tide_rbac.L3.Identity
+  Tide_rbac.L3.Http_gate -. "`写决策记录`" .-> Tide_rbac.L4.Decisions
+  Tide_rbac.L3.Http_gate -. "`读全局档位`" .-> Tide_rbac.L4.Settings
+  Tide_rbac.L3.Business_gate -. "`读服务清单`" .-> Tide_rbac.L4.Manifests
+  Tide_rbac.L3.Mcp_gate -. "`工具面声明`" .-> Tide_rbac.L4.Manifests
+  Tide_rbac.L3.Acp_fs -. "`未生效报警`" .-> Tide_rbac.L4.Surface_alarm
+  Tide_rbac.L3.Identity -. "`主体 / channel 上下文`" .-> Tide_rbac.L4.Decisions
+  Tide_rbac.L4.Manifests -. "`生成宿主动作表`" .-> Tide_rbac.L4.Host_routes
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class Principal,Tide_rbac.L3.Http_gate,Tide_rbac.L3.Business_gate,Tide_rbac.L3.Mcp_gate,Tide_rbac.L3.Acp_fs,Tide_rbac.L3.Crud_gen,Tide_rbac.L1.Rbac_api,Tide_rbac.L1.Rbac_ui,Tide_rbac.L3.Identity,Tide_rbac.L2.Projection,Tide_rbac.L2.Wire,Tide_rbac.L2.Decision,Tide_rbac.L2.Conditions,Tide_rbac.L2.Roles,Tide_rbac.L2.Toolface,Tide_rbac.L4.Decisions,Tide_rbac.L4.Surface_alarm,Tide_rbac.L4.Policies,Tide_rbac.L4.Settings,Tide_rbac.L4.Manifests,Tide_rbac.L4.Host_routes primary
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32 stroke:#8D8D8D,stroke-dasharray:8 4

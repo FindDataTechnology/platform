@@ -1,0 +1,136 @@
+// 04 · 能力 / 系统图（LikeC4 canonical 真源）
+// 领域：萬星（Wanxing · AI 原生云端基础设施）（wanxing）｜ 项目：wanxing-cloud-runtime ｜ rev: 1 ｜ 更新：2026-12-28
+// 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+// 读图顺序：L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element capability
+  element tool
+  element data
+  element outcome
+}
+
+model {
+  user = actor '服务提供者 / 部署者' {
+    description '把自己的 AI 能力（agent、模型端点、工具服务、沙箱或作业）上线运行，驻留、门面、配额与计费不用自己搭'
+  }
+  agent = actor 'AI Agent / Harness' {
+    description '按登记入口/MCP 调用领域能力；不越过 allowTools、凭据与 05 边界'
+  }
+
+  sys = system '萬星（Wanxing · AI 原生云端基础设施） · 领域系统' {
+    description 'AI 原生的云端基础设施：负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行 纳管到同一个平面。'
+    metadata {
+      slot 'capability-map'
+      project 'wanxing-cloud-runtime'
+      rev '1'
+      updated '2026-12-28'
+      canonical_domain 'wanxing'
+      domain_mapping '''
+- section: vision
+  mapping: "AI 原生的云端基础设施：负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行 纳管到同一个平面。"
+- section: problem
+  mapping: "AI 上线运行要自己处理驻留、门面、鉴权、调度、配额、预算、计费与可观测；跑起来之后， 没有一个平面能看清哪些 AI 能力在线、谁在调、花了多少、坏没坏，更管不住承载它们的 多套 AI 原生基础设施（runner 机群…"
+- section: outcomes
+  mapping: "O1 上线即运行：任何 AI 能力（agent 服务与集群、模型与推理端点、MC…；O2 一个平面管所有线上运行：租约、配额与并发、预算、凭据与权限、准入、计量计费…；O3 纳管其他 AI 原生基础设施：runner 机群、词元/模型网关、regi…"
+- section: roles
+  mapping: "服务提供者 / 部署者；调用方（人 / agent）；平台运营 / 运维；被管基础设施的主人"
+- section: out_of_scope
+  mapping: "不保证所有服务常开：可用性取决于上游账号与配额；不做通用 IaaS：只做 AI 原生工作负载；虚拟机、对象存储、K…；不做模型训练、微调与权重托管：模型能力来自上游 provider"
+- section: user_stories
+  mapping: "62 条用户故事（蓝图快照）"
+- section: dataSources
+  mapping: "sources/domains.json#wanxing；sources/product-blueprints/wanxing.yaml v27"
+'''
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口与触发' {
+      description '目录入口、MCP / 工作区与外部 harness 接入面'
+      e_main = entry '萬星' {
+        description 'web · https://wanxing.finddatatech.cloud/'
+      }
+      e_mcp = entry 'MCP / Harness 接入面' {
+        description '目录登记：vaas-wanxing'
+      }
+    }
+
+    l2 = layer 'L2 · CAPABILITIES｜领域能力装配' {
+      description 'packs / skills / abilities 按请求装配；能力目录与工具有效性以源为准'
+      cap_main = capability '萬星机群运营团队' {
+        description '领域主能力'
+      }
+      cap_support = capability '领域任务编排' {
+        description '按任务与 05 规则装配，不扩张承诺'
+      }
+    }
+
+    l3 = layer 'L3 · TOOLS & RULES｜工具与口径' {
+      description 'MCP / 工具面与 05 口径、07 验收标尺'
+      t_mcp = tool 'MCP / 工具面（vaas-wanxing）' {
+        description 'packs 1 / MCP 1'
+      }
+      t_rules = tool '口径与验收（05 · 07）' {
+        description 'stage_status / outcome_status / 硬规则 / 验收 gates'
+      }
+    }
+
+    l4 = layer 'L4 · DATA & PROVENANCE｜数据与证据' {
+      description '目录条目与产品蓝图冻结快照；运行态以源服务回执为准'
+      d_catalog = data 'domains.json#wanxing' {
+        description 'public · surface-only · login · status 2026-12-26'
+      }
+      d_blueprint = data 'wanxing.yaml v27' {
+        description 'product-blueprint/v1 · updated 2026-12-27 · 62 stories'
+      }
+    }
+
+    l5 = layer 'L5 · OUTCOMES & BOUNDARY｜交付与边界' {
+      description '可核对结果与边界/异常出口'
+      o_deliver = outcome '上线即运行：任何 AI 能力一次声明即上线——驻留、可达、健康自愈、一个稳定入口' {
+        description '带来源/出处/边界的领域结果'
+      }
+      o_boundary = outcome '域外 / 阻断 / 降级出口' {
+        description '控制台需登录；可用性取决于上游账号与配额'
+      }
+    }
+  }
+
+  user -> sys.l1.e_main '一句话请求 / quickstart'
+  user -> sys.l1.e_mcp '外部 harness 接入'
+  sys.l1.e_main -> sys.l2.cap_main '路由与装配'
+  sys.l1.e_mcp -> sys.l2.cap_support '按工具面装配'
+  sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+  sys.l2.cap_support -> sys.l3.t_mcp '按 allowTools 收窄'
+  sys.l2.cap_main -> sys.l4.d_catalog '读目录口径'
+  sys.l2.cap_support -> sys.l4.d_blueprint '对齐蓝图边界'
+  sys.l3.t_mcp -> sys.l3.t_rules '按口径/验收标尺'
+  sys.l3.t_rules -> sys.l4.d_catalog '证据与来源'
+  sys.l3.t_rules -> sys.l2.cap_main '结果回填'
+  sys.l4.d_catalog -> sys.l5.o_deliver '形成可核对结果'
+  sys.l4.d_blueprint -> sys.l5.o_boundary '边界判定'
+  sys.l5.o_boundary -> sys.l5.o_deliver '未越界则交付'
+  sys.l4.d_catalog -> sys.l2.cap_support '口径约束'
+}
+
+views {
+  view capability {
+    title '萬星（Wanxing · AI 原生云端基础设施） · 五层能力与边界'
+    description 'L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界；对应 metadata.domain_mapping'
+    include user, agent, sys.**
+  }
+
+  dynamic view delivery-trace {
+    title '一条领域请求 · 从入口到交付/边界'
+    variant sequence
+    user -> sys.l1.e_main '提出领域请求'
+    sys.l1.e_main -> sys.l2.cap_main '装配能力'
+    sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+    sys.l3.t_mcp -> sys.l4.d_catalog '核对领域口径'
+    sys.l3.t_mcp -> sys.l5.o_deliver '返回带来源结果'
+    sys.l4.d_blueprint -> sys.l5.o_boundary '越界 / 缺凭据则阻断'
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BDD 行为规格 blocks",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "summary",
+    "scenarios"
+  ],
+  "properties": {
+    "summary": {
+      "title": "故事摘要",
+      "type": "string",
+      "minLength": 16
+    },
+    "scenarios": {
+      "title": "行为场景",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "given",
+          "when",
+          "then",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "title": "场景编号",
+            "type": "string",
+            "pattern": "^SCN-[A-Z0-9-]+$"
+          },
+          "title": {
+            "title": "场景标题",
+            "type": "string",
+            "minLength": 1
+          },
+          "given": {
+            "title": "Given 前置条件",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "when": {
+            "title": "When 触发动作",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "then": {
+            "title": "Then 预期结果",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "status": {
+            "title": "验证状态",
+            "type": "string",
+            "enum": [
+              "planned",
+              "passing",
+              "failing"
+            ]
+          }
+        }
+      }
+    },
+    "edgeCases": {
+      "title": "边界与反例",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "openQuestions": {
+      "title": "待澄清问题",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

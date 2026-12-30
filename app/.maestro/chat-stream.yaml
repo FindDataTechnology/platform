@@ -1,0 +1,54 @@
+# Chat flow against a dead-LLM instance: a prompt must surface the server's
+# error and leave the composer usable (no dead UI).
+appId: com.finddata.platform
+---
+- launchApp
+- runFlow:
+    label: Record walkthrough video (Maestro engine on iOS; Android records via emulator host)
+    when:
+      platform: iOS
+    commands:
+      - startRecording:
+          path: chat-stream-walkthrough
+          label: Record the chat-stream walkthrough
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'composer-input'
+    timeout: 180000
+- takeScreenshot:
+    path: chat-01-work-home
+    label: Work chat surface shows the composer and mode controls
+- tapOn:
+    id: 'composer-input'
+- inputText: '你好'
+# Android's soft keyboard covers the send button, so dismiss it first. iOS's
+# multiline composer has no Done key (hideKeyboard fails there), and its
+# KeyboardAvoidingView keeps send-button visible above the keyboard; sending
+# also calls Keyboard.dismiss() so the error/screenshot is unobstructed.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: 'send-button'
+- extendedWaitUntil:
+    visible:
+      id: 'composer-input'
+    timeout: 180000
+# The dead-LLM instance must surface a visible error while keeping the
+# composer usable. Both inline TurnView error blocks and the Work transient
+# error banner carry testID `chat-error`, so either rendering satisfies this.
+- extendedWaitUntil:
+    visible:
+      id: 'chat-error'
+    timeout: 180000
+- takeScreenshot:
+    path: chat-02-dead-llm-error
+    label: Server error is shown inline and the composer stays usable
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopRecording

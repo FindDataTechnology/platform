@@ -1,0 +1,35 @@
+{
+  "schema": "tide-development-mode-documents/1",
+  "modeId": "discovery",
+  "description": "先发散调研、收集证据、形成选项与决策建议；适合蓝图探索、机会评估和方案取舍，不急于进入实现。",
+  "documents": [
+    {
+      "id": "discovery-brief",
+      "title": "探索简报",
+      "stage": "synthesize",
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-discovery-brief",
+      "format": "object",
+      "template": {
+        "id": "doc-discovery-brief",
+        "version": "1.0.0",
+        "digest": "sha256:b5696d502a20dbb2ce046490de7206ffe8a7807a13a0ecb37bab1b8db2fc85e2"
+      }
+    },
+    {
+      "id": "decision-summary",
+      "title": "决策摘要",
+      "stage": "decide",
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-decision-summary",
+      "format": "object",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      }
+    }
+  ]
+}

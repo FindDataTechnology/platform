@@ -1,0 +1,20 @@
+{
+  "name": "@finddatatechnology/facet-runtime",
+  "version": "0.1.0",
+  "description": "Runtime face shared by facet (the product) and paas (one implementation): wave ledger, task card, gate, task fields, turn claim, sessions and Logto auth behind one specifier. Re-exports — no second implementation.",
+  "type": "module",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="证券交易（模拟盘/量化） 封面">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080e1e"/><stop offset="0.55" stop-color="#0b1630"/><stop offset="1" stop-color="#0a1328"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.86" cy="0.18" r="0.62">
+      <stop offset="0" stop-color="#ffd17a" stop-opacity="0.32"/><stop offset="0.45" stop-color="#ff9966" stop-opacity="0.11"/><stop offset="1" stop-color="#ff9966" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.08" cy="0.96" r="0.46">
+      <stop offset="0" stop-color="#ff9966" stop-opacity="0.18"/><stop offset="1" stop-color="#ff9966" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0 H0 V48" fill="none" stroke="rgba(255,255,255,0.055)" stroke-width="1"/>
+    </pattern>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="26"/></filter>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#grid)"/>
+  <rect width="1200" height="675" fill="url(#glow)"/>
+  <rect width="1200" height="675" fill="url(#glow2)"/>
+  <circle cx="960" cy="310" r="240" fill="#ffd17a" opacity="0.07" filter="url(#soft)"/>
+  <g font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',-apple-system,sans-serif">
+    <rect x="72" y="92" width="225" height="36" rx="18" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.14)"/>
+    <text x="92" y="116" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15.5" letter-spacing="1.6" fill="#ffd17a">TRADING &amp; RESEARCH</text>
+    <text x="72" y="252" font-size="82" font-weight="750" letter-spacing="-1.5" fill="#f2f5ff">证券交易</text>
+    <text x="74" y="296" font-size="23" fill="#ffd17a" opacity="0.92">模拟盘/量化</text>
+    <rect x="74" y="328" width="56" height="4" rx="2" fill="#ffd17a"/>
+    <text x="74" y="380" font-size="23" fill="#b8c5e8">模拟盘与量化口径可查</text>
+    <text x="74" y="596" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15" letter-spacing="1" fill="rgba(184,197,232,0.62)">3 ABILITY · 1 CAPABILITY DOMAIN</text>
+    <text x="74" y="630" font-size="14" letter-spacing="2.5" fill="rgba(184,197,232,0.42)">FINDATA · 千面 FACET</text>
+  </g>
+  <g>
+        <rect x="780" y="150" width="320" height="190" rx="20" fill="rgba(18,28,58,0.78)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <path d="M810 288 L858 244 L902 268 L948 202 L994 226 L1068 176" fill="none" stroke="#ffd17a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="1068" cy="176" r="9" fill="#ffd17a"/>
+        <line x1="810" y1="180" x2="810" y2="314" stroke="rgba(255,255,255,0.13)" stroke-width="1.5" stroke-linecap="round"/><line x1="874" y1="180" x2="874" y2="314" stroke="rgba(255,255,255,0.13)" stroke-width="1.5" stroke-linecap="round"/><line x1="938" y1="180" x2="938" y2="314" stroke="rgba(255,255,255,0.13)" stroke-width="1.5" stroke-linecap="round"/><line x1="1002" y1="180" x2="1002" y2="314" stroke="rgba(255,255,255,0.13)" stroke-width="1.5" stroke-linecap="round"/><line x1="1066" y1="180" x2="1066" y2="314" stroke="rgba(255,255,255,0.13)" stroke-width="1.5" stroke-linecap="round"/>
+        <rect x="816" y="372" width="138" height="84" rx="14" fill="rgba(20,30,62,0.9)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <rect x="838" y="394" width="46" height="10" rx="5" fill="#ff9966"/>
+        <rect x="838" y="416" width="82" height="8" rx="4" fill="rgba(255,255,255,0.3)"/>
+        <rect x="984" y="350" width="116" height="108" rx="14" fill="rgba(20,30,62,0.9)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <circle cx="1042" cy="392" r="24" fill="none" stroke="#ffd17a" stroke-width="7" stroke-dasharray="104 48"/>
+        <rect x="1000" y="432" width="84" height="8" rx="4" fill="rgba(255,255,255,0.28)"/></g>
+  <rect x="0.75" y="0.75" width="1198.5" height="673.5" rx="0" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+</svg>

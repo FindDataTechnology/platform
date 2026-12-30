@@ -1,0 +1,20 @@
+{
+  "schema": "object-template/1",
+  "objectType": "document",
+  "id": "doc-business-plan",
+  "version": "1.0.0",
+  "kind": "business-plan",
+  "title": "商业计划书",
+  "description": "把商业分析整理成可评审、可迭代的商业计划书：目标/问题/市场/竞争/产品/商业模式/财务假设/情景与敏感性/风险/里程碑/行动；缺数据处显式标缺口，不伪造盈利或 TAM 数字。",
+  "envelope": "spec-envelope/1",
+  "blocksSchema": "blocks.schema.json",
+  "prompt": "prompt.md",
+  "checks": ["no-placeholder-markers", "refs-resolve"],
+  "views": [
+    {
+      "id": "review",
+      "title": "商业计划书评审页",
+      "renderer": "html-sections@1"
+    }
+  ]
+}

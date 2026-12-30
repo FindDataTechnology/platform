@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="投研与商业分析（数据/看板/MCP） 封面">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080e1e"/><stop offset="0.55" stop-color="#0b1630"/><stop offset="1" stop-color="#0a1328"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.86" cy="0.18" r="0.62">
+      <stop offset="0" stop-color="#ffd17a" stop-opacity="0.32"/><stop offset="0.45" stop-color="#ff9966" stop-opacity="0.11"/><stop offset="1" stop-color="#ff9966" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.08" cy="0.96" r="0.46">
+      <stop offset="0" stop-color="#ff9966" stop-opacity="0.18"/><stop offset="1" stop-color="#ff9966" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0 H0 V48" fill="none" stroke="rgba(255,255,255,0.055)" stroke-width="1"/>
+    </pattern>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="26"/></filter>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#grid)"/>
+  <rect width="1200" height="675" fill="url(#glow)"/>
+  <rect width="1200" height="675" fill="url(#glow2)"/>
+  <circle cx="960" cy="310" r="240" fill="#ffd17a" opacity="0.07" filter="url(#soft)"/>
+  <g font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',-apple-system,sans-serif">
+    <rect x="72" y="92" width="225" height="36" rx="18" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.14)"/>
+    <text x="92" y="116" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15.5" letter-spacing="1.6" fill="#ffd17a">TRADING &amp; RESEARCH</text>
+    <text x="72" y="252" font-size="70" font-weight="750" letter-spacing="-1.5" fill="#f2f5ff">投研与商业分析</text>
+    <text x="74" y="296" font-size="23" fill="#ffd17a" opacity="0.92">数据/看板/MCP</text>
+    <rect x="74" y="328" width="56" height="4" rx="2" fill="#ffd17a"/>
+    <text x="74" y="380" font-size="23" fill="#b8c5e8">一句话问到真实数据行</text>
+    <text x="74" y="596" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15" letter-spacing="1" fill="rgba(184,197,232,0.62)">13 ABILITY · 1 CAPABILITY DOMAIN</text>
+    <text x="74" y="630" font-size="14" letter-spacing="2.5" fill="rgba(184,197,232,0.42)">FINDATA · 千面 FACET</text>
+  </g>
+  <g>
+        <rect x="772" y="126" width="340" height="300" rx="20" fill="rgba(18,28,58,0.78)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <line x1="802" y1="168" x2="1082" y2="168" stroke="rgba(255,255,255,0.12)" stroke-width="1.5" stroke-linecap="round"/><line x1="802" y1="212" x2="1082" y2="212" stroke="rgba(255,255,255,0.12)" stroke-width="1.5" stroke-linecap="round"/><line x1="802" y1="256" x2="1082" y2="256" stroke="rgba(255,255,255,0.12)" stroke-width="1.5" stroke-linecap="round"/><line x1="802" y1="300" x2="1082" y2="300" stroke="rgba(255,255,255,0.12)" stroke-width="1.5" stroke-linecap="round"/><line x1="802" y1="344" x2="1082" y2="344" stroke="rgba(255,255,255,0.12)" stroke-width="1.5" stroke-linecap="round"/><line x1="802" y1="388" x2="1082" y2="388" stroke="rgba(255,255,255,0.12)" stroke-width="1.5" stroke-linecap="round"/>
+        <rect x="814" y="330" width="16" height="54" rx="5" fill="#ffd17a" opacity="0.62"/><line x1="822" y1="310" x2="822" y2="384" stroke="#ffd17a" stroke-width="3" stroke-linecap="round"/><rect x="850" y="298" width="16" height="86" rx="5" fill="#ff9966" opacity="0.62"/><line x1="858" y1="278" x2="858" y2="384" stroke="#ff9966" stroke-width="3" stroke-linecap="round"/><rect x="886" y="318" width="16" height="66" rx="5" fill="#ffd17a" opacity="0.62"/><line x1="894" y1="298" x2="894" y2="384" stroke="#ffd17a" stroke-width="3" stroke-linecap="round"/><rect x="922" y="266" width="16" height="118" rx="5" fill="#ff9966" opacity="0.62"/><line x1="930" y1="246" x2="930" y2="384" stroke="#ff9966" stroke-width="3" stroke-linecap="round"/><rect x="958" y="288" width="16" height="96" rx="5" fill="#ffd17a" opacity="0.62"/><line x1="966" y1="268" x2="966" y2="384" stroke="#ffd17a" stroke-width="3" stroke-linecap="round"/><rect x="994" y="238" width="16" height="146" rx="5" fill="#ff9966" opacity="0.62"/><line x1="1002" y1="218" x2="1002" y2="384" stroke="#ff9966" stroke-width="3" stroke-linecap="round"/><rect x="1030" y="272" width="16" height="112" rx="5" fill="#ffd17a" opacity="0.62"/><line x1="1038" y1="252" x2="1038" y2="384" stroke="#ffd17a" stroke-width="3" stroke-linecap="round"/><rect x="1066" y="220" width="16" height="164" rx="5" fill="#ff9966" opacity="0.62"/><line x1="1074" y1="200" x2="1074" y2="384" stroke="#ff9966" stroke-width="3" stroke-linecap="round"/>
+        <path d="M808 318 L872 284 L936 300 L1000 232 L1064 252 L1104 198" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+        <circle cx="1104" cy="198" r="7" fill="#ffd17a"/>
+        <rect x="970" y="128" width="138" height="82" rx="14" fill="rgba(22,32,66,0.94)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <rect x="990" y="150" width="58" height="9" rx="4.5" fill="#ffd17a"/>
+        <rect x="990" y="172" width="88" height="7" rx="3.5" fill="rgba(255,255,255,0.34)"/></g>
+  <rect x="0.75" y="0.75" width="1198.5" height="673.5" rx="0" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+</svg>

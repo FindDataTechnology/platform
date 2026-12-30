@@ -1,0 +1,2289 @@
+// ── Work routing (facet-work-route) ─────────────────────────────────────
+//
+// The fifth substrate route: host-agnostic task and cadence contract. A task
+// envelope is a Run Card (`task-contract`); its state comes from the closed
+// `agent-run-ledger` set; cadence is declarable without a host; the clock is
+// injected through `tick(now)` and the engine NEVER starts a timer.
+//
+// Contract highlights (see openspec/changes/facet-work-route):
+//   · pure state machine — no setInterval/setTimeout, no Date.now fallback
+//     inside tick; the driver (`bin/facet-kernel.mjs`) or the embedding host
+//     supplies the instant.
+//   · one tick source per space — a CAS tick lease; a second driver gets a
+//     structured BUSY naming the current holder.
+//   · fleet mode (`node` + `capabilities`): the same ledger, many machines.
+//     Each node ticks under its own tick lease, heartbeats into the shared
+//     `nodes` registry, claims due tasks with `holder = node` (lease
+//     generation fences late writes: an owner whose lease was taken over gets
+//     `stale_owner` instead of settling), and only claims tasks whose
+//     `requires` its capabilities satisfy (reuses `dispatch()`). No branch
+//     here names a pack: work cards, duty work and timers all take this path.
+//   · cadence is narrow and fail-closed: 5-field cron + explicit IANA tz,
+//     one absolute instant, or every N (1–200) minute/hour/day/week with an
+//     anchor. 6-field, seconds, macros and relative delays are rejected with
+//     the legal shape in the error.
+//   · dispatch is a pure function over a listing snapshot: verified `present`
+//     only (`unknown` is not present), score desc then id asc, no randomness.
+//   · completion is evaluated from the evidence bundle only; `unknown` never
+//     becomes `pass`; an absent judge makes `llm-judged` unknown.
+//   · no executor → `not_executed` + `no_executor`, visible, and the queue
+//     head moves on.
+//   · cost lands in ONE ledger: the injected host ledger when present, else
+//     the local store's `ledger` records.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { verifyCapabilitySetSnapshot } from "./capability-assembly.js";
+import { normalizeAbilityRefs } from "./ability.js";
+
+// ── Closed vocabularies ─────────────────────────────────────────────────────
+
+export const WORK_STATES = Object.freeze([
+  "pending",
+  "leased",
+  "working",
+  "produced",
+  "committed",
+  "predicate_failed",
+  "abandoned",
+  "not_executed",
+]);
+
+export const NOT_EXECUTED_REASONS = Object.freeze([
+  "guard_false",
+  "guard_unsettled",
+  "upstream_not_executed",
+  "no_executor",
+  "expired",
+]);
+
+export const EXECUTOR_KINDS = Object.freeze(["tool", "harness"]);
+
+export const CADENCE_KINDS = Object.freeze(["cron", "at", "every"]);
+
+export const EVIDENCE_KINDS = Object.freeze([
+  "artifact-exists",
+  "command-succeeds",
+  "output-contains",
+  "file-contains",
+  "exit-code",
+  "llm-judged",
+]);
+
+const INTERVAL_UNITS = Object.freeze({ minute: 60_000, hour: 3_600_000, day: 86_400_000, week: 604_800_000 });
+
+/**
+ * Fields the kernel READS off a Run Card. Everything in this list survives a
+ * round trip: a host exports a card, the kernel stores it, a second host (or the
+ * same one later) imports it, and flow/site/verdict/history are unchanged
+ * (`task-contract` delta: 「与既有卡片往返」). Fields the kernel does not
+ * interpret are carried verbatim rather than dropped — a dropped `flow`/`site`
+ * is exactly the "second task model" the contract forbids.
+ */
+export const CARD_FIELDS = Object.freeze([
+  "id",
+  "title",
+  "input",
+  "requires",
+  "acceptance",
+  "budget",
+  "deadline",
+  "allowed_harnesses",
+  "cadence",
+  "workbench",
+  "space",
+  // Carried, not interpreted: the flow/site a card belongs to, the import tag,
+  // the upstream/guard wiring, and the ledger identity overrides.
+  "flow",
+  "site",
+  "sourceTag",
+  "upstream",
+  "guard",
+  "principal",
+  "actor",
+  "tenant",
+  "audience",
+  // Capability assembly (capability-set/1): the snapshot of which capability
+  // set this task was assembled with. Carried verbatim; an invalid snapshot
+  // (bad shape or tampered digest) is rejected by validateRunCard. Settlement
+  // copies its digest + selected ids into the evidence and ledger rows so
+  // "which set ran → what came out" becomes joinable data.
+  "capabilitySet",
+  // Verification-system calibrations (human-approved acceptanceGuide records
+  // from capability-revisions/1) applied when this card was declared. Carried
+  // verbatim + validated minimally; settlement copies ids/guides into evidence
+  // and ledger so a run can be traced to the calibration it was judged under.
+  "verificationCalibrations",
+  // Ability layer bindings (ability/1): the work-session spawn runtime reads
+  // these refs to mount abilities and record the spawn execution snapshot.
+  // Carried verbatim (resolved at spawn time; absent means no ability mount).
+  "abilityRefs",
+]);
+
+/**
+ * Fields the kernel NORMALIZES itself (the rest of `CARD_FIELDS` is copied).
+ * Kept as a set so a new carried field cannot silently become normalized.
+ */
+const NORMALIZED_CARD_FIELDS = Object.freeze(new Set([
+  "id",
+  "title",
+  "input",
+  "requires",
+  "acceptance",
+  "budget",
+  "deadline",
+  "allowed_harnesses",
+  "cadence",
+  "workbench",
+  "space",
+]));
+
+/**
+ * Fields that would smuggle a host handle into the envelope (`task-contract`:
+ * 「MUST NOT 内嵌任一执行者的地址、会话或平台内部句柄」).
+ */
+export const CARD_FORBIDDEN_FIELDS = Object.freeze([
+  "sessionId",
+  "session",
+  "cell",
+  "cellId",
+  "home",
+  "homeDir",
+  "executor",
+  "executorId",
+  "pid",
+  "hostHandle",
+]);
+
+const FORBIDDEN_CARD_KEYS = CARD_FORBIDDEN_FIELDS;
+
+// Legal transitions. `not_executed` and `committed` are terminal for one run;
+// an active recurring task is reset to `pending` by the engine's own cycle
+// (`cycleReset`), never by an external caller.
+const TRANSITIONS = Object.freeze({
+  pending: ["leased", "working", "not_executed", "abandoned"],
+  leased: ["working", "pending", "abandoned", "not_executed"],
+  working: ["produced", "predicate_failed", "abandoned", "not_executed"],
+  produced: ["committed", "predicate_failed", "abandoned"],
+  committed: [],
+  predicate_failed: ["pending", "abandoned"],
+  abandoned: ["pending"],
+  not_executed: [],
+});
+
+export function workError(code, message, details = {}) {
+  return Object.assign(new Error(message), { code, details });
+}
+
+function fail(code, message, details) {
+  throw workError(code, message, details);
+}
+
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function toMs(value, label = "now") {
+  if (value === null || value === undefined) fail("INVALID_TIME", `${label} is required`);
+  const ms = value instanceof Date ? value.getTime() : typeof value === "string" ? Date.parse(value) : Number(value);
+  if (!Number.isFinite(ms)) fail("INVALID_TIME", `${label} must be a finite instant (Date, epoch ms or ISO string)`, { [label]: value });
+  return ms;
+}
+
+function iso(ms) {
+  return new Date(ms).toISOString();
+}
+
+// ── Timezone / wall-clock helpers ───────────────────────────────────────────
+
+const partsFormatter = new Map();
+
+function partsFormatterFor(tz) {
+  let fmt = partsFormatter.get(tz);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    partsFormatter.set(tz, fmt);
+  }
+  return fmt;
+}
+
+function zonedParts(ms, tz) {
+  const parts = partsFormatterFor(tz).formatToParts(new Date(ms));
+  const get = (type) => Number(parts.find((p) => p.type === type)?.value);
+  const hour = get("hour");
+  return {
+    year: get("year"),
+    month: get("month"),
+    day: get("day"),
+    hour: hour === 24 ? 0 : hour,
+    minute: get("minute"),
+    second: get("second"),
+  };
+}
+
+function offsetMs(ms, tz) {
+  const p = zonedParts(ms, tz);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - ms;
+}
+
+// Convert a wall-clock reading in `tz` to the UTC instant. DST gaps return
+// null (the reading does not exist); the caller moves on to the next reading.
+function wallToInstant(y, month, day, hour, minute, tz) {
+  const wall = Date.UTC(y, month - 1, day, hour, minute, 0);
+  let guess = wall;
+  for (let i = 0; i < 3; i++) {
+    const next = wall - offsetMs(guess, tz);
+    if (Math.abs(next - guess) < 1000) break;
+    guess = next;
+  }
+  const p = zonedParts(guess, tz);
+  if (p.year !== y || p.month !== month || p.day !== day || p.hour !== hour || p.minute !== minute) return null;
+  return guess;
+}
+
+function wallDateAdd(y, month, day, add) {
+  const d = new Date(Date.UTC(y, month - 1, day + add));
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+}
+
+function weekdayOf(y, month, day) {
+  return new Date(Date.UTC(y, month - 1, day)).getUTCDay();
+}
+
+function _daysInMonth(y, month) {
+  return new Date(Date.UTC(y, month, 0)).getUTCDate();
+}
+
+// ── Cron expression parser (5 fields, no seconds, no macros) ───────────────
+
+const MONTH_NAMES = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const DOW_NAMES = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+
+function parseField(raw, { min, max, names = null, label }) {
+  if (typeof raw !== "string" || raw.trim() === "") fail("INVALID_CADENCE", `cron ${label} field is empty`);
+  const text = raw.trim().toLowerCase();
+  if (text === "*") return null; // wildcard
+  if (text.includes("?")) fail("INVALID_CADENCE", `cron ${label} field '?' is not supported (5-field cron only)`);
+  if (text.includes("#")) fail("INVALID_CADENCE", `cron ${label} field '#' is not supported`);
+
+  const resolveAtom = (atom) => {
+    if (names) {
+      const lower = atom.toLowerCase();
+      if (names[lower] !== undefined) return names[lower];
+    }
+    if (!/^\d+$/.test(atom)) fail("INVALID_CADENCE", `cron ${label} field '${raw}' has an unreadable value '${atom}' — that token is not supported in a 5-field cron`);
+    return Number(atom);
+  };
+
+  const set = new Set();
+  for (const part of text.split(",")) {
+    const [rangeRaw, stepRaw] = part.split("/");
+    const step = stepRaw === undefined ? 1 : Number(stepRaw);
+    if (!Number.isInteger(step) || step < 1) fail("INVALID_CADENCE", `cron ${label} field '${raw}' has an invalid step '${stepRaw}'`);
+    let lo;
+    let hi;
+    if (rangeRaw === "*") {
+      lo = min;
+      hi = max;
+    } else if (rangeRaw.includes("-")) {
+      const [a, b] = rangeRaw.split("-");
+      lo = resolveAtom(a);
+      hi = resolveAtom(b);
+    } else {
+      lo = resolveAtom(rangeRaw);
+      hi = stepRaw === undefined ? lo : max;
+    }
+    if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < min || hi > max || lo > hi) {
+      fail("INVALID_CADENCE", `cron ${label} field '${raw}' is out of range ${min}–${max}`);
+    }
+    for (let v = lo; v <= hi; v += step) set.add(v);
+  }
+  return set;
+}
+
+export function parseCronExpression(expr, tz, { requiredTz = true } = {}) {
+  if (typeof expr !== "string" || !expr.trim()) fail("INVALID_CADENCE", "cron expression is required");
+  const trimmed = expr.trim();
+  if (trimmed.startsWith("@")) {
+    fail("INVALID_CADENCE", `cron macro '${trimmed}' is not portable — declare the 5 fields explicitly`, { legal: "minute hour day-of-month month day-of-week", rejected: trimmed });
+  }
+  const fields = trimmed.split(/\s+/);
+  if (fields.length === 6) {
+    fail("INVALID_CADENCE", "6-field (seconds) cron is not portable — use the 5-field form", { legal: "minute hour day-of-month month day-of-week", rejected: trimmed });
+  }
+  if (fields.length !== 5) {
+    fail("INVALID_CADENCE", `cron expression '${trimmed}' has ${fields.length} fields; 5 are required`, { legal: "minute hour day-of-month month day-of-week", rejected: trimmed });
+  }
+  if (requiredTz) {
+    if (typeof tz !== "string" || !tz.trim()) fail("INVALID_CADENCE", "cron cadence requires an explicit IANA tz (e.g. Asia/Shanghai)", { legal: "tz: '<Area/City>'" });
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    } catch {
+      fail("INVALID_CADENCE", `invalid timezone '${tz}' — needs an IANA zone name (e.g. Asia/Shanghai)`, { legal: "tz: '<Area/City>' (IANA)" });
+    }
+  }
+  const minute = parseField(fields[0], { min: 0, max: 59, label: "minute" });
+  const hour = parseField(fields[1], { min: 0, max: 23, label: "hour" });
+  const dom = parseField(fields[2], { min: 1, max: 31, label: "day-of-month" });
+  const month = parseField(fields[3], { min: 1, max: 12, names: MONTH_NAMES, label: "month" });
+  let dow = parseField(fields[4], { min: 0, max: 7, names: DOW_NAMES, label: "day-of-week" });
+  if (dow) {
+    // Standard cron accepts 7 as Sunday; normalize it to 0.
+    if (dow.has(7)) {
+      const copy = new Set([...dow].filter((v) => v !== 7));
+      copy.add(0);
+      dow = copy;
+    }
+  }
+  return { expr: trimmed, tz: requiredTz ? tz : null, minute, hour, dom, month, dow };
+}
+
+function cronDayMatches(parsed, y, month, day) {
+  if (parsed.month && !parsed.month.has(month)) return false;
+  const domOk = parsed.dom ? parsed.dom.has(day) : true;
+  const dowOk = parsed.dow ? parsed.dow.has(weekdayOf(y, month, day)) : true;
+  // Vixie semantics: when both day fields are restricted, either may match.
+  if (parsed.dom && parsed.dow) return domOk || dowOk;
+  return domOk && dowOk;
+}
+
+export function nextCronOccurrence(parsed, afterMs) {
+  const startMs = Math.floor(afterMs / 60_000) * 60_000 + 60_000;
+  const start = zonedParts(startMs, parsed.tz);
+  const hours = parsed.hour ? [...parsed.hour].sort((a, b) => a - b) : Array.from({ length: 24 }, (_, i) => i);
+  const minutes = parsed.minute ? [...parsed.minute].sort((a, b) => a - b) : Array.from({ length: 60 }, (_, i) => i);
+  let date = { year: start.year, month: start.month, day: start.day };
+  for (let i = 0; i < 3660; i++) {
+    if (cronDayMatches(parsed, date.year, date.month, date.day)) {
+      for (const hour of hours) {
+        for (const minute of minutes) {
+          if (i === 0 && (hour < start.hour || (hour === start.hour && minute < start.minute))) continue;
+          const instant = wallToInstant(date.year, date.month, date.day, hour, minute, parsed.tz);
+          if (instant !== null && instant >= startMs) return instant;
+        }
+      }
+    }
+    date = wallDateAdd(date.year, date.month, date.day, 1);
+  }
+  return null;
+}
+
+// ── Cadence declaration (D6) ─────────────────────────────────────────────────
+
+const CADENCE_KEYS = new Set(["kind", "cron", "expr", "tz", "at", "when", "every", "number", "unit", "anchor", "maxRuns", "missPolicy", "toleranceMs", "paused"]);
+
+export function parseCadence(input) {
+  if (!isObject(input)) fail("INVALID_CADENCE", "cadence must be an object", { legal: "{cron, tz} | {at} | {every:{number,unit}, anchor}" });
+  for (const key of Object.keys(input)) {
+    if (!CADENCE_KEYS.has(key)) fail("INVALID_CADENCE", `cadence has unknown field '${key}'`, { legal: [...CADENCE_KEYS].join(", ") });
+  }
+
+  const kindHint = input.kind;
+  let kind = null;
+  let normalized = null;
+  const hasCron = input.cron !== undefined || input.expr !== undefined;
+  const hasAt = input.at !== undefined || input.when !== undefined;
+  const hasEvery = input.every !== undefined || (input.number !== undefined && input.unit !== undefined);
+
+  if ([hasCron, hasAt, hasEvery].filter(Boolean).length > 1) {
+    fail("INVALID_CADENCE", "cadence must declare exactly one form (cron | at | every)", { legal: "one of cron, at, every" });
+  }
+  if (kindHint && !CADENCE_KINDS.includes(kindHint)) fail("INVALID_CADENCE", `unknown cadence kind '${kindHint}'`);
+
+  if (hasCron || kindHint === "cron") {
+    const expr = input.cron ?? input.expr;
+    const parsed = parseCronExpression(expr, input.tz, { requiredTz: true });
+    kind = "cron";
+    normalized = { kind, expr: parsed.expr, tz: parsed.tz, parsed };
+  } else if (hasAt || kindHint === "at") {
+    const raw = input.at ?? input.when;
+    if (typeof raw === "number") {
+      fail("INVALID_CADENCE", "relative/epoch one-shot is not accepted as an absolute instant — pass an ISO timestamp", { legal: "at: '2026-12-09T09:00:00+08:00'" });
+    }
+    const atMs = toMs(raw, "at");
+    kind = "at";
+    normalized = { kind, at: iso(atMs) };
+  } else if (hasEvery || kindHint === "every") {
+    const every = isObject(input.every) ? input.every : input;
+    const number = every.number;
+    const unit = every.unit;
+    if (!Number.isInteger(number) || number < 1 || number > 200) {
+      fail("INVALID_CADENCE", "every.number must be an integer 1–200", { legal: "{every:{number:1..200, unit:'minute'|'hour'|'day'|'week'}, anchor:'<ISO>'}" });
+    }
+    if (!Object.keys(INTERVAL_UNITS).includes(unit)) {
+      fail("INVALID_CADENCE", "every.unit must be one of minute|hour|day|week", { legal: "minute, hour, day, week" });
+    }
+    if (input.anchor === undefined || input.anchor === null) {
+      fail("INVALID_CADENCE", "every cadence requires an anchor instant");
+    }
+    const anchorMs = toMs(input.anchor, "anchor");
+    kind = "every";
+    normalized = { kind, every: { number, unit }, anchor: iso(anchorMs), stepMs: number * INTERVAL_UNITS[unit] };
+  } else {
+    fail("INVALID_CADENCE", "cadence must declare one of cron | at | every", { legal: "{cron, tz} | {at} | {every:{number,unit}, anchor}" });
+  }
+
+  // Shared optional fields. Fail closed on shapes that would silently change
+  // semantics in the host.
+  let maxRuns = null;
+  if (input.maxRuns !== undefined && input.maxRuns !== null) {
+    if (!Number.isInteger(input.maxRuns) || input.maxRuns < 1) fail("INVALID_CADENCE", "maxRuns must be a positive integer");
+    if (kind === "at") fail("INVALID_CADENCE", "maxRuns only applies to a recurring form (cron or every)");
+    maxRuns = input.maxRuns;
+  }
+  let missPolicy = "skip";
+  let toleranceMs = null;
+  if (input.missPolicy !== undefined) {
+    if (!["skip", "catchUpOnce"].includes(input.missPolicy)) {
+      fail("INVALID_CADENCE", "missPolicy must be 'skip' or 'catchUpOnce'", { legal: "skip | catchUpOnce" });
+    }
+    missPolicy = input.missPolicy;
+  }
+  if (input.toleranceMs !== undefined && input.toleranceMs !== null) {
+    if (missPolicy !== "catchUpOnce") fail("INVALID_CADENCE", "toleranceMs requires missPolicy 'catchUpOnce'");
+    if (!Number.isFinite(input.toleranceMs) || input.toleranceMs < 0) fail("INVALID_CADENCE", "toleranceMs must be a non-negative number");
+    toleranceMs = Number(input.toleranceMs);
+  }
+  if (missPolicy === "catchUpOnce" && toleranceMs === null) {
+    fail("INVALID_CADENCE", "missPolicy 'catchUpOnce' requires an explicit toleranceMs", { legal: "toleranceMs: <ms>" });
+  }
+  if (kind === "at" && missPolicy === "catchUpOnce") fail("INVALID_CADENCE", "a one-shot cannot catch up — it expires");
+
+  let paused = false;
+  if (input.paused !== undefined) {
+    if (typeof input.paused !== "boolean") fail("INVALID_CADENCE", "paused must be boolean");
+    paused = input.paused;
+  }
+  return Object.freeze({ ...normalized, maxRuns, missPolicy, toleranceMs, paused });
+}
+
+export function nextOccurrence(cadence, afterMs) {
+  const after = toMs(afterMs);
+  if (!cadence) return null;
+  if (cadence.kind === "at") {
+    const at = Date.parse(cadence.at);
+    return at > after ? at : null;
+  }
+  if (cadence.kind === "every") {
+    const anchor = Date.parse(cadence.anchor);
+    const step = cadence.stepMs ?? cadence.every.number * INTERVAL_UNITS[cadence.every.unit];
+    if (after < anchor) return anchor;
+    const k = Math.floor((after - anchor) / step) + 1;
+    return anchor + k * step;
+  }
+  if (cadence.kind === "cron") {
+    // `parsed` holds Sets (minute/hour/dom/month/dow). A cadence persisted in
+    // the work store goes through JSON, where Sets become `{}` — not iterable —
+    // so derive the parse from the expression whenever it is present and only
+    // fall back to an in-memory `parsed` for hand-built objects without `expr`.
+    const parsed = cadence.expr
+      ? parseCronExpression(cadence.expr, cadence.tz, { requiredTz: true })
+      : cadence.parsed;
+    return nextCronOccurrence(parsed, after);
+  }
+  return null;
+}
+
+export function cadencePeriodMs(cadence, atMs = Date.now()) {
+  if (!cadence) return null;
+  if (cadence.kind === "every") return cadence.stepMs ?? cadence.every.number * INTERVAL_UNITS[cadence.every.unit];
+  if (cadence.kind === "at") return null;
+  const first = nextOccurrence(cadence, atMs);
+  if (first === null) return null;
+  const second = nextOccurrence(cadence, first);
+  return second === null ? null : second - first;
+}
+
+// Count grid points in (afterMs, untilMs]. Bounded so a pathological cron can
+// never spin the tick; the bound is reported, never silently truncated.
+export function occurrencesBetween(cadence, afterMs, untilMs, cap = 1000) {
+  const after = toMs(afterMs);
+  const until = toMs(untilMs);
+  if (until <= after) return { count: 0, capped: false };
+  if (cadence.kind === "at") {
+    const at = Date.parse(cadence.at);
+    return { count: at > after && at <= until ? 1 : 0, capped: false };
+  }
+  if (cadence.kind === "every") {
+    const anchor = Date.parse(cadence.anchor);
+    const step = cadence.stepMs ?? cadence.every.number * INTERVAL_UNITS[cadence.every.unit];
+    const firstK = Math.max(1, Math.floor((after - anchor) / step) + 1);
+    const lastK = Math.floor((until - anchor) / step);
+    return { count: Math.max(0, lastK - firstK + 1), capped: false };
+  }
+  let count = 0;
+  let cursor = after;
+  while (count <= cap) {
+    const next = nextOccurrence(cadence, cursor);
+    if (next === null || next > until) return { count, capped: false };
+    count += 1;
+    cursor = next;
+  }
+  return { count, capped: true };
+}
+
+// ── Dispatch (D7) ──────────────────────────────────────────────────────────
+
+function normalizeRequires(requires) {
+  if (requires === undefined || requires === null) return { capabilities: [], kinds: [] };
+  if (typeof requires === "string") return { capabilities: [requires], kinds: [] };
+  if (Array.isArray(requires)) return { capabilities: requires.map(String), kinds: [] };
+  if (!isObject(requires)) fail("INVALID_CARD", "requires must be an array or {capabilities,kinds,project,node}");
+  const capabilities = Array.isArray(requires.capabilities) ? requires.capabilities.map(String) : [];
+  const kinds = Array.isArray(requires.kinds) ? requires.kinds.map(String) : [];
+  for (const kind of kinds) {
+    if (!EXECUTOR_KINDS.includes(kind)) fail("INVALID_CARD", `requires.kinds '${kind}' is not a known executor kind (tool|harness)`);
+  }
+  // `project` / `node` are optional routing constraints: a project id the
+  // claiming node must host (its heartbeat advertises `projects`), and an
+  // explicit node pin. Absent keys stay absent so existing card shapes and
+  // deep-equal assertions are unchanged.
+  const out = { capabilities, kinds };
+  if (requires.project !== undefined && requires.project !== null) {
+    const project = typeof requires.project === "string" ? requires.project.trim() : "";
+    if (!project) fail("INVALID_CARD", "requires.project must be a non-empty string");
+    out.project = project;
+  }
+  if (requires.node !== undefined && requires.node !== null) {
+    const node = typeof requires.node === "string" ? requires.node.trim() : "";
+    if (!node) fail("INVALID_CARD", "requires.node must be a non-empty string");
+    out.node = node;
+  }
+  return out;
+}
+
+function normalizeListings(listings) {
+  if (listings === undefined || listings === null) return [];
+  if (Array.isArray(listings)) return listings.filter(isObject);
+  if (isObject(listings)) return Object.entries(listings).map(([id, value]) => ({ id, ...value }));
+  fail("INVALID_LISTING", "listings must be an array or an id→listing map");
+}
+
+/**
+ * Pure candidate selection. Returns a fresh array, ordered by verified score
+ * desc then id asc. Third parties can replay this with the same inputs.
+ */
+export function dispatch(requires, listingsSnapshot, allowedHarnesses = null) {
+  const req = normalizeRequires(requires);
+  const allowed = Array.isArray(allowedHarnesses) ? allowedHarnesses : allowedHarnesses ? [allowedHarnesses] : [];
+  const candidates = [];
+  for (const listing of normalizeListings(listingsSnapshot)) {
+    if (typeof listing.id !== "string" || !listing.id) continue;
+    // `unknown` and every other non-present value are NOT present.
+    if (listing.verified !== "present") continue;
+    const caps = Array.isArray(listing.capabilities) ? listing.capabilities : [];
+    if (!req.capabilities.every((cap) => caps.includes(cap))) continue;
+    if (req.project) {
+      const projects = Array.isArray(listing.projects) ? listing.projects : [];
+      if (!projects.includes(req.project)) continue;
+    }
+    if (req.node && listing.id !== req.node) continue;
+    if (allowed.length > 0) {
+      const harness = listing.harness ?? listing.harnessName ?? null;
+      if (!harness || !allowed.includes(harness)) continue;
+    }
+    if (listing.type !== undefined && !["persona", "cluster", "a2a", "tool"].includes(listing.type)) continue;
+    candidates.push({
+      id: listing.id,
+      type: listing.type ?? "tool",
+      harness: listing.harness ?? listing.harnessName ?? null,
+      score: Number.isFinite(listing.score) ? listing.score : 0,
+    });
+  }
+  candidates.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  return candidates;
+}
+
+// ── Evidence evaluation (D8 / task-contract kinds) ─────────────────────────
+
+function readInside(root, rel) {
+  if (typeof rel !== "string" || !rel) return null;
+  const base = path.resolve(root);
+  const absolute = path.resolve(base, rel);
+  if (absolute !== base && !absolute.startsWith(base + path.sep)) return null;
+  try {
+    return fs.readFileSync(absolute, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function checkMachine(assertion, evidence) {
+  const ev = evidence ?? {};
+  const facts = ev.facts ?? {};
+  switch (assertion?.kind) {
+    case "artifact-exists": {
+      const artifacts = Array.isArray(ev.artifacts) ? ev.artifacts : [];
+      return artifacts.some((a) => a?.path === assertion.target && (a?.bytes ?? 0) > 0);
+    }
+    case "command-succeeds":
+      return ev.success === true;
+    case "output-contains":
+      return typeof assertion.expect === "string" && typeof ev.output === "string" ? ev.output.includes(assertion.expect) : null;
+    case "file-contains": {
+      const root = typeof facts.workspace === "string" && facts.workspace ? facts.workspace : null;
+      if (!root) return null;
+      const text = readInside(root, assertion.target);
+      if (text === null) return null;
+      return typeof assertion.expect === "string" ? text.includes(assertion.expect) : null;
+    }
+    case "exit-code":
+      return Number.isFinite(Number(facts.exitCode)) ? Number(facts.exitCode) === Number(assertion.expect) : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Three-state evaluation. `unknown` never collapses into `pass`; an absent
+ * judge makes `llm-judged` unknown; an unknown kind is unknown (fail closed).
+ */
+export function evaluateEvidence(acceptance, evidence, { judge = null } = {}) {
+  const declared = Array.isArray(acceptance) ? acceptance : [];
+  const items = [];
+  const failed = [];
+  const unknown = [];
+  for (const assertion of declared) {
+    const id = assertion?.id ?? "(unnamed)";
+    const kind = assertion?.kind ?? "unknown";
+    if (!EVIDENCE_KINDS.includes(kind)) {
+      const item = { id, kind, outcome: "unknown", reason: `unsupported assertion kind '${kind}'` };
+      items.push(item);
+      unknown.push(item);
+      continue;
+    }
+    if (kind === "llm-judged") {
+      if (typeof judge !== "function") {
+        const item = { id, kind, outcome: "unknown", reason: "no judge supplied" };
+        items.push(item);
+        unknown.push(item);
+        continue;
+      }
+      let passed;
+      try {
+        passed = judge(assertion.rubric, evidence) === true;
+      } catch (err) {
+        const item = { id, kind, outcome: "unknown", reason: `judge threw: ${err?.message || err}` };
+        items.push(item);
+        unknown.push(item);
+        continue;
+      }
+      const item = { id, kind, outcome: passed ? "pass" : "fail" };
+      items.push(item);
+      if (!passed) failed.push(item);
+      continue;
+    }
+    const verdict = checkMachine(assertion, evidence);
+    const outcome = verdict === null ? "unknown" : verdict ? "pass" : "fail";
+    const item = { id, kind, outcome, ...(verdict === null ? { reason: "check could not be evaluated" } : {}) };
+    items.push(item);
+    if (outcome === "fail") failed.push(item);
+    if (outcome === "unknown") unknown.push(item);
+  }
+  const outcome = failed.length > 0 ? "fail" : unknown.length > 0 || declared.length === 0 ? "unknown" : "pass";
+  return { outcome, items, failed, unknown };
+}
+
+// ── Executors (D8) ─────────────────────────────────────────────────────────
+
+export function assertExecutor(executor, { name = executor?.name ?? "unknown" } = {}) {
+  if (!executor || typeof executor !== "object") fail("INVALID_EXECUTOR", `executor '${name}' must be an object`);
+  if (typeof executor.name !== "string" || !executor.name) fail("INVALID_EXECUTOR", "executor needs a non-empty name");
+  if (!EXECUTOR_KINDS.includes(executor.kind)) fail("INVALID_EXECUTOR", `executor '${name}' kind must be tool|harness (got '${executor.kind}')`, { known: [...EXECUTOR_KINDS] });
+  if (!Array.isArray(executor.capabilities)) fail("INVALID_EXECUTOR", `executor '${name}' capabilities must be an array`);
+  if (typeof executor.execute !== "function") fail("INVALID_EXECUTOR", `executor '${name}' is missing required method 'execute'`);
+  return executor;
+}
+
+export function createExecutorRegistry({ executors = [] } = {}) {
+  const map = new Map();
+  const register = (executor) => {
+    const checked = assertExecutor(executor);
+    if (map.has(checked.name)) fail("DUPLICATE_EXECUTOR", `executor '${checked.name}' is already registered`);
+    map.set(checked.name, checked);
+    return checked;
+  };
+  for (const executor of executors) register(executor);
+  return {
+    register,
+    names() {
+      return [...map.keys()].sort();
+    },
+    list() {
+      return [...map.values()];
+    },
+    get(name) {
+      return map.get(name) ?? null;
+    },
+    /** Match by executor kind and required capabilities; deterministic order. */
+    match({ kinds = [], capabilities = [] } = {}) {
+      return [...map.values()]
+        .filter((executor) => (kinds.length ? kinds.includes(executor.kind) : EXECUTOR_KINDS.includes(executor.kind)))
+        .filter((executor) => capabilities.every((cap) => executor.capabilities.includes(cap)))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+  };
+}
+
+/**
+ * Built-in tool executor: JSON-RPC `tools/call` over HTTP using global fetch
+ * (Node >= 18). No dependency. Evidence is a draft: the engine still evaluates
+ * acceptance — an executor never self-certifies.
+ */
+export function createToolExecutor({ name = "tool", capabilities = [], endpoint, toolName, fetchImpl = globalThis.fetch, timeoutMs = 30_000, headers = {} } = {}) {
+  if (!endpoint) fail("INVALID_EXECUTOR", `tool executor '${name}' needs an endpoint`);
+  if (!toolName) fail("INVALID_EXECUTOR", `tool executor '${name}' needs a toolName`);
+  const executor = assertExecutor({
+    name,
+    kind: "tool",
+    capabilities,
+    async execute(task) {
+      if (typeof fetchImpl !== "function") fail("NO_FETCH", "tool executor requires fetch");
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+      if (timer && typeof timer.unref === "function") timer.unref();
+      try {
+        const args = task.card?.input?.arguments ?? task.card?.input?.input ?? {};
+        const res = await fetchImpl(endpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...headers },
+          body: JSON.stringify({ jsonrpc: "2.0", id: `work-${task.id}`, method: "tools/call", params: { name: toolName, arguments: args } }),
+          signal: controller?.signal,
+        });
+        if (!res.ok) {
+          return { success: false, output: "", facts: {}, error: `http ${res.status}`, evidence: { httpStatus: res.status } };
+        }
+        const body = await res.json();
+        if (body?.error) return { success: false, output: "", facts: {}, error: body.error.message ?? String(body.error) };
+        const content = Array.isArray(body?.result?.content) ? body.result.content : [];
+        const output = content.filter((part) => part?.type === "text").map((part) => part.text).join("\n");
+        return {
+          success: body?.result?.isError !== true,
+          output,
+          facts: {},
+          artifacts: Array.isArray(body?.result?.artifacts) ? body.result.artifacts : [],
+          evidence: { jsonrpc: body },
+        };
+      } catch (err) {
+        return { success: false, output: "", facts: {}, error: err?.message || String(err) };
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    },
+  });
+  return executor;
+}
+
+/**
+ * Harness executor: reuses the harness route's adapter registry. The host
+ * injects `harnessRegistry` and the harness name; the executor owns the
+ * start/turn/stop lifecycle and hands back an evidence draft.
+ */
+export function createHarnessExecutor({ name = "harness", capabilities = [], harnessRegistry, harnessName = "claude-code", options = {} } = {}) {
+  if (!harnessRegistry || typeof harnessRegistry.create !== "function") fail("INVALID_EXECUTOR", "harness executor needs a harness registry");
+  return assertExecutor({
+    name,
+    kind: "harness",
+    capabilities,
+    async execute(task) {
+      const adapter = harnessRegistry.create(harnessName, options);
+      let started = false;
+      try {
+        await adapter.start();
+        started = true;
+        const prompt = typeof task.card?.input?.prompt === "string" ? task.card.input.prompt : "";
+        const output = await adapter.turn(prompt);
+        return { success: true, output: typeof output === "string" ? output : String(output ?? ""), facts: { harness: harnessName } };
+      } catch (err) {
+        return { success: false, output: "", facts: { harness: harnessName }, error: err?.message || String(err) };
+      } finally {
+        if (started) {
+          try { await adapter.stop(); } catch { /* stop failures do not rewrite the verdict */ }
+        }
+      }
+    },
+  });
+}
+
+/**
+ * Session-backed harness executor: the host injects `openSession(task)` which
+ * returns a `createSession`-style session handle (or `{ session, harness }`)
+ * exposing `turn(text, options)` and `stop()`. The executor owns the lifecycle
+ * (always `session.stop()` in `finally`) and normalizes the turn result into an
+ * evidence draft. `cancelled`/`error`/unknown terminal states are failures —
+ * `unknown` never becomes a pass. A session whose `stop()` throws never
+ * rewrites the verdict.
+ */
+export function createSessionHarnessExecutor({ openSession, name = "harness", capabilities = [], retry = null, sleep = null } = {}) {
+  if (typeof openSession !== "function") {
+    fail("INVALID_EXECUTOR", `session harness executor '${name}' needs an openSession(task) function`);
+  }
+  const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const doSleep = typeof sleep === "function" ? sleep : defaultSleep;
+  return assertExecutor({
+    name,
+    kind: "harness",
+    capabilities,
+    async execute(task) {
+      const prompt = typeof task?.card?.input?.prompt === "string" ? task.card.input.prompt : "";
+      const cardRetry = task?.card?.input?.harnessRetry;
+      const retryPolicy = normalizeRetryPolicy(retry ?? cardRetry);
+      const maxAttempts = retryPolicy ? retryPolicy.maxAttempts : 1;
+      const history = [];
+      let lastFailure = null;
+
+      const runAttempt = async (attempt) => {
+        let session = null;
+        let harnessName = name;
+        let promptPrefix = "";
+        let capabilityContext = null;
+        let narrativeContext = null;
+        let abilityContext = null;
+        let runtimeAssembly = null;
+        let runtimeAudit = null;
+        try {
+          const opened = await openSession(task, { attempt });
+          if (isObject(opened) && opened.session) {
+            session = opened.session;
+            if (typeof opened.harness === "string" && opened.harness) harnessName = opened.harness;
+            if (typeof opened.promptPrefix === "string" && opened.promptPrefix.trim()) promptPrefix = opened.promptPrefix;
+            if (isObject(opened.capabilityContext)) capabilityContext = opened.capabilityContext;
+            if (isObject(opened.narrativeContext)) narrativeContext = opened.narrativeContext;
+            if (isObject(opened.abilityContext)) abilityContext = opened.abilityContext;
+            if (isObject(opened.runtimeAssembly)) runtimeAssembly = opened.runtimeAssembly;
+            if (isObject(opened.runtimeAudit)) runtimeAudit = opened.runtimeAudit;
+          } else {
+            session = opened;
+          }
+          if (!session || typeof session.turn !== "function" || typeof session.stop !== "function") {
+            return { success: false, output: "", facts: { harness: harnessName }, error: "openSession returned no session with turn/stop", retryable: false };
+          }
+          const effectivePrompt = promptPrefix ? `${promptPrefix}\n\n---\n\n${prompt}` : prompt;
+          const raw = await session.turn(effectivePrompt, { taskId: task?.id ?? null });
+          const result = isObject(raw) ? raw : { text: raw };
+          const stopReason = result.stopReason ?? null;
+          const text = typeof result.text === "string" ? result.text : result.text == null ? "" : String(result.text);
+          const hasError = result.error !== undefined && result.error !== null && result.error !== false;
+          const resumed = typeof result.resumed === "string" && result.resumed ? result.resumed : null;
+          const resumeDegraded = result.resumeDegraded === true;
+          const resumeError = resumeDegraded ? (typeof result.resumeError === "string" && result.resumeError ? result.resumeError : "resume_failed") : null;
+          // Success only on an explicit normal end (or a legacy handle that
+          // reports no stopReason at all) with no error. `cancelled`, `error` and
+          // any unknown terminal state fail closed.
+          const normalEnd = stopReason === null || stopReason === undefined || stopReason === "end_turn";
+          const declaration = parseTurnDeclaration(text);
+          const cancelled = result.cancelled === true || stopReason === "cancelled";
+          const errorTextOnNormalEnd = hasError
+            ? (typeof result.error === "string" ? result.error : result.error?.message || String(result.error))
+            : null;
+          // Protocol normal end is necessary but not sufficient:
+          //  · an explicit `RESULT: incomplete|failed|blocked` self-report fails closed;
+          //  · quota/usage-limit notices that the provider wraps in `end_turn` text
+          //    are classified as quota_exhausted instead of a green turn.
+          const declaredNotDone = normalEnd && !hasError && declaration && declaration.status !== "done";
+          const quotaNotice = normalEnd && !hasError && !declaredNotDone ? detectQuotaNotice(text) : null;
+          const success = normalEnd && !hasError && !declaredNotDone && !quotaNotice;
+          const extraFacts = isObject(result.facts) ? result.facts : {};
+          const extraEvidence = isObject(result.evidence) ? result.evidence : {};
+          const draft = {
+            success,
+            output: text,
+            facts: {
+              ...extraFacts,
+              harness: harnessName,
+              ...(stopReason === null ? {} : { stopReason }),
+              ...(declaration ? { turnDeclaration: declaration } : {}),
+              ...(resumed ? { resumed } : {}),
+              ...(resumeDegraded ? { resumeDegraded: true, resumeError } : {}),
+              ...(runtimeAudit ? { runtimeAudit } : {}),
+              ...(capabilityContext ? { capabilityContext } : {}),
+              ...(narrativeContext ? { narrativeContext } : {}),
+              ...(abilityContext ? { abilityContext } : {}),
+              ...(runtimeAssembly ? { runtimeAssembly } : {}),
+            },
+            evidence: {
+              ...extraEvidence,
+              stopReason,
+              ...(declaration ? { turnDeclaration: declaration } : {}),
+              ...(resumed ? { resumed } : {}),
+              ...(resumeDegraded ? { resumeDegraded: true, resumeError } : {}),
+              ...(runtimeAudit ? { runtimeAudit } : {}),
+              ...(capabilityContext ? { capabilityContext } : {}),
+              ...(narrativeContext ? { narrativeContext } : {}),
+              ...(abilityContext ? { abilityContext } : {}),
+              ...(runtimeAssembly ? { runtimeAssembly } : {}),
+            },
+          };
+          if (isObject(result.usage)) draft.usage = result.usage;
+          if (!success) {
+            let errorText;
+            let failureClass;
+            let retryable;
+            if (declaredNotDone) {
+              failureClass = declaration.status === "blocked" ? "agent_blocked" : "agent_incomplete";
+              retryable = false;
+              errorText = declaration.reason
+                ? `agent declared ${declaration.status}: ${declaration.reason}`
+                : `agent declared ${declaration.status}`;
+            } else if (quotaNotice) {
+              failureClass = "quota_exhausted";
+              retryable = true;
+              errorText = quotaNotice;
+            } else {
+              errorText = errorTextOnNormalEnd ?? (hasError
+                ? String(result.error)
+                : `stopReason '${stopReason}' is not a successful end`);
+              const classified = classifyHarnessFailure({
+                message: errorText,
+                stopReason,
+                cancelled,
+              });
+              failureClass = classified.failureClass;
+              retryable = classified.retryable;
+            }
+            draft.error = errorText;
+            draft.failureClass = failureClass;
+            draft.retryable = retryable;
+            draft.facts = { ...(draft.facts ?? {}), failureClass };
+            draft.evidence = { ...(draft.evidence ?? {}), failureClass, retryable };
+          }
+          return draft;
+        } catch (err) {
+          const message = err?.message || String(err);
+          const classified = classifyHarnessFailure({ message, code: err?.code ?? null });
+          return {
+            success: false,
+            output: "",
+            facts: {
+              harness: harnessName,
+              failureClass: classified.failureClass,
+              ...(runtimeAudit ? { runtimeAudit } : {}),
+              ...(capabilityContext ? { capabilityContext } : {}),
+              ...(narrativeContext ? { narrativeContext } : {}),
+              ...(abilityContext ? { abilityContext } : {}),
+              ...(runtimeAssembly ? { runtimeAssembly } : {}),
+            },
+            evidence: {
+              failureClass: classified.failureClass,
+              retryable: classified.retryable,
+              ...(runtimeAudit ? { runtimeAudit } : {}),
+              ...(capabilityContext ? { capabilityContext } : {}),
+              ...(narrativeContext ? { narrativeContext } : {}),
+              ...(abilityContext ? { abilityContext } : {}),
+              ...(runtimeAssembly ? { runtimeAssembly } : {}),
+            },
+            error: message,
+            failureClass: classified.failureClass,
+            retryable: classified.retryable,
+          };
+        } finally {
+          if (session && typeof session.stop === "function") {
+            try { await session.stop(); } catch { /* stop failures do not rewrite the verdict */ }
+          }
+        }
+      };
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        const draft = await runAttempt(attempt);
+        if (draft.success) {
+          if (attempt > 1) {
+            const attemptHistory = [...history, { attempt, error: null, retryable: false, recovered: true }];
+            draft.facts = { ...(draft.facts ?? {}), attempts: attempt, recoveredAttempts: true, attemptHistory };
+            draft.evidence = { ...(draft.evidence ?? {}), attempts: attempt, attemptHistory };
+          }
+          return draft;
+        }
+        const entry = {
+          attempt,
+          error: draft.error ?? null,
+          retryable: Boolean(draft.retryable),
+          ...(draft.failureClass ? { failureClass: draft.failureClass } : {}),
+        };
+        history.push(entry);
+        lastFailure = draft;
+        const canRetry = draft.retryable === true && attempt < maxAttempts;
+        if (!canRetry) break;
+        const delayMs = Math.min(retryPolicy.maxDelayMs, retryPolicy.baseDelayMs * 2 ** (attempt - 1));
+        entry.nextDelayMs = delayMs;
+        await doSleep(delayMs);
+      }
+      if (history.length > 1) {
+        lastFailure = {
+          ...lastFailure,
+          facts: { ...(lastFailure.facts ?? {}), attempts: history.length, recoveredAttempts: false, attemptHistory: history },
+          evidence: { ...(lastFailure.evidence ?? {}), attempts: history.length, attemptHistory: history },
+        };
+      }
+      return lastFailure;
+    },
+  });
+}
+
+function normalizeRetryPolicy(raw) {
+  if (!isObject(raw)) return null;
+  const maxAttempts = Math.min(20, Math.max(1, Math.floor(Number(raw.maxAttempts) || 1)));
+  const baseDelayMs = Math.min(60_000, Math.max(0, Math.floor(Number(raw.baseDelayMs) || 1000)));
+  const maxDelayMs = Math.min(300_000, Math.max(baseDelayMs, Math.floor(Number(raw.maxDelayMs) || 30_000)));
+  if (maxAttempts <= 1) return null;
+  return { maxAttempts, baseDelayMs, maxDelayMs };
+}
+
+// Environment failures (quota/rate-limit/429/transport/ACP process exit) must
+// not burn the goal's logical local attempt: the conversation survives, the
+// executor restarts the ACP process and reattaches to the same session.
+export const HARNESS_FAILURE_CLASSES = Object.freeze([
+  "agent_failed",
+  "agent_incomplete",
+  "agent_blocked",
+  "infra_failed",
+  "quota_exhausted",
+  "cancelled",
+]);
+
+const RETRYABLE_HARNESS_PATTERNS = [
+  /rate[ _-]?limit/i,
+  /quota/i,
+  /too many requests/i,
+  /\b429\b/,
+  /\b(500|502|503|504)\b/,
+  /710022004/,
+  /overloaded/i,
+  /resource[ _-]?exhausted/i,
+  /usage limit/i,
+  /额度|限流|配额|稍后重试|服务繁忙/,
+  /ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN/i,
+  /socket hang up/i,
+  /connection (closed|reset|lost)/i,
+  /transport (closed|error)/i,
+  /process exited|acp (process )?(exited|closed|died)|agent (exited|closed)/i,
+  /timeout|timed out/i,
+  /stream (closed|ended)/i,
+];
+const NON_RETRYABLE_HARNESS_PATTERNS = [
+  /\b401\b|\b403\b/,
+  /unauthorized|invalid[_ ]api[_ ]key|authentication|login required/i,
+  /MCP server startup failed/i,
+  /method not found|-32601/i,
+  /invalid params|-32602/i,
+];
+const QUOTA_FAILURE_PATTERNS = [
+  /rate[ _-]?limit/i,
+  /\bquota\b/i,
+  /\b429\b/,
+  /710022004/,
+  /too many requests/i,
+  /usage limit/i,
+  /resource[ _-]?exhausted/i,
+  /out of (?:credits?|quota)/i,
+  /额度|配额|限流|余额不足|服务繁忙|稍后重试|用量.{0,8}(?:上限|用完|耗尽)|额度.{0,12}(?:用完|耗尽|不足|超限|上限)/,
+];
+// Tighter patterns for quota notices emitted as ordinary assistant text under
+// `end_turn`: avoid misclassifying a long technical answer that merely mentions
+// quota/rate-limit semantics.
+const QUOTA_NOTICE_TEXT_PATTERNS = [
+  /(?:今日|本月|当前|您的|免费)?(?:额度|配额|用量|余额)(?:已经?|已)?(?:用完|耗尽|不足|超限|达到上限)/,
+  /(?:额度|配额).{0,12}(?:用完|耗尽|不足|超限)/,
+  /(?:quota|usage limit|credit(?:s)?)[^\n]{0,32}(?:exceeded|exhausted|reached|used up)/i,
+  /out of (?:credits?|quota)/i,
+  /\b429 too many requests\b/i,
+  /rate[ _-]?limit[^\n]{0,24}(?:exceeded|reached)/i,
+  /resource[ _-]?exhausted/i,
+  /\b710022004\b/,
+  /(?:total_quota_limit|answer_quota_limit)/i,
+];
+// Doubao quota pages arrive as a single long query URL, sometimes URL-encoded
+// (`trigger_scene%22%3A%22total_quota_limit`); decode before matching and allow
+// an error-URL-shaped result past the short-text guard.
+function decodeQuotaText(raw) {
+  let text = raw;
+  for (let i = 0; i < 2 && /%[0-9a-f]{2}/i.test(text); i += 1) {
+    try {
+      const next = decodeURIComponent(text);
+      if (next === text) break;
+      text = next;
+    } catch {
+      break;
+    }
+  }
+  return text;
+}
+function isQuotaErrorUrl(raw) {
+  if (raw.length > 12000) return false;
+  return /^https?:\/\//i.test(raw) || raw.includes("trigger_scene=") || raw.includes("enter_method=");
+}
+// stopReason vocabulary (ACP protocol plus provider-specific extras).
+const QUOTA_STOP_REASONS = new Set(["quota_exhausted", "quota_exceeded", "rate_limited", "usage_limit", "resource_exhausted", "429"]);
+const INFRA_RETRYABLE_STOP_REASONS = new Set(["error", "max_tokens", "max_turn_requests", "overloaded", "unavailable", "timeout", "internal_error"]);
+const AGENT_STOP_REASONS = new Set(["refusal", "safety", "content_filter", "unknown"]);
+
+export function detectQuotaNotice(text) {
+  const raw = String(text ?? "").trim();
+  if (!raw) return null;
+  // Provider quota notices are usually short; only scan modest texts to avoid
+  // flagging a long answer that happens to talk about quota handling. The
+  // exception is a provider quota error URL, which is a single long string.
+  const errorUrl = isQuotaErrorUrl(raw);
+  if (!errorUrl && raw.length > 1200) return null;
+  const scan = decodeQuotaText(errorUrl ? raw : raw.slice(0, 1200));
+  for (const re of QUOTA_NOTICE_TEXT_PATTERNS) {
+    const match = scan.match(re);
+    if (match) return `quota notice in turn text: ${match[0].slice(0, 160)}`;
+  }
+  return null;
+}
+
+/**
+ * Parse the optional structured closing declaration requested by the prompt:
+ *   RESULT: done|blocked|incomplete|failed
+ *   REASON: <one-line reason>
+ * It is advisory: the controller still judges completion via work evidence +
+ * independent verification/CI/artifact gates. Returns the LAST declaration.
+ */
+export function parseTurnDeclaration(text) {
+  const raw = String(text ?? "");
+  if (!raw.trim()) return null;
+  const resultRe = /^\s*RESULT\s*[:：]\s*(done|blocked|incomplete|failed)\s*[。.!！]?\s*$/i;
+  const reasonRe = /^\s*REASON\s*[:：]\s*(.+?)\s*$/i;
+  let current = null;
+  for (const line of raw.split(/\r?\n/)) {
+    const m = line.match(resultRe);
+    if (m) {
+      current = { status: m[1].toLowerCase(), reason: null };
+      continue;
+    }
+    if (current && current.reason == null) {
+      const r = line.match(reasonRe);
+      if (r) current.reason = r[1].trim().slice(0, 500);
+    }
+  }
+  return current;
+}
+
+export function classifyHarnessFailure({ message = "", code = null, stopReason = null, cancelled = false } = {}) {
+  const reason = stopReason == null ? null : String(stopReason);
+  const text = String(message ?? "");
+  if (cancelled || reason === "cancelled") return { failureClass: "cancelled", retryable: false };
+  if (reason && QUOTA_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "quota_exhausted", retryable: true };
+  if (/^agent declared blocked\b/i.test(text)) return { failureClass: "agent_blocked", retryable: false };
+  if (/^agent declared (?:incomplete|failed)\b/i.test(text)) return { failureClass: "agent_incomplete", retryable: false };
+  if (code && /^(AUTH|INVALID|PERMISSION|MCP_)/i.test(String(code))) return { failureClass: "infra_failed", retryable: false };
+  if (NON_RETRYABLE_HARNESS_PATTERNS.some((re) => re.test(text))) return { failureClass: "infra_failed", retryable: false };
+  if (QUOTA_FAILURE_PATTERNS.some((re) => re.test(text))) return { failureClass: "quota_exhausted", retryable: true };
+  if (reason && INFRA_RETRYABLE_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "infra_failed", retryable: true };
+  if (reason && AGENT_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "agent_failed", retryable: false };
+  if (reason && reason !== "end_turn") return { failureClass: "agent_failed", retryable: false };
+  if (RETRYABLE_HARNESS_PATTERNS.some((re) => re.test(text))) return { failureClass: "infra_failed", retryable: true };
+  if (reason === "error" && !text.trim()) return { failureClass: "infra_failed", retryable: true };
+  return { failureClass: "agent_failed", retryable: false };
+}
+
+export function isRetryableHarnessFailure(input = {}) {
+  return classifyHarnessFailure(input).retryable;
+}
+
+// ── Ledger (D9) ─────────────────────────────────────────────────────────────
+
+export function createLocalLedger(store) {
+  return {
+    local: true,
+    append(row) {
+      store.append("ledger", row);
+      return row;
+    },
+    list({ taskId = null } = {}) {
+      return store.listRecords("ledger", { taskId });
+    },
+  };
+}
+
+/**
+ * The row fields `unified-call-ledger` requires of every row, plus the two the
+ * work route adds to make a row attributable to a task window (`task`,
+ * `windowStart`) and to the executor that ran it. One execution writes one row
+ * carrying all of these; a host-injected ledger gets the same shape.
+ */
+export const WORK_LEDGER_FIELDS = Object.freeze([
+  "run",
+  "principal",
+  "actor",
+  "tenant",
+  "audience",
+  "tool",
+  "outcome",
+  "rows",
+  "tokens",
+  "latency",
+  "ts",
+  "grant_jti",
+  "task",
+  "windowStart",
+  "executor",
+]);
+
+/**
+ * Attribute usage rows to task windows (`unified-call-ledger` / facet-work-route
+ * 「成本只记统一账本」). A row inside exactly one window belongs to it. A row
+ * inside TWO OR MORE belongs to NONE — overlapping windows must not double-count
+ * — and is reported with `reason: "window_overlap"` naming both task ids. A row
+ * outside every window is reported as `"no_window"`. Nothing is silently dropped.
+ */
+export function attributeUsage(rows = [], windows = []) {
+  const byTask = new Map(windows.map((window) => [window.taskId, []]));
+  const excluded = [];
+  for (const row of rows) {
+    const ts = Number(row.ts ?? row.at ?? 0);
+    const hits = windows.filter((window) => ts >= Number(window.start) && ts <= Number(window.end));
+    if (hits.length === 1) {
+      byTask.get(hits[0].taskId).push(row);
+    } else if (hits.length > 1) {
+      excluded.push({ row, reason: "window_overlap", taskIds: hits.map((window) => window.taskId) });
+    } else {
+      excluded.push({ row, reason: "no_window", taskIds: [] });
+    }
+  }
+  return { byTask: Object.fromEntries(byTask), excluded };
+}
+
+// ── Card validation ────────────────────────────────────────────────────────
+
+function normalizeAcceptance(acceptance) {
+  if (!Array.isArray(acceptance) || acceptance.length === 0) {
+    fail("INVALID_CARD", "acceptance is required and must be a non-empty array", { legal: EVIDENCE_KINDS });
+  }
+  return acceptance.map((item, i) => {
+    if (!isObject(item)) fail("INVALID_CARD", `acceptance[${i}] must be an object`);
+    if (typeof item.id !== "string" || !item.id) fail("INVALID_CARD", `acceptance[${i}] needs a string id`);
+    if (!EVIDENCE_KINDS.includes(item.kind)) {
+      fail("INVALID_CARD", `acceptance[${i}] declares unsupported kind '${item.kind}' (supported: ${EVIDENCE_KINDS.join(", ")})`);
+    }
+    return {
+      id: item.id,
+      kind: item.kind,
+      ...(item.target !== undefined ? { target: item.target } : {}),
+      ...(item.expect !== undefined ? { expect: item.expect } : {}),
+      ...(item.rubric !== undefined ? { rubric: item.rubric } : {}),
+    };
+  });
+}
+
+export function validateRunCard(card) {
+  if (!isObject(card)) fail("INVALID_CARD", "card must be an object");
+  if (card.schema !== undefined && card.schema !== "run-card/1") fail("INVALID_CARD", `unsupported card schema '${card.schema}' (expected run-card/1)`);
+  for (const key of FORBIDDEN_CARD_KEYS) {
+    if (card[key] !== undefined) fail("INVALID_CARD", `card must not embed the executor/host handle '${key}' (task-contract §Run Card)`);
+  }
+  if (card.capabilitySet !== undefined) {
+    const check = verifyCapabilitySetSnapshot(card.capabilitySet);
+    if (!check.ok) {
+      fail("INVALID_CARD", `card.capabilitySet is not a valid capability-set/1 snapshot: ${check.errors.join("; ")}`, { errors: check.errors });
+    }
+  }
+  if (card.verificationCalibrations !== undefined) {
+    if (!Array.isArray(card.verificationCalibrations) || card.verificationCalibrations.length === 0) {
+      fail("INVALID_CARD", "card.verificationCalibrations must be a non-empty array when present");
+    }
+    for (const [i, cal] of card.verificationCalibrations.entries()) {
+      if (!isObject(cal) || typeof cal.acceptanceGuide !== "string" || !cal.acceptanceGuide.trim()) {
+        fail("INVALID_CARD", `card.verificationCalibrations[${i}] must be an object with a non-empty acceptanceGuide string`);
+      }
+      if (cal.revisionId !== undefined && (typeof cal.revisionId !== "string" || !cal.revisionId.trim())) {
+        fail("INVALID_CARD", `card.verificationCalibrations[${i}].revisionId must be a non-empty string when present`);
+      }
+    }
+  }
+  if (card.abilityRefs !== undefined && card.abilityRefs !== null) {
+    const checked = normalizeAbilityRefs(card.abilityRefs);
+    if (!checked.ok) {
+      fail("INVALID_CARD", `card.abilityRefs is invalid: ${checked.errors.map((e) => e.error).join("; ")}`, { errors: checked.errors });
+    }
+    if (checked.refs.length > 32) {
+      fail("INVALID_CARD", "card.abilityRefs declares more than 32 abilities");
+    }
+  }
+  if (!isObject(card.input) || typeof card.input.prompt !== "string") {
+    fail("INVALID_CARD", "card.input.prompt is required", { legal: "input: { prompt: string }" });
+  }
+  const acceptance = normalizeAcceptance(card.acceptance);
+  const deadlineSeconds = Number(card.deadline?.seconds_max);
+  if (card.deadline === undefined) fail("INVALID_CARD", "card.deadline is required (no default is fabricated)", { legal: "deadline: { seconds_max: number }" });
+  if (!Number.isFinite(deadlineSeconds) || deadlineSeconds <= 0) fail("INVALID_CARD", "card.deadline.seconds_max must be a positive number");
+  const requires = normalizeRequires(card.requires);
+  const allowedHarnesses = Array.isArray(card.allowed_harnesses) ? card.allowed_harnesses.map(String) : [];
+  // Carry the fields the kernel does not interpret instead of dropping them, so
+  // a card survives export → import with its flow/site/identity intact.
+  const carried = {};
+  for (const key of CARD_FIELDS) {
+    if (NORMALIZED_CARD_FIELDS.has(key)) continue;
+    if (card[key] !== undefined) carried[key] = card[key];
+  }
+  return {
+    schema: "run-card/1",
+    id: typeof card.id === "string" && card.id ? card.id : null,
+    title: typeof card.title === "string" ? card.title : null,
+    input: { ...card.input },
+    requires,
+    acceptance,
+    budget: isObject(card.budget) ? card.budget : {},
+    deadline: { seconds_max: deadlineSeconds },
+    allowed_harnesses: allowedHarnesses,
+    space: typeof card.space === "string" && card.space ? card.space : null,
+    workbench: typeof card.workbench === "string" && card.workbench ? card.workbench : null,
+    cadence: card.cadence ? parseCadence(card.cadence) : null,
+    ...carried,
+  };
+}
+
+function normalizeProjects(projects) {
+  if (projects === undefined || projects === null) return {};
+  if (!isObject(projects)) fail("INVALID_PROJECTS", "projects must be an object of project id → workspace path");
+  const out = {};
+  for (const [rawId, rawPath] of Object.entries(projects)) {
+    const id = String(rawId ?? "").trim();
+    if (!id) fail("INVALID_PROJECTS", "project id must be a non-empty string");
+    if (typeof rawPath !== "string" || !rawPath.trim()) fail("INVALID_PROJECTS", `project '${id}' needs a workspace path string`);
+    out[id] = rawPath.trim();
+  }
+  return out;
+}
+
+// ── Engine (D2) ────────────────────────────────────────────────────────────
+
+function _resetForCycle(task, nowMs) {
+  task.state = "pending";
+  task.nextAt = task.cadence ? iso(nextOccurrence(task.cadence, nowMs) ?? nowMs) : null;
+  task.updatedAt = nowMs;
+}
+
+/**
+ * Create the work engine. Pure state machine: the only clock is the `now`
+ * passed to tick/declare/runNow. No timers, no background loop.
+ *
+ * Fleet mode: pass `node` (the node id) and optionally `capabilities` to make
+ * this engine one executor in a shared work ledger. `holder` defaults to the
+ * node id, the tick lease becomes per-node (every node gets one tick per
+ * interval instead of one driver per space), `tick()` heartbeats the node,
+ * and only tasks whose `requires` match this node's capabilities are claimed.
+ *
+ * Projects: a node may declare `projects` (project id → workspace directory on
+ * THIS machine). The heartbeat advertises the project ids; a card with
+ * `requires.project` is only claimable by a node that declared that project,
+ * and `requires.node` pins a task to one node id. `capabilities`, `projects`
+ * and `node` are all additive constraints on the same `dispatch()` filter —
+ * none of them is pack-specific.
+ */
+export function createWorkEngine({
+  store,
+  space = "default",
+  node = null,
+  capabilities = [],
+  projects = null,
+  harness = null,
+  holder = node ?? `kernel-${typeof process !== "undefined" ? process.pid : "x"}`,
+  executors = [],
+  ledger = null,
+  judge = null,
+  tickTtlMs = 60_000,
+  taskTtlMs = 300_000,
+  nodeStaleMs = null,
+} = {}) {
+  if (!store || typeof store.putTask !== "function") fail("INVALID_STORE", "work engine needs a work store");
+  const registry = executors && typeof executors.match === "function" ? executors : createExecutorRegistry({ executors });
+  const localLedger = createLocalLedger(store);
+  const ledgerSink = ledger && typeof ledger.append === "function" ? ledger : localLedger;
+
+  const nodeId = typeof node === "string" && node.trim() ? node.trim() : null;
+  const nodeCaps = Object.freeze([...new Set((Array.isArray(capabilities) ? capabilities : []).map(String))].sort());
+  // project id → workspace path ON THIS NODE. Only the ids travel in the
+  // heartbeat/registry; the paths stay local and are consumed by the caller
+  // (the CLI uses them as the harness session cwd for that project).
+  const nodeProjects = Object.freeze(normalizeProjects(projects));
+  const nodeProjectIds = Object.freeze(Object.keys(nodeProjects).sort());
+  // Harness name this node runs (e.g. "doubao-cdp"); rides the heartbeat so the
+  // control plane can fill a card's input.harness without knowing node envs.
+  const nodeHarness = nodeId && typeof harness === "string" && harness.trim() ? harness.trim() : null;
+  // A node that has not heartbeated for 3 tick periods is stale: it may be
+  // alive with a hung event loop, but nothing should count it as a worker.
+  const staleAfterMs = Number.isFinite(nodeStaleMs) && nodeStaleMs > 0 ? Math.floor(nodeStaleMs) : 3 * tickTtlMs;
+  // Fleet mode keys the tick lease per node; local mode keeps one driver per
+  // space (unchanged: a second local driver gets BUSY naming the holder).
+  const tickLeaseKey = nodeId ? `node:${nodeId}:${space}` : space;
+
+  /** Heartbeat this node into the shared registry (no-op in local mode). */
+  function heartbeat(now = Date.now()) {
+    if (!nodeId) return null;
+    const nowMs = toMs(now);
+    const previous = typeof store.getNode === "function" ? store.getNode(nodeId) : null;
+    const record = {
+      nodeId,
+      hostname: os.hostname(),
+      os: process.platform,
+      arch: process.arch,
+      pid: typeof process !== "undefined" ? process.pid : null,
+      runtime: typeof process !== "undefined" ? process.version : null,
+      capabilities: [...nodeCaps],
+      projects: [...nodeProjectIds],
+      harness: nodeHarness,
+      heartbeatAt: nowMs,
+      firstSeenAt: previous?.firstSeenAt ?? nowMs,
+      staleAfterMs,
+    };
+    if (typeof store.putNode === "function") store.putNode(record);
+    return record;
+  }
+
+  /** The node registry with each node's status derived against `now`. */
+  function nodes({ now = Date.now() } = {}) {
+    const nowMs = toMs(now);
+    const list = typeof store.listNodes === "function" ? store.listNodes() : [];
+    return list.map((entry) => {
+      const ttl = Number.isFinite(entry.staleAfterMs) ? Number(entry.staleAfterMs) : staleAfterMs;
+      const last = Number(entry.heartbeatAt ?? 0);
+      return {
+        ...entry,
+        capabilities: Array.isArray(entry.capabilities) ? entry.capabilities : [],
+        projects: Array.isArray(entry.projects) ? entry.projects : [],
+        harness: typeof entry.harness === "string" && entry.harness ? entry.harness : null,
+        status: last + ttl >= nowMs ? "online" : "stale",
+      };
+    });
+  }
+
+  /**
+   * Can this node claim the task? Reuses the same pure `dispatch()` that
+   * picks executors for a listing snapshot, so capability semantics are one
+   * function. Local engines (no node) have no fleet restriction.
+   */
+  function nodeCanRun(task) {
+    if (!nodeId) return true;
+    const snapshot = [{ id: nodeId, verified: "present", capabilities: [...nodeCaps], projects: [...nodeProjectIds], score: 1 }];
+    try {
+      return dispatch(task?.card?.requires ?? {}, snapshot).length > 0;
+    } catch {
+      return false; // a malformed requirement never widens eligibility
+    }
+  }
+
+  /**
+   * Lease fencing: is the task lease this execution holds still the live one
+   * (same holder, same generation, not expired)? A resumed node whose lease
+   * was recovered/stolen by another node must not settle the row.
+   */
+  function ownsTaskLease(fence, nowMs) {
+    const lease = store.getLease("task", fence.key);
+    if (!lease || lease.holder !== holder || Number(lease.generation) !== Number(fence.generation)) return false;
+    return !(Number.isFinite(lease.expiresAt) && lease.expiresAt <= nowMs);
+  }
+
+  function patch(task, state, extra = {}) {
+    if (!WORK_STATES.includes(state)) {
+      fail("INVALID_STATE", `state '${state}' is outside the closed set`, { legal: WORK_STATES });
+    }
+    task.state = state;
+    Object.assign(task, extra);
+    task.updatedAt = extra.updatedAt ?? task.updatedAt;
+    store.putTask(task);
+    return task;
+  }
+
+  function settleNotExecuted(task, reason, nowMs, extra = {}) {
+    if (!NOT_EXECUTED_REASONS.includes(reason)) {
+      fail("INVALID_NOT_EXECUTED_REASON", `not_executed reason '${reason}' is outside the closed set`, { legal: NOT_EXECUTED_REASONS });
+    }
+    // The persisted row is the source of truth: between the tick's due
+    // snapshot and this miss settlement another caller may have cancelled
+    // (`abandoned`), paused, or otherwise transitioned the task. Re-check
+    // first so an honest miss cannot resurrect a cancelled task or flip a
+    // paused one back into the queue.
+    const persisted = store.getTask(task.id);
+    if (!persisted) {
+      return { taskId: task.id, state: task.state ?? null, skipped: true, reason: "task is gone" };
+    }
+    task = persisted;
+    // `abandoned` is ambiguous by design: a cancel sets nextAt=null and must
+    // never run again, while a host restart ("interrupted") keeps the future
+    // window armed and the rhythm continues. Gate on the window, not the word.
+    if (task.state === "abandoned" && task.nextAt == null) {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    if (task.state === "not_executed") {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    if (task.paused === true) {
+      return { taskId: task.id, state: task.state, paused: true, skipped: true, reason: "task is paused" };
+    }
+    task.lastRunAt = iso(nowMs);
+    task.lastRunState = "not_executed";
+    task.stateReason = reason;
+    task.runs = (task.runs ?? 0) + 1;
+    const terminal = !task.cadence || task.cadence.kind === "at" || (task.cadence.maxRuns != null && task.runs >= task.cadence.maxRuns);
+    if (terminal) {
+      patch(task, "not_executed", { reason, lastRunState: "not_executed", nextAt: null, ...extra });
+    } else {
+      // Recurring: the honest miss is recorded and the next future window is
+      // armed — old windows are NOT replayed.
+      patch(task, "pending", {
+        reason,
+        lastRunState: "not_executed",
+        nextAt: iso(nextOccurrence(task.cadence, nowMs) ?? nowMs),
+        ...extra,
+      });
+    }
+    store.append("settlement", { taskId: task.id, at: nowMs, state: "not_executed", reason });
+    return { taskId: task.id, state: "not_executed", reason };
+  }
+
+  /**
+   * Merge a skipped-window count into the CURRENT persisted row. A due
+   * snapshot is stale by the time a later task is reached; re-reading here
+   * keeps a cancel/pause issued mid-tick from being overwritten by the count.
+   * Returns the fresh row (or null when the row is gone/terminal/paused).
+   */
+  function recordMissed(taskId, lostWindows, nowMs, { catchUp = false, windowStart = null, capped = false } = {}) {
+    const fresh = store.getTask(taskId);
+    if (!fresh) return null;
+    if ((fresh.state === "abandoned" && fresh.nextAt == null) || fresh.state === "not_executed" || fresh.paused === true) return null;
+    fresh.missedTotal = (fresh.missedTotal ?? 0) + lostWindows;
+    store.putTask(fresh);
+    if (!catchUp) {
+      // The gap is owed whether or not a make-up stands in for it: one round
+      // replaces N periods, so N-1 beats are still lost. The `missed` record
+      // stays for skipped windows only; a catch-up's own run row carries
+      // `missed`, but the counter must not stay at 0 — the read face derives
+      // downtime from it.
+      store.append("missed", {
+        taskId,
+        at: nowMs,
+        missed: lostWindows,
+        capped,
+        windowStart,
+        policy: "skip",
+      });
+    }
+    return fresh;
+  }
+
+  function settleWithEvidence(task, evidence, { nowMs, executor, catchUp = false, missed = 0, manual = false, startedAt = nowMs, windowStart = null, fence = null } = {}) {
+    // Fence first: if the task lease this execution held was taken over (or
+    // expired and released) while the executor was still running, the late
+    // draft is rejected as stale — the row belongs to whoever holds the
+    // current generation now. Never overwrite a newer owner's settlement.
+    if (fence && !ownsTaskLease(fence, nowMs)) {
+      const current = store.getTask(task.id);
+      return { taskId: task.id, state: current?.state ?? null, skipped: true, reason: "stale_owner" };
+    }
+    // The persisted row is the source of truth: while an executor awaited its
+    // turn, another caller may have cancelled the task (`abandoned`). An
+    // in-flight cancellation wins — settlement MUST NOT flip an abandoned row
+    // back to `produced`/`committed`; it only drops the stale lease metadata
+    // and reports the skipped settlement.
+    //
+    // Capture THIS execution's run counter before re-reading: after a stale
+    // worker_lost recovery (or a new window that already started), the row's
+    // runs have advanced past it, and a late draft must not settle the window
+    // twice (measured 2026-12-23: fail + pass ledger rows for one window).
+    const ownedRuns = task.runs ?? 0;
+    const persisted = store.getTask(task.id);
+    if (!persisted) {
+      return { taskId: task.id, state: task.state ?? null, skipped: true, reason: "task is gone" };
+    }
+    task = persisted;
+    if (task.state === "abandoned") {
+      task.leaseHolder = null;
+      task.leaseExpiresAt = null;
+      delete task.deferred;
+      delete task.pendingWindow;
+      task.updatedAt = nowMs;
+      store.putTask(task);
+      return { taskId: task.id, state: "abandoned", skipped: true, reason: "task is abandoned" };
+    }
+    // A settled/advanced row belongs to another round: the in-flight worker
+    // was declared lost (worker_lost) or a newer window already started. The
+    // late draft is a skipped no-op, never a second settlement.
+    if (task.state !== "working" || (task.runs ?? 0) !== ownedRuns) {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `round already ended (state=${task.state})` };
+    }
+    // Settlement ends the task lease: clear the persisted holder/expiry here so
+    // the read face never shows a settled row still owned by a worker. The
+    // deferred path clears them when it persists the handoff (the lease is
+    // released in `finally`), so `complete()` has nothing stale to inherit.
+    task.leaseHolder = null;
+    task.leaseExpiresAt = null;
+    const verdict = evaluateEvidence(task.acceptance, evidence, { judge });
+    // Capability assembly (capability-set/1): when the card carries an assembly
+    // snapshot, copy its digest + selected ids into the evidence and ledger rows
+    // so "which set ran → what came out" is joinable. Cards without one keep
+    // byte-identical records (conditional spread, no new null columns).
+    const capabilitySet = isObject(task.card?.capabilitySet) ? task.card.capabilitySet : null;
+    const capabilityRef = capabilitySet
+      ? {
+          digest: capabilitySet.digest,
+          goal: capabilitySet.goal,
+          role: capabilitySet.role ?? null,
+          selected: (Array.isArray(capabilitySet.selected) ? capabilitySet.selected : []).map((s) => s.id),
+        }
+      : null;
+    const verificationCalibrations = Array.isArray(task.card?.verificationCalibrations)
+      ? task.card.verificationCalibrations.map((c) => ({
+          revisionId: c.revisionId ?? null,
+          acceptanceGuide: c.acceptanceGuide,
+        }))
+      : null;
+    const calibrationRef = verificationCalibrations && verificationCalibrations.length ? { calibrations: verificationCalibrations } : null;
+    // Ability training attribution: when the harness session recorded an
+    // ability spawn execution, carry its executionId onto the evidence, ledger
+    // and run rows so bench_obs can attribute outcome/cost to that exact
+    // attempt instead of the task's latest verdict. Absent stays absent.
+    const abilityContext = isObject(evidence?.facts?.abilityContext)
+      ? evidence.facts.abilityContext
+      : isObject(evidence?.evidence?.abilityContext)
+        ? evidence.evidence.abilityContext
+        : null;
+    const abilityExecutionId = typeof abilityContext?.executionId === "string" && abilityContext.executionId
+      ? abilityContext.executionId
+      : null;
+    store.append("evidence", {
+      taskId: task.id,
+      at: nowMs,
+      executor: executor.name,
+      kind: executor.kind,
+      evidence,
+      verdict,
+      catchUp,
+      missed,
+      ...(abilityExecutionId ? { executionId: abilityExecutionId } : {}),
+      ...(capabilityRef ? { capabilitySet: capabilityRef } : {}),
+      ...(calibrationRef ? { verificationCalibrations: calibrationRef } : {}),
+    });
+    patch(task, "produced", { updatedAt: nowMs, verdict });
+    const finalState = verdict.outcome === "pass" ? "committed" : "predicate_failed";
+    const usage = isObject(evidence.usage) ? evidence.usage : {};
+    const tokens = usage.tokensIn == null && usage.tokensOut == null
+      ? null
+      : { in: usage.tokensIn ?? 0, out: usage.tokensOut ?? 0 };
+    // ONE ledger row per execution, in `unified-call-ledger`'s field shape so it
+    // can be read by run / tenant / principal / tool without a second book. The
+    // ledger identity comes from the card's delegation fields (never from a
+    // caller's free-form input), falling back to the scheduling space.
+    // A host-injected ledger replaces the local one entirely — no second book.
+    ledgerSink.append({
+      // unified-call-ledger fields
+      run: `${task.id}:${task.runs + 1}`,
+      principal: task.card?.principal ?? task.space,
+      actor: task.card?.actor ?? null,
+      tenant: task.card?.tenant ?? task.space,
+      audience: task.card?.audience ?? null,
+      tool: executor.name,
+      outcome: verdict.outcome,
+      rows: usage.rows ?? null,
+      tokens,
+      latency: nowMs - startedAt,
+      ts: iso(nowMs),
+      grant_jti: usage.grantJti ?? usage.grant_jti ?? null,
+      // work-route attribution: which task window this row belongs to
+      task: task.id,
+      windowStart,
+      ...(abilityExecutionId ? { executionId: abilityExecutionId } : {}),
+      executor: executor.name,
+      // output text for the read face (the full evidence bundle stays in `evidence` records)
+      output: typeof evidence.output === "string" ? evidence.output : null,
+      // legacy/read-surface fields kept for existing readers
+      id: `${task.id}:${task.runs + 1}`,
+      taskId: task.id,
+      kind: executor.kind,
+      provider: usage.provider ?? null,
+      model: usage.model ?? null,
+      tokensIn: usage.tokensIn ?? null,
+      tokensOut: usage.tokensOut ?? null,
+      costUsd: usage.costUsd ?? null,
+      startedAt: iso(startedAt),
+      endedAt: iso(nowMs),
+      windowEnd: iso(nowMs),
+      source: catchUp ? "catch-up" : manual ? "manual" : "cadence",
+      ...(capabilityRef ? { capabilitySet: capabilityRef } : {}),
+      ...(calibrationRef ? { verificationCalibrations: calibrationRef } : {}),
+    });
+    store.append("run", {
+      taskId: task.id,
+      at: nowMs,
+      state: finalState,
+      executor: executor.name,
+      executorKind: executor.kind,
+      verdict: verdict.outcome,
+      catchUp,
+      missed,
+      manual,
+      windowStart,
+      ...(abilityExecutionId ? { executionId: abilityExecutionId } : {}),
+    });
+    delete task.deferred;
+    delete task.pendingWindow;
+    task.runs = (task.runs ?? 0) + 1;
+    task.lastRunAt = iso(nowMs);
+    task.lastRunState = finalState;
+    task.stateReason = verdict.outcome === "pass" ? null : verdict.outcome === "unknown" ? "evidence_unknown" : "predicate_failed";
+    task.failureClass = verdict.outcome === "pass" ? null : (typeof evidence.failureClass === "string" && evidence.failureClass ? evidence.failureClass : "agent_failed");
+    task.failureRetryable = verdict.outcome === "pass" ? false : evidence.retryable === true;
+    task.failureReason = verdict.outcome === "pass"
+      ? null
+      : (typeof evidence.error === "string" && evidence.error ? evidence.error.slice(0, 500) : null);
+    task.evidence = { verdict, at: iso(nowMs), executor: executor.name };
+    const capped = task.cadence?.maxRuns != null && task.runs >= task.cadence.maxRuns;
+    const terminalOneShot = !task.cadence || task.cadence.kind === "at";
+    if (capped || terminalOneShot) {
+      patch(task, finalState, { nextAt: null, lastRunState: finalState });
+      store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, reason: capped ? "max_runs" : "one_shot" });
+    } else {
+      patch(task, "pending", {
+        nextAt: iso(nextOccurrence(task.cadence, nowMs) ?? nowMs),
+        lastRunState: finalState,
+      });
+      store.append("settlement", {
+        taskId: task.id,
+        at: nowMs,
+        state: finalState,
+        nextAt: task.nextAt,
+        reason: finalState === "committed" ? "recurring" : "recurring_failed",
+      });
+    }
+    return { taskId: task.id, state: finalState, verdict: verdict.outcome, executor: executor.name, skipped: false };
+  }
+
+  async function executeDue(task, { nowMs, catchUp = false, missed = 0, manual = false } = {}) {
+    // The tick iterates a due snapshot taken before earlier executors ran; by
+    // the time it reaches this task, another process may have cancelled or
+    // paused it. Re-read the persisted row before any mutation so the stale
+    // snapshot cannot commit a cancelled sibling or flip `paused` back to
+    // false (review 2026-12-23, must-fix #1).
+    const persisted = store.getTask(task.id);
+    if (!persisted) {
+      return { taskId: task.id, state: task?.state ?? null, skipped: true, reason: "task is gone" };
+    }
+    task = persisted;
+    // Same distinction as settleNotExecuted: a cancelled row has no window;
+    // an interrupted recurring row keeps its future window and continues.
+    if (task.state === "abandoned" && task.nextAt == null) {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    if (task.state === "not_executed") {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    // run-now bypasses cadence, never an active lease: a row already
+    // working/leased in another process must not be executed twice.
+    if (task.state === "working" || task.state === "leased") {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    // Paused rows never enter a lease/working state (2026-12-12): the host
+    // enqueue below refuses paused tasks, but that refusal came AFTER the row
+    // was patched to `working` — so a fire-on-paused left the row working
+    // forever, and the later restaff resume hit "working" and never re-armed.
+    // Gate here, before any state mutation, for every dispatch path.
+    if (task.paused === true) {
+      return { taskId: task.id, state: task.state, paused: true, skipped: true, reason: "task is paused" };
+    }
+    // Fleet gate: a node must not claim (nor settle `no_executor` for) a task
+    // whose `requires` it cannot satisfy — that task belongs to another node.
+    // Local engines (no `node`) keep the old single-host behaviour.
+    if (!nodeCanRun(task)) {
+      return { taskId: task.id, state: task.state, skipped: true, reason: "capability_mismatch" };
+    }
+    const startedAt = nowMs;
+    const capabilityNeeds = task.card.requires.capabilities ?? [];
+    const kindNeeds = task.card.requires.kinds ?? [];
+    const matches = registry.match({ kinds: kindNeeds, capabilities: capabilityNeeds });
+    if (matches.length === 0) {
+      const settlement = settleNotExecuted(task, "no_executor", nowMs);
+      return { ...settlement, skipped: true };
+    }
+    const executor = matches[0];
+    const leaseKey = task.card.workbench ?? task.id;
+    const lease = store.acquireLease({ kind: "task", key: leaseKey, holder, ttlMs: taskTtlMs, now: nowMs });
+    if (!lease.ok) {
+      return { taskId: task.id, state: task.state, busy: true, holder: lease.lease?.holder ?? null };
+    }
+    // Last re-read before the row leaves `pending`: a cancel/pause that landed
+    // while the lease was being taken wins. The lease is released here, not in
+    // the finally below, because the row must not be touched at all.
+    const afterLease = store.getTask(task.id);
+    if (!afterLease || (afterLease.state === "abandoned" && afterLease.nextAt == null)
+      || afterLease.state === "not_executed" || afterLease.paused === true) {
+      store.releaseLease({ kind: "task", key: leaseKey, holder });
+      const state = afterLease?.state ?? null;
+      return { taskId: task.id, state, paused: afterLease?.paused === true, skipped: true, reason: state ? `task is ${state}` : "task is gone" };
+    }
+    task = afterLease;
+    // The generation this execution holds the lease with: every settlement
+    // below is fenced on it, so a node that lost the lease to a takeover (or
+    // whose lease expired while it was paused) cannot write a late verdict.
+    const fence = { key: leaseKey, generation: lease.lease.generation };
+    try {
+      task.leaseHolder = holder;
+      // The settling pass clears `leaseHolder`; keep who last ran the card so
+      // the read face (e.g. the phone's task detail) can still say which
+      // machine executed it after it reaches a terminal state.
+      task.lastHolder = holder;
+      task.leaseExpiresAt = lease.lease.expiresAt;
+      patch(task, "leased", { updatedAt: nowMs });
+      patch(task, "working", { updatedAt: nowMs });
+      let draft;
+      try {
+        draft = await executor.execute(task, lease.lease);
+      } catch (err) {
+        draft = { success: false, output: "", facts: {}, error: err?.message || String(err) };
+      }
+      const draftObj = isObject(draft) ? draft : { success: false, output: "" };
+      // A host executor may hand the work to its own turn runner and settle
+      // LATER (task task 4.2: execute hands back an evidence draft; it does not
+      // own the verdict). `deferred` keeps the task in `working`, advances the
+      // recurring window so the driver does not re-fire it, releases the lease,
+      // and waits for `complete(id,{evidence})` — no premature commit.
+      if (draftObj.deferred === true) {
+        if (!ownsTaskLease(fence, nowMs)) {
+          return { taskId: task.id, state: task.state, skipped: true, reason: "stale_owner" };
+        }
+        // The persisted row is the source of truth: while an executor awaited
+        // its draft, another caller may have cancelled the task (`abandoned`)
+        // or otherwise transitioned it. An in-flight cancellation wins — the
+        // deferred patch MUST NOT resurrect an abandoned row back into
+        // `working` (lease-less `deferred` rows would stick forever waiting
+        // for a `complete()` that no host will ever send).
+        const current = store.getTask(task.id);
+        if (current) task = current;
+        if (task.state !== "working") {
+          if (task.leaseHolder != null || task.leaseExpiresAt != null) {
+            task.leaseHolder = null;
+            task.leaseExpiresAt = null;
+            task.updatedAt = nowMs;
+            store.putTask(task);
+          }
+          return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+        }
+        const windowStart = task.pendingWindow ?? task.nextAt ?? null;
+        task.pendingWindow = windowStart;
+        const nextAt = task.cadence && task.cadence.kind !== "at" ? iso(nextOccurrence(task.cadence, nowMs) ?? nowMs) : null;
+        store.append("run", {
+          taskId: task.id,
+          at: nowMs,
+          state: "working",
+          executor: executor.name,
+          executorKind: executor.kind,
+          deferred: true,
+          catchUp,
+          missed,
+          manual,
+          windowStart,
+        });
+        // The real worker lease is released by the `finally` below, but the
+        // persisted row still needs a recovery deadline: a host that crashes,
+        // OOMs or loses its runner must not leave the task `working` forever
+        // (review round 4 must-fix #1). Persist a REAL future expiry — the
+        // later of the task lease and the card's own deadline — so a tick
+        // before it leaves the deferred turn alone while a tick past it can
+        // recover the row as worker_lost. The host's complete() before that
+        // expiry still settles normally and clears the field.
+        const deadlineSeconds = Number(task.card?.deadline?.seconds_max);
+        const deadlineMs = Number.isFinite(deadlineSeconds) && deadlineSeconds > 0
+          ? nowMs + deadlineSeconds * 1000
+          : nowMs + taskTtlMs;
+        const recoveryExpiresAt = Math.max(lease.lease.expiresAt, deadlineMs);
+        patch(task, "working", {
+          updatedAt: nowMs,
+          nextAt,
+          lastRunAt: iso(nowMs),
+          leaseHolder: null,
+          leaseExpiresAt: recoveryExpiresAt,
+          deferred: { executor: executor.name, executorKind: executor.kind, startedAt: iso(nowMs), catchUp, missed, manual, windowStart },
+        });
+        return { taskId: task.id, state: "working", deferred: true, executor: executor.name };
+      }
+      return settleWithEvidence(task, draftObj, {
+        nowMs, executor, catchUp, missed, manual, startedAt, windowStart: task.nextAt ?? null, fence,
+      });
+    } finally {
+      store.releaseLease({ kind: "task", key: leaseKey, holder });
+      delete task.leaseHolder;
+      delete task.leaseExpiresAt;
+    }
+  }
+
+  /**
+   * Recover rows stuck in `working` whose persisted lease has expired (the
+   * worker process died). Settled through the unified evidence path with a
+   * failure draft — never silently re-committed: recurring tasks re-arm the
+   * next future window, one-shots land `predicate_failed`. Rows without a
+   * `leaseExpiresAt` (legacy) are left alone so a starting executor is not
+   * mistaken for a dead one.
+   */
+  function recoverStaleWorking(nowMs) {
+    const recovered = [];
+    const stale = store
+      .listTasks(space)
+      .filter((task) => task.state === "working" && task.leaseExpiresAt !== undefined && task.leaseExpiresAt !== null)
+      .map((task) => ({
+        task,
+        expiresAt: typeof task.leaseExpiresAt === "number" ? task.leaseExpiresAt : Date.parse(task.leaseExpiresAt),
+      }))
+      .filter(({ expiresAt }) => Number.isFinite(expiresAt) && expiresAt <= nowMs)
+      .sort((a, b) => a.expiresAt - b.expiresAt || a.task.id.localeCompare(b.task.id))
+      .map(({ task }) => task);
+    for (const task of stale) {
+      const deferred = isObject(task.deferred) ? task.deferred : {};
+      const executor = {
+        name: deferred.executor ?? "harness",
+        kind: deferred.executorKind ?? "harness",
+      };
+      const evidence = {
+        success: false,
+        output: "",
+        facts: { workerLost: true },
+        error: "worker_lost: lease expired",
+        failureClass: "infra_failed",
+        retryable: true,
+      };
+      const windowStart = deferred.windowStart ?? task.nextAt ?? null;
+      const startedAt = Date.parse(deferred.startedAt) || nowMs;
+      // The dead holder's task lease is deliberately NOT deleted here. It is
+      // expired, so the next claimer takes it over with generation + 1 — that
+      // bump is the fence: whatever the old holder writes after coming back
+      // (ownsTaskLease sees a different generation, or an expired lease) is
+      // rejected as stale_owner instead of settling a round it no longer owns.
+      task.leaseHolder = null;
+      task.leaseExpiresAt = null;
+      const result = settleWithEvidence(task, evidence, {
+        nowMs,
+        executor,
+        catchUp: deferred.catchUp === true,
+        missed: deferred.missed ?? 0,
+        manual: deferred.manual === true,
+        startedAt,
+        windowStart,
+      });
+      // A row another path already settled mid-scan is NOT a recovery; only
+      // report the rows this pass actually settled as worker_lost.
+      if (!result.skipped) recovered.push({ ...result, reason: "worker_lost" });
+    }
+    return recovered;
+  }
+
+  const engine = {
+    space,
+    holder,
+    recoverStale(now = Date.now()) {
+      return recoverStaleWorking(toMs(now));
+    },
+    node: nodeId,
+    capabilities: nodeId ? [...nodeCaps] : null,
+    projects: nodeId ? [...nodeProjectIds] : null,
+    harness: nodeHarness,
+    /** Absolute workspace path this node declared for `project`, or null. */
+    projectPath(project) {
+      const key = typeof project === "string" ? project.trim() : "";
+      return key && Object.hasOwn(nodeProjects, key) ? nodeProjects[key] : null;
+    },
+    store,
+    executors: registry,
+    ledger: ledgerSink,
+    /** Register/refresh this node's heartbeat (no-op for a local engine). */
+    heartbeat(now = Date.now()) {
+      return heartbeat(now);
+    },
+    /** Node registry with derived online/stale status at `now`. */
+    nodes(options = {}) {
+      return nodes(options);
+    },
+    /** Declare a task envelope. Idempotent by card id. */
+    declare(card, { now = Date.now(), id = null } = {}) {
+      const nowMs = toMs(now);
+      const normalized = validateRunCard(card);
+      const taskId = normalized.id ?? id ?? `work_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
+      const existing = store.getTask(taskId);
+      if (existing) return engine.get(taskId, { now: nowMs });
+      const taskSpace = normalized.space ?? space;
+      const cadence = normalized.cadence;
+      const task = {
+        id: taskId,
+        space: taskSpace,
+        card: normalized,
+        acceptance: normalized.acceptance,
+        state: "pending",
+        cadence,
+        nextAt: cadence ? iso(nextOccurrence(cadence, nowMs) ?? nowMs) : null,
+        createdAt: iso(nowMs),
+        updatedAt: nowMs,
+        runs: 0,
+        lastRunAt: null,
+        lastRunState: null,
+        stateReason: null,
+        paused: cadence?.paused ?? false,
+        missedTotal: 0,
+      };
+      if (cadence?.kind === "at" && Date.parse(cadence.at) <= nowMs) {
+        // A one-shot whose instant already passed at acceptance is expired, not
+        // silently run — the declaration is honest about it.
+        task.state = "not_executed";
+        task.stateReason = "expired";
+        task.lastRunState = "not_executed";
+        task.lastRunAt = iso(nowMs);
+        task.runs = 1;
+      }
+      store.putTask(task);
+      return engine.get(taskId, { now: nowMs });
+    },
+    /**
+     * Update the envelope of an existing task (host `cron_update`): the id,
+     * execution history, run counter and paused state survive; only the card,
+     * acceptance and cadence are replaced. A terminal task is not revived.
+     */
+    update(id, card, { now = Date.now() } = {}) {
+      const nowMs = toMs(now);
+      const task = store.getTask(id);
+      if (!task) return null;
+      const normalized = validateRunCard({ ...card, id });
+      // A terminal row is not revived by an edit: a cancelled `abandoned` row
+      // (nextAt already null — an interrupted one keeps its future window and
+      // continues), `not_executed`, or a one-shot that already settled with no
+      // next window. The host's normal edit face (`updateRecord` / cron PATCH)
+      // always rewrites the cadence, so re-computing nextAt here used to
+      // restart a cancelled task silently (measured 2026-12-23, review round 4
+      // must-fix #2). Replace the card and acceptance, but keep nextAt.
+      const terminal = (task.state === "abandoned" && task.nextAt == null)
+        || task.state === "not_executed"
+        || (task.nextAt == null && (task.state === "committed" || task.state === "predicate_failed"));
+      task.card = normalized;
+      task.acceptance = normalized.acceptance;
+      task.cadence = normalized.cadence;
+      if (!terminal) {
+        task.nextAt = normalized.cadence ? iso(nextOccurrence(normalized.cadence, nowMs) ?? nowMs) : null;
+      }
+      task.paused = task.paused || normalized.cadence?.paused === true;
+      task.updatedAt = nowMs;
+      store.putTask(task);
+      return engine.get(id, { now: nowMs });
+    },
+    get(id, { now } = {}) {
+      const task = store.getTask(id);
+      if (!task) return null;
+      const out = JSON.parse(JSON.stringify(task));
+      if (now !== undefined) out.nextRun = task.nextAt;
+      return out;
+    },
+    list({ space: querySpace = space } = {}) {
+      return store.listTasks(querySpace).map((task) => ({ ...task, nextRun: task.nextAt }));
+    },
+    /** Closed-set transition for the host bridge (no cadence advance). */
+    transition(id, state, { now = Date.now(), reason = null, evidence = null } = {}) {
+      const nowMs = toMs(now);
+      const task = store.getTask(id);
+      if (!task) fail("NO_TASK", `no work task '${id}'`);
+      if (!WORK_STATES.includes(state)) fail("INVALID_STATE", `state '${state}' is outside the closed set`, { legal: WORK_STATES });
+      if (state === "not_executed") {
+        if (!NOT_EXECUTED_REASONS.includes(reason)) {
+          fail("INVALID_NOT_EXECUTED_REASON", `not_executed needs one reason from ${NOT_EXECUTED_REASONS.join(", ")}`, { legal: NOT_EXECUTED_REASONS });
+        }
+        if (task.state === "not_executed") fail("TERMINAL_STATE", `task '${id}' is already not_executed and cannot transition`);
+        // `abandoned` cannot move to `not_executed` (TRANSITIONS); the miss
+        // path's own guard would otherwise swallow the illegal move silently.
+        if (task.state === "abandoned") {
+          fail("ILLEGAL_TRANSITION", `task '${id}' cannot move abandoned → not_executed`, { from: task.state, allowed: TRANSITIONS.abandoned });
+        }
+        return settleNotExecuted(task, reason, nowMs, evidence ? { evidence } : {});
+      }
+      if (task.state === "not_executed") {
+        fail("TERMINAL_STATE", `task '${id}' is not_executed (terminal); no later transition is allowed`, { state: "not_executed" });
+      }
+      const allowed = TRANSITIONS[task.state] ?? [];
+      if (!allowed.includes(state)) {
+        fail("ILLEGAL_TRANSITION", `task '${id}' cannot move ${task.state} → ${state}`, { from: task.state, allowed });
+      }
+      return patch(task, state, { updatedAt: nowMs, ...(evidence ? { evidence } : {}) });
+    },
+    pause(id) {
+      const task = store.getTask(id);
+      if (!task) return null;
+      task.paused = true;
+      task.pausedAt = iso(Date.now());
+      store.putTask(task);
+      return engine.get(id);
+    },
+    resume(id, { now = Date.now() } = {}) {
+      const nowMs = toMs(now);
+      const task = store.getTask(id);
+      if (!task) return null;
+      // Terminal rows are not revived by resume: a cancelled (`abandoned`) or
+      // already-not-executed task stays exactly where it is.
+      if (task.state === "abandoned" || task.state === "not_executed") {
+        fail("TERMINAL_STATE", `task '${id}' is ${task.state}; resume does not revive a terminal task`, { state: task.state });
+      }
+      task.paused = false;
+      task.pausedAt = null;
+      // Resume continues from the next FUTURE window; paused windows are not
+      // replayed (spec §节奏声明).
+      task.nextAt = task.cadence ? iso(nextOccurrence(task.cadence, nowMs) ?? nowMs) : null;
+      task.updatedAt = nowMs;
+      store.putTask(task);
+      return engine.get(id);
+    },
+    cancel(id, { now = Date.now() } = {}) {
+      const task = store.getTask(id);
+      if (!task) return null;
+      if (task.state === "not_executed") fail("TERMINAL_STATE", `task '${id}' is already not_executed`);
+      delete task.deferred;
+      delete task.pendingWindow;
+      return patch(task, "abandoned", {
+        updatedAt: toMs(now),
+        nextAt: null,
+        leaseHolder: null,
+        leaseExpiresAt: null,
+      });
+    },
+    delete(id) {
+      return store.deleteTask(id);
+    },
+    /** Manual trigger: bypasses cadence, same lease/evidence/settlement path. */
+    async runNow(id, { now = Date.now(), catchUp = false } = {}) {
+      const nowMs = toMs(now);
+      const task = store.getTask(id);
+      if (!task) fail("NO_TASK", `no work task '${id}'`);
+      if (task.state === "not_executed") fail("TERMINAL_STATE", `task '${id}' is already not_executed`);
+      if (task.state === "abandoned") fail("TERMINAL_STATE", `task '${id}' is abandoned (cancelled) and cannot run again`, { state: "abandoned" });
+      // A paused row does not run — manual fire included. Before this guard a
+      // fire on a paused task entered `working`, the host refused the turn
+      // ("task is paused") and the row stayed working forever; the later
+      // restaff resume then hit a working row and never re-armed (measured
+      // 2026-12-12: fleet-decision-lane vacancy→restaff fired zero prompts).
+      if (task.paused === true) {
+        return { taskId: id, state: task.state, paused: true, skipped: true, reason: "task is paused" };
+      }
+      if (task.state === "working" || task.state === "leased") {
+        return { taskId: id, state: task.state, busy: true, holder: task.leaseHolder ?? null };
+      }
+      return executeDue(task, { nowMs, catchUp, manual: true });
+    },
+    /**
+     * Settle a DEFERRED execution the host completed. The verdict still comes
+     * from the evidence bundle; a task not in `working` is a structured no-op
+     * so a duplicated host callback cannot double-settle.
+     */
+    async complete(id, { evidence = null, now = Date.now() } = {}) {
+      const nowMs = toMs(now);
+      const task = store.getTask(id);
+      if (!task) fail("NO_TASK", `no work task '${id}'`);
+      if (task.state !== "working") {
+        return { taskId: id, state: task.state, settled: false, reason: "not_working" };
+      }
+      const deferred = task.deferred ?? { executor: "harness", executorKind: "harness", startedAt: iso(nowMs), catchUp: false, missed: 0, manual: false, windowStart: task.nextAt ?? null };
+      const draft = isObject(evidence) ? evidence : { success: false, output: "", facts: {}, error: "host supplied no evidence" };
+      return settleWithEvidence(task, draft, {
+        nowMs,
+        executor: { name: deferred.executor ?? "harness", kind: deferred.executorKind ?? "harness" },
+        catchUp: deferred.catchUp === true,
+        missed: deferred.missed ?? 0,
+        manual: deferred.manual === true,
+        startedAt: Date.parse(deferred.startedAt) || nowMs,
+        windowStart: deferred.windowStart ?? null,
+      });
+    },
+    /**
+     * Advance the state machine to `now`. Returns deterministically for the
+     * same (store image, now): the second call has no due task left.
+     */
+    async tick(now = Date.now()) {
+      const nowMs = toMs(now);
+      // Fleet mode: every tick refreshes this node's heartbeat so the registry
+      // can tell live nodes from stale ones. Local engines have no node row.
+      if (nodeId) heartbeat(nowMs);
+      const tickLease = store.acquireLease({ kind: "tick", key: tickLeaseKey, holder, ttlMs: tickTtlMs, now: nowMs });
+      if (!tickLease.ok) {
+        return { ok: false, code: "BUSY", space, holder: tickLease.lease?.holder ?? null, expiresAt: tickLease.lease?.expiresAt ?? null, recovered: [], triggers: [], settled: [], skipped: [] };
+      }
+      const triggers = [];
+      const settled = [];
+      const skipped = [];
+      try {
+        const recovered = recoverStaleWorking(nowMs);
+        const due = store
+          .listTasks(space)
+          .filter((task) => !task.paused && task.nextAt && Date.parse(task.nextAt) <= nowMs
+            && task.state !== "working" && task.state !== "leased")
+          .sort((a, b) => Date.parse(a.nextAt) - Date.parse(b.nextAt) || a.id.localeCompare(b.id));
+        for (const task of due) {
+          // Earlier executors in this tick awaited; re-read before computing
+          // this task's window so a cancel/pause issued meanwhile is honoured.
+          const current = store.getTask(task.id);
+          if (!current || current.paused === true || (current.state === "abandoned" && current.nextAt == null)
+            || current.state === "not_executed" || current.state === "working" || current.state === "leased") {
+            if (current && (current.paused === true || (current.state === "abandoned" && current.nextAt == null) || current.state === "not_executed")) {
+              skipped.push({ taskId: task.id, reason: current.paused === true ? "paused" : current.state });
+            } else if (current) {
+              skipped.push({ taskId: task.id, reason: "busy" });
+            }
+            continue;
+          }
+          if (!nodeCanRun(current)) {
+            // Another node's task: skip it whole — no missed-window count, no
+            // trigger, and above all no `no_executor` settlement on this node.
+            skipped.push({ taskId: current.id, reason: "capability_mismatch" });
+            continue;
+          }
+          if (current.nextAt == null || Date.parse(current.nextAt) > nowMs) {
+            // Another caller already advanced this row (resume, update or a
+            // settlement); the stale snapshot's window is no longer due.
+            continue;
+          }
+          if (current.cadence?.maxRuns != null && (current.runs ?? 0) >= current.cadence.maxRuns) {
+            patch(current, current.lastRunState === "committed" ? "committed" : current.state, { nextAt: null, updatedAt: nowMs });
+            continue;
+          }
+          const dueAt = Date.parse(current.nextAt);
+          const missed = occurrencesBetween(current.cadence, dueAt, nowMs);
+          const catchUp = current.cadence?.missPolicy === "catchUpOnce"
+            && current.cadence.toleranceMs != null
+            && nowMs - dueAt <= current.cadence.toleranceMs;
+          if (missed.count > 1) {
+            const fresh = recordMissed(current.id, missed.count - 1, nowMs, { catchUp, windowStart: current.nextAt, capped: missed.capped });
+            if (!fresh) {
+              skipped.push({ taskId: current.id, reason: "cancelled_or_paused" });
+              continue;
+            }
+          }
+          triggers.push({ taskId: current.id, at: current.nextAt, catchUp, missed: missed.count });
+          const result = await executeDue(current, { nowMs, catchUp, missed: missed.count });
+          if (result.busy) skipped.push({ taskId: current.id, reason: "busy", holder: result.holder });
+          else settled.push(result);
+        }
+        return { ok: true, space, holder, node: nodeId, now: iso(nowMs), recovered, triggers, settled, skipped };
+      } finally {
+        store.releaseLease({ kind: "tick", key: tickLeaseKey, holder });
+      }
+    },
+    summary() {
+      const tasks = store.listTasks(space);
+      return {
+        space,
+        holder,
+        node: nodeId,
+        capabilities: nodeId ? [...nodeCaps] : null,
+        backend: store.backend ?? null,
+        tasks: tasks.length,
+        states: Object.fromEntries(WORK_STATES.map((state) => [state, tasks.filter((task) => task.state === state).length])),
+        paused: tasks.filter((task) => task.paused).length,
+        next: tasks.map((task) => task.nextAt).filter(Boolean).sort()[0] ?? null,
+      };
+    },
+    close() {
+      store.close();
+    },
+  };
+  return engine;
+}
+
+export { createWorkStore, workStoreError, chooseBackend, WORK_BOOK_FILES } from "./work-store.js";

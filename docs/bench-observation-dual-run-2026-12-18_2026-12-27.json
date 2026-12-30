@@ -1,0 +1,40 @@
+{
+  "schema": "bench-observation-dual-run/v1",
+  "generated_at": "2026-12-27T22:47:48.214Z",
+  "range": {
+    "from": "2026-12-18",
+    "to": "2026-12-27"
+  },
+  "tenant": "finddata",
+  "api": "http://127.0.0.1:8110",
+  "legacy": {
+    "table": "tide_eval_v2_snapshots",
+    "buckets": [
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-21",
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24",
+      "2026-12-25",
+      "2026-12-26",
+      "2026-12-27"
+    ],
+    "bucket_count": 10
+  },
+  "obs": {
+    "definition_count": 9,
+    "bucket_count": 10
+  },
+  "summary": {
+    "compared_points": 90,
+    "matched_points": 90,
+    "mismatched_points": 0,
+    "missing_obs_points": 0,
+    "passed": true
+  },
+  "mismatches": [],
+  "missing": [],
+  "note": "Legacy tide_eval_v2_snapshots rows are historical captures; differences on pre-existing buckets are expected when late/back-dated events arrive or a legacy snapshot predates a formula addition. bench_obs snapshots are computed from append-only facts and carry catalog_digest + revision."
+}
