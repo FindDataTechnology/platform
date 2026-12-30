@@ -105,6 +105,8 @@ test("node prepare + wrap session + push, central fetch + merge", async () => {
   assert.equal(integrated.alreadyIntegrated, false);
   assert.equal(fs.readFileSync(path.join(centralDir, "impl.txt"), "utf8"), "from-node\n");
   assert.ok(integrated.mergeSha);
+  // 合并提交的 diff-tree 是空的，files 必须按「相对第一父」给出来（2026-12-31 实测回 []）。
+  assert.deepEqual(integrated.files, ["impl.txt"]);
   // Integrated base is published back to the shared origin for the next round.
   assert.equal(git(origin, ["show", "main:impl.txt"]).trim(), "from-node");
   // Idempotent second call sees the delivery commit already merged.

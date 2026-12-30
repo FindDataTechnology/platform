@@ -1,0 +1,95 @@
+# 跨机「节点改代码 → 交给中央合并」端到端验收（win-xinru3 → Mac）
+
+多机执行面要真能「一起做项目」，光有节点在线不够：节点跑完的改动得**作为 git 提交回到共享
+origin**，中央（Mac）再把它合并回主线。之前为了让卡不在 ACP 之前死于 `GIT_FETCH_FAILED`，
+启动器把 `FACET_WORK_GIT_DELIVERY` 钉成了 `0`——那等于把交付这条路直接关掉。
+这份记录把「打开交付 → 节点提交并推送 → 中央合并并推回 main」整条链在真机上走了一遍。
+
+## 结论
+
+| 步骤 | 事实 |
+| --- | --- |
+| 节点 | `win-xinru3`（账号有额度），启动器 `FACET_WORK_GIT_DELIVERY=1` / `FACET_WORK_GIT_REMOTE=origin` / `FACET_WORK_GIT_BASE_REF=main`，`FACET_WORK_PROJECTS={"facet":"C:/facet/ws/facet"}`（带 origin 的克隆，不是就地 init 的空仓） |
+| 共享 origin | `http://100.64.0.2:19418/fleet-sandbox.git`（`C:/facet/ws/facet` 的 `origin`，节点与 Mac 都可达） |
+| 真卡 | `xinru3-delivery-20261231`（钉 `win-xinru3`、`requires.project=facet`、`doubao-acp`，不带 `gitDelivery:false`）→ `state=committed`、verdict pass、`runs=1` |
+| 节点交付 | origin 上出现 `refs/heads/facet-work/xinru3-delivery-20261231` = `1df8a6a`，提交 `facet-work(win-xinru3): deliver xinru3-delivery-20261231`，作者 `Facet Work Node <facet-work@local>`，改动 `src/math.mjs (+4)`、`test/math.test.mjs (+6/-1)` |
+| 中央合并 | 在 Mac 的克隆上 `integrateGitDelivery({repoRoot, taskId, remoteUrl})` → `ok:true, integrated:true, mergeSha:2c87579…`；`origin/main` 被推回 `2c87579` |
+| 合并后自检 | `node --test` 5 passed / 0 failed（含 ACP 新加的 `add(2,3)===5`） |
+
+时间线（UTC）：卡 `createdAt 18:32:06` → `working` 18:32:34 → `committed` 18:32:27（run 结束即结算）。
+交付分支提交时间 02:33:15 +0800，合并提交 `2c87579 facet delivery: xinru3-delivery-20261231`。
+
+## 怎么做的
+
+```bash
+# 1) 用 onboard 把 xinru3 重新接成「交付打开」的节点，项目目录指向带 origin 的克隆
+SSH_IDENTITY=~/.ssh/windows-admin-control FACET_WORK_STORE_URL='postgres://…/facet_work?schema=fleet' \
+  scripts/onboard-acp-node.sh onboard xinru3-win --node-id win-xinru3 \
+    --root C:/facet/root --project-root C:/facet/ws/facet \
+    --git-delivery 1 --git-remote origin --git-base-ref main
+# 全绿：BOOTSTRAP_EXIT=0、LAUNCHER=start-node.cmd GITDELIVERY=True GITDELIVERY_VAL=1、NODE_PROC=6404、online 心跳 25s
+
+# 2) 下发交付真卡（内容：src/math.mjs 加 add(a,b)；test/math.test.mjs 加断言；跑 node --test）
+node facet/cli/dist/facet.js work declare --space tide --card /tmp/xinru3-delivery-20261231.json
+# 轮询 work show → committed / verdict pass
+
+# 3) 看 origin 上的交付分支
+git ls-remote http://100.64.0.2:19418/fleet-sandbox.git | grep xinru3-delivery-20261231
+# 1df8a6ac…  refs/heads/facet-work/xinru3-delivery-20261231
+
+# 4) 中央合并（Mac 上的共享 origin 克隆）
+git clone http://100.64.0.2:19418/fleet-sandbox.git /tmp/fleet-sandbox-central
+node --input-type=module -e '
+import { integrateGitDelivery } from "./lib/facet-work-git-delivery.js";
+console.log(integrateGitDelivery({ repoRoot: "/tmp/fleet-sandbox-central",
+  taskId: "xinru3-delivery-20261231",
+  remoteUrl: "http://100.64.0.2:19418/fleet-sandbox.git" }));'
+# → ok:true integrated:true mergeSha:2c875798… branch:facet-work/xinru3-delivery-20261231
+
+# 5) 验收：git log / node --test
+git -C /tmp/fleet-sandbox-central log --oneline -3   # 2c87579 ← 1df8a6a ← ac9869b
+git ls-remote http://100.64.0.2:19418/fleet-sandbox.git refs/heads/main   # 2c87579…
+(cd /tmp/fleet-sandbox-central && node --test)        # tests 5 / pass 5 / fail 0
+```
+
+## 这一轮修掉的两个真缺陷
+
+### 1. `integrateGitDelivery` 回的 `files` 恒为 `[]`
+
+合并是 `merge --no-ff` 生成的合并提交，而 `diff-tree --no-commit-id --name-only -r HEAD`
+对合并提交默认不输出（要 `-m` 才有）。所以中央侧虽然 `integrated:true`，但「交付进来哪些文件」
+永远是空清单——审计/回执上看着像什么都没改。
+
+修法：拿到 `mergeSha` 后按第一父求差 `git diff --name-only <mergeSha>^1 <mergeSha>`。
+单测 `test/facet-work-git-delivery.test.mjs` 的集成场景补上 `assert.deepEqual(integrated.files, ["impl.txt"])`，
+`node --test test/facet-work-git-delivery.test.mjs` 6/6 pass。
+
+（对照：修复前对真卡的调用回的就是 `"files": []`，而 `git show --stat 1df8a6a` 明明白白是两个文件。）
+
+### 2. `bootstrap-facet-node.ps1` 在 `-GitDelivery 1` 下自杀
+
+上一轮加的「打开交付但目录没有 remote 就提前告警」写成了 `& git remote get-url … 2>&1`，
+没包在 `$ErrorActionPreference='Continue'` 里。xinru3 的 `-Root`（`C:/facet/root`）没有 origin，
+git 往 stderr 写 `error: No such remote 'origin'`，PowerShell 5.1 在 `Stop` 下把它当终止错误：
+**bootstrap 停在 1/5、退出码 1，启动器根本没重写**——而脚本尾部仍 `Start-ScheduledTask`，
+节点用旧启动器起来，验收还显示 online（典型的假绿，靠 onboard 里两条断言 `GITDELIVERY_VAL=1`
+和 `BOOTSTRAP_EXIT=0` 拦住了）。
+
+修法：整段 git 探测包在 `try { … } finally { $ErrorActionPreference = $savedEap2 }` 里（同文件里
+git 初始化的那段本来就这么做，只是告警段漏了）。
+
+## onboard 本次新增参数与一处脚本坑
+
+- `onboard-acp-node.sh` 新增 `--git-delivery 0|1`、`--git-remote <name>`、`--git-base-ref <ref>`，
+  透传给 bootstrap 的 `-GitDelivery/-GitRemote/-GitBaseRef`；注册后断言启动器里
+  `FACET_WORK_GIT_DELIVERY` 的值等于期望值（新输出字段 `GITDELIVERY_VAL=`），不再只看「有没有这个变量」。
+- 断言用的文件要 `LC_ALL=C tr -d '\r'`：目标机输出里混着 GBK 字节（中文 bootstrap 日志），
+  在 `en_US.UTF-8` 下 `tr` 直接 `Illegal byte sequence`，把断言输入截成空文件 → 误报 FAIL。
+
+## 边界
+
+- 这次只把 `win-xinru3` 打开成交付节点；`win-admin` 账号额度冷却到 2027-01-04，`win-xinru2-acp`
+  的项目目录仍是本地仓（没有 origin），两者启动器仍是 `FACET_WORK_GIT_DELIVERY=0`。
+- 交付用的是共享沙箱仓 `fleet-sandbox.git`（项目名 `facet`），不是本仓库；它本来就是这条链的 origin。
+- 合并是在 Mac 的临时克隆 `/tmp/fleet-sandbox-central` 里做的，验证的是 `integrateGitDelivery`
+  这件能力本身；Goal Loop 驱动里的合并入口走的是同一个函数。

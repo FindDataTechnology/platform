@@ -17,6 +17,7 @@
 #   scripts/onboard-acp-node.sh check   <ssh目标> [--node-id X] [--root P] [--cli-path P]
 #   scripts/onboard-acp-node.sh onboard <ssh目标> [--node-id X] [--root P] [--project-root P]
 #                                                [--cli-path P] [--capabilities C] [--task-name T]
+#                                                [--git-delivery 0|1] [--git-remote origin] [--git-base-ref main]
 #
 # 环境变量：SSH_IDENTITY / FACET_WORK_STORE_URL / FACET_CLI / BOOTSTRAP / HB_MAX_AGE / WAIT_TICKS
 # 退出码：0 全绿；1 有阻断项；2 用法错误。
@@ -35,6 +36,9 @@ PROJECT_ROOT="C:/facet/root"
 CLI_PATH="C:/Users/Administrator/AppData/Local/doubao_cli/app/current/doubao.exe" # // absolute-ok: Windows 目标机固定 CLI 路径（仅目标端使用）
 CAPABILITIES="windows,doubao-acp"
 TASK_NAME="facetwork"
+GIT_DELIVERY="0"   # 1 才让节点在会话结束后提交并把 facet-work/<task> 推到项目 origin
+GIT_REMOTE=""      # 配合 --git-delivery 1：项目目录里的 remote 名（默认 origin）
+GIT_BASE_REF=""    # 配合 --git-delivery 1：基线分支（默认 main）
 # 工作台账连接串含凭据且指向内网主机，只能由环境变量给出（公开快照不得带默认值）。
 STORE="${FACET_WORK_STORE_URL:-}"
 if [ -z "$STORE" ]; then
@@ -62,6 +66,9 @@ while [ $# -gt 0 ]; do
     --cli-path) CLI_PATH="$2"; shift 2 ;;
     --capabilities) CAPABILITIES="$2"; shift 2 ;;
     --task-name) TASK_NAME="$2"; shift 2 ;;
+    --git-delivery) GIT_DELIVERY="$2"; shift 2 ;;
+    --git-remote) GIT_REMOTE="$2"; shift 2 ;;
+    --git-base-ref) GIT_BASE_REF="$2"; shift 2 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -213,7 +220,9 @@ $facetDist = $cands | Where-Object { Test-Path $_ } | Select-Object -First 1
 #    走命令行时 PS 5.1 会把参数里的双引号剥掉，-Projects '{"facet":"..."}' 变成 {facet:...} → bootstrap 判 JSON 非法。
 #    写成脚本文件里由 PowerShell 自己解析单引号字符串，引号原样保留。
 $proj = '{"facet":"__PROJ__"}'
-$line = "& 'C:\facet\bootstrap-facet-node.ps1' -Store '__STORE__' -NodeId '__NODE__' -Root '__ROOT__' -Projects '" + $proj + "' -Capabilities '__CAPS__' -AcpCommand '__CLI__' -IntervalMs 30000 -TaskName '__TASK__' -GitDelivery 0"
+$line = "& 'C:\facet\bootstrap-facet-node.ps1' -Store '__STORE__' -NodeId '__NODE__' -Root '__ROOT__' -Projects '" + $proj + "' -Capabilities '__CAPS__' -AcpCommand '__CLI__' -IntervalMs 30000 -TaskName '__TASK__' -GitDelivery __GD__"
+if ('__GREMOTE__') { $line += " -GitRemote '__GREMOTE__'" }
+if ('__GBASE__') { $line += " -GitBaseRef '__GBASE__'" }
 if ($facetDist) { $line += " -FacetDist '$facetDist'" }
 New-Item -ItemType Directory -Force -Path '__ROOT__' | Out-Null
 Set-Content -Path 'C:\temp\run-bootstrap.ps1' -Value $line -Encoding UTF8
@@ -224,7 +233,10 @@ $t = Get-ScheduledTask -TaskName '__TASK__' -ErrorAction SilentlyContinue
 if ($t -and $t.State -eq 'Disabled') { Enable-ScheduledTask -TaskName '__TASK__' | Out-Null; "ENABLED_TASK=__TASK__" }
 if ($t) { Start-ScheduledTask -TaskName '__TASK__' -ErrorAction SilentlyContinue; "STARTED_TASK=__TASK__" }
 Get-ChildItem '__ROOT__' -Filter 'start-node.*' -ErrorAction SilentlyContinue | ForEach-Object {
-  "LAUNCHER=" + $_.Name + " GITDELIVERY=" + [bool](Select-String -Path $_.FullName -Pattern 'FACET_WORK_GIT_DELIVERY' -Quiet)
+  $hit = Select-String -Path $_.FullName -Pattern 'FACET_WORK_GIT_DELIVERY' -Quiet
+  $val = ''
+  if ($hit) { $m = Select-String -Path $_.FullName -Pattern 'FACET_WORK_GIT_DELIVERY[="]+\s*([01])' | Select-Object -First 1; if ($m) { $val = $m.Matches[0].Groups[1].Value } }
+  "LAUNCHER=" + $_.Name + " GITDELIVERY=" + [bool]$hit + " GITDELIVERY_VAL=" + $val
 }
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'facet\.js' -and $_.CommandLine -match 'work up' } | ForEach-Object { "NODE_PROC=" + $_.ProcessId }
 PS
@@ -235,8 +247,12 @@ PS
   body=${body//__CAPS__/$CAPABILITIES}
   body=${body//__CLI__/$CLI_PATH}
   body=${body//__TASK__/$TASK_NAME}
-  printf '%s' "$body" | remote_ps | noise | sed 's/^/    /' | tee /tmp/.onboard-register.out
+  body=${body//__GD__/$GIT_DELIVERY}
+  body=${body//__GREMOTE__/$GIT_REMOTE}
+  body=${body//__GBASE__/$GIT_BASE_REF}
+  printf '%s' "$body" | remote_ps | noise | sed 's/^/    /' | tee /tmp/.onboard-register.raw | LC_ALL=C tr -d '\r' > /tmp/.onboard-register.out
   grep -q 'GITDELIVERY=True' /tmp/.onboard-register.out || bad "启动器里没有钉住 FACET_WORK_GIT_DELIVERY（机器/用户级同名变量会漏进节点进程）"
+  grep -q "GITDELIVERY_VAL=${GIT_DELIVERY}$" /tmp/.onboard-register.out || bad "启动器里 FACET_WORK_GIT_DELIVERY 的值不是期望的 ${GIT_DELIVERY}"
   grep -q 'BOOTSTRAP_EXIT=0' /tmp/.onboard-register.out || bad "bootstrap 退出码不是 0：看 C:\\temp\\bootstrap-out.txt / bootstrap-err.txt"
   return 0
 }

@@ -223,17 +223,26 @@ $ErrorActionPreference = $savedEap
 
 # 交付准备要 fetch <远端> <基线分支>；就地 git init 出来的目录没有远端，
 # 打开交付就必然 GIT_FETCH_FAILED（卡片还没跑 harness 就判死）。这里提前说清楚。
+# 同样要临时降级 ErrorActionPreference：没有远端时 git 往 stderr 写
+# "error: No such remote 'origin'"，Stop 模式下会直接把脚本杀掉（2026-12-31 实测踩到，
+# BOOTSTRAP_EXIT=1 且停在 1/5，启动器还是旧的）。
 if ($GitDelivery -eq '1') {
     $remoteName = if ($GitRemote) { $GitRemote } else { 'origin' }
-    foreach ($tp in ($gitTargets | Select-Object -Unique)) {
-        $win = $tp -replace '/', '\'
-        if (-not $gitCmdDir) { break }
-        $url = & (Join-Path $gitCmdDir 'git.exe') -C $win remote get-url $remoteName 2>&1
-        $rc = $LASTEXITCODE
-        if ($rc -ne 0 -or -not ([string]$url).Trim()) {
-            Warn ("打开了交付准备，但 " + $tp + " 没有远端 '" + $remoteName + "'：卡片会在 harness 之前 GIT_FETCH_FAILED。" +
-                " 先 git remote add " + $remoteName + " <url> 再跑节点，或改回 -GitDelivery 0。")
+    $savedEap2 = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        foreach ($tp in ($gitTargets | Select-Object -Unique)) {
+            $win = $tp -replace '/', '\'
+            if (-not $gitCmdDir) { break }
+            $url = (& (Join-Path $gitCmdDir 'git.exe') -C $win remote get-url $remoteName 2>&1) | Out-String
+            $rc = $LASTEXITCODE
+            if ($rc -ne 0 -or -not $url.Trim()) {
+                Warn ("打开了交付准备，但 " + $tp + " 没有远端 '" + $remoteName + "'：卡片会在 harness 之前 GIT_FETCH_FAILED。" +
+                    " 先 git remote add " + $remoteName + " <url> 再跑节点，或改回 -GitDelivery 0。")
+            }
         }
+    } finally {
+        $ErrorActionPreference = $savedEap2
     }
 }
 
