@@ -27,6 +27,14 @@ export const BUILTIN_DASHBOARDS = Object.freeze([
     openMode: "new-tab",
   }),
   Object.freeze({
+    id: "connector",
+    title: "连接器中枢",
+    description: "FACET Connector Ability 自有看板：连接链路、账号、Pack 绑定台账、运行脉冲与 Provider 目录",
+    href: "/connector",
+    kind: "static",
+    openMode: "new-tab",
+  }),
+  Object.freeze({
     id: "artifacts",
     title: "产出物看板",
     description: "人可读成果：架构图、规范、报告、证据包与交互页面；版本化评审、发布门禁与来源证据",

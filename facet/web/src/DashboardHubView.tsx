@@ -49,6 +49,7 @@ interface DashboardPayload {
 
 function builtinTextKey(id: string, field: "Title" | "Desc"): string | null {
   if (id === "observability") return `facetFleets.board.hubObservability${field}`;
+  if (id === "connector") return `facetFleets.board.hubConnector${field}`;
   if (id === "tide-human-board") return `facetFleets.board.hubTide${field}`;
   return null;
 }

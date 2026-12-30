@@ -2630,6 +2630,8 @@
       "hubObservabilityDesc": "Seat wall, runtime health, Tide closeout quality and eval metrics",
       "hubTideTitle": "Tide human board",
       "hubTideDesc": "Attention queue, multi-agent, waves, stories, activity and staffing",
+      "hubConnectorTitle": "Connector hub",
+      "hubConnectorDesc": "Connection ability, accounts, pack bindings, recent runs and the provider catalog",
       "hubReadError": "Could not read the dashboard catalog: {{reason}}",
       "hubPacksUnavailable": "Pack boards unavailable right now: {{reason}}",
       "hubPackBoardCount": "{{count}} dashboards",

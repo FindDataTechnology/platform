@@ -98,6 +98,7 @@ import { registerAgentMonitoringRoutes } from "./agent-monitoring.js";
 import { registerDomainOpsRoutes } from "../server/routes/domain-ops.js";
 import { registerRuntimeRoutes } from "./runtime-status.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
+import { registerConnectorDashboardRoutes } from "./connector-dashboard-routes.js";
 import { registerWorkbenchRoutes } from "./workbench-routes.js";
 import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerGoalRoutes } from "./goal-routes.js";
@@ -799,6 +800,9 @@ app.get("/api/connector/ability", (_req, res) => {
     res.status(500).json({ ok: false, error: err?.code || "connector_ability_unavailable", message: String(err?.message || err) });
   }
 });
+// Connector Ability board (FACET-native view): local ability/account/ledger
+// snapshot + tenant-scoped runtime overview (connections, runs, catalog).
+registerConnectorDashboardRoutes(app, { resolveUser });
 
 // Versioned object documents live read face (`/api/object-documents`):
 // templates + instances + mode document plans are read per request so a new
@@ -1336,6 +1340,16 @@ app.get(["/artifacts", "/artifacts/", "/artifacts.html"], (_req, res) => {
   res.sendFile(distFile, (err) => {
     if (err && !res.headersSent) {
       res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "web", "public", "artifacts.html"));
+    }
+  });
+});
+// 连接器中枢：FACET Connector Ability 的自有看板，与 /api/connector/dashboard、
+// /api/connector/tenant-overview 同源（只读投影，不代理上游控制台）。
+app.get(["/connector", "/connector/", "/connector.html"], (_req, res) => {
+  const distFile = path.join(WEB_DIST, "connector.html");
+  res.sendFile(distFile, (err) => {
+    if (err && !res.headersSent) {
+      res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "web", "public", "connector.html"));
     }
   });
 });

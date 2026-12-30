@@ -1,0 +1,2002 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>连接器中枢 — FACET Connector Ability</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #060b11;
+    --panel: #0b1520;
+    --panel-2: #0f1b28;
+    --card: #101e2c;
+    --line: #1a2d3f;
+    --line-strong: #29465e;
+    --text: #e8f1f8;
+    --muted: #869bb0;
+    --faint: #668097;
+    --cyan: #3dd9e6;
+    --cyan-soft: rgba(61, 217, 230, 0.12);
+    --lime: #a7e05a;
+    --amber: #f2c14e;
+    --red: #ff7b7b;
+    --violet: #b49cff;
+    --pink: #ff8fc7;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { background: var(--bg); }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text);
+    background:
+      radial-gradient(1100px 560px at 10% -12%, rgba(61, 217, 230, 0.13), transparent 62%),
+      radial-gradient(900px 500px at 96% -4%, rgba(180, 156, 255, 0.11), transparent 56%),
+      var(--bg);
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background-image: radial-gradient(rgba(120, 170, 200, 0.11) 1px, transparent 1px);
+    background-size: 22px 22px;
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), transparent 72%);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), transparent 72%);
+  }
+  a { color: var(--cyan); }
+  button, input { font: inherit; }
+  button:focus-visible, a:focus-visible, input:focus-visible, .provider-card:focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: 2px;
+  }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  .mono { font-family: var(--mono); font-size: 12px; letter-spacing: 0; }
+  .muted { color: var(--muted); }
+  .faint { color: var(--faint); }
+
+  /* ── Top bar ── */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 12px 24px;
+    background: rgba(6, 11, 17, 0.84);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(26, 45, 63, 0.85);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .logo-mark {
+    width: 38px; height: 38px; border-radius: 12px; flex: none; position: relative;
+    background: linear-gradient(140deg, rgba(61, 217, 230, 0.22), rgba(180, 156, 255, 0.16));
+    border: 1px solid rgba(61, 217, 230, 0.45);
+    box-shadow: 0 0 26px rgba(61, 217, 230, 0.14);
+  }
+  .logo-mark::before {
+    content: ""; position: absolute; left: 9px; top: 10px; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 11px 9px 0 var(--lime), 0 13px 0 var(--violet);
+  }
+  .logo-mark::after {
+    content: ""; position: absolute; inset: 8px; border: 1px dashed rgba(61, 217, 230, 0.35); border-radius: 50%;
+  }
+  .brand h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.15; }
+  .brand .subtitle { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .meta-chip {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
+    padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: rgba(11, 21, 32, 0.7);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .meta-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border: 1px solid var(--line-strong); background: rgba(14, 27, 40, 0.82); color: var(--text);
+    text-decoration: none; font-size: 12px; font-weight: 600; padding: 7px 12px; border-radius: 9px;
+    cursor: pointer; white-space: nowrap; transition: border-color 0.15s, background 0.15s, color 0.15s;
+  }
+  .btn:hover { border-color: var(--cyan); color: #fff; background: rgba(61, 217, 230, 0.08); }
+  .btn[disabled] { opacity: 0.55; cursor: default; }
+  .btn.primary {
+    background: linear-gradient(135deg, rgba(61, 217, 230, 0.92), rgba(118, 160, 255, 0.88));
+    border-color: transparent; color: #04141c;
+  }
+  .btn.primary:hover { background: linear-gradient(135deg, #67e5ee, #94b9ff); color: #04141c; }
+  .btn.tiny { padding: 4px 9px; font-size: 12px; font-weight: 500; }
+
+  /* ── Layout ── */
+  main { position: relative; z-index: 1; max-width: 1440px; margin: 0 auto; padding: 20px 24px 44px; }
+  #content { display: grid; gap: 16px; }
+  .panel {
+    position: relative; min-width: 0; background: linear-gradient(180deg, rgba(15, 27, 40, 0.92), rgba(11, 21, 32, 0.92));
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.16);
+  }
+  .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .eyebrow { margin: 0 0 3px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; color: rgba(61, 217, 230, 0.8); text-transform: uppercase; }
+  h2 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: 0.01em; }
+  h3 { margin: 0; font-size: 14px; font-weight: 600; }
+  .panel-head p.sub { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+  .summary-chip, .mono-chip {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted);
+    padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: rgba(8, 16, 25, 0.65);
+    white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .mono-chip { font-family: var(--mono); color: var(--cyan); border-color: rgba(61, 217, 230, 0.3); }
+  .footnote { margin: 10px 0 0; font-size: 12px; color: var(--faint); }
+  .caption { font-size: 12px; color: var(--faint); }
+
+  /* ── Hero / mesh ── */
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(320px, 1fr); gap: 16px; align-items: stretch; }
+  .state-badge {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 9px;
+    border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); background: rgba(8, 16, 25, 0.7);
+    white-space: nowrap;
+  }
+  .state-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+  .state-badge.ok { color: #d9f7bd; border-color: rgba(167, 224, 90, 0.38); }
+  .state-badge.ok::before { background: var(--lime); box-shadow: 0 0 10px rgba(167, 224, 90, 0.65); }
+  .state-badge.warn { color: #ffe7a8; border-color: rgba(242, 193, 78, 0.4); }
+  .state-badge.warn::before { background: var(--amber); }
+  .state-badge.bad { color: #ffc4c4; border-color: rgba(255, 123, 123, 0.4); }
+  .state-badge.bad::before { background: var(--red); }
+  .state-badge.loading::before { background: var(--cyan); animation: pulse-dot 1.4s ease-in-out infinite; }
+  @keyframes pulse-dot { 0%, 100% { opacity: 0.35; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1); } }
+
+  .mesh { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  .mesh-node {
+    position: relative; min-width: 0; background: rgba(9, 18, 28, 0.86); border: 1px solid var(--line);
+    border-radius: 13px; padding: 11px 11px 10px; min-height: 134px; display: flex; flex-direction: column; gap: 5px;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .mesh-node:hover { border-color: var(--line-strong); transform: translateY(-1px); }
+  .mesh-node::after {
+    content: ""; position: absolute; top: 24px; left: 100%; width: 10px; height: 2px; z-index: 2;
+    background: linear-gradient(90deg, rgba(61, 217, 230, 0.5), rgba(61, 217, 230, 0.12));
+  }
+  .mesh-node:last-child::after { display: none; }
+  .node-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .node-index { font-family: var(--mono); font-size: 12px; color: var(--faint); }
+  .node-dot { width: 9px; height: 9px; border-radius: 50%; background: #455a6c; flex: none; }
+  .mesh-node[data-state="ok"] .node-dot { background: var(--lime); box-shadow: 0 0 12px rgba(167, 224, 90, 0.55); }
+  .mesh-node[data-state="warn"] .node-dot { background: var(--amber); box-shadow: 0 0 10px rgba(242, 193, 78, 0.45); }
+  .mesh-node[data-state="unknown"] .node-dot { background: var(--violet); }
+  .mesh-node[data-state="bad"] .node-dot { background: var(--red); }
+  .node-label { font-size: 12px; color: var(--muted); letter-spacing: 0.02em; }
+  .node-value { font-size: 15px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+  .node-note { margin-top: auto; font-size: 12px; color: var(--faint); line-height: 1.4; overflow-wrap: anywhere; }
+  .mesh-node[data-state="unknown"] .node-value { color: var(--violet); }
+
+  .dna-body { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .ring {
+    --pct: 0;
+    width: 132px; height: 132px; border-radius: 50%; flex: none; position: relative;
+    background: conic-gradient(var(--cyan) calc(var(--pct) * 1%), rgba(41, 70, 94, 0.55) 0);
+    display: grid; place-items: center;
+    box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.4);
+  }
+  .ring::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 1px dashed rgba(61, 217, 230, 0.18); }
+  .ring-inner {
+    width: 104px; height: 104px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 22%, #132536, #0a141f);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;
+  }
+  .ring-inner strong { font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .ring-inner span { font-size: 12px; color: var(--muted); }
+  .ring.unknown { background: conic-gradient(rgba(102, 128, 151, 0.28) 100%, transparent 0); }
+  .ring.unknown .ring-inner strong { color: var(--muted); }
+  .ring.small { width: 102px; height: 102px; }
+  .ring.small::after { inset: -4px; }
+  .ring.small .ring-inner { width: 80px; height: 80px; }
+  .ring.small .ring-inner strong { font-size: 20px; }
+  .dna-facts { flex: 1; min-width: 190px; }
+  .fact-grid { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 5px 9px; margin: 0; font-size: 12px; align-items: baseline; }
+  .fact-grid dt { color: var(--faint); }
+  .fact-grid dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+  .fact-grid dd .mono { color: #bfe9ef; }
+  .capability-wrap { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(26, 45, 63, 0.75); }
+  .capability-label { font-size: 12px; color: var(--faint); margin: 0 0 6px; }
+  .capability-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cap-chip { font-family: var(--mono); font-size: 12px; color: #b9edf2; background: var(--cyan-soft); border: 1px solid rgba(61, 217, 230, 0.22); border-radius: 6px; padding: 2px 7px; }
+  .cap-chip.violet { color: #d7cbff; background: rgba(180, 156, 255, 0.1); border-color: rgba(180, 156, 255, 0.25); }
+
+  /* ── KPI strip ── */
+  .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 10px; }
+  .kpi { position: relative; overflow: hidden; background: rgba(10, 19, 29, 0.88); border: 1px solid var(--line); border-radius: 13px; padding: 11px 13px 10px; min-height: 94px; display: flex; flex-direction: column; gap: 4px; }
+  .kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cyan); opacity: 0.75; }
+  .kpi.good::before { background: var(--lime); }
+  .kpi.warn::before { background: var(--amber); }
+  .kpi.bad::before { background: var(--red); }
+  .kpi.unknown::before { background: var(--violet); opacity: 0.55; }
+  .kpi-label { font-size: 12px; color: var(--muted); }
+  .kpi-value { font-size: 25px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .kpi-value .unit { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 3px; }
+  .kpi-note { margin-top: auto; font-size: 12px; color: var(--faint); line-height: 1.35; overflow-wrap: anywhere; }
+  .kpi.unknown .kpi-value { color: var(--muted); }
+
+  /* ── Accounts ── */
+  .accounts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .subpanel { min-width: 0; background: rgba(7, 15, 24, 0.72); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .subpanel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 9px; }
+  .row-stack { display: grid; gap: 8px; }
+  .account-row {
+    display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 10px;
+    background: rgba(16, 30, 44, 0.68); border: 1px solid var(--line); border-radius: 11px;
+  }
+  .account-row.is-active { border-color: rgba(61, 217, 230, 0.46); box-shadow: inset 0 0 0 1px rgba(61, 217, 230, 0.08); }
+  .avatar {
+    width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center;
+    font-weight: 700; font-size: 13px; color: #06151d; letter-spacing: 0.02em;
+    background: linear-gradient(135deg, hsl(var(--hue, 188) 68% 58%), hsl(calc(var(--hue, 188) + 38) 62% 42%));
+  }
+  .account-main { flex: 1; min-width: 0; }
+  .account-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+  .account-sub { margin-top: 3px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .account-time { margin-top: 5px; font-size: 12px; color: var(--faint); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; line-height: 1.45;
+    padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted);
+    background: rgba(8, 16, 25, 0.68); white-space: nowrap;
+  }
+  .badge.good { color: #d9f7bd; border-color: rgba(167, 224, 90, 0.34); }
+  .badge.warn { color: #ffe7a8; border-color: rgba(242, 193, 78, 0.36); }
+  .badge.bad { color: #ffc4c4; border-color: rgba(255, 123, 123, 0.36); }
+  .badge.info { color: #adf0f5; border-color: rgba(61, 217, 230, 0.32); }
+  .badge.violet { color: #d7cbff; border-color: rgba(180, 156, 255, 0.34); }
+
+  /* ── State boxes / empty ── */
+  .state-box {
+    display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; padding: 14px;
+    background: rgba(9, 18, 28, 0.78); border: 1px dashed var(--line-strong); border-radius: 12px;
+  }
+  .state-icon {
+    width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center;
+    font-family: var(--mono); font-size: 16px; color: var(--violet); background: rgba(180, 156, 255, 0.1);
+    border: 1px solid rgba(180, 156, 255, 0.25);
+  }
+  .state-box.warn .state-icon { color: var(--amber); background: rgba(242, 193, 78, 0.08); border-color: rgba(242, 193, 78, 0.25); }
+  .state-box.error .state-icon { color: var(--red); background: rgba(255, 123, 123, 0.08); border-color: rgba(255, 123, 123, 0.25); }
+  .state-text { flex: 1; min-width: 200px; }
+  .state-text strong { display: block; font-size: 13px; font-weight: 650; }
+  .state-text p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+  .state-text .state-code { color: var(--faint); font-family: var(--mono); }
+  .state-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; align-self: center; }
+  .empty-box { padding: 18px 14px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; background: rgba(8, 16, 25, 0.45); }
+  .empty-box strong { display: block; font-size: 13px; font-weight: 600; }
+  .empty-box p { margin: 5px auto 0; max-width: 560px; font-size: 12px; color: var(--muted); }
+  .empty-box .state-actions { justify-content: center; margin-top: 10px; }
+
+  /* ── Bindings ── */
+  .bindings-top { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; align-items: center; }
+  .binding-rate { display: flex; align-items: baseline; gap: 7px; }
+  .binding-rate strong { font-size: 25px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .binding-rate span { font-size: 12px; color: var(--muted); }
+  .stack-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: #0b1724; border: 1px solid var(--line); }
+  .stack-bar span { min-width: 3px; height: 100%; }
+  .stack-empty { flex: 1; background: rgba(41, 70, 94, 0.45); }
+  .status-satisfied { background: var(--lime); }
+  .status-missing { background: var(--amber); }
+  .status-stale { background: var(--red); }
+  .status-unmapped { background: var(--violet); }
+  .status-undetermined { background: var(--cyan); }
+  .status-unwired { background: #7896b0; }
+  .status-deprecated { background: #3f5468; }
+  .status-other { background: #88a0b5; }
+  .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .filter-chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; font-size: 12px; color: var(--muted);
+    background: rgba(8, 16, 25, 0.65); border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, color 0.15s;
+  }
+  .filter-chip:hover { border-color: var(--line-strong); color: var(--text); }
+  .filter-chip[aria-pressed="true"] { border-color: rgba(61, 217, 230, 0.55); color: #d9f8fb; background: rgba(61, 217, 230, 0.1); }
+  .filter-chip b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+  .filter-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .bindings-table-wrap { margin-top: 12px; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 11px; background: rgba(7, 15, 24, 0.5); }
+  .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .data-table th {
+    text-align: left; font-weight: 500; color: var(--muted); white-space: nowrap;
+    padding: 8px 10px; border-bottom: 1px solid var(--line); background: rgba(10, 20, 31, 0.9);
+  }
+  .data-table td { padding: 9px 10px; border-bottom: 1px solid rgba(26, 45, 63, 0.62); vertical-align: top; }
+  .data-table tbody tr:last-child td { border-bottom: 0; }
+  .data-table tbody tr:hover td { background: rgba(61, 217, 230, 0.035); }
+  .data-table th.num, .data-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cell-stack { display: grid; gap: 3px; min-width: 0; }
+  .cell-title { font-weight: 600; overflow-wrap: anywhere; }
+  .cell-sub { font-size: 12px; color: var(--faint); overflow-wrap: anywhere; }
+  .op-list { display: flex; flex-wrap: wrap; gap: 4px; }
+  .role-map { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .role-map > span:first-child { font-size: 12px; color: var(--faint); }
+  .role-map .badge { font-family: var(--mono); }
+
+  /* ── Runs ── */
+  .runs-top { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; margin-bottom: 14px; }
+  .run-card { min-width: 0; background: rgba(7, 15, 24, 0.72); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .run-summary { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .run-mini-stats { flex: 1; min-width: 120px; display: grid; gap: 5px; }
+  .mini-stat { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12px; }
+  .mini-stat span { color: var(--muted); }
+  .mini-stat strong { font-size: 13px; font-variant-numeric: tabular-nums; }
+  .run-sample { margin-top: 10px; font-size: 12px; color: var(--faint); }
+  .service-rows { display: grid; gap: 8px; margin-top: 9px; }
+  .service-row { display: grid; grid-template-columns: minmax(90px, 140px) minmax(0, 1fr) 32px; gap: 9px; align-items: center; font-size: 12px; }
+  .service-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cfe3f0; }
+  .service-track { height: 8px; border-radius: 999px; background: #0c1a28; overflow: hidden; border: 1px solid rgba(26, 45, 63, 0.75); }
+  .service-fill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), #7aa8ff); }
+  .service-count { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .run-table-wrap { max-height: 390px; overflow: auto; }
+  .run-table-wrap .data-table th { position: sticky; top: 0; z-index: 1; }
+  .cell-ellipsis { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .error-note { color: #ffb5b5; }
+  .error-note .cell-sub { color: #d79696; }
+  .ok-text { color: #cef2ac; }
+  .fail-text { color: #ffb0b0; }
+
+  /* ── Catalog ── */
+  .catalog-layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .spectrum { position: sticky; top: 86px; background: rgba(7, 15, 24, 0.75); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .spectrum h3 { margin: 0; font-size: 13px; }
+  .spectrum .caption { display: block; margin: 3px 0 9px; }
+  .spectrum-list { display: grid; gap: 5px; }
+  .spectrum-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; width: 100%; text-align: left;
+    border: 1px solid transparent; background: transparent; color: var(--text); border-radius: 8px; padding: 5px 6px; cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .spectrum-row:hover { background: rgba(61, 217, 230, 0.06); border-color: rgba(61, 217, 230, 0.18); }
+  .spectrum-row[aria-pressed="true"] { background: rgba(61, 217, 230, 0.1); border-color: rgba(61, 217, 230, 0.42); }
+  .spectrum-label { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spectrum-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .spectrum-track { grid-column: 1 / -1; height: 5px; border-radius: 999px; background: #0c1a28; overflow: hidden; }
+  .spectrum-fill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, rgba(61, 217, 230, 0.8), rgba(180, 156, 255, 0.7)); }
+  .catalog-main { min-width: 0; }
+  .catalog-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .search-box { flex: 1 1 240px; min-width: 180px; }
+  .search-box input {
+    width: 100%; background: rgba(7, 15, 24, 0.85); color: var(--text); border: 1px solid var(--line-strong);
+    border-radius: 9px; padding: 8px 11px; font-size: 13px;
+  }
+  .search-box input::placeholder { color: var(--faint); }
+  .catalog-controls .filter-chips { margin-top: 0; }
+  .results-info { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+  .provider-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(218px, 1fr)); gap: 10px; margin-top: 10px; }
+  .provider-card {
+    display: flex; flex-direction: column; align-items: stretch; gap: 7px; text-align: left; min-width: 0; min-height: 158px;
+    padding: 11px; border-radius: 12px; border: 1px solid var(--line); color: var(--text); cursor: pointer;
+    background: linear-gradient(160deg, rgba(16, 31, 46, 0.92), rgba(9, 18, 28, 0.9));
+    transition: border-color 0.15s, transform 0.15s, background 0.15s; appearance: none;
+  }
+  .provider-card:hover { border-color: rgba(61, 217, 230, 0.45); transform: translateY(-1px); background: linear-gradient(160deg, rgba(19, 37, 54, 0.95), rgba(10, 20, 31, 0.94)); }
+  .provider-head { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .provider-mono { width: 34px; height: 34px; font-size: 12px; border-radius: 9px; }
+  .provider-titles { min-width: 0; }
+  .provider-name { font-size: 13px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .provider-service { font-family: var(--mono); font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .provider-scenario { font-size: 12px; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 34px; }
+  .provider-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; }
+  .tag { font-size: 12px; line-height: 1.45; color: var(--muted); background: rgba(8, 16, 25, 0.7); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag.auth { color: #b9edf2; border-color: rgba(61, 217, 230, 0.22); background: rgba(61, 217, 230, 0.08); }
+  .catalog-more { display: flex; justify-content: center; margin-top: 12px; }
+  .provider-results-empty { grid-column: 1 / -1; }
+
+  /* ── Dialog ── */
+  dialog#providerDialog {
+    width: min(580px, 92vw); max-height: 86vh; padding: 0; border: 1px solid var(--line-strong); border-radius: 16px;
+    background: #0c1722; color: var(--text); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  }
+  dialog#providerDialog::backdrop { background: rgba(2, 6, 10, 0.72); backdrop-filter: blur(3px); }
+  .dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  .dialog-head .provider-head { align-items: center; }
+  .dialog-head .provider-mono { width: 42px; height: 42px; font-size: 14px; border-radius: 11px; }
+  .dialog-title { margin: 0; font-size: 17px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+  .dialog-close { border: 1px solid var(--line-strong); background: rgba(14, 27, 40, 0.82); color: var(--muted); border-radius: 8px; width: 30px; height: 30px; cursor: pointer; font-size: 16px; line-height: 1; flex: none; }
+  .dialog-close:hover { color: #fff; border-color: var(--cyan); }
+  .dialog-body { padding: 14px 18px 18px; display: grid; gap: 14px; overflow-y: auto; max-height: calc(86vh - 76px); }
+  .dialog-section h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.03em; }
+  .dialog-section p { margin: 0; font-size: 13px; color: #cddbe7; overflow-wrap: anywhere; }
+  .dialog-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+  /* ── Banner / skeleton / footer ── */
+  .banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 12px; border: 1px solid rgba(255, 123, 123, 0.35); background: rgba(255, 123, 123, 0.08);
+    border-radius: 11px; color: #ffd0d0; font-size: 12px;
+  }
+  .banner .state-actions { align-self: auto; }
+  .auth-wall { padding: 46px 20px; text-align: center; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(11, 21, 32, 0.88); }
+  .auth-wall h2 { margin-bottom: 6px; }
+  .auth-wall p { margin: 0 auto 14px; max-width: 560px; color: var(--muted); font-size: 13px; }
+  .skeleton-stack { display: grid; gap: 8px; }
+  .skeleton { position: relative; overflow: hidden; background: #0f1d2b; border-radius: 9px; min-height: 14px; }
+  .skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.055), transparent); animation: shimmer 1.6s infinite; }
+  @keyframes shimmer { 100% { transform: translateX(100%); } }
+  .skeleton-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 10px; }
+  .skeleton-card { height: 92px; border-radius: 13px; }
+  .page-foot { position: relative; z-index: 1; max-width: 1440px; margin: 0 auto; padding: 0 24px 30px; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--faint); }
+  .page-foot strong { color: var(--muted); font-weight: 600; }
+  .page-foot p { margin: 0; max-width: 760px; }
+  .page-foot a { color: var(--muted); text-decoration: none; border-bottom: 1px dotted var(--line-strong); }
+  .page-foot a:hover { color: var(--cyan); }
+
+  @media (max-width: 1040px) {
+    .hero-grid, .runs-top { grid-template-columns: 1fr; }
+    .mesh { grid-template-columns: repeat(5, minmax(150px, 1fr)); overflow-x: auto; padding-bottom: 4px; }
+  }
+  @media (max-width: 900px) {
+    .accounts-grid, .catalog-layout { grid-template-columns: 1fr; }
+    .spectrum { position: static; }
+  }
+  @media (max-width: 760px) {
+    .topbar { padding: 10px 14px; }
+    main { padding: 14px 14px 34px; }
+    .page-foot { padding: 0 14px 24px; }
+    .panel { padding: 13px; border-radius: 14px; }
+    .mesh { grid-template-columns: 1fr; overflow-x: visible; }
+    .mesh-node { min-height: 0; }
+    .mesh-node::after { top: 100%; left: 26px; width: 2px; height: 10px; background: linear-gradient(180deg, rgba(61, 217, 230, 0.5), rgba(61, 217, 230, 0.12)); }
+    .bindings-top { grid-template-columns: 1fr; gap: 8px; }
+    .data-table th, .data-table td { padding: 7px 8px; }
+    .cell-ellipsis { max-width: 150px; }
+    .provider-grid { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo-mark" aria-hidden="true"></span>
+    <div>
+      <h1>连接器中枢</h1>
+      <p class="subtitle">FACET Connector Ability · 连接、绑定、授权与运行的一条真源</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="refreshMeta" class="meta-chip" role="status" aria-live="polite">等待数据</span>
+    <button id="refreshBtn" class="btn" type="button">刷新</button>
+    <a class="btn" href="/dashboards">看板中心</a>
+    <a id="consoleLink" class="btn primary" href="#" target="_blank" rel="noopener noreferrer" hidden>连接器控制台 ↗</a>
+  </div>
+</header>
+
+<main>
+  <div id="authWall" class="auth-wall" hidden>
+    <h2>需要登录后查看连接器中枢</h2>
+    <p>这个看板读取当前身份的连接器账号、Pack 绑定台账与租户运行投影。请登录后再回到这里。</p>
+    <a id="loginLink" class="btn primary" href="/auth/login">去登录</a>
+  </div>
+
+  <div id="content">
+    <div id="errorBanner" class="banner" role="alert" aria-live="polite" hidden></div>
+
+    <div class="hero-grid">
+      <section class="panel mesh-panel" aria-labelledby="meshTitle">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">LIVE TOPOLOGY</p>
+            <h2 id="meshTitle">五段连接链路</h2>
+            <p class="sub">从 Ability 契约到最近运行：一段缺失就原地标为未知，不用 0 顶替。</p>
+          </div>
+          <span id="meshStatus" class="state-badge loading">读取中</span>
+        </div>
+        <ol class="mesh" id="mesh">
+          <li class="mesh-node" data-node="ability" data-state="idle">
+            <div class="node-top"><span class="node-index">01</span><span class="node-dot"></span></div>
+            <span class="node-label">Ability 契约</span>
+            <strong class="node-value" data-field="value">—</strong>
+            <span class="node-note" data-field="note">Connector 能力体</span>
+          </li>
+          <li class="mesh-node" data-node="runtime" data-state="idle">
+            <div class="node-top"><span class="node-index">02</span><span class="node-dot"></span></div>
+            <span class="node-label">Provider 运行时</span>
+            <strong class="node-value" data-field="value">—</strong>
+            <span class="node-note" data-field="note">连接器端点</span>
+          </li>
+          <li class="mesh-node" data-node="identity" data-state="idle">
+            <div class="node-top"><span class="node-index">03</span><span class="node-dot"></span></div>
+            <span class="node-label">身份与账号</span>
+            <strong class="node-value" data-field="value">—</strong>
+            <span class="node-note" data-field="note">活动连接账号</span>
+          </li>
+          <li class="mesh-node" data-node="bindings" data-state="idle">
+            <div class="node-top"><span class="node-index">04</span><span class="node-dot"></span></div>
+            <span class="node-label">Pack 绑定</span>
+            <strong class="node-value" data-field="value">—</strong>
+            <span class="node-note" data-field="note">已满足 / 总绑定</span>
+          </li>
+          <li class="mesh-node" data-node="runs" data-state="idle">
+            <div class="node-top"><span class="node-index">05</span><span class="node-dot"></span></div>
+            <span class="node-label">运行脉冲</span>
+            <strong class="node-value" data-field="value">—</strong>
+            <span class="node-note" data-field="note">最近运行成功率</span>
+          </li>
+        </ol>
+        <p class="footnote">链路编号即排障顺序：契约 → 运行时 → 账号 → 绑定 → 运行。每段的原始状态来自只读投影，不包含任何令牌或凭据正文。</p>
+      </section>
+
+      <section class="panel dna-panel" aria-labelledby="dnaTitle">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">ABILITY DNA</p>
+            <h2 id="dnaTitle">连接器能力体</h2>
+          </div>
+          <span id="abilityVersionBadge" class="mono-chip">v—</span>
+        </div>
+        <div class="dna-body">
+          <div class="ring unknown" id="bindingRing">
+            <div class="ring-inner"><strong id="ringValue">—</strong><span>绑定满足率</span></div>
+          </div>
+          <div class="dna-facts" id="dnaFacts">
+            <div class="skeleton-stack" aria-hidden="true">
+              <div class="skeleton" style="height:14px"></div>
+              <div class="skeleton" style="height:14px;width:84%"></div>
+              <div class="skeleton" style="height:14px;width:68%"></div>
+              <div class="skeleton" style="height:14px;width:76%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="capability-wrap">
+          <p class="capability-label">Provider 能力面</p>
+          <div class="capability-list" id="capabilityList">
+            <span class="skeleton" style="height:22px;width:82px;border-radius:6px"></span>
+            <span class="skeleton" style="height:22px;width:66px;border-radius:6px"></span>
+            <span class="skeleton" style="height:22px;width:94px;border-radius:6px"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section id="kpiStrip" class="kpi-strip" aria-label="关键指标">
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+    </section>
+
+    <section class="panel" id="accountsSection" aria-labelledby="accountsTitle">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">IDENTITY &amp; ACCOUNTS</p>
+          <h2 id="accountsTitle">连接者档案</h2>
+          <p class="sub">左边是 FACET 为当前身份保存的连接账号，右边是连接器租户内的 SaaS 连接；两边都只看到状态，不看到令牌。</p>
+        </div>
+        <span id="accountsSummary" class="summary-chip">—</span>
+      </div>
+      <div class="accounts-grid">
+        <div class="subpanel">
+          <div class="subpanel-head">
+            <h3>FACET 连接账号</h3>
+            <span class="caption">按身份保存 · 令牌不出服务端</span>
+          </div>
+          <div id="localAccounts">
+            <div class="skeleton-stack" aria-hidden="true">
+              <div class="skeleton" style="height:62px"></div>
+              <div class="skeleton" style="height:62px"></div>
+            </div>
+          </div>
+        </div>
+        <div class="subpanel">
+          <div class="subpanel-head">
+            <h3>租户 SaaS 连接</h3>
+            <span class="caption" id="tenantConnCaption">租户运行时实时投影</span>
+          </div>
+          <div id="tenantConnections">
+            <div class="skeleton-stack" aria-hidden="true">
+              <div class="skeleton" style="height:62px"></div>
+              <div class="skeleton" style="height:62px"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="bindingsSection" aria-labelledby="bindingsTitle">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">PACK LEDGER</p>
+          <h2 id="bindingsTitle">Pack 绑定台账</h2>
+          <p class="sub">Pack 声明「这个工作流需要什么外部系统与能力」，FACET 为当前身份记下每条绑定的满足、缺失或失效。</p>
+        </div>
+        <span id="bindingsSummary" class="summary-chip">—</span>
+      </div>
+      <div id="bindingsBody">
+        <div class="skeleton-stack" aria-hidden="true">
+          <div class="skeleton" style="height:16px;width:42%"></div>
+          <div class="skeleton" style="height:56px"></div>
+          <div class="skeleton" style="height:104px"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="runsSection" aria-labelledby="runsTitle">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">RUN PULSE</p>
+          <h2 id="runsTitle">运行脉冲</h2>
+          <p class="sub">最近 50 次连接器运行（租户范围）：成功率、服务热度与诊断；样本之外不做推断。</p>
+        </div>
+        <span id="runsCaption" class="summary-chip">—</span>
+      </div>
+      <div id="runsBody">
+        <div class="skeleton-stack" aria-hidden="true">
+          <div class="skeleton" style="height:92px"></div>
+          <div class="skeleton" style="height:128px"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="catalogSection" aria-labelledby="catalogTitle">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">PROVIDER CATALOG</p>
+          <h2 id="catalogTitle">能力目录</h2>
+          <p class="sub">连接器运行时目录的只读切片：按分类光谱、认证方式与关键词检索；点开任一 Provider 查看元数据。</p>
+        </div>
+        <span id="catalogSummary" class="summary-chip">—</span>
+      </div>
+      <div id="catalogBody">
+        <div class="skeleton-stack" aria-hidden="true">
+          <div class="skeleton" style="height:16px;width:30%"></div>
+          <div class="skeleton" style="height:40px"></div>
+          <div class="skeleton" style="height:176px"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="page-foot">
+  <p><strong>数据口径</strong>　本页是 FACET Connector Ability 的自有看板，不代理上游 OpenConnector 控制台。所有响应均为后端投影：不含令牌、PAT、账号凭据正文，也不含运行的输入 / 输出正文；未知与 0 严格区分。</p>
+  <p id="footMeta">FACET connector board</p>
+</footer>
+
+<dialog id="providerDialog" aria-labelledby="dialogTitle">
+  <div class="dialog-head">
+    <div id="dialogHeadMain"></div>
+    <button class="dialog-close" id="dialogClose" type="button" aria-label="关闭 Provider 详情">×</button>
+  </div>
+  <div class="dialog-body" id="dialogBody"></div>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+  const BINDING_STATUS = {
+    satisfied: { label: "已满足", color: "var(--lime)" },
+    missing: { label: "待连接", color: "var(--amber)" },
+    stale: { label: "凭据失效", color: "var(--red)" },
+    unmapped: { label: "待选系统", color: "var(--violet)" },
+    undetermined: { label: "无法判定", color: "var(--cyan)" },
+    unwired: { label: "暂不支持", color: "#7896b0" },
+    deprecated: { label: "已废弃", color: "#3f5468" },
+    other: { label: "其他", color: "#88a0b5" },
+  };
+  const AUTH_LABELS = {
+    oauth2: "OAuth 2.0",
+    oauth: "OAuth",
+    api_key: "API Key",
+    custom_credential: "自定义凭据",
+    no_auth: "免认证",
+    marketplace: "市场授权",
+  };
+  const CALLER_LABELS = {
+    web: "控制台",
+    mcp: "MCP",
+    api: "API",
+    agent: "智能体",
+    schedule: "定时",
+    cli: "CLI",
+  };
+  const UNKNOWN_COPY = {
+    no_credential: {
+      title: "还没有可用的连接凭据",
+      desc: "FACET 尚未为当前身份找到活动的连接器凭据。先在连接器控制台完成账号连接，再回到这里刷新。",
+    },
+    connector_not_configured: {
+      title: "连接器运行时尚未配置",
+      desc: "mcp.json 里没有 connector 行，因此看板还读不到租户投影。配置运行时后刷新即可。",
+    },
+    unauthorized: {
+      title: "连接凭据已失效",
+      desc: "连接器拒绝了当前凭据（401）。请在连接器控制台重新连接账号后刷新；本地 Ability 与绑定台账仍可正常读取。",
+    },
+    unavailable: {
+      title: "租户接口暂不可达",
+      desc: "连接器运行时未在超时内响应。本地 Ability 与绑定台账不受影响，稍后重试即可。",
+    },
+    unsupported: {
+      title: "连接器尚未提供该投影",
+      desc: "当前连接器运行时版本不支持这个只读接口，升级运行时后刷新。",
+    },
+    unexpected_response: {
+      title: "租户接口返回了未预期的结构",
+      desc: "连接器版本可能与本看板不一致，升级运行时后刷新。",
+    },
+  };
+
+  const state = {
+    local: null,
+    localError: null,
+    remote: null,
+    remoteError: null,
+    authRequired: false,
+    loginUrl: "/auth/login",
+    loading: true,
+    refreshedAt: null,
+    bindingFilter: "all",
+    providerQuery: "",
+    providerAuth: "all",
+    providerCategory: "all",
+    providerLimit: 48,
+  };
+
+  // ── DOM helpers ───────────────────────────────────────────────────────────
+  function el(tag, opts = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(opts || {})) {
+      if (value === null || value === undefined || value === false) continue;
+      if (key === "class") node.className = value;
+      else if (key === "text") node.textContent = String(value);
+      else if (key === "style") {
+        for (const [prop, val] of Object.entries(value)) node.style.setProperty(prop, String(val));
+      } else if (key === "dataset") {
+        for (const [prop, val] of Object.entries(value)) node.dataset[prop] = String(val);
+      } else if (key.startsWith("on") && typeof value === "function") {
+        node.addEventListener(key.slice(2).toLowerCase(), value);
+      } else if (value === true) {
+        node.setAttribute(key, "");
+      } else {
+        node.setAttribute(key, String(value));
+      }
+    }
+    for (const child of children.flat()) {
+      if (child === null || child === undefined || child === false) continue;
+      node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+    }
+    return node;
+  }
+
+  function clear(node) { if (node) node.replaceChildren(); }
+
+  function skeleton(lines = 2, height = 58) {
+    const stack = el("div", { class: "skeleton-stack", "aria-hidden": "true" });
+    for (let i = 0; i < lines; i += 1) {
+      stack.append(el("div", { class: "skeleton", style: { height: `${height}px` } }));
+    }
+    return stack;
+  }
+
+  function safeUrl(value) {
+    if (typeof value !== "string" || !value.trim()) return null;
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function externalLink(href, label, cls = "btn") {
+    if (typeof href === "string" && href.startsWith("/") && !href.startsWith("//")) {
+      return el("a", { class: cls, href, text: label });
+    }
+    const url = safeUrl(href);
+    if (!url) return null;
+    return el("a", { class: cls, href: url, target: "_blank", rel: "noopener noreferrer", text: `${label} ↗` });
+  }
+
+  function hostOf(url) {
+    const safe = safeUrl(url);
+    if (!safe) return typeof url === "string" && url ? url : "未配置";
+    try { return new URL(safe).host; } catch { return safe; }
+  }
+
+  function consoleUrl() {
+    const me = safeUrl(state.local?.connector?.meUrl);
+    if (me) return me;
+    const origin = safeUrl(state.local?.connector?.origin || state.remote?.connectorUrl);
+    if (!origin) return null;
+    return `${origin.replace(/\/+$/, "")}/me`;
+  }
+
+  function consoleButton(label = "前往连接器控制台", cls = "btn tiny primary") {
+    const url = consoleUrl();
+    if (!url) return null;
+    return el("a", { class: cls, href: url, target: "_blank", rel: "noopener noreferrer", text: `${label} ↗` });
+  }
+
+  // ── Formatting ────────────────────────────────────────────────────────────
+  function fmtClock(value) {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  }
+  function fmtTime(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+  function fmtDateTime(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+  function fmtRelative(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    const seconds = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
+    if (seconds < 45) return "刚刚";
+    const minutes = Math.round(seconds / 60);
+    if (minutes < 60) return `${minutes} 分钟前`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} 小时前`;
+    const days = Math.round(hours / 24);
+    if (days < 30) return `${days} 天前`;
+    return fmtTime(value);
+  }
+  function fmtDuration(ms) {
+    if (ms === null || ms === undefined || !Number.isFinite(Number(ms))) return "—";
+    const value = Number(ms);
+    if (value < 1000) return `${Math.max(0, Math.round(value))}ms`;
+    if (value < 60000) return `${(value / 1000).toFixed(value < 10000 ? 1 : 0)}s`;
+    return `${Math.floor(value / 60000)}m ${Math.round((value % 60000) / 1000)}s`;
+  }
+  function pct(rate) {
+    if (rate === null || rate === undefined || !Number.isFinite(Number(rate))) return "—";
+    return `${Math.round(Number(rate) * 100)}%`;
+  }
+  function authLabel(type) { return AUTH_LABELS[type] || type || "未声明"; }
+  function statusInfo(status) { return BINDING_STATUS[status] || BINDING_STATUS.other; }
+
+  function hueOf(value) {
+    let hash = 0;
+    const text = String(value || "");
+    for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) % 360;
+    return hash;
+  }
+  function monogram(value) {
+    const cleaned = String(value || "").replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, "");
+    return (cleaned.slice(0, cleaned.charCodeAt(0) > 255 ? 1 : 2) || "?").toUpperCase();
+  }
+  function avatar(name, cls = "") {
+    const hue = hueOf(name);
+    return el("span", {
+      class: `avatar ${cls}`.trim(),
+      style: { "--hue": String(hue) },
+      "aria-hidden": "true",
+      text: monogram(name),
+    });
+  }
+
+  // ── Unknown / empty boxes ─────────────────────────────────────────────────
+  function stateBox({ code = "unknown", title = null, desc = null, tone = "", onRetry = null, actions = [] } = {}) {
+    const copy = UNKNOWN_COPY[code] || { title: "租户状态未知", desc: "无法从连接器读取实时租户状态；本地 Ability 与绑定台账仍然可用。" };
+    const actionWrap = el("div", { class: "state-actions" });
+    const top = [];
+    for (const action of actions) if (action) top.push(action);
+    const consoleBtn = consoleButton();
+    if (consoleBtn) top.push(consoleBtn);
+    if (onRetry) top.push(el("button", { class: "btn tiny", type: "button", text: "重试", onClick: onRetry }));
+    actionWrap.append(...top);
+    const box = el("div", { class: `state-box ${tone}`.trim() },
+      el("div", { class: "state-icon", "aria-hidden": "true", text: "?" }),
+      el("div", { class: "state-text" },
+        el("strong", { text: title || copy.title }),
+        el("p", { text: desc || copy.desc }),
+        el("p", { class: "state-code", text: `原因码：${code || "unknown"}` }),
+      ),
+    );
+    if (top.length) box.append(actionWrap);
+    return box;
+  }
+
+  function emptyBox({ title, desc = "", actions = [] } = {}) {
+    const box = el("div", { class: "empty-box" },
+      el("strong", { text: title }),
+      desc ? el("p", { text: desc }) : null,
+    );
+    const usable = actions.filter(Boolean);
+    if (usable.length) box.append(el("div", { class: "state-actions" }, ...usable));
+    return box;
+  }
+
+  // ── Loading ───────────────────────────────────────────────────────────────
+  async function fetchJson(url) {
+    const res = await fetch(url, {
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { accept: "application/json" },
+    });
+    if (res.status === 401) {
+      let loginUrl = "/auth/login";
+      try {
+        const body = await res.json();
+        if (typeof body?.loginUrl === "string" && body.loginUrl) loginUrl = body.loginUrl;
+      } catch { /* keep default */ }
+      const err = new Error("auth_required");
+      err.authRequired = true;
+      err.loginUrl = loginUrl;
+      throw err;
+    }
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const body = await res.json();
+        if (typeof body?.error === "string" && body.error) detail = body.error;
+      } catch { /* keep status */ }
+      const err = new Error(detail);
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  }
+
+  async function loadLocal() {
+    try {
+      const payload = await fetchJson("/api/connector/dashboard");
+      if (!payload?.ok) throw new Error(payload?.error || "bad_payload");
+      state.local = payload;
+      state.localError = null;
+    } catch (err) {
+      if (err.authRequired) {
+        state.authRequired = true;
+        state.loginUrl = err.loginUrl || "/auth/login";
+      }
+      state.localError = err.message || "network";
+    }
+    renderAll();
+  }
+
+  async function loadRemote() {
+    try {
+      const payload = await fetchJson("/api/connector/tenant-overview");
+      if (!payload?.ok) throw new Error(payload?.error || "bad_payload");
+      state.remote = payload;
+      state.remoteError = null;
+    } catch (err) {
+      if (err.authRequired) {
+        state.authRequired = true;
+        state.loginUrl = err.loginUrl || "/auth/login";
+      }
+      state.remoteError = err.message || "network";
+    }
+    renderAll();
+  }
+
+  async function loadAll() {
+    if (state.loading && state.refreshedAt) return;
+    state.loading = true;
+    state.localError = null;
+    state.remoteError = null;
+    updateRefreshState();
+    await Promise.allSettled([loadLocal(), loadRemote()]);
+    state.loading = false;
+    state.refreshedAt = new Date();
+    updateRefreshState();
+    renderAll();
+  }
+
+  function updateRefreshState() {
+    const btn = $("#refreshBtn");
+    const meta = $("#refreshMeta");
+    const localSettled = Boolean(state.local || state.localError || state.authRequired);
+    const remoteSettled = Boolean(state.remote || state.remoteError || state.authRequired);
+    const settled = localSettled && remoteSettled;
+    btn.disabled = state.loading;
+    btn.textContent = state.loading ? "刷新中…" : "刷新";
+    if (state.authRequired) meta.textContent = "需要登录";
+    else if (state.loading && !settled) meta.textContent = "正在同步…";
+    else if (state.loading) meta.textContent = "正在同步…";
+    else if (state.refreshedAt) meta.textContent = `更新于 ${fmtClock(state.refreshedAt)}`;
+    else meta.textContent = "等待数据";
+    meta.title = state.refreshedAt && !state.loading ? `最近刷新：${fmtDateTime(state.refreshedAt)}` : "";
+  }
+
+  // ── Render root ───────────────────────────────────────────────────────────
+  function renderAll() {
+    updateRefreshState();
+    const consoleLink = $("#consoleLink");
+    const url = consoleUrl();
+    if (url) {
+      consoleLink.hidden = false;
+      consoleLink.href = url;
+    } else {
+      consoleLink.hidden = true;
+    }
+    if (state.authRequired) {
+      $("#authWall").hidden = false;
+      $("#content").hidden = true;
+      $("#loginLink").href = typeof state.loginUrl === "string" && state.loginUrl.startsWith("/") && !state.loginUrl.startsWith("//")
+        ? state.loginUrl
+        : safeUrl(state.loginUrl) || "/auth/login";
+      return;
+    }
+    $("#authWall").hidden = true;
+    $("#content").hidden = false;
+    renderErrorBanner();
+    renderMesh();
+    renderDna();
+    renderKpis();
+    renderAccounts();
+    renderBindings();
+    renderRuns();
+    renderCatalog();
+  }
+
+  function renderErrorBanner() {
+    const banner = $("#errorBanner");
+    const messages = [];
+    if (state.localError) messages.push(`本地看板接口读取失败：${state.localError}`);
+    if (state.remoteError) messages.push(`租户投影请求失败：${state.remoteError}`);
+    if (!messages.length) {
+      banner.hidden = true;
+      banner.replaceChildren();
+      return;
+    }
+    banner.hidden = false;
+    banner.replaceChildren(
+      el("span", { text: `${messages.join("；")}。已有数据保持展示，不影响已读取部分。` }),
+      el("div", { class: "state-actions" },
+        el("button", { class: "btn tiny", type: "button", text: "重试全部", onClick: () => loadAll() }),
+      ),
+    );
+  }
+
+  // ── Mesh ──────────────────────────────────────────────────────────────────
+  function setMeshNode(name, { state: nodeState, value, note, title = "" }) {
+    const node = $(`.mesh-node[data-node="${name}"]`);
+    if (!node) return;
+    node.dataset.state = nodeState || "idle";
+    const valueEl = $('[data-field="value"]', node);
+    const noteEl = $('[data-field="note"]', node);
+    valueEl.textContent = value ?? "—";
+    noteEl.textContent = note ?? "";
+    valueEl.title = title || String(value ?? "");
+    noteEl.title = String(note ?? "");
+  }
+
+  function renderMesh() {
+    const badge = $("#meshStatus");
+    if (!state.local && !state.localError) {
+      badge.className = "state-badge loading";
+      badge.textContent = "读取中";
+      return;
+    }
+    const local = state.local;
+    const remote = state.remote;
+    const ability = local?.ability;
+    const connector = local?.connector;
+
+    if (!ability) {
+      setMeshNode("ability", { state: "bad", value: "不可用", note: state.localError ? `读取失败：${state.localError}` : "缺少 Ability 描述符" });
+    } else {
+      setMeshNode("ability", {
+        state: "ok",
+        value: `connector ${ability.version || ""}`.trim(),
+        note: `Provider：${ability.selectedProvider || "—"}`,
+        title: `${ability.abilityId || "connector"} v${ability.version || "?"} · 契约 ${ability.providerContract || "—"}`,
+      });
+    }
+
+    if (!local) {
+      setMeshNode("runtime", { state: "unknown", value: "—", note: "本地接口未返回" });
+    } else if (!connector?.configured || !connector?.origin) {
+      setMeshNode("runtime", { state: "warn", value: "未配置", note: "mcp.json 缺少 connector 行" });
+    } else {
+      setMeshNode("runtime", {
+        state: "ok",
+        value: hostOf(connector.origin),
+        note: connector.mcpEndpoint ? `MCP ${hostOf(connector.origin)}/mcp` : "已配置连接器 origin",
+        title: connector.mcpEndpoint || connector.origin,
+      });
+    }
+
+    const accounts = local?.accounts || [];
+    const activeSlot = local?.activeAccountSlot || null;
+    if (!local) {
+      setMeshNode("identity", { state: "unknown", value: "—", note: "本地接口未返回" });
+    } else if (!local.store?.ready) {
+      setMeshNode("identity", { state: "unknown", value: "未知", note: "凭据存储不可用" });
+    } else if (!accounts.length) {
+      setMeshNode("identity", { state: "idle", value: "未连接", note: "还没有连接器账号" });
+    } else {
+      const active = accounts.find((account) => account.slot === activeSlot);
+      const healthy = !!active?.connected && !active?.stale;
+      setMeshNode("identity", {
+        state: healthy ? "ok" : "warn",
+        value: activeSlot || `${accounts.length} 个账号`,
+        note: `${accounts.length} 个账号${healthy ? " · 活动可用" : active?.stale ? " · 活动账号已失效" : " · 无可用活动账号"}`,
+        title: accounts.map((account) => `${account.slot}${account.active ? "（活动）" : ""}${account.stale ? "（失效）" : ""}`).join("、"),
+      });
+    }
+
+    const summary = local?.bindingSummary;
+    if (!local) {
+      setMeshNode("bindings", { state: "unknown", value: "—", note: "本地接口未返回" });
+    } else if (!local.store?.ready) {
+      setMeshNode("bindings", { state: "unknown", value: "未知", note: "绑定台账存储不可用" });
+    } else if (!summary || summary.activeTotal === 0) {
+      setMeshNode("bindings", { state: "idle", value: "0 / 0", note: "暂无 Pack 绑定" });
+    } else {
+      const tone = summary.needsAction > 0 ? "warn" : "ok";
+      setMeshNode("bindings", {
+        state: tone,
+        value: `${summary.satisfied} / ${summary.activeTotal}`,
+        note: `${summary.needsAction} 项待处理 · ${summary.packs.length} 个 Pack`,
+        title: `满足 ${summary.satisfied}，待处理 ${summary.needsAction}，可选未满足 ${summary.optionalUnmet}`,
+      });
+    }
+
+    const runs = remote?.runs;
+    if (!remote) {
+      setMeshNode("runs", { state: "unknown", value: "—", note: state.remoteError ? "租户投影读取失败" : "租户投影读取中" });
+    } else if (runs?.state !== "ok") {
+      setMeshNode("runs", { state: "unknown", value: "未知", note: `原因：${runs?.code || "unavailable"}` });
+    } else if (!runs.summary || runs.summary.sampleSize === 0) {
+      setMeshNode("runs", { state: "idle", value: "0 次", note: "最近还没有运行记录" });
+    } else {
+      const s = runs.summary;
+      setMeshNode("runs", {
+        state: s.failed > 0 ? "warn" : "ok",
+        value: pct(s.successRate),
+        note: `最近 ${s.sampleSize} 次 · 平均 ${fmtDuration(s.avgDurationMs)}`,
+        title: `成功 ${s.ok} · 失败 ${s.failed} · 样本为最近 ${s.sampleSize} 次运行`,
+      });
+    }
+
+    let badgeTone = "ok";
+    let badgeText = "链路在线";
+    if (state.localError || state.remoteError) {
+      badgeTone = "bad";
+      badgeText = state.localError && state.remoteError ? "读取失败" : state.localError ? "本地接口失败" : "租户投影失败";
+    } else if (!state.local || !state.remote) {
+      badgeTone = "loading";
+      badgeText = state.loading ? "读取中" : "部分未知";
+    } else if (remote.state !== "ok" || !local?.store?.ready) {
+      badgeTone = "warn";
+      badgeText = remote.state === "partial" ? "部分未知" : "链路有未知段";
+    }
+    badge.className = `state-badge ${badgeTone}`;
+    badge.textContent = badgeText;
+  }
+
+  // ── Ability DNA ───────────────────────────────────────────────────────────
+  function renderDna() {
+    const version = $("#abilityVersionBadge");
+    const ring = $("#bindingRing");
+    const ringValue = $("#ringValue");
+    const facts = $("#dnaFacts");
+    const caps = $("#capabilityList");
+    if (!state.local && !state.localError) return;
+    const local = state.local;
+    const ability = local?.ability;
+    const connector = local?.connector;
+    version.textContent = ability?.version ? `v${ability.version}` : "v—";
+
+    const rate = local?.bindingSummary?.satisfactionRate;
+    if (rate === null || rate === undefined) {
+      ring.classList.add("unknown");
+      ring.style.setProperty("--pct", "0");
+      ringValue.textContent = "—";
+    } else {
+      ring.classList.remove("unknown");
+      ring.style.setProperty("--pct", String(Math.round(rate * 100)));
+      ringValue.textContent = pct(rate);
+    }
+
+    clear(facts);
+    if (!ability) {
+      facts.append(stateBox({
+        code: "ability_unavailable",
+        title: "Ability 描述符不可用",
+        desc: state.localError ? `读取失败：${state.localError}` : "无法读取 connector ability 描述符。",
+        tone: "error",
+        actions: [el("button", { class: "btn tiny", type: "button", text: "重试", onClick: () => loadAll() })],
+      }));
+      clear(caps);
+      return;
+    }
+
+    const dl = el("dl", { class: "fact-grid" });
+    const fact = (label, valueNode) => {
+      dl.append(el("dt", { text: label }));
+      const dd = el("dd");
+      if (valueNode instanceof Node) dd.append(valueNode);
+      else dd.textContent = valueNode ?? "—";
+      dl.append(dd);
+    };
+    fact("Ability", el("span", { class: "mono", text: ability.abilityId || "connector" }));
+    fact("版本", el("span", { class: "mono", text: `${ability.version || "—"} · ${ability.providerContract || "—"}` }));
+    fact("Provider", ability.selectedProvider || "—");
+    fact("配置", el("span", { class: `badge ${connector?.configured ? "good" : "warn"}`, text: connector?.configured ? "已配置" : "未配置" }));
+    fact("Origin", connector?.origin ? hostOf(connector.origin) : "—");
+    fact("MCP 入口", el("span", { class: "mono", text: connector?.mcpEndpoint ? `/mcp @ ${hostOf(connector.mcpEndpoint)}` : "—" }));
+    fact("活动账号", local?.activeAccountSlot || (local?.store?.ready ? "未连接" : "未知"));
+    const mappings = local?.roleMappings || [];
+    fact("角色映射", mappings.length ? el("span", { class: "mono", text: mappings.map((m) => `${m.role}→${m.provider}`).join(" · ") }) : "暂无");
+    facts.append(dl);
+
+    clear(caps);
+    const status = ability.status || {};
+    const capabilityList = Array.isArray(status.capabilities) ? status.capabilities : [];
+    if (!capabilityList.length) {
+      caps.append(el("span", { class: "caption", text: "Provider 未声明能力面" }));
+    } else {
+      for (const cap of capabilityList) {
+        caps.append(el("span", { class: "cap-chip", text: cap }));
+      }
+    }
+  }
+
+  // ── KPIs ──────────────────────────────────────────────────────────────────
+  function renderKpis() {
+    const strip = $("#kpiStrip");
+    if (!state.local && !state.localError && !state.remote) return;
+    const local = state.local;
+    const remote = state.remote;
+    const summary = local?.bindingSummary;
+    const accounts = local?.accounts || [];
+    const connectedAccounts = accounts.filter((a) => a.connected && !a.stale).length;
+    const staleAccounts = accounts.filter((a) => a.stale).length;
+    const runs = remote?.runs;
+    const runSummary = runs?.state === "ok" ? runs.summary : null;
+    const providers = remote?.providers;
+
+    const cards = [];
+    const add = (label, value, unit, note, tone = "") => cards.push({ label, value, unit, note, tone });
+
+    if (providers?.state === "ok") {
+      add("目录 Provider", String(providers.total ?? providers.rows.length), "个", `${providers.rows.length} 条可检索记录`, "");
+    } else {
+      add("目录 Provider", "—", "", remote ? `未知：${providers?.code || "unavailable"}` : "租户投影读取中", "unknown");
+    }
+
+    if (!local) {
+      add("连接账号", "—", "", localError ? `读取失败：${state.localError}` : "读取中", "unknown");
+      add("绑定满足率", "—", "", "读取中", "unknown");
+      add("待处理绑定", "—", "", "读取中", "unknown");
+    } else if (!local.store?.ready) {
+      add("连接账号", "—", "", "凭据存储不可用", "unknown");
+      add("绑定满足率", "—", "", "台账存储不可用", "unknown");
+      add("待处理绑定", "—", "", "台账存储不可用", "unknown");
+    } else {
+      add("连接账号", String(accounts.length), "个", `${connectedAccounts} 个已连通${staleAccounts ? ` · ${staleAccounts} 个已失效` : ""}`, accounts.length === 0 ? "" : connectedAccounts > 0 ? "good" : "warn");
+      add("绑定满足率", pct(summary?.satisfactionRate), "", summary?.activeTotal ? `${summary.satisfied} 已满足 / ${summary.activeTotal} 项` : "暂无有效绑定", summary?.activeTotal ? summary.satisfactionRate === 1 ? "good" : "warn" : "");
+      add("待处理绑定", String(summary?.needsAction ?? 0), "项", summary?.optionalUnmet ? `另有 ${summary.optionalUnmet} 项可选未满足` : "必选绑定缺口", summary?.needsAction > 0 ? "warn" : summary?.activeTotal > 0 ? "good" : "");
+    }
+
+    if (runSummary) {
+      add("最近运行成功率", pct(runSummary.successRate), "", runSummary.sampleSize ? `样本：最近 ${runSummary.sampleSize} 次` : "暂无运行记录", runSummary.sampleSize === 0 ? "" : runSummary.failed > 0 ? "warn" : "good");
+      add("平均耗时", fmtDuration(runSummary.avgDurationMs), "", runSummary.sampleSize ? `${runSummary.ok} 成功 · ${runSummary.failed} 失败` : "暂无运行记录", "");
+    } else if (remote && runs && runs.state !== "ok") {
+      add("最近运行成功率", "—", "", `未知：${runs.code || "unavailable"}`, "unknown");
+      add("平均耗时", "—", "", `未知：${runs.code || "unavailable"}`, "unknown");
+    } else {
+      const note = state.remoteError ? "租户投影读取失败" : "读取中";
+      add("最近运行成功率", "—", "", note, "unknown");
+      add("平均耗时", "—", "", note, "unknown");
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const card of cards) {
+      const valueNode = el("div", { class: "kpi-value" },
+        card.value,
+        card.unit ? el("span", { class: "unit", text: card.unit }) : null,
+      );
+      fragment.append(el("div", { class: `kpi ${card.tone}`.trim() },
+        el("div", { class: "kpi-label", text: card.label }),
+        valueNode,
+        el("div", { class: "kpi-note", text: card.note }),
+      ));
+    }
+    strip.replaceChildren(fragment);
+  }
+
+  // ── Accounts ──────────────────────────────────────────────────────────────
+  function renderAccounts() {
+    const localBox = $("#localAccounts");
+    const tenantBox = $("#tenantConnections");
+    const summaryChip = $("#accountsSummary");
+    const caption = $("#tenantConnCaption");
+
+    // Local accounts
+    clear(localBox);
+    if (!state.local && !state.localError) {
+      localBox.append(skeleton(2, 62));
+    } else if (!state.local) {
+      localBox.append(stateBox({
+        code: "dashboard_unavailable",
+        title: "本地账号接口不可用",
+        desc: `读取失败：${state.localError}`,
+        tone: "error",
+        actions: [el("button", { class: "btn tiny", type: "button", text: "重试", onClick: () => loadAll() })],
+      }));
+    } else if (!state.local.store?.ready) {
+      localBox.append(stateBox({
+        code: "db_unavailable",
+        title: "凭据存储暂不可用",
+        desc: "后端数据库未就绪，因此读不到连接账号；Ability 描述与运行时状态不受影响。",
+        tone: "warn",
+      }));
+    } else if (!state.local.accounts.length) {
+      localBox.append(emptyBox({
+        title: "还没有连接账号",
+        desc: "在连接器控制台连接第一个 SaaS，或粘贴一个连接器 PAT；令牌只在服务端保存，不会出现在这个看板里。",
+        actions: [consoleButton("去连接第一个 SaaS")],
+      }));
+    } else {
+      const rows = state.local.accounts.map((account) => {
+        const friendly = account.slot === "chat:explore"
+          ? "内置自由探索"
+          : account.slot === "default"
+            ? "default · 默认账号"
+            : account.slot;
+        const sub = account.slot === "chat:explore"
+          ? "chat:explore · 自动镜像活动账号"
+          : account.slot === "default"
+            ? "default · 传统默认槽位"
+            : account.slot;
+        const badges = [];
+        if (account.active) badges.push(el("span", { class: "badge info", text: "活动账号" }));
+        if (account.connected) badges.push(el("span", { class: "badge good", text: "已连通" }));
+        else if (account.stale) badges.push(el("span", { class: "badge bad", text: "已失效" }));
+        else badges.push(el("span", { class: "badge", text: "未激活" }));
+        return el("article", { class: `account-row ${account.active ? "is-active" : ""}`.trim() },
+          avatar(account.slot || "slot"),
+          el("div", { class: "account-main" },
+            el("div", { class: "account-title" }, friendly, ...badges),
+            el("div", { class: "account-sub", text: sub }),
+            el("div", { class: "account-time", text: `更新于 ${fmtTime(account.updatedAt)} · 令牌不出服务端` }),
+          ),
+        );
+      });
+      localBox.append(el("div", { class: "row-stack" }, ...rows));
+    }
+
+    // Tenant connections
+    clear(tenantBox);
+    if (!state.remote && !state.remoteError) {
+      tenantBox.append(skeleton(2, 62));
+      caption.textContent = "租户运行时实时投影";
+    } else if (!state.remote) {
+      tenantBox.append(stateBox({
+        code: "unavailable",
+        title: "租户投影请求失败",
+        desc: `请求失败：${state.remoteError}。本地 Ability 与绑定台账仍可读取。`,
+        tone: "error",
+        onRetry: () => loadAll(),
+      }));
+      caption.textContent = "读取失败";
+    } else if (state.remote.connections.state !== "ok") {
+      tenantBox.append(stateBox({
+        code: state.remote.connections.code || state.remote.code || "unknown",
+        tone: "warn",
+      }));
+      caption.textContent = "未知（不伪造 0）";
+    } else if (!state.remote.connections.rows.length) {
+      tenantBox.append(emptyBox({
+        title: "这个租户还没有 SaaS 连接",
+        desc: "在连接器控制台完成 OAuth 或凭据连接后，这里会列出已连接的服务。",
+        actions: [consoleButton("打开连接器控制台")],
+      }));
+      caption.textContent = "实时投影 · 0 个连接";
+    } else {
+      const rows = state.remote.connections.rows.map((conn) => {
+        const badges = [];
+        if (conn.configured) badges.push(el("span", { class: "badge good", text: "已配置" }));
+        else badges.push(el("span", { class: "badge warn", text: "未启用" }));
+        if (conn.authType) badges.push(el("span", { class: "badge", text: authLabel(conn.authType) }));
+        if (conn.isDefault) badges.push(el("span", { class: "badge info", text: "默认" }));
+        if (conn.virtual) badges.push(el("span", { class: "badge violet", text: "虚拟连接" }));
+        const title = conn.displayName || conn.service;
+        return el("article", { class: `account-row ${conn.isDefault ? "is-active" : ""}`.trim() },
+          avatar(conn.service, "provider-mono"),
+          el("div", { class: "account-main" },
+            el("div", { class: "account-title" }, title, ...badges),
+            el("div", { class: "account-sub", text: `${conn.service}${conn.connectionName ? ` · ${conn.connectionName}` : ""}` }),
+          ),
+        );
+      });
+      tenantBox.append(el("div", { class: "row-stack" }, ...rows));
+      caption.textContent = `实时投影 · ${state.remote.connections.rows.length} 个连接`;
+    }
+
+    if (state.local?.store?.ready) {
+      const accounts = state.local.accounts || [];
+      const active = state.local.activeAccountSlot || "无活动账号";
+      summaryChip.textContent = `${accounts.length} 个账号 · ${active}`;
+    } else if (state.localError) {
+      summaryChip.textContent = "读取失败";
+    } else {
+      summaryChip.textContent = "—";
+    }
+  }
+
+  // ── Bindings ──────────────────────────────────────────────────────────────
+  function renderBindings() {
+    const body = $("#bindingsBody");
+    const chip = $("#bindingsSummary");
+    if (!state.local && !state.localError) return;
+    clear(body);
+
+    if (!state.local) {
+      chip.textContent = "读取失败";
+      body.append(stateBox({
+        code: "dashboard_unavailable",
+        title: "绑定台账暂不可读",
+        desc: `读取失败：${state.localError}`,
+        tone: "error",
+        actions: [el("button", { class: "btn tiny", type: "button", text: "重试", onClick: () => loadAll() })],
+      }));
+      return;
+    }
+    if (!state.local.store?.ready) {
+      chip.textContent = "存储不可用";
+      body.append(stateBox({
+        code: "db_unavailable",
+        title: "绑定台账存储暂不可用",
+        desc: "后端数据库未就绪，因此暂时读不到 Pack 绑定台账。",
+        tone: "warn",
+      }));
+      return;
+    }
+
+    const rows = state.local.bindings || [];
+    const summary = state.local.bindingSummary || { total: 0, activeTotal: 0, satisfied: 0, needsAction: 0, optionalUnmet: 0, satisfactionRate: null, byStatus: {}, packs: [] };
+    chip.textContent = summary.activeTotal > 0
+      ? `共 ${summary.activeTotal} 项 · 满足 ${summary.satisfied} · 待处理 ${summary.needsAction}`
+      : "暂无绑定";
+
+    if (!rows.length) {
+      body.append(emptyBox({
+        title: "还没有 Pack 声明连接器绑定",
+        desc: "当已安装的 Pack 在其 manifest 里声明 connector_bindings 后，FACET 会为当前身份在此建账。可以先到看板中心查看已安装 Pack，或在连接器控制台确认账号已连接。",
+        actions: [externalLink("/dashboards", "去看板中心", "btn tiny")],
+      }));
+      return;
+    }
+
+    // Summary bar
+    const top = el("div", { class: "bindings-top" });
+    const rate = el("div", { class: "binding-rate" },
+      el("strong", { text: summary.activeTotal > 0 ? `${summary.satisfied}/${summary.activeTotal}` : "0/0" }),
+      el("span", { text: "已满足" }),
+    );
+    const bar = el("div", { class: "stack-bar", role: "img", "aria-label": `绑定状态分布：满足 ${summary.satisfied}，待处理 ${summary.needsAction}` });
+    const activeStatuses = Object.entries(summary.byStatus || {}).filter(([status, count]) => count > 0 && status !== "deprecated");
+    if (!activeStatuses.length) {
+      bar.append(el("span", { class: "stack-empty" }));
+    } else {
+      for (const [status, count] of activeStatuses) {
+        const info = statusInfo(status);
+        bar.append(el("span", { class: `status-${status}`, style: { "flex-grow": String(count) }, title: `${info.label}：${count}` }));
+      }
+    }
+    top.append(rate, bar);
+    body.append(top);
+
+    // Filter chips
+    const chips = el("div", { class: "filter-chips", role: "group", "aria-label": "按绑定状态筛选" });
+    const addChip = (status, label, count, color) => {
+      const active = state.bindingFilter === status;
+      const btn = el("button", { class: "filter-chip", type: "button", "aria-pressed": active ? "true" : "false" },
+        color ? el("span", { class: "filter-dot", style: { background: color } }) : null,
+        el("span", { text: label }),
+        el("b", { text: String(count) }),
+      );
+      btn.addEventListener("click", () => {
+        state.bindingFilter = status;
+        renderBindings();
+      });
+      chips.append(btn);
+    };
+    addChip("all", "全部", rows.length, null);
+    for (const [status, count] of Object.entries(summary.byStatus || {})) {
+      if (count <= 0) continue;
+      addChip(status, statusInfo(status).label, count, statusInfo(status).color);
+    }
+    body.append(chips);
+
+    const visibleRows = state.bindingFilter === "all" ? rows : rows.filter((row) => row.status === state.bindingFilter);
+    if (!visibleRows.length) {
+      body.append(el("div", { style: { "margin-top": "12px" } }, emptyBox({
+        title: "当前筛选下没有绑定",
+        desc: "换一个状态，或清除筛选查看全部绑定。",
+        actions: [el("button", { class: "btn tiny", type: "button", text: "清除筛选", onClick: () => { state.bindingFilter = "all"; renderBindings(); } })],
+      })));
+    } else {
+      const roleMap = new Map((state.local.roleMappings || []).map((row) => [row.role, row.provider]));
+      const tbody = el("tbody");
+      for (const row of visibleRows) {
+        const info = statusInfo(row.status);
+        const packCell = el("div", { class: "cell-stack" },
+          el("span", { class: "cell-title", text: row.packId || "—" }),
+          row.packVersion ? el("span", { class: "cell-sub mono", text: `v${row.packVersion}` }) : null,
+        );
+        const bindingCell = el("div", { class: "cell-stack" },
+          el("span", { class: "cell-title mono", text: row.bindingKey || "—" }),
+          row.optional ? el("span", { class: "cell-sub", text: "可选绑定" }) : null,
+        );
+        const systemCell = el("div", { class: "cell-stack" });
+        if (row.role) {
+          systemCell.append(el("div", { class: "account-title" },
+            el("span", { class: "badge violet", text: "角色" }),
+            el("span", { class: "mono", text: row.role }),
+          ));
+          const mapped = roleMap.get(row.role);
+          systemCell.append(el("span", { class: "cell-sub", text: mapped ? `→ ${mapped}` : "尚未选择系统" }));
+        } else {
+          systemCell.append(el("span", { class: "cell-title", text: row.provider || "—" }));
+        }
+        const opsCell = row.operations.length
+          ? el("div", { class: "op-list" }, ...row.operations.map((op) => el("span", { class: "tag auth", text: op })))
+          : el("span", { class: "faint", text: "—" });
+        const statusCell = el("span", { class: `badge ${row.status === "satisfied" ? "good" : row.status === "stale" ? "bad" : row.status === "deprecated" ? "" : "warn"}` },
+          el("span", { class: "filter-dot", style: { background: info.color } }),
+          info.label,
+        );
+        const timeCell = el("div", { class: "cell-stack" },
+          el("span", { text: row.grantedAt ? fmtDateTime(row.grantedAt) : "尚未授权" }),
+          row.updatedAt && row.updatedAt !== row.grantedAt ? el("span", { class: "cell-sub", text: `更新 ${fmtTime(row.updatedAt)}` }) : null,
+        );
+        tbody.append(el("tr", {},
+          el("td", {}, packCell),
+          el("td", {}, bindingCell),
+          el("td", {}, systemCell),
+          el("td", {}, opsCell),
+          el("td", {}, statusCell),
+          el("td", {}, timeCell),
+        ));
+      }
+      const table = el("table", { class: "data-table" },
+        el("thead", {}, el("tr", {},
+          ...["Pack", "绑定", "系统 / 角色", "所需能力", "状态", "授权时间"].map((label) => el("th", { scope: "col", text: label })),
+        )),
+        tbody,
+      );
+      body.append(el("div", { class: "table-wrap bindings-table-wrap" }, table));
+    }
+
+    const mappings = state.local.roleMappings || [];
+    if (mappings.length) {
+      const wrap = el("div", { class: "role-map" }, el("span", { text: "角色映射" }));
+      for (const mapping of mappings) {
+        wrap.append(el("span", { class: "badge violet", text: `${mapping.role} → ${mapping.provider}` }));
+      }
+      body.append(wrap);
+    }
+  }
+
+  // ── Runs ──────────────────────────────────────────────────────────────────
+  function renderRuns() {
+    const body = $("#runsBody");
+    const chip = $("#runsCaption");
+    if (!state.remote && !state.remoteError) return;
+    clear(body);
+
+    if (!state.remote) {
+      chip.textContent = "读取失败";
+      body.append(stateBox({
+        code: "unavailable",
+        title: "运行投影请求失败",
+        desc: `请求失败：${state.remoteError}。本地 Ability 与绑定台账仍可读取。`,
+        tone: "error",
+        onRetry: () => loadAll(),
+      }));
+      return;
+    }
+    const runs = state.remote.runs;
+    if (runs.state !== "ok") {
+      chip.textContent = "未知（不伪造 0）";
+      body.append(stateBox({ code: runs.code || state.remote.code || "unavailable", tone: "warn" }));
+      return;
+    }
+    if (!runs.rows.length) {
+      chip.textContent = "0 次运行";
+      body.append(emptyBox({
+        title: "最近还没有运行记录",
+        desc: "当 Agent 或 Pack 通过连接器执行动作后，这里会出现运行脉冲。可以先在连接器控制台试运行一个动作。",
+        actions: [consoleButton("打开连接器控制台")],
+      }));
+      return;
+    }
+
+    const summary = runs.summary || { sampleSize: runs.rows.length, ok: 0, failed: 0, successRate: null, avgDurationMs: null, latestAt: null };
+    chip.textContent = `最近 ${summary.sampleSize} 次 · 成功率 ${pct(summary.successRate)}`;
+
+    const top = el("div", { class: "runs-top" });
+    // Summary card
+    const ring = el("div", { class: "ring small" + (summary.successRate === null ? " unknown" : ""), style: { "--pct": String(Math.round((summary.successRate || 0) * 100)) } },
+      el("div", { class: "ring-inner" },
+        el("strong", { text: summary.successRate === null ? "—" : pct(summary.successRate) }),
+        el("span", { text: "成功率" }),
+      ),
+    );
+    const miniStats = el("div", { class: "run-mini-stats" },
+      el("div", { class: "mini-stat" }, el("span", { text: "成功" }), el("strong", { class: "ok-text", text: String(summary.ok) })),
+      el("div", { class: "mini-stat" }, el("span", { text: "失败" }), el("strong", { class: summary.failed > 0 ? "fail-text" : "", text: String(summary.failed) })),
+      el("div", { class: "mini-stat" }, el("span", { text: "平均耗时" }), el("strong", { text: fmtDuration(summary.avgDurationMs) })),
+    );
+    const summaryCard = el("div", { class: "run-card" },
+      el("div", { class: "run-summary" }, ring, miniStats),
+      el("div", { class: "run-sample", text: `样本：最近 ${summary.sampleSize} 次运行${summary.latestAt ? ` · 最近一次 ${fmtRelative(summary.latestAt)}` : ""}` }),
+    );
+
+    // Service heat
+    const counts = new Map();
+    for (const run of runs.rows) {
+      const key = run.service || "未知服务";
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    const services = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const maxCount = services.length ? services[0][1] : 1;
+    const serviceRows = services.map(([service, count]) => el("div", { class: "service-row" },
+      el("span", { class: "service-name", text: service, title: service }),
+      el("span", { class: "service-track" }, el("span", { class: "service-fill", style: { width: `${Math.max(4, Math.round((count / maxCount) * 100))}%` } })),
+      el("span", { class: "service-count", text: String(count) }),
+    ));
+    const serviceCard = el("div", { class: "run-card" },
+      el("h3", { text: "服务热度" }),
+      el("span", { class: "caption", text: "按最近运行次数统计（同一批样本）" }),
+      el("div", { class: "service-rows" }, serviceRows),
+    );
+    top.append(summaryCard, serviceCard);
+    body.append(top);
+
+    // Table
+    const tbody = el("tbody");
+    for (const run of runs.rows) {
+      const errorTitle = [run.errorCode, run.errorMessage].filter(Boolean).join(" · ");
+      const errorCell = run.ok
+        ? el("span", { class: "faint", text: "—" })
+        : el("div", { class: "cell-stack error-note", title: errorTitle || "运行失败" },
+            el("span", { class: "cell-title mono", text: run.errorCode || "failed" }),
+            run.errorMessage ? el("span", { class: "cell-sub", text: run.errorMessage }) : null,
+          );
+      tbody.append(el("tr", {},
+        el("td", {}, el("span", { class: "cell-ellipsis", text: fmtTime(run.startedAt), title: fmtDateTime(run.startedAt) })),
+        el("td", {}, run.service ? el("span", { class: "tag", text: run.service }) : el("span", { class: "faint", text: "—" })),
+        el("td", {}, run.actionId ? el("span", { class: "mono cell-ellipsis", text: run.actionId, title: run.actionId }) : el("span", { class: "faint", text: "—" })),
+        el("td", {}, el("div", { class: "cell-stack" },
+          el("span", { text: CALLER_LABELS[run.caller] || run.caller || "—" }),
+          run.patName ? el("span", { class: "cell-sub mono", text: run.patName }) : null,
+        )),
+        el("td", { class: "num", text: fmtDuration(run.durationMs) }),
+        el("td", {}, el("span", { class: `badge ${run.ok ? "good" : "bad"}`, text: run.ok ? "成功" : "失败" })),
+        el("td", {}, errorCell),
+      ));
+    }
+    const table = el("table", { class: "data-table" },
+      el("thead", {}, el("tr", {}, ...["时间", "服务", "动作", "触发", "耗时", "结果", "诊断"].map((label) => el("th", { scope: "col", text: label })))),
+      tbody,
+    );
+    body.append(el("div", { class: "table-wrap run-table-wrap" }, table));
+  }
+
+  // ── Catalog ───────────────────────────────────────────────────────────────
+  let catalogDataRef = null;
+
+  function filteredProviders(providers) {
+    const q = state.providerQuery.trim().toLowerCase();
+    return providers.filter((provider) => {
+      if (state.providerAuth !== "all" && !provider.authTypes.includes(state.providerAuth)) return false;
+      if (state.providerCategory !== "all" && !provider.categories.includes(state.providerCategory)) return false;
+      if (!q) return true;
+      const haystack = [provider.service, provider.displayName, provider.scenario || "", ...(provider.categories || []), ...(provider.authTypes || [])].join(" ").toLowerCase();
+      return haystack.includes(q);
+    });
+  }
+
+  function categoryCounts(providers) {
+    const map = new Map();
+    for (const provider of providers) {
+      for (const category of provider.categories || []) map.set(category, (map.get(category) || 0) + 1);
+    }
+    return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }
+  function authCounts(providers) {
+    const map = new Map();
+    for (const provider of providers) {
+      for (const type of provider.authTypes || []) map.set(type, (map.get(type) || 0) + 1);
+    }
+    return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }
+
+  function buildProviderCard(provider) {
+    const card = el("button", { class: "provider-card", type: "button", "aria-label": `查看 ${provider.displayName || provider.service} 详情` });
+    const head = el("div", { class: "provider-head" },
+      avatar(provider.service, "provider-mono"),
+      el("div", { class: "provider-titles" },
+        el("div", { class: "provider-name", text: provider.displayName || provider.service, title: provider.displayName || provider.service }),
+        el("div", { class: "provider-service", text: provider.service, title: provider.service }),
+      ),
+    );
+    const scenario = el("div", { class: "provider-scenario", text: provider.scenario || "未提供场景说明" });
+    const tags = el("div", { class: "provider-tags" });
+    for (const type of (provider.authTypes || []).slice(0, 2)) tags.append(el("span", { class: "tag auth", text: authLabel(type) }));
+    for (const category of (provider.categories || []).slice(0, 2)) tags.append(el("span", { class: "tag", text: category }));
+    if (!tags.childNodes.length) tags.append(el("span", { class: "tag", text: "未声明标签" }));
+    card.append(head, scenario, tags);
+    card.addEventListener("click", () => openProviderDialog(provider));
+    return card;
+  }
+
+  function buildCatalogLayout(providers) {
+    const body = $("#catalogBody");
+    clear(body);
+    catalogDataRef = providers;
+    const categories = categoryCounts(providers);
+    const auths = authCounts(providers);
+    const maxCount = categories.length ? categories[0][1] : 1;
+
+    const layout = el("div", { class: "catalog-layout" });
+    const spectrum = el("aside", { class: "spectrum", "aria-label": "能力光谱" });
+    spectrum.append(el("h3", { text: "能力光谱" }), el("span", { class: "caption", text: `按分类统计 · 共 ${providers.length} 个 Provider` }));
+    const spectrumList = el("div", { class: "spectrum-list" });
+
+    const allRow = el("button", { class: "spectrum-row", type: "button", "data-category": "all", "aria-pressed": state.providerCategory === "all" ? "true" : "false" },
+      el("span", { class: "spectrum-label", text: "全部类别" }),
+      el("span", { class: "spectrum-count", text: String(providers.length) }),
+      el("span", { class: "spectrum-track" }, el("span", { class: "spectrum-fill", style: { width: "100%" } })),
+    );
+    allRow.addEventListener("click", () => { state.providerCategory = "all"; state.providerLimit = 48; updateCatalogResults(); });
+    spectrumList.append(allRow);
+
+    const topCategories = categories.slice(0, 10);
+    if (state.providerCategory !== "all" && !topCategories.some(([name]) => name === state.providerCategory)) {
+      const selected = categories.find(([name]) => name === state.providerCategory);
+      if (selected) topCategories.push(selected);
+    }
+    for (const [category, count] of topCategories) {
+      const row = el("button", { class: "spectrum-row", type: "button", "data-category": category, "aria-pressed": state.providerCategory === category ? "true" : "false", title: `${category}：${count} 个 Provider` },
+        el("span", { class: "spectrum-label", text: category }),
+        el("span", { class: "spectrum-count", text: String(count) }),
+        el("span", { class: "spectrum-track" }, el("span", { class: "spectrum-fill", style: { width: `${Math.max(3, Math.round((count / maxCount) * 100))}%` } })),
+      );
+      row.addEventListener("click", () => {
+        state.providerCategory = state.providerCategory === category ? "all" : category;
+        state.providerLimit = 48;
+        updateCatalogResults();
+      });
+      spectrumList.append(row);
+    }
+    spectrum.append(spectrumList);
+    if (categories.length > 10) spectrum.append(el("p", { class: "footnote", text: `仅展示前 10 个分类，点击分类可筛选目录。` }));
+
+    const main = el("div", { class: "catalog-main" });
+    const controls = el("div", { class: "catalog-controls" });
+    const searchInput = el("input", { id: "providerSearch", type: "search", placeholder: "搜索服务、名称、场景、分类…", autocomplete: "off", "aria-label": "搜索 Provider" });
+    searchInput.value = state.providerQuery;
+    let searchTimer = null;
+    searchInput.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        state.providerQuery = searchInput.value;
+        state.providerLimit = 48;
+        updateCatalogResults();
+      }, 70);
+    });
+    controls.append(el("label", { class: "search-box" }, el("span", { class: "sr-only", text: "搜索 Provider" }), searchInput));
+
+    const authGroup = el("div", { class: "filter-chips", role: "group", "aria-label": "按认证方式筛选" });
+    const authButtons = [];
+    const addAuthButton = (type, label, count) => {
+      const button = el("button", { class: "filter-chip", type: "button", "aria-pressed": state.providerAuth === type ? "true" : "false" },
+        el("span", { text: label }), el("b", { text: String(count) }),
+      );
+      button.addEventListener("click", () => {
+        state.providerAuth = state.providerAuth === type ? "all" : type;
+        state.providerLimit = 48;
+        updateCatalogResults();
+      });
+      authButtons.push({ type, button });
+      authGroup.append(button);
+    };
+    addAuthButton("all", "全部认证", providers.length);
+    for (const [type, count] of auths) addAuthButton(type, authLabel(type), count);
+    if (state.providerAuth !== "all" && !auths.some(([type]) => type === state.providerAuth)) {
+      addAuthButton(state.providerAuth, authLabel(state.providerAuth), 0);
+    }
+    controls.append(authGroup);
+
+    const clearButton = el("button", { class: "btn tiny", type: "button", id: "clearCatalogFilters", text: "清除筛选" });
+    clearButton.addEventListener("click", () => {
+      state.providerQuery = "";
+      state.providerAuth = "all";
+      state.providerCategory = "all";
+      state.providerLimit = 48;
+      searchInput.value = "";
+      updateCatalogResults();
+    });
+    controls.append(clearButton);
+    main.append(controls);
+
+    const info = el("div", { class: "results-info", id: "catalogResultsInfo" });
+    const grid = el("div", { class: "provider-grid", id: "catalogGrid" });
+    const more = el("button", { class: "btn", type: "button", id: "moreProviders", text: "显示更多" });
+    more.addEventListener("click", () => {
+      state.providerLimit += 48;
+      updateCatalogResults();
+    });
+    main.append(info, grid, el("div", { class: "catalog-more" }, more));
+    layout.append(spectrum, main);
+    body.append(layout);
+
+    // Keep references for incremental updates without rebuilding controls.
+    main._catalog = { searchInput, authButtons, clearButton, info, grid, more };
+  }
+
+  function updateCatalogResults() {
+    const main = $(".catalog-main");
+    const refs = main?._catalog;
+    if (!refs || !catalogDataRef) return;
+    const { authButtons, clearButton, info, grid, more } = refs;
+    const providers = catalogDataRef;
+    for (const button of $$(".spectrum-row", $(".spectrum"))) {
+      button.setAttribute("aria-pressed", button.dataset.category === state.providerCategory ? "true" : "false");
+    }
+    for (const { type, button } of authButtons) {
+      button.setAttribute("aria-pressed", state.providerAuth === type ? "true" : "false");
+    }
+    const hasFilters = state.providerQuery.trim() !== "" || state.providerAuth !== "all" || state.providerCategory !== "all";
+    clearButton.hidden = !hasFilters;
+
+    const filtered = filteredProviders(providers);
+    const filterParts = [];
+    if (state.providerQuery.trim()) filterParts.push(`关键词「${state.providerQuery.trim()}」`);
+    if (state.providerCategory !== "all") filterParts.push(`分类 ${state.providerCategory}`);
+    if (state.providerAuth !== "all") filterParts.push(`认证 ${authLabel(state.providerAuth)}`);
+    const filterText = filterParts.length ? ` · 已筛选：${filterParts.join(" / ")}` : "";
+    info.textContent = `匹配 ${filtered.length} / ${providers.length} 个 Provider${filterText}`;
+
+    clear(grid);
+    if (!filtered.length) {
+      grid.append(el("div", { class: "provider-results-empty" }, emptyBox({
+        title: "没有匹配的 Provider",
+        desc: "换一个关键词、认证方式或分类，或者清除全部筛选。",
+        actions: [el("button", { class: "btn tiny", type: "button", text: "清除筛选", onClick: () => {
+          state.providerQuery = "";
+          state.providerAuth = "all";
+          state.providerCategory = "all";
+          state.providerLimit = 48;
+          refs.searchInput.value = "";
+          updateCatalogResults();
+        } })],
+      })));
+      more.hidden = true;
+      return;
+    }
+
+    const shown = filtered.slice(0, state.providerLimit);
+    for (const provider of shown) grid.append(buildProviderCard(provider));
+    more.hidden = filtered.length <= shown.length;
+    if (!more.hidden) more.textContent = `显示更多（还有 ${filtered.length - shown.length} 个）`;
+  }
+
+  function renderCatalog() {
+    const body = $("#catalogBody");
+    const chip = $("#catalogSummary");
+    if (!state.remote && !state.remoteError) return;
+    const providersPart = state.remote?.providers;
+    if (state.remote && providersPart?.state === "ok") {
+      if (catalogDataRef !== providersPart.rows) {
+        catalogDataRef = null;
+        // Reset filters that no longer exist in a refreshed catalog.
+        const categories = new Set(categoryCounts(providersPart.rows).map(([name]) => name));
+        if (state.providerCategory !== "all" && !categories.has(state.providerCategory)) state.providerCategory = "all";
+        const auths = new Set(authCounts(providersPart.rows).map(([name]) => name));
+        if (state.providerAuth !== "all" && !auths.has(state.providerAuth)) state.providerAuth = "all";
+        buildCatalogLayout(providersPart.rows);
+      }
+      chip.textContent = `${providersPart.rows.length} 个 Provider`;
+      updateCatalogResults();
+      return;
+    }
+
+    catalogDataRef = null;
+    clear(body);
+    if (!state.remote) {
+      chip.textContent = "读取失败";
+      body.append(stateBox({
+        code: "unavailable",
+        title: "Provider 目录请求失败",
+        desc: `请求失败：${state.remoteError}。本地 Ability 与绑定台账仍可读取。`,
+        tone: "error",
+        onRetry: () => loadAll(),
+      }));
+      return;
+    }
+    chip.textContent = "未知（不伪造 0）";
+    body.append(stateBox({ code: providersPart?.code || state.remote.code || "unavailable", tone: "warn" }));
+  }
+
+  // ── Provider dialog ───────────────────────────────────────────────────────
+  function openProviderDialog(provider) {
+    const dialog = $("#providerDialog");
+    const headMain = $("#dialogHeadMain");
+    const body = $("#dialogBody");
+    if (!dialog || !headMain || !body) return;
+
+    headMain.replaceChildren(el("div", { class: "provider-head" },
+      avatar(provider.service, "provider-mono"),
+      el("div", { class: "provider-titles" },
+        el("h2", { class: "dialog-title", id: "dialogTitle", text: provider.displayName || provider.service }),
+        el("div", { class: "provider-service", text: provider.service }),
+      ),
+    ));
+
+    const sections = [];
+    sections.push(el("div", { class: "dialog-section" },
+      el("h3", { text: "场景" }),
+      el("p", { text: provider.scenario || "未提供场景说明" }),
+    ));
+
+    const authChips = (provider.authTypes || []).length
+      ? el("div", { class: "dialog-chips" }, ...provider.authTypes.map((type) => el("span", { class: "tag auth", text: authLabel(type) })))
+      : el("p", { text: "未声明认证方式" });
+    sections.push(el("div", { class: "dialog-section" }, el("h3", { text: "认证方式" }), authChips));
+
+    const categoryChips = (provider.categories || []).length
+      ? el("div", { class: "dialog-chips" }, ...provider.categories.map((category) => el("span", { class: "tag", text: category })))
+      : el("p", { text: "未声明分类" });
+    sections.push(el("div", { class: "dialog-section" }, el("h3", { text: "分类" }), categoryChips));
+
+    const actions = el("div", { class: "dialog-actions" });
+    const homepage = externalLink(provider.homepageUrl, "Provider 官网", "btn tiny");
+    if (homepage) actions.append(homepage);
+    const consoleBtn = consoleButton("打开连接器控制台");
+    if (consoleBtn) actions.append(consoleBtn);
+    sections.push(actions);
+
+    body.replaceChildren(...sections);
+    if (typeof dialog.showModal === "function") {
+      if (!dialog.open) dialog.showModal();
+    } else {
+      dialog.setAttribute("open", "");
+    }
+  }
+
+  // ── Boot ──────────────────────────────────────────────────────────────────
+  $("#refreshBtn").addEventListener("click", () => {
+    if (state.loading) return;
+    void loadAll();
+  });
+  $("#dialogClose").addEventListener("click", () => $("#providerDialog").close());
+  $("#providerDialog").addEventListener("click", (event) => {
+    if (event.target === $("#providerDialog")) $("#providerDialog").close();
+  });
+  void loadAll();
+})();
+</script>
+</body>
+</html>

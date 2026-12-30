@@ -65,9 +65,9 @@ export function connectorOrigin() {
 }
 
 /**
- * Minimal read-only client over the connector's tenant routes. Only the two
- * introspection calls a resolution needs; nothing here mints, revokes, or
- * executes an action.
+ * Minimal read-only client over the connector's tenant routes. Only the
+ * introspection calls a resolution / board needs; nothing here mints, revokes,
+ * or executes an action.
  */
 export function createConnectorClient({ origin, token, fetchImpl = fetch, timeoutMs = DEFAULT_CONNECTOR_TIMEOUT_MS }) {
   async function getJson(pathname) {
@@ -103,6 +103,15 @@ export function createConnectorClient({ origin, token, fetchImpl = fetch, timeou
     /** `{ connections: [{service, connectionName, configured}] }` or a failure code. */
     connections() {
       return getJson("/api/tenant/connections");
+    },
+    /** `{ runs: [TenantRunView] }` (newest first, tenant-scoped) or a failure code. */
+    runs(limit = 50) {
+      const bounded = Math.max(1, Math.min(200, Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 50));
+      return getJson(`/api/tenant/runs?limit=${bounded}`);
+    },
+    /** Runtime provider catalog (`{success, data: [...]}` envelope) or a failure code. */
+    providers() {
+      return getJson("/v1/providers");
     },
   };
 }
