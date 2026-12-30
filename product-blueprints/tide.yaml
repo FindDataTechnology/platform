@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 65
+version: 66
 updated: 2026-12-30
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
@@ -1468,6 +1468,9 @@ user_stories:
     when: 运行 node --test packages/facet-runtime/src/dispatch.test.mjs facet/dispatch-kernel-routes.test.mjs
     then: 该 pack 共用同一 task_ledger 与 dispatchTask 生命周期完成；packs 清单同时列出 tide 与 content-demo，未传 pack 参数默认仍解析 tide；Tide 专属字段和四项门禁不会泄漏到通用内核
 history:
+- version: 66
+  date: '2026-12-30'
+  note: "fast-sprint 默认集中验证 workflow 切回全量 ci.yml 后的真实端到端收尾：公开快照 CI 基线修复（model-training locale、rbac host 清单、Dockerfile facet modules、unit shard1/4/5/6/8 夹具与数据、pack dashboard 无 PG 夹具鉴权、research-lean-proof README 脱敏、AbilityPortfolioBoard 多余 hook 依赖）并落地迭代记录 docs/tide/iterations/tide-workflow-governance-20261230/；batch-5 16/17 job success（全 unit shard + 4 e2e shard 绿），聚合门禁暴露的 facet-pack-dashboard-ia 403 以 27313455e7 修复，最终复验：__CENTRAL_VERIFY_RESULT__；保持 ready 不伪造 verified。"
 - version: 65
   date: '2026-12-30'
   note: 新增 us-tide-coding-pack-over-facet-dispatch——Tide 派发内核上移到 FACET 并注册为 tide coding 适配器（server/tide-pack.js），server/tide-dispatch.js 留兼容 facade；既有 Tide 派发/收敛/门禁/槽位验收保持全绿。

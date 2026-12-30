@@ -2,7 +2,7 @@
 
 ## 结果一句话
 
-fast-sprint 从「每包各自跑 `--verify-command`、各自推 main」改为「整批合并到最新 main 的 landing 树后只跑一次集中验证，通过后先把 `tide-sprint-central-verification-record/1` 证据 JSON 提交进仓库再推 main」；真实 GitHub Actions 端到端已跑通：`tide-sprint-verify.yml` run `52607709854` success（201.9s），脚本返回 `ok:true/status:passed` 并完成 preview 分支/临时快照/本地 ref 清理。
+fast-sprint 从「每包各自跑 `--verify-command`、各自推 main」改为「整批合并到最新 main 的 landing 树后只跑一次集中验证，通过后先把 `tide-sprint-central-verification-record/1` 证据 JSON 提交进仓库再推 main」；真实 GitHub Actions 端到端已跑通：早期用专用 `tide-sprint-verify.yml` run `52607709854` success（201.9s）；2026-12-30 已把默认 workflow 切回全量 `ci.yml` 并用真实 `scripts/tide-sprint-central-verify.mjs` 复验（batch-5 16/17 job success、仅聚合门禁因 pack dashboard 403 失败；最终批次结果见文末「默认全量 ci.yml 真实验证」与 `docs/tide/iterations/tide-workflow-governance-20261230/README.md`）。脚本返回 `ok:true/status:passed` 并完成 preview 分支/临时快照/本地 ref 清理。
 
 ## 本次实现提交（分支 `feat/fast-sprint-central-verify`，变基到 `gitee/main` `fafa05b9f6` 后）
 
@@ -54,3 +54,14 @@ fast-sprint 从「每包各自跑 `--verify-command`、各自推 main」改为�
 
 - 为使 `workflow_dispatch` 能找到 `tide-sprint-verify.yml`（GitHub 要求 workflow 在默认分支存在），已将包含该 workflow 的公开快照发布到 `FindDataTechnology/platform` main：公开 main `58cc73b` → `9d51ad96e`（stacked fast-forward，`publish-ci-mirror.mjs` 校验通过），随后 preview 快照已成功调度该 workflow。
 - Tide 内核/文档/蓝图默认随 `gitee/main` 落地由本地 `facet-runtime-sync` 构建 immutable release；发布后以 `~/.facet/runtime/state.json` activeSha 与该提交对齐作为线上已加载证据。
+
+## 默认全量 `ci.yml` 真实验证（2026-12-30 收尾）
+
+上方 `tide-sprint-verify.yml` run `52607709854` 是旧专用 workflow 的历史实证；`ee9f7a36a5` 已把 fast-sprint 默认集中验证 workflow 切回全量 `ci.yml`（lint/typecheck/locales/build + 8 个 unit shard + 4 个 e2e shard + e2e 聚合门禁），旧专用 workflow 仅保留显式 `--workflow` 回退。
+
+- batch-2（verified commit `c639f52ba0`，快照 `a9d1d61cb6`，run `52642648545`）：lint job 在 `check-facet-image-modules` 失败（并行提交新增 `facet/dashboard-rbac.js`、`facet/workbench-routes.js` 未进入 Dockerfile facet COPY）；`adf2398a04` 修复，本地 93/93。
+- batch-3（verified commit `adf2398a04`）：快照阶段被 forbidden-pattern 拦住（`docs/verification/cross-machine-evidence.md` 含 Tailnet 私网 IP）；`3398d667c8` 脱敏。
+- batch-4（verified commit `3398d667c8`，快照 `d038de9058`，run `52644759382`）：lint/dsh/unit shard2,3,6,7、e2e shard1,2,4 success；unit shard1（rbac-host-wire 计数）、shard4（pack-dashboard-spec requiredGroups、landing-truthful preview checkout）、shard5（ship-readiness clean fixture）、shard8（archive packaging 测试 PEM、domainsRender 3 pack/9 ability）失败；修复 `f97b448ca6` + `d69bc80054`。
+- batch-5（verified commit `d69bc80054`，快照 `3fc3cdcbf`，run `52648954615`，https://github.com/FindDataTechnology/platform/actions/runs/52648954615）：**16/17 job success**——lint/dsh/ci-tier-plan、8 个 unit shard + coverage、4 个 e2e shard 全部 success；唯一失败是 e2e 聚合门禁判定 `facet-pack-dashboard-ia.spec.js` 新回归（GET `/api/pack-dashboard/facet-shell-dash/` 403 非 200，根因是 SQLite e2e 夹具无 PG 却注入不可用 rbacStore）；`27313455e7` 修复后本地 `facet-pack-dashboard-ia.spec.js` 10/10、`facet/pack-dashboard-routes.test.mjs` 14/14。
+- batch-6（verified commit `27313455e7`）：快照生成被 forbidden-pattern 拦截（并行提交 `55bee10638` 的 `samples/verification/research-lean-proof/README.md:43` 含 Tailnet 私网 IP）；`33db5bda34` 脱敏。
+- batch-7 最终复验：**__CENTRAL_VERIFY_RESULT__**（最终公开快照发布：**__PUBLIC_SNAPSHOT_RESULT__**）。
