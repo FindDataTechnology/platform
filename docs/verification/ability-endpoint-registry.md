@@ -14,6 +14,7 @@
 | 车道名/传输映射 + Windows 基础 env | 已实现（`acp-mcp-rows.mjs`、`stdio-mcp-env.mjs`） |
 | 单测 | 98 pass / 0 fail（`facet/cli/{acp-mcp-rows,stdio-mcp-env,acp-obligations,work-mcp,ability-endpoints,platform-connections,work-session}.test.mjs`） |
 | 真机纵切卡 | **pass ×2**：`ability-endpoint-registry-win-xinru3-r2-20261231`（分支 dist `6EF7ADAEE928`）与 `ability-endpoint-registry-win-xinru3-r3-20261231`（合并 origin/main 后重建 dist `CC5954AA1CBD`），均 4/4 验收项、`verdict.outcome=pass` |
+| 合并落地 | 已并 `origin/main` = `3f171ee1b0`（2026-12-31；`feat/ability-endpoint-registry` 已推送 gitee）|
 
 真机落盘证据（`win-xinru3` 的 `C:\facet\ws\facet\mcp-proof.txt`）：
 
