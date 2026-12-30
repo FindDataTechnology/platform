@@ -14,6 +14,7 @@ import { buildTideHealth, runTimeline, summarizeRun } from "../lib/tide-monitori
 import { buildDispatchHealth, readDispatchLedgerSnapshot } from "../lib/tide-dispatch-health.js";
 import { ackAlert, clearAlertAck, loadAlertState } from "../lib/tide-alert-store.js";
 import { alertFingerprint, notifyTideAlerts } from "../lib/tide-alert-notify.js";
+import { configureChannelRuntime } from "../lib/notification-channels/index.js";
 import { runBaselineRow, runBenchmarkBatch, loadBenchmarkRecords, selectBenchmarkRows, saveBenchmarkPlan, listBenchmarkPlans, saveBenchmarkReport, loadBenchmarkReport } from "../lib/tide-benchmark-runner.js";
 import { checkWorkstreamModeDrift, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../lib/tide-mode-lifecycle.js";
 import { recommendModesForTask } from "../lib/tide-mode-router.js";
@@ -353,7 +354,7 @@ test("alert acknowledgements migrate from legacy JSON to shared PG and fall back
 
 
 
-test("alert notifications use platform delivery with shared dedupe ledger and retry failures", async () => {
+test("alert notifications reuse the notification ability (handleNotify), share dedupe ledger and retry failures", async () => {
   const rows = new Map();
   const fakeDb = {
     prepare(sql) {
@@ -372,38 +373,48 @@ test("alert notifications use platform delivery with shared dedupe ledger and re
   const health = { status: "degraded", counts: { alerts: 3 }, alerts: [alertA, alertB, acked] };
   const sent = [];
   let failNext = false;
-  const deliverFn = async (message, channels) => {
-    sent.push({ message, channels });
-    if (failNext) return { overallSuccess: false, results: [{ success: false, channelId: "webhook", error: { code: "http_error" } }] };
-    return { overallSuccess: true, results: channels.map((channelId) => ({ success: true, channelId })) };
-  };
-  const first = await notifyTideAlerts({ health, env: process.env, db: fakeDb, deliverFn, now: 10_000, dedupeHours: 6 });
+  configureChannelRuntime({
+    env: () => ({ NOTIFY_WEBHOOK_URL: "https://hook.example.test/tide" }),
+    fetchImpl: async (url, opts) => {
+      sent.push({ url, body: JSON.parse(opts.body) });
+      if (failNext) return { ok: false, status: 503 };
+      return { ok: true, status: 200 };
+    },
+  });
+  const ledgerStore = { async insert(envelope) { return { created: true, message: { id: envelope.id, occurrences: 1 } }; } };
+  const notifyDeps = { ledgerStore };
+  const first = await notifyTideAlerts({ health, env: process.env, db: fakeDb, notifyDeps, now: 10_000, dedupeHours: 6 });
   assert.equal(first.backend, "postgres");
   assert.equal(first.candidates, 2);
   assert.equal(first.sent, 2);
+  assert.equal(first.ability.id, "notification");
+  assert.equal(first.ability.presetId, "monitor-alerts");
   assert.equal(sent.length, 2);
-  assert.equal(sent[0].message.event, "tide.monitor.alert");
-  assert.equal(sent[1].message.priority, "high");
+  assert.equal(sent[0].body.event, "custom");
+  assert.equal(sent[0].body.payload.customType, "tide.monitor.alert");
+  assert.equal(sent[1].body.priority, "critical");
+  assert.deepEqual(first.results[0].routed.channels, ["inbox", "email", "webhook"]);
+  assert.equal(first.results[0].ledger.ok, true);
   assert.equal(rows.size, 2);
-  const second = await notifyTideAlerts({ health, env: process.env, db: fakeDb, deliverFn, now: 20_000, dedupeHours: 6 });
+  const second = await notifyTideAlerts({ health, env: process.env, db: fakeDb, notifyDeps, now: 20_000, dedupeHours: 6 });
   assert.equal(second.skipped, 2);
   assert.equal(second.sent, 0);
   assert.equal(sent.length, 2);
   failNext = true;
   const changed = { ...health, alerts: [{ ...alertA, message: "rate 0/5 < 50%" }, alertB] };
-  const third = await notifyTideAlerts({ health: changed, env: process.env, db: fakeDb, deliverFn, now: 30_000, dedupeHours: 6, force: true });
+  const third = await notifyTideAlerts({ health: changed, env: process.env, db: fakeDb, notifyDeps, now: 30_000, dedupeHours: 6, force: true });
   assert.equal(third.failed, 2);
   failNext = false;
-  const retried = await notifyTideAlerts({ health: changed, env: process.env, db: fakeDb, deliverFn, now: 40_000, dedupeHours: 6 });
+  const retried = await notifyTideAlerts({ health: changed, env: process.env, db: fakeDb, notifyDeps, now: 40_000, dedupeHours: 6 });
   assert.equal(retried.sent, 2);
   assert.notEqual(alertFingerprint(alertA), alertFingerprint({ ...alertA, message: "changed" }));
   const root = tmpDir("tide-alert-notify-");
   const fileEnv = { ...process.env, TIDE_ALERT_NOTIFY_DISABLE_PG: "1", TIDE_ALERT_NOTIFY_FILE: path.join(root, "notify.json") };
-  const fileRun = await notifyTideAlerts({ health, env: fileEnv, deliverFn, now: 50_000 });
+  const fileRun = await notifyTideAlerts({ health, env: fileEnv, db: null, notifyDeps, now: 50_000 });
   assert.equal(fileRun.backend, "file");
   assert.equal(fileRun.sent, 2);
+  configureChannelRuntime({ env: () => process.env, fetchImpl: globalThis.fetch });
 });
-
 test("benchmark batch runs rows with bounded concurrency, preserves order and isolates failures", async () => {
   const plan = { arms: [{ id: "single-agent-direct", kind: "baseline" }] };
   const rows = [1, 2, 3, 4, 5].map((n) => ({ rowId: `r${n}`, taskId: "t", armId: "single-agent-direct", sample: n }));

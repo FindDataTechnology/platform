@@ -1843,7 +1843,6 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
         const out = await notifyTideAlerts({
           health: payload.health,
           env: process.env,
-          channels: body.channels,
           dedupeHours: body.hours ?? 6,
           force: Boolean(body.force),
         });

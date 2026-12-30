@@ -55,7 +55,7 @@ const USAGE = [
   "facet mode import <bundle-file> [--id newId] [--force] [--repo .] [--dir modes dir]",
   "facet mode stats [--sprint-dir dir]",
   "facet mode scorecards [--no-history] [--out file]",
-  "facet mode monitor [--out file] [--ack-alert <id>] [--unack-alert <id>] [--hours 24] [--note text] [--list-acks] [--notify] [--channels webhook,email] [--notify-hours 6] [--force-notify]",
+  "facet mode monitor [--out file] [--ack-alert <id>] [--unack-alert <id>] [--hours 24] [--note text] [--list-acks] [--notify] [--notify-hours 6] [--force-notify]",
   "facet mode doctor [--id workstream-id] [--apply] [--all]",
   "facet mode route [--goal \"...\"] [--profile json] [--strategy balanced|reliability|speed] [--repo .] [--no-history]",
   "facet mode benchmark plan --id <id> --tasks tasks.json [--arms fast-sprint,spec-driven] [--samples 3] [--out plan.json] [--repo .]",
@@ -945,7 +945,6 @@ export async function modeMain(argv = [], deps = {}) {
         payload.notification = await notifyTideAlerts({
           health,
           env: process.env,
-          channels: flags.channels ? String(flags.channels) : undefined,
           dedupeHours: flags["notify-hours"] ?? 6,
           force: Boolean(flags["force-notify"]),
           now: generatedAt,

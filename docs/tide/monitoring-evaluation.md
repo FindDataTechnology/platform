@@ -76,16 +76,16 @@ HTTP（同源读）：
 - `GET /api/tide/modes/benchmark?plan=plan.json`：按计划评估已打标 run（计划已落盘时可省略 `plan` 取最新）；合并 mode 历史记录与 baseline 臂记录（`~/.facet/benchmarks/<id>/records`）统一评测。
 - `GET /api/tide/modes/benchmarks`：已落盘基准计划目录（`~/.facet/benchmarks/plans/*.json`），每条包含实时样本进度、对照结论、失败案例数与报告导出地址。
 - `POST /api/tide/monitor/ack`：`{action:"ack"|"unack", id, hours?, note?}` 确认/取消确认告警（同源 + 登录校验），写入共享 `tide_alert_acks`（不可用时回退 `alert-acks.json`），与 CLI `--ack-alert/--unack-alert` 同一存储；响应与 CLI 均带 `backend`（`postgres`/`file`）。
-- `POST /api/tide/monitor/notify`：`{channels?:["webhook"], hours?:6, force?:false}` 通过平台通知渠道（`lib/notification-channels`，如 `NOTIFY_WEBHOOK_URL` / `NOTIFY_WEBHOOK_SECRET`、SMTP 邮件）发送当前未确认告警（同源 + 登录校验）；共享 `tide_alert_notifications` 记录指纹与投递结果，相同告警 6h 内去重，失败下次重试；返回 `sent/skipped/failed/results/backend/channels/availability`。
+- `POST /api/tide/monitor/notify`：`{hours?:6, force?:false}` 提交当前未确认告警给现有通知 Ability（`lib/notify-mcp-tool.js` 的 `handleNotify`，事件 `custom` + `customType=tide.monitor.alert`，沿用共享 `lib/notification-router.js` 的 `monitor-alerts` 预设路由到 inbox/email/webhook 等已启用 provider；同源 + 登录校验）。Tide 不直接决定渠道；共享 `tide_alert_notifications` 记录指纹与投递结果，相同告警 6h 内去重，失败下次重试；返回 `ability/presetId/sent/skipped/failed/results/backend/availability`。
 - `POST /api/tide/workstreams/action`：`{id, action:"mode-migrate", apply:true}` 显式迁移快照。
 
-`/sprint` 看板的「监控与评测」面板展示健康/告警（未确认告警可一键确认 24h，已确认可取消确认，并可点击“发送未确认告警通知”调用平台通知渠道）、派发台账与多节点表（节点状态/harness/能力/项目/活跃与已分配任务/最近心跳/活跃派发任务）、严格记分卡、快照漂移，并可直接点击迁移；紧邻新增「跨模式基准评测」面板，列出已落盘计划的样本进度与对照结论，可一键导出完整报告 JSON。
+`/sprint` 看板的「监控与评测」面板展示健康/告警（未确认告警可一键确认 24h，已确认可取消确认，并可点击“发送未确认告警通知”提交给通知 Ability（monitor-alerts 预设））、派发台账与多节点表（节点状态/harness/能力/项目/活跃与已分配任务/最近心跳/活跃派发任务）、严格记分卡、快照漂移，并可直接点击迁移；紧邻新增「跨模式基准评测」面板，列出已落盘计划的样本进度与对照结论，可一键导出完整报告 JSON。
 
 CLI：
 
 ```bash
 facet mode scorecards [--out file]
-facet mode monitor [--notify] [--channels webhook,email] [--notify-hours 6] [--force-notify] [--out file]
+facet mode monitor [--notify] [--notify-hours 6] [--force-notify] [--out file]
 facet mode doctor [--id ws] [--apply --all]
 facet mode route --goal "..." [--profile profile.json] [--strategy balanced]
 facet mode benchmark plan --id <id> --tasks tasks.json [--arms single-agent-direct,fast-sprint] [--samples 3] [--out plan.json]  # 同时自动落盘到 ~/.facet/benchmarks/plans/<id>.json
@@ -119,5 +119,5 @@ facet mode benchmark report --plan plan.json [--bench-dir dir] [--out report.jso
 
 ## 告警通知与批量基准
 
-- 告警通知：`facet mode monitor --notify`（默认 webhook，可用 `--channels` 指定平台通知渠道）发送未确认告警；相同告警指纹在 `--notify-hours`（默认 6h）窗口内去重，投递失败保留失败记录并在下次重试；共享表 `tide_alert_notifications`，共享库不可用时回退本机 `~/.facet/dispatch/telemetry/alert-notifications.json`。
+- 告警通知：`facet mode monitor --notify` 把未确认告警事件提交给现有通知 Ability `handleNotify`（共享路由预设 `monitor-alerts`，由通知 Ability 决定 inbox/email/webhook 等 provider 与可用性，Tide 不硬编码渠道）；相同告警指纹在 `--notify-hours`（默认 6h）窗口内去重，投递失败保留失败记录并在下次重试；共享表 `tide_alert_notifications` 记录去重/回执，共享库不可用时回退本机 `~/.facet/dispatch/telemetry/alert-notifications.json`。
 - 批量基准：`facet mode benchmark run --concurrency N` 对选中的 baseline 行使用有界并发执行（上限 16，默认 4）；启动前一次性校验所有行为 baseline 臂，单行异常写入该行 error 结果而不中断整批，结果顺序与计划行顺序一致。
