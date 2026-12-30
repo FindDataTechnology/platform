@@ -32,7 +32,8 @@ import { buildModeScorecards } from "../../lib/tide-evaluation.js";
 import { buildTideHealth } from "../../lib/tide-monitoring.js";
 import { listWorkstreamModeDrifts, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../../lib/tide-mode-lifecycle.js";
 import { recommendModesForTask } from "../../lib/tide-mode-router.js";
-import { createBenchmarkPlan, evaluateBenchmarkReport } from "../../lib/tide-mode-benchmark.js";
+import { createBenchmarkPlan, evaluateBenchmarkReport, tagRunForBenchmark } from "../../lib/tide-mode-benchmark.js";
+import { readSprintRecord, saveSprintRecord } from "../../lib/facet-sprint.js";
 import { inferTaskProfile, normalizeTaskProfile } from "../../lib/tide-task-profile.js";
 import { readTideEvents, resolveTideTelemetryFile, summarizeTideEvents } from "../../lib/tide-telemetry.js";
 import { listWorkstreams } from "../../lib/tide-workstreams.js";
@@ -56,6 +57,7 @@ const USAGE = [
   "facet mode route [--goal \"...\"] [--profile json] [--strategy balanced|reliability|speed] [--repo .] [--no-history]",
   "facet mode benchmark plan --id <id> --tasks tasks.json [--arms fast-sprint,spec-driven] [--samples 3] [--out plan.json] [--repo .]",
   "facet mode benchmark report --plan plan.json [--out report.json] [--sprint-dir dir]",
+  "facet mode benchmark tag --plan plan.json --run <runId> --task <taskId> --arm <armId> [--sample 1] [--sprint-dir dir]",
   "facet mode use <id|none|auto> [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode experiment start <id> --modes bdd,tdd [--goal \"...\"] [--strategy balanced|reliability|speed] [--min-samples 3] [--fallback-mode fast-sprint] [--guardrail-min-completion-rate 0.5] [--guardrail-max-retry-rate 0.8] [--guardrail-max-attention-rate 0.6] [--experiments-file file] [--activate] [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode experiment status [--id exp-id] [--sprint-dir dir] [--experiments-file file]",
@@ -1021,6 +1023,22 @@ export async function modeMain(argv = [], deps = {}) {
         if (flags.out) fs.writeFileSync(path.resolve(String(flags.out)), JSON.stringify(report, null, 2) + "\n", "utf8");
         log(JSON.stringify({ ok: true, ...(flags.out ? { out: path.resolve(String(flags.out)) } : {}), report }));
         return report.conclusionAllowed ? 0 : 1;
+      }
+      if (sub === "tag") {
+        if (!flags.plan || !flags.run || !flags.task || !flags.arm) throw Object.assign(new Error("usage: facet mode benchmark tag --plan plan.json --run <runId> --task <taskId> --arm <armId> [--sample 1]"), { code: "USAGE" });
+        const plan = JSON.parse(fs.readFileSync(path.resolve(String(flags.plan)), "utf8"));
+        const taskId = String(flags.task);
+        const armId = String(flags.arm);
+        const sample = Number(flags.sample ?? 1) || 1;
+        const row = (plan.rows ?? []).find((r) => r.taskId === taskId && r.armId === armId && Number(r.sample) === sample);
+        if (!row) throw Object.assign(new Error(`benchmark row not found: ${taskId}/${armId}/s${sample}`), { code: "BENCHMARK_ROW_NOT_FOUND" });
+        const sprintDir = flags["sprint-dir"] ? path.resolve(String(flags["sprint-dir"])) : null;
+        const record = readSprintRecord(String(flags.run), { dir: sprintDir });
+        if (!record) throw Object.assign(new Error(`sprint record not found: ${flags.run}`), { code: "SPRINT_NOT_FOUND" });
+        const tagged = tagRunForBenchmark(record, { benchmarkId: plan.id, taskId, arm: armId, sample });
+        saveSprintRecord(tagged, { dir: sprintDir });
+        log(JSON.stringify({ ok: true, runId: tagged.sprintId, benchmark: tagged.benchmark }));
+        return 0;
       }
       throw Object.assign(new Error("unknown mode benchmark subcommand: " + sub), { code: "USAGE" });
     }
