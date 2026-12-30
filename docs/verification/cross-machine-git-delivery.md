@@ -163,9 +163,52 @@ CLI 换账号后要重启 ACP 连接，所以原参数重跑一遍 onboard（`ST
   三张卡全部 `committed`/pass，中央依次合并，最终 `origin/main=772a2b2`，`node --test` **16/16**。
 
 
+## 第七轮：Fleet 控制器自动 Goal Loop 驱动 win-admin 两轮 + 修「中央仓库落后 origin/main」缺陷（2026-12-31）
+
+手工 `work declare` 只证明「单卡能交付」；本轮把**线上 Fleet 控制器**（launchd `com.finddata.facet-fleet-goal-driver` → Wanxing fleet-runner → `facet fleet up --config fleet-git/fleet.json`）
+也真跑了一遍，过程中发现一个会卡死自动化的真实缺陷并修掉。
+
+### 缺陷：中央克隆 `fleet-git/central` 落后于 origin/main 时，集成交付必然失败
+
+- 控制器用的中央仓库 `/Users/chengsishi/finddata/fleet-git/central` 停在 `ac9869b`（2026-12-29 的 `goal-fleet-chengsi-v8-r2` 合并），
+  而共享 origin（`http://127.0.0.1:19418/fleet-sandbox.git` = `100.64.0.2:19418`）的 main 已被手工轮次推到 `772a2b2`。
+- 原 `integrateGitDelivery`（`lib/facet-work-git-delivery.js`）直接 `fetch <branch>` + `merge` 到**当前 HEAD**，再 `push HEAD:main`：
+  在落后克隆上合并出来的是旧基线（ac9869b）上的新提交，推回 origin 必被 non-fast-forward 拒绝（`DELIVERY_PUSH_BACK_FAILED`），
+  而且本地验证跑的是缺了 772a2b2 全部改动的树。`goal-loop-work-adapter.js` 在 `committed` 后调的就是这个函数，所以 Fleet 一驱动就炸。
+- 修法（`ebdd80fde9`）：合并前先把基线 **fetch + 对齐**——
+  `fetch <remote> +refs/heads/<baseRef>:refs/facet-delivery-base/<baseRef>`；
+  HEAD 是 origin 基线的祖先且工作区干净 → `merge --ff-only <baseSha>` 快进（记录 `baseFastForwardedFrom`）；
+  origin 基线是 HEAD 的祖先（本地领先）→ 不动；两者分叉 → 显式 `DELIVERY_BASE_DIVERGED`；脏工作区拒绝并报 `INTEGRATION_WORKTREE_DIRTY`；fetch 失败 `DELIVERY_BASE_FETCH_FAILED`。
+  返回值带 `baseRef/baseSha/(baseFastForwardedFrom)`。单测 `test/facet-work-git-delivery.test.mjs` 补两条（落后快进到 origin 基线再合并并推回、
+  真分叉拒绝），`node --test` **8/8** pass。
+
+### 铺到线上控制器
+
+- 用 esbuild 0.25.10（`FACET_ESBUILD` 指向 `/tmp/esbuild-tool/...`，npmmirror 装的）在 `paas-tide-pump-wt` 里重建 CLI bundle：
+  `facet/cli/dist/facet.js` sha256 前 16 位 `a3f21c0127ad…` → **`504bbd1a8fe94f88`**（bundle 含 `DELIVERY_BASE_FETCH_FAILED`；构建自带 smoke 全过；旧 bundle 备份 `/tmp/facet-dist-prev-a3f21c.js`）。
+  `pump-wt` 的 `lib/facet-work-git-delivery.js`、`test/…` 从 `gitee/main` 取到修复版（清掉它那个 03:11 遗留的 0 字节 `index.lock` 后才取得动）。
+- `launchctl kickstart -k gui/$(id -u)/com.finddata.facet-fleet-goal-driver` 重启：fleet-runner 换新 pid，`fleet_controller_leader` 重新抢锁成为 leader，tick 恢复。
+  该修复只作用于中央控制机（`integrateGitDelivery` 只在控制器跑），三台 Windows 节点的 dist `a3f21c0127ad` 未动。
+
+### 真 goal 自动跑通（`fleet-winadmin-v1`，`execution.node=win-admin`）
+
+`facet goal declare --file` 声明（goal 库 `facet_fleet_test`）：预算 `maxRounds 4 / maxLocalAttemptsPerRound 2 / maxCiRetriesPerRound 1`，
+`verification.localCommand=ciCommand="node --test"`，两个候选（`c-date-iso` 新建 `src/date.mjs`+`test/date.test.mjs`；`c-set-ops` 新建 `src/set-ops.mjs`+`test/set-ops.test.mjs`）。
+控制器 15s 轮询自动接单，全程无需手工 `work declare`/`integrateGitDelivery`：
+
+| 轮 | 候选 | work 任务 | 节点交付 | 中央合并 | 验证 |
+|---|---|---|---|---|---|
+| r1 | c-date-iso | `goal-fleet-winadmin-v1-r1-a1-c0` | `635caa6` | `2d39e9e` | local_green + ci_green（exit 0） |
+| r2 | c-set-ops | `goal-fleet-winadmin-v1-r2-a1-c0` | `5179ceb` | `d94fb67` | local_green + ci_green（exit 0） |
+
+- 中央仓库 reflog 直接看到修好的那段：`772a2b2 HEAD@{04:00:30}: merge 772a2b2…: Fast-forward`（ac9869b → 772a2b2）→ `2d39e9e merge 635caa6…` → `d94fb67 merge 5179ceb…`。
+- goal 结束：`status=completed`、`pauseReason=candidates_exhausted`、`totalRounds=2 / verifiedRounds=2 / localAttempts=2 / ciRetries=0`。
+- 终态：`origin/main=d94fb67`，中央仓库 `node --test` **18/18** pass，工作区干净。
+
+
 ## 边界
 
-- 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16）。
+- 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18）。
   `win-admin` 的旧 CLI 账号是「近 7 天免费额度已用完，预计 1月5日 04:53 恢复」，该账号下发卡即 `quota_exhausted`、再发「继续」卡也是同一条提示；
   换账号后必须先 `doubao login` 再重接（重启）ACP 节点进程。
 - 交付用的是共享沙箱仓 `fleet-sandbox.git`（项目名 `facet`），不是本仓库；它本来就是这条链的 origin。
