@@ -1,10 +1,11 @@
-// add-dashboard-spec-migration 2.2/2.3：12 条 builtin/layer 手写看板全部经 workbench-spec/1
-// 外壳接入（iframe provider，url 在 spec.sources 声明），不再有 legacy href 条目。
+// add-dashboard-spec-migration 2.2/2.3/2.5：12 条 builtin/layer 手写看板全部由
+// workbench-spec/1 整页渲染（数据 widget 绑 ability op）。原手写页不再内嵌为 iframe，
+// 只在 spec.sources 里声明为内容源，由宿主渲染成「打开完整页面」外链。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BUILTIN_DASHBOARDS } from "../facet/dashboard-catalog.js";
 import { buildCapabilityRegistry } from "../facet/capability-registry.js";
-import { platformBoardSpec } from "../lib/platform-board-spec.js";
+import { embedUrl, platformBoardSpec } from "../lib/platform-board-spec.js";
 import { validateWorkbenchSpec, declaredSourceUrls } from "../packages/facet-components/src/workbench/spec.mjs";
 
 const registry = buildCapabilityRegistry({ builtins: BUILTIN_DASHBOARDS });
@@ -20,23 +21,25 @@ test("12 builtin/layer boards are all workbench-spec/1 backed with digest", () =
   }
 });
 
-test("every migrated board embeds its original route via iframe declared in sources", () => {
+test("every migrated board declares its original route as a source and never embeds it", () => {
   for (const board of hostAndLayer) {
-    const iframe = board.spec.groups.flatMap((g) => g.widgets).find((w) => w.type === "iframe");
-    assert.ok(iframe, `${board.key} has iframe widget`);
-    assert.equal(iframe.static, true, `${board.key} iframe is static`);
-    assert.ok(declaredSourceUrls(board.spec).has(iframe.url), `${board.key} iframe url declared in sources`);
-    // Original href is preserved as an embedded route, not replaced by invented data.
-    if (board.href.startsWith("http")) assert.equal(iframe.url, board.href);
-    else if (board.href.startsWith("#/")) assert.equal(iframe.url, `/${board.href}`);
-    else assert.equal(iframe.url, board.href);
+    const widgets = board.spec.groups.flatMap((g) => g.widgets);
+    assert.equal(widgets.find((w) => w.type === "iframe"), undefined, `${board.key} must not embed the old page`);
+    const url = embedUrl(board.href);
+    assert.equal(board.spec.sources.page, url, `${board.key} keeps its original route as the content source`);
+    assert.ok(declaredSourceUrls(board.spec).has(url), `${board.key} route declared in sources`);
   }
 });
 
-test("platformBoardSpec keeps the original route and rejects an undeclared iframe url", () => {
+test("platformBoardSpec keeps the original route in sources and still rejects an undeclared iframe", () => {
   const spec = platformBoardSpec({ key: "layer:rbac:rbac-console", id: "layer-rbac-x", title: "权限", description: "d", href: "#/rbac", kind: "native" });
   assert.equal(validateWorkbenchSpec(spec).ok, true);
-  const tampered = { ...spec, sources: { page: "/other" } };
+  assert.equal(spec.sources.page, "/#/rbac");
+  // 校验器仍守 iframe：有人把页面重新塞回 spec 而没在 sources 里声明，必须红。
+  const tampered = {
+    ...spec,
+    groups: [...spec.groups, { id: "page", title: "看板页面", widgets: [{ id: "page", type: "iframe", url: "/other", static: true }] }],
+  };
   const result = validateWorkbenchSpec(tampered);
   assert.equal(result.ok, false);
   assert.ok(result.errors.some((e) => e.code === "SOURCE_NOT_DECLARED"));

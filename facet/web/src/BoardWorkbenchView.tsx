@@ -2,8 +2,9 @@
 //
 // 看板总览卡片过去只能"打开看板"跳到手写页；现在只要是 workbench-spec/1 的 board
 // （renderMode === "workbench"），这里就用同一份 spec 渲染：数据 widget 走
-// /api/ability-ops/<ability>/<op> 读面（失败进 error 态、不画 0），原手写页仍以
-// iframe 嵌在 spec 里，所以明细页没有丢。
+// /api/ability-ops/<ability>/<op> 读面（失败进 error 态、不画 0、空表说原因）。
+// 原手写页不再内嵌（openspec 2.5），它退成右上角「打开完整页面」外链——页面级
+// 交互留在页面，看板只负责数据，两边都不假装对方存在。
 //
 // 非 workbench 的 board（旧 pack 或纯 href）不假装能渲染：给出空态 + 原链接。
 
@@ -129,6 +130,16 @@ export function BoardWorkbenchView() {
           <span style={{ fontFamily: "var(--fc-font-mono, monospace)", fontSize: 12, opacity: 0.7 }} data-testid="facet-board-digest">
             {state.board.renderMode} · {state.board.specDigest ?? "—"}
           </span>
+        ) : null}
+        {state.status === "ready" && state.board.href ? (
+          <a
+            href={state.board.href}
+            data-testid="facet-board-open-page"
+            style={{ fontSize: 13, marginLeft: "auto" }}
+            title="原手写页仍保留（页面级交互在那边），看板不内嵌它"
+          >
+            打开完整页面 ↗
+          </a>
         ) : null}
       </div>
       {state.status === "loading" ? <LoadingState type="card" rows={4} label="加载看板 spec…" /> : null}

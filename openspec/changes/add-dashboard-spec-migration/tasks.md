@@ -12,7 +12,8 @@
 - [x] 2.2 knowledge / memory / rbac 三块 native 看板改为 spec + `<Workbench>`（经 `lib/legacy-dashboard-spec.js` 生成 workbench-spec/1 外壳，iframe 嵌入原路由并在 `spec.sources` 显式声明；原页面保留为内容源）
 - [x] 2.3 4 个 static 看板按同一形态迁移（同上 iframe 外壳；原页面暂留为内容源）
 - [x] 2.4 12 条外壳看板接 ability op 数据 widget：`lib/board-ops.js` 提供 16 个 provider（端口探活/闸门回执/harness 目录/tide 波次与包与容量/connector server 与凭证/artifact 回执/rbac 策略/注册目录），全部读本机真实源；失败 `ok:false`+code、零行 `empty:true`、绝不补 0；平台页承载的 knowledge/memory/ciyuan 显式 `SOURCE_UNAVAILABLE` 并点名页面（`test/platform-board-spec-ops.test.mjs` 6 条）
-- [ ] 2.5 删除 12 条原手写页：目前每条 spec 仍把原页作为 `spec.sources` 的 iframe 内容源（数据 widget 已在上层，原页提供页面级交互），等各页交互被 widget/actions 覆盖后逐条下线
+- [x] 2.5 原手写页内嵌下线：12 条 builtin/layer 看板的 `page` iframe 组已从 spec 删掉，整页改由 spec 自身渲染；页面 URL 仍写进 `spec.sources.page`，退为右上角「打开完整页面 ↗」外链。实测 `/api/dashboards` 25 条：`with page iframe 0`、`specErrors 0`（证据 `board-live-tide-sprint-no-iframe.png`）。该约束由 `test/dashboard-legacy-migration.test.mjs`（"never embeds it"）与 `test/platform-board-spec-ops.test.mjs`（无 iframe、sources 仍留 href）双向钉住
+- [ ] 2.6 物理删除原手写页（2.5 之后的下一步，判据驱动，不是留白）：`scripts/dashboard-retirement-plan.mjs --strict` 逐条比对 widget 与原页 H1/H2 区块。2026-12-31 实测：5 条 builtin 被判 blocked、0 条可删；`facet/web/public/observability.html` 仍有 13 个独占区块（数字工位墙、蓝图进度与预计完成时间、BDD 验收覆盖、规范驱动 Harness 层、L1 运行时…），删页即丢内容，故顺序只能是先把这 13 个区块补成 widget 再让判据放行；另 4 条（connector / artifacts / sprint / tide-human-board）的 `page` 指向真实功能路由而非看板页，不属删除范围
 
 ## 3. 读面诚实
 

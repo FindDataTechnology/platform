@@ -26,12 +26,14 @@ test("every platform board spec validates and declares its abilities", () => {
   }
 });
 
-test("11 data boards bind real ops; 1 platform page declares an honest external source", () => {
+test("12 data boards bind real ops; no board falls back to the platform-page stub", () => {
   const dataBoards = boards.filter((b) => BOARD_WIDGETS[b.key]);
   const pageBoards = boards.filter((b) => PLATFORM_PAGE_BOARDS.includes(b.key));
-  assert.equal(dataBoards.length, 11);
-  assert.equal(pageBoards.length, 1);
-  assert.equal(dataBoards.length + pageBoards.length, boards.length);
+  // knowledge 是最后一条脱离 platform.external 的看板：本地 PG 有 main.knowledge_*
+  // 主结构，表在而内容未导入属于 empty（带原因），不该再报"没有数据源"。
+  assert.equal(dataBoards.length, 12);
+  assert.equal(pageBoards.length, 0);
+  assert.equal(dataBoards.length, boards.length);
 
   for (const board of dataBoards) {
     const widgets = dataWidgets(board.spec);
@@ -47,6 +49,13 @@ test("11 data boards bind real ops; 1 platform page declares an honest external 
     assert.equal(widgets[0].ability, "facet-platform-page");
     assert.equal(widgets[0].op, "platform.external");
   }
+  // 知识看板必须绑真读面，且 op 里没有 platform.external。
+  const knowledge = boards.find((b) => b.key === "layer:knowledge:knowledge-workbench");
+  assert.equal(BOARD_ABILITY[knowledge.key], "facet-knowledge-base");
+  assert.deepEqual(
+    dataWidgets(knowledge.spec).map((w) => w.op).sort(),
+    ["knowledge.pages", "knowledge.recent", "knowledge.sources"],
+  );
 });
 
 test("every wired op answers success / honest-empty / honest-error — never a fabricated zero", async () => {
@@ -74,7 +83,9 @@ test("every wired op answers success / honest-empty / honest-error — never a f
   assert.ok(seen.size >= 14, `exercised ${seen.size} ops`);
 });
 
-test("platform page boards report SOURCE_UNAVAILABLE naming the page", async () => {
+test("the platform.external stub still names the page (kept for future external boards)", async () => {
+  // 现在没有看板用它，但保留这条 op：将来真有平台页承载的看板时，它仍会如实
+  // 报"没有本地数据源"并点名页面，而不是画一个 0。
   const out = await providers["facet-platform-page/platform.external"]({ args: { page: "http://127.0.0.1:8123/knowledge" } });
   assert.equal(out.ok, false);
   assert.equal(out.code, "SOURCE_UNAVAILABLE");
@@ -91,12 +102,12 @@ test("rbac.policies without a store is an error, never 0 policies", async () => 
   assert.equal(ok.data.length, 1);
 });
 
-test("platformBoardSpec keeps the original page as a declared iframe and works without href", () => {
+test("platformBoardSpec keeps the original route in sources, embeds nothing, and works without href", () => {
   const spec = platformBoardSpec({ key: "layer:knowledge:knowledge-workbench", id: "layer-knowledge-x", title: "知库", description: "d", href: "http://127.0.0.1:8123/knowledge", kind: "external" });
   assert.equal(validateWorkbenchSpec(spec).ok, true);
-  const iframe = spec.groups.flatMap((g) => g.widgets).find((w) => w.type === "iframe");
-  assert.equal(iframe.url, "http://127.0.0.1:8123/knowledge");
+  assert.equal(spec.groups.flatMap((g) => g.widgets).find((w) => w.type === "iframe"), undefined, "no iframe widget");
   assert.equal(spec.sources.page, "http://127.0.0.1:8123/knowledge");
   const noHref = platformBoardSpec({ key: "builtin:observability", id: "x", title: "X", description: "" });
   assert.equal(validateWorkbenchSpec(noHref).ok, true);
+  assert.deepEqual(noHref.sources, {}, "no href, no declared source");
 });

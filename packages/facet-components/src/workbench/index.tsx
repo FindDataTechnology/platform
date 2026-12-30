@@ -237,6 +237,17 @@ export function Workbench({
 
     switch (widget.type) {
       case "metric": {
+        // 空态与错误态必须先落成一行带原因的文字，而不是一个空格子：空 data 数组
+        // 落到 KPIRow 上会渲染成"有卡片、没内容"，看上去像坏了；而"表在、内容没导入"
+        // 恰恰是读面想让人看见的结论。
+        const metricReason = errorReason(state) ?? emptyReason(state);
+        if (metricReason) {
+          return (
+            <div data-workbench-widget={widget.id} data-widget-type="metric">
+              <KPIRow metrics={[{ label: widget.title ?? widget.id, value: "—", hint: metricReason } as never]} columns={1} />
+            </div>
+          );
+        }
         // 静态值（`static: true` + `value`）用于由生成器从 manifest 直接算出的只读计数（pack-overview）：
         // 它不绑定 ability，宿主也没有 data 可注入；没有静态值时仍显示 "—"，绝不伪装成 0。
         const staticMetric =
@@ -247,11 +258,19 @@ export function Workbench({
                 ...((widget as { hint?: ReactNode }).hint !== undefined ? { hint: (widget as { hint?: ReactNode }).hint } : {}),
               }
             : null;
+        // 一个数组永远不是 metric 的值（[].toString() 会画出空白）：表/列表型
+        // 数据落到 metric 上只在有行数时显示行数，否则退回静态值或 "—"。
+        const scalarMetric =
+          typeof widgetData === "string" || typeof widgetData === "number"
+            ? { label: widget.title ?? widget.id, value: widgetData as ReactNode }
+            : Array.isArray(widgetData)
+              ? widgetData.length > 0
+                ? { label: widget.title ?? widget.id, value: widgetData.length }
+                : null
+              : null;
         const metric = isObj(widgetData)
           ? { ...(widgetData as Record<string, unknown>), label: (widgetData as { label?: ReactNode }).label ?? widget.title ?? widget.id }
-          : widgetData !== undefined
-            ? { label: widget.title ?? widget.id, value: widgetData as ReactNode }
-            : staticMetric ?? { label: widget.title ?? widget.id, value: "—" };
+          : scalarMetric ?? staticMetric ?? { label: widget.title ?? widget.id, value: "—" };
         return (
           <div data-workbench-widget={widget.id} data-widget-type="metric">
             <KPIRow metrics={[metric as never]} columns={1} />

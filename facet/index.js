@@ -354,6 +354,22 @@ const rbacDbUrl = facetPgUrl() || (() => {
   return `postgresql://${auth}${host}:${port}/${db}`;
 })();
 const rbacPool = rbacDbUrl ? new pg.Pool({ connectionString: rbacDbUrl, max: 4, connectionTimeoutMillis: 3000 }) : null;
+// 永忆页库（fd_memory）与 facet 台账是同一个 PG 实例的两个库：连接参数照抄，
+// 只换库名。永忆的主体（memory.pages / writes / page_links）在这个库里，看板
+// 报"记忆页"时必须读它——读 facet 库里的协作摘要会把 1,183 报成 11。
+// FD_MEMORY_PG_URI 可显式覆盖（另一台机器上永忆单独部署时）。
+const memoryDbUrl = (() => {
+  if (process.env.FD_MEMORY_PG_URI) return process.env.FD_MEMORY_PG_URI;
+  if (!rbacDbUrl) return null;
+  try {
+    const url = new URL(rbacDbUrl);
+    url.pathname = "/fd_memory";
+    return url.toString();
+  } catch {
+    return null;
+  }
+})();
+const memoryPool = memoryDbUrl ? new pg.Pool({ connectionString: memoryDbUrl, max: 3, connectionTimeoutMillis: 3000 }) : null;
 if (!rbacPool) console.warn("[rbac] 未配置 PG（facetPgUrl() 为空）：策略面会以 500 呈现，闸走默认档");
 const rbacStore = createRbacStore({
   query: async (sql, params) => {
@@ -474,7 +490,10 @@ registerAbilityOpsRoutes(app, {
   // 12 条 builtin/layer 平台看板的数据 op（真实本地台账）+ 通用读面 op。
   providers: {
     ...defaultAbilityOpsProviders,
-    ...boardSkillOps({ query: rbacPool ? (sql, params) => rbacPool.query(sql, params) : null }),
+    ...boardSkillOps({
+      query: rbacPool ? (sql, params) => rbacPool.query(sql, params) : null,
+      queryMemory: memoryPool ? (sql, params) => memoryPool.query(sql, params) : null,
+    }),
   },
 });
 // Ability call telemetry (bind-ability-to-dashboard): widget 取数与动作的留痕 +

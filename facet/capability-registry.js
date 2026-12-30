@@ -511,7 +511,12 @@ export function buildCapabilityRegistry({
     const id = String(board?.id ?? "");
     if (!id) continue;
     dashboards.push({
-      ...specFields({ ...board, spec: board.spec ?? platformBoardSpec({ ...board, id, key: `builtin:${id}` }) }),
+      // Declared boards (builtin / layer) take their spec from code, always. A spec
+      // materialised into the DB in an earlier release used to win here, which froze
+      // old shapes in place — the iframe group and its "embedded below" blurb kept
+      // showing up long after the generator stopped producing them. These boards are
+      // declarations, so the generator is the only source of truth for them.
+      ...specFields({ ...board, spec: platformBoardSpec({ ...board, id, key: `builtin:${id}` }) }),
       key: `builtin:${id}`,
       id,
       dashboardId: id,
@@ -559,7 +564,9 @@ export function buildCapabilityRegistry({
       dashboards.push({
         ...specFields({
           ...d,
-          spec: d.spec ?? platformBoardSpec({ ...d, id: `layer-${decl.layerId}-${d.id}`, key: `layer:${decl.layerId}:${d.id}` }),
+          // Same rule as builtin boards above: declared layer boards are generated,
+          // never read back from a previously materialised spec.
+          spec: platformBoardSpec({ ...d, id: `layer-${decl.layerId}-${d.id}`, key: `layer:${decl.layerId}:${d.id}` }),
         }),
         key: `layer:${decl.layerId}:${d.id}`,
         id: `layer:${decl.layerId}:${d.id}`,
