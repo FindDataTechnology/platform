@@ -17,7 +17,7 @@ import {
 import { useRouter } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useTranslation } from "react-i18next";
-import { palette } from "@/components/palette";
+import { type Palette, usePalette, useThemedStyles } from "@/components/palette";
 import { loadOrCreateIdentity } from "@/lib/device-identity";
 import { createPairingClient, parsePairingQr } from "@/lib/pairing";
 import { secureKeyStore, expoRandom } from "@/lib/rn-secure";
@@ -33,6 +33,8 @@ type PairError = "code" | "network" | "older-server" | "unknown" | null;
 const E2E_PAIRING_SERVER = process.env.EXPO_PUBLIC_E2E_PAIRING_SERVER ?? "";
 
 export default function PairScreen() {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const router = useRouter();
   const [scanning, setScanning] = useState(false);
@@ -196,7 +198,8 @@ function cap(s: string): string {
   return s.replace(/(^|-)([a-z])/g, (_m, _sep, ch: string) => ch.toUpperCase());
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
   content: { padding: 24, gap: 10, paddingTop: 72 },
   title: { fontSize: 26, fontWeight: "700", color: palette.ink },

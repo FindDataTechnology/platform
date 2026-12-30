@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { ModeSwitch } from "@/components/ModeSwitch";
-import { palette } from "@/components/palette";
+import { type Palette, usePalette, useThemedStyles } from "@/components/palette";
 import {
   chatFailMessageKey,
   type ChatFailureReason,
@@ -44,6 +44,8 @@ interface Notice {
 }
 
 export default function ChatModeScreen() {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -381,7 +383,8 @@ export default function ChatModeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
   topbar: {
     flexDirection: "row",

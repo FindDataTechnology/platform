@@ -18,7 +18,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
-import { palette } from "@/components/palette";
+import { type Palette, usePalette, useThemedStyles } from "@/components/palette";
 import { loadOrCreateIdentity } from "@/lib/device-identity";
 import { createPairingClient } from "@/lib/pairing";
 import { secureKeyStore, expoRandom } from "@/lib/rn-secure";
@@ -38,6 +38,8 @@ import { useAppStore } from "@/store/app-store";
 type PairError = "code" | "older" | "unreachable" | "no_base" | "unknown" | null;
 
 export default function FacetWorkScreen() {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const facetBaseUrl = useAppStore((s) => s.facetBaseUrl);
@@ -481,7 +483,8 @@ export default function FacetWorkScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
   topbar: {
     flexDirection: "row",

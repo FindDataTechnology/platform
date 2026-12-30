@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { deleteResource, listResources, renameResource, useChatStore, type Resource } from "@platform/core";
-import { palette } from "@/components/palette";
+import { type Palette, schemeConstant, usePalette, useThemedStyles } from "@/components/palette";
 import { ChartView } from "@/components/ChartView";
 import { wireCore } from "@/lib/platform";
 import {
@@ -51,6 +51,8 @@ function failureText(err: unknown, fallback: string): string {
 }
 
 export default function ResourcesScreen() {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -429,7 +431,8 @@ function safeParse(json: string): unknown {
   }
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
   headRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   hub: { flexDirection: "row", flexWrap: "wrap", gap: 4, paddingHorizontal: 16 },
@@ -480,7 +483,7 @@ const styles = StyleSheet.create({
   primaryButton: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 9, backgroundColor: palette.primary, minWidth: 84, alignItems: "center" },
   dangerButton: { backgroundColor: palette.danger },
   buttonOff: { opacity: 0.5 },
-  primaryButtonText: { fontSize: 13.5, fontWeight: "600", color: "#FFFFFF" },
+  primaryButtonText: { fontSize: 13.5, fontWeight: "600", color: palette.onPrimary },
   confirmText: { fontSize: 14, color: palette.ink, lineHeight: 20 },
   renameInput: {
     borderWidth: 1,
@@ -492,6 +495,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: palette.ink,
   },
-  toast: { position: "absolute", left: 20, right: 20, backgroundColor: "rgba(31,35,40,0.92)", borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
-  toastText: { color: "#FFFFFF", fontSize: 13, textAlign: "center" },
+  toast: { position: "absolute", left: 20, right: 20, backgroundColor: schemeConstant.overlayBg, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
+  toastText: { color: schemeConstant.overlayInk, fontSize: 13, textAlign: "center" },
 });

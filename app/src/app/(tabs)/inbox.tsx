@@ -32,7 +32,7 @@ import {
   type InboxPayload,
   type OutboxAction,
 } from "@platform/core";
-import { palette } from "@/components/palette";
+import { type Palette, useThemedStyles } from "@/components/palette";
 import { inboxWaitingFrom, isInboxAbsent } from "@/lib/inbox-badge";
 import { probe, readInboxCache, readOutbox, writeInboxCache, writeOutbox } from "@/lib/offline";
 import { useAppStore } from "@/store/app-store";
@@ -40,6 +40,7 @@ import { useAppStore } from "@/store/app-store";
 type Segment = "waiting" | "inflight";
 
 export default function InboxScreen() {
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [payload, setPayload] = useState<InboxPayload | null>(null);
@@ -323,12 +324,13 @@ export default function InboxScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
   title: { fontSize: 18, fontWeight: "600", color: palette.ink, paddingHorizontal: 16, paddingVertical: 10 },
   segments: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
   segment: { minHeight: 44, justifyContent: "center", borderRadius: 8, borderWidth: 1, borderColor: palette.line, paddingHorizontal: 10, paddingVertical: 6 },
-  segmentOn: { borderColor: palette.primary, backgroundColor: "#EEF1FE" },
+  segmentOn: { borderColor: palette.primary, backgroundColor: palette.primarySoft },
   segmentText: { fontSize: 12, color: palette.muted },
   segmentTextOn: { color: palette.primary, fontWeight: "600" },
   notice: { paddingHorizontal: 16, paddingBottom: 6, fontSize: 12, color: palette.ink },
@@ -338,7 +340,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     borderColor: palette.line,
-    backgroundColor: "#FFF7E6",
+    backgroundColor: palette.warnSoft,
     padding: 10,
     gap: 6,
   },
@@ -366,7 +368,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   cardHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  chip: { fontSize: 11, color: palette.primary, backgroundColor: "#EEF1FE", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
+  chip: { fontSize: 11, color: palette.primary, backgroundColor: palette.primarySoft, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
   origin: { fontSize: 12, color: palette.muted },
   itemTitle: { marginTop: 6, fontSize: 14, fontWeight: "600", color: palette.ink },
   consequence: { marginTop: 4, fontSize: 12, lineHeight: 18, color: palette.muted },
@@ -389,7 +391,7 @@ const styles = StyleSheet.create({
   },
   choiceChipOn: { borderColor: palette.primary, backgroundColor: palette.primary },
   choiceText: { fontSize: 12, color: palette.ink },
-  choiceTextOn: { color: "#FFFFFF", fontWeight: "600" },
+  choiceTextOn: { color: palette.onPrimary, fontWeight: "600" },
   readonly: { marginTop: 10, fontSize: 12, color: palette.muted },
   btn: {
     minHeight: 44,

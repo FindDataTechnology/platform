@@ -1378,6 +1378,53 @@ export const MOBILE_DARK_MINIAPP_CSS_REL = "miniapp/src/app.css";
 export const MOBILE_DARK_MINIAPP_THEME_REL = "miniapp/src/theme.json";
 export const MOBILE_DARK_MINIAPP_CONFIG_REL = "miniapp/src/app.config.ts";
 export const MOBILE_DARK_NATIVE_PALETTE_REL = "app/src/components/palette.ts";
+export const MOBILE_DARK_NATIVE_APPJSON_REL = "app/app.json";
+
+/* 原生写死颜色的豁免只有一处：`app/src/lib/vendor/` 里的第三方 echarts 源。
+ * 其余任何 6 位 hex 都不许出现——颜色只有一个来源（palette.ts）。 */
+export const NATIVE_HEX_EXEMPT = ["app/src/lib/vendor/"];
+
+/* 崩溃屏是故意不跟配色的：整屏黑底白字，深色下同样能读。它有 style 但
+ * 不该进「按配色现算」这套——把它算成冷样式是误报，不是欠账。 */
+export const NATIVE_COLD_STYLE_EXEMPT = ["app/src/components/AppErrorBoundary.tsx"];
+
+/* 原生对比度要算的每一对。深浅两套都算，档位与小程序同源：
+ * 正文 4.5:1、次要/主色/状态色 3:1、细线只要求「看得见」。 */
+export const NATIVE_CONTRAST_PAIRS = [
+  { fg: "ink", bg: "paper", need: 4.5 },
+  { fg: "ink", bg: "card", need: 4.5 },
+  { fg: "muted", bg: "paper", need: 3.0 },
+  { fg: "muted", bg: "card", need: 3.0 },
+  { fg: "primary", bg: "card", need: 3.0 },
+  { fg: "danger", bg: "card", need: 3.0 },
+  { fg: "good", bg: "card", need: 3.0 },
+  { fg: "ink", bg: "codeBg", need: 4.5 },
+  { fg: "line", bg: "paper", need: 1.0 },
+  { fg: "line", bg: "card", need: 1.0 },
+  { fg: "onPrimary", bg: "primary", need: 3.0 },
+  { fg: "ink", bg: "dangerSoft", need: 4.5 },
+  { fg: "ink", bg: "dangerSoftAlt", need: 4.5 },
+  { fg: "ink", bg: "primarySoft", need: 4.5 },
+  { fg: "ink", bg: "primarySoftAlt", need: 4.5 },
+  { fg: "ink", bg: "primarySoftFaint", need: 4.5 },
+  { fg: "ink", bg: "warnSoft", need: 4.5 },
+  { fg: "warnInk", bg: "warnSoft", need: 3.0 },
+  { fg: "ink", bg: "goodSoft", need: 4.5 },
+  { fg: "ink", bg: "bubbleSoft", need: 4.5 },
+  { fg: "primary", bg: "primarySoft", need: 3.0 },
+];
+
+/** `app/src/components/palette.ts` 的浅/深两半 → { light, dark } 或 null。 */
+export function parseNativePalette(src = "") {
+  const half = (name) => {
+    const m = new RegExp(`export const ${name}\\s*[^=]*=\\s*\\{([\\s\\S]*?)\\};`).exec(src);
+    if (!m) return null;
+    const out = {};
+    for (const kv of m[1].matchAll(/([a-zA-Z]\w*)\s*:\s*(?:"([^"]*)"|'([^']*)')/g)) out[kv[1]] = kv[2] ?? kv[3];
+    return out;
+  };
+  return { light: half("lightPalette"), dark: half("darkPalette") };
+}
 const PALETTE_MIRROR_REL = "miniapp/src/lib/theme.ts";
 const DARK_THEME_BEGIN = "@mp-theme-begin";
 const DARK_THEME_END = "@mp-theme-end";
@@ -1457,6 +1504,8 @@ export function evaluateMobileDark({
   miniappPalette = "",
   miniappInlineSources = [],
   nativePalette = "",
+  nativeAppJson = "",
+  nativeSources = [],
   theme = miniappTheme,
 } = {}) {
   const problems = [];
@@ -1604,14 +1653,119 @@ export function evaluateMobileDark({
   mini.contrastChecked = contrast.dark.checked ?? 0;
 
   // ── native ─────────────────────────────────────────────────────────────
+  //
+  // 原生这一端比 web/小程序多一个坑：`StyleSheet.create()` 在模块求值就把颜色
+  // 烤进对象，所以「导出了深色常量」并不等于「系统切深色会变」。判红三条：
+  // 页面是否还静态 import palette（＝还在用烤死的颜色）、是否真读 useColorScheme()、
+  // app.json 是否允许跟随（userInterfaceStyle 不是 automatic 时 iOS/Android 会把
+  // 系统深色锁成浅色，useColorScheme() 永远返回 light——这条最容易漏，代码全对也白屏）。
   const native = { client: "app", state: "absent" };
   if (!nativePalette) {
-    gaps.push("原生客户端调色板读不到，未判断");
-  } else if (/useColorScheme|dark:\s*\{|darkPalette/.test(nativePalette)) {
-    native.state = "done";
+    gaps.push(`原生客户端调色板读不到（${MOBILE_DARK_NATIVE_PALETTE_REL}），未判断`);
   } else {
-    native.state = "missing";
-    gaps.push("原生客户端（iOS/Android）仍是浅色单套调色板（app/src/components/palette.ts v1 light-only）——系统深色下会整屏白");
+    const before = problems.length;
+    const halves = parseNativePalette(nativePalette);
+    const lightKeys = Object.keys(halves.light ?? {}).sort();
+    const darkKeys = Object.keys(halves.dark ?? {}).sort();
+    native.tokens = lightKeys.length;
+    native.darkTokens = darkKeys.length;
+    if (!halves.light) problems.push("原生调色板没有 lightPalette 半套——浅色观感失去唯一来源");
+    if (!halves.dark) problems.push("原生调色板没有 darkPalette 半套——系统深色下原生客户端仍整屏白");
+    if (halves.light && halves.dark) {
+      const onlyLight = lightKeys.filter((k) => !darkKeys.includes(k));
+      const onlyDark = darkKeys.filter((k) => !lightKeys.includes(k));
+      if (onlyLight.length || onlyDark.length) {
+        problems.push(`原生调色板两半的键不一致（只有浅色：${onlyLight.join(",") || "无"}；只有深色：${onlyDark.join(",") || "无"}）——缺键的那半页面会取到 undefined`);
+      }
+      const same = lightKeys.filter((k) => (halves.light[k] ?? "").toUpperCase() === (halves.dark[k] ?? "").toUpperCase());
+      if (!onlyLight.length && same.length) {
+        problems.push(`原生调色板深色有 ${same.length} 个 token 与浅色完全相同（${same.slice(0, 6).join(",")}）——那是「声明了深色」而不是深色`);
+      }
+    }
+    for (const name of ["light", "dark"]) {
+      for (const [k, v] of Object.entries(halves[name] ?? {})) {
+        if (!/^#[0-9a-fA-F]{6}$/.test(v)) problems.push(`原生调色板 ${name}.${k} 不是 6 位 hex（${v}）——对比度算不了，深浅也没得比`);
+      }
+    }
+    if (!/useColorScheme\s*\(/.test(nativePalette)) {
+      problems.push("原生调色板不再读系统配色（没有 useColorScheme()）——页面拿不到深色值，切系统不会重算");
+    }
+    if (nativeAppJson) {
+      let cfg = null;
+      try {
+        cfg = JSON.parse(nativeAppJson);
+      } catch {
+        cfg = null;
+      }
+      const style = cfg?.expo?.userInterfaceStyle;
+      native.userInterfaceStyle = style ?? "(missing)";
+      if (!cfg) problems.push(`app.json 不是合法 JSON（${MOBILE_DARK_NATIVE_APPJSON_REL}）`);
+      else if (style !== "automatic") {
+        problems.push(`app.json 的 userInterfaceStyle 是 ${JSON.stringify(style ?? null)}——不是 automatic 时 iOS/Android 会把系统深色锁成浅色，useColorScheme() 永远返回 light`);
+      }
+    } else {
+      problems.push(`app.json 读不到（${MOBILE_DARK_NATIVE_APPJSON_REL}）——无法确认原生是否被允许跟随系统配色`);
+    }
+    // 「样式按当前配色现算」是这一端的机制本身：有 StyleSheet.create 的文件必须
+    // 走 useThemedStyles(makeStyles)（工厂形参遮蔽 palette），否则那份样式在模块
+    // 求值时就被烤死，切系统不会重算——静态 import 检查拦不住这种写法。
+    const coldStyles = [];
+    let computed = 0;
+    for (const src of nativeSources) {
+      if (!/StyleSheet\.create\s*\(/.test(src.text)) continue;
+      if (NATIVE_COLD_STYLE_EXEMPT.some((rel) => src.file === rel || src.file.endsWith(rel))) continue;
+      const themed = /useThemedStyles\s*\(\s*makeStyles\s*\)/.test(src.text) && /const makeStyles\s*=\s*\(\s*palette\s*:?/.test(src.text);
+      if (themed) computed += 1;
+      else coldStyles.push(src.file);
+    }
+    native.computedStyles = computed;
+    if (coldStyles.length) {
+      problems.push(
+        `原生还有 ${coldStyles.length} 个文件的样式表在模块求值时就定死（没有 useThemedStyles(makeStyles)）：${coldStyles.slice(0, 5).join("、")}`,
+      );
+    }
+    const staticImports = [];
+    for (const src of nativeSources) {
+      if (/\bimport\s*\{[^}]*\bpalette\b[^}]*\}\s*from/.test(src.text)) staticImports.push(src.file);
+    }
+    native.staticPaletteImports = staticImports.length;
+    native.files = nativeSources.length;
+    if (staticImports.length) {
+      problems.push(
+        `原生还有 ${staticImports.length} 个文件静态 import palette（模块求值就把颜色烤死，切系统不重算）：${staticImports.slice(0, 5).join("、")}`,
+      );
+    }
+    const hexHits = [];
+    for (const src of nativeSources) {
+      if (NATIVE_HEX_EXEMPT.some((prefix) => src.file.startsWith(prefix))) continue;
+      for (const h of findHardcodedHexInTs(src.text)) hexHits.push(`${src.file}:${h.line} ${h.hex}`);
+    }
+    native.hardcoded = hexHits.length;
+    if (hexHits.length) {
+      problems.push(
+        `原生页面/组件里还有 ${hexHits.length} 处写死颜色（深色下是一块亮斑或一行看不见的字）：${hexHits.slice(0, 4).join(" | ")}`,
+      );
+    }
+    const rows = [];
+    if (typeof theme.contrastRatio === "function") {
+      for (const name of ["light", "dark"]) {
+        const half = halves[name];
+        if (!half) continue;
+        for (const pair of NATIVE_CONTRAST_PAIRS) {
+          if (!half[pair.fg] || !half[pair.bg]) continue;
+          const ratio = theme.contrastRatio(half[pair.fg], half[pair.bg]);
+          rows.push({ scheme: name, fg: pair.fg, bg: pair.bg, ratio, need: pair.need });
+          if (ratio < pair.need) {
+            problems.push(
+              `${name === "dark" ? "深色" : "浅色"}对比度不足：原生 ${pair.fg} 在 ${pair.bg} 上 ${ratio}:1（需 ${pair.need}:1）`,
+            );
+          }
+        }
+      }
+    }
+    native.contrastChecked = rows.length;
+    native.contrast = rows;
+    native.state = problems.length === before ? "done" : "partial";
   }
 
   if (mini.state !== "missing" && mini.darkmode && mini.darkVars) mini.state = "done";
@@ -1639,13 +1793,16 @@ export function renderMobileDarkMarkdown(section) {
   lines.push(
     `- 三端状态：web ${label[section.web?.state] ?? "?"}（${section.web?.lightDarkPairs ?? 0} 对 light-dark，跟系统 ` +
       `${section.web?.followsOs ? "是" : "否"}）· 小程序 ${label[section.miniapp?.state] ?? "?"}（darkmode ` +
-      `${section.miniapp?.darkmode ? "开" : "关"}，${section.miniapp?.vars ?? 0} 个变量 / 深色 ${section.miniapp?.darkVars ?? 0} 个）· 原生 ${label[section.native?.state] ?? "?"}`,
+      `${section.miniapp?.darkmode ? "开" : "关"}，${section.miniapp?.vars ?? 0} 个变量 / 深色 ${section.miniapp?.darkVars ?? 0} 个）· 原生 ${label[section.native?.state] ?? "?"}（${section.native?.tokens ?? 0} 个 token / 深色 ${section.native?.darkTokens ?? 0} 个，跟系统配色 userInterfaceStyle=${section.native?.userInterfaceStyle ?? "?"}）`,
   );
   lines.push(
     `- 颜色表：${section.tokens} 个 token；对比度实算 ${section.contrast?.dark?.checked ?? 0} 对（深色失败 ${section.contrast?.dark?.failures?.length ?? 0}，浅色失败 ${section.contrast?.light?.failures?.length ?? 0}）`,
   );
   lines.push(
     `- 内联 style 与 canvas：页面/组件里写死颜色 ${section.miniapp?.inlineHexes ?? "?"} 处（应为 0），运行期配色 ${section.miniapp?.paletteTokens ?? 0} 个 token（与表逐项相同）`,
+  );
+  lines.push(
+    `- 原生取色：扫了 ${section.native?.files ?? 0} 个文件，静态 import palette 的 ${section.native?.staticPaletteImports ?? "?"} 个（应为 0——否则切系统不重算），对比度实算 ${section.native?.contrastChecked ?? 0} 对（深浅两套）`,
   );
   lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
   for (const gap of section.openGaps ?? []) lines.push(`- 仍未做：${mdCell(gap)}`);
@@ -2505,6 +2662,21 @@ export function runParityGate({
     }
   };
   walk(path.join(ws, "miniapp/src"));
+  // 原生同理：谁还在静态 import palette，就是谁的颜色在模块求值时被烤死。
+  const nativeSources = [];
+  const walkNative = (dir) => {
+    if (!existsSync(dir)) return;
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, ent.name);
+      if (ent.isDirectory()) walkNative(abs);
+      else if (/\.(tsx?|jsx?)$/.test(ent.name) && !/\.d\.ts$/.test(ent.name)) {
+        const rel = path.relative(ws, abs).split(path.sep).join("/");
+        if (rel === MOBILE_DARK_NATIVE_PALETTE_REL) continue;
+        nativeSources.push({ file: rel, text: readFileSync(abs, "utf8") });
+      }
+    }
+  };
+  walkNative(path.join(ws, "app/src"));
   const mobileDark = evaluateMobileDark({
     webCss: darkRead(MOBILE_DARK_WEB_CSS_REL),
     webHtml: darkRead(MOBILE_DARK_WEB_HTML_REL),
@@ -2515,6 +2687,8 @@ export function runParityGate({
     miniappPalette: darkRead(PALETTE_MIRROR_REL),
     miniappInlineSources: inlineSources,
     nativePalette: darkRead(MOBILE_DARK_NATIVE_PALETTE_REL),
+    nativeAppJson: darkRead(MOBILE_DARK_NATIVE_APPJSON_REL),
+    nativeSources,
   });
   const inputs = {
     web: { file: "web/src/App.tsx", pageRoutes: webRoutes.pageRoutes.length, redirectRoutes: webRoutes.redirectRoutes.length },

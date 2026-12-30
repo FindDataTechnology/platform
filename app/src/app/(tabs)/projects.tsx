@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import * as Clipboard from "expo-clipboard";
 import { fetchProjects, http, isProjectsAbsent, shortProjectTime, type ProjectSummary } from "@platform/core";
-import { palette } from "@/components/palette";
+import { type Palette, useThemedStyles } from "@/components/palette";
 
 interface HostingProject {
   project: string;
@@ -26,6 +26,7 @@ interface HostingProject {
 const ROW_MIN = 56;
 
 export default function ProjectsScreen() {
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -130,7 +131,8 @@ export default function ProjectsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper, paddingHorizontal: 16 },
   title: { fontSize: 22, fontWeight: "600", color: palette.ink },
   subtitle: { marginTop: 4, marginBottom: 12, fontSize: 12, color: palette.muted },
@@ -155,7 +157,7 @@ const styles = StyleSheet.create({
   rowAction: { fontSize: 13, color: palette.muted, paddingHorizontal: 8, paddingVertical: 10 },
   notice: { padding: 14, borderRadius: 12, backgroundColor: palette.codeBg, marginBottom: 12 },
   noticeText: { fontSize: 14, color: palette.muted, lineHeight: 20 },
-  error: { padding: 14, borderRadius: 12, backgroundColor: "#FFF6F5", borderWidth: 1, borderColor: "#F3D9D5" },
+  error: { padding: 14, borderRadius: 12, backgroundColor: palette.dangerSoft, borderWidth: 1, borderColor: palette.dangerSoftEdge },
   errorText: { fontSize: 14, color: palette.danger, lineHeight: 20 },
   retry: { marginTop: 8, fontSize: 15, fontWeight: "600", color: palette.ink, paddingVertical: 10 },
   empty: { marginTop: 24, fontSize: 14, color: palette.muted, textAlign: "center" },

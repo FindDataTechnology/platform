@@ -6,7 +6,7 @@ import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
-import { palette } from "@/components/palette";
+import { usePalette } from "@/components/palette";
 import { listRooms, type ZhiyuRoomSummary } from "@/lib/zhiyu-api";
 
 function relative(ts: number, t: (k: string, o?: Record<string, unknown>) => string): string {
@@ -19,6 +19,7 @@ function relative(ts: number, t: (k: string, o?: Record<string, unknown>) => str
 }
 
 export default function ZhiyuListScreen() {
+  const palette = usePalette();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [rooms, setRooms] = useState<ZhiyuRoomSummary[]>([]);

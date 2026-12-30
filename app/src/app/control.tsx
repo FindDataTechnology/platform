@@ -38,7 +38,7 @@ import {
   type FleetNode,
   type GoalSummary,
 } from "@platform/core";
-import { palette } from "@/components/palette";
+import { type Palette, useThemedStyles } from "@/components/palette";
 import { appSafeBack } from "@/lib/back";
 
 type Tab = "goals" | "abilities" | "fleet" | "blueprints";
@@ -51,6 +51,7 @@ interface SectionState<T> {
 }
 
 export default function ControlScreen() {
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -393,7 +394,8 @@ export default function ControlScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper, paddingHorizontal: 16 },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: ROW_MIN },
   back: { width: ROW_MIN, justifyContent: "center" },
@@ -438,7 +440,7 @@ const styles = StyleSheet.create({
   skel: { height: ROW_MIN, marginBottom: 8, borderRadius: 12, backgroundColor: palette.codeBg },
   notice: { padding: 14, borderRadius: 12, backgroundColor: palette.codeBg, marginBottom: 12 },
   noticeText: { fontSize: 14, color: palette.muted, lineHeight: 20 },
-  error: { padding: 14, borderRadius: 12, backgroundColor: "#FFF6F5", borderWidth: 1, borderColor: "#F3D9D5" },
+  error: { padding: 14, borderRadius: 12, backgroundColor: palette.dangerSoft, borderWidth: 1, borderColor: palette.dangerSoftEdge },
   errorText: { fontSize: 14, color: palette.danger, lineHeight: 20 },
   retry: { marginTop: 8, fontSize: 15, fontWeight: "600", color: palette.ink, paddingVertical: 10 },
   empty: { marginTop: 24, fontSize: 14, color: palette.muted, textAlign: "center" },

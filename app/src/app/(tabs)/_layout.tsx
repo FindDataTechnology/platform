@@ -22,7 +22,7 @@
 import { Tabs, Redirect, usePathname } from "expo-router";
 import { Text } from "react-native";
 import { useTranslation } from "react-i18next";
-import { palette } from "@/components/palette";
+import { usePalette } from "@/components/palette";
 import { tabDeclared } from "@/lib/declared-surfaces";
 import { inboxBadgeLabel } from "@/lib/inbox-badge";
 import { useInboxWaiting } from "@/lib/inbox-waiting";
@@ -31,6 +31,7 @@ import { type AppTabEntry, appReadyEntries } from "@/lib/mobile-entries";
 import { useAppStore } from "@/store/app-store";
 
 function TabIcon({ glyph, focused }: { glyph: string; focused: boolean }) {
+  const palette = usePalette();
   return (
     <Text style={{ fontSize: 18, textAlign: "center", color: focused ? palette.primary : palette.muted }}>
       {glyph}
@@ -55,6 +56,7 @@ function screenNameFor(entry: AppTabEntry, inWork: boolean): string {
 }
 
 export default function TabsLayout() {
+  const palette = usePalette();
   const { t } = useTranslation();
   const mode = useAppStore((s) => s.mode);
   const paired = useAppStore((s) => Boolean(s.baseUrl && s.token));

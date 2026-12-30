@@ -17,7 +17,7 @@
 import { Text, View, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { baseName, fileLinkRef, parseChartOption, safeHref, useChatStore } from "@platform/core";
-import { palette } from "./palette";
+import { type Palette, useThemedStyles } from "./palette";
 import { ChartView } from "./ChartView";
 import { FileChip } from "./FileChip";
 import { parseInlineLinks, type InlineSegment } from "@/lib/markdown-inline";
@@ -27,6 +27,7 @@ import { chartOptionFromFence, tokenizeFences } from "@/lib/markdown-fences";
 // Pressable — a View — and a View cannot nest inside <Text>, so a line that
 // carries a chip renders as a wrapping row of Text runs instead.
 function InlineRun({ seg, standalone }: { seg: InlineSegment; standalone: boolean }) {
+  const styles = useThemedStyles(makeStyles);
   if (seg.kind === "file") {
     return <FileChip name={seg.text || baseName(seg.fileRef.rel)} fileRef={seg.fileRef} />;
   }
@@ -51,10 +52,13 @@ function InlineRun({ seg, standalone }: { seg: InlineSegment; standalone: boolea
 
 // A body line (paragraph or list item) with inline runs. Lines without a file
 // link keep the original single <Text> — only a chip forces the row layout.
+type MarkdownStyles = ReturnType<typeof makeStyles>;
+
 function renderInline(
   body: string,
   key: string,
   workspace: string | null,
+  styles: MarkdownStyles,
   prefix = "",
   textStyle?: StyleProp<TextStyle>,
   rowStyle?: StyleProp<ViewStyle>,
@@ -82,7 +86,7 @@ function renderInline(
   );
 }
 
-function renderLine(line: string, key: string, workspace: string | null) {
+function renderLine(line: string, key: string, workspace: string | null, styles: MarkdownStyles) {
   const heading = line.match(/^(#{1,4})\s+(.*)$/);
   if (heading) {
     const size = [20, 18, 16, 15][heading[1].length - 1];
@@ -93,10 +97,10 @@ function renderLine(line: string, key: string, workspace: string | null) {
     );
   }
   if (/^\s*[-*]\s+/.test(line)) {
-    return renderInline(line.replace(/^\s*[-*]\s+/, ""), key, workspace, "• ", styles.listItem, styles.listItem);
+    return renderInline(line.replace(/^\s*[-*]\s+/, ""), key, workspace, styles, "• ", styles.listItem, styles.listItem);
   }
   if (/^\s*\d+\.\s+/.test(line)) {
-    return renderInline(line.trim(), key, workspace, "", styles.listItem, styles.listItem);
+    return renderInline(line.trim(), key, workspace, styles, "", styles.listItem, styles.listItem);
   }
   if (/^\s*\|.*\|\s*$/.test(line)) {
     // Table rows (spec: scrollable content): monospace keeps columns legible
@@ -108,10 +112,11 @@ function renderLine(line: string, key: string, workspace: string | null) {
     );
   }
   if (!line.trim()) return <View key={key} style={styles.gap} />;
-  return renderInline(line, key, workspace);
+  return renderInline(line, key, workspace, styles);
 }
 
 export function Markdown({ text }: { text: string }) {
+  const styles = useThemedStyles(makeStyles);
   // Read the workspace through the store so a re-bind re-renders the chips;
   // fileLinkRef resolves a relative href against it, exactly like the mini
   // program's chip.
@@ -136,13 +141,14 @@ export function Markdown({ text }: { text: string }) {
       return;
     }
     token.body.split("\n").forEach((line, j) => {
-      parts.push(renderLine(line, `${i}-${j}`, workspace));
+      parts.push(renderLine(line, `${i}-${j}`, workspace, styles));
     });
   });
   return <View style={styles.wrap}>{parts}</View>;
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   wrap: { gap: 0 },
   base: { fontSize: 15, lineHeight: 23, color: palette.ink },
   listItem: { paddingLeft: 12, paddingVertical: 1 },

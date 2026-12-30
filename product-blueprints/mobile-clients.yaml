@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: 2026-12-31
 
 vision: >-
@@ -343,9 +343,12 @@ user_stories:
       - id: A5
         given: 我用的是一座原生 App（iOS / Android）
         when: 系统切到深色
-        then: 整屏跟着变深，不留浅色单套的白色页面（未兑现前这条故事不得算完成，只许记为缺口）
+        then: 整屏跟着变深，不留浅色单套的白色页面；判红三类「声明了但没生效」的写法——页面仍静态 import palette（颜色在模块求值时被烤死）、样式表没有走 useThemedStyles(makeStyles) 现算、app.json 的 userInterfaceStyle 不是 automatic（后一条最阴：代码全对，系统深色仍被锁成浅色）；深浅两半 token 键必须一致、对比度按 WCAG 实算（正文 4.5:1、次要 3:1）
 
 history:
+  - version: 13
+    date: 2026-12-31
+    note: S-mobile-locale-and-type 的 A5 兑现（原生 App 深色），三端深色至此都跟系统走。难点不在「多一套颜色」，在 React Native 的机制：StyleSheet.create() 在模块求值时就把颜色烤进对象，所以导出一份 darkPalette 不等于切系统会变——486 处 palette.xxx 全部落在模块级 StyleSheet.create 里，17 个页面 + 7 个组件（TurnView/Markdown/ChartView/FileChip/QuestionCard/SelectionPanel/HistoryDrawer）都这样。做法：调色板仍是同一个文件（v1 注释承诺的 additive），lightPalette 逐字保留，新增 darkPalette（25 个 token，含 dangerSoft/primarySoft/warnSoft/goodSoft/bubbleSoft 这类软底与 onPrimary），usePalette() 读 useColorScheme()，useThemedStyles(makeStyles) 按配色缓存现算；为了让 486 处引用一行都不用改，工厂形参就叫 palette（遮蔽式传参）。转换方式是可复核的：const styles = StyleSheet.create({ 变成 const makeStyles = (palette（Palette 类型）) => StyleSheet.create({，组件首行加 const palette = usePalette() / const styles = useThemedStyles(makeStyles)，两个纯渲染 helper（Markdown 的 renderInline/renderLine）不能放 hook，改为把 styles 当参数传。另修三处只有真按机制想才会发现的坑：①app.json 的 userInterfaceStyle 原本是 light，不改成 automatic 时 iOS/Android 会把系统深色锁成浅色，useColorScheme() 永远返回 light——代码全对也整屏白；②页面里残留 8 个文件 20 处写死 hex（#FFF6F5/#EEF1FE/#FDECEC/#FFFFFF 等），深色下是亮斑或看不见的字，全部换成语义 token，一律深色的面（toast、崩溃屏）走 schemeConstant 而不是塞进哪一半；③图表是 WebView，RN 不会重着色，chartShellHtml 现在接收主题并在 init 前 registerTheme（echarts 默认深色字深色格线，压在深色卡上是「渲染成功但看不见」），配色一变 shell 重建成新文档。对账门第十节把原生从「缺口」改成真判定：两半键一致、深色不许等于浅色、6 位 hex 只许出现在调色板（vendor 第三方源豁免）、页面不许静态 import palette、有 StyleSheet.create 的文件必须 useThemedStyles(makeStyles)（崩溃屏豁免：整屏黑底白字自带对比）、app.json 必须 automatic、对比度按 21 对 × 深浅两套实算。实测：42 对 0 失败（深色正文 13.4–14.9:1、次要 6.2–8.9:1、onPrimary 在深色 primary 上 7.6:1）；扫描 app/src 62 个文件，静态 import palette 0、写死 hex 0、现算样式 22 个文件。验证：test/mobile-dark.test.mjs 33/33（新增 8 条原生判红/通过）、test/mobile-*.test.mjs 147/147、app unit 171/171（含 no-cjk）、app tsc 全过、biome 0 错、对账门 verdict=pass 十节全 PASS 未分类 0。**仍欠（如实）**：没有 iOS/Android 模拟器或真机，深色截图本机拍不出，这一轮的判据是配置 + 逐文件静态核对 + 对比度实算，不是像素证据；系统切换瞬间的过渡未测
   - version: 12
     date: 2026-12-31
     note: S-mobile-locale-and-type 的 A2（深色模式）在 web 与小程序两端兑现，原生 App 如实记为缺口（新增 A5 钉住它）。问题本身很好藏：全部证据截图都是在系统浅色下拍的，「永远白」的客户端在审计里看着完美、在夜里刺眼。做法分三层——①小程序：458 个写死 hex 收进一张表（scripts/miniapp-theme-tokens.mjs，62 个 token，每个声明 light/dark/档位/压在谁身上），app.css 由 scripts/gen-miniapp-theme.mjs 生成变量块（幂等，正文剩余写死 hex 0、var() 引用 445 处），app.config.ts 开 darkmode + themeLocation，tabBar 四色改 @… 引用由 theme.json 两半各给一套（浅色值逐字等于原写死值，观感不变），theme.json 必须 copy 到产物根否则 dist 的 app.json 指向不存在的文件；②内联 style 与 canvas 这两处 WXSS 变量到不了——Taro style 里的 var() 真机不可靠、canvas 的 setFillStyle() 只吃字面 hex——所以补 miniapp/src/lib/theme.ts 的 MP_RUNTIME_PALETTE（25 个 token 两半值，逐字来自同一张表）+ color()/usePalette()/watchScheme()，把 CaptureEntry 13 处、智语房间 12 处、图表 7 处、房间列表 1 处全部改成取色；canvas 是位图不会自己变色，系统配色一变由 watchScheme 把图表标回 pending 重画；③web 本来就跟系统（color-scheme：light dark + 43 对 light-dark()），这一轮补的是"能证明它真的暗"：视口门加 --scheme 与底色断言（从左上角往上找第一个不透明背景，算 rgb/oklch/#hex 三种写法的亮度，深色要求 ≤0.30、浅色要求 ≥0.55，认不出的写法判 backdrop-unparsed 而不是通过）。实测 390×844：深色 11 条路径 11/11 通过，底色 oklch(0.16–0.19) luma 0.16–0.19；浅色 11/11，luma 0.98–1.00；两跑均 0 横向溢出、0 过小控件，首屏 JS 与 r15 一致。期间真抓到测量缺陷：/settings 左上角是抽屉遮罩，半透明黑被当成页面底色导致浅色跑误判 0.44，修法是只取 alpha ≥0.95 的不透明层。对比度不是靠眼睛：按档位算 WCAG，深色 60 对 0 失败、浅色 60 对 0 失败（浅色 5 对属本轮之前就存在的欠账，冻结在基线里，改主题不顺手改观感）。对账门新增第十节 mobile-dark-parity/1，判红 10 类（darkmode 关掉 / tabBar 写回 hex / theme.json 只有一半 / 深色值只在 CSS 改 / 样式里又写 #fff / 深色变量块被删 / web 不再声明 color-scheme / light-dark() 掉到 10 处以下 / 运行期配色与表不一致或缺 watchScheme / 页面里又写一行内联颜色）。验证：test/mobile-dark.test.mjs 25/25、test/mobile-*.test.mjs 139/139、小程序 unit 128/128、小程序主包 0.57MB/2MB、dist/theme.json 与 darkmode 均在产物里、三端 tsc 全过、design-lint 无新增、biome 0 错、对账门 verdict=pass 十节全 PASS 未分类 0。**仍欠（如实）**：原生 App 仍是 app/src/components/palette.ts 的 v1 浅色单套（17 个页面引用它），留作下一轮；小程序深色无真机截图（本机无微信开发者工具），判据是配置 + 产物 + 静态核对；系统切换瞬间的过渡未测

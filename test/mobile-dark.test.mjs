@@ -34,7 +34,11 @@ import {
   findHardcodedColors,
   findHardcodedHexInTs,
   parsePaletteMirror,
+  parseNativePalette,
+  NATIVE_CONTRAST_PAIRS,
+  NATIVE_HEX_EXEMPT,
   MOBILE_DARK_SCHEMA,
+  MOBILE_DARK_NATIVE_PALETTE_REL,
 } from "../scripts/mobile-parity-gate.mjs";
 import { evaluatePage, parseColorLuma, BACKDROP_FLOOR } from "../scripts/mobile-viewport-gate.mjs";
 
@@ -48,6 +52,7 @@ const WEB_CSS_REL = "web/src/styles/globals.css";
 const WEB_HTML_REL = "web/index.html";
 const CONTRAST_REL = "scripts/test-palette-contrast.mjs";
 const PALETTE_REL = "app/src/components/palette.ts";
+const APP_JSON_REL = "app/app.json";
 const MIRROR_REL = "miniapp/src/lib/theme.ts";
 
 /** The real pages, so "no hand-written colour" is a claim about shipping code. */
@@ -66,6 +71,22 @@ function inlineSources() {
   return out;
 }
 
+/** 原生源码里所有可能取色的文件（调色板本身除外，它是唯一合法来源）。 */
+function nativeSources() {
+  const out = [];
+  const walk = (dir) => {
+    for (const ent of readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      const rel = path.posix.join(dir, ent.name);
+      if (ent.isDirectory()) walk(rel);
+      else if (/\.(tsx?|jsx?)$/.test(ent.name) && !/\.d\.ts$/.test(ent.name) && rel !== PALETTE_REL) {
+        out.push({ file: rel, text: read(rel) });
+      }
+    }
+  };
+  walk("app/src");
+  return out;
+}
+
 /** The real files, so the happy path is the shipping state and not a fixture. */
 function liveInputs(overrides = {}) {
   return {
@@ -78,6 +99,8 @@ function liveInputs(overrides = {}) {
     miniappPalette: read(MIRROR_REL),
     miniappInlineSources: inlineSources(),
     nativePalette: read(PALETTE_REL),
+    nativeAppJson: read(APP_JSON_REL),
+    nativeSources: nativeSources(),
     ...overrides,
   };
 }
@@ -158,16 +181,16 @@ test("app.css 正文不许写死颜色（一个 #fff 就是夜间的一块白）
   assert.equal(findHardcodedColors(".a { color: #fff; }").length, 1);
 });
 
-test("happy path：真文件过（web 跟系统、小程序 darkmode+变量块、原生记为缺口）", () => {
+test("happy path：真文件过（web 跟系统、小程序 darkmode+变量块、原生两套跟系统）", () => {
   const section = evaluateMobileDark(liveInputs());
   assert.equal(section.schema, MOBILE_DARK_SCHEMA);
   assert.deepEqual(section.problems, [], JSON.stringify(section.problems, null, 2));
   assert.equal(section.ok, true);
   assert.equal(section.web.state, "done");
   assert.equal(section.miniapp.state, "done");
-  // 原生还没做：必须如实出现在缺口里，不能算通过。
-  assert.equal(section.native.state, "missing");
-  assert.ok(section.openGaps.some((g) => /原生/.test(g)));
+  // 原生这一轮补上了：三端都不许再出现在缺口里。
+  assert.equal(section.native.state, "done");
+  assert.deepEqual(section.openGaps, []);
 });
 
 test("判红：小程序没开 darkmode（深色媒体查询在真机上根本不生效）", () => {
@@ -228,12 +251,89 @@ test("判红：web 的 light-dark() 配对掉到十处以下", () => {
   assert.ok(section.problems.some((p) => /light-dark/.test(p)));
 });
 
-test("原生调色板一旦做成两套，缺口自动消失", () => {
-  const palette = 'export const palette = { paper: "#fff" };\nexport function usePalette() { return useColorScheme() === "dark" ? dark : light; }\n';
-  const section = evaluateMobileDark(liveInputs({ nativePalette: palette }));
-  assert.equal(section.native.state, "done");
-  assert.deepEqual(section.openGaps, []);
-  assert.equal(section.ok, true);
+test("原生：两半同键同步、跟系统配色、app.json 允许跟随（真文件下即 done）", () => {
+  const halves = parseNativePalette(read(PALETTE_REL));
+  assert.ok(halves.light && halves.dark, "调色板必须真有浅/深两半");
+  assert.deepEqual(Object.keys(halves.light).sort(), Object.keys(halves.dark).sort(), "两半的键不一致，缺键那半页面取到 undefined");
+  assert.ok(Object.keys(halves.light).length >= 20, "token 太少，页面颜色不可能都从这里取");
+
+  const section = evaluateMobileDark(liveInputs());
+  assert.equal(section.native.state, "done", JSON.stringify(section.problems));
+  assert.equal(section.native.tokens, Object.keys(halves.light).length);
+  assert.equal(section.native.userInterfaceStyle, "automatic");
+  assert.equal(section.native.staticPaletteImports, 0, "还有页面静态 import 调色板（颜色会被烤死在模块求值里）");
+  assert.equal(section.native.hardcoded, 0, "还有页面写死颜色");
+  assert.equal(section.native.contrastChecked, NATIVE_CONTRAST_PAIRS.length * 2, "深浅两套每一对都要算");
+});
+
+test("判红：原生深色与浅色是同一套值（声明了深色，但没真做）", () => {
+  const src = read(PALETTE_REL);
+  const lightBody = src.slice(src.indexOf("export const lightPalette"), src.indexOf("export const darkPalette"));
+  const same = src.replace(
+    /export const darkPalette[^=]*= \{[\s\S]*?\};/,
+    `export const darkPalette: typeof lightPalette = {${lightBody.slice(lightBody.indexOf("{") + 1, lightBody.lastIndexOf("};"))}};`,
+  );
+  const section = evaluateMobileDark(liveInputs({ nativePalette: same }));
+  assert.equal(section.ok, false);
+  assert.ok(section.problems.some((p) => /完全相同/.test(p)), JSON.stringify(section.problems));
+});
+
+test("判红：原生没有 darkPalette 半套", () => {
+  const src = read(PALETTE_REL);
+  const noDark = src.replace(/export const darkPalette[^=]*= \{[\s\S]*?\};/, "");
+  const section = evaluateMobileDark(liveInputs({ nativePalette: noDark }));
+  assert.ok(section.problems.some((p) => /没有 darkPalette/.test(p)), JSON.stringify(section.problems));
+  assert.equal(section.native.state, "partial");
+});
+
+test("判红：app.json 把 userInterfaceStyle 钉成 light（代码全对也永远白）", () => {
+  const cfg = JSON.stringify({ expo: { userInterfaceStyle: "light" } });
+  const section = evaluateMobileDark(liveInputs({ nativeAppJson: cfg }));
+  assert.ok(section.problems.some((p) => /userInterfaceStyle/.test(p)), JSON.stringify(section.problems));
+});
+
+test("判红：原生页面又把调色板静态 import 回来（切系统不会重算）", () => {
+  const section = evaluateMobileDark(
+    liveInputs({
+      nativeSources: [...nativeSources(), { file: "app/src/app/regressed.tsx", text: 'import { palette } from "@/components/palette";\n' }],
+    }),
+  );
+  assert.ok(section.problems.some((p) => /静态 import palette/.test(p)), JSON.stringify(section.problems));
+  assert.equal(section.native.staticPaletteImports, 1);
+});
+
+test("判红：原生页面里还写死一个 6 位 hex（深色下是一块亮斑）", () => {
+  const section = evaluateMobileDark(
+    liveInputs({
+      nativeSources: [{ file: "app/src/app/spot.tsx", text: 'const s = { backgroundColor: "#FFFFFF" };\n' }],
+    }),
+  );
+  assert.ok(section.problems.some((p) => /写死颜色/.test(p)), JSON.stringify(section.problems));
+  assert.equal(section.native.hardcoded, 1);
+});
+
+test("第三方 vendor 源里的颜色不算原生写死（echarts 自己的主题）", () => {
+  const prefix = NATIVE_HEX_EXEMPT[0];
+  const section = evaluateMobileDark(
+    liveInputs({ nativeSources: [{ file: `${prefix}vendor.ts`, text: 'const c = { color: "#5470C6" };\n' }] }),
+  );
+  assert.equal(section.native.hardcoded, 0, JSON.stringify(section.problems));
+});
+
+test("判红：原生深色正文不够亮（算得出来，不靠看）", () => {
+  const src = read(PALETTE_REL).replace(/ink: "#E9E7E2"/, 'ink: "#3A3A38"');
+  const section = evaluateMobileDark(liveInputs({ nativePalette: src }));
+  assert.ok(section.problems.some((p) => /深色对比度不足：原生 ink/.test(p)), JSON.stringify(section.problems));
+
+  const src2 = read(PALETTE_REL).replace(/onPrimary: "#0B1120"/, 'onPrimary: "#FFFFFF"');
+  const section2 = evaluateMobileDark(liveInputs({ nativePalette: src2 }));
+  assert.ok(section2.problems.some((p) => /onPrimary 在 primary/.test(p)), JSON.stringify(section2.problems));
+});
+
+test("原生调色板缺 useColorScheme 就不再跟随系统", () => {
+  const src = read(PALETTE_REL).replace(/useColorScheme\(\)/g, '"light"');
+  const section = evaluateMobileDark(liveInputs({ nativePalette: src }));
+  assert.ok(section.problems.some((p) => /useColorScheme/.test(p)), JSON.stringify(section.problems));
 });
 
 test("运行期配色（内联 style / canvas）与颜色表逐项相同，且能订阅系统配色", () => {
