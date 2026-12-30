@@ -1,0 +1,121 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-013-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 `facet fleet up` 控制面补齐多副本选主（us-wxr-controller-ha）：以 PostgreSQL 会话级 advisory lock（namespace 7102，按 space 隔离，不引入 Raft/etcd）选出唯一 leader，其余副本 standby 待命且不 list/drive 任何 goal；leader 被 kill -9 后锁随会话释放，standby 在下一轮询按 `--leader-retry-ms`（默认 2000ms）接管（实测 233ms，远小于 30s 预算），接管后对同一 round 在途 work 只记 waiting_work，不重复执行（ACP prompt 恰 1 次、work task 仍唯一、round 仍 1 个）；`fleet status` 新增 `controllers` 块从 pg_stat_activity 直接回答当前 leader/standby。A1/A2 由真实 PG + 两个真实 `fleet up` 进程的 test/fleet-controller-ha.test.mjs 实测通过。",
+    "changes": [
+      {
+        "area": "lib/fleet-leader-election.js（新增）",
+        "description": "新增 PG advisory lock 选主模块：`createFleetLeaderElector({url, env, space, instanceId, retryMs})` 用一条专用 PG 连接持有会话级 `pg_try_advisory_lock(7102, hashtext('fleet-controller:<space>'))`，返回 `poll()/isLeader()/snapshot()/release()`；抢锁成功把 application_name 置为 `facet-fleet-leader:<space>:<instanceId>`（standby 为 `facet-fleet-standby:...`，截断 63 字节），连接 error/end 时立即降级 standby（losses+1）并在下次 poll 重连；`release()` 解锁并关闭连接。另导出 `readFleetControllers({query|url, env, space})` 从 pg_stat_activity 解码 leader/standbys（PG 不可达时抛 `FLEET_LEADER_PG_REQUIRED` 或连接错误，不编造 leader）。"
+      },
+      {
+        "area": "lib/fleet-controller.js",
+        "description": "`runFleetController` 新增可选 `leadership` 入参（null 时保持单副本原行为）：standby 时只输出 `fleet_controller_standby` 行并 sleep 等待、不调用 listActiveGoals/driveGoal；成为 leader 时输出 `fleet_controller_leader` 行并在每拍 tick 中写入 `role/instanceId/lockKey`；每个 goal 驱动前重查 `isLeader()`，被剥夺时立即停止该拍（tick 带 `leadershipLost: true`、`leadershipLosses` 计数）；摘要新增 `standbyPolls/leaderTransitions/leadershipLosses/leadership` 快照；`maxCycles` 只计 leader 驱动轮次。"
+      },
+      {
+        "area": "facet/cli/fleet-commands.mjs",
+        "description": "`fleet up` 接入选主：构造 elector（支持 `--instance-id`、`--leader-retry-ms`，默认实例 id 为 `<hostname>-<pid>` 或 `FACET_FLEET_INSTANCE_ID`），把 `leadership` 传进 `runFleetController`，退出（含异常/信号）时在 finally 释放锁并关闭选举连接，最终摘要行带 `instanceId`；`fleet status` 输出新增 `controllers` 块（`available/source/lockKey/space/leaderCount/leader/leaders/standbys/error`），通过 `readFleetControllers` 读取，PG 不可达时降级 `available:false`；用法文本同步说明多副本选主与新 flag。"
+      },
+      {
+        "area": "test/fleet-leader-election.test.mjs（新增）、test/fleet-controller.test.mjs、facet/cli/fleet-commands.test.mjs",
+        "description": "覆盖选主纯逻辑与 CLI 接线：内存 PG 客户端替身（会话锁互斥、end/crash 释放锁）验证两副本同时启动仅一 leader 一 standby、leader 连接断开降级且 standby 接管、release 后可再抢锁、缺 PG 配置/连接失败保持 standby 并带 lastError、application_name 编码/截断与解码、readFleetControllers space 过滤；控制器测试验证 standby 不触达 goal store、被剥夺的 leader 不驱动下一个 goal、非法 leadership 参数拒绝；CLI 测试注入 fake elector 验证 standby→leader 日志序列与释放、`fleet status.controllers` 结构，并给既有 up/status 用例补上 elector 注入。"
+      },
+      {
+        "area": "test/fleet-controller-ha.test.mjs（新增）",
+        "description": "真实 PostgreSQL（临时库）+ 两个真实 `facet fleet up` 子进程 + fake ACP agent（park 8s）的验收探针：A1 同时启动两副本，`fleet status.controllers` 报 leaderCount=1/standbys=1，leader 输出 fleet_controller_leader、standby 仅输出 standby 且无 tick；A2 在 leader 的 round work（ACP turn）在途时 SIGKILL，断言 30s 内 standby 输出 leader 行（实测 233ms）、新 leader 至少 2 拍 tick 均为同一 task 的 waiting_work/working、ACP prompt 数=1、work task 列表只有 `goal-fleet-ha-goal-r1-a1-c0`、goal round 数=1、fleet status 只显示新 leader。"
+      },
+      {
+        "area": "docs/facet-fleet-cli.md",
+        "description": "补充「控制面多副本选主（HA，us-wxr-controller-ha）」小节：advisory lock 选主原语与锁键、standby 行为、kill -9 / 连接断开接管机制、在途 round work 由 work 租约围栏不重复执行、`--instance-id` / `--leader-retry-ms` / application_name 观测与 `fleet status.controllers` 字段、`--max-cycles` 只计 leader 轮次；并更新代码与测试位置清单。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/fleet-config.test.mjs test/fleet-controller.test.mjs test/fleet-leader-election.test.mjs facet/cli/fleet-commands.test.mjs",
+        "result": "exit 0：tests 24 / pass 24 / fail 0 / skipped 0（含既有 fleet-config、fleet-controller、fleet CLI 回归与新增选主/门控/CLI 用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test --test-reporter=spec test/fleet-controller-ha.test.mjs",
+        "result": "exit 0：1 test / pass 1 / fail 0；探针输出 {\"a1\":{\"leader\":\"replica-a\",\"standby\":\"replica-b\",\"leaderCount\":1},\"a2\":{\"takeoverMs\":233,\"leaderAfterKill\":\"replica-b\",\"acpPrompts\":1,\"workTasks\":[\"goal-fleet-ha-goal-r1-a1-c0\"],\"rounds\":1,\"newLeaderTicks\":2}}（真实 PG 临时库 + 两个真实 fleet up 进程，SIGKILL 后在途 round work 未二次执行）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0（无空白/冲突标记问题）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "网络分区（非 kill -9/进程崩溃）下，PG 侧会话锁要等 TCP keepalive/服务端超时才会释放，接管可能超过 30s；本包在选举连接上开启 keepAlive 缓解，但 A2 验收口径是 kill -9（内核立即关闭连接释放锁，实测 233ms 接管）。",
+      "leader 在本地/CI 验证或交付合并阶段被 kill -9 时，未持久化的验证结果会在新 leader 上重跑（验证命令属幂等检查，不在 round work 执行范围内；round work 本身只执行一次）。",
+      "test/fleet-controller-ha.test.mjs 与既有 PG 测试一样在无 PostgreSQL 时 skip；批次 CI（centralVerify）需具备 PG 才能复跑该验收探针，本次在本机共享 PG（临时库）实测通过。",
+      "开包时工作树已存在未提交改动 .facet-acp-sessions.json（运行时会话状态，时间戳早于本包工作），本包未触碰、未纳入变更。"
+    ],
+    "followUps": [
+      "万星（Constellation）云端控制面多副本直接复用 `fleet-controller:<space>` 锁键与 `runFleetController({leadership})` 门控，不另建选主实现。",
+      "若后续需要 active/active 按 goal 分片调度，需在当前 space 级 leader 锁之上再叠加 goal 级租约，不在 us-wxr-controller-ha 范围。",
+      "蓝图 product-blueprints/wanxing-runtime.yaml 的 links.changes 指向不存在的 change `controller-leader-election`，本包按工作约束未改蓝图/openspec，由 Tide 侧决定补建或修订引用。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "fleet-leader-election",
+      "path": "../../../../../lib/fleet-leader-election.js"
+    },
+    {
+      "id": "fleet-controller",
+      "path": "../../../../../lib/fleet-controller.js"
+    },
+    {
+      "id": "fleet-commands",
+      "path": "../../../../../facet/cli/fleet-commands.mjs"
+    },
+    {
+      "id": "fleet-leader-election-test",
+      "path": "../../../../../test/fleet-leader-election.test.mjs"
+    },
+    {
+      "id": "fleet-controller-ha-test",
+      "path": "../../../../../test/fleet-controller-ha.test.mjs"
+    },
+    {
+      "id": "fleet-controller-test",
+      "path": "../../../../../test/fleet-controller.test.mjs"
+    },
+    {
+      "id": "fleet-commands-test",
+      "path": "../../../../../facet/cli/fleet-commands.test.mjs"
+    },
+    {
+      "id": "fleet-cli-doc",
+      "path": "../../../../../docs/facet-fleet-cli.md"
+    },
+    {
+      "id": "wanxing-runtime-blueprint",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-013 完成 us-wxr-controller-ha：新增 PG advisory lock 选主模块 lib/fleet-leader-election.js，runFleetController 与 fleet up 接入 leadership 门控/释放，fleet status 输出 controllers（pg_stat_activity 观测），补单测与真实 PG 两进程 HA 验收探针 test/fleet-controller-ha.test.mjs（A1 单 leader+standby、A2 kill -9 后 233ms 接管且 round work 仅执行一次），更新 docs/facet-fleet-cli.md；补全本变更摘要对象实例（status=review、version=1.0.0）并如实记录验证命令与输出。"
+    }
+  ]
+}
