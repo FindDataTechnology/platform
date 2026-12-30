@@ -3,6 +3,46 @@
   "name": "模型训练",
   "version": "1.0.0",
   "description": "面向企业与个人训练专属决策模型的交付 Pack：通过全局、可版本化的模型训练 Ability 编排训练数据谱系、就绪门禁、打包、外部训练作业、冻结评估、晋升门禁与 adapter 回滚消费；Pack 提供流程技能、管理看板、training-loop/training-memory/training-ontology 三个 Toolkit、永忆记忆配方与版本化领域本体，不复制训练内核。",
+  "identity": {
+    "mark": {
+      "kind": "glyph",
+      "value": "训"
+    },
+    "accent": "facet"
+  },
+  "promise": "编排训练数据、训练作业、评估门禁与 adapter 消费闭环",
+  "audience": [
+    "data-eng",
+    "ops"
+  ],
+  "outcomes": [
+    {
+      "title": "可安装的训练交付 Pack",
+      "detail": "一次安装获得 4 个技能、3 个 Toolkit、记忆配方、版本化本体与管理看板，Pack 清单通过共享校验。"
+    },
+    {
+      "title": "本体与记忆全程护栏",
+      "detail": "训练数据、训练作业、评估与门禁事件先过 model_training_ontology_validate，运行与裁决摘要按五类记忆写入永忆。"
+    },
+    {
+      "title": "闭环工具本地挂载可调用",
+      "detail": "内置 MCP 以本地 stdio 行挂载并注入工具白名单，导出/打包/训练/评估/门禁/回滚命令经 model_training_cli 显式调用。"
+    }
+  ],
+  "examples": [
+    {
+      "title": "安装后自检",
+      "prompt": "安装 model-training Pack 后，用管理看板与 model_training_toolkit_info 核对 4 个技能、3 个 Toolkit、本体版本和外部 CLI 是否可用。"
+    },
+    {
+      "title": "校验训练作业产物",
+      "prompt": "用 model_training_ontology_validate 校验一份 training_job.json，确认 job_id/package_id/dataset_id/config/seed 等必填字段齐全，再继续训练。"
+    }
+  ],
+  "domain": [
+    "data-eng",
+    "ops"
+  ],
   "tags": [
     "model-training",
     "decision-model",
@@ -204,7 +244,41 @@
           }
         ]
       },
-      "notes": "Real GPU QLoRA/SFT, real weight loading and external evaluators sit behind the external-resource boundary; model_training_cli is an explicit wrapper around the external bench_obs.py and errors out when MODEL_TRAINING_CLI or dependencies are missing, never pretending to run. Fixtures verify contracts only and never substitute for real training results. The ontology is a Pack-versioned asset model-training-ontology/1 (the platform has no generic manifest.ontology field) exposed through MCP tools; memory lands through fd-memory with model-training-memory-recipe/1 and stores summaries and evidence only, never raw samples or weights. Leakage is not auto-fixed, splits are not re-cut automatically, and training/eval rows are not edited to pass gates. Missing observations and labels stay null/unavailable, never estimated or zero-filled. Promotion, rollback and training execution stay on explicit CLI and gates; the read-only loop API is not a second control plane."
+      "notes": "Real GPU QLoRA/SFT, real weight loading and external evaluators sit behind the external-resource boundary; model_training_cli is an explicit wrapper around the external bench_obs.py and errors out when MODEL_TRAINING_CLI or dependencies are missing, never pretending to run. Fixtures verify contracts only and never substitute for real training results. The ontology is a Pack-versioned asset model-training-ontology/1 (the platform has no generic manifest.ontology field) exposed through MCP tools; memory lands through fd-memory with model-training-memory-recipe/1 and stores summaries and evidence only, never raw samples or weights. Leakage is not auto-fixed, splits are not re-cut automatically, and training/eval rows are not edited to pass gates. Missing observations and labels stay null/unavailable, never estimated or zero-filled. Promotion, rollback and training execution stay on explicit CLI and gates; the read-only loop API is not a second control plane.",
+      "tags": [
+        "model-training",
+        "decision-model",
+        "sft",
+        "qlora",
+        "eval-gate",
+        "adapter-registry",
+        "ability"
+      ],
+      "promise": "Orchestrate training, evaluation gates and adapter use",
+      "outcomes": [
+        {
+          "title": "Installable training pack",
+          "detail": "One install ships four skills, three toolkits, a memory recipe, a versioned ontology and a management dashboard, with shared manifest validation."
+        },
+        {
+          "title": "Ontology and memory guardrails",
+          "detail": "Training artifacts and gate events pass model_training_ontology_validate; run and decision summaries land through five typed fd-memory recipes."
+        },
+        {
+          "title": "Mounted closed-loop tooling",
+          "detail": "The built-in MCP mounts as a local stdio row with a tool allowlist; closed-loop commands run explicitly through model_training_cli."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Post-install self-check",
+          "prompt": "After installing the model-training pack, use its dashboard and model_training_toolkit_info to verify the four skills, three toolkits, ontology version and external CLI availability."
+        },
+        {
+          "title": "Validate a training job artifact",
+          "prompt": "Validate a training_job.json with model_training_ontology_validate, confirm job_id, package_id, dataset_id, config and seed are present, then continue training."
+        }
+      ]
     }
   },
   "dashboards": [
