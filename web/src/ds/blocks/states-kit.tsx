@@ -90,7 +90,7 @@ export function ErrorState({ message, onRetry, retryLabel, className, "data-test
       <CircleAlert className="h-5 w-5 text-status-failed" aria-hidden="true" />
       <div className="max-w-[46ch] text-sm text-foreground">{message}</div>
       {onRetry && retryLabel && (
-        <Button type="button" size="sm" variant="outline" className="mt-1" onClick={onRetry}>
+        <Button type="button" size="sm" variant="outline" className="mt-1 min-h-11 min-w-11" onClick={onRetry}>
           {retryLabel}
         </Button>
       )}
@@ -148,7 +148,7 @@ export function UnavailableState({
       {asOf != null && <div className="text-xs text-muted-foreground">{asOf}</div>}
       {staleContent != null && <div className="mt-1 w-full text-left">{staleContent}</div>}
       {onRetry && retryLabel && (
-        <Button type="button" size="sm" variant="outline" className="mt-1" onClick={onRetry}>
+        <Button type="button" size="sm" variant="outline" className="mt-1 min-h-11 min-w-11" onClick={onRetry}>
           {retryLabel}
         </Button>
       )}

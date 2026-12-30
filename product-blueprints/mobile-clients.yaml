@@ -1,0 +1,269 @@
+# 产品蓝图：mobile-clients（移动端 · 手机上的壹座与千面）
+#
+# 依据（写文件前核对，2026-12-30）：
+# - 用户 2026-12-30 明确：移动端（小程序 / iOS / 安卓 / 手机浏览器）必须做一次
+#   **整体优化**，优先级「先 platform 和 facet，再其他」；覆盖形态「全部」；
+#   交付要求「处理到上线」，且**必须用 Tide 处理**；现状痛点是「不符合版本现状，很多内容」。
+# - 基线证据：evidence/mobile-audit/parity.md（2026-12-30，取自 origin/main 6ce06fab57）
+#   web 近 90 天 1133 次提交、42 个页面；miniapp 48 次提交、59 页但只覆盖
+#   「聊天/待办/资源/智语 + 6 套行业页集」；app 99 次提交、仅 6 条路由。
+#   平台控制面（能力、蓝图、Tide、机群、机器、领域、知识、记忆、市场）在两端基本为空。
+#
+# 架构结论：三端已共享 @platform/core，缺口不在协议层，而在
+# 「信息架构 + 页面集 + 移动组件 + 版本一致性门 + 真机证据」。
+# 因此本蓝图不新建第二套移动后端，也不做桌面功能在手机上的等比缩小；
+# 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
+
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-30
+
+vision: >-
+  手机上打开壹座与千面，看到的就是当前版本：同一套能力、同一份数据、同一种权限，
+  按手机的注意力与拇指可达性重新编排 —— 一屏一件事、动作可点得到、弱网不白屏、
+  离线不撒谎；小程序能过审、原生双端能上架、浏览器访问不错位。
+
+problem: >-
+  web 以桌面优先高速迭代（90 天 1133 次提交、42 个页面），而 miniapp 与原生端远远落后
+  （48 / 99 次提交，页面 59 / 6 个），且 miniapp 的能力集中在聊天与行业页集，平台控制面
+  （能力目录、产品蓝图、Tide 看板、机群与机器、领域、知识、记忆、智能体市场）在手机上
+  基本不存在；原生端只有对话、待办、配对、设置四条主线。用户因此在手机上做不了
+  「看进展、拍板、查证据」这些最高频的动作，只能切回电脑。三端共享 @platform/core
+  却没有共享版本节奏与移动验收基线，导致内容持续偏离版本现状，且没有一条门能发现偏离。
+
+outcomes:
+  - id: O1
+    text: 统一的移动信息架构：底部主导航 + 一屏一事 + 一致的入口命名与返回语义，三端同构可预期，用户不用重新学一遍
+  - id: O2
+    text: 手机上的核心闭环：对话、待办、任务、项目、知识/文档，能读、能回、能拍板，弱网有骨架与重试，不白屏
+  - id: O3
+    text: 移动控制面（读优先）：能力目录与组合看板、产品蓝图故事状态、Tide 轮次与证据、机群/机器状态、领域与智能体市场，手机能看清现状与待拍板项，重编辑留给桌面
+  - id: O4
+    text: 触控与性能基线成为硬门：无横向溢出、独立控件 ≥44×44pt、首屏 LCP 预算、包体与分包预算，全部由可复跑脚本在真机视口验证
+  - id: O5
+    text: 小程序可交付：主包/分包体积合规、登录与绑定可走通、分享与深链可达、审核材料齐备，发布不靠人工记忆
+  - id: O6
+    text: 原生双端可发布：iOS/Android 构建产物、深链、推送、离线缓存、商店元数据与截图自动产出，版本号与 web 版本可对账
+  - id: O7
+    text: 版本一致性机制：三端能力清单与 web 路由做机器对账，陈旧页面/缺失能力自动变成 Tide 候选，而不是靠人发现「不符合版本现状」
+  - id: O8
+    text: 真机证据链：每条故事的验收带真机视口截图、构建产物哈希与可复跑命令，评审能看到「跑在什么上、跑出了什么」，不接受构造断言
+
+roles:
+  - id: R-owner
+    name: 用户 / 目标提出者
+    wants: 在手机上随时看到整体进展、待拍板事项与证据，不必为了看一眼就切电脑
+  - id: R-field
+    name: 手机重度使用者（现场 / 通勤）
+    wants: 一只手能完成回消息、看待办、拍一下决定，网络差也不卡死
+  - id: R-operator
+    name: 平台运维者 / 值守者
+    wants: 手机上能确认机群、机器、Tide 轮次是否健康，异常能立刻看到并升级给人
+  - id: R-builder
+    name: 移动端构建负责人
+    wants: 每次改动都有确定的构建、体积、真机验收与发布路径，不靠记忆手工对齐三端
+
+out_of_scope:
+  - 不做桌面端（web / electron）的重新设计，web 保持主入口与完整控制面
+  - 不在移动端实现重型编辑（批量运营、多维表格编辑、Studio 拖拽编排、批量文件处理）
+  - 不新建第二套移动专用 API 协议；移动端只消费既有端点，必要时增加只读投影端点
+  - 不做微信之外的第三方小程序平台（支付宝/抖音小程序）适配
+  - 不替换既有 web 设计语言与 @platform/core 的对话内核
+
+uses:
+  domains: [yizuo-platform, facet, wanxing]
+  components: []
+  capabilities: []
+
+user_stories:
+  - id: S-mobile-shell-one-nav
+    as_a: 手机重度使用者
+    i_want: 三端（浏览器/小程序/原生）用同一套底部导航与入口命名
+    so_that: 我不用为每端重新学一遍怎么找到待办、对话和控制面
+    status: ready
+    roles: [R-field, R-owner]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 我在手机浏览器、小程序、原生任一端登录同一账号
+        when: 我打开首页
+        then: 底部导航项位次与命名一致，且「对话/待办/工作/控制面」四项在两端都可到达
+      - id: A2
+        given: 我从深链进入任一内页
+        when: 我按返回
+        then: 回到进入前的导航栈位置而非首页根，且不出现白屏
+
+  - id: S-mobile-chat-parity
+    as_a: 手机重度使用者
+    i_want: 对话框在手机上有稳定的流式输出、附件、语音与中断续跑
+    so_that: 我在手机上也能完成一次完整任务，而不是只能看不能做
+    status: ready
+    roles: [R-field]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 一次需要多轮工具调用的会话
+        when: 我在手机端发送并在中途切后台再回来
+        then: 会话继续或可显式续跑，历史不丢、不重复生成，状态如实标注
+      - id: A2
+        given: 弱网（下行 200kbps、丢包 5%）
+        when: 我发一条消息
+        then: 出现明确的发送/重试状态，不出现静默失败
+
+  - id: S-mobile-inbox-decide
+    as_a: 用户 / 目标提出者
+    i_want: 在手机待办里看到待拍板项并直接拍板
+    so_that: 我不必为了点一次确认打开电脑
+    status: ready
+    roles: [R-owner]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 存在一条等待拍板的 Tide 合并门或 Goal 决策包
+        when: 我在手机待办里打开并作出决定
+        then: 决定写回既有账本（决策/审核记录），桌面端状态同步可见，且不可重复提交
+      - id: A2
+        given: 我没有该事项的权限
+        when: 我打开该卡片
+        then: 显示只读与原因，不出现可点但无效果的按钮
+
+  - id: S-mobile-control-plane-read
+    as_a: 用户 / 目标提出者
+    i_want: 在手机上看到能力目录、产品蓝图故事状态与 Tide 轮次
+    so_that: 我随时能判断"到哪了、哪里卡住、下一步是什么"
+    status: ready
+    roles: [R-owner, R-operator]
+    domains: [facet, yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 平台上存在能力、蓝图故事与活跃 Tide 轮次
+        when: 我在手机上打开控制面
+        then: 能看到能力清单、故事 status/verdict、轮次状态与最后更新时间，且数字与桌面同一端点一致
+      - id: A2
+        given: 某端点不可用
+        when: 我打开该页
+        then: 该区块显示不可用与原因，不显示 0 或伪造数据
+
+  - id: S-mobile-fleet-status
+    as_a: 平台运维者
+    i_want: 在手机上确认机群、机器与值守是否健康
+    so_that: 异常发生时我不必先找电脑再判断
+    status: ready
+    roles: [R-operator]
+    domains: [facet, wanxing]
+    acceptance:
+      - id: A1
+        given: 有三台以上节点在 fleet 里
+        when: 我在手机上看机群页
+        then: 每个节点的在线/离线/最近心跳可见，离线节点显式标注而不是消失
+      - id: A2
+        given: 一台节点心跳超过阈值
+        when: 页面刷新
+        then: 状态在刷新周期内变为异常，并给出可升级给人的入口
+
+  - id: S-mobile-touch-and-perf-gate
+    as_a: 移动端构建负责人
+    i_want: 触控与性能基线由脚本在真机视口自动判红
+    so_that: 布局错乱、点不到、加载慢这类问题在合并前就被拦下
+    status: ready
+    roles: [R-builder]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 任一移动端页面集合
+        when: 跑移动验收脚本（390×844 真机视口）
+        then: 横向溢出为 0 像素、独立控件命中区 ≥44×44pt，违反则非零退出并点名元素
+      - id: A2
+        given: 一次构建后的产物
+        when: 跑首屏预算检查（预算按路由分级：landing / auth / chat / control-plane，见 scripts/mobile-budget-policy.json）
+        then: LCP 与初始 JS 在所属路由级别的上限内、且不超过每页登记的基线（棘轮），超限给出超标来源（哪个 chunk/哪张图）与差多少字节
+
+  - id: S-mobile-offline-honest
+    as_a: 手机重度使用者
+    i_want: 断网时看到的是"离线"而不是空列表或错误数据
+    so_that: 我不会因为一个空白页误判系统坏了
+    status: ready
+    roles: [R-field]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 设备已断网且有历史数据
+        when: 我打开对话与待办
+        then: 显示离线横幅与缓存数据时间戳，写入类动作进入待发队列并显式标注
+      - id: A2
+        given: 网络恢复
+        when: 页面回到前台
+        then: 待发动作按序重放，重复提交被幂等拦下
+
+  - id: S-miniapp-ship-ready
+    as_a: 移动端构建负责人
+    i_want: 小程序按主包/分包体积预算构建并可提交审核
+    so_that: 新能力进小程序不会撞 2MB 上限，也不会到手机才报缺模块
+    status: ready
+    roles: [R-builder]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 新增一个业务页集
+        when: 跑小程序构建与体积门
+        then: 主包与各分包均在预算内，超限点名包与文件；跨分包引用在构建期被判红
+      - id: A2
+        given: 一次候选版本
+        when: 走审核前自检
+        then: 登录/绑定/分享/隐私协议四项可走通并留截图，未通过不得打包提交
+
+  - id: S-app-store-ready
+    as_a: 移动端构建负责人
+    i_want: iOS 与 Android 都能出可安装产物并带商店素材
+    so_that: 用户可以真的装上，而不是只有一个 build 脚本
+    status: ready
+    roles: [R-builder]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 一个版本 tag
+        when: 跑原生构建
+        then: 产出 iOS 与 Android 安装包，版本号与 web 版本对账一致，安装包可安装并启动到登录页
+      - id: A2
+        given: 一次上架准备
+        when: 生成商店素材
+        then: 截图与描述来自真实运行界面，文案与当前版本功能一致（不得复用旧版截图）
+
+  - id: S-mobile-version-drift-gate
+    as_a: 平台运维者 / 目标提出者
+    i_want: 三端能力清单与 web 路由自动对账
+    so_that: 「不符合版本现状」这个问题由机器发现，而不是靠我偶然发现
+    status: ready
+    roles: [R-operator, R-owner]
+    domains: [facet, yizuo-platform]
+    acceptance:
+      - id: A1
+        given: web 新增一个可达路由
+        when: 跑一致性对账
+        then: 该能力在移动端的状态被分类（已有/计划中/明确不做），无分类则判红并生成候选
+      - id: A2
+        given: 一份三端页面清单
+        when: 生成版本对账报告
+        then: 报告带生成时间、来源 commit 与逐项判定，可直接作为 Tide 候选来源
+
+  - id: S-mobile-locale-and-type
+    as_a: 手机重度使用者
+    i_want: 我在手机上看到的语言、字号与深色模式跟我桌面一致
+    so_that: 不会出现中英混杂、字号过小或深色模式看不清
+    status: ready
+    roles: [R-field]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 账号语言设为非中文
+        when: 我打开移动端任一页面
+        then: 页面文案使用该语言，缺失键显示为待补而不是空白或中文回退
+      - id: A2
+        given: 系统深色模式
+        when: 我打开移动端
+        then: 前景/背景对比度满足可读性下限，无白底刺眼区块
+
+history:
+  - version: 1
+    date: 2026-12-30
+    note: 首版：以 parity.md 基线把「移动端整体优化」拆成 11 条可判故事，覆盖架构/闭环/控制面/触控性能/离线/小程序/原生/一致性/多语言

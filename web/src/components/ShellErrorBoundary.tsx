@@ -67,10 +67,10 @@ function ShellErrorCard({ onRetry }: { onRetry: () => void }) {
       <div className="text-sm font-medium text-status-failed">{t("shell.error.title")}</div>
       <div className="text-sm text-muted-foreground">{t("shell.error.body")}</div>
       <div className="mt-2 flex items-center gap-2">
-        <Button type="button" size="sm" onClick={onRetry}>
+        <Button type="button" size="sm" className="min-h-11 min-w-11" onClick={onRetry}>
           {t("shell.error.retry")}
         </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => window.location.reload()}>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 min-w-11" onClick={() => window.location.reload()}>
           {t("shell.error.reload")}
         </Button>
       </div>

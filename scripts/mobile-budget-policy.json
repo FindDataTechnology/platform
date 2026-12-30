@@ -1,0 +1,56 @@
+{
+  "schema": "mobile-budget-policy/1",
+  "updated": "2026-12-30",
+  "rationale": "首屏 JS 不可能压到 350KB：react-dom 约 180KB（gzip），共享 @platform/core + 应用外壳约 800KB，二者是任何路由画出来之前必须加载的。所以按路由分级设上限（regression 由 ratchet 兜住，天花板只拦阶跃），目标值只用于reporting 与后续拆包路线，不参与失败判定。",
+  "defaultClass": "control-plane",
+  "classes": {
+    "landing": {
+      "maxOverflowPx": 0,
+      "minHitPx": 44,
+      "lcpMs": 2500,
+      "initialJsBytes": 1703936,
+      "targetInitialJsBytes": 921600
+    },
+    "auth": {
+      "maxOverflowPx": 0,
+      "minHitPx": 44,
+      "lcpMs": 2500,
+      "initialJsBytes": 1703936,
+      "targetInitialJsBytes": 921600
+    },
+    "chat": {
+      "maxOverflowPx": 0,
+      "minHitPx": 44,
+      "lcpMs": 2500,
+      "initialJsBytes": 1703936,
+      "targetInitialJsBytes": 1228800
+    },
+    "control-plane": {
+      "maxOverflowPx": 0,
+      "minHitPx": 44,
+      "lcpMs": 2500,
+      "initialJsBytes": 1703936,
+      "targetInitialJsBytes": 1310720
+    }
+  },
+  "routes": [
+    {
+      "pattern": "^/$",
+      "class": "landing"
+    },
+    {
+      "pattern": "^/(login|legal)(/|$)",
+      "class": "auth"
+    },
+    {
+      "pattern": "^/chat(/|$)",
+      "class": "chat"
+    },
+    {
+      "pattern": "^/(inbox|office|settings|fleet|domains|agents|timeline|artifacts|kb|memories|market|zhiyu|wanxing|rbac|admin)(/|$)",
+      "class": "control-plane"
+    }
+  ],
+  "ratchetToleranceBytes": 4096,
+  "note_ratchet": "每次运行的 gzip transferSize 有几十字节抖动，4KB 容忍只吸收抖动；真正的功能增长必须上调 baseline 并在提交信息说明。"
+}

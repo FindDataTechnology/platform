@@ -1,0 +1,49 @@
+{
+  "schema": "mobile-budget-baseline/1",
+  "updated": "2026-12-30T06:26:02.559Z",
+  "note": "更新方式：node scripts/mobile-viewport-gate.mjs --update-baseline；基线只允许下调，上调必须在提交信息里说明原因。",
+  "paths": {
+    "/": {
+      "initialJsBytes": 1608939,
+      "lcpMs": 116,
+      "routeClass": "landing",
+      "recordedAt": "2026-12-30T06:26:02.559Z",
+      "sourceCommit": "48e463c0ace9fbb4dceec01202345e305d68ffa0"
+    },
+    "/login": {
+      "initialJsBytes": 1608939,
+      "lcpMs": 68,
+      "routeClass": "auth",
+      "recordedAt": "2026-12-30T06:26:02.559Z",
+      "sourceCommit": "48e463c0ace9fbb4dceec01202345e305d68ffa0"
+    },
+    "/chat": {
+      "initialJsBytes": 1608939,
+      "lcpMs": 64,
+      "routeClass": "chat",
+      "recordedAt": "2026-12-30T06:26:02.559Z",
+      "sourceCommit": "48e463c0ace9fbb4dceec01202345e305d68ffa0"
+    },
+    "/inbox": {
+      "initialJsBytes": 1608939,
+      "lcpMs": 60,
+      "routeClass": "control-plane",
+      "recordedAt": "2026-12-30T06:26:02.559Z",
+      "sourceCommit": "48e463c0ace9fbb4dceec01202345e305d68ffa0"
+    },
+    "/settings": {
+      "initialJsBytes": 1608939,
+      "lcpMs": 68,
+      "routeClass": "control-plane",
+      "recordedAt": "2026-12-30T06:26:02.559Z",
+      "sourceCommit": "48e463c0ace9fbb4dceec01202345e305d68ffa0"
+    },
+    "/fleet": {
+      "initialJsBytes": 1608939,
+      "lcpMs": 64,
+      "routeClass": "control-plane",
+      "recordedAt": "2026-12-30T06:26:02.559Z",
+      "sourceCommit": "48e463c0ace9fbb4dceec01202345e305d68ffa0"
+    }
+  }
+}

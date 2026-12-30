@@ -1,0 +1,783 @@
+#!/usr/bin/env node
+// ── Mobile three-client parity / version-drift gate ──────────────────────────
+//
+// Story: product-blueprints/mobile-clients.yaml#S-mobile-version-drift-gate
+//   A1  web 新增一个可达路由 → 跑一致性对账 → 该能力在移动端的状态被分类
+//       （已有 / 计划中 / 明确不做），无分类则判红并生成候选
+//   A2  一份三端页面清单 → 生成版本对账报告 → 报告带生成时间、来源 commit
+//       与逐项判定，可直接作为 Tide 候选来源
+//
+// What it does (all machine-derived, no hand-kept inventory):
+//   • web       parse reachable routes out of web/src/App.tsx (<Route path=…>,
+//               early-return lanes such as /login and /share/:rest; redirect
+//               routes are listed but do not need their own classification)
+//   • miniapp   parse pages + subPackages out of miniapp/src/app.config.ts
+//   • app       derive expo-router routes from the app/src/app file tree
+//   • manifest  scripts/mobile-parity-classification.json is the ONE hand-owned
+//               decision table: every reachable web page route gets a status
+//               (已有 / 计划中 / 明确不做) for miniapp AND app.
+//
+// Fail-closed rules:
+//   • web page route with no manifest entry             → red + candidate
+//   • entry with unknown status / missing reason / ref  → red + candidate
+//   • "已有" whose ref is not in that client's inventory → red + candidate
+//   • manifest entry whose web route no longer exists    → red (stale entry)
+//   • any red run still writes the report + candidates (so Tide can consume
+//     the gap directly) and exits 1; missing inputs/usage exit 2.
+//
+// Usage:
+//   node scripts/mobile-parity-gate.mjs [--out <dir>] [--classification <file>]
+//        [--workspace <dir>] [--commit <sha>] [--json]
+//
+// Default output: evidence/mobile-audit/out/parity-report.{json,md} and
+// parity-candidates.json.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+export const PARITY_CLASSIFICATION_SCHEMA = "mobile-parity-classification/1";
+export const PARITY_REPORT_SCHEMA = "mobile-parity-report/1";
+export const PARITY_CANDIDATES_SCHEMA = "mobile-parity-candidates/1";
+export const MOBILE_STATUSES = Object.freeze(["已有", "计划中", "明确不做"]);
+export const DEFAULT_CLASSIFICATION_REL = "scripts/mobile-parity-classification.json";
+export const DEFAULT_OUT_REL = "evidence/mobile-audit/out";
+
+// Early-return / public lanes in web/src/App.tsx that render outside <Routes>.
+// Each one is only counted when its anchor literal is still in the source, so
+// removing a lane from App.tsx makes its manifest entry go stale (red) instead
+// of silently disappearing from the inventory.
+const DECLARED_WEB_LANES = [
+  { pattern: "/login", anchor: 'pathname !== "/login"' },
+  { pattern: "/share/:rest", anchor: 'pathname.startsWith("/share/")' },
+  { pattern: "/zhiyu/embed/:rest", anchor: 'pathname.startsWith("/zhiyu/embed/")' },
+  { pattern: "/zhiyu/join/:rest", anchor: 'pathname.startsWith("/zhiyu/join/")' },
+];
+
+// ── tiny source helpers ──────────────────────────────────────────────────────
+
+/**
+ * Strip JS line + block comments in one string-aware pass. A regex over the
+ * whole file is wrong here: `// older /extensions/*) …` contains `/*` inside a
+ * LINE comment, and a block-comment regex would eat every line until the next
+ * `*​/` hundreds of lines below (2026-12-30: App.tsx lost 490 lines that way).
+ */
+export function stripComments(src) {
+  const text = String(src);
+  let out = "";
+  let i = 0;
+  let quote = null;
+  while (i < text.length) {
+    const ch = text[i];
+    if (quote) {
+      out += ch;
+      if (ch === "\\") {
+        out += text[i + 1] ?? "";
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) {
+        if (text[i] === "\n") out += "\n";
+        i += 1;
+      }
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+/** Read one JSX opening tag starting at `<Tag`; handles {} nesting + strings. */
+function readJsxOpeningTag(src, start) {
+  let i = start;
+  // skip tag name
+  while (i < src.length && /[A-Za-z0-9_.]/.test(src[i])) i += 1;
+  let braces = 0;
+  let quote = null;
+  for (; i < src.length; i += 1) {
+    const ch = src[i];
+    if (quote) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "{") braces += 1;
+    else if (ch === "}") braces = Math.max(0, braces - 1);
+    else if (ch === ">" && braces === 0) {
+      const before = src.slice(start, i).trimEnd();
+      return {
+        text: src.slice(start, i + 1),
+        selfClosing: before.endsWith("/"),
+        end: i + 1,
+      };
+    }
+  }
+  return null;
+}
+
+/** Extract the balanced `{...}` expression after `name=` in a tag body. */
+function extractJsxPropExpr(tagText, name) {
+  const at = tagText.search(new RegExp(`\\b${name}\\s*=\\s*`));
+  if (at === -1) return null;
+  let i = tagText.indexOf("=", at) + 1;
+  while (i < tagText.length && /\s/.test(tagText[i])) i += 1;
+  if (tagText[i] === '"') {
+    const end = tagText.indexOf('"', i + 1);
+    return end === -1 ? null : { expr: tagText.slice(i + 1, end), quoted: true };
+  }
+  if (tagText[i] !== "{") return null;
+  let depth = 0;
+  let quote = null;
+  const start = i + 1;
+  for (; i < tagText.length; i += 1) {
+    const ch = tagText[i];
+    if (quote) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return { expr: tagText.slice(start, i), quoted: false };
+    }
+  }
+  return null;
+}
+
+/**
+ * Parse web reachable routes from web/src/App.tsx.
+ * Returns { pageRoutes, redirectRoutes, wildcard, lanes } where each route is
+ * { pattern, kind: "page"|"redirect", source: "<Route>"|"lane", redirectTo? }.
+ */
+export function parseWebRoutes(source) {
+  const src = stripComments(source);
+  const routes = [];
+  const re = /<Route\b/g;
+  for (let m = re.exec(src); m; m = re.exec(src)) {
+    const tag = readJsxOpeningTag(src, m.index);
+    if (!tag) continue;
+    const quoted = /(?:^|\s)path\s*=\s*"([^"]*)"/.exec(tag.text);
+    if (!quoted) continue;
+    const pattern = quoted[1];
+    const element = extractJsxPropExpr(tag.text, "element");
+    const elementExpr = element?.expr?.trim() ?? "";
+    // Only a root redirect component (Navigate / *Redirect, e.g.
+    // StudioRouteRedirect, PacksRedirect) is a redirect; a ternary like
+    // `access ? <Page/> : <Navigate/>` is a gated PAGE route.
+    const rootComponent = /^<([A-Za-z0-9_.]+)\b/.exec(elementExpr)?.[1] ?? "";
+    const isRedirect = rootComponent === "Navigate" || rootComponent.endsWith("Redirect");
+    let redirectTo = null;
+    if (isRedirect) {
+      const nm = /<Navigate\b[^>]*\bto=(?:"([^"]+)"|\{([\s\S]*?)\})/.exec(elementExpr);
+      if (nm) redirectTo = (nm[1] ?? nm[2] ?? "").trim().replace(/\s+/g, " ") || null;
+    }
+    if (pattern === "*") {
+      routes.push({ pattern, kind: "wildcard", source: "<Route>" });
+      continue;
+    }
+    routes.push({
+      pattern,
+      kind: isRedirect ? "redirect" : "page",
+      source: "<Route>",
+      ...(redirectTo ? { redirectTo } : {}),
+    });
+  }
+  const lanes = [];
+  for (const lane of DECLARED_WEB_LANES) {
+    if (src.includes(lane.anchor)) {
+      lanes.push({ pattern: lane.pattern, kind: "page", source: "lane" });
+    }
+  }
+  // Dedupe (same pattern twice) keeping the first, prefer <Route> over lane.
+  const seen = new Set();
+  const all = [];
+  for (const r of [...routes, ...lanes]) {
+    if (seen.has(r.pattern)) continue;
+    seen.add(r.pattern);
+    all.push(r);
+  }
+  const pageRoutes = all.filter((r) => r.kind === "page");
+  const redirectRoutes = all.filter((r) => r.kind === "redirect");
+  const wildcard = all.filter((r) => r.kind === "wildcard").map((r) => r.pattern);
+  return { all, pageRoutes, redirectRoutes, wildcard };
+}
+
+/** Read one balanced bracket slice starting at `open` (src[open] is `[`). */
+function readBalanced(src, open) {
+  const close = src[open] === "[" ? "]" : "}";
+  let depth = 0;
+  let quote = null;
+  for (let i = open; i < src.length; i += 1) {
+    const ch = src[i];
+    if (quote) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    if (ch === src[open]) depth += 1;
+    else if (ch === close) {
+      depth -= 1;
+      if (depth === 0) return src.slice(open, i + 1);
+    }
+  }
+  return null;
+}
+
+/** Parse miniapp/src/app.config.ts → main pages + subPackages (+ flatten). */
+export function parseMiniappConfig(source) {
+  const src = stripComments(source);
+  const pagesIdx = src.search(/\bpages\s*:\s*\[/);
+  if (pagesIdx === -1) throw new Error("miniapp app.config: pages[] not found");
+  const pagesOpen = src.indexOf("[", pagesIdx);
+  const pagesBlock = readBalanced(src, pagesOpen);
+  if (!pagesBlock) throw new Error("miniapp app.config: pages[] unbalanced");
+  const mainPages = [...pagesBlock.matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+
+  const subIdx = src.search(/\bsubPackages\s*:\s*\[/);
+  const subPackages = [];
+  if (subIdx !== -1) {
+    const subOpen = src.indexOf("[", subIdx);
+    const subBlock = readBalanced(src, subOpen);
+    if (!subBlock) throw new Error("miniapp app.config: subPackages[] unbalanced");
+    // iterate top-level { ... } objects inside subBlock
+    let i = 0;
+    while (i < subBlock.length) {
+      const open = subBlock.indexOf("{", i);
+      if (open === -1) break;
+      const obj = readBalanced(subBlock, open);
+      if (!obj) break;
+      const rootM = /\broot\s*:\s*"([^"]+)"/.exec(obj);
+      const pIdx = obj.search(/\bpages\s*:\s*\[/);
+      let pages = [];
+      if (pIdx !== -1) {
+        const block = readBalanced(obj, obj.indexOf("[", pIdx));
+        if (block) pages = [...block.matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+      }
+      const root = rootM ? rootM[1].replace(/^\/+|\/+$/g, "") : "";
+      subPackages.push({ root, pages });
+      i = open + obj.length;
+    }
+  }
+  const allPages = [
+    ...mainPages,
+    ...subPackages.flatMap((sp) => (sp.pages ?? []).map((p) => `${sp.root}/${p.replace(/^\/+/, "")}`)),
+  ];
+  return { mainPages, subPackages, pages: allPages };
+}
+
+/** Derive expo-router route patterns from app/src/app files. */
+export function parseAppRoutes(routeDir) {
+  if (!existsSync(routeDir)) return [];
+  const files = [];
+  const walk = (dir) => {
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(abs);
+      else if (/\.(tsx|ts|jsx|js)$/.test(ent.name)) files.push(abs);
+    }
+  };
+  walk(routeDir);
+  const routes = [];
+  for (const file of files) {
+    const rel = path.relative(routeDir, file).split(path.sep).join("/");
+    const base = rel.replace(/\.(tsx|ts|jsx|js)$/, "");
+    const last = base.split("/").pop() ?? "";
+    if (last.startsWith("_") || last.startsWith("+")) continue;
+    const segs = base
+      .split("/")
+      .filter((s) => !(s.startsWith("(") && s.endsWith(")"))) // route groups
+      .map((s) => {
+        if (s === "index") return "";
+        const catchAll = /^\[\.\.\.(.+)\]$/.exec(s);
+        if (catchAll) return `*${catchAll[1]}`;
+        const dyn = /^\[(.+)\]$/.exec(s);
+        if (dyn) return `:${dyn[1]}`;
+        return s;
+      })
+      .filter((s) => s !== "");
+    routes.push(`/${segs.join("/")}`.replace(/\/+/g, "/"));
+  }
+  return [...new Set(routes)].sort();
+}
+
+// ── evaluation ───────────────────────────────────────────────────────────────
+
+const slug = (s) => String(s).replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "root";
+
+function validateStatusObject(client, value, inventory) {
+  const problems = [];
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    problems.push(`${client}: missing status object`);
+    return problems;
+  }
+  const status = value.status;
+  if (!MOBILE_STATUSES.includes(status)) {
+    problems.push(`${client}: status must be one of ${MOBILE_STATUSES.join("/")} (got ${JSON.stringify(status ?? null)})`);
+    return problems;
+  }
+  if (status === "已有") {
+    const ref = typeof value.ref === "string" ? value.ref.trim() : "";
+    if (!ref) problems.push(`${client}: 已有 requires a ref (page/route id)`);
+    else if (!inventory.has(ref)) problems.push(`${client}: 已有 ref "${ref}" is not in the extracted ${client} inventory`);
+  } else {
+    const reason = typeof value.reason === "string" ? value.reason.trim() : "";
+    if (!reason) problems.push(`${client}: ${status} requires a non-empty reason`);
+  }
+  return problems;
+}
+
+/**
+ * Pure classification evaluation. Inputs are the parsed inventories plus the
+ * manifest object. Returns items/problems/unclassified/candidates.
+ */
+export function evaluateParity({ webRoutes, miniapp, appRoutes, classification }) {
+  const entries = Array.isArray(classification?.entries) ? classification.entries : [];
+  const problems = [];
+  const unclassified = [];
+  const candidates = [];
+  const miniappInventory = new Set(miniapp.pages);
+  const appInventory = new Set(appRoutes);
+  const webPagePatterns = new Set(webRoutes.pageRoutes.map((r) => r.pattern));
+  const webAllPatterns = new Set(webRoutes.all.map((r) => r.pattern));
+
+  if (classification?.schema && classification.schema !== PARITY_CLASSIFICATION_SCHEMA) {
+    problems.push(`classification.schema must be ${PARITY_CLASSIFICATION_SCHEMA} (got ${classification.schema})`);
+  }
+
+  const byWeb = new Map();
+  for (let i = 0; i < entries.length; i += 1) {
+    const e = entries[i];
+    const web = typeof e?.web === "string" ? e.web.trim() : "";
+    if (!web) {
+      problems.push(`entries[${i}]: missing web route`);
+      continue;
+    }
+    if (byWeb.has(web)) {
+      problems.push(`entries[${i}]: duplicate classification for ${web}`);
+      continue;
+    }
+    byWeb.set(web, e);
+  }
+
+  const statusCounts = Object.fromEntries(MOBILE_STATUSES.map((s) => [s, 0]));
+  const items = [];
+  for (const route of webRoutes.pageRoutes) {
+    const web = route.pattern;
+    const entry = byWeb.get(web);
+    if (!entry) {
+      const reason = "未分类：web 可达路由在 scripts/mobile-parity-classification.json 中没有条目";
+      unclassified.push({ web, reason });
+      items.push({
+        web,
+        capability: null,
+        source: route.source,
+        miniapp: null,
+        app: null,
+        verdict: "unclassified",
+        problems: [reason],
+      });
+      candidates.push({
+        id: `mobile-drift-${slug(web)}`,
+        kind: "mobile-parity-drift",
+        title: `移动端能力对账缺口：${web} 尚未分类（已有/计划中/明确不做）`,
+        source: "mobile-parity-gate",
+        webRoute: web,
+        missing: ["miniapp", "app"],
+        evidence: [
+          "product-blueprints/mobile-clients.yaml#S-mobile-version-drift-gate",
+          "evidence/mobile-audit/out/parity-report.md",
+          "scripts/mobile-parity-classification.json",
+        ],
+        suggestedScope: ["scripts/mobile-parity-classification.json", "miniapp", "app"],
+      });
+      continue;
+    }
+    const itemProblems = [
+      ...validateStatusObject("miniapp", entry.miniapp, miniappInventory).map((p) => `${web} ${p}`),
+      ...validateStatusObject("app", entry.app, appInventory).map((p) => `${web} ${p}`),
+    ];
+    const verdict = itemProblems.length === 0 ? "classified" : "invalid";
+    if (verdict === "invalid") {
+      unclassified.push({ web, reason: itemProblems.join("; ") });
+      problems.push(...itemProblems);
+      candidates.push({
+        id: `mobile-drift-${slug(web)}`,
+        kind: "mobile-parity-drift",
+        title: `移动端能力对账缺口：${web} 分类不完整或引用失效`,
+        source: "mobile-parity-gate",
+        webRoute: web,
+        missing: itemProblems,
+        evidence: [
+          "product-blueprints/mobile-clients.yaml#S-mobile-version-drift-gate",
+          "evidence/mobile-audit/out/parity-report.md",
+          "scripts/mobile-parity-classification.json",
+        ],
+        suggestedScope: ["scripts/mobile-parity-classification.json"],
+      });
+    } else {
+      for (const client of ["miniapp", "app"]) statusCounts[entry[client].status] += 1;
+    }
+    items.push({
+      web,
+      capability: typeof entry.capability === "string" ? entry.capability : null,
+      source: route.source,
+      miniapp: entry.miniapp ?? null,
+      app: entry.app ?? null,
+      verdict,
+      problems: itemProblems,
+    });
+  }
+
+  // Manifest entries that no longer correspond to a reachable page route.
+  for (const [web] of byWeb) {
+    if (webPagePatterns.has(web)) continue;
+    const note = webAllPatterns.has(web)
+      ? " (route is now a redirect/wildcard, not a page route)"
+      : " (route is no longer reachable in web)";
+    problems.push(`stale classification: ${web}${note}`);
+  }
+
+  // Mobile-only inventory (pages/routes not claimed as a ref by any entry).
+  const usedMiniapp = new Set(entries.map((e) => e?.miniapp?.ref).filter((r) => typeof r === "string" && r));
+  const usedApp = new Set(entries.map((e) => e?.app?.ref).filter((r) => typeof r === "string" && r));
+  const miniappOnly = miniapp.pages.filter((p) => !usedMiniapp.has(p));
+  const appOnly = appRoutes.filter((r) => !usedApp.has(r));
+
+  return {
+    ok: problems.length === 0 && unclassified.length === 0,
+    items,
+    redirectRoutes: webRoutes.redirectRoutes,
+    problems,
+    unclassified,
+    candidates,
+    counts: {
+      webPageRoutes: webRoutes.pageRoutes.length,
+      webRedirectRoutes: webRoutes.redirectRoutes.length,
+      miniappPages: miniapp.pages.length,
+      appRoutes: appRoutes.length,
+      classified: items.filter((i) => i.verdict === "classified").length,
+      unclassified: unclassified.length,
+      statusCounts,
+      candidates: candidates.length,
+    },
+    mobileOnly: { miniapp: miniappOnly, app: appOnly },
+  };
+}
+
+// ── report rendering ─────────────────────────────────────────────────────────
+
+function mdCell(v) {
+  return String(v ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
+}
+
+function statusCell(obj) {
+  if (!obj || typeof obj !== "object") return "—";
+  if (obj.status === "已有" && obj.ref) return `已有（\`${mdCell(obj.ref)}\`）`;
+  return mdCell(obj.status ?? "—");
+}
+
+export function renderParityMarkdown(report) {
+  const lines = [];
+  lines.push("# 移动端三端能力对账报告（机器生成）");
+  lines.push("");
+  lines.push("> 由 `scripts/mobile-parity-gate.mjs` 生成，勿手改。故事：`product-blueprints/mobile-clients.yaml#S-mobile-version-drift-gate`。");
+  lines.push("");
+  lines.push(`- 生成时间：${report.generatedAt}`);
+  lines.push(`- 来源 commit：\`${report.sourceCommit}\``);
+  lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
+  lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
+  lines.push(`- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`);
+  lines.push("");
+  lines.push("## 汇总");
+  lines.push("");
+  lines.push("| 指标 | 数量 |");
+  lines.push("|---|---|");
+  lines.push(`| web 可达页面路由 | ${report.counts.webPageRoutes} |`);
+  lines.push(`| web 重定向路由（不需要单独分类） | ${report.counts.webRedirectRoutes} |`);
+  lines.push(`| miniapp 页面（主包+分包） | ${report.counts.miniappPages}（主包 ${report.inputs.miniapp.mainPages} + 分包 ${report.counts.miniappPages - report.inputs.miniapp.mainPages}） |`);
+  lines.push(`| app 路由（expo-router） | ${report.counts.appRoutes} |`);
+  lines.push(`| 已分类 | ${report.counts.classified} |`);
+  lines.push(`| 未分类（必须为 0） | ${report.counts.unclassified} |`);
+  lines.push(`| 状态分布（miniapp+app 合计） | 已有 ${report.counts.statusCounts["已有"]} · 计划中 ${report.counts.statusCounts["计划中"]} · 明确不做 ${report.counts.statusCounts["明确不做"]} |`);
+  lines.push("");
+  lines.push("## 逐项判定（web 可达页面路由 → 移动端分类）");
+  lines.push("");
+  lines.push("| # | web 可达路由 | 能力 | miniapp | app | 判定 | 说明 |");
+  lines.push("|---|---|---|---|---|---|---|");
+  report.items.forEach((item, idx) => {
+    const notes = [
+      item.miniapp?.reason ? `miniapp: ${item.miniapp.reason}` : "",
+      item.app?.reason ? `app: ${item.app.reason}` : "",
+      ...(item.problems ?? []),
+    ]
+      .filter(Boolean)
+      .join("；");
+    const verdict = item.verdict === "classified" ? "已分类" : item.verdict === "unclassified" ? "**未分类**" : "**无效**";
+    lines.push(
+      `| ${idx + 1} | \`${mdCell(item.web)}\` | ${mdCell(item.capability ?? "—")} | ${statusCell(item.miniapp)} | ${statusCell(item.app)} | ${verdict} | ${mdCell(notes || "—")} |`,
+    );
+  });
+  lines.push("");
+  if (report.redirectRoutes.length) {
+    lines.push("## web 重定向路由（归并到目标页，不要求单独分类）");
+    lines.push("");
+    lines.push("| web 路由 | 重定向到 |");
+    lines.push("|---|---|");
+    for (const r of report.redirectRoutes) {
+      lines.push(`| \`${mdCell(r.pattern)}\` | ${r.redirectTo ? `\`${mdCell(r.redirectTo)}\`` : "重定向"} |`);
+    }
+    lines.push("");
+  }
+  lines.push("## 移动端独有页面（无对应 web 页面路由）");
+  lines.push("");
+  lines.push(`- miniapp（${report.mobileOnly.miniapp.length}）：${report.mobileOnly.miniapp.map((p) => `\`${p}\``).join("、") || "—"}`);
+  lines.push(`- app（${report.mobileOnly.app.length}）：${report.mobileOnly.app.map((p) => `\`${p}\``).join("、") || "—"}`);
+  lines.push("");
+  if (report.problems.length) {
+    lines.push("## 问题（判红）");
+    lines.push("");
+    for (const p of report.problems) lines.push(`- ${p}`);
+    lines.push("");
+  }
+  if (report.candidates.length) {
+    lines.push("## 生成的 Tide 候选（未分类/失效条目）");
+    lines.push("");
+    for (const c of report.candidates) {
+      lines.push(`- \`${c.id}\` ${c.title} — 涉及：${c.missing.join("；")}`);
+    }
+    lines.push("");
+  }
+  lines.push("## 复跑");
+  lines.push("");
+  lines.push("```bash");
+  lines.push("node scripts/mobile-parity-gate.mjs --out evidence/mobile-audit/out");
+  lines.push("node --test scripts/test-mobile-parity-gate.mjs");
+  lines.push("```");
+  lines.push("");
+  return lines.join("\n");
+}
+
+/** Assemble the JSON report object from evaluation + metadata. */
+export function buildParityReport({ evaluation, generatedAt, sourceCommit, inputs }) {
+  return {
+    schema: PARITY_REPORT_SCHEMA,
+    generatedAt,
+    sourceCommit,
+    verdict: evaluation.ok ? "pass" : "fail",
+    inputs,
+    counts: evaluation.counts,
+    items: evaluation.items,
+    redirectRoutes: evaluation.redirectRoutes,
+    mobileOnly: evaluation.mobileOnly,
+    problems: evaluation.problems,
+    unclassified: evaluation.unclassified,
+    candidates: evaluation.candidates,
+  };
+}
+
+function gitHead(workspace) {
+  try {
+    return execFileSync("git", ["-C", workspace, "rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return "unknown";
+  }
+}
+
+/** Run the gate against a workspace; returns { report, evaluation, written }. */
+export function runParityGate({
+  workspace = ROOT,
+  outDir = null,
+  classificationRel = DEFAULT_CLASSIFICATION_REL,
+  commit = null,
+  generatedAt = new Date().toISOString(),
+  write = true,
+} = {}) {
+  const ws = path.resolve(workspace);
+  const webFile = path.join(ws, "web", "src", "App.tsx");
+  const miniappFile = path.join(ws, "miniapp", "src", "app.config.ts");
+  const appDir = path.join(ws, "app", "src", "app");
+  const classificationFile = path.resolve(ws, classificationRel);
+  for (const [what, p] of [
+    ["web/src/App.tsx", webFile],
+    ["miniapp/src/app.config.ts", miniappFile],
+    ["app/src/app", appDir],
+    ["classification", classificationFile],
+  ]) {
+    if (!existsSync(p)) {
+      const err = new Error(`missing input (${what}): ${p}`);
+      err.code = "ENOENT_INPUT";
+      throw err;
+    }
+  }
+  const webRoutes = parseWebRoutes(readFileSync(webFile, "utf8"));
+  const miniapp = parseMiniappConfig(readFileSync(miniappFile, "utf8"));
+  const appRoutes = parseAppRoutes(appDir);
+  let classification;
+  try {
+    classification = JSON.parse(readFileSync(classificationFile, "utf8"));
+  } catch (err) {
+    const e = new Error(`classification manifest is not valid JSON: ${err?.message ?? err}`);
+    e.code = "BAD_CLASSIFICATION";
+    throw e;
+  }
+  const evaluation = evaluateParity({ webRoutes, miniapp, appRoutes, classification });
+  const sourceCommit = commit || gitHead(ws);
+  const inputs = {
+    web: { file: "web/src/App.tsx", pageRoutes: webRoutes.pageRoutes.length, redirectRoutes: webRoutes.redirectRoutes.length },
+    miniapp: { file: "miniapp/src/app.config.ts", mainPages: miniapp.mainPages.length, subPackages: miniapp.subPackages.length },
+    app: { dir: "app/src/app", routes: appRoutes.length },
+    classification: {
+      file: path.relative(ws, classificationFile).split(path.sep).join("/"),
+      schema: classification?.schema ?? null,
+      entries: Array.isArray(classification?.entries) ? classification.entries.length : 0,
+    },
+  };
+  const report = buildParityReport({ evaluation, generatedAt, sourceCommit, inputs });
+
+  let written = null;
+  if (write) {
+    const dir = path.resolve(ws, outDir || DEFAULT_OUT_REL);
+    mkdirSync(dir, { recursive: true });
+    const jsonPath = path.join(dir, "parity-report.json");
+    const mdPath = path.join(dir, "parity-report.md");
+    const candPath = path.join(dir, "parity-candidates.json");
+    writeFileSync(jsonPath, `${JSON.stringify(report, null, 2)}\n`);
+    writeFileSync(mdPath, renderParityMarkdown(report));
+    writeFileSync(
+      candPath,
+      `${JSON.stringify(
+        {
+          schema: PARITY_CANDIDATES_SCHEMA,
+          generatedAt,
+          sourceCommit,
+          count: report.candidates.length,
+          candidates: report.candidates,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    written = { dir, jsonPath, mdPath, candidatesPath: candPath };
+  }
+  return { report, evaluation, written };
+}
+
+function parseArgs(argv) {
+  const out = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === "--help" || a === "-h") out.help = true;
+    else if (a === "--json") out.json = true;
+    else if (a.startsWith("--")) {
+      const key = a.slice(2);
+      const val = argv[i + 1];
+      if (val === undefined || val.startsWith("--")) out[key] = true;
+      else {
+        out[key] = val;
+        i += 1;
+      }
+    }
+  }
+  return out;
+}
+
+function usage() {
+  return [
+    "usage: node scripts/mobile-parity-gate.mjs [--out <dir>] [--workspace <dir>]",
+    "       [--classification <file>] [--commit <sha>] [--json]",
+  ].join("\n");
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.help) {
+    console.log(usage());
+    return 0;
+  }
+  const workspace = path.resolve(args.workspace || ROOT);
+  let result;
+  try {
+    result = runParityGate({
+      workspace,
+      outDir: args.out || DEFAULT_OUT_REL,
+      classificationRel: args.classification || DEFAULT_CLASSIFICATION_REL,
+      commit: typeof args.commit === "string" ? args.commit : null,
+    });
+  } catch (err) {
+    console.error(`[mobile-parity-gate] ${err?.message ?? err}`);
+    return err?.code === "ENOENT_INPUT" || err?.code === "BAD_CLASSIFICATION" ? 2 : 1;
+  }
+  const { report, written } = result;
+  console.log(
+    `[mobile-parity-gate] web page routes=${report.counts.webPageRoutes} miniapp pages=${report.counts.miniappPages} app routes=${report.counts.appRoutes} classified=${report.counts.classified} unclassified=${report.counts.unclassified} verdict=${report.verdict}`,
+  );
+  console.log(`[mobile-parity-gate] commit=${report.sourceCommit}`);
+  if (report.problems.length) {
+    for (const p of report.problems) console.error(`  ✖ ${p}`);
+  }
+  if (report.unclassified.length) {
+    for (const u of report.unclassified) console.error(`  ✖ 未分类 ${u.web} — ${u.reason}`);
+  }
+  if (report.candidates.length) {
+    for (const c of report.candidates) console.error(`  → 候选 ${c.id}: ${c.title}`);
+  }
+  if (written) {
+    console.log(`[mobile-parity-gate] wrote ${written.jsonPath}`);
+    console.log(`[mobile-parity-gate] wrote ${written.mdPath}`);
+    console.log(`[mobile-parity-gate] wrote ${written.candidatesPath}`);
+  }
+  if (args.json) console.log(JSON.stringify(report, null, 2));
+  return report.verdict === "pass" ? 0 : 1;
+}
+
+if (isEntrypoint(import.meta.url)) {
+  main()
+    .then((code) => process.exit(code))
+    .catch((err) => {
+      console.error(`[mobile-parity-gate] fatal: ${err?.stack ?? err}`);
+      process.exit(1);
+    });
+}
