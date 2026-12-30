@@ -404,10 +404,73 @@ round 1 被置 `cancelled (pauseReason=resumed)`、goal 回 `active`；15 秒后
   每轮 `lastEvent=ci_green`、`localAttempts=1`；中央合并 `037e56c facet-work(win-admin)`→`0baf9cd`、
   `7c1f0f4 facet-work(win-xinru2-acp)`→`8dad81b`、`936bf7b facet-work(win-xinru3)`→`319ba8c`，`node --test` **74/74**。
 
+## 第十二轮：同一个 goal 多轮并行（`execution.maxParallel`）
+
+- 缺口：多机节点池只做到「一轮跑一台机器」，一个 goal 的轮次仍然串行；三台机器里两台闲着等前一
+  轮交付，多机并行只体现在不同轮之间，不体现在同一时刻。
+- 改动：
+  - `lib/goal-loop.js`：契约新增 `execution.maxParallel`（默认 1，整数 1..8，非法报 `GOAL_CONTRACT_INVALID`，
+    上限常量 `MAX_GOAL_PARALLEL=8`）；新增 `openRoundsOf(rounds)`（所有 open 轮，按 roundNumber 升序）、
+    `goalParallelLimit(goal)`（取契约）与 `goalParallelSlots(goal)`（再按机器池封顶：`nodes` 非空取
+    `min(limit, nodes.length)`，显式 `node` 视为 1）；`decideNextAction` 改为并行感知——槽位已满 →
+    `wait_round`（带 `rounds`），候选排序前用 `inFlight` 排除在途候选，ranked 为空且仍有在途轮 →
+    `wait_round` 而不是 `no_eligible_candidates` 暂停。
+  - `lib/goal-loop-store.js`：去掉 `idx_goal_rounds_one_open` 唯一索引（它把「同一 goal 只能有一个 open 轮」
+    写死进了 schema），改为普通索引 `idx_goal_rounds_open`；`round_number` 唯一索引仍拦住重复开同一轮。
+  - `lib/goal-loop-controller.js`：`recordGoalEvent` 支持 `roundId`——按轮落事件（找不到报
+    `GOAL_ROUND_NOT_FOUND`），无 `roundId` 时沿用 `openRoundOf`；`pauseGoal` / `resumeGoal` 改为遍历
+    `openRoundsOf` / 所有 paused 轮（并行 goal 暂停必须停掉每一轮，恢复必须退掉每一轮）。
+  - `lib/goal-loop-work-adapter.js`：`resolveGoalWorkConfig` 带 `maxParallel`；drive 循环用
+    `waitedRounds` 记「本轮已停等的轮」，一个 pass 里轮转推进所有在途轮；`waiting_work` /
+    `waiting_harness` 由 `break` 改为「只停等该轮」；全部轮停等且槽位未满时再 `tickGoal` 开下一轮；
+    7 处 `recordGoalEvent` 统一带 `roundId`。
+  - 测试：`lib/goal-loop.test.mjs` 新增并行决策 16 例（maxParallel 2 时 r1 在途仍能开 r2、满槽后
+    `wait_round` 带 2 轮、单机钉死 slots=1、0/99 报错）；`test/facet-goal-loop-drive-pg.test.mjs` 新增
+    「一次 pass 开 r1/r2/r3、三张卡各绑一台机器、下一 pass 不再开新轮」与「并行 goal 暂停停掉每一轮、
+    恢复退掉每一轮」两例；6 套合计 **64/64**。
+- 上线：bundle `b6d84fd84e664058`（4594.3 KiB）重启控制器（leader `Bruces-Mac-75.local-36867`），三台
+  Windows 铺同版：`win-admin NODE_PROC=20660`、`win-xinru2-acp NODE_PROC=3720`、`win-xinru3 NODE_PROC=596`。
+- live 取证：`fleet-multinode-v3`（`execution.nodes` 三台 + `execution.maxParallel: 3`，候选 `c-clamp-fn` /
+  `c-gcd-fn` / `c-sign-fn`）声明后一次 pass 就开出三轮并各绑一台机器：
+  `r1 c-clamp-fn local_converging node=win-admin`、`r2 c-gcd-fn local_converging node=win-xinru2-acp`、
+  `r3 c-sign-fn local_converging node=win-xinru3`，`stats.openRounds=3`、`nextAction=wait_round`。
+  三台同时开工后：r2 交付 `2353845 facet-work(win-xinru2-acp)`→合并 `dcd5175`、r3 交付
+  `aea2a84 facet-work(win-xinru3)`→合并 `4e0ceba`，各 `localAttempts=1`、`lastEvent=ci_green`；r1 在
+  `win-admin` 连撞两次 `ACP session/new Internal error: MCP server startup failed.`（`harness_blocked`,
+  `infra_failed`, 不吃 attempt），节点重启后 `-h2` 交付 `ba00cb9 facet-work(win-admin)`→合并 `c1d9412`，
+  最终三轮全 `verified`、goal `completed`，中央仓库 `node --test` **89/89**。
+
+## 第十二轮续：坏机器上的轮次自动转到健康机器 + 在途轮不被轮次预算处死
+
+- 缺口（两处，均是 live 撞出来的）：
+  1. `r1` 在 `win-admin` 上 `ACP session/new` 起不来（该机 MCP server 启动失败），adapter 只会按
+     `harnessRetries` 在同一台机器上重试；池子里另有两台健康机器干等着，轮次却被一台坏机器钉死。
+  2. 同一 goal 里 `maxRounds` 用尽时，只要还有轮次在途，`decideNextAction` 直接 `pause(budget_exhausted)`，
+     在途轮被搁浅（它的 harness 重试再也等不到），真实进度被丢掉——`fleet-multinode-v3` 就是这样在
+     r2/r3 已 verified、r1 还在跑的时候被暂停的。
+- 改动：
+  - `lib/goal-loop.js`：新增 round 事件 `node_failover`（允许 `local_converging` / `ci_pending`）——
+    **只换机器不改状态、不动 attempt**，把 `execution.node` 换成新机器并累加 `nodeTried` 与
+    `nodeFailures`（保留最近 10 条失败原因）。
+  - `lib/goal-loop-work-adapter.js`：新增 `planNodeFailover(config, round, failureClass, detail)`——只对
+    `infra_failed` 生效（额度停摆跟账号走、不跟机器走，仍原地等），显式 `node` 钉死时不做转移，池里
+    没有未试过的机器时返回 null；`goalRoundNode` 改为**轮上已记录的 node 优先**于轮号轮转（否则转移
+    后重试的卡又滑回坏机器）；`harness_blocked` 记录后立即尝试转移并继续推进同一轮。
+  - `lib/goal-loop.js`：`decideNextAction` 的 `budget_exhausted` 与 `no_progress` 分支加在途保护——
+    有 open 轮就 `wait_round`，没有才暂停。
+  - 测试：`lib/goal-loop.test.mjs` 新增「在途轮活过轮次预算」与「`node_failover` 只换机器」两例；
+    `test/facet-goal-loop-drive-pg.test.mjs` 新增「infra 失败把轮次转到池内另一台机器、坏机器不会再被问
+    第二次、机器用尽后不再乱转」；6 套合计 **64/64**。
+- 上线：bundle `2f27f25a79bdd473`（4597.3 KiB）重启控制器（leader `Bruces-Mac-75.local-1441`），三台
+  Windows 铺同版：`win-admin NODE_PROC=24760`、`win-xinru2-acp NODE_PROC=13556`、`win-xinru3 NODE_PROC=12284`。
+- 复盘：`fleet-multinode-v3` 被 `budget_exhausted` 暂停后 `goal resume`，在途的 r1 在 `win-admin` 重启
+  节点后自己跑通（`-h2` → `ci_green`），goal 转 `completed`——正好验证了「在途轮必须活过预算」这条修复的
+  现实必要性；故障转移本身由单测与 PG 集成用例覆盖（真机上未触发，因为坏机器重启后恢复）。
+
 ## 边界
 
 - 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22；修三个 round 层缺陷后精确占位复现到 `e634e50`，27/27；三台铺 `5dfe7634` 后冒烟到 `a371fa6`，30/30；三机并行 `v6/v9` 到 `05f3dee`，44/44；铺 `57f617ce` 后冒烟到 `702d68a`，46/46）。
-  三台 Windows 节点与**控制器**现同版 `e54ed3b1501f9e1b`（含缺陷四~八、`execution.nodes` 多机节点池、轮次记录 `execution.node` 与 `goal status` 的 `rounds[]` 摘要），节点旧件备份为 `dist/facet.js.prev`（上一版缓存仍在 `C:/facet/cache/`）；
+  三台 Windows 节点与**控制器**现同版 `2f27f25a79bdd473`（含缺陷四~八、`execution.nodes` 多机节点池、轮次记录 `execution.node` 与 `goal status` 的 `rounds[]`、`execution.maxParallel` 同 goal 多轮并行、`node_failover` 坏机转移与在途轮活过预算），节点旧件备份为 `dist/facet.js.prev`（上一版缓存仍在 `C:/facet/cache/`）；
   但要注意：轮次卡的形状（缺陷四、五）与重试策略（缺陷七）由**控制器**里的 `facet goal drive` 决定，节点侧只负责领卡执行，所以改这些只需重建控制器 bundle（节点下次铺包时对齐即可）。
 - 环境坑：`paas-tide-pump-wt` 会被外部同步循环周期性 `git reset --hard refs/remotes/gitee/main`（实测 15 分钟一次），未提交改动会被冲掉（本轮中途就把 adapter/test 回退过一次，表现为 8 个配额用例莫名全红）。
   所以改动一律先在 `paas-receipt-wt` 提交并推 gitee/main，再在 pump-wt `git fetch gitee && git reset --hard gitee/main` 后建包/测试。
