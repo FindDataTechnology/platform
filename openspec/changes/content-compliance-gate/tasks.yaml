@@ -1,0 +1,24 @@
+change: content-compliance-gate
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: content-compliance-gate
+    harness: doubao
+    title: 平台规则合规闸 + 指纹绑定的 PASS 证据 + 上传前置阻断
+    files:
+      - lib/content-compliance-gate.js
+      - lib/test/content-compliance-gate.test.mjs
+    acceptance:
+      - id: cp-compliance-gate
+        kind: command-succeeds
+        command: node --test lib/test/content-compliance-gate.test.mjs
+        note: |
+          (A1) 含站点 URL（finddatatech.cloud，cue 1 @2.5s）与英文站名（Tide / finddatatech，帧 12）及其他平台名（抖音，帧 88）
+               的通用成片按小红书规则闸：verdict=fail，violations 逐条给 rule/literal/where(frame:<n> 或 cue:<i>@<at>s)；
+               干净字幕同片在 standard 平台 pass；未知平台抛 CONTENT_COMPLIANCE_UNKNOWN_PLATFORM。
+               fail 证据写盘 verdict=fail，assertUploadAllowed → allowed:false code COMPLIANCE_NOT_PASSED，upload 调用 0 次。
+          (A2) 干净字幕过小红书规则闸 → 证据 verdict=pass 且视频 sha256/字节数与 cue 指纹匹配 → upload 放行 1 次；
+               成片改最后 1 字节 → COMPLIANCE_FINGERPRINT_MISMATCH(kind=video) 阻断；字幕改 1 个字 → kind=cues 阻断；
+               无证据 → COMPLIANCE_EVIDENCE_MISSING；缺 contentId/cues 非数组/缺视频文件分别抛对应 code，均零上传请求。

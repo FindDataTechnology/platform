@@ -332,6 +332,18 @@ export default function ControlPage() {
                       </Text>
                       <Text className="cp-row-meta">{[abilityVersionLabel(a) || "版本未知", a.description].filter(Boolean).join(" · ")}</Text>
                     </View>
+                    <Text
+                      className="cp-row-copy"
+                      data-testid={`mp-control-ability-detail-${a.id}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void Taro.navigateTo({
+                          url: `/pages/ability-detail/index?abilityId=${encodeURIComponent(a.id)}`,
+                        });
+                      }}
+                    >
+                      详情
+                    </Text>
                     <Text className="cp-row-copy">复制</Text>
                   </View>
                 ))}
@@ -438,6 +450,22 @@ export default function ControlPage() {
             onClick={() => void Taro.navigateTo({ url: "/pages/abilities-board/index" })}
           >
             能力组合（按域看声明与上线差额）›
+          </Text>
+          {/* 第二梯队（mobile-control-plane-tier2）：协议/隐私是审核要求的常驻
+              可寻址页；能力详情页的入口在「能力」那格的每一行（带上 abilityId）。 */}
+          <Text
+            className="cp-drill-link"
+            data-testid="mp-control-drill-legal-terms"
+            onClick={() => void Taro.navigateTo({ url: "/pages/legal/terms/index" })}
+          >
+            用户协议 ›
+          </Text>
+          <Text
+            className="cp-drill-link"
+            data-testid="mp-control-drill-legal-privacy"
+            onClick={() => void Taro.navigateTo({ url: "/pages/legal/privacy/index" })}
+          >
+            隐私政策 ›
           </Text>
         </View>
 

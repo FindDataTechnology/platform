@@ -1,0 +1,17 @@
+id: content-real-vs-schematic
+kind: acceptance
+asserts:
+  - 一条使用图形化占位的成片 → 逐帧扫描角标 → 每个示意帧都带「示意」角标，任何缺角标的示意帧判红
+  - 一条自称为教程但未取得真实录屏的成片 → 与内容项完成定义核对 → 标为 animatic 且不计入「已完成」，发布包不得称其为真实录屏教程
+  - 逐帧扫描报告按连续帧段点名缺角标帧与时间码；发布包「真实录屏」类声称逐处点名，否定引用不误报
+scenarios:
+  - story: S-cp-real-vs-schematic
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/content-real-vs-schematic.test.mjs'
+    expect: "pass"
+  - story: S-cp-real-vs-schematic
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test lib/test/content-real-vs-schematic.test.mjs'
+    expect: "pass"

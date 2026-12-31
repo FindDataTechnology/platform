@@ -1,0 +1,17 @@
+id: content-template-instantiation
+kind: acceptance
+asserts:
+  - 模板库与一份新主题槽位数据 → 一次实例化产出 T01–T05 五个模板（钩子/预热/纯口播/标准片/结尾卡）与 3:4、16:9 两档封面，时长与比例符合清单
+  - 槽位缺必填字段 → 明确报出缺哪个槽位与字段并中止，不产出半成品（不写 --out）
+  - 计划与清单对账：时长/比例不一致即 TEMPLATE_PLAN_MISMATCH；清单不合法 TEMPLATE_MANIFEST_INVALID
+scenarios:
+  - story: S-cp-template-instantiation
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/promo-template-instantiate.test.mjs'
+    expect: "pass"
+  - story: S-cp-template-instantiation
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test lib/test/promo-template-instantiate.test.mjs'
+    expect: "pass"

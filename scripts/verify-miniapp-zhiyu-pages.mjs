@@ -52,8 +52,16 @@ const MINIAPP = path.join(ROOT, "miniapp");
 const SRC = path.join(MINIAPP, "src");
 const DEFAULT_DIST = path.join(MINIAPP, "dist");
 
-/** The zhiyu pages this gate started life guarding (add-zhiyu-mobile-clients 3.1). */
-const PAGES = ["pages/zhiyu/list/index", "pages/zhiyu/room/index"];
+/** The zhiyu pages this gate started life guarding (add-zhiyu-mobile-clients 3.1).
+ *  mobile-control-plane-tier2 appends the legal pages and the ability detail page:
+ *  they ship with markers too, so the artifact check covers them as well. */
+export const PAGES = [
+  "pages/zhiyu/list/index",
+  "pages/zhiyu/room/index",
+  "pages/legal/terms/index",
+  "pages/legal/privacy/index",
+  "pages/ability-detail/index",
+];
 
 /** The markers each page must carry into the bundle. */
 const MARKERS = {
@@ -75,6 +83,10 @@ const MARKERS = {
     "mp-zy-attach",
     "mp-zy-attachment-",
   ],
+  // mobile-control-plane-tier2：协议/隐私与能力详情页的根标记，缺一个就是没打进包。
+  "pages/legal/terms/index": ["mp-legal-terms"],
+  "pages/legal/privacy/index": ["mp-legal-privacy"],
+  "pages/ability-detail/index": ["mp-ability-detail"],
 };
 
 /** The only pages the main package may hold (spec: launch + core). */
@@ -98,6 +110,10 @@ export const CORE_ROUTES = [
   // 都是只读控制面，从控制面下钻进去，随主包走。
   "pages/tide/index",
   "pages/abilities-board/index",
+  // mobile-control-plane-tier2：协议/隐私（审核要求可见）与能力详情页，只读二级面。
+  "pages/legal/terms/index",
+  "pages/legal/privacy/index",
+  "pages/ability-detail/index",
 ];
 
 /** App entry (first registered page) and the share-card page (external scene). */

@@ -1,0 +1,26 @@
+change: live-stage-answer-or-defer
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: verify
+    role: tide-verifier
+    change: live-stage-answer-or-defer
+    harness: doubao
+    title: 命中语料三段回答 + 舞台意图，未命中如实待补且同问去重
+    files:
+      - live-stage/server/intro.mjs
+      - live-stage/content/active.json
+      - live-stage/content/corpora/live.v1.json
+      - live-stage/content/recipes.json
+      - live-stage/test/answer-or-defer.test.mjs
+    acceptance:
+      - id: cp-live-stage-answer-or-defer
+        kind: command-succeeds
+        command: node --test live-stage/test/answer-or-defer.test.mjs
+        note: |
+          (S-live-answer-or-defer) A1 真子进程 cwd=os.tmpdir() import live-stage/server/intro.mjs，
+            读仓内真语料 answer("有宣传片吗") → id=promo-video、intent=video:tide-v5、speech hook 句首/body 中段/cta 句尾；
+            answer("看板数据长什么样") → id=showcase、intent=browse:showcase；断言 <5s 返回（实测约 95ms 含子进程启动）。
+          A2 真子进程 LIVE_STAGE_ROOT=<临时目录> 问未覆盖问题两次 + 空白差异一次 → followupNo 均 1、
+            speech 含「没有核实过的答案」「不瞎编」「待补第 1 号」；新问题 → no=2；
+            registerFollowup 同问返回 1；临时 followups.jsonl 仅 2 条。

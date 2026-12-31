@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
+  abilityVersionLabel,
   fetchAbilities,
   groupAbilitiesByDomain,
   isControlPlaneAbsent,
@@ -30,6 +31,8 @@ interface DomainRow {
   label: string;
   declared: number;
   online: number;
+  /** 下钻到能力详情页用（mobile-control-plane-tier2）：逐条能力带真实 id。 */
+  items: AbilitySummary[];
 }
 
 /** 把「按域分组的声明」折成组合面的一行：声明数 + 在线数。
@@ -41,6 +44,7 @@ function toDomainRows(abilities: AbilitySummary[]): DomainRow[] {
     label: group.domain ?? "",
     declared: group.items.length,
     online: group.items.filter((a) => a.stableVersion || a.latestVersion).length,
+    items: group.items,
   }));
 }
 
@@ -145,25 +149,47 @@ export default function AbilitiesBoardScreen() {
         {rows?.map((row) => {
           const offline = row.declared - row.online;
           return (
-            <View
-              key={row.domain ?? "__none"}
-              style={styles.row}
-              testID={`app-abilities-board-domain-${row.domain ?? "none"}`}
-            >
-              <View style={styles.rowMain}>
-                <Text style={styles.rowTitle}>{row.domain ? row.label : t("control.noDomain")}</Text>
-                <Text style={styles.rowMeta}>
-                  {[
-                    t("abilitiesBoard.declared", { count: row.declared }),
-                    offline > 0 ? t("abilitiesBoard.offline", { count: offline }) : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+            <View key={row.domain ?? "__none"} testID={`app-abilities-board-domain-${row.domain ?? "none"}`}>
+              <View style={styles.row}>
+                <View style={styles.rowMain}>
+                  <Text style={styles.rowTitle}>{row.domain ? row.label : t("control.noDomain")}</Text>
+                  <Text style={styles.rowMeta}>
+                    {[
+                      t("abilitiesBoard.declared", { count: row.declared }),
+                      offline > 0 ? t("abilitiesBoard.offline", { count: offline }) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                </View>
+                <Text style={offline > 0 ? styles.badgeWarn : styles.badge}>
+                  {offline > 0 ? t("abilitiesBoard.partial") : t("abilitiesBoard.allOnline")}
                 </Text>
               </View>
-              <Text style={offline > 0 ? styles.badgeWarn : styles.badge}>
-                {offline > 0 ? t("abilitiesBoard.partial") : t("abilitiesBoard.allOnline")}
-              </Text>
+              {/* 能力下钻（mobile-control-plane-tier2）：每个能力条目可达
+                  /ability-detail?abilityId=…，未知 id 在详情页诚实报「未找到」。 */}
+              {row.items.map((a) => (
+                <Pressable
+                  key={a.id}
+                  style={styles.abilityRow}
+                  accessibilityRole="button"
+                  testID={`app-abilities-board-ability-${a.id}`}
+                  onPress={() => router.push({ pathname: "/ability-detail", params: { abilityId: a.id } })}
+                >
+                  <View style={styles.rowMain}>
+                    <Text style={styles.abilityName}>{a.name || a.id}</Text>
+                    <Text style={styles.rowMeta}>
+                      {[
+                        a.deprecated
+                          ? t("abilityDetail.deprecated")
+                          : abilityVersionLabel(a) || t("abilityDetail.versionUnknown"),
+                        a.id,
+                      ].join(" · ")}
+                    </Text>
+                  </View>
+                  <Text style={styles.badge}>›</Text>
+                </Pressable>
+              ))}
             </View>
           );
         })}
@@ -200,6 +226,20 @@ const makeStyles = (palette: Palette) =>
       borderColor: palette.line,
     },
     rowMain: { flex: 1, minWidth: 0 },
+    abilityRow: {
+      minHeight: ROW_MIN,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      marginBottom: 8,
+      marginLeft: 12,
+      borderRadius: 10,
+      backgroundColor: palette.codeBg,
+    },
+    abilityName: { fontSize: 14, fontWeight: "600", color: palette.ink },
     rowTitle: { fontSize: 16, fontWeight: "600", color: palette.ink },
     rowMeta: { marginTop: 4, fontSize: 12, color: palette.muted },
     badge: { fontSize: 12, color: palette.muted },

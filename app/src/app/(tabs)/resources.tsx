@@ -216,6 +216,35 @@ export default function ResourcesScreen() {
         >
           <Text style={styles.hubLinkText}>{t("abilitiesBoard.title")} ›</Text>
         </Pressable>
+        {/* 第二梯队（mobile-control-plane-tier2）：能力详情页直达（无 id 时页内给
+            能力选择列表），以及商店审核要求的协议/隐私两页。 */}
+        <Pressable
+          onPress={() => router.push("/ability-detail")}
+          style={styles.hubLink}
+          accessibilityRole="button"
+          accessibilityLabel={t("abilityDetail.title")}
+          testID="app-resources-ability-detail-link"
+        >
+          <Text style={styles.hubLinkText}>{t("abilityDetail.title")} ›</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push("/legal/terms")}
+          style={styles.hubLink}
+          accessibilityRole="button"
+          accessibilityLabel={t("legal.terms.title")}
+          testID="app-resources-legal-terms-link"
+        >
+          <Text style={styles.hubLinkText}>{t("legal.terms.title")} ›</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push("/legal/privacy")}
+          style={styles.hubLink}
+          accessibilityRole="button"
+          accessibilityLabel={t("legal.privacy.title")}
+          testID="app-resources-legal-privacy-link"
+        >
+          <Text style={styles.hubLinkText}>{t("legal.privacy.title")} ›</Text>
+        </Pressable>
         <Pressable
           onPress={() => router.push("/cron")}
           style={styles.hubLink}

@@ -1,0 +1,26 @@
+id: memory-scene-projection
+kind: acceptance
+asserts:
+  - 已选身份投影：只收录该身份授权（visible_to）且对外时已标 external_ok 的页，注明来源/生成时间
+  - 越界不泄露：可见范围外/未标外发/标记已撤/缺页的条目只给 page_id+reason，响应不含其标题与正文
+  - 未选身份不猜：400 SCENE_IDENTITY_REQUIRED 要求先选身份并列出可选身份；显式 generic=1 才返回标注「通用」的版本
+  - 未知身份不回落：400 SCENE_IDENTITY_UNKNOWN 列可选身份，不按相近身份猜测
+  - 产品入口可达：server.js 真实挂载 /api/share/* 与 /api/share/scenes/:scene/card
+scenarios:
+  - story: S-ms-scene-projection
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/scene-projection.test.mjs'
+    expect: "pass"
+  - story: S-ms-scene-projection
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test lib/test/scene-projection.test.mjs'
+    expect: "pass"
+  - story: S-ms-scene-projection
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/share-mount-wiring.test.mjs'
+    expect: "pass"
+env_gated:
+  - 真实会场入场页（live-stage/server/hall.mjs）切换到场景卡投影需改 live-stage 界面与真机扫码验证；缺真机时该联调标 BLOCKED

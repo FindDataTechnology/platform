@@ -1,6 +1,6 @@
 schema: tide-verification-manifest/1
 version: 1
-updated: '2026-12-30'
+updated: '2027-01-01'
 # 固定环节：这里的每条绑定把蓝图故事验收场景与仓内真实测试文件/用例关联。
 # CI 的 verification-evidence 流程与 Tide 侧 ingest 都以本文件为唯一清单：
 #   - node 绑定：gates job 运行 run-node，保留 TAP 日志；
@@ -524,3 +524,47 @@ bindings:
     tests:
       - kind: node
         file: lib/tide-verification-audit.test.mjs
+
+  - id: mobile-control-plane-tier2-read
+    blueprint: product-blueprints/mobile-clients.yaml
+    story: S-mobile-control-plane-read
+    scenario: A2
+    title: 协议页与能力详情三端只读页的诚实错误态与真实入站导航
+    evidenceMode: mock
+    note: 单测读取仓内小程序/原生源码与纯模型文件验证三态契约（503≠404、未知 abilityId 失败态、注册≠可达）与分类表对账，不启动模拟器或真机；真机验收另见 openspec acceptance。
+    tests:
+      - kind: node
+        file: test/mobile-control-plane-tier2.test.mjs
+
+  - id: mobile-control-plane-tier2-legal
+    blueprint: product-blueprints/mobile-clients.yaml
+    story: S-miniapp-ship-ready
+    scenario: A2
+    title: 小程序协议与隐私页审核前自检可走通
+    evidenceMode: mock
+    note: 单测验证小程序 legal/terms、legal/privacy 页面与 legal-doc 纯模型的三态契约（端点不可用显示诚实错误态不空白），不依赖真机与线上端点。
+    tests:
+      - kind: node
+        file: test/mobile-control-plane-tier2.test.mjs
+
+  - id: backfill-child-isolation-a1
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-child-isolation
+    scenario: A1
+    title: 同 runner 两个 child 中一个超内存只终止超限者并记事件
+    evidenceMode: real
+    note: 单测真实 spawn 两个 node 子进程并以便携 watchdog 采样内存，验证超限 child 被终止、兄弟 child 继续服务；不访问网络或外部服务。
+    tests:
+      - kind: node
+        file: agent-runner/test/child-isolation.test.mjs
+
+  - id: backfill-steward-team-memory-wiring-a1
+    blueprint: product-blueprints/facet-steward-team.yaml
+    story: us-steward-digital-twin-brain
+    scenario: A1
+    title: 主理人团队 env 令牌注入后挂上永忆与知库 MCP 义务行
+    evidenceMode: mock
+    note: 单测以纯函数与注入的 home/fetch 夹具验证 obligation rows 与 env patch，不连真实永忆/知库或网络。
+    tests:
+      - kind: node
+        file: test/steward-team-memory-wiring.test.mjs

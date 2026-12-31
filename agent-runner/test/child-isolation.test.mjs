@@ -125,10 +125,12 @@ test("A1: 同 runner 两个 child，一个持续超内存 → 只终止超限 ch
   const healthy = makeEntry("healthy");
   const runawayKey = agentKeyFor(runaway);
   const healthyKey = agentKeyFor(healthy);
-  // Allocate at a measured pace (32MB / 100ms): fast enough to breach 128MB in
-  // under half a second, slow enough that both children are acquired and their
-  // guards are asserted before the runaway can be terminated on a busy CI host.
-  scripts.set(runawayKey, "const chunks=[];setInterval(()=>{chunks.push(Buffer.alloc(32*1024*1024,1));},100);setInterval(()=>{},1000);");
+  // Hold the runaway's allocation for 3s, then allocate 32MB/100ms: the pause
+  // gives both acquires (and the guard assertions) time to finish even on a
+  // busy CI host — previously the breach could land while the healthy sibling
+  // was still spawning and `onGone` had already nulled childA.isolationGuard.
+  // Once it starts, 128MB is breached in ~0.4s (well inside the 10s waitFor).
+  scripts.set(runawayKey, "setTimeout(()=>{const chunks=[];setInterval(()=>{chunks.push(Buffer.alloc(32*1024*1024,1));},100);},3000);setInterval(()=>{},1000);");
   scripts.set(healthyKey, "setInterval(()=>{},1000);");
   const manager = new ChildManager({
     config: {
@@ -151,14 +153,20 @@ test("A1: 同 runner 两个 child，一个持续超内存 → 只终止超限 ch
   const pids = [];
   try {
     const childA = await manager.acquire(runaway);
-    const childB = await manager.acquire(healthy);
     const pidA = childA.pid;
-    const pidB = childB.pid;
-    pids.push(pidA, pidB);
+    pids.push(pidA);
     assert.ok(Number.isFinite(pidA) && pidA > 0, "runaway child exposed a real pid");
-    assert.ok(Number.isFinite(pidB) && pidB > 0, "healthy child exposed a real pid");
     assert.equal(childA.isolationBackend, "portable");
+    // Assert A's guard before spawning the healthy sibling: spawning can take
+    // hundreds of ms on CI, and if the runaway breaches in that window `onGone`
+    // nulls the guard (the armed telemetry event still proves it was armed).
     assert.ok(childA.isolationGuard, "runaway child armed its own guard");
+
+    const childB = await manager.acquire(healthy);
+    const pidB = childB.pid;
+    pids.push(pidB);
+    assert.ok(Number.isFinite(pidB) && pidB > 0, "healthy child exposed a real pid");
+    assert.equal(childB.isolationBackend, "portable");
     assert.ok(childB.isolationGuard, "healthy child armed its own guard");
     // Both children report armed telemetry through the runner's event sink.
     const armed = events.filter((e) => e.kind === "child_isolation");

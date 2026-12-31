@@ -1,0 +1,17 @@
+id: content-lessons-feed-back
+kind: acceptance
+asserts:
+  - 一轮内容已完成分发并有回执 → 归因位出复盘 → lessons 中有可被下一轮选题读取的条目，且每条带平台与作品标识
+  - 平台侧没有任何表现数据 → 归因位出复盘 → 如实标注数据缺失（metrics=null），不得以估计值代替
+  - 结构校验：data_missing 带数字或 observed 无实测均 LESSONS_INVALID；缺作品标识的回执进 skipped
+scenarios:
+  - story: S-cp-lessons-feed-back
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/content-lessons.test.mjs'
+    expect: "pass"
+  - story: S-cp-lessons-feed-back
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test lib/test/content-lessons.test.mjs'
+    expect: "pass"

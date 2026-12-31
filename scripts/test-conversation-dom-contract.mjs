@@ -46,7 +46,9 @@ const SURFACES = [
   {
     name: "壹座主对话",
     files: ["web/src/pages/ChatPage.tsx"],
-    requires: [{ file: "web/src/pages/ChatPage.tsx", includes: ['from "@/components/chat-kit"'] }],
+    // ChatPage moved to packages/core (web/src/pages/ChatPage.tsx is a symlink to
+    // the shared page); the shared kit barrel import is relative now.
+    requires: [{ file: "web/src/pages/ChatPage.tsx", includes: ['from "../components/chat-kit'] }],
   },
   {
     // The copilot does not draw rows: it iframes the SAME ChatPage with
@@ -55,7 +57,7 @@ const SURFACES = [
     files: ["web/src/components/CopilotDock.tsx", "web/src/pages/ChatPage.tsx"],
     requires: [
       { file: "web/src/components/CopilotDock.tsx", includes: ["/chat?embed=copilot"] },
-      { file: "web/src/pages/ChatPage.tsx", includes: ['from "@/components/chat-kit"'] },
+      { file: "web/src/pages/ChatPage.tsx", includes: ['from "../components/chat-kit'] },
     ],
   },
   {
@@ -79,16 +81,25 @@ const SURFACES = [
     ],
   },
   {
-    // 谦面 has no conversation surface of its own; it reuses this repo's pack
-    // surface through the @ alias. The contract: the alias points INTO
-    // web/src (so any future facet conversation is the same source), and
-    // facet ships no bubble/markdown copy.
+    // 谦面 has no conversation surface of its own; since the surface migration
+    // (2026-12-31) it consumes the shared @platform/core source instead of the
+    // `@` alias into web/src. The contract: the alias resolves to repo-root
+    // packages/core/src (same source as 壹座), and facet ships no bubble/markdown copy.
     name: "谦面（facet）",
     files: ["facet/web/src/App.tsx", "facet/web/vite.config.ts", "facet/web/tsconfig.json"],
     requires: [
-      { file: "facet/web/vite.config.ts", includes: ['"@": WEB_SRC', '"../../web/src"'] },
-      { file: "facet/web/tsconfig.json", includes: ['"@/*": ["../../web/src/*"]'] },
-      { file: "facet/web/src/App.tsx", includes: ['from "@/components/packs/PackDetailPage"'] },
+      {
+        file: "facet/web/vite.config.ts",
+        includes: ['"@platform/core": path.resolve(import.meta.dirname, "../../packages/core/src")'],
+      },
+      {
+        file: "facet/web/tsconfig.json",
+        includes: ['"@platform/core/*": [', '"../../packages/core/src/*"'],
+      },
+      {
+        file: "facet/web/src/App.tsx",
+        includes: ['"@platform/core/shared/components/packs/PackDetailPage"'],
+      },
     ],
   },
 ];

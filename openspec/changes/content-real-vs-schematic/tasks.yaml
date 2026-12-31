@@ -1,0 +1,26 @@
+change: content-real-vs-schematic
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: content-real-vs-schematic
+    harness: doubao
+    title: 逐帧示意角标扫描（ffmpeg 真解码）+ 内容项完成定义核对与发布文案「真实录屏」声称审计 + 两个 CLI
+    files:
+      - lib/content-real-vs-schematic.js
+      - scripts/scan-schematic-badges.mjs
+      - scripts/audit-content-completion.mjs
+      - lib/test/content-real-vs-schematic.test.mjs
+    acceptance:
+      - id: cp-real-vs-schematic
+        kind: command-succeeds
+        command: node --test lib/test/content-real-vs-schematic.test.mjs
+        note: |
+          (A1) 纯函数：15 帧计划（0–9 示意 / 10–14 非示意），示意帧缺角标 3–5、7 按连续帧段判红，非示意帧 14 有角标只记 warning；
+               真视频真子进程：TUT-01 截 2s（60 帧）扫描 PASS exit 0；drawbox 遮第 20–40 帧角标后判红 exit 1 点名 20–40（21 帧）；
+               本机 TUT-01 全量 14916 帧实扫 → 14 帧示意帧缺角标（14048–14061）判红，结尾卡 440 帧不误报。
+          (A2) 自称教程 + status=delivered + note 未取得真实录屏 → animatic、counts_as_completed=false、判 ANIMATIC_COUNTED_AS_COMPLETED；
+               发布文案「真实录屏」判 PUBLISH_COPY_CLAIMS_REAL_RECORDING，否定式（不是/未取得/不得称）不误报；
+               真台账 content-backlog-v1.json 的 TUT-01 判 animatic；真 03-发布文案.md 第 74/137/161 行三处「真实录屏」判红 exit 1；
+               干净文案 exit 0；CLI 用法/读盘错 exit 2。

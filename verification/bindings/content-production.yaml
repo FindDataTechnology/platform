@@ -31,3 +31,143 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-content-production-compliance-gate-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-compliance-gate-blocks
+  scenario: A1
+  title: 合规闸逐条指出违规（帧号/时间码）且 fail 证据阻断上传、零请求
+  evidenceMode: real
+  note: 真盘：临时目录写真实字幕 JSON 与假视频字节，evaluateCompliance 逐条断言 rule/literal/where（cue:1@2.5s、frame:12、frame:88）；createComplianceEvidence 落盘 verdict=fail，assertUploadAllowed 返回 COMPLIANCE_NOT_PASSED 且 upload 计数为 0；未知平台显式抛 CONTENT_COMPLIANCE_UNKNOWN_PLATFORM。
+  tests:
+  - kind: node
+    file: lib/test/content-compliance-gate.test.mjs
+- id: bind-content-production-compliance-gate-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-compliance-gate-blocks
+  scenario: A2
+  title: PASS 证据绑定视频/字幕指纹，过闸后改 1 字节或 1 个字即失效阻断
+  evidenceMode: real
+  note: 真盘：真文件 sha256 指纹写证据，匹配时 upload 放行 1 次；改成片最后 1 字节 → COMPLIANCE_FINGERPRINT_MISMATCH(kind=video) 阻断；改字幕 1 字 → kind=cues 阻断；无证据/缺槽位各有 code，均零上传请求。
+  tests:
+  - kind: node
+    file: lib/test/content-compliance-gate.test.mjs
+- id: bind-content-production-ledger-consistency-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-single-ledger
+  scenario: A1
+  title: 同一作品在状态文件与发布清单各登记一次 → 点名作品与两处取值，退出码非零
+  evidenceMode: real
+  note: 真盘：临时目录真写 publish-manifest.json 与 wave-c-status.json，真子进程跑 scripts/check-content-ledger.mjs（exit 1），报告含 [duplicate_across_ledgers] 小红书|图文|ERP 与两处 ledger/status/原文。
+  tests:
+  - kind: node
+    file: lib/test/content-ledger-consistency.test.mjs
+- id: bind-content-production-ledger-consistency-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-single-ledger
+  scenario: A2
+  title: 后台回执仍审核中而另一处记为已发布 → 判红，给出最后回执时间与原文
+  evidenceMode: real
+  note: 真盘：同作品 published 记录 + 时间更晚的 submitted_reviewing 回执 → [status_conflict] 且 last_receipt.at 与原文逐字出现在 CLI 输出；干净单处登记 pass exit 0；缺文件/坏 JSON/缺参数各有 code 或 exit 2。
+  tests:
+  - kind: node
+    file: lib/test/content-ledger-consistency.test.mjs
+- id: bind-content-production-naming-discipline-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-naming-discipline
+  scenario: A1
+  title: 旧「六大领域都有现成的方案」被点名并给出合规替代表述
+  evidenceMode: real
+  note: 真盘：临时目录真写含旧口径的 md，真子进程跑 scripts/check-content-naming.mjs --dir（exit 1），点名 [six_domains_closed_claim] 文件:行号与原句，并输出合规替代「…覆盖电商、ERP、交易、内容、客服、数据等领域」。
+  tests:
+  - kind: node
+    file: lib/test/content-naming-check.test.mjs
+- id: bind-content-production-naming-discipline-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-naming-discipline
+  scenario: A2
+  title: 改干净的物料退出码 0；自带必红负例证明检查器会响
+  evidenceMode: real
+  note: 真盘：新口径 md 跑 CLI exit 0 result=PASS violations=0；--self-test / runNamingSelfTest 在自带脏样本 NAMING_SELF_TEST_SAMPLE 上命中 six_domains_closed_claim；规则表覆盖 CLAUDE.md/SQLite/BDD/SDD/全球第一/模型侧术语且说明性引用不误报；错误边界有 code 与 exit 2。
+  tests:
+  - kind: node
+    file: lib/test/content-naming-check.test.mjs
+- id: bind-content-production-publish-receipts-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-publish-receipts
+  scenario: A1
+  title: 发布回执六项必填，缺任一项即不完整回执并点名缺项
+  evidenceMode: real
+  note: 真盘：createPublishReceipt 六项齐全回执逐项断言；缺 cover/work_id 抛 RECEIPT_INCOMPLETE 点名「封面、作品标识」；真子进程 CLI 审不完整回执文件 exit 1 输出缺项「作品标识」。
+  tests:
+  - kind: node
+    file: lib/test/content-publish-receipt.test.mjs
+- id: bind-content-production-publish-receipts-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-publish-receipts
+  scenario: A2
+  title: 「已发布」必须有平台侧可见证据，只见发布成功页记为待复核且判红
+  evidenceMode: real
+  note: 真盘：claimPublished(platform_visible+url/detail)→published；success_page_only→pending_verification 且 reason 含「发布成功页」「待复核」；CLI 审声称已发布但只有成功页的回执 exit 1 输出 [unverified]；六项齐全+platform_visible → exit 0 result=PASS；清单抽取/错误边界 exit 2。
+  tests:
+  - kind: node
+    file: lib/test/content-publish-receipt.test.mjs
+- id: bind-content-production-template-instantiation-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-template-instantiation
+  scenario: A1
+  title: 新主题实例化产出 T01–T05 五模板 + 3:4/16:9 两档封面，时长比例符合清单
+  evidenceMode: real
+  note: 真盘：instantiatePromoTopic 断言 artifacts T01–T05、时长 [9,15,15,30,5]s、比例逐项等于清单（T03 audio-only/9:16/16:9 等）、covers 3:4（1080x1440）+16:9（1920x1080）；CLI --out 落盘计划 JSON exit 0；本机真实 template-manifest.json（promo-template/1）同样实例化通过。
+  tests:
+  - kind: node
+    file: lib/test/promo-template-instantiate.test.mjs
+- id: bind-content-production-template-instantiation-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-template-instantiation
+  scenario: A2
+  title: 槽位缺必填字段点名槽位并中止，不产出半成品
+  evidenceMode: real
+  note: 真盘：缺 teaser.body_headline 与示意缺「示意」角标 → TEMPLATE_SLOT_MISSING 点名 body（topic.teaser.body_headline）/proof（topic.proof.badge）并写已中止；CLI exit 1 且 --out 文件不存在；清单/计划不一致与错误边界各有 code 或 exit 2。
+  tests:
+  - kind: node
+    file: lib/test/promo-template-instantiate.test.mjs
+- id: bind-content-production-lessons-feed-back-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-lessons-feed-back
+  scenario: A1
+  title: 一轮有回执的内容产出可被下一轮读取的 lessons 条目（带平台与作品标识，实测原样记录）
+  evidenceMode: real
+  note: 真盘真子进程：两条带回执作品（哔哩哔哩 BV1FS2mzME7B 有实测 views/likes/comments，快手 3xn9dkhsf2h29jk 无数据）产出 lessons 2 条，每条带 platform/work_id/round；实测条 observed 且 metrics 为原值、insight 含「浏览 128」；readLessonsForNextRound 可读；真子进程跑 CLI --receipts --metrics --out 落盘 lessons.json exit 0 且 observed=1 data_missing=1。
+  tests:
+  - kind: node
+    file: lib/test/content-lessons.test.mjs
+- id: bind-content-production-lessons-feed-back-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-lessons-feed-back
+  scenario: A2
+  title: 平台侧没有任何表现数据时如实标注 data_missing 且 metrics=null，不以估计值代替
+  evidenceMode: real
+  note: 真盘真子进程：不传 metrics 或指标表只有别的作品 → 全部 data_missing、metrics=null、insight 含「数据缺失」「不以估计值代替」，CLI exit 0 输出 observed=0 data_missing=2；缺作品标识进 skipped；本机真实 wave-c 与 wave-d 状态文件抽 9 条带标识回执（B站 BV×6 + 快手 workId×3）全 data_missing；data_missing 带数字或 observed 无实测 → LESSONS_INVALID；CLI 用法错 exit 2。
+  tests:
+  - kind: node
+    file: lib/test/content-lessons.test.mjs
+- id: bind-content-production-real-vs-schematic-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-real-vs-schematic
+  scenario: A1
+  title: 逐帧扫描示意角标：所有示意帧都带「示意」角标，缺角标的示意帧按帧段判红
+  evidenceMode: real
+  note: 真视频真子进程：ffmpeg 逐帧解码 TUT-01 2 秒片段 → 60 帧全带暖橙「示意」角标 PASS exit 0；用 drawbox 遮掉第 20–40 帧角标后同扫描判红 exit 1 点名 20–40（21 帧）；本机 TUT-01 全量 14916 帧实扫 → 14 帧示意帧缺角标（14048–14061，468.27s 起）判红，品牌结尾卡无角标只按计划不判红。
+  tests:
+  - kind: node
+    file: lib/test/content-real-vs-schematic.test.mjs
+- id: bind-content-production-real-vs-schematic-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-real-vs-schematic
+  scenario: A2
+  title: 自称教程但未取得真实录屏的成片标 animatic 不计入已完成；发布包不得称真实录屏教程
+  evidenceMode: real
+  note: 真台账真发布文案：content-backlog-v1.json 的 TUT-01 判 animatic 且 counts_as_completed=false；03-发布文案.md 第 74/137/161 行「真实录屏」3 处判红（PUBLISH_COPY_CLAIMS_REAL_RECORDING）exit 1；否定引用（不是真实录屏/未取得真实录屏/不得称）不误报；自称 delivered 的 animatic 教程另判 ANIMATIC_COUNTED_AS_COMPLETED；CLI 用法读盘错 exit 2。
+  tests:
+  - kind: node
+    file: lib/test/content-real-vs-schematic.test.mjs

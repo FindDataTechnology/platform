@@ -1,0 +1,25 @@
+change: content-lessons-feed-back
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: content-lessons-feed-back
+    harness: doubao
+    title: 复盘 lessons 写回（实测 observed / 缺失 data_missing 不估算）+ 结构校验 + CLI
+    files:
+      - lib/content-lessons.js
+      - scripts/build-content-lessons.mjs
+      - lib/test/content-lessons.test.mjs
+    acceptance:
+      - id: cp-lessons-feed-back
+        kind: command-succeeds
+        command: node --test lib/test/content-lessons.test.mjs
+        note: |
+          (A1) 两条带回执的作品（哔哩哔哩 BV1FS2mzME7B 有实测 views/likes/comments，快手 3xn9dkhsf2h29jk 无数据）→ lessons 2 条，
+               每条带 platform/work_id/round；observed 条 metrics 为实测原值且 insight 含「浏览 128」；readLessonsForNextRound 可读；
+               CLI --receipts --metrics --out 落盘 lessons.json 且 exit 0（observed=1 data_missing=1）。
+          (A2) 不传 metrics（或指标表只有别的作品）→ 全部 data_missing、metrics=null、insight 含「数据缺失…不以估计值代替」；
+               CLI exit 0 输出 observed=0 data_missing=2 且落盘 entries 全部 metrics=null；
+               另：缺作品标识回执进 skipped；真实 wave-c+wave-d 文件抽出 9 条带标识回执（B站 BV×6 + 快手 workId×3）全 data_missing；
+               data_missing 带数字 / observed 无实测 / insight 未写缺失 → LESSONS_INVALID；CLI 用法/读盘错 exit 2。

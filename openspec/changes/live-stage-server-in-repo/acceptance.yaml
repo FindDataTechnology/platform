@@ -1,0 +1,32 @@
+id: live-stage-server-in-repo
+kind: acceptance
+asserts:
+  - 舞台页服务在分层仓内真起：静态面按代码树解析，运行态写 LIVE_STAGE_ROOT，端口由 STAGE_PORT 覆盖
+  - caster / browse 去 D:/live-stage 盘符与内网字面值，CDP 端口可由 CDP_PORT 覆盖，browse 按文件位置读仓内 scripts.json
+  - 能力契约自检（4 能力 4 频道 + 门面真加载）三个自检脚本真子进程通过并可在 node --test 下复跑
+scenarios:
+  - story: S-live-stage-server-runnable
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test live-stage/test/stage-server.test.mjs'
+    expect: "pass"
+  - story: S-live-stage-server-runnable
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test live-stage/test/stage-server.test.mjs'
+    expect: "pass"
+  - story: S-live-stage-server-runnable
+    scenario: A3
+    kind: command-succeeds
+    target: 'node --test live-stage/test/stage-server.test.mjs'
+    expect: "pass"
+  - story: S-live-stage-server-runnable
+    scenario: A4
+    kind: command-succeeds
+    target: 'node --test live-stage/test/stage-server.test.mjs'
+    expect: "pass"
+  - story: S-live-ability-contract-in-repo
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test live-stage/test/ability-contract.test.mjs'
+    expect: "pass"

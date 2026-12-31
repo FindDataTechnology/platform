@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 7
+version: 10
 updated: '2027-01-01'
 domain: live-stage
 vision: 让一场直播从「临场发挥」变成「调用一个带版本的对象」：观众问什么，先从固定语料取 一条 hook/body/cta 齐全的答案；取不到就如实记为待补，不现场编；画面跟着讲解翻到 真实页面或片库；不论手机直播、电脑直播还是会议共享，同一份安全区档案决定内容摆在哪。
@@ -52,7 +52,8 @@ user_stories:
     when: active.json 指向一个不存在的版本名
     then: 舞台启动时明确报错并列出可用版本，不得静默回落到任意旧版本
   links:
-    changes: []
+    changes:
+    - live-stage-repo-and-corpus
 - id: S-live-three-part-answer
   as_a: R-audience
   i_want: 每条讲解都先接住问题、再讲清楚、最后把下一步交回给我
@@ -68,7 +69,8 @@ user_stories:
     when: 跑 node lint.mjs live
     then: 退出码 0，且实际弹幕命中时播出的文本首尾不重复
   links:
-    changes: []
+    changes:
+    - live-stage-repo-and-corpus
 - id: S-live-answer-or-defer
   as_a: R-host
   i_want: 命中语料就照着讲，没命中就去重记成待补
@@ -84,7 +86,8 @@ user_stories:
     when: 该弹幕进入大脑
     then: 回一句如实说明并记成待补条目；同一问题重复问不产生重复待补记录
   links:
-    changes: []
+    changes:
+    - live-stage-answer-or-defer
 - id: S-live-browse-real-page
   as_a: R-audience
   i_want: 说到哪就能翻到哪，看到的是真实页面
@@ -132,7 +135,8 @@ user_stories:
     when: 抽取播放中的任意帧
     then: 无 LIVE 顶栏与讲稿蒙版常驻（开场 3 秒除外），字幕仅在说话时出现
   links:
-    changes: []
+    changes:
+    - live-stage-video-library
 - id: S-live-hall-public-join
   as_a: R-audience
   i_want: 用手机扫屏幕上的二维码就能选身份、拿到方案卡、和它对话并留下联系方式
@@ -184,7 +188,8 @@ user_stories:
     when: node --test live-stage/test/repo-layout.test.mjs
     then: 判红（test/ 之外源码盘符字面值为 0、所有相对 import 可解析到真实文件）
   links:
-    changes: []
+    changes:
+    - live-stage-repo-and-corpus
 - id: S-live-stage-server-runnable
   as_a: R-developer
   i_want: 舞台页服务在分层仓内直接可起，静态面按代码树解析，运行态写 LIVE_STAGE_ROOT 且端口可由 STAGE_PORT 覆盖
@@ -208,7 +213,8 @@ user_stories:
     when: node live-stage/scripts/browse.mjs（不给脚本名）
     then: 退出码 2 并列出仓内 scripts/scripts.json 的脚本名（清单按文件位置解析），源码无盘符路径、CDP 端口可用 CDP_PORT 覆盖
   links:
-    changes: []
+    changes:
+    - live-stage-server-in-repo
 - id: S-live-ability-contract-in-repo
   as_a: R-developer
   i_want: 能力契约自检（4 能力 × 4 频道矩阵 + 门面真加载）在分层仓内直接可跑，voice-tts 门面按代码树找到 server/tts.mjs
@@ -220,7 +226,8 @@ user_stories:
     when: 跑 ability/tests/test-ability-contract.mjs、test-meeting-channel.mjs、test-meeting-presence.mjs
     then: 三个自检全部通过，且 live-stage/test/ability-contract.test.mjs 能在 node --test live-stage/test/ 下复跑
   links:
-    changes: []
+    changes:
+    - live-stage-server-in-repo
 - id: us-live-stage-orchestration-loop
   title: live-stage 领域的长程编排与自迭代闭环
   as_a: 领域主理人 / 智能体
@@ -285,6 +292,15 @@ user_stories:
     changes:
     - domain-orchestration-live-stage
 history:
+- version: 10
+  date: '2027-01-01'
+  note: 挂链 live-stage-video-library：语料 demo.kind=video → 先念白后 director video 放片、ended 上报 2.5s 回字幕舞台；video.html cover 播放帧 3s 后隐顶栏/遮罩、字幕只在 speaking 时出现；新 video-library.test.mjs 2/2 绿、bindings 2 条 real（含真 Chrome 159 抽帧与自然播完实测）。
+- version: 9
+  date: '2027-01-01'
+  note: 挂链 live-stage-answer-or-defer：命中语料返回 hook/body/cta 三段与舞台意图（video:/browse:），未命中如实待补且 registerFollowup 按归一化文本去重复用原编号；新增 answer-or-defer.test.mjs 真语料子进程 2/2 绿、bindings 2 条 real。
+- version: 8
+  date: '2027-01-01'
+  note: 挂链 live-stage-repo-and-corpus（S-live-reproducible-in-repo / S-live-corpus-versioned / S-live-three-part-answer）与新载体 change live-stage-server-in-repo（S-live-stage-server-runnable / S-live-ability-contract-in-repo）：舞台服务分层仓真起、caster/browse 去盘符、能力契约自检在仓内可跑，live-stage/test/ 22/22 绿。
 - version: 7
   date: '2027-01-01'
   note: S-live-reproducible-in-repo 加 A3：全量去 D:/live-stage（brain/director/explain/pregen/probe-live/meet + 修 5 处相对 import 断链），repo-layout 静态机检入 node --test。

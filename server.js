@@ -148,6 +148,7 @@ import { createSkillEvolutionRoutes } from "./server/skill-evolution-routes.js";
 import { createTuningVerdictRoutes } from "./server/tuning-verdict-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
 import { createSurfaceRoutes } from "./server/surface-routes.js";
+import { createShareRoutes } from "./server/share-routes.js";
 import { registerOwnerInboxRoutes } from "./server/routes/owner-inbox.js";
 import { registerNotificationRoutes } from "./server/routes/notifications.js";
 import { registerAgentMessageRoutes } from "./server/routes/agent-messages.js";
@@ -688,6 +689,11 @@ createPersonaEvolutionRoutes(app, ctx);
 // Surface composition (flexible-surface-composition): propose is reachable by
 // the in-cell MCP child; accept/lock/fork are owner-only REST gestures.
 createSurfaceRoutes(app, ctx);
+// 分享包 + 场景卡投影（memory-share-package / memory-scene-projection）：
+// /api/share/* 在真实产品 HTTP 面上可达。db 故意传 null —— ctx.db 是 db 模块
+// 命名空间而非句柄，传 null 让路由在首次请求时懒取 dbModule.getDb()（此刻
+// initDb 尚未执行）；场景卡清单懒读 SHARE_SCENE_CARDS_DIR 或缺省 scene-cards/。
+createShareRoutes(app, { db: null });
 // Owner inbox (openspec: owner-inbox): one read-only aggregation over every
 // lane that parks work for a human. Actions ride back as data pointing at each
 // lane's own endpoint — this route adds no write path.

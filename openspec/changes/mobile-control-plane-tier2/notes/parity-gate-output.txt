@@ -1,0 +1,5 @@
+[mobile-parity-gate] web page routes=48 miniapp pages=66 app routes=19 classified=48 unclassified=0 verdict=pass
+[mobile-parity-gate] commit=1869d9f3fb4658e0e071b6170930d6154c2b6129
+[mobile-parity-gate] wrote /Users/chengsishi/finddata/mobile-wt-tier2/evidence/mobile-audit/out/parity-report.json
+[mobile-parity-gate] wrote /Users/chengsishi/finddata/mobile-wt-tier2/evidence/mobile-audit/out/parity-report.md
+[mobile-parity-gate] wrote /Users/chengsishi/finddata/mobile-wt-tier2/evidence/mobile-audit/out/parity-candidates.json

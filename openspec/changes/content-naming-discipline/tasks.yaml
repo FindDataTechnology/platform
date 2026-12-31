@@ -1,0 +1,24 @@
+change: content-naming-discipline
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: content-naming-discipline
+    harness: doubao
+    title: 对外文案口径机检规则表 + 按句扫描 + CLI + 自带必红负例
+    files:
+      - lib/content-naming-check.js
+      - scripts/check-content-naming.mjs
+      - lib/test/content-naming-check.test.mjs
+    acceptance:
+      - id: cp-naming-discipline
+        kind: command-succeeds
+        command: node --test lib/test/content-naming-check.test.mjs
+        note: |
+          (A1) 临时目录真写含「电商、ERP、交易、内容、客服、数据六大领域都有现成的方案」的 md，
+               真子进程跑 scripts/check-content-naming.mjs --dir → exit 1，报告点名 [six_domains_closed_claim] 文件:行号、
+               原句与合规替代（「…覆盖电商、ERP、交易、内容、客服、数据等领域」）。
+          (A2) 按新口径改写的干净 md → CLI exit 0 且 result=PASS violations=0；--self-test / runNamingSelfTest 在自带脏样本上
+               命中 six_domains_closed_claim（self_test=pass）；规则表覆盖 CLAUDE.md/SQLite/BDD/SDD/全球第一/模型侧术语，
+               「不要写成 CLAUDE.md」等说明性引用不误报；错误边界（NAMING_NO_FILES/NAMING_DIR_MISSING/NAMING_FILE_MISSING, exit 2）。
