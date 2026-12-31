@@ -86,10 +86,24 @@ user_stories:
   return dir;
 }
 
+// 测试环境隔离：这些 CLI 会经 resolveDevModeSelection 读「活跃开发模式选择器」，
+// 而它落在 $TIDE_DISPATCH_DIR/dev-mode（缺省 ~/.facet/dispatch/dev-mode）——那是
+// **开发者机器/泵的运行时状态**（本机泵当前把 dev-mode 设成 orchestration-solution，
+// 于是只带 modes/fast-sprint 的夹具仓解析不出模式，断言 mode=null 全红；CI 上没有
+// 这个文件，本地与 CI 因此给出不同结论）。测试 MUST NOT 依赖跑测试那台机器的选择器：
+// 统一指向一次性的空 dispatch 目录，选择器链从「无 env 覆盖、无 active 文件」起步。
+const TEST_ENV = Object.freeze({
+  ...process.env,
+  TIDE_DISPATCH_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-dispatch-")),
+  TIDE_DEV_MODE: "",
+  TIDE_SPRINT_DEV_MODE: "",
+});
+
 function runSprintCli(argv, deps = {}) {
   const out = [];
   const errs = [];
   return sprintMain(argv, {
+    env: TEST_ENV,
     ...deps,
     log: (line) => out.push(line),
     logError: (line) => errs.push(line),
@@ -100,10 +114,15 @@ function runSprintCli(argv, deps = {}) {
   }));
 }
 
-function runModeCli(argv) {
+function runModeCli(argv, deps = {}) {
   const out = [];
   const errs = [];
-  return modeMain(argv, { log: (line) => out.push(line), logError: (line) => errs.push(line) }).then((code) => ({
+  return modeMain(argv, {
+    env: TEST_ENV,
+    ...deps,
+    log: (line) => out.push(line),
+    logError: (line) => errs.push(line),
+  }).then((code) => ({
     code,
     out: out.length ? JSON.parse(out[out.length - 1]) : null,
     err: errs.length ? JSON.parse(errs[errs.length - 1]) : null,
@@ -218,7 +237,28 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   const validate = await runModeCli(["validate", "--repo", REPO_ROOT]);
   assert.equal(validate.code, 0, JSON.stringify(validate));
   assert.equal(validate.out.ok, true);
-  assert.equal(validate.out.results.length, 8);
+  // 不锁死模式总数：新增模式（orchestration-solution / pattern-shaping 就各加过一次）
+  // 不该让这条断言变红——validate 的语义是「仓里每个模式都合法」，不是「恰好 8 个」。
+  // 锁的是「随仓变化的清单」这件事本身：至少包含全部内置模式 id，且每个都 ok。
+  const expectedModeIds = [
+    "bdd",
+    "ddd",
+    "discovery",
+    "fast-sprint",
+    "hybrid",
+    "orchestration-solution",
+    "pattern-shaping",
+    "solution-design",
+    "spec-driven",
+    "tdd",
+  ];
+  const gotModeIds = validate.out.results.map((r) => r.id).sort();
+  for (const id of expectedModeIds) assert.ok(gotModeIds.includes(id), `模式 ${id} 不在 validate 结果里`);
+  assert.deepEqual(
+    validate.out.results.filter((r) => !r.ok).map((r) => r.id),
+    [],
+    "每个模式都必须 validate ok",
+  );
   const fastValidated = validate.out.results.find((r) => r.id === "fast-sprint");
   assert.equal(fastValidated.ok, true);
   assert.equal(fastValidated.documents.length, 2);
