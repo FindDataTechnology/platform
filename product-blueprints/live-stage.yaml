@@ -1,7 +1,7 @@
 # 产品蓝图：live-stage（直播舞台 · 在场呈现 × 固定语料讲解）
 #
 # 现状依据（写文件前逐条复核，2026-12-31）：
-# - 运行真源在 Windows 100.64.0.10 `D:\live-stage\`（无 git）；Mac 工作副本 /tmp/live-probe/stage
+# - 运行真源在一台 Windows 直播机上（工作目录 `D:\live-stage\`，无 git）；Mac 工作副本 /tmp/live-probe/stage
 #   672 文件 / 5.9M，含 56 个 .mjs、stage.html / cast.html / video.html / meeting.html。
 # - 语料：content/corpora/live.v1.json（33.5K）/ hall.v1.json（3.6K）；content/active.json
 #   指向 {live: live.v1.json, hall: hall.v1.json}；catalog.json 40 条目；kb.json 19 条；
@@ -10,7 +10,7 @@
 #   profiles.json（live 1080x1920 四预设 douyin-phone/douyin-phone-tall/douyin-pc/full；
 #   meeting 1920x1080 两预设 meeting-share/meeting-full）+ runtime.js。
 # - 已知短板（本蓝图要治的）：kb.json 只有 19 条官网口径、不是真知库/永忆；
-#   扫码入场二维码指向 http://100.64.0.10:8790/join（tailscale 内网，观众手机扫不了）；
+#   扫码入场二维码指向 tailnet 内网主机上的入场页端口（观众手机扫不了）；
 #   留资只落本地 hall-leads.jsonl；tide-live-stage.manifest.json 仍是草案未发布未部署。
 # - 相关既有规格：paas/openspec/specs/broadcast-delivery（受众选择器）、
 #   video-capability-domain（确定性原语归 VaaS、多步带副作用归 pack）。
