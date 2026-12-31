@@ -6,8 +6,9 @@ import path from "node:path";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // 分层布局：本文件在 live-stage/ability/intro-corpus/，唯一实现在 live-stage/server/intro.mjs。
-const ROOT = process.env.LIVE_STAGE_ROOT || path.resolve(HERE, "..", "..");
-const impl = await import(pathToFileURL(path.join(ROOT, "server", "intro.mjs")).href);
+// 按本文件位置（代码树）解析，不跟 LIVE_STAGE_ROOT（运行态根，可指向临时目录）漂移。
+const CODE_ROOT = path.resolve(HERE, "..", "..");
+const impl = await import(pathToFileURL(path.join(CODE_ROOT, "server", "intro.mjs")).href);
 
 export const answer = impl.answer;
 export const activeCorpus = impl.activeCorpus;

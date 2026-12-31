@@ -124,3 +124,32 @@ test("A4 源码无内网地址字面值，任何分支都不回落内网地址",
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// A5 分层仓内真起一次服务（冒烟）：createHallApp(root=临时运行态根) 必须能动态 import 门面（门面/语料按代码树解析，
+//    不跟 LIVE_STAGE_ROOT 漂移）；/api/stats 200、投屏页带公开基址、带 basePath 时越界路径 404。
+test("A5 createHallApp 在分层仓内可起：门面按代码树解析，/api/stats 200、投屏页带公开基址、越界 404", async () => {
+  const { createHallApp } = await import(pathToFileURL(HALL).href);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hall-app-a5-"));
+  const base = "http://127.0.0.1:9/probe";
+  let app;
+  try {
+    app = await createHallApp({ root, hallBase: base });
+    await new Promise((res, rej) => { app.server.once("error", rej); app.server.listen(0, "127.0.0.1", res); });
+    const port = app.server.address().port;
+    const get = async (p) => { const r = await fetch(`http://127.0.0.1:${port}${p}`); return { status: r.status, text: await r.text() }; };
+
+    const stats = await get("/probe/api/stats");
+    assert.equal(stats.status, 200);
+    assert.deepEqual(JSON.parse(stats.text), { count: 0, leads: 0 });
+
+    const host = await get("/probe/");
+    assert.equal(host.status, 200);
+    assert.ok(host.text.includes(base + "/join"), "投屏页要展示带公开基址的入场链接");
+
+    const outside = await get("/api/stats");
+    assert.equal(outside.status, 404, "带 basePath 时 basePath 之外的路径 404");
+  } finally {
+    try { if (app && app.server.listening) await new Promise((res) => app.server.close(res)); } catch (e) {}
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
