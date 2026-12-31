@@ -31,3 +31,43 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-live-stage-corpus-versioned-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-corpus-versioned
+  scenario: A1
+  title: active.json 指向存在的版本时返回该版本语料与版本名
+  evidenceMode: real
+  note: 真读仓内 live-stage/content/active.json 与 content/corpora 版本文件（非夹具），验证默认根相对仓根解析。
+  tests:
+  - kind: node
+    file: live-stage/test/active-version.test.mjs
+- id: bind-live-stage-corpus-versioned-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-corpus-versioned
+  scenario: A2
+  title: 坏版本名抛错并列出可用版本，不静默回落（spy 断言未读其它版本）
+  evidenceMode: real
+  note: 临时真盘目录写入 active.json + corpora 夹具；用 node:test mock 监视 fs.readFileSync，断言只尝试读 active.json 指定的那个版本。
+  tests:
+  - kind: node
+    file: live-stage/test/active-version.test.mjs
+- id: bind-live-stage-hall-public-join-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-hall-public-join
+  scenario: A1
+  title: 入场页公开基址只来自 HALL_BASE 或 hall-config.json，缺配置非零退出且不监听端口
+  evidenceMode: real
+  note: 真子进程启动 live-stage/server/hall.mjs 验证缺配置时非零退出、点名缺失配置项、端口不可连；进程内验证 resolveHallBase 四条分支与源码无内网字面值。
+  tests:
+  - kind: node
+    file: live-stage/test/hall-base.test.mjs
+- id: bind-live-stage-reproducible-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-reproducible-in-repo
+  scenario: A1
+  title: 语料默认根相对仓根解析，换 cwd 仍能读到现行版本
+  evidenceMode: real
+  note: 从系统临时目录起干净子进程（不设 LIVE_CONTENT）动态 import live-stage/server/intro.mjs 并 load('live')，验证不依赖机器绝对路径。
+  tests:
+  - kind: node
+    file: live-stage/test/active-version.test.mjs

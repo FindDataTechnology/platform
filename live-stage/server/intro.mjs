@@ -2,9 +2,11 @@
 // 结构：corpus（场景化问答库，带版本）+ recipes（介绍骨架）→ 每条回答 = hook + body + cta
 import fs from "node:fs";
 import path from "node:path";
+import { CONTENT_ROOT, STAGE_ROOT, resolveActiveVersion } from "./corpus-version.mjs";
 
-const ROOT = process.env.LIVE_CONTENT || "D:/live-stage/content";
-const FOLLOWUPS = process.env.LIVE_FOLLOWUPS || "D:/live-stage/followups.jsonl";
+// 默认根相对仓根（live-stage/）解析：server/ 的上一层就是 live-stage/，不写任何机器绝对路径。
+const ROOT = process.env.LIVE_CONTENT || CONTENT_ROOT;
+const FOLLOWUPS = process.env.LIVE_FOLLOWUPS || path.join(STAGE_ROOT, "followups.jsonl");
 
 const ENT_BONUS = 12;
 const MIN_SCORE = 3;
@@ -16,11 +18,11 @@ const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
 let cache = { key: "", data: null };
 
 export function load(scene) {
-  const active = JSON.parse(fs.readFileSync(path.join(ROOT, "active.json"), "utf8"));
-  const file = active[scene || "live"] || active.live;
+  const key = scene || "live";
+  // 版本解析统一走 corpus-version：坏版本名如实抛错并列出可用版本，不静默回落。
+  const { corpus, file } = resolveActiveVersion(key, { contentRoot: ROOT });
   const recipes = JSON.parse(fs.readFileSync(path.join(ROOT, "recipes.json"), "utf8"));
-  const corpus = JSON.parse(fs.readFileSync(path.join(ROOT, "corpora", file), "utf8"));
-  return { corpus, recipes, file, overlay: loadOverlay(scene) };
+  return { corpus, recipes, file, overlay: loadOverlay(key) };
 }
 
 // 场景声层：频道差异只声明、不复制语料。
