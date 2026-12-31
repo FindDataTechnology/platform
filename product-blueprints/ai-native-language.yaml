@@ -1,166 +1,204 @@
-# 产品蓝图：ai-native-language（AI 原生规格语言体系 · 研究线）
-#
-# 依据（2026-12-16 经 GitHub API / 一手 README 逐条核实，非凭记忆）：
-# - BAML 9.7k★ 活跃（自称 "programming language for agents"）；DSPy 39.5k★ 活跃；
-#   Guidance 21.8k★ 2026-05 后无推送；LMQL 4.2k★ 2025-05 后停更；
-#   SGLang 39.9k★ 活跃（语言捆 runtime 才活）；IBM PDL 320★；MS POML 5k★ 活跃
-# - Salesforce AgentScript 2026-04 建仓、自称 "open agent specification language"；
-#   Jason 262★ / SARL 学术 agent-oriented programming 三十年版图，从未主流；
-#   AutoGen 62k★ 2026-11 归档
-# - MCP 9.9k★ / A2A 27k★ / Zed ACP 4.9k★ 活跃；BeeAI ACP 已归档（2025-08）
-# - llms.txt 2.7k★ 提案非标准；Gibberlink 4.9k★ 2025-07 停更；Attempto ACE 解析器
-#   234★ 2024 后无更新；Inform 7 1.7k★ 活跃（英语句法编程、域极窄）
-# - 法律域杀手先例：Catala 2.5k★ 今日仍在推送，"faithful-by-construction
-#   algorithms from legislative texts" —— 与「消歧靠判据」路线同证
-#
-# 调研硬结论（写进蓝图的前提）：新语言存活三形态 = 寄生成熟生态（DSPy/BAML）、
-# 捆 runtime（SGLang）、平台采纳的协议（MCP/A2A）；无消费者的洁净语言全死。
-# 本蓝图选纯研究先行，故验收靠公开法条↔计算对照做判官，不靠产品采用率。
-#
-# 校验：node scripts/check-product-blueprint.mjs --strict product-blueprints/ai-native-language.yaml
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-28
-
-vision: >-
-  一门人与 AI 共用同一表面的规格语言：通用内核 + 垂类方言。歧义不是靠约定
-  消掉的，是在编译期被检查器红掉的。首个方言落法律（法条/税务/量刑），
-  判官是公开的法条↔计算对照黄金样本集——没有会红的负例，就不算有判据。
-
-problem: >-
-  人类语言在特定领域（法律、合规、税务）歧义多，解释分歧无法机器判定。
-  现有 AI 语言各缺一角：DSPy/BAML 是编程框架不是消歧规格；LMQL/Guidance
-  已放缓；LangGPT 是提示词模板无判据；MCP/A2A 是协议不是语言。没有一门
-  把「歧义可判定」作为核心契约、且有真实判官的语言体系。
-
+version: 5
+updated: '2026-12-31'
+vision: 一门人与 AI 共用同一表面的规格语言：通用内核 + 垂类方言。歧义不是靠约定 消掉的，是在编译期被检查器红掉的。首个方言落法律（法条/税务/量刑）， 判官是公开的法条↔计算对照黄金样本集——没有会红的负例，就不算有判据。
+problem: 人类语言在特定领域（法律、合规、税务）歧义多，解释分歧无法机器判定。 现有 AI 语言各缺一角：DSPy/BAML 是编程框架不是消歧规格；LMQL/Guidance 已放缓；LangGPT 是提示词模板无判据；MCP/A2A
+  是协议不是语言。没有一门 把「歧义可判定」作为核心契约、且有真实判官的语言体系。
 outcomes:
-  - id: O1
-    text: 通用内核规范：歧义判定的形式定义（哪些构造必须编译期可判定），可独立评审
-  - id: O2
-    text: 法律方言 + 黄金样本集（税则/量刑档）在真实数据上跑出红绿，不是恒绿演示
-  - id: O3
-    text: 检查器原型：对真实法条会红一次的判据，每条判据带负例自证
-
+- id: O1
+  text: 通用内核规范：歧义判定的形式定义（哪些构造必须编译期可判定），可独立评审
+- id: O2
+  text: 法律方言 + 黄金样本集（税则/量刑档）在真实数据上跑出红绿，不是恒绿演示
+- id: O3
+  text: 检查器原型：对真实法条会红一次的判据，每条判据带负例自证
 roles:
-  - id: r-human-author
-    name: 领域专家
-    wants: 直接读写规格，审 AI 生成的构造级 diff，分歧写时就暴露
-  - id: r-ai-author
-    name: AI 作者
-    wants: 从自然语言生成/修订规格并跑检查器，红项有定位可修
-  - id: r-reviewer
-    name: 裁定者
-    wants: 对歧义报告逐条裁定（等价/修正/上报），裁定留痕
-
+- id: r-human-author
+  name: 领域专家
+  wants: 直接读写规格，审 AI 生成的构造级 diff，分歧写时就暴露
+- id: r-ai-author
+  name: AI 作者
+  wants: 从自然语言生成/修订规格并跑检查器，红项有定位可修
+- id: r-reviewer
+  name: 裁定者
+  wants: 对歧义报告逐条裁定（等价/修正/上报），裁定留痕
 out_of_scope:
-  - 不做通用 NL→规格的全自动无损翻译：研究期只做受控垂类域，全自动留后
-  - 不重造已被协议赢下的互操作层：MCP/A2A/ACP 面不动
-  - 不追求图灵完备的通用编程：只管规格与判定，不管实现语言
-  - 本期不接产品线：纯研究先行，法律是首个落地域但不上产；研究实施可经 tide 派发到独立仓，不进产品线部署
-
+- 不做通用 NL→规格的全自动无损翻译：研究期只做受控垂类域，全自动留后
+- 不重造已被协议赢下的互操作层：MCP/A2A/ACP 面不动
+- 不追求图灵完备的通用编程：只管规格与判定，不管实现语言
+- 本期不接产品线：纯研究先行，法律是首个落地域但不上产；研究实施可经 tide 派发到独立仓，不进产品线部署
 uses:
   domains: []
-
 user_stories:
-  - id: us-ainl-compile-time-disambiguation
-    title: 歧义在编译期可判定
-    as_a: 领域专家
-    i_want: 情态与边界口径必须显式声明，混用即报歧义并给候选构造
-    so_that: 分歧在写的时候就暴露，不留到执行或事后解释
-    status: ready
-    roles: [r-human-author, r-ai-author]
-    domains: []
-    links:
-      changes: [ai-native-language-kernel]
-    acceptance:
-      - id: A1
-        given: 一句里「可以」同时承载许可与可能两种情态
-        when: 编译该规格
-        then: 报歧义并列出两种候选构造，不静默选一
-      - id: A2
-        given: 按提示改为显式情态构造
-        when: 重新编译
-        then: 零错误——负例自证检查器不是恒红
-      - id: A3
-        given: 真实法条含「以上/以下」边界口径
-        when: 编译
-        then: 报「边界口径未声明」，要求显式 bound_inclusive / bound_exclusive
-
-  - id: us-ainl-legal-golden-samples
-    title: 法律方言 + 黄金样本集
-    as_a: 领域专家
-    i_want: 用方言表达税则/量刑档，并有公开样本集逐例判定
-    so_that: 方言语义的正确性由真实数据判，不靠演示
-    status: ready
-    roles: [r-human-author, r-ai-author]
-    domains: []
-    links:
-      changes: [ai-native-language-golden-samples-evidence]
-    acceptance:
-      - id: A1
-        given: 个税累进税率表方言表达 + 各档边界值样本
-        when: 对样本求值
-        then: 与官方速算一致；任一档税率故意改错 0.5pp，对应用例红（判据有区分度）
-      - id: A2
-        given: 量刑档（数额较大/巨大/特别巨大）跨档边界样本
-        when: 求值档位归属
-        then: 与最高法解释一致；解释变更时只有受影响的边界用例变红
-
-  - id: us-ainl-human-ai-shared-surface
-    title: 人机同面
-    as_a: 裁定者
-    i_want: 人和 AI 读写同一份规格，AI 改动以构造级 diff 呈现并由人裁定
-    so_that: 人不必学第二套机器格式，AI 产出可控可审
-    status: ready
-    roles: [r-reviewer, r-ai-author]
-    domains: []
-    links:
-      changes: [ai-native-language-story-evidence]
-    acceptance:
-      - id: A1
-        given: 真实法条 + 对应的方言规格
-        when: 做等价性评审
-        then: 至少产生一条需裁定的差异并有裁定记录；空报告判红
-      - id: A2
-        given: AI 生成一版规格改动
-        when: 呈现给人审
-        then: 改动以构造级 diff 显示，人可逐构造接受/拒绝
-
-  - id: us-ainl-kernel-dialect-seam
-    title: 内核/方言分层契约
-    as_a: AI 作者
-    i_want: 方言扩展不触碰内核，专有概念不得泄漏进内核
-    so_that: 通用内核稳定，垂类方言可各自生长
-    status: ready
-    roles: [r-ai-author, r-human-author]
-    domains: []
-    links:
-      changes: [ai-native-language-kernel]
-    acceptance:
-      - id: A1
-        given: 新增一个法律方言构造
-        when: 应用扩展
-        then: 内核规范零改动（扩展点可证）
-      - id: A2
-        given: 方言专有概念被写进内核层
-        when: 跑内核规范检查
-        then: 报告泄漏并红
-
+- id: us-ainl-compile-time-disambiguation
+  title: 歧义在编译期可判定
+  as_a: 领域专家
+  i_want: 情态与边界口径必须显式声明，混用即报歧义并给候选构造
+  so_that: 分歧在写的时候就暴露，不留到执行或事后解释
+  status: ready
+  roles:
+  - r-human-author
+  - r-ai-author
+  domains: []
+  links:
+    changes:
+    - ai-native-language-kernel
+  acceptance:
+  - id: A1
+    given: 一句里「可以」同时承载许可与可能两种情态
+    when: 编译该规格
+    then: 报歧义并列出两种候选构造，不静默选一
+  - id: A2
+    given: 按提示改为显式情态构造
+    when: 重新编译
+    then: 零错误——负例自证检查器不是恒红
+  - id: A3
+    given: 真实法条含「以上/以下」边界口径
+    when: 编译
+    then: 报「边界口径未声明」，要求显式 bound_inclusive / bound_exclusive
+- id: us-ainl-legal-golden-samples
+  title: 法律方言 + 黄金样本集
+  as_a: 领域专家
+  i_want: 用方言表达税则/量刑档，并有公开样本集逐例判定
+  so_that: 方言语义的正确性由真实数据判，不靠演示
+  status: ready
+  roles:
+  - r-human-author
+  - r-ai-author
+  domains: []
+  links:
+    changes:
+    - ai-native-language-golden-samples-evidence
+  acceptance:
+  - id: A1
+    given: 个税累进税率表方言表达 + 各档边界值样本
+    when: 对样本求值
+    then: 与官方速算一致；任一档税率故意改错 0.5pp，对应用例红（判据有区分度）
+  - id: A2
+    given: 量刑档（数额较大/巨大/特别巨大）跨档边界样本
+    when: 求值档位归属
+    then: 与最高法解释一致；解释变更时只有受影响的边界用例变红
+- id: us-ainl-human-ai-shared-surface
+  title: 人机同面
+  as_a: 裁定者
+  i_want: 人和 AI 读写同一份规格，AI 改动以构造级 diff 呈现并由人裁定
+  so_that: 人不必学第二套机器格式，AI 产出可控可审
+  status: ready
+  roles:
+  - r-reviewer
+  - r-ai-author
+  domains: []
+  links:
+    changes:
+    - ai-native-language-story-evidence
+  acceptance:
+  - id: A1
+    given: 真实法条 + 对应的方言规格
+    when: 做等价性评审
+    then: 至少产生一条需裁定的差异并有裁定记录；空报告判红
+  - id: A2
+    given: AI 生成一版规格改动
+    when: 呈现给人审
+    then: 改动以构造级 diff 显示，人可逐构造接受/拒绝
+- id: us-ainl-kernel-dialect-seam
+  title: 内核/方言分层契约
+  as_a: AI 作者
+  i_want: 方言扩展不触碰内核，专有概念不得泄漏进内核
+  so_that: 通用内核稳定，垂类方言可各自生长
+  status: ready
+  roles:
+  - r-ai-author
+  - r-human-author
+  domains: []
+  links:
+    changes:
+    - ai-native-language-kernel
+  acceptance:
+  - id: A1
+    given: 新增一个法律方言构造
+    when: 应用扩展
+    then: 内核规范零改动（扩展点可证）
+  - id: A2
+    given: 方言专有概念被写进内核层
+    when: 跑内核规范检查
+    then: 报告泄漏并红
+- id: us-ai-native-language-orchestration-loop
+  title: ai-native-language 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 ai-native-language 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: ai-native-language 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-human-author
+  domains: []
+  acceptance:
+  - id: acc-ai-native-language-orch-1
+    given: ai-native-language 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-ai-native-language-orch-2
+    given: ai-native-language 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-ai-native-language
+- id: us-ai-native-language-acp-packet-parallel
+  title: ai-native-language 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 ai-native-language 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: ai-native-language 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-human-author
+  domains: []
+  acceptance:
+  - id: acc-ai-native-language-pkt-1
+    given: ai-native-language 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-ai-native-language-pkt-2
+    given: ai-native-language 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-ai-native-language
+- id: us-ai-native-language-evidence-self-iteration
+  title: ai-native-language 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 ai-native-language 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: ai-native-language 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-human-author
+  domains: []
+  acceptance:
+  - id: acc-ai-native-language-iter-1
+    given: ai-native-language 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-ai-native-language-iter-2
+    given: ai-native-language 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-ai-native-language
 history:
-  - version: 3
-    date: 2026-12-28
-    note: >-
-      us-ainl-legal-golden-samples 挂 ai-native-language-golden-samples-evidence：research/ai-native-language
-      的法律方言层（legal-dialect.mjs）与公开黄金样本集（samples/golden/ 个税 20 条 / 量刑档 9 条）以
-      scripts/test-ai-native-language-golden-stories.mjs 两条场景判据可执行取证（含 ±0.5pp 改错与
-      解释变更负例）；status 保持 ready。
-  - version: 2
-    date: 2026-12-27
-    note: >-
-      us-ainl-human-ai-shared-surface 挂 ai-native-language-story-evidence：research/ai-native-language
-      的等价性评审（真实法条+方言规格→需裁定差异、空报告判红、裁定留痕）与构造级 diff（逐构造
-      接受/拒绝、合回同一 .ainl 文本）以 scripts/test-ai-native-language-stories.mjs 两条场景判据
-      可执行取证；status 保持 ready。
-  - version: 1
-    date: 2026-12-16
-    note: 首版：调研五族（LLM 语言/agent 规格/协议/AI 读面文本/CNL）后立项；范围=通用内核+方言、纯研究先行、人机同面；判官=公开法条↔计算黄金样本（对齐 Catala 判据路线）。
+- version: 5
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 ai-native-language 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 4
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 ai-native-language 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/ai-native-language.yaml 配对）。
+- version: 3
+  date: 2026-12-28
+  note: us-ainl-legal-golden-samples 挂 ai-native-language-golden-samples-evidence：research/ai-native-language 的法律方言层（legal-dialect.mjs）与公开黄金样本集（samples/golden/
+    个税 20 条 / 量刑档 9 条）以 scripts/test-ai-native-language-golden-stories.mjs 两条场景判据可执行取证（含 ±0.5pp 改错与 解释变更负例）；status 保持 ready。
+- version: 2
+  date: 2026-12-27
+  note: us-ainl-human-ai-shared-surface 挂 ai-native-language-story-evidence：research/ai-native-language 的等价性评审（真实法条+方言规格→需裁定差异、空报告判红、裁定留痕）与构造级
+    diff（逐构造 接受/拒绝、合回同一 .ainl 文本）以 scripts/test-ai-native-language-stories.mjs 两条场景判据 可执行取证；status 保持 ready。
+- version: 1
+  date: 2026-12-16
+  note: 首版：调研五族（LLM 语言/agent 规格/协议/AI 读面文本/CNL）后立项；范围=通用内核+方言、纯研究先行、人机同面；判官=公开法条↔计算黄金样本（对齐 Catala 判据路线）。

@@ -1,0 +1,23 @@
+schema: tide-verification-bindings/1
+domain: long-term-collaboration
+bindings:
+- id: bind-long-term-collaboration-orch-1
+  blueprint: product-blueprints/long-term-collaboration.yaml
+  story: us-long-term-collaboration-acp-packet-parallel
+  scenario: acc-long-term-collaboration-pkt-1
+  title: long-term-collaboration 的 18 槽工作包切分与 ACP 并行派发
+  evidenceMode: mock
+  note: long-term-collaboration 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs
+- id: bind-long-term-collaboration-orch-2
+  blueprint: product-blueprints/long-term-collaboration.yaml
+  story: us-long-term-collaboration-evidence-self-iteration
+  scenario: acc-long-term-collaboration-iter-1
+  title: long-term-collaboration 场景级验证绑定与自迭代收敛
+  evidenceMode: mock
+  note: long-term-collaboration 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs

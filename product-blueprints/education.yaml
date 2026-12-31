@@ -1,620 +1,579 @@
-# 产品蓝图：education（启材 · 许可素材目录，柏讯 Wire 线）
-#
-# 依据（每条现状断言带仓内路径与行号，写文件前逐条 `sed -n` 复核，2026-12-14）：
-# - web/public/domains.json:2268-2510  education 领域条目：line=wire（:2274-2275）、
-#   entry=web https://qicai.finddatatech.cloud/（:2277-2282）、access=none（:2283）、
-#   state=surface-only（:2286）、externalLinkAllowed=false（:2287）、problem（:2289）、
-#   3 条 outcomes（:2291-2303）、audience fit（:2308-2316）/ not_fit（:2318-2326）、
-#   included.packs=[] / mcp=[edu_search, edu_item_detail, edu_overview] / tools=3（:2343-2352）、
-#   boundaries（:2353-2362）、distinct（:2377）、3 条 solves（:2379-2410）
-# - web/public/domains.json:2415-2480  demo：prompt「在启材检索『初中物理』…」（:2417）、
-#   steps（:2430 匿名可读、:2434 查看许可层与来源、:2438 登录后订阅/智能体走匿名只读 MCP）、
-#   expected source=启材首页真实抓取（2026-12-06）as_of=2026-11-30（:2442-2447）、
-#   sample 真实抓取 2026-12-06（:2466-2474：hero「启材是一本判过许可的目录，人和智能体读同一本」；
-#   编目卡 Democracy and Education… / Project Gutenberg / edu.book.gutenberg.852 / 书籍·公版 / cc0_pd）、
-#   channel_evidence product 200 · verified_at 2026-11-30（:2475-2480）
-# - web/public/domains.json:2482-2485  status.kind=available / last_verified=2026-11-30；
-#   :2487-2493  evidence.public_ok=true / checked_at=2026-12-06T10:23:38Z / fresh=true；
-#   :2500-2506  faces product=qicai.finddatatech.cloud（2026-11-30）
-# - market-catalog.json:57-65  在册 MCP 只有 `edu-catalog`（启材目录）：跨论文/播客/课程检索、
-#   条目详情（卡层明示未取正文）、许可层概况、订阅盯梢；唯一写面=订阅两工具、只碰订阅表；
-#   空结果与通道故障以 reason 枚举严格区分；configTemplate.url=…/edu-catalog/mcp、
-#   headers.Authorization=Bearer <your_token>（:62-65）
-# - market-annotations.json:311-314  edu-catalog 注解头：检索/详情/许可概况/订阅盯梢，
-#   「only the two subscription tools write」「empty results reported distinctly from channel failures」
-#
-# 依据（v5，2026-12-25 复核：补齐 2026-11-30 已交付的教师套件 / 互动课堂 / 课程组装 / 学习状态 /
-# 公开面真调；下列路径在部署与文档仓，均以 2026-12-25 读到的文本为准）：
-# - docs/education-presets/pack-manifests/edu-teacher-suite.json  v5 套件清单：visibility=public（:11）、
-#   5 技能 edu-lesson-plan / edu-quiz-rubric / edu-license-audit / edu-classroom / edu-tutor（:12-38）、
-#   3 个 mcpServers：edu-catalog 5 工具（:42-48）、edu-classroom 3 工具（:52-56）、edu-learning 7 工具
-#   （:59-68）；1 个智能体 edu-lesson-designer「启材备课老师」（:71-77）
-# - docs/education-presets/README.md:9 v5（2026-11-30，公开）；:45-52 v5 验收：壹座安装成功
-#   （edu-tutor / edu-learning installed），但「聚焦角色里技能清单未刷新：模型只列出 9 个 baseline 技能，
-#   没有 edu-*……平台侧未修完」；:32/:42/:52 网关 M2M 实测 5 工具真调、3 工具 tools/list=3、7 工具 kind=ok
-# - edu_classroom_mcp/server.py:55/:64/:88 三工具 classroom_material / classroom_generate / classroom_status
-# - edu_learning_mcp/server.py:59/:72/:80/:95/:112/:131/:137 七工具 learn_graph / learn_plan / learn_turn /
-#   learn_state / learn_attempt / learn_export / learn_delete
-# - docs/education/edu-learning.md  38 知识点 / 14 错因（data/limits-graph.md、limits_graph.json）、
-#   60 条锚集（data/anchors.jsonl）；掌握度只能由证据推导、无 set_mastery；合成学习者 A/B 读数
-#   pp/v1 0.4683 vs give_answer_always 0.4045；诚实边界三条；未做：学生端界面与身份来源、动作效果表标定、锚集 κ
-# - docs/education/course-assembly.md  `python -m edu_assembly.cli --store ... --topic ... --target-use ... --out`
-#   产物 course.json / license_manifest.json / course.imscc（edu_assembly/package.py:78）；check_consistency
-#   退出码 0/1/2；--target-use commercial 对 NC fail-closed；LTI 1.3 在 edu_assembly/lti/app.py:57/:79/:94
-#   （nonce 进程内 edu_assembly/lti/verify.py:62）
-# - docs/education/lms-moodle-testbed.md  Moodle 5.0.12 测试床 2026-11-30 物化 course id=2（须打
-#   $min20version 补丁才收 CC 包，stock Moodle 仍拒收；文档自述「仅测试机，不是 stock Moodle 可导入的证明」）
-# - fd-qicai-web 仓 src/pages/index.astro:21 ENDPOINT=https://qicai.finddatatech.cloud/api/mcp、:59 右栏真 MCP
-#   响应、:316 调 edu_overview；:200-250 失败文案「实时概况读取失败」「连接公开端点失败」
-#
-# 口径修正（v5，2026-12-25）：v1-v4 的 out_of_scope 第二条「不做素材之外的教学工具：不出题、不组课、
-# 不做学习进度追踪」抄自 domains.json:2318-2326 的 not_fit 文案；2026-12-25 复核发现备课套件、互动课堂、
-# 课程组装（IMSCC / LTI 1.3）、学习状态与教学策略已在启材独立线交付（上列证据），该条按「本仓不实现
-# 教学工具本体、只登记领域与入口」改写；domains.json 条目本身的 access/state/packs 口径对齐另做，
-# 本文件不改 domains.json。
-#
-# 口径冲突（记入注释、不裁决、不进入判据）：domains.json 登记三工具
-# edu_search / edu_item_detail / edu_overview（:2343-2352）且 access=none（:2283，匿名只读），
-# market-catalog.json:57-65 却只登记一个名为 `edu-catalog` 的 MCP，configTemplate 带
-# Bearer token（:65），且含订阅写面。两处工具命名与凭据口径不一致：本蓝图同时引用两侧，
-# 不选边。因此「智能体经 MCP 读同一份记录」（us-edu-agent-mcp-same-records）没有带日期的
-# MCP 调用回执可依据，整条故事按 draft 处理。
-#
-# 负向对照（首版诚实性依据，可复现）：
-#   带日期的 MCP 工具调用回执：仓内 grep 无 edu_search/edu_item_detail/edu_overview 或 edu-catalog
-#   的结构化调用记录，channel_evidence（:2475-2480）只记 product 200；故除网页编目面外全部 draft。
-#   商业平台「未取正文」：只有目录描述（:59）与 outcomes/boundaries 文案（:2300-2303、:2353-2358），
-#   无带日期的编目回执；订阅/盯梢同样只在 market-catalog.json:57-65 描述里，无回执。
-#   网页编目面 ready 的依据：sample 真实抓取 2026-12-06（:2466-2474）+ channel_evidence 2026-11-30
-#   product 200（:2475-2480）+ evidence.public_ok=true（:2487-2493）+ status.last_verified 2026-11-30（:2482-2485）。
-#
-# 关系登记：v1 不写 links（本卡白名单只含本文件，单侧挂链接会让 changes --strict 判红）；
-# 故事↔change 接线归规划岗回合。
-#
-# 采用权：本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-14，tide-blueprint-sweep 卡 1.1）；
-# 人确认是唯一写门，进入通道见 product-blueprints/README.md。
-#
-# 缺口背景：openspec/changes/tide-blueprint-sweep 卡 1.1（notes/1.1-recon.md 2026-12-14）按
-# uses.domains 真覆盖口径测得 education 是无蓝图缺口域之一（16 域、9 缺口，本域在列）。
-#
-# 复验记录（2026-12-14，v1）：
-#   node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml
-# 复验记录（2026-12-25，v5）：
-#   node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml
-
 schema: product-blueprint/v1
-version: 11
-updated: 2026-12-31
-pattern: retrieval-catalog@0.3.0
-vision: >-
-  教师、教研团队与智能体读同一本判过许可的教育素材目录：每条素材带许可层与可回访来源，
-  网页匿名可查，商业平台只进元数据，订阅盯梢替代反复手动检索。
-
-problem: >-
-  教育不缺内容，缺的是可信来源：素材的许可层、来源与采集时间散落各处，人和智能体都难以判断
-  能不能用（web/public/domains.json:2289）。启材已登记在 domains.json（:2268-2510，line=wire :2274-2275，
-  入口 qicai.finddatatech.cloud :2277-2282，access=none :2283），2026-12-06 首页真实抓取显示
-  「判过许可的目录，人和智能体读同一本」的 hero 文案与带许可层的编目卡（:2466-2474），
-  但仓内没有一份产品蓝图回答「为什么造、给谁、做成什么样、明确不做什么」，也没有可逐条判的
-  验收场景——正是本蓝图要补的缺口。
-
+version: 14
+updated: '2026-12-31'
+pattern: retrieval-catalog@0.4.0
+vision: 教师、教研团队与智能体读同一本判过许可的教育素材目录：每条素材带许可层与可回访来源， 网页匿名可查，商业平台只进元数据，订阅盯梢替代反复手动检索。
+problem: 教育不缺内容，缺的是可信来源：素材的许可层、来源与采集时间散落各处，人和智能体都难以判断 能不能用（web/public/domains.json:2289）。启材已登记在 domains.json（:2268-2510，line=wire
+  :2274-2275， 入口 qicai.finddatatech.cloud :2277-2282，access=none :2283），2026-12-06 首页真实抓取显示 「判过许可的目录，人和智能体读同一本」的 hero 文案与带许可层的编目卡（:2466-2474），
+  但仓内没有一份产品蓝图回答「为什么造、给谁、做成什么样、明确不做什么」，也没有可逐条判的 验收场景——正是本蓝图要补的缺口。
 outcomes:
-  - id: O1
-    text: >-
-      网页匿名可查的素材目录，每条带许可层与可回访来源——已达成：2026-12-06 首页真实抓取
-      示例卡含平台（Project Gutenberg）、编号（edu.book.gutenberg.852）、类型（书籍·公版）、
-      许可层（cc0_pd）（web/public/domains.json:2466-2474），product 200 回执 2026-11-30（:2475-2480）。
-      采集时间字段是目标行为——登记于 outcomes/solves（:2291-2297、:2385-2391），抓取样例未展示该字段。
-  - id: O2
-    text: >-
-      目标行为——智能体经只读 MCP 取到与网页同一份记录（同一许可层/来源/采集时间）
-      （web/public/domains.json:2298-2300、:2405-2410）；domains.json 三工具名（:2343-2352）与
-      market-catalog.json:57-65 单册 edu-catalog + Bearer token 冲突未裁决，仓内无带日期的 MCP 调用回执。
-  - id: O3
-    text: >-
-      目标行为——商业平台只存元数据与外链、不取正文（web/public/domains.json:2301-2303、:2353-2358；
-      market-catalog.json:59「卡层明示未取正文」）；今天只有登记文案与目录描述，无带日期的编目回执。
-  - id: O4
-    text: >-
-      目标行为——订阅/盯梢且唯一写面只碰订阅表、空结果与通道故障以 reason 枚举区分
-      （market-catalog.json:57-65、market-annotations.json:311-314）；无带日期的订阅回执。
-
+- id: O1
+  text: 网页匿名可查的素材目录，每条带许可层与可回访来源——已达成：2026-12-06 首页真实抓取 示例卡含平台（Project Gutenberg）、编号（edu.book.gutenberg.852）、类型（书籍·公版）、 许可层（cc0_pd）（web/public/domains.json:2466-2474），product
+    200 回执 2026-11-30（:2475-2480）。 采集时间字段是目标行为——登记于 outcomes/solves（:2291-2297、:2385-2391），抓取样例未展示该字段。
+- id: O2
+  text: 目标行为——智能体经只读 MCP 取到与网页同一份记录（同一许可层/来源/采集时间） （web/public/domains.json:2298-2300、:2405-2410）；domains.json 三工具名（:2343-2352）与
+    market-catalog.json:57-65 单册 edu-catalog + Bearer token 冲突未裁决，仓内无带日期的 MCP 调用回执。
+- id: O3
+  text: 目标行为——商业平台只存元数据与外链、不取正文（web/public/domains.json:2301-2303、:2353-2358； market-catalog.json:59「卡层明示未取正文」）；今天只有登记文案与目录描述，无带日期的编目回执。
+- id: O4
+  text: 目标行为——订阅/盯梢且唯一写面只碰订阅表、空结果与通道故障以 reason 枚举区分 （market-catalog.json:57-65、market-annotations.json:311-314）；无带日期的订阅回执。
 roles:
-  - id: r-teacher
-    name: 教师与教研团队
-    wants: 检索时直接看到每条素材的许可层与可回访来源，必要时订阅盯梢，不必逐个平台判断版权
-  - id: r-agent
-    name: AI agent
-    wants: 经只读 MCP 读到与网页同一份素材记录，不复制第二份数据、不触碰订阅写面
-  - id: r-steward
-    name: 目录维护者
-    wants: 商业平台只登记元数据与外链的纪律落在编目流程里，订阅表与素材表隔离
-
+- id: r-teacher
+  name: 教师与教研团队
+  wants: 检索时直接看到每条素材的许可层与可回访来源，必要时订阅盯梢，不必逐个平台判断版权
+- id: r-agent
+  name: AI agent
+  wants: 经只读 MCP 读到与网页同一份素材记录，不复制第二份数据、不触碰订阅写面
+- id: r-steward
+  name: 目录维护者
+  wants: 商业平台只登记元数据与外链的纪律落在编目流程里，订阅表与素材表隔离
 out_of_scope:
-  - 不抓取商业平台正文：只存元数据与外链（web/public/domains.json:2353-2358、market-catalog.json:59），本蓝图不设计任何正文采集
-  - 不在本仓实现教学工具本体（v5 口径修正，2026-12-25）：备课套件、互动课堂、课程组装（IMSCC / LTI 1.3）与学习状态已在启材独立线交付（docs/education-presets/README.md v5，2026-11-30；edu_classroom_mcp / edu_assembly / edu_learning_mcp），本仓只登记领域与套件入口；domains.json:2318-2326 的「要求平台替代专业判断的人」仍不在适配人群
-  - 不做通用聊天面：「只需要通用聊天的人」被列为 not_fit（web/public/domains.json:2319-2321）
-  - 不在本仓实现启材产品本体：产品在 qicai.finddatatech.cloud（web/public/domains.json:2277-2282、:2500-2506），本仓只登记领域与目录入口
-  - 不承诺 MCP 匿名只读已验证：access=none（:2283）与 market-catalog.json:62-65 的 Bearer token 模板冲突未裁决；2026-12-25 已修边缘链路并实测匿名 initialize 200，但目录数据面未恢复（edu_overview 返回 channel_failure），相关故事仍按 draft 处理
-  - 不开放订阅之外的任何写面（目录线）：market-catalog.json:57-65 明示目录唯一写面是订阅两工具、只碰订阅表；课堂生成与学习证据写入发生在启材独立线的 edu-classroom / edu-learning，不属于目录库
-
+- 不抓取商业平台正文：只存元数据与外链（web/public/domains.json:2353-2358、market-catalog.json:59），本蓝图不设计任何正文采集
+- 不在本仓实现教学工具本体（v5 口径修正，2026-12-25）：备课套件、互动课堂、课程组装（IMSCC / LTI 1.3）与学习状态已在启材独立线交付（docs/education-presets/README.md v5，2026-11-30；edu_classroom_mcp
+  / edu_assembly / edu_learning_mcp），本仓只登记领域与套件入口；domains.json:2318-2326 的「要求平台替代专业判断的人」仍不在适配人群
+- 不做通用聊天面：「只需要通用聊天的人」被列为 not_fit（web/public/domains.json:2319-2321）
+- 不在本仓实现启材产品本体：产品在 qicai.finddatatech.cloud（web/public/domains.json:2277-2282、:2500-2506），本仓只登记领域与目录入口
+- 不承诺 MCP 匿名只读已验证：access=none（:2283）与 market-catalog.json:62-65 的 Bearer token 模板冲突未裁决；2026-12-25 已修边缘链路并实测匿名 initialize 200，但目录数据面未恢复（edu_overview
+  返回 channel_failure），相关故事仍按 draft 处理
+- 不开放订阅之外的任何写面（目录线）：market-catalog.json:57-65 明示目录唯一写面是订阅两工具、只碰订阅表；课堂生成与学习证据写入发生在启材独立线的 edu-classroom / edu-learning，不属于目录库
 uses:
   domains:
-    - education
+  - education
   components:
-    - DataTable
-    - FilterBar
-    - MasterDetail
-    - FormDialog
-    - DashboardGrid
-
+  - DataTable
+  - FilterBar
+  - MasterDetail
+  - FormDialog
+  - DashboardGrid
 user_stories:
-  - id: us-edu-web-license-catalog
-    title: 匿名在启材网页检索素材，每条带许可层与可回访来源
-    as_a: 教师与教研团队
-    i_want: 不登录直接打开启材检索（如「初中物理」），看到每条素材的许可层与可回访来源
-    so_that: 备课时当场判断素材能不能用、来源能不能回访，不用逐个平台查版权
-    status: ready
-    links:
-      changes: [carry-education-stories]
-    roles: [r-teacher]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-1
-        given: 启材入口 https://qicai.finddatatech.cloud/ 且 access=none（web/public/domains.json:2277-2283），demo step 记录「打开启材，直接检索（匿名可读）」（:2430）
-        when: 匿名打开首页查看编目卡
-        then: 看到示例卡标题「Democracy and Education：An Introduction to the Philosophy of Education」、平台 Project Gutenberg、编号 edu.book.gutenberg.852、类型「书籍·公版」、许可层 cc0_pd（web/public/domains.json:2466-2474，真实抓取 2026-12-06），status.kind=available / last_verified 2026-11-30（:2482-2485）
-      - id: acc-edu-2
-        given: channel_evidence 记录 product 200 · 2026-11-30（web/public/domains.json:2475-2480），evidence.public_ok=true · checked_at 2026-12-06（:2487-2493）
-        when: 按 demo prompt 检索「初中物理」的许可素材（:2417、:2434）
-        then: 得到带许可层与来源的素材列表（expected「你会看到带许可层、来源与采集时间的素材列表」:2442-2447），无需凭据即可回访来源
-
-  - id: us-edu-agent-mcp-same-records
-    title: 智能体经只读 MCP 读与网页同一份素材记录
-    as_a: AI agent
-    i_want: 经只读 MCP 取到与网页检索同一份素材记录，字段（许可层/来源/采集时间）完全一致
-    so_that: 人和智能体读同一本目录，不必复制第二份数据，也不必猜网页与 API 是否同源
-    status: draft
-    links:
-      changes: [carry-education-stories]
-    roles: [r-agent, r-teacher]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-3
-        given: domains.json 登记 mcp=[edu_search, edu_item_detail, edu_overview]、tools=3、packs=[]（web/public/domains.json:2343-2352）且 access=none（:2283），而 market-catalog.json:57-65 只登记单册 `edu-catalog`、configTemplate 带 Authorization Bearer <your_token>（:62-65）——命名与凭据口径冲突未裁决
-        when: 智能体经只读 MCP 查同一素材（如 edu.book.gutenberg.852）
-        then: 目标行为——返回与网页一致的 license_tier / source_url / ingested_at（web/public/domains.json:2405-2410「共用同一后端表」）；仓内没有带日期的 MCP 调用回执，本场景在拿到回执前不可判过
-      - id: acc-edu-4
-        given: market-catalog.json:57-65 明示唯一写面=订阅两工具、只碰订阅表
-        when: 智能体经只读面调检索/详情/许可概况
-        then: 目标行为——只读调用不触碰订阅表、不产生任何写入；今天只有目录描述（:59）与注解 brief（market-annotations.json:311-314），无调用回执，本场景不可判过
-
-  - id: us-edu-commercial-metadata-only
-    title: 商业平台素材只进元数据与外链，不取正文
-    as_a: 目录维护者
-    i_want: 编目商业平台素材时只登记平台名、外链与许可层标注，正文一律不入库
-    so_that: 编目面不承担版权风险，使用者点外链回原平台判断授权
-    status: draft
-    links:
-      changes: [carry-education-stories]
-    roles: [r-steward, r-teacher]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-5
-        given: outcomes 与 boundaries 都写「商业平台只存元数据与外链，不取正文」（web/public/domains.json:2301-2303、:2353-2358），目录条目详情「卡层明示未取正文」（market-catalog.json:59）
-        when: 编目一条商业平台素材
-        then: 目标行为——落库条目只含平台名/外链/许可层，无正文字段；今天只有登记文案与目录描述，无带日期的编目回执，本场景不可判过
-      - id: acc-edu-6
-        given: 领域 state=surface-only 且 externalLinkAllowed=false（web/public/domains.json:2286-2287）
-        when: 在目录面展示商业平台条目
-        then: 目标行为——外链按站点策略呈现（:2287 false 即外链不在目录内直接放行），不触发对正文的抓取；无回执，本场景不可判过
-
-  - id: us-edu-subscribe-watch
-    title: 登录建立订阅，新素材入库时盯梢
-    as_a: 教师与教研团队
-    i_want: 对常用检索条件建立订阅，该方向有新素材入库时能收到更新
-    so_that: 不必反复手动检索同一组许可素材
-    status: draft
-    links:
-      changes: [carry-education-stories]
-    roles: [r-teacher, r-steward]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-7
-        given: demo step 写「需要订阅时登录后建立订阅」（web/public/domains.json:2438），market-catalog.json:57-65 描述订阅盯梢为唯一写面（两工具、只碰订阅表）
-        when: 登录后对「初中物理 · 公版」建立订阅
-        then: 目标行为——订阅只写入订阅表、不影响素材记录，新素材入库可被回访；今天只有目录描述与注解 brief（market-annotations.json:311-314），无带日期的订阅回执，本场景不可判过
-      - id: acc-edu-8
-        given: market-catalog.json:59 与注解（market-annotations.json:311-314）承诺「空结果与通道故障严格区分（reason 枚举）」
-        when: 订阅查询命中空结果
-        then: 目标行为——返回空结果 reason 而非报通道故障，界面可区分「没有新素材」与「服务不可用」；无回执，本场景不可判过
-
-  - id: us-edu-item-detail-three-fields
-    title: 点开单条素材，三字段齐全并能回访来源
-    as_a: 教师与教研团队
-    i_want: 打开单条素材详情就读到 license_tier、source_url、ingested_at，并顺着 source_url 回原平台核对
-    so_that: 一条素材能不能用，一次点击就能判完，不必开三个平台比对
-    status: draft
-    links:
-      changes: [carry-education-stories]
-    roles: [r-teacher]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-9
-        given: 首页抓取样例卡展示标题/平台/编号/类型/许可层 cc0_pd，但未展示采集时间（web/public/domains.json:2466-2474，真实抓取 2026-12-06）；demo expected 写明列表带「许可层、来源与采集时间」（:2442-2447）；solves 声明每条返回 license_tier/source_url/ingested_at（:2386）
-        when: 打开 Democracy and Education（edu.book.gutenberg.852）的条目详情
-        then: 目标行为——详情三字段齐全，source_url 指向 Project Gutenberg 原页可回访；今天仓内没有带日期的详情回执，本场景在拿到回执前不可判过
-      - id: acc-edu-10
-        given: 抓取样例卡的条目没有 ingested_at 字段（web/public/domains.json:2466-2474）
-        when: 教师据此判断这条素材是否新鲜
-        then: 目标行为——界面显式标注「采集时间未登记」，不得用页面抓取日期 2026-12-06 冒充素材采集时间；今天只有抓取样例可查，无界面回执，本场景不可判过
-
-  - id: us-edu-license-gate-before-use
-    title: 按许可层决定能不能用，非公版回原平台判授权
-    as_a: 教师与教研团队
-    i_want: 在目录里先看许可层——公版（如 cc0_pd）直接可用，其余只给外链让我回原平台判授权
-    so_that: 版权判断留在原平台，我不替平台背书，也不会误用未授权正文
-    status: draft
-    links:
-      changes: [carry-education-stories]
-    roles: [r-teacher]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-11
-        given: 首页抓取样例卡写明类型「书籍 · 公版」与许可层 cc0_pd（web/public/domains.json:2466-2474，真实抓取 2026-12-06）
-        when: 按 demo prompt 检索「初中物理」的许可素材（:2417）
-        then: 公版素材的许可层在列表上直接可见（outcomes 第一条 :2291-2294），教师据 cc0_pd 即可判定可直接使用，无需再去平台查授权
-      - id: acc-edu-12
-        given: 领域 state=surface-only、externalLinkAllowed=false（web/public/domains.json:2286-2287），boundaries 写明商业平台只存元数据与外链、不取正文（:2353-2358）
-        when: 在目录里遇到商业平台条目
-        then: 目标行为——条目只呈现元数据与外链，目录内不展开正文、不把外链自动放行成内嵌阅读；今天只有登记文案，无带日期的展示回执，本场景不可判过
-
-  - id: us-edu-catalog-intake-required-fields
-    title: 编目入库三字段缺一不落库
-    as_a: 目录维护者
-    i_want: 编目一条新素材时 license_tier、source_url、ingested_at 缺一即拒收，并点名缺哪个
-    so_that: 「每条素材带许可层、可回访来源与采集时间」是入库硬闸，不靠事后抽查
-    status: draft
-    links:
-      changes: [carry-education-stories]
-    roles: [r-steward]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-13
-        given: outcomes 第一条要求每条素材带许可层、可回访来源与采集时间（web/public/domains.json:2291-2294），solves 声明返回 license_tier/source_url/ingested_at（:2386）
-        when: 提交一条缺 ingested_at 的编目条目
-        then: 目标行为——拒收并点名缺 ingested_at，不静默补当前时间、不入库；今天无编目回执，本场景不可判过
-      - id: acc-edu-14
-        given: boundaries 写明商业平台只存元数据与外链、不取正文（web/public/domains.json:2353-2358），目录描述同一口径（market-catalog.json:59）
-        when: 编目一条商业平台素材并附带正文字段
-        then: 目标行为——正文字段被拒，条目只落平台名/外链/许可层；今天只有登记文案，无编目回执，本场景不可判过
-
-  - id: us-edu-agent-license-overview
-    title: 智能体先取许可层概况，再按许可层检索
-    as_a: AI agent
-    i_want: 先调 edu_overview 拿到许可层分布，再按许可层（如 cc0_pd）检索，而不是先拉全量再自己筛
-    so_that: 一次调用就知道这个方向有多少可用素材，不必把全量记录搬进上下文
-    status: draft
-    links:
-      changes: [carry-education-stories]
-    roles: [r-agent, r-teacher]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-15
-        given: domains.json 登记 mcp=[edu_search, edu_item_detail, edu_overview]、tools=3（web/public/domains.json:2343-2352），market-catalog.json:59 与 market-annotations.json:311-314 写明「许可层概况」
-        when: 智能体先调 edu_overview 取「初中物理」方向的许可层分布
-        then: 目标行为——返回按 license_tier 分组的计数（如 cc0_pd 若干条），不含正文；今天无带日期的 MCP 回执，本场景不可判过
-      - id: acc-edu-16
-        given: 上一步给出 cc0_pd 为可用子集，且网页检索与只读 MCP 共用同一后端表、同一素材三字段一致（web/public/domains.json:2405-2410）
-        when: 智能体按 license=cc0_pd 检索同一方向
-        then: 目标行为——结果全部为 cc0_pd、每条带 source_url/ingested_at，空集返回明确的空结果 reason 而非静默成功；无回执，本场景不可判过
-
-  # ── 检索与来源面（2026-12-15 补：dossier quickstart 的按学科检索、来源回访
-  #    形态与许可层先判后用的负例此前无故事）────────────────────────────
-
-  - id: us-edu-quickstart-subject-search
-    title: quickstart 一句话按学科检索许可素材
-    as_a: 教师
-    i_want: 说一句「检索初中物理的许可素材」就拿到素材与许可层
-    so_that: 第一次使用不用学检索语法
-    status: ready
-    links:
-      changes: [carry-education-stories]
-    roles: [r-teacher, r-agent]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-qs-1
-        given: dossier.quickstart 的 demo 语句（domains.json education）
-        when: 按 demo 提问
-        then: 返回初中物理相关素材，每条带来源与许可层（outcomes 第一条三字段形态）
-      - id: acc-edu-qs-2
-        given: 检索某学科无命中素材
-        when: 按同一入口检索
-        then: 明确说无命中并给出相邻学科或放宽建议，不返回不相关素材充数
-
-  - id: us-edu-source-recheck
-    title: 每条素材的来源可回访，采集时间与当前可区分
-    as_a: 教师
-    i_want: 从素材详情里直接回访原站，并看到采集时间
-    so_that: 引用前能核实现状，不用把编目时的快照当现状
-    status: draft
-    links:
-      changes: [carry-education-stories]
-    roles: [r-teacher, r-steward]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-src-1
-        given: 任一条素材详情（three-fields 故事的上游数据）
-        when: 点来源链接
-        then: 到达原站该素材页，且详情同时显示采集时间
-      - id: acc-edu-src-2
-        given: 原站已下架该素材
-        when: 回访
-        then: 编目记录明确标注不可回访（保留采集时间与当时元数据），不伪装仍在架
-
-  - id: us-edu-license-deny-negative
-    title: 非公版素材被请求正文时明确拒绝
-    as_a: 主理人
-    i_want: 有人对商业平台素材请求全文时，系统明确拒绝并给外链
-    so_that: 「只存元数据与外链不取正文」的边界（boundaries 第一条）有可判负例
-    status: draft
-    links:
-      changes: [carry-education-stories]
-    roles: [r-steward, r-agent]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-den-1
-        given: 某素材属商业平台且只编目了元数据（us-edu-commercial-metadata-only）
-        when: 请求该素材正文/全文
-        then: 明确拒绝并返回原平台外链，不返回任何正文片段
-      - id: acc-edu-den-2
-        given: 任一商业平台素材
-        when: 检查编目存储
-        then: 只有元数据与外链字段，正文/全文列为空或不存在
-
-  - id: us-edu-agent-anonymous-readonly
-    title: 匿名 MCP 只读——写入与订阅类调用被拒
-    as_a: AI agent
-    i_want: 经匿名只读 MCP 只能读；尝试写入或改订阅时收到明确拒绝
-    so_that: 无凭据的 agent 也能安全接上同一份记录（outcomes 第二条）
-    status: draft
-    links:
-      changes: [carry-education-stories]
-    roles: [r-agent, r-steward]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-aro-1
-        given: 匿名只读 MCP 端点
-        when: 调用检索与详情工具
-        then: 返回与网页同一份素材记录（与 us-edu-agent-mcp-same-records 一致）
-      - id: acc-edu-aro-2
-        given: 同一端点
-        when: 调用任何写入/订阅/删除类工具
-        then: 明确拒绝（工具不存在或 403），数据无变化
-
-  # ── 教师套件与学习线（v5，2026-12-25 补：2026-11-30 已交付的教师套件 / 互动课堂 / 课程组装 /
-  #    学习状态 / 公开面真调，蓝图此前无故事；证据在 docs/education-presets 与
-  #    edu_classroom_mcp / edu_assembly / edu_learning_mcp）──────────────────────
-
-  - id: us-edu-teacher-suite-installable
-    title: 教师在壹座装启材教师套件 v5，5 技能 + 3 个 MCP 可见可调
-    as_a: 教师与教研团队
-    i_want: 在壹座安装公开的启材教师套件（v5），看到「启材备课老师」智能体、5 个 edu-* 技能与 3 个 MCP 连接都能直接调用
-    so_that: 一次安装就能从检索素材走到备课、出题、许可审计、课堂与辅导，不必逐个找工具
-    status: draft
-    roles: [r-teacher, r-agent]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-ts-1
-        given: >-
-          套件清单 docs/education-presets/pack-manifests/edu-teacher-suite.json（visibility=public，:11）声明
-          5 技能 edu-lesson-plan / edu-quiz-rubric / edu-license-audit / edu-classroom / edu-tutor（:12-38）、
-          3 个 mcpServers（edu-catalog 5 工具 :42-48、edu-classroom 3 工具 :52-56、edu-learning 7 工具 :59-68）
-          与 1 个智能体 edu-lesson-designer「启材备课老师」（:71-77）；docs/education-presets/README.md v5
-          （2026-11-30，:45-47）记「壹座安装成功（edu-tutor installed、edu-learning installed）」
-        when: 教师在壹座安装该套件，并新建会话选中「启材备课老师」
-        then: >-
-          5 个 edu-* 技能与 3 个 MCP 出现在该会话的技能 / 工具清单里且可调。目标行为——README v5（2026-11-30，
-          :49-52）同时记「聚焦角色里技能清单未刷新：同一会话里模型只列出 9 个 baseline 技能，没有 edu-*……
-          平台侧未修完」，在拿到聚焦会话里 edu-* 技能可见的带日期回执前，本场景不可判过
-      - id: acc-edu-ts-2
-        given: >-
-          README v5（2026-11-30）记网关 M2M 实测：edu-catalog 5 工具真调 edu_overview 与 edu_search（:42）、
-          edu-classroom 3 工具 tools/list=3 且 classroom_status / classroom_material 真调 ok（:32）、
-          edu-learning 7 工具 kind=ok（:52）
-        when: 教师在会话里让「启材备课老师」按一个主题备一课
-        then: >-
-          目标行为——智能体串起 edu_search → edu_item_detail → edu-lesson-plan，交付带许可层、署名与 gaps
-          的备课包，素材未连时如实降级、不编造引用（edu-teacher-suite.json 的 edu-lesson-plan 技能）；
-          今天只有网关 M2M 层的工具回执，无带日期的壹座会话端到端回执，本场景不可判过
-
-  - id: us-edu-classroom-from-course
-    title: 选好的课一键生成课堂链接，署名与 NC 标注不丢
-    as_a: 教师与教研团队
-    i_want: 把备好的课（含素材许可与署名）交给课堂生成，拿到可分享的课堂链接，每条素材的署名与「仅非商业」标注原样跟着走
-    so_that: 课堂不是另写一份内容，许可与署名随课程进入课堂，不必重复判版权
-    status: draft
-    roles: [r-teacher]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-cf-1
-        given: >-
-          edu-classroom MCP 三工具——classroom_material（edu_classroom_mcp/server.py:55）、classroom_generate（:64）、
-          classroom_status（:88）；edu-classroom 技能规定先有 course JSON（含 outline、citation、license_manifest）
-          再 classroom_material → classroom_generate → classroom_status（docs/education-presets/pack-manifests/edu-teacher-suite.json）
-        when: 教师用一门已组装课程调 classroom_material → classroom_generate → classroom_status
-        then: >-
-          目标行为——classroom_generate 返回 run_id，classroom_status 在 succeeded 时返回课堂链接（链接属当前
-          OpenMAIC 部署）；今天无带日期的端到端课堂生成回执，本场景不可判过
-      - id: acc-edu-cf-2
-        given: >-
-          课程组装产物 license_manifest.json 逐条记许可层与 aggregate.commercial_ok，NC 素材在 --target-use commercial
-          下 fail-closed 被丢（docs/education/course-assembly.md）
-        when: 同一门非商业用途课程里含 NC 素材并生成课堂
-        then: >-
-          目标行为——课堂素材逐条保留标题、来源、许可层、commercial_ok 与署名，NC 条目不因进课堂被改写成可商用；
-          今天只有技能文本里的约束（「不要把 NC 条目删掉掩饰覆盖」），无带日期的课堂产物回执，本场景不可判过
-
-  - id: us-edu-learner-mastery-state
-    title: 学生答一轮，掌握度、错因与下一步动作可读且可重放
-    as_a: 教师与教研团队
-    i_want: 学生作答一轮后看到该知识点的掌握度、错因归类与下一步教学动作，并能让同一份证据重放出同一个状态
-    so_that: 下一步教什么由证据决定，不靠印象；换个时间或换台机器复核也得到同一结论
-    status: draft
-    roles: [r-teacher, r-agent]
-    domains: [education]
-    links:
-      changes: [education-learner-mastery-evidence]
-    acceptance:
-      - id: acc-edu-lm-1
-        given: >-
-          edu-learning MCP 七工具（edu_learning_mcp/server.py:59 learn_graph、:72 learn_plan、:80 learn_turn、
-          :95 learn_state、:112 learn_attempt、:131 learn_export、:137 learn_delete）；知识点图谱 38 知识点 / 14 错因
-          与 60 条锚集（edu_learning/data/limits-graph.md、limits_graph.json、anchors.jsonl）；掌握度只能由证据推导、
-          无 set_mastery 入口（docs/education/edu-learning.md）
-        when: 学生经 learn_turn / learn_attempt 作答一轮后，教师读 learn_state
-        then: >-
-          目标行为——返回该知识点由证据推导的掌握度、闭表内错因与下一步动作（策略 5 动作闭集），越界披露写审计；
-          今天只有模块单测与模块文档，无带日期的学习者端到端回执（学生端界面与身份来源未做），本场景不可判过
-      - id: acc-edu-lm-2
-        given: 同一份证据经 learn_export 导出（追加式 JSONL 证据库，docs/education/edu-learning.md）
-        when: 用同一份证据重放状态，并对照合成学习者 A/B/C 读数
-        then: >-
-          目标行为——重放必得同一掌握度状态；合成学习者（规则模拟，非真人）读数 pp/v1 0.4683 vs 负例
-          give_answer_always 0.4045 只用于证明测量能分辨好坏策略，不换算成学生成绩提升；动作效果表是假设值，
-          真实数据标定前不外推（edu-learning.md 诚实边界）
-
-  - id: us-edu-course-to-lms
-    title: 组装课导成 IMSCC 或经 LTI 1.3 挂进 LMS，进 LMS 可见
-    as_a: 教师与教研团队
-    i_want: 把一门课导出为 IMS Common Cartridge 或经 LTI 1.3 挂进学校 LMS，在 LMS 里看到课程与各节素材链接
-    so_that: 不用手工搬素材，许可清单随包走，学生直接在学校的 LMS 里上课
-    status: draft
-    roles: [r-teacher]
-    domains: [education]
-    acceptance:
-      - id: acc-edu-lms-1
-        given: >-
-          edu_assembly CLI 产出 course.json、license_manifest.json 与 course.imscc（edu_assembly/package.py:78），
-          并有 check_consistency 三方对账（docs/education/course-assembly.md）；Moodle 5.0.12 测试床 2026-11-30 把
-          course.imscc 物化为 course id=2 及各节 url 模块（docs/education/lms-moodle-testbed.md）
-        when: 把 course.imscc 导入 LMS
-        then: >-
-          目标行为——stock LMS 导入后可见课程与各节素材链接；测试床结果须打 $min20version 补丁才收 CC 包，
-          stock Moodle 仍拒收，且 Open edX 导入只有一条 CI 成功记录（run 46819440691，2026-12-02）——
-          在 stock LMS 的带日期导入回执前，本场景不可判过
-      - id: acc-edu-lms-2
-        given: >-
-          LTI 1.3 工具 edu_assembly.lti.app（edu_assembly/lti/app.py:57/:79/:94，需 EDU_COURSE_DIR 与 LTI_* 环境变量，
-          uvicorn 起在 8412 端口；nonce 存储为进程内，edu_assembly/lti/verify.py:62）
-        when: LMS 以 LTI 1.3 发起挂载并打开课程
-        then: >-
-          目标行为——课程作为 LTI 资源在 LMS 里可见并可按 launch 打开；今天无带日期的 LTI 端到端挂载回执，
-          多副本下 nonce 需外置，本场景不可判过
-
-  - id: us-edu-public-catalog-live
-    title: qicai 公开面 3 只读工具匿名真调，返回带许可层的目录概况
-    as_a: 教师与教研团队
-    i_want: 打开 qicai 公开页就能匿名调通 /api/mcp 的 3 只读工具（edu_search / edu_item_detail / edu_overview），拿到带许可层的真实返回
-    so_that: 网页与智能体读同一份目录，不用申请凭据就能先判许可层
-    status: draft
-    roles: [r-teacher, r-agent]
-    domains: [education]
-    links:
-      changes: [education-public-catalog-evidence]
-    acceptance:
-      - id: acc-edu-pub-1
-        given: >-
-          公网 https://qicai.finddatatech.cloud/api/mcp 经边缘 Caddy 改写为 /public/mcp 并轮询 5 台 Ready 节点 31909 端口
-          （2026-12-25 修复并复验；修前上游指向一台 NotReady 节点，initialize 返 502）
-        when: 匿名 POST initialize（请求头 Accept 带 application/json 与 text/event-stream）
-        then: 200 且返回 Mcp-Session-Id 头（2026-12-25 20:48 CST 实测 0.49s，200）
-      - id: acc-edu-pub-2
-        given: >-
-          同一端点与同一会话；qicai 首页右栏展示真 MCP 响应并调 edu_overview（fd-qicai-web 仓 src/pages/index.astro:21、:59、:316）
-        when: 匿名 tools/call edu_overview
-        then: >-
-          目标行为——返回按许可层分组的目录概况；2026-12-25 20:48 CST 实测 3.23s 返回 status=channel_failure、
-          reason=timeout、channel=catalog-store（目录库连接超时经 3s 连接超时折错误信封，不再挂 130s）——
-          在目录数据面恢复并拿到带许可层计数的匿名回执前，本场景不可判过
-
-
-  - id: us-edu-empty-vs-error
-    title: 教育检索空结果与目录通道故障分别返回，不把报错伪装成没有结果
-    as_a: 教师与教研团队
-    i_want: 检索无命中时明确看到 no_match 与检索范围，目录通道故障时明确看到 channel_failure 与原因
-    so_that: 不会把目录不可用误判成「没有这个资源」，能区分换词重试还是等通道恢复
-    status: ready
-    roles: [r-teacher, r-agent]
-    domains: [education]
-    links:
-      changes: [education-public-catalog-evidence]
-    acceptance:
-      - id: acc-edu-ee-1
-        given: 兄弟仓 fd-industry-data 的教育目录实现与注入故障 reason 集合
-        when: 分别以不存在的主题查询 edu_search，再逐个注入 7 种通道故障 reason 调用 edu_search/edu_item_detail/edu_overview
-        then: 不存在的主题返回 status=no_match 并附 searched.query/catalog_size；每种通道故障都返回 status=channel_failure + 具体 reason/channel，绝不冒充 no_match
-
+- id: us-edu-web-license-catalog
+  title: 匿名在启材网页检索素材，每条带许可层与可回访来源
+  as_a: 教师与教研团队
+  i_want: 不登录直接打开启材检索（如「初中物理」），看到每条素材的许可层与可回访来源
+  so_that: 备课时当场判断素材能不能用、来源能不能回访，不用逐个平台查版权
+  status: ready
+  links:
+    changes:
+    - carry-education-stories
+  roles:
+  - r-teacher
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-1
+    given: 启材入口 https://qicai.finddatatech.cloud/ 且 access=none（web/public/domains.json:2277-2283），demo step 记录「打开启材，直接检索（匿名可读）」（:2430）
+    when: 匿名打开首页查看编目卡
+    then: 看到示例卡标题「Democracy and Education：An Introduction to the Philosophy of Education」、平台 Project Gutenberg、编号 edu.book.gutenberg.852、类型「书籍·公版」、许可层
+      cc0_pd（web/public/domains.json:2466-2474，真实抓取 2026-12-06），status.kind=available / last_verified 2026-11-30（:2482-2485）
+  - id: acc-edu-2
+    given: channel_evidence 记录 product 200 · 2026-11-30（web/public/domains.json:2475-2480），evidence.public_ok=true · checked_at
+      2026-12-06（:2487-2493）
+    when: 按 demo prompt 检索「初中物理」的许可素材（:2417、:2434）
+    then: 得到带许可层与来源的素材列表（expected「你会看到带许可层、来源与采集时间的素材列表」:2442-2447），无需凭据即可回访来源
+- id: us-edu-agent-mcp-same-records
+  title: 智能体经只读 MCP 读与网页同一份素材记录
+  as_a: AI agent
+  i_want: 经只读 MCP 取到与网页检索同一份素材记录，字段（许可层/来源/采集时间）完全一致
+  so_that: 人和智能体读同一本目录，不必复制第二份数据，也不必猜网页与 API 是否同源
+  status: draft
+  links:
+    changes:
+    - carry-education-stories
+  roles:
+  - r-agent
+  - r-teacher
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-3
+    given: domains.json 登记 mcp=[edu_search, edu_item_detail, edu_overview]、tools=3、packs=[]（web/public/domains.json:2343-2352）且
+      access=none（:2283），而 market-catalog.json:57-65 只登记单册 `edu-catalog`、configTemplate 带 Authorization Bearer <your_token>（:62-65）——命名与凭据口径冲突未裁决
+    when: 智能体经只读 MCP 查同一素材（如 edu.book.gutenberg.852）
+    then: 目标行为——返回与网页一致的 license_tier / source_url / ingested_at（web/public/domains.json:2405-2410「共用同一后端表」）；仓内没有带日期的 MCP
+      调用回执，本场景在拿到回执前不可判过
+  - id: acc-edu-4
+    given: market-catalog.json:57-65 明示唯一写面=订阅两工具、只碰订阅表
+    when: 智能体经只读面调检索/详情/许可概况
+    then: 目标行为——只读调用不触碰订阅表、不产生任何写入；今天只有目录描述（:59）与注解 brief（market-annotations.json:311-314），无调用回执，本场景不可判过
+- id: us-edu-commercial-metadata-only
+  title: 商业平台素材只进元数据与外链，不取正文
+  as_a: 目录维护者
+  i_want: 编目商业平台素材时只登记平台名、外链与许可层标注，正文一律不入库
+  so_that: 编目面不承担版权风险，使用者点外链回原平台判断授权
+  status: draft
+  links:
+    changes:
+    - carry-education-stories
+  roles:
+  - r-steward
+  - r-teacher
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-5
+    given: outcomes 与 boundaries 都写「商业平台只存元数据与外链，不取正文」（web/public/domains.json:2301-2303、:2353-2358），目录条目详情「卡层明示未取正文」（market-catalog.json:59）
+    when: 编目一条商业平台素材
+    then: 目标行为——落库条目只含平台名/外链/许可层，无正文字段；今天只有登记文案与目录描述，无带日期的编目回执，本场景不可判过
+  - id: acc-edu-6
+    given: 领域 state=surface-only 且 externalLinkAllowed=false（web/public/domains.json:2286-2287）
+    when: 在目录面展示商业平台条目
+    then: 目标行为——外链按站点策略呈现（:2287 false 即外链不在目录内直接放行），不触发对正文的抓取；无回执，本场景不可判过
+- id: us-edu-subscribe-watch
+  title: 登录建立订阅，新素材入库时盯梢
+  as_a: 教师与教研团队
+  i_want: 对常用检索条件建立订阅，该方向有新素材入库时能收到更新
+  so_that: 不必反复手动检索同一组许可素材
+  status: draft
+  links:
+    changes:
+    - carry-education-stories
+  roles:
+  - r-teacher
+  - r-steward
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-7
+    given: demo step 写「需要订阅时登录后建立订阅」（web/public/domains.json:2438），market-catalog.json:57-65 描述订阅盯梢为唯一写面（两工具、只碰订阅表）
+    when: 登录后对「初中物理 · 公版」建立订阅
+    then: 目标行为——订阅只写入订阅表、不影响素材记录，新素材入库可被回访；今天只有目录描述与注解 brief（market-annotations.json:311-314），无带日期的订阅回执，本场景不可判过
+  - id: acc-edu-8
+    given: market-catalog.json:59 与注解（market-annotations.json:311-314）承诺「空结果与通道故障严格区分（reason 枚举）」
+    when: 订阅查询命中空结果
+    then: 目标行为——返回空结果 reason 而非报通道故障，界面可区分「没有新素材」与「服务不可用」；无回执，本场景不可判过
+- id: us-edu-item-detail-three-fields
+  title: 点开单条素材，三字段齐全并能回访来源
+  as_a: 教师与教研团队
+  i_want: 打开单条素材详情就读到 license_tier、source_url、ingested_at，并顺着 source_url 回原平台核对
+  so_that: 一条素材能不能用，一次点击就能判完，不必开三个平台比对
+  status: draft
+  links:
+    changes:
+    - carry-education-stories
+  roles:
+  - r-teacher
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-9
+    given: 首页抓取样例卡展示标题/平台/编号/类型/许可层 cc0_pd，但未展示采集时间（web/public/domains.json:2466-2474，真实抓取 2026-12-06）；demo expected 写明列表带「许可层、来源与采集时间」（:2442-2447）；solves
+      声明每条返回 license_tier/source_url/ingested_at（:2386）
+    when: 打开 Democracy and Education（edu.book.gutenberg.852）的条目详情
+    then: 目标行为——详情三字段齐全，source_url 指向 Project Gutenberg 原页可回访；今天仓内没有带日期的详情回执，本场景在拿到回执前不可判过
+  - id: acc-edu-10
+    given: 抓取样例卡的条目没有 ingested_at 字段（web/public/domains.json:2466-2474）
+    when: 教师据此判断这条素材是否新鲜
+    then: 目标行为——界面显式标注「采集时间未登记」，不得用页面抓取日期 2026-12-06 冒充素材采集时间；今天只有抓取样例可查，无界面回执，本场景不可判过
+- id: us-edu-license-gate-before-use
+  title: 按许可层决定能不能用，非公版回原平台判授权
+  as_a: 教师与教研团队
+  i_want: 在目录里先看许可层——公版（如 cc0_pd）直接可用，其余只给外链让我回原平台判授权
+  so_that: 版权判断留在原平台，我不替平台背书，也不会误用未授权正文
+  status: draft
+  links:
+    changes:
+    - carry-education-stories
+  roles:
+  - r-teacher
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-11
+    given: 首页抓取样例卡写明类型「书籍 · 公版」与许可层 cc0_pd（web/public/domains.json:2466-2474，真实抓取 2026-12-06）
+    when: 按 demo prompt 检索「初中物理」的许可素材（:2417）
+    then: 公版素材的许可层在列表上直接可见（outcomes 第一条 :2291-2294），教师据 cc0_pd 即可判定可直接使用，无需再去平台查授权
+  - id: acc-edu-12
+    given: 领域 state=surface-only、externalLinkAllowed=false（web/public/domains.json:2286-2287），boundaries 写明商业平台只存元数据与外链、不取正文（:2353-2358）
+    when: 在目录里遇到商业平台条目
+    then: 目标行为——条目只呈现元数据与外链，目录内不展开正文、不把外链自动放行成内嵌阅读；今天只有登记文案，无带日期的展示回执，本场景不可判过
+- id: us-edu-catalog-intake-required-fields
+  title: 编目入库三字段缺一不落库
+  as_a: 目录维护者
+  i_want: 编目一条新素材时 license_tier、source_url、ingested_at 缺一即拒收，并点名缺哪个
+  so_that: 「每条素材带许可层、可回访来源与采集时间」是入库硬闸，不靠事后抽查
+  status: draft
+  links:
+    changes:
+    - carry-education-stories
+  roles:
+  - r-steward
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-13
+    given: outcomes 第一条要求每条素材带许可层、可回访来源与采集时间（web/public/domains.json:2291-2294），solves 声明返回 license_tier/source_url/ingested_at（:2386）
+    when: 提交一条缺 ingested_at 的编目条目
+    then: 目标行为——拒收并点名缺 ingested_at，不静默补当前时间、不入库；今天无编目回执，本场景不可判过
+  - id: acc-edu-14
+    given: boundaries 写明商业平台只存元数据与外链、不取正文（web/public/domains.json:2353-2358），目录描述同一口径（market-catalog.json:59）
+    when: 编目一条商业平台素材并附带正文字段
+    then: 目标行为——正文字段被拒，条目只落平台名/外链/许可层；今天只有登记文案，无编目回执，本场景不可判过
+- id: us-edu-agent-license-overview
+  title: 智能体先取许可层概况，再按许可层检索
+  as_a: AI agent
+  i_want: 先调 edu_overview 拿到许可层分布，再按许可层（如 cc0_pd）检索，而不是先拉全量再自己筛
+  so_that: 一次调用就知道这个方向有多少可用素材，不必把全量记录搬进上下文
+  status: draft
+  links:
+    changes:
+    - carry-education-stories
+  roles:
+  - r-agent
+  - r-teacher
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-15
+    given: domains.json 登记 mcp=[edu_search, edu_item_detail, edu_overview]、tools=3（web/public/domains.json:2343-2352），market-catalog.json:59
+      与 market-annotations.json:311-314 写明「许可层概况」
+    when: 智能体先调 edu_overview 取「初中物理」方向的许可层分布
+    then: 目标行为——返回按 license_tier 分组的计数（如 cc0_pd 若干条），不含正文；今天无带日期的 MCP 回执，本场景不可判过
+  - id: acc-edu-16
+    given: 上一步给出 cc0_pd 为可用子集，且网页检索与只读 MCP 共用同一后端表、同一素材三字段一致（web/public/domains.json:2405-2410）
+    when: 智能体按 license=cc0_pd 检索同一方向
+    then: 目标行为——结果全部为 cc0_pd、每条带 source_url/ingested_at，空集返回明确的空结果 reason 而非静默成功；无回执，本场景不可判过
+- id: us-edu-quickstart-subject-search
+  title: quickstart 一句话按学科检索许可素材
+  as_a: 教师
+  i_want: 说一句「检索初中物理的许可素材」就拿到素材与许可层
+  so_that: 第一次使用不用学检索语法
+  status: ready
+  links:
+    changes:
+    - carry-education-stories
+  roles:
+  - r-teacher
+  - r-agent
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-qs-1
+    given: dossier.quickstart 的 demo 语句（domains.json education）
+    when: 按 demo 提问
+    then: 返回初中物理相关素材，每条带来源与许可层（outcomes 第一条三字段形态）
+  - id: acc-edu-qs-2
+    given: 检索某学科无命中素材
+    when: 按同一入口检索
+    then: 明确说无命中并给出相邻学科或放宽建议，不返回不相关素材充数
+- id: us-edu-source-recheck
+  title: 每条素材的来源可回访，采集时间与当前可区分
+  as_a: 教师
+  i_want: 从素材详情里直接回访原站，并看到采集时间
+  so_that: 引用前能核实现状，不用把编目时的快照当现状
+  status: draft
+  links:
+    changes:
+    - carry-education-stories
+  roles:
+  - r-teacher
+  - r-steward
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-src-1
+    given: 任一条素材详情（three-fields 故事的上游数据）
+    when: 点来源链接
+    then: 到达原站该素材页，且详情同时显示采集时间
+  - id: acc-edu-src-2
+    given: 原站已下架该素材
+    when: 回访
+    then: 编目记录明确标注不可回访（保留采集时间与当时元数据），不伪装仍在架
+- id: us-edu-license-deny-negative
+  title: 非公版素材被请求正文时明确拒绝
+  as_a: 主理人
+  i_want: 有人对商业平台素材请求全文时，系统明确拒绝并给外链
+  so_that: 「只存元数据与外链不取正文」的边界（boundaries 第一条）有可判负例
+  status: draft
+  links:
+    changes:
+    - carry-education-stories
+  roles:
+  - r-steward
+  - r-agent
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-den-1
+    given: 某素材属商业平台且只编目了元数据（us-edu-commercial-metadata-only）
+    when: 请求该素材正文/全文
+    then: 明确拒绝并返回原平台外链，不返回任何正文片段
+  - id: acc-edu-den-2
+    given: 任一商业平台素材
+    when: 检查编目存储
+    then: 只有元数据与外链字段，正文/全文列为空或不存在
+- id: us-edu-agent-anonymous-readonly
+  title: 匿名 MCP 只读——写入与订阅类调用被拒
+  as_a: AI agent
+  i_want: 经匿名只读 MCP 只能读；尝试写入或改订阅时收到明确拒绝
+  so_that: 无凭据的 agent 也能安全接上同一份记录（outcomes 第二条）
+  status: draft
+  links:
+    changes:
+    - carry-education-stories
+  roles:
+  - r-agent
+  - r-steward
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-aro-1
+    given: 匿名只读 MCP 端点
+    when: 调用检索与详情工具
+    then: 返回与网页同一份素材记录（与 us-edu-agent-mcp-same-records 一致）
+  - id: acc-edu-aro-2
+    given: 同一端点
+    when: 调用任何写入/订阅/删除类工具
+    then: 明确拒绝（工具不存在或 403），数据无变化
+- id: us-edu-teacher-suite-installable
+  title: 教师在壹座装启材教师套件 v5，5 技能 + 3 个 MCP 可见可调
+  as_a: 教师与教研团队
+  i_want: 在壹座安装公开的启材教师套件（v5），看到「启材备课老师」智能体、5 个 edu-* 技能与 3 个 MCP 连接都能直接调用
+  so_that: 一次安装就能从检索素材走到备课、出题、许可审计、课堂与辅导，不必逐个找工具
+  status: draft
+  roles:
+  - r-teacher
+  - r-agent
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-ts-1
+    given: 套件清单 docs/education-presets/pack-manifests/edu-teacher-suite.json（visibility=public，:11）声明 5 技能 edu-lesson-plan
+      / edu-quiz-rubric / edu-license-audit / edu-classroom / edu-tutor（:12-38）、 3 个 mcpServers（edu-catalog 5 工具 :42-48、edu-classroom
+      3 工具 :52-56、edu-learning 7 工具 :59-68） 与 1 个智能体 edu-lesson-designer「启材备课老师」（:71-77）；docs/education-presets/README.md
+      v5 （2026-11-30，:45-47）记「壹座安装成功（edu-tutor installed、edu-learning installed）」
+    when: 教师在壹座安装该套件，并新建会话选中「启材备课老师」
+    then: 5 个 edu-* 技能与 3 个 MCP 出现在该会话的技能 / 工具清单里且可调。目标行为——README v5（2026-11-30， :49-52）同时记「聚焦角色里技能清单未刷新：同一会话里模型只列出 9 个 baseline
+      技能，没有 edu-*…… 平台侧未修完」，在拿到聚焦会话里 edu-* 技能可见的带日期回执前，本场景不可判过
+  - id: acc-edu-ts-2
+    given: README v5（2026-11-30）记网关 M2M 实测：edu-catalog 5 工具真调 edu_overview 与 edu_search（:42）、 edu-classroom 3 工具 tools/list=3
+      且 classroom_status / classroom_material 真调 ok（:32）、 edu-learning 7 工具 kind=ok（:52）
+    when: 教师在会话里让「启材备课老师」按一个主题备一课
+    then: 目标行为——智能体串起 edu_search → edu_item_detail → edu-lesson-plan，交付带许可层、署名与 gaps 的备课包，素材未连时如实降级、不编造引用（edu-teacher-suite.json
+      的 edu-lesson-plan 技能）； 今天只有网关 M2M 层的工具回执，无带日期的壹座会话端到端回执，本场景不可判过
+- id: us-edu-classroom-from-course
+  title: 选好的课一键生成课堂链接，署名与 NC 标注不丢
+  as_a: 教师与教研团队
+  i_want: 把备好的课（含素材许可与署名）交给课堂生成，拿到可分享的课堂链接，每条素材的署名与「仅非商业」标注原样跟着走
+  so_that: 课堂不是另写一份内容，许可与署名随课程进入课堂，不必重复判版权
+  status: draft
+  roles:
+  - r-teacher
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-cf-1
+    given: edu-classroom MCP 三工具——classroom_material（edu_classroom_mcp/server.py:55）、classroom_generate（:64）、 classroom_status（:88）；edu-classroom
+      技能规定先有 course JSON（含 outline、citation、license_manifest） 再 classroom_material → classroom_generate → classroom_status（docs/education-presets/pack-manifests/edu-teacher-suite.json）
+    when: 教师用一门已组装课程调 classroom_material → classroom_generate → classroom_status
+    then: 目标行为——classroom_generate 返回 run_id，classroom_status 在 succeeded 时返回课堂链接（链接属当前 OpenMAIC 部署）；今天无带日期的端到端课堂生成回执，本场景不可判过
+  - id: acc-edu-cf-2
+    given: 课程组装产物 license_manifest.json 逐条记许可层与 aggregate.commercial_ok，NC 素材在 --target-use commercial 下 fail-closed 被丢（docs/education/course-assembly.md）
+    when: 同一门非商业用途课程里含 NC 素材并生成课堂
+    then: 目标行为——课堂素材逐条保留标题、来源、许可层、commercial_ok 与署名，NC 条目不因进课堂被改写成可商用； 今天只有技能文本里的约束（「不要把 NC 条目删掉掩饰覆盖」），无带日期的课堂产物回执，本场景不可判过
+- id: us-edu-learner-mastery-state
+  title: 学生答一轮，掌握度、错因与下一步动作可读且可重放
+  as_a: 教师与教研团队
+  i_want: 学生作答一轮后看到该知识点的掌握度、错因归类与下一步教学动作，并能让同一份证据重放出同一个状态
+  so_that: 下一步教什么由证据决定，不靠印象；换个时间或换台机器复核也得到同一结论
+  status: draft
+  roles:
+  - r-teacher
+  - r-agent
+  domains:
+  - education
+  links:
+    changes:
+    - education-learner-mastery-evidence
+  acceptance:
+  - id: acc-edu-lm-1
+    given: edu-learning MCP 七工具（edu_learning_mcp/server.py:59 learn_graph、:72 learn_plan、:80 learn_turn、 :95 learn_state、:112
+      learn_attempt、:131 learn_export、:137 learn_delete）；知识点图谱 38 知识点 / 14 错因 与 60 条锚集（edu_learning/data/limits-graph.md、limits_graph.json、anchors.jsonl）；掌握度只能由证据推导、
+      无 set_mastery 入口（docs/education/edu-learning.md）
+    when: 学生经 learn_turn / learn_attempt 作答一轮后，教师读 learn_state
+    then: 目标行为——返回该知识点由证据推导的掌握度、闭表内错因与下一步动作（策略 5 动作闭集），越界披露写审计； 今天只有模块单测与模块文档，无带日期的学习者端到端回执（学生端界面与身份来源未做），本场景不可判过
+  - id: acc-edu-lm-2
+    given: 同一份证据经 learn_export 导出（追加式 JSONL 证据库，docs/education/edu-learning.md）
+    when: 用同一份证据重放状态，并对照合成学习者 A/B/C 读数
+    then: 目标行为——重放必得同一掌握度状态；合成学习者（规则模拟，非真人）读数 pp/v1 0.4683 vs 负例 give_answer_always 0.4045 只用于证明测量能分辨好坏策略，不换算成学生成绩提升；动作效果表是假设值，
+      真实数据标定前不外推（edu-learning.md 诚实边界）
+- id: us-edu-course-to-lms
+  title: 组装课导成 IMSCC 或经 LTI 1.3 挂进 LMS，进 LMS 可见
+  as_a: 教师与教研团队
+  i_want: 把一门课导出为 IMS Common Cartridge 或经 LTI 1.3 挂进学校 LMS，在 LMS 里看到课程与各节素材链接
+  so_that: 不用手工搬素材，许可清单随包走，学生直接在学校的 LMS 里上课
+  status: draft
+  roles:
+  - r-teacher
+  domains:
+  - education
+  acceptance:
+  - id: acc-edu-lms-1
+    given: edu_assembly CLI 产出 course.json、license_manifest.json 与 course.imscc（edu_assembly/package.py:78）， 并有 check_consistency
+      三方对账（docs/education/course-assembly.md）；Moodle 5.0.12 测试床 2026-11-30 把 course.imscc 物化为 course id=2 及各节 url 模块（docs/education/lms-moodle-testbed.md）
+    when: 把 course.imscc 导入 LMS
+    then: 目标行为——stock LMS 导入后可见课程与各节素材链接；测试床结果须打 $min20version 补丁才收 CC 包， stock Moodle 仍拒收，且 Open edX 导入只有一条 CI 成功记录（run 46819440691，2026-12-02）——
+      在 stock LMS 的带日期导入回执前，本场景不可判过
+  - id: acc-edu-lms-2
+    given: LTI 1.3 工具 edu_assembly.lti.app（edu_assembly/lti/app.py:57/:79/:94，需 EDU_COURSE_DIR 与 LTI_* 环境变量， uvicorn 起在 8412
+      端口；nonce 存储为进程内，edu_assembly/lti/verify.py:62）
+    when: LMS 以 LTI 1.3 发起挂载并打开课程
+    then: 目标行为——课程作为 LTI 资源在 LMS 里可见并可按 launch 打开；今天无带日期的 LTI 端到端挂载回执， 多副本下 nonce 需外置，本场景不可判过
+- id: us-edu-public-catalog-live
+  title: qicai 公开面 3 只读工具匿名真调，返回带许可层的目录概况
+  as_a: 教师与教研团队
+  i_want: 打开 qicai 公开页就能匿名调通 /api/mcp 的 3 只读工具（edu_search / edu_item_detail / edu_overview），拿到带许可层的真实返回
+  so_that: 网页与智能体读同一份目录，不用申请凭据就能先判许可层
+  status: draft
+  roles:
+  - r-teacher
+  - r-agent
+  domains:
+  - education
+  links:
+    changes:
+    - education-public-catalog-evidence
+  acceptance:
+  - id: acc-edu-pub-1
+    given: 公网 https://qicai.finddatatech.cloud/api/mcp 经边缘 Caddy 改写为 /public/mcp 并轮询 5 台 Ready 节点 31909 端口 （2026-12-25 修复并复验；修前上游指向一台
+      NotReady 节点，initialize 返 502）
+    when: 匿名 POST initialize（请求头 Accept 带 application/json 与 text/event-stream）
+    then: 200 且返回 Mcp-Session-Id 头（2026-12-25 20:48 CST 实测 0.49s，200）
+  - id: acc-edu-pub-2
+    given: 同一端点与同一会话；qicai 首页右栏展示真 MCP 响应并调 edu_overview（fd-qicai-web 仓 src/pages/index.astro:21、:59、:316）
+    when: 匿名 tools/call edu_overview
+    then: 目标行为——返回按许可层分组的目录概况；2026-12-25 20:48 CST 实测 3.23s 返回 status=channel_failure、 reason=timeout、channel=catalog-store（目录库连接超时经
+      3s 连接超时折错误信封，不再挂 130s）—— 在目录数据面恢复并拿到带许可层计数的匿名回执前，本场景不可判过
+- id: us-edu-empty-vs-error
+  title: 教育检索空结果与目录通道故障分别返回，不把报错伪装成没有结果
+  as_a: 教师与教研团队
+  i_want: 检索无命中时明确看到 no_match 与检索范围，目录通道故障时明确看到 channel_failure 与原因
+  so_that: 不会把目录不可用误判成「没有这个资源」，能区分换词重试还是等通道恢复
+  status: ready
+  roles:
+  - r-teacher
+  - r-agent
+  domains:
+  - education
+  links:
+    changes:
+    - education-public-catalog-evidence
+  acceptance:
+  - id: acc-edu-ee-1
+    given: 兄弟仓 fd-industry-data 的教育目录实现与注入故障 reason 集合
+    when: 分别以不存在的主题查询 edu_search，再逐个注入 7 种通道故障 reason 调用 edu_search/edu_item_detail/edu_overview
+    then: 不存在的主题返回 status=no_match 并附 searched.query/catalog_size；每种通道故障都返回 status=channel_failure + 具体 reason/channel，绝不冒充
+      no_match
+- id: us-education-orchestration-loop
+  title: education 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 education 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: education 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-steward
+  domains: []
+  acceptance:
+  - id: acc-education-orch-1
+    given: education 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-education-orch-2
+    given: education 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-education
+- id: us-education-acp-packet-parallel
+  title: education 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 education 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: education 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-steward
+  domains: []
+  acceptance:
+  - id: acc-education-pkt-1
+    given: education 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-education-pkt-2
+    given: education 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-education
+- id: us-education-evidence-self-iteration
+  title: education 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 education 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: education 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-steward
+  domains: []
+  acceptance:
+  - id: acc-education-iter-1
+    given: education 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-education-iter-2
+    given: education 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-education
 history:
-  - version: 11
-    date: 2026-12-31
-    note: >-
-      升级领域范式 pin：retrieval-catalog@0.2.0 → retrieval-catalog@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
-  - version: 10
-    date: 2026-12-31
-    note: >-
-      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
-      新增真实可跑测试与回执后，领域范式验门归零。
-
-  - version: 9
-    date: 2026-12-31
-    note: >-
-      升级领域范式 pin：retrieval-catalog@0.1.0 → retrieval-catalog@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
-  - version: 8
-    date: 2026-12-31
-    note: >-
-      声明领域范式 pin：pattern=retrieval-catalog@0.1.0（docs/domain-patterns/），进入检索目录型试点；
-      故事与验收不变，未过门项由 domain-pattern verify 列为 gap。
-
-  - version: 7
-    date: 2026-12-29
-    note: >-
-      补 links.changes：us-edu-public-catalog-live 挂 education-public-catalog-evidence
-      （2026-12-29 公网匿名真调回执：initialize 200 + Mcp-Session-Id、3 只读工具真调、
-      edu_overview 按许可层分组 2668 条与 fd_edu 库计数对账、Caddy 5 上游与首页真 MCP 调用在册；
-      故事正文/验收与 draft 状态不变，不标 verified）。
-  - version: 6
-    date: 2026-12-28
-    note: >-
-      补 links.changes：us-edu-learner-mastery-state 挂 education-learner-mastery-evidence
-      （2026-12-28 真实回执：fd-industry-data@d067ac4 的学生 /learn 与 MCP 一轮作答→learn_state /
-      learn_export→重放同状态，合成读数与诚实边界；故事正文与状态保持 draft，不标 verified）。
-  - version: 5
-    date: 2026-12-25
-    note: >-
-      补 5 条教师套件与学习线故事（teacher-suite-installable / classroom-from-course / learner-mastery-state /
-      course-to-lms / public-catalog-live），锚 2026-11-30 已交付的 v5 套件（5 技能 + 3 MCP + 1 智能体）、
-      edu-classroom 3 工具、edu-learning 7 工具与 38 知识点图谱、edu_assembly IMSCC + LTI 1.3、Moodle 测试床，
-      以及 2026-12-25 实测的 qicai 公开端点 initialize 200 与 edu_overview channel_failure（3.23s）；
-      全部按 draft 处理（无带日期的用户可见端到端回执）。out_of_scope 第二条按「本仓不实现教学工具本体」
-      改写。不写 links（尚无对应 openspec change）。
-  - version: 4
-    date: 2026-12-21
-    note: >-
-      补 links.changes：12 条故事（us-edu-*）挂 carry-education-stories，补全蓝图侧登记（此前只有 change 侧单向声称）。纯关系补登，故事正文与验收不变。
-  - version: 3
-    date: 2026-12-15
-    note: >-
-      补 4 条检索与来源面故事（quickstart 学科检索 / 来源回访 / 正文拒绝负例 / 匿名只读负例），锚 dossier quickstart 与 boundaries 第一条。depthGap 6→2。
-  - version: 2
-    date: 2026-12-15
-    note: 深度增补 4 条故事（deepen-education 载体，depthGap 10→6）；lane 交付未提交，coordinator 收编。
-  - version: 1
-    date: 2026-12-14
-    note: >-
-      首版（tide-blueprint-sweep 卡 1.1）：按 domains.json education 条目（:2268-2510）与
-      market-catalog.json:57-65 / market-annotations.json:311-314 起草 4 条故事、8 个验收场景；
-      网页编目面有 2026-12-06 首页抓取与 2026-11-30 product 200 回执标 ready，
-      MCP 同记录/商业平台元数据/订阅盯梢无带日期回执标 draft；
-      三工具名+access=none 与单册 edu-catalog+Bearer token 的命名冲突记入头注释、不裁决；
-      不写 links（白名单只含本文件，接线归规划岗回合）。
+- version: 14
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 education 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 13
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 education 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/education.yaml 配对）。
+- version: 12
+  date: 2026-12-31
+  note: 迁移领域范式 pin：retrieval-catalog@0.3.0 → retrieval-catalog@0.4.0（docs/domain-patterns/），apply --migrate 自动改 pin；故事与验收不变。
+- version: 11
+  date: 2026-12-31
+  note: 升级领域范式 pin：retrieval-catalog@0.2.0 → retrieval-catalog@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+- version: 10
+  date: 2026-12-31
+  note: 按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）； 新增真实可跑测试与回执后，领域范式验门归零。
+- version: 9
+  date: 2026-12-31
+  note: 升级领域范式 pin：retrieval-catalog@0.1.0 → retrieval-catalog@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+- version: 8
+  date: 2026-12-31
+  note: 声明领域范式 pin：pattern=retrieval-catalog@0.1.0（docs/domain-patterns/），进入检索目录型试点； 故事与验收不变，未过门项由 domain-pattern verify 列为
+    gap。
+- version: 7
+  date: 2026-12-29
+  note: 补 links.changes：us-edu-public-catalog-live 挂 education-public-catalog-evidence （2026-12-29 公网匿名真调回执：initialize 200
+    + Mcp-Session-Id、3 只读工具真调、 edu_overview 按许可层分组 2668 条与 fd_edu 库计数对账、Caddy 5 上游与首页真 MCP 调用在册； 故事正文/验收与 draft 状态不变，不标 verified）。
+- version: 6
+  date: 2026-12-28
+  note: 补 links.changes：us-edu-learner-mastery-state 挂 education-learner-mastery-evidence （2026-12-28 真实回执：fd-industry-data@d067ac4
+    的学生 /learn 与 MCP 一轮作答→learn_state / learn_export→重放同状态，合成读数与诚实边界；故事正文与状态保持 draft，不标 verified）。
+- version: 5
+  date: 2026-12-25
+  note: 补 5 条教师套件与学习线故事（teacher-suite-installable / classroom-from-course / learner-mastery-state / course-to-lms / public-catalog-live），锚
+    2026-11-30 已交付的 v5 套件（5 技能 + 3 MCP + 1 智能体）、 edu-classroom 3 工具、edu-learning 7 工具与 38 知识点图谱、edu_assembly IMSCC + LTI 1.3、Moodle
+    测试床， 以及 2026-12-25 实测的 qicai 公开端点 initialize 200 与 edu_overview channel_failure（3.23s）； 全部按 draft 处理（无带日期的用户可见端到端回执）。out_of_scope
+    第二条按「本仓不实现教学工具本体」 改写。不写 links（尚无对应 openspec change）。
+- version: 4
+  date: 2026-12-21
+  note: 补 links.changes：12 条故事（us-edu-*）挂 carry-education-stories，补全蓝图侧登记（此前只有 change 侧单向声称）。纯关系补登，故事正文与验收不变。
+- version: 3
+  date: 2026-12-15
+  note: 补 4 条检索与来源面故事（quickstart 学科检索 / 来源回访 / 正文拒绝负例 / 匿名只读负例），锚 dossier quickstart 与 boundaries 第一条。depthGap 6→2。
+- version: 2
+  date: 2026-12-15
+  note: 深度增补 4 条故事（deepen-education 载体，depthGap 10→6）；lane 交付未提交，coordinator 收编。
+- version: 1
+  date: 2026-12-14
+  note: 首版（tide-blueprint-sweep 卡 1.1）：按 domains.json education 条目（:2268-2510）与 market-catalog.json:57-65 / market-annotations.json:311-314
+    起草 4 条故事、8 个验收场景； 网页编目面有 2026-12-06 首页抓取与 2026-11-30 product 200 回执标 ready， MCP 同记录/商业平台元数据/订阅盯梢无带日期回执标 draft； 三工具名+access=none
+    与单册 edu-catalog+Bearer token 的命名冲突记入头注释、不裁决； 不写 links（白名单只含本文件，接线归规划岗回合）。

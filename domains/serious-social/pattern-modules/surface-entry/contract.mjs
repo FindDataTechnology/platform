@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/surface-entry@0.3.0 module=_contract
+// @generated-by: domain-pattern/surface-entry@0.4.0 module=_contract
 export default {
   "schema": "domain-pattern-contract/v1",
   "domain": "serious-social",
   "pattern": {
     "id": "surface-entry",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "name": "展示入口型"
   },
   "applies_when": [
@@ -62,6 +62,38 @@ export default {
       {
         "capability": "ability-i18n",
         "purpose": "入口页文案走平台多语言机制"
+      },
+      {
+        "capability": "domain-pattern-engine",
+        "purpose": "领域范式校验、pin 升级/迁移、模块契约物化与验收门评估统一走构造器，不另造第二套范式解释器"
+      },
+      {
+        "capability": "orchestration-mode",
+        "purpose": "长程任务按可版本化 Mode 契约编排，模式选择/校验/快照统一从注册表读取"
+      },
+      {
+        "capability": "sprint-packetization",
+        "purpose": "按蓝图/领域/模块边界切出互不重叠的工作包并在 18 槽并发池内调度"
+      },
+      {
+        "capability": "acp-dispatch-policy",
+        "purpose": "按 change 体量与现场信号选择 single/small-batch/goal-session 派发机制"
+      },
+      {
+        "capability": "verification-bindings",
+        "purpose": "故事场景到测试/证据的绑定与分片审计统一由验证清单内核仲裁"
+      },
+      {
+        "capability": "work-narrative",
+        "purpose": "Goal Loop/change/work/fleet 同源投影成人类看板与智能体上下文包，长程任务跨会话不丢上下文"
+      },
+      {
+        "capability": "goal-gap-scan",
+        "purpose": "从蓝图故事、OpenSpec change 与巡检缺口确定性扫描出目标轮次候选"
+      },
+      {
+        "capability": "goal-loop",
+        "purpose": "长程目标轮次、决策与执行适配复用平台 Goal Loop 账本与状态机"
       }
     ],
     "conditional": [
@@ -89,6 +121,22 @@ export default {
     {
       "id": "platform-bindings",
       "gate": "领域模块必须绑定并复用范式声明的平台公共能力，且绑定证据有效"
+    },
+    {
+      "id": "orchestration-mode-ready",
+      "gate": "长程编排模式快照可解析且绑定了 Tide/Acp/Verify 平台能力"
+    },
+    {
+      "id": "orchestration-story-ready",
+      "gate": "领域蓝图有覆盖长程编排/自迭代/证据验收的 ready 故事"
+    },
+    {
+      "id": "verification-bindings",
+      "gate": "领域 ready 故事的场景已登记 verification/bindings 验证绑定"
+    },
+    {
+      "id": "solution-iteration",
+      "gate": "领域 solution-design 实例与确定性巡检闭环健康"
     }
   ],
   "patrol": [
@@ -96,6 +144,16 @@ export default {
     "文案口径漂移检查"
   ],
   "migrations": [
+    {
+      "from": "0.3.0",
+      "to": "0.4.0",
+      "steps": [
+        "升级蓝图 pin 到 surface-entry@0.4.0",
+        "运行 apply --upgrade --scaffold --write 物化编排模块契约与骨架",
+        "为编排模块登记平台能力绑定证据与 verification/bindings 场景绑定",
+        "运行 node scripts/domain-orchestration.mjs verify --all 与 check:domain-patterns --strict 复核"
+      ]
+    },
     {
       "to": "retrieval-catalog / analysis-workbench / execution-tooling",
       "rule": "领域升级为完整形态时按目标范式重新 plan/apply/verify，入口页并入目标范式页面树"

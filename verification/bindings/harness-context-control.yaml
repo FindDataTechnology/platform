@@ -1,0 +1,33 @@
+schema: tide-verification-bindings/1
+domain: harness-context-control
+bindings:
+- id: bind-harness-context-control-orch-1
+  blueprint: product-blueprints/harness-context-control.yaml
+  story: us-harness-context-control-orchestration-loop
+  scenario: acc-harness-context-control-orch-1
+  title: harness-context-control 领域的长程编排与自迭代闭环
+  evidenceMode: mock
+  note: harness-context-control 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs
+- id: bind-harness-context-control-orch-2
+  blueprint: product-blueprints/harness-context-control.yaml
+  story: us-harness-context-control-acp-packet-parallel
+  scenario: acc-harness-context-control-pkt-1
+  title: harness-context-control 的 18 槽工作包切分与 ACP 并行派发
+  evidenceMode: mock
+  note: harness-context-control 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs
+- id: bind-harness-context-control-orch-3
+  blueprint: product-blueprints/harness-context-control.yaml
+  story: us-harness-context-control-evidence-self-iteration
+  scenario: acc-harness-context-control-iter-1
+  title: harness-context-control 场景级验证绑定与自迭代收敛
+  evidenceMode: mock
+  note: harness-context-control 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs

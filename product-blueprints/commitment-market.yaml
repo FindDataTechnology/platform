@@ -1,163 +1,222 @@
-# 产品蓝图 —— 承诺市场本体（commitment-market · 可裁承诺的交易基础设施）
-#
-# 与 career.yaml 的分工（两者同用 commitment-market 领域，不重复）：
-#   career.yaml    = 用户层产品：求职者/招聘方的两通道玩法（兼容层 + 自建层入口、投递/跟进/简历）
-#   本文件          = 市场本体：承诺、竞价、在险额与裁决的市场规则（不含求职者工具）
-# 领域档案见 web/public/domains.json#commitment-market；登记账能力见 fd-commitment-registry。
 schema: product-blueprint/v1
-version: 6
-updated: 2026-12-31
-pattern: transaction-fulfillment@0.3.0
-vision: >-
-  承诺市场是「可裁承诺」的交易基础设施：需求方把岗位立成承诺（交付/拒收、判据及版本、期限、在险额），
-  供给方带可复跑证据竞契，非执行者按冻结判据裁决；竞价有证据门槛、组合有风险预算、裁决有异议通道，
-  每一环都留下可复核的凭证，而不是口头自述和一次终局。
-
-problem: >-
-  承诺市场把招聘从「不可复核的判断」变成「可复跑的凭证」，但市场层还缺三块：
-  竞价没有证据门槛（简历自述可以冒充证据，需求方无法按同一判据横向比较）；
-  需求方没有组合层面的在险额预算（同时立多份承诺时，叠加的赔付风险不可见）；
-  裁决没有异议通道（一次裁决即终局，错误结论无法纠正）。
-  缺了这三块，凭证只能证明「有人这么判过」，撑不起真实交易。
-
+version: 9
+updated: '2026-12-31'
+pattern: transaction-fulfillment@0.4.0
+vision: 承诺市场是「可裁承诺」的交易基础设施：需求方把岗位立成承诺（交付/拒收、判据及版本、期限、在险额）， 供给方带可复跑证据竞契，非执行者按冻结判据裁决；竞价有证据门槛、组合有风险预算、裁决有异议通道， 每一环都留下可复核的凭证，而不是口头自述和一次终局。
+problem: 承诺市场把招聘从「不可复核的判断」变成「可复跑的凭证」，但市场层还缺三块： 竞价没有证据门槛（简历自述可以冒充证据，需求方无法按同一判据横向比较）； 需求方没有组合层面的在险额预算（同时立多份承诺时，叠加的赔付风险不可见）；
+  裁决没有异议通道（一次裁决即终局，错误结论无法纠正）。 缺了这三块，凭证只能证明「有人这么判过」，撑不起真实交易。
 outcomes:
-  - id: O1
-    text: 承诺四件齐备（交付/拒收、判据及版本、期限、在险额），裁决由非执行者按冻结判据给出三态（pass/fail/undecidable），判据升版或到期即标陈旧
-  - id: O2
-    text: 竞价有证据门槛：竞价书与承诺 id、判据版本绑定，每条判据至少一条可复跑证据；引用陈旧裁决的证据不被计入
-  - id: O3
-    text: 需求方的承诺组合有在险额预算与期限视图，超预算发布必须显式追加授权并留痕；未裁决承诺不得抵扣预算
-  - id: O4
-    text: 对裁决的异议走二次裁决（未参与首次裁决的裁决者、同一冻结判据），结论不一致时进入三人合议，最终结论与分歧全部留痕
-
+- id: O1
+  text: 承诺四件齐备（交付/拒收、判据及版本、期限、在险额），裁决由非执行者按冻结判据给出三态（pass/fail/undecidable），判据升版或到期即标陈旧
+- id: O2
+  text: 竞价有证据门槛：竞价书与承诺 id、判据版本绑定，每条判据至少一条可复跑证据；引用陈旧裁决的证据不被计入
+- id: O3
+  text: 需求方的承诺组合有在险额预算与期限视图，超预算发布必须显式追加授权并留痕；未裁决承诺不得抵扣预算
+- id: O4
+  text: 对裁决的异议走二次裁决（未参与首次裁决的裁决者、同一冻结判据），结论不一致时进入三人合议，最终结论与分歧全部留痕
 roles:
-  - id: r-cm-buyer
-    name: 需求方（立契人：招聘方/发包方）
-    wants: 把岗位立成可裁承诺，在组合层面看清在险额与期限，按同一判据比较竞价并拍板
-  - id: r-cm-supplier
-    name: 供给方（竞契人：个人或团队）
-    wants: 用可复跑的证据竞一份承诺，让能力被按判据衡量，而不是被简历关键词筛掉
-  - id: r-cm-arbiter
-    name: 裁决者（非执行者）
-    wants: 按冻结判据裁决与复跑，遇到异议时由另一位裁决者复核，结论可追溯、可纠正
-
+- id: r-cm-buyer
+  name: 需求方（立契人：招聘方/发包方）
+  wants: 把岗位立成可裁承诺，在组合层面看清在险额与期限，按同一判据比较竞价并拍板
+- id: r-cm-supplier
+  name: 供给方（竞契人：个人或团队）
+  wants: 用可复跑的证据竞一份承诺，让能力被按判据衡量，而不是被简历关键词筛掉
+- id: r-cm-arbiter
+  name: 裁决者（非执行者）
+  wants: 按冻结判据裁决与复跑，遇到异议时由另一位裁决者复核，结论可追溯、可纠正
 out_of_scope:
-  - 不做岗位列表站、简历解析/匹配或 ATS 一体机——求职者工具（投递/跟进/简历）归 career.yaml 的用户层产品
-  - 不代赔、不做无限责任、不保证录用；在险额只做风险可见与凭证约束，不等于平台兜底
-  - 不替需求方定判据或在险额，不替供给方编造证据；拍板与举证都必须由人作答
-  - 试作必须写清范围、付费与同意三件套，缺一不开工
-
+- 不做岗位列表站、简历解析/匹配或 ATS 一体机——求职者工具（投递/跟进/简历）归 career.yaml 的用户层产品
+- 不代赔、不做无限责任、不保证录用；在险额只做风险可见与凭证约束，不等于平台兜底
+- 不替需求方定判据或在险额，不替供给方编造证据；拍板与举证都必须由人作答
+- 试作必须写清范围、付费与同意三件套，缺一不开工
 uses:
   domains:
-    - commitment-market
-
+  - commitment-market
 history:
-  - version: 6
-    date: 2026-12-31
-    note: >-
-      升级领域范式 pin：transaction-fulfillment@0.2.0 → transaction-fulfillment@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
-  - version: 5
-    date: 2026-12-31
-    note: >-
-      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
-      新增真实可跑测试与回执后，领域范式验门归零。
-  - version: 4
-    date: 2026-12-31
-    note: >-
-      升级领域范式 pin：transaction-fulfillment@0.1.0 → transaction-fulfillment@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
-  - version: 3
-    date: 2026-12-31
-    note: >-
-      声明领域范式 pin：pattern=transaction-fulfillment@0.1.0（docs/domain-patterns/），按对照表首版归类；故事与验收不变。
-  - version: 2
-    date: '2026-12-17'
-    note: 三条 ready 故事挂 commitment-market-story-evidence（双侧登记）；6 条场景判据（fd-commitment-registry 在册语义）全部通过。
-  - version: 1
-    date: 2026-12-15
-    note: "首版：按 deepen-commitment-market 立案补 3 条市场本体故事（竞价证据门槛、组合在险额预算、裁决异议升级），与 career.yaml 的用户层产品分工。"
-
+- version: 9
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 commitment-market 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 8
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 commitment-market 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/commitment-market.yaml 配对）。
+- version: 7
+  date: 2026-12-31
+  note: 迁移领域范式 pin：transaction-fulfillment@0.3.0 → transaction-fulfillment@0.4.0（docs/domain-patterns/），apply --migrate 自动改
+    pin；故事与验收不变。
+- version: 6
+  date: 2026-12-31
+  note: 升级领域范式 pin：transaction-fulfillment@0.2.0 → transaction-fulfillment@0.3.0（docs/domain-patterns/），apply --upgrade 自动改
+    pin；故事与验收不变。
+- version: 5
+  date: 2026-12-31
+  note: 按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）； 新增真实可跑测试与回执后，领域范式验门归零。
+- version: 4
+  date: 2026-12-31
+  note: 升级领域范式 pin：transaction-fulfillment@0.1.0 → transaction-fulfillment@0.2.0（docs/domain-patterns/），apply --upgrade 自动改
+    pin；故事与验收不变。
+- version: 3
+  date: 2026-12-31
+  note: 声明领域范式 pin：pattern=transaction-fulfillment@0.1.0（docs/domain-patterns/），按对照表首版归类；故事与验收不变。
+- version: 2
+  date: '2026-12-17'
+  note: 三条 ready 故事挂 commitment-market-story-evidence（双侧登记）；6 条场景判据（fd-commitment-registry 在册语义）全部通过。
+- version: 1
+  date: 2026-12-15
+  note: 首版：按 deepen-commitment-market 立案补 3 条市场本体故事（竞价证据门槛、组合在险额预算、裁决异议升级），与 career.yaml 的用户层产品分工。
 user_stories:
-  - id: us-cm-supplier-bid-evidence
-    title: 供给方带可复跑证据竞承诺
-    as_a: 供给方（个人或团队）
-    i_want: 针对一份市场中的承诺提交竞价书，把每条判据的应对证据（可复跑命令/交付样例/历史裁决 id）逐条挂上
-    so_that: 需求方按同一份判据横向比较竞价，而不是比谁的自述更好听
-    status: ready
-    roles: [r-cm-supplier]
-    domains: [commitment-market]
-    acceptance:
-      - id: acc-cm-bid-1
-        given: 一份处于竞价期的承诺，判据版本为 v1，期限与在险额已冻结
-        when: 供给方提交竞价书
-        then: 竞价书必须逐条引用承诺 id、判据版本与每条判据至少一条可复跑证据（命令/路径/裁决 id）；缺任一项被拒并点名缺失项
-      - id: acc-cm-bid-2
-        given: 竞价书引用的历史裁决已标 stale
-        when: 提交竞价书
-        then: 该证据条目标「需重新举证」且不计入证据覆盖；不以自述替代，不静默降级
-
-    links:
-      changes:
-        - commitment-market-story-evidence
-  - id: us-cm-buyer-risk-budget
-    title: 需求方为承诺组合设风险预算
-    as_a: 需求方（同时立多份承诺的招聘方/发包方）
-    i_want: 发布新承诺前看到全部在途承诺的在险额合计、期限分布与预算占用，超预算时强制我显式追加授权
-    so_that: 我不会在多个承诺上叠加出看不见的赔付风险
-    status: ready
-    roles: [r-cm-buyer]
-    domains: [commitment-market]
-    acceptance:
-      - id: acc-cm-budget-1
-        given: 需求方已有两份在途承诺，在险额合计占预算 80%
-        when: 立第三份承诺并发布
-        then: 发布前展示组合总在险额与期限分布；若超预算则阻断发布，要求显式追加授权并留痕
-      - id: acc-cm-budget-2
-        given: 某份承诺到期仍未裁决
-        when: 查看组合视图
-        then: 该承诺标「悬置」并继续计入在险额；未裁决承诺不得用于抵扣预算
-
-    links:
-      changes:
-        - commitment-market-story-evidence
-  - id: us-cm-arbiter-dispute-escalation
-    title: 裁决异议走二次裁决与合议
-    as_a: 承诺双方（需求方或供给方）
-    i_want: 对裁决有异议时申请二次裁决，由未参与首次裁决的另一位裁决者按同一冻结判据复跑；两次结论不一致时进入三人合议
-    so_that: 一次错误裁决可以被纠正，且纠正过程本身可复核
-    status: ready
-    roles: [r-cm-buyer, r-cm-supplier, r-cm-arbiter]
-    domains: [commitment-market]
-    acceptance:
-      - id: acc-cm-dispute-1
-        given: 一份已出的裁决（pass/fail/undecidable）仍在异议期内
-        when: 需求方或供给方提交异议并附反证
-        then: 生成二次裁决工单并指派未参与首次裁决的裁决者；判据版本保持冻结不变，反证随工单入账
-      - id: acc-cm-dispute-2
-        given: 二次裁决与首次结论不一致
-        when: 触发合议
-        then: 进入三人合议并输出最终结论、分歧记录与两次裁决的链接；最终结论标裁决者集合与日期
-
-    links:
-      changes:
-        - commitment-market-story-evidence
-  - id: us-cm-lifecycle
-    title: 承诺状态机、幂等提交、账本对账与退款撤销售后可复跑
-    as_a: 承诺双方 / 裁决者
-    i_want: 承诺从 open→awarded→fulfilled 只走状态机，重复提交幂等，账本可逐笔对账，退款与撤销走可追溯售后路径
-    so_that: 重复竞价或回调不会重复扣减在险额，争议退款与撤销不产生重复出账
-    status: ready
-    roles: [r-cm-buyer, r-cm-supplier, r-cm-arbiter]
-    domains: [commitment-market]
-    acceptance:
-      - id: acc-cm-lc-1
-        given: 承诺初始 open，合法迁移 open→awarded→fulfilled
-        when: 依序推进状态，并尝试 fulfilled→open 的非法迁移
-        then: 合法迁移成功；非法迁移以 ILLEGAL_TRANSITION 具名拒绝且不改状态、不写账本
-      - id: acc-cm-lc-2
-        given: 同一幂等键重复提交承诺
-        when: 调用 create 两次（同幂等键同参数）
-        then: 第二次返回 replayed=true 且复用同一承诺 id，只记一笔 charge；同键不同参以 IDEMPOTENCY_CONFLICT 拒绝
-      - id: acc-cm-lc-3
-        given: 已授标/已履约/争议中的承诺发起退款或撤销售后，以及账本核对
-        when: 调用 afterSales/cancel 两次（同幂等键），并运行 reconcileLedger
-        then: 退款落 refunded、撤销落 cancelled，各只记一条 reversal；重复请求不重复冲销；对账 ok=true（篡改/漏记/孤立分录进 differences）
+- id: us-cm-supplier-bid-evidence
+  title: 供给方带可复跑证据竞承诺
+  as_a: 供给方（个人或团队）
+  i_want: 针对一份市场中的承诺提交竞价书，把每条判据的应对证据（可复跑命令/交付样例/历史裁决 id）逐条挂上
+  so_that: 需求方按同一份判据横向比较竞价，而不是比谁的自述更好听
+  status: ready
+  roles:
+  - r-cm-supplier
+  domains:
+  - commitment-market
+  acceptance:
+  - id: acc-cm-bid-1
+    given: 一份处于竞价期的承诺，判据版本为 v1，期限与在险额已冻结
+    when: 供给方提交竞价书
+    then: 竞价书必须逐条引用承诺 id、判据版本与每条判据至少一条可复跑证据（命令/路径/裁决 id）；缺任一项被拒并点名缺失项
+  - id: acc-cm-bid-2
+    given: 竞价书引用的历史裁决已标 stale
+    when: 提交竞价书
+    then: 该证据条目标「需重新举证」且不计入证据覆盖；不以自述替代，不静默降级
+  links:
+    changes:
+    - commitment-market-story-evidence
+- id: us-cm-buyer-risk-budget
+  title: 需求方为承诺组合设风险预算
+  as_a: 需求方（同时立多份承诺的招聘方/发包方）
+  i_want: 发布新承诺前看到全部在途承诺的在险额合计、期限分布与预算占用，超预算时强制我显式追加授权
+  so_that: 我不会在多个承诺上叠加出看不见的赔付风险
+  status: ready
+  roles:
+  - r-cm-buyer
+  domains:
+  - commitment-market
+  acceptance:
+  - id: acc-cm-budget-1
+    given: 需求方已有两份在途承诺，在险额合计占预算 80%
+    when: 立第三份承诺并发布
+    then: 发布前展示组合总在险额与期限分布；若超预算则阻断发布，要求显式追加授权并留痕
+  - id: acc-cm-budget-2
+    given: 某份承诺到期仍未裁决
+    when: 查看组合视图
+    then: 该承诺标「悬置」并继续计入在险额；未裁决承诺不得用于抵扣预算
+  links:
+    changes:
+    - commitment-market-story-evidence
+- id: us-cm-arbiter-dispute-escalation
+  title: 裁决异议走二次裁决与合议
+  as_a: 承诺双方（需求方或供给方）
+  i_want: 对裁决有异议时申请二次裁决，由未参与首次裁决的另一位裁决者按同一冻结判据复跑；两次结论不一致时进入三人合议
+  so_that: 一次错误裁决可以被纠正，且纠正过程本身可复核
+  status: ready
+  roles:
+  - r-cm-buyer
+  - r-cm-supplier
+  - r-cm-arbiter
+  domains:
+  - commitment-market
+  acceptance:
+  - id: acc-cm-dispute-1
+    given: 一份已出的裁决（pass/fail/undecidable）仍在异议期内
+    when: 需求方或供给方提交异议并附反证
+    then: 生成二次裁决工单并指派未参与首次裁决的裁决者；判据版本保持冻结不变，反证随工单入账
+  - id: acc-cm-dispute-2
+    given: 二次裁决与首次结论不一致
+    when: 触发合议
+    then: 进入三人合议并输出最终结论、分歧记录与两次裁决的链接；最终结论标裁决者集合与日期
+  links:
+    changes:
+    - commitment-market-story-evidence
+- id: us-cm-lifecycle
+  title: 承诺状态机、幂等提交、账本对账与退款撤销售后可复跑
+  as_a: 承诺双方 / 裁决者
+  i_want: 承诺从 open→awarded→fulfilled 只走状态机，重复提交幂等，账本可逐笔对账，退款与撤销走可追溯售后路径
+  so_that: 重复竞价或回调不会重复扣减在险额，争议退款与撤销不产生重复出账
+  status: ready
+  roles:
+  - r-cm-buyer
+  - r-cm-supplier
+  - r-cm-arbiter
+  domains:
+  - commitment-market
+  acceptance:
+  - id: acc-cm-lc-1
+    given: 承诺初始 open，合法迁移 open→awarded→fulfilled
+    when: 依序推进状态，并尝试 fulfilled→open 的非法迁移
+    then: 合法迁移成功；非法迁移以 ILLEGAL_TRANSITION 具名拒绝且不改状态、不写账本
+  - id: acc-cm-lc-2
+    given: 同一幂等键重复提交承诺
+    when: 调用 create 两次（同幂等键同参数）
+    then: 第二次返回 replayed=true 且复用同一承诺 id，只记一笔 charge；同键不同参以 IDEMPOTENCY_CONFLICT 拒绝
+  - id: acc-cm-lc-3
+    given: 已授标/已履约/争议中的承诺发起退款或撤销售后，以及账本核对
+    when: 调用 afterSales/cancel 两次（同幂等键），并运行 reconcileLedger
+    then: 退款落 refunded、撤销落 cancelled，各只记一条 reversal；重复请求不重复冲销；对账 ok=true（篡改/漏记/孤立分录进 differences）
+- id: us-commitment-market-orchestration-loop
+  title: commitment-market 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 commitment-market 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: commitment-market 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-cm-buyer
+  domains: []
+  acceptance:
+  - id: acc-commitment-market-orch-1
+    given: commitment-market 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-commitment-market-orch-2
+    given: commitment-market 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-commitment-market
+- id: us-commitment-market-acp-packet-parallel
+  title: commitment-market 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 commitment-market 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: commitment-market 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-cm-buyer
+  domains: []
+  acceptance:
+  - id: acc-commitment-market-pkt-1
+    given: commitment-market 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-commitment-market-pkt-2
+    given: commitment-market 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-commitment-market
+- id: us-commitment-market-evidence-self-iteration
+  title: commitment-market 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 commitment-market 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: commitment-market 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-cm-buyer
+  domains: []
+  acceptance:
+  - id: acc-commitment-market-iter-1
+    given: commitment-market 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-commitment-market-iter-2
+    given: commitment-market 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-commitment-market

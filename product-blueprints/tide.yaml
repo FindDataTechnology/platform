@@ -1,8 +1,9 @@
 schema: product-blueprint/v1
-version: 70
-updated: 2026-12-31
+version: 71
+updated: '2026-12-31'
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
-problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
+problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖
+  tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
 outcomes:
 - id: O1
   text: 一条命令把 change 清单开成波次，卡带白名单与判据，波次状态随时可读
@@ -73,7 +74,8 @@ user_stories:
   - id: A2
     given: 一次 tide dispatch --changes a,b --repo <repo> --cwd <cwd> 已返回
     when: 运行 tide status --json 与 tide list --wave <新波次id> --json
-    then: 新波次的 changes 含请求集 {a,b} 且不出现未请求的 change；每张卡 status 属于 queued/offered/leased/running/ready/done/blocked/failed/cancelled（lib/wave-ledger.js::TASK_STATES 的九态）；running 计数与 list 中 running 卡数一致
+    then: 新波次的 changes 含请求集 {a,b} 且不出现未请求的 change；每张卡 status 属于 queued/offered/leased/running/ready/done/blocked/failed/cancelled（lib/wave-ledger.js::TASK_STATES
+      的九态）；running 计数与 list 中 running 卡数一致
 - id: us-tide-implement-gate-not-ticks
   title: 实施在隔离树里干，完成由 gate 判而不是勾选
   as_a: 实施岗
@@ -95,8 +97,8 @@ user_stories:
   - id: A2
     given: 该卡已被 worker 宣告完成
     when: 运行 node scripts/tide-regate.mjs <taskId> --dry-run --json
-    then: gate.checks 覆盖 ci/acceptance/file-whitelist/openspec 四项，verdict 属于 pass/block/unknown/env_gated_pending；任一 check 为 unknown 时 verdict 不为 pass；exit code 0=pass、1=block、2=unknown/env_gated_pending（用法错误亦为
-      2）、3=运行时异常（scripts/tide-regate.mjs:269/:274）
+    then: gate.checks 覆盖 ci/acceptance/file-whitelist/openspec 四项，verdict 属于 pass/block/unknown/env_gated_pending；任一 check
+      为 unknown 时 verdict 不为 pass；exit code 0=pass、1=block、2=unknown/env_gated_pending（用法错误亦为 2）、3=运行时异常（scripts/tide-regate.mjs:269/:274）
 - id: us-tide-verify-evidence-not-verdict
   title: 验证岗产证据，verdict 由确定性 gate 给
   as_a: 验证岗
@@ -120,16 +122,18 @@ user_stories:
   - id: A1
     given: 一张已 settle 的实施卡
     when: 运行 node scripts/tide-regate.mjs <taskId> --role verifier --dry-run --json
-    then: 输出 dryRun=true 且 settled=null，gate.checks 列出 ci/acceptance/file-whitelist/openspec 四项及各自 status/reason，gate.verdict 为 pass/block/unknown/env_gated_pending；dry-run 不写 note、不写 task.gate 事件
+    then: 输出 dryRun=true 且 settled=null，gate.checks 列出 ci/acceptance/file-whitelist/openspec 四项及各自 status/reason，gate.verdict
+      为 pass/block/unknown/env_gated_pending；dry-run 不写 note、不写 task.gate 事件
   - id: A2
     given: 同一张卡，去掉 --dry-run
     when: 运行 node scripts/tide-regate.mjs <taskId> --role verifier
-    then: 'openspec/changes/<changeId>/notes/ 下新增 verify-<时间戳>.md，正文含 verdict、byRole: verifier、逐项 checks 与 reproduce 命令行；task_events 新增一条 kind=task.gate 且 json_extract(detail,''$.detail.byRole'')=''verifier''
-      的事件（sqlite3 ~/.facet/tide.db 可查）'
+    then: 'openspec/changes/<changeId>/notes/ 下新增 verify-<时间戳>.md，正文含 verdict、byRole: verifier、逐项 checks 与 reproduce 命令行；task_events
+      新增一条 kind=task.gate 且 json_extract(detail,''$.detail.byRole'')=''verifier'' 的事件（sqlite3 ~/.facet/tide.db 可查）'
   - id: A3
     given: 卡的交付 commit 是 gitee/main 历史的祖先，但从未成为任何已切快照的基线（快照 message 不提及它）
     when: gate 判该卡的 ci 检查（tide-regate 或 reader 批量重判）
-    then: 判据 MUST 能用本地 git ancestry 回答「该 commit ⊆ 某个已绿快照的基线」，是则按该快照的 CI 结果给 verdict 并标注 resolvedVia=ancestry；本地历史的 commit 不得因「快照 message 未提及」永远判 unknown（2026-12-14 实测：67 张卡同一轮因该缺口全判 unknown）
+    then: 判据 MUST 能用本地 git ancestry 回答「该 commit ⊆ 某个已绿快照的基线」，是则按该快照的 CI 结果给 verdict 并标注 resolvedVia=ancestry；本地历史的 commit
+      不得因「快照 message 未提及」永远判 unknown（2026-12-14 实测：67 张卡同一轮因该缺口全判 unknown）
   - id: A4
     given: 一张卡的 gate 最新判词是 env_gated_pending，且此后某个非尾巴段（ci/acceptance/openspec）本可推进
     when: 定时读者（tide-ci-reader）在快照转绿后批量重判 ready 卡
@@ -373,8 +377,10 @@ user_stories:
 - id: us-tide-flow-weight-tiers
   title: 流程重量分档——小改走快捷卡，模式变更才走全流程
   as_a: 产品拥有者
-  i_want: change 的流程重量按风险面分档：小改（可逆 ∧ ≤3 文件 ∧ 非模式变更）走 quick 卡（implement + gate 一判即 settle，无 review/verify/merge 三段），大改（调度/吞吐/可靠性/判据行为）走全流程；分档判据机器可读（proposal 头部 tier 声明 + 白名单/文件数/模式面校验），quick 卡照旧落台账留审计
-  so_that: 修 typo、调判据锚点、改配置值这类改动不再占用 4 次 lane 派发与数小时等待（实测 12-15：直接提交的 3 个修复若走全流程各需 2-4h）；同时 quick 路径仍保留薄闸——今晚 facet-core.yaml 手改插错位（无闸）正是轻路径也需要最小验证的实证
+  i_want: change 的流程重量按风险面分档：小改（可逆 ∧ ≤3 文件 ∧ 非模式变更）走 quick 卡（implement + gate 一判即 settle，无 review/verify/merge 三段），大改（调度/吞吐/可靠性/判据行为）走全流程；分档判据机器可读（proposal
+    头部 tier 声明 + 白名单/文件数/模式面校验），quick 卡照旧落台账留审计
+  so_that: 修 typo、调判据锚点、改配置值这类改动不再占用 4 次 lane 派发与数小时等待（实测 12-15：直接提交的 3 个修复若走全流程各需 2-4h）；同时 quick 路径仍保留薄闸——今晚 facet-core.yaml
+    手改插错位（无闸）正是轻路径也需要最小验证的实证
   status: ready
   lifecycle: superseded
   superseded_by: us-tide-flow-templates
@@ -450,7 +456,8 @@ user_stories:
   title: lane 交付自动落在 main 上——合并不再是交付成为事实的前提
   as_a: 操作者
   i_want: collector 落成交付提交后立即自动前滚到 main（或等价地让 gate.ci 在 lane 交付提交上求值），使 gate/admit/merge 不再互锁成环；landing 失败时有具名状态与下一轮重试，不静默
-  so_that: 单卡从 settle 到 done 的中位等待不再被「等人手动 cherry-pick」主导（实测 2026-12-15：settle→done 中位 45min、p90 172min；当晚 11 个交付全部困在 lane 分支，手动收编 6 个只需 5 分钟——流水线本身没有这一步）
+  so_that: 单卡从 settle 到 done 的中位等待不再被「等人手动 cherry-pick」主导（实测 2026-12-15：settle→done 中位 45min、p90 172min；当晚 11 个交付全部困在 lane
+    分支，手动收编 6 个只需 5 分钟——流水线本身没有这一步）
   status: ready
   roles:
   - r-operator
@@ -474,7 +481,8 @@ user_stories:
   title: 每个岗位有可量的质量读数——返工/空转/首轮通过率按岗位算，缺口驱动 persona 迭代
   as_a: 操作者
   i_want: 台账按 role 聚合质量读数（首轮通过率、返工率、空转/超时率、判据假绿次数），drive/board 可见；读数跌破阈值时岗位 persona/skill 的迭代有明确输入（哪个岗位在哪个环节弱）
-  so_that: 岗位能力提升从「我觉得」变成「数据指」——lane 慢在哪一环、哪个岗位该加什么沉淀，有据可依（实测 12-15：implementer 24h 内 incomplete 30/70 ≈43%，reviewer 4/65 ≈6%，差距明确但无人消费）
+  so_that: 岗位能力提升从「我觉得」变成「数据指」——lane 慢在哪一环、哪个岗位该加什么沉淀，有据可依（实测 12-15：implementer 24h 内 incomplete 30/70 ≈43%，reviewer 4/65
+    ≈6%，差距明确但无人消费）
   status: ready
   roles:
   - r-operator
@@ -518,7 +526,8 @@ user_stories:
 - id: us-tide-cards-carry-prior-knowledge
   title: 卡带着先验知识出发——前置上下文从 facts/ 记忆库与文档库检索注入
   as_a: 实施岗
-  i_want: 领取卡时 prompt 里自动带上从工作区事实树（facts/）与文档库（docs/、各包 README/CONTEXT.md、runbooks）检索到的相关先验——同 change 家族的历史教训、涉及模块的约束与 runbook、本仓的判据纪律，而不是只从 proposal 的几十行冷启动
+  i_want: 领取卡时 prompt 里自动带上从工作区事实树（facts/）与文档库（docs/、各包 README/CONTEXT.md、runbooks）检索到的相关先验——同 change 家族的历史教训、涉及模块的约束与 runbook、本仓的判据纪律，而不是只从
+    proposal 的几十行冷启动
   so_that: lane 不再重新踩已知的坑（实测 12-15：判据/环境的同类教训当晚重犯 7 次，每次都是不同 lane 从零发现）；岗位=模型+先验知识，先验从权威事实树来而不是凭模型记忆
   status: ready
   roles:
@@ -606,7 +615,8 @@ user_stories:
   - id: A1
     given: 一张带 browser-steps 判据的卡（goto/assertText/screenshot 三步）
     when: 用本地 steel 跑验收
-    then: FACET_EVIDENCE_DIR 下出现 <owner>/<runId>/step-N.png（>100KB），task.gate checks[].evidence 指向同一路径，且 GET /api/tide/evidence?path=<rel> 返回 200 与该字节数
+    then: FACET_EVIDENCE_DIR 下出现 <owner>/<runId>/step-N.png（>100KB），task.gate checks[].evidence 指向同一路径，且 GET /api/tide/evidence?path=<rel>
+      返回 200 与该字节数
   - id: A2
     given: 同一张卡的云端浏览器通道
     when: 通过 broker /api/browser/run 跑一次
@@ -825,7 +835,8 @@ user_stories:
 - id: us-tide-card-lifecycle-intervention
   title: 卡的生命周期可人工干预——取消留审计、复活原位、追问续会话、落点可对账
   as_a: 操作者
-  i_want: 对任意卡 tide cancel（写明理由入台账）/ tide requeue（原位复活并清残留 claim）/ tide ask（对跑过的 worker 续问一句）/ tide reconcile（台账与仓库落点对账：archived→done，elsewhere/superseded/orphaned 逐条列出）
+  i_want: 对任意卡 tide cancel（写明理由入台账）/ tide requeue（原位复活并清残留 claim）/ tide ask（对跑过的 worker 续问一句）/ tide reconcile（台账与仓库落点对账：archived→done，elsewhere/superseded/orphaned
+    逐条列出）
   so_that: 卡不是只能等流水线自己走——出问题时人有确定的四个动词，每个动作都有台账痕迹且不伪造结论
   status: ready
   roles:
@@ -985,7 +996,6 @@ user_stories:
     given: harness.json 的 priority 改成任意顺序（含第三家 harness）
     when: 派发/换人/忙时偏置/批缺省/各级缺省解析 harness
     then: 全部跟随 priority 阶梯派生——主力=首位、换人=下一位、到头=null；代码零改动即可换主力；派发路径里无 harness 名字面量
-
 - id: us-tide-dispatch-resilience
   title: 派发是制度——每种失败都有具名退路，lane 不因单点失败空转
   as_a: 操作者
@@ -1085,7 +1095,8 @@ user_stories:
 - id: us-tide-intra-change-parallel
   title: 同一个 change 的多张卡能并行占多槽——白名单不相交才放行，done 即小步合入 drive 分支
   as_a: 操作者
-  i_want: 同一 change 中文件白名单不相交、needs 已满足的卡能被多个槽同时领取（上限取 tide-policy 的 batch.maxConcurrentCardsPerChange，默认 3），白名单相交的卡按 conflictPolicy=serialize 自动串行；每张卡 done 就把交付小步 rebase 合入 drive/<change>，不必等整 change 的卡全跑完才第一次合
+  i_want: 同一 change 中文件白名单不相交、needs 已满足的卡能被多个槽同时领取（上限取 tide-policy 的 batch.maxConcurrentCardsPerChange，默认 3），白名单相交的卡按 conflictPolicy=serialize
+    自动串行；每张卡 done 就把交付小步 rebase 合入 drive/<change>，不必等整 change 的卡全跑完才第一次合
   so_that: 18 个槽不再被 18 个不同 change 各占一张卡（基线同 change 并发 1.00、并行占比 0.1%）；一个 change 的等待从「卡数 × 单卡时长」压到接近关键路径（change 事务化 P2）
   status: ready
   roles:
@@ -1099,7 +1110,8 @@ user_stories:
   - id: A1
     given: 同一 change 的两张卡 needs 已满足且 file whitelist 不相交，空槽充足
     when: 泵派发并领取卡
-    then: 两卡被不同槽并行领取（intra_change_concurrency > 1，基线 1.00；intra_change_parallel_share > 0，基线 0.1%）；同 change 并发达到 batch.maxConcurrentCardsPerChange（默认 3）后不再领新卡
+    then: 两卡被不同槽并行领取（intra_change_concurrency > 1，基线 1.00；intra_change_parallel_share > 0，基线 0.1%）；同 change 并发达到 batch.maxConcurrentCardsPerChange（默认
+      3）后不再领新卡
   - id: A2
     given: 同一 change 的两张卡 file whitelist 相交，batch.conflictPolicy=serialize
     when: 泵尝试派发第二张卡
@@ -1111,8 +1123,10 @@ user_stories:
 - id: us-tide-merge-queue-preview-ci
   title: 合并队列 + 合并预览 CI——每批 rebase 预览判绿才原子落 main，红只退这一批
   as_a: 操作者
-  i_want: change 通过全部卡与 review/verify 后由合并队列把交付 rebase 到 main 生成 per-change 预览快照、只跑该批 CI 与契约 gate，绿了原子合入 main（带 changeId），红或超时只退该批并具名标 blocked，不冻结别的批；ci-reader 只把 main 红报为事故并自动立 fix-ci
-  so_that: CI 连带冻结归零（基线 ci_collateral_wait_hours 358.1h 已结束 + 117.4h 在等），落地等待 p90 从 1725.4min 降到 <60min，merge 积压从 462.9h / 47 张压到 0（change 事务化 P3）
+  i_want: change 通过全部卡与 review/verify 后由合并队列把交付 rebase 到 main 生成 per-change 预览快照、只跑该批 CI 与契约 gate，绿了原子合入 main（带 changeId），红或超时只退该批并具名标
+    blocked，不冻结别的批；ci-reader 只把 main 红报为事故并自动立 fix-ci
+  so_that: CI 连带冻结归零（基线 ci_collateral_wait_hours 358.1h 已结束 + 117.4h 在等），落地等待 p90 从 1725.4min 降到 <60min，merge 积压从 462.9h /
+    47 张压到 0（change 事务化 P3）
   status: ready
   roles:
   - r-operator
@@ -1129,15 +1143,18 @@ user_stories:
   - id: A2
     given: main 快照 CI 红且存在等待中的 merge 卡
     when: tide-ci-reader 判词
-    then: 只报 main 事故并按既有规则立 fix-ci-*（fix-forward），不把红传播成其它 change 的 merge 卡 skip_ci_pending 等待（ci_collateral_wait_hours → 0，基线 358.1h + 117.4h）
+    then: 只报 main 事故并按既有规则立 fix-ci-*（fix-forward），不把红传播成其它 change 的 merge 卡 skip_ci_pending 等待（ci_collateral_wait_hours →
+      0，基线 358.1h + 117.4h）
   - id: A3
     given: tide-policy 的 mergeQueue 配置（trainBatchSize=3、previewTimeoutMin=30、pinGreenBaseline=true、maxAttemptsBeforeBlocked=2）
     when: 合并队列排队、选基线与超时重试
-    then: 基线取最近绿快照；单批预览超时按 maxAttemptsBeforeBlocked 重试后标 blocked；准出落地等待 p90 < 60min（基线 1725.4min）、merge_backlog_hours → 0（基线 462.9h / 47 张）
+    then: 基线取最近绿快照；单批预览超时按 maxAttemptsBeforeBlocked 重试后标 blocked；准出落地等待 p90 < 60min（基线 1725.4min）、merge_backlog_hours → 0（基线
+      462.9h / 47 张）
 - id: us-tide-change-db-first
   title: change 状态数据库优先——PG 是唯一真源，openspec 文件只是渲染产物
   as_a: 操作者
-  i_want: change 的存在、阶段与契约以 PG changes 表为准，openspec/changes/<id>/ 下的 proposal/tasks/tasks.yaml 由行渲染；立案只写 PG、下一拍即可被泵调度，不必先 commit/push main；pull-plan 从 PG 派生，去掉 change-level mode
+  i_want: change 的存在、阶段与契约以 PG changes 表为准，openspec/changes/<id>/ 下的 proposal/tasks/tasks.yaml 由行渲染；立案只写 PG、下一拍即可被泵调度，不必先
+    commit/push main；pull-plan 从 PG 派生，去掉 change-level mode
   so_that: 消除「未 commit 泵看不见」「change dir missing」「归档 sweep 丢状态」这些文件系统与 git 不同步造成的空转（change 事务化 P4）
   status: ready
   roles:
@@ -1151,7 +1168,8 @@ user_stories:
   - id: A1
     given: 一条新 change 仅写入 PG changes 表（未 commit 到 git、openspec 无目录）
     when: 泵下一拍规划
-    then: 发现该 change 并进入 first_dispatch；同时 openspec/changes/<id>/{proposal.md,tasks.md,tasks.yaml,.openspec.yaml} 由该行渲染出等价内容且幂等；旧文件缺失不再导致 change dir missing 空转
+    then: 发现该 change 并进入 first_dispatch；同时 openspec/changes/<id>/{proposal.md,tasks.md,tasks.yaml,.openspec.yaml} 由该行渲染出等价内容且幂等；旧文件缺失不再导致
+      change dir missing 空转
   - id: A2
     given: 既有 change 从 openspec 文件回填迁入 changes 表
     when: 回填两次并派生调度计划（pull-plan）
@@ -1172,7 +1190,8 @@ user_stories:
   - id: A1
     given: 终端没导出 TIDE_PG_*，本机存在 ~/.facet/tide-pg.env 指向 tide 库
     when: 运行 tide status
-    then: "首屏 data: 行显示 postgres <user>@<host>:<port>/<db>（不是 sqlite 快照），且当日波次（含 add-facet-comm-center）可见；删掉文件后同一命令 data: 行改显 sqlite 快照并带提示"
+    then: '首屏 data: 行显示 postgres <user>@<host>:<port>/<db>（不是 sqlite 快照），且当日波次（含 add-facet-comm-center）可见；删掉文件后同一命令 data:
+      行改显 sqlite 快照并带提示'
   - id: A2
     given: 真实子进程带 TIDE_DB=<tmp>/tide.db，或测试进程内以 env 对象调 pgUrl()
     when: 解析 PG 连接串
@@ -1180,11 +1199,13 @@ user_stories:
   - id: A3
     given: 台账里 task.gate* 事件 detail 合计 133MB（file-whitelist.evidence.outside 一项 120.6MB）
     when: 运行 gatesFromLedger（tide blueprint board / admit 的 gateSource 读面）
-    then: "返回 ok:true 且 changes/storyEvidence 可读（修复前 pg-sync response too large: 136002979 → gateSource unavailable）；不传 slimGateDetail 的默认读面 detail 原样不裁剪"
+    then: '返回 ok:true 且 changes/storyEvidence 可读（修复前 pg-sync response too large: 136002979 → gateSource unavailable）；不传 slimGateDetail
+      的默认读面 detail 原样不裁剪'
 - id: us-tide-runtime-snapshot
   title: 运行态一屏一接口——只读聚合快照，working 只认真实 agent 会话/台账 running
   as_a: 操作者 / 值守岗
-  i_want: 通过 GET /api/tide/runtime 一次拿到槽位、泵与 pull-plan、任务台账、changes、蓝图、服务、资源、CI 与最近错误；working 只统计真实 agent 回合/会话/台账 running 卡，领了 claim 还在准备中的槽位单列 preparing
+  i_want: 通过 GET /api/tide/runtime 一次拿到槽位、泵与 pull-plan、任务台账、changes、蓝图、服务、资源、CI 与最近错误；working 只统计真实 agent 回合/会话/台账 running
+    卡，领了 claim 还在准备中的槽位单列 preparing
   so_that: 全面监控和管理不再分批 ps/psql/tail 消耗时间与 token，也不会出现看板显示满格 working 而实际没有 Tide 会话的分裂读数
   status: ready
   roles:
@@ -1197,11 +1218,13 @@ user_stories:
   - id: A1
     given: 18 个槽位都已 claim/启动中，但没有 facet chat 回合、没有 live 会话、台账没有 running 卡
     when: 读取 GET /api/tide/slots 或 GET /api/tide/runtime?view=summary
-    then: working=0 且 preparing=18，summary.issues 含 no_real_working_while_18_preparing；只有出现真实 facet chat/live 会话/台账 running 卡后 working 才增加（负例：claim/preparing 不得算 working）
+    then: working=0 且 preparing=18，summary.issues 含 no_real_working_while_18_preparing；只有出现真实 facet chat/live 会话/台账 running
+      卡后 working 才增加（负例：claim/preparing 不得算 working）
   - id: A2
     given: 采集一次 ps/psql/tail 需要约 2 秒
     when: 请求 GET /api/tide/runtime 与 GET /api/tide/runtime?view=summary
-    then: 响应来自后台 worker 缓存并带 observedAt/ageMs/stale/degraded/refreshing；summary 版 ≤4KB 且含 slots/dispatch/tasks/blueprints/services/resources/ci/errors 摘要；采集在 worker 线程，facet 主事件循环不被阻塞
+    then: 响应来自后台 worker 缓存并带 observedAt/ageMs/stale/degraded/refreshing；summary 版 ≤4KB 且含 slots/dispatch/tasks/blueprints/services/resources/ci/errors
+      摘要；采集在 worker 线程，facet 主事件循环不被阻塞
 - id: us-tide-flow-templates
   title: 流程模板与岗位解耦——任务状态 × 流程节点 × 角色执行模式可配置
   as_a: 产品拥有者 / 开发者
@@ -1216,7 +1239,8 @@ user_stories:
     - tide-direction-evolution
   acceptance:
   - id: A1
-    given: 内置流程目录（tide-standard / tide-fast-fix / tide-env-gated / tide-quick / tide-closeout / tide-direction）与一组 change 事实
+    given: 内置流程目录（tide-standard / tide-fast-fix / tide-env-gated / tide-quick / tide-closeout / tide-direction）与一组 change
+      事实
     when: 调用 selectTideFlowTemplate / flowSelectionFromChangeRow 与 tide flow list/show/resolve
     then: 选择确定性（显式 > landed > quick > combined > env-gated > default），未知显式值 fail-closed；每个模板节点声明 capability/defaultRole/mode/gates/docs，文档契约随模板版本化
   - id: A2
@@ -1230,7 +1254,8 @@ user_stories:
 - id: us-tide-direction-evolution
   title: BDD 方向演进——蓝图 story 生命周期、change 处置与批量对齐
   as_a: 产品拥有者 / 主理人
-  i_want: 蓝图 story 有 lifecycle（active/superseded/retired）、superseded_by 与契约 hash；change 有 disposition（keep/quarantine/superseded/cancelled）与 target_story_hash；提供 tide align、tide direction plan/apply、派发与 claim 闸门、runtime 方向漂移读数，把方向变更造成的失配批量列出并审阅后一次性处置
+  i_want: 蓝图 story 有 lifecycle（active/superseded/retired）、superseded_by 与契约 hash；change 有 disposition（keep/quarantine/superseded/cancelled）与
+    target_story_hash；提供 tide align、tide direction plan/apply、派发与 claim 闸门、runtime 方向漂移读数，把方向变更造成的失配批量列出并审阅后一次性处置
   so_that: 产品方向与蓝图在 BDD 下变化频繁时，旧 change 不会继续按过期承诺执行或复活，也不会逐条问人或静默丢弃；处置由确定性规则而不是 LLM 临时裁决，且可审计可回放
   status: ready
   roles:
@@ -1243,11 +1268,13 @@ user_stories:
   - id: A1
     given: 一个活跃 change 指向的 story 变为 retired/superseded，或其 story 契约 hash 与 target_story_hash 不一致
     when: 运行 tide align（--json）并通过 pull-plan / planRoundPreflight 尝试派发该 change
-    then: align 以 exit 1 报出 STORY_RETIRED / STORY_SUPERSEDED / STORY_CONTRACT_CHANGED；该 change 被拦截且不占槽位、不创建 LLM 会话；disposition=quarantine 同样拦截
+    then: align 以 exit 1 报出 STORY_RETIRED / STORY_SUPERSEDED / STORY_CONTRACT_CHANGED；该 change 被拦截且不占槽位、不创建 LLM 会话；disposition=quarantine
+      同样拦截
   - id: A2
     given: 存量的活跃 change 与 openspec/changes 目录
     when: 运行 tide direction plan --out <file>，审阅后运行 tide direction apply --from <file>（先 --dry-run 再落库）
-    then: plan 产出 tide-direction-plan/v1 的确定性处置表；apply 落 PG 的 disposition/target_story_hash/superseded_by，superseded 缺后继或 keep 引用的 story 非 active 时整批不写；cancelled/superseded 置 phase=cancelled 并把活跃目录移入 archive/，不删除文件
+    then: plan 产出 tide-direction-plan/v1 的确定性处置表；apply 落 PG 的 disposition/target_story_hash/superseded_by，superseded 缺后继或
+      keep 引用的 story 非 active 时整批不写；cancelled/superseded 置 phase=cancelled 并把活跃目录移入 archive/，不删除文件
   - id: A3
     given: 方向处置落库后
     when: 读取 GET /api/tide/runtime?view=summary 与 tide flow list --json
@@ -1255,7 +1282,8 @@ user_stories:
 - id: us-tide-direction-residue
   title: 方向变化后的残留代码与 worktree 可追溯清收
   as_a: 产品拥有者 / 主理人
-  i_want: 当 change 被 quarantine/superseded/cancelled 或归档后，能按 change disposition × worktree 活性/脏状态盘点残留 worktree 与未提交代码；quarantine 只冻结，终态 change 先写快照与存档 ref 再移除 worktree，并把每次动作追加到 PG 追溯台账
+  i_want: 当 change 被 quarantine/superseded/cancelled 或归档后，能按 change disposition × worktree 活性/脏状态盘点残留 worktree 与未提交代码；quarantine
+    只冻结，终态 change 先写快照与存档 ref 再移除 worktree，并把每次动作追加到 PG 追溯台账
   so_that: 需求做到一半方向变了也不会留下无法追溯的孤儿 worktree 或不安全清理；清收动作可复跑、可审计、可从快照恢复
   status: ready
   roles:
@@ -1268,19 +1296,25 @@ user_stories:
   - id: A1
     given: 一组 Tide drive/lane worktree、PG change disposition/phase 与当前活 lane 进程
     when: 运行 tide direction residue list --json 或 residue plan --out <file>
-    then: 只识别 Tide drive/lane 路径；按 out_of_scope → locked → live_lane → inspect_failed → unknown_change（默认 skip；仅带 --include-orphan-merged 且 HEAD 已并入主干的孤儿树为 archive-remove/orphan_merged）→ keep/preserve → quarantine/freeze → superseded|cancelled|archived|landed/archive-remove → active/preserve 的确定性优先级给出 action/reason；计划 schema 为 tide-direction-residue-plan/v1
+    then: 只识别 Tide drive/lane 路径；按 out_of_scope → locked → live_lane → inspect_failed → unknown_change（默认 skip；仅带 --include-orphan-merged
+      且 HEAD 已并入主干的孤儿树为 archive-remove/orphan_merged）→ keep/preserve → quarantine/freeze → superseded|cancelled|archived|landed/archive-remove
+      → active/preserve 的确定性优先级给出 action/reason；计划 schema 为 tide-direction-residue-plan/v1
   - id: A2
     given: 一张含 quarantine 与终态 change 残留 worktree 的 residue plan
     when: 运行 tide direction residue apply --from <plan.json>（先 --dry-run 再执行）
-    then: quarantine 只记录 freeze 事件且不移动/不删文件；终态且非 live/locked 的树先生成 tracked.patch + untracked/ + manifest.json/manifest.sha256 快照与 refs/tide-residue/<changeId>/<ts> 存档 ref（分支保留），再工作树移除；计划过期、live、locked 或 disposition 不再终态时 fail-closed 跳过并写 skipped 事件
+    then: quarantine 只记录 freeze 事件且不移动/不删文件；终态且非 live/locked 的树先生成 tracked.patch + untracked/ + manifest.json/manifest.sha256
+      快照与 refs/tide-residue/<changeId>/<ts> 存档 ref（分支保留），再工作树移除；计划过期、live、locked 或 disposition 不再终态时 fail-closed 跳过并写 skipped
+      事件
   - id: A3
     given: 一次 residue apply 完成之后
     when: 运行 tide direction residue history --json 与 tide flow show tide-direction
-    then: 可从 PG direction_residue_events 查到 changeId/action/status/worktree_path/snapshot_sha256/archive_ref；流程模板含 direction-residue 节点与 direction-residue-clean 门禁，docs/development-flows.md 记录操作与安全边界
+    then: 可从 PG direction_residue_events 查到 changeId/action/status/worktree_path/snapshot_sha256/archive_ref；流程模板含 direction-residue
+      节点与 direction-residue-clean 门禁，docs/development-flows.md 记录操作与安全边界
   - id: A4
     given: 一个无对应 change 行的 Tide drive/lane worktree，其 HEAD 已在主子树祖先链上（mergedIntoMain），且非 live/locked
     when: 运行 tide direction residue plan --include-orphan-merged 与 tide direction residue apply --include-orphan-merged
-    then: 只有显式带该选项时该树 action=archive-remove、reason=orphan_merged，快照/存档 ref/事件台账使用合成 changeId orphan:<slug>；不带选项仍为 skip/unknown_change；live/locked 优先 skip；apply 时若 fresh 不再 merged 或缺少显式选项则 fail-closed 跳过
+    then: 只有显式带该选项时该树 action=archive-remove、reason=orphan_merged，快照/存档 ref/事件台账使用合成 changeId orphan:<slug>；不带选项仍为 skip/unknown_change；live/locked
+      优先 skip；apply 时若 fresh 不再 merged 或缺少显式选项则 fail-closed 跳过
 - id: us-tide-verify-evidence-bundle
   title: 验证证据以可校验、可脱敏的客户证据包交付并在看板可见
   as_a: 验证岗 / 产品拥有者
@@ -1298,19 +1332,23 @@ user_stories:
   - id: A1
     given: 任意一张 verify 卡（kind=verify 或 taskId 以 --review-verify 结尾）
     when: 运行 node scripts/tide-regate.mjs <taskId> --dry-run --json
-    then: gate.checks 追加 verify-evidence-bundle 项；缺少/结构非法/篡改/changeId 不符/commit 不在候选链/customerView 不安全/UI 改动未带客户可见截图或视频时 verdict=block 且 missing 含 verify-evidence-bundle；其余四个必选检查 id 不变
+    then: gate.checks 追加 verify-evidence-bundle 项；缺少/结构非法/篡改/changeId 不符/commit 不在候选链/customerView 不安全/UI 改动未带客户可见截图或视频时 verdict=block
+      且 missing 含 verify-evidence-bundle；其余四个必选检查 id 不变
   - id: A2
     given: 一个已通过 verify-evidence-bundle 校验并提交在 notes/verify-evidence 的 bundle
-    when: 在运行中的 Facet 看板打开 #/tide?view=evidence 或调用 GET /api/tide/evidence-bundles
-    then: 列表只返回 customerView.visible=true 且脱敏通过的 bundle（其他计入 skipped 且不泄露路径/原因）；点开后连续展示客户标题/结论、场景预期与实测、客户可见截图或视频（经 /api/tide/evidence 200 且图片可加载）；计数只统计客户可见 artifact；刷新与深链均能重现
+    when: 在运行中的 Facet 看板打开
+    then: 列表只返回 customerView.visible=true 且脱敏通过的 bundle（其他计入 skipped 且不泄露路径/原因）；点开后连续展示客户标题/结论、场景预期与实测、客户可见截图或视频（经 /api/tide/evidence
+      200 且图片可加载）；计数只统计客户可见 artifact；刷新与深链均能重现
   - id: A3
     given: 首份样板包 docs/verify-evidence-bundles/zhiyu-mobile-recording-minutes-20261226/bundle.json
     when: 运行 node scripts/verify-evidence-bundle.mjs validate <bundle> 与 node --test lib/verify-evidence-bundle.test.mjs facet/verify-evidence-bundle-route.test.mjs
-    then: integrity 校验通过且 verdict=pass，customerView 仅含 ui-flow 场景与 4 张 customer 截图；单元与路由测试全绿；独立 Facet 实例实测看板四张 390×844 截图 naturalWidth>0 且无页面异常
+    then: integrity 校验通过且 verdict=pass，customerView 仅含 ui-flow 场景与 4 张 customer 截图；单元与路由测试全绿；独立 Facet 实例实测看板四张 390×844 截图
+      naturalWidth>0 且无页面异常
 - id: us-tide-dev-modes-workstreams
   title: 多开发模式与并行工作流——模式可版本化选择，Workstream 固定 mode 快照并行执行
   as_a: 产品拥有者 / 开发者
-  i_want: 内置 8 个可版本化开发模式（fast-sprint / bdd / tdd / ddd / discovery / spec-driven / hybrid / solution-design），用 mode.json 声明阶段、门禁、文档与能力绑定；通过 Workstream 固定 mode 快照与 blueprint/domain scope，在共享全局并发槽位下并行运行，并支持模式推荐、本地切换、跨 Sprint 对照实验与阶段覆盖
+  i_want: 内置 8 个可版本化开发模式（fast-sprint / bdd / tdd / ddd / discovery / spec-driven / hybrid / solution-design），用 mode.json 声明阶段、门禁、文档与能力绑定；通过
+    Workstream 固定 mode 快照与 blueprint/domain scope，在共享全局并发槽位下并行运行，并支持模式推荐、本地切换、跨 Sprint 对照实验与阶段覆盖
   so_that: 不同任务按适合的开发方法执行，不被单一全局模式绑死；多个工作流互不覆盖、可暂停恢复与观测，运行态能答出谁在跑什么模式、卡在哪个阶段与门禁
   status: ready
   roles:
@@ -1326,7 +1364,8 @@ user_stories:
   - id: A2
     given: 一个已创建的 Workstream（绑定 mode、repo、scope 与 maxSlots）
     when: 查询 GET /api/tide/workstreams 与其对应 Run
-    then: Workstream 带固定 modeSnapshotSummary、scope、status 与 activeRuns；Run 的包按该 mode 的阶段链推进（如 hybrid 含 discover/model/specify/implement/verify/land），phase 进度与门禁状态可读；共享槽位由 globalSlots 统一展示
+    then: Workstream 带固定 modeSnapshotSummary、scope、status 与 activeRuns；Run 的包按该 mode 的阶段链推进（如 hybrid 含 discover/model/specify/implement/verify/land），phase
+      进度与门禁状态可读；共享槽位由 globalSlots 统一展示
   - id: A3
     given: 已注册的 8 个内置开发模式与历史模式运行数据
     when: 查询 GET /api/tide/modes、GET /api/tide/modes/recommend 与 GET /api/tide/modes/stats
@@ -1334,7 +1373,8 @@ user_stories:
 - id: us-tide-mode-document-ledger
   title: 模式文档契约与运行态台账——模板 pin、阶段门禁、字段级诊断与取消关闭口径可追溯
   as_a: 产品拥有者 / 主理人
-  i_want: 每个开发模式在 mode.json 声明阶段文档与模板 {id, version, digest}；Sprint/Run 运行时产出对象化文档并按阶段与交付门禁校验；文档台账汇总 present/pending/invalid/missing/notApplicable，单列因 packet canceled 关闭的必选文档 requiredClosedByCanceled，支持模板升级、包内迁移与字段级诊断，并在 API、/sprint 与 #/objects 可见
+  i_want: 每个开发模式在 mode.json 声明阶段文档与模板 {id, version, digest}；Sprint/Run 运行时产出对象化文档并按阶段与交付门禁校验；文档台账汇总 present/pending/invalid/missing/notApplicable，单列因
+    packet canceled 关闭的必选文档 requiredClosedByCanceled，支持模板升级、包内迁移与字段级诊断，并在 API、/sprint 与
   so_that: 文档不是口头承诺，而是可校验、可诊断、可下钻的对象；requiredMissing=0 不会被误读为全部必选文档已真实交付，文档缺口能定位到 mode/packet/字段并决定修复或关闭
   status: ready
   roles:
@@ -1346,112 +1386,133 @@ user_stories:
   - id: A1
     given: 仓内对象模板注册表（objects/templates、objects/registry）、对象实例与 8 个模式文档声明
     when: 运行 node facet/cli/facet.js object-template validate --all --deep --repo .
-    then: 返回 ok=true、空 errors 与空 warnings；12 个模板版本、10 类模板、30 个内置实例与 8 个模式声明全部可解析，模式文档模板 pin 均匹配 registry 的 id/version/digest，无 @latest 或断链
+    then: 返回 ok=true、空 errors 与空 warnings；12 个模板版本、10 类模板、30 个内置实例与 8 个模式声明全部可解析，模式文档模板 pin 均匹配 registry 的 id/version/digest，无
+      @latest 或断链
   - id: A2
     given: 一个已完成的 hybrid Workstream 真实 Run（6 阶段、5 份必选文档）与一个存在取消包的运行态台账
     when: 查询 GET /api/tide/document-ledger?workstream=verify-hybrid 与 GET /api/tide/document-ledger
-    then: hybrid 运行态台账 present=5、invalid=0、missing=0、pending=0；全量 summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus，取消包关闭的必选文档只在 requiredClosedByCanceled/not_applicable 中体现而不冒充 present；无效文档带 object.issues 与 remediation.fields 字段级诊断
+    then: hybrid 运行态台账 present=5、invalid=0、missing=0、pending=0；全量 summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus，取消包关闭的必选文档只在
+      requiredClosedByCanceled/not_applicable 中体现而不冒充 present；无效文档带 object.issues 与 remediation.fields 字段级诊断
   - id: A3
     given: 3155 运行态已加载最新构建与内置对象库
-    when: 查询 GET /api/object-documents 并从 /sprint 与 #/objects 查看文档指标
-    then: 对象库实例数 30、invalidInstances=0、deprecated warning=0，旧 facet-capability-assembly@1.0.0 不再存在（仅保留 v11 @1.1.0）；runtimeDocuments.summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus；#/objects 展示“取消包关闭必选”计数，/sprint 展示“取消包关闭”口径
+    when: 查询 GET /api/object-documents 并从 /sprint 与
+    then: 对象库实例数 30、invalidInstances=0、deprecated warning=0，旧 facet-capability-assembly@1.0.0 不再存在（仅保留 v11 @1.1.0）；runtimeDocuments.summary
+      含 requiredClosedByCanceled 与 notApplicableByPacketStatus；#/objects 展示“取消包关闭必选”计数，/sprint 展示“取消包关闭”口径
 - id: us-tide-iteration-proposal
   title: 版本提案与人在环审核——从蓝图故事生成可审阅的大版本提案
   as_a: 产品拥有者 / 主理人
-  i_want: 输入一组蓝图故事、目标与约束后，生成一个可审阅的版本提案（目标、纳入与排除的故事范围、验收矩阵、非目标与指标、风险与回滚、推荐模式与阶段材料草稿）， 提案独立于正式蓝图保存，支持 draft → review → approved / rejected 状态流转和审批审计（who / at / note）；未获 approved 前不修改正式 product-blueprints/*.yaml、不创建 Workstream、不启动 Run
+  i_want: 输入一组蓝图故事、目标与约束后，生成一个可审阅的版本提案（目标、纳入与排除的故事范围、验收矩阵、非目标与指标、风险与回滚、推荐模式与阶段材料草稿）， 提案独立于正式蓝图保存，支持 draft → review → approved
+    / rejected 状态流转和审批审计（who / at / note）；未获 approved 前不修改正式 product-blueprints/*.yaml、不创建 Workstream、不启动 Run
   so_that: 大版本迭代先对齐方向和范围再进入开发，蓝图变更与运行启动都有可追溯的人在环确认，不会由 agent 直接写入正式蓝图或偷跑实现
   status: ready
   roles:
-    - r-operator
+  - r-operator
   domains: []
   links:
     changes: []
   acceptance:
-    - id: A1
-      given: 当前 Tide 蓝图与一组候选故事 id（每条故事带非空 acceptance）
-      when: 调用版本提案创建面（拟议 CLI：facet iteration propose <proposal.json>，拟议 API：POST /api/tide/iterations）
-      then: 生成状态为 draft 或 review 的提案记录，正式蓝图文件字节不变；故事 id 不存在、缺 acceptance 或缺少提案理由时 fail-closed 返回结构化错误且不写入提案
-    - id: A2
-      given: 一个处于 draft 或 review 的提案
-      when: 主理人执行 approve 或 reject（拟议 CLI：facet iteration approve/reject <id> --by <who> --note <text>）
-      then: 状态按合法转移变更并记录 who/at/note 审计；未获 approved 的提案尝试创建 Workstream 或启动 Run 时被拒绝且不产生 Workstream/Run；非法状态回退（如 rejected 直接 approved）fail-closed
+  - id: A1
+    given: 当前 Tide 蓝图与一组候选故事 id（每条故事带非空 acceptance）
+    when: 调用版本提案创建面（拟议 CLI：facet iteration propose <proposal.json>，拟议 API：POST /api/tide/iterations）
+    then: 生成状态为 draft 或 review 的提案记录，正式蓝图文件字节不变；故事 id 不存在、缺 acceptance 或缺少提案理由时 fail-closed 返回结构化错误且不写入提案
+  - id: A2
+    given: 一个处于 draft 或 review 的提案
+    when: 主理人执行 approve 或 reject（拟议 CLI：facet iteration approve/reject <id> --by <who> --note <text>）
+    then: 状态按合法转移变更并记录 who/at/note 审计；未获 approved 的提案尝试创建 Workstream 或启动 Run 时被拒绝且不产生 Workstream/Run；非法状态回退（如 rejected 直接
+      approved）fail-closed
 - id: us-tide-mode-material-package
   title: 模式选择与阶段材料包——按选定模式的文档契约生成可审阅草稿
   as_a: 产品拥有者 / 开发者
-  i_want: 版本提案根据目标与历史统计给出模式推荐并允许人工选定一个开发模式（8 个内置模式均可选）；按所选模式的 stages、documents 与模板 pin 生成阶段材料草稿， 每份材料标明 template id/version/digest 与所属阶段，支持审核前预览和修改，且不伪造 approved/passing 状态；材料包随提案版本化保存
+  i_want: 版本提案根据目标与历史统计给出模式推荐并允许人工选定一个开发模式（8 个内置模式均可选）；按所选模式的 stages、documents 与模板 pin 生成阶段材料草稿， 每份材料标明 template id/version/digest
+    与所属阶段，支持审核前预览和修改，且不伪造 approved/passing 状态；材料包随提案版本化保存
   so_that: 选模式和写阶段文档不再靠口头描述，审核者能在开发前看到完整的行为规格、领域模型、测试计划与风险边界，且草稿不会被当作最终通过回执
   status: ready
   roles:
-    - r-operator
+  - r-operator
   domains: []
   links:
     changes: []
   acceptance:
-    - id: A1
-      given: 一个待审版本提案与迭代目标说明
-      when: 查询模式推荐并选定 hybrid（拟议 API：GET /api/tide/modes/recommend 与提案选择模式动作）
-      then: 返回推荐排序与理由；选定 hybrid 后材料包按 6 阶段 / 5 文档契约生成 discovery-brief、domain-model、behavior-spec、test-plan、change-summary 五份草稿，每份模板 id/version/digest 与 objects/registry 一致
-    - id: A2
-      given: 已生成的阶段材料草稿与所选模式文档契约
-      when: 运行对象模板与材料校验（object-template validate 或提案材料校验）
-      then: 草稿状态保持 draft 或 review，不出现伪造的 approved 或 passing；无待填占位符标记；缺少必选文档、模板 pin 摘要不匹配或引用不存在路径时 fail-closed 并返回字段级诊断
-    - id: A3
-      given: 一个已选模式且已生成阶段材料的版本提案
-      when: 查询提案详情或导出审核包（拟议 CLI：facet iteration show <id> --json）
-      then: 返回每阶段文档清单、模板版本、验收矩阵、Workstream dry-run 计划与风险/回滚清单；此动作只读，不创建 Workstream、不占用槽位、不启动 ACP 会话
+  - id: A1
+    given: 一个待审版本提案与迭代目标说明
+    when: 查询模式推荐并选定 hybrid（拟议 API：GET /api/tide/modes/recommend 与提案选择模式动作）
+    then: 返回推荐排序与理由；选定 hybrid 后材料包按 6 阶段 / 5 文档契约生成 discovery-brief、domain-model、behavior-spec、test-plan、change-summary 五份草稿，每份模板
+      id/version/digest 与 objects/registry 一致
+  - id: A2
+    given: 已生成的阶段材料草稿与所选模式文档契约
+    when: 运行对象模板与材料校验（object-template validate 或提案材料校验）
+    then: 草稿状态保持 draft 或 review，不出现伪造的 approved 或 passing；无待填占位符标记；缺少必选文档、模板 pin 摘要不匹配或引用不存在路径时 fail-closed 并返回字段级诊断
+  - id: A3
+    given: 一个已选模式且已生成阶段材料的版本提案
+    when: 查询提案详情或导出审核包（拟议 CLI：facet iteration show <id> --json）
+    then: 返回每阶段文档清单、模板版本、验收矩阵、Workstream dry-run 计划与风险/回滚清单；此动作只读，不创建 Workstream、不占用槽位、不启动 ACP 会话
 - id: us-tide-approved-run-evidence-loop
   title: 审批后执行与证据回挂——从已批准提案创建 Workstream 并把真实证据结算回蓝图故事
   as_a: 操作者 / 主理人
-  i_want: 只有 approved 的版本提案才能创建 Workstream 并启动 Run；启动前提供 dry-run 计划（候选故事、mode 快照、scope、maxItems/maxSlots、阶段/门禁/文档清单）， 确认后才运行；Run 完成后把阶段文档回执、门禁结果、verify/integration 证据与 change 关联回提案和故事，故事 verified 只由真实证据推导
+  i_want: 只有 approved 的版本提案才能创建 Workstream 并启动 Run；启动前提供 dry-run 计划（候选故事、mode 快照、scope、maxItems/maxSlots、阶段/门禁/文档清单）， 确认后才运行；Run
+    完成后把阶段文档回执、门禁结果、verify/integration 证据与 change 关联回提案和故事，故事 verified 只由真实证据推导
   so_that: 已审批的蓝图真正进入执行并产出可追溯证据，未审批提案无法偷跑；蓝图故事不会因手改 status 而假 verified
   status: ready
   roles:
-    - r-operator
+  - r-operator
   domains: []
   links:
     changes: []
   acceptance:
-    - id: A1
-      given: 一个 draft、review 或 rejected 状态的版本提案
-      when: 尝试基于该提案创建 Workstream 或启动 Run
-      then: 返回结构化拒绝错误（如 ITERATION_NOT_APPROVED）且不产生 Workstream 与 Run；给定 approved 提案，when 请求 dry-run，then 只读返回提案纳入的故事候选、modeSnapshot 摘要、阶段/门禁/文档计划，不占槽位、不启动 ACP 会话
-    - id: A2
-      given: 一个 approved 提案与确认后的 dry-run 计划
-      when: 创建 Workstream 并运行真实 Run
-      then: Workstream 与 Run 记录 proposalId、modeSnapshot、候选包；完成包的阶段结果与门禁结果写入运行记录，必选文档在文档台账为 present、invalid=0，verify-command 与 integration 有真实 passed 记录
-    - id: A3
-      given: 一个已产生真实运行证据的提案
-      when: 查询蓝图故事 / 提案详情
-      then: 返回关联 Run、change、文档回执与 acceptance 场景覆盖；只有该故事全部 acceptance 场景都有真实通过证据时 verdict 才是 verified，仅有文档或部分证据时保持 ready，缺证据时不出现伪造 verified
+  - id: A1
+    given: 一个 draft、review 或 rejected 状态的版本提案
+    when: 尝试基于该提案创建 Workstream 或启动 Run
+    then: 返回结构化拒绝错误（如 ITERATION_NOT_APPROVED）且不产生 Workstream 与 Run；给定 approved 提案，when 请求 dry-run，then 只读返回提案纳入的故事候选、modeSnapshot
+      摘要、阶段/门禁/文档计划，不占槽位、不启动 ACP 会话
+  - id: A2
+    given: 一个 approved 提案与确认后的 dry-run 计划
+    when: 创建 Workstream 并运行真实 Run
+    then: Workstream 与 Run 记录 proposalId、modeSnapshot、候选包；完成包的阶段结果与门禁结果写入运行记录，必选文档在文档台账为 present、invalid=0，verify-command
+      与 integration 有真实 passed 记录
+  - id: A3
+    given: 一个已产生真实运行证据的提案
+    when: 查询蓝图故事 / 提案详情
+    then: 返回关联 Run、change、文档回执与 acceptance 场景覆盖；只有该故事全部 acceptance 场景都有真实通过证据时 verdict 才是 verified，仅有文档或部分证据时保持 ready，缺证据时不出现伪造
+      verified
 - id: us-tide-fast-sprint-central-verify
   title: 快捷开发批次集中验证——整批合并后统一跑 GitHub CI 并落证据再进 main
   as_a: 操作者 / 主理人
-  i_want: fast-sprint 的工作包合并进 sprint 集成分支后，不再由每个包各自跑验证或各自推 main，而是整批合并到最新远端 main 的 landing 树后只跑一次集中验证（默认经公开预览分支触发全量 GitHub Actions ci.yml（旧专用 tide-sprint-verify.yml 仅显式回退）），把 runId、runUrl、conclusion 与 jobs 写入 docs/tide/sprints/<sprintId>/central-verification-<batchId>.json 并随代码提交，确认通过才推 main；验证失败或超时则 main 不动并记录失败原因，不重复轰炸 CI
+  i_want: fast-sprint 的工作包合并进 sprint 集成分支后，不再由每个包各自跑验证或各自推 main，而是整批合并到最新远端 main 的 landing 树后只跑一次集中验证（默认经公开预览分支触发全量 GitHub
+    Actions ci.yml（旧专用 tide-sprint-verify.yml 仅显式回退）），把 runId、runUrl、conclusion 与 jobs 写入 docs/tide/sprints/<sprintId>/central-verification-<batchId>.json
+    并随代码提交，确认通过才推 main；验证失败或超时则 main 不动并记录失败原因，不重复轰炸 CI
   so_that: 每次落地 main 都有统一、可追溯、可复核的集中 CI 证据，而不是每个流程自己跑一份本地绿色；批次失败不污染 main，也不会反复空跑
   status: ready
   roles:
-    - r-operator
-    - r-steward
+  - r-operator
+  - r-steward
   domains: []
   links:
     changes: []
   acceptance:
-    - id: A1
-      given: fast-sprint 模式配置 execution.centralVerify（command=node scripts/tide-sprint-central-verify.mjs、batchSize=6、timeoutMs=4200000、required=true）
-      when: 工作包逐个合并进 sprint 集成分支
-      then: 每包只做 merge 与 git diff --check，不逐包执行 verify 命令，integration 门禁记为 pending 且 detail 标明「等待集中验证」；累计未落地 integrated 包达到 batchSize 或 run 收尾时，才触发一次集中落地
-    - id: A2
-      given: 集成分支已合并到基于最新远端 main 的 landing 工作树
-      when: 批次集中验证通过（GitHub Actions ci.yml run 结论 success；显式 --workflow tide-sprint-verify.yml 时为旧专用闸 success；或可注入 verifier 返回真实 ok=true）
-      then: 先写 schema=tide-sprint-central-verification-record/1 的证据 JSON 到 docs/tide/sprints/<sprintId>/central-verification-<batchId>.json（含 verifiedCommit、packets、verification.verifier 的 runId/runUrl/conclusion/jobs）并独立 commit（evidenceCommit），随后才 push 到 remote main；该批 packet 的 integration 门禁置 passed 且 detail 含 runUrl，只给本批 packet 写 landedAt/landedSha，sprint.integration.verifications 记录完整证据链
-    - id: A3
-      given: 集中验证失败、超时或验证脚本无法取得真实 GitHub 结论（缺 gh、快照失败、预览分支推送失败、dispatch 失败、CI 红）
-      when: 触发集中落地或同一失败批次遇到后续自动泵轮询
-      then: main 不前进，sprint.integration.verifications 追加 status=failed/timeout 记录与 lastLandError，本批 packet 的 integration 门禁置 failed 且不写 landedAt；同一 run 不并发/重复跑集中 CI，后续无新集成包时自动轮询不重试，只有新集成包或手工 facet sprint land 才重试；验证脚本无本地绿色回退，且清理预览分支、临时目录与本 refs/preview 引用
+  - id: A1
+    given: fast-sprint 模式配置 execution.centralVerify（command=node scripts/tide-sprint-central-verify.mjs、batchSize=6、timeoutMs=4200000、required=true）
+    when: 工作包逐个合并进 sprint 集成分支
+    then: 每包只做 merge 与 git diff --check，不逐包执行 verify 命令，integration 门禁记为 pending 且 detail 标明「等待集中验证」；累计未落地 integrated 包达到
+      batchSize 或 run 收尾时，才触发一次集中落地
+  - id: A2
+    given: 集成分支已合并到基于最新远端 main 的 landing 工作树
+    when: 批次集中验证通过（GitHub Actions ci.yml run 结论 success；显式 --workflow tide-sprint-verify.yml 时为旧专用闸 success；或可注入 verifier
+      返回真实 ok=true）
+    then: 先写 schema=tide-sprint-central-verification-record/1 的证据 JSON 到 docs/tide/sprints/<sprintId>/central-verification-<batchId>.json（含
+      verifiedCommit、packets、verification.verifier 的 runId/runUrl/conclusion/jobs）并独立 commit（evidenceCommit），随后才 push 到 remote
+      main；该批 packet 的 integration 门禁置 passed 且 detail 含 runUrl，只给本批 packet 写 landedAt/landedSha，sprint.integration.verifications
+      记录完整证据链
+  - id: A3
+    given: 集中验证失败、超时或验证脚本无法取得真实 GitHub 结论（缺 gh、快照失败、预览分支推送失败、dispatch 失败、CI 红）
+    when: 触发集中落地或同一失败批次遇到后续自动泵轮询
+    then: main 不前进，sprint.integration.verifications 追加 status=failed/timeout 记录与 lastLandError，本批 packet 的 integration 门禁置
+      failed 且不写 landedAt；同一 run 不并发/重复跑集中 CI，后续无新集成包时自动轮询不重试，只有新集成包或手工 facet sprint land 才重试；验证脚本无本地绿色回退，且清理预览分支、临时目录与本 refs/preview
+      引用
 - id: us-tide-coding-pack-over-facet-dispatch
   title: Tide 收缩为注册在 FACET 派发内核上的编程 pack
   as_a: 操作者
-  i_want: Tide 仅保留编程语义（编程 prompt 与续跑、工作树交付探测、收敛判定、四道编程门禁、Tide 角色默认与视图），并通过 server/tide-pack.js 适配器注册到 FACET 派发内核；server/tide-dispatch.js 保留为兼容 facade 并在导入时注册 tide 适配器
+  i_want: Tide 仅保留编程语义（编程 prompt 与续跑、工作树交付探测、收敛判定、四道编程门禁、Tide 角色默认与视图），并通过 server/tide-pack.js 适配器注册到 FACET 派发内核；server/tide-dispatch.js
+    保留为兼容 facade 并在导入时注册 tide 适配器
   so_that: Tide 继续提供编程工作流与门禁，但通用派发、槽位、租约、心跳、收敛、结算和台账由 FACET 统一拥有，其他 pack 可与 Tide 共用同一内核
   status: ready
   roles:
@@ -1462,8 +1523,10 @@ user_stories:
   acceptance:
   - id: A1
     given: 仓内 Tide 派发兼容入口 server/tide-dispatch.js 与 facet-runtime 导出
-    when: 运行 node --test server/tide-dispatch.test.js server/tide-dispatch.burn.test.js server/tide-dispatch-supervisor.test.js server/tide-convergence.test.js scripts/test-tide-gate-wire.mjs scripts/test-tide-workbench-ref.mjs
-    then: 既有 Tide 派发、收敛、门禁、槽位测试全部通过；getDispatchPack("tide") 返回 defaultAgent=tide-worker、gate=true、aliases 含 coding；packages/facet-runtime/src/dispatch.js 不 import 任何 tide-* 模块
+    when: 运行 node --test server/tide-dispatch.test.js server/tide-dispatch.burn.test.js server/tide-dispatch-supervisor.test.js
+      server/tide-convergence.test.js scripts/test-tide-gate-wire.mjs scripts/test-tide-workbench-ref.mjs
+    then: 既有 Tide 派发、收敛、门禁、槽位测试全部通过；getDispatchPack("tide") 返回 defaultAgent=tide-worker、gate=true、aliases 含 coding；packages/facet-runtime/src/dispatch.js
+      不 import 任何 tide-* 模块
   - id: A2
     given: 一个非 Tide 的 content-demo pack 适配器注册到同一个 FACET 派发内核
     when: 运行 node --test packages/facet-runtime/src/dispatch.test.mjs facet/dispatch-kernel-routes.test.mjs
@@ -1482,11 +1545,13 @@ user_stories:
   - id: A1
     given: verification/verification.yaml 登记了 blueprint/story/scenario 到测试文件/用例的绑定与证据模式
     when: 运行 node scripts/tide-verification.mjs validate 与 node --test lib/tide-verification.test.mjs
-    then: 未知蓝图/故事/场景、缺失测试文件、重复场景绑定、mock/mixed 缺 note 一律 fail-closed；合法清单可列出映射测试并同步生成带 storyId/scenarioId、测试结果、sha256/bytes 证据附件的 iteration 记录；visual 绑定缺截图或录屏时不得判通过，篡改附件会被 verify 检出
+    then: 未知蓝图/故事/场景、缺失测试文件、重复场景绑定、mock/mixed 缺 note 一律 fail-closed；合法清单可列出映射测试并同步生成带 storyId/scenarioId、测试结果、sha256/bytes
+      证据附件的 iteration 记录；visual 绑定缺截图或录屏时不得判通过，篡改附件会被 verify 检出
   - id: A2
     given: CI 跑过映射的 node 测试与 Playwright 浏览器测试并上传 raw artifact
     when: gates/e2e 生成原始结果，verification-evidence job 或 Tide 侧 ingest 执行 scripts/tide-verification.mjs sync/ingest
-    then: 生成 verification/iterations/<id>/iteration.json、index.json、bundle.json 与 import-receipt.json；通过场景的 criteriaHash 写入蓝图 sidecar，失败或缺失场景在本次迭代中移除旧 tide-verification sidecar 证据，且 verify 重新校验附件哈希/证据包完整性/provenance/客户投影全部通过
+    then: 生成 verification/iterations/<id>/iteration.json、index.json、bundle.json 与 import-receipt.json；通过场景的 criteriaHash 写入蓝图
+      sidecar，失败或缺失场景在本次迭代中移除旧 tide-verification sidecar 证据，且 verify 重新校验附件哈希/证据包完整性/provenance/客户投影全部通过
   - id: A3
     given: 一次迭代已经生成带截图和录屏的客户可见证据包
     when: 打开看板客户证据页或迭代目录的 customer-view.html，并运行 node --test facet/tide-verification-route.test.mjs e2e/tide-verification-evidence.spec.js
@@ -1494,7 +1559,8 @@ user_stories:
 - id: us-tide-verifiability-principle
   title: 可验证性是第一原则：实现与测试同批绑定证据，UI 必须留视觉证据
   as_a: 产品负责人
-  i_want: 在 Tide 开发流程与 FACET 实现流程中强制先定可观察验收判据，新增/修改测试的同时登记 verification/verification.yaml binding，用户可见界面改动必须配 visual:true Playwright 用例，并通过机检拦住未绑定证据的实现改动
+  i_want: 在 Tide 开发流程与 FACET 实现流程中强制先定可观察验收判据，新增/修改测试的同时登记 verification/verification.yaml binding，用户可见界面改动必须配 visual:true
+    Playwright 用例，并通过机检拦住未绑定证据的实现改动
   so_that: 团队不再先写实现、事后补测试或只凭本地单测宣称完成；每一次改动都从写下测试开始就能进入 CI 与 Tide verify 的同一证据链路
   status: ready
   roles:
@@ -1506,11 +1572,13 @@ user_stories:
   - id: A1
     given: 一个改动同时修改用户可见界面（web/src、facet/web/src 或 packages/core/src/shared/components），或修改服务端源码
     when: 运行 node scripts/check-verifiability.mjs --changed-files <changed-list> 与 node --test scripts/test-verifiability-gate.mjs
-    then: UI 改动没有同批改动的 visual:true Playwright binding、源码改动没有同批改动的已绑定测试、改动测试未被任何 binding 引用时均 exit 1 并给出结构化违规码；补齐绑定测试后 exit 0；临时豁免只认 verification/verifiability-waivers.json 中 files/reason/owner/未来 expires 有效的条目，过期或字段缺失直接失败
+    then: UI 改动没有同批改动的 visual:true Playwright binding、源码改动没有同批改动的已绑定测试、改动测试未被任何 binding 引用时均 exit 1 并给出结构化违规码；补齐绑定测试后 exit
+      0；临时豁免只认 verification/verifiability-waivers.json 中 files/reason/owner/未来 expires 有效的条目，过期或字段缺失直接失败
   - id: A2
     given: AGENTS.md、docs/tide/development-philosophy.md、docs/development-flows.md 与 Tide/FACET guide 技能作为开发流程文本正本
     when: 在 PR 或提交前按流程检查可验证性原则与机检命令是否被引用，并运行 node scripts/tide-verification.mjs validate --manifest verification/verification.yaml
-    then: Tide change 全车道（含 fix/hotfix）、开发模式 Sprint 与 FACET 实现流程都明确要求“先判据后实现、测试同批绑定 blueprint/story/scenario、UI visual:true 截图+录屏、真实运行优先、证据进入 verification/iterations 与看板才算完成”；本故事 A1 绑定在 verification/verification.yaml 并通过 validate
+    then: Tide change 全车道（含 fix/hotfix）、开发模式 Sprint 与 FACET 实现流程都明确要求“先判据后实现、测试同批绑定 blueprint/story/scenario、UI visual:true
+      截图+录屏、真实运行优先、证据进入 verification/iterations 与看板才算完成”；本故事 A1 绑定在 verification/verification.yaml 并通过 validate
 - id: us-tide-adoption-mode
   title: 存量项目 Tide 化：一条命令审计定级、出迁移计划、安全 bootstrap 并持续回补
   as_a: 平台负责人
@@ -1526,82 +1594,160 @@ user_stories:
   - id: A1
     given: 任意传统仓库（空目录、仅有 package.json 或已有部分蓝图/验证清单）
     when: 运行 node scripts/tide-adopt.mjs audit/plan/bootstrap 与 node --test scripts/test-tide-adopt.mjs
-    then: audit 输出 tide-adoption-audit/1（等级 L0-traditional 至 L4-tide-native、9 个门禁与缺口、覆盖率统计）且不崩溃；plan 输出按 baseline→bind→evidence→governance 分阶段、P0–P3 排优先级的任务，含未绑定场景的 coverage-backfill 回补任务；bootstrap 只创建缺失的 verification/verification.yaml 骨架与报告/计划，不覆盖已有文件且可重复执行；对应 CLI 与单测通过
+    then: audit 输出 tide-adoption-audit/1（等级 L0-traditional 至 L4-tide-native、9 个门禁与缺口、覆盖率统计）且不崩溃；plan 输出按 baseline→bind→evidence→governance
+      分阶段、P0–P3 排优先级的任务，含未绑定场景的 coverage-backfill 回补任务；bootstrap 只创建缺失的 verification/verification.yaml 骨架与报告/计划，不覆盖已有文件且可重复执行；对应
+      CLI 与单测通过
   - id: A2
     given: tide-guide 技能包与 Tide 流程文档
     when: 检查 packs/tide-guide/skills/tide-adopt/SKILL.md、manifest 与 docs/tide/adoption.md，并运行 guide 技能结构与同步校验
     then: tide-adopt 技能登记在 manifest/README/技能测试中，文档写明六面模型、L0–L4 等级、六步迁移法与补挂硬约束；存量项目可经该流程接入，L4 不等于历史测试已全部绑定，仍需按计划继续回补
-
+- id: us-tide-acp-packet-parallel
+  title: tide 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 tide 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: tide 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-tide-pkt-1
+    given: tide 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-tide-pkt-2
+    given: tide 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-tide
+- id: us-tide-evidence-self-iteration
+  title: tide 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 tide 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: tide 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-tide-iter-1
+    given: tide 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-tide-iter-2
+    given: tide 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-tide
 history:
+- version: 71
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 tide 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
 - version: 70
   date: '2026-12-31'
-  note: "登记 verify-backfill-tide 塑形补挂工作包（仅关系登记；新增验证绑定走 verification/bindings 分片，不改变故事验收）"
+  note: 登记 verify-backfill-tide 塑形补挂工作包（仅关系登记；新增验证绑定走 verification/bindings 分片，不改变故事验收）
 - version: 69
   date: '2026-12-31'
-  note: "存量项目 Tide 化（tide-adopt）落地为系统方案：lib/tide-adopt.js + scripts/tide-adopt.mjs 提供只读审计定级 L0–L4、P0–P3 迁移计划与安全 bootstrap；tide-guide 1.68.2 新增 tide-adopt 技能；docs/tide/adoption.md 写明六面模型与六步迁移法；本仓库审计报告与计划进入 docs/tide-adoption-*；A1 绑定 scripts/test-tide-adopt.mjs。"
+  note: 存量项目 Tide 化（tide-adopt）落地为系统方案：lib/tide-adopt.js + scripts/tide-adopt.mjs 提供只读审计定级 L0–L4、P0–P3 迁移计划与安全 bootstrap；tide-guide
+    1.68.2 新增 tide-adopt 技能；docs/tide/adoption.md 写明六面模型与六步迁移法；本仓库审计报告与计划进入 docs/tide-adoption-*；A1 绑定 scripts/test-tide-adopt.mjs。
 - version: 68
   date: '2026-12-31'
-  note: "新增 us-tide-verifiability-principle：把可验证性作为 Tide/FACET 开发流程第一原则落地到 AGENTS.md、development-philosophy、development-flows 与 guide 技能，并新增 scripts/check-verifiability.mjs 机检（UI 改动需同批 visual:true Playwright binding、源码改动需同批绑定测试、改动测试必须被 binding 引用；临时豁免需 files/reason/owner/未过期 expires）及 6 项单测绑定。"
+  note: 新增 us-tide-verifiability-principle：把可验证性作为 Tide/FACET 开发流程第一原则落地到 AGENTS.md、development-philosophy、development-flows
+    与 guide 技能，并新增 scripts/check-verifiability.mjs 机检（UI 改动需同批 visual:true Playwright binding、源码改动需同批绑定测试、改动测试必须被 binding
+    引用；临时豁免需 files/reason/owner/未过期 expires）及 6 项单测绑定。
 - version: 67
   date: '2026-12-30'
-  note: "新增 us-tide-verification-evidence-loop：把既有测试与蓝图故事/验收场景固定绑定（verification/verification.yaml），CI 跑映射 node/Playwright 测试并留截图/录屏，sync/ingest 生成不可变迭代记录、客户证据包与 CI provenance 回执，并把通过场景 criteriaHash 写入蓝图 sidecar，失败/缺失自动撤下旧 CI 证据；同步写入 Tide 写代码原则与 docs/tide/verification-evidence.md。"
+  note: 新增 us-tide-verification-evidence-loop：把既有测试与蓝图故事/验收场景固定绑定（verification/verification.yaml），CI 跑映射 node/Playwright 测试并留截图/录屏，sync/ingest
+    生成不可变迭代记录、客户证据包与 CI provenance 回执，并把通过场景 criteriaHash 写入蓝图 sidecar，失败/缺失自动撤下旧 CI 证据；同步写入 Tide 写代码原则与 docs/tide/verification-evidence.md。
 - version: 66
   date: '2026-12-30'
-  note: "fast-sprint 默认集中验证 workflow 切回全量 ci.yml 后的真实端到端收尾：公开快照 CI 基线修复（model-training locale、rbac host 清单、Dockerfile facet modules、unit shard1/4/5/6/8 夹具与数据、pack dashboard 无 PG 夹具鉴权、research-lean-proof README 脱敏、AbilityPortfolioBoard 多余 hook 依赖）并落地迭代记录 docs/tide/iterations/tide-workflow-governance-20261230/；batch-5 16/17 job success（全 unit shard + 4 e2e shard 绿），聚合门禁暴露的 facet-pack-dashboard-ia 403 以 27313455e7 修复，batch-11 最终复验 17/17 job success（verified commit 433ad465de，快照 82b2d73f8，run 52658132410），公开快照再经公开 main 全量 ci.yml 验证；保持 ready 不伪造 verified。"
+  note: fast-sprint 默认集中验证 workflow 切回全量 ci.yml 后的真实端到端收尾：公开快照 CI 基线修复（model-training locale、rbac host 清单、Dockerfile facet
+    modules、unit shard1/4/5/6/8 夹具与数据、pack dashboard 无 PG 夹具鉴权、research-lean-proof README 脱敏、AbilityPortfolioBoard 多余 hook
+    依赖）并落地迭代记录 docs/tide/iterations/tide-workflow-governance-20261230/；batch-5 16/17 job success（全 unit shard + 4 e2e shard
+    绿），聚合门禁暴露的 facet-pack-dashboard-ia 403 以 27313455e7 修复，batch-11 最终复验 17/17 job success（verified commit 433ad465de，快照 82b2d73f8，run
+    52658132410），公开快照再经公开 main 全量 ci.yml 验证；保持 ready 不伪造 verified。
 - version: 65
   date: '2026-12-30'
-  note: 新增 us-tide-coding-pack-over-facet-dispatch——Tide 派发内核上移到 FACET 并注册为 tide coding 适配器（server/tide-pack.js），server/tide-dispatch.js 留兼容 facade；既有 Tide 派发/收敛/门禁/槽位验收保持全绿。
+  note: 新增 us-tide-coding-pack-over-facet-dispatch——Tide 派发内核上移到 FACET 并注册为 tide coding 适配器（server/tide-pack.js），server/tide-dispatch.js
+    留兼容 facade；既有 Tide 派发/收敛/门禁/槽位验收保持全绿。
 - version: 64
   date: '2026-12-30'
-  note: "公开快照 ci.yml 基线修复后，fast-sprint 集中验证默认 workflow 从专用 tide-sprint-verify.yml 切回全量 ci.yml（lint/typecheck/locales/build + 8 unit shard + 4 e2e shard）；专用 workflow 保留为显式 --workflow 回退；同步升级 tide-guide pack 1.68.0。"
+  note: 公开快照 ci.yml 基线修复后，fast-sprint 集中验证默认 workflow 从专用 tide-sprint-verify.yml 切回全量 ci.yml（lint/typecheck/locales/build
+    + 8 unit shard + 4 e2e shard）；专用 workflow 保留为显式 --workflow 回退；同步升级 tide-guide pack 1.68.0。
 - version: 63
   date: '2026-12-30'
-  note: "fast-sprint 集中验证默认 workflow 切换为 github workflow tide-sprint-verify.yml（专用 GitHub Actions 闸：npm ci + lint + syntax + facet image modules + builtin inventory + development modes/gates/fast-sprint/central-verify 内核测试）；全量 ci.yml 仍有历史单测基线失败，修复前不作为快速批次落地门。"
+  note: fast-sprint 集中验证默认 workflow 切换为 github workflow tide-sprint-verify.yml（专用 GitHub Actions 闸：npm ci + lint + syntax
+    + facet image modules + builtin inventory + development modes/gates/fast-sprint/central-verify 内核测试）；全量 ci.yml 仍有历史单测基线失败，修复前不作为快速批次落地门。
 - version: 62
   date: '2026-12-30'
-  note: "新增 us-tide-fast-sprint-central-verify：fast-sprint 以 execution.centralVerify 启用批次集中验证（整批合并到最新 main 后只跑一次集中验证，默认 scripts/tide-sprint-central-verify.mjs 经 GitHub Actions tide-sprint-verify.yml 预览分支取证，证据 JSON 落 docs/tide/sprints/<sprintId>/ 后才 push main；失败/超时不推进 main、不重复 CI、无本地绿色回退）；判据挂 modes/fast-sprint/mode.json、lib/sprint-central-verify.js、facet/cli/sprint-commands.mjs、scripts/tide-sprint-central-verify.mjs 与 test/sprint-central-verify.test.mjs、test/facet-sprint.test.mjs、test/development-modes.test.mjs；暂无承载 change，保持 ready，不伪造 verified。"
+  note: 新增 us-tide-fast-sprint-central-verify：fast-sprint 以 execution.centralVerify 启用批次集中验证（整批合并到最新 main 后只跑一次集中验证，默认 scripts/tide-sprint-central-verify.mjs
+    经 GitHub Actions tide-sprint-verify.yml 预览分支取证，证据 JSON 落 docs/tide/sprints/<sprintId>/ 后才 push main；失败/超时不推进 main、不重复
+    CI、无本地绿色回退）；判据挂 modes/fast-sprint/mode.json、lib/sprint-central-verify.js、facet/cli/sprint-commands.mjs、scripts/tide-sprint-central-verify.mjs
+    与 test/sprint-central-verify.test.mjs、test/facet-sprint.test.mjs、test/development-modes.test.mjs；暂无承载 change，保持 ready，不伪造
+    verified。
 - version: 61
   date: '2026-12-29'
-  note: "Tide 自举交付 v1：新增 us-tide-iteration-proposal、us-tide-mode-material-package、us-tide-approved-run-evidence-loop 三条故事（用户 2026-12-29 确认）；补齐版本提案与人在环审批、模式选择与阶段材料包、审批后执行与证据回挂；暂无承载 change，状态保持 ready，不伪造 verified。"
+  note: Tide 自举交付 v1：新增 us-tide-iteration-proposal、us-tide-mode-material-package、us-tide-approved-run-evidence-loop 三条故事（用户
+    2026-12-29 确认）；补齐版本提案与人在环审批、模式选择与阶段材料包、审批后执行与证据回挂；暂无承载 change，状态保持 ready，不伪造 verified。
 - version: 60
   date: '2026-12-29'
-  note: "新增 us-tide-dev-modes-workstreams 与 us-tide-mode-document-ledger：补齐 8 个开发模式、Workstream 并行执行与模式文档台账/模板闭环的蓝图故事（用户 2026-12-29 确认）；判据挂 mode list、object-template validate、/api/tide/workstreams、/api/tide/document-ledger、/api/object-documents 与 /sprint/#/objects 可见面；暂无承载 change，状态保持 ready，不伪造 verified。"
+  note: 新增 us-tide-dev-modes-workstreams 与 us-tide-mode-document-ledger：补齐 8 个开发模式、Workstream 并行执行与模式文档台账/模板闭环的蓝图故事（用户 2026-12-29
+    确认）；判据挂 mode list、object-template validate、/api/tide/workstreams、/api/tide/document-ledger、/api/object-documents 与 /sprint/#/objects
+    可见面；暂无承载 change，状态保持 ready，不伪造 verified。
 - version: 59
   date: '2026-12-27'
-  note: "补齐 us-tide-verify-evidence-bundle 故事证据载体：新增 change tide-verify-evidence-bundle-evidence，blueprint 故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-tide-stories.mjs 的 A1/A2/A3 场景判据（真跑 tide-regate CLI dry-run 追加 verify-evidence-bundle + 缺包 block；真实 express 路由客户证据面只返回客户可见包且 4 张 390×844 截图经 /api/tide/evidence 200；样板包 validate verdict=pass + 单元/路由 24 测试全绿）；不改故事正文与 ready 状态。"
+  note: 补齐 us-tide-verify-evidence-bundle 故事证据载体：新增 change tide-verify-evidence-bundle-evidence，blueprint 故事登记 links.changes
+    并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-tide-stories.mjs 的 A1/A2/A3 场景判据（真跑 tide-regate CLI dry-run 追加 verify-evidence-bundle
+    + 缺包 block；真实 express 路由客户证据面只返回客户可见包且 4 张 390×844 截图经 /api/tide/evidence 200；样板包 validate verdict=pass + 单元/路由 24 测试全绿）；不改故事正文与
+    ready 状态。
 - version: 58
   date: '2026-12-26'
-  note: "新增 us-tide-verify-evidence-bundle（验证证据包的可校验/脱敏客户投影 + 验证岗 gate 接入 + 看板客户证据 tab + GET /api/tide/evidence-bundles）：verify-evidence-bundle gate check、五语言看板入口与真实浏览器实测。"
+  note: 新增 us-tide-verify-evidence-bundle（验证证据包的可校验/脱敏客户投影 + 验证岗 gate 接入 + 看板客户证据 tab + GET /api/tide/evidence-bundles）：verify-evidence-bundle
+    gate check、五语言看板入口与真实浏览器实测。
 - version: 57
   date: '2026-12-25'
-  note: "残留清收扩展 merged-orphan 选择性清理：--include-orphan-merged 允许把 HEAD 已并入主干的未知 drive/lane worktree 留档清理（reason=orphan_merged，台账/快照记 orphan:<slug>），默认仍 skip/unknown_change；同步更新 us-tide-direction-residue A1/A4。"
+  note: 残留清收扩展 merged-orphan 选择性清理：--include-orphan-merged 允许把 HEAD 已并入主干的未知 drive/lane worktree 留档清理（reason=orphan_merged，台账/快照记
+    orphan:<slug>），默认仍 skip/unknown_change；同步更新 us-tide-direction-residue A1/A4。
 - version: 56
   date: '2026-12-25'
-  note: "新增 us-tide-direction-residue 与 openspec/changes/tide-direction-residue：方向变化后的残留 worktree/代码可追溯清收（lib/direction-residue.js 纯内核 + ops 快照/归档 ref/worktree remove + PG direction_residue_events + tide direction residue list/plan/apply/history + tide-direction 流程 direction-residue 节点与 direction-residue-clean 门禁）。"
+  note: 新增 us-tide-direction-residue 与 openspec/changes/tide-direction-residue：方向变化后的残留 worktree/代码可追溯清收（lib/direction-residue.js
+    纯内核 + ops 快照/归档 ref/worktree remove + PG direction_residue_events + tide direction residue list/plan/apply/history + tide-direction
+    流程 direction-residue 节点与 direction-residue-clean 门禁）。
 - version: 55
   date: '2026-12-25'
-  note: "BDD 方向演进（用户拍板）：新增 us-tide-direction-evolution 与 us-tide-flow-templates；旧 us-tide-flow-weight-tiers 标 superseded→us-tide-flow-templates；新建 tide-direction-evolution change，落地 story 生命周期/契约 hash、change disposition、tide align、tide direction plan/apply、派发与 claim 闸门、tide-direction 治理流程模板与 runtime 方向读数。"
+  note: BDD 方向演进（用户拍板）：新增 us-tide-direction-evolution 与 us-tide-flow-templates；旧 us-tide-flow-weight-tiers 标 superseded→us-tide-flow-templates；新建
+    tide-direction-evolution change，落地 story 生命周期/契约 hash、change disposition、tide align、tide direction plan/apply、派发与 claim
+    闸门、tide-direction 治理流程模板与 runtime 方向读数。
 - version: 54
   date: '2026-12-25'
-  note: "新增 us-tide-runtime-snapshot（用户裁定运行监控要一个只读聚合接口，且 working 统计必须以真实会话/台账 running 为准）并挂 change tide-runtime-snapshot。"
+  note: 新增 us-tide-runtime-snapshot（用户裁定运行监控要一个只读聚合接口，且 working 统计必须以真实会话/台账 running 为准）并挂 change tide-runtime-snapshot。
 - version: 53
   date: '2026-12-24'
-  note: "新增 us-tide-read-surface-truth（读面统一：CLI 默认回退读 ~/.facet/tide-pg.env、tide status 首屏 data 行；gate 批量读 slimGateDetail 投影修 136MB pg-sync 帧）并登记 tide-read-surface-unification（用户授权紧急先做后补，修复已在 gitee/main）。"
+  note: 新增 us-tide-read-surface-truth（读面统一：CLI 默认回退读 ~/.facet/tide-pg.env、tide status 首屏 data 行；gate 批量读 slimGateDetail 投影修
+    136MB pg-sync 帧）并登记 tide-read-surface-unification（用户授权紧急先做后补，修复已在 gitee/main）。
 - version: 52
   date: '2026-12-23'
-  note: 新增 us-tide-intra-change-parallel / us-tide-merge-queue-preview-ci / us-tide-change-db-first（change 事务化 P2–P4）并登记三个对应 change 骨架；三者均待泵 first_dispatch 排队消化（P1 在跑）。
+  note: 新增 us-tide-intra-change-parallel / us-tide-merge-queue-preview-ci / us-tide-change-db-first（change 事务化 P2–P4）并登记三个对应
+    change 骨架；三者均待泵 first_dispatch 排队消化（P1 在跑）。
 - version: 51
   date: '2026-12-23'
-  note: 新增 us-tide-landing-truthful（change 事务化 P1：部署树占用 main 致 992 次前滚失败 + steward/merge 假收口）并登记 tide-landing-truthful；P2–P4 战役路线见 docs/tide-change-batch-design.md §11。
+  note: 新增 us-tide-landing-truthful（change 事务化 P1：部署树占用 main 致 992 次前滚失败 + steward/merge 假收口）并登记 tide-landing-truthful；P2–P4
+    战役路线见 docs/tide-change-batch-design.md §11。
 - version: 50
   date: '2026-12-22'
-  note: "us-tide-blueprint-drives-itself 挂 tide-blueprint-drives-itself-evidence（A1/A2/A3 三条蓝图自驱探针）；并补齐三份证据 change 的 stories 双侧登记，changes --strict 归零。"
+  note: us-tide-blueprint-drives-itself 挂 tide-blueprint-drives-itself-evidence（A1/A2/A3 三条蓝图自驱探针）；并补齐三份证据 change 的 stories
+    双侧登记，changes --strict 归零。
 - version: 49
   date: '2026-12-21'
   note: us-tide-budget-and-whitelist 补挂 facet-slot-classes（用户点题：槽位该有类型，紧急/merge 卡可透支并发额度而不被普通负载饿死）。
 - version: 48
   date: '2026-12-21'
-  note: 三处 A3 场景补齐（supersede-retires-ghosts / wave-close-recoverable / worktree-per-change，与三个 change 的 acceptance.yaml 对齐）；dispatch-resilience 补挂 fix-drive-plan-priority、fix-slice-operator-band 两个机制修复 change。
+  note: 三处 A3 场景补齐（supersede-retires-ghosts / wave-close-recoverable / worktree-per-change，与三个 change 的 acceptance.yaml 对齐）；dispatch-resilience
+    补挂 fix-drive-plan-priority、fix-slice-operator-band 两个机制修复 change。
 - version: 47
   date: '2026-12-21'
   note: 四张机制卡 rehang 到既有故事并双向登记：acp-rate-limit→dispatch-resilience、ghost-guard→supersede-retires-ghosts、interrupted-resume→wave-close-recoverable、lane-seed→worktree-per-change。
@@ -1613,18 +1759,20 @@ history:
   note: 5 条故事挂 tide-story-evidence（11 场景：调度/gate 四项/admit/台账/change 证据）。
 - version: 39
   date: 2026-12-17
-  note: 新增 us-tide-public-surface-fresh（用户 2026-12-17 点问「tide 现在的 github 文档和 facet 的领域页面等有吗」——实测 facet-tide README 质量好在但 pushedAt=12-10（落后一周， 今晚五个机制改进全不在）；capability-domains 12 域里 tide 无独立位置。挂 tide-public-surface-sync。）
+  note: 新增 us-tide-public-surface-fresh（用户 2026-12-17 点问「tide 现在的 github 文档和 facet 的领域页面等有吗」——实测 facet-tide README 质量好在但 pushedAt=12-10（落后一周，
+    今晚五个机制改进全不在）；capability-domains 12 域里 tide 无独立位置。挂 tide-public-surface-sync。）
 - version: 38
   date: 2026-12-16
-  note: 新增 us-tide-dispatch-resilience（用户 02:40「真正好的机制，就是任务的派发制度要建好，现在支持的模式不够，意外处理不够」+ 02:36 实例「harness 失败了不知道换」——豆包风控后 5 卡冻 offered、lane 4/24；应急闭环 3cd2fe2 已落「环境秒死一次即换人」，制度面挂本 change：七族阶梯/耗尽具名交人/worktree
-    前置修复/派发健康读面）。
+  note: 新增 us-tide-dispatch-resilience（用户 02:40「真正好的机制，就是任务的派发制度要建好，现在支持的模式不够，意外处理不够」+ 02:36 实例「harness 失败了不知道换」——豆包风控后 5
+    卡冻 offered、lane 4/24；应急闭环 3cd2fe2 已落「环境秒死一次即换人」，制度面挂本 change：七族阶梯/耗尽具名交人/worktree 前置修复/派发健康读面）。
 - version: 37
   date: 2026-12-15
-  note: 新增 us-tide-card-harness-routing（用户 19:40 点令「实现卡应该根据不同的情况配不同 harness，这块应该做到解耦」——现路由=四段硬编码 if-else，改阈值/顺序/模型要发版；挂 tide-card-harness-routing，规则表数据驱动 + model 联动 + inspect 命中计数）。
+  note: 新增 us-tide-card-harness-routing（用户 19:40 点令「实现卡应该根据不同的情况配不同 harness，这块应该做到解耦」——现路由=四段硬编码 if-else，改阈值/顺序/模型要发版；挂 tide-card-harness-routing，规则表数据驱动
+    + model 联动 + inspect 命中计数）。
 - version: 36
   date: 2026-12-15
-  note: 新增 us-tide-harness-busy-adaptive（用户点问豆包 ACP 高峰排队；实测 6h doubao incomplete 18 起、timeout 卡墙钟 25.9min、0 起 escalation、lane 日志 SqliteError database is locked——三件套 change tide-harness-busy-fallback；配置止血
-    2a90fea9d + launcher 死线 20→35min 已先行）。
+  note: 新增 us-tide-harness-busy-adaptive（用户点问豆包 ACP 高峰排队；实测 6h doubao incomplete 18 起、timeout 卡墙钟 25.9min、0 起 escalation、lane
+    日志 SqliteError database is locked——三件套 change tide-harness-busy-fallback；配置止血 2a90fea9d + launcher 死线 20→35min 已先行）。
 - version: 35
   date: 2026-12-15
   note: 新增 us-change-solution-review-gate（用户指令「蓝图与代码之间要有可视化人工审阅方案的门」；蓝图侧已有 approve 生命周期，change 侧此前无门，挂 change-proposal-review-gate）。
@@ -1639,16 +1787,19 @@ history:
   note: us-tide-budget-and-whitelist 挂 tide-priority-crosses-rank（显式高优跨 MODE_RANK 层）；纯 links 增补。
 - version: 31
   date: 2026-12-15
-  note: 用户指示「前置事项的内容应该是和 fd-memory 和文档库之类的机制问题」——新增 us-tide-cards-carry-prior-knowledge（先验知识从 facts/ 与 docs/ 检索注入卡 prompt）+ 反向登记 tide-card-context-priming。
+  note: 用户指示「前置事项的内容应该是和 fd-memory 和文档库之类的机制问题」——新增 us-tide-cards-carry-prior-knowledge（先验知识从 facts/ 与 docs/ 检索注入卡 prompt）+
+    反向登记 tide-card-context-priming。
 - version: 31
   date: 2026-12-15
   note: us-tide-harness-usage-skill 挂 equip-skill-structure-gate（tide/facet skill 结构闸， 目标线=openspec 级骨架）；纯 links 增补。
 - version: 29
   date: 2026-12-15
-  note: 用户 goal 两条 tide 线——us-tide-roles-measure-themselves（岗位质量读数驱动 persona 迭代）+ us-tide-coordinator-schedules（排期岗影子模式）；反向登记 tide-role-quality-loop / tide-coordinator-scheduling。
+  note: 用户 goal 两条 tide 线——us-tide-roles-measure-themselves（岗位质量读数驱动 persona 迭代）+ us-tide-coordinator-schedules（排期岗影子模式）；反向登记
+    tide-role-quality-loop / tide-coordinator-scheduling。
 - version: 28
   date: 2026-12-15
-  note: 新增 us-tide-delivery-lands-without-human（用户点破：机制 change 迟迟上不了线——交付交付提交困在 lane 分支→ci 永 unknown→admit 永不过=环；当晚人工收编 6 个只花 5 分钟，机械步骤应有机制）+ 反向登记 tide-lane-delivery-lands-on-main。
+  note: 新增 us-tide-delivery-lands-without-human（用户点破：机制 change 迟迟上不了线——交付交付提交困在 lane 分支→ci 永 unknown→admit 永不过=环；当晚人工收编 6
+    个只花 5 分钟，机械步骤应有机制）+ 反向登记 tide-lane-delivery-lands-on-main。
 - version: 27
   date: 2026-12-15
   note: 新增 us-tide-batch-dispatch（用户判断：同类卡合并执行 + 批级 harness 决策，加快 change 消化优先迭代）+ 反向登记 tide-batch-dispatch。
@@ -1672,10 +1823,12 @@ history:
   note: fix-ci-ci-20261214 链接随同名复活缺陷改到 fix-ci-ci-20261214-b（reader 日 slug 撞归档）。
 - version: 20
   date: 2026-12-14
-  note: us-tide-subscribe-not-poll 反向登记 tide-queued-ci-wait-blackhole（queued+skip_ci_pending 行落在已关波 = 永久黑洞，finddata-39 实证 6 张）。
+  note: us-tide-subscribe-not-poll 反向登记 tide-queued-ci-wait-blackhole（queued+skip_ci_pending 行落在已关波 = 永久黑洞，finddata-39 实证
+    6 张）。
 - version: 19
   date: 2026-12-14
-  note: us-tide-ci-verdict-per-delivery 与 us-tide-verify-evidence-not-verdict 反向登记 tide-delivery-pushes-lane-branch（交付 commit 不上远端 → ci 恒 unknown / reader 判错树 / admit 咬死 merge 的三环）。
+  note: us-tide-ci-verdict-per-delivery 与 us-tide-verify-evidence-not-verdict 反向登记 tide-delivery-pushes-lane-branch（交付 commit
+    不上远端 → ci 恒 unknown / reader 判错树 / admit 咬死 merge 的三环）。
 - version: 18
   date: 2026-12-14
   note: us-tide-blueprint-drives-itself 反向登记 tide-blueprint-created-from-git（created 闸从未响过的修复）。
@@ -1687,10 +1840,12 @@ history:
   note: us-tide-blueprint-drives-itself 挂三个机制 change（发现/深度/验证）——用户点破「缺这么多领域和故事，机制有问题」的三条对应修复。
 - version: 15
   date: 2026-12-14
-  note: blueprint-drives-itself 与 evidence-per-change 挂 tide-blueprint-evidence（场景 19 条/14 故事）。无承载故事剩 3 条（watch 订阅 / archive-sweep / notes 卫生——机制在但尚无测试，需实施岗补测试后才能绑）。
+  note: blueprint-drives-itself 与 evidence-per-change 挂 tide-blueprint-evidence（场景 19 条/14 故事）。无承载故事剩 3 条（watch 订阅 / archive-sweep
+    / notes 卫生——机制在但尚无测试，需实施岗补测试后才能绑）。
 - version: 14
   date: 2026-12-14
-  note: 再挂 5 条已实现的故事到 tide-blueprint-evidence（pair-repair 22 例 / tide CLI 32 例 / inspect 6 例 / drive 日志面）——场景声明扩到 17 条/12 故事。无承载故事的从 10 降到 5。
+  note: 再挂 5 条已实现的故事到 tide-blueprint-evidence（pair-repair 22 例 / tide CLI 32 例 / inspect 6 例 / drive 日志面）——场景声明扩到 17 条/12
+    故事。无承载故事的从 10 降到 5。
 - version: 13
   date: 2026-12-14
   note: 最后一条领域故事 us-tide-card-lifecycle-intervention——cancel/requeue/ask/reconcile 四个干预动词收进蓝图；至此全部 CLI 动词（status/budget/list/show/events/watch/admit/review-state/dispatch/ask/cancel/requeue/wave/pair-repair/env-round/reconcile/blueprint/drive/inspect/pool/prioritize）在
@@ -1700,16 +1855,20 @@ history:
   note: fleet-observable 与浏览器证据两条故事的 links 挂 tide-blueprint-evidence（场景声明扩到 12 条/7 故事——board 21 例与 evidence-route 8 例作为判据对象）。
 - version: 11
   date: 2026-12-14
-  note: 覆盖补全第二批（用户「让 tide 覆盖系统的所有领域」）——六个此前无故事的领域面：订阅不轮询（watch/定时读者）/ 半落地 pair-repair / 波次收口与异常回收 / 完成即归档 / 派发日志如实 / 笔记证据卫生。全部有仓内实现可指（watch、pair-repair、wave close、archive-sweep、drive 日志三面、notes 收敛），判据均为可跑命令。
+  note: 覆盖补全第二批（用户「让 tide 覆盖系统的所有领域」）——六个此前无故事的领域面：订阅不轮询（watch/定时读者）/ 半落地 pair-repair / 波次收口与异常回收 / 完成即归档 / 派发日志如实 / 笔记证据卫生。全部有仓内实现可指（watch、pair-repair、wave
+    close、archive-sweep、drive 日志三面、notes 收敛），判据均为可跑命令。
 - version: 10
   date: 2026-12-14
-  note: 新增 us-tide-env-gated-has-exit（finddata-39 建议）——8 个全 env-gated 的在途 change 共有一条出口故事，判据=ignition 具名 skip + env-round 可执行 + gate 终态可结转；挂 tide-reader-env-gated-coverage / tide-needs-gate-env-gated 双侧。
+  note: 新增 us-tide-env-gated-has-exit（finddata-39 建议）——8 个全 env-gated 的在途 change 共有一条出口故事，判据=ignition 具名 skip + env-round
+    可执行 + gate 终态可结转；挂 tide-reader-env-gated-coverage / tide-needs-gate-env-gated 双侧。
 - version: 9
   date: 2026-12-14
-  note: 新故事挂上承载 change tide-blueprint-evidence（acceptance.yaml 场景声明把 5 条新故事的判据绑到本夜已绿的回归测试，真判官岗跑一轮后故事结转 verified）——用户定调「实现 tide 的蓝图」的第一步。
+  note: 新故事挂上承载 change tide-blueprint-evidence（acceptance.yaml 场景声明把 5 条新故事的判据绑到本夜已绿的回归测试，真判官岗跑一轮后故事结转 verified）——用户定调「实现
+    tide 的蓝图」的第一步。
 - version: 8
   date: 2026-12-14
-  note: 覆盖补全（用户 12-14 定调「让 tide 覆盖系统所有领域」）+ 修复 v7 遗留的空 links.changes；新增七条故事：排序老化反饥饿 / 幽灵卡退役不误伤 / 判官文件可达 / 本地+云端浏览器证据 / 判官按交付面与触发面判 / lane 独立树与 merge 收尾 / 舰队一屏可读——全部来自 12-14 通夜实证的机制面
+  note: 覆盖补全（用户 12-14 定调「让 tide 覆盖系统所有领域」）+ 修复 v7 遗留的空 links.changes；新增七条故事：排序老化反饥饿 / 幽灵卡退役不误伤 / 判官文件可达 / 本地+云端浏览器证据 / 判官按交付面与触发面判
+    / lane 独立树与 merge 收尾 / 舰队一屏可读——全部来自 12-14 通夜实证的机制面
 - version: 1
   date: 2026-12-12
   note: 首版：把 tide 的派发/实施/验证/合并准入/台账/证据/预算/蓝图自驱八组承诺写成用户故事，判据全部指向现存命令与台账查询
@@ -1718,13 +1877,15 @@ history:
   note: 判据对齐真实判据物：任务状态补齐 failed/cancelled（lib/wave-ledger.js::TASK_STATES 九态）；tide-regate 退出码补齐 2=用法错误、3=运行时异常（scripts/tide-regate.mjs:269/:274）
 - version: 3
   date: 2026-12-13
-  note: 补 us-tide-harness-usage-skill 故事——change add-tide-harness-usage-skill 的 proposal 与 acceptance 早已引用该 id，蓝图侧此前缺行（单侧登记，正是 changes --strict 要抓的形态）；本版补齐 links.changes 双向登记
+  note: 补 us-tide-harness-usage-skill 故事——change add-tide-harness-usage-skill 的 proposal 与 acceptance 早已引用该 id，蓝图侧此前缺行（单侧登记，正是
+    changes --strict 要抓的形态）；本版补齐 links.changes 双向登记
 - version: 4
   date: 2026-12-13
   note: us-tide-budget-and-whitelist 增 A3（串行 lane 的排队卡不得虚占 live 槽——当日两次实测 11 open vs 7 running）+ links.changes 挂 tide-budget-slot-discipline
 - version: 5
   date: 2026-12-14
-  note: us-tide-verify-evidence-not-verdict 增 A3（卡级 ci 判据须能用本地 ancestry 解析，不得因快照 message 未提及而永判 unknown——当夜 67 张卡实测）+ links.changes 挂 tide-ci-ancestry-resolve
+  note: us-tide-verify-evidence-not-verdict 增 A3（卡级 ci 判据须能用本地 ancestry 解析，不得因快照 message 未提及而永判 unknown——当夜 67 张卡实测）+ links.changes
+    挂 tide-ci-ancestry-resolve
 - version: 6
   date: 2026-12-14
   note: us-tide-verify-evidence-not-verdict 增 A4（env_gated_pending 卡必须在 reader 重判名单内——当夜 7 张实测）+ links.changes 挂 tide-reader-env-gated-coverage

@@ -1,9 +1,10 @@
 schema: product-blueprint/v1
-version: 19
-updated: 2026-12-29
+version: 21
+updated: '2026-12-31'
 vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
-problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧 IP → 公网 502 → 通知通道 502 落 dead_letter，告警与故障同命运——暴露出运维承诺没有任何 承载处：`product-blueprints/`
-  下六份蓝图都写「产品做成什么样」，没有一份写 「平台故障时向谁承诺什么、什么算恢复」。运维知识散落在 `docs/runbooks/`、 `openspec/changes/platform-single-node-unpin/` 与事故记忆里，没有故事级判据能红。
+problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧
+  IP → 公网 502 → 通知通道 502 落 dead_letter，告警与故障同命运——暴露出运维承诺没有任何 承载处：`product-blueprints/` 下六份蓝图都写「产品做成什么样」，没有一份写 「平台故障时向谁承诺什么、什么算恢复」。运维知识散落在
+  `docs/runbooks/`、 `openspec/changes/platform-single-node-unpin/` 与事故记忆里，没有故事级判据能红。
 outcomes:
 - id: O1
   text: 任何告警最终经自建交流体系（交流账本 → 交流中心 / 原生收件箱）触达人，外部通道仅作可选出口
@@ -31,7 +32,8 @@ out_of_scope:
 - 不覆盖业务告警规则：各产品自己的告警语义（什么时候该响）不在本蓝图定义
 - 不承诺多集群/多云容灾：范围只到当前 cheap 集群 + edge 入口拓扑
 - 不做控制面 3 节点 / etcd 法定人数扩容：当前没有富余机器，平台业务状态在 PostgreSQL 而不是 etcd（2026-12-27 裁决，us-control-plane-not-single-point 置 retired）
-- 不在本蓝图里承载各条故事的真实交付：实装分别在 add-facet-comm-center / retire-mattermost-native-delivery / platform-single-node-unpin 等 change 与其仓，本蓝图只立承诺与判据
+- 不在本蓝图里承载各条故事的真实交付：实装分别在 add-facet-comm-center / retire-mattermost-native-delivery / platform-single-node-unpin 等 change
+  与其仓，本蓝图只立承诺与判据
 user_stories:
 - id: us-alert-reaches-human
   title: 任何告警最终能触达人
@@ -43,13 +45,15 @@ user_stories:
   - r-oncall
   acceptance:
   - id: A1
-    given: 平台告警规则（lib/monitoring-adapter.js 的 agent_stalled / agent_error_spike / memory_quota_exceeded / distillation_backlog）与通知→账本桥（lib/notify-ledger-bridge.js：先写 agent_messages 交流账本，form=alert，to=topic:ops.alerts，再 fanout）
+    given: 平台告警规则（lib/monitoring-adapter.js 的 agent_stalled / agent_error_spike / memory_quota_exceeded / distillation_backlog）与通知→账本桥（lib/notify-ledger-bridge.js：先写
+      agent_messages 交流账本，form=alert，to=topic:ops.alerts，再 fanout）
     when: 注入一条 synthetic 告警，走通知投递路径
     then: 交流账本里先有一条 alert，随后在交流中心（/comm）可读到；投递通道由原生 inbox 与通用 email/webhook 组成、不含 mattermost（出处 openspec/changes/archive/2026-12-25-add-facet-comm-center、2026-12-25-retire-mattermost-native-delivery）
   - id: A2
-    given: '现行通知通道装配（lib/notification-channels/index.js）与通知/告警路由（lib/notification-router.js、lib/monitoring-adapter.js）'
-    when: '运行 `node --test lib/native-delivery-retirement.test.js`'
-    then: 5/5 通过：builtinChannels 只有 websocket/sse/inbox/email/webhook 五个、getChannel("mattermost") 为空、各 profile/preset 与监控告警通道不含 mattermost；active 代码无 mattermost 通知模块/导入
+    given: 现行通知通道装配（lib/notification-channels/index.js）与通知/告警路由（lib/notification-router.js、lib/monitoring-adapter.js）
+    when: 运行 `node --test lib/native-delivery-retirement.test.js`
+    then: 5/5 通过：builtinChannels 只有 websocket/sse/inbox/email/webhook 五个、getChannel("mattermost") 为空、各 profile/preset 与监控告警通道不含
+      mattermost；active 代码无 mattermost 通知模块/导入
   links:
     changes:
     - ops-alert-reaches-human-evidence
@@ -65,7 +69,8 @@ user_stories:
   - id: A1
     given: platform 部署清单已改为标签选择器 + 至少两节点可调度
     when: 对原节点打 disk-pressure taint 或 cordon 后观察
-    then: platform pod 在另一 Ready 节点 Running，`curl -o /dev/null -w '%{http_code}' https://platform.finddatatech.cloud/api/config` = 200（出处 openspec/changes/platform-single-node-unpin/tasks.md:6）
+    then: platform pod 在另一 Ready 节点 Running，`curl -o /dev/null -w '%{http_code}' https://platform.finddatatech.cloud/api/config`
+      = 200（出处 openspec/changes/platform-single-node-unpin/tasks.md:6）
   - id: A2
     given: 部署仓 platform 清单
     when: 检查 nodeSelector
@@ -146,7 +151,8 @@ user_stories:
   - id: A2
     given: 所有 CronJob
     when: 读 spec.successfulJobsHistoryLimit / spec.failedJobsHistoryLimit 与现存 Job 计数
-    then: 每个 CronJob 显式设 successfulJobsHistoryLimit ≤ 3 且 failedJobsHistoryLimit ≤ 3（k8s batch/v1 CronJob 无 historyLimit 字段，2026-12-24 修正判据措辞）；任一未设或 >3 为红
+    then: 每个 CronJob 显式设 successfulJobsHistoryLimit ≤ 3 且 failedJobsHistoryLimit ≤ 3（k8s batch/v1 CronJob 无 historyLimit 字段，2026-12-24
+      修正判据措辞）；任一未设或 >3 为红
   - id: A3
     given: 节点调度分布
     when: '`kubectl --context cheap top nodes`'
@@ -189,7 +195,8 @@ user_stories:
   acceptance:
   - id: A1
     given: 集群任一节点
-    when: 汇总该节点所有非终态 pod 的 `limits.memory` 之和，与 `.status.capacity.memory` 对照（脚本化判据；出处：2026-12-13 该节点 limits 合计 21792Mi / 281% 物理内存）
+    when: 汇总该节点所有非终态 pod 的 `limits.memory` 之和，与 `.status.capacity.memory` 对照（脚本化判据；出处：2026-12-13 该节点 limits 合计 21792Mi / 281%
+      物理内存）
     then: 比值 ≤ 100% 判绿；> 110% 判红并点名超额节点；100%~110% 黄（记录不阻断）
   - id: A2
     given: limits 总和已压回预算内的节点
@@ -237,7 +244,8 @@ user_stories:
   - id: A1
     given: 集群外的探针（Mac LaunchAgent，不调用 k8s API）与目标清单 lib/ops-probe-targets.json
     when: 目标节点 6443 连续 2 轮不可达，或 ≥3 个公网端点连续 2 轮返回 5xx/000
-    then: openspec/changes/ops-incident-<ts>-<slug>/ 出现，含 tasks.yaml（1 张 kind=operate、role=tide-operator 的卡）与 notes/probe-<ts>.md（逐目标判据命令+真实输出）；随后 tide-drive 在 task_ledger 登记该 operate 卡
+    then: openspec/changes/ops-incident-<ts>-<slug>/ 出现，含 tasks.yaml（1 张 kind=operate、role=tide-operator 的卡）与 notes/probe-<ts>.md（逐目标判据命令+真实输出）；随后
+      tide-drive 在 task_ledger 登记该 operate 卡
   - id: A2
     given: 同一故障持续，或所有目标全绿
     when: 再跑 3 轮探针
@@ -303,7 +311,8 @@ user_stories:
   so_that: 单节点整机离线不再让集群 API 与 registry 一起消失 37 小时
   status: ready
   lifecycle: retired
-  lifecycle_reason: 2026-12-27 用户裁决：没有足够机器扩 3 节点控制面/quorum etcd，平台业务状态在 PostgreSQL 而非 etcd；现状维持单控制面 + 外部探针/巡检兜底，本故事不再作为在途承诺，旧 change 未执行项随之撤项
+  lifecycle_reason: 2026-12-27 用户裁决：没有足够机器扩 3 节点控制面/quorum etcd，平台业务状态在 PostgreSQL 而非 etcd；现状维持单控制面 + 外部探针/巡检兜底，本故事不再作为在途承诺，旧
+    change 未执行项随之撤项
   roles:
   - r-owner
   links:
@@ -338,7 +347,8 @@ user_stories:
   - id: A1
     given: tide-operator-patrol 的 tasks.yaml（1.1 卡，角色 tide-operator）与 launcher 的 operatorpatrol maint_run（3600s）
     when: 到点唤醒一轮巡检
-    then: 产出 notes/patrol-<YYYYMMDD-HH>.md，含 P1 节点 / P2 公网残留 5xx / P3 主检出同步 / P4 未点火提案 / P5 外部探针心跳 五段，每段有判据命令与数值阈值；无异常轮只写一行「全绿」+ 时间戳
+    then: 产出 notes/patrol-<YYYYMMDD-HH>.md，含 P1 节点 / P2 公网残留 5xx / P3 主检出同步 / P4 未点火提案 / P5 外部探针心跳 五段，每段有判据命令与数值阈值；无异常轮只写一行「全绿」+
+      时间戳
   - id: A2
     given: 2026-12-20 实测样本（节点 Ready 但 4 域 502 + 3 域 503；主检出 behind 37、ff-only 失败 21 次；4 个 change 零台账未点火；探针心跳过期）
     when: 用巡检清单复跑
@@ -346,7 +356,8 @@ user_stories:
   - id: A3
     given: 巡检发现异常
     when: 属于运维岗权限（补点火 / 写 notes / 开 operate 卡）
-    then: 当场处置并留痕；超出权限（主检出脏/分叉重置、带外动作、重启）写入 escalated 并点名升级对象 owner，不擅自动；report_status 的 incidents_seen / actions_taken / evidence_paths / escalated 四槽位齐
+    then: 当场处置并留痕；超出权限（主检出脏/分叉重置、带外动作、重启）写入 escalated 并点名升级对象 owner，不擅自动；report_status 的 incidents_seen / actions_taken /
+      evidence_paths / escalated 四槽位齐
 - id: us-shared-pg-space-reclaim
   title: 共享 PostgreSQL 陈数据按「备份→演练→删」回收
   as_a: 平台拥有者
@@ -368,13 +379,84 @@ user_stories:
     given: 清理后的共享 PostgreSQL
     when: 汇总各库大小并断言
     then: 44 库 7100 MB → 32 库 6263 MB；platform.main.trace_events 不存在；max_wal_size=256MB；活库与探针用库（appdb）未受影响
+- id: us-ops-orchestration-loop
+  title: ops 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 ops 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: ops 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-owner
+  domains: []
+  acceptance:
+  - id: acc-ops-orch-1
+    given: ops 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-ops-orch-2
+    given: ops 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-ops
+- id: us-ops-acp-packet-parallel
+  title: ops 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 ops 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: ops 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-owner
+  domains: []
+  acceptance:
+  - id: acc-ops-pkt-1
+    given: ops 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-ops-pkt-2
+    given: ops 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-ops
+- id: us-ops-evidence-self-iteration
+  title: ops 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 ops 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: ops 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-owner
+  domains: []
+  acceptance:
+  - id: acc-ops-iter-1
+    given: ops 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-ops-iter-2
+    given: ops 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-ops
 history:
+- version: 21
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 ops 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 20
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 ops 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/ops.yaml 配对）。
 - version: 13
   date: '2026-12-20'
-  note: 新增 us-operator-proactive-patrol——运维岗常设巡检：五段清单（节点/公网残留 5xx/主检出同步/未点火提案/探针心跳），异常按权限分界处置与升级（2026-12-20 实查：控制面恢复后 7 域仍 5xx、主检出 behind 37 且 ff-only 失败 21 次、4 个 change 零台账未点火）。
+  note: 新增 us-operator-proactive-patrol——运维岗常设巡检：五段清单（节点/公网残留 5xx/主检出同步/未点火提案/探针心跳），异常按权限分界处置与升级（2026-12-20 实查：控制面恢复后 7 域仍
+    5xx、主检出 behind 37 且 ff-only 失败 21 次、4 个 change 零台账未点火）。
 - version: 12
   date: '2026-12-20'
-  note: 新增 4 条故事——外部探针→运维岗卡 / 哨兵持续红重发 / 控制面离线 playbook / 控制面与 registry 非单点（2026-12-19 控制面节点离线 37.7h 事故：14 域 502/503、MCP registry 随控制面消失、disk-sentinel 12-15 起静默）。
+  note: 新增 4 条故事——外部探针→运维岗卡 / 哨兵持续红重发 / 控制面离线 playbook / 控制面与 registry 非单点（2026-12-19 控制面节点离线 37.7h 事故：14 域 502/503、MCP registry
+    随控制面消失、disk-sentinel 12-15 起静默）。
 - version: 11
   date: '2026-12-18'
   note: 3 条故事挂 ops-cluster-evidence——集群探针 4 场景（磁盘压力/内存比/OOM/上游数）。
@@ -383,7 +465,8 @@ history:
   note: 五条故事挂 ops-story-evidence（可证 10 场景）；6 个「当前判红」场景如实不进声明（28 服务单点钉死/email 通道/无演练记录/无 quota）。
 - version: 9
   date: 2026-12-16
-  note: 补 us-cluster-object-hygiene——用户问「十几台服务器为什么不够用」实测：CPU 75% 闲置、70+ 尸体 pod、947 旧 Job、单节点 85% vs 41% 调度不均。容量不缺，卫生欠账。 本故事定对象卫生的三条判据（尸 pod 比例/CronJob historyLimit/调度离散度）。
+  note: 补 us-cluster-object-hygiene——用户问「十几台服务器为什么不够用」实测：CPU 75% 闲置、70+ 尸体 pod、947 旧 Job、单节点 85% vs 41% 调度不均。容量不缺，卫生欠账。 本故事定对象卫生的三条判据（尸
+    pod 比例/CronJob historyLimit/调度离散度）。
 - version: 3
   date: 2026-12-12
   note: 公开快照 scrub 第二批——移除内部仓名与 mesh IP，判据语义不变
@@ -398,7 +481,8 @@ history:
   note: 登记 us-node-memory-budget / us-workload-evacuable（用户 2026-12-13：24h 内两轮 OOM 风暴致整机失联与公网中断；判据带真实 OOM 样本 A3 与迁移前后对照负例）
 - version: 5
   date: 2026-12-13
-  note: 三条故事补 links.changes 双向登记（us-node-memory-budget / us-workload-evacuable / us-disk-pressure-cycles）——蓝图侧登记是 change 侧 stories 声明的配对端
+  note: 三条故事补 links.changes 双向登记（us-node-memory-budget / us-workload-evacuable / us-disk-pressure-cycles）——蓝图侧登记是 change 侧
+    stories 声明的配对端
 - version: 6
   date: 2026-12-14
   note: us-edge-multi-live 增 A3（入口机整体失联的判据：DNS 目标数 ≥2；000≠502 的区分）——2026-12-14 00:58 实测全站域名 000 因两台跨岛入口机双机失联，DNS 全指单 A 记录
@@ -410,19 +494,26 @@ history:
   note: A3 判据去集群节点名（公开快照 scrub 规则：内部部署细节不随公开快照外发），判据语义不变
 - version: 14
   date: '2026-12-24'
-  note: 新增 us-shared-pg-space-reclaim（共享 PostgreSQL 陈数据备份→演练→删；44 库 7100 MB→32 库 6263 MB）并给 us-cluster-object-hygiene 挂 ops-cluster-hygiene-reclaim-20261224（集群卫生清理：尸体 pod/Job 史/孤儿卷校正）。
+  note: 新增 us-shared-pg-space-reclaim（共享 PostgreSQL 陈数据备份→演练→删；44 库 7100 MB→32 库 6263 MB）并给 us-cluster-object-hygiene 挂 ops-cluster-hygiene-reclaim-20261224（集群卫生清理：尸体
+    pod/Job 史/孤儿卷校正）。
 - version: 15
   date: '2026-12-24'
-  note: A2 判据改 k8s 真字段 successfulJobsHistoryLimit/failedJobsHistoryLimit ≤ 3（batch/v1 CronJob 无 historyLimit 字段）；157 个 CronJob 显式收紧并同步生效（bad=0），us-cluster-object-hygiene 挂 ops-cronjob-history-limit-20261224；A1 仍红（节点失联 + 失败作业，另案）。
+  note: A2 判据改 k8s 真字段 successfulJobsHistoryLimit/failedJobsHistoryLimit ≤ 3（batch/v1 CronJob 无 historyLimit 字段）；157 个 CronJob
+    显式收紧并同步生效（bad=0），us-cluster-object-hygiene 挂 ops-cronjob-history-limit-20261224；A1 仍红（节点失联 + 失败作业，另案）。
 - version: 16
   date: '2026-12-26'
-  note: 告警口径改到自建交流体系——O1 与 us-alert-reaches-human 由「Mattermost 主通道、邮箱停投」改写为「告警先落交流账本（agent_messages）→ 交流中心 / 原生收件箱；外部 email/webhook 仅可选通用出口」；出处 add-facet-comm-center / retire-mattermost-native-delivery（2026-12-25 归档），Mattermost 内置通道已退役。
+  note: 告警口径改到自建交流体系——O1 与 us-alert-reaches-human 由「Mattermost 主通道、邮箱停投」改写为「告警先落交流账本（agent_messages）→ 交流中心 / 原生收件箱；外部 email/webhook
+    仅可选通用出口」；出处 add-facet-comm-center / retire-mattermost-native-delivery（2026-12-25 归档），Mattermost 内置通道已退役。
 - version: 17
   date: '2026-12-27'
-  note: us-control-plane-not-single-point 置 retired（用户裁决：无富余机器、不做 3 节点控制面/etcd quorum、平台业务状态在 PostgreSQL 不拿 etcd 当数据库），out_of_scope 同步声明；旧 change ops-controlplane-not-single-point 未执行的 1.3/1.4/2.1 撤项。
+  note: us-control-plane-not-single-point 置 retired（用户裁决：无富余机器、不做 3 节点控制面/etcd quorum、平台业务状态在 PostgreSQL 不拿 etcd 当数据库），out_of_scope
+    同步声明；旧 change ops-controlplane-not-single-point 未执行的 1.3/1.4/2.1 撤项。
 - version: 18
   date: '2026-12-27'
-  note: us-single-point-freedom 挂 platform-single-node-unpin（2026-12-26 已改 platform nodeSelector=fd-role:platform-host、两节点可调度、公网 200）与 ops-single-point-freedom-evidence（补齐 A1/A2 可执行判据：platform 清单无 hostname 钉死 + 活体可调度节点 ≥2/pod Running/公网 200；不改故事正文与 ready 状态）。
+  note: us-single-point-freedom 挂 platform-single-node-unpin（2026-12-26 已改 platform nodeSelector=fd-role:platform-host、两节点可调度、公网
+    200）与 ops-single-point-freedom-evidence（补齐 A1/A2 可执行判据：platform 清单无 hostname 钉死 + 活体可调度节点 ≥2/pod Running/公网 200；不改故事正文与
+    ready 状态）。
 - version: 19
   date: '2026-12-29'
-  note: us-alert-reaches-human 挂 ops-alert-reaches-human-evidence（补故事证据载体与双侧登记：acceptance.yaml 把 A1/A2 绑定到 scripts/test-ops-stories.mjs 的两条既有可跑探针；不改故事正文与 ready 状态）。
+  note: us-alert-reaches-human 挂 ops-alert-reaches-human-evidence（补故事证据载体与双侧登记：acceptance.yaml 把 A1/A2 绑定到 scripts/test-ops-stories.mjs
+    的两条既有可跑探针；不改故事正文与 ready 状态）。
