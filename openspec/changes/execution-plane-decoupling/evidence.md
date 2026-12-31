@@ -274,3 +274,11 @@ P1 新增的 `sessions/<sid>` 与 2.5 的 `exports/` 因此会被统计成孤儿
 （`PLATFORM_HOME_NAMESPACES = ["sessions","exports"]`）作为生产/消费两侧共用的清单，
 `orphan-homes.js` 与 manager 的 idle-TTL 扫描（`reapExternalContexts`）跳过这些命名空间；
 回归 `orphanHomes` 那一条即该修正的判据（真孤儿 `stale-agent` 仍被报出）。
+
+### A2 附 — 闸门语义修正 + 4 harness 矩阵实测（2026-12-31）
+
+- 问题一（pipefail 暴露）：`evaluate()` 对全部 9 项 enforced 预算要求有测量，per-harness 矩阵 job 只构得到 `base-runtime + 自己那个 harness`，于是每个 job 都因「别的镜像 missing」判红。修法：`scripts/image-size-budget.mjs` 新增 `--scope name[,name]`，只评点名的镜像（scope 外的 forbid/require 路径表也裁掉）；scope 内缺省仍判红。CI 闸门 step 传 `--scope base-runtime,runtime-acp-${{ matrix.harness }}`。`scripts/test-image-size-budget.mjs` 的「缺一个被 gate 的镜像」用例补了 scope 放行/仍红两条断言（仍 7/7 绿）。
+- 问题二：qwen job 判红在 `forbid: still ships /opt/harness/node_modules/@oven`。查 npm：`@oven/bun-linux-x64@1.4.4` 是 `@qwen-code/qwen-code@0.28.7` 自己的 optionalDependency（bun 运行时），不是别人家 SDK；`opencode-ai` 并**不**依赖 @oven。修法：`docker/image-budgets.json` 把 claude-code/gemini/qwen 三条 forbid 里的 `/opt/harness/node_modules/@oven` 换成 `/opt/harness/node_modules/opencode-ai`。
+- opencode prune 后实测（run 52871962700，`--from-docker` 口径 = `docker save|gzip -9` 上界）：`runtime-acp-opencode 313.7MB (313,719,293 B) ≤ 350MB OK`，require `/opt/harness/node_modules/opencode-linux-x64` 通过，三个被剪变体 forbid 通过。
+- 4 harness 同批实测（run 52871962700 / 52870907963）：base 117.2MB OK｜claude-code 203.2MB OK｜gemini 170.5MB OK｜qwen 347.1MB OK（预算 420）｜opencode 313.7MB OK（预算 350）。对比旧单体 1,160MB 压缩 / pod rootfs≈4.0GiB。
+- 状态说明（不粉饰）：`--scope` + `@oven` 两处修正已推 gitee/main（`1524571095`），新快照已发布，对应 run `52873317124` 截稿时仍在 GitHub 队列里（前面排着两个其他车道的快照 run），**尚未拿到该 run 的最终全绿结论**；qwen 的 forbid 误报在此前 run 已定位到具体包并改掉，待该 run 的 4 个 harness job 结果回填。
