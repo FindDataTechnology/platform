@@ -16,13 +16,15 @@
 //  9. /healthz 只报前缀/头名，**不含注入值**
 // 10. 日志里不含注入值（只含头名与计数字段）
 // 11. 路由表不合格就整体拒绝（缺 env / 前缀不规范 / 重复前缀 / upstream 非法）
-// 12. 真模型一轮（`REAL_LLM=1` 时跑）：客户端用假 key 打代理 → 真上游真回答
+// 12. 会话授信（grant）：无头 401 / 坏签 401 / 过期 401 / 有效 grant 200 且只记 sid 不记 token；
+//     路由要求授信却没配 grantKey 直接拒绝起服
+// 13. 真模型一轮（`REAL_LLM=1` 时跑）：客户端用假 key 打代理 → 真上游真回答
 //
 // 用法：node scripts/test-egress-sidecar.mjs
 //       REAL_UPSTREAM=1 node scripts/test-egress-sidecar.mjs  # 额外跑真公网 TLS 上游
 //       REAL_LLM_KEY=... node scripts/test-egress-sidecar.mjs # 额外跑真模型（没给就跳过，不假装成功）
 import http from "node:http";
-import { assertEgressSidecarRoutes, createEgressSidecar, SIDECAR_CODES } from "../agent-runner/session-plane/egress-sidecar.js";
+import { assertEgressSidecarRoutes, createEgressSidecar, mintGrant, SIDECAR_CODES, verifyGrant } from "../agent-runner/session-plane/egress-sidecar.js";
 
 let pass = 0;
 let fail = 0;
@@ -259,6 +261,79 @@ if (process.env.REAL_UPSTREAM === "1") {
 }
 
 // 13 真模型一轮（需要有效模型凭证；本机没有，所以默认跳过 —— 不拿假 key 假装成功）
+// ── 12. 会话授信（grant）───────────────────────────────────────────────
+{
+  const GKEY = "grant-signing-key-0001";
+  const envGr = { MODEL_API_KEY: SECRET };
+  const gside = createEgressSidecar({
+    routes: [{ prefix: "/llm", upstream: `http://127.0.0.1:${upstreamPort}/`, requireGrant: true, inject: { authorization: "Bearer ${env:MODEL_API_KEY}" } }],
+    env: envGr,
+    grantKey: GKEY,
+    port: 0,
+    host: "127.0.0.1",
+    log: () => {},
+  });
+  await gside.listen();
+  const gp = gside.server.address().port;
+  const before = seen.length;
+
+  const r0 = await get(gp, "/llm/v1/chat", { method: "POST", headers: { authorization: "Bearer sk-placeholder" }, body: "{}" });
+  check(r0.status === 401 && JSON.parse(r0.body).error === SIDECAR_CODES.GRANT_REQUIRED, "要求授信的路由：没带 grant 401 GRANT_REQUIRED");
+  check(seen.length === before, "没授信的请求一次都没打到上游");
+
+  const r1 = await get(gp, "/llm/v1/chat", { method: "POST", headers: { "x-facet-grant": "facetg1.only-two-parts" }, body: "{}" });
+  check(r1.status === 401 && JSON.parse(r1.body).error === SIDECAR_CODES.GRANT_INVALID && JSON.parse(r1.body).reason === "MALFORMED", "坏 grant 401 GRANT_INVALID（reason=MALFORMED）");
+
+  const good = mintGrant({ sessionId: "s-grant-1", key: GKEY, ttlMs: 60_000 });
+  const forged = mintGrant({ sessionId: "s-grant-1", key: "another-key", ttlMs: 60_000 });
+  const r2 = await get(gp, "/llm/v1/chat", { method: "POST", headers: { authorization: `Bearer ${forged}` }, body: "{}" });
+  check(r2.status === 401 && JSON.parse(r2.body).reason === "BAD_SIG", "别的 key 签的 grant 401 BAD_SIG");
+
+  const expired = mintGrant({ sessionId: "s-grant-1", key: GKEY, ttlMs: -1000 });
+  const r3 = await get(gp, "/llm/v1/chat", { method: "POST", headers: { authorization: `Bearer ${expired}` }, body: "{}" });
+  check(r3.status === 401 && JSON.parse(r3.body).reason === "EXPIRED", "过期 grant 401 EXPIRED");
+
+  // 客户端照常用占位 key 当模型凭证（x-api-key），授信另走 x-facet-grant 头
+  const r4 = await get(gp, "/llm/v1/chat", { method: "POST", headers: { "x-api-key": "sk-placeholder-sandbox", "x-facet-grant": good }, body: "{}" });
+  check(r4.status === 200, `有效 grant（x-facet-grant 头）200（status=${r4.status}）`);
+  check(!("x-facet-grant" in (seen.at(-1)?.headers ?? {})), "授信头本身没有透传到上游");
+  // 兼容：授权头里直接就是 facetg1. 授信的客户端也认
+  const r4b = await get(gp, "/llm/v1/chat", { method: "POST", headers: { authorization: `Bearer ${good}` }, body: "{}" });
+  check(r4b.status === 200, "把 grant 放在 Bearer 里的客户端也认（兼容）");
+  check(seen.at(-1)?.headers.authorization === `Bearer ${SECRET}`, "带 grant 的请求照样拿到网关注入的真凭证");
+  check(gside.stats().grantUses === 2 && gside.stats().grantDenied === 4, `授信统计：成功 ${gside.stats().grantUses} 次、拒 ${gside.stats().grantDenied} 次`);
+
+  const hz = await get(gp, "/healthz", { method: "GET" });
+  check(JSON.parse(hz.body).routes.find((r) => r.prefix === "/llm")?.requireGrant === true, "/healthz 报出该路由要求授信");
+  check(!hz.body.includes(good) && !hz.body.includes(GKEY), "/healthz 不含 grant 也不含签名 key");
+  check(!JSON.stringify(gside.stats()).includes(good), "stats 不含 grant 原文（只记 sid/次数）");
+
+  const v = verifyGrant(good, { key: GKEY, sessionId: "s-other" });
+  check(v.ok === false && v.reason === "WRONG_SESSION", "verifyGrant 能按 sessionId 比对（WRONG_SESSION）");
+
+  let threw = null;
+  try {
+    createEgressSidecar({ routes: [{ prefix: "/llm", upstream: `http://127.0.0.1:${upstreamPort}/`, requireGrant: true }], env: envGr, port: 0 });
+  } catch (e) {
+    threw = e;
+  }
+  check(threw?.code === SIDECAR_CODES.BAD_ROUTE, "路由要求授信但没给 grantKey → 直接拒绝起服（不假装已验签）");
+  // 不要求授信的路由在同一个网关里仍然可匿名访问
+  const gside2 = createEgressSidecar({
+    routes: [{ prefix: "/g", upstream: `http://127.0.0.1:${upstreamPort}/`, requireGrant: true }, { prefix: "/free", upstream: `http://127.0.0.1:${upstreamPort}/` }],
+    env: envGr,
+    grantKey: GKEY,
+    port: 0,
+    host: "127.0.0.1",
+    log: () => {},
+  });
+  await gside2.listen();
+  const r5 = await get(gside2.server.address().port, "/free/v1/chat", { method: "POST", body: "{}" });
+  check(r5.status === 200, "同一网关里不要求授信的路由仍可不带授信（逐路由策略）");
+  await gside2.close();
+  await gside.close();
+}
+
 if (process.env.REAL_LLM_KEY) {
   const key = process.env.REAL_LLM_KEY;
   const base = process.env.REAL_LLM_BASE || "https://openrouter.ai/api";

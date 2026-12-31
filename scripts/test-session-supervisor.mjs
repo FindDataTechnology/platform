@@ -5,6 +5,7 @@ import { createSessionSupervisor, SupervisorError } from "../agent-runner/sessio
 import { prewarm, setTarget } from "../agent-runner/session-plane/pool.js";
 import { verify } from "../agent-runner/session-plane/session-log.js";
 import { createSessionRunner } from "../agent-runner/session-plane/session-runner.js";
+import { verifyGrant } from "../agent-runner/session-plane/egress-sidecar.js";
 
 const IMG = `registry.example.test:5000/alpine@sha256:${"c".repeat(64)}`;
 let pass = 0;
@@ -49,6 +50,39 @@ check("接入：一会话一沙箱（两个会话两个 Pod，endpoint 不同）
   assert.notEqual(a.pod.endpoint, b.pod.endpoint);
   assert.equal(k8s.pods.size, 2);
   assert.equal(sup.snapshot().routes.length, 2);
+});
+
+check("会话授信：配了 gatewayGrantKey 后，冷建把会话 grant 放进沙箱 env（且能验签、属本会话）；warm 走 /bind 下发；不配就不放", async () => {
+  const GKEY = "sup-grant-key-1";
+  const k8s = fakeK8s();
+  // warm 认领时 bind 一下并记录 payload
+  const binds = [];
+  k8s.bind = async ({ name, payload }) => {
+    binds.push({ name, payload });
+    return { ok: true };
+  };
+  k8s.label = async () => {};
+  const sup = createSessionSupervisor({ image: IMG, k8s, gatewayGrantKey: GKEY });
+  const cold = await sup.admit({ sessionId: "s-cold", userId: "u1", harness: "claude-code" });
+  const spec = k8s.pods.get(cold.pod.name).spec;
+  const env = Object.fromEntries(spec.spec.containers[0].env.map((e) => [e.name, e.value]));
+  assert.ok(env.FACET_SESSION_GRANT, "冷建沙箱 env 带 FACET_SESSION_GRANT");
+  const v = verifyGrant(env.FACET_SESSION_GRANT, { key: GKEY, sessionId: "s-cold" });
+  assert.equal(v.ok, true, "签发给调度层的 grant 网关验签通过，且 sid 就是本会话");
+  assert.equal(verifyGrant(env.FACET_SESSION_GRANT, { key: GKEY, sessionId: "s-other" }).reason, "WRONG_SESSION", "不能拿去当别的会话用");
+
+  await sup.fillWarm({ harness: "claude-code", count: 1 });
+  const warm = await sup.admit({ sessionId: "s-warm", userId: "u2", harness: "claude-code" });
+  assert.equal(warm.pod.coldStart, false, "warm 命中（不新建 Pod）");
+  const b = binds.find((x) => x.payload.sessionId === "s-warm");
+  assert.ok(b?.payload?.grant, "warm 沙箱在 /bind 时拿到会话 grant");
+  assert.equal(verifyGrant(b.payload.grant, { key: GKEY, sessionId: "s-warm" }).ok, true);
+
+  const k8sPlain = fakeK8s();
+  const plain = createSessionSupervisor({ image: IMG, k8s: k8sPlain });
+  const none = await plain.admit({ sessionId: "s-plain", userId: "u3", harness: "claude-code" });
+  const env2 = k8sPlain.pods.get(none.pod.name).spec.spec.containers[0].env.map((e) => e.name);
+  assert.ok(!env2.includes("FACET_SESSION_GRANT"), "未配 gatewayGrantKey 时沙箱里没有 grant（不签发无签名密钥的授信）");
 });
 
 check("接入：重复 admit 幂等，不会建第二个 Pod；改 harness 直接拒", async () => {

@@ -11,11 +11,18 @@
 #   2. 凭证注入：真 key 只在网关进程 env 里（secretKeyRef 注入，永远不进沙箱、
 #      也不写进任何 Pod spec 明文）；客户端带来的 Authorization/x-api-key 被摘掉
 #   3. 流式：SSE 逐块 pipe 过去（不吃缓冲），单请求超时 600s
+#   4. 按会话授信：路由标 "requireGrant":true 后，请求必须带调度层签发（HMAC，签名
+#      key 来自 secretKeyRef 的 grant_key）的 grant：`x-facet-grant: facetg1.<payload>.<sig>`
+#      （或 authorization/x-api-key 直接传 facetg1. 授信）。沙箱里只有自己的会话 grant，
+#      占位 key 不算授信 → 401 GRANT_REQUIRED；伪造/过期 → 401 GRANT_INVALID。
 #
 # 它不受 session-sandbox NetworkPolicy 约束（没有 selector 会选中它），出口只由
 # 路由表决定：表里没有的 host 根本没有转发路径。
 #
 # 应用：
+#   kubectl -n fd-prod create secret generic model-egress-creds \
+#     --from-literal api_key=<真模型 key> --from-literal grant_key=<随机高熵串> \
+#     --dry-run=client -o yaml | kubectl --context cheap apply -f -
 #   kubectl -n fd-prod create configmap model-egress-src \
 #     --from-file egress-sidecar.js=agent-runner/session-plane/egress-sidecar.js \
 #     --dry-run=client -o yaml | kubectl --context cheap apply -f -
@@ -59,13 +66,20 @@ spec:
             - name: EGRESS_SIDECAR_ROUTES
               value: |-
                 [
-                  {"prefix":"/llm","upstream":"https://openrouter.ai/api","methods":["POST"],"inject":{"authorization":"Bearer ${env:MODEL_API_KEY}"}}
+                  {"prefix":"/llm","upstream":"https://openrouter.ai/api","methods":["POST"],"inject":{"authorization":"Bearer ${env:MODEL_API_KEY}"},"requireGrant":true}
                 ]
             - name: MODEL_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: model-egress-creds
                   key: api_key
+            # 会话授信的验签 key：给 sandbox 调度层（agent-runner 的
+            # AGENT_RUNNER_SESSION_PLANE_GATEWAY_GRANT_KEY）配同一个值。
+            - name: EGRESS_SIDECAR_GRANT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: model-egress-creds
+                  key: grant_key
           resources:
             requests: { cpu: "20m", memory: "64Mi" }
             limits: { cpu: "500m", memory: "256Mi" }

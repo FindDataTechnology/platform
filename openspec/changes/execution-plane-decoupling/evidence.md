@@ -506,7 +506,54 @@ node scripts/test-session-plane.mjs                   → 19/19 checks passed（
 **仍然没做的（如实）**
 
 - **真模型 key**：本机没有有效模型凭证（`~/.dsh/.credentials.yaml` 的 `LLM_PROVIDER_KEY_FINDDATA` 是占位符，30 字符，打 openrouter `/models` 200 是公开接口的假象、打 `/chat/completions` 直接 401；`LLM_API_KEY` 打 deepseek 也是 401）。所以 `model-egress-gateway.yaml` 里的 prod 对象**没 apply**（Secret `model-egress-creds` 还空着），冒烟用集群内 echo 上游 + 随机 key 证明的是链路而不是模型。
-- 网关**没有按会话鉴权**：沙箱里带任意占位 key 都能用网关（占位 key 没校验）。下一步：网关校验 supervisor 下发的 per-session token（或与 observer 的 sandbox lease 对齐）。
+- ~~网关**没有按会话鉴权**~~ → 已在 A9 补齐（调度层签发、网关验签的 per-session grant）。
 - 网关没有限流/配额计数。
 - `claude -p` 这类真 harness 在沙箱里的 `turnCmd` 还没配（等真 key 到位后：Secret → apply 网关 → 配 `AGENT_RUNNER_SESSION_PLANE_TURN_CMD`/`_TURN_ENV`）。
 - 6.1 事件日志落 PG、6.2 产物对象存储/COW/suspend、7.2 image-gc 接 `shouldReclaimImage`、1.6 platform-api ≤350MB、recover 先试 warm、其余 4 台节点 runsc、公开快照重做 —— 同 A7。
+
+## A9 — 按会话授信（grant）：网关只认「本调度层签发的会话」，占位 key 不再是通行证
+
+A8 留的最大口子：任何人带任意占位 key 都能用网关（真 key 虽不在沙箱，但网关是一台不要门票的代理）。
+这段把「门票」做成**调度层签发、网关无状态验签**的轻量凭证（HMAC-SHA256 能力令牌，不是模型凭证）。
+
+**设计与为什么这么定**
+
+- **签发在调度层**（`supervisor.admit`）：配了 `AGENT_RUNNER_SESSION_PLANE_GATEWAY_GRANT_KEY` 才签；键是 `facetg1.<b64url{sid,exp}>.<hmac>`，绑定 sessionId + TTL（默认 24h）。
+  冷建：写进沙箱 env `FACET_SESSION_GRANT`（`buildSandboxPodSpec({ sessionGrant })`）；warm：随 `/bind` body 的 `grant` 下发；`/unbind` 清空（**不串会话**）。
+- **持有在沙箱 runner**：`session-runner` 只存本会话的 grant；`/healthz` 只报 `granted: bool`（不回显值）；`/turn` 通过 `envContext` 交给执行体。
+- **替代占位 key 的位置问题**：真 harness 的 SDK 会把「它以为的 API key」塞进 `authorization`/`x-api-key`。那是模型凭证的位置，不是授信位置。
+  所以授信单独走 `x-facet-grant` 头（`turnEnv` 写 `"x-facet-grant": "${grant}"`）；同时兼容直接把 `facetg1.` 串塞进 authorization/x-api-key 的客户端。占位 key 不算授信 → `401 GRANT_REQUIRED`。
+- **exec-harness 占位替换**：`env` 里值恰为 `${grant}`（或将来别的上下文键）的变量由本轮 `envContext` 填；缺上下文 → `ENV_CONTEXT_MISSING` 硬失败，绝不把字面量 `${grant}` 当凭证发出去。
+- **验签在网关**（`egress-sidecar.js`）：`route.requireGrant` 为真时必须有有效 grant：无 → `401 GRANT_REQUIRED`；坏签/过期/格式错 → `401 GRANT_INVALID` + `reason`（BAD_SIG/EXPIRED/MALFORMED）。
+  `x-facet-grant` 列入 `CREDENTIAL_HEADERS`，绝不透传上游；日志只记 `grant_sid`，stats 只记 `grantUses/grantDenied` 与每会话次数（≤500 条），不落 token；
+  路由要求授信而网关没配 `grantKey` → 拒绝起服（`BAD_ROUTE`），不装样子；`/healthz` 报每条路由 `requireGrant`。
+- **签名 key 不出平台**：只在网关 env（`EGRESS_SIDECAR_GRANT_KEY`，secretKeyRef `grant_key`）与调度层 env（`AGENT_RUNNER_SESSION_PLANE_GATEWAY_GRANT_KEY`）两处；沙箱里只有自己的 grant。
+
+**离线回归**
+
+```
+node scripts/test-egress-sidecar.mjs     → 44/44（新增：400-line 授信段 12 条 —— 无头/坏格式/伪造/过期/有效/头不透传/兼容 Bearer/stats 不含原文/healthz 报 requireGrant 且不泄漏/没配 key 拒绝起服/逐路由策略）
+node scripts/test-session-runner.mjs     → 16/16（新增：bind 带 grant → healthz 只报 granted、turn 上下文拿得到、unbind 清空且下一会话不继承；env 占位 ${grant} 替换成功、缺授信 ENV_CONTEXT_MISSING）
+node scripts/test-session-supervisor.mjs → 12/12（新增：冷建 spec 的 FACET_SESSION_GRANT 能验签且 sid=本会话；warm /bind payload 带 grant；未配 key 时不放 grant）
+node scripts/test-session-plane.mjs      → 19/19；test-session-serving-bridge 8/8；test-agent-runner 77/77；A5/A6 判据 pass
+```
+
+**真集群冒烟**（`FACET_SMOKE_NODE_IMAGE=<node digest> node scripts/model-egress-gateway-smoke.mjs`）→ `16/16 checks passed`（gVisor 沙箱、随机真 key 只进 Secret）：
+
+```
+✅ 沙箱进程 env 里没有 MODEL_API_KEY
+✅ 沙箱进程 env 里没有签名 key（授信是签发出来的，签名 key 不出平台）
+✅ 没授信 401 GRANT_REQUIRED（status=401）
+✅ 沙箱经网关打到上游（status=200）
+✅ 上游收到的是网关注入的真凭证（不是占位 key）
+✅ 伪造授信 401 GRANT_INVALID（status=401）
+✅ /healthz 报出路由要求会话授信；/healthz 不含签名 key 也不含授信原文
+（其余同 A8：前缀剥离、请求体原样、未知前缀 404、沙箱直连上游被 netpol 拦、/healthz 不含真凭证）
+```
+
+**仍然没做的（如实）**
+
+- 真模型 key（同上：本机无有效模型凭证）→ prod `model-egress` 对象未 apply；签名 key 的生成/轮换流程只写在 README 的命令里，无人值守轮换未做。
+- 网关没有限流/配额计数（每会话 grantUses 计数已有，但未设上限拒绝）。
+- `claude -p` 这类真 harness 的 `turnCmd`/`turnEnv` 未配（等真 key）。
+- 6.1 PG 事件日志、6.2 产物对象存储/COW、7.2 image-gc、1.6 platform-api、recover 先试 warm、其余 4 台 runsc、公开快照 —— 未做。

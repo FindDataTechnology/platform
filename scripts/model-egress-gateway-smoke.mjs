@@ -7,6 +7,7 @@
 //   · 上游收到的是真 key（本次随机生成、只写进 k8s Secret）
 //   · 响应里没有真 key
 //   · 未知前缀 404（不兜底转发）
+//   · 按会话授信：不带 grant 401 GRANT_REQUIRED、带真 grant 200，授信头不透传到上游
 //   · 沙箱直连 echo 被 NetworkPolicy 拦（出口只放 DNS + egress-proxy + 网关）
 //
 // 用法：FACET_SMOKE_NODE_IMAGE=100.64.0.17:5000/library/node@sha256:... node scripts/model-egress-gateway-smoke.mjs
@@ -16,6 +17,7 @@ import { randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { mintGrant } from "../agent-runner/session-plane/egress-sidecar.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(HERE, "..", "agent-runner", "session-plane", "egress-sidecar.js");
@@ -42,6 +44,7 @@ const ECHO_SVC = `model-echo-${SFX}`;
 const SECRET = `model-egress-smoke-creds-${SFX}`;
 const SANDBOX = `sess-egress-smoke-${SFX}`;
 const REAL_KEY = `sk-smoke-real-${randomBytes(8).toString("hex")}`;
+const GRANT_KEY = `grant-smoke-${randomBytes(12).toString("hex")}`;
 const PLACEHOLDER = "sk-placeholder-sandbox";
 
 let pass = 0;
@@ -81,7 +84,7 @@ try {
   applyFile(JSON.parse(cm), "cm");
 
   // 2. 真凭证：只进 Secret，再 secretKeyRef 进网关容器的 env
-  const secret = K("create", "secret", "generic", SECRET, "--from-literal", `api_key=${REAL_KEY}`, "--dry-run=client", "-o", "json");
+  const secret = K("create", "secret", "generic", SECRET, "--from-literal", `api_key=${REAL_KEY}`, "--from-literal", `grant_key=${GRANT_KEY}`, "--dry-run=client", "-o", "json");
   applyFile(JSON.parse(secret), "secret");
 
   // 3. 上游 echo：回显它收到的 Authorization
@@ -131,6 +134,7 @@ try {
       upstream: `http://${ECHO_SVC}:8080`,
       methods: ["POST"],
       inject: { authorization: "Bearer ${env:MODEL_API_KEY}" },
+      requireGrant: true,
     },
   ];
   applyFile(
@@ -156,6 +160,7 @@ try {
                   { name: "EGRESS_SIDECAR_HOST", value: "0.0.0.0" },
                   { name: "EGRESS_SIDECAR_ROUTES", value: JSON.stringify(routes) },
                   { name: "MODEL_API_KEY", valueFrom: { secretKeyRef: { name: SECRET, key: "api_key" } } },
+                  { name: "EGRESS_SIDECAR_GRANT_KEY", valueFrom: { secretKeyRef: { name: SECRET, key: "grant_key" } } },
                 ],
                 resources: { requests: { cpu: "20m", memory: "64Mi" }, limits: { cpu: "300m", memory: "256Mi" } },
                 securityContext: {
@@ -238,14 +243,29 @@ try {
   // 6. 沙箱里没有真 key（env 里只有我们自己给的占位）
   const envDump = inSandbox("console.log(JSON.stringify(Object.keys(process.env)))");
   check(!envDump.includes("MODEL_API_KEY"), "沙箱进程 env 里没有 MODEL_API_KEY");
+  check(!envDump.includes("GRANT_KEY"), "沙箱进程 env 里没有签名 key（授信是签发出来的，签名 key 不出平台）");
   check(envDump.includes("PATH"), "沙箱 exec 正常（能读 env）");
 
-  // 7. 走网关：占位 key → 上游看到真 key
-  const viaGateway = JSON.parse(
+  // 7a. 没有会话授信（只带占位 key）→ 401，且上游一次都没被打到
+  const noGrant = JSON.parse(
     inSandbox(`
       fetch("http://${SVC}:8899/llm/v1/echo", {
         method: "POST",
         headers: { authorization: "Bearer ${PLACEHOLDER}", "content-type": "application/json" },
+        body: JSON.stringify({ from: "sandbox" }),
+      }).then(async (r) => console.log(JSON.stringify({ status: r.status, body: await r.text() })))
+        .catch((e) => console.log(JSON.stringify({ status: 0, error: String(e) })));
+    `),
+  );
+  check(noGrant.status === 401 && noGrant.body.includes("GRANT_REQUIRED"), `没授信 401 GRANT_REQUIRED（status=${noGrant.status}）`);
+
+  // 7. 走网关：调度层签发的会话授信 + 占位 key → 上游看到真 key
+  const grant = mintGrant({ sessionId: SANDBOX, key: GRANT_KEY, ttlMs: 10 * 60 * 1000 });
+  const viaGateway = JSON.parse(
+    inSandbox(`
+      fetch("http://${SVC}:8899/llm/v1/echo", {
+        method: "POST",
+        headers: { authorization: "Bearer ${PLACEHOLDER}", "x-facet-grant": ${JSON.stringify(grant)}, "content-type": "application/json" },
         body: JSON.stringify({ from: "sandbox" }),
       }).then(async (r) => {
         const t = await r.text();
@@ -260,6 +280,21 @@ try {
   check(echo.body === JSON.stringify({ from: "sandbox" }), "请求体原样到达上游");
   check(!viaGateway.body.includes(REAL_KEY) || echo.auth === `Bearer ${REAL_KEY}`, "响应里没有把真凭证回给沙箱（echo 回显仅用于本冒烟断言）");
 
+  // 7b. 伪造授信（别的 key 签的）→ 401 GRANT_INVALID，上游不被调用
+  const forged = mintGrant({ sessionId: SANDBOX, key: "not-the-real-signing-key", ttlMs: 10 * 60 * 1000 });
+  const badGrant = JSON.parse(
+    inSandbox(`
+      fetch("http://${SVC}:8899/llm/v1/echo", {
+        method: "POST",
+        headers: { authorization: "Bearer ${PLACEHOLDER}", "x-facet-grant": ${JSON.stringify(forged)}, "content-type": "application/json" },
+        body: JSON.stringify({ from: "forged" }),
+      }).then(async (r) => console.log(JSON.stringify({ status: r.status, body: await r.text() })))
+        .catch((e) => console.log(JSON.stringify({ status: 0, error: String(e) })));
+    `),
+  );
+  check(badGrant.status === 401 && badGrant.body.includes("GRANT_INVALID"), `伪造授信 401 GRANT_INVALID（status=${badGrant.status}）`);
+
+  // 7c. 未知前缀即使带真授信也 404（授信不等于放开通配）
   // 8. 未知前缀 404（沙箱不能拿网关当通用出口）
   const unknown = JSON.parse(
     inSandbox(`
@@ -284,6 +319,8 @@ try {
   const hz = execFileSync("kubectl", ["--context", CONTEXT, "-n", NS, "exec", `deploy/${GW}`, "--", "node", "-e", "fetch('http://127.0.0.1:8899/healthz').then(r=>r.text()).then(t=>console.log(t))"], { encoding: "utf8", timeout: 30000 }).trim();
   check(!hz.includes(REAL_KEY), "/healthz 不含真凭证");
   check(JSON.parse(hz).routes[0].inject.includes("authorization"), "/healthz 只报注入头名");
+  check(JSON.parse(hz).routes[0].requireGrant === true, "/healthz 报出路由要求会话授信");
+  check(!hz.includes(GRANT_KEY) && !hz.includes(grant), "/healthz 不含签名 key 也不含授信原文");
 } catch (e) {
   fail += 1;
   console.error(`❌ 冒烟异常：${e?.message ?? e}`);

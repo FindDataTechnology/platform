@@ -16,6 +16,7 @@
 // ANTHROPIC_BASE_URL / OPENAI_BASE_URL 指向本代理，读到的 key 是假的。代理把
 // 假 key 摘掉、换成真凭证再出网。CLI 因此**不需要改造**就能在沙箱里工作。
 
+import { createHmac, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
 import { URL } from "node:url";
@@ -35,7 +36,8 @@ const HOP_BY_HOP = new Set([
 ]);
 
 // 客户端**永远**不该自己带这些头：带了就必须被摘掉（并计数），不能和注入值混在一起。
-const CREDENTIAL_HEADERS = ["authorization", "x-api-key", "api-key", "cookie", "proxy-authorization"];
+// x-facet-grant（会话授信）也属凭证类：绝不透传给上游，上游只该看到网关注入的模型凭证。
+const CREDENTIAL_HEADERS = ["x-facet-grant", "authorization", "x-api-key", "api-key", "cookie", "proxy-authorization"];
 
 export const SIDECAR_CODES = {
   ROUTE_NOT_FOUND: "ROUTE_NOT_FOUND",
@@ -45,6 +47,65 @@ export const SIDECAR_CODES = {
   UPSTREAM_ERROR: "UPSTREAM_ERROR",
   BAD_ROUTE: "BAD_ROUTE",
   ENV_MISSING: "ENV_MISSING",
+  GRANT_REQUIRED: "GRANT_REQUIRED",
+  GRANT_INVALID: "GRANT_INVALID",
+};
+
+// ── 会话授信（grant）：网关凭什么相信这个请求来自某个真会话 ─────────────────
+//
+// 占位 key 早期是「写死的字符串」，等于谁都能用网关。现在换成**调度层签发、网关验签**的
+// 轻量凭证：`facetg1.<b64url {sid, exp}>.<hmac>`。它是**能力令牌**（只代表「可以打这个
+// 网关，且是会话 X」），不是模型凭证 —— 真模型 key 永远只在网关 env 里。
+// 网关无状态：只要有签名密钥就能验，不需要回查注册表。
+
+export const GRANT_VERSION = "facetg1";
+
+export function mintGrant({ sessionId, key, ttlMs = 24 * 3600 * 1000, now = () => Date.now() }) {
+  if (!sessionId) throw new Error("mintGrant 需要 sessionId");
+  if (!key) throw new Error("mintGrant 需要签名 key");
+  const payload = Buffer.from(JSON.stringify({ sid: String(sessionId), exp: Math.floor((now() + ttlMs) / 1000) })).toString("base64url");
+  const sig = createHmac("sha256", key).update(`${GRANT_VERSION}.${payload}`).digest("base64url");
+  return `${GRANT_VERSION}.${payload}.${sig}`;
+}
+
+export function verifyGrant(token, { key, now = () => Date.now(), sessionId = null } = {}) {
+  if (!key) return { ok: false, reason: "NO_KEY" };
+  const parts = String(token ?? "").split(".");
+  if (parts.length !== 3 || parts[0] !== GRANT_VERSION) return { ok: false, reason: "MALFORMED" };
+  const expected = createHmac("sha256", key).update(`${GRANT_VERSION}.${parts[1]}`).digest("base64url");
+  const a = Buffer.from(parts[2]);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return { ok: false, reason: "BAD_SIG" };
+  let doc;
+  try {
+    doc = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  } catch {
+    return { ok: false, reason: "MALFORMED" };
+  }
+  if (!doc || typeof doc.sid !== "string" || !Number.isFinite(doc.exp)) return { ok: false, reason: "MALFORMED" };
+  if (doc.exp * 1000 <= now()) return { ok: false, reason: "EXPIRED" };
+  if (sessionId && doc.sid !== String(sessionId)) return { ok: false, reason: "WRONG_SESSION" };
+  return { ok: true, sid: doc.sid, exp: doc.exp };
+}
+
+// 客户端怎么出示会话授信：真 harness 的 SDK 通常会把自己「以为的 API key」（占位值）塞进
+// authorization / x-api-key —— 那是**模型凭证的位置**，不是授信的位置。所以授信单独走
+// `x-facet-grant` 头最干净；同时为兼容不改头的客户端，若 authorization(Bearer) 或
+// x-api-key 传的本身就是 `facetg1.` 开头的授信，也认。占位 key 不算授信 → 401 GRANT_REQUIRED。
+export const GRANT_HEADER = "x-facet-grant";
+const presentedGrant = (headers) => {
+  const explicit = headers?.[GRANT_HEADER];
+  if (typeof explicit === "string" && explicit.trim()) return explicit.trim();
+  const candidates = [];
+  const auth = headers?.authorization;
+  if (typeof auth === "string") {
+    const m = /^Bearer\s+(.+)$/i.exec(auth);
+    if (m) candidates.push(m[1].trim());
+  }
+  for (const h of ["x-api-key", "api-key"]) {
+    if (typeof headers?.[h] === "string" && headers[h].trim()) candidates.push(headers[h].trim());
+  }
+  return candidates.find((t) => t.startsWith(`${GRANT_VERSION}.`)) ?? null;
 };
 
 // 注入值支持在字符串中间插值：`"Bearer ${env:MODEL_API_KEY}"`。
@@ -120,6 +181,7 @@ export function assertEgressSidecarRoutes(routes, env = process.env) {
       upstreamBasePath: upstream.pathname.replace(/\/+$/, ""),
       inject,
       methods,
+      requireGrant: Boolean(raw.requireGrant),
       // 有些上游要求「不许带真 key 头以外的东西」，允许按路由再删一批。
       dropHeaders: (raw.dropHeaders ?? []).map((h) => String(h).toLowerCase()),
     };
@@ -135,6 +197,9 @@ export function assertEgressSidecarRoutes(routes, env = process.env) {
 export function createEgressSidecar({
   routes,
   env = process.env,
+  // 验签密钥（来自部署 secret）：给了它，带 requireGrant 的路由才会要求会话授信；
+  // 路由要求授信却没给 key，直接拒绝起服（不能「配了却没验」）。
+  grantKey = null,
   port = 8899,
   host = "127.0.0.1",
   maxBodyBytes = 32 * 1024 * 1024,
@@ -144,12 +209,23 @@ export function createEgressSidecar({
   requestImpl = null,
 }) {
   let table = assertEgressSidecarRoutes(routes, env);
-  const stats = { requests: 0, injected: 0, stripped: 0, denied: 0, failed: 0, bytesOut: 0 };
+  const checkGrantKey = (t) => {
+    if (t.some((r) => r.requireGrant) && !grantKey) {
+      const e = new Error("egress sidecar: 路由要求会话授信(requireGrant) 但没给 grantKey");
+      e.code = SIDECAR_CODES.BAD_ROUTE;
+      throw e;
+    }
+    return t;
+  };
+  checkGrantKey(table);
+  const stats = { requests: 0, injected: 0, stripped: 0, denied: 0, failed: 0, bytesOut: 0, grantUses: 0, grantDenied: 0 };
+  // 每个会话用了多少次（只留最近的，别让 stats 无界增长）；只记 sid 与次数，不记 token。
+  const grantUses = new Map();
 
   const health = () => ({
     ok: true,
     // 只报前缀和方法，**永远不报注入值**：healthz 是最容易被 agent 读到的地方。
-    routes: table.map((r) => ({ prefix: r.prefix, upstream: r.upstream, inject: Object.keys(r.inject), methods: r.methods })),
+    routes: table.map((r) => ({ prefix: r.prefix, upstream: r.upstream, inject: Object.keys(r.inject), methods: r.methods, requireGrant: r.requireGrant })),
     stats: { ...stats },
   });
 
@@ -184,6 +260,27 @@ export function createEgressSidecar({
     if (!route.methods.includes(String(req.method).toUpperCase())) {
       log({ event: "deny", reason: SIDECAR_CODES.METHOD_NOT_ALLOWED, path: url.pathname, method: req.method });
       return deny(res, 405, SIDECAR_CODES.METHOD_NOT_ALLOWED, { allow: route.methods });
+    }
+
+    // 会话授信：要求授信的路由必须带有效的签名 grant（占位 key 时代结束了）。
+    let grantSid = null;
+    if (route.requireGrant) {
+      const presented = presentedGrant(req.headers);
+      if (!presented) {
+        stats.grantDenied += 1;
+        log({ event: "deny", reason: SIDECAR_CODES.GRANT_REQUIRED, path: url.pathname, method: req.method });
+        return deny(res, 401, SIDECAR_CODES.GRANT_REQUIRED);
+      }
+      const verdict = verifyGrant(presented, { key: grantKey, now });
+      if (!verdict.ok) {
+        stats.grantDenied += 1;
+        log({ event: "deny", reason: SIDECAR_CODES.GRANT_INVALID, detail: verdict.reason, path: url.pathname, method: req.method });
+        return deny(res, 401, SIDECAR_CODES.GRANT_INVALID, { reason: verdict.reason });
+      }
+      grantSid = verdict.sid;
+      stats.grantUses += 1;
+      if (grantUses.size > 500) grantUses.delete(grantUses.keys().next().value);
+      grantUses.set(grantSid, (grantUses.get(grantSid) ?? 0) + 1);
     }
 
     const rest = url.pathname.slice(route.prefix.length);
@@ -243,6 +340,7 @@ export function createEgressSidecar({
             bytes_out: out,
             injected: injectedNames,
             stripped: strippedNames,
+            ...(grantSid ? { grant_sid: grantSid } : {}),
           });
         });
       },
@@ -307,7 +405,7 @@ export function createEgressSidecar({
     stats: () => ({ ...stats }),
     routes: () => table.map((r) => ({ prefix: r.prefix, upstream: r.upstream })),
     reload: (nextRoutes) => {
-      table = assertEgressSidecarRoutes(nextRoutes, env);
+      table = checkGrantKey(assertEgressSidecarRoutes(nextRoutes, env));
       return table.length;
     },
     listen: () =>
@@ -350,6 +448,7 @@ export function createEgressSidecar({
     }
     const sidecar = createEgressSidecar({
       routes,
+      grantKey: process.env.EGRESS_SIDECAR_GRANT_KEY || null,
       port: Number(process.env.EGRESS_SIDECAR_PORT || 8899),
       host: process.env.EGRESS_SIDECAR_HOST || "0.0.0.0",
       maxBodyBytes: Number(process.env.EGRESS_SIDECAR_MAX_BODY || 32 * 1024 * 1024),

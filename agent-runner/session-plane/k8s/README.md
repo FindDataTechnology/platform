@@ -81,8 +81,10 @@ kubectl --context cheap -n fd-prod create configmap model-egress-src \
   --from-file egress-sidecar.js=agent-runner/session-plane/egress-sidecar.js \
   --dry-run=client -o yaml | kubectl --context cheap apply -f -
 # 2) 真凭证 Secret（不要写进 yaml；key 名与 Deployment 里的 secretKeyRef 对齐）
+#    api_key   = 真模型 key（只进网关 env）
+#    grant_key = 会话授信签名 key（网关验签 + 调度层签发共用同一把；随机高熵串，例如 openssl rand -hex 32）
 kubectl --context cheap -n fd-prod create secret generic model-egress-creds \
-  --from-literal api_key=<真模型 key>
+  --from-literal api_key=<真模型 key> --from-literal grant_key=<openssl rand -hex 32>
 # 3) 网关 + Service
 kubectl --context cheap apply -f agent-runner/session-plane/k8s/model-egress-gateway.yaml
 # 4) **网关 Pod Ready 之后再**重放一次 netpol —— k3s 的 kube-router 要等这次 apply 才把新 Pod 编进 egress 白名单
@@ -92,5 +94,22 @@ kubectl --context cheap apply -f agent-runner/session-plane/k8s/networkpolicy-se
 顺序有讲究：本轮真集群实测，新建网关 Pod 后不重放 netpol，沙箱打 `:8899` 一律 `ECONNREFUSED`（直连 Pod IP 也是），
 重放后立刻 200。冒烟 `scripts/model-egress-gateway-smoke.mjs`（11/11）把这条固化在脚本里。
 
-沙箱侧只需要两件事：入口执行体的 `turnEnv` 把 base URL 指到 `http://model-egress.fd-prod.svc.cluster.local:8899/llm`，
-并带一个占位 key 充门面（`AGENT_RUNNER_SESSION_PLANE_TURN_ENV`）—— 真 key 永远不进沙箱。
+沙箱侧需要三件事：入口执行体的 `turnEnv` 把 base URL 指到 `http://model-egress.fd-prod.svc.cluster.local:8899/llm`、
+带一个占位 key 充门面（`AGENT_RUNNER_SESSION_PLANE_TURN_ENV`）、并带会话授信头 `x-facet-grant: ${grant}`
+（`turnEnv` 里的值写 `"${grant}"`，由沙箱 runner 在每轮用**当前绑定会话**的 grant 填入；没有授信则该轮显式失败，
+不会把字面量发出去）。真 key 与签名 key 都永远不进沙箱。
+
+### 5.1 按会话授信（grant，2026-12-31）
+
+- 签发在调度层：`agent-runner` 配 `AGENT_RUNNER_SESSION_PLANE_GATEWAY_GRANT_KEY=<与 secret grant_key 同值>` 后，
+  `supervisor.admit` 给每个会话签 `facetg1.<b64url{sid,exp}>.<hmac-sha256>`（TTL `AGENT_RUNNER_SESSION_PLANE_GATEWAY_GRANT_TTL_MS`，默认 24h）；
+  **冷建**写进沙箱 env `FACET_SESSION_GRANT`，**warm** 走 `/bind` body 的 `grant` 字段。`/unbind` 退回池时清空（不串会话）。
+- 持有在沙箱 runner：`session-runner` 只存本会话的 grant，`/healthz` 只报 `granted: true|false`（绝不回显值）；
+  `/turn` 时以 `envContext` 交给执行体，`exec-harness` 把 `env` 里值恰为 `${grant}` 的变量替换（缺则 `ENV_CONTEXT_MISSING` 硬失败）。
+- 验签在网关：路由标 `"requireGrant":true`；客户端出示 `x-facet-grant`（或 authorization/x-api-key 直接给 `facetg1.` 串）。
+  无授信 → `401 GRANT_REQUIRED`（占位 key 不算授信）；坏签/过期/格式错 → `401 GRANT_INVALID` + `reason`；授信头不向上游透传；
+  日志只记 `grant_sid`、stats 只记 `grantUses/grantDenied` 与每会话次数，不落 token。路由要求授信而网关没配签名 key → 拒绝起服（`BAD_ROUTE`）。
+- 网关无状态：签名 key 一把（Secret），轮换 = 同时更新网关与调度层两侧即可；不需要回查注册表。
+
+真集群冒烟 `scripts/model-egress-gateway-smoke.mjs` 现为 **16/16**（新增：沙箱 env 无签名 key、无授信 401 GRANT_REQUIRED、
+带调度层签发的 grant 200 且上游仍看到真 key、伪造授信 401 GRANT_INVALID、/healthz 报 requireGrant 且不含签名 key/授信原文）。

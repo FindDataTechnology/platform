@@ -14,6 +14,7 @@
 import { applyEvent, createLease, isTerminal, reschedule } from "./lease.js";
 import { claim, createPool, release as releaseSlot, setTarget, prewarm, snapshot as poolSnapshot } from "./pool.js";
 import { assertSandboxSpec, buildSandboxPodSpec } from "./sandbox-spec.js";
+import { mintGrant } from "./egress-sidecar.js";
 import { decideAdmission } from "./quota.js";
 import { append as appendLog, createSessionLog, replay, verify } from "./session-log.js";
 
@@ -45,6 +46,10 @@ export function createSessionSupervisor({
   // 沙箱内执行体（部署配置，透传到 pod spec；凭证不进沙箱，走 egress-proxy 注入）
   turnCmd = null,
   turnEnv = null,
+  // 模型出口网关的授信签名 key：给了它，每个会话在接入时签发一枚 grant（写进沙箱 env /
+  // warm 绑定时随 /bind 下发），沙箱拿它当占位 key 打网关；解绑即清。
+  gatewayGrantKey = null,
+  gatewayGrantTtlMs = 24 * 3600 * 1000,
   recycleWarm = true,
   logSink = null, // 可接 PG：({sessionId, entry}) => void，失败不许吞掉（6.1 的接线点）
 } = {}) {
@@ -55,6 +60,9 @@ export function createSessionSupervisor({
   const pods = new Map(); // podName -> sessionId（删除时反查）
   // warm 池的「实物」：已经跑起来、正等着 /bind 的沙箱 Pod（不是池账里的逻辑槽位）。
   const warm = new Map(); // harness -> [{name, endpoint, readyAt}]
+
+  const grantFor = (sessionId) =>
+    gatewayGrantKey && sessionId ? mintGrant({ sessionId, key: gatewayGrantKey, ttlMs: gatewayGrantTtlMs, now }) : null;
 
   const emit = (state, type, payload = null) => {
     appendLog(state.log, { type, payload, at: now() });
@@ -138,7 +146,9 @@ export function createSessionSupervisor({
       warm.set(harness, list);
       try {
         if (typeof k8s.bind !== "function") throw new Error("k8s 端口没有 bind（无法把会话绑进 warm 沙箱）");
-        const bound = await k8s.bind({ name: cand.name, endpoint: cand.endpoint, payload: { sessionId, userId, harness, abilityDigest } });
+        const grant = grantFor(sessionId);
+        const payload = { sessionId, userId, harness, abilityDigest, ...(grant ? { grant } : {}) };
+        const bound = await k8s.bind({ name: cand.name, endpoint: cand.endpoint, payload });
         if (bound && bound.ok === false) throw new Error(bound.body?.error ?? `bind 被拒（status ${bound.status}）`);
         if (typeof k8s.label === "function") {
           await k8s.label({ name: cand.name, labels: { "facet.io/session": String(sessionId), "facet.io/user": String(userId), "facet.io/warm": null } });
@@ -223,6 +233,7 @@ export function createSessionSupervisor({
       runnerConfigMap,
       turnCmd,
       turnEnv,
+      sessionGrant: grantFor(sessionId),
     });
     // 名字由尝试序号决定，标签仍用真实 sessionId（审计与路由都看 sessionId）。
     stampSession(spec, sessionId);
@@ -319,6 +330,7 @@ export function createSessionSupervisor({
       runnerConfigMap,
       turnCmd,
       turnEnv,
+      sessionGrant: grantFor(sessionId),
     });
     stampSession(spec, sessionId);
     spec.metadata.name = podNameOf(sessionId, state.lease.attempts ?? 2);

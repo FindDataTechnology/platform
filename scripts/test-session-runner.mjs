@@ -300,6 +300,58 @@ check("真进程入口带执行体：FACET_SESSION_TURN_CMD 让沙箱一出生�
   }
 });
 
+check("会话授信（grant）：/bind 带 grant → /healthz 只报 granted=true（不报值）、turn 上下文拿得到、/unbind 清掉", async () => {
+  const seenCtx = [];
+  const r = createSessionRunner({
+    harness: "claude-code",
+    port: 0,
+    turnImpl: async ({ input, envContext }) => {
+      seenCtx.push(envContext);
+      return { text: `echo:${input}` };
+    },
+  });
+  const { port } = await r.listen();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const unbound = await getJson(base, "/healthz");
+    assert.equal(unbound.granted, false, "warm 出生未绑定：granted=false");
+    await post(base, "/bind", { sessionId: "s-g", userId: "u-g", harness: "claude-code", grant: "facetg1.aaa.bbb" });
+    const bound = await (await fetch(`${base}/healthz`)).text();
+    assert.equal(JSON.parse(bound).granted, true, "绑上带授信的会话：granted=true");
+    assert.ok(!bound.includes("facetg1.aaa.bbb"), "/healthz 绝不回显授信值");
+    const t = await post(base, "/turn", { input: "hi" });
+    assert.equal(t.status, 200);
+    assert.deepEqual(seenCtx.at(-1), { grant: "facetg1.aaa.bbb" }, "轮次上下文拿到本会话的授信");
+    await post(base, "/unbind", {});
+    const after = await (await fetch(`${base}/healthz`)).text();
+    assert.equal(JSON.parse(after).granted, false, "/unbind 后授信被清掉（下一个会话不会捡到）");
+    // 解绑后重新绑一个不带授信的会话：turn 上下文里不能有上一个会话的残余
+    await post(base, "/bind", { sessionId: "s-g2", userId: "u-g", harness: "claude-code" });
+    await post(base, "/turn", { input: "hi2" });
+    assert.deepEqual(seenCtx.at(-1), {}, "没有授信的新会话不会继承上一个会话的 grant");
+  } finally {
+    await r.close();
+  }
+});
+
+check("env 占位：turnEnv 值 ${grant} 由本会话授信填入命令环境；没授信则显式失败（绝不把字面量当凭证发出去）", async () => {
+  const h = createExecHarness({
+    command: process.execPath,
+    args: ["-e", "process.stdout.write(JSON.stringify({ g: process.env.MY_GRANT || null }))"],
+    env: { MY_GRANT: "${grant}" },
+    timeoutMs: 5000,
+  });
+  const ok = await h.run({ input: "", envContext: { grant: "facetg1.real.sig" } });
+  assert.equal(ok.text, JSON.stringify({ g: "facetg1.real.sig" }), "占位被本会话授信替换");
+  let err = null;
+  try {
+    await h.run({ input: "", envContext: {} });
+  } catch (e) {
+    err = e;
+  }
+  assert.equal(err?.code, "ENV_CONTEXT_MISSING", "缺授信时显式失败");
+});
+
 let pass = 0;
 let fail = 0;
 for (const [name, fn] of checks) {

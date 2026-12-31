@@ -49,6 +49,8 @@
 - [ ] 6.2 产物入对象存储、workspace 卷 COW 与 turn 边界 suspend：未做。
 - [x] 6.3 **模型出口网关（凭证注入）**：`agent-runner/session-plane/egress-sidecar.js`（前缀路由 + 凭证注入 + SSE 透传；未知前缀 404、方法 405、体超限 413、上游超时 504、上游错误 502；路由表不合格整体拒绝；`/healthz` 与日志只报头名不报值）+ `k8s/model-egress-gateway.yaml`（平台侧 Deployment+Service，真 key 只经 `secretKeyRef` 进网关 env，**不进沙箱**）+ `networkpolicy-session-sandbox.yaml` 加一条「只到 `app=model-egress:8899`」的出口 + `config.sessionPlane.turnEnv`（把执行体的 base URL 指到网关、只带占位 key）。离线 `scripts/test-egress-sidecar.mjs` 28/28（`REAL_UPSTREAM=1` 时 30/30，含真公网 TLS 往返）+ `scripts/model-egress-gateway-smoke.mjs` 真集群 11/11（gVisor 沙箱 → 网关 → 上游 echo 看到的是真 key、沙箱 env 无 `MODEL_API_KEY`、未知前缀 404、沙箱直连上游被 netpol 拦）。**仍缺**：真模型 key（本机没有有效凭证，网关的 prod 对象未 apply，冒烟用集群内 echo 上游 + 随机 key 证明链路）。
 
+- [x] 6.4 **按会话授信（grant）**：调度层（`supervisor`，`AGENT_RUNNER_SESSION_PLANE_GATEWAY_GRANT_KEY`）为每个会话签 `facetg1.<payload>.<hmac>`（绑 sessionId+TTL）；冷建进沙箱 env `FACET_SESSION_GRANT`、warm 随 `/bind body.grant`；`session-runner` 持有、`/healthz` 只报 `granted`、`/unbind` 清空；`/turn` 以 `envContext` 交执行体，`exec-harness` 把 `turnEnv` 里 `${grant}` 替换（缺则 `ENV_CONTEXT_MISSING`）；网关 `requireGrant` 验签（无授信 401 GRANT_REQUIRED、坏/过期 401 GRANT_INVALID、授信头不透传、日志只记 grant_sid）；`model-egress-gateway.yaml` 加 `EGRESS_SIDECAR_GRANT_KEY`（secret `grant_key`）与 `requireGrant:true`。离线 网关 44/44、runner 16/16、supervisor 12/12、内核 19/19、bridge 8/8、agent-runner 77/77；真集群冒烟 `model-egress-gateway-smoke.mjs` 16/16（无授信 401、伪造 401、有效 grant 200 且上游看到真 key、沙箱无签名 key）。**仍缺**：真模型 key（prod 对象未 apply）、限流/配额拒绝、签名 key 轮换自动化。
+
 ## 7. P5 护栏接线
 
 - [x] 7.1 `shouldReclaimImage` 内核（pending 感知 + 租约最小年龄不等式）已落地并有回归。

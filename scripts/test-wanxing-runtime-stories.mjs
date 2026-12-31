@@ -1606,8 +1606,12 @@ CHECKS["us-wxr-exec-plane-decouple.A6"] = () => {
     if (!bridge.includes(needle)) fail(`会话面 bridge 缺 ${needle}`);
   }
   const egress = read("agent-runner/session-plane/egress-sidecar.js");
-  for (const needle of ["ROUTE_NOT_FOUND", "BODY_TOO_LARGE", "UPSTREAM_TIMEOUT", "CREDENTIAL_HEADERS"]) {
+  for (const needle of ["ROUTE_NOT_FOUND", "BODY_TOO_LARGE", "UPSTREAM_TIMEOUT", "CREDENTIAL_HEADERS", "GRANT_REQUIRED", "GRANT_INVALID", "mintGrant", "requireGrant"]) {
     if (!egress.includes(needle)) fail(`模型出口网关缺 ${needle}`);
+  }
+  const runner = read("agent-runner/session-plane/session-runner.js");
+  for (const needle of ["envContext", "state.grant", "granted:"]) {
+    if (!runner.includes(needle)) fail(`沙箱 runner 没接会话授信：${needle}`);
   }
   const mgr = read("agent-runner/manager.js");
   for (const needle of ["#sessionPlaneUnit", "#sessionPlaneApplies", "session-sandbox"]) {
@@ -1617,7 +1621,7 @@ CHECKS["us-wxr-exec-plane-decouple.A6"] = () => {
   if (!/AGENT_RUNNER_SESSION_PLANE_HARNESSES/.test(cfg)) fail("config 没有会话面接管名单开关");
   const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
   if (!/A7 — 沙箱内真跑一轮/.test(ev)) fail("evidence 没有「沙箱内真跑一轮」段（A7）");
-  return "真跑：bridge 8/8 + runner/执行体 14/14 + 内核 19/19（真进程、真 HTTP、manager 不落本地 child）（A6）";
+  return "真跑：bridge 8/8 + runner/执行体 16/16 + 内核 19/19 + 网关 44/44（含会话授信）（真进程、真 HTTP、manager 不落本地 child）（A6）";
 };
 
 const check = CHECKS[`${story}.${scenario}`];

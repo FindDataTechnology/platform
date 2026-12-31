@@ -57,6 +57,8 @@ export function createSessionRunner({
   sessionId = null,
   userId = null,
   abilityDigest = null,
+  // 会话授信（调度层签发、模型出口网关验签）：冷建沙箱从 env 带进来，warm 沙箱 /bind 时给。
+  grant = null,
   port = 8891,
   host = "0.0.0.0",
   turnImpl = null,
@@ -73,6 +75,7 @@ export function createSessionRunner({
     bindCount: 0,
     turns: 0,
     execReady: typeof turnImpl === "function",
+    grant: grant ?? null,
   };
   // 进行中的那一轮（沙箱内单轮纪律：一个会话一个沙箱，一个沙箱同时只跑一轮）。
   let active = null; // { sessionId, startedAt, controller }
@@ -87,6 +90,8 @@ export function createSessionRunner({
     pid: process.pid,
     startedAt,
     execReady: state.execReady,
+    // 只报「有没有授信」，永远不把授信值报出来（/healthz 是最容易被 agent 读到的地方）。
+    granted: Boolean(state.grant),
     turning: Boolean(active),
     turns: state.turns,
     ...(execLabel ? { exec: execLabel } : {}),
@@ -111,6 +116,7 @@ export function createSessionRunner({
         state.sessionId = String(body.sessionId);
         state.userId = body.userId == null ? state.userId : String(body.userId);
         state.abilityDigest = body.abilityDigest ?? state.abilityDigest;
+        if (typeof body.grant === "string" && body.grant) state.grant = body.grant;
         if (!idempotent) {
           state.boundAt = now();
           state.bindCount += 1;
@@ -129,6 +135,8 @@ export function createSessionRunner({
         state.userId = null;
         state.abilityDigest = null;
         state.boundAt = null;
+        // 授信是**会话级**的：退回 warm 池必须清掉，否则下一个会话会捡到上一个会话的授信。
+        state.grant = null;
         return send(res, 200, view());
       }
 
@@ -146,7 +154,15 @@ export function createSessionRunner({
         const current = { sessionId: state.sessionId, startedAt: now(), controller };
         active = current;
         try {
-          const out = await turnImpl({ sessionId: state.sessionId, input: body.input, state, signal: controller.signal, timeoutMs: body.timeoutMs });
+          const out = await turnImpl({
+            sessionId: state.sessionId,
+            input: body.input,
+            state,
+            signal: controller.signal,
+            timeoutMs: body.timeoutMs,
+            // 每轮上下文：只有当前绑定会话的授信，解绑即无。
+            envContext: state.grant ? { grant: state.grant } : {},
+          });
           state.turns += 1;
           return send(res, 200, { ok: true, sessionId: state.sessionId, turns: state.turns, output: out ?? null });
         } catch (e) {
@@ -250,11 +266,12 @@ if (isMain) {
     sessionId: process.env.FACET_SESSION_ID || null,
     userId: process.env.FACET_USER_ID || null,
     abilityDigest: process.env.FACET_ABILITY_DIGEST || null,
+    grant: process.env.FACET_SESSION_GRANT || null,
     port: Number(process.env.AGENT_RUNNER_PORT || 8891),
     host: process.env.AGENT_RUNNER_HOST || "0.0.0.0",
     execLabel: turnHarness ? [turnHarness.command, ...turnHarness.args].join(" ") : null,
     turnImpl: turnHarness
-      ? ({ input, signal, timeoutMs }) => turnHarness.run({ input, signal, timeoutOverrideMs: timeoutMs ?? null })
+      ? ({ input, signal, timeoutMs, envContext }) => turnHarness.run({ input, signal, timeoutOverrideMs: timeoutMs ?? null, envContext: envContext ?? {} })
       : null,
   });
   await runner.listen();

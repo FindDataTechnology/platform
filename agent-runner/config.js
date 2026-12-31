@@ -483,6 +483,10 @@ export function loadConfig(env = process.env) {
           return null;
         }
       })(),
+      // 模型出口网关的会话授信签名 key（与网关的 EGRESS_SIDECAR_GRANT_KEY 是同一把）：
+      // 配了它，调度层才能给每个会话签发 grant 塞进沙箱；不配 = 网关不要求授信（仅占位阶段）。
+      gatewayGrantKey: String(env.AGENT_RUNNER_SESSION_PLANE_GATEWAY_GRANT_KEY ?? "").trim() || null,
+      gatewayGrantTtlMs: Number(env.AGENT_RUNNER_SESSION_PLANE_GATEWAY_GRANT_TTL_MS || 0) > 0 ? Number(env.AGENT_RUNNER_SESSION_PLANE_GATEWAY_GRANT_TTL_MS) : 24 * 3600 * 1000,
       // warm 池目标（每个 harness 的预建数）：`claude-code=2,dsh=1`，空 = 不预建。
       warm: Object.fromEntries(
         String(env.AGENT_RUNNER_SESSION_PLANE_WARM ?? "")

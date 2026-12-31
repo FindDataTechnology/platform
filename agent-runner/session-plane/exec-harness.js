@@ -38,15 +38,31 @@ export function createExecHarness({
 
   const describe = () => ({ command, args: Array.isArray(args) ? [...args] : [], cwd, timeoutMs, execReady: true });
 
-  function run({ input, signal, timeoutOverrideMs = null } = {}) {
+  function run({ input, signal, timeoutOverrideMs = null, envContext = null } = {}) {
     const budget = Number(timeoutOverrideMs) > 0 ? Number(timeoutOverrideMs) : timeoutMs;
     const startedAt = Date.now();
+    // 部署给的 env 值支持 `${name}` 占位，由**本次轮次**的上下文（如绑定会话的授信 grant）
+    // 填上。占位解不出值时宁可失败，也不能把字面量 `${grant}` 当凭证发出去。
+    const extraEnv = {};
+    const ctx = envContext ?? {};
+    for (const [k, v] of Object.entries(env)) {
+      const m = /^\$\{([A-Za-z0-9_]+)\}$/.exec(String(v));
+      if (!m) {
+        extraEnv[k] = v;
+        continue;
+      }
+      const got = ctx[m[1]];
+      if (typeof got !== "string" || !got.length) {
+        return Promise.reject(fail("ENV_CONTEXT_MISSING", `环境变量 ${k} 引用了未提供的 ${m[1]}（本会话没有绑定授信？）`));
+      }
+      extraEnv[k] = got;
+    }
     return new Promise((resolve, reject) => {
       let child;
       try {
         child = spawnImpl(command, argv.slice(1), {
           cwd,
-          env: { ...process.env, ...env },
+          env: { ...process.env, ...extraEnv },
           stdio: ["pipe", "pipe", "pipe"],
         });
       } catch (e) {

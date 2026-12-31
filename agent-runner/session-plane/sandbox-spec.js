@@ -48,6 +48,8 @@ export function buildSandboxPodSpec({
   // 两者都只来自部署配置（supervisor 传入），永远不从请求体取。
   turnCmd = null,
   turnEnv = null,
+  // 会话授信（能力令牌，不是模型凭证）：给模型出口网关验签用，warm 沙箱为空、等 /bind。
+  sessionGrant = null,
 }) {
   const res = RESOURCE_PROFILES[profile];
   if (!res) throw new Error(`未知资源档：${profile}`);
@@ -67,6 +69,7 @@ export function buildSandboxPodSpec({
         { name: "FACET_USER_ID", value: warm ? "" : String(userId) },
         { name: "FACET_HARNESS", value: String(harness) },
         { name: "FACET_ABILITY_DIGEST", value: abilityDigest ?? "" },
+        ...(sessionGrant && !warm ? [{ name: "FACET_SESSION_GRANT", value: String(sessionGrant) }] : []),
         { name: "AGENT_RUNNER_PORT", value: String(port) },
         // 出口只走代理：凭证在代理侧注入，沙箱内没有任何 token 变量。
         { name: "HTTP_PROXY", value: `http://${proxy.host}:${proxy.port}` },
