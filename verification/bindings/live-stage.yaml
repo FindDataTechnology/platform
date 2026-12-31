@@ -31,6 +31,36 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-live-stage-orch-loop-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: us-live-stage-orchestration-loop
+  scenario: acc-live-stage-orch-2
+  title: 编排模块缺失 → 批次验收如实报 gap，不把 scaffold 当 implemented
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-orchestration-loop --scenario acc-live-stage-orch-2（live-stage/test/orch-stories.test.mjs 断言 exit 0、stdout 为 pass 行且含「范式门如实报 gap」「不冒充 implemented」）；脚本真读仓内 live-stage 蓝图与模块 implementation.json、平台能力注册表。
+  tests:
+  - kind: node
+    file: live-stage/test/orch-stories.test.mjs
+- id: bind-live-stage-pkt-conflict-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: us-live-stage-acp-packet-parallel
+  scenario: acc-live-stage-pkt-2
+  title: 工作包所有权/绑定分片冲突闸会响，冲突包被拒或重切分片
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-acp-packet-parallel --scenario acc-live-stage-pkt-2（live-stage/test/orch-stories.test.mjs 断言真实计划 0 冲突、合成 story 重叠与分片重复两类冲突均被检出）。
+  tests:
+  - kind: node
+    file: live-stage/test/orch-stories.test.mjs
+- id: bind-live-stage-iter-gap-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: us-live-stage-evidence-self-iteration
+  scenario: acc-live-stage-iter-2
+  title: 未闭合缺口如实标 gap 进入下一轮
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-evidence-self-iteration --scenario acc-live-stage-iter-2（live-stage/test/orch-stories.test.mjs 断言编排评估如实记 gap：domain-pinned 等，报告与逐项检查一致）。
+  tests:
+  - kind: node
+    file: live-stage/test/orch-stories.test.mjs
 - id: bind-live-stage-corpus-versioned-a1
   blueprint: product-blueprints/live-stage.yaml
   story: S-live-corpus-versioned
@@ -154,6 +184,16 @@ bindings:
   title: 分层仓静态完整性：test/ 之外无 D:/live-stage 盘符字面值、相对 import 无断链
   evidenceMode: real
   note: node --test live-stage/test/repo-layout.test.mjs 遍历 live-stage 源码（排除 test/ 与 node_modules）断言无 D:/live-stage、所有 .mjs/.js 的相对 import 解析到已存在文件（修复 pregen 2 处、meet 3 处断链后归零）。
+  tests:
+  - kind: node
+    file: live-stage/test/repo-layout.test.mjs
+- id: bind-live-stage-reproducible-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-reproducible-in-repo
+  scenario: A2
+  title: 代码尚未进仓 → 对舞台能力做机检必须判红（无仓即无 gate）
+  evidenceMode: real
+  note: live-stage/test/repo-layout.test.mjs A2 用例：真临时空壳仓只放 scripts/test-live-stage-abilities.mjs、没有 abilities/live-stage，真子进程跑该门禁断言 exit≠0、不打印 PASS、报 ENOENT/manifest.json；正例对照在真仓跑同一门禁 exit 0 且打印 PASS live-stage abilities。
   tests:
   - kind: node
     file: live-stage/test/repo-layout.test.mjs
