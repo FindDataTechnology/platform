@@ -575,5 +575,49 @@
       "deprecated": "已废弃",
       "unknown": "未声明"
     }
+  },
+  "tide": {
+    "title": "潮汐看板",
+    "absent": "这个实例没有潮汐看板面。",
+    "unavailable": "这个实例没接台账库，任务读不到（不是没有任务）。",
+    "loadFailed": "潮汐任务读取失败（{{message}}）。",
+    "unknownStatus": "状态未知",
+    "gateUnjudged": "闸门未判",
+    "gate": "闸门 {{verdict}}",
+    "emptyAll": "台账里还没有任务卡。",
+    "emptyFiltered": "没有状态为「{{status}}」的任务卡。",
+    "readOnlyHint": "派活、重派与收口都在桌面端或 Tide 里做，手机端只读。",
+    "more": "加载更多（已显示 {{shown}} / 共 {{total}}）",
+    "count": "已显示 {{shown}} / 共 {{total}} 条",
+    "readOnlyNote": "手机端潮汐看板只读：派活、重派、合并与收口都在桌面端。",
+    "statuses": {
+      "all": "全部",
+      "queued": "排队",
+      "offered": "待领",
+      "running": "执行中",
+      "ready": "就绪",
+      "blocked": "阻塞",
+      "done": "完成",
+      "failed": "失败",
+      "cancelled": "已取消"
+    },
+    "verdicts": {
+      "pass": "通过",
+      "block": "阻塞",
+      "fail": "失败",
+      "unknown": "未判定",
+      "env_gated_pending": "待环境门"
+    }
+  },
+  "abilitiesBoard": {
+    "title": "能力组合",
+    "loadFailed": "能力组合读取失败（{{message}}）。",
+    "readOnlyHint": "能力在桌面端或 facet ability publish 发布，手机端只读。",
+    "summary": "{{domains}} 个域 · 共 {{declared}} 条能力声明",
+    "declared": "声明 {{count}} 条",
+    "offline": "其中 {{count}} 条未上线",
+    "partial": "部分未上线",
+    "allOnline": "全部在线",
+    "readOnlyNote": "手机端只读：发布、弃用与接线能力都在桌面端。"
   }
 }

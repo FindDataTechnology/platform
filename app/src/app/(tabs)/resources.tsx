@@ -196,6 +196,26 @@ export default function ResourcesScreen() {
         >
           <Text style={styles.hubLinkText}>{t("control.title")} ›</Text>
         </Pressable>
+        {/* 第一梯队控制面（mobile-control-plane-tier1）：潮汐看板与能力组合是
+            控制面的两张独立页，也从这里直达——深链 / 冷启动时不必先过控制面。 */}
+        <Pressable
+          onPress={() => router.push("/tide")}
+          style={styles.hubLink}
+          accessibilityRole="button"
+          accessibilityLabel={t("tide.title")}
+          testID="app-resources-tide-link"
+        >
+          <Text style={styles.hubLinkText}>{t("tide.title")} ›</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push("/abilities-board")}
+          style={styles.hubLink}
+          accessibilityRole="button"
+          accessibilityLabel={t("abilitiesBoard.title")}
+          testID="app-resources-abilities-board-link"
+        >
+          <Text style={styles.hubLinkText}>{t("abilitiesBoard.title")} ›</Text>
+        </Pressable>
         <Pressable
           onPress={() => router.push("/cron")}
           style={styles.hubLink}

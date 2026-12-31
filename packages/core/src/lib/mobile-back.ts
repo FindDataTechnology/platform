@@ -42,6 +42,9 @@ export type MobileBackClient = "miniapp" | "app";
 export const MOBILE_BACK_PARENTS: Record<MobileBackClient, Record<string, string>> = {
   miniapp: {
     "pages/control/index": "pages/facet-work/index",
+    // 第一梯队控制面（mobile-control-plane-tier1）：两页从控制面下钻，栈空时落回控制面。
+    "pages/tide/index": "pages/control/index",
+    "pages/abilities-board/index": "pages/control/index",
     "pages/resources/index": "pages/chat/index",
     "pages/command/index": "pages/chat/index",
     "pages/cron/index": "pages/chat/index",
@@ -53,6 +56,9 @@ export const MOBILE_BACK_PARENTS: Record<MobileBackClient, Record<string, string
   },
   app: {
     control: "resources",
+    // 第一梯队控制面（mobile-control-plane-tier1）：两页从控制面下钻，栈空时落回控制面。
+    tide: "control",
+    "abilities-board": "control",
     settings: "",
     dispatch: "work",
     pair: "",

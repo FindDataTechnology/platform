@@ -47,6 +47,11 @@ export default defineAppConfig({
     // tabBar 第五格——微信原生 tabBar 只放主入口，控制面是从「机器」页进的
     // 二级面，也不需要每次启动都拉一遍目标与能力清单。
     "pages/control/index",
+    // 第一梯队控制面（mobile-control-plane-tier1）：把 /tide 与 /abilities/board
+    // 做成可寻址的独立页，各自只做一件事——潮汐任务卡按状态筛选 + 按页取数，
+    // 能力组合按域看声明与上线差额。仍是只读，写入面留在桌面端。
+    "pages/tide/index",
+    "pages/abilities-board/index",
   ],
   // 手机主入口固定四格（chat / projects / machines / inbox），顺序与
   // @platform/core 的 MOBILE_PRIMARY_SLUGS 一致，三端同一套（对账门

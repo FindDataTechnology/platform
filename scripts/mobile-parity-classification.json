@@ -165,14 +165,12 @@
       "web": "/abilities/board",
       "capability": "能力组合看板",
       "miniapp": {
-        "status": "计划中",
-        "since": "2026-12-30",
-        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+        "status": "已有",
+        "ref": "pages/abilities-board/index"
       },
       "app": {
-        "status": "计划中",
-        "since": "2026-12-30",
-        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+        "status": "已有",
+        "ref": "/abilities-board"
       }
     },
     {
@@ -281,14 +279,12 @@
       "web": "/tide",
       "capability": "Tide 看板",
       "miniapp": {
-        "status": "计划中",
-        "since": "2026-12-30",
-        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+        "status": "已有",
+        "ref": "pages/tide/index"
       },
       "app": {
-        "status": "计划中",
-        "since": "2026-12-30",
-        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+        "status": "已有",
+        "ref": "/tide"
       }
     },
     {
