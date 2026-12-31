@@ -1,0 +1,105 @@
+{
+  "id": "ds-migrate",
+  "version": "1.7.1",
+  "title": "存量/增量项目迁移包：接线（atoms+blocks）+ 三条车道（antd / native 接入 / normalize 视觉归一）",
+  "requires": {
+    "contract": ">=0.10.0",
+    "node": ">=22"
+  },
+  "entry": {
+    "cli": "bin/dsm.mjs",
+    "mcp": "mcp/server.mjs",
+    "skill": "SKILL.md"
+  },
+  "commands": [
+    "wire",
+    "scan",
+    "plan",
+    "migrate",
+    "verify",
+    "status",
+    "report",
+    "audit",
+    "baseline",
+    "init",
+    "recipes",
+    "visual"
+  ],
+  "state": {
+    "ledger": "<root>/.dsm/ledger.json",
+    "resumable": true,
+    "idempotent": true,
+    "recipes": "<root>/.dsm/recipes.baseline.json"
+  },
+  "gates": [
+    "tsc --noEmit -p <root>/tsconfig.json（比对 profile.baseline，只拦新增）",
+    "biome/eslint（profile.gates.lint，只审改动文件）",
+    "dsm audit --lane native（逐字节 = HEAD+计划；已归一文件 = 内容指纹）",
+    "dsm visual（真 Chrome 计算样式：配方逐字段等于旧写法，或在 recipes.ts 显式声明差异）"
+  ],
+  "principles": [
+    "一个 prop 映射不到契约，整文件阻塞：绝不半迁移",
+    "引擎只产出改动，对不对由 lint + tsc 判",
+    "所有结果写台账，重跑只推进不回退",
+    "视觉不靠读 class 名推断，靠浏览器算出来的几何判定",
+    "带状态前缀的类（hover:/focus:/disabled:）只有逐字在配方里才算被吸收 —— 测量台只量静息态，丢了 disabled: 的变暗任何闸门都看不见",
+    "浏览器路径由 scripts/lib/chrome.mjs 统一解析；闸门缺产物时先自建，不让新 clone 死在 ERR_FILE_NOT_FOUND",
+    "字面量才自动改；表达式（cn(...)）一律报给人，猜错就是无声的视觉改动",
+    "有意收敛必须在 recipes.ts 里写明差异与理由；声明过期同样算红",
+    "审计的等价有两种：未提交靠「HEAD + 计划」重放，已提交靠迁移时记下的产物指纹；两种都不成立才算漂移",
+    "历史台账没有指纹时，唯一出路是显式 dsm audit --adopt；采纳之后文件照样受指纹管，不是免检",
+    "TS2307/TS2688（模块找不到）恒红且不许记基线：它不是历史债，是这个仓现在跑不起来",
+    "观测面默认关闭、只发结构（配方名/状态名/props 字段名），永不发输入值；sink 抛错必须被吞掉",
+    "机械替换只证明「改动等于计划」，不证明「计划等于语义」：原子件必须真的渲染对应原生标签（atom-shape），复合控件一律按阻塞处理，宁可停下也不换。",
+    "同一目标模块的不同写法（@/x 与 ../x）必须按解析后的文件认同一个模块，并沿用文件里已有的写法；否则会重复声明同名符号，整文件编译不过。",
+    "模块解析的扩展名顺序必须跟打包器一致（Vite 默认 .mjs/.js/.mts/.ts/.jsx/.tsx/.json），脚手架也不得落一个会被既有同名文件遮蔽的模块。",
+    "JS 工程没有 tsc 不等于没得检查：用本仓 esbuild 对改过的文件逐个 parse，语法闸门跳过时必须写明「不算通过」。",
+    "原子件已经内含的属性不许再从外面传一遍：`<input type=\"checkbox\" type>` 是重复语义，也是类型闸门红灯（契约里 Omit<\"type\">）。map 用 dropProps 声明，引擎落实例删除。",
+    "「迁移产物 + 同一轮修错」只能靠 audit --adopt --reason \"<理由>\" 记账：无理由的 --adopt 只认 HEAD==工作区；带理由才采纳工作区现状，并把 HEAD/旧产物指纹留进 repair.beforeHash，之后任何再改照样红。",
+    "闸门自证要跟着契约走：契约改了（如 checkbox 从 keep 变原子件），旧断言必须同步换成新契约的判据，而不是删掉断言。",
+    "keep 表归零是目标不是洁癖：每个裸控件必须先有裸模式原子件（视觉恒等、只换标签），再谈「这个控件要不要保留」。保留只允许两种形态——原子件本体（实现细节），或 `<root>/.dsm/profile.json` 的 nativeKeep（带理由的仓级例外）。`<table>` 只包标签，thead/tbody/tr/td 留在页面：那是 HTML 语义，不是组件语法。",
+    "模板是库的镜像，不是库的分支：packs/ds-migrate/atoms/ 必须与 ds/atoms/ 逐字节相同（第 20 道闸门守）。它曾长期落后（少 6 件、button 是旧版），后果不是报错，是 init 出来的新仓天生成缺而它的 verify 照样绿。",
+    "语义色 token 未定义 = 样式静默不存在：Tailwind v4 对没有的 token 不生成 utility，类写了、构建成功、画面空着。atoms/tokens.css 给可覆盖的默认值，宿主 @import 后在自己 @theme 里重写同名变量换皮肤；--color-status-* 故意不给默认值，状态色缺失必须可见地降级。",
+    "组件库不拥有字符串：所有可见文案走 props（含 usePromptDialog 的 labels 必填）。国际化、图标集、品牌资产留在宿主 adapter 层——那是「这家怎么说话」，不是契约。"
+  ],
+  "target": {
+    "package": "@ds/ui",
+    "barrel": "adapters/react/index.ts"
+  },
+  "docs": [
+    "SKILL.md",
+    "../../docs/MIGRATION-PACK.md"
+  ],
+  "provenance": {
+    "verifiedOn": "paas-tide/web（139 文件/614 控件，别名 import）+ fd-wire/web（60 文件/624 控件/100 处已归一，相对 import，原子件脚手架自动落地，测量台已搭）",
+    "gatesInDsVerify": true,
+    "visualMeasured": "paas-tide 13 配方/20 组、fd-wire 6 配方/6 组（identity）：0 未声明差异",
+    "contractDriven": [
+      "Card.title@0.6.0",
+      "Text.children@0.7.0",
+      "Input.label@0.8.0"
+    ]
+  },
+  "lanes": {
+    "antd": "import antd → @ds/ui 按契约传参（换实现）",
+    "native": "页面原生标签 → 本仓原子件裸模式，视觉恒等（换接入面）",
+    "normalize": "裸原子件 → 命名配方，几何由真 Chrome 测量判定（换皮肤）"
+  },
+  "init": {
+    "scaffolds": [
+      "src/components/ui/{cn,recipes,button,input,select,textarea}"
+    ],
+    "detects": [
+      "nativeImport=alias|relative（读 tsconfig paths）",
+      "typecheck/lint 命令",
+      "类型基线"
+    ]
+  },
+  "management": {
+    "layers": {
+      "atoms": "无业务语义、零第三方的原子件（16 件）",
+      "blocks": "有形态、无业务的复合件（7 件），依赖闭包 = react + @ds/atoms",
+      "host": "业务组件、品牌资产、国际化、图标集"
+    }
+  }
+}

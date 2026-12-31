@@ -1,0 +1,484 @@
+{
+  "$comment": "antd → 契约 的迁移映射。规则是数据，不是代码：加一个组件改这里，工具不用动。",
+  "version": "1.0.0",
+  "target": "@ds/ui",
+  "components": {
+    "Button": {
+      "to": "Button",
+      "props": {
+        "onClick": "onPress",
+        "loading": "loading",
+        "disabled": "disabled",
+        "size": "size"
+      },
+      "propValues": {
+        "type": {
+          "primary": [
+            "variant",
+            "primary"
+          ],
+          "default": [
+            "variant",
+            "secondary"
+          ],
+          "text": [
+            "variant",
+            "ghost"
+          ],
+          "link": [
+            "variant",
+            "ghost"
+          ],
+          "dashed": null
+        },
+        "size": {
+          "small": [
+            "size",
+            "sm"
+          ],
+          "middle": [
+            "size",
+            "md"
+          ],
+          "large": [
+            "size",
+            "lg"
+          ]
+        }
+      },
+      "booleanTo": {
+        "danger": [
+          "variant",
+          "danger"
+        ]
+      },
+      "childrenTo": "label",
+      "human": {
+        "icon": "契约 Button 没有 icon：图标要配 isIconOnly + 可访问名，需人来定",
+        "ghost": "antd ghost 是背景透明开关，契约里用 variant 表达",
+        "shape": "契约没有 shape",
+        "block": "契约没有 block，布局交给 Stack/父容器"
+      }
+    },
+    "Input": {
+      "to": "Input",
+      "props": {
+        "value": "value",
+        "defaultValue": "defaultValue",
+        "onChange": "onChange",
+        "placeholder": "placeholder",
+        "disabled": "disabled",
+        "readOnly": "readOnly",
+        "size": "size"
+      },
+      "propValues": {
+        "size": {
+          "small": [
+            "size",
+            "sm"
+          ],
+          "middle": [
+            "size",
+            "md"
+          ],
+          "large": [
+            "size",
+            "lg"
+          ]
+        },
+        "status": {
+          "error": [
+            "status",
+            "error"
+          ]
+        }
+      },
+      "human": {
+        "prefix": "契约 Input 没有前后缀插槽",
+        "suffix": "同上",
+        "addonBefore": "同上",
+        "addonAfter": "同上",
+        "maxLength": "契约未声明长度约束，放到校验层",
+        "allowClear": "契约未声明清除按钮"
+      }
+    },
+    "Select": {
+      "to": "Select",
+      "props": {
+        "value": "value",
+        "options": "options",
+        "onChange": "onChange",
+        "placeholder": "placeholder",
+        "size": "size"
+      },
+      "propValues": {
+        "size": {
+          "small": [
+            "size",
+            "sm"
+          ],
+          "middle": [
+            "size",
+            "md"
+          ],
+          "large": [
+            "size",
+            "lg"
+          ]
+        },
+        "status": {
+          "error": [
+            "status",
+            "error"
+          ]
+        }
+      },
+      "human": {
+        "mode": "多选不是契约的一个 prop，是另一种交互，需人来定",
+        "showSearch": "同"
+      },
+      "requireHint": {
+        "label": "契约 Select 必须有 label（可访问名）：antd 里它通常来自 Form.Item，迁移时必须显式补上"
+      }
+    },
+    "Table": {
+      "to": "Table",
+      "props": {
+        "rowKey": "rowKey",
+        "loading": "loading",
+        "dataSource": "rows"
+      },
+      "human": {
+        "pagination": "契约没有分页内置：分页要显式用 Pagination 组件，需人决定页码策略",
+        "rowSelection": "契约未声明选择列",
+        "scroll": "契约未声明滚动容器",
+        "bordered": "契约未声明边框开关",
+        "size": "契约用 density（compact/normal），需人判断信息密度"
+      }
+    },
+    "Modal": {
+      "to": "Modal",
+      "props": {
+        "open": "open",
+        "visible": "open",
+        "title": "title",
+        "footer": "footer",
+        "onCancel": "onClose"
+      },
+      "propValues": {
+        "width": {
+          "520": [
+            "size",
+            "sm"
+          ],
+          "640": [
+            "size",
+            "md"
+          ],
+          "800": [
+            "size",
+            "lg"
+          ]
+        }
+      },
+      "human": {
+        "destroyOnClose": "契约未声明卸载策略",
+        "maskClosable": "契约把遮罩点击固定为关闭",
+        "centered": "契约未声明垂直位置",
+        "confirmLoading": "契约未声明"
+      }
+    },
+    "Switch": {
+      "to": "Switch",
+      "props": {
+        "checked": "checked",
+        "onChange": "onChange",
+        "disabled": "disabled",
+        "size": "size"
+      },
+      "propValues": {
+        "size": {
+          "small": [
+            "size",
+            "sm"
+          ],
+          "default": [
+            "size",
+            "md"
+          ]
+        }
+      },
+      "requireHint": {
+        "label": "契约 Switch 必须有 label：antd 里开关常靠旁边文字，迁移时要把它变成 label"
+      }
+    },
+    "Tag": {
+      "to": "Tag",
+      "props": {},
+      "propValues": {
+        "color": {
+          "success": [
+            "tone",
+            "success"
+          ],
+          "green": [
+            "tone",
+            "success"
+          ],
+          "warning": [
+            "tone",
+            "warning"
+          ],
+          "orange": [
+            "tone",
+            "warning"
+          ],
+          "gold": [
+            "tone",
+            "warning"
+          ],
+          "error": [
+            "tone",
+            "danger"
+          ],
+          "red": [
+            "tone",
+            "danger"
+          ],
+          "volcano": [
+            "tone",
+            "danger"
+          ],
+          "blue": [
+            "tone",
+            "brand"
+          ],
+          "processing": [
+            "tone",
+            "brand"
+          ],
+          "default": [
+            "tone",
+            "neutral"
+          ]
+        }
+      },
+      "human": {
+        "closable": "契约 Tag 不可关闭",
+        "icon": "契约 Tag 无图标位"
+      }
+    },
+    "Card": {
+      "to": "Card",
+      "props": {
+        "title": "title"
+      },
+      "human": {
+        "extra": "契约 Card 没有右上角操作区",
+        "bordered": "契约卡片的边框是皮肤的一部分，不可开关",
+        "hoverable": "契约未声明悬浮态"
+      }
+    },
+    "Divider": {
+      "to": "Divider",
+      "props": {},
+      "propValues": {
+        "type": {
+          "vertical": [
+            "orientation",
+            "vertical"
+          ]
+        }
+      },
+      "human": {
+        "dashed": "契约未声明虚线",
+        "plain": "契约未声明"
+      }
+    },
+    "Space": {
+      "to": "Stack",
+      "props": {},
+      "propValues": {
+        "direction": {
+          "vertical": [
+            "direction",
+            "column"
+          ],
+          "horizontal": [
+            "direction",
+            "row"
+          ]
+        },
+        "size": {
+          "small": [
+            "gap",
+            "2"
+          ],
+          "middle": [
+            "gap",
+            "3"
+          ],
+          "large": [
+            "gap",
+            "4"
+          ]
+        }
+      },
+      "human": {
+        "align": "契约 Stack 未声明对齐",
+        "wrap": "契约 Stack 未声明换行",
+        "split": "契约未声明分隔符"
+      }
+    }
+  },
+  "typography": {
+    "$comment": "antd 的 Typography.Text / Typography.Title 是成员表达式，单独处理",
+    "Typography.Text": {
+      "to": "Text",
+      "props": {
+        "type": "tone"
+      },
+      "propValues": {
+        "type": {
+          "secondary": [
+            "tone",
+            "secondary"
+          ],
+          "danger": [
+            "tone",
+            "danger"
+          ],
+          "success": null,
+          "warning": null
+        }
+      }
+    },
+    "Typography.Title": {
+      "to": "Text",
+      "props": {
+        "level": "as"
+      },
+      "propValues": {
+        "level": {
+          "1": [
+            "as",
+            "h1"
+          ],
+          "2": [
+            "as",
+            "h2"
+          ],
+          "3": [
+            "as",
+            "h3"
+          ]
+        }
+      }
+    }
+  },
+  "unmappable": {
+    "Form": "契约里没有 Form：表单模型是 FormField 组合，需要人重写数据流",
+    "Form.Item": "同上",
+    "Radio": "契约暂无 Radio",
+    "Checkbox.Group": "契约 Checkbox 是单个，没有 Group",
+    "DatePicker": "契约 DatePicker 收发的是字符串日期，antd 收发 dayjs：转换点需人定",
+    "TimePicker": "契约暂无",
+    "Tabs": "契约暂无",
+    "Menu": "契约暂无",
+    "Layout": "布局属于页面自由度，不进契约",
+    "Popconfirm": "契约暂无",
+    "Tooltip": "契约暂无",
+    "Drawer": "契约暂无",
+    "Alert": "契约暂无",
+    "message": "命令式消息不在契约内",
+    "notification": "同上"
+  },
+  "namespace": {
+    "Typography": [
+      "Typography.Text",
+      "Typography.Title"
+    ]
+  },
+  "native": {
+    "$comment": "第二条车道：页面里的原生标签 → 本仓自研原子件。目标一律是**裸模式**（原子件不叠加自己的样式），替换在视觉上必须恒等；视觉归一属于第二阶段，不在这里做。atomHome 下的文件是原子件的落地点，里面的原生标签本来就应该在，不算待迁。",
+    "atoms": {
+      "button": {
+        "module": "@/components/ui/button",
+        "export": "Button",
+        "extraProps": "variant=\"bare\""
+      },
+      "input": {
+        "module": "@/components/ui/input",
+        "export": "Input",
+        "extraProps": "unstyled"
+      },
+      "select": {
+        "module": "@/components/ui/select",
+        "export": "Select",
+        "extraProps": "unstyled"
+      },
+      "textarea": {
+        "module": "@/components/ui/textarea",
+        "export": "Textarea",
+        "extraProps": "unstyled"
+      },
+      "input.checkbox": {
+        "module": "@/components/ui/checkbox",
+        "export": "Checkbox",
+        "extraProps": "unstyled",
+        "$comment": "按 tag+type 命中：勾选是另一种语义，不能当文本输入。这个原子件就是原生 checkbox 的包装（含 indeterminate）。",
+        "dropProps": [
+          "type"
+        ]
+      },
+      "input.radio": {
+        "module": "@/components/ui/radio",
+        "export": "Radio",
+        "extraProps": "unstyled",
+        "dropProps": [
+          "type"
+        ],
+        "$comment": "按 tag+type 命中：单选组的语义靠 name 属性，原子件只包原生 input，group 行为不动。"
+      },
+      "input.file": {
+        "module": "@/components/ui/file-input",
+        "export": "FileInput",
+        "extraProps": "unstyled",
+        "dropProps": [
+          "type"
+        ],
+        "$comment": "文件选择器：原生 ::file-selector-button 才有正确的系统对话框与可访问性，不能自绘。"
+      },
+      "input.range": {
+        "module": "@/components/ui/range",
+        "export": "Range",
+        "extraProps": "unstyled",
+        "dropProps": [
+          "type"
+        ],
+        "$comment": "滑块：键盘翻页/Home/End 全是原生行为，自绘必然退化。"
+      },
+      "input.color": {
+        "module": "@/components/ui/color-input",
+        "export": "ColorInput",
+        "extraProps": "unstyled",
+        "dropProps": [
+          "type"
+        ],
+        "$comment": "取色器：系统取色面板只能由原生 input 唤起。"
+      },
+      "table": {
+        "module": "@/components/ui/table",
+        "export": "Table",
+        "extraProps": "unstyled",
+        "$comment": "只包原生 <table>，thead/tbody/tr/th/td 原样留在页面里（那是 HTML 表格语义，不是原子件私有语法）。"
+      }
+    },
+    "keep": {
+      "$comment": "当前没有「语义上不该迁」的控件：勾选/单选/文件/滑块/取色/表格都已有原子件。这里只放仓级例外，用 dsm profile 的 nativeKeep 声明并写明理由。"
+    },
+    "atomHome": [
+      "src/components/ui/"
+    ]
+  }
+}

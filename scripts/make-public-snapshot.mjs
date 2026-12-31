@@ -1297,6 +1297,9 @@ function main() {
           // 规则副本」立刻红，故明确丢弃。
           "miniapp/src/lib/inbox-choice.ts",
           "miniapp/src/lib/inbox-choice.test.mjs",
+          // memory-share 验收测试依赖私有 openspec/changes/ 验收脚本（公开快照整车裁掉）；
+          // 已进 EXCLUDE_PATHS，旧公开基座里的副本不得经 additive restore 带回。
+          "lib/test/share-audit-acceptance.test.mjs",
         ]);
         const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
         const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));

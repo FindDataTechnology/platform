@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DS 一致性夹具 · 零依赖版</title>
+    <link rel="stylesheet" href="../generated/tokens.css" />
+    <link rel="stylesheet" href="../styles/ds.css" />
+    <style>
+      body { margin: 0; background: var(--ds-color-surface-sunken); color: var(--ds-color-text-primary); font-family: var(--ds-font-sans); }
+      main { max-width: 880px; margin: 0 auto; padding: 32px 24px 64px; display: grid; gap: 16px; }
+      .box { background: var(--ds-color-surface-base); border: 1px solid var(--ds-color-border-default); border-radius: var(--ds-radius-md); padding: 24px; }
+      /* 与 antd 夹具对齐标题级别：两页只该差实现，不该差版式 */
+      h2 { margin: 0 0 16px; font-size: var(--ds-font-size-lg); font-weight: var(--ds-font-weight-medium); }
+    </style>
+  </head>
+  <body>
+    <!--
+      一致性夹具：与 demo-react/conformance.html 必须**语义一致**（角色、可访问名、行数、选项数）。
+      只放契约里有的东西；不放品牌、不放布局花活。两版页面长得不完全一样没关系，
+      但角色与可访问名必须一样 —— 断言只认这两样。
+    -->
+    <main>
+      <h1>数据源</h1>
+
+      <section class="box">
+        <h2>基本设置</h2>
+        <div class="ds-field" data-size="md" data-status="default">
+          <label class="ds-field__label" id="cf-tz-label">时区</label>
+          <div class="ds-select" id="cf-tz" data-behavior="select" data-size="md" data-status="default" data-value="Asia/Shanghai">
+            <div data-part="control" class="ds-select__control">
+              <input data-part="input" class="ds-select__input" readonly aria-labelledby="cf-tz-label" placeholder="请选择时区" />
+              <button type="button" data-part="trigger" class="ds-select__caret" aria-label="展开选项">▾</button>
+            </div>
+            <div data-part="positioner" class="ds-select__positioner">
+              <ul data-part="content" class="ds-select__list">
+                <li data-part="item" class="ds-select__option" data-value="Asia/Shanghai"><span data-part="itemText">Asia/Shanghai (UTC+8)</span></li>
+                <li data-part="item" class="ds-select__option" data-value="Asia/Tokyo"><span data-part="itemText">Asia/Tokyo (UTC+9)</span></li>
+                <li data-part="item" class="ds-select__option" data-value="Europe/London"><span data-part="itemText">Europe/London (UTC+0)</span></li>
+                <li data-part="item" class="ds-select__option" data-value="America/New_York"><span data-part="itemText">America/New_York (UTC-5)</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="ds-field" data-size="md" data-status="default">
+          <label class="ds-field__label" id="cf-date-label">生效日期</label>
+          <div class="ds-datepicker" id="cf-date" data-behavior="datepicker" data-size="md">
+            <div data-part="control" class="ds-datepicker__control">
+              <input data-part="input" class="ds-datepicker__input" readonly placeholder="选择日期" aria-labelledby="cf-date-label" />
+              <button type="button" data-part="trigger" class="ds-datepicker__trigger" aria-label="打开日历">▾</button>
+            </div>
+            <div data-part="positioner" class="ds-datepicker__positioner">
+              <div data-part="content" class="ds-calendar" role="dialog" aria-label="选择日期">
+                <div class="ds-calendar__head" data-part="viewControl">
+                  <button type="button" class="ds-calendar__nav" data-part="prevTrigger" aria-label="上个月">‹</button>
+                  <span class="ds-calendar__title" data-part="viewTrigger">—</span>
+                  <button type="button" class="ds-calendar__nav" data-part="nextTrigger" aria-label="下个月">›</button>
+                </div>
+                <table class="ds-calendar__grid" role="grid">
+                  <thead><tr><th>一</th><th>二</th><th>三</th><th>四</th><th>五</th><th>六</th><th>日</th></tr></thead>
+                  <tbody data-part="tableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="box">
+        <h2>已连接</h2>
+        <table class="ds-table" data-density="normal">
+          <thead>
+            <tr><th>名称</th><th>时区</th><th>状态</th><th>最近同步</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>订单流水</td><td>Asia/Shanghai</td><td><span class="ds-tag" data-tone="success" data-size="md">正常</span></td><td>2026-12-23 09:12</td></tr>
+            <tr><td>客服会话</td><td>Asia/Tokyo</td><td><span class="ds-tag" data-tone="warning" data-size="md">延迟</span></td><td>2026-12-23 08:40</td></tr>
+            <tr><td>风控事件</td><td>Europe/London</td><td><span class="ds-tag" data-tone="danger" data-size="md">异常</span></td><td>—</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="box">
+        <h2>危险操作</h2>
+        <button class="ds-btn" data-variant="danger" data-size="md" data-dialog-open="cf-dlg">删除数据源</button>
+      </section>
+    </main>
+
+    <div id="cf-dlg" data-behavior="dialog">
+      <div data-part="backdrop" class="ds-modal__backdrop"></div>
+      <div data-part="positioner" class="ds-modal__positioner">
+        <div data-part="content" class="ds-modal" data-size="sm">
+          <div class="ds-modal__head">
+            <span data-part="title" id="cf-dlg-title">删除数据源</span>
+            <button type="button" class="ds-btn" data-variant="ghost" data-size="sm" data-part="closeTrigger" aria-label="关闭">✕</button>
+          </div>
+          <div class="ds-modal__body" data-part="description">删除后不可恢复，历史同步记录会一并清除。</div>
+          <div class="ds-modal__foot">
+            <button type="button" class="ds-btn" data-variant="secondary" data-size="md" data-dialog-close data-autofocus>取消</button>
+            <button type="button" class="ds-btn" data-variant="danger" data-size="md" data-dialog-close>删除</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="../behavior/ds-behavior.js"></script>
+    <script>
+      const q = new URLSearchParams(location.search);
+      if (q.get('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+      // 允许 conformance 用 ?open=dialog 统一驱动，避免依赖各自的触发部件
+      if (q.get('open') === 'dialog' && window.DSBehavior) window.DSBehavior.openDialog('cf-dlg');
+    </script>
+  </body>
+</html>

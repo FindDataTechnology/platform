@@ -1,0 +1,33 @@
+{
+  "id": "ds-observe",
+  "version": "1.0.0",
+  "title": "组件库传感面取数包：让 agent 用数据而不是截图来改 UI",
+  "requires": {
+    "contract": ">=0.8.0",
+    "node": ">=18"
+  },
+  "entry": {
+    "cli": "bin/dso.mjs",
+    "mcp": "mcp/server.mjs",
+    "skill": "SKILL.md"
+  },
+  "commands": ["ingest", "report", "compare", "query", "status", "drop"],
+  "state": {
+    "store": "telemetry/store.ndjson",
+    "ledger": "telemetry/ingested.json",
+    "resumable": true,
+    "idempotent": true
+  },
+  "gates": [
+    "ds/scripts/check-telemetry.mjs（契约声明 ↔ 适配器实发 双向对账）",
+    "ds/scripts/check-observe.mjs（取数链路 + MCP 协议自检）",
+    "ds/scripts/telemetry-spec.mjs（真 Chromium 真点击，19 条断言）"
+  ],
+  "principles": [
+    "没有 before 的改动不算优化：先取基线，再改，再取",
+    "红跑的产物不许当基线：验收 FAIL>0 的事件文件被 ingest 拒绝",
+    "同一份事件文件只能进库一次：重复 ingest 会让对比翻倍失真",
+    "口径只有一套：全部在 lib/aggregate.mjs，CLI 与 MCP 都不许自己算"
+  ],
+  "docs": ["SKILL.md", "../../docs/OBSERVABILITY.md"]
+}

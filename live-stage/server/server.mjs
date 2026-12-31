@@ -27,8 +27,27 @@ const STATIC = {
 };
 
 // ---- stage-present 能力档案（频道无关：live / meeting / …） ----
+// 代码树 profiles.json 只放默认档案；当前预设/自定义安全区属于运行态，落 LIVE_STAGE_ROOT/layout.json。
+function readOverride() {
+  try { return JSON.parse(fs.readFileSync(LAYOUT, "utf8")); } catch (e) { return null; }
+}
 function readProfiles() {
-  return JSON.parse(fs.readFileSync(PROFILES, "utf8"));
+  const raw = JSON.parse(fs.readFileSync(PROFILES, "utf8"));
+  const ov = readOverride();
+  if (ov && ov.channels) {
+    for (const [chName, o] of Object.entries(ov.channels)) {
+      const ch = raw.channels && raw.channels[chName];
+      if (!ch || !o) continue;
+      if (o.current && ch.profiles[o.current]) ch.current = o.current;
+      for (const [pk, patch] of Object.entries(o.profiles || {})) {
+        if (!ch.profiles[pk] || !patch) continue;
+        for (const k of ["top", "bottom", "left", "right"]) {
+          if (typeof patch[k] === "number") ch.profiles[pk][k] = patch[k];
+        }
+      }
+    }
+  }
+  return raw;
 }
 // 兼容旧接口：/layout.json 返回 live 频道的当前预设（扁平结构，字段与以前一致）
 function readLayout(channel) {
@@ -61,12 +80,25 @@ function setLayout(body) {
     if (!ch.profiles[body.preset]) throw new Error("unknown preset " + body.preset);
     key = body.preset;
   }
+  const changed = {};
   for (const k of ["top", "bottom", "left", "right"]) {
-    if (typeof body[k] === "number") ch.profiles[key][k] = body[k];
+    if (typeof body[k] === "number") {
+      ch.profiles[key][k] = body[k];
+      changed[k] = body[k];
+    }
   }
   ch.current = key;
-  raw.updatedAt = new Date().toISOString();
-  fs.writeFileSync(PROFILES, JSON.stringify(raw, null, 2) + "\n");
+  const ov = readOverride() || { version: 1, channels: {} };
+  ov.channels = ov.channels || {};
+  ov.channels[chName] = ov.channels[chName] || {};
+  ov.channels[chName].current = key;
+  if (Object.keys(changed).length) {
+    ov.channels[chName].profiles = ov.channels[chName].profiles || {};
+    ov.channels[chName].profiles[key] = { ...(ov.channels[chName].profiles[key] || {}), ...changed };
+  }
+  ov.updatedAt = new Date().toISOString();
+  fs.mkdirSync(ROOT, { recursive: true });
+  fs.writeFileSync(LAYOUT, JSON.stringify(ov, null, 2) + "\n");
   return readLayout(chName);
 }
 
@@ -143,7 +175,7 @@ http
     }
     if (url === "/ability/stage-present/profiles.json") {
       let body = "{}";
-      try { body = fs.readFileSync(PROFILES, "utf8"); } catch (e) { body = JSON.stringify({ error: e.message }); }
+      try { body = JSON.stringify(readProfiles()); } catch (e) { body = JSON.stringify({ error: e.message }); }
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
       res.end(body);
       return;

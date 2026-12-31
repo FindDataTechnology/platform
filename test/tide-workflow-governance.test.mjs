@@ -291,6 +291,19 @@ test("workflow state machine and completion evidence reject marker-only completi
   assert.equal(packet.stateLog[0].from, "queued");
   assert.throws(() => transitionPacketWorkflow(packet, "landed"), (err) => err.code === "WORKFLOW_INVALID_TRANSITION");
 
+  // Same-state transitions are no-ops on stateLog, but must re-sync a drifted legacy `status`
+  // (resetStaleRunningPackets used to leave status=interrupted with workflowState=running,
+  // which made the resume call a silent no-op and kept the packet looking interrupted).
+  const drifted = { id: "pkt-003", status: "interrupted", workflowState: "running" };
+  const resync = transitionPacketWorkflow(drifted, "running", { actor: "test", reason: "resume" });
+  assert.equal(resync.changed, false);
+  assert.equal(drifted.status, "running");
+  assert.equal(drifted.workflowState, "running");
+  const stale = transitionPacketWorkflow(drifted, "interrupted", { actor: "test", reason: "stale runner reset", evidence: null });
+  assert.equal(stale.changed, true);
+  assert.equal(drifted.status, "interrupted");
+  assert.equal(drifted.workflowState, "interrupted");
+
   const doneOnly = { id: "pkt-002", resultMarker: "DONE", status: "running", workflowState: "running" };
   const noEvidence = packetCompletionEvidence(doneOnly, { method: { stages: [] }, gateEval: { ok: true, blocking: [], gateResults: [], documentResults: [] } });
   assert.equal(noEvidence.ok, false);

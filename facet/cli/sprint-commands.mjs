@@ -935,8 +935,14 @@ function resetStaleRunningPackets(sprint, persist) {
   let reset = 0;
   for (const packet of sprint.packets) {
     if (packet.status !== "running") continue;
-    packet.status = "interrupted";
-    packet.lastError = "previous runner exited mid-session; will resume in the same session";
+    const reason = "previous runner exited mid-session; will resume in the same session";
+    try {
+      transitionPacketWorkflow(packet, "interrupted", { actor: "runner", reason });
+    } catch {
+      packet.status = "interrupted";
+      packet.workflowState = "interrupted";
+    }
+    packet.lastError = reason;
     packet.finishedAt = Date.now();
     if (!packet.sessionId && packet.worktree) packet.sessionId = readSessionFile(packet.worktree);
     reset += 1;
@@ -1083,6 +1089,35 @@ function dirtyEntries(worktree) {
   const raw = tryGit(worktree, ["status", "--porcelain"]);
   if (!raw) return [];
   return raw.split(/\r?\n/).filter(Boolean).map((line) => line.slice(3).trim()).filter((f) => f && !NOISE_PATHS.has(f));
+}
+
+// Long-running packets run 30-60 minutes inside their own worktree. When a turn
+// stops badly (SSE drop, timeout, quota exhaustion) or the runner throws, the
+// agent's uncommitted work would be lost the moment the worktree is swept as an
+// orphan lease (observed 2027-01-01: three failed packets lost their worktrees
+// after a runner restart). Snapshot the dirty tree into a `wip/<run>/<packet>`
+// branch before the packet is marked failed/interrupted so a later retry, or a
+// human, can always recover it.
+function snapshotPacketWorktree({ sprint, packet, reason = "" }) {
+  const wt = packet?.worktree;
+  if (!wt || !fs.existsSync(wt)) return null;
+  let dirty = [];
+  try { dirty = dirtyEntries(wt); } catch { return null; }
+  if (!dirty.length) return null;
+  tryGit(wt, ["checkout", "--", ".facet-acp-sessions.json"]);
+  const add = tryGitWithError(wt, ["add", "-A"]);
+  if (!add.ok) return null;
+  const staged = tryGit(wt, ["diff", "--cached", "--name-only"]);
+  if (!staged) return null;
+  const files = staged.split(/\r?\n/).filter(Boolean);
+  const msg = `wip(${sprint.sprintId}/${packet.id}): 在途工作快照（未验收）`;
+  const commit = tryGitWithError(wt, ["-c", "user.name=Tide Sprint", "-c", "user.email=tide-sprint@local", "commit", "-m", msg]);
+  if (!commit.ok) return null;
+  const sha = tryGit(wt, ["rev-parse", "HEAD"]);
+  if (!sha) return null;
+  const branch = `wip/${sprint.sprintId}/${packet.id}`;
+  const ref = tryGitWithError(sprint.repoRoot, ["branch", "-f", branch, sha]);
+  return { branch: ref.ok ? branch : null, sha, files: files.length, reason: String(reason ?? "").slice(0, 120), at: Date.now() };
 }
 
 function commitPacketWorktree({ sprint, packet }) {
@@ -1604,7 +1639,9 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       recordTurnUsage(packet, outcome, Date.now() - turnStartedAt);
       if (outcome.kind === "stop") {
         packet.lastError = outcome.error;
-        try { transitionPacketWorkflow(packet, outcome.status === "interrupted" ? "interrupted" : "failed", { actor: "runtime", reason: "packet turn stopped", evidence: { reason: outcome.error } }); } catch { packet.status = outcome.status; packet.workflowState = outcome.status; }
+        const wip = snapshotPacketWorktree({ sprint, packet, reason: outcome.status });
+        if (wip) packet.wipSnapshot = wip;
+        try { transitionPacketWorkflow(packet, outcome.status === "interrupted" ? "interrupted" : "failed", { actor: "runtime", reason: "packet turn stopped", evidence: { reason: outcome.error, wipBranch: wip?.branch ?? null, wipSha: wip?.sha ?? null } }); } catch { packet.status = outcome.status; packet.workflowState = outcome.status; }
         packet.finishedAt = Date.now();
         refreshSprintStats(sprint);
         persist();
@@ -1659,7 +1696,9 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
   } catch (err) {
     packet.lastError = String(err?.message ?? err);
     markFailureClassification(packet, packet.lastError);
-    try { transitionPacketWorkflow(packet, "failed", { actor: "runtime", reason: "packet runner error", evidence: { reason: String(err?.message ?? err) } }); } catch { packet.status = "failed"; packet.workflowState = "failed"; }
+    const wip = snapshotPacketWorktree({ sprint, packet, reason: "runner-error" });
+    if (wip) packet.wipSnapshot = wip;
+    try { transitionPacketWorkflow(packet, "failed", { actor: "runtime", reason: "packet runner error", evidence: { reason: String(err?.message ?? err), wipBranch: wip?.branch ?? null, wipSha: wip?.sha ?? null } }); } catch { packet.status = "failed"; packet.workflowState = "failed"; }
   }
   packet.finishedAt = Date.now();
   const stagedIncomplete = isStagedIncompletePacket(packet, modeMethod);

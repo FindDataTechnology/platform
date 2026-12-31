@@ -17,7 +17,7 @@
 //
 // 能力缺失 / 字段漂移 / 契约不在时具名报红（exit 1），不做 TODO 桩。
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { load as loadYaml } from "js-yaml";
@@ -37,7 +37,20 @@ if (!all && (!story || !scenario)) {
 
 const STORY = "us-edu-public-catalog-live";
 const CHANGE = "education-public-catalog-evidence";
-const RECEIPT_REL = `openspec/changes/${CHANGE}/receipts/public-catalog-2026-12-29.json`;
+// 归档后 change 目录会带日期前缀迁入 archive/；活跃区优先、归档目录兜底（同 career/ecommerce 故事判据）。
+const CHANGE_DIR = (() => {
+  const active = `openspec/changes/${CHANGE}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const hit = readdirSync(path.join(ROOT, "openspec/changes/archive"))
+      .filter((n) => n.endsWith(`-${CHANGE}`))
+      .sort()
+      .pop();
+    if (hit) return `openspec/changes/archive/${hit}`;
+  } catch {}
+  return active;
+})();
+const RECEIPT_REL = `${CHANGE_DIR}/receipts/public-catalog-2026-12-29.json`;
 const RECEIPT_DATE = "2026-12-29";
 const EXPECTED_LAYERS = { oa_cc_by: 122, cc0_pd: 230, metadata_only: 134, "cc-by-nc": 2182 };
 const EXPECTED_TOOLS = ["edu_search", "edu_item_detail", "edu_overview"];
@@ -99,7 +112,7 @@ function loadReceipt() {
 }
 
 function artifactPath(rel) {
-  return rel.startsWith("openspec/") ? rel : `openspec/changes/${CHANGE}/${rel}`;
+  return rel.startsWith("openspec/") ? rel : `${CHANGE_DIR}/${rel}`;
 }
 
 function loadArtifacts(r) {
@@ -422,13 +435,13 @@ function repoAnchors() {
   const bp = loadBlueprint();
   checkBlueprintStory(bp);
 
-  const prop = readText(`openspec/changes/${CHANGE}/proposal.md`);
+  const prop = readText(`${CHANGE_DIR}/proposal.md`);
   assert(/^---[\s\S]*?stories:\s*\n\s*-\s*us-edu-public-catalog-live[\s\S]*?---/.test(prop),
     "proposal.md frontmatter 未声明 us-edu-public-catalog-live");
-  const osp = readText(`openspec/changes/${CHANGE}/.openspec.yaml`);
+  const osp = readText(`${CHANGE_DIR}/.openspec.yaml`);
   assert(/schema:\s*spec-driven/.test(osp), ".openspec.yaml 缺 schema: spec-driven");
 
-  const decl = loadYaml(readText(`openspec/changes/${CHANGE}/acceptance.yaml`));
+  const decl = loadYaml(readText(`${CHANGE_DIR}/acceptance.yaml`));
   const list = decl?.scenarios ?? [];
   assert(list.length === 2, `acceptance.yaml scenarios=${list.length}（应 2）`);
   for (const sc of ["acc-edu-pub-1", "acc-edu-pub-2"]) {

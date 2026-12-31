@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DS 视觉 + 行为层预览 · 设置页 / 列表页</title>
+<link rel="stylesheet" href="../styles/ds.css" />
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ds-color-surface-sunken);
+    color: var(--ds-color-text-primary);
+    font-family: var(--ds-font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 900px; margin: 0 auto; padding: 32px 24px 64px; }
+  .page__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+  .page__brand { display: flex; align-items: baseline; gap: 12px; }
+  .page__logo { width: 28px; height: 28px; border-radius: 8px; background: var(--ds-color-brand-base); display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 14px; }
+  .page__section { margin-bottom: 28px; }
+  .page__label { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ds-color-text-secondary); margin: 0 0 10px; }
+  .page__list-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+  .page__toolbar { display: flex; gap: 8px; align-items: center; }
+  .page__toolbar .ds-input { width: 200px; }
+  .page__table-wrap { border: 1px solid var(--ds-color-border-default); border-radius: var(--ds-radius-md); overflow: hidden; }
+  .page__foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; flex-wrap: wrap; }
+  .page__hint { font-size: 12px; color: var(--ds-color-text-secondary); margin: 8px 0 0; }
+  .page__row { grid-template-columns: 1fr auto; align-items: center; }
+  .page__row--check { grid-template-columns: auto 1fr; align-items: center; gap: 8px; margin-top: 16px; }
+  .page__col-check { width: 36px; }
+  .page__danger { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="page__head">
+    <div class="page__brand">
+      <div class="page__logo">寻</div>
+      <span class="ds-text" data-size="lg" data-tone="primary">寻数 · 控制台</span>
+      <span class="ds-tag" data-tone="brand" data-size="sm">DS v0</span>
+    </div>
+    <button class="ds-btn" data-variant="secondary" data-size="sm" id="theme">切换暗色</button>
+  </div>
+
+  <!-- ============ 设置页 ============ -->
+  <div class="page__section">
+    <p class="page__label">surface: settings</p>
+    <div class="ds-card" data-size="md" data-elevation="flat">
+      <div class="ds-stack" data-direction="column" data-gap="4">
+
+        <div class="ds-stack ds-u-justify-between ds-u-items-center" data-direction="row" data-gap="2">
+          <span class="ds-text" data-size="lg" data-tone="primary">企业设置</span>
+          <span class="ds-tag" data-tone="success" data-size="sm">已生效</span>
+        </div>
+
+        <div class="ds-field" data-size="md" data-status="default">
+          <label class="ds-field__label" for="company">企业名称<span class="ds-field__req">*</span></label>
+          <input class="ds-input" id="company" data-size="md" data-status="default" value="深圳寻数科技有限公司" />
+          <span class="ds-field__desc">与营业执照保持一致，修改后需重新审核</span>
+        </div>
+
+        <div class="ds-field" data-size="md" data-status="error">
+          <label class="ds-field__label" for="credit">统一社会信用代码<span class="ds-field__req">*</span></label>
+          <input class="ds-input" id="credit" data-size="md" data-status="error" value="9144030" aria-invalid="true" aria-describedby="credit-err" />
+          <span class="ds-field__error" id="credit-err" role="alert">长度不足 18 位，最后一位需为校验位</span>
+        </div>
+
+        <div class="ds-field" data-size="md" data-status="default">
+          <label class="ds-field__label" id="tz-label">时区</label>
+          <div class="ds-select" id="tz" data-behavior="select" data-size="md" data-status="default" data-value="Asia/Shanghai">
+            <div data-part="control" class="ds-select__control">
+              <input data-part="input" class="ds-select__input" readonly aria-labelledby="tz-label" placeholder="请选择时区" />
+              <button type="button" data-part="trigger" class="ds-select__caret" aria-label="展开选项">▾</button>
+            </div>
+            <div data-part="positioner" class="ds-select__positioner">
+              <ul data-part="content" class="ds-select__list">
+                <li data-part="item" class="ds-select__option" data-value="Asia/Shanghai"><span data-part="itemText">Asia/Shanghai (UTC+8)</span></li>
+                <li data-part="item" class="ds-select__option" data-value="Asia/Tokyo"><span data-part="itemText">Asia/Tokyo (UTC+9)</span></li>
+                <li data-part="item" class="ds-select__option" data-value="Europe/London"><span data-part="itemText">Europe/London (UTC+0)</span></li>
+                <li data-part="item" class="ds-select__option" data-value="America/New_York"><span data-part="itemText">America/New_York (UTC-5)</span></li>
+              </ul>
+            </div>
+          </div>
+          <span class="ds-field__desc">影响“最近同步”时间的展示口径</span>
+        </div>
+
+        <div class="ds-divider" data-orientation="horizontal"></div>
+
+        <div class="ds-field page__row" data-size="md" data-status="default">
+          <div>
+            <span class="ds-field__label">开启周报邮件</span>
+            <div class="ds-field__desc">每周一 09:00 发送到管理员邮箱</div>
+          </div>
+          <button class="ds-switch" role="switch" data-size="md" aria-checked="true" aria-label="开启周报邮件"></button>
+        </div>
+
+        <div class="ds-field page__row--check" data-size="md" data-status="default">
+          <input class="ds-checkbox" type="checkbox" data-size="md" id="sync" checked />
+          <label class="ds-text" data-size="md" data-tone="primary" for="sync">同步到协作空间（需管理员二次确认）</label>
+        </div>
+
+        <div class="ds-stack ds-u-justify-end" data-direction="row" data-gap="2">
+          <button class="ds-btn" data-variant="secondary" data-size="md">取消</button>
+          <button class="ds-btn" data-variant="primary" data-size="md">保存</button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 列表页 ============ -->
+  <div class="page__section">
+    <p class="page__label">surface: list</p>
+    <div class="ds-card" data-size="md" data-elevation="flat">
+      <div class="page__list-head">
+        <span class="ds-text" data-size="lg" data-tone="primary">数据源</span>
+        <div class="page__toolbar">
+          <input class="ds-input" data-size="md" data-status="default" placeholder="搜索名称或 ID" />
+          <div class="ds-datepicker" id="range" data-behavior="datepicker" data-size="md">
+            <div data-part="control" class="ds-datepicker__control">
+              <input data-part="input" class="ds-datepicker__input" readonly placeholder="选择日期" aria-label="选择同步起始日" />
+              <button type="button" data-part="trigger" class="ds-datepicker__trigger" aria-label="选择同步起始日">▾</button>
+            </div>
+            <div data-part="positioner" class="ds-datepicker__positioner">
+              <div data-part="content" class="ds-calendar" role="dialog" aria-label="选择日期">
+                <div class="ds-calendar__head" data-part="viewControl">
+                  <button type="button" class="ds-calendar__nav" data-part="prevTrigger" aria-label="上个月">‹</button>
+                  <span class="ds-calendar__title" data-part="viewTrigger">—</span>
+                  <button type="button" class="ds-calendar__nav" data-part="nextTrigger" aria-label="下个月">›</button>
+                </div>
+                <table class="ds-calendar__grid" data-part="table">
+                  <thead data-part="tableHeader">
+                    <tr>
+                      <th class="ds-calendar__dow" scope="col">一</th>
+                      <th class="ds-calendar__dow" scope="col">二</th>
+                      <th class="ds-calendar__dow" scope="col">三</th>
+                      <th class="ds-calendar__dow" scope="col">四</th>
+                      <th class="ds-calendar__dow" scope="col">五</th>
+                      <th class="ds-calendar__dow" scope="col">六</th>
+                      <th class="ds-calendar__dow" scope="col">日</th>
+                    </tr>
+                  </thead>
+                  <tbody data-part="tableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <button class="ds-btn" data-variant="primary" data-size="md">新建</button>
+        </div>
+      </div>
+
+      <div class="page__table-wrap">
+        <table class="ds-table" data-density="normal">
+          <thead>
+            <tr>
+              <th scope="col" class="page__col-check"><input class="ds-checkbox" type="checkbox" data-size="md" aria-label="全选" /></th>
+              <th scope="col">名称</th>
+              <th scope="col">类型</th>
+              <th scope="col">状态</th>
+              <th scope="col">最近同步</th>
+              <th scope="col">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input class="ds-checkbox" type="checkbox" data-size="md" aria-label="选择 订单库" /></td>
+              <td>订单库</td>
+              <td class="ds-u-mono">PostgreSQL</td>
+              <td><span class="ds-tag" data-tone="success" data-size="sm">正常</span></td>
+              <td class="ds-u-mono">23 分钟前</td>
+              <td><button class="ds-btn" data-variant="ghost" data-size="sm">查看</button></td>
+            </tr>
+            <tr>
+              <td><input class="ds-checkbox" type="checkbox" data-size="md" aria-label="选择 埋点流" /></td>
+              <td>埋点流</td>
+              <td class="ds-u-mono">ClickHouse</td>
+              <td><span class="ds-tag" data-tone="warning" data-size="sm">延迟</span></td>
+              <td class="ds-u-mono">2 小时前</td>
+              <td><button class="ds-btn" data-variant="ghost" data-size="sm">查看</button></td>
+            </tr>
+            <tr>
+              <td><input class="ds-checkbox" type="checkbox" data-size="md" aria-label="选择 旧报表" /></td>
+              <td>旧报表</td>
+              <td class="ds-u-mono">MySQL 5.7</td>
+              <td><span class="ds-tag" data-tone="danger" data-size="sm">失败</span></td>
+              <td class="ds-u-mono">3 天前</td>
+              <td><button class="ds-btn" data-variant="ghost" data-size="sm">查看</button></td>
+            </tr>
+            <tr>
+              <td><input class="ds-checkbox" type="checkbox" data-size="md" aria-label="选择 合同归档" /></td>
+              <td>合同归档</td>
+              <td class="ds-u-mono">对象存储</td>
+              <td><span class="ds-tag" data-tone="neutral" data-size="sm">未启用</span></td>
+              <td class="ds-u-mono">—</td>
+              <td><button class="ds-btn" data-variant="ghost" data-size="sm">查看</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="page__foot">
+        <span class="ds-text" data-size="sm" data-tone="secondary">共 240 条 · 每页 20 条</span>
+        <nav class="ds-pagination" data-size="md" aria-label="分页">
+          <button class="ds-pagination__item" aria-label="上一页">‹</button>
+          <button class="ds-pagination__item" aria-current="page">1</button>
+          <button class="ds-pagination__item">2</button>
+          <button class="ds-pagination__item">3</button>
+          <button class="ds-pagination__item" aria-label="下一页">›</button>
+        </nav>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 空态 / 加载 ============ -->
+  <div class="page__section">
+    <p class="page__label">empty / spinner</p>
+    <div class="ds-empty" data-size="md">
+      <span class="ds-empty__title">还没有数据源</span>
+      <span class="ds-empty__desc">接入后会自动出现在这里。也可以先用模板创建一个。</span>
+      <button class="ds-btn ds-u-mt-2" data-variant="primary" data-size="md">添加数据源</button>
+    </div>
+    <p class="page__hint">加载态：<span class="ds-spinner" data-size="sm" role="status" aria-live="polite" aria-label="加载中"></span></p>
+  </div>
+
+  <!-- ============ 弹层（原生 dialog） ============ -->
+  <div class="page__section">
+    <p class="page__label">modal · @zag-js/dialog（焦点陷阱 / scroll lock / 外点关闭）</p>
+    <div class="ds-card" data-size="md" data-elevation="flat">
+      <div class="page__danger">
+        <div>
+          <span class="ds-text" data-size="md" data-tone="primary">删除数据源</span>
+          <div class="ds-field__desc">不可恢复，历史同步记录会一并清除</div>
+        </div>
+        <button class="ds-btn" data-variant="danger" data-size="md" data-dialog-open="del-dlg">删除</button>
+      </div>
+    </div>
+
+    <div id="del-dlg" data-behavior="dialog">
+      <div data-part="backdrop" class="ds-modal__backdrop"></div>
+      <div data-part="positioner" class="ds-modal__positioner">
+        <div data-part="content" class="ds-modal" data-size="sm">
+          <div class="ds-modal__head">
+            <span data-part="title" id="dlg-title">删除数据源</span>
+            <button type="button" class="ds-btn" data-variant="ghost" data-size="sm" data-part="closeTrigger" aria-label="关闭">✕</button>
+          </div>
+          <div class="ds-modal__body" data-part="description">删除后不可恢复，历史同步记录会一并清除。请输入名称确认。</div>
+          <div class="ds-modal__foot">
+            <button type="button" class="ds-btn" data-variant="secondary" data-size="md" data-dialog-close data-autofocus>取消</button>
+            <button type="button" class="ds-btn" data-variant="danger" data-size="md" data-dialog-close>删除</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const root = document.documentElement;
+  if (new URLSearchParams(location.search).get('theme') === 'dark') root.dataset.theme = 'dark';
+  document.getElementById('theme').addEventListener('click', () => {
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  });
+  // ?open=dialog|select|date 用于截图/演示，等行为层 initAll 之后再触发
+  const q = new URLSearchParams(location.search);
+  const OPEN = { dialog: '[data-dialog-open]', select: '#tz [data-part="trigger"]', date: '#range [data-part="trigger"]' };
+  const openTarget = OPEN[q.get('open')];
+  if (openTarget) {
+    const fire = () => { const t = document.querySelector(openTarget); if (t) t.click(); };
+    if (document.readyState === 'complete') fire();
+    else window.addEventListener('load', fire);
+  }
+  document.addEventListener('click', (e) => {
+    const sw = e.target.closest('.ds-switch');
+    if (!sw) return;
+    sw.setAttribute('aria-checked', sw.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+  });
+</script>
+<script src="../behavior/ds-behavior.js"></script>
+</body>
+</html>

@@ -285,6 +285,11 @@ jobs:
              dsh-profile-template/cordis.patch.yml \
              "$HOME/.dsh/profiles/platform/"
 
+      # live-stage/test/video-library.test.mjs A1 需要 ffmpeg 生成真 mp4 夹具；
+      # 与 app-e2e.yml 同款按需安装（runner 镜像不自带 ffmpeg 时）。
+      - name: Ensure ffmpeg for live-stage video fixture
+        run: command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+
       # The manifest is written BEFORE the tests run, so a shard that fails (or
       # times out) still proves which files it owned — a missing manifest means
       # the shard never started, not that its files vanished.
@@ -294,6 +299,11 @@ jobs:
       # `shard.json` merge into one (first run did exactly that — the gate then
       # reported "shard indexes are 7 but 8 shards were declared", which was
       # true: seven manifests had been overwritten).
+      # live-stage/test/video-library.test.mjs A1 需要 ffmpeg 生成真视频夹具；
+      # 公开仓 ubuntu runner 默认不带 ffmpeg（app-e2e.yml 已有同款按需安装）。
+      - name: Ensure ffmpeg for live-stage video fixture
+        run: command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+
       - name: Unit shard ${{ matrix.shard }}/8
         # area 档（2026-12-20 巡检 #24）：tide/facet 自己的面只跑 tide+facet 子集
         # （--area tide-facet，8 片照分）；unit-coverage 只在 unit_mode == 'all' 跑。

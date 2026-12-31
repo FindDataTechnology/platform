@@ -569,6 +569,38 @@ bindings:
       - kind: node
         file: test/steward-team-memory-wiring.test.mjs
 
+  - id: ci-frontend-evidence-index-test
+    blueprint: product-blueprints/frontend-solution.yaml
+    story: us-frontend-ci-evidence
+    scenario: A1
+    title: 移动端证据索引与商店上架材料生成
+    evidenceMode: mock
+    note: 证据索引纯函数单测（公开快照随 test/ 出货）用夹具索引验证证据标记与商店材料生成，不连真实 CI/设备。
+    tests:
+      - kind: node
+        file: test/mobile-evidence-index.test.mjs
+
+  - id: bind-memory-sharing-share-audit-a1
+    blueprint: product-blueprints/memory-sharing.yaml
+    story: S-ms-share-audit
+    scenario: A1
+    title: created→viewed→revoked 事件按时间回放且只增不改（全代码面扫描无 UPDATE/DELETE）
+    evidenceMode: real
+    note: 真 SQLite 单测（lib/test/share-package.test.mjs，公开快照随 test/ 出货）：真库落 created→viewed→revoked 事件按 seq/at 回放、仅追加源码扫描、撤回后 410 且既有事件原样保留。
+    tests:
+      - kind: node
+        file: lib/test/share-package.test.mjs
+
+  - id: bind-memory-sharing-share-audit-a2
+    blueprint: product-blueprints/memory-sharing.yaml
+    story: S-ms-share-audit
+    scenario: A2
+    title: 审计记录缺失时声称分享已完成必须判红
+    evidenceMode: real
+    note: 真 SQLite 单测（lib/test/share-package.test.mjs）：清空 share_events 后 shareTrace 为空且 shareCompletionVerdict 判红；缺口径（缺 viewed）同样判红并点名缺失事件。
+    tests:
+      - kind: node
+        file: lib/test/share-package.test.mjs
   - id: live-stage-public-hall-and-leads
     blueprint: product-blueprints/live-stage.yaml
     story: S-live-hall-public-join
@@ -639,29 +671,6 @@ bindings:
 
       - kind: node
         file: live-stage/ability/tests/test-meeting-presence.mjs
-
-  - id: live-stage-llm-router
-    blueprint: product-blueprints/live-stage.yaml
-    story: S-live-answer-or-defer
-    scenario: A2
-    title: 语料未命中时大模型三路分派（选语料 / 依语料正文兜底 / 记待补），坏输出与上游 5xx 一律回落待补并熔断
-    evidenceMode: mixed
-    note: 回环 HTTP mock 网关（127.0.0.1 随机端口）验 route=corpus/llm/followup、坏 id/坏 JSON/资料不足回落 followup、上游 500 后 90s 熔断不再打网关；intro.answer probe 不登记待补（真读仓内 content 语料 v1.4.0 与真 catalog）。另含 live-stage/test/brain-llm-route.test.mjs：真起分层 brain.mjs 子进程（LIVE_DRY）走分层 llm-router，弹幕→三路分派→固定三段组稿/兜底口播/待补第1号 + out/llm-audit.jsonl 三条审计。LLM 网关是 mock，故 mixed。
-    tests:
-      - kind: node
-        file: abilities/live-stage/tests/test-llm-router.mjs
-      - kind: node
-        file: live-stage/test/brain-llm-route.test.mjs
-  - id: live-stage-answer-or-defer-a1
-    blueprint: product-blueprints/live-stage.yaml
-    story: S-live-answer-or-defer
-    scenario: A1
-    title: 弹幕命中语料关键词后数秒内写出该条目 hook+body+cta 三段回答，并带对应舞台意图
-    evidenceMode: real
-    note: 真起 live-stage/server/brain.mjs 子进程（LIVE_DRY=1 只走分派/组稿/写 state），真写 danmaku.jsonl 触发、真读 live-stage/content 当前生效语料（active.json→live-v1.4.0.json）、真写临时运行态 state.json；4 条真实弹幕断言 state.a 逐字等于该条目 hook+body+cta、state.obj 为语料 id、日志出现舞台意图 [[qr]]/[[video:*]]/[[browse:products]]、落盘到写回 <5s。LLM_ENABLED=0 只验关键词命中路径（大模型分派另由 live-stage-llm-router 覆盖）。该用例同时回归了分层 intro-corpus 门面缺 catalog/composeById 导出导致 brain 启动即崩的问题。
-    tests:
-      - kind: node
-        file: live-stage/test/brain-danmaku-answer.test.mjs
 
   - id: live-stage-real-kb-a1
     blueprint: product-blueprints/live-stage.yaml

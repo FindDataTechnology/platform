@@ -137,13 +137,20 @@ function compose(item, recipes, t, meta) {
   };
 }
 
-function nextFollowupNo() {
-  try { return fs.readFileSync(FOLLOWUPS, "utf8").split(/\r?\n/).filter(Boolean).length + 1; }
-  catch (e) { return 1; }
-}
-
 export function registerFollowup(text, user) {
-  const no = nextFollowupNo();
+  const wanted = norm(text);
+  let lines = [];
+  try { lines = fs.readFileSync(FOLLOWUPS, "utf8").split(/\r?\n/).filter(Boolean); } catch (e) {}
+  // 同一问题重复问不产生重复待补记录：按归一化文本（大小写/空白不敏感）查已有条目，返回原编号。
+  if (wanted) {
+    for (let i = 0; i < lines.length; i++) {
+      try {
+        const rec = JSON.parse(lines[i]);
+        if (rec && norm(rec.text) === wanted) return Number(rec.no) || i + 1;
+      } catch (e) {}
+    }
+  }
+  const no = lines.length + 1;
   try { fs.appendFileSync(FOLLOWUPS, JSON.stringify({ no, ts: Date.now(), user: user || "", text: String(text || "") }) + "\n", "utf8"); } catch (e) {}
   return no;
 }

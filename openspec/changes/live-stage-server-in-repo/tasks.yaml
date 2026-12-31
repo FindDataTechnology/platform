@@ -1,0 +1,27 @@
+change: live-stage-server-in-repo
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: verify
+    role: tide-verifier
+    change: live-stage-server-in-repo
+    harness: doubao
+    title: 收口 live-stage 两条 ready 故事进仓：舞台服务/caster/browse 去盘符 + 能力契约自检可复跑
+    files:
+      - live-stage/server/server.mjs
+      - live-stage/server/caster.mjs
+      - live-stage/scripts/browse.mjs
+      - live-stage/ability/stage-present/
+      - live-stage/test/stage-server.test.mjs
+      - live-stage/test/ability-contract.test.mjs
+    acceptance:
+      - id: cp-live-stage-server-in-repo
+        kind: command-succeeds
+        command: node --test live-stage/test/stage-server.test.mjs live-stage/test/ability-contract.test.mjs
+        note: |
+          (S-live-stage-server-runnable) A1 真子进程 STAGE_PORT=<空闲端口> LIVE_STAGE_ROOT=<临时目录> 起 server.mjs，
+             /stage.html /layout.js /ability/stage-present/runtime.js /layout.json /state 均 200，POST /api/state 落运行态根；
+             A2 server.mjs 源码无 D:/ 与内网字面值；A3 caster.mjs 无盘符/内网字面值、CDP_PORT 可覆盖；
+             A4 任意 cwd 跑 browse.mjs 无参 exit 2 列出 scripts.json 脚本名、源码无盘符路径。
+          (S-live-ability-contract-in-repo) A1 真子进程跑 ability/tests/test-ability-contract.mjs、test-meeting-channel.mjs、
+             test-meeting-presence.mjs 全通过，live-stage/test/ability-contract.test.mjs 可复跑。

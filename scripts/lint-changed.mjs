@@ -18,7 +18,7 @@
 // Exit: 0 clean / nothing to check, 1 violations found, 2 usage error.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { registerTempDir, sweepStaleQuietly, unregisterTempDir } from "../lib/temp-registry.mjs";
@@ -83,6 +83,34 @@ function diffRange(range) {
  * biome's per-path config/overrides intact — an out-of-tree copy would silently
  * lint under different rules.
  */
+// Copy the repo's judgement config into the materialized tree.
+//
+// Measured 2027-01-01 (packages/ds subtree push): the same bytes graded 0 errors
+// in the checkout and 638 "errors" in the temp dir — noAssignInExpressions /
+// noDoubleEquals / useIterableCallbackReturn, all rules the repo config keeps
+// off. Paths outside the config root fall back to biome's DEFAULT preset, so
+// --config-path alone does not reproduce the checkout's judgement. Copying
+// biome.json (+ the .gitignore chain, which vcs.useIgnoreFile needs) into the
+// temp root makes the temp tree grade exactly like the checkout.
+function copyJudgeConfig(dir, relFiles) {
+  for (const name of ["biome.json", "biome.jsonc", ".gitignore"]) {
+    const src = path.resolve(name);
+    if (existsSync(src)) copyFileSync(src, path.join(dir, name));
+  }
+  const dirs = new Set();
+  for (const rel of relFiles) {
+    let d = path.dirname(rel);
+    while (d && d !== "." && d !== path.dirname(d)) {
+      dirs.add(d);
+      d = path.dirname(d);
+    }
+  }
+  for (const d of dirs) {
+    const src = path.resolve(d, ".gitignore");
+    if (existsSync(src)) copyFileSync(src, path.join(dir, d, ".gitignore"));
+  }
+}
+
 function materializeCommitted(target, toRef) {
   const dir = mkdtempSync(path.join(tmpdir(), "lint-changed-"));
   // Registered the moment it exists: this directory holds up to 64MB blobs and
@@ -129,6 +157,7 @@ function materializeCommitted(target, toRef) {
     writeFileSync(dest, buf);
     written.push(rel);
   }
+  copyJudgeConfig(dir, written);
   return { dir, files: written, skipped: links.size };
 }
 
@@ -248,14 +277,11 @@ function judgeSource() {
 let code = 0;
 try {
   const judged = judgeSource();
-  // The materialized tree lives in a temp dir, so biome would otherwise fall back
-  // to its DEFAULT rules (a11y/style on) and red a clean commit — measured on
-  // 40331f08b: "Sort these imports" / "Avoid the autoFocus attribute". The repo's
-  // own config is the only legitimate judge, so it is passed explicitly.
-  const biomeArgs =
-    judged.cwd === process.cwd()
-      ? ["check", ...judged.files]
-      : ["check", "--config-path", path.resolve("biome.json"), ...judged.files];
+  // The repo's own config + .gitignore are copied into the materialized tree
+  // (copyJudgeConfig), so biome finds the checkout's rules from the temp cwd.
+  // --config-path alone does not: paths outside the config root grade with
+  // biome's default preset (measured 2027-01-01, 638 phantom errors).
+  const biomeArgs = ["check", ...judged.files];
   try {
     execFileSync(biome, biomeArgs, { cwd: judged.cwd, stdio: "inherit" });
   } catch (err) {

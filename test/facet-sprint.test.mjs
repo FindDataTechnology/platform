@@ -452,6 +452,16 @@ test("facet sprint recovers stale running packets by resuming the same session w
     assert.equal(r.out.resetStale, 1, JSON.stringify(r.out));
     assert.deepEqual(sawContinue, { prompt: "继续", resume: "sid-stale-session" });
     assert.equal(r.out.stats.byStatus.awaiting_integration, 1, JSON.stringify(r.out));
+    // The stale reset must go through transitionPacketWorkflow so workflowState
+    // and the legacy `status` field never drift apart (they used to: status
+    // flipped to interrupted while workflowState stayed running, which made the
+    // resume transition a silent no-op).
+    const finalRec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.equal(finalRec.packets[0].workflowState, "awaiting_integration");
+    assert.ok(
+      finalRec.packets[0].stateLog.some((e) => e.from === "running" && e.to === "interrupted" && /previous runner exited mid-session/.test(e.reason)),
+      "stale running reset leaves a running->interrupted workflow entry",
+    );
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
@@ -1119,6 +1129,40 @@ test("facet sprint records failureKind when a packet fails", async () => {
     assert.equal(rec.packets[0].status, "failed");
     assert.equal(rec.packets[0].failureKind, "systemic");
     assert.equal(rec.packets[0].failureRetryable, true);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint snapshots uncommitted packet work to a wip branch when a turn stops", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-wip-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "wip-snap", "--dir", store]);
+    let calls = 0;
+    const r = await runCli(["run", "--id", "wip-snap", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env: { ...process.env, FACET_SPRINT_RETRY_DELAY_MS: "0" },
+      sleep: async () => {},
+      runChatTurn: async ({ packet }) => {
+        calls += 1;
+        fs.writeFileSync(path.join(packet.worktree, "half-done.txt"), `wip attempt ${calls}\n`);
+        return { ok: false, result: { ok: false, sessionId: null, text: "" }, stderr: "facet: ACP session/prompt SSE open failed: HTTP 200" };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "wip-snap.json"), "utf8"));
+    const pkt = rec.packets[0];
+    assert.equal(pkt.status, "failed");
+    assert.ok(pkt.wipSnapshot && pkt.wipSnapshot.sha, JSON.stringify(pkt.wipSnapshot));
+    assert.equal(pkt.wipSnapshot.branch, "wip/wip-snap/pkt-001");
+    assert.ok(pkt.wipSnapshot.files >= 1, JSON.stringify(pkt.wipSnapshot));
+    // The wip branch survives worktree removal: the file written by the failed
+    // turn is retrievable straight from the repo.
+    const names = git(repo, ["show", "--name-only", "--format=", pkt.wipSnapshot.sha]);
+    assert.ok(names.includes("half-done.txt"), names);
+    const branchSha = git(repo, ["rev-parse", pkt.wipSnapshot.branch]).trim();
+    assert.equal(branchSha, pkt.wipSnapshot.sha);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });

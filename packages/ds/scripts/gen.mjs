@@ -107,7 +107,11 @@ function walk(node, path, inheritedType, out) {
   }
 }
 const cssName = (path) => '--ds-' + path.join('-');
-const camel = (path) => path.map((s, i) => (i === 0 ? s : s.charAt(0).toUpperCase() + s.slice(1))).join('');
+const camel = (path) =>
+  path
+    .flatMap((s) => s.split(/[^A-Za-z0-9]+/).filter(Boolean))
+    .map((s, i) => (i === 0 ? s : s.charAt(0).toUpperCase() + s.slice(1)))
+    .join('');
 const flatTokens = [];
 walk(tokens, [], null, flatTokens);
 const flatDark = [];
