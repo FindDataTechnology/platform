@@ -458,3 +458,55 @@ PASSED
 - 沙箱里的"真 harness 一轮"用的是**命令式执行体**（`node -e` echo 证明链路）。接真模型（`claude -p` / `codex exec`）还差**凭证不出沙箱**这一步：必须先把 egress-proxy 做成正式版（域名白名单 + 出口注入 `ANTHROPIC_BASE_URL`/key），否则只能在 Pod env 里放 key —— 那违反不变式 2（凭证不进沙箱），所以不做。
 - manager 接线默认关闭（`AGENT_RUNNER_SESSION_PLANE` 未开），生产 `agent-runner-serving` 仍走「单 Pod 多会话 + 8891+ 端口段」老路径；打开前要先做 6.1 事件日志落 PG（会话面现在只把状态留在内存 + append-only 日志对象里）。
 - 6.1 事件日志进 PG、6.2 产物对象存储 / COW / turn 边界 suspend、7.2 image-gc 接 `shouldReclaimImage`、1.6 platform-api ≤350MB 仍未做；`recover()` 重调度仍直接冷建（未先试 warm）；其余 4 台节点未装 runsc；公开快照未重做。
+
+## A8 — 模型出口网关：真凭证只在平台侧，沙箱里只有占位 key
+
+A7 留的口子：沙箱内的"真 harness 一轮"用的是命令式执行体，因为接真模型会撞上**凭证不进沙箱**。
+这段把「带凭证的出口」做成平台侧独立组件 —— 不是塞进沙箱当 sidecar。
+
+**为什么不是 sidecar**：会话沙箱的 NetworkPolicy 只放 DNS + `egress-proxy:3128`，任何在沙箱 Pod 里跑的进程（哪怕另一个 uid 的容器）都出不了网 —— 这是刻意的。所以凭证注入必须发生在**沙箱之外的平台 Pod**里。
+
+**新增件**
+
+- `agent-runner/session-plane/egress-sidecar.js`：前缀路由 + 凭证注入 + SSE 透传。硬规则：未知前缀 404、方法不在名单 405、体超限 413、上游超时 504、上游错误 502；路由表任何一条不合格（前缀不合法/重复、upstream 非 http(s)、`${env:NAME}` 缺失）**整体拒绝**起服；注入值支持字符串中间插值（`"Bearer ${env:MODEL_API_KEY}"`）；客户端的 `authorization`/`x-api-key`/`cookie` 一律摘掉并计数；`/healthz` 与日志**只报头名与计数，不报值**。
+- `agent-runner/session-plane/k8s/model-egress-gateway.yaml`：平台侧 Deployment + Service。源码走 ConfigMap `model-egress-src`；真 key 只经 `secretKeyRef` 进网关容器 env（不进沙箱、不写进任何 Pod spec 明文）；只读根、runAsUser 10000、drop ALL。
+- `k8s/networkpolicy-session-sandbox.yaml`：出口加一条「只到 `app=model-egress:8899`」；顺手把线上已有、文件里漏写的 fleet-observer ingress 补回对齐。`sandbox-spec.js` 的 `buildNetworkPolicy` 同步（egress 3 条）。
+- `config.sessionPlane.turnEnv`（`AGENT_RUNNER_SESSION_PLANE_TURN_ENV` JSON）+ `index.js` 透传：把执行体的 base URL 指到网关，env 里只带占位 key。
+- `scripts/test-egress-sidecar.mjs`：离线回归（真 HTTP/HTTPS、真 SSE、真超时）。
+- `scripts/model-egress-gateway-smoke.mjs`：真集群冒烟（gVisor 沙箱 → 网关 → 集群内 echo 上游）。
+
+**离线回归**
+
+```
+node scripts/test-egress-sidecar.mjs                  → 28/28 checks passed
+REAL_UPSTREAM=1 node scripts/test-egress-sidecar.mjs  → 30/30 checks passed（含真公网 TLS 上游 api.github.com/zen 往返）
+node scripts/test-session-plane.mjs                   → 19/19 checks passed（netpol 断言改为 3 条出站且第三条只指向 model-egress）
+```
+
+**真集群冒烟**（`FACET_SMOKE_NODE_IMAGE=<node digest> node scripts/model-egress-gateway-smoke.mjs`）→ `11/11 checks passed`：
+
+```
+✅ 沙箱进程 env 里没有 MODEL_API_KEY
+✅ 沙箱经网关打到上游（status=200）
+✅ 上游收到的是网关注入的真凭证（不是占位 key）
+✅ 前缀 /llm 被剥掉（上游路径 /v1/echo）
+✅ 请求体原样到达上游
+✅ 未知前缀 404 ROUTE_NOT_FOUND
+✅ 沙箱直连上游被拦（TypeError: fetch failed）
+✅ /healthz 不含真凭证；/healthz 只报注入头名
+```
+
+沙箱是真的 `runtimeClassName: gvisor` + `facet.io/plane=session-sandbox` 标（netpol 生效），网关与 echo 上游在集群内、网关的「真 key」是本次运行随机生成只写进 Secret 的值。
+
+**本轮抓到并修掉的两个真问题**
+
+1. **`${env:NAME}` 整串匹配**：`envValue` 早先只匹配「整串就是 `${env:X}`」，于是网关路由里的 `"Bearer ${env:MODEL_API_KEY}"` 被当字面量原样发给上游 —— 集群冒烟第一条断言直接红（上游收到 `Bearer ${env:MODEL_API_KEY}`）。改成整串内替换后加了一条离线用例（2b）盯它。
+2. **k3s netpol 重算时机**：新建的网关 Pod 没被 kube-router 编进 egress 白名单前，`8899` 一律 `ECONNREFUSED`（连 podIP 也一样），重新 apply 一次 netpol 后立刻 200。冒烟脚本里加了一次幂等重放（并写了注释）。这也说明生产 apply 顺序应是「先网关 Deployment，再（重）apply netpol」。
+
+**仍然没做的（如实）**
+
+- **真模型 key**：本机没有有效模型凭证（`~/.dsh/.credentials.yaml` 的 `LLM_PROVIDER_KEY_FINDDATA` 是占位符，30 字符，打 openrouter `/models` 200 是公开接口的假象、打 `/chat/completions` 直接 401；`LLM_API_KEY` 打 deepseek 也是 401）。所以 `model-egress-gateway.yaml` 里的 prod 对象**没 apply**（Secret `model-egress-creds` 还空着），冒烟用集群内 echo 上游 + 随机 key 证明的是链路而不是模型。
+- 网关**没有按会话鉴权**：沙箱里带任意占位 key 都能用网关（占位 key 没校验）。下一步：网关校验 supervisor 下发的 per-session token（或与 observer 的 sandbox lease 对齐）。
+- 网关没有限流/配额计数。
+- `claude -p` 这类真 harness 在沙箱里的 `turnCmd` 还没配（等真 key 到位后：Secret → apply 网关 → 配 `AGENT_RUNNER_SESSION_PLANE_TURN_CMD`/`_TURN_ENV`）。
+- 6.1 事件日志落 PG、6.2 产物对象存储/COW/suspend、7.2 image-gc 接 `shouldReclaimImage`、1.6 platform-api ≤350MB、recover 先试 warm、其余 4 台节点 runsc、公开快照重做 —— 同 A7。

@@ -47,12 +47,16 @@
 7. **facet/index.js 接入**：`mountEdge` 在 `express.json` 之前；`registerRoutes` 在其后；
    `attachUpgrade(server)` 先于 `attachChatGatewayWs`（`/agent` 由 expose 接管并在 socket 打标记，
    chat 代理遇标记不再销毁非 `/` 的 upgrade；没标记时保持旧行为销毁）。
+8. **控制台可见面 `#/expose`**（`facet/web/src/ExposeView.tsx` + `expose-model.ts`）：消费 `/api/expose/*`，
+   在一个页面里完成总览、登记机器（一次性 nodeToken+安装命令）、登记/停用/移除服务、签发/撤销 grant、
+   看最近审计，并展示 `<hub>/api/expose/x/...`（机器）与 `<hub>/api/expose/b/...`（浏览器）枢纽直连地址；
+   未登录时显示登录门；导航五语标签。
 
 ## 不做什么
 
 - 不做原始 L3/L4 转发、不做开放代理（只 HTTP(S)，host+路径前缀+目录三重匹配）。
 - 不把 Tailscale 写进裁决逻辑：它是传输层（`tailscale` 只是可选 auth provider，不改变授权语义）。
-- 不在本轮改 FACET 旧的 Logto 登录（`createLogtoAuth`）与前端控制台页面；`/api/expose/*` 自成账号
-  边界，后续页面可直接消费这些 API。
+- 不在本轮改 FACET 旧的 Logto 登录（`createLogtoAuth`）；`/api/expose/*` 自成账号边界，控制台
+  `#/expose` 页消费这些 API。
 - 不在本变更里迁移三个历史特例（tailnet 裸 3155、直播二维码、launchd 反隧道）——它们登记为
-  后续 P0 收口/迁移项，本轮先把机制做真：目录 + 授权 + 边缘 + 节点代理 + 可插拔鉴权可跑可验。
+  后续 P0 收口/迁移项，本轮先把机制做真：目录 + 授权 + 边缘 + 节点代理 + 可插拔鉴权 + 控制台页面可跑可验。

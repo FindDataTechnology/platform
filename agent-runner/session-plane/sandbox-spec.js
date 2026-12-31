@@ -212,7 +212,7 @@ export function assertSandboxSpec(spec) {
   return v;
 }
 
-// 出口默认拒绝：只放 DNS + egress-proxy。没有这条，RuntimeClass 的隔离会被网络侧绕过。
+// 出口默认拒绝：只放 DNS、egress-proxy 与平台侧模型出口网关（model-egress，凭证注入在那里）。没有这条，RuntimeClass 的隔离会被网络侧绕过。
 export function buildNetworkPolicy({ name = "session-sandbox", namespace = "fd-prod", podLabel = "facet.io/plane", proxy = { podLabel: "app=egress-proxy", port: 3128 } }) {
   return {
     apiVersion: "networking.k8s.io/v1",
@@ -225,6 +225,7 @@ export function buildNetworkPolicy({ name = "session-sandbox", namespace = "fd-p
       egress: [
         { to: [{ namespaceSelector: {} }], ports: [{ protocol: "UDP", port: 53 }, { protocol: "TCP", port: 53 }] },
         { to: [{ podSelector: { matchLabels: { [proxy.podLabel.split("=")[0]]: proxy.podLabel.split("=")[1] } } }], ports: [{ protocol: "TCP", port: proxy.port }] },
+        { to: [{ podSelector: { matchLabels: { app: "model-egress" } } }], ports: [{ protocol: "TCP", port: 8899 }] },
       ],
     },
   };
