@@ -1,434 +1,409 @@
-# 产品蓝图：law-workbench（良律工作台 · 法律事项工作台）
-#
-# 依据（2026-12-25 特殊处置两轮交付后补录；按用户裁定不建 OpenSpec change、不派卡）：
-# - law-bench-internal aa6dd68：
-#   src/workspace/{packs,revisions,deliverable,run,store,authority}.py、
-#   src/web/routes/workspace.py、
-#   src/web/templates/{workspace_list,workspace_detail,skills,packs,pack_detail,compliance_list,compliance_detail}.html
-# - fd-legal-search-mcp 3244b43：fd_legal_search_mcp/tools_authority.py（authority_verify，
-#   MCP 第 11 个工具，离线测试 tests/test_tools_authority.py）
-# - 验证：tests/test_workspace_extras.py（10 用例）；tests/test_workspace.py + test_app.py +
-#   test_i18n_parity.py 34 passed；pod 内线上实测（2026-12-25，脚本 /tmp/law_pack_verify*.py）；
-#   docs/fix-log.md 法律域两轮行（paas-tide）
-# - 入口：lawbench.finddatatech.cloud/workspace（/skills /packs /compliance 同站）
-#
-# 2026-12-26 已补领域登记：web/public/domains.json + facet/web/public/domains.json 新增
-# law-workbench 域（line=lex，entry=lawbench.finddatatech.cloud/workspace，access=auth）；
-# rbac/domains.json 登记为 http-api + rbac/services/law-bench.json（252 动作，2026-12-26 从 shadow 切 enforce，真实 app + 本地恢复副本库实证见 docs/rbac-service-onboarding.md 6.29）；
-# 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
-# 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 16
-updated: 2026-12-31
-pattern: analysis-workbench@0.3.0
-vision: >-
-  法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的
-  审查报告与 Word 修订稿；批量材料、垂直行业包、企业合规自查与 Skills 模板开箱即用，
-  每条结论都能回溯到引证核验结果。
-
-problem: >-
-  法律审查工作散在聊天、Word 与表格里：材料没有事项归档，审查结论不成表，引证核验
-  要人工回查法条，交付时还要手工拼报告/修订稿/引证清单；B 端批量纠纷与企业合规自查
-  缺少可复用的行业包与清单。law-bench 原有能力偏合同评测与起草，缺少面向律师日常的
+version: 19
+updated: '2026-12-31'
+pattern: analysis-workbench@0.4.0
+vision: 法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的 审查报告与 Word 修订稿；批量材料、垂直行业包、企业合规自查与 Skills 模板开箱即用， 每条结论都能回溯到引证核验结果。
+problem: 法律审查工作散在聊天、Word 与表格里：材料没有事项归档，审查结论不成表，引证核验 要人工回查法条，交付时还要手工拼报告/修订稿/引证清单；B 端批量纠纷与企业合规自查 缺少可复用的行业包与清单。law-bench 原有能力偏合同评测与起草，缺少面向律师日常的
   良律工作台（Matter Workspace）产品面（2026-12-25 两轮交付）。
-
 outcomes:
-  - id: O1
-    text: 一个事项归集材料、审查运行与技能；运行记录可回看，不随会话丢失
-  - id: O2
-    text: 审查表逐条结论 + 引证核验（ok/warn/fail/unverified）统计与风险提示
-  - id: O3
-    text: 可交付：审查报告（md/docx）、引证清单 csv、Word 修订稿（w:ins 修订+批注+引证核验表）、交付包 zip（manifest 带 size/sha256）
-  - id: O4
-    text: 多文件批量审查（单次上限 120 格）并批量导出 csv
-  - id: O5
-    text: 6 个垂直行业包、6 个合规模块（每项带法条依据）、6 个技能模板开箱即用；Skills 可编辑（owner 才可改）
-
+- id: O1
+  text: 一个事项归集材料、审查运行与技能；运行记录可回看，不随会话丢失
+- id: O2
+  text: 审查表逐条结论 + 引证核验（ok/warn/fail/unverified）统计与风险提示
+- id: O3
+  text: 可交付：审查报告（md/docx）、引证清单 csv、Word 修订稿（w:ins 修订+批注+引证核验表）、交付包 zip（manifest 带 size/sha256）
+- id: O4
+  text: 多文件批量审查（单次上限 120 格）并批量导出 csv
+- id: O5
+  text: 6 个垂直行业包、6 个合规模块（每项带法条依据）、6 个技能模板开箱即用；Skills 可编辑（owner 才可改）
 roles:
-  - id: r-lawyer
-    name: 律师
-    wants: 按事项收材料、跑审查表、核验引证并导出报告与修订稿直接交付
-  - id: r-inhouse
-    name: 企业法务
-    wants: 用行业包和合规自查清单批量过合同、做自查，并把清单沉淀成团队技能
-  - id: r-agent
-    name: AI agent
-    wants: 经 JSON API 调事项/材料/运行/导出/行业包/合规/技能模板，结果可机器消费
-
+- id: r-lawyer
+  name: 律师
+  wants: 按事项收材料、跑审查表、核验引证并导出报告与修订稿直接交付
+- id: r-inhouse
+  name: 企业法务
+  wants: 用行业包和合规自查清单批量过合同、做自查，并把清单沉淀成团队技能
+- id: r-agent
+  name: AI agent
+  wants: 经 JSON API 调事项/材料/运行/导出/行业包/合规/技能模板，结果可机器消费
 out_of_scope:
-  - 不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查材料，不构成正式法律意见」，引用前须人工复核
-  - 不做 Office 原生加载项（不做 Word/WPS add-in）：文档处理走文件级通用方案——DOCX 按 OOXML 直接读写，输出 w:ins 修订 + 批注 + 引证核验表，任何编辑器可直接打开；PDF/文本走解析，不绑定客户端
-  - 合规自查清单为通用法律要点（6 模块各带法条依据），不替代审计/认证机构的合规结论，法条现行性由人工确认
-  - 不新增检索协议或语料：检索/引证核验复用 fd-legal-search-mcp，关系图谱复用 fd-legal-kg，不在本工作台另立数据源
-  - 不在本蓝图承诺多租户计费、跨 owner 协作或非 owner 技能共享（当前技能编辑仅 owner）
-
+- 不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查材料，不构成正式法律意见」，引用前须人工复核
+- 不做 Office 原生加载项（不做 Word/WPS add-in）：文档处理走文件级通用方案——DOCX 按 OOXML 直接读写，输出 w:ins 修订 + 批注 + 引证核验表，任何编辑器可直接打开；PDF/文本走解析，不绑定客户端
+- 合规自查清单为通用法律要点（6 模块各带法条依据），不替代审计/认证机构的合规结论，法条现行性由人工确认
+- 不新增检索协议或语料：检索/引证核验复用 fd-legal-search-mcp，关系图谱复用 fd-legal-kg，不在本工作台另立数据源
+- 不在本蓝图承诺多租户计费、跨 owner 协作或非 owner 技能共享（当前技能编辑仅 owner）
 uses:
   domains:
-    - law-workbench
-    - serious-text
-    - bench
-    - data-ontology
+  - law-workbench
+  - serious-text
+  - bench
+  - data-ontology
   capabilities:
-    - legal-text
-
+  - legal-text
 user_stories:
-  - id: us-lw-matter-workspace
-    title: 在一个事项里收材料并跑审查表
-    as_a: 律师
-    i_want: 建事项、上传一份或多份材料、选技能跑 review_table，并在事项详情页回看审查结果
-    so_that: 一个案子的材料与审查结论集中归集，不散落在聊天与本地文件
-    status: ready
-    roles: [r-lawyer]
-    links:
-      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/store.py / extract.py / run.py 的
-      # 事项-材料-运行读写与 review_table、packs/legal/web/workspace.py（src/web/routes/workspace.py
-      # 兼容别名）的 /workspace 页面与材料/运行路由）；本 change 只做场景证据载体。
-      changes:
-        - law-workbench-matter-workspace-evidence
-    acceptance:
-      - id: acc-lw-matter-1
-        given: 已登录并进入 /workspace
-        when: 新建事项并上传 2 份材料，发起 review_table 运行
-        then: 运行记录落库且事项详情页返回 200，展示审查表（逐条问题/结论）与摘要；材料可用多选 files 字段一次上传
-      - id: acc-lw-matter-2
-        given: 某份材料抽取文本为空
-        when: 对其发起审查
-        then: 结果如实说明该材料无文本可审查，不编造审查条目
-
-  - id: us-lw-citation-verify
-    title: 审查结论逐条附引证核验与风险提示
-    as_a: 律师
-    i_want: 对审查中引用的《法规》第X条 / 指导案例N号逐条打 ok/warn/fail/unverified，并给出风险提示
-    so_that: 提交前能一眼看到哪些引证失效、条号可疑或本库无源
-    status: ready
-    roles: [r-lawyer, r-agent]
-    links:
-      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/authority.py + run.py + deliverable.py，
-      # POST /api/workspace/citations/verify）与 fd-legal-search-mcp（tools_authority.py authority_verify）；
-      # 本 change 只做场景证据载体。
-      changes:
-        - law-workbench-citation-verify-evidence
-    acceptance:
-      - id: acc-lw-cite-1
-        given: 一段含《中华人民共和国行政处罚法》第X条或指导案例N号的文本
-        when: 调用 fd-legal-search-mcp 的 authority_verify，或工作台 POST /api/workspace/citations/verify
-        then: 每条引证给出 verdict ∈ {ok,warn,fail,unverified} 并带 provenance（source/stable_id/as_of）；库中无对应源标 unverified，不猜测
-      - id: acc-lw-cite-2
-        given: 一个已有 review_table 或 batch_review 运行的事项
-        when: 查看审查运行结果与导出报告
-        then: 摘要含「风险提示（引证核验）」段落，列出 ok/warn/fail/unverified 计数与 fail/warn 条目
-
-  - id: us-lw-tracked-revision
-    title: 导出 Word 修订稿（原文+修订+批注+引证核验表）
-    as_a: 律师
-    i_want: 对选定材料导出 docx 修订稿：保留原文段落，用 w:ins 插入修订（author=良律工作台），首段带批注，并附引证核验表
-    so_that: 直接发给客户/对方在 Word 里接受或拒绝修订，不用手改
-    status: ready
-    roles: [r-lawyer]
-    links:
-      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/revisions.py 的 build_tracked_docx、
-      # packs/legal/web/workspace.py（src/web/routes/workspace.py 兼容别名）的 workspace_export
-      # fmt=docx-rev 分支）；本 change 只做场景证据载体。
-      changes:
-        - law-workbench-tracked-revision-evidence
-    acceptance:
-      - id: acc-lw-docx-1
-        given: 事项已有审查运行且有材料
-        when: 请求 GET /workspace/{id}/export?fmt=docx-rev（可带 material_id）
-        then: 返回 200 docx，内含 w:ins 修订、comments 批注与「【修订·法律依据】」引证核验表
-      - id: acc-lw-docx-2
-        given: 事项没有审查运行，或没有材料
-        when: 请求 fmt=docx-rev
-        then: 返回 404 并说明原因，不输出伪造修订稿
-
-  - id: us-lw-deliverable-pack
-    title: 交付包与结构化导出
-    as_a: 律师
-    i_want: 一键导出 zip（审查报告.md/docx、引证清单.csv、批量审查.csv、修订稿.docx、manifest.json），并单独导出 md/docx/csv
-    so_that: 一次交付材料齐全、可校验完整性与摘要计数
-    status: ready
-    roles: [r-lawyer, r-agent]
-    links:
-      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/deliverable.py + run.py + revisions.py，
-      # GET /workspace/{id}/export?fmt=zip|csv|md|docx）；本 change 只做场景证据载体。
-      changes:
-        - law-workbench-deliverable-pack-evidence
-    acceptance:
-      - id: acc-lw-pack-1
-        given: 事项已有审查运行
-        when: 请求 GET /workspace/{id}/export?fmt=zip
-        then: 返回 200 zip 含 manifest.json 与其余交付文件；manifest 每项带 size+sha256，summary 的材料/引证计数与实际一致
-      - id: acc-lw-pack-2
-        given: 事项已有审查运行
-        when: 请求 fmt=csv 与未知 fmt
-        then: csv 返回 200（带 BOM，表头含「材料,问题,结论」）；无运行返回 404；未知 fmt 返回 400 并列出可选格式
-
-  - id: us-lw-batch-review
-    title: 多文件批量审查并导出批量 CSV
-    as_a: 企业法务
-    i_want: 一次上传多份材料发起 batch_review，单次最多 120 格，结果可导出批量 csv
-    so_that: 批量纠纷/合同审查不用逐份重复操作
-    status: ready
-    roles: [r-inhouse, r-lawyer]
-    links:
-      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/run.py 等）；本 change 只做场景证据载体。
-      changes:
-        - law-workbench-batch-review-evidence
-    acceptance:
-      - id: acc-lw-batch-1
-        given: 事项下有 N 份材料
-        when: 发起 batch_review 运行
-        then: 每份材料生成对应审查条目（result.batch=true），不超过 120 格上限（超限截断并在结果中说明）
-      - id: acc-lw-batch-2
-        given: 已有 batch_review 运行
-        when: 请求 fmt=csv 导出
-        then: 返回 BOM CSV，数据行数与材料/运行条目一致，不丢行
-
-  - id: us-lw-industry-packs
-    title: 垂直行业包一键安装并建事项
-    as_a: 企业法务
-    i_want: 从 6 个垂直行业包（construction/ecommerce/education/medical/hr/finance）安装对应技能，并一键建带行业技能的事项
-    so_that: 不用从零写行业审查模板
-    status: ready
-    roles: [r-inhouse]
-    links:
-      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/packs.py 的 INDUSTRY_PACKS /
-      # install_pack / create_pack_matter、src/web/routes/workspace.py 的 /packs 页面与
-      # /api/workspace/packs 路由）；本 change 只做场景证据载体。
-      changes:
-        - law-workbench-industry-packs-evidence
-    acceptance:
-      - id: acc-lw-indpack-1
-        given: /packs 或 GET /api/workspace/packs 可列出行业包清单
-        when: POST /api/workspace/packs/construction/install 两次
-        then: 首次 installed=3 skipped=0，第二次幂等 installed=0 skipped=3；不重复建同名技能
-      - id: acc-lw-indpack-2
-        given: 行业包 construction 可见
-        when: POST /api/workspace/packs/construction/matters 并打开 /packs/construction
-        then: 建事项并预置对应行业技能；页面返回 200
-
-  - id: us-lw-compliance-selfcheck
-    title: 企业合规自查清单与事项
-    as_a: 企业法务
-    i_want: 按 6 个合规模块（labor/data/contract/anticorruption/ip/advertising）查看带法条依据的自查清单，并一键建事项+预置自查技能
-    so_that: 合规自查有清单可依、有事项可跟
-    status: ready
-    roles: [r-inhouse]
-    links:
-      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/packs.py 的 COMPLIANCE_MODULES /
-      # create_compliance_matter、src/web/routes/workspace.py 的 /compliance 页面与 API）；
-      # 本 change 只做场景证据载体。
-      changes:
-        - law-workbench-compliance-evidence
-    acceptance:
-      - id: acc-lw-comp-1
-        given: 访问 /compliance 或 GET /api/workspace/compliance
-        when: 打开 /compliance/labor
-        then: 返回 200，列出 6 个模块；labor 模块含 6 项自查项且每项带法条依据
-      - id: acc-lw-comp-2
-        given: 模块 labor 可见
-        when: POST /api/workspace/compliance/labor/matters
-        then: 创建 cause=合规自查·劳动用工 的事项并预置 skill「合规自查·劳动用工」（prompt 含该模块清单）
-
-  - id: us-lw-skills-builder
-    title: Skills 模板安装与编辑
-    as_a: 律师
-    i_want: 从 6 个技能模板安装技能、编辑自己名下的技能并持久化
-    so_that: 团队常用审查口径沉淀为可复用技能
-    status: ready
-    roles: [r-lawyer, r-inhouse]
-    links:
-      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/packs.py 的 SKILL_TEMPLATES /
-      # install_skill_template、src/workspace/store.py 的 skills 读写、packs/legal/web/workspace.py
-      # （src/web/routes/workspace.py 兼容别名）的 /skills 页面与 from-template / edit 路由、
-      # skills.html 模板）；本 change 只做场景证据载体。
-      changes:
-        - law-workbench-skills-builder-evidence
-    acceptance:
-      - id: acc-lw-skill-1
-        given: 访问 /skills 或 GET /api/workspace/skill-templates
-        when: POST /skills/from-template 安装某模板，再重复安装同一模板
-        then: 首次 installed=1；重复安装幂等跳过，不产生重名技能
-      - id: acc-lw-skill-2
-        given: 一个已存在的技能
-        when: owner 调 POST /skills/{id}/edit，非 owner 调同一路由
-        then: owner 收到 303 /skills?updated=1 且编辑持久化；非 owner 收到拒绝（?err=forbidden），不修改技能
-
-  - id: us-lw-solution-observability
-    title: 法律领域解决方案监控指标、验证清单与管理看板
-    as_a: 产品负责人 / 值班管理者
-    i_want: 在 /solution 一页看到法律解决方案的服务健康、工作台运行、法律域质量指标、检索评测快照与可复跑验证清单，并能用同一把 API key 获取 /api/solution/legal/metrics JSON
-    so_that: 法律领域解决方案的上线状态、质量缺口与阻塞项有统一口径，不靠翻多个页面或临时命令拼接
-    status: ready
-    roles: [r-lawyer, r-agent]
-    links:
-      # 指针：实现落在兄弟仓 law-bench-internal（src/solution/legal.py 的指标聚合/验证清单、
-      # packs/legal/web/solution.py（src/web/routes/solution.py 兼容别名）的 /solution 与
-      # /api/solution/legal/metrics、src/web/templates/solution_legal.html 模板与
-      # scripts/verify_legal_solution.py）；本 change 只做场景证据载体。
-      changes:
-        - law-workbench-solution-observability-evidence
-    acceptance:
-      - id: acc-lw-obs-1
-        given: 已登录并具备 content:read 权限
-        when: GET /solution 与 GET /api/solution/legal/metrics
-        then: 页面 200 且展示核心指标、服务健康、法律域质量指标、检索评测与验证清单；JSON 返回 schema=legal-solution-metrics/v1，包含 schema/as_of/overall/health/kpis/workbench/pipeline/domain_quality/retrieval/verification
-      - id: acc-lw-obs-2
-        given: 某项未实探或上游不可用（如 judge 未实探、统一模型网关 503、评测快照超过 30 天）
-        when: 查看看板与验证清单
-        then: 该项显式标 unknown / blocked / warn 并说明原因，不折算为通过；scripts/verify_legal_solution.py 可复跑同一份检查并输出证据 JSON
-
-  - id: us-lw-retrieval-baseline
-    title: 检索评测基准快照校准当前发布，快照过期显式告警
-    as_a: 律所知识管理负责人
-    i_want: 在法律域质量面板看到当前发布的检索评测基准（nDCG@10/Recall@20/MRR/评测集规模）以及快照日期
-    so_that: 能判断当前质量数字是否仍代表本次发布，过期或下降时不被旧基准误导
-    status: ready
-    roles: [r-lawyer, r-inhouse, r-agent]
-    domains: [law-workbench]
-    acceptance:
-      - id: acc-lw-cal-1
-        given: law-bench 检索评测基准快照（retrieval_eval）与 /api/solution/legal/metrics 聚合
-        when: 快照在 30 天新鲜期内被读取
-        then: 返回 benchmark/nDCG@10/Recall@20/MRR/评测集规模与评测日期，stale=false 且不出现「不是当前发布版本的实时复跑」告警；违反阈值项列入 violations
-      - id: acc-lw-cal-2
-        given: 同一检索评测快照已超过 30 天
-        when: 读取 /api/solution/legal/metrics
-        then: 仍返回基准指标但 stale=true，并明确告警「快照超过 30 天，不是当前发布版本的实时复跑」，不把旧快照伪装成当前基准
-
+- id: us-lw-matter-workspace
+  title: 在一个事项里收材料并跑审查表
+  as_a: 律师
+  i_want: 建事项、上传一份或多份材料、选技能跑 review_table，并在事项详情页回看审查结果
+  so_that: 一个案子的材料与审查结论集中归集，不散落在聊天与本地文件
+  status: ready
+  roles:
+  - r-lawyer
+  links:
+    changes:
+    - law-workbench-matter-workspace-evidence
+  acceptance:
+  - id: acc-lw-matter-1
+    given: 已登录并进入 /workspace
+    when: 新建事项并上传 2 份材料，发起 review_table 运行
+    then: 运行记录落库且事项详情页返回 200，展示审查表（逐条问题/结论）与摘要；材料可用多选 files 字段一次上传
+  - id: acc-lw-matter-2
+    given: 某份材料抽取文本为空
+    when: 对其发起审查
+    then: 结果如实说明该材料无文本可审查，不编造审查条目
+- id: us-lw-citation-verify
+  title: 审查结论逐条附引证核验与风险提示
+  as_a: 律师
+  i_want: 对审查中引用的《法规》第X条 / 指导案例N号逐条打 ok/warn/fail/unverified，并给出风险提示
+  so_that: 提交前能一眼看到哪些引证失效、条号可疑或本库无源
+  status: ready
+  roles:
+  - r-lawyer
+  - r-agent
+  links:
+    changes:
+    - law-workbench-citation-verify-evidence
+  acceptance:
+  - id: acc-lw-cite-1
+    given: 一段含《中华人民共和国行政处罚法》第X条或指导案例N号的文本
+    when: 调用 fd-legal-search-mcp 的 authority_verify，或工作台 POST /api/workspace/citations/verify
+    then: 每条引证给出 verdict ∈ {ok,warn,fail,unverified} 并带 provenance（source/stable_id/as_of）；库中无对应源标 unverified，不猜测
+  - id: acc-lw-cite-2
+    given: 一个已有 review_table 或 batch_review 运行的事项
+    when: 查看审查运行结果与导出报告
+    then: 摘要含「风险提示（引证核验）」段落，列出 ok/warn/fail/unverified 计数与 fail/warn 条目
+- id: us-lw-tracked-revision
+  title: 导出 Word 修订稿（原文+修订+批注+引证核验表）
+  as_a: 律师
+  i_want: 对选定材料导出 docx 修订稿：保留原文段落，用 w:ins 插入修订（author=良律工作台），首段带批注，并附引证核验表
+  so_that: 直接发给客户/对方在 Word 里接受或拒绝修订，不用手改
+  status: ready
+  roles:
+  - r-lawyer
+  links:
+    changes:
+    - law-workbench-tracked-revision-evidence
+  acceptance:
+  - id: acc-lw-docx-1
+    given: 事项已有审查运行且有材料
+    when: 请求 GET /workspace/{id}/export?fmt=docx-rev（可带 material_id）
+    then: 返回 200 docx，内含 w:ins 修订、comments 批注与「【修订·法律依据】」引证核验表
+  - id: acc-lw-docx-2
+    given: 事项没有审查运行，或没有材料
+    when: 请求 fmt=docx-rev
+    then: 返回 404 并说明原因，不输出伪造修订稿
+- id: us-lw-deliverable-pack
+  title: 交付包与结构化导出
+  as_a: 律师
+  i_want: 一键导出 zip（审查报告.md/docx、引证清单.csv、批量审查.csv、修订稿.docx、manifest.json），并单独导出 md/docx/csv
+  so_that: 一次交付材料齐全、可校验完整性与摘要计数
+  status: ready
+  roles:
+  - r-lawyer
+  - r-agent
+  links:
+    changes:
+    - law-workbench-deliverable-pack-evidence
+  acceptance:
+  - id: acc-lw-pack-1
+    given: 事项已有审查运行
+    when: 请求 GET /workspace/{id}/export?fmt=zip
+    then: 返回 200 zip 含 manifest.json 与其余交付文件；manifest 每项带 size+sha256，summary 的材料/引证计数与实际一致
+  - id: acc-lw-pack-2
+    given: 事项已有审查运行
+    when: 请求 fmt=csv 与未知 fmt
+    then: csv 返回 200（带 BOM，表头含「材料,问题,结论」）；无运行返回 404；未知 fmt 返回 400 并列出可选格式
+- id: us-lw-batch-review
+  title: 多文件批量审查并导出批量 CSV
+  as_a: 企业法务
+  i_want: 一次上传多份材料发起 batch_review，单次最多 120 格，结果可导出批量 csv
+  so_that: 批量纠纷/合同审查不用逐份重复操作
+  status: ready
+  roles:
+  - r-inhouse
+  - r-lawyer
+  links:
+    changes:
+    - law-workbench-batch-review-evidence
+  acceptance:
+  - id: acc-lw-batch-1
+    given: 事项下有 N 份材料
+    when: 发起 batch_review 运行
+    then: 每份材料生成对应审查条目（result.batch=true），不超过 120 格上限（超限截断并在结果中说明）
+  - id: acc-lw-batch-2
+    given: 已有 batch_review 运行
+    when: 请求 fmt=csv 导出
+    then: 返回 BOM CSV，数据行数与材料/运行条目一致，不丢行
+- id: us-lw-industry-packs
+  title: 垂直行业包一键安装并建事项
+  as_a: 企业法务
+  i_want: 从 6 个垂直行业包（construction/ecommerce/education/medical/hr/finance）安装对应技能，并一键建带行业技能的事项
+  so_that: 不用从零写行业审查模板
+  status: ready
+  roles:
+  - r-inhouse
+  links:
+    changes:
+    - law-workbench-industry-packs-evidence
+  acceptance:
+  - id: acc-lw-indpack-1
+    given: /packs 或 GET /api/workspace/packs 可列出行业包清单
+    when: POST /api/workspace/packs/construction/install 两次
+    then: 首次 installed=3 skipped=0，第二次幂等 installed=0 skipped=3；不重复建同名技能
+  - id: acc-lw-indpack-2
+    given: 行业包 construction 可见
+    when: POST /api/workspace/packs/construction/matters 并打开 /packs/construction
+    then: 建事项并预置对应行业技能；页面返回 200
+- id: us-lw-compliance-selfcheck
+  title: 企业合规自查清单与事项
+  as_a: 企业法务
+  i_want: 按 6 个合规模块（labor/data/contract/anticorruption/ip/advertising）查看带法条依据的自查清单，并一键建事项+预置自查技能
+  so_that: 合规自查有清单可依、有事项可跟
+  status: ready
+  roles:
+  - r-inhouse
+  links:
+    changes:
+    - law-workbench-compliance-evidence
+  acceptance:
+  - id: acc-lw-comp-1
+    given: 访问 /compliance 或 GET /api/workspace/compliance
+    when: 打开 /compliance/labor
+    then: 返回 200，列出 6 个模块；labor 模块含 6 项自查项且每项带法条依据
+  - id: acc-lw-comp-2
+    given: 模块 labor 可见
+    when: POST /api/workspace/compliance/labor/matters
+    then: 创建 cause=合规自查·劳动用工 的事项并预置 skill「合规自查·劳动用工」（prompt 含该模块清单）
+- id: us-lw-skills-builder
+  title: Skills 模板安装与编辑
+  as_a: 律师
+  i_want: 从 6 个技能模板安装技能、编辑自己名下的技能并持久化
+  so_that: 团队常用审查口径沉淀为可复用技能
+  status: ready
+  roles:
+  - r-lawyer
+  - r-inhouse
+  links:
+    changes:
+    - law-workbench-skills-builder-evidence
+  acceptance:
+  - id: acc-lw-skill-1
+    given: 访问 /skills 或 GET /api/workspace/skill-templates
+    when: POST /skills/from-template 安装某模板，再重复安装同一模板
+    then: 首次 installed=1；重复安装幂等跳过，不产生重名技能
+  - id: acc-lw-skill-2
+    given: 一个已存在的技能
+    when: owner 调 POST /skills/{id}/edit，非 owner 调同一路由
+    then: owner 收到 303 /skills?updated=1 且编辑持久化；非 owner 收到拒绝（?err=forbidden），不修改技能
+- id: us-lw-solution-observability
+  title: 法律领域解决方案监控指标、验证清单与管理看板
+  as_a: 产品负责人 / 值班管理者
+  i_want: 在 /solution 一页看到法律解决方案的服务健康、工作台运行、法律域质量指标、检索评测快照与可复跑验证清单，并能用同一把 API key 获取 /api/solution/legal/metrics JSON
+  so_that: 法律领域解决方案的上线状态、质量缺口与阻塞项有统一口径，不靠翻多个页面或临时命令拼接
+  status: ready
+  roles:
+  - r-lawyer
+  - r-agent
+  links:
+    changes:
+    - law-workbench-solution-observability-evidence
+  acceptance:
+  - id: acc-lw-obs-1
+    given: 已登录并具备 content:read 权限
+    when: GET /solution 与 GET /api/solution/legal/metrics
+    then: 页面 200 且展示核心指标、服务健康、法律域质量指标、检索评测与验证清单；JSON 返回 schema=legal-solution-metrics/v1，包含 schema/as_of/overall/health/kpis/workbench/pipeline/domain_quality/retrieval/verification
+  - id: acc-lw-obs-2
+    given: 某项未实探或上游不可用（如 judge 未实探、统一模型网关 503、评测快照超过 30 天）
+    when: 查看看板与验证清单
+    then: 该项显式标 unknown / blocked / warn 并说明原因，不折算为通过；scripts/verify_legal_solution.py 可复跑同一份检查并输出证据 JSON
+- id: us-lw-retrieval-baseline
+  title: 检索评测基准快照校准当前发布，快照过期显式告警
+  as_a: 律所知识管理负责人
+  i_want: 在法律域质量面板看到当前发布的检索评测基准（nDCG@10/Recall@20/MRR/评测集规模）以及快照日期
+  so_that: 能判断当前质量数字是否仍代表本次发布，过期或下降时不被旧基准误导
+  status: ready
+  roles:
+  - r-lawyer
+  - r-inhouse
+  - r-agent
+  domains:
+  - law-workbench
+  acceptance:
+  - id: acc-lw-cal-1
+    given: law-bench 检索评测基准快照（retrieval_eval）与 /api/solution/legal/metrics 聚合
+    when: 快照在 30 天新鲜期内被读取
+    then: 返回 benchmark/nDCG@10/Recall@20/MRR/评测集规模与评测日期，stale=false 且不出现「不是当前发布版本的实时复跑」告警；违反阈值项列入 violations
+  - id: acc-lw-cal-2
+    given: 同一检索评测快照已超过 30 天
+    when: 读取 /api/solution/legal/metrics
+    then: 仍返回基准指标但 stale=true，并明确告警「快照超过 30 天，不是当前发布版本的实时复跑」，不把旧快照伪装成当前基准
+- id: us-law-workbench-orchestration-loop
+  title: law-workbench 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 law-workbench 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: law-workbench 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-lawyer
+  domains: []
+  acceptance:
+  - id: acc-law-workbench-orch-1
+    given: law-workbench 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-law-workbench-orch-2
+    given: law-workbench 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-law-workbench
+- id: us-law-workbench-acp-packet-parallel
+  title: law-workbench 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 law-workbench 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: law-workbench 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-lawyer
+  domains: []
+  acceptance:
+  - id: acc-law-workbench-pkt-1
+    given: law-workbench 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-law-workbench-pkt-2
+    given: law-workbench 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-law-workbench
+- id: us-law-workbench-evidence-self-iteration
+  title: law-workbench 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 law-workbench 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: law-workbench 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-lawyer
+  domains: []
+  acceptance:
+  - id: acc-law-workbench-iter-1
+    given: law-workbench 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-law-workbench-iter-2
+    given: law-workbench 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-law-workbench
 history:
-  - version: 16
-    date: 2026-12-31
-    note: >-
-      升级领域范式 pin：analysis-workbench@0.2.0 → analysis-workbench@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
-  - version: 15
-    date: 2026-12-31
-    note: >-
-      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
-      新增真实可跑测试与回执后，领域范式验门归零。
-  - version: 14
-    date: 2026-12-31
-    note: >-
-      升级领域范式 pin：analysis-workbench@0.1.0 → analysis-workbench@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
-  - version: 13
-    date: 2026-12-31
-    note: >-
-      声明领域范式 pin：pattern=analysis-workbench@0.1.0（docs/domain-patterns/），按对照表首版归类；故事与验收不变。
-  - version: 10
-    date: 2026-12-29
-    note: >-
-      补齐 us-lw-skills-builder 故事证据载体：新增 change law-workbench-skills-builder-evidence，
-      蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
-      scripts/test-law-workbench-skills-builder.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal
-      的 packs.py/store.py、workspace 路由与 skills.html 模板，以最小 FastAPI 应用 + 内存假 DB
-      经 TestClient 走 /skills、GET /api/workspace/skill-templates、POST /skills/from-template
-      两次、POST /skills/{id}/edit（owner 与非 owner），断言 6 个技能模板清单、首次 installed=1
-      与重复安装幂等跳过（不产生重名技能）、owner 303 /skills?updated=1 且编辑持久化、非 owner
-      303 ?err=forbidden 不修改技能）；不改故事正文与 ready 状态。
-  - version: 9
-    date: 2026-12-29
-    note: >-
-      补齐 us-lw-industry-packs 故事证据载体：新增 change law-workbench-industry-packs-evidence，
-      蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
-      scripts/test-law-workbench-industry-packs.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal
-      的 packs.py 与 workspace 路由，以最小 FastAPI 应用 + 内存假 DB 经 TestClient 走 /packs、
-      /packs/construction、/api/workspace/packs 与 POST /api/workspace/packs/construction/install
-      两次及 /matters，断言 6 个行业包清单、首次 installed=3 skipped=0 与第二次幂等 installed=0
-      skipped=3 且不重复建同名技能、建事项 cause=建设工程施工合同纠纷 + 预置 3 个行业技能、
-      /packs/construction 返回 200 展示行业专属技能）；不改故事正文与 ready 状态。
-  - version: 8
-    date: 2026-12-28
-    note: >-
-      补齐 us-lw-deliverable-pack 故事证据载体：新增 change law-workbench-deliverable-pack-evidence，
-      蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
-      scripts/test-law-workbench-deliverable-pack.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal
-      的 run.py/store.py/deliverable.py/revisions.py 与 workspace.py 路由，以内存假 DB 驱动
-      api_run / workspace_export，断言 fmt=zip 返回 200 含 6 个交付文件、manifest 每项 size+sha256
-      与 zip 实际字节逐项一致且 summary 计数与实际落盘一致，以及 fmt=csv 200 BOM 表头含
-      「材料,问题,结论」、无运行 404、未知 fmt 400 列出 md|docx|zip|csv|docx-rev、md/docx 单独导出 200）；
-      不改故事正文与 ready 状态。
-  - version: 7
-    date: 2026-12-27
-    note: >-
-      补齐 us-lw-compliance-selfcheck 故事证据载体：新增 change law-workbench-compliance-evidence，
-      蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
-      scripts/test-law-workbench-compliance.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal
-      的 packs.py 与 workspace 路由，以最小 FastAPI 应用 + 内存假 DB 经 TestClient 走 /compliance、
-      /compliance/labor、/api/workspace/compliance 与 POST /api/workspace/compliance/labor/matters，
-      断言 6 个合规模块、labor 6 项自查项均带法条依据，以及建事项 cause=合规自查·劳动用工 +
-      预置技能「合规自查·劳动用工」prompt 含该模块全部清单）；不改故事正文与 ready 状态。
-  - version: 6
-    date: 2026-12-27
-    note: >-
-      补齐 us-lw-citation-verify 故事证据载体：新增 change law-workbench-citation-verify-evidence，
-      蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
-      scripts/test-law-workbench-citation-verify.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal
-      的工作台 citations/verify 路由处理器与 execute_run/summarize/render_markdown/build_report_docx/
-      build_delivery_zip，以及 fd-legal-search-mcp authority_verify，离线假数据源逐条断言
-      ok/warn/fail/unverified、provenance 三件套、unverified 不猜测与「风险提示（引证核验）」计数及
-      fail/warn 条目）；不改故事正文与 ready 状态。
-  - version: 5
-    date: 2026-12-27
-    note: >-
-      补齐 us-lw-batch-review 故事证据载体：新增 change law-workbench-batch-review-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-law-workbench-batch-review.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal 的 run.py/store.py/workspace.py 路由，以内存假 DB 驱动 api_run 与 workspace_export，断言 batch=true、30×5 超 120 格截断为 24 行/120 格并在 plan 说明，以及 fmt=csv 返回 BOM CSV 且 12 条数据行与 4×3 运行条目逐一对齐不丢行）；不改故事正文与 ready 状态。
-  - version: 4
-    date: 2026-12-26
-    note: >-
-      新增 us-lw-solution-observability：法律领域解决方案管理看板 /solution、只读指标接口
-      /api/solution/legal/metrics 与可复跑验证脚本 scripts/verify_legal_solution.py；
-      复用 law-bench 工作台库表、法律域质量比、合同起草评测、bench 公开检索评测 JSON 与
-      HTTP 探针，不另建指标存储或模型调用。
-  - version: 3
-    date: 2026-12-26
-    note: >-
-      uses.domains 补挂自身领域 law-workbench（12-26 登记 web/public/domains.json 后未挂进蓝图，
-      blueprint-gap-scan 回归哨兵报该域无蓝图覆盖）；语义不变，故事与判据未改。
-  - version: 1
-    date: 2026-12-25
-    note: >-
-      首版：法律域优化第一/二轮经特殊处置（发布×快修，不建 change、不派卡）交付后补录产品蓝图；
-      8 条用户故事全部锚定已上线能力（law-bench-internal aa6dd68 + fd-legal-search-mcp 3244b43，
-      paas-tide docs/fix-log.md 两轮行），并注明 Word/WPS 以修订稿导出而非原生 add-in、合规清单为通用要点。
-  - version: 2
-    date: 2026-12-26
-    note: >-
-      用户明确否决 Word/WPS 原生加载项：文档处理统一走文件级通用方案（DOCX 按 OOXML 直接读写，
-      输出 w:ins 修订+批注+引证核验表，任意编辑器可打开；PDF/文本走解析），不绑定客户端、不再记为环境阻塞。
-  - version: 10
-    date: 2026-12-29
-    note: >-
-      补齐 us-lw-solution-observability 故事证据载体：新增 change
-      law-workbench-solution-observability-evidence，蓝图故事登记 links.changes 并由
-      acceptance.yaml 用 command-succeeds 绑定 scripts/test-law-workbench-solution-observability.mjs
-      两条场景判据（真实加载兄弟仓 law-bench-internal 的 solution/legal.py、solution 路由、
-      solution_legal.html 模板与 scripts/verify_legal_solution.py，以最小 FastAPI 应用 + 内存假 DB
-      + 固定离线观测经真实 X-API-Key 通道走 /solution 与 /api/solution/legal/metrics，并经本机
-      uvicorn 让验证脚本真实 HTTP 复跑证据 JSON；断言 legal-solution-metrics/v1 契约与看板五区块，
-      以及 judge 未实探 unknown、统一模型网关 503 blocked、评测快照超 30 天 warn、CronJob/空工作台
-      warn 显式说明原因且不折算为通过）；不改故事正文与 ready 状态。
-  - version: 11
-    date: 2026-12-29
-    note: >-
-      补齐 us-lw-tracked-revision 故事证据载体：新增 change
-      law-workbench-tracked-revision-evidence，蓝图故事登记 links.changes 并由
-      acceptance.yaml 用 command-succeeds 绑定 scripts/test-law-workbench-tracked-revision.mjs
-      两条场景判据（真实加载兄弟仓 law-bench-internal 的 src/workspace/revisions.py、store.py、
-      run.py 与 packs/legal/web/workspace.py（src/web/routes/workspace.py 兼容别名），以内存假 DB
-      驱动真实路由 api_run / workspace_export，断言 fmt=docx-rev 返回 200 docx 保留原文段落、
-      带 w:ins 修订（author=良律工作台，含「【修订·法律依据】」）、word/comments.xml 首段批注
-      与「引证核验」表（引证/判定/状态/说明 + ok/warn 行），默认选材跳过 unavailable 且
-      material_id 可指定材料，以及无审查运行 / 无材料 404 说明原因且不输出伪造修订稿）；
-      不改故事正文与 ready 状态。
-  - version: 12
-    date: 2026-12-29
-    note: >-
-      补齐 us-lw-matter-workspace 故事证据载体：新增 change
-      law-workbench-matter-workspace-evidence，蓝图故事登记 links.changes 并由
-      acceptance.yaml 用 command-succeeds 绑定 scripts/test-law-workbench-matter-workspace.mjs
-      两条场景判据（真实加载兄弟仓 law-bench-internal 的 store.py/extract.py/run.py、
-      packs/legal/web/workspace.py（src/web/routes/workspace.py 兼容别名）与
-      workspace_list/detail 模板，以最小 FastAPI 应用 + 内存假 DB 经 TestClient 走 /workspace、
-      POST /workspace/matters、POST /workspace/{id}/materials 多选 files 一次传 2 份材料、
-      POST /workspace/{id}/runs（review_table + 选技能）与 GET /workspace/{id}，断言事项/材料/
-      运行落库、详情页 200 展示逐条问题/结论审查表与摘要，以及空文本材料零次模型调用、
-      unavailable + answer=null + 如实说明不编造审查条目）；不改故事正文与 ready 状态。
+- version: 19
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 law-workbench 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 18
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 law-workbench 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/law-workbench.yaml 配对）。
+- version: 17
+  date: 2026-12-31
+  note: 迁移领域范式 pin：analysis-workbench@0.3.0 → analysis-workbench@0.4.0（docs/domain-patterns/），apply --migrate 自动改 pin；故事与验收不变。
+- version: 16
+  date: 2026-12-31
+  note: 升级领域范式 pin：analysis-workbench@0.2.0 → analysis-workbench@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+- version: 15
+  date: 2026-12-31
+  note: 按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）； 新增真实可跑测试与回执后，领域范式验门归零。
+- version: 14
+  date: 2026-12-31
+  note: 升级领域范式 pin：analysis-workbench@0.1.0 → analysis-workbench@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+- version: 13
+  date: 2026-12-31
+  note: 声明领域范式 pin：pattern=analysis-workbench@0.1.0（docs/domain-patterns/），按对照表首版归类；故事与验收不变。
+- version: 10
+  date: 2026-12-29
+  note: 补齐 us-lw-skills-builder 故事证据载体：新增 change law-workbench-skills-builder-evidence， 蓝图故事登记 links.changes 并由 acceptance.yaml
+    用 command-succeeds 绑定 scripts/test-law-workbench-skills-builder.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal 的 packs.py/store.py、workspace
+    路由与 skills.html 模板，以最小 FastAPI 应用 + 内存假 DB 经 TestClient 走 /skills、GET /api/workspace/skill-templates、POST /skills/from-template
+    两次、POST /skills/{id}/edit（owner 与非 owner），断言 6 个技能模板清单、首次 installed=1 与重复安装幂等跳过（不产生重名技能）、owner 303 /skills?updated=1 且编辑持久化、非
+    owner 303 ?err=forbidden 不修改技能）；不改故事正文与 ready 状态。
+- version: 9
+  date: 2026-12-29
+  note: 补齐 us-lw-industry-packs 故事证据载体：新增 change law-workbench-industry-packs-evidence， 蓝图故事登记 links.changes 并由 acceptance.yaml
+    用 command-succeeds 绑定 scripts/test-law-workbench-industry-packs.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal 的 packs.py 与 workspace
+    路由，以最小 FastAPI 应用 + 内存假 DB 经 TestClient 走 /packs、 /packs/construction、/api/workspace/packs 与 POST /api/workspace/packs/construction/install
+    两次及 /matters，断言 6 个行业包清单、首次 installed=3 skipped=0 与第二次幂等 installed=0 skipped=3 且不重复建同名技能、建事项 cause=建设工程施工合同纠纷 + 预置 3 个行业技能、
+    /packs/construction 返回 200 展示行业专属技能）；不改故事正文与 ready 状态。
+- version: 8
+  date: 2026-12-28
+  note: 补齐 us-lw-deliverable-pack 故事证据载体：新增 change law-workbench-deliverable-pack-evidence， 蓝图故事登记 links.changes 并由 acceptance.yaml
+    用 command-succeeds 绑定 scripts/test-law-workbench-deliverable-pack.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal 的 run.py/store.py/deliverable.py/revisions.py
+    与 workspace.py 路由，以内存假 DB 驱动 api_run / workspace_export，断言 fmt=zip 返回 200 含 6 个交付文件、manifest 每项 size+sha256 与 zip 实际字节逐项一致且
+    summary 计数与实际落盘一致，以及 fmt=csv 200 BOM 表头含 「材料,问题,结论」、无运行 404、未知 fmt 400 列出 md|docx|zip|csv|docx-rev、md/docx 单独导出 200）；
+    不改故事正文与 ready 状态。
+- version: 7
+  date: 2026-12-27
+  note: 补齐 us-lw-compliance-selfcheck 故事证据载体：新增 change law-workbench-compliance-evidence， 蓝图故事登记 links.changes 并由 acceptance.yaml
+    用 command-succeeds 绑定 scripts/test-law-workbench-compliance.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal 的 packs.py 与 workspace
+    路由，以最小 FastAPI 应用 + 内存假 DB 经 TestClient 走 /compliance、 /compliance/labor、/api/workspace/compliance 与 POST /api/workspace/compliance/labor/matters，
+    断言 6 个合规模块、labor 6 项自查项均带法条依据，以及建事项 cause=合规自查·劳动用工 + 预置技能「合规自查·劳动用工」prompt 含该模块全部清单）；不改故事正文与 ready 状态。
+- version: 6
+  date: 2026-12-27
+  note: 补齐 us-lw-citation-verify 故事证据载体：新增 change law-workbench-citation-verify-evidence， 蓝图故事登记 links.changes 并由 acceptance.yaml
+    用 command-succeeds 绑定 scripts/test-law-workbench-citation-verify.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal 的工作台 citations/verify
+    路由处理器与 execute_run/summarize/render_markdown/build_report_docx/ build_delivery_zip，以及 fd-legal-search-mcp authority_verify，离线假数据源逐条断言
+    ok/warn/fail/unverified、provenance 三件套、unverified 不猜测与「风险提示（引证核验）」计数及 fail/warn 条目）；不改故事正文与 ready 状态。
+- version: 5
+  date: 2026-12-27
+  note: 补齐 us-lw-batch-review 故事证据载体：新增 change law-workbench-batch-review-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml
+    用 command-succeeds 绑定 scripts/test-law-workbench-batch-review.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal 的 run.py/store.py/workspace.py
+    路由，以内存假 DB 驱动 api_run 与 workspace_export，断言 batch=true、30×5 超 120 格截断为 24 行/120 格并在 plan 说明，以及 fmt=csv 返回 BOM CSV 且 12
+    条数据行与 4×3 运行条目逐一对齐不丢行）；不改故事正文与 ready 状态。
+- version: 4
+  date: 2026-12-26
+  note: 新增 us-lw-solution-observability：法律领域解决方案管理看板 /solution、只读指标接口 /api/solution/legal/metrics 与可复跑验证脚本 scripts/verify_legal_solution.py；
+    复用 law-bench 工作台库表、法律域质量比、合同起草评测、bench 公开检索评测 JSON 与 HTTP 探针，不另建指标存储或模型调用。
+- version: 3
+  date: 2026-12-26
+  note: uses.domains 补挂自身领域 law-workbench（12-26 登记 web/public/domains.json 后未挂进蓝图， blueprint-gap-scan 回归哨兵报该域无蓝图覆盖）；语义不变，故事与判据未改。
+- version: 1
+  date: 2026-12-25
+  note: 首版：法律域优化第一/二轮经特殊处置（发布×快修，不建 change、不派卡）交付后补录产品蓝图； 8 条用户故事全部锚定已上线能力（law-bench-internal aa6dd68 + fd-legal-search-mcp
+    3244b43， paas-tide docs/fix-log.md 两轮行），并注明 Word/WPS 以修订稿导出而非原生 add-in、合规清单为通用要点。
+- version: 2
+  date: 2026-12-26
+  note: 用户明确否决 Word/WPS 原生加载项：文档处理统一走文件级通用方案（DOCX 按 OOXML 直接读写， 输出 w:ins 修订+批注+引证核验表，任意编辑器可打开；PDF/文本走解析），不绑定客户端、不再记为环境阻塞。
+- version: 10
+  date: 2026-12-29
+  note: 补齐 us-lw-solution-observability 故事证据载体：新增 change law-workbench-solution-observability-evidence，蓝图故事登记 links.changes
+    并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-law-workbench-solution-observability.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal
+    的 solution/legal.py、solution 路由、 solution_legal.html 模板与 scripts/verify_legal_solution.py，以最小 FastAPI 应用 + 内存假 DB + 固定离线观测经真实
+    X-API-Key 通道走 /solution 与 /api/solution/legal/metrics，并经本机 uvicorn 让验证脚本真实 HTTP 复跑证据 JSON；断言 legal-solution-metrics/v1
+    契约与看板五区块， 以及 judge 未实探 unknown、统一模型网关 503 blocked、评测快照超 30 天 warn、CronJob/空工作台 warn 显式说明原因且不折算为通过）；不改故事正文与 ready 状态。
+- version: 11
+  date: 2026-12-29
+  note: 补齐 us-lw-tracked-revision 故事证据载体：新增 change law-workbench-tracked-revision-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml
+    用 command-succeeds 绑定 scripts/test-law-workbench-tracked-revision.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal 的 src/workspace/revisions.py、store.py、
+    run.py 与 packs/legal/web/workspace.py（src/web/routes/workspace.py 兼容别名），以内存假 DB 驱动真实路由 api_run / workspace_export，断言 fmt=docx-rev
+    返回 200 docx 保留原文段落、 带 w:ins 修订（author=良律工作台，含「【修订·法律依据】」）、word/comments.xml 首段批注 与「引证核验」表（引证/判定/状态/说明 + ok/warn 行），默认选材跳过
+    unavailable 且 material_id 可指定材料，以及无审查运行 / 无材料 404 说明原因且不输出伪造修订稿）； 不改故事正文与 ready 状态。
+- version: 12
+  date: 2026-12-29
+  note: 补齐 us-lw-matter-workspace 故事证据载体：新增 change law-workbench-matter-workspace-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml
+    用 command-succeeds 绑定 scripts/test-law-workbench-matter-workspace.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal 的 store.py/extract.py/run.py、
+    packs/legal/web/workspace.py（src/web/routes/workspace.py 兼容别名）与 workspace_list/detail 模板，以最小 FastAPI 应用 + 内存假 DB 经 TestClient
+    走 /workspace、 POST /workspace/matters、POST /workspace/{id}/materials 多选 files 一次传 2 份材料、 POST /workspace/{id}/runs（review_table
+    + 选技能）与 GET /workspace/{id}，断言事项/材料/ 运行落库、详情页 200 展示逐条问题/结论审查表与摘要，以及空文本材料零次模型调用、 unavailable + answer=null + 如实说明不编造审查条目）；不改故事正文与
+    ready 状态。

@@ -156,7 +156,14 @@
       "apps",
       "channels",
       "blueprints",
-      "tide"
+      "tide",
+      "workbench",
+      "dashboards",
+      "office",
+      "abilities",
+      "domains",
+      "product-blueprints",
+      "comm"
     ],
     "forbidden": [
       "knowledge",
@@ -164,7 +171,7 @@
       "zhiyu"
     ],
     "exact": true,
-    "why": "Kernel-owned nav surfaces no pack may add/remove. knowledge/memory/zhiyu are pack-declared (bootstrap packs), deliberately NOT reserved. O377 may refactor this into DECLARED_SLUG_OWNERS — if the declaration form changes from an array-of-{slug} literal, update the parser."
+    "why": "Kernel-owned nav surfaces no pack may add/remove. knowledge/memory/zhiyu are pack-declared (bootstrap packs), deliberately NOT reserved. O377 may refactor this into DECLARED_SLUG_OWNERS — if the declaration form changes from an array-of-{slug} literal, update the parser. 2026-12-31 工作台五区 IA（/workbench 默认落点 + office/abilities/domains/product-blueprints 收编 URL-only 工作面 + comm 从 Sidebar 硬编码迁入 registry）把这 7 个 slug 并进内核侧，故一并登记为 reserved。"
   },
   {
     "file": "packages/core/src/lib/surfaces.ts",
@@ -187,11 +194,18 @@
       "knowledge",
       "memory",
       "zhiyu",
-      "tide"
+      "tide",
+      "workbench",
+      "dashboards",
+      "office",
+      "abilities",
+      "domains",
+      "product-blueprints",
+      "comm"
     ],
     "forbidden": [],
     "exact": true,
-    "why": "Slugs a pack `surfaces` declaration may name (validation gate) = RESERVED_SURFACES slugs + Object.keys(DECLARED_SLUG_OWNERS). Derived, never a second copy (pack-declared-builtin-surfaces 1.2). Changing it moves the reserved/pack-declared boundary."
+    "why": "Slugs a pack `surfaces` declaration may name (validation gate) = RESERVED_SURFACES slugs + Object.keys(DECLARED_SLUG_OWNERS). Derived, never a second copy (pack-declared-builtin-surfaces 1.2). Changing it moves the reserved/pack-declared boundary. 2026-12-31 工作台五区 IA 新增的 7 个 reserved slug 依派生规则自动进这里。"
   },
   {
     "file": "packages/core/src/lib/surfaces.ts",

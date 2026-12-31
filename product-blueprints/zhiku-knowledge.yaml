@@ -1,253 +1,283 @@
-# 产品蓝图：zhiku-knowledge（知库 · 知识 · 能力面）
-#
-# 依据（写文件前逐条复核，2026-12-15）：
-# - fd-knowledge README：可独立安装的知识库核心与存储端口（Markdown 为源、
-#   全文检索、链接图谱、人工审核、MCP/HTTP 双协议、CLI serve/search/get/mcp）。
-# - packs/knowledge/manifest.json：壹座导航壳（显示态契约，后端 ↓ 不动）。
-# - server/routes/knowledge.js：平台进程内 createKnowledgeStore 单例、
-#   REST /api/knowledge/*（含 feeds + expiresAt、review、publish-public）。
-# - 在途 change：knowledge-coverage-for-fleets（舰队回合上下文接线）、
-#   memory-knowledge-admin-surface（管理技能+探针）。
-#
-# 注册状态：与 yongyi-memory 不同，知库尚未在 capability-domains.json 注册
-# 能力面（12 域无 knowledge 条目）；注册留人裁决。
 schema: product-blueprint/v1
-version: 6
-updated: 2026-12-29
-
-vision: >-
-  团队沉淀的知识（ADR、规范、决策记录）不散在仓库角落：可检索、可按岗可见、
-  可人工审核后发布，人和 agent 用同一套入口。
-
-problem: >-
-  知识页有 139 篇却从未进入智能体回合——成员开局不知道平台已定过的规范；
-  对外发布与内部审核没有分档；临时协作要么拿到全库要么什么都拿不到。
-
+version: 8
+updated: '2026-12-31'
+vision: 团队沉淀的知识（ADR、规范、决策记录）不散在仓库角落：可检索、可按岗可见、 可人工审核后发布，人和 agent 用同一套入口。
+problem: 知识页有 139 篇却从未进入智能体回合——成员开局不知道平台已定过的规范； 对外发布与内部审核没有分档；临时协作要么拿到全库要么什么都拿不到。
 outcomes:
-  - id: O1
-    text: 智能体回合带知库命中：成员开工即握有与岗位相关的规范与决策记录
-  - id: O2
-    text: 知识可信：写入先审核（accept/ignore），对外发布两态可控（publish-public）
-  - id: O3
-    text: 临时协作按切片+过期开放，不给全库也不给永久入口
-
+- id: O1
+  text: 智能体回合带知库命中：成员开工即握有与岗位相关的规范与决策记录
+- id: O2
+  text: 知识可信：写入先审核（accept/ignore），对外发布两态可控（publish-public）
+- id: O3
+  text: 临时协作按切片+过期开放，不给全库也不给永久入口
 roles:
-  - id: r-team
-    name: 智能体团队成员
-    wants: 回合上下文里有本岗该看的知识页，不混入无关面
-  - id: r-agent
-    name: 智能体
-    wants: 能检索/引用知识页，写入走审核而不是直改
-  - id: r-operator
-    name: 管理者
-    wants: 审核、发布、临时开放三类手势都有明确入口（面板或 CLI）
-
+- id: r-team
+  name: 智能体团队成员
+  wants: 回合上下文里有本岗该看的知识页，不混入无关面
+- id: r-agent
+  name: 智能体
+  wants: 能检索/引用知识页，写入走审核而不是直改
+- id: r-operator
+  name: 管理者
+  wants: 审核、发布、临时开放三类手势都有明确入口（面板或 CLI）
 out_of_scope:
-  - 不做通用记忆与跨会话召回（那是永忆，见 yongyi-memory 蓝图）
-  - 不做文档转换/OCR 流水线本身（只消费其产物与元数据）
-
+- 不做通用记忆与跨会话召回（那是永忆，见 yongyi-memory 蓝图）
+- 不做文档转换/OCR 流水线本身（只消费其产物与元数据）
 uses:
   components:
-    - DataTable
-
+  - DataTable
 user_stories:
-  - id: us-zk-fleet-context
-    title: 团队成员回合带知库命中——知识页按岗可见
-    as_a: 智能体团队成员
-    i_want: 每回合的【记忆与知识】段有 ≤3 条与本岗相关的知识页命中（标题+id+摘录）
-    so_that: 不靠人肉粘贴规范，开局即握有平台沉淀
-    status: draft
-    roles: [r-team, r-agent]
-    domains: []
-    links:
-      changes:
-        - knowledge-coverage-for-fleets
-    acceptance:
-      - id: A1
-        given: 平台进程内 fd-knowledge store 有 139 页
-        when: fleet 成员回合构建 fleetContext
-        then: 段含 ≤3 条 `【知库】<标题>（<id>）：<摘录≤120字>`
-      - id: A2
-        given: 舰队显式 knowledge.enabled=false
-        when: 同回合重建
-        then: 段内无【知库】行；检索抛错时腿缺席不失败回合
-
-  - id: us-zk-review-publish
-    title: 知识写入先审核、对外发布两态
-    as_a: 管理者
-    i_want: 新页进入审核队列（accept/ignore），发布对外是显式动作（publish-public 打/撤）
-    so_that: 内部草稿不会意外外泄，对外知识有明确责任人
-    status: draft
-    roles: [r-operator]
-    domains: []
-    links:
-      changes: [zhiku-review-publish-evidence]
-    acceptance:
-      - id: A1
-        given: 一页待审知识页
-        when: 管理者 accept
-        then: 页进入可用集合；ignore 的页不出现在检索
-      - id: A2
-        given: 一页内部知识页
-        when: 未 publish-public
-        then: 公网读面不可见；publish-public 后可见，撤销（DELETE）后回不可见
-
-  - id: us-zk-temp-share
-    title: 临时开放知识切片——按过期失效
-    as_a: 管理者 / 智能体
-    i_want: 给外部协作者开一个只读、带过期时间的知识切片（feeds API + expiresAt）
-    so_that: 临时协作不需要全库授权，也不会留下永久入口
-    status: draft
-    roles: [r-operator, r-agent]
-    domains: []
-    links:
-      changes:
-        - memory-knowledge-admin-surface
-    acceptance:
-      - id: A1
-        given: POST /api/knowledge/feeds {slice, expiresAt}
-        when: 协作者凭 feed 读取
-        then: 仅见切片内页，超出即不可见
-      - id: A2
-        given: feed 已过期
-        when: 再次读取
-        then: 拒绝；CLI 暂无 feed 子命令（管理技能以 API 配方说明，不伪造命令）
-
-  - id: us-zk-admin-surface
-    title: 人和 agent 都能快速管理知库
-    as_a: 管理者或智能体
-    i_want: 一个技能教 agent 检索/审核/发布/临时开放，人在壹座 /knowledge 面板操作
-    so_that: 管理知识不靠读源码
-    status: draft
-    roles: [r-agent, r-operator]
-    domains: []
-    links:
-      changes:
-        - memory-knowledge-admin-surface
-    acceptance:
-      - id: A1
-        given: 装了 packs/knowledge 的 harness
-        when: agent 问「把某页对外发布」
-        then: 技能给出可执行调用（publish-public），不指向源码
-      - id: A2
-        given: 管理面任一环坏
-        when: 探针运行
-        then: 三态 rc 如实报，不记绿
-
-  - id: us-zk-freshness
-    title: 知识会过期——每条知识有复审周期，过期点名而不是静默腐烂
-    as_a: 团队
-    i_want: 每条知识页带复审周期与「最后核实时间」；过期页按清单被点名要求复核，复核才刷新
-    so_that: 知库里的答案永远有人对过，不是写完就烂在那里
-    status: draft
-    roles: [r-operator]
-    domains: []
-    links:
-      changes:
-        - knowledge-freshness-review
-      repos:
-        - fd-knowledge
-    acceptance:
-      - id: A1
-        given: 一条知识页超过复审周期未复核
-        when: 查询过期清单
-        then: 该页按过期天数排序出现；复核操作（确认仍有效/标记失效）把它移出清单并刷新时间戳
-      - id: A2
-        given: 一条被标记失效的知识页
-        when: 检索
-        then: 默认不返回；显式带 include-stale 才返回并标注已失效（与记忆的双时态口径一致）
-
-  - id: us-zk-memory-promotion
-    title: 记忆升知识——经过验证的可复用结论从私人记忆晋升为团队知识
-    as_a: 智能体
-    i_want: 一条记忆页被多次召回验证后，可一条命令提名为知识页候选，走审核后升入知库
-    so_that: 好结论从「一个人的记忆」变成「全组织的知识」，不用人工重写
-    status: draft
-    roles: [r-agent, r-operator]
-    domains: []
-    links:
-      changes:
-        - memory-knowledge-promotion
-      repos:
-        - fd-knowledge
-    acceptance:
-      - id: A1
-        given: 一条带来源的记忆页
-        when: 提名晋升
-        then: 生成知识页草稿（保留 sources 血统），进审核队列；未过审核前检索不可见
-      - id: A2
-        given: 同一条记忆页重复提名
-        when: 再次提名
-        then: 幂等——指向既有候选，不产生重复页
-
-  - id: us-zk-agent-draft-write
-    title: 舰队产物落知库——agent 以草稿+来源写入，走审核
-    as_a: 智能体（舰队成员）
-    i_want: 用 MCP 工具把本回合产物（日报/异常清单/合同初稿）写成知库草稿页，带来源标识与 status=draft
-    so_that: 产物落在原生文档库（可检索、可审核、可发布），不必依赖外部数据源凭据
-    status: draft
-    roles: [r-agent]
-    domains: []
-    links:
-      # 指针：实现落在本仓 server/library-mcp.js 的 create_knowledge_page（草稿+sourceRef+幂等）
-      # 与 test/knowledge-agent-draft-write.test.mjs；场景判据在
-      # scripts/test-zhiku-knowledge-stories.mjs 的 us-zk-agent-draft-write.A1/A2/A3。
-      changes:
-        - zhiku-agent-draft-write-evidence
-    acceptance:
-      - id: A1
-        given: 装了 knowledge MCP 写工具的 harness（工具名 create_knowledge_page）
-        when: "agent 写入一页 {title, body, sourceRef, status: draft}"
-        then: 返回页 id；GET /api/knowledge/pages 可见且 status=draft；未审核前检索默认不返回
-      - id: A2
-        given: 同一来源标识（sourceRef）的页已存在
-        when: 再次写入
-        then: 幂等——更新既有页或返回既有 id，不产生重复页
-      - id: A3
-        given: 写入请求缺 sourceRef
-        when: 调用
-        then: 拒绝并点名缺 source_ref（负例自证：缺来源的产物不许进知库）
-
+- id: us-zk-fleet-context
+  title: 团队成员回合带知库命中——知识页按岗可见
+  as_a: 智能体团队成员
+  i_want: 每回合的【记忆与知识】段有 ≤3 条与本岗相关的知识页命中（标题+id+摘录）
+  so_that: 不靠人肉粘贴规范，开局即握有平台沉淀
+  status: draft
+  roles:
+  - r-team
+  - r-agent
+  domains: []
+  links:
+    changes:
+    - knowledge-coverage-for-fleets
+  acceptance:
+  - id: A1
+    given: 平台进程内 fd-knowledge store 有 139 页
+    when: fleet 成员回合构建 fleetContext
+    then: 段含 ≤3 条 `【知库】<标题>（<id>）：<摘录≤120字>`
+  - id: A2
+    given: 舰队显式 knowledge.enabled=false
+    when: 同回合重建
+    then: 段内无【知库】行；检索抛错时腿缺席不失败回合
+- id: us-zk-review-publish
+  title: 知识写入先审核、对外发布两态
+  as_a: 管理者
+  i_want: 新页进入审核队列（accept/ignore），发布对外是显式动作（publish-public 打/撤）
+  so_that: 内部草稿不会意外外泄，对外知识有明确责任人
+  status: draft
+  roles:
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - zhiku-review-publish-evidence
+  acceptance:
+  - id: A1
+    given: 一页待审知识页
+    when: 管理者 accept
+    then: 页进入可用集合；ignore 的页不出现在检索
+  - id: A2
+    given: 一页内部知识页
+    when: 未 publish-public
+    then: 公网读面不可见；publish-public 后可见，撤销（DELETE）后回不可见
+- id: us-zk-temp-share
+  title: 临时开放知识切片——按过期失效
+  as_a: 管理者 / 智能体
+  i_want: 给外部协作者开一个只读、带过期时间的知识切片（feeds API + expiresAt）
+  so_that: 临时协作不需要全库授权，也不会留下永久入口
+  status: draft
+  roles:
+  - r-operator
+  - r-agent
+  domains: []
+  links:
+    changes:
+    - memory-knowledge-admin-surface
+  acceptance:
+  - id: A1
+    given: POST /api/knowledge/feeds {slice, expiresAt}
+    when: 协作者凭 feed 读取
+    then: 仅见切片内页，超出即不可见
+  - id: A2
+    given: feed 已过期
+    when: 再次读取
+    then: 拒绝；CLI 暂无 feed 子命令（管理技能以 API 配方说明，不伪造命令）
+- id: us-zk-admin-surface
+  title: 人和 agent 都能快速管理知库
+  as_a: 管理者或智能体
+  i_want: 一个技能教 agent 检索/审核/发布/临时开放，人在壹座 /knowledge 面板操作
+  so_that: 管理知识不靠读源码
+  status: draft
+  roles:
+  - r-agent
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - memory-knowledge-admin-surface
+  acceptance:
+  - id: A1
+    given: 装了 packs/knowledge 的 harness
+    when: agent 问「把某页对外发布」
+    then: 技能给出可执行调用（publish-public），不指向源码
+  - id: A2
+    given: 管理面任一环坏
+    when: 探针运行
+    then: 三态 rc 如实报，不记绿
+- id: us-zk-freshness
+  title: 知识会过期——每条知识有复审周期，过期点名而不是静默腐烂
+  as_a: 团队
+  i_want: 每条知识页带复审周期与「最后核实时间」；过期页按清单被点名要求复核，复核才刷新
+  so_that: 知库里的答案永远有人对过，不是写完就烂在那里
+  status: draft
+  roles:
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - knowledge-freshness-review
+    repos:
+    - fd-knowledge
+  acceptance:
+  - id: A1
+    given: 一条知识页超过复审周期未复核
+    when: 查询过期清单
+    then: 该页按过期天数排序出现；复核操作（确认仍有效/标记失效）把它移出清单并刷新时间戳
+  - id: A2
+    given: 一条被标记失效的知识页
+    when: 检索
+    then: 默认不返回；显式带 include-stale 才返回并标注已失效（与记忆的双时态口径一致）
+- id: us-zk-memory-promotion
+  title: 记忆升知识——经过验证的可复用结论从私人记忆晋升为团队知识
+  as_a: 智能体
+  i_want: 一条记忆页被多次召回验证后，可一条命令提名为知识页候选，走审核后升入知库
+  so_that: 好结论从「一个人的记忆」变成「全组织的知识」，不用人工重写
+  status: draft
+  roles:
+  - r-agent
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - memory-knowledge-promotion
+    repos:
+    - fd-knowledge
+  acceptance:
+  - id: A1
+    given: 一条带来源的记忆页
+    when: 提名晋升
+    then: 生成知识页草稿（保留 sources 血统），进审核队列；未过审核前检索不可见
+  - id: A2
+    given: 同一条记忆页重复提名
+    when: 再次提名
+    then: 幂等——指向既有候选，不产生重复页
+- id: us-zk-agent-draft-write
+  title: 舰队产物落知库——agent 以草稿+来源写入，走审核
+  as_a: 智能体（舰队成员）
+  i_want: 用 MCP 工具把本回合产物（日报/异常清单/合同初稿）写成知库草稿页，带来源标识与 status=draft
+  so_that: 产物落在原生文档库（可检索、可审核、可发布），不必依赖外部数据源凭据
+  status: draft
+  roles:
+  - r-agent
+  domains: []
+  links:
+    changes:
+    - zhiku-agent-draft-write-evidence
+  acceptance:
+  - id: A1
+    given: 装了 knowledge MCP 写工具的 harness（工具名 create_knowledge_page）
+    when: 'agent 写入一页 {title, body, sourceRef, status: draft}'
+    then: 返回页 id；GET /api/knowledge/pages 可见且 status=draft；未审核前检索默认不返回
+  - id: A2
+    given: 同一来源标识（sourceRef）的页已存在
+    when: 再次写入
+    then: 幂等——更新既有页或返回既有 id，不产生重复页
+  - id: A3
+    given: 写入请求缺 sourceRef
+    when: 调用
+    then: 拒绝并点名缺 source_ref（负例自证：缺来源的产物不许进知库）
+- id: us-zhiku-knowledge-orchestration-loop
+  title: zhiku-knowledge 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 zhiku-knowledge 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: zhiku-knowledge 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-zhiku-knowledge-orch-1
+    given: zhiku-knowledge 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-zhiku-knowledge-orch-2
+    given: zhiku-knowledge 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-zhiku-knowledge
+- id: us-zhiku-knowledge-acp-packet-parallel
+  title: zhiku-knowledge 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 zhiku-knowledge 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: zhiku-knowledge 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-zhiku-knowledge-pkt-1
+    given: zhiku-knowledge 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-zhiku-knowledge-pkt-2
+    given: zhiku-knowledge 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-zhiku-knowledge
+- id: us-zhiku-knowledge-evidence-self-iteration
+  title: zhiku-knowledge 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 zhiku-knowledge 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: zhiku-knowledge 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-zhiku-knowledge-iter-1
+    given: zhiku-knowledge 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-zhiku-knowledge-iter-2
+    given: zhiku-knowledge 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-zhiku-knowledge
 history:
-  - version: 6
-    date: '2026-12-29'
-    note: >-
-      补齐 us-zk-agent-draft-write 故事证据载体：新增 change zhiku-agent-draft-write-evidence，
-      蓝图故事登记 links.changes 并由 acceptance.yaml 以 command-succeeds 绑定
-      scripts/test-zhiku-knowledge-stories.mjs 三条场景判据（A1 create_knowledge_page 写入草稿+来源、
-      返回页 id 且 pages 可见 status=draft、未审核前检索不返回；A2 同 sourceRef 幂等返回既有 id
-      不产生重复页；A3 缺 sourceRef 拒绝并点名 source_ref 不落页）；实现
-      server/library-mcp.js create_knowledge_page 与单测 test/knowledge-agent-draft-write.test.mjs 3/3
-      复跑通过；不改故事正文与 draft 状态（不手改 verified）。
-  - version: 5
-    date: 2026-12-28
-    note: >-
-      us-zk-review-publish 挂 zhiku-review-publish-evidence：2 条场景判据（A1 待审页 accept 后
-      human-reviewed 进检索/可用 feed、ignore 凭 via='ignore' 台账进冷却且不在检索出现——修了宿主
-      db.js citation 端口把 ignore 压成 search 及 v148 CHECK 无 ignore（v160 重建表）的缺陷；
-      A2 内部页公网读面三态：未 publish-public 404、POST publish-public 后匿名可读且不泄漏
-      sources/audience、DELETE 后立即 404 且内部页保留；面板补对外公开/撤销对外显式确认入口）；
-      status 保持 draft（独立 fd-knowledge 包 node:sqlite 端口同缺陷需上游修，不手改 verified）。
-  - version: 4
-    date: '2026-12-21'
-    note: >-
-      跨仓关系补 links.repos：us-zk-freshness / us-zk-memory-promotion 挂 fd-knowledge 已归档的 knowledge-freshness-review 与 memory-knowledge-promotion，补全搜索空间。
-  - version: 3
-    date: 2026-12-19
-    note: >-
-      晨报舰队真机点火暴露的缺口：产物写不出去。舰队 manifest 只能声明
-      wire-build-mcp（数据表写面），而日报/异常/合同初稿是文档物种；且 wire 需
-      Logto 凭据（IdP 502 时不可用），知库写面是平台本地零外部依赖。补
-      us-zk-agent-draft-write：给 knowledge MCP 加 create_knowledge_page
-      （草稿+sourceRef+幂等），舰队改引知库而不是 wire。
-  - version: 2
-    date: 2026-12-17
-    note: >-
-      用户 goal「记忆和知识库长期解决方案」：补 us-zk-freshness（复审周期/过期点名）与
-      us-zk-memory-promotion（记忆经审核晋升为知识）。
-  - version: 1
-    date: 2026-12-15
-    note: >-
-      首版：知库能力面蓝图（此前无蓝图直接写了 knowledge-coverage-for-fleets
-      与 memory-knowledge-admin-surface 两条 change；用户 12-15 点问「补蓝图了吗」
-      后补课）。四故事分别承接舰队接线、审核发布、临时开放、管理面。
+- version: 8
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 zhiku-knowledge 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 7
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 zhiku-knowledge 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/zhiku-knowledge.yaml 配对）。
+- version: 6
+  date: '2026-12-29'
+  note: 补齐 us-zk-agent-draft-write 故事证据载体：新增 change zhiku-agent-draft-write-evidence， 蓝图故事登记 links.changes 并由 acceptance.yaml
+    以 command-succeeds 绑定 scripts/test-zhiku-knowledge-stories.mjs 三条场景判据（A1 create_knowledge_page 写入草稿+来源、 返回页 id 且 pages
+    可见 status=draft、未审核前检索不返回；A2 同 sourceRef 幂等返回既有 id 不产生重复页；A3 缺 sourceRef 拒绝并点名 source_ref 不落页）；实现 server/library-mcp.js
+    create_knowledge_page 与单测 test/knowledge-agent-draft-write.test.mjs 3/3 复跑通过；不改故事正文与 draft 状态（不手改 verified）。
+- version: 5
+  date: 2026-12-28
+  note: us-zk-review-publish 挂 zhiku-review-publish-evidence：2 条场景判据（A1 待审页 accept 后 human-reviewed 进检索/可用 feed、ignore 凭 via='ignore'
+    台账进冷却且不在检索出现——修了宿主 db.js citation 端口把 ignore 压成 search 及 v148 CHECK 无 ignore（v160 重建表）的缺陷； A2 内部页公网读面三态：未 publish-public
+    404、POST publish-public 后匿名可读且不泄漏 sources/audience、DELETE 后立即 404 且内部页保留；面板补对外公开/撤销对外显式确认入口）； status 保持 draft（独立 fd-knowledge
+    包 node:sqlite 端口同缺陷需上游修，不手改 verified）。
+- version: 4
+  date: '2026-12-21'
+  note: 跨仓关系补 links.repos：us-zk-freshness / us-zk-memory-promotion 挂 fd-knowledge 已归档的 knowledge-freshness-review 与 memory-knowledge-promotion，补全搜索空间。
+- version: 3
+  date: 2026-12-19
+  note: 晨报舰队真机点火暴露的缺口：产物写不出去。舰队 manifest 只能声明 wire-build-mcp（数据表写面），而日报/异常/合同初稿是文档物种；且 wire 需 Logto 凭据（IdP 502 时不可用），知库写面是平台本地零外部依赖。补
+    us-zk-agent-draft-write：给 knowledge MCP 加 create_knowledge_page （草稿+sourceRef+幂等），舰队改引知库而不是 wire。
+- version: 2
+  date: 2026-12-17
+  note: 用户 goal「记忆和知识库长期解决方案」：补 us-zk-freshness（复审周期/过期点名）与 us-zk-memory-promotion（记忆经审核晋升为知识）。
+- version: 1
+  date: 2026-12-15
+  note: 首版：知库能力面蓝图（此前无蓝图直接写了 knowledge-coverage-for-fleets 与 memory-knowledge-admin-surface 两条 change；用户 12-15 点问「补蓝图了吗」 后补课）。四故事分别承接舰队接线、审核发布、临时开放、管理面。

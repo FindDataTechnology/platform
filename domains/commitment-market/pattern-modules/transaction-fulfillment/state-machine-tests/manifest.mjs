@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/transaction-fulfillment@0.3.0 module=state-machine-tests
+// @generated-by: domain-pattern/transaction-fulfillment@0.4.0 module=state-machine-tests
 export default {
   "schema": "domain-pattern-module/v1",
   "domain": "commitment-market",
   "pattern": {
     "id": "transaction-fulfillment",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "module": "state-machine-tests",
   "kind": "generated",

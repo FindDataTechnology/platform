@@ -1,0 +1,301 @@
+schema: domain-pattern/v1
+id: analysis-workbench
+version: 0.4.0
+status: active
+changelog:
+- version: 0.4.0
+  date: '2026-12-31'
+  note: 组合 orchestration-solution@1.0.0 领域编排解决模式：新增长程编排模块与 4 道编排验收门，所有领域统一走 Tide+ACP 并行与场景级验证绑定闭环。
+- version: 0.3.0
+  date: '2026-12-31'
+  note: 增加 platform_bindings 平台能力绑定与 platform-bindings 验收门：要求复用平台 connector/凭据/RBAC/Ability runtime/artifact ledger 等公共能力，明确禁止重复实现。
+- version: 0.2.0
+  date: '2026-12-31'
+  note: 验收门补充声明式 check 规则（与 0.1.0 内置评估器等价），构造器按规则通用评估。
+- version: 0.1.0
+  date: 2026-12-31 00:00:00+00:00
+  note: 首版范式（领域范式体系 v1，5 套范式之一）。
+updated: '2026-12-31'
+name: 分析决策型
+summary: 数据进、可复核的结论出。以数据源与可复核的分析 Ability 为核心，前端是工作台（图表、报告、结论与依据）。
+applies_when:
+- 用户核心动作是分析、比较、评估、形成判断
+- 结论需要可复核：给出依据、口径、计算过程或校准证据
+- 需要持续跟踪对象或指标的变化
+blueprint_requires:
+- 分析对象与关键指标定义（口径、时间范围、单位）
+- 数据源与 schema 说明
+- 典型分析任务与期望产出（报告/图表/评级/建议）
+- 可复核要求：哪些结论必须能追到原始数据与计算
+modules:
+- id: data-sources
+  responsibility: 数据源接入、清洗与 schema 定义
+  kind: scaffold
+  artifacts:
+  - 数据源配置与 schema
+  - 口径与单位定义
+  uses:
+  - connector-ability
+  - credential-resolve
+- id: analysis-abilities
+  responsibility: 可复核的计算/分析 Ability（指标计算、对比、评分等）
+  kind: scaffold
+  artifacts:
+  - 分析 Ability 契约与实现
+  - 计算口径说明与样例输入输出
+  uses:
+  - ability-runtime
+  - ability-contract
+  - ability-manifest
+  - rbac-decision
+- id: workbench-ui
+  responsibility: 工作台页面：图表、报告、结论与依据展示
+  kind: scaffold
+  artifacts:
+  - 工作台页面与图表
+  - 报告/结论视图（结论与依据同屏）
+  uses:
+  - ability-i18n
+  - rbac-decision
+  - artifact-ledger
+- id: calibration
+  responsibility: 评审与校准证据（基准样例、回测/校准记录）
+  kind: generated
+  artifacts:
+  - 可复核样例集
+  - 校准与基准证据文件
+  uses:
+  - artifact-ledger
+- id: goal-contract
+  responsibility: 把领域 Outcome/ready 故事与长程目标契约对齐，产出可判定缺口
+  kind: scaffold
+  artifacts:
+  - 目标契约与蓝图故事对齐清单
+  - Goal Loop 缺口扫描回执
+  uses:
+  - goal-loop
+  - goal-gap-scan
+- id: packet-partition
+  responsibility: 按蓝图/领域/模块边界切成互不重叠的 18 槽并行工作包，声明拥有文件与验证分片
+  kind: generated
+  artifacts:
+  - 工作包所有权与分片清单
+  - 批次计划
+  uses:
+  - sprint-packetization
+  - orchestration-mode
+- id: acp-parallel-dispatch
+  responsibility: 按 change 体量选择 single/small-batch/goal-session 并在 ACP 并行执行
+  kind: generated
+  artifacts:
+  - 派发策略回执
+  - 批次 CI 与显式 release 证据
+  uses:
+  - acp-dispatch-policy
+  - sprint-packetization
+- id: verification-bindings
+  responsibility: 通过 verification/bindings 分片登记故事场景级测试绑定与证据回执
+  kind: generated
+  artifacts:
+  - 场景绑定分片
+  - 验证审计回执
+  uses:
+  - verification-bindings
+  - domain-pattern-engine
+- id: narrative-memory
+  responsibility: 把目标/决策/标准版本/证据同源投影到工作叙事与永忆，支撑跨会话跨 harness 接力
+  kind: scaffold
+  artifacts:
+  - 叙事摘要与上下文包
+  - 交接/记忆引用
+  uses:
+  - work-narrative
+  - goal-loop
+- id: self-iteration
+  responsibility: 以巡检→缺口入队→塑形→验收→归档的确定性闭环持续把 draft/ready 推进到 verified
+  kind: editable
+  artifacts:
+  - 巡检缺口清单
+  - 自迭代批次证据与复盘
+  uses:
+  - domain-pattern-engine
+  - goal-gap-scan
+  - verification-bindings
+frontend:
+  pages:
+  - 工作台（筛选/对象选择 + 图表 + 结论区）
+  - 报告/详情页（结论、依据、口径、更新时间）
+  principles:
+  - 每个数字与结论都能点开到依据（数据来源、口径、计算）
+  - 图表与表格可切换，图表不替代可核对的明细
+  - 分析结果标明时间范围与口径版本
+  i18n: 文案走平台多语言机制
+abilities:
+  domains:
+  - 数据接入与规范化
+  - 指标计算/分析（纯函数优先，可复跑）
+  - 报告生成与导出
+  contract_fields:
+  - 输入数据版本与口径版本
+  - 输出含结论、依据引用、可信度/局限说明
+  gates:
+  - 分析 Ability 有可复核样例且结果可复跑
+  - 基准/校准记录齐备
+  permissions:
+  - 分析任务按登录态与配额控制；敏感数据按权限过滤
+data_integration:
+- 数据源经平台数据/MCP/连接器接入
+- 分析结果与原始数据版本可关联追溯
+verification:
+- id: reproducible-sample
+  gate: 至少 2 个可复核样例从原始数据到结论全链路可复跑
+  check:
+    kind: ready-acceptance-min
+    min: 2
+- id: evidence-chain
+  gate: 结论可追到依据与口径
+  check:
+    kind: ready-acceptance-complete
+- id: calibration
+  gate: 基准/校准证据存在且与当前版本一致
+  check:
+    kind: keyword-ready
+    keywords:
+    - 校准
+    - 基准
+    - 回测
+    - backtest
+    - calibrat
+    match: any
+    passLabel: 校准/基准口径落在 ready 故事
+    gapLabel: 缺基准/校准证据
+- id: freshness
+  gate: 数据与计算结果的更新时间可查
+  check:
+    kind: freshness
+- id: platform-bindings
+  gate: 领域模块必须绑定并复用范式声明的平台公共能力，且绑定证据有效
+  check:
+    kind: platform-bindings
+    required:
+    - connector-ability
+    - credential-resolve
+    - ability-runtime
+    - ability-contract
+    - ability-manifest
+    - rbac-decision
+    - artifact-ledger
+    - ability-i18n
+    passLabel: 平台能力绑定证据齐备
+    gapLabel: 存在未绑定或绑定证据失效的平台能力
+- id: orchestration-mode-ready
+  gate: 长程编排模式快照可解析且绑定了 Tide/Acp/Verify 平台能力
+  check:
+    kind: orchestration-bindings
+    required:
+    - domain-pattern-engine
+    - orchestration-mode
+    - sprint-packetization
+    - acp-dispatch-policy
+    - verification-bindings
+    - work-narrative
+    - goal-gap-scan
+    passLabel: 编排能力绑定齐备
+    gapLabel: 存在未绑定的长程编排平台能力
+- id: orchestration-story-ready
+  gate: 领域蓝图有覆盖长程编排/自迭代/证据验收的 ready 故事
+  check:
+    kind: long-horizon-ready
+    keywords:
+    - 编排
+    - 长程
+    - 自迭代
+    - 并行
+    - 证据
+    - 验收
+    min: 3
+    passLabel: 长程编排故事落在 ready 验收面
+    gapLabel: 缺覆盖长程编排与自迭代的 ready 故事
+- id: verification-bindings
+  gate: 领域 ready 故事的场景已登记 verification/bindings 验证绑定
+  check:
+    kind: verification-bindings-coverage
+    min: 2
+    passLabel: 验证绑定覆盖 ready 故事场景
+    gapLabel: 缺场景级 verification/bindings 绑定
+- id: solution-iteration
+  gate: 领域 solution-design 实例与确定性巡检闭环健康
+  check:
+    kind: solution-instance-healthy
+    passLabel: solution-design 实例与巡检口径齐备
+    gapLabel: 缺 solution-design 实例或巡检口径
+patrol:
+- 数据源新鲜度与样例回归
+- 结论依据链完整性巡检
+migrations:
+- from: 0.3.0
+  to: 0.4.0
+  steps:
+  - 升级蓝图 pin 到 analysis-workbench@0.4.0
+  - 运行 apply --upgrade --scaffold --write 物化编排模块契约与骨架
+  - 为编排模块登记平台能力绑定证据与 verification/bindings 场景绑定
+  - 运行 node scripts/domain-orchestration.mjs verify --all 与 check:domain-patterns --strict 复核
+- from: 0.2.0
+  to: 0.3.0
+  steps:
+  - 为每个模块 implementation.json 增加 platform_bindings 能力绑定及证据路径
+  - 运行 apply --upgrade --scaffold --write 升级 pin 并重写 contract.mjs
+  - 运行 verify --domain <id> 与 check-domain-patterns --strict 复核 platform-bindings 门
+open_questions:
+- 多数据源融合时的口径冲突处理归属
+platform_bindings:
+  schema: platform-bindings/v1
+  required:
+  - capability: connector-ability
+    purpose: 数据源与外部系统统一接入，领域只提供 provider/映射
+  - capability: credential-resolve
+    purpose: 数据源与外部调用凭据按引用解析，禁止明文落库
+  - capability: ability-runtime
+    purpose: 分析 Ability 由平台统一运行时加载与执行
+  - capability: ability-contract
+    purpose: 分析 Ability 输入/输出契约按平台契约校验
+  - capability: ability-manifest
+    purpose: 分析 Ability 按平台 manifest 注册与发现
+  - capability: rbac-decision
+    purpose: 分析任务权限、敏感数据过滤走统一 RBAC 裁决点
+  - capability: artifact-ledger
+    purpose: 报告、图表与校准证据经统一产物账本记录与引用
+  - capability: ability-i18n
+    purpose: 工作台与 Ability 文案走平台多语言机制
+  - capability: domain-pattern-engine
+    purpose: 领域范式校验、pin 升级/迁移、模块契约物化与验收门评估统一走构造器，不另造第二套范式解释器
+  - capability: orchestration-mode
+    purpose: 长程任务按可版本化 Mode 契约编排，模式选择/校验/快照统一从注册表读取
+  - capability: sprint-packetization
+    purpose: 按蓝图/领域/模块边界切出互不重叠的工作包并在 18 槽并发池内调度
+  - capability: acp-dispatch-policy
+    purpose: 按 change 体量与现场信号选择 single/small-batch/goal-session 派发机制
+  - capability: verification-bindings
+    purpose: 故事场景到测试/证据的绑定与分片审计统一由验证清单内核仲裁
+  - capability: work-narrative
+    purpose: Goal Loop/change/work/fleet 同源投影成人类看板与智能体上下文包，长程任务跨会话不丢上下文
+  - capability: goal-gap-scan
+    purpose: 从蓝图故事、OpenSpec change 与巡检缺口确定性扫描出目标轮次候选
+  - capability: goal-loop
+    purpose: 长程目标轮次、决策与执行适配复用平台 Goal Loop 账本与状态机
+  conditional:
+  - capability: notification-router
+    when: 领域存在订阅、告警或持续跟踪通知时
+    purpose: 通知必须经平台 router 与渠道 provider 发送
+  - capability: usage-attribution
+    when: 领域存在配额、计费或调用计量时
+    purpose: 用量按平台 usage-attribution 归因
+  forbidden_reimplementations:
+  - 自建明文凭据存储或绕过 credential-resolve 直接读取密钥
+  - 自建通用通知通道/重试队列代替 notification-router
+  - 绕过 rbac-decision 自行判定权限
+  - 自建通用报告/证据账本代替 artifact-ledger
+orchestration_bindings:
+  schema: orchestration-binding/v1
+  pattern: orchestration-solution@1.0.0
+  mode: orchestration-solution

@@ -1,289 +1,325 @@
-# 产品蓝图：verification-scaffold（AI-native 验证脚手架 · 判定核 · ability 样板件 · 分发标注 · 领域扫描）
-
-# 定位：AI 是概率生成引擎，生成侧已经被 AI 化，瓶颈移到校验侧。本蓝图把「校验侧」做成可复用基础设施：
-# 一个确定性判定核（L0 三态 + 误差界 + 最弱环组合）、一套不含实现的 ability 契约（manifest + content，
-# 平台件 provider 化可换）、一个只需标注不需许可的分发面（platform / verified@L2 / unverified 三档标签
-# 签名可验，组合打 weakest）、一个四问领域扫描器（可执行校验器 / 覆盖范围 / 单次校验成本 / 目标能否降成
-# 可测指标）与一个零配置样板工程（点确认即在十分钟内跑起来的首案：长尾小家电轴流风扇）。
-#
-# 与相邻蓝图的边界：
-# - `ability-layer.yaml`：ability 对象契约、注册表、通道门禁、灰度与健康观测（本蓝图消费它的对象契约，
-#   不自建第二套注册表；v1 只产出本地可解析的 manifest，接入注册表留 v2）；
-# - `ability-training.yaml`：ability 执行观测之后的训练数据导出与训练闭环；
-# - `ability-decision-model.yaml`：ADM 选项打分模型；
-# - 本蓝图：判定核三态与误差界、ability manifest/provider 契约、标签签名与最弱环组合、领域四问扫描、
-#   零配置样板件。不是第二套 ability 注册表，不是第二个物理仿真引擎，也不做领域垂直解决方案。
-#
-# 不变量（本蓝图故事必须一起成立的硬约束）：
-# INV-1 先有 falsifier 再有 prover：任何 story 的验收都必须落在可执行的反例上，不接受「看起来对」；
-# INV-2 验证器误差必须小于被验证对象误差：判据自身的不确定度不得大于被测结论的不确定度；
-# INV-3 不确定必须显式：证据缺失/校验器不可用/超出覆盖范围一律 undetermined，never pass；
-# INV-4 接口固定、实现可换：memory / rbac / verifier(L0-L3) / ontology / paradigm-runner 全部 provider；
-# INV-5 ability 不含实现：manifest 只描述要求与契约，出现实现字段即具名拒绝；
-# INV-6 分发不受约束只受标注：任何件可发到 Market / GitHub / zip，标签必须签名可验；
-# INV-7 最弱环可见而非禁用：未验件可进入组合，但组合必须打 weakest 标记；
-# INV-8 我们不做覆盖：只提供脚手架与方法论，领域覆盖由用户用自然语言构建。
-
 schema: product-blueprint/v1
-version: 6
-updated: 2026-12-30
-
-vision: >-
-  AI 已经能生成结论，但没人能证明它对。把「校验」做成可复用的脚手架：领域内已有的校验基准
-  （物理引擎、行业标准、验收规范）被接入成判定核，能力以不含实现的 manifest 形式被描述与替换，
-  用户用自然语言就能在十分钟内把一个从未被覆盖的长尾领域变成「可校验、可评估、可迭代」的工作面。
-
-problem: >-
-  生成侧已经 AI 化，校验侧还停在人工评审：AI 给出的数值结论、参数建议、领域判断，没有确定性判据
-  可以折成通过/不通过，于是只能靠人凭经验点头。同时，物理仿真与行业基准只覆盖了少数高价值领域，
-  长尾（小家电、专用零部件、细分工艺）根本没有基准可用；而有基准的领域，基准又不被认为是 AI 可调用
-  的组件。现有做法要么把能力写死在某条产品线里（一句话都改不动），要么把校验做成许可制（只有平台
-  能发件），两种都无法覆盖「我们不懂的行业」。缺的是一个契约固定、实现可换、分发自由、并且
-  显式承认不确定性的验证脚手架。
-
+version: 7
+updated: '2026-12-31'
+vision: AI 已经能生成结论，但没人能证明它对。把「校验」做成可复用的脚手架：领域内已有的校验基准 （物理引擎、行业标准、验收规范）被接入成判定核，能力以不含实现的 manifest 形式被描述与替换， 用户用自然语言就能在十分钟内把一个从未被覆盖的长尾领域变成「可校验、可评估、可迭代」的工作面。
+problem: 生成侧已经 AI 化，校验侧还停在人工评审：AI 给出的数值结论、参数建议、领域判断，没有确定性判据 可以折成通过/不通过，于是只能靠人凭经验点头。同时，物理仿真与行业基准只覆盖了少数高价值领域， 长尾（小家电、专用零部件、细分工艺）根本没有基准可用；而有基准的领域，基准又不被认为是
+  AI 可调用 的组件。现有做法要么把能力写死在某条产品线里（一句话都改不动），要么把校验做成许可制（只有平台 能发件），两种都无法覆盖「我们不懂的行业」。缺的是一个契约固定、实现可换、分发自由、并且 显式承认不确定性的验证脚手架。
 outcomes:
-  - id: O1
-    text: 判定核是纯确定性内核：claim + 证据 + 误差界折成 pass / fail / undetermined 三态，证据缺失永不返回 pass；组合裁决取最弱环，组合误差界不小于各子件最大误差界
-  - id: O2
-    text: ability 是可描述不可实现的对象：manifest 覆盖 requires / grades / contract / ontology_ext / paradigm / provider_prefs 六槽，出现实现字段即具名拒绝；provider 绑定缺失时该槽降级并标记 binding_missing，不整体阻断
-  - id: O3
-    text: 平台件全部 provider 化：memory / rbac / verifier(L0-L3) / ontology / paradigm-runner 接口固定、实现可换，同一接口两份实现可互换且裁决结构一致；未实现的等级显式返回 undetermined 与 not_implemented，不 fail-open
-  - id: O4
-    text: 分发不受约束只受标注：任何件可发到 Market / GitHub / zip；platform / verified@L2 / unverified 三档标签可签可验，篡改即验签失败；未验件可进入组合但组合结果打 weakest 标记
-  - id: O5
-    text: 领域四问扫描器给出可判结论：是否有可执行校验器、覆盖到哪、单次校验成本、目标能否降成可测指标；目标不可测时输出 blocked 并要求用户签指标契约，不静默降级
-  - id: O6
-    text: 零配置样板可跑：一条命令生成首案（长尾轴流风扇）的 ability 样板工程并自检通过；样板自检对越界与缺证据分别给出 fail / undetermined，证明判据有区分力而不是自证
-
+- id: O1
+  text: 判定核是纯确定性内核：claim + 证据 + 误差界折成 pass / fail / undetermined 三态，证据缺失永不返回 pass；组合裁决取最弱环，组合误差界不小于各子件最大误差界
+- id: O2
+  text: ability 是可描述不可实现的对象：manifest 覆盖 requires / grades / contract / ontology_ext / paradigm / provider_prefs 六槽，出现实现字段即具名拒绝；provider
+    绑定缺失时该槽降级并标记 binding_missing，不整体阻断
+- id: O3
+  text: 平台件全部 provider 化：memory / rbac / verifier(L0-L3) / ontology / paradigm-runner 接口固定、实现可换，同一接口两份实现可互换且裁决结构一致；未实现的等级显式返回
+    undetermined 与 not_implemented，不 fail-open
+- id: O4
+  text: 分发不受约束只受标注：任何件可发到 Market / GitHub / zip；platform / verified@L2 / unverified 三档标签可签可验，篡改即验签失败；未验件可进入组合但组合结果打 weakest
+    标记
+- id: O5
+  text: 领域四问扫描器给出可判结论：是否有可执行校验器、覆盖到哪、单次校验成本、目标能否降成可测指标；目标不可测时输出 blocked 并要求用户签指标契约，不静默降级
+- id: O6
+  text: 零配置样板可跑：一条命令生成首案（长尾轴流风扇）的 ability 样板工程并自检通过；样板自检对越界与缺证据分别给出 fail / undetermined，证明判据有区分力而不是自证
 roles:
-  - id: R-owner
-    name: 领域负责人（我们或客户里懂行业的人）
-    wants: 把本行业已有的校验基准接进系统，并用一套固定接口把它变成可调用的 ability，而不重写一套产品
-  - id: R-builder
-    name: 自建用户（懂一点技术但不懂这套工具）
-    wants: 点确认就在十分钟内跑起一个样板，之后能改指标、换 provider、加自己的 ability 并分享给别人
-  - id: R-enduser
-    name: 领域从业者（工程师/研究员/设计师）
-    wants: 用自然语言描述目标就得到可校验的结论，并清楚知道这个结论到哪一档可信、哪里还不确定
-  - id: R-signer
-    name: 判据签字人（质量/合规/课题组负责人）
-    wants: 指标契约与容差由自己签字确认，签字记录可追溯，别人的 ability 能进来但不能冒充已验
-  - id: R-plat
-    name: 平台维护者
-    wants: 用索引、验签、依赖解析而不是许可审批来维护生态，并能持续替换内部实现而不破坏用户件
-
+- id: R-owner
+  name: 领域负责人（我们或客户里懂行业的人）
+  wants: 把本行业已有的校验基准接进系统，并用一套固定接口把它变成可调用的 ability，而不重写一套产品
+- id: R-builder
+  name: 自建用户（懂一点技术但不懂这套工具）
+  wants: 点确认就在十分钟内跑起一个样板，之后能改指标、换 provider、加自己的 ability 并分享给别人
+- id: R-enduser
+  name: 领域从业者（工程师/研究员/设计师）
+  wants: 用自然语言描述目标就得到可校验的结论，并清楚知道这个结论到哪一档可信、哪里还不确定
+- id: R-signer
+  name: 判据签字人（质量/合规/课题组负责人）
+  wants: 指标契约与容差由自己签字确认，签字记录可追溯，别人的 ability 能进来但不能冒充已验
+- id: R-plat
+  name: 平台维护者
+  wants: 用索引、验签、依赖解析而不是许可审批来维护生态，并能持续替换内部实现而不破坏用户件
 out_of_scope:
-  - 不做领域垂直解决方案：游戏 / 硬件 / 健康 / 科研是同一模式的四个样本，不各建一条产品线，也不承诺替用户覆盖领域
-  - 不自建物理引擎或行业基准：校验侧一律继承行业已有基准与标准，本产品只做接入与判定
-  - 不做 L2 / L3 校验器的自研实现：v1 只固定接口并让未实现等级显式返回 undetermined，实测引擎接入留后续批次
-  - v1 不接入 ability 注册表与线上解析：只产出本地可解析的 manifest 与样板，注册表接入由 `ability-layer` 蓝图承载
-  - 不做收费、托管与 marketplace 审核流程：Market 只做索引、验签、依赖解析，不做许可审批
-  - 不提供图形化工作台：v1 的用户可见面是 CLI 与生成的样板工程目录，面板留后续批次
-
+- 不做领域垂直解决方案：游戏 / 硬件 / 健康 / 科研是同一模式的四个样本，不各建一条产品线，也不承诺替用户覆盖领域
+- 不自建物理引擎或行业基准：校验侧一律继承行业已有基准与标准，本产品只做接入与判定
+- 不做 L2 / L3 校验器的自研实现：v1 只固定接口并让未实现等级显式返回 undetermined，实测引擎接入留后续批次
+- v1 不接入 ability 注册表与线上解析：只产出本地可解析的 manifest 与样板，注册表接入由 `ability-layer` 蓝图承载
+- 不做收费、托管与 marketplace 审核流程：Market 只做索引、验签、依赖解析，不做许可审批
+- 不提供图形化工作台：v1 的用户可见面是 CLI 与生成的样板工程目录，面板留后续批次
 uses:
-  domains: [facet]
-
+  domains:
+  - facet
 user_stories:
-  - id: us-vs-kernel-tri-state
-    as_a: R-owner
-    i_want: 用一套确定性判定核把 claim、证据与误差界折成 pass / fail / undetermined 三态，并在组合时取最弱环
-    so_that: 证据不足时任何 AI 结论都不会被当成通过，多件组合也不会因为零件可信就整体宣称可信
-    status: ready
-    roles: [R-owner, R-signer]
-    links:
-      changes: [verification-scaffold-kernel]
-    acceptance:
-      - id: acc-us-vs-kernel-tri-state-1
-        given: 一个 claim 声明了数值目标与允许误差界，但证据文件缺失或没有校验器可跑
-        when: 调用判定核 evaluate 对该 claim 求值
-        then: 结果是 undetermined 且绝不等于 pass，输出里带具名原因（missing_evidence / no_verifier），进程退出码为可判的非零
-      - id: acc-us-vs-kernel-tri-state-2
-        given: 两个子 claim 各自带误差界与裁决态，其中一个为 undetermined
-        when: 判定核把子 claim 组合成父 claim
-        then: 父裁决态等于最弱环（undetermined），父误差界不小于两个子件误差界的最大值，且组合结果记录被降级的子件 id
-
-  - id: us-vs-ability-manifest
-    as_a: R-builder
-    i_want: 用一份只描述要求与契约、不含实现的 manifest 声明我的 ability，并在某个 provider 绑不上时只降级不整体失败
-    so_that: 我能在不懂平台内部的情况下发布能力，平台也能持续换实现而不动我的件
-    status: ready
-    roles: [R-builder, R-plat]
-    links:
-      changes: [verification-scaffold-manifest]
-    acceptance:
-      - id: acc-us-vs-ability-manifest-1
-        given: 一份包含六个必填槽（requires / grades / contract / ontology_ext / paradigm / provider_prefs）的 manifest
-        when: 用 manifest 校验器检查它，再检查一份额外带 implementation 或 memory_config 字段的 manifest
-        then: 前者通过并输出六槽摘要；后者被具名拒绝，错误码为 MANIFEST_IMPLEMENTATION_FORBIDDEN，且不写出任何解析产物
-      - id: acc-us-vs-ability-manifest-2
-        given: 一个 manifest 声明了某个 provider 槽但运行环境没有绑定实现
-        when: 解析该 manifest 生成可执行计划
-        then: 该槽被降级（等级降为 L1 或态置 undetermined）并带 binding_missing 标记，其余槽照常解析，整体状态不是 blocked
-
-  - id: us-vs-provider-contract
-    as_a: R-plat
-    i_want: 让 memory / rbac / verifier(L0-L3) / ontology / paradigm-runner 五类平台件都通过固定接口接进来，并让未实现的等级显式返回 undetermined
-    so_that: 内部可以持续替换实现、用户也可以自带实现，而任何缺实现都不至于被误判成通过
-    status: ready
-    roles: [R-plat, R-builder]
-    links:
-      changes: [verification-scaffold-providers]
-    acceptance:
-      - id: acc-us-vs-provider-contract-1
-        given: 同一类 provider 接口的两份不同实现（例如两份 memory）
-        when: 分别注册并用同一组输入调用
-        then: 两次返回结构一致（同 schema 字段集），接口注册表可枚举实现 id，替换实现不需要改调用方代码
-      - id: acc-us-vs-provider-contract-2
-        given: 一个只实现了 L0 的环境，claim 要求 L2 实测校验
-        when: 通过 verifier provider 求值
-        then: 返回 undetermined 且 reason 为 not_implemented，绝不返回 pass；调用方拿到该态后可继续但结论标为未达 L2
-
-  - id: us-vs-label-signature
-    as_a: R-signer
-    i_want: 任何件无论来自平台、用户还是第三方都只能被标注（platform / verified@L2 / unverified），标签必须签名可验，未验件进入组合要打 weakest
-    so_that: 分享不受审批阻断，但谁签的字、验到哪一档永远可查，不会出现冒充已验的件
-    status: ready
-    roles: [R-signer, R-plat, R-builder]
-    links:
-      changes: [verification-scaffold-label]
-    acceptance:
-      - id: acc-us-vs-label-signature-1
-        given: 一个件带已签名的标签（含等级与误差界）与四件套（标签 / 误差界 / 依赖清单 / 契约原文）
-        when: 验签；然后篡改标签里的等级再验签
-        then: 原始标签验签通过；篡改后验签失败并具名 LABEL_SIGNATURE_INVALID，且失败不修改原文件、不静默降级为 unverified
-      - id: acc-us-vs-label-signature-2
-        given: 一个组合里有 platform 件与 unverified 件
-        when: 计算组合标签
-        then: 组合不被拒绝，但组合标签为 weakest 并列出导致降级的件 id 与等级，组合误差界取各件最大值
-
-  - id: us-vs-domain-scan
-    as_a: R-owner
-    i_want: 用一个四问扫描器判断一个领域能不能被改造成 AI-native：有没有可执行校验器、覆盖到哪、单次校验成本、目标能否降成可测指标
-    so_that: 我在投入之前就知道这个领域会不会死在半路，而不是做完才发现拿不到校验器或指标根本不可测
-    status: ready
-    roles: [R-owner, R-signer]
-    links:
-      changes: [verification-scaffold-scan]
-    acceptance:
-      - id: acc-us-vs-domain-scan-1
-        given: 一份领域描述（含校验来源等级：本地可跑 / 需委托 / 只有文献）
-        when: 运行领域扫描器
-        then: 输出四问结论与可得性等级（L1 / L2 / L3），并给出该领域可用的判定核入口与单次校验成本量级
-      - id: acc-us-vs-domain-scan-2
-        given: 一个领域的目标只能写成「更好用 / 更漂亮」这类不可测表述
-        when: 运行领域扫描器
-        then: 输出 blocked 并明确要求先签指标契约（列出待签字段），不静默降级成 draft，也不生成任何 ability 样板
-
-  - id: us-vs-sample-fan
-    as_a: R-builder
-    i_want: 一条命令生成首案样板（长尾轴流风扇）并当场自检通过，且自检能对越界与缺证据分别给出 fail 与 undetermined
-    so_that: 我十分钟内看到「可校验的工作面」长什么样，并相信这套判据不是自证
-    status: ready
-    roles: [R-builder, R-enduser]
-    links:
-      changes: [verification-scaffold-sample]
-    acceptance:
-      - id: acc-us-vs-sample-fan-1
-        given: 一个空目录与默认模板名
-        when: 运行 ability-init 生成样板并执行样板自检
-        then: 生成含 manifest、指标契约、样例数据与自检脚本的样板工程，自检输出 pass 并在单机无网络条件下完成
-      - id: acc-us-vs-sample-fan-2
-        given: 已生成的样板工程
-        when: 把样例数据改成越界值再自检；再删掉证据字段再自检
-        then: 越界得到 fail，缺证据得到 undetermined，两次都不是 pass，退出码与输出可判
-
-  - id: us-vs-sample-second-domain
-    as_a: R-builder
-    i_want: 用第二个领域（游戏逐 tick 回放）的模板一条命令起样板，换领域只换指标契约与证据形态
-    so_that: 我相信这套脚手架不是给首案定制的，判定语义在陌生行业里同样成立
-    status: ready
-    roles: [R-builder, R-owner]
-    links:
-      changes: [verification-scaffold-sample-game]
-    acceptance:
-      - id: acc-us-vs-sample-second-domain-1
-        given: 一个空目录与游戏领域模板名
-        when: 运行 ability-init 生成样板并就地自检
-        then: 生成含 manifest、指标契约、两份回放与自检脚本的样板，自检输出 pass，且 manifest 指向该领域指标而非首案指标
-      - id: acc-us-vs-sample-second-domain-2
-        given: 已生成的游戏样板
-        when: 把其中一份回放的第 7 tick 哈希改掉再自检；再把另一份的某个 tick 哈希清空再自检
-        then: 首个分歧得到 fail 并报出分歧 tick 下标，缺哈希得到 undetermined，两次都不是 pass
-
-  - id: us-vs-sample-real-engine
-    as_a: R-builder
-    i_want: 校验侧直接接线到行业既有校验工具（SPICE / Lean 4 内核），不自建引擎；引擎不在的机器上必须显式 env_gated 而不是 pass
-    so_that: 我知道这套脚手架在「行业已有基准」的方向上是接线而非重造，且绝不会把没验过的当成验过
-    status: ready
-    roles: [R-builder, R-owner, R-plat]
-    links:
-      changes: [verification-scaffold-sample-real-engine]
-    acceptance:
-      - id: acc-us-vs-sample-real-engine-1
-        given: 一台装了 ngspice 的机器与 RC 低通样板
-        when: 跑原算例；再把 R 改成 2k 重跑；再把引擎指到不存在的路径跑一次
-        then: 原算例 pass 且读数接近解析解（−1.4451 dB 对理论 −1.4443），改电路 fail（−4.1147 dB），无引擎 undetermined；读数必须来自本次仿真，不复用旧文件
-      - id: acc-us-vs-sample-real-engine-2
-        given: 一台装了 Lean 4 的机器与命题样板
-        when: 跑闭包干净的证明；跑用 sorry 蒙过的假命题；跑老实去证的假命题；再把引擎指到不存在的路径跑一次
-        then: 干净证明 pass 且公理闭包 3/3 ⊆ 核心白名单，sorry 假命题 fail(sorry_used) 尽管其 Lean 退出码为 0，内核拒绝 fail(kernel_rejected)，无引擎不产出 pass
-
-  - id: us-vs-sample-domain-health
-    as_a: R-builder
-    i_want: 健康方向接行业既有 CQL 基准（cql-execution 官方参考实现），并且引擎给不出判词时显式 undetermined 而不是折成 false
-    so_that: 我知道临床规则方向的校验不是自写 if/else，也不会把「不知道」伪装成「不符合」
-    status: ready
-    roles: [R-builder, R-owner]
-    links:
-      changes: [verification-scaffold-sample-health]
-    acceptance:
-      - id: acc-us-vs-sample-domain-health-1
-        given: 一台装了 cql-execution 的机器与三个被测队列
-        when: 跑干净队列、跑把 p2 生日改到区间内的错队列、跑缺出生日期的队列；再把引擎指到空目录跑一次
-        then: 干净队列 pass 3/3 与手算基准一致，错队列 fail 并指到 p2，缺出生日期 undetermined(evidence_incomplete) 且不折算成 false，引擎指空时 no_verifier 且不静默回退
-      - id: acc-us-vs-sample-domain-health-2
-        given: 一个空目录与健康领域模板名
-        when: 用 ability-init 起样板，再拿起的样板换一个队列复跑
-        then: 样板文件齐全、manifest 指向 cohort_match 而非首案指标，换队列不改 check.mjs 即可得到 undetermined
-
-  - id: us-vs-gate-receipt-identity
-    as_a: R-signer
-    i_want: 看到每条 change gate 判词是「哪台机器、真做了什么断言」，无引擎机器只能给出 env_gated，不能把故事顶成 verified
-    so_that: 我相信看板上每一个 verified 都来自真的跑过一次验收，而不是「命令退出了 0」
-    status: ready
-    roles: [R-signer, R-owner, R-plat]
-    links:
-      changes: [verification-gate-receipt-identity]
-    acceptance:
-      - id: acc-us-vs-gate-receipt-identity-1
-        given: 一台没有 ngspice / Lean 的机器与一条只带 --allow-env-gated 的验收命令
-        when: 用 tide-gate-record 跑这条验收；再看回执与看板判词
-        then: 回执判词是 env_gated（不是 pass），场景项不是 pass，CLI 非 0 退出，回执带 machine.id/host，证据保留打印 env_gated 的 stdout；台账映射为 env_gated_pending，故事保持 ready 并报 device_tail_unverified
-      - id: acc-us-vs-gate-receipt-identity-2
-        given: 三条 fixture 验收：打印 pass 断言的、只退出 0 的、退出 3 失败的（以及一条 pass+fail 混合的）
-        when: 逐条跑 tide-gate-record 并读回执
-        then: 有断言判 pass 且 markedCount=1；无标记的成功判 pass 但 markedCount=0（审计可见没断言）；失败判 fail 且非 0 退出；pass+fail 混合判 fail
-      - id: acc-us-vs-gate-receipt-identity-3
-        given: 本机（无引擎）产出的 gated 回执，与一台有能力机器产出的同 change pass 回执
-        when: 用 --import 把能力机回执并入库；再看同一 change 的回执条数与判词映射；再试导入一条无 machine 的回执
-        then: 两条回执并存，分别映射 env_gated_pending / pass；只有 gated 时故事报设备尾巴未验，有 pass 后不再报；无 machine 的回执被拒（退出 2，理由含 machine identity）且回执库不变
-
+- id: us-vs-kernel-tri-state
+  as_a: R-owner
+  i_want: 用一套确定性判定核把 claim、证据与误差界折成 pass / fail / undetermined 三态，并在组合时取最弱环
+  so_that: 证据不足时任何 AI 结论都不会被当成通过，多件组合也不会因为零件可信就整体宣称可信
+  status: ready
+  roles:
+  - R-owner
+  - R-signer
+  links:
+    changes:
+    - verification-scaffold-kernel
+  acceptance:
+  - id: acc-us-vs-kernel-tri-state-1
+    given: 一个 claim 声明了数值目标与允许误差界，但证据文件缺失或没有校验器可跑
+    when: 调用判定核 evaluate 对该 claim 求值
+    then: 结果是 undetermined 且绝不等于 pass，输出里带具名原因（missing_evidence / no_verifier），进程退出码为可判的非零
+  - id: acc-us-vs-kernel-tri-state-2
+    given: 两个子 claim 各自带误差界与裁决态，其中一个为 undetermined
+    when: 判定核把子 claim 组合成父 claim
+    then: 父裁决态等于最弱环（undetermined），父误差界不小于两个子件误差界的最大值，且组合结果记录被降级的子件 id
+- id: us-vs-ability-manifest
+  as_a: R-builder
+  i_want: 用一份只描述要求与契约、不含实现的 manifest 声明我的 ability，并在某个 provider 绑不上时只降级不整体失败
+  so_that: 我能在不懂平台内部的情况下发布能力，平台也能持续换实现而不动我的件
+  status: ready
+  roles:
+  - R-builder
+  - R-plat
+  links:
+    changes:
+    - verification-scaffold-manifest
+  acceptance:
+  - id: acc-us-vs-ability-manifest-1
+    given: 一份包含六个必填槽（requires / grades / contract / ontology_ext / paradigm / provider_prefs）的 manifest
+    when: 用 manifest 校验器检查它，再检查一份额外带 implementation 或 memory_config 字段的 manifest
+    then: 前者通过并输出六槽摘要；后者被具名拒绝，错误码为 MANIFEST_IMPLEMENTATION_FORBIDDEN，且不写出任何解析产物
+  - id: acc-us-vs-ability-manifest-2
+    given: 一个 manifest 声明了某个 provider 槽但运行环境没有绑定实现
+    when: 解析该 manifest 生成可执行计划
+    then: 该槽被降级（等级降为 L1 或态置 undetermined）并带 binding_missing 标记，其余槽照常解析，整体状态不是 blocked
+- id: us-vs-provider-contract
+  as_a: R-plat
+  i_want: 让 memory / rbac / verifier(L0-L3) / ontology / paradigm-runner 五类平台件都通过固定接口接进来，并让未实现的等级显式返回 undetermined
+  so_that: 内部可以持续替换实现、用户也可以自带实现，而任何缺实现都不至于被误判成通过
+  status: ready
+  roles:
+  - R-plat
+  - R-builder
+  links:
+    changes:
+    - verification-scaffold-providers
+  acceptance:
+  - id: acc-us-vs-provider-contract-1
+    given: 同一类 provider 接口的两份不同实现（例如两份 memory）
+    when: 分别注册并用同一组输入调用
+    then: 两次返回结构一致（同 schema 字段集），接口注册表可枚举实现 id，替换实现不需要改调用方代码
+  - id: acc-us-vs-provider-contract-2
+    given: 一个只实现了 L0 的环境，claim 要求 L2 实测校验
+    when: 通过 verifier provider 求值
+    then: 返回 undetermined 且 reason 为 not_implemented，绝不返回 pass；调用方拿到该态后可继续但结论标为未达 L2
+- id: us-vs-label-signature
+  as_a: R-signer
+  i_want: 任何件无论来自平台、用户还是第三方都只能被标注（platform / verified@L2 / unverified），标签必须签名可验，未验件进入组合要打 weakest
+  so_that: 分享不受审批阻断，但谁签的字、验到哪一档永远可查，不会出现冒充已验的件
+  status: ready
+  roles:
+  - R-signer
+  - R-plat
+  - R-builder
+  links:
+    changes:
+    - verification-scaffold-label
+  acceptance:
+  - id: acc-us-vs-label-signature-1
+    given: 一个件带已签名的标签（含等级与误差界）与四件套（标签 / 误差界 / 依赖清单 / 契约原文）
+    when: 验签；然后篡改标签里的等级再验签
+    then: 原始标签验签通过；篡改后验签失败并具名 LABEL_SIGNATURE_INVALID，且失败不修改原文件、不静默降级为 unverified
+  - id: acc-us-vs-label-signature-2
+    given: 一个组合里有 platform 件与 unverified 件
+    when: 计算组合标签
+    then: 组合不被拒绝，但组合标签为 weakest 并列出导致降级的件 id 与等级，组合误差界取各件最大值
+- id: us-vs-domain-scan
+  as_a: R-owner
+  i_want: 用一个四问扫描器判断一个领域能不能被改造成 AI-native：有没有可执行校验器、覆盖到哪、单次校验成本、目标能否降成可测指标
+  so_that: 我在投入之前就知道这个领域会不会死在半路，而不是做完才发现拿不到校验器或指标根本不可测
+  status: ready
+  roles:
+  - R-owner
+  - R-signer
+  links:
+    changes:
+    - verification-scaffold-scan
+  acceptance:
+  - id: acc-us-vs-domain-scan-1
+    given: 一份领域描述（含校验来源等级：本地可跑 / 需委托 / 只有文献）
+    when: 运行领域扫描器
+    then: 输出四问结论与可得性等级（L1 / L2 / L3），并给出该领域可用的判定核入口与单次校验成本量级
+  - id: acc-us-vs-domain-scan-2
+    given: 一个领域的目标只能写成「更好用 / 更漂亮」这类不可测表述
+    when: 运行领域扫描器
+    then: 输出 blocked 并明确要求先签指标契约（列出待签字段），不静默降级成 draft，也不生成任何 ability 样板
+- id: us-vs-sample-fan
+  as_a: R-builder
+  i_want: 一条命令生成首案样板（长尾轴流风扇）并当场自检通过，且自检能对越界与缺证据分别给出 fail 与 undetermined
+  so_that: 我十分钟内看到「可校验的工作面」长什么样，并相信这套判据不是自证
+  status: ready
+  roles:
+  - R-builder
+  - R-enduser
+  links:
+    changes:
+    - verification-scaffold-sample
+  acceptance:
+  - id: acc-us-vs-sample-fan-1
+    given: 一个空目录与默认模板名
+    when: 运行 ability-init 生成样板并执行样板自检
+    then: 生成含 manifest、指标契约、样例数据与自检脚本的样板工程，自检输出 pass 并在单机无网络条件下完成
+  - id: acc-us-vs-sample-fan-2
+    given: 已生成的样板工程
+    when: 把样例数据改成越界值再自检；再删掉证据字段再自检
+    then: 越界得到 fail，缺证据得到 undetermined，两次都不是 pass，退出码与输出可判
+- id: us-vs-sample-second-domain
+  as_a: R-builder
+  i_want: 用第二个领域（游戏逐 tick 回放）的模板一条命令起样板，换领域只换指标契约与证据形态
+  so_that: 我相信这套脚手架不是给首案定制的，判定语义在陌生行业里同样成立
+  status: ready
+  roles:
+  - R-builder
+  - R-owner
+  links:
+    changes:
+    - verification-scaffold-sample-game
+  acceptance:
+  - id: acc-us-vs-sample-second-domain-1
+    given: 一个空目录与游戏领域模板名
+    when: 运行 ability-init 生成样板并就地自检
+    then: 生成含 manifest、指标契约、两份回放与自检脚本的样板，自检输出 pass，且 manifest 指向该领域指标而非首案指标
+  - id: acc-us-vs-sample-second-domain-2
+    given: 已生成的游戏样板
+    when: 把其中一份回放的第 7 tick 哈希改掉再自检；再把另一份的某个 tick 哈希清空再自检
+    then: 首个分歧得到 fail 并报出分歧 tick 下标，缺哈希得到 undetermined，两次都不是 pass
+- id: us-vs-sample-real-engine
+  as_a: R-builder
+  i_want: 校验侧直接接线到行业既有校验工具（SPICE / Lean 4 内核），不自建引擎；引擎不在的机器上必须显式 env_gated 而不是 pass
+  so_that: 我知道这套脚手架在「行业已有基准」的方向上是接线而非重造，且绝不会把没验过的当成验过
+  status: ready
+  roles:
+  - R-builder
+  - R-owner
+  - R-plat
+  links:
+    changes:
+    - verification-scaffold-sample-real-engine
+  acceptance:
+  - id: acc-us-vs-sample-real-engine-1
+    given: 一台装了 ngspice 的机器与 RC 低通样板
+    when: 跑原算例；再把 R 改成 2k 重跑；再把引擎指到不存在的路径跑一次
+    then: 原算例 pass 且读数接近解析解（−1.4451 dB 对理论 −1.4443），改电路 fail（−4.1147 dB），无引擎 undetermined；读数必须来自本次仿真，不复用旧文件
+  - id: acc-us-vs-sample-real-engine-2
+    given: 一台装了 Lean 4 的机器与命题样板
+    when: 跑闭包干净的证明；跑用 sorry 蒙过的假命题；跑老实去证的假命题；再把引擎指到不存在的路径跑一次
+    then: 干净证明 pass 且公理闭包 3/3 ⊆ 核心白名单，sorry 假命题 fail(sorry_used) 尽管其 Lean 退出码为 0，内核拒绝 fail(kernel_rejected)，无引擎不产出 pass
+- id: us-vs-sample-domain-health
+  as_a: R-builder
+  i_want: 健康方向接行业既有 CQL 基准（cql-execution 官方参考实现），并且引擎给不出判词时显式 undetermined 而不是折成 false
+  so_that: 我知道临床规则方向的校验不是自写 if/else，也不会把「不知道」伪装成「不符合」
+  status: ready
+  roles:
+  - R-builder
+  - R-owner
+  links:
+    changes:
+    - verification-scaffold-sample-health
+  acceptance:
+  - id: acc-us-vs-sample-domain-health-1
+    given: 一台装了 cql-execution 的机器与三个被测队列
+    when: 跑干净队列、跑把 p2 生日改到区间内的错队列、跑缺出生日期的队列；再把引擎指到空目录跑一次
+    then: 干净队列 pass 3/3 与手算基准一致，错队列 fail 并指到 p2，缺出生日期 undetermined(evidence_incomplete) 且不折算成 false，引擎指空时 no_verifier 且不静默回退
+  - id: acc-us-vs-sample-domain-health-2
+    given: 一个空目录与健康领域模板名
+    when: 用 ability-init 起样板，再拿起的样板换一个队列复跑
+    then: 样板文件齐全、manifest 指向 cohort_match 而非首案指标，换队列不改 check.mjs 即可得到 undetermined
+- id: us-vs-gate-receipt-identity
+  as_a: R-signer
+  i_want: 看到每条 change gate 判词是「哪台机器、真做了什么断言」，无引擎机器只能给出 env_gated，不能把故事顶成 verified
+  so_that: 我相信看板上每一个 verified 都来自真的跑过一次验收，而不是「命令退出了 0」
+  status: ready
+  roles:
+  - R-signer
+  - R-owner
+  - R-plat
+  links:
+    changes:
+    - verification-gate-receipt-identity
+  acceptance:
+  - id: acc-us-vs-gate-receipt-identity-1
+    given: 一台没有 ngspice / Lean 的机器与一条只带 --allow-env-gated 的验收命令
+    when: 用 tide-gate-record 跑这条验收；再看回执与看板判词
+    then: 回执判词是 env_gated（不是 pass），场景项不是 pass，CLI 非 0 退出，回执带 machine.id/host，证据保留打印 env_gated 的 stdout；台账映射为 env_gated_pending，故事保持
+      ready 并报 device_tail_unverified
+  - id: acc-us-vs-gate-receipt-identity-2
+    given: 三条 fixture 验收：打印 pass 断言的、只退出 0 的、退出 3 失败的（以及一条 pass+fail 混合的）
+    when: 逐条跑 tide-gate-record 并读回执
+    then: 有断言判 pass 且 markedCount=1；无标记的成功判 pass 但 markedCount=0（审计可见没断言）；失败判 fail 且非 0 退出；pass+fail 混合判 fail
+  - id: acc-us-vs-gate-receipt-identity-3
+    given: 本机（无引擎）产出的 gated 回执，与一台有能力机器产出的同 change pass 回执
+    when: 用 --import 把能力机回执并入库；再看同一 change 的回执条数与判词映射；再试导入一条无 machine 的回执
+    then: 两条回执并存，分别映射 env_gated_pending / pass；只有 gated 时故事报设备尾巴未验，有 pass 后不再报；无 machine 的回执被拒（退出 2，理由含 machine identity）且回执库不变
+- id: us-verification-scaffold-acp-packet-parallel
+  title: verification-scaffold 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 verification-scaffold 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: verification-scaffold 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - R-owner
+  domains: []
+  acceptance:
+  - id: acc-verification-scaffold-pkt-1
+    given: verification-scaffold 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-verification-scaffold-pkt-2
+    given: verification-scaffold 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-verification-scaffold
+- id: us-verification-scaffold-evidence-self-iteration
+  title: verification-scaffold 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 verification-scaffold 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: verification-scaffold 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - R-owner
+  domains: []
+  acceptance:
+  - id: acc-verification-scaffold-iter-1
+    given: verification-scaffold 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-verification-scaffold-iter-2
+    given: verification-scaffold 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-verification-scaffold
 history:
-  - version: 6
-    date: 2026-12-30
-    note: 加第十条故事 us-vs-gate-receipt-identity：gate 回执从「退出码二元」改成「断言/环境受限/失败三态」，并带机器身份、按机器并存、支持 --import 跨机回填；起因是 env_gated 被记成 pass 把真引擎故事顶成 verified
-  - version: 5
-    date: 2026-12-30
-    note: 加第九条故事 us-vs-sample-domain-health：健康方向接 HL7 CQL 官方参考实现（cql-execution），并把「引擎给不出判词必须 undetermined、不得折成 false」钉成硬语义；四方向样板至此齐备（game / hardware / research / health）
-  - version: 4
-    date: 2026-12-30
-    note: 加第八条故事 us-vs-sample-real-engine：校验侧接真引擎（ngspice 47 / Lean 4.37.1），用「引擎不在时必须 env_gated」把「没验过≠验过」钉成硬语义；科研方向取公理闭包而非退出码，因为 sorry 会让假命题编过
-  - version: 3
-    date: 2026-12-30
-    note: 加第七条故事 us-vs-sample-second-domain（游戏逐 tick 回放样板），用第二领域证明换领域不改结构；附四个领域四问 spec
-  - version: 2
-    date: 2026-12-30
-    note: 六条故事各挂一个独立 change（kernel / manifest / providers / label / scan / sample），使六条故事在 Tide 里可并行派卡；跨 change 契约抽到 docs/verification/contracts.md 固定
-  - version: 1
-    date: 2026-12-30
-    note: 首版：把「AI-native 验证脚手架」收敛为判定核 / manifest / provider / 标签签名 / 领域扫描 / 零配置样板六条故事，四条样本方向（游戏/硬件/健康/科研）只作为同一模式的样本，不拆产品线
+- version: 7
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 verification-scaffold 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 6
+  date: 2026-12-30
+  note: 加第十条故事 us-vs-gate-receipt-identity：gate 回执从「退出码二元」改成「断言/环境受限/失败三态」，并带机器身份、按机器并存、支持 --import 跨机回填；起因是 env_gated 被记成
+    pass 把真引擎故事顶成 verified
+- version: 5
+  date: 2026-12-30
+  note: 加第九条故事 us-vs-sample-domain-health：健康方向接 HL7 CQL 官方参考实现（cql-execution），并把「引擎给不出判词必须 undetermined、不得折成 false」钉成硬语义；四方向样板至此齐备（game
+    / hardware / research / health）
+- version: 4
+  date: 2026-12-30
+  note: 加第八条故事 us-vs-sample-real-engine：校验侧接真引擎（ngspice 47 / Lean 4.37.1），用「引擎不在时必须 env_gated」把「没验过≠验过」钉成硬语义；科研方向取公理闭包而非退出码，因为
+    sorry 会让假命题编过
+- version: 3
+  date: 2026-12-30
+  note: 加第七条故事 us-vs-sample-second-domain（游戏逐 tick 回放样板），用第二领域证明换领域不改结构；附四个领域四问 spec
+- version: 2
+  date: 2026-12-30
+  note: 六条故事各挂一个独立 change（kernel / manifest / providers / label / scan / sample），使六条故事在 Tide 里可并行派卡；跨 change 契约抽到 docs/verification/contracts.md
+    固定
+- version: 1
+  date: 2026-12-30
+  note: 首版：把「AI-native 验证脚手架」收敛为判定核 / manifest / provider / 标签签名 / 领域扫描 / 零配置样板六条故事，四条样本方向（游戏/硬件/健康/科研）只作为同一模式的样本，不拆产品线
