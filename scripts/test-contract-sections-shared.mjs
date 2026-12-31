@@ -42,17 +42,28 @@ test("AcceptanceSection / MonitoringSection 的定义只出现在 ContractSectio
   assert.deepEqual(definers, [OWNER], `实现必须只有一处，实际出现在：${definers.join(", ")}`);
 });
 
+// 合并后的 web/src 是符号链接布局：同一目录可用相对导入 `./ContractSections`，
+// 历史写法是别名 `@/components/packs/ContractSections`——两种都必须接受。
+const CONTRACT_SECTIONS_SPECIFIER = String.raw`(?:\.\/ContractSections|@\/components\/packs\/ContractSections)`;
+const contractSectionsImport = (name) =>
+  new RegExp(String.raw`import\s*\{[^}]*${name}[^}]*\}\s*from\s*"${CONTRACT_SECTIONS_SPECIFIER}"`);
+
 test("详情页从共用模块取，而不是自己实现", () => {
   const spec = readFileSync(join(SRC, "components", "packs", "AgentSpecSheet.tsx"), "utf8");
   assert.match(
     spec,
-    /import\s*\{[^}]*AcceptanceSection[^}]*\}\s*from\s*"@\/components\/packs\/ContractSections"/,
+    contractSectionsImport("AcceptanceSection"),
     "AgentSpecSheet 必须从 ContractSections import AcceptanceSection",
   );
   assert.match(
     spec,
-    /import\s*\{[^}]*MonitoringSection[^}]*\}\s*from\s*"@\/components\/packs\/ContractSections"/,
+    contractSectionsImport("MonitoringSection"),
     "AgentSpecSheet 必须从 ContractSections import MonitoringSection",
+  );
+  assert.doesNotMatch(
+    spec,
+    /^(export\s+)?function\s+(?:AcceptanceSection|MonitoringSection)\s*\(/m,
+    "AcceptanceSection / MonitoringSection 的定义不得搬回 AgentSpecSheet",
   );
 });
 

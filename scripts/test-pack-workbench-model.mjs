@@ -195,35 +195,24 @@ test("selection hashes round-trip for home / pack board / overview / platform", 
 
 test("resolveSelection degrades unknown targets instead of blanking", () => {
   const model = buildWorkbenchModel(DASHBOARDS, MYPACKS);
-  assert.deepEqual(resolveSelection(null, model), {
-    kind: "pack",
-    packId: "p2A",
-    view: { boardId: "ops-overview" },
-  });
+  // No explicit selection lands on the dashboard overview (home), not on a possibly-uninstalled pack board.
+  assert.deepEqual(resolveSelection(null, model), { kind: "home" });
   assert.deepEqual(resolveSelection({ kind: "pack", packId: "p2A", view: { boardId: "missing" } }, model), {
     kind: "pack",
     packId: "p2A",
     view: { boardId: "ops-overview" },
   });
-  assert.deepEqual(resolveSelection({ kind: "pack", packId: "gone", view: null }, model), {
-    kind: "pack",
-    packId: "p2A",
-    view: { boardId: "ops-overview" },
-  });
+  assert.deepEqual(resolveSelection({ kind: "pack", packId: "gone", view: null }, model), { kind: "home" });
   assert.deepEqual(resolveSelection({ kind: "pack", packId: "p2A", view: "overview" }, model), {
     kind: "pack",
     packId: "p2A",
     view: "overview",
   });
-  assert.deepEqual(resolveSelection({ kind: "platform", key: "missing" }, model), {
-    kind: "pack",
-    packId: "p2A",
-    view: { boardId: "ops-overview" },
-  });
+  assert.deepEqual(resolveSelection({ kind: "platform", key: "missing" }, model), { kind: "home" });
   assert.deepEqual(resolveSelection({ kind: "home" }, model), { kind: "home" });
 
   const noPacks = buildWorkbenchModel({ dashboards: DASHBOARDS.dashboards.filter((b) => b.source !== "pack") }, null);
-  assert.deepEqual(resolveSelection(null, noPacks), { kind: "platform", key: "builtin:observability" });
+  assert.deepEqual(resolveSelection(null, noPacks), { kind: "home" });
   assert.deepEqual(resolveSelection(null, { packs: [], platform: [], sources: [], sampledAt: null, packWarning: null }), {
     kind: "home",
   });

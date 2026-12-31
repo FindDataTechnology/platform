@@ -77,7 +77,20 @@ process.exit(0);
 
   // The gated receipt must not verify the story.
   const verdict = storyVerdict(
-    { id: STORY, status: "ready", links: { changes: ["fixture-gated"] }, acceptance: [{ id: "s1", given: "g", when: "w", then: "t" }] },
+    {
+      id: STORY,
+      status: "ready",
+      links: { changes: ["fixture-gated"] },
+      acceptance: [
+        {
+          id: "s1",
+          given: "g",
+          when: "w",
+          // biome-ignore lint/suspicious/noThenProperty: Given/When/Then scenario schema uses key "then"
+          then: "t",
+        },
+      ],
+    },
     { changes: [{ changeId: "fixture-gated", gateVerdict: gateVerdictFromReceipt(row) }] },
   );
   check(verdict.verdict === "ready", `env_gated 故事必须保持 ready，实际 ${verdict.verdict}`);
@@ -172,7 +185,20 @@ process.exit(0);
   check(mapped.includes("env_gated_pending") && mapped.includes("pass"), `台账面分别映射为 env_gated_pending / pass，实际 ${mapped.join(",")}`);
 
   // Once the pass receipt exists, the story may upgrade; the gated one alone may not.
-  const story = { id: STORY, status: "ready", links: { changes: ["fixture-cross"] }, acceptance: [{ id: "s3", given: "g", when: "w", then: "t" }] };
+  const story = {
+    id: STORY,
+    status: "ready",
+    links: { changes: ["fixture-cross"] },
+    acceptance: [
+      {
+        id: "s3",
+        given: "g",
+        when: "w",
+        // biome-ignore lint/suspicious/noThenProperty: Given/When/Then scenario schema uses key "then"
+        then: "t",
+      },
+    ],
+  };
   const gatedOnly = storyVerdict(story, { changes: [{ changeId: "fixture-cross", gateVerdict: "env_gated_pending" }] });
   const withPass = storyVerdict(story, { changes: [{ changeId: "fixture-cross", gateVerdict: "pass" }] });
   check(gatedOnly.reasons.some((r) => r.code === "device_tail_unverified"), "只有 gated 时仍报设备尾巴未验");
