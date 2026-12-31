@@ -656,10 +656,29 @@ win-admin 25056 / win-xinru2-acp 7076 / win-xinru3 7284）：
 - 探针 goal 取证完 `goal pause`（`operator_paused`，note 写明原因），避免额度恢复那天它自动往中央仓加探针文件；
   隔离行保留——这正是「这台机器在额度恢复前不进池」的生产状态。
 
+## 第十八轮：主机停用时不再空转（bundle `2e0f5fc56e12aab4`）
+
+第十六轮把「额度停摆」变成**节点停用**（`goal_node_quarantines`），`goalRoundNode` 也会在池内全停时按最早恢复挑一台——但挑出来之后 `driveGoal` 照样 `start_round` + `declare_work`，卡被停用中的节点（在线、`work up` 活着）领走并再起一次 ACP 会话；定点 goal（`execution.node=win-xinru3`）新建轮次同样立刻在停用机上发卡。停用表只影响「选哪台」，没影响「要不要现在发」。
+
+改动（`lib/goal-loop-work-adapter.js`）：
+1. `loadQuarantinedNodes` 改为基于 `loadQuarantineDetails(store, nowMs)`（返回 `{until, reason}` 两张 Map），驱动过程手里同时有到期时刻与停用原因。
+2. **闸门 A（池全停不启新轮）**：`!open` 且配置了 `nodes` 池时先算健康机；为空则记 `waiting_all_hosts_parked`（`deferred:true`、`nodes:[{node, quarantinedUntil, reason}]`、`nextNode` = 最早恢复的那台、`retryAt`/`retryAfterMs`、`note`）并 `break`——不 `start_round`、不 `declare_work`、不开会话。
+3. **闸门 B（轮次所属机停用不发卡）**：`local_converging` 段开头，`roundHost && quarantinedNodes.has(roundHost) && !ignoreHarnessWait` 时把该轮记进 `waitedRounds`、记 `waiting_node_parked`（`roundId`/`roundNumber`/`node`/`quarantinedUntil`/`retryAt`/`retryAfterMs`/`quarantineReason`/`deferred:true`）并 `continue`——轮可以开，卡不发。
+4. `--force`（`ignoreHarnessWait`）是唯一越过入口：显式操作者覆盖才发卡。
+5. `lib/fleet-controller.js` 的 waiting 归类列表加入 `waiting_node_parked`、`waiting_all_hosts_parked`（顺手去掉重复的 `waiting_harness`），控制器 tick 的 `waiting` 计数与 `events[].action` 直读这两个名。
+
+测试（`test/facet-goal-loop-drive-pg.test.mjs`，真实 PG）：新增两例——「池内两台全停 → `waiting_all_hosts_parked`（`nextNode`=10 分钟恢复那台而非 6 天那台、`retryAt` 匹配）、`rounds` 为空、无卡；11 分钟后 `node-p2` 恢复则 r1 落 `node-p2` 并发卡」；「定点到停用机 → `start_round` 后只记 `waiting_node_parked`（`node`/`retryAt`/`quarantineReason` 齐）、无 `declare_work`、`work get` 为 null；`clearNodeQuarantine` 后同一轮发卡；`ignoreHarnessWait:true` 直接越过」。顺带删掉该文件头部早先脚本编辑残留的孤儿块（15 行、含未闭合的 `createSessionHarnessExecutor` 片段，`b7faf19e9a` 带入；此前被 `node --test` 容忍成无害顶层代码）。10 套串行 **107/107**（原 105 + 2）。
+
+live 取证（bundle `2e0f5fc56e12aab4`，4737.8 KiB；整包 `dist-2e0f5fc56e12aab4.tgz` 铺三台节点——win-admin `TASK=Running SHA=2e0f5fc56e12aab4 WORKER_MTIME=10:57:10 PROC=28488`、win-xinru2-acp `PROC=2280`、win-xinru3 `PROC=6556`；控制器 `launchctl kickstart -k` 重启后 leader `Bruces-Mac-75.local-8582`，cycle 2 于 02:58:39Z 正常）：
+- **场景 A（池内全停不启新轮）**：03:00:00Z `goal quarantine --node win-admin --seconds 240`（`quarantinedUntil=03:03:59.364Z`，`failures=3`）后声明 `fleet-park-all-v1`（`execution.nodes=["win-xinru3","win-admin"]`、`maxParallel:1`，候选 `src/park-gate-probe.mjs`+测试，`localCommand=ciCommand="node --test"`）。控制器 cycle 8 / 9 / 10 / 13（03:00:14Z–03:01:51Z）连续四个 tick 记的 action 全是 `waiting_all_hosts_parked`（`totals.waiting` 1→2→3），`goal status` `rounds: []`、`totalRounds:0`，`work list` 无 `goal-fleet-park-all-v1-*` 卡；`goal_node_quarantines` 两行（`win-xinru3` → 2027-01-06T15:43Z，`win-admin` → 03:03:59Z）。
+- **停用到期自动恢复**：停用过期后首个真正驱动的 pass（轮次 `fleet-park-all-v1:r1` `created_at=03:04:50.704Z`）在 `win-admin` 起轮、发卡 `goal-fleet-park-all-v1-r1-a1-c0`、win-admin 领卡跑完 `state=committed runs=1`（交付 `52f1ee3`：`src/park-gate-probe.mjs` 59 行 + `test/park-gate-probe.test.mjs` 159 行）→ 中央合并 `6493a88`；goal `completed`（`candidates_exhausted`）、r1 `verified`；中央仓 `node --test` **143/143**。闸门没把 goal 卡死，也没在停用期发卡。
+- **场景 B（定点停用机不发卡）**：声明 `fleet-park-pin-v1`（`execution.node="win-xinru3"`，候选 `src/park-pin-probe.mjs`）。控制器 cycle 12 起每个 tick 记 `waiting_node_parked`（`roundId:"fleet-park-pin-v1:r1"`）；`goal_rounds` 该行 `status=local_converging`、`execution.node="win-xinru3"`、无 `workTaskId`、`events:[]`，`work list` 无 `goal-fleet-park-pin-v1-*` 卡——轮开了但没发卡、没拨号。取证完 `goal pause --goal fleet-park-pin-v1`（`operator_paused`，note 写明），避免 2027-01-06 额度恢复那天它自动往中央仓提交探针文件；`win-xinru3` 的隔离行保留为生产状态。
+- 观察：`goal status` 里的 `nextAction` 是不看停用表的纯 tick 结论（仍写 `start_round`），实际把关在 `driveGoal`（控制器走的路径）；要看停用期真实决策看控制器 tick 的 `events[].action` 或 `goal drive` 输出。
+
 ## 边界
 
 - 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22；修三个 round 层缺陷后精确占位复现到 `e634e50`，27/27；三台铺 `5dfe7634` 后冒烟到 `a371fa6`，30/30；三机并行 `v6/v9` 到 `05f3dee`，44/44；铺 `57f617ce` 后冒烟到 `702d68a`，46/46）。
-  三台 Windows 节点与**控制器**现同版 `205e526cebbc21c4`（含缺陷四~八、`execution.nodes` 多机节点池、轮次记录 `execution.node` 与 `goal status` 的 `rounds[]`、`execution.maxParallel` 同 goal 多轮并行、`node_failover` 坏机转移与在途轮活过预算、`goal_node_quarantines` 节点隔离与 `facet goal quarantine`、同 scope 候选并行串行化、`archived` 终态与 `facet goal archive` 退役、外部 tick 模式下额度重排落 `harness_blocked`、额度停摆按节点停用、`harness_blocked` 未到期不再重发卡），节点旧件备份为 `dist/facet.js.prev`（上一版缓存仍在 `C:/facet/cache/`）；
+  三台 Windows 节点与**控制器**现同版 `2e0f5fc56e12aab4`（含第十七轮账本连接自愈/节点退役/整包铺包与第十八轮停用闸门 `waiting_all_hosts_parked`/`waiting_node_parked`；更早的 `205e526cebbc21c4` 含缺陷四~八、`execution.nodes` 多机节点池、轮次记录 `execution.node` 与 `goal status` 的 `rounds[]`、`execution.maxParallel` 同 goal 多轮并行、`node_failover` 坏机转移与在途轮活过预算、`goal_node_quarantines` 节点隔离与 `facet goal quarantine`、同 scope 候选并行串行化、`archived` 终态与 `facet goal archive` 退役、外部 tick 模式下额度重排落 `harness_blocked`、额度停摆按节点停用、`harness_blocked` 未到期不再重发卡），节点旧件备份为 `dist/facet.js.prev`（上一版缓存仍在 `C:/facet/cache/`）；
   但要注意：轮次卡的形状（缺陷四、五）与重试策略（缺陷七）由**控制器**里的 `facet goal drive` 决定，节点侧只负责领卡执行，所以改这些只需重建控制器 bundle（节点下次铺包时对齐即可）。
 - 环境坑：`paas-tide-pump-wt` 会被外部同步循环周期性 `git reset --hard refs/remotes/gitee/main`（实测 15 分钟一次），未提交改动会被冲掉（本轮中途就把 adapter/test 回退过一次，表现为 8 个配额用例莫名全红）。
   所以改动一律先在 `paas-receipt-wt` 提交并推 gitee/main，再在 pump-wt `git fetch gitee && git reset --hard gitee/main` 后建包/测试。
