@@ -1,6 +1,6 @@
 # facet-guide（谦面使用指南）
 
-随包分发的五个技能（四个动词技能 + facet-core），教任何 harness 里的 AI 用 facet：装包、连 MCP、跑本地会话、选 harness，以及不开看板直接用 Facet Core。
+随包分发的六个技能（五个动词技能 + facet-core），教任何 harness 里的 AI 用 facet：装包、连 MCP、跑本地会话、选 harness、跨机对外入口（facet expose），以及不开看板直接用 Facet Core。
 
 ## 源在哪
 
@@ -10,6 +10,7 @@ packs/facet-guide/
 └── skills/
     ├── facet-install/SKILL.md
     ├── facet-connect/SKILL.md
+    ├── facet-expose/SKILL.md
     ├── facet-chat/SKILL.md
     ├── facet-harness/SKILL.md
     └── facet-core/SKILL.md
@@ -29,7 +30,7 @@ packs/facet-guide/
 | `zcode` | `~/.zcode/skills/` |
 | `gemini-cli` / `qwen` / `opencode` / `qoder` / `pi` / `openclaw` / `hermes` / `trae` / `workbuddy` | 各自的 `<dotdir>/skills/` |
 
-本机实例：`~/.claude/skills/{facet-install,facet-connect,facet-chat,facet-harness,facet-core}/SKILL.md`（`~/.claude/skills` 下多为指向 `~/.agents/skills` 的链接；豆包等扫描 `~/.agents/skills`）。
+本机实例：`~/.claude/skills/{facet-install,facet-connect,facet-expose,facet-chat,facet-harness,facet-core}/SKILL.md`（`~/.claude/skills` 下多为指向 `~/.agents/skills` 的链接；豆包等扫描 `~/.agents/skills`）。
 项目级安装（`--project <dir>`）落在 `<dir>/<dotdir>/skills/`，不动用户级目录。
 
 ## 改完怎么同步
@@ -58,7 +59,7 @@ packs/facet-guide/skills/*/SKILL.md        源（唯一正本，本文件所在�
 
 ```bash
 prev=$(mktemp -d)
-for s in facet-install facet-connect facet-chat facet-harness; do
+for s in facet-install facet-connect facet-expose facet-chat facet-harness facet-core; do
   mkdir -p "$prev/$s"
   cp "packs/facet-guide/skills/$s/SKILL.md" "$prev/$s/SKILL.md"
   diff -q "packs/facet-guide/skills/$s/SKILL.md" "$prev/$s/SKILL.md" && echo "$s ok"
@@ -69,7 +70,7 @@ done
 
 ## 版本约定
 
-- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.6.1）。`version` 是装机方判断「要不要重装」的唯一信号；改了正文不 bump，等于分发面撒谎。
+- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.7.0）。`version` 是装机方判断「要不要重装」的唯一信号；改了正文不 bump，等于分发面撒谎。
 - **新增技能 ⇒ 同时改两处**：新建 `skills/<name>/SKILL.md`，并把 `<name>` 加进 `manifest.skills[]`。install 只装清单里列出的技能，漏登记 = 装了也看不见。
 - 技能 frontmatter 的 `metadata.version` 跟包版本对齐，便于单文件排查。
 
