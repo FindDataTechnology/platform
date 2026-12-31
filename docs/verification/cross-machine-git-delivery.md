@@ -563,12 +563,41 @@ round 1 被置 `cancelled (pauseReason=resumed)`、goal 回 `active`；15 秒后
   - 测试：drive PG 新增 1 例（active 拒绝归档 → pause → archive 写 `decision.fromStatus=paused` → 视图仍有
     1 个 paused round 且 `tickGoal` 返回 `idle` → 二次 archive 幂等 → `resume` 报 `GOAL_NOT_PAUSED` →
     默认 list 不含、`includeArchived` 含）；6 套 **70/70**（drive-pg 25/25）。
-- 上线：bundle `65d799c5416a5213`（4610.6 KiB）。
+- 顺带修掉一个真缺陷（外部 tick 模式下额度重排把轮次卡死）：控制器是「外部 tick」驱动——轮次卡由节点自己的
+  `work up` 领卡执行，控制器只轮询。内核把撞额度的卡重排成 `pending + nextAt` 后，原来那段「取消重排卡、按
+  `harness_blocked` 记等待」的逻辑被写在 `autoExecute`/`runNow` 分支里，外部模式下根本不会执行，于是轮次
+  停在 `local_converging`、`goal status` 一片空白。实测 `fleet-xinru3-v3` resume 后 r2 连续 30 个 tick 都是
+  `waiting_work pending`、零事件，卡片的 `nextAt` 是额度重置日 `2027-01-06T15:43Z`（约 6.6 天后）。
+  改动：把该结算逻辑移出 `runNow` 门（`lib/goal-loop-work-adapter.js`），外部模式同样取消重排卡并落到既有的
+  `harness_blocked` 分支（`retryAfterMs = failureRetryAt - now`，因此 5 天重置就等到重置，不再空转 30s）。
+  上线后同一轮立刻落 `harness_blocked`：`retryable: true`、`failureClass: quota_exhausted`、
+  `retryAfterMs: 571888544`、`harnessRetries: 1`、`localAttempts` 仍为 1、`nextTaskId` 为 `…-h1`，
+  `goal status` 的 r2 `lastEvent` 变成 `harness_blocked`。
+- 上线：bundle `02d1b8468f81abeb`（4611.3 KiB）重启控制器（leader `Bruces-Mac-75.local-90697`），三台 Windows
+  同版：`win-admin` 8140、`win-xinru2-acp` 1716、`win-xinru3` 8156。
+- live 取证（归档本身）：
+  - `fleet-cli-smoke-1798552682`（0 候选 smoke）：`goal archive` → `status=archived`、
+    `decision.action=archived`、`decision.reason="archived: …"`、`decision.fromStatus=paused`；
+    再 archive 一次返回 `alreadyArchived=true`（`archivedAt` 不变）；`goal resume` 报
+    `GOAL_NOT_PAUSED`（"状态为 archived，只有 paused 才能 resume"）；默认 `goal list --space tide` 不出现，
+    `--all` 出现，`--status archived` 只列它。
+  - 退役 4 个钉在已消失机器上的 paused goal：`fleet-xinru2-v3`（`win-xinru2` dsh 节点，已 stale）、
+    `fleet-chengsi-v5/v6/v7`（`win-chengsi` 不再上报），四者 `fromStatus=paused` 全部 `archived`。
+  - `fleet-xinru3-v3` 先 `resume` 让控制器真跑 r2（额度撞墙→上面那个缺陷，修完落 `harness_blocked`），
+    再验证 `goal archive` 对 `active` 的拒绝（退出码 1、`GOAL_ARCHIVE_ACTIVE`），然后 `pause`→`archive`：
+    `fromStatus=paused`、`fromPauseReason=operator_paused`、`stats.totalRounds=2`，归档后 `goal status` 仍能读出
+    r1 `cancelled(cancelled_on_resume)` 与 r2 `paused`（`node=win-xinru3`）——证据一条没丢。
+  - 账本收敛：`goal list --space tide` 29 条全是 completed、`--all` 36 条含 7 条 archived、
+    `goal continue --all` 扫描 0 个（此前每次巡检都要重扫那批 12-29 的 paused 测试 goal）。
+  - 归档后管线仍然能跑：`fleet-archive-v7`（`execution.node=win-admin`，候选写 `src/parity.mjs` +
+    `test/parity.test.mjs`）由控制器自动跑完 r1 → 交付 `11b7fda facet-work(win-admin)` → 合并 `f16569d`，
+    中央 `node --test` **116/116**；随后把这个 completed goal 也 `archive`（`fromStatus=completed`、
+    `completedAt` 保留、`verifiedRounds=1`），归档后视图仍可读 r1 `verified@win-admin ci_green`。
 
 ## 边界
 
 - 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22；修三个 round 层缺陷后精确占位复现到 `e634e50`，27/27；三台铺 `5dfe7634` 后冒烟到 `a371fa6`，30/30；三机并行 `v6/v9` 到 `05f3dee`，44/44；铺 `57f617ce` 后冒烟到 `702d68a`，46/46）。
-  三台 Windows 节点与**控制器**现同版 `8ae07ddb1f80f611`（含缺陷四~八、`execution.nodes` 多机节点池、轮次记录 `execution.node` 与 `goal status` 的 `rounds[]`、`execution.maxParallel` 同 goal 多轮并行、`node_failover` 坏机转移与在途轮活过预算、`goal_node_quarantines` 节点隔离与 `facet goal quarantine`、同 scope 候选并行串行化），节点旧件备份为 `dist/facet.js.prev`（上一版缓存仍在 `C:/facet/cache/`）；
+  三台 Windows 节点与**控制器**现同版 `02d1b8468f81abeb`（含缺陷四~八、`execution.nodes` 多机节点池、轮次记录 `execution.node` 与 `goal status` 的 `rounds[]`、`execution.maxParallel` 同 goal 多轮并行、`node_failover` 坏机转移与在途轮活过预算、`goal_node_quarantines` 节点隔离与 `facet goal quarantine`、同 scope 候选并行串行化、`archived` 终态与 `facet goal archive` 退役、外部 tick 模式下额度重排落 `harness_blocked`），节点旧件备份为 `dist/facet.js.prev`（上一版缓存仍在 `C:/facet/cache/`）；
   但要注意：轮次卡的形状（缺陷四、五）与重试策略（缺陷七）由**控制器**里的 `facet goal drive` 决定，节点侧只负责领卡执行，所以改这些只需重建控制器 bundle（节点下次铺包时对齐即可）。
 - 环境坑：`paas-tide-pump-wt` 会被外部同步循环周期性 `git reset --hard refs/remotes/gitee/main`（实测 15 分钟一次），未提交改动会被冲掉（本轮中途就把 adapter/test 回退过一次，表现为 8 个配额用例莫名全红）。
   所以改动一律先在 `paas-receipt-wt` 提交并推 gitee/main，再在 pump-wt `git fetch gitee && git reset --hard gitee/main` 后建包/测试。
