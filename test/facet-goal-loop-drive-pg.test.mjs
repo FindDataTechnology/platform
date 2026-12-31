@@ -27,7 +27,7 @@ import { spawnSync } from "node:child_process";
 import pg from "pg";
 import { pgUrl } from "../lib/tide-pg-url.js";
 import { createGoalLoopStore, GOAL_ADVISORY_LOCK_NAMESPACE } from "../lib/goal-loop-store.js";
-import { declareGoal, getGoalView, pauseGoal, resumeGoal } from "../lib/goal-loop-controller.js";
+import { declareGoal, getGoalView, pauseGoal, recordGoalEvent, resumeGoal, tickGoal } from "../lib/goal-loop-controller.js";
 import { GOAL_LOOP_SCHEMA, createGoalRecord, createRound } from "../lib/goal-loop.js";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
 import { createWorkEngine, createSessionHarnessExecutor } from "../packages/facet-kernel/src/work.js";
@@ -1514,6 +1514,67 @@ test("real PG: a node that failed at the harness is quarantined and later goals 
     const card = engine.get("goal-g-quarantine-skip-r1-a1-c0");
     assert.equal(card.card.requires.node, "node-b");
     await store.clearNodeQuarantine("node-a");
+  } finally {
+    await store.close?.();
+  }
+});
+test("real PG: facet goal quarantine CLI accepts --list / --clear as boolean flags", { skip: !pgAvailable }, async () => {
+  const { goalMain } = await import("../facet/cli/goal-commands.mjs");
+  const store = createGoalLoopStore({ url: testUrl });
+  const run = async (argv) => {
+    const out = [];
+    const errs = [];
+    const code = await goalMain(argv, { store, log: (l) => out.push(l), logError: (l) => errs.push(l), syncNarrative: false });
+    return { code, json: out.length ? JSON.parse(out.join("\n")) : null, errs };
+  };
+  try {
+    const parked = await run(["quarantine", "--node", "node-cli", "--seconds", "60", "--reason", "cli-test"]);
+    assert.equal(parked.code, 0);
+    assert.equal(parked.json.node.nodeId, "node-cli");
+    const listed = await run(["quarantine", "--list"]);
+    assert.equal(listed.code, 0, JSON.stringify(listed.errs));
+    assert.equal(listed.json.nodes.some((q) => q.nodeId === "node-cli"), true);
+    const cleared = await run(["quarantine", "--node", "node-cli", "--clear"]);
+    assert.equal(cleared.code, 0, JSON.stringify(cleared.errs));
+    assert.equal(cleared.json.cleared, 1);
+    const after = await run(["quarantine", "--list"]);
+    assert.equal(after.json.nodes.some((q) => q.nodeId === "node-cli"), false);
+  } finally {
+    await store.clearNodeQuarantine("node-cli").catch(() => {});
+    await store.close?.();
+  }
+});
+
+test("real PG: candidates touching the same declared scope are serialized, not opened in parallel", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const contract = goalContract("g-scope-serial", {
+      budget: { maxRounds: 3, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+      execution: { space: "goal-drive-test", nodes: ["node-a", "node-b"], maxParallel: 2, workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      candidates: [
+        { id: "pal-1", title: "写 pal.mjs 的 first", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1, scope: ["src/pal.mjs"] },
+        { id: "pal-2", title: "写 pal.mjs 的 second", evidence: ["e2"], value: 8, cost: 1, riskReduction: 1, scope: ["src/pal.mjs"] },
+      ],
+    });
+    await declareGoal({ store, contract, now: T0 });
+    const t1 = await tickGoal({ store, goalId: "g-scope-serial", now: T0 });
+    assert.equal(t1.action, "start_round");
+    assert.equal(t1.round.candidate.id, "pal-1");
+    // A free slot exists (two nodes, maxParallel 2), but pal-2 shares src/pal.mjs
+    // with the in-flight round, so it must wait for pal-1 to finish.
+    const t2 = await tickGoal({ store, goalId: "g-scope-serial", now: T0 + 1000 });
+    assert.equal(t2.action, "wait_round");
+    assert.equal(t2.reason, "scope_conflict");
+    assert.equal(t2.scopeBlocked[0].candidateId, "pal-2");
+    assert.equal(t2.scopeBlocked[0].blockedBy, "pal-1");
+    const viewBlocked = await getGoalView({ store, goalId: "g-scope-serial", now: T0 + 1500 });
+    assert.equal(viewBlocked.rounds.length, 1, "no second round was opened while the scope was busy");
+    const e1 = await recordGoalEvent({ store, goalId: "g-scope-serial", roundId: t1.round.roundId, event: { type: "local_green" }, now: T0 + 2000 });
+    await recordGoalEvent({ store, goalId: "g-scope-serial", roundId: e1.round.roundId, event: { type: "ci_green" }, now: T0 + 3000 });
+    const t3 = await tickGoal({ store, goalId: "g-scope-serial", now: T0 + 4000 });
+    assert.equal(t3.action, "start_round");
+    assert.equal(t3.round.candidate.id, "pal-2");
+    assert.equal(t3.roundNumber, 2);
   } finally {
     await store.close?.();
   }

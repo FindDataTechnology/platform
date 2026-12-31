@@ -10,7 +10,12 @@ FROM ${NODE_IMAGE}
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources \
+# Debian 源：默认官方源。这个 Dockerfile 的构建面是 GitHub runner（US），实测走
+# mirrors.aliyun.com 慢到 12 分钟以上；国内构建机可 --build-arg APT_MIRROR=mirrors.aliyun.com 覆盖。
+ARG APT_MIRROR=deb.debian.org
+RUN if [ "${APT_MIRROR}" != "deb.debian.org" ]; then \
+      sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources; \
+    fi \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
          ca-certificates curl git procps ripgrep tini \

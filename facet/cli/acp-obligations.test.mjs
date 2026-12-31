@@ -150,8 +150,8 @@ const REG_ENV = {
   [ABILITY_ENDPOINTS_ENV]: JSON.stringify({
     schema: "ability-endpoints/1",
     endpoints: {
-      "fd-memory": { url: "http://100.64.0.2:7392/mcp/fd-memory", headers: { Authorization: "Bearer gw-token" } },
-      library: { url: "http://100.64.0.2:7392/mcp/library", headers: { Authorization: "Bearer gw-token" } },
+      "fd-memory": { url: "http://203.0.113.10:7392/mcp/fd-memory", headers: { Authorization: "Bearer gw-token" } },
+      library: { url: "http://203.0.113.10:7392/mcp/library", headers: { Authorization: "Bearer gw-token" } },
     },
   }),
 };
@@ -163,13 +163,13 @@ test("registry only (no local token, no server/ tree): both obligations ride as 
     {
       type: "http",
       name: "fd-memory",
-      url: "http://100.64.0.2:7392/mcp/fd-memory",
+      url: "http://203.0.113.10:7392/mcp/fd-memory",
       headers: [{ name: "Authorization", value: "Bearer gw-token" }],
     },
     {
       type: "http",
       name: "library",
-      url: "http://100.64.0.2:7392/mcp/library",
+      url: "http://203.0.113.10:7392/mcp/library",
       headers: [{ name: "Authorization", value: "Bearer gw-token" }],
     },
   ]);
@@ -185,22 +185,22 @@ test("registry endpoint wins over local creds for that name; names absent from r
   const env = { ...REG_ENV, YONGYI_TOKEN_CLAUDE_CODE: "tok-local", FACET_LIBRARY_MCP_SCRIPT: SCRIPT };
   const out = platformMcpObligationRows({ harness: "doubao", env, cwd: "/tmp", exists: existsScript });
   assert.equal(out.httpRows.length, 2);
-  assert.equal(out.httpRows[0].url, "http://100.64.0.2:7392/mcp/fd-memory");
+  assert.equal(out.httpRows[0].url, "http://203.0.113.10:7392/mcp/fd-memory");
   assert.equal(out.httpRows[1].name, "library");
-  assert.equal(out.httpRows[1].url, "http://100.64.0.2:7392/mcp/library");
+  assert.equal(out.httpRows[1].url, "http://203.0.113.10:7392/mcp/library");
   assert.deepEqual(out.stdioRows, []);
   assert.deepEqual(out.wired, ["fd-memory", "library"]);
 });
 
 test("registry with only fd-memory: library still comes from the local stdio path when a token exists", () => {
   const env = {
-    [ABILITY_ENDPOINTS_ENV]: JSON.stringify({ endpoints: { "fd-memory": { url: "http://100.64.0.2:7392/mcp/fd-memory", token: "gw" } } }),
+    [ABILITY_ENDPOINTS_ENV]: JSON.stringify({ endpoints: { "fd-memory": { url: "http://203.0.113.10:7392/mcp/fd-memory", token: "gw" } } }),
     YONGYI_TOKEN_CLAUDE_CODE: "tok-local",
     FACET_LIBRARY_MCP_SCRIPT: SCRIPT,
   };
   const out = platformMcpObligationRows({ harness: "claude", env, cwd: "/tmp", exists: existsScript });
   assert.equal(out.httpRows.length, 1);
-  assert.equal(out.httpRows[0].url, "http://100.64.0.2:7392/mcp/fd-memory");
+  assert.equal(out.httpRows[0].url, "http://203.0.113.10:7392/mcp/fd-memory");
   assert.deepEqual(out.httpRows[0].headers, [{ name: "Authorization", value: "Bearer gw" }]);
   assert.equal(out.stdioRows.length, 1);
   assert.equal(out.stdioRows[0].name, "library");
@@ -208,7 +208,7 @@ test("registry with only fd-memory: library still comes from the local stdio pat
 });
 
 test("registry with only library and no token: library rides, fd-memory is skipped no-role-token (never invents a memory URL)", () => {
-  const env = { [ABILITY_ENDPOINTS_ENV]: JSON.stringify({ endpoints: { library: { url: "http://100.64.0.2:7392/mcp/library" } } }) };
+  const env = { [ABILITY_ENDPOINTS_ENV]: JSON.stringify({ endpoints: { library: { url: "http://203.0.113.10:7392/mcp/library" } } }) };
   const out = platformMcpObligationRows({ harness: "doubao", env, cwd: "/tmp", exists: () => false });
   assert.deepEqual(out.wired, ["library"]);
   assert.equal(out.httpRows.length, 1);

@@ -163,8 +163,8 @@ test("work-session: plain card (no pack) mounts platform obligations from the ab
   const registry = JSON.stringify({
     schema: "ability-endpoints/1",
     endpoints: {
-      "fd-memory": { url: "http://100.64.0.2:7392/mcp/fd-memory", headers: { Authorization: "Bearer gw-tok" } },
-      library: { url: "http://100.64.0.2:7392/mcp/library", headers: { Authorization: "Bearer gw-tok" } },
+      "fd-memory": { url: "http://203.0.113.10:7392/mcp/fd-memory", headers: { Authorization: "Bearer gw-tok" } },
+      library: { url: "http://203.0.113.10:7392/mcp/library", headers: { Authorization: "Bearer gw-tok" } },
     },
   });
   try {
@@ -198,8 +198,8 @@ test("work-session: plain card (no pack) mounts platform obligations from the re
   const registry = JSON.stringify({
     schema: "ability-endpoints/1",
     endpoints: {
-      "fd-memory": { url: "http://100.64.0.2:7392/mcp/fd-memory", headers: { Authorization: "Bearer gw-tok" } },
-      library: { url: "http://100.64.0.2:7392/mcp/library", headers: { Authorization: "Bearer gw-tok" } },
+      "fd-memory": { url: "http://203.0.113.10:7392/mcp/fd-memory", headers: { Authorization: "Bearer gw-tok" } },
+      library: { url: "http://203.0.113.10:7392/mcp/library", headers: { Authorization: "Bearer gw-tok" } },
     },
   });
   try {
@@ -212,8 +212,8 @@ test("work-session: plain card (no pack) mounts platform obligations from the re
     }
     const params = JSON.parse(fs.readFileSync(capture, "utf8"));
     assert.deepEqual(params.mcpServers, [
-      { type: "http", name: "fd-memory", url: "http://100.64.0.2:7392/mcp/fd-memory", headers: [{ name: "Authorization", value: "Bearer gw-tok" }] },
-      { type: "http", name: "library", url: "http://100.64.0.2:7392/mcp/library", headers: [{ name: "Authorization", value: "Bearer gw-tok" }] },
+      { type: "http", name: "fd-memory", url: "http://203.0.113.10:7392/mcp/fd-memory", headers: [{ name: "Authorization", value: "Bearer gw-tok" }] },
+      { type: "http", name: "library", url: "http://203.0.113.10:7392/mcp/library", headers: [{ name: "Authorization", value: "Bearer gw-tok" }] },
     ]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

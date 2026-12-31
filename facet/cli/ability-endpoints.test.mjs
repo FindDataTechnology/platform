@@ -38,8 +38,8 @@ test("inline env JSON wins over file; endpoints normalized to url + [{name,value
     [ABILITY_ENDPOINTS_ENV]: JSON.stringify({
       schema: "ability-endpoints/1",
       endpoints: {
-        "fd-memory": { url: "http://100.64.0.2:7392/mcp/fd-memory", headers: { Authorization: "Bearer tok-a" } },
-        library: { url: "http://100.64.0.2:7392/mcp/library", tokenEnv: "GW_TOKEN" },
+        "fd-memory": { url: "http://203.0.113.10:7392/mcp/fd-memory", headers: { Authorization: "Bearer tok-a" } },
+        library: { url: "http://203.0.113.10:7392/mcp/library", tokenEnv: "GW_TOKEN" },
       },
     }),
     GW_TOKEN: "tok-gw",
@@ -47,8 +47,8 @@ test("inline env JSON wins over file; endpoints normalized to url + [{name,value
   const out = loadAbilityEndpoints({ env, home: HOME, exists: () => true, readFileSync: () => { throw new Error("must not read file when inline env is set"); } });
   assert.equal(out.ok, true);
   assert.equal(out.source, "env");
-  assert.deepEqual(out.endpoints["fd-memory"], { url: "http://100.64.0.2:7392/mcp/fd-memory", headers: [{ name: "Authorization", value: "Bearer tok-a" }] });
-  assert.deepEqual(out.endpoints.library, { url: "http://100.64.0.2:7392/mcp/library", headers: [{ name: "Authorization", value: "Bearer tok-gw" }] });
+  assert.deepEqual(out.endpoints["fd-memory"], { url: "http://203.0.113.10:7392/mcp/fd-memory", headers: [{ name: "Authorization", value: "Bearer tok-a" }] });
+  assert.deepEqual(out.endpoints.library, { url: "http://203.0.113.10:7392/mcp/library", headers: [{ name: "Authorization", value: "Bearer tok-gw" }] });
 });
 
 test("file source: explicit FACET_ABILITY_ENDPOINTS_FILE path is read", () => {
@@ -76,11 +76,11 @@ test("default path: <FACET_ROOT>/ability-endpoints.json, else ~/.facet/ability-e
 });
 
 test("default file present on disk is loaded (file source)", () => {
-  const text = JSON.stringify({ schema: "ability-endpoints/1", endpoints: { "fd-memory": { url: "http://100.64.0.2:7392/mcp/fd-memory" } } });
+  const text = JSON.stringify({ schema: "ability-endpoints/1", endpoints: { "fd-memory": { url: "http://203.0.113.10:7392/mcp/fd-memory" } } });
   const out = loadAbilityEndpoints({ env: {}, home: HOME, exists: existsOnly, readFileSync: reader(text) });
   assert.equal(out.ok, true);
   assert.equal(out.source, "file");
-  assert.equal(out.endpoints["fd-memory"].url, "http://100.64.0.2:7392/mcp/fd-memory");
+  assert.equal(out.endpoints["fd-memory"].url, "http://203.0.113.10:7392/mcp/fd-memory");
 });
 
 test("corrupt file: ok=false with error, endpoints empty (caller falls back, never guesses)", () => {
@@ -104,10 +104,10 @@ test("corrupt file: ok=false with error, endpoints empty (caller falls back, nev
 test("bad entries are reported in invalid; healthy entries still load", () => {
   const text = JSON.stringify({
     endpoints: {
-      good: { url: "http://100.64.0.2:7392/mcp/good" },
+      good: { url: "http://203.0.113.10:7392/mcp/good" },
       "no-url": { headers: { Authorization: "Bearer x" } },
       "bad-url": { url: "ftp://nope/mcp" },
-      "not-object": "http://100.64.0.2:7392/mcp/x",
+      "not-object": "http://203.0.113.10:7392/mcp/x",
     },
   });
   const out = loadAbilityEndpoints({ env: {}, home: HOME, exists: existsOnly, readFileSync: reader(text) });
@@ -124,7 +124,7 @@ test("header precedence: headers object → tokenEnv/token → headerEnv; duplic
   const env = { GW_TOKEN: "gw-1", EXTRA: "x-2" };
   const ep = normalizeAbilityEndpoint(
     {
-      url: "http://100.64.0.2:7392/mcp/library",
+      url: "http://203.0.113.10:7392/mcp/library",
       headers: [{ name: "Authorization", value: "Bearer first-wins" }, { name: "X-Trace", value: "t" }],
       tokenEnv: "GW_TOKEN",
       token: "literal-token",
@@ -145,11 +145,11 @@ test("header precedence: headers object → tokenEnv/token → headerEnv; duplic
 });
 
 test("endpointHttpRow: same shape as the acp-obligations http rows", () => {
-  const row = endpointHttpRow("fd-memory", { url: "http://100.64.0.2:7392/mcp/fd-memory", headers: [{ name: "Authorization", value: "Bearer t" }] });
+  const row = endpointHttpRow("fd-memory", { url: "http://203.0.113.10:7392/mcp/fd-memory", headers: [{ name: "Authorization", value: "Bearer t" }] });
   assert.deepEqual(row, {
     type: "http",
     name: "fd-memory",
-    url: "http://100.64.0.2:7392/mcp/fd-memory",
+    url: "http://203.0.113.10:7392/mcp/fd-memory",
     headers: [{ name: "Authorization", value: "Bearer t" }],
   });
   const noHeaders = endpointHttpRow("library", { url: "http://h/mcp/library" });
