@@ -1,0 +1,32 @@
+# 编排故事场景证据声明（story-evidence-binding 格式）；target 是真实存在的确定性探针。
+scenarios:
+  - story: us-agent-rbac-orchestration-loop
+    scenario: acc-agent-rbac-orch-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-agent-rbac-orchestration-loop --scenario acc-agent-rbac-orch-1
+    expect: "pass"
+  - story: us-agent-rbac-orchestration-loop
+    scenario: acc-agent-rbac-orch-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-agent-rbac-orchestration-loop --scenario acc-agent-rbac-orch-2
+    expect: "pass"
+  - story: us-agent-rbac-acp-packet-parallel
+    scenario: acc-agent-rbac-pkt-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-agent-rbac-acp-packet-parallel --scenario acc-agent-rbac-pkt-1
+    expect: "pass"
+  - story: us-agent-rbac-acp-packet-parallel
+    scenario: acc-agent-rbac-pkt-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-agent-rbac-acp-packet-parallel --scenario acc-agent-rbac-pkt-2
+    expect: "pass"
+  - story: us-agent-rbac-evidence-self-iteration
+    scenario: acc-agent-rbac-iter-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-agent-rbac-evidence-self-iteration --scenario acc-agent-rbac-iter-1
+    expect: "pass"
+  - story: us-agent-rbac-evidence-self-iteration
+    scenario: acc-agent-rbac-iter-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-agent-rbac-evidence-self-iteration --scenario acc-agent-rbac-iter-2
+    expect: "pass"

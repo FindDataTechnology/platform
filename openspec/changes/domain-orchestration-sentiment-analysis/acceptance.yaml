@@ -1,0 +1,32 @@
+# 编排故事场景证据声明（story-evidence-binding 格式）；target 是真实存在的确定性探针。
+scenarios:
+  - story: us-sentiment-analysis-orchestration-loop
+    scenario: acc-sentiment-analysis-orch-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-sentiment-analysis-orchestration-loop --scenario acc-sentiment-analysis-orch-1
+    expect: "pass"
+  - story: us-sentiment-analysis-orchestration-loop
+    scenario: acc-sentiment-analysis-orch-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-sentiment-analysis-orchestration-loop --scenario acc-sentiment-analysis-orch-2
+    expect: "pass"
+  - story: us-sentiment-analysis-acp-packet-parallel
+    scenario: acc-sentiment-analysis-pkt-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-sentiment-analysis-acp-packet-parallel --scenario acc-sentiment-analysis-pkt-1
+    expect: "pass"
+  - story: us-sentiment-analysis-acp-packet-parallel
+    scenario: acc-sentiment-analysis-pkt-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-sentiment-analysis-acp-packet-parallel --scenario acc-sentiment-analysis-pkt-2
+    expect: "pass"
+  - story: us-sentiment-analysis-evidence-self-iteration
+    scenario: acc-sentiment-analysis-iter-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-sentiment-analysis-evidence-self-iteration --scenario acc-sentiment-analysis-iter-1
+    expect: "pass"
+  - story: us-sentiment-analysis-evidence-self-iteration
+    scenario: acc-sentiment-analysis-iter-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-sentiment-analysis-evidence-self-iteration --scenario acc-sentiment-analysis-iter-2
+    expect: "pass"

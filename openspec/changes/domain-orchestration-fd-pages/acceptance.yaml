@@ -1,0 +1,32 @@
+# 编排故事场景证据声明（story-evidence-binding 格式）；target 是真实存在的确定性探针。
+scenarios:
+  - story: us-fd-pages-orchestration-loop
+    scenario: acc-fd-pages-orch-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-fd-pages-orchestration-loop --scenario acc-fd-pages-orch-1
+    expect: "pass"
+  - story: us-fd-pages-orchestration-loop
+    scenario: acc-fd-pages-orch-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-fd-pages-orchestration-loop --scenario acc-fd-pages-orch-2
+    expect: "pass"
+  - story: us-fd-pages-acp-packet-parallel
+    scenario: acc-fd-pages-pkt-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-fd-pages-acp-packet-parallel --scenario acc-fd-pages-pkt-1
+    expect: "pass"
+  - story: us-fd-pages-acp-packet-parallel
+    scenario: acc-fd-pages-pkt-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-fd-pages-acp-packet-parallel --scenario acc-fd-pages-pkt-2
+    expect: "pass"
+  - story: us-fd-pages-evidence-self-iteration
+    scenario: acc-fd-pages-iter-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-fd-pages-evidence-self-iteration --scenario acc-fd-pages-iter-1
+    expect: "pass"
+  - story: us-fd-pages-evidence-self-iteration
+    scenario: acc-fd-pages-iter-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-fd-pages-evidence-self-iteration --scenario acc-fd-pages-iter-2
+    expect: "pass"

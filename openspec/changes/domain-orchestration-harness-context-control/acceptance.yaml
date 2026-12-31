@@ -1,0 +1,32 @@
+# 编排故事场景证据声明（story-evidence-binding 格式）；target 是真实存在的确定性探针。
+scenarios:
+  - story: us-harness-context-control-orchestration-loop
+    scenario: acc-harness-context-control-orch-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-harness-context-control-orchestration-loop --scenario acc-harness-context-control-orch-1
+    expect: "pass"
+  - story: us-harness-context-control-orchestration-loop
+    scenario: acc-harness-context-control-orch-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-harness-context-control-orchestration-loop --scenario acc-harness-context-control-orch-2
+    expect: "pass"
+  - story: us-harness-context-control-acp-packet-parallel
+    scenario: acc-harness-context-control-pkt-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-harness-context-control-acp-packet-parallel --scenario acc-harness-context-control-pkt-1
+    expect: "pass"
+  - story: us-harness-context-control-acp-packet-parallel
+    scenario: acc-harness-context-control-pkt-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-harness-context-control-acp-packet-parallel --scenario acc-harness-context-control-pkt-2
+    expect: "pass"
+  - story: us-harness-context-control-evidence-self-iteration
+    scenario: acc-harness-context-control-iter-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-harness-context-control-evidence-self-iteration --scenario acc-harness-context-control-iter-1
+    expect: "pass"
+  - story: us-harness-context-control-evidence-self-iteration
+    scenario: acc-harness-context-control-iter-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-harness-context-control-evidence-self-iteration --scenario acc-harness-context-control-iter-2
+    expect: "pass"

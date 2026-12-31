@@ -1,0 +1,32 @@
+# 编排故事场景证据声明（story-evidence-binding 格式）；target 是真实存在的确定性探针。
+scenarios:
+  - story: us-wire-platform-orchestration-loop
+    scenario: acc-wire-platform-orch-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-wire-platform-orchestration-loop --scenario acc-wire-platform-orch-1
+    expect: "pass"
+  - story: us-wire-platform-orchestration-loop
+    scenario: acc-wire-platform-orch-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-wire-platform-orchestration-loop --scenario acc-wire-platform-orch-2
+    expect: "pass"
+  - story: us-wire-platform-acp-packet-parallel
+    scenario: acc-wire-platform-pkt-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-wire-platform-acp-packet-parallel --scenario acc-wire-platform-pkt-1
+    expect: "pass"
+  - story: us-wire-platform-acp-packet-parallel
+    scenario: acc-wire-platform-pkt-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-wire-platform-acp-packet-parallel --scenario acc-wire-platform-pkt-2
+    expect: "pass"
+  - story: us-wire-platform-evidence-self-iteration
+    scenario: acc-wire-platform-iter-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-wire-platform-evidence-self-iteration --scenario acc-wire-platform-iter-1
+    expect: "pass"
+  - story: us-wire-platform-evidence-self-iteration
+    scenario: acc-wire-platform-iter-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-wire-platform-evidence-self-iteration --scenario acc-wire-platform-iter-2
+    expect: "pass"

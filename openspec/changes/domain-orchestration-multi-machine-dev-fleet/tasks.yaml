@@ -1,0 +1,46 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: domain-orchestration-multi-machine-dev-fleet
+    files:
+      - openspec/changes/domain-orchestration-multi-machine-dev-fleet/acceptance.yaml
+    acceptance:
+      - id: step-1
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs domain-orchestration-multi-machine-dev-fleet
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: domain-orchestration-multi-machine-dev-fleet
+    files:
+      - openspec/changes/domain-orchestration-multi-machine-dev-fleet/acceptance.yaml
+    acceptance:
+      - id: step-2
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs domain-orchestration-multi-machine-dev-fleet
+    cls: codeable
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    change: domain-orchestration-multi-machine-dev-fleet
+    files:
+      - openspec/changes/domain-orchestration-multi-machine-dev-fleet/acceptance.yaml
+    acceptance:
+      - id: step-3
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs domain-orchestration-multi-machine-dev-fleet
+    cls: codeable
+  - id: "4.1"
+    kind: implement
+    role: tide-implementer
+    change: domain-orchestration-multi-machine-dev-fleet
+    files:
+      - openspec/changes/domain-orchestration-multi-machine-dev-fleet/acceptance.yaml
+    acceptance:
+      - id: step-4
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs domain-orchestration-multi-machine-dev-fleet
+    cls: codeable
