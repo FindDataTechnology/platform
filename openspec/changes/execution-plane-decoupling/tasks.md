@@ -6,7 +6,7 @@
 - [x] 1.2 `scripts/image-size-budget.mjs` + `docker/image-budgets.json`：三口径读数（`--from-skopeo` 权威压缩层和、`--from-docker` 上界 proxy、`--report` 纯评估），逐镜像比预算并点名，超阈非零退出；同时核 `forbidPaths`（别的 harness/浏览器混进来）与 `requirePaths`（声明的依赖被少装）。
 - [x] 1.3 `.github/workflows/image-build-check.yml` 新增 `harness-images` job：按 harness 矩阵分别构建 base + harness 镜像，逐镜像跑 1.2 的闸门并写进 step summary，任一超阈 fail。
 - [x] 1.4 `scripts/test-image-size-budget.mjs`：闸门自身回归 7 例（达标 / 超 1MB 就红 / 缺读数必须红 / enforced:false 只记录 / 混入别的 harness 红 / 少装依赖红 / 真实生产单镜像必须判红）。
-- [ ] 1.5 CI 首次真跑 `harness-images` 并回填逐镜像实测压缩体积（`evidence.md` A2 段）。已回填：`base-runtime` 117.2MB、`runtime-acp-claude-code` 203.2MB（OK）、`runtime-acp-opencode` 368.3MB（OVER 350 → 已 prune 4 个平台变体为 1 个，待复跑回填）。仍缺：`runtime-dsh` / `tool-browser` / `tool-doc-parse` 未进 CI matrix，故未回填 —— 本卡保持未勾。
+- [ ] 1.5 CI 首次真跑 `harness-images` 并回填逐镜像实测压缩体积（`evidence.md` A2 段）。已回填：`base-runtime` 117.2MB、`runtime-acp-claude-code` 203.2MB（OK）、`runtime-acp-opencode` 368.3MB（OVER 350 → 已 prune 4 个平台变体为 1 个，待复跑回填）。仍缺：`runtime-dsh` / `tool-browser` / `tool-doc-parse` 的数字（7 镜像矩阵 + 各自冒烟已发布快照 `e6ee6d7ebb`，run `52877933077` 仍在队列里排队）—— 本卡保持未勾。已确认全绿的那批见 evidence「A2 附 — 4 harness 矩阵全绿（run 52875193444）」。
 - [ ] 1.6 P0.5 `platform-api` ≤350MB：需要给 `agent-runner` + `lib` 闭包做独立 `package.json`/lock（当前 `/app/node_modules` 872MB 是主因），把「服务端」与「执行端代码」真正拆开。此卡未做，预算表里 `platform-api` 因此标 `enforced:false` 只记录不 gate（1,160MB 实测已在册）。
 
 ## 2. P1 会话级能力挂载（Overlay Loader）

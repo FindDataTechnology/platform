@@ -296,3 +296,17 @@ P1 新增的 `sessions/<sid>` 与 2.5 的 `exports/` 因此会被统计成孤儿
 **真跑**：`node scripts/test-session-plane.mjs` → `17/17 checks passed`（含 10 用户 × 5 harness 端到端算例：10 个 slot 互不共享、warm 6 / cold 4）。`node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A3` pass。
 
 **没做到的（如实记录，因此 4.8/4.9 保持未勾）**：`kubectl --context cheap get runtimeclass` 目前只有 k3s 自带的 `crun / lunatic / nvidia / nvidia-experimental / slight / spin / wasmedge / wasmer / wasmtime` —— **集群里没有 gvisor**。runsc 需在每台节点装二进制并改 containerd/k3s 的 runtime handler 后重启，属节点级操作，本轮未执行；egress-proxy 也未部署。所以「runsc 真生效」「NetworkPolicy 真拦」两条尚未验证，只有内核与清单在册。`manager.js` 仍是「一个 runner pod 内多会话 + 8891+ 端口段」的老形态（5.1 未做），会话状态也仍在 pod 内（6.1 未做）。
+
+### A2 附 — 4 harness 矩阵全绿（run `52875193444`，2026-12-31）
+
+`--scope` 语义修正 + `forbid` 改成拉黑 `opencode-ai` 之后，CI 上 4 个 harness job **全部 success**，各自的 `docker save | gzip -9` 上界读数：
+
+| 镜像 | 实测字节 | MB | 预算 | 结论 |
+|---|---|---|---|---|
+| base-runtime | 117,166,103–117,171,101（4 job 各自重建，随机偏差 <5KB） | ≈117.2 | ≤200 | OK |
+| runtime-acp-claude-code | 203,240,877 | ≈203.2 | ≤450 | OK |
+| runtime-acp-gemini | 170,458,726 | ≈170.5 | ≤420 | OK |
+| runtime-acp-opencode | 313,723,815（prune 掉 3 个平台变体后，此前 368.3MB OVER） | ≈313.7 | ≤350 | OK |
+| runtime-acp-qwen | 347,102,787 | ≈347.1 | ≤420 | OK |
+
+旧单体为 1,160MB 压缩 / pod rootfs≈4.0GiB。仍缺 `runtime-dsh` / `tool-browser` / `tool-doc-parse` 的数字：7 镜像矩阵（含各自冒烟）已发布快照 `e6ee6d7ebb`，对应 run `52877933077` 截稿时仍在 GitHub 队列里排队，故 1.5 保持未勾。
