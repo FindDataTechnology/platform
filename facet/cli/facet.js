@@ -10615,6 +10615,12 @@ if (isMain) {
       const { metricsMain } = await import("./metrics-commands.mjs");
       process.exit(await metricsMain(rawArgs.slice(1)));
     }
+    // `facet expose <machine|service|grant|revoke|list|status|auth|node>` —
+    // 跨机对外入口（openspec: cross-machine-expose）：控制面 CLI + 节点代理前台运行。
+    if (rawArgs[0] === "expose") {
+      const { exposeMain } = await import("./expose-commands.mjs");
+      process.exit(await exposeMain(rawArgs.slice(1)));
+    }
     if (rawArgs[0] === "verify") {
       const { verifyMain } = await import("./verify-commands.mjs");
       process.exit(await verifyMain(rawArgs.slice(1)));
