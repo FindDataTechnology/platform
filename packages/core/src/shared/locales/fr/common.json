@@ -8822,7 +8822,9 @@
     "runtimeOffline": "Hors ligne",
     "runtimeUpToDate": "À jour",
     "runtimePending": "Mise à jour {{sha}} en attente",
-    "runtimeDiskWarn": "Disque faible"
+    "runtimeDiskWarn": "Disque faible",
+    "baseHomeEyebrow": "BASE · WORKBENCH DES PACKS",
+    "baseBoundaryNote": "Les packs installés vivent dans la table d’installation de Base (installation/désinstallation dans Base) ; le catalogue de tableaux de bord et la surface d’exécution proviennent de FACET."
   },
   "facetNav": {
     "abilities": "Capacités",

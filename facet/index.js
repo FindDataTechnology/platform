@@ -552,7 +552,7 @@ app.all("/api/mypacks", rejectUnauthenticatedSoft);
 app.all("/api/mypacks/*", rejectUnauthenticatedSoft);
 function rejectUnauthenticatedSoft(_req, res) {
   res.status(501).json({
-    error: "订阅已记录。安装到运行时请在壹座内完成：打开壹座 → 设置 → 功能集 → 我的功能集。",
+    error: "安装/卸载由壹座统一管理（installed_packs 写入在壹座）；FACET 只读已安装状态。请在壹座 → Pack（发现 Pack / 管理已安装）中操作。",
     code: "INSTALL_IS_A_BASE_SURFACE",
   });
 }

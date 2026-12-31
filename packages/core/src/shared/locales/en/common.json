@@ -8822,7 +8822,9 @@
     "runtimeOffline": "Offline",
     "runtimeUpToDate": "Up to date",
     "runtimePending": "Update {{sha}} pending",
-    "runtimeDiskWarn": "Low disk"
+    "runtimeDiskWarn": "Low disk",
+    "baseHomeEyebrow": "BASE · PACK WORKBENCH",
+    "baseBoundaryNote": "Installed packs live in Base's install table (install/uninstall in Base); the dashboard catalog and runtime surface come from FACET."
   },
   "facetNav": {
     "abilities": "Abilities",
