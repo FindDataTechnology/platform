@@ -1,0 +1,16 @@
+id: live-stage-answer-or-defer
+kind: acceptance
+asserts:
+  - 弹幕命中语料条目时立刻返回 hook+body+cta 三段回答并带对应舞台意图
+  - 语料未覆盖的问题如实说明并登记待补；同一问题重复问（含空白差异）不产生重复待补记录
+scenarios:
+  - story: S-live-answer-or-defer
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test live-stage/test/answer-or-defer.test.mjs'
+    expect: "pass"
+  - story: S-live-answer-or-defer
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test live-stage/test/answer-or-defer.test.mjs'
+    expect: "pass"

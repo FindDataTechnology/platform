@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: '2027-01-01'
 domain: live-stage
 vision: 让一场直播从「临场发挥」变成「调用一个带版本的对象」：观众问什么，先从固定语料取 一条 hook/body/cta 齐全的答案；取不到就如实记为待补，不现场编；画面跟着讲解翻到 真实页面或片库；不论手机直播、电脑直播还是会议共享，同一份安全区档案决定内容摆在哪。
@@ -86,7 +86,8 @@ user_stories:
     when: 该弹幕进入大脑
     then: 回一句如实说明并记成待补条目；同一问题重复问不产生重复待补记录
   links:
-    changes: []
+    changes:
+    - live-stage-answer-or-defer
 - id: S-live-browse-real-page
   as_a: R-audience
   i_want: 说到哪就能翻到哪，看到的是真实页面
@@ -290,6 +291,9 @@ user_stories:
     changes:
     - domain-orchestration-live-stage
 history:
+- version: 9
+  date: '2027-01-01'
+  note: 挂链 live-stage-answer-or-defer：命中语料返回 hook/body/cta 三段与舞台意图（video:/browse:），未命中如实待补且 registerFollowup 按归一化文本去重复用原编号；新增 answer-or-defer.test.mjs 真语料子进程 2/2 绿、bindings 2 条 real。
 - version: 8
   date: '2027-01-01'
   note: 挂链 live-stage-repo-and-corpus（S-live-reproducible-in-repo / S-live-corpus-versioned / S-live-three-part-answer）与新载体 change live-stage-server-in-repo（S-live-stage-server-runnable / S-live-ability-contract-in-repo）：舞台服务分层仓真起、caster/browse 去盘符、能力契约自检在仓内可跑，live-stage/test/ 22/22 绿。

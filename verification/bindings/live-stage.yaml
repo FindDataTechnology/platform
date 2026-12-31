@@ -151,3 +151,23 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/repo-layout.test.mjs
+- id: bind-live-stage-answer-or-defer-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-answer-or-defer
+  scenario: A1
+  title: 命中语料返回 hook+body+cta 三段回答并带对应舞台意图
+  evidenceMode: real
+  note: 真子进程 cwd=os.tmpdir() import 仓内 live-stage/server/intro.mjs，读 content/active.json → corpora/live.v1.json 与 recipes.json 真语料；answer("有宣传片吗") → id=promo-video、intent=video:tide-v5、speech hook 句首/body 中段/cta 句尾；answer("看板数据长什么样") → id=showcase、intent=browse:showcase；含子进程启动实测约 95ms（断言 <5s 返回）。实际出声由 Windows 宿主 brain.mjs 的 TTS 播放链承担，本机只验应答生成与意图。
+  tests:
+  - kind: node
+    file: live-stage/test/answer-or-defer.test.mjs
+- id: bind-live-stage-answer-or-defer-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-answer-or-defer
+  scenario: A2
+  title: 未命中如实说明并登记待补；同一问题重复问不产生重复待补记录
+  evidenceMode: real
+  note: 真子进程 LIVE_STAGE_ROOT=<临时目录> 调 live-stage/server/intro.mjs：未覆盖问题「请问你们招人吗」问两次 + 空白差异一次均返回 followupNo=1，speech 含「没有核实过的答案」「不瞎编」「待补第 1 号」；新问题返回 no=2；registerFollowup 同问返回 1；临时 followups.jsonl 仅 2 行（修复前每次 append 会重复记账）。
+  tests:
+  - kind: node
+    file: live-stage/test/answer-or-defer.test.mjs
