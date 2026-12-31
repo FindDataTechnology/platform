@@ -103,13 +103,22 @@ try {
     await page.getByTestId("facet-global-find-trigger").click();
     await page.waitForSelector('[data-testid="global-find-input"]', { timeout: 10000 }).catch(() => {});
     check((await page.getByTestId("global-find").count()) === 1, "⌘K 打开检索面板");
+    // 索引是渐进并流的（能力/领域先到，包和看板随后），线上 /domains.json 5-6s、
+    // /api/packs 更慢，所以这里等「真出结果」而不是睡固定时间——等不到才算坏。
+    const indexReady = await page
+      .waitForFunction(() => document.querySelectorAll('[data-testid^="global-find-item-"]').length > 0, null, { timeout: 30000 })
+      .then(() => true)
+      .catch(() => false);
+    check(indexReady, "检索索引送进面板（能力/领域/包至少一路到达）");
     await page.keyboard.type("法", { delay: 20 });
-    await page.waitForTimeout(1200);
+    await page
+      .waitForFunction(() => document.querySelectorAll('[data-testid^="global-find-item-"]').length > 0, null, { timeout: 15000 })
+      .catch(() => {});
     const findItems = await page.locator('[data-testid^="global-find-item-"]').count();
     check(findItems > 0, "检索有结果（索引可读）", `${findItems} 条`);
     // 空查询也要可用：清空后是入口清单，而不是「没结果」。
     await page.getByTestId("global-find-input").fill("");
-    await page.waitForTimeout(400);
+    await page.waitForSelector('[data-testid="global-find-group-nav"]', { timeout: 10000 }).catch(() => {});
     check((await page.getByTestId("global-find-group-nav").count()) === 1, "空查询给入口清单（不是空态）");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
