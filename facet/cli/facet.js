@@ -810,17 +810,18 @@ export const COMMANDS = [
   {
     name: "expose",
     summary: "跨机对外入口：把某台机器上的本地端口登记为 <slug>.<domain>，按授权（private/granted/public-anonymous）转发给该机出站节点代理，默认拒绝、逐次审计",
-    usage: "  facet expose <status|machine|service|grant|revoke|audit|auth|node> [选项]",
+    usage: "  facet expose <status|machine|service|grant|revoke|audit|auth|node|endpoints> [选项]",
     usageLines: [
       "  facet expose status [--hub <url>] [--json]",
       "  facet expose machine add <name> | list | rm <id>",
-      "  facet expose service add --machine <id> --name <名> --slug <slug> --upstream 127.0.0.1:8790 --mode private|granted|public-anonymous [--path /a,/b]",
-      "  facet expose service list | rm <id|slug> | update <id|slug> [--mode …] [--path …] [--enabled true|false]",
+      "  facet expose service add --machine <id> --name <名> --slug <slug> --upstream 127.0.0.1:8790 --mode private|granted|public-anonymous [--path /a,/b] [--ability fd-memory]",
+      "  facet expose service list | rm <id|slug> | update <id|slug> [--mode …] [--path …] [--enabled true|false] [--ability <逻辑名>|none]",
       "  facet expose grant add <id|slug> --sub <主体> [--scope /path] [--ttl 秒] | list | revoke <grantId>",
       "  facet expose audit [--limit N]",
       "  facet expose auth | auth login --email <邮箱> --password <密码> [--bootstrap-token <令牌>]",
       "  facet expose node --machine <id> --token <nodeToken> --hub <边缘 URL>",
       "  facet expose node install [--machine <id> --token <nodeToken> --hub <url>] [--label <名>] [--dry-run] | status | uninstall [--purge]",
+      "  facet expose endpoints sync [--config <node.json>] [--out <path>] [--dry-run]",
     ],
     flags: [
       { flag: "--hub <url>", desc: "FACET 地址（缺省 FACET_HUB_URL / FACET_URL / http://127.0.0.1:3155）" },
@@ -828,6 +829,8 @@ export const COMMANDS = [
       { flag: "--json", desc: "机器可读 JSON" },
       { flag: "--machine <id>", desc: "service add：机器 id 或名称（必给）" },
       { flag: "--token <nodeToken>", desc: "node：machine add 返回的一次性节点密钥（exn_…，只显示一次）" },
+      { flag: "--ability <逻辑名>", desc: "service add/update：把服务登记为能力端点（如 fd-memory / library；none 取消）" },
+      { flag: "--config <node.json>", desc: "endpoints sync / node：节点配置（缺省读 ~/.facet/expose/node.json）" },
     ],
     subcommands: [
       { name: "status", summary: "总览：机器 / 服务 / grant / 最近审计" },
@@ -838,6 +841,7 @@ export const COMMANDS = [
       { name: "audit", summary: "[--limit N]：访问审计（谁、从哪、哪条路径、ALLOW/DENY）" },
       { name: "auth", summary: "查看鉴权 provider 与登录状态；auth login 登录 local provider 拿会话 cookie" },
       { name: "node", summary: "run：前台跑出站节点代理；install / status / uninstall：装成常驻用户服务（macOS LaunchAgent / Linux systemd --user，配置 0600 在 ~/.facet/expose/node.json）" },
+      { name: "endpoints", summary: "sync：凭节点凭据从 hub 拉取 expose 目录投影成 ability-endpoints/1（~/.facet/ability-endpoints.json，0600）；节点常驻运行时会定期自动同步" },
     ],
     exitCodes: {"0":"成功","1":"失败（HTTP/网络/参数/未找到）","2":"未知 expose 子命令"},
     examples: [
@@ -846,10 +850,13 @@ export const COMMANDS = [
       "facet expose node --machine m_… --token exn_… --hub http://127.0.0.1:3155",
       "facet expose service add --machine m_… --name 看板 --slug dash --upstream 127.0.0.1:3155 --mode private",
       "facet expose grant add dash --sub guest@example.com --ttl 600",
+      "facet expose service add --machine m_… --name 永忆 --slug fd-memory --upstream 127.0.0.1:7391 --mode private --ability fd-memory --path /mcp/fd-memory",
+      "facet expose endpoints sync",
       "facet expose audit --limit 50",
     ],
     details: [
       "授权裁决在 FACET 边缘（lib/expose-authorize.js 纯函数，默认拒绝、现读目录不缓存）：private 同账号、granted 持 Ed25519 令牌（?grant= 或 Bearer，撤销下一请求生效）、public-anonymous 必须显式 pathPrefixes 且有限流/TTL。节点代理主动出站，不需要公网 IP/入站端口。",
+      "能力端点投影：带 --ability 的服务是能力端点的单一来源；同账号机器凭节点凭据（x-expose-machine + Bearer exn_…）可直达这类服务，并在 GET /api/expose/ability-endpoints 拉到 ability-endpoints/1（只有 url）。节点上 `facet expose endpoints sync` 或常驻 node 代理把它落成 ~/.facet/ability-endpoints.json（含调用头，0600），ACP 会话启动时按逻辑名挂载。",
       "鉴权 provider 由 FACET_AUTH_MODE 配置（local 缺省 / oidc / forward-auth / tailscale / none）；本机回环直连 local/none 自动认作 owner。数据落 <DATA_ROOT>/expose/ 与 <DATA_ROOT>/auth/。",
     ],
   },

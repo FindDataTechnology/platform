@@ -1,0 +1,53 @@
+schema: domain-pattern-project-portfolio/v1
+version: 0.1.0
+updated: '2026-12-31'
+description: 领域范式已落地的存量相关项目清单；rollout 工具按此清单批量审计/引导接入，不会静默改写无关仓库。
+projects:
+  - id: fd-lex
+    domain: serious-text
+    repo: fd-lex
+  - id: fd-zhengxin
+    domain: gov-politics
+    repo: fd-zhengxin
+  - id: fd-qicai-web
+    domain: education
+    repo: fd-qicai-web
+  - id: fd-industry-data
+    domain: education
+    repo: fd-industry-data
+  - id: law-bench-internal
+    domain: law-workbench
+    repo: law-bench-internal
+  - id: fd-ontology-kernel
+    domain: data-ontology
+    repo: fd-ontology-kernel
+  - id: fd-bench-web
+    domain: bench
+    repo: fd-bench-web
+  - id: paas-invest-consolidation-20261229
+    domain: investment-research
+    repo: paas-invest-consolidation-20261229
+  - id: fd-marketing-web
+    domain: marketing
+    repo: fd-marketing-web
+  - id: fd-paper-trading
+    domain: securities-trading
+    repo: fd-paper-trading
+  - id: fd-commitment-registry
+    domain: commitment-market
+    repo: fd-commitment-registry
+  - id: fd-erp
+    domain: erp
+    repo: fd-erp
+  - id: fd-erp-vertical-api
+    domain: erp
+    repo: fd-erp-vertical-api
+  - id: fd-shop-directory
+    domain: ecommerce
+    repo: fd-shop-directory
+  - id: fd-official-web-tide
+    domain: serious-social
+    repo: fd-official-web-tide
+  - id: fd-wanxing
+    domain: wanxing
+    repo: fd-wanxing

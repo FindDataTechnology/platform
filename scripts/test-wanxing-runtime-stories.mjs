@@ -1503,9 +1503,24 @@ const CHECKS = {
     const np = read("agent-runner/session-plane/k8s/networkpolicy-session-sandbox.yaml");
     if (!/policyTypes: \["Ingress", "Egress"\]/.test(np)) fail("NetworkPolicy 没有同时管进出站");
     if (!/port: 3128/.test(np)) fail("NetworkPolicy 没有放行 egress-proxy");
+    // 真生效不是「清单在册」：必须能在每台 gVisor 节点起沙箱并断言内核指纹/出口/凭证三件事，
+    // 且证据里留下实测输出（没有实测输出就不许写成已生效）。
+    const conf = "agent-runner/session-plane/k8s/conformance-sandbox.sh";
+    if (!existsSync(path.join(ROOT, conf))) fail(`缺一致性验收脚本 ${conf}`);
+    const confSrc = read(conf);
+    for (const needle of ["runtimeClassName: gvisor", "/proc/version", "gvisor", "egress-proxy", "serviceaccount/token"]) {
+      if (!confSrc.includes(needle)) fail(`一致性验收脚本没有真的断言「${needle}」`);
+    }
+    const inst = "agent-runner/session-plane/k8s/install-gvisor-node.sh";
+    if (!existsSync(path.join(ROOT, inst))) fail(`缺节点安装脚本 ${inst}`);
+    const instSrc = read(inst);
+    if (!/io\.containerd\.runsc\.v1/.test(instSrc)) fail("安装脚本的 runtime_type 不是 io.containerd.runsc.v1（会去拉 containerd-shim-v2-runsc，起不来）");
+    if (!/gvisor-bin/.test(instSrc)) fail("安装脚本没有把辅助二进制装进 gvisor-bin/（会报 sidecar gvisor_sentry not usable）");
     const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
-    if (!/集群里没有 gvisor|无 gvisor|没有 gvisor/.test(ev)) fail("evidence 未如实记录集群缺 gvisor 的现状（不许把未装底座写成已生效）");
-    return "真跑：会话沙箱内核回归 17/17 + RuntimeClass/NetworkPolicy 底座在册 + 缺 gvisor 的事实已记录（A3）";
+    if (!/Linux version 4\.19\.0-gvisor/.test(ev)) fail("evidence 没有 gVisor 内核指纹实测（不许把未生效写成已生效）");
+    if (!/sess-conf-cheap-4/.test(ev)) fail("evidence 没有四节点一致性验收的实测表");
+    if (!/其余 4 台/.test(ev) || !/5\.1/.test(ev)) fail("evidence 未如实记录仍未覆盖的节点与未接线的 manager（不许只写成功面）");
+    return "真跑：会话沙箱内核回归 17/17 + 四节点 gVisor 一致性验收脚本可执行 + evidence 有内核指纹/出口/SA 与未覆盖项（A3）";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

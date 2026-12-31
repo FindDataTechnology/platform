@@ -57,36 +57,61 @@ export function GlobalFindPalette({ open, onClose, onOpen, surface, nav = [] }: 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
-  // 只在第一次打开时取数；三类来源并行，各自失败各自降级。
+  // 只在第一次打开时取数；三类来源并行、**谁先回来先用谁**。
+  //
+  // 为什么不是等齐再渲染：线上 /domains.json 538KB（约 5-6s）、/api/packs 也要几秒，
+  // 等三个都回来，面板会白屏十秒——用户以为检索坏了。现在每回来一路就重建一次
+  // 索引，能力/领域先可搜，包和看板随后并进来；三路全挂才算失败。
   useEffect(() => {
     if (!open || docs || failed) return;
     let alive = true;
-    (async () => {
-      const [catalog, packsRaw, boardsRaw] = await Promise.all([
-        loadDomainCatalog().catch(() => null),
-        fetch(`/api/packs?pageSize=200&locale=${encodeURIComponent(locale)}`, { credentials: "same-origin" })
-          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-          .catch(() => null),
-        fetch("/api/dashboards", { credentials: "same-origin" })
-          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-          .catch(() => null),
-      ]);
-      if (!alive) return;
-      if (!catalog && !packsRaw && !boardsRaw) {
-        setFailed(true);
-        return;
-      }
-      const input: FindInput = {
-        surface,
-        locale,
-        abilities: catalog ? catalogAbilities(catalog.domains) : [],
-        domains: catalog?.domains ?? [],
-        packs: Array.isArray(packsRaw?.packs) ? packsRaw.packs : [],
-        boards: Array.isArray(boardsRaw?.dashboards) ? boardsRaw.dashboards : [],
-        nav,
-      };
-      setDocs(buildFindIndex(input));
-    })();
+    let arrived = 0;
+    let failedParts = 0;
+    const parts: Pick<FindInput, "abilities" | "domains" | "packs" | "boards"> = {
+      abilities: [],
+      domains: [],
+      packs: [],
+      boards: [],
+    };
+    const commit = () => {
+      if (!alive || arrived === 0) return;
+      setDocs(buildFindIndex({ surface, locale, nav, ...parts }));
+    };
+    const fail = () => {
+      failedParts += 1;
+      if (alive && arrived === 0 && failedParts >= 3) setFailed(true);
+    };
+
+    loadDomainCatalog()
+      .then((catalog) => {
+        if (!alive || !catalog) return fail();
+        parts.abilities = catalogAbilities(catalog.domains);
+        parts.domains = catalog.domains ?? [];
+        arrived += 1;
+        commit();
+      })
+      .catch(fail);
+
+    fetch(`/api/packs?pageSize=200&locale=${encodeURIComponent(locale)}`, { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((raw) => {
+        if (!alive) return;
+        parts.packs = Array.isArray(raw?.packs) ? raw.packs : [];
+        arrived += 1;
+        commit();
+      })
+      .catch(fail);
+
+    fetch("/api/dashboards", { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((raw) => {
+        if (!alive) return;
+        parts.boards = Array.isArray(raw?.dashboards) ? raw.dashboards : [];
+        arrived += 1;
+        commit();
+      })
+      .catch(fail);
+
     return () => {
       alive = false;
     };

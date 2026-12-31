@@ -478,3 +478,49 @@ bindings:
         file: scripts/test-tide-adopt-guide.mjs
       - kind: node
         file: scripts/tide.test.mjs
+
+  - id: backfill-audit-ledger-cli
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-historical-backfill
+    scenario: A1
+    title: 验证补挂审计 CLI 统计覆盖率并输出 JSON/Markdown 账本
+    evidenceMode: mock
+    note: 单测使用临时蓝图/清单/测试夹具校验故事与场景总数、覆盖、缺口分组、引用与候选测试统计，以及缺失清单 fail-closed；不读取线上 CI。
+    tests:
+      - kind: node
+        file: lib/tide-verification-audit.test.mjs
+
+  - id: backfill-baseline-binding-coverage
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-historical-backfill
+    scenario: A2
+    title: 真实清单保持历史补挂基线（>=26 绑定且 >=8 蓝图）并通过 validate
+    evidenceMode: mock
+    note: 单测对仓内真实 verification/verification.yaml 与蓝图跑审计基线并执行 tide-verification validate，不访问网络或外部服务。
+    tests:
+      - kind: node
+        file: lib/tide-verification-audit.test.mjs
+
+  - id: backfill-visual-historical-story
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-historical-backfill
+    scenario: A3
+    title: 历史故事视觉用例在真实 facet shell 页面执行并留存截图录屏
+    evidenceMode: mixed
+    note: Playwright 访问真实启动的本机 facet shell（默认 3209）并走真实 /tide 路由，API 响应由 route mock 提供确定性夹具；截图经 testInfo.attach 留存、录屏由证据模式录制。
+    visual: true
+    tests:
+      - kind: playwright
+        file: e2e/tide-verification-historical-visual.spec.js
+        titleIncludes: Tide 本地看板打开 /tide 即见本机台账骨架
+
+  - id: backfill-ledger-ci-nonblocking-docs
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-historical-backfill
+    scenario: A4
+    title: 补挂审计接入 CI 非阻断步骤并附补挂规则文档
+    evidenceMode: mock
+    note: 单测检查 .github/workflows/ci.yml 的 non-blocking verification-backfill audit 步骤与 docs/tide/verification-backfill.md 规则/命令说明，不触发真实 CI。
+    tests:
+      - kind: node
+        file: lib/tide-verification-audit.test.mjs

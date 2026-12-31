@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.8.1"
+  version: "1.9.0"
 ---
 
 # 连谦面 MCP（facet-connect）
