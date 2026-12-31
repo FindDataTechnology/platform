@@ -63,6 +63,10 @@ bindings:
     file: live-stage/test/hall-public-join.test.mjs
   - kind: node
     file: live-stage/test/hall-base.test.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-public-hall.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-leads-api.mjs
 - id: bind-live-stage-hall-public-join-a2
   blueprint: product-blueprints/live-stage.yaml
   story: S-live-hall-public-join
@@ -259,3 +263,7 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/real-kb.test.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-knowledge-adapter.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-followup-promote.mjs
