@@ -83,6 +83,25 @@ console.log("[postinstall] installing web/ deps...");
 let r = spawnSync("npm", ["install"], { cwd: webDir, stdio: "inherit", shell: true });
 if (r.status !== 0) process.exit(r.status ?? 1);
 
+// packages/facet-components carries no heavy engines of its own: echarts, shiki,
+// @base-ui/react … are peers the host owns (see packages/facet-components/registry/
+// kernel-boundary.json). Node resolves imports inside that package by walking UP, so
+// a peer installed only under web/ is invisible from it and vite fails with
+// "Rollup failed to resolve import \"@base-ui/react/combobox\"". Link the peers into
+// the package BEFORE the build so every entry point that builds web/ (root npm ci,
+// Docker, the android APK gate) gets the same resolution — not just the jobs where
+// a workflow step happens to run the linker.
+console.log("[postinstall] wiring adapter peers...");
+const peers = spawnSync(process.execPath, [path.join(root, "scripts", "link-adapter-peers.mjs")], {
+  cwd: root,
+  stdio: "inherit",
+});
+if (peers.status !== 0) {
+  // A peer that is genuinely absent must not hide behind a green build: the build
+  // below will fail loudly and name the missing module. Keep the log, not the exit.
+  console.warn(`[postinstall] adapter peer check exited ${peers.status ?? "null"} — continuing to the build`);
+}
+
 console.log("[postinstall] building web/...");
 r = spawnSync("npm", ["run", "build"], { cwd: webDir, stdio: "inherit", shell: true });
 process.exit(r.status ?? 0);
