@@ -78,7 +78,7 @@ const MARKERS = {
 };
 
 /** The only pages the main package may hold (spec: launch + core). */
-const CORE_ROUTES = [
+export const CORE_ROUTES = [
   "pages/chat/index",
   "pages/login/index",
   "pages/bind-guide/index",
