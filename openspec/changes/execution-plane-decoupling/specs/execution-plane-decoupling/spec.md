@@ -58,7 +58,25 @@
 #### Scenario: A4.1 接入与路由的离线契约
 
 - **WHEN** 运行 `node scripts/test-session-supervisor.mjs`（假 k8s 端口）
-- **THEN** 9 条判据全绿：两会话两 Pod/两 endpoint、重复接入幂等且 apply 只有一次、warm 与冷建各自记账、并发到顶拒绝且不建 Pod、沙箱起不来进 failed 且 slot 不泄漏、崩溃恢复换 slot 保 sessionId 且 attempts+1、释放删 Pod 并回 warm/丢弃、按日志重启重建路由、被篡改日志拒绝重建
+- **THEN** 11 条判据全绿：两会话两 Pod/两 endpoint、重复接入幂等且 apply 只有一次、warm 与冷建各自记账、并发到顶拒绝且不建 Pod、沙箱起不来进 failed 且 slot 不泄漏、崩溃恢复换 slot 保 sessionId 且 attempts+1、释放删 Pod 并回 warm/丢弃、按日志重启重建路由、被篡改日志拒绝重建
+
+### Requirement: warm 池预建真沙箱与沙箱内单会话 runner
+
+warm 槽位 MUST 是已跑起来的沙箱 Pod（不是池账逻辑槽）：沙箱内运行只依赖 node 标准库的 `session-runner`，出生 MUST 未绑定（`/healthz` 报 `bound=false`、`FACET_SESSION_ID` 为空、无 `facet.io/session`/`facet.io/user` 标签；`assertSandboxSpec` 对预先挂会话标签的 warm 沙箱报 `WARM_HAS_SESSION`）。绑定走 `POST /bind {sessionId,userId,harness}`：同会话 MUST 幂等、异会话 MUST `409 ALREADY_BOUND` 且不改原绑定、harness 不符 MUST `409 HARNESS_MISMATCH`。`POST /turn` 未绑 MUST `409 NOT_BOUND`，未接 harness MUST `501 NO_HARNESS`（MUST NOT 伪造成功）。
+
+#### Scenario: A5.1 warm 池认领与回收直连真沙箱
+
+- **WHEN** 运行 `node scripts/test-session-runner.mjs` 与 `node scripts/test-session-supervisor.mjs`
+- **THEN** runner 8 条全绿（warm 出生未绑且 `/turn` 409、`/bind` 幂等与异会话 409、harness 不符拒、`/unbind` 轮转、无 harness 501 与接 turnImpl 后 200、冷建出生即绑、真进程入口、ConfigMap 符号链接入口）；接入层 11 条全绿（warm 认领不新建 Pod、release 退回 warm 且真解绑、下一会话命中同一 Pod、坏 warm 沙箱被删并回落冷建）
+
+### Requirement: warm 认领与回收的调度语义
+
+`admit` MUST 优先认领 warm 沙箱，且 MUST 由沙箱自己 `/bind` 回 200 才算命中；认领失败的沙箱 MUST 被删除并回落冷建，MUST NOT 当作 warm 命中。池按 target 仍需 warm 槽位时，`release` MUST `POST /unbind` 并把沙箱退回 warm 池（不删 Pod），下一次 `admit` MUST 命中同一个 Pod 且零冷启；`route(sessionId)` MUST 在释放后立即失效。冷建沙箱 MUST 出生即绑定真 sessionId（不是 Pod 名）。
+
+#### Scenario: A5.2 真集群 warm 池冒烟
+
+- **WHEN** 在 cheap 集群运行 `node scripts/session-warm-pool-smoke.mjs`
+- **THEN** 预建 warm 沙箱在 gVisor 上就绪且 `/healthz bound=false`；会话 A 命中该 Pod（`warmHit=true`、`coldStart=false`、`/healthz sessionId=A`、标签改为 A）；会话 B 冷建且出生即绑真 sessionId；释放 A 后 `kept=warm-pod`、`/healthz` 回到 `bound=false`；会话 C 命中同一个 Pod（零冷启）
 
 ### Requirement: 集群侧沙箱底座 MUST 实测生效
 

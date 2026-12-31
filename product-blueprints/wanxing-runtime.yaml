@@ -15,7 +15,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: 2026-12-31
 
 vision: >-
@@ -748,7 +748,11 @@ user_stories:
       - id: A4
         given: 会话接入层（admit/route/release/recover + 按 sessionId 路由）与集群沙箱底座
         when: 跑接入层离线回归，再在真集群上让两个用户各起一个沙箱并按 sessionId 路由
-        then: 离线 9 条判据全绿（幂等接入、配额拒绝不建 Pod、崩溃换 slot 保 sessionId、释放回池、日志重建路由、篡改拒绝）；真集群两会话两 Pod 两 endpoint、内核指纹 gVisor、释放后路由失效且池无泄漏
+        then: 离线 11 条判据全绿（幂等接入、配额拒绝不建 Pod、崩溃换 slot 保 sessionId、释放回池、日志重建路由、篡改拒绝、warm 认领/退回/复用同一 Pod、坏 warm 沙箱回落冷建）；真集群两会话两 Pod 两 endpoint、内核指纹 gVisor、释放后路由失效且池无泄漏
+      - id: A5
+        given: warm 池预建的真沙箱（沙箱内 session-runner 等 /bind）与调度层 supervisor
+        when: 跑 session-runner 与接入层离线回归，再在真集群预建一个 warm 沙箱、让会话 A/B/C 依次认领与释放
+        then: 离线 8/8 + 11/11 全绿（warm 出生未绑、/bind 幂等与冲突、/unbind 轮转、无 harness 501 不伪造成功、认领不新建 Pod、退回 warm 真解绑、下一会话命中同一 Pod、坏 warm 沙箱被删回落冷建）；真集群 warm 沙箱在 gVisor 上先就绪且 bound=false，A 命中（warmHit、coldStart=false、/healthz sessionId=A），B 冷建出生即绑真 sessionId，释放 A 后 kept=warm-pod 且 /healthz 回到 bound=false，C 命中同一个 Pod 零冷启
     links:
       changes: [execution-plane-decoupling]
 
@@ -827,3 +831,11 @@ history:
     note: >-
       新增 A4：会话接入层按 sessionId 路由（admit/route/release/recover + 从 append-only 日志重建），
       离线 9/9 与真集群冒烟（两台 gVisor 节点上的两个沙箱、两会话两 endpoint、释放回 warm/dropped）均通过。
+  - version: 13
+    date: 2026-12-31
+    note: >-
+      新增 A5：warm 池从「池账」升级为「预建真沙箱」——沙箱内 session-runner（只依赖 node 标准库）出生未绑定，
+      由调度层 /bind 认领（沙箱自己回 200 才算命中，失败的删掉回落冷建），release 解绑退回 warm 池、下一会话命中同一 Pod
+      零冷启。离线 test-session-runner 8/8、test-session-supervisor 11/11、test-session-plane 19/19；真集群
+      session-warm-pool-smoke.mjs PASSED（warm 沙箱跑在 gVisor、A warmHit、B 冷建出生即绑、release A kept=warm-pod、
+      C 复用同一 Pod）。manager 切一会话一沙箱（5.3）仍未做，evidence A6 如实记录。

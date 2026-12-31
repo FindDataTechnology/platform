@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createSessionSupervisor, SupervisorError } from "../agent-runner/session-plane/supervisor.js";
 import { prewarm, setTarget } from "../agent-runner/session-plane/pool.js";
 import { verify } from "../agent-runner/session-plane/session-log.js";
+import { createSessionRunner } from "../agent-runner/session-plane/session-runner.js";
 
 const IMG = `registry.example.test:5000/alpine@sha256:${"c".repeat(64)}`;
 let pass = 0;
@@ -157,6 +158,126 @@ check("日志篡改：restore 会拒绝被改过的日志（不装看不见）",
   entries.get("s-a")[0].payload.slotId = "tampered";
   const revived = createSessionSupervisor({ image: IMG, k8s });
   assert.throws(() => revived.restore(entries), (e) => e instanceof SupervisorError && e.code === "LOG_CORRUPT");
+});
+
+// warm 池用的是「真起着的沙箱」：假 k8s 里每个 Pod 都拉一个真 session-runner（本机端口），
+// /bind 与 /unbind 走真 HTTP，所以测试断言的是沙箱自己的回答，不是池账自说自话。
+function fakeK8sWithRunners() {
+  const pods = new Map();
+  const calls = { apply: 0, delete: 0, bind: 0, unbind: 0 };
+  const post = async (endpoint, p, body) => {
+    const r = await fetch(`${endpoint}${p}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  return {
+    pods,
+    calls,
+    async apply(spec) {
+      calls.apply += 1;
+      const name = spec.metadata.name;
+      const env = Object.fromEntries((spec.spec.containers[0].env ?? []).map((e) => [e.name, e.value]));
+      const runner = createSessionRunner({
+        harness: env.FACET_HARNESS,
+        sessionId: env.FACET_SESSION_ID || null,
+        userId: env.FACET_USER_ID || null,
+        port: 0,
+        host: "127.0.0.1",
+      });
+      const { port } = await runner.listen();
+      pods.set(name, { spec, endpoint: `http://127.0.0.1:${port}`, runner, labels: { ...spec.metadata.labels } });
+      return { name };
+    },
+    async waitReady({ name }) {
+      const p = pods.get(name);
+      if (!p) throw new Error(`未知 pod ${name}`);
+      return { endpoint: p.endpoint };
+    },
+    async endpointOf({ name }) {
+      return pods.get(name)?.endpoint ?? null;
+    },
+    async delete({ name }) {
+      calls.delete += 1;
+      const p = pods.get(name);
+      if (p) await p.runner.close().catch(() => {});
+      pods.delete(name);
+    },
+    async bind({ endpoint, payload }) {
+      calls.bind += 1;
+      const r = await post(endpoint, "/bind", payload);
+      return { ok: r.status === 200 && r.body?.ok === true, ...r };
+    },
+    async unbind({ endpoint, payload }) {
+      calls.unbind += 1;
+      const r = await post(endpoint, "/unbind", payload);
+      return { ok: r.status === 200 && r.body?.ok === true, ...r };
+    },
+    async label({ name, labels }) {
+      const p = pods.get(name);
+      if (!p) return;
+      for (const [k, v] of Object.entries(labels)) {
+        if (v === null) delete p.labels[k];
+        else p.labels[k] = v;
+      }
+    },
+  };
+}
+
+check("warm 池：预建沙箱被 /bind 认领（不建新 Pod）；release 退回 warm，下一次接入命中同一个 Pod", async () => {
+  const k8s = fakeK8sWithRunners();
+  const sup = createSessionSupervisor({ image: IMG, k8s });
+  setTarget(sup.pool, "claude-code", 1);
+  prewarm(sup.pool, "claude-code");
+  const [warmPod] = await sup.fillWarm({ harness: "claude-code", count: 1 });
+  assert.ok(warmPod?.name, "fillWarm 要真建出 Pod");
+  assert.equal(k8s.pods.get(warmPod.name).runner.state.bound, false, "warm 沙箱出生时不得绑定任何会话");
+  assert.equal(k8s.pods.get(warmPod.name).labels["facet.io/warm"], "true");
+  assert.equal(k8s.pods.get(warmPod.name).labels["facet.io/session"], undefined, "warm 沙箱不得先挂会话标签");
+
+  const a = await sup.admit({ sessionId: "s-w1", userId: "u1", harness: "claude-code" });
+  assert.equal(a.pod.name, warmPod.name, "第一个会话应吃预建的 warm 沙箱");
+  assert.equal(a.pod.warmHit, true);
+  assert.equal(a.pod.coldStart, false);
+  assert.equal(k8s.pods.size, 1, "认领 warm 沙箱不许再建 Pod");
+  assert.equal(k8s.calls.apply, 1, "只有 fillWarm 那一次 apply");
+  assert.equal(k8s.pods.get(warmPod.name).runner.state.sessionId, "s-w1", "沙箱里的 runner 必须真绑上了这个会话");
+  assert.equal(k8s.pods.get(warmPod.name).labels["facet.io/session"], "s-w1");
+  assert.equal(k8s.pods.get(warmPod.name).labels["facet.io/warm"], undefined, "被认领后不再标 warm");
+
+  const b = await sup.admit({ sessionId: "s-w2", userId: "u2", harness: "claude-code" });
+  assert.notEqual(b.pod.name, warmPod.name, "warm 池空了就冷建");
+  assert.equal(b.pod.coldStart, true);
+  assert.equal(k8s.pods.size, 2);
+  assert.equal(k8s.pods.get(b.pod.name).runner.state.sessionId, "s-w2", "冷建沙箱出生即绑到真 sessionId（不是 Pod 名）");
+
+  const relA = await sup.release("s-w1");
+  assert.equal(relA.kept, "warm-pod", "池里还要 warm 槽位：沙箱解绑后退回 warm，不删");
+  assert.equal(k8s.pods.has(warmPod.name), true);
+  assert.equal(k8s.pods.get(warmPod.name).runner.state.bound, false, "退回 warm 必须真解绑");
+  assert.equal(k8s.pods.get(warmPod.name).labels["facet.io/warm"], "true");
+  assert.equal(k8s.pods.get(warmPod.name).labels["facet.io/session"], undefined);
+  assert.equal(sup.route("s-w1"), null, "释放后路由失效，哪怕 Pod 还活着");
+
+  const c = await sup.admit({ sessionId: "s-w3", userId: "u3", harness: "claude-code" });
+  assert.equal(c.pod.name, warmPod.name, "下一个会话应命中退回 warm 的同一个 Pod（不冷启）");
+  assert.equal(c.pod.warmHit, true);
+  assert.equal(k8s.pods.get(warmPod.name).runner.state.sessionId, "s-w3", "同一沙箱改绑到新会话");
+  assert.equal(k8s.pods.get(warmPod.name).runner.state.bindCount, 2, "一次退回 + 一次再认领 = 两次绑定");
+  await sup.release("s-w3");
+  await sup.release("s-w2");
+  for (const p of k8s.pods.values()) await p.runner.close().catch(() => {});
+});
+
+check("warm 池：认领失败的 warm 沙箱被删掉并回落冷建（不把死沙箱当命中）", async () => {
+  const k8s = fakeK8sWithRunners();
+  const sup = createSessionSupervisor({ image: IMG, k8s });
+  const [dead] = await sup.fillWarm({ harness: "claude-code", count: 1 });
+  await k8s.pods.get(dead.name).runner.close(); // 沙箱里的 runner 死了（/bind 连不上）
+  const a = await sup.admit({ sessionId: "s-x", userId: "u1", harness: "claude-code" });
+  assert.notEqual(a.pod.name, dead.name);
+  assert.equal(a.pod.warmHit, false, "没能 /bind 的沙箱不能算 warm 命中");
+  assert.equal(k8s.pods.has(dead.name), false, "坏掉的 warm 沙箱要删掉，不许留在池里");
+  assert.equal(sup.warmSnapshot().length, 0);
+  assert.equal(k8s.pods.size, 1);
 });
 
 for (const [name, fn] of checks) {

@@ -9,7 +9,9 @@
 //   4. 纵切：登记机器 → 节点上线 → private/granted/public 全通 → revoke 即时 → 离线 503 → 审计；
 //   5. 能力端点目录投影：service --ability → GET /api/expose/ability-endpoints（机器凭据）→
 //      `facet expose endpoints sync` 落 ability-endpoints/1（0600）→ 节点凭据经边缘调能力端点（200）
-//      → 取消 ability/移除机器即拒 → 跨账号机器 403。
+//      → 取消 ability/移除机器即拒 → 跨账号机器 403；
+//   6. 枢纽直连人类访问面：grant hubGrantUrl → /api/expose/b/g/api/chat?grant= 200 / 越界 403 / 撤销即拒；
+//      private 无 cookie HTML 302 登录页、API 401、带 cookie 200；public 直连 200/404；审计 via=hub-direct-web。
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
@@ -248,6 +250,51 @@ try {
     await reqJson(port, { method: "DELETE", path: `/api/expose/machines/${callerMachine.id}`, headers: C });
     assert.equal((await reqJson(port, { host: "fd-memory.apps.localhost", path: "/mcp/fd-memory", headers: M })).status, 401);
     assert.equal((await reqJson(port, { path: "/api/expose/x/fd-memory/mcp/fd-memory", headers: M })).status, 401);
+  }
+  // ── 6. 枢纽直连的人类访问面（/api/expose/b/<slug><rest>，别的机器浏览器可开看板） ──
+  {
+    const remote = { host: "chengs-mac:3155" }; // 非回环 Host：local provider 才会按匿名处理（回环隐式 owner）
+    // grant add 带 hubBaseUrl → 返回 hubGrantUrl（枢纽直连短链）
+    const g2 = await reqJson(port, { method: "POST", path: `/api/expose/services/${sG.json.service.id}/grants`, headers: C, body: { sub: "browser:guest", scopes: "/api/chat", ttlSec: 120, hubBaseUrl: "http://100.64.0.2:3155" } });
+    assert.equal(g2.status, 201);
+    const gt2 = g2.json.token;
+    assert.equal(g2.json.hubGrantUrl, `http://100.64.0.2:3155/api/expose/b/g/api/chat?grant=${gt2}`);
+    // granted：?grant= 经枢纽直连面访问 → 200；越界 403；无 grant 401
+    const gw = await reqJson(port, { ...remote, path: `/api/expose/b/g/api/chat?grant=${gt2}` });
+    assert.equal(gw.status, 200);
+    assert.ok(gw.text.startsWith("up:GET:/api/chat"), `upstream got ${gw.text}`);
+    assert.equal((await reqJson(port, { ...remote, path: `/api/expose/b/g/join?grant=${gt2}` })).status, 403);
+    assert.equal((await reqJson(port, { ...remote, path: "/api/expose/b/g/api/chat" })).status, 401);
+    // 撤销后立即 403 grant-revoked
+    await reqJson(port, { method: "POST", path: `/api/expose/grants/${g2.json.grant.id}/revoke`, headers: C });
+    const gwRev = await reqJson(port, { ...remote, path: `/api/expose/b/g/api/chat?grant=${gt2}` });
+    assert.equal(gwRev.status, 403);
+    assert.equal(gwRev.json.error, "grant-revoked");
+    // private：无 cookie 的浏览器（Accept: text/html）→ 302 到登录页；API 调用仍 401；带 cookie 200
+    const redir = await reqJson(port, { ...remote, path: "/api/expose/b/demo/a?x=1", headers: { accept: "text/html,application/xhtml+xml" } });
+    assert.equal(redir.status, 302);
+    assert.ok(String(redir.headers.location || "").startsWith("/api/expose/auth/login?next="));
+    assert.ok(decodeURIComponent(redir.headers.location).includes("/api/expose/b/demo/a?x=1"));
+    assert.equal((await reqJson(port, { ...remote, path: "/api/expose/b/demo/a?x=1" })).status, 401);
+    const pw = await reqJson(port, { ...remote, path: "/api/expose/b/demo/a?x=1", headers: C });
+    assert.equal(pw.status, 200);
+    assert.equal(pw.text, "up:GET:/a?x=1", "枢纽直连人类面保留原路径与查询串");
+    // 登录页 HTML：200，含表单与安全化的 next；非法 next 回落到 /
+    const lp = await reqJson(port, { ...remote, path: "/api/expose/auth/login?next=%2Fapi%2Fexpose%2Fb%2Fdemo%2Fa" });
+    assert.equal(lp.status, 200);
+    assert.ok(String(lp.headers["content-type"]).includes("text/html"));
+    assert.ok(lp.text.includes("FACET 对外入口登录") && lp.text.includes('id="password"'));
+    assert.ok(lp.text.includes('"/api/expose/b/demo/a"'));
+    const evil = await reqJson(port, { ...remote, path: "/api/expose/auth/login?next=%2F%2Fevil.example%2Fx" });
+    assert.equal(evil.status, 200);
+    assert.equal(evil.text.includes("evil.example"), false, "next 只允许站内绝对路径");
+    // public-anonymous 经直连面同样 200，越界 404
+    assert.equal((await reqJson(port, { ...remote, path: "/api/expose/b/pub/join" })).status, 200);
+    assert.equal((await reqJson(port, { ...remote, path: "/api/expose/b/pub/other" })).status, 404);
+    // 审计记录 via=hub-direct-web
+    const auditWeb = await reqJson(port, { path: "/api/expose/audit?limit=300", headers: C });
+    assert.ok(auditWeb.json.audit.some((r) => r.via === "hub-direct-web" && r.slug === "demo" && r.allow && r.status === 200));
+    assert.ok(auditWeb.json.audit.some((r) => r.via === "hub-direct-web" && r.slug === "g" && r.reason === "grant-revoked"));
   }
   // 离线 503
   agent.stop();

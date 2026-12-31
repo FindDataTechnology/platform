@@ -68,3 +68,12 @@
 
 - **WHEN** 节点用 `http://127.0.0.1:<hubPort>`（或 tailnet `http://100.64.0.2:3155`）拉投影，再带节点凭据 `GET <hub>/api/expose/x/fd-memory/mcp/fd-memory?x=1`
 - **THEN** 投影 `url` 以该枢纽基址开头（含 `publicUrl` 泛域名口径）；直连请求 200、上游收到路径 `/mcp/fd-memory?x=1` 且看不到机器凭据；无凭据/错凭据 401；非能力服务 404；取消 ability 后直连 404；移除机器后 401；审计 `via=hub-direct`
+
+### Requirement: 枢纽直连的人类访问面与浏览器登录页
+
+跨机打开看板/页面 MUST 在不需要 `<slug>.<domain>` 泛域名解析或通配 TLS 的条件下可用：边缘 MUST 识别 `<hub>/api/expose/b/<slug><rest>`（保留查询串，供 `?grant=` 使用）为枢纽直连人类访问通道，并按服务原 `mode` 走同一套裁决（`private` 用 provider cookie、`granted` 用 `?grant=` 或 `Authorization`、`public-anonymous` 走 `pathPrefixes` 与限流）；该通道 MUST NOT 要求 `ability` 或机器凭据。`private` 失败且请求 `Accept` 含 `text/html` 时 MUST 返回 302 到 `/api/expose/auth/login?next=<原地址>`（非 HTML/API 调用仍 401 JSON）；`GET /api/expose/auth/login` MUST 返回内置登录页（local provider 表单提交 `/api/expose/auth/local/login` 后回到 `next`；`next` 只接受 `/` 开头且非 `//` 的站内路径，否则回落 `/`；非 local 模式提示对应登录入口）。`POST /api/expose/services/:id/grants` MUST 额外返回 `hubGrantUrl = <hubBase>/api/expose/b/<slug><firstScope>?grant=<token>`，`hubBase` 可由请求 body `hubBaseUrl`（仅 http/https）覆盖，否则取 `FACET_EXPOSE_HUB_URL` 或请求实际 `proto+host`。审计 MUST 用 `via: "hub-direct-web"` 区分人类直连面。
+
+#### Scenario: Windows 浏览器用枢纽直连链接打开 Mac 上的 granted 看板
+
+- **WHEN** 在枢纽 `grant add --public-hub http://chengs-mac:3155` 后，别的机器浏览器打开返回的 `hubGrantUrl`
+- **THEN** 200 且上游收到原路径与查询串；越界 403、撤销后 403 `grant-revoked`；private 服务无 cookie 的 HTML 请求 302 到登录页、带 cookie 200、无 cookie 的 API 调用 401；审计 `via=hub-direct-web`
