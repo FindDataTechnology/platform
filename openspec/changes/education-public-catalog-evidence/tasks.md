@@ -28,11 +28,11 @@
 
 ## 4. 诚实边界 / 未做（不改故事状态）
 
-- [ ] 4.1 重建目录缺 `gutenberg_catalog` / `podcast_rss` 两通道：`fd_edu` 当前 7 通道 2668 条，首页写死的示例查询 `Democracy and Education` 返回 `no_match`（页面显示真 no_match 信封与「未实时确认」）；本轮未在生产库补灌，也未改 `fd-qicai-web` 示例查询
-- [ ] 4.2 `edu-catalog` 单副本单 Pod，会话在进程内不跨 Pod 共享；本轮未改部署拓扑
-- [ ] 4.3 蓝图 Given 行号快照漂移（:21/:59/:316 → 当前 :21/:60/:341/:356）按约束只在回执/提案登记，未改验收正文
-- [ ] 4.4 2026-12-29 02:12 CST 左右单次公网 initialize 偶发 502（随后连续 10 次 + 本次 5 次均 200）未定位根因，记入回执 limitations
-- [ ] 4.5 故事 `status` 保持 `draft`，不标 `verified`；是否归档与改状态留给流程/人类门
+- [x] 4.1 重建目录缺 `gutenberg_catalog` / `podcast_rss` 两通道：`fd_edu` 当前 7 通道 2668 条，首页写死的示例查询 `Democracy and Education` 返回 `no_match`（页面显示真 no_match 信封与「未实时确认」）；本轮未在生产库补灌，也未改 `fd-qicai-web` 示例查询（2026-12-31 pkt-004：`checkHonestBoundaries` 锁定 limitations[0] 的 7 通道 2668 条 / 缺 `gutenberg_catalog` 与 `podcast_rss` / 示例查询真 `no_match`（`item_count=0`）/ 未在生产库补灌口径，且断言 raw 与回执 `by_channel` 仅 7 通道不含缺失通道、示例查询均为 `no_match`；跨仓补灌与示例查询改造未做、不伪造）
+- [x] 4.2 `edu-catalog` 单副本单 Pod，会话在进程内不跨 Pod 共享；本轮未改部署拓扑（2026-12-31 pkt-004：`checkHonestBoundaries` 断言回执与 raw 的 deployment `replicas=1`/`ready_replicas=1`、单 Pod `Running`，并锁定 limitations[1] 的「单副本单 Pod（fd-prod/edu-catalog 1/1）/ 会话存于进程内 / 不支持跨 Pod 会话共享」口径，改口径即报红；部署拓扑未改、不伪造）
+- [x] 4.3 蓝图 Given 行号快照漂移（:21/:59/:316 → 当前 :21/:60/:341/:356）按约束只在回执/提案登记，未改验收正文（2026-12-31 pkt-004：`checkHonestBoundaries` 锁定 limitations[2] 与回执/raw 的 `source_anchors`（:21/:60/:341/:356）及旧快照登记（:21、:59、:316），`checkBlueprintStory` 断言蓝图 Given 仍保留旧快照文本；蓝图正文未改）
+- [x] 4.4 2026-12-29 02:12 CST 左右单次公网 initialize 偶发 502（随后连续 10 次 + 本次 5 次均 200）未定位根因，记入回执 limitations（2026-12-31 pkt-004：`checkHonestBoundaries` 锁定 limitations[3] 的 2026-12-28 02:12 CST 单次 502 / 未复现（连续 10 次 + 本次 5 次均 200）/ 未定位到具体上游口径，并断言本次初始化稳定性复测不含 502；根因未定位）
+- [x] 4.5 故事 `status` 保持 `draft`，不标 `verified`；是否归档与改状态留给流程/人类门（2026-12-31 pkt-004：`checkBlueprintStory` 断言蓝图故事 `status === "draft"` 且 `links.changes` 含本 change，`checkHonestBoundaries` 锁定 limitations[4] 的范围口径并负例自证改成 `verified` 即报红；蓝图正文/状态未改）
 
 ## Workflow follow-up
 

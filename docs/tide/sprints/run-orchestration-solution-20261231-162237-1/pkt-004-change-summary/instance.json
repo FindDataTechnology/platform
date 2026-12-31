@@ -1,0 +1,174 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "在基线 f773b8d2958b7e97a6feec84c8641257f28027d9 上把 change education-public-catalog-evidence 剩余的 5 条诚实边界（缺 gutenberg_catalog/podcast_rss 与示例查询 no_match、edu-catalog 单副本单 Pod 进程内会话、蓝图 Given 行号漂移、2026-12-28 偶发 502 未定位、故事保持 draft）固化为 scripts/test-education-public-catalog-stories.mjs 的可执行判据与负例自证，并在 delta spec 增加边界 requirement、把 tasks.md 4.1–4.5 以判据锁定方式勾选；不改 product-blueprints 正文、不补灌生产数据、不改部署拓扑，复跑两条场景判据与 openspec/blueprint 校验通过，2026-12-31 21:39 CST 只读探针复测边界仍成立，补全 change-summary 与 architecture-impact 两个对象文档。",
+    "changes": [
+      {
+        "area": "scripts/test-education-public-catalog-stories.mjs",
+        "description": "新增 checkHonestBoundaries 与 checkBlueprintStory（从 repoAnchors 拆出），在 acc-edu-pub-1 / acc-edu-pub-2 两条场景都执行：锁定回执 limitations 恰 5 条及逐条口径——①缺 gutenberg_catalog/podcast_rss、7 通道 2668 条、Democracy and Education 示例查询真 no_match（item_count=0，raw 与回执一致）且 by_channel 不含缺失通道；②deployment replicas=1/ready_replicas=1 且单 Pod Running、会话在进程内不跨 Pod 共享；③limitations 与回执/raw 首页 source_anchors 为 :21/:60/:341/:356 且旧快照 :21、:59、:316 在册、蓝图 acc-edu-pub-2 Given 仍保留旧快照文本；④2026-12-28 02:12 CST 单次 502 未复现、未定位到具体上游且本次稳定性复测全 200；⑤不改 fd-industry-data/fd-qicai-web 与生产目录数据、蓝图故事 status 仍为 draft。另补 9 条负例自证（补灌通道、示例改 ok、副本改 2、删 502 风险、删 limitation、锚点退回 :316、范围声明被改、故事标 verified 等）均须报红。"
+      },
+      {
+        "area": "openspec/changes/education-public-catalog-evidence/tasks.md",
+        "description": "将「诚实边界 / 未做」的 4.1–4.5 从待办改为已勾选，并在每项后追加 2026-12-31 pkt-004 的判据锁定说明：跨仓补灌、示例查询改造、部署拓扑改造、502 根因定位均如实标注未做、不伪造，完成状态仅表示边界已被可执行判据锁定。"
+      },
+      {
+        "area": "openspec/changes/education-public-catalog-evidence/specs/education-public-catalog-evidence/spec.md",
+        "description": "新增 Requirement「五条诚实边界以判据锁定」与对应 Scenario「五条诚实边界可复核」，描述 limitations、部署计数、首页锚点与蓝图 draft 的可执行断言及负例口径；原 requirement 正文保持不超过 500 字符，openspec validate --strict 通过。"
+      },
+      {
+        "area": "docs/tide/sprints/run-orchestration-solution-20261231-162237-1/pkt-004-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全变更摘要对象实例（summary、changes、verification、risks、followUps、refs），status 由 draft 置 review、version 置 1.0.0 并在 changelog 追加本次记录，保留 id、template、objectType、kind 字段不变。"
+      },
+      {
+        "area": "docs/tide/sprints/run-orchestration-solution-20261231-162237-1/pkt-004-architecture-impact/instance.json",
+        "description": "按 doc-architecture-spec@1.1.0 新建架构规格对象实例：记录 education 公开目录故事证据载体机制的不变量（回执/产物指纹互锁、许可层与通道/库计数三方对账、公开面 3 只读工具、五条诚实边界判据、蓝图双侧登记与 draft 状态）、组件、归属边界、关键决策、真实验证结果与风险。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-education-public-catalog-stories.mjs --all",
+        "result": "PASS us-edu-public-catalog-live.acc-edu-pub-1 与 PASS us-edu-public-catalog-live.acc-edu-pub-2，均输出「诚实边界 5 条判据锁定（缺 2 通道 / 单副本单 Pod / Given 漂移 / 偶发 502 / 故事 draft）；负例自证」，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-education-public-catalog-stories.mjs --story us-edu-public-catalog-live --scenario acc-edu-pub-1",
+        "result": "PASS us-edu-public-catalog-live.acc-edu-pub-1 — 匿名 initialize 200（331ms，via 1.1 Caddy）+ 32 hex Mcp-Session-Id；Caddy /api/mcp→/public/mcp 轮询 5 台 Ready 节点 31909（5/5 直探 400 健康）；4 次稳定性复测全 200 带会话；诚实边界 5 条判据锁定（缺 2 通道 / 单副本单 Pod / Given 漂移 / 偶发 502 / 故事 draft）；负例自证；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-education-public-catalog-stories.mjs --story us-edu-public-catalog-live --scenario acc-edu-pub-2",
+        "result": "PASS us-edu-public-catalog-live.acc-edu-pub-2 — 3 只读工具匿名真调（tools/list 仅 edu_search/edu_item_detail/edu_overview）；edu_overview ok（3658ms）许可层 {oa_cc_by:122,cc0_pd:230,metadata_only:134,cc-by-nc:2182} 合计 2668 = fd_edu 库计数；edu_search(calculus) 2 条带许可层/来源/as_of；edu_item_detail edu.book.wikibooks.en.5899 oa_cc_by + 卡片边界；首页 200 且 hoisted JS 调 edu_search/edu_overview；恢复前 2026-12-25 20:48 channel_failure 在册；诚实边界 5 条判据锁定（缺 2 通道 + 示例 no_match / 单副本单 Pod / Given 漂移 / 偶发 502 / 故事 draft）；负例自证；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs education-public-catalog-evidence",
+        "result": "education-public-catalog-evidence: 2 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml",
+        "result": "product-blueprints/education.yaml: OK — 21 story(ies), version 14；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate education-public-catalog-evidence --strict",
+        "result": "Change 'education-public-catalog-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-education-public-catalog.mjs --out /tmp/pkt004-live-probe.json",
+        "result": "exit 0；captured_at=2026-12-31T21:39:59.137+08:00；initialize 200（726ms，via 1.1 Caddy，32 hex 会话）；tools/list 3 只读工具；edu_overview status=ok、7 通道 2668 条（许可层 122/230/134/2182）；edu_search(calculus, limit=2) 2 条带许可层；edu_item_detail edu.book.wikibooks.en.5899 ok；4 次 initialize 稳定性复测全 200 带会话；首页 200（7662 bytes）+ hoisted JS 200（8506 bytes）；homepage_sample_query Democracy and Education status=no_match、item_count=0（与回执边界一致）",
+        "status": "passed"
+      },
+      {
+        "command": "node /Users/chengsishi/paas/node_modules/.bin/biome check scripts/test-education-public-catalog-stories.mjs",
+        "result": "Checked 1 file in 157ms. No fixes applied.；exit 0（仅提示 biome.json schema 版本 2.6.9 vs CLI 2.6.12，不影响检查）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/domain-orchestration.mjs verify --all --strict",
+        "result": "领域编排解决模式巡检：domains=17 ok=17 gap=0 checks=102/102；验证绑定清单：ok=true bindings=249 errors=0；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-verification.mjs validate",
+        "result": "ok=true，bindings=249，errors=[]；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/domain-orchestration.test.mjs",
+        "result": "tests 4 / pass 4 / fail 0；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1，53 处违反，均为仓库既有问题（zhiyantai-internal 仓不可读、live-stage/mobile/quota/redesign/verify-backfill 等 change 的既有关系或声明缺失）；其中 1 条涉及本 change 的既有单侧登记：蓝图故事 us-edu-empty-vs-error.links.changes 含 education-public-catalog-evidence 而本 change proposal stories 只声明 us-edu-public-catalog-live（基线既有，本包未改动）",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "重建后的 fd_edu 目录为 7 通道 2668 条，缺 gutenberg_catalog 与 podcast_rss；首页写死的示例查询 Democracy and Education 返回真 no_match（0 条），页面右栏显示「未实时确认」；本包未在生产库补灌、也未改 fd-qicai-web，只把该边界锁成判据（2026-12-31 21:39 CST 探针复测边界仍成立）。",
+      "edu-catalog 为单副本单 Pod（fd-prod/edu-catalog 1/1），会话存于进程内，不支持跨 Pod 会话共享；本包未改部署拓扑。",
+      "蓝图 acc-edu-pub-2 Given 仍保留旧行号快照 :21/:59/:316，当前 fd-qicai-web@9d53eb3 实为 :21/:60/:341/:356；按约束未改蓝图正文，由 checkBlueprintStory 锁定旧快照未被改写。",
+      "2026-12-28 02:12 CST 左右单次公网 initialize 502 未定位根因（随后与本次复测均 200），已锁定在回执 limitations 中；不排除再次偶发。",
+      "故事 status 保持 draft；是否升 verified 与是否归档 change 由 Tide gate/人类门决定，本包不手改蓝图状态。",
+      "判据依赖 2026-12-29 在册回执与产物 sha256，属于固定快照证据；生产状态若变化需重跑探针并重采回执，而非修改旧回执。",
+      "仓库级 check-product-blueprint.mjs changes --strict 仍有 53 处既有违反（含本 change 与 us-edu-empty-vs-error 的单侧登记，基线既有），未在本包处理。"
+    ],
+    "followUps": [
+      "由后续收尾包/运行时门按全部任务已勾与两场景有效执行 openspec archive，将 change 归档为 2026-12-29-education-public-catalog-evidence。",
+      "人类确认 5 条诚实边界是否纳入故事验收或继续作为边界，再决定是否把 us-edu-public-catalog-live 升为 verified。",
+      "如需覆盖 Democracy and Education 示例查询，在 fd-industry-data 补灌 gutenberg_catalog/podcast_rss 或调整 fd-qicai-web 示例查询（跨仓，不在本包范围）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/specs/education-public-catalog-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/tasks.md"
+    },
+    {
+      "id": "receipt",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/receipts/public-catalog-2026-12-29.json"
+    },
+    {
+      "id": "raw-artifact",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/receipts/artifacts/public-catalog-raw.json"
+    },
+    {
+      "id": "pytest-artifact",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/receipts/artifacts/pytest.txt"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/probe-education-public-catalog.mjs"
+    },
+    {
+      "id": "story-test-script",
+      "path": "../../../../../scripts/test-education-public-catalog-stories.mjs"
+    },
+    {
+      "id": "education-blueprint",
+      "path": "../../../../../product-blueprints/education.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-004 把 education-public-catalog-evidence 剩余 5 条诚实边界（缺通道与示例 no_match / 单副本单 Pod 进程内会话 / 蓝图 Given 行号漂移 / 偶发 502 未定位 / 故事 draft）固化为 test-education-public-catalog-stories.mjs 的 checkHonestBoundaries/checkBlueprintStory 判据与负例自证，补 delta spec requirement 并勾选 tasks.md 4.1–4.5；复跑两条场景、acceptance 声明、蓝图 strict、openspec validate、live 只读探针与三个必选验证命令均通过；补全变更摘要对象实例并置 status=review"
+    }
+  ]
+}
