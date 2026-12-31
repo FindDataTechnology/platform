@@ -6,7 +6,7 @@
 import crypto from "node:crypto";
 import { signExposeGrant } from "../lib/expose-grants.js";
 import { createPkcePair } from "../lib/auth-provider.js";
-import { abilityEndpointUrl, machineFromRequest, projectAbilityEndpoints } from "../lib/expose-ability-projection.js";
+import { abilityEndpointUrl, machineFromRequest, normalizeHubBaseUrl, projectAbilityEndpoints } from "../lib/expose-ability-projection.js";
 
 const json = (res, status, body) => {
   res.status(status).json(body);
@@ -18,8 +18,15 @@ const wrap = (fn) => (req, res) => {
 };
 
 export function registerExposeRoutes(app, capability) {
-  const { store, auth, edge, signingKey, publicDomain, publicScheme } = capability;
+  const { store, auth, edge, signingKey, publicDomain, publicScheme, hubBaseUrl: configuredHubBaseUrl } = capability;
   const oidcTx = new Map(); // state -> {verifier, nonce, redirectUri, expiresAt}
+
+  // 节点拉投影时用的枢纽基址：优先显式配置，否则取这次请求实际到达的地址（x-forwarded-proto/host）。
+  const hubBaseUrlForRequest = (req) => {
+    if (configuredHubBaseUrl) return configuredHubBaseUrl;
+    const proto = String(req.headers?.["x-forwarded-proto"] ?? "").split(",")[0].trim() || (req.socket?.encrypted ? "https" : "http");
+    return normalizeHubBaseUrl(`${proto}://${req.headers?.host ?? ""}`);
+  };
 
   const serviceView = (s) => ({
     ...s,
@@ -111,7 +118,7 @@ export function registerExposeRoutes(app, capability) {
   app.get("/api/expose/ability-endpoints", (req, res) => {
     const m = machineFromRequest(store, req.headers);
     if (!m.ok) return json(res, 401, { ok: false, error: m.reason, machineCredentialsRequired: true });
-    const proj = projectAbilityEndpoints({ store, machine: m.machine, publicScheme, publicDomain, now: Date.now() });
+    const proj = projectAbilityEndpoints({ store, machine: m.machine, publicScheme, publicDomain, hubBaseUrl: hubBaseUrlForRequest(req), now: Date.now() });
     json(res, 200, proj);
   });
 

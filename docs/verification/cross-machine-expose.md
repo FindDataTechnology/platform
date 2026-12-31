@@ -161,3 +161,11 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
 - **技能**：facet-guide 1.8.0 → **1.9.0**；`facet-expose/SKILL.md` 新增「跨机能力调用（ability 端点 = expose 目录投影）」小节（登记 `--ability`、`endpoints sync`、生效/撤销条件、401/空投影排障、Output 口径），六个技能 frontmatter 版本对齐 1.9.0，manifest 内联正文/英文描述/README 同步。
 - **旧技能副本**：复查 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills` 已无 `use-facet`/`use-tide`（无悬挂指向），本轮无需删除。
 
+## 第 5 轮：枢纽直连机器调用面（不依赖泛域名 DNS/TLS 的跨机 ability 调用）
+
+第 4 轮投影出的能力端点 URL 是 `https://<slug>.<domain>/<path>`（缺省 `*.apps.localhost`）——泛域名只在本机解析，另一台机器（Windows / 云端节点）既解析不到、也没有通配 TLS 证书，跨机能力调用实际走不通。本轮补上**枢纽直连**通道：
+
+- **路径口径**：`<hub>/api/expose/x/<slug><原路径>`（`HUB_DIRECT_PREFIX=/api/expose/x`，`parseHubDirectUrl` 拆出 `slug / restPath / restUrl` 并保留查询串）。边缘在 `express.json` 之前识别该前缀：把请求改写成原路径 `<rest>`，`Host` 仍指向登记 upstream，沿同一条 node-agent 隧道回源——与泛域名口径完全同一套裁决/转发/审计。
+- **只放能力服务 + 只认同账号节点凭据**：无 `ability` 的服务走直连一律 404 `service-not-found`；无/错节点凭据 401（带 `WWW-Authenticate: Bearer realm="expose-machine"`）；跨账号 403 `machine-not-owner`；越出 `pathPrefixes` 404 `path-not-exposed`；同账号放行 subject=`machine:<名>` 且回源前剥离 `Authorization`/`x-expose-machine`。审计新增 `via: "hub-direct" | "host"`。
+- **投影 URL 改成直连**（`lib/expose-ability-projection.js`、`facet/expose-routes.js`、`facet/expose-capability.js`）：`projectAbilityEndpoints` 接 `hubBaseUrl`（规范化去尾斜杠）→ `endpoints[name].url = <hub>/api/expose/x/<slug><mountPath>`，同时给 `publicUrl`（`<slug>.<domain><path>` 给人用浏览器）。hub 基址优先 `FACET_EXPOSE_HUB_URL`，否则取节点拉投影这次请求实际到达的 `x-forwarded-proto` + `host`（节点用 tailnet `http://100.64.0.2:3155` 拉，投影出的就是 tailnet 直连 URL）。`buildNodeAbilityEndpointsFile` 只落 `url` + 节点调用头。
+- **单测/验收**：`lib/expose-ability-projection.test.mjs` 8 pass（新增 parseHubDirectUrl/normalizeHubBaseUrl 与 hubBaseUrl 投影 2 例）；expose 全套 51 pass / 0 fail；`test-facet-cli-help` 11 pass；`facet-guide` 升 1.10.0，6/6 skill 结构 ✓、指南对齐 21 pass；acceptance `PASS`，第 5 段新增：直连无/错凭据 401、直连带 query 200 且上游见 `/mcp/fd-memory?x=1` 但无凭据、越界 404、非能力服务 404、取消 ability 后直连 404、恢复后 200、移除机器后 401、跨账号直连 403 `machine-not-owner`、审计 `via=hub-direct`，以及投影/CLI `endpoints sync` 落盘的 url 均为 `<hub>/api/expose/x/fd-memory/mcp/fd-memory`。

@@ -59,3 +59,12 @@
 
 - **WHEN** 服务登记 `--ability fd-memory --path /mcp/fd-memory`，同账号机器用节点凭据拉 `GET /api/expose/ability-endpoints` 并调用 `http://fd-memory.apps.localhost/mcp/fd-memory`
 - **THEN** 投影只含 `fd-memory.url`（无令牌），调用 200 且上游看不到 `Authorization`/`x-expose-machine`；取消 ability 或移除机器后下一请求 401；另一账号机器调用 403 `machine-not-owner`
+
+### Requirement: 枢纽直连的机器调用面（不依赖泛域名）
+
+跨机能力调用 MUST 在不需要 `<slug>.<domain>` 泛域名解析或通配 TLS 的条件下可用：边缘 MUST 识别 `<hub>/api/expose/x/<slug><rest>`（`rest` 可为根路径并保留查询串）为枢纽直连机器通道，并把它改写成该服务原路径 `<rest>` 后经同一条节点隧道转发（上游 `Host` 仍为登记的 `upstream`）。枢纽直连 MUST 只放带 `ability` 的服务（无 `ability` → 404 `service-not-found`）、只认同账号节点凭据（无/错凭据 → 401 并带 `WWW-Authenticate: Bearer realm="expose-machine"`、跨账号 → 403 `machine-not-owner`）、受 `pathPrefixes` 约束（越界 → 404 `path-not-exposed`），且 MUST 同样剥离调用者 `Authorization`/`x-expose-machine` 再回源。投影（`GET /api/expose/ability-endpoints`）在 `FACET_EXPOSE_HUB_URL` 设置时 MUST 以它为枢纽基址，否则 MUST 用该请求实际到达的 `x-forwarded-proto`/`host` 推导基址；此时 `endpoints[name].url` MUST 为 `hubBaseUrl + "/api/expose/x/" + slug + mountPath`，并可附带 `publicUrl`（`<slug>.<domain><path>`）供人类浏览器使用；`ability-endpoints/1` 节点文件 MUST 使用该直连 `url`。审计记录 MUST 带 `via: "hub-direct" | "host"`。
+
+#### Scenario: 别的机器只凭枢纽地址与节点凭据调用永忆
+
+- **WHEN** 节点用 `http://127.0.0.1:<hubPort>`（或 tailnet `http://100.64.0.2:3155`）拉投影，再带节点凭据 `GET <hub>/api/expose/x/fd-memory/mcp/fd-memory?x=1`
+- **THEN** 投影 `url` 以该枢纽基址开头（含 `publicUrl` 泛域名口径）；直连请求 200、上游收到路径 `/mcp/fd-memory?x=1` 且看不到机器凭据；无凭据/错凭据 401；非能力服务 404；取消 ability 后直连 404；移除机器后 401；审计 `via=hub-direct`

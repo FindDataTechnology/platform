@@ -191,21 +191,34 @@ try {
     const projRes = await reqJson(port, { path: "/api/expose/ability-endpoints", headers: M });
     assert.equal(projRes.status, 200);
     assert.equal(projRes.json.schema, "ability-endpoints/1");
-    assert.equal(projRes.json.endpoints["fd-memory"].url, "http://fd-memory.apps.localhost/mcp/fd-memory");
+    assert.equal(projRes.json.endpoints["fd-memory"].url, `http://127.0.0.1:${port}/api/expose/x/fd-memory/mcp/fd-memory`);
+    assert.equal(projRes.json.endpoints["fd-memory"].publicUrl, "http://fd-memory.apps.localhost/mcp/fd-memory");
     assert.equal(projRes.text.includes(callerToken), false, "投影响应不含节点令牌");
-    // 节点凭据经边缘调能力端点 → 200；上游看不到调用者凭据（exn_ 不外泄）
+    // 节点凭据经边缘（Host 泛域名口径）调能力端点 → 200；上游看不到调用者凭据（exn_ 不外泄）
     lastUpstreamHeaders = null;
     const callAb = await reqJson(port, { host: "fd-memory.apps.localhost", path: "/mcp/fd-memory", headers: M });
     assert.equal(callAb.status, 200);
     assert.equal(callAb.text, "up:GET:/mcp/fd-memory");
     assert.equal(lastUpstreamHeaders.authorization, undefined, "机器凭据不透传给上游");
     assert.equal(lastUpstreamHeaders["x-expose-machine"], undefined);
+    // 枢纽直连（不依赖泛域名 DNS/TLS）：<hub>/api/expose/x/<slug><path>，同样只认同账号节点凭据
+    assert.equal((await reqJson(port, { path: "/api/expose/x/fd-memory/mcp/fd-memory" })).status, 401, "枢纽直连无凭据 401");
+    assert.equal((await reqJson(port, { path: "/api/expose/x/fd-memory/mcp/fd-memory", headers: { "x-expose-machine": callerMachine.id, authorization: "Bearer exn_wrong" } })).status, 401);
+    lastUpstreamHeaders = null;
+    const hubCall = await reqJson(port, { path: "/api/expose/x/fd-memory/mcp/fd-memory?x=1", headers: M });
+    assert.equal(hubCall.status, 200);
+    assert.equal(hubCall.text, "up:GET:/mcp/fd-memory?x=1", "直连转发保持原路径与查询串");
+    assert.equal(lastUpstreamHeaders.authorization, undefined, "枢纽直连也不把机器凭据透传给上游");
+    assert.equal(lastUpstreamHeaders["x-expose-machine"], undefined);
+    assert.equal((await reqJson(port, { path: "/api/expose/x/fd-memory/other", headers: M })).status, 404, "直连越界 404");
+    assert.equal((await reqJson(port, { path: "/api/expose/x/demo/a", headers: M })).status, 404, "直连不放非能力服务");
     // 越界路径 404；普通服务（无 ability）带机器凭据仍走 private → 401 login-required
     assert.equal((await reqJson(port, { host: "fd-memory.apps.localhost", path: "/other", headers: M })).status, 404);
     assert.equal((await reqJson(port, { host: "demo.apps.localhost", path: "/a", headers: M })).status, 401);
-    // 审计 subject 是 machine:<name>
+    // 审计 subject 是 machine:<name>，并记录通道
     const auditAb = await reqJson(port, { path: "/api/expose/audit?limit=200", headers: C });
     assert.ok(auditAb.json.audit.some((r) => r.allow && r.slug === "fd-memory" && r.subject === "machine:win-laptop"));
+    assert.ok(auditAb.json.audit.some((r) => r.allow && r.via === "hub-direct" && r.slug === "fd-memory"));
     // 真实 CLI：`facet expose endpoints sync --config … --out …` 落 ability-endpoints/1（0600，含调用头）
     const tmpNode = fs.mkdtempSync(path.join(os.tmpdir(), "acc-ep-node-"));
     const cfgPath = path.join(tmpNode, "node.json");
@@ -219,7 +232,7 @@ try {
     const written = JSON.parse(fs.readFileSync(outFile, "utf8"));
     assert.equal(written.schema, "ability-endpoints/1");
     assert.equal(written.projection.source, "facet-expose");
-    assert.equal(written.endpoints["fd-memory"].url, "http://fd-memory.apps.localhost/mcp/fd-memory");
+    assert.equal(written.endpoints["fd-memory"].url, `http://127.0.0.1:${port}/api/expose/x/fd-memory/mcp/fd-memory`);
     assert.equal(written.endpoints["fd-memory"].headers.Authorization, `Bearer ${callerToken}`);
     assert.equal(written.endpoints["fd-memory"].headers["x-expose-machine"], callerMachine.id);
     assert.equal(fs.statSync(outFile).mode & 0o777, 0o600);
@@ -227,11 +240,14 @@ try {
     // 取消 ability 标记 → 机器凭据立刻失效（回落 private → 401 login-required）
     await reqJson(port, { method: "PATCH", path: `/api/expose/services/${sAb.json.service.id}`, headers: C, body: { ability: "none" } });
     assert.equal((await reqJson(port, { host: "fd-memory.apps.localhost", path: "/mcp/fd-memory", headers: M })).status, 401);
+    assert.equal((await reqJson(port, { path: "/api/expose/x/fd-memory/mcp/fd-memory", headers: M })).status, 404, "取消 ability 后直连也不可达");
     // 重新标记 → 恢复 200；移除调用机器后其凭据立刻 401
     await reqJson(port, { method: "PATCH", path: `/api/expose/services/${sAb.json.service.id}`, headers: C, body: { ability: "fd-memory" } });
     assert.equal((await reqJson(port, { host: "fd-memory.apps.localhost", path: "/mcp/fd-memory", headers: M })).status, 200);
+    assert.equal((await reqJson(port, { path: "/api/expose/x/fd-memory/mcp/fd-memory", headers: M })).status, 200);
     await reqJson(port, { method: "DELETE", path: `/api/expose/machines/${callerMachine.id}`, headers: C });
     assert.equal((await reqJson(port, { host: "fd-memory.apps.localhost", path: "/mcp/fd-memory", headers: M })).status, 401);
+    assert.equal((await reqJson(port, { path: "/api/expose/x/fd-memory/mcp/fd-memory", headers: M })).status, 401);
   }
   // 离线 503
   agent.stop();
@@ -258,6 +274,9 @@ try {
     const cross = await reqJson(port, { host: "fd-memory.apps.localhost", path: "/mcp/fd-memory", headers: MOther });
     assert.equal(cross.status, 403);
     assert.equal(cross.json.error, "machine-not-owner");
+    const crossHub = await reqJson(port, { path: "/api/expose/x/fd-memory/mcp/fd-memory", headers: MOther });
+    assert.equal(crossHub.status, 403, "直连跨账号 403");
+    assert.equal(crossHub.json.error, "machine-not-owner");
   }
   // ── 节点常驻服务安装（计划/0600 配置/卸载编排；exec 注入，不碰真实 launchd/systemd） ──
   {

@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.9.0"
+  version: "1.10.0"
 ---
 
 # 跨机对外入口（facet-expose）
@@ -85,7 +85,7 @@ facet expose service add --machine <machineId> --name 永忆 --slug fd-memory \
   --upstream 127.0.0.1:7391 --mode private --ability fd-memory --path /mcp/fd-memory
 facet expose service add --machine <machineId> --name 知库 --slug library \
   --upstream 127.0.0.1:7391 --mode private --ability library --path /mcp/library
-facet expose service list     # 带 ability=<名> (http://<slug>.<domain><path>) 的服务即能力端点
+facet expose service list     # 带 ability=<名> 的服务即能力端点
 ```
 
 2. 在执行节点（Windows / 云端 ACP work 节点）上同步投影（节点装过 `node install` 时常驻进程会默认每 300s 自动同步一次，也可手动触发）：
@@ -96,8 +96,9 @@ facet expose endpoints sync --dry-run       # 只看会写入哪些端点（不�
 facet expose endpoints sync --out <path>    # 写到别的注册表路径（缺省 respect FACET_ABILITY_ENDPOINTS_FILE / FACET_ROOT）
 ```
 
-- 投影内容来自 `GET <hub>/api/expose/ability-endpoints`（请求头 `x-expose-machine: <machineId>` + `Authorization: Bearer <nodeToken>`）：**只有 url**，不含任何令牌；节点侧把 url 与自己的节点凭据合成 `ability-endpoints/1` 的 `headers` 后落盘（0600）。ACP 会话启动时 `loadAbilityEndpoints()` 读它，`platformMcpObligationRows` 把逻辑名解析成 `session/new` 的 MCP 行（每次调用经 expose 边缘，审计里 subject 是 `machine:<机器名>`）。
-- 生效条件：调用方必须是**同账号**已登记的机器（节点凭据有效）、服务带 `--ability`、启用且未过期、路径落在 `--path` 内；edge 不会把节点凭据透传给上游。取消 `--ability`（`service update <id|slug> --ability none`）、`machine rm`、`service rm` 或停用服务后下一请求立刻被拒（401/403/404）。
+- 投影内容来自 `GET <hub>/api/expose/ability-endpoints`（请求头 `x-expose-machine: <machineId>` + `Authorization: Bearer <nodeToken>`）：**只有 url**，不含任何令牌；节点侧把 url 与自己的节点凭据合成 `ability-endpoints/1` 的 `headers` 后落盘（0600）。ACP 会话启动时 `loadAbilityEndpoints()` 读它，`platformMcpObligationRows` 把逻辑名解析成 `session/new` 的 MCP 行（每次调用经 expose 边缘，审计里 subject 是 `machine:<机器名>`、`via` 记 `hub-direct` 或 `host`）。
+- **投影 url 是枢纽直连形式**：`<hub>/api/expose/x/<slug><path>`（hub 取节点实际访问枢纽的地址，如 tailnet `http://100.64.0.2:3155`；要固定成别的对外地址设 `FACET_EXPOSE_HUB_URL`）。这样另一台机器不需要解析 `<slug>.<domain>` 泛域名/TLS，只要网络能到枢纽、带同账号节点凭据即可调用；响应里的 `publicUrl`（`<slug>.<domain><path>`）只是给人用浏览器打开的口径。
+- 生效条件：调用方必须是**同账号**已登记的机器（节点凭据有效）、服务带 `--ability`、启用且未过期、路径落在 `--path` 内；edge 不会把节点凭据透传给上游。调用可走 Host 泛域名（`<slug>.<domain><path>`）或枢纽直连（`<hub>/api/expose/x/<slug><path>`）两种口径，都只认节点凭据；直连路径对非能力服务一律 404、无/错凭据 401、跨账号 403 `machine-not-owner`。取消 `--ability`（`service update <id|slug> --ability none`）、`machine rm`、`service rm` 或停用服务后下一请求立刻被拒（401/403/404）。
 - 只投影 `mode` 为 `private` / `granted` 的能力服务（`public-anonymous` 不参与能力投影）。`ability` 在同一账号内唯一；同一逻辑名换机器/端口用 `service update` 改，不重复登记。
 
 ## 排障与收口
