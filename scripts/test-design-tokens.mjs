@@ -49,8 +49,13 @@ const CHAT = "packages/chat-kit/src/styles.css";
 test("正例：真源 + 真消费包（零字面色值）exit 0，报 coverage 与对比度计数", () => {
   const { status, out } = run(fixture());
   assert.equal(status, 0, out);
-  assert.match(out, /共享源 35 色对\/4 标量\/51 别名自洽/);
-  assert.match(out, /coverage 100%（200\/200）、100%（181\/181）/);
+  // Counts grow with the token layer (12-31: 35 colors / 85 scalars / 165
+  // aliases) — pin the shape and full coverage, not one historical snapshot.
+  assert.match(out, /共享源 35 色对\/\d+ 标量\/\d+ 别名自洽/);
+  assert.match(out, /coverage 100%（(\d+)\/(\d+)）、100%（(\d+)\/(\d+)）/);
+  const [, r1, t1, r2, t2] = out.match(/coverage 100%（(\d+)\/(\d+)）、100%（(\d+)\/(\d+)）/);
+  assert.equal(r1, t1, "facet-components coverage must be complete");
+  assert.equal(r2, t2, "chat-kit coverage must be complete");
   assert.match(out, /62\/62 对过 AA/);
 });
 
