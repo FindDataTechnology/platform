@@ -452,6 +452,16 @@ test("facet sprint recovers stale running packets by resuming the same session w
     assert.equal(r.out.resetStale, 1, JSON.stringify(r.out));
     assert.deepEqual(sawContinue, { prompt: "继续", resume: "sid-stale-session" });
     assert.equal(r.out.stats.byStatus.awaiting_integration, 1, JSON.stringify(r.out));
+    // The stale reset must go through transitionPacketWorkflow so workflowState
+    // and the legacy `status` field never drift apart (they used to: status
+    // flipped to interrupted while workflowState stayed running, which made the
+    // resume transition a silent no-op).
+    const finalRec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.equal(finalRec.packets[0].workflowState, "awaiting_integration");
+    assert.ok(
+      finalRec.packets[0].stateLog.some((e) => e.from === "running" && e.to === "interrupted" && /previous runner exited mid-session/.test(e.reason)),
+      "stale running reset leaves a running->interrupted workflow entry",
+    );
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });

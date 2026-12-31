@@ -935,8 +935,14 @@ function resetStaleRunningPackets(sprint, persist) {
   let reset = 0;
   for (const packet of sprint.packets) {
     if (packet.status !== "running") continue;
-    packet.status = "interrupted";
-    packet.lastError = "previous runner exited mid-session; will resume in the same session";
+    const reason = "previous runner exited mid-session; will resume in the same session";
+    try {
+      transitionPacketWorkflow(packet, "interrupted", { actor: "runner", reason });
+    } catch {
+      packet.status = "interrupted";
+      packet.workflowState = "interrupted";
+    }
+    packet.lastError = reason;
     packet.finishedAt = Date.now();
     if (!packet.sessionId && packet.worktree) packet.sessionId = readSessionFile(packet.worktree);
     reset += 1;
