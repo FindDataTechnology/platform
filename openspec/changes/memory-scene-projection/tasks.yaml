@@ -1,0 +1,51 @@
+change: memory-scene-projection
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: memory-scene-projection
+    harness: doubao
+    title: 场景卡清单与按身份投影（不猜身份、不越界、注明来源）
+    files:
+      - lib/scene-projection.js
+      - server/share-routes.js
+      - lib/test/scene-projection.test.mjs
+    acceptance:
+      - id: ms-scene-projection
+        kind: command-succeeds
+        command: node --test lib/test/scene-projection.test.mjs
+        note: |
+          (A1) 已选身份 founder 且 audience=external：只收录 visible_to 含 founder 且已标 external_ok 的页，
+               收录项带 source/generated_at；越界/未标外发/标记已撤/缺页逐项排除且响应不含其标题正文关键字；
+               同页 internal 受众收录（负例对照）；永忆 harness_memory_entries 条目作为来源页收录。
+          (A2) 未选身份 → 400 SCENE_IDENTITY_REQUIRED 明确要求先选身份并列可选身份、无任何卡片内容；
+               未知身份 → 400 SCENE_IDENTITY_UNKNOWN 列可选身份、不回落；显式 generic=1 → 标注「通用」的通用卡。
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: memory-scene-projection
+    harness: doubao
+    needs: ["1.1"]
+    title: 挂载到真实产品 HTTP 入口 + 验收与蓝图绑定收口
+    files:
+      - server.js
+      - lib/test/share-mount-wiring.test.mjs
+      - lib/test/share-audit-acceptance.test.mjs
+      - verification/bindings/memory-sharing.yaml
+      - product-blueprints/memory-sharing.yaml
+    acceptance:
+      - id: ms-scene-mount
+        kind: command-succeeds
+        command: node --test lib/test/share-mount-wiring.test.mjs
+        note: |
+          server.js 真实 import 并调用 createShareRoutes(app, { db: null })；
+          db:null 在 initDb 后按请求懒取（未知包 404 而非 503）；
+          场景清单从 sceneCardsDir（SHARE_SCENE_CARDS_DIR）加载，未选身份 400 SCENE_IDENTITY_REQUIRED。
+      - id: ms-share-audit-acceptance
+        kind: command-succeeds
+        command: node --test lib/test/share-audit-acceptance.test.mjs
+        note: |
+          子进程真跑 memory-share-package 验收脚本：常态 exit 0 且 10/10 scenarios PASS；
+          --negative-empty-audit exit 1 且点名 RED S-ms-share-audit A2。

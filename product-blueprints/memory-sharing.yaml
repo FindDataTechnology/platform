@@ -15,8 +15,8 @@
 #   目前靠人工把关哪句能对外说；没有「哪段记忆可外发、发给谁、多久失效」的机制。
 
 schema: product-blueprint/v1
-version: 5
-updated: 2026-12-31
+version: 6
+updated: 2027-01-01
 domain: memory-sharing
 vision: >-
   让一段结论能被主动交到具体的人手里：分享的是一个带来源、带范围、带期限的包，
@@ -131,7 +131,7 @@ user_stories:
         given: 接收者身份未知或未选择
         when: 请求方案卡
         then: 明确要求先选身份或返回通用版本并标注「通用」，不猜身份
-    links: {changes: []}
+    links: {changes: [memory-scene-projection]}
   - id: S-ms-share-audit
     as_a: R-auditor
     i_want: 分享全链路（创建、送达、查看、过期、撤回）只有一份可回放记录
@@ -214,6 +214,9 @@ user_stories:
       changes:
         - domain-orchestration-memory-sharing
 history:
+  - version: 6
+    date: 2027-01-01
+    note: S-ms-scene-projection 挂上载体 change「memory-scene-projection」（场景卡清单 + 按身份与授权范围投影 + GET /api/share/scenes/:scene/card + server.js 真实挂载）；六条分享能力故事至此全部有 change 承载。
   - version: 5
     date: 2026-12-31
     note: 载体 change「domain-orchestration-memory-sharing」已落盘（proposal/tasks/acceptance 齐备），三条编排故事重新挂回 links.changes；v4 摘链的前提（该 change 在仓内不存在）不再成立。

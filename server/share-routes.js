@@ -15,10 +15,18 @@
 // 命中返回 410 且响应体不含包正文；撤回通道 POST /packages/:id/revoke 只追加 revoked 事件。
 //
 //   POST /api/share/packages/:id/revoke  责任人撤回（之后立即 410）
+//
+// 场景卡投影（memory-scene-projection / S-ms-scene-projection）：
+//   GET /api/share/scenes/:scene/card?identity=<身份>&audience=external|internal[&generic=1]
+//     按身份与授权范围投影场景卡；未选身份 400 要求先选（generic=1 显式取「通用」版本）；
+//     未知身份 400 列可选身份；越界/未标外发/标记已撤/缺页的条目一律排除且不带出正文。
 
 import { Router } from "express";
 import * as dbModule from "../db.js";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { SharePackageError, SharePackageStore } from "../lib/share-package.js";
+import { SceneProjectionError, loadSceneManifests, projectSceneCard } from "../lib/scene-projection.js";
 
 function sendError(res, err) {
   if (err instanceof SharePackageError) {
@@ -146,6 +154,50 @@ export function createShareRoutes(app, ctx = null) {
   router.get("/packages/:id", (req, res) => {
     try {
       res.json({ package: getStore().getPackage(req.params.id) });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // 场景卡按身份投影（memory-scene-projection）：清单来自 ctx.sceneManifests 或
+  // SHARE_SCENE_CARDS_DIR（缺省仓内 scene-cards/，存在才加载；没有 = 该场景未配置 → 404）。
+  let sceneManifests = ctx?.sceneManifests && typeof ctx.sceneManifests === "object" ? ctx.sceneManifests : null;
+  const getSceneManifests = () => {
+    if (sceneManifests) return sceneManifests;
+    const dir =
+      ctx?.sceneCardsDir ||
+      process.env.SHARE_SCENE_CARDS_DIR ||
+      path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scene-cards");
+    sceneManifests = loadSceneManifests(dir);
+    return sceneManifests;
+  };
+  router.get("/scenes/:scene/card", (req, res) => {
+    try {
+      const scene = String(req.params.scene || "").trim();
+      const manifests = getSceneManifests();
+      const manifest = manifests[scene];
+      if (!manifest) {
+        const known = Object.keys(manifests);
+        throw new SceneProjectionError(
+          "SCENE_UNKNOWN",
+          `未知场景「${scene}」（已配置场景：${known.length ? known.join("、") : "无"}）`,
+          404,
+          { scene, known },
+        );
+      }
+      const shareStore = getStore();
+      const genericRaw = String(req.query.generic ?? "").trim().toLowerCase();
+      const card = projectSceneCard({
+        manifest,
+        scene,
+        identity: req.query.identity,
+        generic: genericRaw === "1" || genericRaw === "true",
+        audience: req.query.audience ?? "external",
+        db: shareStore.db,
+        store: shareStore,
+        now: ctx?.now,
+      });
+      res.json({ card });
     } catch (err) {
       sendError(res, err);
     }
