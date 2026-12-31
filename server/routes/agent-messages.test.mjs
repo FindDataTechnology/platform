@@ -585,7 +585,7 @@ test("facet 可见面接线：facet/index.js 挂同一份路由（facet 库）�
   const runtime = readFileSync(fileURLToPath(new URL("../../packages/facet-runtime/src/runtime.js", import.meta.url)), "utf8");
   assert.match(runtime, /registerAgentMessageRoutes,[\s\S]{0,160}from "\.\.\/\.\.\/\.\.\/server\/routes\/agent-messages\.js"/);
   const app = readFileSync(fileURLToPath(new URL("../../facet/web/src/App.tsx", import.meta.url)), "utf8");
-  assert.match(app, /import \{ CommCenterPage \} from "@\/pages\/CommCenterPage"/);
+  assert.match(app, /import \{ CommCenterPage \} from "@platform\/core\/shared\/pages\/CommCenterPage"/);
   assert.match(app, /if \(path === "#\/comm"\) return user \? "comm" : "intro"/);
   assert.match(app, /view === "comm" &&/);
 });

@@ -102,7 +102,9 @@ function render() {
         "--log-level=error",
         // web's vite build aliases the kit to source (pre-publish); raw esbuild
         // must be told too or any settings import fails to resolve in CI.
-        `--alias:@finddatatechnology/facet-components=${path.join(root, "packages/facet-components/src/index.ts")}`,
+        // A directory alias (not index.ts): the kit also exposes subpaths like
+        // `@finddatatechnology/facet-components/chat/primitives`.
+        `--alias:@finddatatechnology/facet-components=${path.join(root, "packages/facet-components/src")}`,
         // The inbox card's chat-kit now reaches OTHER web/src modules through
         // `@/…`, so the entry needs web's own `@` alias as well.
         `--alias:@=${path.join(webDir, "src")}`,

@@ -138,7 +138,7 @@ test("empty payloads render nothing (no empty block on success)", () => {
 
 test("wizard renders itemized vacant rows, not only a count (read face)", () => {
   const src = fs.readFileSync(path.join(root, "web/src/components/packs/FleetTemplateWizard.tsx"), "utf8");
-  assert.ok(src.includes('@/lib/fleet-vacant-seats'), "wizard imports the vacant-seat projector");
+  assert.match(src, /from "\.\.\/\.\.\/lib\/fleet-vacant-seats"/, "wizard imports the vacant-seat projector");
   assert.ok(src.includes("buildVacantSeats("), "wizard builds per-seat rows");
   assert.ok(src.includes("fleet-wizard-vacant-missing-item"), "wizard renders a row per missing seat");
   assert.ok(src.includes("fleet-wizard-vacant-conflict-item"), "wizard renders a row per conflict seat");
