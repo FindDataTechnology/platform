@@ -1,5 +1,5 @@
     const calls = [];
-    const executor = createSessionHarnessExecutor({
+    const _executor = createSessionHarnessExecutor({
       name: "fake-broken-node",
       capabilities: [],
       openSession: async (task) => {
