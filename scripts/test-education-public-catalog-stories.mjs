@@ -317,18 +317,110 @@ function checkPub2(r, raw) {
   assert(String(fe.catalog_tests).includes("34 passed"), `catalog_tests=${fe.catalog_tests}`);
 }
 
-function repoAnchors() {
-  const bp = loadYaml(readText("product-blueprints/education.yaml"));
-  const s = (bp.user_stories ?? []).find((x) => x.id === STORY);
+// 5 条诚实边界（4.1 缺 2 通道与示例 no_match / 4.2 单副本单 Pod 进程内会话 /
+// 4.3 蓝图 Given 行号漂移 / 4.4 偶发 502 未定位 / 4.5 故事保持 draft）：
+// 把「未做」固化成判据，口径或边界被改写即具名报红。
+function checkHonestBoundaries(r, raw) {
+  const lim = r.limitations;
+  assert(Array.isArray(lim) && lim.length === 5,
+    `limitations 条数=${Array.isArray(lim) ? lim.length : typeof lim}（应 5 条：缺通道 / 单副本 / Given 漂移 / 偶发 502 / 范围与 draft）`);
+  const findLim = (needle, label) => {
+    const hit = lim.find((s) => typeof s === "string" && s.includes(needle));
+    assert(hit, `limitations 缺 ${label}（找不到「${needle}」）`);
+    return hit;
+  };
+
+  // 4.1 重建目录缺 gutenberg_catalog / podcast_rss 两通道，示例查询真 no_match
+  const chanLim = findLim("gutenberg_catalog", "4.1 缺通道边界");
+  assert(chanLim.includes("podcast_rss") && chanLim.includes("7 个来源通道") && chanLim.includes("2668 条"),
+    `4.1 limitations 通道口径漂移：${chanLim}`);
+  assert(chanLim.includes("Democracy and Education") && chanLim.includes("no_match")
+    && chanLim.includes("未实时确认") && chanLim.includes("未在生产库补灌缺失通道"),
+  `4.1 limitations 缺示例查询/未补灌口径：${chanLim}`);
+  const ov = raw.public.edu_overview.envelope;
+  const channels = Object.keys(ov.by_channel ?? {});
+  assert(channels.length === 7, `4.1 by_channel 通道数=${channels.length}（应 7）`);
+  assert(!channels.includes("gutenberg_catalog") && !channels.includes("podcast_rss"),
+    `4.1 by_channel 出现本应缺失的通道：${JSON.stringify(channels)}`);
+  const sqRaw = raw.public.homepage_sample_query ?? {};
+  assert(sqRaw.query === "Democracy and Education" && sqRaw.status === "no_match" && sqRaw.item_count === 0,
+    `4.1 raw 示例查询口径=${JSON.stringify(sqRaw)}`);
+  const sq = r.acc_edu_pub_2?.homepage_sample_query ?? {};
+  assert(sq.query === "Democracy and Education" && sq.status === "no_match" && sq.item_count === 0,
+    `4.1 回执示例查询口径=${JSON.stringify(sq)}`);
+  assert(String(sq.honest_note ?? "").includes("no_match") && String(sq.honest_note ?? "").includes("podcast_rss")
+    && String(sq.honest_note ?? "").includes("7 通道"),
+  `4.1 回执示例查询 honest_note 漂移：${sq.honest_note}`);
+
+  // 4.2 edu-catalog 单副本单 Pod，会话在进程内不跨 Pod 共享
+  const podLim = findLim("单副本单 Pod", "4.2 单副本单 Pod 边界");
+  assert(podLim.includes("fd-prod/edu-catalog 1/1") && podLim.includes("会话存于进程内")
+    && podLim.includes("不支持跨 Pod 会话共享"),
+  `4.2 limitations 口径漂移：${podLim}`);
+  const dep = r.acc_edu_pub_1?.cluster?.deployment ?? {};
+  assert(dep.replicas === 1 && dep.ready_replicas === 1, `4.2 replicas=${dep.replicas}/${dep.ready_replicas}（应 1/1）`);
+  const pod = dep.pod ?? {};
+  assert(typeof pod.name === "string" && pod.name.startsWith("edu-catalog-") && pod.phase === "Running",
+    `4.2 pod=${JSON.stringify(pod)}`);
+  assert(raw.context?.deployment?.replicas === 1 && raw.context?.deployment?.ready_replicas === 1,
+    `4.2 raw deployment replicas=${raw.context?.deployment?.replicas}/${raw.context?.deployment?.ready_replicas}`);
+
+  // 4.3 蓝图 Given 行号快照漂移：旧快照登记在册且蓝图正文未改
+  const driftLim = findLim(":21/:59/:316", "4.3 蓝图 Given 行号漂移边界");
+  assert(driftLim.includes(":21/:60/:341/:356") && driftLim.includes("9d53eb3") && driftLim.includes("本包不改蓝图验收正文"),
+    `4.3 limitations 口径漂移：${driftLim}`);
+  const home = r.acc_edu_pub_2?.homepage ?? {};
+  const anchors = home.source_anchors ?? {};
+  assert(anchors.endpoint === "src/pages/index.astro:21" && anchors.record_panel === "src/pages/index.astro:60"
+    && anchors.edu_search_call === "src/pages/index.astro:341" && anchors.edu_overview_call === "src/pages/index.astro:356",
+  `4.3 首页源锚点=${JSON.stringify(anchors)}`);
+  assert(String(home.given_anchor_drift ?? "").includes(":21、:59、:316"), `4.3 given_anchor_drift=${home.given_anchor_drift}`);
+  const rawHomeSrc = raw.context?.homepage_source ?? {};
+  assert(sameJson(rawHomeSrc.anchors, anchors), `4.3 raw 首页锚点=${JSON.stringify(rawHomeSrc.anchors)} 与回执不一致`);
+  assert(String(rawHomeSrc.blueprint_given_anchors ?? "").includes(":21、:59、:316"),
+    `4.3 raw blueprint_given_anchors=${rawHomeSrc.blueprint_given_anchors}`);
+
+  // 4.4 2026-12-28 02:12 CST 单次偶发 502 未定位根因，本次稳定性复测不含 502
+  const riskLim = findLim("2026-12-28 02:12 CST", "4.4 偶发 502 残留风险边界");
+  assert(riskLim.includes("502") && riskLim.includes("未复现") && riskLim.includes("未定位到具体上游")
+    && riskLim.includes("连续 10 次") && riskLim.includes("5 次稳定复测均 200"),
+  `4.4 limitations 口径漂移：${riskLim}`);
+  const stab = r.acc_edu_pub_1?.initialize_stability ?? {};
+  assert(Array.isArray(stab.http_statuses) && stab.http_statuses.length >= 4
+    && stab.http_statuses.every((s) => s === 200) && stab.http_statuses.filter((s) => s === 502).length === 0,
+  `4.4 本次稳定性复测掺 502：${JSON.stringify(stab.http_statuses)}`);
+
+  // 4.5 故事保持 draft，不改 fd-industry-data / fd-qicai-web 实现或生产目录数据
+  const scopeLim = findLim("不改 fd-industry-data", "4.5 范围与故事 draft 边界");
+  assert(scopeLim.includes("不改生产目录数据") && scopeLim.includes("故事 status 保持 draft")
+    && scopeLim.includes("不标 verified"),
+  `4.5 limitations 口径漂移：${scopeLim}`);
+}
+
+function loadBlueprint() {
+  return loadYaml(readText("product-blueprints/education.yaml"));
+}
+
+function checkBlueprintStory(bp) {
+  const s = (bp?.user_stories ?? []).find((x) => x.id === STORY);
   assert(s, `蓝图缺故事 ${STORY}`);
   assert(s.status === "draft", `故事 status=${s.status}（必须保持 draft，不标 verified）`);
   assert((s.links?.changes ?? []).includes(CHANGE), `蓝图 ${STORY}.links.changes 未挂 ${CHANGE}`);
   const accIds = (s.acceptance ?? []).map((a) => a.id);
   assert(accIds.includes("acc-edu-pub-1") && accIds.includes("acc-edu-pub-2"),
     `蓝图验收场景=${JSON.stringify(accIds)}`);
+  const hero = (s.acceptance ?? []).find((a) => a.id === "acc-edu-pub-2") ?? {};
+  assert(String(hero.given ?? "").includes("src/pages/index.astro:21、:59、:316"),
+    `蓝图 acc-edu-pub-2 Given 行号快照被改（应保留旧快照 :21、:59、:316）：${hero.given}`);
   const hist = (bp.history ?? []).find((h) => Number(h.version) >= 7 && String(h.note ?? "").includes(CHANGE));
   assert(hist, "蓝图缺 version>=7 history 登记");
   assert(Number(bp.version) >= 7, `蓝图 version=${bp.version}（应 >=7）`);
+  return s;
+}
+
+function repoAnchors() {
+  const bp = loadBlueprint();
+  checkBlueprintStory(bp);
 
   const prop = readText(`openspec/changes/${CHANGE}/proposal.md`);
   assert(/^---[\s\S]*?stories:\s*\n\s*-\s*us-edu-public-catalog-live[\s\S]*?---/.test(prop),
@@ -354,6 +446,7 @@ const CHECKS = {
     checkRawShape(raw);
     checkPytest(r, pytest);
     checkPub1(r, raw);
+    checkHonestBoundaries(r, raw);
     repoAnchors();
 
     // 负例自证：initialize 502 / 缺会话头 / 上游少于 5 台 / 非 Caddy / 稳定性失败
@@ -373,9 +466,23 @@ const CHECKS = {
     badStab.acc_edu_pub_1.initialize_stability.http_statuses = [200, 502, 200, 200];
     expectFail("initialize 稳定性掺 502 仍判通过", () => checkPub1(badStab, raw));
 
+    // 诚实边界负例自证：缺通道被补灌 / 示例查询变有结果 / 单副本变多副本 / 删 502 风险
+    const filledCh = structuredClone(raw);
+    filledCh.public.edu_overview.envelope.by_channel.gutenberg_catalog = { count: 1 };
+    expectFail("by_channel 出现 gutenberg_catalog 仍判通过", () => checkHonestBoundaries(r, filledCh));
+    const fakeHit = structuredClone(r);
+    fakeHit.acc_edu_pub_2.homepage_sample_query.status = "ok";
+    expectFail("示例查询由 no_match 改成 ok 仍判通过", () => checkHonestBoundaries(fakeHit, raw));
+    const multiPod = structuredClone(r);
+    multiPod.acc_edu_pub_1.cluster.deployment.ready_replicas = 2;
+    expectFail("单副本单 Pod 口径改成 2 副本仍判通过", () => checkHonestBoundaries(multiPod, raw));
+    const lost502 = structuredClone(r);
+    lost502.limitations = lost502.limitations.map((s) => (String(s).includes("2026-12-28 02:12 CST") ? "无残留风险" : s));
+    expectFail("删掉偶发 502 残留风险登记仍判通过", () => checkHonestBoundaries(lost502, raw));
+
     return `匿名 initialize 200（${r.acc_edu_pub_1.elapsed_ms}ms，via ${r.acc_edu_pub_1.via}）+ 32 hex Mcp-Session-Id；` +
       `Caddy /api/mcp→/public/mcp 轮询 5 台 Ready 节点 31909（5/5 直探 400 健康）；` +
-      `4 次稳定性复测全 200 带会话；负例自证`;
+      `4 次稳定性复测全 200 带会话；诚实边界 5 条判据锁定（缺 2 通道 / 单副本单 Pod / Given 漂移 / 偶发 502 / 故事 draft）；负例自证`;
   },
 
   [`${STORY}.acc-edu-pub-2`]: () => {
@@ -384,6 +491,7 @@ const CHECKS = {
     checkRawShape(raw);
     checkPytest(r, pytest);
     checkPub2(r, raw);
+    checkHonestBoundaries(r, raw);
     repoAnchors();
 
     // 负例自证：故障信封 / 许可层计数篡改 / 工具缺失 / 详情缺许可层 / 首页不调 edu_overview / raw 篡改
@@ -415,10 +523,25 @@ const CHECKS = {
     badHash.artifacts.raw.sha256 = "0".repeat(64);
     expectFail("产物指纹不符仍判通过", () => loadArtifacts(badHash));
 
+    // 诚实边界负例自证：删 limitation / 锚点退回旧快照 / 范围声明被改 / 故事被标 verified
+    const missingLim = structuredClone(r);
+    missingLim.limitations.pop();
+    expectFail("删掉一条诚实边界 limitation 仍判通过", () => checkHonestBoundaries(missingLim, raw));
+    const lostDrift = structuredClone(r);
+    lostDrift.acc_edu_pub_2.homepage.source_anchors.edu_overview_call = "src/pages/index.astro:316";
+    expectFail("首页锚点退回旧快照 :316 仍判通过", () => checkHonestBoundaries(lostDrift, raw));
+    const fakeScope = structuredClone(r);
+    fakeScope.limitations = fakeScope.limitations.map((s) => (String(s).includes("不改 fd-industry-data") ? "故事已 verified" : s));
+    expectFail("范围与故事 draft 边界被改仍判通过", () => checkHonestBoundaries(fakeScope, raw));
+    const verifiedBp = loadBlueprint();
+    verifiedBp.user_stories.find((s) => s.id === STORY).status = "verified";
+    expectFail("故事被标成 verified 仍判通过", () => checkBlueprintStory(verifiedBp));
+
     return `3 只读工具匿名真调（tools/list 仅 edu_search/edu_item_detail/edu_overview）；` +
       `edu_overview ok（${r.acc_edu_pub_2.edu_overview.elapsed_ms}ms）许可层 ${JSON.stringify(EXPECTED_LAYERS)} 合计 2668 = fd_edu 库计数；` +
       `edu_search(calculus) 2 条带许可层/来源/as_of；edu_item_detail ${r.acc_edu_pub_2.edu_item_detail.resource_id} oa_cc_by + 卡片边界；` +
-      `首页 200 且 hoisted JS 调 edu_search/edu_overview；恢复前 2026-12-25 20:48 channel_failure 在册；负例自证`;
+      `首页 200 且 hoisted JS 调 edu_search/edu_overview；恢复前 2026-12-25 20:48 channel_failure 在册；` +
+      `诚实边界 5 条判据锁定（缺 2 通道 + 示例 no_match / 单副本单 Pod / Given 漂移 / 偶发 502 / 故事 draft）；负例自证`;
   },
 };
 

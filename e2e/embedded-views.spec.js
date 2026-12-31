@@ -14,8 +14,10 @@ test.describe("server config", () => {
     expect(cfg.litellmEnabled).toBeUndefined();
   });
 
-  test("/openconnector is no longer a route and falls back to chat", async ({ page }) => {
+  test("/openconnector is no longer a route and falls back to the landing", async ({ page }) => {
     await page.goto("/openconnector");
-    await expect(page).toHaveURL(/\/chat$/);
+    // Unmatched paths hit LandingGate, whose default landing is /workbench
+    // since the five-zone IA (redesign-tide-workbench D2).
+    await expect(page).toHaveURL(/\/workbench$/);
   });
 });

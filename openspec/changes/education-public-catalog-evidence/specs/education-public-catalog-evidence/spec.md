@@ -20,3 +20,12 @@ education 蓝图的 `us-edu-public-catalog-live` SHALL 以 `openspec/changes/edu
 
 - **WHEN** 运行 `node scripts/check-story-acceptance-decl.mjs education-public-catalog-evidence` 与 `node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml`
 - **THEN** acceptance 声明 2 条 dotted 场景 valid；`product-blueprints/education.yaml` 的 `us-edu-public-catalog-live.links.changes` 含 `education-public-catalog-evidence`，蓝图 version=7 且 history v7 登记，故事 `status` 仍为 `draft`，验收正文未改
+
+### Requirement: 五条诚实边界以判据锁定
+
+education 的 `us-edu-public-catalog-live` 五条诚实边界（缺 `gutenberg_catalog` / `podcast_rss` 与示例查询真 `no_match` / `edu-catalog` 单副本单 Pod 进程内会话 / 蓝图 Given 行号漂移 / 2026-12-28 偶发 502 未定位 / 故事保持 `draft`）SHALL 以可执行判据锁定在回执 `limitations`、部署计数与蓝图锚点上；口径或边界被改写时 MUST 具名报红，跨仓补灌、拓扑改造与故事升 verified 均不在本 change 范围。
+
+#### Scenario: 五条诚实边界可复核（缺通道与示例 no_match / 单副本单 Pod / Given 行号漂移 / 偶发 502 / 故事 draft）
+
+- **WHEN** 运行 `node scripts/test-education-public-catalog-stories.mjs --story us-edu-public-catalog-live --scenario acc-edu-pub-1`（`acc-edu-pub-2` 同样执行本组判据）
+- **THEN** 退出 0：回执 `limitations` 恰为 5 条并逐条登记未做边界——①`fd_edu` 重建目录 7 通道 2668 条，缺 `gutenberg_catalog` / `podcast_rss`，首页写死的 `Democracy and Education` 示例查询返回真 `no_match`（`item_count=0`，页面「未实时确认」），未在生产库补灌；②`edu-catalog` 为单副本单 Pod（`fd-prod/edu-catalog 1/1`），会话存于进程内、不支持跨 Pod 会话共享；③蓝图 `acc-edu-pub-2` Given 的 `src/pages/index.astro:21、:59、:316` 是旧快照，当前 `fd-qicai-web@9d53eb3` 对应 `:21/:60/:341/:356`，漂移只登记未改蓝图正文（`checkBlueprintStory` 断言 Given 仍保留旧快照且故事 `status === "draft"`）；④2026-12-28 02:12 CST 单次公网 initialize 502 未复现、未定位到具体上游，本次稳定性复测全 200；⑤本 change 不改 `fd-industry-data` / `fd-qicai-web` 实现或生产目录数据，故事保持 `draft` 不标 `verified`；删任一 limitation、`by_channel` 出现缺失通道、示例查询改成 `ok`、副本数改成 2、首页锚点退回旧快照、范围声明被改、故事标 `verified` 的负例均被拒绝
