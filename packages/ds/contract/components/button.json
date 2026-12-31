@@ -1,0 +1,155 @@
+{
+  "name": "Button",
+  "status": "stable",
+  "summary": "触发一个动作。它不是导航入口，也不是链接。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Button",
+    "strategy": "wrap",
+    "base": "antd",
+    "baseComponent": "TBD",
+    "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。",
+    "cssClass": "ds-btn",
+    "baseVersion": "6.7.4",
+    "adapter": "adapters/react/commodity.tsx"
+  },
+  "variants": {
+    "variant": [
+      "primary",
+      "secondary",
+      "ghost",
+      "danger"
+    ],
+    "size": [
+      "sm",
+      "md",
+      "lg"
+    ]
+  },
+  "props": [
+    {
+      "name": "label",
+      "type": "string",
+      "required": true,
+      "description": "按钮文案；图标按钮时作为 aria-label",
+      "a11y": "isIconOnly 时唯一可见的语义来源"
+    },
+    {
+      "name": "variant",
+      "type": "string",
+      "required": false,
+      "default": "secondary",
+      "enum": [
+        "primary",
+        "secondary",
+        "ghost",
+        "danger"
+      ],
+      "description": "视觉语义"
+    },
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": [
+        "sm",
+        "md",
+        "lg"
+      ],
+      "description": "尺寸；不要用 style 改 padding 模拟尺寸"
+    },
+    {
+      "name": "isIconOnly",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "仅图标",
+      "a11y": "此时 label 转为 aria-label"
+    },
+    {
+      "name": "loading",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "加载中；保持原宽度避免布局跳动"
+    },
+    {
+      "name": "disabled",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "禁用",
+      "a11y": "用 aria-disabled，不用 disabled，以便可被读屏发现"
+    },
+    {
+      "name": "onPress",
+      "type": "function",
+      "required": false,
+      "description": "点击回调"
+    }
+  ],
+  "a11y": [
+    "label 必填，即使视觉上不显示",
+    "isIconOnly 时 label 自动成为 aria-label",
+    "loading 态需 aria-busy=true，且不得移除可聚焦性",
+    "disabled 用 aria-disabled 表达，保留 tab 可达"
+  ],
+  "antiPatterns": [
+    {
+      "id": "BT-01",
+      "bad": "同一屏两个 variant=\"primary\"",
+      "good": "只有一个 primary，次要动作用 secondary",
+      "why": "primary 的语义是“这一屏最该点的那个”，多了等于没有",
+      "rule": ""
+    },
+    {
+      "id": "BT-02",
+      "bad": "<Button label=\"查看详情\" onPress={() => navigate(...)} />",
+      "good": "<Link href=\"/detail\">查看详情</Link>",
+      "why": "导航必须是链接，否则丢失中键/新标签页/可爬取性"
+    },
+    {
+      "id": "BT-03",
+      "bad": "danger 用于“取消”。",
+      "good": "danger 只用于删除/不可逆操作",
+      "why": "红色语义被稀释后，用户对危险操作会脱敏"
+    },
+    {
+      "id": "BT-04",
+      "bad": "<Button isIconOnly icon={<Trash />} />",
+      "good": "<Button isIconOnly label=\"删除\" icon={<Trash />} />",
+      "why": "无 label 的图标按钮对读屏是空节点",
+      "rule": "DS005"
+    },
+    {
+      "id": "BT-05",
+      "bad": "style={{ padding: '6px 10px' }} 调大小",
+      "good": "size=\"sm\"",
+      "why": "绕过 size 会让同一层级按钮在页面里不齐",
+      "rule": "DS002"
+    }
+  ],
+  "examples": [
+    {
+      "title": "主操作 + 次要操作",
+      "code": "<Stack direction=\"row\" gap={2}><Button variant=\"secondary\" label=\"取消\" /><Button variant=\"primary\" label=\"保存\" /></Stack>"
+    },
+    {
+      "title": "图标按钮",
+      "code": "<Button isIconOnly label=\"删除\" variant=\"ghost\" icon={<Trash />} />"
+    }
+  ],
+  "telemetry": {
+    "events": {
+      "press": {
+        "when": "用户触发动作（含被 disabled 挡下的点击，outcome=blocked）",
+        "fields": [
+          "outcome",
+          "variant",
+          "size"
+        ]
+      }
+    }
+  }
+}

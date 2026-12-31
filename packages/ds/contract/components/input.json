@@ -1,0 +1,149 @@
+{
+  "name": "Input",
+  "status": "stable",
+  "summary": "单行文本输入。它不负责标签、错误文案与校验，那些由 FormField 承担。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Input",
+    "strategy": "wrap",
+    "base": "antd",
+    "baseComponent": "TBD",
+    "cssClass": "ds-input",
+    "baseVersion": "6.7.4",
+    "adapter": "adapters/react/commodity.tsx",
+    "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。"
+  },
+  "variants": {
+    "size": [
+      "sm",
+      "md",
+      "lg"
+    ],
+    "status": [
+      "default",
+      "error"
+    ]
+  },
+  "props": [
+    {
+      "name": "label",
+      "type": "string",
+      "required": false,
+      "description": "可见标签；填了就直接渲染 label（与 Select/Switch 一致），不填则必须包在 FormField 里",
+      "a11y": "label 与输入框用 htmlFor 绑定，读屏能念出字段名"
+    },
+    {
+      "name": "value",
+      "type": "string",
+      "required": false,
+      "description": "受控值；使用时必须配 onChange"
+    },
+    {
+      "name": "defaultValue",
+      "type": "string",
+      "required": false,
+      "description": "非受控初值"
+    },
+    {
+      "name": "onChange",
+      "type": "function",
+      "required": false,
+      "description": "(value: string) => void"
+    },
+    {
+      "name": "placeholder",
+      "type": "string",
+      "required": false,
+      "description": "示例提示，不能代替 label"
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": false,
+      "default": "default",
+      "enum": [
+        "default",
+        "error"
+      ],
+      "description": "错误态仅用于已提交校验失败后"
+    },
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": [
+        "sm",
+        "md",
+        "lg"
+      ],
+      "description": "尺寸；同一表单内保持一致"
+    },
+    {
+      "name": "disabled",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "禁用，不参与提交"
+    },
+    {
+      "name": "readOnly",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "只读，可聚焦可复制"
+    }
+  ],
+  "a11y": [
+    "必须由 FormField 提供 label，Input 自身不渲染 label",
+    "错误态需要 aria-invalid=true 并由 FormField 关联 aria-describedby",
+    "placeholder 不得作为唯一标签"
+  ],
+  "antiPatterns": [
+    {
+      "id": "IN-01",
+      "bad": "<Input placeholder=\"请输入手机号\" />",
+      "good": "<FormField label=\"手机号\"><Input /></FormField>",
+      "why": "placeholder 在输入后消失，读屏也无法稳定朗读",
+      "rule": "DS008"
+    },
+    {
+      "id": "IN-02",
+      "bad": "在 onChange 里写校验与报错逻辑",
+      "good": "校验交给表单层，Input 只受控传值",
+      "why": "校验散落在每个页面，错误文案与时机无法统一"
+    },
+    {
+      "id": "IN-03",
+      "bad": "自己写 <input className=\"...\">",
+      "good": "用 Input",
+      "why": "原生 input 会丢掉焦点样式、尺寸与错误态",
+      "rule": "DS010"
+    }
+  ],
+  "examples": [
+    {
+      "title": "在表单里使用",
+      "code": "<FormField label=\"邮箱\" required error={errors.email}><Input value={email} onChange={setEmail} placeholder=\"name@company.com\" /></FormField>"
+    }
+  ],
+  "telemetry": {
+    "events": {
+      "change": {
+        "when": "输入值变化",
+        "fields": [
+          "fieldState",
+          "size",
+          "status"
+        ]
+      },
+      "blur": {
+        "when": "失焦",
+        "fields": [
+          "fieldState",
+          "status"
+        ]
+      }
+    }
+  }
+}

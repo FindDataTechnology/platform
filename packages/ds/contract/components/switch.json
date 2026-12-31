@@ -1,0 +1,96 @@
+{
+  "name": "Switch",
+  "status": "stable",
+  "summary": "即时生效的开关。需要点保存才生效的场景用 Checkbox。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Switch",
+    "strategy": "wrap",
+    "base": "antd",
+    "baseComponent": "Switch",
+    "cssClass": "ds-switch",
+    "baseVersion": "6.7.4",
+    "adapter": "adapters/react/commodity.tsx",
+    "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。"
+  },
+  "variants": {
+    "size": [
+      "sm",
+      "md"
+    ]
+  },
+  "props": [
+    {
+      "name": "checked",
+      "type": "boolean",
+      "required": true,
+      "description": "受控状态"
+    },
+    {
+      "name": "onChange",
+      "type": "function",
+      "required": true,
+      "description": "(checked: boolean) => void"
+    },
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": [
+        "sm",
+        "md"
+      ],
+      "description": "尺寸"
+    },
+    {
+      "name": "disabled",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "禁用"
+    },
+    {
+      "name": "label",
+      "type": "string",
+      "required": true,
+      "description": "可访问名称；视觉上由 FormField 提供",
+      "a11y": "转为 aria-label，不能为空"
+    }
+  ],
+  "a11y": [
+    "role=\"switch\" + aria-checked",
+    "label 必填，视觉标签由 FormField 提供",
+    "禁用用 aria-disabled，保留可聚焦"
+  ],
+  "antiPatterns": [
+    {
+      "id": "SW-01",
+      "bad": "在需要统一提交的表单里用 Switch",
+      "good": "用 Checkbox",
+      "why": "开关隐含“立刻生效”，与保存语义冲突"
+    },
+    {
+      "id": "SW-02",
+      "bad": "开关没有文案，靠旁边的说明猜",
+      "good": "FormField.label 明确写出开启后发生什么",
+      "why": "开关的两种状态含义必须在标签里说清"
+    }
+  ],
+  "examples": [
+    {
+      "title": "在表单里",
+      "code": "<FormField label=\"开启周报邮件\">\n  <Switch label=\"开启周报邮件\" checked={on} onChange={setOn} />\n</FormField>"
+    }
+  ],
+  "telemetry": {
+    "events": {
+      "toggle": {
+        "when": "开关切换",
+        "fields": [
+          "outcome"
+        ]
+      }
+    }
+  }
+}
