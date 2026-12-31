@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: '2027-01-01'
 domain: content-production
 vision: 把对外内容从「一次发布」变成一条有闸的生产线：每条选题先带证据，每条成片先过合规硬闸 与审美闸，每次发布留下可复核回执，每轮表现写回下次选题——同一条流程能从一条片放大到 一个领域包、一个平台矩阵。
@@ -55,7 +55,8 @@ user_stories:
     when: 有人把它记为「已发布」
     then: 检查判红，并在报告里给出该作品最后一条回执的时间与原文
   links:
-    changes: []
+    changes:
+    - content-ledger-consistency
 - id: S-cp-compliance-gate-blocks
   as_a: R-reviewer
   i_want: 没有合规 PASS 证据的成片在上传前就被挡住
@@ -217,6 +218,9 @@ user_stories:
     changes:
     - domain-orchestration-content-production
 history:
+- version: 5
+  date: '2027-01-01'
+  note: S-cp-single-ledger 落载体 change content-ledger-consistency：发布清单与波次状态的台账一致性检查（两处登记点名 + 状态冲突附最后回执时间/原文），真台账跑出 3 条跨台账重复与 3 条状态冲突。
 - version: 4
   date: '2027-01-01'
   note: S-cp-compliance-gate-blocks 落载体 change content-compliance-gate：平台规则合规闸逐条定位违规（frame/cue@秒）、PASS 证据绑定视频与字幕指纹、未过闸或过闸后被改动即阻断上传且零请求。

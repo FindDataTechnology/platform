@@ -51,3 +51,23 @@ bindings:
   tests:
   - kind: node
     file: lib/test/content-compliance-gate.test.mjs
+- id: bind-content-production-ledger-consistency-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-single-ledger
+  scenario: A1
+  title: 同一作品在状态文件与发布清单各登记一次 → 点名作品与两处取值，退出码非零
+  evidenceMode: real
+  note: 真盘：临时目录真写 publish-manifest.json 与 wave-c-status.json，真子进程跑 scripts/check-content-ledger.mjs（exit 1），报告含 [duplicate_across_ledgers] 小红书|图文|ERP 与两处 ledger/status/原文。
+  tests:
+  - kind: node
+    file: lib/test/content-ledger-consistency.test.mjs
+- id: bind-content-production-ledger-consistency-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-single-ledger
+  scenario: A2
+  title: 后台回执仍审核中而另一处记为已发布 → 判红，给出最后回执时间与原文
+  evidenceMode: real
+  note: 真盘：同作品 published 记录 + 时间更晚的 submitted_reviewing 回执 → [status_conflict] 且 last_receipt.at 与原文逐字出现在 CLI 输出；干净单处登记 pass exit 0；缺文件/坏 JSON/缺参数各有 code 或 exit 2。
+  tests:
+  - kind: node
+    file: lib/test/content-ledger-consistency.test.mjs
