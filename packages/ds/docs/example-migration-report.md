@@ -15,4 +15,3 @@
 | src/pages/Servers.tsx | verified | 11 | 0 | 0 | 1 | lint 0 / tsc 0 | — |
 
 合计 4 个文件：verified 3 / clean 1
-
