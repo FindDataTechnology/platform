@@ -531,12 +531,14 @@ bindings:
     scenario: A1
     title: 公网 /hall 入场页、投屏二维码、身份与留资在真进程与公网反代上可用
     evidenceMode: mixed
-    note: 本地起真 hall.mjs 进程做真 HTTP/真落盘验证（含 base-path 前缀、留资令牌门槛与去重）；公网 https://zhiyu.finddatatech.cloud/hall/* 可达性另由真机证据快照与反代 Caddy 配置对账，CI 不依赖外网服务。
+    note: 本地起真 hall.mjs 进程做真 HTTP/真落盘验证（含 base-path 前缀、留资令牌门槛与去重）；公网 https://zhiyu.finddatatech.cloud/hall/* 可达性另由真机证据快照与反代 Caddy 配置对账，CI 不依赖外网服务。另含 live-stage/test/hall-base.test.mjs：入场页公开基址只来自 HALL_BASE 或 hall-config.json，缺配置非零退出且不监听端口。
     tests:
       - kind: node
         file: abilities/live-stage/tests/test-public-hall.mjs
       - kind: node
         file: abilities/live-stage/tests/test-leads-api.mjs
+      - kind: node
+        file: live-stage/test/hall-base.test.mjs
 
   - id: live-stage-scene-isolation
     blueprint: product-blueprints/live-stage.yaml
@@ -544,10 +546,12 @@ bindings:
     scenario: A2
     title: 直播/参会/会场共享语料事实但措辞隔离，直播既有播出文本逐字节不变
     evidenceMode: real
-    note: 用 47 个真实问题在三个频道上跑同一 intro-corpus 门面，断言非直播频道零直播腔泄漏，并用 45 条录制基线保护直播频道读音与 TTS 缓存。
+    note: 用 47 个真实问题在三个频道上跑同一 intro-corpus 门面，断言非直播频道零直播腔泄漏，并用 45 条录制基线保护直播频道读音与 TTS 缓存。另含 live-stage/test/lint.test.mjs：仓根跑三段式 lint 退出码 0。
     tests:
       - kind: node
         file: abilities/live-stage/tests/test-scene-isolation.mjs
+      - kind: node
+        file: live-stage/test/lint.test.mjs
 
   - id: live-stage-knowledge-bridge
     blueprint: product-blueprints/live-stage.yaml
