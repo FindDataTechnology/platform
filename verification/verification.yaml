@@ -648,3 +648,13 @@ bindings:
     tests:
       - kind: node
         file: abilities/live-stage/tests/test-llm-router.mjs
+  - id: live-stage-answer-or-defer-a1
+    blueprint: product-blueprints/live-stage.yaml
+    story: S-live-answer-or-defer
+    scenario: A1
+    title: 弹幕命中语料关键词后数秒内写出该条目 hook+body+cta 三段回答，并带对应舞台意图
+    evidenceMode: real
+    note: 真起 live-stage/server/brain.mjs 子进程（LIVE_DRY=1 只走分派/组稿/写 state），真写 danmaku.jsonl 触发、真读 live-stage/content 当前生效语料（active.json→live-v1.4.0.json）、真写临时运行态 state.json；4 条真实弹幕断言 state.a 逐字等于该条目 hook+body+cta、state.obj 为语料 id、日志出现舞台意图 [[qr]]/[[video:*]]/[[browse:products]]、落盘到写回 <5s。LLM_ENABLED=0 只验关键词命中路径（大模型分派另由 live-stage-llm-router 覆盖）。该用例同时回归了分层 intro-corpus 门面缺 catalog/composeById 导出导致 brain 启动即崩的问题。
+    tests:
+      - kind: node
+        file: live-stage/test/brain-danmaku-answer.test.mjs
