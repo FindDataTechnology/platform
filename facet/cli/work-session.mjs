@@ -1792,6 +1792,33 @@ export async function openWorkHarnessSession(task, opts = {}) {
     seenMcp.add(key);
     mcpRows.push(row);
   }
+  // Session-assembly audit line (ability-endpoint-registry): one stderr line per
+  // opened session saying which MCP rows ride session/new and why (registry
+  // source, wired/skipped obligations). No secrets: row names, registry path
+  // and reasons only. It exists because a machine-only failure ("tools not
+  // found" with an empty session) is otherwise unattributable after the fact.
+  try {
+    process.stderr.write(`[work-session-mcp] ${JSON.stringify({
+      at: new Date().toISOString(),
+      taskId: task?.id ?? null,
+      harness: agent.harness ?? null,
+      pack: Boolean(packContext),
+      rows: mcpRows.map((r) => r?.name ?? null),
+      platformMcp: platformObligationPlan
+        ? {
+          mode: platformObligationPlan.mode,
+          reason: platformObligationPlan.reason ?? null,
+          rows: (platformObligationPlan.rows ?? []).map((r) => r?.name ?? null),
+          wired: platformObligationPlan.obligations?.wired ?? [],
+          skipped: platformObligationPlan.obligations?.skipped ?? [],
+          endpointRegistry: platformObligationPlan.obligations?.endpointRegistry ?? null,
+        }
+        : null,
+      acpBin: typeof env?.FACET_ACP_BIN === "string" ? path.basename(env.FACET_ACP_BIN) : null,
+      obligationsEnv: env?.FACET_MCP_OBLIGATIONS ?? null,
+      platformObligationsEnv: env?.FACET_WORK_PLATFORM_OBLIGATIONS ?? null,
+    })}\n`);
+  } catch { /* diag must never break the turn */ }
   let opened = null;
   try {
     opened = await openAcpSession({
