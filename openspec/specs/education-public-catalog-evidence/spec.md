@@ -12,7 +12,7 @@ education 蓝图的 `us-edu-public-catalog-live` SHALL 以 `openspec/changes/edu
 #### Scenario: acc-edu-pub-1 公网 /api/mcp 经边缘 Caddy 匿名 initialize 返回 200 与 Mcp-Session-Id
 
 - **WHEN** 运行 `node scripts/test-education-public-catalog-stories.mjs --story us-edu-public-catalog-live --scenario acc-edu-pub-1`
-- **THEN** 退出 0：回执 schema/日期（2026-12-29）/被测提交（`fd-industry-data@d067ac4`）与关键文件及探针脚本 sha256 齐备，产物指纹一致；公网 `https://qicai.finddatatech.cloud/api/mcp` 匿名 `POST initialize`（`Accept: application/json, text/event-stream`）HTTP 200、`via` 含 Caddy、`content-type` 为 `text/event-stream`、`Mcp-Session-Id` 为 32 hex 且与 raw 产物 sha256 一致，`serverInfo.name=edu-catalog`、`protocolVersion=2025-03-26`；Caddy 配置块有 `handle /api/mcp*`、`rewrite * /public/mcp` 与 5 台 Ready 节点 `31909` 上游（`100.64.0.9/.11/.13/.15/.16`），5 台上游直探均 400 健康；deployment 为 `fd-prod/edu-catalog`（镜像 `sha-b26aec0`，NodePort 31909，ready≥1）；4 次 initialize 稳定性复测全 200 带会话；initialize 502 / 缺会话头 / 上游少于 5 台 / 非 Caddy / 稳定性掺 502 负例均被拒绝
+- **THEN** 退出 0：回执 schema/日期（2026-12-29）/被测提交（`fd-industry-data@d067ac4`）与关键文件及探针脚本 sha256 齐备，产物指纹一致；公网 `https://qicai.finddatatech.cloud/api/mcp` 匿名 `POST initialize`（`Accept: application/json, text/event-stream`）HTTP 200、`via` 含 Caddy、`content-type` 为 `text/event-stream`、`Mcp-Session-Id` 为 32 hex 且与 raw 产物 sha256 一致，`serverInfo.name=edu-catalog`、`protocolVersion=2025-03-26`；Caddy 配置块有 `handle /api/mcp*`、`rewrite * /public/mcp` 与 5 台 Ready 节点 `31909` 上游（5 台 Ready 节点，内网地址已脱敏），5 台上游直探均 400 健康；deployment 为 `fd-prod/edu-catalog`（镜像 `sha-b26aec0`，NodePort 31909，ready≥1）；4 次 initialize 稳定性复测全 200 带会话；initialize 502 / 缺会话头 / 上游少于 5 台 / 非 Caddy / 稳定性掺 502 负例均被拒绝
 
 #### Scenario: acc-edu-pub-2 同会话匿名真调 3 只读工具，edu_overview 返回带许可层的目录概况
 
