@@ -1711,6 +1711,23 @@ test("real PG + memory work: a long quota cooldown parks the node; a short one s
     const view = await getGoalView({ store, goalId: "g-quota-park", now: T0 + 1000 });
     assert.equal(view.rounds[0].events.some((e) => e.type === "harness_blocked"), true);
 
+    // The block is a scheduled wait: the next pass must not re-declare a card
+    // and reboot the harness on the very host that just went out.
+    const callsBefore = calls.length;
+    const d1b = await driveGoal({
+      store, goalId: "g-quota-park", workEngine: engine, repoRoot: repo,
+      flags: { packsDir: PACKS_DIR, harnessCooldownMs: 20 * 60 * 1000 }, now: () => T0 + 1000, autoExecute: true,
+    });
+    assert.equal(d1b.actions.some((a) => a.action === "declare_work"), false, `re-armed a card while blocked: ${JSON.stringify(d1b.actions)}`);
+    assert.equal(d1b.actions.some((a) => a.action === "waiting_harness" && a.deferred === true && a.retryAt), true);
+    assert.equal(calls.length, callsBefore, "no harness session may be opened before the wait is due");
+    // …and once the wait is due the round may try again.
+    const d1c = await driveGoal({
+      store, goalId: "g-quota-park", workEngine: engine, repoRoot: repo,
+      flags: { packsDir: PACKS_DIR, harnessCooldownMs: 20 * 60 * 1000 }, now: () => T0 + 21 * 60 * 1000, autoExecute: true,
+    });
+    assert.equal(d1c.actions.some((a) => a.action === "declare_work"), true);
+
     // A pooled goal now skips the parked host and lands on the healthy one.
     await declareGoal({
       store,
