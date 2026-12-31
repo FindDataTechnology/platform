@@ -2615,9 +2615,9 @@ run13（场景改写+预热车道）仍 FAIL，但 transcript 终局证据改写
 | web 六门 | 每次 push/PR 全量（lint→typecheck→unit→locales→web build→e2e fast） | — |
 | 移动 app | 每次 push/PR（paths `app/**|packages/core/**`）：biome→typecheck→unit | — |
 | 微信 miniapp | 每次 push/PR（paths `miniapp/**|packages/core/**`，`miniapp-ci.yml`）：biome→typecheck→markdown | — |
-| APK + Maestro android（`app-e2e` gates→apk→android） | 无（gitee 侧无 Actions） | **公开仓 `FindDataTechnology/platform` nightly + dispatch**（2026-12-09 起）：cron `17 16 * * *`（00:17 北京）；`android-preflight` 判 `/dev/kvm`，缺则 `::notice::SKIPPED` + `android` 档落 **skipped**（第三态，不冒充绿）；**永不随 push/paths 触发** |
+| APK + Maestro android（`app-e2e` gates→apk→android） | 无（gitee 侧无 Actions） | **公开仓 `FindDataTechnology/platform`：app 路径 push + nightly + dispatch**（2026-12-31 起按 frontend-solution 判据③；push 组 cancel-in-progress 只留同 ref 最新一条）：cron `17 16 * * *`（00:17 北京）；`android-preflight` 判 `/dev/kvm`（仅 schedule），缺则 `::notice::SKIPPED` + `android` 档落 **skipped**（第三态，不冒充绿） |
 | iOS 模拟器档（`app-build` ios-simulator） | 无 | **同仓 nightly + dispatch**：cron `47 17 * * *`（01:47 北京，与 android 错开 90 分钟、且在池 `nonweb-daily` 03:30 派发之前）；`ios-preflight` 判 Xcode / `iphonesimulator` SDK / CocoaPods，缺则同上 skipped；该档 `apk` 作业 `if: event != schedule` 明示排除，防夜间重复出一份 APK |
-| Maestro iOS（`app-e2e` ios-nightly） | — | 仍**仅 dispatch**：不再是额度理由（macOS 在公开仓免费），是本 change 未纳入；要纳入就照上面两行的形态加 |
+| Maestro iOS（`app-e2e` ios-nightly） | — | **app 路径 push + dispatch**（2026-12-31 起）：每次涉及 `app/**`/`packages/core/**`/workflow 的 push 自动产出 iOS 模拟器截图与录屏；`schedule` 仍排除（夜间由上一行 `app-build` 的 iOS 模拟器构建档承担，避免双 macOS 腿同时占队列） |
 | 桌面 release 矩阵/Win-smoke/dl-publish | 本仓里只是定义 — 实跑在池仓 | 侧分支 `desktop-release/<ver>`：干净快照（gitleaks 零泄漏硬门）→ `--keep-workflows` 推 → 修剪至 release+win-smoke → tag 触发；dl-publish 走 `hkccr/yizuo/desktop-installers:<ver>` 镜像轨落 cheap3 `/srv/dl/platform/<ver>/` |
 
 **快照纪律（永不入快照名单）**：`.env*`、`cell-data/`、`data/`、`uploads/`、`agents.local.json`、本地凭据；快照=源仓 origin/main 干净 clone 天然只含 tracked 文件；gitleaks 零报才可推；`.github` 修剪律=侧分支只留当次所需 workflow（防误触 mac/win 腿——`app-e2e`/`win-install-smoke` 快照进全 workflow 曾误烧 80-170 分钟）。（2026-12-09 追加：`app-e2e`/`app-build` 已带 nightly cron，但 GitHub 的 `schedule` 只在**默认分支**生效——推侧分支不会激活它，修剪律照旧。）

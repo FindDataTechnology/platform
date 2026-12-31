@@ -3,24 +3,26 @@ name: app-e2e
 # The mobile client's Maestro gate (add-mobile-app 6.1/6.2). Android is the
 # Lint/typecheck/unit run on every push (ubuntu, ~10 min — the budget gate).
 #
-# Trigger policy (schedule-mobile-heavy-legs, 2026-12-09). The four lanes are:
+# Trigger policy (frontend-solution lead criterion 3, 2026-12-31, superseding
+# the per-push exclusion of schedule-mobile-heavy-legs). The four lanes are:
 #   gates        every push/PR — the budget gate (2.3m measured).
-#   apk          dispatch | schedule — it exists ONLY to feed the emulator leg
-#                (x86_64 release APK, never shipped), so it must admit whatever
-#                `android` admits: a schedulable leg behind a dispatch-only
-#                prerequisite is skipped every night by the `needs` rule while
+#   apk          app-path push | dispatch | schedule — it exists ONLY to feed
+#                the emulator leg (x86_64 release APK, never shipped), so it
+#                must admit whatever `android` admits: a leg behind a
+#                dispatch-only prerequisite is skipped by the `needs` rule while
 #                the run still reads as a green morning.
-#   android      dispatch | schedule (nightly cron below) — Maestro emulator.
-#   ios-nightly  dispatch only — out of this change's scope (see its note).
+#   android      app-path push | dispatch | schedule (nightly cron below).
+#   ios-nightly  app-path push | dispatch — Maestro iOS simulator; nightly iOS
+#                simulator build stays in app-build.yml (schedule excluded here
+#                so the two macOS legs do not contend).
 #
-# Why schedule is legitimate now: both real-simulator legs execute on the
-# PUBLIC mirror (FindDataTechnology/platform), where Actions minutes — macOS
-# included — are free. So the 2026-10-27 "private 2000 min/month" reason for
-# MANUAL-DISPATCH ONLY no longer holds; what actually killed the private CI
-# mid-Oct was the structural combo (nightly macOS cron × heavy legs firing on
-# every packages/core change — revive-nonweb-ci). The surviving half of that
-# lesson is kept: the heavy legs still NEVER fire on push/paths — nightly, not
-# per-landing, because one run holds a concurrency slot for ~30-50 minutes.
+# Both real-simulator legs run on the PUBLIC mirror (FindDataTechnology/platform),
+# where Actions minutes — macOS included — are free. The 2026-10-27 "private
+# 2000 min/month" reason for manual-only no longer holds. Per frontend-solution
+# criterion 3 every app-path push must produce iOS/Android screenshots and
+# recordings automatically; the concurrency group below cancels superseded push
+# runs so only the newest push of a ref holds the ~30-50 minute slot, and the
+# nightly cron + manual dispatch remain as independent nets (separate groups).
 # Measured minutes: docs/registry-maintenance.md §「非 web 端通道」.
 #
 # The android lane is split in two jobs because gradle and the emulator
@@ -142,11 +144,12 @@ jobs:
     name: android APK (release, bundled JS)
     # Prerequisite of the emulator leg and nothing else — this x86_64-only APK
     # is never shipped (app-build.yml owns the universal one). So it admits
-    # exactly what `android` admits: dispatch or schedule. Staying
-    # dispatch-only would make the nightly leg un-runnable by construction
-    # (`needs` propagates a skipped dependency into a skipped dependent job)
-    # while the run still concluded green — absence reading as success.
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    # exactly what `android` admits: app-path push, dispatch, or schedule.
+    # Staying dispatch-only would make the push/nightly leg un-runnable by
+    # construction (`needs` propagates a skipped dependency into a skipped
+    # dependent job) while the run still concluded green — absence reading as
+    # success.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push'
     needs: gates
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -296,7 +299,8 @@ jobs:
 
   android:
     name: Maestro (android emulator)
-    # Nightly + dispatch, PROVIDED the preflight found a usable KVM.
+    # Per-push + nightly + dispatch, PROVIDED the preflight found a usable KVM
+    # (preflight is schedule-only; push/dispatch skip it and still run).
     # `!cancelled()` is load-bearing, not decoration: without a status-check
     # function a job whose `needs` dependency was skipped is skipped too — and
     # the preflight is schedule-only, so every workflow_dispatch would silently
@@ -307,7 +311,7 @@ jobs:
       !cancelled() &&
       needs.apk.result == 'success' &&
       needs.android-preflight.outputs.skip != 'true' &&
-      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push')
     needs: [apk, android-preflight]
     runs-on: ubuntu-latest
     # The zhiyu gateway mock mounts the REAL room kernel, whose persistence is
@@ -498,13 +502,13 @@ jobs:
           if-no-files-found: ignore
 
   ios-nightly:
-    name: Maestro (iOS simulator, manual dispatch)
-    # Still dispatch-only, and no longer for the quota reason (macOS is free on
-    # the public mirror — see the header). schedule-mobile-heavy-legs covers the
-    # ANDROID Maestro lane here plus the iOS SIMULATOR BUILD in app-build.yml;
-    # this third leg stays out of scope, so `schedule` (now an event of this
-    # workflow) must stay explicitly excluded here.
-    if: github.event_name == 'workflow_dispatch'
+    name: Maestro (iOS simulator)
+    # App-path push + dispatch: criterion 3 requires every app-path push to
+    # yield iOS simulator screenshots and recordings. `schedule` stays excluded
+    # here because the nightly iOS SIMULATOR BUILD already runs in app-build.yml;
+    # the public mirror's macOS minutes are free, but avoiding two macOS legs at
+    # the same hour keeps the queue clear.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: gates
     # Intel runners (macos-26-intel) build slowly and their simulator XCUITest
     # driver has now failed to start twice in a row even with a 20m
