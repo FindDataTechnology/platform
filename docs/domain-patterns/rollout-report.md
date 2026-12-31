@@ -1,6 +1,6 @@
 # 领域范式跨项目推广报告（Domain Pattern Rollout）
 
-- 生成时间：2026-12-31T08:40:39.841Z
+- 生成时间：2026-12-31T13:42:28.710Z
 - portfolio：`/Users/chengsishi/finddata/paas-domain-orchestration-wt/docs/domain-patterns/project-portfolio.yaml`
 - 模式：dry-run（未写入）
 
@@ -11,10 +11,10 @@
 | 项目总数 | 16 |
 | 可访问 | 16 |
 | 不可访问 | 0 |
-| 已接入（adopted） | 7 |
-| 未接入（unadopted） | 9 |
+| 已接入（adopted） | 16 |
+| 未接入（unadopted） | 0 |
 | 版本落后（outdated） | 0 |
-| 缺失模块文件 | 95 |
+| 缺失模块文件 | 0 |
 | 待实现/待补证据模块 | 148 |
 | 已登记实现模块 | 20 |
 | 缺平台绑定 | 232 |
@@ -25,49 +25,37 @@
 
 | 项目 | 领域 | 范式 | 接入状态 | 模块已实现/总数 | 缺模块 | 缺平台绑定 | 待验证门 | 缺口数 | 错误 |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `fd-lex` | `serious-text` | `retrieval-catalog@0.4.0` | unadopted | 0/10 | 10 | 16 | 8 | 46 |  |
+| `fd-lex` | `serious-text` | `retrieval-catalog@0.4.0` | adopted | 0/10 | 0 | 16 | 8 | 34 |  |
 | `fd-zhengxin` | `gov-politics` | `retrieval-catalog@0.4.0` | adopted | 10/10 | 0 | 0 | 8 | 8 |  |
 | `fd-qicai-web` | `education` | `retrieval-catalog@0.4.0` | adopted | 2/10 | 0 | 16 | 8 | 32 |  |
-| `fd-industry-data` | `education` | `retrieval-catalog@0.4.0` | unadopted | 0/10 | 10 | 16 | 8 | 46 |  |
+| `fd-industry-data` | `education` | `retrieval-catalog@0.4.0` | adopted | 0/10 | 0 | 16 | 8 | 34 |  |
 | `law-bench-internal` | `law-workbench` | `analysis-workbench@0.4.0` | adopted | 1/10 | 0 | 16 | 8 | 33 |  |
 | `fd-ontology-kernel` | `data-ontology` | `analysis-workbench@0.4.0` | adopted | 1/10 | 0 | 16 | 8 | 33 |  |
-| `fd-bench-web` | `bench` | `analysis-workbench@0.4.0` | unadopted | 0/10 | 10 | 16 | 8 | 46 |  |
-| `paas-invest-consolidation-20261229` | `investment-research` | `analysis-workbench@0.4.0` | unadopted | 0/10 | 10 | 16 | 8 | 46 |  |
-| `fd-marketing-web` | `marketing` | `analysis-workbench@0.4.0` | unadopted | 0/10 | 10 | 16 | 8 | 46 |  |
-| `fd-paper-trading` | `securities-trading` | `transaction-fulfillment@0.4.0` | unadopted | 0/12 | 12 | 16 | 8 | 50 |  |
+| `fd-bench-web` | `bench` | `analysis-workbench@0.4.0` | adopted | 0/10 | 0 | 16 | 8 | 34 |  |
+| `paas-invest-consolidation-20261229` | `investment-research` | `analysis-workbench@0.4.0` | adopted | 0/10 | 0 | 16 | 8 | 34 |  |
+| `fd-marketing-web` | `marketing` | `analysis-workbench@0.4.0` | adopted | 0/10 | 0 | 16 | 8 | 34 |  |
+| `fd-paper-trading` | `securities-trading` | `transaction-fulfillment@0.4.0` | adopted | 0/12 | 0 | 16 | 8 | 36 |  |
 | `fd-commitment-registry` | `commitment-market` | `transaction-fulfillment@0.4.0` | adopted | 2/12 | 0 | 16 | 8 | 34 |  |
-| `fd-erp` | `erp` | `transaction-fulfillment@0.4.0` | unadopted | 0/12 | 12 | 16 | 8 | 50 |  |
-| `fd-erp-vertical-api` | `erp` | `transaction-fulfillment@0.4.0` | unadopted | 0/12 | 12 | 16 | 8 | 50 |  |
+| `fd-erp` | `erp` | `transaction-fulfillment@0.4.0` | adopted | 0/12 | 0 | 16 | 8 | 36 |  |
+| `fd-erp-vertical-api` | `erp` | `transaction-fulfillment@0.4.0` | adopted | 0/12 | 0 | 16 | 8 | 36 |  |
 | `fd-shop-directory` | `ecommerce` | `transaction-fulfillment@0.4.0` | adopted | 2/12 | 0 | 16 | 8 | 34 |  |
 | `fd-official-web-tide` | `serious-social` | `surface-entry@0.4.0` | adopted | 2/9 | 0 | 12 | 6 | 25 |  |
-| `fd-wanxing` | `wanxing` | `surface-entry@0.4.0` | unadopted | 0/9 | 9 | 12 | 6 | 38 |  |
+| `fd-wanxing` | `wanxing` | `surface-entry@0.4.0` | adopted | 0/9 | 0 | 12 | 6 | 27 |  |
 
 ## 缺口明细
 
 ### `fd-lex`（serious-text）
 
-- [adoption-manifest-missing] 缺少 domain-pattern.yaml（应 pin retrieval-catalog@0.4.0）
-- [module-missing] 缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/data-surfaces/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/data-surfaces/implementation.json）
-- [module-missing] 缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/search-ui/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/search-ui/implementation.json）
-- [module-missing] 缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/freshness-evidence/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/freshness-evidence/implementation.json）
-- [module-missing] 缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/write-entry/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/write-entry/implementation.json）
-- [module-missing] 缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/goal-contract/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/goal-contract/implementation.json）
-- [module-missing] 缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/packet-partition/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/packet-partition/implementation.json）
-- [module-missing] 缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/acp-parallel-dispatch/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/acp-parallel-dispatch/implementation.json）
-- [module-missing] 缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/verification-bindings/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/verification-bindings/implementation.json）
-- [module-missing] 缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/narrative-memory/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/narrative-memory/implementation.json）
-- [module-missing] 缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/self-iteration/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/self-iteration/implementation.json）
-- [contract-missing] 缺少受管契约 domains/serious-text/pattern-modules/retrieval-catalog/contract.mjs
 - [platform-binding-missing] 平台能力 connector-ability 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 credential-resolve 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 rbac-decision 尚无已实现模块的绑定证据
@@ -141,28 +129,16 @@
 
 ### `fd-industry-data`（education）
 
-- [adoption-manifest-missing] 缺少 domain-pattern.yaml（应 pin retrieval-catalog@0.4.0）
-- [module-missing] 缺少模块文件 domains/education/pattern-modules/retrieval-catalog/data-surfaces/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/data-surfaces/implementation.json）
-- [module-missing] 缺少模块文件 domains/education/pattern-modules/retrieval-catalog/search-ui/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/search-ui/implementation.json）
-- [module-missing] 缺少模块文件 domains/education/pattern-modules/retrieval-catalog/freshness-evidence/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/freshness-evidence/implementation.json）
-- [module-missing] 缺少模块文件 domains/education/pattern-modules/retrieval-catalog/write-entry/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/write-entry/implementation.json）
-- [module-missing] 缺少模块文件 domains/education/pattern-modules/retrieval-catalog/goal-contract/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/goal-contract/implementation.json）
-- [module-missing] 缺少模块文件 domains/education/pattern-modules/retrieval-catalog/packet-partition/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/packet-partition/implementation.json）
-- [module-missing] 缺少模块文件 domains/education/pattern-modules/retrieval-catalog/acp-parallel-dispatch/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/acp-parallel-dispatch/implementation.json）
-- [module-missing] 缺少模块文件 domains/education/pattern-modules/retrieval-catalog/verification-bindings/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/verification-bindings/implementation.json）
-- [module-missing] 缺少模块文件 domains/education/pattern-modules/retrieval-catalog/narrative-memory/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/narrative-memory/implementation.json）
-- [module-missing] 缺少模块文件 domains/education/pattern-modules/retrieval-catalog/self-iteration/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/self-iteration/implementation.json）
-- [contract-missing] 缺少受管契约 domains/education/pattern-modules/retrieval-catalog/contract.mjs
 - [platform-binding-missing] 平台能力 connector-ability 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 credential-resolve 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 rbac-decision 尚无已实现模块的绑定证据
@@ -262,28 +238,16 @@
 
 ### `fd-bench-web`（bench）
 
-- [adoption-manifest-missing] 缺少 domain-pattern.yaml（应 pin analysis-workbench@0.4.0）
-- [module-missing] 缺少模块文件 domains/bench/pattern-modules/analysis-workbench/data-sources/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/data-sources/implementation.json）
-- [module-missing] 缺少模块文件 domains/bench/pattern-modules/analysis-workbench/analysis-abilities/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/analysis-abilities/implementation.json）
-- [module-missing] 缺少模块文件 domains/bench/pattern-modules/analysis-workbench/workbench-ui/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/workbench-ui/implementation.json）
-- [module-missing] 缺少模块文件 domains/bench/pattern-modules/analysis-workbench/calibration/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/calibration/implementation.json）
-- [module-missing] 缺少模块文件 domains/bench/pattern-modules/analysis-workbench/goal-contract/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/goal-contract/implementation.json）
-- [module-missing] 缺少模块文件 domains/bench/pattern-modules/analysis-workbench/packet-partition/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/packet-partition/implementation.json）
-- [module-missing] 缺少模块文件 domains/bench/pattern-modules/analysis-workbench/acp-parallel-dispatch/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/acp-parallel-dispatch/implementation.json）
-- [module-missing] 缺少模块文件 domains/bench/pattern-modules/analysis-workbench/verification-bindings/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/verification-bindings/implementation.json）
-- [module-missing] 缺少模块文件 domains/bench/pattern-modules/analysis-workbench/narrative-memory/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/narrative-memory/implementation.json）
-- [module-missing] 缺少模块文件 domains/bench/pattern-modules/analysis-workbench/self-iteration/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/self-iteration/implementation.json）
-- [contract-missing] 缺少受管契约 domains/bench/pattern-modules/analysis-workbench/contract.mjs
 - [platform-binding-missing] 平台能力 connector-ability 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 credential-resolve 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 ability-runtime 尚无已实现模块的绑定证据
@@ -311,28 +275,16 @@
 
 ### `paas-invest-consolidation-20261229`（investment-research）
 
-- [adoption-manifest-missing] 缺少 domain-pattern.yaml（应 pin analysis-workbench@0.4.0）
-- [module-missing] 缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/data-sources/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/data-sources/implementation.json）
-- [module-missing] 缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/analysis-abilities/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/analysis-abilities/implementation.json）
-- [module-missing] 缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/workbench-ui/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/workbench-ui/implementation.json）
-- [module-missing] 缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/calibration/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/calibration/implementation.json）
-- [module-missing] 缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/goal-contract/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/goal-contract/implementation.json）
-- [module-missing] 缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/packet-partition/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/packet-partition/implementation.json）
-- [module-missing] 缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/acp-parallel-dispatch/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/acp-parallel-dispatch/implementation.json）
-- [module-missing] 缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/verification-bindings/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/verification-bindings/implementation.json）
-- [module-missing] 缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/narrative-memory/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/narrative-memory/implementation.json）
-- [module-missing] 缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/self-iteration/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/self-iteration/implementation.json）
-- [contract-missing] 缺少受管契约 domains/investment-research/pattern-modules/analysis-workbench/contract.mjs
 - [platform-binding-missing] 平台能力 connector-ability 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 credential-resolve 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 ability-runtime 尚无已实现模块的绑定证据
@@ -360,28 +312,16 @@
 
 ### `fd-marketing-web`（marketing）
 
-- [adoption-manifest-missing] 缺少 domain-pattern.yaml（应 pin analysis-workbench@0.4.0）
-- [module-missing] 缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/data-sources/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/data-sources/implementation.json）
-- [module-missing] 缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/analysis-abilities/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/analysis-abilities/implementation.json）
-- [module-missing] 缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/workbench-ui/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/workbench-ui/implementation.json）
-- [module-missing] 缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/calibration/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/calibration/implementation.json）
-- [module-missing] 缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/goal-contract/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/goal-contract/implementation.json）
-- [module-missing] 缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/packet-partition/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/packet-partition/implementation.json）
-- [module-missing] 缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/acp-parallel-dispatch/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/acp-parallel-dispatch/implementation.json）
-- [module-missing] 缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/verification-bindings/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/verification-bindings/implementation.json）
-- [module-missing] 缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/narrative-memory/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/narrative-memory/implementation.json）
-- [module-missing] 缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/self-iteration/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/self-iteration/implementation.json）
-- [contract-missing] 缺少受管契约 domains/marketing/pattern-modules/analysis-workbench/contract.mjs
 - [platform-binding-missing] 平台能力 connector-ability 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 credential-resolve 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 ability-runtime 尚无已实现模块的绑定证据
@@ -409,32 +349,18 @@
 
 ### `fd-paper-trading`（securities-trading）
 
-- [adoption-manifest-missing] 缺少 domain-pattern.yaml（应 pin transaction-fulfillment@0.4.0）
-- [module-missing] 缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/state-machine/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/state-machine/implementation.json）
-- [module-missing] 缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/channel-adapters/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/channel-adapters/implementation.json）
-- [module-missing] 缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/ledger-idempotency/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/ledger-idempotency/implementation.json）
-- [module-missing] 缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/after-sales/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/after-sales/implementation.json）
-- [module-missing] 缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/transaction-ui/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/transaction-ui/implementation.json）
-- [module-missing] 缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/state-machine-tests/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/state-machine-tests/implementation.json）
-- [module-missing] 缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/goal-contract/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/goal-contract/implementation.json）
-- [module-missing] 缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/packet-partition/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/packet-partition/implementation.json）
-- [module-missing] 缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/acp-parallel-dispatch/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/acp-parallel-dispatch/implementation.json）
-- [module-missing] 缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/verification-bindings/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/verification-bindings/implementation.json）
-- [module-missing] 缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/narrative-memory/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/narrative-memory/implementation.json）
-- [module-missing] 缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/self-iteration/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/self-iteration/implementation.json）
-- [contract-missing] 缺少受管契约 domains/securities-trading/pattern-modules/transaction-fulfillment/contract.mjs
 - [platform-binding-missing] 平台能力 connector-ability 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 credential-resolve 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 rbac-decision 尚无已实现模块的绑定证据
@@ -499,32 +425,18 @@
 
 ### `fd-erp`（erp）
 
-- [adoption-manifest-missing] 缺少 domain-pattern.yaml（应 pin transaction-fulfillment@0.4.0）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/state-machine/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/state-machine/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/channel-adapters/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/channel-adapters/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/ledger-idempotency/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/ledger-idempotency/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/after-sales/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/after-sales/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/transaction-ui/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/transaction-ui/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/state-machine-tests/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/state-machine-tests/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/goal-contract/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/goal-contract/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/packet-partition/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/packet-partition/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/acp-parallel-dispatch/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/acp-parallel-dispatch/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/verification-bindings/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/verification-bindings/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/narrative-memory/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/narrative-memory/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/self-iteration/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/self-iteration/implementation.json）
-- [contract-missing] 缺少受管契约 domains/erp/pattern-modules/transaction-fulfillment/contract.mjs
 - [platform-binding-missing] 平台能力 connector-ability 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 credential-resolve 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 rbac-decision 尚无已实现模块的绑定证据
@@ -552,32 +464,18 @@
 
 ### `fd-erp-vertical-api`（erp）
 
-- [adoption-manifest-missing] 缺少 domain-pattern.yaml（应 pin transaction-fulfillment@0.4.0）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/state-machine/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/state-machine/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/channel-adapters/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/channel-adapters/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/ledger-idempotency/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/ledger-idempotency/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/after-sales/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/after-sales/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/transaction-ui/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/transaction-ui/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/state-machine-tests/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/state-machine-tests/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/goal-contract/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/goal-contract/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/packet-partition/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/packet-partition/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/acp-parallel-dispatch/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/acp-parallel-dispatch/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/verification-bindings/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/verification-bindings/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/narrative-memory/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/narrative-memory/implementation.json）
-- [module-missing] 缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/self-iteration/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/self-iteration/implementation.json）
-- [contract-missing] 缺少受管契约 domains/erp/pattern-modules/transaction-fulfillment/contract.mjs
 - [platform-binding-missing] 平台能力 connector-ability 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 credential-resolve 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 rbac-decision 尚无已实现模块的绑定证据
@@ -670,26 +568,15 @@
 
 ### `fd-wanxing`（wanxing）
 
-- [adoption-manifest-missing] 缺少 domain-pattern.yaml（应 pin surface-entry@0.4.0）
-- [module-missing] 缺少模块文件 domains/wanxing/pattern-modules/surface-entry/entry-page/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/entry-page/implementation.json）
-- [module-missing] 缺少模块文件 domains/wanxing/pattern-modules/surface-entry/copy-consistency/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/copy-consistency/implementation.json）
-- [module-missing] 缺少模块文件 domains/wanxing/pattern-modules/surface-entry/link-check/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/link-check/implementation.json）
-- [module-missing] 缺少模块文件 domains/wanxing/pattern-modules/surface-entry/goal-contract/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/goal-contract/implementation.json）
-- [module-missing] 缺少模块文件 domains/wanxing/pattern-modules/surface-entry/packet-partition/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/packet-partition/implementation.json）
-- [module-missing] 缺少模块文件 domains/wanxing/pattern-modules/surface-entry/acp-parallel-dispatch/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/acp-parallel-dispatch/implementation.json）
-- [module-missing] 缺少模块文件 domains/wanxing/pattern-modules/surface-entry/verification-bindings/manifest.mjs
 - [module-pending] 模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/verification-bindings/implementation.json）
-- [module-missing] 缺少模块文件 domains/wanxing/pattern-modules/surface-entry/narrative-memory/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/narrative-memory/implementation.json）
-- [module-missing] 缺少模块文件 domains/wanxing/pattern-modules/surface-entry/self-iteration/README.md
 - [module-pending] 模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/self-iteration/implementation.json）
-- [contract-missing] 缺少受管契约 domains/wanxing/pattern-modules/surface-entry/contract.mjs
 - [platform-binding-missing] 平台能力 ability-store 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 ability-manifest 尚无已实现模块的绑定证据
 - [platform-binding-missing] 平台能力 artifact-ledger 尚无已实现模块的绑定证据

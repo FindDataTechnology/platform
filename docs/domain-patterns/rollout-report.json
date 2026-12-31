@@ -9,7 +9,7 @@
       "domain": "serious-text",
       "project": "/Users/chengsishi/finddata/fd-lex",
       "ok": false,
-      "adoption": "unadopted",
+      "adoption": "adopted",
       "pattern": {
         "id": "retrieval-catalog",
         "version": "0.4.0",
@@ -18,8 +18,8 @@
       },
       "counts": {
         "modulesTotal": 10,
-        "modulesPresent": 0,
-        "modulesMissing": 10,
+        "modulesPresent": 10,
+        "modulesMissing": 0,
         "modulesStale": 0,
         "modulesImplemented": 0,
         "modulesPending": 10,
@@ -28,23 +28,9 @@
       },
       "gaps": [
         {
-          "kind": "adoption-manifest-missing",
-          "detail": "缺少 domain-pattern.yaml（应 pin retrieval-catalog@0.4.0）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "data-surfaces",
-          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/data-surfaces/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "data-surfaces",
           "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/data-surfaces/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "search-ui",
-          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/search-ui/README.md"
         },
         {
           "kind": "module-pending",
@@ -52,19 +38,9 @@
           "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/search-ui/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "freshness-evidence",
-          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/freshness-evidence/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "freshness-evidence",
           "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/freshness-evidence/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "write-entry",
-          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/write-entry/README.md"
         },
         {
           "kind": "module-pending",
@@ -72,19 +48,9 @@
           "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/write-entry/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "goal-contract",
-          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/goal-contract/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "goal-contract",
           "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/goal-contract/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "packet-partition",
-          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/packet-partition/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -92,19 +58,9 @@
           "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/packet-partition/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "acp-parallel-dispatch",
-          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/acp-parallel-dispatch/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "acp-parallel-dispatch",
           "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/acp-parallel-dispatch/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "verification-bindings",
-          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/verification-bindings/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -112,28 +68,14 @@
           "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/verification-bindings/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "narrative-memory",
-          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/narrative-memory/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "narrative-memory",
           "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/narrative-memory/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "self-iteration",
-          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/self-iteration/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "self-iteration",
           "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/self-iteration/implementation.json）"
-        },
-        {
-          "kind": "contract-missing",
-          "detail": "缺少受管契约 domains/serious-text/pattern-modules/retrieval-catalog/contract.mjs"
         },
         {
           "kind": "platform-binding-missing",
@@ -512,7 +454,7 @@
       "domain": "education",
       "project": "/Users/chengsishi/finddata/fd-industry-data",
       "ok": false,
-      "adoption": "unadopted",
+      "adoption": "adopted",
       "pattern": {
         "id": "retrieval-catalog",
         "version": "0.4.0",
@@ -521,8 +463,8 @@
       },
       "counts": {
         "modulesTotal": 10,
-        "modulesPresent": 0,
-        "modulesMissing": 10,
+        "modulesPresent": 10,
+        "modulesMissing": 0,
         "modulesStale": 0,
         "modulesImplemented": 0,
         "modulesPending": 10,
@@ -531,23 +473,9 @@
       },
       "gaps": [
         {
-          "kind": "adoption-manifest-missing",
-          "detail": "缺少 domain-pattern.yaml（应 pin retrieval-catalog@0.4.0）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "data-surfaces",
-          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/data-surfaces/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "data-surfaces",
           "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/data-surfaces/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "search-ui",
-          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/search-ui/README.md"
         },
         {
           "kind": "module-pending",
@@ -555,19 +483,9 @@
           "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/search-ui/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "freshness-evidence",
-          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/freshness-evidence/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "freshness-evidence",
           "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/freshness-evidence/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "write-entry",
-          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/write-entry/README.md"
         },
         {
           "kind": "module-pending",
@@ -575,19 +493,9 @@
           "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/write-entry/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "goal-contract",
-          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/goal-contract/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "goal-contract",
           "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/goal-contract/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "packet-partition",
-          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/packet-partition/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -595,19 +503,9 @@
           "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/packet-partition/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "acp-parallel-dispatch",
-          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/acp-parallel-dispatch/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "acp-parallel-dispatch",
           "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/acp-parallel-dispatch/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "verification-bindings",
-          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/verification-bindings/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -615,28 +513,14 @@
           "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/verification-bindings/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "narrative-memory",
-          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/narrative-memory/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "narrative-memory",
           "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/narrative-memory/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "self-iteration",
-          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/self-iteration/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "self-iteration",
           "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/self-iteration/implementation.json）"
-        },
-        {
-          "kind": "contract-missing",
-          "detail": "缺少受管契约 domains/education/pattern-modules/retrieval-catalog/contract.mjs"
         },
         {
           "kind": "platform-binding-missing",
@@ -1145,7 +1029,7 @@
       "domain": "bench",
       "project": "/Users/chengsishi/finddata/fd-bench-web",
       "ok": false,
-      "adoption": "unadopted",
+      "adoption": "adopted",
       "pattern": {
         "id": "analysis-workbench",
         "version": "0.4.0",
@@ -1154,8 +1038,8 @@
       },
       "counts": {
         "modulesTotal": 10,
-        "modulesPresent": 0,
-        "modulesMissing": 10,
+        "modulesPresent": 10,
+        "modulesMissing": 0,
         "modulesStale": 0,
         "modulesImplemented": 0,
         "modulesPending": 10,
@@ -1164,23 +1048,9 @@
       },
       "gaps": [
         {
-          "kind": "adoption-manifest-missing",
-          "detail": "缺少 domain-pattern.yaml（应 pin analysis-workbench@0.4.0）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "data-sources",
-          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/data-sources/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "data-sources",
           "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/data-sources/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "analysis-abilities",
-          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/analysis-abilities/README.md"
         },
         {
           "kind": "module-pending",
@@ -1188,19 +1058,9 @@
           "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/analysis-abilities/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "workbench-ui",
-          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/workbench-ui/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "workbench-ui",
           "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/workbench-ui/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "calibration",
-          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/calibration/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -1208,19 +1068,9 @@
           "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/calibration/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "goal-contract",
-          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/goal-contract/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "goal-contract",
           "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/goal-contract/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "packet-partition",
-          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/packet-partition/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -1228,19 +1078,9 @@
           "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/packet-partition/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "acp-parallel-dispatch",
-          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/acp-parallel-dispatch/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "acp-parallel-dispatch",
           "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/acp-parallel-dispatch/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "verification-bindings",
-          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/verification-bindings/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -1248,28 +1088,14 @@
           "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/verification-bindings/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "narrative-memory",
-          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/narrative-memory/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "narrative-memory",
           "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/narrative-memory/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "self-iteration",
-          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/self-iteration/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "self-iteration",
           "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/self-iteration/implementation.json）"
-        },
-        {
-          "kind": "contract-missing",
-          "detail": "缺少受管契约 domains/bench/pattern-modules/analysis-workbench/contract.mjs"
         },
         {
           "kind": "platform-binding-missing",
@@ -1398,7 +1224,7 @@
       "domain": "investment-research",
       "project": "/Users/chengsishi/finddata/paas-invest-consolidation-20261229",
       "ok": false,
-      "adoption": "unadopted",
+      "adoption": "adopted",
       "pattern": {
         "id": "analysis-workbench",
         "version": "0.4.0",
@@ -1407,8 +1233,8 @@
       },
       "counts": {
         "modulesTotal": 10,
-        "modulesPresent": 0,
-        "modulesMissing": 10,
+        "modulesPresent": 10,
+        "modulesMissing": 0,
         "modulesStale": 0,
         "modulesImplemented": 0,
         "modulesPending": 10,
@@ -1417,23 +1243,9 @@
       },
       "gaps": [
         {
-          "kind": "adoption-manifest-missing",
-          "detail": "缺少 domain-pattern.yaml（应 pin analysis-workbench@0.4.0）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "data-sources",
-          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/data-sources/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "data-sources",
           "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/data-sources/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "analysis-abilities",
-          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/analysis-abilities/README.md"
         },
         {
           "kind": "module-pending",
@@ -1441,19 +1253,9 @@
           "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/analysis-abilities/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "workbench-ui",
-          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/workbench-ui/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "workbench-ui",
           "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/workbench-ui/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "calibration",
-          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/calibration/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -1461,19 +1263,9 @@
           "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/calibration/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "goal-contract",
-          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/goal-contract/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "goal-contract",
           "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/goal-contract/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "packet-partition",
-          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/packet-partition/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -1481,19 +1273,9 @@
           "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/packet-partition/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "acp-parallel-dispatch",
-          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/acp-parallel-dispatch/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "acp-parallel-dispatch",
           "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/acp-parallel-dispatch/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "verification-bindings",
-          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/verification-bindings/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -1501,28 +1283,14 @@
           "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/verification-bindings/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "narrative-memory",
-          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/narrative-memory/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "narrative-memory",
           "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/narrative-memory/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "self-iteration",
-          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/self-iteration/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "self-iteration",
           "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/self-iteration/implementation.json）"
-        },
-        {
-          "kind": "contract-missing",
-          "detail": "缺少受管契约 domains/investment-research/pattern-modules/analysis-workbench/contract.mjs"
         },
         {
           "kind": "platform-binding-missing",
@@ -1651,7 +1419,7 @@
       "domain": "marketing",
       "project": "/Users/chengsishi/finddata/fd-marketing-web",
       "ok": false,
-      "adoption": "unadopted",
+      "adoption": "adopted",
       "pattern": {
         "id": "analysis-workbench",
         "version": "0.4.0",
@@ -1660,8 +1428,8 @@
       },
       "counts": {
         "modulesTotal": 10,
-        "modulesPresent": 0,
-        "modulesMissing": 10,
+        "modulesPresent": 10,
+        "modulesMissing": 0,
         "modulesStale": 0,
         "modulesImplemented": 0,
         "modulesPending": 10,
@@ -1670,23 +1438,9 @@
       },
       "gaps": [
         {
-          "kind": "adoption-manifest-missing",
-          "detail": "缺少 domain-pattern.yaml（应 pin analysis-workbench@0.4.0）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "data-sources",
-          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/data-sources/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "data-sources",
           "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/data-sources/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "analysis-abilities",
-          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/analysis-abilities/README.md"
         },
         {
           "kind": "module-pending",
@@ -1694,19 +1448,9 @@
           "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/analysis-abilities/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "workbench-ui",
-          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/workbench-ui/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "workbench-ui",
           "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/workbench-ui/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "calibration",
-          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/calibration/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -1714,19 +1458,9 @@
           "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/calibration/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "goal-contract",
-          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/goal-contract/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "goal-contract",
           "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/goal-contract/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "packet-partition",
-          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/packet-partition/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -1734,19 +1468,9 @@
           "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/packet-partition/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "acp-parallel-dispatch",
-          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/acp-parallel-dispatch/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "acp-parallel-dispatch",
           "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/acp-parallel-dispatch/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "verification-bindings",
-          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/verification-bindings/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -1754,28 +1478,14 @@
           "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/verification-bindings/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "narrative-memory",
-          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/narrative-memory/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "narrative-memory",
           "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/narrative-memory/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "self-iteration",
-          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/self-iteration/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "self-iteration",
           "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/self-iteration/implementation.json）"
-        },
-        {
-          "kind": "contract-missing",
-          "detail": "缺少受管契约 domains/marketing/pattern-modules/analysis-workbench/contract.mjs"
         },
         {
           "kind": "platform-binding-missing",
@@ -1904,7 +1614,7 @@
       "domain": "securities-trading",
       "project": "/Users/chengsishi/finddata/fd-paper-trading",
       "ok": false,
-      "adoption": "unadopted",
+      "adoption": "adopted",
       "pattern": {
         "id": "transaction-fulfillment",
         "version": "0.4.0",
@@ -1913,8 +1623,8 @@
       },
       "counts": {
         "modulesTotal": 12,
-        "modulesPresent": 0,
-        "modulesMissing": 12,
+        "modulesPresent": 12,
+        "modulesMissing": 0,
         "modulesStale": 0,
         "modulesImplemented": 0,
         "modulesPending": 12,
@@ -1923,23 +1633,9 @@
       },
       "gaps": [
         {
-          "kind": "adoption-manifest-missing",
-          "detail": "缺少 domain-pattern.yaml（应 pin transaction-fulfillment@0.4.0）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "state-machine",
-          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/state-machine/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "state-machine",
           "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/state-machine/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "channel-adapters",
-          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/channel-adapters/README.md"
         },
         {
           "kind": "module-pending",
@@ -1947,19 +1643,9 @@
           "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/channel-adapters/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "ledger-idempotency",
-          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/ledger-idempotency/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "ledger-idempotency",
           "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/ledger-idempotency/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "after-sales",
-          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/after-sales/README.md"
         },
         {
           "kind": "module-pending",
@@ -1967,19 +1653,9 @@
           "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/after-sales/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "transaction-ui",
-          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/transaction-ui/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "transaction-ui",
           "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/transaction-ui/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "state-machine-tests",
-          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/state-machine-tests/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -1987,19 +1663,9 @@
           "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/state-machine-tests/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "goal-contract",
-          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/goal-contract/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "goal-contract",
           "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/goal-contract/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "packet-partition",
-          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/packet-partition/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -2007,19 +1673,9 @@
           "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/packet-partition/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "acp-parallel-dispatch",
-          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/acp-parallel-dispatch/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "acp-parallel-dispatch",
           "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/acp-parallel-dispatch/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "verification-bindings",
-          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/verification-bindings/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -2027,28 +1683,14 @@
           "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/verification-bindings/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "narrative-memory",
-          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/narrative-memory/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "narrative-memory",
           "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/narrative-memory/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "self-iteration",
-          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/self-iteration/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "self-iteration",
           "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/self-iteration/implementation.json）"
-        },
-        {
-          "kind": "contract-missing",
-          "detail": "缺少受管契约 domains/securities-trading/pattern-modules/transaction-fulfillment/contract.mjs"
         },
         {
           "kind": "platform-binding-missing",
@@ -2372,7 +2014,7 @@
       "domain": "erp",
       "project": "/Users/chengsishi/finddata/fd-erp",
       "ok": false,
-      "adoption": "unadopted",
+      "adoption": "adopted",
       "pattern": {
         "id": "transaction-fulfillment",
         "version": "0.4.0",
@@ -2381,8 +2023,8 @@
       },
       "counts": {
         "modulesTotal": 12,
-        "modulesPresent": 0,
-        "modulesMissing": 12,
+        "modulesPresent": 12,
+        "modulesMissing": 0,
         "modulesStale": 0,
         "modulesImplemented": 0,
         "modulesPending": 12,
@@ -2391,23 +2033,9 @@
       },
       "gaps": [
         {
-          "kind": "adoption-manifest-missing",
-          "detail": "缺少 domain-pattern.yaml（应 pin transaction-fulfillment@0.4.0）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "state-machine",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/state-machine/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "state-machine",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/state-machine/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "channel-adapters",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/channel-adapters/README.md"
         },
         {
           "kind": "module-pending",
@@ -2415,19 +2043,9 @@
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/channel-adapters/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "ledger-idempotency",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/ledger-idempotency/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "ledger-idempotency",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/ledger-idempotency/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "after-sales",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/after-sales/README.md"
         },
         {
           "kind": "module-pending",
@@ -2435,19 +2053,9 @@
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/after-sales/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "transaction-ui",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/transaction-ui/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "transaction-ui",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/transaction-ui/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "state-machine-tests",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/state-machine-tests/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -2455,19 +2063,9 @@
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/state-machine-tests/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "goal-contract",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/goal-contract/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "goal-contract",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/goal-contract/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "packet-partition",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/packet-partition/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -2475,19 +2073,9 @@
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/packet-partition/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "acp-parallel-dispatch",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/acp-parallel-dispatch/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "acp-parallel-dispatch",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/acp-parallel-dispatch/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "verification-bindings",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/verification-bindings/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -2495,28 +2083,14 @@
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/verification-bindings/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "narrative-memory",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/narrative-memory/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "narrative-memory",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/narrative-memory/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "self-iteration",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/self-iteration/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "self-iteration",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/self-iteration/implementation.json）"
-        },
-        {
-          "kind": "contract-missing",
-          "detail": "缺少受管契约 domains/erp/pattern-modules/transaction-fulfillment/contract.mjs"
         },
         {
           "kind": "platform-binding-missing",
@@ -2645,7 +2219,7 @@
       "domain": "erp",
       "project": "/Users/chengsishi/finddata/fd-erp-vertical-api",
       "ok": false,
-      "adoption": "unadopted",
+      "adoption": "adopted",
       "pattern": {
         "id": "transaction-fulfillment",
         "version": "0.4.0",
@@ -2654,8 +2228,8 @@
       },
       "counts": {
         "modulesTotal": 12,
-        "modulesPresent": 0,
-        "modulesMissing": 12,
+        "modulesPresent": 12,
+        "modulesMissing": 0,
         "modulesStale": 0,
         "modulesImplemented": 0,
         "modulesPending": 12,
@@ -2664,23 +2238,9 @@
       },
       "gaps": [
         {
-          "kind": "adoption-manifest-missing",
-          "detail": "缺少 domain-pattern.yaml（应 pin transaction-fulfillment@0.4.0）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "state-machine",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/state-machine/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "state-machine",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/state-machine/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "channel-adapters",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/channel-adapters/README.md"
         },
         {
           "kind": "module-pending",
@@ -2688,19 +2248,9 @@
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/channel-adapters/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "ledger-idempotency",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/ledger-idempotency/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "ledger-idempotency",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/ledger-idempotency/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "after-sales",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/after-sales/README.md"
         },
         {
           "kind": "module-pending",
@@ -2708,19 +2258,9 @@
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/after-sales/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "transaction-ui",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/transaction-ui/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "transaction-ui",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/transaction-ui/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "state-machine-tests",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/state-machine-tests/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -2728,19 +2268,9 @@
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/state-machine-tests/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "goal-contract",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/goal-contract/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "goal-contract",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/goal-contract/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "packet-partition",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/packet-partition/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -2748,19 +2278,9 @@
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/packet-partition/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "acp-parallel-dispatch",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/acp-parallel-dispatch/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "acp-parallel-dispatch",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/acp-parallel-dispatch/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "verification-bindings",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/verification-bindings/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -2768,28 +2288,14 @@
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/verification-bindings/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "narrative-memory",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/narrative-memory/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "narrative-memory",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/narrative-memory/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "self-iteration",
-          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/self-iteration/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "self-iteration",
           "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/self-iteration/implementation.json）"
-        },
-        {
-          "kind": "contract-missing",
-          "detail": "缺少受管契约 domains/erp/pattern-modules/transaction-fulfillment/contract.mjs"
         },
         {
           "kind": "platform-binding-missing",
@@ -3263,7 +2769,7 @@
       "domain": "wanxing",
       "project": "/Users/chengsishi/finddata/fd-wanxing",
       "ok": false,
-      "adoption": "unadopted",
+      "adoption": "adopted",
       "pattern": {
         "id": "surface-entry",
         "version": "0.4.0",
@@ -3272,8 +2778,8 @@
       },
       "counts": {
         "modulesTotal": 9,
-        "modulesPresent": 0,
-        "modulesMissing": 9,
+        "modulesPresent": 9,
+        "modulesMissing": 0,
         "modulesStale": 0,
         "modulesImplemented": 0,
         "modulesPending": 9,
@@ -3282,23 +2788,9 @@
       },
       "gaps": [
         {
-          "kind": "adoption-manifest-missing",
-          "detail": "缺少 domain-pattern.yaml（应 pin surface-entry@0.4.0）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "entry-page",
-          "detail": "缺少模块文件 domains/wanxing/pattern-modules/surface-entry/entry-page/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "entry-page",
           "detail": "模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/entry-page/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "copy-consistency",
-          "detail": "缺少模块文件 domains/wanxing/pattern-modules/surface-entry/copy-consistency/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -3306,19 +2798,9 @@
           "detail": "模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/copy-consistency/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "link-check",
-          "detail": "缺少模块文件 domains/wanxing/pattern-modules/surface-entry/link-check/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "link-check",
           "detail": "模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/link-check/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "goal-contract",
-          "detail": "缺少模块文件 domains/wanxing/pattern-modules/surface-entry/goal-contract/README.md"
         },
         {
           "kind": "module-pending",
@@ -3326,19 +2808,9 @@
           "detail": "模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/goal-contract/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "packet-partition",
-          "detail": "缺少模块文件 domains/wanxing/pattern-modules/surface-entry/packet-partition/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "packet-partition",
           "detail": "模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/packet-partition/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "acp-parallel-dispatch",
-          "detail": "缺少模块文件 domains/wanxing/pattern-modules/surface-entry/acp-parallel-dispatch/manifest.mjs"
         },
         {
           "kind": "module-pending",
@@ -3346,19 +2818,9 @@
           "detail": "模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/acp-parallel-dispatch/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "verification-bindings",
-          "detail": "缺少模块文件 domains/wanxing/pattern-modules/surface-entry/verification-bindings/manifest.mjs"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "verification-bindings",
           "detail": "模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/verification-bindings/implementation.json）"
-        },
-        {
-          "kind": "module-missing",
-          "moduleId": "narrative-memory",
-          "detail": "缺少模块文件 domains/wanxing/pattern-modules/surface-entry/narrative-memory/README.md"
         },
         {
           "kind": "module-pending",
@@ -3366,18 +2828,9 @@
           "detail": "模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/narrative-memory/implementation.json）"
         },
         {
-          "kind": "module-missing",
-          "moduleId": "self-iteration",
-          "detail": "缺少模块文件 domains/wanxing/pattern-modules/surface-entry/self-iteration/README.md"
-        },
-        {
           "kind": "module-pending",
           "moduleId": "self-iteration",
           "detail": "模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/self-iteration/implementation.json）"
-        },
-        {
-          "kind": "contract-missing",
-          "detail": "缺少受管契约 domains/wanxing/pattern-modules/surface-entry/contract.mjs"
         },
         {
           "kind": "platform-binding-missing",
@@ -3476,10 +2929,10 @@
     "total": 16,
     "reachable": 16,
     "unreachable": 0,
-    "adopted": 7,
+    "adopted": 16,
     "outdated": 0,
-    "unadopted": 9,
-    "modulesMissing": 95,
+    "unadopted": 0,
+    "modulesMissing": 0,
     "modulesPending": 148,
     "modulesImplemented": 20,
     "platformBindingsMissing": 232,
