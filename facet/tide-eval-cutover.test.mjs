@@ -1,10 +1,11 @@
-// GET /api/tide/eval — 2026-12-28 bench_obs cutover read face
-// (openspec: facet-bench-observation-client 1.8 / 1.9).
+// GET /api/tide/eval — bench_obs cutover read face (2026-12-28) and full-field
+// migration (2027-01-01, facet-bench-observation-readface 2.1).
 //
-// Pins the cutover contract:
-//   · default (BENCH_OBS_READ_GROUPS unset) → the 9 canonical tide_eval_v2 fields
-//     come from bench_obs via readMetricGroup (complete natural days only), the
-//     remaining fields keep the legacy snapshot row as a transitional scaffold;
+// Pins the read-face contract:
+//   · default (BENCH_OBS_READ_GROUPS unset) → ALL 41 daily fields + 23
+//     tide.batch.* rolling fields come from bench_obs via readMetricGroup
+//     (complete natural days only); only non-metric scaffold fields
+//     (slot_target / partial_day) keep the legacy snapshot row;
 //   · a missing bench_obs point → null + named gap, never the legacy value;
 //   · bench_obs unavailable → fail-closed ok:false / available:false / gaps, no
 //     legacy numbers leaked;
@@ -21,7 +22,7 @@ import express from "express";
 import Database from "better-sqlite3";
 import { registerTideOverviewRoutes } from "./tide-overview-routes.js";
 import { ensureEvalV2Table, writeEvalV2Snapshot, shanghaiBucketOf } from "../lib/tide-eval-v2.js";
-import { EVAL_V2_FIELD_MAP } from "../lib/bench-obs-read-switch.js";
+import { EVAL_V2_FIELD_MAP, EVAL_V2_DAILY_FIELD_MAP, EVAL_V2_BATCH_FIELD_MAP } from "../lib/bench-obs-read-switch.js";
 
 const DAY_MS = 86_400_000;
 const TODAY = shanghaiBucketOf(Date.now());
@@ -62,8 +63,17 @@ function benchSnapshots(bucket, { skip = [] } = {}) {
     "tide.stale_reap": 4,
     "tide.eval.slot_hours_per_card_attributed": 6.09,
     "tide.eval.slot_hours_per_card_attributed_effective": 4.53,
+    "tide.queue_wait_p50": 2.5,
   };
-  return Object.entries(valueByDef)
+  const batchValueByDef = {
+    "tide.batch.window_days": 7,
+    "tide.batch.rework_slot_share": 55.7,
+  };
+  const entries = [
+    ...Object.keys(EVAL_V2_DAILY_FIELD_MAP).map((definitionId) => [definitionId, definitionId in valueByDef ? valueByDef[definitionId] : 1]),
+    ...Object.keys(EVAL_V2_BATCH_FIELD_MAP).map((definitionId) => [definitionId, definitionId in batchValueByDef ? batchValueByDef[definitionId] : 2]),
+  ];
+  return entries
     .filter(([definitionId]) => !skip.includes(definitionId))
     .map(([definitionId, value]) => ({
       snapshot_id: `${bucket}:${definitionId}:r1`,
@@ -111,7 +121,7 @@ async function withServer({ client, env = {} }, fn) {
   }
 }
 
-test("cutover default: /api/tide/eval reads the 9 canonical metrics from bench_obs via readMetricGroup", async () => {
+test("cutover default: /api/tide/eval reads all 41 daily + 23 batch fields from bench_obs via readMetricGroup", async () => {
   let seen = null;
   const client = {
     definitions: async () => ({ definitions: [] }),
@@ -128,7 +138,7 @@ test("cutover default: /api/tide/eval reads the 9 canonical metrics from bench_o
     assert.equal(body.backend, "bench_obs");
     assert.equal(body.available, true);
     assert.equal(body.switch.backend, "bench_obs");
-    assert.deepEqual(body.field_sources, { canonical: "bench_obs", other: "legacy_snapshot" });
+    assert.deepEqual(body.field_sources, { eval_fields: "bench_obs", batch_metrics: "bench_obs", other: "legacy_snapshot" });
     assert.equal(seen.tenant, "finddata");
     assert.equal(seen.to, YESTERDAY, "complete natural days only: window ends yesterday");
     assert.ok(seen.from < seen.to);
@@ -145,7 +155,18 @@ test("cutover default: /api/tide/eval reads the 9 canonical metrics from bench_o
     assert.equal(row.stale_reap, 4);
     assert.equal(row.slot_hours_per_card_attributed, 6.09);
     assert.equal(row.slot_hours_per_card_attributed_effective, 4.53);
-    assert.equal(row.queue_wait_p50, 12.5, "non-canonical fields keep the legacy scaffold");
+    assert.equal(row.queue_wait_p50, 2.5, "non-canonical daily field is migrated too (legacy scaffold was 12.5)");
+    assert.equal(row.exec_p50, 1);
+    assert.equal(row.effective_slot_hours_per_card, 1);
+    for (const field of Object.values(EVAL_V2_FIELD_MAP)) {
+      assert.notEqual(row[field], undefined, `daily field ${field} present`);
+    }
+    // 23 rolling batch fields are merged onto the batch snapshot bucket.
+    assert.equal(Object.keys(row.batch_metrics).length, 23);
+    assert.equal(row.batch_metrics.window_days, 7);
+    assert.equal(row.batch_metrics.rework_slot_share, 55.7);
+    assert.equal(body.batch_bucket, YESTERDAY);
+    assert.equal(body.batch_metrics.window_days, 7);
     assert.equal(body.latest.bucket, YESTERDAY);
     assert.deepEqual(body.gaps, []);
     assert.notEqual(TODAY, YESTERDAY);
@@ -157,19 +178,21 @@ test("cutover fail-closed: a missing bench_obs point yields null + named gap, ne
     definitions: async () => ({ definitions: [] }),
     snapshotsSafe: async () => ({
       available: true,
-      snapshots: benchSnapshots(YESTERDAY, { skip: ["retro.gate_pass_code"] }),
+      snapshots: benchSnapshots(YESTERDAY, { skip: ["retro.gate_pass_code", "tide.queue_wait_p50"] }),
     }),
   };
   await withServer({ client }, async (base) => {
     const body = await (await fetch(`${base}/api/tide/eval?days=7`)).json();
     assert.equal(body.ok, true);
     const row = body.days[0];
-    assert.equal(row.gate_pass_code, null, "legacy 99 must not leak into a canonical field");
+    assert.equal(row.gate_pass_code, null, "legacy 99 must not leak into a migrated field");
+    assert.equal(row.queue_wait_p50, null, "legacy 12.5 must not leak into a migrated non-canonical field");
     assert.equal(row.done_cards, 3);
     const gap = body.gaps.find((g) => g.definition_id === "retro.gate_pass_code");
     assert.equal(gap.code, "bench_obs_point_missing");
     assert.equal(gap.bucket, YESTERDAY);
-    assert.equal(body.gaps.length, 1);
+    assert.equal(body.gaps.some((g) => g.definition_id === "tide.queue_wait_p50" && g.code === "bench_obs_point_missing"), true);
+    assert.equal(body.gaps.length, 2);
   });
 });
 
@@ -216,7 +239,10 @@ test("rollback: BENCH_OBS_READ_GROUPS=legacy restores the legacy snapshot read a
 });
 
 test("EVAL_V2_FIELD_MAP names stay aligned with the dashboard payload fields", () => {
-  assert.deepEqual(Object.values(EVAL_V2_FIELD_MAP).sort(), [
+  const fields = Object.values(EVAL_V2_FIELD_MAP).sort();
+  assert.equal(fields.length, 41);
+  assert.equal(new Set(fields).size, 41);
+  for (const name of [
     "done_cards",
     "gate_pass",
     "gate_pass_code",
@@ -226,5 +252,11 @@ test("EVAL_V2_FIELD_MAP names stay aligned with the dashboard payload fields", (
     "slot_hours_per_card_attributed",
     "slot_hours_per_card_attributed_effective",
     "stale_reap",
-  ]);
+    "queue_wait_p50",
+    "effective_slot_hours_per_card",
+    "attributed_stale_reap_pct",
+  ]) {
+    assert.equal(fields.includes(name), true, name);
+  }
+  assert.equal(Object.keys(EVAL_V2_BATCH_FIELD_MAP).length, 23);
 });

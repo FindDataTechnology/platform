@@ -31,3 +31,31 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-bench-obs-facet-readface
+  blueprint: product-blueprints/bench-observation.yaml
+  story: us-bench-obs-facet-consumer
+  scenario: acc-bench-obs-facet-2
+  title: FACET/Tide eval 读面按 bench_obs 64 定义全字段读取并 fail-closed
+  evidenceMode: mock
+  note: 单测用夹具 bench_obs 客户端与内存快照校验 41 日字段 + 23 batch 字段映射、definitions 覆盖、缺失点 null + gap、field_sources；真实 bench_obs 读面另由 scripts/tide-eval-report.mjs 与 scripts/bench-obs-local-service-check.mjs 实跑核验。
+  tests:
+  - kind: node
+    file: scripts/bench-obs-client.test.mjs
+  - kind: node
+    file: facet/tide-eval-cutover.test.mjs
+  - kind: node
+    file: scripts/tide-eval-report-cutover.test.mjs
+  - kind: node
+    file: facet/tide-observation-route.test.mjs
+  - kind: node
+    file: facet/tide-overview-routes.test.mjs
+- id: bind-bench-obs-local-service-check
+  blueprint: product-blueprints/bench-observation.yaml
+  story: us-bench-obs-health-replay
+  scenario: acc-bench-obs-health-1
+  title: bench_obs 本机 launchd 常驻服务的只读确定性核验
+  evidenceMode: mixed
+  note: 单测以夹具核对 launchd 状态解析、缺口分级、时区桶换算；CLI 实跑读取本机 LaunchAgents plist、launchctl print 与 127.0.0.1:8110 只读端点，并把 collector degraded / 调度非零退出如实报告为 gap 或 warning。
+  tests:
+  - kind: node
+    file: scripts/bench-obs-local-service-check.test.mjs
