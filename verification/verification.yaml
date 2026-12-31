@@ -590,6 +590,8 @@ bindings:
     tests:
       - kind: node
         file: lib/test/share-package.test.mjs
+      - kind: node
+        file: lib/test/share-audit-acceptance.test.mjs
 
   - id: bind-memory-sharing-share-audit-a2
     blueprint: product-blueprints/memory-sharing.yaml
@@ -601,6 +603,8 @@ bindings:
     tests:
       - kind: node
         file: lib/test/share-package.test.mjs
+      - kind: node
+        file: lib/test/share-audit-acceptance.test.mjs
 
   - id: bind-ai-chat-multi-agent-harness-turns-a2
     blueprint: product-blueprints/ai-chat-facility.yaml
