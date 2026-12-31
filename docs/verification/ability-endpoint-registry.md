@@ -13,8 +13,8 @@
 | plain work 会话挂平台义务 MCP 行 | 已实现（`work-mcp.mjs: buildPlatformObligationsPlan` + `work-session.mjs` 合并） |
 | 车道名/传输映射 + Windows 基础 env | 已实现（`acp-mcp-rows.mjs`、`stdio-mcp-env.mjs`） |
 | 单测 | 98 pass / 0 fail（`facet/cli/{acp-mcp-rows,stdio-mcp-env,acp-obligations,work-mcp,ability-endpoints,platform-connections,work-session}.test.mjs`） |
-| 真机纵切卡 | **pass ×8**：r2 / r3（前两版 dist）+ **r5–r10 六连 pass**（最终 dist `4DEE89FA41E5`，与 `origin/main` 代码一致），均 4/4 验收项、`verdict.outcome=pass`；另有一次未复现的 r4 异常失败（见「遗留 / 注意」观察项） |
-| 合并落地 | 已并入 `origin/main`（2026-12-31；`feat/ability-endpoint-registry` 已推送 gitee）；合并过两次 main 前进（`b9b7847060`、`c78949d449`） |
+| 真机纵切卡 | **pass ×10**：r2 / r3（前两版 dist）、r5–r10 六连 pass（`4DEE89FA41E5`）、r11（fleet 自动 rollout 的 main 构建 `8AE07DDB`）、**r12（最终 dist `B51A4C53663D` = `origin/main` 构建）**，均 4/4 验收项、`verdict.outcome=pass`；另有一次未复现的 r4 异常失败（见「遗留 / 注意」观察项） |
+| 合并落地 | 已并入 `origin/main` = `8ffc6b08a8`（2026-12-31；`feat/ability-endpoint-registry` 已推送 gitee）；期间合并过 main 多次前进（`b9b7847060`、`c78949d449`、`87834764b0`、`76c14f58db`）|
 | 会话装配审计行 | `work-session.mjs` 在 `openAcpSession` 前向 stderr 输出一行 `[work-session-mcp] {taskId, harness, pack, rows, platformMcp{mode,rows,wired,skipped,endpointRegistry}, …}`（无密），落盘在节点 `C:\facet\root\work-up.log` |
 
 真机落盘证据（`win-xinru3` 的 `C:\facet\ws\facet\mcp-proof.txt`）：
@@ -106,15 +106,17 @@ win-xinru3 / win-xinru2-acp / win-admin            Mac (203.0.113.10)
 
 | 节点 | dist sha256 前 12 | 注册表 | 状态 |
 | --- | --- | --- | --- |
-| `win-xinru3` | `4DEE89FA41E5`（最终版；覆盖两处 dist 目录） | 432 B 无 BOM | task `facetwork` Running；r2/r3/r5–r10 真机卡 pass |
-| `win-xinru2-acp` | `4DEE89FA41E5` | 432 B | task `facetwork-xinru2` Running，心跳正常 |
-| `win-admin` | `4DEE89FA41E5` | 432 B | task `facetwork` Running（豆包账号额度耗至 2027-01-05，只做非模型验证） |
+| `win-xinru3` | `B51A4C53663D`（最终版；覆盖两处 dist 目录） | 432 B 无 BOM | task `facetwork` Running；r2/r3/r5–r12 真机卡 pass |
+| `win-xinru2-acp` | `B51A4C53663D` | 432 B | task `facetwork-xinru2` Running，心跳正常 |
+| `win-admin` | `B51A4C53663D` | 432 B | task `facetwork` Running（豆包账号额度耗至 2027-01-05，只做非模型验证） |
 
 dist 迭代：
 - `6EF7ADAEE928`（4,707,903 B）—— 特性分支上构建（含 Windows stdio 基础 env 修复），r2 pass；
 - `CC5954AA1CBD`（4,713,827 B）—— `adcbd0996d` 合并 `origin/main` 后重建，r3 pass；
 - `CE2DF1BA9096`（4,718,192 B）—— 再合 `origin/main`（含 `c78949d449` goal-loop 车门；`facet/cli` 只改 `goal-commands.mjs`）后重建，r4 **fail**（未复现，见观察项）；
-- `4DEE89FA41E5`（4,718,783 B）—— 加会话装配审计行后重建（= 最终 HEAD 构建），r5–r10 六连 pass。
+- `4DEE89FA41E5`（4,718,783 B）—— 加会话装配审计行后重建，r5–r10 六连 pass；
+- `8AE07DDB1F80F611`（4,719,832 B）—— **不是本次铺的**：节点上并行的 fleet 自动 rollout 在 08:19:11 把 `C:\facet\cache\facet-8ae07ddb1f80f611.js` 写进 dist，覆盖了刚铺的 `b51a4c53`（main 构建，含注册表能力、不含审计行）；r11 在这版上 pass；
+- `B51A4C53663D`（4,720,423 B）—— 合并 `76c14f58db` 后重建；`origin/main` 推到 `8ffc6b08a8` 后重铺三台，r12 pass（审计行在，见 `work-up.log`）。
 
 铺法：`facet/cli/dist` 打包 zip → 各节点 `C:\facet\cache\facet-dist-<sha>.zip`
 → 解压复制到 `@finddatatechnology/facet/dist`（pnpm 实路径 + 顶层各一份）→ 重启任务。
@@ -131,7 +133,7 @@ node --test facet/cli/{acp-mcp-rows,stdio-mcp-env,acp-obligations,work-mcp,abili
 
 # 真机卡（已跑过，留档）
 FACET_WORK_STORE_URL='postgres://…@127.0.0.1:5432/facet_work?schema=fleet' \
-  node facet/cli/dist/facet.js work show ability-endpoint-registry-win-xinru3-r10-20261231 --space tide --json
+  node facet/cli/dist/facet.js work show ability-endpoint-registry-win-xinru3-r12-20261231 --space tide --json
 # → lastRunState=committed / verdict.outcome=pass / lastHolder=win-xinru3
 # 审计行：在节点 C:\facet\root\work-up.log 里 grep work-session-mcp → rows 应为 ["fd-memory","library"]
 ```
@@ -153,3 +155,8 @@ FACET_WORK_STORE_URL='postgres://…@127.0.0.1:5432/facet_work?schema=fleet' \
   日志可查（当时没有审计行、也没留 session/new 原文），列为观察项；若再出现，先在 `work-up.log` 看该卡的
   `[work-session-mcp]` 行：若行在而工具仍缺，问题在 doubao ACP 侧；若行缺/为空，看行里的 reason/skipped。
 - r1 的失败由 Windows stdio 基础 env 修复解释（当时 dist 无 `stdio-mcp-env` 注入 → helper 空 env → node 起不来）。
+- 节点上有**并行的 fleet 自动 rollout**：会把 main 构建 `C:\facet\cache\facet-<sha>.js` 写进 dist 并重启 `work up`
+  （08:19:11 就用 `8ae07ddb` 覆盖了刚铺的 `b51a4c53`，`work-up.log` 里也能看到两次 `up` 紧挨着）。所以
+  「手动铺完 dist 后，另有构建在几分钟内把 dist 换掉」是常态；r4 那种「刚铺完新 dist 却出现旧行为」的未解失败
+  也以此为最大嫌疑，但当时没有审计行，无法坐实。结论：把代码推上 `origin/main` 才是让所有节点持续跑对的唯一办法
+  （现在 main=`8ffc6b08a8` 已含本 change；节点现为 `B51A4C53663D`）。
