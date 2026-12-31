@@ -1490,7 +1490,7 @@ const CHECKS = {
     try {
       const out = execFileSync(process.execPath, ["scripts/test-session-plane.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
       const flat = out.replace(/\n/g, " ");
-      if (!/17\/17 checks passed/.test(flat)) fail(`会话沙箱内核回归未全绿：${out.slice(-800)}`);
+      if (!/18\/18 checks passed/.test(flat)) fail(`会话沙箱内核回归未全绿（要 18/18）：${out.slice(-800)}`);
     } catch (e) {
       fail(`会话沙箱内核回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
     }
@@ -1523,6 +1523,29 @@ const CHECKS = {
     return "真跑：会话沙箱内核回归 17/17 + 四节点 gVisor 一致性验收脚本可执行 + evidence 有内核指纹/出口/SA 与未覆盖项（A3）";
   },
 };
+CHECKS["us-wxr-exec-plane-decouple.A4"] = () => {
+  // 会话接入层：声明的不变式必须真跑——幂等接入、配额拒绝不建 Pod、崩溃换 slot 保 sessionId、
+  // 释放回池、按日志重建路由、篡改日志拒绝重建。
+  try {
+    const out = execFileSync(process.execPath, ["scripts/test-session-supervisor.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
+    if (!/9\/9 checks passed/.test(out.replace(/\n/g, " "))) fail(`会话接入层回归未全绿：${out.slice(-800)}`);
+  } catch (e) {
+    fail(`会话接入层回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+  // 路由不许靠端口号：源码里必须能读到 route(sessionId) 与 recover 的存在，且 smoke 脚本断言了内核指纹。
+  const sup = read("agent-runner/session-plane/supervisor.js");
+  for (const needle of ["function route(sessionId)", "async function recover", "async function release", "function restore"]) {
+    if (!sup.includes(needle)) fail(`接入层缺 ${needle}`);
+  }
+  const smoke = read("scripts/session-admission-smoke.mjs");
+  for (const needle of ["kernel", "gvisor", "route(", "release("]) {
+    if (!smoke.includes(needle)) fail(`真集群冒烟没有断言「${needle}」`);
+  }
+  const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
+  if (!/session-admission-smoke/.test(ev)) fail("evidence 没有真集群接入冒烟的实测记录（不许把没跑的写进契约）");
+  return "真跑：接入层离线 9/9 + route(sessionId)/recover/restore 在册 + 真集群冒烟断言 gVisor 与释放回池（A4）";
+};
+
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
 console.log(`pass ${story}.${scenario}: ${check()}`);

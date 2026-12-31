@@ -50,3 +50,21 @@
 
 - **WHEN** 追加事件后改写其中一条 payload，再跑一次配额与回收判定
 - **THEN** `verify` 报 `content-tampered` 并给出 brokenAt；`replay` 与改写前一致；并发/CPU·秒/磁盘三种超限各自返回对应 reason；有 Pending 或租约最小年龄不足时回收被拒并给出 `minRequiredSec`
+
+### Requirement: 会话接入按 sessionId 路由，一会话一沙箱 Pod
+
+执行面 MUST 提供一个会话接入层：`admit({sessionId,userId,harness})` MUST 幂等（同一会话重复接入返回既有入口，不建第二个 Pod），MUST 在配额超限时显式拒绝且不建 Pod，MUST 在沙箱未就绪时把会话置失败态并释放 slot；`route(sessionId)` MUST 是唯一对外入口来源（MUST NOT 按端口号分配），未知会话 MUST 返回 null 而不是假入口；沙箱崩溃 `recover(sessionId)` MUST 保留 sessionId、换新 slot、递增 attempts、删掉旧 Pod；`release(sessionId)` MUST 删除 Pod 并按池 target 回 warm 或丢弃。进程重启后 MUST 能仅凭 append-only 会话日志重建会话表与路由，哈希链不通过时 MUST 拒绝重建。
+
+#### Scenario: A4.1 接入与路由的离线契约
+
+- **WHEN** 运行 `node scripts/test-session-supervisor.mjs`（假 k8s 端口）
+- **THEN** 9 条判据全绿：两会话两 Pod/两 endpoint、重复接入幂等且 apply 只有一次、warm 与冷建各自记账、并发到顶拒绝且不建 Pod、沙箱起不来进 failed 且 slot 不泄漏、崩溃恢复换 slot 保 sessionId 且 attempts+1、释放删 Pod 并回 warm/丢弃、按日志重启重建路由、被篡改日志拒绝重建
+
+### Requirement: 集群侧沙箱底座 MUST 实测生效
+
+gVisor RuntimeClass MUST 在实际工作节点上装好并验证：沙箱内 `/proc/version` MUST 显示 gVisor、直连公网 MUST 被 NetworkPolicy 拦、只 MUST 能经 egress-proxy:3128 出网、Pod 内 MUST 无 ServiceAccount token。节点安装 MUST 可重复执行（幂等脚本），`runtime_type` MUST 为 `io.containerd.runsc.v1`，runsc 辅助二进制 MUST 落在 `gvisor-bin/` 子目录。
+
+#### Scenario: A4.2 集群侧一致性验收
+
+- **WHEN** 在每台 `facet.io/gvisor=true` 节点上运行 `bash agent-runner/session-plane/k8s/conformance-sandbox.sh`
+- **THEN** 每个节点上的沙箱 Pod 内核指纹都是 gVisor，直连公网 exit=1、走代理 exit=0、SA token absent；退出码 0

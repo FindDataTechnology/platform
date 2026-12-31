@@ -128,6 +128,18 @@ check("沙箱 spec 断言能抓越界：无 RuntimeClass / hostPort / 明文 tok
   }
 });
 
+check("沙箱 spec：init/sidecar 的 runAsNonRoot 必须显式 runAsUser（否则镜像默认 root 直接起不来）", () => {
+  // 2026-12-31 集群实测：init 容器声明 runAsNonRoot 但没写 runAsUser，kubelet 报
+  // CreateContainerConfigError: container has runAsNonRoot and image will run as root，pod 永远 Pending。
+  const good = buildSandboxPodSpec({ sessionId: "sess-uid", userId: "u1", harness: "claude-code", image: IMG });
+  assert.equal(good.spec.initContainers[0].securityContext.runAsUser, 10001);
+  const bad = buildSandboxPodSpec({ sessionId: "sess-uid2", userId: "u1", harness: "claude-code", image: IMG, sidecars: ["browser"] });
+  delete bad.spec.initContainers[0].securityContext.runAsUser;
+  delete bad.spec.containers[1].securityContext.runAsUser;
+  const codes = assertSandboxSpec(bad).map((x) => x.code);
+  assert.equal(codes.filter((c) => c === "RNO_ROOT_USER").length, 2, `init 与 sidecar 都要被抓：${JSON.stringify(codes)}`);
+});
+
 check("沙箱 spec：按需 sidecar（browser）与 heavy 档资源，且导出只有代理", () => {
   const spec = buildSandboxPodSpec({ sessionId: "sess-heavy", userId: "u2", harness: "claude-code", image: IMG, profile: "heavy", sidecars: ["browser"] });
   assert.deepEqual(assertSandboxSpec(spec), []);

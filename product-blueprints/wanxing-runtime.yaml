@@ -15,7 +15,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-31
 
 vision: >-
@@ -744,6 +744,10 @@ user_stories:
         given: 会话沙箱内核（租约 / warm pool / 沙箱规格断言 / 事件日志 / 配额与回收护栏）与已装 runsc 的工作节点
         when: 跑内核回归，再在每台 gVisor 节点各起一个会话沙箱 Pod 跑一致性验收
         then: 17 条判据全绿（一租约一 slot、崩溃换 slot 不换会话、凭证不进沙箱、出口只走代理、日志可验可重放、配额显式拒绝）；沙箱内核指纹是 gVisor、直连公网被拦、只走 egress-proxy:3128、Pod 内无 SA token，未覆盖的节点与未接线的 manager 如实写进证据
+      - id: A4
+        given: 会话接入层（admit/route/release/recover + 按 sessionId 路由）与集群沙箱底座
+        when: 跑接入层离线回归，再在真集群上让两个用户各起一个沙箱并按 sessionId 路由
+        then: 离线 9 条判据全绿（幂等接入、配额拒绝不建 Pod、崩溃换 slot 保 sessionId、释放回池、日志重建路由、篡改拒绝）；真集群两会话两 Pod 两 endpoint、内核指纹 gVisor、释放后路由失效且池无泄漏
     links:
       changes: [execution-plane-decoupling]
 
@@ -814,3 +818,8 @@ history:
       A3 场景从「底座清单在册、缺 gvisor 已记录」升级为「四节点实测 gVisor 真生效」：cheap-4/5/7/8 装 runsc
       release-20261231.0 并打 facet.io/gvisor，conformance-sandbox.sh 四节点全绿（内核指纹 gVisor、直连
       公网 exit=1、走代理 exit=0、无 SA token）；仍未装 runsc 的 4 台与未接线的 manager 在 evidence A4 如实记录。
+  - version: 12
+    date: 2026-12-31
+    note: >-
+      新增 A4：会话接入层按 sessionId 路由（admit/route/release/recover + 从 append-only 日志重建），
+      离线 9/9 与真集群冒烟（cheap-8/cheap-7 两个 gVisor 沙箱、两会话两 endpoint、释放回 warm/dropped）均通过。

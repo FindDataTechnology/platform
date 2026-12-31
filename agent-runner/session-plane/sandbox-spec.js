@@ -40,6 +40,8 @@ export function buildSandboxPodSpec({
   proxy = { host: "egress-proxy.fd-prod.svc.cluster.local", port: 3128 },
   workspaceSizeLimit,
   port = 8891,
+  command = null,
+  args = null,
 }) {
   const res = RESOURCE_PROFILES[profile];
   if (!res) throw new Error(`未知资源档：${profile}`);
@@ -48,6 +50,9 @@ export function buildSandboxPodSpec({
     {
       name: "harness-runner",
       image,
+      // 会话沙箱的入口默认由镜像 ENTRYPOINT 决定；一致性验收/冒烟可以显式覆盖（不要靠镜像猜）。
+      ...(command ? { command } : {}),
+      ...(args ? { args } : {}),
       ports: [{ containerPort: port, protocol: "TCP" }],
       env: [
         { name: "FACET_SESSION_ID", value: String(sessionId) },
@@ -94,6 +99,7 @@ export function buildSandboxPodSpec({
         allowPrivilegeEscalation: false,
         readOnlyRootFilesystem: true,
         runAsNonRoot: true,
+        runAsUser: 10001,
         capabilities: { drop: ["ALL"] },
       },
       volumeMounts: [{ name: "tmp", mountPath: "/tmp" }],
@@ -126,7 +132,15 @@ export function buildSandboxPodSpec({
           name: "fetch-workspace",
           image: requireDigest(image, "init 镜像"),
           command: ["/bin/sh", "-c", "echo init-ok"],
-          securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, capabilities: { drop: ["ALL"] } },
+          // runAsNonRoot 必须配 runAsUser：镜像若是 root 用户，kubelet 直接拒起
+          // （2026-12-31 实测：CreateContainerConfigError: container has runAsNonRoot and image will run as root）。
+          securityContext: {
+            allowPrivilegeEscalation: false,
+            runAsNonRoot: true,
+            runAsUser: 10001,
+            readOnlyRootFilesystem: true,
+            capabilities: { drop: ["ALL"] },
+          },
           volumeMounts: [{ name: "workspace", mountPath: "/data/ws" }],
         },
       ],
@@ -155,14 +169,19 @@ export function assertSandboxSpec(spec) {
   for (const key of ["facet.io/session", "facet.io/user", "facet.io/harness"]) {
     if (!labels[key]) push("NO_LABEL", `缺标签 ${key}（调度、配额、审计都靠它）`);
   }
+  // init 容器也必须过同一套检查：它同样跑在沙箱里，一个 root init 就能把边界打穿。
+  const inits = hello.initContainers ?? [];
   const runners = containers.filter((c) => c.name === "harness-runner");
   if (runners.length !== 1) push("RUNNER_COUNT", `必须有且只有一个 harness-runner，实际 ${runners.length}`);
-  for (const c of containers) {
+  for (const c of [...inits, ...containers]) {
     if (!/@sha256:[0-9a-f]{64}$/.test(String(c.image))) push("UNPINNED_IMAGE", `${c.name} 镜像未按 digest 钉住：${c.image}`);
     for (const p of c.ports ?? []) if (p.hostPort) push("HOST_PORT", `${c.name} 用了 hostPort ${p.hostPort}（一会话一沙箱，不许抢宿主端口）`);
     const sc = c.securityContext ?? {};
     if (sc.allowPrivilegeEscalation !== false) push("PRIV_ESC", `${c.name} 未禁 allowPrivilegeEscalation`);
     if (!(sc.capabilities?.drop ?? []).includes("ALL")) push("CAPS", `${c.name} 未 drop ALL capabilities`);
+    // runAsNonRoot 不写 runAsUser 时，能否起来取决于镜像默认用户；集群侧会直接
+    // CreateContainerConfigError（init 容器尤其容易被忽略）。
+    if (sc.runAsNonRoot === true && sc.runAsUser == null) push("RNO_ROOT_USER", `${c.name} 声明 runAsNonRoot 但没写 runAsUser（镜像若是 root 直接起不来）`);
     if (c.name === "harness-runner" && sc.readOnlyRootFilesystem !== true) push("RO_RF", "harness-runner 必须只读根文件系统（要写就挂卷）");
     for (const e of c.env ?? []) {
       if (SENSITIVE_ENV.test(e.name ?? "")) push("SECRET_ENV", `${c.name} 出现疑似凭证变量 ${e.name}`);

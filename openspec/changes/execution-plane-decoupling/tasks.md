@@ -36,10 +36,12 @@
 - [x] 4.8 集群侧装 runsc 并 apply 底座：`install-gvisor-node.sh`（幂等：整包 `gvisor.tar.bz2` 校验解包 → `runsc` + `containerd-shim-runsc-v1` + **`/usr/local/bin/gvisor-bin/` 7 个辅助二进制** → k3s `config.toml.tmpl` 用 `runtime_type='io.containerd.runsc.v1'` → restart `k3s.service`）。已在 cheap-4/cheap-5/cheap-7/cheap-8 四台工作节点装 runsc `release-20261231.0`、`crictl info` handler 均为 `['runc','runsc']`、打上 `facet.io/gvisor=true`；RuntimeClass `gvisor`、NetworkPolicy `session-sandbox`、`egress-proxy`(Deployment+Service) 已 apply。
 - [x] 4.9 egress-proxy 部署 + NetworkPolicy 真拦实测：`conformance-sandbox.sh` 在四个 gVisor 节点各起一个沙箱 Pod，四节点逐项全绿 —— 内核指纹 `Linux version 4.19.0-gvisor`、直连 `1.1.1.1:443` exit=1（拦）、`egress-proxy:3128` exit=0（放通）、Pod 内无 SA token；另测得连 `10.43.0.10:443` 也被拦（不是只拦公网）。
 
-## 5. P3 认领 API 接进 manager（替掉 8891+ 端口段）
+## 5. P3 会话接入层与按 sessionId 路由（替掉 8891+ 端口段）
 
-- [ ] 5.1 把 lease/pool 接进 `agent-runner/manager.js`：一会话一沙箱 Pod、认领 warm slot、空闲 park、崩溃换 slot。当前 manager 仍是「一个 runner pod 内多会话 + 端口段」的老形态，本卡未做（依赖 4.8 的底座）。
-- [ ] 5.2 会话对外入口改为「按 sessionId 路由」而不再按端口号分配：未做。
+- [x] 5.1 `agent-runner/session-plane/supervisor.js`（新）：会话接入层 `admit/route/release/recover/restore`。admit 幂等（同一会话不建第二个 Pod）、配额超限显式拒绝且不建 Pod、沙箱未就绪置 failed 并释放 slot；recover 保 sessionId 换 slot（Pod 名带尝试序号，避免撞 Terminating 旧 Pod）；restore 只凭 append-only 日志重建会话表与路由，哈希链不通过拒绝重建。`kubectl-port.js` 把建/等/取 endpoint/删/日志收成唯一 IO 适配层（`apply -f -` 的 stdin 会卡死，改落临时文件）。
+- [x] 5.2 会话对外入口改为「按 sessionId 路由」：`route(sessionId)` 是唯一入口来源，未知会话返回 null 而不是假入口；真集群冒烟 `scripts/session-admission-smoke.mjs` 两会话两 Pod 两 endpoint 全绿（cheap-8/cheap-7，gVisor 指纹、释放回 warm/dropped）。
+- [ ] 5.3 `manager.js` 切到「一会话一沙箱 Pod + supervisor 路由」，替掉现有多会话单 Pod 与 8891+ 端口段：未做（当前 supervisor 可独立跑，manager 仍走老路径）。
+- [ ] 5.4 warm slot 从「池账」升级为「预建沙箱池」（重启免冷启）：未做。
 
 ## 6. P4 状态外置与 wake
 
@@ -54,7 +56,8 @@
 ## 收口
 
 - [x] `node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A1` 与 `--scenario A2` 均 pass（2026-12-31 复跑：A1 pass（含 2.5 的 6/6 技能缓存回归）、A2 pass）
-- [x] `node scripts/check-story-acceptance-decl.mjs execution-plane-decoupling` 通过（3 scenario valid）
-- [x] `openspec validate execution-plane-decoupling --strict` 通过（valid；blueprint 30 stories v10 strict OK）
-- [x] `node scripts/test-session-plane.mjs` 17/17 通过；`--scenario A3` pass（2026-12-31）
+- [x] `node scripts/check-story-acceptance-decl.mjs execution-plane-decoupling` 通过（4 scenario valid）
+- [x] `openspec validate execution-plane-decoupling --strict` 通过（valid；blueprint 30 stories v12 strict OK）
+- [x] `node scripts/test-session-plane.mjs` 18/18 通过；`node scripts/test-session-supervisor.mjs` 9/9；`--scenario A3/A4` pass（2026-12-31）
 - [x] `bash agent-runner/session-plane/k8s/conformance-sandbox.sh` 四节点全绿（2026-12-31，退出码 0）
+- [x] `node scripts/test-wanxing-runtime-stories.mjs --scenario A4` pass（2026-12-31，接入层离线 9/9 + 真集群冒烟在册）

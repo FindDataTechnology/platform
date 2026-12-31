@@ -331,3 +331,28 @@ P1 新增的 `sessions/<sid>` 与 2.5 的 `exports/` 因此会被统计成孤儿
 补充：沙箱内 `dmesg` 读到的是 gVisor 合成内核日志（`Starting gVisor...`），不是宿主内核；同一条 NetworkPolicy 下连 `10.43.0.10:443` 也被拦（不只拦公网）；`egress-proxy` 必须有 Service 才能按名字解析（缺 Service 时沙箱里是 `NXDOMAIN`，按 IP 连是通的——这个坑已在 `egress-proxy.yaml` 里补上 Service 修掉）。
 
 **仍然没做的（如实）**：其余 4 台（cheap-6 control-plane、liuliang*）未装 runsc、不带 `facet.io/gvisor` 标签，调度不会把会话送过去；`manager.js` 还没有改成「一会话一沙箱 Pod」（5.1），生产 pod 仍跑 crun、仍是多会话 + 端口段老形态；egress-proxy 是最小版（`nc` 监听，只证明链路通，还没有域名白名单与凭证注入）。
+
+### A5 — 会话接入层真跑：按 sessionId 路由的「一会话一沙箱」（2026-12-31）
+
+**内核 → 服务面**：`agent-runner/session-plane/supervisor.js`（`admit/route/release/recover/restore`）+ `kubectl-port.js`（建/等/取 endpoint/删/日志/查节点，唯一 IO 适配层）+ `scripts/session-admission-smoke.mjs`（真集群冒烟）+ `scripts/test-session-supervisor.mjs`（假 k8s 端口离线回归）。
+
+**离线回归** `node scripts/test-session-supervisor.mjs` → `9/9 checks passed`：两会话两 Pod 两 endpoint、重复 admit 幂等且 apply 只发生一次、warm 命中/冷建各自记账、并发到顶 `ADMISSION_REJECTED(concurrent-limit)` 且不建 Pod、沙箱起不来进 `failed` 且 slot 不泄漏、崩溃 `recover` 换 slot 保 sessionId 且 attempts+1 并删旧 Pod、释放删 Pod 且按 target 回 warm/丢弃、按 append-only 日志重启重建路由、被篡改日志 `LOG_CORRUPT` 拒绝重建。
+
+**真集群冒烟**（`FACET_SMOKE_IMAGE=100.64.0.17:5000/alpine@sha256:d9e8…`，`kubectl --context cheap`）→ `PASSED`：
+
+```
+admit A: slot claude-code-slot-1  pod sess-smoke-a-…  endpoint http://10.42.2.119:8891  coldStart=false
+admit B: slot claude-code-slot-2  pod sess-smoke-b-…  endpoint http://10.42.5.226:8891  coldStart=true
+sess-smoke-a-… @ cheap-8 → Linux version 4.19.0-gvisor #1 SMP ...
+sess-smoke-b-… @ cheap-7 → Linux version 4.19.0-gvisor #1 SMP ...
+release: {"relA":{"ok":true,"kept":"warm"},"relB":{"ok":true,"kept":"dropped"}}
+```
+
+即：两个用户各自拿到独立沙箱、独立 endpoint、跑在 gVisor 上；按 sessionId 路由一致；释放后 Pod 删除、路由失效、池按 target 保留/丢弃无泄漏。
+
+**冒烟过程中暴露并修掉的三个真 bug**（都不是「环境问题」）：
+1. `kubectl apply -f -` 用 `execFile` 传 stdin 永远不关闭 → 冒烟卡死 8 分钟；改成落临时文件再 `apply -f <file>`。
+2. `buildSandboxPodSpec` 的 init/sidecar 声明了 `runAsNonRoot` 却没写 `runAsUser` → 集群侧 `CreateContainerConfigError: container has runAsNonRoot and image will run as root`，Pod 永远 Pending；已补 `runAsUser: 10001` 并给 `assertSandboxSpec` 加 `RNO_ROOT_USER` 断言（回归 18/18）。
+3. `release()` 先走 release 事件再读 `lease.slotId`（已被置空）→ `kept=unknown`、slot 漏账；改成先取 slotId。
+
+**仍然没做的（如实）**：`manager.js` 还没切到「一会话一沙箱 Pod + supervisor 路由」（仍是单 Pod 多会话 + 8891+ 端口段，5.3 未做）；会话事件日志仍在内存（`logSink` 已留直连 PG 的口子，6.1 未做）；warm slot 目前只是池账（真 warm 需要预建 Pod 池，5.4）。
