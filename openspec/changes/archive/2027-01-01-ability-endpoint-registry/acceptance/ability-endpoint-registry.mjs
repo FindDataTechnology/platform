@@ -8,7 +8,7 @@
 //   4. Windows stdio 行的基础 env 白名单（win32 带、darwin 空、密钥不泄漏）。
 import assert from "node:assert/strict";
 
-const root = new URL("../../../../", import.meta.url);
+const root = new URL("../../../../../", import.meta.url);
 const { loadAbilityEndpoints, endpointHttpRow } = await import(new URL("facet/cli/ability-endpoints.mjs", root));
 const { mcpRowsForHarness } = await import(new URL("facet/cli/acp-mcp-rows.mjs", root));
 const { stdioBaseEnv } = await import(new URL("facet/cli/stdio-mcp-env.mjs", root));

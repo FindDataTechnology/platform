@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(HERE, "../../../..");
+const REPO_ROOT = path.resolve(HERE, "../../../../..");
 const STAGE = path.join(REPO_ROOT, "live-stage");
 
 // 内网地址段字面值：Tailscale CGNAT 段 100.64/10（与 check-repo-hygiene.mjs 同一条 RE；

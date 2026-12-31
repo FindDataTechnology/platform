@@ -12,10 +12,10 @@ import {
   fileKind,
   renderStoreListingMarkdown,
   resolveEvidenceMarkers,
-} from "../../../../e2e/mobile-evidence-index.mjs";
-import { expectedRecordingPath, validateCatalog } from "../../../../e2e/mobile-checkpoints.mjs";
+} from "../../../../../e2e/mobile-evidence-index.mjs";
+import { expectedRecordingPath, validateCatalog } from "../../../../../e2e/mobile-checkpoints.mjs";
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const COMMIT = "c".repeat(40);
 
 test("fileKind classifies screenshots/recordings/artifacts", () => {

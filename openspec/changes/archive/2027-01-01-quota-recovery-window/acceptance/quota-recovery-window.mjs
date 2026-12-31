@@ -12,7 +12,7 @@
 //   4. parseQuotaResetAt 对绝对时间/月日时钟都能读，超出 7 天窗口的一律不认。
 import assert from "node:assert/strict";
 
-const root = new URL("../../../../", import.meta.url);
+const root = new URL("../../../../../", import.meta.url);
 const { createWorkStore } = await import(new URL("packages/facet-kernel/src/work-store.js", root));
 const { createWorkEngine, createSessionHarnessExecutor, parseQuotaResetAt } = await import(
   new URL("packages/facet-kernel/src/work.js", root)
