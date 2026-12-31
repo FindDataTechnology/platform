@@ -85,10 +85,13 @@ test("tabs flow reaches Scheduled and Library through the work-mode More hub", (
   const yaml = fs.readFileSync(path.join(REPO, "app/.maestro/tabs.yaml"), "utf8");
   const moreTab = yaml.indexOf("- tapOn: '.*更多.*|.*More.*'");
   const hubLink = yaml.indexOf("id: 'app-more-cron'");
+  const returnMore = yaml.indexOf("- tapOn: '.*更多.*|.*More.*'", moreTab + 1);
   const exitHub = yaml.indexOf("- tapOn: '.*对话.*|.*Chat.*'");
   assert.ok(moreTab >= 0, "tabs flow must open the More control");
   assert.ok(hubLink > moreTab, "tabs flow must open Scheduled through the More hub link app-more-cron");
-  assert.ok(exitHub > hubLink, "tabs flow must leave the hub through the Chat/Work tab");
+  assert.ok(returnMore > hubLink, "tabs flow must return from Scheduled by tapping the More control, not hardware back");
+  assert.ok(exitHub > returnMore, "tabs flow must leave the hub through the Chat/Work tab");
+  assert.doesNotMatch(yaml, /^- back$/m, "tabs flow must not rely on hardware back (Android leaves the More hub)");
   assert.doesNotMatch(yaml, /- tapOn: '\.\*定时任务\.\*/);
   assert.doesNotMatch(yaml, /- tapOn: '\.\*资源库\.\*/);
 });

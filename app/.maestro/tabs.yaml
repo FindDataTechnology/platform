@@ -41,7 +41,11 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: tabs-03-scheduled
     label: Scheduled tasks page is visible
-- back
+# Return through the More tab control rather than `- back`: Android's hardware
+# back left the More hub after router.push('/cron') (run 53036764029 failed the
+# app-more-cron assertion), and the More control stays reachable on both
+# platforms because the hidden cron screen still renders the tab bar.
+- tapOn: '.*更多.*|.*More.*'
 - assertVisible:
     id: 'app-more-cron'
 - takeScreenshot:
