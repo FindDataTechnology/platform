@@ -594,6 +594,14 @@ round 1 被置 `cancelled (pauseReason=resumed)`、goal 回 `active`；15 秒后
     中央 `node --test` **116/116**；随后把这个 completed goal 也 `archive`（`fromStatus=completed`、
     `completedAt` 保留、`verifiedRounds=1`），归档后视图仍可读 r1 `verified@win-admin ci_green`。
 
+### 第十六轮补记（bundle `205e526cebbc21c4`）：全部主机停用时的选机 + failover 停用表判定
+
+A 段落地的隔离在双机池上暴露出两个相互叠加的缺陷。第一，`planNodeFailover` 里写的是 `quarantined instanceof Set`，而 `loadQuarantinedNodes` 此时已经改成返回 `Map`，于是停用表被判空、失败转移照样挑中已停用的机器；判定改为「只要带 `has()` 就当作停用表」（`typeof quarantined.has === "function"`），Map 与用旧 Set 都成立。第二，池内**全部**主机都在停用时，旧回退直接按池顺序取第一个，结果是十分钟后恢复的 win-admin 与六天后恢复的 win-xinru3 之间永远选后者：`goalRoundNode` 改为按 `quarantinedUntil` 升序挑"最早恢复"的那台，无到期信息的纯 Set 保持原池顺序。
+
+live 取证（bundle `205e526cebbc21c4`，控制器重启后 leader `Bruces-Mac-75.local-*`）：`fleet-quota-pool-v2` 在 win-admin 的 10 分钟 infra 停用期内起跑，按旧回退落到额度已枯竭（停用到 2027-01-06T15:43Z）的 win-xinru3，取证价值即在此，故 `pause` 退役并在 note 中写明；随后 `fleet-quota-pool-v3`（同契约，池 `["win-xinru3","win-admin"]`）r1 直接落在 **win-admin**，提交 `181a8df`（`src/quota-pool-probe.mjs` + `test/quota-pool-probe.test.mjs`）由中央合并为 `cc66031`，中央 `node --test` 由 116 涨到 **127/127**。停用表中的 win-xinru3 全程未被拨号，取整段时间内 `work show` 无新任务。
+
+边界：`205e526cebbc21c4` 是三台 Windows（win-admin 26972 / win-xinru2-acp 8164 / win-xinru3 10096）统一铺开的版本，与 `3cc159989e` 同源；测试 6 套 74/74 串行。
+
 ## 第十六轮：额度停摆按「节点停用」+ 未到期的 harness 等待不再重发卡
 
 动机：`win-xinru3` 的豆包账号额度耗尽到 `2027-01-06T15:43Z`，旧行为只把**这一轮**记成 `harness_blocked`：
@@ -616,14 +624,14 @@ round 1 被置 `cancelled (pauseReason=resumed)`、goal 回 `active`；15 秒后
 同一 goal 在 `T0+1s` 再 drive 一次：没有 `declare_work`、没开会话、只报 `deferred` 的 `waiting_harness` 且 `retryAt` 在；
 到 `T0+21min` 才开始重试；5ms 短冷却不写隔离行。
 
-live 取证（bundle `e4d8f6613b3a6ba5`，4680.4 KiB；控制器 leader `Bruces-Mac-75.local-43005`；三台 Windows 同名 sha：
+live 取证（bundle `205e526cebbc21c4`，4680.4 KiB；控制器 leader `Bruces-Mac-75.local-43005`；三台 Windows 同名 sha：
 win-admin 25056 / win-xinru2-acp 7076 / win-xinru3 7284）：
 - 声明探针 goal `fleet-quota-park-v1`（`execution.node=win-xinru3`，候选写 `src/quota-park-probe.mjs`），控制器自动起 r1：
   ACP 会话拿到「免费额度已用完」，落 `harness_blocked`（`failureClass=quota_exhausted`、`retryAfterMs=570618774`≈6.6 天）；
   同一 pass 即把 `win-xinru3` 写进隔离表：`quarantined_until=1799250180272` = **2027-01-06T15:43:00.272Z**（正好等于额度重置时刻），
   事件 `node_quarantined`（`reason=quota_exhausted`）；
 - 修前实测的浪费：`h1…h8` 共 8 次空会话（`failures=8`），说明「不遵守 retryAfterMs」确实在真机上发生过；
-- 铺 `e4d8f6613b3a6ba5` 并重启控制器后，连续三个 tick 全部是 `waiting_harness`（无 `taskId`、无 `waiting_work`），
+- 铺 `205e526cebbc21c4` 并重启控制器后，连续三个 tick 全部是 `waiting_harness`（无 `taskId`、无 `waiting_work`），
   `work show …-h9` 不存在 → 不再重发卡、不再开会话；`facet goal quarantine --list` 仍报 `win-xinru3` 停用到 `2027-01-06T15:43Z`；
 - 探针 goal 取证完 `goal pause`（`operator_paused`，note 写明原因），避免额度恢复那天它自动往中央仓加探针文件；
   隔离行保留——这正是「这台机器在额度恢复前不进池」的生产状态。
@@ -631,7 +639,7 @@ win-admin 25056 / win-xinru2-acp 7076 / win-xinru3 7284）：
 ## 边界
 
 - 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22；修三个 round 层缺陷后精确占位复现到 `e634e50`，27/27；三台铺 `5dfe7634` 后冒烟到 `a371fa6`，30/30；三机并行 `v6/v9` 到 `05f3dee`，44/44；铺 `57f617ce` 后冒烟到 `702d68a`，46/46）。
-  三台 Windows 节点与**控制器**现同版 `e4d8f6613b3a6ba5`（含缺陷四~八、`execution.nodes` 多机节点池、轮次记录 `execution.node` 与 `goal status` 的 `rounds[]`、`execution.maxParallel` 同 goal 多轮并行、`node_failover` 坏机转移与在途轮活过预算、`goal_node_quarantines` 节点隔离与 `facet goal quarantine`、同 scope 候选并行串行化、`archived` 终态与 `facet goal archive` 退役、外部 tick 模式下额度重排落 `harness_blocked`、额度停摆按节点停用、`harness_blocked` 未到期不再重发卡），节点旧件备份为 `dist/facet.js.prev`（上一版缓存仍在 `C:/facet/cache/`）；
+  三台 Windows 节点与**控制器**现同版 `205e526cebbc21c4`（含缺陷四~八、`execution.nodes` 多机节点池、轮次记录 `execution.node` 与 `goal status` 的 `rounds[]`、`execution.maxParallel` 同 goal 多轮并行、`node_failover` 坏机转移与在途轮活过预算、`goal_node_quarantines` 节点隔离与 `facet goal quarantine`、同 scope 候选并行串行化、`archived` 终态与 `facet goal archive` 退役、外部 tick 模式下额度重排落 `harness_blocked`、额度停摆按节点停用、`harness_blocked` 未到期不再重发卡），节点旧件备份为 `dist/facet.js.prev`（上一版缓存仍在 `C:/facet/cache/`）；
   但要注意：轮次卡的形状（缺陷四、五）与重试策略（缺陷七）由**控制器**里的 `facet goal drive` 决定，节点侧只负责领卡执行，所以改这些只需重建控制器 bundle（节点下次铺包时对齐即可）。
 - 环境坑：`paas-tide-pump-wt` 会被外部同步循环周期性 `git reset --hard refs/remotes/gitee/main`（实测 15 分钟一次），未提交改动会被冲掉（本轮中途就把 adapter/test 回退过一次，表现为 8 个配额用例莫名全红）。
   所以改动一律先在 `paas-receipt-wt` 提交并推 gitee/main，再在 pump-wt `git fetch gitee && git reset --hard gitee/main` 后建包/测试。
