@@ -64,6 +64,7 @@
     "objectFocusMissing": "该对象已不存在"
   },
   "nav": {
+    "dashboards": "看板",
     "inbox": "待办",
     "chat": "对话",
     "family": {
@@ -7360,8 +7361,10 @@
     "withCount": "{{label}}（{{count}}）"
   },
   "tideBoard": {
-    "title": "潮汐看板",
-    "subtitle": "壹座读取 facet 部署的 tide 台账只读投影（配置 TIDE_BOARD_URL 后可用）",
+    "title": "潮汐控制台",
+    "subtitle": "潮汐人机控制台：待关注、Agent、泳道、故事全景、证据与活动（同一 FACET 控制台）",
+    "tasksTitle": "任务台账",
+    "tasksSubtitle": "只读任务台账：change / status 过滤与证据链接（旧看板，保留深链）",
     "notConfigured": {
       "title": "潮汐看板未接入",
       "hint": "在部署环境变量中配置 TIDE_BOARD_URL（facet 部署地址）即可查看本部署派出的任务与 gate 判定。"

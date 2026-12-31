@@ -1,0 +1,9 @@
+id: ability-endpoint-registry
+kind: acceptance
+script: acceptance/ability-endpoint-registry.mjs
+run: node openspec/changes/ability-endpoint-registry/acceptance/ability-endpoint-registry.mjs
+asserts:
+  - 注册表来源优先级：内联 env 胜出；坏 JSON → ok:false 不猜端点；缺文件 → source none
+  - 注册表命中 → 平台义务 http 行 2 条且返回 JSON 不含令牌
+  - doubao-acp 的 stdio 行在 win32 上带 SystemRoot/PATH 白名单 env，darwin 仍为 []
+  - plain 卡装配（buildPlatformObligationsPlan）→ doubao-acp 两行 stdio 桥行；claude-acp 原样 http

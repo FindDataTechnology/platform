@@ -64,6 +64,7 @@
     "objectFocusMissing": "このオブジェクトは存在しません"
   },
   "nav": {
+    "dashboards": "ダッシュボード",
     "inbox": "受信箱",
     "chat": "チャット",
     "family": {
@@ -7360,8 +7361,10 @@
     "withCount": "{{label}}（{{count}}）"
   },
   "tideBoard": {
-    "title": "タイドボード",
-    "subtitle": "facet デプロイの tide 台帳の読み取り専用投影（TIDE_BOARD_URL を設定すると有効）",
+    "title": "タイドコンソール",
+    "subtitle": "タイドの人間向けコンソール：注目事項、エージェント、レーン、ストーリー、証拠、アクティビティ（FACET と同じコンソール）",
+    "tasksTitle": "タスク台帳",
+    "tasksSubtitle": "change / status フィルタと証拠リンク付きの読み取り専用タスク台帳（旧ボード、深いリンク用に保持）",
     "notConfigured": {
       "title": "タイドボード未接続",
       "hint": "デプロイの環境変数 TIDE_BOARD_URL（facet デプロイのアドレス）を設定すると、このデプロイから出したタスクとゲート判定を確認できます。"

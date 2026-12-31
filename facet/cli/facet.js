@@ -49,6 +49,7 @@ import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 // Harness → wire-shape mapping for pack MCP rows. Pure, zero IO: it only sees
 // the rows `acpPackMcpServers` already assembled (add-doubao-mcp-parity D1).
 import { mcpRowsForHarness, harnessMcpTransport } from "./acp-mcp-rows.mjs";
+import { stdioBaseEnv } from "./stdio-mcp-env.mjs";
 import { probeMcpBridge, probeAbilityGateway } from "./mcp-bridge-probe.mjs";
 export { probeMcpBridge, probeAbilityGateway };
 import {
@@ -8323,6 +8324,7 @@ export function packMcpPlan({
     rows: allHttpRows,
     stdioRows: nativeStdioRows,
     bridge: bridge ?? probeMcpBridge(),
+    stdioEnv: stdioBaseEnv({ env }),
     declared: allHttpRows.length + upstreamSkipped + gatewaySkipped.length,
   });
 

@@ -175,3 +175,18 @@ test("goalRoundNode rotates a multi-node pool by round number; an explicit node 
   assert.equal(goalRoundNode({ node: null, nodes: [] }, { roundNumber: 1 }), null);
   assert.equal(goalRoundNode({}, { roundNumber: 1 }), null);
 });
+
+test("goalRoundNode skips a quarantined host and keeps an already-recorded node", () => {
+  const pool = { node: null, nodes: ["win-admin", "win-xinru2-acp", "win-xinru3"] };
+  const quarantined = new Set(["win-admin"]);
+  // win-admin is parked, so the rotation only walks the healthy two.
+  assert.equal(goalRoundNode(pool, { roundNumber: 1 }, quarantined), "win-xinru2-acp");
+  assert.equal(goalRoundNode(pool, { roundNumber: 2 }, quarantined), "win-xinru3");
+  assert.equal(goalRoundNode(pool, { roundNumber: 3 }, quarantined), "win-xinru2-acp", "wraps over the healthy pool");
+  // A round that already records its node keeps it even if that host is parked later.
+  assert.equal(goalRoundNode(pool, { roundNumber: 1, execution: { node: "win-admin" } }, quarantined), "win-admin");
+  // Everything quarantined: never stall the goal, fall back to the whole pool.
+  assert.equal(goalRoundNode(pool, { roundNumber: 1 }, new Set(pool.nodes)), "win-admin");
+  // An explicit pin ignores quarantine (the operator asked for that machine).
+  assert.equal(goalRoundNode({ node: "win-admin", nodes: ["win-admin", "win-xinru2-acp"] }, { roundNumber: 1 }, quarantined), "win-admin");
+});

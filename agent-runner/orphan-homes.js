@@ -8,6 +8,7 @@
 import { execSync } from "node:child_process";
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { PLATFORM_HOME_NAMESPACES } from "./home-namespaces.js";
 
 // du -sk is how the rest of the runner measures home bytes
 // (#emitStorageSample); keep the same unit (bytes).
@@ -39,6 +40,12 @@ export function orphanHomes({
     for (const name of names) {
       if (keep.has(name)) continue;
       if (sub === "." && name === "ws") continue; // the ACP namespace root is not a home
+      // Platform namespaces (sessions/<sid> ability trees, exports/<name>@<digest>
+      // skill cache) are not agent homes: they carry no home lifetime and are
+      // reclaimed by their own owners (session dispose / cache policy), never by
+      // the orphan-home pass. Counting them here would also let the daily
+      // reclaim rmSync(<homeRoot>/sessions) under live sessions.
+      if (sub === "." && PLATFORM_HOME_NAMESPACES.includes(name)) continue;
       const full = sub === "ws" ? path.join(homeRoot, "ws", name) : path.join(homeRoot, name);
       let st;
       try {

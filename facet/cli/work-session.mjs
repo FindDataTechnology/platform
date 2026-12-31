@@ -38,6 +38,7 @@ import {
 } from "../../lib/ability-runtime.js";
 import { NO_ABILITY_MOUNT_ID } from "../../lib/ability-store.js";
 import {
+  buildPlatformObligationsPlan,
   buildWorkMcpPlan,
   mergeWorkMcpPlans,
   mcpWiringPromptSection,
@@ -1586,6 +1587,27 @@ export async function openWorkHarnessSession(task, opts = {}) {
       }
     }
   }
+  // Platform obligations (永忆 fd-memory + 知库 library) are the platform-default
+  // MCP rows for every ACP session. Pack sessions already get them via
+  // packMcpPlan (buildPackSessionContext); plain harness cards and capability-set
+  // cards did not — on a multi-machine work node that meant a session could
+  // never reach abilities living on another machine, even with an ability
+  // endpoint registry in place. Same single source (resolvePlatformObligations),
+  // same harness transport table; merged into the one plan sent to session/new.
+  let platformObligationPlan = null;
+  if (!packContext && env?.FACET_WORK_PLATFORM_OBLIGATIONS !== "0") {
+    const acpBin = typeof env?.FACET_ACP_BIN === "string" ? env.FACET_ACP_BIN : "";
+    const cdpBridge = /acp-cdp-bridge/i.test(path.basename(acpBin));
+    platformObligationPlan = buildPlatformObligationsPlan({
+      harness: agent.harness,
+      env,
+      cwd,
+      cdpBridge,
+      ...(opts.mcpBridge !== undefined ? { bridge: opts.mcpBridge } : {}),
+    });
+    mcpPlan = mergeWorkMcpPlans(mcpPlan, platformObligationPlan);
+    if (capabilityContext) capabilityContext.mcpWiring = summarizeWorkMcpPlan(mcpPlan) ?? capabilityContext.mcpWiring;
+  }
   const narrativePack = await resolveNarrativeContextForTask(task, { env, opts, harness: agent.harness });
   const narrativePromptSection = narrativePack ? buildNarrativeHarnessPromptSection(narrativePack) : "";
   if (narrativePromptSection) {
@@ -1770,6 +1792,33 @@ export async function openWorkHarnessSession(task, opts = {}) {
     seenMcp.add(key);
     mcpRows.push(row);
   }
+  // Session-assembly audit line (ability-endpoint-registry): one stderr line per
+  // opened session saying which MCP rows ride session/new and why (registry
+  // source, wired/skipped obligations). No secrets: row names, registry path
+  // and reasons only. It exists because a machine-only failure ("tools not
+  // found" with an empty session) is otherwise unattributable after the fact.
+  try {
+    process.stderr.write(`[work-session-mcp] ${JSON.stringify({
+      at: new Date().toISOString(),
+      taskId: task?.id ?? null,
+      harness: agent.harness ?? null,
+      pack: Boolean(packContext),
+      rows: mcpRows.map((r) => r?.name ?? null),
+      platformMcp: platformObligationPlan
+        ? {
+          mode: platformObligationPlan.mode,
+          reason: platformObligationPlan.reason ?? null,
+          rows: (platformObligationPlan.rows ?? []).map((r) => r?.name ?? null),
+          wired: platformObligationPlan.obligations?.wired ?? [],
+          skipped: platformObligationPlan.obligations?.skipped ?? [],
+          endpointRegistry: platformObligationPlan.obligations?.endpointRegistry ?? null,
+        }
+        : null,
+      acpBin: typeof env?.FACET_ACP_BIN === "string" ? path.basename(env.FACET_ACP_BIN) : null,
+      obligationsEnv: env?.FACET_MCP_OBLIGATIONS ?? null,
+      platformObligationsEnv: env?.FACET_WORK_PLATFORM_OBLIGATIONS ?? null,
+    })}\n`);
+  } catch { /* diag must never break the turn */ }
   let opened = null;
   try {
     opened = await openAcpSession({
@@ -1986,6 +2035,21 @@ export async function openWorkHarnessSession(task, opts = {}) {
           unresolved: packContext.mcpPlan?.unresolved ?? 0,
           rows: (packContext.mcpPlan?.rows ?? []).map((row) => row?.name ?? null).filter(Boolean),
           obligations: packContext.mcpPlan?.obligations ?? { wired: [], skipped: [] },
+        },
+      }
+      : {}),
+    // Platform obligations mounted for a session WITHOUT a pack (plain harness /
+    // capability-set cards): safe summary only (names + skip reasons + registry
+    // source), never headers or tokens.
+    ...(platformObligationPlan
+      ? {
+        platformMcp: {
+          mode: platformObligationPlan.mode,
+          reason: platformObligationPlan.reason ?? null,
+          rows: (platformObligationPlan.rows ?? []).map((row) => row?.name ?? null).filter(Boolean),
+          wired: platformObligationPlan.obligations?.wired ?? [],
+          skipped: platformObligationPlan.obligations?.skipped ?? [],
+          endpointRegistry: platformObligationPlan.obligations?.endpointRegistry ?? null,
         },
       }
       : {}),

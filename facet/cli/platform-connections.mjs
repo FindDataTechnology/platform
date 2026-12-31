@@ -272,6 +272,8 @@ export function resolvePlatformObligations({
     cliDir,
     nodePath,
     ...(exists ? { exists } : {}),
+    ...(home ? { home } : {}),
+    ...(readFileSync ? { readFileSync } : {}),
     ...rowOptions,
     enabled: consent.enabled,
     memory: { token: creds.token, url: creds.url },
@@ -287,6 +289,7 @@ export function resolvePlatformObligations({
       statePath: consent.path,
       wired: rows.wired ?? [],
       skipped: rows.skipped ?? [],
+      endpointRegistry: rows.endpointRegistry ?? null,
       credentials: {
         source: creds.source,
         binding: creds.binding,

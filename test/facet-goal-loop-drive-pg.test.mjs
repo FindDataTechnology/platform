@@ -1,3 +1,18 @@
+    const calls = [];
+    const _executor = createSessionHarnessExecutor({
+      name: "fake-broken-node",
+      capabilities: [],
+      openSession: async (task) => {
+        calls.push({ taskId: task.id, node: task.card?.requires?.node ?? null });
+        return {
+          harness: "fake",
+          session: {
+            async turn() { return { text: "", stopReason: "unknown" }; },
+            async stop() {},
+          },
+        };
+      },
+    });
 // Goal Loop execution adapter integration tests.
 // Real PG for the goal control plane (throwaway DB) + memory work store with
 // a fake session executor, so every step is exercised end to end without
@@ -12,7 +27,7 @@ import { spawnSync } from "node:child_process";
 import pg from "pg";
 import { pgUrl } from "../lib/tide-pg-url.js";
 import { createGoalLoopStore, GOAL_ADVISORY_LOCK_NAMESPACE } from "../lib/goal-loop-store.js";
-import { declareGoal, getGoalView } from "../lib/goal-loop-controller.js";
+import { declareGoal, getGoalView, pauseGoal, recordGoalEvent, resumeGoal, tickGoal } from "../lib/goal-loop-controller.js";
 import { GOAL_LOOP_SCHEMA, createGoalRecord, createRound } from "../lib/goal-loop.js";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
 import { createWorkEngine, createSessionHarnessExecutor } from "../packages/facet-kernel/src/work.js";
@@ -354,6 +369,55 @@ test("real PG: drive records the owning node on the round itself (pin and pool)"
     // The round record survives a read-back from PG (it is persisted, not just in memory).
     const view = await getGoalView({ store, goalId: "drive-node-pool", now: T0 + 1000 });
     assert.equal(view.rounds[0].execution.node, "win-admin");
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("real PG: a parallel goal opens several rounds in one pass, one card per node", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "parallel-"));
+    const { engine } = makeWorkEngine({ capabilities: [] });
+    const contract = goalContract("drive-parallel", {
+      budget: { maxRounds: 6, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+      candidates: [
+        { id: "p-one", title: "并行一号", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 },
+        { id: "p-two", title: "并行二号", evidence: ["e2"], value: 8, cost: 1, riskReduction: 1 },
+        { id: "p-three", title: "并行三号", evidence: ["e3"], value: 7, cost: 1, riskReduction: 1 },
+      ],
+      execution: {
+        space: "goal-drive-test",
+        nodes: ["win-admin", "win-xinru2-acp", "win-xinru3"],
+        maxParallel: 3,
+        workerCapabilities: [],
+        allowedHarnesses: [],
+        maxTokens: 5000,
+        deadlineSeconds: 300,
+      },
+    });
+    await declareGoal({ store, contract, now: T0 });
+    const d = await driveGoal({ store, goalId: "drive-parallel", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+
+    const started = d.actions.filter((a) => a.action === "start_round").map((a) => a.roundNumber);
+    assert.deepEqual(started, [1, 2, 3], "all three parallel slots open in a single pass");
+    const waits = d.actions.filter((a) => a.action === "waiting_work");
+    assert.equal(waits.length, 3, "each parallel round parks its own card");
+    assert.deepEqual(waits.map((w) => w.roundId), ["drive-parallel:r1", "drive-parallel:r2", "drive-parallel:r3"]);
+
+    const cards = ["r1", "r2", "r3"].map((r) => engine.get(`goal-drive-parallel-${r}-a1-c0`));
+    assert.deepEqual(cards.map((c) => c?.card?.requires?.node), ["win-admin", "win-xinru2-acp", "win-xinru3"]);
+    assert.deepEqual(cards.map((c) => c?.state), ["pending", "pending", "pending"]);
+    // distinct candidates, no double-start of the same one
+    const view = await getGoalView({ store, goalId: "drive-parallel", now: T0 + 1000 });
+    assert.deepEqual(view.rounds.map((r) => r.candidateId).sort(), ["p-one", "p-three", "p-two"]);
+    assert.deepEqual(view.rounds.map((r) => r.execution.node), ["win-admin", "win-xinru2-acp", "win-xinru3"]);
+    assert.equal(view.stats.openRounds, 3);
+
+    // A fourth pass must not open a fourth round while the pool is full.
+    const again = await driveGoal({ store, goalId: "drive-parallel", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 2000 });
+    assert.equal(again.actions.filter((a) => a.action === "start_round").length, 0);
+    assert.equal(again.actions.filter((a) => a.action === "waiting_work").length, 3);
   } finally {
     await store.close?.();
   }
@@ -1307,3 +1371,211 @@ test("spawned facet goal continue --all --watch isolates per-goal errors and kee
   assert.equal(acpPromptEvents(fx.acpLog).length, 1, "no ACP turn from the failing attempts");
 });
 
+
+test("real PG: pausing a parallel goal parks every open round, resuming cancels them all", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "pause-parallel-"));
+    const { engine } = makeWorkEngine({ capabilities: [] });
+    const contract = goalContract("pause-parallel", {
+      budget: { maxRounds: 6, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+      candidates: [
+        { id: "q-one", title: "暂停一号", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 },
+        { id: "q-two", title: "暂停二号", evidence: ["e2"], value: 8, cost: 1, riskReduction: 1 },
+      ],
+      execution: {
+        space: "goal-drive-test",
+        nodes: ["win-admin", "win-xinru2-acp"],
+        maxParallel: 2,
+        workerCapabilities: [],
+        allowedHarnesses: [],
+        maxTokens: 5000,
+        deadlineSeconds: 300,
+      },
+    });
+    await declareGoal({ store, contract, now: T0 });
+    await driveGoal({ store, goalId: "pause-parallel", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    let view = await getGoalView({ store, goalId: "pause-parallel", now: T0 + 1000 });
+    assert.equal(view.stats.openRounds, 2, "two rounds in flight before the pause");
+
+    const paused = await pauseGoal({ store, goalId: "pause-parallel", note: "operator", now: () => T0 + 2000 });
+    assert.equal(paused.pausedRounds, 2);
+    view = await getGoalView({ store, goalId: "pause-parallel", now: T0 + 2000 });
+    assert.equal(view.goal.status, "paused");
+    assert.deepEqual(view.rounds.map((r) => r.status), ["paused", "paused"], "both parallel rounds are parked");
+
+    const resumed = await resumeGoal({ store, goalId: "pause-parallel", now: () => T0 + 3000 });
+    assert.equal(resumed.goal.status, "active");
+    view = await getGoalView({ store, goalId: "pause-parallel", now: T0 + 3000 });
+    assert.deepEqual(view.rounds.map((r) => r.status), ["cancelled", "cancelled"], "resume retires every parked round");
+    assert.equal(view.stats.openRounds, 0);
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("real PG: an infra failure moves the round to another pooled node instead of retrying the same host", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "failover-"));
+    const wstore = createWorkStore({ backend: "memory" });
+    const calls = [];
+    const executor = createSessionHarnessExecutor({
+      name: "fake-broken-node",
+      capabilities: [],
+      openSession: async (task) => {
+        calls.push({ taskId: task.id, node: task.card?.requires?.node ?? null });
+        return {
+          harness: "fake",
+          session: {
+            async turn() { return { text: "", stopReason: "unknown" }; },
+            async stop() {},
+          },
+        };
+      },
+    });
+    const engine = createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [executor] });
+    await declareGoal({
+      store,
+      contract: goalContract("g-failover", {
+        budget: { maxRounds: 3, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        candidates: [{ id: "f-one", title: "转移一号", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 }],
+        execution: {
+          space: "goal-drive-test",
+          nodes: ["node-a", "node-b"],
+          maxParallel: 1,
+          workerCapabilities: [],
+          allowedHarnesses: [],
+          maxTokens: 5000,
+          deadlineSeconds: 300,
+        },
+      }),
+      now: T0,
+    });
+    const d = await driveGoal({ store, goalId: "g-failover", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0, autoExecute: true });
+    const fo = d.actions.find((a) => a.action === "node_failover");
+    assert.ok(fo, "an infra failure on a pooled node must fail the round over");
+    assert.equal(fo.fromNode, "node-a");
+    assert.equal(fo.node, "node-b");
+    // The failed host is also parked in the shared ledger so other goals skip it.
+    assert.equal(d.actions.some((a) => a.action === "node_quarantined" && a.node === "node-a"), true);
+    assert.equal((await store.listNodeQuarantines({ now: T0 })).some((q) => q.nodeId === "node-a"), true);
+    assert.equal(d.goalStatus, "active", "failover must not park the goal");
+    const view = await getGoalView({ store, goalId: "g-failover", now: T0 + 1000 });
+    assert.equal(view.rounds[0].execution.node, "node-b");
+    assert.deepEqual(view.rounds[0].execution.nodeTried, ["node-a"]);
+    assert.equal(view.rounds[0].execution.nodeFailures[0].failureClass, "infra_failed");
+    // The next pass works the same round on the healthy machine, and once that
+    // machine fails too the pool is exhausted: no second failover, just a wait.
+    const again = await driveGoal({ store, goalId: "g-failover", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 2000, autoExecute: true });
+    assert.equal(again.actions.some((a) => a.action === "node_failover"), false, "an exhausted pool must not shuffle the round again");
+    assert.equal(calls.filter((c) => c.node === "node-a").length, 1, "node-a is not asked twice");
+    assert.ok(calls.filter((c) => c.node === "node-b").length >= 1, "the round really ran on the healthy machine");
+    const after = await getGoalView({ store, goalId: "g-failover", now: T0 + 3000 });
+    assert.deepEqual(after.rounds[0].execution.nodeTried, ["node-a"], "node-b is the current owner, not yet retired");
+    await store.clearNodeQuarantine("node-a");
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("real PG: a node that failed at the harness is quarantined and later goals skip it", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    // 1) Store-level contract: quarantine records, active listing and clearing.
+    const until = T0 + 60_000;
+    const row = await store.quarantineNode({ nodeId: "node-q", until, reason: "infra_failed", now: T0 });
+    assert.equal(row.nodeId, "node-q");
+    assert.equal(row.failures, 1);
+    assert.equal((await store.listNodeQuarantines({ now: T0 })).some((q) => q.nodeId === "node-q"), true);
+    assert.equal((await store.listNodeQuarantines({ now: until + 1 })).some((q) => q.nodeId === "node-q"), false, "an expired quarantine is no longer active");
+    await store.quarantineNode({ nodeId: "node-q", until: until + 1000, reason: "again", now: T0 + 1 });
+    const again = (await store.listNodeQuarantines({ now: T0 + 2 })).find((q) => q.nodeId === "node-q");
+    assert.equal(again.failures, 2);
+    await store.clearNodeQuarantine("node-q");
+    assert.equal((await store.listNodeQuarantines({ now: T0 + 2 })).some((q) => q.nodeId === "node-q"), false);
+
+    // 2) Drive-level: a broken host is parked when a round fails over off it, and
+    //    a *later* goal in the same pool starts on the healthy machine.
+    const repo = fs.mkdtempSync(path.join(TMP, "quarantine-"));
+    const { engine } = makeWorkEngine({ capabilities: [] });
+    const pool = ["node-a", "node-b"];
+    const mk = (goalId, candidateId) => goalContract(goalId, {
+      budget: { maxRounds: 3, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+      candidates: [{ id: candidateId, title: "隔离测试", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 }],
+      execution: { space: "goal-drive-test", nodes: pool, maxParallel: 1, workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+    });
+    // Park node-a as if the previous goal's round had just failed over off it.
+    await store.quarantineNode({ nodeId: "node-a", until: T0 + 600_000, reason: "infra_failed: MCP", now: T0 });
+    await declareGoal({ store, contract: mk("g-quarantine-skip", "qs-one"), now: T0 });
+    await driveGoal({ store, goalId: "g-quarantine-skip", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    const view = await getGoalView({ store, goalId: "g-quarantine-skip", now: T0 + 1000 });
+    assert.equal(view.rounds[0].execution.node, "node-b", "a quarantined host is skipped for a new round");
+    const card = engine.get("goal-g-quarantine-skip-r1-a1-c0");
+    assert.equal(card.card.requires.node, "node-b");
+    await store.clearNodeQuarantine("node-a");
+  } finally {
+    await store.close?.();
+  }
+});
+test("real PG: facet goal quarantine CLI accepts --list / --clear as boolean flags", { skip: !pgAvailable }, async () => {
+  const { goalMain } = await import("../facet/cli/goal-commands.mjs");
+  const store = createGoalLoopStore({ url: testUrl });
+  const run = async (argv) => {
+    const out = [];
+    const errs = [];
+    const code = await goalMain(argv, { store, log: (l) => out.push(l), logError: (l) => errs.push(l), syncNarrative: false });
+    return { code, json: out.length ? JSON.parse(out.join("\n")) : null, errs };
+  };
+  try {
+    const parked = await run(["quarantine", "--node", "node-cli", "--seconds", "60", "--reason", "cli-test"]);
+    assert.equal(parked.code, 0);
+    assert.equal(parked.json.node.nodeId, "node-cli");
+    const listed = await run(["quarantine", "--list"]);
+    assert.equal(listed.code, 0, JSON.stringify(listed.errs));
+    assert.equal(listed.json.nodes.some((q) => q.nodeId === "node-cli"), true);
+    const cleared = await run(["quarantine", "--node", "node-cli", "--clear"]);
+    assert.equal(cleared.code, 0, JSON.stringify(cleared.errs));
+    assert.equal(cleared.json.cleared, 1);
+    const after = await run(["quarantine", "--list"]);
+    assert.equal(after.json.nodes.some((q) => q.nodeId === "node-cli"), false);
+  } finally {
+    await store.clearNodeQuarantine("node-cli").catch(() => {});
+    await store.close?.();
+  }
+});
+
+test("real PG: candidates touching the same declared scope are serialized, not opened in parallel", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const contract = goalContract("g-scope-serial", {
+      budget: { maxRounds: 3, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+      execution: { space: "goal-drive-test", nodes: ["node-a", "node-b"], maxParallel: 2, workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      candidates: [
+        { id: "pal-1", title: "写 pal.mjs 的 first", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1, scope: ["src/pal.mjs"] },
+        { id: "pal-2", title: "写 pal.mjs 的 second", evidence: ["e2"], value: 8, cost: 1, riskReduction: 1, scope: ["src/pal.mjs"] },
+      ],
+    });
+    await declareGoal({ store, contract, now: T0 });
+    const t1 = await tickGoal({ store, goalId: "g-scope-serial", now: T0 });
+    assert.equal(t1.action, "start_round");
+    assert.equal(t1.round.candidate.id, "pal-1");
+    // A free slot exists (two nodes, maxParallel 2), but pal-2 shares src/pal.mjs
+    // with the in-flight round, so it must wait for pal-1 to finish.
+    const t2 = await tickGoal({ store, goalId: "g-scope-serial", now: T0 + 1000 });
+    assert.equal(t2.action, "wait_round");
+    assert.equal(t2.reason, "scope_conflict");
+    assert.equal(t2.scopeBlocked[0].candidateId, "pal-2");
+    assert.equal(t2.scopeBlocked[0].blockedBy, "pal-1");
+    const viewBlocked = await getGoalView({ store, goalId: "g-scope-serial", now: T0 + 1500 });
+    assert.equal(viewBlocked.rounds.length, 1, "no second round was opened while the scope was busy");
+    const e1 = await recordGoalEvent({ store, goalId: "g-scope-serial", roundId: t1.round.roundId, event: { type: "local_green" }, now: T0 + 2000 });
+    await recordGoalEvent({ store, goalId: "g-scope-serial", roundId: e1.round.roundId, event: { type: "ci_green" }, now: T0 + 3000 });
+    const t3 = await tickGoal({ store, goalId: "g-scope-serial", now: T0 + 4000 });
+    assert.equal(t3.action, "start_round");
+    assert.equal(t3.round.candidate.id, "pal-2");
+    assert.equal(t3.round.roundNumber, 2);
+  } finally {
+    await store.close?.();
+  }
+});

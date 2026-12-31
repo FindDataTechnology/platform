@@ -941,7 +941,15 @@ export class AcpHarnessAdapter {
     // the manager's in-flight lane discipline reads it synchronously.
     this.#activeTurns += 1;
     try {
-      const rec = await this.#ensureSession(sessionId, cwd);
+      // 会话级能力挂载（execution-plane-decoupling P1 / C1）：调用方没显式给 cwd 时，
+      // 由 spawn 时注入的 provider 按 sessionId 解析该会话自己的 workspace。一个常驻
+      // 进程因此可以同时承载挂不同能力 digest 的多个会话——能力跟着会话走，不跟着进程走。
+      // provider 缺省 = 老行为（spawn cwd），一个字符都不变。
+      const resolvedCwd = cwd
+        ?? (typeof this.spawnSpec?.sessionCwdProvider === "function"
+          ? await this.spawnSpec.sessionCwdProvider(sessionId)
+          : null);
+      const rec = await this.#ensureSession(sessionId, resolvedCwd);
       // Apply the spawn-time model once per session (the descriptor's effective
       // model; a live switch goes through request("session/set_config_option")).
       // codex-acp already received `-c model="..."` at spawn; sending the tuple

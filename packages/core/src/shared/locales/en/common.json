@@ -64,6 +64,7 @@
     "objectFocusMissing": "This object no longer exists"
   },
   "nav": {
+    "dashboards": "Dashboards",
     "inbox": "Inbox",
     "chat": "Chat",
     "family": {
@@ -7360,8 +7361,10 @@
     "withCount": "{{label}} ({{count}})"
   },
   "tideBoard": {
-    "title": "Tide Board",
-    "subtitle": "Read-only projection of a facet deployment's tide ledger (set TIDE_BOARD_URL to enable)",
+    "title": "Tide Console",
+    "subtitle": "Tide human console: attention, agents, lanes, stories, evidence and activity (the same console as FACET)",
+    "tasksTitle": "Task ledger",
+    "tasksSubtitle": "Read-only task ledger with change/status filters and evidence links (legacy board kept for deep links)",
     "notConfigured": {
       "title": "Tide board not connected",
       "hint": "Set the deployment env var TIDE_BOARD_URL (a facet deployment address) to see this deployment's dispatched tasks and gate verdicts."

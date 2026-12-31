@@ -873,7 +873,14 @@ export async function runViewportGate({
   await cdp.send("Network.enable");
   const net = { responses: new Map(), finished: [] };
   cdp.on("Network.responseReceived", (e) => {
-    net.responses.set(e.requestId, { url: e.response.url, type: e.type, mimeType: e.response.mimeType || "", status: e.response.status });
+    const declared = Number(e.response.headers?.["Content-Length"] ?? e.response.headers?.["content-length"]);
+    net.responses.set(e.requestId, {
+      url: e.response.url,
+      type: e.type,
+      mimeType: e.response.mimeType || "",
+      status: e.response.status,
+      declaredBytes: Number.isFinite(declared) && declared > 0 ? declared : null,
+    });
   });
   cdp.on("Network.loadingFinished", (e) => {
     const info = net.responses.get(e.requestId);
@@ -962,6 +969,20 @@ export async function runViewportGate({
     }
     if (!navError) settledInfo = await settlePage();
 
+    // 解码后字节（performance resource timing）：gzip/brotli/identity 三种传输
+    // 表示下面 transferSize 会差 2-3 倍，ratchet 因此会随机翻红/翻绿。decodedBodySize
+    // 与压缩方式无关，是「这份 JS 到底多大」的唯一稳定口径。
+    let decodedByUrl = new Map();
+    try {
+      const timing = await page.evaluate(() =>
+        performance
+          .getEntriesByType("resource")
+          .filter((e) => e.initiatorType === "script" || /\.m?js(\?|#|$)/i.test(e.name))
+          .map((e) => ({ url: e.name, decoded: e.decodedBodySize || 0, transfer: e.transferSize || 0 })),
+      );
+      decodedByUrl = new Map(timing.map((t) => [t.url, t]));
+    } catch {}
+
     let dom = null;
     try {
       dom = await page.evaluate(measureInPage);
@@ -973,8 +994,14 @@ export async function runViewportGate({
 
     const scripts = net.finished
       .filter((r) => r.type === "Script" || /javascript|ecmascript/i.test(r.mimeType) || /\.m?js(\?|#|$)/i.test(r.url))
-      .filter((r) => r.bytes > 0)
-      .map((r) => ({ url: r.url, bytes: r.bytes, status: r.status }));
+      .map((r) => {
+        const t = decodedByUrl.get(r.url);
+        // 解码字节优先；跨域且无 Timing-Allow-Origin 时 decodedBodySize 为 0，
+        // 退回到 Content-Length / 传输字节，避免整段被当成 0KB。
+        const bytes = (t?.decoded ?? 0) > 0 ? t.decoded : (r.declaredBytes ?? r.bytes);
+        return { url: r.url, bytes, transferBytes: r.bytes, decoded: (t?.decoded ?? 0) > 0, status: r.status };
+      })
+      .filter((r) => r.bytes > 0);
     const initialJsBytes = scripts.reduce((s, x) => s + x.bytes, 0);
 
     let screenshotRel = null;

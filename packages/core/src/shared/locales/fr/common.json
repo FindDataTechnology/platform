@@ -64,6 +64,7 @@
     "objectFocusMissing": "Cet objet n’existe plus"
   },
   "nav": {
+    "dashboards": "Tableaux de bord",
     "inbox": "Boîte",
     "chat": "Discussion",
     "family": {
@@ -7360,8 +7361,10 @@
     "withCount": "{{label}} ({{count}})"
   },
   "tideBoard": {
-    "title": "Tableau de marée",
-    "subtitle": "Projection en lecture seule du registre tide d'un déploiement facet (définir TIDE_BOARD_URL pour l'activer)",
+    "title": "Console Tide",
+    "subtitle": "Console humaine Tide : attention, agents, couloirs, récits, preuves et activité (la même console que FACET)",
+    "tasksTitle": "Registre des tâches",
+    "tasksSubtitle": "Registre de tâches en lecture seule avec filtres change/status et liens de preuve (ancien tableau conservé pour les liens profonds)",
     "notConfigured": {
       "title": "Tableau de marée non connecté",
       "hint": "Définissez la variable d'environnement de déploiement TIDE_BOARD_URL (une adresse de déploiement facet) pour voir les tâches dispatchées et les verdicts de porte de ce déploiement."
