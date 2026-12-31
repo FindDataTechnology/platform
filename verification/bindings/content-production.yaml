@@ -151,3 +151,23 @@ bindings:
   tests:
   - kind: node
     file: lib/test/content-lessons.test.mjs
+- id: bind-content-production-real-vs-schematic-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-real-vs-schematic
+  scenario: A1
+  title: 逐帧扫描示意角标：所有示意帧都带「示意」角标，缺角标的示意帧按帧段判红
+  evidenceMode: real
+  note: 真视频真子进程：ffmpeg 逐帧解码 TUT-01 2 秒片段 → 60 帧全带暖橙「示意」角标 PASS exit 0；用 drawbox 遮掉第 20–40 帧角标后同扫描判红 exit 1 点名 20–40（21 帧）；本机 TUT-01 全量 14916 帧实扫 → 14 帧示意帧缺角标（14048–14061，468.27s 起）判红，品牌结尾卡无角标只按计划不判红。
+  tests:
+  - kind: node
+    file: lib/test/content-real-vs-schematic.test.mjs
+- id: bind-content-production-real-vs-schematic-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-real-vs-schematic
+  scenario: A2
+  title: 自称教程但未取得真实录屏的成片标 animatic 不计入已完成；发布包不得称真实录屏教程
+  evidenceMode: real
+  note: 真台账真发布文案：content-backlog-v1.json 的 TUT-01 判 animatic 且 counts_as_completed=false；03-发布文案.md 第 74/137/161 行「真实录屏」3 处判红（PUBLISH_COPY_CLAIMS_REAL_RECORDING）exit 1；否定引用（不是真实录屏/未取得真实录屏/不得称）不误报；自称 delivered 的 animatic 教程另判 ANIMATIC_COUNTED_AS_COMPLETED；CLI 用法读盘错 exit 2。
+  tests:
+  - kind: node
+    file: lib/test/content-real-vs-schematic.test.mjs
