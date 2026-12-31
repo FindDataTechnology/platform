@@ -34,6 +34,8 @@ createSegmenter({ vad, sampleRate = 16000, encode, minDurationMs = 300 })
 
 `encodeWav(frames)` 产出**完整、可 seek** 的 44 字节 RIFF/WAVE PCM 头 + 数据，头部长度字段写实际值。
 
+`readWavHeader(buf)` 按 RIFF chunk 逐块走，不假设 44 字节定长：ffmpeg 等工具会在 `fmt ` 与 `data` 之间插 `LIST/INFO` 等块，固定 offset 读会把块头长度当成 `dataLen`；`dataLen` 按文件实际字节截断，`size=0/0xFFFFFFFF`（流式写出）按剩余字节算。
+
 这一条是硬要求，不是偏好：平台 voice 路由背后的音频通道只接受完整可 seek 的文件，
 **webm / ogg / 分片 mp4 会被 400 拒绝，而每来一个这种请求会让共享音频账号退出轮转约一分钟**
 （实测见 `server/voice-containers.js`）。会议里每 2 秒一段话，用错容器等于把整条语音通道打挂，
