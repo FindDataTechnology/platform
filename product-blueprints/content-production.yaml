@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 3
-updated: '2026-12-31'
+version: 4
+updated: '2027-01-01'
 domain: content-production
 vision: 把对外内容从「一次发布」变成一条有闸的生产线：每条选题先带证据，每条成片先过合规硬闸 与审美闸，每次发布留下可复核回执，每轮表现写回下次选题——同一条流程能从一条片放大到 一个领域包、一个平台矩阵。
 problem: 内容已经真实发出去了（48 条分发记录、五个平台、六个重点样板领域），但「发出去」这件事 本身还坐在人手里：合规是事后被平台删了才补的机制，抖音 9 条在两张台账里状态互相矛盾， 教程类最大的成片其实是示意 animatic
@@ -71,7 +71,8 @@ user_stories:
     when: 再次尝试上传
     then: 冻结的 PASS 证据因指纹不匹配而失效，上传被阻断且零请求发出
   links:
-    changes: []
+    changes:
+    - content-compliance-gate
 - id: S-cp-real-vs-schematic
   as_a: R-reviewer
   i_want: 每帧都能判出是真实素材还是示意
@@ -216,6 +217,9 @@ user_stories:
     changes:
     - domain-orchestration-content-production
 history:
+- version: 4
+  date: '2027-01-01'
+  note: S-cp-compliance-gate-blocks 落载体 change content-compliance-gate：平台规则合规闸逐条定位违规（frame/cue@秒）、PASS 证据绑定视频与字幕指纹、未过闸或过闸后被改动即阻断上传且零请求。
 - version: 3
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 content-production 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

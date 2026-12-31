@@ -31,3 +31,23 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-content-production-compliance-gate-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-compliance-gate-blocks
+  scenario: A1
+  title: 合规闸逐条指出违规（帧号/时间码）且 fail 证据阻断上传、零请求
+  evidenceMode: real
+  note: 真盘：临时目录写真实字幕 JSON 与假视频字节，evaluateCompliance 逐条断言 rule/literal/where（cue:1@2.5s、frame:12、frame:88）；createComplianceEvidence 落盘 verdict=fail，assertUploadAllowed 返回 COMPLIANCE_NOT_PASSED 且 upload 计数为 0；未知平台显式抛 CONTENT_COMPLIANCE_UNKNOWN_PLATFORM。
+  tests:
+  - kind: node
+    file: lib/test/content-compliance-gate.test.mjs
+- id: bind-content-production-compliance-gate-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-compliance-gate-blocks
+  scenario: A2
+  title: PASS 证据绑定视频/字幕指纹，过闸后改 1 字节或 1 个字即失效阻断
+  evidenceMode: real
+  note: 真盘：真文件 sha256 指纹写证据，匹配时 upload 放行 1 次；改成片最后 1 字节 → COMPLIANCE_FINGERPRINT_MISMATCH(kind=video) 阻断；改字幕 1 字 → kind=cues 阻断；无证据/缺槽位各有 code，均零上传请求。
+  tests:
+  - kind: node
+    file: lib/test/content-compliance-gate.test.mjs

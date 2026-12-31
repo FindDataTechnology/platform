@@ -1,0 +1,18 @@
+id: content-compliance-gate
+kind: acceptance
+asserts:
+  - 合规闸按平台规则逐条指出违规：站点 URL / 英文站名 / 其他平台名，每条带字面、帧号或时间码（cue 序号 + 秒）
+  - 未通过合规闸的成片：证据 verdict=fail 落盘，上传调用被阻断且零请求发出
+  - 过闸后的 PASS 证据绑定视频与字幕指纹：成片改 1 字节或字幕改 1 个字，指纹不匹配即刻失效，上传阻断且零请求发出
+  - 无证据/未过闸/证据格式不符/缺素材 各有明确 code，均不发出上传请求
+scenarios:
+  - story: S-cp-compliance-gate-blocks
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/content-compliance-gate.test.mjs'
+    expect: "pass"
+  - story: S-cp-compliance-gate-blocks
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test lib/test/content-compliance-gate.test.mjs'
+    expect: "pass"
