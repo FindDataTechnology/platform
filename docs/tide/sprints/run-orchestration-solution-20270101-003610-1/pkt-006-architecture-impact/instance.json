@@ -1,0 +1,379 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-006-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "锁定 change add-dashboard-spec-migration 的看板架构边界：声明/管理型看板由生成器产出 workbench-spec/1 的 dashboard/spec.json，宿主只认 spec 来源（pack/builtin/ops）并用 <Workbench> 渲染；/api/dashboards 每条记录带 specDigest 与 source（旧记录如实标 legacy）；读面统一 {data, sources[], sampledAt, reason?} 封套，前端区分 ErrorState / EmptyState 并展示 provenance，绝不以 0 代替失败。本包只做收尾归档（修 acceptance.yaml、openspec archive 合并主规格、产出文档对象），不改运行时实现。",
+    "invariants": [
+      {
+        "id": "INV-DASHBOARD-SPEC",
+        "statement": "A 类声明/管理型看板 MUST 由生成器产出 dashboard/spec.json（workbench-spec/1）并通过 ds workbench check；内置包生成器 scripts/generate_builtin_pack_dashboards.py 与 server/builtin-pack-bootstrap.js 的 planPackDashboards / materializePackDashboards 物化 spec 而非实现页；手写 index.html 只允许为无业务逻辑、无数据请求的 preview。",
+        "source": "openspec/specs/add-dashboard-spec-migration/spec.md；scripts/generate_builtin_pack_dashboards.py；server/builtin-pack-bootstrap.js",
+        "verification": "node --test test/builtin-pack-dashboard-spec.test.mjs → 5/5 pass；python3 scripts/check_pack_dashboards.py --strict → exit 0（generated=22 spec-backed / custom(legacy)=3，every generated board has a valid spec-backed preview）；node --test test/pack-dashboard-negative-controls.test.mjs → 1/1 pass（缺 spec / 非法 spec / 内嵌与磁盘不一致三条负对照各自红）"
+      },
+      {
+        "id": "INV-DASHBOARD-DIGEST",
+        "statement": "/api/dashboards 每条记录 MUST 带 specDigest 与 source（pack/builtin/ops）；缺字段的旧记录如实标 legacy 而不伪造摘要；清单内嵌 spec 副本 MUST 与磁盘逐字节一致；非法 spec MUST NOT 降级为半成品（renderMode=href + specErrors, legacy=false）。",
+        "source": "openspec/specs/add-dashboard-spec-migration/spec.md；server/builtin-pack-bootstrap.js；lib/dashboard-spec.js；lib/pack-dashboard-spec.js",
+        "verification": "node --test test/builtin-pack-dashboard-spec.test.mjs（注册表 digest/来源与 legacy 用例 pass）；node scripts/check-dashboard-specs.mjs → exit 0（entries 37 — spec 34 (workbench 34 / surface 0) / href 3 (invalid 0)，by source builtin=5 layer=7 pack=25）"
+      },
+      {
+        "id": "INV-DASHBOARD-READ-ENVELOPE",
+        "statement": "读面 GET /api/ability-ops/:ability/:op MUST 统一返回 read-envelope/1：{data, sources[], sampledAt, reason?}；上游 5xx / 超时 / 未接线 op MUST 返回 ok:false + reason/code 且不返回 data（绝不补 0）；上游正常但无数据 MUST 返回 ok:true + reason 的 honest empty，与错误态可区分。",
+        "source": "lib/ability-ops.js；facet/ability-ops-routes.js；openspec/specs/add-dashboard-spec-migration/spec.md",
+        "verification": "node --test test/dashboard-read-envelope.test.mjs → 6/6 pass（success 带 sources/sampledAt；upstream error ok:false with reason and code, never data 0；honest empty ok:true with reason；缺 op 404 OP_NOT_IMPLEMENTED；内置 provider 真实 sources/sampledAt）"
+      },
+      {
+        "id": "INV-WORKBENCH-CLIENT-STATES",
+        "statement": "前端 workbench data-client MUST 把 HTTP 错误、ok:false、网络失败映射为 states.error（带 reason、data 保持 undefined、绝不写 0），把 honest empty 映射为 states.empty 并保留 reason，同时记录 provenance（sources / sampledAt）供 <Workbench provenance> 折叠展示。",
+        "source": "packages/facet-components/src/workbench/data-client.ts；packages/facet-components/test/workbench-data-client.test.mjs",
+        "verification": "node --test packages/facet-components/test/workbench-data-client.test.mjs → 5/5 pass（success envelope 带 provenance；HTTP error / ok:false 与 network failure 设 error state 且无 data；honest empty keeps ok:true + reason 并记录 provenance）"
+      },
+      {
+        "id": "INV-DASHBOARD-NO-PAGE-IFRAME",
+        "statement": "12 条 builtin/layer 看板的 spec MUST NOT 再内嵌原手写页 iframe；原页面 URL 仅保留在 spec.sources.page 作为「打开完整页面 ↗」外链；builtin:observability 由 17 个 widget（14 个 obs.* op 经请求上下文回读同源 /api/* 读面）承担读面，facet/web/public/observability.html 物理删除且 dashboard-retirement-plan --strict 必须 exit 0。",
+        "source": "lib/platform-board-spec.js；lib/board-ops.js；lib/observability-ops.js；lib/ability-ops.js",
+        "verification": "node --test test/platform-board-spec-ops.test.mjs → 6/6 pass（12 数据看板绑定真实 op、失败诚实、无 iframe、sources 仍留 href）；node --test test/dashboard-legacy-migration.test.mjs → 3/3 pass（never embeds it）；node --test facet/observability-board.test.mjs → 10/10 pass；node scripts/dashboard-retirement-plan.mjs --strict → exit 0（no page-only sections left）"
+      },
+      {
+        "id": "INV-DASHBOARD-STORY-EVIDENCE",
+        "statement": "归档 change 2027-01-01-add-dashboard-spec-migration 的 acceptance.yaml MUST 为 us-dashboard-from-spec（ac-ds-1..3）与 us-dashboard-read-honest（ac-dr-1..3）各声明一条可复跑的 command-succeeds 探针且全绿；归档后主规格 openspec/specs/add-dashboard-spec-migration/spec.md 生效，蓝图 links.changes 保持双侧登记，故事 status 由 Tide gate/verdict 结算而不得手改。",
+        "source": "openspec/changes/archive/2027-01-01-add-dashboard-spec-migration/acceptance.yaml；openspec/specs/add-dashboard-spec-migration/spec.md；product-blueprints/interaction-surface.yaml",
+        "verification": "六条 acceptance 探针逐条 exit 0（5/5、3/3、E14+contract、3/3、2/2、4/4）；node scripts/check-product-blueprint.mjs changes --strict 对本 change 0 命中；openspec validate add-dashboard-spec-migration --strict 与归档条目 openspec validate --archived 均 valid=true / issues=[]"
+      }
+    ],
+    "components": [
+      {
+        "id": "builtin-pack-dashboard-generator",
+        "name": "内置包看板生成器",
+        "responsibility": "scripts/generate_builtin_pack_dashboards.py 为每个内置包产出 dashboard/spec.json（workbench-spec/1）与一份无业务逻辑的 preview.html，不再写实现页 index.html。",
+        "interfaces": [
+          "scripts/generate_builtin_pack_dashboards.py",
+          "dashboard/spec.json",
+          "dashboard/preview.html"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "pack-dashboard-bootstrap",
+        "name": "pack 看板物化与注册表",
+        "responsibility": "server/builtin-pack-bootstrap.js 的 planPackDashboards / materializePackDashboards 物化 spec，并在 /api/dashboards 每条记录写 specDigest 与 source（pack/builtin/ops），旧记录如实标 legacy；装/卸 pack 时看板入口出现或 404。",
+        "interfaces": [
+          "server/builtin-pack-bootstrap.js",
+          "GET /api/dashboards"
+        ],
+        "dependsOn": [
+          "builtin-pack-dashboard-generator"
+        ]
+      },
+      {
+        "id": "dashboard-render-contract",
+        "name": "看板渲染契约与 spec 校验",
+        "responsibility": "lib/dashboard-spec.js 与 lib/pack-dashboard-spec.js 定义 renderMode（spec/workbench/href）、specDigest（与渲染器同一 FNV-1a）与 legacy 标记，非法 spec 不降级为半成品而是 href + specErrors。",
+        "interfaces": [
+          "lib/dashboard-spec.js",
+          "lib/pack-dashboard-spec.js",
+          "packages/facet-components/src/workbench/spec.mjs"
+        ],
+        "dependsOn": [
+          "pack-dashboard-bootstrap"
+        ]
+      },
+      {
+        "id": "platform-board-spec",
+        "name": "builtin/layer 看板 spec 与 op widget",
+        "responsibility": "lib/platform-board-spec.js 把 12 条 builtin/layer 手写页看板转成一个 workbench-spec/1（含 builtin:observability 17 widget），lib/board-ops.js 提供 16 个 provider、lib/observability-ops.js 提供 14 个 obs.* provider 读本机真实源；失败 ok:false+code、零行 empty:true、平台页承载的 knowledge/memory/ciyuan 显式 SOURCE_UNAVAILABLE 并点名页面。",
+        "interfaces": [
+          "lib/platform-board-spec.js",
+          "lib/board-ops.js",
+          "lib/observability-ops.js"
+        ],
+        "dependsOn": [
+          "dashboard-render-contract"
+        ]
+      },
+      {
+        "id": "ability-ops-envelope",
+        "name": "读面统一封套",
+        "responsibility": "lib/ability-ops.js 与 facet/ability-ops-routes.js 实现 GET /api/ability-ops/:ability/:op：统一 read-envelope/1 {data, sources[], sampledAt, reason?}，错误 ok:false + reason/code 不带 data，空数据 ok:true + reason，未接线 op 404 OP_NOT_IMPLEMENTED。",
+        "interfaces": [
+          "lib/ability-ops.js",
+          "facet/ability-ops-routes.js",
+          "GET /api/ability-ops/:ability/:op"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "workbench-host-renderer",
+        "name": "宿主渲染与前端状态",
+        "responsibility": "<Workbench> 渲染 workbench-spec/1；packages/facet-components/src/workbench/data-client.ts 把失败映射为 ErrorState（带 reason、不写 0）、honest empty 映射为 EmptyState 并记录 provenance（sources/sampledAt）。",
+        "interfaces": [
+          "packages/facet-components/src/workbench/data-client.ts",
+          "<Workbench>"
+        ],
+        "dependsOn": [
+          "ability-ops-envelope",
+          "dashboard-render-contract"
+        ]
+      },
+      {
+        "id": "dashboard-criteria",
+        "name": "看板判据与负对照",
+        "responsibility": "scripts/check_pack_dashboards.py（E14）要求 dashboard/spec.json 存在且过 ds workbench check、内嵌副本与磁盘 digest 一致、手写实现红；scripts/check-dashboard-specs.mjs 校验 /api/dashboards 渲染契约；scripts/dashboard-retirement-plan.mjs --strict 确认无 page-only 区块；test/pack-dashboard-negative-controls.test.mjs 钉住三条负对照。",
+        "interfaces": [
+          "python3 scripts/check_pack_dashboards.py --strict",
+          "node scripts/check-dashboard-specs.mjs",
+          "node scripts/dashboard-retirement-plan.mjs --strict"
+        ],
+        "dependsOn": [
+          "pack-dashboard-bootstrap",
+          "platform-board-spec"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "声明/管理型看板从手写实现迁移为 spec + 宿主渲染的契约（openspec 主规格 add-dashboard-spec-migration）",
+        "看板判据 E14/后继、/api/dashboards specDigest 与 source 标记、读面封套与前端错误态/空态/溯源语义",
+        "us-dashboard-from-spec / us-dashboard-read-honest 的 acceptance.yaml 场景声明与 change 归档（2027-01-01-add-dashboard-spec-migration）"
+      ],
+      "doesNotOwn": [
+        "pack 数据上游口径（保持 opsUrl / solution-ops-v1 不变）",
+        "fleet-packs 的 tooling/generate_pack_dashboards.py 同构改造（紧随其后的独立 change）",
+        "add-workbench-runtime 的渲染器与校验器本体（本 change 依赖其落地，不重复实现）",
+        "蓝图故事 status=verified 的最终裁决（由 Tide gate/verdict 按场景证据结算，本包未手改）",
+        "其他并行 change 的归档与仓库级 archive-hygiene 清零"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-DASHBOARD-01",
+        "decision": "看板改由生成器产出 workbench-spec/1 的 dashboard/spec.json，宿主只认 spec 来源（pack/builtin/ops）并用 <Workbench> 渲染，不再认识「看板」对象；手写 index.html 只允许无业务逻辑 preview。",
+        "consequence": "80+ 声明型看板不再是 80 份会烂的代码，装卸 pack 时看板随 spec 出现或 404；代价是旧手写页的写操作退出只读看板 surface（如 observability 的能力修订草稿批准/应用/拒绝 POST、对比与 cohort 选择器、观测助手对话框），API 与 CLI 仍在。"
+      },
+      {
+        "id": "ADR-DASHBOARD-02",
+        "decision": "读面统一 read-envelope/1 {data, sources[], sampledAt, reason?}：失败是 ok:false + reason/code 且不带 data，空数据是 ok:true + reason 的 honest empty；前端分别映射 ErrorState / EmptyState 并展示 provenance，绝不把失败渲染成 0。",
+        "consequence": "排除了「假零」决策风险，但要求每个 op provider 明确区分失败与零行；平台页承载的 knowledge/memory/ciyuan 必须显式 SOURCE_UNAVAILABLE 并点名页面，而不是回退 0。"
+      },
+      {
+        "id": "ADR-DASHBOARD-03",
+        "decision": "遗留 native/static 看板统一用 lib/platform-board-spec.js 包装为 workbench-spec/1，原路由只写进 spec.sources.page 作外链（不再 iframe 内嵌），12 条 builtin/layer 看板接 ability op widget；observability.html 物理删除后由 builtin:observability 的 17 widget / 14 个 obs.* op 承担读面。",
+        "consequence": "页面级实现全部退场（dashboard-retirement-plan --strict exit 0，E14 拦截含业务逻辑的手写页）；代价是 observability 旧页写操作不在只读看板 surface 内，需另立 change 设计受控 action/gate 才能回到界面。"
+      },
+      {
+        "id": "ADR-DASHBOARD-04",
+        "decision": "收尾归档只做验收声明修正与 openspec archive：ac-ds-3 串上 check-dashboard-specs.mjs 并删除蓝图不存在的 ac-ds-4；为 us-dashboard-read-honest 补 ac-dr-1/2/3 三条 --test-name-pattern command-succeeds 探针；不改运行时实现、不改蓝图正文、不改共享 verification/verification.yaml。",
+        "consequence": "归档前蓝图 changes --strict 对本 change 的 4 条 ERROR 清零，interaction-surface 场景声明覆盖由 34/38 提升到 37/38（us-dashboard-read-honest 3/3）；代价是探针依赖测试标题文本，测试改名需同步维护归档 acceptance.yaml。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node --test test/builtin-pack-dashboard-spec.test.mjs",
+        "result": "exit 0：tests 5 / pass 5 / fail 0",
+        "status": "passed"
+      },
+      {
+        "check": "node --test test/pack-dashboard-uninstall.test.mjs",
+        "result": "exit 0：tests 3 / pass 3 / fail 0",
+        "status": "passed"
+      },
+      {
+        "check": "python3 scripts/check_pack_dashboards.py --strict && node scripts/check-dashboard-specs.mjs",
+        "result": "exit 0：generated=22 spec-backed / custom(legacy)=3［bench, ciyuan, facet-steward-team］；entries 37 — spec 34 (workbench 34 / surface 0) / href 3 (invalid 0)，by source builtin=5 layer=7 pack=25",
+        "status": "passed"
+      },
+      {
+        "check": "ac-dr-1 / ac-dr-2 / ac-dr-3 的 --test-name-pattern 探针（test/dashboard-read-envelope.test.mjs + packages/facet-components/test/workbench-data-client.test.mjs）",
+        "result": "exit 0：分别 3/3、2/2、4/4 pass；整文件复跑 dashboard-read-envelope 6/6、workbench-data-client 5/5",
+        "status": "passed"
+      },
+      {
+        "check": "node --test test/platform-board-spec-ops.test.mjs test/dashboard-legacy-migration.test.mjs test/pack-dashboard-negative-controls.test.mjs facet/observability-board.test.mjs",
+        "result": "exit 0：tests 20 / pass 20 / fail 0（6+3+1+10）",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/dashboard-retirement-plan.mjs --strict",
+        "result": "exit 0：✓ no page-only sections left; the hand-written pages can be removed",
+        "status": "passed"
+      },
+      {
+        "check": "openspec archive add-dashboard-spec-migration --yes 与 openspec validate add-dashboard-spec-migration --strict",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: add-dashboard-spec-migration: create；+2 added；archived as 2027-01-01-add-dashboard-spec-migration；主规格 Specification 'add-dashboard-spec-migration' is valid；归档条目 openspec validate --archived 输出 valid=true、issues=[]",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/check-product-blueprint.mjs changes --strict（本 change）与 --strict product-blueprints/interaction-surface.yaml",
+        "result": "修复前 4 ERROR（ac-ds-4 场景不存在 + ac-dr-1/2/3 缺声明）；修复并归档后本 change 0 命中；interaction-surface 蓝图 OK — 15 story(ies), version 4，strict 通过；场景声明覆盖 34/38 → 37/38",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/domain-orchestration.mjs verify --all --strict / node scripts/tide-verification.mjs validate / node --test lib/domain-orchestration.test.mjs",
+        "result": "domains=17 ok=17 gap=0 checks=102/102；bindings ok=true 261 errors=0；tests 4 / pass 4 / fail 0",
+        "status": "passed"
+      },
+      {
+        "check": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：83 个其他并行/既有 complete-but-open change 仍在 offender 列表；本 change 已归档、grep 0 命中，不在其中",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-DASHBOARD-ARCHIVE-HYGIENE",
+        "risk": "仓库级 scripts/test-openspec-archive-hygiene.mjs 仍红：83 个其他 complete-but-open change 未归档，会掩盖单个包归档是否生效。",
+        "mitigation": "核对 offender 列表确认本 change 不在其中，并用 openspec validate --archived 本条目 valid=true、openspec list 无活跃条目、openspec validate add-dashboard-spec-migration --strict 通过共同证明归档生效。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-DASHBOARD-TEST-NAME-PATTERN",
+        "risk": "ac-dr-1/2/3 依赖 --test-name-pattern 匹配测试标题；若后续重命名测试，node --test 零匹配仍可能 exit 0 形成空跑。",
+        "mitigation": "本次逐条确认命中 3/2/4 条真实 pass；测试标题调整时同步更新归档 acceptance.yaml 或改为整文件探针。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-DASHBOARD-VERDICT",
+        "risk": "us-dashboard-from-spec 与 us-dashboard-read-honest 的最终 verdict 尚未由 Tide gate/verdict 结算，本包未改蓝图 status。",
+        "mitigation": "不手改蓝图 status；由 Tide gate/verdict 按归档 change 的 acceptance.yaml 六条 command-succeeds 场景证据结算。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-DASHBOARD-WRITE-SURFACE",
+        "risk": "observability 旧页写操作（能力修订草稿批准/应用/拒绝 POST、对比与 cohort 选择器、观测助手对话框）不在只读看板 surface 内。",
+        "mitigation": "对应 API 与 CLI 仍在；如需在看板恢复写面，另立 change 按 workbench-spec/1 action-form + RBAC gate 设计受控动作。",
+        "severity": "low"
+      }
+    ],
+    "open_questions": [
+      "observability 旧页的写操作是否需要在 workbench-spec/1 的 action-form + RBAC gate 中恢复（当前仅保留 API/CLI 能力，看板只保留读面）？"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-change-proposal",
+      "path": "../../../../../openspec/changes/archive/2027-01-01-add-dashboard-spec-migration/proposal.md"
+    },
+    {
+      "id": "archived-change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2027-01-01-add-dashboard-spec-migration/acceptance.yaml"
+    },
+    {
+      "id": "archived-change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2027-01-01-add-dashboard-spec-migration/specs/add-dashboard-spec-migration/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/add-dashboard-spec-migration/spec.md"
+    },
+    {
+      "id": "blueprint-interaction-surface",
+      "path": "../../../../../product-blueprints/interaction-surface.yaml"
+    },
+    {
+      "id": "generate-builtin-pack-dashboards",
+      "path": "../../../../../scripts/generate_builtin_pack_dashboards.py"
+    },
+    {
+      "id": "builtin-pack-bootstrap",
+      "path": "../../../../../server/builtin-pack-bootstrap.js"
+    },
+    {
+      "id": "dashboard-spec",
+      "path": "../../../../../lib/dashboard-spec.js"
+    },
+    {
+      "id": "pack-dashboard-spec",
+      "path": "../../../../../lib/pack-dashboard-spec.js"
+    },
+    {
+      "id": "platform-board-spec",
+      "path": "../../../../../lib/platform-board-spec.js"
+    },
+    {
+      "id": "board-ops",
+      "path": "../../../../../lib/board-ops.js"
+    },
+    {
+      "id": "observability-ops",
+      "path": "../../../../../lib/observability-ops.js"
+    },
+    {
+      "id": "ability-ops",
+      "path": "../../../../../lib/ability-ops.js"
+    },
+    {
+      "id": "ability-ops-routes",
+      "path": "../../../../../facet/ability-ops-routes.js"
+    },
+    {
+      "id": "workbench-data-client",
+      "path": "../../../../../packages/facet-components/src/workbench/data-client.ts"
+    },
+    {
+      "id": "check-pack-dashboards-script",
+      "path": "../../../../../scripts/check_pack_dashboards.py"
+    },
+    {
+      "id": "check-dashboard-specs-script",
+      "path": "../../../../../scripts/check-dashboard-specs.mjs"
+    },
+    {
+      "id": "dashboard-retirement-plan",
+      "path": "../../../../../scripts/dashboard-retirement-plan.mjs"
+    },
+    {
+      "id": "test-builtin-pack-dashboard-spec",
+      "path": "../../../../../test/builtin-pack-dashboard-spec.test.mjs"
+    },
+    {
+      "id": "test-dashboard-read-envelope",
+      "path": "../../../../../test/dashboard-read-envelope.test.mjs"
+    },
+    {
+      "id": "test-workbench-data-client",
+      "path": "../../../../../packages/facet-components/test/workbench-data-client.test.mjs"
+    },
+    {
+      "id": "test-platform-board-spec-ops",
+      "path": "../../../../../test/platform-board-spec-ops.test.mjs"
+    },
+    {
+      "id": "test-dashboard-legacy-migration",
+      "path": "../../../../../test/dashboard-legacy-migration.test.mjs"
+    },
+    {
+      "id": "test-pack-dashboard-negative-controls",
+      "path": "../../../../../test/pack-dashboard-negative-controls.test.mjs"
+    },
+    {
+      "id": "test-observability-board",
+      "path": "../../../../../facet/observability-board.test.mjs"
+    },
+    {
+      "id": "change-summary",
+      "path": "../pkt-006-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-006 收尾归档 change add-dashboard-spec-migration：锁定看板 spec 迁移架构的 6 条不变量（spec 生成、digest 与来源、读面封套、前端错误/空态/溯源、不内嵌手写页、故事证据链）、7 个组件、归属边界、4 条决策、验证记录与 4 条风险；补全本架构规格对象实例并置 status=review。"
+    }
+  ]
+}

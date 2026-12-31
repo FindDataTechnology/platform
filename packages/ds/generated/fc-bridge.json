@@ -1,0 +1,28 @@
+{
+  "mapped": 37,
+  "unsourced": {
+    "--fc-primary": "fc 内部的短别名，跟随 --fc-color-primary，不需要单独指向 token",
+    "--fc-color-destructive-hover": "ds 没有 danger-hover token；补 token 前由 fc 自己算，登记为已知缺口",
+    "--fc-color-info": "ds 没有 info 语义色（现在只有 success/warning/danger）；要用就先在契约里加",
+    "--fc-color-overlay": "ds 的遮罩是组件里写死的 rgba，还没提成 token（Modal 的 backdrop）",
+    "--fc-font-sans": "ds 的字体族在 styles/ds.css 里写死为系统栈，没有 token 化",
+    "--fc-font-mono": "同上，ds 没有等宽字体 token",
+    "--fc-font-size-xs": "ds 最小字号是 12px（sm），没有 xs；fc 的 11px 档不在 ds 刻度上",
+    "--fc-font-size-2xl": "ds 最大字号是 20px（xl），没有 2xl",
+    "--fc-motion-ease": "ds 只 token 化了时长，缓动曲线写死在 CSS 里",
+    "--fc-focus-ring": "ds 的焦点环是 2px solid brand，未 token 化",
+    "--fc-control-padding-x": "ds 未 token 化控件内边距（在 ds.css 里按尺寸写）",
+    "--fc-z-drawer": "ds 没有 Drawer 组件，也没有 drawer 层号",
+    "--fc-z-bulk": "ds 没有批量操作条",
+    "--fc-skeleton-bg": "ds 没有 Skeleton 组件",
+    "--fc-skeleton-highlight": "骨架屏的扫光色，ds 没有 Skeleton 组件，无对应语义",
+    "--fc-skeleton-radius": "骨架屏圆角，跟随组件而不是跟随主题",
+    "--fc-spinner-color": "ds 的 Spinner 直接读 brand，未单独 token 化",
+    "--fc-spinner-track": "转圈的底环色，ds 的 Spinner 直接读 border.default，未单独 token 化",
+    "--fc-spinner-size": "ds 的 Spinner 尺寸走组件 size 枚举，不是 CSS 变量"
+  },
+  "contract": {
+    "contractVersion": "0.10.0",
+    "contractHash": "679e97e8714669b8"
+  }
+}

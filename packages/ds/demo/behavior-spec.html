@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>行为层验收（可红可绿）</title>
+<link rel="stylesheet" href="../styles/ds.css" />
+<style>
+  body { font-family: var(--ds-font-sans); margin: 24px; background: var(--ds-color-surface-sunken); }
+  #fixture { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  pre { background: #11161c; color: #9ae6b4; padding: 16px; border-radius: 8px; font-size: 13px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div id="fixture">
+  <button class="ds-btn" data-variant="primary" data-size="md" id="dlg-trigger" data-dialog-open="spec-dlg">打开弹层</button>
+
+  <div id="spec-dlg" data-behavior="dialog">
+    <div data-part="backdrop" class="ds-modal__backdrop"></div>
+    <div data-part="positioner" class="ds-modal__positioner">
+      <div data-part="content" class="ds-modal" data-size="sm">
+        <div class="ds-modal__head">
+          <span data-part="title">标题</span>
+          <button type="button" class="ds-btn" data-variant="ghost" data-size="sm" data-part="closeTrigger" aria-label="关闭">✕</button>
+        </div>
+        <div class="ds-modal__body" data-part="description">正文</div>
+        <div class="ds-modal__foot">
+          <button type="button" class="ds-btn" data-variant="secondary" data-size="md" data-dialog-close>取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ds-select" id="spec-sel" data-behavior="select" data-size="md" data-status="default" data-value="a">
+    <div data-part="control" class="ds-select__control">
+      <input data-part="input" class="ds-select__input" readonly aria-label="选项" />
+      <button type="button" data-part="trigger" class="ds-select__caret" aria-label="展开">▾</button>
+    </div>
+    <div data-part="positioner" class="ds-select__positioner">
+      <ul data-part="content" class="ds-select__list">
+        <li data-part="item" class="ds-select__option" data-value="a"><span data-part="itemText">甲</span></li>
+        <li data-part="item" class="ds-select__option" data-value="b"><span data-part="itemText">乙</span></li>
+        <li data-part="item" class="ds-select__option" data-value="c"><span data-part="itemText">丙</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="ds-datepicker" id="spec-dp" data-behavior="datepicker" data-size="md" data-value="2026-12-23">
+    <div data-part="control" class="ds-datepicker__control">
+      <input data-part="input" class="ds-datepicker__input" readonly aria-label="选择日期" />
+      <button type="button" data-part="trigger" class="ds-datepicker__trigger" aria-label="选择日期">▾</button>
+    </div>
+    <div data-part="positioner" class="ds-datepicker__positioner">
+      <div data-part="content" class="ds-calendar" role="dialog" aria-label="选择日期">
+        <div class="ds-calendar__head" data-part="viewControl">
+          <button type="button" class="ds-calendar__nav" data-part="prevTrigger" aria-label="上个月">‹</button>
+          <span class="ds-calendar__title" data-part="viewTrigger">—</span>
+          <button type="button" class="ds-calendar__nav" data-part="nextTrigger" aria-label="下个月">›</button>
+        </div>
+        <table class="ds-calendar__grid" data-part="table">
+          <thead data-part="tableHeader">
+            <tr>
+              <th class="ds-calendar__dow">一</th><th class="ds-calendar__dow">二</th><th class="ds-calendar__dow">三</th>
+              <th class="ds-calendar__dow">四</th><th class="ds-calendar__dow">五</th><th class="ds-calendar__dow">六</th>
+              <th class="ds-calendar__dow">日</th>
+            </tr>
+          </thead>
+          <tbody data-part="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+    <div class="ds-modal__body">正文</div>
+    <div class="ds-modal__foot">
+      <button type="button" class="ds-btn" data-variant="secondary" data-size="md" data-dialog-close>取消</button>
+    </div>
+  </dialog>
+
+  <div class="ds-select" id="spec-sel" data-behavior="select" data-size="md" data-status="default">
+    <button type="button" class="ds-select__trigger" data-select-trigger role="combobox"
+            aria-expanded="false" aria-controls="spec-list">
+      <span data-select-value>未选</span><span class="ds-select__caret">▾</span>
+    </button>
+    <ul class="ds-select__list" id="spec-list" data-select-list role="listbox" hidden>
+      <li class="ds-select__option" role="option" aria-selected="false" data-value="a">甲</li>
+      <li class="ds-select__option" role="option" aria-selected="false" data-value="b">乙</li>
+      <li class="ds-select__option" role="option" aria-selected="false" data-value="c">丙</li>
+    </ul>
+  </div>
+
+  <div class="ds-datepicker" id="spec-dp" data-behavior="datepicker" data-size="md" data-value="2026-12-23">
+    <button type="button" class="ds-datepicker__trigger" data-cal-trigger aria-haspopup="dialog" aria-expanded="false" aria-label="选择日期">
+      <span data-cal-value>2026-12-23</span>
+    </button>
+    <div class="ds-calendar" data-cal-panel hidden role="dialog" aria-label="选择日期">
+      <div class="ds-calendar__head">
+        <button type="button" class="ds-calendar__nav" data-cal-prev aria-label="上个月">‹</button>
+        <span class="ds-calendar__title" data-cal-title>—</span>
+        <button type="button" class="ds-calendar__nav" data-cal-next aria-label="下个月">›</button>
+      </div>
+      <table class="ds-calendar__grid" role="grid">
+        <thead><tr>
+          <th class="ds-calendar__dow">一</th><th class="ds-calendar__dow">二</th><th class="ds-calendar__dow">三</th>
+          <th class="ds-calendar__dow">四</th><th class="ds-calendar__dow">五</th><th class="ds-calendar__dow">六</th>
+          <th class="ds-calendar__dow">日</th>
+        </tr></thead>
+        <tbody data-cal-body></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<pre id="out">running…</pre>
+
+<script>
+  // 红对照开关：?disable 时行为层不初始化，验收必须失败
+  window.__dsNoAutoInit = new URLSearchParams(location.search).has('disable');
+</script>
+<script src="../behavior/ds-behavior.js"></script>
+<script>
+(async function () {
+  const lines = [];
+  const wait = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+  const assert = (name, cond, extra) => lines.push((cond ? 'PASS ' : 'FAIL ') + name + (extra !== undefined && extra !== null ? ' — ' + extra : ''));
+  const key = (el, k) => el && el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+  const pad = (n) => String(n).padStart(2, '0');
+  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const addDays = (s, n) => { const [y, m, d] = String(s).split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
+
+  async function dialogTests() {
+    const trig = document.getElementById('dlg-trigger');
+    const root = document.getElementById('spec-dlg');
+    const content = root.querySelector('[data-part="content"]');
+    trig.focus();
+    trig.click();
+    await wait();
+    assert('dialog 打开', root.dataset.state === 'open' && !content.hidden);
+    assert('焦点进入弹层', content.contains(document.activeElement));
+    key(document.activeElement || content, 'Escape');
+    await wait();
+    assert('Esc 关闭', root.dataset.state === 'closed' && content.hidden);
+    assert('焦点归还触发元素', document.activeElement === trig);
+  }
+
+  async function selectTests() {
+    const root = document.getElementById('spec-sel');
+    const trig = root.querySelector('[data-part="trigger"]');
+    const list = root.querySelector('[data-part="content"]');
+    const input = root.querySelector('[data-part="input"]');
+    const opts = Array.from(root.querySelectorAll('[data-part="item"]'));
+    const highlighted = () => opts.findIndex((o) => o.hasAttribute('data-highlighted'));
+    trig.click();
+    await wait();
+    assert('列表展开', root.dataset.state === 'open' && !list.hidden);
+    assert('aria-expanded=true', input.getAttribute('aria-expanded') === 'true');
+    assert('默认激活第一项', highlighted() === 0, '当前 ' + highlighted());
+    key(document.activeElement || input, 'ArrowDown');
+    await wait();
+    assert('ArrowDown 移到第二项', highlighted() === 1, '当前 ' + highlighted());
+    key(document.activeElement || input, 'Enter');
+    await wait();
+    assert('Enter 选中', root.dataset.value === 'b', root.dataset.value);
+    assert('选中后收起', root.dataset.state === 'closed' && input.getAttribute('aria-expanded') === 'false');
+    assert('触发器显示文案', input.value === '乙', input.value);
+    trig.click();
+    await wait();
+    key(document.activeElement || input, 'ArrowUp');
+    await wait();
+    key(document.activeElement || input, 'Escape');
+    await wait();
+    assert('Esc 取消不改变取值', root.dataset.value === 'b' && root.dataset.state === 'closed');
+  }
+
+  async function dateTests() {
+    const root = document.getElementById('spec-dp');
+    const trig = root.querySelector('[data-part="trigger"]');
+    const content = root.querySelector('[data-part="content"]');
+    const title = root.querySelector('[data-part="viewTrigger"]');
+    const input = root.querySelector('[data-part="input"]');
+    const cellValue = () => {
+      const el = document.activeElement;
+      return el && el.dataset && el.dataset.value ? el.dataset.value : null;
+    };
+    trig.click();
+    await wait(80);
+    assert('日历展开', root.dataset.state === 'open' && !content.hidden);
+    const first = cellValue();
+    assert('聚焦当前日期', first === '2026-12-23', first || 'activeElement 不是日期格');
+    if (!first) return;
+    key(document.activeElement, 'ArrowRight');
+    await wait();
+    assert('ArrowRight 前进一天', cellValue() === addDays(first, 1), cellValue());
+    const monthBefore = title.textContent;
+    key(document.activeElement, 'PageDown');
+    await wait();
+    assert('PageDown 翻月', title.textContent !== monthBefore, title.textContent);
+    const expected = cellValue();
+    key(document.activeElement, 'Enter');
+    await wait();
+    assert('Enter 选中日期', root.dataset.state === 'closed' && root.dataset.value === expected, root.dataset.value);
+    assert('触发器显示日期', input.value === expected, input.value);
+  }
+
+  async function run() {
+    for (const [name, fn] of [['dialog', dialogTests], ['select', selectTests], ['datepicker', dateTests]]) {
+      try { await fn(); } catch (e) { lines.push('FAIL ' + name + ' 段抛错 — ' + e.message); }
+    }
+    const pass = lines.filter((l) => l.startsWith('PASS')).length;
+    const fail = lines.filter((l) => l.startsWith('FAIL')).length;
+    document.getElementById('out').textContent = lines.join('\n') + `\n---\nTOTAL ${lines.length} PASS ${pass} FAIL ${fail}`;
+  }
+
+  // 等三个夹具都挂上机器再开测（虚拟时间下 setTimeout 会被加速，不能用固定延时）
+  const until = async (fn, timeout = 2000) => {
+    const t0 = Date.now();
+    while (!fn()) {
+      if (Date.now() - t0 > timeout) return false;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    return true;
+  };
+  const start = async () => {
+    await until(() => {
+      const d = document.getElementById('spec-dlg');
+      const s2 = document.getElementById('spec-sel');
+      const dp = document.getElementById('spec-dp');
+      return d.dataset.dsReady === 'dialog' && s2.dataset.dsReady === 'select' && dp.dataset.dsReady === 'datepicker';
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    run();
+  };
+  if (document.readyState === 'complete') start();
+  else window.addEventListener('load', start);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+/* 适配层补丁：只做「我们不接受 antd 默认行为」的那几处，逐条有理由。
+ * 其它一律不写 CSS —— 皮肤走 token 映射（generated/antd-theme*.json），不在这里覆盖。 */
+
+/* 契约：disabled 用 aria-disabled 表达，保持可被读屏发现、不被移出 tab 序。
+ * antd 的原生 disabled 会让按钮彻底不可聚焦，所以我们在适配器里改用 aria-disabled + 点击阻断，
+ * 视觉上的「变灰」需要 CSS 补这一行（否则看起来和可点击一样）。 */
+.ds-btn--blocked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ds-switch-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+.ds-switch-row__label {
+  font-size: var(--ds-font-size-md);
+  color: var(--ds-color-text-primary);
+}
+
+/* 踩坑记录：这里最初直接复用 .ds-switch 当布局容器，结果继承了视觉层给原生 Switch 的
+ * width:36px/height:20px，标签被压成每行两个字。组件根类是契约的一部分，适配器不能借来当容器用。 */
