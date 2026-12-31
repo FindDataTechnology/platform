@@ -147,9 +147,48 @@ metadata for docker.io/library/base-runtime:check: pull access denied
 两步都改用默认 builder 的 `docker build`（与宿主共用一个本地镜像库，tag 直接命中）。
 工作流已跑过 YAML 解析；修后复跑结果见 3c。**这一格当时是红的，不是绿的。**
 
-### 3c) CI 修后复跑
+### 3c) CI 修后复跑（run 52867580341，快照 39fbf5c3e8 之后一版）
 
-（见下方回填，由复跑结果写入。）
+修掉 buildx 那处后，`harness-images` 两个 matrix 都真跑出数了（GH runner，`docker save |
+gzip -9` 上界口径，即 registry 实际拉取字节的上界）：
+
+| 镜像 | 实测 | 预算 | 判定 |
+|---|---|---|---|
+| `base-runtime` | **117.2MB**（117,167,759 B） | 200MB | OK |
+| `runtime-acp-claude-code` | **203.2MB**（203,241,785 B） | 450MB | OK |
+| `runtime-acp-opencode` | **368.3MB**（368,302,927 B） | 350MB | **OVER** |
+
+对照基线：旧单体 `zhiyantai-platform:sha-4234364` registry 压缩 1,160MB / CI 报 5.58GB。
+拆薄后 base + 一个 harness 的两层合计 **320.4MB**（claude-code），约基线的 **27.6%**；
+再叠上「一个 worker 只拉自己那个 harness」——不用拖 dsh / 浏览器 / 别的 harness。
+
+同时 base 构建 21s、harness 构建 14s、闸门 18s（同一 job 59s 完成）：`base.Dockerfile` 里
+`mirrors.aliyun.com` 默认换成 Debian 官方源（`ARG APT_MIRROR` 可覆盖）之后，US runner 上
+apt 从 12 分钟级降到 1s 级（日志：`Fetched 27.1 MB in 0s (191 MB/s)`）。
+
+**这一次复跑暴露了两个必须在册的问题（都不是"绿了就算了"）：**
+
+1. **opencode 超预算 18.3MB（368.3 > 350）。** 原因是 `opencode-ai@1.17.3` 把 4 个
+   linux-x64 变体都装了（`opencode-linux-x64` / `-baseline` / `-musl` / `-baseline-musl`，
+   `npm view dist.unpackedSize` 各 ~150MB 解压）。修法：`docker/harness-runtime.Dockerfile`
+   的 opencode 分支装完 `rm -rf` 掉 baseline/musl 三个变体，只留 glibc 的
+   `opencode-linux-x64` 并 `test -d` 断言它还在；预算表 `requirePaths` 加
+   `opencode-linux-x64`、`forbidPaths` 加被剪掉的三个路径。修后体积见 3d（待复跑回填）。
+2. **闸门失败被 `| tee` 吞了。** 这一步 `run:` 是 `node … | tee -a $GITHUB_STEP_SUMMARY`，
+   GitHub 默认 shell 是 `bash -e`（无 `pipefail`），管道退出码取 `tee` 的 0 ——
+   所以 opencode OVER 打印了 `! size: runtime-acp-opencode is 368.3MB > 350MB budget`
+   却仍然 `success`。修法：该 step `set -euo pipefail`。**修前那次 success 不算通过。**
+
+判据也因此收紧：`harness-images` 的 matrix 从 `[claude-code, opencode]` 扩到
+`[claude-code, opencode, gemini, qwen]`，四个 harness 各自出数。
+
+### 3d) 复跑（prune + pipefail 之后）
+
+（由下一轮 CI 回填。）
+
+**仍未覆盖的镜像（诚实缺口）**：`runtime-dsh`、`tool-browser`、`tool-doc-parse` 三个
+构建目标还没进 CI matrix（各自是独立 Dockerfile），`platform-api` 见 1.6。所以 1.5 的
+「逐镜像实测」目前只覆盖 base + 四个 ACP harness，不是全部 9 项。
 
 ### 4) 明确未完成的半格
 
