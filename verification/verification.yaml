@@ -644,10 +644,12 @@ bindings:
     scenario: A2
     title: 语料未命中时大模型三路分派（选语料 / 依语料正文兜底 / 记待补），坏输出与上游 5xx 一律回落待补并熔断
     evidenceMode: mixed
-    note: 回环 HTTP mock 网关（127.0.0.1 随机端口）验 route=corpus/llm/followup、坏 id/坏 JSON/资料不足回落 followup、上游 500 后 90s 熔断不再打网关；intro.answer probe 不登记待补（真读仓内 content 语料 v1.4.0 与真 catalog）。LLM 网关是 mock，故 mixed。
+    note: 回环 HTTP mock 网关（127.0.0.1 随机端口）验 route=corpus/llm/followup、坏 id/坏 JSON/资料不足回落 followup、上游 500 后 90s 熔断不再打网关；intro.answer probe 不登记待补（真读仓内 content 语料 v1.4.0 与真 catalog）。另含 live-stage/test/brain-llm-route.test.mjs：真起分层 brain.mjs 子进程（LIVE_DRY）走分层 llm-router，弹幕→三路分派→固定三段组稿/兜底口播/待补第1号 + out/llm-audit.jsonl 三条审计。LLM 网关是 mock，故 mixed。
     tests:
       - kind: node
         file: abilities/live-stage/tests/test-llm-router.mjs
+      - kind: node
+        file: live-stage/test/brain-llm-route.test.mjs
   - id: live-stage-answer-or-defer-a1
     blueprint: product-blueprints/live-stage.yaml
     story: S-live-answer-or-defer
