@@ -1,0 +1,36 @@
+# add-dashboard-spec-migration 的场景声明（story-evidence-binding 格式）。
+# 2026-12-30：us-dashboard-from-spec 的「生成器产 spec + 清单一致 + 判据」已落地并有可复跑命令；
+# 2027-01-01（收尾归档）：us-dashboard-read-honest 的读面封套 / 错误态 / 空态 / 溯源已落地
+# （tasks 3.1–3.3、5.3；test/dashboard-read-envelope.test.mjs 与
+# packages/facet-components/test/workbench-data-client.test.mjs），补全三条场景声明。
+scenarios:
+  - story: us-dashboard-from-spec
+    scenario: ac-ds-1
+    kind: command-succeeds
+    target: 'node --test test/builtin-pack-dashboard-spec.test.mjs'
+    expect: "pass"
+  - story: us-dashboard-from-spec
+    scenario: ac-ds-2
+    kind: command-succeeds
+    target: 'node --test test/pack-dashboard-uninstall.test.mjs'
+    expect: "pass"
+  - story: us-dashboard-from-spec
+    scenario: ac-ds-3
+    kind: command-succeeds
+    target: 'python3 scripts/check_pack_dashboards.py --strict && node scripts/check-dashboard-specs.mjs'
+    expect: "pass"
+  - story: us-dashboard-read-honest
+    scenario: ac-dr-1
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "upstream error|HTTP error|network failure" test/dashboard-read-envelope.test.mjs packages/facet-components/test/workbench-data-client.test.mjs'
+    expect: "pass"
+  - story: us-dashboard-read-honest
+    scenario: ac-dr-2
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "honest empty" test/dashboard-read-envelope.test.mjs packages/facet-components/test/workbench-data-client.test.mjs'
+    expect: "pass"
+  - story: us-dashboard-read-honest
+    scenario: ac-dr-3
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "provenance|sources and sampledAt" test/dashboard-read-envelope.test.mjs packages/facet-components/test/workbench-data-client.test.mjs'
+    expect: "pass"
