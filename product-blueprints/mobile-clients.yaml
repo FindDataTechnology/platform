@@ -183,6 +183,9 @@ user_stories:
     given: 某端点不可用
     when: 我打开该页
     then: 该区块显示不可用与原因，不显示 0 或伪造数据
+  links:
+    changes:
+    - mobile-control-plane-tier1
 - id: S-mobile-fleet-status
   as_a: 平台运维者
   i_want: 在手机上确认机群、机器与值守是否健康
@@ -244,6 +247,10 @@ user_stories:
       --ready-timeout-ms 覆盖）才测量与截图；等到上限仍是加载态判 still-loading 并点名标记与已等毫秒数（骨架屏不是可验收的页面）；停在错误态（data-page-state="error"，ErrorState
       与 UnavailableState 自带）判 page-error-state，只有导致它的 HTTP 错已在 console 豁免清单登记时才记成豁免不判红；RouteSkeleton 与 /tide 看板容器必须自报状态（loading
       / error / ready，数据没到时不能先报 ready），对账门第十三节 mobile-page-state/1 判红且能翻 verdict
+  links:
+    changes:
+    - mobile-interaction-ci-green
+    - ci-frontend-evidence-chain
 - id: S-mobile-tide-debt
   as_a: 移动端构建负责人
   i_want: 唯一一处超预算的路由被登记成带余量的债务，而不是放宽所有人
@@ -358,6 +365,9 @@ user_stories:
     given: 分类表里一条「计划中」自 since 起已登记超过阈值（maxPlannedAgeDays 默认 14 天，MOBILE_PLANNED_MAX_AGE_DAYS 可覆盖），或缺 since / since 不是真实日历日期
     when: 跑三端对账门
     then: 超过阈值的条目产 kind=mobile-parity-aged-planned 的 Tide 候选（点名 web 路由与哪一端，带 since / ageDays / 阈值），md 报告列出「老化计划中」清单、json 报告带 agedPlanned，verdict 仍为 pass（合法分类不因老化判红，老化只作债务信号供 Tide 消费）；缺 since 或 since 非法的「计划中」条目判 problem 并让该条目 invalid（判红并出 drift 候选）
+  links:
+    changes:
+    - mobile-parity-aging-and-ledger
 - id: S-mobile-locale-and-type
   as_a: 手机重度使用者
   i_want: 我在手机上看到的语言、字号与深色模式跟我桌面一致

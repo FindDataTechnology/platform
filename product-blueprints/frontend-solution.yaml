@@ -10,7 +10,7 @@
 #   本目标的执行面；本蓝图只承载跨端统一的目标契约、原则、反目标与战役边界。
 
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-31
 
 benchmark:
@@ -95,7 +95,7 @@ user_stories:
     as_a: 前端构建负责人
     i_want: 用 workbench-spec/1 声明分组、widget、动作与数据源并绑定 ability，不新增前端页面代码
     so_that: 新增领域的成本不再随领域数线性增长
-    status: draft
+    status: ready
     roles: [r-builder, r-owner]
     domains: [facet, yizuo-platform]
     acceptance:
@@ -108,12 +108,17 @@ user_stories:
         when: 我打开该工作台
         then: 对应 widget 显示带 reason 的错误态而非空白或假零，其他 widget 不受影响
 
+    links:
+      changes:
+        - facet-interaction-surface-status
+        - ci-frontend-evidence-chain
+        - mobile-control-plane-tier1
   - id: us-frontend-ci-evidence
     title: 前端每次提交自动留真运行界面证据
     as_a: 前端构建负责人
     i_want: GitHub CI 在 iOS/Android 模拟器上自动跑截图与录屏，并判深浅双跑视口门
     so_that: 评审能看到「跑在什么上、跑出了什么」，本机不用装模拟器也能拿上架素材
-    status: draft
+    status: ready
     roles: [r-builder]
     domains: [yizuo-platform, facet]
     acceptance:
@@ -126,12 +131,15 @@ user_stories:
         when: 同一条 CI 链运行
         then: 门判红并点名路由、控件与底色亮度，且该判据在引入前为绿、引入后为红
 
+    links:
+      changes:
+        - ci-frontend-evidence-chain
   - id: us-frontend-parity-self-drive
     title: 版本漂移由机器发现并驱动排期
     as_a: 平台运维者 / 目标提出者
     i_want: 三端路由与 web 版本自动对账，长期「计划中」的条目自己变成 Tide 候选
     so_that: 移动端不再静默落后于 web
-    status: draft
+    status: ready
     roles: [r-owner, r-builder]
     domains: [facet, yizuo-platform]
     acceptance:
@@ -143,3 +151,10 @@ user_stories:
         given: 某条计划中在两端补齐独立只读页并填真实 ref
         when: 跑同一道门
         then: 该条状态变「已有」、候选消失，门 verdict=pass 未分类 0
+    links:
+      changes:
+        - mobile-parity-aging-and-ledger
+history:
+  - version: 2
+    date: 2026-12-31
+    note: 双侧登记（故事 → 落地 change）：us-frontend-spec-workbench 挂 facet-interaction-surface-status / ci-frontend-evidence-chain / mobile-control-plane-tier1（12 条交互故事回填 ready、CI 证据链落地、第一梯队控制面两页可寻址）；us-frontend-ci-evidence 挂 ci-frontend-evidence-chain（mobile-gates 深浅双跑视口门 + android/ios 两套证据 artifact + 带 sourceCommit 的索引）；us-frontend-parity-self-drive 挂 mobile-parity-aging-and-ledger（计划中补 since、14 天老化产候选、r25/r27 证据随仓）。三故事从 draft 提 ready：场景 A1 各自都有真 change 在跑，A2 的负例仍在各 change 的 acceptance 内自证。

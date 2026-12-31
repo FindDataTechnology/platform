@@ -1,0 +1,36 @@
+# story 场景证据声明：版本漂移门的老化候选与 r25–r27 记账，以本 change 的 acceptance 为证。
+id: mobile-parity-aging-and-ledger
+kind: acceptance
+script: acceptance/mobile-parity-aging-and-ledger.mjs
+run: node openspec/changes/mobile-parity-aging-and-ledger/acceptance/mobile-parity-aging-and-ledger.mjs
+asserts:
+  - 计划中条目全部带 since，真实分类表 verdict=pass、未分类 0、候选 0
+  - 老化夹具单测全绿（新鲜 0 候选 / 老化 ≥1 候选 / 缺 since 判红 / 边界 / env 覆盖）
+  - 蓝图 history 钉 sourceCommit fb86327d63 并引 r25 / r27 与随仓证据路径
+  - 两批 r27 的 md + json 随仓存在
+scenarios:
+  - story: S-mobile-version-drift-gate
+    scenario: A1
+    kind: command-succeeds
+    target: 'node openspec/changes/mobile-parity-aging-and-ledger/acceptance/mobile-parity-aging-and-ledger.mjs'
+    expect: "pass"
+  - story: S-mobile-version-drift-gate
+    scenario: A2
+    kind: command-succeeds
+    target: 'node openspec/changes/mobile-parity-aging-and-ledger/acceptance/mobile-parity-aging-and-ledger.mjs'
+    expect: "pass"
+  - story: S-mobile-version-drift-gate
+    scenario: A3
+    kind: command-succeeds
+    target: 'node openspec/changes/mobile-parity-aging-and-ledger/acceptance/mobile-parity-aging-and-ledger.mjs'
+    expect: "pass"
+  - story: us-frontend-parity-self-drive
+    scenario: A1
+    kind: command-succeeds
+    target: 'node openspec/changes/mobile-parity-aging-and-ledger/acceptance/mobile-parity-aging-and-ledger.mjs'
+    expect: "pass"
+  - story: us-frontend-parity-self-drive
+    scenario: A2
+    kind: command-succeeds
+    target: 'node openspec/changes/mobile-parity-aging-and-ledger/acceptance/mobile-parity-aging-and-ledger.mjs'
+    expect: "pass"

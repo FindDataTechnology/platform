@@ -1,0 +1,20 @@
+# story 场景证据声明：交互面故事回填与 workbench 双宿主一致，以本 change 的 acceptance 为证。
+id: facet-interaction-surface-status
+kind: acceptance
+script: acceptance/facet-interaction-surface-status.mjs
+run: node openspec/changes/facet-interaction-surface-status/acceptance/facet-interaction-surface-status.mjs
+asserts:
+  - 蓝图 15 个故事全部 ready 且每个都在证据映射表里点名
+  - check-product-blueprint --strict 通过
+  - 负例：单条 ready 伪改 draft、证据表缺行，各判红
+scenarios:
+  - story: us-frontend-spec-workbench
+    scenario: A1
+    kind: command-succeeds
+    target: 'node openspec/changes/facet-interaction-surface-status/acceptance/facet-interaction-surface-status.mjs'
+    expect: "pass"
+  - story: us-frontend-spec-workbench
+    scenario: A2
+    kind: command-succeeds
+    target: 'node openspec/changes/facet-interaction-surface-status/acceptance/facet-interaction-surface-status.mjs'
+    expect: "pass"
