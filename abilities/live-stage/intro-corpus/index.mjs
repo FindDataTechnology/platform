@@ -12,3 +12,5 @@ export const activeCorpus = impl.activeCorpus;
 export const load = impl.load;
 export const registerFollowup = impl.registerFollowup;
 export const loadOverlay = impl.loadOverlay;
+export const composeById = impl.composeById;
+export const catalog = impl.catalog;

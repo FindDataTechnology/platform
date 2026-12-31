@@ -8,7 +8,7 @@ const FOLLOWUPS = process.env.LIVE_FOLLOWUPS || "D:/live-stage/followups.jsonl";
 
 const ENT_BONUS = 12;
 const MIN_SCORE = 3;
-const GENERIC = ["介绍", "讲讲", "说说", "讲一下", "讲下", "有什么", "能做什么", "都有什么", "干啥的", "产品"];
+const GENERIC = ["介绍", "讲讲", "说说", "讲一下", "讲下", "有什么", "能做什么", "都有什么", "干啥的", "产品", "演示", "展示", "解决方案", "方案"];
 const DETAIL = ["详细", "具体", "展开", "多说", "深入", "细讲", "讲讲原理"];
 
 const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
@@ -145,7 +145,9 @@ export function registerFollowup(text, user) {
   return no;
 }
 
-export function answer(text, user, scene) {
+// 只探测不落账：opts.probe=true 时命中照常返回，未命中返回 { kind: "miss" }（不登记待补）。
+// 用于 brain 在大模型分派前先问一句「固定语料能不能接住」，没接住才交给 LLM。
+export function answer(text, user, scene, opts) {
   const { corpus, recipes, file, overlay } = load(scene);
   const t = fixAsr(norm(text));
   if (!t) return null;
@@ -166,6 +168,8 @@ export function answer(text, user, scene) {
     if (o) return compose(o, recipes, t, { ...meta, kind: "lines-fallback" });
   }
 
+  if (opts && opts.probe) return { speech: "", intent: null, id: null, kind: "miss", version: corpus.version, file };
+
   const no = registerFollowup(text, user);
   const fb = (recipes.recipes || {}).fallback || {};
   const fbHook = (fbOverlay && fbOverlay.hook) || fb.hook;
@@ -182,5 +186,33 @@ export function answer(text, user, scene) {
     followupNo: no,
     version: corpus.version,
     file,
+  };
+}
+
+// 大模型分派后按 id 组稿：LLM 只负责「选哪条 / 要不要自己答」，措辞仍走固定语料，读音与 TTS 缓存都不失效。
+export function composeById(scene, id, text) {
+  const { corpus, recipes, file, overlay } = load(scene);
+  const items = corpus.items.map((i) => applyOverlay(i, overlay)).filter(Boolean);
+  const it = items.find((i) => i.id === id);
+  if (!it) return null;
+  const t = fixAsr(norm(text || ""));
+  return compose(it, recipes, t, { version: corpus.version, file, sceneName: overlay ? overlay.scene : (scene || "live") });
+}
+
+// 给大模型分派器看的目录（43 条）：id｜分类｜层级｜关键词｜开场句｜正文。也当兜底生成的「已核实资料」。
+export function catalog(scene) {
+  const { corpus, overlay } = load(scene);
+  const items = corpus.items.map((i) => applyOverlay(i, overlay)).filter(Boolean);
+  return {
+    version: corpus.version,
+    items: items.map((i) => ({
+      id: i.id,
+      cat: i.cat,
+      tier: i.tier,
+      k: (i.match && i.match.k) || [],
+      hook: i.hook || "",
+      body: i.body || "",
+      intent: i.intent || "",
+    })),
   };
 }

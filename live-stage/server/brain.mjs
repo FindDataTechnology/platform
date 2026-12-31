@@ -3,22 +3,24 @@
 // 1) 讲解走「对象检索」(explain.mjs + catalog.json)，命中即讲，泛讲解意图回落总览，彻底不中才登记待补（不再空口承诺）
 // 2) 出声优先：先切场景(快) → 立刻 TTS → 声音出来后再把慢动作(浏览/滚动)丢到后台，绝不因为演示卡住声音
 // 3) 慢动作可抢占、有硬超时(45s)，到点无条件回字幕舞台
+// 4) v6（2026-12-31）：关键词没接住的弹幕交给大模型分派/兜底（llm-router.mjs），失败一律回落固定待补话术；LIVE_DRY=1 只走分派不出声
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { synth as ttsSynth, cacheKey as ttsKey, plausible } from "../ability/voice-tts/index.mjs";
-import { answer as introAnswer, activeCorpus } from "../ability/intro-corpus/index.mjs";
+import { answer as introAnswer, activeCorpus, composeById, catalog } from "../ability/intro-corpus/index.mjs";
+import { route as llmRoute, audit as llmAudit } from "./llm-router.mjs";
 
 // 分层仓：代码/配置按代码树（live-stage/）解析，运行态（danmaku/state/out/cache/videos/persona）跟 LIVE_STAGE_ROOT。
 const HERE = path.dirname(fileURLToPath(import.meta.url));   // live-stage/server
 const STAGE_ROOT = path.resolve(HERE, "..");                 // live-stage
 const ROOT = process.env.LIVE_STAGE_ROOT || STAGE_ROOT;
-const DMK = path.join(ROOT, "danmaku.jsonl");
-const STATE = path.join(ROOT, "state.json");
+const DMK = process.env.LIVE_DANMAKU || path.join(ROOT, "danmaku.jsonl");
+const STATE = process.env.LIVE_STATE || path.join(ROOT, "state.json");
 const PERSONA = process.env.LIVE_PERSONA || path.join(ROOT, "persona.json");
-const OUT = path.join(ROOT, "out");
+const OUT = process.env.LIVE_OUT || path.join(ROOT, "out");
 const PLAY = path.join(STAGE_ROOT, "ops", "play.ps1");
 const DIRECTOR = path.join(STAGE_ROOT, "scripts", "director.mjs");
 const DEFAULT_PERSONA = { voice: "zh-CN-XiaoxiaoNeural", name: "小研", corpus: "live" };
@@ -36,6 +38,7 @@ const VOICES = {
 const HOLD = { browse: 12000, qr: 20000, web: 4000, video: 15000 };
 const SCENE_OF = { browse: "browser", qr: "qr", web: "web", demo: "demo", host: "host" };
 const SLOW_LIMIT = 45000;
+const DRY = process.env.LIVE_DRY === "1";   // 只走分派/组稿并打日志，不合成语音、不切舞台（测试用）
 const VIDEOS = path.join(ROOT, "videos", "videos.json");
 
 function videoSeconds(id) {
@@ -189,7 +192,13 @@ function slowAction(intent) {
 }
 
 // ---------- 应答 ----------
-function decide(text, persona) {
+// 2026-12-31 用户明确：大语言模型做「分类（分派）」和「兜底」两件事。
+// 顺序：固定语料（关键词）先接（零延迟、TTS 全命中缓存）→ 没接住就交给大模型看完整目录分派：
+//   corpus  → 选中某条语料，仍走固定语料组稿（措辞/读音/缓存不失效）
+//   llm     → 语料确实没有，按「已核实资料」现场组织一段口播（不编造）
+//   followup / 模型不可用 / 超时 / 输出不合法 → 回落固定待补话术并登记待补
+// 每一次大模型分派都记到 out/llm-audit.jsonl，方便复盘「它当时为什么这么判」。
+async function decide(text, persona) {
   if (/换.{0,2}(声音|音色|角色)/.test(text)) {
     const hit = Object.keys(VOICES).find((k) => text.includes(k));
     if (hit) {
@@ -199,8 +208,34 @@ function decide(text, persona) {
     return { speech: "想听哪个声音？可以打在弹幕里说，换个声音，晓伊，或者云希。", intent: null, id: "voice", kind: "voice" };
   }
   const scene = persona.corpus || "live";
-  const r = introAnswer(text, "", scene);
-  return r ? { speech: r.speech, intent: r.intent, id: r.id, kind: r.kind, tier: r.tier, recipe: r.recipe, version: r.version, followupNo: r.followupNo } : null;
+  const shape = (r) => (r ? { speech: r.speech, intent: r.intent, id: r.id, kind: r.kind, tier: r.tier, recipe: r.recipe, version: r.version, followupNo: r.followupNo } : null);
+
+  // 1) 固定语料先接（只探测，不登记待补）
+  const probe = introAnswer(text, "", scene, { probe: true });
+  if (probe && probe.kind && probe.kind !== "miss") return shape(probe);
+
+  // 2) 关键词没接住 → 大模型分派 / 兜底
+  let cat = null;
+  try { cat = catalog(scene); } catch (e) { console.log("[llm] 读目录失败 " + e.message); }
+  let llm = null;
+  if (cat) {
+    llm = await llmRoute(text, cat);
+    try {
+      llmAudit({ text, route: llm.route, item: llm.item || null, answer: llm.answer || null, why: llm.why || null, via: llm.via, ms: llm.ms || 0, error: llm.error || null });
+    } catch (e) {}
+    console.log(`[llm] 分派 ${llm.route} via=${llm.via}${llm.item ? " item=" + llm.item : ""}${llm.why ? " why=" + llm.why : ""}${llm.error ? " err=" + llm.error : ""} ${llm.ms || 0}ms`);
+    if (llm.route === "corpus" && llm.item) {
+      const c = composeById(scene, llm.item, text);
+      if (c) return { ...shape(c), kind: "llm-route", routedBy: "llm" };
+    }
+    if (llm.route === "llm" && llm.answer) {
+      return { speech: llm.answer, intent: null, id: "llm", kind: "llm-answer", tier: "none", recipe: "llm", version: cat.version, routedBy: "llm" };
+    }
+  }
+
+  // 3) 最终回落：固定待补话术 + 登记待补
+  const fb = introAnswer(text, "", scene);
+  return fb ? { ...shape(fb), routedBy: llm ? llm.via : "no-catalog" } : null;
 }
 
 const CACHE = path.join(ROOT, "cache", "tts");
@@ -242,11 +277,18 @@ async function handle(rec) {
   const idx = count;
   const t0 = Date.now();
   const persona = readPersona();
-  const d = decide(rec.text, persona);
+  const d = await decide(rec.text, persona);
   const voice = readPersona().voice;
   console.log(`[danmaku] #${idx} ${rec.user}: ${rec.text} => ${d.speech}` +
     (d.intent ? `  [[${d.intent}]]` : "") + (d.kind ? ` <${d.kind}:${d.id || "-"}|${d.recipe || "-"}|v${d.version || "-"}>` : ""));
   writeState({ user: rec.user, text: rec.text }, d.speech, true, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null });
+
+  if (DRY) {
+    writeState({ user: rec.user, text: rec.text }, d.speech, false, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null, routedBy: d.routedBy || null });
+    console.log(`[dry] #${idx} kind=${d.kind || "?"} id=${d.id || "-"} routedBy=${d.routedBy || "-"} ${Date.now() - t0}ms`);
+    return;
+  }
+
 
   // 1) 声音优先：切场景只是"发出就忘"，不再等它；音频命中缓存则几乎零等待
   if (d.intent) setTimeout(() => { try { fastScene(d.intent); } catch (e) {} }, 0);
