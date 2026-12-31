@@ -1,0 +1,36 @@
+{
+  "schema": "ability/1",
+  "id": "live-stage",
+  "name": "在场呈现与讲解能力族",
+  "version": "1.0.0",
+  "domain": "serious-social",
+  "summary": "智语参会与直播解决方案共用的通用能力层：stage-present / intro-corpus / voice-tts；频道差异由 channels.json 的 adapter 隔离。",
+  "abilities": [
+    {
+      "id": "stage-present",
+      "path": "ability/stage-present/ability.json",
+      "spec": "ability/stage-present/SPEC.md"
+    },
+    {
+      "id": "intro-corpus",
+      "path": "ability/intro-corpus/ability.json",
+      "spec": "ability/intro-corpus/SPEC.md"
+    },
+    {
+      "id": "voice-tts",
+      "path": "ability/voice-tts/ability.json",
+      "spec": "ability/voice-tts/SPEC.md"
+    }
+  ],
+  "channels": "ability/channels.json",
+  "verifiers": [
+    "ability/test-ability-contract.mjs"
+  ],
+  "description": "智语参会与直播解决方案共用的通用能力层：在场呈现（stage-present）、三段式对象化讲解（intro-corpus）、语音合成与缓存校验（voice-tts）；频道差异由 channels.json 的 adapter 隔离。",
+  "skills": [
+    {
+      "name": "live-stage-abilities",
+      "content": "# 在场呈现与讲解能力族\n\n## 何时使用\n当任务涉及智语参会、直播舞台或任何「智能体在场 + 固定语料讲解 + 语音」的场合时加载。\n\n## 能力清单\n- stage-present：频道档案驱动画布/安全区/叠层/等比缩放；live(1080x1920) 与 meeting(1920x1080) 共用一份运行时。\n- intro-corpus：场景语料 → 三段式回答(hook/body/cta) + 舞台意图；版本化，改一行切版本/回滚。\n- voice-tts：msedge-tts 合成 + 缓存 + 完整性校验 + 切句兜底；无业务口径。\n\n## 接入新场合\n1) profiles.json 加频道档案（参数须实测，不猜）；2) channels.json 加频道 adapter 并声明 consumes；3) 新口径写 corpora/<scene>.vN.json → lint → pregen → active.json 切版本。代码零改动。\n\n## 护栏\n- 通用能力不含业务口径、不写死平台参数、不内联演示脚本。\n- 未知问题登记 followups.jsonl 待补编号，不现场编造、不承诺不存在的后续。\n- 完成判据必须落在用户可见面：真机 OBS / 会议频道实测，不以单测通过代替。"
+    }
+  ]
+}

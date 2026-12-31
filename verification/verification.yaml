@@ -524,3 +524,14 @@ bindings:
     tests:
       - kind: node
         file: lib/tide-verification-audit.test.mjs
+
+  - id: live-stage-abilities-reuse
+    blueprint: product-blueprints/serious-social.yaml
+    story: us-zhiyu-voice-meeting
+    scenario: acc-zhiyu-voice-1
+    title: 智语参会与直播共用 stage-present / intro-corpus / voice-tts 能力族与频道矩阵
+    evidenceMode: mixed
+    note: CI 侧校验 ability/1 清单、频道 adapter 矩阵、门面源码与同日 Windows 真机实测读数快照；真机 live 频道经 ability 门面产出三段式回答（obj=yizuo, v1.2.0）及真机契约自检均由证据快照对账，不冒充 CI 抓拍。
+    tests:
+      - kind: node
+        file: scripts/test-live-stage-abilities.mjs
