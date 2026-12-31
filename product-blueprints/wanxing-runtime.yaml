@@ -15,7 +15,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-31
 
 vision: >-
@@ -729,8 +729,8 @@ user_stories:
     roles: [r-provider, r-operator]
     domains: []
     scope:
-      files: [agent-runner/compose-acp.js, agent-runner/compose.js, agent-runner/harness/, Dockerfile]
-      notes: 分两期落：先镜像按 harness 拆薄并设体积闸门，再会话级能力挂载与进程复用；调度层与 OS 级沙箱另立 change
+      files: [agent-runner/compose-acp.js, agent-runner/compose.js, agent-runner/harness/, agent-runner/session-plane/, Dockerfile]
+      notes: 分两期落：先镜像按 harness 拆薄并设体积闸门，再会话级能力挂载与进程复用；调度层内核已落 agent-runner/session-plane/（集群侧 gVisor 底座待装）；OS 级沙箱由 RuntimeClass=gvisor 承接
     acceptance:
       - id: A1
         given: 一个常驻的 ACP harness 进程（同一 pid）
@@ -740,6 +740,10 @@ user_stories:
         given: 拆薄后的 harness 运行时镜像与体积预算表
         when: 构建镜像并核对层内容与压缩体积
         then: 压缩体积不超过预算阈值；镜像内只含本 harness 的依赖，不含其它 harness、浏览器或 OCR/ASR 依赖
+      - id: A3
+        given: 会话沙箱内核（租约 / warm pool / 沙箱规格断言 / 事件日志 / 配额与回收护栏）
+        when: 跑内核回归，并核对 RuntimeClass 与 NetworkPolicy 底座清单在册、集群缺 gvisor 的事实已记录
+        then: 17 条判据全绿（一租约一 slot、崩溃换 slot 不换会话、凭证不进沙箱、出口只走代理、日志可验可重放、配额显式拒绝）；底座清单可 apply，且未生效的原因如实写进证据
     links:
       changes: [execution-plane-decoupling]
 
@@ -797,3 +801,10 @@ history:
   - version: 1
     date: 2026-12-14
     note: 首版：capability-domains wanxing-runtime 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、fd-wanxing 跨线 HTTP 契约纪律。
+  - version: 10
+    date: 2026-12-31
+    note: >-
+      us-wxr-exec-plane-decouple 增补 A3 场景（会话沙箱内核：一租约一 slot、崩溃换 slot 不换会话、
+      沙箱规格断言与出口默认拒绝、事件日志哈希链可验可重放、配额显式拒绝与回收护栏），
+      对应 change execution-plane-decoupling 的 P2 内核落地；集群侧 gVisor 底座（runsc 安装、
+      egress-proxy）尚未生效，已在证据里如实记录，不作为已达成。

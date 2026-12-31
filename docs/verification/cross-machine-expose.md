@@ -1,0 +1,143 @@
+# 跨机对外入口（cross-machine-expose）：机制能力 + 可插拔鉴权 真机纵切
+
+`openspec/changes/cross-machine-expose`。解决的问题：跨机访问此前只有临时特例
+（`tailscale serve --http=3155` 把 FACET 裸奔给整个 tailnet、直播二维码指向 `198.51.100.10:8790`、
+手写 `ability-endpoints.json`、桌面快捷方式）——网络可达 ≠ 授权、不可撤销、无审计、初次布置与
+持续同步全凭手记；且开源项目不能把人类鉴权写死成自家 Logto。
+
+## 结论先行
+
+| 面 | 结果 |
+| --- | --- |
+| 目录（machine/service/grant + 审计） | 已实现 `lib/expose-catalog.js`（单文件原子写；节点密钥只存 sha256） |
+| 授权裁决（三模式、默认拒绝、撤销即时） | 已实现 `lib/expose-authorize.js` + `lib/expose-grants.js`（Ed25519 `exg1.` 签验） |
+| 边缘数据面（Host→slug 分流、逐次审计） | 已实现 `lib/expose-edge.js`，挂在既有 `facet/index.js`（`express.json` 之前，不影响既有路由） |
+| 节点代理（出站 WS `/agent`、重连、心跳） | 已实现 `lib/expose-node-agent.js` + `facet expose node` |
+| 可插拔人类鉴权 | 已实现 `lib/auth-provider.js`：默认 `local`（零外部依赖，bootstrap 令牌 + scrypt + HMAC 会话 cookie）；`oidc`（discovery+PKCE+JWKS 本地验签，Logto 仅 preset）；`forward-auth`（可信代理由 CIDR 白名单 + 共享密钥头）；`tailscale`（只信本机转发头 + allow 列表）；`none`（仅本机直连） |
+| 控制面 API / CLI | `facet/expose-routes.js`（`/api/expose/*`、`/api/expose/auth/*`）+ `facet expose status\|machine\|service\|grant\|revoke\|audit\|auth\|node` |
+| 单测 | **32 pass / 0 fail**：`lib/auth-provider.test.mjs`、`lib/expose-catalog.test.mjs`、`lib/expose-authorize.test.mjs`、`facet/expose-routes.test.mjs`（真 loopback e2e）、`facet/expose-upgrade.test.mjs` + 回归 `facet/chat-gateway-proxy.test.mjs` |
+| 验收脚本 | `node openspec/changes/cross-machine-expose/acceptance/cross-machine-expose.mjs` → `ACCEPTANCE cross-machine-expose: PASS` |
+| 真机纵切 | **PASS**（2026-12-31，本机 FACET 3231 实例 + 真 PG 库 `facet_expose_live` + 真 CLI 进程 + 真 node agent 进程 + 真 HTTP upstream `127.0.0.1:38799`）：三模式 200/401/403/404、撤销下一请求 403、机器离线 503、服务重启后节点自动重连恢复 200、逐次审计、跨账号隔离 |
+
+## 拓扑（本轮实现）
+
+```
+外部请求 --Host: <slug>.<domain>--> FACET 进程内 expose 边缘 (lib/expose-edge.js)
+                                      ├─ parseHostSlug → 目录 service（非该域名 next() 回既有 FACET 路由）
+                                      ├─ 授权前解析身份（private: auth.whoami / granted: 验 exg1. 令牌）
+                                      ├─ decideExposeAccess 纯函数裁决（不缓存；未授权不读 body）
+                                      ├─ node 离线 → 503 machine-offline（不转发）
+                                      └─ http-request 帧 ──出站 WS /agent──▶ node agent（那台机器上）
+                                                                              └─▶ http://127.0.0.1:<upstream>
+```
+
+- WS upgrade：`exposeCapability.attachUpgrade(server)` 先于 `attachChatGatewayWs(server)` 注册；
+  `/agent` 由 expose 接管并在 socket 打 `__facetExposeHandled` 标记，chat 代理遇标记不再销毁非 `/`
+  的 upgrade（旧行为：没标记的非 `/` 路径仍销毁）；expose 对 `/` 只在还有其它 upgrade 监听器时放行。
+- 机器无需入站端口/公网 IP：节点代理**出站**连接 `<hub>/agent`（`x-expose-machine` + `Authorization: Bearer exn_…`）。
+- 边缘不是开放代理：upstream 只来自目录登记值，不支持 CONNECT；`public-anonymous` 必须显式 `pathPrefixes`。
+
+## 配置（环境变量）
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `FACET_EXPOSE_DOMAIN` | `apps.localhost` | `<slug>.<domain>`；生产可设 `apps.finddatatech.cloud` |
+| `FACET_EXPOSE_SCHEME` | `https` | 返回 URL 协议（本地验收 `http`） |
+| `FACET_AUTH_MODE` | 有 `OIDC_ISSUER`+`OIDC_CLIENT_ID`（或 `LOGTO_*`）→ `oidc`，否则 `local` | `local`/`oidc`/`forward-auth`/`tailscale`/`none`；未知值启动 fail-fast |
+| `FACET_AUTH_OWNER_EMAIL` | `owner@local` | local/none 隐式 owner（不设时 bootstrap 后即首管理员账号） |
+| `FACET_AUTH_SECRET` | 自动生成 `<DATA_ROOT>/auth/session-secret` | 会话 HMAC 密钥 |
+| `OIDC_ISSUER` `OIDC_CLIENT_ID` `OIDC_CLIENT_SECRET` `OIDC_SCOPES` `FACET_AUTH_REDIRECT_URI` | — | 通用 OIDC |
+| `LOGTO_ENDPOINT` `LOGTO_APP_ID` `LOGTO_APP_SECRET` | — | Logto（`oidc` preset=logto） |
+| `FACET_AUTH_TRUSTED_PROXIES` `FACET_AUTH_FA_SECRET` | 空（=仅回环） | forward-auth 可信代理 CIDR / 共享密钥头值 |
+| `FACET_AUTH_TS_ALLOW` | 空 | tailscale 登录名或 `@domain` 白名单 |
+| `FACET_EXPOSE_MAX_BODY_BYTES` `FACET_EXPOSE_RATE_PER_MIN` | `2097152` / `120` | 边缘上限 |
+
+数据落盘：`<FACET_DATA_ROOT>/expose/{catalog.json,audit.jsonl,signing-key.json}`（0600）、
+`<FACET_DATA_ROOT>/auth/{users.json,session-secret,bootstrap-token.txt}`。
+
+## 真机纵切记录（2026-12-31 UTC+8，本机 Mac）
+
+启动：`PORT=3231 HOST=127.0.0.1 FACET_AUTH_MODE=local FACET_EXPOSE_DOMAIN=apps.localhost
+FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 PG 库 `facet_expose_live`
+（避免碰 broker 的 3155 生产进程与库）。真实 CLI（`node facet/cli/facet.js expose …`）与真实 node agent 进程：
+
+1. `facet expose auth` → `auth provider: local（env）`，`bootstrapRequired=true`，令牌文件
+   `/tmp/facet-expose-live/data/auth/bootstrap-token.txt`。
+2. `facet expose auth login --email me@example.com --password password123 --bootstrap-token <fbt_…>` →
+   `{"ok":true,"user":{"email":"me@example.com","provider":"local"},"cookie":"facet_auth=fs1.…"}`；
+   bootstrap 文件被删除，本机直连（CLI 不带 cookie）与登录同一账号 `me@example.com`。
+3. `facet expose machine add mac-live` → 机器 `m_25eba9313287e605` + 一次性 `exn_…`；
+   `facet expose node --machine … --token … --hub http://127.0.0.1:3231` → `[expose-node] connected …`；
+   `facet expose status`：`mac-live … ● 在线 agent=0.1.0 lastSeen=2026-12-31T01:09:56.979Z`。
+4. `facet expose service add` 三个（upstream 都为真 HTTP 服务 `127.0.0.1:38799`）：
+   `demo`→private（全部路径）、`g`→granted（`/api/chat,/join`）、`pub`→public-anonymous（`/join,/qr.png`，ttl 3600）。
+5. curl（`-H 'Host: <slug>.apps.localhost' http://127.0.0.1:3231/...`）：
+
+| 请求 | 结果 |
+|---|---|
+| `GET demo/hello` 无登录 | `401 {"error":"login-required"}` |
+| `GET demo/hello?x=1` + 登录 cookie | `200 live-upstream:GET:/hello?x=1`（边缘加 `x-expose-service: demo`，upstream 头透传） |
+| `GET g/api/chat` 无令牌 | `401 {"error":"grant-required"}` |
+| `facet expose grant add g --sub agent:r2 --scope /api/chat --ttl 300` | 返回 `exg1.…` 令牌 + `grantUrl`（`?grant=exg1.…` 一次性链接） |
+| `GET g/api/chat?x=1` + `Authorization: Bearer exg1.…` | `200 live-upstream:GET:/api/chat?x=1` |
+| `GET g/join` + 同一令牌（scope 外） | `403 {"error":"path-not-in-grant"}` |
+| `facet expose grant revoke gr_809c515f9c72d234` 后立即再请求 `g/api/chat` | `403 {"error":"grant-revoked"}`（下一请求即生效，无缓存） |
+| `GET pub/join` | `200 live-upstream:GET:/join` |
+| `GET pub/admin`（未登记前缀） | `404 {"error":"path-not-exposed"}` |
+| 停止 node 后请求 `demo/hello`（e2e 用例） | `503 {"error":"machine-offline"}` |
+
+6. `facet expose audit --limit 8`（真实输出节选）：
+   ```
+   2026-12-31T01:10:05.015Z  DENY  401  GET /hello      svc=demo  sub=anon           ip=127.0.0.1  reason=login-required  1ms
+   2026-12-31T01:10:05.121Z  ALLOW 200  GET /hello      svc=demo  sub=me@example.com ip=127.0.0.1  reason=proxied         11ms
+   2026-12-31T01:10:10.434Z  DENY  401  GET /api/chat   svc=g     sub=anon           ip=127.0.0.1  reason=grant-required  0ms
+   2026-12-31T01:10:10.951Z  ALLOW 200  GET /api/chat   svc=g     sub=agent:r2       ip=127.0.0.1  reason=proxied         4ms
+   2026-12-31T01:10:10.963Z  DENY  403  GET /join       svc=g     sub=agent:r2       ip=127.0.0.1  reason=path-not-in-grant 0ms
+   2026-12-31T01:10:11.199Z  DENY  403  GET /api/chat   svc=g     sub=agent:r2       ip=127.0.0.1  reason=grant-revoked   1ms
+   2026-12-31T01:10:11.210Z  ALLOW 200  GET /join       svc=pub   sub=anonymous      ip=127.0.0.1  reason=proxied         2ms
+   2026-12-31T01:10:11.220Z  DENY  404  GET /admin      svc=pub   sub=anon           ip=127.0.0.1  reason=path-not-exposed 1ms
+   ```
+7. 断线自动重连：杀 FACET 进程 → 等 2s 重启（同一数据目录）→ node agent 日志
+   `disconnected … → connected …`，`GET demo/after-restart` + cookie → `200 live-upstream:GET:/after-restart`
+   （首轮发现 `expose node` 断线后因定时器 unref 事件循环清空提前退出，已在 CLI 侧加 keepalive 修复并复测）。
+8. 跨账号隔离：向 `auth/users.json` 写入第二个账号 `other@example.com` 登录后访问 `demo` → `403 not-owner`，
+   `GET /api/expose/machines` 返回空，`PATCH` 我的服务 → `403`。
+
+## 本轮没做的（后续）
+
+- 控制台网页「我的机器 → 对外入口」页面（React + 五语 i18n）：本轮用户可见面是 CLI + HTTP API + 真实对外入口；页面可直接消费 `/api/expose/*`。
+- P0 收口迁移三个历史特例：`tailscale serve --http=3155` 裸入口（仍在本机 tailnet-only 运行，建议迁到本机制
+  `private`/`gateway` 或撤掉）、直播二维码 `198.51.100.10:8790`、launchd 反隧道 `com.chengsi-facet-tunnel`。
+- FACET 旧 Logto 登录（`createLogtoAuth`）尚未改走 `auth-provider`（当前 `/api/expose/*` 自成账号边界；`oidc` provider 已实现通用 discovery/PKCE/JWKS 与 Logto preset，尚未接真实 IdP 真机验收）。
+- `ability-endpoints.json` 改为目录投影、多边缘/令牌轮换、离线缓存。
+## 分发面迭代（第 2 轮）：CLI 命令目录 + 第一方技能
+
+改动提交：`b967ae0f2f`（origin/main）。
+
+- **CLI 命令目录**：`facet expose` 登记进 `facet/cli/facet.js` 的 `COMMANDS`（summary / usageLines / flags / subcommands / examples / details / exitCodes）。现在顶层 `facet help` 可见 expose 用法，`facet help expose`、`facet expose --help` 都可用；`scripts/test-facet-cli-help.mjs` 11/11 pass。
+- **facet-guide 1.6.2 → 1.7.0**：
+  - 新增 `packs/facet-guide/skills/facet-expose/SKILL.md`：四步链路（`machine add` 拿一次性 `exn_…` → 目标机 `facet expose node` 出站节点代理 → `service add` 登记端口与模式 → `grant add` 发短时链接）、三种授权模式表、`FACET_AUTH_MODE` 可插拔 provider / bootstrap 说明、排障（401/403/404/503、grant-revoked）与纪律（密钥不落回复、默认不给 public-anonymous、不手工 tailscale serve）；
+  - `facet-connect` 增加「跨机对外入口」小节；`facet-core`「典型问题怎么答」加一条指路；六个技能 frontmatter `metadata.version` 统一 1.7.0；
+  - `manifest.json`：`skills[]` 新增 `facet-expose`，全部内联 `content` 由磁盘 SKILL.md 重新同步（安装读取的是 manifest 内联正文，两处必须一致），`i18n.en` 补描述；README 技能数/目录树/版本号同步。
+- **测试适配**：`facet/cli/capability-guides.test.mjs` 的 `FACET_SKILLS` 改为从 manifest 推导（与 `TIDE_SKILLS` 同法），不再钉死 5 个名字。
+- **门禁实测**：
+  - `node scripts/check-skill-structure.mjs --pack packs/facet-guide` → 6/6 ✓（rc=0，baseline 0）；
+  - `node --test facet/cli/guides-alignment.test.mjs facet/cli/core-alignment.test.mjs facet/cli/capability-guides.test.mjs` → 21 pass / 0 fail；
+  - expose 既有单测（auth-provider / expose-catalog / expose-authorize / expose-routes / expose-upgrade / chat-gateway-proxy）→ 32 pass / 0 fail。
+- **线上生效（本机真实）**：push 后 `~/.facet/runtime` 自动构建并激活 release `b967ae0f2f971676c32280c321fc530c96d9b9f5`（state.json activatedAt 2026-12-31T01:26:17.727Z）；全局 `facet`（`/opt/homebrew/bin/facet` → `@finddatatechnology/facet` → `~/.facet/runtime/current/facet/cli`）随即带上 expose：`facet help | grep expose`、`facet help expose`、`facet expose --help` 均实测通过。
+- **技能落地**：`facet skills sync` → 10 个目标各 21 个第一方技能刷新（facet-guide 6 + tide-guide 15），`~/.agents/skills/facet-expose/SKILL.md`（及 `~/.claude/skills`、`~/.codex/skills` 等）为 1.7.0，与 manifest 内联正文逐字节相等；`~/.agents/skills/facet-connect/SKILL.md` 已含跨机对外入口小节。
+- **未动**：`~/.agents/skills/use-facet`、`use-tide` 是 2026-12-10 旧机制留下的副本（不在第一方指南包里、也不在 applied 台账内），内容已过期（如教 `facet chat --harness doubao`），本轮未删，留待确认后清理。
+## 第 3 轮：节点常驻服务（首次布置 + 崩溃自拉起）
+
+- **新增** `lib/expose-node-service.js`：纯计划/构建函数（`planNodeService`、`buildLaunchAgentPlist`、`buildSystemdUnit`、XML/引号转义）+ `installNodeService` / `statusNodeService` / `uninstallNodeService`（exec 可注入，便于单测）。
+  - 密钥只落一份：`~/.facet/expose/node.json`（0600），plist / systemd unit 只带 `--config <node.json>`，**不含明文令牌**；日志 `~/.facet/expose/node.log`。
+  - macOS LaunchAgent：RunAtLoad + KeepAlive；`launchctl bootstrap gui/<uid> <plist>`。Linux systemd --user unit：`Restart=always` + `systemctl --user enable --now`。
+- **CLI**：`facet expose node install [--machine <id> --token <exn_…> --hub <url>] [--label <名>] [--dry-run]`、`node status`、`node uninstall [--purge]`；`facet expose node --config <node.json>` 可读配置跑前台；`COMMANDS` 目录与 `facet expose --help` 同步。
+- **真实依赖接法修正**：安装器读取 `process.argv[1]`（通过 `/opt/homebrew/bin/facet` 符号链接链调用时即稳定入口，不解析到会被轮换的 release 物理路径）。
+- **单测**：`lib/expose-node-service.test.mjs` 11 pass（plist/unit 构建、转义、令牌不落 plist/unit、0600 配置、参数校验、dry-run、darwin/linux 安装编排、bootstrap 失败如实报错、status、uninstall/purge）；expose 全套单测 43 pass / 0 fail；acceptance 脚本补节点常驻服务段落后仍 PASS；guides-alignment/core-alignment/capability-guides 21 pass；`test-facet-cli-help` 11 pass。
+- **本机真 launchd 冒烟（macOS，临时 HOME + 独立 label `com.test.facet-expose-smoke` + mock `/agent` WS 服务 127.0.0.1:39411，事后已卸载清理）**：
+  - `HOME=/tmp/expose-svc-home facet expose node install --machine m_abc123 --token exn_… --hub http://127.0.0.1:39411` → plist 与 node.json 均 `-rw-------`（0600）；`node status` → `● 运行中`；
+  - mock 边缘记录到 `/agent` upgrade，带 `x-expose-machine: m_abc123` 与 `Authorization: Bearer exn_…`；`node.log` 出现 `[expose-node] connected`；
+  - `kill -9` 节点进程后 3s：mock 收到第 2 次连接（marker 2 行），`node status` 仍为 `● 运行中`（KeepAlive 生效）；
+  - `node uninstall --purge` → plist 删除、配置删除、`launchctl print` 查不到该 label。
+- **技能**：facet-expose 升到 1.8.0 写入常驻服务用法（install/status/uninstall、令牌只落 0600 node.json、503 排障分支）；facet-connect 片段改用 `node install`；manifest 内联正文同步、版本 1.8.0。

@@ -656,6 +656,7 @@ async function continueOneGoalUnlocked({
         artifactStore,
         artifactTenant,
         autoExecute: Boolean(runtime.harness),
+        ignoreHarnessWait: Boolean(force),
         driveContext: buildDriveContext({ flags: effectiveFlags, runtime }),
       });
       if (Array.isArray(result.actions)) allActions.push(...result.actions);

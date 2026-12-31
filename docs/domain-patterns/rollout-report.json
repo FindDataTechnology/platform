@@ -1,0 +1,2172 @@
+{
+  "schema": "domain-pattern-project-rollout/v1",
+  "ok": false,
+  "dryRun": true,
+  "portfolio": "/Users/chengsishi/finddata/paas-tide-workbench-redesign-wt/docs/domain-patterns/project-portfolio.yaml",
+  "projects": [
+    {
+      "id": "fd-lex",
+      "domain": "serious-text",
+      "project": "/Users/chengsishi/finddata/fd-lex",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "retrieval-catalog",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "retrieval-catalog@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 4,
+        "modulesPresent": 0,
+        "modulesMissing": 4,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 4,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin retrieval-catalog@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "data-surfaces",
+          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/data-surfaces/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "data-surfaces",
+          "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/data-surfaces/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "search-ui",
+          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/search-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "search-ui",
+          "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/search-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "freshness-evidence",
+          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/freshness-evidence/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "freshness-evidence",
+          "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/freshness-evidence/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "write-entry",
+          "detail": "缺少模块文件 domains/serious-text/pattern-modules/retrieval-catalog/write-entry/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "write-entry",
+          "detail": "模块尚未登记有效实现证据（domains/serious-text/pattern-modules/retrieval-catalog/write-entry/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/serious-text/pattern-modules/retrieval-catalog/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "sample-queries",
+          "detail": "至少 3 条真实查询样例可复跑并命中预期字段（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "provenance",
+          "detail": "每条结果带来源与许可信息（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "empty-vs-error",
+          "detail": "无结果与数据源故障分别返回不同状态与文案（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "freshness",
+          "detail": "数据面更新时间可查且与声明一致（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-zhengxin",
+      "domain": "gov-politics",
+      "project": "/Users/chengsishi/finddata/fd-zhengxin",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "retrieval-catalog",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "retrieval-catalog@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 4,
+        "modulesPresent": 0,
+        "modulesMissing": 4,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 4,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin retrieval-catalog@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "data-surfaces",
+          "detail": "缺少模块文件 domains/gov-politics/pattern-modules/retrieval-catalog/data-surfaces/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "data-surfaces",
+          "detail": "模块尚未登记有效实现证据（domains/gov-politics/pattern-modules/retrieval-catalog/data-surfaces/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "search-ui",
+          "detail": "缺少模块文件 domains/gov-politics/pattern-modules/retrieval-catalog/search-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "search-ui",
+          "detail": "模块尚未登记有效实现证据（domains/gov-politics/pattern-modules/retrieval-catalog/search-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "freshness-evidence",
+          "detail": "缺少模块文件 domains/gov-politics/pattern-modules/retrieval-catalog/freshness-evidence/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "freshness-evidence",
+          "detail": "模块尚未登记有效实现证据（domains/gov-politics/pattern-modules/retrieval-catalog/freshness-evidence/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "write-entry",
+          "detail": "缺少模块文件 domains/gov-politics/pattern-modules/retrieval-catalog/write-entry/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "write-entry",
+          "detail": "模块尚未登记有效实现证据（domains/gov-politics/pattern-modules/retrieval-catalog/write-entry/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/gov-politics/pattern-modules/retrieval-catalog/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "sample-queries",
+          "detail": "至少 3 条真实查询样例可复跑并命中预期字段（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "provenance",
+          "detail": "每条结果带来源与许可信息（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "empty-vs-error",
+          "detail": "无结果与数据源故障分别返回不同状态与文案（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "freshness",
+          "detail": "数据面更新时间可查且与声明一致（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-qicai-web",
+      "domain": "education",
+      "project": "/Users/chengsishi/finddata/fd-qicai-web",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "retrieval-catalog",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "retrieval-catalog@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 4,
+        "modulesPresent": 0,
+        "modulesMissing": 4,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 4,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin retrieval-catalog@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "data-surfaces",
+          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/data-surfaces/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "data-surfaces",
+          "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/data-surfaces/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "search-ui",
+          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/search-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "search-ui",
+          "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/search-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "freshness-evidence",
+          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/freshness-evidence/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "freshness-evidence",
+          "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/freshness-evidence/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "write-entry",
+          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/write-entry/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "write-entry",
+          "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/write-entry/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/education/pattern-modules/retrieval-catalog/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "sample-queries",
+          "detail": "至少 3 条真实查询样例可复跑并命中预期字段（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "provenance",
+          "detail": "每条结果带来源与许可信息（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "empty-vs-error",
+          "detail": "无结果与数据源故障分别返回不同状态与文案（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "freshness",
+          "detail": "数据面更新时间可查且与声明一致（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-industry-data",
+      "domain": "education",
+      "project": "/Users/chengsishi/finddata/fd-industry-data",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "retrieval-catalog",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "retrieval-catalog@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 4,
+        "modulesPresent": 0,
+        "modulesMissing": 4,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 4,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin retrieval-catalog@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "data-surfaces",
+          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/data-surfaces/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "data-surfaces",
+          "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/data-surfaces/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "search-ui",
+          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/search-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "search-ui",
+          "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/search-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "freshness-evidence",
+          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/freshness-evidence/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "freshness-evidence",
+          "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/freshness-evidence/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "write-entry",
+          "detail": "缺少模块文件 domains/education/pattern-modules/retrieval-catalog/write-entry/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "write-entry",
+          "detail": "模块尚未登记有效实现证据（domains/education/pattern-modules/retrieval-catalog/write-entry/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/education/pattern-modules/retrieval-catalog/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "sample-queries",
+          "detail": "至少 3 条真实查询样例可复跑并命中预期字段（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "provenance",
+          "detail": "每条结果带来源与许可信息（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "empty-vs-error",
+          "detail": "无结果与数据源故障分别返回不同状态与文案（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "freshness",
+          "detail": "数据面更新时间可查且与声明一致（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "law-bench-internal",
+      "domain": "law-workbench",
+      "project": "/Users/chengsishi/finddata/law-bench-internal",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "analysis-workbench",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "analysis-workbench@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 4,
+        "modulesPresent": 0,
+        "modulesMissing": 4,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 4,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin analysis-workbench@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "data-sources",
+          "detail": "缺少模块文件 domains/law-workbench/pattern-modules/analysis-workbench/data-sources/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "data-sources",
+          "detail": "模块尚未登记有效实现证据（domains/law-workbench/pattern-modules/analysis-workbench/data-sources/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "analysis-abilities",
+          "detail": "缺少模块文件 domains/law-workbench/pattern-modules/analysis-workbench/analysis-abilities/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "analysis-abilities",
+          "detail": "模块尚未登记有效实现证据（domains/law-workbench/pattern-modules/analysis-workbench/analysis-abilities/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "workbench-ui",
+          "detail": "缺少模块文件 domains/law-workbench/pattern-modules/analysis-workbench/workbench-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "workbench-ui",
+          "detail": "模块尚未登记有效实现证据（domains/law-workbench/pattern-modules/analysis-workbench/workbench-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "calibration",
+          "detail": "缺少模块文件 domains/law-workbench/pattern-modules/analysis-workbench/calibration/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "calibration",
+          "detail": "模块尚未登记有效实现证据（domains/law-workbench/pattern-modules/analysis-workbench/calibration/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/law-workbench/pattern-modules/analysis-workbench/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "reproducible-sample",
+          "detail": "至少 2 个可复核样例从原始数据到结论全链路可复跑（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "evidence-chain",
+          "detail": "结论可追到依据与口径（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "calibration",
+          "detail": "基准/校准证据存在且与当前版本一致（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "freshness",
+          "detail": "数据与计算结果的更新时间可查（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-ontology-kernel",
+      "domain": "data-ontology",
+      "project": "/Users/chengsishi/finddata/fd-ontology-kernel",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "analysis-workbench",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "analysis-workbench@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 4,
+        "modulesPresent": 0,
+        "modulesMissing": 4,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 4,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin analysis-workbench@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "data-sources",
+          "detail": "缺少模块文件 domains/data-ontology/pattern-modules/analysis-workbench/data-sources/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "data-sources",
+          "detail": "模块尚未登记有效实现证据（domains/data-ontology/pattern-modules/analysis-workbench/data-sources/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "analysis-abilities",
+          "detail": "缺少模块文件 domains/data-ontology/pattern-modules/analysis-workbench/analysis-abilities/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "analysis-abilities",
+          "detail": "模块尚未登记有效实现证据（domains/data-ontology/pattern-modules/analysis-workbench/analysis-abilities/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "workbench-ui",
+          "detail": "缺少模块文件 domains/data-ontology/pattern-modules/analysis-workbench/workbench-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "workbench-ui",
+          "detail": "模块尚未登记有效实现证据（domains/data-ontology/pattern-modules/analysis-workbench/workbench-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "calibration",
+          "detail": "缺少模块文件 domains/data-ontology/pattern-modules/analysis-workbench/calibration/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "calibration",
+          "detail": "模块尚未登记有效实现证据（domains/data-ontology/pattern-modules/analysis-workbench/calibration/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/data-ontology/pattern-modules/analysis-workbench/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "reproducible-sample",
+          "detail": "至少 2 个可复核样例从原始数据到结论全链路可复跑（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "evidence-chain",
+          "detail": "结论可追到依据与口径（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "calibration",
+          "detail": "基准/校准证据存在且与当前版本一致（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "freshness",
+          "detail": "数据与计算结果的更新时间可查（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-bench-web",
+      "domain": "bench",
+      "project": "/Users/chengsishi/finddata/fd-bench-web",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "analysis-workbench",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "analysis-workbench@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 4,
+        "modulesPresent": 0,
+        "modulesMissing": 4,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 4,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin analysis-workbench@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "data-sources",
+          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/data-sources/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "data-sources",
+          "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/data-sources/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "analysis-abilities",
+          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/analysis-abilities/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "analysis-abilities",
+          "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/analysis-abilities/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "workbench-ui",
+          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/workbench-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "workbench-ui",
+          "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/workbench-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "calibration",
+          "detail": "缺少模块文件 domains/bench/pattern-modules/analysis-workbench/calibration/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "calibration",
+          "detail": "模块尚未登记有效实现证据（domains/bench/pattern-modules/analysis-workbench/calibration/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/bench/pattern-modules/analysis-workbench/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "reproducible-sample",
+          "detail": "至少 2 个可复核样例从原始数据到结论全链路可复跑（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "evidence-chain",
+          "detail": "结论可追到依据与口径（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "calibration",
+          "detail": "基准/校准证据存在且与当前版本一致（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "freshness",
+          "detail": "数据与计算结果的更新时间可查（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "paas-invest-consolidation-20261229",
+      "domain": "investment-research",
+      "project": "/Users/chengsishi/finddata/paas-invest-consolidation-20261229",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "analysis-workbench",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "analysis-workbench@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 4,
+        "modulesPresent": 0,
+        "modulesMissing": 4,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 4,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin analysis-workbench@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "data-sources",
+          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/data-sources/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "data-sources",
+          "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/data-sources/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "analysis-abilities",
+          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/analysis-abilities/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "analysis-abilities",
+          "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/analysis-abilities/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "workbench-ui",
+          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/workbench-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "workbench-ui",
+          "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/workbench-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "calibration",
+          "detail": "缺少模块文件 domains/investment-research/pattern-modules/analysis-workbench/calibration/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "calibration",
+          "detail": "模块尚未登记有效实现证据（domains/investment-research/pattern-modules/analysis-workbench/calibration/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/investment-research/pattern-modules/analysis-workbench/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "reproducible-sample",
+          "detail": "至少 2 个可复核样例从原始数据到结论全链路可复跑（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "evidence-chain",
+          "detail": "结论可追到依据与口径（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "calibration",
+          "detail": "基准/校准证据存在且与当前版本一致（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "freshness",
+          "detail": "数据与计算结果的更新时间可查（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-marketing-web",
+      "domain": "marketing",
+      "project": "/Users/chengsishi/finddata/fd-marketing-web",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "analysis-workbench",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "analysis-workbench@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 4,
+        "modulesPresent": 0,
+        "modulesMissing": 4,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 4,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin analysis-workbench@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "data-sources",
+          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/data-sources/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "data-sources",
+          "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/data-sources/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "analysis-abilities",
+          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/analysis-abilities/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "analysis-abilities",
+          "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/analysis-abilities/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "workbench-ui",
+          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/workbench-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "workbench-ui",
+          "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/workbench-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "calibration",
+          "detail": "缺少模块文件 domains/marketing/pattern-modules/analysis-workbench/calibration/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "calibration",
+          "detail": "模块尚未登记有效实现证据（domains/marketing/pattern-modules/analysis-workbench/calibration/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/marketing/pattern-modules/analysis-workbench/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "reproducible-sample",
+          "detail": "至少 2 个可复核样例从原始数据到结论全链路可复跑（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "evidence-chain",
+          "detail": "结论可追到依据与口径（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "calibration",
+          "detail": "基准/校准证据存在且与当前版本一致（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "freshness",
+          "detail": "数据与计算结果的更新时间可查（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-paper-trading",
+      "domain": "securities-trading",
+      "project": "/Users/chengsishi/finddata/fd-paper-trading",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "transaction-fulfillment",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "transaction-fulfillment@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 6,
+        "modulesPresent": 0,
+        "modulesMissing": 6,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 6,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin transaction-fulfillment@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "state-machine",
+          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/state-machine/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "state-machine",
+          "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/state-machine/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "channel-adapters",
+          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/channel-adapters/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "channel-adapters",
+          "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/channel-adapters/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "ledger-idempotency",
+          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/ledger-idempotency/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "ledger-idempotency",
+          "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/ledger-idempotency/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "after-sales",
+          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/after-sales/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "after-sales",
+          "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/after-sales/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "transaction-ui",
+          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/transaction-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "transaction-ui",
+          "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/transaction-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "state-machine-tests",
+          "detail": "缺少模块文件 domains/securities-trading/pattern-modules/transaction-fulfillment/state-machine-tests/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "state-machine-tests",
+          "detail": "模块尚未登记有效实现证据（domains/securities-trading/pattern-modules/transaction-fulfillment/state-machine-tests/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/securities-trading/pattern-modules/transaction-fulfillment/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "state-machine-tests",
+          "detail": "状态机全迁移路径有测试，非法迁移被拒（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "idempotency",
+          "detail": "重复提交/重复回调不产生重复扣减或重复状态（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "reconciliation",
+          "detail": "对账任务可跑并产出差异清单（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "after-sales-path",
+          "detail": "退款/售后主路径有端到端样例（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-commitment-registry",
+      "domain": "commitment-market",
+      "project": "/Users/chengsishi/finddata/fd-commitment-registry",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "transaction-fulfillment",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "transaction-fulfillment@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 6,
+        "modulesPresent": 0,
+        "modulesMissing": 6,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 6,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin transaction-fulfillment@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "state-machine",
+          "detail": "缺少模块文件 domains/commitment-market/pattern-modules/transaction-fulfillment/state-machine/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "state-machine",
+          "detail": "模块尚未登记有效实现证据（domains/commitment-market/pattern-modules/transaction-fulfillment/state-machine/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "channel-adapters",
+          "detail": "缺少模块文件 domains/commitment-market/pattern-modules/transaction-fulfillment/channel-adapters/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "channel-adapters",
+          "detail": "模块尚未登记有效实现证据（domains/commitment-market/pattern-modules/transaction-fulfillment/channel-adapters/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "ledger-idempotency",
+          "detail": "缺少模块文件 domains/commitment-market/pattern-modules/transaction-fulfillment/ledger-idempotency/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "ledger-idempotency",
+          "detail": "模块尚未登记有效实现证据（domains/commitment-market/pattern-modules/transaction-fulfillment/ledger-idempotency/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "after-sales",
+          "detail": "缺少模块文件 domains/commitment-market/pattern-modules/transaction-fulfillment/after-sales/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "after-sales",
+          "detail": "模块尚未登记有效实现证据（domains/commitment-market/pattern-modules/transaction-fulfillment/after-sales/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "transaction-ui",
+          "detail": "缺少模块文件 domains/commitment-market/pattern-modules/transaction-fulfillment/transaction-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "transaction-ui",
+          "detail": "模块尚未登记有效实现证据（domains/commitment-market/pattern-modules/transaction-fulfillment/transaction-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "state-machine-tests",
+          "detail": "缺少模块文件 domains/commitment-market/pattern-modules/transaction-fulfillment/state-machine-tests/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "state-machine-tests",
+          "detail": "模块尚未登记有效实现证据（domains/commitment-market/pattern-modules/transaction-fulfillment/state-machine-tests/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/commitment-market/pattern-modules/transaction-fulfillment/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "state-machine-tests",
+          "detail": "状态机全迁移路径有测试，非法迁移被拒（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "idempotency",
+          "detail": "重复提交/重复回调不产生重复扣减或重复状态（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "reconciliation",
+          "detail": "对账任务可跑并产出差异清单（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "after-sales-path",
+          "detail": "退款/售后主路径有端到端样例（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-erp",
+      "domain": "erp",
+      "project": "/Users/chengsishi/finddata/fd-erp",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "transaction-fulfillment",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "transaction-fulfillment@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 6,
+        "modulesPresent": 0,
+        "modulesMissing": 6,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 6,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin transaction-fulfillment@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "state-machine",
+          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/state-machine/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "state-machine",
+          "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/state-machine/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "channel-adapters",
+          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/channel-adapters/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "channel-adapters",
+          "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/channel-adapters/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "ledger-idempotency",
+          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/ledger-idempotency/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "ledger-idempotency",
+          "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/ledger-idempotency/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "after-sales",
+          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/after-sales/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "after-sales",
+          "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/after-sales/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "transaction-ui",
+          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/transaction-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "transaction-ui",
+          "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/transaction-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "state-machine-tests",
+          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/state-machine-tests/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "state-machine-tests",
+          "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/state-machine-tests/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/erp/pattern-modules/transaction-fulfillment/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "state-machine-tests",
+          "detail": "状态机全迁移路径有测试，非法迁移被拒（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "idempotency",
+          "detail": "重复提交/重复回调不产生重复扣减或重复状态（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "reconciliation",
+          "detail": "对账任务可跑并产出差异清单（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "after-sales-path",
+          "detail": "退款/售后主路径有端到端样例（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-erp-vertical-api",
+      "domain": "erp",
+      "project": "/Users/chengsishi/finddata/fd-erp-vertical-api",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "transaction-fulfillment",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "transaction-fulfillment@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 6,
+        "modulesPresent": 0,
+        "modulesMissing": 6,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 6,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin transaction-fulfillment@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "state-machine",
+          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/state-machine/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "state-machine",
+          "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/state-machine/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "channel-adapters",
+          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/channel-adapters/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "channel-adapters",
+          "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/channel-adapters/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "ledger-idempotency",
+          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/ledger-idempotency/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "ledger-idempotency",
+          "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/ledger-idempotency/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "after-sales",
+          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/after-sales/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "after-sales",
+          "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/after-sales/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "transaction-ui",
+          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/transaction-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "transaction-ui",
+          "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/transaction-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "state-machine-tests",
+          "detail": "缺少模块文件 domains/erp/pattern-modules/transaction-fulfillment/state-machine-tests/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "state-machine-tests",
+          "detail": "模块尚未登记有效实现证据（domains/erp/pattern-modules/transaction-fulfillment/state-machine-tests/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/erp/pattern-modules/transaction-fulfillment/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "state-machine-tests",
+          "detail": "状态机全迁移路径有测试，非法迁移被拒（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "idempotency",
+          "detail": "重复提交/重复回调不产生重复扣减或重复状态（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "reconciliation",
+          "detail": "对账任务可跑并产出差异清单（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "after-sales-path",
+          "detail": "退款/售后主路径有端到端样例（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-shop-directory",
+      "domain": "ecommerce",
+      "project": "/Users/chengsishi/finddata/fd-shop-directory",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "transaction-fulfillment",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "transaction-fulfillment@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 6,
+        "modulesPresent": 0,
+        "modulesMissing": 6,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 6,
+        "platformBindingsMissing": 8,
+        "verificationPending": 4
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin transaction-fulfillment@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "state-machine",
+          "detail": "缺少模块文件 domains/ecommerce/pattern-modules/transaction-fulfillment/state-machine/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "state-machine",
+          "detail": "模块尚未登记有效实现证据（domains/ecommerce/pattern-modules/transaction-fulfillment/state-machine/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "channel-adapters",
+          "detail": "缺少模块文件 domains/ecommerce/pattern-modules/transaction-fulfillment/channel-adapters/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "channel-adapters",
+          "detail": "模块尚未登记有效实现证据（domains/ecommerce/pattern-modules/transaction-fulfillment/channel-adapters/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "ledger-idempotency",
+          "detail": "缺少模块文件 domains/ecommerce/pattern-modules/transaction-fulfillment/ledger-idempotency/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "ledger-idempotency",
+          "detail": "模块尚未登记有效实现证据（domains/ecommerce/pattern-modules/transaction-fulfillment/ledger-idempotency/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "after-sales",
+          "detail": "缺少模块文件 domains/ecommerce/pattern-modules/transaction-fulfillment/after-sales/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "after-sales",
+          "detail": "模块尚未登记有效实现证据（domains/ecommerce/pattern-modules/transaction-fulfillment/after-sales/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "transaction-ui",
+          "detail": "缺少模块文件 domains/ecommerce/pattern-modules/transaction-fulfillment/transaction-ui/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "transaction-ui",
+          "detail": "模块尚未登记有效实现证据（domains/ecommerce/pattern-modules/transaction-fulfillment/transaction-ui/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "state-machine-tests",
+          "detail": "缺少模块文件 domains/ecommerce/pattern-modules/transaction-fulfillment/state-machine-tests/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "state-machine-tests",
+          "detail": "模块尚未登记有效实现证据（domains/ecommerce/pattern-modules/transaction-fulfillment/state-machine-tests/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/ecommerce/pattern-modules/transaction-fulfillment/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "connector-ability",
+          "detail": "平台能力 connector-ability 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "credential-resolve",
+          "detail": "平台能力 credential-resolve 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "rbac-decision",
+          "detail": "平台能力 rbac-decision 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-runtime",
+          "detail": "平台能力 ability-runtime 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-contract",
+          "detail": "平台能力 ability-contract 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "state-machine-tests",
+          "detail": "状态机全迁移路径有测试，非法迁移被拒（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "idempotency",
+          "detail": "重复提交/重复回调不产生重复扣减或重复状态（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "reconciliation",
+          "detail": "对账任务可跑并产出差异清单（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "after-sales-path",
+          "detail": "退款/售后主路径有端到端样例（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-official-web-tide",
+      "domain": "serious-social",
+      "project": "/Users/chengsishi/finddata/fd-official-web-tide",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "surface-entry",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "surface-entry@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 3,
+        "modulesPresent": 0,
+        "modulesMissing": 3,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 3,
+        "platformBindingsMissing": 4,
+        "verificationPending": 2
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin surface-entry@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "entry-page",
+          "detail": "缺少模块文件 domains/serious-social/pattern-modules/surface-entry/entry-page/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "entry-page",
+          "detail": "模块尚未登记有效实现证据（domains/serious-social/pattern-modules/surface-entry/entry-page/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "copy-consistency",
+          "detail": "缺少模块文件 domains/serious-social/pattern-modules/surface-entry/copy-consistency/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "copy-consistency",
+          "detail": "模块尚未登记有效实现证据（domains/serious-social/pattern-modules/surface-entry/copy-consistency/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "link-check",
+          "detail": "缺少模块文件 domains/serious-social/pattern-modules/surface-entry/link-check/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "link-check",
+          "detail": "模块尚未登记有效实现证据（domains/serious-social/pattern-modules/surface-entry/link-check/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/serious-social/pattern-modules/surface-entry/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-store",
+          "detail": "平台能力 ability-store 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "link-reachable",
+          "detail": "列出的外链逐一可达或标注不可用及原因（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "copy-fact-check",
+          "detail": "对外口径与仓库事实核对一致（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    },
+    {
+      "id": "fd-wanxing",
+      "domain": "wanxing",
+      "project": "/Users/chengsishi/finddata/fd-wanxing",
+      "ok": false,
+      "adoption": "unadopted",
+      "pattern": {
+        "id": "surface-entry",
+        "version": "0.3.0",
+        "latest": "0.3.0",
+        "target": "surface-entry@0.3.0"
+      },
+      "counts": {
+        "modulesTotal": 3,
+        "modulesPresent": 0,
+        "modulesMissing": 3,
+        "modulesStale": 0,
+        "modulesImplemented": 0,
+        "modulesPending": 3,
+        "platformBindingsMissing": 4,
+        "verificationPending": 2
+      },
+      "gaps": [
+        {
+          "kind": "adoption-manifest-missing",
+          "detail": "缺少 domain-pattern.yaml（应 pin surface-entry@0.3.0）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "entry-page",
+          "detail": "缺少模块文件 domains/wanxing/pattern-modules/surface-entry/entry-page/README.md"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "entry-page",
+          "detail": "模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/entry-page/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "copy-consistency",
+          "detail": "缺少模块文件 domains/wanxing/pattern-modules/surface-entry/copy-consistency/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "copy-consistency",
+          "detail": "模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/copy-consistency/implementation.json）"
+        },
+        {
+          "kind": "module-missing",
+          "moduleId": "link-check",
+          "detail": "缺少模块文件 domains/wanxing/pattern-modules/surface-entry/link-check/manifest.mjs"
+        },
+        {
+          "kind": "module-pending",
+          "moduleId": "link-check",
+          "detail": "模块尚未登记有效实现证据（domains/wanxing/pattern-modules/surface-entry/link-check/implementation.json）"
+        },
+        {
+          "kind": "contract-missing",
+          "detail": "缺少受管契约 domains/wanxing/pattern-modules/surface-entry/contract.mjs"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-store",
+          "detail": "平台能力 ability-store 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-manifest",
+          "detail": "平台能力 ability-manifest 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "artifact-ledger",
+          "detail": "平台能力 artifact-ledger 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "platform-binding-missing",
+          "capability": "ability-i18n",
+          "detail": "平台能力 ability-i18n 尚无已实现模块的绑定证据"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "link-reachable",
+          "detail": "列出的外链逐一可达或标注不可用及原因（需项目级验收证据/人工或 Tide 验证）"
+        },
+        {
+          "kind": "verification-pending",
+          "gateId": "copy-fact-check",
+          "detail": "对外口径与仓库事实核对一致（需项目级验收证据/人工或 Tide 验证）"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "total": 16,
+    "reachable": 16,
+    "unreachable": 0,
+    "adopted": 0,
+    "outdated": 0,
+    "unadopted": 16,
+    "modulesMissing": 72,
+    "modulesPending": 72,
+    "modulesImplemented": 0,
+    "platformBindingsMissing": 120,
+    "verificationPending": 60,
+    "written": 0,
+    "blocked": 0,
+    "missingProjects": []
+  }
+}

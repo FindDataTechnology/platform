@@ -399,6 +399,7 @@ const LIMITS = {
   // 2026-12-27: tide-onboard 增至 65 行正文（新增入口/档位说明）；预算随内容
   // 放宽到 70，仍保持独立上限（不是豁免）。
   "tide-onboard": 70,
+  "tide-adopt": 90,
   "tide-harness-usage": 45,
   // 2026-12-15 skill-suite 新增（按当前行数 + 余量给定预算；references 后补时移出豁免）
   "tide-role": 80,
@@ -423,7 +424,7 @@ const BLACKLIST = ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_
  * LIMITS to sit in exactly one of REFERENCES / NO_REFERENCES, so this is an
  * explicit exemption — never a silent omission.
  */
-const NO_REFERENCES = new Set(["tide-onboard", "tide-role", "tide-flow", "tide-explore", "tide-goal", "rbac-onboarding", "tide-evidence"]);
+const NO_REFERENCES = new Set(["tide-onboard", "tide-adopt", "tide-role", "tide-flow", "tide-explore", "tide-goal", "rbac-onboarding", "tide-evidence"]);
 
 /**
  * Which references file holds each skill's agent-facing detail. Kept as a table

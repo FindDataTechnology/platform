@@ -274,3 +274,39 @@ P1 新增的 `sessions/<sid>` 与 2.5 的 `exports/` 因此会被统计成孤儿
 （`PLATFORM_HOME_NAMESPACES = ["sessions","exports"]`）作为生产/消费两侧共用的清单，
 `orphan-homes.js` 与 manager 的 idle-TTL 扫描（`reapExternalContexts`）跳过这些命名空间；
 回归 `orphanHomes` 那一条即该修正的判据（真孤儿 `stale-agent` 仍被报出）。
+
+### A2 附 — 闸门语义修正 + 4 harness 矩阵实测（2026-12-31）
+
+- 问题一（pipefail 暴露）：`evaluate()` 对全部 9 项 enforced 预算要求有测量，per-harness 矩阵 job 只构得到 `base-runtime + 自己那个 harness`，于是每个 job 都因「别的镜像 missing」判红。修法：`scripts/image-size-budget.mjs` 新增 `--scope name[,name]`，只评点名的镜像（scope 外的 forbid/require 路径表也裁掉）；scope 内缺省仍判红。CI 闸门 step 传 `--scope base-runtime,runtime-acp-${{ matrix.harness }}`。`scripts/test-image-size-budget.mjs` 的「缺一个被 gate 的镜像」用例补了 scope 放行/仍红两条断言（仍 7/7 绿）。
+- 问题二：qwen job 判红在 `forbid: still ships /opt/harness/node_modules/@oven`。查 npm：`@oven/bun-linux-x64@1.4.4` 是 `@qwen-code/qwen-code@0.28.7` 自己的 optionalDependency（bun 运行时），不是别人家 SDK；`opencode-ai` 并**不**依赖 @oven。修法：`docker/image-budgets.json` 把 claude-code/gemini/qwen 三条 forbid 里的 `/opt/harness/node_modules/@oven` 换成 `/opt/harness/node_modules/opencode-ai`。
+- opencode prune 后实测（run 52871962700，`--from-docker` 口径 = `docker save|gzip -9` 上界）：`runtime-acp-opencode 313.7MB (313,719,293 B) ≤ 350MB OK`，require `/opt/harness/node_modules/opencode-linux-x64` 通过，三个被剪变体 forbid 通过。
+- 4 harness 同批实测（run 52871962700 / 52870907963）：base 117.2MB OK｜claude-code 203.2MB OK｜gemini 170.5MB OK｜qwen 347.1MB OK（预算 420）｜opencode 313.7MB OK（预算 350）。对比旧单体 1,160MB 压缩 / pod rootfs≈4.0GiB。
+- 状态说明（不粉饰）：`--scope` + `@oven` 两处修正已推 gitee/main（`1524571095`），新快照已发布，对应 run `52873317124` 截稿时仍在 GitHub 队列里（前面排着两个其他车道的快照 run），**尚未拿到该 run 的最终全绿结论**；qwen 的 forbid 误报在此前 run 已定位到具体包并改掉，待该 run 的 4 个 harness job 结果回填。
+
+### A3 — 会话沙箱内核（2026-12-31）
+
+**做了什么**：把设计 v2 里「会话是调度单元 / 手可丢弃 / 状态外置 / 隔离下沉 / 凭证不进沙箱 / 冷启动靠 warm pool / 配额显式拒绝」七条不变式，落成 `agent-runner/session-plane/` 五个纯函数模块 + 17 条回归 + 两份可 apply 的底座清单：
+
+- `lease.js`：一会话一租约；`ALREADY_ACTIVE` 拦住同会话并行占两个 slot；`reschedule()` 崩溃换 slot 但不换 sessionId（attempts+1）。
+- `pool.js`：按 harness 分池；一 slot 只服务一会话；池空冷建并记 `coldStarts`；`plan()` 用实测 p95 并发夹取（p95=0 只留 floor，不凭 guard 虚增）；容量到顶即拒绝。
+- `sandbox-spec.js`：显式 RuntimeClass、镜像 digest 钉住、禁 hostPort/hostNetwork/hostPID、禁 SA token、只读根、drop ALL、env 无凭证；`assertSandboxSpec` 五类越界实测都能抓；`buildNetworkPolicy` 出口默认拒绝只放 DNS+3128。
+- `session-log.js`：append-only + sha256 哈希链，`verify` 在 payload 被改的当条就报 `content-tampered`（brokenAt=3），`replay` 重放出 `["read","edit","bash"]`。
+- `quota.js`：`concurrent-limit / cpu-seconds-exhausted / disk-limit` 各自可解释；回收护栏「有 Pending 就跳过」「`LEASE_MIN_AGE` ≥ 最坏拉取×1.5，否则给出 minRequiredSec」。
+
+**真跑**：`node scripts/test-session-plane.mjs` → `17/17 checks passed`（含 10 用户 × 5 harness 端到端算例：10 个 slot 互不共享、warm 6 / cold 4）。`node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A3` pass。
+
+**没做到的（如实记录，因此 4.8/4.9 保持未勾）**：`kubectl --context cheap get runtimeclass` 目前只有 k3s 自带的 `crun / lunatic / nvidia / nvidia-experimental / slight / spin / wasmedge / wasmer / wasmtime` —— **集群里没有 gvisor**。runsc 需在每台节点装二进制并改 containerd/k3s 的 runtime handler 后重启，属节点级操作，本轮未执行；egress-proxy 也未部署。所以「runsc 真生效」「NetworkPolicy 真拦」两条尚未验证，只有内核与清单在册。`manager.js` 仍是「一个 runner pod 内多会话 + 8891+ 端口段」的老形态（5.1 未做），会话状态也仍在 pod 内（6.1 未做）。
+
+### A2 附 — 4 harness 矩阵全绿（run `52875193444`，2026-12-31）
+
+`--scope` 语义修正 + `forbid` 改成拉黑 `opencode-ai` 之后，CI 上 4 个 harness job **全部 success**，各自的 `docker save | gzip -9` 上界读数：
+
+| 镜像 | 实测字节 | MB | 预算 | 结论 |
+|---|---|---|---|---|
+| base-runtime | 117,166,103–117,171,101（4 job 各自重建，随机偏差 <5KB） | ≈117.2 | ≤200 | OK |
+| runtime-acp-claude-code | 203,240,877 | ≈203.2 | ≤450 | OK |
+| runtime-acp-gemini | 170,458,726 | ≈170.5 | ≤420 | OK |
+| runtime-acp-opencode | 313,723,815（prune 掉 3 个平台变体后，此前 368.3MB OVER） | ≈313.7 | ≤350 | OK |
+| runtime-acp-qwen | 347,102,787 | ≈347.1 | ≤420 | OK |
+
+旧单体为 1,160MB 压缩 / pod rootfs≈4.0GiB。仍缺 `runtime-dsh` / `tool-browser` / `tool-doc-parse` 的数字：7 镜像矩阵（含各自冒烟）已发布快照 `e6ee6d7ebb`，对应 run `52877933077` 截稿时仍在 GitHub 队列里排队，故 1.5 保持未勾。

@@ -23,6 +23,8 @@
     "test:unit:shard": "node scripts/unit-shard.mjs --run --shard",
     "test:unit:shard:check": "node scripts/unit-shard.mjs --check-artifacts",
     "test:tide": "node --test scripts/tide.test.mjs",
+    "test:domain-pattern-rollout": "node --test lib/domain-pattern-rollout.test.mjs",
+    "domain-pattern:rollout": "node scripts/domain-pattern-rollout.mjs",
     "check:domain-abilities": "node scripts/check-domain-abilities.mjs",
     "check:ability-portfolio": "node scripts/ability-portfolio-audit.mjs",
     "check:domain-documents": "node scripts/check-domain-documents.mjs",

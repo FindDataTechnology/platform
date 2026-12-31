@@ -40,6 +40,16 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const DEFAULT_PACK = path.join(REPO, "packs", "tide-guide");
 export const FIX_HINT = "node scripts/check-tide-skill-sync.mjs --fix";
 
+/** The repair command for the exact pack/installed dirs checked, not the defaults. */
+export function fixHintFor({ packDir = DEFAULT_PACK, installedDir = path.join(homedir(), ".claude", "skills") } = {}) {
+  const parts = [FIX_HINT];
+  if (path.resolve(packDir) !== path.resolve(DEFAULT_PACK)) parts.push(`--pack ${JSON.stringify(packDir)}`);
+  if (path.resolve(installedDir) !== path.resolve(path.join(homedir(), ".claude", "skills"))) {
+    parts.push(`--installed ${JSON.stringify(installedDir)}`);
+  }
+  return parts.join(" ");
+}
+
 /** `--name value` from an argv slice; the flag may also be `--name=value`. */
 export function argValue(argv, name, fallback = null) {
   const eq = argv.find((a) => a.startsWith(`--${name}=`));
@@ -223,6 +233,7 @@ function main(argv) {
       "  漂移时打印修复命令并以 1 退出。--fix 把正本物化到安装副本（离线重装）。",
       `  默认 pack：${DEFAULT_PACK}`,
       "  默认安装副本：~/.claude/skills",
+      "  升级 CLI 后刷全部已装 harness 与 ~/.agents/skills：facet skills sync --json",
     ].join("\n"));
     return 0;
   }
@@ -233,6 +244,8 @@ function main(argv) {
     console.error(`check-tide-skill-sync: pack 目录不存在：${packDir}`);
     return 2;
   }
+  const packLabel = path.basename(packDir);
+  const fixHint = fixHintFor({ packDir, installedDir });
 
   let result = checkSync({ packDir, installedDir });
   let fixed = null;
@@ -248,7 +261,7 @@ function main(argv) {
       installed: installedDir,
       packVersion: result.packVersion,
       skills: result.skills,
-      fix: result.ok ? null : FIX_HINT,
+      fix: result.ok ? null : fixHint,
       fixed,
       violations: result.violations,
     }, null, 2));
@@ -256,16 +269,17 @@ function main(argv) {
   }
 
   if (result.ok) {
-    console.log(`✓ tide-guide 安装副本与 pack 正本一致（${result.skills.length} 技能 · version ${result.packVersion || "?"} · ${installedDir}）`);
+    console.log(`✓ ${packLabel} 安装副本与 pack 正本一致（${result.skills.length} 技能 · version ${result.packVersion || "?"} · ${installedDir}）`);
     if (fixed?.length) console.log(`  已物化 ${fixed.length} 个文件（重装完成）`);
     return 0;
   }
-  console.log(`✗ tide-guide 漂移 ${result.violations.length} 项（pack ${result.packVersion || "?"} → ${installedDir}）`);
+  console.log(`✗ ${packLabel} 漂移 ${result.violations.length} 项（pack ${result.packVersion || "?"} → ${installedDir}）`);
   for (const v of result.violations) console.log(`  ${v.skill ?? "-"}  ${v.kind}  ${v.detail}`);
   if (fixed?.length) console.log(`  已物化 ${fixed.length} 个文件；仍未一致，见上`);
-  console.log(`修复：${FIX_HINT}`);
+  console.log(`修复：${fixHint}`);
   console.log("     （第一方 guide pack 随 facet 的 dist/guides 分发；`facet install tide-guide` 对它返回 Agent not found，");
-  console.log("      发版后等价路径是 `facet connect` 重物化——但那条路只写 SKILL.md，references/ 靠 --fix 补齐）");
+  console.log("      发版后等价路径是 `facet connect` 或 `facet skills sync`——全量刷已装 harness 与 ~/.agents/skills；");
+  console.log("      未发版前用本脚本 --fix 物化源树）");
   return 1;
 }
 

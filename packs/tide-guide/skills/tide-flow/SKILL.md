@@ -5,15 +5,20 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*), Bash(npx:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.68.0"
+  version: "1.68.3"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
-
 # 全流程管控（tide-flow）
 
 > **流程型 skill**：先分道，再只走该走的那条道。deep 是唯一走完整流程的道。
 
+## 可验证性红线（所有车道强制，先于实现）
+**写测试代码时就产出可被 Tide verify 消费的证据。** 动代码前写清可观察判据（Given/When/Then、命令或界面）再实现：
+- 新增/修改测试必须登记 `verification/verification.yaml` binding（`blueprint` / `story` / `scenario` / `tests`）；未被引用的测试不算交付；提交前跑 `node scripts/check-verifiability.mjs --base origin/main --head HEAD`，失败先补 binding/测试；临时豁免只能写 `verification/verifiability-waivers.json`（files/reason/owner/未来 expires）。
+- 改用户可见界面（`web/src/**`、`facet/web/src/**`、`packages/core/src/shared/components/**`）必须补/改 `visual: true` 的 Playwright 用例；CI 证据模式自动截图+录屏，缺一不通过。
+- 跨进程/服务/存储/协议边界至少一条真实链路测试（真进程/真盘/真 IO/HTTP）；mock 只能补充，`evidenceMode: mock|mixed` 必须写 note，不得冒充 real。
+- 完成口径：CI 或 `tide-verification.mjs ingest` 生成 `verification/iterations/<id>/` 并同步到看板 `#/tide?view=evidence`；只过本地单测、只推 main 或只有口头结论都不算。
 ## 第 0 步：入口自检 + 分道
 
 ```bash
@@ -30,7 +35,7 @@ tide status            # 只读探测：当前波次与 change 在途状态
 
 ## Handle states
 
-- **If lane = fix**：不建 change、不派波次——定向修 + 测试 + 提交，说清「症状/根因/验证」，结束；一行记进 `docs/fix-log.md`。
+- **If lane = fix**：不建 change、不派波次——定向修 + 绑定了蓝图场景的测试 + 提交，说清「症状/根因/验证」，结束；一行记进 `docs/fix-log.md`。fix 同样受可验证性红线约束：改 UI 仍要有 `visual: true` Playwright binding，改源码仍要同批改绑定测试，跑 `scripts/check-verifiability.mjs` 通过；不因“只是快修”就免证据。
 - **If 问题是「上线了吗 / 我这能不能用」**：走「特殊处置」（见下节），不当 deep、不当普通 fix。
 - **If lane = demo**：时间盒原型 + `docs/demos/<slug>.md`，结束请用户拍板 go（升 deep）/ no-go（丢弃）。
 - **If lane = deep 且无 flow-state.md**：从第 1 步开始。
@@ -49,9 +54,9 @@ tide status            # 只读探测：当前波次与 change 在途状态
 选择规则是确定性的（AI 不参与）：显式 `flow_template`（proposal frontmatter 或 `tasks.yaml` 顶层，后者优先；支持 id/别名/`id@version`）> landed > `tier: quick` > `review_verify: combined` > 全 env-gated > 默认完整流程。未知显式模板 fail-closed（不派发、不静默回退），用 `tide flow resolve <changeId>` 核对；详见 `docs/development-flows.md`。立 change 时默认完整，中小改写 `flow_template: tide-simple`（或 `review_verify: combined`），环境依赖写 `tide-env-gated` 或 tasks 全标 `env-gated`；已 landed change 由 `tide closeout --apply` 确定性收口。
 
 ## 开发模式插件（多模式 Sprint：fast-sprint/bdd/spec-driven/ddd/discovery/tdd/hybrid/solution-design）
+
 多 story 高并发迭代不是 change 车道：需要从蓝图/活跃 change 缺口按模式组织 sprint、按阶段注入方法/门禁/角色/对象文档/能力装配并由 18 槽自动集成落地时，转 `tide-sprint`。`facet mode list|show|validate --strict-abilities` 查看/校验 8 个内置模式（可继承或市场安装自定义模式），`facet mode recommend --goal "..."` 让 AI/客户选择，`facet mode use <id|auto>` 切换泵的开发模式；`facet mode experiment start/status/report/apply` 做跨 Sprint 模式对照实验（verdict/report/显式 apply），`/sprint` 看板看进度、实验面板与阶段覆盖。与 `tide flow` 的 change 执行拓扑分工见 `docs/development-flows.md`；开发哲学、八模式矩阵、决策树与阶段组合见 `docs/tide/development-philosophy.md`，快速上手见 `docs/tide/development-modes-tutorial.md`，操作细节见 `tide-sprint`。
 ## flow state（deep 专用，中断可续）
-
 唯一状态文件 `openspec/changes/<change-id>/flow-state.md`；每步变化立刻写：
 
 ```markdown
@@ -62,7 +67,6 @@ step5_dispatch: pending | step6_accept: pending | step7_archive: pending | step8
 decision_goal: <谁/何时确认了哪版目标契约；逐条改了什么>
 decision_program: <谁/何时确认了哪些里程碑进战役>
 ```
-
 每步取值：`pending` / `running` / `done` / `blocked`（附一句原因）。两个 decision 必须写具体结论，写「已确认」不算拍板。
 
 ## 第 1 步：目标契约（tide-goal）
@@ -166,6 +170,7 @@ deep 全程只有两次：① **目标契约**（含世界级基准）；② **�
 - 对话即读面：目标契约、蓝图草稿、战役、next 摘要必须完整打印正文，不得只说「已写入 <路径>」。
 - 不 `git reset --hard` 解冲突；不重派 blocked 卡——先 `tide ask` 补证据。
 - 不把「发/改 tag」当上线前提或需求颗粒度，不据本地旧克隆判线上状态，不拿「只进 main/只过单测」当完成（见特殊处置）。
+- 不跳过可验证性红线：没有可观察验收判据、没有登记 binding、UI 改动没有视觉 Playwright 证据、失败/缺证据仍宣称完成，一律打回。
 
 ## Entry types
 

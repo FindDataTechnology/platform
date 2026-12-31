@@ -1,0 +1,37 @@
+# 出站默认拒绝：只放 DNS 与 egress-proxy。
+#
+# 沙箱内部拿到网络就等于绕过 RuntimeClass 的全部努力（E2B/Anthropic 都默认封死出口）。
+# 与 agent-runner/session-plane/sandbox-spec.js 的 buildNetworkPolicy() 必须保持一致。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: session-sandbox
+  namespace: fd-prod
+spec:
+  podSelector:
+    matchLabels:
+      facet.io/plane: session-sandbox
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              facet.io/role: gateway
+      ports:
+        - protocol: TCP
+          port: 8891
+  egress:
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              app: egress-proxy
+      ports:
+        - protocol: TCP
+          port: 3128

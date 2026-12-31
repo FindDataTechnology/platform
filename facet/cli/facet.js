@@ -171,9 +171,11 @@ const GLOBAL_NOTES = `
   --prompt 单轮；缺省在 TTY 上进 REPL（/exit 结束）。--harness 默认 dsh（内建，
   随包就绪，零外部二进制）；--harness acp 驱动本机的外部 ACP stdio agent
   （claude-code-acp / claude-agent-acp；FACET_ACP_BIN 可指定，凭证用它自己的
-  Claude env）。其余外部 harness（claude-code / cursor …）本版不驱动，给出安装
-  指引而不是静默失败。dsh 内建路由走 DeepSeek 的 Anthropic-Messages
-  兼容线：base url 需提供 /v1/messages，key 以 x-api-key 发送。
+  Claude env）。--harness <catalog-id> 直接指名 catalog 里已装 ACP 入口的
+  harness（claude / doubao / qwen / codex / gemini-cli …）；未安装或不支持
+  ACP 的名字给出安装指引并以 exit 1 结束，不静默失败。dsh 内建路由走
+  DeepSeek 的 Anthropic-Messages 兼容线：base url 需提供 /v1/messages，
+  key 以 x-api-key 发送。
   前置：node 版本需满足随包 dsh 的 engines（当前 >=24.9）。
 
   prefs 子命令（万星调用者偏好，调用键即凭证）：
@@ -438,10 +440,11 @@ export const COMMANDS = [
   {
     name: "connect",
     summary: "铸取并验活 wgk- 调用键，存本地 0600",
-    usage: "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]\n                          [--platform on|off|status]",
+    usage: "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]\n                          [--platform on|off|status] [--target <harness>] [--project <dir>]\n                          [--no-guides] [--no-core]",
     usageLines: [
       "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]",
       "  facet connect --platform on|off|status",
+      "  facet connect [--target <harness>] [--project <dir>] [--no-guides] [--no-core]",
     ],
     flags: [
       { flag: "--key wgk-…", desc: "免交互粘贴" },
@@ -450,6 +453,10 @@ export const COMMANDS = [
       { flag: "--clear", desc: "清除本地键" },
       { flag: "--no-open", desc: "不自动打开铸造页" },
       { flag: "--platform on|off|status", desc: "平台默认连接（永忆+知库）：启用 / 取消 / 查看" },
+      { flag: "--target <harness>", desc: "指南与 facet-core 落进哪个 harness（缺省自动发现）" },
+      { flag: "--project <dir>", desc: "项目级安装第一方指南" },
+      { flag: "--no-guides", desc: "只铸键：不装 facet-guide / tide-guide 指南" },
+      { flag: "--no-core", desc: "装指南但不写本地 facet-core MCP 条目" },
     ],
     subcommands: [
     ],
@@ -608,7 +615,7 @@ export const COMMANDS = [
   {
     name: "harness",
     summary: "分层选 harness + ACP 偏好（模型 / 优先级 / 并发 / 子智能体）",
-    usage: "  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [...] | list [--json]\n  facet harness model <name> <model> | priority a,b,c | limits --total N --per k=v,... | subagents max|prefer|off\n                          # 序：--harness > agent > pack > default > priority > dsh",
+    usage: "  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [...] | list [--json]\n  facet harness model <name> <model> | priority a,b,c | limits --total N --per k=v,... | subagents max|prefer|off\n  facet harness matrix [--target <t>] [--json]\n                          # 序：--harness > agent > pack > default > priority > dsh",
     usageLines: [
       "  facet harness set-default <name>",
       "  facet harness set --pack <id> [--agent <id>] <name>",
@@ -618,6 +625,7 @@ export const COMMANDS = [
       "  facet harness priority a,b,c",
       "  facet harness limits [--total N] [--per name=N,...]",
       "  facet harness subagents max|prefer|off",
+      "  facet harness matrix [--target <t>] [--json]",
     ],
     flags: [
       { flag: "--pack <id>", desc: "pack 级选择" },
@@ -625,6 +633,8 @@ export const COMMANDS = [
       { flag: "--default", desc: "unset 时清全局默认" },
       { flag: "--total <n>", desc: "limits：全部 harness 合计并发上限" },
       { flag: "--per <k=v,...>", desc: "limits：每 harness 并发上限（如 doubao=7,claude=5）" },
+      { flag: "--target <t>", desc: "matrix：只看该安装目标的全字段" },
+      { flag: "--json", desc: "matrix / list：结构化输出" },
     ],
     subcommands: [
       { name: "set-default", desc: "设全局默认 harness" },
@@ -635,6 +645,7 @@ export const COMMANDS = [
       { name: "priority", desc: "无显式选择时的优先顺序，取首个本机可用的" },
       { name: "limits", desc: "并发上限：总数 + 每 harness" },
       { name: "subagents", desc: "派发任务里的子智能体偏好：max|prefer|off" },
+      { name: "matrix", desc: "13 个安装目标的兼容矩阵（配置文件 / 模型键 / MCP / 坑 / 自检）" },
     ],
     exitCodes: {"0":"成功","1":"失败（未知 harness 名 / 缺参数）","2":"用法错误（未知参数）"},
     examples: [
@@ -794,6 +805,52 @@ export const COMMANDS = [
     examples: ["facet metrics snapshot", "facet metrics show --json"],
     details: [
       "Facet 持有通用观测底座：collector 注册表、宿主机采集、按 Asia/Shanghai 日桶的本地快照存储与基线对比。组件领域指标（例如 tide metrics）通过 collector 接入，不在 Tide 内重复建通用监控栈。",
+    ],
+  },
+  {
+    name: "expose",
+    summary: "跨机对外入口：把某台机器上的本地端口登记为 <slug>.<domain>，按授权（private/granted/public-anonymous）转发给该机出站节点代理，默认拒绝、逐次审计",
+    usage: "  facet expose <status|machine|service|grant|revoke|audit|auth|node> [选项]",
+    usageLines: [
+      "  facet expose status [--hub <url>] [--json]",
+      "  facet expose machine add <name> | list | rm <id>",
+      "  facet expose service add --machine <id> --name <名> --slug <slug> --upstream 127.0.0.1:8790 --mode private|granted|public-anonymous [--path /a,/b]",
+      "  facet expose service list | rm <id|slug> | update <id|slug> [--mode …] [--path …] [--enabled true|false]",
+      "  facet expose grant add <id|slug> --sub <主体> [--scope /path] [--ttl 秒] | list | revoke <grantId>",
+      "  facet expose audit [--limit N]",
+      "  facet expose auth | auth login --email <邮箱> --password <密码> [--bootstrap-token <令牌>]",
+      "  facet expose node --machine <id> --token <nodeToken> --hub <边缘 URL>",
+      "  facet expose node install [--machine <id> --token <nodeToken> --hub <url>] [--label <名>] [--dry-run] | status | uninstall [--purge]",
+    ],
+    flags: [
+      { flag: "--hub <url>", desc: "FACET 地址（缺省 FACET_HUB_URL / FACET_URL / http://127.0.0.1:3155）" },
+      { flag: "--cookie <facet_auth>", desc: "远程 hub 的登录会话（也可设 FACET_EXPOSE_COOKIE）" },
+      { flag: "--json", desc: "机器可读 JSON" },
+      { flag: "--machine <id>", desc: "service add：机器 id 或名称（必给）" },
+      { flag: "--token <nodeToken>", desc: "node：machine add 返回的一次性节点密钥（exn_…，只显示一次）" },
+    ],
+    subcommands: [
+      { name: "status", summary: "总览：机器 / 服务 / grant / 最近审计" },
+      { name: "machine", summary: "add <name> | list | rm <id>：登记/列出/移除机器" },
+      { name: "service", summary: "add | list | update | rm：登记/管理对外入口（slug → upstream + 授权模式）" },
+      { name: "grant", summary: "add <id|slug> --sub <主体> | list | revoke <grantId>：签发/查看/撤销短时访问令牌" },
+      { name: "revoke", summary: "grant revoke <grantId> 的简写" },
+      { name: "audit", summary: "[--limit N]：访问审计（谁、从哪、哪条路径、ALLOW/DENY）" },
+      { name: "auth", summary: "查看鉴权 provider 与登录状态；auth login 登录 local provider 拿会话 cookie" },
+      { name: "node", summary: "run：前台跑出站节点代理；install / status / uninstall：装成常驻用户服务（macOS LaunchAgent / Linux systemd --user，配置 0600 在 ~/.facet/expose/node.json）" },
+    ],
+    exitCodes: {"0":"成功","1":"失败（HTTP/网络/参数/未找到）","2":"未知 expose 子命令"},
+    examples: [
+      "facet expose status",
+      "facet expose machine add mac-mini --json",
+      "facet expose node --machine m_… --token exn_… --hub http://127.0.0.1:3155",
+      "facet expose service add --machine m_… --name 看板 --slug dash --upstream 127.0.0.1:3155 --mode private",
+      "facet expose grant add dash --sub guest@example.com --ttl 600",
+      "facet expose audit --limit 50",
+    ],
+    details: [
+      "授权裁决在 FACET 边缘（lib/expose-authorize.js 纯函数，默认拒绝、现读目录不缓存）：private 同账号、granted 持 Ed25519 令牌（?grant= 或 Bearer，撤销下一请求生效）、public-anonymous 必须显式 pathPrefixes 且有限流/TTL。节点代理主动出站，不需要公网 IP/入站端口。",
+      "鉴权 provider 由 FACET_AUTH_MODE 配置（local 缺省 / oidc / forward-auth / tailscale / none）；本机回环直连 local/none 自动认作 owner。数据落 <DATA_ROOT>/expose/ 与 <DATA_ROOT>/auth/。",
     ],
   },
   {
@@ -9888,6 +9945,20 @@ async function harnessRun(opts) {
   // positionals: name for set/set-default
   const positional = opts.packRef ? [opts.packRef] : [];
 
+  if (sub === "matrix") {
+    const { matrixRows, renderMatrixText } = await import("../../lib/harness-compat.mjs");
+    // parseArgs defaults `target` to claude-code for install/doctor; matrix with
+    // no explicit --target means the full 13-target table, never one row.
+    const target = opts.targetExplicit ? opts.target : null;
+    if (opts.json) {
+      const rows = matrixRows({ target });
+      console.log(JSON.stringify({ ok: true, count: rows.length, rows }, null, 2));
+      return;
+    }
+    console.log(renderMatrixText({ target }));
+    return;
+  }
+
   if (sub === "list") {
     const eff = resolveHarness({ config: cfg });
     if (opts.json) {
@@ -10009,7 +10080,7 @@ async function harnessRun(opts) {
     if (pack != null) { delete cfg.packs[pack]; saveHarnessConfig(cfg); console.log(tmsgT("已清除 harness pack {0}", [pack])); return; }
     throw new Error(tmsg("unset 需要 --default、--pack <id> 或 --pack <id> --agent <id>"));
   }
-  throw new Error(tmsgT("未知 harness 子命令「{0}」——用 set-default|set|unset|list|model|priority|limits|explain", [sub]));
+  throw new Error(tmsgT("未知 harness 子命令「{0}」——用 set-default|set|unset|list|model|priority|limits|subagents|matrix", [sub]));
 }
 
 // ── facet board (openspec: facet-local-board 2.x) ───────────────────────────
@@ -10614,6 +10685,12 @@ if (isMain) {
     if (rawArgs[0] === "metrics") {
       const { metricsMain } = await import("./metrics-commands.mjs");
       process.exit(await metricsMain(rawArgs.slice(1)));
+    }
+    // `facet expose <machine|service|grant|revoke|list|status|auth|node>` —
+    // 跨机对外入口（openspec: cross-machine-expose）：控制面 CLI + 节点代理前台运行。
+    if (rawArgs[0] === "expose") {
+      const { exposeMain } = await import("./expose-commands.mjs");
+      process.exit(await exposeMain(rawArgs.slice(1)));
     }
     if (rawArgs[0] === "verify") {
       const { verifyMain } = await import("./verify-commands.mjs");

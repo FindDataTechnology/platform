@@ -104,9 +104,12 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 - **市场分发**：`facet mode market publish/list/install/check/update` 支持 sha256、Ed25519 签名、semver、模式继承与对象模板依赖解析；bundle 内嵌引用对象模板并在 install/update 一键发布/校验，失败回滚；内部模式与客户自定义模式走同一插件契约。
 - **模板升级与文档迁移**：`facet mode upgrade-documents` 按 registry `replacedBy`（或 `--to`）升级模式文档 pin（默认 dry-run，`--write` 校验后落盘）；`facet sprint document-migrate`（或 `POST /api/tide/sprint/document-migrate`）在未结束包内升级对象实例、重固定 `packet.documents`/`stageOverrides` pin、刷新 `documentResults` 并写 `packet.documentMigrations` 审计；不改 `modeSnapshot` 与已落地记录，失败不产生部分写入；`facet sprint close-packet` 显式关闭历史停滞包为 `canceled`（未解决文档标 `not_applicable` 并保留 `closedFromStatus` 审计），`facet sprint waive-document` 仅豁免 `required=false` 条件文档为 `not_applicable` 并写豁免审计，均默认 dry-run、不伪造回执。
 
-## 写代码原则（强制）：测试绑定蓝图，CI 留存证据并回写验证迭代
+## 可验证性原则（强制，先于实现）：先定判据，测试即证据，CI 回写迭代
 
-1. **测试不是孤立代码，必须声明蓝图归属**：新增或修改测试时，同步在 `verification/verification.yaml` 中增加/更新 binding，写清 `blueprint`、`story`、`scenario`、`tests`。没有绑定或绑定指向不存在的故事/场景/文件时，`validate` 与 CI 直接失败。
+**可验证性是 Tide 开发流程与 FACET 实现流程的第一原则。** 不是“先写实现、事后补测试”，而是写测试代码的同时就产出可被 Tide verify 消费的证据：每条用户故事/验收场景先有可观察判据，再让测试与实现对齐，CI 固定运行并留存截图/录屏/日志，迭代记录写回蓝图与客户证据看板。Tide change 的 implement / verify 节点、FACET 实现会话、fast-sprint 工作包与 fix 车道都必须遵守；没有绑定证据的改动不得宣称完成。
+
+0. **先判据后实现，真实运行优先**：动代码前先写清可观察验收（Given/When/Then、可复跑命令或可展示界面）。跨进程/服务/存储/协议边界（描述符组合、服务启动、协议适配、数据落盘）必须至少有一条真跑路径（真进程/真盘/真 IO/loopback HTTP），mock 单测只能补充；`evidenceMode: mock|mixed` 必须写清 note，不得冒充 real。
+1. **测试不是孤立代码，必须声明蓝图归属**：新增或修改测试时，同步在 `verification/verification.yaml` 中增加/更新 binding，写清 `blueprint`、`story`、`scenario`、`tests`。没有绑定或绑定指向不存在的故事/场景/文件时，`validate` 与 CI 直接失败。**写入改动前跑 `node scripts/check-verifiability.mjs --base origin/main --head HEAD`**：UI 面改动必须有同批改动的 `visual: true` Playwright binding，非 UI 源码改动必须有同批改动的已绑定测试，改动测试必须被某个 binding 引用；临时豁免只能进 `verification/verifiability-waivers.json`（files/reason/owner/未来 expires）。
 2. **验收必须可展示，测试必须留证据**：CI 是固定留证环节——`gates` 的 `run-node` 保留 TAP 日志，`e2e` 的映射 Playwright 用例在证据模式下自动保存截图与录屏，`verification-evidence` job 聚合为迭代记录与客户证据包 artifact。不允许只凭口头说明或本地日志宣称场景通过。
 3. **视觉场景必须同时有截图和录屏**：`visual: true` 的绑定缺任意一项即判失败；客户证据页看不到证据就不能算通过。`evidenceMode: mock|mixed` 必须写明 note，不冒充真实验证。
 4. **测试结果与蓝图场景固定对应、状态自动回写**：Tide 侧用 `scripts/tide-verification.mjs ingest --repo <owner/name> --run-id <id> --commit <sha>` 把 CI artifact 拉回 workspace，生成 `verification/iterations/<id>/`（不可变、附件 sha256 固化）、更新 `verification/iterations/index.json` 与蓝图 `*.evidence.json` sidecar，并同步到看板客户证据页。

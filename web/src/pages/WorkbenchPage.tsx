@@ -275,7 +275,7 @@ export function WorkbenchPage() {
             <InboxIcon className="h-4 w-4 text-primary" aria-hidden="true" />
             <h2 className="text-sm font-semibold">{t("workbench.waiting.title")}</h2>
             {inbox.status !== "loading" && inbox.status !== "error" ? (
-              <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary" data-testid="workbench-waiting-count">
+              <span className="rounded-full bg-primary/15 px-2 py-1 text-xs font-medium text-primary" data-testid="workbench-waiting-count">
                 {waitingTotal}
               </span>
             ) : null}
@@ -298,7 +298,7 @@ export function WorkbenchPage() {
                   <div className="flex items-center gap-2">
                     <span className="truncate text-sm font-medium">{item.title}</span>
                     {item.severity === "high" ? (
-                      <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-[11px] text-destructive">{t("workbench.waiting.high")}</span>
+                      <span className="rounded bg-destructive/15 px-1.5 py-1 text-[11px] text-destructive">{t("workbench.waiting.high")}</span>
                     ) : null}
                     <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{item.originLabel}</span>
                   </div>
@@ -449,7 +449,7 @@ export function WorkbenchPage() {
               {machineSummary.offline.slice(0, 3).map((m) => {
                 const href = objectUrl("machine", m.deviceId);
                 return href ? (
-                  <Link key={m.deviceId} to={href} className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground">
+                  <Link key={m.deviceId} to={href} className="rounded-full border border-border px-2 py-1 text-xs text-muted-foreground hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-3">
                     {m.label || m.deviceId}
                   </Link>
                 ) : null;
@@ -461,7 +461,7 @@ export function WorkbenchPage() {
               {cronSummary.failed.slice(0, 3).map((job) => {
                 const href = objectUrl("task", job.id);
                 return href ? (
-                  <Link key={job.id} to={href} className="max-w-full truncate rounded-full border border-border px-2 py-0.5 text-xs text-destructive hover:bg-muted">
+                  <Link key={job.id} to={href} className="max-w-full truncate rounded-full border border-border px-2 py-1 text-xs text-destructive hover:bg-muted max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-3">
                     {job.sessionTitle || job.prompt}
                   </Link>
                 ) : null;

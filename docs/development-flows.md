@@ -11,6 +11,19 @@ tide flow summary         # 活跃 change 的流程分布（按 phase 分组 + �
 tide flow resolve <changeId> # 按 PG change 行算出它会选哪个流程及原因
 ```
 
+## 可验证性红线（所有流程模板共用）
+
+无论 `tide-full` / `tide-simple` / `tide-env-gated` / `tide-hotfix`，还是 FACET 实现会话与 fix 车道，**可验证性是第一原则：写测试代码的同时就要产出可被 Tide verify 消费的证据**。
+
+- 动代码前先写清可观察验收判据（Given/When/Then、可复跑命令或可展示界面）。
+- 新增/修改测试必须同步登记 `verification/verification.yaml` binding（`blueprint` / `story` / `scenario` / `tests`）；未绑定测试不进 Tide 验证链路，不算交付。
+- 改用户可见界面（`web/src/**`、`facet/web/src/**`、`packages/core/src/shared/components/**`）必须补/改 `visual: true` Playwright 用例；CI 证据模式自动截图+录屏，缺一不通过。
+- 跨进程/服务/存储/协议边界至少一条真实链路测试（真进程/真盘/真 IO/HTTP）；mock 只能补充，`evidenceMode: mock|mixed` 必须写 note，不得冒充 real。
+- 提交前跑 `node scripts/check-verifiability.mjs --base origin/main --head HEAD`；CI PR 自动执行；临时豁免只能进 `verification/verifiability-waivers.json`（files/reason/owner/未来 expires）。
+- 完成口径：CI 或 `scripts/tide-verification.mjs ingest` 生成 `verification/iterations/<id>/` 并同步到看板 `#/tide?view=evidence`；只过本地单测、只进 main 或只有口头结论都不算。`tide-hotfix`/fix 也不得跳过。
+
+**存量项目 Tide 化**不是另一套流程，而是给已有项目补齐上述证据骨架：`tide-adopt` 技能 + `node scripts/tide-adopt.mjs audit|plan|bootstrap` 先审计定级（L0–L4）与缺口，再按迁移计划分批回补蓝图、绑定测试、CI/视觉证据与可验证性门禁；六面模型与六步法见 `docs/tide/adoption.md`。
+
 ## 内置流程一览
 
 | 用途 | 推荐写法 `flow_template` | 模板 id（别名） | 节点链 | 何时用 |
