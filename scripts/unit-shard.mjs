@@ -90,6 +90,13 @@ export const UNIT_DIRS = [
   // tests beside their modules; nested lib dirs are not matched by the
   // top-level `lib` predicate, so they sat outside every lane (coverage gate
   // 2026-12-19). Both measured green before onboarding.
+  // live-stage 1.2–1.4 (2026-12-31) landed its test/ dir with 4 suites (16 cases
+  // green) outside every lane — same coverage-gate catch as lib/test above.
+  { dir: "live-stage/test", test: (f) => f.endsWith(".test.mjs") },
+  // memory-share-package 1.1 (2026-12-31) authored its suites under lib/test/,
+  // a directory neither the top-level `lib` predicate nor any lane matched —
+  // coverage gate flagged both as files no shard would ever run. 18 cases green.
+  { dir: "lib/test", test: (f) => f.endsWith(".test.mjs") },
   { dir: "lib/agent-event-bus", test: (f) => f.endsWith(".test.js") || f.endsWith(".test.mjs") },
   { dir: "lib/notification-channels", test: (f) => f.endsWith(".test.js") || f.endsWith(".test.mjs") },
   // `server/workbench/` landed with the tide wave workbench (2026-12-06) and
