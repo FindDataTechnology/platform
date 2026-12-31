@@ -137,7 +137,11 @@ export function createSyncPgClient(url, { timeoutMs = 30_000, connectTimeoutMs =
   receive(STATE_IDLE, connectTimeoutMs, "connect");
 
   function request(payload, timeout = timeoutMs) {
-    if (closed) throw pgWireError("PG_CONNECTION", "pg connection is closed");
+    // `closed_before_send` is the safe-to-retry case: the request never reached
+    // the socket, so a caller that reopens may replay it without ambiguity. A
+    // failure after send (closed during / timeout) is deliberately NOT marked
+    // this way: the statement may have committed.
+    if (closed) throw pgWireError("PG_CONNECTION", "pg connection is closed", { reason: "closed_before_send" });
     const bytes = encoder.encode(JSON.stringify(payload));
     if (bytes.length > DATA_BYTES) {
       throw pgWireError("PG_MESSAGE_TOO_LARGE", `request is ${bytes.length} bytes (max ${DATA_BYTES})`);
@@ -150,6 +154,10 @@ export function createSyncPgClient(url, { timeoutMs = 30_000, connectTimeoutMs =
   }
 
   return {
+    /** true once the underlying connection/worker is gone (needs reopening). */
+    isClosed() {
+      return closed || Atomics.load(ctrl, 2) === 0;
+    },
     query(sql, params = []) {
       return request({ op: "query", sql, params }, timeoutMs);
     },

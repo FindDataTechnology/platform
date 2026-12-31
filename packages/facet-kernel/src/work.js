@@ -2015,6 +2015,54 @@ export function createWorkEngine({
   }
 
   /**
+   * Retire registry rows: one named node, or every stale one.
+   *
+   * The registry is bookkeeping about *who is in the fleet*, and it only ever
+   * grows: a node id that was renamed or a machine that was rebuilt leaves a
+   * row behind that `nodes()` keeps reporting as stale forever. Retiring is the
+   * inverse of the heartbeat, so it lives beside it - and it refuses to remove a
+   * node that still holds a live lease, because deleting that row would strand
+   * the task it holds (the lease-placement gate reads the row).
+   *
+   * `dryRun` reports the same answer without deleting, so an operator can see
+   * the blast radius first.
+   */
+  function retireNodes({ now = Date.now(), nodeId = null, dryRun = false } = {}) {
+    const nowMs = toMs(now);
+    const all = nodes({ now: nowMs });
+    const targets = nodeId
+      ? all.filter((entry) => entry.nodeId === nodeId)
+      : all.filter((entry) => entry.status === "stale");
+    const retired = [];
+    const skipped = [];
+    for (const entry of targets) {
+      const held = [];
+      if (typeof store.listLeases === "function") {
+        for (const kind of ["task", "tick"]) {
+          let rows = [];
+          try { rows = store.listLeases(kind) ?? []; } catch { rows = []; }
+          for (const lease of rows) {
+            if (lease.holder === entry.nodeId && Number(lease.expiresAt ?? 0) > nowMs) held.push(`${lease.kind}:${lease.key}`);
+          }
+        }
+      }
+      if (held.length > 0) {
+        skipped.push({ nodeId: entry.nodeId, reason: "holds_lease", leases: held });
+        continue;
+      }
+      if (!dryRun) {
+        if (typeof store.deleteNode !== "function") {
+          skipped.push({ nodeId: entry.nodeId, reason: "store_cannot_retire" });
+          continue;
+        }
+        store.deleteNode(entry.nodeId);
+      }
+      retired.push({ nodeId: entry.nodeId, status: entry.status, lastHeartbeatAt: entry.heartbeatAt ?? null });
+    }
+    return { retired, skipped, dryRun: Boolean(dryRun), target: nodeId ?? "stale", nodes: dryRun ? all : nodes({ now: nowMs }) };
+  }
+
+  /**
    * Can this node claim the task? Reuses the same pure `dispatch()` that
    * picks executors for a listing snapshot, so capability semantics are one
    * function, then checks the declared resource request against this node's
@@ -2846,6 +2894,9 @@ export function createWorkEngine({
     /** Node registry with derived online/stale status at `now`. */
     nodes(options = {}) {
       return nodes(options);
+    },
+    retireNodes(options = {}) {
+      return retireNodes(options);
     },
     /**
      * Declare a task envelope. Idempotent by card id.

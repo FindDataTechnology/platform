@@ -16,6 +16,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createWorkStore, chooseBackend, WORK_BOOK_FILES } from "../packages/facet-kernel/src/work-store.js";
+import { createSyncPgClient } from "../packages/facet-kernel/src/pg-wire.js";
 
 const STORE_MODULE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../packages/facet-kernel/src/work-store.js");
 
@@ -285,3 +286,47 @@ test("postgres: a bad URL / unreachable server is a structured PG error, never a
     (err) => err.code === "PG_UNAVAILABLE" || err.code === "PG_CONNECTION",
   );
 });
+
+test("postgres: the store reopens itself after its backend is killed", { skip: PG_SKIP }, () => {
+  // A fleet node outlives its TCP connection. Live evidence that this matters:
+  // win-admin's `work up` sat alive for 20 minutes ticking
+  // `PG_CONNECTION pg connection is closed`, stopped heartbeating, and its
+  // registry row silently turned `stale` - a supervisor sees "Running" and
+  // never restarts it. Reopening has to be the store's job.
+  const tag = uid("rc").slice(0, 48);
+  const url = `${PG_URL}${PG_URL.includes("?") ? "&" : "?"}application_name=${tag}`;
+  const store = createWorkStore({ url });
+  const nodeId = uid("rc-node");
+  store.putNode({ nodeId, heartbeatAt: Date.now(), staleAfterMs: 60_000 });
+  assert.equal(store.connection().reconnects, 0);
+  assert.equal(store.connection().open, true);
+
+  const killer = createSyncPgClient(PG_URL);
+  try {
+    const killed = killer.query(
+      "SELECT pg_terminate_backend(pid) AS ok FROM pg_stat_activity WHERE application_name = $1",
+      [tag],
+    );
+    assert.equal(killed.rows.length, 1, "the store's backend is visible under its application_name");
+    assert.equal(String(killed.rows[0].ok), "t");
+  } finally {
+    killer.close();
+  }
+
+  // The in-flight call may die with the socket; the next one must heal.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try { store.listNodes(); break; } catch (err) {
+      assert.ok(["PG_CONNECTION", "PG_TIMEOUT", "PG_UNAVAILABLE"].includes(err.code), `unexpected error ${err.code}`);
+    }
+  }
+  assert.ok(store.listNodes().some((node) => node.nodeId === nodeId), "the reopened connection reads the same ledger");
+  const health = store.connection();
+  assert.equal(health.open, true);
+  assert.ok(health.reconnects >= 1, "the store reports the reopen");
+  assert.ok(health.lastReconnectAt > 0);
+  store.putNode({ nodeId, heartbeatAt: Date.now() + 1, staleAfterMs: 60_000 });
+  assert.ok(store.listNodes().some((node) => node.nodeId === nodeId), "writes work on the healed connection");
+  store.deleteNode(nodeId);
+  store.close();
+});
+

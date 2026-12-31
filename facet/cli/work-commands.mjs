@@ -74,7 +74,7 @@ export const WORK_USAGE = [
   "  list",
   "  show <id>",
   "  ledger [--task <id>]",
-  "  nodes [--now <iso|ms>]",
+  "  nodes [--now <iso|ms>] [--prune-stale] [--retire <nodeId>] [--dry-run]",
   "  pause <id>",
   "  resume <id> [--now <iso|ms>]",
   "  cancel <id> [--now <iso|ms>]",
@@ -115,7 +115,7 @@ export const WORK_USAGE = [
   "                --tool-capabilities <a,b>                capabilities this tool executor advertises (env FACET_WORK_TOOL_CAPABILITIES)",
 ].join("\n");
 
-const BOOLEAN_FLAGS = new Set(["json", "once", "help", "allow-all-permissions", "strict-acceptance", "no-strict-acceptance"]);
+const BOOLEAN_FLAGS = new Set(["json", "once", "help", "allow-all-permissions", "strict-acceptance", "no-strict-acceptance", "prune-stale", "dry-run"]);
 
 function parseWorkArgs(argv) {
   const flags = {};
@@ -961,8 +961,30 @@ async function cmdLedger({ flags, positional = [], deps = {} }) {
 async function cmdNodes({ flags, deps = {} }) {
   const ctx = await buildContext({ flags, deps });
   try {
-    const nodes = ctx.engine.nodes({ now: resolveNow(flags, deps) });
-    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, self: ctx.node, count: nodes.length, nodes });
+    const now = resolveNow(flags, deps);
+    const retire = strFlag(flags, "retire");
+    const pruneStale = Boolean(flags["prune-stale"]);
+    const dryRun = Boolean(flags["dry-run"]);
+    let outcome = null;
+    if (retire || pruneStale) {
+      if (retire && !ctx.engine.nodes({ now }).some((n) => n.nodeId === retire)) {
+        throw usageError(`no such node '${retire}'`);
+      }
+      outcome = ctx.engine.retireNodes({ now, nodeId: retire || null, dryRun });
+    }
+    const nodes = outcome ? outcome.nodes : ctx.engine.nodes({ now });
+    const connection = typeof ctx.store.connection === "function" ? ctx.store.connection() : null;
+    emit(deps, {
+      ok: true,
+      root: ctx.root,
+      space: ctx.space,
+      backend: ctx.backend,
+      self: ctx.node,
+      count: nodes.length,
+      nodes,
+      connection,
+      ...(outcome ? { dryRun: outcome.dryRun, retired: outcome.retired, skipped: outcome.skipped } : {}),
+    });
     return 0;
   } finally {
     ctx.store.close();

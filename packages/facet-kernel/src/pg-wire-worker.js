@@ -16,6 +16,12 @@
 //
 // Requests are JSON:  {op:"query", sql, params} | {op:"exec", sql} | {op:"close"}
 // Responses are JSON: {ok:true, result} | {ok:false, error:{message, code}}
+//
+// A socket-level failure (server reaped the backend, tailnet path dropped,
+// ECONNRESET/EPIPE) is reported as code PG_CONNECTION, never as the raw errno:
+// callers reopen on that code, and an errno leaking through as an unknown code
+// used to escape as an unhandled ECONNRESET (found by killing the backend on
+// purpose, 2026-12-31).
 
 import net from "node:net";
 import crypto from "node:crypto";
@@ -29,6 +35,22 @@ const decoder = new TextDecoder();
 
 const STATE_REQUEST = 1;
 const STATE_RESPONSE = 2;
+
+const CONNECTION_ERRNOS = new Set(["ECONNRESET", "EPIPE", "ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "EAI_AGAIN"]);
+
+/** One shape for every failure out of this worker: server SQLSTATE stays as-is,
+ *  anything that means "the wire died" becomes PG_CONNECTION. */
+function wireError(err) {
+  const raw = err?.code ? String(err.code) : null;
+  const lost = !raw
+    || CONNECTION_ERRNOS.has(raw)
+    || /connection closed|socket hang up/i.test(err?.message || "");
+  return {
+    message: err?.message || String(err),
+    code: lost ? "PG_CONNECTION" : raw,
+    ...(err?.fatal ? { fatal: true } : {}),
+  };
+}
 
 function reply(message) {
   const bytes = encoder.encode(JSON.stringify(message));
@@ -102,7 +124,11 @@ function createStream(socket) {
       for (;;) {
         if (queue.length) return queue.shift();
         if (failure) throw failure;
-        if (closed) throw new Error("pg connection closed");
+        if (closed) {
+          const gone = new Error("pg connection closed");
+          gone.code = "PG_CONNECTION";
+          throw gone;
+        }
         await new Promise((resolve) => { wake = resolve; });
       }
     },
@@ -342,7 +368,7 @@ async function main() {
         reply({ ok: false, error: { message: `unknown pg-wire op '${request.op}'` } });
       }
     } catch (err) {
-      reply({ ok: false, error: { message: err?.message || String(err), code: err?.code ?? null } });
+      reply({ ok: false, error: wireError(err) });
     }
   }
 }
@@ -350,7 +376,7 @@ async function main() {
 try {
   await main();
 } catch (err) {
-  reply({ ok: false, error: { message: err?.message || String(err), code: err?.code ?? null, fatal: true } });
+  reply({ ok: false, error: { ...wireError(err), fatal: true } });
 } finally {
   // Main thread learns the worker is gone even while it is blocked in Atomics.wait.
   Atomics.store(ctrl, 2, 0);
