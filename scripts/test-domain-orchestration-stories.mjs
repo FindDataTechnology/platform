@@ -29,10 +29,43 @@ const arg = (n) => {
   const i = process.argv.indexOf(`--${n}`);
   return i >= 0 ? process.argv[i + 1] : null;
 };
+const readYaml = (rel) => yaml.load(fs.readFileSync(path.join(ROOT, rel), "utf8"));
+const sweep = process.argv.includes("--sweep");
+
+// ── --sweep：遍历所有蓝图里带 domain-orchestration 载体的故事场景，逐条真跑 ──
+// 闸用它把"每条场景都过"变成可复现的一条命令；单场景模式仍按 --story/--scenario。
+if (sweep) {
+  const { execFileSync } = await import("node:child_process");
+  const dir = path.join(ROOT, "product-blueprints");
+  const pairs = [];
+  for (const name of fs.readdirSync(dir).sort()) {
+    if (!name.endsWith(".yaml")) continue;
+    const doc = readYaml(`product-blueprints/${name}`);
+    for (const s of Array.isArray(doc?.user_stories) ? doc.user_stories : []) {
+      const linked = (s?.links?.changes || []).some((c) => String(c).startsWith("domain-orchestration-"));
+      if (!linked) continue;
+      for (const a of Array.isArray(s?.acceptance) ? s.acceptance : []) pairs.push([s.id, a?.id]);
+    }
+  }
+  let pass = 0;
+  const failures = [];
+  for (const [sid, scid] of pairs) {
+    try {
+      const out = execFileSync(process.execPath, [fileURLToPath(import.meta.url), "--story", sid, "--scenario", scid], { encoding: "utf8", timeout: 180000 });
+      if (/^pass /m.test(out)) pass += 1; else failures.push(`${sid}.${scid}: 无 pass 行`);
+    } catch (e) {
+      failures.push(`${sid}.${scid}: ${String(e.stdout || e.message).trim().split("\n").pop().slice(0, 180)}`);
+    }
+  }
+  console.log(`编排场景全量：scenarios=${pairs.length} pass=${pass} fail=${failures.length}`);
+  for (const f of failures.slice(0, 20)) console.error(`  ✘ ${f}`);
+  process.exit(failures.length === 0 ? 0 : 1);
+}
+
 const story = arg("story");
 const scenario = arg("scenario");
 if (!story || !scenario) {
-  console.error("usage: node scripts/test-domain-orchestration-stories.mjs --story <id> --scenario <id>");
+  console.error("usage: node scripts/test-domain-orchestration-stories.mjs --story <id> --scenario <id> | --sweep");
   process.exit(0);
 }
 const fail = (msg) => {
@@ -42,7 +75,6 @@ const fail = (msg) => {
 const assert = (cond, msg) => {
   if (!cond) fail(msg);
 };
-const readYaml = (rel) => yaml.load(fs.readFileSync(path.join(ROOT, rel), "utf8"));
 
 // ── locate the blueprint that owns this story ───────────────────────────────
 function findDomain() {

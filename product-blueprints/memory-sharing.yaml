@@ -15,7 +15,7 @@
 #   目前靠人工把关哪句能对外说；没有「哪段记忆可外发、发给谁、多久失效」的机制。
 
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-31
 domain: memory-sharing
 vision: >-
@@ -169,7 +169,8 @@ user_stories:
         when: 批次验收
         then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
     links:
-      changes: []
+      changes:
+        - domain-orchestration-memory-sharing
   - id: us-memory-sharing-acp-packet-parallel
     title: memory-sharing 的 18 槽工作包切分与 ACP 并行派发
     as_a: 领域主理人 / 并行执行岗位
@@ -189,7 +190,8 @@ user_stories:
         when: 派发前做分片冲突检查
         then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
     links:
-      changes: []
+      changes:
+        - domain-orchestration-memory-sharing
   - id: us-memory-sharing-evidence-self-iteration
     title: memory-sharing 场景级验证绑定与自迭代收敛
     as_a: 领域验收岗位 / 主理人
@@ -209,8 +211,12 @@ user_stories:
         when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
         then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
     links:
-      changes: []
+      changes:
+        - domain-orchestration-memory-sharing
 history:
+  - version: 5
+    date: 2026-12-31
+    note: 载体 change「domain-orchestration-memory-sharing」已落盘（proposal/tasks/acceptance 齐备），三条编排故事重新挂回 links.changes；v4 摘链的前提（该 change 在仓内不存在）不再成立。
   - version: 4
     date: 2026-12-31
     note: 合并 gitee/main v3（领域编排 0.4.0 补齐的三条编排/并行/自迭代故事）与本地 v2（六条分享能力故事挂 memory-share-package）——两批故事正交，不互相替代；同时清掉那三条故事对 change「domain-orchestration-memory-sharing」的挂链（该 change 在仓内不存在，changes --strict 三处红由此而来），改回空 links
