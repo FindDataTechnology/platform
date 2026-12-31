@@ -112,7 +112,7 @@ check("释放：Pod 被删、路由失效、slot 按 target 回 warm 或丢弃",
   const k8s = fakeK8s();
   const sup = createSessionSupervisor({ image: IMG, k8s });
   setTarget(sup.pool, "claude-code", 1);
-  const a = await sup.admit({ sessionId: "s-a", userId: "u1", harness: "claude-code" });
+  await sup.admit({ sessionId: "s-a", userId: "u1", harness: "claude-code" });
   const rel = await sup.release("s-a");
   assert.equal(rel.ok, true);
   assert.equal(rel.kept, "warm");

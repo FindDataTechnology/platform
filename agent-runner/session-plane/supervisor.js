@@ -54,7 +54,7 @@ export function createSessionSupervisor({
     if (logSink) {
       try {
         logSink({ sessionId: state.lease.sessionId, entry: state.log.entries[state.log.entries.length - 1] });
-      } catch (e) {
+      } catch {
         // sink 失败不能悄悄改变调度结果，但要留在证据里（6.1 落 PG 时会变成告警）。
         state.logSinkErrors = (state.logSinkErrors ?? 0) + 1;
       }
