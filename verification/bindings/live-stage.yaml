@@ -55,12 +55,24 @@ bindings:
   blueprint: product-blueprints/live-stage.yaml
   story: S-live-hall-public-join
   scenario: A1
-  title: 入场页公开基址只来自 HALL_BASE 或 hall-config.json，缺配置非零退出且不监听端口
+  title: 公开基址入场全流程（身份→方案卡→对话→留资）真起可走；缺公开配置非零退出
   evidenceMode: real
-  note: 真子进程启动 live-stage/server/hall.mjs 验证缺配置时非零退出、点名缺失配置项、端口不可连；进程内验证 resolveHallBase 四条分支与源码无内网字面值。
+  note: 2027-01-01 真跑 hall-public-join.test.mjs A1：真 createHallApp({root:临时目录, hallBase:"https://hall.example.test"}) 起真 HTTP 服务——GET / 200 含 https://hall.example.test/join 与 /qr.png、GET /join 200 含「先选一下你的身份」「小言 · 寻数」，两页均无内网/tailscale/localhost 地址；POST /api/identity {identity:"founder"} 返回方案卡 潮汐 Tide · 个人版工作台 + bullets + pct；POST /api/chat 两条后 askLead=true；POST /api/lead 落 hall-leads.jsonl 1 行 contact=wx-demo-001 identity=founder；/api/stats count=1 leads=1 publicReachable=true reachability.kind=public。另 hall-base.test.mjs 真子进程验缺配置非零退出点名 HALL_BASE/hall-config.json、端口不可连、resolveHallBase 四分支与 hall.mjs 源码无内网字面值。真·外网手机扫码需公网入口+真机 → env_gated BLOCKED。
   tests:
   - kind: node
+    file: live-stage/test/hall-public-join.test.mjs
+  - kind: node
     file: live-stage/test/hall-base.test.mjs
+- id: bind-live-stage-hall-public-join-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-hall-public-join
+  scenario: A2
+  title: 只有 tailscale/私网可达的入场地址判未达成（CLI exit 1、hall 日志与 /api/stats 如实标注）
+  evidenceMode: real
+  note: 2027-01-01 真跑 hall-public-join.test.mjs A2：classifyHallBase 判 100.64.7.20 → tailscale、192.168.31.40 与 10.8.0.9 → private、127.0.0.1/localhost → loopback、studio.tailnet.ts.net → tailscale、单标签主机名 → private、非法 URL → invalid，hall.example.test 与 8.8.8.8 → public；CLI check-hall-public.mjs --base http://<tailscale-ip>:8790 exit 1 且 stdout 匹配 PUBLIC_ENTRY NOT_ACHIEVED .*tailscale.*A2 判未达成，公开基址 exit 0 PUBLIC_ENTRY ACHIEVED，缺配置 exit 2 PUBLIC_ENTRY UNKNOWN 点名 HALL_BASE；真起 hall.mjs 子进程（HALL_BASE=该 tailscale 地址，临时 LIVE_STAGE_ROOT + 随机端口）日志打 PUBLIC ENTRY NOT ACHIEVED（tailscale），/api/stats publicReachable=false、reachability.kind=tailscale、reason 匹配 CGNAT|tailscale。整套 live-stage/test/ 34/34 绿、check-repo-hygiene ok。
+  tests:
+  - kind: node
+    file: live-stage/test/hall-public-join.test.mjs
 - id: bind-live-stage-reproducible-a1
   blueprint: product-blueprints/live-stage.yaml
   story: S-live-reproducible-in-repo

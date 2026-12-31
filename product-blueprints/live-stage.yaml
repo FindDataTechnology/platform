@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: '2027-01-01'
 domain: live-stage
 vision: 让一场直播从「临场发挥」变成「调用一个带版本的对象」：观众问什么，先从固定语料取 一条 hook/body/cta 齐全的答案；取不到就如实记为待补，不现场编；画面跟着讲解翻到 真实页面或片库；不论手机直播、电脑直播还是会议共享，同一份安全区档案决定内容摆在哪。
@@ -154,7 +154,8 @@ user_stories:
     when: 用外网手机扫码
     then: 该场景必须被判为未达成（这条判据在当前实现上应当红）
   links:
-    changes: []
+    changes:
+    - live-stage-hall-public-join
 - id: S-live-real-kb
   as_a: R-host
   i_want: 回答来自真知库/永忆而不是 19 条手抄口径
@@ -295,6 +296,9 @@ user_stories:
     changes:
     - domain-orchestration-live-stage
 history:
+- version: 14
+  date: '2027-01-01'
+  note: 挂链 live-stage-hall-public-join：hall.mjs 新增 classifyHallBase（tailscale/CGNAT、RFC1918、回环、linklocal、单标签主机名、非法 URL 一律 publicReachable=false；公网域名/IP 才 public），/api/stats 增加 publicReachable+reachability，IS_MAIN 启动如实打印 PUBLIC ENTRY ACHIEVED / NOT ACHIEVED；新 CLI scripts/check-hall-public.mjs（公开 exit 0 / 非公开 exit 1 判未达成 / 缺配置 exit 2）；hall-public-join.test.mjs 2/2 绿（真起 hall 走完 身份→方案卡→对话→留资 且页面无内网地址；tailscale 地址 CLI exit 1 + 真 hall 日志与 stats 标 tailscale 未达成）；真外网手机扫码标 env_gated BLOCKED；整套 live-stage/test/ 34/34 绿、hygiene 通过；bindings A1 更新 + A2 real。
 - version: 13
   date: '2027-01-01'
   note: 挂链 live-stage-real-kb：intro.mjs 新增 answerAsync——固定语料优先，未命中且显式开启时经 ability/intro-corpus/knowledge.mjs queryKnowledge 补查永忆/知库（JSON-RPC memory_query），命中返回 kind=kb/sourceLevel=kb/source=fd-memory + kbRef(page/entry/title)+kbHits 且 speech 说出知库出处、不登记待补；知库不可达/无命中/未开启回退本地口径 sourceLevel=local-corpus + kbFallback，话术注明「按本地语料兜底，不算知库答案」；brain.mjs decide 改 async 走 answerAsync 并把 sourceLevel/source/kbRef/kbFallback 写进 state.json；ability.json 1.1.0/SPEC.md 补契约；real-kb.test.mjs 2/2 绿（真子进程门面 + 本机 HTTP fixture 知库 + 真 brain 子进程），整套 live-stage/test/ 32/32 绿；bindings +2 real。

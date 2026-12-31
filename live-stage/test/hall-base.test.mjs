@@ -140,7 +140,12 @@ test("A5 createHallApp 在分层仓内可起：门面按代码树解析，/api/s
 
     const stats = await get("/probe/api/stats");
     assert.equal(stats.status, 200);
-    assert.deepEqual(JSON.parse(stats.text), { count: 0, leads: 0 });
+    assert.deepEqual(JSON.parse(stats.text), {
+      count: 0,
+      leads: 0,
+      publicReachable: false,
+      reachability: { kind: "loopback", reason: "回环地址" },
+    });
 
     const host = await get("/probe/");
     assert.equal(host.status, 200);
