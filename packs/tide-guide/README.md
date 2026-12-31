@@ -1,6 +1,6 @@
 # tide-guide（潮汐使用指南）
 
-随包分发**十四份技能**：从装完自检（`tide-onboard`）、目标对齐与分道（`tide-goal`）、全流程编排（`tide-flow`）、调研与蓝图（`tide-explore`），到派发一个 backlog 波次（`tide-dispatch`）、看进度与追问（`tide-status` / `tide-ask`）、gate pass 后收尾合并（`tide-merge`）；以及多开发模式与并行 Workstream（`tide-sprint`：8 个内置模式 `fast-sprint`/`bdd`/`spec-driven`/`ddd`/`discovery`/`tdd`/`hybrid`/`solution-design`，Mode 声明 orchestration 编排策略，Workstream 固定 mode 快照按领域并行且共享全局 18 槽与串行落地锁，只有 batch 策略的 Run 才叫 Sprint，支持模式实验 verdict/report/apply、阶段覆盖、18 槽并发自动集成落地与 `/sprint` 看板）、CI 证据映射（`tide-evidence`）、岗位对话（`tide-role`）、harness 配置（`tide-harness-usage`）、改编制（`tide-pack-change`）与统一 RBAC 接入（`rbac-onboarding`）。
+随包分发**十五份技能**：从装完自检（`tide-onboard`）、存量项目 Tide 化（`tide-adopt`）、目标对齐与分道（`tide-goal`）、全流程编排（`tide-flow`）、调研与蓝图（`tide-explore`），到派发一个 backlog 波次（`tide-dispatch`）、看进度与追问（`tide-status` / `tide-ask`）、gate pass 后收尾合并（`tide-merge`）；以及多开发模式与并行 Workstream（`tide-sprint`：8 个内置模式 `fast-sprint`/`bdd`/`spec-driven`/`ddd`/`discovery`/`tdd`/`hybrid`/`solution-design`，Mode 声明 orchestration 编排策略，Workstream 固定 mode 快照按领域并行且共享全局 18 槽与串行落地锁，只有 batch 策略的 Run 才叫 Sprint，支持模式实验 verdict/report/apply、阶段覆盖、18 槽并发自动集成落地与 `/sprint` 看板）、CI 证据映射（`tide-evidence`）、岗位对话（`tide-role`）、harness 配置（`tide-harness-usage`）、改编制（`tide-pack-change`）与统一 RBAC 接入（`rbac-onboarding`）。
 
 `SKILL.md` 是**人读面**（一般 ≤60 行：何时用 → 一条命令 → 真实输出 → 人会犯的错 → 失败怎么办；各技能预算见 `scripts/tide.test.mjs` 的 `LIMITS`）；agent 才需要的判定枚举、flag 全表、JSON 形状、故障排查在对应技能的 `references/`。
 
@@ -11,6 +11,7 @@ packs/tide-guide/
 ├── manifest.json                     # 包身份 + version + skills[] 清单 + capabilities/i18n
 └── skills/
     ├── tide-onboard/                 # 装完第一站：入口三级探测 → 体检 → 档位与下一步
+    ├── tide-adopt/                   # 存量项目 Tide 化：审计 L0–L4 / 迁移计划 / 安全 bootstrap / 逐批回补
     ├── tide-goal/                    # 目标对齐与分道（deep/demo/fix）
     ├── tide-explore/                 # 调研与蓝图共创（目标契约三件套）
     ├── tide-flow/                    # 三车道流程编排 + 内置 flow_template

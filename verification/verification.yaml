@@ -454,3 +454,27 @@ bindings:
     tests:
       - kind: node
         file: scripts/test-verifiability-gate.mjs
+
+  - id: tide-adopt-mechanism
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-adoption-mode
+    scenario: A1
+    title: 存量项目 Tide 化审计、迁移计划、安全 bootstrap 与回补任务
+    evidenceMode: mock
+    note: 单测用临时目录合成传统仓库/蓝图/验证清单/CI 夹具，验证 L0–L4 定级、迁移计划、bootstrap 幂等不覆盖与 CLI；不连接外部服务。
+    tests:
+      - kind: node
+        file: scripts/test-tide-adopt.mjs
+
+  - id: tide-adopt-guide-skill
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-adoption-mode
+    scenario: A2
+    title: tide-adopt 技能与迁移文档接入 Tide 指南
+    evidenceMode: mock
+    note: 单测检查 tide-guide manifest/README/SKILL.md 与 adopt 文档的静态契约及一致性，不启动外部服务。
+    tests:
+      - kind: node
+        file: scripts/test-tide-adopt-guide.mjs
+      - kind: node
+        file: scripts/tide.test.mjs

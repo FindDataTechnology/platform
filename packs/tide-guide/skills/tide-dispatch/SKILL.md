@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.68.1"
+  version: "1.68.2"
 ---
 
 # 派发一个 backlog 波次（tide-dispatch）

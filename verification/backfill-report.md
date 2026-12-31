@@ -8,16 +8,16 @@
 
 | 指标 | 数值 |
 | --- | ---: |
-| 含 user_stories 的蓝图文件 | 62 |
-| 蓝图故事总数 | 670 |
-| 验收场景总数 | 1499 |
-| 已绑定故事 | 26 (3.9%) |
-| 已绑定验收场景 | 34 (2.3%) |
-| 未绑定故事 | 644 |
-| 未绑定验收场景 | 1465 |
-| 验证清单绑定总数 | 34（node 31 / playwright 3 / visual 3） |
-| 清单引用测试文件 | 29（缺失 0） |
-| 仓内候选测试文件 | 1239（被引用 29 / 未引用 1210） |
+| 含 user_stories 的蓝图文件 | 65 |
+| 蓝图故事总数 | 739 |
+| 验收场景总数 | 1669 |
+| 已绑定故事 | 29 (3.9%) |
+| 已绑定验收场景 | 41 (2.5%) |
+| 未绑定故事 | 710 |
+| 未绑定验收场景 | 1628 |
+| 验证清单绑定总数 | 41（node 38 / playwright 3 / visual 3） |
+| 清单引用测试文件 | 34（缺失 0） |
+| 仓内候选测试文件 | 1326（被引用 31 / 未引用 1295） |
 
 ## 按蓝图覆盖 / Coverage by Blueprint
 
@@ -36,16 +36,17 @@
 | `product-blueprints/bench.yaml` | 10 | 0 | 10 | 20 | 0 | 0.0% | 0.0% |
 | `product-blueprints/career.yaml` | 23 | 0 | 23 | 46 | 0 | 0.0% | 0.0% |
 | `product-blueprints/coding-workspace.yaml` | 2 | 0 | 2 | 4 | 0 | 0.0% | 0.0% |
-| `product-blueprints/commitment-market.yaml` | 3 | 0 | 3 | 6 | 0 | 0.0% | 0.0% |
+| `product-blueprints/commitment-market.yaml` | 4 | 0 | 4 | 9 | 0 | 0.0% | 0.0% |
+| `product-blueprints/component-supply.yaml` | 5 | 0 | 5 | 13 | 0 | 0.0% | 0.0% |
 | `product-blueprints/conversation-outcomes.yaml` | 17 | 0 | 17 | 38 | 0 | 0.0% | 0.0% |
 | `product-blueprints/crawl-platform.yaml` | 3 | 0 | 3 | 7 | 0 | 0.0% | 0.0% |
 | `product-blueprints/data-intelligence.yaml` | 3 | 0 | 3 | 6 | 0 | 0.0% | 0.0% |
-| `product-blueprints/data-ontology.yaml` | 17 | 0 | 17 | 35 | 0 | 0.0% | 0.0% |
+| `product-blueprints/data-ontology.yaml` | 18 | 0 | 18 | 37 | 0 | 0.0% | 0.0% |
 | `product-blueprints/deploy-substrate.yaml` | 5 | 0 | 5 | 11 | 0 | 0.0% | 0.0% |
 | `product-blueprints/document-processing.yaml` | 2 | 0 | 2 | 4 | 0 | 0.0% | 0.0% |
-| `product-blueprints/ecommerce.yaml` | 10 | 0 | 10 | 19 | 0 | 0.0% | 0.0% |
-| `product-blueprints/education.yaml` | 17 | 0 | 17 | 34 | 0 | 0.0% | 0.0% |
-| `product-blueprints/erp.yaml` | 11 | 0 | 11 | 21 | 0 | 0.0% | 0.0% |
+| `product-blueprints/ecommerce.yaml` | 11 | 0 | 11 | 22 | 0 | 0.0% | 0.0% |
+| `product-blueprints/education.yaml` | 18 | 0 | 18 | 35 | 0 | 0.0% | 0.0% |
+| `product-blueprints/erp.yaml` | 12 | 0 | 12 | 24 | 0 | 0.0% | 0.0% |
 | `product-blueprints/facet-capability-assembly.yaml` | 8 | 0 | 8 | 26 | 0 | 0.0% | 0.0% |
 | `product-blueprints/facet-components.yaml` | 9 | 0 | 9 | 17 | 0 | 0.0% | 0.0% |
 | `product-blueprints/facet-core.yaml` | 21 | 4 | 17 | 52 | 4 | 19.0% | 7.7% |
@@ -54,29 +55,31 @@
 | `product-blueprints/facet-steward-team.yaml` | 8 | 0 | 8 | 25 | 0 | 0.0% | 0.0% |
 | `product-blueprints/fd-pages.yaml` | 10 | 0 | 10 | 24 | 0 | 0.0% | 0.0% |
 | `product-blueprints/goal-driven-self-iteration.yaml` | 6 | 0 | 6 | 15 | 0 | 0.0% | 0.0% |
-| `product-blueprints/gov-politics.yaml` | 12 | 0 | 12 | 24 | 0 | 0.0% | 0.0% |
+| `product-blueprints/gov-politics.yaml` | 13 | 0 | 13 | 26 | 0 | 0.0% | 0.0% |
 | `product-blueprints/harness-context-control.yaml` | 5 | 1 | 4 | 16 | 1 | 20.0% | 6.3% |
+| `product-blueprints/interaction-surface.yaml` | 12 | 0 | 12 | 32 | 0 | 0.0% | 0.0% |
 | `product-blueprints/investment-research.yaml` | 10 | 0 | 10 | 20 | 0 | 0.0% | 0.0% |
-| `product-blueprints/law-workbench.yaml` | 9 | 0 | 9 | 18 | 0 | 0.0% | 0.0% |
+| `product-blueprints/law-workbench.yaml` | 10 | 0 | 10 | 20 | 0 | 0.0% | 0.0% |
 | `product-blueprints/legal-text.yaml` | 2 | 0 | 2 | 4 | 0 | 0.0% | 0.0% |
 | `product-blueprints/long-term-collaboration.yaml` | 27 | 8 | 19 | 70 | 8 | 29.6% | 11.4% |
-| `product-blueprints/marketing.yaml` | 12 | 0 | 12 | 24 | 0 | 0.0% | 0.0% |
+| `product-blueprints/marketing.yaml` | 13 | 0 | 13 | 26 | 0 | 0.0% | 0.0% |
+| `product-blueprints/mobile-clients.yaml` | 13 | 0 | 13 | 44 | 0 | 0.0% | 0.0% |
 | `product-blueprints/mobile-cloud-dev.yaml` | 4 | 0 | 4 | 11 | 0 | 0.0% | 0.0% |
 | `product-blueprints/multi-machine-dev-fleet.yaml` | 7 | 0 | 7 | 15 | 0 | 0.0% | 0.0% |
 | `product-blueprints/ops.yaml` | 14 | 1 | 13 | 36 | 1 | 7.1% | 2.8% |
 | `product-blueprints/securities-trading.yaml` | 11 | 0 | 11 | 22 | 0 | 0.0% | 0.0% |
 | `product-blueprints/sentiment-analysis.yaml` | 16 | 0 | 16 | 32 | 0 | 0.0% | 0.0% |
 | `product-blueprints/serious-social.yaml` | 7 | 0 | 7 | 10 | 0 | 0.0% | 0.0% |
-| `product-blueprints/serious-text.yaml` | 17 | 0 | 17 | 34 | 0 | 0.0% | 0.0% |
+| `product-blueprints/serious-text.yaml` | 18 | 0 | 18 | 36 | 0 | 0.0% | 0.0% |
 | `product-blueprints/service-desk.yaml` | 2 | 0 | 2 | 4 | 0 | 0.0% | 0.0% |
 | `product-blueprints/team-builder.yaml` | 9 | 0 | 9 | 21 | 0 | 0.0% | 0.0% |
 | `product-blueprints/tide-dashboard.yaml` | 15 | 2 | 13 | 39 | 2 | 13.3% | 5.1% |
-| `product-blueprints/tide-verification.yaml` | 3 | 1 | 2 | 12 | 4 | 33.3% | 33.3% |
-| `product-blueprints/tide.yaml` | 59 | 4 | 55 | 152 | 7 | 6.8% | 4.6% |
-| `product-blueprints/verification-scaffold.yaml` | 9 | 0 | 9 | 18 | 0 | 0.0% | 0.0% |
+| `product-blueprints/tide-verification.yaml` | 3 | 2 | 1 | 12 | 8 | 66.7% | 66.7% |
+| `product-blueprints/tide.yaml` | 61 | 6 | 55 | 156 | 10 | 9.8% | 6.4% |
+| `product-blueprints/verification-scaffold.yaml` | 10 | 0 | 10 | 21 | 0 | 0.0% | 0.0% |
 | `product-blueprints/video-creation.yaml` | 11 | 0 | 11 | 21 | 0 | 0.0% | 0.0% |
 | `product-blueprints/video-generation.yaml` | 2 | 0 | 2 | 4 | 0 | 0.0% | 0.0% |
-| `product-blueprints/wanxing-runtime.yaml` | 3 | 0 | 3 | 6 | 0 | 0.0% | 0.0% |
+| `product-blueprints/wanxing-runtime.yaml` | 30 | 0 | 30 | 60 | 0 | 0.0% | 0.0% |
 | `product-blueprints/wanxing.yaml` | 63 | 0 | 63 | 127 | 0 | 0.0% | 0.0% |
 | `product-blueprints/wire-platform.yaml` | 5 | 0 | 5 | 10 | 0 | 0.0% | 0.0% |
 | `product-blueprints/work-narrative.yaml` | 3 | 0 | 3 | 9 | 0 | 0.0% | 0.0% |
@@ -222,7 +225,7 @@
 - `us-bench-same-address` — 评测结果与应用入口同址，登录即用 [ready]
 - `us-bench-rubric-config` — 按域管理评测配置 [draft]
 - `us-bench-cross-domain-view` — 三域评测进度一表对比 [draft]
-- `us-bench-batch-compare` — 两批评测结果可对照 [draft]
+- `us-bench-batch-compare` — 两批评测基准结果可对照 [ready]
 - `us-bench-batch-quarantine` — 异常批次可隔离，不污染领域统计 [draft]
 - `us-bench-batch-provenance` — 每个批次带模型版本与提示词指纹 [draft]
 - `us-bench-verdict-export` — 批次判定可导出为结构化结论 [draft]
@@ -258,11 +261,20 @@
 - `us-cw-isolated-workspace` — 独立工作区，互不踩踏 [ready]
 - `us-cw-artifacts-persist` — 产物留得住，归属可判 [ready]
 
-### `product-blueprints/commitment-market.yaml`（3 / 3）
+### `product-blueprints/commitment-market.yaml`（4 / 4）
 
 - `us-cm-supplier-bid-evidence` — 供给方带可复跑证据竞承诺 [ready]
 - `us-cm-buyer-risk-budget` — 需求方为承诺组合设风险预算 [ready]
 - `us-cm-arbiter-dispute-escalation` — 裁决异议走二次裁决与合议 [ready]
+- `us-cm-lifecycle` — 承诺状态机、幂等提交、账本对账与退款撤销售后可复跑 [ready]
+
+### `product-blueprints/component-supply.yaml`（5 / 5）
+
+- `us-component-registry` — 组件登记表成为唯一准入真相 [draft]
+- `us-surface-budget` — 四个表面各有 gzip 体积预算并卡在 CI [draft]
+- `us-chart-adapter` — 图表由 echarts 按需注册的适配器提供 [draft]
+- `us-theme-bridge` — 所有上游主题从 facet-tokens 派生 [draft]
+- `us-ai-surface-kit` — 对话与工具轨迹面收敛为一套 [draft]
 
 ### `product-blueprints/conversation-outcomes.yaml`（17 / 17）
 
@@ -296,7 +308,7 @@
 - `us-di-source-failover` — 坏源自动切走，失败有账 [ready]
 - `us-di-schedule-per-concept` — 刷新按概念排程，缓存读穿 [ready]
 
-### `product-blueprints/data-ontology.yaml`（17 / 17）
+### `product-blueprints/data-ontology.yaml`（18 / 18）
 
 - `us-ont-domain-inventory` — 按域浏览数据本体实体声明 [ready]
 - `us-ont-entity-keys` — 每个实体带主键与显示列，可直接建图 [ready]
@@ -315,6 +327,7 @@
 - `us-ont-cross-domain-link` — 同一实体跨域出现时可对齐 [draft]
 - `us-ont-declaration-diff` — 两版本体声明可 diff——实体与字段增删改名一眼可查 [draft]
 - `us-ont-kg-relation-query` — 法律图谱只读关系查询——related / citing / overruled_by [ready]
+- `us-ont-baseline-calibration` — 本体声明以基准快照对照校准，差异清单可复核 [ready]
 
 ### `product-blueprints/deploy-substrate.yaml`（5 / 5）
 
@@ -329,11 +342,11 @@
 - `us-dp-generate-editable` — 生成可编辑的三类文档 [ready]
 - `us-dp-edit-in-place` — 原地修改并校验结构 [ready]
 
-### `product-blueprints/ecommerce.yaml`（10 / 10）
+### `product-blueprints/ecommerce.yaml`（11 / 11）
 
 - `us-ec-anonymous-catalog` — 匿名读商品目录，返回真实在售 SKU [ready]
 - `us-ec-tenant-isolation` — 租户按精确路径隔离，读面不泄露他租户 [ready]
-- `us-ec-stock-price-same-source` — 商品、价格与库存同源可被 agent 直接调 [draft]
+- `us-ec-stock-price-same-source` — 商品、价格与库存同源可被 agent 直接调 [ready]
 - `us-ec-sku-lookup-by-id` — 按 SKU 号精确取回单品，比价脚本不必拉全目录 [draft]
 - `us-ec-quickstart-answerable` — quickstart 一句话能拿到 SKU 的价格与库存 [ready]
 - `us-ec-payment-guidance` — 下单后拿到付款指引，资金不出店面 [draft]
@@ -341,8 +354,9 @@
 - `us-ec-catalog-freshness` — 目录读数带采集时点，过旧明确标注 [draft]
 - `us-ec-search-filter` — 按关键词与价格区间过滤目录 [draft]
 - `us-ec-tenant-onboarding` — 新租户开通店面路径，目录立即可读 [draft]
+- `us-ec-order-lifecycle` — 订单状态机、幂等下单、账本对账与退款售后可复跑 [ready]
 
-### `product-blueprints/education.yaml`（17 / 17）
+### `product-blueprints/education.yaml`（18 / 18）
 
 - `us-edu-web-license-catalog` — 匿名在启材网页检索素材，每条带许可层与可回访来源 [ready]
 - `us-edu-agent-mcp-same-records` — 智能体经只读 MCP 读与网页同一份素材记录 [draft]
@@ -361,8 +375,9 @@
 - `us-edu-learner-mastery-state` — 学生答一轮，掌握度、错因与下一步动作可读且可重放 [draft]
 - `us-edu-course-to-lms` — 组装课导成 IMSCC 或经 LTI 1.3 挂进 LMS，进 LMS 可见 [draft]
 - `us-edu-public-catalog-live` — qicai 公开面 3 只读工具匿名真调，返回带许可层的目录概况 [draft]
+- `us-edu-empty-vs-error` — 教育检索空结果与目录通道故障分别返回，不把报错伪装成没有结果 [ready]
 
-### `product-blueprints/erp.yaml`（11 / 11）
+### `product-blueprints/erp.yaml`（12 / 12）
 
 - `us-erp-ledger-balance` — 演示租户的科目余额可查，借贷自洽 [ready]
 - `us-erp-three-way-match` — 订单·收款·库存三方同口径对账 [ready]
@@ -375,6 +390,7 @@
 - `us-erp-template-switch` — 行业模板切换后科目与规则成套生效 [draft]
 - `us-erp-invoicing-out-of-scope` — 开票/税务申报请求被明确指向域外 [draft]
 - `us-erp-demo-tenant-replay` — 演示租户从空账本重放初始化 [draft]
+- `us-erp-order-lifecycle` — ERP 订单状态机、幂等过账与红冲售后可复跑 [ready]
 
 ### `product-blueprints/facet-capability-assembly.yaml`（8 / 8）
 
@@ -469,7 +485,7 @@
 - `us-goal-work-adapter` — 经 Facet work 派发轮次任务并回填独立验证事件 [ready]
 - `us-goal-drive-surface` — facet goal scan/drive CLI、执行元数据 API 与看板面板 [ready]
 
-### `product-blueprints/gov-politics.yaml`（12 / 12）
+### `product-blueprints/gov-politics.yaml`（13 / 13）
 
 - `us-gov-source-streams` — 按来源列出政务信息流与最近水位 [ready]
 - `us-gov-source-health` — 实时查询来源健康状态 [ready]
@@ -483,6 +499,7 @@
 - `us-gov-dossier-timeline` — 实体档案的时间线可扩读 [draft]
 - `us-gov-watermark-regression-guard` — 水位回退不被当成正常推进吞掉 [draft]
 - `us-gov-policy-scope-citation` — 政策文件作用面解读逐条带原文出处 [draft]
+- `us-gov-empty-vs-error` — 政务信息流空结果与通道/区间故障分别返回，不把故障当无变化 [ready]
 
 ### `product-blueprints/harness-context-control.yaml`（4 / 5）
 
@@ -491,6 +508,21 @@
 - `us-acp-harness-model-display` — Harness 版本、真实模型选项与会话级模型归属可见 [ready]
 - `us-acp-context-control` — 上下文用量透明、可告警、可控制注入，并能触发压缩或新开上下文 [ready]
 
+### `product-blueprints/interaction-surface.yaml`（12 / 12）
+
+- `us-surface-contract` — 表面契约把工作台与看板纳入规范 [draft]
+- `us-fd-components-adopted` — FD components 成为唯一实现并被主链路依赖 [draft]
+- `us-ui-import-gate` — 界面实现只有一个入口（构建期闸门） [draft]
+- `us-workbench-spec-schema` — 工作台与看板由一份 spec 描述 [draft]
+- `us-widget-kit` — widget 从代码声明升级为 spec 声明与 provider 注册表 [draft]
+- `us-surface-renderer` — 一个 Workbench 表面吃 spec，页面不写布局 [draft]
+- `us-dual-host-parity` — 同一份 spec 在 FACET 与壹座一致 [draft]
+- `us-ability-interface-decl` — 能力声明自己的界面出口 [draft]
+- `us-dashboard-action-rbac` — 看板的看与跑走同一裁决点 [draft]
+- `us-widget-ability-trace` — 每个 widget 的取数与动作留痕 [draft]
+- `us-dashboard-from-spec` — 看板由 spec 生成，手写 HTML 退场 [draft]
+- `us-dashboard-read-honest` — 读面无假零、无假失败 [draft]
+
 ### `product-blueprints/investment-research.yaml`（10 / 10）
 
 - `us-inv-series-lookup` — 一句话列出投研数据系列，取三个说明指标、行数与最新日期 [ready]
@@ -498,13 +530,13 @@
 - `us-inv-dashboard-caliber` — 看板数据与取数同口径，可直接引用 [draft]
 - `us-inv-agent-wiring` — 把数据系列接进自己的 agent [ready]
 - `us-inv-series-registry` — 数据系列有可浏览的登记册（口径、频率、来源） [draft]
-- `us-inv-alert-backtest` — 告警规则可先回放历史再启用 [draft]
+- `us-inv-alert-backtest` — 告警规则可先回测历史再启用 [ready]
 - `us-inv-caliber-diff` — 同一指标两口径差异可直接对比 [draft]
 - `us-inv-alert-delivery-log` — 订阅告警的投递有回执日志 [draft]
 - `us-inv-demo-first-run` — 登录演示工作区，三步跑通首个取数请求 [ready]
 - `us-inv-readonly-write-guard` — 查询与告警读取只读，写入须单独授权 [draft]
 
-### `product-blueprints/law-workbench.yaml`（9 / 9）
+### `product-blueprints/law-workbench.yaml`（10 / 10）
 
 - `us-lw-matter-workspace` — 在一个事项里收材料并跑审查表 [ready]
 - `us-lw-citation-verify` — 审查结论逐条附引证核验与风险提示 [ready]
@@ -515,6 +547,7 @@
 - `us-lw-compliance-selfcheck` — 企业合规自查清单与事项 [ready]
 - `us-lw-skills-builder` — Skills 模板安装与编辑 [ready]
 - `us-lw-solution-observability` — 法律领域解决方案监控指标、验证清单与管理看板 [ready]
+- `us-lw-retrieval-baseline` — 检索评测基准快照校准当前发布，快照过期显式告警 [ready]
 
 ### `product-blueprints/legal-text.yaml`（2 / 2）
 
@@ -543,7 +576,7 @@
 - `us-collab-memory-conflict-resolution` — 记忆传递冲突收件箱与显式解决（快照、keep/merge/accept 与 stale fail-closed） [ready]
 - `us-collab-memory-lineage` — 记忆血缘与跨 harness 溯源审计（supersede / transfer / conflict 图与 fail-closed 异常） [ready]
 
-### `product-blueprints/marketing.yaml`（12 / 12）
+### `product-blueprints/marketing.yaml`（13 / 13）
 
 - `us-mkt-landing-page` — 打开公开营销落地页并找到客服台入口 [ready]
 - `us-mkt-entity-directory` — agent 经 market-public 查询营销实体目录 [ready]
@@ -557,6 +590,23 @@
 - `us-mkt-egress-failure-visible` — 出口层失败可见，不静默吞成空结果 [draft]
 - `us-mkt-campaign-review` — 战役可回查——线索按战役归组，复盘有读数 [draft]
 - `us-mkt-inquiry-handoff` — 访客咨询从落地页客服台进队列，不落空 [draft]
+- `us-mkt-signal-calibration` — 营销信号基准样例校准，状态/条数/线索数可回归 [ready]
+
+### `product-blueprints/mobile-clients.yaml`（13 / 13）
+
+- `S-mobile-shell-one-nav` — (untitled) [ready]
+- `S-mobile-control-plane` — (untitled) [ready]
+- `S-mobile-chat-parity` — (untitled) [ready]
+- `S-mobile-inbox-decide` — (untitled) [ready]
+- `S-mobile-control-plane-read` — (untitled) [ready]
+- `S-mobile-fleet-status` — (untitled) [ready]
+- `S-mobile-touch-and-perf-gate` — (untitled) [ready]
+- `S-mobile-tide-debt` — (untitled) [ready]
+- `S-mobile-offline-honest` — (untitled) [ready]
+- `S-miniapp-ship-ready` — (untitled) [ready]
+- `S-app-store-ready` — (untitled) [ready]
+- `S-mobile-version-drift-gate` — (untitled) [ready]
+- `S-mobile-locale-and-type` — (untitled) [ready]
 
 ### `product-blueprints/mobile-cloud-dev.yaml`（4 / 4）
 
@@ -597,13 +647,13 @@
 - `us-sec-market-order` — 一句话市价单，即时看到成交与持仓变化 [draft]
 - `us-sec-quant-evidence` — 量化工具带计算证据，结果可复核 [draft]
 - `us-sec-reset-demo` — 试完一键复位，演示账户可复用 [draft]
-- `us-sec-limit-order` — 限价单挂单、改单与撤单 [draft]
-- `us-sec-portfolio-breakdown` — 持仓按标的与策略双维度拆解 [draft]
+- `us-sec-limit-order` — 限价单状态机可落单、到价成交、改单与撤单释放冻结 [ready]
+- `us-sec-portfolio-breakdown` — 持仓按标的与策略双维度拆解 [ready]
 - `us-sec-deterministic-replay` — 同一输入重放同一结果 [draft]
 - `us-sec-reject-reasons` — 拒单有明确原因码，不静默失败 [draft]
-- `us-sec-fill-receipt` — 成交回执机读可对账 [draft]
-- `us-sec-reset-idempotent` — 重置幂等——连点两次复位结果一致 [draft]
-- `us-sec-order-history` — 订单生命周期可回查——从提交到成交/撤销全链 [draft]
+- `us-sec-fill-receipt` — 成交回执机读可对账 [ready]
+- `us-sec-reset-idempotent` — 重置幂等——连点两次复位结果一致 [ready]
+- `us-sec-order-history` — 订单生命周期可回查——从提交到成交/撤销全链 [ready]
 
 ### `product-blueprints/sentiment-analysis.yaml`（16 / 16）
 
@@ -634,7 +684,7 @@
 - `us-zhiyu-message-dedup` — 多渠道消息去重——同一句话只出现一次 [draft]
 - `us-zhiyu-room-scope` — 一场一域——空间的内容与权限不越界 [draft]
 
-### `product-blueprints/serious-text.yaml`（17 / 17）
+### `product-blueprints/serious-text.yaml`（18 / 18）
 
 - `us-st-doc-caliber` — 按文书口径检索条文、决定书与公文 [ready]
 - `us-st-provenance` — 每条结果都可回溯到出处并可引用 [ready]
@@ -653,6 +703,7 @@
 - `us-st-citation-validity` — 引证清单每条可单独验真到源 [draft]
 - `us-st-credential-scope` — 检索凭据按面分权——吊销即时生效 [draft]
 - `us-st-authority-verify` — 一段文本里的法条与指导案例逐条核验现行状态 [ready]
+- `us-st-empty-vs-error` — 严肃文本检索空结果与语料通道故障分别返回 [ready]
 
 ### `product-blueprints/service-desk.yaml`（2 / 2）
 
@@ -687,12 +738,11 @@
 - `us-card-carries-context` — 卡片自带关联信息，点开即见全貌 [ready]
 - `us-card-manages-work` — 卡片是管理工作的地方（不是只看） [ready]
 
-### `product-blueprints/tide-verification.yaml`（2 / 3）
+### `product-blueprints/tide-verification.yaml`（1 / 3）
 
 - `us-tide-verification-historical-backfill` — 历史测试批量补挂到蓝图故事与验收场景，并为关键界面故事补视觉证据 [ready]
-- `us-tide-verification-live-board` — 运行中的 Tide 看板真实挂载证据根并展示本次迭代全部场景与可读附件 [ready]
 
-### `product-blueprints/tide.yaml`（55 / 59）
+### `product-blueprints/tide.yaml`（55 / 61）
 
 - `us-tide-dispatch-opens-wave` — 一条命令把 change 清单开成可读的波次 [ready]
 - `us-tide-implement-gate-not-ticks` — 实施在隔离树里干，完成由 gate 判而不是勾选 [ready]
@@ -750,17 +800,18 @@
 - `us-tide-mode-material-package` — 模式选择与阶段材料包——按选定模式的文档契约生成可审阅草稿 [ready]
 - `us-tide-approved-run-evidence-loop` — 审批后执行与证据回挂——从已批准提案创建 Workstream 并把真实证据结算回蓝图故事 [ready]
 
-### `product-blueprints/verification-scaffold.yaml`（9 / 9）
+### `product-blueprints/verification-scaffold.yaml`（10 / 10）
 
-- `us-vs-kernel-tri-state` — (untitled) [draft]
-- `us-vs-ability-manifest` — (untitled) [draft]
-- `us-vs-provider-contract` — (untitled) [draft]
-- `us-vs-label-signature` — (untitled) [draft]
-- `us-vs-domain-scan` — (untitled) [draft]
-- `us-vs-sample-fan` — (untitled) [draft]
-- `us-vs-sample-second-domain` — (untitled) [draft]
-- `us-vs-sample-real-engine` — (untitled) [draft]
-- `us-vs-sample-domain-health` — (untitled) [draft]
+- `us-vs-kernel-tri-state` — (untitled) [ready]
+- `us-vs-ability-manifest` — (untitled) [ready]
+- `us-vs-provider-contract` — (untitled) [ready]
+- `us-vs-label-signature` — (untitled) [ready]
+- `us-vs-domain-scan` — (untitled) [ready]
+- `us-vs-sample-fan` — (untitled) [ready]
+- `us-vs-sample-second-domain` — (untitled) [ready]
+- `us-vs-sample-real-engine` — (untitled) [ready]
+- `us-vs-sample-domain-health` — (untitled) [ready]
+- `us-vs-gate-receipt-identity` — (untitled) [ready]
 
 ### `product-blueprints/video-creation.yaml`（11 / 11）
 
@@ -781,11 +832,38 @@
 - `us-vg-declarative-cut` — 声明式分镜与字幕，改一处重渲染 [ready]
 - `us-vg-self-hosted-render` — 自有算力渲染，成片可取回 [ready]
 
-### `product-blueprints/wanxing-runtime.yaml`（3 / 3）
+### `product-blueprints/wanxing-runtime.yaml`（30 / 30）
 
 - `us-wxr-serve-with-facade` — 上线即驻留，一个稳定门面 [ready]
 - `us-wxr-metered` — 用量按次可查，归属跟凭据 [ready]
 - `us-wxr-connectors` — 外部工具经连接器接入，可重指向 [ready]
+- `us-wxr-lease-semantics` — 执行租约语义，僵死可回收、重跑可识别 [ready]
+- `us-wxr-tenant-fairness` — 每租户配额与加权队列，单租户饿不死别人 [ready]
+- `us-wxr-capacity-truth` — 容量与延迟有真实读数，缺数据不写零 [ready]
+- `us-wxr-child-isolation` — 每个子进程有资源边界，故障不连坐 [ready]
+- `us-wxr-controller-ha` — 控制面可多副本，单 leader 无重复轮次 [ready]
+- `us-wxr-node-placement` — 节点画像与按画像放置 [ready]
+- `us-wxr-deploy-convergence` — 部署面收敛到单一数据面与标准探针 [ready]
+- `us-wxr-artifact-delivery` — 交付物走对象存储引用，git 不做大对象总线 [ready]
+- `us-wxr-lease-durability` — 执行租约跨进程可恢复，a2a 自动携带、周期回收 [ready]
+- `us-wxr-tenant-quota-shared` — 跨 runner 副本统一租户配额，排队有超时 [ready]
+- `us-wxr-leader-partition` — 网络分区下 leader 快速失效，不双主驱动 [ready]
+- `us-wxr-child-isolation-enforced` — 子进程资源边界落到内核级并端到端实测 [ready]
+- `us-wxr-node-placement-gate` — 旧节点不得越级领取资源卡，三台节点升级画像能力 [ready]
+- `us-wxr-artifact-delivery-locked` — 交付物引用映射跨进程安全，真实对象存储冒烟 [ready]
+- `us-wxr-tenant-slot-reclaim` — 崩溃 runner 的租户配额槽位可回收，存活副本不被误收 [ready]
+- `us-wxr-tenant-queue-wakeup` — 共享账本等待队列事件唤醒与轮询退避 [ready]
+- `us-wxr-tenant-weighted-shared` — 共享账本跨租户按权重公平派发 [ready]
+- `us-wxr-tenant-policy-conflict` — 共享账本租户策略冲突显式报错，不静默覆盖 [ready]
+- `us-wxr-leader-partition-real-tcp` — 真实 PostgreSQL 加 TCP 冻结代理的分区探针 [ready]
+- `us-wxr-leader-observability` — fleet status 暴露 leader 自检与降级快照 [ready]
+- `us-wxr-tenant-slot-sweep` — 过期租户槽位由后台周期 sweep 回收（含多进程 kill 演练） [ready]
+- `us-wxr-tenant-wakeup-scope` — 队列唤醒按租户作用域且退避上限可配 [ready]
+- `us-wxr-tenant-policy-ops` — 租户配额策略的管理入口（fleet tenant-quota） [ready]
+- `us-wxr-leader-degrade-visibility` — leader 快照降级显式化、陈旧标记与降级时间线 [ready]
+- `us-wxr-metrics-scrape-cache` — 观测面指标抓取短 TTL 缓存与并发合并 [ready]
+- `us-wxr-ci-verify` — CI 真跑 PG 往返与借边界契约（不 skip） [ready]
+- `us-wxr-exec-plane-decouple` — 能力挂到常驻 harness 槽位、会话按租约调度、运行时镜像按 harness 拆薄 [ready]
 
 ### `product-blueprints/wanxing.yaml`（63 / 63）
 
@@ -926,13 +1004,18 @@
 | `e2e/tide-verification-historical-visual.spec.js` | playwright | 2 | yes |
 | `facet/acp-chat.test.mjs` | node | 1 | yes |
 | `facet/gateway-catalog.test.mjs` | node | 1 | yes |
-| `facet/tide-verification-route.test.mjs` | node | 1 | yes |
-| `facet/verify-evidence-bundle-route.test.mjs` | node | 1 | yes |
+| `facet/tide-live-board.test.mjs` | node | 3 | yes |
+| `facet/tide-verification-route.test.mjs` | node | 2 | yes |
+| `facet/verify-evidence-bundle-route.test.mjs` | node | 2 | yes |
 | `lib/native-delivery-retirement.test.js` | node | 1 | yes |
 | `lib/tide-verification-auto-ingest.test.mjs` | node | 2 | yes |
-| `lib/tide-verification.test.mjs` | node | 2 | yes |
-| `lib/verify-evidence-bundle.test.mjs` | node | 1 | yes |
+| `lib/tide-verification.test.mjs` | node | 3 | yes |
+| `lib/verify-evidence-bundle.test.mjs` | node | 2 | yes |
 | `packages/facet-runtime/src/dispatch.test.mjs` | node | 1 | yes |
+| `scripts/test-tide-adopt-guide.mjs` | node | 1 | yes |
+| `scripts/test-tide-adopt.mjs` | node | 1 | yes |
+| `scripts/test-verifiability-gate.mjs` | node | 1 | yes |
+| `scripts/tide.test.mjs` | node | 1 | yes |
 | `server/content-pack.test.js` | node | 1 | yes |
 | `server/tide-dispatch.test.js` | node | 1 | yes |
 | `test/acp-session-continuity.test.mjs` | node | 1 | yes |
@@ -956,32 +1039,32 @@
 
 | 维度 | 数值 |
 | --- | ---: |
-| .js | 354 |
-| .mjs | 885 |
-| 合计 | 1239 |
-| 已被验证清单引用 | 29 |
-| 尚未挂账 | 1210 |
+| .js | 358 |
+| .mjs | 968 |
+| 合计 | 1326 |
+| 已被验证清单引用 | 31 |
+| 尚未挂账 | 1295 |
 
 ### 顶层目录分布
 
 | 目录 | 候选测试数 |
 | --- | ---: |
-| `agent-runner` | 26 |
+| `agent-runner` | 37 |
 | `app` | 21 |
-| `e2e` | 179 |
-| `facet` | 114 |
+| `e2e` | 180 |
+| `facet` | 118 |
 | `fd-payments` | 20 |
 | `gateway` | 2 |
-| `lib` | 216 |
-| `miniapp` | 14 |
+| `lib` | 222 |
+| `miniapp` | 13 |
 | `openspec` | 18 |
 | `opt` | 1 |
-| `packages` | 29 |
+| `packages` | 47 |
 | `packs` | 4 |
 | `research` | 6 |
 | `scripts` | 48 |
-| `server` | 60 |
-| `test` | 455 |
+| `server` | 62 |
+| `test` | 501 |
 | `tmp` | 20 |
 | `tools` | 1 |
 | `web` | 5 |

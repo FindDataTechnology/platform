@@ -22,6 +22,8 @@ tide flow resolve <changeId> # 按 PG change 行算出它会选哪个流程及�
 - 提交前跑 `node scripts/check-verifiability.mjs --base origin/main --head HEAD`；CI PR 自动执行；临时豁免只能进 `verification/verifiability-waivers.json`（files/reason/owner/未来 expires）。
 - 完成口径：CI 或 `scripts/tide-verification.mjs ingest` 生成 `verification/iterations/<id>/` 并同步到看板 `#/tide?view=evidence`；只过本地单测、只进 main 或只有口头结论都不算。`tide-hotfix`/fix 也不得跳过。
 
+**存量项目 Tide 化**不是另一套流程，而是给已有项目补齐上述证据骨架：`tide-adopt` 技能 + `node scripts/tide-adopt.mjs audit|plan|bootstrap` 先审计定级（L0–L4）与缺口，再按迁移计划分批回补蓝图、绑定测试、CI/视觉证据与可验证性门禁；六面模型与六步法见 `docs/tide/adoption.md`。
+
 ## 内置流程一览
 
 | 用途 | 推荐写法 `flow_template` | 模板 id（别名） | 节点链 | 何时用 |

@@ -16,6 +16,8 @@
 
 细则与 8 条验证原则见 `docs/tide/development-philosophy.md`「可验证性原则（强制）」和 `docs/tide/verification-evidence.md`。
 
+**存量/传统项目接入 Tide**：走 `tide-adopt` 技能（`packs/tide-guide/skills/tide-adopt/SKILL.md`）与 `node scripts/tide-adopt.mjs audit|plan|bootstrap`——先只读审计定级（L0–L4）与缺口、再按迁移计划分批补蓝图/测试绑定/CI 与视觉证据；方案与六步法见 `docs/tide/adoption.md`。回补同样受上面的可验证性红线约束，`L4-tide-native` 不等于历史测试已全部绑定。
+
 ## 出片与发布：先跑一条命令，不要人工调查
 
 **任何**涉及镜像构建、出片、滚版、发布的任务，**第一步**是：
