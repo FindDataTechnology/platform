@@ -1,0 +1,145 @@
+# 产品蓝图：frontend-solution（前端解决方案 · 把多端交互面迭代到最好）
+#
+# 目标设定（2026-12-31 用户裁决）：
+# - 车道：deep + Sprint（先对齐目标契约与战役，再用 tide-sprint / pattern-shaping
+#   18 槽高吞吐执行；ACP worker 加速）。
+# - 覆盖：移动端三端交互、FACET / 交互面、壹座 web 主界面、上线与真机证据链。
+# - 截图/录屏口径：直接用 GitHub CI 的模拟器截图与录屏产出并随仓留档，
+#   不依赖本机设备或人工上传。
+# - 与既有蓝图关系：mobile-clients / interaction-surface / mobile-cloud-dev 是
+#   本目标的执行面；本蓝图只承载跨端统一的目标契约、原则、反目标与战役边界。
+
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-31
+
+benchmark:
+  frontier: >-
+    Stripe / Linear 的多端产品面：一份组件契约与 token 层驱动 web 与原生，工作台由
+    spec 声明装配，能力/权限/取数/审计在同一处裁决；Apple HIG 与 Material 3 定义
+    触控、深色与弱网语义；每次 push 由 GitHub Actions 在真实模拟器上产出截图与录屏
+    作为可复跑验收证据。
+  gap: >-
+    壹座 web 42 个页面、16.4k 行散落实现，FACET 通过 vite alias 借壹座源码树；
+    三端路由对账表 48 条里 27 条小程序 / 26 条原生仍是「计划中」且门对计划中永不
+    判红；视口门在主干 CI 只跑纯函数，生产实测靠人手执行且证据落在被 exclude 的
+    本机目录；公开快照 CI 在 2026-12-31 合并后持续红；真机截图、安装包与商店材料
+    本机不可得。
+  lead_criterion: >-
+    四条可机器复跑的判据同时成立才算领先：①新增一个领域工作台只写一份
+    workbench-spec/1 并绑定 ability，零新增前端页面代码，且在 FACET 与壹座两块宿主
+    渲染一致；②三端能力路由 100% 分类，「计划中」超过 14 天自动产 Tide 候选，
+    三端对账门与视口门 verdict=pass；③每次 push 后 GitHub CI 自动产出 iOS/Android
+    模拟器截图与录屏、11/11 路由零横向溢出/零过小控件、深浅双跑均绿，证据随仓可查；
+    ④公开快照 CI 全绿，无 skip / 无豁免换绿。
+
+principles:
+  - 单一交互内核：归一化、词条、主题 token、返回落点、触控与性能基线只在
+    @platform/core 与 @finddatatechnology/facet-components 实现一次，三端只做适配。
+  - spec 驱动：工作台与看板由 workbench-spec/1 的 JSON 声明分组、widget、动作与
+    新鲜度；ability 是控件唯一的数据与动作来源。
+  - 门先红后绿：判据必须在真实坏数据上红过；骨架屏、报错框、空白页、假零都不算通过。
+  - 不可用即诚实：503 显示「读不到」而非空列表，404 显示「没有这个面」，
+    缺 stats 显示「轮次未知」而非 0/12。
+  - 证据随仓且由 CI 产出：截图/录屏由 GitHub Actions 在模拟器上生成并落
+    docs/verification，不用本机独有路径充当交付证据。
+  - 迭代走 tide：deep 定契约与战役，Sprint 批量执行，gate 判词准入，合并与归档留台账。
+
+anti_goals:
+  - 不新建第二套移动后端、第二套组件库或又一层跨产品 alias。
+  - 不把桌面页面等比缩小到手机，也不为「三端一致」硬做桌面专属调试面。
+  - 不放宽、跳过、删断言或用豁免换绿；不靠人工记忆对齐三端版本。
+  - 不把本机独有的 evidence 目录当成交付物；不让未追踪文件进入判据链。
+  - 不为追求覆盖率引入付费云真机。
+
+out_of_scope:
+  - 业务后端、调度器、取数引擎的实现改造（前端只消费既有内核与只读面）。
+  - 外部 IM / 邮件通道建设。
+
+vision: >-
+  壹座与千面的所有前端面——手机浏览器、小程序、iOS/Android 原生、FACET 与壹座
+  web——共享同一套交互内核、同一份能力声明和同一条 CI 证据链：改一处契约三端同绿，
+  新增一个领域只写一份 spec，每次提交都能在仓里看到真实运行界面与机器判词。
+
+problem: >-
+  web 高速迭代而移动三端与交互规范滞后；三端对账只对「未分类」判红，计划中条目
+  永久沉默；交互面缺少所有权层，FACET 借壹座源码导致改一侧坏另一侧；生产验收证据
+  与快照 CI 脱节，导致每轮都在红基线上叠功能，且上架材料长期空白。
+
+outcomes:
+  - id: O1
+    text: 交互内核唯一——归一化、词条、主题、触控与返回语义只实现一次，跨产品借源码在构建期被拒
+  - id: O2
+    text: 工作台与看板由 spec + ability 声明装配，新增领域不新增前端页面代码
+  - id: O3
+    text: 三端能力路由与 web 版本机器对账，过时「计划中」自动变 Tide 候选，不再靠人发现
+  - id: O4
+    text: GitHub CI 每次提交自动产出多端视口截图与录屏，深浅双跑纳入硬门，证据随仓可复跑
+  - id: O5
+    text: 公开快照 CI 全绿、蓝图 history 与轮次一致，移动端可交付到上架材料齐备
+
+roles:
+  - id: r-field
+    name: 手机重度使用者
+    wants: 一只手能看清进展、回消息、拍板，弱网不白屏，夜间不刺眼
+  - id: r-owner
+    name: 用户 / 目标提出者
+    wants: 手机上看到的和桌面是同一个版本、同一份数据，不用切电脑才能判断下一步
+  - id: r-builder
+    name: 前端构建负责人
+    wants: 改一处契约三端同绿，每次提交都有 CI 截图/录屏与机器判词，不靠记忆验收
+
+user_stories:
+  - id: us-frontend-spec-workbench
+    title: 新增一个领域工作台只写一份 spec
+    as_a: 前端构建负责人
+    i_want: 用 workbench-spec/1 声明分组、widget、动作与数据源并绑定 ability，不新增前端页面代码
+    so_that: 新增领域的成本不再随领域数线性增长
+    status: draft
+    roles: [r-builder, r-owner]
+    domains: [facet, yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 一个领域（法律 / 投研 / knowledge 之一）已有 ability 声明与数据端点
+        when: 我只新增一份 workbench-spec/1 JSON 并在两块宿主注册
+        then: FACET 与壹座 web 渲染出结构一致的工作台，widget 取数与按钮动作都走 ability 裁决并留痕，零新增手写看板页面代码
+      - id: A2
+        given: 上游 503 或某个 ability 无权限
+        when: 我打开该工作台
+        then: 对应 widget 显示带 reason 的错误态而非空白或假零，其他 widget 不受影响
+
+  - id: us-frontend-ci-evidence
+    title: 前端每次提交自动留真运行界面证据
+    as_a: 前端构建负责人
+    i_want: GitHub CI 在 iOS/Android 模拟器上自动跑截图与录屏，并判深浅双跑视口门
+    so_that: 评审能看到「跑在什么上、跑出了什么」，本机不用装模拟器也能拿上架素材
+    status: draft
+    roles: [r-builder]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 一次 push 到主干或公开快照
+        when: GitHub Actions 完成 app-e2e / miniapp-ci / mobile-gates 与视口证据链
+        then: 11/11 路由在浅色与深色下均零横向溢出、零过小控件、页面态全 ready，截图与录屏作为 artifact 落 docs/verification 且带 sourceCommit 与可复跑命令
+      - id: A2
+        given: 某次提交引入了 40px 按钮或深色下白底
+        when: 同一条 CI 链运行
+        then: 门判红并点名路由、控件与底色亮度，且该判据在引入前为绿、引入后为红
+
+  - id: us-frontend-parity-self-drive
+    title: 版本漂移由机器发现并驱动排期
+    as_a: 平台运维者 / 目标提出者
+    i_want: 三端路由与 web 版本自动对账，长期「计划中」的条目自己变成 Tide 候选
+    so_that: 移动端不再静默落后于 web
+    status: draft
+    roles: [r-owner, r-builder]
+    domains: [facet, yizuo-platform]
+    acceptance:
+      - id: A1
+        given: web 新增一个可达路由，或某条「计划中」超过 14 天
+        when: 跑三端对账门
+        then: 未分类判红；老化计划中生成 mobile-parity-aged-planned 候选写进 parity-candidates.json，含路由、since 与证据路径
+      - id: A2
+        given: 某条计划中在两端补齐独立只读页并填真实 ref
+        when: 跑同一道门
+        then: 该条状态变「已有」、候选消失，门 verdict=pass 未分类 0
