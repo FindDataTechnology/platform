@@ -1,0 +1,29 @@
+/* demo 页面骨架：只放布局，不放任何组件外观（组件外观来自 token / antd 主题） */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--ds-color-surface-sunken);
+  color: var(--ds-color-text-primary);
+  font-family: var(--ds-font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 900px; margin: 0 auto; padding: 32px 24px 64px; }
+.page__head { margin-bottom: 24px; }
+.page__title { margin: 0 0 6px; font-size: var(--ds-font-size-xl); font-weight: var(--ds-font-weight-semibold); }
+.page__sub { margin: 0; font-size: var(--ds-font-size-sm); color: var(--ds-color-text-secondary); }
+
+.card {
+  background: var(--ds-color-surface-base);
+  border: 1px solid var(--ds-color-border-default);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-6);
+  margin-bottom: var(--ds-space-6);
+}
+.card__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+.card__title { margin: 0 0 16px; font-size: var(--ds-font-size-lg); font-weight: var(--ds-font-weight-medium); }
+.card__head .card__title { margin: 0; }
+.card__actions { display: flex; gap: 8px; align-items: center; }
+.card__actions .ant-input-affix-wrapper, .card__actions input { width: 200px; }
+.card__foot { display: flex; gap: 8px; margin-top: var(--ds-space-4); flex-wrap: wrap; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ds-space-4); }
+@media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
