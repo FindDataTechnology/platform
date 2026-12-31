@@ -1,7 +1,25 @@
 {
   "schema": "tide-verification-index/1",
-  "updatedAt": "2026-12-31T16:52:05.843Z",
+  "updatedAt": "2026-12-31T17:53:04.662Z",
   "iterations": [
+    {
+      "iterationId": "local-20270101-live-stage-llm-router",
+      "commit": "f96eaa94e2cb6e37ba3ca955adcfcb8694c6bb0a",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T17:53:04.662Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 264,
+        "passed": 264,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 243,
+        "scenarios": 264
+      },
+      "path": "verification/iterations/local-20270101-live-stage-llm-router/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-llm-router/bundle.json",
+      "customerVisible": true
+    },
     {
       "iterationId": "local-20270101-live-stage-merged-r2",
       "commit": "1c326f2513025df95b9e5bb7dfdd23dbb7bc2ae8",
