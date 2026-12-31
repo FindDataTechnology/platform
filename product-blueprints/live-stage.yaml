@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: '2027-01-01'
 domain: live-stage
 vision: 让一场直播从「临场发挥」变成「调用一个带版本的对象」：观众问什么，先从固定语料取 一条 hook/body/cta 齐全的答案；取不到就如实记为待补，不现场编；画面跟着讲解翻到 真实页面或片库；不论手机直播、电脑直播还是会议共享，同一份安全区档案决定内容摆在哪。
@@ -135,7 +135,8 @@ user_stories:
     when: 抽取播放中的任意帧
     then: 无 LIVE 顶栏与讲稿蒙版常驻（开场 3 秒除外），字幕仅在说话时出现
   links:
-    changes: []
+    changes:
+    - live-stage-video-library
 - id: S-live-hall-public-join
   as_a: R-audience
   i_want: 用手机扫屏幕上的二维码就能选身份、拿到方案卡、和它对话并留下联系方式
@@ -291,6 +292,9 @@ user_stories:
     changes:
     - domain-orchestration-live-stage
 history:
+- version: 10
+  date: '2027-01-01'
+  note: 挂链 live-stage-video-library：语料 demo.kind=video → 先念白后 director video 放片、ended 上报 2.5s 回字幕舞台；video.html cover 播放帧 3s 后隐顶栏/遮罩、字幕只在 speaking 时出现；新 video-library.test.mjs 2/2 绿、bindings 2 条 real（含真 Chrome 159 抽帧与自然播完实测）。
 - version: 9
   date: '2027-01-01'
   note: 挂链 live-stage-answer-or-defer：命中语料返回 hook/body/cta 三段与舞台意图（video:/browse:），未命中如实待补且 registerFollowup 按归一化文本去重复用原编号；新增 answer-or-defer.test.mjs 真语料子进程 2/2 绿、bindings 2 条 real。

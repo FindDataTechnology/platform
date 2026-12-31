@@ -171,3 +171,23 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/answer-or-defer.test.mjs
+- id: bind-live-stage-video-library-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-video-library
+  scenario: A1
+  title: 语料引用片库 → 先念白后放片，播完自动回字幕舞台
+  evidenceMode: real
+  note: 真语料 answer("有宣传片吗") → promo-video + intent=video:tide-v5；临时 LIVE_STAGE_ROOT 真 ffmpeg 生成 mp4 + videos.json，真起 server.mjs 断言 /videos.json、/videos/tide-v5.mp4（200 video/mp4 ftyp）、/video.html 200、POST /api/player 落 out/video-state.json；真起 brain.mjs（TTS 缓存预置、假 node 只拦 director.mjs 替代 Windows OBS 舞台机）弹幕命中后先 CACHE HIT 念白再 director video tide-v5（此前不切空场景），写 video-state ended=true 后 2.5s 调 director stage，序列严格 [video tide-v5, stage]。另 2027-01-01 真 Chrome(159) 1080×1920 自然播完 3s 蓝底 mp4：video-state.json 自然上报 {t:3,d:3,paused:true,ended:true}，页面打开约 5.8s 后 brain 调 stage，片尾态 ended-mode=true mini=false 顶栏复原 LIVE · 放映结束。
+  tests:
+  - kind: node
+    file: live-stage/test/video-library.test.mjs
+- id: bind-live-stage-video-library-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-video-library
+  scenario: A2
+  title: 播放帧无常驻 LIVE 顶栏/讲稿蒙版，字幕只在说话时出现
+  evidenceMode: real
+  note: video-library.test.mjs 断言 video.html 源码规则（cover 默认 cap.hide、shade-bot opacity 0、3s armMini 后 body.mini 隐 top/shade-top、setCap 只跟 state.speaking、showEnd 复原顶栏并收字幕）；另 2027-01-01 真 Chrome(159) headless 1080×1920 对 8s 蓝底 mp4 抽帧实测：t=1.16s topOpacity=1 capOpacity=0；t=4.85s mini=true topOpacity=0 shadeTop=0 capHide=true shadeBot=0；写 state.speaking=true 后 t=6.21s capOpacity=1 hasCap=true shadeBot=0.994；speaking=false 后 t=7.58s capOpacity=0 capHide=true hasCap=false shadeBot=0.006（截图 /tmp/video-open.png /tmp/video-playing.png /tmp/video-speaking.png）。
+  tests:
+  - kind: node
+    file: live-stage/test/video-library.test.mjs

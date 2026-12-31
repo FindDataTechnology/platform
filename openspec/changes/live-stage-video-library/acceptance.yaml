@@ -1,0 +1,16 @@
+id: live-stage-video-library
+kind: acceptance
+asserts:
+  - 片库片源被语料条目引用时，命中先播开场白，再切全屏播放器放片，播完自动回字幕舞台
+  - 播放中的帧无 LIVE 顶栏与讲稿蒙版常驻（开场 3 秒除外），字幕仅在说话时出现
+scenarios:
+  - story: S-live-video-library
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test live-stage/test/video-library.test.mjs'
+    expect: "pass"
+  - story: S-live-video-library
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test live-stage/test/video-library.test.mjs'
+    expect: "pass"
