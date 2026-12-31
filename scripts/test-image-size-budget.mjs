@@ -20,9 +20,9 @@ const reportPath = (name, body) => {
   writeFileSync(p, JSON.stringify(body));
   return p;
 };
-const run = (report) => {
+const run = (report, extra = []) => {
   try {
-    const out = execFileSync(process.execPath, [SCRIPT, "--report", report, "--budgets", BUDGETS], { encoding: "utf8" });
+    const out = execFileSync(process.execPath, [SCRIPT, "--report", report, "--budgets", BUDGETS, ...extra], { encoding: "utf8" });
     return { code: 0, out };
   } catch (err) {
     return { code: err.status ?? 1, out: `${err.stdout ?? ""}${err.stderr ?? ""}` };
@@ -49,12 +49,19 @@ check("任一镜像超 1MB → 红，并点名是谁", () => {
   assert.match(r.out, /tool-browser is .* > /);
 });
 
-check("缺一个被 gate 的镜像 → 红（缺省不等于达标）", () => {
+check("缺一个被 gate 的镜像 → 红（缺省不等于达标）；--scope 只放行本 job 没测的别的镜像，scope 内缺省仍红", () => {
   const images = { ...atBudget };
   delete images["runtime-dsh"];
   const r = run(reportPath("missing.json", { images }));
   assert.equal(r.code, 1);
   assert.match(r.out, /no measurement for runtime-dsh/);
+  // 矩阵 CI：一个 job 只测 base + 自己那个 harness —— scope 外的不算缺省
+  const scoped = run(reportPath("missing.json", { images }), ["--scope", "base-runtime,runtime-acp-claude-code"]);
+  assert.equal(scoped.code, 0, scoped.out);
+  // 但 scope 内缺了仍然红
+  const scopedRed = run(reportPath("missing.json", { images }), ["--scope", "base-runtime,runtime-dsh"]);
+  assert.equal(scopedRed.code, 1);
+  assert.match(scopedRed.out, /no measurement for runtime-dsh/);
 });
 
 check("enforced:false 的项超预算只记录不 gate", () => {

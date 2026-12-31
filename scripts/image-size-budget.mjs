@@ -47,7 +47,8 @@ function parseArgs(argv) {
     } else if (arg === "--paths") {
       const [name, ref] = splitPair(next(), arg);
       out.checks[name] = { ref, via: "docker" };
-    } else if (arg === "--json") out.json = true;
+    } else if (arg === "--scope") out.scope = String(next()).split(",").map((x) => x.trim()).filter(Boolean);
+    else if (arg === "--json") out.json = true;
     else if (arg === "--help" || arg === "-h") out.help = true;
     else throw new Error(`unknown argument: ${arg}`);
   }
@@ -139,11 +140,19 @@ function render(result) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log("usage: node scripts/image-size-budget.mjs [--budgets docker/image-budgets.json] [--report file.json] [--from-skopeo name=ref]... [--from-docker name=ref]... [--paths name=ref]... [--json]");
+    console.log("usage: node scripts/image-size-budget.mjs [--budgets docker/image-budgets.json] [--report file.json] [--from-skopeo name=ref]... [--from-docker name=ref]... [--paths name=ref]... [--scope name[,name]] [--json]");
     return 0;
   }
   if (!existsSync(args.budgets)) throw new Error(`budgets file missing: ${args.budgets}`);
   const budgets = JSON.parse(readFileSync(args.budgets, "utf8"));
+  // --scope：只评点名的镜像。矩阵 CI 里一个 job 只构得到自己那个 harness 的镜像，
+  // 用全量表去判会把「别的 harness 本 job 没测」误报成缺省；但 scope 内的缺省仍然红。
+  if (args.scope?.length) {
+    const keep = new Set(args.scope);
+    for (const field of ["budgets", "forbidPaths", "requirePaths"]) {
+      for (const k of Object.keys(budgets[field] ?? {})) if (!keep.has(k)) delete budgets[field][k];
+    }
+  }
 
   const measurements = {};
   let pathChecks = {};
