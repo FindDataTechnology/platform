@@ -602,6 +602,26 @@ live 取证（bundle `205e526cebbc21c4`，控制器重启后 leader `Bruces-Mac-
 
 边界：`205e526cebbc21c4` 是三台 Windows（win-admin 26972 / win-xinru2-acp 8164 / win-xinru3 10096）统一铺开的版本，与 `3cc159989e` 同源；测试 6 套 74/74 串行。
 
+## 第十七轮：账本连接自愈 + 节点退役（bundle `bd0c4319410a3c8f`）
+
+第十六轮取证完的第二天，win-admin 的 `work up` 进程活着却不心跳：日志里每 30 秒一条 `PG_CONNECTION pg connection is closed`，连续二十多分钟，节点登记被算成 `stale`，而调度器的托管视角只看到「任务 Running」，不会重启它。两条结论：**节点必须自己重连账本；登记表必须能退役死节点。**
+
+改动一（`packages/facet-kernel/src/pg-wire.js`）：`isClosed()` 暴露关闭态；「请求还没发出就已知连接关闭」标 `reason: "closed_before_send"`，这类请求可安全重放，其余（发出后失败/超时）不标，避免重放一条可能已提交的写。
+
+改动二（`packages/facet-kernel/src/pg-wire-worker.js`）：socket 级失败（ECONNRESET/EPIPE/ETIMEDOUT/… 与 "connection closed"）统一归一为 `PG_CONNECTION`；不再把 errno 原样透出（曾以未处理 `ECONNRESET` 逃逸）。
+
+改动三（`packages/facet-kernel/src/work-store.js`，postgres 后端）：连接与自愈归 store 所有——`bootClient` 负责连接 + `search_path` + 建表 + 放置闸触发器；`ensureOpen()` 在发现关闭/上次失败时重开并重放 `search_path`；`call()` 只对 `closed_before_send` 直接重放，其余连接类错误标记待重开、让下一调用自愈；新增 `store.connection()` 报 `{reconnects, lastReconnectAt, open}`。
+
+改动四（`packages/facet-kernel/src/work-store.js` 四后端 + `work.js` + `facet/cli/work-commands.mjs`）：登记表能退役——`deleteNode`（memory/sqlite/jsonl/postgres，jsonl 回放新增 `node.remove`）；`engine.retireNodes({nodeId|stale, dryRun})` 选定目标、**拒绝删除仍持有未过期 task/tick 租约的节点**（放置闸要读这一行）；CLI `facet work nodes --prune-stale | --retire <id> [--dry-run]`。
+
+**铺包缺口（本轮暴露的真问题）**：`facet.js` 只是入口，`dist/` 里还有 `pg-wire-worker.js`、`pg-sync-worker.js` 与 json/schema/guides，运行时用 `new URL("./pg-wire-worker.js", import.meta.url)` 解析。此前铺包只覆盖 `facet.js`，节点上的 worker 一直是 08:18 那版——于是 facet.js 里的重连逻辑在包内、实际跑的 worker 还是旧的，第一次杀连接实测仍报 `PG_ERROR pg connection is closed`。改为整目录铺：`tar -czf dist-<sha>.tgz dist` → scp → 远端 `tar -xzf … -C <pkg>` → 重启任务；脚本固化在 `scripts/windows-rollout-dist.ps1`（占位 `__SHA__/__PKG__/__TASK__`，且不能带 `param()`——远端是 `-EncodedCommand`，带 param 会静默无输出、什么都不做）。
+
+live 取证（`bd0c4319410a3c8f`，三台整包铺开后）：
+- 自愈：10:19 之后 `SELECT pg_terminate_backend` 杀掉 win-admin 的账本后端（pid 93700）→ 下一 tick 记 `PG_CONNECTION pg connection is closed`（唯一一次）→ **同进程 28304 在 10:20:16 带着新后端 pid 11835 恢复**，心跳推进到 10:20:45；期间没有重启任务、没有换进程。
+- 退役：`work nodes --prune-stale --dry-run` 列出 8 个 stale（`mac-content-2/-b/-c`、`mac-fleet-cli-smoke`、`mac-mainagent-smoke`、`mac-quota-live`、`win-chengsi`、`win-xinru2`），真跑后登记表 13 → **5 行全 online**（`mac-content`、`mac-steward-duty`、`win-admin`、`win-xinru2-acp`、`win-xinru3`），无租约冲突。
+
+测试：新增 `test/facet-work-node-retire.test.mjs`（stale 退役/在线保留/dryRun 不删/持租约拒删，memory+sqlite+jsonl）；`test/facet-work-store.test.mjs` 新增真实 PG「杀掉自己的后端 → 下一次调用自愈」用例（16/16）；连同既有六套串行 **105/105**（含 placement 两套）。
+
 ## 第十六轮：额度停摆按「节点停用」+ 未到期的 harness 等待不再重发卡
 
 动机：`win-xinru3` 的豆包账号额度耗尽到 `2027-01-06T15:43Z`，旧行为只把**这一轮**记成 `harness_blocked`：
