@@ -1985,6 +1985,7 @@ export function registerZhiyuRoutes(app, {
       kind: t.kind,
       allowlist: t.allowlist,
       revoked: Boolean(t.revokedAt),
+      expiresAt: t.expiresAt ?? null,
       createdAt: t.createdAt,
     })),
   });
@@ -2091,8 +2092,15 @@ export function registerZhiyuRoutes(app, {
     if (existing) store.widgetTokenRevoke(existing.id);
     const t = newWidgetToken();
     const sk = newSiteSecret();
-    store.widgetTokenCreate({ rowId: t.id, roomId: auth.room.id, secHash: t.secHash, fingerprint: t.fingerprint, allowlist: [], siteSecretHash: sk.secretHash, kind: "link" });
-    res.json({ url: `${siteBase()}/zhiyu/join/${t.token}`, token: t.token, fingerprint: t.fingerprint, replaced: Boolean(existing) });
+    // 1.3 期限语义：可选 expiresAt（毫秒时间戳或 ISO 文本；缺省 = 不过期）。
+    const rawExp = req.body?.expiresAt ?? req.body?.expires_at;
+    let expiresAt = null;
+    if (rawExp !== undefined && rawExp !== null && rawExp !== "") {
+      const n = typeof rawExp === "number" ? rawExp : /^\d+$/.test(String(rawExp).trim()) ? Number(rawExp) : Date.parse(String(rawExp));
+      expiresAt = Number.isFinite(n) ? n : null;
+    }
+    store.widgetTokenCreate({ rowId: t.id, roomId: auth.room.id, secHash: t.secHash, fingerprint: t.fingerprint, allowlist: [], siteSecretHash: sk.secretHash, kind: "link", expiresAt });
+    res.json({ url: `${siteBase()}/zhiyu/join/${t.token}`, token: t.token, fingerprint: t.fingerprint, replaced: Boolean(existing), expiresAt });
   });
 
   app.post("/api/zhiyu/rooms/:id/share-link/revoke", (req, res) => {

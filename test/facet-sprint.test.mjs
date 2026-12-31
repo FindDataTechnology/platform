@@ -140,6 +140,7 @@ test("classifySprintFailure categorizes retryable and terminal failures", () => 
   assert.deepEqual(classifySprintFailure("socket hang up ECONNRESET"), { kind: "transient", retryable: true });
   assert.deepEqual(classifySprintFailure("facet: ACP agent exited (code 3, signal null)"), { kind: "transient", retryable: true });
   assert.deepEqual(classifySprintFailure("facet: ACP session/prompt Local execution is unavailable. Please try again."), { kind: "transient", retryable: true });
+  assert.deepEqual(classifySprintFailure("facet: ACP session/prompt SSE open failed: HTTP 200"), { kind: "transient", retryable: true });
   assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "facet: ACP session/prompt Local execution is unavailable. Please try again." }), { kind: "transient", retryable: true }, "ACP local-execution blip previously stored as candidate is retried");
   assert.deepEqual(classifySprintFailure("agent gave up without a recognizable runtime problem"), { kind: "candidate", retryable: false });
   assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "ERR_MODULE_NOT_FOUND" }), { kind: "infra", retryable: true }, "stale candidate classification is upgraded when the error text is retryable");
