@@ -23,6 +23,7 @@ export type NavTarget =
   | "fleets"
   | "tide"
   | "infra"
+  | "expose"
   | "rbac"
   | "comm"
   | "mine"
@@ -89,6 +90,7 @@ export function consoleNav(signedIn: boolean): NavEntry[] {
     entry("fleets", "facetShell.entries.fleets", "#/fleets"),
     entry("tide", "facetShell.entries.tide", "#/tide"),
     entry("infra", "facetShell.entries.infra", "#/infra"),
+    entry("expose", "facetShell.entries.expose", "#/expose"),
     entry("rbac", "facetShell.entries.rbac", "#/rbac"),
     entry("comm", "facetShell.entries.comm", "#/comm"),
     entry("mine", "facetShell.entries.mine", "#/mine"),
@@ -116,6 +118,7 @@ const ACTIVE_BY_VIEW: Record<string, NavTarget> = {
   objects: "catalog",
   objectDetail: "catalog",
   studio: "studio",
+  expose: "expose",
   fleets: "fleets",
   tide: "tide",
   infra: "infra",

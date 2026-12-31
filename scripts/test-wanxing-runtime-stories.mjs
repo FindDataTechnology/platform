@@ -1588,6 +1588,7 @@ CHECKS["us-wxr-exec-plane-decouple.A6"] = () => {
     ["scripts/test-session-serving-bridge.mjs", "会话面 bridge"],
     ["scripts/test-session-runner.mjs", "沙箱内 runner/执行体"],
     ["scripts/test-session-plane.mjs", "会话面内核"],
+    ["scripts/test-egress-sidecar.mjs", "模型出口网关"],
   ]) {
     try {
       const out = execFileSync(process.execPath, [script], { cwd: ROOT, encoding: "utf8", timeout: 180_000, stdio: ["ignore", "pipe", "pipe"] });
@@ -1603,6 +1604,10 @@ CHECKS["us-wxr-exec-plane-decouple.A6"] = () => {
   const bridge = read("agent-runner/session-plane/serving-bridge.js");
   for (const needle of ["healthy(", "NO_HARNESS", "PLANE_CODES", "serialize(", "releaseAll"]) {
     if (!bridge.includes(needle)) fail(`会话面 bridge 缺 ${needle}`);
+  }
+  const egress = read("agent-runner/session-plane/egress-sidecar.js");
+  for (const needle of ["ROUTE_NOT_FOUND", "BODY_TOO_LARGE", "UPSTREAM_TIMEOUT", "CREDENTIAL_HEADERS"]) {
+    if (!egress.includes(needle)) fail(`模型出口网关缺 ${needle}`);
   }
   const mgr = read("agent-runner/manager.js");
   for (const needle of ["#sessionPlaneUnit", "#sessionPlaneApplies", "session-sandbox"]) {

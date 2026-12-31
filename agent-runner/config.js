@@ -469,6 +469,20 @@ export function loadConfig(env = process.env) {
         }
       })(),
       runnerConfigMap: String(env.AGENT_RUNNER_SESSION_PLANE_RUNNER_CM ?? "").trim() || null,
+      // 执行体补充环境（JSON 对象，如 {"ANTHROPIC_BASE_URL":"http://127.0.0.1:8899/llm"}）。
+      // 里面**只能有占位 key**（"sk-placeholder-sandbox"），真凭证走下面的注入出口。
+      turnEnv: (() => {
+        const raw = String(env.AGENT_RUNNER_SESSION_PLANE_TURN_ENV ?? "").trim();
+        if (!raw) return null;
+        try {
+          const doc = JSON.parse(raw);
+          if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null;
+          const out = Object.fromEntries(Object.entries(doc).map(([k, v]) => [k, String(v)]));
+          return Object.keys(out).length ? out : null;
+        } catch {
+          return null;
+        }
+      })(),
       // warm 池目标（每个 harness 的预建数）：`claude-code=2,dsh=1`，空 = 不预建。
       warm: Object.fromEntries(
         String(env.AGENT_RUNNER_SESSION_PLANE_WARM ?? "")

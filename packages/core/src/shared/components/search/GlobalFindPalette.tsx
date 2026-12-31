@@ -11,14 +11,11 @@
 // 不新增后端面；任一路失败只是少一组结果，不影响其它组。
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { catalogAbilities } from "../../lib/domainsRender";
-import { loadDomainCatalog } from "../../lib/domains-catalog-cache";
+import { subscribeFindIndex } from "../../lib/find-source";
 import {
-  buildFindIndex,
   flattenFindGroups,
   searchFindIndex,
   type FindDoc,
-  type FindInput,
   type FindKind,
 } from "../../lib/global-find";
 import { SurfaceState } from "../states/SurfaceState";
@@ -57,67 +54,27 @@ export function GlobalFindPalette({ open, onClose, onOpen, surface, nav = [] }: 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
-  // 只在第一次打开时取数；三类来源并行、**谁先回来先用谁**。
-  //
-  // 为什么不是等齐再渲染：线上 /domains.json 538KB（约 5-6s）、/api/packs 也要几秒，
-  // 等三个都回来，面板会白屏十秒——用户以为检索坏了。现在每回来一路就重建一次
-  // 索引，能力/领域先可搜，包和看板随后并进来；三路全挂才算失败。
+  // 数据走 lib/find-source：三路并流、谁先回来先用谁，会话内缓存；
+  // 再一次打开直接命中缓存（首帧就有结果），不再重拉 /api/packs 与 /api/dashboards。
+  // 注意依赖里**不能**放 docs：并流会多次回调，一放 docs 就会在第一次
+  // 回调后重跑 effect、把订阅取消掉，后到的能力/包/看板全被丢掉（只剩 nav）。
   useEffect(() => {
-    if (!open || docs || failed) return;
-    let alive = true;
-    let arrived = 0;
-    let failedParts = 0;
-    const parts: Pick<FindInput, "abilities" | "domains" | "packs" | "boards"> = {
-      abilities: [],
-      domains: [],
-      packs: [],
-      boards: [],
-    };
-    const commit = () => {
-      if (!alive || arrived === 0) return;
-      setDocs(buildFindIndex({ surface, locale, nav, ...parts }));
-    };
-    const fail = () => {
-      failedParts += 1;
-      if (alive && arrived === 0 && failedParts >= 3) setFailed(true);
-    };
-
-    loadDomainCatalog()
-      .then((catalog) => {
-        if (!alive || !catalog) return fail();
-        parts.abilities = catalogAbilities(catalog.domains);
-        parts.domains = catalog.domains ?? [];
-        arrived += 1;
-        commit();
-      })
-      .catch(fail);
-
-    fetch(`/api/packs?pageSize=200&locale=${encodeURIComponent(locale)}`, { credentials: "same-origin" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((raw) => {
-        if (!alive) return;
-        parts.packs = Array.isArray(raw?.packs) ? raw.packs : [];
-        arrived += 1;
-        commit();
-      })
-      .catch(fail);
-
-    fetch("/api/dashboards", { credentials: "same-origin" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((raw) => {
-        if (!alive) return;
-        parts.boards = Array.isArray(raw?.dashboards) ? raw.dashboards : [];
-        arrived += 1;
-        commit();
-      })
-      .catch(fail);
-
-    return () => {
-      alive = false;
-    };
+    if (!open || failed) return;
+    return subscribeFindIndex({
+      surface,
+      locale,
+      nav,
+      onUpdate: (next, info) => {
+        if (info.failedAll) {
+          setFailed(true);
+          return;
+        }
+        setDocs(next);
+      },
+    });
     // nav/locale 变化不重取：索引里的标签是一次解析好的。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, docs, failed, surface]);
+  }, [open, failed, surface]);
 
   useEffect(() => {
     if (!open) return;

@@ -171,9 +171,12 @@ check("沙箱 spec：warm 池沙箱出生不带会话身份（env 为空、无 s
 check("NetworkPolicy：入站只放 gateway、出站只放 DNS + egress-proxy（默认拒绝）", () => {
   const np = buildNetworkPolicy({});
   assert.deepEqual(np.spec.policyTypes, ["Ingress", "Egress"]);
-  assert.equal(np.spec.egress.length, 2);
+  assert.equal(np.spec.egress.length, 3);
   const ports = np.spec.egress.flatMap((r) => r.ports.map((p) => p.port));
-  assert.deepEqual(ports.sort(), [53, 53, 3128].sort());
+  assert.deepEqual(ports.sort(), [53, 53, 3128, 8899].sort());
+  // 第三条只到平台侧模型出口网关（凭证注入在那里），不是任意出网。
+  const gw = np.spec.egress.find((r) => r.ports.some((p) => p.port === 8899));
+  assert.deepEqual(gw.to[0].podSelector.matchLabels, { app: "model-egress" });
   assert.equal(np.spec.ingress[0].ports[0].port, 8891);
 });
 
