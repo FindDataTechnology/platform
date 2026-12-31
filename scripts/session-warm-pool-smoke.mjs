@@ -2,7 +2,7 @@
 // 命中同一个 Pod 不再冷启；没绑上的 warm 沙箱必须被删掉并回落冷建。
 //
 // 用法（需要能 kubectl --context cheap 的机器）：
-//   FACET_SMOKE_NODE_IMAGE=100.64.0.17:5000/library/node@sha256:... node scripts/session-warm-pool-smoke.mjs
+//   FACET_SMOKE_NODE_IMAGE=<registry>/library/node@sha256:... node scripts/session-warm-pool-smoke.mjs
 //
 // 沙箱的 NetworkPolicy 只放 facet.io/role=gateway 的 Pod 进 8891，所以 HTTP 探针不直连 Pod IP：
 // 起一个带 gateway 标签的临时 Pod，kubectl exec 进它里面发请求（顺带验了这条网络策略的两面）。
