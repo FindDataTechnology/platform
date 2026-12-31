@@ -24,8 +24,36 @@
 - [x] 3.3 `evidence.md`：A1 写入生产 pod 内真实 `claude-code-acp` 的同 pid 两会话实测（含 harness 自己 transcript 里记录的 cwd）；A2 写入闸门回归 + 生产单镜像 1,160MB 被判红的实测。
 - [x] 3.4 `scripts/probe-acp-session-ability-live.mjs`（新）：真实 harness 探针，共用 runner 的 `AGENT_RUNNER_ACP_ENV` 凭据通道，上游 429/502 退避重试三次后仍失败则原样写进证据（不许伪造成「模型看到了技能」）。
 
+## 4. P2 会话沙箱内核（一会话一沙箱，机制已落地、集群底座未装）
+
+- [x] 4.1 `agent-runner/session-plane/lease.js`（新）：租约状态机（`created/claimed/running/parked/released/failed`）+ `assertTransition`（未知状态与非法迁移都抛 `LeaseError`）+ `applyEvent`（claim/start/park/resume/release/fail）+ `reschedule()`（崩溃重调度保留 sessionId、换新 slot、attempts+1）。硬约束：同一会话不得并行占两个 slot（`ALREADY_ACTIVE`），终态不可复活。
+- [x] 4.2 `agent-runner/session-plane/pool.js`（新）：按 harness 分池的 warm slot 集合。`claim` 一个 slot 只服务一个会话、重复认领返回 `session-already-claimed`；池空则冷建并记 `coldStarts`；`release` 未超 target 回 warm、超 target 丢弃；`plan({p95Concurrency,guard,floor,max})` 按实测并发夹取（p95=0 只留 floor，不凭 guard 虚增）；`admitByCapacity` 到密度上限即拒绝。
+- [x] 4.3 `agent-runner/session-plane/sandbox-spec.js`（新）：`buildSandboxPodSpec`（RuntimeClass、digest 钉住、资源档 small/standard/heavy、按需 sidecar、workspace/tmp 卷、无 SA token、无 host 端口）+ `assertSandboxSpec`（14 类违反项）+ `buildNetworkPolicy`（出口默认拒绝，只放 DNS 与 egress-proxy:3128）。
+- [x] 4.4 `agent-runner/session-plane/session-log.js`（新）：append-only 会话日志 + sha256 哈希链（seq 单调、`verify` 定位篡改点）+ `replay`（wake 重放出 turns/toolCalls/messages）。
+- [x] 4.5 `agent-runner/session-plane/quota.js`（新）：`decideAdmission`（并发 / CPU·秒 / 磁盘超限各自可解释拒绝，不排队）+ `shouldReclaimImage`（有 Pending 跳过、`LEASE_MIN_AGE` ≥ 最坏拉取×1.5）。
+- [x] 4.6 `scripts/test-session-plane.mjs`（新）：17 条回归，17/17 绿（含 10 用户 × 5 harness 端到端算例）。
+- [x] 4.7 `agent-runner/session-plane/k8s/`（新）：`runtimeclass-gvisor.yaml`、`networkpolicy-session-sandbox.yaml`、`README.md`（runsc 节点安装 + 4 条验收 + 当前状态）。
+- [ ] 4.8 集群侧装 runsc 并 apply 底座：`kubectl --context cheap get runtimeclass` 目前只有 k3s 自带的 `crun/lunatic/nvidia/slight/spin/wasmedge/wasmer/wasmtime`，**无 gvisor**；节点侧 containerd/k3s 配置与重启属节点级操作，本卡未做，故不勾。
+- [ ] 4.9 egress-proxy 部署 + NetworkPolicy 真拦实测（沙箱直连必须超时、走代理必须成功）：未做。
+
+## 5. P3 认领 API 接进 manager（替掉 8891+ 端口段）
+
+- [ ] 5.1 把 lease/pool 接进 `agent-runner/manager.js`：一会话一沙箱 Pod、认领 warm slot、空闲 park、崩溃换 slot。当前 manager 仍是「一个 runner pod 内多会话 + 端口段」的老形态，本卡未做（依赖 4.8 的底座）。
+- [ ] 5.2 会话对外入口改为「按 sessionId 路由」而不再按端口号分配：未做。
+
+## 6. P4 状态外置与 wake
+
+- [ ] 6.1 会话事件日志落 PG append-only 表（`session-log.js` 的哈希链直接映射），ACP 侧 `wake(sessionId)` 重放恢复：内核已就绪，接线未做。
+- [ ] 6.2 产物入对象存储、workspace 卷 COW 与 turn 边界 suspend：未做。
+
+## 7. P5 护栏接线
+
+- [x] 7.1 `shouldReclaimImage` 内核（pending 感知 + 租约最小年龄不等式）已落地并有回归。
+- [ ] 7.2 现有 `image-gc` 脚本改调 7.1（现在仍是无 Pending 感知的老逻辑）：未做。
+
 ## 收口
 
 - [x] `node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A1` 与 `--scenario A2` 均 pass（2026-12-31 复跑：A1 pass（含 2.5 的 6/6 技能缓存回归）、A2 pass）
 - [x] `node scripts/check-story-acceptance-decl.mjs execution-plane-decoupling` 通过（2 scenario valid）
 - [x] `openspec validate execution-plane-decoupling --strict` 通过（valid；blueprint 30 stories v9 strict OK）
+- [x] `node scripts/test-session-plane.mjs` 17/17 通过；`--scenario A3` pass（2026-12-31）

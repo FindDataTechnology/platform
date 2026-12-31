@@ -282,3 +282,17 @@ P1 新增的 `sessions/<sid>` 与 2.5 的 `exports/` 因此会被统计成孤儿
 - opencode prune 后实测（run 52871962700，`--from-docker` 口径 = `docker save|gzip -9` 上界）：`runtime-acp-opencode 313.7MB (313,719,293 B) ≤ 350MB OK`，require `/opt/harness/node_modules/opencode-linux-x64` 通过，三个被剪变体 forbid 通过。
 - 4 harness 同批实测（run 52871962700 / 52870907963）：base 117.2MB OK｜claude-code 203.2MB OK｜gemini 170.5MB OK｜qwen 347.1MB OK（预算 420）｜opencode 313.7MB OK（预算 350）。对比旧单体 1,160MB 压缩 / pod rootfs≈4.0GiB。
 - 状态说明（不粉饰）：`--scope` + `@oven` 两处修正已推 gitee/main（`1524571095`），新快照已发布，对应 run `52873317124` 截稿时仍在 GitHub 队列里（前面排着两个其他车道的快照 run），**尚未拿到该 run 的最终全绿结论**；qwen 的 forbid 误报在此前 run 已定位到具体包并改掉，待该 run 的 4 个 harness job 结果回填。
+
+### A3 — 会话沙箱内核（2026-12-31）
+
+**做了什么**：把设计 v2 里「会话是调度单元 / 手可丢弃 / 状态外置 / 隔离下沉 / 凭证不进沙箱 / 冷启动靠 warm pool / 配额显式拒绝」七条不变式，落成 `agent-runner/session-plane/` 五个纯函数模块 + 17 条回归 + 两份可 apply 的底座清单：
+
+- `lease.js`：一会话一租约；`ALREADY_ACTIVE` 拦住同会话并行占两个 slot；`reschedule()` 崩溃换 slot 但不换 sessionId（attempts+1）。
+- `pool.js`：按 harness 分池；一 slot 只服务一会话；池空冷建并记 `coldStarts`；`plan()` 用实测 p95 并发夹取（p95=0 只留 floor，不凭 guard 虚增）；容量到顶即拒绝。
+- `sandbox-spec.js`：显式 RuntimeClass、镜像 digest 钉住、禁 hostPort/hostNetwork/hostPID、禁 SA token、只读根、drop ALL、env 无凭证；`assertSandboxSpec` 五类越界实测都能抓；`buildNetworkPolicy` 出口默认拒绝只放 DNS+3128。
+- `session-log.js`：append-only + sha256 哈希链，`verify` 在 payload 被改的当条就报 `content-tampered`（brokenAt=3），`replay` 重放出 `["read","edit","bash"]`。
+- `quota.js`：`concurrent-limit / cpu-seconds-exhausted / disk-limit` 各自可解释；回收护栏「有 Pending 就跳过」「`LEASE_MIN_AGE` ≥ 最坏拉取×1.5，否则给出 minRequiredSec」。
+
+**真跑**：`node scripts/test-session-plane.mjs` → `17/17 checks passed`（含 10 用户 × 5 harness 端到端算例：10 个 slot 互不共享、warm 6 / cold 4）。`node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A3` pass。
+
+**没做到的（如实记录，因此 4.8/4.9 保持未勾）**：`kubectl --context cheap get runtimeclass` 目前只有 k3s 自带的 `crun / lunatic / nvidia / nvidia-experimental / slight / spin / wasmedge / wasmer / wasmtime` —— **集群里没有 gvisor**。runsc 需在每台节点装二进制并改 containerd/k3s 的 runtime handler 后重启，属节点级操作，本轮未执行；egress-proxy 也未部署。所以「runsc 真生效」「NetworkPolicy 真拦」两条尚未验证，只有内核与清单在册。`manager.js` 仍是「一个 runner pod 内多会话 + 8891+ 端口段」的老形态（5.1 未做），会话状态也仍在 pod 内（6.1 未做）。
