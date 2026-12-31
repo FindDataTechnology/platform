@@ -554,6 +554,30 @@
         "status": "计划中",
         "reason": "工作台对象聚焦检查器（workbench five-zone shell，4abdca8dcb）；移动端尚未排期，先按计划中登记"
       }
+    },
+    {
+      "web": "/dashboards",
+      "capability": "领域工作台看板列表",
+      "miniapp": {
+        "status": "计划中",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记"
+      },
+      "app": {
+        "status": "计划中",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记"
+      }
+    },
+    {
+      "web": "/dashboards/:key",
+      "capability": "领域工作台看板详情",
+      "miniapp": {
+        "status": "计划中",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记；详情页沿用只读口径"
+      },
+      "app": {
+        "status": "计划中",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记；详情页沿用只读口径"
+      }
     }
   ]
 }
