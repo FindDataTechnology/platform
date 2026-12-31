@@ -1,0 +1,148 @@
+TAP version 13
+# [db] 测试夹具模式：未设置 PG URL（PLATFORM_PG_URI / PLATFORM_PG_URL / PG_URL / DAAS_DATABASE_URL / PG_DATABASE_URL / FD_OPEN_DATA_MCP_DATABASE_URL 均缺失）；仅测试允许 SQLite
+# [db] applied migration v1
+# [db] applied migration v2
+# [db] applied migration v3
+# [db] applied migration v4
+# [db] applied migration v5
+# [db] applied migration v6
+# [db] applied migration v7
+# [db] applied migration v8
+# [db] applied migration v9
+# [db] applied migration v10
+# [db] applied migration v11
+# [db] applied migration v12
+# [db] applied migration v13
+# [db] applied migration v14
+# [db] applied migration v15
+# [db] applied migration v16
+# [db] applied migration v17
+# [db] applied migration v18
+# [db] applied migration v19
+# [db] applied migration v20
+# [db] applied migration v21
+# [db] applied migration v22
+# [db] applied migration v23
+# [db] applied migration v24
+# [db] applied migration v25
+# [db] applied migration v26
+# [db] applied migration v27
+# [db] applied migration v28
+# [db] applied migration v29
+# [db] applied migration v30
+# [db] applied migration v31
+# [db] applied migration v32
+# [db] applied migration v33
+# [db] applied migration v34
+# [db] applied migration v35
+# [db] applied migration v100
+# [db] applied migration v101
+# [db] applied migration v102
+# [db] applied migration v103
+# [db] applied migration v104
+# [db] applied migration v105
+# [db] applied migration v106
+# [db] applied migration v107
+# [db] applied migration v109
+# [db] applied migration v108
+# [db] applied migration v110
+# [db] applied migration v111
+# [db] applied migration v112
+# [db] applied migration v113
+# [db] applied migration v114
+# [db] applied migration v115
+# [db] applied migration v116
+# [db] applied migration v117
+# [db] applied migration v118
+# [db] applied migration v119
+# [db] applied migration v120
+# [db] applied migration v121
+# [db] applied migration v122
+# [db] applied migration v123
+# [db] applied migration v124
+# [db] applied migration v125
+# [db] v126: auto_vacuum=INCREMENTAL — pruned pages reclaim to the filesystem
+# [db] applied migration v126
+# [db] applied migration v127
+# [db] applied migration v128
+# [db] applied migration v129
+# [db] applied migration v130
+# [db] applied migration v131
+# [db] applied migration v132
+# [db] applied migration v133
+# [db] applied migration v134
+# [db] applied migration v135
+# [db] applied migration v136
+# [db] applied migration v137
+# [db] applied migration v138
+# [db] applied migration v139
+# [db] applied migration v140
+# [db] applied migration v141
+# [db] applied migration v142
+# [db] applied migration v143
+# [db] applied migration v144
+# [db] applied migration v145
+# [db] applied migration v146
+# [db] applied migration v147
+# [db] applied migration v148
+# [db] applied migration v149
+# [db] applied migration v150
+# [db] applied migration v151
+# [db] applied migration v152
+# [db] applied migration v153
+# [db] applied migration v154
+# [db] applied migration v155
+# [db] applied migration v156
+# [db] applied migration v157
+# [db] applied migration v158
+# [db] applied migration v159
+# [db] applied migration v160
+# [db] applied migration v161
+# [db] applied migration v162
+# [db] applied migration v163
+# [db] opened /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/share-receipt-jsCVAu/app.db (schema v163)
+# Subtest: A2 负例：从未打开的包读状态返回 sent，响应体绝不出现 viewed / 已读
+ok 1 - A2 负例：从未打开的包读状态返回 sent，响应体绝不出现 viewed / 已读
+  ---
+  duration_ms: 46.900458
+  type: 'test'
+  ...
+# Subtest: A2 状态机：送达只记 sent 回执并保持 sent，首次打开才转 viewed
+ok 2 - A2 状态机：送达只记 sent 回执并保持 sent，首次打开才转 viewed
+  ---
+  duration_ms: 11.607458
+  type: 'test'
+  ...
+# Subtest: A1 首次打开产生带时间与接收者标识的 viewed 回执，发送方读状态可见
+ok 3 - A1 首次打开产生带时间与接收者标识的 viewed 回执，发送方读状态可见
+  ---
+  duration_ms: 6.655208
+  type: 'test'
+  ...
+# Subtest: A3 重复打开：first_viewed_at 保持不变，但每次打开都产生一条查看事件
+ok 4 - A3 重复打开：first_viewed_at 保持不变，但每次打开都产生一条查看事件
+  ---
+  duration_ms: 11.590417
+  type: 'test'
+  ...
+# Subtest: A3 对照：不同接收者打开也只保留最初 first_viewed_at，且首看人不变
+ok 5 - A3 对照：不同接收者打开也只保留最初 first_viewed_at，且首看人不变
+  ---
+  duration_ms: 5.35875
+  type: 'test'
+  ...
+# Subtest: 错误面：未知包 404；打开缺接收者 400 且不产生回执；状态不变
+ok 6 - 错误面：未知包 404；打开缺接收者 400 且不产生回执；状态不变
+  ---
+  duration_ms: 3.3325
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 442.704375
