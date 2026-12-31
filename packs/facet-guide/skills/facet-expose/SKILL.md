@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.8.0"
+  version: "1.8.1"
 ---
 
 # 跨机对外入口（facet-expose）

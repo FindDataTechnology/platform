@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.8.0"
+  version: "1.8.1"
 ---
 
 # 跑一轮本地会话（facet-chat）
@@ -33,16 +33,20 @@ facet chat --pack <packRef> --agent <id> --prompt "..."    # 带 pack 的 person
 - `--resume <sid|last>` 续接同 cwd 的 ACP 会话。
 - `--work <dir>` 改会话目录（默认 `~/.facet/chat/workspace`）。
 
-## `--harness` 收的是运行线，不是 agent 名
+## `--harness` 收运行线或已装的 catalog harness
 
-取值域只有两个（`facet chat --help` 原样如此）：
+取值域（`facet chat --help` 原样如此）：`dsh|acp|<catalog-id>`。
 
 - `dsh` —— 内建 harness，零外部二进制，默认。
-- `acp` —— 外部 ACP stdio agent。
+- `acp` —— 外部 ACP stdio agent（不指名具体 agent 时由本地 ACP 目录解析，没有对应配置时回落到 claude 的 ACP 入口）。
+- `<catalog-id>` —— catalog 里已装 ACP 入口的 harness 名（`claude` / `doubao` / `qwen` / `codex` / `gemini-cli` …，以 `facet harness list` 与本机探测为准）。指名即走它的 ACP 入口；未安装的未知名字或非 ACP harness 实测 exit 1，并给出安装指引，不会假装起会话。
 
-写 agent 名不在契约上：`facet chat --harness bogus` 实测 exit 1，输出「No session started — add --harness dsh for the built-in harness, --harness acp for ACP」。**不要把 `--harness doubao` 这类写法留在示例里。**
+```bash
+facet chat --harness acp --prompt "..."                 # 不指名 agent，走 ACP 默认入口
+facet chat --harness doubao --prompt "Reply: OK"         # 指名已装 ACP harness（先 1 行探活）
+```
 
-要用豆包/claude/qwen 具体某个 agent，走 harness 配置层，然后**省略 `--harness`**：
+要长期固定某个 agent，优先走 harness 配置层，然后**省略 `--harness`**（显式 `--harness` 每次覆盖配置层）：
 
 ```bash
 facet harness set-default doubao     # 全局默认改成豆包
@@ -52,16 +56,16 @@ facet harness unset --default        # 还原成内建 dsh
 ```
 
 - 解析序：显式 `--harness` > agent 级 > pack 级 > 全局默认 > 内建 dsh。
-- `--harness acp` 的含义是「走 ACP 线、别用内建 dsh」；具体 ACP 二进制由 facet 的本地 ACP 目录解析，没有对应配置时回落到 claude 的 ACP 入口。
+- `--harness acp` 与 `--harness <catalog-id>` 都走外部 ACP 线；前者是「别用内建 dsh」的通用选择，后者直接指名具体 harness。
 
-## 易混点：两个 `--harness` 不是一回事
+## 易混点：两个 `--harness` 的域不同
 
 | 命令 | `--harness` 收什么 | 含义 |
 |---|---|---|
-| `facet chat --harness dsh\|acp` | 运行线（两值） | 内建 dsh / 外部 ACP |
-| `tide dispatch --harness doubao\|claude` | **agent 名** | 派出去的 worker 用哪个 ACP agent |
+| `facet chat --harness dsh\|acp\|<catalog-id>` | 内建 / 通用 ACP 线 / 具体 catalog harness | 本机起会话用的执行 harness |
+| `tide dispatch --harness doubao\|claude` | **tide 通道名（agent 名）** | 派出去的 worker 用哪个 harness |
 
-本机跑一轮写运行线；派 tide 波次写 agent 名。同名不同义，照抄会错。
+本机跑一轮按 facet catalog 名（`doubao`/`claude`/`qwen`…）；派 tide 波次按 tide 通道名（`doubao` 会归一成 `doubao-cdp`，`claude` 归一成 `claude-acp`，映射回 facet 仍是 `doubao`/`claude`）。同名不同归属，照抄前先确认命令。
 
 ## Tide 流程模板（facet tide 同源入口）
 
@@ -80,7 +84,7 @@ facet 只负责把命令转到同一入口，不在 facet 通用技能里重定�
 ## 前置
 
 - 模型凭证：`facet provider --base-url <url> --api-key <key>`（BYOK），或 `facet key provision`（平台词元键）。
-- 外部 ACP agent：先 `facet harness set-default <name>`（或不带 `--harness` 让解析生效）；`--harness acp` 要求本机能找到对应的 ACP 入口。
+- 外部 ACP agent：`--harness <catalog-id>` 要求该 harness 的 ACP 入口已装；也可先 `facet harness set-default <name>` 再省略 `--harness`（走解析层）。`--harness acp` 要求本机能找到对应的 ACP 入口。
 
 ## 纪律
 
@@ -95,7 +99,7 @@ facet 只负责把命令转到同一入口，不在 facet 通用技能里重定�
 ## Handle states
 
 - **If doctor 报键没铸**：先走 facet-connect 铸 wgk-，或 `facet provider` / `facet key provision` 备好模型凭证，再回来跑 chat。
-- **If `--harness acp` 起不来**（exit 1 / No session started）：`facet harness list` 核对是否已设默认 agent，或改用内建 dsh 先跑通。
+- **If `--harness acp` / `<catalog-id>` 起不来**（exit 1 / No session started）：`facet doctor` 与 `facet harness list` 核对是否装了对应 ACP harness、是否设了默认 agent，或改用内建 dsh 先跑通。
 - **If doctor 全 ✓**：直接 `facet chat --prompt "..."` 开跑。
 
 ## Output

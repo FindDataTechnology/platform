@@ -171,9 +171,11 @@ const GLOBAL_NOTES = `
   --prompt 单轮；缺省在 TTY 上进 REPL（/exit 结束）。--harness 默认 dsh（内建，
   随包就绪，零外部二进制）；--harness acp 驱动本机的外部 ACP stdio agent
   （claude-code-acp / claude-agent-acp；FACET_ACP_BIN 可指定，凭证用它自己的
-  Claude env）。其余外部 harness（claude-code / cursor …）本版不驱动，给出安装
-  指引而不是静默失败。dsh 内建路由走 DeepSeek 的 Anthropic-Messages
-  兼容线：base url 需提供 /v1/messages，key 以 x-api-key 发送。
+  Claude env）。--harness <catalog-id> 直接指名 catalog 里已装 ACP 入口的
+  harness（claude / doubao / qwen / codex / gemini-cli …）；未安装或不支持
+  ACP 的名字给出安装指引并以 exit 1 结束，不静默失败。dsh 内建路由走
+  DeepSeek 的 Anthropic-Messages 兼容线：base url 需提供 /v1/messages，
+  key 以 x-api-key 发送。
   前置：node 版本需满足随包 dsh 的 engines（当前 >=24.9）。
 
   prefs 子命令（万星调用者偏好，调用键即凭证）：
@@ -438,10 +440,11 @@ export const COMMANDS = [
   {
     name: "connect",
     summary: "铸取并验活 wgk- 调用键，存本地 0600",
-    usage: "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]\n                          [--platform on|off|status]",
+    usage: "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]\n                          [--platform on|off|status] [--target <harness>] [--project <dir>]\n                          [--no-guides] [--no-core]",
     usageLines: [
       "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]",
       "  facet connect --platform on|off|status",
+      "  facet connect [--target <harness>] [--project <dir>] [--no-guides] [--no-core]",
     ],
     flags: [
       { flag: "--key wgk-…", desc: "免交互粘贴" },
@@ -450,6 +453,10 @@ export const COMMANDS = [
       { flag: "--clear", desc: "清除本地键" },
       { flag: "--no-open", desc: "不自动打开铸造页" },
       { flag: "--platform on|off|status", desc: "平台默认连接（永忆+知库）：启用 / 取消 / 查看" },
+      { flag: "--target <harness>", desc: "指南与 facet-core 落进哪个 harness（缺省自动发现）" },
+      { flag: "--project <dir>", desc: "项目级安装第一方指南" },
+      { flag: "--no-guides", desc: "只铸键：不装 facet-guide / tide-guide 指南" },
+      { flag: "--no-core", desc: "装指南但不写本地 facet-core MCP 条目" },
     ],
     subcommands: [
     ],
@@ -608,7 +615,7 @@ export const COMMANDS = [
   {
     name: "harness",
     summary: "分层选 harness + ACP 偏好（模型 / 优先级 / 并发 / 子智能体）",
-    usage: "  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [...] | list [--json]\n  facet harness model <name> <model> | priority a,b,c | limits --total N --per k=v,... | subagents max|prefer|off\n                          # 序：--harness > agent > pack > default > priority > dsh",
+    usage: "  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [...] | list [--json]\n  facet harness model <name> <model> | priority a,b,c | limits --total N --per k=v,... | subagents max|prefer|off\n  facet harness matrix [--target <t>] [--json]\n                          # 序：--harness > agent > pack > default > priority > dsh",
     usageLines: [
       "  facet harness set-default <name>",
       "  facet harness set --pack <id> [--agent <id>] <name>",
@@ -618,6 +625,7 @@ export const COMMANDS = [
       "  facet harness priority a,b,c",
       "  facet harness limits [--total N] [--per name=N,...]",
       "  facet harness subagents max|prefer|off",
+      "  facet harness matrix [--target <t>] [--json]",
     ],
     flags: [
       { flag: "--pack <id>", desc: "pack 级选择" },
@@ -625,6 +633,8 @@ export const COMMANDS = [
       { flag: "--default", desc: "unset 时清全局默认" },
       { flag: "--total <n>", desc: "limits：全部 harness 合计并发上限" },
       { flag: "--per <k=v,...>", desc: "limits：每 harness 并发上限（如 doubao=7,claude=5）" },
+      { flag: "--target <t>", desc: "matrix：只看该安装目标的全字段" },
+      { flag: "--json", desc: "matrix / list：结构化输出" },
     ],
     subcommands: [
       { name: "set-default", desc: "设全局默认 harness" },
@@ -635,6 +645,7 @@ export const COMMANDS = [
       { name: "priority", desc: "无显式选择时的优先顺序，取首个本机可用的" },
       { name: "limits", desc: "并发上限：总数 + 每 harness" },
       { name: "subagents", desc: "派发任务里的子智能体偏好：max|prefer|off" },
+      { name: "matrix", desc: "13 个安装目标的兼容矩阵（配置文件 / 模型键 / MCP / 坑 / 自检）" },
     ],
     exitCodes: {"0":"成功","1":"失败（未知 harness 名 / 缺参数）","2":"用法错误（未知参数）"},
     examples: [
@@ -9934,6 +9945,20 @@ async function harnessRun(opts) {
   // positionals: name for set/set-default
   const positional = opts.packRef ? [opts.packRef] : [];
 
+  if (sub === "matrix") {
+    const { matrixRows, renderMatrixText } = await import("../../lib/harness-compat.mjs");
+    // parseArgs defaults `target` to claude-code for install/doctor; matrix with
+    // no explicit --target means the full 13-target table, never one row.
+    const target = opts.targetExplicit ? opts.target : null;
+    if (opts.json) {
+      const rows = matrixRows({ target });
+      console.log(JSON.stringify({ ok: true, count: rows.length, rows }, null, 2));
+      return;
+    }
+    console.log(renderMatrixText({ target }));
+    return;
+  }
+
   if (sub === "list") {
     const eff = resolveHarness({ config: cfg });
     if (opts.json) {
@@ -10055,7 +10080,7 @@ async function harnessRun(opts) {
     if (pack != null) { delete cfg.packs[pack]; saveHarnessConfig(cfg); console.log(tmsgT("已清除 harness pack {0}", [pack])); return; }
     throw new Error(tmsg("unset 需要 --default、--pack <id> 或 --pack <id> --agent <id>"));
   }
-  throw new Error(tmsgT("未知 harness 子命令「{0}」——用 set-default|set|unset|list|model|priority|limits|explain", [sub]));
+  throw new Error(tmsgT("未知 harness 子命令「{0}」——用 set-default|set|unset|list|model|priority|limits|subagents|matrix", [sub]));
 }
 
 // ── facet board (openspec: facet-local-board 2.x) ───────────────────────────

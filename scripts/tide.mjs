@@ -25,7 +25,7 @@
 //                                    [--harness doubao|claude] [--model <m>]
 //                                    [--pack <ref> [--agent <id>]]
 //                                    (delegates to tide-run-backlog on the SAME db)
-//   tide ask <taskId> "text" [--harness dsh|acp] [--model <m>] [--cwd <dir>]
+//   tide ask <taskId> "text" [--harness <name>] [--model <m>] [--cwd <dir>]
 //                                                #  (facet chat --resume <its sessionId>)
 //                                                #  --cwd 只在任务无 runCwd 记录时需要
 //   tide role list|open <role>|chat <role> "…"   # 与岗位对话（带 persona 的会话；见 tide-role.mjs）

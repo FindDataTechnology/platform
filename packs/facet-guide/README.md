@@ -55,6 +55,7 @@ packs/facet-guide/skills/*/SKILL.md        源（唯一正本，本文件所在�
 ```
 
 - **上线**：发一版 `@finddatatechnology/facet`，`dist/guides` 随包带走；发版后 `facet connect`（或重装）即把新内容落到副本。
+- **已装副本刷新（含所有 harness）**：升级 CLI 或发版后跑 `facet skills sync`（`--target <harness>` 可限定，`--json` 机器可读；缺省覆盖所有已装指南的 harness 与 `~/.agents/skills`），不必重新铸键。
 - **未发版前只看不发**：在本机临时目录里复制一遍再逐字节比，验证源文件本身可无损落地（不碰真实副本）：
 
 ```bash
@@ -70,7 +71,7 @@ done
 
 ## 版本约定
 
-- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.8.0）。`version` 是装机方判断「要不要重装」的唯一信号；改了正文不 bump，等于分发面撒谎。
+- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.8.1）。`version` 是装机方判断「要不要重装」的唯一信号；改了正文不 bump，等于分发面撒谎。
 - **新增技能 ⇒ 同时改两处**：新建 `skills/<name>/SKILL.md`，并把 `<name>` 加进 `manifest.skills[]`。install 只装清单里列出的技能，漏登记 = 装了也看不见。
 - 技能 frontmatter 的 `metadata.version` 跟包版本对齐，便于单文件排查。
 
@@ -81,5 +82,5 @@ facet 提供通用运行面与 `facet tide` 同源入口；Tide 的开发流程�
 ## 内容纪律
 
 - 技能里的每条示例命令都必须在真实 CLI 上可跑（`--help` 冒烟或 `--dry-run` 只读面），不接受 `Unknown option`。
-- 同名 flag 在不同命令里语义不同的，必须在技能里显式点明（例：`facet chat --harness dsh|acp` vs `tide dispatch --harness <agent名>`）。
+- 同名 flag 在不同命令里语义不同的，必须在技能里显式点明（例：`facet chat --harness dsh|acp|<catalog-id>` vs `tide dispatch --harness <agent名>`）。
 - 发布走 pack 发布通道（`facet publish packs/facet-guide/manifest.json`）；发布后市场目录的 SKILL.md 应与正本一致。

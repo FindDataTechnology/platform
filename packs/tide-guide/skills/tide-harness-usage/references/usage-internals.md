@@ -34,9 +34,9 @@
 
 同一条 `--harness` 在三个命令里不是同一个东西：
 
-- `tide dispatch --harness doubao|claude`：agent 名（不传按 `resolveHarness`，未配置时内建 `dsh`）。运行线用 `--runner facet|acp`，是另一个维度。
-- `tide ask --harness dsh|acp`：运行线（内建会话线或外部 ACP 线），不是 agent 名。
-- `facet chat --harness dsh|acp|claude|doubao`：执行路径，`dsh`/`acp`/`claude`/`doubao` 四个合法值。
+- `tide dispatch --harness <name>`：worker 通道名（`doubao|claude|doubao-cdp|doubao-acp|codex-acp`…；不传按 `resolveHarness`，未配置时内建 `dsh`）。运行线用 `--runner facet|acp`，是另一个维度。
+- `tide ask --harness <name>`：harness / 通道名（不限于 `dsh|acp`；缺省取 `FACET_HARNESS` env 或配置 priority 的首个本机可用通道），经 tide 别名归一后映射为 facet catalog 名透传 `facet chat --harness`。
+- `facet chat --harness dsh|acp|<catalog-id>`：`dsh` 内建会话线、`acp` 通用 ACP 线、`<catalog-id>` catalog 里已装 ACP 入口的 harness（`claude`/`doubao`/`qwen`/`codex`/`gemini-cli`…；未装的名字 exit 1 并给安装指引）。
 
 ## 三域调用键
 
