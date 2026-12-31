@@ -1,0 +1,106 @@
+# 模型出口网关（model-egress）：会话沙箱唯一能拿到的「带凭证的出口」。
+#
+# 为什么要单独一个 Deployment，而不是塞进沙箱 Pod 当 sidecar：
+#   会话沙箱的 NetworkPolicy 只放 DNS + egress-proxy:3128，任何在沙箱 Pod 里
+#   起的进程（哪怕另一个 uid 的容器）都出不了网 —— 这是有意的。所以凭证注入
+#   必须在**沙箱之外的平台 Pod** 里发生：沙箱里只有占位 key 和网关地址。
+#
+# 这个网关做三件事（源码就是 agent-runner/session-plane/egress-sidecar.js）：
+#   1. 前缀路由：/llm/** → 白名单里的 upstream（route 表写死，不兜底转发，
+#      未知前缀 404、方法不在名单 405）
+#   2. 凭证注入：真 key 只在网关进程 env 里（secretKeyRef 注入，永远不进沙箱、
+#      也不写进任何 Pod spec 明文）；客户端带来的 Authorization/x-api-key 被摘掉
+#   3. 流式：SSE 逐块 pipe 过去（不吃缓冲），单请求超时 600s
+#
+# 它不受 session-sandbox NetworkPolicy 约束（没有 selector 会选中它），出口只由
+# 路由表决定：表里没有的 host 根本没有转发路径。
+#
+# 应用：
+#   kubectl -n fd-prod create configmap model-egress-src \
+#     --from-file egress-sidecar.js=agent-runner/session-plane/egress-sidecar.js \
+#     --dry-run=client -o yaml | kubectl --context cheap apply -f -
+#   kubectl --context cheap apply -f agent-runner/session-plane/k8s/model-egress-gateway.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-egress
+  namespace: fd-prod
+  labels:
+    app: model-egress
+    facet.io/role: model-egress
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: model-egress
+  template:
+    metadata:
+      labels:
+        app: model-egress
+        facet.io/role: model-egress
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: gateway
+          image: 100.64.0.17:5000/library/node@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370
+          imagePullPolicy: IfNotPresent
+          command: ["node", "/opt/facet/egress/egress-sidecar.js"]
+          ports:
+            - containerPort: 8899
+              name: http
+          env:
+            - name: EGRESS_SIDECAR_PORT
+              value: "8899"
+            - name: EGRESS_SIDECAR_HOST
+              value: "0.0.0.0"
+            - name: EGRESS_SIDECAR_TIMEOUT_MS
+              value: "600000"
+            # 路由表：${env:NAME} 由 secretKeyRef 渲染；表里没有的 host 不转发。
+            - name: EGRESS_SIDECAR_ROUTES
+              value: |-
+                [
+                  {"prefix":"/llm","upstream":"https://openrouter.ai/api","methods":["POST"],"inject":{"authorization":"Bearer ${env:MODEL_API_KEY}"}}
+                ]
+            - name: MODEL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: model-egress-creds
+                  key: api_key
+          resources:
+            requests: { cpu: "20m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10000
+            capabilities: { drop: ["ALL"] }
+            seccompProfile: { type: RuntimeDefault }
+          volumeMounts:
+            - name: src
+              mountPath: /opt/facet/egress
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe: { httpGet: { path: /healthz, port: 8899 }, periodSeconds: 2, failureThreshold: 30 }
+          livenessProbe: { httpGet: { path: /healthz, port: 8899 }, periodSeconds: 10, failureThreshold: 3 }
+      volumes:
+        - name: src
+          configMap: { name: model-egress-src }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: model-egress
+  namespace: fd-prod
+  labels:
+    app: model-egress
+spec:
+  selector:
+    app: model-egress
+  ports:
+    - port: 8899
+      targetPort: 8899
+      name: http

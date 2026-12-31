@@ -229,10 +229,11 @@ if (config.sessionPlane?.enabled && config.sessionPlane.image) {
     runtimeClass: sp.runtimeClass,
     runnerConfigMap: sp.runnerConfigMap,
     turnCmd: sp.turnCmd,
+    turnEnv: sp.turnEnv,
   });
   sp.bridge = createSessionPlaneBridge({ supervisor, k8s, turnTimeoutMs: config.turnTimeoutMs, log: console });
   console.log(
-    `[agent-runner] session plane ON — harnesses=${sp.harnesses.join(",") || "(all)"} image=${sp.image} ns=${sp.namespace} rc=${sp.runtimeClass} runner-cm=${sp.runnerConfigMap ?? "none"} turn-cmd=${sp.turnCmd ? sp.turnCmd.join(" ") : "none"}`,
+    `[agent-runner] session plane ON — harnesses=${sp.harnesses.join(",") || "(all)"} image=${sp.image} ns=${sp.namespace} rc=${sp.runtimeClass} runner-cm=${sp.runnerConfigMap ?? "none"} turn-cmd=${sp.turnCmd ? sp.turnCmd.join(" ") : "none"} turn-env=${sp.turnEnv ? Object.keys(sp.turnEnv).join(",") : "none"}`,
   );
   if (!sp.runnerConfigMap && !sp.turnCmd) {
     console.warn("[agent-runner] session plane 既没有 runner ConfigMap 也没有执行体配置：沙箱里不会跑任何轮次（/turn 答 501）");
