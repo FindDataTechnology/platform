@@ -1625,3 +1625,41 @@ test("real PG: archiving retires an obsolete paused goal without destroying its 
     await store.close?.();
   }
 });
+
+test("real PG: facet goal archive CLI retires through the real command path", { skip: !pgAvailable }, async () => {
+  const { goalMain } = await import("../facet/cli/goal-commands.mjs");
+  const store = createGoalLoopStore({ url: testUrl });
+  const run = async (argv) => {
+    const out = [];
+    const errs = [];
+    const code = await goalMain(argv, { store, log: (l) => out.push(l), logError: (l) => errs.push(l), syncNarrative: false });
+    return { code, json: out.length ? JSON.parse(out.join("\n")) : null, errs };
+  };
+  try {
+    const contract = goalContract("g-cli-archive", {
+      budget: { maxRounds: 1, maxLocalAttemptsPerRound: 1, maxCiRetriesPerRound: 0, maxNoProgressRounds: 1 },
+    });
+    await declareGoal({ store, contract, now: T0 });
+    await pauseGoal({ store, goalId: "g-cli-archive", note: "operator gave up", now: T0 + 1000 });
+
+    const archived = await run(["archive", "--goal", "g-cli-archive", "--note", "cli path", "--reason", "obsolete"]);
+    assert.equal(archived.code, 0, JSON.stringify(archived.errs));
+    assert.equal(archived.json.goal.status, "archived");
+    assert.equal(archived.json.goal.decision.reason, "obsolete: cli path");
+
+    const visible = await run(["list", "--space", contract.space]);
+    assert.equal(visible.json.goals.some((g) => g.goalId === "g-cli-archive"), false);
+    const withAll = await run(["list", "--space", contract.space, "--all"]);
+    assert.equal(withAll.json.goals.some((g) => g.goalId === "g-cli-archive" && g.status === "archived"), true);
+
+    const again = await run(["archive", "--goal", "g-cli-archive"]);
+    assert.equal(again.code, 0, JSON.stringify(again.errs));
+    assert.equal(again.json.alreadyArchived, true);
+
+    const resume = await run(["resume", "--goal", "g-cli-archive"]);
+    assert.notEqual(resume.code, 0, "an archived goal must not be resumable");
+  } finally {
+    await store.deleteGoal("g-cli-archive").catch(() => {});
+    await store.close?.();
+  }
+});
