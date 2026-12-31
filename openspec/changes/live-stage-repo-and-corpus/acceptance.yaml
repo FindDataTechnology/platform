@@ -21,6 +21,11 @@ scenarios:
     target: 'node live-stage/scripts/check-repo-hygiene.mjs'
     expect: "pass"
   - story: S-live-corpus-versioned
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test live-stage/test/active-version.test.mjs'
+    expect: "pass"
+  - story: S-live-corpus-versioned
     scenario: A2
     kind: command-succeeds
     target: 'node --test live-stage/test/active-version.test.mjs'

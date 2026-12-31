@@ -16,7 +16,7 @@
 #   video-capability-domain（确定性原语归 VaaS、多步带副作用归 pack）。
 
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-31
 domain: live-stage
 vision: >-
@@ -105,7 +105,7 @@ user_stories:
         given: 弹幕是一条语料完全未覆盖的问题
         when: 该弹幕进入大脑
         then: 回一句如实说明并记成待补条目；同一问题重复问不产生重复待补记录
-    links: {changes: [live-stage-repo-and-corpus]}
+    links: {changes: []}
   - id: S-live-browse-real-page
     as_a: R-audience
     i_want: 说到哪就能翻到哪，看到的是真实页面
@@ -195,7 +195,7 @@ user_stories:
         given: 代码尚未进仓
         when: 试图对舞台能力做机检
         then: 机检必须判红——无仓即无 gate
-    links: {changes: []}
+    links: {changes: [live-stage-repo-and-corpus]}
 history:
   - version: 1
     date: 2026-12-31
@@ -203,3 +203,6 @@ history:
   - version: 2
     date: 2026-12-31
     note: 三条故事挂上 live-stage-repo-and-corpus（进仓+可复现、语料版本化、三段式机检）
+  - version: 3
+    date: 2026-12-31
+    note: 修正双侧登记：只有 S-live-reproducible-in-repo / S-live-corpus-versioned / S-live-three-part-answer 挂本 change，answer-or-defer 不挂
