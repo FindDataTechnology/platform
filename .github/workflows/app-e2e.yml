@@ -362,6 +362,10 @@ jobs:
         run: command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Install APK, boot mock, run flows
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # e2e/mobile-evidence-index.mjs pins sourceCommit on the index and
+          # every screenshot/recording entry (falls back to GITHUB_SHA if unset).
+          SOURCE_COMMIT: ${{ github.sha }}
         with:
           # API 30, not 34: the Android-11 system is far lighter — on the
           # software-rendered CI runner the 34 image bogged the whole emulator
@@ -459,7 +463,9 @@ jobs:
             grep -q '\[zhiyu-local\] in-process zhiyu kernel enabled' /tmp/app-capture/server.log || { echo "capture mock zhiyu kernel did not mount"; tail -100 /tmp/app-capture/server.log; exit 1; }
             adb shell pm clear com.finddata.platform
             (cd app && CAP_CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-capture/code.json"))["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 bash "$GITHUB_WORKSPACE/e2e/run-maestro-android.sh" /tmp/app-evidence/capture -e OUTPUT_INSTANCE=http://10.0.2.2:9414 -e PAIRING_CODE="$CAP_CODE" .maestro/capture.yaml) || { adb exec-out screencap -p > /tmp/app-capture/fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/app-capture/ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/app-capture/logcat.txt; exit 1; }
-            node e2e/mobile-evidence-index.mjs /tmp/app-evidence android
+            # Index the screenshots/recordings (flow/path/scheme/language +
+            # sourceCommit) and emit the store-listing index next to index.json.
+            SOURCE_COMMIT="${SOURCE_COMMIT:-$GITHUB_SHA}" node e2e/mobile-evidence-index.mjs /tmp/app-evidence android
       - name: Upload E2E evidence (always)
         if: always()
         uses: actions/upload-artifact@v4
@@ -562,6 +568,10 @@ jobs:
           "$PGBIN/pg_isready" -h 127.0.0.1 -p 5432 -U postgres
           "$PGBIN/createdb" -h 127.0.0.1 -p 5432 -U postgres zhiyu_test
       - name: Build + run flows on the simulator
+        env:
+          # e2e/mobile-evidence-index.mjs pins sourceCommit on the index and
+          # every screenshot/recording entry (falls back to GITHUB_SHA if unset).
+          SOURCE_COMMIT: ${{ github.sha }}
         run: |
           set -e
           # Runner images roll Xcode/iOS runtimes forward; a hard-coded
@@ -766,7 +776,9 @@ jobs:
           }
           CAP_CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-capture/code.json"))["code"])')
           (cd app && run_flow -e OUTPUT_INSTANCE=http://127.0.0.1:9411 -e PAIRING_CODE="$CAP_CODE" .maestro/capture.yaml)
-          node e2e/mobile-evidence-index.mjs "$GITHUB_WORKSPACE/ios-art/evidence" ios
+          # Index the screenshots/recordings (flow/path/scheme/language +
+          # sourceCommit) and emit the store-listing index next to index.json.
+          SOURCE_COMMIT="${SOURCE_COMMIT:-$GITHUB_SHA}" node e2e/mobile-evidence-index.mjs "$GITHUB_WORKSPACE/ios-art/evidence" ios
       - name: Upload iOS E2E evidence (always)
         if: always()
         uses: actions/upload-artifact@v4
