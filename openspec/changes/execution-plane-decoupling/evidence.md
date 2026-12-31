@@ -295,7 +295,7 @@ P1 新增的 `sessions/<sid>` 与 2.5 的 `exports/` 因此会被统计成孤儿
 
 **真跑**：`node scripts/test-session-plane.mjs` → `17/17 checks passed`（含 10 用户 × 5 harness 端到端算例：10 个 slot 互不共享、warm 6 / cold 4）。`node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A3` pass。
 
-**没做到的（如实记录，因此 4.8/4.9 保持未勾）**：`kubectl --context cheap get runtimeclass` 目前只有 k3s 自带的 `crun / lunatic / nvidia / nvidia-experimental / slight / spin / wasmedge / wasmer / wasmtime` —— **集群里没有 gvisor**。runsc 需在每台节点装二进制并改 containerd/k3s 的 runtime handler 后重启，属节点级操作，本轮未执行；egress-proxy 也未部署。所以「runsc 真生效」「NetworkPolicy 真拦」两条尚未验证，只有内核与清单在册。`manager.js` 仍是「一个 runner pod 内多会话 + 8891+ 端口段」的老形态（5.1 未做），会话状态也仍在 pod 内（6.1 未做）。
+**当时的半格（2026-12-31 后续已补齐，见 A4）**：写下这段时 `kubectl --context cheap get runtimeclass` 只有 k3s 自带的 `crun / lunatic / nvidia / nvidia-experimental / slight / spin / wasmedge / wasmer / wasmtime`，集群没有 gvisor，egress-proxy 未部署，所以「runsc 真生效」「NetworkPolicy 真拦」当时只有内核与清单在册。**A4 段记录了四节点落地与实测结果。**`manager.js` 仍是「一个 runner pod 内多会话 + 8891+ 端口段」的老形态（5.1 未做），会话状态也仍在 pod 内（6.1 未做）。
 
 ### A2 附 — 4 harness 矩阵全绿（run `52875193444`，2026-12-31）
 
@@ -309,4 +309,25 @@ P1 新增的 `sessions/<sid>` 与 2.5 的 `exports/` 因此会被统计成孤儿
 | runtime-acp-opencode | 313,723,815（prune 掉 3 个平台变体后，此前 368.3MB OVER） | ≈313.7 | ≤350 | OK |
 | runtime-acp-qwen | 347,102,787 | ≈347.1 | ≤420 | OK |
 
-旧单体为 1,160MB 压缩 / pod rootfs≈4.0GiB。仍缺 `runtime-dsh` / `tool-browser` / `tool-doc-parse` 的数字：7 镜像矩阵（含各自冒烟）已发布快照 `e6ee6d7ebb`，对应 run `52877933077` 截稿时仍在 GitHub 队列里排队，故 1.5 保持未勾。
+旧单体为 1,160MB 压缩 / pod rootfs≈4.0GiB。7 镜像矩阵补跑后有 3 个新数字（run `52877933077`，7 个 build job 全 success）：`runtime-dsh` 434.3MB（预算 550MB）、`tool-browser` 410MB（450MB）、`tool-doc-parse` 201.7MB（250MB）。至此 8 项预算（base + 5 harness/runtime 树 + 2 sidecar）全部 OK，1.5 勾选。
+
+### A4 — 集群侧 gVisor 沙箱真生效（2026-12-31，四节点实测）
+
+**落地方式**：`agent-runner/session-plane/k8s/install-gvisor-node.sh`（幂等）在 `cheap` 集群四台工作节点 cheap-4 / cheap-5 / cheap-7 / cheap-8 上装 gVisor `release-20261231.0`。2026 起 gVisor 不再发单文件 `runsc`（旧 URL 404），只有整包 `gvisor.tar.bz2`（含 `runsc`、`containerd-shim-runsc-v1`、`gvisor-bin/` 下 7 个辅助二进制）；k3s 的 handler 写进 `agent-runner/etc/containerd/config.toml.tmpl`，`runtime_type = 'io.containerd.runsc.v1'`，重启 `k3s.service` 后 `crictl info` 的 handler 列表变成 `['runc', 'runsc']`。
+
+**踩掉的两个真错**（不是环境变量问题，是配置错）：
+1. 先写 `runtime_type = 'io.containerd.runtime.v2.runsc'` → containerd 去找 `containerd-shim-v2-runsc`（不存在），报 `failed to create shim task: no such file or directory`；
+2. 把 `gvisor-bin/` 里的文件平铺进 `/usr/local/bin` → 报 `sidecar "gvisor_sentry" not usable: stat /usr/local/bin/gvisor-bin/gvisor_sentry: no such file or directory`；改成 `/usr/local/bin/gvisor-bin/` 子目录后沙箱才起来。
+
+**四节点一致性验收**：`bash agent-runner/session-plane/k8s/conformance-sandbox.sh`（在每台 `facet.io/gvisor=true` 节点各起一个 `runtimeClassName: gvisor`、无 SA token、runAsNonRoot 10001、只读根文件系统、drop ALL 的 Pod，跑完自动清理，退出码 0）：
+
+| Pod | 节点 | 内核指纹 | 直连公网 1.1.1.1:443 | 走 egress-proxy:3128 | SA token |
+|---|---|---|---|---|---|
+| sess-conf-cheap-4 | cheap-4 | `Linux version 4.19.0-gvisor` | 拦住(exit=1) | 通(exit=0) | absent |
+| sess-conf-cheap-5 | cheap-5 | 同上(gVisor) | 拦住(exit=1) | 通(exit=0) | absent |
+| sess-conf-cheap-7 | cheap-7 | 同上(gVisor) | 拦住(exit=1) | 通(exit=0) | absent |
+| sess-conf-cheap-8 | cheap-8 | 同上(gVisor) | 拦住(exit=1) | 通(exit=0) | absent |
+
+补充：沙箱内 `dmesg` 读到的是 gVisor 合成内核日志（`Starting gVisor...`），不是宿主内核；同一条 NetworkPolicy 下连 `10.43.0.10:443` 也被拦（不只拦公网）；`egress-proxy` 必须有 Service 才能按名字解析（缺 Service 时沙箱里是 `NXDOMAIN`，按 IP 连是通的——这个坑已在 `egress-proxy.yaml` 里补上 Service 修掉）。
+
+**仍然没做的（如实）**：其余 4 台（cheap-6 control-plane、liuliang*）未装 runsc、不带 `facet.io/gvisor` 标签，调度不会把会话送过去；`manager.js` 还没有改成「一会话一沙箱 Pod」（5.1），生产 pod 仍跑 crun、仍是多会话 + 端口段老形态；egress-proxy 是最小版（`nc` 监听，只证明链路通，还没有域名白名单与凭证注入）。

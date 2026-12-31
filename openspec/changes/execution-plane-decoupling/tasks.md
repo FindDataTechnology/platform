@@ -6,7 +6,7 @@
 - [x] 1.2 `scripts/image-size-budget.mjs` + `docker/image-budgets.json`：三口径读数（`--from-skopeo` 权威压缩层和、`--from-docker` 上界 proxy、`--report` 纯评估），逐镜像比预算并点名，超阈非零退出；同时核 `forbidPaths`（别的 harness/浏览器混进来）与 `requirePaths`（声明的依赖被少装）。
 - [x] 1.3 `.github/workflows/image-build-check.yml` 新增 `harness-images` job：按 harness 矩阵分别构建 base + harness 镜像，逐镜像跑 1.2 的闸门并写进 step summary，任一超阈 fail。
 - [x] 1.4 `scripts/test-image-size-budget.mjs`：闸门自身回归 7 例（达标 / 超 1MB 就红 / 缺读数必须红 / enforced:false 只记录 / 混入别的 harness 红 / 少装依赖红 / 真实生产单镜像必须判红）。
-- [ ] 1.5 CI 首次真跑 `harness-images` 并回填逐镜像实测压缩体积（`evidence.md` A2 段）。已回填：`base-runtime` 117.2MB、`runtime-acp-claude-code` 203.2MB（OK）、`runtime-acp-opencode` 368.3MB（OVER 350 → 已 prune 4 个平台变体为 1 个，待复跑回填）。仍缺：`runtime-dsh` / `tool-browser` / `tool-doc-parse` 的数字（7 镜像矩阵 + 各自冒烟已发布快照 `e6ee6d7ebb`，run `52877933077` 仍在队列里排队）—— 本卡保持未勾。已确认全绿的那批见 evidence「A2 附 — 4 harness 矩阵全绿（run 52875193444）」。
+- [x] 1.5 CI 真跑 `harness-images` 7 镜像矩阵（run `52877933077`，7 个 job 全 success）并回填逐镜像实测压缩上界（`docker save | gzip -9`）：`base-runtime` 117.2MB / 预算 200MB、`runtime-acp-claude-code` 203.2MB / 300MB、`runtime-acp-gemini` 170.5MB / 260MB、`runtime-acp-opencode` 313.7MB / 350MB（368.3MB OVER 后 prune 3 个平台变体）、`runtime-acp-qwen` 347.1MB / 400MB、`runtime-dsh` 434.3MB / 550MB、`tool-browser` 410MB / 450MB、`tool-doc-parse` 201.7MB / 250MB —— 8 项全 OK，写进 `evidence.md` A2 段。
 - [ ] 1.6 P0.5 `platform-api` ≤350MB：需要给 `agent-runner` + `lib` 闭包做独立 `package.json`/lock（当前 `/app/node_modules` 872MB 是主因），把「服务端」与「执行端代码」真正拆开。此卡未做，预算表里 `platform-api` 因此标 `enforced:false` 只记录不 gate（1,160MB 实测已在册）。
 
 ## 2. P1 会话级能力挂载（Overlay Loader）
@@ -24,7 +24,7 @@
 - [x] 3.3 `evidence.md`：A1 写入生产 pod 内真实 `claude-code-acp` 的同 pid 两会话实测（含 harness 自己 transcript 里记录的 cwd）；A2 写入闸门回归 + 生产单镜像 1,160MB 被判红的实测。
 - [x] 3.4 `scripts/probe-acp-session-ability-live.mjs`（新）：真实 harness 探针，共用 runner 的 `AGENT_RUNNER_ACP_ENV` 凭据通道，上游 429/502 退避重试三次后仍失败则原样写进证据（不许伪造成「模型看到了技能」）。
 
-## 4. P2 会话沙箱内核（一会话一沙箱，机制已落地、集群底座未装）
+## 4. P2 会话沙箱内核（一会话一沙箱，集群底座已落地并实测）
 
 - [x] 4.1 `agent-runner/session-plane/lease.js`（新）：租约状态机（`created/claimed/running/parked/released/failed`）+ `assertTransition`（未知状态与非法迁移都抛 `LeaseError`）+ `applyEvent`（claim/start/park/resume/release/fail）+ `reschedule()`（崩溃重调度保留 sessionId、换新 slot、attempts+1）。硬约束：同一会话不得并行占两个 slot（`ALREADY_ACTIVE`），终态不可复活。
 - [x] 4.2 `agent-runner/session-plane/pool.js`（新）：按 harness 分池的 warm slot 集合。`claim` 一个 slot 只服务一个会话、重复认领返回 `session-already-claimed`；池空则冷建并记 `coldStarts`；`release` 未超 target 回 warm、超 target 丢弃；`plan({p95Concurrency,guard,floor,max})` 按实测并发夹取（p95=0 只留 floor，不凭 guard 虚增）；`admitByCapacity` 到密度上限即拒绝。
@@ -33,8 +33,8 @@
 - [x] 4.5 `agent-runner/session-plane/quota.js`（新）：`decideAdmission`（并发 / CPU·秒 / 磁盘超限各自可解释拒绝，不排队）+ `shouldReclaimImage`（有 Pending 跳过、`LEASE_MIN_AGE` ≥ 最坏拉取×1.5）。
 - [x] 4.6 `scripts/test-session-plane.mjs`（新）：17 条回归，17/17 绿（含 10 用户 × 5 harness 端到端算例）。
 - [x] 4.7 `agent-runner/session-plane/k8s/`（新）：`runtimeclass-gvisor.yaml`、`networkpolicy-session-sandbox.yaml`、`README.md`（runsc 节点安装 + 4 条验收 + 当前状态）。
-- [ ] 4.8 集群侧装 runsc 并 apply 底座：`kubectl --context cheap get runtimeclass` 目前只有 k3s 自带的 `crun/lunatic/nvidia/slight/spin/wasmedge/wasmer/wasmtime`，**无 gvisor**；节点侧 containerd/k3s 配置与重启属节点级操作，本卡未做，故不勾。
-- [ ] 4.9 egress-proxy 部署 + NetworkPolicy 真拦实测（沙箱直连必须超时、走代理必须成功）：未做。
+- [x] 4.8 集群侧装 runsc 并 apply 底座：`install-gvisor-node.sh`（幂等：整包 `gvisor.tar.bz2` 校验解包 → `runsc` + `containerd-shim-runsc-v1` + **`/usr/local/bin/gvisor-bin/` 7 个辅助二进制** → k3s `config.toml.tmpl` 用 `runtime_type='io.containerd.runsc.v1'` → restart `k3s.service`）。已在 cheap-4/cheap-5/cheap-7/cheap-8 四台工作节点装 runsc `release-20261231.0`、`crictl info` handler 均为 `['runc','runsc']`、打上 `facet.io/gvisor=true`；RuntimeClass `gvisor`、NetworkPolicy `session-sandbox`、`egress-proxy`(Deployment+Service) 已 apply。
+- [x] 4.9 egress-proxy 部署 + NetworkPolicy 真拦实测：`conformance-sandbox.sh` 在四个 gVisor 节点各起一个沙箱 Pod，四节点逐项全绿 —— 内核指纹 `Linux version 4.19.0-gvisor`、直连 `1.1.1.1:443` exit=1（拦）、`egress-proxy:3128` exit=0（放通）、Pod 内无 SA token；另测得连 `10.43.0.10:443` 也被拦（不是只拦公网）。
 
 ## 5. P3 认领 API 接进 manager（替掉 8891+ 端口段）
 
@@ -54,6 +54,7 @@
 ## 收口
 
 - [x] `node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A1` 与 `--scenario A2` 均 pass（2026-12-31 复跑：A1 pass（含 2.5 的 6/6 技能缓存回归）、A2 pass）
-- [x] `node scripts/check-story-acceptance-decl.mjs execution-plane-decoupling` 通过（2 scenario valid）
-- [x] `openspec validate execution-plane-decoupling --strict` 通过（valid；blueprint 30 stories v9 strict OK）
+- [x] `node scripts/check-story-acceptance-decl.mjs execution-plane-decoupling` 通过（3 scenario valid）
+- [x] `openspec validate execution-plane-decoupling --strict` 通过（valid；blueprint 30 stories v10 strict OK）
 - [x] `node scripts/test-session-plane.mjs` 17/17 通过；`--scenario A3` pass（2026-12-31）
+- [x] `bash agent-runner/session-plane/k8s/conformance-sandbox.sh` 四节点全绿（2026-12-31，退出码 0）
