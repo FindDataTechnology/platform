@@ -7,13 +7,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STAGE = path.resolve(HERE, "..");
 const SERVER = path.join(STAGE, "server", "server.mjs");
 const CASTER = path.join(STAGE, "server", "caster.mjs");
+const BROWSE = path.join(STAGE, "scripts", "browse.mjs");
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -95,4 +96,15 @@ test("A3 caster.mjs 无盘符路径：运行态根跟 LIVE_STAGE_ROOT、CDP 端�
   assert.match(src, /process\.env\.CDP_PORT \|\| "9222"/, "CDP 端口默认 9222 且可覆盖");
   const PRIVATE_IP_LITERAL = /(?<![\d.])(?:100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d|10\.\d{1,3}\.\d|192\.168\.\d|172\.(?:1[6-9]|2\d|3[01])\.\d)/;
   assert.equal(PRIVATE_IP_LITERAL.test(src), false, "caster.mjs 含内网地址字面值");
+});
+
+// A4 浏览器操控 browse.mjs：脚本清单从仓内 scripts/scripts.json 读（换 cwd 也找得到），源码无 D:/ 盘符路径
+test("A4 browse.mjs 从仓内 scripts/scripts.json 读清单（cwd=临时目录仍可），无 D:/ 盘符路径", () => {
+  const r = spawnSync(process.execPath, [BROWSE], { cwd: os.tmpdir(), encoding: "utf8", timeout: 20000 });
+  const out = `${r.stdout || ""}\n${r.stderr || ""}`;
+  assert.equal(r.status, 2, `无参应退出码 2（unknown script）：${out.slice(0, 200)}`);
+  assert.match(out, /unknown script: undefined \(have home,products,showcase,repos,diag,domains,research\)/, "应列出仓内 scripts/scripts.json 的脚本名");
+  const src = fs.readFileSync(BROWSE, "utf8");
+  assert.ok(!/D:\//.test(src), "browse.mjs 不得再写 D:/ 盘符路径");
+  assert.match(src, /process\.env\.CDP_PORT \|\| "9222"/, "CDP 端口默认 9222 且可覆盖");
 });

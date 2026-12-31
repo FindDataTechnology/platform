@@ -121,3 +121,23 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/stage-server.test.mjs
+- id: bind-live-stage-ability-contract-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-ability-contract-in-repo
+  scenario: A1
+  title: 能力契约自检在分层仓内通过（4 能力 4 频道 + 门面真加载）
+  evidenceMode: real
+  note: node --test live-stage/test/ability-contract.test.mjs 以真子进程跑 ability/tests/test-ability-contract.mjs（真问答 + voice-tts 门面按代码树 import server/tts.mjs）、test-meeting-channel.mjs、test-meeting-presence.mjs，断言 exit 0 且输出 pass。
+  tests:
+  - kind: node
+    file: live-stage/test/ability-contract.test.mjs
+- id: bind-live-stage-stage-server-a4
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-stage-server-runnable
+  scenario: A4
+  title: browse.mjs 按文件位置读仓内 scripts/scripts.json（cwd 无关），无盘符路径
+  evidenceMode: real
+  note: 真子进程 cwd=os.tmpdir() 跑 node live-stage/scripts/browse.mjs（无参）→ 退出码 2 并输出 have home,products,showcase,repos,diag,domains,research；另于 2027-01-01 本机对真 Chrome CDP 实测 LIVE_STAGE_ROOT=/tmp/ls-browse-smoke node live-stage/scripts/browse.mjs home → BROWSE home :: WAF block try1 -> reload | goto https://www.finddatatech.cloud/zh/ | scroll 520。
+  tests:
+  - kind: node
+    file: live-stage/test/stage-server.test.mjs

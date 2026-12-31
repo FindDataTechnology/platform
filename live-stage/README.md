@@ -49,9 +49,8 @@
 
 ### 现状（迁移边界）
 
-- 已去机器绝对路径默认值：`server/hall.mjs`、`server/intro.mjs`、`server/corpus-version.mjs`、`ability/intro-corpus/index.mjs`、`server/server.mjs`、`server/caster.mjs`。
-- 仍保留旧直播机根字面值（`D:/live-stage`）的入口：`server/brain.mjs`、
-  `scripts/browse.mjs`、`scripts/director.mjs`、`ability/voice-tts/index.mjs` 等 —— 属后续 change 的迁移范围；
+- 已去机器绝对路径默认值：`server/hall.mjs`、`server/intro.mjs`、`server/corpus-version.mjs`、`ability/intro-corpus/index.mjs`、`server/server.mjs`、`server/caster.mjs`、`scripts/browse.mjs`、`ability/voice-tts/index.mjs`。
+- 仍保留旧直播机根字面值（`D:/live-stage`）的入口：`server/brain.mjs`、`scripts/director.mjs`、`scripts/explain.mjs`、`scripts/pregen.mjs`、`ability/meet.mjs`、`ability/probe-live.mjs` 等 —— 属后续 change 的迁移范围；
   在旧布局的直播机上照旧可跑，在分层仓内复现需先迁这些根。
 
 ## 卫生检查

@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: '2027-01-01'
 domain: live-stage
 vision: 让一场直播从「临场发挥」变成「调用一个带版本的对象」：观众问什么，先从固定语料取 一条 hook/body/cta 齐全的答案；取不到就如实记为待补，不现场编；画面跟着讲解翻到 真实页面或片库；不论手机直播、电脑直播还是会议共享，同一份安全区档案决定内容摆在哪。
@@ -199,6 +199,22 @@ user_stories:
     given: 本机 Chrome 开了 CDP 9222、没有 D:/live-stage
     when: LIVE_STAGE_ROOT=<临时目录> node live-stage/server/caster.mjs
     then: 连上 Chrome 开始 screencast，out/cast.jpg 与 out/cast.json 落 LIVE_STAGE_ROOT；源码无盘符/内网字面值，CDP 端口可用 CDP_PORT 覆盖
+  - id: A4
+    given: 在任意 cwd 下跑浏览器操控 browse.mjs
+    when: node live-stage/scripts/browse.mjs（不给脚本名）
+    then: 退出码 2 并列出仓内 scripts/scripts.json 的脚本名（清单按文件位置解析），源码无盘符路径、CDP 端口可用 CDP_PORT 覆盖
+  links:
+    changes: []
+- id: S-live-ability-contract-in-repo
+  as_a: R-developer
+  i_want: 能力契约自检（4 能力 × 4 频道矩阵 + 门面真加载）在分层仓内直接可跑，voice-tts 门面按代码树找到 server/tts.mjs
+  so_that: 能力层跨频道复用关系在仓内可机检，而不是只在旧直播机上成立
+  status: ready
+  acceptance:
+  - id: A1
+    given: 分层仓（live-stage/ability、live-stage/server、live-stage/content）
+    when: 跑 ability/tests/test-ability-contract.mjs、test-meeting-channel.mjs、test-meeting-presence.mjs
+    then: 三个自检全部通过，且 live-stage/test/ability-contract.test.mjs 能在 node --test live-stage/test/ 下复跑
   links:
     changes: []
 - id: us-live-stage-orchestration-loop
@@ -265,6 +281,9 @@ user_stories:
     changes:
     - domain-orchestration-live-stage
 history:
+- version: 6
+  date: '2027-01-01'
+  note: 新增 S-live-ability-contract-in-repo：voice-tts 门面去 D:/live-stage、两份 ability 契约自检适配分层仓并包进 node --test live-stage/test/。
 - version: 5
   date: '2027-01-01'
   note: 新增 S-live-stage-server-runnable：舞台页服务与抓帧器 caster 去 D:/live-stage，静态面按代码树解析、运行态写 LIVE_STAGE_ROOT、端口 STAGE_PORT / CDP_PORT 可覆盖。

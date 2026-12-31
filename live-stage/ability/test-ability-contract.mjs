@@ -5,11 +5,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// 门面按 LIVE_STAGE_ROOT/intro.mjs、tts.mjs 加载唯一实现；仓里这两份就和本文件同目录。
-const ROOT = path.resolve(HERE, "..");
-process.env.LIVE_STAGE_ROOT = process.env.LIVE_STAGE_ROOT || HERE.replace(/\\/g, "/");
-process.env.LIVE_CONTENT = process.env.LIVE_CONTENT || path.join(HERE, "content").replace(/\\/g, "/");
+const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
+// 分层仓：本文件与 manifest.json 同在 ability/；旧平铺部署里 manifest.json 在上一级。
+const HERE = fs.existsSync(path.join(SELF_DIR, "manifest.json")) ? SELF_DIR : path.resolve(SELF_DIR, "..");
+const STAGE = path.resolve(HERE, "..");
+process.env.LIVE_STAGE_ROOT = process.env.LIVE_STAGE_ROOT || STAGE.replace(/\\/g, "/");
+process.env.LIVE_CONTENT = process.env.LIVE_CONTENT || path.join(STAGE, "content").replace(/\\/g, "/");
 
 const read = (p) => JSON.parse(fs.readFileSync(path.join(HERE, p), "utf8"));
 const manifest = read("manifest.json");

@@ -10,12 +10,15 @@ const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // 仓里 ability/ 与 intro.mjs 同级（本文件在 ability/tests/ 下，HERE 就是能力根）；
 // Windows 部署把能力元数据放 D:\live-stage\ability\，实现留在 D:\live-stage\。
 // 所以向上探测，而不是写死一级。
-const IMPL_ROOT = [HERE, path.resolve(HERE, "..")].find((d) =>
+const STAGE = path.resolve(HERE, "..");
+// 分层仓在 STAGE/server/，旧平铺部署在 STAGE/ 根：两处都认。
+const IMPL_DIRS = [path.join(STAGE, "server"), STAGE];
+const IMPL_ROOT = IMPL_DIRS.find((d) =>
   fs.existsSync(path.join(d, "intro.mjs")) && fs.existsSync(path.join(d, "tts.mjs")),
 );
-assert.ok(IMPL_ROOT, `找不到 intro.mjs / tts.mjs（从 ${HERE} 向上找过一级）`);
-process.env.LIVE_STAGE_ROOT = process.env.LIVE_STAGE_ROOT || IMPL_ROOT.replace(/\\/g, "/");
-process.env.LIVE_CONTENT = process.env.LIVE_CONTENT || path.join(IMPL_ROOT, "content").replace(/\\/g, "/");
+assert.ok(IMPL_ROOT, `找不到 intro.mjs / tts.mjs（找过 ${IMPL_DIRS.join(", ")}）`);
+process.env.LIVE_STAGE_ROOT = process.env.LIVE_STAGE_ROOT || STAGE.replace(/\\/g, "/");
+process.env.LIVE_CONTENT = process.env.LIVE_CONTENT || path.join(STAGE, "content").replace(/\\/g, "/");
 
 const read = (p) => JSON.parse(fs.readFileSync(path.join(HERE, p), "utf8"));
 const manifest = read("manifest.json");
