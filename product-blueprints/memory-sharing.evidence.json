@@ -1,0 +1,49 @@
+{
+  "schema": "blueprint-evidence/v1",
+  "product": "memory-sharing",
+  "generatedAt": "2026-12-31T15:47:56.055Z",
+  "evidence": [
+    {
+      "storyId": "us-memory-sharing-orchestration-loop",
+      "scenarioId": "acc-memory-sharing-orch-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20261231-live-stage-hear",
+      "at": "2026-12-31T15:47:56.055Z",
+      "commit": "ba989c7b3c",
+      "path": "verification/iterations/local-20261231-live-stage-hear/iteration.json",
+      "artifact": "verification/iterations/local-20261231-live-stage-hear/artifacts/bind-memory-sharing-orch-1/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "c2df0da5834cb76c"
+    },
+    {
+      "storyId": "us-memory-sharing-acp-packet-parallel",
+      "scenarioId": "acc-memory-sharing-pkt-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20261231-live-stage-hear",
+      "at": "2026-12-31T15:47:56.055Z",
+      "commit": "ba989c7b3c",
+      "path": "verification/iterations/local-20261231-live-stage-hear/iteration.json",
+      "artifact": "verification/iterations/local-20261231-live-stage-hear/artifacts/bind-memory-sharing-orch-2/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "94b255164b8b092b"
+    },
+    {
+      "storyId": "us-memory-sharing-evidence-self-iteration",
+      "scenarioId": "acc-memory-sharing-iter-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20261231-live-stage-hear",
+      "at": "2026-12-31T15:47:56.055Z",
+      "commit": "ba989c7b3c",
+      "path": "verification/iterations/local-20261231-live-stage-hear/iteration.json",
+      "artifact": "verification/iterations/local-20261231-live-stage-hear/artifacts/bind-memory-sharing-orch-3/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "3cf7bc9a05afab1b"
+    }
+  ]
+}

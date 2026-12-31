@@ -1,0 +1,49 @@
+{
+  "schema": "blueprint-evidence/v1",
+  "product": "video-generation",
+  "generatedAt": "2026-12-31T15:47:56.055Z",
+  "evidence": [
+    {
+      "storyId": "us-video-generation-orchestration-loop",
+      "scenarioId": "acc-video-generation-orch-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20261231-live-stage-hear",
+      "at": "2026-12-31T15:47:56.055Z",
+      "commit": "ba989c7b3c",
+      "path": "verification/iterations/local-20261231-live-stage-hear/iteration.json",
+      "artifact": "verification/iterations/local-20261231-live-stage-hear/artifacts/bind-video-generation-orch-1/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "663990745dba4fca"
+    },
+    {
+      "storyId": "us-video-generation-acp-packet-parallel",
+      "scenarioId": "acc-video-generation-pkt-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20261231-live-stage-hear",
+      "at": "2026-12-31T15:47:56.055Z",
+      "commit": "ba989c7b3c",
+      "path": "verification/iterations/local-20261231-live-stage-hear/iteration.json",
+      "artifact": "verification/iterations/local-20261231-live-stage-hear/artifacts/bind-video-generation-orch-2/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "94f4fffd1f701ee5"
+    },
+    {
+      "storyId": "us-video-generation-evidence-self-iteration",
+      "scenarioId": "acc-video-generation-iter-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20261231-live-stage-hear",
+      "at": "2026-12-31T15:47:56.055Z",
+      "commit": "ba989c7b3c",
+      "path": "verification/iterations/local-20261231-live-stage-hear/iteration.json",
+      "artifact": "verification/iterations/local-20261231-live-stage-hear/artifacts/bind-video-generation-orch-3/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "f55af038631fb5f9"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "schema": "blueprint-evidence/v1",
+  "product": "ecommerce",
+  "generatedAt": "2026-12-31T15:47:56.055Z",
+  "evidence": [
+    {
+      "storyId": "us-ecommerce-orchestration-loop",
+      "scenarioId": "acc-ecommerce-orch-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20261231-live-stage-hear",
+      "at": "2026-12-31T15:47:56.055Z",
+      "commit": "ba989c7b3c",
+      "path": "verification/iterations/local-20261231-live-stage-hear/iteration.json",
+      "artifact": "verification/iterations/local-20261231-live-stage-hear/artifacts/bind-ecommerce-orch-1/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "7f2e875fc71e1570"
+    },
+    {
+      "storyId": "us-ecommerce-acp-packet-parallel",
+      "scenarioId": "acc-ecommerce-pkt-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20261231-live-stage-hear",
+      "at": "2026-12-31T15:47:56.055Z",
+      "commit": "ba989c7b3c",
+      "path": "verification/iterations/local-20261231-live-stage-hear/iteration.json",
+      "artifact": "verification/iterations/local-20261231-live-stage-hear/artifacts/bind-ecommerce-orch-2/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "70fc98ceb28956df"
+    },
+    {
+      "storyId": "us-ecommerce-evidence-self-iteration",
+      "scenarioId": "acc-ecommerce-iter-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20261231-live-stage-hear",
+      "at": "2026-12-31T15:47:56.055Z",
+      "commit": "ba989c7b3c",
+      "path": "verification/iterations/local-20261231-live-stage-hear/iteration.json",
+      "artifact": "verification/iterations/local-20261231-live-stage-hear/artifacts/bind-ecommerce-orch-3/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "4edd22d18495d857"
+    }
+  ]
+}
