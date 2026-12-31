@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: resolveCentralVerify opts in only when the mode declares centralVerify
+ok 1 - resolveCentralVerify opts in only when the mode declares centralVerify
+  ---
+  duration_ms: 0.880458
+  type: 'test'
+  ...
+# Subtest: parseVerifierJson accepts the last JSON line emitted after human logs
+ok 2 - parseVerifierJson accepts the last JSON line emitted after human logs
+  ---
+  duration_ms: 0.456584
+  type: 'test'
+  ...
+# Subtest: runCentralVerify records green, red, timeout and JSON-declared failure without fabricating green
+ok 3 - runCentralVerify records green, red, timeout and JSON-declared failure without fabricating green
+  ---
+  duration_ms: 4.245792
+  type: 'test'
+  ...
+# Subtest: verifyWithGitHubPreview passes with a real workflow conclusion and cleans up preview refs
+ok 4 - verifyWithGitHubPreview passes with a real workflow conclusion and cleans up preview refs
+  ---
+  duration_ms: 3.1305
+  type: 'test'
+  ...
+# Subtest: verifyWithGitHubPreview reports red CI, snapshot failure, dispatch failure and timeout without local green fallback
+ok 5 - verifyWithGitHubPreview reports red CI, snapshot failure, dispatch failure and timeout without local green fallback
+  ---
+  duration_ms: 4.411625
+  type: 'test'
+  ...
+# Subtest: verifyWithGitHubPreview auto-ingests verification evidence before preview cleanup and reports verificationIngest
+ok 6 - verifyWithGitHubPreview auto-ingests verification evidence before preview cleanup and reports verificationIngest
+  ---
+  duration_ms: 2.721791
+  type: 'test'
+  ...
+# Subtest: verifyWithGitHubPreview fails closed when automatic verification ingest throws or yields a non-pass verdict
+ok 7 - verifyWithGitHubPreview fails closed when automatic verification ingest throws or yields a non-pass verdict
+  ---
+  duration_ms: 3.861209
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 169.101125

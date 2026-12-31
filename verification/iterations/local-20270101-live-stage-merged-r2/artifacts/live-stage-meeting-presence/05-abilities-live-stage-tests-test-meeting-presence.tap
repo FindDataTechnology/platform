@@ -1,0 +1,100 @@
+TAP version 13
+# Subtest: VAD 默认值与 meeting-agent-worker 同源（改了会切出不同长度的段）
+ok 1 - VAD 默认值与 meeting-agent-worker 同源（改了会切出不同长度的段）
+  ---
+  duration_ms: 8.523291
+  type: 'test'
+  ...
+# Subtest: segmenter：切出可解析的 WAV，时长与帧数对得上
+ok 2 - segmenter：切出可解析的 WAV，时长与帧数对得上
+  ---
+  duration_ms: 2.998
+  type: 'test'
+  ...
+# Subtest: readWavHeader：按 RIFF chunk 走，不假设 44 字节定长（ffmpeg 会在 fmt 与 data 之间插 LIST）
+ok 3 - readWavHeader：按 RIFF chunk 走，不假设 44 字节定长（ffmpeg 会在 fmt 与 data 之间插 LIST）
+  ---
+  duration_ms: 0.258416
+  type: 'test'
+  ...
+# Subtest: segmenter：纯静音段与过短段都不产出（不发上游就不花一次调用）
+ok 4 - segmenter：纯静音段与过短段都不产出（不发上游就不花一次调用）
+  ---
+  duration_ms: 0.497625
+  type: 'test'
+  ...
+# Subtest: segmenter.flush()：会议结束时残留缓冲能收口
+ok 5 - segmenter.flush()：会议结束时残留缓冲能收口
+  ---
+  duration_ms: 0.896125
+  type: 'test'
+  ...
+# Subtest: 跨通道：48k Float32 经 downsample+toInt16 后与 16k Int16 走同一分段结果
+ok 6 - 跨通道：48k Float32 经 downsample+toInt16 后与 16k Int16 走同一分段结果
+  ---
+  duration_ms: 2.255459
+  type: 'test'
+  ...
+# Subtest: 容器体检：webm/ogg/分片 mp4 就地拒绝，不发上游
+ok 7 - 容器体检：webm/ogg/分片 mp4 就地拒绝，不发上游
+  ---
+  duration_ms: 3.379
+  type: 'test'
+  ...
+# Subtest: 端点解析：平台 /api/voice、OpenAI 兼容、会议 utterance 三条都认，未配置显式 chat-only
+ok 8 - 端点解析：平台 /api/voice、OpenAI 兼容、会议 utterance 三条都认，未配置显式 chat-only
+  ---
+  duration_ms: 0.114125
+  type: 'test'
+  ...
+# Subtest: 会议 utterance 端点：字段名是 audio（不是 file），空转写按 delivered:[] 处理
+ok 9 - 会议 utterance 端点：字段名是 audio（不是 file），空转写按 delivered:[] 处理
+  ---
+  duration_ms: 18.835625
+  type: 'test'
+  ...
+# Subtest: 真回环转写：multipart 到达上游、带 machine 头、返回文字进管道
+ok 10 - 真回环转写：multipart 到达上游、带 machine 头、返回文字进管道
+  ---
+  duration_ms: 11.1525
+  type: 'test'
+  ...
+# Subtest: 上游 4xx / 不可达 / 空转写：一律显式降级，绝不伪造听懂
+ok 11 - 上游 4xx / 不可达 / 空转写：一律显式降级，绝不伪造听懂
+  ---
+  duration_ms: 5.989416
+  type: 'test'
+  ...
+# Subtest: createPresence：帧进 → 文本出，转写失败走 onDrop 不进队列
+ok 12 - createPresence：帧进 → 文本出，转写失败走 onDrop 不进队列
+  ---
+  duration_ms: 44.81125
+  type: 'test'
+  ...
+# Subtest: 能力契约：门面声明的导出都存在，消费方与验收入口一致
+ok 13 - 能力契约：门面声明的导出都存在，消费方与验收入口一致
+  ---
+  duration_ms: 1.119542
+  type: 'test'
+  ...
+# Subtest: 同一答案冷却：同一 id 在冷却期内只答一次；fallback 无 id 永远放行；换 id 或过冷却期照常
+ok 14 - 同一答案冷却：同一 id 在冷却期内只答一次；fallback 无 id 永远放行；换 id 或过冷却期照常
+  ---
+  duration_ms: 0.168833
+  type: 'test'
+  ...
+# Subtest: meet.mjs 的问答队列接了同一答案冷却（真会议里语音多段会把同一答案连讲 4 遍）
+ok 15 - meet.mjs 的问答队列接了同一答案冷却（真会议里语音多段会把同一答案连讲 4 遍）
+  ---
+  duration_ms: 0.128334
+  type: 'test'
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 202.861542
