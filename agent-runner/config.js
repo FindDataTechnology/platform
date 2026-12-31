@@ -495,6 +495,24 @@ export function loadConfig(env = process.env) {
           .filter(([h, n]) => h && Number(n) > 0)
           .map(([h, n]) => [h, Number(n)]),
       ),
+      // 6.1 会话事件日志落 PG（append-only 表）：给了 URL 才启用；
+      // 不配 = 日志只在进程内 + 可注入 logSink（保持旧行为，rollback 就是清空 env）。
+      logPgUrl: String(env.AGENT_RUNNER_SESSION_PLANE_LOG_PG_URL ?? "").trim() || null,
+      logPgSchema: String(env.AGENT_RUNNER_SESSION_PLANE_LOG_PG_SCHEMA ?? "").trim() || "public",
+      logPgTable: String(env.AGENT_RUNNER_SESSION_PLANE_LOG_PG_TABLE ?? "").trim() || "agent_runner_session_log",
+      // 6.2 turn 边界 suspend：轮次成功后导出 workspace → 对象存储（COW 快照）→ 释放沙箱。
+      suspendOnTurnEnd: ["1", "true", "on"].includes(String(env.AGENT_RUNNER_SESSION_PLANE_SUSPEND_ON_TURN_END ?? "").trim().toLowerCase()),
+      // 本地 COW 临时目录（base/upper 每次重置；对象本体落对象存储）。
+      workspaceStoreDir: String(env.AGENT_RUNNER_SESSION_PLANE_WORKSPACE_STORE_DIR ?? "").trim() || null,
+      // 对象存储（S3 兼容 / RustFS）；不给则用本地目录对象存储（workspaceStoreDir/objects）。
+      s3: {
+        endpoint: String(env.AGENT_RUNNER_SESSION_PLANE_S3_ENDPOINT ?? "").trim() || null,
+        bucket: String(env.AGENT_RUNNER_SESSION_PLANE_S3_BUCKET ?? "").trim() || null,
+        accessKey: String(env.AGENT_RUNNER_SESSION_PLANE_S3_ACCESS_KEY ?? "").trim() || null,
+        secretKey: String(env.AGENT_RUNNER_SESSION_PLANE_S3_SECRET_KEY ?? "").trim() || null,
+        region: String(env.AGENT_RUNNER_SESSION_PLANE_S3_REGION ?? "").trim() || "us-east-1",
+        prefix: String(env.AGENT_RUNNER_SESSION_PLANE_S3_PREFIX ?? "").trim() || "session-plane/",
+      },
     },
   };
 }

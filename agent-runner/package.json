@@ -1,0 +1,27 @@
+{
+  "name": "facet-agent-runner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FACET execution-plane runner bundle (P0.5 / execution-plane-decoupling 1.6): the dependency closure of agent-runner/index.js only — no harness SDKs beyond what the runner statically imports, no web/electron/playwright/react/typescript. Lock is trimmed from the root package-lock.json by scripts/build-runner-bundle.mjs so every version/integrity matches the platform lock.",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "bundle:check": "node ../scripts/build-runner-bundle.mjs --check"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.5",
+    "@finddatatechnology/fd-knowledge": "0.1.8",
+    "@finddatatechnology/yongyi-client": "0.1.10",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "acpx": "0.23.0",
+    "better-sqlite3": "13.2.0",
+    "dotenv": "17.4.2",
+    "express": "4.22.3",
+    "js-yaml": "4.3.2",
+    "pg": "8.23.1"
+  }
+}

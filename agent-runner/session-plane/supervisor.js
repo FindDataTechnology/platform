@@ -51,7 +51,9 @@ export function createSessionSupervisor({
   gatewayGrantKey = null,
   gatewayGrantTtlMs = 24 * 3600 * 1000,
   recycleWarm = true,
-  logSink = null, // 可接 PG：({sessionId, entry}) => void，失败不许吞掉（6.1 的接线点）
+  logSink = null, // 可接 PG：({sessionId, entry}) => void|Promise，失败计入 logSinkErrors 并可由 logSinkErrors() 读出
+  loadLog = null, // 6.1：按 sessionId 读回历史事件（通常是 PG store.load / store.sink 的对端），供 admit/wake 续链
+  logRestore = new Map(), // 离线恢复：sessionId -> entries（不接 PG 时直接喂历史日志）
 } = {}) {
   if (!image) throw new SupervisorError("NO_IMAGE", "会话沙箱必须钉住 harness 镜像 digest");
   if (!k8s) throw new SupervisorError("NO_K8S_PORT", "缺少 k8s 端口，无法建沙箱");
@@ -60,6 +62,7 @@ export function createSessionSupervisor({
   const pods = new Map(); // podName -> sessionId（删除时反查）
   // warm 池的「实物」：已经跑起来、正等着 /bind 的沙箱 Pod（不是池账里的逻辑槽位）。
   const warm = new Map(); // harness -> [{name, endpoint, readyAt}]
+  const logCorrupt = new Set(); // 验链失败的会话（wake 拒绝恢复，绝不拿坏日志重建）
 
   const grantFor = (sessionId) =>
     gatewayGrantKey && sessionId ? mintGrant({ sessionId, key: gatewayGrantKey, ttlMs: gatewayGrantTtlMs, now }) : null;
@@ -67,11 +70,16 @@ export function createSessionSupervisor({
   const emit = (state, type, payload = null) => {
     appendLog(state.log, { type, payload, at: now() });
     if (logSink) {
-      try {
-        logSink({ sessionId: state.lease.sessionId, entry: state.log.entries[state.log.entries.length - 1] });
-      } catch {
-        // sink 失败不能悄悄改变调度结果，但要留在证据里（6.1 落 PG 时会变成告警）。
+      const entry = state.log.entries[state.log.entries.length - 1];
+      // sink 失败不能悄悄改变调度结果，但要留在证据里（6.1 落 PG 时会变成告警）。
+      const failed = () => {
         state.logSinkErrors = (state.logSinkErrors ?? 0) + 1;
+      };
+      try {
+        const r = logSink({ sessionId: state.lease.sessionId, entry });
+        if (r && typeof r.catch === "function") r.catch(failed);
+      } catch {
+        failed();
       }
     }
   };
@@ -191,6 +199,11 @@ export function createSessionSupervisor({
       if (existing.lease.harness !== harness) {
         throw new SupervisorError("SESSION_HARNESS_CONFLICT", `会话 ${sessionId} 已绑 ${existing.lease.harness}，不能改成 ${harness}`);
       }
+      if (existing.lease.state === "parked") {
+        // 6.2 turn 边界 suspend 之后的会话：不是终态，重新 wake（重放日志 → 重新 claim slot → 起新沙箱）。
+        const woken = await wake(sessionId, { reason: "resume-after-suspend" });
+        return { ...woken, idempotent: false, resumed: true };
+      }
       emit(existing, "session.reused", { slotId: existing.lease.slotId });
       return { ...publicView(existing), idempotent: true };
     }
@@ -204,9 +217,14 @@ export function createSessionSupervisor({
     }
 
     const lease0 = createLease({ sessionId, userId, harness, abilityDigest, imageDigest: image, profile, now: now() });
-    const state = { lease: applyEvent(applyEvent(lease0, { type: "claim", slotId: picked.slotId, at: now() }), { type: "start", slotId: picked.slotId, at: now() }), pod: null, log: createSessionLog({ sessionId }) };
+    // 6.1：同一 sessionId 再接入（终态后重来/进程重启后）要把历史事件接上，哈希链才不断。
+    let prior = [];
+    if (existing?.log?.entries?.length) prior = existing.log.entries;
+    else if (logRestore.has(sessionId)) prior = logRestore.get(sessionId) ?? [];
+    else if (typeof loadLog === "function") prior = (await loadLog(sessionId)) ?? [];
+    const state = { lease: applyEvent(applyEvent(lease0, { type: "claim", slotId: picked.slotId, at: now() }), { type: "start", slotId: picked.slotId, at: now() }), pod: null, log: createSessionLog({ sessionId, entries: prior }) };
     sessions.set(sessionId, state);
-    emit(state, "session.started", { slotId: picked.slotId, harness, coldStart: picked.coldStart });
+    emit(state, "session.started", { slotId: picked.slotId, harness, userId: userId ?? null, coldStart: picked.coldStart });
 
     // 先看 warm 池有没有真起着的沙箱：有就只 /bind，不再建 Pod。
     const hit = await claimWarm({ sessionId, userId, harness, abilityDigest });
@@ -344,6 +362,132 @@ export function createSessionSupervisor({
     return publicView(state);
   }
 
+  // 6.2 turn 边界 suspend：归还 CPU/内存但保留会话与卷快照。租约进 parked（不是终态），
+  // slot 释放回池、Pod 删掉；事件日志记 session.suspended（带 workspaceManifest），
+  // 下一轮 admit/wake 会重放日志、重新 claim slot、起新沙箱。产物/卷由调用方快照成
+  // 对象存储 manifest 后把 digest 交进来（调度层不直接碰对象存储）。
+  async function suspend(sessionId, { reason = "turn-end", workspaceManifest = null } = {}) {
+    const state = sessions.get(sessionId);
+    if (!state) return { ok: false, reason: "unknown-session" };
+    if (isTerminal(state.lease)) return { ok: false, reason: "terminal" };
+    if (state.lease.state !== "running" && state.lease.state !== "claimed") {
+      return { ok: false, reason: `not-active:${state.lease.state}` };
+    }
+    const slotId = state.lease.slotId;
+    const podName = state.pod?.name;
+    state.lease = applyEvent(state.lease, { type: "park", reason, at: now() });
+    releaseSlot(pool, { slotId, now: now() });
+    if (podName) {
+      await k8s.delete({ name: podName, namespace }).catch(() => {});
+      pods.delete(podName);
+    }
+    state.pod = null;
+    emit(state, "session.suspended", { reason, slotId, workspaceManifest: workspaceManifest ?? null });
+    return { ok: true, suspended: true, leaseState: state.lease.state, slotId, workspaceManifest: workspaceManifest ?? null };
+  }
+
+  // 6.1 wake(sessionId)：事件日志是唯一真相。验链 → replay → 重新占 slot → 起新沙箱
+  // （sessionId 不变，旧 Pod 若还在就删掉）。进程重启/沙箱丢失后靠它把会话接回来；
+  // 日志优先取进程内已有的链，其次 logRestore / loadLog（PG store.load）读回的历史。
+  async function wake(sessionId, { reason = "wake" } = {}) {
+    if (!sessionId) throw new SupervisorError("BAD_REQUEST", "wake 需要 sessionId");
+    const existing = sessions.get(sessionId);
+    if (existing && !isTerminal(existing.lease) && existing.pod?.endpoint) {
+      emit(existing, "session.woken", { slotId: existing.lease.slotId, reason, reused: true });
+      return { ...publicView(existing), woken: true, replayed: false, reused: true };
+    }
+    let entries = existing?.log?.entries?.length ? existing.log.entries : logRestore.get(sessionId) ?? [];
+    if (!entries.length && typeof loadLog === "function") entries = (await loadLog(sessionId)) ?? [];
+    if (!entries.length) throw new SupervisorError("NO_SESSION", `会话 ${sessionId} 没有可重放的日志`);
+    const log = createSessionLog({ sessionId, entries });
+    const v = verify(log);
+    if (!v.ok) {
+      logCorrupt.add(sessionId);
+      throw new SupervisorError("LOG_CORRUPT", `会话 ${sessionId} 日志哈希链在 ${v.brokenAt} 断了（${v.reason}）`, v);
+    }
+    const rep = replay(log);
+    let startIdx = -1;
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      if (entries[i].type === "session.started") {
+        startIdx = i;
+        break;
+      }
+    }
+    if (startIdx < 0) throw new SupervisorError("LOG_NO_START", `会话 ${sessionId} 日志缺少 session.started`);
+    const started = entries[startIdx];
+    const tail = entries.slice(startIdx + 1);
+    const lease0 = createLease({
+      sessionId,
+      userId: started.payload?.userId ?? "unknown",
+      harness: started.payload?.harness,
+      abilityDigest: started.payload?.abilityDigest ?? null,
+      imageDigest: image,
+      now: started.at,
+    });
+    const slot0 = started.payload?.slotId ?? "replay";
+    let lease = applyEvent(applyEvent(lease0, { type: "claim", slotId: slot0, at: started.at }), { type: "start", slotId: slot0, at: started.at });
+    const releasedEvt = tail.find((e) => e.type === "session.released");
+    const failedEvt = tail.find((e) => e.type === "sandbox.failed");
+    if (releasedEvt || failedEvt) {
+      // 重放出来已经是终态：不复活，只把状态重建出来（woken:false）。
+      const evt = releasedEvt ?? failedEvt;
+      lease = applyEvent(lease, { type: releasedEvt ? "release" : "fail", reason: evt.payload?.reason ?? "wake-terminal", at: evt.at });
+      const state = { lease, pod: null, log, logSinkErrors: 0 };
+      sessions.set(sessionId, state);
+      return { ...publicView(state), woken: false, replayed: true, released: true };
+    }
+    const decision = decideAdmission({ limits, usage: (usageOf ?? selfUsage)({ userId: lease.userId, sessionId }) });
+    if (!decision.admit) throw new SupervisorError("ADMISSION_REJECTED", `拒绝唤醒：${decision.reason}`, decision);
+    const picked = claim(pool, { harness: lease.harness, sessionId, now: now() });
+    if (picked.kind === "rejected") throw new SupervisorError("SLOT_BUSY", `会话 ${sessionId} 已占 slot ${picked.slotId}`);
+    try {
+      lease = reschedule(lease, { slotId: picked.slotId, reason, at: now() });
+    } catch (e) {
+      releaseSlot(pool, { slotId: picked.slotId, now: now() });
+      throw e;
+    }
+    const state = { lease, pod: null, log, logSinkErrors: 0 };
+    sessions.set(sessionId, state);
+    emit(state, "session.woken", { slotId: picked.slotId, reason, attempts: lease.attempts, events: entries.length, turns: rep.turns });
+    const oldPod = [...tail].reverse().find((e) => e.type === "sandbox.ready")?.payload?.pod;
+    if (oldPod) await k8s.delete({ name: oldPod, namespace }).catch(() => {});
+    const spec = buildSandboxPodSpec({
+      sessionId: podNameOf(sessionId, lease.attempts ?? 2).replace(/^sess-/, ""),
+      userId: lease.userId,
+      harness: lease.harness,
+      image: lease.imageDigest ?? image,
+      abilityDigest: lease.abilityDigest,
+      profile: lease.profile ?? "standard",
+      runtimeClass,
+      proxy,
+      command,
+      args,
+      runnerConfigMap,
+      turnCmd,
+      turnEnv,
+      sessionGrant: grantFor(sessionId),
+    });
+    stampSession(spec, sessionId);
+    spec.metadata.name = podNameOf(sessionId, lease.attempts ?? 2);
+    spec.metadata.labels["facet.io/session"] = String(sessionId);
+    try {
+      const applied = await k8s.apply(spec);
+      const name = applied?.name ?? spec.metadata.name;
+      const ready = await k8s.waitReady({ name, namespace, timeoutMs: readyTimeoutMs });
+      state.pod = { name, endpoint: ready?.endpoint ?? (await k8s.endpointOf({ name, namespace })), coldStart: picked.coldStart };
+      pods.set(name, sessionId);
+      // 租约从 claimed 进 running：重放恢复出来的是一个真正跑起来的会话，不是半截状态。
+      state.lease = applyEvent(state.lease, { type: "start", at: now() });
+      emit(state, "sandbox.ready", { pod: name, endpoint: state.pod.endpoint, coldStart: picked.coldStart, woken: true });
+      return { ...publicView(state), woken: true, replayed: true, events: entries.length, turns: rep.turns };
+    } catch (e) {
+      state.lease = applyEvent(state.lease, { type: "fail", reason: String(e?.message ?? e) });
+      releaseSlot(pool, { slotId: picked.slotId, now: now() });
+      emit(state, "sandbox.failed", { reason: String(e?.message ?? e) });
+      throw new SupervisorError("SANDBOX_FAILED", `唤醒会话 ${sessionId} 失败：${e?.message ?? e}`);
+    }
+  }
+
   // 进程重启：从 append-only 日志重建会话表与池占用（不信任内存）。
   function restore(entriesBySession = new Map()) {
     for (const [sessionId, entries] of entriesBySession) {
@@ -351,9 +495,17 @@ export function createSessionSupervisor({
       const v = verify(log);
       if (!v.ok) throw new SupervisorError("LOG_CORRUPT", `会话 ${sessionId} 日志哈希链在 ${v.brokenAt} 断了`);
       const replayed = replay(log);
-      const started = entries.find((e) => e.type === "session.started");
-      if (!started) continue;
-      const released = entries.some((e) => e.type === "session.released");
+      // 同一 sessionId 可能有多轮生命周期（终态后重新接入）：以最后一次 session.started 为准。
+      let startIdx = -1;
+      for (let i = entries.length - 1; i >= 0; i -= 1) {
+        if (entries[i].type === "session.started") {
+          startIdx = i;
+          break;
+        }
+      }
+      if (startIdx < 0) continue;
+      const started = entries[startIdx];
+      const tail = entries.slice(startIdx + 1);
       const lease0 = createLease({
         sessionId,
         userId: started.payload?.userId ?? "unknown",
@@ -365,13 +517,31 @@ export function createSessionSupervisor({
         slotId: started.payload?.slotId,
         at: started.at,
       });
-      if (released) lease = applyEvent(lease, { type: "release", at: replayed.lastAt });
-      const ready = [...entries].reverse().find((e) => e.type === "sandbox.ready");
-      sessions.set(sessionId, {
-        lease,
-        log,
-        pod: ready && !released ? { name: ready.payload?.pod, endpoint: ready.payload?.endpoint, coldStart: Boolean(ready.payload?.coldStart) } : null,
-      });
+      // 重放 tail 里的生命周期事件：suspend（parked）/ wake（reschedule→start）/ released / failed。
+      let pod = null;
+      for (const e of tail) {
+        const at = e.at ?? replayed.lastAt;
+        if (e.type === "sandbox.ready" || e.type === "sandbox.claimed-warm") {
+          pod = { name: e.payload?.pod, endpoint: e.payload?.endpoint, coldStart: Boolean(e.payload?.coldStart), warmHit: e.type === "sandbox.claimed-warm" || Boolean(e.payload?.warmHit) };
+          if (lease.state === "claimed") lease = applyEvent(lease, { type: "start", at });
+        } else if (e.type === "session.suspended" && !isTerminal(lease) && lease.state !== "parked") {
+          lease = applyEvent(lease, { type: "park", reason: e.payload?.reason ?? "suspended", at });
+          pod = null;
+        } else if (e.type === "session.rescheduled" && !isTerminal(lease)) {
+          lease = reschedule(lease, { slotId: e.payload?.slotId ?? lease.slotId, reason: e.payload?.reason ?? "rescheduled", at });
+          pod = null;
+        } else if (e.type === "session.woken" && !e.payload?.reused && !isTerminal(lease)) {
+          lease = reschedule(lease, { slotId: e.payload?.slotId ?? lease.slotId, reason: e.payload?.reason ?? "woken", at });
+          pod = null;
+        } else if (e.type === "sandbox.failed" && !isTerminal(lease)) {
+          lease = applyEvent(lease, { type: "fail", reason: String(e.payload?.reason ?? ""), at });
+          pod = null;
+        } else if (e.type === "session.released" && !isTerminal(lease)) {
+          lease = applyEvent(lease, { type: "release", at });
+          pod = null;
+        }
+      }
+      sessions.set(sessionId, { lease, log, pod });
     }
     return { sessions: sessions.size, active: [...sessions.values()].filter((s) => !isTerminal(s.lease)).length };
   }
@@ -381,11 +551,13 @@ export function createSessionSupervisor({
       sessions: [...sessions.values()].map(publicView),
       pool: poolSnapshot(pool),
       warm: warmSnapshot(),
+      logCorrupt: [...logCorrupt],
+      logSinkErrors: [...sessions.values()].reduce((n, s) => n + (s.logSinkErrors ?? 0), 0),
       routes: [...sessions.keys()].map((id) => route(id)).filter(Boolean),
     };
   }
 
-  return { admit, route, release, recover, restore, snapshot, pods, pool, sessions, limits, fillWarm, warmSnapshot };
+  return { admit, route, release, recover, restore, wake, suspend, snapshot, pods, pool, sessions, limits, fillWarm, warmSnapshot };
 }
 
 export { createPool, setTarget, prewarm };

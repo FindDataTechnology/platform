@@ -557,3 +557,43 @@ node scripts/test-session-plane.mjs      → 19/19；test-session-serving-bridge
 - 网关没有限流/配额计数（每会话 grantUses 计数已有，但未设上限拒绝）。
 - `claude -p` 这类真 harness 的 `turnCmd`/`turnEnv` 未配（等真 key）。
 - 6.1 PG 事件日志、6.2 产物对象存储/COW、7.2 image-gc、1.6 platform-api、recover 先试 warm、其余 4 台 runsc、公开快照 —— 未做。
+
+## A10 — 6.1 / 6.2 / 7.2 / 1.6：会话日志落 PG + wake 重放、turn 边界 suspend（对象存储 + COW）、image-gc 接 shouldReclaimImage、platform-api runner bundle
+
+这一段把 A7–A9 留的四个口子按「先判据后实现」逐个落地；能离线真跑的都给真跑证据，不能在本机做的（镜像压缩体积实测）如实标缺口，不冒充达标。
+
+**6.1 会话事件日志落 PG append-only + wake(sessionId) 重放**
+
+- 新件 `agent-runner/session-plane/session-log-pg.js`：`sessionLogDdl()` 建 append-only 表 + 链守卫触发器（跳号 `CHAIN_GAP` / `prev_hash` 不衔接 `CHAIN_MISMATCH` / 重复 seq `SEQ_CONFLICT` / 坏 hash `ENTRY_HASH_MISMATCH`）+ 拒 UPDATE/DELETE/TRUNCATE 的触发器（靠数据库拦，不靠调用方自觉）；`createPgSessionLogStore()` 的 `sink` 带按 seq 的失败重试队列（第 N 条写失败留在 `pending`，下一条 sink 先补 N 再写 N+1，不留洞）；`load(sessionId)` 读回整条链验链后交 `replay`，无日志 `SESSION_NOT_FOUND`，篡改 `LOG_CORRUPT`（带 `brokenAt/reason`）。
+- `session-log.js` 新增导出 `canonicalJson(value)`（对象键排序、数组保序、跳过 undefined），`entryHash` 改用 `canonicalJson(payload ?? null)`：PG `jsonb` 会重排对象键，原来 `JSON.stringify(payload)` 验链会把正常落库的条目误判成 content-tampered（这是首跑 4/8 的直接根因）。
+- `supervisor.js`：`logSink` 每条事件落库（含 userId），异步失败计 `snapshot.logSinkErrors`；`loadLog` 接 `wake(sessionId)`（`admit`/`ensure` 遇到不在内存的会话走日志重放恢复：重新 claim slot、新 Pod 带 `-a2` 尝试序号、删旧 Pod、链继续；重复 wake 复用活会话；终态会话重放后 `woken:false/released:true` 不建 Pod 不复活；篡改日志拒绝重建）。`agent-runner/config.js` 加 `AGENT_RUNNER_SESSION_PLANE_LOG_PG_URL/_SCHEMA/_TABLE`，`index.js` 配了 URL 才建 `pg.Pool` + `ensureSchema()` 并把 `logSink/loadLog` 注入 supervisor（不配 = 旧行为，回滚就是清 env）。
+- 回归 `scripts/test-session-log-pg.mjs` → **8/8 checks passed**（本机真实 PostgreSQL 17.11 `agent_runner_test`，隔离 schema 跑完 DROP）：DDL 触发器真实存在；sink 写入与内存内核逐条一致；UPDATE/DELETE/TRUNCATE 被数据库拒；四类链守卫；wake 重放出 turns/toolCalls/messages/lastSeq；改 payload 后 wake 报 `LOG_CORRUPT`；sink 失败补洞；supervisor 真接线（admit/release 每条进 PG，新 supervisor 只给 `loadLog` 也 wake 恢复并续链）。`test-session-supervisor.mjs` 同步加到 **16/16**（含 sink 失败计数、wake 新 Pod `-a2`、终态不复活）。
+
+**6.2 产物入对象存储 + workspace COW + turn 边界 suspend**
+
+- 新件 `object-store.js`：`createFsObjectStore`（内容寻址 sha256、同内容去重 `deduped:true`、缺对象 `OBJECT_NOT_FOUND`）与 `createS3ObjectStore`（复用 `lib/s3.js` 手写 SigV4，不引 AWS SDK；PUT→GET 往返，404 映射 `OBJECT_NOT_FOUND`）。
+- 新件 `workspace-cow.js`：`workspace-snapshot/1` manifest（文件 relpath→digest/size/mode，自身 digest 自校验）；`snapshotWorkspaceFiles/Dir` 同内容只落一份 blob；`writeWorkspaceFilesToDir/materializeWorkspacePayload` 还原前验 manifest 与每个 blob（`OBJECT_CORRUPT`/`MANIFEST_CORRUPT`/`UNSAFE_PATH` 拒绝 `../` 逃逸）；`createWorkspaceCow` 卷层 COW：base 只读 0444、写只进 upper、commit 复用未改 blob，旧 manifest/blob 不变。
+- `session-runner.js` 加 `/workspace/export` 与 `/workspace/restore` 真 HTTP（未绑定 409，`../` 400 `BAD_PATH`，正常导出带文件、还原写嵌套目录）。`turn-suspend.js`：`suspendAfterTurn` 从沙箱导出 → 对象存储快照（COW manifest）→ `supervisor.park`/删 Pod/还 slot/路由失效；`restoreBeforeTurn` 在下一轮新沙箱（wake 重建，Pod `-a2`）绑定后按 manifest 还原（二进制/文本都验）。`serving-bridge.js` 接 `beforeTurn/afterTurn` 钩子；`index.js` 加 `AGENT_RUNNER_SESSION_PLANE_SUSPEND_ON_TURN_END`（默认关，显式开）、`WORKSPACE_STORE_DIR`、`S3_*` 配置：未配 S3 用本地目录对象存储，配了走 S3。
+- 回归 `scripts/test-session-suspend.mjs` → **7/7 checks passed**（含：本地假 S3 HTTP 服务核对 SigV4 `Authorization` 头与 path-style PUT/GET；真沙箱导出→对象存储→park/删 Pod/还 slot→再 admit 走 wake 新 Pod→restore；serving-bridge 三轮 `prev=hello|saved=world` 证明换沙箱后还原生效，`stats.suspends=3`、日志 `session.suspended`×3、重建 `session.woken` ≥2）。
+
+**7.2 image-gc 接 `shouldReclaimImage`（Pending 感知 + 租约最小年龄）**
+
+- 新件 `agent-runner/session-plane/image-gc-guard.js`：`decideImageGc(...)` 调 7.1 的 `shouldReclaimImage` 判全局（skip 原因 `pending-unknown`/`pinned-unknown`/`candidates-unknown`/`pending-pod`/`lease-too-short`（带 `minRequiredSec`）/`all-in-use`/`nothing-to-reclaim`/`ok`），reclaimable = candidates − inUse（钉住镜像不删）；`extractImagesFromK8sJson` 递归收 image 字段（含 initContainers/Job 模板），`parseCrictlImages` 优先 repoDigests 否则 repoTags、跳过 `<none>`。
+- 新件 `scripts/image-gc-guard.mjs` CLI（stdout JSON，退出码 0 可删 / 3 跳过 / 2 用法错；`--reclaimable-out` 落清单）；新件 `agent-runner/session-plane/k8s/image-gc.sh`（锁目录 + trap 清理；kubectl 查 Pending 失败 → `--pending-unknown`，workloads 取图失败 → `--unknown-pinned`，crictl images 失败 → `--unknown-candidates`；guard exit 3 记日志不 rmi；exit 0 才按清单 `crictl rmi`，rmi 失败计 kept，`DRY_RUN` 不调 rmi）。
+- 回归 `scripts/test-image-gc-guard.mjs` → **5/5 checks passed**（纯函数决策矩阵；解析；CLI 退出码/清单；stub kubectl/crictl 真跑 bash：正常路径只删非钉住且 in-use 文件中的镜像也被钉住、Pending/lease-too-short/pending-unknown/candidates-unknown 全跳过且 0 次 rmi、DRY_RUN 0 次 rmi）。
+- **跨仓缺口（如实）**：老脚本 `fd-infra-deploy/tools/containerd-gc.sh` 在独立仓 `~/finddata/fd-infra-deploy-wanxing-bump-wt`，本仓无法改；本仓提供的是 session-plane 感知的新脚本，节点上的 cron 切换需在 fd-infra-deploy 仓单独提交并出片。
+
+**1.6 P0.5 platform-api runner bundle 独立锁（≤350MB 目标）**
+
+- 新件 `scripts/build-runner-bundle.mjs`：从 `agent-runner/index.js` 出发扫静态 import 闭包（剥注释后整文匹配多行 `import/export ... from`、副作用 import、字面量动态 import/require；注释剥离只认行首/空白后的 `/* */` 与 `//`，避免把正则字面量 `/\/*$/` 误当注释起点），把闭包裸包映射到根 `package-lock.json` 已安装版本，裁剪出独立 lock；`--check` 校验 package.json 依赖 == 闭包裸包、锁结构（lockfileVersion 3、全部 resolved+integrity、无 dev、无服务端重依赖、顶层可解析、与根 lock 版本/integrity 一致）。
+- 新件 `agent-runner/package.json` + `agent-runner/package-lock.json`：包名 `facet-agent-runner`，**10 个直接依赖**（`@deepseek-ai/dsh-sdk-client@0.2.2-rc.5`、`@finddatatechnology/fd-knowledge@0.1.8`、`@finddatatechnology/yongyi-client@0.1.10`、`@modelcontextprotocol/sdk@1.32.2`、`acpx@0.23.0`、`better-sqlite3@13.2.0`、`dotenv@17.4.2`、`express@4.22.3`、`js-yaml@4.3.2`、`pg@8.23.1`），锁内 **868 个包**（根锁 1561 的子集），闭包 **166 个文件**；`node scripts/build-runner-bundle.mjs --check` → `runner bundle OK：10 个直接依赖 · 868 个锁内包 · 闭包 166 文件`。
+- 新件 `docker/platform-api.Dockerfile`：只 `COPY agent-runner/package.json/lock` 到 `/app` 后 `npm ci --omit=dev --ignore-scripts`（只装 868 包，不再装根锁 1562 包里的 electron/playwright/react/typescript 与全部 harness SDK）；按闭包顶层目录 `COPY`（`agent-runner/ claude/ lib/ packages/ server/ services/ scripts/lib/ *.js`）；`USER node`、`CMD ["node","agent-runner/index.js"]`、监听 8790。
+- 改 `docker/image-budgets.json`：`platform-api` 的 note 更新为「runner bundle 已落地，体积实测待 CI 出片」，`forbidPaths` 加 `/opt/dsh`、`/opt/harness*`、`/opt/browser-mcp`、`/app/node_modules/{electron,playwright,typescript,react}` 等，`requirePaths` 加 `/app/agent-runner/index.js`、`express`、`pg`、`@deepseek-ai/dsh-sdk-client`；**`enforced` 保持 `false`**（本机无 docker/podman，≤350MB 未实测，不 gate、不冒充达标）。
+- 回归 `scripts/test-runner-bundle.mjs` → **4/4 checks passed**（闭包/依赖精确匹配根 lock；独立锁结构 868 包；`--check` 零发现 + 5 类篡改（删包/加无关包/标 dev/改版本/漏声明）全报红；Dockerfile 指令无 harness/playwright 安装且 COPY 覆盖闭包全部顶层目录、预算接线与生成函数幂等）。
+
+**仍然没做的（如实）**
+
+- 1.6 的镜像压缩体积 **≤350MB 未实测**：本机没有 docker/podman/nerdctl，`docker/platform-api.Dockerfile` 未在 CI 出片过；`image-budgets.json` 的 `platform-api` 仍是 `enforced:false`，实测回填后才有资格改 `true`。
+- 6.1 的 PG 路径只在 `AGENT_RUNNER_SESSION_PLANE_LOG_PG_URL` 配置后启用；生产未配该 env 前日志仍只在进程内，`session-log-pg.js` 的隔离 schema 回归不等于生产已接库。
+- 6.2 的 turn 边界 suspend 默认关闭（`AGENT_RUNNER_SESSION_PLANE_SUSPEND_ON_TURN_END`）；S3 后端只对本地假 S3（真 SigV4 HTTP）验证过，未对真实 RustFS/生产桶冒烟。
+- 7.2 旧脚本 `fd-infra-deploy/tools/containerd-gc.sh` 在独立仓未改（节点 cron 未切换）；`recover()` 重调度仍直接冷建（未先试 warm）；真模型 key、其余 4 台节点 runsc、公开快照重做 —— 同 A8/A9。

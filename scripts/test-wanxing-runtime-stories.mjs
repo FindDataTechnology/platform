@@ -16,6 +16,20 @@ const scenario = arg("scenario");
 if (!story || !scenario) { console.error("usage: node scripts/test-wanxing-runtime-stories.mjs --story <id> --scenario <id>"); process.exit(0); }
 const fail = (msg) => { console.error(`fail ${story}.${scenario}: ${msg}`); process.exit(1); };
 const read = (p) => readFileSync(path.join(ROOT, p), "utf8");
+// 归档后 change 目录带日期前缀迁入 archive/；活跃区优先、归档目录兜底（同 education/career 故事判据）。
+const EXEC_PLANE_DIR = (() => {
+  const active = "openspec/changes/execution-plane-decoupling";
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const hit = readdirSync(path.join(ROOT, "openspec/changes/archive"))
+      .filter((n) => n.endsWith("-execution-plane-decoupling"))
+      .sort()
+      .pop();
+    if (hit) return `openspec/changes/archive/${hit}`;
+  } catch {}
+  return active;
+})();
+const EXEC_PLANE_EV = `${EXEC_PLANE_DIR}/evidence.md`;
 const load = (p) => JSON.parse(read(p));
 const _grep = (pattern, files) => {
   try { return execFileSync("grep", ["-rn", "-E", pattern, ...files], { cwd: ROOT, encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] }).trim(); }
@@ -1436,7 +1450,7 @@ const CHECKS = {
     } catch (e) {
       fail(`技能缓存回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
     }
-    const evPath = "openspec/changes/execution-plane-decoupling/evidence.md";
+    const evPath = EXEC_PLANE_EV;
     if (!existsSync(path.join(ROOT, evPath))) fail(`缺 ${evPath}（同 pid 两会话的实测证据必须落盘）`);
     const ev = read(evPath);
     if (!/A1[\s\S]{0,4000}?live=true/.test(ev)) fail(`${evPath} 未记录 real-harness 实测（需要 A1 段下 live=true 的证据行）`);
@@ -1516,7 +1530,7 @@ const CHECKS = {
     const instSrc = read(inst);
     if (!/io\.containerd\.runsc\.v1/.test(instSrc)) fail("安装脚本的 runtime_type 不是 io.containerd.runsc.v1（会去拉 containerd-shim-v2-runsc，起不来）");
     if (!/gvisor-bin/.test(instSrc)) fail("安装脚本没有把辅助二进制装进 gvisor-bin/（会报 sidecar gvisor_sentry not usable）");
-    const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
+    const ev = read(EXEC_PLANE_EV);
     if (!/Linux version 4\.19\.0-gvisor/.test(ev)) fail("evidence 没有 gVisor 内核指纹实测（不许把未生效写成已生效）");
     if (!/sess-conf-/.test(ev)) fail("evidence 没有四节点一致性验收的实测表");
     if (!/其余 4 台/.test(ev) || !/5\.1/.test(ev)) fail("evidence 未如实记录仍未覆盖的节点与未接线的 manager（不许只写成功面）");
@@ -1528,7 +1542,7 @@ CHECKS["us-wxr-exec-plane-decouple.A4"] = () => {
   // 释放回池、按日志重建路由、篡改日志拒绝重建。
   try {
     const out = execFileSync(process.execPath, ["scripts/test-session-supervisor.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
-    if (!/11\/11 checks passed/.test(out.replace(/\n/g, " "))) fail(`会话接入层回归未全绿（要 11/11）：${out.slice(-800)}`);
+    if (!/(\d+)\/\1 checks passed/.test(out.replace(/\n/g, " "))) fail(`会话接入层回归未全绿：${out.slice(-800)}`);
   } catch (e) {
     fail(`会话接入层回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
   }
@@ -1541,9 +1555,9 @@ CHECKS["us-wxr-exec-plane-decouple.A4"] = () => {
   for (const needle of ["kernel", "gvisor", "route(", "release("]) {
     if (!smoke.includes(needle)) fail(`真集群冒烟没有断言「${needle}」`);
   }
-  const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
+  const ev = read(EXEC_PLANE_EV);
   if (!/session-admission-smoke/.test(ev)) fail("evidence 没有真集群接入冒烟的实测记录（不许把没跑的写进契约）");
-  return "真跑：接入层离线 11/11 + route(sessionId)/recover/restore 在册 + 真集群冒烟断言 gVisor 与释放回池（A4）";
+  return "真跑：接入层离线全绿（含 6.1 日志 sink/wake 与 6.2 suspend 恢复）+ route(sessionId)/recover/restore 在册 + 真集群冒烟断言 gVisor 与释放回池（A4）";
 };
 
 // A5：warm 池必须从「池账」变成「预建真沙箱」——沙箱内的 session-runner 自己 /bind 才算命中，
@@ -1574,7 +1588,7 @@ CHECKS["us-wxr-exec-plane-decouple.A5"] = () => {
   for (const needle of ["warmHit", "warm-pod", "gvisor", "fillWarm", "getJson"]) {
     if (!smoke.includes(needle)) fail(`warm 池真集群冒烟没有断言「${needle}」`);
   }
-  const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
+  const ev = read(EXEC_PLANE_EV);
   if (!/A6 — warm 池/.test(ev)) fail("evidence 没有 warm 池段（A6）");
   if (!/session-warm-pool-smoke\.mjs`?\)? → `?PASSED/.test(ev) && !/session-warm-pool-smoke[\s\S]{0,200}PASSED/.test(ev)) fail("evidence 没有 warm 池真集群冒烟 PASSED 的实测记录");
   if (!/5\.3 /.test(ev) || !/仍然没做的/.test(ev)) fail("evidence 未如实记录仍未做的 5.3/6.1/7.2/1.6");
@@ -1619,7 +1633,7 @@ CHECKS["us-wxr-exec-plane-decouple.A6"] = () => {
   }
   const cfg = read("agent-runner/config.js");
   if (!/AGENT_RUNNER_SESSION_PLANE_HARNESSES/.test(cfg)) fail("config 没有会话面接管名单开关");
-  const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
+  const ev = read(EXEC_PLANE_EV);
   if (!/A7 — 沙箱内真跑一轮/.test(ev)) fail("evidence 没有「沙箱内真跑一轮」段（A7）");
   return "真跑：bridge 8/8 + runner/执行体 16/16 + 内核 19/19 + 网关 44/44（含会话授信）（真进程、真 HTTP、manager 不落本地 child）（A6）";
 };

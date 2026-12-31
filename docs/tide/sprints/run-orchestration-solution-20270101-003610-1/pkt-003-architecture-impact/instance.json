@@ -1,0 +1,299 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-architecture-impact",
+  "title": "架构规格更新：会话沙箱执行面状态外置与护栏（PG 日志/wake、对象存储 COW/suspend、image-gc、runner bundle）",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "execution-plane-decoupling 的会话执行面状态外置与资源护栏机制：把会话事件日志落到 PostgreSQL append-only 表并由 wake(sessionId) 重放恢复；把会话 workspace 产物快照进对象存储（内容寻址 + COW manifest）并在 turn 边界 suspend（park 沙箱、还 slot，下一轮在新沙箱按 manifest 还原）；把节点镜像回收接到 Pending 感知的 shouldReclaimImage 护栏；把 platform-api 执行面所需的 agent-runner 闭包从根锁拆成独立 runner bundle 锁与镜像定义。它不拥有模型出口网关与按会话授信（6.3/6.4）、不拥有沙箱内核调度与配额（4.x/5.x），也不负责 CI 出片与节点 cron 切换。",
+    "invariants": [
+      {
+        "id": "INV-LOG-ENTRY-HASH-CANONICAL",
+        "statement": "会话日志条目的 entryHash MUST 基于 canonicalJson(payload ?? null) 计算（对象键排序、数组保序、跳过 undefined 属性），使同一条目经 PostgreSQL jsonb 落库后重排键序仍能通过哈希链校验。",
+        "source": "agent-runner/session-plane/session-log.js（canonicalJson / entryHash）",
+        "verification": "node scripts/test-session-log-pg.mjs（8/8：sink 写入与内存内核逐条一致、load 读回验链通过）"
+      },
+      {
+        "id": "INV-LOG-DB-APPEND-ONLY",
+        "statement": "PG 会话日志表 MUST 由数据库触发器拒绝 UPDATE/DELETE/TRUNCATE，并由触发器拒绝跳号（CHAIN_GAP）、prev_hash 不衔接（CHAIN_MISMATCH）、重复 seq（SEQ_CONFLICT）与坏 hash（ENTRY_HASH_MISMATCH），不能只靠调用方自觉。",
+        "source": "agent-runner/session-plane/session-log-pg.js（sessionLogDdl）",
+        "verification": "node scripts/test-session-log-pg.mjs（DDL 触发器存在、UPDATE/DELETE/TRUNCATE 被拒、四类链守卫）"
+      },
+      {
+        "id": "INV-LOG-SINK-NO-GAP",
+        "statement": "PG sink 对同一会话 MUST 按 seq 递增写入；第 N 条写入失败后 MUST 保留为 pending，下一条 sink 先补写 N 成功后再写 N+1，不得在链上留下空洞或以新条目覆盖旧条目。",
+        "source": "agent-runner/session-plane/session-log-pg.js（sinkQueues / flushSinkQueue）",
+        "verification": "node scripts/test-session-log-pg.mjs（sink 失败补洞用例）；node scripts/test-session-supervisor.mjs（sink 失败计入 snapshot.logSinkErrors）"
+      },
+      {
+        "id": "INV-WAKE-REPLAY-AND-TERMINAL",
+        "statement": "wake(sessionId) MUST 从完整日志链验链后重放恢复会话表与路由（新 Pod 带 -a2 尝试序号、旧 Pod 删除、slot 重新认领、链继续）；重放时为终态的会话 MUST 不复活且不建 Pod；日志链被篡改 MUST 拒绝重建（LOG_CORRUPT）。",
+        "source": "agent-runner/session-plane/supervisor.js（wake / restore / loadLog）",
+        "verification": "node scripts/test-session-log-pg.mjs（wake 重放与篡改 LOG_CORRUPT）；node scripts/test-session-supervisor.mjs（16/16：wake 新 Pod -a2、终态不复活、篡改拒绝）"
+      },
+      {
+        "id": "INV-COW-SNAPSHOT-VERIFIED",
+        "statement": "workspace 快照 MUST 以 workspace-snapshot/1 manifest 记录 relpath→digest/size/mode 并自校验 manifest digest；同内容字节只落一份 blob；还原前 MUST 校验每个 blob 的 sha256（不匹配 OBJECT_CORRUPT）并拒绝 ../ 等越界路径（UNSAFE_PATH）；卷层 COW 的 base 只读（0444），写只进 upper，commit 复用未改 blob 且不改旧 manifest/blob。",
+        "source": "agent-runner/session-plane/workspace-cow.js；agent-runner/session-plane/object-store.js",
+        "verification": "node scripts/test-session-suspend.mjs（7/7：去重、manifest 自校验、OBJECT_CORRUPT/MANIFEST_CORRUPT/UNSAFE_PATH、base 只读与 commit 复用）"
+      },
+      {
+        "id": "INV-SUSPEND-PARK-AND-RESTORE",
+        "statement": "turn 边界 suspend MUST 在轮次结束后导出 workspace → 写对象存储快照 → park 会话并删 Pod、还 slot、路由失效；下一轮 MUST 经 wake 重建新沙箱后再按 manifest 还原，且还原必须发生在该轮执行体启动之前；/workspace/export 与 /workspace/restore 对未绑定会话 MUST 返回 409，对越界路径 MUST 返回 400 BAD_PATH。",
+        "source": "agent-runner/session-plane/turn-suspend.js；session-runner.js；serving-bridge.js",
+        "verification": "node scripts/test-session-suspend.mjs（端到端新 Pod -a2 还原、serving-bridge 三轮 prev=hello|saved=world、stats.suspends=3、session.suspended×3）"
+      },
+      {
+        "id": "INV-GC-FAILSAFE-SKIP",
+        "statement": "镜像回收决策 MUST 委托 shouldReclaimImage：存在 Pending Pod、租约短于最坏拉取×1.5、in-use 或任何输入未知（pending-unknown / pinned-unknown / candidates-unknown）时 MUST 跳过（CLI exit 3、reclaimable 为空），节点脚本 MUST 因此一次 crictl rmi 都不调用；仅 guard exit 0 时才可删除 reclaimable 清单中且不在 in-use 的镜像。",
+        "source": "agent-runner/session-plane/image-gc-guard.js；scripts/image-gc-guard.mjs；agent-runner/session-plane/k8s/image-gc.sh",
+        "verification": "node scripts/test-image-gc-guard.mjs（5/5：决策矩阵、解析、CLI 退出码/清单、stub kubectl/crictl 真跑 bash 的跳过与 0 次 rmi、DRY_RUN 0 次 rmi）"
+      },
+      {
+        "id": "INV-RUNNER-BUNDLE-CLOSURE-LOCK",
+        "statement": "agent-runner/package.json 的 dependencies MUST 逐项等于 agent-runner/index.js 静态 import 闭包（相对 import 可解析、裸包集合一致）且版本精确等于根 package-lock.json 已安装版本；agent-runner/package-lock.json MUST 由 build-runner-bundle.mjs 从根锁裁剪得到（lockfileVersion 3、全部 resolved+integrity、无 dev、无 electron/playwright/typescript/react 等服务端或 harness 重依赖）；--check 发现任何漂移 MUST 非零退出。",
+        "source": "scripts/build-runner-bundle.mjs；agent-runner/package.json；agent-runner/package-lock.json",
+        "verification": "node scripts/test-runner-bundle.mjs（4/4：闭包 166 文件/10 裸包、锁 868 包结构、--check 零发现且 5 类篡改报红、Dockerfile 与预算接线）"
+      }
+    ],
+    "components": [
+      {
+        "id": "session-log-pg",
+        "name": "PG 会话日志存储",
+        "responsibility": "建表与数据库级 append-only/链守卫触发器；sink 按 seq 重试补洞写入；load 验链读回供 wake 重放；暴露 ensureSchema/append/load。",
+        "interfaces": [
+          "sessionLogDdl({schema,table})",
+          "createPgSessionLogStore({pool,schema,table}) → {ensureSchema, sink, load}",
+          "SinkError 码：BAD_SESSION / BAD_ENTRY"
+        ],
+        "dependsOn": ["session-log.js", "pg"]
+      },
+      {
+        "id": "session-log-core",
+        "name": "会话日志内核（4.4）",
+        "responsibility": "append-only 条目与 sha256 哈希链（canonicalJson + entryHash）、verify 定位篡改点、replay 还原 turns/toolCalls/messages。",
+        "interfaces": ["canonicalJson(value)", "entryHash", "verify", "replay"],
+        "dependsOn": []
+      },
+      {
+        "id": "supervisor-wake",
+        "name": "会话接入层 wake/suspend 动作",
+        "responsibility": "admit/route/release/recover 之外的 wake（日志重放恢复）与 suspend/park 状态迁移；logSink 上报每条事件并统计失败；终态不复活。",
+        "interfaces": ["wake(sessionId)", "suspend/park 状态迁移", "logSink", "loadLog"],
+        "dependsOn": ["session-log-core", "session-log-pg", "pool.js", "kubectl-port.js"]
+      },
+      {
+        "id": "object-store",
+        "name": "对象存储抽象",
+        "responsibility": "内容寻址 put/get/has；fs 后端与 S3 兼容后端（复用 lib/s3.js 手写 SigV4，不引 AWS SDK）；缺对象统一 OBJECT_NOT_FOUND。",
+        "interfaces": ["createFsObjectStore({root})", "createS3ObjectStore({endpoint,bucket,accessKey,secretKey,region,prefix})", "put(bytes)/get(digest)/has(digest)"],
+        "dependsOn": ["lib/s3.js"]
+      },
+      {
+        "id": "workspace-cow",
+        "name": "workspace COW 快照",
+        "responsibility": "生成与校验 workspace-snapshot/1 manifest；blob 去重；按 manifest 还原到目录；卷层 base 只读 + upper 写 + commit 复用未改 blob。",
+        "interfaces": ["snapshotWorkspaceFiles/Dir", "writeWorkspaceFilesToDir", "putWorkspaceManifest/readWorkspaceManifest", "createWorkspaceCow"],
+        "dependsOn": ["object-store"]
+      },
+      {
+        "id": "turn-suspend",
+        "name": "turn 边界挂起/还原编排",
+        "responsibility": "suspendAfterTurn：沙箱导出→对象存储快照→park/删 Pod/还 slot；restoreBeforeTurn：wake 后新沙箱按 manifest 还原。",
+        "interfaces": ["createTurnBoundarySuspend({supervisor,k8s,store,rootDir}) → {suspendAfterTurn, restoreBeforeTurn}"],
+        "dependsOn": ["supervisor-wake", "workspace-cow", "session-runner"]
+      },
+      {
+        "id": "session-runner-workspace",
+        "name": "沙箱内 workspace HTTP 面",
+        "responsibility": "在已绑定会话的沙箱内提供 /workspace/export 与 /workspace/restore；未绑定 409、越界路径 400 BAD_PATH。",
+        "interfaces": ["POST /workspace/export", "POST /workspace/restore"],
+        "dependsOn": ["workspace-cow"]
+      },
+      {
+        "id": "image-gc-guard",
+        "name": "镜像回收护栏",
+        "responsibility": "把 Pending Pod 数、钉住镜像（workloads/in-use）、候选镜像与租约参数交给 shouldReclaimImage，输出可删清单或不删理由与退出码；节点 shell 脚本负责查集群/CRI、加锁与执行 rmi。",
+        "interfaces": ["decideImageGc(input)", "extractImagesFromK8sJson", "parseCrictlImages", "CLI image-gc-guard.mjs（exit 0/3/2）", "k8s/image-gc.sh"],
+        "dependsOn": ["quota.js（shouldReclaimImage）"]
+      },
+      {
+        "id": "runner-bundle",
+        "name": "platform-api 执行面依赖闭包",
+        "responsibility": "扫描 agent-runner/index.js 相对 import 闭包，生成并校验独立 package.json/lock，并为 platform-api.Dockerfile 提供 COPY 顶层目录清单。",
+        "interfaces": ["scanRunnerClosure(rootDir)", "generateRunnerLock(rootDir)", "runBundleCheck(rootDir)", "summarizeBundle(rootDir)"],
+        "dependsOn": ["package-lock.json"]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "会话事件日志的 PG append-only 存储、数据库级链守卫与 sink 补洞重试",
+        "supervisor wake(sessionId) 日志重放恢复语义与终态不复活规则",
+        "workspace 产物对象存储快照（manifest/COW）与 turn 边界 suspend/restore 编排",
+        "会话沙箱 /workspace/export 与 /workspace/restore 接口契约",
+        "image-gc 的 Pending/租约/未知态决策与节点脚本的 fail-safe 跳过语义",
+        "agent-runner 执行面闭包的独立依赖锁与 platform-api 镜像定义"
+      ],
+      "doesNotOwn": [
+        "模型出口网关凭证注入与按会话授信（6.3/6.4）",
+        "沙箱 Pod spec、RuntimeClass、NetworkPolicy、gVisor 节点安装与一致性验收（4.x）",
+        "warm 池预建沙箱与按 sessionId 路由（5.x）",
+        "CI 出片、镜像压缩体积实测与 enforced 开关翻转（1.5/1.6 的实测部分）",
+        "节点上 fd-infra-deploy 仓 containerd-gc.sh 的 cron 切换（跨仓）",
+        "生产 env 启用与真实 RustFS 桶冒烟"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-001",
+        "decision": "entryHash 改用 canonicalJson(payload ?? null) 而不是 JSON.stringify(payload)。",
+        "consequence": "哈希不再受对象键插入顺序影响，适配 PostgreSQL jsonb 重排键序；代价是历史日志若以旧序列化规则落盘需要同规则验链（本变更前无生产 PG 日志）。"
+      },
+      {
+        "id": "ADR-002",
+        "decision": "PG sink 使用每会话按 seq 的 pending 重试队列，而不是依赖单次写入成功或事务包裹全部写入。",
+        "consequence": "某条 sink 失败后下一条先补旧再写新，链上不留洞；代价是失败条目滞留内存 pending，进程崩溃会丢未落库尾段，需靠后续重放/重试补齐。"
+      },
+      {
+        "id": "ADR-003",
+        "decision": "对象存储做成 fs 与 S3 两后端可切换，S3 复用 lib/s3.js 手写 SigV4 而不引入 AWS SDK。",
+        "consequence": "runner 闭包不增加新依赖、离线回归可用本地假 S3 真 HTTP 校验签名；代价是需自行维护 SigV4 与 path-style 行为。"
+      },
+      {
+        "id": "ADR-004",
+        "decision": "workspace 快照采用内容寻址 blob + 自校验 manifest（workspace-snapshot/1），卷层 COW 以 0444 只读 base + upper 写 + commit 复用未改 blob 实现。",
+        "consequence": "还原前可验证完整性与路径安全，未改大文件不重复上传；代价是每次 commit 需重算 manifest 并生成新 digest。"
+      },
+      {
+        "id": "ADR-005",
+        "decision": "turn 边界 suspend 默认关闭，仅在显式配置 AGENT_RUNNER_SESSION_PLANE_SUSPEND_ON_TURN_END 时启用；PG 日志同样仅在配置 LOG_PG_URL 时启用。",
+        "consequence": "未配生产 env 前行为与旧版一致，回滚只需清 env；代价是新能力默认不生效，需要单独完成生产启用与冒烟。"
+      },
+      {
+        "id": "ADR-006",
+        "decision": "镜像回收决策收敛为纯函数 decideImageGc 与 CLI 退出码（0 可删 / 3 跳过 / 2 用法错），节点 shell 脚本只做查询、加锁与按清单 rmi。",
+        "consequence": "决策可离线真跑回归、任何查询失败都 fail-safe 跳过（0 次 rmi）；代价是运维需同时部署 CLI 与脚本，且旧跨仓脚本需另一仓切换才生效。"
+      },
+      {
+        "id": "ADR-007",
+        "decision": "platform-api 依赖不从根 package.json 手工维护，而是由 build-runner-bundle.mjs 从 agent-runner/index.js 闭包推导并从根 lock 裁剪独立 lock，--check 强制依赖/锁零漂移。",
+        "consequence": "新增跨目录 import 时 --check 先报缺依赖，避免镜像少装；代价是闭包扫描需处理多行 import、动态 import 与注释/正则边界，锁定 166 文件 10 直接依赖 868 锁包。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "6.1 PG 日志真实回归（本机 PostgreSQL 17.11 隔离 schema）",
+        "result": "node scripts/test-session-log-pg.mjs → 8/8 checks passed",
+        "status": "passed"
+      },
+      {
+        "check": "6.2 对象存储/COW/suspend 真跑回归（含假 S3 真 SigV4 HTTP 与换沙箱三轮还原）",
+        "result": "node scripts/test-session-suspend.mjs → 7/7 checks passed",
+        "status": "passed"
+      },
+      {
+        "check": "7.2 image-gc 护栏回归（纯函数 + CLI + stub kubectl/crictl 真跑 bash）",
+        "result": "node scripts/test-image-gc-guard.mjs → 5/5 checks passed",
+        "status": "passed"
+      },
+      {
+        "check": "1.6 runner bundle 闭包/锁/Dockerfile/预算接线回归",
+        "result": "node scripts/test-runner-bundle.mjs → 4/4 checks passed；node scripts/build-runner-bundle.mjs --check → runner bundle OK：10 个直接依赖 · 868 个锁内包 · 闭包 166 文件",
+        "status": "passed"
+      },
+      {
+        "check": "接入层与内核回归不退化",
+        "result": "test-session-supervisor 16/16、test-session-plane 19/19、test-session-runner 16/16、test-session-serving-bridge 8/8、test-egress-sidecar 44/44 全部 passed",
+        "status": "passed"
+      },
+      {
+        "check": "platform-api 镜像压缩体积 ≤350MB 实测（docker build + docker save | gzip -9）",
+        "result": "未执行：本机无 docker/podman/nerdctl；image-budgets.json 的 platform-api 保持 enforced:false 待 CI 出片回填",
+        "status": "pending"
+      },
+      {
+        "check": "跨仓 fd-infra-deploy/tools/containerd-gc.sh 切换与真节点冒烟",
+        "result": "未执行：脚本位于独立仓 fd-infra-deploy，本仓无法修改或部署",
+        "status": "pending"
+      }
+    ],
+    "open_questions": [
+      "platform-api.Dockerfile 在 CI 出片后的真实压缩体积是多少，能否在 350MB 预算内？首次实测前 enforced 保持 false。",
+      "6.1 PG 日志与 6.2 turn 边界 suspend 在生产 env 启用后，真实 RustFS/生产桶与并发会话下的表现是否需要额外压测？",
+      "跨仓 fd-infra-deploy 仓的 containerd-gc 脚本切换由哪个变更承接、何时做真节点 DRY_RUN 与实删冒烟？"
+    ],
+    "views": [
+      {
+        "id": "review",
+        "purpose": "架构评审页：展示状态外置（PG 日志→wake、对象存储 COW→suspend/restore）、image-gc 护栏与 runner bundle 边界的不变量、组件职责、决策与验证状态"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-IMAGE-SIZE-UNMEASURED",
+        "risk": "platform-api 镜像未实际构建，≤350MB 目标可能首次出片不达标，enforced:false 期间没有体积闸门拦截。",
+        "mitigation": "CI 出片后用 docker save | gzip -9 实测并回填 image-budgets.json 与 evidence.md A10，达标后再开启 enforced；独立锁已把依赖从根锁 1561 包裁到 868 包并禁止 electron/playwright/typescript/react 等重依赖。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-PROD-ENV-OFF",
+        "risk": "PG 日志与 suspend 均默认关闭，生产未配 env 时新能力不生效；配置错误可能在运行期才暴露。",
+        "mitigation": "回归覆盖未配置时保持旧行为；启用前按 evidence.md A10 的 env 清单逐项配置并在测试库/测试桶冒烟，回滚只需清空 env。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-S3-ONLY-FAKE",
+        "risk": "S3 对象存储只对本地假 S3 验证过真 SigV4 HTTP，未对真实 RustFS 生产桶验证 TLS/兼容性差异。",
+        "mitigation": "上线前在真实 RustFS 桶跑一次导出→还原冒烟，并把结果补进 evidence.md。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-CROSS-REPO-GC",
+        "risk": "节点实际 cron 仍调用 fd-infra-deploy 仓的旧 containerd-gc.sh，无 Pending 感知的旧逻辑未被替换。",
+        "mitigation": "在本仓提供 session-plane 感知的 image-gc.sh + image-gc-guard.mjs 并通过 5/5 回归；后续在 fd-infra-deploy 仓提交切换并做真节点冒烟。",
+        "severity": "medium"
+      }
+    ]
+  },
+  "refs": [
+    { "id": "evidence-md", "path": "../../../../../openspec/changes/archive/2027-01-01-execution-plane-decoupling/evidence.md" },
+    { "id": "tasks-md", "path": "../../../../../openspec/changes/archive/2027-01-01-execution-plane-decoupling/tasks.md" },
+    { "id": "session-log-pg-js", "path": "../../../../../agent-runner/session-plane/session-log-pg.js" },
+    { "id": "session-log-js", "path": "../../../../../agent-runner/session-plane/session-log.js" },
+    { "id": "supervisor-js", "path": "../../../../../agent-runner/session-plane/supervisor.js" },
+    { "id": "serving-bridge-js", "path": "../../../../../agent-runner/session-plane/serving-bridge.js" },
+    { "id": "session-runner-js", "path": "../../../../../agent-runner/session-plane/session-runner.js" },
+    { "id": "object-store-js", "path": "../../../../../agent-runner/session-plane/object-store.js" },
+    { "id": "workspace-cow-js", "path": "../../../../../agent-runner/session-plane/workspace-cow.js" },
+    { "id": "turn-suspend-js", "path": "../../../../../agent-runner/session-plane/turn-suspend.js" },
+    { "id": "image-gc-guard-js", "path": "../../../../../agent-runner/session-plane/image-gc-guard.js" },
+    { "id": "image-gc-sh", "path": "../../../../../agent-runner/session-plane/k8s/image-gc.sh" },
+    { "id": "image-gc-cli", "path": "../../../../../scripts/image-gc-guard.mjs" },
+    { "id": "build-runner-bundle", "path": "../../../../../scripts/build-runner-bundle.mjs" },
+    { "id": "runner-package-json", "path": "../../../../../agent-runner/package.json" },
+    { "id": "runner-package-lock", "path": "../../../../../agent-runner/package-lock.json" },
+    { "id": "platform-api-dockerfile", "path": "../../../../../docker/platform-api.Dockerfile" },
+    { "id": "image-budgets", "path": "../../../../../docker/image-budgets.json" },
+    { "id": "config-js", "path": "../../../../../agent-runner/config.js" },
+    { "id": "index-js", "path": "../../../../../agent-runner/index.js" },
+    { "id": "test-session-log-pg", "path": "../../../../../scripts/test-session-log-pg.mjs" },
+    { "id": "test-session-suspend", "path": "../../../../../scripts/test-session-suspend.mjs" },
+    { "id": "test-image-gc-guard", "path": "../../../../../scripts/test-image-gc-guard.mjs" },
+    { "id": "test-runner-bundle", "path": "../../../../../scripts/test-runner-bundle.mjs" }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "按 doc-architecture-spec@1.1.0 新建：记录 6.1 PG 日志与 wake、6.2 对象存储 COW 与 turn 边界 suspend、7.2 image-gc 护栏、1.6 runner bundle 的不变量、组件、边界、ADR、验证（含 ≤350MB 未实测 pending）与风险"
+    }
+  ]
+}

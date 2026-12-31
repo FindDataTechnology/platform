@@ -314,6 +314,111 @@ check("warm 池：认领失败的 warm 沙箱被删掉并回落冷建（不把�
   assert.equal(k8s.pods.size, 1);
 });
 
+check("6.1 日志 sink：每条事件都落 sink（含 userId），异步失败计入 snapshot.logSinkErrors", async () => {
+  const k8s = fakeK8s();
+  const seen = [];
+  const sup = createSessionSupervisor({
+    image: IMG,
+    k8s,
+    logSink: ({ sessionId, entry }) => {
+      seen.push({ sessionId, ...entry });
+    },
+  });
+  await sup.admit({ sessionId: "s-sink", userId: "u9", harness: "claude-code" });
+  const st = sup.sessions.get("s-sink");
+  assert.equal(seen.length, st.log.entries.length, "每个事件都要进 sink");
+  assert.deepEqual(seen.map((e) => e.seq), st.log.entries.map((e) => e.seq));
+  assert.equal(seen[0].type, "session.started");
+  assert.equal(seen[0].payload.userId, "u9", "session.started 要带 userId（重放恢复要靠它重建租约）");
+  assert.equal(sup.snapshot().logSinkErrors, 0);
+
+  const bad = createSessionSupervisor({ image: IMG, k8s: fakeK8s(), logSink: async () => { throw new Error("pg down"); } });
+  await bad.admit({ sessionId: "s-bad", userId: "u1", harness: "claude-code" });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(bad.snapshot().logSinkErrors >= 1, "异步 sink 失败不能吞掉，要能数出来");
+});
+
+check("6.1 wake：新进程从日志重放恢复（重新 claim slot / 新 Pod -a2 / 旧 Pod 删 / 链继续；重复 wake 复用；篡改拒绝）", async () => {
+  const k8s = fakeK8s();
+  const sup = createSessionSupervisor({ image: IMG, k8s });
+  const first = await sup.admit({ sessionId: "s-wake", userId: "u7", harness: "claude-code" });
+  const entries = [...sup.sessions.get("s-wake").log.entries];
+  const oldPod = first.pod.name;
+  const stored = new Map([["s-wake", entries]]);
+  const revived = createSessionSupervisor({ image: IMG, k8s, loadLog: async (sid) => stored.get(sid) ?? [] });
+  const w = await revived.wake("s-wake", { reason: "process-restart" });
+  assert.equal(w.sessionId, "s-wake", "sessionId 不变");
+  assert.equal(w.woken, true);
+  assert.equal(w.replayed, true);
+  assert.equal(w.events, entries.length);
+  assert.equal(w.leaseState, "running");
+  assert.notEqual(w.slotId, first.slotId, "wake 要重新 claim 一个 slot");
+  assert.match(w.pod.name, /-a2$/);
+  assert.equal(k8s.pods.has(oldPod), false, "旧 Pod 要删掉");
+  assert.equal(k8s.pods.has(w.pod.name), true);
+  assert.equal(revived.route("s-wake")?.pod, w.pod.name);
+  const log = revived.sessions.get("s-wake").log;
+  assert.equal(verify(log).ok, true, "续写后的哈希链仍可验");
+  const added = log.entries.slice(entries.length).map((e) => e.type);
+  assert.ok(added.includes("session.woken"), "wake 本身也要进日志");
+  assert.ok(added.includes("sandbox.ready"));
+  stored.set("s-wake", [...log.entries]);
+  const again = await revived.wake("s-wake");
+  assert.equal(again.reused, true, "活着的会话重复 wake 直接复用");
+  assert.equal(again.replayed, false);
+  assert.equal(again.pod.name, w.pod.name);
+
+  const tampered = entries.map((e) => ({ ...e, payload: { ...e.payload } }));
+  tampered[0].payload.harness = "tampered";
+  const bad = createSessionSupervisor({ image: IMG, k8s: fakeK8s(), logRestore: new Map([["s-bad", tampered]]) });
+  await assert.rejects(() => bad.wake("s-bad"), (e) => e instanceof SupervisorError && e.code === "LOG_CORRUPT");
+  assert.equal(bad.snapshot().routes.length, 0, "坏日志不许拿来建沙箱");
+  assert.deepEqual(bad.snapshot().logCorrupt, ["s-bad"]);
+});
+
+check("6.1 wake：重放出来已是终态的会话不复活（woken:false, released:true），不建 Pod", async () => {
+  const k8s = fakeK8s();
+  const sup = createSessionSupervisor({ image: IMG, k8s });
+  await sup.admit({ sessionId: "s-rel", userId: "u1", harness: "claude-code" });
+  await sup.release("s-rel");
+  const entries = [...sup.sessions.get("s-rel").log.entries];
+  const before = k8s.calls.apply;
+  const fresh = createSessionSupervisor({ image: IMG, k8s, logRestore: new Map([["s-rel", entries]]) });
+  const w = await fresh.wake("s-rel");
+  assert.equal(w.woken, false);
+  assert.equal(w.released, true);
+  assert.equal(w.leaseState, "released");
+  assert.equal(k8s.calls.apply, before, "终态会话 wake 不建 Pod");
+  assert.equal(fresh.route("s-rel"), null);
+});
+
+check("6.2 suspend：turn 边界挂起 → parked / Pod 删 / slot 还池 / 路由失效；再 admit 走 wake 恢复（新 Pod -a2）", async () => {
+  const k8s = fakeK8s();
+  const sup = createSessionSupervisor({ image: IMG, k8s });
+  const first = await sup.admit({ sessionId: "s-susp", userId: "u1", harness: "claude-code" });
+  const digest = "a".repeat(64);
+  const s = await sup.suspend("s-susp", { reason: "turn-end", workspaceManifest: digest });
+  assert.equal(s.suspended, true);
+  assert.equal(s.leaseState, "parked");
+  assert.equal(s.workspaceManifest, digest);
+  assert.equal(sup.route("s-susp"), null, "挂起后无入口");
+  assert.equal(k8s.pods.has(first.pod.name), false, "挂起要删 Pod 归还 CPU/内存");
+  assert.equal(sup.pool.slots.filter((sl) => sl.state === "claimed").length, 0, "slot 要还池");
+  const entries = sup.sessions.get("s-susp").log.entries;
+  assert.equal(entries.at(-1).type, "session.suspended");
+  assert.equal(entries.at(-1).payload.workspaceManifest, digest);
+  assert.equal(verify(sup.sessions.get("s-susp").log).ok, true);
+
+  const resumed = await sup.admit({ sessionId: "s-susp", userId: "u1", harness: "claude-code" });
+  assert.equal(resumed.resumed, true);
+  assert.equal(resumed.woken, true);
+  assert.equal(resumed.leaseState, "running");
+  assert.equal(resumed.attempts, 2);
+  assert.match(resumed.pod.name, /-a2$/);
+  assert.equal(k8s.pods.has(resumed.pod.name), true);
+  assert.equal(sup.route("s-susp")?.pod, resumed.pod.name, "恢复后按 sessionId 仍能路由");
+});
+
 for (const [name, fn] of checks) {
   try {
     await fn();

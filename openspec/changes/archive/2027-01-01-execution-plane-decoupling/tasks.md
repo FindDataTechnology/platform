@@ -7,7 +7,7 @@
 - [x] 1.3 `.github/workflows/image-build-check.yml` 新增 `harness-images` job：按 harness 矩阵分别构建 base + harness 镜像，逐镜像跑 1.2 的闸门并写进 step summary，任一超阈 fail。
 - [x] 1.4 `scripts/test-image-size-budget.mjs`：闸门自身回归 7 例（达标 / 超 1MB 就红 / 缺读数必须红 / enforced:false 只记录 / 混入别的 harness 红 / 少装依赖红 / 真实生产单镜像必须判红）。
 - [x] 1.5 CI 真跑 `harness-images` 7 镜像矩阵（run `52877933077`，7 个 job 全 success）并回填逐镜像实测压缩上界（`docker save | gzip -9`）：`base-runtime` 117.2MB / 预算 200MB、`runtime-acp-claude-code` 203.2MB / 300MB、`runtime-acp-gemini` 170.5MB / 260MB、`runtime-acp-opencode` 313.7MB / 350MB（368.3MB OVER 后 prune 3 个平台变体）、`runtime-acp-qwen` 347.1MB / 400MB、`runtime-dsh` 434.3MB / 550MB、`tool-browser` 410MB / 450MB、`tool-doc-parse` 201.7MB / 250MB —— 8 项全 OK，写进 `evidence.md` A2 段。
-- [ ] 1.6 P0.5 `platform-api` ≤350MB：需要给 `agent-runner` + `lib` 闭包做独立 `package.json`/lock（当前 `/app/node_modules` 872MB 是主因），把「服务端」与「执行端代码」真正拆开。此卡未做，预算表里 `platform-api` 因此标 `enforced:false` 只记录不 gate（1,160MB 实测已在册）。
+- [x] 1.6 P0.5 `platform-api` ≤350MB：`agent-runner` + `lib` 闭包已拆出独立 `agent-runner/package.json` / `agent-runner/package-lock.json`（`scripts/build-runner-bundle.mjs` 扫 166 文件闭包 → 10 个直接依赖 / 868 个锁内包，根锁 1561 的子集；`--check` 拦截依赖漂移与锁篡改；`scripts/test-runner-bundle.mjs` 4/4），`docker/platform-api.Dockerfile` 只按独立锁 `npm ci` 且按闭包顶层目录 COPY；`docker/image-budgets.json` 加 forbid/require 路径。**≤350MB 压缩体积待 CI 出片实测回填**（本机无 docker/podman），回填前 `platform-api` 保持 `enforced:false` 只记录不 gate。
 
 ## 2. P1 会话级能力挂载（Overlay Loader）
 
@@ -45,8 +45,8 @@
 
 ## 6. P4 状态外置与 wake
 
-- [ ] 6.1 会话事件日志落 PG append-only 表（`session-log.js` 的哈希链直接映射），ACP 侧 `wake(sessionId)` 重放恢复：内核已就绪，接线未做。
-- [ ] 6.2 产物入对象存储、workspace 卷 COW 与 turn 边界 suspend：未做。
+- [x] 6.1 会话事件日志落 PG append-only 表（`session-log.js` 的哈希链直接映射），ACP 侧 `wake(sessionId)` 重放恢复：`session-log-pg.js`（DDL 建表 + 链守卫触发器 + 拒 UPDATE/DELETE/TRUNCATE + sink 失败按 seq 重试队列；`entryHash` 用 `canonicalJson` 适配 jsonb 键重排）；`supervisor` 接 `logSink`/`loadLog`，wake 重放续链、终态不复活、篡改拒重建；`config`/`index.js` 配 `AGENT_RUNNER_SESSION_PLANE_LOG_PG_URL` 才启用（不配 = 旧行为）。真 PG 回归 `scripts/test-session-log-pg.mjs` 8/8、supervisor 16/16。
+- [x] 6.2 产物入对象存储、workspace 卷 COW 与 turn 边界 suspend：`object-store.js`（fs 内容寻址去重 / S3 复用 `lib/s3.js` SigV4）、`workspace-cow.js`（`workspace-snapshot/1` manifest 自校验 + blob 验真 + base 0444 只读 upper 写 COW）、`session-runner` `/workspace/export|restore` 真 HTTP、`turn-suspend.js`（afterTurn 导出→快照→park/删 Pod/还 slot；beforeTurn 在 wake 新沙箱还原）、`serving-bridge` 接 beforeTurn/afterTurn 钩子；`AGENT_RUNNER_SESSION_PLANE_SUSPEND_ON_TURN_END` 默认关。回归 `scripts/test-session-suspend.mjs` 7/7（含假 S3 真 SigV4 HTTP、真沙箱换 Pod 还原三轮）。
 - [x] 6.3 **模型出口网关（凭证注入）**：`agent-runner/session-plane/egress-sidecar.js`（前缀路由 + 凭证注入 + SSE 透传；未知前缀 404、方法 405、体超限 413、上游超时 504、上游错误 502；路由表不合格整体拒绝；`/healthz` 与日志只报头名不报值）+ `k8s/model-egress-gateway.yaml`（平台侧 Deployment+Service，真 key 只经 `secretKeyRef` 进网关 env，**不进沙箱**）+ `networkpolicy-session-sandbox.yaml` 加一条「只到 `app=model-egress:8899`」的出口 + `config.sessionPlane.turnEnv`（把执行体的 base URL 指到网关、只带占位 key）。离线 `scripts/test-egress-sidecar.mjs` 28/28（`REAL_UPSTREAM=1` 时 30/30，含真公网 TLS 往返）+ `scripts/model-egress-gateway-smoke.mjs` 真集群 11/11（gVisor 沙箱 → 网关 → 上游 echo 看到的是真 key、沙箱 env 无 `MODEL_API_KEY`、未知前缀 404、沙箱直连上游被 netpol 拦）。**仍缺**：真模型 key（本机没有有效凭证，网关的 prod 对象未 apply，冒烟用集群内 echo 上游 + 随机 key 证明链路）。
 
 - [x] 6.4 **按会话授信（grant）**：调度层（`supervisor`，`AGENT_RUNNER_SESSION_PLANE_GATEWAY_GRANT_KEY`）为每个会话签 `facetg1.<payload>.<hmac>`（绑 sessionId+TTL）；冷建进沙箱 env `FACET_SESSION_GRANT`、warm 随 `/bind body.grant`；`session-runner` 持有、`/healthz` 只报 `granted`、`/unbind` 清空；`/turn` 以 `envContext` 交执行体，`exec-harness` 把 `turnEnv` 里 `${grant}` 替换（缺则 `ENV_CONTEXT_MISSING`）；网关 `requireGrant` 验签（无授信 401 GRANT_REQUIRED、坏/过期 401 GRANT_INVALID、授信头不透传、日志只记 grant_sid）；`model-egress-gateway.yaml` 加 `EGRESS_SIDECAR_GRANT_KEY`（secret `grant_key`）与 `requireGrant:true`。离线 网关 44/44、runner 16/16、supervisor 12/12、内核 19/19、bridge 8/8、agent-runner 77/77；真集群冒烟 `model-egress-gateway-smoke.mjs` 16/16（无授信 401、伪造 401、有效 grant 200 且上游看到真 key、沙箱无签名 key）。**仍缺**：真模型 key（prod 对象未 apply）、限流/配额拒绝、签名 key 轮换自动化。
@@ -54,7 +54,7 @@
 ## 7. P5 护栏接线
 
 - [x] 7.1 `shouldReclaimImage` 内核（pending 感知 + 租约最小年龄不等式）已落地并有回归。
-- [ ] 7.2 现有 `image-gc` 脚本改调 7.1（现在仍是无 Pending 感知的老逻辑）：未做。
+- [x] 7.2 现有 `image-gc` 改调 7.1：`image-gc-guard.js`（`decideImageGc` 调 `shouldReclaimImage`，未知态 fail-safe 跳过：`pending-unknown`/`pinned-unknown`/`candidates-unknown`/`pending-pod`/`lease-too-short`/`all-in-use`），`scripts/image-gc-guard.mjs` CLI（exit 0/3/2）+ `agent-runner/session-plane/k8s/image-gc.sh`（kubectl Pending/workloads/crictl 任一失败按未知跳过、guard exit 3 不 rmi、exit 0 才按清单 rmi、DRY_RUN 不删）；`scripts/test-image-gc-guard.mjs` 5/5。跨仓老脚本 `fd-infra-deploy/tools/containerd-gc.sh` 本仓无法改（节点 cron 切换需另一仓提交）。
 
 ## 收口
 

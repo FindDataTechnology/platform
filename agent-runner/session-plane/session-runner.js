@@ -13,12 +13,46 @@
 //   POST /unbind  {sessionId}    → 解绑回 warm（会话不匹配 409）
 //   POST /turn    {input}        → 执行一轮；未绑 409；没有接 harness 时 501（不伪造成功）
 //   POST /cancel  {sessionId}    → 中止进行中的轮次（沙箱内单轮；不在跑就回 not-running）
+//   GET  /workspace/export       → 导出 workspace 里的文件（[{path,b64}]），给调度层做 turn 边界快照/COW
+//   POST /workspace/restore {files} → 把快照写回 workspace（wake 恢复挂载时用）
 import http from "node:http";
-import { realpathSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createExecHarness } from "./exec-harness.js";
 
 const MAX_BODY = 4 * 1024 * 1024;
+
+// workspace 相对路径规范化：只允许 posix 相对路径（拒绝对路径 / `..` / NUL / 空）。
+function safeRelPath(input) {
+  if (typeof input !== "string" || !input || input.includes("\0")) return null;
+  const s = input.replace(/\\/g, "/");
+  if (s.startsWith("/")) return null;
+  const parts = [];
+  for (const seg of s.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") return null;
+    parts.push(seg);
+  }
+  return parts.length ? parts.join("/") : null;
+}
+
+function listWorkspaceFiles(dir, base = dir, out = []) {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const ent of entries) {
+    const abs = path.join(dir, ent.name);
+    const rel = path.relative(base, abs).split(path.sep).join("/");
+    if (ent.isSymbolicLink()) continue;
+    if (ent.isDirectory()) listWorkspaceFiles(abs, base, out);
+    else if (ent.isFile()) out.push(rel);
+  }
+  return out.sort();
+}
 
 function readJson(req) {
   return new Promise((resolve, reject) => {
@@ -62,6 +96,7 @@ export function createSessionRunner({
   port = 8891,
   host = "0.0.0.0",
   turnImpl = null,
+  workspaceDir = null,
   execLabel = null,
   now = () => Date.now(),
 } = {}) {  const startedAt = now();
@@ -186,6 +221,36 @@ export function createSessionRunner({
         return send(res, 200, { ok: true, stopped: "cancelled", sessionId: state.sessionId });
       }
 
+      // workspace 导出/还原（6.2）：只认当前绑定会话，路径必须是 workspace 内的相对路径。
+      if (req.method === "GET" && url.pathname === "/workspace/export") {
+        if (!state.bound) return send(res, 409, { ok: false, error: "NOT_BOUND", detail: "warm 沙箱还没绑定会话，不能导出 workspace" });
+        if (!workspaceDir) return send(res, 200, { ok: true, sessionId: state.sessionId, files: [], workspace: false });
+        const files = listWorkspaceFiles(workspaceDir).map((rel) => ({ path: rel, b64: readFileSync(path.join(workspaceDir, rel)).toString("base64") }));
+        return send(res, 200, { ok: true, sessionId: state.sessionId, files, workspace: true });
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/restore") {
+        const body = await readJson(req);
+        if (!state.bound) return send(res, 409, { ok: false, error: "NOT_BOUND", detail: "warm 沙箱还没绑定会话，不能恢复 workspace" });
+        if (!workspaceDir) return send(res, 200, { ok: true, sessionId: state.sessionId, restored: 0, workspace: false });
+        const files = Array.isArray(body.files) ? body.files : [];
+        const root = path.resolve(workspaceDir);
+        let restored = 0;
+        let bytes = 0;
+        for (const f of files) {
+          const rel = safeRelPath(f?.path);
+          if (!rel) return send(res, 400, { ok: false, error: "BAD_PATH", detail: String(f?.path) });
+          const abs = path.resolve(root, rel);
+          if (abs !== root && !abs.startsWith(root + path.sep)) return send(res, 400, { ok: false, error: "BAD_PATH", detail: rel });
+          const buf = Buffer.from(String(f?.b64 ?? ""), "base64");
+          mkdirSync(path.dirname(abs), { recursive: true });
+          writeFileSync(abs, buf);
+          restored += 1;
+          bytes += buf.length;
+        }
+        return send(res, 200, { ok: true, sessionId: state.sessionId, restored, bytes });
+      }
+
       return send(res, 404, { ok: false, error: "NOT_FOUND", path: url.pathname });
     } catch (e) {
       const code = e?.code === "BAD_JSON" ? 400 : e?.code === "BODY_TOO_LARGE" ? 413 : 500;
@@ -269,6 +334,7 @@ if (isMain) {
     grant: process.env.FACET_SESSION_GRANT || null,
     port: Number(process.env.AGENT_RUNNER_PORT || 8891),
     host: process.env.AGENT_RUNNER_HOST || "0.0.0.0",
+    workspaceDir: process.env.FACET_SESSION_WORKSPACE || "/data/ws",
     execLabel: turnHarness ? [turnHarness.command, ...turnHarness.args].join(" ") : null,
     turnImpl: turnHarness
       ? ({ input, signal, timeoutMs, envContext }) => turnHarness.run({ input, signal, timeoutOverrideMs: timeoutMs ?? null, envContext: envContext ?? {} })
