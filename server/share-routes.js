@@ -1,0 +1,137 @@
+// ── Share package REST face (openspec: memory-share-package 1.2) ─────────────
+//
+// 回执状态机 sent → viewed 的 HTTP 面：
+//   POST /api/share/packages            发送方创建分享包（需登录/分享者身份）
+//   POST /api/share/packages/:id/deliver 记送达回执（kind='sent'；状态仍是 sent）
+//   POST /api/share/packages/:id/open   接收者打开：写 viewed 回执 + viewed 事件
+//   GET  /api/share/packages/:id/status 发送方读状态：未打开 = sent，绝不伪装 viewed
+//   GET  /api/share/packages/:id        读取分享包（不可变快照 + 现行版本指针）
+//
+// 诚实回执的两条硬线（1.2 验收）：
+//   1. 从未打开过的包读状态永远是 `sent`，响应体里不出现 viewed / 已读 字样；
+//   2. 重复打开每次追加一条 viewed 事件，但 first_viewed_at 保持首次查看时间不变。
+//
+// 期限/撤回（410）由 1.3 在同一条 open 通道前加闸——本文件不在此拍板。
+
+import { Router } from "express";
+import * as dbModule from "../db.js";
+import { SharePackageError, SharePackageStore } from "../lib/share-package.js";
+
+function sendError(res, err) {
+  if (err instanceof SharePackageError) {
+    return res.status(err.status || 400).json({
+      error: err.message,
+      code: err.code,
+      ...(err.details && typeof err.details === "object" ? err.details : {}),
+    });
+  }
+  console.error("[share-routes] unexpected error:", err);
+  return res.status(500).json({ error: "分享服务内部错误", code: "SHARE_INTERNAL_ERROR" });
+}
+
+function resolveRecipient(req, body = {}) {
+  return (
+    body.recipient ??
+    body.viewer ??
+    body.openedBy ??
+    body.opened_by ??
+    (req.headers?.["x-share-recipient"] !== undefined
+      ? String(req.headers["x-share-recipient"])
+      : undefined) ??
+    req.user?.email ??
+    null
+  );
+}
+
+export function createShareRoutes(app, ctx = null) {
+  let store = ctx?.store ?? null;
+  const getStore = () => {
+    if (!store) {
+      store = new SharePackageStore({
+        db: ctx?.db ?? dbModule.getDb(),
+        now: ctx?.now,
+        pages: ctx?.pages ?? null,
+        ensureSchema: ctx?.ensureSchema ?? true,
+      });
+    }
+    return store;
+  };
+
+  const router = Router();
+
+  // 发送方创建分享包（1.1 的不可变快照；回执从 sent 态起步）。
+  router.post("/packages", (req, res) => {
+    try {
+      const body = req.body ?? {};
+      const sharedBy = body.sharedBy ?? body.shared_by ?? req.user?.email ?? null;
+      const pkg = getStore().createPackage({
+        pageId: body.pageId ?? body.page_id,
+        sharedBy,
+        audience: body.audience,
+        expiresAt: body.expiresAt ?? body.expires_at,
+        metadata: body.metadata,
+      });
+      res.status(201).json({ package: pkg });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // 送达回执：分享包交到接收者手里但尚未打开 → 只写 sent 回执 + delivered 事件。
+  router.post("/packages/:id/deliver", (req, res) => {
+    try {
+      const body = req.body ?? {};
+      const receipt = getStore().markDelivered(req.params.id, {
+        recipient: resolveRecipient(req, body),
+        at: body.at ?? body.deliveredAt,
+        metadata: body.metadata,
+      });
+      res.json({ receipt, status: getStore().getReceiptStatus(req.params.id) });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // 接收者打开：产生 viewed 回执；重复打开不覆盖 first_viewed_at。
+  router.post("/packages/:id/open", (req, res) => {
+    try {
+      const body = req.body ?? {};
+      const view = getStore().recordView(req.params.id, {
+        recipient: resolveRecipient(req, body),
+        at: body.at ?? body.viewedAt,
+        metadata: body.metadata,
+      });
+      const pkg = getStore().getPackage(req.params.id);
+      res.json({
+        package: pkg,
+        receipt: view.receipt,
+        first_view: view.first_view,
+        first_viewed_at: view.first_viewed_at,
+        status: getStore().getReceiptStatus(req.params.id),
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // 发送方读状态：未打开 = sent（未查看），绝不返回 viewed / 已读。
+  router.get("/packages/:id/status", (req, res) => {
+    try {
+      res.json(getStore().getReceiptStatus(req.params.id));
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // 读取分享包本体（只读快照 + 现行版本指针）。
+  router.get("/packages/:id", (req, res) => {
+    try {
+      res.json({ package: getStore().getPackage(req.params.id) });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.use("/api/share", router);
+  return router;
+}
