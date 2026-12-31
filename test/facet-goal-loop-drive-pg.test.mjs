@@ -1573,7 +1573,7 @@ test("real PG: candidates touching the same declared scope are serialized, not o
     await recordGoalEvent({ store, goalId: "g-scope-serial", roundId: e1.round.roundId, event: { type: "ci_green" }, now: T0 + 3000 });
     const t3 = await tickGoal({ store, goalId: "g-scope-serial", now: T0 + 4000 });
     assert.equal(t3.action, "start_round");
-    assert.equal(t3.candidate.id, "pal-2");
+    assert.equal(t3.round.candidate.id, "pal-2");
     assert.equal(t3.roundNumber, 2);
   } finally {
     await store.close?.();
