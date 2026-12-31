@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：495 条写 + 555 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：499 条写 + 558 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -6002,6 +6002,55 @@
       "path": "/api/session/{id}/turn"
     },
     {
+      "name": "share-packages",
+      "title": "POST /api/share/packages",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/share/packages"
+    },
+    {
+      "name": "share-packages-id",
+      "title": "GET /api/share/packages/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/share/packages/{id}"
+    },
+    {
+      "name": "share-packages-id-deliver",
+      "title": "POST /api/share/packages/{id}/deliver",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/share/packages/{id}/deliver"
+    },
+    {
+      "name": "share-packages-id-open",
+      "title": "POST /api/share/packages/{id}/open",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/share/packages/{id}/open"
+    },
+    {
+      "name": "share-packages-id-revoke",
+      "title": "POST /api/share/packages/{id}/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/share/packages/{id}/revoke"
+    },
+    {
+      "name": "share-packages-id-status",
+      "title": "GET /api/share/packages/{id}/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/share/packages/{id}/status"
+    },
+    {
+      "name": "share-scenes-scene-card",
+      "title": "GET /api/share/scenes/{scene}/card",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/share/scenes/{scene}/card"
+    },
+    {
       "name": "skill-evolution-candidates",
       "title": "GET /api/skill-evolution/candidates",
       "kind": "read",
@@ -7823,6 +7872,9 @@
         "securities-trading-paper-orders-c1b718",
         "securities-trading-paper-quotes-get",
         "securities-trading-quant-tools",
+        "share-packages-id",
+        "share-packages-id-status",
+        "share-scenes-scene-card",
         "skill-evolution-candidates",
         "skill-evolution-candidates-id",
         "skills-catalog",
@@ -8794,6 +8846,13 @@
         "session-id",
         "session-id-fork",
         "session-id-turn",
+        "share-packages",
+        "share-packages-id",
+        "share-packages-id-deliver",
+        "share-packages-id-open",
+        "share-packages-id-revoke",
+        "share-packages-id-status",
+        "share-scenes-scene-card",
         "skill-evolution-candidates",
         "skill-evolution-candidates-id",
         "skill-evolution-candidates-id-evaluate",

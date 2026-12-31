@@ -15,6 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import yaml from "js-yaml";
 
 import {
   RESERVED_PLUGIN_IDS,
@@ -727,33 +728,16 @@ test("5.1 tide-dashboard：面上的声明形状装得上、list 里看得见（
 
 const REPO = fileURLToPath(new URL("..", import.meta.url));
 
-/** 从蓝图里读 allowlist（一行 file + 一行 text + 一行 class 的固定形状）。 */
+/** 从蓝图里读 allowlist（用真实 YAML 解析：单引号转义、折行标量都按 YAML 语义走）。 */
 function blueprintAllowlist() {
   // The classification list ships WITH the blueprint (product-blueprints/ is in
   // the public snapshot; openspec/changes/ is NOT — a notes-resident list made
   // both blueprint tests red on CI-only, measured shard 2/8 on 5cdd36c1). The
   // list is part of the criterion, so it lives where the criterion lives.
-  const yaml = fs.readFileSync(path.join(REPO, "product-blueprints", "facet-core.yaml"), "utf8");
-  const block = yaml.split(/^\s*allowlist:\s*$/m)[1] ?? "";
-  const entries = [];
-  let current = null;
-  for (const line of block.split("\n")) {
-    const file = /^\s*-\s*file:\s*(.+?)\s*$/.exec(line);
-    if (file) {
-      current = { file: file[1].replace(/^["']|["']$/g, "") };
-      entries.push(current);
-      continue;
-    }
-    if (!current) continue;
-    const text = /^\s*text:\s*(.+?)\s*$/.exec(line);
-    if (text) {
-      current.text = text[1].replace(/^"(.*)"$/s, "$1").replace(/\\"/g, '"');
-      continue;
-    }
-    const cls = /^\s*class:\s*(.+?)\s*$/.exec(line);
-    if (cls) current.cls = cls[1].replace(/^["']|["']$/g, "");
-  }
-  return entries;
+  const src = fs.readFileSync(path.join(REPO, "product-blueprints", "facet-core.yaml"), "utf8");
+  const doc = yaml.load(src);
+  const list = Array.isArray(doc?.allowlist) ? doc.allowlist : [];
+  return list.map((e) => ({ file: e.file, text: e.text, cls: e.class ?? e.cls }));
 }
 
 /** 蓝图 ac-oct-2 的作用域（与判据里的 git grep 路径集合逐条对应）。 */
