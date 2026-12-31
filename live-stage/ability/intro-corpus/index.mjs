@@ -1,11 +1,13 @@
 // intro-corpus ability facade v1.0.0
 // 契约：场景名 + 语料文件 + 问题 → 三段式回答（hook/body/cta）+ 舞台意图 + 版本/配方来源
-// 唯一实现仍是根目录下的 intro.mjs；直播 brain.mjs 与智语 meet.mjs 统一经本门面消费。
-import { pathToFileURL } from "node:url";
+// 唯一实现是 server/intro.mjs；直播 brain.mjs 与智语 meet.mjs 统一经本门面消费。
+import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 
-const ROOT = process.env.LIVE_STAGE_ROOT || "D:/live-stage";
-const impl = await import(pathToFileURL(path.join(ROOT, "intro.mjs")).href);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+// 分层布局：本文件在 live-stage/ability/intro-corpus/，唯一实现在 live-stage/server/intro.mjs。
+const ROOT = process.env.LIVE_STAGE_ROOT || path.resolve(HERE, "..", "..");
+const impl = await import(pathToFileURL(path.join(ROOT, "server", "intro.mjs")).href);
 
 export const answer = impl.answer;
 export const activeCorpus = impl.activeCorpus;

@@ -350,7 +350,12 @@ const EXCLUDE_PREFIXES_EXTRA = [".githooks/", "servers/fd-health-mcp/", "docs/su
   // 本机 PG 切流/隧道运维：launchd 常驻隧道 plist 含内网 tailnet IP 与 ClusterIP，
   // cutover 脚本含节点名与本机 worktree 路径；均为私有本地运维，运行时镜像不引用。
   "scripts/launchd/",
-  "scripts/tide-pg-cutover.sh"];
+  "scripts/tide-pg-cutover.sh",
+  // 直播舞台（live-stage）的 Windows 部署/中继运维脚本（deploy/relay/restart/probe .ps1/.bat）：
+  // 含边缘公网 IP、主机名与 ssh/计划任务路径，属内部机房运维工具，运行时（server/pages/
+  // ability/content/scripts）不引用；2026-12-31 禁品扫描拦下（relay-autostart.ps1 等）。
+  // 只排 ops/ 这一层，直播舞台其余五层照常进公开快照。
+  "live-stage/ops/"];
 
 const EXCLUDE_PREFIXES = [
   // 广场站点生成产物与部署跑本（2026-11-03 禁品扫描拦下：雷池 IP、真实市场邮箱）：

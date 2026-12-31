@@ -3,40 +3,34 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import QRCode from "qrcode";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const ROOT = process.env.LIVE_STAGE_ROOT || "D:/live-stage";
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+// live-stage/（server/ 的上一层）：默认根相对仓根解析，不写任何机器绝对路径。
+const STAGE_ROOT = path.resolve(HERE, "..");
+const ROOT = process.env.LIVE_STAGE_ROOT || STAGE_ROOT;
 const PORT = Number(process.env.HALL_PORT || 8790);
-// 门面按 LIVE_STAGE_ROOT/intro.mjs 加载唯一实现；测试注入的根目录与运行时根一致。
-process.env.LIVE_STAGE_ROOT = ROOT;
-if (!process.env.LIVE_CONTENT) process.env.LIVE_CONTENT = path.join(ROOT, "content");
-if (!process.env.LIVE_FOLLOWUPS) process.env.LIVE_FOLLOWUPS = path.join(ROOT, "followups.jsonl");
-// 门面在 ability/intro-corpus/index.mjs；按 ROOT 或本文件所在目录定位。
-// 运行时 ROOT=D:/live-stage，门面在 ROOT/ability/intro-corpus/；测试注入临时根时，本文件与门面同在 STAGE/。
-const SELF_DIR = new URL(".", import.meta.url);
-const FACADE_LOCAL = new URL("./intro-corpus/index.mjs", SELF_DIR).href;
-const FACADE_URL = (() => {
-  try {
-    const rootUrl = new URL("file:///" + ROOT.replace(/\\/g, "/").replace(/\/+$/, "") + "/");
-    const u = new URL("./ability/intro-corpus/index.mjs", rootUrl);
-    const p = u.pathname.replace(/^\/([A-Za-z]:)/, "$1");
-    return fs.existsSync(p) ? u.href : FACADE_LOCAL;
-  } catch (e) { return FACADE_LOCAL; }
+const IS_MAIN = (() => {
+  try { return !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url); } catch (e) { return false; }
 })();
-const { answer } = await import(FACADE_URL);
-function resolveHallBase() {
-  if (process.env.HALL_BASE) return process.env.HALL_BASE.replace(/\/+$/, "");
+
+// 公开基址：HALL_BASE 环境变量 > hall-config.json 的 publicBase。
+// 两处都没有就抛错（进程非零退出、不监听端口）；任何分支都不回落内网地址字面值。
+export function resolveHallBase(opts = {}) {
+  const env = opts.env || process.env;
+  const root = opts.root || ROOT;
+  const fromEnv = typeof env.HALL_BASE === "string" ? env.HALL_BASE.trim() : "";
+  if (fromEnv) return fromEnv.replace(/\/+$/, "");
   try {
-    const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "hall-config.json"), "utf8"));
-    if (cfg && cfg.publicBase) return String(cfg.publicBase).replace(/\/+$/, "");
+    const cfg = JSON.parse(fs.readFileSync(path.join(root, "hall-config.json"), "utf8"));
+    if (cfg && cfg.publicBase) return String(cfg.publicBase).trim().replace(/\/+$/, "");
   } catch (e) {}
   throw new Error("缺公开基址：请设置环境变量 HALL_BASE 或在 hall-config.json 写入 publicBase");
 }
-const HALL_BASE = resolveHallBase();
-const BASE_PATH = (() => { try { return new URL(HALL_BASE).pathname.replace(/\/+$/, ""); } catch (e) { return ""; } })();
-const urlOf = (p) => BASE_PATH + p;
-const SESS_FILE = path.join(ROOT, "hall-sessions.json");
-const LEADS_FILE = path.join(ROOT, "hall-leads.jsonl");
+
+function basePathOf(hallBase) {
+  try { return new URL(hallBase).pathname.replace(/\/+$/, ""); } catch (e) { return ""; }
+}
 
 const PLANS = {
   founder: {
@@ -81,16 +75,24 @@ const PLANS = {
   },
 };
 
-let sessions = {};
-try { sessions = JSON.parse(fs.readFileSync(SESS_FILE, "utf8")); } catch (e) { sessions = {}; }
-function saveSessions() { try { fs.writeFileSync(SESS_FILE, JSON.stringify(sessions, null, 2), "utf8"); } catch (e) {} }
-function saveLead(lead) { try { fs.appendFileSync(LEADS_FILE, JSON.stringify(lead) + "\n", "utf8"); } catch (e) {} }
-function getSession(sid) {
-  if (!sessions[sid]) sessions[sid] = { sid, identity: null, msgs: [], lead: null, createdAt: Date.now() };
-  return sessions[sid];
-}
+export async function createHallApp(opts = {}) {
+  const root = opts.root || ROOT;
+  const hallBase = opts.hallBase || resolveHallBase({ root, env: opts.env });
+  const basePath = basePathOf(hallBase);
+  const urlOf = (p) => basePath + p;
+  const sessFile = path.join(root, "hall-sessions.json");
+  const leadsFile = path.join(root, "hall-leads.jsonl");
 
-function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+  let sessions = {};
+  try { sessions = JSON.parse(fs.readFileSync(sessFile, "utf8")); } catch (e) { sessions = {}; }
+  function saveSessions() { try { fs.writeFileSync(sessFile, JSON.stringify(sessions, null, 2), "utf8"); } catch (e) {} }
+  function saveLead(lead) { try { fs.appendFileSync(leadsFile, JSON.stringify(lead) + "\n", "utf8"); } catch (e) {} }
+  function getSession(sid) {
+    if (!sessions[sid]) sessions[sid] = { sid, identity: null, msgs: [], lead: null, createdAt: Date.now() };
+    return sessions[sid];
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
 const HOST_HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>扫码入场</title>
 <style>
@@ -110,11 +112,11 @@ h1{position:relative;margin:26px 0 0;font-size:96px;font-weight:800;letter-spaci
 <h1>扫码入场</h1>
 <div class="sub">小言已经为你备好一份方案草稿</div>
 <div class="qr"><img src="${urlOf("/qr.png")}" alt="qr"/></div>
-<div class="url">${esc(HALL_BASE)}/join</div>
+<div class="url">${esc(hallBase)}/join</div>
 <div class="big" id="cnt">已入场 0 位</div>
 <div class="foot">匿名即可对话 · 聊两句就知道能为你做什么</div>
 </div>
-<script>const urlOf=(p)=>'${BASE_PATH}' + p;setInterval(async()=>{try{const j=await (await fetch(urlOf('/api/stats'))).json();document.getElementById('cnt').textContent='已入场 '+j.count+' 位';}catch(e){}},2000)</script>
+<script>const urlOf=(p)=>'${basePath}' + p;setInterval(async()=>{try{const j=await (await fetch(urlOf('/api/stats'))).json();document.getElementById('cnt').textContent='已入场 '+j.count+' 位';}catch(e){}},2000)</script>
 </body></html>`;
 
 const JOIN_HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>小言 · 寻数</title>
@@ -183,18 +185,22 @@ document.getElementById('send').onclick=send;
 document.getElementById('inp').addEventListener('keydown',e=>{if(e.key==='Enter')send();});
 </script></body></html>`;
 
-const server = http.createServer(async (req, res) => {
+  const facadeUrl = opts.facadeUrl || pathToFileURL(path.join(root, "ability", "intro-corpus", "index.mjs")).href;
+  const { answer } = await import(facadeUrl);
+
+  const server = http.createServer(async (req, res) => {
   const u = new URL(req.url || "/", "http://localhost");
   const rawPath = u.pathname;
-  const p = BASE_PATH ? (rawPath.slice(BASE_PATH.length) || "/") : rawPath;
+  const p = basePath ? (rawPath.slice(basePath.length) || "/") : rawPath;
   const send = (code, type, body) => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(body); };
   const json = (o) => send(200, "application/json; charset=utf-8", JSON.stringify(o));
   const readBody = () => new Promise((resolve) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => { try { resolve(JSON.parse(b || "{}")); } catch (e) { resolve({}); } }); });
-  if (BASE_PATH && !rawPath.startsWith(BASE_PATH + "/") && rawPath !== BASE_PATH) return send(404, "text/plain; charset=utf-8", "not found");
+  if (basePath && !rawPath.startsWith(basePath + "/") && rawPath !== basePath) return send(404, "text/plain; charset=utf-8", "not found");
 
   try {
     if (p === "/qr.png") {
-      const buf = await QRCode.toBuffer(HALL_BASE + "/join", { width: 900, margin: 1 });
+      const { default: QRCode } = await import("qrcode");
+      const buf = await QRCode.toBuffer(hallBase + "/join", { width: 900, margin: 1 });
       res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" });
       res.end(buf);
       return;
@@ -205,7 +211,7 @@ const server = http.createServer(async (req, res) => {
       const token = process.env.HALL_LEADS_TOKEN || "";
       if (token && (req.headers["x-hall-token"] || "") !== token) return send(401, "application/json; charset=utf-8", JSON.stringify({ error: "unauthorized" }));
       let rows = [];
-      try { rows = fs.readFileSync(LEADS_FILE, "utf8").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)); } catch (e) {}
+      try { rows = fs.readFileSync(leadsFile, "utf8").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)); } catch (e) {}
       const q = String(u.searchParams.get("q") || "").trim().toLowerCase();
       if (q) rows = rows.filter((r) => String(r.contact || "").toLowerCase().includes(q) || String(r.sid || "").toLowerCase().includes(q));
       const deduped = [];
@@ -256,7 +262,14 @@ const server = http.createServer(async (req, res) => {
     return send(500, "text/plain; charset=utf-8", "ERR " + e.message);
   }
 });
-server.listen(PORT, "0.0.0.0", () => {
-  const actual = server.address().port;
-  console.log("hall server listening on " + actual + " base=" + HALL_BASE);
-});
+
+  return { server, hallBase, basePath, root };
+}
+
+if (IS_MAIN) {
+  const app = await createHallApp();
+  app.server.listen(PORT, "0.0.0.0", () => {
+    const actual = app.server.address().port;
+    console.log("hall server listening on " + actual + " base=" + app.hallBase);
+  });
+}

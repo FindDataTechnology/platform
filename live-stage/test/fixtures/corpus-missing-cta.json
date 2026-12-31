@@ -1,0 +1,17 @@
+{
+  "corpus": "live",
+  "scene": "lint-fixture",
+  "version": "0.0.0-fixture",
+  "note": "三段式 lint 的缺段负例夹具：唯一条目的 cta 为空串（配方兜底也补不上），用于验证 lint 点名该条目缺 cta 并退出非零。",
+  "items": [
+    {
+      "id": "fixture-missing-cta",
+      "cat": "product",
+      "tier": "core",
+      "hook": "这是夹具里的一条钩子。",
+      "body": "这是一条故意缺少收尾段的夹具条目，用来验证 lint 会点名它缺 cta。",
+      "cta": "",
+      "match": { "k": ["夹具"], "ent": ["夹具条目"] }
+    }
+  ]
+}
