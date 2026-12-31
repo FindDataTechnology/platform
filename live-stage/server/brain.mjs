@@ -9,7 +9,7 @@ import crypto from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { synth as ttsSynth, cacheKey as ttsKey, plausible } from "../ability/voice-tts/index.mjs";
-import { answer as introAnswer, activeCorpus } from "../ability/intro-corpus/index.mjs";
+import { answerAsync as introAnswerAsync, activeCorpus } from "../ability/intro-corpus/index.mjs";
 
 // 分层仓：代码/配置按代码树（live-stage/）解析，运行态（danmaku/state/out/cache/videos/persona）跟 LIVE_STAGE_ROOT。
 const HERE = path.dirname(fileURLToPath(import.meta.url));   // live-stage/server
@@ -223,18 +223,23 @@ function slowAction(intent) {
 }
 
 // ---------- 应答 ----------
-function decide(text, persona) {
+async function decide(text, persona) {
   if (/换.{0,2}(声音|音色|角色)/.test(text)) {
     const hit = Object.keys(VOICES).find((k) => text.includes(k));
     if (hit) {
       writePersona({ ...persona, voice: VOICES[hit] });
-      return { speech: `好，我现在换成${hit}的声音，还行吗？`, intent: null, id: "voice", kind: "voice" };
+      return { speech: `好，我现在换成${hit}的声音，还行吗？`, intent: null, id: "voice", kind: "voice", sourceLevel: "local-voice" };
     }
-    return { speech: "想听哪个声音？可以打在弹幕里说，换个声音，晓伊，或者云希。", intent: null, id: "voice", kind: "voice" };
+    return { speech: "想听哪个声音？可以打在弹幕里说，换个声音，晓伊，或者云希。", intent: null, id: "voice", kind: "voice", sourceLevel: "local-voice" };
   }
   const scene = persona.corpus || "live";
-  const r = introAnswer(text, "", scene);
-  return r ? { speech: r.speech, intent: r.intent, id: r.id, kind: r.kind, tier: r.tier, recipe: r.recipe, version: r.version, followupNo: r.followupNo } : null;
+  const r = await introAnswerAsync(text, "", scene);
+  return r ? {
+    speech: r.speech, intent: r.intent, id: r.id, kind: r.kind, tier: r.tier, recipe: r.recipe, version: r.version,
+    followupNo: r.followupNo,
+    sourceLevel: r.sourceLevel || "local-corpus", source: r.source || null,
+    kbRef: r.kbRef || null, kbFallback: r.kbFallback || null,
+  } : null;
 }
 
 const CACHE = path.join(ROOT, "cache", "tts");
@@ -276,11 +281,18 @@ async function handle(rec) {
   const idx = count;
   const t0 = Date.now();
   const persona = readPersona();
-  const d = decide(rec.text, persona);
+  const d = await decide(rec.text, persona);
   const voice = readPersona().voice;
   console.log(`[danmaku] #${idx} ${rec.user}: ${rec.text} => ${d.speech}` +
-    (d.intent ? `  [[${d.intent}]]` : "") + (d.kind ? ` <${d.kind}:${d.id || "-"}|${d.recipe || "-"}|v${d.version || "-"}>` : ""));
-  writeState({ user: rec.user, text: rec.text }, d.speech, true, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null });
+    (d.intent ? `  [[${d.intent}]]` : "") + (d.kind ? ` <${d.kind}:${d.id || "-"}|${d.recipe || "-"}|v${d.version || "-"}>` : "") +
+    `  src=${d.sourceLevel || "local-corpus"}`);
+  const srcExtra = {
+    sourceLevel: d.sourceLevel || "local-corpus",
+    source: d.source || null,
+    kbRef: d.kbRef || null,
+    kbFallback: d.kbFallback || null,
+  };
+  writeState({ user: rec.user, text: rec.text }, d.speech, true, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null, ...srcExtra });
 
   // 1) 声音优先：切场景只是"发出就忘"，不再等它；音频命中缓存则几乎零等待
   if (d.intent) {
@@ -296,7 +308,7 @@ async function handle(rec) {
   if (audio) playAudio(audio, idx, t0);
 
   // 3) 慢动作丢后台（可抢占、有超时），念白立刻结束
-  writeState({ user: rec.user, text: rec.text }, d.speech, false, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null });
+  writeState({ user: rec.user, text: rec.text }, d.speech, false, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null, ...srcExtra });
   if (d.intent) slowAction(d.intent);
   console.log(`[latency] #${idx} 念白结束 ${Date.now() - t0}ms (${d.kind || "?"})`);
 }

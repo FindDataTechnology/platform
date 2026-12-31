@@ -1,0 +1,37 @@
+change: live-stage-real-kb
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: verify
+    role: tide-verifier
+    change: live-stage-real-kb
+    harness: doubao
+    title: 固定语料未命中补查真知库并带出处；不可达/无命中/未开启如实回退本地并标注来源等级
+    files:
+      - live-stage/server/intro.mjs
+      - live-stage/server/brain.mjs
+      - live-stage/ability/intro-corpus/index.mjs
+      - live-stage/ability/intro-corpus/knowledge.mjs
+      - live-stage/ability/intro-corpus/ability.json
+      - live-stage/ability/intro-corpus/SPEC.md
+      - live-stage/README.md
+      - live-stage/test/real-kb.test.mjs
+    acceptance:
+      - id: cp-live-stage-real-kb
+        kind: command-succeeds
+        command: node --test live-stage/test/real-kb.test.mjs
+        note: |
+          (S-live-real-kb) A1 真子进程 import 仓内 ability/intro-corpus/index.mjs（cwd=os.tmpdir()，临时 LIVE_STAGE_ROOT）：
+            先确认问题「永忆里的经验包靠什么格式跨机携带」在固定语料里 answer() 只回 followup（不在现行 live.v1 条目内）；
+            本机 HTTP fixture 充当 fd-memory 端点（structuredContent.results 一条 经验包 experience-bundle/1 / zhiku/experience/index / mem-exp-001），
+            带 {enabled:true,url} 调 answerAsync → kind=kb、sourceLevel=kb、source=fd-memory、intent=null，
+            speech 含「知库」+条目名+命中页面，kbRef 深等 {title,page,entry}，kbHits[0].rank=1；
+            fixture 恰收到 1 次 tools/call memory_query {q, limit:3}；同进程问「有宣传片吗」仍走本地 promo-video（sourceLevel=local-corpus）且不再查知库；
+            知库答上的问题不写 followups.jsonl；真起 brain.mjs（预置匹配 TTS 缓存，KNOWLEDGE_ENABLED=1 + KNOWLEDGE_MCP_URL=fixture）弹幕触发后
+            state.json kind=kb、speaking=false、a 等于门面同句、sourceLevel=kb、source=fd-memory、kbRef 一致、kbFallback=null，日志 src=kb。
+          A2 知库端口关着 → answerAsync 返回 kind=followup、sourceLevel=local-corpus、无 source/kbRef、kbFallback 非 disabled/no_hits、
+            speech 含「没有核实过的答案」「知库这会儿没连上」「本地语料兜底」「不算知库答案」且不含「刚从知库里查到/出处是知库」，
+            临时 followups.jsonl 1 行；知库可达但 results=[] → kbFallback=no_hits、话术「知库里这条没查到…」；
+            未开启知库 → kbFallback=disabled、话术不提知库、不访问端点；真起 brain.mjs（KNOWLEDGE_ENABLED=1 + 不可达 URL）弹幕触发后
+            state.json kind=followup、speaking=false、a 同门面回退句、sourceLevel=local-corpus、source=null、kbRef=null、kbFallback 为失败原因，
+            日志 src=local-corpus，followups.jsonl 1 行且 text 为该问题。

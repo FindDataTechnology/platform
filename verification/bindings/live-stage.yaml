@@ -231,3 +231,23 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/browse-real-page.test.mjs
+- id: bind-live-stage-real-kb-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-real-kb
+  scenario: A1
+  title: 固定语料未命中 → 真知库补查带出处（条目 + 命中页面），固定语料仍优先
+  evidenceMode: real
+  note: 2027-01-01 真跑 real-kb.test.mjs A1：真子进程 cwd=os.tmpdir() import 仓内 ability/intro-corpus/index.mjs（临时 LIVE_STAGE_ROOT）——先断言问题「永忆里的经验包靠什么格式跨机携带」本地 answer() 只回 followup（不在现行 live.v1 语料内）；本机 HTTP fixture 充当 fd-memory MCP 端点（返回 structuredContent.results 一条 经验包 experience-bundle/1 / zhiku/experience/index / mem-exp-001），带 {enabled:true,url} 调 answerAsync → kind=kb、sourceLevel=kb、source=fd-memory、intent=null，speech 含「知库」+条目名+命中页面，kbRef 深等 {title,page,entry}，kbHits[0].rank=1；fixture 恰收到 1 次 JSON-RPC tools/call memory_query {q, limit:3}；同进程问「有宣传片吗」仍走本地 promo-video（sourceLevel=local-corpus）且 fixture 不再加请求；知库答上的问题不写 followups.jsonl；真起 brain.mjs（预置匹配 TTS 缓存、KNOWLEDGE_ENABLED=1 + KNOWLEDGE_MCP_URL=fixture）弹幕触发后 state.json kind=kb、speaking=false、a 等于门面同句、sourceLevel=kb、source=fd-memory、kbRef 一致、kbFallback=null，brain 日志 src=kb。整套 live-stage/test/ 32/32 绿。
+  tests:
+  - kind: node
+    file: live-stage/test/real-kb.test.mjs
+- id: bind-live-stage-real-kb-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-real-kb
+  scenario: A2
+  title: 知库不可达/无命中/未开启 → 如实回退本地口径并标注来源等级，不冒充知库答案
+  evidenceMode: real
+  note: 2027-01-01 真跑 real-kb.test.mjs A2：知库端口关着 → answerAsync 返回 kind=followup、sourceLevel=local-corpus、无 source/kbRef、kbFallback 非 disabled/no_hits、speech 含「没有核实过的答案」「知库这会儿没连上」「本地语料兜底」「不算知库答案」且不含「刚从知库里查到/出处是知库」、临时 followups.jsonl 1 行；知库可达但 results=[] → kbFallback=no_hits、话术「知库里这条没查到…」；未开启知库 → kbFallback=disabled、话术不提知库、端点请求数不变；真起 brain.mjs（KNOWLEDGE_ENABLED=1 + 不可达 URL）弹幕触发后 state.json kind=followup、speaking=false、a 等于门面回退句、sourceLevel=local-corpus、source=null、kbRef=null、kbFallback 为失败原因，brain 日志 src=local-corpus，followups.jsonl 1 行且 text 为该问题。
+  tests:
+  - kind: node
+    file: live-stage/test/real-kb.test.mjs

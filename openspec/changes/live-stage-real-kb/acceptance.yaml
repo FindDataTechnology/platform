@@ -1,0 +1,16 @@
+id: live-stage-real-kb
+kind: acceptance
+asserts:
+  - 固定语料之外、知库中有答案的问题，播出的回答带知库出处并指出命中页面或条目，且固定语料命中时不查知库
+  - 知库不可达/无命中/未开启时如实回退本地口径并标注来源等级，不把本地兜底说成知库答案
+scenarios:
+  - story: S-live-real-kb
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test live-stage/test/real-kb.test.mjs'
+    expect: "pass"
+  - story: S-live-real-kb
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test live-stage/test/real-kb.test.mjs'
+    expect: "pass"

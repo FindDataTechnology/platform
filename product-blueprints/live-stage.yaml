@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: '2027-01-01'
 domain: live-stage
 vision: 让一场直播从「临场发挥」变成「调用一个带版本的对象」：观众问什么，先从固定语料取 一条 hook/body/cta 齐全的答案；取不到就如实记为待补，不现场编；画面跟着讲解翻到 真实页面或片库；不论手机直播、电脑直播还是会议共享，同一份安全区档案决定内容摆在哪。
@@ -170,7 +170,8 @@ user_stories:
     when: 弹幕进入大脑
     then: 如实回退到本地口径并标注来源等级，不把本地兜底说成知库答案
   links:
-    changes: []
+    changes:
+    - live-stage-real-kb
 - id: S-live-reproducible-in-repo
   as_a: R-developer
   i_want: 舞台代码在仓里，按文档能在另一台机器上把舞台跑起来
@@ -294,6 +295,9 @@ user_stories:
     changes:
     - domain-orchestration-live-stage
 history:
+- version: 13
+  date: '2027-01-01'
+  note: 挂链 live-stage-real-kb：intro.mjs 新增 answerAsync——固定语料优先，未命中且显式开启时经 ability/intro-corpus/knowledge.mjs queryKnowledge 补查永忆/知库（JSON-RPC memory_query），命中返回 kind=kb/sourceLevel=kb/source=fd-memory + kbRef(page/entry/title)+kbHits 且 speech 说出知库出处、不登记待补；知库不可达/无命中/未开启回退本地口径 sourceLevel=local-corpus + kbFallback，话术注明「按本地语料兜底，不算知库答案」；brain.mjs decide 改 async 走 answerAsync 并把 sourceLevel/source/kbRef/kbFallback 写进 state.json；ability.json 1.1.0/SPEC.md 补契约；real-kb.test.mjs 2/2 绿（真子进程门面 + 本机 HTTP fixture 知库 + 真 brain 子进程），整套 live-stage/test/ 32/32 绿；bindings +2 real。
 - version: 12
   date: '2027-01-01'
   note: 挂链 live-stage-browse-real-page：browse.mjs goto 3 次校验 HTTP/空页/WAF 并给 exit 3/4（不再空白页冒充成功）；director browse 非零退出切 demo stage 并打 fallback；brain 写 browse-fallback 如实说明并立即回舞台，flushScene 保证 scene browser 先于 browse 启动；browse-real-page.test.mjs 2/2 绿（真 Chrome 打开 fixture 长页滚动 + cast 面上屏；CDP 关闭 exit1 / 404 exit4 / brain 调用序 scene→browse→stage），整套 live-stage/test/ 30/30 绿；bindings +2 real。

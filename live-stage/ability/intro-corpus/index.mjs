@@ -11,6 +11,7 @@ const CODE_ROOT = path.resolve(HERE, "..", "..");
 const impl = await import(pathToFileURL(path.join(CODE_ROOT, "server", "intro.mjs")).href);
 
 export const answer = impl.answer;
+export const answerAsync = impl.answerAsync;
 export const activeCorpus = impl.activeCorpus;
 export const load = impl.load;
 export const registerFollowup = impl.registerFollowup;
