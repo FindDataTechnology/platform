@@ -16,7 +16,42 @@
 
 ## 四个面（舞台页 / 浏览器场景 / 片库 / 入场页）
 
-详见后续补全的启动文档：每一面的启动步骤与外部依赖（OBS、Chrome CDP、TTS、知库端点）。
+所有命令在**仓根**执行（`node live-stage/...`）。运行态文件（`hall-sessions.json`、`hall-leads.jsonl`、
+`followups.jsonl`、`out/`、`videos/`、`hall-config.json`）都在 `live-stage/.gitignore` 里，不入仓。
+
+| 面 | 启动 | 地址 | 外部依赖 |
+|---|---|---|---|
+| 舞台页 | `node live-stage/server/server.mjs` | http://127.0.0.1:8787/stage.html | 无（纯 node http）；OBS 用浏览器源指向该地址即可上屏 |
+| 浏览器场景 | `node live-stage/server/caster.mjs`，再 `node live-stage/scripts/browse.mjs <script>` | 帧写 `out/cast.jpg`；OBS BrowserCast 读 http://127.0.0.1:8787/cast.html | Chrome CDP 9222（`ops/start-chrome-cdp.bat` 的 `--headless=new --remote-debugging-port=9222`）+ `playwright-core` |
+| 片库 | 由 `server.mjs` 提供 | http://127.0.0.1:8787/video.html?id=<片名> | 片库文件放 `live-stage/videos/`（不入仓）；播放用 `ops/play.ps1`（Windows MCI）或浏览器 `<video>` |
+| 入场页 | `HALL_BASE=https://<公开基址> node live-stage/server/hall.mjs`（或写 `live-stage/hall-config.json` 的 `publicBase`） | http://<主机>:<HALL_PORT，默认 8790>/ | 公开可访问的基址（HTTPS 反代或内网穿透）；`qrcode`（仅 `/qr.png`）；语料经 `ability/intro-corpus` 门面 |
+
+各面要点：
+
+- **舞台页** — `server/server.mjs` 监听 `127.0.0.1:8787`，提供 `stage.html` / `cast.html` / `video.html` / `meeting.html` / `layout.js`；
+  字幕舞台由 `brain.mjs` 驱动（弹幕 → 讲解 → 导演），讲解文本来自 `content/active.json` 指向的语料版本。
+- **浏览器场景** — `caster.mjs` 用 `chromium.connectOverCDP("http://127.0.0.1:9222")` 抓帧写 `out/cast.jpg`；
+  `scripts/browse.mjs <script>` 按 `scripts/scripts.json` 的步骤在真 Chrome 里 goto / click / scroll / wait。
+- **片库** — `video.html?id=<片名>` 由 `server.mjs` 从 `videos/` 取流；`brain.mjs` 监听 `ended=true` 后收回字幕舞台。
+- **入场页** — `hall.mjs` 的公开基址只认 `HALL_BASE` 环境变量或 `hall-config.json` 的 `publicBase`；
+  两者都没有 → 非零退出、不监听端口（错误信息点名缺哪项）。`LIVE_STAGE_ROOT` 默认 = `live-stage/`（相对仓根），
+  `HALL_PORT` 默认 8790，`HALL_LEADS_TOKEN` 保护 `/api/leads`。
+
+### 外部依赖与 BLOCKED 约定
+
+| 依赖 | 用在哪一面 | 缺了会怎样 |
+|---|---|---|
+| OBS（浏览器源） | 舞台页 / 浏览器场景 / 片库 | 页面起得来但上不了屏 → 该面标 `BLOCKED: 缺 OBS` |
+| Chrome CDP 9222 | 浏览器场景（caster / browse） | `caster.mjs` 循环打印 `wait chrome` → `BLOCKED: 缺 Chrome CDP` |
+| TTS（`msedge-tts`，`ability/voice-tts`） | 舞台页（讲解配音） | 无语音、字幕仍在 → `BLOCKED: 缺 TTS` |
+| 知库端点（`KNOWLEDGE_ENABLED=1` + `KNOWLEDGE_MCP_URL`） | 弹幕讲解查永忆/知库（`scripts/knowledge.mjs`） | 回退本地语料记为待补 → `BLOCKED: 缺知库端点` |
+
+### 现状（迁移边界）
+
+- 已去机器绝对路径默认值：`server/hall.mjs`、`server/intro.mjs`、`server/corpus-version.mjs`、`ability/intro-corpus/index.mjs`。
+- 仍保留旧直播机根字面值（`D:/live-stage`）的入口：`server/server.mjs`、`server/brain.mjs`、`server/caster.mjs`、
+  `scripts/browse.mjs`、`scripts/director.mjs`、`ability/voice-tts/index.mjs` 等 —— 属后续 change 的迁移范围；
+  在旧布局的直播机上照旧可跑，在分层仓内复现需先迁这些根。
 
 ## 卫生检查
 
