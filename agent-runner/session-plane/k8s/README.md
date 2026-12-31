@@ -69,3 +69,28 @@ drop ALL 的 Pod，然后逐项断言：内核指纹是 gVisor、直连公网被
 - 沙箱内 `dmesg` 读到的是 gVisor 自己的合成内核日志（`Starting gVisor...`），不是宿主内核；
 - 同一 NetworkPolicy 下连 `10.43.0.10:443`（DNS 之外的集群内目标）也被拦，说明不是只拦公网；
 - 尚未装的其余 4 台（其中 1 台控制面、3 台工作节点）保持不带 `facet.io/gvisor` 标签，调度不会把会话送过去。
+
+## 5. 模型出口网关（model-egress，凭证注入）
+
+沙箱的 NetworkPolicy 只放 DNS + `egress-proxy:3128`，所以在沙箱 Pod 里起 sidecar 也出不了网 ——
+凭证注入放在**平台侧独立 Pod**：
+
+```sh
+# 1) 网关源码 ConfigMap（每次改了 egress-sidecar.js 都要重来一次）
+kubectl --context cheap -n fd-prod create configmap model-egress-src \
+  --from-file egress-sidecar.js=agent-runner/session-plane/egress-sidecar.js \
+  --dry-run=client -o yaml | kubectl --context cheap apply -f -
+# 2) 真凭证 Secret（不要写进 yaml；key 名与 Deployment 里的 secretKeyRef 对齐）
+kubectl --context cheap -n fd-prod create secret generic model-egress-creds \
+  --from-literal api_key=<真模型 key>
+# 3) 网关 + Service
+kubectl --context cheap apply -f agent-runner/session-plane/k8s/model-egress-gateway.yaml
+# 4) **网关 Pod Ready 之后再**重放一次 netpol —— k3s 的 kube-router 要等这次 apply 才把新 Pod 编进 egress 白名单
+kubectl --context cheap apply -f agent-runner/session-plane/k8s/networkpolicy-session-sandbox.yaml
+```
+
+顺序有讲究：本轮真集群实测，新建网关 Pod 后不重放 netpol，沙箱打 `:8899` 一律 `ECONNREFUSED`（直连 Pod IP 也是），
+重放后立刻 200。冒烟 `scripts/model-egress-gateway-smoke.mjs`（11/11）把这条固化在脚本里。
+
+沙箱侧只需要两件事：入口执行体的 `turnEnv` 把 base URL 指到 `http://model-egress.fd-prod.svc.cluster.local:8899/llm`，
+并带一个占位 key 充门面（`AGENT_RUNNER_SESSION_PLANE_TURN_ENV`）—— 真 key 永远不进沙箱。
