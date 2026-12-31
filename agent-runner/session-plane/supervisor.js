@@ -42,6 +42,9 @@ export function createSessionSupervisor({
   command = null,
   args = null,
   runnerConfigMap = null,
+  // 沙箱内执行体（部署配置，透传到 pod spec；凭证不进沙箱，走 egress-proxy 注入）
+  turnCmd = null,
+  turnEnv = null,
   recycleWarm = true,
   logSink = null, // 可接 PG：({sessionId, entry}) => void，失败不许吞掉（6.1 的接线点）
 } = {}) {
@@ -107,6 +110,8 @@ export function createSessionSupervisor({
         command: cmd,
         args: a,
         runnerConfigMap,
+        turnCmd,
+        turnEnv,
       });
       if (assertFails(spec).length) throw new SupervisorError("BAD_SPEC", `warm 沙箱规格不合规：${JSON.stringify(assertFails(spec))}`);
       try {
@@ -216,6 +221,8 @@ export function createSessionSupervisor({
       command,
       args,
       runnerConfigMap,
+      turnCmd,
+      turnEnv,
     });
     // 名字由尝试序号决定，标签仍用真实 sessionId（审计与路由都看 sessionId）。
     stampSession(spec, sessionId);
@@ -310,6 +317,8 @@ export function createSessionSupervisor({
       command,
       args,
       runnerConfigMap,
+      turnCmd,
+      turnEnv,
     });
     stampSession(spec, sessionId);
     spec.metadata.name = podNameOf(sessionId, state.lease.attempts ?? 2);

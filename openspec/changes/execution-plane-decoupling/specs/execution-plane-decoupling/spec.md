@@ -86,3 +86,39 @@ gVisor RuntimeClass MUST 在实际工作节点上装好并验证：沙箱内 `/p
 
 - **WHEN** 在每台 `facet.io/gvisor=true` 节点上运行 `bash agent-runner/session-plane/k8s/conformance-sandbox.sh`
 - **THEN** 每个节点上的沙箱 Pod 内核指纹都是 gVisor，直连公网 exit=1、走代理 exit=0、SA token absent；退出码 0
+
+### Requirement: 沙箱内执行体真跑一轮
+
+沙箱内 MUST 有能真跑一轮的执行体：配置了 `FACET_SESSION_TURN_CMD`（JSON argv，只来自镜像/部署环境，MUST NOT 来自请求体）时 `execReady=true`，`POST /turn` MUST 把 prompt 交给该命令并以其 stdout 文本作答；命令不报 token 时 `usage` MUST 为 `null`（MUST NOT 记 0）。没配执行体 MUST `501 NO_HARNESS`，未绑定 MUST `409 NOT_BOUND`。
+
+#### Scenario: A6.1 执行体真跑一轮与失败面
+
+- **WHEN** 运行 `node scripts/test-session-runner.mjs`
+- **THEN** 全绿：执行体真起进程跑完一轮（输出即答案、`usage:null`、轮次计数落回沙箱）；空输出/非零退出/超预算各自对应状态码与错误码且带 stderr；`FACET_SESSION_TURN_CMD` 真进程入口出生即 `execReady`
+
+### Requirement: 沙箱的单轮与中止纪律
+
+同一沙箱同时 MUST 只跑一轮：并发第二轮 MUST `409 TURN_IN_PROGRESS`（MUST NOT 偷偷排队把延迟藏起来）。失败面 MUST 可判因：空输出 `502 HARNESS_EMPTY`、非零退出 `502 HARNESS_FAILED`（带 stderr 尾巴）、超预算 `504 HARNESS_TIMEOUT`。`POST /cancel` MUST 中止进行中的一轮并回 `stopped: cancelled|not-running`，被中止的一轮 MUST 以 `200 {cancelled:true}` 收尾且不增加 `turns`。
+
+#### Scenario: A6.2 并发与中止
+
+- **WHEN** 对同一沙箱并发两轮，再对它 `/cancel`
+- **THEN** 第二轮 `409 TURN_IN_PROGRESS`、第一轮照常 200；`/cancel` 后该轮 `cancelled:true`、`output` 为 null、`/healthz turning=false` 且 `turns` 不增加
+
+### Requirement: manager 按 sessionId 把轮次交给会话沙箱
+
+`manager.turn` MUST 在 `config.sessionPlane` 命中（`AGENT_RUNNER_SESSION_PLANE=1` + harness 名单 + digest 镜像三样齐备）时把该轮交给这个 `sessionId` 的沙箱，MUST NOT 再为它 spawn 本地 child；composition、凭证、披露闸、计量与事件 MUST 仍在本进程发生。开关关闭或 harness 不在名单时 MUST 逐字节保持旧路径。
+
+#### Scenario: A6.3 manager 级接线
+
+- **WHEN** 运行 `node scripts/test-session-serving-bridge.mjs`
+- **THEN** 命中名单时 manager 的 turn 由沙箱作答且本地 `spawn` 次数为 0、健康面标 `plane: session-sandbox`；不在名单时仍走本地路径
+
+### Requirement: 会话面的复用、重建与硬失败纪律
+
+会话面 MUST 只凭沙箱自己的 `/healthz`（`bound=true` 且 `sessionId` 相符）复用沙箱，MUST NOT 凭池账推断；沙箱把会话丢了（`409 NOT_BOUND`）MUST 重建一次再跑，MUST NOT 无限重试；`501 NO_HARNESS` MUST 作为硬失败上报（`-32003`），MUST NOT 落回本地 child 伪装成功；同一会话并发轮次 MUST 串行（不同会话互不影响）；进程退出 MUST `releaseAll` 交回名下沙箱。
+
+#### Scenario: A6.4 复用、重建与交回
+
+- **WHEN** 运行 `node scripts/test-session-serving-bridge.mjs`
+- **THEN** 全绿：同会话只 admit 一次、不同会话各有沙箱；沙箱作证不符则重新 admit；`501` → `-32003`；同会话两轮串行；`releaseAll` 交回全部会话

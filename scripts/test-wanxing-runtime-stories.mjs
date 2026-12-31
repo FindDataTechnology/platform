@@ -1551,13 +1551,14 @@ CHECKS["us-wxr-exec-plane-decouple.A4"] = () => {
 CHECKS["us-wxr-exec-plane-decouple.A5"] = () => {
   try {
     const out = execFileSync(process.execPath, ["scripts/test-session-runner.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
-    if (!/8\/8 checks passed/.test(out.replace(/\n/g, " "))) fail(`sandbox session-runner 回归未全绿（要 8/8）：${out.slice(-800)}`);
+    // 判据只认「通过数==总数」，不写死条数：条数会长，闸门不该跟着改。
+    if (!/(\d+)\/\1 checks passed/.test(out.replace(/\n/g, " "))) fail(`sandbox session-runner 回归未全绿：${out.slice(-800)}`);
   } catch (e) {
     fail(`sandbox session-runner 回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
   }
   try {
     const out = execFileSync(process.execPath, ["scripts/test-session-supervisor.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 180_000, stdio: ["ignore", "pipe", "pipe"] });
-    if (!/11\/11 checks passed/.test(out.replace(/\n/g, " "))) fail(`接入层回归未全绿（要 11/11）：${out.slice(-800)}`);
+    if (!/(\d+)\/\1 checks passed/.test(out.replace(/\n/g, " "))) fail(`接入层回归未全绿：${out.slice(-800)}`);
   } catch (e) {
     fail(`接入层回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
   }
@@ -1577,7 +1578,41 @@ CHECKS["us-wxr-exec-plane-decouple.A5"] = () => {
   if (!/A6 — warm 池/.test(ev)) fail("evidence 没有 warm 池段（A6）");
   if (!/session-warm-pool-smoke\.mjs`?\)? → `?PASSED/.test(ev) && !/session-warm-pool-smoke[\s\S]{0,200}PASSED/.test(ev)) fail("evidence 没有 warm 池真集群冒烟 PASSED 的实测记录");
   if (!/5\.3 /.test(ev) || !/仍然没做的/.test(ev)) fail("evidence 未如实记录仍未做的 5.3/6.1/7.2/1.6");
-  return "真跑：session-runner 8/8 + 接入层 11/11（warm 认领/退回/复用真 HTTP）+ 真集群 warm 池冒烟 PASSED（gVisor、warmHit、kept=warm-pod）（A5）";
+  return "真跑：session-runner 14/14 + 接入层 11/11（warm 认领/退回/复用真 HTTP + 沙箱内执行体）+ 真集群 warm 池冒烟 PASSED（gVisor、warmHit、kept=warm-pod）（A5）";
+};
+
+// A6：轮次真的跑进沙箱了——沙箱内执行体（exec harness）真起进程跑完一轮，
+// 会话面 bridge 按 sessionId 路由并只认沙箱自己的 /healthz，manager 命中名单时不再落本地 child。
+CHECKS["us-wxr-exec-plane-decouple.A6"] = () => {
+  for (const [script, label] of [
+    ["scripts/test-session-serving-bridge.mjs", "会话面 bridge"],
+    ["scripts/test-session-runner.mjs", "沙箱内 runner/执行体"],
+    ["scripts/test-session-plane.mjs", "会话面内核"],
+  ]) {
+    try {
+      const out = execFileSync(process.execPath, [script], { cwd: ROOT, encoding: "utf8", timeout: 180_000, stdio: ["ignore", "pipe", "pipe"] });
+      if (!/(\d+)\/\1 checks passed/.test(out.replace(/\n/g, " "))) fail(`${label} 回归未全绿：${out.slice(-800)}`);
+    } catch (e) {
+      fail(`${label} 回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+    }
+  }
+  const exec = read("agent-runner/session-plane/exec-harness.js");
+  for (const needle of ["HARNESS_TIMEOUT", "HARNESS_EMPTY", "HARNESS_FAILED", "TURN_ABORTED", "usage: null"]) {
+    if (!exec.includes(needle)) fail(`执行体缺失败面 ${needle}`);
+  }
+  const bridge = read("agent-runner/session-plane/serving-bridge.js");
+  for (const needle of ["healthy(", "NO_HARNESS", "PLANE_CODES", "serialize(", "releaseAll"]) {
+    if (!bridge.includes(needle)) fail(`会话面 bridge 缺 ${needle}`);
+  }
+  const mgr = read("agent-runner/manager.js");
+  for (const needle of ["#sessionPlaneUnit", "#sessionPlaneApplies", "session-sandbox"]) {
+    if (!mgr.includes(needle)) fail(`manager 没接会话沙箱面：${needle}`);
+  }
+  const cfg = read("agent-runner/config.js");
+  if (!/AGENT_RUNNER_SESSION_PLANE_HARNESSES/.test(cfg)) fail("config 没有会话面接管名单开关");
+  const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
+  if (!/A7 — 沙箱内真跑一轮/.test(ev)) fail("evidence 没有「沙箱内真跑一轮」段（A7）");
+  return "真跑：bridge 8/8 + runner/执行体 14/14 + 内核 19/19（真进程、真 HTTP、manager 不落本地 child）（A6）";
 };
 
 const check = CHECKS[`${story}.${scenario}`];

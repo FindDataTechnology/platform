@@ -44,6 +44,10 @@ export function buildSandboxPodSpec({
   args = null,
   warm = false,
   runnerConfigMap = null,
+  // 沙箱内执行体：turnCmd 是 JSON argv（如 ["claude","-p"]），turnEnv 是它的补充环境。
+  // 两者都只来自部署配置（supervisor 传入），永远不从请求体取。
+  turnCmd = null,
+  turnEnv = null,
 }) {
   const res = RESOURCE_PROFILES[profile];
   if (!res) throw new Error(`未知资源档：${profile}`);
@@ -68,6 +72,8 @@ export function buildSandboxPodSpec({
         { name: "HTTP_PROXY", value: `http://${proxy.host}:${proxy.port}` },
         { name: "HTTPS_PROXY", value: `http://${proxy.host}:${proxy.port}` },
         { name: "FACET_EGRESS_PROXY", value: `${proxy.host}:${proxy.port}` },
+        ...(Array.isArray(turnCmd) && turnCmd.length ? [{ name: "FACET_SESSION_TURN_CMD", value: JSON.stringify(turnCmd) }] : []),
+        ...(turnEnv && Object.keys(turnEnv).length ? [{ name: "FACET_SESSION_TURN_ENV", value: JSON.stringify(turnEnv) }] : []),
       ],
       resources: {
         requests: { cpu: res.cpu, memory: res.memory },

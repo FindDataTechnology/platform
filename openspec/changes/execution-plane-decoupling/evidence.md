@@ -407,3 +407,54 @@ PASSED
 **本轮冒烟暴露并修掉的一个真 bug**：`session-runner.js` 的入口判定原来写 import.meta.url === "file://" + process.argv[1]。ConfigMap 卷挂进来的文件是符号链接（`session-runner.js → ..data/session-runner.js`），`import.meta.url` 是解析后的真路径，两边不相等 → 进程**静默 exit 0**，Pod 直接 `Succeeded`（首跑就是 `warm 沙箱未就绪（Succeeded）`）。改成两边 `realpathSync` 再比，并加了「符号链接入口」回归用例。
 
 **仍然没做的（如实）**：5.3 `manager.js` 还没切到「一会话一沙箱 Pod + supervisor 路由」（生产仍是单 Pod 多会话 + 8891+ 端口段；本轮交付的 `session-runner` 是 L1 沙箱内进程，`/turn` 尚未接真 ACP harness，接上之前返回 501）；`recover()` 重调度仍走冷建（未先试 warm 池）；warm 池补货仍是调用方显式 `fillWarm`，没有后台按 target 自动补；6.1 事件日志进 PG、7.2 image-gc、1.6 platform-api 体积仍未做。
+
+## A7 — 沙箱内真跑一轮（执行体 + 轮次通道 + manager 接线）
+
+第三段：把「一会话一沙箱」从「沙箱能起来、能绑会话」推进到**「沙箱里真跑完一轮、而且这一轮是 manager 按 sessionId 交过来的」**。
+
+**新增件**
+
+- `agent-runner/session-plane/exec-harness.js`：沙箱内最小执行体。`stdin` 收 prompt → `stdout` 出答案 → 退出码表达成败；`usage` 未知即 `null`（不伪造成 0）；失败面 `SPAWN_FAILED` / `HARNESS_EMPTY` / `HARNESS_FAILED`（带 stderr 尾巴）/ `HARNESS_TIMEOUT` / `TURN_ABORTED`。只依赖 node 标准库，命令来自部署 env（`FACET_SESSION_TURN_CMD`，JSON argv），**永远不从请求体取**。
+- `session-runner` 加真轮次：配了 `FACET_SESSION_TURN_CMD` 才 `execReady=true`，否则 `/turn` 仍 `501 NO_HARNESS`；新增 `POST /cancel`；单轮纪律（并发第二轮 `409 TURN_IN_PROGRESS`）；`/healthz` 报 `execReady/turning/turns`。
+- `agent-runner/session-plane/serving-bridge.js`：轮次通道。`ensure` 只认沙箱自己的 `/healthz`（`bound=true` 且 sessionId 相符）复用；`409 NOT_BOUND` → 重建一次再跑；`501` → `-32003` 硬失败（**绝不落回本地 child 伪装成功**）；同会话串行、不同会话并行；`releaseAll` 退出交回；错误码 `PLANE_CODES`（`-32014` 沙箱起不来 / `-32003` 这轮失败）。
+- `manager.js`：`#sessionPlaneUnit` 接缝插在 `#runTurn` 的「拿执行体」这一步 —— 命中 `config.sessionPlane`（`AGENT_RUNNER_SESSION_PLANE=1` + harness 名单 + digest 镜像）就交给沙箱、不 spawn 本地 child；composition / 凭证 / 披露闸 / 计量 / fleet 事件仍在本进程发生，语义不变；健康面标 `plane: session-sandbox`；`stopAll` 走 `releaseAll`。
+- `config.js` / `index.js`：`AGENT_RUNNER_SESSION_PLANE*` 一组部署开关（开关 + 名单 + digest 镜像 + namespace/context/gateway Pod + runtimeClass + runner ConfigMap + turn argv + warm 目标），warm 池 60s 自动补货；三样缺一即整块不生效（rollback = 清 env，不换镜像、不改代码）。
+- `sandbox-spec.js` / `supervisor.js`：`turnCmd` / `turnEnv` 透传到 Pod env（凭证仍不进沙箱）。
+
+**离线回归（真进程、真 HTTP，不是打桩）**
+
+```
+node scripts/test-session-runner.mjs          → 14/14 checks passed
+node scripts/test-session-serving-bridge.mjs  → 8/8 checks passed
+node scripts/test-session-supervisor.mjs      → 11/11 checks passed
+node scripts/test-session-plane.mjs           → 19/19 checks passed
+```
+
+`test-session-serving-bridge.mjs` 的沙箱是**真** `session-runner` 实例 + **真** `exec-harness` 子进程：一轮真的跑完并回文本；同会话只 admit 一次；沙箱 `/healthz` 不作证就重新 admit；`501` → `-32003`；同会话两轮串行（实测 ≥5.5s）；`/cancel` 以 `cancelled` 收尾；`releaseAll` 交回；manager 级命中名单时本地 `spawn` 次数 **0**。
+
+**真集群冒烟**（`FACET_SMOKE_NODE_IMAGE=100.64.0.17:5000/library/node@sha256:81db02c4… node scripts/session-warm-pool-smoke.mjs`）→ `PASSED`：
+
+```
+warm 沙箱: warm-claude-code-claude-code-myazlfdz-0 @ http://10.42.8.209:8891
+✅ warm 沙箱已就绪且未绑定任何会话（/healthz bound=false）
+✅ 沙箱里有执行体（/healthz execReady=true, exec=node -e process.stdin.pipe(process.stdout)）
+✅ 会话 A 命中预建的 warm 沙箱（不是新冷建）；✅ Pod 标签已改为会话 A
+✅ A 在自己的沙箱里真跑完一轮（status=200 text="沙箱内真跑一轮" usage=null）
+✅ 轮次计数落回沙箱（/healthz turns=1）
+  warm-…-myazlfdz-0 runtimeClassName=gvisor kernel=Linux version 4.19.0-gvisor ...
+✅ 会话 B 冷建了自己的沙箱；✅ 冷建沙箱出生就绑到真会话 id
+release A: {"ok":true,"kept":"warm-pod"}；✅ 退回 warm 的沙箱真解绑了（/healthz bound=false）
+✅ 会话 C 命中同一个 warm 沙箱（零冷启复用）
+✅ warm 复用后同一个 Pod 仍能真跑一轮（status=200）
+PASSED
+```
+
+即：**轮次是在 gVisor 沙箱里的真进程跑完的**（不是本机、不是打桩），输出就是答案、`usage=null` 未被伪造；释放退回 warm 后被复用的同一个 Pod 仍能再跑一轮。冒烟结束 Pod / ConfigMap / 临时 gateway 全部清掉。
+
+**本轮发现并修掉的真问题**：`session-runner.js` 现在静态 `import ./exec-harness.js`，ConfigMap 卷里**必须同时挂两个文件**；只挂 `session-runner.js` 会 `ERR_MODULE_NOT_FOUND`（本地回归实测，原来那条「符号链接入口」用例先红后绿证明了这条依赖）。冒烟脚本与回归都已改成挂两个文件。
+
+**仍然没做的（如实）**
+
+- 沙箱里的"真 harness 一轮"用的是**命令式执行体**（`node -e` echo 证明链路）。接真模型（`claude -p` / `codex exec`）还差**凭证不出沙箱**这一步：必须先把 egress-proxy 做成正式版（域名白名单 + 出口注入 `ANTHROPIC_BASE_URL`/key），否则只能在 Pod env 里放 key —— 那违反不变式 2（凭证不进沙箱），所以不做。
+- manager 接线默认关闭（`AGENT_RUNNER_SESSION_PLANE` 未开），生产 `agent-runner-serving` 仍走「单 Pod 多会话 + 8891+ 端口段」老路径；打开前要先做 6.1 事件日志落 PG（会话面现在只把状态留在内存 + append-only 日志对象里）。
+- 6.1 事件日志进 PG、6.2 产物对象存储 / COW / turn 边界 suspend、7.2 image-gc 接 `shouldReclaimImage`、1.6 platform-api ≤350MB 仍未做；`recover()` 重调度仍直接冷建（未先试 warm）；其余 4 台节点未装 runsc；公开快照未重做。

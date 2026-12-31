@@ -15,7 +15,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: 2026-12-31
 
 vision: >-
@@ -752,11 +752,25 @@ user_stories:
       - id: A5
         given: warm 池预建的真沙箱（沙箱内 session-runner 等 /bind）与调度层 supervisor
         when: 跑 session-runner 与接入层离线回归，再在真集群预建一个 warm 沙箱、让会话 A/B/C 依次认领与释放
-        then: 离线 8/8 + 11/11 全绿（warm 出生未绑、/bind 幂等与冲突、/unbind 轮转、无 harness 501 不伪造成功、认领不新建 Pod、退回 warm 真解绑、下一会话命中同一 Pod、坏 warm 沙箱被删回落冷建）；真集群 warm 沙箱在 gVisor 上先就绪且 bound=false，A 命中（warmHit、coldStart=false、/healthz sessionId=A），B 冷建出生即绑真 sessionId，释放 A 后 kept=warm-pod 且 /healthz 回到 bound=false，C 命中同一个 Pod 零冷启
+        then: 离线全绿 + 接入层全绿（warm 出生未绑、/bind 幂等与冲突、/unbind 轮转、无 harness 501 不伪造成功、认领不新建 Pod、退回 warm 真解绑、下一会话命中同一 Pod、坏 warm 沙箱被删回落冷建）；真集群 warm 沙箱在 gVisor 上先就绪且 bound=false，A 命中（warmHit、coldStart=false、/healthz sessionId=A），B 冷建出生即绑真 sessionId，释放 A 后 kept=warm-pod 且 /healthz 回到 bound=false，C 命中同一个 Pod 零冷启
+      - id: A6
+        given: 沙箱内执行体（exec harness，只从部署环境取 argv）与会话面轮次通道（serving-bridge + manager 接线）
+        when: 跑 runner/bridge 离线回归，再在真集群 warm 沙箱里让会话真实跑一轮
+        then: 离线全绿（真进程跑完一轮且 usage=null、空输出/非零退出/超预算各自可判因、并发第二轮 409、/cancel 以 cancelled 收尾、同会话复用只 admit 一次、沙箱作证不符则重新 admit、501 硬失败不落本地 child、manager 命中名单时本地 spawn 为 0）；真集群 warm 沙箱 /healthz execReady=true，会话 A 在 gVisor 沙箱里真跑完一轮（输出即答案、turns 计数落回沙箱），退回 warm 后被 C 复用的同一个 Pod 仍能再跑一轮
     links:
       changes: [execution-plane-decoupling]
 
 history:
+  - version: 14
+    date: '2026-12-31'
+    note: >-
+      执行面第三段：沙箱内执行体 + 轮次通道+ manager 按 sessionId 接线（A6）。新增 exec-harness
+      （stdin prompt → stdout 答案，失败面可判因）、session-runner /turn /cancel 与单轮纪律、
+      serving-bridge（只凭沙箱自己的 /healthz 复用、NOT_BOUND 重建一次、501 硬失败不落本地 child、
+      同会话串行、退出 releaseAll）、manager #sessionPlaneUnit 接缝（composition/凭证/闸门/计量仍在
+      本进程）与 AGENT_RUNNER_SESSION_PLANE* 部署开关；真集群 warm 沙箱里真跑一轮并复用再跑一轮。
+      仍未做（如实记录）：6.1 事件日志落 PG、6.2 产物对象存储/COW/suspend、7.2 image-gc 接
+      shouldReclaimImage、1.6 platform-api ≤350MB、生产 pod 仍跑旧镜像、沙箱凭证仍待 egress-proxy 出口注入。
   - version: 12
     date: '2026-12-31'
     note: "登记 verify-backfill-wanxing-runtime 塑形补挂工作包（仅关系登记；新增验证绑定走 verification/bindings 分片，不改变故事验收）"
