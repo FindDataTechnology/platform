@@ -1,0 +1,50 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "education",
+  "pattern": "retrieval-catalog",
+  "module": "data-surfaces",
+  "summary": "目录/语料数据面实现与契约测试已落地。",
+  "evidence": [
+    "external:../fd-industry-data/edu_catalog/tools.py",
+    "external:../fd-industry-data/tests/test_edu_catalog_surface.py",
+    "external:scripts/test-education-public-catalog-stories.mjs",
+    "path:scripts/test-education-empty-vs-error.mjs"
+  ],
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "connector-ability",
+      "evidence": [
+        "path:lib/connector-ability.js",
+        "path:lib/connector-mediation.js"
+      ]
+    },
+    {
+      "capability": "credential-resolve",
+      "evidence": [
+        "path:lib/credential-resolve.js",
+        "path:lib/credential-crypto.js"
+      ]
+    },
+    {
+      "capability": "ability-runtime",
+      "evidence": [
+        "path:lib/ability-runtime.js",
+        "path:lib/ability-context.js"
+      ]
+    },
+    {
+      "capability": "ability-contract",
+      "evidence": [
+        "path:lib/ability-contract.js"
+      ]
+    },
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    }
+  ]
+}

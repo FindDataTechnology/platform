@@ -1,0 +1,174 @@
+// 04 · 能力 / 系统图（LikeC4 canonical 真源）
+// 领域：facet（FACET · Multi-Harness × Multi-Agent 编排与长期协作平台）｜ 项目：facet-market ｜ rev: 2 ｜ 更新：2026-12-28
+// 一级依据：sources/research/facet.md（2026-12-28）
+// 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+// 读图顺序：L1 入口 → L2 能力装配 → L3 机制与权威系统 → L4 数据与证据 → L5 交付与边界
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element capability
+  element tool
+  element data
+  element outcome
+}
+
+model {
+  owner = actor '个人用户 / 任务负责人 / 企业管理员' {
+    description '写目标契约、看工作叙事驾驶舱、处理待拍板项；企业管理员管 RBAC 与交互 profile'
+  }
+  harness = actor '已安装 harness / Agent 执行侧' {
+    description '任意已安装的 ACP harness（不写死某一家）与 agent 团队/岗位；真实握手后领取工作卡执行并回填证据'
+  }
+
+  sys = system 'FACET · Multi-Harness × Multi-Agent 编排与长期协作平台' {
+    description 'AI-native、Multi-Harness × Multi-Agent 编排与长期协作平台：把任意已安装 harness 与 agent 团队统一编排到同一套目标/工作/能力装配/权限/验证/记忆与叙事机制上。市场（facet-market）只是供给入口面。'
+    metadata {
+      slot 'capability-map'
+      project 'facet-market'
+      rev '2'
+      updated '2026-12-28'
+      canonical_domain 'facet'
+      research_dossier 'sources/research/facet.md'
+      blueprint_versions 'facet-core v39; facet-capability-assembly v10; long-term-collaboration v23; goal-driven-self-iteration v2; harness-context-control v3; agent-rbac v40; agent-communication v2; work-narrative v1; facet-market v4'
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口与触发' {
+      description '多 harness 对话入口、目标契约、工作卡与 pack 供给入口'
+      e_chat = entry 'facet #/chat（ACP 对话面）' {
+        description '任意已安装 harness 经 ACP 真实握手接入；会话内切模型/思考力度、上下文用量/注入可控；默认走 ACP'
+      }
+      e_goal = entry 'Goal Loop · goal-loop/1 目标契约' {
+        description '用户写一次目标：完成定义、非目标、预算、允许动作与停机规则；缺字段/不可逆自治 fail-closed'
+      }
+      e_work = entry 'Facet work · run-card/1 工作卡' {
+        description '任务卡/租约/心跳/多节点执行面；共享 PG 5432 facet_work 库（schema fleet）'
+      }
+      e_market = entry 'pack 市场（facet-market）' {
+        description '供给/发现/安装入口面：免登浏览、物种/分类筛选、facet install；不是 FACET 核心'
+      }
+    }
+
+    l2 = layer 'L2 · CAPABILITIES｜领域能力装配与编排' {
+      description '按目标、岗位、权限与预算装配最小充分能力集；多 harness 上下文控制；agent 团队与长期协作叙事'
+      cap_assemble = capability '能力装配（capability-set/1）' {
+        description '把 skill/MCP/knowledge/tool 声明为能力原子；按目标+岗位+权限+预算输出确定可复现的最小充分集快照，说明选中/延后/排除原因；随工作卡固化入账，验证反哺'
+      }
+      cap_harness = capability 'Harness 接入与上下文控制（ACP）' {
+        description 'agentInfo/configOptions/modes 来自真实握手；模型/思考力度选项来自 harness 上报；上下文注入与压缩由 harness 能力决定'
+      }
+      cap_team = capability 'Agent 团队与岗位' {
+        description '主理人团队 / Builder 建队队 / 执行岗；岗位声明能力需求、记忆/通知/知库/RBAC 权限；不再静态隔离复制 skills/MCP'
+      }
+      cap_narrative = capability 'Work Narrative + context pack' {
+        description '把权威事实投影成人类可读工作叙事与同源、可按角色/预算裁剪的机器上下文包；任何 harness 接手同一任务都能拿到目标/阶段/决策/标准/证据/记忆'
+      }
+    }
+
+    l3 = layer 'L3 · MECHANISMS & AUTHORITATIVE SYSTEMS｜统一机制与权威执行' {
+      description '统一内核：权限一处裁决、交流一本账；不替代权威执行/调度系统'
+      mech_rbac = tool 'agent RBAC 统一裁决点（lib/rbac-decision.js）' {
+        description '主体×动作×资源 → allow/deny；deny 优先、未知 action fail-closed、策略不缓存（撤销即时生效）、决策留痕'
+      }
+      mech_comm = tool 'agent-communication 单一账本（agent_messages）' {
+        description 'agent↔agent / agent↔人可追责消息：地址/义务/期限/状态机一份；智语房间只做 adapter 投影；Mattermost 退役'
+      }
+      mech_exec = tool '权威执行/调度系统（消费方）' {
+        description 'Goal Loop / Facet work kernel / Tide change store / fleet 值守：各自持有权威账本；FACET 编排控制面与能力装配消费其事实'
+      }
+      mech_market = tool 'facet-market 供给面' {
+        description 'pack 上架/浏览/订阅安装；listing 规则 public ∧ 非 unlisted ∧ curated；不承担编排核心'
+      }
+    }
+
+    l4 = layer 'L4 · DATA & PROVENANCE｜数据与证据' {
+      description '快照/账本/标准目录/能力原子目录；所有叙事与上下文可回溯权威台账'
+      d_work = data '工作卡 + 能力集快照 + evidence/ledger' {
+        description 'capability-set/1 快照固化入工作卡；执行证据、验证结果与账本可归因到「哪套能力→什么结果」'
+      }
+      d_narrative = data 'work_narratives / work_narrative_events（PG 5432 facet 库）' {
+        description '叙事事件连续 seq、按 eventId 幂等；[ev:<eventId>] 证据引用；未读 delta 与摘要表'
+      }
+      d_std = data '长期标准目录（蓝图 / OpenSpec / 约束 / skills / rubrics）' {
+        description '带 id、版本/内容哈希、适用范围、所有者、状态、审批引用；叙事/上下文引用生效版本'
+      }
+      d_packs = data 'pack / skill / MCP 能力原子目录' {
+        description '成本、触发、依赖、权限、岗位、验证器声明；未声明存量资源自动派生为原子；市场 listing 可被装配器消费'
+      }
+    }
+
+    l5 = layer 'L5 · OUTCOMES & BOUNDARY｜交付与边界' {
+      description '跨 harness 持续执行的交付物、叙事/上下文、可审计治理与边界出口'
+      out_deliver = outcome '跨 harness 持续执行的交付物 + 独立验证证据' {
+        description '执行者结束≠绿：独立本地验证 + CI 裁决；失败回流修复/暂停决策包；证据可归因能力集'
+      }
+      out_context = outcome '工作叙事/驾驶舱 + 同源 context pack' {
+        description '人看驾驶舱/智语长期话题；agent 拿可预算裁剪上下文包；跨 harness 接力不用重复交代背景'
+      }
+      out_audit = outcome '可审计权限决策 + 可归因能力集' {
+        description '每次越权尝试同一处拒绝并留痕；授权变更即时生效；能力集选中/延后/排除可解释'
+      }
+      out_boundary = outcome '边界出口（越界 / 阻断 / 降级）' {
+        description '不是智能体市场；不是单家 harness 壳；不替代权威执行账本；不造第二套权限/IM/记忆；不自动部署/不可逆'
+      }
+    }
+  }
+
+  owner -> sys.l1.e_chat '多 harness 对话 / 给人看叙事'
+  owner -> sys.l1.e_goal '写目标契约'
+  owner -> sys.l1.e_work '声明工作卡'
+  owner -> sys.l1.e_market '浏览/安装 pack（供给面）'
+  harness -> sys.l1.e_chat 'ACP 真实握手接入'
+  harness -> sys.l1.e_work '领取工作卡并执行'
+  sys.l1.e_chat -> sys.l2.cap_harness '握手/切模型/上下文控制'
+  sys.l1.e_goal -> sys.l2.cap_assemble '按目标扫描与装配'
+  sys.l1.e_work -> sys.l2.cap_assemble '按岗位/权限/预算装配'
+  sys.l2.cap_assemble -> sys.l3.mech_rbac '逐能力权限裁决'
+  sys.l2.cap_assemble -> sys.l2.cap_team '注入能力集快照'
+  sys.l2.cap_harness -> sys.l2.cap_team '交工作卡与上下文'
+  sys.l2.cap_team -> sys.l3.mech_exec '派生/领取 Facet work 任务'
+  sys.l2.cap_harness -> sys.l3.mech_comm '交流义务/期限走单一账本'
+  sys.l3.mech_exec -> sys.l4.d_work '回填证据 / 归因能力集'
+  sys.l3.mech_rbac -> sys.l4.d_work '决策记录留痕'
+  sys.l3.mech_comm -> sys.l4.d_work '通信账本锚点'
+  sys.l4.d_work -> sys.l2.cap_narrative '权威事实投影'
+  sys.l4.d_narrative -> sys.l2.cap_narrative '叙事事件与证据引用'
+  sys.l4.d_std -> sys.l2.cap_assemble '标准生效版本约束'
+  sys.l4.d_packs -> sys.l2.cap_assemble '能力原子声明'
+  sys.l1.e_market -> sys.l3.mech_market '供给/发现入口'
+  sys.l3.mech_market -> sys.l4.d_packs '上架/订阅安装'
+  sys.l4.d_packs -> sys.l2.cap_assemble '可被装配的能力原子'
+  sys.l2.cap_narrative -> sys.l5.out_context '叙事 + context pack'
+  sys.l3.mech_exec -> sys.l5.out_deliver '验证通过的交付物'
+  sys.l4.d_work -> sys.l5.out_deliver '证据/账本归因'
+  sys.l3.mech_rbac -> sys.l5.out_audit '权限决策可审计'
+  sys.l4.d_work -> sys.l5.out_audit '能力集快照与归因'
+  sys.l2.cap_assemble -> sys.l5.out_boundary '缺能力/越界/无权限则阻断'
+  sys.l3.mech_exec -> sys.l5.out_boundary '不可逆/超预算则停在决策包'
+}
+
+views {
+  view capability {
+    title 'FACET · Multi-Harness × Multi-Agent 编排与长期协作 · 五层能力与边界'
+    description 'L1 入口 → L2 能力装配与编排 → L3 统一机制与权威执行 → L4 数据与证据 → L5 交付与边界；市场只是供给入口面'
+    include owner, harness, sys.**
+  }
+
+  dynamic view delivery-trace {
+    title '一个跨月目标 · 从目标契约到跨 harness 交付/边界'
+    variant sequence
+    owner -> sys.l1.e_goal '写下目标契约 / 工作卡'
+    sys.l1.e_goal -> sys.l2.cap_assemble '按目标+岗位+权限+预算装配能力集'
+    sys.l2.cap_assemble -> sys.l3.mech_rbac '逐能力 RBAC 裁决'
+    sys.l2.cap_assemble -> sys.l2.cap_harness '工作卡携带 capability-set/1 快照'
+    sys.l2.cap_harness -> harness 'ACP 真实握手并执行'
+    harness -> sys.l2.cap_team '执行并回填证据'
+    sys.l2.cap_team -> sys.l3.mech_exec '独立本地验证 + CI 裁决'
+    sys.l3.mech_exec -> sys.l4.d_work '证据/账本归因到能力集'
+    sys.l4.d_work -> sys.l2.cap_narrative '权威事实投影'
+    sys.l2.cap_narrative -> owner '工作叙事 + context pack'
+    sys.l2.cap_assemble -> sys.l5.out_boundary '缺能力/越界/无权限则阻断'
+  }
+}

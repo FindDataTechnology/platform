@@ -1,0 +1,859 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "lex",
+  "title": "识律 Lex 平台与电子签 API",
+  "description": "识律（Lex）控制台、运营后台、计量结算、交付分发、案件脊柱与电子签全量路由。",
+  "domain": "serious-text",
+  "kind": "external",
+  "owner": "serious-text",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "lex"
+  },
+  "upstream": {
+    "baseUrlEnv": "LEX_API_URL",
+    "repo": "fd-lex"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-lex",
+    "files": [
+      "server/fd_lex_api/admin_api/esignature_routes.py",
+      "server/fd_lex_api/admin_api/routes.py",
+      "server/fd_lex_api/auth_exchange.py",
+      "server/fd_lex_api/billing/routes.py",
+      "server/fd_lex_api/console_api/binding_routes.py",
+      "server/fd_lex_api/console_api/consent_routes.py",
+      "server/fd_lex_api/console_api/routes.py",
+      "server/fd_lex_api/distribution/routes.py",
+      "server/fd_lex_api/esignature/routes.py",
+      "server/fd_lex_api/main.py",
+      "server/fd_lex_api/matter/routes.py",
+      "server/fd_lex_api/metering/routes.py"
+    ],
+    "framework": "fastapi",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/api/version",
+      "/.well-known/*",
+      "/metrics",
+      "/openapi.json",
+      "/docs",
+      "/redoc"
+    ]
+  },
+  "actions": [
+    {
+      "name": "post-api-admin-esignature-tasks",
+      "title": "POST /api/admin/esignature/tasks",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/admin/esignature/tasks"
+    },
+    {
+      "name": "get-api-admin-esignature-tasks-task-id",
+      "title": "GET /api/admin/esignature/tasks/{task_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/esignature/tasks/{task_id}"
+    },
+    {
+      "name": "post-api-admin-esignature-task-9a2328",
+      "title": "POST /api/admin/esignature/tasks/{task_id}/nudge",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/admin/esignature/tasks/{task_id}/nudge"
+    },
+    {
+      "name": "post-api-admin-esignature-task-5b80e6",
+      "title": "POST /api/admin/esignature/tasks/{task_id}/archive",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/admin/esignature/tasks/{task_id}/archive"
+    },
+    {
+      "name": "get-api-admin-whoami",
+      "title": "GET /api/admin/whoami",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/whoami"
+    },
+    {
+      "name": "get-api-admin-customers",
+      "title": "GET /api/admin/customers",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/customers"
+    },
+    {
+      "name": "post-api-admin-customers",
+      "title": "POST /api/admin/customers",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/admin/customers"
+    },
+    {
+      "name": "patch-api-admin-customers-customer-id",
+      "title": "PATCH /api/admin/customers/{customer_id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/admin/customers/{customer_id}"
+    },
+    {
+      "name": "get-api-admin-customers-custom-1cf88e",
+      "title": "GET /api/admin/customers/{customer_id}/identities",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/customers/{customer_id}/identities"
+    },
+    {
+      "name": "post-api-admin-customers-custo-eed927",
+      "title": "POST /api/admin/customers/{customer_id}/identities",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/admin/customers/{customer_id}/identities"
+    },
+    {
+      "name": "delete-api-admin-identities-binding-id",
+      "title": "DELETE /api/admin/identities/{binding_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/admin/identities/{binding_id}"
+    },
+    {
+      "name": "post-api-admin-customers-custo-de610b",
+      "title": "POST /api/admin/customers/{customer_id}/identities/bulk",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/admin/customers/{customer_id}/identities/bulk"
+    },
+    {
+      "name": "get-api-admin-customers-custom-e3fba1",
+      "title": "GET /api/admin/customers/{customer_id}/quota",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/customers/{customer_id}/quota"
+    },
+    {
+      "name": "get-api-admin-ledger",
+      "title": "GET /api/admin/ledger",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/ledger"
+    },
+    {
+      "name": "get-api-admin-usage-overview",
+      "title": "GET /api/admin/usage/overview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/usage/overview"
+    },
+    {
+      "name": "get-api-admin-plans",
+      "title": "GET /api/admin/plans",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/plans"
+    },
+    {
+      "name": "put-api-admin-plans-code",
+      "title": "PUT /api/admin/plans/{code}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/admin/plans/{code}"
+    },
+    {
+      "name": "get-api-admin-credentials-events",
+      "title": "GET /api/admin/credentials/events",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/credentials/events"
+    },
+    {
+      "name": "post-api-auth-exchange",
+      "title": "POST /api/auth/exchange",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/auth/exchange"
+    },
+    {
+      "name": "post-internal-billing-settle-period",
+      "title": "POST /internal/billing/settle/{period}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/billing/settle/{period}"
+    },
+    {
+      "name": "get-internal-billing-reconcile",
+      "title": "GET /internal/billing/reconcile",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/billing/reconcile"
+    },
+    {
+      "name": "get-internal-billing-customers-28fdab",
+      "title": "GET /internal/billing/customers/{customer_id}/ledger",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/billing/customers/{customer_id}/ledger"
+    },
+    {
+      "name": "get-internal-billing-customers-9d963e",
+      "title": "GET /internal/billing/customers/{customer_id}/quota",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/billing/customers/{customer_id}/quota"
+    },
+    {
+      "name": "post-internal-billing-customers",
+      "title": "POST /internal/billing/customers",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/billing/customers"
+    },
+    {
+      "name": "post-internal-billing-customer-5c017e",
+      "title": "POST /internal/billing/customers/{customer_id}/funding",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/billing/customers/{customer_id}/funding"
+    },
+    {
+      "name": "put-internal-billing-plans-code",
+      "title": "PUT /internal/billing/plans/{code}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/internal/billing/plans/{code}"
+    },
+    {
+      "name": "get-internal-billing-plans",
+      "title": "GET /internal/billing/plans",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/billing/plans"
+    },
+    {
+      "name": "post-api-console-binding-confirm",
+      "title": "POST /api/console/binding/confirm",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/console/binding/confirm"
+    },
+    {
+      "name": "delete-api-console-consent-consent-id",
+      "title": "DELETE /api/console/consent/{consent_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/console/consent/{consent_id}"
+    },
+    {
+      "name": "get-api-console-auth-config",
+      "title": "GET /api/console/auth/config",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/auth/config"
+    },
+    {
+      "name": "get-api-console-me",
+      "title": "GET /api/console/me",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/me"
+    },
+    {
+      "name": "get-api-console-usage",
+      "title": "GET /api/console/usage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/usage"
+    },
+    {
+      "name": "get-api-console-billing",
+      "title": "GET /api/console/billing",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/billing"
+    },
+    {
+      "name": "get-api-console-quota",
+      "title": "GET /api/console/quota",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/quota"
+    },
+    {
+      "name": "get-api-console-credentials",
+      "title": "GET /api/console/credentials",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/credentials"
+    },
+    {
+      "name": "post-api-console-credentials",
+      "title": "POST /api/console/credentials",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/console/credentials"
+    },
+    {
+      "name": "delete-api-console-credentials-key-id",
+      "title": "DELETE /api/console/credentials/{key_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/console/credentials/{key_id}"
+    },
+    {
+      "name": "get-api-console-credentials-events",
+      "title": "GET /api/console/credentials/events",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/credentials/events"
+    },
+    {
+      "name": "get-api-distribution-manifests",
+      "title": "GET /api/distribution/manifests",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/distribution/manifests"
+    },
+    {
+      "name": "get-api-distribution-manifests-07326d",
+      "title": "GET /api/distribution/manifests/{bundle_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/distribution/manifests/{bundle_id}"
+    },
+    {
+      "name": "get-api-distribution-packs-bun-d96410",
+      "title": "GET /api/distribution/packs/{bundle_id}/sha256",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/distribution/packs/{bundle_id}/sha256"
+    },
+    {
+      "name": "get-api-distribution-packs-bundle-id",
+      "title": "GET /api/distribution/packs/{bundle_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/distribution/packs/{bundle_id}"
+    },
+    {
+      "name": "get-api-distribution-catalog",
+      "title": "GET /api/distribution/catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/distribution/catalog"
+    },
+    {
+      "name": "post-api-console-esignature-tasks",
+      "title": "POST /api/console/esignature/tasks",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/console/esignature/tasks"
+    },
+    {
+      "name": "get-api-console-esignature-tasks",
+      "title": "GET /api/console/esignature/tasks",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/esignature/tasks"
+    },
+    {
+      "name": "get-api-console-esignature-tas-c44eb7",
+      "title": "GET /api/console/esignature/tasks/{task_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/esignature/tasks/{task_id}"
+    },
+    {
+      "name": "post-api-console-esignature-ta-aed692",
+      "title": "POST /api/console/esignature/tasks/{task_id}/file",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/console/esignature/tasks/{task_id}/file"
+    },
+    {
+      "name": "post-api-console-esignature-ta-f396a2",
+      "title": "POST /api/console/esignature/tasks/{task_id}/initiate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/console/esignature/tasks/{task_id}/initiate"
+    },
+    {
+      "name": "post-api-console-esignature-ta-04956e",
+      "title": "POST /api/console/esignature/tasks/{task_id}/links",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/console/esignature/tasks/{task_id}/links"
+    },
+    {
+      "name": "post-api-console-esignature-ta-19b605",
+      "title": "POST /api/console/esignature/tasks/{task_id}/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/console/esignature/tasks/{task_id}/revoke"
+    },
+    {
+      "name": "get-api-console-esignature-tas-2b785a",
+      "title": "GET /api/console/esignature/tasks/{task_id}/evidence",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/esignature/tasks/{task_id}/evidence"
+    },
+    {
+      "name": "get-api-console-esignature-tas-e4055a",
+      "title": "GET /api/console/esignature/tasks/{task_id}/evidence/cards",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/esignature/tasks/{task_id}/evidence/cards"
+    },
+    {
+      "name": "post-api-console-esignature-verify",
+      "title": "POST /api/console/esignature/verify",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/console/esignature/verify"
+    },
+    {
+      "name": "get-api-esignature-p-link-token",
+      "title": "GET /api/esignature/p/{link_token}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/esignature/p/{link_token}"
+    },
+    {
+      "name": "get-api-esignature-s-link-token",
+      "title": "GET /api/esignature/s/{link_token}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/esignature/s/{link_token}"
+    },
+    {
+      "name": "get-api-esignature-s-link-token-preview",
+      "title": "GET /api/esignature/s/{link_token}/preview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/esignature/s/{link_token}/preview"
+    },
+    {
+      "name": "post-api-esignature-s-link-tok-dc322a",
+      "title": "POST /api/esignature/s/{link_token}/realname",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/esignature/s/{link_token}/realname"
+    },
+    {
+      "name": "post-api-esignature-s-link-token-sign",
+      "title": "POST /api/esignature/s/{link_token}/sign",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/esignature/s/{link_token}/sign"
+    },
+    {
+      "name": "get-api-console-matter-matter-id",
+      "title": "GET /api/console/matter/{matter_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/matter/{matter_id}"
+    },
+    {
+      "name": "post-api-console-matter-matter-e7fc03",
+      "title": "POST /api/console/matter/{matter_id}/artifact",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/console/matter/{matter_id}/artifact"
+    },
+    {
+      "name": "get-api-console-matter-matter-f25a1a",
+      "title": "GET /api/console/matter/{matter_id}/artifact",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/matter/{matter_id}/artifact"
+    },
+    {
+      "name": "get-api-console-matter-matter-id-cost",
+      "title": "GET /api/console/matter/{matter_id}/cost",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/matter/{matter_id}/cost"
+    },
+    {
+      "name": "get-api-console-matter-matter-id-graph",
+      "title": "GET /api/console/matter/{matter_id}/graph",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/console/matter/{matter_id}/graph"
+    },
+    {
+      "name": "post-internal-metering-events",
+      "title": "POST /internal/metering/events",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/metering/events"
+    },
+    {
+      "name": "post-internal-metering-consume",
+      "title": "POST /internal/metering/consume",
+      "kind": "create",
+      "method": "POST",
+      "path": "/internal/metering/consume"
+    },
+    {
+      "name": "get-internal-metering-usage",
+      "title": "GET /internal/metering/usage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/metering/usage"
+    },
+    {
+      "name": "get-internal-metering-anomalies-count",
+      "title": "GET /internal/metering/anomalies/count",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/metering/anomalies/count"
+    },
+    {
+      "name": "get-internal-metering-anomalies",
+      "title": "GET /internal/metering/anomalies",
+      "kind": "read",
+      "method": "GET",
+      "path": "/internal/metering/anomalies"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-api-admin-esignature-tasks-task-id",
+        "get-api-admin-whoami",
+        "get-api-admin-customers",
+        "get-api-admin-customers-custom-1cf88e",
+        "get-api-admin-customers-custom-e3fba1",
+        "get-api-admin-ledger",
+        "get-api-admin-usage-overview",
+        "get-api-admin-plans",
+        "get-api-admin-credentials-events",
+        "get-internal-billing-reconcile",
+        "get-internal-billing-customers-28fdab",
+        "get-internal-billing-customers-9d963e",
+        "get-internal-billing-plans",
+        "get-api-console-auth-config",
+        "get-api-console-me",
+        "get-api-console-usage",
+        "get-api-console-billing",
+        "get-api-console-quota",
+        "get-api-console-credentials",
+        "get-api-console-credentials-events",
+        "get-api-distribution-manifests",
+        "get-api-distribution-manifests-07326d",
+        "get-api-distribution-packs-bun-d96410",
+        "get-api-distribution-packs-bundle-id",
+        "get-api-distribution-catalog",
+        "get-api-console-esignature-tasks",
+        "get-api-console-esignature-tas-c44eb7",
+        "get-api-console-esignature-tas-2b785a",
+        "get-api-console-esignature-tas-e4055a",
+        "get-api-esignature-p-link-token",
+        "get-api-esignature-s-link-token",
+        "get-api-esignature-s-link-token-preview",
+        "get-api-console-matter-matter-id",
+        "get-api-console-matter-matter-f25a1a",
+        "get-api-console-matter-matter-id-cost",
+        "get-api-console-matter-matter-id-graph",
+        "get-internal-metering-usage",
+        "get-internal-metering-anomalies-count",
+        "get-internal-metering-anomalies"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "post-api-admin-esignature-tasks",
+        "get-api-admin-esignature-tasks-task-id",
+        "post-api-admin-esignature-task-9a2328",
+        "post-api-admin-esignature-task-5b80e6",
+        "get-api-admin-whoami",
+        "get-api-admin-customers",
+        "post-api-admin-customers",
+        "patch-api-admin-customers-customer-id",
+        "get-api-admin-customers-custom-1cf88e",
+        "post-api-admin-customers-custo-eed927",
+        "post-api-admin-customers-custo-de610b",
+        "get-api-admin-customers-custom-e3fba1",
+        "get-api-admin-ledger",
+        "get-api-admin-usage-overview",
+        "get-api-admin-plans",
+        "put-api-admin-plans-code",
+        "get-api-admin-credentials-events",
+        "post-api-auth-exchange",
+        "post-internal-billing-settle-period",
+        "get-internal-billing-reconcile",
+        "get-internal-billing-customers-28fdab",
+        "get-internal-billing-customers-9d963e",
+        "post-internal-billing-customers",
+        "post-internal-billing-customer-5c017e",
+        "put-internal-billing-plans-code",
+        "get-internal-billing-plans",
+        "post-api-console-binding-confirm",
+        "get-api-console-auth-config",
+        "get-api-console-me",
+        "get-api-console-usage",
+        "get-api-console-billing",
+        "get-api-console-quota",
+        "get-api-console-credentials",
+        "post-api-console-credentials",
+        "get-api-console-credentials-events",
+        "get-api-distribution-manifests",
+        "get-api-distribution-manifests-07326d",
+        "get-api-distribution-packs-bun-d96410",
+        "get-api-distribution-packs-bundle-id",
+        "get-api-distribution-catalog",
+        "post-api-console-esignature-tasks",
+        "get-api-console-esignature-tasks",
+        "get-api-console-esignature-tas-c44eb7",
+        "post-api-console-esignature-ta-aed692",
+        "post-api-console-esignature-ta-f396a2",
+        "post-api-console-esignature-ta-04956e",
+        "post-api-console-esignature-ta-19b605",
+        "get-api-console-esignature-tas-2b785a",
+        "get-api-console-esignature-tas-e4055a",
+        "post-api-console-esignature-verify",
+        "get-api-esignature-p-link-token",
+        "get-api-esignature-s-link-token",
+        "get-api-esignature-s-link-token-preview",
+        "post-api-esignature-s-link-tok-dc322a",
+        "post-api-esignature-s-link-token-sign",
+        "get-api-console-matter-matter-id",
+        "post-api-console-matter-matter-e7fc03",
+        "get-api-console-matter-matter-f25a1a",
+        "get-api-console-matter-matter-id-cost",
+        "get-api-console-matter-matter-id-graph",
+        "post-internal-metering-events",
+        "post-internal-metering-consume",
+        "get-internal-metering-usage",
+        "get-internal-metering-anomalies-count",
+        "get-internal-metering-anomalies"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "customer",
+      "title": "客户/签署方",
+      "actions": [
+        "post-api-auth-exchange",
+        "post-api-console-binding-confirm",
+        "delete-api-console-consent-consent-id",
+        "get-api-console-auth-config",
+        "get-api-console-me",
+        "get-api-console-usage",
+        "get-api-console-billing",
+        "get-api-console-quota",
+        "get-api-console-credentials",
+        "post-api-console-credentials",
+        "delete-api-console-credentials-key-id",
+        "get-api-console-credentials-events",
+        "get-api-distribution-manifests",
+        "get-api-distribution-manifests-07326d",
+        "get-api-distribution-packs-bun-d96410",
+        "get-api-distribution-packs-bundle-id",
+        "get-api-distribution-catalog",
+        "post-api-console-esignature-tasks",
+        "get-api-console-esignature-tasks",
+        "get-api-console-esignature-tas-c44eb7",
+        "post-api-console-esignature-ta-aed692",
+        "post-api-console-esignature-ta-f396a2",
+        "post-api-console-esignature-ta-04956e",
+        "post-api-console-esignature-ta-19b605",
+        "get-api-console-esignature-tas-2b785a",
+        "get-api-console-esignature-tas-e4055a",
+        "post-api-console-esignature-verify",
+        "get-api-esignature-p-link-token",
+        "get-api-esignature-s-link-token",
+        "get-api-esignature-s-link-token-preview",
+        "post-api-esignature-s-link-tok-dc322a",
+        "post-api-esignature-s-link-token-sign",
+        "get-api-console-matter-matter-id",
+        "post-api-console-matter-matter-e7fc03",
+        "get-api-console-matter-matter-f25a1a",
+        "get-api-console-matter-matter-id-cost",
+        "get-api-console-matter-matter-id-graph"
+      ]
+    },
+    {
+      "id": "esign_operator",
+      "title": "签约运营",
+      "actions": [
+        "post-api-admin-esignature-tasks",
+        "get-api-admin-esignature-tasks-task-id",
+        "post-api-admin-esignature-task-9a2328",
+        "post-api-admin-esignature-task-5b80e6",
+        "get-api-admin-whoami",
+        "get-api-admin-customers",
+        "get-api-admin-customers-custom-1cf88e",
+        "get-api-admin-customers-custom-e3fba1",
+        "get-api-admin-ledger",
+        "get-api-admin-usage-overview",
+        "get-api-admin-plans",
+        "get-api-admin-credentials-events",
+        "get-internal-billing-reconcile",
+        "get-internal-billing-customers-28fdab",
+        "get-internal-billing-customers-9d963e",
+        "get-internal-billing-plans",
+        "get-api-console-auth-config",
+        "get-api-console-me",
+        "get-api-console-usage",
+        "get-api-console-billing",
+        "get-api-console-quota",
+        "get-api-console-credentials",
+        "get-api-console-credentials-events",
+        "get-api-distribution-manifests",
+        "get-api-distribution-manifests-07326d",
+        "get-api-distribution-packs-bun-d96410",
+        "get-api-distribution-packs-bundle-id",
+        "get-api-distribution-catalog",
+        "post-api-console-esignature-tasks",
+        "get-api-console-esignature-tasks",
+        "get-api-console-esignature-tas-c44eb7",
+        "post-api-console-esignature-ta-aed692",
+        "post-api-console-esignature-ta-f396a2",
+        "post-api-console-esignature-ta-04956e",
+        "post-api-console-esignature-ta-19b605",
+        "get-api-console-esignature-tas-2b785a",
+        "get-api-console-esignature-tas-e4055a",
+        "post-api-console-esignature-verify",
+        "get-api-esignature-p-link-token",
+        "get-api-esignature-s-link-token",
+        "get-api-esignature-s-link-token-preview",
+        "post-api-esignature-s-link-tok-dc322a",
+        "post-api-esignature-s-link-token-sign",
+        "get-api-console-matter-matter-id",
+        "get-api-console-matter-matter-f25a1a",
+        "get-api-console-matter-matter-id-cost",
+        "get-api-console-matter-matter-id-graph",
+        "get-internal-metering-usage",
+        "get-internal-metering-anomalies-count",
+        "get-internal-metering-anomalies"
+      ]
+    },
+    {
+      "id": "account_manager",
+      "title": "客户经理",
+      "actions": [
+        "get-api-admin-esignature-tasks-task-id",
+        "get-api-admin-whoami",
+        "get-api-admin-customers",
+        "post-api-admin-customers",
+        "patch-api-admin-customers-customer-id",
+        "get-api-admin-customers-custom-1cf88e",
+        "post-api-admin-customers-custo-eed927",
+        "delete-api-admin-identities-binding-id",
+        "post-api-admin-customers-custo-de610b",
+        "get-api-admin-customers-custom-e3fba1",
+        "get-api-admin-ledger",
+        "get-api-admin-usage-overview",
+        "get-api-admin-plans",
+        "get-api-admin-credentials-events",
+        "get-internal-billing-reconcile",
+        "get-internal-billing-customers-28fdab",
+        "get-internal-billing-customers-9d963e",
+        "get-internal-billing-plans",
+        "post-api-console-binding-confirm",
+        "get-api-console-auth-config",
+        "get-api-console-me",
+        "get-api-console-usage",
+        "get-api-console-billing",
+        "get-api-console-quota",
+        "get-api-console-credentials",
+        "get-api-console-credentials-events",
+        "get-api-distribution-manifests",
+        "get-api-distribution-manifests-07326d",
+        "get-api-distribution-packs-bun-d96410",
+        "get-api-distribution-packs-bundle-id",
+        "get-api-distribution-catalog",
+        "get-api-console-esignature-tasks",
+        "get-api-console-esignature-tas-c44eb7",
+        "get-api-console-esignature-tas-2b785a",
+        "get-api-console-esignature-tas-e4055a",
+        "get-api-esignature-p-link-token",
+        "get-api-esignature-s-link-token",
+        "get-api-esignature-s-link-token-preview",
+        "get-api-console-matter-matter-id",
+        "get-api-console-matter-matter-f25a1a",
+        "get-api-console-matter-matter-id-cost",
+        "get-api-console-matter-matter-id-graph",
+        "get-internal-metering-usage",
+        "get-internal-metering-anomalies-count",
+        "get-internal-metering-anomalies"
+      ]
+    },
+    {
+      "id": "billing_operator",
+      "title": "计费/额度运营",
+      "actions": [
+        "get-api-admin-esignature-tasks-task-id",
+        "get-api-admin-whoami",
+        "get-api-admin-customers",
+        "get-api-admin-customers-custom-1cf88e",
+        "get-api-admin-customers-custom-e3fba1",
+        "get-api-admin-ledger",
+        "get-api-admin-usage-overview",
+        "get-api-admin-plans",
+        "put-api-admin-plans-code",
+        "get-api-admin-credentials-events",
+        "post-internal-billing-settle-period",
+        "get-internal-billing-reconcile",
+        "get-internal-billing-customers-28fdab",
+        "get-internal-billing-customers-9d963e",
+        "post-internal-billing-customers",
+        "post-internal-billing-customer-5c017e",
+        "put-internal-billing-plans-code",
+        "get-internal-billing-plans",
+        "get-api-console-auth-config",
+        "get-api-console-me",
+        "get-api-console-usage",
+        "get-api-console-billing",
+        "get-api-console-quota",
+        "get-api-console-credentials",
+        "get-api-console-credentials-events",
+        "get-api-distribution-manifests",
+        "get-api-distribution-manifests-07326d",
+        "get-api-distribution-packs-bun-d96410",
+        "get-api-distribution-packs-bundle-id",
+        "get-api-distribution-catalog",
+        "get-api-console-esignature-tasks",
+        "get-api-console-esignature-tas-c44eb7",
+        "get-api-console-esignature-tas-2b785a",
+        "get-api-console-esignature-tas-e4055a",
+        "get-api-esignature-p-link-token",
+        "get-api-esignature-s-link-token",
+        "get-api-esignature-s-link-token-preview",
+        "get-api-console-matter-matter-id",
+        "get-api-console-matter-matter-f25a1a",
+        "get-api-console-matter-matter-id-cost",
+        "get-api-console-matter-matter-id-graph",
+        "post-internal-metering-events",
+        "post-internal-metering-consume",
+        "get-internal-metering-usage",
+        "get-internal-metering-anomalies-count",
+        "get-internal-metering-anomalies"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,365 @@
+{
+  "_meta": {
+    "story": "us-bench-domain-units",
+    "captured_at": "2026-12-27T18:56:28.140Z",
+    "endpoint": "https://mcp.finddatatech.cloud/zhiyantai/mcp",
+    "tool": "domain_units",
+    "arguments": {
+      "domain": "legal",
+      "limit": 50
+    },
+    "note": "实读 receipts（2026-12-28）：知验台 MCP 真取，原样保存，供纯函数与 MCP 客户端测试做真实形状夹具。"
+  },
+  "rows": [
+    {
+      "external_key": "law:麻醉药品和精神药品管理条例#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "麻醉药品和精神药品管理条例",
+      "updated_at": "2026-11-30T01:47:05.638312+00:00"
+    },
+    {
+      "external_key": "law:飞行基本规则#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "飞行基本规则",
+      "updated_at": "2026-11-30T01:47:05.598648+00:00"
+    },
+    {
+      "external_key": "law:陕西省物业服务管理条例#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "陕西省物业服务管理条例",
+      "updated_at": "2026-11-30T01:47:05.535069+00:00"
+    },
+    {
+      "external_key": "law:陕西省人民代表大会常务委员会关于修改《陕西省燃气管理条例》等八部地方性法规的决定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "陕西省人民代表大会常务委员会关于修改《陕西省燃气管理条例》等八部地方性法规的决定",
+      "updated_at": "2026-11-30T01:47:05.496015+00:00"
+    },
+    {
+      "external_key": "law:银保监会非银行金融机构行政许可事项实施办法#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "银保监会非银行金融机构行政许可事项实施办法",
+      "updated_at": "2026-11-30T01:47:05.436503+00:00"
+    },
+    {
+      "external_key": "law:银保监会外资银行行政许可事项实施办法#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "银保监会外资银行行政许可事项实施办法",
+      "updated_at": "2026-11-30T01:47:05.398509+00:00"
+    },
+    {
+      "external_key": "law:铁路安全管理条例#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "铁路安全管理条例",
+      "updated_at": "2026-11-30T01:47:05.337851+00:00"
+    },
+    {
+      "external_key": "law:道路交通安全法实施条例#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "道路交通安全法实施条例",
+      "updated_at": "2026-11-30T01:47:05.299195+00:00"
+    },
+    {
+      "external_key": "law:运输机场运行安全管理规定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "运输机场运行安全管理规定",
+      "updated_at": "2026-11-30T01:47:05.237459+00:00"
+    },
+    {
+      "external_key": "law:证券公司监督管理条例#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "证券公司监督管理条例",
+      "updated_at": "2026-11-30T01:47:05.199893+00:00"
+    },
+    {
+      "external_key": "law:行政许可法#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "行政许可法",
+      "updated_at": "2026-11-30T01:47:05.133392+00:00"
+    },
+    {
+      "external_key": "law:行政处罚法#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "行政处罚法",
+      "updated_at": "2026-11-30T01:47:05.072924+00:00"
+    },
+    {
+      "external_key": "law:药品管理法实施条例#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "药品管理法实施条例",
+      "updated_at": "2026-11-30T01:47:05.035077+00:00"
+    },
+    {
+      "external_key": "law:药品生产质量管理规范#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "药品生产质量管理规范",
+      "updated_at": "2026-11-30T01:47:04.998061+00:00"
+    },
+    {
+      "external_key": "law:税收征收管理法实施细则#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "税收征收管理法实施细则",
+      "updated_at": "2026-11-30T01:47:04.936653+00:00"
+    },
+    {
+      "external_key": "law:福建省人民代表大会常务委员会关于修改《福建省生态环境保护条例》等十五项地方性法规的决定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "福建省人民代表大会常务委员会关于修改《福建省生态环境保护条例》等十五项地方性法规的决定",
+      "updated_at": "2026-11-30T01:47:04.900001+00:00"
+    },
+    {
+      "external_key": "law:矿产资源法实施条例#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "矿产资源法实施条例",
+      "updated_at": "2026-11-30T01:47:04.838677+00:00"
+    },
+    {
+      "external_key": "law:监察法实施条例#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "监察法实施条例",
+      "updated_at": "2026-11-30T01:47:04.799281+00:00"
+    },
+    {
+      "external_key": "law:百色市人民代表大会常务委员会关于修改《百色市立法条例》等五件地方性法规的决定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "百色市人民代表大会常务委员会关于修改《百色市立法条例》等五件地方性法规的决定",
+      "updated_at": "2026-11-30T01:47:04.737554+00:00"
+    },
+    {
+      "external_key": "law:电信条例#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "电信条例",
+      "updated_at": "2026-11-30T01:47:04.700264+00:00"
+    },
+    {
+      "external_key": "law:特种设备生产单位落实质量安全主体责任监督管理规定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "特种设备生产单位落实质量安全主体责任监督管理规定",
+      "updated_at": "2026-11-30T01:47:04.640222+00:00"
+    },
+    {
+      "external_key": "law:特种设备安全监察条例#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "特种设备安全监察条例",
+      "updated_at": "2026-11-30T01:47:04.601506+00:00"
+    },
+    {
+      "external_key": "law:特种设备使用单位落实使用安全主体责任监督管理规定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "特种设备使用单位落实使用安全主体责任监督管理规定",
+      "updated_at": "2026-11-30T01:47:04.541343+00:00"
+    },
+    {
+      "external_key": "law:濮阳市人民代表大会常务委员会关于修改《濮阳市大气污染防治条例》等九部地方性法规的决定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "濮阳市人民代表大会常务委员会关于修改《濮阳市大气污染防治条例》等九部地方性法规的决定",
+      "updated_at": "2026-11-30T01:47:04.500421+00:00"
+    },
+    {
+      "external_key": "law:湖南省行政程序规定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "湖南省行政程序规定",
+      "updated_at": "2026-11-30T01:47:04.435525+00:00"
+    },
+    {
+      "external_key": "law:湖北省人民代表大会常务委员会关于集中修改、废止涉及生态环境法典省本级地方性法规的决定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "湖北省人民代表大会常务委员会关于集中修改、废止涉及生态环境法典省本级地方性法规的决定",
+      "updated_at": "2026-11-30T01:47:04.399266+00:00"
+    },
+    {
+      "external_key": "law:海南省人民代表大会常务委员会关于修改《海南经济特区公共信息标志标准化管理规定》等七件地方性法规的决定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "海南省人民代表大会常务委员会关于修改《海南经济特区公共信息标志标准化管理规定》等七件地方性法规的决定",
+      "updated_at": "2026-11-30T01:47:04.336906+00:00"
+    },
+    {
+      "external_key": "law:河北省人民代表大会常务委员会关于修改《河北省大气污染防治条例》等十一部法规的决定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "河北省人民代表大会常务委员会关于修改《河北省大气污染防治条例》等十一部法规的决定",
+      "updated_at": "2026-11-30T01:47:04.299997+00:00"
+    },
+    {
+      "external_key": "law:江苏省人民代表大会常务委员会关于修改《江苏省生态环境保护条例》等二十三件地方性法规的决定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "江苏省人民代表大会常务委员会关于修改《江苏省生态环境保护条例》等二十三件地方性法规的决定",
+      "updated_at": "2026-11-30T01:47:04.244916+00:00"
+    },
+    {
+      "external_key": "law:江苏省人民代表大会常务委员会关于修改《江苏省农业机械管理条例》等十二件地方性法规的决定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "江苏省人民代表大会常务委员会关于修改《江苏省农业机械管理条例》等十二件地方性法规的决定",
+      "updated_at": "2026-11-30T01:47:04.207723+00:00"
+    },
+    {
+      "external_key": "law:江苏省人民代表大会常务委员会关于修改《昆山深化两岸产业合作试验区条例》等九件地方性法规的决定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "江苏省人民代表大会常务委员会关于修改《昆山深化两岸产业合作试验区条例》等九件地方性法规的决定",
+      "updated_at": "2026-11-30T01:47:04.145461+00:00"
+    },
+    {
+      "external_key": "law:汉中市人民代表大会常务委员会关于修改《汉中市大气污染防治条例》等六部地方性法规的决定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "汉中市人民代表大会常务委员会关于修改《汉中市大气污染防治条例》等六部地方性法规的决定",
+      "updated_at": "2026-11-30T01:47:04.108469+00:00"
+    },
+    {
+      "external_key": "law:民用航空空中交通管理规则#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "民用航空空中交通管理规则",
+      "updated_at": "2026-11-30T01:47:04.046032+00:00"
+    },
+    {
+      "external_key": "law:民用航空气象工作规则#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "民用航空气象工作规则",
+      "updated_at": "2026-11-30T01:47:04.009040+00:00"
+    },
+    {
+      "external_key": "law:民法典#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "民法典",
+      "updated_at": "2026-11-30T01:47:03.949051+00:00"
+    },
+    {
+      "external_key": "law:民事诉讼法#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "民事诉讼法",
+      "updated_at": "2026-11-30T01:47:03.910656+00:00"
+    },
+    {
+      "external_key": "law:武汉市人民代表大会常务委员会关于集中修改、废止涉及生态环境法典地方性法规的决定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "武汉市人民代表大会常务委员会关于集中修改、废止涉及生态环境法典地方性法规的决定",
+      "updated_at": "2026-11-30T01:47:03.848655+00:00"
+    },
+    {
+      "external_key": "law:期货交易管理条例#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "期货交易管理条例",
+      "updated_at": "2026-11-30T01:47:03.808489+00:00"
+    },
+    {
+      "external_key": "law:最高人民法院关于适用《中华人民共和国行政诉讼法》的解释#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "最高人民法院关于适用《中华人民共和国行政诉讼法》的解释",
+      "updated_at": "2026-11-30T01:47:03.745945+00:00"
+    },
+    {
+      "external_key": "law:最高人民法院关于适用《中华人民共和国海事诉讼特别程序法》若干问题的解释#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "最高人民法院关于适用《中华人民共和国海事诉讼特别程序法》若干问题的解释",
+      "updated_at": "2026-11-30T01:47:03.708950+00:00"
+    },
+    {
+      "external_key": "law:最高人民法院关于适用《中华人民共和国民法典》有关担保制度的解释#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "最高人民法院关于适用《中华人民共和国民法典》有关担保制度的解释",
+      "updated_at": "2026-11-30T01:47:03.654309+00:00"
+    },
+    {
+      "external_key": "law:最高人民法院关于适用《中华人民共和国民法典》婚姻家庭编的解释（一）#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "最高人民法院关于适用《中华人民共和国民法典》婚姻家庭编的解释（一）",
+      "updated_at": "2026-11-30T01:47:03.615594+00:00"
+    },
+    {
+      "external_key": "law:最高人民法院关于适用《中华人民共和国民法典》合同编通则若干问题的解释#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "最高人民法院关于适用《中华人民共和国民法典》合同编通则若干问题的解释",
+      "updated_at": "2026-11-30T01:47:03.551155+00:00"
+    },
+    {
+      "external_key": "law:最高人民法院关于适用《中华人民共和国民事诉讼法》的解释#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "最高人民法院关于适用《中华人民共和国民事诉讼法》的解释",
+      "updated_at": "2026-11-30T01:47:03.512796+00:00"
+    },
+    {
+      "external_key": "law:最高人民法院关于适用《中华人民共和国担保法》若干问题的解释#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "最高人民法院关于适用《中华人民共和国担保法》若干问题的解释",
+      "updated_at": "2026-11-30T01:47:03.448965+00:00"
+    },
+    {
+      "external_key": "law:最高人民法院关于适用《中华人民共和国公司法》时间效力的若干规定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "最高人民法院关于适用《中华人民共和国公司法》时间效力的若干规定",
+      "updated_at": "2026-11-30T01:47:03.413096+00:00"
+    },
+    {
+      "external_key": "law:最高人民法院关于行政诉讼证据若干问题的规定#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "最高人民法院关于行政诉讼证据若干问题的规定",
+      "updated_at": "2026-11-30T01:47:03.353736+00:00"
+    },
+    {
+      "external_key": "law:最高人民法院关于审理垄断民事纠纷案件适用法律若干问题的解释#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "最高人民法院关于审理垄断民事纠纷案件适用法律若干问题的解释",
+      "updated_at": "2026-11-30T01:47:03.312820+00:00"
+    },
+    {
+      "external_key": "law:最高人民法院关于审理劳动争议案件适用法律问题的解释（一）#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "最高人民法院关于审理劳动争议案件适用法律问题的解释（一）",
+      "updated_at": "2026-11-30T01:47:03.254700+00:00"
+    },
+    {
+      "external_key": "law:最高人民法院关于审理劳动争议案件适用法律若干问题的解释（三）#fd-legal-kg:Statute",
+      "kind": "standard-alignment",
+      "tier": "raw",
+      "preview": "最高人民法院关于审理劳动争议案件适用法律若干问题的解释（三）",
+      "updated_at": "2026-11-30T01:47:03.215689+00:00"
+    }
+  ]
+}

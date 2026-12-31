@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fd-pages 站点发布 · 管理看板</title>
+<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->
+<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>
+</head>
+<body>
+<main>
+<h1>fd-pages 站点发布 · 管理看板</h1>
+<p class="sub">站点发布与分享交付包：通过全局、可版本化的 site-publishing Ability 编排 fd-pages 的发布、版本管理、受控分享、部署令牌与 Git 自动化部署、自定义域名和站点级备份恢复。Pack 只携带工作流、排障护栏与管理看板，不复制 fd-pages 内核，也不把对象存储、CDN、多副本、WAF 等云厂商基础设施包装成能力。</p>
+<h2>概览</h2>
+<div class="kpi"><div class="k-label">技能</div><div class="k-value">2</div><div class="k-hint">skills</div></div>
+<div class="kpi"><div class="k-label">岗位</div><div class="k-value">0</div><div class="k-hint">agents</div></div>
+<div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">0</div><div class="k-hint">mcpServers</div></div>
+<div class="kpi"><div class="k-label">声明工具</div><div class="k-value">0</div><div class="k-hint">allowTools</div></div>
+<div class="kpi"><div class="k-label">能力项</div><div class="k-value">2</div><div class="k-hint">capabilities</div></div>
+<div class="kpi"><div class="k-label">全局 Ability</div><div class="k-value">1</div><div class="k-hint">abilityRefs</div></div>
+<h2>在册清单</h2>
+<h3>全局 Ability</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>site-publishing</td><td>site-publishing</td><td>^1.0.0</td></tr></tbody></table>
+<h3>技能</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>fd-pages-publishing-workflow</td><td></td><td>fd-pages 站点发布、受控分享、部署令牌、自定义域名与备份恢复的端到端工作流与护栏。</td></tr><tr><td>fd-pages-publishing-admin</td><td></td><td>站点发布 Pack 安装自检、Ability 挂载排查、连接与告警/备份运维口径定位。</td></tr></tbody></table>
+<h3>能力与入口</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>fd-pages-publishing-workflow</td><td>fd-pages-publishing-workflow</td><td>静态站点发布、分享与自动化部署编排</td></tr><tr><td>fd-pages-publishing-admin</td><td>fd-pages-publishing-admin</td><td>站点发布 Pack 自检与故障定位</td></tr></tbody></table>
+<h2>使用指引</h2>
+<h3>步骤</h3><p class="prose">1. 确认 Ability 与凭据<br>2. 发布并生成交付入口<br>3. 绑定域名与验收</p>
+<h2>说明</h2>
+<h3>说明</h3><p class="prose">site-publishing 只封装 fd-pages 应用层控制面：发布、版本、分享、部署令牌、域名管理与站点级备份恢复；对象存储、CDN、多副本 HA、WAF/DDoS 与公网证书签发等云厂商基础设施不作为 Ability 或 Pack 交付项。对外公开、下载、索引、删除、撤销与暂停等动作需用户明确意图；不能用本地仓库状态代替线上实测。</p>
+<p class="sub">来源：packs/fd-pages-publishing/manifest.json</p>
+</main>
+</body>
+</html>

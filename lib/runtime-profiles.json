@@ -1,0 +1,115 @@
+{
+  "schema": "runtime-profiles/v1",
+  "note": "Named runtime profile tiers (openspec: runtime-profile-tiers-and-subagents). One row per tier; each tier is a DECLARATIVE REDUCTION of the standard composition along four orthogonal knobs. A new tier is a data change only — no new materialization branch. `standard` must stay byte-identical to the pre-change runtime. Knobs a harness lacks are declared per execute facet in lib/harness-catalog.json (`runtimeKnobs`); absence there means the knob does not exist on that harness, never a silent default.",
+  "knobs": [
+    "composition",
+    "toolFace",
+    "mcpStartup",
+    "subagents"
+  ],
+  "compositionModes": [
+    "standard",
+    "minimal"
+  ],
+  "toolFaces": [
+    "full",
+    "chat"
+  ],
+  "mcpStartups": [
+    "all",
+    "core"
+  ],
+  "maxSubagentSlots": 8,
+  "tiers": [
+    {
+      "id": "standard",
+      "name": "Standard",
+      "description": "The platform baseline runtime: full composition, full built-in tool face, every declared MCP server mounts on boot, subagent slot pool at the upstream default 8. A deployment that declares no tier materializes exactly this shape.",
+      "composition": "standard",
+      "toolFace": "full",
+      "mcpStartup": "all",
+      "subagents": {
+        "max": 8,
+        "models": []
+      }
+    },
+    {
+      "id": "service-minimal",
+      "name": "Service minimal",
+      "description": "A lean standing service: minimal composition (disable the shell/fs/web/workflow/team/goal rows), chat tool face, core-only MCP startup set, no subagent lane. Intended for internal lean services; resource benefit pending a real-machine baseline (see notes/runtime-profile-measurement.md).",
+      "composition": "minimal",
+      "toolFace": "chat",
+      "mcpStartup": "core",
+      "subagents": {
+        "max": 0,
+        "models": []
+      },
+      "compositionDisabledRows": [
+        "tool-bash",
+        "tool-pwsh",
+        "tool-jobs",
+        "tool-fs",
+        "tool-fs-search",
+        "tool-web",
+        "web",
+        "web-search-deepseek",
+        "web-fetch-http",
+        "web-deepseek-api",
+        "tool-workflow",
+        "workflow-ptc",
+        "tool-goal",
+        "goal",
+        "goal-round-driver",
+        "tool-agent-team",
+        "agent-team",
+        "tool-todo",
+        "tool-working-directory",
+        "tool-subagent",
+        "tool-subagent-fork",
+        "tool-subagent-control",
+        "subagent",
+        "subagent-spawn-in-process",
+        "subagent-fork-in-process"
+      ]
+    },
+    {
+      "id": "service-reception",
+      "name": "Service reception",
+      "description": "Public reception role: the service-minimal reduction tuned for a visitor-facing facade (corpus + ask + matter bridge). No subagent lane, core-only MCP, chat face. Real-machine acceptance pending (see notes/service-reception-acceptance.md).",
+      "composition": "minimal",
+      "toolFace": "chat",
+      "mcpStartup": "core",
+      "subagents": {
+        "max": 0,
+        "models": []
+      },
+      "compositionDisabledRows": [
+        "tool-bash",
+        "tool-pwsh",
+        "tool-jobs",
+        "tool-fs",
+        "tool-fs-search",
+        "tool-web",
+        "web",
+        "web-search-deepseek",
+        "web-fetch-http",
+        "web-deepseek-api",
+        "tool-workflow",
+        "workflow-ptc",
+        "tool-goal",
+        "goal",
+        "goal-round-driver",
+        "tool-agent-team",
+        "agent-team",
+        "tool-todo",
+        "tool-working-directory",
+        "tool-subagent",
+        "tool-subagent-fork",
+        "tool-subagent-control",
+        "subagent",
+        "subagent-spawn-in-process",
+        "subagent-fork-in-process"
+      ]
+    }
+  ]
+}

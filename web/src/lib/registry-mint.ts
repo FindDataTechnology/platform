@@ -1,0 +1,1 @@
+../../../packages/core/src/shared/lib/registry-mint.ts

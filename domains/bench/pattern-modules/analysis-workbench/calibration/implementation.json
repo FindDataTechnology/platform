@@ -1,0 +1,23 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "bench",
+  "pattern": "analysis-workbench",
+  "module": "calibration",
+  "summary": "基准/校准实现与测试已落地，输出真实 ok/empty/partial/failed 校准结果。",
+  "evidence": [
+    "path:lib/bench-batch-compare.js",
+    "path:scripts/test-bench-stories.mjs",
+    "path:product-blueprints/bench.yaml"
+  ],
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
+}

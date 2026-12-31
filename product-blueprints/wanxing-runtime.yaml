@@ -1,0 +1,810 @@
+# 产品蓝图：wanxing-runtime（萬星 · 运行时与连接器 · 能力面）
+#
+# 2026-12-25 定位对齐（用户裁定，见 product-blueprints/wanxing.yaml v4）：
+# - 萬星整体定位 = AI 原生云端基础设施（负责 AI 的线上运行 + 纳管其他 AI 原生基础设施）；
+#   本能力面 = 其中的「运行面」：驻留、门面、按量计费、连接器，以及多负载共用运行面契约。
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - site-plaza/capability-domains.json `wanxing-runtime`：cluster=run、
+#   entry=https://wanxing.finddatatech.cloud/、summary「把集群上线运行：驻留、门面、
+#   按量计费，连到外部工具与服务」、boundary「负责运行，不负责素材发布与市场分发」
+# - 与 domains.json 的 wanxing（萬星产品面）分工：产品面是入口与控制面；
+#   本能力面是运行时底座（驻留/门面/计费/连接器）
+# - 工作区证据：fd-wanxing 仓（standalone Constellation repo，README 记载同款跨线
+#   HTTP 契约纪律）
+#
+# 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
+schema: product-blueprint/v1
+version: 10
+updated: 2026-12-31
+
+vision: >-
+  AI 原生云端基础设施的运行面：上线即驻留、门面可调、用量按次计，
+  外部工具经连接器接进来。
+
+problem: >-
+  AI 服务上线要自己处理驻留（空闲不退出）、门面（对外一个稳定入口）、鉴权、
+  按量计费、以及连到外部工具与服务的连接器——这些是重复且易错的基础设施。
+
+outcomes:
+  - id: O1
+    text: 驻留：服务在线且空闲不下线（或按策略休眠可唤醒）
+  - id: O2
+    text: 门面：一个稳定入口，鉴权与路由由门面处理
+  - id: O3
+    text: 按量计费：调用量与计费归属可查
+  - id: O4
+    text: 连接器：外部工具与服务经稳定 HTTP 契约接入，可重指向
+  - id: O5
+    text: 多负载：agent 服务、模型端点、MCP/工具服务、沙箱、数据作业共用同一运行面契约
+
+roles:
+  - id: r-provider
+    name: 服务提供方
+    wants: 把 agent 服务上线，驻留/门面/计费不用自己搭
+  - id: r-caller
+    name: 调用方
+    wants: 一个稳定入口调用服务，按量付费
+  - id: r-operator
+    name: 运维
+    wants: 服务状态、用量、连接器健康可观察
+
+out_of_scope:
+  - 不负责素材发布与市场分发（capability boundary；那是 facet 市场面）
+  - 不做集群级的团队编排（归 yizuo-cluster）
+  - 不提供免费无限调用：按量计费是能力面的一部分
+
+uses:
+  components:
+    - DataTable
+    - KPIRow
+
+user_stories:
+  - id: us-wxr-serve-with-facade
+    title: 上线即驻留，一个稳定门面
+    as_a: 服务提供方
+    i_want: 部署后服务驻留在线，对外只有一个稳定入口
+    so_that: 调用方不用追后端实例地址
+    status: ready
+    roles: [r-provider, r-caller]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一个已部署的 agent 服务
+        when: 经门面地址调用
+        then: 请求被路由到实例并返回；门面地址在实例重调度后仍有效
+      - id: A2
+        given: 服务实例全部下线
+        when: 经门面调用
+        then: 明确返回不可用，不挂起或返回伪造成功
+
+    links:
+      changes:
+        - wanxing-runtime-story-evidence
+  - id: us-wxr-metered
+    title: 用量按次可查，归属跟凭据
+    as_a: 调用方
+    i_want: 每次调用有计量，账单可对
+    so_that: 付费按实际用量，不糊涂账
+    status: ready
+    roles: [r-caller, r-operator]
+    domains: []
+    acceptance:
+      - id: A1
+        given: N 次经门面的调用
+        when: 查用量
+        then: 计量数与调用次数一致，且归属到调用凭据
+      - id: A2
+        given: 一次被门面拒绝的调用（鉴权失败）
+        when: 查用量
+        then: 该调用不计费
+
+    links:
+      changes:
+        - wanxing-runtime-story-evidence
+  - id: us-wxr-connectors
+    title: 外部工具经连接器接入，可重指向
+    as_a: 运维
+    i_want: 外部工具与服务经 HTTP 契约接入，端点可换而不改调用方
+    so_that: 换上游不牵动服务本体
+    status: ready
+    roles: [r-operator]
+    domains: []
+    links:
+      # 指针：连接器实现/真跑判据已存在（lib/connector-mediation.js、connector-bindings.js、
+      # scripts/test-connector-retarget.mjs）；本 change 只做场景证据载体，不改 ready 状态。
+      changes:
+        - wanxing-runtime-connectors-evidence
+    acceptance:
+      - id: A1
+        given: 一个连接外部工具的连接器
+        when: 把上游端点换到另一个实例（改配置）
+        then: 服务调用方无感，调用仍成功
+      - id: A2
+        given: 连接器上游不可达
+        when: 服务调用该工具
+        then: 返回明确的连接器错误并记录，不静默降级为空结果
+
+  - id: us-wxr-lease-semantics
+    title: 执行租约语义，僵死可回收、重跑可识别
+    as_a: 运维
+    i_want: 每次执行都有显式租约，心跳断了能判僵死并回收，重跑与续跑可区分
+    so_that: 多机 fleet 不会因为进程被杀而静默重复执行或永久占槽
+    status: ready
+    roles: [r-operator, r-provider]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 只动 agent-runner 租约模块与 manager 接线；不改 facet 内核账本
+    acceptance:
+      - id: A1
+        given: 一个处于 serving 的租约，心跳停止
+        when: 超过 heartbeat 超时后运行回收
+        then: 租约进入 expired 并 attempt+1；同 runner 其他租约不受影响
+      - id: A2
+        given: 同一 lease_id+attempt 的重复投递
+        when: 执行侧收到第二次
+        then: 不产生第二次执行，返回既有终态
+      - id: A3
+        given: 一段完整事件流
+        when: 从头幂等重建租约表
+        then: 重建结果的终态与在线表一致，无重复或缺失
+    links:
+      changes: [execution-lease]
+
+  - id: us-wxr-tenant-fairness
+    title: 每租户配额与加权队列，单租户饿不死别人
+    as_a: 服务提供方
+    i_want: 每个租户有显式配额与队列权重，超配额排队而不是抢占
+    so_that: 一个租户的突发流量不会让其他租户拿不到槽位
+    status: ready
+    roles: [r-provider, r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/manager.js, agent-runner/scheduler.js]
+      notes: 与租约接线串行，不并发改同一文件
+    acceptance:
+      - id: A1
+        given: 三个租户，其中 A 已用满配额
+        when: 三租户同时提交且 B/C 有空位
+        then: A 的新请求排队，B/C 正常获得槽位并完成
+      - id: A2
+        given: 部署声明中的租户配额
+        when: 请求超出配额上限
+        then: 以结构化原因拒绝或排队，事件记录 tenant/quota，不静默放行
+    links:
+      changes: [tenant-fair-queue]
+
+  - id: us-wxr-capacity-truth
+    title: 容量与延迟有真实读数，缺数据不写零
+    as_a: 运维
+    i_want: 队列深度、冷启占比、延迟分解进小时汇总，容量公式用实测校准
+    so_that: 扩容判断有数据依据，而不是拍脑袋
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [services/fleet-observer/, scripts/capacity-report.mjs]
+      notes: 只加读面与汇总列，不改结算语义
+    acceptance:
+      - id: A1
+        given: 一批带延迟分段的回合事件
+        when: 读取容量读面
+        then: queue_depth/cold_wake_ratio/延迟各段有值；某段未上报时为 null 而非 0
+      - id: A2
+        given: 固定样本回放
+        when: 运行容量报告
+        then: 估算进程数与实测并发偏差不超过 20%，输出含 unknowns 清单
+    links:
+      changes: [fleet-capacity-readers]
+
+  - id: us-wxr-child-isolation
+    title: 每个子进程有资源边界，故障不连坐
+    as_a: 服务提供方
+    i_want: 每个 child 有内存与 CPU 上限，超限只处置该 child
+    so_that: 一个 agent 失控不会拖垮同 runner 的其他 agent
+    status: ready
+    roles: [r-provider, r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/child.js, agent-runner/compose.js]
+      notes: Linux cgroup、Windows Job Object；默认关，逐字节兼容
+    acceptance:
+      - id: A1
+        given: 同 runner 两个 child，其中一个持续超内存
+        when: 触发上限
+        then: 只终止超限 child 并记事件，另一个继续服务
+      - id: A2
+        given: 默认配置
+        when: 未启用隔离
+        then: 行为与启用前逐字节一致，事件里标注 isolation=off
+    links:
+      changes: [child-resource-isolation]
+
+  - id: us-wxr-controller-ha
+    title: 控制面可多副本，单 leader 无重复轮次
+    as_a: 运维
+    i_want: 控制面多副本运行时只有一个 leader，故障后自动接管
+    so_that: 控制面不再是单点，也不会同一轮被执行两次
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [facet/]
+      notes: PG advisory lock 选主；不引入 Raft/etcd
+    acceptance:
+      - id: A1
+        given: 两个 controller 副本同时启动
+        when: 检查 leader
+        then: 任意时刻只有一个 leader，另一个以 standby 状态待命
+      - id: A2
+        given: leader 被 kill -9
+        when: 等待接管
+        then: 30 秒内有新 leader 接管，且该轮 work 不被执行两次
+    links:
+      changes: [controller-leader-election]
+
+  - id: us-wxr-node-placement
+    title: 节点画像与按画像放置
+    as_a: 运维
+    i_want: 节点上报 cpu/mem/disk/gpu/os 画像，任务按画像匹配执行
+    so_that: 任务不会落到跑不动的节点上
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [facet/]
+      notes: nodes 表加 labels；work 声明 resource request
+    acceptance:
+      - id: A1
+        given: 一个声明 gpu=1 的 work 与两台无 GPU 节点
+        when: 调度
+        then: work 保持 queued 并给出无匹配原因，不落到无 GPU 节点
+      - id: A2
+        given: 一台匹配画像的节点上线
+        when: 再次调度
+        then: work 被该节点领取并执行，事件记录 node/labels
+    links:
+      changes: [node-profile-placement]
+
+  - id: us-wxr-deploy-convergence
+    title: 部署面收敛到单一数据面与标准探针
+    as_a: 运维
+    i_want: 运行数据落统一 PostgreSQL 逻辑隔离，readiness 反映依赖，指标可抓
+    so_that: 滚动升级不断数据面，监控能直接接 Prometheus
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [services/fleet-observer/, services/wanxing-facade/, Dockerfile]
+      notes: SQLite 迁移需保留旧库读取兼容期
+    acceptance:
+      - id: A1
+        given: 旧的 SQLite 数据目录
+        when: 新版本启动
+        then: 历史数据可读并迁入 PG（role/db 逻辑隔离），重启后读数不回退
+      - id: A2
+        given: 依赖（PG/上游）不可用
+        when: 探针请求 /healthz 与 /readyz
+        then: liveness 仍 200，readiness 返回 503；/metrics 暴露 lease/queue 计数
+    links:
+      changes: [deploy-plane-convergence]
+
+  - id: us-wxr-artifact-delivery
+    title: 交付物走对象存储引用，git 不做大对象总线
+    as_a: 运维
+    i_want: 交付产物写入对象存储并返回内容哈希引用，git 只存引用映射
+    so_that: 跨机交付不依赖自建 git HTTP，重复交付天然幂等
+    status: ready
+    roles: [r-operator, r-provider]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一个交付产物
+        when: 交付两次
+        then: 两次返回同一内容哈希引用，对象存储只有一份
+      - id: A2
+        given: 对象存储不可达
+        when: 交付
+        then: 显式失败并保留待重试记录，不写入半截引用
+    links:
+      changes: [artifact-delivery-refs]
+
+  - id: us-wxr-lease-durability
+    title: 执行租约跨进程可恢复，a2a 自动携带、周期回收
+    as_a: 运维
+    i_want: 租约事件落盘可重建，a2a 投递自动带上 leaseId/attempt，runner 自己周期回收僵死租约
+    so_that: runner 重启或多机投递不会重复执行，僵死租约无需外部手工触发就能回收
+    status: ready
+    roles: [r-operator, r-provider]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 只动 agent-runner 租约持久化、a2a 投递与 manager 回收循环；不改 facet 内核账本
+    acceptance:
+      - id: A1
+        given: 带持久化文件的执行租约表，产生完整事件流后 runner 重启（新表从同一文件重建）
+        when: 再次投递同一 lease_id+attempt，以及投递新 attempt
+        then: 重复投递不二次执行并返回既有终态；新 attempt 为 rerun 或 resume（上次有 checkpoint 时）
+      - id: A2
+        given: 一个启用了周期回收的 ChildManager 与一条经 a2a 元数据带 lease_id/attempt 的投递
+        when: 同一 task_id+attempt 重复投递，且一条 serving 租约心跳停止超过超时
+        then: a2a 自动把 leaseId/attempt 送进租约路径、重复不二次执行；后台回收在超时后自动把该租约置 expired 且 attempt+1，无需手工调用
+    links:
+      changes: [lease-durability]
+
+  - id: us-wxr-tenant-quota-shared
+    title: 跨 runner 副本统一租户配额，排队有超时
+    as_a: 服务提供方
+    i_want: 多个 runner 副本共享同一份租户配额账本，排队请求有独立超时
+    so_that: 多副本部署下租户配额不被叠加突破，排队请求不会无限等待
+    status: ready
+    roles: [r-provider, r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 以 PostgreSQL 共享账本承载租户槽位（本地无 PG 时保持进程内默认行为）；不改 facet 内核
+    acceptance:
+      - id: A1
+        given: 两个 runner 实例接入同一 PostgreSQL 共享租户配额账本，租户配额 max_concurrent=2
+        when: 两个实例各占 1 个槽位后第三个请求到达，随后释放 1 个槽位
+        then: 第三个请求被队列化不超发；释放后按公平顺序获槽并在完成后归还
+      - id: A2
+        given: 排队请求超过 tenant_queue_timeout_ms
+        when: 租户配额仍未释放
+        then: 请求以结构化原因 TENANT_QUEUE_TIMEOUT 被拒绝并记录事件，队列中不残留该等待者
+    links:
+      changes: [tenant-quota-shared]
+
+  - id: us-wxr-leader-partition
+    title: 网络分区下 leader 快速失效，不双主驱动
+    as_a: 运维
+    i_want: PG 网络分区时 leader 在 30 秒内自我降级并停止驱动 goal，分区恢复后重新参选
+    so_that: 分区期间不会出现旧 leader 与新 leader 同时推进轮次
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [lib/fleet-leader-election.js, facet/cli/fleet-commands.mjs, test/]
+      notes: 不引入 Raft/etcd；只增强 PG 连接保活与应用层心跳自检
+    acceptance:
+      - id: A1
+        given: 一个持锁的 leader 副本，其 PG 连接被分区（语句/心跳在超时内无响应）
+        when: 超过 leader 自检超时（≤30s 预算内，可注入时钟/连接模拟）
+        then: 该 leader 自我降级为 standby 并不再驱动 goal；分区恢复后重新参选；同 time 只有一个 leader
+      - id: A2
+        given: 新建的选举连接
+        when: 检查连接配置
+        then: TCP keepalive 已开启且初始延迟 ≤10s（连接对象配置可断言）
+    links:
+      changes: [leader-partition-failover]
+
+  - id: us-wxr-child-isolation-enforced
+    title: 子进程资源边界落到内核级并端到端实测
+    as_a: 运维
+    i_want: Windows 用原生 Job Object 覆盖进程树，Linux cgroup v2 在真机端到端实测
+    so_that: 超限子进程不能被孙进程绕过，资源边界有真实证据
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 默认关闭保持兼容；Windows 通过 Job Object（KILL_ON_JOB_CLOSE + 内存/CPU 限制）；Linux 需真机 cgroup v2 端到端证据
+    acceptance:
+      - id: A1
+        given: win32 平台启用隔离策略
+        when: 创建子进程边界
+        then: 走原生 Job Object 后端（不再只用 PowerShell 采样 watchdog），进程树随 Job 关闭一并终止；配置与降级原因可断言
+      - id: A2
+        given: 一台启用 cgroup v2 并委派控制器的 Linux 主机（可用本机可见的 Linux 节点）
+        when: 超限子进程及其孙进程运行
+        then: 仅该 child 及其进程树被终止、兄弟 child 继续服务，事件带内核级标记；无委派时降级 portable 并标 degraded；实测输出留证（拿不到 Linux 主机的环境如实记阻塞）
+    links:
+      changes: [child-isolation-enforced]
+
+  - id: us-wxr-node-placement-gate
+    title: 旧节点不得越级领取资源卡，三台节点升级画像能力
+    as_a: 运维
+    i_want: 未上报节点画像的旧 bundle 节点不能领取声明了 requires.resources 的 work，并把新 bundle 铺到 fleet 三台 Windows 节点
+    so_that: GPU/资源卡不会被不识别资源诉求的旧节点抢走
+    status: ready
+    roles: [r-operator, r-provider]
+    domains: []
+    scope:
+      files: [product-blueprints/wanxing-runtime.yaml, lib/, agent-runner/, test/, docs/]
+      notes: 共享账本里没有画像的旧节点对 requires.resources 卡片 fail-closed；节点升级为独立部署步骤
+    acceptance:
+      - id: A1
+        given: 共享账本里一个旧 bundle 节点（无节点画像）与一个已上报画像的节点，卡片声明 requires.resources
+        when: 调度领取该 work
+        then: 旧节点不领取（保持 pending 并给出未匹配原因包含节点不支持/无画像）；已上报画像且满足诉求的节点领取并记录 node/labels
+      - id: A2
+        given: fleet 三台 Windows 节点（ssh 别名 win / xinru2-win / xinru3-win）
+        when: 部署含节点画像能力的新 bundle 并触发一张声明 gpu 的卡片
+        then: 三台节点心跳带画像、gpu>0 的卡只落到显式声明 gpu 的节点；拿不到可达节点或凭据时如实记阻塞，不伪造
+    links:
+      changes: [node-placement-gate]
+
+  - id: us-wxr-artifact-delivery-locked
+    title: 交付物引用映射跨进程安全，真实对象存储冒烟
+    as_a: 运维
+    i_want: 多个进程并发交付同一引用映射不丢更新，并在真实对象存储上冒烟幂等交付与重试
+    so_that: 并发交付不会写坏引用映射，真实 S3 路径有凭据环境实测证据
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [lib/artifact-delivery-refs.js, scripts/artifact-delivery.mjs, test/]
+      notes: 以文件锁（原子创建/陈旧锁回收）保护引用映射读改写；真实 S3 优先用环境里可用的 RustFS/S3 凭据，没有凭据时如实记阻塞并保留适配器单测
+    acceptance:
+      - id: A1
+        given: 两个进程并发向同一引用映射文件交付不同 ref
+        when: 同时运行交付
+        then: 两个引用都在映射中、JSON 完整、无半截文件；锁文件在结束后不残留
+      - id: A2
+        given: 一个真实 S3/RustFS 兼容 bucket 与凭据
+        when: 交付同一内容两次，再模拟错误 endpoint，最后恢复重试
+        then: 两次交付返回同一 sha256 引用且 bucket 只有一个对象；错误 endpoint 显式失败并保留待重试记录，恢复后 retry 成功写入
+    links:
+      changes: [artifact-delivery-lock]
+
+  - id: us-wxr-tenant-slot-reclaim
+    title: 崩溃 runner 的租户配额槽位可回收，存活副本不被误收
+    as_a: 运维
+    i_want: 共享租户配额账本给每个槽位记录归属与心跳，持有者崩溃后过期槽位被自动回收
+    so_that: runner 进程被 kill/崩溃不会永久占用租户配额，存活副本的槽位也不会被误回收
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 在 tenant-quota-ledger 的 slots 上增加心跳续约与 TTL 过期回收；TTL 可配置、可通过注入时钟/短 TTL 测试
+    acceptance:
+      - id: A1
+        given: 一个 runner 副本占用了租户槽位后进程崩溃（不调用 release），槽位超过 TTL 未续约
+        when: 另一个副本的新请求到达（真实 PostgreSQL 共享账本，TTL 可注入缩短）
+        then: 过期槽位被回收并让新请求获得槽位，租户配额不被永久占满；回收行为有结构化记录（日志/事件/snapshot）
+      - id: A2
+        given: 一个存活 runner 副本定期心跳续约其槽位
+        when: 超过一个 TTL 周期后检查账本
+        then: 存活副本的槽位不被误回收；正常 release 仍幂等，已释放/已回收的槽位不会被二次放行
+    links:
+      changes: [tenant-slot-reclaim]
+
+  - id: us-wxr-tenant-queue-wakeup
+    title: 共享账本等待队列事件唤醒与轮询退避
+    as_a: 运维
+    i_want: 配额释放时用 PostgreSQL NOTIFY 唤醒等待者，等待期间轮询自适应退避
+    so_that: 共享账本排队不再固定 25ms 轮询放大数据库负载，同时释放后获槽延迟不退化
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 在 tenant-quota-ledger 引入 LISTEN/NOTIFY（或等价事件唤醒）与指数退避；保留超时语义
+    acceptance:
+      - id: A1
+        given: 两个副本共享真实 PostgreSQL 账本，请求 A 排队等待租户槽位
+        when: 另一副本释放一个槽位
+        then: 等待者在释放后被事件唤醒并较快获槽（延迟证据可量化），无需等慢轮询；无事件时也不会永久卡住
+      - id: A2
+        given: 一个排队等待者在一段时间内没有任何释放事件
+        when: 统计等待期间对 PostgreSQL 的轮询查询次数
+        then: 轮询带退避，查询次数显著低于固定 25ms 轮询；超时仍准时以 TENANT_QUEUE_TIMEOUT 拒绝且无残留 waiter
+    links:
+      changes: [tenant-queue-wakeup]
+
+  - id: us-wxr-tenant-weighted-shared
+    title: 共享账本跨租户按权重公平派发
+    as_a: 服务提供方
+    i_want: 多副本共享账本派发租户槽位时按租户 weight 加权（SWRR），与单机进程内公平语义一致
+    so_that: 多副本部署下高权重租户吞吐按权重放大，低权重租户也不被饿死
+    status: ready
+    roles: [r-provider, r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 在共享账本派发（waiters 排序/准入）引入权重感知；缺省 weight=1 保持公平
+    acceptance:
+      - id: A1
+        given: 两个租户在共享账本中分别声明 weight=3 与 weight=1，且两者持续有排队请求
+        when: 连续释放槽位多轮（真实 PostgreSQL 账本）
+        then: 获槽次数比例符合权重（3:1 的加权轮转），不是简单 FIFO 1:1
+      - id: A2
+        given: 租户未显式声明权重（缺省 1）或权重之后被更新
+        when: 多轮派发
+        then: 缺省权重退化为公平轮转不饿死；权重更新后从下一轮派发起生效
+    links:
+      changes: [tenant-weighted-shared]
+
+  - id: us-wxr-tenant-policy-conflict
+    title: 共享账本租户策略冲突显式报错，不静默覆盖
+    as_a: 运维
+    i_want: 不同副本对同一租户声明不一致的配额/权重时账本显式拒绝并报冲突
+    so_that: 多副本滚动发布期间不会因后写覆盖造成租户配额静默漂移
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/tenant-quota-ledger.mjs, agent-runner/scheduler.js, agent-runner/test/]
+      notes: declarePolicy 增加冲突检测与显式覆盖选项；冲突需结构化错误与事件
+    acceptance:
+      - id: A1
+        given: 账本中租户已有 max_concurrent/weight 策略
+        when: 另一个副本声明不同的 max_concurrent 或 weight
+        then: 返回结构化冲突错误（如 POLICY_CONFLICT），账本策略保持原值不被覆盖；显式 force/override 选项才能更新
+      - id: A2
+        given: 多个副本声明相同策略，或声明后发生冲突
+        when: 查看账本 snapshot 与事件
+        then: 相同声明幂等成功；冲突在 snapshot/事件中可见（不静默）
+    links:
+      changes: [tenant-policy-conflict]
+
+  - id: us-wxr-leader-partition-real-tcp
+    title: 真实 PostgreSQL 加 TCP 冻结代理的分区探针
+    as_a: 运维
+    i_want: 用真实 PostgreSQL 加本地可冻结 TCP 代理验证 leader 分区自降、停止驱动与 standby 接管时序
+    so_that: 分区失效不是只在内存替身上成立，真实连接语义下有可复现证据
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [lib/fleet-leader-election.js, test/]
+      notes: 探针基于真实本机 PG 与可暂停转发的 TCP 代理；无 PG 环境显式 skip 并给原因
+    acceptance:
+      - id: A1
+        given: 真实 PostgreSQL 与两副本 elections，leader 连接经本地 TCP 代理转发
+        when: 冻结代理（连接不断但数据不转发），等待超过自检超时后解冻/恢复
+        then: leader 在自检超时内自降并停止驱动 goal；冻结期间无新 leader（至多 0 个，不出现 2 个）；恢复/旧会话释放后 standby 接管，输出时序证据
+      - id: A2
+        given: 环境无可用 PostgreSQL
+        when: 运行该探针
+        then: 测试显式 skip 并打印原因，不伪造通过；story 证据声明指向该测试并在有 PG 环境真跑
+    links:
+      changes: [leader-partition-real-tcp]
+
+  - id: us-wxr-leader-observability
+    title: fleet status 暴露 leader 自检与降级快照
+    as_a: 运维
+    i_want: fleet status 的 controllers 能读出每个副本的 leader 角色、自检超时/心跳、自降次数、最近心跳与最后一次错误
+    so_that: 分区自降与恢复重选在运维可见面可诊断，不用翻日志
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [lib/fleet-leader-election.js, facet/cli/fleet-commands.mjs, test/]
+      notes: 通过账本表或状态记录发布选举器快照，readFleetControllers 合并输出；保持既有 JSON 字段兼容
+    acceptance:
+      - id: A1
+        given: 一个运行中的 leader elector 与一个 standby
+        when: 运行 fleet status（或 readFleetControllers）
+        then: controllers 输出包含每个副本 isLeader/role、leaderCheckTimeoutMs、leaderHeartbeatMs、losses（自降次数）、最近心跳时间与 lastError（如有）
+      - id: A2
+        given: leader 发生分区自降
+        when: 查看 fleet status
+        then: 该副本显示为非 leader 且 losses 递增、lastError 含 heartbeat timeout；不会把 standby 显示为 leader
+    links:
+      changes: [leader-observability]
+
+  # ── v8：v7 六切片的「已知遗留风险」收口（用户「把你知道的已知风险全部处理」） ──
+  - id: us-wxr-tenant-slot-sweep
+    title: 过期租户槽位由后台周期 sweep 回收（含多进程 kill 演练）
+    as_a: 运维
+    i_want: 死掉的 runner 占着的租户槽位在无人敲门时也按 TTL 自动回收，且跨副本 kill 后仍能清干净
+    so_that: 空闲租户的配额账本不会长期被崩溃副本的残留行占满
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/tenant-quota-ledger.mjs, agent-runner/config.js, agent-runner/index.js, scripts/tenant-slot-kill-drill.mjs, agent-runner/test/]
+      notes: 周期 sweep 按 TTL 推导（半 TTL，下限 1s，显式 0 关闭）；sweep 回收按租户各发一条 NOTIFY；SIGTERM/SIGINT 先停 sweep 再关账本
+    acceptance:
+      - id: A1
+        given: 两个租户各有过期槽位，runner 侧启用周期 sweep
+        when: 触发一次全局 reclaimExpired（trigger=sweep）
+        then: 一次 sweep 回收两租户的过期槽位、每租户各一条 NOTIFY、回收记录带 trigger=sweep；sweep 间隔由 TTL 推导（默认半 TTL、下限 1s、显式 0 关闭、TTL 关闭则不 sweep）
+      - id: A2
+        given: 3 个真实子进程各持 1 个槽位，父进程排队第 4 个请求
+        when: 对一个子进程 SIGKILL，租户保持空闲（无人 release）
+        then: sweep（不是 release）回收该死副本的槽位，等待者被跨进程 NOTIFY 唤醒并获准时；演练 5 项检查全过、时间线含 child_sigkilled 与 drained(active=1)
+    links:
+      changes: [tenant-slot-sweep]
+
+  - id: us-wxr-tenant-wakeup-scope
+    title: 队列唤醒按租户作用域且退避上限可配
+    as_a: 运维
+    i_want: NOTIFY 只唤醒同租户的等待者，且丢弃通知时的最坏获槽延迟能按环境调整
+    so_that: 多租户共享进程时一个租户的释放不会引发其他租户无谓重检，长连接丢通知也有可调的上界
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/tenant-quota-ledger.mjs, agent-runner/config.js, agent-runner/index.js, agent-runner/test/]
+      notes: wake 解析器按租户分组、通知 epoch 按租户计；无本地等待者的租户通知计入 skippedOtherTenant；AGENT_RUNNER_TENANT_QUEUE_MAX_POLL_MS 暴露轮询上限
+    acceptance:
+      - id: A1
+        given: 同一进程内 A/B 两个租户各有等待者，另有 C 租户无本地等待者
+        when: A 释放槽位（发 A 的 NOTIFY），随后收到 C 的通知
+        then: 只有 A 的等待者被唤醒并重检；B 不被 A 的通知带动重检；C 的通知计入 wakeupsSkippedOtherTenant 且不引发任何重检
+      - id: A2
+        given: 运维设置 AGENT_RUNNER_TENANT_QUEUE_MAX_POLL_MS=250
+        when: runner 读取配置并构造租户配额账本
+        then: 账本 stats 报告 maxPollIntervalMs=250；未设/空/0/非法值回落到文档化的 1000ms 默认
+    links:
+      changes: [tenant-wakeup-scope]
+
+  - id: us-wxr-tenant-policy-ops
+    title: 租户配额策略的管理入口（fleet tenant-quota）
+    as_a: 运维
+    i_want: 用一条命令查看共享配额账本快照、声明/覆盖租户策略，并把冲突作为可机读的失败返回
+    so_that: 跨副本的策略冲突不需要翻代码或直接改表，force 覆盖有审计且退出码可编排
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [facet/cli/fleet-commands.mjs, facet/cli/facet.js, docs/facet-fleet-cli.md]
+      notes: 复用 runner 自己的账本模块（不复制规则）；冲突退出码 3、用法错误 2、成功 0；--force 回报 previous 策略并落 conflicts 表
+    acceptance:
+      - id: A1
+        given: 一个可写的共享配额 schema
+        when: 运行 fleet tenant-quota 查看快照、幂等声明同一策略、再声明不同策略（不带 --force）
+        then: 快照/幂等声明退出 0；冲突声明退出 3 且 stderr 为结构化 POLICY_CONFLICT（含 existing/requested/conflictId），快照可见该冲突且策略未被改写；--force 覆盖退出 0 并回报 previous
+      - id: A2
+        given: 运维在真实终端执行 `facet fleet tenant-quota`
+        when: 分别执行声明、冲突声明、缺 PG URL 的用法错误、--force 覆盖
+        then: 真实进程退出码依次为 0/3/2/0，冲突的 error.code 可机读，覆盖后快照读到新配额
+    links:
+      changes: [tenant-policy-ops]
+
+  - id: us-wxr-leader-degrade-visibility
+    title: leader 快照降级显式化、陈旧标记与降级时间线
+    as_a: 运维
+    i_want: 快照读不到/陈旧/副本被 kill -9 残留时在 fleet status 里明确显示，并能查到最近的角色变化时间线
+    so_that: 不会把「没读到」当成「一切正常」，分区自降与副本死亡可追溯而不是只留在日志里
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [lib/fleet-leader-election.js, facet/cli/fleet-commands.mjs, docs/facet-fleet-cli.md, test/]
+      notes: snapshot.available/error/staleCount/orphanCount 显式；fleet_leader_status_history 记录 role 变化与 losses 递增（7 天保留）；fleet status --history N 输出时间线
+    acceptance:
+      - id: A1
+        given: 有快照的副本、被 kill -9 残留状态的副本、以及快照表不可读的场景
+        when: 运行 readFleetControllers / fleet status
+        then: 新鲜快照 staleCount=0；时钟前移超过阈值时每副本 snapshotStale=true 且 staleCount 等于有快照的副本数；表缺失(42P01)时 snapshot.available=false 且带 error（不再静默降级）；无活会话的残留行计入 orphan（reason=no_live_session）而不出现在 replicas
+      - id: A2
+        given: leader 发生分区自降，随后同一状态被再次轮询
+        when: 读取降级时间线并运行 fleet status --history N
+        then: 自降追加一行 self_demoted（lastError 含 heartbeat timeout），同状态重复轮询不追加；--history N 在可见面输出时间线且向控制器空间请求恰好 N 行；时间线不可读时显式 available=false 带 reason（不是空成功）
+    links:
+      changes: [leader-degrade-visibility]
+
+  - id: us-wxr-metrics-scrape-cache
+    title: 观测面指标抓取短 TTL 缓存与并发合并
+    as_a: 运维
+    i_want: Prometheus 高频抓取 /metrics 时不再每次跑一遍就绪探测与三组存储读取
+    so_that: 抓取频率提高不会线性放大数据库负载，同时抓取方仍能看出指标的新鲜度
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [fd-wanxing:services/fleet-observer/observer.js, fd-wanxing:scripts/test-deploy-probes.mjs]
+      notes: 默认 1s 缓存（WANXING_METRICS_CACHE_MS 可调、0 关闭）；并发抓取单飞共享一次依赖读；响应头声明 hit/miss、Age 与 coalesced
+    acceptance:
+      - id: A1
+        given: 运行中的 observer 且缓存开启
+        when: TTL 内重复抓取、过期后带新租约再抓取、5 个并发抓取、以及缓存关闭时连续两次抓取
+        then: TTL 内命中返回同一 body 且带 Age 头、不再读存储；过期后重算并反映新数据；并发抓取只触发一次存储读（coalesced）；缓存关闭时每次读穿
+    links:
+      changes: [metrics-scrape-cache]
+
+  - id: us-wxr-ci-verify
+    title: CI 真跑 PG 往返与借边界契约（不 skip）
+    as_a: 运维
+    i_want: CI 里三套 PG 存储往返与 runner 事件类型契约都真跑，而不是因缺环境变量或缺兄弟仓检出被 skip
+    so_that: 「没检查」不会被当成「检查通过」，跨仓契约在流水线上持续被验证
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [fd-wanxing:.github/workflows/tests.yml, fd-wanxing:scripts/test-wanxing-pg.mjs, fd-wanxing:scripts/test-fleet-observer.mjs]
+      notes: workflow 补 WANXING_PG_URI 让 PG 往返真跑；稀疏检出兄弟仓 platform/agent-runner 到 <workspace>/../paas 让契约扫描真跑
+    acceptance:
+      - id: A1
+        given: CI 提供真实 PostgreSQL 服务且设置 WANXING_PG_URI
+        when: 运行 scripts/test-wanxing-pg.mjs
+        then: facade/observer/stats 三套往返 pass 3、fail 0 且无 SKIP
+      - id: A2
+        given: CI 稀疏检出兄弟仓 paas/agent-runner
+        when: 运行 scripts/test-fleet-observer.mjs 的 runner 事件类型契约用例
+        then: 契约用例 pass 1、fail 0 且无 SKIP（真扫了 runner 的事件类型）
+    links:
+      changes: [ci-verify]
+  - id: us-wxr-exec-plane-decouple
+    title: 能力挂到常驻 harness 槽位、会话按租约调度、运行时镜像按 harness 拆薄
+    as_a: 服务提供方 / 运维
+    i_want: 把能力（skills/上下文/工具声明）做成带 digest 的声明式制品，在会话边界挂到已在运转的 ACP 进程上；会话按租约调度到按 harness 分类的常驻槽位；每个 harness 只发自己那份薄运行时镜像
+    so_that: 十个用户用不同 ACP 时容量与用户数脱钩、换能力不重启进程、运行时镜像不再把全部依赖烘成一个 5GB 包
+    status: ready
+    roles: [r-provider, r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/compose-acp.js, agent-runner/compose.js, agent-runner/harness/, agent-runner/session-plane/, Dockerfile]
+      notes: 分两期落：先镜像按 harness 拆薄并设体积闸门，再会话级能力挂载与进程复用；调度层内核已落 agent-runner/session-plane/（集群侧 gVisor 底座待装）；OS 级沙箱由 RuntimeClass=gvisor 承接
+    acceptance:
+      - id: A1
+        given: 一个常驻的 ACP harness 进程（同一 pid）
+        when: 在同一进程内依次开两个会话，分别挂 ability digest A 与 B
+        then: 两个会话各自看到对应的 skills（digest 一致），进程 pid 不变
+      - id: A2
+        given: 拆薄后的 harness 运行时镜像与体积预算表
+        when: 构建镜像并核对层内容与压缩体积
+        then: 压缩体积不超过预算阈值；镜像内只含本 harness 的依赖，不含其它 harness、浏览器或 OCR/ASR 依赖
+      - id: A3
+        given: 会话沙箱内核（租约 / warm pool / 沙箱规格断言 / 事件日志 / 配额与回收护栏）
+        when: 跑内核回归，并核对 RuntimeClass 与 NetworkPolicy 底座清单在册、集群缺 gvisor 的事实已记录
+        then: 17 条判据全绿（一租约一 slot、崩溃换 slot 不换会话、凭证不进沙箱、出口只走代理、日志可验可重放、配额显式拒绝）；底座清单可 apply，且未生效的原因如实写进证据
+    links:
+      changes: [execution-plane-decoupling]
+
+history:
+  - version: 9
+    date: 2026-12-31
+    note: >-
+      按用户裁定重构执行面：新增 us-wxr-exec-plane-decouple（能力挂到常驻 ACP 槽位、会话租约调度、
+      镜像按 harness 拆薄），对应 change execution-plane-decoupling；调度层与沙箱边界另立 change。
+  - version: 8
+    date: 2026-12-31
+    note: >-
+      按用户「把你知道的已知风险全部处理」裁定，把 v7 六切片 proposal 里逐条列出的「已知遗留」
+      升为六条新故事并真跑取证：过期租户槽位的后台周期 sweep（含多进程 SIGKILL 演练）、
+      队列唤醒按租户作用域 + 轮询退避上限可配、租户配额策略的管理入口（fleet tenant-quota，冲突退出码 3）、
+      leader 快照降级显式化/陈旧标记/orphan/降级时间线（fleet status --history）、
+      观测面 /metrics 短 TTL 缓存与并发合并、CI 真跑 PG 往返与借边界契约（不再因缺环境/缺检出而 skip）。
+      显式接受的设计边界（不再当风险跟）：①租户权重只决定竞争时的准入次序，账本不建模全局并发容量，
+      非胜者靠自身下一次轮询/唤醒发现胜出（上界一个退避周期）；②real-tcp 分区探针的时序断言绑定
+      800ms/100ms/40ms 测试参数，高负载机器靠放宽等待窗口而非改语义；③SWRR 状态按 schema 全局共享，
+      长期空闲租户回归时可能获得一次额外优先（有界、可观测）。
+  - version: 7
+    date: 2026-12-31
+    note: >-
+      继续迭代：把 v6 归档遗留的运行时风险升为六条新故事——共享租户配额槽位心跳与崩溃回收、
+      共享等待队列事件唤醒与轮询退避、共享账本跨租户权重公平、租户策略冲突显式报错、
+      真实 PostgreSQL + TCP 冻结代理分区探针、fleet status 暴露 leader 自检与降级快照。
+  - version: 6
+    date: 2026-12-31
+    note: >-
+      按用户「全部处理」裁定，补齐上一批八切片的遗留风险为六条新故事：租约持久化与 a2a 自动携带、
+      跨副本租户配额与排队超时、网络分区 leader 快速失效、child 隔离内核级与端到端、旧节点不得越级领取资源卡与节点升级、
+      交付物引用映射跨进程锁与真实对象存储冒烟。
+  - version: 5
+    date: 2026-12-30
+    note: >-
+      按用户「用 Tide 的方式全部实现」裁定，补齐运行时加固八条故事：租约语义、租户配额与公平、
+      容量真实读数、child 资源隔离、控制面多副本选主、节点画像与放置、部署面收敛、交付物引用。
+      每故事给出 scope.files 限定文件域与可执行验收场景，供 fast-sprint 按蓝图分批出包。
+  - version: 4
+    date: 2026-12-27
+    note: >-
+      补齐 us-wxr-connectors 故事证据载体：新增 change wanxing-runtime-connectors-evidence，
+       blueprint 故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
+      scripts/test-wanxing-runtime-stories.mjs 的 A1/A2 场景判据（真跑
+      scripts/test-connector-retarget.mjs：真实 internal route + 真实 mediation 读 mcp.json
+      指向第二实例实现重指向；无监听端口验证显式 connector_unreachable + 落日志且不降级为空结果）；
+      不改故事正文与 ready 状态。
+  - version: 3
+    date: 2026-12-25
+    note: 定位对齐萬星 v4「AI 原生云端基础设施」：vision 改为运行面口径，新增 O5 多负载共用同一运行面契约；故事未改。
+  - version: 2
+    date: '2026-12-17'
+    note: 两条故事挂 wanxing-runtime-story-evidence（4 场景：门面/计量/不计费语义）；connectors 除名（无连接器锚）。
+  - version: 1
+    date: 2026-12-14
+    note: 首版：capability-domains wanxing-runtime 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、fd-wanxing 跨线 HTTP 契约纪律。
+  - version: 10
+    date: 2026-12-31
+    note: >-
+      us-wxr-exec-plane-decouple 增补 A3 场景（会话沙箱内核：一租约一 slot、崩溃换 slot 不换会话、
+      沙箱规格断言与出口默认拒绝、事件日志哈希链可验可重放、配额显式拒绝与回收护栏），
+      对应 change execution-plane-decoupling 的 P2 内核落地；集群侧 gVisor 底座（runsc 安装、
+      egress-proxy）尚未生效，已在证据里如实记录，不作为已达成。

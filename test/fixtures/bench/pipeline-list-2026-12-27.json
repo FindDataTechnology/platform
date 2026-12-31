@@ -1,0 +1,110 @@
+{
+  "_meta": {
+    "story": "us-bench-batch-list",
+    "captured_at": "2026-12-27T15:36:37.053Z",
+    "endpoint": "https://mcp.finddatatech.cloud/zhiyantai/mcp",
+    "tool": "pipeline_list",
+    "arguments": {
+      "limit": 20
+    },
+    "note": "实读 receipts（2026-12-27）：6 条批次均 contract_type=sale，无 domain 字段；按原样保存，供纯函数与 MCP 客户端测试做真实形状夹具。"
+  },
+  "rows": [
+    {
+      "id": 6,
+      "contract_type": "sale",
+      "stance": "balanced",
+      "rubric_name": "contract_sale_v2",
+      "task_desc": null,
+      "score": 0,
+      "max_score": 1,
+      "n_passed": 0,
+      "n_criteria": 0,
+      "all_pass": 0,
+      "iteration": 1,
+      "eval_run_id": 16,
+      "fill_temperature": 0,
+      "created_at": "2026-11-11T04:57:25.444760+00:00"
+    },
+    {
+      "id": 5,
+      "contract_type": "sale",
+      "stance": null,
+      "rubric_name": "contract_sale_v2",
+      "task_desc": null,
+      "score": 1,
+      "max_score": 1,
+      "n_passed": 2,
+      "n_criteria": 2,
+      "all_pass": 1,
+      "iteration": 1,
+      "eval_run_id": 1,
+      "fill_temperature": 0,
+      "created_at": "2026-11-11T04:57:14.475982+00:00"
+    },
+    {
+      "id": 4,
+      "contract_type": "sale",
+      "stance": "balanced",
+      "rubric_name": "contract_sale_v2",
+      "task_desc": null,
+      "score": 0,
+      "max_score": 1,
+      "n_passed": 0,
+      "n_criteria": 0,
+      "all_pass": 0,
+      "iteration": 1,
+      "eval_run_id": 13,
+      "fill_temperature": 0,
+      "created_at": "2026-11-11T04:56:52.626912+00:00"
+    },
+    {
+      "id": 3,
+      "contract_type": "sale",
+      "stance": null,
+      "rubric_name": "contract_sale_v2",
+      "task_desc": null,
+      "score": 1,
+      "max_score": 1,
+      "n_passed": 2,
+      "n_criteria": 2,
+      "all_pass": 1,
+      "iteration": 1,
+      "eval_run_id": 1,
+      "fill_temperature": 0,
+      "created_at": "2026-11-11T04:56:43.911309+00:00"
+    },
+    {
+      "id": 2,
+      "contract_type": "sale",
+      "stance": "balanced",
+      "rubric_name": "contract_sale_v2",
+      "task_desc": null,
+      "score": 0,
+      "max_score": 1,
+      "n_passed": 0,
+      "n_criteria": 0,
+      "all_pass": 0,
+      "iteration": 1,
+      "eval_run_id": 10,
+      "fill_temperature": 0,
+      "created_at": "2026-11-11T04:56:12.754090+00:00"
+    },
+    {
+      "id": 1,
+      "contract_type": "sale",
+      "stance": null,
+      "rubric_name": "contract_sale_v2",
+      "task_desc": null,
+      "score": 1,
+      "max_score": 1,
+      "n_passed": 2,
+      "n_criteria": 2,
+      "all_pass": 1,
+      "iteration": 1,
+      "eval_run_id": 1,
+      "fill_temperature": 0,
+      "created_at": "2026-11-11T04:55:42.469280+00:00"
+    }
+  ]
+}

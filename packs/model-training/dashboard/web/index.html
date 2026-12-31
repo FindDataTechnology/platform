@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型训练 · 管理看板</title>
+<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->
+<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>
+</head>
+<body>
+<main>
+<h1>模型训练 · 管理看板</h1>
+<p class="sub">面向企业与个人训练专属决策模型的交付 Pack：通过全局、可版本化的模型训练 Ability 编排训练数据谱系、就绪门禁、打包、外部训练作业、冻结评估、晋升门禁与 adapter 回滚消费；Pack 提供流程技能、管理看板、training-loop/training-memory/training-ontology 三个 Toolkit、永忆记忆配方与版本化领域本体，不复制训练内核。</p>
+<h2>概览</h2>
+<div class="kpi"><div class="k-label">技能</div><div class="k-value">4</div><div class="k-hint">skills</div></div>
+<div class="kpi"><div class="k-label">岗位</div><div class="k-value">0</div><div class="k-hint">agents</div></div>
+<div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">2</div><div class="k-hint">mcpServers</div></div>
+<div class="kpi"><div class="k-label">声明工具</div><div class="k-value">13</div><div class="k-hint">allowTools</div></div>
+<div class="kpi"><div class="k-label">能力项</div><div class="k-value">4</div><div class="k-hint">capabilities</div></div>
+<div class="kpi"><div class="k-label">全局 Ability</div><div class="k-value">10</div><div class="k-hint">abilityRefs</div></div>
+<h2>在册清单</h2>
+<h3>全局 Ability</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>model-training-adapter-consumption</td><td>model-training-adapter-consumption</td><td>^1.0.0</td></tr><tr><td>model-training-adapter-registry</td><td>model-training-adapter-registry</td><td>^1.0.0</td></tr><tr><td>model-training-data-export</td><td>model-training-data-export</td><td>^1.0.0</td></tr><tr><td>model-training-eval-gate</td><td>model-training-eval-gate</td><td>^1.0.0</td></tr><tr><td>model-training-eval-report</td><td>model-training-eval-report</td><td>^1.0.0</td></tr><tr><td>model-training-eval-set</td><td>model-training-eval-set</td><td>^1.0.0</td></tr><tr><td>model-training-job</td><td>model-training-job</td><td>^1.0.0</td></tr><tr><td>model-training-lineage</td><td>model-training-lineage</td><td>^1.0.0</td></tr><tr><td>model-training-loop-api</td><td>model-training-loop-api</td><td>^1.0.0</td></tr><tr><td>model-training-package</td><td>model-training-package</td><td>^1.0.0</td></tr></tbody></table>
+<h3>技能</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>model-training-workflow</td><td></td><td>模型训练端到端编排：数据谱系与导出 → 打包 → 外部 trainer → 冻结评估与门禁 → adapter 消费与回滚。</td></tr><tr><td>model-training-admin</td><td></td><td>模型训练 Pack 安装后自检、Toolkit/记忆/本体核对、Ability 挂载排查与门禁/运行时故障定位。</td></tr><tr><td>model-training-memory</td><td></td><td>模型训练专属记忆方案：五类有类型记忆（运行/裁决/证据/偏好/产物索引）在永忆上的页键、读写与护栏。</td></tr><tr><td>model-training-ontology</td><td></td><td>模型训练本体：8 类实体、11 类关系、10 类事件与 validate_event 事件契约，以及产物校验工具用法。</td></tr></tbody></table>
+<h3>MCP 服务</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>fd-memory</td><td>8 tools</td><td>永忆：按模型训练记忆配方读写运行、裁决、证据、偏好与 adapter 索引。</td></tr><tr><td>model-training</td><td>5 tools</td><td>模型训练工具集：外部 bench_obs 闭环 CLI、领域本体与记忆配方只读工具。</td></tr></tbody></table>
+<h3>能力与入口</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>model-training-workflow</td><td>model-training-workflow</td><td>模型训练端到端闭环编排与护栏</td></tr><tr><td>model-training-admin</td><td>model-training-admin</td><td>模型训练 Pack 自检与故障定位</td></tr><tr><td>model-training-memory</td><td>model-training-memory</td><td>模型训练专属记忆配方与读写护栏</td></tr><tr><td>model-training-ontology</td><td>model-training-ontology</td><td>模型训练领域本体与产物/事件校验</td></tr></tbody></table>
+<h2>使用指引</h2>
+<h3>步骤</h3><p class="prose">1. 确认 Ability、Toolkit、记忆与本体<br>2. 走完训练闭环并校验产物<br>3. 评估、晋升、消费与复盘</p>
+<h2>说明</h2>
+<h3>说明</h3><p class="prose">真实 GPU QLoRA/SFT、真实权重加载与外部评估器属于外部资源边界；model_training_cli 只是外部 bench_obs.py 的显式包装，未配置 MODEL_TRAINING_CLI 或依赖缺失时报错，不假装执行。fixture 只验证契约，不冒充真实训练结论。本体为 Pack 内版本化资产 model-training-ontology/1（平台暂无通用 manifest.ontology 字段），通过 MCP 工具提供查询与校验；记忆通过永忆 fd-memory 与 model-training-memory-recipe/1 落地，只存摘要与证据，不存原始样本或权重。不自动修复泄漏、不自动重切 split、不改训练行或评估样本来通过门禁。缺失观测与缺失标签保持 null/unavailable，不估算、不补 0。晋升、回滚与训练执行只走显式 CLI 与门禁；只读闭环 API 不成为第二套控制面。</p>
+<p class="sub">来源：packs/model-training/manifest.json</p>
+</main>
+</body>
+</html>

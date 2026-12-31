@@ -1,0 +1,149 @@
+# 02 · 产品交付图（canonical 真源；PNG/HTML 由 render-views.mjs 渲染）
+# 槽位：② 产品交付图 ｜ rev: 2 ｜ 更新：2026-12-28
+# 口径：stage_status / outcome_status 定义见 05-glossary-and-rules.yaml
+# v2 纠偏：FACET = Multi-Harness × Multi-Agent 编排与长期协作平台；市场是供给入口面，不是主链路。
+
+schema: "delivery-map/1"
+slot: "delivery-map"
+project: "facet-market"
+rev: 2
+updated: "2026-12-28"
+eyebrow: "领域解决方案 · 谦面 FACET / facet"
+title: "FACET · Multi-Harness × Multi-Agent 编排与长期协作 · 产品交付图"
+sub: "从目标/工作卡出发：按目标、岗位、权限与预算装配最小充分能力集 → 交给任意已安装 harness/agent 执行 → 独立验证与证据归因 → 工作叙事与同源上下文包交付；市场只是供给入口面。\n主链路：目标与工作卡 → 能力装配 → Harness 执行与独立验证 → 叙事与交付 → 边界异常；状态枚举全部命中 05 口径表。"
+inputs:
+  label: "输入"
+  chips:
+    - text: "输入：给一个跨月目标（例：让多 harness 团队把产品核心链路补齐并持续迭代），按目标自动编排"
+      tone: "blue"
+    - text: "入口：facet #/chat（ACP） · facet work / Goal Loop · 工作叙事驾驶舱"
+      tone: "teal"
+    - text: "能力：capability-set/1 装配 · Facet work · Goal Loop · RBAC · agent 交流 · 市场供给面"
+      tone: "slate"
+    - text: "证据：12+ 核心蓝图与 docs/facet-work-nodes；线上未实测（如实标注）"
+      tone: "green"
+  guard: "边界：FACET 不是智能体市场，不只是单家 harness 壳；不替代权威执行账本，不造第二套权限/IM/记忆"
+footer_source: "sources/research/facet.md（2026-12-28） · 核心蓝图群（facet-core v39 / capability-assembly v10 / long-term-collaboration v23 / goal-driven-self-iteration v2 / harness-context-control v3 / agent-rbac v40 / agent-communication v2） · 本包 01/05/06"
+stations:
+  - id: "entry"
+    num: "01"
+    title: "目标与工作卡"
+    command: "facet #/chat（ACP） · facet work run-card/1 · goal-loop/1"
+    desc: "用户写下目标与工作卡：目标、完成定义、非目标、预算与允许动作；或由 Goal Loop 从蓝图/活跃 change 扫描缺口派生候选。"
+    outputs:
+      - "请求：跨月目标 + 完成判据 + 非目标 + 预算 + 允许动作（不可逆/部署默认拒绝）"
+      - "入口：任意已安装 harness 经 ACP 对话；facet work 任务卡/租约；工作叙事驾驶舱"
+      - "口径：目标契约 `goal-loop/1` 缺字段/未知字段/不可逆自治 fail-closed"
+    exits:
+      kind: "stage"
+      states:
+        - "intake_grounded"
+    badges:
+      - text: "目标契约 + 工作卡"
+        tone: "g"
+  - id: "assemble"
+    num: "02"
+    title: "能力装配"
+    command: "capability-set/1 · 目标 + 岗位 + 权限 + 预算"
+    desc: "从统一资源库把 pack 的 skill / MCP / knowledge / tool 声明为可计算能力原子，按目标、岗位、权限、预算装配最小充分能力集，输出确定、可复现、带摘要的快照，并说明选中/延后/排除原因。"
+    outputs:
+      - "能力原子：成本 / 触发 / 依赖 / 权限 / 岗位 / 验证器"
+      - "装配快照：capability-set/1 随工作卡固化入账"
+      - "权限：每个能力的权限走 agent RBAC 统一裁决（主体×动作×资源，deny 优先）"
+      - "不按团队静态隔离 skills + MCP；能力由 FACET 装配注入"
+    exits:
+      kind: "stage"
+      states:
+        - "capability_assembled"
+  - id: "execute"
+    num: "03"
+    title: "Harness 执行与独立验证"
+    command: "ACP 握手 · Facet work · Goal Loop · 独立本地验证 + CI 裁决"
+    desc: "工作卡携带能力集快照交给可用 harness 节点执行；harness 经真实 ACP 握手拿到模型/思考力度/上下文；执行者结束不等于绿——独立本地验证通过后进 CI 裁决，CI 红回流修复；证据与账本记录归因到能力集。"
+    outputs:
+      - "多 harness：任意已安装 ACP harness 真实握手；会话内切模型/思考力度；上下文用量/注入可控"
+      - "执行：Facet work 任务卡/租约/心跳/多节点（共享 PG 5432 facet_work 库）"
+      - "验证：独立本地验证命令 → CI 裁决 → 红回流；无进展/超预算/不可逆操作停在带决策包的 paused"
+      - "归因：evidence / ledger 可追溯「哪套能力 → 什么结果」"
+    exits:
+      kind: "stage"
+      states:
+        - "execution_grounded"
+    badges: []
+  - id: "deliver"
+    num: "04"
+    title: "叙事与交付"
+    command: "Work Narrative + context pack · 统一审批/拍板队列 · 长期标准目录"
+    desc: "Goal Loop、Tide change、Facet work、fleet 值守的权威事实自动投影成人类可读、实时新鲜的工作叙事；同时生成同源、可预算裁剪、可追溯引用的 context pack 给 agent；任何 harness 接手同一长期任务都能拿到目标、阶段、决策、标准生效版本、证据与相关记忆。"
+    outputs:
+      - "人读：工作叙事驾驶舱 / 智语长期话题；里程碑与周报带 [ev:<eventId>] 证据引用"
+      - "机读：context pack（CLI/API/MCP），按角色/企业 profile/token 预算确定性裁剪"
+      - "治理：长期标准目录（id/版本/哈希/适用范围/所有者/状态/审批引用）+ 统一 attention queue"
+      - "交付物：跨 harness 持续执行的结果、验证证据、可审计权限决策与能力集归因"
+    exits:
+      kind: "stage"
+      states:
+        - "artifact_ready"
+  - id: "boundary"
+    num: "05"
+    title: "边界与异常出口"
+    command: "边界：不是智能体市场；不替代权威执行账本；不造第二套权限/IM/记忆"
+    desc: "缺 harness/凭据、能力装配失败、权限拒绝、证据缺失、超预算或不可逆操作时必须如实收场：走 blocked / degraded / out_of_scope，不补造、不静默成功、不把规划口径写成线上实测。"
+    outputs:
+      - "边界：市场（facet-market）只是供给入口面，不是 FACET 全部"
+      - "边界：不替代 Goal Loop / Tide change / Facet work kernel / fleet 值守等权威执行系统"
+      - "边界：不做第二套权限引擎 / IM / 话题 / 记忆账本；Mattermost 已退役"
+      - "边界：不做付费与结算（本期）；不做自动部署或不可逆操作；不做模型训练/微调流水线"
+    exits:
+      kind: "outcome"
+      states:
+        - "delivered"
+    outcomes:
+      - label: "已交付（按调研档案与核心蓝图口径，带来源、证据与边界）"
+        state: "delivered"
+      - label: "降级（部分能力/上下文缺失、标准版本过期或叙事滞后，显式标注）"
+        state: "degraded"
+        note: "（如未取得实测回执、某 harness 未握手）"
+      - label: "阻断（harness 不可用 / 缺凭据 / 权限拒绝 / 独立验证未过 / 超预算）"
+        state: "blocked"
+      - label: "越界（超出领域边界、不可逆/部署请求或要求替代权威执行/权限/IM 系统）"
+        state: "out_of_scope"
+status_legend:
+  title: "状态图例（outcome_status · 汇总层）"
+  rows:
+    - state: "delivered"
+      tone: "g"
+      text: "结果按调研档案/核心蓝图口径交付，带来源、证据与边界"
+    - state: "degraded"
+      tone: "a"
+      text: "部分能力/上下文缺失、版本过期或参数受限，必须显式标注"
+    - state: "blocked"
+      tone: "r"
+      text: "harness/凭据/权限/验证/预算任一阻断，停止外推"
+    - state: "out_of_scope"
+      tone: "v"
+      text: "越界、不可逆或要求替代权威系统，转人工/退回"
+key_numbers:
+  title: "关键数字（来自调研档案与核心蓝图）"
+  items:
+    - v: "12+"
+      k: "核心蓝图/文档证据"
+    - v: "5 阶段"
+      k: "目标→装配→执行验证→叙事→边界"
+    - v: "capability-set/1"
+      k: "最小充分能力集快照"
+    - v: "7"
+      k: "core outcomes（O1–O7）"
+    - v: "1 本账本"
+      k: "agent_messages 单一交流账本"
+    - v: "1 处裁决"
+      k: "agent RBAC 主体×动作×资源"
+boundary:
+  title: "明确不做"
+  items:
+    - "不是「智能体市场」：市场只是供给/发现/安装入口面，不是 FACET 核心目的"
+    - "不是单家 harness 的壳；不修改 ACP 协议本体；不做跨 harness 统一模型映射"
+    - "不替代 Goal Loop / Tide change store / Facet work kernel / fleet 值守等权威执行/调度系统"
+    - "不做第二套权限 / IM / 话题 / 记忆账本；不做按团队静态隔离复制 skills/MCP"
+    - "不做付费与结算（本期）；不做自动部署或不可逆操作；不做模型训练/微调流水线"
+    - "不做可编辑/写操作叙事看板；不调用模型生成无证据状态/摘要"

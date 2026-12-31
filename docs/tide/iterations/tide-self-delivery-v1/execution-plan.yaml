@@ -1,0 +1,117 @@
+schema: tide-iteration-execution-plan/1
+status: approved_pending_run_confirmation
+iteration:
+  id: tide-self-delivery-v1
+  title: Tide 自举交付 v1
+  objective: >-
+    用 Hybrid 模式把「版本提案 → 模式与阶段材料审核 → 审批后 Workstream → 真实 Run 与证据回挂」做成 Tide 正式能力，
+    同时让 us-tide-dev-modes-workstreams 与 us-tide-mode-document-ledger 获得真实 change、文档与运行证据。
+mode:
+  id: hybrid
+  version: 1.1.0
+  stages:
+    - discover
+    - model
+    - specify
+    - implement
+    - verify
+    - land
+  requiredDocuments:
+    - discovery-brief
+    - domain-model
+    - behavior-spec
+    - test-plan
+    - change-summary
+  judgeGates:
+    - method-review
+  rationale: >-
+    Hybrid 覆盖 Discovery、DDD、BDD、TDD、持续验证与集成交付，正好贯穿本轮「问题探索 → 领域建模 → 行为规格 → 实现 → 验证 → 交付」全链路；
+    5 份必选文档与用户要求的蓝图/模式/材料审核阶段一一对应，且 method-review 评委门禁能在进入实现前检查三份前置文档一致性。
+  rejectedAlternatives:
+    - mode: fast-sprint
+      reason: 快捷 Sprint 适合高频小批量和快速消耗缺口，不提供 6 阶段串行与 5 份前置/交付文档契约。
+    - mode: ddd
+      reason: DDD 聚焦领域模型与领域流，缺少本轮同样关键的蓝图提案、材料审核和 BDD 行为规格阶段。
+    - mode: spec-driven
+      reason: Spec-Driven 偏契约规格，无法覆盖领域建模与 TDD 实现/交付文档全链路。
+workstream:
+  id: tide-self-delivery-v1
+  project: Tide 迭代
+  strategy: batch
+  scope:
+    blueprint: tide
+  candidateStoryRule: >-
+    scope=blueprint tide 且未 verified、无 active change 载体、links.changes 为空的 ready 故事。
+    审核通过并写入 3 条新故事后，候选正好是 5 条：2 条已有基线故事 + 3 条本轮新增故事。
+  candidateStories:
+    - id: us-tide-dev-modes-workstreams
+      roleInIteration: 已有基线补证据（不重写模式机制，产出 change/文档/运行证据）
+    - id: us-tide-mode-document-ledger
+      roleInIteration: 已有基线补证据（回归模板 pin、台账口径、对象库同步）
+    - id: us-tide-iteration-proposal
+      roleInIteration: 本轮新增能力
+    - id: us-tide-mode-material-package
+      roleInIteration: 本轮新增能力
+    - id: us-tide-approved-run-evidence-loop
+      roleInIteration: 本轮新增能力
+  maxItems: 5
+  maxSlots: 1
+  priority: 10
+  tags:
+    - tide-self-delivery
+    - hybrid
+    - blueprint-closure
+  concurrencyNote: 全局并发槽位保持 18；本 Workstream 的 maxSlots=1 只控制自身补位 Run 数，不降低全局 18 槽配置。
+  autoRecover: true
+  recoveryPolicy:
+    maxAttempts: 2
+    backoffMs: 30000
+    statuses:
+      - failed
+      - verify_failed
+      - merge_conflict
+      - interrupted
+    maxConsecutiveFailures: 5
+  verifyCommandPlan:
+    proposedCommand: >-
+      node --test test/tide-iteration-proposal.test.mjs facet/iteration-routes.test.mjs facet/object-routes.test.mjs test/development-document-ledger.test.mjs scripts/check-product-blueprint.test.mjs
+    bindingRule: >-
+      新建测试文件由本轮第一个实现包先落地；文件未创建前不绑定为 Workstream verifyCommand，
+      实现落地后由主理人确认并写入 Workstream，避免假通过或命令不存在。
+  preRunGates:
+    - gate: blueprint-review
+      owner: 用户
+      action: 审核 blueprint-proposal.yaml 的 3 条故事与验收判据
+    - gate: mode-material-review
+      owner: 用户
+      action: 审核 hybrid 选型、阶段材料草稿与执行计划
+    - gate: dry-run-review
+      owner: 用户
+      action: 审核 Workstream dry-run 输出的 5 个候选包、阶段/门禁/文档计划
+    - gate: start-run
+      owner: 用户
+      action: 明确确认后才启动真实 Run
+  executionSequenceAfterApproval:
+    - step: 1
+      action: 将 3 条新故事写入 product-blueprints/tide.yaml，version 60 → 61，并运行蓝图 strict 校验
+    - step: 2
+      action: 创建 Workstream tide-self-delivery-v1（paused 或创建后先 dry-run），scope.blueprint=tide，maxItems=5，maxSlots=1
+    - step: 3
+      action: 运行 dry-run，展示候选 5 条、Hybrid 6 阶段、9 门禁、5 份必选文档
+    - step: 4
+      action: 用户确认后启动真实 Run；阶段串行推进，method-review、verify-command、delivery-docs、integration 真实执行
+    - step: 5
+      action: 每个包完成后核对文档台账与对象库，回挂提案与故事证据；不足证据的故事保持 ready
+risks:
+  - risk: 5 个包同处一个 Hybrid 批次可能延长单 Run 时长
+    mitigation: maxSlots=1 且可用 dry-run 审核候选；若需要可拆成多个 Workstream，但默认先按 5 包一体验证自举闭环。
+  - risk: 3 条新故事需要新增 CLI/API 与页面可见面，实现范围较大
+    mitigation: 先按 3 条故事分批落地，先核心提案对象/审批与材料包，再运行证据回挂；每阶段有文档门禁与 judge 评审。
+  - risk: 已有基线 2 条故事已实现，Hybrid 包可能主要是补文档与证据
+    mitigation: 在包提示中明确只做证据收口与回归，不重复造机制；若发现真实缺口再按 change 记录。
+  - risk: verifyCommand 引用的新测试文件由实现包创建，存在包间先后依赖
+    mitigation: 在启动真实 Run 前完成实现方案与测试入口命名；未落地前不把不存在的测试文件绑定为 Workstream verifyCommand。
+rollback:
+  - 审核未通过前：不修改正式蓝图，不创建 Workstream，不启动 Run。
+  - 启动前发现 dry-run 候选或阶段计划不符：暂停/删除 Workstream，仅保留本审核包。
+  - 运行中失败：保留 Run 记录与文档台账，按恢复策略重试或取消，不手改记录 JSON，不伪造 present/verified。

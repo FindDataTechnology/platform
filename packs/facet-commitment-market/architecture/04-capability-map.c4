@@ -1,0 +1,136 @@
+// 04 · 能力 / 系统图（LikeC4 canonical 真源）
+// 领域：承诺市场（求职/招聘 · 双边可裁）（commitment-market）｜ 项目：facet-commitment-market ｜ rev: 1 ｜ 更新：2026-12-28
+// 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+// 读图顺序：L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element capability
+  element tool
+  element data
+  element outcome
+}
+
+model {
+  user = actor '需求方（立契人：招聘方/发包方）' {
+    description '把岗位立成可裁承诺，在组合层面看清在险额与期限，按同一判据比较竞价并拍板'
+  }
+  agent = actor 'AI Agent / Harness' {
+    description '按登记入口/MCP 调用领域能力；不越过 allowTools、凭据与 05 边界'
+  }
+
+  sys = system '承诺市场（求职/招聘 · 双边可裁） · 领域系统' {
+    description '承诺市场是「可裁承诺」的交易基础设施：需求方把岗位立成承诺（交付/拒收、判据及版本、期限、在险额）， 供给方带可复跑证据竞契，非执行者按冻结判据裁决；竞价有证据门槛、组合有风险预算、裁决有异议通道， 每一环都留下可复核的凭证，而不是口头自述和一次终局。'
+    metadata {
+      slot 'capability-map'
+      project 'facet-commitment-market'
+      rev '1'
+      updated '2026-12-28'
+      canonical_domain 'commitment-market'
+      domain_mapping '''
+- section: vision
+  mapping: "承诺市场是「可裁承诺」的交易基础设施：需求方把岗位立成承诺（交付/拒收、判据及版本、期限、在险额）， 供给方带可复跑证据竞契，非执行者按冻结判据裁决；竞价有证据门槛、组合有风险预算、裁决有异议通道， 每一环都留下可复核…"
+- section: problem
+  mapping: "承诺市场把招聘从「不可复核的判断」变成「可复跑的凭证」，但市场层还缺三块： 竞价没有证据门槛（简历自述可以冒充证据，需求方无法按同一判据横向比较）； 需求方没有组合层面的在险额预算（同时立多份承诺时，叠加的赔付风险不可…"
+- section: outcomes
+  mapping: "O1 承诺四件齐备（交付/拒收、判据及版本、期限、在险额），裁决由非执行者按冻结…；O2 竞价有证据门槛：竞价书与承诺 id、判据版本绑定，每条判据至少一条可复跑证…；O3 需求方的承诺组合有在险额预算与期限视图，超预算发布必须显式追加授权并留痕；…"
+- section: roles
+  mapping: "需求方（立契人：招聘方/发包方）；供给方（竞契人：个人或团队）；裁决者（非执行者）"
+- section: out_of_scope
+  mapping: "不做岗位列表站、简历解析/匹配或 ATS 一体机——求职者工具（投…；不代赔、不做无限责任、不保证录用；在险额只做风险可见与凭证约束，不…；不替需求方定判据或在险额，不替供给方编造证据；拍板与举证都必须由人…"
+- section: user_stories
+  mapping: "3 条用户故事（蓝图快照）"
+- section: dataSources
+  mapping: "sources/domains.json#commitment-market；sources/product-blueprints/commitment-market.yaml v2"
+'''
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口与触发' {
+      description '目录入口、MCP / 工作区与外部 harness 接入面'
+      e_main = entry '承诺市场 · 需求方' {
+        description 'facet_pack · https://facet.finddatatech.cloud/#/packs/sZCzVC4Jg6NOdg5JfdPFdQ'
+      }
+      e_mcp = entry 'MCP / Harness 接入面' {
+        description '目录登记：fd-find-data-business-mcp、fd-legal-search-mcp、fd-info'
+      }
+    }
+
+    l2 = layer 'L2 · CAPABILITIES｜领域能力装配' {
+      description 'packs / skills / abilities 按请求装配；能力目录与工具有效性以源为准'
+      cap_main = capability '承诺市场 · 需求方' {
+        description '领域主能力'
+      }
+      cap_support = capability '承诺市场 · 供给方' {
+        description '按任务与 05 规则装配，不扩张承诺'
+      }
+    }
+
+    l3 = layer 'L3 · TOOLS & RULES｜工具与口径' {
+      description 'MCP / 工具面与 05 口径、07 验收标尺'
+      t_mcp = tool 'MCP / 工具面（fd-find-data-business-mcp、fd-lega…' {
+        description 'packs 5 / MCP 7'
+      }
+      t_rules = tool '口径与验收（05 · 07）' {
+        description 'stage_status / outcome_status / 硬规则 / 验收 gates'
+      }
+    }
+
+    l4 = layer 'L4 · DATA & PROVENANCE｜数据与证据' {
+      description '目录条目与产品蓝图冻结快照；运行态以源服务回执为准'
+      d_catalog = data 'domains.json#commitment-market' {
+        description 'public · surface-only · public · status 未记录'
+      }
+      d_blueprint = data 'commitment-market.yaml v2' {
+        description 'product-blueprint/v1 · updated 2026-12-15 · 3 stories'
+      }
+    }
+
+    l5 = layer 'L5 · OUTCOMES & BOUNDARY｜交付与边界' {
+      description '可核对结果与边界/异常出口'
+      o_deliver = outcome '一份承诺写清交付与拒收、判据及其版本、期限与在险额' {
+        description '带来源/出处/边界的领域结果'
+      }
+      o_boundary = outcome '域外 / 阻断 / 降级出口' {
+        description '不做岗位列表站，也不做简历解析、简历匹配或 ATS 内嵌'
+      }
+    }
+  }
+
+  user -> sys.l1.e_main '一句话请求 / quickstart'
+  user -> sys.l1.e_mcp '外部 harness 接入'
+  sys.l1.e_main -> sys.l2.cap_main '路由与装配'
+  sys.l1.e_mcp -> sys.l2.cap_support '按工具面装配'
+  sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+  sys.l2.cap_support -> sys.l3.t_mcp '按 allowTools 收窄'
+  sys.l2.cap_main -> sys.l4.d_catalog '读目录口径'
+  sys.l2.cap_support -> sys.l4.d_blueprint '对齐蓝图边界'
+  sys.l3.t_mcp -> sys.l3.t_rules '按口径/验收标尺'
+  sys.l3.t_rules -> sys.l4.d_catalog '证据与来源'
+  sys.l3.t_rules -> sys.l2.cap_main '结果回填'
+  sys.l4.d_catalog -> sys.l5.o_deliver '形成可核对结果'
+  sys.l4.d_blueprint -> sys.l5.o_boundary '边界判定'
+  sys.l5.o_boundary -> sys.l5.o_deliver '未越界则交付'
+  sys.l4.d_catalog -> sys.l2.cap_support '口径约束'
+}
+
+views {
+  view capability {
+    title '承诺市场（求职/招聘 · 双边可裁） · 五层能力与边界'
+    description 'L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界；对应 metadata.domain_mapping'
+    include user, agent, sys.**
+  }
+
+  dynamic view delivery-trace {
+    title '一条领域请求 · 从入口到交付/边界'
+    variant sequence
+    user -> sys.l1.e_main '提出领域请求'
+    sys.l1.e_main -> sys.l2.cap_main '装配能力'
+    sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+    sys.l3.t_mcp -> sys.l4.d_catalog '核对领域口径'
+    sys.l3.t_mcp -> sys.l5.o_deliver '返回带来源结果'
+    sys.l4.d_blueprint -> sys.l5.o_boundary '越界 / 缺凭据则阻断'
+  }
+}

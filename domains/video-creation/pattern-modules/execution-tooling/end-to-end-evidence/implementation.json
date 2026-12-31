@@ -1,0 +1,41 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "video-creation",
+  "pattern": "execution-tooling",
+  "module": "end-to-end-evidence",
+  "summary": "端到端故事与任务队列/产物账本测试证据已落地。",
+  "evidence": [
+    "path:scripts/test-video-creation-stories.mjs",
+    "path:lib/video-creation-job-queue.test.mjs",
+    "path:lib/video-creation-asset-ledger.test.mjs",
+    "path:product-blueprints/video-creation.yaml"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/video-creation-asset-ledger.test.mjs lib/video-creation-job-queue.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    },
+    {
+      "capability": "goal-loop",
+      "evidence": [
+        "path:lib/goal-loop.js",
+        "path:lib/goal-loop-store.js",
+        "path:lib/goal-loop-work-adapter.js"
+      ]
+    },
+    {
+      "capability": "usage-attribution",
+      "evidence": [
+        "path:lib/usage-attribution.js"
+      ]
+    }
+  ]
+}

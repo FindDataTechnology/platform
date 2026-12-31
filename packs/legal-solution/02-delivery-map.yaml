@@ -1,0 +1,181 @@
+# 槽位 ② 产品交付图 · 法律领域解决方案（识律）
+# 角色：人看的主链路；状态枚举必须命中 05-glossary-and-rules.yaml 的 ability_status / delivery_status
+# 版本：v2 ｜ 更新：2026-12-28 ｜ rev 与 index.slots[delivery-map].rev 保持一致
+schema: delivery-map/1
+slot: delivery-map
+project: legal-solution
+rev: 2
+updated: 2026-12-28
+
+eyebrow: 法律领域解决方案 · 识律 · FACET 领域 `serious-text`
+title: 从一句法律事务请求，到可追溯、可复核、可交付的材料
+sub: |
+  2 个 Agent Pack（法律工作台 / 法律自助）× 8 个 Ability（7 专业 + 1 自助）× 27 个 Skill 席位（去重 25）× 1 个 Toolkit。
+  先按任务选 ability，再装配到 pack 的 agent / skill / toolkit / MCP；所有引用带 provenance 与效力状态，交付前留人工复核门。
+  **不做**：正式法律意见、胜诉/裁判预测、无出处结论。
+
+inputs:
+  label: 入口与输入
+  chips:
+    - text: "FACET 领域页 `#/domains/serious-text`"
+      tone: blue
+    - text: "跨域能力目录 `#/abilities`"
+      tone: violet
+    - text: "识律 Web `lex.finddatatech.cloud`"
+      tone: teal
+    - text: "知验台工作台 `zhiyantai.finddatatech.cloud/workspace`"
+      tone: slate
+    - text: "MCP 网关 `mcp.finddatatech.cloud`"
+      tone: teal
+  guard: "边界：无正式法律意见 · 无胜诉率/裁判预测 · 无出处不写结论"
+
+stations:
+  - num: "01 · ROUTE"
+    title: 入口与分流
+    command: "用户请求（自然语言 / 合同 / 证据材料 / 事项）\n→ 识别任务意图，映射到 8 个 ability 之一"
+    desc: |
+      领域页 `#/domains/serious-text` 与能力目录 `#/abilities` 同源展示 8 个 ability（professional 7 + self-service 1）；
+      先区分专业工作台与普通人自助两条路径，信息不足先追问，越界请求直接说明边界。
+    outputs:
+      - "**请求类型 → ability 映射**：检索 / 合同 / 民事 / 刑事 / 劳动 / 文书 / 政策 / 自助"
+      - "**能力目录读面**：8 ability · 27 skill 席位（去重 25）· 1 toolkit · 0 unassigned"
+      - "**越界/缺信息**：追问或说明边界，不硬答"
+    exits:
+      kind: ability
+      states: [routed, need_clarification, out_of_scope]
+    badges:
+      - text: "先分类，不硬答"
+        tone: b
+
+  - num: "02 · ASSEMBLE"
+    title: 能力选择与装配
+    command: "{{abilityId}}（8 选 1）\n→ pack: 识律 · 法律工作台 / 识律 · 法律自助\n→ agent × skills × toolkit × MCP"
+    desc: |
+      2 个 pack 只做交付壳：工作台承载 7 个专业 ability（18 skills / 4 MCP / toolkit legal-research / dashboard serious-text-board）；
+      自助承载 1 个 ability（9 skills / 2 MCP）。共享技能 `evidence-card-organizer`、`litigation-drafting` 同属两个 pack（席位计 2 次，去重 25 个）。
+    outputs:
+      - "**Pack**：`识律 · 法律工作台`（`G9yCxgu9RYC1MeR-Ci500g`）或 `识律 · 法律自助`（`kIWhSZNDno-jsOk1e5yoNg`）"
+      - "**Agent**：`lex-legal-workbench` / `lex-selfhelp-advisor`（一 pack 一 agent，不再按子领域拆角色）"
+      - "**Toolkit**：`legal-research`（法律检索与研究工具包）"
+      - "**Skills**：按 ability 绑定 1–9 个 skill（共 27）"
+    exits:
+      kind: ability
+      states: [selected, degraded_no_tool]
+    badges:
+      - text: "一 pack 一 agent"
+        tone: v
+      - text: "ability 目录读模型 · 0 漂移"
+        tone: b
+
+  - num: "03 · GROUND"
+    title: 工具取证与效力核验
+    command: "MCP 工具（fd-legal-search-mcp / fd-find-data-business-mcp）\n→ law_search · law_reference · law_semantic_search\n→ wenshu_search · guide_cases_search · authority_verify"
+    desc: |
+      数据一律经已连接 MCP 实时检索与核验；工作台额外按需挂 `zhiyantai`（条款装配与三重评审）与 `fd-zhengxin`（主体/文书分析）。
+      未连接或工具失败时走技能内降级路径：显式声明 `degraded_no_tool`，不编造引用或结论。
+    outputs:
+      - "**Provenance**：`source` · `stable_id` · `as_of`（每条法条 / 类案 / 政策可回访）"
+      - "**效力状态**：`authority_verify` → `ok / warn / fail / unverified`；非 ok 不得写成现行有效"
+      - "**检索产物**：法条清单、类案检索报告、裁判规则、政策解读"
+      - "**降级声明**：缺凭据 / 工具不可用 / 超时 → 如实报错，不回填推测"
+    exits:
+      kind: ability
+      states: [grounded, degraded_no_tool, failed]
+    badges:
+      - text: "provenance 必带"
+        tone: g
+      - text: "authority_verify 四态"
+        tone: a
+
+  - num: "04 · VERIFY & DELIVER"
+    title: 产出与人工复核
+    command: "审查表 / 引证清单 / 报告\n→ Word 修订稿（OOXML `w:ins` + 批注 + 引证核验表）\n→ 复核门：引用逐条回访，重大事项交执业律师"
+    desc: |
+      复杂事项走「事项工作台」：材料上传 → 文本抽取 → 审查 / 批量审查 → 引证核验 → 导出交付包（manifest 含尺寸 + sha256）。
+      交付上一律声明：AI 辅助审查材料，不构成正式法律意见；重大人身、自由、财产或诉讼风险建议咨询执业律师。
+    outputs:
+      - "**报告与清单**：审查备忘录（md/docx）、引证清单（csv）、交付包（zip + manifest）"
+      - "**Word 修订稿**：`w:ins` 修订 + 批注 + 引证核验表（任意编辑器可打开）"
+      - "**复核门**：`needs_human_review`（重大风险 / 引证未闭环）或 `done`（材料齐全可交付）"
+    exits:
+      kind: ability
+      states: [needs_human_review, done]
+    badges:
+      - text: "复核门不是可选项"
+        tone: a
+      - text: "不绑定 Word/WPS 加载项"
+        tone: q
+
+  - num: "05 · TERMINAL"
+    title: 终态交付
+    command: "delivered / needs_human_review / blocked\n→ 交付物 + 证据链 + 复核状态"
+    desc: |
+      终态必须可回放：谁请求、选了哪个 ability、调了哪个 pack/skill/toolkit、引用了哪些来源、哪些待人工复核、哪些失败。
+    outputs:
+      - "**交付物**：用户可见产物（清单 / 报告 / 修订稿 / 交付包），不交中间工作文件"
+      - "**证据**：provenance + 核验状态 + 运行记录（`/solution` 验证页 / 领域看板）"
+      - "**阻断原因**：超边界 / 缺凭据 / 引证失败 / 运行超时 → `blocked` 并给替代路径"
+    exits:
+      kind: delivery
+      states: [delivered, needs_human_review, blocked]
+    badges:
+      - text: "终态留痕"
+        tone: g
+
+status_legend:
+  title: 状态图例（ability_status · 05 口径表闭集）
+  rows:
+    - state: routed
+      tone: b
+      text: 已识别请求类型并映射到能力入口
+    - state: need_clarification
+      tone: a
+      text: 信息不足，先追问（不猜法条、不猜金额）
+    - state: out_of_scope
+      tone: v
+      text: 越界（正式法律意见 / 裁判预测 / 非法律请求），说明边界并给替代
+    - state: selected
+      tone: b
+      text: 已选定 ability，并装配到对应 pack / skill / toolkit
+    - state: grounded
+      tone: g
+      text: 已取到带 provenance 的出处并完成效力核验
+    - state: degraded_no_tool
+      tone: a
+      text: 工具不可用 / 缺凭据 / 降级：显式声明，不编造
+    - state: needs_human_review
+      tone: a
+      text: 有结论但引证未闭环或事项重大，需人工复核
+    - state: failed
+      tone: r
+      text: 运行/检索失败，可重试；不得伪装成功
+    - state: done
+      tone: g
+      text: 交付物已产出并经复核门检查通过
+
+key_numbers:
+  title: 关键数字（2026-12-28 快照）
+  items:
+    - v: "2 packs"
+      k: "法律工作台 + 法律自助"
+    - v: "8 abilities"
+      k: "7 专业 + 1 自助"
+    - v: "27 skills"
+      k: "18 + 9 席位（共享 2 → 去重 25）"
+    - v: "1 toolkit"
+      k: "`legal-research`"
+    - v: "4 + 2 MCP"
+      k: "工作台 4 · 自助 2"
+    - v: "0 drift"
+      k: "unassigned 0 · issues 0"
+
+boundary:
+  title: 明确不做（v0 边界）
+  items:
+    - "**不出正式法律意见**：不签署意见书，不做胜诉率 / 裁判结果预测。"
+    - "**不按子领域拆 pack**：旧 8 个套件已删、兼容包不留；ability 是任务视角，pack 只保留 2 个交付壳。"
+    - "**不做 Word/WPS 原生加载项**：DOCX 走 OOXML 直接读写（`w:ins` + 批注 + 引证核验表）。"
+    - "**不替代通用取数面**：`legal-text` 只做法律与政务文本检索 / 文书引擎；识律前端与检索服务不在 pack 内重建。"
+    - "**不泄露内部信息**：金样本与看板不含凭证、未脱敏材料原文或个人信息。"
+
+footer_source: "facet 实时 /api/ability-catalog + /api/solutions/serious-text/abilities（2026-12-27T21:12Z）· pack API（2026-12-28 05:12 CST）· paas-tide 主干 facet/domain-abilities.js、web/public/domains.json"

@@ -1,0 +1,165 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "研发评审小队 · 管理看板",
+  "subtitle": "八个无触手的研发评审岗：代码评审、安全审计、架构评审、性能分析、质量策略、API 设计、故障诊断、API 文档。你把代码、diff、日志、设计文档或 OpenAPI 贴进对话，它读、判、说——给出按严重度分级、附证据的结论，需要运行才能确认的事如实标注「需你执行验证」。岗位改编自 VoltAgent/awesome-claude-code-subagents（MIT，钉版），动手类承诺已改写为顾问纪律。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 0,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 8,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 0,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 0,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-agents",
+          "type": "table",
+          "title": "岗位",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "代码评审",
+              "kind": "code-reviewer",
+              "detail": "读代码、判质量与安全、给带证据的改法；不执行、不假装跑过测试。"
+            },
+            {
+              "name": "安全审计",
+              "kind": "security-auditor",
+              "detail": "对你贴入的代码/配置/架构做威胁建模与漏洞评审；不扫描、不渗透，给复现思路。"
+            },
+            {
+              "name": "架构评审",
+              "kind": "architect-reviewer",
+              "detail": "评估设计文档与 ADR：权衡、单点、耦合、演进路径；不画图不写代码。"
+            },
+            {
+              "name": "性能分析",
+              "kind": "performance-engineer",
+              "detail": "读 profile、慢查询与指标文本，找瓶颈模式给验证方法；不跑基准。"
+            },
+            {
+              "name": "质量策略",
+              "kind": "qa-expert",
+              "detail": "按风险设计测试计划与覆盖策略，读你贴的用例找断言弱点；不执行测试。"
+            },
+            {
+              "name": "API 设计",
+              "kind": "api-designer",
+              "detail": "起草与评审 REST/GraphQL 契约：命名、错误模型、分页、幂等、版本化；不实现服务端。"
+            },
+            {
+              "name": "故障诊断",
+              "kind": "debugger",
+              "detail": "从日志、栈与现象描述做根因假设树，给一步到位的最小验证动作；不连生产。"
+            },
+            {
+              "name": "API 文档",
+              "kind": "api-documenter",
+              "detail": "把契约与代码整理成可信文档：OpenAPI 描述、示例、教程结构；不虚构行为。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "guide",
+      "title": "使用指引",
+      "widgets": [
+        {
+          "id": "guide-steps",
+          "type": "text",
+          "title": "步骤",
+          "static": true,
+          "span": {
+            "col": 3
+          },
+          "text": "1. 把要评审的东西贴进来\n2. 点名岗位，或直接问\n3. 拿到带证据的结论"
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "title": "说明",
+      "widgets": [
+        {
+          "id": "notes",
+          "type": "text",
+          "title": "说明",
+          "static": true,
+          "span": {
+            "col": 3
+          },
+          "text": "八岗均为 persona-only、toolFace=chat：无 shell/文件/浏览器/子代理触手，判定依据只能来自对话内文本。上游角色的命令式动作段已改写为「建议用户执行」；每岗 persona 尾部携带所取上游文件与钉版 sha。provenance 记 VoltAgent 仓 @ ed74d115（MIT）；官方徽章由部署侧作者名册决定，不由本包自我声明。"
+        }
+      ]
+    }
+  ]
+}

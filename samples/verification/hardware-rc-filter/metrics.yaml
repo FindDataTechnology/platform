@@ -1,0 +1,12 @@
+schema: metric-contract/1
+metric: gain_db
+unit: dB
+tolerance: 0.02       # 相对目标值的 2%
+owner: ""            # 待签
+evidence: deck.cir 经 ngspice -b 执行后的 .meas gain_db 读数
+resolution: 0.02      # 读数分辨率带来的误差界（dB）
+verdict_rule:
+  pass: 读数区间完全落在目标区间内
+  fail: 读数区间与目标区间不相交
+  undetermined: 找不到 ngspice / 没有读数 / 区间跨越目标边界
+caveat: 该 bound 只反映读数分辨率，未计模型与参数不确定性；接真实设计时 bound 必须包含后者（INV-2）

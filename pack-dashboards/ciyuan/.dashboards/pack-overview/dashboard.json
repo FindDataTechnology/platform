@@ -1,0 +1,16 @@
+{
+  "title": "萬星词元 · 管理看板",
+  "entry": "web/index.html",
+  "assetsDir": "web",
+  "height": 1960,
+  "fileCount": 1,
+  "totalBytes": 37396,
+  "hash": "545bcdcf7fb37b738dd1a4e40364361b152e520da0ef8f961f71824eb940d2a7",
+  "files": [
+    {
+      "path": "web/index.html",
+      "bytes": 37396,
+      "sha256": "4749731b2ba82e5842b9ef7de7fab7b26c505a3c02aaedbe7d226100a23f26a2"
+    }
+  ]
+}

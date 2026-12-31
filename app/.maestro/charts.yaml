@@ -1,0 +1,163 @@
+# Charts flow (automate-nonweb-acceptance 2.2): the assistant answers with an
+# ```echarts fence (the chaos stub's `chart` mode) and the app must render a
+# live chart — asserted through the native ChartView states, since a Maestro
+# run cannot see inside a WebView. Pair targets a SECOND mock instance whose
+# LLM points at the chaos gateway; clearState guarantees a fresh pairing token
+# rather than inheriting the dead-LLM instance's.
+#
+# Env: CHARTS_INSTANCE (mock base, e.g. http://10.0.2.2:9412), CHARTS_CODE.
+appId: com.finddata.platform
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    label: Record walkthrough video (Maestro engine on iOS; Android records via emulator host)
+    when:
+      platform: iOS
+    commands:
+      - startRecording:
+          path: charts-walkthrough
+          label: Record the charts walkthrough
+          optional: true
+# Unpaired cold start lands on local Chat; Work opens the pairing screen.
+- extendedWaitUntil:
+    visible:
+      id: 'mode-work'
+    timeout: 180000
+- tapOn:
+    id: 'mode-work'
+- extendedWaitUntil:
+    visible:
+      text: '连接你的壹座|Connect to your Yizuo'
+    timeout: 180000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: 'server-input'
+      - inputText: ${CHARTS_INSTANCE}
+      - hideKeyboard
+- tapOn:
+    id: 'code-input'
+# iOS Maestro inputText intermittently drops digits (run 52398651281):
+# type one digit per command so the controlled TextInput settles between keys.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - inputText: ${CHARTS_CODE}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - inputText: "${CHARTS_CODE.slice(0, 1)}"
+      - inputText: "${CHARTS_CODE.slice(1, 2)}"
+      - inputText: "${CHARTS_CODE.slice(2, 3)}"
+      - inputText: "${CHARTS_CODE.slice(3, 4)}"
+      - inputText: "${CHARTS_CODE.slice(4, 5)}"
+      - inputText: "${CHARTS_CODE.slice(5, 6)}"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
+      - waitForAnimationToEnd
+- tapOn:
+    id: 'bind-button'
+- extendedWaitUntil:
+    visible:
+      text: '.*对话|.*Chat'
+    timeout: 180000
+# Four series, routed by the prompt's wording (the stub reads the last user
+# turn). Each turn: chart-ok must appear AND chart-fallback must not.
+- tapOn:
+    id: 'composer-input'
+- inputText: 'draw a bar chart'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: 'send-button'
+- extendedWaitUntil:
+    visible:
+      id: 'chart-ok'
+    timeout: 180000
+- assertNotVisible:
+    id: 'chart-fallback'
+- takeScreenshot:
+    path: charts-01-bar
+    label: Bar chart renders through the native ChartView
+
+- tapOn:
+    id: 'composer-input'
+- inputText: 'draw a line chart'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: 'send-button'
+- extendedWaitUntil:
+    visible:
+      id: 'chart-ok'
+    timeout: 180000
+- assertNotVisible:
+    id: 'chart-fallback'
+- takeScreenshot:
+    path: charts-02-line
+    label: Line chart renders through the native ChartView
+
+- tapOn:
+    id: 'composer-input'
+- inputText: 'draw a pie chart'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: 'send-button'
+- extendedWaitUntil:
+    visible:
+      id: 'chart-ok'
+    timeout: 180000
+- assertNotVisible:
+    id: 'chart-fallback'
+- takeScreenshot:
+    path: charts-03-pie
+    label: Pie chart renders through the native ChartView
+
+- tapOn:
+    id: 'composer-input'
+- inputText: 'draw a scatter chart'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: 'send-button'
+- extendedWaitUntil:
+    visible:
+      id: 'chart-ok'
+    timeout: 180000
+- assertNotVisible:
+    id: 'chart-fallback'
+- takeScreenshot:
+    path: charts-04-scatter
+    label: Scatter chart renders through the native ChartView
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopRecording

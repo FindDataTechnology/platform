@@ -1,0 +1,185 @@
+# 项目规划素材包 · 索引（唯一入口；人机同源）
+# schema v2（text-first）：path = canonical 真源（agent 读、进 Git、可 diff、可校验）；
+#                          view / viewHtml / viewHash = 由源渲染的视图（给人看，可弃可重建，禁止当源改）。
+# 槽位固定 8 个；领域差异在 domainPack 的载体要求里。
+schema: project-material-pack/2
+domain: software-development
+domainPack: ../../domains/software-development.yaml
+project:
+  id: tide-agent-rbac
+  name: Tide Agent RBAC（统一权限内核）
+  repo: /Users/chengsishi/finddata/paas-tide-pump-wt
+  productBlueprint: product-blueprints/agent-rbac.yaml
+  featureDoc: docs/rbac-rule-layer.md
+version: 1
+updated: 2026-12-28
+status: draft
+owner: main-agent
+reviewer: null
+reviewNote: "首版（覆盖扩展 · pack 02）：基于蓝图 v40 与真实代码/单测/金样本落齐 8 槽位；补齐通用评审页生成器输出。"
+
+# 槽位字段说明：
+#   question   该槽位回答什么问题（人看）
+#   summary    一句话摘要（agent 先读这一句决定要不要读全文）
+#   readIf     什么情况下需要读这个槽位（agent 路由用）
+#   path       canonical 真源路径（文本/结构化）
+#   carrier    真源载体类型：markdown | yaml | likec4 | directory | html（仅 pack-review）
+#   view/viewHtml/viewHash  渲染视图（派生；viewHash = 源文件 sha256 前 12 位）
+#   rev        内容/载体版本（整数）；reviewedRev 是人审批过的那一版；改源后 rev+1、status 回 draft
+#   changeNote 本 rev 改了什么（一句话）
+slots:
+  - id: canvas
+    question: 为什么做、给谁、什么算成功、不做什么、关键假设
+    summary: 一句话定位、Why/Who（5 类角色）、O1–O5 可观测判据、7 条 out_of_scope、关键数字（5 主体/5 动作/12 条件运算符/39 故事/核心单测 30-30）
+    readIf: 需要理解 RBAC 项目目标、边界与关键假设时
+    path: 01-project-canvas.md
+    carrier: markdown
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: product-blueprints/agent-rbac.yaml v40; docs/rbac-rule-layer.md v1.3; lib/rbac-decision.js; lib/rbac-conditions.js; docs/tide/special-flow-agent-rbac-2026-12-24.md
+    changeNote: 首版（rev 1）：基于蓝图 v40 与规则层 v1.3 落项目一页纸
+
+  - id: delivery-map
+    question: 用户最终拿到什么、链路怎么走、每站产出与状态出口
+    summary: 5 站链路 建模→保存校验→统一裁决→执行面强制/投影→审计撤销；packet_status 4 结果 + sprint_status 6 生命周期；关键数字与边界
+    readIf: 需要知道授权策略从建模到审计的交付链路、每站产出或状态如何流转时
+    path: 02-delivery-map.yaml
+    carrier: yaml
+    view: 02-delivery-map.png
+    viewHtml: 02-delivery-map.html
+    viewHash: 3b93f88411c9
+    renderer: render-views.mjs
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: product-blueprints/agent-rbac.yaml v40; docs/rbac-rule-layer.md v1.3; lib/rbac-decision.js; lib/rbac-business-api.js; lib/rbac-directory.js
+    changeNote: 首版（rev 1）：定义 5 站交付链路与 4 个裁决出口，与 05 状态分组交叉引用
+
+  - id: scenario-journey
+    question: 谁在什么触发下走哪几步、失败怎么收场
+    summary: 角色速记 + S1 合规调用 6 步 / S2 岗位收窄越权 / S3 撤销即时生效 / S4 shadow 收编 / S5 条件 fail-closed / S6 权限面未生效与依赖不可达失败场景
+    readIf: 需要走查一次授权裁决的真实流程、异常分支与失败语义时
+    path: 03-scenario-journey.md
+    carrier: markdown
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: product-blueprints/agent-rbac.yaml v40; docs/rbac-rule-layer.md v1.3; lib/rbac-decision.js; lib/rbac-directory.js; lib/rbac-mcp-adapter.js
+    changeNote: 首版（rev 1）：6 类场景覆盖 allow / deny / 收窄 / 撤销 / shadow / 条件与执行面失败
+
+  - id: capability-map
+    question: 靠哪些层/组件/依赖支撑、对应蓝图九段
+    summary: LikeC4 C4 模型：4 层 20 个系统节点 + 1 个外部主体（LikeC4 统计 21 节点 / 33 关系：L1 入口→L2 规则内核→L3 五类执行面→L4 数据与状态）+ decision-trace 动态时序图；蓝图九段映射在 system metadata
+    readIf: 需要知道 RBAC 实现落在哪些文件/层、依赖什么、谁调用谁、和蓝图九段怎么对应时（直接读 architecture/04-capability-map.c4）
+    path: architecture/04-capability-map.c4
+    carrier: likec4
+    mainView: capability
+    extraView: decision-trace
+    view: 04-capability-map.png
+    extraViews: 04-decision-trace.png
+    textViews: 04-capability-map.mmd
+    extraTextViews: 04-decision-trace.mmd
+    viewHash: 741fd5dac1d7
+    renderer: likec4@1.62.0
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: architecture/04-capability-map.c4 (LikeC4 1.62.0); lib/rbac-decision.js; lib/rbac-conditions.js; lib/rbac-roles.js; lib/rbac-toolface.js; lib/rbac-projection.js; lib/rbac-business-api.js; lib/rbac-mcp-adapter.js; lib/rbac-directory.js; lib/rbac-identity.js; facet/rbac-routes.js
+    changeNote: 首版（rev 1）：LikeC4 四层能力图 + decision-trace 动态时序图，蓝图九段映射 9/9
+
+  - id: glossary-rules
+    question: 术语/状态/规则/数据源的唯一口径是什么
+    summary: 12 术语、4 个裁决状态（packet_status）、6 个生命周期状态（sprint_status）、12 条硬规则 R-01–R-12（带 source 文件:行）、6 个数据源、6 个命令
+    readIf: 写代码或验收前需要确认动作/资源/条件/岗位收窄/默认档/影子档/错误码口径时（其他槽位引用这里的 id）
+    path: 05-glossary-and-rules.yaml
+    carrier: yaml
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: lib/rbac-decision.js; lib/rbac-conditions.js; lib/rbac-roles.js; lib/team-rbac.js; lib/rbac-toolface.js; lib/rbac-projection.js; lib/rbac-directory.js; lib/rbac-mcp-adapter.js; lib/rbac-business-api.js; lib/rbac-crud-gen.js; lib/rbac-identity.js; facet/rbac-routes.js
+    changeNote: 首版（rev 1）：口径表 + 12 条硬规则，来源落到文件:行
+
+  - id: golden-samples
+    question: 做对了长什么样、哪样肯定不对
+    summary: decision-samples.json（9 个真实裁决案例 + 3 个策略校验，真实执行生成）+ counter-examples.md（8 反例）+ test-evidence.md（核心 30/30、全量 122/124、蓝图 strict）+ 可复跑生成器
+    readIf: 需要对照真实裁决记录校准「做对了」、核查反例或复跑金样本时
+    path: 06-golden-samples
+    carrier: directory
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: /Users/chengsishi/finddata/paas-tide-pump-wt @ d17453b428 (lib/rbac-decision.js); 本机实跑 2026-12-28
+    changeNote: 首版（rev 1）：真实执行金样本 + 8 反例 + 如实测试取证（含 2 项 host-wire 快照失败）
+
+  - id: acceptance-rubric
+    question: 凭什么算好、怎么验
+    summary: 7 条机器门 G1–G7（含 last_observed 与发布阻断标记）+ 7 项人工判据 H1–H7 + 5 件交付物 DoD + 五维评分档位 + 综合通过判据 + 7 条红线
+    readIf: 开工或验收前需要知道可复跑命令、期望输出与人工判据时
+    path: 07-acceptance-rubric.yaml
+    carrier: yaml
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: 06-golden-samples/test-evidence.md; product-blueprints/agent-rbac.yaml v40; docs/rbac-rule-layer.md v1.3
+    changeNote: 首版（rev 1）：机器门 + 人工判据 + 交付物 DoD + 综合通过判据，区分核心 30/30 与全量 122/124
+
+  - id: roadmap-risks
+    question: 接下来做什么、有哪些风险与待拍板
+    summary: 6 个已发生里程碑（带证据）、6 个下一步候选（P0/P1/P2）、9 条风险台账 R-01–R-09、4 个待拍板问题
+    readIf: 需要知道下一步优先级、已知风险与待决策问题时
+    path: 08-roadmap-and-risks.md
+    carrier: markdown
+    required: false
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: docs/tide/special-flow-agent-rbac-2026-12-24.md; docs/rbac-service-onboarding.md; product-blueprints/agent-rbac.yaml v40; 本机 2026-12-28 测试输出
+    changeNote: 首版（rev 1）：里程碑 + 下一步 + 风险台账 + 待拍板
+
+  - id: pack-review
+    question: 人从哪一页看全整套素材
+    summary: 单页评审入口（人读）：8 槽位 + 可放大缩放的渲染视图（②交付图 + ④LikeC4 主视图/时序图）+ 口径/金样本/标尺/路线图 + 版本与校验命令
+    readIf: 人评审时；agent 不需要读本页（agent 读 index + 各槽位真源）
+    path: 00-pack-review.html
+    carrier: html
+    required: true
+    status: draft
+    rev: 1
+    reviewedRev: null
+    updated: 2026-12-28
+    owner: main-agent
+    source: 本素材包全部槽位（human view；内容以各 canonical 为准）
+    changeNote: 首版（rev 1）：由 build-review.mjs 从 index + 各槽位真源生成
+
+# 版本变更登记：任一槽位 rev>1 必须在这里登记（校验器强制）
+revHistory: []
+
+# 包级版本记录
+history:
+  - version: 1
+    date: 2026-12-28
+    note: 首版（覆盖扩展 · 02）：软件研发领域 · Tide Agent RBAC（统一权限内核）；8 槽位 + LikeC4 视图 + 真实金样本 + 评审页

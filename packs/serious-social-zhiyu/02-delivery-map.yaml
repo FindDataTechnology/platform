@@ -1,0 +1,140 @@
+# 02 · 产品交付图（canonical 真源；PNG/HTML 由 render-views.mjs 渲染）
+# 槽位：② 产品交付图 ｜ rev: 1 ｜ 更新：2026-12-28
+# 口径：stage_status / outcome_status 定义见 05-glossary-and-rules.yaml
+
+schema: "delivery-map/1"
+slot: "delivery-map"
+project: "serious-social-zhiyu"
+rev: 1
+updated: "2026-12-28"
+eyebrow: "领域解决方案 · 识律 Lex / lex"
+title: "严肃社交（智语） · 产品交付图"
+sub: "严肃场合里，人和自己的智能体分身坐在同一张桌子边说话：语音会议、IM 群、网站 接待都是同一场对话的不同入口；分身带着你的授权与上下文在场，谁说的、对谁说的、 有没重复，全程可判。\n主链路：入口 → 能力装配 → 执行取证 → 交付 → 边界异常；状态枚举全部命中 05 口径表。"
+inputs:
+  label: "输入"
+  chips:
+    - text: "输入：在我的智语空间里，让我的分身一起参加这个讨论，并把这场的 IM 群也接进来。"
+      tone: "blue"
+    - text: "入口：智语（web）"
+      tone: "teal"
+    - text: "能力面：目录未登记 packs/skills/MCP（能力面以蓝图与入口为准）"
+      tone: "slate"
+    - text: "证据：1 条目录证据 · stale 0 条"
+      tone: "green"
+  guard: "边界：智能体分身的话由模型生成，不是本人事实陈述；重要决定需本人确认"
+footer_source: "FACET domains.json#serious-social（2026-12-26T21:35:20+00:00） · sources/product-blueprints/serious-social.yaml v9 · 本包 01/05/06"
+stations:
+  - id: "entry"
+    num: "01"
+    title: "入口与请求"
+    command: "https://zhiyu.finddatatech.cloud/  ·  web"
+    desc: "在我的智语空间里，让我的分身一起参加这个讨论，并把这场的 IM 群也接进来。"
+    outputs:
+      - "请求：在我的智语空间里，让我的分身一起参加这个讨论，并把这场的 IM 群也接进来。"
+      - "入口：智语（web） · access=public · state=surface-only"
+    exits:
+      kind: "stage"
+      states:
+        - "intake_grounded"
+    badges:
+      - text: "有 demo prompt"
+        tone: "g"
+  - id: "assemble"
+    num: "02"
+    title: "能力装配"
+    command: "目录未登记 packs/skills/MCP（能力面以蓝图与入口为准）"
+    desc: "把会议、IM 群或网站嵌入接进同一场对话"
+    outputs:
+      - "faces：web"
+      - "以产品蓝图 roles 与领域入口装配"
+    exits:
+      kind: "stage"
+      states:
+        - "capability_assembled"
+  - id: "execute"
+    num: "03"
+    title: "执行与取证"
+    command: "sentiment"
+    desc: "按在场与授权读面查看谁说了什么，授权止于本场"
+    outputs:
+      - "执行口径：按在场与授权读面查看谁说了什么，授权止于本场"
+      - "证据步骤：把会议、IM 群或网站嵌入接进同一场对话"
+      - "证据读数：目录未附逐条读数，需以实际入口回执为准"
+    exits:
+      kind: "stage"
+      states:
+        - "execution_grounded"
+    badges: []
+  - id: "deliver"
+    num: "04"
+    title: "交付结果"
+    command: "人和自己的智能体分身同处一个语音/会议空间，双方发言可分、可回溯"
+    desc: "唯一把「人与自己的智能体分身同场」做成产品形态的空间：语音会议、四平台 IM 桥、网站嵌入访客席位都是同一场对话的入口。"
+    outputs:
+      - "目录 O1：人和自己的智能体分身同处一个语音/会议空间，双方发言可分、可回溯"
+      - "目录 O2：同一场对话可延伸到四平台 IM 群，消息去重不串台"
+      - "蓝图 oc-zhiyu-coattend：人和自己的智能体分身能同处一个语音/会议空间，双方发言可分、可回溯"
+      - "蓝图 oc-zhiyu-im-bridge：同一场对话可延伸到四平台 IM 群（WeCom/Feishu/Telegram/微信公众号），消息去重…"
+    exits:
+      kind: "stage"
+      states:
+        - "artifact_ready"
+  - id: "boundary"
+    num: "05"
+    title: "边界与异常出口"
+    command: "边界：智能体分身的话由模型生成，不是本人事实陈述；重要决定需本人确认"
+    desc: "越界、缺凭据、证据 stale 或源不可达时必须如实标注；不补造、不外推、不把规划口径写成线上实测。"
+    outputs:
+      - "边界：能力边界以实际返回与凭据为准"
+      - "边界：在线情感打分服务与评分页面（sentiment-analysis 域）"
+    exits:
+      kind: "outcome"
+      states:
+        - "delivered"
+    outcomes:
+      - label: "已交付（按目录/蓝图口径，带来源与边界）"
+        state: "delivered"
+      - label: "降级（证据 stale / 入口受限，显式标注）"
+        state: "degraded"
+        note: "（目录 stale 0 条）"
+      - label: "阻断（缺凭据 / 通道未开 / 上游失败）"
+        state: "blocked"
+      - label: "越界（超出领域边界或受众不适用）"
+        state: "out_of_scope"
+status_legend:
+  title: "状态图例（outcome_status · 汇总层）"
+  rows:
+    - state: "delivered"
+      tone: "g"
+      text: "结果按目录/蓝图口径交付，带来源与边界"
+    - state: "degraded"
+      tone: "a"
+      text: "入口/证据受限或 stale，必须显式标注"
+    - state: "blocked"
+      tone: "r"
+      text: "缺凭据、通道未开或上游失败，停止外推"
+    - state: "out_of_scope"
+      tone: "v"
+      text: "超过领域边界或受众不适用，转人工/退回"
+key_numbers:
+  title: "关键数字（来自目录与蓝图）"
+  items:
+    - v: "v9"
+      k: "产品蓝图版本"
+    - v: "1"
+      k: "目录 faces"
+    - v: "0"
+      k: "MCP / 工具数"
+    - v: "1 / 0"
+      k: "solves 证据 / stale"
+    - v: "7"
+      k: "用户故事"
+    - v: "7"
+      k: "outcomes（蓝图+目录）"
+boundary:
+  title: "明确不做"
+  items:
+    - "智能体分身的话由模型生成，不是本人事实陈述；重要决定需本人确认"
+    - "能力边界以实际返回与凭据为准"
+    - "在线情感打分服务与评分页面（sentiment-analysis 域）"
+    - "永忆的记忆持久化与检索（yongyi-memory 域）"

@@ -1,0 +1,329 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "facet-solution",
+  "title": "FACET 编排与长期协作能力解决方案",
+  "version": "1.1.2",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "facet",
+  "pack": "facet-market",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "FACET 是 Multi-Harness × Multi-Agent 编排与长期协作平台：按目标装配最小充分能力集，把任意 ACP harness 与 agent 团队接入同一套权限、验证、叙事与上下文机制；市场只是供给入口面。",
+    "capabilities": [
+      {
+        "id": "harness-acp-control",
+        "summary": "Multi-Harness ACP 接入与上下文控制：真实握手拿到模型/思考力度/模式，同一会话可切模型不丢上下文，上下文用量可读可控",
+        "status": "declared",
+        "roles": [
+          "task-owner",
+          "harness"
+        ],
+        "skills": [
+          "facet-chat",
+          "facet-harness"
+        ]
+      },
+      {
+        "id": "goal-capability-assembly",
+        "summary": "按目标+岗位+权限+预算装配最小充分能力集，输出确定可复现、带摘要的 capability-set/1 快照并说明选中/延后/排除原因",
+        "status": "declared",
+        "roles": [
+          "task-owner",
+          "agent-team-role",
+          "harness",
+          "pack-author",
+          "market-visitor"
+        ]
+      },
+      {
+        "id": "cross-harness-execution",
+        "summary": "跨 harness/agent 持续执行与自迭代：Facet work 任务卡/租约/多节点 + Goal Loop 目标契约/缺口扫描/独立验证/CI 裁决/暂停决策包",
+        "status": "declared",
+        "roles": [
+          "task-owner",
+          "agent-team-role",
+          "harness"
+        ],
+        "skills": [
+          "facet-core"
+        ]
+      },
+      {
+        "id": "agent-rbac-verdict",
+        "summary": "Agent RBAC 统一裁决可审计：主体×动作×资源一处裁决，deny 优先、未知 action fail-closed、策略不缓存、撤销即时生效",
+        "status": "declared",
+        "roles": [
+          "enterprise-admin"
+        ]
+      },
+      {
+        "id": "work-narrative-context",
+        "summary": "长期协作有统一工作叙事与同源 context pack：权威事实自动投影为可追溯叙事，并生成可预算裁剪的机器上下文包",
+        "status": "declared",
+        "roles": [
+          "task-owner",
+          "agent-team-role",
+          "enterprise-admin",
+          "harness"
+        ],
+        "skills": [
+          "facet-core"
+        ]
+      },
+      {
+        "id": "steward-team-builder",
+        "summary": "主理人团队与建队机制：管家/秘书/智囊团队，Builder 建队带知验台本体与验证方案，岗位可按需选择记忆/通知/知库/RBAC 权限",
+        "status": "declared",
+        "roles": [
+          "task-owner",
+          "agent-team-role"
+        ],
+        "skills": [
+          "steward-team-builder"
+        ]
+      },
+      {
+        "id": "market-supply",
+        "summary": "供给面：pack 免登浏览、按物种与分类筛选、订阅安装进壹座或命令行 harness；listing 规则 public ∧ 非 unlisted ∧ curated",
+        "status": "declared",
+        "roles": [
+          "task-owner",
+          "enterprise-admin",
+          "pack-author",
+          "market-visitor"
+        ],
+        "skills": [
+          "facet-install"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "task-owner",
+        "required": [
+          "facet-market:harness-acp-control",
+          "facet-market:goal-capability-assembly",
+          "facet-market:work-narrative-context",
+          "facet-market:steward-team-builder"
+        ],
+        "optional": [
+          "facet-market:cross-harness-execution",
+          "facet-market:market-supply"
+        ],
+        "budget": {
+          "maxTokens": 8000,
+          "maxOptional": 2
+        }
+      },
+      {
+        "role": "agent-team-role",
+        "required": [
+          "facet-market:goal-capability-assembly",
+          "facet-market:cross-harness-execution",
+          "facet-market:work-narrative-context"
+        ],
+        "optional": [
+          "facet-market:steward-team-builder"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "facet.work.execute"
+        ]
+      },
+      {
+        "role": "enterprise-admin",
+        "required": [
+          "facet-market:agent-rbac-verdict",
+          "facet-market:work-narrative-context"
+        ],
+        "optional": [
+          "facet-market:market-supply"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "rbac.policy.write",
+          "audit.read"
+        ]
+      },
+      {
+        "role": "harness",
+        "required": [
+          "facet-market:harness-acp-control",
+          "facet-market:cross-harness-execution",
+          "facet-market:work-narrative-context"
+        ],
+        "optional": [
+          "facet-market:goal-capability-assembly"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "facet.work.claim"
+        ]
+      },
+      {
+        "role": "pack-author",
+        "required": [
+          "facet-market:market-supply"
+        ],
+        "optional": [
+          "facet-market:goal-capability-assembly"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "market.publish"
+        ]
+      },
+      {
+        "role": "market-visitor",
+        "required": [
+          "facet-market:market-supply"
+        ],
+        "optional": [
+          "facet-market:goal-capability-assembly"
+        ],
+        "budget": {
+          "maxTokens": 3000,
+          "maxOptional": 1
+        }
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "FACET 定位为 AI-native、Multi-Harness × Multi-Agent 的编排与长期协作平台；facet-market 只是供给/发现/安装入口面，不是领域核心",
+        "source": "packs/facet-market/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "核心蓝图版本：facet-core v39、facet-capability-assembly v10、long-term-collaboration v23、goal-driven-self-iteration v2、harness-context-control v3、agent-rbac v40、agent-communication v2、work-narrative v1、facet-market v4",
+        "source": "packs/facet-market/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "文档口径的线上证据：共享 PG 5432 facet_work / schema fleet，三台 WinServer 节点 facet 0.5.6；市场面 167 个公开 pack 匿名可浏览（2026-12-26 实测）",
+        "source": "packs/facet-market/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/facet-market 与 python3 packs/facet-market/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/facet-market/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "多 harness 现实差距：本包未实测任何 harness，需用至少 2 家真实 harness 复跑真实握手/切换并落 test-evidence（R-03）",
+      "能力装配全链路归因（declare → settle → attribute → revisions）尚未端到端跑通（M2）",
+      "domains.json#facet 旧条目只描述市场，与领域调研档案定位冲突，需源仓库刷新（R-07）",
+      "边界：不新建第二套 IM/权限/记忆/调度，不替代权威执行系统，不做自动部署或不可逆操作，市场本期不做付费结算"
+    ],
+    "next_steps": [
+      "用 ≥2 家真实 harness 跑通 ACP 握手、切模型与上下文控制并落 test-evidence",
+      "跑通能力装配 declare → settle → attribute → revisions 全链路归因",
+      "刷新源仓库 domains.json#facet 与 12+ 份蓝图版本，复跑目录快照校验"
+    ],
+    "decisions": [
+      {
+        "decision": "FACET 定位为 Multi-Harness × Multi-Agent 编排与长期协作平台，市场只是供给入口面",
+        "consequence": "不再把市场浏览/筛选/订阅当作 FACET 的核心叙述"
+      },
+      {
+        "decision": "权限走 agent RBAC、agent 间交流走 agent_messages 单一账本、叙事只读投影权威账本",
+        "consequence": "不新建第二套 IM/权限/记忆/调度，不反向修改权威执行系统"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/facet-market/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/facet-market/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/facet-market/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/facet-market/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/facet-market/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/facet-market/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/facet-market/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/facet-market/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/facet-market/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/facet-market/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/facet-market/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/facet-market 真源生成领域能力解决方案：7 个能力原子 + 6 个岗位档案 + 4 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    },
+    {
+      "version": "1.1.1",
+      "change": "内容更新：能力 7 项、岗位 6 项、证据 4 条、缺口 4 条（真实技能绑定或事实口径更新，重新校验后发布）"
+    },
+    {
+      "version": "1.1.2",
+      "change": "内容更新：能力 7 项、岗位 6 项、证据 4 条、缺口 4 条（真实技能绑定或事实口径更新，重新校验后发布）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
+    }
+  ]
+}

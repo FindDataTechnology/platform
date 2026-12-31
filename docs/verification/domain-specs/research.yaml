@@ -1,0 +1,11 @@
+# 领域四问 · 科研（形式化命题与统计可复算）
+name: research-formal-and-stat-repro
+verifier_source: local          # 本地可跑：Lean 4 kernel + lake build；统计脚本复算
+coverage: 可形式化的命题与可复算统计结论；不覆盖实验设计与数据采集合理性
+coverage_note: 形式化侧以独立 kernel 复核，统计侧以固定种子与容差复算
+cost_per_run: { value: 10, unit: min }
+target:
+  measurable: true
+  metric: 未通过检查条数
+  unit: count
+  tolerance: 0

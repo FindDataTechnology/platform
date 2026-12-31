@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: validateManifest accepts valid bindings and fails closed on bad manifest
+ok 1 - validateManifest accepts valid bindings and fails closed on bad manifest
+  ---
+  duration_ms: 10.50675
+  type: 'test'
+  ...
+# Subtest: normalizers parse Playwright attachments and TAP results
+ok 2 - normalizers parse Playwright attachments and TAP results
+  ---
+  duration_ms: 1.901542
+  type: 'test'
+  ...
+# Subtest: normalizer maps Playwright root-relative spec paths from a foreign CI workspace
+ok 3 - normalizer maps Playwright root-relative spec paths from a foreign CI workspace
+  ---
+  duration_ms: 0.183541
+  type: 'test'
+  ...
+# Subtest: sync dedupes a shared node TAP log into one artifact per binding
+ok 4 - sync dedupes a shared node TAP log into one artifact per binding
+  ---
+  duration_ms: 10.037375
+  type: 'test'
+  ...
+# Subtest: rewriteReportPaths makes Playwright attachment paths portable
+ok 5 - rewriteReportPaths makes Playwright attachment paths portable
+  ---
+  duration_ms: 1.180542
+  type: 'test'
+  ...
+# Subtest: sync writes verifiable iteration + bundle + receipt + sidecar criteriaHash
+ok 6 - sync writes verifiable iteration + bundle + receipt + sidecar criteriaHash
+  ---
+  duration_ms: 14.606958
+  type: 'test'
+  ...
+# Subtest: failed or missing bindings fail the iteration and remove stale sidecar evidence
+ok 7 - failed or missing bindings fail the iteration and remove stale sidecar evidence
+  ---
+  duration_ms: 24.23075
+  type: 'test'
+  ...
+# Subtest: visual binding without video is fail, not pass
+ok 8 - visual binding without video is fail, not pass
+  ---
+  duration_ms: 6.231375
+  type: 'test'
+  ...
+# Subtest: runNodeVerification executes mapped node tests and sync consumes its output
+ok 9 - runNodeVerification executes mapped node tests and sync consumes its output
+  ---
+  duration_ms: 188.021666
+  type: 'test'
+  ...
+# Subtest: ingestVerificationRun downloads CI artifact layout and re-syncs into workspace
+ok 10 - ingestVerificationRun downloads CI artifact layout and re-syncs into workspace
+  ---
+  duration_ms: 16.830125
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 381.667625

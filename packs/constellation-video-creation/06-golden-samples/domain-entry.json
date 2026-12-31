@@ -1,0 +1,305 @@
+{
+  "id": "video-creation",
+  "visibility": "public",
+  "label": "视频创作",
+  "label_en": "Video creation",
+  "tagline": "剧创把剧本转成分镜与生成提示词，真出图并经 VAAS 图生视频出片",
+  "tagline_en": "Juchuang turns a script into shots and generation prompts, generates real images, and produces video via VAAS image-to-video",
+  "line": "constellation",
+  "lineLabel": "萬星 Constellation",
+  "lineLabel_en": "Constellation",
+  "entry": {
+    "kind": "web",
+    "name": "剧创",
+    "name_en": "Juchuang",
+    "url": "https://juchuang.finddatatech.cloud/"
+  },
+  "access": "login",
+  "intro": "做一条图生视频要串多个服务、处理鉴权和轮询。你会拿到：剧本→分镜→生成提示词的结构化路径，真实渲染出片，以及可核的产物与提示词。",
+  "intro_en": "Image-to-video means stitching services, auth and polling. You get a structured script-to-shot-to-prompt path, a real rendered video, and verifiable outputs and prompts.",
+  "state": "surface-only",
+  "externalLinkAllowed": false,
+  "dossier": {
+    "problem": "做一条图生视频要串多个生成服务、处理鉴权与轮询；能力散在 API 里，没有一条能跑通的创作路径。",
+    "problem_en": "Producing an image-to-video clip means stitching several generation services, auth and polling; capabilities are scattered across APIs with no working creative path.",
+    "outcomes": [
+      {
+        "zh": "剧创经 MCP 调 24 个生成工具（图/视频/渲染）",
+        "en": "Juchuang drives 24 MCP generation tools (image / video / render)"
+      },
+      {
+        "zh": "生成任务可提交、轮询与取回产物",
+        "en": "Generation jobs can be submitted, polled and their outputs retrieved"
+      },
+      {
+        "zh": "能力探测只读不触发计费，可先验车道",
+        "en": "Capability probes are read-only and do not trigger billing, so lanes can be checked first"
+      }
+    ],
+    "quickstart": "把这个剧本拆成分镜与生成提示词，再把分镜渲染成一段短视频并取回产物。",
+    "quickstart_en": "Turn this script into shots and generation prompts, then render the shots into a short video and return the output.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "内容创作者",
+          "en": "Content creators"
+        },
+        {
+          "zh": "需要该领域结果而非通用聊天的人",
+          "en": "People who need this domain's result, not generic chat"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "只需要通用聊天的人",
+          "en": "People who only need generic chat"
+        },
+        {
+          "zh": "要求平台替代专业判断的人",
+          "en": "People expecting the platform to replace professional judgment"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "提出一句该领域的请求",
+        "en": "Ask one domain request"
+      },
+      {
+        "zh": "agent 调用该领域登记的工具",
+        "en": "The agent calls the domain's registered tools"
+      },
+      {
+        "zh": "返回带出处/来源的结果",
+        "en": "A result returns with provenance"
+      }
+    ],
+    "included": {
+      "packs": [
+        "萬星 · 本地内容发布套件"
+      ],
+      "skills": [],
+      "mcp": [
+        "vaas-wanxing"
+      ],
+      "tools": 24
+    },
+    "boundaries": [
+      {
+        "zh": "生成需要登录与额度；不是所有车道都常开",
+        "en": "Generation needs sign-in and quota; not every lane is always up"
+      },
+      {
+        "zh": "能力边界以实际返回与凭据为准",
+        "en": "The actual return and credentials define the boundary"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "怎么试？",
+        "q_en": "How to try?",
+        "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+        "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+      },
+      {
+        "q_zh": "需要凭据吗？",
+        "q_en": "Are credentials needed?",
+        "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+        "a_en": "Depends on the channel; the entry is hidden without credentials"
+      }
+    ],
+    "distinct": "唯一把剧本→分镜→提示词→真实出图→图生视频全链路打通、且每步产物带 asset_id 与 file_path 可核的视频创作面。",
+    "distinct_en": "The only video creation face that runs script→storyboard→prompts→real images→image-to-video end-to-end, with every step's output carrying verifiable asset_id and file_path.",
+    "solves": [
+      {
+        "step": {
+          "zh": "做图生视频要串多服务、处理鉴权轮询，能力散在 API 里无跑通路径",
+          "en": "Image-to-video requires stitching services, auth and polling; capabilities scattered across APIs with no working path"
+        },
+        "evidence": {
+          "zh": "fd-juchuang-api 编排：POST /api/v1/pipeline/generate 真实出图（asset fda63304…/a6eabf44… 1024×1024 PNG），POST /api/v1/pipeline/video route=i2v 真实产出 4.04s 960×960 mp4（asset c4c3c226… file_path /domain-demo/video-creation/clip-i2v.mp4），2026-12-01 实测",
+          "en": "fd-juchuang-api orchestrates: POST /api/v1/pipeline/generate real images (asset fda63304…/a6eabf44… 1024×1024 PNG), POST /api/v1/pipeline/video route=i2v real output 4.04s 960×960 mp4 (asset c4c3c226… file_path /domain-demo/video-creation/clip-i2v.mp4), live 2026-12-01"
+        }
+      },
+      {
+        "step": {
+          "zh": "生成产物无法核验，只能看界面截图",
+          "en": "Generated outputs not verifiable; only UI screenshots available"
+        },
+        "evidence": {
+          "zh": "每步产物带 asset_id 与 file_path，视频成片可直接播放下载（domain-catalog.json demo.media.asset_id=c4c3c226-62c0-4232-8b8b-eb48716fcb6e、duration_sec=4.04 可核）",
+          "en": "Each step's output carries asset_id and file_path; video playable and downloadable (domain-catalog.json demo.media.asset_id=c4c3c226-62c0-4232-8b8b-eb48716fcb6e, duration_sec=4.04 verifiable)"
+        }
+      },
+      {
+        "step": {
+          "zh": "能力探测会触发计费，不敢先验车道",
+          "en": "Capability probes trigger billing, afraid to verify lanes first"
+        },
+        "evidence": {
+          "zh": "fd-juchuang-api /api/v1/pipeline/generate/capabilities 只读探测 generate.available=true，不触发生成计费（api_slice_probe.py 2026-11-30 pod 内实测）",
+          "en": "fd-juchuang-api /api/v1/pipeline/generate/capabilities read-only probe returns generate.available=true, no generation billing triggered (api_slice_probe.py pod live 2026-11-30)"
+        }
+      }
+    ],
+    "uses": [
+      "video-gen",
+      "wanxing"
+    ]
+  },
+  "demo": {
+    "kind": "web",
+    "prompt": "把这个剧本拆成分镜和生成提示词，并渲染一段短视频取回产物",
+    "screens": [
+      {
+        "src": "/domain-demo/video-creation/shot0.png",
+        "alt": "第 0 镜 · 真实生成图",
+        "alt_en": "Shot 0 · real generated image",
+        "captured_at": "2026-12-01"
+      },
+      {
+        "src": "/domain-demo/video-creation/page.webp",
+        "alt": "剧创工作台界面示意（illustrative）",
+        "alt_en": "Juchuang workbench (illustrative)",
+        "captured_at": "2026-11-30"
+      }
+    ],
+    "entry": {
+      "kind": "product",
+      "label": "打开剧创工作台",
+      "url": "https://juchuang.finddatatech.cloud/workbench"
+    },
+    "agent": {
+      "name": "剧创",
+      "name_en": "Juchuang",
+      "blurb": "把剧本拆成分镜与提示词，再生成图与视频。",
+      "blurb_en": "Turns a script into shots and prompts, then generates images and video."
+    },
+    "prompt_en": "Turn this script into shots and generation prompts, then render a short video and return the output.",
+    "channels": [
+      "product"
+    ],
+    "expected": {
+      "zh": "分镜 2 镜；对每镜调 POST /api/v1/pipeline/generate 真实出图（asset fda63304…、a6eabf44…，1024×1024 PNG）。再调 POST /api/v1/pipeline/video（route=i2v，首帧=第 0 镜图）真实产出图生视频成片：asset c4c3c226…，960×960 h264+aac，4.04s（file_path /domain-demo/video-creation/clip-i2v.mp4）。",
+      "en": "2 shots; POST /api/v1/pipeline/generate produced real images (asset fda63304…, a6eabf44…, 1024×1024 PNG). Then POST /api/v1/pipeline/video (route=i2v, first frame = shot-0 image) produced a real image-to-video: asset c4c3c226…, 960×960 h264+aac, 4.04s (file_path /domain-demo/video-creation/clip-i2v.mp4).",
+      "source": "fd-juchuang · POST /api/v1/pipeline/generate + POST /api/v1/pipeline/video (route=i2v)",
+      "as_of": "2026-12-01"
+    },
+    "steps": [
+      {
+        "zh": "打开剧创工作台，新建项目与场次，录入台词（首次约 1–3 分钟）。",
+        "en": "Open the workbench, create a project and scene, add lines (about 1–3 minutes on first use)."
+      },
+      {
+        "zh": "生成分镜，再产出每镜生成提示词；点「生成」出真实图（每镜一张，带 asset_id）。",
+        "en": "Generate the storyboard, derive per-shot prompts, then click generate to produce real images (one per shot, with asset_id)."
+      },
+      {
+        "zh": "选「图生视频」逐镜配置成片，确认后在下方看到可播放的真实视频；对照「你应该看到」的 asset 与时长。",
+        "en": "Pick image-to-video, confirm, then watch the real playable clip appear below; match the asset and duration against “What you should see”."
+      }
+    ],
+    "cold_start": {
+      "typical_sec": 120,
+      "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+      "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
+    },
+    "sample": {
+      "title": "第 0 镜 · 生成提示词与真实产物",
+      "title_en": "Shot 0 · prompt and real output",
+      "source": "fd-juchuang · POST /api/v1/pipeline/generate + /video (route=i2v)",
+      "as_of": "2026-12-01",
+      "body": "【第 0 镜·生成提示词】电影感写实画风，柔和自然光影，35mm 胶片质感｜赛博夜航；航拍者穿行霓虹夜色中的城市上空。真实产物：image asset fda63304…（1024×1024）；图生视频成片 asset c4c3c226…（960×960，4.04s，file_path /domain-demo/video-creation/clip-i2v.mp4）。",
+      "body_en": "Shot 0 prompt: cinematic realistic, soft natural light, 35mm film | cyber-night flight over neon city. Real output: image asset fda63304… (1024×1024); image-to-video asset c4c3c226… (960×960, 4.04s, file_path /domain-demo/video-creation/clip-i2v.mp4)."
+    },
+    "media": {
+      "type": "video",
+      "src": "/domain-demo/video-creation/clip-i2v.mp4",
+      "poster": "/domain-demo/video-creation/shot0.png",
+      "asset_id": "c4c3c226-62c0-4232-8b8b-eb48716fcb6e",
+      "duration_sec": 4.04,
+      "width": 960,
+      "height": 960,
+      "caption_zh": "真实图生视频成片：首帧=第 0 镜生成图，VAAS 图生视频（seedance-grok）产出 4.04s 960×960 mp4。",
+      "caption_en": "Real image-to-video: first frame = shot-0 generated image; VAAS image-to-video (seedance-grok) produced a 4.04s 960×960 mp4.",
+      "as_of": "2026-12-01"
+    },
+    "channel_evidence": {
+      "product": {
+        "verified_at": "2026-11-30",
+        "evidence": "product: juchuang.finddatatech.cloud 200"
+      }
+    }
+  },
+  "status": {
+    "kind": "available",
+    "last_verified": "2026-12-26",
+    "time_to_try_sec": 120
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-25T18:08:34+00:00",
+    "public_ok": true,
+    "click_ok": true,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "pack",
+    "packs": [
+      "萬星 · 视频制作套件",
+      "萬星 · 本地内容发布套件"
+    ],
+    "recipe": null
+  },
+  "faces": [
+    {
+      "kind": "web",
+      "url": "https://juchuang.finddatatech.cloud/",
+      "verified_at": "2026-12-01"
+    },
+    {
+      "kind": "web",
+      "url": "https://juchuang.finddatatech.cloud/workbench",
+      "verified_at": "2026-12-01"
+    },
+    {
+      "kind": "gateway_mcp",
+      "url": "https://mcp.finddatatech.cloud/vaas-wanxing/mcp",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "web",
+      "url": "https://wanxing.finddatatech.cloud/",
+      "verified_at": "2026-11-30"
+    }
+  ],
+  "distinct": {
+    "zh": "唯一把剧本→分镜→提示词→真实出图→图生视频全链路打通、且每步产物带 asset_id 与 file_path 可核的视频创作面。",
+    "en": "The only video creation face that runs script→storyboard→prompts→real images→image-to-video end-to-end, with every step's output carrying verifiable asset_id and file_path."
+  },
+  "solves": [
+    {
+      "problem_zh": "做图生视频要串多服务、处理鉴权轮询，能力散在 API 里无跑通路径",
+      "problem_en": "Image-to-video requires stitching services, auth and polling; capabilities scattered across APIs with no working path",
+      "evidence_zh": "fd-juchuang-api 编排：POST /api/v1/pipeline/generate 真实出图（asset fda63304…/a6eabf44… 1024×1024 PNG），POST /api/v1/pipeline/video route=i2v 真实产出 4.04s 960×960 mp4（asset c4c3c226… file_path /domain-demo/video-creation/clip-i2v.mp4），2026-12-01 实测",
+      "evidence_en": "fd-juchuang-api orchestrates: POST /api/v1/pipeline/generate real images (asset fda63304…/a6eabf44… 1024×1024 PNG), POST /api/v1/pipeline/video route=i2v real output 4.04s 960×960 mp4 (asset c4c3c226… file_path /domain-demo/video-creation/clip-i2v.mp4), live 2026-12-01"
+    },
+    {
+      "problem_zh": "生成产物无法核验，只能看界面截图",
+      "problem_en": "Generated outputs not verifiable; only UI screenshots available",
+      "evidence_zh": "每步产物带 asset_id 与 file_path，视频成片可直接播放下载（domain-catalog.json demo.media.asset_id=c4c3c226-62c0-4232-8b8b-eb48716fcb6e、duration_sec=4.04 可核）",
+      "evidence_en": "Each step's output carries asset_id and file_path; video playable and downloadable (domain-catalog.json demo.media.asset_id=c4c3c226-62c0-4232-8b8b-eb48716fcb6e, duration_sec=4.04 verifiable)"
+    },
+    {
+      "problem_zh": "能力探测会触发计费，不敢先验车道",
+      "problem_en": "Capability probes trigger billing, afraid to verify lanes first",
+      "evidence_zh": "fd-juchuang-api /api/v1/pipeline/generate/capabilities 只读探测 generate.available=true，不触发生成计费（api_slice_probe.py 2026-11-30 pod 内实测）",
+      "evidence_en": "fd-juchuang-api /api/v1/pipeline/generate/capabilities read-only probe returns generate.available=true, no generation billing triggered (api_slice_probe.py pod live 2026-11-30)"
+    }
+  ],
+  "uses": [
+    "video-gen",
+    "wanxing"
+  ]
+}

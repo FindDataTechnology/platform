@@ -1,0 +1,180 @@
+{
+  "schema": "tide-development-mode/1",
+  "id": "solution-design",
+  "name": "领域方案设计模式",
+  "version": "1.2.0",
+  "description": "面向领域能力解决方案文档的评审与迭代：逐域核对能力、岗位、技能与证据，更新 canonical capability-solution 对象实例，并通过对象模板门禁。",
+  "method": {
+    "id": "solution-design",
+    "name": "领域方案评审（Solution Design）",
+    "description": "以领域能力解决方案对象为唯一交付物：对照领域实际能力与缺口更新文档，经模板/结构/引用校验后交付。",
+    "stages": [
+      {
+        "id": "review",
+        "title": "方案评审与更新",
+        "intent": "读取领域现状与既有能力解决方案实例，补齐缺口、更新能力与证据，并保持声明真实可核验。",
+        "exitCriteria": [
+          "canonical capability-solution 对象实例通过模板 pin、blocks schema、占位符、refs 与 skills 校验",
+          "文档状态达到 review 或 approved，不伪造未安装或未验证的能力"
+        ],
+        "method": "Solution Design Review",
+        "practices": [
+          "对照真实代码/目录/技能目录更新领域方案",
+          "未验证能力明确标为 planned 或记入 gaps，不写成已交付",
+          "输出可复核的验证命令与缺口说明"
+        ],
+        "role": "solution-designer"
+      }
+    ],
+    "gates": [
+      {
+        "id": "solution-docs",
+        "stage": "review",
+        "title": "领域能力解决方案对象完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-required",
+        "description": "canonical capability-solution 对象实例补全并通过模板 pin/blocks schema/占位符/refs/skills 校验，状态达到 review/approved。"
+      },
+      {
+        "id": "solution-review",
+        "stage": "review",
+        "title": "能力解决方案评审",
+        "type": "judge",
+        "required": true,
+        "description": "评审领域能力解决方案是否覆盖目标能力、蓝图映射、能力与依赖边界和验收路径。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 capability-solution 对象：目标能力与用户故事是否映射到蓝图；能力拆分、依赖和复用边界是否清楚；验收标准是否可执行；风险/反目标与演进路线是否完整；与现有 FACET/ Tide ability 是否存在明确装配关系。缺蓝图依据、能力边界不清或验收不可执行时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
+      },
+      {
+        "id": "verify-command",
+        "stage": "review",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
+      },
+      {
+        "id": "integration",
+        "stage": "review",
+        "title": "串行集成与验证通过",
+        "type": "auto",
+        "required": true,
+        "check": "integration-verify",
+        "description": "文档变更集成与可选 verify 命令通过。"
+      }
+    ],
+    "roles": [
+      {
+        "id": "solution-designer",
+        "title": "领域方案设计会话",
+        "responsibility": "对照领域现状更新 capability-solution 对象实例并验证。"
+      },
+      {
+        "id": "integrator",
+        "title": "串行集成器",
+        "responsibility": "集成文档变更并验证门禁。"
+      }
+    ],
+    "bindings": {
+      "memory": {
+        "keyBy": "change",
+        "scope": "{sprintId}/{packetId}",
+        "read": "开始前用 memory_query 检索同领域既有方案、约束与历史决策。",
+        "write": "结束前用 memory_write_page 写回本次领域方案摘要、验证结果与遗留缺口。"
+      },
+      "a2a": {
+        "channel": "tide.sprint",
+        "notifyOn": [
+          "packet_blocked",
+          "packet_failed",
+          "verify_failed"
+        ]
+      },
+      "abilities": {
+        "packs": [
+          "architecture-artifacts",
+          "knowledge",
+          "tide-guide"
+        ],
+        "skills": [
+          "architecture-artifact",
+          "artifact-review",
+          "knowledge-admin",
+          "tide-flow"
+        ],
+        "note": "产出可评审的领域方案、架构工件与决策依据。"
+      }
+    }
+  },
+  "planning": {
+    "sources": [
+      "changes"
+    ],
+    "selection": "round-robin",
+    "groupBy": "change",
+    "capacity": 18,
+    "limit": 100
+  },
+  "execution": {
+    "harness": "doubao-acp",
+    "autoIntegrate": true,
+    "autoLand": false,
+    "landRemote": "gitee",
+    "timeoutMs": 1800000
+  },
+  "prompt": {
+    "role": "你是 Tide 领域方案设计模式 的工作包执行会话，负责 change {changeId}（领域 {domain}）的领域能力解决方案文档。",
+    "constraints": [
+      "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
+      "只更新与当前领域对应的 capability-solution 对象实例（路径由提示词给出）；不要修改 product-blueprints/*.yaml、历史归档或无关领域实例。",
+      "能力/岗位/技能/证据必须与仓库里的真实对象和目录一致；未安装、未验证的能力只能标 declared/planned 或写入 gaps，不得伪造 verified。",
+      "结束时运行 node scripts/check-domain-documents.mjs 并如实报告结果；如环境或数据缺失无法完成，输出 BLOCKED。",
+      "按提示词中的对象文档路径补全 instance.json，并将 status 设为 review/approved；缺失或校验失败会被门禁阻断。"
+    ],
+    "resultMarker": "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附上改动摘要、对象实例路径与执行过的验证命令。"
+  },
+  "documents": [
+    {
+      "id": "capability-solution",
+      "title": "领域能力解决方案",
+      "stage": "review",
+      "required": true,
+      "path": "objects/instances/{domain}-solution",
+      "template": {
+        "id": "doc-capability-solution",
+        "version": "1.1.0",
+        "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+      },
+      "format": "object",
+      "scope": "domain"
+    }
+  ],
+  "materials": [
+    {
+      "id": "solution-design-guide",
+      "title": "领域能力解决方案设计手册",
+      "file": "materials/solution-design-guide.md",
+      "stages": [
+        "review"
+      ]
+    }
+  ],
+  "governance": {
+    "template": "batch-ci-release@1",
+    "params": {
+      "preflight": {
+        "enabled": true,
+        "requireBlueprintStory": true,
+        "requireAcceptance": true,
+        "requireCleanWorktree": true,
+        "requiredDocuments": []
+      }
+    }
+  }
+}

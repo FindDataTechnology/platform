@@ -1,0 +1,95 @@
+# Pairing flow (task 6.1): manual-entry path against the mock instance.
+# The camera path needs a physical QR — manual is the scripted lane.
+appId: com.finddata.platform
+---
+- launchApp
+- runFlow:
+    label: Record walkthrough video (Maestro engine on iOS; Android records via emulator host)
+    when:
+      platform: iOS
+    commands:
+      - startRecording:
+          path: pairing-walkthrough
+          label: Record the pairing walkthrough
+          optional: true
+# Split-mode shell: an unpaired launch intentionally lands on the local Chat
+# surface, not the pairing wall. Work is the pairing gateway — tap it first.
+- extendedWaitUntil:
+    visible:
+      id: 'mode-work'
+    timeout: 180000
+- takeScreenshot:
+    path: pairing-01-chat-home
+    label: Unpaired cold start lands on the local Chat surface
+- tapOn:
+    id: 'mode-work'
+# 90s: a release cold start on the software-rendered CI emulator can take
+# well over the default assert window before the first JS frame renders.
+- extendedWaitUntil:
+    visible:
+      text: '连接你的壹座|Connect to your Yizuo'
+    timeout: 180000
+# The iOS E2E build prefills the instance origin (EXPO_PUBLIC_E2E_PAIRING_SERVER)
+# so this lane no longer types a long URL into the simulator TextInput:
+# Maestro's iOS inputText dropped the URL tail on run 51932475847 ("h" only),
+# stranding the bind request. Android deliberately does not prefill it (one
+# APK pairs against three mock ports), so only Android types it here. The
+# code field is typed on both platforms below.
+- waitForAnimationToEnd
+- takeScreenshot:
+    path: pairing-02-pairing-screen
+    label: Manual pairing screen shows the server address and bind code fields
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: 'server-input'
+      - inputText: ${OUTPUT_INSTANCE}
+      # Dismiss the software keyboard before tapping the code field.
+      - tapOn:
+          text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
+      - waitForAnimationToEnd
+- tapOn:
+    id: 'code-input'
+# iOS Maestro inputText intermittently dropped all but the first digit
+# (run 52398651281 typed "7" for 770264). Type one digit per command on iOS
+# so the controlled TextInput settles between keystrokes; Android keeps the
+# single-call path that has been stable on the emulator.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - inputText: ${PAIRING_CODE}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - inputText: "${PAIRING_CODE.slice(0, 1)}"
+      - inputText: "${PAIRING_CODE.slice(1, 2)}"
+      - inputText: "${PAIRING_CODE.slice(2, 3)}"
+      - inputText: "${PAIRING_CODE.slice(3, 4)}"
+      - inputText: "${PAIRING_CODE.slice(4, 5)}"
+      - inputText: "${PAIRING_CODE.slice(5, 6)}"
+- tapOn:
+    text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
+# iOS keyboard hide animation shifts the button; tapping mid-animation can miss
+# bind-button and leave the flow stuck on the pairing page.
+- waitForAnimationToEnd
+# By id, never by text: the text form matched the subtitle ("Mint a *Pair*ing
+# code…") while the real button sat below the fold (38157370263 — submit
+# never even ran, no [pair] log line).
+- tapOn:
+    id: 'bind-button'
+- extendedWaitUntil:
+    visible:
+      text: '.*对话|.*Chat'
+    timeout: 180000
+- takeScreenshot:
+    path: pairing-03-paired-work
+    label: Paired device lands on the Work surface after binding
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopRecording

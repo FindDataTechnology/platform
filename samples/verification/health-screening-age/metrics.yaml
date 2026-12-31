@@ -1,0 +1,16 @@
+schema: metric-contract/1
+metric: cohort_match
+unit: count
+tolerance: 0        # 计数指标，误差界 0：每个患者要么与手算基准一致，要么不是
+owner: ""           # 待签
+evidence: measure.elm.json 经 cql-execution 执行后逐患者的 InScreeningAgeRange 判词
+resolution: 0
+verdict_rule:
+  pass: 全队列判词与手算基准（expected.json）逐条一致
+  fail: 任一患者判词与基准相反（例如本该不在区间却被判进区间）
+  undetermined: 找不到 cql-execution，或队列里有人缺出生日期导致拿不到判词
+caveat: |
+  本样板的引擎是 CQL 官方 JS 参考实现，能证明「规则逻辑与手算标准一致」，不能证明「规则在临床上正确」。
+  临床正确性来自行业既有指南（这里用的是 40–75 岁筛查区间的常见口径），必须由签字人确认阈值与适用人群，
+  且真实数据要走 FHIR 模型（cql-exec-fhir）与机构 EHR，而不是 Simple 模型（INV-8：校验侧继承行业基准，不自建）。
+  缺出生日期必须是 unknown 而不是 false —— 把「不知道」记成「不符合」会系统性低估命中率。

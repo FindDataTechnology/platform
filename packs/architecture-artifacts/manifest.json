@@ -1,0 +1,120 @@
+{
+  "id": "architecture-artifacts",
+  "name": "架构产出物",
+  "version": "1.0.0",
+  "description": "把架构工作变成可评审、可追溯、可复用的成果：按 arc42-lite / C4 / ADR 与图即代码范式产出架构文档和图示，登记进 Artifact Ledger，在人侧看板评审与发布。吸收 arc42、C4 model、Structurizr DSL、ADR、Mermaid/PlantUML/D2、Backstage TechDocs 的最小纪律。",
+  "tags": [
+    "架构",
+    "architecture",
+    "artifact",
+    "产出物",
+    "c4",
+    "adr",
+    "diagram"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "skills": [
+    {
+      "name": "architecture-artifact",
+      "description": "产出可评审、可发布的架构成果：按 arc42-lite + C4 + ADR 范式写清 what/why/约束，把架构图与说明登记进 Artifact Ledger 并进入人侧看板。当用户要画或更新产品架构图、写架构说明、整理 ADR、给架构成果补 owner/来源/证据并登记/发布时使用。",
+      "content": "---\nname: architecture-artifact\ndescription: 产出可评审、可发布的架构成果：按 arc42-lite + C4 + ADR 范式写清 what/why/约束，把架构图与说明登记进 Artifact Ledger 并进入人侧看板。当用户要画或更新产品架构图、写架构说明、整理 ADR、给架构成果补 owner/来源/证据并登记/发布时使用。\nallowed-tools: Bash(facet:*), Bash(node:*), Bash(which:*)\nlicense: MIT\nmetadata:\n  author: finddata\n  version: \"1.0.0\"\n---\n\n# 架构成果（architecture-artifact）\n\n> 人消费的是成果，不是卡片。本技能把架构工作从“画一张图”升级为**可读、可评、可追溯、可复用**的 Artifact：有 owner、有来源、有证据、有新鲜度、有版本与评审。\n\n## 第 0 步：入口自检\n\n```bash\ncommand -v facet                        # CLI 是否在（不在就用 node facet/cli/facet.js）\nnode --version                          # Node 18+ 才能跑 Artifact Ledger\nfacet artifact list --limit 1           # 只读探测：账本是否可达（PG-only）\n```\n\n- `facet` 不在 PATH：改用 `node facet/cli/facet.js artifact ...` 等价命令。\n- `artifact list` 报 `ARTIFACT_PG_REQUIRED` / 连接失败：先读 `~/.facet/tide-pg.env`，确认本机共享 5432 实例在跑；不要落 SQLite 或本地 JSON 假账本。\n- `list` 返回空数组是合法状态：继续登记第一份成果，不要报错。\n\n## 入口分型：两条进入路径\n\n- **模糊进入**（用户只说“把架构讲清楚”“更新架构图”“给新人介绍产品”）：先判断读者与视图——对人讲产品价值用产品架构图（Domain Solutions 语境）；对工程讲边界用 C4 Container/Component；只讲一次取舍用 ADR。判不准时先列出 2–3 个候选视图让用户选。\n- **明确点名**（用户说“登记成架构产出物”“写 ADR”“更新 architecture-intro 并发布”）：直接走对应章节与登记/评审命令，不再替用户改范围。\n\n## 核心范式（吸收开源实践）\n\n| 开源范式 | 我们吸收的最小纪律 | 参考 |\n|---|---|---|\n| arc42 / arc42-template | 架构文档按“目标→约束→上下文→构件→运行→决策→质量”组织，不写流水账 | `references/arc42-lite.md` |\n| C4 model / Structurizr | 先分层（Context / Container / Component），每层只放该层该有的东西；图与文字同源 | `references/c4-model-and-diagrams.md` |\n| ADR（Architecture Decision Record） | 关键取舍单独成篇：Context / Decision / Consequences / Status | `references/adr-template.md` |\n| Docs-as-code + Backstage TechDocs | 文档进仓、小步版本化、随代码评审；必须带 owner / review 日期 / freshness | `references/sources.md` |\n\n**原则**：架构图负责“一眼看懂关系”，正文负责“说清为什么”，ADR 负责“记住取舍”。三者不要混成一篇大而全的文档。\n\n## 一步步做\n\n1. **定读者与问题**：这份成果给谁看（人 / 智能体 / 两者）、要回答哪 1–3 个问题、看完应能做什么决定。写进 `--summary`，一行说清。\n2. **选视图与文件形态**：\n   - 产品/领域架构图：交互式 HTML（`--kind architecture --audience both`，renderer 自动为 `html`）。\n   - 工程架构说明：Markdown（`--kind architecture` 或 `spec`，renderer 为 `markdown`）。\n   - 图示：优先用 `diagram-as-code` 技能产出可复现源码或 SVG。\n3. **写最小但完整的正文**：按 `references/arc42-lite.md` 的 8 个必要小节裁剪；每节两三句，避免堆砌；明确写出边界原则与不做清单。\n4. **把取舍写成 ADR**：每个影响长期演进的决策单独一条 ADR（`references/adr-template.md`），状态只写 proposed / accepted / superseded。\n5. **补来源与证据**：`--source` 指向权威真源（目标契约、蓝图、规范、设计文件）；`--evidence` 指向可核验材料（截图、测试日志、证据包、变更）。没有证据就空着，**不要编造**。\n6. **登记进账本**（内容变化会自动 revision+1，并使旧审批失效）：\n\n```bash\n# 从文件登记（HTML/MD/SVG/JSON 自动推断 renderer；文本内容内联入账本）\nfacet artifact register \\\n  --file path/to/architecture.html \\\n  --id my-architecture \\\n  --title \"产品架构：一句话价值主张\" \\\n  --kind architecture --audience both \\\n  --summary \"给谁看 + 回答什么问题 + 看完能做什么\" \\\n  --source goal:<goal-id> --source file:<source-file> \\\n  --evidence file:<screenshot.png> \\\n  --tag architecture --tag intro\n\n# 或用 JSON 描述文件批量登记（推荐把清单进仓，可复现）\nfacet artifact register --file artifacts/my-architecture.json\n\n# 查看登记结果与新鲜度\nfacet artifact show my-architecture\nfacet artifact list --kind architecture\n```\n\n7. **送评审再发布**：把产出物链接交给评审人；评审绑定当前 `version / revision`，内容变更后旧通过自动失效。按 `artifact-review` 技能执行 `review` 与 `publish`。\n8. **人侧可见面验证**：打开 `/artifacts#artifact=<id>` 确认列表、预览、来源/证据、评审与事件血缘都能看到；可交互 HTML 在 sandbox iframe 中可滚动。未在页面上验证过的，不宣称完成。\n\n## Input\n\n- `--file` / `--content` / `--url` 至少给一个；省略 `--id` 时从标题生成 ASCII slug 加随机后缀；省略 `--kind` 时按文件名/标题推断（含“架构/architecture”优先判为 `architecture`）；省略 `--summary` 时不要编造，留空并在输出里提示。\n- 缺省 `--audience` 为 `human`；面向智能体消费时显式写 `both`，让可读面与可引用面共用一份。\n- 出现多个候选（多份架构图、多个目标契约、多个版本文件）属于歧义：先列出候选并询问用户选哪一份，不要猜。\n\n## Handle states\n\n- **If 文件不存在或不可读**：报告具体路径与原因，`exit 1`；不要用 `--content` 凭空补一份“看起来像”的内容顶替。\n- **If 内容超过 500000 字符**：不要把巨型 HTML/base64 塞进 `content`；改为登记 `--url` 或放静态资源后登记链接，账本只存摘要与来源。\n- **If 未配置 PG 或 PG 不可用**（`ARTIFACT_PG_REQUIRED` / 连接失败）：停下并报告缺什么，不要降级写入本地文件。\n- **If 重复 id 且内容变化**：这是新 revision（`rN+1`，状态回 `draft`，旧通过失效）；提醒用户重新评审，不要手工改库绕开。\n- **If 重复 id 且内容未变**：保留原 revision/status；不要为了“刷状态”重复登记。\n- **If 新鲜度显示 `modified` / `missing`**：说明账本内联内容与磁盘文件不一致或文件已移走；重新 `register` 同 id 更新内容，或修正 `--path`，不要忽略。\n- **If 评审未通过就 `publish`**：会返回 `ARTIFACT_APPROVAL_REQUIRED`（exit 1）；转 `artifact-review` 技能先通过评审。\n\n## Output\n\n完成后向用户报告：\n\n- 产出物 `id`、`kind`、`renderer`、当前 `version / revision`、状态（`draft` / `in_review` / `approved` / `published`）。\n- 人侧入口：`/artifacts#artifact=<id>` 与（若有）HTML/PNG 文件位置。\n- 来源与证据清单、新鲜度状态；下一步是评审还是发布（明确写出下一条命令）。\n\n## Guardrails\n\n- **不编造证据与来源**：没有跑过/看过的截图、日志、链接不写进 `evidence` / `sources`。\n- **不把密钥、令牌、个人隐私写进产出物**：分享材料必须可脱敏。\n- **不绕过评审与发布门禁**：不直接改 PG 状态列，不用“先发布后补评审”。\n- **不写流水账**：架构文档不按时间堆变更记录；变更记录放 events/发布说明，正文只讲当前有效架构。\n- **不替用户做范围决策**：读者、视图、是否公开分享不确定时先问，不猜。\n- **不把临时工作文件当交付物**：只登记最终成果或明确标记为草稿的版本；中间截图放临时目录。\n\n## References\n\n- `references/arc42-lite.md` — 8 节最小架构文档骨架与裁剪规则\n- `references/c4-model-and-diagrams.md` — C4 分层、Structurizr/PlantUML/Mermaid/D2 工具选择\n- `references/adr-template.md` — ADR 模板与状态流转\n- `references/sources.md` — 开源范式来源与采用边界"
+    },
+    {
+      "name": "diagram-as-code",
+      "description": "用图即代码产出可复现架构图：按 C4 选视图，用 Mermaid / PlantUML C4 / D2 / Structurizr DSL 编写源码，校验渲染并登记为 diagram 产出物（附 SVG/PNG 证据）。当用户要画 C4、时序、部署或组件图，或把架构图变成可版本化源码时使用。",
+      "content": "---\nname: diagram-as-code\ndescription: 用图即代码产出可复现架构图：按 C4 选视图，用 Mermaid / PlantUML C4 / D2 / Structurizr DSL 编写源码，校验渲染并登记为 diagram 产出物（附 SVG/PNG 证据）。当用户要画 C4、时序、部署或组件图，或把架构图变成可版本化源码时使用。\nallowed-tools: Bash(facet:*), Bash(node:*), Bash(mmdc:*), Bash(plantuml:*), Bash(d2:*), Bash(which:*)\nlicense: MIT\nmetadata:\n  author: finddata\n  version: \"1.0.0\"\n---\n\n# 图即代码（diagram-as-code）\n\n> 图不是截图附件，而是可 diff、可评审、可重渲染的源码；导出的 SVG/PNG 是证据，不是唯一真源。\n\n## 第 0 步：入口自检\n\n```bash\ncommand -v facet                    # 没有就用 node facet/cli/facet.js\ncommand -v mmdc; command -v plantuml; command -v d2; command -v structurizr\nfacet artifact list --kind diagram --limit 1\n```\n\n- 没有渲染器二进制是合法状态：仍可登记源码为 `diagram` 产出物，并在输出里说明“未渲染，无图片证据”。\n- `facet artifact list` 不可达（PG 问题）：停下报告，不要往本地文件假账本写。\n\n## 入口分型：两条进入路径\n\n- **模糊进入**（“画个架构图”“把系统关系画出来”）：先按 C4 选一层——给人看全局选 Context；给工程看服务边界选 Container；讲单服务内部选 Component；讲请求流程选 Sequence。判不准时列候选让用户选。\n- **明确点名**（“用 Mermaid 画时序图并登记”“导出 Structurizr DSL”）：按指定工具与视图直接做，不擅自换语言。\n\n## 选工具（按可复现与团队已有栈）\n\n| 工具 | 适合 | 文件 | 渲染/校验 |\n|---|---|---|---|\n| Mermaid | 时序、流程、简单组件；GitHub/文档原生渲染 | `.mmd` / `.mermaid` | `mmdc -i in.mmd -o out.svg` |\n| PlantUML + C4-PlantUML | 严格 C4 分层、部署图；团队已有 Java/PlantUML | `.puml` | `plantuml -tsvg in.puml` |\n| D2 | 现代布局、网络/部署图，CLI 友好 | `.d2` | `d2 in.d2 out.svg` |\n| Structurizr DSL | 模型驱动 C4：同一模型派生多视图 | `workspace.dsl` | Structurizr CLI / Lite export |\n| LikeC4 | 代码即架构模型 + 可交互文档 | `.c4` | `likec4 build` |\n\n不确定时优先 **Mermaid**（零安装、仓库原生）；需要严格 C4 多视图时选 **Structurizr DSL**；更细的取舍见 `references/diagram-tooling.md`。\n\n## 一步步做\n\n1. **定视图与边界**：写清图名、读者、范围（系统内/外）、不画什么。C4 分层见 `references/c4-model-and-diagrams.md`。\n2. **写源码进仓**：例如 `docs/architecture/container.mmd`，节点命名用业务语言，边标注协议/方向；不要在图里塞长段说明（说明放正文/ADR）。\n3. **校验/渲染**（有工具就做）：\n\n```bash\nmmdc -i docs/architecture/container.mmd -o docs/architecture/container.svg\n# 或 plantuml -tsvg / d2 / structurizr export\n```\n\n4. **登记为产出物**：\n\n```bash\n# 源码版（任何机器都能重渲染）\nfacet artifact register --file docs/architecture/container.mmd \\\n  --id arch-container-diagram --title \"C4 Container：核心服务边界\" \\\n  --kind diagram --audience both \\\n  --summary \"给工程看的容器层边界与调用关系\" \\\n  --source file:docs/architecture/container.mmd --tag architecture --tag c4\n\n# 有 SVG 时：作为图片渲染证据（SVG 内容会内联，看板可直接预览）\nfacet artifact register --file docs/architecture/container.svg \\\n  --id arch-container-svg --title \"C4 Container 渲染图（SVG）\" \\\n  --kind diagram --renderer image --audience human \\\n  --source artifact:arch-container-diagram --evidence file:docs/architecture/container.svg \\\n  --tag architecture --tag exported\n```\n\n5. **检查看板**：打开 `/artifacts#artifact=<id>` 确认源码/SVG 预览正常；把源 id 与渲染图 id 用 `--source` / `--evidence` 互相挂上血缘，再走 `artifact-review`。\n\n## Input\n\n- 输入文件缺省按扩展名推断：`.mmd/.mermaid`→Mermaid，`.puml/.plantuml`→PlantUML，`.d2`→D2，`.svg`→图片证据，`workspace.dsl`→Structurizr。\n- 未提供文件时，先在对话里贴源码或让用户指定落盘路径；不要只在回答里输出一张“图”而不落盘。\n- 工具/视图有多个候选时（比如既想 Mermaid 又想 Structurizr）先询问用户，不猜。\n\n## Handle states\n\n- **If 渲染器不存在**（`command -v mmdc` 为空）：不阻塞——登记源码并明确标注“未渲染”；需要图片时提示安装命令或改用 Mermaid（GitHub 可原生渲染）。\n- **If 语法/渲染失败**：保留错误输出，修到 0 退出码再登记；不要把报错图当证据。\n- **If 图过大或 SVG 超过 500000 字符**：源码登记 `diagram`，图片改为静态资源链接 `--url`，不要把巨型 base64 塞进 `content`。\n- **If 看板预览为空**：检查 `renderer` 是否为 `image`（SVG）或 `diagram`（源码），并确认 `facet artifact show <id>` 返回的 renderer 正确；不要靠改数据库修。\n- **If 更新已有图**：同 `--id` 重新 `register`，revision 自动 +1 并回到 `draft`，旧审批失效，需重新评审。\n\n## Output\n\n完成后向用户报告：\n\n- 源码路径与产物 `id`、`renderer`、`version / revision`、状态；\n- 用了哪个工具/视图，是否已渲染（SVG/PNG 路径）；\n- `/artifacts#artifact=<id>` 入口，以及是否还需要登记渲染图或送评审。\n\n## Guardrails\n\n- **不伪造渲染结果**：没渲染就写“未渲染”，不描述不存在的截图。\n- **不把二进制大文件塞进账本**：账本存源码/链接与证据引用，大图放静态资源。\n- **不混层**：一张图只画一层 C4 视图，不同层拆成多个图并用 `--source` 关联。\n- **不绕过评审**：图为当前版本通过评审前不发布。\n- **不提交密钥/内网敏感地址**：对外分享图要脱敏。\n\n## References\n\n- `references/diagram-tooling.md` — Mermaid / PlantUML C4 / D2 / Structurizr / LikeC4 对比与命令\n- `references/c4-model-and-diagrams.md` — C4 四层与画法边界\n- `references/sources.md` — 开源项目与规范链接"
+    },
+    {
+      "name": "artifact-review",
+      "description": "评审并发布人侧产出物（Artifact）：检查新鲜度/来源/证据与读者匹配度，按当前 revision 给出通过/修改/驳回意见，通过后发布并归档旧版。当用户说评审产出物、审一下架构图/文档、通过后发布或归档成果时使用。",
+      "content": "---\nname: artifact-review\ndescription: 评审并发布人侧产出物（Artifact）：检查新鲜度/来源/证据与读者匹配度，按当前 revision 给出通过/修改/驳回意见，通过后发布并归档旧版。当用户说评审产出物、审一下架构图/文档、通过后发布或归档成果时使用。\nallowed-tools: Bash(facet:*), Bash(curl:*), Bash(which:*)\nlicense: MIT\nmetadata:\n  author: finddata\n  version: \"1.0.0\"\n---\n\n# 产出物评审与发布（artifact-review）\n\n> 审批绑定**当前版本 revision**；内容变化会自动产生新 revision 并使旧审批失效。评审人的工作是给出可执行的结论，不是点个赞。\n\n## 第 0 步：入口自检\n\n```bash\ncommand -v facet                         # 没有就用 node facet/cli/facet.js\nfacet artifact list --status in_review   # 只读探测：当前待评审队列\nfacet artifact list --status draft       # 草稿也常需要先看\n```\n\n`facet artifact list` 报 PG 错误：停下报告，不假装已评审；看板入口 `/artifacts`（筛选状态 = 待评审 / 草稿）。\n\n## 入口分型：两条进入路径\n\n- **模糊进入**（“帮我看看有哪些成果要审”“审一下最近的架构图”）：先 `facet artifact list --limit 50` 列候选，按更新时间/状态挑出待审的，列出让用户确认或直接选最需要的一份。\n- **明确点名**（用户给了 artifact id 或链接 `/artifacts#artifact=<id>`）：直接 `facet artifact show <id>` 进入检查清单，不换对象。\n\n## 评审清单（逐项看，缺项写进评审意见）\n\n1. **读者匹配**：`kind` / `audience` 与内容是否一致（给人看的要能直接读懂，不堆内部术语）。\n2. **新鲜度**：`freshness.state`——`ok` 才可直接通过；`modified` 要重新登记内容并产生新 revision；`missing` 要修路径或补文件；`external` 可接受但要在意见里写明外部依赖。\n3. **来源与证据**：`sources` 是否指向权威真源；`evidence` 是否可核验；缺证据可以「要求修改」，不要替作者补造。\n4. **渲染可见面**：打开 `/artifacts#artifact=<id>` 看预览是否正确——HTML 可滚动、Markdown 清晰、SVG/图片可见、链接可点；预览失败不能通过。\n5. **内容红线**：无密钥/隐私/误导性声明；对外分享材料确认可脱敏。\n6. **版本与结论**：确认评审的是当前 `version / revision`；写明通过 / 要求修改 / 驳回 + 一句可执行意见。\n\n## 一步步做\n\n```bash\n# 1 读详情（含 renderer、新鲜度、评审历史、事件血缘）\nfacet artifact show <artifactId>\n\n# 2 给结论（绑定当前 revision；不要传错 --revision）\nfacet artifact review <artifactId> --decision approve --note \"架构边界清晰、证据可核验，可发布\"\nfacet artifact review <artifactId> --decision request_change --note \"补 C4 Container 图并关联 SVG 证据\"\nfacet artifact review <artifactId> --decision reject --note \"与当前产品方向冲突，退回重写\"\n# 只留评论不改状态\nfacet artifact review <artifactId> --decision comment --note \"请确认第三段边界是否仍是当前口径\"\n\n# 3 通过后发布当前 revision\nfacet artifact publish <artifactId> --note \"发布 r2\"\n\n# 4 被新版替代后归档（归档后不能再发布）\nfacet artifact archive <artifactId> --note \"被 r3 替代\"\n```\n\n## Input\n\n- `<artifactId>` 缺省时从最近的 `facet artifact list` 或 `/artifacts#artifact=` 链接推断；推不出就停下询问，不猜对象。\n- `--decision` 必填，只能是 `approve | reject | request_change | comment`；`--note` 强烈建议写清依据；`--revision` 省略按当前 revision，显式传旧 revision 会得到 `ARTIFACT_REVISION_STALE`。\n- 存在多个候选或歧义时（同名/相似成果）先列出候选并询问用户，不擅自评审。\n\n## Handle states\n\n- **If 当前版本已经有修改意见 / 被驳回**（状态 `changes_requested`）：不要重复要求修改；等作者更新出新的 revision 后再按清单重审。\n- **If 作者改了内容**：revision 会 +1、状态回 `draft`、旧通过失效；必须对新 revision 重新评审，不能拿旧 approval 去发布。\n- **If `publish` 返回 `ARTIFACT_APPROVAL_REQUIRED`**（exit 1）：当前 revision 还没有通过评审——回到评审步骤，不是改命令重试。\n- **If 产出物已归档**（`publish` 返回 `ARTIFACT_ARCHIVED`）：不能发布；需要的话由作者登记新版本，不复用归档物。\n- **If 新鲜度 `modified` / `missing`**：给 `request_change` 并在 note 写明期望动作（重新 register 同 id / 修正路径），不要直接 approve。\n- **If 越权或跨租户**（401/403）：说明需要对应身份；不要冒用他人。\n\n## Output\n\n完成后向用户报告：\n\n- 对象 `id`、`version / revision`、评审结论与说明；\n- 当前状态（`approved` / `changes_requested` / `published` / `archived`）；\n- 人侧入口 `/artifacts#artifact=<id>` 与下一动作（如“已发布”“请作者更新后重审”“已归档”）。\n\n## Guardrails\n\n- **不伪造评审**：没有实际看过内容/预览/证据不点通过；不替别人签 actor。\n- **不跳过门禁**：不直接改 PG 状态列，不绕过 publish 的审批校验。\n- **不替作者改内容**：发现缺证据/缺图，给明确意见让作者改；除非用户明确要求你修，否则不改。\n- **不和稀泥**：意见要可执行（补什么、改哪段、验证什么），不写“再优化一下”。\n- **不把评审当发布**：`approve` 只是通过评审，发布还要显式 `publish`。\n\n## References\n\n- `references/review-checklist.md` — 可打印的评审检查表与常见退回原因"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "architecture-artifact",
+      "kind": "skill",
+      "ref": "architecture-artifact",
+      "summary": "按 arc42-lite + C4 + ADR 产出并登记架构成果",
+      "provides": [
+        "架构文档",
+        "架构图",
+        "ADR",
+        "产出物登记"
+      ],
+      "triggers": [
+        "画架构图",
+        "写架构说明",
+        "整理 ADR",
+        "登记架构成果"
+      ]
+    },
+    {
+      "id": "diagram-as-code",
+      "kind": "skill",
+      "ref": "diagram-as-code",
+      "summary": "用 Mermaid / PlantUML C4 / D2 / Structurizr 产出可复现图示并登记",
+      "provides": [
+        "图即代码",
+        "C4 图",
+        "SVG 证据",
+        "图示登记"
+      ],
+      "triggers": [
+        "画 C4 图",
+        "写 mermaid",
+        "diagram as code",
+        "导出架构图"
+      ]
+    },
+    {
+      "id": "artifact-review",
+      "kind": "skill",
+      "ref": "artifact-review",
+      "summary": "评审并发布人侧产出物，绑定当前 revision 与发布门禁",
+      "provides": [
+        "成果评审",
+        "发布门禁",
+        "新鲜度检查",
+        "归档"
+      ],
+      "triggers": [
+        "评审产出物",
+        "通过发布",
+        "归档成果",
+        "审一下架构图"
+      ]
+    }
+  ],
+  "i18n": {
+    "en": {
+      "name": "Architecture Artifacts",
+      "description": "Turn architecture work into reviewable, traceable, reusable artifacts: architecture docs and diagrams following arc42-lite, C4, ADR and diagrams-as-code, registered in the Artifact Ledger and reviewed/published on the human-facing board.",
+      "skills": {
+        "architecture-artifact": {
+          "description": "Produce reviewable architecture artifacts using arc42-lite + C4 + ADR, register them in the Artifact Ledger and expose them on the human board."
+        },
+        "diagram-as-code": {
+          "description": "Produce reproducible diagrams with Mermaid / PlantUML C4 / D2 / Structurizr DSL and register them as diagram artifacts."
+        },
+        "artifact-review": {
+          "description": "Review and publish human-facing artifacts with revision-bound review and a publish gate."
+        }
+      }
+    }
+  },
+  "dashboards": [
+    {
+      "id": "pack-overview",
+      "entry": "web/index.html",
+      "assetsDir": "web/",
+      "title": "架构产出物 · 管理看板",
+      "height": 972,
+      "files": {
+        "web/index.html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>架构产出物 · 管理看板</title>\n<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->\n<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>\n</head>\n<body>\n<main>\n<h1>架构产出物 · 管理看板</h1>\n<p class=\"sub\">把架构工作变成可评审、可追溯、可复用的成果：按 arc42-lite / C4 / ADR 与图即代码范式产出架构文档和图示，登记进 Artifact Ledger，在人侧看板评审与发布。吸收 arc42、C4 model、Structurizr DSL、ADR、Mermaid/PlantUML/D2、Backstage TechDocs 的最小纪律。</p>\n<h2>概览</h2>\n<div class=\"kpi\"><div class=\"k-label\">技能</div><div class=\"k-value\">3</div><div class=\"k-hint\">skills</div></div>\n<div class=\"kpi\"><div class=\"k-label\">岗位</div><div class=\"k-value\">0</div><div class=\"k-hint\">agents</div></div>\n<div class=\"kpi\"><div class=\"k-label\">MCP 服务</div><div class=\"k-value\">0</div><div class=\"k-hint\">mcpServers</div></div>\n<div class=\"kpi\"><div class=\"k-label\">声明工具</div><div class=\"k-value\">0</div><div class=\"k-hint\">allowTools</div></div>\n<div class=\"kpi\"><div class=\"k-label\">能力项</div><div class=\"k-value\">3</div><div class=\"k-hint\">capabilities</div></div>\n<h2>在册清单</h2>\n<h3>技能</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>architecture-artifact</td><td></td><td>产出可评审、可发布的架构成果：按 arc42-lite + C4 + ADR 范式写清 what/why/约束，把架构图与说明登记进 Artifact Ledger 并进入人侧看板。当用户要画或更新产品架构图、写架构说明、整理 ADR、给架构成果补 owner/来源/证据并登记/发布时使用。</td></tr><tr><td>diagram-as-code</td><td></td><td>用图即代码产出可复现架构图：按 C4 选视图，用 Mermaid / PlantUML C4 / D2 / Structurizr DSL 编写源码，校验渲染并登记为 diagram 产出物（附 SVG/PNG 证据）。当用户要画 C4、时序、部署或组件图，或把架构图变成可版本化源码时使用。</td></tr><tr><td>artifact-review</td><td></td><td>评审并发布人侧产出物（Artifact）：检查新鲜度/来源/证据与读者匹配度，按当前 revision 给出通过/修改/驳回意见，通过后发布并归档旧版。当用户说评审产出物、审一下架构图/文档、通过后发布或归档成果时使用。</td></tr></tbody></table>\n<h3>能力与入口</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>architecture-artifact</td><td>architecture-artifact</td><td>按 arc42-lite + C4 + ADR 产出并登记架构成果</td></tr><tr><td>diagram-as-code</td><td>diagram-as-code</td><td>用 Mermaid / PlantUML C4 / D2 / Structurizr 产出可复现图示并登记</td></tr><tr><td>artifact-review</td><td>artifact-review</td><td>评审并发布人侧产出物，绑定当前 revision 与发布门禁</td></tr></tbody></table>\n<p class=\"sub\">来源：packs/architecture-artifacts/manifest.json</p>\n</main>\n</body>\n</html>\n",
+        "web/spec.json": "{\n  \"schema\": \"workbench-spec/1\",\n  \"id\": \"pack-overview\",\n  \"surface\": \"dashboard\",\n  \"domain\": \"pack\",\n  \"title\": \"架构产出物 · 管理看板\",\n  \"subtitle\": \"把架构工作变成可评审、可追溯、可复用的成果：按 arc42-lite / C4 / ADR 与图即代码范式产出架构文档和图示，登记进 Artifact Ledger，在人侧看板评审与发布。吸收 arc42、C4 model、Structurizr DSL、ADR、Mermaid/PlantUML/D2、Backstage TechDocs 的最小纪律。\",\n  \"sources\": {},\n  \"groups\": [\n    {\n      \"id\": \"overview\",\n      \"title\": \"概览\",\n      \"widgets\": [\n        {\n          \"id\": \"kpi-skills\",\n          \"type\": \"metric\",\n          \"title\": \"技能\",\n          \"static\": true,\n          \"value\": 3,\n          \"hint\": \"skills\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-agents\",\n          \"type\": \"metric\",\n          \"title\": \"岗位\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"agents\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-mcp\",\n          \"type\": \"metric\",\n          \"title\": \"MCP 服务\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"mcpServers\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-tools\",\n          \"type\": \"metric\",\n          \"title\": \"声明工具\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"allowTools\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-capabilities\",\n          \"type\": \"metric\",\n          \"title\": \"能力项\",\n          \"static\": true,\n          \"value\": 3,\n          \"hint\": \"capabilities\",\n          \"span\": {\n            \"col\": 1\n          }\n        }\n      ]\n    },\n    {\n      \"id\": \"roster\",\n      \"title\": \"在册清单\",\n      \"widgets\": [\n        {\n          \"id\": \"table-skills\",\n          \"type\": \"table\",\n          \"title\": \"技能\",\n          \"static\": true,\n          \"rowKey\": \"name\",\n          \"span\": {\n            \"col\": 3\n          },\n          \"columns\": [\n            {\n              \"key\": \"name\",\n              \"header\": \"名称\"\n            },\n            {\n              \"key\": \"kind\",\n              \"header\": \"类型\"\n            },\n            {\n              \"key\": \"detail\",\n              \"header\": \"说明\"\n            }\n          ],\n          \"rows\": [\n            {\n              \"name\": \"architecture-artifact\",\n              \"kind\": \"\",\n              \"detail\": \"产出可评审、可发布的架构成果：按 arc42-lite + C4 + ADR 范式写清 what/why/约束，把架构图与说明登记进 Artifact Ledger 并进入人侧看板。当用户要画或更新产品架构图、写架构说明、整理 ADR、给架构成果补 owner/来源/证据并登记/发布时使用。\"\n            },\n            {\n              \"name\": \"diagram-as-code\",\n              \"kind\": \"\",\n              \"detail\": \"用图即代码产出可复现架构图：按 C4 选视图，用 Mermaid / PlantUML C4 / D2 / Structurizr DSL 编写源码，校验渲染并登记为 diagram 产出物（附 SVG/PNG 证据）。当用户要画 C4、时序、部署或组件图，或把架构图变成可版本化源码时使用。\"\n            },\n            {\n              \"name\": \"artifact-review\",\n              \"kind\": \"\",\n              \"detail\": \"评审并发布人侧产出物（Artifact）：检查新鲜度/来源/证据与读者匹配度，按当前 revision 给出通过/修改/驳回意见，通过后发布并归档旧版。当用户说评审产出物、审一下架构图/文档、通过后发布或归档成果时使用。\"\n            }\n          ]\n        },\n        {\n          \"id\": \"table-entries\",\n          \"type\": \"table\",\n          \"title\": \"能力与入口\",\n          \"static\": true,\n          \"rowKey\": \"name\",\n          \"span\": {\n            \"col\": 3\n          },\n          \"columns\": [\n            {\n              \"key\": \"name\",\n              \"header\": \"名称\"\n            },\n            {\n              \"key\": \"kind\",\n              \"header\": \"类型\"\n            },\n            {\n              \"key\": \"detail\",\n              \"header\": \"说明\"\n            }\n          ],\n          \"rows\": [\n            {\n              \"name\": \"architecture-artifact\",\n              \"kind\": \"architecture-artifact\",\n              \"detail\": \"按 arc42-lite + C4 + ADR 产出并登记架构成果\"\n            },\n            {\n              \"name\": \"diagram-as-code\",\n              \"kind\": \"diagram-as-code\",\n              \"detail\": \"用 Mermaid / PlantUML C4 / D2 / Structurizr 产出可复现图示并登记\"\n            },\n            {\n              \"name\": \"artifact-review\",\n              \"kind\": \"artifact-review\",\n              \"detail\": \"评审并发布人侧产出物，绑定当前 revision 与发布门禁\"\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      }
+    }
+  ]
+}

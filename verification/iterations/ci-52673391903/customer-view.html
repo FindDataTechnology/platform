@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>迭代验证证据 ci-52673391903 · 验收证据</title>
+<style>
+  :root { color-scheme: light; --ink:#172033; --muted:#64748b; --line:#e2e8f0; --bg:#f6f8fb; --card:#fff; --brand:#2563eb; --ok:#0f766e; --okbg:#e7f6f3; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font: 15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 28px 18px 56px; }
+  header { background: linear-gradient(135deg,#0f172a,#1d4ed8); color:#fff; border-radius: 18px; padding: 26px 24px; }
+  header .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; opacity: .78; }
+  header h1 { margin: 8px 0 10px; font-size: 24px; line-height: 1.3; }
+  header p { margin: 0; opacity: .92; }
+  .badges { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .badge { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:12px; background:rgba(255,255,255,.16); }
+  .summary { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }
+  .summary h2 { margin:0 0 8px; font-size:16px; }
+  .summary ul { margin:8px 0 0; padding-left:20px; }
+  .scenario { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }
+  .scenario-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+  .scenario-head h3 { margin:0; font-size:17px; }
+  .pill { flex:0 0 auto; font-size:12px; padding:3px 10px; border-radius:999px; background:var(--okbg); color:var(--ok); font-weight:600; }
+  .pill.fail { background:#fee2e2; color:#b91c1c; } .pill.blocked { background:#fef3c7; color:#92400e; }
+  .lead { margin:10px 0 4px; }
+  .meta { margin:0 0 12px; color:var(--muted); font-size:13px; }
+  .shots { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+  figure.shot { margin:0; background:#f8fafc; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  figure.shot img, figure.shot video { display:block; width:100%; height:auto; background:#eef2f7; }
+  figcaption { padding:8px 10px; font-size:12.5px; color:var(--muted); }
+  .file a { color:var(--brand); }
+  footer { margin-top:22px; color:var(--muted); font-size:12px; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Verify Evidence Bundle</div>
+    <h1>迭代验证证据 ci-52673391903</h1>
+    <p>6/6 个蓝图场景绑定通过；commit 9ea3b04e8b06；CI run 52673391903</p>
+    <div class="badges">
+      <span class="badge">已通过验收</span>
+      <span class="badge">2026-12-30T04:23:07.821Z</span>
+      <span class="badge">GitHub Actions ubuntu-latest</span>
+    </div>
+  </header>
+  <section class="summary">
+    <h2>验收要点</h2>
+    <ul><li>验证证据以可校验、可脱敏的客户证据包交付并在看板可见（A1）</li><li>验证证据以可校验、可脱敏的客户证据包交付并在看板可见（A2）</li><li>快捷开发批次集中验证——整批合并后统一跑 GitHub CI 并落证据再进 main（A2）</li><li>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A1）</li><li>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A2）</li><li>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A3）</li></ul>
+  </section>
+  
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>验证证据以可校验、可脱敏的客户证据包交付并在看板可见</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">17 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单元测试使用进程内夹具构造验证证据包与 gate 检查，不依赖外部服务。</p>
+        <p class="meta selectors">测试选择器：node:lib/verify-evidence-bundle.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>验证证据以可校验、可脱敏的客户证据包交付并在看板可见</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">7 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 路由测试使用临时证据根与进程内 Express 服务，验证客户投影与读取链路。</p>
+        <p class="meta selectors">测试选择器：node:facet/verify-evidence-bundle-route.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>快捷开发批次集中验证——整批合并后统一跑 GitHub CI 并落证据再进 main</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">5 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 集中验证测试 mock GitHub CLI 与 CI 运行结果，检验失败不回退、不重复与证据落盘语义。</p>
+        <p class="meta selectors">测试选择器：node:test/sprint-central-verify.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">10 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 使用临时工作区、合成蓝图与测试结果夹具检验清单校验、同步、哈希与篡改检出。</p>
+        <p class="meta selectors">测试选择器：node:lib/tide-verification.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">1 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 使用临时工作区同步真实文件证据并启动进程内证据路由验证 API。</p>
+        <p class="meta selectors">测试选择器：node:facet/tide-verification-route.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">1 个测试选择器通过，2 个证据附件</p>
+        <p class="meta">验证方式：mock · Playwright 用例在本地 facet shell 中通过路由 mock 提供迭代客户证据包，真实渲染看板客户证据页并录制测试录屏。</p>
+        <p class="meta selectors">测试选择器：playwright:e2e/tide-verification-evidence.spec.js#~Tide 看板客户证据页展示迭代验证证据</p>
+        <div class="shots"><figure class="shot"><img src="artifacts/verification-loop-browser/01-screenshot.png" alt="看板客户证据页展示迭代截图与录屏入口 — screenshot" loading="lazy"><figcaption>看板客户证据页展示迭代截图与录屏入口 — screenshot</figcaption></figure>
+<figure class="shot"><video src="artifacts/verification-loop-browser/02-video.webm" controls playsinline></video><figcaption>看板客户证据页展示迭代截图与录屏入口 — video</figcaption></figure></div>
+      </section>
+  <footer>bundle tide-iteration-ci-52673391903 · 客户展示视图（仅含显式标记为 customer 的证据）</footer>
+</main>
+</body>
+</html>

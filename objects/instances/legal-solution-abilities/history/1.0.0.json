@@ -1,0 +1,280 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "legal-solution-abilities",
+  "title": "法律能力解决方案（识律）",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "serious-text",
+  "pack": "legal-solution",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.0.0",
+    "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "识律把法律任务拆成 8 个可装配 Ability（7 专业 + 1 自助），装配到 2 个 Agent Pack、27 个 Skill 席位（去重 25）与 1 个 Toolkit，所有引用带出处与效力状态，交付前保留人工复核门。",
+    "capabilities": [
+      {
+        "id": "legal-research",
+        "summary": "法律检索与效力核查：检索输出带 provenance 与 authority_verify（ok/warn/fail/unverified），非 ok 条目不得写成现行有效",
+        "status": "declared",
+        "roles": [
+          "lawyer-legal-counsel",
+          "legal-agent-harness",
+          "legal-reviewer-ops"
+        ]
+      },
+      {
+        "id": "contract-review",
+        "summary": "合同审查：产出风险清单、审查备忘录与修订对比表",
+        "status": "declared",
+        "roles": [
+          "lawyer-legal-counsel",
+          "legal-agent-harness",
+          "legal-reviewer-ops"
+        ]
+      },
+      {
+        "id": "civil-litigation",
+        "summary": "民事诉讼九步：阶段清单、证据卡与文书草稿",
+        "status": "declared",
+        "roles": [
+          "lawyer-legal-counsel",
+          "legal-agent-harness",
+          "legal-reviewer-ops"
+        ]
+      },
+      {
+        "id": "criminal-defense",
+        "summary": "刑事辩护：围绕刑事程序与文书提供辅助材料",
+        "status": "declared",
+        "roles": [
+          "lawyer-legal-counsel",
+          "legal-agent-harness"
+        ]
+      },
+      {
+        "id": "labor-compensation",
+        "summary": "劳动争议与赔偿计算：结合工资口径与法规数据给出测算辅助",
+        "status": "declared",
+        "roles": [
+          "lawyer-legal-counsel",
+          "legal-selfhelp-user",
+          "legal-agent-harness"
+        ]
+      },
+      {
+        "id": "litigation-docs",
+        "summary": "诉讼文书与证据整理：组织证据卡、文书草稿与引证核验表",
+        "status": "declared",
+        "roles": [
+          "lawyer-legal-counsel",
+          "legal-agent-harness",
+          "legal-reviewer-ops"
+        ]
+      },
+      {
+        "id": "policy-interpretation",
+        "summary": "政策与政治主体解读：政策文本与主体资料解读并带出处",
+        "status": "declared",
+        "roles": [
+          "lawyer-legal-counsel",
+          "legal-agent-harness"
+        ]
+      },
+      {
+        "id": "legal-selfhelp",
+        "summary": "法律自助：口语化咨询消费维权、人身损害、治安应对、婚姻家事、和解与文书草稿",
+        "status": "declared",
+        "roles": [
+          "legal-selfhelp-user",
+          "legal-agent-harness",
+          "legal-reviewer-ops"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "lawyer-legal-counsel",
+        "required": [
+          "legal-solution:legal-research",
+          "legal-solution:contract-review",
+          "legal-solution:civil-litigation",
+          "legal-solution:criminal-defense",
+          "legal-solution:labor-compensation",
+          "legal-solution:litigation-docs",
+          "legal-solution:policy-interpretation"
+        ],
+        "optional": [],
+        "budget": {
+          "maxTokens": 12000,
+          "maxOptional": 0
+        },
+        "permissions": [
+          "legal.search.read",
+          "matter.write"
+        ]
+      },
+      {
+        "role": "legal-selfhelp-user",
+        "required": [
+          "legal-solution:legal-selfhelp"
+        ],
+        "optional": [
+          "legal-solution:labor-compensation"
+        ],
+        "budget": {
+          "maxTokens": 3500,
+          "maxOptional": 1
+        }
+      },
+      {
+        "role": "legal-agent-harness",
+        "required": [
+          "legal-solution:legal-research",
+          "legal-solution:contract-review",
+          "legal-solution:civil-litigation",
+          "legal-solution:criminal-defense",
+          "legal-solution:labor-compensation",
+          "legal-solution:litigation-docs",
+          "legal-solution:policy-interpretation",
+          "legal-solution:legal-selfhelp"
+        ],
+        "optional": [],
+        "budget": {
+          "maxTokens": 8000,
+          "maxOptional": 0
+        },
+        "permissions": [
+          "ability-catalog.read",
+          "mcp.call"
+        ]
+      },
+      {
+        "role": "legal-reviewer-ops",
+        "required": [
+          "legal-solution:legal-research",
+          "legal-solution:contract-review",
+          "legal-solution:legal-selfhelp"
+        ],
+        "optional": [
+          "legal-solution:civil-litigation",
+          "legal-solution:litigation-docs"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "solution-metrics.read",
+          "ability-catalog.read"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "线上能力目录 summary 为 domains:1, packs:2, packs_ready:2, abilities:8, skills:27, toolkits:1, unassigned_skills:0, unassigned_toolkits:0, issues:0（2026-12-27 快照）",
+        "source": "packs/legal-solution/06-golden-samples/golden-ability-catalog.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "法律工作台含 4 个 MCP（fd-legal-search-mcp、fd-find-data-business-mcp、zhiyantai、fd-zhengxin），法律自助含 2 个 MCP；工作台 18 skill 席位 + 自助 9 席，共享 2 个 skill",
+        "source": "packs/legal-solution/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "权威引用需带 provenance 与 authority_verify；超过 90 天标 stale 并可回访原条目；不出正式法律意见、不做胜诉率或裁判结果预测",
+        "source": "packs/legal-solution/05-glossary-and-rules.yaml",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/legal-solution 与 python3 packs/legal-solution/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/legal-solution/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "蓝图 v8 仍描述旧 8 个 packBindings / 3 个面，需升 v9 对齐线上 ability 目录口径（N1）",
+      "线上 LLM 审查出现读超时 / 429 队列满，合同审查与批量审查存在 blocked 风险（R-02）",
+      "领域质量门当前 pass 4 / fail 1 / warn 1 / blocked 1；/api/solution/legal/metrics 匿名 401，需登录刷新金样本（R-05）",
+      "law-workbench（事项工作台）与 serious-text（能力/入口面）职责不同，需在目录侧持续写清边界与互链（N5）",
+      "领域目录 solves[0] 读数（2026-09-09）已超过 90 天标 stale，且自助场景缺少独立金样本（N3/N6）"
+    ],
+    "next_steps": [
+      "升产品蓝图 v9 到 2 pack × 8 ability 口径并刷新金样本",
+      "逐项清零质量门 fail/warn/blocked，登录后刷新 metrics 金样本",
+      "在 catalog/领域页补 law-workbench 与 serious-text 的边界说明与互链",
+      "刷新 domains.json solves[0] 读数并补自助场景金样本"
+    ],
+    "decisions": [
+      {
+        "decision": "以 2 个交付壳 pack + 独立 ability 目录承载法律能力，不再按子领域拆 8 个套件",
+        "consequence": "新增能力优先挂 ability；skill 未被任何 ability 认领会让目录 unassigned 冒红"
+      },
+      {
+        "decision": "Word 交付走 OOXML 文件级修订稿（w:ins + 批注 + 引证核验表），不做编辑器 add-in",
+        "consequence": "任意编辑器可打开；真实编辑器打开兼容性进入金样本验证"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/legal-solution/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/legal-solution/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/legal-solution/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/legal-solution/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/legal-solution/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/legal-solution/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/legal-solution/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/legal-solution/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/legal-solution/architecture/04-capability-map.c4"
+    },
+    {
+      "id": "pack-06-golden-samples-golden-ability-catalog-json",
+      "path": "../../../packs/legal-solution/06-golden-samples/golden-ability-catalog.json"
+    },
+    {
+      "id": "pack-06-golden-samples-golden-serious-abilities-json",
+      "path": "../../../packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/legal-solution 真源生成领域能力解决方案：8 个能力原子 + 4 个岗位档案 + 4 条证据"
+    }
+  ]
+}

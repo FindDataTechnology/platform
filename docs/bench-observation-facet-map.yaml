@@ -1,0 +1,108 @@
+schema: bench-observation-facet-map/v1
+version: 1
+updated: 2026-12-28
+owner: facet-tide
+consumer_story: us-bench-obs-facet-consumer
+consumer_change: facet-bench-observation-consumer
+kernel_contract: zhiyantai-internal:docs/bench-observation-contract.md
+kernel_catalog_map: zhiyantai-internal:docs/bench-observation-catalog-map.yaml
+status_legend:
+  p1_dogfood: P1 Tide 首个接入并 30 天回填/双跑对拍
+  p2_expand: P2 接入（collab / solution-ops / platform）
+  needs_collector: 源表已有数据但无观测采集器
+  sampled_only: B 层高量 trace，默认不落事实库，只允许采样/短 TTL
+  deprecate: 旧口径/旧快照，切换后停写归档
+producer_boundary:
+  role: FACET/Tide 是生产者与消费者，不是观测内核；P0 不改业务写路径
+  source_tables_authoritative: true
+  no_facet_formula_after_cutover: true
+  no_raw_transcript_upload: true
+  thin_consumer_client: lib/bench-obs-client.js（P1 新增；只读 /api/v1/obs/* 或同源 MCP，不在本地重算公式）
+  contract_parity: 复用 scripts/bench-contract-parity.mjs 思路，在 P1 增加 obs 消费比对（schema/version/quality/catalog_digest）
+source_tables:
+  - {table: tide.task_events, rows_observed: 122156, tier: A, target_schema: tide.task_event, collector: tide.task-events, phase: p1_dogfood, idempotency_key: task_events.id, notes: 高量事件，按 schema 取白名单字段与维度，不搬原始大文本}
+  - {table: tide.tide_session_closings, rows_observed: 2120, tier: A, target_schema: tide.session_closing, collector: tide.session-closings, phase: p1_dogfood, idempotency_key: session_id/id, notes: 结算/门禁/归因会话分钟来源}
+  - {table: tide.tide_eval_v2_snapshots, rows_observed: 13, tier: A, target_schema: legacy.tide_eval_v2_snapshot, collector: tide.legacy-parity, phase: p1_dogfood, notes: P1 只读对拍用，切换后停写；bucket 覆盖历史，旧 revision 不可恢复}
+  - {table: tide.tide_retro_snapshots, rows_observed: 7, tier: A, target_schema: legacy.tide_retro_snapshot, collector: tide.legacy-parity, phase: p1_dogfood, notes: 对拍后停写}
+  - {table: tide.tide_metric_snapshots, rows_observed: 13, tier: A, target_schema: legacy.tide_metric_v1_snapshot, collector: none, phase: deprecate, notes: 12-27 22:05 后停更，仅归档}
+  - {table: facet.collab_metric_snapshots, rows_observed: 2170, tier: A, target_schema: collab.metric_snapshot, collector: collab.metrics, phase: p2_expand, notes: 无 launchd、请求/CLI 写入、混存 catalog v4–v7；P2 先补定义/定时采集/维度与断流}
+  - {table: facet.work_narrative_events, rows_observed: 1300, tier: A, target_schema: facet.narrative_event, collector: facet.work-narrative, phase: p2_expand}
+  - {table: facet.work_artifacts, rows_observed: 1, tier: A, target_schema: facet.artifact, collector: facet.artifacts, phase: p2_expand}
+  - {table: facet.work_artifact_events, rows_observed: 6, tier: A, target_schema: facet.artifact_event, collector: facet.artifacts, phase: p2_expand}
+  - {table: facet.work_artifact_reviews, rows_observed: 2, tier: A, target_schema: facet.artifact_review, collector: facet.artifacts, phase: p2_expand}
+  - {table: facet.harness_runtime_turns, rows_observed: 122, tier: B, target_schema: trace.harness_turn, collector: none, phase: sampled_only, notes: 默认不进 obs_fact_events；如需排查走独立 trace 分区+脱敏+短 TTL}
+  - {table: facet.harness_memory_usage_events, rows_observed: 116, tier: A, target_schema: facet.memory_usage_event, collector: facet.memory, phase: p2_expand}
+  - {table: facet.harness_memory_reviews, rows_observed: 183, tier: A, target_schema: facet.memory_review, collector: facet.memory, phase: p2_expand}
+  - {table: facet.harness_capability_reuse_events, rows_observed: 77, tier: A, target_schema: facet.capability_reuse_event, collector: facet.capability, phase: p2_expand}
+  - {table: packs.billing_snapshots, rows_observed: 24, tier: A, target_schema: packs.billing_snapshot, collector: packs.billing, phase: p2_expand, notes: 成本/token 指标来源}
+  - {table: packs.supply_write_audit, rows_observed: 1940, tier: A, target_schema: packs.supply_write_audit, collector: packs.supply-audit, phase: p2_expand}
+  - {table: facet_work.fleet.work_tasks, rows_observed: 35, tier: A, target_schema: facet_work.work_task, collector: facet-work.tasks, phase: p2_expand}
+  - {table: facet_work.work_records, rows_observed: 517, tier: A, target_schema: facet_work.work_record, collector: facet-work.records, phase: p2_expand}
+  - {table: facet_work.work_nodes, rows_observed: 5, tier: A, target_schema: facet_work.work_node, collector: facet-work.nodes, phase: p2_expand}
+facet_metric_migration:
+  - source: paas-tide:lib/facet-metric-ontology.js
+    count: 62
+    target: canonical IDs unchanged (host.* / facet.* / tide.* / retro.* / commitment.* / blueprint.* / capability.*)
+    phase: p1_dogfood for tide.* / retro.* / commitment.* / blueprint.* / capability.*; p2_expand for host.* / facet.*
+    notes: 补 owner/population/numerator/denominator/exclusions/null_policy/dimensions/freshness/decision_use 后作为 MetricDefinition 发布；不在 FACET 保留第二份公式
+  - source: paas-tide:lib/tide-eval-v2.js
+    daily_field_count: 42
+    batch_field_count: 23
+    target_rule: 已有 tide.* / retro.* 语义与公式对齐的复用原 ID；其余用 tide.eval.<field> 并登记旧字段 alias；batch 指标为 7d 滚动窗口独立定义
+    samples:
+      - {field: done_cards, canonical: tide.done_cards, note: 需核对与 facet-metric-ontology 总体一致}
+      - {field: sessions, canonical: tide.sessions}
+      - {field: sessions_per_done, canonical: tide.sessions_per_done_card, note: 对齐分母（已完成卡）}
+      - {field: gate_pass_code, canonical: retro.gate_pass_code, note: exclusions 必须含 infra_red 与 forced_closed}
+      - {field: stale_reap, canonical: tide.stale_reap}
+      - {field: slot_hours_per_card_attributed, canonical: tide.eval.slot_hours_per_card_attributed, note: 需补分子/分母/归因规则与 stale_reap 排除项}
+      - {field: slot_hours_per_card_attributed_effective, canonical: tide.eval.slot_hours_per_card_attributed_effective}
+    history_fix: tide_eval_v2_snapshots 的 ON CONFLICT(bucket) DO UPDATE 由 P1 对拍后停用；新快照必须 append-only revision；旧覆盖版本不可恢复
+  - source: paas-tide 回看口径与 tide_retro_snapshots
+    target: retro.*
+    phase: p1_dogfood
+    notes: 与 tide-eval/v2 同名字段只保留一份 canonical definition
+  - source: paas-tide:docs/long-term-collaboration-metrics.yaml
+    count: 35
+    catalog_version: 7 (updated 2026-12-26)
+    target: canonical ID 保留原 metric 名，命名空间 collab（读面 collab.<id>）；metric_schema_version 进入定义版本/快照契约
+    phase: p2_expand
+    status: available=8 / partial=18 / planned=9
+    dimensions_required: [metricSchemaVersion, generation, blueprintVersion, gitSha, profileId, profileVersion, tenantId, harness, role, windowStart, windowEnd]
+    dimensions_optional: [lane, pack]
+    gaps: [catalog v4–v7 混存, 无 launchd/定时采集, 12-27 03:39 后断流, partial/planned 缺完整定义, min_samples_for_regression=30 未进统一判定]
+  - source: paas-tide:server/routes/domain-ops.js
+    domains: [yizuo-platform, serious-social, marketing, wanxing, investment-research]
+    target_rule: solution.<domain>.<metric_or_check>
+    phase: p2_expand
+    gaps: [请求时现算无历史快照, marketing 跨 cell_* schema UNION 且缺 order_ref 取 NULL, wanxing/investment-research 为远程 opsUrl 需缓存最后一次成功快照与 as_of, blocked 状态需映射到 verdict inconclusive + health gap]
+empty_tables_blockers:
+  - {table: task_flows.task_costs, affects: [cost_per_verified_change_tokens, capability.cost_misaligned], handling: P2 补采集或标 unavailable，不得写 0}
+  - {table: collab_token_ledger, affects: [cost/token 指标], handling: P2 补采集或 unavailable}
+  - {table: pack_usage_events, affects: [pack 使用类指标], handling: P2 补采集或 unavailable}
+  - {table: subagent_usage_events, affects: [子智能体用量], handling: P2 补采集或 unavailable}
+  - {table: main.marketing_events, affects: [solution.marketing.*], handling: P2 迁移/补采；跨 cell schema 先归一}
+  - {table: comm_metric_counters, affects: [通知/沟通指标], handling: P2 补采集或 unavailable}
+  - {table: knowledge_search_events, affects: [知识检索指标], handling: P2 补采集或 unavailable}
+  - {table: outbound_ledger, affects: [外发指标], handling: P2 补采集或 unavailable}
+  - {table: notifications, affects: [notification_ack_rate / unread_age_p95_hours], handling: P2 补采集或 unavailable}
+  - {table: fleets.member_turn_events, affects: [成员回合指标], handling: P2 补采集或 unavailable}
+  - {table: trace.trace_events, affects: [trace/turn 指标], handling: B 层采样评估；facet=0 / tide=6 当前无稳定来源}
+dual_run_plan:
+  p0: 只交蓝图/契约/映射；不改写路径
+  p1:
+    - 知验台提供 /api/v1/obs/* 与同源 MCP；FACET 新增 lib/bench-obs-client.js 只读客户端
+    - Tide 选定指标（tide.done_cards、retro.gate_pass_code、tide.sessions_per_done_card、tide.eval.slot_hours_per_card_attributed、tide.stale_reap、tide.forced_redo）回填 30 天 + 实时双跑
+    - 对拍维度：value / numerator / denominator / sample_count / quality / definition_version / catalog_digest / window；差异写具名 gap 并阻断切读面
+    - 读面开关按指标组逐步切换，保留旧路径回退；对拍通过后停写 legacy tide_eval_v2_snapshots / tide_retro_snapshots（先归档只读）
+  p2:
+    - collab 35 指标先修 catalog version/定时采集/断流，再接统一读面
+    - solution-ops 5 域转 collector + 快照；marketing schema UNION 与远程 ops 可用性单列 gap
+    - platform host.*/facet.* 运维指标独立 collector 接入
+  p3:
+    - 旧采集器停用；FACET 看板/日报改读统一读面；无租户/无 owner 的旧脚本清理
+read_contract_checks:
+  - 不新增 FACET 本地公式/快照表；切换后查询同一窗口须与知验台 API/MCP 同值同源
+  - 响应必带 definition_version、catalog_digest、window、sample_count、quality、source
+  - 缺数字返回 unavailable/no_denominator + gap，不填 0
+  - 不改业务写路径；P0 期间旧路径照常运行

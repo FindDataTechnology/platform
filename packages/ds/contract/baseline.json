@@ -1,0 +1,9 @@
+{
+  "version": 0,
+  "note": "上一个已发布契约（ds 0.1.0）：只有 settings / list / detail，无 workbench / dashboard / entry / object。`ds contract` 用它判定变更等级。",
+  "surfaces": {
+    "settings": { "title": "设置", "allowed": ["Card", "Tabs", "FormDialog", "FilterBar", "DataTable", "EmptyState", "ErrorState", "LoadingState", "StatusPill", "Toast", "ConfirmDialog", "Button"], "maxRung": "L2", "antiPatterns": ["在设置页内嵌业务看板"] },
+    "list": { "title": "列表", "allowed": ["DataTable", "FilterBar", "Card", "EmptyState", "ErrorState", "LoadingState", "StatusPill", "Toast", "ConfirmDialog", "Button"], "maxRung": "L2", "antiPatterns": ["在列表页复制一套筛选状态机"] },
+    "detail": { "title": "详情", "allowed": ["MasterDetail", "DataTable", "Card", "Tabs", "EmptyState", "ErrorState", "LoadingState", "StatusPill", "Toast", "ConfirmDialog", "Button"], "maxRung": "L2", "antiPatterns": ["继续新增 detail 表面；新页面应声明 object"] }
+  }
+}

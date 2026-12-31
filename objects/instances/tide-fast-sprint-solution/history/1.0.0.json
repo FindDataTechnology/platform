@@ -1,0 +1,227 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "tide-fast-sprint-solution",
+  "title": "Tide Fast Sprint 开发模式能力解决方案",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "software-development",
+  "pack": "tide-fast-sprint",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.0.0",
+    "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "Tide Fast Sprint（facet-sprint/1）从实时缺口（不读历史 changes/task_ledger）开出一轮并行 sprint，每包独立 git worktree + 持久 doubao-acp 会话、最多 18 路并发，最后由串行集成工作树验收合并并只回滚失败包。",
+    "capabilities": [
+      {
+        "id": "realtime-gap-plan",
+        "summary": "一条命令从实时缺口（scanRepoGaps，不读 changes/task_ledger）开成 sprint，写出 facet-sprint/1 记录",
+        "status": "declared",
+        "roles": [
+          "operator-product-owner",
+          "integrator-reviewer"
+        ]
+      },
+      {
+        "id": "parallel-worktree-acp",
+        "summary": "每包独立 git worktree + 持久 doubao-acp 会话，最多 18 路并发；记录 worktree、branch、sessionId、commitSha",
+        "status": "declared",
+        "roles": [
+          "operator-product-owner",
+          "execution-session",
+          "integrator-reviewer"
+        ]
+      },
+      {
+        "id": "quota-continue",
+        "summary": "额度提示后同会话发「继续」续跑，不直接判失败终态（单测覆盖；真跑观测待补）",
+        "status": "declared",
+        "roles": [
+          "operator-product-owner",
+          "execution-session"
+        ]
+      },
+      {
+        "id": "sequential-integrate-rollback",
+        "summary": "串行集成 + verify 验收；merge 冲突标 merge_conflict，verify/空白检查失败 reset 到合并前并标 verify_failed，只回滚该包",
+        "status": "declared",
+        "roles": [
+          "operator-product-owner",
+          "integrator-reviewer"
+        ]
+      },
+      {
+        "id": "sprint-status-read",
+        "summary": "status/show/list 随时可读每包 status、branch、sessionId、changedFiles、lastError",
+        "status": "declared",
+        "roles": [
+          "operator-product-owner",
+          "execution-session",
+          "integrator-reviewer"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "operator-product-owner",
+        "required": [
+          "tide-fast-sprint:realtime-gap-plan",
+          "tide-fast-sprint:parallel-worktree-acp",
+          "tide-fast-sprint:sequential-integrate-rollback",
+          "tide-fast-sprint:sprint-status-read"
+        ],
+        "optional": [
+          "tide-fast-sprint:quota-continue"
+        ],
+        "budget": {
+          "maxTokens": 6500,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "sprint.plan",
+          "sprint.integrate"
+        ]
+      },
+      {
+        "role": "execution-session",
+        "required": [
+          "tide-fast-sprint:parallel-worktree-acp",
+          "tide-fast-sprint:quota-continue"
+        ],
+        "optional": [
+          "tide-fast-sprint:sprint-status-read"
+        ],
+        "budget": {
+          "maxTokens": 4000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "sprint.packet.execute"
+        ]
+      },
+      {
+        "role": "integrator-reviewer",
+        "required": [
+          "tide-fast-sprint:sequential-integrate-rollback",
+          "tide-fast-sprint:sprint-status-read",
+          "tide-fast-sprint:realtime-gap-plan"
+        ],
+        "optional": [
+          "tide-fast-sprint:parallel-worktree-acp"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "sprint.integrate"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "v0 已落地 3 个提交（b6c14fce9d / addf8b492b / a5364677a9），单测 4/4 通过；首轮真实 sprint sprint-1798376623792 扫 55 份蓝图 / 9 active change / 224 story gap → 18 包（快照 16 awaiting_integration / 2 failed）",
+        "source": "packs/tide-fast-sprint/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "capacity 1–18 默认 18；单会话超时 1,800,000 ms；verify 命令超时 600,000 ms；记录路径 ~/.facet/sprint/<sprintId>.json",
+        "source": "packs/tide-fast-sprint/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "v0 不直接合并主分支、不做文件归属内核锁、不做每故事级完整验证、不读历史台账",
+        "source": "packs/tide-fast-sprint/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/tide-fast-sprint 与 node check-workspace.mjs 均通过（2026-12-28）",
+        "source": "packs/tide-fast-sprint/index.yaml",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "真实 sprint 的 2 包 failed 均为 commit 撞 .gitignore（反例 R-01），需补提交路径/忽略规则治理",
+      "18 路并发假设 A1、额度续跑假设 A3、verify-command 足够性假设 A4 仍待真跑或操作者约定验证",
+      "v0 不做文件归属内核锁，真实冲突只在 integrate 时暴露为 merge_conflict；不直接合并主分支",
+      "v0 不做看板面板，只有 CLI JSON（status/show/list）可见，sprint 面板接入尚未实现",
+      "每故事级完整验证尚未落地，当前只有集成后 verify 命令 + git diff --check"
+    ],
+    "next_steps": [
+      "继续收集真跑 18 包与 integrate 结果，修复 commitPacketWorktree 的 .gitignore 撞车路径（N1）",
+      "补失败细分与重试指引（commit 失败 vs 会话失败），明确 verify-command 约定并接入每故事完整验证（N2/N3）",
+      "评估文件归属/冲突策略与 sprint 看板接入，并观测额度续跑真跑指标（N4/N5/N6）"
+    ],
+    "decisions": [
+      {
+        "decision": "全速模式保留 worktree 隔离 + 串行集成验收，不直接合并主分支",
+        "consequence": "并行干、串行收；失败只回滚该包，人工复核 integration 分支后再合入"
+      },
+      {
+        "decision": "只认实时扫描，不读历史 changes/task_ledger",
+        "consequence": "避免历史台账过期导致派错活；实时扫描是唯一输入来源"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/tide-fast-sprint/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/tide-fast-sprint/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/tide-fast-sprint/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/tide-fast-sprint/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/tide-fast-sprint/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/tide-fast-sprint/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/tide-fast-sprint/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/tide-fast-sprint/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/tide-fast-sprint/architecture/04-capability-map.c4"
+    },
+    {
+      "id": "pack-06-golden-samples-live-sprint-excerpt-json",
+      "path": "../../../packs/tide-fast-sprint/06-golden-samples/live-sprint-excerpt.json"
+    },
+    {
+      "id": "pack-06-golden-samples-real-smoke-json",
+      "path": "../../../packs/tide-fast-sprint/06-golden-samples/real-smoke.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/tide-fast-sprint 真源生成领域能力解决方案：5 个能力原子 + 3 个岗位档案 + 4 条证据"
+    }
+  ]
+}

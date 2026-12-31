@@ -1,0 +1,72 @@
+{
+  "_meta": {
+    "story": "us-bench-domain-units",
+    "captured_at": "2026-12-27T18:56:28.140Z",
+    "endpoint": "https://mcp.finddatatech.cloud/zhiyantai/mcp",
+    "tool": "domain_list",
+    "arguments": {},
+    "note": "实读 receipts（2026-12-28）：知验台 MCP 真取，原样保存，供纯函数与 MCP 客户端测试做真实形状夹具。"
+  },
+  "rows": [
+    {
+      "key": "legal",
+      "name": "法律域",
+      "path": "legal",
+      "parent_key": null
+    },
+    {
+      "key": "gov",
+      "name": "政务公开",
+      "path": "gov",
+      "parent_key": null
+    },
+    {
+      "key": "data-ontology",
+      "name": "数据本体域",
+      "path": "data-ontology",
+      "parent_key": null
+    },
+    {
+      "key": "erp",
+      "name": "ERP 板块",
+      "path": "erp",
+      "parent_key": null
+    },
+    {
+      "key": "finance",
+      "name": "金融数据域",
+      "path": "finance",
+      "parent_key": null
+    },
+    {
+      "key": "standards",
+      "name": "Standards",
+      "path": "standards",
+      "parent_key": null
+    },
+    {
+      "key": "fd-observatory",
+      "name": "fd-open-data 观测",
+      "path": "fd-observatory",
+      "parent_key": null
+    },
+    {
+      "key": "fd-open-data-ontology",
+      "name": "fd-open-data 观测",
+      "path": "fd-open-data-ontology",
+      "parent_key": null
+    },
+    {
+      "key": "video-metrics",
+      "name": "视频内容指标本体",
+      "path": "data-ontology/video-metrics",
+      "parent_key": null
+    },
+    {
+      "key": "content-production-metrics",
+      "name": "通用内容制作指标本体",
+      "path": "data-ontology/content-production-metrics",
+      "parent_key": null
+    }
+  ]
+}

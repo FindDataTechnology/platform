@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>源发现（OpenDataMCP） · 管理看板</title>
+<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->
+<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>
+</head>
+<body>
+<main>
+<h1>源发现（OpenDataMCP） · 管理看板</h1>
+<p class="sub">把一个网站或行业线索变成可审批的数据源登记：用 OpenDataMCP ops 工具记录候选、保存页面分析证据、校验并保存 DatasourceManifest draft，由 source_manifest_decide 审批；含 fd-source-discovery 技能与 fd-open-data-mcp 的 8 个 source_* 工具白名单（scope data:admin）。</p>
+<h2>概览</h2>
+<div class="kpi"><div class="k-label">技能</div><div class="k-value">1</div><div class="k-hint">skills</div></div>
+<div class="kpi"><div class="k-label">岗位</div><div class="k-value">0</div><div class="k-hint">agents</div></div>
+<div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">1</div><div class="k-hint">mcpServers</div></div>
+<div class="kpi"><div class="k-label">声明工具</div><div class="k-value">8</div><div class="k-hint">allowTools</div></div>
+<h2>在册清单</h2>
+<h3>技能</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>fd-source-discovery</td><td></td><td>源发现管线（OpenDataMCP ops 面）——把一个网站/行业线索变成可审批的数据源登记：discover（搜索/浏览由 agent 自己做）→ 记录候选与覆盖 → 保存页面分析证据 → 起草并校验 DatasourceManifest → 存 draft。适用于「给一个网站/行业建持续数据源」「侦查数据源」「这个源我们有没有登记过」「起草/校验 DatasourceManifest」。</td></tr></tbody></table>
+<h3>MCP 服务</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>fd-open-data-mcp</td><td>8 tools</td><td>OpenDataMCP ops 面（data:admin）：源发现候选、页面分析证据、DatasourceManifest 校验/草稿/审批。</td></tr></tbody></table>
+<p class="sub">来源：packs/source-discovery/manifest.json</p>
+</main>
+</body>
+</html>

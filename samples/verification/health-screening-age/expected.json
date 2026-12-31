@@ -1,0 +1,19 @@
+{
+  "measure": "InScreeningAgeRange",
+  "asOf": "2023-01-01",
+  "note": "期望值不是引擎算出来的，是按「2023-01-01 时的周岁」手算并写成外部基准：40 <= 年龄 < 75 为 true。null 表示证据不全（缺出生日期），必须记为 unknown 而不是 false。",
+  "cohorts": {
+    "clean": {
+      "file": "cohort-clean.json",
+      "expect": { "p1": true, "p2": false, "p3": false }
+    },
+    "missing-dob": {
+      "file": "cohort-missing-dob.json",
+      "expect": { "p1": true, "p2": false, "p3": false, "p4": null }
+    },
+    "shifted": {
+      "file": "cohort-shifted.json",
+      "expect": { "p1": true, "p2": false, "p3": false }
+    }
+  }
+}

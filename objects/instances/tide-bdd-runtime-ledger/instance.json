@@ -1,0 +1,151 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "tide-bdd-runtime-ledger",
+  "title": "对象库运行态文档台账与过滤下钻行为场景",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "bdd-scenarios",
+  "template": {
+    "id": "doc-bdd-scenarios",
+    "version": "1.0.0",
+    "digest": "sha256:fe11e1a37db1738946655e4bb529c62d55440ccee1bee48cfab2758c95a1bec6"
+  },
+  "blocks": {
+    "summary": "用 BDD 行为场景描述 Tide 运行态文档台账、对象库汇总、过滤与 Sprint 下钻闭环，覆盖 API、对象库页面和 /sprint 过滤栏的关键验收行为。",
+    "scenarios": [
+      {
+        "id": "SCN-001",
+        "title": "对象库展示运行态文档总览",
+        "given": [
+          "运行态存在至少一个含文档记录的 Run",
+          "GET /api/object-documents 返回 runtimeDocuments"
+        ],
+        "when": [
+          "用户打开 #/objects"
+        ],
+        "then": [
+          "页面展示运行态文档产出总量、已产出数、必选缺失数、校验异常数、模板漂移与弃用数",
+          "每个模式卡片展示该模式运行态 Run/Packet/文档统计",
+          "存在候选时显示按模板汇总与按 Workstream 汇总"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-002",
+        "title": "按处置动作和模式筛选待处理文档",
+        "given": [
+          "运行态台账包含 fix_document、complete_document、produce_document 等多种处置建议",
+          "对象库加载待处理文档列表"
+        ],
+        "when": [
+          "用户在待处理文档区选择处置动作或模式"
+        ],
+        "then": [
+          "列表只显示匹配当前筛选的待处理文档",
+          "计数显示当前筛选命中数与前 12 条截断",
+          "筛选无结果时显示当前筛选下没有待处理文档"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-003",
+        "title": "从对象库下钻到 Sprint 已过滤台账",
+        "given": [
+          "对象库存在待处理文档或模板/Workstream 汇总"
+        ],
+        "when": [
+          "用户点击在 /sprint 定位、下钻模板台账或在台账筛选"
+        ],
+        "then": [
+          "跳转到 /sprint 并携带对应 docMode/docStatus/docAction/docTemplate/docWorkstream/docSprint/docPacket 参数",
+          "Sprint 台账过滤栏回填对应条件并请求带参 /api/tide/workstreams",
+          "URL 可通过刷新或复制保持同一过滤视图"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-004",
+        "title": "Workstreams API 只过滤台账不改动工作流列表",
+        "given": [
+          "存在 Workstream 记录与运行态文档"
+        ],
+        "when": [
+          "客户端请求 GET /api/tide/workstreams?status=invalid&action=fix_document"
+        ],
+        "then": [
+          "返回的 documentLedger 只包含匹配文档且计数按匹配结果重算",
+          "workstreams 列表仍返回原有 Workstream，不因台账过滤而减少"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-005",
+        "title": "过滤无匹配时保留过滤入口",
+        "given": [
+          "用户设置了一个没有命中文档的过滤组合"
+        ],
+        "when": [
+          "台账接口返回空结果"
+        ],
+        "then": [
+          "/sprint 仍展示台账过滤表单和当前过滤条件",
+          "提供清空过滤按钮并显示无匹配文档提示"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-006",
+        "title": "模板升级与弃用处置建议可见",
+        "given": [
+          "存在固定旧模板版本的文档实例或历史记录"
+        ],
+        "when": [
+          "用户查看台账或对象库待处理文档"
+        ],
+        "then": [
+          "展示 templateDeprecation 与 remediation.action",
+          "待处理文档按处置优先级排序（fix_document、migrate_instance、upgrade_template 等）"
+        ],
+        "status": "passing"
+      }
+    ],
+    "edgeCases": [
+      "运行态没有任何文档记录时按模板/Workstream 显示暂无产出",
+      "Workstream 为空时按 (standalone) 汇总并显示独立运行",
+      "actionableTotal 大于对象库加载的上限 60 条时提示到 /sprint 查看完整结果",
+      "过滤值包含模板 ref 的 @ 与版本号时需在 URL 中安全编码",
+      "同一 Run 多个 Packet 命中过滤时按命中文档重算 packetCount"
+    ],
+    "openQuestions": [
+      "是否需要在对象库直接提供分页加载超过 60 条的待处理文档，而不只是跳转 /sprint？",
+      "是否应支持多选状态与多选处置动作组合筛选？"
+    ]
+  },
+  "refs": [
+    {
+      "id": "ledger",
+      "path": "../../../lib/development-document-ledger.js"
+    },
+    {
+      "id": "object-view",
+      "path": "../../../facet/web/src/ObjectDocsView.tsx"
+    },
+    {
+      "id": "sprint-view",
+      "path": "../../../facet/web/public/sprint.html"
+    },
+    {
+      "id": "ledger-test",
+      "path": "../../../test/development-document-ledger.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "按 doc-bdd-scenarios@1.0.0 编写首份行为场景实例，覆盖运行态台账、对象库筛选与 /sprint 过滤下钻的已验证行为"
+    }
+  ]
+}

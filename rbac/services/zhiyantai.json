@@ -1,0 +1,2300 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "zhiyantai",
+  "title": "知验台 API",
+  "description": "知验台（法律事项工作台）事项、材料、审查运行、引证核验、导出、行业包、合规模块与技能模板 API 全量路由。",
+  "domain": "law-workbench",
+  "kind": "external",
+  "owner": "serious-text",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-26",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "zhiyantai"
+  },
+  "upstream": {
+    "baseUrlEnv": "ZHIYANTAI_API_URL",
+    "repo": "zhiyantai-internal"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "zhiyantai-internal",
+    "files": [
+      "src/web/app.py",
+      "src/web/public_app.py",
+      "src/web/auth/deps.py",
+      "src/web/routes/admin.py",
+      "src/web/routes/api.py",
+      "src/web/routes/asset_api.py",
+      "src/web/routes/asset_transfer.py",
+      "src/web/routes/auth.py",
+      "src/web/routes/authoring.py",
+      "src/web/routes/clauses.py",
+      "src/web/routes/console.py",
+      "src/web/routes/contract_context.py",
+      "src/web/routes/contracts.py",
+      "src/web/routes/dashboard.py",
+      "src/web/routes/distribution.py",
+      "src/web/routes/generation.py",
+      "src/web/routes/law_catalog.py",
+      "src/web/routes/law_info.py",
+      "src/web/routes/pages.py",
+      "src/web/routes/promotion.py",
+      "src/web/routes/public_overview.py",
+      "src/web/routes/review.py",
+      "src/web/routes/samples.py",
+      "src/web/routes/search.py",
+      "src/web/routes/workspace.py"
+    ],
+    "framework": "fastapi",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/metrics",
+      "/.well-known/*",
+      "/openapi.json",
+      "/docs",
+      "/redoc"
+    ]
+  },
+  "actions": [
+    {
+      "name": "post",
+      "title": "POST /...",
+      "kind": "create",
+      "method": "POST",
+      "path": "/..."
+    },
+    {
+      "name": "get-admin-templates",
+      "title": "GET /admin/templates",
+      "kind": "read",
+      "method": "GET",
+      "path": "/admin/templates"
+    },
+    {
+      "name": "get-admin-templates-name",
+      "title": "GET /admin/templates/{name}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/admin/templates/{name}"
+    },
+    {
+      "name": "post-admin-templates",
+      "title": "POST /admin/templates",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/templates"
+    },
+    {
+      "name": "post-admin-templates-name-versions",
+      "title": "POST /admin/templates/{name}/versions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/templates/{name}/versions"
+    },
+    {
+      "name": "get-admin-domains",
+      "title": "GET /admin/domains",
+      "kind": "read",
+      "method": "GET",
+      "path": "/admin/domains"
+    },
+    {
+      "name": "post-admin-domains",
+      "title": "POST /admin/domains",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/domains"
+    },
+    {
+      "name": "get-admin-domains-domain-key",
+      "title": "GET /admin/domains/{domain_key}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/admin/domains/{domain_key}"
+    },
+    {
+      "name": "post-admin-domains-domain-key-6b4b59",
+      "title": "POST /admin/domains/{domain_key}/members/add",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/domains/{domain_key}/members/add"
+    },
+    {
+      "name": "post-admin-domains-domain-key-95dd9a",
+      "title": "POST /admin/domains/{domain_key}/members/role",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/domains/{domain_key}/members/role"
+    },
+    {
+      "name": "post-admin-domains-domain-key-86a0e9",
+      "title": "POST /admin/domains/{domain_key}/members/remove",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/domains/{domain_key}/members/remove"
+    },
+    {
+      "name": "post-admin-domains-domain-key-915ec2",
+      "title": "POST /admin/domains/{domain_key}/invitations",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/domains/{domain_key}/invitations"
+    },
+    {
+      "name": "post-admin-domains-domain-key-f63782",
+      "title": "POST /admin/domains/{domain_key}/rag/register",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/domains/{domain_key}/rag/register"
+    },
+    {
+      "name": "post-admin-domains-domain-key-fb2e37",
+      "title": "POST /admin/domains/{domain_key}/rag/ingest",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/domains/{domain_key}/rag/ingest"
+    },
+    {
+      "name": "get-admin-invite-token",
+      "title": "GET /admin/invite/{token}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/admin/invite/{token}"
+    },
+    {
+      "name": "get-admin-libraries",
+      "title": "GET /admin/libraries",
+      "kind": "read",
+      "method": "GET",
+      "path": "/admin/libraries"
+    },
+    {
+      "name": "post-admin-libraries",
+      "title": "POST /admin/libraries",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/libraries"
+    },
+    {
+      "name": "post-admin-libraries-library-k-5c9a28",
+      "title": "POST /admin/libraries/{library_key}/sources",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/libraries/{library_key}/sources"
+    },
+    {
+      "name": "post-admin-libraries-library-k-9588d9",
+      "title": "POST /admin/libraries/{library_key}/subscribe",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/libraries/{library_key}/subscribe"
+    },
+    {
+      "name": "get-admin-invite-token-accept",
+      "title": "GET /admin/invite/{token}/accept",
+      "kind": "read",
+      "method": "GET",
+      "path": "/admin/invite/{token}/accept"
+    },
+    {
+      "name": "post-admin-invite-token-accept",
+      "title": "POST /admin/invite/{token}/accept",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/invite/{token}/accept"
+    },
+    {
+      "name": "get-api-rubrics",
+      "title": "GET /api/rubrics",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/rubrics"
+    },
+    {
+      "name": "get-api-rubrics-name",
+      "title": "GET /api/rubrics/{name}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/rubrics/{name}"
+    },
+    {
+      "name": "post-api-rubrics",
+      "title": "POST /api/rubrics",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/rubrics"
+    },
+    {
+      "name": "patch-api-rubrics-name",
+      "title": "PATCH /api/rubrics/{name}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/rubrics/{name}"
+    },
+    {
+      "name": "delete-api-rubrics-name",
+      "title": "DELETE /api/rubrics/{name}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/rubrics/{name}"
+    },
+    {
+      "name": "post-api-rubrics-name-criteria",
+      "title": "POST /api/rubrics/{name}/criteria",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/rubrics/{name}/criteria"
+    },
+    {
+      "name": "post-api-rubrics-name-criteria-reorder",
+      "title": "POST /api/rubrics/{name}/criteria/reorder",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/rubrics/{name}/criteria/reorder"
+    },
+    {
+      "name": "patch-api-rubrics-name-criteria-cid",
+      "title": "PATCH /api/rubrics/{name}/criteria/{cid}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/rubrics/{name}/criteria/{cid}"
+    },
+    {
+      "name": "delete-api-rubrics-name-criteria-cid",
+      "title": "DELETE /api/rubrics/{name}/criteria/{cid}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/rubrics/{name}/criteria/{cid}"
+    },
+    {
+      "name": "get-api-prompts",
+      "title": "GET /api/prompts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/prompts"
+    },
+    {
+      "name": "get-api-prompts-name",
+      "title": "GET /api/prompts/{name}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/prompts/{name}"
+    },
+    {
+      "name": "post-api-prompts",
+      "title": "POST /api/prompts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/prompts"
+    },
+    {
+      "name": "patch-api-prompts-name",
+      "title": "PATCH /api/prompts/{name}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/prompts/{name}"
+    },
+    {
+      "name": "delete-api-prompts-name",
+      "title": "DELETE /api/prompts/{name}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/prompts/{name}"
+    },
+    {
+      "name": "get-api-compare",
+      "title": "GET /api/compare",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/compare"
+    },
+    {
+      "name": "get-api-compare-compare-id",
+      "title": "GET /api/compare/{compare_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/compare/{compare_id}"
+    },
+    {
+      "name": "post-api-compare",
+      "title": "POST /api/compare",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/compare"
+    },
+    {
+      "name": "get-api-compare-compare-id-run-556550",
+      "title": "GET /api/compare/{compare_id}/run/{run_id}/draft",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/compare/{compare_id}/run/{run_id}/draft"
+    },
+    {
+      "name": "post-api-harbor-extract",
+      "title": "POST /api/harbor/extract",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harbor/extract"
+    },
+    {
+      "name": "post-api-evaluate",
+      "title": "POST /api/evaluate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/evaluate"
+    },
+    {
+      "name": "get-api-evaluate",
+      "title": "GET /api/evaluate",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/evaluate"
+    },
+    {
+      "name": "get-api-evaluate-run-id",
+      "title": "GET /api/evaluate/{run_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/evaluate/{run_id}"
+    },
+    {
+      "name": "get-api-v1-assets-asset-export",
+      "title": "GET /api/v1/assets/{asset}/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/assets/{asset}/export"
+    },
+    {
+      "name": "post-api-v1-assets-import",
+      "title": "POST /api/v1/assets/import",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/assets/import"
+    },
+    {
+      "name": "post-api-v1-assets-fleets-enroll",
+      "title": "POST /api/v1/assets/fleets/enroll",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/assets/fleets/enroll"
+    },
+    {
+      "name": "get-api-admin-assets-export",
+      "title": "GET /api/admin/assets/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/assets/export"
+    },
+    {
+      "name": "post-api-admin-assets-import",
+      "title": "POST /api/admin/assets/import",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/admin/assets/import"
+    },
+    {
+      "name": "get-auth-login",
+      "title": "GET /auth/login",
+      "kind": "read",
+      "method": "GET",
+      "path": "/auth/login"
+    },
+    {
+      "name": "get-auth-callback",
+      "title": "GET /auth/callback",
+      "kind": "read",
+      "method": "GET",
+      "path": "/auth/callback"
+    },
+    {
+      "name": "get-auth-logout",
+      "title": "GET /auth/logout",
+      "kind": "read",
+      "method": "GET",
+      "path": "/auth/logout"
+    },
+    {
+      "name": "post-api-keys",
+      "title": "POST /api/keys",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/keys"
+    },
+    {
+      "name": "get-api-keys",
+      "title": "GET /api/keys",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/keys"
+    },
+    {
+      "name": "delete-api-keys-key-id",
+      "title": "DELETE /api/keys/{key_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/keys/{key_id}"
+    },
+    {
+      "name": "get-workbench-domain-key",
+      "title": "GET /workbench/{domain_key}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/workbench/{domain_key}"
+    },
+    {
+      "name": "get-workbench-domain-key-restpath",
+      "title": "GET /workbench/{domain_key}/{rest:path}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/workbench/{domain_key}/{rest:path}"
+    },
+    {
+      "name": "get-d-domain-key-browse-kind",
+      "title": "GET /d/{domain_key}/browse/{kind}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/browse/{kind}"
+    },
+    {
+      "name": "get-d-domain-key-units-kind-new",
+      "title": "GET /d/{domain_key}/units/{kind}/new",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/units/{kind}/new"
+    },
+    {
+      "name": "post-d-domain-key-units-kind-new",
+      "title": "POST /d/{domain_key}/units/{kind}/new",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/units/{kind}/new"
+    },
+    {
+      "name": "get-d-domain-key-units-kind-unit-key",
+      "title": "GET /d/{domain_key}/units/{kind}/{unit_key}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/units/{kind}/{unit_key}"
+    },
+    {
+      "name": "post-d-domain-key-units-kind-u-c9071c",
+      "title": "POST /d/{domain_key}/units/{kind}/{unit_key}/edit",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/units/{kind}/{unit_key}/edit"
+    },
+    {
+      "name": "post-d-domain-key-units-kind-u-7001db",
+      "title": "POST /d/{domain_key}/units/{kind}/{unit_key}/delete",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/units/{kind}/{unit_key}/delete"
+    },
+    {
+      "name": "get-d-domain-key-tasks-new",
+      "title": "GET /d/{domain_key}/tasks/new",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/tasks/new"
+    },
+    {
+      "name": "post-d-domain-key-tasks-new",
+      "title": "POST /d/{domain_key}/tasks/new",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/tasks/new"
+    },
+    {
+      "name": "post-d-domain-key-tasks-task-id-status",
+      "title": "POST /d/{domain_key}/tasks/{task_id}/status",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/tasks/{task_id}/status"
+    },
+    {
+      "name": "get-clauses",
+      "title": "GET /clauses",
+      "kind": "read",
+      "method": "GET",
+      "path": "/clauses"
+    },
+    {
+      "name": "post-clauses-extract",
+      "title": "POST /clauses/extract",
+      "kind": "create",
+      "method": "POST",
+      "path": "/clauses/extract"
+    },
+    {
+      "name": "get-clauses-contract-type-generate",
+      "title": "GET /clauses/{contract_type}/generate",
+      "kind": "read",
+      "method": "GET",
+      "path": "/clauses/{contract_type}/generate"
+    },
+    {
+      "name": "get-clauses-contract-type-new",
+      "title": "GET /clauses/{contract_type}/new",
+      "kind": "read",
+      "method": "GET",
+      "path": "/clauses/{contract_type}/new"
+    },
+    {
+      "name": "post-clauses-contract-type-new",
+      "title": "POST /clauses/{contract_type}/new",
+      "kind": "create",
+      "method": "POST",
+      "path": "/clauses/{contract_type}/new"
+    },
+    {
+      "name": "get-clauses-contract-type-clau-3c194f",
+      "title": "GET /clauses/{contract_type}/clauses/{clause_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/clauses/{contract_type}/clauses/{clause_id}"
+    },
+    {
+      "name": "post-clauses-contract-type-cla-c03f38",
+      "title": "POST /clauses/{contract_type}/clauses/{clause_id}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/clauses/{contract_type}/clauses/{clause_id}"
+    },
+    {
+      "name": "post-clauses-contract-type-cla-a26a56",
+      "title": "POST /clauses/{contract_type}/clauses/{clause_id}/delete",
+      "kind": "create",
+      "method": "POST",
+      "path": "/clauses/{contract_type}/clauses/{clause_id}/delete"
+    },
+    {
+      "name": "get-clauses-review",
+      "title": "GET /clauses/review",
+      "kind": "read",
+      "method": "GET",
+      "path": "/clauses/review"
+    },
+    {
+      "name": "post-clauses-contract-type-cla-6d5f7e",
+      "title": "POST /clauses/{contract_type}/clauses/{clause_id}/review",
+      "kind": "create",
+      "method": "POST",
+      "path": "/clauses/{contract_type}/clauses/{clause_id}/review"
+    },
+    {
+      "name": "post-clauses-contract-type-cla-947187",
+      "title": "POST /clauses/{contract_type}/clauses/{clause_id}/review-all",
+      "kind": "create",
+      "method": "POST",
+      "path": "/clauses/{contract_type}/clauses/{clause_id}/review-all"
+    },
+    {
+      "name": "get-clauses-contract-type",
+      "title": "GET /clauses/{contract_type}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/clauses/{contract_type}"
+    },
+    {
+      "name": "get-d",
+      "title": "GET /d",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d"
+    },
+    {
+      "name": "post-d-domain-key-eval-runs-lane-probe",
+      "title": "POST /d/{domain_key}/eval-runs/lane-probe",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/eval-runs/lane-probe"
+    },
+    {
+      "name": "post-d-domain-key-eval-runs-data-eval",
+      "title": "POST /d/{domain_key}/eval-runs/data-eval",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/eval-runs/data-eval"
+    },
+    {
+      "name": "post-d-domain-key-inbox-batch",
+      "title": "POST /d/{domain_key}/inbox/batch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/inbox/batch"
+    },
+    {
+      "name": "post-d-domain-key-inbox-tasks-5be0b8",
+      "title": "POST /d/{domain_key}/inbox/tasks/{task_id}/transition",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/inbox/tasks/{task_id}/transition"
+    },
+    {
+      "name": "post-d-domain-key-knowledge-narrow",
+      "title": "POST /d/{domain_key}/knowledge/narrow",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/knowledge/narrow"
+    },
+    {
+      "name": "post-d-domain-key-archive",
+      "title": "POST /d/{domain_key}/archive",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/archive"
+    },
+    {
+      "name": "get-d-dispatch",
+      "title": "GET /d/dispatch",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/dispatch"
+    },
+    {
+      "name": "post-d-dispatch",
+      "title": "POST /d/dispatch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/dispatch"
+    },
+    {
+      "name": "get-d-switch",
+      "title": "GET /d/switch",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/switch"
+    },
+    {
+      "name": "get-d-new",
+      "title": "GET /d/new",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/new"
+    },
+    {
+      "name": "post-d-new",
+      "title": "POST /d/new",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/new"
+    },
+    {
+      "name": "get-d-domain-key",
+      "title": "GET /d/{domain_key}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}"
+    },
+    {
+      "name": "get-d-domain-key-ontology",
+      "title": "GET /d/{domain_key}/ontology",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/ontology"
+    },
+    {
+      "name": "post-d-domain-key-ontology-units",
+      "title": "POST /d/{domain_key}/ontology/units",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/ontology/units"
+    },
+    {
+      "name": "post-d-domain-key-ontology-units-delete",
+      "title": "POST /d/{domain_key}/ontology/units/delete",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/ontology/units/delete"
+    },
+    {
+      "name": "post-d-domain-key-ontology-relations",
+      "title": "POST /d/{domain_key}/ontology/relations",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/ontology/relations"
+    },
+    {
+      "name": "post-d-domain-key-ontology-import",
+      "title": "POST /d/{domain_key}/ontology/import",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/ontology/import"
+    },
+    {
+      "name": "get-d-domain-key-inbox",
+      "title": "GET /d/{domain_key}/inbox",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/inbox"
+    },
+    {
+      "name": "post-d-domain-key-inbox-propos-cba9ca",
+      "title": "POST /d/{domain_key}/inbox/{proposal_id}/confirm",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/inbox/{proposal_id}/confirm"
+    },
+    {
+      "name": "post-d-domain-key-inbox-propos-ddc49f",
+      "title": "POST /d/{domain_key}/inbox/{proposal_id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/inbox/{proposal_id}/reject"
+    },
+    {
+      "name": "get-d-domain-key-publish",
+      "title": "GET /d/{domain_key}/publish",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/publish"
+    },
+    {
+      "name": "post-d-domain-key-publish",
+      "title": "POST /d/{domain_key}/publish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/publish"
+    },
+    {
+      "name": "post-d-domain-key-publish-asset-kind",
+      "title": "POST /d/{domain_key}/publish/{asset_kind}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/publish/{asset_kind}"
+    },
+    {
+      "name": "get-d-domain-key-promotion",
+      "title": "GET /d/{domain_key}/promotion",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/promotion"
+    },
+    {
+      "name": "post-d-domain-key-promotion-ki-245928",
+      "title": "POST /d/{domain_key}/promotion/{kind}/{external_key}/promote",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/promotion/{kind}/{external_key}/promote"
+    },
+    {
+      "name": "get-d-domain-key-eval-runs",
+      "title": "GET /d/{domain_key}/eval-runs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/eval-runs"
+    },
+    {
+      "name": "get-d-domain-key-bench",
+      "title": "GET /d/{domain_key}/bench",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/bench"
+    },
+    {
+      "name": "get-d-domain-key-team",
+      "title": "GET /d/{domain_key}/team",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/team"
+    },
+    {
+      "name": "get-d-domain-key-work-orders",
+      "title": "GET /d/{domain_key}/work-orders",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/work-orders"
+    },
+    {
+      "name": "get-d-domain-key-library",
+      "title": "GET /d/{domain_key}/library",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/library"
+    },
+    {
+      "name": "post-d-domain-key-library-adopt",
+      "title": "POST /d/{domain_key}/library/adopt",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/library/adopt"
+    },
+    {
+      "name": "post-d-domain-key-library-clauses",
+      "title": "POST /d/{domain_key}/library/clauses",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/library/clauses"
+    },
+    {
+      "name": "get-d-domain-key-knowledge",
+      "title": "GET /d/{domain_key}/knowledge",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/knowledge"
+    },
+    {
+      "name": "get-d-domain-key-eval-standards",
+      "title": "GET /d/{domain_key}/eval-standards",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/eval-standards"
+    },
+    {
+      "name": "post-d-domain-key-bench-assign",
+      "title": "POST /d/{domain_key}/bench/assign",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/bench/assign"
+    },
+    {
+      "name": "post-d-domain-key-bench-unassign",
+      "title": "POST /d/{domain_key}/bench/unassign",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/bench/unassign"
+    },
+    {
+      "name": "post-d-domain-key-bench-purge",
+      "title": "POST /d/{domain_key}/bench/purge",
+      "kind": "create",
+      "method": "POST",
+      "path": "/d/{domain_key}/bench/purge"
+    },
+    {
+      "name": "get-d-domain-key-settings",
+      "title": "GET /d/{domain_key}/settings",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/settings"
+    },
+    {
+      "name": "post-api-d-domain-key-proposals",
+      "title": "POST /api/d/{domain_key}/proposals",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/d/{domain_key}/proposals"
+    },
+    {
+      "name": "get-api-d-domain-key-proposals-outcomes",
+      "title": "GET /api/d/{domain_key}/proposals/outcomes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/d/{domain_key}/proposals/outcomes"
+    },
+    {
+      "name": "get-api-d-domain-key-runs",
+      "title": "GET /api/d/{domain_key}/runs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/d/{domain_key}/runs"
+    },
+    {
+      "name": "get-api-v1-distribution-legacy-sources",
+      "title": "GET /api/v1/distribution/legacy-sources",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/legacy-sources"
+    },
+    {
+      "name": "get-d-domain-key-crosswalks",
+      "title": "GET /d/{domain_key}/crosswalks",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/crosswalks"
+    },
+    {
+      "name": "get-d-domain-key-crosswalks-co-030879",
+      "title": "GET /d/{domain_key}/crosswalks/connectivity/{system}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/d/{domain_key}/crosswalks/connectivity/{system}"
+    },
+    {
+      "name": "get-api-contracts-artifacts",
+      "title": "GET /api/contracts/artifacts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/contracts/artifacts"
+    },
+    {
+      "name": "get-api-contracts-artifacts-artifact-id",
+      "title": "GET /api/contracts/artifacts/{artifact_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/contracts/artifacts/{artifact_id}"
+    },
+    {
+      "name": "get-api-contracts-artifacts-ar-a6d543",
+      "title": "GET /api/contracts/artifacts/{artifact_id}/download",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/contracts/artifacts/{artifact_id}/download"
+    },
+    {
+      "name": "post-api-contracts-contract-ty-546f1d",
+      "title": "POST /api/contracts/{contract_type}/generate-stored",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/contracts/{contract_type}/generate-stored"
+    },
+    {
+      "name": "get-api-contracts-contract-type",
+      "title": "GET /api/contracts/{contract_type}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/contracts/{contract_type}"
+    },
+    {
+      "name": "get-api-contracts-contract-type-slots",
+      "title": "GET /api/contracts/{contract_type}/slots",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/contracts/{contract_type}/slots"
+    },
+    {
+      "name": "get-api-contracts-contract-type-laws",
+      "title": "GET /api/contracts/{contract_type}/laws",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/contracts/{contract_type}/laws"
+    },
+    {
+      "name": "get-api-contracts-contract-type-tags",
+      "title": "GET /api/contracts/{contract_type}/tags",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/contracts/{contract_type}/tags"
+    },
+    {
+      "name": "get-api-contracts-contract-type-clauses",
+      "title": "GET /api/contracts/{contract_type}/clauses",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/contracts/{contract_type}/clauses"
+    },
+    {
+      "name": "post-api-contracts-contract-ty-1efab5",
+      "title": "POST /api/contracts/{contract_type}/generate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/contracts/{contract_type}/generate"
+    },
+    {
+      "name": "get-api-contracts-contract-typ-10d6bd",
+      "title": "GET /api/contracts/{contract_type}/files/{filename}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/contracts/{contract_type}/files/{filename}"
+    },
+    {
+      "name": "get-contracts",
+      "title": "GET /contracts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/contracts"
+    },
+    {
+      "name": "get-contracts-contract-type",
+      "title": "GET /contracts/{contract_type}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/contracts/{contract_type}"
+    },
+    {
+      "name": "get-contracts-contract-type-do-bc756d",
+      "title": "GET /contracts/{contract_type}/download/{format}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/contracts/{contract_type}/download/{format}"
+    },
+    {
+      "name": "get-dashboard",
+      "title": "GET /dashboard",
+      "kind": "read",
+      "method": "GET",
+      "path": "/dashboard"
+    },
+    {
+      "name": "get-api-dashboard-stats",
+      "title": "GET /api/dashboard/stats",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/dashboard/stats"
+    },
+    {
+      "name": "get-api-v1-distribution-domain-dec210",
+      "title": "GET /api/v1/distribution/{domain_key}/ontology",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/{domain_key}/ontology"
+    },
+    {
+      "name": "get-api-v1-distribution-domain-2dfa79",
+      "title": "GET /api/v1/distribution/{domain_key}/standards",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/{domain_key}/standards"
+    },
+    {
+      "name": "get-api-v1-distribution-domain-key-runs",
+      "title": "GET /api/v1/distribution/{domain_key}/runs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/{domain_key}/runs"
+    },
+    {
+      "name": "get-api-v1-distribution-domain-c045e8",
+      "title": "GET /api/v1/distribution/{domain_key}/work-orders",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/{domain_key}/work-orders"
+    },
+    {
+      "name": "post-api-v1-distribution-domai-dd9259",
+      "title": "POST /api/v1/distribution/{domain_key}/work-orders/{task_id}/claim",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/distribution/{domain_key}/work-orders/{task_id}/claim"
+    },
+    {
+      "name": "post-api-v1-distribution-domai-1b692f",
+      "title": "POST /api/v1/distribution/{domain_key}/work-orders/{task_id}/complete",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/distribution/{domain_key}/work-orders/{task_id}/complete"
+    },
+    {
+      "name": "post-api-v1-distribution-domai-de7e0c",
+      "title": "POST /api/v1/distribution/{domain_key}/runs",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/distribution/{domain_key}/runs"
+    },
+    {
+      "name": "post-api-v1-distribution-domai-82ed9c",
+      "title": "POST /api/v1/distribution/{domain_key}/verdicts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/distribution/{domain_key}/verdicts"
+    },
+    {
+      "name": "post-api-v1-distribution-domai-4342b9",
+      "title": "POST /api/v1/distribution/{domain_key}/proposals",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/distribution/{domain_key}/proposals"
+    },
+    {
+      "name": "get-api-v1-distribution-domain-5c82fd",
+      "title": "GET /api/v1/distribution/{domain_key}/proposals/outcomes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/{domain_key}/proposals/outcomes"
+    },
+    {
+      "name": "get-admin-distribution",
+      "title": "GET /admin/distribution",
+      "kind": "read",
+      "method": "GET",
+      "path": "/admin/distribution"
+    },
+    {
+      "name": "post-admin-distribution-consumers",
+      "title": "POST /admin/distribution/consumers",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/distribution/consumers"
+    },
+    {
+      "name": "post-admin-distribution-consum-aa6b70",
+      "title": "POST /admin/distribution/consumers/{name}/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/distribution/consumers/{name}/revoke"
+    },
+    {
+      "name": "post-admin-distribution-consum-767b6b",
+      "title": "POST /admin/distribution/consumers/{name}/domains",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/distribution/consumers/{name}/domains"
+    },
+    {
+      "name": "post-admin-domains-domain-key-publish",
+      "title": "POST /admin/domains/{domain_key}/publish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/domains/{domain_key}/publish"
+    },
+    {
+      "name": "get-api-v1-distribution-domain-9dd2bc",
+      "title": "GET /api/v1/distribution/{domain_key}/verdicts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/{domain_key}/verdicts"
+    },
+    {
+      "name": "get-api-v1-distribution-domain-6011dd",
+      "title": "GET /api/v1/distribution/{domain_key}/verdicts/{run_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/{domain_key}/verdicts/{run_id}"
+    },
+    {
+      "name": "get-api-v1-distribution-domain-4d4d78",
+      "title": "GET /api/v1/distribution/{domain_key}/rulers",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/{domain_key}/rulers"
+    },
+    {
+      "name": "get-api-v1-distribution-domain-d19959",
+      "title": "GET /api/v1/distribution/{domain_key}/crosswalks",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/{domain_key}/crosswalks"
+    },
+    {
+      "name": "get-api-v1-distribution-domain-key-kind",
+      "title": "GET /api/v1/distribution/{domain_key}/{kind}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/{domain_key}/{kind}"
+    },
+    {
+      "name": "get-api-v1-distribution-librar-8a3e24",
+      "title": "GET /api/v1/distribution/libraries/{library_key}/{kind}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/libraries/{library_key}/{kind}"
+    },
+    {
+      "name": "get-api-v1-distribution-librar-8f55f0",
+      "title": "GET /api/v1/distribution/libraries/{library_key}/{kind}/{doc_key}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/distribution/libraries/{library_key}/{kind}/{doc_key}"
+    },
+    {
+      "name": "post-admin-libraries-library-k-74d399",
+      "title": "POST /admin/libraries/{library_key}/publish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/libraries/{library_key}/publish"
+    },
+    {
+      "name": "post-admin-libraries-library-key-owner",
+      "title": "POST /admin/libraries/{library_key}/owner",
+      "kind": "create",
+      "method": "POST",
+      "path": "/admin/libraries/{library_key}/owner"
+    },
+    {
+      "name": "post-api-contracts-contract-ty-4260b3",
+      "title": "POST /api/contracts/{contract_type}/generate-batch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/contracts/{contract_type}/generate-batch"
+    },
+    {
+      "name": "post-api-contracts-contract-ty-9d50dc",
+      "title": "POST /api/contracts/{contract_type}/pipeline",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/contracts/{contract_type}/pipeline"
+    },
+    {
+      "name": "post-api-contracts-contract-ty-c349fa",
+      "title": "POST /api/contracts/{contract_type}/auto-reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/contracts/{contract_type}/auto-reject"
+    },
+    {
+      "name": "post-api-contracts-contract-ty-c4ed1d",
+      "title": "POST /api/contracts/{contract_type}/regenerate-template",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/contracts/{contract_type}/regenerate-template"
+    },
+    {
+      "name": "get-api-generation-jobs",
+      "title": "GET /api/generation-jobs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/generation-jobs"
+    },
+    {
+      "name": "get-api-generation-jobs-job-id",
+      "title": "GET /api/generation-jobs/{job_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/generation-jobs/{job_id}"
+    },
+    {
+      "name": "get-law-catalog-audit",
+      "title": "GET /law-catalog/audit",
+      "kind": "read",
+      "method": "GET",
+      "path": "/law-catalog/audit"
+    },
+    {
+      "name": "get-law-catalog-review",
+      "title": "GET /law-catalog/review",
+      "kind": "read",
+      "method": "GET",
+      "path": "/law-catalog/review"
+    },
+    {
+      "name": "post-law-catalog-review-alias",
+      "title": "POST /law-catalog/review/alias",
+      "kind": "create",
+      "method": "POST",
+      "path": "/law-catalog/review/alias"
+    },
+    {
+      "name": "post-law-catalog-review-non-match",
+      "title": "POST /law-catalog/review/non-match",
+      "kind": "create",
+      "method": "POST",
+      "path": "/law-catalog/review/non-match"
+    },
+    {
+      "name": "get-law-catalog-revisions",
+      "title": "GET /law-catalog/revisions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/law-catalog/revisions"
+    },
+    {
+      "name": "get-law-info",
+      "title": "GET /law-info",
+      "kind": "read",
+      "method": "GET",
+      "path": "/law-info"
+    },
+    {
+      "name": "get-law-info-contract-type",
+      "title": "GET /law-info/{contract_type}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/law-info/{contract_type}"
+    },
+    {
+      "name": "get-law-references",
+      "title": "GET /law-references",
+      "kind": "read",
+      "method": "GET",
+      "path": "/law-references"
+    },
+    {
+      "name": "get",
+      "title": "GET /",
+      "kind": "read",
+      "method": "GET",
+      "path": "/"
+    },
+    {
+      "name": "get-rubrics",
+      "title": "GET /rubrics",
+      "kind": "read",
+      "method": "GET",
+      "path": "/rubrics"
+    },
+    {
+      "name": "get-rubrics-new",
+      "title": "GET /rubrics/new",
+      "kind": "read",
+      "method": "GET",
+      "path": "/rubrics/new"
+    },
+    {
+      "name": "get-rubrics-name",
+      "title": "GET /rubrics/{name}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/rubrics/{name}"
+    },
+    {
+      "name": "get-rubrics-name-edit",
+      "title": "GET /rubrics/{name}/edit",
+      "kind": "read",
+      "method": "GET",
+      "path": "/rubrics/{name}/edit"
+    },
+    {
+      "name": "post-rubrics",
+      "title": "POST /rubrics",
+      "kind": "create",
+      "method": "POST",
+      "path": "/rubrics"
+    },
+    {
+      "name": "post-rubrics-name",
+      "title": "POST /rubrics/{name}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/rubrics/{name}"
+    },
+    {
+      "name": "post-rubrics-name-delete",
+      "title": "POST /rubrics/{name}/delete",
+      "kind": "create",
+      "method": "POST",
+      "path": "/rubrics/{name}/delete"
+    },
+    {
+      "name": "post-rubrics-name-criteria",
+      "title": "POST /rubrics/{name}/criteria",
+      "kind": "create",
+      "method": "POST",
+      "path": "/rubrics/{name}/criteria"
+    },
+    {
+      "name": "post-rubrics-name-criteria-cid",
+      "title": "POST /rubrics/{name}/criteria/{cid}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/rubrics/{name}/criteria/{cid}"
+    },
+    {
+      "name": "post-rubrics-name-criteria-cid-delete",
+      "title": "POST /rubrics/{name}/criteria/{cid}/delete",
+      "kind": "create",
+      "method": "POST",
+      "path": "/rubrics/{name}/criteria/{cid}/delete"
+    },
+    {
+      "name": "post-rubrics-name-criteria-cid-move",
+      "title": "POST /rubrics/{name}/criteria/{cid}/move",
+      "kind": "create",
+      "method": "POST",
+      "path": "/rubrics/{name}/criteria/{cid}/move"
+    },
+    {
+      "name": "get-prompts",
+      "title": "GET /prompts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/prompts"
+    },
+    {
+      "name": "get-prompts-new",
+      "title": "GET /prompts/new",
+      "kind": "read",
+      "method": "GET",
+      "path": "/prompts/new"
+    },
+    {
+      "name": "get-prompts-name",
+      "title": "GET /prompts/{name}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/prompts/{name}"
+    },
+    {
+      "name": "get-prompts-name-edit",
+      "title": "GET /prompts/{name}/edit",
+      "kind": "read",
+      "method": "GET",
+      "path": "/prompts/{name}/edit"
+    },
+    {
+      "name": "post-prompts",
+      "title": "POST /prompts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/prompts"
+    },
+    {
+      "name": "post-prompts-name",
+      "title": "POST /prompts/{name}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/prompts/{name}"
+    },
+    {
+      "name": "post-prompts-name-delete",
+      "title": "POST /prompts/{name}/delete",
+      "kind": "create",
+      "method": "POST",
+      "path": "/prompts/{name}/delete"
+    },
+    {
+      "name": "post-harbor-extract",
+      "title": "POST /harbor/extract",
+      "kind": "create",
+      "method": "POST",
+      "path": "/harbor/extract"
+    },
+    {
+      "name": "get-compare",
+      "title": "GET /compare",
+      "kind": "read",
+      "method": "GET",
+      "path": "/compare"
+    },
+    {
+      "name": "get-compare-new",
+      "title": "GET /compare/new",
+      "kind": "read",
+      "method": "GET",
+      "path": "/compare/new"
+    },
+    {
+      "name": "get-compare-compare-id",
+      "title": "GET /compare/{compare_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/compare/{compare_id}"
+    },
+    {
+      "name": "get-promotion-queue",
+      "title": "GET /promotion/queue",
+      "kind": "read",
+      "method": "GET",
+      "path": "/promotion/queue"
+    },
+    {
+      "name": "post-promotion-units-kind-exte-7597d9",
+      "title": "POST /promotion/units/{kind}/{external_key}/annotate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/promotion/units/{kind}/{external_key}/annotate"
+    },
+    {
+      "name": "post-promotion-units-kind-exte-9a0ed1",
+      "title": "POST /promotion/units/{kind}/{external_key}/promote",
+      "kind": "create",
+      "method": "POST",
+      "path": "/promotion/units/{kind}/{external_key}/promote"
+    },
+    {
+      "name": "post-promotion-writeback",
+      "title": "POST /promotion/writeback",
+      "kind": "create",
+      "method": "POST",
+      "path": "/promotion/writeback"
+    },
+    {
+      "name": "get-api-public-overview",
+      "title": "GET /api/public/overview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/public/overview"
+    },
+    {
+      "name": "get-api-public-restpath",
+      "title": "GET /api/public/{rest:path}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/public/{rest:path}"
+    },
+    {
+      "name": "post-api-public-restpath",
+      "title": "POST /api/public/{rest:path}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/public/{rest:path}"
+    },
+    {
+      "name": "put-api-public-restpath",
+      "title": "PUT /api/public/{rest:path}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/public/{rest:path}"
+    },
+    {
+      "name": "patch-api-public-restpath",
+      "title": "PATCH /api/public/{rest:path}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/public/{rest:path}"
+    },
+    {
+      "name": "delete-api-public-restpath",
+      "title": "DELETE /api/public/{rest:path}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/public/{rest:path}"
+    },
+    {
+      "name": "get-review",
+      "title": "GET /review",
+      "kind": "read",
+      "method": "GET",
+      "path": "/review"
+    },
+    {
+      "name": "get-review-task-id",
+      "title": "GET /review/{task_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/review/{task_id}"
+    },
+    {
+      "name": "post-review-task-id-decide",
+      "title": "POST /review/{task_id}/decide",
+      "kind": "create",
+      "method": "POST",
+      "path": "/review/{task_id}/decide"
+    },
+    {
+      "name": "get-samples",
+      "title": "GET /samples",
+      "kind": "read",
+      "method": "GET",
+      "path": "/samples"
+    },
+    {
+      "name": "get-api-search",
+      "title": "GET /api/search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/search"
+    },
+    {
+      "name": "get-api-library-search",
+      "title": "GET /api/library/search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/library/search"
+    },
+    {
+      "name": "get-search",
+      "title": "GET /search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/search"
+    },
+    {
+      "name": "get-workspace",
+      "title": "GET /workspace",
+      "kind": "read",
+      "method": "GET",
+      "path": "/workspace"
+    },
+    {
+      "name": "post-workspace-matters",
+      "title": "POST /workspace/matters",
+      "kind": "create",
+      "method": "POST",
+      "path": "/workspace/matters"
+    },
+    {
+      "name": "get-workspace-matter-id",
+      "title": "GET /workspace/{matter_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/workspace/{matter_id}"
+    },
+    {
+      "name": "post-workspace-matter-id-materials",
+      "title": "POST /workspace/{matter_id}/materials",
+      "kind": "create",
+      "method": "POST",
+      "path": "/workspace/{matter_id}/materials"
+    },
+    {
+      "name": "post-workspace-matter-id-mater-368c0f",
+      "title": "POST /workspace/{matter_id}/materials/{material_id}/delete",
+      "kind": "create",
+      "method": "POST",
+      "path": "/workspace/{matter_id}/materials/{material_id}/delete"
+    },
+    {
+      "name": "post-workspace-matter-id-runs",
+      "title": "POST /workspace/{matter_id}/runs",
+      "kind": "create",
+      "method": "POST",
+      "path": "/workspace/{matter_id}/runs"
+    },
+    {
+      "name": "get-workspace-matter-id-export",
+      "title": "GET /workspace/{matter_id}/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/workspace/{matter_id}/export"
+    },
+    {
+      "name": "get-skills",
+      "title": "GET /skills",
+      "kind": "read",
+      "method": "GET",
+      "path": "/skills"
+    },
+    {
+      "name": "post-skills",
+      "title": "POST /skills",
+      "kind": "create",
+      "method": "POST",
+      "path": "/skills"
+    },
+    {
+      "name": "post-skills-from-template",
+      "title": "POST /skills/from-template",
+      "kind": "create",
+      "method": "POST",
+      "path": "/skills/from-template"
+    },
+    {
+      "name": "post-skills-skill-id-edit",
+      "title": "POST /skills/{skill_id}/edit",
+      "kind": "create",
+      "method": "POST",
+      "path": "/skills/{skill_id}/edit"
+    },
+    {
+      "name": "post-skills-skill-id-delete",
+      "title": "POST /skills/{skill_id}/delete",
+      "kind": "create",
+      "method": "POST",
+      "path": "/skills/{skill_id}/delete"
+    },
+    {
+      "name": "get-packs",
+      "title": "GET /packs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/packs"
+    },
+    {
+      "name": "get-packs-pack-key",
+      "title": "GET /packs/{pack_key}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/packs/{pack_key}"
+    },
+    {
+      "name": "post-packs-pack-key-install",
+      "title": "POST /packs/{pack_key}/install",
+      "kind": "create",
+      "method": "POST",
+      "path": "/packs/{pack_key}/install"
+    },
+    {
+      "name": "post-packs-pack-key-matters",
+      "title": "POST /packs/{pack_key}/matters",
+      "kind": "create",
+      "method": "POST",
+      "path": "/packs/{pack_key}/matters"
+    },
+    {
+      "name": "get-compliance",
+      "title": "GET /compliance",
+      "kind": "read",
+      "method": "GET",
+      "path": "/compliance"
+    },
+    {
+      "name": "get-compliance-module-key",
+      "title": "GET /compliance/{module_key}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/compliance/{module_key}"
+    },
+    {
+      "name": "post-compliance-module-key-matters",
+      "title": "POST /compliance/{module_key}/matters",
+      "kind": "create",
+      "method": "POST",
+      "path": "/compliance/{module_key}/matters"
+    },
+    {
+      "name": "get-api-workspace-matters",
+      "title": "GET /api/workspace/matters",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/workspace/matters"
+    },
+    {
+      "name": "post-api-workspace-matters",
+      "title": "POST /api/workspace/matters",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspace/matters"
+    },
+    {
+      "name": "get-api-workspace-matters-matter-id",
+      "title": "GET /api/workspace/matters/{matter_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/workspace/matters/{matter_id}"
+    },
+    {
+      "name": "post-api-workspace-matters-mat-37f611",
+      "title": "POST /api/workspace/matters/{matter_id}/materials",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspace/matters/{matter_id}/materials"
+    },
+    {
+      "name": "post-api-workspace-matters-mat-565ab6",
+      "title": "POST /api/workspace/matters/{matter_id}/runs",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspace/matters/{matter_id}/runs"
+    },
+    {
+      "name": "post-api-workspace-citations-verify",
+      "title": "POST /api/workspace/citations/verify",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspace/citations/verify"
+    },
+    {
+      "name": "get-api-workspace-skills",
+      "title": "GET /api/workspace/skills",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/workspace/skills"
+    },
+    {
+      "name": "post-api-workspace-skills",
+      "title": "POST /api/workspace/skills",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspace/skills"
+    },
+    {
+      "name": "patch-api-workspace-skills-skill-id",
+      "title": "PATCH /api/workspace/skills/{skill_id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/workspace/skills/{skill_id}"
+    },
+    {
+      "name": "delete-api-workspace-skills-skill-id",
+      "title": "DELETE /api/workspace/skills/{skill_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/workspace/skills/{skill_id}"
+    },
+    {
+      "name": "get-api-workspace-packs",
+      "title": "GET /api/workspace/packs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/workspace/packs"
+    },
+    {
+      "name": "get-api-workspace-compliance",
+      "title": "GET /api/workspace/compliance",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/workspace/compliance"
+    },
+    {
+      "name": "get-api-workspace-skill-templates",
+      "title": "GET /api/workspace/skill-templates",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/workspace/skill-templates"
+    },
+    {
+      "name": "post-api-workspace-skill-templ-cebbc6",
+      "title": "POST /api/workspace/skill-templates/{template_key}/install",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspace/skill-templates/{template_key}/install"
+    },
+    {
+      "name": "post-api-workspace-packs-pack-0225e7",
+      "title": "POST /api/workspace/packs/{pack_key}/install",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspace/packs/{pack_key}/install"
+    },
+    {
+      "name": "post-api-workspace-packs-pack-bb0cad",
+      "title": "POST /api/workspace/packs/{pack_key}/matters",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspace/packs/{pack_key}/matters"
+    },
+    {
+      "name": "post-api-workspace-compliance-ceed7a",
+      "title": "POST /api/workspace/compliance/{module_key}/matters",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspace/compliance/{module_key}/matters"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-admin-templates",
+        "get-admin-templates-name",
+        "get-admin-domains",
+        "get-admin-domains-domain-key",
+        "get-admin-invite-token",
+        "get-admin-libraries",
+        "get-admin-invite-token-accept",
+        "get-api-rubrics",
+        "get-api-rubrics-name",
+        "get-api-prompts",
+        "get-api-prompts-name",
+        "get-api-compare",
+        "get-api-compare-compare-id",
+        "get-api-compare-compare-id-run-556550",
+        "get-api-evaluate",
+        "get-api-evaluate-run-id",
+        "get-api-v1-assets-asset-export",
+        "get-api-admin-assets-export",
+        "get-auth-login",
+        "get-auth-callback",
+        "get-auth-logout",
+        "get-api-keys",
+        "get-workbench-domain-key",
+        "get-workbench-domain-key-restpath",
+        "get-d-domain-key-browse-kind",
+        "get-d-domain-key-units-kind-new",
+        "get-d-domain-key-units-kind-unit-key",
+        "get-d-domain-key-tasks-new",
+        "get-clauses",
+        "get-clauses-contract-type-generate",
+        "get-clauses-contract-type-new",
+        "get-clauses-contract-type-clau-3c194f",
+        "get-clauses-review",
+        "get-clauses-contract-type",
+        "get-d",
+        "get-d-dispatch",
+        "get-d-switch",
+        "get-d-new",
+        "get-d-domain-key",
+        "get-d-domain-key-ontology",
+        "get-d-domain-key-inbox",
+        "get-d-domain-key-publish",
+        "get-d-domain-key-promotion",
+        "get-d-domain-key-eval-runs",
+        "get-d-domain-key-bench",
+        "get-d-domain-key-team",
+        "get-d-domain-key-work-orders",
+        "get-d-domain-key-library",
+        "get-d-domain-key-knowledge",
+        "get-d-domain-key-eval-standards",
+        "get-d-domain-key-settings",
+        "get-api-d-domain-key-proposals-outcomes",
+        "get-api-d-domain-key-runs",
+        "get-api-v1-distribution-legacy-sources",
+        "get-d-domain-key-crosswalks",
+        "get-d-domain-key-crosswalks-co-030879",
+        "get-api-contracts-artifacts",
+        "get-api-contracts-artifacts-artifact-id",
+        "get-api-contracts-artifacts-ar-a6d543",
+        "get-api-contracts-contract-type",
+        "get-api-contracts-contract-type-slots",
+        "get-api-contracts-contract-type-laws",
+        "get-api-contracts-contract-type-tags",
+        "get-api-contracts-contract-type-clauses",
+        "get-api-contracts-contract-typ-10d6bd",
+        "get-contracts",
+        "get-contracts-contract-type",
+        "get-contracts-contract-type-do-bc756d",
+        "get-dashboard",
+        "get-api-dashboard-stats",
+        "get-api-v1-distribution-domain-dec210",
+        "get-api-v1-distribution-domain-2dfa79",
+        "get-api-v1-distribution-domain-key-runs",
+        "get-api-v1-distribution-domain-c045e8",
+        "get-api-v1-distribution-domain-5c82fd",
+        "get-admin-distribution",
+        "get-api-v1-distribution-domain-9dd2bc",
+        "get-api-v1-distribution-domain-6011dd",
+        "get-api-v1-distribution-domain-4d4d78",
+        "get-api-v1-distribution-domain-d19959",
+        "get-api-v1-distribution-domain-key-kind",
+        "get-api-v1-distribution-librar-8a3e24",
+        "get-api-v1-distribution-librar-8f55f0",
+        "get-api-generation-jobs",
+        "get-api-generation-jobs-job-id",
+        "get-law-catalog-audit",
+        "get-law-catalog-review",
+        "get-law-catalog-revisions",
+        "get-law-info",
+        "get-law-info-contract-type",
+        "get-law-references",
+        "get",
+        "get-rubrics",
+        "get-rubrics-new",
+        "get-rubrics-name",
+        "get-rubrics-name-edit",
+        "get-prompts",
+        "get-prompts-new",
+        "get-prompts-name",
+        "get-prompts-name-edit",
+        "get-compare",
+        "get-compare-new",
+        "get-compare-compare-id",
+        "get-promotion-queue",
+        "get-api-public-overview",
+        "get-api-public-restpath",
+        "get-review",
+        "get-review-task-id",
+        "get-samples",
+        "get-api-search",
+        "get-api-library-search",
+        "get-search",
+        "get-workspace",
+        "get-workspace-matter-id",
+        "get-workspace-matter-id-export",
+        "get-skills",
+        "get-packs",
+        "get-packs-pack-key",
+        "get-compliance",
+        "get-compliance-module-key",
+        "get-api-workspace-matters",
+        "get-api-workspace-matters-matter-id",
+        "get-api-workspace-skills",
+        "get-api-workspace-packs",
+        "get-api-workspace-compliance",
+        "get-api-workspace-skill-templates"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "post",
+        "get-admin-templates",
+        "get-admin-templates-name",
+        "post-admin-templates",
+        "post-admin-templates-name-versions",
+        "get-admin-domains",
+        "post-admin-domains",
+        "get-admin-domains-domain-key",
+        "post-admin-domains-domain-key-6b4b59",
+        "post-admin-domains-domain-key-95dd9a",
+        "post-admin-domains-domain-key-86a0e9",
+        "post-admin-domains-domain-key-915ec2",
+        "post-admin-domains-domain-key-f63782",
+        "post-admin-domains-domain-key-fb2e37",
+        "get-admin-invite-token",
+        "get-admin-libraries",
+        "post-admin-libraries",
+        "post-admin-libraries-library-k-5c9a28",
+        "post-admin-libraries-library-k-9588d9",
+        "get-admin-invite-token-accept",
+        "post-admin-invite-token-accept",
+        "get-api-rubrics",
+        "get-api-rubrics-name",
+        "post-api-rubrics",
+        "patch-api-rubrics-name",
+        "post-api-rubrics-name-criteria",
+        "post-api-rubrics-name-criteria-reorder",
+        "patch-api-rubrics-name-criteria-cid",
+        "get-api-prompts",
+        "get-api-prompts-name",
+        "post-api-prompts",
+        "patch-api-prompts-name",
+        "get-api-compare",
+        "get-api-compare-compare-id",
+        "post-api-compare",
+        "get-api-compare-compare-id-run-556550",
+        "post-api-harbor-extract",
+        "post-api-evaluate",
+        "get-api-evaluate",
+        "get-api-evaluate-run-id",
+        "get-api-v1-assets-asset-export",
+        "post-api-v1-assets-import",
+        "post-api-v1-assets-fleets-enroll",
+        "get-api-admin-assets-export",
+        "post-api-admin-assets-import",
+        "get-auth-login",
+        "get-auth-callback",
+        "get-auth-logout",
+        "post-api-keys",
+        "get-api-keys",
+        "get-workbench-domain-key",
+        "get-workbench-domain-key-restpath",
+        "get-d-domain-key-browse-kind",
+        "get-d-domain-key-units-kind-new",
+        "post-d-domain-key-units-kind-new",
+        "get-d-domain-key-units-kind-unit-key",
+        "post-d-domain-key-units-kind-u-c9071c",
+        "post-d-domain-key-units-kind-u-7001db",
+        "get-d-domain-key-tasks-new",
+        "post-d-domain-key-tasks-new",
+        "post-d-domain-key-tasks-task-id-status",
+        "get-clauses",
+        "post-clauses-extract",
+        "get-clauses-contract-type-generate",
+        "get-clauses-contract-type-new",
+        "post-clauses-contract-type-new",
+        "get-clauses-contract-type-clau-3c194f",
+        "post-clauses-contract-type-cla-c03f38",
+        "post-clauses-contract-type-cla-a26a56",
+        "get-clauses-review",
+        "post-clauses-contract-type-cla-6d5f7e",
+        "post-clauses-contract-type-cla-947187",
+        "get-clauses-contract-type",
+        "get-d",
+        "post-d-domain-key-eval-runs-lane-probe",
+        "post-d-domain-key-eval-runs-data-eval",
+        "post-d-domain-key-inbox-batch",
+        "post-d-domain-key-inbox-tasks-5be0b8",
+        "post-d-domain-key-knowledge-narrow",
+        "post-d-domain-key-archive",
+        "get-d-dispatch",
+        "post-d-dispatch",
+        "get-d-switch",
+        "get-d-new",
+        "post-d-new",
+        "get-d-domain-key",
+        "get-d-domain-key-ontology",
+        "post-d-domain-key-ontology-units",
+        "post-d-domain-key-ontology-units-delete",
+        "post-d-domain-key-ontology-relations",
+        "post-d-domain-key-ontology-import",
+        "get-d-domain-key-inbox",
+        "post-d-domain-key-inbox-propos-cba9ca",
+        "post-d-domain-key-inbox-propos-ddc49f",
+        "get-d-domain-key-publish",
+        "post-d-domain-key-publish",
+        "post-d-domain-key-publish-asset-kind",
+        "get-d-domain-key-promotion",
+        "post-d-domain-key-promotion-ki-245928",
+        "get-d-domain-key-eval-runs",
+        "get-d-domain-key-bench",
+        "get-d-domain-key-team",
+        "get-d-domain-key-work-orders",
+        "get-d-domain-key-library",
+        "post-d-domain-key-library-adopt",
+        "post-d-domain-key-library-clauses",
+        "get-d-domain-key-knowledge",
+        "get-d-domain-key-eval-standards",
+        "post-d-domain-key-bench-assign",
+        "post-d-domain-key-bench-unassign",
+        "post-d-domain-key-bench-purge",
+        "get-d-domain-key-settings",
+        "post-api-d-domain-key-proposals",
+        "get-api-d-domain-key-proposals-outcomes",
+        "get-api-d-domain-key-runs",
+        "get-api-v1-distribution-legacy-sources",
+        "get-d-domain-key-crosswalks",
+        "get-d-domain-key-crosswalks-co-030879",
+        "get-api-contracts-artifacts",
+        "get-api-contracts-artifacts-artifact-id",
+        "get-api-contracts-artifacts-ar-a6d543",
+        "post-api-contracts-contract-ty-546f1d",
+        "get-api-contracts-contract-type",
+        "get-api-contracts-contract-type-slots",
+        "get-api-contracts-contract-type-laws",
+        "get-api-contracts-contract-type-tags",
+        "get-api-contracts-contract-type-clauses",
+        "post-api-contracts-contract-ty-1efab5",
+        "get-api-contracts-contract-typ-10d6bd",
+        "get-contracts",
+        "get-contracts-contract-type",
+        "get-contracts-contract-type-do-bc756d",
+        "get-dashboard",
+        "get-api-dashboard-stats",
+        "get-api-v1-distribution-domain-dec210",
+        "get-api-v1-distribution-domain-2dfa79",
+        "get-api-v1-distribution-domain-key-runs",
+        "get-api-v1-distribution-domain-c045e8",
+        "post-api-v1-distribution-domai-dd9259",
+        "post-api-v1-distribution-domai-1b692f",
+        "post-api-v1-distribution-domai-de7e0c",
+        "post-api-v1-distribution-domai-82ed9c",
+        "post-api-v1-distribution-domai-4342b9",
+        "get-api-v1-distribution-domain-5c82fd",
+        "get-admin-distribution",
+        "post-admin-distribution-consumers",
+        "post-admin-distribution-consum-aa6b70",
+        "post-admin-distribution-consum-767b6b",
+        "post-admin-domains-domain-key-publish",
+        "get-api-v1-distribution-domain-9dd2bc",
+        "get-api-v1-distribution-domain-6011dd",
+        "get-api-v1-distribution-domain-4d4d78",
+        "get-api-v1-distribution-domain-d19959",
+        "get-api-v1-distribution-domain-key-kind",
+        "get-api-v1-distribution-librar-8a3e24",
+        "get-api-v1-distribution-librar-8f55f0",
+        "post-admin-libraries-library-k-74d399",
+        "post-admin-libraries-library-key-owner",
+        "post-api-contracts-contract-ty-4260b3",
+        "post-api-contracts-contract-ty-9d50dc",
+        "post-api-contracts-contract-ty-c349fa",
+        "post-api-contracts-contract-ty-c4ed1d",
+        "get-api-generation-jobs",
+        "get-api-generation-jobs-job-id",
+        "get-law-catalog-audit",
+        "get-law-catalog-review",
+        "post-law-catalog-review-alias",
+        "post-law-catalog-review-non-match",
+        "get-law-catalog-revisions",
+        "get-law-info",
+        "get-law-info-contract-type",
+        "get-law-references",
+        "get",
+        "get-rubrics",
+        "get-rubrics-new",
+        "get-rubrics-name",
+        "get-rubrics-name-edit",
+        "post-rubrics",
+        "post-rubrics-name",
+        "post-rubrics-name-delete",
+        "post-rubrics-name-criteria",
+        "post-rubrics-name-criteria-cid",
+        "post-rubrics-name-criteria-cid-delete",
+        "post-rubrics-name-criteria-cid-move",
+        "get-prompts",
+        "get-prompts-new",
+        "get-prompts-name",
+        "get-prompts-name-edit",
+        "post-prompts",
+        "post-prompts-name",
+        "post-prompts-name-delete",
+        "post-harbor-extract",
+        "get-compare",
+        "get-compare-new",
+        "get-compare-compare-id",
+        "get-promotion-queue",
+        "post-promotion-units-kind-exte-7597d9",
+        "post-promotion-units-kind-exte-9a0ed1",
+        "post-promotion-writeback",
+        "get-api-public-overview",
+        "get-api-public-restpath",
+        "post-api-public-restpath",
+        "put-api-public-restpath",
+        "patch-api-public-restpath",
+        "get-review",
+        "get-review-task-id",
+        "post-review-task-id-decide",
+        "get-samples",
+        "get-api-search",
+        "get-api-library-search",
+        "get-search",
+        "get-workspace",
+        "post-workspace-matters",
+        "get-workspace-matter-id",
+        "post-workspace-matter-id-materials",
+        "post-workspace-matter-id-mater-368c0f",
+        "post-workspace-matter-id-runs",
+        "get-workspace-matter-id-export",
+        "get-skills",
+        "post-skills",
+        "post-skills-from-template",
+        "post-skills-skill-id-edit",
+        "post-skills-skill-id-delete",
+        "get-packs",
+        "get-packs-pack-key",
+        "post-packs-pack-key-install",
+        "post-packs-pack-key-matters",
+        "get-compliance",
+        "get-compliance-module-key",
+        "post-compliance-module-key-matters",
+        "get-api-workspace-matters",
+        "post-api-workspace-matters",
+        "get-api-workspace-matters-matter-id",
+        "post-api-workspace-matters-mat-37f611",
+        "post-api-workspace-matters-mat-565ab6",
+        "post-api-workspace-citations-verify",
+        "get-api-workspace-skills",
+        "post-api-workspace-skills",
+        "patch-api-workspace-skills-skill-id",
+        "get-api-workspace-packs",
+        "get-api-workspace-compliance",
+        "get-api-workspace-skill-templates",
+        "post-api-workspace-skill-templ-cebbc6",
+        "post-api-workspace-packs-pack-0225e7",
+        "post-api-workspace-packs-pack-bb0cad",
+        "post-api-workspace-compliance-ceed7a"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "lawyer",
+      "title": "律师（事项审查与交付）",
+      "actions": [
+        "get-workspace",
+        "post-workspace-matters",
+        "get-workspace-matter-id",
+        "post-workspace-matter-id-materials",
+        "post-workspace-matter-id-mater-368c0f",
+        "post-workspace-matter-id-runs",
+        "get-workspace-matter-id-export",
+        "get-skills",
+        "post-skills",
+        "post-skills-from-template",
+        "post-skills-skill-id-edit",
+        "post-skills-skill-id-delete",
+        "get-packs",
+        "get-packs-pack-key",
+        "post-packs-pack-key-install",
+        "post-packs-pack-key-matters",
+        "get-compliance",
+        "get-compliance-module-key",
+        "post-compliance-module-key-matters",
+        "get-api-workspace-matters",
+        "post-api-workspace-matters",
+        "get-api-workspace-matters-matter-id",
+        "post-api-workspace-matters-mat-37f611",
+        "post-api-workspace-matters-mat-565ab6",
+        "post-api-workspace-citations-verify",
+        "get-api-workspace-skills",
+        "post-api-workspace-skills",
+        "patch-api-workspace-skills-skill-id",
+        "delete-api-workspace-skills-skill-id",
+        "get-api-workspace-packs",
+        "get-api-workspace-compliance",
+        "get-api-workspace-skill-templates",
+        "post-api-workspace-skill-templ-cebbc6",
+        "post-api-workspace-packs-pack-0225e7",
+        "post-api-workspace-packs-pack-bb0cad",
+        "post-api-workspace-compliance-ceed7a"
+      ]
+    },
+    {
+      "id": "compliance_officer",
+      "title": "企业法务/合规官（合规自查与合同审查）",
+      "actions": [
+        "get-workspace",
+        "post-workspace-matters",
+        "get-workspace-matter-id",
+        "post-workspace-matter-id-materials",
+        "post-workspace-matter-id-mater-368c0f",
+        "post-workspace-matter-id-runs",
+        "get-workspace-matter-id-export",
+        "get-packs",
+        "get-packs-pack-key",
+        "post-packs-pack-key-install",
+        "post-packs-pack-key-matters",
+        "get-compliance",
+        "get-compliance-module-key",
+        "post-compliance-module-key-matters",
+        "get-api-workspace-matters",
+        "post-api-workspace-matters",
+        "get-api-workspace-matters-matter-id",
+        "post-api-workspace-matters-mat-37f611",
+        "post-api-workspace-matters-mat-565ab6",
+        "post-api-workspace-citations-verify",
+        "get-api-workspace-skills",
+        "get-api-workspace-packs",
+        "get-api-workspace-compliance",
+        "get-api-workspace-skill-templates",
+        "post-api-workspace-packs-pack-0225e7",
+        "post-api-workspace-packs-pack-bb0cad",
+        "post-api-workspace-compliance-ceed7a"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,323 @@
+{
+  "id": "education",
+  "visibility": "public",
+  "label": "教育（启材 · 学习伙伴与备课套件）",
+  "label_en": "Education (Qicai · learning companion and lesson-prep suite)",
+  "tagline": "许可素材目录 + 智能体学习伙伴：先修门控、FSRS 复习与互动课堂",
+  "tagline_en": "Licensed material catalog plus an agent learning companion: prerequisite gating, FSRS review and interactive classrooms",
+  "line": "wire",
+  "lineLabel": "柏讯 Wire",
+  "lineLabel_en": "Wire",
+  "entry": {
+    "kind": "web",
+    "name": "启材 · 教育素材目录",
+    "name_en": "Qicai · education material catalog",
+    "url": "https://qicai.finddatatech.cloud/"
+  },
+  "access": "none",
+  "intro": "教育不缺内容，缺可信来源与能跟着学的闭环：每条素材带许可层、可回访来源与采集时间，人可在启材网页检索订阅、智能体经匿名只读 MCP 取同一份记录。目录之上长出教学能力——「启材 · 学习伙伴」按 208 个微积分知识点图谱做先修门控（掌握度 0.75）与 FSRS-6 到期复习，学生在 qicai.finddatatech.cloud/learn 直接上课；「启材 · 备课套件」v6 取料备课、生成互动课堂，并按同一份学习状态评测。商业平台只存元数据与外链，不取正文。",
+  "intro_en": "Education does not lack content; it lacks trustworthy sources and a learning loop that follows the learner. Every item carries a license tier, re-checkable source and ingestion time; people search and subscribe on Qicai, agents read the same records via the anonymous read-only MCP. Teaching capabilities grow out of the catalog: Qicai Learning Companion uses a 208-node calculus knowledge graph with prerequisite gating (mastery 0.75) and an FSRS-6 due-review queue, and learners study directly at qicai.finddatatech.cloud/learn; Qicai Lesson-Prep Suite v6 plans lessons from licensed materials, runs interactive classrooms and evaluates against the same learning state. Commercial platforms are cataloged as metadata plus external link only — no body text is taken.",
+  "state": "surface-only",
+  "externalLinkAllowed": false,
+  "dossier": {
+    "problem": "教育不缺内容，缺的是可信来源与可跟踪的学习闭环：素材的许可层、来源与采集时间散落各处，学习者之前学过什么、哪一步被先修卡住也没有连续记录。",
+    "problem_en": "Education does not lack content; it lacks trustworthy sourcing and a traceable learning loop. License tier, provenance and ingestion time are scattered, and there is no continuous record of what a learner has mastered or where a prerequisite blocked them.",
+    "outcomes": [
+      {
+        "zh": "每条素材带许可层、可回访来源与采集时间，人与智能体读同一份记录",
+        "en": "Every item carries a license tier, re-checkable source and ingestion time; people and agents read the same records"
+      },
+      {
+        "zh": "「启材 · 学习伙伴」按 208 个知识点图谱做先修门控与 FSRS-6 到期复习，学生可在 /learn 直接上课",
+        "en": "Qicai Learning Companion gates on a 208-node knowledge graph and schedules FSRS-6 reviews, with a student page at /learn"
+      },
+      {
+        "zh": "「启材 · 备课套件」v6 从许可目录取料备课、生成互动课堂，并用同一份学习状态评测",
+        "en": "Qicai Lesson-Prep Suite v6 plans lessons from licensed materials, runs interactive classrooms and evaluates against the same learning state"
+      }
+    ],
+    "quickstart": "打开启材学习页，让学习伙伴按我的学习状态列出今天该复习的知识点与原因。",
+    "quickstart_en": "Open Qicai Learn and have the learning companion list today's due review points and why, based on my learning state.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "学生与自学者",
+          "en": "Students and self-directed learners"
+        },
+        {
+          "zh": "教师与教研团队",
+          "en": "Teachers and curriculum teams"
+        },
+        {
+          "zh": "需要该领域结果而非通用聊天的人",
+          "en": "People who need this domain's result, not generic chat"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "只需要通用聊天的人",
+          "en": "People who only need generic chat"
+        },
+        {
+          "zh": "要求平台替代专业判断的人",
+          "en": "People expecting the platform to replace professional judgment"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "提出一句该领域的请求",
+        "en": "Ask one domain request"
+      },
+      {
+        "zh": "agent 调用该领域登记的工具",
+        "en": "The agent calls the domain's registered tools"
+      },
+      {
+        "zh": "返回带出处/来源的结果",
+        "en": "A result returns with provenance"
+      }
+    ],
+    "included": {
+      "packs": [
+        "启材 · 备课套件",
+        "启材 · 学习伙伴"
+      ],
+      "skills": [
+        "edu-lesson-plan",
+        "edu-quiz-rubric",
+        "edu-license-audit",
+        "edu-classroom",
+        "edu-tutor",
+        "edu-learn-coach"
+      ],
+      "mcp": [
+        "edu-catalog",
+        "edu-classroom",
+        "edu-learning"
+      ],
+      "tools": null
+    },
+    "boundaries": [
+      {
+        "zh": "商业平台只存元数据与外链，不取正文",
+        "en": "Commercial platforms are metadata plus external link only, no body text"
+      },
+      {
+        "zh": "学习页 /learn 使用匿名 cookie 轻量身份，不是账号体系；掌握度只来自作答证据，不承诺提分或替代教师判断",
+        "en": "The /learn page uses a lightweight anonymous cookie identity, not an account system; mastery comes only from answer evidence, with no score-improvement promise or replacement for teacher judgment"
+      },
+      {
+        "zh": "先修门控、慢答与 FSRS-6 调度采用默认阈值/参数（0.75、90 秒、权重 0.4），尚未经真实学习者校准",
+        "en": "Prerequisite gating, slow-answer detection and FSRS-6 scheduling use default thresholds (0.75, 90 seconds, weight 0.4) not yet calibrated on real learners"
+      },
+      {
+        "zh": "能力边界以实际返回与凭据为准",
+        "en": "The actual return and credentials define the boundary"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "怎么试？",
+        "q_en": "How to try?",
+        "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+        "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+      },
+      {
+        "q_zh": "需要凭据吗？",
+        "q_en": "Are credentials needed?",
+        "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+        "a_en": "Depends on the channel; the entry is hidden without credentials"
+      }
+    ],
+    "distinct": "唯一把许可素材目录与智能体学习闭环接在一起的教育方案：每条素材带许可层与可回访来源，学习伙伴按 208 个知识点图谱先修门控与 FSRS-6 复习，备课套件用同一份学习状态备课上课。",
+    "distinct_en": "The only education solution that joins a licensed material catalog to an agent learning loop: every item carries a license tier and re-checkable source, the learning companion gates on a 208-node knowledge graph with FSRS-6 reviews, and the lesson-prep suite teaches from the same learning state.",
+    "solves": [
+      {
+        "step": {
+          "zh": "教育素材缺可信来源：许可层、来源、采集时间散落，人和智能体都难判断能不能用",
+          "en": "Education materials lack trustworthy sourcing: license tier, provenance and ingestion time scattered; neither people nor agents can tell what is safe to use"
+        },
+        "evidence": {
+          "zh": "启材（qicai.finddatatech.cloud）每条素材返回 license_tier、source_url、ingested_at，网页可检索订阅，匿名只读 MCP 取同一记录（2026-12-26 重验）",
+          "en": "Qicai (qicai.finddatatech.cloud) returns license_tier, source_url, ingested_at per item; web searchable and subscribable; anonymous read-only MCP reads the same records (re-verified 2026-12-26)"
+        }
+      },
+      {
+        "step": {
+          "zh": "学习者之前学过什么没有连续记录，先修缺口与遗忘曲线没人管",
+          "en": "No continuous record of what a learner has mastered; prerequisite gaps and forgetting curves go unmanaged"
+        },
+        "evidence": {
+          "zh": "「启材 · 学习伙伴」与「启材 · 备课套件」v6 共用 edu-learning 8 工具：208 个微积分知识点、46 个错因、279 条 hard + 25 条 soft 先修边、掌握度 0.75 先修门控、慢答 90 秒/权重 0.4、FSRS-6 learn_due 队列；/learn 以匿名 cookie 记录 plan/turn/attempt/state/due（2026-12-26 实测）",
+          "en": "Qicai Learning Companion and Qicai Lesson-Prep Suite v6 share the 8-tool edu-learning MCP: 208 calculus knowledge points, 46 misconception tags, 279 hard + 25 soft prerequisite edges, mastery gate 0.75, slow-answer threshold 90s/weight 0.4, and FSRS-6 learn_due queue; /learn records plan/turn/attempt/state/due under an anonymous cookie identity (live 2026-12-26)"
+        }
+      },
+      {
+        "step": {
+          "zh": "人查网页、智能体调 API 看到的不是同一份记录，备课与学习工具彼此断开",
+          "en": "People on the web and agents on the API see different records, and lesson-prep and learning tools are disconnected"
+        },
+        "evidence": {
+          "zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 学习伙伴」6jqSKVYBlwmAAZkWwBq_Lg（v1）与「启材 · 备课套件」FOiQib_-akGSs2Z7A6ptSQ（v6）均在 FACET 可安装（2026-12-26 实测 200）",
+          "en": "Qicai web, /learn and the edu-catalog / edu-classroom / edu-learning MCPs share one backend catalog and learning state; public packs Qicai Learning Companion 6jqSKVYBlwmAAZkWwBq_Lg (v1) and Qicai Lesson-Prep Suite FOiQib_-akGSs2Z7A6ptSQ (v6) are both installable on FACET (live 200, 2026-12-26)"
+        }
+      }
+    ],
+    "uses": [
+      "edu"
+    ]
+  },
+  "demo": {
+    "kind": "web",
+    "prompt": "在启材检索「初中物理」的许可素材，给出来源与许可层。",
+    "prompt_en": "Search Qicai for licensed junior-high physics materials and show the source and license tier.",
+    "channels": [
+      "product"
+    ],
+    "agent": {
+      "name": "启材目录助手",
+      "name_en": "Qicai catalog assistant",
+      "blurb": "按许可层检索素材，回访来源并订阅。",
+      "blurb_en": "Searches materials by license tier, re-checks provenance and subscribes."
+    },
+    "steps": [
+      {
+        "zh": "打开启材，直接检索（匿名可读）。",
+        "en": "Open Qicai and search; anonymous reading works."
+      },
+      {
+        "zh": "输入上面的检索词，查看每条素材的许可层与来源。",
+        "en": "Run the query above and inspect each item's license tier and source."
+      },
+      {
+        "zh": "需要订阅时登录后建立订阅；智能体走匿名只读 MCP。",
+        "en": "Sign in to subscribe; agents use the anonymous read-only MCP."
+      }
+    ],
+    "expected": {
+      "zh": "你会看到带许可层、来源与采集时间的素材列表。",
+      "en": "You should see a result list with license tier, source and ingestion time for each item.",
+      "source": "启材首页真实抓取（2026-12-06）+ 示例编目卡",
+      "as_of": "2026-11-30"
+    },
+    "cold_start": {
+      "typical_sec": 0,
+      "message_zh": "网页直接可读，无需等待。",
+      "message_en": "The web catalog is readable immediately; no warm-up."
+    },
+    "screens": [
+      {
+        "src": "/domain-demo/education/page.webp",
+        "alt": "启材 · 判过许可的教育素材目录",
+        "alt_en": "Qicai — licensed education material catalog",
+        "captured_at": "2026-11-30"
+      }
+    ],
+    "entry": {
+      "kind": "product",
+      "label": "打开启材",
+      "url": "https://qicai.finddatatech.cloud/"
+    },
+    "sample": {
+      "kind": "web",
+      "title": "启材首页真实抓取（示例条目）",
+      "title_en": "Qicai homepage live capture (sample entry)",
+      "source": "qicai.finddatatech.cloud 首页真实抓取 · 2026-12-06",
+      "as_of": "2026-12-06",
+      "body": "静态匿名素材目录（无登录/工具面）。真实抓取 2026-12-06：页面 hero 文案「启材是一本判过许可的目录，人和智能体读同一本」；首屏含编目卡示例：标题「Democracy and Education: An Introduction to the Philosophy of Education」，平台 Project Gutenberg，编号 edu.book.gutenberg.852，类型「书籍 · 公版」，许可层 cc0_pd。页面为静态素材目录，搜索与订阅在站后进行。",
+      "body_en": "Static anonymous material catalog (no login/tool surface). Live capture 2026-12-06: hero copy reads \"Qicai is a catalog where every item is license-checked; people and agents read the same book\"; the first screen shows a sample catalog card: title \"Democracy and Education: An Introduction to the Philosophy of Education\", platform Project Gutenberg, id edu.book.gutenberg.852, type \"book · public domain\", license layer cc0_pd. Search and subscription happen on the site afterwards."
+    },
+    "channel_evidence": {
+      "product": {
+        "verified_at": "2026-12-26",
+        "evidence": "product: qicai.finddatatech.cloud & /learn 200；学习伙伴 pack 可安装（2026-12-26 重验）"
+      }
+    }
+  },
+  "status": {
+    "kind": "available",
+    "last_verified": "2026-12-26",
+    "time_to_try_sec": 0
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-25T18:08:34+00:00",
+    "public_ok": true,
+    "click_ok": null,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "pack",
+    "packs": [
+      "启材 · 备课套件",
+      "启材 · 学习伙伴"
+    ],
+    "recipe": null
+  },
+  "faces": [
+    {
+      "kind": "product",
+      "url": "https://qicai.finddatatech.cloud/",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "product",
+      "url": "https://qicai.finddatatech.cloud/learn",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "gateway_mcp",
+      "url": "https://mcp.finddatatech.cloud/edu-catalog/mcp",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "gateway_mcp",
+      "url": "https://mcp.finddatatech.cloud/edu-classroom/mcp",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "gateway_mcp",
+      "url": "https://mcp.finddatatech.cloud/edu-learning/mcp",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "facet_pack",
+      "url": "https://facet.finddatatech.cloud/#/packs/FOiQib_-akGSs2Z7A6ptSQ",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "facet_pack",
+      "url": "https://facet.finddatatech.cloud/#/packs/6jqSKVYBlwmAAZkWwBq_Lg",
+      "verified_at": "2026-12-26"
+    }
+  ],
+  "distinct": {
+    "zh": "唯一把许可素材目录与智能体学习闭环接在一起的教育方案：每条素材带许可层与可回访来源，学习伙伴按 208 个知识点图谱先修门控与 FSRS-6 复习，备课套件用同一份学习状态备课上课。",
+    "en": "The only education solution that joins a licensed material catalog to an agent learning loop: every item carries a license tier and re-checkable source, the learning companion gates on a 208-node knowledge graph with FSRS-6 reviews, and the lesson-prep suite teaches from the same learning state."
+  },
+  "solves": [
+    {
+      "problem_zh": "教育素材缺可信来源：许可层、来源、采集时间散落，人和智能体都难判断能不能用",
+      "problem_en": "Education materials lack trustworthy sourcing: license tier, provenance and ingestion time scattered; neither people nor agents can tell what is safe to use",
+      "evidence_zh": "启材（qicai.finddatatech.cloud）每条素材返回 license_tier、source_url、ingested_at，网页可检索订阅，匿名只读 MCP 取同一记录（2026-12-26 重验）",
+      "evidence_en": "Qicai (qicai.finddatatech.cloud) returns license_tier, source_url, ingested_at per item; web searchable and subscribable; anonymous read-only MCP reads the same records (re-verified 2026-12-26)"
+    },
+    {
+      "problem_zh": "学习者之前学过什么没有连续记录，先修缺口与遗忘曲线没人管",
+      "problem_en": "No continuous record of what a learner has mastered; prerequisite gaps and forgetting curves go unmanaged",
+      "evidence_zh": "「启材 · 学习伙伴」与「启材 · 备课套件」v6 共用 edu-learning 8 工具：208 个微积分知识点、46 个错因、279 条 hard + 25 条 soft 先修边、掌握度 0.75 先修门控、慢答 90 秒/权重 0.4、FSRS-6 learn_due 队列；/learn 以匿名 cookie 记录 plan/turn/attempt/state/due（2026-12-26 实测）",
+      "evidence_en": "Qicai Learning Companion and Qicai Lesson-Prep Suite v6 share the 8-tool edu-learning MCP: 208 calculus knowledge points, 46 misconception tags, 279 hard + 25 soft prerequisite edges, mastery gate 0.75, slow-answer threshold 90s/weight 0.4, and FSRS-6 learn_due queue; /learn records plan/turn/attempt/state/due under an anonymous cookie identity (live 2026-12-26)"
+    },
+    {
+      "problem_zh": "人查网页、智能体调 API 看到的不是同一份记录，备课与学习工具彼此断开",
+      "problem_en": "People on the web and agents on the API see different records, and lesson-prep and learning tools are disconnected",
+      "evidence_zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 学习伙伴」6jqSKVYBlwmAAZkWwBq_Lg（v1）与「启材 · 备课套件」FOiQib_-akGSs2Z7A6ptSQ（v6）均在 FACET 可安装（2026-12-26 实测 200）",
+      "evidence_en": "Qicai web, /learn and the edu-catalog / edu-classroom / edu-learning MCPs share one backend catalog and learning state; public packs Qicai Learning Companion 6jqSKVYBlwmAAZkWwBq_Lg (v1) and Qicai Lesson-Prep Suite FOiQib_-akGSs2Z7A6ptSQ (v6) are both installable on FACET (live 200, 2026-12-26)"
+    }
+  ],
+  "uses": [
+    "edu"
+  ]
+}

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>领域 MCP 声明 · 文本 · 管理看板</title>
+<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->
+<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>
+</head>
+<body>
+<main>
+<h1>领域 MCP 声明 · 文本 · 管理看板</h1>
+<p class="sub">文本引擎技能依赖的 MCP 声明：论文与剧本检索/读取 5 个工具，按官方文本引擎套件的 allowTools。 只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。</p>
+<h2>概览</h2>
+<div class="kpi"><div class="k-label">技能</div><div class="k-value">0</div><div class="k-hint">skills</div></div>
+<div class="kpi"><div class="k-label">岗位</div><div class="k-value">0</div><div class="k-hint">agents</div></div>
+<div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">1</div><div class="k-hint">mcpServers</div></div>
+<div class="kpi"><div class="k-label">声明工具</div><div class="k-value">5</div><div class="k-hint">allowTools</div></div>
+<h2>在册清单</h2>
+<h3>MCP 服务</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>fd-text-core</td><td>5 tools</td><td>文本引擎：论文与剧本的检索、读取与联邦检索 5 个工具。</td></tr></tbody></table>
+<h2>说明</h2>
+<h3>说明</h3><p class="prose">声明来源为远程市场官方领域包（文本引擎 · 论文研究套件、文本引擎 · 剧本经典套件）与对象技能目录 objects/skills-catalog.json；由 FACET 启动时作为内置声明包刷新。</p>
+<p class="sub">来源：packs/domain-mcp-text/manifest.json</p>
+</main>
+</body>
+</html>

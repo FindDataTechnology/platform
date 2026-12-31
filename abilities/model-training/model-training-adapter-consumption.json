@@ -1,0 +1,23 @@
+{
+  "schema": "ability/1",
+  "id": "model-training-adapter-consumption",
+  "name": "Active Adapter 只读消费解析",
+  "description": "推理运行时通过只读解析契约获得与 registry active、provenance 和文件摘要一致的 adapter 加载计划；缺失或被篡改时 fail-closed。",
+  "owner": "finddata/model-training",
+  "domain": "model-training",
+  "version": "1.0.0",
+  "contract": {
+    "input": "当前 adapter registry、provenance 与文件摘要。",
+    "output": "只读 adapter 加载计划，含 active adapter 的版本、基础模型/格式 provenance 与校验结论。",
+    "boundary": "只读解析，不写 registry；回滚即时传播到下一次解析；任何不一致必须拒绝加载。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "model-training-adapter-consumption",
+      "content": "# Active Adapter 只读消费解析\n\n## 何时使用\n当任务涉及「Active Adapter 只读消费解析」时加载本能力。推理运行时通过只读解析契约获得与 registry active、provenance 和文件摘要一致的 adapter 加载计划；缺失或被篡改时 fail-closed。\n\n## 输入与输出\n- 输入：当前 adapter registry、provenance 与文件摘要。\n- 输出：只读 adapter 加载计划，含 active adapter 的版本、基础模型/格式 provenance 与校验结论。\n\n## 执行步骤\n1. 推理运行时调用 `resolve-active-adapter` 获取只读加载计划。\n2. 加载前核验 active、provenance 与文件摘要；回滚后下一次解析立即生效。\n\n## 护栏\n- 执行前在 zhiyantai-internal 仓库运行 `python scripts/bench_obs.py <command> --help` 确认真实参数；以命令输出与退出码为准，不编造结果。\n- 只读解析，不写 registry；回滚即时传播到下一次解析；任何不一致必须拒绝加载。\n- 缺失或篡改 fail-closed，不加载未校验权重。\n- 解析契约不承担训练、评估或晋升控制面写操作。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": []
+}

@@ -1,0 +1,1069 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "wanxing",
+  "title": "万兴 Facade API",
+  "description": "万兴 agent 对话、控制台、自助部署、任务、A2A、集群、设备、邮箱与偏好 API 全量路由。",
+  "domain": "wanxing",
+  "kind": "external",
+  "owner": "wanxing",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "wanxing"
+  },
+  "upstream": {
+    "baseUrlEnv": "WANXING_API_URL",
+    "repo": "fd-wanxing"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-wanxing",
+    "files": [
+      "services/wanxing-facade/a2a.js",
+      "services/wanxing-facade/chat.js",
+      "services/wanxing-facade/cluster.js",
+      "services/wanxing-facade/console.js",
+      "services/wanxing-facade/devices.js",
+      "services/wanxing-facade/mailbox.js",
+      "services/wanxing-facade/missions.js",
+      "services/wanxing-facade/prefs.js",
+      "services/wanxing-facade/routes.js",
+      "services/wanxing-facade/selfservice.js"
+    ],
+    "framework": "express",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/api/health",
+      "/.well-known/*",
+      "/metrics"
+    ]
+  },
+  "actions": [
+    {
+      "name": "get-api-wanxing-v1-status",
+      "title": "GET /api/wanxing/v1/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/status"
+    },
+    {
+      "name": "get-api-wanxing-v1-agents",
+      "title": "GET /api/wanxing/v1/agents",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/agents"
+    },
+    {
+      "name": "get-api-wanxing-v1-a2a-agentsl-90117d",
+      "title": "GET /api/wanxing/v1/a2a/{agentSlug}/.well-known/agent-card.json",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/a2a/{agentSlug}/.well-known/agent-card.json"
+    },
+    {
+      "name": "post-api-wanxing-v1-a2a-agentslug",
+      "title": "POST /api/wanxing/v1/a2a/{agentSlug}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/a2a/{agentSlug}"
+    },
+    {
+      "name": "get-api-wanxing-v1-chat-agents-860aca",
+      "title": "GET /api/wanxing/v1/chat/{agentSlug}/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/chat/{agentSlug}/status"
+    },
+    {
+      "name": "get-api-wanxing-v1-chat-agents-af0d56",
+      "title": "GET /api/wanxing/v1/chat/{agentSlug}/matters",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/chat/{agentSlug}/matters"
+    },
+    {
+      "name": "get-api-wanxing-v1-chat-agents-083d7d",
+      "title": "GET /api/wanxing/v1/chat/{agentSlug}/embed-config",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/chat/{agentSlug}/embed-config"
+    },
+    {
+      "name": "get-api-wanxing-v1-lines-line-copilot",
+      "title": "GET /api/wanxing/v1/lines/{line}/copilot",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/lines/{line}/copilot"
+    },
+    {
+      "name": "post-api-wanxing-v1-chat-agent-785726",
+      "title": "POST /api/wanxing/v1/chat/{agentSlug}/visitor-token",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/chat/{agentSlug}/visitor-token"
+    },
+    {
+      "name": "post-api-wanxing-v1-chat-agentslug",
+      "title": "POST /api/wanxing/v1/chat/{agentSlug}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/chat/{agentSlug}"
+    },
+    {
+      "name": "post-api-wanxing-v1-chat-agent-0fe05e",
+      "title": "POST /api/wanxing/v1/chat/{agentSlug}/ask-answer",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/chat/{agentSlug}/ask-answer"
+    },
+    {
+      "name": "get-api-wanxing-v1-clusters",
+      "title": "GET /api/wanxing/v1/clusters",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/clusters"
+    },
+    {
+      "name": "get-api-wanxing-v1-a2a-cluster-d8975a",
+      "title": "GET /api/wanxing/v1/a2a/cluster/{clusterSlug}/.well-known/agent-card.json",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/a2a/cluster/{clusterSlug}/.well-known/agent-card.json"
+    },
+    {
+      "name": "post-api-wanxing-v1-a2a-cluste-3bc2f0",
+      "title": "POST /api/wanxing/v1/a2a/cluster/{clusterSlug}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/a2a/cluster/{clusterSlug}"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-au-2c7706",
+      "title": "POST /api/wanxing/v1/console/auth/exchange",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/auth/exchange"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-auth-config",
+      "title": "GET /api/wanxing/v1/console/auth/config",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/auth/config"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-au-861cb0",
+      "title": "POST /api/wanxing/v1/console/auth/refresh",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/auth/refresh"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-auth-revoke",
+      "title": "POST /api/wanxing/v1/console/auth/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/auth/revoke"
+    },
+    {
+      "name": "get-api-fleet-v1-board",
+      "title": "GET /api/fleet/v1/board",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleet/v1/board"
+    },
+    {
+      "name": "get-api-fleet-v1-agents-slug-timeline",
+      "title": "GET /api/fleet/v1/agents/{slug}/timeline",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleet/v1/agents/{slug}/timeline"
+    },
+    {
+      "name": "get-api-fleet-v1-stats-p",
+      "title": "GET /api/fleet/v1/stats/${p}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleet/v1/stats/${p}"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-res-a697ef",
+      "title": "GET /api/wanxing/v1/console/resource-bill",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/resource-bill"
+    },
+    {
+      "name": "get-api-fleet-v1-cell-fleets",
+      "title": "GET /api/fleet/v1/cell-fleets",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleet/v1/cell-fleets"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-ops-keys",
+      "title": "GET /api/wanxing/v1/console/ops/keys",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/ops/keys"
+    },
+    {
+      "name": "delete-api-wanxing-v1-console-29aabb",
+      "title": "DELETE /api/wanxing/v1/console/ops/keys/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/wanxing/v1/console/ops/keys/{id}"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-deployments",
+      "title": "GET /api/wanxing/v1/console/deployments",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/deployments"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-de-df70b9",
+      "title": "POST /api/wanxing/v1/console/deployments/{slug}/pause",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/pause"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-de-ac188e",
+      "title": "POST /api/wanxing/v1/console/deployments/{slug}/resume",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/resume"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-dep-089690",
+      "title": "GET /api/wanxing/v1/console/deployments/{slug}/config",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/config"
+    },
+    {
+      "name": "put-api-wanxing-v1-console-dep-790dae",
+      "title": "PUT /api/wanxing/v1/console/deployments/{slug}/config",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/config"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-dep-b7b897",
+      "title": "GET /api/wanxing/v1/console/deployments/{slug}/callers",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/callers"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-de-301246",
+      "title": "POST /api/wanxing/v1/console/deployments/{slug}/callers",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/callers"
+    },
+    {
+      "name": "delete-api-wanxing-v1-console-f4fa0e",
+      "title": "DELETE /api/wanxing/v1/console/deployments/{slug}/callers",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/callers"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-dep-48ee47",
+      "title": "GET /api/wanxing/v1/console/deployments/{slug}/usage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/usage"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-dep-9e40f8",
+      "title": "GET /api/wanxing/v1/console/deployments/{slug}/host-allowance",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/host-allowance"
+    },
+    {
+      "name": "put-api-wanxing-v1-console-dep-618bca",
+      "title": "PUT /api/wanxing/v1/console/deployments/{slug}/host-allowance",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/host-allowance"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-dep-129a72",
+      "title": "GET /api/wanxing/v1/console/deployments/{slug}/embed-settings",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/embed-settings"
+    },
+    {
+      "name": "put-api-wanxing-v1-console-dep-4277f9",
+      "title": "PUT /api/wanxing/v1/console/deployments/{slug}/embed-settings",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/embed-settings"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-dep-aee37c",
+      "title": "GET /api/wanxing/v1/console/deployments/{slug}/memory",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/memory"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-de-85c544",
+      "title": "POST /api/wanxing/v1/console/deployments/{slug}/memory/forget",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/deployments/{slug}/memory/forget"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-plans",
+      "title": "GET /api/wanxing/v1/console/plans",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/plans"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-lin-b198ac",
+      "title": "GET /api/wanxing/v1/console/line-copilots",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/line-copilots"
+    },
+    {
+      "name": "put-api-wanxing-v1-console-lin-25b926",
+      "title": "PUT /api/wanxing/v1/console/line-copilots/{line}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/wanxing/v1/console/line-copilots/{line}"
+    },
+    {
+      "name": "delete-api-wanxing-v1-console-46e21d",
+      "title": "DELETE /api/wanxing/v1/console/line-copilots/{line}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/wanxing/v1/console/line-copilots/{line}"
+    },
+    {
+      "name": "put-api-wanxing-v1-console-plans",
+      "title": "PUT /api/wanxing/v1/console/plans",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/wanxing/v1/console/plans"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-my-statement",
+      "title": "GET /api/wanxing/v1/console/my/statement",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/my/statement"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-pl-7f946d",
+      "title": "POST /api/wanxing/v1/console/plan-requests",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/plan-requests"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-pla-554e2f",
+      "title": "GET /api/wanxing/v1/console/plan-requests",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/plan-requests"
+    },
+    {
+      "name": "put-api-wanxing-v1-console-pla-cf28ab",
+      "title": "PUT /api/wanxing/v1/console/plan-requests/{ref}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/wanxing/v1/console/plan-requests/{ref}"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-de-426795",
+      "title": "POST /api/wanxing/v1/console/devices/code",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/devices/code"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-devices",
+      "title": "GET /api/wanxing/v1/console/devices",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/devices"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-de-04b06d",
+      "title": "POST /api/wanxing/v1/console/devices/redeem",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/devices/redeem"
+    },
+    {
+      "name": "post-api-wanxing-v1-fleet-ingest",
+      "title": "POST /api/wanxing/v1/fleet/ingest",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/fleet/ingest"
+    },
+    {
+      "name": "delete-api-wanxing-v1-console-7246bb",
+      "title": "DELETE /api/wanxing/v1/console/devices/{runnerId}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/wanxing/v1/console/devices/{runnerId}"
+    },
+    {
+      "name": "post-api-wanxing-v1-seats-runn-001425",
+      "title": "POST /api/wanxing/v1/seats/{runnerId}/mailbox",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/seats/{runnerId}/mailbox"
+    },
+    {
+      "name": "get-api-wanxing-v1-fleet-mailbox",
+      "title": "GET /api/wanxing/v1/fleet/mailbox",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/fleet/mailbox"
+    },
+    {
+      "name": "post-api-wanxing-v1-fleet-mail-12b7b9",
+      "title": "POST /api/wanxing/v1/fleet/mailbox/result",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/fleet/mailbox/result"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-mailbox-id",
+      "title": "GET /api/wanxing/v1/console/mailbox/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/mailbox/{id}"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-missions",
+      "title": "GET /api/wanxing/v1/console/missions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/missions"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-missions-id",
+      "title": "GET /api/wanxing/v1/console/missions/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/missions/{id}"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-missions",
+      "title": "POST /api/wanxing/v1/console/missions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/missions"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-mi-2d9a4f",
+      "title": "POST /api/wanxing/v1/console/missions/{id}/submit",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/missions/{id}/submit"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-mi-1586a7",
+      "title": "POST /api/wanxing/v1/console/missions/{id}/approve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/missions/{id}/approve"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-mi-f72558",
+      "title": "POST /api/wanxing/v1/console/missions/{id}/abort",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/missions/{id}/abort"
+    },
+    {
+      "name": "get-api-wanxing-v1-missions-id-7f9a5c",
+      "title": "GET /api/wanxing/v1/missions/{id}/writeback",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/missions/{id}/writeback"
+    },
+    {
+      "name": "post-api-wanxing-v1-missions-i-692e3c",
+      "title": "POST /api/wanxing/v1/missions/{id}/writeback",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/missions/{id}/writeback"
+    },
+    {
+      "name": "get-api-wanxing-v1-prefs-slug",
+      "title": "GET /api/wanxing/v1/prefs/{slug}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/prefs/{slug}"
+    },
+    {
+      "name": "put-api-wanxing-v1-prefs-slug",
+      "title": "PUT /api/wanxing/v1/prefs/{slug}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/wanxing/v1/prefs/{slug}"
+    },
+    {
+      "name": "get-api-wanxing-v1-ops-usage",
+      "title": "GET /api/wanxing/v1/ops/usage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/ops/usage"
+    },
+    {
+      "name": "get-api-wanxing-v1-ops-turns",
+      "title": "GET /api/wanxing/v1/ops/turns",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/ops/turns"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-my-packs",
+      "title": "GET /api/wanxing/v1/console/my/packs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/my/packs"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-cat-0f3d5a",
+      "title": "GET /api/wanxing/v1/console/catalog/packs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/catalog/packs"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-my-55140a",
+      "title": "POST /api/wanxing/v1/console/my/packs/{id}/deploy",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/my/packs/{id}/deploy"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-op-26b35f",
+      "title": "POST /api/wanxing/v1/console/ops/packs/{id}/deploy",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/ops/packs/{id}/deploy"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-fle-691a66",
+      "title": "GET /api/wanxing/v1/console/fleet/summary",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/fleet/summary"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-my-e9a106",
+      "title": "GET /api/wanxing/v1/console/my/deployments/{slug}/share",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/my/deployments/{slug}/share"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-collections",
+      "title": "GET /api/wanxing/v1/console/collections",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/collections"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-collections",
+      "title": "POST /api/wanxing/v1/console/collections",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/collections"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-col-232ed2",
+      "title": "GET /api/wanxing/v1/console/collections/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/collections/{id}"
+    },
+    {
+      "name": "put-api-wanxing-v1-console-col-1fd345",
+      "title": "PUT /api/wanxing/v1/console/collections/{id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/wanxing/v1/console/collections/{id}"
+    },
+    {
+      "name": "put-api-wanxing-v1-console-col-0e22d1",
+      "title": "PUT /api/wanxing/v1/console/collections/{id}/entries",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/wanxing/v1/console/collections/{id}/entries"
+    },
+    {
+      "name": "delete-api-wanxing-v1-console-b8e24c",
+      "title": "DELETE /api/wanxing/v1/console/collections/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/wanxing/v1/console/collections/{id}"
+    },
+    {
+      "name": "post-api-wanxing-v1-console-co-997898",
+      "title": "POST /api/wanxing/v1/console/collections/{id}/deploy",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/v1/console/collections/{id}/deploy"
+    },
+    {
+      "name": "get-api-wanxing-v1-collections",
+      "title": "GET /api/wanxing/v1/collections",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/collections"
+    },
+    {
+      "name": "get-api-wanxing-v1-collections-id",
+      "title": "GET /api/wanxing/v1/collections/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/collections/{id}"
+    },
+    {
+      "name": "get-api-wanxing-v1-console-my-earnings",
+      "title": "GET /api/wanxing/v1/console/my/earnings",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/v1/console/my/earnings"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-api-wanxing-v1-status",
+        "get-api-wanxing-v1-agents",
+        "get-api-wanxing-v1-a2a-agentsl-90117d",
+        "get-api-wanxing-v1-chat-agents-860aca",
+        "get-api-wanxing-v1-chat-agents-af0d56",
+        "get-api-wanxing-v1-chat-agents-083d7d",
+        "get-api-wanxing-v1-lines-line-copilot",
+        "get-api-wanxing-v1-clusters",
+        "get-api-wanxing-v1-a2a-cluster-d8975a",
+        "get-api-wanxing-v1-console-auth-config",
+        "get-api-fleet-v1-board",
+        "get-api-fleet-v1-agents-slug-timeline",
+        "get-api-fleet-v1-stats-p",
+        "get-api-wanxing-v1-console-res-a697ef",
+        "get-api-fleet-v1-cell-fleets",
+        "get-api-wanxing-v1-console-ops-keys",
+        "get-api-wanxing-v1-console-deployments",
+        "get-api-wanxing-v1-console-dep-089690",
+        "get-api-wanxing-v1-console-dep-b7b897",
+        "get-api-wanxing-v1-console-dep-48ee47",
+        "get-api-wanxing-v1-console-dep-9e40f8",
+        "get-api-wanxing-v1-console-dep-129a72",
+        "get-api-wanxing-v1-console-dep-aee37c",
+        "get-api-wanxing-v1-console-plans",
+        "get-api-wanxing-v1-console-lin-b198ac",
+        "get-api-wanxing-v1-console-my-statement",
+        "get-api-wanxing-v1-console-pla-554e2f",
+        "get-api-wanxing-v1-console-devices",
+        "get-api-wanxing-v1-fleet-mailbox",
+        "get-api-wanxing-v1-console-mailbox-id",
+        "get-api-wanxing-v1-console-missions",
+        "get-api-wanxing-v1-console-missions-id",
+        "get-api-wanxing-v1-missions-id-7f9a5c",
+        "get-api-wanxing-v1-prefs-slug",
+        "get-api-wanxing-v1-ops-usage",
+        "get-api-wanxing-v1-ops-turns",
+        "get-api-wanxing-v1-console-my-packs",
+        "get-api-wanxing-v1-console-cat-0f3d5a",
+        "get-api-wanxing-v1-console-fle-691a66",
+        "get-api-wanxing-v1-console-my-e9a106",
+        "get-api-wanxing-v1-console-collections",
+        "get-api-wanxing-v1-console-col-232ed2",
+        "get-api-wanxing-v1-collections",
+        "get-api-wanxing-v1-collections-id",
+        "get-api-wanxing-v1-console-my-earnings"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "get-api-wanxing-v1-status",
+        "get-api-wanxing-v1-agents",
+        "get-api-wanxing-v1-a2a-agentsl-90117d",
+        "post-api-wanxing-v1-a2a-agentslug",
+        "get-api-wanxing-v1-chat-agents-860aca",
+        "get-api-wanxing-v1-chat-agents-af0d56",
+        "get-api-wanxing-v1-chat-agents-083d7d",
+        "get-api-wanxing-v1-lines-line-copilot",
+        "post-api-wanxing-v1-chat-agent-785726",
+        "post-api-wanxing-v1-chat-agentslug",
+        "post-api-wanxing-v1-chat-agent-0fe05e",
+        "get-api-wanxing-v1-clusters",
+        "get-api-wanxing-v1-a2a-cluster-d8975a",
+        "post-api-wanxing-v1-a2a-cluste-3bc2f0",
+        "post-api-wanxing-v1-console-au-2c7706",
+        "get-api-wanxing-v1-console-auth-config",
+        "post-api-wanxing-v1-console-au-861cb0",
+        "post-api-wanxing-v1-console-auth-revoke",
+        "get-api-fleet-v1-board",
+        "get-api-fleet-v1-agents-slug-timeline",
+        "get-api-fleet-v1-stats-p",
+        "get-api-wanxing-v1-console-res-a697ef",
+        "get-api-fleet-v1-cell-fleets",
+        "get-api-wanxing-v1-console-ops-keys",
+        "get-api-wanxing-v1-console-deployments",
+        "post-api-wanxing-v1-console-de-df70b9",
+        "post-api-wanxing-v1-console-de-ac188e",
+        "get-api-wanxing-v1-console-dep-089690",
+        "put-api-wanxing-v1-console-dep-790dae",
+        "get-api-wanxing-v1-console-dep-b7b897",
+        "post-api-wanxing-v1-console-de-301246",
+        "get-api-wanxing-v1-console-dep-48ee47",
+        "get-api-wanxing-v1-console-dep-9e40f8",
+        "put-api-wanxing-v1-console-dep-618bca",
+        "get-api-wanxing-v1-console-dep-129a72",
+        "put-api-wanxing-v1-console-dep-4277f9",
+        "get-api-wanxing-v1-console-dep-aee37c",
+        "post-api-wanxing-v1-console-de-85c544",
+        "get-api-wanxing-v1-console-plans",
+        "get-api-wanxing-v1-console-lin-b198ac",
+        "put-api-wanxing-v1-console-lin-25b926",
+        "put-api-wanxing-v1-console-plans",
+        "get-api-wanxing-v1-console-my-statement",
+        "post-api-wanxing-v1-console-pl-7f946d",
+        "get-api-wanxing-v1-console-pla-554e2f",
+        "put-api-wanxing-v1-console-pla-cf28ab",
+        "post-api-wanxing-v1-console-de-426795",
+        "get-api-wanxing-v1-console-devices",
+        "post-api-wanxing-v1-console-de-04b06d",
+        "post-api-wanxing-v1-fleet-ingest",
+        "post-api-wanxing-v1-seats-runn-001425",
+        "get-api-wanxing-v1-fleet-mailbox",
+        "post-api-wanxing-v1-fleet-mail-12b7b9",
+        "get-api-wanxing-v1-console-mailbox-id",
+        "get-api-wanxing-v1-console-missions",
+        "get-api-wanxing-v1-console-missions-id",
+        "post-api-wanxing-v1-console-missions",
+        "post-api-wanxing-v1-console-mi-2d9a4f",
+        "post-api-wanxing-v1-console-mi-1586a7",
+        "post-api-wanxing-v1-console-mi-f72558",
+        "get-api-wanxing-v1-missions-id-7f9a5c",
+        "post-api-wanxing-v1-missions-i-692e3c",
+        "get-api-wanxing-v1-prefs-slug",
+        "put-api-wanxing-v1-prefs-slug",
+        "get-api-wanxing-v1-ops-usage",
+        "get-api-wanxing-v1-ops-turns",
+        "get-api-wanxing-v1-console-my-packs",
+        "get-api-wanxing-v1-console-cat-0f3d5a",
+        "post-api-wanxing-v1-console-my-55140a",
+        "post-api-wanxing-v1-console-op-26b35f",
+        "get-api-wanxing-v1-console-fle-691a66",
+        "get-api-wanxing-v1-console-my-e9a106",
+        "get-api-wanxing-v1-console-collections",
+        "post-api-wanxing-v1-console-collections",
+        "get-api-wanxing-v1-console-col-232ed2",
+        "put-api-wanxing-v1-console-col-1fd345",
+        "put-api-wanxing-v1-console-col-0e22d1",
+        "post-api-wanxing-v1-console-co-997898",
+        "get-api-wanxing-v1-collections",
+        "get-api-wanxing-v1-collections-id",
+        "get-api-wanxing-v1-console-my-earnings"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "console_member",
+      "title": "控制台成员",
+      "actions": [
+        "get-api-wanxing-v1-status",
+        "get-api-wanxing-v1-agents",
+        "get-api-wanxing-v1-a2a-agentsl-90117d",
+        "get-api-wanxing-v1-chat-agents-860aca",
+        "get-api-wanxing-v1-chat-agents-af0d56",
+        "get-api-wanxing-v1-chat-agents-083d7d",
+        "get-api-wanxing-v1-lines-line-copilot",
+        "get-api-wanxing-v1-clusters",
+        "get-api-wanxing-v1-a2a-cluster-d8975a",
+        "post-api-wanxing-v1-console-au-2c7706",
+        "get-api-wanxing-v1-console-auth-config",
+        "post-api-wanxing-v1-console-au-861cb0",
+        "post-api-wanxing-v1-console-auth-revoke",
+        "get-api-fleet-v1-board",
+        "get-api-fleet-v1-agents-slug-timeline",
+        "get-api-fleet-v1-stats-p",
+        "get-api-wanxing-v1-console-res-a697ef",
+        "get-api-fleet-v1-cell-fleets",
+        "get-api-wanxing-v1-console-ops-keys",
+        "get-api-wanxing-v1-console-deployments",
+        "get-api-wanxing-v1-console-dep-089690",
+        "get-api-wanxing-v1-console-dep-b7b897",
+        "get-api-wanxing-v1-console-dep-48ee47",
+        "get-api-wanxing-v1-console-dep-9e40f8",
+        "get-api-wanxing-v1-console-dep-129a72",
+        "get-api-wanxing-v1-console-dep-aee37c",
+        "get-api-wanxing-v1-console-plans",
+        "get-api-wanxing-v1-console-lin-b198ac",
+        "get-api-wanxing-v1-console-my-statement",
+        "post-api-wanxing-v1-console-pl-7f946d",
+        "get-api-wanxing-v1-console-pla-554e2f",
+        "put-api-wanxing-v1-console-pla-cf28ab",
+        "post-api-wanxing-v1-console-de-426795",
+        "get-api-wanxing-v1-console-devices",
+        "post-api-wanxing-v1-console-de-04b06d",
+        "delete-api-wanxing-v1-console-7246bb",
+        "post-api-wanxing-v1-seats-runn-001425",
+        "get-api-wanxing-v1-fleet-mailbox",
+        "post-api-wanxing-v1-fleet-mail-12b7b9",
+        "get-api-wanxing-v1-console-mailbox-id",
+        "get-api-wanxing-v1-console-missions",
+        "get-api-wanxing-v1-console-missions-id",
+        "post-api-wanxing-v1-console-missions",
+        "post-api-wanxing-v1-console-mi-2d9a4f",
+        "post-api-wanxing-v1-console-mi-1586a7",
+        "post-api-wanxing-v1-console-mi-f72558",
+        "get-api-wanxing-v1-missions-id-7f9a5c",
+        "post-api-wanxing-v1-missions-i-692e3c",
+        "get-api-wanxing-v1-prefs-slug",
+        "put-api-wanxing-v1-prefs-slug",
+        "get-api-wanxing-v1-ops-usage",
+        "get-api-wanxing-v1-ops-turns",
+        "get-api-wanxing-v1-console-my-packs",
+        "get-api-wanxing-v1-console-cat-0f3d5a",
+        "post-api-wanxing-v1-console-my-55140a",
+        "get-api-wanxing-v1-console-fle-691a66",
+        "get-api-wanxing-v1-console-my-e9a106",
+        "get-api-wanxing-v1-console-collections",
+        "post-api-wanxing-v1-console-collections",
+        "get-api-wanxing-v1-console-col-232ed2",
+        "put-api-wanxing-v1-console-col-1fd345",
+        "put-api-wanxing-v1-console-col-0e22d1",
+        "delete-api-wanxing-v1-console-b8e24c",
+        "post-api-wanxing-v1-console-co-997898",
+        "get-api-wanxing-v1-collections",
+        "get-api-wanxing-v1-collections-id",
+        "get-api-wanxing-v1-console-my-earnings"
+      ]
+    },
+    {
+      "id": "deployment_operator",
+      "title": "部署运维",
+      "actions": [
+        "get-api-wanxing-v1-status",
+        "get-api-wanxing-v1-agents",
+        "get-api-wanxing-v1-a2a-agentsl-90117d",
+        "get-api-wanxing-v1-chat-agents-860aca",
+        "get-api-wanxing-v1-chat-agents-af0d56",
+        "get-api-wanxing-v1-chat-agents-083d7d",
+        "get-api-wanxing-v1-lines-line-copilot",
+        "get-api-wanxing-v1-clusters",
+        "get-api-wanxing-v1-a2a-cluster-d8975a",
+        "post-api-wanxing-v1-console-au-2c7706",
+        "get-api-wanxing-v1-console-auth-config",
+        "post-api-wanxing-v1-console-au-861cb0",
+        "post-api-wanxing-v1-console-auth-revoke",
+        "get-api-fleet-v1-board",
+        "get-api-fleet-v1-agents-slug-timeline",
+        "get-api-fleet-v1-stats-p",
+        "get-api-wanxing-v1-console-res-a697ef",
+        "get-api-fleet-v1-cell-fleets",
+        "get-api-wanxing-v1-console-ops-keys",
+        "delete-api-wanxing-v1-console-29aabb",
+        "get-api-wanxing-v1-console-deployments",
+        "post-api-wanxing-v1-console-de-df70b9",
+        "post-api-wanxing-v1-console-de-ac188e",
+        "get-api-wanxing-v1-console-dep-089690",
+        "put-api-wanxing-v1-console-dep-790dae",
+        "get-api-wanxing-v1-console-dep-b7b897",
+        "post-api-wanxing-v1-console-de-301246",
+        "delete-api-wanxing-v1-console-f4fa0e",
+        "get-api-wanxing-v1-console-dep-48ee47",
+        "get-api-wanxing-v1-console-dep-9e40f8",
+        "put-api-wanxing-v1-console-dep-618bca",
+        "get-api-wanxing-v1-console-dep-129a72",
+        "put-api-wanxing-v1-console-dep-4277f9",
+        "get-api-wanxing-v1-console-dep-aee37c",
+        "post-api-wanxing-v1-console-de-85c544",
+        "get-api-wanxing-v1-console-plans",
+        "get-api-wanxing-v1-console-lin-b198ac",
+        "put-api-wanxing-v1-console-lin-25b926",
+        "delete-api-wanxing-v1-console-46e21d",
+        "get-api-wanxing-v1-console-my-statement",
+        "get-api-wanxing-v1-console-pla-554e2f",
+        "post-api-wanxing-v1-console-de-426795",
+        "get-api-wanxing-v1-console-devices",
+        "post-api-wanxing-v1-console-de-04b06d",
+        "post-api-wanxing-v1-fleet-ingest",
+        "delete-api-wanxing-v1-console-7246bb",
+        "post-api-wanxing-v1-seats-runn-001425",
+        "get-api-wanxing-v1-fleet-mailbox",
+        "post-api-wanxing-v1-fleet-mail-12b7b9",
+        "get-api-wanxing-v1-console-mailbox-id",
+        "get-api-wanxing-v1-console-missions",
+        "get-api-wanxing-v1-console-missions-id",
+        "get-api-wanxing-v1-missions-id-7f9a5c",
+        "get-api-wanxing-v1-prefs-slug",
+        "get-api-wanxing-v1-ops-usage",
+        "get-api-wanxing-v1-ops-turns",
+        "get-api-wanxing-v1-console-my-packs",
+        "get-api-wanxing-v1-console-cat-0f3d5a",
+        "post-api-wanxing-v1-console-op-26b35f",
+        "get-api-wanxing-v1-console-fle-691a66",
+        "get-api-wanxing-v1-console-my-e9a106",
+        "get-api-wanxing-v1-console-collections",
+        "get-api-wanxing-v1-console-col-232ed2",
+        "get-api-wanxing-v1-collections",
+        "get-api-wanxing-v1-collections-id",
+        "get-api-wanxing-v1-console-my-earnings"
+      ]
+    },
+    {
+      "id": "agent_builder",
+      "title": "智能体开发者",
+      "actions": [
+        "get-api-wanxing-v1-status",
+        "get-api-wanxing-v1-agents",
+        "get-api-wanxing-v1-a2a-agentsl-90117d",
+        "post-api-wanxing-v1-a2a-agentslug",
+        "get-api-wanxing-v1-chat-agents-860aca",
+        "get-api-wanxing-v1-chat-agents-af0d56",
+        "get-api-wanxing-v1-chat-agents-083d7d",
+        "get-api-wanxing-v1-lines-line-copilot",
+        "post-api-wanxing-v1-chat-agent-785726",
+        "post-api-wanxing-v1-chat-agentslug",
+        "post-api-wanxing-v1-chat-agent-0fe05e",
+        "get-api-wanxing-v1-clusters",
+        "get-api-wanxing-v1-a2a-cluster-d8975a",
+        "post-api-wanxing-v1-a2a-cluste-3bc2f0",
+        "post-api-wanxing-v1-console-au-2c7706",
+        "get-api-wanxing-v1-console-auth-config",
+        "post-api-wanxing-v1-console-au-861cb0",
+        "post-api-wanxing-v1-console-auth-revoke",
+        "get-api-fleet-v1-board",
+        "get-api-fleet-v1-agents-slug-timeline",
+        "get-api-fleet-v1-stats-p",
+        "get-api-wanxing-v1-console-res-a697ef",
+        "get-api-fleet-v1-cell-fleets",
+        "get-api-wanxing-v1-console-ops-keys",
+        "get-api-wanxing-v1-console-deployments",
+        "get-api-wanxing-v1-console-dep-089690",
+        "put-api-wanxing-v1-console-dep-790dae",
+        "get-api-wanxing-v1-console-dep-b7b897",
+        "get-api-wanxing-v1-console-dep-48ee47",
+        "get-api-wanxing-v1-console-dep-9e40f8",
+        "get-api-wanxing-v1-console-dep-129a72",
+        "get-api-wanxing-v1-console-dep-aee37c",
+        "get-api-wanxing-v1-console-plans",
+        "get-api-wanxing-v1-console-lin-b198ac",
+        "get-api-wanxing-v1-console-my-statement",
+        "get-api-wanxing-v1-console-pla-554e2f",
+        "get-api-wanxing-v1-console-devices",
+        "get-api-wanxing-v1-fleet-mailbox",
+        "get-api-wanxing-v1-console-mailbox-id",
+        "get-api-wanxing-v1-console-missions",
+        "get-api-wanxing-v1-console-missions-id",
+        "get-api-wanxing-v1-missions-id-7f9a5c",
+        "get-api-wanxing-v1-prefs-slug",
+        "put-api-wanxing-v1-prefs-slug",
+        "get-api-wanxing-v1-ops-usage",
+        "get-api-wanxing-v1-ops-turns",
+        "get-api-wanxing-v1-console-my-packs",
+        "get-api-wanxing-v1-console-cat-0f3d5a",
+        "post-api-wanxing-v1-console-my-55140a",
+        "get-api-wanxing-v1-console-fle-691a66",
+        "get-api-wanxing-v1-console-my-e9a106",
+        "get-api-wanxing-v1-console-collections",
+        "post-api-wanxing-v1-console-collections",
+        "get-api-wanxing-v1-console-col-232ed2",
+        "put-api-wanxing-v1-console-col-1fd345",
+        "put-api-wanxing-v1-console-col-0e22d1",
+        "delete-api-wanxing-v1-console-b8e24c",
+        "post-api-wanxing-v1-console-co-997898",
+        "get-api-wanxing-v1-collections",
+        "get-api-wanxing-v1-collections-id",
+        "get-api-wanxing-v1-console-my-earnings"
+      ]
+    },
+    {
+      "id": "plan_admin",
+      "title": "套餐管理员",
+      "actions": [
+        "get-api-wanxing-v1-status",
+        "get-api-wanxing-v1-agents",
+        "get-api-wanxing-v1-a2a-agentsl-90117d",
+        "get-api-wanxing-v1-chat-agents-860aca",
+        "get-api-wanxing-v1-chat-agents-af0d56",
+        "get-api-wanxing-v1-chat-agents-083d7d",
+        "get-api-wanxing-v1-lines-line-copilot",
+        "get-api-wanxing-v1-clusters",
+        "get-api-wanxing-v1-a2a-cluster-d8975a",
+        "post-api-wanxing-v1-console-au-2c7706",
+        "get-api-wanxing-v1-console-auth-config",
+        "post-api-wanxing-v1-console-au-861cb0",
+        "post-api-wanxing-v1-console-auth-revoke",
+        "get-api-fleet-v1-board",
+        "get-api-fleet-v1-agents-slug-timeline",
+        "get-api-fleet-v1-stats-p",
+        "get-api-wanxing-v1-console-res-a697ef",
+        "get-api-fleet-v1-cell-fleets",
+        "get-api-wanxing-v1-console-ops-keys",
+        "get-api-wanxing-v1-console-deployments",
+        "get-api-wanxing-v1-console-dep-089690",
+        "get-api-wanxing-v1-console-dep-b7b897",
+        "get-api-wanxing-v1-console-dep-48ee47",
+        "get-api-wanxing-v1-console-dep-9e40f8",
+        "get-api-wanxing-v1-console-dep-129a72",
+        "get-api-wanxing-v1-console-dep-aee37c",
+        "get-api-wanxing-v1-console-plans",
+        "get-api-wanxing-v1-console-lin-b198ac",
+        "put-api-wanxing-v1-console-plans",
+        "get-api-wanxing-v1-console-my-statement",
+        "post-api-wanxing-v1-console-pl-7f946d",
+        "get-api-wanxing-v1-console-pla-554e2f",
+        "put-api-wanxing-v1-console-pla-cf28ab",
+        "get-api-wanxing-v1-console-devices",
+        "get-api-wanxing-v1-fleet-mailbox",
+        "get-api-wanxing-v1-console-mailbox-id",
+        "get-api-wanxing-v1-console-missions",
+        "get-api-wanxing-v1-console-missions-id",
+        "get-api-wanxing-v1-missions-id-7f9a5c",
+        "get-api-wanxing-v1-prefs-slug",
+        "get-api-wanxing-v1-ops-usage",
+        "get-api-wanxing-v1-ops-turns",
+        "get-api-wanxing-v1-console-my-packs",
+        "get-api-wanxing-v1-console-cat-0f3d5a",
+        "get-api-wanxing-v1-console-fle-691a66",
+        "get-api-wanxing-v1-console-my-e9a106",
+        "get-api-wanxing-v1-console-collections",
+        "get-api-wanxing-v1-console-col-232ed2",
+        "get-api-wanxing-v1-collections",
+        "get-api-wanxing-v1-collections-id",
+        "get-api-wanxing-v1-console-my-earnings"
+      ]
+    }
+  ]
+}

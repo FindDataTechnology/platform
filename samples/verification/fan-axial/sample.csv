@@ -1,0 +1,4 @@
+metric,unit,value,bound,target,tolerance
+airflow,m3/h,120.5,0.5,120,0.05
+static_pressure,Pa,118.0,1.2,118,0.04
+noise,dB,42.0,0.8,42,0.03

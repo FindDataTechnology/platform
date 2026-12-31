@@ -1,0 +1,68 @@
+schema: instance-verdict/1
+instance: nanshan-breakfast-store
+updated: 2026-12-28
+verdict:
+  status: pilot_scaffold_ready
+  production_ready: false
+  usable_for_real_decision: false
+  summary: >-
+    实例机制链路已按试点跑通：真实 capability-set 快照生成并固化，信息源地图/演示单店体检/商业计划书草稿/裁决均已产出；
+    但业务数字均为演示假设，未完成真实数据取证、未实际安装运行三计算器与餐饮信号包，商业计划书专用模板待建。
+
+verified:
+  - id: V1
+    check: 能力目录构建
+    command: facet capability catalog --packs-dir planning-packs/pilots/ability-v1/packs --json
+    result: ok=true; packs=1; declared=7; derived=0; skipped=[]
+  - id: V2
+    check: store-advisor 能力集装配
+    command: facet capability profile resolve --profile .../commercial-analysis.yaml --role store-advisor --packs-dir .../packs --json
+    result: ok=true; selected=3; usedTokens=2900/5000; digest=sha256:0a8684d9844032a985ef791933cccf857b3c83e5cb9d13424432b9113f82d0f1
+  - id: V3
+    check: 可选能力缺权限被排除
+    command: facet capability profile resolve --profile ... --role equity-analyst --packs-dir ... --json
+    result: company-valuation 在 excluded(reason=permission, missing=[market.valuation.read])，不阻断必选装配
+  - id: V4
+    check: 授权后可选能力入选
+    command: facet capability profile resolve --profile ... --role equity-analyst --allow-permission market.valuation.read --packs-dir ... --json
+    result: company-valuation 进入 selected(why=optional)，usedTokens=3900/8000
+  - id: V5
+    check: architecture spec 派生 LikeC4 图可校验
+    command: npx likec4 validate planning-packs/pilots/ability-v1/architecture-specs/architecture
+    result: Valid (1 files)
+  - id: V6
+    check: RBAC 策略 allow/deny
+    command: facet capability profile resolve --profile ... --role equity-analyst --principal agent:demo --rbac-policies allow|deny.json --packs-dir ... --json
+    result: allow 时 company-valuation 入选且 permissionDecisions verdict=allow/policyId=p-valuation-read；deny 时 excluded(permission) 且 verdict=deny/policyId=p-valuation-deny
+  - id: V7
+    check: 失败闭锁负例
+    command: 超预算 resolve --max-tokens 100；临时 profile 加静态 skills 字段；篡改快照字段后 verifyCapabilitySetSnapshot
+    result: 分别返回 CAPABILITY_BUDGET_EXCEEDED；INVALID_PROFILE（含「静态隔离」）；ok=false（digest mismatch）
+
+not_verified:
+  - 真实候选铺位租金、押金、转让费、装修/设备报价（A1/A8 仍是演示假设）
+  - 真实早高峰客流与日单量（A6=150 为演示假设）
+  - 真实竞品数量、价格带与排队情况
+  - 真实供应商 BOM、损耗率与账期（A5=5 元/单为演示假设）
+  - 证照、排烟、排水、消防合规可行性
+  - 三计算器正式运行输出（本试点 02 文件为按公开公式的演示演算，非计算器引擎产出）
+  - 餐饮行业信号包（未安装，03 环境信号段已如实标注）
+  - 商业计划书专用模板（待建）
+  - RBAC 策略撤销后下一次调用立即不选中的时序用例（源码不缓存，但未在本试点重跑）
+  - FACET work store 的 declare → settle → attribute → revision 全链路（未在本试点运行）
+
+gates:
+  before_real_decision:
+    - 用真实报价/客流替换 instance.yaml 的 A1–A9，并保留原始凭证。
+    - 实际运行 mb-business-checkup + mb-breakeven-calculator + mb-margin-structure-calculator + mb-cashflow-terms-calculator，输出带公式/输入/来源的正式结果。
+    - 安装并运行 mb-signal-catering；所有代理信号附「反映什么·不等于什么」。
+    - 确认证照与场地合规；完成竞争实地调查。
+    - 由持证/人工复核后才可进入租约或投资决策。
+
+artifacts:
+  - assembly/store-advisor.capability-set.json
+  - outputs/00-capability-assembly.md
+  - outputs/01-information-source.md
+  - outputs/02-store-checkup.md
+  - outputs/03-business-plan-draft.md
+  - outputs/04-evidence-and-verdict.yaml

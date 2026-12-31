@@ -1,0 +1,16 @@
+/* Facet's Tailwind entry: the shared token sheet, plus an explicit source
+   declaration. Shared UI lives in @platform/core/src/shared (single copy for
+   both hosts); Tailwind v4 auto-detection scans the vite root, so the shared
+   directory and this app's own source are declared explicitly. */
+@import "../../../packages/core/src/shared/styles/globals.css";
+@source "../../../packages/core/src/shared";
+@source "./";
+
+/* Syntax highlighting has NO palette here.
+   The workspace editor and the chat code blocks both paint shiki's dual-theme
+   output (`--shiki-light` / `--shiki-dark` per token) and the rules that pick a
+   palette live once, in `@platform/core/src/shared/styles/globals.css` under `.shiki`. This file used to
+   carry a 60-line Prism token palette (`.ws-code-highlight .token.*`) — prismjs
+   is gone as of 2026-12-30 (adapters/highlight is the only runtime), so those
+   selectors could never match again and would only mislead the next reader.
+   Do not re-add a per-host token palette. */

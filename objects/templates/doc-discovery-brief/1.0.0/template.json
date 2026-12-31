@@ -1,0 +1,23 @@
+{
+  "schema": "object-template/1",
+  "objectType": "document",
+  "id": "doc-discovery-brief",
+  "version": "1.0.0",
+  "kind": "discovery-brief",
+  "title": "Discovery 探索简报",
+  "description": "在投入实现前汇总问题、证据、选项与推荐结论，保留不确定性供评审决策。",
+  "envelope": "spec-envelope/1",
+  "blocksSchema": "blocks.schema.json",
+  "prompt": "prompt.md",
+  "checks": [
+    "no-placeholder-markers",
+    "refs-resolve"
+  ],
+  "views": [
+    {
+      "id": "review",
+      "title": "探索结论评审页",
+      "renderer": "html-sections@1"
+    }
+  ]
+}

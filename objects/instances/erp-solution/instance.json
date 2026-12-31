@@ -1,0 +1,219 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "erp-solution",
+  "title": "ERP 账本与对账能力解决方案",
+  "version": "1.1.1",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "erp",
+  "pack": "erp-ledger-core",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "ERP 账本内核提供行业无关的复式记账与科目余额查询，叠加跨境/餐饮/仓配行业模板，把订单、收款、库存按同一口径三方对账。",
+    "capabilities": [
+      {
+        "id": "ledger-core",
+        "summary": "行业无关的复式账本内核，科目余额可查（1300、4000 等科目余额口径可核）",
+        "status": "declared",
+        "roles": [
+          "finance-reconciler",
+          "business-ops",
+          "ai-agent"
+        ],
+        "skills": [
+          "erp-posting-discipline"
+        ]
+      },
+      {
+        "id": "reconciliation-templates",
+        "summary": "跨境/餐饮/仓配等行业对账模板可直接套用（科目映射与过账规则）",
+        "status": "declared",
+        "roles": [
+          "finance-reconciler",
+          "business-ops",
+          "ai-agent"
+        ],
+        "skills": [
+          "erp-posting-discipline",
+          "erp-order-to-cash-discipline"
+        ]
+      },
+      {
+        "id": "three-way-reconcile",
+        "summary": "订单、收款、库存按同一口径对账，三方差异作为账本查询输出",
+        "status": "declared",
+        "roles": [
+          "finance-reconciler",
+          "business-ops",
+          "ai-agent"
+        ],
+        "skills": [
+          "erp-order-to-cash-discipline"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "finance-reconciler",
+        "required": [
+          "erp-ledger-core:ledger-core",
+          "erp-ledger-core:reconciliation-templates",
+          "erp-ledger-core:three-way-reconcile"
+        ],
+        "optional": [],
+        "budget": {
+          "maxTokens": 7000,
+          "maxOptional": 0
+        },
+        "permissions": [
+          "erp.ledger.read"
+        ]
+      },
+      {
+        "role": "business-ops",
+        "required": [
+          "erp-ledger-core:ledger-core",
+          "erp-ledger-core:three-way-reconcile"
+        ],
+        "optional": [
+          "erp-ledger-core:reconciliation-templates"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "erp.posting.write"
+        ]
+      },
+      {
+        "role": "ai-agent",
+        "required": [
+          "erp-ledger-core:ledger-core",
+          "erp-ledger-core:three-way-reconcile"
+        ],
+        "optional": [
+          "erp-ledger-core:reconciliation-templates"
+        ],
+        "budget": {
+          "maxTokens": 4500,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "erp.ledger.read",
+          "mcp.call"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "fd-erp-ledger-mcp query_balance 返回 acme 租户科目余额：1300 借/贷 50/50 余额 0、4000 借/贷 50/50 余额 0、memo.invest_decision 借/贷 1/1 余额 0（2026-11-29 实测）",
+        "source": "packs/erp-ledger-core/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "included mcp 为 fd-erp-ledger-mcp 与 fd-erp-vertical-api，skills 为 erp-order-to-cash-discipline 与 erp-posting-discipline",
+        "source": "packs/erp-ledger-core/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "行业模板覆盖跨境/餐饮/仓配；不提供资金池、代收代付或分账执行，开票/税务申报不自研、当前不提供",
+        "source": "packs/erp-ledger-core/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/erp-ledger-core 与 python3 packs/erp-ledger-core/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/erp-ledger-core/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "不提供资金池、代收代付或分账执行，资金走持牌通道；开票/税务申报不自研且当前不提供",
+      "行业模板只覆盖跨境、餐饮、仓配；其他行业需映射与模板扩展",
+      "入口含登录 workspace，本包尚未实跑端到端回执；三方对账差异输出尚无独立测试样本"
+    ],
+    "next_steps": [
+      "补订单→过账→三方对账输出的端到端样例与金样本",
+      "按需扩展行业科目映射模板，并验证模板切换",
+      "刷新目录快照并复跑校验"
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/erp-ledger-core/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/erp-ledger-core/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/erp-ledger-core/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/erp-ledger-core/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/erp-ledger-core/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/erp-ledger-core/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/erp-ledger-core/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/erp-ledger-core/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/erp-ledger-core/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/erp-ledger-core/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/erp-ledger-core/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/erp-ledger-core 真源生成领域能力解决方案：3 个能力原子 + 3 个岗位档案 + 4 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    },
+    {
+      "version": "1.1.1",
+      "change": "内容更新：能力 3 项、岗位 3 项、证据 4 条、缺口 3 条（真实技能绑定或事实口径更新，重新校验后发布）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
+    }
+  ]
+}

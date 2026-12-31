@@ -1,0 +1,199 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "bench-solution",
+  "title": "评测基准能力解决方案（知验台 bench）",
+  "version": "1.1.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "bench",
+  "pack": "bench-zhiyantai",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "知验台基准（bench）把法律、政务、数据本体三域评测批次列到同一张表，并经网关 M2M 调用 pipeline_list 无人值守求值；按域下钻领域单元覆盖仍为 planned/待回执。",
+    "capabilities": [
+      {
+        "id": "eval-batch-query",
+        "summary": "一张表列出法律/政务/数据本体三域评测批次，字段含 contract_type、rubric_name、score、n_passed、n_criteria、domain",
+        "status": "declared",
+        "roles": [
+          "eval-researcher",
+          "ai-agent",
+          "bench-maintainer"
+        ]
+      },
+      {
+        "id": "eval-mcp-access",
+        "summary": "经网关 M2M 调 pipeline_list 无人值守求值（控制台根路径需 forward_auth 鉴权）",
+        "status": "declared",
+        "roles": [
+          "eval-researcher",
+          "ai-agent",
+          "bench-maintainer"
+        ]
+      },
+      {
+        "id": "domain-unit-drilldown",
+        "summary": "按领域分组查看领域单元与指标覆盖，bench 面可按域筛选",
+        "status": "planned",
+        "roles": [
+          "eval-researcher",
+          "bench-maintainer"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "eval-researcher",
+        "required": [
+          "bench-zhiyantai:eval-batch-query",
+          "bench-zhiyantai:eval-mcp-access"
+        ],
+        "optional": [
+          "bench-zhiyantai:domain-unit-drilldown"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        }
+      },
+      {
+        "role": "ai-agent",
+        "required": [
+          "bench-zhiyantai:eval-batch-query",
+          "bench-zhiyantai:eval-mcp-access"
+        ],
+        "optional": [],
+        "budget": {
+          "maxTokens": 4000,
+          "maxOptional": 0
+        },
+        "permissions": [
+          "mcp.call"
+        ]
+      },
+      {
+        "role": "bench-maintainer",
+        "required": [
+          "bench-zhiyantai:eval-batch-query",
+          "bench-zhiyantai:eval-mcp-access"
+        ],
+        "optional": [
+          "bench-zhiyantai:domain-unit-drilldown"
+        ],
+        "budget": {
+          "maxTokens": 5500,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "bench.config.write"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "知验台 pipeline_list 返回批次含 contract_type、rubric_name、score、n_passed、n_criteria、domain 标识（2026-11-29 实测）",
+        "source": "packs/bench-zhiyantai/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "law-bench 控制台根路径 forward_auth 回 401（需鉴权），MCP pipeline_list 经网关 M2M 可无人值守求值",
+        "source": "packs/bench-zhiyantai/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "按领域单元下钻（domain_units 按域分组与 bench 面按域筛选）目前只有登记文案与注解 brief，仓内无带日期领域单元下钻回执",
+        "source": "packs/bench-zhiyantai/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/bench-zhiyantai 与 python3 packs/bench-zhiyantai/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/bench-zhiyantai/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "按领域下钻查看领域单元与指标覆盖（domain-unit-drilldown）目前只有文案与注解，尚无实现/调用回执（O2）",
+      "控制台需登录且没有公开 demo；入口与凭据限制需在实测前先开通道（R-03）",
+      "目录快照（2026-11-29 登记）与蓝图 v4 可能漂移，需 extract_domain_sources.py --check 复测"
+    ],
+    "next_steps": [
+      "补 domain_units 按域分组与 bench 面按域筛选的带日期调用回执",
+      "给控制台与 MCP 各留一条端到端 test-evidence",
+      "刷新目录/蓝图快照并复跑金样本校验"
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/bench-zhiyantai/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/bench-zhiyantai/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/bench-zhiyantai/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/bench-zhiyantai/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/bench-zhiyantai/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/bench-zhiyantai/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/bench-zhiyantai/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/bench-zhiyantai/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/bench-zhiyantai/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/bench-zhiyantai/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/bench-zhiyantai/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/bench-zhiyantai 真源生成领域能力解决方案：3 个能力原子 + 3 个岗位档案 + 4 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
+    }
+  ]
+}

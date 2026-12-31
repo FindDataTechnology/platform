@@ -1,0 +1,23 @@
+{
+  "schema": "object-template/1",
+  "objectType": "document",
+  "id": "doc-ddd-domain-model",
+  "version": "1.0.0",
+  "kind": "domain-model",
+  "title": "DDD 领域模型",
+  "description": "记录限界上下文、通用语言、聚合与领域事件，供领域建模、能力拆解和后续实现对齐使用。",
+  "envelope": "spec-envelope/1",
+  "blocksSchema": "blocks.schema.json",
+  "prompt": "prompt.md",
+  "checks": [
+    "no-placeholder-markers",
+    "refs-resolve"
+  ],
+  "views": [
+    {
+      "id": "review",
+      "title": "领域模型评审页",
+      "renderer": "html-sections@1"
+    }
+  ]
+}

@@ -1,0 +1,441 @@
+# 产品蓝图：conversation-outcomes（对话产出物 · 产出优先工作台）
+#
+# 依据（写文件前逐条复核，2026-12-25）：
+# - 用户 2026-12-25 原话：「以后人们不需要理解文件夹和 git 的版本概念，不用专注于
+#   海量文件或者文件管理，而应该专注对话中对未来和持续工作有高价值的产出物，包括
+#   但不限于文档产出、dashboard 产出、规则产出、规则变更、验证产出、记忆产出、
+#   消耗资源、消耗时间等信息」；随后对落地提案回复「我同意」。
+# - 现有 Facet `#/chat` 工作区面板（WorkspacePanel.tsx）以文件树 / Git / 终端为
+#   主界面，文件与提交仍是用户进入工作区的第一心智；工具轨迹、验证、规则与
+#   记忆写入、用量只散落在会话与日志里。
+# - 落地 change：openspec/changes/facet-conversation-outcomes（P0 投影 + #/chat 产出视图）。
+schema: product-blueprint/v1
+version: 5
+updated: 2026-12-25
+
+vision: >-
+  人和智能体协作时不再从目录树、分支或 commit 出发，而是从对话产生的
+  高价值产出物出发：文档、看板、规则与规则变更、验证证据、记忆，以及所消耗
+  的资源与时间。文件与 Git 退居底层，只负责存储、可复现与审计，不再要求
+  用户理解或管理它们。
+
+problem: >-
+  现在的对话工作台仍然把人当成文件管理员：要理解文件夹层级、找路径、读
+  git 状态与提交历史，才能知道一次对话到底留下了什么。真正决定工作是否有
+  价值的东西——改动了哪条规则、验证是否通过、写入了什么记忆、花了多少
+  时间与 token、哪些产出会被后续工作继续使用——散落在工具轨迹、文件树、
+  提交记录和用量日志里，无法在一处按价值阅读、确认和继续。
+
+outcomes:
+  - id: O1
+    text: 用户打开对话工作区首先看到按价值组织的产出物，而不是文件树、分支和 commit
+  - id: O2
+    text: 每个产出物能说清来源（会话/回合）、改了什么、当前状态、证据与代价
+  - id: O3
+    text: 文档、看板、规则/规则变更、验证、记忆、资源与时间各有恰当的状态与边界
+  - id: O4
+    text: 文件、Git、终端仍完整可用，但收进底层入口供 Agent 与工程师排障
+  - id: O5
+    text: 高价值产出优先展示，代码与资产改动降噪为可折叠的「实现细节」
+  - id: O6
+    text: 产出物不仅能看，还能读、能带走、能成为后续工作的起点
+  - id: O7
+    text: 产出物可信、可核验、可交接：状态不虚报、代价可追溯、变化有待处理收件箱与来源回链
+  - id: O8
+    text: 规则审阅之后有可执行的发布生效链：确认 → 发布 → 生效/撤销，规则与随附 RBAC 策略真实生效并可核验
+
+roles:
+  - id: r-owner
+    name: 对话工作主人
+    wants: 不用管目录和版本号，也能看懂对话产出了什么、值不值得继续、代价多少
+  - id: r-agent
+    name: 智能体
+    wants: 继续在文件与 Git 底座上读写、提交和验证，不影响既有能力
+  - id: r-operator
+    name: 审核与运维者
+    wants: 规则变更、验证证据和资源消耗可追溯，不把“写了规则”误当“已生效”
+
+out_of_scope:
+  - 不废弃文件系统或 Git；它们仍是底层存储、可复现与审计底座
+  - 不做全局审批流，也不把「确认」自动等同于「发布」；规则发布限定在已人工确认且内容与审阅一致的最新规则产出，RBAC 策略只从规则正文显式声明的 `facet-rbac` 指令块解析，不做自然语言隐式推断，也不自动回退工作区文件
+  - 不在本版做跨项目全局知识库或长期记忆存储服务本身
+  - 不做计费结算与预算控制（只展示已记录的消耗）
+
+uses:
+  domains: []
+  components:
+    - DataTable
+
+user_stories:
+  - id: us-outcomes-first-class
+    title: 对话产出物是一等公民，不是文件树
+    as_a: r-owner
+    i_want: 打开对话工作区先看到按类型组织的产出物——文档、看板、规则与规则变更、验证、记忆、资源与时间
+    so_that: 我不用先理解文件夹和 Git 就能知道这次对话留下了什么、值不值得继续
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: []
+    links:
+      changes: [facet-conversation-outcomes]
+    acceptance:
+      - id: A1
+        given: 一条会话的工具轨迹包含文档文件改动、看板文件写入、测试运行和记忆写入
+        when: 请求该会话的产出物投影并打开 facet #/chat 工作区面板
+        then: 默认「产出」视图按类型列出文档、看板、验证、记忆卡片，每张卡带来源回合、状态、变更摘要与证据；文件/Git/终端收在底层入口且仍可打开并保持原功能
+      - id: A2
+        given: 一条只有纯文本回答、没有任何工具产出的会话
+        when: 打开「产出」视图
+        then: 显示“暂无结构化产出”的空态并提示底层入口，不伪造产出卡片
+
+  - id: us-outcomes-continuous-timeline
+    title: 产出物以时间线呈现改了什么，而不是分支与提交号
+    as_a: r-owner
+    i_want: 同一产出物跨回合、跨会话的修改合并成一条时间线，并能切换只看本次对话或看同一工作目录的持续工作
+    so_that: 我关注的是产出本身的演化与来源，而不是分支、commit hash 或文件路径树
+    status: ready
+    roles: [r-owner]
+    domains: []
+    links:
+      changes: [facet-conversation-outcomes]
+    acceptance:
+      - id: A1
+        given: 同一工作目录下两次会话（或同一会话两轮）都修改了同一个文档路径
+        when: 请求工作目录范围（持续工作）的产出物
+        then: 该文档只出现为一张产出物卡，occurrences 至少 2 条且按时间倒序，每条带 sessionId、turnId、时间与本次变更摘要
+      - id: A2
+        given: 产出物面板处于「持续工作」范围
+        when: 切到「本次对话」
+        then: 返回与界面只保留当前会话产生的 occurrence，不混入其它会话
+
+  - id: us-outcomes-cost-visible
+    title: 每次产出都带资源与时间代价
+    as_a: r-owner
+    i_want: 在产出视图直接看到本次对话与持续工作消耗的时间、token（有则显示）与工具调用次数
+    so_that: 我能判断产出的性价比，而不是事后翻用量日志
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      changes: [facet-conversation-outcomes]
+    acceptance:
+      - id: A1
+        given: 会话回合记录了 durationMs、usage.inputTokens/outputTokens 和若干 toolTrail
+        when: 读取产出物投影
+        then: resource.turnCount、toolCallCount、durationMs、tokens.input/output/total 为对应真实合计，界面展示这些数值
+      - id: A2
+        given: 会话没有记录 usage 或 durationMs
+        when: 读取产出物投影与界面
+        then: 对应资源字段返回 null，界面显示“未记录”，不伪装成 0
+
+  - id: us-outcomes-rules-memory-boundary
+    title: 规则变更与记忆写入各有状态边界
+    as_a: r-operator
+    i_want: 规则/规则变更标为待确认，记忆写入标为已记录，看板与文档分清类型
+    so_that: 不会把“模型写了规则文件”误读成“规则已经生效”，也能分辨哪些是可复用记忆
+    status: ready
+    roles: [r-operator, r-owner]
+    domains: []
+    links:
+      changes: [facet-conversation-outcomes]
+    acceptance:
+      - id: A1
+        given: 工具轨迹改动了 `constraints/`、`rules/` 或 `product-blueprints/` 下的文件
+        when: 投影产出物
+        then: 产出类型为 rule 或 rule_change，状态为 pending_confirmation，界面显示“待确认”而不是“已生效”
+      - id: A2
+        given: 工具写入 `memory/` 路径或工具名/入参含 memory/remember 语义
+        when: 投影产出物
+        then: 产出类型为 memory、状态为 recorded，并在界面与规则类卡片分开显示
+
+  - id: us-outcomes-noise-collapse
+    title: 高价值产出优先，代码与资产降噪为实现细节
+    as_a: r-owner
+    i_want: 默认只看到文档、看板、规则与规则变更、验证、记忆这些高价值产出，代码和资产改动折叠进「实现细节」按需展开
+    so_that: 一次重构改了几十个文件时，真正需要我判断的产出不会被海量代码卡片淹没
+    status: ready
+    roles: [r-owner]
+    domains: []
+    links:
+      changes: [facet-outcomes-consume-loop]
+    acceptance:
+      - id: A1
+        given: 一条会话既有文档改动，又有很多代码与资产文件改动
+        when: 打开「产出」视图
+        then: 默认主区只显示文档/看板/规则/验证/记忆卡片，代码与资产收在默认折叠的「实现细节（N）」区，展开后能看到代码/资产分组；仍可直接筛选代码/资产类型
+      - id: A2
+        given: 一条会话只有代码或资产改动，没有任何文档/看板/规则/验证/记忆产出
+        when: 打开「产出」视图
+        then: 不显示“还没有结构化产出”的假空态，而是提示当前只有实现细节并提供可展开的代码/资产卡片
+
+  - id: us-outcomes-rule-review-loop
+    title: 规则变更可看 diff、确认或驳回，并持久记录
+    as_a: r-operator
+    i_want: 在规则/规则变更卡片上直接查看改动 diff，并确认或驳回这次改动，状态持久保存
+    so_that: 我不用翻文件树也能审阅规则变化，且不会把“写了规则文件”误当成“已生效”
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      changes: [facet-outcomes-consume-loop]
+    acceptance:
+      - id: A1
+        given: 一条会话产生了 `rule_change` 产出物且带旧/新文本 diff
+        when: 在卡片上点「查看变更」并执行确认或驳回
+        then: 弹层展示逐行 diff；确认后状态变为「已确认」并写入规则确认台账，刷新页面后仍保持；驳回后状态为「已驳回」且可重新打开回待确认
+      - id: A2
+        given: 同一规则路径在后续回合或会话又产生了新的改动 occurrence
+        when: 查看该规则产出物的最新状态
+        then: 新 occurrence 没有人工确认记录时状态回到「待确认」，不沿用旧确认；界面始终不会把确认显示为“已自动生效”
+
+  - id: us-outcomes-consumable
+    title: 文档、看板与验证产出可直接消费
+    as_a: r-owner
+    i_want: 在产出视图内直接预览文档 Markdown、看板内容，并查看验证命令/证据且能一键重跑
+    so_that: 我确认产出时不需要退回文件树、终端或外部工具
+    status: ready
+    roles: [r-owner]
+    domains: []
+    links:
+      changes: [facet-outcomes-consume-loop]
+    acceptance:
+      - id: A1
+        given: 文档产出对应的文件存在于当前工作目录
+        when: 点击文档卡片上的「预览」
+        then: 面板内打开预览层并渲染最新 Markdown 内容；文件不存在或不可读时显示明确错误，不伪造内容
+      - id: A2
+        given: 看板产出对应的文件存在于当前工作目录
+        when: 点击看板卡片上的「查看看板」
+        then: 在面板内打开看板预览；HTML 在 sandbox iframe 中渲染，JSON/文本以可读格式展示
+      - id: A3
+        given: 验证产出带有命令
+        when: 卡片展示并点击「重跑验证」
+        then: 展示上次记录的命令与证据，并在当前工作目录执行该命令，实时显示输出、退出码与耗时
+
+  - id: us-outcomes-memory-readable
+    title: 记忆产出可直接阅读，而不是只有“已记录”
+    as_a: r-owner
+    i_want: 在记忆卡片上直接查看写入的记忆正文或当前记忆文件
+    so_that: 我能判断这条记忆值不值得复用，而不是只看到一个“已记录”徽标
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: []
+    links:
+      changes: [facet-outcomes-reuse-loop]
+    acceptance:
+      - id: A1
+        given: 记忆产出对应工作目录内的记忆文件
+        when: 点击记忆卡片上的「查看记忆」
+        then: 面板内弹层读取当前 cwd 文件并展示内容；文件缺失、不可读或非文本时显示明确错误，不伪造内容
+      - id: A2
+        given: 记忆产出来自工具写入且没有文件路径
+        when: 点击「查看记忆」
+        then: 展示从工具入参抽取的记忆正文（最多 4000 字符，超出标注已截断）；没有可显示内容时明确提示
+
+  - id: us-outcomes-continue-work
+    title: 从产出物一键继续工作，产出成为后续对话的起点
+    as_a: r-owner
+    i_want: 在产出卡片上点「继续工作」就进入新建对话草稿，并预填这个产出的标题、路径、最近变更与来源
+    so_that: 有价值的产出物不是一次性展示，而是能直接带进下一步工作，且不丢失当前会话草稿
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: []
+    links:
+      changes: [facet-outcomes-reuse-loop]
+    acceptance:
+      - id: A1
+        given: 产出视图中有文档、看板、规则、验证或记忆卡片
+        when: 点击卡片上的「继续工作」
+        then: 进入新建对话草稿（不自动发送，不修改已有会话及其草稿），输入框预填包含类型、标题、路径、最近变更与来源的提示词；刷新页面后预填草稿仍在
+      - id: A2
+        given: 产出物是规则变更或验证
+        when: 生成继续工作提示词
+        then: 规则提示明确“规则变更需人工确认，不要假设已生效”；验证提示包含已记录的命令与上次结果
+
+  - id: us-outcomes-digest-export
+    title: 一键复制当前范围的产出简报（Markdown）
+    as_a: r-owner
+    i_want: 把当前产出视图（本次对话或持续工作）复制成一份 Markdown 简报
+    so_that: 我能把对话产出的价值、状态与代价直接交给后续工作、交接或汇报，而不是截图或逐条抄
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      changes: [facet-outcomes-reuse-loop]
+    acceptance:
+      - id: A1
+        given: 产出视图已加载至少一条产出物
+        when: 点击工具栏「复制简报」
+        then: 剪贴板得到当前范围的 Markdown 简报：范围、生成时间、资源（缺失项写未记录）、按类型分组的高价值产出（状态、标题、路径、最近变更、来源）以及实现细节数量；按钮短暂显示「已复制」
+      - id: A2
+        given: 用户从「本次对话」切到「持续工作」
+        when: 再次复制简报
+        then: 简报范围与内容随当前范围变化；规则类仍保留待确认/已确认/已驳回状态，不写成已生效
+
+  - id: us-outcomes-findable-attributed
+    title: 产出可搜索，持续工作可看会话归属
+    as_a: r-owner
+    i_want: 在产出视图里搜索标题、路径、摘要或来源会话，并在跨会话合并的卡片上看到来自几个会话
+    so_that: 产出多了以后仍能快速找到那一条，也能分清哪些产出是持续工作里多个会话共同迭代的结果
+    status: ready
+    roles: [r-owner]
+    domains: []
+    links:
+      changes: [facet-outcomes-reuse-loop]
+    acceptance:
+      - id: A1
+        given: 产出视图有多张卡片，搜索框可用
+        when: 输入关键词
+        then: 主区与实现细节按标题、路径、摘要、最近变更、来源会话或命令实时过滤；无匹配时显示明确的搜索无结果提示并可一键清除；切换范围清空搜索
+      - id: A2
+        given: 持续工作范围内同一产出物来自多个会话
+        when: 查看该产出物卡片
+        then: 卡片显示去重后的会话数（如“2 个会话”），与 occurrence 次数区分显示
+
+  - id: us-outcomes-freshness-trust
+    title: 产出物状态可核对，不把已删除或已外部修改的产出说成“已产出”
+    as_a: r-owner
+    i_want: 看到文档/看板/规则/记忆等文件型产出现在是否仍然正常，缺失或被外部改动时明确提示并能重新核对
+    so_that: 我按产出视图做判断时不会被过期状态误导
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      changes: [facet-outcomes-trust-loop]
+    acceptance:
+      - id: A1
+        given: 产出物带 path，对应文件仍存在且内容与最近一次记录的 diff/newText 一致（或无足够信息但 mtime 未晚于最近记录）
+        when: 读取产出投影与打开产出视图
+        then: 该产出带 freshness.state="ok" 与 checkedAt；卡片不显示异常或缺失提示；无 path 的验证/工具记忆等产出不伪造 freshness
+      - id: A2
+        given: 文件型产出的文件已被删除，或文件内容与最近记录不一致/在最近记录之后被外部修改
+        when: 读取产出投影或点击卡片上的「重新核对」
+        then: freshness.state 分别为 "missing" 或 "modified"；卡片明确显示「文件缺失」/「已外部修改」并能触发重新请求投影核对最新状态
+
+  - id: us-outcomes-cost-time-attribution
+    title: 产出物带耗时与所在回合的 Token 归属，持续工作成本按币种合计
+    as_a: r-owner
+    i_want: 每张产出卡看到耗时、调用次数与所在回合的 Token（明确不是独占分摊），持续工作范围把多会话成本按币种相加
+    so_that: 我能按产出判断时间与资源代价，而不是只看整个会话的总数
+    status: ready
+    roles: [r-owner]
+    domains: []
+    links:
+      changes: [facet-outcomes-trust-loop]
+    acceptance:
+      - id: A1
+        given: 产出所在回合记录了 durationMs 与 usage
+        when: 读取产出投影与查看卡片/轨迹
+        then: occurrence 带 turnDurationMs 与 turnTokens；outcome.cost 含 durationMs、toolCalls、按去重回合汇总的 turnCount/turnDurationMs/tokens；卡片显示耗时与调用次数，Token 标注为「所在回合」不宣称为独占分摊
+      - id: A2
+        given: 持续工作范围有多个会话上报 cost（同币种或不同币种）
+        when: 读取 workspace resource
+        then: resource.costs 按币种累加；同币种时 resource.cost 为合计；混币种时 resource.cost 为 null 且界面逐项展示各币种金额，不合并成单一金额
+
+  - id: us-outcomes-continue-context-pack
+    title: 继续工作携带可执行的上下文包，并可选择新对话或当前会话
+    as_a: r-owner
+    i_want: 从规则、验证、记忆等产出继续时，草稿里直接带最新 diff/输出/正文摘录与演进次数，并能选择新建对话或发到当前会话
+    so_that: 智能体接手时不用只靠标题和路径猜上下文，也不强迫我离开当前会话
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: []
+    links:
+      changes: [facet-outcomes-trust-loop]
+    acceptance:
+      - id: A1
+        given: 产出物是规则变更、验证或记忆，且带 diff、output 或 memoryContent
+        when: 生成继续工作提示词
+        then: 规则类附最新 diff 摘录（有界并标截断）；验证类附命令、上次结果与输出片段；记忆类附正文摘录（上限 1200 字符并标截断）；并附历史出现次数/最近来源；规则仍声明需人工确认不得假设已生效
+      - id: A2
+        given: 当前有一个活跃会话（sessionId 非空）
+        when: 在卡片上选择「继续工作」或「发给当前会话」
+        then: 前者切到新对话草稿并追加提示词；后者把提示词追加到当前活跃会话草稿且不切换会话；两者都不自动发送、不创建会话，草稿写入 localStorage 且刷新后仍在
+
+  - id: us-outcomes-change-inbox
+    title: 持续工作有待处理收件箱、自上次查看以来变化与来源回合回链
+    as_a: r-owner
+    i_want: 一打开产出视图就看到待确认规则、失败验证、文件缺失/外部修改和新变化，并能从轨迹一键回到原会话回合
+    so_that: 持续工作不是静态卡片列表，而是需要我处理的变化流
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      changes: [facet-outcomes-trust-loop]
+    acceptance:
+      - id: A1
+        given: 当前产出范围存在待确认规则、失败验证、文件缺失或已外部修改的产出
+        when: 打开产出视图
+        then: 顶部显示「待处理」区与各类型计数（待确认规则 / 失败验证 / 文件缺失 / 已外部修改）；点击某类只显示这类产出并可清除；与搜索、类型筛选可叠加
+      - id: A2
+        given: 该范围上次查看已有时间基线，之后出现了 latestAt 晚于基线的产出
+        when: 再次打开产出视图
+        then: 顶部显示「自上次查看以来 N 项有更新」，对应卡片显示「新变化」；看过并刷新基线后再次加载不再标新；首次查看不伪造新变化
+      - id: A3
+        given: 展开某产出的轨迹，某 occurrence 有 sessionId 与 turnId
+        when: 点击该 occurrence 的「打开原回合」
+        then: 切到该来源会话（若尚未激活）并定位、滚动与高亮对应回合，不发送任何消息
+
+  - id: us-outcomes-rule-publish-effective
+    title: 已确认规则可发布生效并撤销，随附 RBAC 指令真实落库生效，后续回合自动携带已发布规则
+    as_a: r-operator
+    i_want: 把已人工确认且与审阅内容一致的规则发布生效，随附的 RBAC 指令同步落库生效，并且后续同工作目录对话回合自动携带这些规则；需要时也能停用发布并撤销对应 RBAC 策略
+    so_that: 规则不再只停在待发布台账，而是有清晰、可核验、可回退的发布生效链，且不会把未确认或已被外部改动的规则误发出去
+    status: ready
+    roles: [r-operator, r-owner, r-agent]
+    domains: []
+    links:
+      changes: [facet-outcomes-rule-publish]
+    acceptance:
+      - id: A1
+        given: 规则产出最新 occurrence 已人工确认，工作区文件内容与该 occurrence 的 diff.newText 一致，且规则带完整可发布文本
+        when: 用户点击「发布生效」
+        then: 发布成功并记录 publication（active、发布人、时间、内容哈希、来源 occurrence）；卡片与弹层状态变为「已发布（生效中）」；同工作目录后续 ACP 回合的 session/prompt 文本自动包含「【已发布规则 · 必须遵守】」及该规则标题、路径与正文；未确认、旧 occurrence、文件缺失/被外部改动或无完整 diff 时 MUST 以具名错误拒绝发布
+      - id: A2
+        given: 规则正文包含合法的 ```json facet-rbac 指令块（对象或数组，字段符合 RBAC 策略校验）或包含非法指令块
+        when: 发布该规则
+        then: 合法指令随发布 upsert 为 RBAC 策略（未写 mode 默认 enforce，策略 id 绑定规则发布 id + 指令 id），`POST /api/rbac/authorize` 对匹配主体/动作/资源按策略生效；停用发布时将对应策略撤销且后续裁决不再命中；非法指令 MUST 拒绝整次发布且不产生 active 发布记录或部分生效策略；无 RBAC 指令时规则照常发布但不新增 RBAC 策略
+      - id: A3
+        given: 产出视图中存在已发布（生效中）、已确认待发布、待确认、已驳回的规则
+        when: 查看卡片规则状态、复制简报或复制审阅记录
+        then: 状态与导出按「已发布（生效中）」单独区分并列出发布人/发布时间/RBAC 策略数，其余仍标待发布或待确认，不把待发布写成已生效；已发布项不再出现在待确认收件箱
+
+  - id: us-outcomes-rule-review-handoff
+    title: 规则审阅有备注、跨会话待审队列与可导出审阅记录，阶段只到“已确认（待发布）”
+    as_a: r-operator
+    i_want: 规则审阅可写备注、在持续工作里集中看到跨会话待确认规则，并导出一份审阅记录交给发布流程
+    so_that: 规则审阅不再只是本地一个布尔状态，而能作为后续发布流程的可追溯输入，同时绝不误标已生效
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      changes: [facet-outcomes-trust-loop]
+    acceptance:
+      - id: A1
+        given: 规则/规则变更产出物处于待确认或已被审阅
+        when: 在规则弹层填写审阅备注并确认/驳回
+        then: 审阅记录携带 actor、时间与备注并持久化，刷新后仍显示；重新打开恢复待确认时清空该 occurrence 的台账记录
+      - id: A2
+        given: 持续工作范围有多个会话产生待确认规则
+        when: 查看产出视图
+        then: 待处理收件箱的「待确认规则」计数覆盖全部会话，并提供当前范围的审阅记录导出入口
+      - id: A3
+        given: 用户导出/复制当前范围规则审阅记录
+        when: 点击审阅记录复制按钮
+        then: 剪贴板得到 Markdown 记录，按待确认/已确认（待发布，未生效）/已驳回分组，列出路径、最近变更、审阅人/时间/备注与来源 occurrence，并带“仅人工审阅、不代表已发布或已生效”声明
+
+history:
+  - version: 1
+    date: 2026-12-25
+    note: 首版：用户 2026-12-25 提出产出物优先工作台方向并同意按 Tide 流程落 P0（投影 + #/chat 产出视图）。
+  - version: 2
+    date: 2026-12-25
+    note: 第二轮本地迭代：新增代码/资产降噪、规则变更确认闭环、文档/看板/验证产出可消费三条 story（change facet-outcomes-consume-loop）。
+  - version: 3
+    date: 2026-12-25
+    note: 第三轮本地迭代：新增记忆可读、从产出物继续工作、复制产出简报、搜索与会话归属四条 story（change facet-outcomes-reuse-loop）。
+  - version: 4
+    date: 2026-12-25
+    note: 第四轮本地迭代：新增产出新鲜度可信校验、产出级时间/Token 与持续工作成本合计、继续工作上下文包与双去向、待处理收件箱/新变化/来源回合回链、规则审阅备注与审阅记录导出五条 story（change facet-outcomes-trust-loop）。
+  - version: 5
+    date: 2026-12-25
+    note: 第五轮本地迭代（收尾未做项）：新增已确认规则发布生效/撤销、规则内 facet-rbac 指令同步落库与 ACP 回合自动携带已发布规则一条 story（change facet-outcomes-rule-publish）。

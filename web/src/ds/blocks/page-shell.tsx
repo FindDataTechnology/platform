@@ -1,0 +1,1 @@
+../../../../packages/core/src/shared/ds/blocks/page-shell.tsx

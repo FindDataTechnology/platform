@@ -1,0 +1,9 @@
+# 对应的法律方言规格：与 samples/tax.disambiguated.ainl 同一真实法条片段，
+# 经方言扩展点 legal.tax_bracket 注册（内核规范文本零改动）。
+clause tax.quick_deduction
+  dialect legal.tax_bracket
+  text "全年应纳税所得额超过36000元至144000元的部分，预扣率为10%，速算扣除数为2520元"
+  modality permission
+  bound bound_inclusive
+  threshold 36000
+end

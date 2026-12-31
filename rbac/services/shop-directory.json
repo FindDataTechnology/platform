@@ -1,0 +1,115 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "shop-directory",
+  "title": "商城目录 API",
+  "description": "商城目录（店铺登记、检索、吊销）API 全量路由。",
+  "domain": "ecommerce",
+  "kind": "external",
+  "owner": "ecommerce",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "shop-directory"
+  },
+  "upstream": {
+    "baseUrlEnv": "SHOP_DIRECTORY_API_URL",
+    "repo": "fd-shop-directory"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-shop-directory",
+    "files": [
+      "fd_shop_directory/app.py"
+    ],
+    "framework": "fastapi",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/.well-known/*",
+      "/metrics"
+    ]
+  },
+  "actions": [
+    {
+      "name": "get-directory-shops",
+      "title": "GET /directory/shops",
+      "kind": "read",
+      "method": "GET",
+      "path": "/directory/shops"
+    },
+    {
+      "name": "get-directory-search",
+      "title": "GET /directory/search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/directory/search"
+    },
+    {
+      "name": "post-directory-shops",
+      "title": "POST /directory/shops",
+      "kind": "create",
+      "method": "POST",
+      "path": "/directory/shops"
+    },
+    {
+      "name": "post-directory-shops-tenant-revoke",
+      "title": "POST /directory/shops/{tenant}/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/directory/shops/{tenant}/revoke"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-directory-shops",
+        "get-directory-search"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "get-directory-shops",
+        "get-directory-search",
+        "post-directory-shops",
+        "post-directory-shops-tenant-revoke"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "merchant",
+      "title": "入驻商户",
+      "actions": [
+        "get-directory-shops",
+        "get-directory-search",
+        "post-directory-shops"
+      ]
+    },
+    {
+      "id": "directory_moderator",
+      "title": "目录运营",
+      "actions": [
+        "get-directory-shops",
+        "get-directory-search",
+        "post-directory-shops",
+        "post-directory-shops-tenant-revoke"
+      ]
+    }
+  ]
+}

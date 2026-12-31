@@ -1,0 +1,34 @@
+{
+  "schema": "domain-golden-index/1",
+  "canonicalDomain": "investment-research",
+  "packId": "wire-investment-research",
+  "snapshotAt": "2026-12-26T21:35:20+00:00",
+  "domainsJsonSha256": "4bcb0e70996348fb0496ca70c2dac5846fcb5c0c8c05cee01ee8584a84de39b6",
+  "domainEntryFile": "domain-entry.json",
+  "domainEntrySha256": "529722de36eeb4b49321697425c8cfbac3bef071c4c06dca7cede5dddba1de34",
+  "domainEntryVerifiedAt": "2026-12-26",
+  "blueprintFile": "product-blueprint.yaml",
+  "blueprintOriginal": "/Users/chengsishi/finddata/paas-domain-ops-all-20261227/product-blueprints/investment-research.yaml",
+  "blueprintSha256": "42a89213dfdcccc9f3a48bea81b7b3287b442b61851e045d6b588b3c149ace8b",
+  "blueprintVersion": 7,
+  "blueprintUpdated": "2026-12-27",
+  "blueprintSchema": "product-blueprint/v1",
+  "relatedBlueprints": [],
+  "counts": {
+    "outcomesCatalog": 3,
+    "outcomesBlueprint": 3,
+    "roles": 2,
+    "outOfScope": 5,
+    "userStories": 10,
+    "faces": 2,
+    "solves": 3,
+    "staleSolves": 0
+  },
+  "staleSolves": [],
+  "demo": {
+    "hasPrompt": true,
+    "prompt": "列出最近的投研数据系列，取其中三个说明指标、行数与最新日期。",
+    "expectedPreview": "[{\"indicator\":\"000001_close\",\"source\":\"astock\",\"rows\":8476,\"latest\":\"2026-11-18\"},{\"indicator\":\"000001_ma10\",\"source\":\"astock\",\"rows\":8459,\"latest\":\"2026-11-06\"},{\"indicator\":\"000300_close\",\"source\":\"astock\",\"rows\":5304,\"latest\":\"2026-11-0…"
+  },
+  "honestLimits": "只含目录快照与蓝图原文，不含线上实时回执、工具清单全量或运行日志；需要端到端证据时另行实跑。"
+}

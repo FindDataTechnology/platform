@@ -1,0 +1,256 @@
+# FACET 能力集装配 · architecture-spec/1 试点
+# 用途：验证「平台架构用 architecture spec 表达」是否比 product-blueprint/v1 更合适。
+# 边界：只表达 FACET/Tide 平台机制；领域能力/岗位/实例不写在 architecture spec 里。
+schema: architecture-spec/1
+id: facet-capability-assembly
+name: FACET 能力集装配机制（Capability Assembly）
+version: 1
+updated: 2026-12-28
+status: active
+owner: facet
+source_intent_ref: product-blueprints/facet-capability-assembly.yaml@v10
+
+purpose: >-
+  FACET 内核级机制：pack 把 skill / MCP 声明为可计算的能力原子（未声明则自动派生），
+  FACET 按目标、岗位、权限与上下文预算装配最小充分能力集，产出确定可复现的
+  capability-set/1 快照并随工作卡固化，执行结算记录可归因，验证结果反哺能力清单、
+  资源、岗位档案与验证体系的带证据修订草稿（人批后生效）。
+
+scope:
+  in:
+    - pack manifest 的能力声明与自动派生
+    - capability-set/1 resolve / digest / snapshot verify
+    - capability-profile/1 岗位能力需求档案 → 每岗位快照
+    - work declare 自动装配、工作卡携带快照、evidence/ledger 归因引用
+    - 能力权限复用 agent RBAC 统一裁决点
+    - capability attribution 与四类修订草稿（draft，人批后生效）
+  out:
+    - 语义向量检索与学习型排序（v0 只做词面触发 + 结构化声明）
+    - 第二套权限引擎（复用 lib/rbac-decision.js）
+    - 按团队静态隔离/复制 skills 与 MCP
+    - Tide 私有装配机制（必须留在 FACET 内核供所有 pack 共用）
+    - 替换 pack 市场、安装与 MCP 聚合机制
+
+invariants:
+  - id: INV-CA-01
+    statement: 能力原子只能来自 pack manifest 的 capabilities[] 声明（declared）或未声明存量资源的自动派生（derived）；声明字段/依赖/ref 校验失败时拒绝，不静默忽略。
+    source: packages/facet-kernel/src/capability-assembly.js; lib/pack-manifest.js
+    verification: pilot-reproduced（catalog 通过；declared=7, derived=0, skipped=0）
+  - id: INV-CA-02
+    statement: 相同 goal + role + catalog + permissions + budget 的 resolve 结果 digest 确定可复现；快照任意字段被改，verifyCapabilitySetSnapshot 报 digest mismatch。
+    source: packages/facet-kernel/src/capability-assembly.js:digest/snapshot
+    verification: pilot-reproduced（check-pilot.mjs 重算 digest；篡改快照任意字段后 verify 报 digest mismatch）
+  - id: INV-CA-03
+    statement: 必选能力缺权限 fail-closed 抛 PERMISSION_DENIED；可选能力缺权限进入 excluded(reason=permission, missing[])，不阻断装配。
+    source: packages/facet-kernel/src/capability-assembly.js:resolveCapabilitySet
+    verification: pilot-reproduced（equity-analyst 未授权 excluded company-valuation；授权后 selected，why=optional）
+  - id: INV-CA-04
+    statement: 必选能力成本超过预算 fail-closed 抛 CAPABILITY_BUDGET_EXCEEDED，不静默截断；可选能力超预算/超上限只进入 deferred。
+    source: packages/facet-kernel/src/capability-assembly.js:resolveCapabilitySet
+    verification: pilot-reproduced（--max-tokens 100 要求 store-business-checkup → CAPABILITY_BUDGET_EXCEEDED）
+  - id: INV-CA-05
+    statement: 能力声明的权限必须经 lib/rbac-decision.js evaluate 裁决（action=call, resource=capability:<permission>, defaultEffect=deny），裁决不缓存，撤销 allow 后下一次立即生效。
+    source: openspec/specs/capability-assembly/spec.md; lib/rbac-decision.js
+    verification: pilot-reproduced（RBAC policy allow/deny 均留 permissionDecisions；撤销后立即失效的时序未重跑，源码审阅）
+  - id: INV-CA-06
+    statement: capability-profile/1 顶层与 role 级禁止静态隔离字段（skills/mcpServers/staticSkills/staticMcp/allowedSkills/allowedMcps），发现即 INVALID_PROFILE。
+    source: packages/facet-kernel/src/capability-profile.js:validateCapabilityProfile
+    verification: pilot-reproduced（临时 profile 顶层加 skills 字段 → INVALID_PROFILE，报「静态隔离」）
+  - id: INV-CA-07
+    statement: 能力装配是 FACET 内核的共享机制，不按产品线复制；pack 只声明能力与触发条件，不改装配器规则。
+    source: product-blueprints/facet-capability-assembly.yaml out_of_scope / ADR
+    verification: source-reviewed
+  - id: INV-CA-08
+    statement: 归因生成的修订草稿必须 status=draft、requiresHumanApproval=true；verification-system 草稿还必须 requiresIndependentReview=true，不得自动生效。
+    source: openspec/specs/capability-assembly/spec.md; lib/capability-revisions.js
+    verification: source-reviewed（本次试点未跑 attribute/propose）
+
+components:
+  - id: kernel-capability-assembly
+    name: 能力装配内核（纯函数）
+    responsibility: 声明校验、目录规范化、目标打分、resolve 最小充分集、digest 计算、快照校验
+    code:
+      - packages/facet-kernel/src/capability-assembly.js
+    interfaces:
+      - resolveCapabilitySet({goal, role, catalog, permissions, budget, required, optional})
+      - verifyCapabilitySetSnapshot(snapshot)
+      - scoreCapabilityAtom(goal, atom)
+    depends_on: []
+  - id: kernel-capability-profile
+    name: 岗位能力需求档案解析
+    responsibility: capability-profile/1 校验；为每个岗位调用 resolveCapabilitySet，产出独立快照与岗位上下文清单
+    code:
+      - packages/facet-kernel/src/capability-profile.js
+    interfaces:
+      - validateCapabilityProfile(profile)
+      - resolveCapabilityProfile({profile, catalog, grants, onlyRole})
+    depends_on: [kernel-capability-assembly]
+  - id: host-catalog
+    name: 宿主目录与 manifest 校验
+    responsibility: 从 packs 目录构建统一能力目录（declared + derived），manifest 发布/安装共用校验
+    code:
+      - lib/capability-catalog.js
+      - lib/pack-manifest.js
+    interfaces:
+      - buildCapabilityCatalog({packsDir})
+      - validatePackManifest(manifest)
+    depends_on: [kernel-capability-assembly]
+  - id: rbac-decision
+    name: Agent RBAC 统一裁决点
+    responsibility: 对能力声明权限给出 allow/deny 及 policyId；作为宿主 grants 输入装配
+    code:
+      - lib/rbac-decision.js
+    interfaces:
+      - evaluate({principal, action, resource, policies, defaultEffect})
+    depends_on: []
+  - id: work-runtime
+    name: 工作卡与结算运行时
+    responsibility: work declare 自动 resolve 并挂 card.capabilitySet；结算 evidence/ledger 写入快照摘要与选中能力
+    code:
+      - packages/facet-kernel/src/work.js
+      - facet/cli/work-commands.mjs
+      - lib/capability-assembly-service.js
+    interfaces:
+      - facet work declare --goal/--profile
+      - settle(task, outcome)
+    depends_on: [kernel-capability-assembly, kernel-capability-profile, host-catalog, rbac-decision]
+  - id: capability-attribution
+    name: 能力归因与修订草稿
+    responsibility: join 工作卡快照与执行结果，产出按能力通过率/成本偏差/排除原因；生成四类修订草稿
+    code:
+      - packages/facet-kernel/src/capability-attribution.js
+      - lib/capability-revisions.js
+      - lib/capability-loop.js
+    interfaces:
+      - capabilityAttribution(...)
+      - proposeCapabilityRevisions(...)
+      - facet capability attribute/propose/revisions/approve/apply
+    depends_on: [work-runtime]
+  - id: cli-capability
+    name: 用户面 CLI
+    responsibility: catalog / resolve / profile list/resolve / attribute / propose / revisions / approve / apply
+    code:
+      - facet/cli/capability-commands.mjs
+    depends_on: [host-catalog, kernel-capability-profile, capability-attribution]
+
+contracts:
+  schemas:
+    - capability-set/1
+    - capability-profile/1
+    - capability-profile-resolve/1
+    - capability-attribution/1
+    - capability-proposals/1
+    - registry-version/1
+  error_codes:
+    - INVALID_GOAL
+    - UNKNOWN_CAPABILITY
+    - MISSING_DEPENDENCY
+    - AMBIGUOUS_CAPABILITY
+    - PERMISSION_DENIED
+    - CAPABILITY_BUDGET_EXCEEDED
+    - INVALID_PROFILE
+    - INVALID_CATALOG
+    - INVALID_CARD
+    - INVALID_ATTRIBUTION
+    - USAGE
+  lifecycle:
+    - declared          # pack manifest 声明 capability 原子
+    - cataloged         # 目录生成（declared/derived + registry digest）
+    - resolved          # goal/role/permissions/budget → capability-set/1
+    - attached_to_card  # work declare 把快照挂到 card.capabilitySet
+    - executed          # 运行任务（上下文注入所选能力）
+    - attributed        # 结算 evidence/ledger 与回归归因
+    - proposed_revision # 生成 draft 草稿（需人批）
+    - approved
+    - applied
+
+data_flow:
+  - from: pack manifest
+    to: host-catalog
+    contract: capabilities[] + skills[]/mcpServers[]
+    note: 声明优先；未声明则按 skill/MCP 自动派生
+  - from: host-catalog
+    to: kernel-capability-assembly
+    contract: registry-version/1 + atoms[]
+  - from: user goal / capability-profile role
+    to: kernel-capability-assembly
+    contract: goal + role + permissions + budget + required/optional
+  - from: kernel-capability-assembly
+    to: work-runtime
+    contract: capability-set/1 snapshot（含 digest、selected/deferred/excluded）
+  - from: work-runtime
+    to: capability-attribution
+    contract: tasks.capabilitySet + evidence/ledger
+  - from: capability-attribution
+    to: revision proposals
+    contract: capability-proposals/1（draft，四类 target）
+
+boundaries:
+  owns:
+    - 能力原子声明协议与目录构建
+    - 按目标/岗位/权限/预算的装配算法与快照格式
+    - 装配权限的 RBAC 调用时机与 fail-closed 语义
+    - 能力归因口径与四类修订草稿结构
+  does_not_own:
+    - 领域 pack 的业务能力内容（属于各 pack）
+    - 单个技能的实现与领域验收标准（属于 pack / ability）
+    - 具体实例的输入、假设、证据与结论（属于 instance bundle）
+    - RBAC 策略本身（属于 rbac 子系统；这里只消费统一裁决点）
+    - 具体模型的提示词与上下文裁剪实现（属于 harness）
+
+decisions:
+  - id: ADR-CA-001
+    decision: 能力按目标动态装配，不按团队静态隔离 skills/MCP。
+    consequence: 同一份能力声明可被多岗位复用；岗位只写 capability-profile/1。
+  - id: ADR-CA-002
+    decision: 权限复用 lib/rbac-decision.js，不建第二套权限引擎；能力权限是 resource=capability:<permission> 的 call 裁决。
+    consequence: 撤销策略无需清缓存；权限排除原因可审计。
+  - id: ADR-CA-003
+    decision: v0 只做词面触发 + 结构化声明，不做语义向量检索与学习排序。
+    consequence: 可解释、可复现；语义召回需先有数据证明。
+  - id: ADR-CA-004
+    decision: 装配反馈只产修订草稿；人批后 apply；验证体系修订须独立复核。
+    consequence: 系统可持续迭代但不自动改自己的验收标准。
+  - id: ADR-CA-005
+    decision: 平台架构用 architecture-spec/1；产品意图仍可用 product-blueprint/v1；领域能力用 ability manifest + capability-profile；具体问题用 instance bundle。
+    consequence: 不再把 FACET/Tide 平台机制塞进领域 blueprint。
+  - id: ADR-CA-006
+    decision: L2 容器视图拆为两张按阶段划分的视图——L2-A「声明 → 目录 → 装配」控制面与 L2-B「执行 → 账本 → 归因 → 修订草稿」运行面；每张图只保留无回边的主链路，跨面引用以文字/编号说明。
+    consequence: 避免 14 个容器 + 全部边塞进一张图导致连线交叉；人读顺序固定为 L2-A → L2-B → resolve-flow 时序。
+
+verification:
+  pilot_reproducible:
+    - command: node facet/cli/facet.js capability catalog --packs-dir planning-packs/pilots/ability-v1/packs --json
+      expected: ok=true, packs=1, declared=7, derived=0, skipped=[]
+    - command: node facet/cli/facet.js capability profile resolve --profile planning-packs/pilots/ability-v1/capability-profiles/commercial-analysis.yaml --packs-dir planning-packs/pilots/ability-v1/packs --json
+      expected: ok=true, 3 roles；store-advisor digest 0a8684d9…；equity-analyst 未授权时 company-valuation excluded(permission)，授权 market.valuation.read 后 selected(why=optional)
+    - command: python3 planning-packs/pilots/ability-v1/check-pilot.py
+      expected: 54 passed / 0 failed（pilot 文件、真实 CLI 目录与 profile 解析、快照 digest + 篡改负例、超预算/静态隔离负例、RBAC allow/deny、architecture spec 源码路径与 likec4 validate）
+  not_reproduced_this_pilot:
+    - RBAC 策略撤销后下一次调用立即不选中的时序
+    - work declare 自动装配、结算 evidence/ledger 归因与修订草稿闭环
+
+diagram:
+  likec4: architecture-specs/architecture/facet-capability-assembly.c4
+  views:
+    - system-context
+    - containers-assembly
+    - containers-runtime
+    - resolve-flow
+  render_note: 改 YAML 后同步 .c4；用 npx likec4 validate 校验，再按需要导出 png/svg。L2 已拆分，单图边数受控，避免连线交叉。
+
+references:
+  - product-blueprints/facet-capability-assembly.yaml（v10，旧产品蓝图）
+  - openspec/specs/capability-assembly/spec.md
+  - packages/facet-kernel/src/capability-assembly.js
+  - packages/facet-kernel/src/capability-profile.js
+  - lib/capability-assembly-service.js
+  - packages/facet-kernel/src/capability-attribution.js
+  - lib/capability-revisions.js
+  - docs/capability-runtime.md
+  - planning-packs/pilots/ability-v1/README.md
+
+open_questions:
+  - architecture-spec/1 与 product-blueprint/v1 长期并存：前者表达平台架构不变量/契约/边界，后者表达产品意图；是否需要一个自动校验把 architecture spec 指向的代码符号核对存在？
+  - 把 58 份产品蓝图分拣到 ability manifest / capability-profile / instance / architecture spec 的自动分类规则，需要下一轮试点后确定。
+  - 平台架构图是否需要从 YAML 自动生成 LikeC4（当前为 YAML + 手写 .c4 双文件）？

@@ -1,0 +1,46 @@
+{
+  "schema": "tide-workflow-template/1",
+  "id": "exploration",
+  "version": 1,
+  "description": "探索轮：产出可审阅的探索证据与决策建议，不进入自动发布流程。",
+  "invariants": [
+    "runtime-owned-state",
+    "evidence-transition",
+    "worktree-lease",
+    "batch-ci-before-release",
+    "explicit-release"
+  ],
+  "defaults": {
+    "stateMachine": "packet-lifecycle@1",
+    "verification": {
+      "perPacket": "targeted",
+      "batch": "optional",
+      "ciProvider": "local"
+    },
+    "release": {
+      "mode": "none",
+      "requiresBatchCi": false,
+      "requiresApproval": false,
+      "allowedCiProviders": [],
+      "allowPerPacketLand": false
+    },
+    "worktree": {
+      "leaseRequired": true,
+      "cleanupOnTerminal": true,
+      "orphanSweep": true,
+      "maxPerRun": null
+    },
+    "recovery": {
+      "granularity": "stage",
+      "reusePassedStages": true,
+      "resetPacketOnFailure": false
+    },
+    "preflight": {
+      "enabled": true,
+      "requireBlueprintStory": false,
+      "requireAcceptance": false,
+      "requireCleanWorktree": true,
+      "requiredDocuments": []
+    }
+  }
+}

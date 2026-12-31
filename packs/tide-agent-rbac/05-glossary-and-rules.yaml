@@ -1,0 +1,145 @@
+# 05 · 口径表与规则（canonical 真源）
+# 槽位：⑤ 口径表与规则 ｜ rev: 1 ｜ 更新：2026-12-28
+# 唯一真源：Agent 与人都直接读本文件；不得用其他文档覆盖这里的枚举与硬规则。
+# 依据：product-blueprints/agent-rbac.yaml v40 · docs/rbac-rule-layer.md v1.3 · lib/rbac-decision.js / rbac-conditions.js / rbac-toolface.js / rbac-roles.js
+
+schema: glossary-rules/1
+slot: glossary-rules
+project: tide-agent-rbac
+rev: 1
+updated: 2026-12-28
+
+# 状态分组：键名与 domains/software-development.yaml 的 checks.delivery_map.exit_kinds 对齐
+# packet_status = 单次裁决结果层（汇总层，02 图例必须覆盖）
+packet_status:
+  allow:
+    label: 允许
+    meaning: 命中 allow 策略，decision=true；enforced=false（enforced 表示「本次是否真的拦截」，仅 deny 且 mode=enforce 时为 true）
+  deny:
+    label: 拒绝
+    meaning: 命中 deny 策略 / 岗位声明收窄未覆盖 / 未知 action；mode=enforce 时 decision=false、enforced=true；shadow 时 decision=true、enforced=false
+  default-allow:
+    label: 默认档放行
+    meaning: 无策略命中，defaultEffect=allow 且未触发默认 deny 约束；decision=true、enforced=false
+  default-deny:
+    label: 默认档拒绝
+    meaning: 无策略命中，defaultEffect=deny；decision=false、enforced=true（入参不完整走默认档时 enforced=false）
+
+# sprint_status = 授权策略从建模到审计的生命周期层
+sprint_status:
+  modeled:
+    label: 已建模
+    meaning: 策略 / 团队授权 / 岗位声明 / 四层交集对象已形成
+  validated:
+    label: 已校验
+    meaning: validatePolicy / validateConditions / validateRoleDeclaration 通过，非法声明 400 拒收
+  projected:
+    label: 已投影
+    meaning: 人类后台视图与 Agent 能力视图可从同一策略投影，MCP 工具列表来自能力视图
+  enforced:
+    label: 执行面已生效
+    meaning: HTTP / 业务 API / MCP / ACP 目录 / CRUD 任一执行面按清单 mode 接闸；用裁决字段 decision / enforced 区分放行 / 真拦截 / 影子只记
+  audited:
+    label: 已审计
+    meaning: 决策记录可按主体与时间检索，能复原每次 verdict / reason / policyId / mode / enforced
+  revoked:
+    label: 已撤销
+    meaning: 策略软删或团队权限回收，下一请求热读即生效（无缓存）
+
+terms:
+  - term: 主体（principal）
+    definition: "`{ kind, id, teamId?, roleId?, ownerId? }`；kind 仅 user / agent / team / role / service 五类"
+  - term: 动作（action）
+    definition: "枚举 read / create / update / delete / call；`list` 归 read、`modify` 归 update、`remove` 归 delete；未知 action fail-closed"
+  - term: 资源（resource）
+    definition: "业务 API `api:<service>/<action>`；MCP/工具 `tool:<server>.<leaf>`；目录 `fs:<path>`；生成 CRUD `crud:<name>`"
+  - term: 策略（policy）
+    definition: "`{ id, principal, actions, resource, effect, mode?, conditions? }`；effect 仅 allow / deny；mode 仅 shadow / enforce（缺省含义由调用方默认档决定）"
+  - term: 团队授权（team grant）
+    definition: "团队级策略集合，作为团队内 agent 的缺省继承基线"
+  - term: 岗位声明（role declaration）
+    definition: "岗位/角色层的 allow 清单与可选 mode；相对团队授权只能收窄，不能新增工具；空数组真实收窄到空；未知字段不静默忽略"
+  - term: 岗位收窄
+    definition: "当岗位声明存在时，检查只按该岗位 allow 清单放行；未覆盖即 deny，reason 写明岗位与未覆盖的 `action resource`"
+  - term: 四层交集
+    definition: "建队有效工具面 = userPreferences ∩ teamGrants ∩ roleDeclaration ∩ pack.allowTools（取交集而非并集）"
+  - term: 双视图投影
+    definition: "同一策略投影「后台视图」（人看：允许/条件/禁止）与「能力视图」（Agent 看：能调用什么；条件 allow 标 conditional 带 conditions）；MCP `tools/list` 只从能力视图生成"
+  - term: 裁决结果字段（decision / enforced）
+    definition: "`verdict` 是规则结论；`decision` 是「请求是否继续」；`enforced` 只在「deny 且 mode=enforce」真拦截时为 true，allow / shadow deny / 缺入参默认档均为 false"
+  - term: 影子档（shadow）
+    definition: "裁决照常计算并落决策记录，但不拦截请求（enforced=false）；决策记录必须显式含 mode 与 enforced，防止误读为已生效"
+  - term: 降级面
+    definition: "某执行面实际没发权限请求（如 ACP 无 `session/request_permission`）时，如实报 `RBAC_SURFACE_UNENFORCED`，不得静默宣称已生效"
+
+rules:
+  - id: R-01
+    title: 单一裁决点
+    rule: "所有新授权层只调用 `lib/rbac-decision.js::evaluate()`；路由/业务/适配器不得自己写一套 if 鉴权。新授权层只叠加、不放宽既有四层闸（装包组门 / registry scope / public-facing deny / pack allowTools）。"
+    source: "lib/rbac-decision.js:174（evaluate） · docs/rbac-rule-layer.md §1 · 蓝图 O1/O3"
+  - id: R-02
+    title: 主体与资源规范名
+    rule: "主体 kind 仅 `user / agent / team / role / service`；业务 API 资源统一 `api:<service>/<action>`，工具 `tool:<server>.<leaf>`，目录 `fs:<path>`；未知 kind / 非法 resource fail-closed。"
+    source: "lib/rbac-decision.js:24（PRINCIPAL_KINDS）、:41（matchResource）、:55（validatePolicy） · lib/rbac-wire.js:15（EXPLICIT_WRITE_ROUTE_TABLE） · 蓝图 story us-rbac-resource-api"
+  - id: R-03
+    title: 动作枚举与未知动作 fail-closed
+    rule: "action 仅 `read / create / update / delete / call`；其他值直接 deny 并写 reason `未知 action：<x>（fail-closed）`，不抛异常、不默认放行。"
+    source: "lib/rbac-decision.js:21（ACTIONS）、:174（evaluate 判序） · 单测 test/rbac-decision.test.mjs"
+  - id: R-04
+    title: 资源模式只有三种
+    rule: "资源匹配仅 `*`、尾部 `prefix*`、精确值三种（`matchResource` 不把中间 `*` 当通配）；不支持正则/glob。`validatePolicy` 只校验 resource 非空，建队权限项另由 `team-rbac.validatePermissionItem` 在保存面拒收非法模式（只支持 `*` / `prefix*` / 精确值）。"
+    source: "lib/rbac-decision.js:41-52（matchResource） · lib/team-rbac.js:51-65（validatePermissionItem） · docs/rbac-rule-layer.md §2"
+  - id: R-05
+    title: 条件求值与校验 fail-closed
+    rule: "组合 `all/any/not` + 12 个叶子运算符（eq/ne/in/nin/gt/gte/lt/lte/starts_with/ends_with/contains/exists）；深度 ≤5、节点 ≤64、分支 ≤32；禁 `__proto__` / `constructor` / `prototype` 键。allow 条件求值失败按未命中；deny 条件求值失败按命中并写 reason；保存面非法条件直接 400。"
+    source: "lib/rbac-conditions.js:27-35（根/运算符）、:187（validateConditions）、:268（evaluateConditions） · lib/rbac-decision.js:155-171 · 单测 test/rbac-conditions.test.mjs"
+  - id: R-06
+    title: 岗位声明只收窄、不扩权
+    rule: "岗位声明存在时，effective = 团队授权 ∩ 岗位声明；声明超出团队授权→保存面 400 `ROLE_OUT_OF_TEAM_SCOPE`，不静默截断；空数组真实收窄到空；未声明项不约束；未知字段 fail-closed。"
+    source: "lib/rbac-roles.js:78-103（validateRoleDeclaration） · lib/team-rbac.js:51-65（未知字段/非法资源拒收）、:99（空数组收窄） · 单测 test/rbac-roles.test.mjs · 蓝图 O2"
+  - id: R-07
+    title: deny 优先，shadow 只记不拦
+    rule: "匹配顺序：主体匹配→动作→资源→条件→岗位声明收窄→deny 优先→默认档；命中 deny 策略时 deny 压过 allow；mode=shadow 时 verdict 仍为 deny 但 decision=true、enforced=false，reason 注明影子档。"
+    source: "lib/rbac-decision.js:225-270（deny 优先与 shadow） · 单测 test/rbac-decision.test.mjs"
+  - id: R-08
+    title: 默认档与缺入参
+    rule: "无策略命中走 defaultEffect（缺省 allow，由调用面决定传 deny）；Agent / 服务 / MCP / `/api/rbac/authorize` 默认 deny；人类账号在 Facet HTTP 写闸沿用登录鉴权默认 allow，显式 deny 仍可拦；缺 principal/action/resource 不抛错，走默认档并在 reason 标 `入参不完整`。"
+    source: "lib/rbac-decision.js:174-200（缺入参与默认档）、:235-252（无命中默认档） · facet/rbac-routes.js:459（rbacMiddleware）"
+  - id: R-09
+    title: 策略热读不缓存，撤销即时生效
+    rule: "裁决纯函数不缓存策略；撤销/软删后下一请求即按新策略集重算（allow → default-deny），决策记录保留撤销前后相反判定；全局档位 `rbac_settings` 可 5s 短缓存 + 熔断沿用上次已知档位，但不得缓存单条策略结果。"
+    source: "docs/rbac-rule-layer.md §1 · lib/rbac-decision.js:1-10（纯函数无缓存纪律） · facet/rbac-routes.js:134（createRbacStore 热读）"
+  - id: R-10
+    title: 执行面强制，不信任投影
+    rule: "`tools/list` 只是能力投影不是安全边界；`tools/call` 转发前必须强制裁决；ACP 目录闸 ro→[read]、rw→[read,update]，拒时回 `-32001`（`#fsGate`）不读写；业务 API 写路由清单外拒绝 `RBAC_ROUTE_UNMAPPED`，不回退旧鉴权。"
+    source: "lib/rbac-mcp-adapter.js:98（createMcpRbacAdapter） · lib/rbac-directory.js:17、:67 · lib/rbac-business-api.js:235-270（createManifestBusinessGate） · 蓝图 O1/O4"
+  - id: R-11
+    title: 失败语义与降级面如实
+    rule: "身份无效/过期 401 `RBAC_IDENTITY_INVALID` 不回退裸 header；策略读面/MCP adapter/远端授权不可达 fail-closed（403 或 503 RBAC_UNAVAILABLE）；权限面未发请求时 `permissionSurfaceStatus` 未生效并报警 `RBAC_SURFACE_UNENFORCED`，不沉默放行。"
+    source: "lib/rbac-identity.js:87-175（verifyIdentityToken/Headers） · lib/rbac-mcp-adapter.js:98 · lib/rbac-directory.js:105（permissionSurfaceStatus） · facet/rbac-routes.js:482、:997"
+  - id: R-12
+    title: 统一决策记录与撤销审计
+    rule: "每次裁决用 `decisionRecord(result, ctx)` 落统一 schema：`at, principalKind, principalId, teamId, action, resource, verdict, decision, enforced, policyId, mode, reason, channel, requestId`；可按主体与时间检索，支持撤销前后相反判定对照。"
+    source: "lib/rbac-decision.js:276-294（decisionRecord） · facet/rbac-routes.js:605（registerRbacRoutes） · 蓝图 O1/O4"
+
+data_sources:
+  - path: "rbac_policies（PostgreSQL）"
+    role: "策略真源；含 conditions、mode、软删；热读，不缓存"
+  - path: "rbac_decisions / fleet_rbac_decisions（PostgreSQL）"
+    role: "统一决策记录；按主体与时间检索"
+  - path: "rbac_settings（PostgreSQL）"
+    role: "全局默认档（defaultEffect/熔断窗口等）；5s 短缓存 + 熔断沿用"
+  - path: "rbac/services/*.json"
+    role: "服务清单：mode（enforce/shadow）、identity.require、路由→动作映射；文档口径（2026-12-25）21 个清单 / 1672 动作（本包未复跑）"
+  - path: "fleet_members.rbac（PostgreSQL）"
+    role: "团队成员岗位声明与团队授权；岗位只收窄校验"
+  - path: "lib/rbac-host-routes.js（生成物）"
+    role: "facet-host 656 动作（345 写 + 311 读）宿主写路由表；文档口径清单 mode=shadow（本包未复跑）"
+
+commands:
+  core_tests: "node --test test/rbac-decision.test.mjs test/rbac-roles.test.mjs test/rbac-toolface.test.mjs test/rbac-conditions.test.mjs test/rbac-projection.test.mjs test/rbac-directory.test.mjs test/rbac-crud-gen.test.mjs"
+  all_rbac_tests: "node --test test/rbac-*.test.mjs"
+  blueprint_check: "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml"
+  pack_check: "node check-pack.mjs packs/tide-agent-rbac"
+  render_views: "node render-views.mjs packs/tide-agent-rbac"
+  build_review: "node build-review.mjs packs/tide-agent-rbac"

@@ -1,0 +1,1 @@
+../../../../packages/core/src/shared/ds/atoms/dialog.tsx

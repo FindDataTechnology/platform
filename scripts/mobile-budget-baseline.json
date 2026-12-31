@@ -1,0 +1,84 @@
+{
+  "schema": "mobile-budget-baseline/1",
+  "updated": "2026-12-30T19:59:20.247Z",
+  "note": "更新方式：node scripts/mobile-viewport-gate.mjs --update-baseline；基线只允许下调，上调必须在提交信息里说明原因。",
+  "paths": {
+    "/": {
+      "initialJsBytes": 1462568,
+      "lcpMs": 500,
+      "routeClass": "landing",
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
+    },
+    "/login": {
+      "initialJsBytes": 1462568,
+      "lcpMs": 120,
+      "routeClass": "auth",
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
+    },
+    "/chat": {
+      "initialJsBytes": 1462568,
+      "lcpMs": 120,
+      "routeClass": "chat",
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
+    },
+    "/inbox": {
+      "initialJsBytes": 1481199,
+      "lcpMs": 324,
+      "routeClass": "control-plane",
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
+    },
+    "/settings": {
+      "initialJsBytes": 1466068,
+      "lcpMs": 140,
+      "routeClass": "control-plane",
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
+    },
+    "/fleet": {
+      "initialJsBytes": 1475187,
+      "lcpMs": 528,
+      "routeClass": "control-plane",
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
+    },
+    "/projects": {
+      "initialJsBytes": 1478412,
+      "lcpMs": 220,
+      "routeClass": "control-plane",
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
+    },
+    "/machines": {
+      "initialJsBytes": 1514432,
+      "lcpMs": 228,
+      "routeClass": "control-plane",
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
+    },
+    "/abilities": {
+      "initialJsBytes": 1539630,
+      "lcpMs": 300,
+      "routeClass": "control-plane",
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
+    },
+    "/domains": {
+      "initialJsBytes": 1475146,
+      "lcpMs": 176,
+      "routeClass": "control-plane",
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
+    },
+    "/tide": {
+      "initialJsBytes": 1473251,
+      "lcpMs": 856,
+      "routeClass": "control-plane",
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
+    }
+  }
+}

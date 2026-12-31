@@ -1,0 +1,105 @@
+schema: product-blueprint/v1
+version: 2
+updated: 2026-12-14
+vision: 不问「哪个库、哪张表、哪个字段」，只问「茅台的收盘价」「中国的 GDP」： 概念到物理列由本体层解析，源选择按质量与可达性自动排名，坏源自动切走。
+problem: 多数据源开放数据的分裂是结构性的：同一概念在不同源里列名不同、主键不同、 质量与可达性不同。没有语义层时每个消费方自己拼工具、口径和来源（domains.json data-ontology 条目的同款问题在**供给面**的镜像）。fd-open-data-mcp 已把语义层 建成（概念绑定、源排名、failover、读穿缓存、按概念排程），但仓内没有产品蓝图 回答「为什么造、给谁、明确不做什么」，也没有可逐条判的验收场景。
+outcomes:
+- id: O1
+  text: 按 concept+entity 取数：概念解析到各源物理列并返回带来源标识的数据行（README 首段）
+- id: O2
+  text: 源选择可解释：候选源按质量×可达×新鲜排名，坏源 failover 到下一名（Architecture 段 source_rankings）
+- id: O3
+  text: 读穿缓存与按概念排程刷新：同概念重复取数不重复打源，schedule 按概念粒度
+- id: O4
+  text: 本体库可重建：一条安装命令 + 七步 migrate 链（catalog→concepts→bindings→entities→schedules→register）从零拉起
+roles:
+- id: r-consumer
+  name: 数据消费方（agent / 应用）
+  wants: 概念+实体一句话取数，拿到带来源的行，不用理解源差异
+- id: r-steward
+  name: 数据管家
+  wants: 源排名与绑定可查可改，坏源被记录而不是被掩盖
+- id: r-operator
+  name: 运维
+  wants: 本体库可重建、排程可观察、刷新失败可见
+out_of_scope:
+- 不生产数据：数据来自 fd-* 数据源包，本体层只做解析、排名、缓存与排程
+- 不裁决概念口径：indicator_defs 的概念定义来自 fd-entities-indicators（只读）
+- 不保证每源常开：源不可达时按排名 failover 并留 fetch_log，不返回假数据
+- 本蓝图不把该面注册进 domains.json：注册归人裁决（discovery change 的明文边界）
+uses:
+  components:
+  - DataTable
+  - KPIRow
+user_stories:
+- id: us-di-concept-entity-fetch
+  title: 一句话按概念+实体取数，返回带来源的数据行
+  as_a: 数据消费方
+  i_want: 说「茅台收盘价」或「中国 GDP」，直接拿到数据行与来源标识
+  so_that: 不用知道背后是哪个库的哪张表哪个字段
+  status: ready
+  roles:
+  - r-consumer
+  domains: []
+  acceptance:
+  - id: A1
+    given: 本体库已 migrate 完成（概念、绑定、实体 id 齐备）
+    when: 对「price.close / 茅台」发起取数
+    then: 返回数据行 + 来源标识（源名 + 概念+实体回链）；同问题换一个概念问，返回另一组行而非报错
+  - id: A2
+    given: 概念在若干源都有绑定
+    when: 取数
+    then: 实际命中源与 source_rankings 的排名一致（quality×reach×freshness），可在返回里解释为什么选它
+  links:
+    changes:
+    - data-intelligence-story-evidence
+- id: us-di-source-failover
+  title: 坏源自动切走，失败有账
+  as_a: 数据管家
+  i_want: 首选源不可达时自动 failover 到下一名，每次失败落 fetch_log
+  so_that: 单源故障不打断消费，且事后能查到哪个源坏过
+  status: ready
+  roles:
+  - r-steward
+  domains: []
+  acceptance:
+  - id: A1
+    given: 排名第一的源当前不可达
+    when: 取数
+    then: 自动从下一名源取回数据行；fetch_log 记录第一名的失败（源、原因、时间）
+  - id: A2
+    given: 所有源都不可达
+    when: 取数
+    then: 明确报「无可用源」并列出尝试过的源，不返回空行冒充成功
+  links:
+    changes:
+    - data-intelligence-story-evidence
+- id: us-di-schedule-per-concept
+  title: 刷新按概念排程，缓存读穿
+  as_a: 运维
+  i_want: 每个概念有自己的刷新排程，缓存未过期时重复查询不打源
+  so_that: 高频概念有新鲜数据，低频概念不浪费源配额
+  status: ready
+  roles:
+  - r-operator
+  - r-consumer
+  domains: []
+  acceptance:
+  - id: A1
+    given: 某概念有排程且缓存新鲜
+    when: 两次相同取数
+    then: 第二次读 semantic_observations 缓存，fetch_log 无第二次源请求
+  - id: A2
+    given: 缓存过期
+    when: 取数
+    then: 触发一次真实刷新并更新缓存；刷新失败的记录可从 executions 查
+  links:
+    changes:
+    - data-intelligence-story-evidence
+history:
+- version: 2
+  date: '2026-12-18'
+  note: 3 条故事挂 data-intelligence-story-evidence——跨仓锚 fd-open-data-mcp 的 39 个 pytest（排序/failover/缓存）。
+- version: 1
+  date: 2026-12-14
+  note: 首版：capability-domains 的 data-intelligence 能力面此前无任何蓝图承载 （12 个未注册面之一）。3 故事 6 场景，证据锚 fd-open-data-mcp README （首段 + Architecture 段 + One-command install）。域注册留人裁决。

@@ -1,0 +1,40 @@
+{
+  "schema": "video-generation/v1",
+  "name": "declarative-cut-demo",
+  "canvas": { "width": 320, "height": 180, "fps": 4 },
+  "assets": { "badge": "assets/badge.ppm" },
+  "scenes": [
+    {
+      "id": "open",
+      "duration": 1,
+      "background": "#0f1b2d",
+      "motion": {
+        "from": { "x": -0.15, "y": 0 },
+        "to": { "x": 0, "y": 0 },
+        "easing": "easeOut"
+      },
+      "layers": [
+        { "type": "image", "asset": "badge", "x": 24, "y": 24, "width": 72, "height": 72 }
+      ],
+      "captions": [
+        { "id": "title", "text": "DECLARATIVE CUT", "start": 0, "end": 1, "x": 24, "y": 130, "size": 2, "color": "#ffffff" }
+      ]
+    },
+    {
+      "id": "body",
+      "duration": 1,
+      "background": "#182a1b",
+      "motion": {
+        "from": { "x": 0, "y": 0.04 },
+        "to": { "x": 0, "y": 0 },
+        "easing": "easeInOut"
+      },
+      "layers": [
+        { "type": "image", "asset": "badge", "x": 200, "y": 24, "width": 72, "height": 72 }
+      ],
+      "captions": [
+        { "id": "line-2", "text": "EDIT ME", "start": 0.25, "end": 0.75, "x": 24, "y": 130, "size": 2, "color": "#ffe066" }
+      ]
+    }
+  ]
+}

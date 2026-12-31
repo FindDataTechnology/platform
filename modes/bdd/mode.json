@@ -1,0 +1,272 @@
+{
+  "schema": "tide-development-mode/1",
+  "id": "bdd",
+  "name": "BDD 行为驱动模式",
+  "version": "1.2.0",
+  "description": "先把用户故事写成可执行的 Given/When/Then 行为场景，再实现、验证并交付；适合需求澄清与验收标准并重的业务增量。",
+  "orchestration": {
+    "strategy": "per-item",
+    "label": "行为切片",
+    "workUnit": "feature-slice",
+    "timebox": "none",
+    "maxItems": 1,
+    "description": "按行为场景切片逐项推进，每个切片独立成 Run，不依赖 Sprint 批次。"
+  },
+  "method": {
+    "id": "bdd",
+    "name": "BDD（行为驱动）",
+    "description": "以可验证的行为场景为契约：先写清 Given/When/Then，再让实现与测试逐场景对齐。",
+    "stages": [
+      {
+        "id": "specify",
+        "title": "场景规格",
+        "intent": "把故事与验收转成 Given/When/Then 行为场景，明确边界与反例。",
+        "exitCriteria": [
+          "每个验收场景都有 Given/When/Then",
+          "边界条件与失败路径有对应场景"
+        ],
+        "method": "BDD 行为规格",
+        "practices": [
+          "用 Given/When/Then 描述外部行为",
+          "覆盖边界与失败路径"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "implement",
+        "title": "行为实现",
+        "intent": "以最小必要改动实现行为，并补自动化测试覆盖场景。",
+        "exitCriteria": [
+          "行为实现与场景逐条对应",
+          "新增或更新的测试能真实运行"
+        ],
+        "method": "TDD 测试先行",
+        "practices": [
+          "先补失败测试再实现",
+          "实现与场景逐条对应"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "verify",
+        "title": "场景验收",
+        "intent": "运行相关测试并逐条核对行为场景，记录真实证据。",
+        "exitCriteria": [
+          "行为场景全部有通过证据",
+          "环境缺失必须阻塞而非伪造"
+        ],
+        "method": "Specification by Example",
+        "practices": [
+          "逐场景核对通过证据",
+          "环境缺失时明确阻塞"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "land",
+        "title": "集成交付",
+        "intent": "串行集成、校验文档并落地 main，保留可追溯摘要。",
+        "exitCriteria": [
+          "集成验证通过",
+          "行为规格与变更摘要文档已产出"
+        ],
+        "method": "DevOps 集成交付",
+        "practices": [
+          "串行集成与验证",
+          "对象化文档完成并入库"
+        ],
+        "role": "integrator"
+      }
+    ],
+    "gates": [
+      {
+        "id": "specify-docs",
+        "stage": "specify",
+        "title": "行为规格文档完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "行为规格对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 specify 阶段必选文档）。"
+      },
+      {
+        "id": "scenario-review",
+        "stage": "specify",
+        "title": "行为场景评审",
+        "type": "judge",
+        "required": true,
+        "description": "评审行为规格是否覆盖关键场景、边界与失败路径，且验收场景可执行。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 feature-spec 对象：每个行为切片是否给出可验证的 Given/When/Then 场景；是否覆盖正常路径、边界与失败路径；术语是否与蓝图和代码现状一致；缺少真实场景、验收不可执行或与现有行为矛盾时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
+      },
+      {
+        "id": "acceptance",
+        "stage": "verify",
+        "title": "行为场景通过",
+        "type": "auto",
+        "required": true,
+        "check": "result-done",
+        "description": "执行相关测试并核对 Given/When/Then；证据不足标 BLOCKED。"
+      },
+      {
+        "id": "verify-command",
+        "stage": "verify",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
+      },
+      {
+        "id": "delivery-docs",
+        "stage": "land",
+        "title": "行为规格与摘要完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-required",
+        "description": "必选文档对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved。"
+      },
+      {
+        "id": "integration",
+        "stage": "land",
+        "title": "串行集成与验证通过",
+        "type": "auto",
+        "required": true,
+        "check": "integration-verify",
+        "description": "集成分支通过 diff check 与可选 verify 命令。"
+      }
+    ],
+    "roles": [
+      {
+        "id": "worker",
+        "title": "行为包执行会话",
+        "responsibility": "把故事转成行为场景并完成实现、测试与证据。"
+      },
+      {
+        "id": "integrator",
+        "title": "串行集成器",
+        "responsibility": "按批集成、验证并维护落地记录。"
+      }
+    ],
+    "bindings": {
+      "memory": {
+        "keyBy": "change",
+        "scope": "{sprintId}/{packetId}",
+        "read": "开始前用 memory_query 检索同 change 的既有结论、约束与历史决策。",
+        "write": "结束前用 memory_write_page 写回本次变更摘要、验证证据与阻塞原因。"
+      },
+      "a2a": {
+        "channel": "tide.sprint",
+        "notifyOn": [
+          "packet_blocked",
+          "packet_failed",
+          "verify_failed"
+        ]
+      },
+      "abilities": {
+        "packs": [
+          "tide-guide"
+        ],
+        "skills": [
+          "tide-flow",
+          "tide-evidence"
+        ],
+        "note": "优先行为场景与验收证据，遵循 Tide 流程与证据要求。"
+      }
+    },
+    "stageExecution": "serial"
+  },
+  "planning": {
+    "sources": [
+      "blueprints",
+      "changes"
+    ],
+    "selection": "round-robin",
+    "groupBy": "blueprint",
+    "capacity": 18,
+    "limit": 200
+  },
+  "execution": {
+    "harness": "doubao-acp",
+    "autoIntegrate": true,
+    "autoLand": false,
+    "landRemote": "gitee",
+    "timeoutMs": 1800000
+  },
+  "prompt": {
+    "role": "你是 Tide BDD 行为驱动模式 的工作包执行会话，负责工作包 {packetId}。",
+    "constraints": [
+      "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
+      "不要通过修改 product-blueprints/*.yaml、历史归档或台账来把未完成的工作标成完成。",
+      "优先做最小必要修改，并在结束前运行与改动直接相关的测试或验证命令。",
+      "如果缺少外部环境、凭据或真实依赖而无法完成，明确说明阻塞，不要伪造通过结果。",
+      "按提示词中的文档交付物路径产出必选文档；文档缺失或门禁未通过会被运行时阻断。"
+    ],
+    "resultMarker": "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附上改动摘要、文档产出路径与执行过的验证命令。"
+  },
+  "documents": [
+    {
+      "id": "feature-spec",
+      "title": "行为规格文档",
+      "stage": "specify",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-feature-spec",
+      "template": {
+        "id": "doc-bdd-scenarios",
+        "version": "1.0.0",
+        "digest": "sha256:fe11e1a37db1738946655e4bb529c62d55440ccee1bee48cfab2758c95a1bec6"
+      },
+      "format": "object",
+      "scope": "packet"
+    },
+    {
+      "id": "change-summary",
+      "title": "变更摘要",
+      "stage": "land",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      },
+      "format": "object",
+      "scope": "packet"
+    }
+  ],
+  "materials": [
+    {
+      "id": "bdd-scenarios",
+      "title": "BDD 场景编写手册",
+      "file": "materials/bdd-scenarios.md",
+      "stages": [
+        "specify"
+      ]
+    },
+    {
+      "id": "bdd-implementation",
+      "title": "BDD 实现与验证手册",
+      "file": "materials/bdd-implementation.md",
+      "stages": [
+        "implement",
+        "verify",
+        "land"
+      ]
+    }
+  ],
+  "governance": {
+    "template": "item-ci-release@1",
+    "params": {
+      "preflight": {
+        "enabled": true,
+        "requireBlueprintStory": true,
+        "requireAcceptance": true,
+        "requireCleanWorktree": true,
+        "requiredDocuments": []
+      }
+    }
+  }
+}

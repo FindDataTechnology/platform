@@ -1,0 +1,325 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "content-production-solution",
+  "title": "内容生产能力解决方案（寻数 Tide Brand Pack 复用链路）",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "content-production",
+  "pack": "finddata-tide-content",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.0.0",
+    "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "寻数 Tide 内容生产以七岗通用内容团队 + 已批准 Brand Pack（finddata-tide@0.1.0）编排选题→编导→用户确认门→制作→独立审片→分发→归因链路，所有对外物料绑定品牌资产 id@version 且数字不补零；首条视频样板与真实分发投放仍在 M1 待跑通。",
+    "capabilities": [
+      {
+        "id": "evidence-topic-scout",
+        "summary": "无证据不立题：证据台账驱动选题卡，记录来源与判别依据",
+        "status": "declared",
+        "roles": [
+          "content-scout",
+          "content-writer"
+        ]
+      },
+      {
+        "id": "brand-pack-binding",
+        "summary": "每条对外物料绑定 Brand Pack id@version，登记 reusedAssets[] / newAssets[]；缺 Brand Pack 先交最小 v0.1 请用户确认",
+        "status": "declared",
+        "roles": [
+          "content-scout",
+          "content-writer",
+          "content-producer",
+          "content-reviewer",
+          "content-analyst"
+        ]
+      },
+      {
+        "id": "treatment-package",
+        "summary": "编导方案包：定位卡 + 3 个 3 秒钩子候选（过去品牌名测试）+ 复用/新增资产清单 + 对应样板",
+        "status": "declared",
+        "roles": [
+          "content-writer",
+          "user-sponsor"
+        ]
+      },
+      {
+        "id": "user-confirmation-gate",
+        "summary": "用户确认门：确认「内容 / 品牌资产与风格 / 物料样板」三件套后才允许进入制作",
+        "status": "declared",
+        "roles": [
+          "content-writer",
+          "content-producer",
+          "content-reviewer",
+          "user-sponsor"
+        ]
+      },
+      {
+        "id": "production-playbooks",
+        "summary": "六类物料 playbook（视频/PPT幻灯片/Landing Page/文档PDF/图片海报/文章公众号长文），岗位与物料解耦",
+        "status": "declared",
+        "roles": [
+          "content-producer"
+        ]
+      },
+      {
+        "id": "independent-review-gate",
+        "summary": "闸位唯一放行门：先核方案/品牌资产门，再过定位闸、红线/事实/质量/适配/证据链与 8 维审美/创意（任一 <3 或均分 <3.5 打回），经 decide_event 留档",
+        "status": "declared",
+        "roles": [
+          "content-reviewer",
+          "content-publisher",
+          "content-engager"
+        ]
+      },
+      {
+        "id": "distribution-attribution",
+        "summary": "仅分发已过审且用户拍板的成品；互动回复按策略；按 22 项指标本体写快照与 rollup，unavailable/incomplete 保持 null，不估算不补零",
+        "status": "declared",
+        "roles": [
+          "content-publisher",
+          "content-engager",
+          "content-analyst"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "content-scout",
+        "required": [
+          "finddata-tide-content:evidence-topic-scout"
+        ],
+        "optional": [
+          "finddata-tide-content:brand-pack-binding"
+        ],
+        "budget": {
+          "maxTokens": 4500,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "ledger.query_events"
+        ]
+      },
+      {
+        "role": "content-writer",
+        "required": [
+          "finddata-tide-content:evidence-topic-scout",
+          "finddata-tide-content:brand-pack-binding",
+          "finddata-tide-content:treatment-package"
+        ],
+        "optional": [
+          "finddata-tide-content:user-confirmation-gate"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "ledger.submit_event"
+        ]
+      },
+      {
+        "role": "content-producer",
+        "required": [
+          "finddata-tide-content:brand-pack-binding",
+          "finddata-tide-content:production-playbooks"
+        ],
+        "optional": [
+          "finddata-tide-content:user-confirmation-gate"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "vaas.generate.call",
+          "ledger.submit_event"
+        ]
+      },
+      {
+        "role": "content-reviewer",
+        "required": [
+          "finddata-tide-content:independent-review-gate",
+          "finddata-tide-content:brand-pack-binding"
+        ],
+        "optional": [
+          "finddata-tide-content:user-confirmation-gate"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "ledger.query_events",
+          "ledger.decide_event"
+        ]
+      },
+      {
+        "role": "content-publisher",
+        "required": [
+          "finddata-tide-content:distribution-attribution"
+        ],
+        "optional": [
+          "finddata-tide-content:independent-review-gate"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "distribution.publish"
+        ]
+      },
+      {
+        "role": "content-engager",
+        "required": [
+          "finddata-tide-content:distribution-attribution"
+        ],
+        "optional": [
+          "finddata-tide-content:independent-review-gate"
+        ],
+        "budget": {
+          "maxTokens": 4000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "reply.publish"
+        ]
+      },
+      {
+        "role": "content-analyst",
+        "required": [
+          "finddata-tide-content:distribution-attribution"
+        ],
+        "optional": [
+          "finddata-tide-content:brand-pack-binding"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "metrics.snapshot.write"
+        ]
+      },
+      {
+        "role": "user-sponsor",
+        "required": [
+          "finddata-tide-content:user-confirmation-gate"
+        ],
+        "optional": [
+          "finddata-tide-content:treatment-package"
+        ],
+        "budget": {
+          "maxTokens": 3000,
+          "maxOptional": 1
+        }
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "七岗 preset（归因/选题/编导/制作/闸位/分发/互动）、六类物料 playbook、10 技能、2 个 MCP server（vaas-wanxing 15 tools / fd-erp-ledger-mcp 3 tools）；Brand Pack finddata-tide@0.1.0 标 approved",
+        "source": "packs/finddata-tide-content/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "Brand Pack 13 条模板中 4 条 derived 可用、9 条 to_build；官方 Logo 源文件与安全区未取得，暂用 Tide 文字字标 + 三波纹占位并请用户确认",
+        "source": "packs/finddata-tide-content/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "22 项指标本体 v1（digest 8090c477…）；快照校验 20/20 臂、本体查询 9/9 臂、rollup 22/22 臂自测通过（2026-12-28）；真实投放快照尚未产生",
+        "source": "packs/finddata-tide-content/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/finddata-tide-content 与 node check-workspace.mjs 均通过（2026-12-28）",
+        "source": "packs/finddata-tide-content/index.yaml",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "官方 Logo 源文件/安全区与 FACET 正式对外定义未取得，只能写「未取得：原因」并使用已声明占位（R-01）",
+      "13 条 Brand Pack 模板只有 4 条可用、9 条 to_build 未建好；新增物料只能复用 4 条或走确认门（R-05）",
+      "registry pod cheap-ts 不可达，fleet/roles manifest 校验 degraded=true，allowTools 未校验（R-04）",
+      "尚无真实分发投放快照与效果数字；SNAPSHOT_CONTRACT 写 29 臂而 manifest 为 32 臂，文档滞后（R-03/R-08）",
+      "Brand Pack 文档与 JSON 真源漂移：JSON 已 approved，但 BRAND_PACK.md / brand-packs/README.md 仍写「待用户确认」，需同步并写 changelog（R-02）"
+    ],
+    "next_steps": [
+      "跑通首条视频样板：编导方案包→用户确认门→制作→审片闸→decide_event 留档",
+      "补齐 9 条 to_build Brand Pack 模板并逐项请用户确认",
+      "恢复集群访问后跑 --strict-allowtools；同步 SNAPSHOT_CONTRACT 为 32 臂；真实分发后 24 小时内补快照"
+    ],
+    "decisions": [
+      {
+        "decision": "七岗错峰、岗位与物料解耦：六类物料只切换 playbook，不按物料重建岗位",
+        "consequence": "素材与审片口径统一，Brand Pack 复用可审计"
+      },
+      {
+        "decision": "审片结论只能经 decide_event 以 accepted/rejected 留档；缺 Brand Pack、泛化 AI 开场或审美闸不通过必打回，第 4 轮升级人工",
+        "consequence": "制作位不能自审自放，用户确认门先于生产"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/finddata-tide-content/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/finddata-tide-content/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/finddata-tide-content/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/finddata-tide-content/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/finddata-tide-content/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/finddata-tide-content/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/finddata-tide-content/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/finddata-tide-content/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/finddata-tide-content/architecture/04-capability-map.c4"
+    },
+    {
+      "id": "pack-06-golden-samples-finddata-tide-brand-pack-json",
+      "path": "../../../packs/finddata-tide-content/06-golden-samples/finddata-tide.brand-pack.json"
+    },
+    {
+      "id": "pack-06-golden-samples-fleet-gates-and-metrics-json",
+      "path": "../../../packs/finddata-tide-content/06-golden-samples/fleet-gates-and-metrics.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/finddata-tide-content 真源生成领域能力解决方案：7 个能力原子 + 8 个岗位档案 + 4 条证据"
+    }
+  ]
+}

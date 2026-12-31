@@ -1,0 +1,11 @@
+# 领域四问 · 游戏（规则正确性与回放一致性）
+name: game-rule-and-replay
+verifier_source: local          # 本地可跑：引擎 headless 回放 + 逐 tick 状态断言
+coverage: 引擎内可 headless 运行的规则与状态；不覆盖实时网络对抗的因果判定
+coverage_note: 依据固定步长 tick 回放与逐 tick 状态哈希；覆盖范围由项目自查
+cost_per_run: { value: 3, unit: min }
+target:
+  measurable: true
+  metric: 每千 tick 违规次数
+  unit: count
+  tolerance: 0

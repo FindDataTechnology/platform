@@ -1,0 +1,77 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "investment-research-board",
+  "surface": "dashboard",
+  "domain": "investment-research",
+  "title": "投研 · 信息源与组合总览",
+  "subtitle": "dashboard 表面：无动作区、无 action-form；所有 widget 绑定 ability + op",
+  "sources": { "ops": "/api/solutions/investment-research/ops" },
+  "freshness": { "ttlSec": 120 },
+  "groups": [
+    {
+      "id": "sources",
+      "title": "信息源",
+      "widgets": [
+        { "id": "source-total", "type": "metric", "title": "在册信息源", "ability": "info-source-dashboard", "op": "info-source.summary", "gate": "dashboard.read", "span": { "col": 1 } },
+        {
+          "id": "source-coverage",
+          "type": "chart",
+          "title": "覆盖度趋势",
+          "ability": "info-source-dashboard",
+          "op": "info-source.coverage",
+          "gate": "dashboard.read",
+          "span": { "col": 2 },
+          "chart": {
+            "type": "line",
+            "categories": ["W1", "W2", "W3", "W4", "W5", "W6"],
+            "series": [{ "name": "覆盖率", "data": [62, 68, 71, 77, 80, 86] }],
+            "height": 200
+          }
+        },
+        { "id": "source-recent", "type": "timeline", "title": "最近更新", "ability": "info-source-dashboard", "op": "info-source.recent", "gate": "dashboard.read", "span": { "col": 1 } }
+      ]
+    },
+    {
+      "id": "portfolio",
+      "title": "组合与风险",
+      "widgets": [
+        { "id": "risk-metrics", "type": "metric", "title": "组合波动", "ability": "portfolio-risk-management", "op": "portfolio.risk-metrics", "gate": "dashboard.read", "span": { "col": 1 } },
+        {
+          "id": "exposure",
+          "type": "chart",
+          "title": "敞口分布",
+          "ability": "portfolio-risk-management",
+          "op": "portfolio.exposure",
+          "gate": "dashboard.read",
+          "span": { "col": 2 },
+          "chart": {
+            "type": "pie",
+            "data": [
+              { "name": "权益", "value": 46 },
+              { "name": "债券", "value": 31 },
+              { "name": "现金", "value": 15 },
+              { "name": "另类", "value": 8 }
+            ],
+            "height": 200
+          }
+        },
+        {
+          "id": "rebalance",
+          "type": "table",
+          "title": "再平衡建议",
+          "ability": "portfolio-risk-management",
+          "op": "portfolio.rebalance-plan",
+          "gate": "dashboard.read",
+          "span": { "col": 2 },
+          "rowKey": "id",
+          "columns": [
+            { "key": "asset", "header": "资产" },
+            { "key": "target", "header": "目标权重", "align": "right" },
+            { "key": "delta", "header": "调整", "align": "right" }
+          ]
+        },
+        { "id": "events", "type": "status-grid", "title": "事件跟踪", "ability": "event-and-expectation-tracking", "op": "events.expectation-gap", "gate": "dashboard.read", "span": { "col": 1 } }
+      ]
+    }
+  ]
+}

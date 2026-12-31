@@ -1,0 +1,157 @@
+# 02 · 产品交付图（canonical 真源）
+# 槽位：② 产品交付图 ｜ rev: 1 ｜ 更新：2026-12-28
+# 唯一真源：Agent 直接读本文件；人看由它渲染的 02-delivery-map.html / .png（视图，请勿手改）。
+# 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs packs/tide-agent-rbac → node check-pack.mjs packs/tide-agent-rbac
+
+schema: delivery-map/1
+slot: delivery-map
+project: tide-agent-rbac
+rev: 1
+updated: 2026-12-28
+
+eyebrow: 项目规划素材包 · 02 产品交付图 · 软件研发
+title: Tide Agent RBAC：从一份策略声明到可审计的裁决
+sub: "统一权限内核：同一颗裁决点回答 `主体 × 动作 × 资源 × 条件 → allow / deny`。\n主干：建模 → 保存校验 → 统一裁决 → 执行面强制 → 审计 / 撤销；不缓存策略，撤销下一请求即生效。"
+
+inputs:
+  label: 输入 · 授权声明与调用上下文
+  chips:
+    - text: product-blueprints/agent-rbac.yaml（v40 · 39 stories）
+      tone: blue
+    - text: 策略 / 团队授权 / 岗位声明 / pack allowTools
+      tone: teal
+    - text: 调用上下文：principal · action · resource · conditions
+      tone: violet
+  guard: guard · 未知 action / 未知字段 fail-closed · 新层只叠加不放宽既有四层闸
+
+stations:
+  - id: model
+    num: 01 · MODEL
+    title: 建模：策略 / 团队 / 岗位声明
+    command: "policy = { principal, actions, resource, effect, mode, conditions? }"
+    desc: "主体 5 类（user / agent / team / role / service）→ 团队授权缺省继承 → 岗位声明只能收窄 → 建队模板四层交集（userPreferences ∩ teamGrants ∩ roleDeclaration ∩ pack.allowTools）"
+    outputs:
+      - "**策略对象**：`id / principal / actions / resource / effect / mode / conditions`"
+      - "**资源规范名**：`api:<service>/<action>` · `tool:<server>.<leaf>` · `fs:<path>`"
+      - "**动作枚举**：`read / create / update / delete / call`"
+    exits:
+      kind: sprint
+      states: [modeled]
+
+  - id: validate
+    num: 02 · VALIDATE
+    title: 保存校验：非法声明拒收
+    command: "validatePolicy(policy) → { ok, errors[] }"
+    desc: "保存面逐字段校验：主体/动作/资源/effect/mode 合法；条件走 `validateConditions`（深度 ≤5、节点 ≤64、分支 ≤32、禁原型污染字段）；越出团队授权的岗位声明 400 `ROLE_OUT_OF_TEAM_SCOPE`，不静默截断"
+    outputs:
+      - "**合法策略**：写入 `rbac_policies` / `fleet_members.rbac`"
+      - "**非法策略**：400 点名拒收（`errors[]` 带字段）"
+      - "**团队/岗位边界报告**：`roleScopeReport`"
+    exits:
+      kind: sprint
+      states: [validated]
+
+  - id: decide
+    num: 03 · DECIDE
+    title: 统一裁决：主体 × 动作 × 资源 × 条件
+    command: "evaluate({ principal, action, resource, policies, defaultEffect, context })"
+    desc: "纯函数、无 DB/缓存：主体匹配 → 动作匹配 → 资源匹配 → 条件求值 → 岗位声明收窄 → deny 优先（shadow 只记不拦）→ 默认档；未知 action fail-closed，缺入参不抛"
+    outcomes:
+      - label: allow
+        state: allow
+        tone: g
+        note: "命中 allow 策略"
+      - label: deny
+        state: deny
+        tone: r
+        note: "enforce 档真拦"
+      - label: default-allow
+        state: default-allow
+        tone: q
+        note: "无策略命中，走默认档"
+      - label: default-deny
+        state: default-deny
+        tone: a
+        note: "Agent / 服务 / MCP 默认拒绝"
+    exits:
+      kind: packet
+      states: [allow, deny, default-allow, default-deny]
+    badges:
+      - text: 策略每次传入 · 不缓存
+        tone: v
+
+  - id: enforce
+    num: 04 · ENFORCE & PROJECT
+    title: 执行面强制：同一裁决点接到五类入口
+    command: "rbacMiddleware · business gate · MCP adapter · ACP #fsGate · generated CRUD"
+    desc: "Facet HTTP 写方法 / 清单驱动业务 API / MCP 共享卫星与 Runner / ACP 目录读写 / AI 生成 CRUD 全部走 `decide()`；`tools/list` 是投影不是安全边界，`tools/call` 转发前强制裁决；双视图投影给人看与给 Agent 看"
+    outcomes:
+      - label: 放行（allow）
+        state: allow
+        tone: g
+      - label: 拒绝（deny → 403 / -32001 / RBAC_DENIED）
+        state: deny
+        tone: r
+    exits:
+      kind: packet
+      states: [allow, deny]
+    badges:
+      - text: 未识别主体 / 读策略失败 → fail-closed
+        tone: a
+
+  - id: audit
+    num: 05 · AUDIT & REVOKE
+    title: 收口：决策记录、投影与即时撤销
+    command: "decisionRecord(result, ctx) → rbac_decisions / fleet_rbac_decisions"
+    desc: "每次裁决落统一 schema（主体/动作/资源/verdict/decision/enforced/policyId/mode/reason/channel/requestId）；策略热读不缓存，撤销后下一请求即拒；`#/rbac` 可看策略/决策/投影/档位与权限面报警"
+    outputs:
+      - "**决策记录**：可按主体与时间检索，含 revoke 前后相反判定"
+      - "**可见面**：策略表 · 决策表 · 人类视图 / Agent 能力视图 · 全局默认档 · 报警区"
+      - "**降级如实**：跑过回合却零权限请求 → `RBAC_SURFACE_UNENFORCED`"
+    exits:
+      kind: sprint
+      states: [enforced, audited, revoked]
+
+status_legend:
+  title: 状态出口 · 一次裁决的四种结果
+  rows:
+    - state: allow
+      tone: g
+      text: 命中 allow 策略，放行
+    - state: deny
+      tone: r
+      text: 命中 deny / 岗位收窄 / 未知 action，enforce 档真拦
+    - state: default-allow
+      tone: q
+      text: 无策略命中，默认档放行（人类账号 HTTP 沿用登录鉴权）
+    - state: default-deny
+      tone: a
+      text: 无策略命中，默认档拒绝（Agent / 服务 / MCP / authorize 默认）
+
+key_numbers:
+  title: 关键数字（来自蓝图 / 代码 / 本机实测）
+  items:
+    - v: "5"
+      k: 主体种类（user/agent/team/role/service）
+    - v: "5"
+      k: 动作枚举（read/create/update/delete/call）
+    - v: "12"
+      k: 条件叶子运算符（all/any/not 组合）
+    - v: "39"
+      k: 蓝图故事（v40 · strict 通过）
+    - v: "30/30"
+      k: 核心单测（7 文件，2026-12-28 实跑）
+    - v: "19 + acp-chat"
+      k: 已 enforce 服务清单（facet-host 656 动作仍 shadow）
+
+boundary:
+  title: 明确不做 · 边界
+  items:
+    - "**不替换身份源**：不自研 IdP，组与组织仍来自 Logto claim"
+    - "**不绕既有四层闸**：装包组门 / registry scope / public-facing deny / pack allowTools 照旧生效，新层只叠加"
+    - "**不缓存策略**：热读 + 撤销即时生效是硬约束，不做订阅推送"
+    - "**不支持正则/glob**：资源模式只有 `*` / 尾部 `prefix*` / 精确值，策略要给人审"
+    - "**不做审批 obligation 执行器**：审批流由上层业务系统实现后回写策略"
+    - "**不做每 MCP server 各自 RBAC/ACL**：MCP 只是能力投递与执行面之一"
+
+footer_source: product-blueprints/agent-rbac.yaml v40 · docs/rbac-rule-layer.md v1.3 · lib/rbac-decision.js · lib/rbac-conditions.js · lib/rbac-roles.js · lib/rbac-toolface.js · lib/rbac-business-api.js · facet/rbac-routes.js

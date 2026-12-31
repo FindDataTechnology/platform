@@ -1,0 +1,134 @@
+{
+  "id": "fd-pages-publishing",
+  "name": "fd-pages 站点发布",
+  "version": "1.0.0",
+  "description": "站点发布与分享交付包：通过全局、可版本化的 site-publishing Ability 编排 fd-pages 的发布、版本管理、受控分享、部署令牌与 Git 自动化部署、自定义域名和站点级备份恢复。Pack 只携带工作流、排障护栏与管理看板，不复制 fd-pages 内核，也不把对象存储、CDN、多副本、WAF 等云厂商基础设施包装成能力。",
+  "tags": [
+    "fd-pages",
+    "static-site",
+    "publishing",
+    "sharing",
+    "deploy",
+    "custom-domain",
+    "backup"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "skills": [
+    {
+      "name": "fd-pages-publishing-workflow",
+      "description": "fd-pages 站点发布、受控分享、部署令牌、自定义域名与备份恢复的端到端工作流与护栏。",
+      "content": "# fd-pages 站点发布工作流\n\n## 何时使用\n\n当用户要把静态站点、单文件 HTML、报告或前端构建产物发布为可访问页面，并需要分享链接、Git/CI 部署、自定义域名或站点备份时加载本技能。\n\n## 先确认边界与凭据\n\n- **能力边界**：本 Pack 只编排 fd-pages 的应用层控制面（发布、版本、分享、部署令牌、自定义域名、站点备份恢复）。对象存储、CDN、多副本 HA、WAF/DDoS、公网 TLS 基础设施由云厂商/平台运维负责，不在本技能范围。\n- **连接凭据**：通过环境变量 `FD_PAGES_URL`（管理 API 地址）与 `PAGES_API_TOKEN`（作用域 API 令牌，通常 `fda_` 前缀）连接；不要把令牌写进命令、仓库、分享链接或回复。\n- **对外暴露需有明确意图**：默认保持分享私有（需要访问口令/有效期/次数上限时按用户要求设置），不要擅自设置 `--allow-index` 或 `allow_download`。删除站点、撤销/轮换分享、暂停站点等破坏性动作需用户明确要求。\n\n## 发布主流程\n\n1. **发布前检查**\n   ```bash\n   fd-pages preflight <dir|zip|html> --strict --json\n   ```\n   读取 `ok`、`errors`、`warnings` 与 `securityScan`；有错误先修复，不要绕过内容安全拦截。\n\n2. **创建站点并发布**\n   ```bash\n   fd-pages publish <dir|zip|html> --name \"<名称>\" --spa --json\n   ```\n   记录返回的 `site.id`、当前版本与公开 URL；只对确知是 SPA 的构建传 `--spa`。需要指定归属或检索元数据时可加 `--owner` / `--project` / `--task` / `--source` / `--tags`。\n\n3. **创建交付入口（按需二选一或并行）**\n   - 临时/受控分享：\n     ```bash\n     fd-pages share create <siteId> --ttl-hours 24 --label \"<标签>\" --json\n     ```\n     需要公开下载或更多门禁时按 `fd-pages-share` 技能设置固定版本、IP 白名单、访问口令、下载上限或定时生效。\n   - 自动化部署：按 `fd-pages-deploy` 技能创建站点级部署令牌；CI 中通过 `fd-pages deploy-git <token> ...` 或 `fd-pages deploy <token> ...` 发布，令牌只保存在 CI secret 中。\n\n4. **迭代版本**\n   ```bash\n   fd-pages version upload <siteId> <dir|zip|html> --note \"<说明>\" --json\n   ```\n   需要灰度/待审时加 `--no-activate` 生成草稿，再用 `fd-pages version schedule <siteId> <version> <ISO时间>` 定时激活；可用 `fd-pages diff <siteId> <from> <to>` 与 `fd-pages manifest <siteId>` 核对变更。\n\n5. **绑定自定义域名（按需）**\n   使用 `fd-pages domain add/verify/check/activate`；只有 `domain check` 显示 `active` 且用自定义 Host 实测可访问时才能声称域名生效。\n\n6. **验收与留证**\n   用 `fd-pages sites --q <名称> --json`、`fd-pages analytics --site <siteId> --json`、`fd-pages audit --json` 核对真实输出；关键产物（发布 URL、站点/版本 ID、分享 URL、验收命令结果）如实记录。\n\n## 护栏\n\n- 不编造命令输出或线上状态；以 JSON 返回、HTTP 状态与退出码为准。\n- 公网 WAF 拦截上传且返回非 JSON 403 时，优先用 CLI `--base64` 兼容上传路径重试，不尝试绕过安全策略。\n- 出错按真实错误码处理：`422 content_blocked` 先整改内容；`429 quota_exceeded` 说明配额超限；`409 slug_taken` 换 slug；`401` 检查令牌是否失效/作用域不足。\n- 不在聊天中索要明文令牌；不把服务端内部地址写给外部用户，公网使用 `https://pages.finddatatech.cloud`。"
+    },
+    {
+      "name": "fd-pages-publishing-admin",
+      "description": "站点发布 Pack 安装自检、Ability 挂载排查、连接与告警/备份运维口径定位。",
+      "content": "# fd-pages 站点发布 Pack 自检与排障\n\n## 何时使用\n\n当用户反馈“fd-pages 站点发布 Pack 看不到/装不上”“`site-publishing` Ability 无法解析”“发布或告警状态不符合预期”时加载本技能。本技能只做只读自检与定位，不擅自变更生产配置。\n\n## Ability 与 Pack 自检\n\n1. 校验全局 Ability manifest：\n   ```bash\n   node facet/cli/facet.js ability validate --file abilities/fd-pages/site-publishing.json\n   ```\n2. 本机开发环境发布到 FACET Ability 注册表（仅操作本机库）：\n   ```bash\n   node facet/cli/facet.js ability publish \\\n     --file abilities/fd-pages/site-publishing.json \\\n     --url postgres://chengsishi@127.0.0.1:5432/facet \\\n     --published-by fd-pages-publishing-pack\n   ```\n   重复发布同版本同内容应幂等；同版本不同内容会被 `409 ability_version_immutable` 拒绝，应升版本而不是改历史版本。\n3. Pack 仓库校验：确认 `packs/fd-pages-publishing/manifest.json` 通过 `validatePackManifest`，`skills` 与磁盘 `SKILL.md` 一致，`dashboards[0].files[entry]` 与 `dashboard/web/index.html` 一致，并运行 `node --test test/fd-pages-publishing-pack.test.mjs`。\n4. 安装/挂载后确认 `site-publishing@^1.0.0` 能在 Ability 目录解析；若不可见，先检查 Pack 是否启用以及 Ability 是否已发布，不要把未发布说成已上线。\n\n## 连接与健康检查\n\n```bash\nfd-pages meta --json\nfd-pages whoami --json\ncurl -fsS \"$FD_PAGES_URL/healthz\"\ncurl -fsS \"$FD_PAGES_URL/readyz\"\ncurl -fsS \"$FD_PAGES_URL/metrics\" | head -60\n```\n\n- `whoami` 可确认令牌作用域与 owner 绑定；`403 forbidden_owner_scope` 表示 owner 级令牌访问了全局端点。\n- `/metrics` 提供请求计数/时延直方图、存储配额与数据盘水位、定时发布/Webhook 积压、active 自定义域名数量；`/healthz`、`/readyz` 用于存活与就绪探测。\n\n## 告警与备份运维口径\n\n- 平台级备份、恢复演练与主动告警由部署仓运维脚本/定时器执行（v0.19/v0.20）：每日备份并外置留存、每日检查远端最新备份、每周恢复演练；告警评估输出应关注 `evaluated`、`firing`、`unknown`、`delivery_failures`。\n- `unknown` 不能当作健康；真实告警需验证送达、去重与恢复通知。不要在生产实测中留下站点/分享/域名测试数据，验收后清理。\n- 云厂商基础设施（对象存储、CDN、多副本 HA、WAF/DDoS、公网证书签发）不属于本 Pack 的 Ability 缺口；不要将其包装成自建控制面。\n\n## 护栏\n\n- 只读自检优先；任何发布、删除、撤销、暂停、轮换令牌动作需明确目标与用户授权。\n- 不打印或回显 `PAGES_API_TOKEN`、`fdp_` 部署令牌、Webhook secret 或 Cookie。\n- 状态判断以生产 API 实际响应为准，不以本地仓库文件或旧克隆推断线上已生效。"
+    }
+  ],
+  "abilityRefs": [
+    {
+      "id": "site-publishing",
+      "range": "^1.0.0"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "fd-pages-publishing-workflow",
+      "kind": "skill",
+      "ref": "fd-pages-publishing-workflow",
+      "summary": "静态站点发布、分享与自动化部署编排",
+      "provides": [
+        "站点发布与版本管理",
+        "受控分享与二维码",
+        "部署令牌与 Git 自动化部署",
+        "自定义域名绑定",
+        "站点级备份恢复"
+      ],
+      "triggers": [
+        "发布静态站点",
+        "分享页面链接",
+        "Git 自动部署",
+        "绑定自定义域名",
+        "站点备份恢复"
+      ]
+    },
+    {
+      "id": "fd-pages-publishing-admin",
+      "kind": "skill",
+      "ref": "fd-pages-publishing-admin",
+      "summary": "站点发布 Pack 自检与故障定位",
+      "provides": [
+        "安装自检",
+        "Ability 挂载排查",
+        "健康与告警口径定位"
+      ],
+      "triggers": [
+        "站点发布 Pack 不可见",
+        "site-publishing Ability 无法解析",
+        "fd-pages 发布失败"
+      ]
+    }
+  ],
+  "guide": {
+    "steps": [
+      {
+        "title": "确认 Ability 与凭据",
+        "body": "安装后确认全局 Ability site-publishing 已发布且可解析；按环境配置 FD_PAGES_URL 与 PAGES_API_TOKEN，令牌只放在环境变量或密钥管理中。"
+      },
+      {
+        "title": "发布并生成交付入口",
+        "body": "先用 preflight 预检，再 publish 创建站点或 version upload 迭代版本；按需创建受控分享链接，或创建站点级部署令牌接入 Git/CI 部署。"
+      },
+      {
+        "title": "绑定域名与验收",
+        "body": "需要自定义域名时按 domain add/verify/check 流程操作，并以实际状态确认生效；通过 analytics、audit 与站点级 backup export/verify 留证，云厂商基础设施不在本 Pack 范围。"
+      }
+    ]
+  },
+  "notes": "site-publishing 只封装 fd-pages 应用层控制面：发布、版本、分享、部署令牌、域名管理与站点级备份恢复；对象存储、CDN、多副本 HA、WAF/DDoS 与公网证书签发等云厂商基础设施不作为 Ability 或 Pack 交付项。对外公开、下载、索引、删除、撤销与暂停等动作需用户明确意图；不能用本地仓库状态代替线上实测。",
+  "i18n": {
+    "en": {
+      "name": "fd-pages Site Publishing",
+      "description": "Site publishing and sharing delivery pack: orchestrates fd-pages publishing, versioning, controlled sharing, deploy tokens and Git automation, custom domains, and site-level backup/restore through the global versioned site-publishing ability. The pack carries workflow, troubleshooting guardrails and a management dashboard without duplicating the fd-pages kernel or treating cloud-provider infrastructure (object storage, CDN, replicas, WAF) as abilities.",
+      "skills": {
+        "fd-pages-publishing-workflow": {
+          "description": "End-to-end workflow and guardrails for fd-pages site publishing, controlled sharing, deploy tokens, custom domains, and backup/restore."
+        },
+        "fd-pages-publishing-admin": {
+          "description": "Post-install self-check, ability-mount diagnostics, and connection/alert/backup operational troubleshooting for the site publishing pack."
+        }
+      },
+      "guide": {
+        "steps": [
+          {
+            "title": "Confirm ability and credentials",
+            "body": "After install, confirm the global site-publishing ability is published and resolvable; set FD_PAGES_URL and PAGES_API_TOKEN via environment or secret storage."
+          },
+          {
+            "title": "Publish and create delivery entry",
+            "body": "Run preflight before publish or version upload; create a controlled share link or a site-level deploy token for Git/CI deployment as needed."
+          },
+          {
+            "title": "Bind domain and verify",
+            "body": "For a custom domain, follow domain add/verify/check and confirm active status with a real request; keep analytics, audit and site-level backup export/verify as evidence. Cloud-provider infrastructure is out of scope."
+          }
+        ]
+      },
+      "notes": "site-publishing covers only the fd-pages application control plane: publishing, versions, sharing, deploy tokens, domain management, and site-level backup/restore. Cloud-provider infrastructure such as object storage, CDN, multi-replica HA, WAF/DDoS and public certificate issuance is not delivered as an ability or pack. Public exposure, downloads, indexing, deletion, revocation and suspension require explicit user intent; local repository state never substitutes for live verification."
+    }
+  },
+  "dashboards": [
+    {
+      "id": "pack-overview",
+      "entry": "web/index.html",
+      "assetsDir": "web/",
+      "title": "fd-pages 站点发布 · 管理看板",
+      "height": 948,
+      "files": {
+        "web/index.html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>fd-pages 站点发布 · 管理看板</title>\n<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->\n<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>\n</head>\n<body>\n<main>\n<h1>fd-pages 站点发布 · 管理看板</h1>\n<p class=\"sub\">站点发布与分享交付包：通过全局、可版本化的 site-publishing Ability 编排 fd-pages 的发布、版本管理、受控分享、部署令牌与 Git 自动化部署、自定义域名和站点级备份恢复。Pack 只携带工作流、排障护栏与管理看板，不复制 fd-pages 内核，也不把对象存储、CDN、多副本、WAF 等云厂商基础设施包装成能力。</p>\n<h2>概览</h2>\n<div class=\"kpi\"><div class=\"k-label\">技能</div><div class=\"k-value\">2</div><div class=\"k-hint\">skills</div></div>\n<div class=\"kpi\"><div class=\"k-label\">岗位</div><div class=\"k-value\">0</div><div class=\"k-hint\">agents</div></div>\n<div class=\"kpi\"><div class=\"k-label\">MCP 服务</div><div class=\"k-value\">0</div><div class=\"k-hint\">mcpServers</div></div>\n<div class=\"kpi\"><div class=\"k-label\">声明工具</div><div class=\"k-value\">0</div><div class=\"k-hint\">allowTools</div></div>\n<div class=\"kpi\"><div class=\"k-label\">能力项</div><div class=\"k-value\">2</div><div class=\"k-hint\">capabilities</div></div>\n<div class=\"kpi\"><div class=\"k-label\">全局 Ability</div><div class=\"k-value\">1</div><div class=\"k-hint\">abilityRefs</div></div>\n<h2>在册清单</h2>\n<h3>全局 Ability</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>site-publishing</td><td>site-publishing</td><td>^1.0.0</td></tr></tbody></table>\n<h3>技能</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>fd-pages-publishing-workflow</td><td></td><td>fd-pages 站点发布、受控分享、部署令牌、自定义域名与备份恢复的端到端工作流与护栏。</td></tr><tr><td>fd-pages-publishing-admin</td><td></td><td>站点发布 Pack 安装自检、Ability 挂载排查、连接与告警/备份运维口径定位。</td></tr></tbody></table>\n<h3>能力与入口</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>fd-pages-publishing-workflow</td><td>fd-pages-publishing-workflow</td><td>静态站点发布、分享与自动化部署编排</td></tr><tr><td>fd-pages-publishing-admin</td><td>fd-pages-publishing-admin</td><td>站点发布 Pack 自检与故障定位</td></tr></tbody></table>\n<h2>使用指引</h2>\n<h3>步骤</h3><p class=\"prose\">1. 确认 Ability 与凭据<br>2. 发布并生成交付入口<br>3. 绑定域名与验收</p>\n<h2>说明</h2>\n<h3>说明</h3><p class=\"prose\">site-publishing 只封装 fd-pages 应用层控制面：发布、版本、分享、部署令牌、域名管理与站点级备份恢复；对象存储、CDN、多副本 HA、WAF/DDoS 与公网证书签发等云厂商基础设施不作为 Ability 或 Pack 交付项。对外公开、下载、索引、删除、撤销与暂停等动作需用户明确意图；不能用本地仓库状态代替线上实测。</p>\n<p class=\"sub\">来源：packs/fd-pages-publishing/manifest.json</p>\n</main>\n</body>\n</html>\n",
+        "web/spec.json": "{\n  \"schema\": \"workbench-spec/1\",\n  \"id\": \"pack-overview\",\n  \"surface\": \"dashboard\",\n  \"domain\": \"pack\",\n  \"title\": \"fd-pages 站点发布 · 管理看板\",\n  \"subtitle\": \"站点发布与分享交付包：通过全局、可版本化的 site-publishing Ability 编排 fd-pages 的发布、版本管理、受控分享、部署令牌与 Git 自动化部署、自定义域名和站点级备份恢复。Pack 只携带工作流、排障护栏与管理看板，不复制 fd-pages 内核，也不把对象存储、CDN、多副本、WAF 等云厂商基础设施包装成能力。\",\n  \"sources\": {},\n  \"groups\": [\n    {\n      \"id\": \"overview\",\n      \"title\": \"概览\",\n      \"widgets\": [\n        {\n          \"id\": \"kpi-skills\",\n          \"type\": \"metric\",\n          \"title\": \"技能\",\n          \"static\": true,\n          \"value\": 2,\n          \"hint\": \"skills\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-agents\",\n          \"type\": \"metric\",\n          \"title\": \"岗位\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"agents\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-mcp\",\n          \"type\": \"metric\",\n          \"title\": \"MCP 服务\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"mcpServers\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-tools\",\n          \"type\": \"metric\",\n          \"title\": \"声明工具\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"allowTools\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-capabilities\",\n          \"type\": \"metric\",\n          \"title\": \"能力项\",\n          \"static\": true,\n          \"value\": 2,\n          \"hint\": \"capabilities\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-abilities\",\n          \"type\": \"metric\",\n          \"title\": \"全局 Ability\",\n          \"static\": true,\n          \"value\": 1,\n          \"hint\": \"abilityRefs\",\n          \"span\": {\n            \"col\": 1\n          }\n        }\n      ]\n    },\n    {\n      \"id\": \"roster\",\n      \"title\": \"在册清单\",\n      \"widgets\": [\n        {\n          \"id\": \"table-abilities\",\n          \"type\": \"table\",\n          \"title\": \"全局 Ability\",\n          \"static\": true,\n          \"rowKey\": \"name\",\n          \"span\": {\n            \"col\": 3\n          },\n          \"columns\": [\n            {\n              \"key\": \"name\",\n              \"header\": \"名称\"\n            },\n            {\n              \"key\": \"kind\",\n              \"header\": \"类型\"\n            },\n            {\n              \"key\": \"detail\",\n              \"header\": \"说明\"\n            }\n          ],\n          \"rows\": [\n            {\n              \"name\": \"site-publishing\",\n              \"kind\": \"site-publishing\",\n              \"detail\": \"^1.0.0\"\n            }\n          ]\n        },\n        {\n          \"id\": \"table-skills\",\n          \"type\": \"table\",\n          \"title\": \"技能\",\n          \"static\": true,\n          \"rowKey\": \"name\",\n          \"span\": {\n            \"col\": 3\n          },\n          \"columns\": [\n            {\n              \"key\": \"name\",\n              \"header\": \"名称\"\n            },\n            {\n              \"key\": \"kind\",\n              \"header\": \"类型\"\n            },\n            {\n              \"key\": \"detail\",\n              \"header\": \"说明\"\n            }\n          ],\n          \"rows\": [\n            {\n              \"name\": \"fd-pages-publishing-workflow\",\n              \"kind\": \"\",\n              \"detail\": \"fd-pages 站点发布、受控分享、部署令牌、自定义域名与备份恢复的端到端工作流与护栏。\"\n            },\n            {\n              \"name\": \"fd-pages-publishing-admin\",\n              \"kind\": \"\",\n              \"detail\": \"站点发布 Pack 安装自检、Ability 挂载排查、连接与告警/备份运维口径定位。\"\n            }\n          ]\n        },\n        {\n          \"id\": \"table-entries\",\n          \"type\": \"table\",\n          \"title\": \"能力与入口\",\n          \"static\": true,\n          \"rowKey\": \"name\",\n          \"span\": {\n            \"col\": 3\n          },\n          \"columns\": [\n            {\n              \"key\": \"name\",\n              \"header\": \"名称\"\n            },\n            {\n              \"key\": \"kind\",\n              \"header\": \"类型\"\n            },\n            {\n              \"key\": \"detail\",\n              \"header\": \"说明\"\n            }\n          ],\n          \"rows\": [\n            {\n              \"name\": \"fd-pages-publishing-workflow\",\n              \"kind\": \"fd-pages-publishing-workflow\",\n              \"detail\": \"静态站点发布、分享与自动化部署编排\"\n            },\n            {\n              \"name\": \"fd-pages-publishing-admin\",\n              \"kind\": \"fd-pages-publishing-admin\",\n              \"detail\": \"站点发布 Pack 自检与故障定位\"\n            }\n          ]\n        }\n      ]\n    },\n    {\n      \"id\": \"guide\",\n      \"title\": \"使用指引\",\n      \"widgets\": [\n        {\n          \"id\": \"guide-steps\",\n          \"type\": \"text\",\n          \"title\": \"步骤\",\n          \"static\": true,\n          \"span\": {\n            \"col\": 3\n          },\n          \"text\": \"1. 确认 Ability 与凭据\\n2. 发布并生成交付入口\\n3. 绑定域名与验收\"\n        }\n      ]\n    },\n    {\n      \"id\": \"notes\",\n      \"title\": \"说明\",\n      \"widgets\": [\n        {\n          \"id\": \"notes\",\n          \"type\": \"text\",\n          \"title\": \"说明\",\n          \"static\": true,\n          \"span\": {\n            \"col\": 3\n          },\n          \"text\": \"site-publishing 只封装 fd-pages 应用层控制面：发布、版本、分享、部署令牌、域名管理与站点级备份恢复；对象存储、CDN、多副本 HA、WAF/DDoS 与公网证书签发等云厂商基础设施不作为 Ability 或 Pack 交付项。对外公开、下载、索引、删除、撤销与暂停等动作需用户明确意图；不能用本地仓库状态代替线上实测。\"\n        }\n      ]\n    }\n  ]\n}\n"
+      }
+    }
+  ]
+}

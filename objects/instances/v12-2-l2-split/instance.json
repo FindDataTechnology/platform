@@ -1,0 +1,72 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "v12-2-l2-split",
+  "title": "v12.2：L2 容器视图拆分变更摘要",
+  "version": "1.0.0",
+  "status": "approved",
+  "owner": "planning-packs",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "mode": { "id": "fast-sprint", "stage": "land" },
+  "blocks": {
+    "summary": "把原来连线纠缠的 L2 容器视图按 ADR-CA-006 拆为 L2-A 装配主链路与 L2-B 执行归因两张无回边主链路图，并更新架构规格、派生 LikeC4 图与在线评审页。",
+    "changes": [
+      {
+        "area": "pilots/ability-v1/architecture-specs/facet-capability-assembly.architecture.yaml",
+        "description": "新增 ADR-CA-006；diagram views 拆为 containers-assembly / containers-runtime，并保留 system-context / resolve-flow"
+      },
+      {
+        "area": "pilots/ability-v1/architecture-specs/architecture/facet-capability-assembly.c4",
+        "description": "L2 拆为两张按阶段视图，控制边数避免交叉"
+      },
+      {
+        "area": "pilots/ability-v1/architecture-specs/architecture/export/",
+        "description": "删除旧 containers.png，导出 containers-assembly.png 与 containers-runtime.png"
+      },
+      {
+        "area": "pilots/ability-v1/ability-v1-review.html",
+        "description": "替换旧 L2 合图，增加 L2-A → L2-B → resolve-flow 阅读顺序说明"
+      },
+      {
+        "area": "pilots/ability-v1/check-pilot.py",
+        "description": "自检项更新到 56 项并全部通过"
+      }
+    ],
+    "verification": [
+      {
+        "command": "python3 pilots/ability-v1/check-pilot.py",
+        "result": "56 passed / 0 failed",
+        "status": "passed"
+      },
+      {
+        "command": "likec4 validate architecture/facet-capability-assembly.c4",
+        "result": "valid，contains 4 views",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本地 PNG 与在线评审页中的图片需要在图重渲染后同步更新",
+      "旧 containers.png 上传 token 仍存在，但新页面不再引用"
+    ],
+    "followUps": [
+      "将 object-template 机制与 Tide mode 文档计划接入 FACET CLI（后续工作）"
+    ]
+  },
+  "refs": [
+    { "id": "spec", "path": "../../../pilots/ability-v1/architecture-specs/facet-capability-assembly.architecture.yaml" },
+    { "id": "c4", "path": "../../../pilots/ability-v1/architecture-specs/architecture/facet-capability-assembly.c4" },
+    { "id": "review", "path": "../../../pilots/ability-v1/ability-v1-review.html" },
+    { "id": "check", "path": "../../../pilots/ability-v1/check-pilot.py" },
+    { "id": "l2a", "path": "../../../pilots/ability-v1/architecture-specs/architecture/export/containers-assembly.png" },
+    { "id": "l2b", "path": "../../../pilots/ability-v1/architecture-specs/architecture/export/containers-runtime.png" }
+  ],
+  "changelog": [
+    { "version": "1.0.0", "change": "按 doc-change-summary@1.0.0 初始化；记录 v12.2 的 L2 视图拆分交付" }
+  ]
+}

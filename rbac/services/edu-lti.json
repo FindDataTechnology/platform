@@ -1,0 +1,110 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "edu-lti",
+  "title": "启材教育 LTI API",
+  "description": "教育装配 LTI 登录、launch 与深链 API。",
+  "domain": "education",
+  "kind": "external",
+  "owner": "education",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "edu-lti"
+  },
+  "upstream": {
+    "baseUrlEnv": "EDU_LTI_URL",
+    "repo": "fd-industry-data"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-industry-data",
+    "files": [
+      "edu_assembly/lti/app.py"
+    ],
+    "framework": "fastapi",
+    "exclude": [
+      "/health",
+      "/healthz"
+    ]
+  },
+  "actions": [
+    {
+      "name": "get-lti-login",
+      "title": "GET /lti/login",
+      "kind": "read",
+      "method": "GET",
+      "path": "/lti/login"
+    },
+    {
+      "name": "post-lti-launch",
+      "title": "POST /lti/launch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/lti/launch"
+    },
+    {
+      "name": "post-lti-deep-link",
+      "title": "POST /lti/deep-link",
+      "kind": "create",
+      "method": "POST",
+      "path": "/lti/deep-link"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-lti-login"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "get-lti-login",
+        "post-lti-launch",
+        "post-lti-deep-link"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "instructor",
+      "title": "教师",
+      "actions": [
+        "get-lti-login",
+        "post-lti-launch",
+        "post-lti-deep-link"
+      ]
+    },
+    {
+      "id": "learner",
+      "title": "学习者",
+      "actions": [
+        "get-lti-login",
+        "post-lti-launch"
+      ]
+    },
+    {
+      "id": "content_author",
+      "title": "内容作者",
+      "actions": [
+        "get-lti-login",
+        "post-lti-deep-link"
+      ]
+    }
+  ]
+}

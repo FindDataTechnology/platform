@@ -1,0 +1,87 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "tide-fast-sprint-mode",
+  "title": "Tide Fast Sprint 开发模式（module-spec）",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "module-spec",
+  "template": {
+    "id": "doc-module-spec",
+    "version": "1.0.0",
+    "digest": "sha256:7a5b401afc3f32ef4f9c4a7bf8951847c45f881604c69457eda0c02565748cc8"
+  },
+  "mode": { "id": "architecture-review", "stage": "review" },
+  "blocks": {
+    "summary": "fast-sprint 是 Tide 的开发模式插件：用 modes/fast-sprint/mode.json 声明 story 来源、18 槽并发规划、执行默认值和注入材料，sprint 计划时把模式与材料快照进 modeSnapshot，不复制内核。",
+    "extensionPoints": [
+      {
+        "id": "planning",
+        "description": "从实时蓝图故事与活跃 change 缺口组织 sprint",
+        "contract": "sources=[blueprints,changes]；selection=round-robin；groupBy=blueprint；capacity=18；limit=200"
+      },
+      {
+        "id": "execution",
+        "description": "统一内核按模式执行工作包并自动集成落地",
+        "contract": "harness=doubao-acp；autoIntegrate=true；autoLand=true；landRemote=gitee；timeoutMs=1800000"
+      },
+      {
+        "id": "prompt-materials",
+        "description": "把模式角色提示、约束与辅助材料注入工作包提示词",
+        "contract": "prompt.role / constraints / resultMarker + materials[id,title,file] 经校验后快照"
+      }
+    ],
+    "config": [
+      { "key": "schema", "type": "string", "description": "固定为 tide-development-mode/1", "required": true },
+      { "key": "planning.capacity", "type": "integer", "description": "并发布槽数 18；保持 TIDE_SLOT_TARGET/TIDE_LANE_TARGET/TIDE_SESSION_MAX_LIVE=18，不因临时负载降并发", "required": true },
+      { "key": "execution.autoIntegrate", "type": "boolean", "description": "工作包完成后自动集成并落地主分支", "required": true },
+      { "key": "execution.harness", "type": "string", "description": "执行会话 harness，当前为 doubao-acp", "required": true },
+      { "key": "materials[]", "type": "array", "description": "材料 id/title/file；文件校验路径与大小后写入 modeSnapshot 并注入提示词", "required": true }
+    ],
+    "lifecycle": [
+      { "phase": "discover", "behavior": "facet mode list/show 从 modes/<id>/mode.json 读取并校验" },
+      { "phase": "plan", "behavior": "sprint plan 解析模式，将 planning/execution/prompt/materials 与摘要写入 modeSnapshot" },
+      { "phase": "execute", "behavior": "每个工作包按 modeSnapshot 的 execution 默认值运行，提示词注入模式材料快照" },
+      { "phase": "land", "behavior": "autoIntegrate/autoLand 按配置自动集成并落地；看板与只读 API 透出模式与材料" }
+    ],
+    "isolation": {
+      "owns": [
+        "modes/fast-sprint/mode.json",
+        "modes/fast-sprint/materials/delivery-contract.md",
+        "modes/fast-sprint/materials/story-sprint-guide.md",
+        "模式级 planning/execution/prompt 默认值"
+      ],
+      "doesNotOwn": [
+        "sprint 队列、18 槽、worktree、ACP 会话、额度续跑、自动集成内核（属于 Tide 内核）",
+        "story 真源（属于 product-blueprints / changes）",
+        "看板与只读 API 的存储实现"
+      ],
+      "failureMode": "仓库无 modes/ 时回退旧行为；--mode none 显式关闭模式；材料缺失或超限时 mode validate 失败，不进入 sprint"
+    },
+    "compatibility": {
+      "parentArchitecture": "Tide fast-sprint 统一内核（队列/泵/合并/看板共用一套内核；本实例只记录模式层契约）",
+      "contractVersion": "tide-development-mode/1",
+      "rollback": "sprint 计划冻结 modeSnapshot；回滚只需改回 mode.json 或使用 --mode none，不修改内核"
+    },
+    "verification": [
+      {
+        "check": "node facet/cli/facet.js mode validate --repo .",
+        "result": "ok=true，checked=1，schema=tide-development-mode-snapshot/1，digest=5eaeb653a9330e92632297bc1b2e783d2adac42ce089cae67ceaf06b8cbad403",
+        "status": "passed"
+      }
+    ],
+    "materials": [
+      { "id": "delivery-contract", "purpose": "敏捷交付契约" },
+      { "id": "story-sprint-guide", "purpose": "Story → Sprint 执行指南" }
+    ]
+  },
+  "refs": [
+    { "id": "mode-doc-plan", "path": "../../modes/fast-sprint.json" },
+    { "id": "ability-v1-readme", "path": "../../../pilots/ability-v1/README.md" }
+  ],
+  "changelog": [
+    { "version": "1.0.0", "change": "按 doc-module-spec@1.0.0 初始化；事实来自 modes/fast-sprint/mode.json 与真实 mode validate 输出" }
+  ]
+}

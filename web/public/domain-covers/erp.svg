@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="ERP（店面/订单/账本） 封面">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080e1e"/><stop offset="0.55" stop-color="#0b1630"/><stop offset="1" stop-color="#0a1328"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.86" cy="0.18" r="0.62">
+      <stop offset="0" stop-color="#77e6a8" stop-opacity="0.32"/><stop offset="0.45" stop-color="#37c7b5" stop-opacity="0.11"/><stop offset="1" stop-color="#37c7b5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.08" cy="0.96" r="0.46">
+      <stop offset="0" stop-color="#37c7b5" stop-opacity="0.18"/><stop offset="1" stop-color="#37c7b5" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0 H0 V48" fill="none" stroke="rgba(255,255,255,0.055)" stroke-width="1"/>
+    </pattern>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="26"/></filter>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#grid)"/>
+  <rect width="1200" height="675" fill="url(#glow)"/>
+  <rect width="1200" height="675" fill="url(#glow2)"/>
+  <circle cx="960" cy="310" r="240" fill="#77e6a8" opacity="0.07" filter="url(#soft)"/>
+  <g font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',-apple-system,sans-serif">
+    <rect x="72" y="92" width="202" height="36" rx="18" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.14)"/>
+    <text x="92" y="116" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15.5" letter-spacing="1.6" fill="#77e6a8">ERP &amp; OPERATIONS</text>
+    <text x="72" y="252" font-size="82" font-weight="750" letter-spacing="-1.5" fill="#f2f5ff">ERP</text>
+    <text x="74" y="296" font-size="23" fill="#77e6a8" opacity="0.92">店面/订单/账本</text>
+    <rect x="74" y="328" width="56" height="4" rx="2" fill="#77e6a8"/>
+    <text x="74" y="380" font-size="23" fill="#b8c5e8">订单·收款·库存三方可对账</text>
+    <text x="74" y="596" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15" letter-spacing="1" fill="rgba(184,197,232,0.62)">1 ABILITY · 1 CAPABILITY DOMAIN</text>
+    <text x="74" y="630" font-size="14" letter-spacing="2.5" fill="rgba(184,197,232,0.42)">FINDATA · 千面 FACET</text>
+  </g>
+  <g>
+        <rect x="780" y="138" width="330" height="248" rx="20" fill="rgba(18,28,58,0.78)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <line x1="804" y1="186" x2="1086" y2="186" stroke="rgba(255,255,255,0.28)" stroke-width="2" stroke-linecap="round"/>
+        <line x1="804" y1="224" x2="1086" y2="224" stroke="rgba(255,255,255,0.13)" stroke-width="1.5" stroke-linecap="round"/><line x1="804" y1="256" x2="1086" y2="256" stroke="rgba(255,255,255,0.13)" stroke-width="1.5" stroke-linecap="round"/><line x1="804" y1="288" x2="1086" y2="288" stroke="rgba(255,255,255,0.13)" stroke-width="1.5" stroke-linecap="round"/><line x1="804" y1="320" x2="1086" y2="320" stroke="rgba(255,255,255,0.13)" stroke-width="1.5" stroke-linecap="round"/><line x1="804" y1="352" x2="1086" y2="352" stroke="rgba(255,255,255,0.13)" stroke-width="1.5" stroke-linecap="round"/>
+        <rect x="806" y="204" width="70" height="9" rx="4.5" fill="rgba(255,255,255,0.44)"/><rect x="806" y="236" width="48" height="9" rx="4.5" fill="rgba(255,255,255,0.26)"/><rect x="806" y="268" width="84" height="9" rx="4.5" fill="rgba(255,255,255,0.26)"/><rect x="806" y="300" width="56" height="9" rx="4.5" fill="rgba(255,255,255,0.26)"/><rect x="806" y="332" width="64" height="9" rx="4.5" fill="rgba(255,255,255,0.26)"/>
+        <rect x="958" y="164" width="30" height="10" rx="5" fill="rgba(255,255,255,0.24)"/><rect x="984" y="164" width="24" height="10" rx="5" fill="rgba(255,255,255,0.24)"/><rect x="1010" y="164" width="34" height="10" rx="5" fill="rgba(255,255,255,0.24)"/><rect x="1036" y="164" width="26" height="10" rx="5" fill="rgba(255,255,255,0.24)"/><rect x="1062" y="164" width="28" height="10" rx="5" fill="#77e6a8"/>
+        <rect x="930" y="354" width="180" height="10" rx="5" fill="#77e6a8" opacity="0.55"/>
+        <rect x="842" y="398" width="118" height="72" rx="14" fill="rgba(20,30,62,0.9)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <rect x="972" y="398" width="118" height="72" rx="14" fill="rgba(20,30,62,0.9)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <circle cx="901" cy="434" r="22" fill="none" stroke="#77e6a8" stroke-width="5"/>
+        <circle cx="1031" cy="434" r="22" fill="none" stroke="#37c7b5" stroke-width="5"/>
+        <path d="M923 434 h64" stroke="rgba(255,255,255,0.4)" stroke-width="2.5" stroke-dasharray="4 6"/></g>
+  <rect x="0.75" y="0.75" width="1198.5" height="673.5" rx="0" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+</svg>

@@ -1,0 +1,77 @@
+{
+  "schema": "tide-development-mode-documents/1",
+  "modeId": "hybrid",
+  "description": "按阶段组合多种开发方法：Discovery 探索问题、DDD 建模领域、BDD 写行为规格、TDD 实现、持续验证与 DevOps 集成交付；适合跨阶段且需要方法协同的复杂工作包。",
+  "documents": [
+    {
+      "id": "discovery-brief",
+      "title": "探索简报",
+      "stage": "discover",
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-discovery-brief",
+      "format": "object",
+      "template": {
+        "id": "doc-discovery-brief",
+        "version": "1.0.0",
+        "digest": "sha256:b5696d502a20dbb2ce046490de7206ffe8a7807a13a0ecb37bab1b8db2fc85e2"
+      }
+    },
+    {
+      "id": "domain-model",
+      "title": "领域模型",
+      "stage": "model",
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-domain-model",
+      "format": "object",
+      "template": {
+        "id": "doc-ddd-domain-model",
+        "version": "1.0.0",
+        "digest": "sha256:9c793054f582fb97ed848eba42eb0e5dcd1e2236fd5f4d46bd61901c7809b109"
+      }
+    },
+    {
+      "id": "behavior-spec",
+      "title": "行为规格",
+      "stage": "specify",
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-feature-spec",
+      "format": "object",
+      "template": {
+        "id": "doc-bdd-scenarios",
+        "version": "1.0.0",
+        "digest": "sha256:fe11e1a37db1738946655e4bb529c62d55440ccee1bee48cfab2758c95a1bec6"
+      }
+    },
+    {
+      "id": "test-plan",
+      "title": "测试计划",
+      "stage": "implement",
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-test-plan",
+      "format": "object",
+      "template": {
+        "id": "doc-tdd-test-plan",
+        "version": "1.0.0",
+        "digest": "sha256:2e991db5465d887a3575f55b7436588862cbe6dec8b140f93c2333da5b0b0bb4"
+      }
+    },
+    {
+      "id": "change-summary",
+      "title": "变更摘要",
+      "stage": "land",
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
+      "format": "object",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      }
+    }
+  ]
+}

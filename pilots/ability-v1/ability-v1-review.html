@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ability-v1 试点说明 · 能力优先表达与 FACET 架构规格</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&display=swap">
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --ink:#152033; --muted:#5b677a; --line:#dde4ef;
+    --blue:#2457d6; --blue-soft:#eaf0ff; --green:#0d7a55; --green-soft:#e8f7f0;
+    --amber:#9a5b00; --amber-soft:#fff5df; --red:#b42318; --red-soft:#fef0ee;
+    --shadow:0 8px 30px rgba(24,43,77,.08);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;line-height:1.72;font-size:15px}
+  a{color:var(--blue)}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 64px}
+  header.hero{background:linear-gradient(135deg,#122b6b 0%,#2457d6 58%,#4b7df0 100%);color:#fff;border-radius:20px;padding:34px 30px;box-shadow:var(--shadow)}
+  .eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.78;font-weight:700}
+  h1{margin:10px 0 8px;font-size:clamp(24px,4vw,36px);line-height:1.28;font-weight:900}
+  .sub{max-width:860px;margin:0;opacity:.92;font-size:15px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+  .chip{display:inline-flex;align-items:center;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600}
+  .chip.ok{background:#dff7ea;color:#075e42;border-color:transparent}
+  nav.toc{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}
+  nav.toc a{background:rgba(255,255,255,.14);color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:5px 12px;font-size:13px}
+  nav.toc a:hover{background:rgba(255,255,255,.24)}
+  main{display:grid;gap:18px;margin-top:18px}
+  section.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px 24px 22px;box-shadow:var(--shadow)}
+  h2{margin:0 0 12px;font-size:20px;line-height:1.35;font-weight:800;display:flex;align-items:center;gap:10px}
+  h2 .no{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;border-radius:9px;background:var(--blue-soft);color:var(--blue);font-size:13px;font-weight:800}
+  h3{margin:20px 0 8px;font-size:16px;font-weight:700}
+  p{margin:8px 0}
+  .muted{color:var(--muted)}
+  .summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
+  .stat{border:1px solid var(--line);border-radius:14px;padding:16px;background:#fbfcff}
+  .stat .label{font-size:12px;color:var(--muted);font-weight:700;letter-spacing:.04em}
+  .stat .big{font-size:24px;font-weight:900;margin:5px 0 2px;line-height:1.2}
+  .stat .desc{font-size:13px;color:var(--muted)}
+  .table-wrap{overflow-x:auto;margin:10px 0 4px;border:1px solid var(--line);border-radius:12px}
+  table{border-collapse:collapse;width:100%;min-width:620px;font-size:13.5px;background:#fff}
+  th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+  th{background:#f2f5fb;color:#34425c;font-weight:700;font-size:12.5px;white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  code{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;background:#f0f3f9;color:#20304f;border-radius:6px;padding:1px 5px;font-size:12.5px;word-break:break-word}
+  .pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap}
+  .pill.green{background:var(--green-soft);color:var(--green)}
+  .pill.amber{background:var(--amber-soft);color:var(--amber)}
+  .pill.red{background:var(--red-soft);color:var(--red)}
+  .pill.blue{background:var(--blue-soft);color:var(--blue)}
+  .banner{border-radius:12px;padding:13px 15px;font-size:13.5px;margin:12px 0;border:1px solid}
+  .banner.warn{background:var(--amber-soft);border-color:#f0d49a;color:#6b4300}
+  .banner.ok{background:var(--green-soft);border-color:#bde6d2;color:#075e42}
+  .banner.info{background:var(--blue-soft);border-color:#c9d8ff;color:#193d9c}
+  .cols-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .box{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#fbfcff}
+  .box h3{margin:0 0 8px;font-size:15px}
+  ul{margin:8px 0 8px 20px;padding:0}
+  li{margin:4px 0}
+  ol{margin:8px 0 8px 22px;padding:0}
+  .diagram{border:1px solid var(--line);border-radius:14px;padding:12px;background:#fff;margin:12px 0}
+  .diagram img{display:block;width:100%;height:auto;border-radius:8px}
+  .diagram .cap{font-size:12.5px;color:var(--muted);margin:8px 2px 0}
+  .kv{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:13.5px}
+  .kv dt{color:var(--muted);font-weight:600}
+  .kv dd{margin:0}
+  footer{color:var(--muted);font-size:12.5px;text-align:center;margin-top:24px}
+  @media (max-width:820px){
+    .wrap{padding:14px 12px 44px}
+    header.hero{padding:24px 18px;border-radius:16px}
+    section.card{padding:18px 14px;border-radius:14px}
+    .summary-grid,.cols-2{grid-template-columns:1fr}
+    .kv{grid-template-columns:1fr}
+    .kv dt{margin-top:6px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="eyebrow">ability-v1 · planning-packs pilot · v12</div>
+    <h1>ability-v1 试点说明</h1>
+    <p class="sub">把「领域能力、具体实例、平台架构」拆开表达：给 Agent 的真源是 YAML / JSON（可 diff、可校验、不靠识图）；给人看的图与报告是派生产物。</p>
+    <div class="chips">
+      <span class="chip">2026-12-28</span>
+      <span class="chip">commit 3e8f0aa · tag v12</span>
+      <span class="chip ok">56 passed / 0 failed</span>
+      <span class="chip">LikeC4 Valid</span>
+    </div>
+    <nav class="toc">
+      <a href="#layers">为什么分层</a>
+      <a href="#commercial">商业分析能力</a>
+      <a href="#instance">南山早餐店实例</a>
+      <a href="#architecture">FACET 架构规格</a>
+      <a href="#checks">校验与边界</a>
+      <a href="#next">下一步</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card" id="top">
+      <div class="summary-grid">
+        <div class="stat">
+          <div class="label">商业分析 · ABILITY</div>
+          <div class="big">7 原子 · 3 岗位</div>
+          <div class="desc">FACET 真实 catalog + profile resolve；含依赖闭包与权限门</div>
+        </div>
+        <div class="stat">
+          <div class="label">具体实例 · INSTANCE</div>
+          <div class="big">南山早餐店</div>
+          <div class="desc">能力快照已固化；业务数字全部标为演示假设，不可用于真实决策</div>
+        </div>
+        <div class="stat">
+          <div class="label">平台架构 · ARCHITECTURE</div>
+          <div class="big">8 不变量 · 6 ADR</div>
+          <div class="desc">15 个组件/路径 + 契约 + 边界 + 拆分为两张的 L2 派生图</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="layers">
+      <h2><span class="no">1</span>为什么这样分层</h2>
+      <p>之前把什么都塞进 <code>product-blueprint/v1</code>。试点按用途拆成五层，各层只回答自己的问题：</p>
+      <div class="table-wrap">
+        <table>
+          <tr><th>层</th><th>文件形态</th><th>回答什么</th><th>真源 / 校验</th></tr>
+          <tr><td>产品意图（可选）</td><td><code>product-blueprint/v1</code></td><td>为什么做、给谁、验收故事</td><td>保留但只做意图，不再承载能力与架构细节</td></tr>
+          <tr><td><strong>Ability Manifest</strong></td><td><code>packs/commercial-analysis/manifest.json</code></td><td>有哪些能力原子、触发、依赖、权限、成本、验证器</td><td>FACET <code>lib/pack-manifest.js</code> + <code>capability catalog</code></td></tr>
+          <tr><td><strong>Capability Profile</strong></td><td><code>capability-profiles/commercial-analysis.yaml</code></td><td>岗位在什么目标下要哪些必选/可选能力、预算、权限申请</td><td>FACET <code>capability profile resolve</code></td></tr>
+          <tr><td><strong>Instance Bundle</strong></td><td><code>instances/nanshan-breakfast-store/</code></td><td>一个具体问题的目标、假设、快照、产出、证据、缺口、裁决</td><td><code>instance-bundle/1</code> + <code>check-pilot.py</code></td></tr>
+          <tr><td><strong>Architecture Spec</strong></td><td><code>architecture-specs/facet-capability-assembly.architecture.yaml</code></td><td>平台机制的不变量、组件、契约、状态、边界、ADR</td><td><code>architecture-spec/1</code> + LikeC4 validate</td></tr>
+        </table>
+      </div>
+      <div class="banner info">核心原则：Agent 读 YAML/JSON 真源；图、PNG、HTML 是派生视图。改内容先改真源，再重渲染；所有「已验证 / 未验证 / 缺口」都显式写清。</div>
+    </section>
+
+    <section class="card" id="commercial">
+      <h2><span class="no">2</span>商业分析：能力原子与岗位档案</h2>
+      <p><strong>7 个能力原子</strong>（1 pack / declared=7 / derived=0 / skipped=0）：</p>
+      <div class="table-wrap">
+        <table>
+          <tr><th>能力原子</th><th>作用</th><th>成本</th><th>依赖 / 权限</th></tr>
+          <tr><td><code>info-source-dashboard</code></td><td>按问题列出信息源/指标/口径/缺口与看板指标</td><td>800</td><td>—</td></tr>
+          <tr><td><code>store-business-checkup</code></td><td>单店四段式体检 + 三计算器 + 行动清单</td><td>1200</td><td>依赖 info-source</td></tr>
+          <tr><td><code>business-plan-draft</code></td><td>商业计划书草稿（模板待建须标注）</td><td>900</td><td>依赖 info-source</td></tr>
+          <tr><td><code>macro-cycle-analysis</code></td><td>宏观六域/周期/拐点/传导链</td><td>700</td><td>—</td></tr>
+          <tr><td><code>industry-chain-analysis</code></td><td>行业格局四要素 + 产业链传导四问 + GFA 面板实证</td><td>800</td><td>—</td></tr>
+          <tr><td><code>corporate-fundamental-analysis</code></td><td>上市公司三表/杜邦/现金流质量/红旗/同业分位</td><td>900</td><td>依赖 info-source</td></tr>
+          <tr><td><code>company-valuation</code></td><td>DCF/可比/WACC/敏感性/目标价区间</td><td>700</td><td>依赖 corporate；权限 <code>market.valuation.read</code></td></tr>
+        </table>
+      </div>
+      <h3>真实 FACET CLI 装配结果</h3>
+      <div class="table-wrap">
+        <table>
+          <tr><th>岗位</th><th>结果</th><th>用量</th><th>快照 digest</th></tr>
+          <tr><td><code>store-advisor</code></td><td>选中 info-source + store-checkup + business-plan（3 项，全部 required）</td><td>2900 / 5000</td><td><code>0a8684d9…</code></td></tr>
+          <tr><td><code>equity-analyst</code> 未授权</td><td>4 项 required；<code>company-valuation</code> → excluded(permission, missing market.valuation.read)</td><td>3200 / 8000</td><td><code>3f6f99cb…</code></td></tr>
+          <tr><td><code>equity-analyst</code> 已授权</td><td>4 项 required + <code>company-valuation</code> (why=optional)</td><td>3900 / 8000</td><td><code>33a2968e…</code></td></tr>
+          <tr><td><code>industry-macro-analyst</code></td><td>选中 industry-chain + info-source + macro-cycle（3 项）</td><td>2300 / 5000</td><td><code>4a2f1124…</code></td></tr>
+        </table>
+      </div>
+      <h3>真实验证到的行为</h3>
+      <ul>
+        <li>RBAC 策略 allow → <code>company-valuation</code> 入选，<code>permissionDecisions</code> 记 <code>verdict=allow / policyId=p-valuation-read</code>；deny → 进 <code>excluded(permission)</code>，记 <code>verdict=deny / policyId=p-valuation-deny</code>。</li>
+        <li>必选能力超预算（<code>--max-tokens 100</code>）→ <code>CAPABILITY_BUDGET_EXCEEDED</code>；profile 顶层加静态 <code>skills</code> 字段 → <code>INVALID_PROFILE</code>（含「静态隔离」）；篡改快照任意字段 → <code>verifyCapabilitySetSnapshot</code> 报 digest mismatch。</li>
+        <li>快照已被内核校验通过（<code>{"ok":true,"errors":[]}</code>），instance 中固化的 digest 与实时 CLI 解析一致。</li>
+      </ul>
+    </section>
+
+    <section class="card" id="instance">
+      <h2><span class="no">3</span>深圳南山早餐店：具体实例 Bundle</h2>
+      <div class="banner warn"><strong>演示假设，不是真实经营结论。</strong> A1–A9 全部标 <code>unverified</code>；本试点没有实际安装/运行三计算器技能与餐饮信号包，商业计划书专用模板也待建。本实例不能用于真实选址、签约或投资决策。</div>
+      <div class="cols-2">
+        <div class="box">
+          <h3>实例固化信息</h3>
+          <dl class="kv">
+            <dt>schema</dt><dd><code>instance-bundle/1</code></dd>
+            <dt>岗位</dt><dd><code>store-advisor</code></dd>
+            <dt>能力快照</dt><dd><code>capability-set/1</code> · digest <code>0a8684d9…</code> · 2900 tokens</dd>
+            <dt>产出</dt><dd>装配报告 / 信息源地图 / 单店体检草稿 / 商业计划书草稿 / 裁决</dd>
+            <dt>裁决</dt><dd><span class="pill amber">pilot_scaffold_ready</span> <span class="pill red">不可用于真实决策</span></dd>
+          </dl>
+        </div>
+        <div class="box">
+          <h3>演示演算的关键数字（按公开公式，假设级）</h3>
+          <ul>
+            <li>月固定成本 <strong>18,500</strong> 元；客单价 12 元；单位变动成本 5 元 → 单位边际贡献 7 元（58.33%）</li>
+            <li>月盈亏平衡流水 <strong>31,714.29</strong> 元；日均保本单量 <strong>88.1</strong> 单/日</li>
+            <li>演示假设 150 单/日、月流水 54,000 元 → 安全边际率 <strong>41.27%</strong>，经营利润 13,000 元（未计折旧/摊销/税费）</li>
+            <li>演示周转现金 90,000 元 → 可支撑亏损约 <strong>4.86 个月</strong>（粗算）</li>
+          </ul>
+        </div>
+      </div>
+      <h3>产出物怎么读</h3>
+      <ul>
+        <li><strong>00 能力装配报告</strong>：真实 CLI 结果、权限门与 digest，可直接复核。</li>
+        <li><strong>01 信息源地图</strong>：城市面板、年鉴、工商登记、餐饮信号包、三计算器、DAAS 单店实体；未取数处只写「未取 / 缺口」。</li>
+        <li><strong>02 单店体检草稿</strong>：四段式（问诊建档 → 单店算账 → 行业信号未安装如实标注 → 行动清单）；每个数字带公式与来源。</li>
+        <li><strong>03 商业计划书草稿</strong>：摘要/问题/市场/竞争/产品/商业模式/运营/财务情景/风险/里程碑/行动；标「模板待建」。</li>
+        <li><strong>04 证据与裁决</strong>：已验证 V1–V7、未验证清单、进入真实决策前的 gate。</li>
+      </ul>
+    </section>
+
+    <section class="card" id="architecture">
+      <h2><span class="no">4</span>FACET 能力集装配：architecture-spec/1</h2>
+      <p>平台架构不再套 <code>product-blueprint/v1</code>，改写为 <code>architecture-spec/1</code>：只表达平台机制，不混入领域能力或实例。</p>
+      <div class="table-wrap">
+        <table>
+          <tr><th>段落</th><th>内容规模</th><th>作用</th></tr>
+          <tr><td>scope</td><td>5 项 in / 5 项 out</td><td>明确平台机制管什么、不管什么（不做向量召回、不建第二套权限引擎、不做 Tide 私有机制）</td></tr>
+          <tr><td>invariants</td><td>8 条</td><td>逐条标 <code>pilot-reproduced</code>（6 条）或 <code>source-reviewed</code>（2 条）</td></tr>
+          <tr><td>components</td><td>7 组件 / 12 源码路径</td><td>内核、profile、catalog、RBAC、work runtime、attribution/revisions、CLI</td></tr>
+          <tr><td>contracts</td><td>6 schema / 11 错误码 / 9 个生命周期状态</td><td>机读契约与失败闭锁语义</td></tr>
+          <tr><td>boundaries</td><td>owns 4 / does_not_own 5</td><td>归属边界：领域内容归 pack，实例归 instance，策略归 RBAC</td></tr>
+          <tr><td>decisions</td><td>6 条 ADR</td><td>动态装配、统一 RBAC、v0 词面触发、修订只产草稿、四层表达各司其职、L2 拆为装配/运行两张图</td></tr>
+        </table>
+      </div>
+      <div class="banner info"><strong>对 L2 容器视图的修正（ADR-CA-006）：</strong>原图把声明、装配、运行、归因全部塞进一张图，导致连线交叉。现拆为两张按阶段划分、无回边主链路的图：<strong>先读 L2-A（怎么装配）→ 再读 L2-B（怎么执行与归因）→ 最后看 resolve-flow 时序（一次真实调用）</strong>。</div>
+      <h3>L2-A · 装配主链路：声明 → 目录 → 岗位 / 内核 → RBAC</h3>
+      <p class="muted">读法：用户提交 goal / profile → CLI 读 pack 声明构建目录 → Profile Resolver 按岗位调用 Kernel（同时 RBAC 裁决权限）→ Kernel 从 Catalog 读取原子 → 产出 capability-set/1 快照。只有 7 条边、无回边。</p>
+      <div class="diagram">
+        <a href="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/KnTcbqgk7oJJyExmUJgcFL2inEh" target="_blank" rel="noopener">
+          <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/KnTcbqgk7oJJyExmUJgcFL2inEh" alt="L2-A 装配主链路容器视图">
+        </a>
+        <div class="cap">L2-A 装配主链路（点击可查看原图）：User → CLI → Profile / RBAC → Kernel ← Catalog ← Manifest。</div>
+      </div>
+      <h3>L2-B · 执行与归因：Work Runtime → Store → Attribution → Manifest</h3>
+      <p class="muted">读法：用户/Agent 提交与结算任务 → Work Runtime 自动装配（调用 Kernel/RBAC）并写 Work Store → Attribution 从 Store 读快照与结算 → 产出 draft 修订草稿到 Manifest（必须人批后生效，不自动应用）。</p>
+      <div class="diagram">
+        <a href="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/TwvXbzrPUoV4Ggxlzhxcr1hsn6g" target="_blank" rel="noopener">
+          <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/TwvXbzrPUoV4Ggxlzhxcr1hsn6g" alt="L2-B 执行与归因容器视图">
+        </a>
+        <div class="cap">L2-B 执行与归因（点击可查看原图）：User / Agent → Work Runtime → Work Store → Attribution &amp; Revisions → Pack Manifest（draft，不自动应用）。</div>
+      </div>
+      <h3>resolve-flow · 一次真实 profile resolve 时序</h3>
+      <div class="diagram">
+        <a href="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/VcxAbA7SxoYiaIxm4NvckGiAnJg" target="_blank" rel="noopener">
+          <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/VcxAbA7SxoYiaIxm4NvckGiAnJg" alt="岗位能力集装配时序图">
+        </a>
+        <div class="cap">一次岗位能力集装配（profile resolve）时序：可看到权限未授予时可选能力进 excluded，而不是阻断必选装配。</div>
+      </div>
+      <div class="banner ok"><strong>区分验证等级：</strong>本次真跑过 catalog、profile resolve（3 岗位 + 权限有/无 + RBAC allow/deny）、快照 digest + 篡改负例、超预算与静态隔离负例、LikeC4 validate；<strong>没有</strong>跑 FACET work store 的 <code>declare → settle → attribute → revisions</code> 闭环和 RBAC 撤销时序，已在架构规格中明确标 <code>source-reviewed</code>。</div>
+    </section>
+
+    <section class="card" id="checks">
+      <h2><span class="no">5</span>校验与诚实边界</h2>
+      <div class="cols-2">
+        <div class="box">
+          <h3>已验证（可复跑）</h3>
+          <ul>
+            <li><code>python3 pilots/ability-v1/check-pilot.py</code>：<strong>56 passed / 0 failed</strong></li>
+            <li>FACET CLI catalog：1 pack / 7 declared / 0 derived / 0 skipped</li>
+            <li>3 个岗位 profile resolve 与 digest 固化</li>
+            <li>RBAC allow/deny + 必选超预算 + 静态隔离字段 + 篡改快照负例</li>
+            <li><code>likec4 validate</code>：Valid (1 files)，导出 4 张 PNG（system-context / containers-assembly / containers-runtime / resolve-flow）</li>
+            <li>既有工作区校验：20 pack · 19 领域 · canonical 17/17</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>未验证 / 仍是缺口</h3>
+          <ul>
+            <li>早餐店真实租金、客流、竞品、供应商 BOM、证照（A1–A9 全是演示假设）</li>
+            <li>三计算器技能与餐饮信号包未实际安装运行；02 为按公开公式的演示演算</li>
+            <li>商业计划书专用模板待建</li>
+            <li>FACET work store 的 declare → settle → attribute → revisions 闭环未跑</li>
+            <li>RBAC 策略撤销后下一次立即失效的时序未重跑</li>
+          </ul>
+        </div>
+      </div>
+      <p class="muted" style="margin-top:12px">本地真源：<code>planning-packs/pilots/ability-v1/README.md</code>、<code>instances/nanshan-breakfast-store/</code>、<code>architecture-specs/facet-capability-assembly.architecture.yaml</code>；提交 <code>3e8f0aa</code> · tag <code>v12</code>。</p>
+    </section>
+
+    <section class="card" id="next">
+      <h2><span class="no">6</span>检查后下一步</h2>
+      <ol>
+        <li><strong>分拣 58 份产品蓝图</strong>：领域能力类 → ability manifest + capability-profile；平台架构类 → architecture-spec；只表达目标/验收的保留 product-blueprint，并引用 ability。</li>
+        <li><strong>把 instance 迁入 FACET work store</strong>：真跑 <code>work declare --profile ... --role store-advisor</code> → settle → attribute，验证快照入账与能力归因。</li>
+        <li><strong>补商业计划书模板</strong>，并把真实三计算器 / 信号包挂进试点 pack（当前 manifest 中 skills 是试点适配说明，未复制实现代码）。</li>
+      </ol>
+    </section>
+  </main>
+
+  <footer>ability-v1 试点 · 2026-12-28 · 人机同读的规划真源在 planning-packs/pilots/ability-v1/</footer>
+</div>
+</body>
+</html>

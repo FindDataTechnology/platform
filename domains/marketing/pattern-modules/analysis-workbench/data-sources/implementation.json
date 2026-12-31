@@ -1,0 +1,31 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "marketing",
+  "pattern": "analysis-workbench",
+  "module": "data-sources",
+  "summary": "领域数据源/口径与快照契约已接入本仓实现与故事测试。",
+  "evidence": [
+    "path:lib/marketing-data-coverage.js",
+    "path:lib/marketing-signals.js",
+    "path:scripts/test-marketing-stories.mjs",
+    "path:product-blueprints/marketing.yaml"
+  ],
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "connector-ability",
+      "evidence": [
+        "path:lib/connector-ability.js",
+        "path:lib/connector-mediation.js"
+      ]
+    },
+    {
+      "capability": "credential-resolve",
+      "evidence": [
+        "path:lib/credential-resolve.js",
+        "path:lib/credential-crypto.js"
+      ]
+    }
+  ]
+}

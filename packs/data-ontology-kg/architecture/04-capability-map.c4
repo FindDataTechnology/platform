@@ -1,0 +1,136 @@
+// 04 · 能力 / 系统图（LikeC4 canonical 真源）
+// 领域：数据本体（ontology / legal KG）（data-ontology）｜ 项目：data-ontology-kg ｜ rev: 1 ｜ 更新：2026-12-28
+// 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+// 读图顺序：L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element capability
+  element tool
+  element data
+  element outcome
+}
+
+model {
+  user = actor '知识图谱团队' {
+    description '拿到带主键与显示列的实体声明就能建图，不用逐个系统问字段'
+  }
+  agent = actor 'AI Agent / Harness' {
+    description '按登记入口/MCP 调用领域能力；不越过 allowTools、凭据与 05 边界'
+  }
+
+  sys = system '数据本体（ontology / legal KG） · 领域系统' {
+    description '知识图谱团队与数据工程用一套机读本体声明说清「有哪些域、哪些实体、每个实体的主键与显示列」， 法律 KG 与数据本体在同一台域控制台上可查，声明可直接拿去建图，而不是在多个系统里对字段。'
+    metadata {
+      slot 'capability-map'
+      project 'data-ontology-kg'
+      rev '1'
+      updated '2026-12-28'
+      canonical_domain 'data-ontology'
+      domain_mapping '''
+- section: vision
+  mapping: "知识图谱团队与数据工程用一套机读本体声明说清「有哪些域、哪些实体、每个实体的主键与显示列」， 法律 KG 与数据本体在同一台域控制台上可查，声明可直接拿去建图，而不是在多个系统里对字段。"
+- section: problem
+  mapping: "数据到了实体与关系层就没有统一说法：同一个实体在不同系统里字段不同、主键不同，机器读不出 它是什么（web/public/domains.json:395）。这条线今天已登记在 web/public/domains.j…"
+- section: outcomes
+  mapping: "O1 领域、实体与关系以可机读的本体声明提供（web/public/domain…；O2 每个实体带 external_key、kind、tier、keys、dis…；O3 目标——法律知识图谱与数据本体共用一套域控制台：domain_list 同…"
+- section: roles
+  mapping: "知识图谱团队；数据工程；AI agent；数据本体维护者"
+- section: out_of_scope
+  mapping: "不做数据采集、抓取调度与落库：采集归爬虫平台（site-plaza…；不做通用数据取数面：取数与统一语义表归 data-intellig…；不替代专业判断：domains.json 明确「要求平台替代专业判…"
+- section: user_stories
+  mapping: "17 条用户故事（蓝图快照）"
+- section: dataSources
+  mapping: "sources/domains.json#data-ontology；sources/product-blueprints/data-ontology.yaml v12"
+'''
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口与触发' {
+      description '目录入口、MCP / 工作区与外部 harness 接入面'
+      e_main = entry '数据本体控制台' {
+        description 'web · https://zhiyantai.finddatatech.cloud/'
+      }
+      e_mcp = entry 'MCP / Harness 接入面' {
+        description '目录登记：zhiyantai'
+      }
+    }
+
+    l2 = layer 'L2 · CAPABILITIES｜领域能力装配' {
+      description 'packs / skills / abilities 按请求装配；能力目录与工具有效性以源为准'
+      cap_main = capability '数据本体（ontology / legal KG） 主能力' {
+        description '领域主能力'
+      }
+      cap_support = capability '领域任务编排' {
+        description '按任务与 05 规则装配，不扩张承诺'
+      }
+    }
+
+    l3 = layer 'L3 · TOOLS & RULES｜工具与口径' {
+      description 'MCP / 工具面与 05 口径、07 验收标尺'
+      t_mcp = tool 'MCP / 工具面（zhiyantai）' {
+        description 'MCP 1'
+      }
+      t_rules = tool '口径与验收（05 · 07）' {
+        description 'stage_status / outcome_status / 硬规则 / 验收 gates'
+      }
+    }
+
+    l4 = layer 'L4 · DATA & PROVENANCE｜数据与证据' {
+      description '目录条目与产品蓝图冻结快照；运行态以源服务回执为准'
+      d_catalog = data 'domains.json#data-ontology' {
+        description 'public · clickable · auth · status 2026-12-26'
+      }
+      d_blueprint = data 'data-ontology.yaml v12' {
+        description 'product-blueprint/v1 · updated 2026-12-27 · 17 stories'
+      }
+    }
+
+    l5 = layer 'L5 · OUTCOMES & BOUNDARY｜交付与边界' {
+      description '可核对结果与边界/异常出口'
+      o_deliver = outcome '领域、实体与关系以可机读的本体声明提供' {
+        description '带来源/出处/边界的领域结果'
+      }
+      o_boundary = outcome '域外 / 阻断 / 降级出口' {
+        description '控制台需登录；没有公开 demo'
+      }
+    }
+  }
+
+  user -> sys.l1.e_main '一句话请求 / quickstart'
+  user -> sys.l1.e_mcp '外部 harness 接入'
+  sys.l1.e_main -> sys.l2.cap_main '路由与装配'
+  sys.l1.e_mcp -> sys.l2.cap_support '按工具面装配'
+  sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+  sys.l2.cap_support -> sys.l3.t_mcp '按 allowTools 收窄'
+  sys.l2.cap_main -> sys.l4.d_catalog '读目录口径'
+  sys.l2.cap_support -> sys.l4.d_blueprint '对齐蓝图边界'
+  sys.l3.t_mcp -> sys.l3.t_rules '按口径/验收标尺'
+  sys.l3.t_rules -> sys.l4.d_catalog '证据与来源'
+  sys.l3.t_rules -> sys.l2.cap_main '结果回填'
+  sys.l4.d_catalog -> sys.l5.o_deliver '形成可核对结果'
+  sys.l4.d_blueprint -> sys.l5.o_boundary '边界判定'
+  sys.l5.o_boundary -> sys.l5.o_deliver '未越界则交付'
+  sys.l4.d_catalog -> sys.l2.cap_support '口径约束'
+}
+
+views {
+  view capability {
+    title '数据本体（ontology / legal KG） · 五层能力与边界'
+    description 'L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界；对应 metadata.domain_mapping'
+    include user, agent, sys.**
+  }
+
+  dynamic view delivery-trace {
+    title '一条领域请求 · 从入口到交付/边界'
+    variant sequence
+    user -> sys.l1.e_main '提出领域请求'
+    sys.l1.e_main -> sys.l2.cap_main '装配能力'
+    sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+    sys.l3.t_mcp -> sys.l4.d_catalog '核对领域口径'
+    sys.l3.t_mcp -> sys.l5.o_deliver '返回带来源结果'
+    sys.l4.d_blueprint -> sys.l5.o_boundary '越界 / 缺凭据则阻断'
+  }
+}

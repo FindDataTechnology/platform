@@ -1,0 +1,28 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "commitment-market",
+  "pattern": "transaction-fulfillment",
+  "module": "ledger-idempotency",
+  "summary": "幂等键去重、账本分录与对账差异清单已实现并测试。",
+  "evidence": [
+    "path:lib/transaction-lifecycle.js",
+    "path:lib/transaction-lifecycle.test.mjs",
+    "path:product-blueprints/commitment-market.yaml",
+    "path:scripts/test-commitment-market-stories.mjs",
+    "story:us-cm-lifecycle"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/transaction-lifecycle.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
+}

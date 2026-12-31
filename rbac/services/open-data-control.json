@@ -1,0 +1,164 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "open-data-control",
+  "title": "开放数据 Scoping / Edge 控制 API",
+  "description": "开放数据 MCP 的 scope 管理与边缘节点上报控制面 API。",
+  "domain": "crawl-platform",
+  "kind": "external",
+  "owner": "data-intelligence",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "open-data-control"
+  },
+  "upstream": {
+    "baseUrlEnv": "OPEN_DATA_CONTROL_URL",
+    "repo": "fd-open-data-mcp"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-open-data-mcp",
+    "files": [
+      "fd_open_data_mcp/scope_rest.py",
+      "fd_open_data_mcp/edge/rest.py"
+    ],
+    "framework": "fastapi",
+    "exclude": [
+      "/edge/health",
+      "/health",
+      "/healthz",
+      "/.well-known/*"
+    ]
+  },
+  "actions": [
+    {
+      "name": "post-scopes",
+      "title": "POST /scopes",
+      "kind": "create",
+      "method": "POST",
+      "path": "/scopes"
+    },
+    {
+      "name": "get-scopes",
+      "title": "GET /scopes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/scopes"
+    },
+    {
+      "name": "patch-scopes-name",
+      "title": "PATCH /scopes/{name}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/scopes/{name}"
+    },
+    {
+      "name": "delete-scopes-name",
+      "title": "DELETE /scopes/{name}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/scopes/{name}"
+    },
+    {
+      "name": "post-indicators-publish",
+      "title": "POST /indicators/publish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/indicators/publish"
+    },
+    {
+      "name": "post-indicators-unpublish",
+      "title": "POST /indicators/unpublish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/indicators/unpublish"
+    },
+    {
+      "name": "post-edge-pair",
+      "title": "POST /edge/pair",
+      "kind": "create",
+      "method": "POST",
+      "path": "/edge/pair"
+    },
+    {
+      "name": "post-edge-observations",
+      "title": "POST /edge/observations",
+      "kind": "create",
+      "method": "POST",
+      "path": "/edge/observations"
+    },
+    {
+      "name": "post-edge-revoke",
+      "title": "POST /edge/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/edge/revoke"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-scopes"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "post-scopes",
+        "get-scopes",
+        "patch-scopes-name",
+        "post-indicators-publish",
+        "post-indicators-unpublish",
+        "post-edge-pair",
+        "post-edge-observations",
+        "post-edge-revoke"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "scope_manager",
+      "title": "数据范围管理员",
+      "actions": [
+        "post-scopes",
+        "get-scopes",
+        "patch-scopes-name",
+        "delete-scopes-name"
+      ]
+    },
+    {
+      "id": "indicator_publisher",
+      "title": "指标发布者",
+      "actions": [
+        "get-scopes",
+        "post-indicators-publish",
+        "post-indicators-unpublish"
+      ]
+    },
+    {
+      "id": "edge_operator",
+      "title": "边缘节点运维",
+      "actions": [
+        "get-scopes",
+        "post-edge-pair",
+        "post-edge-observations",
+        "post-edge-revoke"
+      ]
+    }
+  ]
+}

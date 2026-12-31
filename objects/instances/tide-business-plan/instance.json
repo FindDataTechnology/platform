@@ -1,0 +1,265 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "tide-business-plan",
+  "title": "Tide 企业级 Multi-Harness 开发平台商业计划书",
+  "version": "1.0.0",
+  "status": "approved",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "business-plan",
+  "template": {
+    "id": "doc-business-plan",
+    "version": "1.0.0",
+    "digest": "sha256:ba3f828c6d4a5f344834e60a6fcc730156e60ea589821d491fd6bee9cd7f8d96"
+  },
+  "blocks": {
+    "summary": "Tide 面向需要统一管理多种 coding agent / harness 的中大型研发组织，提供 Multi-Harness × BDD Coding 的工程化开发平台：用可版本化模式契约、对象化文档门禁、Workstream 并行调度、RBAC 与运行态审计，把个人可用的 agent 能力转化为组织可管、可审计、可复用的研发基础设施。本计划中的市场规模与财务数字均为显式假设，用于确定验证顺序，不代表已实现业绩。",
+    "problem": [
+      {
+        "segment": "50-500 人研发组织 / 平台工程团队",
+        "problem": "多个 coding agent 与 harness 各自接入，缺少统一的权限、审计、文档门禁和可复用的开发方法论。",
+        "evidence": "本仓已实现 8 个内置开发模式、Workstream 共享槽位调度、RBAC 决策点与运行态文档台账，说明复杂度来自组织级治理而非单点生成能力。"
+      },
+      {
+        "segment": "正在落地 AI Coding 的企业架构与效能团队",
+        "problem": "试点能跑 demo，但难以证明变更经过需求、设计、测试与交付文档约束，也难以跨团队复用同一套流程。",
+        "evidence": "Tide 把 mode 文档计划、对象模板 pin、阶段门禁、verify 回执与 packet 迁移写入运行态台账，正是针对可审计交付缺口。"
+      },
+      {
+        "segment": "需要私有化与合规隔离的行业客户",
+        "problem": "公有云 coding 工具无法满足代码与流程数据留在自有环境的要求，自研平台又重复建设调度、权限与文档治理。",
+        "evidence": "FACET/Tide 本地运行态、BYOK 与私有部署路径已在仓库内实现，可承载离线/内网交付。"
+      }
+    ],
+    "market": {
+      "definition": "企业级 AI Coding 治理与开发流程平台：覆盖多 harness 接入、开发方法编排、文档对象治理、权限审计与交付流水线。",
+      "size": "未取得可引用的第三方 TAM 数据；当前以可服务客户画像、试点转化率和单客户年费作为自下而上的假设口径。",
+      "timing": "coding agent 已进入团队试点阶段，但企业从“能用”转向“可管、可审计、可复用”的治理需求正在形成，适合以私有化和方法论文档切入。",
+      "evidence": "内部现状证据来自本仓可运行能力（模式契约、对象库、运行态台账、RBAC、私有部署脚本）；外部市场规模需在下一阶段用客户访谈和第三方报告补证。"
+    },
+    "competition": [
+      {
+        "name": "通用 Coding Agent 平台",
+        "position": "提供代码补全、对话与仓库级修改，面向个人和团队提效。",
+        "moat": "Tide 不绑定单一 harness，以模式/文档/门禁/权限的对象化治理和企业私有化作为差异化。"
+      },
+      {
+        "name": "开源 Agent 编排框架",
+        "position": "提供 agent 循环、工具调用和自定义工作流积木。",
+        "moat": "Tide 提供预制开发方法论、可审计文档对象、运行态台账和交付门禁，降低企业从零搭建治理体系的成本。"
+      },
+      {
+        "name": "咨询与定制外包",
+        "position": "按项目交付内部 AI 工具与流程改造。",
+        "moat": "Tide 以可版本化模式和模板沉淀可复用资产，避免每次交付重新实现，同时支持团队自行扩展模式与文档契约。"
+      }
+    ],
+    "product": [
+      {
+        "item": "Tide Multi-Harness 调度内核",
+        "description": "统一管理 Workstream、Run、工作包、共享并发槽位、串行落地锁与失败恢复，支持 fast-sprint、bdd、ddd、discovery、tdd、spec-driven、hybrid、solution-design 等模式。"
+      },
+      {
+        "item": "模式与文档对象治理",
+        "description": "模式声明阶段、门禁、角色和文档计划；文档模板与实例固定 id@version+digest，支持模板升级、批量迁移、字段级校验诊断与运行态文档台账。"
+      },
+      {
+        "item": "FACET 对象库与工作台",
+        "description": "在 #/objects 和 /sprint 查看模板、实例、运行态产出、Workstream 汇总、待处理文档与处置建议，并支持下钻过滤。"
+      },
+      {
+        "item": "企业权限与审计",
+        "description": "提供 agent RBAC 决策点、审批与覆盖审计、A2A 通知和运行记录，满足团队协作与责任追踪需求。"
+      },
+      {
+        "item": "私有化部署与支持",
+        "description": "支持本地 FACET 运行态、离线依赖与 BYOK 凭证配置，按客户环境交付升级、巡检与故障支持。"
+      }
+    ],
+    "businessModel": {
+      "revenueStreams": [
+        "企业年度订阅许可",
+        "私有化部署与实施服务",
+        "优先级支持与 SLA",
+        "模式/模板包定制与迁移服务"
+      ],
+      "pricing": "按研发团队规模与部署方式分层定价：标准私有化年费 + 实施人天；试点阶段采用固定范围小合同，验证价值后再扩团队。",
+      "unitEconomics": "以单客户年费覆盖交付与支持人力为目标；实施阶段人力投入较高，续费与模板复用提升毛利。具体获客成本与续费率尚未验证，列入待验证问题。"
+    },
+    "operations": [
+      {
+        "stage": "试点验证",
+        "description": "选择 1-2 个内部或种子客户团队，用真实仓库运行 Workstream 与文档门禁，记录周期、返工与审计收益。"
+      },
+      {
+        "stage": "私有化交付",
+        "description": "部署 FACET/Tide 运行态、配置模型凭证与权限策略，导入团队现有模式和对象模板。"
+      },
+      {
+        "stage": "客户成功",
+        "description": "按版本升级模板与模式，定期检查运行态台账中的缺失、漂移和弃用文档，输出治理报告。"
+      },
+      {
+        "stage": "产品化沉淀",
+        "description": "把交付中重复出现的模式、模板和连接器沉淀为可分发 bundle，减少后续实施成本。"
+      }
+    ],
+    "financialAssumptions": [
+      {
+        "assumption": "试点客户数量",
+        "value": "首年 3 家付费试点",
+        "source": "内部销售计划假设，尚未签约",
+        "confidence": "assumed"
+      },
+      {
+        "assumption": "单客户年费",
+        "value": "30-80 万元/年",
+        "source": "按团队规模与私有化部署分层定价假设",
+        "confidence": "assumed"
+      },
+      {
+        "assumption": "单客户实施投入",
+        "value": "20-40 人天",
+        "source": "按私有化部署、权限配置与模板迁移估算",
+        "confidence": "assumed"
+      },
+      {
+        "assumption": "试点转付费率",
+        "value": "50%",
+        "source": "缺少历史漏斗数据，需通过种子客户验证",
+        "confidence": "unknown"
+      },
+      {
+        "assumption": "第三方市场规模数据",
+        "value": "暂不引用具体金额",
+        "source": "尚未完成第三方报告核验",
+        "confidence": "unknown"
+      }
+    ],
+    "scenarios": [
+      {
+        "name": "保守情景",
+        "assumptions": "首年 2 家付费试点，单客户年费 30 万元，实施 30 人天/家",
+        "revenue": "60 万元",
+        "cost": "实施与支持 60 人天 + 产品维护固定成本",
+        "profit": "按人天成本覆盖后接近盈亏平衡，需用实际人天单价复核"
+      },
+      {
+        "name": "基准情景",
+        "assumptions": "首年 3 家付费试点，单客户年费 50 万元，实施 30 人天/家",
+        "revenue": "150 万元",
+        "cost": "实施与支持 90 人天 + 产品维护固定成本",
+        "profit": "扣除交付人力后为正贡献，前提是模板复用降低第二、三家实施人天"
+      },
+      {
+        "name": "进取情景",
+        "assumptions": "首年 4 家付费客户，单客户年费 60 万元，其中 2 家通过远程支持减少现场实施",
+        "revenue": "240 万元",
+        "cost": "实施与支持 100 人天 + 产品维护与销售投入",
+        "profit": "贡献随远程交付比例提升，但需验证续费率与交付标准化程度"
+      }
+    ],
+    "sensitivity": [
+      {
+        "variable": "单客户年费",
+        "impact": "年费每下降 10 万元，基准情景收入减少 30 万元，直接影响首年现金回收。"
+      },
+      {
+        "variable": "实施人天",
+        "impact": "单客户实施每增加 10 人天，基准情景交付成本显著上升并压缩贡献利润。"
+      },
+      {
+        "variable": "续费率",
+        "impact": "续费率低于 70% 时，年度订阅模式难以覆盖持续维护成本，需要提高标准化交付或调整定价。"
+      }
+    ],
+    "risks": [
+      {
+        "risk": "客户把 Tide 当作一次性定制项目，导致交付人力不可控。",
+        "mitigation": "用固定范围试点合同和模板/模式资产复用率作为交付验收指标，逐步产品化。"
+      },
+      {
+        "risk": "coding agent 基础能力快速变化，平台差异化被削弱。",
+        "mitigation": "坚持 Multi-Harness 与治理层定位，不绑定单一模型或 harness，持续沉淀审计、门禁和模式资产。"
+      },
+      {
+        "risk": "商业数据不足导致定价与规模判断失真。",
+        "mitigation": "显式标记 unknown/assumed 假设，通过种子客户访谈和试点合同更新财务模型，不对外宣称未验证数字。"
+      },
+      {
+        "risk": "私有化部署环境差异造成支持成本上升。",
+        "mitigation": "建立部署检查清单、运行态健康检查和升级/回滚脚本，限制非标准环境承诺。"
+      }
+    ],
+    "milestones": [
+      {
+        "milestone": "完成 6 类模式文档真实实例与对象库校验",
+        "timeline": "2026-12-29",
+        "successCriteria": "object-template validate --all --deep 通过，6 个模板不再零实例"
+      },
+      {
+        "milestone": "完成 1 个非 fast-sprint 真实 Workstream 运行与文档产出",
+        "timeline": "2027-01",
+        "successCriteria": "台账出现 bdd/ddd/discovery/spec-driven/tdd 真实产出且通过阶段门禁"
+      },
+      {
+        "milestone": "完成首份付费试点合同",
+        "timeline": "2027-Q1",
+        "successCriteria": "合同范围、验收指标与付款节点明确，试点团队在真实仓库运行满一个周期"
+      }
+    ],
+    "actions": [
+      {
+        "action": "补齐业务模板真实实例并在对象库展示",
+        "owner": "Tide 产品/规划",
+        "timeline": "2026-12-29"
+      },
+      {
+        "action": "用真实任务运行非 fast-sprint 模式并记录运行态台账",
+        "owner": "Tide 工程",
+        "timeline": "2027-01"
+      },
+      {
+        "action": "与种子客户完成定价和交付范围访谈，更新财务假设",
+        "owner": "业务负责人",
+        "timeline": "2027-01"
+      },
+      {
+        "action": "整理私有化部署清单与 SLA 支持边界",
+        "owner": "交付负责人",
+        "timeline": "2027-02"
+      }
+    ],
+    "openQuestions": [
+      "企业客户愿意为开发文档治理与审计支付的真实年费区间是多少？",
+      "模板/模式 bundle 能否作为独立付费扩展，还是应包含在企业订阅中？",
+      "首年交付能否将单客户实施控制在 20 人天以内？",
+      "续费率与扩容路径需要通过多长期限的试点验证？"
+    ]
+  },
+  "refs": [
+    {
+      "id": "philosophy",
+      "path": "../../../docs/tide/development-philosophy.md"
+    },
+    {
+      "id": "development-lanes",
+      "path": "../../../docs/development-lanes.md"
+    },
+    {
+      "id": "fast-sprint-mode",
+      "path": "../../../modes/fast-sprint/mode.json"
+    },
+    {
+      "id": "object-docs-view",
+      "path": "../../../facet/web/src/ObjectDocsView.tsx"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "按 doc-business-plan@1.0.0 编写首份完整商业计划书实例：事实来自 Tide 现有能力与文档，市场规模和财务数字显式标为假设，完成校验并标记 approved"
+    }
+  ]
+}

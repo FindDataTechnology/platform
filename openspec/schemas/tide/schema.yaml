@@ -1,0 +1,139 @@
+name: tide
+version: 1
+description: 潮汐工作流 — proposal → specs → design → task-plan（tasks.yaml）→ tasks（生成投影）
+# project-local schema（resolver 优先级最高：<projectRoot>/openspec/schemas/<name>/schema.yaml）。
+# 与内置 spec-driven 的差别只有一处：多一个 task-plan 工件（生成 tasks.yaml），
+# 并把 tasks.md 降级为「从台账回填的生成投影」。specs / design / strict / archive
+# 的语义一个字没改——规格层仍是既有的真闸。
+artifacts:
+  - id: proposal
+    generates: proposal.md
+    description: 为什么做这次变更（Why / What Changes / Capabilities / Impact）
+    template: proposal.md
+    requires: []
+    instruction: |
+      写 proposal.md：这次变更为什么必要。
+
+      章节：
+      - **Why**：1-2 句说清问题或机会。为什么是现在？
+      - **What Changes**：逐条列出改动（新能力 / 修改 / 移除）。破坏性改动标 **BREAKING**。
+      - **Capabilities**：列出新建或修改的 spec 能力。
+        - **New Capabilities**：每个能力 `specs/<capability-path>/spec.md` 一份 delta；名字描述稳定的系统行为（`user-auth`），
+          不是这次的工作本身（`add-login-endpoint`）。kebab-case。
+        - **Modified Capabilities**：只有当 REQUIREMENT 层行为变化时才列，路径必须与 `openspec/specs/` 下既有能力完全一致。
+      - **Impact**：受影响的代码、API、依赖、数据与迁移风险。
+
+      动笔前先跑 `openspec list --specs` 看既有能力清单；相关的用
+      `openspec show "<spec-id>" --type spec --json --no-scenarios` 读概要，再用不带 `--no-scenarios` 的命令读全文。
+      一个 change 要么声明至少一个能力，要么在 `.openspec.yaml` 写 `skip_specs: true`（纯重构/工具/文档），
+      否则 `openspec validate` 会以「零 delta」拒绝。
+
+      保持 1-2 页，聚焦「为什么」，不要写实现细节（那是 design.md 的事）。
+
+  - id: specs
+    generates: "specs/**/*.md"
+    description: 行为契约（Requirement + Scenario 的 delta）
+    template: spec.md
+    requires:
+      - proposal
+    instruction: |
+      写 `specs/<capability-path>/spec.md`：定义系统「应该怎样」的行为契约，不是实现计划。
+
+      好的 spec 内容：
+      - 用户或下游系统依赖的可观测行为
+      - 输入、输出、错误条件
+      - 外部约束（安全、隐私、可靠性、兼容性）
+      - 可测或可显式验证的 Scenario
+
+      避免：内部类/函数名、库或框架选择、逐步实现细节（那些属于 design.md / tasks.md）。
+
+      delta 只允许四种节（`##` 头）：
+      - **ADDED Requirements**：新增能力
+      - **MODIFIED Requirements**：行为变更——必须整块复制既有 Requirement 的全部 Scenario 再改，少一个旧 Scenario，`validate --strict` 会点名
+      - **REMOVED Requirements**：废弃——必须带 **Reason** 与 **Migration**
+      - **RENAMED Requirements**：只改名——用 FROM:/TO: 格式
+
+      格式硬要求：
+      - 每条 `### Requirement: <name>`，正文用 SHALL/MUST（避免 should/may），描述 ≤500 字符
+      - 每条 Requirement 至少一个 `#### Scenario:`（**必须四个井号**），WHEN/GIVEN 触发 + THEN 结果
+      - 新能力的第一节是 `## Purpose`：1-2 句（≥50 字符）
+
+    # 一个能力的 delta 一份文件；逐份写，写完一份再写下一份。
+
+  - id: design
+    generates: design.md
+    description: 技术设计（Context / Goals / Decisions / Risks / Migration）
+    template: design.md
+    requires:
+      - proposal
+    instruction: |
+      写 design.md：HOW。跨模块、新依赖、数据模型变化、迁移复杂度或存在方案分叉时必须写（本仓一律写）。
+
+      章节：
+      - **Context**：只写解释方案所需的现状与约束；动机引用 proposal，不重述。
+      - **Goals / Non-Goals**：本设计达成什么、明确不管什么。
+      - **Decisions**：关键技术选择与理由（为什么是 X 不是 Y），每个决策写被否的备选。
+      - **Risks / Trade-offs**：`[风险] → 缓解`。
+      - **Migration Plan**：上线与回滚步骤（如适用）。
+      - **Open Questions**：可以安全后置的未知；会改变 spec / 方案 / 任务拆分的必须现在解决。
+
+      只写架构与取向，不写逐行实现。
+
+  - id: task-plan
+    generates: tasks.yaml
+    description: 机器可读任务计划 —— 派发的唯一输入（kind / role / needs / acceptance）
+    template: tasks.yaml
+    requires:
+      - specs
+      - design
+    instruction: |
+      写 `tasks.yaml`：**这是派发器唯一读取的任务来源**，`tasks.md` 只是它的人读投影。
+
+      形状（每项都必须有）：
+      ```yaml
+      tasks:
+        - id: 1.1                 # change 内唯一，与 tasks.md 编号对应
+          kind: implement|review|verify
+          role: tide-implementer|tide-reviewer|tide-verifier   # 卡的 claim role
+          change: <change-id>
+          repo: <path>            # 可省；派发器用 --repo 补齐
+          files: [<path/glob>...] # 这张卡的 file_whitelist
+          acceptance: [{id, kind, ...}]  # 平台闭集断言（file-contains/exit-code/command-succeeds/output-contains/artifact-exists/browser-steps）
+          needs: [<task id>...]   # 可省；review 自动等 implement，verify 自动等 review
+          cls: codeable|env-gated
+      ```
+
+      规则：
+      - `acceptance` 必须非空，且每条 kind 在平台闭集内；**不要**用「tasks.md 出现 `- [x]`」当交付判据。
+      - `needs` 只能引用本计划内的 id，且不得成环；派发前校验失败即拒派并点名。
+      - 一个 change 至少要有一条 `kind: implement`；审核/验证行写成独立 task（`review`/`verify`），不要塞进 implement 的文字里。
+      - `cls: env-gated` 用于「本机判不了、要真机/CI 轮」的尾项；它不会让卡静默通过，只会把 verdict 降级为待环境。
+      - 不要在 YAML 里写「已完成」——状态永远由台账与 gate 决定。
+
+  - id: tasks
+    generates: tasks.md
+    description: 人读投影（由台账回填复选框，禁止手改正文）
+    template: tasks.md
+    requires:
+      - task-plan
+    instruction: |
+      写 `tasks.md`：**生成投影，不是任务来源**。它给人和 `openspec` 的工件视图看，派发器不读它。
+
+      - 每条仍是 `- [ ] X.Y 描述`，编号与 `tasks.yaml` 的 `id` 一一对应。
+      - 复选框只由 steward / 收尾回填（从台账的 done 状态映射），实施者不得靠勾框冒充交付。
+      - 描述写「做什么 + 怎么验」（验证命令或可观测结果），验收判据的机器形态在 `tasks.yaml` 的 `acceptance`。
+      - 正文与 `tasks.yaml` 漂移时以 `tasks.yaml` 为准。
+
+apply:
+  requires:
+    - tasks
+  # 勾选进度挂在 tasks.md 上（人手看的那份）；机器进度以台账为准，见 apply.instruction。
+  # tasks.yaml 没有复选框，不设 tracks 以免 openspec 把它当进度文件解析。
+  tracks: tasks.md
+  instruction: |
+    按 `tasks.yaml` 逐条做（不是按 tasks.md 的复选框），做完一条：
+    1. 回填 `tasks.md` 对应编号的复选框（投影同步）；
+    2. 在该条后写「验证：命令 + 输出要点」；
+    3. 交 tide 走 gate（CI / acceptance / 文件白名单 / openspec strict 四项）——done 只由 gate pass 产生。
+
+    遇到阻塞（spec 歧义、跨簇冲突、验收红）就停，写清事实报回调度岗，不自行拍板。

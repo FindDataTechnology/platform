@@ -1,0 +1,522 @@
+{
+  "schema": "tide-verification-iteration/1",
+  "iterationId": "local-20261230-evidence-loop",
+  "executedAt": "2026-12-30T03:28:02.634Z",
+  "commit": "c2934f13aa",
+  "branch": "feat/tide-verification-evidence-20261230",
+  "ciRunId": null,
+  "repo": null,
+  "runUrl": null,
+  "manifestPath": "verification/verification.yaml",
+  "manifestSha256": "0a3f25227da5a1ce3f249c5181bd81aa4239cdcaba8a418dd955e4405f71a57b",
+  "environment": {
+    "name": "local verification",
+    "kind": "local"
+  },
+  "verdict": "pass",
+  "summary": {
+    "total": 6,
+    "passed": 6,
+    "failed": 0,
+    "blocked": 0,
+    "stories": 3,
+    "scenarios": 6
+  },
+  "bindings": [
+    {
+      "id": "evidence-bundle-validation",
+      "blueprint": "product-blueprints/tide.yaml",
+      "storyId": "us-tide-verify-evidence-bundle",
+      "scenarioId": "A1",
+      "storyTitle": "验证证据以可校验、可脱敏的客户证据包交付并在看板可见",
+      "evidenceMode": "mock",
+      "note": "单元测试使用进程内夹具构造验证证据包与 gate 检查，不依赖外部服务。",
+      "visual": false,
+      "customerVisible": true,
+      "status": "pass",
+      "tests": [
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "buildBundleFromSpec writes bundle/summary/customer view with pinned hashes",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "integrity fails closed on altered bytes, missing file, and path escape",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "validation enforces honest evidence modes and pass-only customer scenarios",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "customer projection drops internal artifacts and refuses leaked emails/tokens",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "HTML rendering escapes text and includes screenshots/videos/traces",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "summary markdown includes checks, scenarios, artifacts, and reproduce commands",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "CLI build / validate / customer round-trips and rejects a tampered bundle",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "isSafeBundlePath accepts nested relative paths and rejects traversal/absolute",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "evaluateVerifyEvidenceGate passes a real UI bundle with customer view and pins HEAD",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "evaluateVerifyEvidenceGate blocks missing, invalid, tampered, wrong-change and wrong-commit bundles",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "evaluateVerifyEvidenceGate requires customer visual evidence for UI changes, not for non-UI",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "real sample bundle passes the gate (UI change, customer screenshots, pinned commit)",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "applyVerifyEvidenceGateCheck folds a failed bundle into block without touching the four required ids",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "verifier prompt and combined judge prompt name the same bundle path and gate rules",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "tide-regate wires the bundle evaluation into verify/combined cards only",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "bundle commit candidates include notes-only delivery commits but stop at a code commit",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs",
+          "title": "evaluateVerifyEvidenceGate accepts a notes-only head above the pinned bundle commit",
+          "status": "passed",
+          "durationMs": 0
+        }
+      ],
+      "selectors": [
+        {
+          "kind": "node",
+          "file": "lib/verify-evidence-bundle.test.mjs"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": "a1-lib-verify-evidence-bundle.test",
+          "kind": "log",
+          "path": "artifacts/evidence-bundle-validation/01-lib-verify-evidence-bundle.test.tap",
+          "sha256": "a022554b9c2ac07949f8d842914386f1d9de499c8851e40a9296d512be59a340",
+          "bytes": 4252,
+          "caption": "验证证据包结构与 gate 校验 — lib-verify-evidence-bundle.test.tap",
+          "visibility": "internal"
+        }
+      ]
+    },
+    {
+      "id": "evidence-bundle-customer-board-api",
+      "blueprint": "product-blueprints/tide.yaml",
+      "storyId": "us-tide-verify-evidence-bundle",
+      "scenarioId": "A2",
+      "storyTitle": "验证证据以可校验、可脱敏的客户证据包交付并在看板可见",
+      "evidenceMode": "mock",
+      "note": "路由测试使用临时证据根与进程内 Express 服务，验证客户投影与读取链路。",
+      "visual": false,
+      "customerVisible": true,
+      "status": "pass",
+      "tests": [
+        {
+          "kind": "node",
+          "file": "facet/verify-evidence-bundle-route.test.mjs",
+          "title": "serves customer view with only customer artifacts and working evidence URLs",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "facet/verify-evidence-bundle-route.test.mjs",
+          "title": "rejects traversal, non-json, missing manifest, and malformed bundles",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "facet/verify-evidence-bundle-route.test.mjs",
+          "title": "fails closed when an artifact is tampered or missing (409)",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "facet/verify-evidence-bundle-route.test.mjs",
+          "title": "returns 404 when customer view is not opted in, 409 when it leaks emails/tokens",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "facet/verify-evidence-bundle-route.test.mjs",
+          "title": "lists customer-visible bundles only and hides internal/broken ones",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "facet/verify-evidence-bundle-route.test.mjs",
+          "title": "lists nothing when the evidence root is missing or unset",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "facet/verify-evidence-bundle-route.test.mjs",
+          "title": "serves mapped CI evidence only while its provenance receipt and snapshots match",
+          "status": "passed",
+          "durationMs": 0
+        }
+      ],
+      "selectors": [
+        {
+          "kind": "node",
+          "file": "facet/verify-evidence-bundle-route.test.mjs"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": "a1-facet-verify-evidence-bundle-route.test",
+          "kind": "log",
+          "path": "artifacts/evidence-bundle-customer-board-api/01-facet-verify-evidence-bundle-route.test.tap",
+          "sha256": "6c46027fcf673404d499f3797c4031ead72d30b311ac2497a841c05e6661e64a",
+          "bytes": 1757,
+          "caption": "看板客户证据 API 与脱敏投影 — facet-verify-evidence-bundle-route.test.tap",
+          "visibility": "internal"
+        }
+      ]
+    },
+    {
+      "id": "sprint-central-verify-ci-lease",
+      "blueprint": "product-blueprints/tide.yaml",
+      "storyId": "us-tide-fast-sprint-central-verify",
+      "scenarioId": "A2",
+      "storyTitle": "快捷开发批次集中验证——整批合并后统一跑 GitHub CI 并落证据再进 main",
+      "evidenceMode": "mock",
+      "note": "集中验证测试 mock GitHub CLI 与 CI 运行结果，检验失败不回退、不重复与证据落盘语义。",
+      "visual": false,
+      "customerVisible": true,
+      "status": "pass",
+      "tests": [
+        {
+          "kind": "node",
+          "file": "test/sprint-central-verify.test.mjs",
+          "title": "resolveCentralVerify opts in only when the mode declares centralVerify",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "test/sprint-central-verify.test.mjs",
+          "title": "parseVerifierJson accepts the last JSON line emitted after human logs",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "test/sprint-central-verify.test.mjs",
+          "title": "runCentralVerify records green, red, timeout and JSON-declared failure without fabricating green",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "test/sprint-central-verify.test.mjs",
+          "title": "verifyWithGitHubPreview passes with a real workflow conclusion and cleans up preview refs",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "test/sprint-central-verify.test.mjs",
+          "title": "verifyWithGitHubPreview reports red CI, snapshot failure, dispatch failure and timeout without local green fallback",
+          "status": "passed",
+          "durationMs": 0
+        }
+      ],
+      "selectors": [
+        {
+          "kind": "node",
+          "file": "test/sprint-central-verify.test.mjs"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": "a1-test-sprint-central-verify.test",
+          "kind": "log",
+          "path": "artifacts/sprint-central-verify-ci-lease/01-test-sprint-central-verify.test.tap",
+          "sha256": "c219aea90ff2ba6fd41d551d2c3c6fd4dcb0d50d5fe6c74418b18b84ae239d34",
+          "bytes": 1352,
+          "caption": "fast-sprint 批次集中 CI 验证与失败不前进 main — test-sprint-central-verify.test.tap",
+          "visibility": "internal"
+        }
+      ]
+    },
+    {
+      "id": "verification-loop-core",
+      "blueprint": "product-blueprints/tide.yaml",
+      "storyId": "us-tide-verification-evidence-loop",
+      "scenarioId": "A1",
+      "storyTitle": "测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯",
+      "evidenceMode": "mock",
+      "note": "使用临时工作区、合成蓝图与测试结果夹具检验清单校验、同步、哈希与篡改检出。",
+      "visual": false,
+      "customerVisible": true,
+      "status": "pass",
+      "tests": [
+        {
+          "kind": "node",
+          "file": "lib/tide-verification.test.mjs",
+          "title": "validateManifest accepts valid bindings and fails closed on bad manifest",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/tide-verification.test.mjs",
+          "title": "normalizers parse Playwright attachments and TAP results",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/tide-verification.test.mjs",
+          "title": "normalizer maps Playwright root-relative spec paths from a foreign CI workspace",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/tide-verification.test.mjs",
+          "title": "sync dedupes a shared node TAP log into one artifact per binding",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/tide-verification.test.mjs",
+          "title": "rewriteReportPaths makes Playwright attachment paths portable",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/tide-verification.test.mjs",
+          "title": "sync writes verifiable iteration + bundle + receipt + sidecar criteriaHash",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/tide-verification.test.mjs",
+          "title": "failed or missing bindings fail the iteration and remove stale sidecar evidence",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/tide-verification.test.mjs",
+          "title": "visual binding without video is fail, not pass",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/tide-verification.test.mjs",
+          "title": "runNodeVerification executes mapped node tests and sync consumes its output",
+          "status": "passed",
+          "durationMs": 0
+        },
+        {
+          "kind": "node",
+          "file": "lib/tide-verification.test.mjs",
+          "title": "ingestVerificationRun downloads CI artifact layout and re-syncs into workspace",
+          "status": "passed",
+          "durationMs": 0
+        }
+      ],
+      "selectors": [
+        {
+          "kind": "node",
+          "file": "lib/tide-verification.test.mjs"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": "a1-lib-tide-verification.test",
+          "kind": "log",
+          "path": "artifacts/verification-loop-core/01-lib-tide-verification.test.tap",
+          "sha256": "44786ad872c99f83403afa73a338d50c6ace4e5ab93db97be8e1b51eafd26c21",
+          "bytes": 2206,
+          "caption": "验证绑定与迭代记录 fail-closed 核心 — lib-tide-verification.test.tap",
+          "visibility": "internal"
+        }
+      ]
+    },
+    {
+      "id": "verification-loop-route",
+      "blueprint": "product-blueprints/tide.yaml",
+      "storyId": "us-tide-verification-evidence-loop",
+      "scenarioId": "A2",
+      "storyTitle": "测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯",
+      "evidenceMode": "mock",
+      "note": "使用临时工作区同步真实文件证据并启动进程内证据路由验证 API。",
+      "visual": false,
+      "customerVisible": true,
+      "status": "pass",
+      "tests": [
+        {
+          "kind": "node",
+          "file": "facet/tide-verification-route.test.mjs",
+          "title": "sync iteration bundle is listed and served by customer evidence APIs with real screenshot/video bytes",
+          "status": "passed",
+          "durationMs": 0
+        }
+      ],
+      "selectors": [
+        {
+          "kind": "node",
+          "file": "facet/tide-verification-route.test.mjs"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": "a1-facet-tide-verification-route.test",
+          "kind": "log",
+          "path": "artifacts/verification-loop-route/01-facet-tide-verification-route.test.tap",
+          "sha256": "64384be6d3b8c20e18fb581c8ab9ebb73235944c7931823ba91ec13d9158b746",
+          "bytes": 574,
+          "caption": "迭代同步与看板客户证据路由 — facet-tide-verification-route.test.tap",
+          "visibility": "internal"
+        }
+      ]
+    },
+    {
+      "id": "verification-loop-browser",
+      "blueprint": "product-blueprints/tide.yaml",
+      "storyId": "us-tide-verification-evidence-loop",
+      "scenarioId": "A3",
+      "storyTitle": "测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯",
+      "evidenceMode": "mock",
+      "note": "Playwright 用例在本地 facet shell 中通过路由 mock 提供迭代客户证据包，真实渲染看板客户证据页并录制测试录屏。",
+      "visual": true,
+      "customerVisible": true,
+      "status": "pass",
+      "tests": [
+        {
+          "kind": "playwright",
+          "file": "e2e/tide-verification-evidence.spec.js",
+          "title": "Tide 看板客户证据页展示迭代验证证据",
+          "status": "passed",
+          "durationMs": 1617,
+          "fullTitle": "tide-verification-evidence.spec.js › Tide 看板客户证据页展示迭代验证证据"
+        }
+      ],
+      "selectors": [
+        {
+          "kind": "playwright",
+          "file": "e2e/tide-verification-evidence.spec.js",
+          "titleIncludes": "Tide 看板客户证据页展示迭代验证证据"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": "a1-screenshot",
+          "kind": "screenshot",
+          "path": "artifacts/verification-loop-browser/01-screenshot.png",
+          "sha256": "bdb7d637c08c44cf7d491f0481de7b85c35f2c0b907a1ce353336243c7d8aa94",
+          "bytes": 111391,
+          "caption": "看板客户证据页展示迭代截图与录屏入口 — screenshot",
+          "visibility": "customer"
+        },
+        {
+          "id": "a2-video",
+          "kind": "video",
+          "path": "artifacts/verification-loop-browser/02-video.webm",
+          "sha256": "927cd8783e9a677269d479ab6fbdfbaef0d90091f3b6b3a1363ca96b7cd9d34c",
+          "bytes": 161974,
+          "caption": "看板客户证据页展示迭代截图与录屏入口 — video",
+          "visibility": "customer"
+        }
+      ]
+    }
+  ],
+  "bundle": {
+    "bundleId": "tide-iteration-local-20261230-evidence-loop",
+    "path": "bundle.json",
+    "receipt": null,
+    "customerVisible": true
+  },
+  "repro": {
+    "commands": [
+      "node scripts/tide-verification.mjs verify --iteration-dir verification/iterations/local-20261230-evidence-loop"
+    ]
+  }
+}

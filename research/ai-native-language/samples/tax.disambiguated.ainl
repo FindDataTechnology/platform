@@ -1,0 +1,7 @@
+# 来源：同上；显式声明单一情态（permission）与边界口径（含边界）。
+clause tax.quick_deduction
+  text "全年应纳税所得额超过36000元至144000元的部分，税率为10%，速算扣除数为2520元"
+  modality permission
+  bound bound_inclusive
+  threshold 36000
+end

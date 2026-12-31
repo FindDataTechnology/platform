@@ -1,0 +1,141 @@
+{
+  "checkedAt": "2026-12-29T04:39:12.639Z",
+  "scope": "one public HTTP entry per external solution (GET, redirects followed, 12s timeout)",
+  "results": [
+    {
+      "id": "serious-text",
+      "url": "https://lex.finddatatech.cloud/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://lex.finddatatech.cloud/",
+      "ok": true,
+      "elapsedMs": 179
+    },
+    {
+      "id": "law-workbench",
+      "url": "https://zhiyantai.finddatatech.cloud/workspace",
+      "kind": "web",
+      "status": 401,
+      "finalUrl": "https://zhiyantai.finddatatech.cloud/workspace",
+      "ok": false,
+      "elapsedMs": 396
+    },
+    {
+      "id": "data-ontology",
+      "url": "https://zhiyantai.finddatatech.cloud/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://zhiyantai.finddatatech.cloud/",
+      "ok": true,
+      "elapsedMs": 606
+    },
+    {
+      "id": "serious-social",
+      "url": "https://zhiyu.finddatatech.cloud/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://zhiyu.finddatatech.cloud/",
+      "ok": true,
+      "elapsedMs": 344
+    },
+    {
+      "id": "bench",
+      "url": "https://zhiyantai.finddatatech.cloud/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://zhiyantai.finddatatech.cloud/",
+      "ok": true,
+      "elapsedMs": 591
+    },
+    {
+      "id": "investment-research",
+      "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp",
+      "kind": "gateway_mcp",
+      "status": 401,
+      "finalUrl": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp",
+      "ok": false,
+      "elapsedMs": 402
+    },
+    {
+      "id": "securities-trading",
+      "url": "https://paper.finddatatech.cloud/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://paper.finddatatech.cloud/",
+      "ok": true,
+      "elapsedMs": 459
+    },
+    {
+      "id": "gov-politics",
+      "url": "https://zhengxin.finddatatech.cloud/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://zhengxin.finddatatech.cloud/",
+      "ok": true,
+      "elapsedMs": 478
+    },
+    {
+      "id": "marketing",
+      "url": "https://marketing.finddatatech.cloud/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://marketing.finddatatech.cloud/",
+      "ok": true,
+      "elapsedMs": 499
+    },
+    {
+      "id": "education",
+      "url": "https://qicai.finddatatech.cloud/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://qicai.finddatatech.cloud/",
+      "ok": true,
+      "elapsedMs": 513
+    },
+    {
+      "id": "facet",
+      "url": "https://facet.finddatatech.cloud/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://facet.finddatatech.cloud/",
+      "ok": true,
+      "elapsedMs": 558
+    },
+    {
+      "id": "video-creation",
+      "url": "https://juchuang.finddatatech.cloud/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://juchuang.finddatatech.cloud/",
+      "ok": true,
+      "elapsedMs": 604
+    },
+    {
+      "id": "wanxing",
+      "url": "https://wanxing.finddatatech.cloud/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://wanxing.finddatatech.cloud/",
+      "ok": true,
+      "elapsedMs": 604
+    },
+    {
+      "id": "erp",
+      "url": "https://erp.finddatatech.cloud/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://erp.finddatatech.cloud/",
+      "ok": true,
+      "elapsedMs": 694
+    },
+    {
+      "id": "ecommerce",
+      "url": "https://erp.finddatatech.cloud/shop/",
+      "kind": "web",
+      "status": 200,
+      "finalUrl": "https://erp.finddatatech.cloud/shop/",
+      "ok": true,
+      "elapsedMs": 730
+    }
+  ]
+}

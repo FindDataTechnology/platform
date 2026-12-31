@@ -1,0 +1,348 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "restaurant",
+  "title": "ERP 餐饮垂直 API",
+  "description": "ERP 餐饮配方、库存与门店业务面 API；与 ERP 共用上游，独立服务清单与权限模板。",
+  "domain": "erp",
+  "kind": "external",
+  "owner": "erp",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "restaurant"
+  },
+  "upstream": {
+    "baseUrlEnv": "ERP_VERTICAL_API_URL",
+    "repo": "fd-erp-vertical-api"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-erp-vertical-api",
+    "files": [
+      "fd_erp_vertical_api/restaurant_face.py"
+    ],
+    "framework": "fastapi",
+    "prefix": "/erp/restaurant/v1",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/.well-known/*",
+      "/metrics"
+    ]
+  },
+  "actions": [
+    {
+      "name": "post-erp-restaurant-v1-recipes",
+      "title": "POST /erp/restaurant/v1/recipes",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/restaurant/v1/recipes"
+    },
+    {
+      "name": "get-erp-restaurant-v1-recipes-product",
+      "title": "GET /erp/restaurant/v1/recipes/{product}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/restaurant/v1/recipes/{product}"
+    },
+    {
+      "name": "post-erp-restaurant-v1-work-orders",
+      "title": "POST /erp/restaurant/v1/work-orders",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/restaurant/v1/work-orders"
+    },
+    {
+      "name": "get-erp-restaurant-v1-work-orders-ref",
+      "title": "GET /erp/restaurant/v1/work-orders/{ref}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/restaurant/v1/work-orders/{ref}"
+    },
+    {
+      "name": "post-erp-restaurant-v1-members",
+      "title": "POST /erp/restaurant/v1/members",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/restaurant/v1/members"
+    },
+    {
+      "name": "get-erp-restaurant-v1-members",
+      "title": "GET /erp/restaurant/v1/members",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/restaurant/v1/members"
+    },
+    {
+      "name": "get-erp-restaurant-v1-members-ref",
+      "title": "GET /erp/restaurant/v1/members/{ref}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/restaurant/v1/members/{ref}"
+    },
+    {
+      "name": "patch-erp-restaurant-v1-members-ref",
+      "title": "PATCH /erp/restaurant/v1/members/{ref}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/erp/restaurant/v1/members/{ref}"
+    },
+    {
+      "name": "post-erp-restaurant-v1-members-ref-void",
+      "title": "POST /erp/restaurant/v1/members/{ref}/void",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/restaurant/v1/members/{ref}/void"
+    },
+    {
+      "name": "post-erp-restaurant-v1-members-09e7df",
+      "title": "POST /erp/restaurant/v1/members/{ref}/stored-value",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/restaurant/v1/members/{ref}/stored-value"
+    },
+    {
+      "name": "get-erp-restaurant-v1-members-255313",
+      "title": "GET /erp/restaurant/v1/members/{ref}/stored-value",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/restaurant/v1/members/{ref}/stored-value"
+    },
+    {
+      "name": "post-erp-restaurant-v1-members-03dfee",
+      "title": "POST /erp/restaurant/v1/members/{ref}/points",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/restaurant/v1/members/{ref}/points"
+    },
+    {
+      "name": "get-erp-restaurant-v1-members-e8380f",
+      "title": "GET /erp/restaurant/v1/members/{ref}/points",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/restaurant/v1/members/{ref}/points"
+    },
+    {
+      "name": "post-erp-restaurant-v1-points-rules",
+      "title": "POST /erp/restaurant/v1/points-rules",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/restaurant/v1/points-rules"
+    },
+    {
+      "name": "get-erp-restaurant-v1-points-rules",
+      "title": "GET /erp/restaurant/v1/points-rules",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/restaurant/v1/points-rules"
+    },
+    {
+      "name": "post-erp-restaurant-v1-labor-shifts",
+      "title": "POST /erp/restaurant/v1/labor/shifts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/restaurant/v1/labor/shifts"
+    },
+    {
+      "name": "get-erp-restaurant-v1-labor-shifts",
+      "title": "GET /erp/restaurant/v1/labor/shifts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/restaurant/v1/labor/shifts"
+    },
+    {
+      "name": "post-erp-restaurant-v1-labor-roster",
+      "title": "POST /erp/restaurant/v1/labor/roster",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/restaurant/v1/labor/roster"
+    },
+    {
+      "name": "get-erp-restaurant-v1-labor-roster",
+      "title": "GET /erp/restaurant/v1/labor/roster",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/restaurant/v1/labor/roster"
+    },
+    {
+      "name": "patch-erp-restaurant-v1-labor-74752e",
+      "title": "PATCH /erp/restaurant/v1/labor/roster/{ref}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/erp/restaurant/v1/labor/roster/{ref}"
+    },
+    {
+      "name": "post-erp-restaurant-v1-labor-r-ff88e9",
+      "title": "POST /erp/restaurant/v1/labor/roster/{ref}/void",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/restaurant/v1/labor/roster/{ref}/void"
+    },
+    {
+      "name": "get-erp-restaurant-v1-labor-ro-eee859",
+      "title": "GET /erp/restaurant/v1/labor/roster/{ref}/history",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/restaurant/v1/labor/roster/{ref}/history"
+    },
+    {
+      "name": "get-erp-restaurant-v1-labor-hours",
+      "title": "GET /erp/restaurant/v1/labor/hours",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/restaurant/v1/labor/hours"
+    },
+    {
+      "name": "post-erp-restaurant-v1-procure-f3d01f",
+      "title": "POST /erp/restaurant/v1/procurement/{po_ref}/three-way-match",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/restaurant/v1/procurement/{po_ref}/three-way-match"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-erp-restaurant-v1-recipes-product",
+        "get-erp-restaurant-v1-work-orders-ref",
+        "get-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members-ref",
+        "get-erp-restaurant-v1-members-255313",
+        "get-erp-restaurant-v1-members-e8380f",
+        "get-erp-restaurant-v1-points-rules",
+        "get-erp-restaurant-v1-labor-shifts",
+        "get-erp-restaurant-v1-labor-roster",
+        "get-erp-restaurant-v1-labor-ro-eee859",
+        "get-erp-restaurant-v1-labor-hours"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "post-erp-restaurant-v1-recipes",
+        "get-erp-restaurant-v1-recipes-product",
+        "post-erp-restaurant-v1-work-orders",
+        "get-erp-restaurant-v1-work-orders-ref",
+        "post-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members-ref",
+        "patch-erp-restaurant-v1-members-ref",
+        "post-erp-restaurant-v1-members-ref-void",
+        "post-erp-restaurant-v1-members-09e7df",
+        "get-erp-restaurant-v1-members-255313",
+        "post-erp-restaurant-v1-members-03dfee",
+        "get-erp-restaurant-v1-members-e8380f",
+        "post-erp-restaurant-v1-points-rules",
+        "get-erp-restaurant-v1-points-rules",
+        "post-erp-restaurant-v1-labor-shifts",
+        "get-erp-restaurant-v1-labor-shifts",
+        "post-erp-restaurant-v1-labor-roster",
+        "get-erp-restaurant-v1-labor-roster",
+        "patch-erp-restaurant-v1-labor-74752e",
+        "post-erp-restaurant-v1-labor-r-ff88e9",
+        "get-erp-restaurant-v1-labor-ro-eee859",
+        "get-erp-restaurant-v1-labor-hours",
+        "post-erp-restaurant-v1-procure-f3d01f"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "cashier",
+      "title": "前台收银",
+      "actions": [
+        "get-erp-restaurant-v1-recipes-product",
+        "post-erp-restaurant-v1-work-orders",
+        "get-erp-restaurant-v1-work-orders-ref",
+        "post-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members-ref",
+        "patch-erp-restaurant-v1-members-ref",
+        "post-erp-restaurant-v1-members-09e7df",
+        "get-erp-restaurant-v1-members-255313",
+        "post-erp-restaurant-v1-members-03dfee",
+        "get-erp-restaurant-v1-members-e8380f",
+        "post-erp-restaurant-v1-points-rules",
+        "get-erp-restaurant-v1-points-rules"
+      ]
+    },
+    {
+      "id": "kitchen_lead",
+      "title": "后厨主管",
+      "actions": [
+        "post-erp-restaurant-v1-recipes",
+        "get-erp-restaurant-v1-recipes-product",
+        "post-erp-restaurant-v1-work-orders",
+        "get-erp-restaurant-v1-work-orders-ref",
+        "get-erp-restaurant-v1-labor-shifts",
+        "get-erp-restaurant-v1-labor-roster",
+        "get-erp-restaurant-v1-labor-ro-eee859",
+        "get-erp-restaurant-v1-labor-hours",
+        "post-erp-restaurant-v1-procure-f3d01f"
+      ]
+    },
+    {
+      "id": "scheduler",
+      "title": "排班专员",
+      "actions": [
+        "get-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members-ref",
+        "get-erp-restaurant-v1-members-255313",
+        "get-erp-restaurant-v1-members-e8380f",
+        "post-erp-restaurant-v1-labor-shifts",
+        "get-erp-restaurant-v1-labor-shifts",
+        "post-erp-restaurant-v1-labor-roster",
+        "get-erp-restaurant-v1-labor-roster",
+        "patch-erp-restaurant-v1-labor-74752e",
+        "post-erp-restaurant-v1-labor-r-ff88e9",
+        "get-erp-restaurant-v1-labor-ro-eee859",
+        "get-erp-restaurant-v1-labor-hours"
+      ]
+    },
+    {
+      "id": "store_manager",
+      "title": "店长",
+      "actions": [
+        "post-erp-restaurant-v1-recipes",
+        "get-erp-restaurant-v1-recipes-product",
+        "post-erp-restaurant-v1-work-orders",
+        "get-erp-restaurant-v1-work-orders-ref",
+        "post-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members-ref",
+        "patch-erp-restaurant-v1-members-ref",
+        "post-erp-restaurant-v1-members-ref-void",
+        "post-erp-restaurant-v1-members-09e7df",
+        "get-erp-restaurant-v1-members-255313",
+        "post-erp-restaurant-v1-members-03dfee",
+        "get-erp-restaurant-v1-members-e8380f",
+        "post-erp-restaurant-v1-points-rules",
+        "get-erp-restaurant-v1-points-rules",
+        "post-erp-restaurant-v1-labor-shifts",
+        "get-erp-restaurant-v1-labor-shifts",
+        "post-erp-restaurant-v1-labor-roster",
+        "get-erp-restaurant-v1-labor-roster",
+        "patch-erp-restaurant-v1-labor-74752e",
+        "post-erp-restaurant-v1-labor-r-ff88e9",
+        "get-erp-restaurant-v1-labor-ro-eee859",
+        "get-erp-restaurant-v1-labor-hours",
+        "post-erp-restaurant-v1-procure-f3d01f"
+      ]
+    }
+  ]
+}

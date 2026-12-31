@@ -1,0 +1,121 @@
+{
+  "_fixture": {
+    "kind": "synthetic-contract-shape",
+    "not_a_receipt": true,
+    "note": "仅供契约形状测试；非 virtual/zhengxin 实时调用回执，不构成 acc-gov-9/acc-gov-10 已判过依据。",
+    "modeled_on": [
+      "market-catalog.json fd-zhengxin 合同描述：判断带完整信封（含我可能错在哪、什么会推翻它），不裁定利害、不给行动建议",
+      "fd-zhengxin-reference entity_dossier 响应形状：identity / relations.out|in / relation_count / provenance / resolution / coverage / gaps",
+      "fd-zhengxin judgment 信封字段：conclusion / evidence[{ref,note|quote}] / confidence / may_be_wrong / would_overturn / layer"
+    ]
+  },
+  "payload": {
+    "identity": {
+      "ref": "seed:sample/thinker/sample-person",
+      "label": "示例人物",
+      "kind": "thinker",
+      "school": "示例学派",
+      "years": "1901–1970",
+      "era": "示例时代"
+    },
+    "relations": {
+      "out": [
+        {
+          "direction": "out",
+          "other": "示例著作甲",
+          "other_id": "seed:sample/work/example-alpha",
+          "kind": "authored",
+          "polarity": 1,
+          "other_school": null,
+          "ref": "china-seed:relation:seed:sample/thinker/sample-person>seed:sample/work/example-alpha",
+          "snapshot_version": "china-seed@sample#000000000000"
+        },
+        {
+          "direction": "out",
+          "other": "示例学派乙",
+          "other_id": "seed:sample/school/example-beta",
+          "kind": "influenced_by",
+          "polarity": 1,
+          "other_school": "示例学派乙",
+          "ref": "china-seed:relation:seed:sample/thinker/sample-person>seed:sample/school/example-beta",
+          "snapshot_version": "china-seed@sample#000000000000"
+        }
+      ],
+      "in": [
+        {
+          "direction": "in",
+          "other": "示例人物乙",
+          "other_id": "seed:sample/thinker/sample-person-b",
+          "kind": "influenced_by",
+          "polarity": 1,
+          "other_school": "示例学派",
+          "ref": "china-seed:relation:seed:sample/thinker/sample-person-b>seed:sample/thinker/sample-person",
+          "snapshot_version": "china-seed@sample#000000000000"
+        }
+      ]
+    },
+    "relation_count": 3,
+    "provenance": {
+      "source": "china-seed",
+      "stable_id": "seed:sample/thinker/sample-person",
+      "as_of": "2026-12-28",
+      "attribution": "示例归属文本（contract-shape fixture）",
+      "snapshot_version": "china-seed@sample#000000000000"
+    },
+    "resolution": {
+      "status": "found",
+      "face": "china-seed",
+      "current_id": "seed:sample/thinker/sample-person",
+      "label": "示例人物",
+      "kind": "thinker"
+    },
+    "coverage": {
+      "status": "available",
+      "detail": null
+    },
+    "events": [
+      {
+        "id": "ev-1930-01-01",
+        "time": "1930-01-01",
+        "title": "示例事件甲",
+        "summary": "示例人物在示例期刊发表示例文章。",
+        "source": {
+          "id": "src-sample-archive",
+          "label": "示例档案",
+          "url": "https://example.invalid/archive/1930-01-01"
+        },
+        "reading": "1930年1月1日发表示例文章"
+      },
+      {
+        "id": "ev-1955-06-15",
+        "time": "1955-06-15",
+        "title": "示例事件乙",
+        "summary": "示例人物参加示例研讨会。",
+        "source": {
+          "id": "src-sample-notice",
+          "label": "示例公告栏",
+          "url": "https://example.invalid/notices/1955-06-15"
+        },
+        "reading": "1955年6月15日参加示例研讨会"
+      }
+    ],
+    "judgment": {
+      "conclusion": "示例人物归入示例学派，登记快照内可核关系边共 3 条（出 2 / 入 1）。",
+      "evidence": [
+        {
+          "ref": "china-seed:relation:seed:sample/thinker/sample-person>seed:sample/school/example-beta",
+          "note": "出边 influenced_by 与 identity.school 指向示例学派乙"
+        },
+        {
+          "ref": "china-seed:snapshot:china-seed@sample#000000000000",
+          "note": "identity 与 relations 均取自该 snapshot_version"
+        }
+      ],
+      "confidence": "medium",
+      "may_be_wrong": "学派归属来自 curated 快照；关系边只覆盖已登记记录，可能缺漏未入库的师承或评论关系。",
+      "would_overturn": "若下一快照 provenance.snapshot_version 变更且 stable_id 指向的记录删除或修订 identity.school；若官方公告或档案记录显示示例人物不属于示例学派。",
+      "layer": "means"
+    },
+    "gaps": []
+  }
+}

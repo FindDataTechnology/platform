@@ -1,0 +1,34 @@
+{
+  "schema": "domain-golden-index/1",
+  "canonicalDomain": "securities-trading",
+  "packId": "wire-securities-trading",
+  "snapshotAt": "2026-12-26T21:35:20+00:00",
+  "domainsJsonSha256": "4bcb0e70996348fb0496ca70c2dac5846fcb5c0c8c05cee01ee8584a84de39b6",
+  "domainEntryFile": "domain-entry.json",
+  "domainEntrySha256": "209330726e5552079882828ea7c761b3da4efadeb42aeaa4a99fb7284f9ef735",
+  "domainEntryVerifiedAt": "2026-11-30",
+  "blueprintFile": "product-blueprint.yaml",
+  "blueprintOriginal": "/Users/chengsishi/finddata/paas-domain-ops-all-20261227/product-blueprints/securities-trading.yaml",
+  "blueprintSha256": "3334b041e8ff49d2d0d90f53d9537f9cc4472a2a4f420eede611ff43b5fc8f0e",
+  "blueprintVersion": 5,
+  "blueprintUpdated": "2026-12-27",
+  "blueprintSchema": "product-blueprint/v1",
+  "relatedBlueprints": [],
+  "counts": {
+    "outcomesCatalog": 3,
+    "outcomesBlueprint": 3,
+    "roles": 3,
+    "outOfScope": 5,
+    "userStories": 11,
+    "faces": 3,
+    "solves": 3,
+    "staleSolves": 0
+  },
+  "staleSolves": [],
+  "demo": {
+    "hasPrompt": true,
+    "prompt": "登录模拟盘演示账户，查出账户摘要、持仓与最近成交。",
+    "expectedPreview": "{\"account\":{\"currency\":\"USD\",\"cash_balance\":\"69884.1600\",\"equity\":\"100000.0000\",\"open_positions\":1},\"positions\":[{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}],\"last_fill\":{\"symbol\":\"007355\",\"side\":\"BUY\",\"quantity\":\"7894\",…"
+  },
+  "honestLimits": "只含目录快照与蓝图原文，不含线上实时回执、工具清单全量或运行日志；需要端到端证据时另行实跑。"
+}

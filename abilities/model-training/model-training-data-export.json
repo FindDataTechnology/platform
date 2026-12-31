@@ -1,0 +1,23 @@
+{
+  "schema": "ability/1",
+  "id": "model-training-data-export",
+  "name": "训练数据导出与就绪门禁",
+  "description": "从观测事实确定性导出训练数据与 manifest，复算校验、合并、比较差异，并用显式 preset 判定 ready、ready_with_warnings 或 blocked。",
+  "owner": "finddata/model-training",
+  "domain": "model-training",
+  "version": "1.0.0",
+  "contract": {
+    "input": "已采集的观测事实、导出配置与就绪 preset（如 sft-ready、strict、production）。",
+    "output": "可复算的训练数据目录、manifest 与就绪评估结果，blocker 具名。",
+    "boundary": "只做确定性诊断与显式裁决；不自动重切 split、不清洗泄漏、不增补样本。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "model-training-data-export",
+      "content": "# 训练数据导出与就绪门禁\n\n## 何时使用\n当任务涉及「训练数据导出与就绪门禁」时加载本能力。从观测事实确定性导出训练数据与 manifest，复算校验、合并、比较差异，并用显式 preset 判定 ready、ready_with_warnings 或 blocked。\n\n## 输入与输出\n- 输入：已采集的观测事实、导出配置与就绪 preset（如 sft-ready、strict、production）。\n- 输出：可复算的训练数据目录、manifest 与就绪评估结果，blocker 具名。\n\n## 执行步骤\n1. 用 `export-training` 从活跃快照导出稳定 dataset_id 的训练行与 manifest。\n2. 用 `validate-export` 复算 digest/count/join，用 `merge-export` 与 `diff-export` 处理增量与回归。\n3. 用 `assess-export` 按 preset 判定 ready / ready_with_warnings / blocked。\n\n## 护栏\n- 执行前在 zhiyantai-internal 仓库运行 `python scripts/bench_obs.py <command> --help` 确认真实参数；以命令输出与退出码为准，不编造结果。\n- 只做确定性诊断与显式裁决；不自动重切 split、不清洗泄漏、不增补样本。\n- 不自动修复泄漏、不自动重切 split 或改训练行绕过门禁。\n- 门禁结论必须带具名 blocker 与真实命令输出。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": []
+}

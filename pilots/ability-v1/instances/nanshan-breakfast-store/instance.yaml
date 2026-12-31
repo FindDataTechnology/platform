@@ -1,0 +1,215 @@
+# 具体实例 · instance-bundle/1 试点
+# 一个实例 = 一个具体商业问题（这里：深圳南山早餐店开店分析）
+# 包含：目标 + 输入/假设 + 能力集快照 + 执行记录 + 产出物 + 缺口 + 裁决
+schema: instance-bundle/1
+id: nanshan-breakfast-store
+name: 深圳南山早餐店 · 开店分析与商业计划书（试点实例）
+version: 1
+created: 2026-12-28
+updated: 2026-12-28
+status: pilot_assembled_illustrative
+owner: planning-packs-pilot
+is_real_business_data: false
+
+goal: >-
+  我想在深圳南山区开一家早餐店（预算 25 万，含转让/装修/设备/3 个月周转）。
+  请先帮我把信息源与分析方式配齐，做选址判断、单店算账、周边竞争环境分析，
+  给出可执行建议和一份商业计划书。
+
+profile:
+  ref: ../capability-profiles/commercial-analysis.yaml
+  id: commercial-analysis
+  role: store-advisor
+  requestedPermissions: []
+  grantedPermissions: []
+  assembly:
+    ref: assembly/store-advisor.capability-set.json
+    jsonPath: resolved.roles[0].snapshot
+    schema: capability-set/1
+    digest: sha256:0a8684d9844032a985ef791933cccf857b3c83e5cb9d13424432b9113f82d0f1
+    budget:
+      maxTokens: 5000
+      usedTokens: 2900
+      maxOptional: 0
+    selected:
+      - id: commercial-analysis:business-plan-draft
+        why: required
+        cost: 900
+      - id: commercial-analysis:info-source-dashboard
+        why: required
+        cost: 800
+      - id: commercial-analysis:store-business-checkup
+        why: required
+        cost: 1200
+    excluded:
+      - id: commercial-analysis:company-valuation
+        reason: permission
+        missing: [market.valuation.read]
+    deferred:
+      - id: commercial-analysis:macro-cycle-analysis
+        reason: no_match
+      - id: commercial-analysis:industry-chain-analysis
+        reason: no_match
+      - id: commercial-analysis:corporate-fundamental-analysis
+        reason: no_match
+  evidence_commands:
+    - node facet/cli/facet.js capability catalog --packs-dir planning-packs/pilots/ability-v1/packs --json
+    - node facet/cli/facet.js capability profile resolve --profile planning-packs/pilots/ability-v1/capability-profiles/commercial-analysis.yaml --role store-advisor --packs-dir planning-packs/pilots/ability-v1/packs --json
+
+inputs:
+  location:
+    city: 深圳市
+    district: 南山区
+    site: 某社区街铺（候选位置，未实地核验；不指代真实门牌）
+  business:
+    category: 早餐（肠粉/包子/粥/豆浆类组合）
+    area_sqm: 25
+    staff: 2（1 全职 + 1 兼职；演示配置）
+    opened: 未开业（拟开店）
+  assumptions:
+    - id: A1
+      label: 月租金
+      value: 8000
+      unit: 元/月
+      type: fixed
+      source: 试点演示假设，非真实租金报价
+      status: unverified
+      needs: 实地询价 + 租赁合同确认
+    - id: A2
+      label: 固定人工
+      value: 9000
+      unit: 元/月
+      type: fixed
+      source: 试点演示假设，非真实工资单
+      status: unverified
+      needs: 招聘/排班确认
+    - id: A3
+      label: 固定杂费（基础水电/物管/网络）
+      value: 1500
+      unit: 元/月
+      type: fixed
+      source: 试点演示假设
+      status: unverified
+      needs: 物业账单/设备功率核算
+    - id: A4
+      label: 客单价
+      value: 12
+      unit: 元/单
+      source: 试点演示假设
+      status: unverified
+      needs: 竞品菜单与目标客群定价对照
+    - id: A5
+      label: 单位变动成本（食材 + 包装 + 损耗）
+      value: 5
+      unit: 元/单
+      source: 试点演示假设
+      status: unverified
+      needs: 供应商报价与 BOM 试算
+    - id: A6
+      label: 日均单量
+      value: 150
+      unit: 单/日
+      source: 试点演示假设
+      status: unverified
+      needs: 早高峰 7 天实地客流计数
+    - id: A7
+      label: 月营业天数
+      value: 30
+      unit: 天/月
+      source: 试点演示假设
+      status: unverified
+      needs: 实际排班确认
+    - id: A8
+      label: 启动预算
+      value: 250000
+      unit: 元
+      source: 用户描述（示例口径）
+      status: unverified
+      needs: 转让费/装修/设备/押金逐项报价
+    - id: A9
+      label: 可动用周转现金（启动预算中剥离固定投入后的假设）
+      value: 90000
+      unit: 元
+      source: 试点演示假设（演示用，非用户确认）
+      status: unverified
+      needs: 用户现金流盘点
+  missing_for_production:
+    - 真实候选铺位门牌、实测早高峰客流、竞品数量与价格
+    - 转让费、押金、装修/设备报价与租期条款
+    - 供应商报价/BOM 与损耗率
+    - 营业执照/食品经营许可/环保与消防要求
+    - 外卖平台费率与上线计划（若做外卖）
+
+workflow:
+  - stage: capability_assembled
+    summary: 用 FACET CLI 真实解析 commercial-analysis profile，得到 store-advisor 的 capability-set/1 快照（digest 已固化）。
+    evidence: assembly/store-advisor.capability-set.json
+  - stage: information_source_mapped
+    summary: 按 info-source-dashboard 产出信息源地图（已取到/未取到/缺口）。
+    evidence: outputs/01-information-source.md
+  - stage: illustrative_checkup
+    summary: 用演示假设按 mb-business-checkup 四段式与三个计算器公开公式做试点演算；所有数字均标为假设演算，不是真实经营数据。正式运行需调用三个计算器技能与实时/统计取数。
+    evidence: outputs/02-store-checkup.md
+  - stage: plan_draft
+    summary: 按商业计划书结构产出草稿；明确标「商业计划书专用模板待建」，财务预测仅为假设情景。
+    evidence: outputs/03-business-plan-draft.md
+  - stage: verdicted
+    summary: 给出裁决与缺口：能力装配已验证；业务结论未验证；不可用于真实投资/开店决策。
+    evidence: outputs/04-evidence-and-verdict.yaml
+
+outputs:
+  - id: capability-assembly
+    path: outputs/00-capability-assembly.md
+    kind: capability-assembly-report
+  - id: information-source
+    path: outputs/01-information-source.md
+    kind: info-source-dashboard
+  - id: store-checkup
+    path: outputs/02-store-checkup.md
+    kind: business-checkup-draft
+  - id: business-plan
+    path: outputs/03-business-plan-draft.md
+    kind: business-plan-draft
+  - id: verdict
+    path: outputs/04-evidence-and-verdict.yaml
+    kind: evidence-verdict
+
+ledger:
+  backend: pilot-local-file
+  note: 非 FACET work store 账本；仅记录试点证据与命令，供人工复核。
+  entries:
+    - id: L1
+      type: capability-assembly
+      command: facet capability profile resolve --role store-advisor
+      digest: sha256:0a8684d9844032a985ef791933cccf857b3c83e5cb9d13424432b9113f82d0f1
+      status: verified
+    - id: L2
+      type: info-source-map
+      path: outputs/01-information-source.md
+      status: draft
+    - id: L3
+      type: store-checkup
+      path: outputs/02-store-checkup.md
+      status: illustrative-only
+    - id: L4
+      type: business-plan
+      path: outputs/03-business-plan-draft.md
+      status: draft-template-missing
+    - id: L5
+      type: verdict
+      path: outputs/04-evidence-and-verdict.yaml
+      status: pending-human-review
+
+verdict:
+  status: pilot_scaffold_ready
+  production_ready: false
+  usable_for_real_decision: false
+  summary: >-
+    试点证明了「具体问题 → 岗位能力档案 → FACET 真实装配快照 → 信息源/体检/商业计划书产出 → 缺口与裁决」
+    这条实例链路可以跑通；但本实例的业务数字全部是演示假设，未取真实数据、未调用正式三计算器引擎、
+    商业计划书模板待建，因此不能作为真实开店或投资决策依据。
+  next_actions:
+    - 用真实候选铺位替换 A1–A9 假设，并保存报价/合同/客流原始记录。
+    - 安装并实际运行 mb-business-checkup + 3 个计算器 + mb-signal-catering，输出真实计算器 provenance。
+    - 建设商业计划书专用模板（当前标模板待建）。
+    - 将本 instance 迁入 FACET work store 做 declare → settle → attribute 的真实闭环试验。

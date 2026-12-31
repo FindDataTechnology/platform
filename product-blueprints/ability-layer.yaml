@@ -1,0 +1,334 @@
+# 产品蓝图：ability-layer（版本化 Ability 对象 · 注册表 · 通道治理 · 运行观测 · 基线）
+
+# 定位：把「能力」从散落在领域目录 / pack / 智能体提示词里的隐式约定，做成独立于智能体运行时的
+# 版本化对象 ability/1：发布即不可变、绑定与解析解耦、按通道/门禁/灰度安全升级、按版本观测健康与
+# 结果、按领域批量导入上线。本蓝图 v5 登记长期契约与 11 条故事：7 条既有能力由 ability-layer-evidence
+# 验收，4 条按 ability 拆分的多领域推广故事由 Tide Fast Sprint 并行补齐缺失技能并经
+# ability-layer-rollout-evidence 验收；截至 2026-12-30 11 条均为 ready 且均由 receipt 判词 verified
+# （27/27 场景有声明），线上 /api/abilities 33 条、四条新增 ability resolve 200，不手改 verified。
+#
+# 与相邻蓝图的边界：
+# - `ability-training.yaml`：ability 层执行观测之后的训练数据导出、就绪门禁、训练包与训练闭环；
+# - `ability-decision-model.yaml`：ADM 选项打分模型专属方案；
+# - `law-workbench.yaml`：法律领域交付形态（工作台/预置/链路），本蓝图只负责把法律领域能力做成
+#   版本化 ability 并导入线上注册表（serious-text 8 个 ability）；
+# - 本蓝图：ability 对象的契约与生命周期、注册表与 API/CLI/运营面、通道晋级门禁、灰度、回滚、
+#   健康与 outcome 观测、领域批量导入。不是第二套模型训练体系，也不是智能体运行时本身。
+
+schema: product-blueprint/v1
+version: 5
+updated: 2026-12-30
+
+vision: >-
+  能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变，
+  智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
+  或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道
+  门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
+
+problem: >-
+  当前能力散落在领域目录、agent pack 与智能体提示词里，能力与具体智能体/会话绑定：升级一个技能
+  常要改多个智能体；无法回答「当前挂载的是哪一版能力、谁发布的、契约是什么、依赖哪些 MCP、出问题
+  回滚到哪一版」；跨版本 diff、晋级确认、灰度分流、按版本健康/结果观测都不存在。同时，领域能力
+  清单（domains.json）与真实可挂载的版本之间缺少确定性的生成与导入链路，容易出现「文档说有、线上
+  解析不到」的脱节。需要一个平台级的 ability 层把这些能力对象化，并让运行时与运营面消费同一份
+  可审计事实。
+
+outcomes:
+  - id: O1
+    text: 能力对象化且版本不可变：ability/1 定义 id/version/digest/contract/skills/mcpServers/permissions，同一版本相同内容幂等、不同内容被拒绝，跨 major 必须显式声明兼容性与破坏性；绑定到解析由纯函数内核完成（含生命周期门禁与确定性 rollout bucket），解析产出不可变挂载快照
+  - id: O2
+    text: 单一注册表真相：store + HTTP API（publish/list/detail/resolve/mounts/relations/executions/diff/health/channels/rollouts/outcomes）+ `facet ability` CLI + `#/abilities` 可见面读同一份数据；写路径统一 RBAC（无身份 401、deny 优先、未知 action fail-closed、策略可撤销即时生效）
+  - id: O3
+    text: 升级可控：任意两个不可变版本给出确定性 diff（ability-diff/1），移动通道路前给出只读影响预览（ability-channel-impact/1）；晋级按窗口契约/结果样本做三态评估（allow / confirmation_required / blocked），高风险差异需显式确认，支持回滚与防振荡
+  - id: O4
+    text: 运行可观测、可归因：按版本聚合挂载、spawn、契约通过与阻断的只读健康报告（ability-health/1）；契约事件带 abilityEntries 版本归因；挂载落后 stable 可确定性巡检并按权限批量刷新
+  - id: O5
+    text: 灰度与结果观测：stable 通道上按确定性 cohort（FNV-1a bucket）叠加百分比灰度，spawn outcome 按版本聚合成功率/失败率，供晋级门禁自动读取
+  - id: O6
+    text: 领域能力可确定性导入：从 domains.json + skills 目录生成 ability/1 manifest（缺技能如实 blocked 并列出缺失项），默认 dry-run，apply 幂等发布 ready 版本并回写 pack abilityRefs；法律 serious-text 8 个 ability 已在线上注册表可解析
+  - id: O7
+    text: 多领域 ability 可并行补齐上线：把剩余 blocked ability 按能力拆成互不冲突的独立故事，由 Tide Fast Sprint 同一批工作包并行补齐缺失技能、以导入器 dry-run 验收到 ready 并集成；集成后按领域执行线上 apply 与 resolve 验收
+
+roles:
+  - id: r-ability-author
+    name: 能力作者
+    wants: 把一组 skill/MCP/权限打包成独立版本的 ability，随时对比两个版本差异、看清改了什么、破坏性在哪里，而不用改任何智能体代码
+  - id: r-platform-operator
+    name: 平台运营者
+    wants: 在一个可见面里看清注册表、版本生命周期、谁挂载了哪个版本、哪个版本健康变差，并能通过带确认/门禁/灰度/回滚的通道升级安全地推进变化
+  - id: r-agent-runtime
+    name: 智能体运行者（会话与 spawn 运行时）
+    wants: 只提交 ability 绑定引用并锁定一次不可变挂载快照，stable 通道升级后新会话自动受益，历史执行仍能追溯到当时的版本与 digest
+  - id: r-domain-owner
+    name: 领域方案负责人
+    wants: 把领域能力清单一条命令确定性地变成线上可解析的 ability 版本，缺哪个技能一眼看到，重复导入不会造重复版本
+
+out_of_scope:
+  - 不新建第二套注册中心或鉴权内核：复用 FACET 既有 store/HTTP/RBAC/端口；不改写 ACP/ACL 协议本身
+  - 不把 ability 与具体 harness 或单一智能体绑定；不强制常驻会话与 spawn 一一绑定 ability
+  - 不修改已发布版本内容：任何修改必须发新版本 + 新 digest；不删除历史版本记录与审计事件
+  - 不自动修复缺技能的领域声明：缺技能时如实 blocked 并列出 missingSkills，不生成占位 skill
+  - 不做模型训练/评估闭环（属 ability-training.yaml）与 ADM 选项打分模型（属 ability-decision-model.yaml）
+  - 不把本蓝图任何故事手改为 verified；verified 只由 Tide gate/verdict 按不过期场景证据判定
+
+uses:
+  domains:
+    - facet
+
+user_stories:
+  - id: us-ability-versioned-object
+    title: 独立版本化的 ability/1 对象与纯解析内核（不可变版本、生命周期门禁、确定性 rollout bucket）
+    as_a: r-ability-author
+    i_want: 把能力定义为独立 ability/1 对象（id/version/digest/contract/skills/mcpServers/permissions）并保证发布版本不可变，由纯解析内核按绑定/通道把引用解析为不可变挂载快照
+    so_that: 会话与 spawn 运行时只消费 ability 引用，能力升级、拆分、合并不需要改智能体，历史快照始终可追溯到明确版本与 digest
+    status: ready
+    links:
+      changes: [ability-layer-evidence]
+    roles: [r-ability-author, r-agent-runtime]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-versioned-object-1
+        given: 已发布 ability 版本（如 legal-research@1.0.0，digest 固定），manifest 通过结构校验
+        when: 以相同内容再次发布同版本、以不同内容发布同版本号、以及跨 major 发布但未声明 compatibility.breaking
+        then: 相同内容幂等不产生新版本；同版本不同内容被拒绝（ability_version_immutable / 409）；跨 major 未声明破坏性被拒绝并返回 breaking 声明错误；声明破坏性后跨 major 发布成功
+      - id: acc-ability-versioned-object-2
+        given: 绑定列表同时包含显式 semver range 与通配 channel 引用，以及 active/deprecated/archived/retired 生命周期版本与灰度百分比配置
+        when: 调用纯解析内核 resolveAbilityBindings（含 lifecycleById 过滤与 cohortKey）与版本生命周期门禁
+        then: 解析产出不可变挂载快照（逐 ability 的 id/version/digest 与整体 digest）；非 active 版本不被新解析选中并被生命周期门禁拦截（已挂载 deprecated 版本仍可保留）；相同 cohortKey 的百分比 bucket 计算确定（FNV-1a 取模 100）且只作用于通配绑定
+
+  - id: us-ability-registry-api
+    title: 同一注册表真相：HTTP API、`facet ability` CLI 与 `#/abilities` 可见面
+    as_a: r-platform-operator
+    i_want: 用同一套注册表 API（publish、/api/abilities 列表与详情、resolve、mounts、relations、executions、diff、health）、`facet ability` CLI 与 `#/abilities` 页面查看与管理版本化 ability
+    so_that: 人、运维和智能体读同一份可审计事实，能在可见面上展开查看版本、契约、skills、MCP、权限与谱系
+    status: ready
+    links:
+      changes: [ability-layer-evidence]
+    roles: [r-platform-operator, r-agent-runtime]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-registry-api-1
+        given: 一个空的或已有数据的 ability 注册表存储
+        when: 运行注册表路由测试（读取路由公开、publish 需 creators/platform、detail/version/resolve/refresh/packId、谱系与 spawn 执行路由、通道路由、mounts 分页与批量刷新、stats、生命周期、diff/impact、health、晋级/回滚/灰度/outcome 路由）
+        then: 全部通过：读取接口按约定公开或带权限校验，写接口必须身份与权限，返回结构与错误码符合契约
+      - id: acc-ability-registry-api-2
+        given: 已构建的 CLI 命令与前端 abilities 客户端
+        when: 运行 `facet ability` CLI 测试与 `web/src/lib/abilities-client` 客户端测试
+        then: 全部通过：CLI 的 publish/list/detail/resolve/mounts/relations/executions/diff/health/channel/rollout/outcome 子命令与客户端调用、错误映射与路由契约一致
+
+  - id: us-ability-rbac-operator
+    title: 写路径统一 RBAC、契约事件与挂载漂移巡检
+    as_a: r-platform-operator
+    i_want: ability 写操作统一走 RBAC 裁决（无身份 401、deny 优先、未知 action fail-closed、策略不缓存以支持撤销即时生效），契约事件持久化并可被健康报告归因，挂载落后于 stable 的消费方可以确定性巡检
+    so_that: 写路径不会被未授权方改动，运营者能审计谁改了什么、哪些挂载已经落后需要刷新，且撤销授权立即生效
+    status: ready
+    links:
+      changes: [ability-layer-evidence]
+    roles: [r-platform-operator]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-rbac-operator-1
+        given: 一个带 creators/platform/普通用户组的身份上下文与一组 ability 写动作
+        when: 分别以无身份、无权限组、有权限组、以及策略撤销后的身份调用能力写路由
+        then: 无身份返回 401（RBAC_IDENTITY_REQUIRED）；deny 优先于 allow；未知 action fail-closed 被拒绝；策略不缓存，撤销后同一身份立即被拒绝，审计记录可追溯
+      - id: acc-ability-rbac-operator-2
+        given: 已登记的多条挂载记录（部分落后于 stable 通道当前版本）与巡检事件写入
+        when: 运行挂载漂移巡检与批量刷新 dry-run
+        then: 巡检只读识别落后挂载并生成确定性结果，dry-run 不修改挂载指针，真实刷新按权限执行并记录审计事件
+
+  - id: us-ability-upgrade-safety
+    title: 版本差异 diff（ability-diff/1）与通道路移动影响预览（ability-channel-impact/1）
+    as_a: r-ability-author
+    i_want: 对比任意两个不可变版本得到确定性差异（bump 类型、破坏性声明、contract/skills/mcpServers/permissions/metadata 变化与 warnings），并在移动通道路前预览对现有挂载的影响
+    so_that: 升级前就能判断是否破坏性、哪些挂载会受影响或需要灰度，而不是上线后才发现
+    status: ready
+    links:
+      changes: [ability-layer-evidence]
+    roles: [r-ability-author, r-platform-operator]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-upgrade-safety-1
+        given: 两个不可变 ability 版本（或包含不存在版本的对比请求）
+        when: 调用 getAbilityDiff 比较左右版本
+        then: 返回确定性 ability-diff/1（patch/minor/major bump、breaking 声明、各 section 变化与 warnings）；缺失版本返回明确错误而不是空 diff；只读、不修改任何数据
+      - id: acc-ability-upgrade-safety-2
+        given: 已有一组挂载（部分指向旧版本、部分已是最新、部分绑定不可用）
+        when: 调用 previewChannelMove 预览把通道指针移动到候选版本
+        then: 返回 ability-channel-impact/1，对受影响、未变化与被阻断的挂载分类清楚；预览只读、不移动通道指针
+
+  - id: us-ability-runtime-health
+    title: 版本级健康报告（ability-health/1）与契约事件逐版本归因
+    as_a: r-platform-operator
+    i_want: 按版本聚合挂载、spawn 执行、契约通过与阻断的只读健康报告，并把契约事件按 abilityEntries（id/version/digest）归因，旧表可平滑升级且历史行仍可读
+    so_that: 能回答「哪个版本在用、成功率如何、阻断原因是什么」，并能识别没有版本归因的历史事件
+    status: ready
+    links:
+      changes: [ability-layer-evidence]
+    roles: [r-platform-operator]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-runtime-health-1
+        given: 一段时间窗口内多个版本的挂载、spawn 执行与契约事件
+        when: 调用 getAbilityHealth 读取健康报告
+        then: 返回 ability-health/1，按版本汇总挂载数、spawn 数、契约通过与阻断分布与窗口；非法 windowDays 被拒绝；只读不修改数据
+      - id: acc-ability-runtime-health-2
+        given: 契约事件写入带 abilityEntries 版本归因与不带归因两种形态，以及旧版 ability_contract_events 表
+        when: 持久化契约事件并初始化旧表
+        then: 新事件按版本可过滤并归因到健康报告；旧表自动补齐 ability_entries 列且历史行仍可读，不丢数据
+
+  - id: us-ability-channel-governance
+    title: 通道晋级门禁、高风险确认、回滚防振荡、灰度分流与 outcome/成本观测
+    as_a: r-platform-operator
+    i_want: 通道路移动前按窗口契约样本/阻断率与 spawn outcome 样本/失败率做 fail-closed 晋级评估（allow / confirmation_required / blocked），高风险差异必须显式确认，支持回滚与防振荡，可按确定性 cohort 灰度分流，并按版本观测 outcome 与成本
+    so_that: 能力升级可控、可回滚、可量化，异常能被门禁自动挡住而不是靠人盯
+    status: ready
+    links:
+      changes: [ability-layer-evidence]
+    roles: [r-platform-operator, r-ability-author]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-channel-governance-1
+        given: 候选版本的窗口内契约样本与 spawn outcome 样本（正常、阻断率超阈值、样本不足、高风险 contract_changed/skills_removed）
+        when: 运行通道晋级门禁脚本与门禁相关路由测试
+        then: 正常样本返回 allow；样本不足或阻断/失败率超阈值 fail-closed 返回 blocked；高风险差异返回 confirmation_required，未显式确认不能移动指针，显式确认后才放行并写审计
+      - id: acc-ability-channel-governance-2
+        given: 已发布的多个版本、通道指针与灰度配置（百分比/cohort）
+        when: 运行 store 的晋级/回滚/防振荡/灰度/outcome 测试
+        then: 晋级与回滚只移动通道指针不重发版本并追加审计事件；防振荡拒绝过短时间内的反复移动；灰度百分比覆盖按确定性 cohort 分流且输入校验严格；spawn outcome 按版本聚合且非法观测被拒绝
+      - id: acc-ability-channel-governance-3
+        given: 通道晋级/回滚/灰度/outcome 的 HTTP 路由与运行现场（work-session 挂载能力）
+        when: 运行路由测试（v6/v7/v8 routes）与 work-session 本地能力解析测试
+        then: 路由在鉴权、参数校验、错误码与返回体上与 store 契约一致；work-session 解析绑定到真实可用版本并可上报 outcome
+
+  - id: us-ability-domain-import
+    title: 领域 ability 声明批量导入（dry-run/apply 幂等）与 pack abilityRefs 回写
+    as_a: r-domain-owner
+    i_want: 从 domains.json 与 skills 目录生成确定性 ability/1 manifest（技能齐全为 ready、缺技能为 blocked 并列出缺失项），默认 dry-run 输出报告，apply 只发布 ready 版本且重复执行幂等，并可回写 pack manifest 的 abilityRefs
+    so_that: 领域方案的能力清单可以直接变成线上注册表真实版本，而不是口头描述或零散手写；缺技能不会被静默占位
+    status: ready
+    links:
+      changes: [ability-layer-evidence]
+    roles: [r-domain-owner, r-platform-operator]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-domain-import-1
+        given: 领域声明、skills 目录与 skills catalog（含缺技能与 MCP 合并/鉴权头场景）
+        when: 运行导入器 dry-run 与 apply（含第二次执行、以及参数/发布失败路径）
+        then: dry-run 正确切分 ready/blocked、manifest 通过 validateAbilityManifest、报告确定性且不写任何 HTTP；apply 只发布 ready 版本、第二次执行跳过已存在版本而 blocked 从不发布；非法版本、缺少 base-url、发布被拒绝等失败以非零退出并给出清晰错误
+      - id: acc-ability-domain-import-2
+        given: 一组已包含部分 abilityRefs 的 pack manifest，以及待回写的 ready 领域 ability
+        when: 运行 `--write-pack-refs` 的 dry-run 与 `--apply`
+        then: 合并保留已有 refs 且只追加缺失 id，apply 幂等写入 ready refs 且不触碰 blocked 项
+
+  - id: us-ability-education-catalog-watch
+    title: 教育领域补全 edu-catalog-watch：edu-watch-sentinel 技能与 dry-run ready
+    as_a: r-domain-owner
+    i_want: 在 docs/vertical-packs/skills/edu-watch-sentinel/SKILL.md 编写许可目录盯梢技能，并让 domains.json 的 edu-catalog-watch 在导入器 dry-run 中达到 ready（missingSkills 为空）
+    so_that: 教育领域不再因缺 edu-watch-sentinel 保持 blocked，能力清单可继续按确定性导入流程上线
+    status: ready
+    links:
+      changes: [ability-layer-rollout-evidence]
+    roles: [r-domain-owner, r-platform-operator]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-education-catalog-watch-1
+        given: web/public/domains.json 的 education.edu-catalog-watch 仅声明技能 edu-watch-sentinel，当前仓库技能目录 docs/vertical-packs/skills 尚无该目录
+        when: 新增 docs/vertical-packs/skills/edu-watch-sentinel/SKILL.md 并运行 `node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --report /tmp/ability-education-import-report.json`
+        then: SKILL.md 含合法 front matter（name=edu-watch-sentinel、description 非空）且无 TODO/TBD/FIXME 占位符；报告 items 中 edu-catalog-watch status=ready、missingSkills=[]、skills 含 edu-watch-sentinel；manifest 通过 validateAbilityManifest
+      - id: acc-ability-education-catalog-watch-2
+        given: 新增的 edu-watch-sentinel 技能正文
+        when: 审阅技能的工作流与写面边界
+        then: 正文明确触发场景、每回合逐条目输出新资源/更新/撤回清单（含类别、目标标识与观测值）、零增量回合照记台账不静默、写面只使用订阅工具且无订阅工具时如实阻塞不伪造结果
+      - id: acc-ability-education-catalog-watch-3
+        given: 当前工作树与共享文档
+        when: 核对改动范围并运行 `node scripts/test-ability-domain-import.mjs`
+        then: 新增证据文档 docs/tide/sprints/fast-sprint-ability-layer/evidence/edu-catalog-watch.md 记录技能路径、dry-run 命令与实际 ready/blocked 结果、线上 apply 留待集成后执行；除该技能目录、该证据文档与 Tide 必选 change-summary 对象外不改其他文件，导入器单测通过
+
+  - id: us-ability-gov-source-readiness
+    title: 政务领域补全 source-readiness-monitoring：来源就绪门与异常卡技能
+    as_a: r-domain-owner
+    i_want: 在 docs/vertical-packs/skills 下编写 zx-source-readiness-gate 与 zx-timeseries-anomaly-card 两个技能，并让 domains.json 的 source-readiness-monitoring 在导入器 dry-run 中达到 ready（missingSkills 为空）
+    so_that: 政务领域不再因缺来源就绪与异常监测技能保持 blocked，能按同一确定性流程上线并复核来源证据
+    status: ready
+    links:
+      changes: [ability-layer-rollout-evidence]
+    roles: [r-domain-owner, r-platform-operator]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-gov-source-readiness-1
+        given: web/public/domains.json 的 gov-politics.source-readiness-monitoring 仅声明 zx-source-readiness-gate 与 zx-timeseries-anomaly-card，仓库技能目录尚无这两个技能
+        when: 新增 docs/vertical-packs/skills/zx-source-readiness-gate/SKILL.md 与 docs/vertical-packs/skills/zx-timeseries-anomaly-card/SKILL.md，并运行 `node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --report /tmp/ability-gov-politics-import-report.json`
+        then: 两个 SKILL.md 的 front matter name 与目录一致、description 非空且无 TODO/TBD/FIXME 占位符；报告 items 中 source-readiness-monitoring status=ready、missingSkills=[]、skills 同时包含两个技能；manifest 通过 validateAbilityManifest
+      - id: acc-ability-gov-source-readiness-2
+        given: 新增的两个政务监测技能正文
+        when: 审阅就绪门与异常卡的方法和证据要求
+        then: zx-source-readiness-gate 明确在分析前核查来源元数据、可访问性与最近更新/水位并输出可复核证据与阻塞状态；zx-timeseries-anomaly-card 明确时间窗与基线、停更/断流/异常放大判定、样本不足如实标注并输出可复核来源证据；两者均不编造未观测数据
+      - id: acc-ability-gov-source-readiness-3
+        given: 当前工作树与共享文档
+        when: 核对改动范围并运行 `node scripts/test-ability-domain-import.mjs`
+        then: 新增证据文档 docs/tide/sprints/fast-sprint-ability-layer/evidence/source-readiness-monitoring.md 记录两个技能路径、dry-run 命令与实际 ready/blocked 结果、线上 apply 留待集成后执行；除这两个技能目录、该证据文档与 Tide 必选 change-summary 对象外不改其他文件，导入器单测通过
+
+  - id: us-ability-investment-info-source
+    title: 投资研究补全 info-source-dashboard：securities-market-structure-read 技能
+    as_a: r-domain-owner
+    i_want: 在 docs/vertical-packs/skills/securities-market-structure-read/SKILL.md 编写证券市场结构观察读取技能，并让 domains.json 的 info-source-dashboard 在导入器 dry-run 中达到 ready（missingSkills 为空）
+    so_that: 信息源与数据看板能力补齐最后一项技能，投资研究领域可多上线一条能力并继续按 deterministic import 流程维护
+    status: ready
+    links:
+      changes: [ability-layer-rollout-evidence]
+    roles: [r-domain-owner, r-platform-operator]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-investment-info-source-1
+        given: web/public/domains.json 的 investment-research.info-source-dashboard 声明 15 个技能，其中 14 个已在 DAAS 技能目录，仓库技能目录缺 securities-market-structure-read
+        when: 新增 docs/vertical-packs/skills/securities-market-structure-read/SKILL.md，并运行 `node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --skills-dir "$HOME/finddata/DAAS/.claude/skills" --report /tmp/ability-investment-info-source-import-report.json`
+        then: SKILL.md front matter name=securities-market-structure-read、description 非空且无 TODO/TBD/FIXME 占位符；报告 items 中 info-source-dashboard status=ready、missingSkills=[]、skills 含全部 15 项；manifest 通过 validateAbilityManifest
+      - id: acc-ability-investment-info-source-2
+        given: 新增的 securities-market-structure-read 技能正文
+        when: 审阅技能的数据口径、来源与只读边界
+        then: 正文明确适用问题与触发词、读取证券市场结构观察数据时需标注口径/时间窗/来源、只做读取与解释不改写源数据、缺数据或接口不可用时如实说明并给出复核路径而不编造数值，并说明与 fd-daas-* 数据技能的分工衔接
+      - id: acc-ability-investment-info-source-3
+        given: 当前工作树与共享文档
+        when: 核对改动范围并运行 `node scripts/test-ability-domain-import.mjs`
+        then: 新增证据文档 docs/tide/sprints/fast-sprint-ability-layer/evidence/info-source-dashboard.md 记录技能路径、dry-run 命令与实际 ready/blocked 结果、线上 apply 留待集成后执行；除该技能目录、该证据文档与 Tide 必选 change-summary 对象外不改其他文件，导入器单测通过
+
+  - id: us-ability-investment-industry-chain
+    title: 投资研究补全 industry-chain-analysis：行情白名单与公司业务/指标/财报阅读技能
+    as_a: r-domain-owner
+    i_want: 在 docs/vertical-packs/skills 下编写 securities-quote-whitelist-read、corporate-business-composition-read、corporate-financial-indicators-read、corporate-financial-statements-read 四个技能，并让 domains.json 的 industry-chain-analysis 在导入器 dry-run 中达到 ready（missingSkills 为空）
+    so_that: 行业与产业链分析能力补齐全部缺失技能后可进入确定性导入上线，公司业务构成、指标与财报阅读有明确可复核边界
+    status: ready
+    links:
+      changes: [ability-layer-rollout-evidence]
+    roles: [r-domain-owner, r-platform-operator]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-investment-industry-chain-1
+        given: web/public/domains.json 的 investment-research.industry-chain-analysis 声明 11 个技能，其中 7 个已在 wire-presets 技能目录，仓库技能目录缺 4 个 company/quote 读取技能
+        when: 新增 docs/vertical-packs/skills 下 securities-quote-whitelist-read、corporate-business-composition-read、corporate-financial-indicators-read、corporate-financial-statements-read 四个 SKILL.md，并运行 `node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --skills-dir "$HOME/finddata/docs/wire-presets/skills" --report /tmp/ability-investment-industry-chain-import-report.json`
+        then: 四个 SKILL.md front matter name 与目录一致、description 非空且无 TODO/TBD/FIXME 占位符；报告 items 中 industry-chain-analysis status=ready、missingSkills=[]、skills 含全部 11 项；manifest 通过 validateAbilityManifest
+      - id: acc-ability-investment-industry-chain-2
+        given: 新增的四个投资研究技能正文
+        when: 审阅各技能的数据范围、报告期/口径与只读边界
+        then: securities-quote-whitelist-read 限定白名单内标的行情读取并禁止越出白名单或编造报价；corporate-business-composition-read 明确按业务/产品/地区构成读取并标注报告期与口径；corporate-financial-indicators-read 明确指标定义、报告期与来源；corporate-financial-statements-read 明确三表联动、同比/环比与异常/局限说明；四者缺数据时均如实说明并给复核路径
+      - id: acc-ability-investment-industry-chain-3
+        given: 当前工作树与共享文档
+        when: 核对改动范围并运行 `node scripts/test-ability-domain-import.mjs`
+        then: 新增证据文档 docs/tide/sprints/fast-sprint-ability-layer/evidence/industry-chain-analysis.md 记录四个技能路径、dry-run 命令与实际 ready/blocked 结果、线上 apply 留待集成后执行；除这四个技能目录、该证据文档与 Tide 必选 change-summary 对象外不改其他文件，导入器单测通过
+
+history:
+  - version: 5
+    date: 2026-12-30
+    note: "Tide Fast Sprint 收口：run-ability-layer-rollout-20261230-021737-1 的 pkt-004 产出 securities-market-structure-read 技能并通过人工 cherry-pick 1d51052bb0 集成（该轮其余 3 包与主线已有产物冲突未自动落地）；四条并行故事全部置 ready 并挂 links.changes=[ability-layer-rollout-evidence]。线上 --apply 后 education 3/3、gov-politics 2/2、investment-research 13/13，/api/abilities 总数 29→33；四条 ability 经 RBAC viewer agent 凭证 POST /api/abilities/resolve 均 200；不手改 verified"
+  - version: 4
+    date: 2026-12-30
+    note: "Tide Fast Sprint 首轮 run-ability-layer-rollout-20261230-015425-1 集成落地 3/4 条故事（education.edu-catalog-watch、gov-politics.source-readiness-monitoring、investment-research.industry-chain-analysis），这 3 条置 ready 并挂 links.changes=[ability-layer-rollout-evidence]；investment-research.info-source-dashboard 因该包会话结束时工作树无改动标记 no_changes，保留 draft 单独重跑收口，不手改 verified"
+  - version: 3
+    date: 2026-12-30
+    note: "把规划故事 us-ability-multi-domain-rollout 拆成 4 条可按 ability 并行执行的具体故事（education.edu-catalog-watch、gov-politics.source-readiness-monitoring、investment-research.info-source-dashboard、investment-research.industry-chain-analysis），每条只新增独立技能目录与独立证据文档、由导入器 dry-run 验收到 ready；配套 Tide Fast Sprint workstream 与 docs/tide/sprints/fast-sprint-ability-layer/README.md；不手改 verified"
+  - version: 2
+    date: 2026-12-29
+    note: "7 条已实现故事经用户 2026-12-29 批准由 draft 置 ready，并附 15 条验收场景复跑快照 ability-layer-gates-snapshot.json（--gates 判定 verified 7 / draft 1；Tide 台账尚无 gate 判词，不手改 verified）；规划故事 us-ability-multi-domain-rollout 保持 draft"
+  - version: 1
+    date: 2026-12-29
+    note: 初始基线：登记 ability-layer 长期契约与 8 条故事（7 条已实现由 ability-layer-evidence 场景证据承接，us-ability-multi-domain-rollout 为规划中），边界与 ability-training/ability-decision-model/law-workbench 显式区分

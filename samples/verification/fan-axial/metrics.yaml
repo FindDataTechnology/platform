@@ -1,0 +1,10 @@
+schema: verification-metrics/1
+domain: long-tail-axial-fan
+metric: airflow
+unit: m3/h
+tolerance: 0.05
+target: 120
+owner: "" # 待签：判据签字人
+note: >-
+  本指标契约是「目标能否降成可测指标」的产物：metric / unit / tolerance / owner 四项由签字人确认后，
+  样板的自检才具备判据效力。owner 为空表示尚未签字，只到 draft。

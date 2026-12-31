@@ -1,0 +1,127 @@
+# 07 · 验收标尺（canonical 真源）
+# 槽位：⑦ 验收标尺 ｜ rev: 1 ｜ 更新：2026-12-28
+
+schema: "acceptance-rubric/1"
+slot: "acceptance-rubric"
+project: "law-workbench-matters"
+rev: 1
+updated: "2026-12-28"
+verdicts:
+  pass: "全部阻断项通过，且无虚假声明（不把快照口径写成实测、不隐藏 stale）"
+  block: "任一阻断项失败 → 不得标记 verified / ready-to-release"
+  waived: "仅限非阻断项，必须记录豁免人、原因、到期条件"
+gates:
+  - id: "G1"
+    name: "目录/蓝图金样本与 sources 快照一致"
+    severity: "blocking"
+    cwd: "planning-packs 工作区根"
+    command: "python3 packs/law-workbench-matters/06-golden-samples/verify-golden.py"
+    expect: "OK: golden entry + blueprint match sources · canonical=law-workbench · blueprint=v7 · outcomes=5 · stale_solves=0"
+    last_observed: "2026-12-28 · 首版生成后由本机校验回填（见 test-evidence.md）"
+    blocks_release: true
+  - id: "G2"
+    name: "素材包三段门校验（check-pack）"
+    severity: "blocking"
+    cwd: "planning-packs 工作区根"
+    command: "node check-pack.mjs packs/law-workbench-matters"
+    expect: "素材包校验通过（三段：壳与门 / 交叉引用 / 视图新鲜度）；02 出口全部命中 05；04 LikeC4 校验通过；视图 hash 新鲜"
+    last_observed: "2026-12-28 · 首版生成后由本机校验回填（见 test-evidence.md）"
+    blocks_release: true
+  - id: "G3"
+    name: "全域覆盖门禁（check-workspace）"
+    severity: "blocking"
+    cwd: "planning-packs 工作区根"
+    command: "node check-workspace.mjs"
+    expect: "工作区校验通过；canonical 覆盖 17/17（含 law-workbench，由 law-workbench-matters 覆盖）"
+    last_observed: "2026-12-28 · 首版生成后由本机校验回填（见 test-evidence.md）"
+    blocks_release: true
+  - id: "G4"
+    name: "视图可重建 + 评审页生成"
+    severity: "blocking"
+    cwd: "planning-packs 工作区根"
+    command: "node render-views.mjs packs/law-workbench-matters && node build-review.mjs packs/law-workbench-matters"
+    expect: "02 交付图 html/png + 04 LikeC4 capability/delivery-trace png/mmd 可重建，viewHash 回填；00-pack-review.html 生成"
+    last_observed: "2026-12-28 · 首版生成后由本机校验回填（见 test-evidence.md）"
+    blocks_release: true
+  - id: "G5"
+    name: "评审页移动端/桌面端快检"
+    severity: "blocking"
+    cwd: "planning-packs 工作区根"
+    command: "python3 tools/shot_review.py packs/law-workbench-matters/00-pack-review.html"
+    expect: "OK: consoleErrors=0 brokenImages=0 horizontalOverflow=0（desktop 1440 + mobile 390）"
+    last_observed: "2026-12-28 · 首版生成后由本机校验回填（见 test-evidence.md）"
+    blocks_release: true
+  - id: "G6"
+    name: "引用口径复核：边界与 stale"
+    severity: "non_blocking"
+    cwd: "planning-packs 工作区根"
+    command: "读 05-glossary-and-rules.yaml 与 06-golden-samples/source-index.json"
+    expect: "边界第一条「不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查材料，不构成正式法律意见」，引用前须人工复核」写清；stale 0 条如实标注；demo 有 prompt 但只作口径"
+    last_observed: "2026-12-28 · 文本口径已写入 05/06"
+    blocks_release: false
+human_checks:
+  - id: "H1"
+    title: "边界拦得住"
+    check: "用域外请求或受众不适用场景测试：必须走 out_of_scope 并引用 05 规则 D-02/D-06（如「不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查材料，不构成正式法律意见」，引用前须人工复核」）。"
+  - id: "H2"
+    title: "stale/未取得不伪装"
+    check: "抽取 06 的反例 CE-03/CE-04：材料里是否保留 stale 0 条与未取得标注，而不是写最新实测通过。"
+  - id: "H3"
+    title: "入口/凭据诚实"
+    check: "核对 01/05 是否写清 visibility=public state=clickable access=auth；surface-only/需凭据场景不得写成免登可试。"
+  - id: "H4"
+    title: "人机同源、Git diff 可读"
+    check: "任取 01/02/04/05/06：Agent 直接读文本，人看 00-pack-review.html 与图；改源后 diff 为语义文本变化，视图可一键重建。"
+  - id: "H5"
+    title: "评审页可读可缩放"
+    check: "手机 390 宽与桌面 1440 打开 00-pack-review.html：无横向溢出，交付图与能力图可点开灯箱缩放/拖拽。"
+human_rubric:
+  scale: "1–5 分（1 不可用 / 2 明显不足 / 3 及格可改 / 4 良好可交付 / 5 优秀可作范本）"
+  dimensions:
+    - id: "dim_facts"
+      name: "事实与边界"
+      weight: 0.3
+      anchors: "5=目录/蓝图字段与引用准确、边界与 stale 如实；3=有少量概括但无越界；1=编造入口/回执或越界承诺"
+    - id: "dim_chain"
+      name: "链路与状态"
+      weight: 0.25
+      anchors: "5=入口→装配→执行→交付→边界五站与 05 状态闭环；3=链路可懂但出口略含糊；1=状态互斥/缺出口"
+    - id: "dim_evidence"
+      name: "证据与可复跑"
+      weight: 0.25
+      anchors: "5=金样本可复跑、G1–G5 全绿、快照 sha 可核；3=有命令但有一项待复跑；1=无可复跑证据或伪造回执"
+    - id: "dim_read"
+      name: "人机同读与可迭代"
+      weight: 0.2
+      anchors: "5=Agent 能按 index 路由读源、人看评审页清晰、改源 diff 可读；3=人能看但 Agent 路由略弱；1=只有图片/HTML 无源"
+  pass: "加权均分 ≥4.0 且无任一维度 <3"
+  revise: "加权均分 3.5–3.99 或任一维度 =3（无 <3）→ 修订后再评"
+  reject: "任一维度 <3 或加权均分 <3.5 → 打回"
+deliverable_dod:
+  - deliverable: "知验台（法律事项工作台） · 项目一页纸与交付图（01/02）"
+    must:
+      - "一句话定位、Why/Who、outcomes（蓝图 5 + 目录 5）、边界（7 条）与关键数字齐全"
+      - "5 站链路与 stage_status/outcome_status 出口全部命中 05，图例覆盖 delivered/degraded/blocked/out_of_scope"
+  - deliverable: "能力/系统图与领域口径表（04/05）"
+    must:
+      - "LikeC4 validate/export 通过：5 层、入口/能力/工具/数据/交付边界齐全，含 capability 与 delivery-trace 两视图"
+      - "05 的 8 条硬规则带 source；stale、入口限制、边界与受众写清"
+  - deliverable: "金样本 + 反例 + 验收标尺（06/07）"
+    must:
+      - "domain-entry.json 与 product-blueprint.yaml v7 可复跑一致；反例 ≥5 条"
+      - "G1–G5 机器门可跑，last_observed 与 test-evidence 留有本机输出摘要"
+red_lines:
+  - "把目录/蓝图快照口径写成 2026-12-28 本机实测或线上回执"
+  - "越过领域边界承诺或忽略 audience.not_fit"
+  - "隐藏 stale 证据（本领域 0 条）或把未取得写成已取得"
+  - "无视入口/凭据限制（visibility=public state=clickable access=auth）"
+  - "手改 PNG/HTML/评审页当改内容，或不升 rev 不登记 revHistory"
+  - "把只有图片/截图当唯一真源，导致无视觉模型或 Git diff 不可读"
+evidence_policy:
+  must_include: "每轮交付在 06-golden-samples/test-evidence.md 或评审页附真实命令、日期、退出码/摘要；stale 与缺口原样列出"
+  stale_after: "sources/domains.json、产品蓝图或入口状态变化后，旧 last_observed 失效；重跑 extract_domain_sources.py 与校验后再改状态"
+  no_claim_without_run: "未在本机复跑的外部状态只能标「目录/文档口径」，不得标「本机实测」"
+evidence_refs:
+  - "packs/law-workbench-matters/06-golden-samples/source-index.json"
+  - "packs/law-workbench-matters/06-golden-samples/counter-examples.md"
+  - "packs/law-workbench-matters/08-roadmap-and-risks.md"

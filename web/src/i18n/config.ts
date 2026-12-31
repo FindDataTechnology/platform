@@ -1,0 +1,1 @@
+../../../packages/core/src/shared/i18n/config.ts

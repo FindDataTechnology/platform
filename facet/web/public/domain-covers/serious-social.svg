@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="严肃社交（智语） 封面">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080e1e"/><stop offset="0.55" stop-color="#0b1630"/><stop offset="1" stop-color="#0a1328"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.86" cy="0.18" r="0.62">
+      <stop offset="0" stop-color="#ff9d86" stop-opacity="0.32"/><stop offset="0.45" stop-color="#ff6f91" stop-opacity="0.11"/><stop offset="1" stop-color="#ff6f91" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.08" cy="0.96" r="0.46">
+      <stop offset="0" stop-color="#ff6f91" stop-opacity="0.18"/><stop offset="1" stop-color="#ff6f91" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0 H0 V48" fill="none" stroke="rgba(255,255,255,0.055)" stroke-width="1"/>
+    </pattern>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="26"/></filter>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#grid)"/>
+  <rect width="1200" height="675" fill="url(#glow)"/>
+  <rect width="1200" height="675" fill="url(#glow2)"/>
+  <circle cx="960" cy="310" r="240" fill="#ff9d86" opacity="0.07" filter="url(#soft)"/>
+  <g font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',-apple-system,sans-serif">
+    <rect x="72" y="92" width="271" height="36" rx="18" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.14)"/>
+    <text x="92" y="116" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15.5" letter-spacing="1.6" fill="#ff9d86">COLLABORATION &amp; SOCIAL</text>
+    <text x="72" y="252" font-size="82" font-weight="750" letter-spacing="-1.5" fill="#f2f5ff">严肃社交</text>
+    <text x="74" y="296" font-size="23" fill="#ff9d86" opacity="0.92">智语</text>
+    <rect x="74" y="328" width="56" height="4" rx="2" fill="#ff9d86"/>
+    <text x="74" y="380" font-size="23" fill="#b8c5e8">与你的智能体分身同场开会</text>
+    <text x="74" y="596" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15" letter-spacing="1" fill="rgba(184,197,232,0.62)">3 EVIDENCE · 3 OPEN-SOURCE REPO</text>
+    <text x="74" y="630" font-size="14" letter-spacing="2.5" fill="rgba(184,197,232,0.42)">FINDATA · 千面 FACET</text>
+  </g>
+  <g>
+        <rect x="786" y="144" width="244" height="122" rx="26" fill="rgba(18,28,58,0.78)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <circle cx="826" cy="205" r="21" fill="#ff9d86"/>
+        <rect x="862" y="186" width="130" height="11" rx="5.5" fill="rgba(255,255,255,0.5)"/>
+        <rect x="862" y="210" width="92" height="9" rx="4.5" fill="rgba(255,255,255,0.28)"/>
+        <rect x="884" y="286" width="244" height="108" rx="26" fill="rgba(28,36,74,0.9)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <circle cx="924" cy="340" r="19" fill="#ff6f91"/>
+        <rect x="958" y="322" width="120" height="10" rx="5" fill="rgba(255,255,255,0.46)"/>
+        <rect x="958" y="344" width="74" height="8" rx="4" fill="rgba(255,255,255,0.26)"/>
+        <rect x="804" y="414" width="190" height="82" rx="22" fill="rgba(20,30,62,0.92)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <circle cx="840" cy="455" r="15" fill="#ff9d86" opacity="0.75"/>
+        <line x1="870" y1="446" x2="960" y2="446" stroke="rgba(255,255,255,0.38)" stroke-width="8" stroke-linecap="round"/>
+        <line x1="870" y1="465" x2="930" y2="465" stroke="rgba(255,255,255,0.22)" stroke-width="7" stroke-linecap="round"/>
+        <circle cx="1062" cy="206" r="42" fill="none" stroke="#ff6f91" stroke-width="4" opacity="0.6" stroke-dasharray="5 8"/></g>
+  <rect x="0.75" y="0.75" width="1198.5" height="673.5" rx="0" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+</svg>

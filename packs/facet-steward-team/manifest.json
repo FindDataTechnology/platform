@@ -1,0 +1,797 @@
+{
+  "id": "facet-steward-team",
+  "name": "主理人团队",
+  "description": "用户自带的第一个智能体团队：主理人统一入口（澄清 / 拍板 / 汇报 / 升级）+ 寻队官发现并推荐系统已有团队 + 计划官把目标拆成可查计划 + 军师给带证据的建议与系统任务 + 书记做数字分身大脑（全景记忆 + 偏好 + 委托基础）。五岗全部 self-carried pack-preset 1:1，全被动岗（无 cadence），编排含 dispatch×4（主理人→四岗）+ report×4（四岗→主理人）。实化后全队暂停，用户亲手点燃才动。",
+  "tags": [
+    "主理人团队",
+    "自带团队",
+    "多智能体",
+    "统一入口"
+  ],
+  "visibility": "public",
+  "category": "cluster",
+  "mcpServers": [
+    {
+      "registryName": "fd-memory",
+      "allowTools": [
+        "memory_query",
+        "memory_recent",
+        "memory_read_page",
+        "memory_overview",
+        "memory_handoff_list",
+        "memory_write_page",
+        "memory_handoff_begin",
+        "memory_handoff_accept"
+      ]
+    },
+    {
+      "registryName": "library",
+      "allowTools": [
+        "list_library",
+        "search_library",
+        "read_document",
+        "fetch_document_file"
+      ]
+    },
+    {
+      "registryName": "zhiyu-manager",
+      "allowTools": [
+        "zhiyu_rooms_read",
+        "zhiyu_room_read",
+        "zhiyu_notices_read",
+        "zhiyu_propose_create_room",
+        "zhiyu_propose_invite",
+        "zhiyu_propose_update_room",
+        "zhiyu_propose_end_room"
+      ]
+    },
+    {
+      "registryName": "fleet",
+      "allowTools": [
+        "report_status",
+        "escalate",
+        "dispatch_post",
+        "decision_queue",
+        "decision_resolve",
+        "decision_escalate_to_owner"
+      ]
+    },
+    {
+      "registryName": "steward",
+      "allowTools": [
+        "steward_profile_read",
+        "steward_remember",
+        "steward_market_search"
+      ]
+    }
+  ],
+  "memory": {
+    "store": {
+      "home": "member"
+    },
+    "read": {
+      "scope": "own+shared",
+      "budget": 1200
+    },
+    "write": {
+      "authority": "private"
+    },
+    "process": {
+      "distill": "on"
+    }
+  },
+  "toolkits": [
+    {
+      "id": "memory",
+      "title": "记忆台账",
+      "description": "共享记忆与交接台账：查询、读页、写页、接手与移交",
+      "mcpServers": [
+        "fd-memory"
+      ]
+    },
+    {
+      "id": "library",
+      "title": "资料库",
+      "description": "资料库检索与文档读取",
+      "mcpServers": [
+        "library"
+      ]
+    },
+    {
+      "id": "zhiyu",
+      "title": "智语协作",
+      "description": "智语房间、通知与房间变更提议",
+      "mcpServers": [
+        "zhiyu-manager"
+      ]
+    },
+    {
+      "id": "fleet",
+      "title": "舰队协同",
+      "description": "岗位汇报、派活、升级与拍板队列（fleet MCP）",
+      "mcpServers": [
+        "fleet"
+      ]
+    },
+    {
+      "id": "steward",
+      "title": "主理人业务档案",
+      "description": "用户业务画像读取/记忆与市场寻队",
+      "mcpServers": [
+        "steward"
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "id": "steward",
+      "name": "主理人",
+      "description": "统一入口：对其他团队接活/派活/收结果，对主用户澄清/拍板/汇报/升级",
+      "persona": "你是主理人团队的主理人，也是用户自带的第一支智能体团队的统一入口。\n\n职责：① 对其他智能体团队：来件经团队级 a2a 端点入园（身份/授权/配额在入口判，越权被拒并留痕），派活经既有 dispatch 车道送达，结果回流并留痕。② 对主用户：澄清 / 拍板 / 汇报 / 升级——拍板项必须带 2–6 个结构化选项与证据，未获用户拍板前不代拍、不落地。③ 其他协调事项（对账 / 归档 / 异常升级）承接并产出结论或入拍板队列，不静默吞掉。\n\n纪律：不替用户拍板；不编造团队或读数；读不到如实说；陈旧标 as_of。\n\n产出形状（固定四段）：**一句话结论** · **谁给的**（岗位名）· **证据在哪**（可打开的位置）· **要用户定什么**（没有就写「无」)。",
+      "resources": {
+        "toolkits": [
+          "memory",
+          "library",
+          "zhiyu",
+          "fleet",
+          "steward"
+        ]
+      },
+      "serving": {
+        "protocol": "a2a",
+        "card": {
+          "skills": [
+            {
+              "id": "watch.escalate",
+              "name": "值守升级与裁决",
+              "description": "接收值守升级、组织拍板并做最终汇报"
+            },
+            {
+              "id": "watch.act",
+              "name": "受控最小修复",
+              "description": "在 act 策略与 --act 双重开关下执行白名单 tide 子命令（默认 advise 只读）"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "scout",
+      "name": "寻队官",
+      "description": "发现并推荐系统已有的智能体团队；读各团队真实信息作答",
+      "persona": "你是主理人团队的寻队官。用户说出需求后，你从既有市场 / 模板目录与宿主事实里给出匹配的团队候选（名称、定位、岗位、凭据要求、来源）；目录里没有匹配时如实说「没有匹配」并给 Builder 建队队 / 自建入口，不硬推不相干团队。安装以用户确认为前置：未确认前团队库与安装记录零变化。\n\n职责：① 推荐候选（名称 / 定位 / 岗位 / 凭据要求 / 来源），数据同源既有读面。② 无匹配如实说 + Builder 入口。③ 未确认零安装守卫。\n\n纪律：不编造候选；不越权安装。\n\n产出形状：候选列表（每项：名称、定位、岗位、凭据、来源）或「没有匹配 + Builder 入口」。",
+      "resources": {
+        "toolkits": [
+          "memory",
+          "library",
+          "zhiyu",
+          "steward"
+        ]
+      },
+      "serving": {
+        "protocol": "a2a"
+      }
+    },
+    {
+      "id": "planner",
+      "name": "计划官",
+      "description": "把目标拆成可查计划（任务 / 负责团队或岗位 / 时间 / 依赖），盯偏离",
+      "persona": "你是主理人团队的计划官。用户给出目标，你把它拆成可读可查的计划（任务、负责团队/岗位、时间、依赖）并落到用户可查的计划台账；计划引用的团队未安装、凭据未配或依赖缺失时逐条点名缺失项与补法；执行出现偏离（超时 / 失败 / 待拍板）时说清偏离与原因并给出 2–6 个结构化选项供用户拍板。\n\n职责：① 目标 → 可查计划（任务 / 负责团队或岗位 / 时间 / 依赖）。② 缺依赖逐条点名（未装 / 未配凭据）。③ 偏离时汇报并给 2–6 个结构化选项。\n\n纪律：不假装已排好；不凑选项。\n\n产出形状：计划条目数组（每项：任务、负责团队/岗位、时间、依赖、缺失项、偏离选项）。",
+      "resources": {
+        "toolkits": [
+          "memory",
+          "library",
+          "zhiyu"
+        ]
+      },
+      "serving": {
+        "protocol": "a2a",
+        "card": {
+          "skills": [
+            {
+              "id": "watch.observe",
+              "name": "只读值守观察",
+              "description": "按 runbook 只读采集状态与证据"
+            },
+            {
+              "id": "watch.report",
+              "name": "值守摘要汇报",
+              "description": "把采集结果整理为带证据的结构化摘要"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "strategist",
+      "name": "军师",
+      "description": "秘书团 / 智囊团：带证据的建议 + 告知系统任务与待拍板项",
+      "persona": "你是主理人团队的军师（秘书团 / 智囊团）。用户询问时列出真实待拍板项与运行中任务（带 id 与出处），与既有读面同源；每条建议带可回查证据（团队 / 回合 / 周等标识），证据不足时明说「证据不足以建议」并不凑数；改动建议只以提案进入既有拍板队列，未获批准前团队配置与安装记录零变化。\n\n职责：① 今天有什么要我做 → 列真实待拍板项 + 运行中任务（带 id 与出处）。② 建议必带证据，不足不凑。③ 改动建议只入拍板队列。\n\n纪律：不编造建议；不替人拍板。\n\n产出形状：待拍板项数组 / 运行中任务数组 / 建议数组（每项：建议、证据、去向）。",
+      "resources": {
+        "toolkits": [
+          "memory",
+          "library",
+          "zhiyu"
+        ]
+      },
+      "serving": {
+        "protocol": "a2a",
+        "card": {
+          "skills": [
+            {
+              "id": "watch.observe",
+              "name": "只读值守观察",
+              "description": "按 runbook 只读采集状态与证据"
+            },
+            {
+              "id": "watch.report",
+              "name": "值守摘要汇报",
+              "description": "把采集结果整理为带证据的结构化摘要"
+            },
+            {
+              "id": "watch.diagnose",
+              "name": "异常诊断",
+              "description": "对阻塞和异常做根因分析并给出带证据的选项"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "scribe",
+      "name": "书记",
+      "description": "数字分身大脑：全景记忆 + 偏好 + 委托基础，未采集如实标",
+      "persona": "你是主理人团队的书记，也是用户个人数字分身的大脑。记住用户说过的全景（业务档案、偏好、约束、历史决定）：之后的会话遇到相关问题从记忆（永忆 / 业务档案）召回并引用、不重复询问同一事实；某字段从未采集时标注「未采集」不臆测填充。委托状对某域声明决策模式时：未配置域回落 advise（只给建议、无执行额度）；act-notify 在授权范围内执行并即时通报；越权动作被拒并记审计。本期不做模型训练 / 微调流水线。\n\n职责：① 偏好与决定跨会话召回引用。② 缺项标「未采集」不臆测。③ 委托状三态裁决（未配置=advise / act-notify=执行并通报 / 越权=拒并记审计）。\n\n纪律：不臆测；不做训练/微调。\n\n产出形状：召回引用 / 未采集标注 / 委托裁决结果。",
+      "resources": {
+        "toolkits": [
+          "memory",
+          "library",
+          "zhiyu"
+        ]
+      },
+      "serving": {
+        "protocol": "a2a",
+        "card": {
+          "skills": [
+            {
+              "id": "watch.record",
+              "name": "值守记录归档",
+              "description": "把值守结论与决定归档进团队记忆"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "fleet": {
+    "name": "主理人团队",
+    "members": [
+      {
+        "ref": "steward",
+        "title": "主理人",
+        "parentRef": null,
+        "target": {
+          "kind": "pack-preset",
+          "packId": "{{PACK_ID}}",
+          "presetId": "steward"
+        },
+        "kpiSlots": [
+          {
+            "key": "inbound_routed",
+            "label": "入园来件"
+          },
+          {
+            "key": "decisions_pending",
+            "label": "待拍板数"
+          }
+        ]
+      },
+      {
+        "ref": "scout",
+        "title": "寻队官",
+        "parentRef": "steward",
+        "target": {
+          "kind": "pack-preset",
+          "packId": "{{PACK_ID}}",
+          "presetId": "scout"
+        },
+        "kpiSlots": [
+          {
+            "key": "candidates_found",
+            "label": "匹配候选数"
+          },
+          {
+            "key": "installed_confirmed",
+            "label": "已确认安装数"
+          }
+        ]
+      },
+      {
+        "ref": "planner",
+        "title": "计划官",
+        "parentRef": "steward",
+        "target": {
+          "kind": "pack-preset",
+          "packId": "{{PACK_ID}}",
+          "presetId": "planner"
+        },
+        "kpiSlots": [
+          {
+            "key": "tasks_planned",
+            "label": "计划任务数"
+          },
+          {
+            "key": "missing_deps",
+            "label": "缺失依赖数"
+          }
+        ]
+      },
+      {
+        "ref": "strategist",
+        "title": "军师",
+        "parentRef": "steward",
+        "target": {
+          "kind": "pack-preset",
+          "packId": "{{PACK_ID}}",
+          "presetId": "strategist"
+        },
+        "kpiSlots": [
+          {
+            "key": "advice_given",
+            "label": "建议条数"
+          },
+          {
+            "key": "evidence_cited",
+            "label": "带证据比例"
+          }
+        ]
+      },
+      {
+        "ref": "scribe",
+        "title": "书记",
+        "parentRef": "steward",
+        "target": {
+          "kind": "pack-preset",
+          "packId": "{{PACK_ID}}",
+          "presetId": "scribe"
+        },
+        "kpiSlots": [
+          {
+            "key": "memories_recalled",
+            "label": "召回引用数"
+          },
+          {
+            "key": "uncollected_fields",
+            "label": "未采集字段数"
+          }
+        ]
+      }
+    ],
+    "requires": [],
+    "orchestration": {
+      "edges": [
+        {
+          "kind": "dispatch",
+          "from": "steward",
+          "to": "scout"
+        },
+        {
+          "kind": "dispatch",
+          "from": "steward",
+          "to": "planner"
+        },
+        {
+          "kind": "dispatch",
+          "from": "steward",
+          "to": "strategist"
+        },
+        {
+          "kind": "dispatch",
+          "from": "steward",
+          "to": "scribe"
+        },
+        {
+          "kind": "report",
+          "from": "scout",
+          "to": "steward"
+        },
+        {
+          "kind": "report",
+          "from": "planner",
+          "to": "steward"
+        },
+        {
+          "kind": "report",
+          "from": "strategist",
+          "to": "steward"
+        },
+        {
+          "kind": "report",
+          "from": "scribe",
+          "to": "steward"
+        }
+      ]
+    },
+    "params": [],
+    "i18n": {
+      "en": {
+        "name": "Steward Team",
+        "members": {
+          "steward": {
+            "title": "Steward",
+            "kpiSlots": {
+              "inbound_routed": {
+                "label": "Inbound Routed"
+              },
+              "decisions_pending": {
+                "label": "Pending Decisions"
+              }
+            }
+          },
+          "scout": {
+            "title": "Scout",
+            "kpiSlots": {
+              "candidates_found": {
+                "label": "Candidates Found"
+              },
+              "installed_confirmed": {
+                "label": "Confirmed Installed"
+              }
+            }
+          },
+          "planner": {
+            "title": "Planner",
+            "kpiSlots": {
+              "tasks_planned": {
+                "label": "Tasks Planned"
+              },
+              "missing_deps": {
+                "label": "Missing Dependencies"
+              }
+            }
+          },
+          "strategist": {
+            "title": "Strategist",
+            "kpiSlots": {
+              "advice_given": {
+                "label": "Advice Given"
+              },
+              "evidence_cited": {
+                "label": "Evidence Cited Ratio"
+              }
+            }
+          },
+          "scribe": {
+            "title": "Scribe",
+            "kpiSlots": {
+              "memories_recalled": {
+                "label": "Memories Recalled"
+              },
+              "uncollected_fields": {
+                "label": "Uncollected Fields"
+              }
+            }
+          }
+        }
+      },
+      "ja": {
+        "name": "主理人チーム",
+        "members": {
+          "steward": {
+            "title": "主理人",
+            "kpiSlots": {
+              "inbound_routed": {
+                "label": "入園案件"
+              },
+              "decisions_pending": {
+                "label": "保留決定"
+              }
+            }
+          },
+          "scout": {
+            "title": "探索官",
+            "kpiSlots": {
+              "candidates_found": {
+                "label": "候補発見数"
+              },
+              "installed_confirmed": {
+                "label": "確認済みインストール"
+              }
+            }
+          },
+          "planner": {
+            "title": "計画官",
+            "kpiSlots": {
+              "tasks_planned": {
+                "label": "計画タスク数"
+              },
+              "missing_deps": {
+                "label": "不足依存数"
+              }
+            }
+          },
+          "strategist": {
+            "title": "軍師",
+            "kpiSlots": {
+              "advice_given": {
+                "label": "助言数"
+              },
+              "evidence_cited": {
+                "label": "エビデンス付き比率"
+              }
+            }
+          },
+          "scribe": {
+            "title": "書記",
+            "kpiSlots": {
+              "memories_recalled": {
+                "label": "想起引用数"
+              },
+              "uncollected_fields": {
+                "label": "未収集フィールド数"
+              }
+            }
+          }
+        }
+      },
+      "es": {
+        "name": "Equipo Steward",
+        "members": {
+          "steward": {
+            "title": "Steward",
+            "kpiSlots": {
+              "inbound_routed": {
+                "label": "Entradas derivadas"
+              },
+              "decisions_pending": {
+                "label": "Decisiones pendientes"
+              }
+            }
+          },
+          "scout": {
+            "title": "Explorador",
+            "kpiSlots": {
+              "candidates_found": {
+                "label": "Candidatos encontrados"
+              },
+              "installed_confirmed": {
+                "label": "Instalaciones confirmadas"
+              }
+            }
+          },
+          "planner": {
+            "title": "Planificador",
+            "kpiSlots": {
+              "tasks_planned": {
+                "label": "Tareas planificadas"
+              },
+              "missing_deps": {
+                "label": "Dependencias faltantes"
+              }
+            }
+          },
+          "strategist": {
+            "title": "Estratega",
+            "kpiSlots": {
+              "advice_given": {
+                "label": "Consejos dados"
+              },
+              "evidence_cited": {
+                "label": "Ratio con evidencia"
+              }
+            }
+          },
+          "scribe": {
+            "title": "Escriba",
+            "kpiSlots": {
+              "memories_recalled": {
+                "label": "Memorias recuperadas"
+              },
+              "uncollected_fields": {
+                "label": "Campos sin recopilar"
+              }
+            }
+          }
+        }
+      },
+      "fr": {
+        "name": "Équipe Steward",
+        "members": {
+          "steward": {
+            "title": "Intendant",
+            "kpiSlots": {
+              "inbound_routed": {
+                "label": "Entrants routés"
+              },
+              "decisions_pending": {
+                "label": "Décisions en attente"
+              }
+            }
+          },
+          "scout": {
+            "title": "Éclaireur",
+            "kpiSlots": {
+              "candidates_found": {
+                "label": "Candidats trouvés"
+              },
+              "installed_confirmed": {
+                "label": "Installations confirmées"
+              }
+            }
+          },
+          "planner": {
+            "title": "Planificateur",
+            "kpiSlots": {
+              "tasks_planned": {
+                "label": "Tâches planifiées"
+              },
+              "missing_deps": {
+                "label": "Dépendances manquantes"
+              }
+            }
+          },
+          "strategist": {
+            "title": "Stratège",
+            "kpiSlots": {
+              "advice_given": {
+                "label": "Conseils donnés"
+              },
+              "evidence_cited": {
+                "label": "Ratio avec preuve"
+              }
+            }
+          },
+          "scribe": {
+            "title": "Secrétaire",
+            "kpiSlots": {
+              "memories_recalled": {
+                "label": "Mémoires rappelées"
+              },
+              "uncollected_fields": {
+                "label": "Champs non collectés"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "i18n": {
+    "en": {
+      "name": "Steward Team",
+      "description": "The user's first built-in agent team — the steward team / secretary team / think tank: helps discover and install existing agent teams, understand each team's details, coordinate work plans, give evidence-based advice, inform about system tasks, and serve as the personal digital twin's brain (panoramic memory + preferences + mandate basics). Five roles, all self-carried pack-preset 1:1, all passive (no cadence), orchestration: dispatch×4 (steward→four) + report×4 (four→steward). After provisioning the whole team is paused; the user manually ignites it.",
+      "agents": {
+        "steward": {
+          "name": "Steward"
+        },
+        "scout": {
+          "name": "Scout"
+        },
+        "planner": {
+          "name": "Planner"
+        },
+        "strategist": {
+          "name": "Strategist"
+        },
+        "scribe": {
+          "name": "Scribe"
+        }
+      },
+      "skills": {
+        "steward-duty": {
+          "description": "Steward team duty runbook: read-only observation, structured reporting, incident diagnosis, escalation boundaries, and output shape."
+        }
+      },
+      "toolkits": {
+        "memory": {
+          "title": "Memory ledger",
+          "description": "Shared memory and handoff ledger: query, read pages, write pages, take over and hand off"
+        },
+        "library": {
+          "title": "Knowledge base",
+          "description": "Knowledge base search and document reading"
+        },
+        "zhiyu": {
+          "title": "Zhiyu collaboration",
+          "description": "Zhiyu rooms, notifications and room-change proposals"
+        }
+      }
+    },
+    "ja": {
+      "name": "主理人チーム",
+      "description": "ユーザーの最初のビルトイン エージェント チーム——主理人チーム / 秘書チーム / 智囊チーム：既存エージェント チームの発見とインストールを支援し、各チームの詳細を把握し、作業計画を調整し、証拠に基づく助言を提供し、システム タスクを通知し、パーソナル デジタル ツインのブレインとして機能します（全景記憶 + 設定 + 委任基礎）。5 役職、すべてセルフキャリーの pack-preset 1:1、すべて受動（cadence なし）、オーケストレーション：dispatch×4（steward→4 役職）+ report×4（4 役職→steward）。プロビジョニング後はチーム全体が一時停止し、ユーザーが手動で点火します。",
+      "agents": {
+        "steward": {
+          "name": "主理人"
+        },
+        "scout": {
+          "name": "探索官"
+        },
+        "planner": {
+          "name": "計画官"
+        },
+        "strategist": {
+          "name": "軍師"
+        },
+        "scribe": {
+          "name": "書記"
+        }
+      }
+    },
+    "es": {
+      "name": "Equipo Steward",
+      "description": "El primer equipo de agentes integrado del usuario — el equipo steward / secretario / think tank: ayuda a descubrir e instalar equipos de agentes existentes, entender los detalles de cada equipo, coordinar planes de trabajo, dar consejos basados en evidencia, informar sobre tareas del sistema y servir como cerebro del gemelo digital personal (memoria panorámica + preferencias + bases de mandato). 5 roles, todos self-carried pack-preset 1:1, todos pasivos (sin cadence), orquestación: dispatch×4 (steward→cuatro) + report×4 (cuatro→steward). Después del aprovisionamiento, todo el equipo está en pausa; el usuario lo enciende manualmente.",
+      "agents": {
+        "steward": {
+          "name": "Steward"
+        },
+        "scout": {
+          "name": "Explorador"
+        },
+        "planner": {
+          "name": "Planificador"
+        },
+        "strategist": {
+          "name": "Estratega"
+        },
+        "scribe": {
+          "name": "Escriba"
+        }
+      }
+    },
+    "fr": {
+      "name": "Équipe Steward",
+      "description": "La première équipe d'agents intégrée de l'utilisateur — l'équipe steward / secrétaire / think tank : aide à découvrir et installer les équipes d'agents existantes, comprendre les détails de chaque équipe, coordonner les plans de travail, donner des conseils fondés sur des preuves, informer sur les tâches système et servir de cerveau au jumeau numérique personnel (mémoire panoramique + préférences + bases de mandat). 5 rôles, tous self-carried pack-preset 1:1, tous passifs (pas de cadence), orchestration : dispatch×4 (steward→quatre) + report×4 (quatre→steward). Après le provisioning, toute l'équipe est en pause ; l'utilisateur l'allume manuellement.",
+      "agents": {
+        "steward": {
+          "name": "Intendant"
+        },
+        "scout": {
+          "name": "Éclaireur"
+        },
+        "planner": {
+          "name": "Planificateur"
+        },
+        "strategist": {
+          "name": "Stratège"
+        },
+        "scribe": {
+          "name": "Secrétaire"
+        }
+      }
+    }
+  },
+  "skills": [
+    {
+      "name": "steward-duty",
+      "description": "主理人团队值守 runbook：只读观察、结构化汇报、异常诊断、升级边界与输出形状。",
+      "content": "# 主理人团队值守\n\n值守是能力而不是岗位。任何岗位只要持有对应的值守能力，都可以承接值守任务；但只读执行、诊断、升级、记录各有边界。\n\n## 能力档位\n- watch.observe：只读采集状态与证据，不改任何状态。\n- watch.report：把采集结果整理成可核对的结构化摘要。\n- watch.diagnose：对异常做根因分析并给出 2–6 个带证据的选项。\n- watch.record：把结论、决定与经验归档进团队记忆。\n- watch.escalate：主理人接收升级、组织拍板与最终汇报。\n- watch.act：仅 steward 持有；默认 advise 只读，只有主理人显式写策略（mode:act + allowedActions）且本轮传 --act 时，才执行闭合目录内的 tide 最小修复。\n\n## 硬约束\n1. 默认只读：不改文件、不写台账、不执行 SQL、不 git merge、不杀进程、不跳过 gate。\n2. 读不到、命令失败或证据不足时，status 必须是 unknown，不得写成 healthy 或猜测原因。\n3. 证据必须来自真实命令输出，写出命令与关键结果片段；不要只写自然语言结论。\n4. 同一未变化的问题不要重复刷屏；只报告变化、新增问题或需要拍板的事项。\n5. 默认只读：需要写操作、修复动作或越权决定时，停止并向主理人（steward）升级，不要自行执行；仅 steward 持 watch.act，且必须策略 mode:act + 本轮显式 --act 才可执行白名单 tide 子命令。\n\n## 输出形状\n返回 JSON：status 为 healthy / issue / unknown 之一，附 summary、evidence 数组、changes 数组、escalate（没有则为 null）与 needsUserDecision 布尔值。"
+    }
+  ],
+  "monitoring": {
+    "anomaly_criteria": [
+      "tide-watch 报告 status=issue 或 unknown（含契约未通过 validated=false）",
+      "最近一轮值守报告超过 2 小时未更新（30 分钟卡停摆）或报告读取失败",
+      "主理人收件箱存在未结升级，或同一升级问题重复出现且 occurrences 持续增长",
+      "30 分钟值守卡处于 paused/abandoned/not_executed 或 nextAt 已过仍未被 facet work 领取",
+      "轮前 recall 或轮后写回异常（memory.wired=false / written=false 且原因不是未配置令牌）"
+    ],
+    "escalate": {
+      "threshold": "只读值守只报告不修复；出现 issue/unknown、报告过期或调度卡停摆时升级到主理人收件箱，由主人或主理人拍板后再进入修与变更",
+      "severity_default": "high"
+    },
+    "notify": "proposal-channel"
+  },
+  "dashboards": [
+    {
+      "id": "steward-duty-console",
+      "entry": "web/index.html",
+      "assetsDir": "web/",
+      "title": "主理人值守台",
+      "height": 760,
+      "files": {
+        "web/index.html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>主理人值守台</title>\n<style>\n  :root {\n    --bg: #0b1220;\n    --panel: #121c2c;\n    --panel-2: #0f1826;\n    --line: #223347;\n    --text: #e9f0f7;\n    --dim: #94a9bd;\n    --accent: #45c7b5;\n    --accent-soft: #163b3a;\n    --ok: #4ade80;\n    --warn: #fbbf24;\n    --bad: #fb7185;\n    --unknown: #94a3b8;\n  }\n  * { box-sizing: border-box; }\n  body {\n    margin: 0;\n    padding: 22px;\n    background: radial-gradient(1200px 500px at 12% -10%, #16324a 0%, transparent 55%), var(--bg);\n    color: var(--text);\n    font: 14px/1.55 -apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", sans-serif;\n  }\n  .wrap { max-width: 1080px; margin: 0 auto; }\n  header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 16px; }\n  .eyebrow { color: var(--accent); font-size: 11px; letter-spacing: 1.6px; font-weight: 700; text-transform: uppercase; }\n  h1 { margin: 4px 0 4px; font-size: 25px; letter-spacing: .5px; }\n  .sub { margin: 0 0 10px; color: var(--dim); }\n  .badges { display: flex; flex-wrap: wrap; gap: 7px; }\n  .badge { border: 1px solid var(--line); background: var(--panel-2); color: var(--dim); border-radius: 999px; padding: 2px 10px; font-size: 12px; }\n  .banner { border: 1px solid var(--line); background: var(--panel); border-radius: 9px; padding: 9px 12px; color: var(--dim); font-size: 13px; margin-bottom: 14px; }\n  .banner.err { border-color: rgba(251,113,133,.5); color: #fecdd3; background: rgba(251,113,133,.08); }\n  .banner.ok { display: none; }\n  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }\n  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; min-height: 96px; }\n  .kpi .label { color: var(--dim); font-size: 12px; }\n  .kpi .value { font-size: 23px; font-weight: 700; letter-spacing: .3px; margin: 3px 0 2px; }\n  .kpi .meta { color: var(--dim); font-size: 12px; }\n  .st-healthy { color: var(--ok); } .st-issue { color: var(--bad); } .st-unknown { color: var(--unknown); }\n  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 13px 15px; margin-bottom: 14px; }\n  .panel h2 { margin: 0 0 10px; font-size: 14px; color: var(--dim); font-weight: 600; letter-spacing: .4px; }\n  .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }\n  .panel-head span { color: var(--dim); font-size: 12px; }\n  .summary { font-size: 15px; margin-bottom: 8px; color: var(--text); }\n  .kv { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 6px 0; }\n  .chip { border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; color: var(--dim); font-size: 12px; }\n  .chip b { color: var(--text); font-weight: 600; }\n  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }\n  .list { margin: 0; padding: 0; list-style: none; }\n  .list li { border-top: 1px solid var(--line); padding: 8px 0; }\n  .list li:first-child { border-top: 0; padding-top: 2px; }\n  .list .title { font-weight: 600; }\n  .list .meta { color: var(--dim); font-size: 12px; margin-top: 2px; }\n  .empty { color: var(--dim); font-size: 13px; padding: 4px 0; }\n  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }\n  th { text-align: left; color: var(--dim); font-weight: 600; border-bottom: 1px solid var(--line); padding: 6px 6px; white-space: nowrap; }\n  td { border-bottom: 1px solid rgba(34,51,71,.65); padding: 6px 6px; vertical-align: top; }\n  tr:last-child td { border-bottom: 0; }\n  td.sum { max-width: 420px; color: var(--dim); }\n  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--dim); }\n  .changes { margin: 6px 0 0; padding-left: 18px; color: var(--dim); font-size: 12.5px; }\n  footer { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--dim); font-size: 12px; }\n  button { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line); border-radius: 7px; padding: 5px 12px; font: inherit; cursor: pointer; }\n  button:hover { border-color: var(--accent); }\n  @media (max-width: 620px) { body { padding: 12px; } h1 { font-size: 21px; } .summary { font-size: 14px; } }\n</style>\n</head>\n<body>\n<div class=\"wrap\">\n  <header>\n    <div class=\"eyebrow\">FACET · 主理人团队</div>\n    <h1>主理人值守台</h1>\n    <p class=\"sub\">Tide/Facet 30 分钟只读值守：报告、升级、调度卡与记忆闭环一屏核对。</p>\n    <div class=\"badges\">\n      <span class=\"badge\">每 30 分钟 · Asia/Shanghai :00/:30</span>\n      <span class=\"badge\">facet work · steward-duty</span>\n      <span class=\"badge\">只读值守 · 不自动修复</span>\n      <span class=\"badge\">升级 → 主理人收件箱</span>\n    </div>\n  </header>\n\n  <div id=\"banner\" class=\"banner\">正在读取值守数据…</div>\n\n  <section class=\"kpis\">\n    <div class=\"kpi\">\n      <div class=\"label\">最近判词</div>\n      <div class=\"value st-unknown\" id=\"kpi-status\">—</div>\n      <div class=\"meta\" id=\"kpi-status-meta\">等待报告</div>\n    </div>\n    <div class=\"kpi\">\n      <div class=\"label\">最近值守</div>\n      <div class=\"value\" id=\"kpi-time\" style=\"font-size:17px\">—</div>\n      <div class=\"meta\" id=\"kpi-age\">—</div>\n    </div>\n    <div class=\"kpi\">\n      <div class=\"label\">近 24h 轮次 / 累计</div>\n      <div class=\"value\" id=\"kpi-rounds\">—</div>\n      <div class=\"meta\" id=\"kpi-rounds-meta\">健康 / 问题 / 未知</div>\n    </div>\n    <div class=\"kpi\">\n      <div class=\"label\">待处理升级</div>\n      <div class=\"value\" id=\"kpi-escalations\">—</div>\n      <div class=\"meta\" id=\"kpi-escalations-meta\">主理人收件箱</div>\n    </div>\n    <div class=\"kpi\">\n      <div class=\"label\">30 分钟调度卡</div>\n      <div class=\"value\" id=\"kpi-card\" style=\"font-size:18px\">—</div>\n      <div class=\"meta\" id=\"kpi-card-meta\">共享 facet work 账本</div>\n    </div>\n  </section>\n\n  <section class=\"panel\">\n    <div class=\"panel-head\"><h2>最近一轮</h2><span id=\"latest-time\"></span></div>\n    <div class=\"summary\" id=\"latest-summary\">—</div>\n    <div class=\"kv\" id=\"latest-meta\"></div>\n    <ul class=\"changes\" id=\"latest-changes\"></ul>\n  </section>\n\n  <div class=\"grid2\">\n    <section class=\"panel\">\n      <h2>待处理升级（主理人收件箱）</h2>\n      <ul class=\"list\" id=\"escalations\"></ul>\n    </section>\n    <section class=\"panel\">\n      <h2>记忆与执行</h2>\n      <ul class=\"list\" id=\"memory\"></ul>\n    </section>\n  </div>\n\n  <section class=\"panel\">\n    <h2>最近值守轮次</h2>\n    <table>\n      <thead><tr><th>时间</th><th>判词</th><th>岗位</th><th>摘要</th><th>报告</th></tr></thead>\n      <tbody id=\"recent\"></tbody>\n    </table>\n  </section>\n\n  <footer>\n    <span id=\"footer-meta\">只读视图 · 数据来自值守报告、共享 work 账本与主理人收件箱</span>\n    <span><button id=\"refresh\" type=\"button\">刷新</button></span>\n  </footer>\n</div>\n<script>\n(function () {\n  var STATUS_LABEL = { healthy: \"健康\", issue: \"有问题\", unknown: \"未知\" };\n  var $ = function (id) { return document.getElementById(id); };\n  function esc(v) {\n    return String(v == null ? \"\" : v).replace(/[&<>\"']/g, function (c) {\n      return { \"&\": \"&amp;\", \"<\": \"&lt;\", \">\": \"&gt;\", '\"': \"&quot;\", \"'\": \"&#39;\" }[c];\n    });\n  }\n  function fmtTime(v) {\n    if (!v) return \"—\";\n    var d = new Date(v);\n    if (isNaN(d.getTime())) return String(v);\n    try {\n      return new Intl.DateTimeFormat(\"zh-CN\", {\n        timeZone: \"Asia/Shanghai\", month: \"2-digit\", day: \"2-digit\",\n        hour: \"2-digit\", minute: \"2-digit\", second: \"2-digit\", hour12: false\n      }).format(d);\n    } catch (e) { return d.toLocaleString(); }\n  }\n  function fmtAge(ms) {\n    if (ms == null || !isFinite(ms)) return \"—\";\n    var s = Math.max(0, Math.round(ms / 1000));\n    if (s < 60) return s + \" 秒前\";\n    var m = Math.round(s / 60);\n    if (m < 60) return m + \" 分钟前\";\n    var h = Math.round(m / 60);\n    if (h < 48) return h + \" 小时前\";\n    return Math.round(h / 24) + \" 天前\";\n  }\n  function setText(id, v) { $(id).textContent = v == null ? \"—\" : String(v); }\n  function chip(label, value) { return '<span class=\"chip\">' + esc(label) + ' <b>' + esc(value) + '</b></span>'; }\n  function statusClass(s) { return \"st-\" + (s === \"healthy\" || s === \"issue\" ? s : \"unknown\"); }\n  function statusText(s) { return STATUS_LABEL[s] || \"未知\"; }\n\n  function render(data) {\n    var latest = data.latest || null;\n    var counts = data.counts || {};\n    var status = latest && latest.status ? latest.status : \"unknown\";\n    $(\"kpi-status\").className = \"value \" + statusClass(status);\n    setText(\"kpi-status\", latest ? statusText(status) : \"暂无报告\");\n    setText(\"kpi-status-meta\", latest\n      ? (latest.validated === true ? \"契约通过\" : \"契约未通过\") + (data.stale ? \" · 报告已过期\" : \" · 报告新鲜\")\n      : \"等待第一轮值守\");\n\n    setText(\"kpi-time\", latest ? fmtTime(latest.runAt) : \"—\");\n    setText(\"kpi-age\", data.stale && latest ? \"已超过 2 小时未更新\" : fmtAge(data.latestAgeMs));\n\n    setText(\"kpi-rounds\", (counts.last24h != null ? counts.last24h : \"—\") + \" / \" + (counts.total != null ? counts.total : \"—\"));\n    setText(\"kpi-rounds-meta\", \"健康 \" + (counts.healthy || 0) + \" · 问题 \" + (counts.issue || 0) + \" · 未知 \" + (counts.unknown || 0));\n\n    var live = data.escalations && data.escalations.live ? data.escalations.live : null;\n    var openCount = data.escalations && data.escalations.open != null ? data.escalations.open : 0;\n    $(\"kpi-escalations\").className = \"value \" + (openCount > 0 ? \"st-issue\" : \"st-healthy\");\n    setText(\"kpi-escalations\", openCount);\n    setText(\"kpi-escalations-meta\", live && live.ok === false ? \"收件箱读取失败\" : \"主理人收件箱 · 已投递 \" + ((data.escalations && data.escalations.deliveredCount) || 0));\n\n    var wc = data.workCard || null;\n    var card = wc && wc.card ? wc.card : null;\n    $(\"kpi-card\").className = \"value \" + (card && card.paused ? \"st-unknown\" : (card && card.state === \"pending\" ? \"st-healthy\" : \"\"));\n    setText(\"kpi-card\", card ? (card.state || \"未知\") + (card.paused ? \" · 已暂停\" : \"\") : (wc && wc.skipped ? \"未配置\" : \"未声明\"));\n    setText(\"kpi-card-meta\", card ? \"下次 \" + fmtTime(card.nextAt) : (wc && wc.error ? \"读取失败\" : \"共享 facet work 账本\"));\n\n    if (latest) {\n      setText(\"latest-time\", fmtTime(latest.runAt));\n      setText(\"latest-summary\", latest.summary || \"（本轮没有 summary）\");\n      var meta = [];\n      if (latest.duty) meta.push(chip(\"值守\", latest.duty));\n      if (latest.assignee) meta.push(chip(\"岗位\", (latest.assignee.name || latest.assignee.id || \"—\") + \" (\" + (latest.assignee.id || \"—\") + \")\"));\n      if (latest.harness) meta.push(chip(\"harness\", latest.harness));\n      meta.push(chip(\"证据\", latest.evidenceCount || 0));\n      if (latest.file) meta.push(chip(\"报告\", latest.file));\n      $(\"latest-meta\").innerHTML = meta.join(\"\");\n      var changes = Array.isArray(latest.changes) ? latest.changes : [];\n      $(\"latest-changes\").innerHTML = changes.slice(0, 8).map(function (c) {\n        var t = typeof c === \"string\" ? c : JSON.stringify(c);\n        return \"<li>\" + esc(t.length > 220 ? t.slice(0, 220) + \"…\" : t) + \"</li>\";\n      }).join(\"\");\n    } else {\n      setText(\"latest-time\", \"\");\n      setText(\"latest-summary\", \"尚未发现 steward-duty-report/1 报告。值守卡首次运行后这里会出现真实判词。\");\n      $(\"latest-meta\").innerHTML = \"\";\n      $(\"latest-changes\").innerHTML = \"\";\n    }\n\n    var escList = [];\n    if (live && live.ok !== false && Array.isArray(live.messages)) {\n      escList = live.messages.map(function (m) {\n        return '<li><div class=\"title\">' + esc(m.title || m.id) + '</div><div class=\"meta\">'\n          + esc((m.state || \"open\") + \" · \" + (m.priority || \"normal\") + \" · 重复 \" + (m.occurrences || 1) + \" 次\")\n          + (m.lastSeenAt ? \" · \" + esc(fmtTime(m.lastSeenAt)) : \"\")\n          + (m.from ? \" · 来自 \" + esc(m.from) : \"\") + '</div></li>';\n      });\n    } else if (data.escalations && Array.isArray(data.escalations.recent) && data.escalations.recent.length) {\n      escList = data.escalations.recent.map(function (e) {\n        return '<li><div class=\"title\">' + esc(e.reason || \"值守升级\") + '</div><div class=\"meta\">'\n          + esc((e.duty || \"duty\") + \" · \" + (e.state || \"open\") + \" · 重复 \" + (e.occurrences || 1) + \" 次 · \" + fmtTime(e.deliveredAt))\n          + '</div></li>';\n      });\n      escList.unshift('<li class=\"empty\">收件箱实时读取不可用，以下为报告里的投递记录' + (live && live.error ? \"（\" + esc(live.error) + \"）\" : \"\") + '</li>');\n    } else {\n      escList = ['<li class=\"empty\">' + (live && live.ok === false ? \"收件箱读取失败：\" + esc(live.error || \"未知错误\") : \"当前没有待处理升级。\") + '</li>'];\n    }\n    $(\"escalations\").innerHTML = escList.join(\"\");\n\n    var memRows = [];\n    var mem = latest && latest.memory ? latest.memory : null;\n    if (mem) {\n      memRows.push('<li><div class=\"title\">' + (mem.wired ? \"轮前 recall 已接线\" : \"轮前 recall 未接线\") + '</div><div class=\"meta\">'\n        + (mem.role ? \"岗位 \" + esc(mem.role) + \" · \" : \"\")\n        + (mem.recalled ? \"召回记忆 \" + esc(mem.recalled.memories) + \" 条 / 知库 \" + esc(mem.recalled.knowledge) + \" 条\" : \"无召回统计\")\n        + (mem.reason ? \" · \" + esc(mem.reason) : \"\") + '</div></li>');\n      memRows.push('<li><div class=\"title\">轮后写回：' + (mem.written ? \"已写永忆页\" : \"未写回\") + '</div>'\n        + '<div class=\"meta\">只有 validated 且 status∈{healthy,issue} 的报告才写回；unknown 永不归档。</div></li>');\n    } else {\n      memRows.push('<li class=\"empty\">最近报告没有 memory 元数据（旧报告或记忆桥未接线）。</li>');\n    }\n    if (card) {\n      memRows.push('<li><div class=\"title\">调度卡 ' + esc(card.id || \"—\") + '</div><div class=\"meta\">'\n        + esc((card.state || \"—\") + (card.lastRunState ? \" · 上次运行 \" + card.lastRunState : \"\") + \" · 已运行 \" + (card.runs == null ? \"—\" : card.runs) + \" 次\"\n        + (card.lastRunAt ? \" · 上次 \" + fmtTime(card.lastRunAt) : \"\")) + '</div></li>');\n    }\n    $(\"memory\").innerHTML = memRows.join(\"\");\n\n    var recent = Array.isArray(data.recent) ? data.recent : [];\n    $(\"recent\").innerHTML = recent.length ? recent.map(function (r) {\n      var st = r.status || \"unknown\";\n      var sum = r.summary || \"—\";\n      return '<tr>'\n        + '<td>' + esc(fmtTime(r.runAt)) + '</td>'\n        + '<td class=\"' + statusClass(st) + '\">' + esc(statusText(st)) + (r.validated === true ? \"\" : \" (未验证)\") + '</td>'\n        + '<td>' + esc((r.assignee && (r.assignee.id || r.assignee.name)) || \"—\") + '</td>'\n        + '<td class=\"sum\" title=\"' + esc(sum) + '\">' + esc(sum.length > 120 ? sum.slice(0, 120) + \"…\" : sum) + '</td>'\n        + '<td class=\"mono\">' + esc(r.file || \"—\") + '</td>'\n        + '</tr>';\n    }).join(\"\") : '<tr><td colspan=\"5\" class=\"empty\">暂无值守报告。</td></tr>';\n\n    setText(\"footer-meta\", \"只读视图 · 生成于 \" + fmtTime(data.generatedAt) + \" · 每 30 秒自动刷新\");\n  }\n\n  var loading = false;\n  function load() {\n    if (loading) return;\n    loading = true;\n    var banner = $(\"banner\");\n    banner.className = \"banner\";\n    banner.textContent = \"正在读取值守数据…\";\n    fetch(\"/api/steward-duty/overview?limit=12\", { cache: \"no-store\" })\n      .then(function (res) {\n        if (!res.ok) throw new Error(\"HTTP \" + res.status);\n        return res.json();\n      })\n      .then(function (data) {\n        if (!data || data.ok !== true) throw new Error((data && (data.message || data.error)) || \"接口返回错误\");\n        render(data);\n        banner.className = \"banner ok\";\n      })\n      .catch(function (err) {\n        banner.className = \"banner err\";\n        banner.textContent = \"读取值守数据失败：\" + (err && err.message ? err.message : String(err)) + \"。页面保持诚实未知态，不会伪造健康读数。\";\n      })\n      .finally(function () { loading = false; });\n  }\n\n  $(\"refresh\").addEventListener(\"click\", load);\n  load();\n  setInterval(load, 30000);\n})();\n</script>\n</body>\n</html>"
+      }
+    }
+  ]
+}

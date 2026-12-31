@@ -1,0 +1,1 @@
+../../../packages/core/src/shared/lib/draft-fields.ts

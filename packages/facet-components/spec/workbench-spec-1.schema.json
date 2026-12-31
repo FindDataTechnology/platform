@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "workbench-spec/1",
+  "title": "Workbench Spec v1",
+  "description": "A board is data: groups of widgets, each data widget bound to an ability op, actions with a gate, sources registered up front. Inline rendering fields are forbidden — the renderer's validator (src/workbench/spec.mjs) is the authority; this schema mirrors it for editors.",
+  "type": "object",
+  "required": ["schema", "id", "title"],
+  "additionalProperties": true,
+  "properties": {
+    "schema": { "const": "workbench-spec/1" },
+    "id": { "type": "string", "minLength": 1 },
+    "title": { "type": "string", "minLength": 1 },
+    "subtitle": { "type": "string" },
+    "surface": { "enum": ["dashboard", "workbench"], "default": "dashboard" },
+    "domain": { "type": "string" },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["widgets"],
+        "anyOf": [{ "required": ["id"] }, { "required": ["title"] }],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "title": { "type": "string" },
+          "widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } }
+        }
+      }
+    },
+    "widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "ability", "op", "gate"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "label": { "type": "string" },
+          "ability": { "type": "string", "minLength": 1 },
+          "op": { "type": "string", "minLength": 1 },
+          "gate": { "enum": ["dashboard.read", "dashboard.run", "dashboard.update_self", "dashboard.publish", "dashboard.evaluate"] },
+          "confirm": { "type": "boolean" },
+          "variant": { "enum": ["primary", "secondary", "ghost"] }
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "description": "Registered data sources / iframe urls. An iframe widget may only embed a url declared here."
+    },
+    "freshness": {
+      "type": "object",
+      "properties": { "ttlSec": { "type": "number", "minimum": 0 } }
+    }
+  },
+  "$defs": {
+    "widget": {
+      "type": "object",
+      "required": ["id", "type"],
+      "not": {
+        "anyOf": [
+          { "required": ["render"] },
+          { "required": ["html"] },
+          { "required": ["script"] },
+          { "required": ["innerHTML"] },
+          { "required": ["dangerouslySetInnerHTML"] }
+        ]
+      },
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "type": {
+          "enum": ["metric", "chart", "table", "text", "timeline", "status-grid", "log-viewer", "graph", "action-form", "iframe"]
+        },
+        "title": { "type": "string" },
+        "ability": { "type": "string", "minLength": 1 },
+        "op": { "type": "string", "minLength": 1 },
+        "args": { "type": "object" },
+        "gate": { "enum": ["dashboard.read", "dashboard.run", "dashboard.update_self", "dashboard.publish", "dashboard.evaluate"] },
+        "static": { "type": "boolean" },
+        "span": {
+          "type": "object",
+          "properties": { "col": { "type": "integer", "minimum": 1 }, "row": { "type": "integer", "minimum": 1 }, "minHeight": {} }
+        },
+        "url": { "type": "string" },
+        "fields": { "type": "array", "items": { "type": "object" } },
+        "columns": { "type": "array", "items": { "type": "object" } },
+        "chart": { "type": "object" },
+        "text": { "type": "string" },
+        "action": { "type": "object" }
+      },
+      "if": { "properties": { "static": { "const": true } } },
+      "else": { "required": ["ability", "op"] }
+    }
+  }
+}
