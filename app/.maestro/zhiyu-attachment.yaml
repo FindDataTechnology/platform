@@ -84,13 +84,20 @@ appId: com.finddata.platform
       - waitForAnimationToEnd
 - tapOn:
     id: 'bind-button'
+# S-mobile-shell-one-nav A4 fixed the bottom bar at four primaries + More;
+# Zhiyu no longer owns a tab and lives behind the More hub's app-more-zhiyu
+# link (same regression as zhiyu.yaml, run 53044988829).
+- extendedWaitUntil:
+    visible: '.*更多.*|.*More.*'
+    timeout: 180000
+- tapOn: '.*更多.*|.*More.*'
 - extendedWaitUntil:
     visible:
-      text: '.*智语.*|.*Zhiyu.*'
+      id: 'app-more-zhiyu'
     timeout: 180000
 # ── into the room ─────────────────────────────────────────────────────────
 - tapOn:
-    text: '.*智语.*|.*Zhiyu.*'
+    id: 'app-more-zhiyu'
 - extendedWaitUntil:
     visible:
       id: 'app-zy-list'

@@ -646,7 +646,7 @@ bindings:
     scenario: A1
     title: 工作台主导航 Maestro 流程经 More 入口到达定时任务与资源库
     evidenceMode: mock
-    note: 静态单测 scripts/test-mobile-checkpoints.mjs 校验 tabs.yaml 在底栏改为四主入口+更多（S-mobile-shell-one-nav）后通过 app-more-cron 入口访问定时任务、再点 More 控件回到资源库列表（不依赖 Android 硬件 back），再切回工作页；真机模拟器证据由公开仓 app-e2e 的 app 路径 push / workflow_dispatch 产出（本单测不启动模拟器）。
+    note: 静态单测 scripts/test-mobile-checkpoints.mjs 校验 tabs.yaml 在底栏改为四主入口+更多（S-mobile-shell-one-nav）后通过 app-more-cron 入口访问定时任务、再点 More 控件回到资源库列表（不依赖 Android 硬件 back），再切回工作页；同时校验 zhiyu.yaml / zhiyu-attachment.yaml 配对后经 More hub 的 app-more-zhiyu 进入智语房间列表（run 53044988829 iOS 直接等智语标签超时的修复），以及 e2e/run-maestro-android.sh 用 timeout 约束单条 Maestro 流程（默认 600s）避免挂死耗尽 job 超时导致诊断证据无法收集；真机模拟器证据由公开仓 app-e2e 的 app 路径 push / workflow_dispatch 产出（本单测不启动模拟器）。
     tests:
       - kind: node
         file: scripts/test-mobile-checkpoints.mjs

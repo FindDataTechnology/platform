@@ -39,14 +39,32 @@ mp4="/tmp/android-${flow}-walkthrough.mp4"
 rec_log="/tmp/android-${flow}-walkthrough.log"
 rm -f "$raw" "$mp4"
 
+# A hung Maestro/emulator must fail the flow (and run the caller's evidence
+# collection) instead of burning the whole job until timeout-minutes cancels
+# it: run 53044988829 sat 33 minutes inside charts with no output after
+# "Selected device" and the job was cancelled before charts-fail.png/logcat
+# could be collected. Bound every external call; the Maestro flow budget is
+# generous enough for four 180s waits plus walking steps.
+TIMEOUT_BIN="$(command -v timeout || command -v gtimeout || true)"
+run_bounded() {
+  local secs="$1"
+  shift
+  if [ -n "$TIMEOUT_BIN" ]; then
+    "$TIMEOUT_BIN" --kill-after=15 "$secs" "$@"
+  else
+    "$@"
+  fi
+}
+MAESTRO_FLOW_TIMEOUT="${MAESTRO_FLOW_TIMEOUT:-600}"
+
 if ! command -v ffmpeg >/dev/null 2>&1; then
   echo "[walkthrough] ffmpeg is required to convert emulator webm recordings to mp4" >&2
   exit 1
 fi
 
 # Clear any stale console recorder state from a previous flow, then start.
-adb emu screenrecord stop >/dev/null 2>&1 || true
-if ! adb emu screenrecord start --time-limit 180 "$raw" >"$rec_log" 2>&1; then
+run_bounded 20 adb emu screenrecord stop >/dev/null 2>&1 || true
+if ! run_bounded 30 adb emu screenrecord start --time-limit 180 "$raw" >"$rec_log" 2>&1; then
   echo "[walkthrough] failed to start emulator host screen recording for $flow" >&2
   cat "$rec_log" >&2 || true
   exit 1
@@ -54,11 +72,14 @@ fi
 echo "[walkthrough] recording $flow via emulator host -> $raw"
 
 rc=0
-"$HOME/.maestro/bin/maestro" test --test-output-dir "$out_dir" "$@" || rc=$?
+run_bounded "$MAESTRO_FLOW_TIMEOUT" "$HOME/.maestro/bin/maestro" test --test-output-dir "$out_dir" "$@" || rc=$?
+if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+  echo "[walkthrough] maestro flow $flow exceeded ${MAESTRO_FLOW_TIMEOUT}s (exit $rc) — treating as failure and stopping the recorder" >&2
+fi
 
 # Always stop the recorder; if the flow itself failed, keep the original exit
 # code and let the caller collect its failure artifacts.
-adb emu screenrecord stop >/dev/null 2>&1 || true
+run_bounded 20 adb emu screenrecord stop >/dev/null 2>&1 || true
 for _ in $(seq 1 40); do
   [ -s "$raw" ] && break
   sleep 0.25

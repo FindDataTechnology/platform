@@ -97,6 +97,39 @@ test("tabs flow reaches Scheduled and Library through the work-mode More hub", (
   assert.doesNotMatch(yaml, /- tapOn: '\.\*资源库\.\*/);
 });
 
+test("zhiyu flows enter the room list through the work-mode More hub", () => {
+  // S-mobile-shell-one-nav A4 also took Zhiyu off the bottom bar: after pairing
+  // it is reachable only through More -> app-more-zhiyu. Both the room
+  // walkthrough and the attachment walkthrough must follow that path; run
+  // 53044988829 failed iOS zhiyu.yaml waiting for a direct "智语" tab.
+  for (const name of ["zhiyu.yaml", "zhiyu-attachment.yaml"]) {
+    const yaml = fs.readFileSync(path.join(REPO, "app/.maestro", name), "utf8");
+    const bind = yaml.indexOf("id: 'bind-button'");
+    const moreTab = yaml.indexOf("- tapOn: '.*更多.*|.*More.*'", bind);
+    const hubWait = yaml.indexOf("id: 'app-more-zhiyu'", moreTab);
+    const hubTap = yaml.indexOf("- tapOn:\n    id: 'app-more-zhiyu'", moreTab);
+    const list = yaml.indexOf("id: 'app-zy-list'", hubTap);
+    assert.ok(bind >= 0, `${name}: bind button missing`);
+    assert.ok(moreTab > bind, `${name}: must open the More control after pairing`);
+    assert.ok(hubWait > moreTab, `${name}: must wait for the More hub link app-more-zhiyu`);
+    assert.ok(hubTap > hubWait, `${name}: must tap the More hub link app-more-zhiyu`);
+    assert.ok(list > hubTap, `${name}: must reach app-zy-list after entering through More`);
+    assert.doesNotMatch(yaml, /text: '\.\*智语\.\*\|\.\*Zhiyu\.\*'/, `${name}: stale direct Zhiyu tab finder`);
+  }
+});
+
+test("android Maestro runner bounds hung flows so evidence collection still runs", () => {
+  // Run 53044988829 hung inside charts after "Selected device" for 33 minutes
+  // and the job-level timeout cancelled the job before the `|| { ... }`
+  // diagnostic block (charts-fail.png, uiautomator dump, logcat) could run.
+  const sh = fs.readFileSync(path.join(REPO, "e2e/run-maestro-android.sh"), "utf8");
+  assert.match(sh, /MAESTRO_FLOW_TIMEOUT="\$\{MAESTRO_FLOW_TIMEOUT:-600\}"/);
+  assert.match(sh, /run_bounded "\$MAESTRO_FLOW_TIMEOUT" "\$HOME\/\.maestro\/bin\/maestro" test/);
+  assert.match(sh, /run_bounded 20 adb emu screenrecord stop/);
+  assert.match(sh, /run_bounded 30 adb emu screenrecord start/);
+  assert.doesNotMatch(sh, /^\s*"\$HOME\/\.maestro\/bin\/maestro" test/m, "bare Maestro invocation has no timeout");
+});
+
 test("capture flow keeps its seven stable legacy checkpoint ids", () => {
   const yaml = fs.readFileSync(path.join(REPO, "app/.maestro/capture.yaml"), "utf8");
   const ids = parseTakeScreenshotCommands(yaml).map((c) => c.path);
