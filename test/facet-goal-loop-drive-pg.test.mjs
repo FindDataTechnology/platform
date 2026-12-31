@@ -1930,3 +1930,122 @@ test("real PG: a round pinned to a parked host waits instead of arming a card", 
     await store.close?.();
   }
 });
+
+test("real PG: a pool whose hosts are all offline defers, then fails over to the host that is online", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  const wstore = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [] });
+  const goalId = "g-all-offline";
+  const OFFLINE_AT = T0 - 60 * 60 * 1000;
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "all-offline-"));
+    // Both pool hosts stopped heartbeating an hour ago: a card armed for either
+    // of them would sit pending until someone restarts the machine.
+    wstore.putNode({ nodeId: "node-o1", heartbeatAt: OFFLINE_AT, staleAfterMs: 180000 });
+    wstore.putNode({ nodeId: "node-o2", heartbeatAt: OFFLINE_AT, staleAfterMs: 180000 });
+    await declareGoal({
+      store,
+      contract: goalContract(goalId, {
+        budget: { maxRounds: 3, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        candidates: [{ id: "c-off", title: "全离线池", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 }],
+        execution: { space: "goal-drive-test", nodes: ["node-o1", "node-o2"], maxParallel: 1, workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    const d = await driveGoal({ store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    const deferred = d.actions.find((a) => a.action === "waiting_all_hosts_offline");
+    assert.ok(deferred, `an all-offline pool must defer, got ${JSON.stringify(d.actions)}`);
+    assert.equal(deferred.deferred, true);
+    assert.equal(deferred.retryAt, null, "an offline host has no heal date");
+    assert.equal(deferred.nodes.find((n) => n.node === "node-o1").nodeStatus, "stale");
+    assert.equal(d.actions.some((a) => a.action === "start_round" || a.action === "declare_work"), false,
+      "no round is started and no card is armed while every host is offline");
+    const view = await getGoalView({ store, goalId, now: T0 });
+    assert.equal(view.rounds.length, 0);
+    assert.equal(engine.list({ space: "goal-drive-test" }).length, 0);
+
+    // node-o2 heartbeats again. Round 1 rotates onto node-o1 (still offline),
+    // and the pre-arm gate moves it onto node-o2 before any card exists for o1.
+    wstore.putNode({ nodeId: "node-o2", heartbeatAt: T0, staleAfterMs: 180000 });
+    const d2 = await driveGoal({ store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 5000 });
+    const fo = d2.actions.find((a) => a.action === "node_failover");
+    assert.ok(fo, `a round on the offline host must fail over before arming, got ${JSON.stringify(d2.actions)}`);
+    assert.equal(fo.fromNode, "node-o1");
+    assert.equal(fo.node, "node-o2");
+    assert.equal(fo.reason, "node_offline");
+    assert.equal(d2.actions.some((a) => a.action === "declare_work"), true, `the healed host arms the card, got ${JSON.stringify(d2.actions)}`);
+    const view2 = await getGoalView({ store, goalId, now: T0 + 5000 });
+    assert.equal(view2.rounds.length, 1);
+    assert.equal(view2.rounds[0].execution.node, "node-o2");
+    const card = engine.get(goalRoundWorkTaskId(goalId, view2.rounds[0]), { now: T0 + 5000 });
+    assert.ok(card, "the round card exists on the online host");
+    assert.equal(card.card.requires.node, "node-o2");
+    assert.equal((await store.listNodeQuarantines({ now: T0 + 5000 })).length, 0,
+      "an offline host is not parked as if it had failed a harness");
+  } finally {
+    await store.deleteGoal(goalId).catch(() => {});
+    await store.close?.();
+  }
+});
+
+test("real PG: a round pinned to an offline host waits, and arms once the host heartbeats again", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  const wstore = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [] });
+  const goalId = "g-pin-offline";
+  const forcedGoalId = "g-pin-offline-force";
+  const OFFLINE_AT = T0 - 60 * 60 * 1000;
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "pin-offline-"));
+    wstore.putNode({ nodeId: "node-pinoff", heartbeatAt: OFFLINE_AT, staleAfterMs: 180000 });
+    await declareGoal({
+      store,
+      contract: goalContract(goalId, {
+        budget: { maxRounds: 3, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        candidates: [{ id: "c-pinoff", title: "钉死离线机", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 }],
+        execution: { space: "goal-drive-test", node: "node-pinoff", maxParallel: 1, workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    const d = await driveGoal({ store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    assert.ok(d.actions.some((a) => a.action === "start_round"), `round 1 opens, got ${JSON.stringify(d.actions)}`);
+    const wait = d.actions.find((a) => a.action === "waiting_node_offline");
+    assert.ok(wait, `a round pinned to an offline host must wait, got ${JSON.stringify(d.actions)}`);
+    assert.equal(wait.deferred, true);
+    assert.equal(wait.node, "node-pinoff");
+    assert.equal(wait.nodeStatus, "stale");
+    assert.equal(d.actions.some((a) => a.action === "declare_work"), false, "no card is armed for an offline host");
+    const view = await getGoalView({ store, goalId, now: T0 + 1000 });
+    assert.equal(view.rounds.length, 1);
+    assert.equal(view.rounds[0].execution.node, "node-pinoff");
+    assert.equal(engine.list({ space: "goal-drive-test" }).length, 0);
+
+    // The host is back: the same round now arms its card on it.
+    wstore.putNode({ nodeId: "node-pinoff", heartbeatAt: T0 + 1000, staleAfterMs: 180000 });
+    const d2 = await driveGoal({ store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 2000 });
+    assert.ok(d2.actions.some((a) => a.action === "declare_work"), `the healed host arms the card, got ${JSON.stringify(d2.actions)}`);
+    assert.equal(engine.list({ space: "goal-drive-test" }).length, 1);
+
+    // --force (ignoreHarnessWait) is the one way past it on purpose.
+    wstore.putNode({ nodeId: "node-pinforce", heartbeatAt: OFFLINE_AT, staleAfterMs: 180000 });
+    await declareGoal({
+      store,
+      contract: goalContract(forcedGoalId, {
+        budget: { maxRounds: 2, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        candidates: [{ id: "c-pinforce", title: "强制越过离线", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 }],
+        execution: { space: "goal-drive-test", node: "node-pinforce", maxParallel: 1, workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    const forced = await driveGoal({
+      store, goalId: forcedGoalId, workEngine: engine, repoRoot: repo,
+      flags: { packsDir: PACKS_DIR }, now: () => T0, ignoreHarnessWait: true,
+    });
+    assert.ok(forced.actions.some((a) => a.action === "declare_work"), `--force must arm anyway, got ${JSON.stringify(forced.actions)}`);
+    assert.equal(forced.actions.some((a) => a.action === "waiting_node_offline"), false);
+  } finally {
+    await store.deleteGoal(goalId).catch(() => {});
+    await store.deleteGoal(forcedGoalId).catch(() => {});
+    await store.close?.();
+  }
+});
