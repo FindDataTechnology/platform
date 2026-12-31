@@ -197,3 +197,23 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/safety-zone.test.mjs
+- id: bind-live-stage-browse-real-page-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-browse-real-page
+  scenario: A1
+  title: 意图命中 browse 带栏目名 → OBS 切到 browser 场景，真实 Chrome 打开栏目页并点击/滚动，截图落盘，不回落
+  evidenceMode: mixed
+  note: 真起 live-stage/scripts/director.mjs browse home：回环 OBS WebSocket 假服务（ws，op0 Hello/op1 Identify/op2 Identified/op6→op7 应答）记录场景切换与输入设置；真 Chrome(159) headless --remote-debugging-port 经 playwright-core connectOverCDP 连接，browse.mjs 对本地真 HTTP 栏目页执行 goto→click「看平台体系」→scroll 620→shot browse-test.png；断言 OBS 最终停在 browser 场景且未切 demo、stdout 含 goto/click/scroll/shot 无 fallback、out/browse-test.png 为有效 PNG、事后经 CDP 读真页面 window.scrollY>0 且点击后出现「展开的方案卡」。OBS 为回环假服务，故 mixed；真 OBS 场景与真 Chrome 上真站栏目（finddatatech.cloud）由 Windows 真机承担。
+  tests:
+  - kind: node
+    file: live-stage/test/browse-real-page.test.mjs
+- id: bind-live-stage-browse-real-page-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-browse-real-page
+  scenario: A2
+  title: 浏览器不可用或目标页打不开 → 明确回退字幕舞台 demo 并如实打日志，绝不把空白 browser 场景当已上屏
+  evidenceMode: mixed
+  note: ①浏览器不可用：CDP_PORT 指向无人监听端口 → browse.mjs 退出码 1 打 BROWSE FAIL，director 打 fallback -> stage (browser unavailable) 并经回环 OBS 假服务收到最后一次 SetCurrentProgramScene=demo；②目标页打不开：真 Chrome(159) 导航到无人监听的 127.0.0.1 端口 → browse.mjs 重试 3 次后退出码 4 打 UNREACHABLE，director 打 fallback -> stage (target unreachable) 且 OBS 最终场景为 demo（此前 1/2/4/超时一律留在空白 browser 场景，仅 3=WAF 回落 web 首页，已统一改为字幕舞台并按原因如实记日志）。OBS 为回环假服务，故 mixed。
+  tests:
+  - kind: node
+    file: live-stage/test/browse-real-page.test.mjs

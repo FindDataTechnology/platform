@@ -10,7 +10,8 @@ const STAGE_ROOT = path.resolve(HERE, "..");                          // live-st
 const RUN_ROOT = process.env.LIVE_STAGE_ROOT || STAGE_ROOT;           // 运行态根：out/ 在下面
 const OUT = path.join(RUN_ROOT, "out");
 const CDP_URL = "http://127.0.0.1:" + (process.env.CDP_PORT || "9222");
-const SCRIPTS = JSON.parse(fs.readFileSync(path.join(HERE, "scripts.json"), "utf8"));
+const SCRIPTS_FILE = process.env.BROWSE_SCRIPTS || path.join(HERE, "scripts.json");
+const SCRIPTS = JSON.parse(fs.readFileSync(SCRIPTS_FILE, "utf8"));
 const name = process.argv[2];
 const steps = SCRIPTS[name];
 if (!steps) {
@@ -40,16 +41,21 @@ try {
     try {
       if (s.goto) {
         let blocked = true;
+        let lastErr = null;
         for (let attempt = 1; attempt <= 3; attempt++) {
-          try { await page.goto(s.goto, { waitUntil: "load", timeout: 30000 }); } catch (e) {}
+          lastErr = null;
+          try { await page.goto(s.goto, { waitUntil: "load", timeout: 30000 }); } catch (e) { lastErr = String((e && e.message) || e).split("\n")[0].slice(0, 120); }
           await page.waitForTimeout(1200);
           let body = "";
           try { body = await page.evaluate(() => document.body.innerText); } catch (e) {}
           blocked = /访问已被拦截|Access (Forbidden|Denied)/.test(body || "");
-          if (!blocked) break;
-          log.push("WAF block try" + attempt + " -> reload");
+          if (!blocked && !lastErr) break;
+          if (blocked) log.push("WAF block try" + attempt + " -> reload");
+          if (lastErr) log.push("goto ERR try" + attempt + " " + lastErr);
         }
         if (blocked) { log.push("BLOCKED " + s.goto); console.log("BROWSE " + name + " :: " + log.join(" | ")); process.exit(3); }
+        // 目标页打不开（DNS/连接被拒/超时）：退出码 4，绝不把空白的 browser 场景当成已上屏
+        if (lastErr) { log.push("UNREACHABLE " + s.goto + " :: " + lastErr); console.log("BROWSE " + name + " :: " + log.join(" | ")); process.exit(4); }
         log.push("goto " + s.goto);
       }
       if (s.click) {
