@@ -107,7 +107,7 @@ bindings:
   scenario: A1
   title: 能力契约自检在分层仓内通过（4 能力 4 频道 + 门面真加载）
   evidenceMode: real
-  note: node --test live-stage/test/ability-contract.test.mjs 以真子进程跑 ability/tests/test-ability-contract.mjs（真问答 + voice-tts 门面按代码树 import server/tts.mjs）、test-meeting-channel.mjs、test-meeting-presence.mjs，断言 exit 0 且输出 pass。
+  note: node --test live-stage/test/ability-contract.test.mjs 以真子进程跑 ability/tests/test-ability-contract.mjs（真问答 + voice-tts 门面按代码树 import server/tts.mjs）、test-meeting-channel.mjs、test-meeting-presence.mjs，断言 exit 0 且输出 pass。；另（2027-01-01）：meeting-presence/wav.mjs 的 RIFF chunk 解析（带 LIST 块 / size=0 流式 WAV）、meeting-stt v2.0.0 兼容壳（转写唯一实现在 meeting-presence）与 SPEC/README 已与 abilities/live-stage 平铺树对齐，test-meeting-presence 增 readWavHeader RIFF 用例。
   tests:
   - kind: node
     file: live-stage/test/ability-contract.test.mjs

@@ -42,16 +42,32 @@ export function encodeWav(frames, { sampleRate = SAMPLE_RATE, channels = CHANNEL
   return buf;
 }
 
-/** 解析 WAV 头里声明的采样率与声道数，用于验证「我们发出去的就是我们以为的」。 */
+/**
+ * 解析 WAV 头：按 RIFF chunk 逐块走，不假设 44 字节定长。
+ * ffmpeg / 录音软件常把 LIST/INFO、fact 等块插在 fmt 与 data 之间；固定读 offset 40
+ * 会把块头长度当成 data 长度（实测 ffmpeg 输出被读成 26 而不是真实 PCM 字节数）。
+ * dataLen 按文件里真的有多少字节截断；流式写出的 size=0 / 0xFFFFFFFF 也按剩余字节算。
+ */
 export function readWavHeader(buf) {
-  if (!Buffer.isBuffer(buf) || buf.length < 44) return null;
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
   if (buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE") return null;
-  return {
-    sampleRate: buf.readUInt32LE(24),
-    channels: buf.readUInt16LE(22),
-    bits: buf.readUInt16LE(34),
-    dataLen: buf.readUInt32LE(40),
-  };
+  let fmt = null;
+  let dataLen = null;
+  let off = 12;
+  while (off + 8 <= buf.length) {
+    const id = buf.toString("ascii", off, off + 4);
+    const size = buf.readUInt32LE(off + 4);
+    const body = off + 8;
+    if (id === "fmt " && body + 16 <= buf.length) {
+      fmt = { channels: buf.readUInt16LE(body + 2), sampleRate: buf.readUInt32LE(body + 4), bits: buf.readUInt16LE(body + 14) };
+    } else if (id === "data") {
+      dataLen = size === 0 || size === 0xffffffff ? buf.length - body : Math.min(size, buf.length - body);
+    }
+    if (fmt && dataLen !== null) break;
+    off = body + size + (size % 2); // chunk 按偶数字节对齐
+  }
+  if (!fmt || dataLen === null) return null;
+  return { sampleRate: fmt.sampleRate, channels: fmt.channels, bits: fmt.bits, dataLen };
 }
 
 /** 秒数（用于分钟数计费与「这段太长」判断）。 */
