@@ -1,7 +1,25 @@
 {
   "schema": "tide-verification-index/1",
-  "updatedAt": "2026-12-31T17:57:12.195Z",
+  "updatedAt": "2026-12-31T18:05:09.314Z",
   "iterations": [
+    {
+      "iterationId": "local-20270101-live-stage-answer-a1",
+      "commit": "8020c36fed42cdef6633f40bcac26d66018d3d82",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T18:05:09.314Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 297,
+        "passed": 297,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 261,
+        "scenarios": 297
+      },
+      "path": "verification/iterations/local-20270101-live-stage-answer-a1/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-answer-a1/bundle.json",
+      "customerVisible": true
+    },
     {
       "iterationId": "local-20270101-live-stage-merged-r3",
       "commit": "be046dba8c655bbc5ed0fbb8830ece7564214f91",

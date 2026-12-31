@@ -1,0 +1,47 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# Subtest: kernel does not import Tide; an unregistered pack fails with a named code
+ok 1 - kernel does not import Tide; an unregistered pack fails with a named code
+  ---
+  duration_ms: 14.952917
+  type: 'test'
+  ...
+# Subtest: a non-Tide pack runs through dispatchTask using its own hooks and no gate
+ok 2 - a non-Tide pack runs through dispatchTask using its own hooks and no gate
+  ---
+  duration_ms: 8.185875
+  type: 'test'
+  ...
+# Subtest: a pack with runGate gets pass -> done and pack-owned gate evidence
+ok 3 - a pack with runGate gets pass -> done and pack-owned gate evidence
+  ---
+  duration_ms: 8.134209
+  type: 'test'
+  ...
+# Subtest: dispatchOffered forwards the selected pack per task
+ok 4 - dispatchOffered forwards the selected pack per task
+  ---
+  duration_ms: 6.278208
+  type: 'test'
+  ...
+# Subtest: dispatchOffered uses each card's source.facet.dispatchPack and explicit pack still wins
+ok 5 - dispatchOffered uses each card's source.facet.dispatchPack and explicit pack still wins
+  ---
+  duration_ms: 10.44075
+  type: 'test'
+  ...
+# Subtest: slot pool defaults stay generic (18 slots, FACET_DISPATCH_DIR honoured)
+ok 6 - slot pool defaults stay generic (18 slots, FACET_DISPATCH_DIR honoured)
+  ---
+  duration_ms: 0.096375
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 176.915042
