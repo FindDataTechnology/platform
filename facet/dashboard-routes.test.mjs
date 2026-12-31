@@ -79,7 +79,8 @@ test("catalog includes built-in boards even when no pack has a dashboard", async
   assert.equal(res.body.ok, true);
   const builtins = res.body.dashboards.filter((d) => d.source === "builtin");
   assert.deepEqual(builtins.map((d) => d.id), ["observability", "connector", "artifacts", "tide-sprint", "tide-human-board"]);
-  assert.equal(builtins[0].href, "/observability.html");
+  // observability.html was retired — the board lives in the workbench spec, so the catalog exposes no external href.
+  assert.equal(builtins[0].href, "");
   assert.equal(builtins[1].href, "/connector");
   assert.equal(builtins[2].href, "/artifacts");
   assert.equal(builtins[3].href, "/sprint");

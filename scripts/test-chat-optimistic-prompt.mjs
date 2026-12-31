@@ -135,7 +135,7 @@ test("ChatPage renders the optimistic lane in the welcome branch", () => {
 
 test("ChatPage imports the lane identifiers it renders (a silent replace once left them unimported)", () => {
   const page = fs.readFileSync(path.resolve(import.meta.dirname, "..", "web/src/pages/ChatPage.tsx"), "utf8");
-  const importLine = page.split("\n").find((l) => l.includes('from "@/components/chat-kit"')) || "";
+  const importLine = page.split("\n").find((l) => /from "(\.\.\/|@\/)components\/chat-kit(\/index)?"/.test(l)) || "";
   for (const name of ["PendingLane", "WakeStrip"]) {
     assert.ok(importLine.includes(name), `${name} is imported from the barrel`);
   }

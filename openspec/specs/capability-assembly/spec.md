@@ -578,7 +578,7 @@ MUST 写入 `capabilitySet{digest,goal,role,selected[]}`（selected 为选中能
 
 ### Requirement: `facet capability resolve` 按目标/岗位/预算装配最小充分能力集快照
 
-`facet capability resolve --goal <text> --role <r> --json` MUST 输出 `capability-set/1` 快照：`selected` 逐条含 `id/pack/kind/ref/summary/cost/why/score`（岗位 `why=role`、触发词命中 `why=match`）；未命中原子进 `deferred(reason=no_match)`；权限未授予的原子进 `excluded(reason=permission)` 并列 `missing`；三桶 MUST 恰好划分目录原子；`budget.usedTokens` MUST 等于 selected 成本之和且 `≤ maxTokens`（缺省 8000），`registry.atomCount` 与桶总数一致。v0 基线快照（`4b0da68060`，`tide-guide` v1.14.0）上该命令 MUST 复现故事原文数字（见场景）。
+`facet capability resolve --goal <text> --role <r> --json` MUST 输出 `capability-set/1` 快照：`selected` 逐条含 `id/pack/kind/ref/summary/cost/why/score`（岗位 `why=role`、触发词命中 `why=match`）；未命中原子进 `deferred(reason=no_match)`；权限未授予的原子进 `excluded(reason=permission)` 并列 `missing`；三桶 MUST 恰好划分目录原子；`budget.usedTokens` MUST 等于 selected 成本之和且 `≤ maxTokens`（缺省 12000），`registry.atomCount` 与桶总数一致。v0 基线快照（`4b0da68060`，`tide-guide` v1.14.0）上该命令 MUST 复现故事原文数字（见场景）。
 
 #### Scenario: 混合目标按岗位与触发词装配出最小充分快照且目录原子全量账平
 
