@@ -1,0 +1,27 @@
+change: live-stage-safety-zone
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: verify
+    role: tide-verifier
+    change: live-stage-safety-zone
+    harness: doubao
+    title: 安全区预设切换只写运行态并可热重排；四预设真页几何无越界
+    files:
+      - live-stage/server/server.mjs
+      - live-stage/ability/stage-present/runtime.js
+      - live-stage/ability/stage-present/profiles.json
+      - live-stage/pages/stage.html
+      - live-stage/scripts/director.mjs
+      - live-stage/test/safety-zone.test.mjs
+    acceptance:
+      - id: cp-live-stage-safety-zone
+        kind: command-succeeds
+        command: node --test live-stage/test/safety-zone.test.mjs
+        note: |
+          (S-live-safety-zone) A1 真起 server.mjs（临时 LIVE_STAGE_ROOT）初值 douyin-phone → POST /api/layout {preset:"douyin-pc"}
+            返回 110/170/40/40，/layout.json 与合并 profiles.json 生效，运行态根 layout.json 落盘，代码树 profiles.json 字节不变；
+            自定义四边覆盖生效且仍只写运行态；非法 preset/channel 400 不改当前预设；runtime.js 轮询无 reload，director layout 分支不调 OBS。
+          A2 真 headless Chrome(159) + Playwright 访 1080×1920 stage.html，逐一切 douyin-phone / douyin-phone-tall / douyin-pc / full：
+            四预设 brandrow/h1/sub/panel/q/a/bar 均在安全矩形内（maxOverflow=0），scale 实测 1 / 0.8165 / 1 / 1，
+            等于 min(1, safeW/992, safeH/1090)，reload marker 恒为 1。无 Chrome 环境退化为档案数学校验。

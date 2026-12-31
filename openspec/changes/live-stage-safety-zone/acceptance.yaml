@@ -1,0 +1,16 @@
+id: live-stage-safety-zone
+kind: acceptance
+asserts:
+  - douyin-phone 时经 POST /api/layout 切 douyin-pc，页面按新安全区重排且画布整体等比缩放，不重载页面/OBS 源
+  - 任一 live 预设生效时，标题、正文与字幕块全部落在安全矩形内，无越界像素
+scenarios:
+  - story: S-live-safety-zone
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test live-stage/test/safety-zone.test.mjs'
+    expect: "pass"
+  - story: S-live-safety-zone
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test live-stage/test/safety-zone.test.mjs'
+    expect: "pass"

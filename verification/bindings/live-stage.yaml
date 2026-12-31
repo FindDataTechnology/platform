@@ -191,3 +191,23 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/video-library.test.mjs
+- id: bind-live-stage-safety-zone-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-safety-zone
+  scenario: A1
+  title: POST /api/layout 切预设只写运行态，页面轮询热重排不 reload OBS 源
+  evidenceMode: real
+  note: 真起 live-stage/server/server.mjs（临时 LIVE_STAGE_ROOT）初始 douyin-phone(170/660/44/44) → POST {preset:"douyin-pc"} 返回 110/170/40/40，/layout.json 与合并 /ability/stage-present/profiles.json 均为 douyin-pc，运行态根 layout.json 落盘、代码树 profiles.json 字节不变；自定义四边覆盖 {top:180,bottom:700,left:44,right:44} 生效且仍只写运行态；非法 preset/channel 400 不改当前预设；runtime.js 轮询 profiles、无 location.reload；director.mjs layout 分支只 fetch /api/layout 不调用 OBS call()。
+  tests:
+  - kind: node
+    file: live-stage/test/safety-zone.test.mjs
+- id: bind-live-stage-safety-zone-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-safety-zone
+  scenario: A2
+  title: 四个 live 预设关键块全部落在安全矩形内且画布等比缩放
+  evidenceMode: real
+  note: safety-zone.test.mjs 用真 headless Chrome(159)+Playwright 打开 1080×1920 stage.html，逐一切 douyin-phone / douyin-phone-tall / douyin-pc / full，量 brandrow/h1/sub/panel/q/a/bar boundingRect 均在安全矩形内（容差 0.75px）、画布 DOMMatrix.a=min(1,safeW/992,safeH/1090)、切四次预设 window.__noReloadMarker 恒为 1；2027-01-01 本机实测 scale 1 / 0.8165 / 1 / 1，四预设 maxOverflow=0.00，截图 /tmp/safety-<preset>.png；无 Chrome 环境退化为档案数学校验。
+  tests:
+  - kind: node
+    file: live-stage/test/safety-zone.test.mjs
