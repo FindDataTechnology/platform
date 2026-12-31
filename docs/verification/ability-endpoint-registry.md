@@ -13,8 +13,9 @@
 | plain work 会话挂平台义务 MCP 行 | 已实现（`work-mcp.mjs: buildPlatformObligationsPlan` + `work-session.mjs` 合并） |
 | 车道名/传输映射 + Windows 基础 env | 已实现（`acp-mcp-rows.mjs`、`stdio-mcp-env.mjs`） |
 | 单测 | 98 pass / 0 fail（`facet/cli/{acp-mcp-rows,stdio-mcp-env,acp-obligations,work-mcp,ability-endpoints,platform-connections,work-session}.test.mjs`） |
-| 真机纵切卡 | **pass ×2**：`ability-endpoint-registry-win-xinru3-r2-20261231`（分支 dist `6EF7ADAEE928`）与 `ability-endpoint-registry-win-xinru3-r3-20261231`（合并 origin/main 后重建 dist `CC5954AA1CBD`），均 4/4 验收项、`verdict.outcome=pass` |
-| 合并落地 | 已并 `origin/main` = `3f171ee1b0`（2026-12-31；`feat/ability-endpoint-registry` 已推送 gitee）|
+| 真机纵切卡 | **pass ×8**：r2 / r3（前两版 dist）+ **r5–r10 六连 pass**（最终 dist `4DEE89FA41E5`，与 `origin/main` 代码一致），均 4/4 验收项、`verdict.outcome=pass`；另有一次未复现的 r4 异常失败（见「遗留 / 注意」观察项） |
+| 合并落地 | 已并入 `origin/main`（2026-12-31；`feat/ability-endpoint-registry` 已推送 gitee）；合并过两次 main 前进（`b9b7847060`、`c78949d449`） |
+| 会话装配审计行 | `work-session.mjs` 在 `openAcpSession` 前向 stderr 输出一行 `[work-session-mcp] {taskId, harness, pack, rows, platformMcp{mode,rows,wired,skipped,endpointRegistry}, …}`（无密），落盘在节点 `C:\facet\root\work-up.log` |
 
 真机落盘证据（`win-xinru3` 的 `C:\facet\ws\facet\mcp-proof.txt`）：
 
@@ -105,13 +106,15 @@ win-xinru3 / win-xinru2-acp / win-admin            Mac (100.64.0.2)
 
 | 节点 | dist sha256 前 12 | 注册表 | 状态 |
 | --- | --- | --- | --- |
-| `win-xinru3` | `CC5954AA1CBD`（合并 main 后；覆盖两处 dist 目录） | 432 B 无 BOM | task `facetwork` Running；r2/r3 真机卡 pass |
-| `win-xinru2-acp` | `CC5954AA1CBD` | 432 B | task `facetwork-xinru2` Running，心跳正常 |
-| `win-admin` | `CC5954AA1CBD` | 432 B | task `facetwork` Running（豆包账号额度耗至 2027-01-05，只做非模型验证） |
+| `win-xinru3` | `4DEE89FA41E5`（最终版；覆盖两处 dist 目录） | 432 B 无 BOM | task `facetwork` Running；r2/r3/r5–r10 真机卡 pass |
+| `win-xinru2-acp` | `4DEE89FA41E5` | 432 B | task `facetwork-xinru2` Running，心跳正常 |
+| `win-admin` | `4DEE89FA41E5` | 432 B | task `facetwork` Running（豆包账号额度耗至 2027-01-05，只做非模型验证） |
 
-两轮 dist：
-- `6EF7ADAEE928`（4,707,903 B）—— 特性分支 `feat/ability-endpoint-registry` 上构建，r2 卡 pass；
-- `CC5954AA1CBD`（4,713,827 B）—— `adcbd0996d` 合并 `origin/main` 后重建，铺三台后 r3 卡 pass。
+dist 迭代：
+- `6EF7ADAEE928`（4,707,903 B）—— 特性分支上构建（含 Windows stdio 基础 env 修复），r2 pass；
+- `CC5954AA1CBD`（4,713,827 B）—— `adcbd0996d` 合并 `origin/main` 后重建，r3 pass；
+- `CE2DF1BA9096`（4,718,192 B）—— 再合 `origin/main`（含 `c78949d449` goal-loop 车门；`facet/cli` 只改 `goal-commands.mjs`）后重建，r4 **fail**（未复现，见观察项）；
+- `4DEE89FA41E5`（4,718,783 B）—— 加会话装配审计行后重建（= 最终 HEAD 构建），r5–r10 六连 pass。
 
 铺法：`facet/cli/dist` 打包 zip → 各节点 `C:\facet\cache\facet-dist-<sha>.zip`
 → 解压复制到 `@finddatatechnology/facet/dist`（pnpm 实路径 + 顶层各一份）→ 重启任务。
@@ -128,8 +131,9 @@ node --test facet/cli/{acp-mcp-rows,stdio-mcp-env,acp-obligations,work-mcp,abili
 
 # 真机卡（已跑过，留档）
 FACET_WORK_STORE_URL='postgres://…@127.0.0.1:5432/facet_work?schema=fleet' \
-  node facet/cli/dist/facet.js work show ability-endpoint-registry-win-xinru3-r3-20261231 --space tide --json
+  node facet/cli/dist/facet.js work show ability-endpoint-registry-win-xinru3-r10-20261231 --space tide --json
 # → lastRunState=committed / verdict.outcome=pass / lastHolder=win-xinru3
+# 审计行：在节点 C:\facet\root\work-up.log 里 grep work-session-mcp → rows 应为 ["fd-memory","library"]
 ```
 
 ## 遗留 / 注意
@@ -141,3 +145,11 @@ FACET_WORK_STORE_URL='postgres://…@127.0.0.1:5432/facet_work?schema=fleet' \
   `launchctl kickstart -k` 生效（library-mcp.js 有相对 import，不能单文件拷贝）。
 - 未纳入本次验收：Mac 本机 `~/.facet/ability-endpoints.json`（Mac 仍走本机义务路径）；`facet-core` 未挂进
   plain work 会话（仅义务两项 fd-memory/library）。
+- 观察项（未追平）：r4（`ability-endpoint-registry-win-xinru3-r4-20261231`，2026-12-31T00:00:16Z，dist `CE2DF1BA9096`）
+  失败形同 r1：模型报 `Tool "memory_read_page" was not found`、`C:\facet\ws\facet\mcp-proof.txt` 写着两行 ERROR，
+  且 doubao 原生日志该次会话没有任何 `__mcp_scope__` connector 记录（= session/new 未带 MCP 行）、也无 `-32603`。
+  之后加 `[work-session-mcp]` 审计行重建 dist `4DEE89FA41E5` 连跑 r5–r10 六连 pass，审计行每次都显示
+  `rows:["fd-memory","library"]`、`mode:"stdio"`、`endpointRegistry.ok:true(source:"file")`——r4 的成因没有更细的
+  日志可查（当时没有审计行、也没留 session/new 原文），列为观察项；若再出现，先在 `work-up.log` 看该卡的
+  `[work-session-mcp]` 行：若行在而工具仍缺，问题在 doubao ACP 侧；若行缺/为空，看行里的 reason/skipped。
+- r1 的失败由 Windows stdio 基础 env 修复解释（当时 dist 无 `stdio-mcp-env` 注入 → helper 空 env → node 起不来）。
