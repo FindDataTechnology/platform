@@ -40,8 +40,8 @@
 
 - [x] 5.1 `agent-runner/session-plane/supervisor.js`（新）：会话接入层 `admit/route/release/recover/restore`。admit 幂等（同一会话不建第二个 Pod）、配额超限显式拒绝且不建 Pod、沙箱未就绪置 failed 并释放 slot；recover 保 sessionId 换 slot（Pod 名带尝试序号，避免撞 Terminating 旧 Pod）；restore 只凭 append-only 日志重建会话表与路由，哈希链不通过拒绝重建。`kubectl-port.js` 把建/等/取 endpoint/删/日志收成唯一 IO 适配层（`apply -f -` 的 stdin 会卡死，改落临时文件）。
 - [x] 5.2 会话对外入口改为「按 sessionId 路由」：`route(sessionId)` 是唯一入口来源，未知会话返回 null 而不是假入口；真集群冒烟 `scripts/session-admission-smoke.mjs` 两会话两 Pod 两 endpoint 全绿（cheap-8/cheap-7，gVisor 指纹、释放回 warm/dropped）。
-- [ ] 5.3 `manager.js` 切到「一会话一沙箱 Pod + supervisor 路由」，替掉现有多会话单 Pod 与 8891+ 端口段：未做（当前 supervisor 可独立跑，manager 仍走老路径）。
-- [ ] 5.4 warm slot 从「池账」升级为「预建沙箱池」（重启免冷启）：未做。
+- [ ] 5.3 `manager.js` 切到「一会话一沙箱 Pod + supervisor 路由」，替掉现有多会话单 Pod 与 8891+ 端口段：未做（当前 supervisor 可独立跑，manager 仍走老路径）。前置的 L1 沙箱内进程 `session-runner.js` 已落地（见 5.4），但 `/turn` 尚未接真 ACP harness（返回 501 NO_HARNESS）。
+- [x] 5.4 warm slot 从「池账」升级为「预建沙箱池」（重启免冷启）：`agent-runner/session-plane/session-runner.js`（沙箱内单会话进程，只依赖 node 标准库：`/healthz`、`/bind`、`/unbind`、`/turn`，warm 出生 `bound=false`、`FACET_SESSION_ID` 为空、无会话标签）；`supervisor.fillWarm` 预建真沙箱、`admit` 先 `claimWarm`（必须沙箱 `/bind` 回 200 才算命中，失败的删掉回落冷建）、`release` 在池仍需 warm 槽位时 `/unbind` 退回 warm 池（不删 Pod，下一会话命中同一 Pod 零冷启）；`kubectl-port` 加 `postJson/getJson/bind/unbind/label` + `httpVia`（经 gateway 标签 Pod exec 发 HTTP，运维机直连 8891 被 NetworkPolicy 拦）。离线 `test-session-runner` 8/8、`test-session-supervisor` 11/11、`test-session-plane` 19/19；真集群 `scripts/session-warm-pool-smoke.mjs` PASSED（预建 warm 沙箱 gVisor、A 命中 warmHit、B 冷建出生即绑、释放 A `kept=warm-pod` 且 `/healthz bound=false`、C 命中同一 Pod）。冒烟揪出并修掉 ConfigMap 符号链接入口 `import.meta.url` 不等于 argv[1] 导致进程静默 exit 0（Pod Succeeded）的真 bug。
 
 ## 6. P4 状态外置与 wake
 

@@ -356,3 +356,54 @@ release: {"relA":{"ok":true,"kept":"warm"},"relB":{"ok":true,"kept":"dropped"}}
 3. `release()` 先走 release 事件再读 `lease.slotId`（已被置空）→ `kept=unknown`、slot 漏账；改成先取 slotId。
 
 **仍然没做的（如实）**：`manager.js` 还没切到「一会话一沙箱 Pod + supervisor 路由」（仍是单 Pod 多会话 + 8891+ 端口段，5.3 未做）；会话事件日志仍在内存（`logSink` 已留直连 PG 的口子，6.1 未做）；warm slot 目前只是池账（真 warm 需要预建 Pod 池，5.4）。
+
+### A6 — warm 池从「池账」升级为「预建真沙箱」+ 沙箱内单会话 runner（2026-12-31）
+
+A5 结束时 warm 槽位只是池账里的逻辑槽，第一个会话仍要真建 Pod。本轮把它变成「已经跑着、等绑定的沙箱」：
+
+**沙箱内的进程** `agent-runner/session-plane/session-runner.js`（只依赖 node 标准库，可直接跑在 base-runtime / node 镜像，不把 ACP SDK 拖进底座）：
+
+| 接口 | 语义 |
+| --- | --- |
+| `GET /healthz` | `{bound, sessionId, harness, pid}` —— 沙箱自己作证绑没绑、绑的是谁 |
+| `POST /bind {sessionId,userId,harness,abilityDigest}` | warm 沙箱认领；同会话幂等、异会话 `409 ALREADY_BOUND`、harness 不符 `409 HARNESS_MISMATCH` |
+| `POST /unbind {sessionId}` | 释放退回 warm；会话不匹配 409 |
+| `POST /turn {input}` | 未绑 `409 NOT_BOUND`；没接 harness 时 `501 NO_HARNESS`（不伪造成功） |
+
+warm 沙箱出生时 `FACET_SESSION_ID` 为空、无 `facet.io/session`/`facet.io/user` 标签（`assertSandboxSpec` 会拒被预先挂上会话标签的 warm 沙箱 `WARM_HAS_SESSION`）；池里沙箱名 `warm-<harness>-…`、带 `facet.io/warm=true`。
+
+**调度层接线**（`supervisor.js`）：`fillWarm({harness,count})` 预建并等 Ready；`admit` 先 `claimWarm` —— 必须先由沙箱 `/bind` 回 200 才算命中（命中后补 `facet.io/session` 标签、摘 `facet.io/warm`），**认领失败（死/被别人绑走/harness 不符）就删掉它再试下一个，全部不行回落冷建，绝不把没绑上的沙箱当命中**；`release` 在池按 target 仍要 warm 槽位时 `POST /unbind` + 改回 warm 标签退回池里（不删 Pod），否则删 Pod。`kubectl-port.js` 加了 `postJson/getJson/bind/unbind/label`，并支持 `httpVia`：沙箱的 NetworkPolicy 只放 `facet.io/role=gateway` 的 Pod 进 8891，所以真集群探针不直连 Pod IP，而是 `kubectl exec` 进一个临时 gateway 标签 Pod 里发请求（顺带验了这条策略的两面）。
+
+**离线回归**：
+- `node scripts/test-session-runner.mjs` → `8/8 checks passed`（warm 出生未绑 + `/turn` 409、`/bind` 幂等与异会话 409 不改原绑定、harness 不符拒绝、`/unbind` 会话不匹配拒 + 轮转绑下一个会话、无 harness 501 接 turnImpl 后 200 且轮次计数、冷建出生即绑、真进程入口、**ConfigMap 符号链接入口**）。
+- `node scripts/test-session-supervisor.mjs` → `11/11 checks passed`（原 9 条 + warm 认领/退回/复用同一 Pod + 坏 warm 沙箱被删并回落冷建）。其中 warm 两例的假 k8s 给每个 Pod 拉的是**真 session-runner（本机端口）**，`/bind`、`/unbind` 走真 HTTP，断言的是沙箱自己的回答而不是池账自说自话。
+- `node scripts/test-session-plane.mjs` → `19/19 checks passed`（新增 warm spec 用例：env 会话身份为空、无 session/user 标签、`WARM_HAS_SESSION` 被抓）。
+
+**真集群冒烟** `FACET_SMOKE_NODE_IMAGE=100.64.0.17:5000/library/node@sha256:81db02c4… node scripts/session-warm-pool-smoke.mjs` → `PASSED`：
+
+```
+warm 沙箱: warm-claude-code-claude-code-myaystda-0 @ http://10.42.8.188:8891
+✅ warm 沙箱已就绪且未绑定任何会话（/healthz bound=false）
+admit A: {"slotId":"claude-code-slot-1","pod":{"name":"warm-…-myaystda-0","coldStart":false,"warmHit":true}}
+✅ 会话 A 命中预建的 warm 沙箱（不是新冷建）
+✅ 沙箱自己作证绑到了 A（/healthz sessionId=warm-a-1798685320247）
+✅ Pod 标签已改为会话 A（facet.io/session=warm-a-1798685320247）
+  warm-…-myaystda-0 runtimeClassName=gvisor kernel=Linux version 4.19.0-gvisor #1 SMP ...
+✅ warm 沙箱同样跑在 gVisor 上
+admit B: {"pod":{"name":"sess-warm-b-1798685320247","coldStart":true,"warmHit":false}}
+✅ 会话 B 冷建了自己的沙箱
+✅ 冷建沙箱出生就绑到了真会话 id（/healthz sessionId=warm-b-1798685320247）
+release A: {"ok":true,"kept":"warm-pod"}
+✅ A 释放后沙箱退回 warm 池（不删 Pod）；✅ A 的路由立刻失效
+✅ 退回 warm 的沙箱真解绑了（/healthz bound=false）
+admit C: {"pod":{"name":"warm-…-myaystda-0","coldStart":false,"warmHit":true}}
+✅ 会话 C 命中同一个 warm 沙箱（零冷启复用）
+✅ 同一个沙箱改绑到 C（/healthz sessionId=warm-c-1798685320247）
+PASSED
+```
+
+即：warm 池里是**真跑在 gVisor 上的沙箱**；认领是沙箱自己 `/bind` 认的；释放是解绑退回池；下一个会话命中同一个 Pod 零冷启。冒烟全过程经临时 gateway 标签 Pod 发 HTTP（运维机直连 8891 被 NetworkPolicy 拦）。
+
+**本轮冒烟暴露并修掉的一个真 bug**：`session-runner.js` 的入口判定原来写 import.meta.url === "file://" + process.argv[1]。ConfigMap 卷挂进来的文件是符号链接（`session-runner.js → ..data/session-runner.js`），`import.meta.url` 是解析后的真路径，两边不相等 → 进程**静默 exit 0**，Pod 直接 `Succeeded`（首跑就是 `warm 沙箱未就绪（Succeeded）`）。改成两边 `realpathSync` 再比，并加了「符号链接入口」回归用例。
+
+**仍然没做的（如实）**：5.3 `manager.js` 还没切到「一会话一沙箱 Pod + supervisor 路由」（生产仍是单 Pod 多会话 + 8891+ 端口段；本轮交付的 `session-runner` 是 L1 沙箱内进程，`/turn` 尚未接真 ACP harness，接上之前返回 501）；`recover()` 重调度仍走冷建（未先试 warm 池）；warm 池补货仍是调用方显式 `fillWarm`，没有后台按 target 自动补；6.1 事件日志进 PG、7.2 image-gc、1.6 platform-api 体积仍未做。

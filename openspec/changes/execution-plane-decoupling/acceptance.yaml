@@ -22,3 +22,8 @@ scenarios:
     kind: command-succeeds
     target: 'node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A4'
     expect: "pass"
+  - story: us-wxr-exec-plane-decouple
+    scenario: A5
+    kind: command-succeeds
+    target: 'node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A5'
+    expect: "pass"
