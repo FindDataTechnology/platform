@@ -91,3 +91,23 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/lint.test.mjs
+- id: bind-live-stage-stage-server-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-stage-server-runnable
+  scenario: A1
+  title: 舞台页服务在分层仓内真起：静态面按代码树解析、运行态写 LIVE_STAGE_ROOT
+  evidenceMode: real
+  note: 真子进程 STAGE_PORT=<空闲端口> LIVE_STAGE_ROOT=<临时目录> 起 live-stage/server/server.mjs，HTTP 断言 /stage.html /layout.js /ability/stage-present/runtime.js /layout.json /state 均 200，POST /api/state 落运行态根且不写代码树。
+  tests:
+  - kind: node
+    file: live-stage/test/stage-server.test.mjs
+- id: bind-live-stage-stage-server-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-stage-server-runnable
+  scenario: A2
+  title: server.mjs 无盘符路径、无内网 IP 字面值
+  evidenceMode: real
+  note: 读仓内 live-stage/server/server.mjs 源码断言无 D:/ 与 RFC1918/CGNAT 内网字面值。
+  tests:
+  - kind: node
+    file: live-stage/test/stage-server.test.mjs

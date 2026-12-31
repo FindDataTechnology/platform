@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 4
-updated: '2026-12-31'
+version: 5
+updated: '2027-01-01'
 domain: live-stage
 vision: 让一场直播从「临场发挥」变成「调用一个带版本的对象」：观众问什么，先从固定语料取 一条 hook/body/cta 齐全的答案；取不到就如实记为待补，不现场编；画面跟着讲解翻到 真实页面或片库；不论手机直播、电脑直播还是会议共享，同一份安全区档案决定内容摆在哪。
 problem: 直播舞台现在能跑、也确实在真直播间里用（弹幕讲解、浏览器上屏、放片、扫码入场）， 但它的 672 个文件只活在一台 Windows 机器上、没有仓库，于是没有任何一条能力可以被 机检验收：知识库是 19 条本地 JSON 而非真知库，观众扫码指向
@@ -181,6 +181,22 @@ user_stories:
     then: 机检必须判红——无仓即无 gate
   links:
     changes: []
+- id: S-live-stage-server-runnable
+  as_a: R-developer
+  i_want: 舞台页服务在分层仓内直接可起，静态面按代码树解析，运行态写 LIVE_STAGE_ROOT 且端口可由 STAGE_PORT 覆盖
+  so_that: 换一台机器（或本机 8787 被别的服务占用时）不改一行代码就能把舞台页跑起来，并留下机检证据
+  status: ready
+  acceptance:
+  - id: A1
+    given: 一台只有仓库、没有 D:/live-stage 的机器
+    when: STAGE_PORT=<端口> LIVE_STAGE_ROOT=<临时目录> node live-stage/server/server.mjs
+    then: /stage.html、/layout.js、/ability/stage-present/runtime.js、/layout.json、/state 均 200，POST /api/state 落到运行态根而不是代码树
+  - id: A2
+    given: server.mjs 里仍写盘符路径或内网地址字面值
+    when: 机检
+    then: 判红
+  links:
+    changes: []
 - id: us-live-stage-orchestration-loop
   title: live-stage 领域的长程编排与自迭代闭环
   as_a: 领域主理人 / 智能体
@@ -245,6 +261,9 @@ user_stories:
     changes:
     - domain-orchestration-live-stage
 history:
+- version: 5
+  date: '2027-01-01'
+  note: 新增 S-live-stage-server-runnable：舞台页服务去 D:/live-stage，静态面按代码树解析、运行态写 LIVE_STAGE_ROOT、端口 STAGE_PORT 可覆盖。
 - version: 4
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补 live-stage 的 pattern pin 与长程编排 ready 故事，合并主线三条故事挂接。
