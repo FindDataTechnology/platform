@@ -7,8 +7,9 @@
 | `stage-present` | `stage-present/{ability.json,SPEC.md,profiles.json,runtime.js}` | 画布、安全区、叠层、等比缩放 | 页面写死 padding/频道 |
 | `intro-corpus` | `intro-corpus/{ability.json,SPEC.md,index.mjs}` | 场景语料 → 三段式回答 + 舞台意图 | 执行动作、合成语音、内联演示脚本 |
 | `voice-tts` | `voice-tts/{ability.json,SPEC.md,index.mjs}` | 合成 + 缓存 + 完整性校验 + 切句兜底 | 业务口径、播放设备管理 |
+| `meeting-presence` | `meeting-presence/{ability.json,SPEC.md,index.mjs}` | 会议「听觉在场」：截远端音轨 → VAD 分段 → WAV → STT → 交回同一 answer 队列 | 不经 `answer()` 自己回话、STT 不可用时假装听懂 |
 
-频道差异见 `channels.json`：`live`（弹幕/OBS/MCI）、`meeting`（会议聊天/CDP/WebAudio 虚拟麦）、`hall`（扫码对话/方案卡）。
+频道差异见 `channels.json`：`live`（弹幕/OBS/MCI）、`meeting`（会议聊天/CDP/WebAudio 虚拟麦 + meeting-presence 听）、`livekit`（平台侧 meeting-agent-worker 入会）、`hall`（扫码对话/方案卡）。
 
 ## 接入新场合
 
@@ -21,3 +22,15 @@
 ```powershell
 node ability/test-ability-contract.mjs
 ```
+
+## 会议「听」的启动配置（Windows 真机）
+
+`D:\live-stage\start-meet.ps1` → `D:\live-stage\out\run-meet.cmd` → `meet.mjs`。转写配置放本机 `D:\live-stage\config\stt.env`（每行 `KEY=VALUE`，不进仓库）：
+
+```text
+MEETING_STT_URL=https://router.finddatatech.cloud
+MEETING_STT_TOKEN=<平台 voice 凭据 platform-secrets/LLM_API_KEY>
+```
+
+- 有它：启动日志打 `hear stt+chat via openai`，`meeting-state.json` 的 `hear` 显示 `stt+chat`；
+- 没有它：自动回落 chat-only（`sttStatus → {enabled:false, mode:'chat-only', reason:'not_configured'}`），不假装听懂。

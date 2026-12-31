@@ -13,8 +13,26 @@
   "abilityLevel": {
     "script": "D:/live-stage/verify-hear.mjs（16k 帧 20ms 一帧喂 createPresence，真 STT）",
     "samples": [
-      { "speech": "请问万星是什么？", "sttText": "请问晚星是什么？", "durationMs": 2253, "frames": 79, "segments": 1, "transcribed": 1, "dropped": 0, "elapsedMs": 911 },
-      { "speech": "你们公司是做什么的？", "sttText": "你们公司是做什么的？", "durationMs": 2358, "frames": 84, "segments": 1, "transcribed": 1, "dropped": 0, "elapsedMs": 630 }
+      {
+        "speech": "请问万星是什么？",
+        "sttText": "请问晚星是什么？",
+        "durationMs": 2253,
+        "frames": 79,
+        "segments": 1,
+        "transcribed": 1,
+        "dropped": 0,
+        "elapsedMs": 911
+      },
+      {
+        "speech": "你们公司是做什么的？",
+        "sttText": "你们公司是做什么的？",
+        "durationMs": 2358,
+        "frames": 84,
+        "segments": 1,
+        "transcribed": 1,
+        "dropped": 0,
+        "elapsedMs": 630
+      }
     ],
     "note": "第一句同音字（万星→晚星）导致 intro-corpus 不命中——这是真实上游的误差，不修饰；第二句逐字命中 overview"
   },
@@ -26,7 +44,12 @@
       "hearSegments": 4,
       "hearTexts": 4,
       "answers": 4,
-      "texts": ["公司是做什么的？ (4180ms)", "你们公司。 (2047ms)", "做什么的？ (3583ms)", "公司是做什么的？ (4266ms)"],
+      "texts": [
+        "公司是做什么的？ (4180ms)",
+        "你们公司。 (2047ms)",
+        "做什么的？ (3583ms)",
+        "公司是做什么的？ (4266ms)"
+      ],
       "problem": "同一个 answer id=overview 被连讲 4 遍，每次 24.5s（约 100s 复读）+ 聊天刷屏"
     },
     "afterAnswerGuard": {
@@ -47,7 +70,62 @@
         "[13:49:50] repeat skipped overview | 是做什么的？",
         "[13:49:50] repeat skipped overview | 你们公司是做什么的？"
       ],
-      "state": { "q": { "user": "参会者（语音）", "text": "你们公司是做什么的？" }, "count": 1, "hear": { "mode": "stt+chat", "endpoint": "openai", "segments": 3, "texts": 3, "dropped": 0, "pending": 0 } }
+      "state": {
+        "q": {
+          "user": "参会者（语音）",
+          "text": "你们公司是做什么的？"
+        },
+        "count": 1,
+        "hear": {
+          "mode": "stt+chat",
+          "endpoint": "openai",
+          "segments": 3,
+          "texts": 3,
+          "dropped": 0,
+          "pending": 0
+        }
+      }
+    },
+    "launcherDefaultHear": {
+      "capturedAtLocal": "2026-12-31 21:57:01 → 21:59:34 +08:00",
+      "why": "「听」此前只在一次性 env 包装（out/run-meet-hear.cmd，含明文 key）下生效；按 channels.json 声明的启动器 start-meet.ps1 直接起 node 是 chat-only。改成默认启动即 stt+chat。",
+      "files": [
+        "D:/live-stage/config/stt.env（新，仅本机、不进仓库：MEETING_STT_URL=https://router.finddatatech.cloud / MEETING_STT_TOKEN=<platform-secrets/LLM_API_KEY>）",
+        "D:/live-stage/out/run-meet.cmd（新：for /f 读 config/stt.env 的 键=值 到进程 env，再 node D:/live-stage/meet.mjs %* >> out/meet.log 2>&1）",
+        "D:/live-stage/start-meet.ps1（改：仍 Win32_Process.Create 起 cmd /c out/run-meet.cmd <room> <extra> 保活；多打 sttEnv 探针）",
+        "D:/live-stage/out/run-meet-hear.cmd（删：旧的明文 env 包装）"
+      ],
+      "invoke": "ssh win powershell -NoProfile -ExecutionPolicy Bypass -File D:\\live-stage\\start-meet.ps1 → started pid=22356 ret=0 sttEnv=True",
+      "log": [
+        "[13:57:01] hear stt+chat via openai",
+        "[13:59:06] hear: 公司是做什么的？ (4095ms)",
+        "[13:59:06] Q: 参会者（语音） | 公司是做什么的？",
+        "[13:59:06] A: 寻数这家公司，一句话定位。我们做的是 AI 原生的开源工作底座，能在任意主流 harness 和你自己的机器上跑应用，内 | id= overview v 1.2.0",
+        "[13:59:08] posted to chat",
+        "[13:59:08] tts synth 98 字",
+        "[13:59:09] hear: 是做什么的？ (4266ms)",
+        "[13:59:09] tts ok audio.mp3",
+        "[13:59:13] hear: 公司是做什么的？ (4266ms)",
+        "[13:59:34] spoke 24.534",
+        "[13:59:34] repeat skipped overview | 是做什么的？",
+        "[13:59:34] repeat skipped overview | 公司是做什么的？"
+      ],
+      "state": {
+        "q": {
+          "user": "参会者（语音）",
+          "text": "公司是做什么的？"
+        },
+        "count": 1,
+        "hear": {
+          "mode": "stt+chat",
+          "endpoint": "openai",
+          "segments": 3,
+          "texts": 3,
+          "dropped": 0,
+          "pending": 0
+        }
+      },
+      "note": "第二次真机跑（走官方启动器）：一次回答 + 两次 repeat skipped，count=1；旧 run-meet-hear.cmd 已删，密钥只在 D:/live-stage/config/stt.env 与 platform-secrets。"
     }
   },
   "windowsSelfTest": "cd D:\\live-stage\\ability; node --test tests/test-meeting-presence.mjs → tests 14 / pass 14 / fail 0（含 answer-guard 2 条新用例）"
