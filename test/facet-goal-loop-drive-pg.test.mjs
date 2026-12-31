@@ -27,7 +27,7 @@ import { spawnSync } from "node:child_process";
 import pg from "pg";
 import { pgUrl } from "../lib/tide-pg-url.js";
 import { createGoalLoopStore, GOAL_ADVISORY_LOCK_NAMESPACE } from "../lib/goal-loop-store.js";
-import { declareGoal, getGoalView, pauseGoal, recordGoalEvent, resumeGoal, tickGoal } from "../lib/goal-loop-controller.js";
+import { archiveGoal, declareGoal, getGoalView, listGoalSummaries, pauseGoal, recordGoalEvent, resumeGoal, tickGoal } from "../lib/goal-loop-controller.js";
 import { GOAL_LOOP_SCHEMA, createGoalRecord, createRound } from "../lib/goal-loop.js";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
 import { createWorkEngine, createSessionHarnessExecutor } from "../packages/facet-kernel/src/work.js";
@@ -1576,6 +1576,52 @@ test("real PG: candidates touching the same declared scope are serialized, not o
     assert.equal(t3.round.candidate.id, "pal-2");
     assert.equal(t3.round.roundNumber, 2);
   } finally {
+    await store.close?.();
+  }
+});
+
+test("real PG: archiving retires an obsolete paused goal without destroying its rounds", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const contract = goalContract("g-archive-retire", {
+      budget: { maxRounds: 2, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+      execution: { space: "goal-drive-test", node: "node-gone", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+    });
+    await declareGoal({ store, contract, now: T0 });
+    const t1 = await tickGoal({ store, goalId: "g-archive-retire", now: T0 });
+    assert.equal(t1.action, "start_round");
+    // An active goal must be parked deliberately first: archiving it would
+    // silently abandon a round that is still holding a machine.
+    await assert.rejects(
+      archiveGoal({ store, goalId: "g-archive-retire", now: T0 + 500, reason: "probe" }),
+      (e) => e.code === "GOAL_ARCHIVE_ACTIVE",
+    );
+    assert.equal((await getGoalView({ store, goalId: "g-archive-retire", now: T0 + 600 })).goal.status, "active");
+    await pauseGoal({ store, goalId: "g-archive-retire", note: "pinned machine decommissioned", now: T0 + 1000 });
+
+    const archived = await archiveGoal({ store, goalId: "g-archive-retire", note: "machine decommissioned", now: T0 + 2000 });
+    assert.equal(archived.goal.status, "archived");
+    assert.equal(archived.goal.decision.action, "archived");
+    assert.equal(archived.goal.decision.fromStatus, "paused");
+    assert.equal(archived.alreadyArchived, false);
+    assert.ok(archived.archivedAt >= T0 + 2000);
+
+    // Evidence survives: the paused round is still readable, and nothing drives.
+    const view = await getGoalView({ store, goalId: "g-archive-retire", now: T0 + 3000 });
+    assert.equal(view.rounds.length, 1);
+    assert.equal(view.rounds[0].status, "paused");
+    assert.equal(view.nextAction?.action ?? (await tickGoal({ store, goalId: "g-archive-retire", now: T0 + 3000 })).action, "idle");
+
+    // Idempotent, not resumable, hidden from the default listing.
+    const again = await archiveGoal({ store, goalId: "g-archive-retire", now: T0 + 4000 });
+    assert.equal(again.alreadyArchived, true);
+    await assert.rejects(resumeGoal({ store, goalId: "g-archive-retire", now: T0 + 5000 }), (e) => e.code === "GOAL_NOT_PAUSED");
+    const live = await listGoalSummaries({ store });
+    assert.equal(live.some((g) => g.goalId === "g-archive-retire"), false, "archived goals stay out of the live ledger");
+    const everything = await listGoalSummaries({ store, includeArchived: true });
+    assert.equal(everything.some((g) => g.goalId === "g-archive-retire" && g.status === "archived"), true);
+  } finally {
+    await store.deleteGoal("g-archive-retire").catch(() => {});
     await store.close?.();
   }
 });
