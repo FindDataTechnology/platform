@@ -6,10 +6,16 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// 门面按 LIVE_STAGE_ROOT/intro.mjs、tts.mjs 加载唯一实现；仓里这两份就和本文件同目录。
-const ROOT = path.resolve(HERE, "..");
-process.env.LIVE_STAGE_ROOT = process.env.LIVE_STAGE_ROOT || HERE.replace(/\\/g, "/");
-process.env.LIVE_CONTENT = process.env.LIVE_CONTENT || path.join(HERE, "content").replace(/\\/g, "/");
+// 门面按 LIVE_STAGE_ROOT/intro.mjs、tts.mjs 加载唯一实现。两份实现文件的位置随部署布局变：
+// 仓里 ability/ 与 intro.mjs 同级（本文件在 ability/tests/ 下，HERE 就是能力根）；
+// Windows 部署把能力元数据放 D:\live-stage\ability\，实现留在 D:\live-stage\。
+// 所以向上探测，而不是写死一级。
+const IMPL_ROOT = [HERE, path.resolve(HERE, "..")].find((d) =>
+  fs.existsSync(path.join(d, "intro.mjs")) && fs.existsSync(path.join(d, "tts.mjs")),
+);
+assert.ok(IMPL_ROOT, `找不到 intro.mjs / tts.mjs（从 ${HERE} 向上找过一级）`);
+process.env.LIVE_STAGE_ROOT = process.env.LIVE_STAGE_ROOT || IMPL_ROOT.replace(/\\/g, "/");
+process.env.LIVE_CONTENT = process.env.LIVE_CONTENT || path.join(IMPL_ROOT, "content").replace(/\\/g, "/");
 
 const read = (p) => JSON.parse(fs.readFileSync(path.join(HERE, p), "utf8"));
 const manifest = read("manifest.json");
@@ -30,15 +36,32 @@ for (const a of manifest.abilities) {
   }
 }
 
-// 2) 频道矩阵：live 与 meeting 必须共用三能力，且 adapter 四要素齐全
-assert.equal(channels.abilities.length, 3);
+// 2) 频道矩阵：每个频道声明的 consumes 必须都已注册；有音频入口的频道必须消费「听」的能力
+assert.equal(channels.abilities.length, 4);
 for (const id of channels.abilities) assert.ok(manifest.abilities.some((a) => a.id === id), `unknown ability ${id}`);
-for (const cid of ["live", "meeting"]) {
-  const c = channels.channels[cid];
-  assert.ok(c, `channel ${cid} missing`);
-  assert.deepEqual(c.consumes, channels.abilities, `${cid} must consume all common abilities`);
+for (const [cid, c] of Object.entries(channels.channels)) {
+  for (const id of c.consumes) assert.ok(channels.abilities.includes(id), `${cid} consumes unknown ${id}`);
   for (const k of ["input", "execute", "present", "play"]) assert.ok(c.adapters[k]?.module, `${cid}.adapters.${k} missing`);
 }
+// live 与 meeting 仍共用三项呈现能力（这是本次重构前就成立的复用关系，不能被新能力冲掉）
+for (const cid of ["live", "meeting"]) {
+  for (const id of ["stage-present", "intro-corpus", "voice-tts"]) {
+    assert.ok(channels.channels[cid].consumes.includes(id), `${cid} 必须消费 ${id}`);
+  }
+}
+// LiveKit 频道：与浏览器通道共用同一分段能力，只是取帧方式不同
+const lk = channels.channels.livekit;
+assert.ok(lk, "livekit channel missing");
+assert.deepEqual(lk.consumes, channels.abilities, "livekit must consume all common abilities");
+assert.equal(lk.adapters.hear.module.includes("meeting-presence"), true, "livekit adapters.hear must point at meeting-presence");
+assert.equal(lk.hear, "livekit-track");
+// 浏览器通道（Jitsi 网页）也真的听：消费 meeting-presence，走 WebRTC 截轨
+assert.equal(channels.channels.meeting.consumes.includes("meeting-presence"), true, "meeting 必须消费 meeting-presence");
+assert.equal(channels.channels.meeting.hear, "browser-webrtc");
+// 直播与会场是纯文字/弹幕输入：不消费听的能力，也不该假装有
+assert.equal(channels.channels.live.consumes.includes("meeting-presence"), false, "live 没有音频入口");
+assert.equal(channels.channels.live.hear, "none");
+assert.deepEqual(channels.channels.hall.consumes, ["stage-present", "intro-corpus"]);
 assert.ok(channels.channels.meeting.canvas.w === 1920 && channels.channels.meeting.canvas.h === 1080);
 assert.ok(channels.channels.live.canvas.w === 1080 && channels.channels.live.canvas.h === 1920);
 

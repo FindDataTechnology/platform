@@ -4,11 +4,12 @@
   "name": "在场呈现与讲解能力族",
   "version": "1.0.0",
   "domain": "serious-social",
-  "summary": "智语参会与直播解决方案共用的通用能力层：stage-present / intro-corpus / voice-tts；频道差异由 channels.json 的 adapter 隔离。",
+  "summary": "智语参会与直播解决方案共用的通用能力层：stage-present / intro-corpus / voice-tts / meeting-presence；频道差异由 channels.json 的 adapter 隔离。",
   "abilities": [
     { "id": "stage-present", "path": "ability/stage-present/ability.json", "spec": "ability/stage-present/SPEC.md" },
     { "id": "intro-corpus", "path": "ability/intro-corpus/ability.json", "spec": "ability/intro-corpus/SPEC.md" },
-    { "id": "voice-tts", "path": "ability/voice-tts/ability.json", "spec": "ability/voice-tts/SPEC.md" }
+    { "id": "voice-tts", "path": "ability/voice-tts/ability.json", "spec": "ability/voice-tts/SPEC.md" },
+    { "id": "meeting-presence", "path": "ability/meeting-presence/ability.json", "spec": "ability/meeting-presence/SPEC.md" }
   ],
   "channels": "ability/channels.json",
   "verifiers": ["ability/test-ability-contract.mjs"]

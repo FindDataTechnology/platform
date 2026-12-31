@@ -9,11 +9,14 @@ const channels = JSON.parse(fs.readFileSync(path.join(STAGE, "channels.json"), "
 const profiles = JSON.parse(fs.readFileSync(path.join(STAGE, "stage-present/profiles.json"), "utf8"));
 const meet = fs.readFileSync(path.join(STAGE, "meet.mjs"), "utf8");
 
-test("meeting channel is registered with runtime and consumes three abilities", () => {
+test("meeting channel is registered with runtime and consumes all four abilities", () => {
   const m = channels.channels.meeting;
   assert.ok(m.runtime && m.runtime.entry === "meet.mjs" && m.runtime.launcher === "start-meet.ps1");
   assert.deepEqual(m.consumes, channels.abilities);
-  assert.equal(channels.abilities.length, 3);
+  assert.equal(channels.abilities.length, 4);
+  // 听：这条频道真的接了一路语音转写，不只是聊天文字
+  assert.equal(m.adapters.hear?.module.includes("meeting-presence"), true);
+  assert.equal(m.hear, "browser-webrtc");
 });
 
 test("meeting board content comes from profiles.json, not hardcoded in meet.mjs", () => {

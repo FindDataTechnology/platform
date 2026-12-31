@@ -1,11 +1,12 @@
 {
   "schema": "ability-channels/1",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "about": "频道差异矩阵：通用能力层由 ability/ 提供，频道只声明输入/执行/上屏三个 adapter 与消费的能力；新增场合只加频道档案与 adapter，不复制能力实现。",
   "abilities": [
     "stage-present",
     "intro-corpus",
-    "voice-tts"
+    "voice-tts",
+    "meeting-presence"
   ],
   "channels": {
     "live": {
@@ -38,7 +39,8 @@
         "intro-corpus",
         "voice-tts"
       ],
-      "scenario": "live"
+      "scenario": "live",
+      "hear": "none"
     },
     "meeting": {
       "title": "智语参会（Jitsi 会议共享窗）",
@@ -49,7 +51,7 @@
       "presentProfile": "stage-present/profiles.json#channels.meeting",
       "adapters": {
         "input": {
-          "module": "meet.mjs (会议聊天 DOM .chatmessage)",
+          "module": "meet.mjs (会议聊天 DOM .chatmessage + meeting-presence 截远端音轨转写)",
           "consumer": "meet.mjs"
         },
         "execute": {
@@ -63,18 +65,67 @@
         "play": {
           "module": "WebAudio MediaStreamAudioDestinationNode 虚拟麦",
           "consumer": "meet.mjs"
+        },
+        "hear": {
+          "module": "meeting-presence/listen.mjs#createBrowserListener (RTCPeerConnection track 截获 → segmenter → stt-client)",
+          "consumer": "meet.mjs"
         }
       },
       "consumes": [
         "stage-present",
         "intro-corpus",
-        "voice-tts"
+        "voice-tts",
+        "meeting-presence"
       ],
       "scenario": "live",
+      "hear": "browser-webrtc",
       "runtime": {
         "launcher": "start-meet.ps1",
         "entry": "meet.mjs",
         "boardConfig": "ability/stage-present/profiles.json#channels.meeting.board"
+      }
+    },
+    "livekit": {
+      "title": "LiveKit 房间（平台侧 agent 入会）",
+      "canvas": {
+        "w": 1920,
+        "h": 1080
+      },
+      "presentProfile": "stage-present/profiles.json#channels.meeting",
+      "adapters": {
+        "input": {
+          "module": "meeting-agent-worker: POST /api/zhiyu/meetings/:id/utterance (machine 头 x-cloud-gateway-secret + x-actor-email)",
+          "consumer": "gateway/zhiyu/meeting-agent-routes.js"
+        },
+        "execute": {
+          "module": "meeting-agent-worker (LiveKit Agents 媒体泵，按人订阅轨道)",
+          "consumer": "meeting-agent-worker"
+        },
+        "present": {
+          "module": "meeting-agent-worker 发布 participant metadata + 屏幕轨",
+          "consumer": "meeting-agent-worker"
+        },
+        "play": {
+          "module": "meeting-agent-worker: POST /api/zhiyu/meetings/:id/speak（TTS 入房间音轨）",
+          "consumer": "gateway/zhiyu/meeting-agent-routes.js"
+        },
+        "hear": {
+          "module": "meeting-agent-worker/src/vad-energy.mjs (与本仓 meeting-presence/vad.mjs 逐字段同源) → meeting-presence/wav.mjs 封装同一形状",
+          "consumer": "meeting-agent-worker"
+        }
+      },
+      "consumes": [
+        "stage-present",
+        "intro-corpus",
+        "voice-tts",
+        "meeting-presence"
+      ],
+      "scenario": "live",
+      "hear": "livekit-track",
+      "runtime": {
+        "repo": "FindDataTechnology/meeting-agent-worker",
+        "gateway": "gateway/zhiyu/meeting-agent-routes.js",
+        "parityWith": "meeting-presence/vad.mjs"
       }
     },
     "hall": {
@@ -107,6 +158,7 @@
         "intro-corpus"
       ],
       "scenario": "hall",
+      "hear": "none",
       "publicBase": "https://zhiyu.finddatatech.cloud/hall"
     }
   }

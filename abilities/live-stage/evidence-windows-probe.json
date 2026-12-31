@@ -1,10 +1,11 @@
 {
   "schema": "ability-evidence/1",
-  "capturedAt": "2026-12-31T14:06:00+08:00",
+  "capturedAt": "2026-12-31T21:15:00+08:00",
   "host": "windows-laptop (100.64.0.10)",
   "evidenceMode": "mixed",
-  "note": "CI 内运行 scripts/test-live-stage-abilities.mjs 验证能力清单、频道矩阵与真实契约文件；下列为同日 Windows 真机实测读数（含用户可见面 live 频道与新 brain 进程），非 CI 内重复抓拍。",
-  "contractSelfTest": "PASS live-stage abilities: 3 abilities, 3 channels, corpus=1.2.0/43 items",
+  "note": "CI 内运行 scripts/test-live-stage-abilities.mjs 验证能力清单、频道矩阵与真实契约文件；下列为同日 Windows 真机实测读数（含用户可见面 live 频道与新 brain 进程，且为 meeting-presence 合入后的 4 abilities/4 channels 读数），非 CI 内重复抓拍。",
+  "contractSelfTest": "PASS live-stage abilities: 4 abilities, 4 channels, corpus=1.2.0/43 items",
+  "meetingPresenceSelfTest": "node --test tests/test-meeting-presence.mjs → tests 12 / pass 12 / fail 0（windows-laptop，2026-12-31 21:15 +08:00）",
   "syntaxChecks": ["node --check brain.mjs", "node --check meet.mjs"],
   "brainRestart": "alive brain pid 28804; corpus=live v1.2.0/43 items",
   "liveProbe": {

@@ -1,0 +1,16 @@
+{
+  "schema": "ability/1",
+  "id": "meeting-presence",
+  "name": "会议听觉在场（分段 / 封装 / 转写）",
+  "version": "1.0.0",
+  "domain": "serious-social",
+  "summary": "把会议里远端人的声音切成段、封成可被上游接受的 WAV、转成文字后交给同一问答队列；分段规则与 LiveKit 侧 agent 逐字段同源，通道只是取帧方式不同。",
+  "contract": {
+    "input": "createSegmenter({vad,sampleRate,minDurationMs}) 收 Int16 16k 帧，push(frame) 出一段；或 createPresence({vad,stt,onText,onDrop}) 直接产文本。跨通道取帧用 listen.mjs 的 createBrowserListener（截 WebRTC 远端音轨）与 createPushListener（LiveKit 轨道回调 / 音频文件回放）。转写端点取 MEETING_STT_URL / MEETING_STT_TOKEN / MEETING_GATEWAY_SECRET / MEETING_ACTOR_EMAIL。",
+    "output": "片段 = { wav:Buffer(RIFF/WAVE PCM 16k 单声道), reason:'silence'|'max', durationMs, index }；转写 = { ok:true, text, container } 或 { ok:false, reason, fallback:'chat-only', accepted?, detail? }。sttStatus() 给出 { enabled, mode:'stt+chat'|'chat-only', endpoint }。",
+    "boundary": "只负责音频→文字这一段：不做问答（交 intro-corpus）、不做语音合成与播放（交 voice-tts 与频道 adapter）、不管理会议成员与共享。webm/ogg/分片 mp4 在本地即拒发，因为上游每收一次这种形状就会让共享音频账号退轮转约一分钟。",
+    "verifiers": ["ability/test-ability-contract.mjs", "ability/tests/test-meeting-presence.mjs"]
+  },
+  "consumers": ["meet.mjs", "meeting-agent-worker"],
+  "exposes": ["ability.json", "SPEC.md", "index.mjs", "segmenter.mjs", "vad.mjs", "wav.mjs", "stt-client.mjs", "listen.mjs"]
+}

@@ -27,15 +27,30 @@ for (const a of manifest.abilities) {
   }
 }
 
-// 2) 频道矩阵：live 与 meeting 必须共用三能力，且 adapter 四要素齐全
-assert.equal(channels.abilities.length, 3);
+// 2) 频道矩阵：每个频道声明的 consumes 必须都已注册；有音频入口的频道必须消费「听」的能力
+assert.equal(channels.abilities.length, 4);
 for (const id of channels.abilities) assert.ok(manifest.abilities.some((a) => a.id === id), `unknown ability ${id}`);
-for (const cid of ["live", "meeting"]) {
-  const c = channels.channels[cid];
-  assert.ok(c, `channel ${cid} missing`);
-  assert.deepEqual(c.consumes, channels.abilities, `${cid} must consume all common abilities`);
+for (const [cid, c] of Object.entries(channels.channels)) {
+  for (const id of c.consumes) assert.ok(channels.abilities.includes(id), `${cid} consumes unknown ${id}`);
   for (const k of ["input", "execute", "present", "play"]) assert.ok(c.adapters[k]?.module, `${cid}.adapters.${k} missing`);
 }
+// live 与 meeting 仍共用三项呈现能力（重构前就成立的复用关系，不能被新能力冲掉）
+for (const cid of ["live", "meeting"]) {
+  for (const id of ["stage-present", "intro-corpus", "voice-tts"]) {
+    assert.ok(channels.channels[cid].consumes.includes(id), `${cid} 必须消费 ${id}`);
+  }
+}
+// LiveKit 频道与浏览器通道共用同一分段能力，只是取帧方式不同
+const lk = channels.channels.livekit;
+assert.ok(lk, "livekit channel missing");
+assert.deepEqual(lk.consumes, channels.abilities, "livekit must consume all common abilities");
+assert.equal(lk.adapters.hear.module.includes("meeting-presence"), true, "livekit adapters.hear must point at meeting-presence");
+assert.equal(lk.hear, "livekit-track");
+assert.equal(channels.channels.meeting.consumes.includes("meeting-presence"), true, "meeting 必须消费 meeting-presence");
+assert.equal(channels.channels.meeting.hear, "browser-webrtc");
+assert.equal(channels.channels.live.consumes.includes("meeting-presence"), false, "live 没有音频入口");
+assert.equal(channels.channels.live.hear, "none");
+assert.deepEqual(channels.channels.hall.consumes, ["stage-present", "intro-corpus"]);
 assert.ok(channels.channels.meeting.canvas.w === 1920 && channels.channels.meeting.canvas.h === 1080);
 assert.ok(channels.channels.live.canvas.w === 1080 && channels.channels.live.canvas.h === 1920);
 
@@ -60,7 +75,7 @@ for (const [id, impl] of [["intro-corpus", "intro.mjs"], ["voice-tts", "tts.mjs"
 const ev = JSON.parse(fs.readFileSync(path.join(HERE, "evidence-windows-probe.json"), "utf8"));
 assert.equal(ev.evidenceMode, "mixed");
 assert.ok(ev.note && ev.note.includes("非 CI"));
-assert.equal(ev.contractSelfTest.startsWith("PASS live-stage abilities: 3 abilities, 3 channels"), true);
+assert.equal(ev.contractSelfTest.startsWith("PASS live-stage abilities: 4 abilities, 4 channels"), true);
 assert.equal(ev.liveProbe.ok, true);
 assert.equal(ev.liveProbe.obj, "yizuo");
 assert.equal(ev.liveProbe.version, "1.2.0");

@@ -1,11 +1,14 @@
 // 智语参会 · Jitsi 会议通道适配器（venue=meeting 的第一个真实实现）
-// 用法: node meet.mjs <room 或完整 URL> [--name 小研] [--post]（--post = 同时把回答发到会议聊天）
-// 做三件事：①进场（以「小研 · 寻数星研」身份入会，虚拟麦克风=本脚本 TTS 音频）②听（会议聊天文字）→ 用固定语料 intro.answer 作答 ③说（TTS 念出）+ 上屏（共享一块由 canvas 实时绘制的会议看板）
+// 用法: node meet.mjs <room 或完整 URL> [--name 小研] [--post] [--no-hear]
+//   --post    = 同时把回答发到会议聊天
+//   --no-hear = 只读会议聊天文字，不做语音转写
+// 做四件事：①进场（以「小研 · 寻数星研」身份入会，虚拟麦克风=本脚本 TTS 音频）②听（会议聊天文字 + 远端语音经 meeting-presence 转写）→ 用固定语料 intro.answer 作答 ③说（TTS 念出）④上屏（共享一块由 canvas 实时绘制的会议看板）
 import { chromium } from "playwright-core";
 import fs from "node:fs";
 import path from "node:path";
 import { answer } from "./ability/intro-corpus/index.mjs";
 import { synth, cacheKey } from "./ability/voice-tts/index.mjs";
+import { createSegmenter, transcribe, sttStatus, PAGE_TAP } from "./ability/meeting-presence/index.mjs";
 
 const OUT = "D:/live-stage/out";
 const CACHE = "D:/live-stage/content/cache/tts";
@@ -23,8 +26,15 @@ const URL_ = base + "#config.startWithAudioMuted=false&config.startWithVideoMute
 fs.mkdirSync(OUT, { recursive: true });
 const log = (...a) => { const l = `[${new Date().toISOString().slice(11, 19)}] ${a.join(" ")}`; console.log(l); try { fs.appendFileSync(LOG, l + "\n"); } catch (e) {} };
 
-const state = { q: null, a: "", speaking: false, count: 0, channel: "meeting", name: NAME, ts: 0 };
+const state = { q: null, a: "", speaking: false, count: 0, channel: "meeting", name: NAME, ts: 0, hear: null };
 const writeState = () => { try { fs.writeFileSync(STATE_FILE, JSON.stringify({ ...state, ts: Date.now() })); } catch (e) {} };
+
+// 听：聊天文字之外再开一路——远端人的语音经 meeting-presence 切段转写，与聊天进同一个 answer 队列。
+// 端点没配就显式停在 chat-only（state.hear 会写出来），不假装听懂。
+const STT = sttStatus({});
+const HEAR = !args.includes("--no-hear") && STT.enabled;
+state.hear = { mode: STT.mode, endpoint: STT.endpoint || null, segments: 0, texts: 0, dropped: 0, pending: 0 };
+log("hear", HEAR ? "stt+chat via " + STT.endpoint : "chat-only (" + (STT.reason || "disabled by --no-hear") + ")");
 
 const BOARD_CONFIG = (() => {
   try {
@@ -161,6 +171,9 @@ const ctx = b.contexts()[0];
 for (const p of ctx.pages()) { if (p.url().includes("meet.ffmuc.net")) { await p.close().catch(() => {}); } }
 const page = await ctx.newPage();
 await page.setViewportSize({ width: 1280, height: 800 });
+// 截远端音轨的脚本必须和 INIT 一起在页面启动前注入：Jitsi 可能在 prejoin 之后就建好 PeerConnection，
+// 晚注入会漏掉「会上线的那条 track」，表现为听得见自己却听不见别人。
+await page.addInitScript(PAGE_TAP);
 await page.addInitScript(INIT.replace("__NAME__", JSON.stringify(NAME)).replace("__BOARD__", JSON.stringify(BOARD_CONFIG)));
 await page.goto(URL_, { waitUntil: "domcontentloaded", timeout: 90000 }).catch((e) => log("goto", e.message));
 log("opened", URL_.slice(0, 80));
@@ -327,5 +340,60 @@ setInterval(async () => {
   } catch (e) { /* page may be navigating */ }
 }, 1500);
 
-log("meet agent running as", NAME, "room", base);
+// ── 听：远端语音 → 分段 → WAV → 转写 → 同一个 queue ─────────────────────────
+// 为什么不在页面里转写：页面里只有 MediaStream，编码成 webm 会被上游 400 并让共享音频账号退轮转一分钟。
+// 所以页面只降采样交 Int16 帧，切段与 WAV 封装在这里做（与 LiveKit 通道同一份 segmenter）。
+if (HEAR) {
+  const segmenter = createSegmenter();
+  let lastText = "";
+  let lastAt = 0;
+  let busy = 0;
+
+  const timer = setInterval(async () => {
+    if (busy) return;
+    busy = 1;
+    try {
+      const batch = await page.evaluate(() => (window.__hearDrain ? window.__hearDrain() : []));
+      for (const arr of batch) {
+        const seg = segmenter.push(Int16Array.from(arr));
+        if (!seg) continue;
+        state.hear.segments++;
+        // 并发上限 2：转写比说话慢很多，堆太多会把内存与上游配额一起吃掉
+        while (state.hear.pending >= 2) await sleep(120);
+        state.hear.pending = (state.hear.pending || 0) + 1;
+        transcribe(seg.wav, {}).then((r) => {
+          if (!r.ok) {
+            state.hear.dropped++;
+            log("hear drop", r.reason, seg.durationMs + "ms");
+            return;
+          }
+          const text = r.text.trim();
+          // 同一句话在相邻段重复出现（VAD 在句中切了两刀）：只认第一段，避免答两遍
+          const now = Date.now();
+          if (text === lastText && now - lastAt < 8000) return;
+          lastText = text; lastAt = now;
+          state.hear.texts++;
+          log("hear:", text.slice(0, 40), `(${seg.durationMs}ms)`);
+          queue.push({ user: "参会者（语音）", text });
+          drain();
+        }).catch((e) => { state.hear.dropped++; log("hear err", e && e.message); })
+          .finally(() => { state.hear.pending--; });
+      }
+      writeState();
+    } catch (e) { /* 页面跳转期间 evaluate 会失败，下一轮继续 */ }
+    busy = 0;
+  }, 250);
+
+  // 进程收尾：把缓冲里最后半句也切出来，别让人说完的话掉在地上
+  const shutdown = () => {
+    clearInterval(timer);
+    try { const last = segmenter.flush(); if (last) state.hear.segments++; } catch (e) {}
+    writeState();
+  };
+  process.on("SIGINT", () => { shutdown(); process.exit(0); });
+  process.on("SIGTERM", () => { shutdown(); process.exit(0); });
+  log("hear loop started (16k mono, silence=700ms, minSpeech=300ms)");
+}
+
+log("meet agent running as", NAME, "room", base, "| hear:", state.hear.mode);
 setInterval(() => { writeState(); }, 5000);

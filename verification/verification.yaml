@@ -1,6 +1,6 @@
 schema: tide-verification-manifest/1
 version: 1
-updated: '2026-12-30'
+updated: '2026-12-31'
 # 固定环节：这里的每条绑定把蓝图故事验收场景与仓内真实测试文件/用例关联。
 # CI 的 verification-evidence 流程与 Tide 侧 ingest 都以本文件为唯一清单：
 #   - node 绑定：gates job 运行 run-node，保留 TAP 日志；
@@ -529,12 +529,14 @@ bindings:
     blueprint: product-blueprints/serious-social.yaml
     story: us-zhiyu-voice-meeting
     scenario: acc-zhiyu-voice-1
-    title: 智语参会与直播共用 stage-present / intro-corpus / voice-tts 能力族与频道矩阵
+    title: 智语参会与直播共用 stage-present / intro-corpus / voice-tts / meeting-presence 能力族与频道矩阵
     evidenceMode: mixed
-    note: CI 侧校验 ability/1 清单、频道 adapter 矩阵、门面源码与真实问答门面；Windows 真机 live 频道经门面产出三段式回答（obj=yizuo, v1.2.0）及真机契约自检由证据快照对账，不冒充 CI 抓拍。
+    note: CI 侧校验 ability/1 清单、频道 adapter 矩阵、门面源码与真实问答门面；Windows 真机 live 频道经门面产出三段式回答（obj=yizuo, v1.2.0）及真机契约自检（4 abilities / 4 channels）由证据快照对账，不冒充 CI 抓拍。
     tests:
       - kind: node
         file: abilities/live-stage/tests/test-ability-contract.mjs
+      - kind: node
+        file: scripts/test-live-stage-abilities.mjs
 
   - id: live-stage-public-hall-and-leads
     blueprint: product-blueprints/live-stage.yaml
@@ -585,3 +587,14 @@ bindings:
         file: abilities/live-stage/tests/test-meeting-channel.mjs
       - kind: node
         file: abilities/live-stage/tests/test-meeting-stt.mjs
+
+  - id: live-stage-meeting-presence
+    blueprint: product-blueprints/serious-social.yaml
+    story: us-zhiyu-voice-meeting
+    scenario: acc-zhiyu-voice-1
+    title: 会议听觉在场 ability：分段/WAV/转写三段唯一实现，与 LiveKit 侧 VAD 同源，容器体检就地拒发
+    evidenceMode: mixed
+    note: 分段、WAV 头、同源默认值、真回环 HTTP 转写与容器拒发均为真执行（loopback 假上游，非真实语音上游）；Windows 真机 12/12 通过读数由证据快照对账，真实语音上游端到端留待带凭据环境验收。
+    tests:
+      - kind: node
+        file: abilities/live-stage/tests/test-meeting-presence.mjs
