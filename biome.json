@@ -20,6 +20,8 @@
 			"!resources",
 			"!dist",
 			"!dist-opensource",
+			"!packages/ds/behavior/ds-behavior.js",
+			"!packages/ds/behavior/ds-behavior.min.js",
 			"!web/dist",
 			"!test-results",
 			"!tmp",

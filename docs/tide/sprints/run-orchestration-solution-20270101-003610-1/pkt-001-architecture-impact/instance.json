@@ -1,0 +1,223 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "design-system 契约层与闸门层完成仓内收敛：原独立仓 .ds-tooling/ds（本地无 remote，main=001c2c2f）经 git subtree 双亲合并进入 packages/ds，上游 23 条历史在仓内可达；本仓 add-surface-contract 对契约与 CLI 的演进（surface/conventions、cli.mjs、lint-ast.mjs 等 17 个路径）在合并冲突中保留，上游独有内容原样入仓并补齐 lint 卫生。机制只拥有 packages/ds 的契约数据、闸门脚本与上游历史，不拥有运行时组件实现（packages/core/src/shared/ds、packages/facet-components）。",
+    "invariants": [
+      {
+        "id": "INV-DS-SUBTREE-HISTORY",
+        "statement": "packages/ds 的上游历史 MUST 经双亲合并保持可达：merge 提交（da0cbf27c9）第二父提交为上游 tip 001c2c2f，并携带 git-subtree-dir: packages/ds 与 git-subtree-split trailer；禁止 squash 或重新初始化历史。",
+        "source": "git merge da0cbf27c9；openspec/changes/add-surface-contract/tasks.md 1.1",
+        "verification": "git show -s --format=%P da0cbf27c9；git log --oneline 001c2c2f | wc -l = 23；git merge-base --is-ancestor 001c2c2f HEAD 退出 0"
+      },
+      {
+        "id": "INV-DS-CONTRACT-SINGLE-SOURCE",
+        "statement": "packages/ds/contract/{surfaces,conventions}.json MUST 是 surface 契约的仓内唯一来源；vendored digest（packages/ds/contract/digest.json）与实际契约文件一致，漂移即红。",
+        "source": "packages/ds/contract/digest.json；scripts/check-ds-contract-drift.mjs；packages/ds/package.json verify 脚本",
+        "verification": "node scripts/check-ds-contract-drift.mjs → ds contract drift ok；node packages/ds/scripts/cli.mjs contract → surfaces=workbench, dashboard, entry, object, settings, list, detail"
+      },
+      {
+        "id": "INV-DS-VERIFY-INREPO",
+        "statement": "ds verify --full MUST 在仓内零安装可跑：packages/ds/scripts/cli.mjs 仅依赖仓内文件与 node 内置模块（复用根 node_modules 或无需 npm ci），校验 3 份 workbench spec 与 surface 契约。",
+        "source": "packages/ds/scripts/cli.mjs；packages/ds/scripts/workbench-check.mjs；packages/ds/scripts/contract.mjs",
+        "verification": "node packages/ds/scripts/cli.mjs verify --full → ds verify --full: 3/3 specs valid；npm --prefix packages/ds test → 18/18 pass"
+      },
+      {
+        "id": "INV-DS-LINT-HYGIENE",
+        "statement": "迁入 packages/ds 的代码 MUST 满足仓内 biome error=0（仅 behavior/ds-behavior{,.min}.js 两个 esbuild 预构建 bundle 按 dist 同档豁免，源头 behavior/src/behavior.js 本身 0 error）；不再保留上游遗留的赋值表达式/未声明变量/非法 TS 标识符。",
+        "source": "biome.json files.includes；packages/ds/scripts/gen.mjs camel()",
+        "verification": "biome check packages/ds → Checked 197 files, 0 errors (19 warnings)；biome check . → Checked 7478 files, 0 errors"
+      }
+    ],
+    "components": [
+      {
+        "id": "ds-cli",
+        "name": "packages/ds/scripts/cli.mjs",
+        "responsibility": "仓内 ds CLI 入口：verify --full / lint / lint:imports / contract 子命令，替代原独立仓工具链入口",
+        "interfaces": [
+          "node packages/ds/scripts/cli.mjs verify --full",
+          "npm --prefix packages/ds test"
+        ],
+        "dependsOn": [
+          "packages/ds/contract/*.json",
+          "packages/ds/scripts/workbench-check.mjs",
+          "packages/ds/scripts/contract.mjs"
+        ]
+      },
+      {
+        "id": "ds-contract",
+        "name": "packages/ds/contract",
+        "responsibility": "surface/conventions/tokens/components/releases/telemetry 契约数据与 digest 基线（仓内唯一来源）",
+        "interfaces": [
+          "contract/surfaces.json",
+          "contract/conventions.json",
+          "contract/digest.json"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "ds-gates",
+        "name": "packages/ds/scripts + lint 闸门",
+        "responsibility": "契约闸门与 lint AST/导入检查（lint-ast.mjs、lint-imports.mjs、check-ds-contract-drift.mjs）",
+        "interfaces": [
+          "npm run verify"
+        ],
+        "dependsOn": [
+          "ds-contract"
+        ]
+      },
+      {
+        "id": "ds-upstream-content",
+        "name": "packages/ds/{atoms,blocks,adapters,behavior,demo*,legacy-demo,conformance,examples,generated,packs,schema,telemetry,docs}",
+        "responsibility": "随 subtree 迁入的上游内容（原型、行为层、演示、packs、文档、生成产物与遥测样本）；为历史与 provenance 保留，不作为本仓运行时组件实现",
+        "interfaces": [
+          "git subtree split/pull（git-subtree-split: 001c2c2f）"
+        ],
+        "dependsOn": [
+          "ds-contract"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "packages/ds 下的 design-system 契约数据、闸门脚本与 CLI",
+        "packages/ds 的上游 git 历史（subtree merge 双亲与 git-subtree-* trailer）",
+        "biome.json 中针对预构建 behavior bundle 的豁免条目"
+      ],
+      "doesNotOwn": [
+        "运行时组件实现（packages/core/src/shared/ds/{atoms,blocks} 与 packages/facet-components）",
+        "web/facet-web 的导入边界（ds lint:imports 只消费 packages/ds 规则）",
+        "ds-migrate / ds-observe pack 的执行工作流（仅随上游历史收录）"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-DS-SUBTREE-LOCAL",
+        "decision": "上游无 remote，采用本地路径 fetch + git subtree 双亲合并（commit-tree 构造双亲、树为 union 解决）把 .ds-tooling/ds 迁入 packages/ds，保留全部 23 条上游提交",
+        "consequence": "仓内不再依赖仓外 .ds-tooling/ds；代价是引入 225 个上游文件的大 diff，后续同步须 git subtree pull 语义"
+      },
+      {
+        "id": "ADR-DS-CONFLICT-OURS",
+        "decision": "17 个已演进路径的合并冲突一律取本仓版本（surface/conventions 契约、package.json、cli.mjs、lint-ast.mjs、12 个已 biome 清理脚本）",
+        "consequence": "保留 add-surface-contract 已交付并验证的行为（四类 surface、surface lint 错误码、18 条单测），不会回退到上游旧契约"
+      },
+      {
+        "id": "ADR-DS-LINT-REMEDIATION",
+        "decision": "迁入的上游遗留 lint 错误用跟进提交修复（observe/dsm/dso/examples/tokens.ts + gen.mjs），仅对 esbuild 预构建的两个 behavior bundle 在 biome.json 做 dist 同档豁免",
+        "consequence": "全仓 biome 0 error、lint-changed 不因迁移变红；豁免范围锚定到两个具体产物路径，不扩大到源码"
+      }
+    ],
+    "verification": [
+      {
+        "check": "ds verify --full 在仓内可跑",
+        "result": "node packages/ds/scripts/cli.mjs verify --full → exit 0，3/3 specs valid + 7 类 surface",
+        "status": "passed"
+      },
+      {
+        "check": "packages/ds 单测",
+        "result": "npm --prefix packages/ds test → 18 tests / 18 pass / 0 fail",
+        "status": "passed"
+      },
+      {
+        "check": "仓内 verify 链",
+        "result": "npm run verify → ds verify 3/3、ds lint 0 violation、ds lint:imports 542 files 0 violation、drift ok",
+        "status": "passed"
+      },
+      {
+        "check": "subtree 历史可达",
+        "result": "da0cbf27c9 双亲含 001c2c2f；git log 001c2c2f = 23 条；merge-base --is-ancestor 通过；packages/ds 292 files",
+        "status": "passed"
+      },
+      {
+        "check": "biome 卫生",
+        "result": "biome check packages/ds → 0 errors (19 warnings)；biome check . → 0 errors",
+        "status": "passed"
+      },
+      {
+        "check": "编排巡检与验证清单",
+        "result": "domain-orchestration verify --all --strict → domains=17 ok=17 gap=0 checks=102/102 bindings=261 errors=0；tide-verification validate ok=true；lib/domain-orchestration.test.mjs 4/4",
+        "status": "passed"
+      }
+    ],
+    "open_questions": [
+      "packages/ds/packs 与 packages/ds/generated 继续在 packages/ds 内随 gen.mjs 演进，还是随 ds-migrate 工作流另行迁移？当前按上游原样保留且未重跑 gen。",
+      "后续与 .ds-tooling/ds 的同步节奏与负责人尚未定（上游无远端，本地目录是唯一来源）。"
+    ],
+    "risks": [
+      {
+        "id": "RISK-DS-SUBTREE-DRIFT",
+        "risk": "上游 .ds-tooling/ds 仍在本地演进时会与 packages/ds 漂移，且本仓 17 个冲突路径已分叉",
+        "mitigation": "以 git-subtree-split trailer 做后续 subtree pull；契约漂移由 check-ds-contract-drift.mjs 守；上游目录非共享权威",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-DS-GEN-MISMATCH",
+        "risk": "gen.mjs 仍假定旧版 conventions 结构（priorAliases.items/agentMaxRung），直接重跑会产出退化文档",
+        "mitigation": "本包未重跑 gen；后续如需重生成，先对齐 gen.mjs 与精简后的 conventions.json 并补测试",
+        "severity": "low"
+      }
+    ],
+    "views": [
+      {
+        "id": "ds-package-topology",
+        "purpose": "看清 packages/ds 内契约/闸门/上游内容/演进路径的归属与边界"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/add-surface-contract/tasks.md"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/add-surface-contract/proposal.md"
+    },
+    {
+      "id": "ds-cli",
+      "path": "../../../../../packages/ds/scripts/cli.mjs"
+    },
+    {
+      "id": "ds-package",
+      "path": "../../../../../packages/ds/package.json"
+    },
+    {
+      "id": "ds-surfaces",
+      "path": "../../../../../packages/ds/contract/surfaces.json"
+    },
+    {
+      "id": "ds-digest",
+      "path": "../../../../../packages/ds/contract/digest.json"
+    },
+    {
+      "id": "ds-gen",
+      "path": "../../../../../packages/ds/scripts/gen.mjs"
+    },
+    {
+      "id": "ds-drift",
+      "path": "../../../../../scripts/check-ds-contract-drift.mjs"
+    },
+    {
+      "id": "biome-config",
+      "path": "../../../../../biome.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "按 doc-architecture-spec@1.1.0 新建并补全 design-system 契约层 subtree 迁入（packages/ds）的架构规格：不变量、组件、边界、三项 ADR、验证与风险"
+    }
+  ]
+}
