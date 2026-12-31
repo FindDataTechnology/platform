@@ -53,13 +53,13 @@ import { detectWorkHarnessAvailability, openWorkHarnessSession } from "./work-se
 import { facetHarnessName } from "../../lib/harness-alias.js";
 
 export const GOAL_USAGE = [
-  "usage: facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive|continue|quarantine> [options]",
+  "usage: facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|archive|scan|drive|continue|quarantine> [options]",
   "",
   "  declare --file <goal.json>",
   "      声明 goal-loop/1 目标契约（目标、完成定义、非目标、预算、候选队列）。",
   "  add-candidate --goal <id> --file <candidate.json|json-array>",
   "      追加带证据的候选缺口；已完成的 goal 会自动恢复 active。",
-  "  list [--space <name>] [--status active|paused|completed]",
+  "  list [--space <name>] [--status active|paused|completed|archived] [--all]",
   "  show --goal <id>         查看 goal 契约、全部 rounds、统计与下一步动作",
   "  status --goal <id>       紧凑状态（适合巡检/脚本）",
   "  tick --goal <id>         推进一拍：选最高分候选开 round，或给出暂停/完成决策",
@@ -68,6 +68,8 @@ export const GOAL_USAGE = [
   "      记录本地收敛/CI 反馈事件（CI 红会回到 local_converging，超过预算则暂停）。",
   "  pause --goal <id> [--note <text>]",
   "  resume --goal <id>",
+  "  archive --goal <id> [--note <text>] [--reason <text>]",
+  "      把已暂停/已完成的目标退役为 archived（保留全部 rounds 与事件可查，默认不再出现在 list 里）。",
   "  quarantine --node <id> --seconds <n> [--reason <text>] | --list | --node <id> --clear",
   "      把一台节点临时移出调度（缺省 600s）；--list 查当前隔离中的节点，--clear 立刻放回。",
   "  scan [--goal <id>] [--repo <dir>] [--blueprint <name>] [--domain <d>]",
@@ -1214,7 +1216,7 @@ export async function goalMain(argv = [], deps = {}) {
     return flags.help ? 0 : 2;
   }
   const cmd = positional[0];
-  const allowedCmds = new Set(["declare", "add-candidate", "list", "show", "status", "tick", "event", "pause", "resume", "scan", "drive", "continue", "quarantine"]);
+  const allowedCmds = new Set(["declare", "add-candidate", "list", "show", "status", "tick", "event", "pause", "resume", "archive", "scan", "drive", "continue", "quarantine"]);
   if (!allowedCmds.has(cmd)) {
     logError(JSON.stringify(formatError(Object.assign(new Error(`未知子命令：${cmd}`), { code: "USAGE" }))));
     return 2;
@@ -1255,7 +1257,7 @@ export async function goalMain(argv = [], deps = {}) {
       const candidates = Array.isArray(file) ? file : file?.candidates !== undefined && !file?.id ? file.candidates : file;
       result = await addGoalCandidates({ store, goalId, candidates, artifactStore: await artifactStoreForGoal(goalId), artifactTenant });
     } else if (cmd === "list") {
-      const goals = await listGoalSummaries({ store, space: flags.space ?? null, status: flags.status ?? null });
+      const goals = await listGoalSummaries({ store, space: flags.space ?? null, status: flags.status ?? null, includeArchived: Boolean(flags.all) });
       result = { goals, count: goals.length };
       if (ledger) {
         result.ledger = { source: ledger.source, ...describeGoalLedger(ledger.url) };
@@ -1345,6 +1347,14 @@ export async function goalMain(argv = [], deps = {}) {
       result = await recordGoalEvent({ store, goalId, event, artifactStore: await artifactStoreForGoal(goalId), artifactTenant, baseDir: artifactBaseDir });
     } else if (cmd === "pause") {
       result = await pauseGoal({ store, goalId: requireGoalId(flags), note: flags.note ?? null, reason: flags.reason ?? null });
+    } else if (cmd === "archive") {
+      const goalId = requireGoalId(flags);
+      result = await archiveGoal({
+        store,
+        goalId,
+        note: flags.note ? String(flags.note) : null,
+        reason: flags.reason ? String(flags.reason) : "archived",
+      });
     } else if (cmd === "resume") {
       const goalId = requireGoalId(flags);
       result = await resumeGoal({ store, goalId, artifactStore: await artifactStoreForGoal(goalId), artifactTenant, baseDir: artifactBaseDir });

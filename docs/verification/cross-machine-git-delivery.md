@@ -546,6 +546,25 @@ round 1 被置 `cancelled (pauseReason=resumed)`、goal 回 `active`；15 秒后
     合并 `2576c03`；中央 `src/pal.mjs` 同时含 `isPalindrome` 与 `palindromeList`，中央 `node --test`
     **106/106** 全绿。
 
+## 第十五轮：goal 收尾归档（`archived` 状态 + `facet goal archive`）
+
+- 缺口：账本里 12-29 的测试 goal（多数钉在已消失的机器上、或 0 候选的 smoke goal）永远停在 `paused`，
+  `goal continue --all` 每次巡检都要重新扫一遍，而 CLI 只有 `deleteGoal`（级联删 rounds）——要退役只能毁证据。
+- 改动：
+  - `lib/goal-loop-store.js`：status 约束放宽为 `active|paused|completed|archived`，DDL 里带
+    `DROP CONSTRAINT IF EXISTS goal_loops_status_check` + `ADD CONSTRAINT`，既有库跟着迁移；
+    `listGoals({includeArchived})` 在不指定 status 且不要求归档时加 `status <> 'archived'`。
+  - `lib/goal-loop-controller.js`：新增 `archiveGoal({goalId, note, reason})`——`archived` 幂等返回
+    `alreadyArchived`；`active` 抛 `GOAL_ARCHIVE_ACTIVE`（必须先 pause，避免把还在占机器的轮次静默丢弃）；
+    归档时写 `decision{action:"archived", fromStatus, fromPauseReason, stats}`、`completedAt` 保留原值或置当前，
+    rounds / events 一律不动；`listGoalSummaries({includeArchived})` 透传。
+  - `facet/cli/goal-commands.mjs`：新增 `facet goal archive --goal <id> [--note <text>] [--reason <text>]`，
+    `goal list --all` 才显示归档项（默认隐藏），usage 与 `allowedCmds` 同步。
+  - 测试：drive PG 新增 1 例（active 拒绝归档 → pause → archive 写 `decision.fromStatus=paused` → 视图仍有
+    1 个 paused round 且 `tickGoal` 返回 `idle` → 二次 archive 幂等 → `resume` 报 `GOAL_NOT_PAUSED` →
+    默认 list 不含、`includeArchived` 含）；6 套 **70/70**（drive-pg 25/25）。
+- 上线：bundle `65d799c5416a5213`（4610.6 KiB）。
+
 ## 边界
 
 - 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22；修三个 round 层缺陷后精确占位复现到 `e634e50`，27/27；三台铺 `5dfe7634` 后冒烟到 `a371fa6`，30/30；三机并行 `v6/v9` 到 `05f3dee`，44/44；铺 `57f617ce` 后冒烟到 `702d68a`，46/46）。
