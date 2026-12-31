@@ -41,6 +41,12 @@ RUN mkdir -p /opt/harness \
            # 且 --ignore-scripts 会产出一个启动不了的 bin。
            npm install --prefix /opt/harness --omit=dev --no-audit --no-fund \
              opencode-ai@1.17.3 \
+           # opencode-ai 把 4 个 linux-x64 变体都装进来（x64 / baseline / musl /
+           # baseline-musl，各 ~150MB 解压）：这个 glibc 镜像只用得上 opencode-linux-x64。
+           && rm -rf /opt/harness/node_modules/opencode-linux-x64-baseline \
+                     /opt/harness/node_modules/opencode-linux-x64-musl \
+                     /opt/harness/node_modules/opencode-linux-x64-baseline-musl \
+           && test -d /opt/harness/node_modules/opencode-linux-x64 \
            && ln -sf /opt/harness/node_modules/.bin/opencode /usr/local/bin/opencode ;; \
          *) echo "unknown HARNESS=${HARNESS} (expected claude-code|gemini|qwen|opencode — dsh 走 docker/harness-dsh.Dockerfile)" >&2; exit 1 ;; \
        esac \
