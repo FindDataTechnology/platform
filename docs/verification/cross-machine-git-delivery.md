@@ -516,10 +516,40 @@ round 1 被置 `cancelled (pauseReason=resumed)`、goal 回 `active`；15 秒后
   单测 + PG 集成用例覆盖；live 里用运维命令 `goal quarantine` 造出隔离态来验调度侧跳过与可见面，
   没有刻意把一台真机弄坏。
 
+## 第十四轮：同 scope 候选串行化（并行轮次不再撞同一批文件）
+
+- 缺口：`candidate.scope` 之前只作为卡里的「允许改动范围（建议）」提示给 agent，调度器不看。同 goal 并行时
+  两个声明改同一文件的候选会在同一基线上同时开轮，先合并的那个赢，后交付的分支必然 `MERGE_CONFLICT` →
+  `local_attempt_failed` 吃掉一个 attempt、白跑一整轮 LLM（`maxLocalAttemptsPerRound` 用尽就直接暂停 goal）。
+- 改动（`lib/goal-loop.js`）：
+  - 新增 `candidateScopePaths` / `scopesOverlap` / `scopeConflictWith`：scope 条目归一化（去 `./`、反斜杠
+    转 `/`、去尾 `/`、小写、glob 取目录前缀、`.` 视为空），两条目「相等 / 一方是另一方的目录前缀」即重叠。
+  - `decideNextAction` 在已有在途轮时按 scope 过滤 ranked：与在途候选 scope 冲突的候选不进槽（`scopeBlocked`
+    列出生效的 `candidateId` / `blockedBy` / `roundId`），**不冲突的候选照常填满剩余并行槽**；只剩冲突候选
+    时返回 `wait_round`（`reason: "scope_conflict"`）等在途轮结束，而不是把同 scope 的塞进空槽。
+  - `lib/goal-loop-controller.js` 的 `tickGoal` 透传 `scopeBlocked`（起轮与 `wait_round` 都带）；drive 循环的
+    `waiting_parallel_slots` 记录在 scope 冲突时给出 `reason: "scope_conflict"` 与 `scopeBlocked`。
+  - 测试：`lib/goal-loop.test.mjs` 新增 1 例（归一化、目录/glob 重叠、不冲突候选仍并行、只剩冲突候选时
+    `wait_round:scope_conflict`、在途轮 `ci_green` 后第二个开始）；`test/facet-goal-loop-drive-pg.test.mjs`
+    新增 1 例（真 PG `tickGoal`：r1 开后第二次 tick 返回 `wait_round:scope_conflict` 且只 1 个轮次行，r1
+    `ci_green` 后才开出 r2）；6 套合计 **69/69**（drive-pg 24/24）。
+- 上线：bundle `8ae07ddb1f80f611`（4609.2 KiB）重启控制器（leader `Bruces-Mac-75.local-2044`），三台 Windows
+  铺同版：`win-admin` 26656、`win-xinru2-acp` 7640、`win-xinru3` 9240（三台 `dist/facet.js` sha 核对一致）。
+- live 取证（`fleet-scope-v6`，三台池 + `maxParallel:3`，两个候选 `c-pal-a` / `c-pal-b` 都声明
+  `scope: ["src/pal.mjs", "test/pal.test.mjs"]`）：
+  - 声明后 45s、r1 仍在跑时 `goal status` 只有 1 轮（r1 `c-pal-a` @ `win-admin`），3 个槽位、3 台机器空着
+    也没开 r2。
+  - PG `goal_rounds`：r1 `created_at` 08:21:18 → `finished_at` 08:22:36（`verified`），r2 `c-pal-b`
+    `created_at` 08:22:36（与 r1 完成同一秒）→ `finished_at` 08:24:01（`verified`），两轮
+    `local_attempts` 均为 1（零 `MERGE_CONFLICT`、零重试）。
+  - 交付：r1 `2ed3314 facet-work(win-admin)` → 合并 `df1bae9`；r2 `58866ab facet-work(win-xinru2-acp)` →
+    合并 `2576c03`；中央 `src/pal.mjs` 同时含 `isPalindrome` 与 `palindromeList`，中央 `node --test`
+    **106/106** 全绿。
+
 ## 边界
 
 - 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22；修三个 round 层缺陷后精确占位复现到 `e634e50`，27/27；三台铺 `5dfe7634` 后冒烟到 `a371fa6`，30/30；三机并行 `v6/v9` 到 `05f3dee`，44/44；铺 `57f617ce` 后冒烟到 `702d68a`，46/46）。
-  三台 Windows 节点与**控制器**现同版 `04e961ca65672fac`（含缺陷四~八、`execution.nodes` 多机节点池、轮次记录 `execution.node` 与 `goal status` 的 `rounds[]`、`execution.maxParallel` 同 goal 多轮并行、`node_failover` 坏机转移与在途轮活过预算、`goal_node_quarantines` 节点隔离与 `facet goal quarantine`），节点旧件备份为 `dist/facet.js.prev`（上一版缓存仍在 `C:/facet/cache/`）；
+  三台 Windows 节点与**控制器**现同版 `8ae07ddb1f80f611`（含缺陷四~八、`execution.nodes` 多机节点池、轮次记录 `execution.node` 与 `goal status` 的 `rounds[]`、`execution.maxParallel` 同 goal 多轮并行、`node_failover` 坏机转移与在途轮活过预算、`goal_node_quarantines` 节点隔离与 `facet goal quarantine`、同 scope 候选并行串行化），节点旧件备份为 `dist/facet.js.prev`（上一版缓存仍在 `C:/facet/cache/`）；
   但要注意：轮次卡的形状（缺陷四、五）与重试策略（缺陷七）由**控制器**里的 `facet goal drive` 决定，节点侧只负责领卡执行，所以改这些只需重建控制器 bundle（节点下次铺包时对齐即可）。
 - 环境坑：`paas-tide-pump-wt` 会被外部同步循环周期性 `git reset --hard refs/remotes/gitee/main`（实测 15 分钟一次），未提交改动会被冲掉（本轮中途就把 adapter/test 回退过一次，表现为 8 个配额用例莫名全红）。
   所以改动一律先在 `paas-receipt-wt` 提交并推 gitee/main，再在 pump-wt `git fetch gitee && git reset --hard gitee/main` 后建包/测试。
