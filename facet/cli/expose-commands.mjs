@@ -5,13 +5,17 @@
 // FACET_EXPOSE_COOKIE）携带登录会话。`facet expose node` 在前台跑节点代理（出站
 // 连边缘的 /agent），通常被 systemd/launchd 托管或直接在用户机器上跑。
 import fs from "node:fs";
+import path from "node:path";
 import { createExposeNodeAgent, EXPOSE_AGENT_VERSION } from "../../lib/expose-node-agent.js";
 import {
   installNodeService,
   statusNodeService,
   uninstallNodeService,
   readNodeConfig,
+  resolveNodeServicePaths,
 } from "../../lib/expose-node-service.js";
+import { abilityEndpointsPath } from "./ability-endpoints.mjs";
+import { buildNodeAbilityEndpointsFile } from "../../lib/expose-ability-projection.js";
 
 const DEFAULT_HUB = process.env.FACET_HUB_URL || process.env.FACET_URL || "http://127.0.0.1:3155";
 
@@ -82,9 +86,16 @@ function usage() {
   machine list | rm <id>                  列出 / 移除机器
   service add --machine <id> --name <名> --slug <slug> --upstream 127.0.0.1:8790
               --mode private|granted|public-anonymous [--path /a,/b] [--ttl 秒]
-                                          登记一个本机端口为对外入口（slug 决定 <slug>.<domain>）
+              [--ability <逻辑名>]
+                                          登记一个本机端口为对外入口（slug 决定 <slug>.<domain>）；
+                                          --ability 把该服务登记为能力端点（如 fd-memory / library），
+                                          供同账号的执行节点投影成 ability-endpoints/1
   service list | rm <id|slug>             列出 / 移除服务
-  service update <id|slug> [--mode …] [--path …] [--ttl …] [--upstream …] [--enabled true|false]
+  service update <id|slug> [--mode …] [--path …] [--ttl …] [--upstream …] [--enabled true|false] [--ability <逻辑名>|none]
+  endpoints sync [--config <node.json>] [--out <path>] [--dry-run]
+                                          用节点凭据从 hub 拉取 ability-endpoints/1 投影并写入
+                                          ~/.facet/ability-endpoints.json（0600，含本机调用头；
+                                          凭据来自 --config / 默认 ~/.facet/expose/node.json / env）
   grant add <id|slug> --sub <主体> [--scope /path] [--ttl 秒]
                                           给指定主体签发短时访问令牌（默认 600s）
   grant list [--service <id>] | revoke <grantId>
@@ -172,6 +183,7 @@ function serviceBodyFromFlags(flags) {
   if (flags.paths !== undefined) body.pathPrefixes = String(flags.paths);
   if (flags.ttl !== undefined) body.ttlSec = Number(flags.ttl);
   if (flags.enabled !== undefined) body.enabled = !(flags.enabled === "false" || flags.enabled === "0");
+  if (flags.ability !== undefined) body.ability = flags.ability === true ? "" : String(flags.ability);
   return body;
 }
 
@@ -192,18 +204,18 @@ async function runService(flags, pos) {
     if (!body.upstream) throw new Error("缺少 --upstream（形如 127.0.0.1:8790）");
     if (!body.mode) throw new Error("缺少 --mode（private / granted / public-anonymous）");
     const r = await api(flags, "POST", "/api/expose/services", { ...body, machineId });
-    print(flags, r, (d) => `已登记服务 ${d.service.name}: ${d.service.url} → ${d.service.upstream}  mode=${d.service.mode}  id=${d.service.id}`);
+    print(flags, r, (d) => `已登记服务 ${d.service.name}: ${d.service.url} → ${d.service.upstream}  mode=${d.service.mode}${d.service.ability ? `  ability=${d.service.ability} → ${d.service.abilityEndpoint}` : ""}  id=${d.service.id}`);
     return 0;
   }
   if (sub === "list") {
     const r = await api(flags, "GET", "/api/expose/services");
-    print(flags, r, (d) => d.services.map((s) => `${s.id}  ${s.slug}  ${s.url} → ${s.upstream}  mode=${s.mode}  ${s.online ? "在线" : "离线"}  paths=${(s.pathPrefixes || []).join(",") || "(全部)"}`).join("\n") || "(没有服务)");
+    print(flags, r, (d) => d.services.map((s) => `${s.id}  ${s.slug}  ${s.url} → ${s.upstream}  mode=${s.mode}  ${s.online ? "在线" : "离线"}  paths=${(s.pathPrefixes || []).join(",") || "(全部)"}${s.ability ? `  ability=${s.ability} (${s.abilityEndpoint})` : ""}`).join("\n") || "(没有服务)");
     return 0;
   }
   if (sub === "update") {
     const svc = await resolveServiceId(flags, pos[1] || flags.id);
     const r = await api(flags, "PATCH", `/api/expose/services/${encodeURIComponent(svc.id)}`, serviceBodyFromFlags(flags));
-    print(flags, r, (d) => `已更新服务 ${d.service.id}: ${d.service.url}  mode=${d.service.mode}  enabled=${d.service.enabled}`);
+    print(flags, r, (d) => `已更新服务 ${d.service.id}: ${d.service.url}  mode=${d.service.mode}  enabled=${d.service.enabled}${d.service.ability ? `  ability=${d.service.ability}` : ""}`);
     return 0;
   }
   if (sub === "rm" || sub === "remove") {
@@ -296,14 +308,93 @@ async function runAuth(flags, pos) {
 }
 
 function resolveNodeTarget(flags) {
-  const cfgPath = flags.config || process.env.FACET_EXPOSE_NODE_CONFIG;
+  let cfgPath = flags.config || process.env.FACET_EXPOSE_NODE_CONFIG;
+  if (!cfgPath) {
+    // 节点装过常驻服务时，凭据就在默认的 ~/.facet/expose/node.json；不要求每次显式 --config。
+    const def = resolveNodeServicePaths({}).configPath;
+    if (fs.existsSync(def)) cfgPath = def;
+  }
   const cfg = cfgPath ? readNodeConfig(String(cfgPath)) : null;
-  if (cfgPath && !cfg) throw new Error(`读不到节点配置: ${cfgPath}`);
+  if (cfgPath && !cfg && (flags.config || process.env.FACET_EXPOSE_NODE_CONFIG)) throw new Error(`读不到节点配置: ${cfgPath}`);
   const machineId = flags.machine || flags.machineId || cfg?.machineId || process.env.FACET_EXPOSE_MACHINE;
   const token = flags.token || cfg?.nodeToken || process.env.FACET_EXPOSE_NODE_TOKEN;
   const edge = flags.edge || flags.hub || cfg?.edgeUrl || process.env.FACET_EXPOSE_EDGE_URL || DEFAULT_HUB;
   const label = flags.label ? String(flags.label) : cfg?.label || undefined;
   return { machineId, token, edge, label };
+}
+
+// ── 能力端点目录投影（ability-endpoints/1） ────────────────────────────────────
+// hub 上的 expose 目录是单一来源：带 ability 标记的服务 → 本机 ability-endpoints.json。
+// 调用头用节点自己的凭据（hub 响应里只有 url，不含令牌）。
+async function fetchAbilityProjection({ hub, machineId, nodeToken }) {
+  const base = String(hub).replace(/\/+$/, "");
+  const res = await fetch(`${base}/api/expose/ability-endpoints`, {
+    headers: { accept: "application/json", "x-expose-machine": machineId, authorization: `Bearer ${nodeToken}` },
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || data.ok === false) {
+    const err = new Error(data?.error || `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+function writeAbilityEndpointsFile(outFile, doc) {
+  const dir = path.dirname(outFile);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const tmp = `${outFile}.tmp-${process.pid}-${Math.random().toString(16).slice(2)}`;
+  fs.writeFileSync(tmp, `${JSON.stringify(doc, null, 2)}\n`, { mode: 0o600 });
+  fs.renameSync(tmp, outFile);
+  try {
+    fs.chmodSync(outFile, 0o600);
+  } catch {
+    /* best-effort */
+  }
+}
+
+function existingProjectionSource(file) {
+  try {
+    const j = JSON.parse(fs.readFileSync(file, "utf8"));
+    return j?.projection?.source || null;
+  } catch {
+    return null;
+  }
+}
+
+async function runEndpoints(flags, pos = []) {
+  const sub = pos[0] || "sync";
+  if (sub !== "sync") throw new Error(`未知 endpoints 子命令: ${sub}（当前只支持 sync）`);
+  const t = resolveNodeTarget(flags);
+  if (!t.machineId || !t.token) {
+    throw new Error("缺少节点凭据：用 --config <node.json>（默认 ~/.facet/expose/node.json）或 --machine/--token 或 FACET_EXPOSE_MACHINE / FACET_EXPOSE_NODE_TOKEN");
+  }
+  const outFile = flags.out ? path.resolve(String(flags.out)) : abilityEndpointsPath();
+  const proj = await fetchAbilityProjection({ hub: t.edge, machineId: t.machineId, nodeToken: t.token });
+  const doc = buildNodeAbilityEndpointsFile(proj, { machineId: t.machineId, nodeToken: t.token, hub: t.edge });
+  const summary = {
+    ok: true,
+    hub: t.edge,
+    machineId: t.machineId,
+    outFile,
+    endpoints: Object.fromEntries(Object.entries(doc.endpoints).map(([k, v]) => [k, v.url])),
+  };
+  if (flags["dry-run"]) {
+    print(flags, { ...summary, dryRun: true }, (d) => [
+      `dry-run（不写盘）会写入 ${d.outFile}:`,
+      ...Object.entries(d.endpoints).map(([k, v]) => `  ${k} → ${v}`),
+      Object.keys(d.endpoints).length ? "" : "  (投影为空：hub 上没有带 --ability 登记的服务)",
+    ].filter(Boolean).join("\n"));
+    return 0;
+  }
+  writeAbilityEndpointsFile(outFile, doc);
+  print(flags, summary, (d) => {
+    const lines = [`已同步能力端点投影 → ${d.outFile}（0600）`];
+    for (const [k, v] of Object.entries(d.endpoints)) lines.push(`  ${k} → ${v}`);
+    if (!Object.keys(d.endpoints).length) lines.push("  (投影为空：hub 上没有带 --ability 登记的服务)");
+    return lines.join("\n");
+  });
+  return 0;
 }
 
 function runNodeServiceAction(action, flags) {
@@ -380,10 +471,38 @@ async function runNode(flags, pos = []) {
   console.log(`[expose-node] 运行中（Ctrl-C 退出）machine=${machineId} edge=${agent.url}`);
   // 断线时重连/心跳定时器都是 unref 的（测试里不挂进程），前台运行时用 keepalive 撑住事件循环。
   const keepAlive = setInterval(() => {}, 1 << 30);
+  // 持续同步：节点在线期间把 hub 的能力端点投影刷到本机 ability-endpoints.json（默认 300s 一次，
+  // FACET_EXPOSE_ENDPOINTS_SYNC_SEC=0 或 --no-endpoints 可关）。空投影只在文件本来就是投影产物时才覆盖，
+  // 不误删手写的旧注册表。
+  const syncSecRaw = flags["no-endpoints"] ? 0 : Number(process.env.FACET_EXPOSE_ENDPOINTS_SYNC_SEC ?? 300);
+  const syncSec = Number.isFinite(syncSecRaw) && syncSecRaw > 0 ? syncSecRaw : 0;
+  let syncTimer = null;
+  const syncOnce = async () => {
+    try {
+      const proj = await fetchAbilityProjection({ hub: edge, machineId, nodeToken: token });
+      const doc = buildNodeAbilityEndpointsFile(proj, { machineId, nodeToken: token, hub: edge });
+      const outFile = abilityEndpointsPath();
+      const count = Object.keys(doc.endpoints).length;
+      if (count === 0 && existingProjectionSource(outFile) !== "facet-expose") {
+        console.log(`[expose-node] ability-endpoints 投影为空（未改动 ${outFile}）`);
+        return;
+      }
+      writeAbilityEndpointsFile(outFile, doc);
+      console.log(`[expose-node] ability-endpoints synced n=${count} → ${outFile}`);
+    } catch (e) {
+      console.warn(`[expose-node] ability-endpoints 同步失败: ${e?.message || e}`);
+    }
+  };
+  if (syncSec > 0) {
+    void syncOnce();
+    syncTimer = setInterval(() => void syncOnce(), syncSec * 1000);
+    syncTimer.unref?.();
+  }
   await new Promise((resolve) => {
     process.once("SIGINT", resolve);
     process.once("SIGTERM", resolve);
   });
+  if (syncTimer) clearInterval(syncTimer);
   clearInterval(keepAlive);
   agent.stop();
   return 0;
@@ -405,6 +524,7 @@ export async function exposeMain(argv) {
     if (cmd === "audit") return await runAudit(flags);
     if (cmd === "auth") return await runAuth(flags, pos.slice(1));
     if (cmd === "node") return await runNode(flags, pos.slice(1));
+    if (cmd === "endpoints") return await runEndpoints(flags, pos.slice(1));
     console.error(`未知 expose 子命令: ${cmd}\n\n${usage()}`);
     return 2;
   } catch (e) {

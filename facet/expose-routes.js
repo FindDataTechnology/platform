@@ -6,6 +6,7 @@
 import crypto from "node:crypto";
 import { signExposeGrant } from "../lib/expose-grants.js";
 import { createPkcePair } from "../lib/auth-provider.js";
+import { abilityEndpointUrl, machineFromRequest, projectAbilityEndpoints } from "../lib/expose-ability-projection.js";
 
 const json = (res, status, body) => {
   res.status(status).json(body);
@@ -24,6 +25,7 @@ export function registerExposeRoutes(app, capability) {
     ...s,
     host: `${s.slug}.${publicDomain}`,
     url: `${publicScheme}://${s.slug}.${publicDomain}`,
+    abilityEndpoint: s.ability ? abilityEndpointUrl(s, { publicScheme, publicDomain }) : null,
     online: edge.isOnline(s.machineId),
     expired: Boolean(s.expiresAt && s.expiresAt <= Date.now()),
   });
@@ -103,6 +105,16 @@ export function registerExposeRoutes(app, capability) {
     }),
   );
 
+  // ── 能力端点投影（机器凭据面，不走登录 cookie） ──
+  // 执行节点（Windows / 云端 ACP work 节点）凭 x-expose-machine + Bearer <nodeToken> 拉取
+  // 本账号带 ability 标记的服务 → ability-endpoints/1（只有 url，没有任何令牌）。
+  app.get("/api/expose/ability-endpoints", (req, res) => {
+    const m = machineFromRequest(store, req.headers);
+    if (!m.ok) return json(res, 401, { ok: false, error: m.reason, machineCredentialsRequired: true });
+    const proj = projectAbilityEndpoints({ store, machine: m.machine, publicScheme, publicDomain, now: Date.now() });
+    json(res, 200, proj);
+  });
+
   // ── 管理 API（需登录） ──
   app.get(
     "/api/expose/summary",
@@ -173,6 +185,7 @@ export function registerExposeRoutes(app, capability) {
         mode: req.body?.mode,
         pathPrefixes: req.body?.pathPrefixes,
         ttlSec: req.body?.ttlSec,
+        ability: req.body?.ability,
       });
       if (!r.ok) return json(res, 400, r);
       json(res, 201, { ok: true, service: serviceView(r.service) });
@@ -193,7 +206,7 @@ export function registerExposeRoutes(app, capability) {
       if (!user) return;
       const body = req.body || {};
       const patch = {};
-      for (const k of ["name", "slug", "upstream", "mode", "pathPrefixes", "enabled", "ttlSec"]) {
+      for (const k of ["name", "slug", "upstream", "mode", "pathPrefixes", "enabled", "ttlSec", "ability"]) {
         if (body[k] !== undefined) patch[k] = body[k];
       }
       const r = store.updateService(req.params.id, patch, { account: user.email });

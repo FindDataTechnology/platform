@@ -6,13 +6,19 @@
 //   1. 可插拔鉴权 provider 配置与身份头边界；
 //   2. 目录对象校验与节点密钥 hash；
 //   3. 三模式授权裁决（默认拒绝/路径前缀/撤销/TTL/限流）；
-//   4. 纵切：登记机器 → 节点上线 → private/granted/public 全通 → revoke 即时 → 离线 503 → 审计。
+//   4. 纵切：登记机器 → 节点上线 → private/granted/public 全通 → revoke 即时 → 离线 503 → 审计；
+//   5. 能力端点目录投影：service --ability → GET /api/expose/ability-endpoints（机器凭据）→
+//      `facet expose endpoints sync` 落 ability-endpoints/1（0600）→ 节点凭据经边缘调能力端点（200）
+//      → 取消 ability/移除机器即拒 → 跨账号机器 403。
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import express from "express";
+const execFileP = promisify(execFile);
 
 const root = new URL("../../../../", import.meta.url);
 const { resolveAuthConfig, createAuthProvider, scryptHash } = await import(new URL("lib/auth-provider.js", root));
@@ -101,7 +107,9 @@ function reqJson(port, { host, method = "GET", path: p = "/", headers = {}, body
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+let lastUpstreamHeaders = null;
 const upstream = http.createServer((req, res) => {
+  lastUpstreamHeaders = { ...req.headers };
   res.writeHead(200, { "content-type": "text/plain" });
   res.end(`up:${req.method}:${req.url}`);
 });
@@ -160,6 +168,71 @@ try {
   const audit = await reqJson(port, { path: "/api/expose/audit?limit=100", headers: C });
   assert.ok(audit.json.audit.some((r) => r.allow && r.status === 200));
   assert.ok(audit.json.audit.some((r) => !r.allow && r.reason === "grant-revoked" && r.status === 403));
+  // ── 5. 能力端点目录投影（ability-endpoints/1） ──
+  {
+    const reg2 = await reqJson(port, { method: "POST", path: "/api/expose/machines", headers: C, body: { name: "win-laptop" } });
+    assert.equal(reg2.status, 201);
+    const callerMachine = reg2.json.machine;
+    const callerToken = reg2.json.nodeToken;
+    const sAb = await reqJson(port, {
+      method: "POST",
+      path: "/api/expose/services",
+      headers: C,
+      body: { machineId: machine.id, name: "永忆", slug: "fd-memory", upstream: `127.0.0.1:${upPort}`, mode: "private", pathPrefixes: "/mcp/fd-memory", ability: "fd-memory" },
+    });
+    assert.equal(sAb.status, 201);
+    assert.equal(sAb.json.service.ability, "fd-memory");
+    assert.equal(sAb.json.service.abilityEndpoint, "http://fd-memory.apps.localhost/mcp/fd-memory");
+    // 无凭据 / 错令牌 → 401
+    assert.equal((await reqJson(port, { path: "/api/expose/ability-endpoints" })).status, 401);
+    assert.equal((await reqJson(port, { path: "/api/expose/ability-endpoints", headers: { "x-expose-machine": callerMachine.id, authorization: "Bearer exn_wrong" } })).status, 401);
+    // 正确节点凭据 → 投影（只有 url，无令牌）
+    const M = { "x-expose-machine": callerMachine.id, authorization: `Bearer ${callerToken}` };
+    const projRes = await reqJson(port, { path: "/api/expose/ability-endpoints", headers: M });
+    assert.equal(projRes.status, 200);
+    assert.equal(projRes.json.schema, "ability-endpoints/1");
+    assert.equal(projRes.json.endpoints["fd-memory"].url, "http://fd-memory.apps.localhost/mcp/fd-memory");
+    assert.equal(projRes.text.includes(callerToken), false, "投影响应不含节点令牌");
+    // 节点凭据经边缘调能力端点 → 200；上游看不到调用者凭据（exn_ 不外泄）
+    lastUpstreamHeaders = null;
+    const callAb = await reqJson(port, { host: "fd-memory.apps.localhost", path: "/mcp/fd-memory", headers: M });
+    assert.equal(callAb.status, 200);
+    assert.equal(callAb.text, "up:GET:/mcp/fd-memory");
+    assert.equal(lastUpstreamHeaders.authorization, undefined, "机器凭据不透传给上游");
+    assert.equal(lastUpstreamHeaders["x-expose-machine"], undefined);
+    // 越界路径 404；普通服务（无 ability）带机器凭据仍走 private → 401 login-required
+    assert.equal((await reqJson(port, { host: "fd-memory.apps.localhost", path: "/other", headers: M })).status, 404);
+    assert.equal((await reqJson(port, { host: "demo.apps.localhost", path: "/a", headers: M })).status, 401);
+    // 审计 subject 是 machine:<name>
+    const auditAb = await reqJson(port, { path: "/api/expose/audit?limit=200", headers: C });
+    assert.ok(auditAb.json.audit.some((r) => r.allow && r.slug === "fd-memory" && r.subject === "machine:win-laptop"));
+    // 真实 CLI：`facet expose endpoints sync --config … --out …` 落 ability-endpoints/1（0600，含调用头）
+    const tmpNode = fs.mkdtempSync(path.join(os.tmpdir(), "acc-ep-node-"));
+    const cfgPath = path.join(tmpNode, "node.json");
+    fs.writeFileSync(cfgPath, JSON.stringify({ machineId: callerMachine.id, nodeToken: callerToken, edgeUrl: hub }), { mode: 0o600 });
+    const outFile = path.join(tmpNode, "ability-endpoints.json");
+    const { stdout: cliOut } = await execFileP(process.execPath, ["facet/cli/facet.js", "expose", "endpoints", "sync", "--config", cfgPath, "--out", outFile, "--hub", hub, "--json"], {
+      cwd: new URL("../../../../", import.meta.url).pathname,
+      encoding: "utf8",
+    });
+    assert.equal(cliOut.includes(callerToken), false, "CLI 输出不回显令牌");
+    const written = JSON.parse(fs.readFileSync(outFile, "utf8"));
+    assert.equal(written.schema, "ability-endpoints/1");
+    assert.equal(written.projection.source, "facet-expose");
+    assert.equal(written.endpoints["fd-memory"].url, "http://fd-memory.apps.localhost/mcp/fd-memory");
+    assert.equal(written.endpoints["fd-memory"].headers.Authorization, `Bearer ${callerToken}`);
+    assert.equal(written.endpoints["fd-memory"].headers["x-expose-machine"], callerMachine.id);
+    assert.equal(fs.statSync(outFile).mode & 0o777, 0o600);
+    fs.rmSync(tmpNode, { recursive: true, force: true });
+    // 取消 ability 标记 → 机器凭据立刻失效（回落 private → 401 login-required）
+    await reqJson(port, { method: "PATCH", path: `/api/expose/services/${sAb.json.service.id}`, headers: C, body: { ability: "none" } });
+    assert.equal((await reqJson(port, { host: "fd-memory.apps.localhost", path: "/mcp/fd-memory", headers: M })).status, 401);
+    // 重新标记 → 恢复 200；移除调用机器后其凭据立刻 401
+    await reqJson(port, { method: "PATCH", path: `/api/expose/services/${sAb.json.service.id}`, headers: C, body: { ability: "fd-memory" } });
+    assert.equal((await reqJson(port, { host: "fd-memory.apps.localhost", path: "/mcp/fd-memory", headers: M })).status, 200);
+    await reqJson(port, { method: "DELETE", path: `/api/expose/machines/${callerMachine.id}`, headers: C });
+    assert.equal((await reqJson(port, { host: "fd-memory.apps.localhost", path: "/mcp/fd-memory", headers: M })).status, 401);
+  }
   // 离线 503
   agent.stop();
   await sleep(80);
@@ -175,6 +248,17 @@ try {
   const C2 = { cookie: `facet_auth=${/facet_auth=([^;]+)/.exec(login2.headers["set-cookie"])[1]}` };
   assert.equal((await reqJson(port, { host: "demo.apps.localhost", path: "/a", headers: C2 })).status, 403);
   assert.equal((await reqJson(port, { path: "/api/expose/machines", headers: C2 })).json.machines.length, 0);
+  // 另一个账号的机器：投影为空；带自己节点凭据调我的能力端点 → 403 machine-not-owner
+  {
+    const regOther = await reqJson(port, { method: "POST", path: "/api/expose/machines", headers: C2, body: { name: "other-laptop" } });
+    const MOther = { "x-expose-machine": regOther.json.machine.id, authorization: `Bearer ${regOther.json.nodeToken}` };
+    const otherProj = await reqJson(port, { path: "/api/expose/ability-endpoints", headers: MOther });
+    assert.equal(otherProj.status, 200);
+    assert.deepEqual(otherProj.json.endpoints, {});
+    const cross = await reqJson(port, { host: "fd-memory.apps.localhost", path: "/mcp/fd-memory", headers: MOther });
+    assert.equal(cross.status, 403);
+    assert.equal(cross.json.error, "machine-not-owner");
+  }
   // ── 节点常驻服务安装（计划/0600 配置/卸载编排；exec 注入，不碰真实 launchd/systemd） ──
   {
     const { installNodeService, statusNodeService, uninstallNodeService } = await import(new URL("lib/expose-node-service.js", root));

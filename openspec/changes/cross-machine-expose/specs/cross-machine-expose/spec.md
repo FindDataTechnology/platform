@@ -50,3 +50,12 @@
 
 - **WHEN** 节点进程停止后访问其服务，或节点重启（重连）后再访问
 - **THEN** 停止后 503 `machine-offline`；重连后恢复 200 且机器 `online=true`、`agentVersion` 上报
+
+### Requirement: 能力端点由 expose 目录投影（ability-endpoints/1）
+
+系统 MUST 允许在 service 上登记同一账号内唯一的 `ability` 逻辑名（`^[a-z0-9][a-z0-9._-]{0,63}$`，如 `fd-memory` / `library`），把 expose 目录作为跨机 ability 端点的单一来源。`GET /api/expose/ability-endpoints` MUST 只接受节点凭据（`x-expose-machine` + `Authorization: Bearer <nodeToken>`；无/错/已移除机器一律 401），并 MUST 只返回同账号、带 `ability`、启用且未过期的非 `public-anonymous` 服务的 `{name: {url}}`（url 为 `<scheme>://<slug>.<domain><第一个非根 pathPrefix>`），**响应 MUST NOT 含任何节点密钥或令牌**。边缘 MUST 对带 `ability` 的服务识别同账号机器凭据（`machineFromRequest` → `decideExposeAccess` 的 machine 分支）：同账号放行（审计 subject=`machine:<机器名>`）、跨账号 403 `machine-not-owner`、无效凭据 401 `machine-credential-invalid`、越出 `pathPrefixes` 404 `path-not-exposed`；无 `ability` 的服务 MUST 不给机器凭据任何特权；转发上游前 MUST 剥离调用者 `Authorization` 与 `x-expose-machine`。取消 `ability`、停用/移除服务、移除机器 MUST 在下一请求立即生效（回落原模式或 401）。节点侧 `facet expose endpoints sync` MUST 用节点凭据拉投影并与本机凭据合成为 `ability-endpoints/1` 写 `~/.facet/ability-endpoints.json`（0600，原子写，输出不回显令牌），`facet expose node` 常驻运行时 MUST 周期性自动同步（默认 300s，空投影不覆盖非投影手写文件）。
+
+#### Scenario: 目录登记 → 投影 → 机器凭据经边缘调用 → 撤销即时
+
+- **WHEN** 服务登记 `--ability fd-memory --path /mcp/fd-memory`，同账号机器用节点凭据拉 `GET /api/expose/ability-endpoints` 并调用 `http://fd-memory.apps.localhost/mcp/fd-memory`
+- **THEN** 投影只含 `fd-memory.url`（无令牌），调用 200 且上游看不到 `Authorization`/`x-expose-machine`；取消 ability 或移除机器后下一请求 401；另一账号机器调用 403 `machine-not-owner`

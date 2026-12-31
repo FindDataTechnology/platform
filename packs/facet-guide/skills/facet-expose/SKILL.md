@@ -1,11 +1,11 @@
 ---
 name: facet-expose
-description: 跨机对外入口：把某台机器上的本地端口/看板有条件地授权给其他机器或人访问（facet expose machine/service/grant/node/audit）。当用户说「另一台电脑/机器要看到这个看板」「把本机服务开放给别的机器」「给某台机器或某人临时授权访问本机服务」「检查或撤销对外入口」时使用。
+description: 跨机对外入口：把某台机器上的本地端口/看板/ability 端点有条件地授权给其他机器或人访问（facet expose machine/service/grant/node/endpoints/audit）。当用户说「另一台电脑/机器要看到这个看板」「把本机服务开放给别的机器」「别的机器跑 ACP 时怎么调本机的永忆/知库等 ability」「给某台机器或某人临时授权访问本机服务」「检查或撤销对外入口」时使用。
 allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.8.1"
+  version: "1.9.0"
 ---
 
 # 跨机对外入口（facet-expose）
@@ -74,6 +74,32 @@ facet expose grant list [--service <服务 id>]
 facet expose grant revoke <grantId>     # 撤销下一请求即生效
 ```
 
+## 跨机能力调用（ability 端点 = expose 目录投影）
+
+别的机器上的 ACP/work 会话要调用跑在本机的 ability（永忆 `fd-memory`、知库 `library` …）时，**不要**再手写每台节点的 `~/.facet/ability-endpoints.json`，而是把能力服务登记进 expose 目录（单一来源），由节点拉取投影：
+
+1. 在 hub 上把能力服务登记为能力端点（`--ability <逻辑名>`；`--path` 给该 MCP 的挂载前缀，作为端点 URL 路径）：
+
+```bash
+facet expose service add --machine <machineId> --name 永忆 --slug fd-memory \
+  --upstream 127.0.0.1:7391 --mode private --ability fd-memory --path /mcp/fd-memory
+facet expose service add --machine <machineId> --name 知库 --slug library \
+  --upstream 127.0.0.1:7391 --mode private --ability library --path /mcp/library
+facet expose service list     # 带 ability=<名> (http://<slug>.<domain><path>) 的服务即能力端点
+```
+
+2. 在执行节点（Windows / 云端 ACP work 节点）上同步投影（节点装过 `node install` 时常驻进程会默认每 300s 自动同步一次，也可手动触发）：
+
+```bash
+facet expose endpoints sync                 # 读 ~/.facet/expose/node.json 的节点凭据，写 ~/.facet/ability-endpoints.json（0600）
+facet expose endpoints sync --dry-run       # 只看会写入哪些端点（不写盘、不回显令牌）
+facet expose endpoints sync --out <path>    # 写到别的注册表路径（缺省 respect FACET_ABILITY_ENDPOINTS_FILE / FACET_ROOT）
+```
+
+- 投影内容来自 `GET <hub>/api/expose/ability-endpoints`（请求头 `x-expose-machine: <machineId>` + `Authorization: Bearer <nodeToken>`）：**只有 url**，不含任何令牌；节点侧把 url 与自己的节点凭据合成 `ability-endpoints/1` 的 `headers` 后落盘（0600）。ACP 会话启动时 `loadAbilityEndpoints()` 读它，`platformMcpObligationRows` 把逻辑名解析成 `session/new` 的 MCP 行（每次调用经 expose 边缘，审计里 subject 是 `machine:<机器名>`）。
+- 生效条件：调用方必须是**同账号**已登记的机器（节点凭据有效）、服务带 `--ability`、启用且未过期、路径落在 `--path` 内；edge 不会把节点凭据透传给上游。取消 `--ability`（`service update <id|slug> --ability none`）、`machine rm`、`service rm` 或停用服务后下一请求立刻被拒（401/403/404）。
+- 只投影 `mode` 为 `private` / `granted` 的能力服务（`public-anonymous` 不参与能力投影）。`ability` 在同一账号内唯一；同一逻辑名换机器/端口用 `service update` 改，不重复登记。
+
 ## 排障与收口
 
 ```bash
@@ -103,7 +129,7 @@ facet expose auth login --email <邮箱> --password <密码> --bootstrap-token <
 
 ## Input
 
-- **参数缺省**：`--hub` 缺省 `FACET_HUB_URL || FACET_URL || http://127.0.0.1:3155`；`--cookie` 缺省读 `FACET_EXPOSE_COOKIE`；`service add` 的 `--machine` 必给（不给不猜），`--slug` 全局唯一；`grant add` 的 `--ttl` 缺省 600 秒；`node` 的 `--machine/--token` 也可用 `FACET_EXPOSE_MACHINE` / `FACET_EXPOSE_NODE_TOKEN`；`node install` 的 `--label` 缺省 `com.finddata.facet-expose-node`（macOS）/ `facet-expose-node`（Linux）。
+- **参数缺省**：`--hub` 缺省 `FACET_HUB_URL || FACET_URL || http://127.0.0.1:3155`；`--cookie` 缺省读 `FACET_EXPOSE_COOKIE`；`service add` 的 `--machine` 必给（不给不猜），`--slug` 全局唯一；`grant add` 的 `--ttl` 缺省 600 秒；`node` 的 `--machine/--token` 也可用 `FACET_EXPOSE_MACHINE` / `FACET_EXPOSE_NODE_TOKEN`；`node install` 的 `--label` 缺省 `com.finddata.facet-expose-node`（macOS）/ `facet-expose-node`（Linux）；`endpoints sync` 缺省读 `~/.facet/expose/node.json` 的节点凭据、写 `~/.facet/ability-endpoints.json`（`--config` / `--out` 可改）。
 - **歧义**：用户说「让另一台电脑也能看到这个看板」但没说哪台机器、暴露哪个端口、给谁授权——先 `facet expose status` 看已登记的机器与服务，再确认本机要暴露的端口和授权对象；多个候选机器/服务时问用户，不猜，不擅自用 `public-anonymous`。
 
 ## Handle states
@@ -114,11 +140,13 @@ facet expose auth login --email <邮箱> --password <密码> --bootstrap-token <
 - **If `facet expose node install` 报 launchctl/systemctl 失败**：把 stderr 原样报给用户（如 LaunchAgent 未放行 / systemd 无 user 会话），可先用前台 `facet expose node --machine <id> --token <exn_…> --hub <地址>` 验证链路，再让用户处理系统权限。
 - **If 访问返回 401/403（grant 无效、过期或已撤销）**：`facet expose grant list` 核对状态；需要就重新 `facet expose grant add …` 换新链接，不复用被撤令牌。
 - **If 访问返回 404**：核对请求的 Host 是否是 `<slug>.<FACET_EXPOSE_DOMAIN>`、slug 是否登记，以及路径是否落在 `--path` 前缀内。
+- **If `facet expose endpoints sync` 报 401 `machine-credential-invalid` / `machine-credentials-required`**：节点凭据缺失或已被 `machine rm` —— 在 hub 上重新 `facet expose machine add <机器名>` 拿新 `exn_…`，到该机器重新 `facet expose node install --machine <id> --token <exn_…> --hub <地址>`（或重写 `~/.facet/expose/node.json`）后再 `endpoints sync`。
+- **If `facet expose endpoints sync` 写出空投影**：hub 上没有该账号带 `--ability` 的能力服务（或都停用/过期了）——`facet expose service list` 核对；不要手编旧的 `ability-endpoints.json` 绕过目录。
 - **If `facet expose` 报未知命令**：当前 CLI 还是旧版——升级/重装含 cross-machine-expose 的 facet CLI 后再跑。
 
 ## Output
 
-- **完成后报告**：登记了哪台机器（id / 在线）、哪个服务（url / mode / upstream）、给谁签了 grant（id / 到期，不回显令牌明文）、目标机器上的常驻服务状态（`facet expose node status`）与 `node install` 命令（token 用 `<exn_…>` 占位）和访问链接；并给 `facet expose status` / `facet expose audit` 核对方式。
+- **完成后报告**：登记了哪台机器（id / 在线）、哪个服务（url / mode / upstream；能力端点加 ability 名与端点 URL）、给谁签了 grant（id / 到期，不回显令牌明文）、目标机器上的常驻服务状态（`facet expose node status`）与 `node install` 命令（token 用 `<exn_…>` 占位）和访问链接；能力投影给出 `facet expose endpoints sync` 的端点名与 URL 及 `~/.facet/ability-endpoints.json` 落盘路径；并给 `facet expose status` / `facet expose audit` 核对方式。
 - **失败时**：报 `[expose]` 错误信息与 HTTP 状态，给对应下一条命令（`auth login` / `node` / `grant add` / `service list`）。
 
 ## Entry types

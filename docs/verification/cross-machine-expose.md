@@ -109,7 +109,7 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
 - P0 收口迁移三个历史特例：`tailscale serve --http=3155` 裸入口（仍在本机 tailnet-only 运行，建议迁到本机制
   `private`/`gateway` 或撤掉）、直播二维码 `198.51.100.10:8790`、launchd 反隧道 `com.chengsi-facet-tunnel`。
 - FACET 旧 Logto 登录（`createLogtoAuth`）尚未改走 `auth-provider`（当前 `/api/expose/*` 自成账号边界；`oidc` provider 已实现通用 discovery/PKCE/JWKS 与 Logto preset，尚未接真实 IdP 真机验收）。
-- `ability-endpoints.json` 改为目录投影、多边缘/令牌轮换、离线缓存。
+- `ability-endpoints.json` 改为目录投影 → **已在第 4 轮完成**（见文末）；多边缘/令牌轮换、离线缓存仍待做。
 ## 分发面迭代（第 2 轮）：CLI 命令目录 + 第一方技能
 
 改动提交：`b967ae0f2f`（origin/main）。
@@ -126,7 +126,7 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
   - expose 既有单测（auth-provider / expose-catalog / expose-authorize / expose-routes / expose-upgrade / chat-gateway-proxy）→ 32 pass / 0 fail。
 - **线上生效（本机真实）**：push 后 `~/.facet/runtime` 自动构建并激活 release `b967ae0f2f971676c32280c321fc530c96d9b9f5`（state.json activatedAt 2026-12-31T01:26:17.727Z）；全局 `facet`（`/opt/homebrew/bin/facet` → `@finddatatechnology/facet` → `~/.facet/runtime/current/facet/cli`）随即带上 expose：`facet help | grep expose`、`facet help expose`、`facet expose --help` 均实测通过。
 - **技能落地**：`facet skills sync` → 10 个目标各 21 个第一方技能刷新（facet-guide 6 + tide-guide 15），`~/.agents/skills/facet-expose/SKILL.md`（及 `~/.claude/skills`、`~/.codex/skills` 等）为 1.7.0，与 manifest 内联正文逐字节相等；`~/.agents/skills/facet-connect/SKILL.md` 已含跨机对外入口小节。
-- **未动**：`~/.agents/skills/use-facet`、`use-tide` 是 2026-12-10 旧机制留下的副本（不在第一方指南包里、也不在 applied 台账内），内容已过期（如教 `facet chat --harness doubao`），本轮未删，留待确认后清理。
+- **未动**：`~/.agents/skills/use-facet`、`use-tide` 是 2026-12-10 旧机制留下的副本（不在第一方指南包里、也不在 applied 台账内），内容已过期（如教 `facet chat --harness doubao`），本轮未删，留待确认后清理。（2026-12-31 第 4 轮复查：`~/.agents/skills` 已无 `use-facet`/`use-tide`（37 项，`~/.claude/skills`、`~/.codex/skills` 亦无残留；唯一悬空链接是既有的 `ego-browser` 外链），无需再清理。）
 ## 第 3 轮：节点常驻服务（首次布置 + 崩溃自拉起）
 
 - **新增** `lib/expose-node-service.js`：纯计划/构建函数（`planNodeService`、`buildLaunchAgentPlist`、`buildSystemdUnit`、XML/引号转义）+ `installNodeService` / `statusNodeService` / `uninstallNodeService`（exec 可注入，便于单测）。
@@ -141,3 +141,23 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
   - `kill -9` 节点进程后 3s：mock 收到第 2 次连接（marker 2 行），`node status` 仍为 `● 运行中`（KeepAlive 生效）；
   - `node uninstall --purge` → plist 删除、配置删除、`launchctl print` 查不到该 label。
 - **技能**：facet-expose 升到 1.8.0 写入常驻服务用法（install/status/uninstall、令牌只落 0600 node.json、503 排障分支）；facet-connect 片段改用 `node install`；manifest 内联正文同步、版本 1.8.0。
+## 第 4 轮：能力端点目录投影（expose 目录 → ability-endpoints/1）
+
+解决「别的机器跑 ACP 时怎么调跑在本机（Mac）的永忆/知库等 ability」的最后一公里：此前每台 Windows 节点手写一份 `~/.facet/ability-endpoints.json`（指向 tailnet 网关 + 手抄 Bearer），目录与凭据各说一套。本轮把 **expose 目录作为能力端点单一来源**，节点用**自己的节点凭据**拉投影。
+
+- **目录**（`lib/expose-catalog.js`）：service 新增可选 `ability` 逻辑名（`ABILITY_NAME_RE=^[a-z0-9][a-z0-9._-]{0,63}$`，`normalizeAbilityName`；同账号唯一；`none`/空清除）；create/update/PATCH 全链路透传。
+- **投影**（新 `lib/expose-ability-projection.js`，纯函数）：
+  - `machineFromRequest(store, headers)`：与 `/agent` 同一套 `x-expose-machine` + `Authorization: Bearer exn_…`（sha256 比对；移除机器即失效）。
+  - `projectAbilityEndpoints`：只投影同账号、带 `ability`、启用、未过期、非 `public-anonymous` 的服务；url = `<scheme>://<slug>.<domain><第一个非根 pathPrefix>`；**响应不含任何令牌**。
+  - `buildNodeAbilityEndpointsFile`：节点侧把 url + 自己的调用头（`x-expose-machine` / `Authorization: Bearer <nodeToken>`）合成 `ability-endpoints/1`，带 `projection:{source:"facet-expose",hub,machineId,syncedAt}` 标记。
+- **授权/边缘**（`lib/expose-authorize.js`、`lib/expose-edge.js`）：`decideExposeAccess` 新增 `machineCaller` 分支——仅当 `service.ability` 存在时生效：同账号按节点凭据放行（subject `machine:<机器名>`）、跨账号 403 `machine-not-owner`、无效凭据 401 `machine-credential-invalid`、越出 `pathPrefixes` 404 `path-not-exposed`、停用/过期/无 ability 一律回落原模式；无 `ability` 的服务不因机器凭据获得任何特权。边缘转发上游前剥离调用者 `Authorization`（`x-expose-*` 本就剥离），`exn_…` 不外泄给上游。
+- **控制面**（`facet/expose-routes.js`）：新增 `GET /api/expose/ability-endpoints`（只认节点凭据，不认登录 cookie）；serviceView 增 `abilityEndpoint`；POST/PATCH 接 `ability`。
+- **CLI**（`facet/cli/expose-commands.mjs`、`facet/cli/facet.js`）：`service add/update --ability <逻辑名>|none`；`facet expose endpoints sync [--config <node.json>] [--out <path>] [--dry-run] [--json]`（缺省读 `~/.facet/expose/node.json` 凭据、写 `~/.facet/ability-endpoints.json`，0600 原子写，输出不回显令牌）；`facet expose node` 常驻运行默认每 300s 自动同步（`FACET_EXPOSE_ENDPOINTS_SYNC_SEC=0` 或 `--no-endpoints` 关；空投影只在文件本来就是我们写的投影时才覆盖，不误删手写旧注册表）；`COMMANDS` 目录同步新子命令/flags/示例。
+- **门禁实测**：
+  - `node --test lib/expose-ability-projection.test.mjs` → 6 pass（ability 校验/唯一；投影范围与挂载路径；机器凭据解析；裁决 machine 分支；节点侧文件可被 `loadAbilityEndpoints` 读回）；
+  - expose 全套单测（新增 + node-service + auth-provider + catalog + authorize + routes + upgrade + chat-gateway-proxy）→ **49 pass / 0 fail**；
+  - `node openspec/changes/cross-machine-expose/acceptance/cross-machine-expose.mjs` → `ACCEPTANCE cross-machine-expose: PASS`：第 5 段覆盖 无/错凭据 401 → 投影（无令牌、url 正确）→ 节点凭据经边缘 200 且上游收到 `authorization=undefined`/`x-expose-machine=undefined` → 越界 404 → 普通服务带机器凭据仍 401 → 审计 subject=`machine:win-laptop` → **真实 CLI `expose endpoints sync`** 写到 0600 文件且 stdout 不含令牌 → `--ability none` 后 401 → 重新标记恢复 200 → `machine rm` 后 401 → 跨账号机器投影为空且调用 403 `machine-not-owner`；
+  - 指南对齐 21 pass、`scripts/test-facet-cli-help.mjs` 11 pass、`check-skill-structure --pack packs/facet-guide` 6/6 ✓。
+- **技能**：facet-guide 1.8.0 → **1.9.0**；`facet-expose/SKILL.md` 新增「跨机能力调用（ability 端点 = expose 目录投影）」小节（登记 `--ability`、`endpoints sync`、生效/撤销条件、401/空投影排障、Output 口径），六个技能 frontmatter 版本对齐 1.9.0，manifest 内联正文/英文描述/README 同步。
+- **旧技能副本**：复查 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills` 已无 `use-facet`/`use-tide`（无悬挂指向），本轮无需删除。
+
