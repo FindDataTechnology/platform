@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: 关键词没接住的弹幕经分层 llm-router 三路分派：选语料 / 兜底口播 / 记待补（真子进程 LIVE_DRY + 回环 mock 网关）
+ok 1 - 关键词没接住的弹幕经分层 llm-router 三路分派：选语料 / 兜底口播 / 记待补（真子进程 LIVE_DRY + 回环 mock 网关）
+  ---
+  duration_ms: 2313.7425
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2439.106708

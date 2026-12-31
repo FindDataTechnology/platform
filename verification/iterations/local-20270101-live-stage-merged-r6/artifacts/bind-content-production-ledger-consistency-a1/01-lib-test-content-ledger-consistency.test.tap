@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: A1 同一作品在状态文件与发布清单各登记一次 → 点名作品与两处取值，退出码非零
+ok 1 - A1 同一作品在状态文件与发布清单各登记一次 → 点名作品与两处取值，退出码非零
+  ---
+  duration_ms: 101.864625
+  type: 'test'
+  ...
+# Subtest: A2 后台回执仍审核中而另一处记为已发布 → 判红，给出最后一条回执的时间与原文
+ok 2 - A2 后台回执仍审核中而另一处记为已发布 → 判红，给出最后一条回执的时间与原文
+  ---
+  duration_ms: 130.755042
+  type: 'test'
+  ...
+# Subtest: 干净台账：单处登记且已发布 → pass，CLI 退出码 0
+ok 3 - 干净台账：单处登记且已发布 → pass，CLI 退出码 0
+  ---
+  duration_ms: 100.875333
+  type: 'test'
+  ...
+# Subtest: 状态字归一 + 错误边界：缺文件/坏 JSON/缺参数各有明确 code 或退出码
+ok 4 - 状态字归一 + 错误边界：缺文件/坏 JSON/缺参数各有明确 code 或退出码
+  ---
+  duration_ms: 97.315875
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 571.295125

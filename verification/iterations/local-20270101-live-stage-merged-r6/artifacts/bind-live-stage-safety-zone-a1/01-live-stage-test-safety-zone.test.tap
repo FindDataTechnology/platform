@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: A1 预设切换只写运行态：POST /api/layout 切 douyin-pc，页面轮询重排不重载 OBS 源
+ok 1 - A1 预设切换只写运行态：POST /api/layout 切 douyin-pc，页面轮询重排不重载 OBS 源
+  ---
+  duration_ms: 134.55425
+  type: 'test'
+  ...
+# Subtest: A2 四个 live 预设逐一生效：标题/正文/字幕块都在安全矩形内且画布等比缩放
+ok 2 - A2 四个 live 预设逐一生效：标题/正文/字幕块都在安全矩形内且画布等比缩放
+  ---
+  duration_ms: 6667.933833
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6895.6275

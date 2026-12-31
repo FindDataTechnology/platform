@@ -1,7 +1,25 @@
 {
   "schema": "tide-verification-index/1",
-  "updatedAt": "2026-12-31T21:53:06.007Z",
+  "updatedAt": "2026-12-31T22:33:40.540Z",
   "iterations": [
+    {
+      "iterationId": "local-20270101-live-stage-merged-r6",
+      "commit": "0822fc0cc94a7fbfcd6c108ff69a220d29f4f93e",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T22:33:40.540Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 321,
+        "passed": 321,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 275,
+        "scenarios": 321
+      },
+      "path": "verification/iterations/local-20270101-live-stage-merged-r6/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-merged-r6/bundle.json",
+      "customerVisible": true
+    },
     {
       "iterationId": "local-20270101-live-stage-merged-r5",
       "commit": "20e26d9970c39ed2071ef899bced53488d6ed4aa",
