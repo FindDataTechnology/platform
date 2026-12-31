@@ -470,7 +470,7 @@ test("multiple role turns: isStreaming true while any streaming", () => {
 
 test("role turn gets sentAt stamped from latest user turn (honest-wait-timing)", () => {
   const store = freshStore();
-  const now = Date.now();
+  const now = 1798840000123;
   store.getState().apply({
     type: "user",
     text: "Hello",
@@ -486,7 +486,23 @@ test("role turn gets sentAt stamped from latest user turn (honest-wait-timing)",
 
   const turns = store.getState().turns;
   const roleTurn = turns.find((t) => t.roleTurnId === "turn-1");
-  assert.equal(roleTurn.sentAt, now);
+  assert.equal(roleTurn.sentAt, now, "user echo 自带的 sentAt 必须原样钉到角色回合（不被 Date.now() 覆盖）");
+});
+
+test("user echo without sentAt falls back to local receive time (honest-wait-timing)", () => {
+  const store = freshStore();
+  const before = Date.now();
+  store.getState().apply({ type: "user", text: "Hello", sessionId: "s1" });
+  store.getState().apply({
+    type: "role_turn_start",
+    roleTurnId: "turn-1",
+    speaker: { kind: "preset", id: "p1", name: "A" },
+    sessionId: "s1",
+  });
+  const after = Date.now();
+  const roleTurn = store.getState().turns.find((t) => t.roleTurnId === "turn-1");
+  assert.equal(typeof roleTurn.sentAt, "number");
+  assert.ok(roleTurn.sentAt >= before && roleTurn.sentAt <= after, "无 sentAt 时退回本地接收时间");
 });
 
 test("role_turn_start clears awaitingRuntimeSince", () => {

@@ -601,3 +601,14 @@ bindings:
     tests:
       - kind: node
         file: lib/test/share-package.test.mjs
+
+  - id: bind-ai-chat-multi-agent-harness-turns-a2
+    blueprint: product-blueprints/ai-chat-facility.yaml
+    story: us-chat-multi-agent-harness-turns
+    scenario: A2
+    title: 同一轮多角色 fan-out 各自成卡、按 roleTurnId 分流且 sentAt 取自用户回合
+    evidenceMode: mock
+    note: 单测用纯 store 状态机与夹具事件验证 role_turn_start/delta/done/error 分流、多卡 streaming 判定与 sentAt 钉值；不连真实运行时/网络。
+    tests:
+      - kind: node
+        file: test/chat-store-role-turns.test.mjs
