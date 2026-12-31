@@ -191,3 +191,11 @@
 **构造器边界**
 - `apply --write` 对缺失 pin 的蓝图做确定性补登（`version` +1、`updated`、`history`、插入 `pattern:`）；不带 `--upgrade` / `--migrate` 时已有 pin 不会被改写（幂等：再次 apply 无动作）；不自动生成 solution 实例或业务流程代码；
 - 历史未过门项曾通过 `gaps --enqueue` 生成 `openspec/changes/domain-pattern-gates-<domain>/`（12 个领域 / 23 门）；2026-12-31 按 owner 授权补齐真实实现/回执后 `gaps` 输出 0 个领域 / 0 个门，12 个 change 已勾选并归档。
+
+## 11. 跨项目推广（存量项目 → 领域范式，2026-12-31）
+
+- 新增 `lib/domain-pattern-rollout.js` + `scripts/domain-pattern-rollout.mjs`（`audit` / `apply` / `rollout`）与项目组合清单 `docs/domain-patterns/project-portfolio.yaml`（15 个已 pin 领域对应 16 个既有项目仓库），设计见 `docs/domain-pattern-rollout.md`。
+- 项目侧约定根目录 `domain-pattern.yaml`（`domain-pattern-adoption/v1`，`domain` + `pattern: <id>@<version>`）；构造器把受管契约 `contract.mjs`、`generated` 模块 `manifest.mjs`、`editable/scaffold` 模块 `README.md`（缺失才创建）落到项目 `domains/<domain>/pattern-modules/<patternId>/`，无标记手写文件拒绝覆盖，`implementation.json` 绝不自动伪造。
+- 审计输出 `domain-pattern-project-audit/v1`：`adoption`（unadopted/outdated/adopted）、模块文件状态、`implementation.state`、契约状态、缺平台绑定能力、验证门（`platform-bindings` 可判 pass/gap，其余项目级门明确 pending），全部缺口进 `gaps[]` 且零缺口才 `ok=true`。
+- 批量 `rollout` 输出 `domain-pattern-project-rollout/v1` 与 Markdown 报告（`--out docs/domain-patterns/rollout-report.md`），支持 `--write` 引导接入与 `--upgrade` 批量升级已有项目 pin；当前全量 dry-run：16/16 可访问，全部 `unadopted`，72 个模块文件缺失/待实现，120 项平台绑定缺失，60 个验证门待项目级证据。
+- 测试：`lib/domain-pattern-rollout.test.mjs`（5 条，dry-run 不落盘、幂等、拒绝覆盖、`--upgrade` 门控、批量 rollout 与不可达项目）。
