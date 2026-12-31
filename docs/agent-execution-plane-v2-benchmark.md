@@ -136,7 +136,7 @@ session:  getEvents(切片)                       // 事件日志在 harness 之
 
 事实基础（本轮已实测，不粉饰）：
 
-- 旧单体镜像：CI 5.58GB / registry 压缩 1.16GB / pod rootfs ≈4.0GiB；曾因 cheap-5 磁盘不足导致 `agent-runner-serving` **ErrImagePull 38 分钟 0 副本**。
+- 旧单体镜像：CI 5.58GB / registry 压缩 1.16GB / pod rootfs ≈4.0GiB；曾因某台工作节点磁盘不足导致 `agent-runner-serving` **ErrImagePull 38 分钟 0 副本**。
 - 拆薄后（本轮 CI 真跑）：base 117.2MB、claude-code 203.2MB、gemini 170.5MB、qwen 347.1MB、opencode 313.7MB（预算 350）、dsh/browser/doc-parse 刚接进矩阵待出数。
 - 会话级能力挂载（P1）+ 技能内容寻址 cache（2.5，硬链 + 0444 冻结 + 原子 rename）已上 main；生产 pod 内实测 6/6。
 - **生产形态**：一个 `agent-runner-c-*` pod 里多会话，每会话一个端口（`AGENT_RUNNER_PORT_BASE=8891`），home 在 `/data`；`agent-runner-serving` 负责对外。
