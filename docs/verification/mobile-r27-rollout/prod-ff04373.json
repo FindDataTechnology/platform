@@ -1,0 +1,824 @@
+{
+  "schema": "mobile-viewport-audit/1",
+  "generatedAt": "2026-12-31T04:55:26.249Z",
+  "sourceCommit": "fb86327d63579ed4da6ff94b99b857df18674a8d",
+  "base": "https://platform.finddatatech.cloud",
+  "scheme": "light",
+  "device": {
+    "width": 390,
+    "height": 844,
+    "dpr": 3,
+    "label": "iPhone 13 (390×844, DPR 3, touch, zh-CN)"
+  },
+  "budgets": {
+    "maxOverflowPx": 0,
+    "minHitPx": 44,
+    "lcpMs": 2500,
+    "initialJsBytes": 358400,
+    "initialJsBudgetKb": 350
+  },
+  "budgetPolicy": {
+    "schema": "mobile-budget-policy/1",
+    "defaultClass": "control-plane",
+    "classes": {
+      "landing": {
+        "initialJsBytes": 1703936,
+        "targetInitialJsBytes": 921600,
+        "lcpMs": 2500
+      },
+      "auth": {
+        "initialJsBytes": 1703936,
+        "targetInitialJsBytes": 921600,
+        "lcpMs": 2500
+      },
+      "chat": {
+        "initialJsBytes": 1703936,
+        "targetInitialJsBytes": 1228800,
+        "lcpMs": 2500
+      },
+      "control-plane": {
+        "initialJsBytes": 1703936,
+        "targetInitialJsBytes": 1310720,
+        "lcpMs": 2500
+      }
+    }
+  },
+  "ratchet": {
+    "baselineSchema": "mobile-budget-baseline/1",
+    "baselineUpdated": "2026-12-31T01:24:11.800Z",
+    "maxGrowthBytes": 4096
+  },
+  "blockedExternalRequests": [],
+  "consoleAllowlist": {
+    "entries": [
+      {
+        "id": "loopback-old-release-get-404",
+        "kind": "http",
+        "condition": "loopback"
+      },
+      {
+        "id": "loopback-old-release-warm-404",
+        "kind": "http",
+        "condition": "loopback"
+      },
+      {
+        "id": "loopback-ws-root-200",
+        "kind": "console",
+        "condition": "loopback"
+      }
+    ],
+    "used": [],
+    "unused": [
+      "loopback-old-release-get-404",
+      "loopback-old-release-warm-404",
+      "loopback-ws-root-200"
+    ],
+    "echoExempted": {
+      "echo-of-exempt-http": 0,
+      "echo-of-blocked-external": 0
+    }
+  },
+  "summary": {
+    "pages": 11,
+    "passed": 11,
+    "failed": 0,
+    "overflowPages": 0,
+    "worstOverflowPx": 0,
+    "smallTargetPages": 0,
+    "totalSmallTargets": 0,
+    "interactiveTargets": 88,
+    "lcpBudgetExceededPages": 0,
+    "jsBudgetExceededPages": 0,
+    "ratchetExceededPages": 0,
+    "totalViolations": 0,
+    "consoleErrorPages": 0,
+    "consoleViolationPages": 0,
+    "consoleExemptedPages": 0,
+    "stillLoadingPages": 0,
+    "pageErrorStatePages": 0,
+    "errorStateExemptedPages": 0,
+    "unmarkedPageStatePages": 0
+  },
+  "pages": [
+    {
+      "url": "https://platform.finddatatech.cloud/",
+      "path": "/",
+      "status": 200,
+      "loadMs": 2818,
+      "screenshot": "prod-ff04373-01-root.png",
+      "title": "FD",
+      "h1": "登录",
+      "routeClass": "landing",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 921600
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 8,
+        "smallTargetCount": 0,
+        "lcpMs": 1940,
+        "lcpSource": "p.max-w-md.text-sm",
+        "initialJsBytes": 1510049,
+        "scriptCount": 2,
+        "consoleErrors": 0,
+        "consoleExempted": 0,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "https://platform.finddatatech.cloud/assets/index-ixBSN1Hd.js",
+          "bytes": 1208056,
+          "transferBytes": 376038,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "https://platform.finddatatech.cloud/assets/common-DXw0sWig.js",
+          "bytes": 301993,
+          "transferBytes": 122749,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": []
+    },
+    {
+      "url": "https://platform.finddatatech.cloud/login",
+      "path": "/login",
+      "status": 200,
+      "loadMs": 1053,
+      "screenshot": "prod-ff04373-02-login.png",
+      "title": "FD",
+      "h1": "登录",
+      "routeClass": "auth",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 921600
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 8,
+        "smallTargetCount": 0,
+        "lcpMs": 212,
+        "lcpSource": "p.max-w-md.text-sm",
+        "initialJsBytes": 1510049,
+        "scriptCount": 2,
+        "consoleErrors": 0,
+        "consoleExempted": 0,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "https://platform.finddatatech.cloud/assets/index-ixBSN1Hd.js",
+          "bytes": 1208056,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "https://platform.finddatatech.cloud/assets/common-DXw0sWig.js",
+          "bytes": 301993,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": []
+    },
+    {
+      "url": "https://platform.finddatatech.cloud/chat",
+      "path": "/chat",
+      "status": 200,
+      "loadMs": 1044,
+      "screenshot": "prod-ff04373-03-chat.png",
+      "title": "FD",
+      "h1": "登录",
+      "routeClass": "chat",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1228800
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 8,
+        "smallTargetCount": 0,
+        "lcpMs": 180,
+        "lcpSource": "p.max-w-md.text-sm",
+        "initialJsBytes": 1510049,
+        "scriptCount": 2,
+        "consoleErrors": 0,
+        "consoleExempted": 0,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "https://platform.finddatatech.cloud/assets/index-ixBSN1Hd.js",
+          "bytes": 1208056,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "https://platform.finddatatech.cloud/assets/common-DXw0sWig.js",
+          "bytes": 301993,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": []
+    },
+    {
+      "url": "https://platform.finddatatech.cloud/inbox",
+      "path": "/inbox",
+      "status": 200,
+      "loadMs": 1028,
+      "screenshot": "prod-ff04373-04-inbox.png",
+      "title": "FD",
+      "h1": "登录",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 8,
+        "smallTargetCount": 0,
+        "lcpMs": 168,
+        "lcpSource": "p.max-w-md.text-sm",
+        "initialJsBytes": 1510049,
+        "scriptCount": 2,
+        "consoleErrors": 0,
+        "consoleExempted": 0,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "https://platform.finddatatech.cloud/assets/index-ixBSN1Hd.js",
+          "bytes": 1208056,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "https://platform.finddatatech.cloud/assets/common-DXw0sWig.js",
+          "bytes": 301993,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": []
+    },
+    {
+      "url": "https://platform.finddatatech.cloud/settings",
+      "path": "/settings",
+      "status": 200,
+      "loadMs": 1007,
+      "screenshot": "prod-ff04373-05-settings.png",
+      "title": "FD",
+      "h1": "登录",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 8,
+        "smallTargetCount": 0,
+        "lcpMs": 168,
+        "lcpSource": "p.max-w-md.text-sm",
+        "initialJsBytes": 1510049,
+        "scriptCount": 2,
+        "consoleErrors": 0,
+        "consoleExempted": 0,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 0
+      },
+      "scripts": [
+        {
+          "url": "https://platform.finddatatech.cloud/assets/index-ixBSN1Hd.js",
+          "bytes": 1208056,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "https://platform.finddatatech.cloud/assets/common-DXw0sWig.js",
+          "bytes": 301993,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": []
+    },
+    {
+      "url": "https://platform.finddatatech.cloud/fleet",
+      "path": "/fleet",
+      "status": 200,
+      "loadMs": 1018,
+      "screenshot": "prod-ff04373-06-fleet.png",
+      "title": "FD",
+      "h1": "登录",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 8,
+        "smallTargetCount": 0,
+        "lcpMs": 164,
+        "lcpSource": "p.max-w-md.text-sm",
+        "initialJsBytes": 1510049,
+        "scriptCount": 2,
+        "consoleErrors": 0,
+        "consoleExempted": 0,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "https://platform.finddatatech.cloud/assets/index-ixBSN1Hd.js",
+          "bytes": 1208056,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "https://platform.finddatatech.cloud/assets/common-DXw0sWig.js",
+          "bytes": 301993,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": []
+    },
+    {
+      "url": "https://platform.finddatatech.cloud/projects",
+      "path": "/projects",
+      "status": 200,
+      "loadMs": 1018,
+      "screenshot": "prod-ff04373-07-projects.png",
+      "title": "FD",
+      "h1": "登录",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 8,
+        "smallTargetCount": 0,
+        "lcpMs": 176,
+        "lcpSource": "p.max-w-md.text-sm",
+        "initialJsBytes": 1510049,
+        "scriptCount": 2,
+        "consoleErrors": 0,
+        "consoleExempted": 0,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "https://platform.finddatatech.cloud/assets/index-ixBSN1Hd.js",
+          "bytes": 1208056,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "https://platform.finddatatech.cloud/assets/common-DXw0sWig.js",
+          "bytes": 301993,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": []
+    },
+    {
+      "url": "https://platform.finddatatech.cloud/machines",
+      "path": "/machines",
+      "status": 200,
+      "loadMs": 1231,
+      "screenshot": "prod-ff04373-08-machines.png",
+      "title": "FD",
+      "h1": "登录",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 8,
+        "smallTargetCount": 0,
+        "lcpMs": 204,
+        "lcpSource": "p.max-w-md.text-sm",
+        "initialJsBytes": 1510049,
+        "scriptCount": 2,
+        "consoleErrors": 0,
+        "consoleExempted": 0,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "https://platform.finddatatech.cloud/assets/index-ixBSN1Hd.js",
+          "bytes": 1208056,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "https://platform.finddatatech.cloud/assets/common-DXw0sWig.js",
+          "bytes": 301993,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": []
+    },
+    {
+      "url": "https://platform.finddatatech.cloud/abilities",
+      "path": "/abilities",
+      "status": 200,
+      "loadMs": 1658,
+      "screenshot": "prod-ff04373-09-abilities.png",
+      "title": "FD",
+      "h1": "登录",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 8,
+        "smallTargetCount": 0,
+        "lcpMs": 320,
+        "lcpSource": "p.max-w-md.text-sm",
+        "initialJsBytes": 1510049,
+        "scriptCount": 2,
+        "consoleErrors": 0,
+        "consoleExempted": 0,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 2
+      },
+      "scripts": [
+        {
+          "url": "https://platform.finddatatech.cloud/assets/index-ixBSN1Hd.js",
+          "bytes": 1208056,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "https://platform.finddatatech.cloud/assets/common-DXw0sWig.js",
+          "bytes": 301993,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": []
+    },
+    {
+      "url": "https://platform.finddatatech.cloud/domains",
+      "path": "/domains",
+      "status": 200,
+      "loadMs": 5224,
+      "screenshot": "prod-ff04373-10-domains.png",
+      "title": "FD",
+      "h1": "登录",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 8,
+        "smallTargetCount": 0,
+        "lcpMs": 400,
+        "lcpSource": "p.max-w-md.text-sm",
+        "initialJsBytes": 1510049,
+        "scriptCount": 2,
+        "consoleErrors": 0,
+        "consoleExempted": 0,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "https://platform.finddatatech.cloud/assets/index-ixBSN1Hd.js",
+          "bytes": 1208056,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "https://platform.finddatatech.cloud/assets/common-DXw0sWig.js",
+          "bytes": 301993,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "lcpRetry": {
+        "firstMs": 3100,
+        "secondMs": 400
+      },
+      "consoleErrorSamples": []
+    },
+    {
+      "url": "https://platform.finddatatech.cloud/tide",
+      "path": "/tide",
+      "status": 200,
+      "loadMs": 1047,
+      "screenshot": "prod-ff04373-11-tide.png",
+      "title": "FD",
+      "h1": "登录",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 8,
+        "smallTargetCount": 0,
+        "lcpMs": 220,
+        "lcpSource": "p.max-w-md.text-sm",
+        "initialJsBytes": 1510049,
+        "scriptCount": 2,
+        "consoleErrors": 0,
+        "consoleExempted": 0,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "https://platform.finddatatech.cloud/assets/index-ixBSN1Hd.js",
+          "bytes": 1208056,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "https://platform.finddatatech.cloud/assets/common-DXw0sWig.js",
+          "bytes": 301993,
+          "transferBytes": 0,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": []
+    }
+  ],
+  "verdict": "pass"
+}

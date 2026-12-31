@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 21
+version: 22
 updated: '2026-12-31'
 vision: 手机上打开壹座与千面，看到的就是当前版本：同一套能力、同一份数据、同一种权限， 按手机的注意力与拇指可达性重新编排 —— 一屏一件事、动作可点得到、弱网不白屏、 离线不撒谎；小程序能过审、原生双端能上架、浏览器访问不错位。
 problem: web 以桌面优先高速迭代（90 天 1133 次提交、42 个页面），而 miniapp 与原生端远远落后 （48 / 99 次提交，页面 59 / 6 个），且 miniapp 的能力集中在聊天与行业页集，平台控制面 （能力目录、产品蓝图、Tide
@@ -354,6 +354,10 @@ user_stories:
     given: 一份三端页面清单
     when: 生成版本对账报告
     then: 报告带生成时间、来源 commit 与逐项判定，可直接作为 Tide 候选来源
+  - id: A3
+    given: 分类表里一条「计划中」自 since 起已登记超过阈值（maxPlannedAgeDays 默认 14 天，MOBILE_PLANNED_MAX_AGE_DAYS 可覆盖），或缺 since / since 不是真实日历日期
+    when: 跑三端对账门
+    then: 超过阈值的条目产 kind=mobile-parity-aged-planned 的 Tide 候选（点名 web 路由与哪一端，带 since / ageDays / 阈值），md 报告列出「老化计划中」清单、json 报告带 agedPlanned，verdict 仍为 pass（合法分类不因老化判红，老化只作债务信号供 Tide 消费）；缺 since 或 since 非法的「计划中」条目判 problem 并让该条目 invalid（判红并出 drift 候选）
 - id: S-mobile-locale-and-type
   as_a: 手机重度使用者
   i_want: 我在手机上看到的语言、字号与深色模式跟我桌面一致
@@ -449,200 +453,206 @@ user_stories:
     changes:
     - domain-orchestration-mobile-clients
 history:
-- version: 21
-  date: '2026-12-31'
-  note: 按领域编排解决模式 0.4.0 补齐 mobile-clients 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
-- version: 20
-  date: '2026-12-31'
-  note: 按领域编排解决模式 0.4.0 补 mobile-clients 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/mobile-clients.yaml 配对）。
-- version: 19
-  date: 2026-12-31
-  note: 兑现（r24，Tide r12 收官轮，全部路由接页面态）：上一轮建立 mobile-page-state/1 后，11 条路径里只有 /tide 自报状态，其余 9 条是 unmarked（r23 汇总 unmarkedPageStatePages=9）——门对它们只能靠「main
-    或 h1 可见 + 控件 ≥5」，骨架屏与报错框照样过。本轮把它们全部接上契约。App.tsx 三处：鉴权等待态（!authReady）加 data-page-state="loading"，鉴权失败态（auth.mode === null，data-testid="auth-error"）加
-    data-page-state="error"，已挂载的主壳（flex h-dvh overflow-hidden）加 data-page-state="ready"，这四处路由（/、/login、/chat、/settings）因此各有状态，且壳上的
-    ready 不会盖住内部 RouteSkeleton 的 loading（解析优先级 error 高于 loading 高于 ready）。其余页面在根容器按真实数据三态自报——/inbox 有错即 error、首载未见 payload
-    为 loading、否则 ready；/projects 有 loadError 且无项目为 error、loading 且无项目为 loading；/machines 有 rosterCode 为 error、名册未到手为 loading；/domains
-    按 err、无 data、就绪依次；/abilities 有 err 或 registryError 为 error、主数据未到或注册表首载为 loading；/fleet 手机上不取数、桌面专属提示是终态所以只有 ready，桌面分支取数未落为
-    loading。顺手把两处自绘报错框换成标准 ErrorState（/projects 的 section[data-testid=projects-load-error] 与 /machines 的 div[data-testid=machines-error]，都保留原
-    data-testid 并接上 onRetry，报错时多了重试按钮；/domains 的一行灰字也换成 ErrorState，给它加 reloadKey 才能重试）。对账门第十三节从只看 /tide 扩到 8 组路由全覆盖，判红六类回归：某路由彻底不自报、自报缺分支、错误分支没放最前、App
-    壳三态缺任一个、/projects 或 /machines 退回自绘报错框、ErrorState 丢了 onRetry（单测 test/mobile-page-state.test.mjs 新增 8 条逐项打断验证）。实测（iPhone
-    13 视口，4180 静态代理 → 3155 旧 release）：全量 11 路径 11/11 PASS，unmarkedPageStatePages 从 9 降到 0，errorStateExemptedPages=3（/inbox、/projects、/machines
-    在旧 release 上 404，由已登记豁免解释），stillLoadingPages=0，consoleViolationPages=0，0 横向溢出、0 过小控件、319 个可点目标；/tide 等就绪 5.2–10.1 秒后 state=ready
-    才量（旧 release 没有分页参数，全量 build 一次 5–39 秒，默认 10 秒上限刚好卡在边缘，本轮用 --ready-timeout-ms 60000 跑到 ready）。反向证据（空豁免清单跑 /projects 与
-    /machines）：两条都判红 page-error-state 并点名页面容器与报错文案里的「重试」按钮，同时列出未豁免的 404 与 console-error——报错框不再被当成可验收的页面。首屏 JS 因本轮累积的页面态属性与
-    ErrorState 引用在 5 条路径上各涨 0.1–0.2KB、越过旧基线 4KB 容差，按策略说明原因后用 --update-baseline 重新登记（全是每轮累计的小漂移，不是本轮引入的新库）。验证：test/mobile-page-state.test.mjs
-    11/11、test/mobile-*.test.mjs 207/207、对账门 verdict=pass（十三节全 PASS）、web tsc 0 错。**仍欠（如实）**：真机截图、iOS/Android 安装包与商店截图、小程序审核截图本机不可得；统一上线尚未执行（r1–r24
-    都在本地分支 mobile/r4-line）
-- version: 18
-  date: 2026-12-31
-  note: 兑现（r23，视口门等到真数据再量，骨架屏与报错框不算通过）：修的是前几轮一直存在的假绿——视口门只等「main 或 h1 可见 + 控件 ≥5」就测，而 /tide 的壳（五格底栏 + h1）约 200ms 就齐了，看板本身还写着「正在读取潮汐台账…」+
-    骨架卡；于是 r21 的 /tide 在 949ms 被判 pass（interactiveCount=6，正好只有底栏），r22 的 /tide 在 1819ms 被判 pass（interactiveCount=6），门连着两轮量的是骨架屏。做法：定义契约
-    mobile-page-state/1，页面用 data-page-state 自报 loading / ready / error；库层状态自带——RouteSkeleton 补 data-page-state="loading"（原有
-    aria-busy="true"），ErrorState 与 UnavailableState 根元素补 data-page-state="error"，/tide 看板容器按 boardBase / error / rows 三态自报。视口门在内容等待之后新增一段有上限的等就绪（waitForFunction
-    等 loading 标记消失，readyTimeoutMs 默认 10000，CLI --ready-timeout-ms 可覆盖，LCP 重试走同一段 settlePage），measureInPage 收集标记计数与点名串，Node
-    侧用纯函数 resolvePageState 定态（error 优先于 loading 优先于 ready，没声明记 unmarked）；evaluatePage 新增 evaluatePageState——加载态等到上限仍成立判 still-loading（点名标记与已等毫秒），错误态判
-    page-error-state，但若导致它的 HTTP 错已由豁免清单登记（countExemptedHttpErrors 只数形如 404 GET /api/x 的真 http 行，不数回声与控制台行）则记为 pageStateExempted
-    不判红，ready 与 unmarked 不判；汇总与报告表加「页面态（等就绪 ms）」，CLI 逐页行也打 state。对账门新增第十三节 mobile-page-state/1（判红——门没声明契约 / 没在测量前等 loading
-    消失 / 缺 evaluatePageState / 缺 kind 为 still-loading 或 page-error-state 的判红 / 没设 readyTimeoutMs 有限上限 / 缺 --ready-timeout-ms
-    / evaluatePage 没把页面态并进 violations；RouteSkeleton 丢 loading 或 aria-busy；错误态组件不足 2 处 error 标记；/tide 缺三态之一或 loading 不在 rows
-    === null 上），并计入 verdict。实测（4180 静态代理 → 3155 旧 release，iPhone 13 视口）：旧门同屏（r22 证据 interactiveCount=6、949–1819ms pass）对比如今——--ready-timeout-ms
-    300 跑 /tide 判红 still-loading「等到 311ms 页面仍是加载态/骨架屏（state=loading [data-testid="tide-board-page"] 正在读取潮汐台账…）」，截图正是那屏 4 张骨架卡；默认
-    10s 跑 /tide 等到 5880ms 数据到达后 state=ready、18 个控件、pass（截图是真卡片：阻塞 / 排队 / 就绪 / 待领）；全量 11 路径 pass（/tide 等 5518ms 到 ready，/inbox
-    是 error(exempt)——旧 release 404 被清单解释，其余 9 页 unmarked）；空豁免清单跑 /inbox 同时给出 page-error-state 与 http-4xx；另一次全量首跑 10/11，唯一红是
-    /tide 期间并发请求 /api/preferences 拿到 502（旧 release 为 2330 条做全量 build 时堵住事件循环的旁证，与页面态无关，重跑 11/11）。test/mobile-page-state.test.mjs
-    11/11（含六类回归各判红、错误态豁免只在回环且命中生效、unmarked 只记录不判）；test/mobile-*.test.mjs 207/207；三端对账门 verdict=pass、页面态 PASS；web tsc 0 错；蓝图
-    strict 通过。**仍欠**：/index /login /chat /settings /fleet /projects /machines /abilities /domains 这 9 页还没接 data-page-state（记为
-    unmarked，门对它们仍只靠内容等待+控件数）；projects 与 machines 的报错框是页面自绘不是标准 ErrorState，接契约时要一并改；旧 3155 实例上 /tide 仍要等 5.5–7.4 秒才就绪（新 release
-    一页 4.7KB 只要百毫秒级），统一上线后这段等待应降到 1 秒内；真机证据仍无。
-- version: 17
-  date: 2026-12-31
-  note: 兑现（r22，手机 /tide 看板按页取数，服务端不再为 2330 条任务逐个查证据）：实测真实台账（2330 条）上 /api/tide/tasks 的响应是 516KB、服务端 buildTideTasks 要 12–44
-    秒，因为它对每条任务单独查一次 task_events（N+1，走同步 PG 桥）；而手机一屏只显示 20 条，其余全白背。做法：服务端 buildTideTasks 把证据查询改成按 400 个 task_id 分块的一条 IN 查询（ORDER
-    BY id DESC 取每个任务首行=最新一次闸门，语义与逐条 LIMIT 1 相同），实测全量 build 从 12–44s 降到 3.8–14.3s（机器 load 约 20，波动大）；路由新增 parseTideTasksQuery
-    / tideTasksOrderBy，支持 limit（1..200）、offset（须与 limit 同用）、sort=updatedAt|taskId、dir=asc|desc，坏参数显式 400（invalid_limit / invalid_offset
-    / invalid_sort / invalid_dir），ORDER BY 用 NULLS LAST 保证无时间戳的行永远垫底；响应加 total / limit / offset / hasMore。页面改用内核 normalizeTideBoardPage
-    + appendTideBoardRows（按 taskId 去重），每页 20 条，首次请求 limit=20&offset=0（实测 4.7KB、25–405ms），底部给「已显示 x / 共 y 条」与 44pt「加载更多」按钮（第二页
-    5.2KB），去掉客户端排序与 ← → 翻页，排序交给服务端 sort/dir；五个语言包补 tideBoard.paging.{loaded,more,loadingMore,failed}。对账门新增第十二节「看板分页」（mobile-tide-board-paging/1，判红：缺内核导出
-    / 每页条数不在 10..200 / 未用 parseTideTasksQuery / 无显式 400 / 无 LIMIT OFFSET / 无 NULLS LAST / 任务循环里 prepare 的 N+1 / 缺 hasMore
-    或 total / 页面未走分页内核或又回客户端排序 / 无加载更多或分页状态 / 5 语缺词条），并顺手补上一个真漏洞：上一轮的「看板可读」章节只打印 PASS/FAIL，从不翻 verdict、问题也不进 report.problems——本轮起两节都判红并计入
-    verdict。验证：新探针 scripts/mobile-tide-board-paging-probe.mjs 用本仓路由挂 in-process express（真实 PG 台账）经静态代理在 iPhone 13 视口实测——首屏
-    20 张卡（唯一 20）、状态「已显示 20 / 共 2330 条」、「加载更多」44px 高，点一次变 40 张（唯一 40，状态「已显示 40 / 共 2330 条」），发出的请求是 limit=20&offset=20（200 /
-    5188B）；接口层 limit=20&offset=0 为 4702B / 58–405ms、两页 taskId 无重叠、sort=taskId&dir=asc 首行 acp-0 且字典序正确、limit=500 / limit=0
-    / offset 无 limit / sort=nope / offset=abc 全部 400。test/mobile-tide-board-paging.test.mjs 13/13（含「25 个任务只 prepare ≤2 条 SQL」「零行页不可能
-    hasMore」「旧服务端无 total 当一整页」「七类回归各判红一次」）；test/mobile-*.test.mjs 196/196；三端对账门 verdict=pass、看板分页 PASS；视口门 /tide pass（overflow
-    0、small 0/6、JS 1438.5KB，较基线 +1.4KB 在棘轮容差内，未改基线）；web tsc 0 错；蓝图 strict 通过。**仍欠**：旧 3155 实例是上一版 release，不认 limit/offset（返回全量
-    2330 条，页面如实显示「已显示 2330 / 共 2330 条」且无加载更多），要等统一上线新 release 后才是真实的分页体验；全量请求本身仍要 3.8–14.3s（只是手机不再发它）——真正消除要看台账侧能否给 task_events
-    加 (task_id, kind, id) 索引或改成预聚合。
-- version: 16
-  date: 2026-12-31
-  note: 兑现（r21，视口门不再把控制台报错当空气）：旧门跑 11 条路径时 11/11 页控制台有报错（每页 6–14 条），门仍判 10 页 pass（唯一违规是 LCP 抖动）；「consoleErrorPages 11」只是个数字，不进判定。更糟的是空清单那次异常跑：/inbox
-    整页没渲染（interactiveCount=0、h1 空），门照样 pass——「没东西可测」被当成了「测了没问题」。做法：evaluatePage 接入 classifyConsole，把未捕获异常（page-error）、5xx（http-5xx）、未登记
-    4xx（http-4xx）、文字控制台报错（console-error）与「零可交互控件」（no-interactive）都变成违规；环境性报错只能逐条登记在 scripts/mobile-console-allowlist.json（每条要
-    id / kind / 精确 pattern / 原因 ≥8 字 / 条件 loopback 或 blockExternal / 复查条件，validateConsoleAllowlist 拒通配正则、拒无范围地豁免 Failed to
-    load resource 整类、拒重复 id 与非法条件）；门自己拦外链和已豁免 4xx 造成的浏览器回声单独计成 echo-of-exempt-http 与 echo-of-blocked-external，不混进「豁免命中」。本仓清单只有
-    3 条、全部限定 loopback（本地 3155 旧 release 缺 7 条路由的 4xx、POST /api/warm 的 4xx、ws 根路径握手回 200），换新实例后应删。验证：新门单测 test/mobile-console-verdict.test.mjs
-    10/10（含「同一页去掉清单就判红」「非回环跑法豁免不生效」「空白页判红」「笼统豁免被拒」）；test/mobile-*.test.mjs 183/183；11 路径浅色复跑 11/11 pass、控制台原始报错页 11 / 违规 0
-    / 豁免命中 3 条无未命中、回声（被拦外链 11 / 已豁免 4xx 9）；旧门对照 r21-before-oldgate（11 页全有控制台报错仍 10 pass）。**仍欠**：清单里三条 404 豁免是本地 3155 旧 release
-    导致，换新实例后必须删掉重跑；万星跨线副驾 loader（web/index.html 第 43 行）在 --allow-external 跑法下会被万星 CORS 拦，故意未豁免，待在生产域名上验证是否真缺陷。
-- version: 15
-  date: 2026-12-31
-  note: 兑现（r20，手机 /tide 看板真数据可读）：先抓到视口门的一个盲点——门默认拦掉非本站源的请求，而 /api/config 里的 tideBoardUrl 是 http://127.0.0.1:3155、页面在 4180，跨端口
-    fetch 被 abort，页面明明写着「读取 tide 台账失败」门仍判 pass；而且门按固定时机截图，真实台账要 0.9–26s 才回，截图常停在骨架屏。两边都修：静态代理 scripts/serve-spa-static.mjs
-    把 /api/config 里回环地址的 tideBoardUrl 改写成代理自身源（同源，等同线上部署），并把「等真有数据」写成 scripts/mobile-tide-board-probe.mjs。拿真实 /api/tide/tasks（2330
-    条 516KB）实测修复前手机首屏：第一行是「bl-tide-offer-claim-window--merge | tide-offer-claim-window | blocked | block | — | 1798399402371」——表头写死英文，状态与判定是台账英文原词，时间是
-    13 位数字，状态筛选 8 项里没有 cancelled（真实有 735 条选不到）。做法：新增内核 packages/core/src/tide-board.ts（schema tide-board-view/1）：TIDE_BOARD_STATUSES
-    含 cancelled 且 all 居首、TIDE_BOARD_VERDICTS 五词、statusKey/verdictKey 出词条键（未知词返回 null 由页面原样兜底）、updatedLabel 三档可读时间（2000 年前与坏值给「—」不编
-    1970）、normalizeTideBoard 行视图（没 taskId 的行丢掉，裸数组与 {tasks} 都接）、sortTideBoardRows 无时间戳的永远垫底不随方向翻转。看板页重写：表头/状态/判定/排序全走词条（5
-    个语言包各补 columns.evidence、statuses.cancelled、verdicts 五词、sort 两词）；手机（<md）改为卡片列表——6 列表格 560px 宽，390px 屏上状态与更新时间要横滑才看得到，等于刚修好的列在首屏外——卡片把状态+时间放第一行、taskId/Change/Gate
-    判定+证据放下面，并在手机上补两个排序按钮（44pt）；桌面仍显示表格。对账门新增第十一节 mobile-tide-board-parity/1（十一节全 PASS，结论串加「看板可读」）：判红内核缺导出、状态清单漏 cancelled、判定词缺词、页面绕过
-    normalizeTideBoard、直接上屏 row.updatedAt/status/gateVerdict、自写 STATUS_OPTIONS、表头不走词条、缺 row.updatedLabel/statusKey/gateKey、缺手机卡片列表或排序入口、排序不走词条、5
-    语缺词条。真响应样本 test/fixtures/tide-tasks-live-sample.json 从实例原样裁下 10 行（blocked/queued/ready/offered/done/cancelled×2/failed/带截图证据/env_gated_pending，含
-    200ms 的 1970 级坏时间戳）。实测修复后手机 390×844：表头「任务 | Change | 状态 | Gate 判定 | 证据 | 更新时间」，卡片「阻塞 | 12-28 03:23 | … | Change：… | Gate
-    判定：阻塞」，0 横向溢出、0 过小控件、卡片完整落在视口内（cardsFit=true，560px 表格在手机上隐藏）。验证：test/mobile-tide-board.test.mjs 17/17（新增 3 条门判红）、test/mobile-*.test.mjs
-    173/173、对账门 verdict=pass、视口门 /tide pass（1437.1KB，位于 control-plane 1664KB 天花板下约 227KB）；首屏 JS 因内核进共享 chunk 增长约 4.2KB，按门自身说明用
-    --update-baseline 重登 /tide 基线（1467283→1471625B，绝对上限未放宽，其余路径基线未动）。**仍欠（如实）**：/api/tide/tasks 服务端 0.8–35s 抖动（2330 条全量返回、无分页参数）属服务端/台账侧，未在手机端修，首屏等待时间因此不可控；视口门自身仍不验「是否真的读到数据」（探针是独立脚本），下一次可把「等数据再判定」并入门里；真机像素证据仍无。
-- version: 14
-  date: 2026-12-31
-  note: 兑现（r19，手机控制面直连真实实例）：把内核函数接到 127.0.0.1:3155 上跑（scripts/mobile-live-probe.mjs，真实 HTTP，不是夹具），抓到一个夹具永远看不见的缺陷——实例的 /api/goal/loops
-    把 updatedAt 发成 epoch 毫秒数（number，如 1798652249257），而内核用只认字符串的 readString 读它，9 个目标全部 updatedAt=null：手机上不显示任何时间，「最近更新排前面」也静默退化成服务器给什么顺序就是什么顺序，不抛错、不判红，连旧夹具也照样通过（因为夹具当初也是用
-    ISO 字符串写的）。做法：新增 packages/core/src/mobile-time.ts，readTimestamp 认 ISO 字符串（原样保留）、epoch 毫秒数（转 ISO）、Date 实例，坏值/0/负数/NaN 给
-    null 而不是编一个 1970；mobile-control-plane 的 goal 与 ability 两条 updatedAt、mobile-projects 的 updatedAt/createdAt 全部改走它。对账门把控制面段
-    schema 升到 mobile-control-plane-parity/2 并加四类判红：内核又用 readString 读 updatedAt/createdAt、内核没走 readTimestamp、时间戳助手不认数字或没校验字符串可解析、真响应样本被改成
-    ISO 或缺席。真响应样本 test/fixtures/goal-loops-live-sample.json 从实例原样裁下 3 个目标（paused/active/completed 各一，updatedAt 保持 number），test/mobile-control-plane.test.mjs
-    用它跑归一化：修复前 updatedAt 全 null、修复后 3/3 有值且排序生效。探针加了 --rev 选项（git archive 取历史版本的内核源码，不动工作树）做前后对照：同一实例同一份 payload，HEAD 版 verdict=fail（goals
-    字段被丢 updatedAt(number)），本轮 verdict=pass。验证：test/mobile-*.test.mjs 156/156（新增 9 条）、对账门 verdict=pass 十节全 PASS 未分类 0、探针修复后
-    recencyRespected=true。**仍欠（如实）**：真机上控制面页显示时间的像素证据没有；/api/product-blueprints 与 /api/machines 在这台 3155 实例上是 404（该 release
-    早于这两条路由，手机端按设计显示「没有这个面」，接上后需重跑探针再看一面）；时间只做了「最近更新排前面」的读侧，不做写侧
-- version: 13
-  date: 2026-12-31
-  note: S-mobile-locale-and-type 的 A5 兑现（原生 App 深色），三端深色至此都跟系统走。难点不在「多一套颜色」，在 React Native 的机制：StyleSheet.create() 在模块求值时就把颜色烤进对象，所以导出一份
-    darkPalette 不等于切系统会变——486 处 palette.xxx 全部落在模块级 StyleSheet.create 里，17 个页面 + 7 个组件（TurnView/Markdown/ChartView/FileChip/QuestionCard/SelectionPanel/HistoryDrawer）都这样。做法：调色板仍是同一个文件（v1
-    注释承诺的 additive），lightPalette 逐字保留，新增 darkPalette（25 个 token，含 dangerSoft/primarySoft/warnSoft/goodSoft/bubbleSoft 这类软底与
-    onPrimary），usePalette() 读 useColorScheme()，useThemedStyles(makeStyles) 按配色缓存现算；为了让 486 处引用一行都不用改，工厂形参就叫 palette（遮蔽式传参）。转换方式是可复核的：const
-    styles = StyleSheet.create({ 变成 const makeStyles = (palette（Palette 类型）) => StyleSheet.create({，组件首行加 const palette =
-    usePalette() / const styles = useThemedStyles(makeStyles)，两个纯渲染 helper（Markdown 的 renderInline/renderLine）不能放 hook，改为把
-    styles 当参数传。另修三处只有真按机制想才会发现的坑：①app.json 的 userInterfaceStyle 原本是 light，不改成 automatic 时 iOS/Android 会把系统深色锁成浅色，useColorScheme()
-    永远返回 light——代码全对也整屏白；②页面里残留 8 个文件 20 处写死 hex（#FFF6F5/#EEF1FE/#FDECEC/#FFFFFF 等），深色下是亮斑或看不见的字，全部换成语义 token，一律深色的面（toast、崩溃屏）走
-    schemeConstant 而不是塞进哪一半；③图表是 WebView，RN 不会重着色，chartShellHtml 现在接收主题并在 init 前 registerTheme（echarts 默认深色字深色格线，压在深色卡上是「渲染成功但看不见」），配色一变
-    shell 重建成新文档。对账门第十节把原生从「缺口」改成真判定：两半键一致、深色不许等于浅色、6 位 hex 只许出现在调色板（vendor 第三方源豁免）、页面不许静态 import palette、有 StyleSheet.create
-    的文件必须 useThemedStyles(makeStyles)（崩溃屏豁免：整屏黑底白字自带对比）、app.json 必须 automatic、对比度按 21 对 × 深浅两套实算。实测：42 对 0 失败（深色正文 13.4–14.9:1、次要
-    6.2–8.9:1、onPrimary 在深色 primary 上 7.6:1）；扫描 app/src 62 个文件，静态 import palette 0、写死 hex 0、现算样式 22 个文件。验证：test/mobile-dark.test.mjs
-    33/33（新增 8 条原生判红/通过）、test/mobile-*.test.mjs 147/147、app unit 171/171（含 no-cjk）、app tsc 全过、biome 0 错、对账门 verdict=pass 十节全
-    PASS 未分类 0。**仍欠（如实）**：没有 iOS/Android 模拟器或真机，深色截图本机拍不出，这一轮的判据是配置 + 逐文件静态核对 + 对比度实算，不是像素证据；系统切换瞬间的过渡未测
-- version: 12
-  date: 2026-12-31
-  note: S-mobile-locale-and-type 的 A2（深色模式）在 web 与小程序两端兑现，原生 App 如实记为缺口（新增 A5 钉住它）。问题本身很好藏：全部证据截图都是在系统浅色下拍的，「永远白」的客户端在审计里看着完美、在夜里刺眼。做法分三层——①小程序：458
-    个写死 hex 收进一张表（scripts/miniapp-theme-tokens.mjs，62 个 token，每个声明 light/dark/档位/压在谁身上），app.css 由 scripts/gen-miniapp-theme.mjs
-    生成变量块（幂等，正文剩余写死 hex 0、var() 引用 445 处），app.config.ts 开 darkmode + themeLocation，tabBar 四色改 @… 引用由 theme.json 两半各给一套（浅色值逐字等于原写死值，观感不变），theme.json
-    必须 copy 到产物根否则 dist 的 app.json 指向不存在的文件；②内联 style 与 canvas 这两处 WXSS 变量到不了——Taro style 里的 var() 真机不可靠、canvas 的 setFillStyle()
-    只吃字面 hex——所以补 miniapp/src/lib/theme.ts 的 MP_RUNTIME_PALETTE（25 个 token 两半值，逐字来自同一张表）+ color()/usePalette()/watchScheme()，把
-    CaptureEntry 13 处、智语房间 12 处、图表 7 处、房间列表 1 处全部改成取色；canvas 是位图不会自己变色，系统配色一变由 watchScheme 把图表标回 pending 重画；③web 本来就跟系统（color-scheme：light
-    dark + 43 对 light-dark()），这一轮补的是"能证明它真的暗"：视口门加 --scheme 与底色断言（从左上角往上找第一个不透明背景，算 rgb/oklch/#hex 三种写法的亮度，深色要求 ≤0.30、浅色要求
-    ≥0.55，认不出的写法判 backdrop-unparsed 而不是通过）。实测 390×844：深色 11 条路径 11/11 通过，底色 oklch(0.16–0.19) luma 0.16–0.19；浅色 11/11，luma
-    0.98–1.00；两跑均 0 横向溢出、0 过小控件，首屏 JS 与 r15 一致。期间真抓到测量缺陷：/settings 左上角是抽屉遮罩，半透明黑被当成页面底色导致浅色跑误判 0.44，修法是只取 alpha ≥0.95 的不透明层。对比度不是靠眼睛：按档位算
-    WCAG，深色 60 对 0 失败、浅色 60 对 0 失败（浅色 5 对属本轮之前就存在的欠账，冻结在基线里，改主题不顺手改观感）。对账门新增第十节 mobile-dark-parity/1，判红 10 类（darkmode 关掉 /
-    tabBar 写回 hex / theme.json 只有一半 / 深色值只在 CSS 改 / 样式里又写
-- version: 11
-  date: 2026-12-31
-  note: S-mobile-locale-and-type 补 A3/A4 并部分兑现：查三端词表时抓到一处真实漂移——原生 zh 包第一个 tab 写「聊天」，桌面五个语言包与小程序 tabBar 都写「对话」，各自单独看都正常，合起来像两个产品。做法：内核新增
-    mobile-terms/1（MOBILE_CHROME_KEYS 限定手机壳层用哪几个 key、MOBILE_SHIPPED_LOCALES 说明手机真正上了几种语言、MOBILE_MISSING_TERM_MARK=「待补」、missingTermLabel/termFallbackLng/unshippedLocaleNote），词本身仍留在各语言包（桌面
-    5 语是词源，不在内核复制一份）。原生 i18n 接上 parseMissingKeyHandler：已上线语言（zh-CN/en）不再跨语回退——回退正是「中文页里缺的键被英文悄悄顶替」的来源——缺键显示「待补 · key」/「TODO
-    · key」；未上线的语言（es/fr/ja）仍回退英文，并由 unshippedLocaleNote 明写「该语言尚未上线」。修掉漂移：app/src/i18n/zh-CN.json tabs.chat 聊天→对话。对账门新增第九节「手机术语与缺键诚实」（mobile-terms-parity/1）：校验
-    ①桌面每个注册语言都有五个 nav 键且非空 ②原生每个已上线语言的 tabs.* 与桌面同 key 同词 ③小程序 tabBar 四格文字与桌面中文逐字一致 ④原生必须走 missingTermLabel + termFallbackLng，写死
-    fallbackLng:"en" 判红 ⑤内核缺「待补」标记或混进 i18next/@tarojs 判红；判红用例 6 条（改原生词/改小程序词/删某个语言的 nav.more/写死 fallbackLng/去掉待补标记/内核缺失）。i18next
-    实测（同一库同一配置）：zh 缺键→「待补 · tabs.notWrittenYet」、en→「TODO · …」、ja→英文回退且 note 明说不算翻译；期间发现 i18next 传给缺键处理器的第三个参数并不总是语言字符串，内核函数改为不信任该参数（这是接真库才暴露的集成缺陷）。验证：test/mobile-terms.test.mjs
-    10/10、test/mobile-*.test.mjs 114/114、app unit 171/171、app/miniapp/web tsc 全过、design-lint 无新增、biome 0 错、对账门 verdict=pass
-    未分类 0。**仍欠（如实）**：原生只上 zh-CN/en，es/fr/ja 在手机上仍是英文（笔记里写的是「未上线」不是「已翻译」）；A2 深色模式未做，web 侧尚无深色主题
-- version: 10
-  date: 2026-12-31
-  note: S-mobile-touch-and-perf-gate 补 A3 并兑现：/abilities 首屏预算余量曾只剩约 1KB（1662.9/1664KB）、/machines 只剩约 26KB，任何共享组件进场都会判红。定位到
-    entry chunk 里常驻着 markdown 解析栈（react-markdown + remark-gfm + micromark/mdast/unified，源约 280KB、产物一个 153.6KB chunk），它只在有消息要渲染时才需要，却让每条路由都付这份钱。做法：Markdown.tsx
-    保留同名导出，把渲染体移到 markdown-engine.tsx 并改成 `lazy(() => import("./markdown-engine"))`，未就绪时以同样排版的纯文本兜底（不空白、不跳版式），四个调用方（PreviewDrawer/TeamCallDialog/RoomComposer/SharePage）零改动。实测（390×844，同一台机、同一静态服务）：entry
-    chunk 1288.7KB→1152.3KB（-136.4KB）；/abilities 1662.9→1499.5KB、/machines 1638.4→1475.0KB、/settings 1628.4→1427.7KB、/tide
-    1596.3→1432.9KB、/ 与 /chat 1424.3KB；最小余量从约 1KB 抬到约 164KB。渲染能力未退化：用 esbuild + react-dom/server 对 markdown-engine 做静态渲染，GFM
-    表格、代码块、标题、列表四项均产出对应元素；/chat 无会话时该 chunk 不加载（引擎按需），有消息时才拉。棘轮基线用 --update-baseline 全量下调（基线只许降）。**仍欠**：真机与商店证据本机不可得
-- version: 9
-  date: 2026-12-31
-  note: 补上 r12/r13 挂账的对话半边：内核 mobile-chat/1 新增 linesFromTurns（把 runtime 流式 turn 松形状转成 ChatLine，只留有文本的行、state 恒 sent，缓存不冒充未发出的
-    prompt）；小程序对话页接上同步 storage 的读写缓存，断网显示「离线 · N 分钟前的对话」+ 最后 6 行「我：/回复：」+「缓存 · N 分钟前」，runtime turns 变更即落盘（A4 在小程序侧兑现）；原生对话页加同款离线横幅（chat-offline），与已有「对话已恢复
-    / 未发出 · 点这里重试」并置。对账门第八节由「只有原生」扩成两端对账（每端各自钉住曲线：retry/restored 仅原生、banner 两端各一），判红用例扩到 6 类（丢 failed / 丢重试 / 任一端丢横幅 / 内核混进
-    navigator.onLine / 对话页缺失 / linesFromTurns 把空白 turn 或非文本块算成消息），并在报告里按端写明覆盖差异，不再用一句话概括两端。验证：test/mobile-chat.test.mjs 19/19、test/mobile-*.test.mjs
-    104/104、小程序 unit 128 + pagesets 10、原生 unit 171、web tsc 0 错、design-lint 无新增、小程序主包 0.56MB/2MB、视口门 11/11（web 零改动）。**仍欠**：小程序
-    A1 的跨进程续跑（流式会话在进程内，本轮只做只读派生缓存），以及真机/商店证据（本机无微信开发者工具与模拟器）
-- version: 8
-  date: 2026-12-31
-  note: S-mobile-chat-parity 在 r13 兑现了「不丢话」这半边：内核 mobile-chat/1（beginSend 先置 pending、resolveSend 成功才追加回复、失败把气泡留成 failed 可重试且重试复用同一行
-    id 不重复、parseTranscript 坏缓存一律 null 不渲染成空对话、mergeTranscript 现场状态优先且不翻倍、转写带上限 40 行），原生对话页接上转写缓存（AsyncStorage、scope=chat）与「对话已恢复
-    · N 分钟前」提示、失败气泡就地给出「未发出 · 点这里重试」，并对账门新增第八节「手机对话不丢话」（mobile-chat-parity/1，含 4 种判红：丢 failed 态 / 丢重试入口 / 内核混进 navigator.onLine
-    / 对话页缺失）。**如实记缺口**：小程序对话是 runtime 流式会话，turn 由 chat store 持有，跨进程恢复本轮未做（A1 在小程序侧仍欠）；对话页的离线横幅也未加，S-mobile-offline-honest
-    的对话半边继续挂账
-- version: 7
-  date: 2026-12-31
-  note: S-mobile-offline-honest 在 r12 落到待办（小程序 + 原生）：内核 mobile-offline/1 统一「带时间戳的缓存 + 注入式存储 + 连接探测 + FIFO 待发队列」，缺缓存是 null
-    而不是 []、只有传输层真抛错才说离线（超时 unknown、5xx 仍 online）、重放 409/412 记 duplicate；两端待办页断网显示「离线 · N 分钟前的数据」+ 待发条数 + 重试，离线点裁决进待发队列并明说，恢复后按序重放并逐条报「已生效/已被先裁定/失败/仍待发」；对账门新增「手机离线诚实」章节（mobile-offline-parity/1），并给该故事补
-    A3 钉住缺席语义。**未兑现的一半如实记在这里：对话页的离线横幅与消息缓存本轮未做**（A1 里「打开对话」那半边仍欠），留到下一轮与 S-mobile-chat-parity 一起补
-- version: 6
-  date: 2026-12-30
-  note: S-mobile-inbox-decide（待办拍板内核 resolveInboxChoice/inboxActionBody/classifyInboxFailure，三端共用）、S-mobile-fleet-status（机群格：在线/离线/从未上报
-    + 心跳与告警，阈值与 gateway DEFAULT_SILENCE_MS 同值 30 分钟）、S-mobile-control-plane-read（第四格蓝图故事：新增只读面 GET /api/product-blueprints，故事
-    status/verdict/验收条数；没写 status 显示「未声明」而不是 ready，没有该目录显示「这个实例没有产品蓝图」而不是 0 条）三个故事在 r9–r11 实质兑现；对账门新增「手机待办拍板」「手机机群状态」「手机蓝图故事」三章节，并修掉一类让门失明的写法：JSX
-    文本里出现 `/*` 会开启幽灵块注释、把其后所有标记吃掉，现在报「幽灵块注释」而不是「页面没写」
-- version: 5
-  date: 2026-12-30
-  note: S-mobile-tide-debt A3 兑现（/tide 拆包归位）：TideBoardPage 改用壳内已有的 @ds 原语重写表格/筛选/状态，不再依赖 facet-components 的 DataTable/FilterBar/states（连带两片
-    @base-ui/react 共享 chunk，原先 /tide 额外 273KB）；实测 /tide 首屏 JS 1898.3KB→1595.9KB，回落 control-plane 上限（1664KB=1703936B）内且留约 68KB
-    余量；tide-board 债务类与路由特例已从 scripts/mobile-budget-policy.json 删除，基线锁低到 1634209B；对账门补「债务类不得回潮」的检查口径不变，新债务类仍需先有蓝图故事
-- version: 4
-  date: 2026-12-30
-  note: S-mobile-shell-one-nav 补 A4/A5：底栏必须由内核主入口渲染（原生工作模式固定四格+更多五格、装智语包不多一格，小程序 tabBar.list 与内核对账），栈空返回按内核父级表落点、tab 根不画返回，直接调
-    .back() 或无 fail 的 navigateBack 判红
-- version: 1
-  date: 2026-12-30
-  note: 首版：以 parity.md 基线把「移动端整体优化」拆成 11 条可判故事，覆盖架构/闭环/控制面/触控性能/离线/小程序/原生/一致性/多语言
-- version: 3
-  date: 2026-12-30
-  note: 新增 S-mobile-control-plane：手机控制面只读（Tide 轮次 / 能力目录），验收钉住三件事——两端页面经内核取数且页面不得自持端点字面量或写方法、503/404 必须显示「读不到/没有这个面」而不是空列表、缺
-    stats 必须显示「轮次未知」而不是 0/N
-- version: 2
-  date: 2026-12-30
-  note: 新增 S-mobile-tide-debt：/tide 实测 1853.8KB 超出 control-plane 1664KB 上限，不放宽通用天花板，改为路由级债务类（上限 1920KB、余量 66KB），并把「拆包完成后删类归位」写成验收条件
+  - version: 22
+    date: 2026-12-31
+    note: 兑现（mobile-parity-aging-and-ledger）：计划中条目补 since、三端对账门老化 14 天自动产候选（与 21 版 A3 一致）、r25/r27 生产证据随仓落到 docs/verification/mobile-r27-rollout/。
+
+
+
+  - version: 21
+    date: '2026-12-31'
+    note: 按领域编排解决模式 0.4.0 补齐 mobile-clients 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+  - version: 20
+    date: '2026-12-31'
+    note: 按领域编排解决模式 0.4.0 补 mobile-clients 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/mobile-clients.yaml 配对）。
+  - version: 19
+    date: 2026-12-31
+    note: 兑现（r24，Tide r12 收官轮，全部路由接页面态）：上一轮建立 mobile-page-state/1 后，11 条路径里只有 /tide 自报状态，其余 9 条是 unmarked（r23 汇总 unmarkedPageStatePages=9）——门对它们只能靠「main
+      或 h1 可见 + 控件 ≥5」，骨架屏与报错框照样过。本轮把它们全部接上契约。App.tsx 三处：鉴权等待态（!authReady）加 data-page-state="loading"，鉴权失败态（auth.mode === null，data-testid="auth-error"）加
+      data-page-state="error"，已挂载的主壳（flex h-dvh overflow-hidden）加 data-page-state="ready"，这四处路由（/、/login、/chat、/settings）因此各有状态，且壳上的
+      ready 不会盖住内部 RouteSkeleton 的 loading（解析优先级 error 高于 loading 高于 ready）。其余页面在根容器按真实数据三态自报——/inbox 有错即 error、首载未见 payload
+      为 loading、否则 ready；/projects 有 loadError 且无项目为 error、loading 且无项目为 loading；/machines 有 rosterCode 为 error、名册未到手为 loading；/domains
+      按 err、无 data、就绪依次；/abilities 有 err 或 registryError 为 error、主数据未到或注册表首载为 loading；/fleet 手机上不取数、桌面专属提示是终态所以只有 ready，桌面分支取数未落为
+      loading。顺手把两处自绘报错框换成标准 ErrorState（/projects 的 section[data-testid=projects-load-error] 与 /machines 的 div[data-testid=machines-error]，都保留原
+      data-testid 并接上 onRetry，报错时多了重试按钮；/domains 的一行灰字也换成 ErrorState，给它加 reloadKey 才能重试）。对账门第十三节从只看 /tide 扩到 8 组路由全覆盖，判红六类回归：某路由彻底不自报、自报缺分支、错误分支没放最前、App
+      壳三态缺任一个、/projects 或 /machines 退回自绘报错框、ErrorState 丢了 onRetry（单测 test/mobile-page-state.test.mjs 新增 8 条逐项打断验证）。实测（iPhone
+      13 视口，4180 静态代理 → 3155 旧 release）：全量 11 路径 11/11 PASS，unmarkedPageStatePages 从 9 降到 0，errorStateExemptedPages=3（/inbox、/projects、/machines
+      在旧 release 上 404，由已登记豁免解释），stillLoadingPages=0，consoleViolationPages=0，0 横向溢出、0 过小控件、319 个可点目标；/tide 等就绪 5.2–10.1 秒后 state=ready
+      才量（旧 release 没有分页参数，全量 build 一次 5–39 秒，默认 10 秒上限刚好卡在边缘，本轮用 --ready-timeout-ms 60000 跑到 ready）。反向证据（空豁免清单跑 /projects 与
+      /machines）：两条都判红 page-error-state 并点名页面容器与报错文案里的「重试」按钮，同时列出未豁免的 404 与 console-error——报错框不再被当成可验收的页面。首屏 JS 因本轮累积的页面态属性与
+      ErrorState 引用在 5 条路径上各涨 0.1–0.2KB、越过旧基线 4KB 容差，按策略说明原因后用 --update-baseline 重新登记（全是每轮累计的小漂移，不是本轮引入的新库）。验证：test/mobile-page-state.test.mjs
+      11/11、test/mobile-*.test.mjs 207/207、对账门 verdict=pass（十三节全 PASS）、web tsc 0 错。**仍欠（如实）**：真机截图、iOS/Android 安装包与商店截图、小程序审核截图本机不可得；统一上线尚未执行（r1–r24
+      都在本地分支 mobile/r4-line）
+  - version: 18
+    date: 2026-12-31
+    note: 兑现（r23，视口门等到真数据再量，骨架屏与报错框不算通过）：修的是前几轮一直存在的假绿——视口门只等「main 或 h1 可见 + 控件 ≥5」就测，而 /tide 的壳（五格底栏 + h1）约 200ms 就齐了，看板本身还写着「正在读取潮汐台账…」+
+      骨架卡；于是 r21 的 /tide 在 949ms 被判 pass（interactiveCount=6，正好只有底栏），r22 的 /tide 在 1819ms 被判 pass（interactiveCount=6），门连着两轮量的是骨架屏。做法：定义契约
+      mobile-page-state/1，页面用 data-page-state 自报 loading / ready / error；库层状态自带——RouteSkeleton 补 data-page-state="loading"（原有
+      aria-busy="true"），ErrorState 与 UnavailableState 根元素补 data-page-state="error"，/tide 看板容器按 boardBase / error / rows 三态自报。视口门在内容等待之后新增一段有上限的等就绪（waitForFunction
+      等 loading 标记消失，readyTimeoutMs 默认 10000，CLI --ready-timeout-ms 可覆盖，LCP 重试走同一段 settlePage），measureInPage 收集标记计数与点名串，Node
+      侧用纯函数 resolvePageState 定态（error 优先于 loading 优先于 ready，没声明记 unmarked）；evaluatePage 新增 evaluatePageState——加载态等到上限仍成立判 still-loading（点名标记与已等毫秒），错误态判
+      page-error-state，但若导致它的 HTTP 错已由豁免清单登记（countExemptedHttpErrors 只数形如 404 GET /api/x 的真 http 行，不数回声与控制台行）则记为 pageStateExempted
+      不判红，ready 与 unmarked 不判；汇总与报告表加「页面态（等就绪 ms）」，CLI 逐页行也打 state。对账门新增第十三节 mobile-page-state/1（判红——门没声明契约 / 没在测量前等 loading
+      消失 / 缺 evaluatePageState / 缺 kind 为 still-loading 或 page-error-state 的判红 / 没设 readyTimeoutMs 有限上限 / 缺 --ready-timeout-ms
+      / evaluatePage 没把页面态并进 violations；RouteSkeleton 丢 loading 或 aria-busy；错误态组件不足 2 处 error 标记；/tide 缺三态之一或 loading 不在 rows
+      === null 上），并计入 verdict。实测（4180 静态代理 → 3155 旧 release，iPhone 13 视口）：旧门同屏（r22 证据 interactiveCount=6、949–1819ms pass）对比如今——--ready-timeout-ms
+      300 跑 /tide 判红 still-loading「等到 311ms 页面仍是加载态/骨架屏（state=loading [data-testid="tide-board-page"] 正在读取潮汐台账…）」，截图正是那屏 4 张骨架卡；默认
+      10s 跑 /tide 等到 5880ms 数据到达后 state=ready、18 个控件、pass（截图是真卡片：阻塞 / 排队 / 就绪 / 待领）；全量 11 路径 pass（/tide 等 5518ms 到 ready，/inbox
+      是 error(exempt)——旧 release 404 被清单解释，其余 9 页 unmarked）；空豁免清单跑 /inbox 同时给出 page-error-state 与 http-4xx；另一次全量首跑 10/11，唯一红是
+      /tide 期间并发请求 /api/preferences 拿到 502（旧 release 为 2330 条做全量 build 时堵住事件循环的旁证，与页面态无关，重跑 11/11）。test/mobile-page-state.test.mjs
+      11/11（含六类回归各判红、错误态豁免只在回环且命中生效、unmarked 只记录不判）；test/mobile-*.test.mjs 207/207；三端对账门 verdict=pass、页面态 PASS；web tsc 0 错；蓝图
+      strict 通过。**仍欠**：/index /login /chat /settings /fleet /projects /machines /abilities /domains 这 9 页还没接 data-page-state（记为
+      unmarked，门对它们仍只靠内容等待+控件数）；projects 与 machines 的报错框是页面自绘不是标准 ErrorState，接契约时要一并改；旧 3155 实例上 /tide 仍要等 5.5–7.4 秒才就绪（新 release
+      一页 4.7KB 只要百毫秒级），统一上线后这段等待应降到 1 秒内；真机证据仍无。
+  - version: 17
+    date: 2026-12-31
+    note: 兑现（r22，手机 /tide 看板按页取数，服务端不再为 2330 条任务逐个查证据）：实测真实台账（2330 条）上 /api/tide/tasks 的响应是 516KB、服务端 buildTideTasks 要 12–44
+      秒，因为它对每条任务单独查一次 task_events（N+1，走同步 PG 桥）；而手机一屏只显示 20 条，其余全白背。做法：服务端 buildTideTasks 把证据查询改成按 400 个 task_id 分块的一条 IN 查询（ORDER
+      BY id DESC 取每个任务首行=最新一次闸门，语义与逐条 LIMIT 1 相同），实测全量 build 从 12–44s 降到 3.8–14.3s（机器 load 约 20，波动大）；路由新增 parseTideTasksQuery
+      / tideTasksOrderBy，支持 limit（1..200）、offset（须与 limit 同用）、sort=updatedAt|taskId、dir=asc|desc，坏参数显式 400（invalid_limit / invalid_offset
+      / invalid_sort / invalid_dir），ORDER BY 用 NULLS LAST 保证无时间戳的行永远垫底；响应加 total / limit / offset / hasMore。页面改用内核 normalizeTideBoardPage
+      + appendTideBoardRows（按 taskId 去重），每页 20 条，首次请求 limit=20&offset=0（实测 4.7KB、25–405ms），底部给「已显示 x / 共 y 条」与 44pt「加载更多」按钮（第二页
+      5.2KB），去掉客户端排序与 ← → 翻页，排序交给服务端 sort/dir；五个语言包补 tideBoard.paging.{loaded,more,loadingMore,failed}。对账门新增第十二节「看板分页」（mobile-tide-board-paging/1，判红：缺内核导出
+      / 每页条数不在 10..200 / 未用 parseTideTasksQuery / 无显式 400 / 无 LIMIT OFFSET / 无 NULLS LAST / 任务循环里 prepare 的 N+1 / 缺 hasMore
+      或 total / 页面未走分页内核或又回客户端排序 / 无加载更多或分页状态 / 5 语缺词条），并顺手补上一个真漏洞：上一轮的「看板可读」章节只打印 PASS/FAIL，从不翻 verdict、问题也不进 report.problems——本轮起两节都判红并计入
+      verdict。验证：新探针 scripts/mobile-tide-board-paging-probe.mjs 用本仓路由挂 in-process express（真实 PG 台账）经静态代理在 iPhone 13 视口实测——首屏
+      20 张卡（唯一 20）、状态「已显示 20 / 共 2330 条」、「加载更多」44px 高，点一次变 40 张（唯一 40，状态「已显示 40 / 共 2330 条」），发出的请求是 limit=20&offset=20（200 /
+      5188B）；接口层 limit=20&offset=0 为 4702B / 58–405ms、两页 taskId 无重叠、sort=taskId&dir=asc 首行 acp-0 且字典序正确、limit=500 / limit=0
+      / offset 无 limit / sort=nope / offset=abc 全部 400。test/mobile-tide-board-paging.test.mjs 13/13（含「25 个任务只 prepare ≤2 条 SQL」「零行页不可能
+      hasMore」「旧服务端无 total 当一整页」「七类回归各判红一次」）；test/mobile-*.test.mjs 196/196；三端对账门 verdict=pass、看板分页 PASS；视口门 /tide pass（overflow
+      0、small 0/6、JS 1438.5KB，较基线 +1.4KB 在棘轮容差内，未改基线）；web tsc 0 错；蓝图 strict 通过。**仍欠**：旧 3155 实例是上一版 release，不认 limit/offset（返回全量
+      2330 条，页面如实显示「已显示 2330 / 共 2330 条」且无加载更多），要等统一上线新 release 后才是真实的分页体验；全量请求本身仍要 3.8–14.3s（只是手机不再发它）——真正消除要看台账侧能否给 task_events
+      加 (task_id, kind, id) 索引或改成预聚合。
+  - version: 16
+    date: 2026-12-31
+    note: 兑现（r21，视口门不再把控制台报错当空气）：旧门跑 11 条路径时 11/11 页控制台有报错（每页 6–14 条），门仍判 10 页 pass（唯一违规是 LCP 抖动）；「consoleErrorPages 11」只是个数字，不进判定。更糟的是空清单那次异常跑：/inbox
+      整页没渲染（interactiveCount=0、h1 空），门照样 pass——「没东西可测」被当成了「测了没问题」。做法：evaluatePage 接入 classifyConsole，把未捕获异常（page-error）、5xx（http-5xx）、未登记
+      4xx（http-4xx）、文字控制台报错（console-error）与「零可交互控件」（no-interactive）都变成违规；环境性报错只能逐条登记在 scripts/mobile-console-allowlist.json（每条要
+      id / kind / 精确 pattern / 原因 ≥8 字 / 条件 loopback 或 blockExternal / 复查条件，validateConsoleAllowlist 拒通配正则、拒无范围地豁免 Failed to
+      load resource 整类、拒重复 id 与非法条件）；门自己拦外链和已豁免 4xx 造成的浏览器回声单独计成 echo-of-exempt-http 与 echo-of-blocked-external，不混进「豁免命中」。本仓清单只有
+      3 条、全部限定 loopback（本地 3155 旧 release 缺 7 条路由的 4xx、POST /api/warm 的 4xx、ws 根路径握手回 200），换新实例后应删。验证：新门单测 test/mobile-console-verdict.test.mjs
+      10/10（含「同一页去掉清单就判红」「非回环跑法豁免不生效」「空白页判红」「笼统豁免被拒」）；test/mobile-*.test.mjs 183/183；11 路径浅色复跑 11/11 pass、控制台原始报错页 11 / 违规 0
+      / 豁免命中 3 条无未命中、回声（被拦外链 11 / 已豁免 4xx 9）；旧门对照 r21-before-oldgate（11 页全有控制台报错仍 10 pass）。**仍欠**：清单里三条 404 豁免是本地 3155 旧 release
+      导致，换新实例后必须删掉重跑；万星跨线副驾 loader（web/index.html 第 43 行）在 --allow-external 跑法下会被万星 CORS 拦，故意未豁免，待在生产域名上验证是否真缺陷。
+  - version: 15
+    date: 2026-12-31
+    note: 兑现（r20，手机 /tide 看板真数据可读）：先抓到视口门的一个盲点——门默认拦掉非本站源的请求，而 /api/config 里的 tideBoardUrl 是 http://127.0.0.1:3155、页面在 4180，跨端口
+      fetch 被 abort，页面明明写着「读取 tide 台账失败」门仍判 pass；而且门按固定时机截图，真实台账要 0.9–26s 才回，截图常停在骨架屏。两边都修：静态代理 scripts/serve-spa-static.mjs
+      把 /api/config 里回环地址的 tideBoardUrl 改写成代理自身源（同源，等同线上部署），并把「等真有数据」写成 scripts/mobile-tide-board-probe.mjs。拿真实 /api/tide/tasks（2330
+      条 516KB）实测修复前手机首屏：第一行是「bl-tide-offer-claim-window--merge | tide-offer-claim-window | blocked | block | — | 1798399402371」——表头写死英文，状态与判定是台账英文原词，时间是
+      13 位数字，状态筛选 8 项里没有 cancelled（真实有 735 条选不到）。做法：新增内核 packages/core/src/tide-board.ts（schema tide-board-view/1）：TIDE_BOARD_STATUSES
+      含 cancelled 且 all 居首、TIDE_BOARD_VERDICTS 五词、statusKey/verdictKey 出词条键（未知词返回 null 由页面原样兜底）、updatedLabel 三档可读时间（2000 年前与坏值给「—」不编
+      1970）、normalizeTideBoard 行视图（没 taskId 的行丢掉，裸数组与 {tasks} 都接）、sortTideBoardRows 无时间戳的永远垫底不随方向翻转。看板页重写：表头/状态/判定/排序全走词条（5
+      个语言包各补 columns.evidence、statuses.cancelled、verdicts 五词、sort 两词）；手机（<md）改为卡片列表——6 列表格 560px 宽，390px 屏上状态与更新时间要横滑才看得到，等于刚修好的列在首屏外——卡片把状态+时间放第一行、taskId/Change/Gate
+      判定+证据放下面，并在手机上补两个排序按钮（44pt）；桌面仍显示表格。对账门新增第十一节 mobile-tide-board-parity/1（十一节全 PASS，结论串加「看板可读」）：判红内核缺导出、状态清单漏 cancelled、判定词缺词、页面绕过
+      normalizeTideBoard、直接上屏 row.updatedAt/status/gateVerdict、自写 STATUS_OPTIONS、表头不走词条、缺 row.updatedLabel/statusKey/gateKey、缺手机卡片列表或排序入口、排序不走词条、5
+      语缺词条。真响应样本 test/fixtures/tide-tasks-live-sample.json 从实例原样裁下 10 行（blocked/queued/ready/offered/done/cancelled×2/failed/带截图证据/env_gated_pending，含
+      200ms 的 1970 级坏时间戳）。实测修复后手机 390×844：表头「任务 | Change | 状态 | Gate 判定 | 证据 | 更新时间」，卡片「阻塞 | 12-28 03:23 | … | Change：… | Gate
+      判定：阻塞」，0 横向溢出、0 过小控件、卡片完整落在视口内（cardsFit=true，560px 表格在手机上隐藏）。验证：test/mobile-tide-board.test.mjs 17/17（新增 3 条门判红）、test/mobile-*.test.mjs
+      173/173、对账门 verdict=pass、视口门 /tide pass（1437.1KB，位于 control-plane 1664KB 天花板下约 227KB）；首屏 JS 因内核进共享 chunk 增长约 4.2KB，按门自身说明用
+      --update-baseline 重登 /tide 基线（1467283→1471625B，绝对上限未放宽，其余路径基线未动）。**仍欠（如实）**：/api/tide/tasks 服务端 0.8–35s 抖动（2330 条全量返回、无分页参数）属服务端/台账侧，未在手机端修，首屏等待时间因此不可控；视口门自身仍不验「是否真的读到数据」（探针是独立脚本），下一次可把「等数据再判定」并入门里；真机像素证据仍无。
+  - version: 14
+    date: 2026-12-31
+    note: 兑现（r19，手机控制面直连真实实例）：把内核函数接到 127.0.0.1:3155 上跑（scripts/mobile-live-probe.mjs，真实 HTTP，不是夹具），抓到一个夹具永远看不见的缺陷——实例的 /api/goal/loops
+      把 updatedAt 发成 epoch 毫秒数（number，如 1798652249257），而内核用只认字符串的 readString 读它，9 个目标全部 updatedAt=null：手机上不显示任何时间，「最近更新排前面」也静默退化成服务器给什么顺序就是什么顺序，不抛错、不判红，连旧夹具也照样通过（因为夹具当初也是用
+      ISO 字符串写的）。做法：新增 packages/core/src/mobile-time.ts，readTimestamp 认 ISO 字符串（原样保留）、epoch 毫秒数（转 ISO）、Date 实例，坏值/0/负数/NaN 给
+      null 而不是编一个 1970；mobile-control-plane 的 goal 与 ability 两条 updatedAt、mobile-projects 的 updatedAt/createdAt 全部改走它。对账门把控制面段
+      schema 升到 mobile-control-plane-parity/2 并加四类判红：内核又用 readString 读 updatedAt/createdAt、内核没走 readTimestamp、时间戳助手不认数字或没校验字符串可解析、真响应样本被改成
+      ISO 或缺席。真响应样本 test/fixtures/goal-loops-live-sample.json 从实例原样裁下 3 个目标（paused/active/completed 各一，updatedAt 保持 number），test/mobile-control-plane.test.mjs
+      用它跑归一化：修复前 updatedAt 全 null、修复后 3/3 有值且排序生效。探针加了 --rev 选项（git archive 取历史版本的内核源码，不动工作树）做前后对照：同一实例同一份 payload，HEAD 版 verdict=fail（goals
+      字段被丢 updatedAt(number)），本轮 verdict=pass。验证：test/mobile-*.test.mjs 156/156（新增 9 条）、对账门 verdict=pass 十节全 PASS 未分类 0、探针修复后
+      recencyRespected=true。**仍欠（如实）**：真机上控制面页显示时间的像素证据没有；/api/product-blueprints 与 /api/machines 在这台 3155 实例上是 404（该 release
+      早于这两条路由，手机端按设计显示「没有这个面」，接上后需重跑探针再看一面）；时间只做了「最近更新排前面」的读侧，不做写侧
+  - version: 13
+    date: 2026-12-31
+    note: S-mobile-locale-and-type 的 A5 兑现（原生 App 深色），三端深色至此都跟系统走。难点不在「多一套颜色」，在 React Native 的机制：StyleSheet.create() 在模块求值时就把颜色烤进对象，所以导出一份
+      darkPalette 不等于切系统会变——486 处 palette.xxx 全部落在模块级 StyleSheet.create 里，17 个页面 + 7 个组件（TurnView/Markdown/ChartView/FileChip/QuestionCard/SelectionPanel/HistoryDrawer）都这样。做法：调色板仍是同一个文件（v1
+      注释承诺的 additive），lightPalette 逐字保留，新增 darkPalette（25 个 token，含 dangerSoft/primarySoft/warnSoft/goodSoft/bubbleSoft 这类软底与
+      onPrimary），usePalette() 读 useColorScheme()，useThemedStyles(makeStyles) 按配色缓存现算；为了让 486 处引用一行都不用改，工厂形参就叫 palette（遮蔽式传参）。转换方式是可复核的：const
+      styles = StyleSheet.create({ 变成 const makeStyles = (palette（Palette 类型）) => StyleSheet.create({，组件首行加 const palette =
+      usePalette() / const styles = useThemedStyles(makeStyles)，两个纯渲染 helper（Markdown 的 renderInline/renderLine）不能放 hook，改为把
+      styles 当参数传。另修三处只有真按机制想才会发现的坑：①app.json 的 userInterfaceStyle 原本是 light，不改成 automatic 时 iOS/Android 会把系统深色锁成浅色，useColorScheme()
+      永远返回 light——代码全对也整屏白；②页面里残留 8 个文件 20 处写死 hex（#FFF6F5/#EEF1FE/#FDECEC/#FFFFFF 等），深色下是亮斑或看不见的字，全部换成语义 token，一律深色的面（toast、崩溃屏）走
+      schemeConstant 而不是塞进哪一半；③图表是 WebView，RN 不会重着色，chartShellHtml 现在接收主题并在 init 前 registerTheme（echarts 默认深色字深色格线，压在深色卡上是「渲染成功但看不见」），配色一变
+      shell 重建成新文档。对账门第十节把原生从「缺口」改成真判定：两半键一致、深色不许等于浅色、6 位 hex 只许出现在调色板（vendor 第三方源豁免）、页面不许静态 import palette、有 StyleSheet.create
+      的文件必须 useThemedStyles(makeStyles)（崩溃屏豁免：整屏黑底白字自带对比）、app.json 必须 automatic、对比度按 21 对 × 深浅两套实算。实测：42 对 0 失败（深色正文 13.4–14.9:1、次要
+      6.2–8.9:1、onPrimary 在深色 primary 上 7.6:1）；扫描 app/src 62 个文件，静态 import palette 0、写死 hex 0、现算样式 22 个文件。验证：test/mobile-dark.test.mjs
+      33/33（新增 8 条原生判红/通过）、test/mobile-*.test.mjs 147/147、app unit 171/171（含 no-cjk）、app tsc 全过、biome 0 错、对账门 verdict=pass 十节全
+      PASS 未分类 0。**仍欠（如实）**：没有 iOS/Android 模拟器或真机，深色截图本机拍不出，这一轮的判据是配置 + 逐文件静态核对 + 对比度实算，不是像素证据；系统切换瞬间的过渡未测
+  - version: 12
+    date: 2026-12-31
+    note: S-mobile-locale-and-type 的 A2（深色模式）在 web 与小程序两端兑现，原生 App 如实记为缺口（新增 A5 钉住它）。问题本身很好藏：全部证据截图都是在系统浅色下拍的，「永远白」的客户端在审计里看着完美、在夜里刺眼。做法分三层——①小程序：458
+      个写死 hex 收进一张表（scripts/miniapp-theme-tokens.mjs，62 个 token，每个声明 light/dark/档位/压在谁身上），app.css 由 scripts/gen-miniapp-theme.mjs
+      生成变量块（幂等，正文剩余写死 hex 0、var() 引用 445 处），app.config.ts 开 darkmode + themeLocation，tabBar 四色改 @… 引用由 theme.json 两半各给一套（浅色值逐字等于原写死值，观感不变），theme.json
+      必须 copy 到产物根否则 dist 的 app.json 指向不存在的文件；②内联 style 与 canvas 这两处 WXSS 变量到不了——Taro style 里的 var() 真机不可靠、canvas 的 setFillStyle()
+      只吃字面 hex——所以补 miniapp/src/lib/theme.ts 的 MP_RUNTIME_PALETTE（25 个 token 两半值，逐字来自同一张表）+ color()/usePalette()/watchScheme()，把
+      CaptureEntry 13 处、智语房间 12 处、图表 7 处、房间列表 1 处全部改成取色；canvas 是位图不会自己变色，系统配色一变由 watchScheme 把图表标回 pending 重画；③web 本来就跟系统（color-scheme：light
+      dark + 43 对 light-dark()），这一轮补的是"能证明它真的暗"：视口门加 --scheme 与底色断言（从左上角往上找第一个不透明背景，算 rgb/oklch/#hex 三种写法的亮度，深色要求 ≤0.30、浅色要求
+      ≥0.55，认不出的写法判 backdrop-unparsed 而不是通过）。实测 390×844：深色 11 条路径 11/11 通过，底色 oklch(0.16–0.19) luma 0.16–0.19；浅色 11/11，luma
+      0.98–1.00；两跑均 0 横向溢出、0 过小控件，首屏 JS 与 r15 一致。期间真抓到测量缺陷：/settings 左上角是抽屉遮罩，半透明黑被当成页面底色导致浅色跑误判 0.44，修法是只取 alpha ≥0.95 的不透明层。对比度不是靠眼睛：按档位算
+      WCAG，深色 60 对 0 失败、浅色 60 对 0 失败（浅色 5 对属本轮之前就存在的欠账，冻结在基线里，改主题不顺手改观感）。对账门新增第十节 mobile-dark-parity/1，判红 10 类（darkmode 关掉 /
+      tabBar 写回 hex / theme.json 只有一半 / 深色值只在 CSS 改 / 样式里又写
+  - version: 11
+    date: 2026-12-31
+    note: S-mobile-locale-and-type 补 A3/A4 并部分兑现：查三端词表时抓到一处真实漂移——原生 zh 包第一个 tab 写「聊天」，桌面五个语言包与小程序 tabBar 都写「对话」，各自单独看都正常，合起来像两个产品。做法：内核新增
+      mobile-terms/1（MOBILE_CHROME_KEYS 限定手机壳层用哪几个 key、MOBILE_SHIPPED_LOCALES 说明手机真正上了几种语言、MOBILE_MISSING_TERM_MARK=「待补」、missingTermLabel/termFallbackLng/unshippedLocaleNote），词本身仍留在各语言包（桌面
+      5 语是词源，不在内核复制一份）。原生 i18n 接上 parseMissingKeyHandler：已上线语言（zh-CN/en）不再跨语回退——回退正是「中文页里缺的键被英文悄悄顶替」的来源——缺键显示「待补 · key」/「TODO
+      · key」；未上线的语言（es/fr/ja）仍回退英文，并由 unshippedLocaleNote 明写「该语言尚未上线」。修掉漂移：app/src/i18n/zh-CN.json tabs.chat 聊天→对话。对账门新增第九节「手机术语与缺键诚实」（mobile-terms-parity/1）：校验
+      ①桌面每个注册语言都有五个 nav 键且非空 ②原生每个已上线语言的 tabs.* 与桌面同 key 同词 ③小程序 tabBar 四格文字与桌面中文逐字一致 ④原生必须走 missingTermLabel + termFallbackLng，写死
+      fallbackLng:"en" 判红 ⑤内核缺「待补」标记或混进 i18next/@tarojs 判红；判红用例 6 条（改原生词/改小程序词/删某个语言的 nav.more/写死 fallbackLng/去掉待补标记/内核缺失）。i18next
+      实测（同一库同一配置）：zh 缺键→「待补 · tabs.notWrittenYet」、en→「TODO · …」、ja→英文回退且 note 明说不算翻译；期间发现 i18next 传给缺键处理器的第三个参数并不总是语言字符串，内核函数改为不信任该参数（这是接真库才暴露的集成缺陷）。验证：test/mobile-terms.test.mjs
+      10/10、test/mobile-*.test.mjs 114/114、app unit 171/171、app/miniapp/web tsc 全过、design-lint 无新增、biome 0 错、对账门 verdict=pass
+      未分类 0。**仍欠（如实）**：原生只上 zh-CN/en，es/fr/ja 在手机上仍是英文（笔记里写的是「未上线」不是「已翻译」）；A2 深色模式未做，web 侧尚无深色主题
+  - version: 10
+    date: 2026-12-31
+    note: S-mobile-touch-and-perf-gate 补 A3 并兑现：/abilities 首屏预算余量曾只剩约 1KB（1662.9/1664KB）、/machines 只剩约 26KB，任何共享组件进场都会判红。定位到
+      entry chunk 里常驻着 markdown 解析栈（react-markdown + remark-gfm + micromark/mdast/unified，源约 280KB、产物一个 153.6KB chunk），它只在有消息要渲染时才需要，却让每条路由都付这份钱。做法：Markdown.tsx
+      保留同名导出，把渲染体移到 markdown-engine.tsx 并改成 `lazy(() => import("./markdown-engine"))`，未就绪时以同样排版的纯文本兜底（不空白、不跳版式），四个调用方（PreviewDrawer/TeamCallDialog/RoomComposer/SharePage）零改动。实测（390×844，同一台机、同一静态服务）：entry
+      chunk 1288.7KB→1152.3KB（-136.4KB）；/abilities 1662.9→1499.5KB、/machines 1638.4→1475.0KB、/settings 1628.4→1427.7KB、/tide
+      1596.3→1432.9KB、/ 与 /chat 1424.3KB；最小余量从约 1KB 抬到约 164KB。渲染能力未退化：用 esbuild + react-dom/server 对 markdown-engine 做静态渲染，GFM
+      表格、代码块、标题、列表四项均产出对应元素；/chat 无会话时该 chunk 不加载（引擎按需），有消息时才拉。棘轮基线用 --update-baseline 全量下调（基线只许降）。**仍欠**：真机与商店证据本机不可得
+  - version: 9
+    date: 2026-12-31
+    note: 补上 r12/r13 挂账的对话半边：内核 mobile-chat/1 新增 linesFromTurns（把 runtime 流式 turn 松形状转成 ChatLine，只留有文本的行、state 恒 sent，缓存不冒充未发出的
+      prompt）；小程序对话页接上同步 storage 的读写缓存，断网显示「离线 · N 分钟前的对话」+ 最后 6 行「我：/回复：」+「缓存 · N 分钟前」，runtime turns 变更即落盘（A4 在小程序侧兑现）；原生对话页加同款离线横幅（chat-offline），与已有「对话已恢复
+      / 未发出 · 点这里重试」并置。对账门第八节由「只有原生」扩成两端对账（每端各自钉住曲线：retry/restored 仅原生、banner 两端各一），判红用例扩到 6 类（丢 failed / 丢重试 / 任一端丢横幅 / 内核混进
+      navigator.onLine / 对话页缺失 / linesFromTurns 把空白 turn 或非文本块算成消息），并在报告里按端写明覆盖差异，不再用一句话概括两端。验证：test/mobile-chat.test.mjs 19/19、test/mobile-*.test.mjs
+      104/104、小程序 unit 128 + pagesets 10、原生 unit 171、web tsc 0 错、design-lint 无新增、小程序主包 0.56MB/2MB、视口门 11/11（web 零改动）。**仍欠**：小程序
+      A1 的跨进程续跑（流式会话在进程内，本轮只做只读派生缓存），以及真机/商店证据（本机无微信开发者工具与模拟器）
+  - version: 8
+    date: 2026-12-31
+    note: S-mobile-chat-parity 在 r13 兑现了「不丢话」这半边：内核 mobile-chat/1（beginSend 先置 pending、resolveSend 成功才追加回复、失败把气泡留成 failed 可重试且重试复用同一行
+      id 不重复、parseTranscript 坏缓存一律 null 不渲染成空对话、mergeTranscript 现场状态优先且不翻倍、转写带上限 40 行），原生对话页接上转写缓存（AsyncStorage、scope=chat）与「对话已恢复
+      · N 分钟前」提示、失败气泡就地给出「未发出 · 点这里重试」，并对账门新增第八节「手机对话不丢话」（mobile-chat-parity/1，含 4 种判红：丢 failed 态 / 丢重试入口 / 内核混进 navigator.onLine
+      / 对话页缺失）。**如实记缺口**：小程序对话是 runtime 流式会话，turn 由 chat store 持有，跨进程恢复本轮未做（A1 在小程序侧仍欠）；对话页的离线横幅也未加，S-mobile-offline-honest
+      的对话半边继续挂账
+  - version: 7
+    date: 2026-12-31
+    note: S-mobile-offline-honest 在 r12 落到待办（小程序 + 原生）：内核 mobile-offline/1 统一「带时间戳的缓存 + 注入式存储 + 连接探测 + FIFO 待发队列」，缺缓存是 null
+      而不是 []、只有传输层真抛错才说离线（超时 unknown、5xx 仍 online）、重放 409/412 记 duplicate；两端待办页断网显示「离线 · N 分钟前的数据」+ 待发条数 + 重试，离线点裁决进待发队列并明说，恢复后按序重放并逐条报「已生效/已被先裁定/失败/仍待发」；对账门新增「手机离线诚实」章节（mobile-offline-parity/1），并给该故事补
+      A3 钉住缺席语义。**未兑现的一半如实记在这里：对话页的离线横幅与消息缓存本轮未做**（A1 里「打开对话」那半边仍欠），留到下一轮与 S-mobile-chat-parity 一起补
+  - version: 6
+    date: 2026-12-30
+    note: S-mobile-inbox-decide（待办拍板内核 resolveInboxChoice/inboxActionBody/classifyInboxFailure，三端共用）、S-mobile-fleet-status（机群格：在线/离线/从未上报
+      + 心跳与告警，阈值与 gateway DEFAULT_SILENCE_MS 同值 30 分钟）、S-mobile-control-plane-read（第四格蓝图故事：新增只读面 GET /api/product-blueprints，故事
+      status/verdict/验收条数；没写 status 显示「未声明」而不是 ready，没有该目录显示「这个实例没有产品蓝图」而不是 0 条）三个故事在 r9–r11 实质兑现；对账门新增「手机待办拍板」「手机机群状态」「手机蓝图故事」三章节，并修掉一类让门失明的写法：JSX
+      文本里出现 `/*` 会开启幽灵块注释、把其后所有标记吃掉，现在报「幽灵块注释」而不是「页面没写」
+  - version: 5
+    date: 2026-12-30
+    note: S-mobile-tide-debt A3 兑现（/tide 拆包归位）：TideBoardPage 改用壳内已有的 @ds 原语重写表格/筛选/状态，不再依赖 facet-components 的 DataTable/FilterBar/states（连带两片
+      @base-ui/react 共享 chunk，原先 /tide 额外 273KB）；实测 /tide 首屏 JS 1898.3KB→1595.9KB，回落 control-plane 上限（1664KB=1703936B）内且留约 68KB
+      余量；tide-board 债务类与路由特例已从 scripts/mobile-budget-policy.json 删除，基线锁低到 1634209B；对账门补「债务类不得回潮」的检查口径不变，新债务类仍需先有蓝图故事
+  - version: 4
+    date: 2026-12-30
+    note: S-mobile-shell-one-nav 补 A4/A5：底栏必须由内核主入口渲染（原生工作模式固定四格+更多五格、装智语包不多一格，小程序 tabBar.list 与内核对账），栈空返回按内核父级表落点、tab 根不画返回，直接调
+      .back() 或无 fail 的 navigateBack 判红
+  - version: 1
+    date: 2026-12-30
+    note: 首版：以 parity.md 基线把「移动端整体优化」拆成 11 条可判故事，覆盖架构/闭环/控制面/触控性能/离线/小程序/原生/一致性/多语言
+  - version: 3
+    date: 2026-12-30
+    note: 新增 S-mobile-control-plane：手机控制面只读（Tide 轮次 / 能力目录），验收钉住三件事——两端页面经内核取数且页面不得自持端点字面量或写方法、503/404 必须显示「读不到/没有这个面」而不是空列表、缺
+      stats 必须显示「轮次未知」而不是 0/N
+  - version: 2
+    date: 2026-12-30
+    note: 新增 S-mobile-tide-debt：/tide 实测 1853.8KB 超出 control-plane 1664KB 上限，不放宽通用天花板，改为路由级债务类（上限 1920KB、余量 66KB），并把「拆包完成后删类归位」写成验收条件

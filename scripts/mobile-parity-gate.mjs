@@ -24,6 +24,14 @@
 //   • manifest entry whose web route no longer exists    → red (stale entry)
 //   • any red run still writes the report + candidates (so Tide can consume
 //     the gap directly) and exits 1; missing inputs/usage exit 2.
+//   • 「计划中」 without a valid `since` (YYYY-MM-DD)        → red + candidate
+//   • 「计划中」 whose `since` is older than maxPlannedAgeDays (default 14,
+//     MOBILE_PLANNED_MAX_AGE_DAYS overrides) → mobile-parity-aged-planned
+//     candidate; the classification itself stays legal and the verdict stays
+//     pass (aging is a debt signal Tide consumes, not an error).
+//
+// Production acceptance evidence the blueprint cites lives in-tree at
+// docs/verification/mobile-r27-rollout/ (r27 two batches, md + json only).
 //
 // Usage:
 //   node scripts/mobile-parity-gate.mjs [--out <dir>] [--classification <file>]
@@ -46,6 +54,9 @@ export const PARITY_CANDIDATES_SCHEMA = "mobile-parity-candidates/1";
 export const MOBILE_STATUSES = Object.freeze(["已有", "计划中", "明确不做"]);
 export const DEFAULT_CLASSIFICATION_REL = "scripts/mobile-parity-classification.json";
 export const DEFAULT_OUT_REL = "evidence/mobile-audit/out";
+export const DEFAULT_PLANNED_MAX_AGE_DAYS = 14;
+export const AGED_PLANNED_CANDIDATE_KIND = "mobile-parity-aged-planned";
+export const MOBILE_R27_EVIDENCE_REL = "docs/verification/mobile-r27-rollout";
 
 // Early-return / public lanes in web/src/App.tsx that render outside <Routes>.
 // Each one is only counted when its anchor literal is still in the source, so
@@ -348,6 +359,46 @@ export function parseAppRoutes(routeDir) {
 
 const slug = (s) => String(s).replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "root";
 
+const PLANNED_DAY_MS = 24 * 60 * 60 * 1000;
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Parse a YYYY-MM-DD calendar day as UTC midnight; null when not a real day (2026-02-31 rejected). */
+export function parseIsoDayMs(value) {
+  if (typeof value !== "string" || !ISO_DAY_RE.test(value)) return null;
+  const ms = Date.parse(`${value}T00:00:00.000Z`);
+  if (!Number.isFinite(ms)) return null;
+  if (new Date(ms).toISOString().slice(0, 10) !== value) return null;
+  return ms;
+}
+
+/** Whole days elapsed since the day `since` as of `nowMs` (negative for a future `since`). */
+export function plannedAgeDays(since, nowMs) {
+  const sinceMs = parseIsoDayMs(since);
+  if (sinceMs === null || !Number.isFinite(nowMs)) return null;
+  return Math.floor((nowMs - sinceMs) / PLANNED_DAY_MS);
+}
+
+/** Explicit option > MOBILE_PLANNED_MAX_AGE_DAYS env > default 14 days. */
+export function resolvePlannedMaxAgeDays(explicit) {
+  if (typeof explicit === "number" && Number.isFinite(explicit) && explicit >= 0) return explicit;
+  const raw = process.env.MOBILE_PLANNED_MAX_AGE_DAYS;
+  if (raw !== undefined && String(raw).trim() !== "") {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) return n;
+  }
+  return DEFAULT_PLANNED_MAX_AGE_DAYS;
+}
+
+function resolveNowMs(now) {
+  if (now instanceof Date) return now.getTime();
+  if (typeof now === "number" && Number.isFinite(now)) return now;
+  if (typeof now === "string") {
+    const ms = Date.parse(now);
+    if (Number.isFinite(ms)) return ms;
+  }
+  return Date.now();
+}
+
 function validateStatusObject(client, value, inventory) {
   const problems = [];
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -366,6 +417,11 @@ function validateStatusObject(client, value, inventory) {
   } else {
     const reason = typeof value.reason === "string" ? value.reason.trim() : "";
     if (!reason) problems.push(`${client}: ${status} requires a non-empty reason`);
+    if (status === "计划中") {
+      const since = typeof value.since === "string" ? value.since.trim() : "";
+      if (!since) problems.push(`${client}: 计划中 requires since (YYYY-MM-DD) — 老化候选的起始日期`);
+      else if (parseIsoDayMs(since) === null) problems.push(`${client}: 计划中 since "${since}" is not a real calendar date (YYYY-MM-DD)`);
+    }
   }
   return problems;
 }
@@ -2678,11 +2734,14 @@ export function renderMobileInboxMarkdown(section) {
  * Pure classification evaluation. Inputs are the parsed inventories plus the
  * manifest object. Returns items/problems/unclassified/candidates.
  */
-export function evaluateParity({ webRoutes, miniapp, appRoutes, classification }) {
+export function evaluateParity({ webRoutes, miniapp, appRoutes, classification, now, maxPlannedAgeDays }) {
   const entries = Array.isArray(classification?.entries) ? classification.entries : [];
   const problems = [];
   const unclassified = [];
   const candidates = [];
+  const agedPlanned = [];
+  const nowMs = resolveNowMs(now);
+  const plannedMaxAgeDays = resolvePlannedMaxAgeDays(maxPlannedAgeDays);
   const miniappInventory = new Set(miniapp.pages);
   const appInventory = new Set(appRoutes);
   const webPagePatterns = new Set(webRoutes.pageRoutes.map((r) => r.pattern));
@@ -2763,7 +2822,39 @@ export function evaluateParity({ webRoutes, miniapp, appRoutes, classification }
         suggestedScope: ["scripts/mobile-parity-classification.json"],
       });
     } else {
-      for (const client of ["miniapp", "app"]) statusCounts[entry[client].status] += 1;
+      for (const client of ["miniapp", "app"]) {
+        const st = entry[client];
+        statusCounts[st.status] += 1;
+        if (st.status !== "计划中") continue;
+        const ageDays = plannedAgeDays(st.since, nowMs);
+        if (ageDays === null || ageDays < plannedMaxAgeDays) continue;
+        agedPlanned.push({
+          web,
+          client,
+          capability: typeof entry.capability === "string" ? entry.capability : null,
+          since: st.since,
+          ageDays,
+          maxPlannedAgeDays: plannedMaxAgeDays,
+        });
+        candidates.push({
+          id: `mobile-parity-aged-planned-${slug(web)}-${client}`,
+          kind: AGED_PLANNED_CANDIDATE_KIND,
+          title: `移动端「计划中」老化：${web}（${client}）自 ${st.since} 起已登记 ${ageDays} 天（阈值 ${plannedMaxAgeDays} 天）——排期落地或改判已有/明确不做`,
+          source: "mobile-parity-gate",
+          webRoute: web,
+          client,
+          since: st.since,
+          ageDays,
+          maxPlannedAgeDays: plannedMaxAgeDays,
+          missing: [`${client}: 计划中已登记 ${ageDays} 天（since ${st.since}，阈值 ${plannedMaxAgeDays} 天）`],
+          evidence: [
+            "product-blueprints/mobile-clients.yaml#S-mobile-version-drift-gate",
+            "evidence/mobile-audit/out/parity-report.md",
+            "scripts/mobile-parity-classification.json",
+          ],
+          suggestedScope: ["scripts/mobile-parity-classification.json", client],
+        });
+      }
     }
     items.push({
       web,
@@ -2798,6 +2889,7 @@ export function evaluateParity({ webRoutes, miniapp, appRoutes, classification }
     problems,
     unclassified,
     candidates,
+    agedPlanned,
     counts: {
       webPageRoutes: webRoutes.pageRoutes.length,
       webRedirectRoutes: webRoutes.redirectRoutes.length,
@@ -2807,6 +2899,7 @@ export function evaluateParity({ webRoutes, miniapp, appRoutes, classification }
       unclassified: unclassified.length,
       statusCounts,
       candidates: candidates.length,
+      agedPlanned: agedPlanned.length,
     },
     mobileOnly: { miniapp: miniappOnly, app: appOnly },
   };
@@ -2834,6 +2927,7 @@ export function renderParityMarkdown(report) {
   lines.push(`- 来源 commit：\`${report.sourceCommit}\``);
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
+  lines.push(`- 生产实测证据（r27 两批，随仓可追踪）：\`${MOBILE_R27_EVIDENCE_REL}/\`（prod-ff04373 / prod-38eb4f8 的 .md + .json）`);
   lines.push(
     `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，对话不丢话 ${report.mobileChat ? (report.mobileChat.ok ? "PASS" : "FAIL") : "未检查"}，术语缺键 ${report.mobileTerms ? (report.mobileTerms.ok ? "PASS" : "FAIL") : "未检查"}，深色模式 ${report.mobileDark ? (report.mobileDark.ok ? "PASS" : "FAIL") : "未检查"}，看板可读 ${report.mobileTideBoard ? (report.mobileTideBoard.ok ? "PASS" : "FAIL") : "未检查"}，看板分页 ${report.mobileTideBoardPaging ? (report.mobileTideBoardPaging.ok ? "PASS" : "FAIL") : "未检查"}，页面态 ${report.mobilePageState ? (report.mobilePageState.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
@@ -2861,6 +2955,7 @@ export function renderParityMarkdown(report) {
   lines.push(`| app 路由（expo-router） | ${report.counts.appRoutes} |`);
   lines.push(`| 已分类 | ${report.counts.classified} |`);
   lines.push(`| 未分类（必须为 0） | ${report.counts.unclassified} |`);
+  lines.push(`| 老化「计划中」（超阈值产候选，不判红） | ${report.counts.agedPlanned ?? 0} |`);
   lines.push(`| 状态分布（miniapp+app 合计） | 已有 ${report.counts.statusCounts["已有"]} · 计划中 ${report.counts.statusCounts["计划中"]} · 明确不做 ${report.counts.statusCounts["明确不做"]} |`);
   lines.push("");
   lines.push("## 逐项判定（web 可达页面路由 → 移动端分类）");
@@ -2896,6 +2991,18 @@ export function renderParityMarkdown(report) {
   lines.push(`- miniapp（${report.mobileOnly.miniapp.length}）：${report.mobileOnly.miniapp.map((p) => `\`${p}\``).join("、") || "—"}`);
   lines.push(`- app（${report.mobileOnly.app.length}）：${report.mobileOnly.app.map((p) => `\`${p}\``).join("、") || "—"}`);
   lines.push("");
+  if ((report.agedPlanned ?? []).length) {
+    lines.push("## 老化「计划中」清单（超阈值，仅产 Tide 候选，不判红）");
+    lines.push("");
+    lines.push(`- 阈值：${report.agedPlanned[0].maxPlannedAgeDays} 天（\`MOBILE_PLANNED_MAX_AGE_DAYS\` 可覆盖）；分类本身合法，verdict 不因老化翻转`);
+    lines.push("");
+    lines.push("| web 可达路由 | 能力 | 端 | since | 已登记天数 | 候选 |");
+    lines.push("|---|---|---|---|---|---|");
+    for (const a of report.agedPlanned) {
+      lines.push(`| \`${mdCell(a.web)}\` | ${mdCell(a.capability ?? "—")} | ${a.client} | ${a.since} | ${a.ageDays} | \`mobile-parity-aged-planned-${slug(a.web)}-${a.client}\` |`);
+    }
+    lines.push("");
+  }
   if (report.problems.length) {
     lines.push("## 问题（判红）");
     lines.push("");
@@ -2903,7 +3010,7 @@ export function renderParityMarkdown(report) {
     lines.push("");
   }
   if (report.candidates.length) {
-    lines.push("## 生成的 Tide 候选（未分类/失效条目）");
+    lines.push("## 生成的 Tide 候选（未分类/失效/老化计划中条目）");
     lines.push("");
     for (const c of report.candidates) {
       lines.push(`- \`${c.id}\` ${c.title} — 涉及：${c.missing.join("；")}`);
@@ -2934,6 +3041,7 @@ export function buildParityReport({ evaluation, generatedAt, sourceCommit, input
     mobileOnly: evaluation.mobileOnly,
     problems: evaluation.problems,
     unclassified: evaluation.unclassified,
+    agedPlanned: evaluation.agedPlanned ?? [],
     candidates: evaluation.candidates,
   };
 }
@@ -2954,6 +3062,8 @@ export function runParityGate({
   commit = null,
   generatedAt = new Date().toISOString(),
   write = true,
+  now = null,
+  maxPlannedAgeDays = null,
 } = {}) {
   const ws = path.resolve(workspace);
   const webFile = path.join(ws, "web", "src", "App.tsx");
@@ -2983,7 +3093,14 @@ export function runParityGate({
     e.code = "BAD_CLASSIFICATION";
     throw e;
   }
-  const evaluation = evaluateParity({ webRoutes, miniapp, appRoutes, classification });
+  const evaluation = evaluateParity({
+    webRoutes,
+    miniapp,
+    appRoutes,
+    classification,
+    now: now ?? generatedAt,
+    maxPlannedAgeDays,
+  });
   // Phone primary entries: one list owned by the kernel, adapted per client.
   // Read as text (the kernel file is TS) — the section is fail-closed on parse
   // errors, so a reformat that breaks the parser turns the gate red, never green.
