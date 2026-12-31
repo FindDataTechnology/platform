@@ -19,6 +19,11 @@ appId: com.finddata.platform
 # label as "<label>, tab, <n> of <total>", so an anchored `.*Work` (no trailing
 # wildcard) passed the mode switch but never matched the bottom tab bar
 # (run 51943632647 failed at tapOn Scheduled after pairing/Work went green).
+# Work-mode bottom bar is the kernel's four primary entries (chat / projects /
+# machines / inbox) plus the trailing More control (S-mobile-shell-one-nav).
+# Scheduled and Library are no longer direct tabs: they live in the More hub
+# (`app-more-cron` and the resource list on the same screen), so the flow must
+# enter the hub instead of tapping a retired "Scheduled" tab.
 - assertVisible: '.*工作.*|.*Work.*'
 - takeScreenshot:
     path: tabs-01-work
@@ -28,17 +33,21 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: tabs-02-inbox
     label: Inbox tab is visible
-- tapOn: '.*定时任务.*|.*Scheduled.*'
+- tapOn: '.*更多.*|.*More.*'
+- assertVisible: '.*更多.*|.*More.*'
+- tapOn:
+    id: 'app-more-cron'
 - assertVisible: '.*定时任务.*|.*Scheduled.*'
 - takeScreenshot:
     path: tabs-03-scheduled
-    label: Scheduled tasks tab is visible
-- tapOn: '.*资源库.*|.*Library.*'
-- assertVisible: '.*资源库.*|.*Library.*'
+    label: Scheduled tasks page is visible
+- back
+- assertVisible:
+    id: 'app-more-cron'
 - takeScreenshot:
     path: tabs-04-library
-    label: Resource library tab is visible
-- tapOn: '.*工作.*|.*Work.*'
+    label: More hub with the resource library is visible again
+- tapOn: '.*对话.*|.*Chat.*'
 - assertVisible: '.*工作.*|.*Work.*'
 - takeScreenshot:
     path: tabs-05-work-return

@@ -635,3 +635,14 @@ bindings:
       - kind: playwright
         file: e2e/facet-shell-overflow.spec.js
         titleIncludes: no view overflows horizontally in any locale at any width
+
+  - id: bind-mcd-android-tabs-more-hub-a1
+    blueprint: product-blueprints/mobile-cloud-dev.yaml
+    story: us-mcd-android-cloud
+    scenario: A1
+    title: 工作台主导航 Maestro 流程经 More 入口到达定时任务与资源库
+    evidenceMode: mock
+    note: 静态单测 scripts/test-mobile-checkpoints.mjs 校验 tabs.yaml 在底栏改为四主入口+更多（S-mobile-shell-one-nav）后通过 app-more-cron 入口访问定时任务、经 back 回到资源库列表，再切回工作页；真机模拟器证据仍由公开仓 app-e2e workflow_dispatch 产出（本单测不启动模拟器）。
+    tests:
+      - kind: node
+        file: scripts/test-mobile-checkpoints.mjs
