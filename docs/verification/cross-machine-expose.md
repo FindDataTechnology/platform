@@ -14,7 +14,7 @@
 | 边缘数据面（Host→slug 分流、逐次审计） | 已实现 `lib/expose-edge.js`，挂在既有 `facet/index.js`（`express.json` 之前，不影响既有路由） |
 | 节点代理（出站 WS `/agent`、重连、心跳） | 已实现 `lib/expose-node-agent.js` + `facet expose node` |
 | 可插拔人类鉴权 | 已实现 `lib/auth-provider.js`：默认 `local`（零外部依赖，bootstrap 令牌 + scrypt + HMAC 会话 cookie）；`oidc`（discovery+PKCE+JWKS 本地验签，Logto 仅 preset）；`forward-auth`（可信代理由 CIDR 白名单 + 共享密钥头）；`tailscale`（只信本机转发头 + allow 列表）；`none`（仅本机直连） |
-| 控制面 API / CLI | `facet/expose-routes.js`（`/api/expose/*`、`/api/expose/auth/*`）+ `facet expose status\|machine\|service\|grant\|revoke\|audit\|auth\|node` |
+| 控制面 API / CLI / 控制台 | `facet/expose-routes.js`（`/api/expose/*`、`/api/expose/auth/*`）+ `facet expose status\|machine\|service\|grant\|revoke\|audit\|auth\|node` + FACET 控制台 `#/expose` 页（`facet/web/src/ExposeView.tsx`） |
 | 单测 | **32 pass / 0 fail**：`lib/auth-provider.test.mjs`、`lib/expose-catalog.test.mjs`、`lib/expose-authorize.test.mjs`、`facet/expose-routes.test.mjs`（真 loopback e2e）、`facet/expose-upgrade.test.mjs` + 回归 `facet/chat-gateway-proxy.test.mjs` |
 | 验收脚本 | `node openspec/changes/cross-machine-expose/acceptance/cross-machine-expose.mjs` → `ACCEPTANCE cross-machine-expose: PASS` |
 | 真机纵切 | **PASS**（2026-12-31，本机 FACET 3231 实例 + 真 PG 库 `facet_expose_live` + 真 CLI 进程 + 真 node agent 进程 + 真 HTTP upstream `127.0.0.1:38799`）：三模式 200/401/403/404、撤销下一请求 403、机器离线 503、服务重启后节点自动重连恢复 200、逐次审计、跨账号隔离 |
@@ -105,7 +105,6 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
 
 ## 本轮没做的（后续）
 
-- 控制台网页「我的机器 → 对外入口」页面（React + 五语 i18n）：本轮用户可见面是 CLI + HTTP API + 真实对外入口；页面可直接消费 `/api/expose/*`。
 - P0 收口迁移三个历史特例：`tailscale serve --http=3155` 裸入口（仍在本机 tailnet-only 运行，建议迁到本机制
   `private`/`gateway` 或撤掉）、直播二维码 `198.51.100.10:8790`、launchd 反隧道 `com.chengsi-facet-tunnel`。
 - FACET 旧 Logto 登录（`createLogtoAuth`）尚未改走 `auth-provider`（当前 `/api/expose/*` 自成账号边界；`oidc` provider 已实现通用 discovery/PKCE/JWKS 与 Logto preset，尚未接真实 IdP 真机验收）。
@@ -204,3 +203,25 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
   - `GET /api/expose/auth/login?next=/api/expose/b/x` → 200 `text/html`（内置登录页）；
   - private 能力服务 `fd-memory` 经人类直连面：`Accept: text/html` 无 cookie → 302 到 `/api/expose/auth/login?next=%2Fapi%2Fexpose%2Fb%2Ffd-memory%2Fmcp%2Ffd-memory`；无 cookie API 调用 → 401；审计 `via=hub-direct-web`、`reason=login-redirect` / `login-required`；
   - 临时 granted 服务 `webprobe`（upstream `127.0.0.1:3155`，path `/api/health`）执行 `facet expose grant add webprobe --sub probe --scope /api/health --ttl 120 --public-hub http://chengs-mac:3155 --json` → `hubGrantUrl=http://chengs-mac:3155/api/expose/b/webprobe/api/health?grant=…`；经 tailnet 打开 `hubGrantUrl` → **200**，响应体 `/api/health` buildSha=`6fe385c03e`（证明请求经枢纽→节点隧道→本机 upstream 回到 FACET 自身）；`grant revoke` 后同一链接立即 **403**；审计记录 `via=hub-direct-web`、`slug=webprobe`、`subject=probe`、`allow=true/200` 与 `allow=false/403`。验证后已 `service rm webprobe`，生产目录恢复为 `fd-memory`、`library` 两个能力服务。
+
+## 第 7 轮：控制台「对外入口」页面（#/expose）
+
+第 4–6 轮把机制做到了 CLI/API/节点代理，但用户可见面还缺一个页面：本轮在 FACET 控制台（`facet/web`）补上「控制台 → 对外入口」入口与完整页面。
+
+- **页面**：新增 `facet/web/src/ExposeView.tsx`（约 870 行）与纯模型 `facet/web/src/expose-model.ts`。页面加载 `GET /api/expose/summary` + `GET /api/expose/grants`，展示：账号、机器在线数、服务数、生效授权、鉴权 mode、泛域名；机器表（名称/machineId/在线/agent 版本/最近上线/移除）；服务卡片（mode、ability、在线/停用/过期、upstream、paths、abilityEndpoint、url、**枢纽直连（机器）`/api/expose/x/<slug><path>`** 与 **枢纽直连（浏览器）`/api/expose/b/<slug><path>`**）；服务上「签发链接」内联表单（sub/scope/ttl）→ 一次性展示 `hubGrantUrl` 与 `grantUrl`；授权表（撤销后保留记录但状态非生效）；最近 20 条访问审计（ALLOW/DENY、method path、服务/主体/原因/通道）。
+- **写操作**：登记机器 `POST /api/expose/machines` → 一次性显示 `nodeToken` 与 `facet expose node install --machine … --token … --hub <枢纽地址>`（可复制）；登记服务 `POST /api/expose/services`；停用/启用 `PATCH …/services/:id`；移除机器/服务、撤销 grant；所有写入后重新拉取 summary 并以 toast/alert 显示错误。
+- **鉴权与地址**：管理 API 401 时显示登录门指向 `/api/expose/auth/login?next=%2F%23%2Fexpose`（并读 `/api/expose/auth/config` 显示 provider）；「给别的机器用的枢纽地址」输入默认当前 origin、持久化 `localStorage["facet.expose.hubBase"]`，用于安装命令、grant 的 `hubBaseUrl` 与枢纽直连地址；local provider 未 bootstrap 时显示提示与 `bootstrapTokenFile` 路径（不显示令牌）。
+- **导航与 i18n**：`nav-model.ts` 的 `consoleNav` 新增 `expose`（`facetShell.entries.expose`），`App.tsx` 新增 `#/expose` 路由（未登录回落 intro，页面自身再给出登录门）；`packages/core/src/shared/locales/{zh-CN,en,es,fr,ja}/common.json` 增加五语标签（对外入口 / External access / Acceso externo / Accès externe / 外部公開）；`facet/web/src/local-i18n.en.json` 补约 90 条本页英文文案；`scripts/test-facet-shell-labels.mjs` 的 `ZH_ENTRIES` 补 `expose`（并补回缺失的 `home`）。
+- **门禁实测**：
+  - `node --test facet/web/src/expose-model.test.mjs` → **5 pass / 0 fail**（新增 `hubDirectUrl` 用例：机器/浏览器直连地址、去尾斜杠、前导斜杠、根路径不拼接、空枢纽/空 slug 返回空）；
+  - `npx biome check` 对 `ExposeView.tsx / expose-model.ts / expose-model.test.mjs / nav-model.ts / App.tsx` 5 文件通过；`node scripts/check-locales.js` 通过（全部 7 bundle OK）；
+  - `npm --prefix facet/web run build` 通过（worktree 缺 `facet/web/node_modules`，临时链接 runtime release 依赖 + `web/node_modules` 共享依赖后构建成功，产出 `facet/web/dist`）；
+  - `node scripts/test-facet-shell-labels.mjs`：10 pass / 1 既有 fail（`zh-CN common.json packPage.abilities.lead` 的“功能集”在 origin/main 同样存在，非本轮引入）；
+  - `node scripts/check-skill-structure.mjs --pack packs/facet-guide` → 6/6 ✓；facet-guide 1.12.0（`facet-expose/SKILL.md` 新增「控制台网页（#/expose）」小节；六个技能 frontmatter 版本对齐，manifest 内联正文与 README 同步）。
+- **真机页面 e2e（Playwright，针对 3155 生产 API，经本地静态代理提供新构建的 facet/web/dist，127.0.0.1:5399 → 127.0.0.1:3155）**：
+  - `#/expose` 渲染成功（标题「对外入口 · 千面 FACET」，`data-testid="facet-expose-page"`，无登录门/无页面 JS 错误）；截图人工核对布局；
+  - 把「枢纽地址」改为 `http://chengs-mac:3155` 后，`fd-memory` 服务卡展示 `http://chengs-mac:3155/api/expose/x/fd-memory/mcp/fd-memory` 与 `http://chengs-mac:3155/api/expose/b/fd-memory/mcp/fd-memory`（断言精确相等）；
+  - 登记机器 `pw-probe` → 出现 `facet-expose-new-machine`，安装命令含 `--machine m_…`、`--token …`、`--hub http://chengs-mac:3155` → 移除机器 → 列表消失（API 复查仅剩 `chengs-mac`）；
+  - 登记服务 `pwprobe`（upstream `127.0.0.1:3155`、`mode=granted`、path `/api/health`）→ 出现服务卡；点「签发链接」填 `pw-tester` / `/api/health` / 600 → 出现一次性结果：`hubGrantUrl` 前缀 `http://chengs-mac:3155/api/expose/b/pwprobe/api/health`、`grantUrl` 前缀 `https://pwprobe.apps.localhost/api/health`；点撤销 → 撤销按钮消失（API 复查 `active=false, revokedAt!=null`）；移除服务 → 服务卡消失；
+  - 清理后生产目录复查：机器仅 `chengs-mac`、服务仅 `fd-memory` / `library`、grant 0 / 0。
+- **技能**：facet-guide 1.11.0 → **1.12.0**；`facet-expose/SKILL.md` 新增「控制台网页（#/expose）」说明（枢纽地址输入、机器登记、服务/授权/审计、两种枢纽直连地址与登录门）；六个技能 frontmatter 版本统一 1.12.0，manifest 内联正文/README 同步；待推送后 `facet skills sync` 刷新本机副本。

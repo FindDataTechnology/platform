@@ -25,6 +25,7 @@ import { AbilityDetailView } from "@platform/core/shared/components/domain/Abili
 import { GlobalFindPalette } from "@platform/core/shared/components/search/GlobalFindPalette";
 import { ObjectDocDetailView, ObjectDocsView } from "./ObjectDocsView";
 import { FleetsView } from "./FleetsView";
+import { ExposeView } from "./ExposeView";
 import { RbacView } from "./RbacView";
 import { WorkbenchView } from "./WorkbenchView";
 import { WorkbenchSpecView } from "./WorkbenchSpecView";
@@ -74,7 +75,7 @@ import { CopilotHost } from "./CopilotHost";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "home" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "abilityDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "dashboardBoard" | "workbench" | "workbenchSpec" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
+type View = "intro" | "home" | "chat" | "infra" | "expose" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "abilityDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "dashboardBoard" | "workbench" | "workbenchSpec" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -129,6 +130,8 @@ const VIEW_HASH: Record<View, string> = {
   rbac: "#/rbac",
   // 平台基础层观测台（facet-infra-observability）：六层共用一份快照。
   infra: "#/infra",
+  // 对外入口（cross-machine-expose 的控制台可见面）：机器 / 服务 / grant / 审计。
+  expose: "#/expose",
   legalTerms: "#/legal/terms",
   legalPrivacy: "#/legal/privacy",
   // 交流中心（add-facet-comm-center）：agent_messages 唯一账本的人面。
@@ -257,6 +260,8 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/rbac") return user ? "rbac" : "intro";
   // 平台基础层（facet-infra-observability）：签入后可读六层快照；匿名深链退回 intro。
   if (path === "#/infra") return user ? "infra" : "intro";
+  // 对外入口（cross-machine-expose）：签入后可管理机器/服务/grant；匿名深链退回 intro。
+  if (path === "#/expose") return user ? "expose" : "intro";
   // 交流中心：签入即可读账本投影；匿名深链退回 intro（API 本身也 401）。
   if (path === "#/comm") return user ? "comm" : "intro";
   if (path === "#/curate") return user?.admin ? "curate" : "intro";
@@ -1494,6 +1499,7 @@ export function App() {
           {view === "workbenchSpec" && <WorkbenchSpecView />}
           {view === "rbac" && <RbacView />}
           {view === "infra" && <InfraView />}
+          {view === "expose" && <ExposeView />}
           {view === "comm" && (
             <Container>
               <CommCenterPage refHref={(href) => (href.startsWith("/") ? `#${href}` : href)} />

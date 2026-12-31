@@ -77,3 +77,12 @@
 
 - **WHEN** 在枢纽 `grant add --public-hub http://chengs-mac:3155` 后，别的机器浏览器打开返回的 `hubGrantUrl`
 - **THEN** 200 且上游收到原路径与查询串；越界 403、撤销后 403 `grant-revoked`；private 服务无 cookie 的 HTML 请求 302 到登录页、带 cookie 200、无 cookie 的 API 调用 401；审计 `via=hub-direct-web`
+
+### Requirement: 控制台对外入口页面（#/expose）
+
+FACET 控制台 MUST 提供 `#/expose`「对外入口」可见面（导航「控制台 → 对外入口」，五语标签 `facetShell.entries.expose`），直接消费 `/api/expose/*`：展示账号、在线机器数、服务数、生效授权、鉴权模式与泛域名；可登记机器（一次性展示 `nodeToken` 与目标机 `facet expose node install … --hub <枢纽地址>` 命令）、移除机器；可登记/停用/启用/移除服务；可签发 grant（提交 `hubBaseUrl` 并展示 `hubGrantUrl` 与 `grantUrl`）与撤销 grant；展示当前仍存在服务的最近 20 条审计。页面 MUST 提供「给别的机器用的枢纽地址」输入（默认当前 origin，可改并持久化）并据此为每个服务展示枢纽直连机器调用地址 `<hub>/api/expose/x/<slug><path>` 与浏览器访问地址 `<hub>/api/expose/b/<slug><path>`。管理 API 返回 401 时页面 MUST 显示登录门并指向 `/api/expose/auth/login?next=%2F%23%2Fexpose`；local provider 未 bootstrap 时提示执行 `facet expose auth login … --bootstrap-token` 与令牌文件路径（不显示令牌内容）。纯表单/链接模型 MUST 由独立无 DOM 模块导出并有 `node --test` 单测。
+
+#### Scenario: 在控制台登记机器、发 grant、撤销并清理
+
+- **WHEN** 打开 `http://chengs-mac:3155/#/expose`，填写枢纽地址为 `http://chengs-mac:3155`，登记机器 `win-laptop`，登记服务并点击「签发链接」，再点「撤销」与「移除」
+- **THEN** 页面显示一次性 `nodeToken` 与含 `--hub http://chengs-mac:3155` 的安装命令；每个能力服务显示 `http://chengs-mac:3155/api/expose/x/<slug><path>` 与 `/api/expose/b/<slug><path>`；签发的 `hubGrantUrl` 以 `http://chengs-mac:3155/api/expose/b/<slug>` 开头；撤销后授权表不再显示可撤销按钮；移除后服务/机器立即从列表消失

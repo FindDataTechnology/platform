@@ -2350,6 +2350,7 @@
       "rbac": "Permissions",
       "comm": "Centre d'échanges",
       "infra": "Infrastructure",
+      "expose": "Accès externe",
       "home": "Espace de travail"
     },
     "account": {

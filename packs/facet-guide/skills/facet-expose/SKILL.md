@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.11.0"
+  version: "1.12.0"
 ---
 
 # 跨机对外入口（facet-expose）
@@ -23,6 +23,10 @@ facet expose auth            # 当前鉴权 provider 与登录状态
 ```
 
 本机直连 `http://127.0.0.1:3155` 时，`local` / `none` provider 自动认作本机 owner，不用登录；远程 hub 需要 `facet expose auth login --email … --password …` 并把返回的 `facet_auth=…` 设到 `FACET_EXPOSE_COOKIE`（或每次带 `--cookie`）。
+
+## 控制台网页（#/expose）
+
+FACET 控制台左侧「对外入口」页（`<hub>/#/expose`）与 CLI 同一套 `/api/expose/*`：顶部总览账号/在线机器/服务/生效授权/鉴权模式；`给别的机器用的枢纽地址` 填别的机器可达的 hub 地址（如 `http://chengs-mac:3155`），用于生成目标机安装命令、grant 的枢纽直连链接，以及每个服务的枢纽直连地址（机器调用面 `<hub>/api/expose/x/<slug><path>`、浏览器访问面 `<hub>/api/expose/b/<slug><path>`）。页面上可登记机器（拿到一次性 nodeToken 与目标机 `node install` 命令，密钥只显示一次）、登记/停用/移除服务、签发/撤销 grant，并看最近 20 条访问审计。更多权限的 API 调用未登录会显示登录门（`/api/expose/auth/login`）。
 
 ## 一条最小链路（四步）
 
