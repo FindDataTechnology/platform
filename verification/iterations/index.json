@@ -1,7 +1,25 @@
 {
   "schema": "tide-verification-index/1",
-  "updatedAt": "2026-12-31T18:05:09.314Z",
+  "updatedAt": "2026-12-31T18:09:34.583Z",
   "iterations": [
+    {
+      "iterationId": "local-20270101-live-stage-brain-llm",
+      "commit": "62b3ded9d28248f1a0d53d9899240aac3da0fbe3",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T18:09:34.583Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 297,
+        "passed": 297,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 261,
+        "scenarios": 297
+      },
+      "path": "verification/iterations/local-20270101-live-stage-brain-llm/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-brain-llm/bundle.json",
+      "customerVisible": true
+    },
     {
       "iterationId": "local-20270101-live-stage-answer-a1",
       "commit": "8020c36fed42cdef6633f40bcac26d66018d3d82",
