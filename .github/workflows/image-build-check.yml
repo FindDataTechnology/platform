@@ -224,6 +224,7 @@ jobs:
           # 吞掉（2026-12-31 首次成功构建时实测：opencode 368MB > 350MB 的 OVER 仍报 success）。
           set -euo pipefail
           node scripts/image-size-budget.mjs \
+            --scope base-runtime,runtime-acp-${{ matrix.harness }} \
             --from-docker base-runtime=base-runtime:check \
             --from-docker runtime-acp-${{ matrix.harness }}=runtime-acp-${{ matrix.harness }}:check \
             --paths runtime-acp-${{ matrix.harness }}=runtime-acp-${{ matrix.harness }}:check \
