@@ -10,8 +10,8 @@ tasks:
     acceptance:
       - id: live_stage_public_hall-1_1
         kind: command-succeeds
-        command: "node --test abilities/live-stage/test-public-hall.mjs"
-        note: "不写死内网 IP），配置与启动脚本落 D:/live-stage/，证据写回 abilities/live-stage/evidence/public-hall.json；验收 node --test abilities/live-stage/test-public-hall.mjs"
+        command: "node --test abilities/live-stage/tests/test-public-hall.mjs"
+        note: "不写死内网 IP），配置与启动脚本落 D:/live-stage/，证据写回 abilities/live-stage/evidence/public-hall.json；验收 node --test abilities/live-stage/tests/test-public-hall.mjs"
   - id: "1.2"
     kind: implement
     role: tide-implementer
@@ -23,5 +23,5 @@ tasks:
     acceptance:
       - id: live_stage_public_hall-1_2
         kind: command-succeeds
-        command: "node --test abilities/live-stage/test-leads-api.mjs"
-        note: "会话内作用域令牌或受控路径），留资字段校验 + 同一会话去重，数据仍落 hall-leads.jsonl；验收 node --test abilities/live-stage/test-leads-api.mjs"
+        command: "node --test abilities/live-stage/tests/test-leads-api.mjs"
+        note: "会话内作用域令牌或受控路径），留资字段校验 + 同一会话去重，数据仍落 hall-leads.jsonl；验收 node --test abilities/live-stage/tests/test-leads-api.mjs"

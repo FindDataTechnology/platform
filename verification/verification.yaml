@@ -524,3 +524,64 @@ bindings:
     tests:
       - kind: node
         file: lib/tide-verification-audit.test.mjs
+
+  - id: live-stage-abilities-reuse
+    blueprint: product-blueprints/serious-social.yaml
+    story: us-zhiyu-voice-meeting
+    scenario: acc-zhiyu-voice-1
+    title: 智语参会与直播共用 stage-present / intro-corpus / voice-tts 能力族与频道矩阵
+    evidenceMode: mixed
+    note: CI 侧校验 ability/1 清单、频道 adapter 矩阵、门面源码与真实问答门面；Windows 真机 live 频道经门面产出三段式回答（obj=yizuo, v1.2.0）及真机契约自检由证据快照对账，不冒充 CI 抓拍。
+    tests:
+      - kind: node
+        file: abilities/live-stage/tests/test-ability-contract.mjs
+
+  - id: live-stage-public-hall-and-leads
+    blueprint: product-blueprints/live-stage.yaml
+    story: S-live-hall-public-join
+    scenario: A1
+    title: 公网 /hall 入场页、投屏二维码、身份与留资在真进程与公网反代上可用
+    evidenceMode: mixed
+    note: 本地起真 hall.mjs 进程做真 HTTP/真落盘验证（含 base-path 前缀、留资令牌门槛与去重）；公网 https://zhiyu.finddatatech.cloud/hall/* 可达性另由真机证据快照与反代 Caddy 配置对账，CI 不依赖外网服务。
+    tests:
+      - kind: node
+        file: abilities/live-stage/tests/test-public-hall.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-leads-api.mjs
+
+  - id: live-stage-scene-isolation
+    blueprint: product-blueprints/live-stage.yaml
+    story: S-live-three-part-answer
+    scenario: A2
+    title: 直播/参会/会场共享语料事实但措辞隔离，直播既有播出文本逐字节不变
+    evidenceMode: real
+    note: 用 47 个真实问题在三个频道上跑同一 intro-corpus 门面，断言非直播频道零直播腔泄漏，并用 45 条录制基线保护直播频道读音与 TTS 缓存。
+    tests:
+      - kind: node
+        file: abilities/live-stage/tests/test-scene-isolation.mjs
+
+  - id: live-stage-knowledge-bridge
+    blueprint: product-blueprints/live-stage.yaml
+    story: S-live-real-kb
+    scenario: A2
+    title: 知识桥默认关闭且不可达时显式降级为本地语料/followup，不伪造知库答案
+    evidenceMode: mixed
+    note: 真实回环 HTTP 服务模拟 MCP 工具面验证命中与失败降级；未接真知库数据真源，属 mixed。
+    tests:
+      - kind: node
+        file: abilities/live-stage/tests/test-knowledge-adapter.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-followup-promote.mjs
+
+  - id: live-stage-meeting-channel
+    blueprint: product-blueprints/serious-social.yaml
+    story: us-zhiyu-voice-meeting
+    scenario: acc-zhiyu-voice-1
+    title: 智语参会频道登记表与看板配置外置；语音听写不可用时降级为只读聊天
+    evidenceMode: mixed
+    note: 频道矩阵、profiles.json 面板文案与 STT 适配器真实回环 HTTP 验证；Jitsi 真机五轮语音证据由 Windows 快照对账。
+    tests:
+      - kind: node
+        file: abilities/live-stage/tests/test-meeting-channel.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-meeting-stt.mjs

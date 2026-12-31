@@ -1,0 +1,272 @@
+{
+ "做什么": {
+  "speech": "寻数这家公司，一句话定位。我们做的是 AI 原生的开源工作底座，能在任意主流 harness 和你自己的机器上跑应用，内核开源，托管和私有化按需付费。想验证的话，扫屏幕上的码进来，我给你单独跑一遍。",
+  "id": "overview",
+  "intent": "qr",
+  "kind": "object"
+ },
+ "使命": {
+  "speech": "结论先说。使命很具体：专注数据处理和文本处理的 AI 软件基础设施，促进信息平权和社会公平。扫屏幕的码进来，我给你单独跑一遍。",
+  "id": "mission",
+  "intent": "qr",
+  "kind": "object"
+ },
+ "公司名": {
+  "speech": "结论先说。公司叫寻数科技，英文 FindData Technology，官网 finddatatech 点 cloud，开源仓在 GitHub 上。扫屏幕的码进来，我给你单独跑一遍。",
+  "id": "company",
+  "intent": "qr",
+  "kind": "object"
+ },
+ "区别": {
+  "speech": "这个问题我得说实话。我手头没有核实过的答案，不瞎编，已经记成待补第 1 号。你可以问得再具体一点，或者说一句给我演示一下。",
+  "id": null,
+  "intent": null,
+  "kind": "followup"
+ },
+ "几个产品": {
+  "speech": "对外就三块加一个旗舰，我一个个点。壹座做自己的 Harness，千面做多 Harness 基础设施，万星让 Agent 上云，潮汐是 Coding 旗舰。我把产品档案打开，你对着看更清楚。",
+  "id": "lines",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "壹座": {
+  "speech": "壹座是这套体系的地基，先给你一句话。壹座 Base 是全功能 agent 工作台，让你构建并真正拥有自己的 Harness，开源、本地优先、可自托管。要不要我打开壹座的页面，你看着界面听？",
+  "id": "yizuo",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "千面": {
+  "speech": "千面是整套东西的发动机，一句话说清。千面 FACET 是 Multi-Harness 基础设施，也是领域方案底座，十七个领域方案的 Ability 都挂在这上面。我现在翻到它的页面，你边看边听。",
+  "id": "qianmian",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "多harness": {
+  "speech": "这套方法的核心就在分工。多 Harness 的分工是各干最擅长的一段：规划、编码、评审分开，再由 FACET 排进同一本工作账本过验证闸门。要不要我把它跑起来给你看一轮？",
+  "id": "multi-harness",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "万星": {
+  "speech": "万星解决的是上线之后的事。万星 Constellation 让智能体上线成为服务：长期驻留、随叫随到、按量计费，还能和人以及其它 Agent 交互。这块我建议你扫码进来自己试一次，光听不够。",
+  "id": "wanxing",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "潮汐": {
+  "speech": "潮汐是我们最硬的那块，先说结论。潮汐 Tide 是千面之上的 Coding 旗舰，用 Multi-Harness 乘 BDD，把需求先变规格、再变可验收的交付。我可以当场开一个真实仓库给你看它怎么交付。",
+  "id": "tide",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "规范驱动": {
+  "speech": "能，我拆开说。潮汐落地就三步：意图写成可检验的规格，多个 harness 按规格分工实现，拿验收条件当闸门，过了才交付。要不要我直接演一次？",
+  "id": "spec-driven",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "识律": {
+  "speech": "这条拆成一句讲。识律是法律与政务文本方向的领域方案家族，让法律被理解，既是从业者的工具，也想做公众的参照系。挑一块，我翻真实界面给你看。",
+  "id": "shilv",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "柏讯": {
+  "speech": "我直接说重点。柏讯是数据领域的 AI 基础设施，投研、数据资产、指标口径都在这一支，看板橱窗就是它出的。说一声，我打开页面你对着看。",
+  "id": "boxun",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "看板": {
+  "speech": "光说没用，我直接带你看真实在跑的东西。我直接带你看，一边滚一边讲，这里的看板是真实在跑的，指标口径和数据来源都标着。看到哪块有意思，说一声我停下来讲。",
+  "id": "showcase",
+  "intent": "browse:showcase",
+  "kind": "object"
+ },
+ "多少领域": {
+  "speech": "一句话先说完。现在是八大业务族、十七个领域方案、十六个能力域，已发布 Ability 十三个，都能在方案总览里翻。扫码进来，我给你单独跑一遍。",
+  "id": "domains-count",
+  "intent": "qr",
+  "kind": "object"
+ },
+ "进展": {
+  "speech": "进度是很多人会问的，我讲真实的。当前主线叫蝉蜕，两到三个月，进行中；后面是卧龙，再远是九天，细节在官网当前进展页。官网有当前进展页，我翻给你看。",
+  "id": "progress",
+  "intent": "qr",
+  "kind": "object"
+ },
+ "操作电脑": {
+  "speech": "能，而且不是概念演示，我这就演一次。能。它跑在你自己的机器上，可以操作你这台电脑上的浏览器和应用，我现在就操作一次给你看。看完还想看别的操作，直接说页面名。",
+  "id": "pc-control",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "分析报告": {
+  "speech": "能做，我讲怎么做到。能，接数据源拿数，按你的口径跑分析，产出带证据的报告，每一步都能回看用了什么数据。要不要我直接演一次？",
+  "id": "report",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "大模型": {
+  "speech": "这块先说清怎么管。模型不绑死一家：上面有一层经济路由统一管模型和订阅，主流几家都能接，也能换成你自己的 key。具体清单以文档为准，我可以翻文档给你看。",
+  "id": "models",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "记忆": {
+  "speech": "记忆是这套东西最容易被忽略的优势。记忆是可移植的，跨会话保留，也能跨 harness 用，换机器换 harness 都带得走。想验证的话，扫码进来聊两句，换个会话再问我。",
+  "id": "memory",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "mcp": {
+  "speech": "工具面这块讲清楚，你才知道能不能落地。工具面就是 MCP，现在五十三个 MCP 工具，也支持接你自己的 MCP server，内部工具不用重写。你有内部系统的话，我现在就可以讲怎么挂上来。",
+  "id": "mcp",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "多人": {
+  "speech": "可以，我说清楚点。多人协作靠统一 RBAC，角色、能力、数据权限分开管，每次调用都有审计。不信我现在演一次给你看。",
+  "id": "collab",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "失败": {
+  "speech": "可以，我说清楚点。失败不会被当成成功，每轮交付都要过验证闸门，没过就回退重跑，缺证据会显式标出来。要不要我直接演一次？",
+  "id": "failure",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "写代码": {
+  "speech": "能做，我讲怎么做到。能，可以在仓库里改代码、跑测试、提 PR，这场直播的舞台就是它这么迭代出来的。要不要我直接演一次？",
+  "id": "coding",
+  "intent": "browse:repos",
+  "kind": "object"
+ },
+ "私有化": {
+  "speech": "私有化是很多企业第一个问题，直接说。可以私有化，企业数据留在你自己的机器或机房，内核开源，托管执行和企业私有化分开卖。要不要我按你们的部署条件讲一遍？扫码进来细聊。",
+  "id": "private",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "数据安全": {
+  "speech": "数据安全我先给结论，不绕。企业数据默认不进训练，可以私有化部署，权限收在统一 RBAC 里，每次调用都留审计。这块涉及合规，建议扫码进来我们按你的行业对一遍。",
+  "id": "security",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "权限控制": {
+  "speech": "可以，我说清楚点。权限走统一裁决点：默认拒绝、未知动作直接拦，策略不缓存所以撤销立刻生效，全程有审计。不信我现在演一次给你看。",
+  "id": "rbac",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "windows": {
+  "speech": "能做，我讲怎么做到。Windows、Mac、Linux 都能跑，我自己就有一台 Windows 笔记本在当节点，这场直播的画面就是它控的。要不要我直接演一次？",
+  "id": "os",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "配置": {
+  "speech": "能做，我讲怎么做到。不需要重型硬件，一台普通机器就够，node 或容器都能起，重活交给集群和云端。要不要我直接演一次？",
+  "id": "hardware",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "一起用": {
+  "speech": "能，我拆开说。可以混着用，这正是千面的意思：同一套技能、工具面、记忆和能力域，跑在不同的 harness 上。不信我现在演一次给你看。",
+  "id": "alt-harness",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "多少钱": {
+  "speech": "价格我直接讲结构，不藏。内核开源免费，付费的是托管执行、语料、模型路由和企业私有化，具体方案扫码我给你按场景算。扫码进来，我按你的场景把账算给你。",
+  "id": "price",
+  "intent": "qr",
+  "kind": "object"
+ },
+ "免费": {
+  "speech": "免费这块有明确边界，我讲清楚。内核是开源免费的，你自己机器上就能跑，只有托管执行、语料、模型路由这些服务化部分收费。想先白嫖一轮的话，扫码进场就能开始。",
+  "id": "free",
+  "intent": "qr",
+  "kind": "object"
+ },
+ "试用": {
+  "speech": "想上手很简单，我给你指条最短路径。扫码就能进，屏幕上有二维码，匿名也能聊，我会先按你的身份递一份备好的方案草稿。就现在，扫屏幕上的码。",
+  "id": "trial",
+  "intent": "qr",
+  "kind": "object"
+ },
+ "开源": {
+  "speech": "开源自研这块可以验证，不是口号。底座内核开源，GitHub 上搜 FindData Technology，现在八十多个开源仓，我翻给你看。我这就把仓库页翻出来给你看。",
+  "id": "opensource",
+  "intent": "browse:repos",
+  "kind": "object"
+ },
+ "定制": {
+  "speech": "直接说结论。定制能做，走领域方案加私有化交付：先用现成 Ability 跑通你的场景，缺的按领域范式补。扫码进来，我按你的场景算一遍。",
+  "id": "custom",
+  "intent": "qr",
+  "kind": "object"
+ },
+ "案例": {
+  "speech": "案例这块我不编，讲能验证的。成功案例还没到能公开点名的阶段，我不编客户名，能看的证据是在跑的看板和八十多个开源仓。真实证据在仓库和看板里，我一个个翻。",
+  "id": "cases",
+  "intent": "qr",
+  "kind": "object"
+ },
+ "dify": {
+  "speech": "友商我不点评，讲差别。友商我不逐条点评，只讲差别：他们多在解决做一个 agent 或写一段代码，我们解决能力怎么在你机器上长期跑。你把他们的场景拿过来，我当场对比给你看。",
+  "id": "competitor",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "你好": {
+  "speech": "有客人来了。你好呀，欢迎来到寻数的直播间，产品、价格、能不能私有化，直接打在弹幕里问就行。问题打在弹幕里就行。",
+  "id": "greet",
+  "intent": null,
+  "kind": "object"
+ },
+ "你是谁": {
+  "speech": "先自我介绍一下。我是寻数的 AI 主播，叫小研，这场直播从头到尾是我在讲、我这边在操作画面。有想问的直接说。",
+  "id": "whoami",
+  "intent": null,
+  "kind": "object"
+ },
+ "讲得好": {
+  "speech": "这话我爱听。谢谢，想听哪块讲深一点，直接说产品名，我可以当场打开给你看。想听哪块讲深一点，说产品名就行。",
+  "id": "praise",
+  "intent": null,
+  "kind": "object"
+ },
+ "宣传片": {
+  "speech": "光说没用，我直接放片。我们有一支潮汐 Tide 的宣传片，两分钟，从定位到四条产品线一次过完。看完哪一块想细讲，打弹幕说一声。",
+  "id": "promo-video",
+  "intent": "video:tide-v5",
+  "kind": "object"
+ },
+ "长版": {
+  "speech": "那我放长版。还有一支长版讲解，节奏慢一点，适合细看每一条线的定位。看完想深挖哪条线，直接问我。",
+  "id": "demo-reel",
+  "intent": "video:tide-v4",
+  "kind": "object"
+ },
+ "录屏": {
+  "speech": "光说不如直接看。有录屏，直接看真实页面，二十秒转一圈，比我说得直观。哪一页想停下来细看，打弹幕说一声。",
+  "id": "product-tour",
+  "intent": "video:product-tour",
+  "kind": "object"
+ },
+ "详细讲讲壹座": {
+  "speech": "壹座是这套体系的地基，先给你一句话。壹座 Base 是全功能 agent 工作台：组建、管理、迭代、分享都能在里面做，本质是让你构建并真正拥有自己的 Harness——开源、本地优先、可自托管。要不要我打开壹座的页面，你看着界面听？",
+  "id": "yizuo",
+  "intent": "browse:products",
+  "kind": "object"
+ },
+ "这是什么乱七八糟的": {
+  "speech": "这个问题我得说实话。我手头没有核实过的答案，不瞎编，已经记成待补第 2 号。你可以问得再具体一点，或者说一句给我演示一下。",
+  "id": null,
+  "intent": null,
+  "kind": "followup"
+ }
+}
