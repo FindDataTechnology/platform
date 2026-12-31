@@ -1,8 +1,0 @@
-id: mobile-interaction-ci-green
-kind: acceptance
-script: acceptance/mobile-interaction-ci-green.mjs
-run: node openspec/changes/mobile-interaction-ci-green/acceptance/mobile-interaction-ci-green.mjs
-asserts:
-  - 三条陈旧断言脚本在 HEAD 上逐条全绿（node --test 三条分别 exit 0，无 skip）
-  - biome 全仓 error 数为 0（--diagnostic-level=error）
-  - 负例自证：把 resolveSelection(null) 的期望改回旧值后 test-pack-workbench-model.mjs 判红；从 AgentSpecSheet.tsx 移除 ContractSections 导入后 test-contract-sections-shared.mjs 判红

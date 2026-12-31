@@ -1,9 +1,0 @@
-id: mobile-control-plane-tier1
-kind: acceptance
-script: acceptance/mobile-control-plane-tier1.mjs
-run: node openspec/changes/mobile-control-plane-tier1/acceptance/mobile-control-plane-tier1.mjs
-asserts:
-  - /tide 与 /abilities/board 在 miniapp 与 app 的分类均「已有」且 ref 命中两端 inventory
-  - 三端对账门 verdict=pass、未分类 0、问题 0
-  - 两端四个页面文件存在且调用内核归一化，未直接上屏原始 row.updatedAt/status/gateVerdict
-  - 四页各自接上三态契约、深色配色与内核词条；test/mobile-*.test.mjs 全绿
