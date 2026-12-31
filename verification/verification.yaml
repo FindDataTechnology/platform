@@ -568,3 +568,25 @@ bindings:
     tests:
       - kind: node
         file: test/steward-team-memory-wiring.test.mjs
+
+  - id: ci-frontend-evidence-index-test
+    blueprint: product-blueprints/frontend-solution.yaml
+    story: us-frontend-ci-evidence
+    scenario: A1
+    title: 移动端证据索引与商店上架材料生成
+    evidenceMode: mock
+    note: 归档后的 acceptance 单测用夹具索引验证证据标记与商店材料生成，不连真实 CI/设备。
+    tests:
+      - kind: node
+        file: openspec/changes/archive/2027-01-01-ci-frontend-evidence-chain/acceptance/mobile-evidence-index.test.mjs
+
+  - id: education-public-catalog-live-evidence
+    blueprint: product-blueprints/education.yaml
+    story: us-edu-public-catalog-live
+    scenario: acc-edu-pub-1
+    title: 教育公开目录匿名真调回执与产物互锁
+    evidenceMode: real
+    note: 脚本按仓内在册真实回执独立复算 sha256、许可层分组与库计数；不重新发起公网请求，仅复算已记录的真运行证据。
+    tests:
+      - kind: node
+        file: scripts/test-education-public-catalog-stories.mjs

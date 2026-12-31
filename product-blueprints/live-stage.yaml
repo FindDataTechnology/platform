@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: '2027-01-01'
 domain: live-stage
 vision: 让一场直播从「临场发挥」变成「调用一个带版本的对象」：观众问什么，先从固定语料取 一条 hook/body/cta 齐全的答案；取不到就如实记为待补，不现场编；画面跟着讲解翻到 真实页面或片库；不论手机直播、电脑直播还是会议共享，同一份安全区档案决定内容摆在哪。
@@ -119,7 +119,8 @@ user_stories:
     when: 用该频道画布尺寸截图
     then: 标题、正文与字幕块全部落在安全矩形内，无越界像素
   links:
-    changes: []
+    changes:
+    - live-stage-safety-zone
 - id: S-live-video-library
   as_a: R-operator
   i_want: 语料里写一行 demo 就能把宣传片或录屏全屏放出去，放完自动回字幕舞台
@@ -292,6 +293,9 @@ user_stories:
     changes:
     - domain-orchestration-live-stage
 history:
+- version: 11
+  date: '2027-01-01'
+  note: 挂链 live-stage-safety-zone：POST /api/layout 只写 LIVE_STAGE_ROOT/layout.json 并合并进有效 profiles（不再改代码树 profiles.json），runtime 轮询热重排不 reload；safety-zone.test.mjs 2/2 绿，真 Chrome 159 实测四 live 预设关键块均在安全矩形内（maxOverflow=0）、scale 1/0.8165/1/1；bindings +2 real。
 - version: 10
   date: '2027-01-01'
   note: 挂链 live-stage-video-library：语料 demo.kind=video → 先念白后 director video 放片、ended 上报 2.5s 回字幕舞台；video.html cover 播放帧 3s 后隐顶栏/遮罩、字幕只在 speaking 时出现；新 video-library.test.mjs 2/2 绿、bindings 2 条 real（含真 Chrome 159 抽帧与自然播完实测）。
