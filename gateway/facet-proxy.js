@@ -185,6 +185,13 @@ export function facetRequest({
 // Base audit). Proxy the exact facet-owned prefixes on the same verified-
 // identity channel as the marketplace below; the cell never duplicates the
 // data stores.
+// Ownership boundary (2026-12-31): installed packs and their pack-dashboard
+// bytes are Base-cell owned (Base's server/routes/packs.js mounts
+// GET /api/mypacks and GET /api/pack-dashboard/* from the cell's own
+// installed_packs). FACET may run as a shared service whose installed_packs is
+// unrelated to a user's cell, so /api/mypacks and /api/pack-dashboard/* must
+// NEVER be proxied here. Only read/runtime faces that operate on the pack
+// (dashboards registry, workbench specs, abilities, workbench calls) forward.
 export const FACET_HOSTED_SURFACE_PATHS = [
   "/api/abilities",
   "/api/abilities/*",
@@ -194,8 +201,6 @@ export const FACET_HOSTED_SURFACE_PATHS = [
   "/api/ability-ops/*",
   "/api/ability-calls",
   "/api/ability-calls/*",
-  "/api/pack-dashboard",
-  "/api/pack-dashboard/*",
   "/api/dashboards",
   "/api/dashboards/*",
   "/api/workbench-specs",

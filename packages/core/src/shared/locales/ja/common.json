@@ -8811,7 +8811,9 @@
     "runtimeOffline": "オフライン",
     "runtimeUpToDate": "最新です",
     "runtimePending": "{{sha}} への更新待ち",
-    "runtimeDiskWarn": "ディスク残量注意"
+    "runtimeDiskWarn": "ディスク残量注意",
+    "baseHomeEyebrow": "BASE · PACK ワークベンチ",
+    "baseBoundaryNote": "インストール済み Pack は Base のインストールテーブルで管理されます（インストール/アンインストールは Base で実施）。ダッシュボード一覧と実行面は FACET が提供します。"
   },
   "facetNav": {
     "abilities": "能力",

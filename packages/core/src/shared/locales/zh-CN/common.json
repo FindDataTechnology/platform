@@ -8811,7 +8811,9 @@
     "runtimeOffline": "离线",
     "runtimeUpToDate": "已是最新",
     "runtimePending": "待更新 {{sha}}",
-    "runtimeDiskWarn": "磁盘预警"
+    "runtimeDiskWarn": "磁盘预警",
+    "baseHomeEyebrow": "壹座 · PACK 工作台",
+    "baseBoundaryNote": "已安装 Pack 由壹座安装表管理（安装/卸载在壹座完成）；看板目录与运行面由 FACET 提供。"
   },
   "facetNav": {
     "abilities": "能力",

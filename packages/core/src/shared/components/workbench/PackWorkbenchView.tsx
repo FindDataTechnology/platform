@@ -22,6 +22,7 @@ import {
   Brain,
   Cable,
   ChevronRight,
+  Database,
   ExternalLink,
   FolderKanban,
   Home,
@@ -69,6 +70,12 @@ export interface PackWorkbenchViewProps {
   onAskFacet?: (context: string) => void;
   /** "hash" (FACET default) or "path" (Base routes: /dashboards, /packs, /tide). */
   linkMode?: WorkbenchLinkMode;
+  /**
+   * Which shell is hosting this view. "facet" (default) renders FACET's own
+   * eyebrow; "base" renders the Base host boundary bar: installed packs come
+   * from Base's install table, while the dashboard catalog/runtime is FACET's.
+   */
+  host?: "facet" | "base";
 }
 
 interface HealthPayloadLike {
@@ -208,7 +215,7 @@ function isSameSelection(a: WorkbenchSelection | null, b: WorkbenchSelection): b
   return false;
 }
 
-export function PackWorkbenchView({ onImmersiveChange, onAskFacet, linkMode = "hash" }: PackWorkbenchViewProps) {
+export function PackWorkbenchView({ onImmersiveChange, onAskFacet, linkMode = "hash", host = "facet" }: PackWorkbenchViewProps) {
   const { t } = useTranslation();
 
   const [dashPayload, setDashPayload] = useState<DashboardPayloadLike | null>(null);
@@ -749,7 +756,7 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet, linkMode = "h
     <div className="min-h-0 flex-1 overflow-y-auto" data-testid="facet-workbench-home-view">
       <div className="mx-auto w-full max-w-[1400px] space-y-8 px-4 py-6 md:px-8 md:py-8">
         <header className="space-y-3">
-          <p className="font-mono text-xs uppercase tracking-wide text-muted-foreground">{t("facetWorkbench.homeEyebrow")}</p>
+          <p className="font-mono text-xs uppercase tracking-wide text-muted-foreground">{host === "base" ? t("facetWorkbench.baseHomeEyebrow") : t("facetWorkbench.homeEyebrow")}</p>
           <h1 className="text-2xl font-semibold tracking-tight">{t("facetWorkbench.homeTitle")}</h1>
           <p className="max-w-3xl text-sm leading-6 text-muted-foreground">{t("facetWorkbench.homeSubtitle")}</p>
           <div className="flex flex-wrap items-center gap-2">
@@ -1398,15 +1405,27 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet, linkMode = "h
     body = homeView;
   }
 
+  const sourceBoundary = host === "base" && !focusMode ? (
+    <div
+      data-testid="facet-workbench-source-boundary"
+      className="flex shrink-0 items-center gap-2 border-b border-border bg-muted/40 px-4 py-1.5 text-[11px] leading-4 text-muted-foreground md:px-6"
+    >
+      <Database className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      <span className="min-w-0">{t("facetWorkbench.baseBoundaryNote")}</span>
+    </div>
+  ) : null;
+
   return (
     <div
       className="flex h-full min-h-0 w-full overflow-hidden bg-background text-foreground"
       data-testid="facet-pack-workbench"
+      data-host={host}
       data-focus={focusMode ? "1" : "0"}
       data-sidebar={collapsed ? "collapsed" : "expanded"}
     >
       {!focusMode && sidebar}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {sourceBoundary}
         {body}
       </div>
       {focusMode && !activeBoard && (

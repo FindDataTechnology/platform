@@ -8811,7 +8811,9 @@
     "runtimeOffline": "Sin conexión",
     "runtimeUpToDate": "Al día",
     "runtimePending": "Actualización {{sha}} pendiente",
-    "runtimeDiskWarn": "Disco bajo"
+    "runtimeDiskWarn": "Disco bajo",
+    "baseHomeEyebrow": "BASE · WORKBENCH DE PACKS",
+    "baseBoundaryNote": "Los packs instalados viven en la tabla de instalación de Base (instalar/desinstalar en Base); el catálogo de paneles y la superficie de ejecución los aporta FACET."
   },
   "facetNav": {
     "abilities": "Capacidades",
