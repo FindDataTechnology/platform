@@ -23,4 +23,4 @@ TUT-01 的 04-审片与证据.md 写明「v1 横版成片包是『示意界面 +
    - CLI：`scripts/audit-content-completion.mjs --backlog <content-backlog-v1.json> [--copy <ITEM_ID>=<发布文案>]... [--out <report.json>] [--json]`（PASS exit 0 / FAIL exit 1 / 用法读盘错 exit 2）。
 3. **真实跑**：
    - TUT-01 成片全量 14916 帧逐帧扫描 → 14476 个示意帧中 14 帧缺「示意」角标（帧 14048–14061，468.27s 起，位于章节间切到尾卡的 0.45s 过渡）判红；品牌结尾卡 440 帧按设计无角标不判红。
-   - 真台账 `content-backlog-v1.json`：TUT-01 判 animatic、不计入已完成；`TUT-01/03-发布文案.md` 第 74/137/161 行三处「真实录屏」判红。
+   - 真台账 `content-backlog-v1.json`：TUT-01 判 animatic、不计入已完成；`TUT-01/03-发布文案.md` 原第 74/137/161 行三处「真实录屏」判红——2027-01-01 已按审计结论校正为 v1 实际口径（animatic、8:17.20、实测章节时间轴，violations=0）；坏文案负例改由测试内合成 fixture 保留。

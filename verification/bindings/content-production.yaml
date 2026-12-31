@@ -167,7 +167,7 @@ bindings:
   scenario: A2
   title: 自称教程但未取得真实录屏的成片标 animatic 不计入已完成；发布包不得称真实录屏教程
   evidenceMode: real
-  note: 真台账真发布文案：content-backlog-v1.json 的 TUT-01 判 animatic 且 counts_as_completed=false；03-发布文案.md 第 74/137/161 行「真实录屏」3 处判红（PUBLISH_COPY_CLAIMS_REAL_RECORDING）exit 1；否定引用（不是真实录屏/未取得真实录屏/不得称）不误报；自称 delivered 的 animatic 教程另判 ANIMATIC_COUNTED_AS_COMPLETED；CLI 用法读盘错 exit 2。
+  note: 真台账真发布文案：content-backlog-v1.json 的 TUT-01 判 animatic 且 counts_as_completed=false；TUT-01/03-发布文案.md 已按 v1 实际口径校正（8:17.20、示意样片 animatic、并非真实录屏、实测章节时间轴）→ violations=0、verdict=pass、CLI exit 0 且输出无 PUBLISH_COPY_CLAIMS_REAL_RECORDING；合成坏文案 fixture「全流程真实录屏，可复现。」→ exit 1 点名第 1 行 PUBLISH_COPY_CLAIMS_REAL_RECORDING；否定引用（不是真实录屏/未取得真实录屏/不得称）不误报；自称 delivered 的 animatic 教程另判 ANIMATIC_COUNTED_AS_COMPLETED；CLI 用法读盘错 exit 2。
   tests:
   - kind: node
     file: lib/test/content-real-vs-schematic.test.mjs
