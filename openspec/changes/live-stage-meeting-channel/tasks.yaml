@@ -1,0 +1,27 @@
+tasks:
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    change: live-stage-meeting-channel
+    harness: doubao
+    cls: codeable
+    files:
+      - abilities/live-stage/README.md
+    acceptance:
+      - id: live_stage_meeting_channel-3_1
+        kind: command-succeeds
+        command: "node --test abilities/live-stage/test-meeting-channel.mjs"
+        note: "保留独立启动脚本，补 runtime 配置字段），上屏画布文案从 profiles.json/board-config.json 派生而非写死；验收 node --test abilities/live-stage/test-meeting-channel.mjs"
+  - id: "3.2"
+    kind: implement
+    role: tide-implementer
+    change: live-stage-meeting-channel
+    harness: doubao
+    cls: codeable
+    files:
+      - abilities/live-stage/README.md
+    acceptance:
+      - id: live_stage_meeting_channel-3_2
+        kind: command-succeeds
+        command: "node --test abilities/live-stage/test-meeting-stt.mjs"
+        note: "ability/meeting-stt/）：可用时把会议口头提问转写后送入与聊天同一 answer() 队列；不可用时明确降级为只读聊天文字并写状态，不伪造听懂；验收 node --test abilities/live-stage/test-meeting-stt.mjs"
