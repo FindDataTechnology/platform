@@ -139,6 +139,8 @@ test("classifySprintFailure categorizes retryable and terminal failures", () => 
   assert.deepEqual(classifySprintFailure("facet: ACP session/prompt Internal error: Execution could not be confirmed stopped. This session is history-only."), { kind: "systemic", retryable: true });
   assert.deepEqual(classifySprintFailure("socket hang up ECONNRESET"), { kind: "transient", retryable: true });
   assert.deepEqual(classifySprintFailure("facet: ACP agent exited (code 3, signal null)"), { kind: "transient", retryable: true });
+  assert.deepEqual(classifySprintFailure("facet: ACP session/prompt Local execution is unavailable. Please try again."), { kind: "transient", retryable: true });
+  assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "facet: ACP session/prompt Local execution is unavailable. Please try again." }), { kind: "transient", retryable: true }, "ACP local-execution blip previously stored as candidate is retried");
   assert.deepEqual(classifySprintFailure("agent gave up without a recognizable runtime problem"), { kind: "candidate", retryable: false });
   assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "ERR_MODULE_NOT_FOUND" }), { kind: "infra", retryable: true }, "stale candidate classification is upgraded when the error text is retryable");
   assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "facet: ACP initialize failed: ACP initialize timed out after 30000ms" }), { kind: "systemic", retryable: true }, "historical ACP initialize timeout miscandidate is retried");

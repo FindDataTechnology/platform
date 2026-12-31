@@ -949,7 +949,7 @@ function resetStaleRunningPackets(sprint, persist) {
 }
 
 function isTransientAcpError(text) {
-  return /MCP servers did not become ready in time|ACP Internal error|ACP "invalid argument"|ACP agent exited \(code \d+|ACP agent exited \(signal|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up|fetch failed|rate limit|too many requests|\b429\b|overloaded|temporarily unavailable|No space left on device/i.test(String(text ?? ""));
+  return /MCP servers did not become ready in time|ACP Internal error|ACP "invalid argument"|ACP agent exited \(code \d+|ACP agent exited \(signal|Local execution is unavailable|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up|fetch failed|rate limit|too many requests|\b429\b|overloaded|temporarily unavailable|No space left on device/i.test(String(text ?? ""));
 }
 
 // Errors that indicate the local ACP runtime itself is broken for every
