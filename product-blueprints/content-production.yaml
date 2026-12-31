@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: '2027-01-01'
 domain: content-production
 vision: 把对外内容从「一次发布」变成一条有闸的生产线：每条选题先带证据，每条成片先过合规硬闸 与审美闸，每次发布留下可复核回执，每轮表现写回下次选题——同一条流程能从一条片放大到 一个领域包、一个平台矩阵。
@@ -138,7 +138,8 @@ user_stories:
     when: 复核公开状态
     then: 必须能给出平台侧可见证据；只见到发布成功页的必须记为待复核
   links:
-    changes: []
+    changes:
+    - content-publish-receipts
 - id: S-cp-lessons-feed-back
   as_a: R-analyst
   i_want: 每轮表现写回 lessons 供下一轮选题使用
@@ -219,6 +220,9 @@ user_stories:
     changes:
     - domain-orchestration-content-production
 history:
+- version: 7
+  date: '2027-01-01'
+  note: S-cp-publish-receipts 落载体 change content-publish-receipts：发布回执六项必填 + 「已发布」须平台侧可见证据（只见发布成功页记待复核）+ 清单审计 CLI；真发布结果 11/11 条不完整。
 - version: 6
   date: '2027-01-01'
   note: S-cp-naming-discipline 落载体 change content-naming-discipline：对外文案口径机检（六条旧口径规则 + 合规替代 + 说明性引用不误报 + 自带必红负例），真物料跑出 01-多平台发布文案 2 处「六大领域都有现成方案」。

@@ -91,3 +91,23 @@ bindings:
   tests:
   - kind: node
     file: lib/test/content-naming-check.test.mjs
+- id: bind-content-production-publish-receipts-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-publish-receipts
+  scenario: A1
+  title: 发布回执六项必填，缺任一项即不完整回执并点名缺项
+  evidenceMode: real
+  note: 真盘：createPublishReceipt 六项齐全回执逐项断言；缺 cover/work_id 抛 RECEIPT_INCOMPLETE 点名「封面、作品标识」；真子进程 CLI 审不完整回执文件 exit 1 输出缺项「作品标识」。
+  tests:
+  - kind: node
+    file: lib/test/content-publish-receipt.test.mjs
+- id: bind-content-production-publish-receipts-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-publish-receipts
+  scenario: A2
+  title: 「已发布」必须有平台侧可见证据，只见发布成功页记为待复核且判红
+  evidenceMode: real
+  note: 真盘：claimPublished(platform_visible+url/detail)→published；success_page_only→pending_verification 且 reason 含「发布成功页」「待复核」；CLI 审声称已发布但只有成功页的回执 exit 1 输出 [unverified]；六项齐全+platform_visible → exit 0 result=PASS；清单抽取/错误边界 exit 2。
+  tests:
+  - kind: node
+    file: lib/test/content-publish-receipt.test.mjs
