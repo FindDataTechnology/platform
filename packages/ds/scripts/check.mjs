@@ -5,7 +5,7 @@
  * 退出码 1 = 有漂移（CI 必须挂）
  */
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { join, dirname, resolve, relative } from 'node:path';
+import { join, dirname, resolve, } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -76,7 +76,7 @@ ok.push(`页面类型：${Object.keys(surfaces).length} 种，引用组件全部
 
 /* 3.5 声明了行为的组件：机器必须在适配器里注册，且引擎版本要与 package.json 一致 */
 const mounterSrc = readFileSync(join(ROOT, 'behavior/src/behavior.js'), 'utf8');
-const registry = (mounterSrc.match(/const MOUNTERS = \{([^}]*)\}/) || [, ''])[1];
+const registry = (mounterSrc.match(/const MOUNTERS = \{([^}]*)\}/) || [undefined, ''])[1];
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const deps = { ...pkg.dependencies, ...pkg.devDependencies };
 let behaveCount = 0;

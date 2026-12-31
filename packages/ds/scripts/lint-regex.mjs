@@ -35,7 +35,12 @@ if (!files.length) {
 
 const lineCol = (text, index) => {
   let line = 1, col = 1;
-  for (let i = 0; i < index; i++) text[i] === '\n' ? (line++, (col = 1)) : col++;
+  for (let i = 0; i < index; i++) {
+    if (text[i] === '\n') {
+      line++;
+      col = 1;
+    } else col++;
+  }
   return { line, col };
 };
 
@@ -71,7 +76,7 @@ for (const file of files) {
       alias.value === '*'
         ? ''
         : alias.value === 'true'
-          ? `(?:=(?:["']?true["']?|\{[^}]*\}))?`
+          ? `(?:=(?:["']?true["']?|{[^}]*}))?`
           : `=["']?${alias.value}["']?`;
     const re = new RegExp(`<([A-Z][A-Za-z0-9]*)\\b[^>]*?\\b${attr}\\b${valRe}`, 'g');
     for (const m of text.matchAll(re)) {

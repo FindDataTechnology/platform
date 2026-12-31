@@ -120,7 +120,7 @@ function diffAgainst(release) {
   }
 }
 
-const bump = (level) => {
+const bump = (_level) => {
   if (!changes.length) return 'patch';
   if (changes.some((c) => c.level === 'major')) return 'major';
   if (changes.some((c) => c.level === 'minor')) return 'minor';

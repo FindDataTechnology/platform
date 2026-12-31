@@ -20,7 +20,7 @@ const args = process.argv.slice(2);
 const jsonOut = args.includes('--json');
 const only = args.includes('--target') ? args[args.indexOf('--target') + 1] : null;
 const noA11y = args.includes('--no-a11y');
-const a11yOnly = args.includes('--a11y-only');
+const _a11yOnly = args.includes('--a11y-only');
 
 const TARGETS = [
   { id: 'vanilla', label: '零依赖版（原生 + Zag）', page: 'demo/conformance.html' },
@@ -54,6 +54,7 @@ const AXE = join(ROOT, 'node_modules/axe-core/axe.min.js');
 const runAxe = async (page) => {
   await page.addScriptTag({ path: AXE });
   return page.evaluate(async () => {
+    // biome-ignore lint/correctness/noUndeclaredVariables: axe is injected into the page by addScriptTag
     const r = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } });
     return r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help }));
   });

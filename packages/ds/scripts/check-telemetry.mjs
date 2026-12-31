@@ -12,7 +12,7 @@
  *   4. 隐私：emit 参数里不许出现 denylist 字段（children/label/value/...），全局 render 除外
  */
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, dirname, basename } from 'node:path';
+import { join, dirname, } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');

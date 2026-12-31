@@ -228,7 +228,7 @@ await browser.close();
 
 const pass = results.filter((r) => r.status === 'PASS').length;
 const fail = results.filter((r) => r.status === 'FAIL').length;
-const pad = (s) => String(s).padEnd(58 - [...String(s)].length + [...String(s)].length);
+const _pad = (s) => String(s).padEnd(58 - [...String(s)].length + [...String(s)].length);
 
 console.log(`\n传感面行为验收（真 Chromium · 真点击）\n事件总量 ${onCount} 条，交互事件 ${onCount - rendered.size} 条\n`);
 for (const r of results) {

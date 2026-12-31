@@ -141,6 +141,7 @@ const events$ = {};
 
 for (const e of events) {
   const comp = e.component;
+  // biome-ignore lint/suspicious/noAssignInExpressions: lazy map init
   const c = (byComponent[comp] ??= {
     events: 0,
     sessions: new Set(),

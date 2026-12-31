@@ -25,7 +25,10 @@ const verbose = args.includes('--verbose');
 const read = (p) => JSON.parse(readFileSync(join(ROOT, 'contract', p), 'utf8'));
 const flatten = (node, path = [], out = {}) => {
   if (!node || typeof node !== 'object') return out;
-  if ('$value' in node) return (out[path.join('.')] = node.$value), out;
+  if ('$value' in node) {
+    out[path.join('.')] = node.$value;
+    return out;
+  }
   for (const [k, v] of Object.entries(node)) if (!k.startsWith('$')) flatten(v, [...path, k], out);
   return out;
 };

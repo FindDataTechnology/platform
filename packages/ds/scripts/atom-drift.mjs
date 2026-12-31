@@ -74,7 +74,10 @@ for (const d of dirs) {
 const byFile = {};
 for (const r of repos)
   for (const [name, info] of Object.entries(r.files))
-    if (!info.isShim) (byFile[name] ??= []).push({ repo: r.repo, ...info });
+    if (!info.isShim) {
+      if (!byFile[name]) byFile[name] = [];
+      byFile[name].push({ repo: r.repo, ...info });
+    }
 
 const converged = repos
   .map((r) => ({ repo: r.repo, shim: Object.values(r.files).filter((f) => f.isShim).length, total: Object.keys(r.files).length }))
@@ -89,7 +92,10 @@ for (const [name, list] of Object.entries(byFile)) {
     continue;
   }
   const clusters = {};
-  for (const it of list) (clusters[it.hash] ??= []).push(it.repo);
+  for (const it of list) {
+    if (!clusters[it.hash]) clusters[it.hash] = [];
+    clusters[it.hash].push(it.repo);
+  }
   const order = Object.entries(clusters).sort((a, b) => b[1].length - a[1].length);
   core[name] = {
     repos: list.length,
@@ -100,7 +106,7 @@ for (const [name, list] of Object.entries(byFile)) {
 }
 
 // 仓间相似度（只看核心文件）
-const names = repos.map((r) => r.repo);
+const _names = repos.map((r) => r.repo);
 const sim = [];
 for (let i = 0; i < repos.length; i += 1) {
   for (let j = i + 1; j < repos.length; j += 1) {

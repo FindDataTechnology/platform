@@ -9,7 +9,7 @@
 //   node scripts/atoms-wire.mjs --root <仓>            # 只探测，打印计划（默认）
 //   node scripts/atoms-wire.mjs --root <仓> --apply    # 改文件并立刻验证，失败自动回滚
 //   node scripts/atoms-wire.mjs --root <仓> --check    # 只验证已接线的仓是否真的接上了
-import { readdir, readFile, writeFile, stat, readlink } from 'node:fs/promises';
+import { readdir, readFile, writeFile, stat, } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -81,10 +81,10 @@ async function findCss(dir) {
 }
 await findCss(join(ROOT, 'src'));
 
-const viteCfg = ['vite.config.ts', 'vite.config.mts', 'vite.config.js'].map((f) => join(ROOT, f)).find(async () => true);
+const _viteCfg = ['vite.config.ts', 'vite.config.mts', 'vite.config.js'].map((f) => join(ROOT, f)).find(async () => true);
 let vitePath = null;
 for (const f of ['vite.config.ts', 'vite.config.mts', 'vite.config.js']) if (await exists(join(ROOT, f))) vitePath = join(ROOT, f);
-const tsPath = join(ROOT, 'tsconfig.json');
+const _tsPath = join(ROOT, 'tsconfig.json');
 const hasBaseline = await exists(join(ROOT, '.dsm', 'recipes.baseline.json'));
 
 log(`\natoms-wire · ${relative(process.cwd(), ROOT) || '.'}`);

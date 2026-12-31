@@ -12,7 +12,7 @@
  * --round 标记这是第几轮（第 0 轮 = agent 未看契约的初稿），多次运行会追加到 docs/measure-log.jsonl
  */
 import { readFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs';
-import { join, dirname, resolve, relative, basename } from 'node:path';
+import { join, dirname, resolve, relative, } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 

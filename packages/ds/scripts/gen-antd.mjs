@@ -100,7 +100,7 @@ const MAP = [
 
 /** 允许出现的 antd token 名。新增映射必须先加进这张白名单，防止拼错名字被 antd 静默忽略。 */
 const ALLOWED = new Set(MAP.map(([k]) => k));
-const mappedCount = MAP.length;
+const _mappedCount = MAP.length;
 
 const token = {};
 for (const [k, v] of MAP) {
