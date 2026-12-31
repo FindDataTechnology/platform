@@ -7551,10 +7551,10 @@ try {
     const anyFiles = Array.isArray(obs.anyFiles) ? obs.anyFiles : [];
     const baseline = baselineOf(ctx?.cwd);
     const fresh = anyFiles.filter((f) => !baseline.has(f) && !f.startsWith("openspec/") && !f.startsWith(".facet"));
-    if (fresh.length > 0 && WORKTREE_OK(obs.reason)) return { ...obs, observed: true, reason: "deliverable_observed", fresh };
+    if (fresh.length > 0 && isWorktreeOk(obs.reason)) return { ...obs, observed: true, reason: "deliverable_observed", fresh };
     return obs;
   };
-  const WORKTREE_OK = (reason) => ["deliverable_observed", "no_deliverable", "base_unreadable"].includes(String(reason ?? ""));
+  const isWorktreeOk = (reason) => ["deliverable_observed", "no_deliverable", "base_unreadable"].includes(String(reason ?? ""));
   const beat = setInterval(() => {
     const p = pending();
     console.log(`[tide-run-backlog] still running (${Math.round((Date.now() - startedAt) / 1000)}s) — pending: ${p.join(", ") || "(settling)"}`);
