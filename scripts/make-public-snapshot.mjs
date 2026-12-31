@@ -253,6 +253,10 @@ const EXCLUDE_PATHS = new Set([
   "scripts/test-assistant-packs-content-baseline.mjs",
   "scripts/test-business-teams-content-baseline.mjs",
   "scripts/test-starter-content-baseline.mjs",
+  // memory-share-package acceptance test: spawns openspec/changes/memory-share-package/acceptance/
+  // memory-share-package.mjs, pruned wholesale from the public drop -> MODULE_NOT_FOUND in unit
+  // stage. Same class as the content-baseline tests above; exclude rather than rewrite others' tests.
+  "lib/test/share-audit-acceptance.test.mjs",
   // NOTE: scripts/test-desktop-update.mjs and scripts/gen-desktop-latest-yml.mjs
   // now ship. They only ever needed updater-core.js, which is back in the drop
   // (its internal fallback became env-driven), and the public

@@ -546,3 +546,14 @@ bindings:
     tests:
       - kind: node
         file: test/mobile-control-plane-tier2.test.mjs
+
+  - id: backfill-child-isolation-a1
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-child-isolation
+    scenario: A1
+    title: 同 runner 两个 child 中一个超内存只终止超限者并记事件
+    evidenceMode: real
+    note: 单测真实 spawn 两个 node 子进程并以便携 watchdog 采样内存，验证超限 child 被终止、兄弟 child 继续服务；不访问网络或外部服务。
+    tests:
+      - kind: node
+        file: agent-runner/test/child-isolation.test.mjs
