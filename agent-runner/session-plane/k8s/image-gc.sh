@@ -1,7 +1,7 @@
 #!/bin/bash
 # ── session-plane 节点侧 image-gc（execution-plane-decoupling 7.2）──────────────
 #
-# 老逻辑（fd-infra-deploy/tools/containerd-gc.sh 的 pinned_set 分支）只算钉住集，
+# 老逻辑（部署仓 tools/containerd-gc.sh 的 pinned_set 分支）只算钉住集，
 # 没有「有 Pending pod 就跳过」与「租约最小年龄 ≥ 最坏拉取 × 1.5」这两道护栏。
 # 本脚本是 session-plane 感知版：所有回收决定都过 7.1 的 shouldReclaimImage
 # （经 scripts/image-gc-guard.mjs 调用 image-gc-guard.js 的 decideImageGc），
