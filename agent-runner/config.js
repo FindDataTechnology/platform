@@ -436,5 +436,47 @@ export function loadConfig(env = process.env) {
     // Re-probe cadence for parked roles (D4): a key that passes the gate
     // again resumes the role automatically, within one cadence of the fix.
     billingReprobeSecs: num(env.AGENT_RUNNER_BILLING_REPROBE_SECS, 600),
+
+    // ── 会话沙箱接管（execution-plane-decoupling 5.3）────────────────────────
+    // 部署属性：哪些 harness 的轮次交给「一会话一沙箱」，以及沙箱长什么样。
+    // 空 harnesses 名单 = 不接管任何 agent（rollback 面：清空这一项即恢复旧路径，
+    // 不需要卸镜像/改代码）。沙箱镜像必须是 digest（supervisor 会拒绝 tag）。
+    sessionPlane: {
+      enabled: ["1", "true", "on"].includes(String(env.AGENT_RUNNER_SESSION_PLANE ?? "").trim().toLowerCase()),
+      harnesses: String(env.AGENT_RUNNER_SESSION_PLANE_HARNESSES ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      image: String(env.AGENT_RUNNER_SESSION_PLANE_IMAGE ?? "").trim() || null,
+      namespace: String(env.AGENT_RUNNER_SESSION_PLANE_NAMESPACE ?? "").trim() || "fd-prod",
+      context: String(env.AGENT_RUNNER_SESSION_PLANE_CONTEXT ?? "").trim() || "cheap",
+      kubectl: String(env.AGENT_RUNNER_SESSION_PLANE_KUBECTL ?? "").trim() || "kubectl",
+      // 沙箱 NetworkPolicy 只放 gateway 进 8891：给一个 facet.io/role=gateway Pod 名，
+      // HTTP 调用就 kubectl exec 进它里面发（运维机直连 Pod IP 会被拦）。
+      gatewayPod: String(env.AGENT_RUNNER_SESSION_PLANE_GATEWAY ?? "").trim() || null,
+      runtimeClass: String(env.AGENT_RUNNER_SESSION_PLANE_RUNTIME_CLASS ?? "").trim() || "gvisor",
+      profile: String(env.AGENT_RUNNER_SESSION_PLANE_PROFILE ?? "").trim() || "small",
+      // 沙箱内执行体（JSON argv，如 ["claude","-p"]）与 runner 源码挂载（ConfigMap 名）。
+      // 凭证永远不在这里：走 egress-proxy 在出口注入。
+      turnCmd: (() => {
+        const raw = String(env.AGENT_RUNNER_SESSION_PLANE_TURN_CMD ?? "").trim();
+        if (!raw) return null;
+        try {
+          const doc = JSON.parse(raw);
+          return Array.isArray(doc) && doc.every((x) => typeof x === "string" && x) && doc.length ? doc : null;
+        } catch {
+          return null;
+        }
+      })(),
+      runnerConfigMap: String(env.AGENT_RUNNER_SESSION_PLANE_RUNNER_CM ?? "").trim() || null,
+      // warm 池目标（每个 harness 的预建数）：`claude-code=2,dsh=1`，空 = 不预建。
+      warm: Object.fromEntries(
+        String(env.AGENT_RUNNER_SESSION_PLANE_WARM ?? "")
+          .split(",")
+          .map((pair) => pair.split("=").map((s) => s.trim()))
+          .filter(([h, n]) => h && Number(n) > 0)
+          .map(([h, n]) => [h, Number(n)]),
+      ),
+    },
   };
 }

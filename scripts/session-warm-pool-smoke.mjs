@@ -14,7 +14,11 @@ import { createKubectlPort } from "../agent-runner/session-plane/kubectl-port.js
 import { prewarm, setTarget } from "../agent-runner/session-plane/pool.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const RUNNER_SRC = path.join(HERE, "..", "agent-runner", "session-plane", "session-runner.js");
+const PLANE_DIR = path.join(HERE, "..", "agent-runner", "session-plane");
+// ConfigMap 卷必须同时挂两个源文件：session-runner.js 静态 import ./exec-harness.js。
+const RUNNER_SRC_FILES = ["session-runner.js", "exec-harness.js"];
+// 沙箱内执行体：echo 式的真进程（不吃凭证、不连网），用来证明「沙箱里真跑完了一轮」。
+const TURN_CMD = ["node", "-e", "process.stdin.pipe(process.stdout)"];
 const IMAGE = process.env.FACET_SMOKE_NODE_IMAGE;
 const CONTEXT = process.env.FACET_KUBE_CONTEXT || "cheap";
 const NS = process.env.FACET_NAMESPACE || "fd-prod";
@@ -42,7 +46,15 @@ function check(cond, msg) {
 }
 
 function ensureRunnerConfigMap() {
-  const yaml = K("create", "configmap", CM_NAME, "--from-file", `session-runner.js=${RUNNER_SRC}`, "--dry-run=client", "-o", "yaml");
+  const yaml = K(
+    "create",
+    "configmap",
+    CM_NAME,
+    ...RUNNER_SRC_FILES.flatMap((f) => ["--from-file", `${f}=${path.join(PLANE_DIR, f)}`]),
+    "--dry-run=client",
+    "-o",
+    "yaml",
+  );
   execFileSync(KUBECTL, ["--context", CONTEXT, "-n", NS, "apply", "-f", "-"], { input: yaml, encoding: "utf8" });
 }
 
@@ -68,7 +80,7 @@ function startGatewayPod() {
 }
 
 const k8s = createKubectlPort({ context: CONTEXT, kubectl: KUBECTL, namespace: NS, httpVia: GW });
-const sup = createSessionSupervisor({ image: IMAGE, k8s, namespace: NS, readyTimeoutMs: 180_000, runnerConfigMap: CM_NAME });
+const sup = createSessionSupervisor({ image: IMAGE, k8s, namespace: NS, readyTimeoutMs: 180_000, runnerConfigMap: CM_NAME, turnCmd: TURN_CMD });
 const S = { a: `warm-a-${ts}`, b: `warm-b-${ts}`, c: `warm-c-${ts}` };
 
 try {
@@ -84,6 +96,7 @@ try {
   console.log(`  warm 沙箱: ${warmPod.name} @ ${warmPod.endpoint}`);
   const h0 = await k8s.getJson(warmPod.endpoint, "/healthz");
   check(h0.status === 200 && h0.body.bound === false, `warm 沙箱已就绪且未绑定任何会话（/healthz bound=${h0.body.bound}）`);
+  check(h0.body.execReady === true, `沙箱里有执行体（/healthz execReady=${h0.body.execReady}, exec=${h0.body.exec}）`);
 
   // ── 会话 A 认领 warm 沙箱：只 /bind，不建新 Pod ────────────────────
   const a = await sup.admit({ sessionId: S.a, userId: "user-a", harness: "claude-code", profile: "small" });
@@ -94,6 +107,14 @@ try {
   check(ha.body.bound === true && ha.body.sessionId === S.a, `沙箱自己作证绑到了 A（/healthz sessionId=${ha.body.sessionId}）`);
   const labelA = K("get", "pod", warmPod.name, "-o", 'jsonpath={.metadata.labels.facet\\.io/session}').trim();
   check(labelA === S.a, `Pod 标签已改为会话 A（facet.io/session=${labelA}）`);
+  // ── A 在自己的沙箱里真跑一轮（真进程，不是打桩）─────────────────────
+  const turn = await k8s.postJson(sup.route(S.a).endpoint, "/turn", { input: "沙箱内真跑一轮" });
+  check(
+    turn.status === 200 && turn.body?.ok === true && turn.body?.output?.text === "沙箱内真跑一轮",
+    `A 在自己的沙箱里真跑完一轮（status=${turn.status} text=${JSON.stringify(turn.body?.output?.text)} usage=${turn.body?.output?.usage}）`,
+  );
+  const hTurn = await k8s.getJson(sup.route(S.a).endpoint, "/healthz");
+  check(hTurn.body.turns === 1, `轮次计数落回沙箱（/healthz turns=${hTurn.body.turns}）`);
   const rc = K("get", "pod", warmPod.name, "-o", "jsonpath={.spec.runtimeClassName}").trim();
   const kernel = (await k8s.describe({ name: warmPod.name })).kernel;
   console.log(`  ${warmPod.name} runtimeClassName=${rc} kernel=${kernel.trim()}`);
@@ -121,6 +142,10 @@ try {
   check(c.pod.warmHit === true && c.pod.name === warmPod.name, "会话 C 命中同一个 warm 沙箱（零冷启复用）");
   const hc = await k8s.getJson(sup.route(S.c).endpoint, "/healthz");
   check(hc.body.bound === true && hc.body.sessionId === S.c, `同一个沙箱改绑到 C（/healthz sessionId=${hc.body.sessionId}）`);
+
+  // 退回 warm 又被 C 认领的同一个沙箱，照样能跑一轮（warm 复用不等于状态残留）
+  const turnC = await k8s.postJson(sup.route(S.c).endpoint, "/turn", { input: "warm 复用再跑一轮" });
+  check(turnC.status === 200 && turnC.body?.output?.text === "warm 复用再跑一轮", `warm 复用后同一个 Pod 仍能真跑一轮（status=${turnC.status}）`);
 
   await sup.release(S.b, "smoke-done");
   await sup.release(S.c, "smoke-done");

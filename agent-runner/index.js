@@ -211,6 +211,56 @@ const manager = new ChildManager({
   tenantQuotaLedger,
 });
 
+// ── 会话沙箱面（execution-plane-decoupling 5.3）──────────────────────────────
+// 开关是 AGENT_RUNNER_SESSION_PLANE=1 + 名单 + digest 镜像；三样缺一，这段整块不生效，
+// 行为与改造前一致（rollback = 清空 env，不换镜像、不改代码）。
+// 接管的是「一轮在哪跑」：composition／凭证／闸门／计量／事件仍在本进程，
+// 沙箱只拿到 prompt 和 harness 本身（凭证走 egress-proxy 出口注入）。
+if (config.sessionPlane?.enabled && config.sessionPlane.image) {
+  const { createKubectlPort } = await import("./session-plane/kubectl-port.js");
+  const { createSessionSupervisor } = await import("./session-plane/supervisor.js");
+  const { createSessionPlaneBridge } = await import("./session-plane/serving-bridge.js");
+  const sp = config.sessionPlane;
+  const k8s = createKubectlPort({ context: sp.context, kubectl: sp.kubectl, namespace: sp.namespace, httpVia: sp.gatewayPod });
+  const supervisor = createSessionSupervisor({
+    image: sp.image,
+    k8s,
+    namespace: sp.namespace,
+    runtimeClass: sp.runtimeClass,
+    runnerConfigMap: sp.runnerConfigMap,
+    turnCmd: sp.turnCmd,
+  });
+  sp.bridge = createSessionPlaneBridge({ supervisor, k8s, turnTimeoutMs: config.turnTimeoutMs, log: console });
+  console.log(
+    `[agent-runner] session plane ON — harnesses=${sp.harnesses.join(",") || "(all)"} image=${sp.image} ns=${sp.namespace} rc=${sp.runtimeClass} runner-cm=${sp.runnerConfigMap ?? "none"} turn-cmd=${sp.turnCmd ? sp.turnCmd.join(" ") : "none"}`,
+  );
+  if (!sp.runnerConfigMap && !sp.turnCmd) {
+    console.warn("[agent-runner] session plane 既没有 runner ConfigMap 也没有执行体配置：沙箱里不会跑任何轮次（/turn 答 501）");
+  }
+  // warm 池：先按目标预建（不阻塞启动），之后每 60s 补货到目标。
+  const warmTargets = Object.entries(sp.warm ?? {}).filter(([, n]) => Number(n) > 0);
+  if (warmTargets.length) {
+    const refill = async () => {
+      const have = new Map();
+      for (const w of supervisor.warmSnapshot()) have.set(w.harness, (have.get(w.harness) ?? 0) + 1);
+      for (const [harness, target] of warmTargets) {
+        const need = Number(target) - (have.get(harness) ?? 0);
+        if (need <= 0) continue;
+        await supervisor
+          .fillWarm({ harness, count: need, profile: sp.profile })
+          .then((made) => console.log(`[agent-runner] warm 池补货 ${harness} +${made.length}（目标 ${target}）`))
+          .catch((e) => console.warn(`[agent-runner] warm 池补货失败 ${harness}: ${e?.message ?? e}`));
+      }
+    };
+    refill().catch(() => {});
+    const timer = setInterval(() => refill().catch(() => {}), 60_000);
+    timer.unref?.();
+    manager.sessionPlaneWarmTimer = timer;
+  }
+} else if (config.sessionPlane?.enabled) {
+  console.warn("[agent-runner] AGENT_RUNNER_SESSION_PLANE=1 但没有钉住沙箱镜像 digest（AGENT_RUNNER_SESSION_PLANE_IMAGE）——会话沙箱面未启用，轮次仍落本地 child");
+}
+
 // Reads the bridge's live status for the heartbeat sampler
 // (surface-fleet-bridge-status-to-board); stays null when the bridge is off,
 // so the sampler omits the field rather than reporting a phantom state.

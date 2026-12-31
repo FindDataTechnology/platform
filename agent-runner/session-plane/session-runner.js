@@ -12,9 +12,11 @@
 //   POST /bind    {sessionId, userId, harness, abilityDigest} → 绑定（同会话幂等；异会话 409）
 //   POST /unbind  {sessionId}    → 解绑回 warm（会话不匹配 409）
 //   POST /turn    {input}        → 执行一轮；未绑 409；没有接 harness 时 501（不伪造成功）
+//   POST /cancel  {sessionId}    → 中止进行中的轮次（沙箱内单轮；不在跑就回 not-running）
 import http from "node:http";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { createExecHarness } from "./exec-harness.js";
 
 const MAX_BODY = 4 * 1024 * 1024;
 
@@ -58,9 +60,9 @@ export function createSessionRunner({
   port = 8891,
   host = "0.0.0.0",
   turnImpl = null,
+  execLabel = null,
   now = () => Date.now(),
-} = {}) {
-  const startedAt = now();
+} = {}) {  const startedAt = now();
   const state = {
     harness: harness ?? null,
     bound: Boolean(sessionId),
@@ -70,7 +72,10 @@ export function createSessionRunner({
     boundAt: sessionId ? startedAt : null,
     bindCount: 0,
     turns: 0,
+    execReady: typeof turnImpl === "function",
   };
+  // 进行中的那一轮（沙箱内单轮纪律：一个会话一个沙箱，一个沙箱同时只跑一轮）。
+  let active = null; // { sessionId, startedAt, controller }
 
   const view = () => ({
     ok: true,
@@ -81,6 +86,10 @@ export function createSessionRunner({
     abilityDigest: state.abilityDigest,
     pid: process.pid,
     startedAt,
+    execReady: state.execReady,
+    turning: Boolean(active),
+    turns: state.turns,
+    ...(execLabel ? { exec: execLabel } : {}),
   });
 
   const handle = async (req, res) => {
@@ -127,11 +136,38 @@ export function createSessionRunner({
         const body = await readJson(req);
         if (!state.bound) return send(res, 409, { ok: false, error: "NOT_BOUND", detail: "warm 沙箱还没绑定会话，不能执行轮次" });
         if (typeof turnImpl !== "function") {
-          return send(res, 501, { ok: false, error: "NO_HARNESS", detail: "这个沙箱里还没有接上 harness 执行体（轮次执行属 5.3 的后续接线）" });
+          return send(res, 501, { ok: false, error: "NO_HARNESS", detail: "这个沙箱里还没有接上 harness 执行体（没配 FACET_SESSION_TURN_CMD）" });
         }
-        const out = await turnImpl({ sessionId: state.sessionId, input: body.input, state });
-        state.turns += 1;
-        return send(res, 200, { ok: true, sessionId: state.sessionId, turns: state.turns, output: out ?? null });
+        if (active) {
+          // 单轮纪律：并发进来的是调度层的账算错了，明说，不要偷偷排队把延迟藏起来。
+          return send(res, 409, { ok: false, error: "TURN_IN_PROGRESS", detail: `沙箱正在跑会话 ${active.sessionId} 的一轮` });
+        }
+        const controller = new AbortController();
+        const current = { sessionId: state.sessionId, startedAt: now(), controller };
+        active = current;
+        try {
+          const out = await turnImpl({ sessionId: state.sessionId, input: body.input, state, signal: controller.signal, timeoutMs: body.timeoutMs });
+          state.turns += 1;
+          return send(res, 200, { ok: true, sessionId: state.sessionId, turns: state.turns, output: out ?? null });
+        } catch (e) {
+          if (e?.code === "TURN_ABORTED") {
+            return send(res, 200, { ok: true, cancelled: true, sessionId: state.sessionId, turns: state.turns, detail: "轮次被 /cancel 中止" });
+          }
+          const status = e?.code === "HARNESS_TIMEOUT" ? 504 : e?.code === "HARNESS_EMPTY" || e?.code === "HARNESS_FAILED" ? 502 : 500;
+          return send(res, status, { ok: false, error: e?.code ?? "TURN_FAILED", sessionId: state.sessionId, detail: String(e?.message ?? e), stderrTail: e?.detail?.stderrTail ?? null });
+        } finally {
+          if (active === current) active = null;
+        }
+      }
+
+      if (req.method === "POST" && url.pathname === "/cancel") {
+        const body = await readJson(req);
+        if (body.sessionId && state.sessionId && String(body.sessionId) !== state.sessionId) {
+          return send(res, 409, { ok: false, error: "SESSION_MISMATCH", detail: `当前绑定 ${state.sessionId}，不是 ${body.sessionId}` });
+        }
+        if (!active) return send(res, 200, { ok: true, stopped: "not-running", sessionId: state.sessionId });
+        active.controller.abort();
+        return send(res, 200, { ok: true, stopped: "cancelled", sessionId: state.sessionId });
       }
 
       return send(res, 404, { ok: false, error: "NOT_FOUND", path: url.pathname });
@@ -173,6 +209,42 @@ const isMain = (() => {
   }
 })();
 if (isMain) {
+  // 执行体来源：FACET_SESSION_TURN_CMD 是一段 JSON argv（如 ["claude","-p"]），只从**镜像环境**
+  // 读，不从请求体读 —— 沙箱里跑什么命令是部署属性，不能由调用方指定。
+  const turnHarness = (() => {
+    const raw = String(process.env.FACET_SESSION_TURN_CMD || "").trim();
+    if (!raw) return null;
+    let argv;
+    try {
+      argv = JSON.parse(raw);
+    } catch {
+      console.warn("[session-runner] FACET_SESSION_TURN_CMD 不是 JSON argv，执行体不启用（/turn 将答 501）");
+      return null;
+    }
+    if (!Array.isArray(argv) || !argv.length || typeof argv[0] !== "string") return null;
+    let extraEnv = {};
+    const rawEnv = String(process.env.FACET_SESSION_TURN_ENV || "").trim();
+    if (rawEnv) {
+      try {
+        extraEnv = JSON.parse(rawEnv);
+      } catch {
+        console.warn("[session-runner] FACET_SESSION_TURN_ENV 不是 JSON 对象，忽略");
+        extraEnv = {};
+      }
+    }
+    try {
+      return createExecHarness({
+        command: argv[0],
+        args: argv.slice(1),
+        env: extraEnv,
+        cwd: process.env.FACET_SESSION_CWD || process.cwd(),
+        timeoutMs: Number(process.env.FACET_SESSION_TURN_TIMEOUT_MS || 180_000),
+      });
+    } catch (e) {
+      console.warn(`[session-runner] 执行体构造失败：${e?.message ?? e}`);
+      return null;
+    }
+  })();
   const runner = createSessionRunner({
     harness: process.env.FACET_HARNESS ?? null,
     sessionId: process.env.FACET_SESSION_ID || null,
@@ -180,10 +252,16 @@ if (isMain) {
     abilityDigest: process.env.FACET_ABILITY_DIGEST || null,
     port: Number(process.env.AGENT_RUNNER_PORT || 8891),
     host: process.env.AGENT_RUNNER_HOST || "0.0.0.0",
+    execLabel: turnHarness ? [turnHarness.command, ...turnHarness.args].join(" ") : null,
+    turnImpl: turnHarness
+      ? ({ input, signal, timeoutMs }) => turnHarness.run({ input, signal, timeoutOverrideMs: timeoutMs ?? null })
+      : null,
   });
   await runner.listen();
   const s = runner.state;
-  console.log(`[session-runner] listening :${process.env.AGENT_RUNNER_PORT || 8891} bound=${s.bound} session=${s.sessionId ?? "-"} harness=${s.harness ?? "-"}`);
+  console.log(
+    `[session-runner] listening :${process.env.AGENT_RUNNER_PORT || 8891} bound=${s.bound} session=${s.sessionId ?? "-"} harness=${s.harness ?? "-"} exec=${turnHarness ? [turnHarness.command, ...turnHarness.args].join(" ") : "none"}`,
+  );
   const stop = () => runner.close().then(() => process.exit(0));
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);

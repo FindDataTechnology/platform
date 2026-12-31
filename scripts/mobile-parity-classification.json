@@ -31,12 +31,12 @@
       "web": "/projects",
       "capability": "项目",
       "miniapp": {
-        "status": "计划中",
-        "reason": "mobile-clients v1 O2 核心闭环；三端统一外壳候选（cand-mobile-shell-one-nav）之后补齐"
+        "status": "已有",
+        "ref": "pages/projects/index"
       },
       "app": {
-        "status": "计划中",
-        "reason": "mobile-clients v1 O2 核心闭环；三端统一外壳候选之后补齐"
+        "status": "已有",
+        "ref": "/projects"
       }
     },
     {
@@ -355,12 +355,12 @@
       "web": "/machines",
       "capability": "机器状态",
       "miniapp": {
-        "status": "计划中",
-        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+        "status": "已有",
+        "ref": "pages/facet-work/index"
       },
       "app": {
-        "status": "计划中",
-        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+        "status": "已有",
+        "ref": "/facet-work"
       }
     },
     {

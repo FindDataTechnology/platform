@@ -8,9 +8,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSessionRunner } from "../agent-runner/session-plane/session-runner.js";
+import { createExecHarness } from "../agent-runner/session-plane/exec-harness.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ENTRY = path.join(HERE, "..", "agent-runner", "session-plane", "session-runner.js");
+const PLANE_DIR = path.join(HERE, "..", "agent-runner", "session-plane");
+const ENTRY = path.join(PLANE_DIR, "session-runner.js");
+// ConfigMap 卷里必须同时有执行体的两个文件（session-runner.js 静态 import ./exec-harness.js）：
+// 只挂一个文件会 ERR_MODULE_NOT_FOUND —— 2026-12-31 本地回归实测。
+const RUNNER_SRC_FILES = ["session-runner.js", "exec-harness.js"];
 
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
@@ -138,12 +143,12 @@ check("真进程入口：node session-runner.js 按 env 起来（容器里就是
   }
 });
 
-check("ConfigMap 卷场景：入口是符号链接（..data/→真文件）时也必须正常起来（2026-12-31 集群实测事故）", async () => {
+check("ConfigMap 卷场景（两个源文件都要挂：runner + exec-harness）：入口是符号链接（..data/→真文件）时也必须正常起来（2026-12-31 集群实测事故）", async () => {
   // k8s 把 ConfigMap 挂成 <mount>/file → ..data/file 的符号链接。import.meta.url 会解析成真路径，
   // 直接和 argv[1] 比会不相等 → 进程静默 exit 0、Pod 直接 Succeeded。必须 realpath 再比。
   const dir = mkdtempSync(path.join(os.tmpdir(), "sr-cm-"));
   mkdirSync(path.join(dir, "..data"), { recursive: true });
-  writeFileSync(path.join(dir, "..data", "session-runner.js"), readFileSync(ENTRY));
+  for (const f of RUNNER_SRC_FILES) writeFileSync(path.join(dir, "..data", f), readFileSync(path.join(PLANE_DIR, f)));
   const link = path.join(dir, "session-runner.js");
   symlinkSync(path.join(dir, "..data", "session-runner.js"), link);
   const child = spawn(process.execPath, [link], {
@@ -169,6 +174,129 @@ check("ConfigMap 卷场景：入口是符号链接（..data/→真文件）时�
   } finally {
     child.kill("SIGTERM");
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ── 执行体（exec harness）：沙箱里真跑一轮 ────────────────────────────────────
+const quiet = { log() {}, warn() {}, error() {} };
+const echo = () => createExecHarness({ command: process.execPath, args: ["-e", "process.stdin.pipe(process.stdout)"], timeoutMs: 5_000, log: quiet });
+
+check("执行体真跑一轮：/turn 把 prompt 交给命令，输出原样回；usage 未知报 null", async () => {
+  const h = echo();
+  const r = createSessionRunner({ harness: "claude-code", sessionId: "s-1", port: 0, execLabel: "echo", turnImpl: ({ input, signal }) => h.run({ input, signal }) });
+  const { port } = await r.listen();
+  const base = `http://127.0.0.1:${port}`;
+  const health = await getJson(base, "/healthz");
+  assert.equal(health.execReady, true);
+  assert.equal(health.exec, "echo");
+  const t = await post(base, "/turn", { input: "真跑一轮" });
+  assert.equal(t.status, 200);
+  const j = await t.json();
+  assert.equal(j.output.text, "真跑一轮");
+  assert.equal(j.output.usage, null, "命令式 harness 不报 token：null 而不是 0");
+  assert.ok(j.output.durationMs >= 0);
+  assert.equal((await getJson(base, "/healthz")).turns, 1);
+  await r.close();
+});
+
+check("没有执行体 → 501 NO_HARNESS（execReady=false），/turn 不许伪造成功", async () => {
+  const r = createSessionRunner({ harness: "claude-code", sessionId: "s-1", port: 0 });
+  const { port } = await r.listen();
+  const base = `http://127.0.0.1:${port}`;
+  assert.equal((await getJson(base, "/healthz")).execReady, false);
+  const t = await post(base, "/turn", { input: "x" });
+  assert.equal(t.status, 501);
+  assert.equal((await t.json()).error, "NO_HARNESS");
+  await r.close();
+});
+
+check("执行体失败面：空输出 502 HARNESS_EMPTY、非零退出 502 HARNESS_FAILED、超预算 504 HARNESS_TIMEOUT", async () => {
+  const cases = [
+    { name: "空输出", args: ["-e", "process.exit(0)"], status: 502, error: "HARNESS_EMPTY" },
+    { name: "非零退出", args: ["-e", "console.error('boom'); process.exit(3)"], status: 502, error: "HARNESS_FAILED" },
+    { name: "超预算", args: ["-e", "setTimeout(()=>{}, 5000)"], status: 504, error: "HARNESS_TIMEOUT", timeoutMs: 300 },
+  ];
+  for (const c of cases) {
+    const h = createExecHarness({ command: process.execPath, args: c.args, timeoutMs: c.timeoutMs ?? 5_000, killGraceMs: 200, log: quiet });
+    const r = createSessionRunner({ harness: "claude-code", sessionId: "s-x", port: 0, turnImpl: ({ input, signal }) => h.run({ input, signal }) });
+    const { port } = await r.listen();
+    const t = await post(`http://127.0.0.1:${port}`, "/turn", { input: "x" });
+    const j = await t.json();
+    assert.equal(t.status, c.status, `${c.name} 的状态码`);
+    assert.equal(j.error, c.error, `${c.name} 的错误码`);
+    if (c.error === "HARNESS_FAILED") assert.match(j.stderrTail, /boom/, "失败要把 stderr 带回来（运维要能判因）");
+    await r.close();
+  }
+});
+
+check("并发轮到同一个沙箱 → 409 TURN_IN_PROGRESS（单轮纪律，不偷偷排队藏延迟）", async () => {
+  const h = createExecHarness({ command: process.execPath, args: ["-e", "process.stdin.on('data',()=>{}); setTimeout(()=>process.stdout.write('ok'), 800)"], timeoutMs: 5_000, log: quiet });
+  const r = createSessionRunner({ harness: "claude-code", sessionId: "s-1", port: 0, turnImpl: ({ input, signal }) => h.run({ input, signal }) });
+  const { port } = await r.listen();
+  const base = `http://127.0.0.1:${port}`;
+  const first = post(base, "/turn", { input: "1" });
+  await new Promise((res) => setTimeout(res, 150));
+  const second = await post(base, "/turn", { input: "2" });
+  assert.equal(second.status, 409);
+  assert.equal((await second.json()).error, "TURN_IN_PROGRESS");
+  assert.equal((await first).status, 200);
+  await r.close();
+});
+
+check("/cancel：中止进行中的一轮，回答 cancelled（不是 error），/healthz turning 归位", async () => {
+  const h = createExecHarness({ command: process.execPath, args: ["-e", "setTimeout(()=>process.stdout.write('太晚'), 3000)"], timeoutMs: 5_000, killGraceMs: 200, log: quiet });
+  const r = createSessionRunner({ harness: "claude-code", sessionId: "s-1", port: 0, turnImpl: ({ input, signal }) => h.run({ input, signal }) });
+  const { port } = await r.listen();
+  const base = `http://127.0.0.1:${port}`;
+  const running = post(base, "/turn", { input: "慢" });
+  await new Promise((res) => setTimeout(res, 200));
+  assert.equal((await getJson(base, "/healthz")).turning, true);
+  const c = await post(base, "/cancel", { sessionId: "s-1" });
+  assert.equal((await c.json()).stopped, "cancelled");
+  const j = await (await running).json();
+  assert.equal(j.cancelled, true);
+  assert.equal(j.output ?? null, null);
+  const health = await getJson(base, "/healthz");
+  assert.equal(health.turning, false);
+  assert.equal(health.turns, 0, "被中止的一轮不算完成一轮");
+  await r.close();
+});
+
+check("真进程入口带执行体：FACET_SESSION_TURN_CMD 让沙箱一出生就能跑轮（容器里就是这么配的）", async () => {
+  const port = 23000 + Math.floor(Math.random() * 2000);
+  const child = spawn(process.execPath, [ENTRY], {
+    env: {
+      ...process.env,
+      AGENT_RUNNER_PORT: String(port),
+      FACET_HARNESS: "claude-code",
+      FACET_SESSION_ID: "s-exec",
+      FACET_SESSION_TURN_CMD: JSON.stringify([process.execPath, "-e", "process.stdin.pipe(process.stdout)"]),
+      FACET_SESSION_TURN_TIMEOUT_MS: "5000",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    await new Promise((resolve, reject) => {
+      let buf = "";
+      const timer = setTimeout(() => reject(new Error(`启动超时：${buf}`)), 8000);
+      child.stdout.on("data", (d) => {
+        buf += d;
+        if (/listening :\d+ bound=true/.test(buf)) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      child.stderr.on("data", (d) => (buf += d));
+      child.on("exit", (code) => reject(new Error(`进程退出 ${code}：${buf}`)));
+    });
+    const health = await getJson(base, "/healthz");
+    assert.equal(health.execReady, true, "带 FACET_SESSION_TURN_CMD 出生即 execReady");
+    const t = await post(base, "/turn", { input: "入口轮" });
+    const j = await t.json();
+    assert.equal(j.output.text, "入口轮");
+  } finally {
+    child.kill("SIGTERM");
   }
 });
 
