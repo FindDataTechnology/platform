@@ -256,7 +256,15 @@ test("mode default resolution chain, playbook, diffFromDefault and generated doc
     assert.equal(MODE_DOC_SECTIONS.length, 7);
     const docsDir = path.join(REPO_ROOT, "docs", "tide", "modes");
     const docFiles = fs.readdirSync(docsDir).filter((f) => f.endsWith(".md") && f !== "README.md");
-    assert.equal(docFiles.length, 8);
+    // 不锁死文档总数：每个内置模式都该有一篇生成的模式文档，但「恰好 N 篇」是
+    // 会随新增模式变红的硬编码（orchestration-solution / pattern-shaping 各把它
+    // 顶红过一次）。锁的是「每个模式都有文档」这件语义，这正是生成器存在的理由。
+    const modeIds = fs
+      .readdirSync(path.join(REPO_ROOT, "modes"), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort();
+    assert.deepEqual(docFiles.map((f) => f.replace(/\.md$/, "")).sort(), modeIds, "每个内置模式都必须有生成的模式文档");
     for (const file of docFiles) {
       const content = fs.readFileSync(path.join(docsDir, file), "utf8");
       const headings = content.split("\n").filter((line) => /^## \d+\. /.test(line));
