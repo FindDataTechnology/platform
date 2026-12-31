@@ -177,14 +177,12 @@
       "web": "/abilities/:abilityId",
       "capability": "能力解释详情",
       "miniapp": {
-        "status": "计划中",
-        "since": "2026-12-30",
-        "reason": "能力解释页（能力结构化解释五语 5e9dc6b29d；读面闭环 b4ad848ac0）web 手机面已可读并自报 data-page-state=ready；原生侧只读详情随能力目录（cand-mobile-control-plane-read）一并给"
+        "status": "已有",
+        "ref": "pages/ability-detail/index"
       },
       "app": {
-        "status": "计划中",
-        "since": "2026-12-30",
-        "reason": "同上：原生侧等能力目录读面落地后同页复用（只读，不新增写入动作）"
+        "status": "已有",
+        "ref": "/ability-detail"
       }
     },
     {
@@ -487,28 +485,24 @@
       "web": "/legal/terms",
       "capability": "用户协议",
       "miniapp": {
-        "status": "计划中",
-        "since": "2026-12-30",
-        "reason": "小程序审核要求协议可见（S-miniapp-ship-ready A2 四项自检之一）"
+        "status": "已有",
+        "ref": "pages/legal/terms/index"
       },
       "app": {
-        "status": "计划中",
-        "since": "2026-12-30",
-        "reason": "商店审核要求协议可见（S-app-store-ready A2）"
+        "status": "已有",
+        "ref": "/legal/terms"
       }
     },
     {
       "web": "/legal/privacy",
       "capability": "隐私政策",
       "miniapp": {
-        "status": "计划中",
-        "since": "2026-12-30",
-        "reason": "小程序审核要求隐私协议页（S-miniapp-ship-ready A2 四项自检之一）"
+        "status": "已有",
+        "ref": "pages/legal/privacy/index"
       },
       "app": {
-        "status": "计划中",
-        "since": "2026-12-30",
-        "reason": "商店审核要求隐私政策入口（S-app-store-ready A2）"
+        "status": "已有",
+        "ref": "/legal/privacy"
       }
     },
     {

@@ -1,6 +1,6 @@
 schema: tide-verification-manifest/1
 version: 1
-updated: '2026-12-30'
+updated: '2027-01-01'
 # 固定环节：这里的每条绑定把蓝图故事验收场景与仓内真实测试文件/用例关联。
 # CI 的 verification-evidence 流程与 Tide 侧 ingest 都以本文件为唯一清单：
 #   - node 绑定：gates job 运行 run-node，保留 TAP 日志；
@@ -524,3 +524,25 @@ bindings:
     tests:
       - kind: node
         file: lib/tide-verification-audit.test.mjs
+
+  - id: mobile-control-plane-tier2-read
+    blueprint: product-blueprints/mobile-clients.yaml
+    story: S-mobile-control-plane-read
+    scenario: A2
+    title: 协议页与能力详情三端只读页的诚实错误态与真实入站导航
+    evidenceMode: mock
+    note: 单测读取仓内小程序/原生源码与纯模型文件验证三态契约（503≠404、未知 abilityId 失败态、注册≠可达）与分类表对账，不启动模拟器或真机；真机验收另见 openspec acceptance。
+    tests:
+      - kind: node
+        file: test/mobile-control-plane-tier2.test.mjs
+
+  - id: mobile-control-plane-tier2-legal
+    blueprint: product-blueprints/mobile-clients.yaml
+    story: S-miniapp-ship-ready
+    scenario: A2
+    title: 小程序协议与隐私页审核前自检可走通
+    evidenceMode: mock
+    note: 单测验证小程序 legal/terms、legal/privacy 页面与 legal-doc 纯模型的三态契约（端点不可用显示诚实错误态不空白），不依赖真机与线上端点。
+    tests:
+      - kind: node
+        file: test/mobile-control-plane-tier2.test.mjs
