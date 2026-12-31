@@ -157,7 +157,7 @@ bindings:
   scenario: A1
   title: 逐帧扫描示意角标：所有示意帧都带「示意」角标，缺角标的示意帧按帧段判红
   evidenceMode: real
-  note: 真视频真子进程：ffmpeg 逐帧解码 TUT-01 2 秒片段 → 60 帧全带暖橙「示意」角标 PASS exit 0；用 drawbox 遮掉第 20–40 帧角标后同扫描判红 exit 1 点名 20–40（21 帧）；本机 TUT-01 全量 14916 帧实扫 → 14 帧示意帧缺角标（14048–14061，468.27s 起）判红，品牌结尾卡无角标只按计划不判红。
+  note: 真视频真子进程：ffmpeg 逐帧解码 TUT-01 2 秒片段 → 60 帧全带暖橙「示意」角标 PASS exit 0；用 drawbox 遮掉第 20–40 帧角标后同扫描判红 exit 1 点名 20–40（21 帧）；本机 TUT-01 全量 14916 帧实扫（v1.1 重建后）→ 示意帧 14490 帧（0–14489）角标 0 缺失、badge_missing_on_schematic=0、unexpected_badge_frames=0、violations=0、verdict=pass；品牌结尾卡 426 帧（14490–14915）按设计无角标不误报（修复前 locate() 把 7-1→7-2 行间空档误归 7-3 brand_end 深色场景，14048–14061 共 14 帧失角标判红；2027-01-01 已修 locate() 并重建）。
   tests:
   - kind: node
     file: lib/test/content-real-vs-schematic.test.mjs
