@@ -417,3 +417,59 @@ CREATE TABLE IF NOT EXISTS tide_alert_notifications (
     error          TEXT NOT NULL DEFAULT '',
     updated_at     BIGINT NOT NULL
 );
+
+-- 27. memory-share-package (1.1) 可寻址分享包：不可变快照 + 回执 + 只增审计 + 外发标记
+-- DDL 与 lib/share-package.js 的 SHARE_PACKAGE_STATEMENTS / db.js 迁移 v163 一致。
+CREATE TABLE IF NOT EXISTS share_packages (
+    id                         TEXT PRIMARY KEY,
+    schema                     TEXT NOT NULL DEFAULT 'share-package/1',
+    page_id                    TEXT NOT NULL,
+    audience                   TEXT NOT NULL DEFAULT 'internal' CHECK (audience IN ('internal', 'external')),
+    shared_by                  TEXT NOT NULL,
+    source                     TEXT NOT NULL,
+    snapshot_title             TEXT,
+    snapshot_body              TEXT NOT NULL,
+    snapshot_hash              TEXT NOT NULL,
+    snapshot_page_generated_at TEXT,
+    snapshot_page_updated_at   TEXT,
+    expires_at                 TEXT,
+    revoked_at                 TEXT,
+    created_at                 TEXT NOT NULL,
+    metadata_json              TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_share_packages_page ON share_packages(page_id);
+CREATE INDEX IF NOT EXISTS idx_share_packages_created ON share_packages(created_at);
+
+CREATE TABLE IF NOT EXISTS share_receipts (
+    receipt_id     TEXT PRIMARY KEY,
+    package_id     TEXT NOT NULL,
+    kind           TEXT NOT NULL CHECK (kind IN ('sent', 'viewed')),
+    recipient      TEXT NOT NULL,
+    first_viewed_at TEXT,
+    at             TEXT NOT NULL,
+    metadata_json  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_share_receipts_package ON share_receipts(package_id, at);
+
+CREATE TABLE IF NOT EXISTS share_events (
+    event_id     TEXT PRIMARY KEY,
+    package_id   TEXT NOT NULL,
+    seq          INTEGER NOT NULL,
+    type         TEXT NOT NULL CHECK (type IN ('created', 'delivered', 'viewed', 'expired', 'revoked', 'marking_revoked')),
+    actor        TEXT,
+    recipient    TEXT,
+    details_json TEXT,
+    at           TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_share_events_package ON share_events(package_id, seq);
+CREATE INDEX IF NOT EXISTS idx_share_events_at ON share_events(at);
+
+CREATE TABLE IF NOT EXISTS share_page_marks (
+    page_id     TEXT PRIMARY KEY,
+    external_ok INTEGER NOT NULL DEFAULT 0,
+    marked_by   TEXT,
+    marked_at   TEXT,
+    revoked_at  TEXT,
+    revoked_by  TEXT,
+    note        TEXT
+);
