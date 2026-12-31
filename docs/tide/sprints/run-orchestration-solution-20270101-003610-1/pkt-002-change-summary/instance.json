@@ -3,7 +3,7 @@
   "envelope": "spec-envelope/1",
   "id": "pkt-002-change-summary",
   "title": "变更摘要",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "status": "review",
   "owner": "tide",
   "objectType": "document",
@@ -14,7 +14,7 @@
     "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
   },
   "blocks": {
-    "summary": "pkt-002 收口 cross-machine-expose 剩余任务 15 中可在仓库内验证的两项：节点令牌轮换（rotateNodeKey + disconnectMachine + POST /api/expose/machines/:id/rotate-token + facet expose machine rotate，旧密钥/旧连接立即失效）与多边缘接入（createExposeNodeAgentPool + node.json edges[] / --hub a,b + endpoints sync 多枢纽合并），共 49+11 项测试与 acceptance 通过；三个历史特例（tailnet 裸 3155 / 直播二维码 / launchd 反隧道）是真实机器运维配置，本包未改动真实机器、未宣称已迁移，仅登记迁移步骤与边界。",
+    "summary": "pkt-002 收口 cross-machine-expose 剩余任务 15 中可在仓库内验证的两项：节点令牌轮换（rotateNodeKey + disconnectMachine + POST /api/expose/machines/:id/rotate-token + facet expose machine rotate，旧密钥/旧连接立即失效）与多边缘接入（createExposeNodeAgentPool + node.json edges[] / --hub a,b + endpoints sync 多枢纽合并），共 49+11 项测试与 acceptance 通过；三个历史特例（tailnet 裸 3155 / 直播二维码 / launchd 反隧道）是真实机器运维配置，本包未改动真实机器、未宣称已迁移，仅登记迁移步骤与边界；change 已归档到 openspec/changes/archive/2027-01-01-cross-machine-expose/，spec 合并到 openspec/specs/cross-machine-expose/spec.md（10 条 requirement）。",
     "changes": [
       {
         "area": "lib/expose-catalog.js",
@@ -45,8 +45,8 @@
         "description": "新增令牌轮换单测、两枢纽真 loopback 多边缘池 e2e（lib/expose-node-agent.test.mjs）、expose-routes e2e 第 9 段（旧连接被踢/旧密钥 401/新密钥恢复 200/越权 403/不存在 404）。"
       },
       {
-        "area": "openspec/changes/cross-machine-expose/{tasks.md,specs/cross-machine-expose/spec.md} & docs/verification/cross-machine-expose.md",
-        "description": "勾选任务 15 并写明已完成与未迁移边界；spec 增补「节点令牌轮换与多边缘接入」requirement 与场景；验证记录追写第 8 轮。"
+        "area": "openspec/changes/archive/2027-01-01-cross-machine-expose/{tasks.md,specs/cross-machine-expose/spec.md}、openspec/specs/cross-machine-expose/spec.md & docs/verification/cross-machine-expose.md",
+        "description": "勾选任务 15 并写明已完成与未迁移边界；spec 增补「节点令牌轮换与多边缘接入」requirement 与场景并归档合并；验证记录追写第 8 轮与归档复跑。"
       }
     ],
     "verification": [
@@ -61,23 +61,33 @@
         "status": "passed"
       },
       {
-        "command": "node openspec/changes/cross-machine-expose/acceptance/cross-machine-expose.mjs",
+        "command": "node openspec/changes/archive/2027-01-01-cross-machine-expose/acceptance/cross-machine-expose.mjs",
         "result": "ACCEPTANCE cross-machine-expose: PASS",
         "status": "passed"
       },
       {
         "command": "node scripts/domain-orchestration.mjs verify --all --strict",
-        "result": "ok=17 gap=0（终局复跑见收尾记录）",
+        "result": "domains=17 ok=17 gap=0 checks=102/102；bindings=261 errors=0",
         "status": "passed"
       },
       {
         "command": "node scripts/tide-verification.mjs validate",
-        "result": "0 error(s), 0 warning(s)（终局复跑见收尾记录）",
+        "result": "ok=true bindings=261 errors=[]",
         "status": "passed"
       },
       {
         "command": "node --test lib/domain-orchestration.test.mjs",
-        "result": "pass / fail 0（终局复跑见收尾记录）",
+        "result": "tests 4 / pass 4 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive cross-machine-expose --yes（归档至 openspec/changes/archive/2027-01-01-cross-machine-expose）",
+        "result": "任务 17/17 完成；spec 合并 10 条 requirement；归档后修正 acceptance.yaml 与验收脚本根路径并复跑 ACCEPTANCE cross-machine-expose: PASS",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出（exit 0）",
         "status": "passed"
       }
     ],
@@ -95,11 +105,11 @@
   "refs": [
     {
       "id": "tasks",
-      "path": "../../../../../openspec/changes/cross-machine-expose/tasks.md"
+      "path": "../../../../../openspec/changes/archive/2027-01-01-cross-machine-expose/tasks.md"
     },
     {
       "id": "spec",
-      "path": "../../../../../openspec/changes/cross-machine-expose/specs/cross-machine-expose/spec.md"
+      "path": "../../../../../openspec/specs/cross-machine-expose/spec.md"
     },
     {
       "id": "verification-doc",
@@ -140,6 +150,10 @@
     {
       "id": "expose-node-service",
       "path": "../../../../../lib/expose-node-service.js"
+    },
+    {
+      "id": "acceptance",
+      "path": "../../../../../openspec/changes/archive/2027-01-01-cross-machine-expose/acceptance/cross-machine-expose.mjs"
     }
   ],
   "changelog": [
@@ -150,6 +164,10 @@
     {
       "version": "1.0.0",
       "change": "pkt-002 收口 cross-machine-expose 任务 15：补齐令牌轮换（rotateNodeKey/disconnectMachine/rotate-token 路由/CLI rotate）与多边缘（agent pool/edges[]/--hub a,b/endpoints 合并），补测试与 spec/docs，登记三个历史特例未迁移边界；复跑 expose 套件 49 pass、CLI help 11 pass、acceptance PASS 与三个必选巡检命令通过；填全对象实例并置 status=review"
+    },
+    {
+      "version": "1.0.1",
+      "change": "归档 cross-machine-expose 到 openspec/changes/archive/2027-01-01-cross-machine-expose（spec 合并 openspec/specs/cross-machine-expose/spec.md），同步验收脚本路径/相对根目录与 refs；终局复跑 expose 套件 49 pass、CLI help 11 pass、归档路径 acceptance PASS、domain-orchestration verify ok=17 gap=0、tide-verification validate ok=true、domain-orchestration.test 4 pass、git diff --check 无输出"
     }
   ]
 }

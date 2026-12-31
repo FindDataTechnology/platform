@@ -22,7 +22,7 @@ import { promisify } from "node:util";
 import express from "express";
 const execFileP = promisify(execFile);
 
-const root = new URL("../../../../", import.meta.url);
+const root = new URL("../../../../../", import.meta.url);
 const { resolveAuthConfig, createAuthProvider, scryptHash } = await import(new URL("lib/auth-provider.js", root));
 const { createExposeCatalog } = await import(new URL("lib/expose-catalog.js", root));
 const { decideExposeAccess } = await import(new URL("lib/expose-authorize.js", root));
@@ -227,7 +227,7 @@ try {
     fs.writeFileSync(cfgPath, JSON.stringify({ machineId: callerMachine.id, nodeToken: callerToken, edgeUrl: hub }), { mode: 0o600 });
     const outFile = path.join(tmpNode, "ability-endpoints.json");
     const { stdout: cliOut } = await execFileP(process.execPath, ["facet/cli/facet.js", "expose", "endpoints", "sync", "--config", cfgPath, "--out", outFile, "--hub", hub, "--json"], {
-      cwd: new URL("../../../../", import.meta.url).pathname,
+      cwd: new URL("../../../../../", import.meta.url).pathname,
       encoding: "utf8",
     });
     assert.equal(cliOut.includes(callerToken), false, "CLI 输出不回显令牌");

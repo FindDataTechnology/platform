@@ -3,7 +3,7 @@
   "envelope": "spec-envelope/1",
   "id": "pkt-002-architecture-impact",
   "title": "架构规格更新",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "status": "review",
   "owner": "tide",
   "objectType": "document",
@@ -38,7 +38,7 @@
         "id": "INV-EXPOSE-ENDPOINTS-MERGE",
         "statement": "node.json 可带 edges[]（或 --hub a,b）；endpoints sync 与常驻节点周期同步 MUST 逐枢纽拉投影并按逻辑名合并（各端点保留自己枢纽的调用头，projection 记 hubs[]/machineIds[]）。",
         "source": "lib/expose-node-service.js（readNodeConfig.edges）；facet/cli/expose-commands.mjs（resolveNodeTargets/collectAbilityEndpoints）",
-        "verification": "node openspec/changes/cross-machine-expose/acceptance/cross-machine-expose.mjs → PASS；node scripts/test-facet-cli-help.mjs → 11 pass"
+        "verification": "node openspec/changes/archive/2027-01-01-cross-machine-expose/acceptance/cross-machine-expose.mjs → PASS；node scripts/test-facet-cli-help.mjs → 11 pass"
       }
     ],
     "components": [
@@ -58,7 +58,9 @@
         "interfaces": [
           "createExposeEdge(...) → {attachAgent, isOnline, disconnectMachine, forwardToAgent, ...}"
         ],
-        "dependsOn": ["expose-catalog"]
+        "dependsOn": [
+          "expose-catalog"
+        ]
       },
       {
         "id": "expose-routes",
@@ -67,7 +69,10 @@
         "interfaces": [
           "POST /api/expose/machines/:id/rotate-token → {ok, machine, nodeToken, disconnected}"
         ],
-        "dependsOn": ["expose-catalog", "expose-edge"]
+        "dependsOn": [
+          "expose-catalog",
+          "expose-edge"
+        ]
       },
       {
         "id": "expose-node-agent-pool",
@@ -76,7 +81,9 @@
         "interfaces": [
           "createExposeNodeAgentPool({edges}) → {start, stop, edges, stats, waitForConnection}"
         ],
-        "dependsOn": ["expose-node-agent"]
+        "dependsOn": [
+          "expose-node-agent"
+        ]
       },
       {
         "id": "expose-cli",
@@ -87,14 +94,17 @@
           "facet expose node [--hub a,b | node.json edges[]]",
           "facet expose endpoints sync [--hub a,b | node.json edges[]]"
         ],
-        "dependsOn": ["expose-node-agent-pool", "expose-routes"]
+        "dependsOn": [
+          "expose-node-agent-pool",
+          "expose-routes"
+        ]
       }
     ],
     "boundaries": {
       "owns": [
         "节点凭据轮换的目录/边缘/路由/CLI 实现与测试",
         "多边缘节点代理池与多枢纽能力端点投影合并",
-        "openspec/changes/cross-machine-expose 第 8 轮任务勾选、spec requirement 与验证记录"
+        "openspec 归档（2027-01-01-cross-machine-expose）与 spec 合并（openspec/specs/cross-machine-expose/spec.md）、第 8 轮任务勾选与验证记录"
       ],
       "doesNotOwn": [
         "真实 Mac 上的 tailscale serve --http=3155 配置、launchd com.chengsi-facet-tunnel、直播二维码 8790 进程等运维迁移（只在验证记录登记步骤）",
@@ -132,7 +142,7 @@
       },
       {
         "check": "domain-orchestration verify --all --strict / tide-verification validate / lib/domain-orchestration.test.mjs",
-        "result": "ok=17 gap=0 / 0 error 0 warning / pass（终局复跑见收尾记录）",
+        "result": "domains=17 ok=17 gap=0 checks=102/102；bindings=261 errors=0 / ok=true errors=[] / tests 4 pass 0 fail",
         "status": "passed"
       }
     ],
@@ -164,11 +174,11 @@
   "refs": [
     {
       "id": "spec",
-      "path": "../../../../../openspec/changes/cross-machine-expose/specs/cross-machine-expose/spec.md"
+      "path": "../../../../../openspec/specs/cross-machine-expose/spec.md"
     },
     {
       "id": "tasks",
-      "path": "../../../../../openspec/changes/cross-machine-expose/tasks.md"
+      "path": "../../../../../openspec/changes/archive/2027-01-01-cross-machine-expose/tasks.md"
     },
     {
       "id": "verification-doc",
@@ -215,6 +225,10 @@
     {
       "version": "1.0.0",
       "change": "pkt-002 记录 cross-machine-expose 第 8 轮机制：节点令牌轮换（一次性新密钥、旧密钥/旧连接立即失效）与多边缘节点代理池（独立 agent、聚合 stats、edges[]/--hub a,b、投影合并），并登记三个历史特例未迁移边界；status=review"
+    },
+    {
+      "version": "1.0.1",
+      "change": "归档 cross-machine-expose 到 openspec/changes/archive/2027-01-01-cross-machine-expose 并合并 spec 到 openspec/specs/cross-machine-expose/spec.md；同步 refs 与验收命令路径，补终局复跑结果"
     }
   ]
 }

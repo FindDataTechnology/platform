@@ -1,6 +1,6 @@
 # 跨机对外入口（cross-machine-expose）：机制能力 + 可插拔鉴权 真机纵切
 
-`openspec/changes/cross-machine-expose`。解决的问题：跨机访问此前只有临时特例
+`openspec/specs/cross-machine-expose/spec.md`（2027-01-01 归档自 `openspec/changes/archive/2027-01-01-cross-machine-expose`）。解决的问题：跨机访问此前只有临时特例
 （`tailscale serve --http=3155` 把 FACET 裸奔给整个 tailnet、直播二维码指向 `198.51.100.10:8790`、
 手写 `ability-endpoints.json`、桌面快捷方式）——网络可达 ≠ 授权、不可撤销、无审计、初次布置与
 持续同步全凭手记；且开源项目不能把人类鉴权写死成自家 Logto。
@@ -16,7 +16,7 @@
 | 可插拔人类鉴权 | 已实现 `lib/auth-provider.js`：默认 `local`（零外部依赖，bootstrap 令牌 + scrypt + HMAC 会话 cookie）；`oidc`（discovery+PKCE+JWKS 本地验签，Logto 仅 preset）；`forward-auth`（可信代理由 CIDR 白名单 + 共享密钥头）；`tailscale`（只信本机转发头 + allow 列表）；`none`（仅本机直连） |
 | 控制面 API / CLI / 控制台 | `facet/expose-routes.js`（`/api/expose/*`、`/api/expose/auth/*`）+ `facet expose status\|machine\|service\|grant\|revoke\|audit\|auth\|node` + FACET 控制台 `#/expose` 页（`facet/web/src/ExposeView.tsx`） |
 | 单测 | **32 pass / 0 fail**：`lib/auth-provider.test.mjs`、`lib/expose-catalog.test.mjs`、`lib/expose-authorize.test.mjs`、`facet/expose-routes.test.mjs`（真 loopback e2e）、`facet/expose-upgrade.test.mjs` + 回归 `facet/chat-gateway-proxy.test.mjs` |
-| 验收脚本 | `node openspec/changes/cross-machine-expose/acceptance/cross-machine-expose.mjs` → `ACCEPTANCE cross-machine-expose: PASS` |
+| 验收脚本 | `node openspec/changes/archive/2027-01-01-cross-machine-expose/acceptance/cross-machine-expose.mjs` → `ACCEPTANCE cross-machine-expose: PASS` |
 | 真机纵切 | **PASS**（2026-12-31，本机 FACET 3231 实例 + 真 PG 库 `facet_expose_live` + 真 CLI 进程 + 真 node agent 进程 + 真 HTTP upstream `127.0.0.1:38799`）：三模式 200/401/403/404、撤销下一请求 403、机器离线 503、服务重启后节点自动重连恢复 200、逐次审计、跨账号隔离 |
 
 ## 拓扑（本轮实现）
@@ -155,7 +155,7 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
 - **门禁实测**：
   - `node --test lib/expose-ability-projection.test.mjs` → 6 pass（ability 校验/唯一；投影范围与挂载路径；机器凭据解析；裁决 machine 分支；节点侧文件可被 `loadAbilityEndpoints` 读回）；
   - expose 全套单测（新增 + node-service + auth-provider + catalog + authorize + routes + upgrade + chat-gateway-proxy）→ **49 pass / 0 fail**；
-  - `node openspec/changes/cross-machine-expose/acceptance/cross-machine-expose.mjs` → `ACCEPTANCE cross-machine-expose: PASS`：第 5 段覆盖 无/错凭据 401 → 投影（无令牌、url 正确）→ 节点凭据经边缘 200 且上游收到 `authorization=undefined`/`x-expose-machine=undefined` → 越界 404 → 普通服务带机器凭据仍 401 → 审计 subject=`machine:win-laptop` → **真实 CLI `expose endpoints sync`** 写到 0600 文件且 stdout 不含令牌 → `--ability none` 后 401 → 重新标记恢复 200 → `machine rm` 后 401 → 跨账号机器投影为空且调用 403 `machine-not-owner`；
+  - `node openspec/changes/archive/2027-01-01-cross-machine-expose/acceptance/cross-machine-expose.mjs` → `ACCEPTANCE cross-machine-expose: PASS`：第 5 段覆盖 无/错凭据 401 → 投影（无令牌、url 正确）→ 节点凭据经边缘 200 且上游收到 `authorization=undefined`/`x-expose-machine=undefined` → 越界 404 → 普通服务带机器凭据仍 401 → 审计 subject=`machine:win-laptop` → **真实 CLI `expose endpoints sync`** 写到 0600 文件且 stdout 不含令牌 → `--ability none` 后 401 → 重新标记恢复 200 → `machine rm` 后 401 → 跨账号机器投影为空且调用 403 `machine-not-owner`；
   - 指南对齐 21 pass、`scripts/test-facet-cli-help.mjs` 11 pass、`check-skill-structure --pack packs/facet-guide` 6/6 ✓。
 - **技能**：facet-guide 1.8.0 → **1.9.0**；`facet-expose/SKILL.md` 新增「跨机能力调用（ability 端点 = expose 目录投影）」小节（登记 `--ability`、`endpoints sync`、生效/撤销条件、401/空投影排障、Output 口径），六个技能 frontmatter 版本对齐 1.9.0，manifest 内联正文/英文描述/README 同步。
 - **旧技能副本**：复查 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills` 已无 `use-facet`/`use-tide`（无悬挂指向），本轮无需删除。
@@ -247,9 +247,14 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
   - 节点配置 `node.json` 新增可选 `edges[]`（`readNodeConfig` 读出，缺省回落顶层凭据），CLI `facet expose node` 也接受 `--hub a,b`（多个边缘地址共用一套凭据）；`endpoints sync` 与常驻节点周期同步改为逐个枢纽拉投影、按逻辑名合并（各端点保留各自枢纽的调用头，projection 记 `hubs[]`/`machineIds[]`）。
 - **验证**：
   - `node --test lib/expose-catalog.test.mjs lib/expose-node-agent.test.mjs facet/expose-routes.test.mjs lib/expose-node-service.test.mjs lib/expose-ability-projection.test.mjs lib/expose-authorize.test.mjs facet/expose-upgrade.test.mjs lib/auth-provider.test.mjs` → **49 pass / 0 fail**（新增：catalog 令牌轮换单测；`lib/expose-node-agent.test.mjs` 两枢纽真 loopback 多边缘池 e2e——各自 `/agent` 上线、经各自枢纽直连通道 200、交叉凭据 401、停池后两边离线；`expose-routes.test.mjs` 第 9 段——旧连接被踢 `disconnected=true`、轮换后 `isOnline=false`、旧密钥重连失败、新密钥重连 200 且代理恢复、别人轮换 403、不存在 404）。
-  - `node scripts/test-facet-cli-help.mjs` → 11 pass / 0 fail；`node openspec/changes/cross-machine-expose/acceptance/cross-machine-expose.mjs` → `ACCEPTANCE cross-machine-expose: PASS`。
+  - `node scripts/test-facet-cli-help.mjs` → 11 pass / 0 fail；`node openspec/changes/archive/2027-01-01-cross-machine-expose/acceptance/cross-machine-expose.mjs` → `ACCEPTANCE cross-machine-expose: PASS`。
 - **未做 / 诚实边界**：三个历史特例迁移（`tailscale serve --http=3155` 裸入口、直播二维码 `198.51.100.10:8790`、launchd 反隧道 `com.chengsi-facet-tunnel`）是用户 Mac 上的实际运维配置；本工作包只在隔离 worktree 内改仓库代码，**没有改动真实机器上的 tailscale serve / LaunchAgent / 直播进程**，也没有把它们标记为已迁移。建议的迁移路径：
   1. tailnet 裸 3155：先在该机用 expose 目录登记 FACET 自身服务（`facet expose service add --machine <本机> --name facet --slug facet --upstream 127.0.0.1:3155 --mode private`），跨机改用 `<hub>/api/expose/b/facet/…` 或机器直连面，再撤 `tailscale serve --http=3155`；
   2. 直播二维码：把 `live-stage` 的 hall（8790）登记为 `public-anonymous` 且只放 `/join,/qr.png` 等前缀（暴露面显式），二维码改指枢纽直连 `/api/expose/b/<slug>/join`；
   3. launchd 反隧道 `com.chengsi-facet-tunnel`：确认它只服务旧跨机通路后卸载，跨机能力调用改走节点代理 + `ability-endpoints.json` 目录投影（第 4–5 轮已上线）。
   另：令牌轮换目前只有 API/CLI 入口，控制台 `#/expose` 页面尚未加「轮换」按钮（留待后续）；`#/expose` 的 local bootstrap 占位 owner 边界仍是第 7 轮记录的问题。
+
+### 归档与终局复跑（2027-01-01）
+
+- `openspec archive cross-machine-expose --yes`：任务 17/17 完成，change 归档到 `openspec/changes/archive/2027-01-01-cross-machine-expose/`，spec 合并到 `openspec/specs/cross-machine-expose/spec.md`（10 条 requirement）。归档后验收脚本路径与 `root` 相对层级同步修正（`../../../../../`）。
+- 归档路径复跑：`node openspec/changes/archive/2027-01-01-cross-machine-expose/acceptance/cross-machine-expose.mjs` → `ACCEPTANCE cross-machine-expose: PASS`；expose 套件 49 pass / 0 fail；`scripts/test-facet-cli-help.mjs` 11 pass / 0 fail；`domain-orchestration.mjs verify --all --strict` → domains=17 ok=17 gap=0 checks=102/102、bindings=261 errors=0；`tide-verification.mjs validate` → ok=true errors=[]；`lib/domain-orchestration.test.mjs` 4 pass / 0 fail；`git diff --check` 无输出。
