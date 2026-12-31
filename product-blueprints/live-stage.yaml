@@ -16,7 +16,7 @@
 #   video-capability-domain（确定性原语归 VaaS、多步带副作用归 pack）。
 
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-31
 domain: live-stage
 vision: >-
@@ -75,7 +75,7 @@ user_stories:
         given: 演示场合适用
         when: active.json 指向一个不存在的版本名
         then: 舞台启动时明确报错并列出可用版本，不得静默回落到任意旧版本
-    links: {changes: []}
+    links: {changes: [live-stage-repo-and-corpus]}
   - id: S-live-three-part-answer
     as_a: R-audience
     i_want: 每条讲解都先接住问题、再讲清楚、最后把下一步交回给我
@@ -90,7 +90,7 @@ user_stories:
         given: 全部条目三段齐全
         when: 跑 node lint.mjs live
         then: 退出码 0，且实际弹幕命中时播出的文本首尾不重复
-    links: {changes: []}
+    links: {changes: [live-stage-repo-and-corpus]}
   - id: S-live-answer-or-defer
     as_a: R-host
     i_want: 命中语料就照着讲，没命中就去重记成待补
@@ -105,7 +105,7 @@ user_stories:
         given: 弹幕是一条语料完全未覆盖的问题
         when: 该弹幕进入大脑
         then: 回一句如实说明并记成待补条目；同一问题重复问不产生重复待补记录
-    links: {changes: []}
+    links: {changes: [live-stage-repo-and-corpus]}
   - id: S-live-browse-real-page
     as_a: R-audience
     i_want: 说到哪就能翻到哪，看到的是真实页面
@@ -200,3 +200,6 @@ history:
   - version: 1
     date: 2026-12-31
     note: 初稿：把已在真直播间跑通的六个能力收成可验收契约，并把公网入场、真知库、可复现进仓立为判据
+  - version: 2
+    date: 2026-12-31
+    note: 三条故事挂上 live-stage-repo-and-corpus（进仓+可复现、语料版本化、三段式机检）

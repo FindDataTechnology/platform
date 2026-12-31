@@ -1,0 +1,39 @@
+id: live-stage-repo-and-corpus
+kind: acceptance
+script: acceptance/live-stage-repo-and-corpus.mjs
+run: node openspec/changes/live-stage-repo-and-corpus/acceptance/live-stage-repo-and-corpus.mjs
+asserts:
+  - 收源完整：live-stage/server、pages、ability、content、scripts 五层均有文件；node_modules / videos / 运行态文件不在仓内
+  - 无内网字面值：仓内 grep 找不到内网 IP 段地址
+  - 坏版本名：active.json 指向不存在版本时启动脚本非零退出，且 stderr 列出可用版本
+  - hall 无配置：HALL_BASE 与 hall-config.json 都缺失时 hall.mjs 非零退出、不监听端口
+  - 三段式 lint 正例：现有语料跑 lint 退出码 0
+  - 三段式 lint 负例：喂入缺 cta 的夹具时退出码非零并点名该条目
+scenarios:
+  - story: S-live-reproducible-in-repo
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test live-stage/test/active-version.test.mjs'
+    expect: "pass"
+  - story: S-live-reproducible-in-repo
+    scenario: A2
+    kind: command-succeeds
+    target: 'node live-stage/scripts/check-repo-hygiene.mjs'
+    expect: "pass"
+  - story: S-live-corpus-versioned
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test live-stage/test/active-version.test.mjs'
+    expect: "pass"
+  - story: S-live-three-part-answer
+    scenario: A1
+    kind: command-succeeds
+    target: 'node live-stage/scripts/lint.mjs live'
+    expect: "pass"
+  - story: S-live-three-part-answer
+    scenario: A2
+    kind: command-fails
+    target: 'node live-stage/scripts/lint.mjs live --corpus live-stage/test/fixtures/corpus-missing-cta.json'
+    expect: "fail"
+env_gated:
+  - 新机器按 README 起四个面（需 OBS / Chrome CDP / TTS / 知库端点）；缺依赖时标 BLOCKED 并写明缺什么
