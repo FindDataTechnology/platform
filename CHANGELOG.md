@@ -1,6 +1,12 @@
 # Changelog
 
 #### Changed
+- 账本连接自愈：pg 连接关闭/失败后由 work store 自行重开并重放 `search_path` 与放置闸，只有「发送前已知关闭」的请求才直接重放；`store.connection()` 报重连次数。节点不再因一次断线永久停在 `PG_CONNECTION pg connection is closed` 且不再心跳。
+- socket 级失败（ECONNRESET/EPIPE/…）归一为 `PG_CONNECTION`，不再以未处理 errno 逃逸。
+- 节点登记可退役：`engine.retireNodes` + `facet work nodes --prune-stale | --retire <id> [--dry-run]`，拒删仍持未过期租约的节点；`deleteNode` 四个后端齐备，jsonl 回放支持 `node.remove`。
+- 铺包改为整目录 dist（`scripts/windows-rollout-dist.ps1`）：只覆盖 `facet.js` 会留下旧 `pg-wire-worker.js`/`pg-sync-worker.js`，新调用码配旧 worker 导致「修了但线上还坏」。
+- live：win-admin 杀后端后同进程一 tick 内恢复；登记表 13 → 5 行全 online。
+
 
 - 额度停摆按「节点停用」+ 未到期的 harness 等待不再重发卡（`lib/goal-loop-work-adapter.js`）：`win-xinru3` 的账号额度耗尽到 `2027-01-06T15:43Z`，旧行为只把**这一轮**记 `harness_blocked`，于是（a）并行槽位仍按节点数算、其它 goal 照样往死机器上排；（b）控制器每次巡检都按 `harnessRetries` 推导下一张卡，每 ~60s 就在同一个空账号上重新起一次 ACP 会话（真机实测 h1→h8 连撞 8 次，`retryAfterMs` 写进事件却没人遵守）。现在落 `harness_blocked` 后，若 `failureClass=quota_exhausted` 且 `retryAfterMs >= QUOTA_NODE_PARK_MIN_MS`（10min），用 `store.quarantineNode` 把 `round.execution.node` 停用到 `now+retryAfterMs` 并记 `node_quarantined`（池化 goal 同一 pass 即换机；30s 级短冷却仍只挡这一轮）；`driveGoal` 在动 work 前先看 open round 的 `harnessBlocked`，`at+retryAfterMs` 未到就 `waiting_harness`（`deferred:true` + `retryAt`）并跳过，不再推导下一张卡/不再起会话，记录由下一次真跑的 `local_green`/`local_attempt_failed` 清掉。测试：drive PG 新增 1 例（长冷却 → 隔离行 + `node_quarantined` + 池化换机 + `clear` 复位；`T0+1s` 再 drive 不 `declare_work`、不开会话、只报 `deferred`；`T0+21min` 才重试；5ms 短冷却不写隔离行），6 套 **72/72**（串行；并发跑时同文件两个 spawn-CLI 用例会互抢 PG 状态假红）。
 - live 取证（bundle `e4d8f6613b3a6ba5`，4680.4 KiB；控制器 leader `Bruces-Mac-75.local-43005`；三台 Windows 同版 win-admin 25056 / win-xinru2-acp 7076 / win-xinru3 7284）：探针 goal `fleet-quota-park-v1`（`execution.node=win-xinru3`）由控制器自动起 r1，ACP 拿到「免费额度已用完」→ `harness_blocked`（`retryAfterMs=570618774`≈6.6 天）且同一 pass 把 `win-xinru3` 写进隔离表 `quarantined_until=1799250180272`（= `2027-01-06T15:43:00.272Z`，正好额度重置时刻，`reason=quota_exhausted`）；铺新 bundle 重启控制器后连续 tick 全是 `waiting_harness`（无 `taskId`/无 `waiting_work`）、`…-h9` 不存在 → 不再重发卡，`goal quarantine --list` 仍报该机停用到重置时刻；探针 goal 取证完 `pause`（`operator_paused`），隔离行保留为生产状态。

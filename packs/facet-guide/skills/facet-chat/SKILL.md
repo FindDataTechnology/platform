@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.8.1"
+  version: "1.11.0"
 ---
 
 # 跑一轮本地会话（facet-chat）

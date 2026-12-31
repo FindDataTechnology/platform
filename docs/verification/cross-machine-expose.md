@@ -109,7 +109,7 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
 - P0 收口迁移三个历史特例：`tailscale serve --http=3155` 裸入口（仍在本机 tailnet-only 运行，建议迁到本机制
   `private`/`gateway` 或撤掉）、直播二维码 `198.51.100.10:8790`、launchd 反隧道 `com.chengsi-facet-tunnel`。
 - FACET 旧 Logto 登录（`createLogtoAuth`）尚未改走 `auth-provider`（当前 `/api/expose/*` 自成账号边界；`oidc` provider 已实现通用 discovery/PKCE/JWKS 与 Logto preset，尚未接真实 IdP 真机验收）。
-- `ability-endpoints.json` 改为目录投影、多边缘/令牌轮换、离线缓存。
+- `ability-endpoints.json` 改为目录投影 → **已在第 4 轮完成**（见文末）；多边缘/令牌轮换、离线缓存仍待做。
 ## 分发面迭代（第 2 轮）：CLI 命令目录 + 第一方技能
 
 改动提交：`b967ae0f2f`（origin/main）。
@@ -126,7 +126,7 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
   - expose 既有单测（auth-provider / expose-catalog / expose-authorize / expose-routes / expose-upgrade / chat-gateway-proxy）→ 32 pass / 0 fail。
 - **线上生效（本机真实）**：push 后 `~/.facet/runtime` 自动构建并激活 release `b967ae0f2f971676c32280c321fc530c96d9b9f5`（state.json activatedAt 2026-12-31T01:26:17.727Z）；全局 `facet`（`/opt/homebrew/bin/facet` → `@finddatatechnology/facet` → `~/.facet/runtime/current/facet/cli`）随即带上 expose：`facet help | grep expose`、`facet help expose`、`facet expose --help` 均实测通过。
 - **技能落地**：`facet skills sync` → 10 个目标各 21 个第一方技能刷新（facet-guide 6 + tide-guide 15），`~/.agents/skills/facet-expose/SKILL.md`（及 `~/.claude/skills`、`~/.codex/skills` 等）为 1.7.0，与 manifest 内联正文逐字节相等；`~/.agents/skills/facet-connect/SKILL.md` 已含跨机对外入口小节。
-- **未动**：`~/.agents/skills/use-facet`、`use-tide` 是 2026-12-10 旧机制留下的副本（不在第一方指南包里、也不在 applied 台账内），内容已过期（如教 `facet chat --harness doubao`），本轮未删，留待确认后清理。
+- **未动**：`~/.agents/skills/use-facet`、`use-tide` 是 2026-12-10 旧机制留下的副本（不在第一方指南包里、也不在 applied 台账内），内容已过期（如教 `facet chat --harness doubao`），本轮未删，留待确认后清理。（2026-12-31 第 4 轮复查：`~/.agents/skills` 已无 `use-facet`/`use-tide`（37 项，`~/.claude/skills`、`~/.codex/skills` 亦无残留；唯一悬空链接是既有的 `ego-browser` 外链），无需再清理。）
 ## 第 3 轮：节点常驻服务（首次布置 + 崩溃自拉起）
 
 - **新增** `lib/expose-node-service.js`：纯计划/构建函数（`planNodeService`、`buildLaunchAgentPlist`、`buildSystemdUnit`、XML/引号转义）+ `installNodeService` / `statusNodeService` / `uninstallNodeService`（exec 可注入，便于单测）。
@@ -141,3 +141,58 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
   - `kill -9` 节点进程后 3s：mock 收到第 2 次连接（marker 2 行），`node status` 仍为 `● 运行中`（KeepAlive 生效）；
   - `node uninstall --purge` → plist 删除、配置删除、`launchctl print` 查不到该 label。
 - **技能**：facet-expose 升到 1.8.0 写入常驻服务用法（install/status/uninstall、令牌只落 0600 node.json、503 排障分支）；facet-connect 片段改用 `node install`；manifest 内联正文同步、版本 1.8.0。
+## 第 4 轮：能力端点目录投影（expose 目录 → ability-endpoints/1）
+
+解决「别的机器跑 ACP 时怎么调跑在本机（Mac）的永忆/知库等 ability」的最后一公里：此前每台 Windows 节点手写一份 `~/.facet/ability-endpoints.json`（指向 tailnet 网关 + 手抄 Bearer），目录与凭据各说一套。本轮把 **expose 目录作为能力端点单一来源**，节点用**自己的节点凭据**拉投影。
+
+- **目录**（`lib/expose-catalog.js`）：service 新增可选 `ability` 逻辑名（`ABILITY_NAME_RE=^[a-z0-9][a-z0-9._-]{0,63}$`，`normalizeAbilityName`；同账号唯一；`none`/空清除）；create/update/PATCH 全链路透传。
+- **投影**（新 `lib/expose-ability-projection.js`，纯函数）：
+  - `machineFromRequest(store, headers)`：与 `/agent` 同一套 `x-expose-machine` + `Authorization: Bearer exn_…`（sha256 比对；移除机器即失效）。
+  - `projectAbilityEndpoints`：只投影同账号、带 `ability`、启用、未过期、非 `public-anonymous` 的服务；url = `<scheme>://<slug>.<domain><第一个非根 pathPrefix>`；**响应不含任何令牌**。
+  - `buildNodeAbilityEndpointsFile`：节点侧把 url + 自己的调用头（`x-expose-machine` / `Authorization: Bearer <nodeToken>`）合成 `ability-endpoints/1`，带 `projection:{source:"facet-expose",hub,machineId,syncedAt}` 标记。
+- **授权/边缘**（`lib/expose-authorize.js`、`lib/expose-edge.js`）：`decideExposeAccess` 新增 `machineCaller` 分支——仅当 `service.ability` 存在时生效：同账号按节点凭据放行（subject `machine:<机器名>`）、跨账号 403 `machine-not-owner`、无效凭据 401 `machine-credential-invalid`、越出 `pathPrefixes` 404 `path-not-exposed`、停用/过期/无 ability 一律回落原模式；无 `ability` 的服务不因机器凭据获得任何特权。边缘转发上游前剥离调用者 `Authorization`（`x-expose-*` 本就剥离），`exn_…` 不外泄给上游。
+- **控制面**（`facet/expose-routes.js`）：新增 `GET /api/expose/ability-endpoints`（只认节点凭据，不认登录 cookie）；serviceView 增 `abilityEndpoint`；POST/PATCH 接 `ability`。
+- **CLI**（`facet/cli/expose-commands.mjs`、`facet/cli/facet.js`）：`service add/update --ability <逻辑名>|none`；`facet expose endpoints sync [--config <node.json>] [--out <path>] [--dry-run] [--json]`（缺省读 `~/.facet/expose/node.json` 凭据、写 `~/.facet/ability-endpoints.json`，0600 原子写，输出不回显令牌）；`facet expose node` 常驻运行默认每 300s 自动同步（`FACET_EXPOSE_ENDPOINTS_SYNC_SEC=0` 或 `--no-endpoints` 关；空投影只在文件本来就是我们写的投影时才覆盖，不误删手写旧注册表）；`COMMANDS` 目录同步新子命令/flags/示例。
+- **门禁实测**：
+  - `node --test lib/expose-ability-projection.test.mjs` → 6 pass（ability 校验/唯一；投影范围与挂载路径；机器凭据解析；裁决 machine 分支；节点侧文件可被 `loadAbilityEndpoints` 读回）；
+  - expose 全套单测（新增 + node-service + auth-provider + catalog + authorize + routes + upgrade + chat-gateway-proxy）→ **49 pass / 0 fail**；
+  - `node openspec/changes/cross-machine-expose/acceptance/cross-machine-expose.mjs` → `ACCEPTANCE cross-machine-expose: PASS`：第 5 段覆盖 无/错凭据 401 → 投影（无令牌、url 正确）→ 节点凭据经边缘 200 且上游收到 `authorization=undefined`/`x-expose-machine=undefined` → 越界 404 → 普通服务带机器凭据仍 401 → 审计 subject=`machine:win-laptop` → **真实 CLI `expose endpoints sync`** 写到 0600 文件且 stdout 不含令牌 → `--ability none` 后 401 → 重新标记恢复 200 → `machine rm` 后 401 → 跨账号机器投影为空且调用 403 `machine-not-owner`；
+  - 指南对齐 21 pass、`scripts/test-facet-cli-help.mjs` 11 pass、`check-skill-structure --pack packs/facet-guide` 6/6 ✓。
+- **技能**：facet-guide 1.8.0 → **1.9.0**；`facet-expose/SKILL.md` 新增「跨机能力调用（ability 端点 = expose 目录投影）」小节（登记 `--ability`、`endpoints sync`、生效/撤销条件、401/空投影排障、Output 口径），六个技能 frontmatter 版本对齐 1.9.0，manifest 内联正文/英文描述/README 同步。
+- **旧技能副本**：复查 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills` 已无 `use-facet`/`use-tide`（无悬挂指向），本轮无需删除。
+
+## 第 5 轮：枢纽直连机器调用面（不依赖泛域名 DNS/TLS 的跨机 ability 调用）
+
+第 4 轮投影出的能力端点 URL 是 `https://<slug>.<domain>/<path>`（缺省 `*.apps.localhost`）——泛域名只在本机解析，另一台机器（Windows / 云端节点）既解析不到、也没有通配 TLS 证书，跨机能力调用实际走不通。本轮补上**枢纽直连**通道：
+
+- **路径口径**：`<hub>/api/expose/x/<slug><原路径>`（`HUB_DIRECT_PREFIX=/api/expose/x`，`parseHubDirectUrl` 拆出 `slug / restPath / restUrl` 并保留查询串）。边缘在 `express.json` 之前识别该前缀：把请求改写成原路径 `<rest>`，`Host` 仍指向登记 upstream，沿同一条 node-agent 隧道回源——与泛域名口径完全同一套裁决/转发/审计。
+- **只放能力服务 + 只认同账号节点凭据**：无 `ability` 的服务走直连一律 404 `service-not-found`；无/错节点凭据 401（带 `WWW-Authenticate: Bearer realm="expose-machine"`）；跨账号 403 `machine-not-owner`；越出 `pathPrefixes` 404 `path-not-exposed`；同账号放行 subject=`machine:<名>` 且回源前剥离 `Authorization`/`x-expose-machine`。审计新增 `via: "hub-direct" | "host"`。
+- **投影 URL 改成直连**（`lib/expose-ability-projection.js`、`facet/expose-routes.js`、`facet/expose-capability.js`）：`projectAbilityEndpoints` 接 `hubBaseUrl`（规范化去尾斜杠）→ `endpoints[name].url = <hub>/api/expose/x/<slug><mountPath>`，同时给 `publicUrl`（`<slug>.<domain><path>` 给人用浏览器）。hub 基址优先 `FACET_EXPOSE_HUB_URL`，否则取节点拉投影这次请求实际到达的 `x-forwarded-proto` + `host`（节点用 tailnet 主机名 `http://chengs-mac:3155` 拉，投影出的就是 tailnet 直连 URL）。`buildNodeAbilityEndpointsFile` 只落 `url` + 节点调用头。
+- **单测/验收**：`lib/expose-ability-projection.test.mjs` 8 pass（新增 parseHubDirectUrl/normalizeHubBaseUrl 与 hubBaseUrl 投影 2 例）；expose 全套 51 pass / 0 fail；`test-facet-cli-help` 11 pass；`facet-guide` 升 1.10.0，6/6 skill 结构 ✓、指南对齐 21 pass；acceptance `PASS`，第 5 段新增：直连无/错凭据 401、直连带 query 200 且上游见 `/mcp/fd-memory?x=1` 但无凭据、越界 404、非能力服务 404、取消 ability 后直连 404、恢复后 200、移除机器后 401、跨账号直连 403 `machine-not-owner`、审计 `via=hub-direct`，以及投影/CLI `endpoints sync` 落盘的 url 均为 `<hub>/api/expose/x/fd-memory/mcp/fd-memory`。
+
+### 第 5 轮真实上线与生产目录 dogfooding（2026-12-31 10:19 CST）
+
+- **上线**：`b4a4a98ba6` 推到 origin/main（随后被并入 `fc61140b0cd2`）；`~/.facet/runtime` 自动构建并激活 release `fc61140b0cd2f07bfa47436ad0172616b90785ac`（`GET http://127.0.0.1:3155/api/health` 实测 buildSha 一致，builtAt 2026-12-31T02:19:30Z）。全局 `facet expose --help` 已有 `--ability` / `endpoints sync`；`facet skills sync` 刷 10 个目标，`~/.agents/skills/facet-expose/SKILL.md` 为 1.10.0 且与 manifest 内联正文逐字节相等。
+- **生产目录（3155 真实数据，非测试桩）**：`facet expose machine add chengs-mac` → `m_ed6af32fa8ca145e`；`facet expose node install --machine m_ed6af… --hub http://127.0.0.1:3155` → LaunchAgent `com.finddata.facet-expose-node` ● 运行中（node.log：`connected machine=m_ed6af32fa8ca145e`，周期自动同步投影）；登记两个能力服务：
+  - 永忆 `fd-memory`（`svc_99f9827c860e8aca`）：`127.0.0.1:7391`，`--ability fd-memory --path /mcp/fd-memory`，`mode=private`，● 在线；
+  - 知库 `library`（`svc_3d7c0340d070ef36`）：`127.0.0.1:7391`，`--ability library --path /mcp/library`，`mode=private`，● 在线。
+- **投影落地**：`facet expose endpoints sync --dry-run` / `sync` → `~/.facet/ability-endpoints.json`（0600，722B，`projection.source=facet-expose`、`hub=http://127.0.0.1:3155`）：
+  - `fd-memory → http://127.0.0.1:3155/api/expose/x/fd-memory/mcp/fd-memory`
+  - `library → http://127.0.0.1:3155/api/expose/x/library/mcp/library`
+  - 两个端点 headers 都是 `x-expose-machine` + `Authorization: Bearer …`（节点自己的凭据，文件 0600）。
+- **真实跨机地址验证**（本机就是枢纽，经 Tailscale serve 的 tailnet 入口 `http://chengs-mac:3155` 与 `http://chengs-mac.mesh.finddata.cn:3155` 走真实网络路径，再用节点凭据 POST MCP `initialize`）：
+  - `fd-memory`、`library` 两个能力端点经 `chengs-mac:3155`、`chengs-mac.mesh.finddata.cn:3155`、`127.0.0.1:3155` 全部 **200**，`serverInfo.name` 分别为 `fd-mcp-gateway:fd-memory` / `fd-mcp-gateway:library`；
+  - 节点凭据从 tailnet 地址拉 `GET /api/expose/ability-endpoints` → 200，url 为 `http://chengs-mac:3155/api/expose/x/...`（+ `publicUrl` 泛域名口径）；
+  - 无凭据 401 `machine-credentials-required`；`/api/expose/x/fd-memory/other` 404 `path-not-exposed`；
+  - `facet expose audit --json` 记录 `via: "hub-direct"`、`slug`、`status`、`subject=machine:chengs-mac`。
+- **Windows / 其他机器接入只需两步**（本机未从 Mac 远程安装：`ssh windows-laptop` 为 `Permission denied (publickey)`，另一台 Windows 机同样未开放公钥登录）：在枢纽 `facet expose machine add <机器名> --json` 拿 `machineId` + 一次性 `nodeToken`；在目标机执行 `facet expose node install --machine <id> --token <exn_…> --hub http://chengs-mac:3155`（常驻节点自动 `endpoints sync`，或马上手动 `facet expose endpoints sync`）。之后该机 `~/.facet/ability-endpoints.json` 的 url 形如 `http://chengs-mac:3155/api/expose/x/fd-memory/mcp/fd-memory`，ACP 会话启动时按逻辑名直接挂载永忆/知库。
+
+## 第 6 轮：枢纽直连的人类访问面（别的机器浏览器直达看板 + 登录页 + hubGrantUrl）
+
+第 5 轮解决了机器调用，但人在另一台机器（Windows laptop）用浏览器打开 `https://<slug>.<domain>` 仍受泛域名 DNS/TLS 限制。本轮补上**人类访问面的枢纽直连**：
+
+- **路径口径与裁决**（`lib/expose-ability-projection.js`、`lib/expose-edge.js`）：新增 `HUB_WEB_PREFIX=/api/expose/b` 与 `parseHubWebUrl`（`<hub>/api/expose/b/<slug><rest>?query` → 原路径 `<rest>` 保留 query）。边缘同时识别机器直连（`/api/expose/x/…`）与人类直连（`/api/expose/b/…`）：后者**不要求 ability、不认机器凭据**，按服务原 `mode` 走同一套 `decideExposeAccess`（private 用 provider cookie、granted 读 `?grant=` / Bearer、public-anonymous 走 pathPrefixes + 限流），审计 `via: "hub-direct-web"`。`private` 失败且 `Accept` 含 `text/html` 时 302 到 `/api/expose/auth/login?next=<原地址>`，API 调用仍 401 JSON。
+- **内置登录页**（`facet/expose-routes.js`）：`GET /api/expose/auth/login` 返回单页 HTML（local provider：邮箱/密码 + 可选 bootstrap 令牌，fetch POST `/api/expose/auth/local/login` 成功后 `location.href = next`）；`next` 只接受 `/` 开头且非 `//` 的站内路径，否则回落 `/`；非 local provider 提示对应登录入口。
+- **grant 枢纽直连链接**（`facet/expose-routes.js`、`facet/cli/expose-commands.mjs`、`facet/cli/facet.js`）：`POST /api/expose/services/:id/grants` 响应新增 `hubGrantUrl = <hub>/api/expose/b/<slug><firstScope>?grant=<token>`；hub 基址由 body `hubBaseUrl`（仅 http/https）覆盖，否则 `FACET_EXPOSE_HUB_URL` 或请求实际 proto+host。CLI `facet expose grant add … --public-hub http://chengs-mac:3155` 传入并在人读输出同时打印「一次性链接」与「枢纽直连链接（别的机器浏览器/智能体可直开）」；`facet help expose` 与 `EXPOSE_USAGE` 已同步 `--public-hub` 与直连通道说明。
+- **门禁**：`lib/expose-ability-projection.test.mjs` 9 pass（新增 parseHubWebUrl 7 断言）；expose 全套 52 pass / 0 fail；acceptance `PASS`（第 6 段：grant hubBaseUrl→hubGrantUrl 精确 URL、`/api/expose/b/g/api/chat?grant=…` 200 且上游收到原路径、越界 403、无 grant 401、撤销即 403 `grant-revoked`；非回环 Host 下 private 无 cookie HTML 302 登录页、API 401、带 cookie 200、原路径+query 保留；登录页 200 含表单、`next` 注入 `//evil.example` 被回落；public 直连 200/404；审计 `via=hub-direct-web`）；指南对齐 21 pass、`test-facet-cli-help` 11 pass、`check-skill-structure --pack packs/facet-guide` 6/6 ✓。
+- **技能**：facet-guide 1.10.0 → **1.11.0**；`facet-expose/SKILL.md` 新增「别的机器浏览器直达看板（枢纽直连人类访问面）」小节，grant 示例补 `--public-hub`；六个技能 frontmatter 版本对齐 1.11.0，manifest 内联正文/README 同步。

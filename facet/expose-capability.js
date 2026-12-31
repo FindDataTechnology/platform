@@ -6,6 +6,7 @@ import { createExposeCatalog } from "../lib/expose-catalog.js";
 import { loadOrCreateSigningKey } from "../lib/expose-grants.js";
 import { resolveAuthConfig, createAuthProvider } from "../lib/auth-provider.js";
 import { createExposeEdge, attachExposeUpgrade } from "../lib/expose-edge.js";
+import { normalizeHubBaseUrl } from "../lib/expose-ability-projection.js";
 import { registerExposeRoutes } from "./expose-routes.js";
 
 export function createExposeCapability({ dataRoot, env = process.env, now, log = console, authConfig } = {}) {
@@ -17,6 +18,7 @@ export function createExposeCapability({ dataRoot, env = process.env, now, log =
   const auth = createAuthProvider({ config, dataDir: path.join(dataRoot, "auth"), env, now, log });
   const publicDomain = String(env.FACET_EXPOSE_DOMAIN || "apps.localhost").trim().toLowerCase();
   const publicScheme = String(env.FACET_EXPOSE_SCHEME || "https").trim();
+  const hubBaseUrl = normalizeHubBaseUrl(env.FACET_EXPOSE_HUB_URL || "");
   const edge = createExposeEdge({
     store,
     signingKey,
@@ -34,6 +36,7 @@ export function createExposeCapability({ dataRoot, env = process.env, now, log =
     signingKey,
     publicDomain,
     publicScheme,
+    hubBaseUrl,
     dataDir: dir,
     /** 挂在 express.json 之前：对外域名的请求按 Host 分流到这里，body 由数据面自己流式读。 */
     mountEdge(app) {

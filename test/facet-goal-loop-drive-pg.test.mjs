@@ -1,18 +1,3 @@
-    const calls = [];
-    const _executor = createSessionHarnessExecutor({
-      name: "fake-broken-node",
-      capabilities: [],
-      openSession: async (task) => {
-        calls.push({ taskId: task.id, node: task.card?.requires?.node ?? null });
-        return {
-          harness: "fake",
-          session: {
-            async turn() { return { text: "", stopReason: "unknown" }; },
-            async stop() {},
-          },
-        };
-      },
-    });
 // Goal Loop execution adapter integration tests.
 // Real PG for the goal control plane (throwaway DB) + memory work store with
 // a fake session executor, so every step is exercised end to end without
@@ -1827,6 +1812,121 @@ test("real PG: a quota stop moves a pooled round to a healthy host and skips par
     await store.clearNodeQuarantine("node-b").catch(() => {});
     await store.clearNodeQuarantine("node-c").catch(() => {});
     await store.deleteGoal("g-quota-failover").catch(() => {});
+    await store.close?.();
+  }
+});
+
+test("real PG: a pool whose every host is parked defers instead of starting a round", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  const wstore = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [] });
+  const goalId = "g-all-parked";
+  const shortParkUntil = T0 + 10 * 60 * 1000;
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "all-parked-"));
+    // node-p1 is out for six days of quota; node-p2 dropped one ACP session and
+    // is back in ten minutes. Together they leave the pool with no host at all.
+    await store.quarantineNode({ nodeId: "node-p1", until: T0 + 6 * 24 * 60 * 60 * 1000, reason: "quota_exhausted: free quota gone", now: T0 });
+    await store.quarantineNode({ nodeId: "node-p2", until: shortParkUntil, reason: "infra_failed: session dropped", now: T0 });
+    await declareGoal({
+      store,
+      contract: goalContract(goalId, {
+        budget: { maxRounds: 3, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        candidates: [{ id: "f-all", title: "全停选机", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 }],
+        execution: { space: "goal-drive-test", nodes: ["node-p1", "node-p2"], maxParallel: 1, workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    const d = await driveGoal({ store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    const deferred = d.actions.find((a) => a.action === "waiting_all_hosts_parked");
+    assert.ok(deferred, `a fully parked pool must defer, got ${JSON.stringify(d.actions)}`);
+    assert.equal(deferred.deferred, true);
+    assert.equal(deferred.nextNode, "node-p2", "the host that heals in ten minutes is next, not the six-day one");
+    assert.equal(deferred.retryAt, new Date(shortParkUntil).toISOString());
+    assert.equal(deferred.nodes.find((n) => n.node === "node-p1").reason.includes("quota_exhausted"), true);
+    assert.equal(d.actions.some((a) => a.action === "start_round" || a.action === "declare_work"), false,
+      "nothing may be started or armed while every host is parked");
+    const view = await getGoalView({ store, goalId, now: T0 + 1000 });
+    assert.equal(view.rounds.length, 0, "no round is opened before a host is back");
+    assert.equal(engine.list({ space: "goal-drive-test" }).length, 0, "no work card is declared");
+
+    // Ten minutes later node-p2 is back: round 1 opens on it, not on node-p1.
+    const later = T0 + 11 * 60 * 1000;
+    const d2 = await driveGoal({ store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => later });
+    assert.equal(d2.actions.some((a) => a.action === "waiting_all_hosts_parked"), false, `pool has a live host now, got ${JSON.stringify(d2.actions)}`);
+    assert.ok(d2.actions.some((a) => a.action === "declare_work"), `round 1 must arm its card once node-p2 heals, got ${JSON.stringify(d2.actions)}`);
+    const view2 = await getGoalView({ store, goalId, now: later });
+    assert.equal(view2.rounds[0].execution.node, "node-p2");
+    assert.equal(engine.list({ space: "goal-drive-test" }).length, 1);
+  } finally {
+    await store.clearNodeQuarantine("node-p1").catch(() => {});
+    await store.clearNodeQuarantine("node-p2").catch(() => {});
+    await store.deleteGoal(goalId).catch(() => {});
+    await store.close?.();
+  }
+});
+
+test("real PG: a round pinned to a parked host waits instead of arming a card", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  const wstore = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [] });
+  const goalId = "g-pin-parked";
+  const forcedGoalId = "g-pin-parked-force";
+  const parkUntil = T0 + 60 * 60 * 1000;
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "pin-parked-"));
+    await store.quarantineNode({ nodeId: "node-pin", until: parkUntil, reason: "quota_exhausted: quota notice in turn text", now: T0 });
+    await declareGoal({
+      store,
+      contract: goalContract(goalId, {
+        budget: { maxRounds: 3, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        candidates: [{ id: "f-pin", title: "钉死停用机", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 }],
+        execution: { space: "goal-drive-test", node: "node-pin", maxParallel: 1, workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    const d = await driveGoal({ store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    assert.ok(d.actions.some((a) => a.action === "start_round"), `round 1 opens, got ${JSON.stringify(d.actions)}`);
+    const wait = d.actions.find((a) => a.action === "waiting_node_parked");
+    assert.ok(wait, `pinned parked host must defer, got ${JSON.stringify(d.actions)}`);
+    assert.equal(wait.deferred, true);
+    assert.equal(wait.node, "node-pin");
+    assert.equal(wait.retryAt, new Date(parkUntil).toISOString());
+    assert.ok(String(wait.quarantineReason).includes("quota_exhausted"), `got ${wait.quarantineReason}`);
+    assert.equal(d.actions.some((a) => a.action === "declare_work"), false, "no card is armed on a parked host");
+    const view = await getGoalView({ store, goalId, now: T0 + 1000 });
+    assert.equal(view.rounds.length, 1);
+    assert.equal(engine.list({ space: "goal-drive-test" }).length, 0);
+    assert.equal(engine.get(goalRoundWorkTaskId(goalId, view.rounds[0]), { now: T0 + 1000 }), null);
+
+    // The park is cleared: the same round now arms its card.
+    await store.clearNodeQuarantine("node-pin");
+    const d2 = await driveGoal({ store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 1000 });
+    assert.ok(d2.actions.some((a) => a.action === "declare_work"), `healed host arms the card, got ${JSON.stringify(d2.actions)}`);
+    assert.equal(engine.list({ space: "goal-drive-test" }).length, 1);
+
+    // --force (ignoreHarnessWait) is the one way past a park on purpose.
+    await store.quarantineNode({ nodeId: "node-pin2", until: parkUntil, reason: "quota_exhausted: forced run", now: T0 });
+    await declareGoal({
+      store,
+      contract: goalContract(forcedGoalId, {
+        budget: { maxRounds: 2, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        candidates: [{ id: "f-force", title: "强制越过", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 }],
+        execution: { space: "goal-drive-test", node: "node-pin2", maxParallel: 1, workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    const forced = await driveGoal({
+      store, goalId: forcedGoalId, workEngine: engine, repoRoot: repo,
+      flags: { packsDir: PACKS_DIR }, now: () => T0, ignoreHarnessWait: true,
+    });
+    assert.ok(forced.actions.some((a) => a.action === "declare_work"), `--force must arm anyway, got ${JSON.stringify(forced.actions)}`);
+    assert.equal(forced.actions.some((a) => a.action === "waiting_node_parked"), false);
+  } finally {
+    await store.clearNodeQuarantine("node-pin").catch(() => {});
+    await store.clearNodeQuarantine("node-pin2").catch(() => {});
+    await store.deleteGoal(goalId).catch(() => {});
+    await store.deleteGoal(forcedGoalId).catch(() => {});
     await store.close?.();
   }
 });

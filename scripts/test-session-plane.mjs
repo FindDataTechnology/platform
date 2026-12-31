@@ -128,6 +128,18 @@ check("沙箱 spec 断言能抓越界：无 RuntimeClass / hostPort / 明文 tok
   }
 });
 
+check("沙箱 spec：init/sidecar 的 runAsNonRoot 必须显式 runAsUser（否则镜像默认 root 直接起不来）", () => {
+  // 2026-12-31 集群实测：init 容器声明 runAsNonRoot 但没写 runAsUser，kubelet 报
+  // CreateContainerConfigError: container has runAsNonRoot and image will run as root，pod 永远 Pending。
+  const good = buildSandboxPodSpec({ sessionId: "sess-uid", userId: "u1", harness: "claude-code", image: IMG });
+  assert.equal(good.spec.initContainers[0].securityContext.runAsUser, 10001);
+  const bad = buildSandboxPodSpec({ sessionId: "sess-uid2", userId: "u1", harness: "claude-code", image: IMG, sidecars: ["browser"] });
+  delete bad.spec.initContainers[0].securityContext.runAsUser;
+  delete bad.spec.containers[1].securityContext.runAsUser;
+  const codes = assertSandboxSpec(bad).map((x) => x.code);
+  assert.equal(codes.filter((c) => c === "RNO_ROOT_USER").length, 2, `init 与 sidecar 都要被抓：${JSON.stringify(codes)}`);
+});
+
 check("沙箱 spec：按需 sidecar（browser）与 heavy 档资源，且导出只有代理", () => {
   const spec = buildSandboxPodSpec({ sessionId: "sess-heavy", userId: "u2", harness: "claude-code", image: IMG, profile: "heavy", sidecars: ["browser"] });
   assert.deepEqual(assertSandboxSpec(spec), []);
@@ -137,6 +149,23 @@ check("沙箱 spec：按需 sidecar（browser）与 heavy 档资源，且导出�
   const envNames = runner.env.map((e) => e.name);
   assert.ok(envNames.includes("HTTPS_PROXY"));
   assert.ok(!envNames.some((n) => /TOKEN|SECRET|PASSWORD/i.test(n)));
+});
+
+check("沙箱 spec：warm 池沙箱出生不带会话身份（env 为空、无 session/user 标签），且断言会拒被预先挂上会话标签的 warm 沙箱", () => {
+  const warm = buildSandboxPodSpec({ sessionId: "claude-code-xyz-0", userId: "warm", harness: "claude-code", image: IMG, warm: true });
+  assert.deepEqual(assertSandboxSpec(warm), []);
+  assert.equal(warm.metadata.name.startsWith("warm-claude-code-"), true);
+  assert.equal(warm.metadata.labels["facet.io/warm"], "true");
+  assert.equal(warm.metadata.labels["facet.io/session"], undefined);
+  const env = Object.fromEntries(warm.spec.containers[0].env.map((e) => [e.name, e.value]));
+  assert.equal(env.FACET_SESSION_ID, "", "warm 沙箱 env 里不得带会话身份（要等 /bind）");
+  assert.equal(env.FACET_USER_ID, "");
+  const tampered = buildSandboxPodSpec({ sessionId: "claude-code-xyz-1", userId: "warm", harness: "claude-code", image: IMG, warm: true });
+  tampered.metadata.labels["facet.io/session"] = "sneaky-session";
+  assert.ok(assertSandboxSpec(tampered).some((x) => x.code === "WARM_HAS_SESSION"));
+  // 冷建沙箱仍带真实会话身份（对照）
+  const cold = buildSandboxPodSpec({ sessionId: "sess-cold", userId: "u1", harness: "claude-code", image: IMG });
+  assert.equal(Object.fromEntries(cold.spec.containers[0].env.map((e) => [e.name, e.value])).FACET_SESSION_ID, "sess-cold");
 });
 
 check("NetworkPolicy：入站只放 gateway、出站只放 DNS + egress-proxy（默认拒绝）", () => {

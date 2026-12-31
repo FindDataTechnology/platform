@@ -1490,7 +1490,7 @@ const CHECKS = {
     try {
       const out = execFileSync(process.execPath, ["scripts/test-session-plane.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
       const flat = out.replace(/\n/g, " ");
-      if (!/17\/17 checks passed/.test(flat)) fail(`会话沙箱内核回归未全绿：${out.slice(-800)}`);
+      if (!/19\/19 checks passed/.test(flat)) fail(`会话沙箱内核回归未全绿（要 19/19）：${out.slice(-800)}`);
     } catch (e) {
       fail(`会话沙箱内核回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
     }
@@ -1503,11 +1503,83 @@ const CHECKS = {
     const np = read("agent-runner/session-plane/k8s/networkpolicy-session-sandbox.yaml");
     if (!/policyTypes: \["Ingress", "Egress"\]/.test(np)) fail("NetworkPolicy 没有同时管进出站");
     if (!/port: 3128/.test(np)) fail("NetworkPolicy 没有放行 egress-proxy");
+    // 真生效不是「清单在册」：必须能在每台 gVisor 节点起沙箱并断言内核指纹/出口/凭证三件事，
+    // 且证据里留下实测输出（没有实测输出就不许写成已生效）。
+    const conf = "agent-runner/session-plane/k8s/conformance-sandbox.sh";
+    if (!existsSync(path.join(ROOT, conf))) fail(`缺一致性验收脚本 ${conf}`);
+    const confSrc = read(conf);
+    for (const needle of ["runtimeClassName: gvisor", "/proc/version", "gvisor", "egress-proxy", "serviceaccount/token"]) {
+      if (!confSrc.includes(needle)) fail(`一致性验收脚本没有真的断言「${needle}」`);
+    }
+    const inst = "agent-runner/session-plane/k8s/install-gvisor-node.sh";
+    if (!existsSync(path.join(ROOT, inst))) fail(`缺节点安装脚本 ${inst}`);
+    const instSrc = read(inst);
+    if (!/io\.containerd\.runsc\.v1/.test(instSrc)) fail("安装脚本的 runtime_type 不是 io.containerd.runsc.v1（会去拉 containerd-shim-v2-runsc，起不来）");
+    if (!/gvisor-bin/.test(instSrc)) fail("安装脚本没有把辅助二进制装进 gvisor-bin/（会报 sidecar gvisor_sentry not usable）");
     const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
-    if (!/集群里没有 gvisor|无 gvisor|没有 gvisor/.test(ev)) fail("evidence 未如实记录集群缺 gvisor 的现状（不许把未装底座写成已生效）");
-    return "真跑：会话沙箱内核回归 17/17 + RuntimeClass/NetworkPolicy 底座在册 + 缺 gvisor 的事实已记录（A3）";
+    if (!/Linux version 4\.19\.0-gvisor/.test(ev)) fail("evidence 没有 gVisor 内核指纹实测（不许把未生效写成已生效）");
+    if (!/sess-conf-/.test(ev)) fail("evidence 没有四节点一致性验收的实测表");
+    if (!/其余 4 台/.test(ev) || !/5\.1/.test(ev)) fail("evidence 未如实记录仍未覆盖的节点与未接线的 manager（不许只写成功面）");
+    return "真跑：会话沙箱内核回归 19/19 + 四节点 gVisor 一致性验收脚本可执行 + evidence 有内核指纹/出口/SA 与未覆盖项（A3）";
   },
 };
+CHECKS["us-wxr-exec-plane-decouple.A4"] = () => {
+  // 会话接入层：声明的不变式必须真跑——幂等接入、配额拒绝不建 Pod、崩溃换 slot 保 sessionId、
+  // 释放回池、按日志重建路由、篡改日志拒绝重建。
+  try {
+    const out = execFileSync(process.execPath, ["scripts/test-session-supervisor.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
+    if (!/11\/11 checks passed/.test(out.replace(/\n/g, " "))) fail(`会话接入层回归未全绿（要 11/11）：${out.slice(-800)}`);
+  } catch (e) {
+    fail(`会话接入层回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+  // 路由不许靠端口号：源码里必须能读到 route(sessionId) 与 recover 的存在，且 smoke 脚本断言了内核指纹。
+  const sup = read("agent-runner/session-plane/supervisor.js");
+  for (const needle of ["function route(sessionId)", "async function recover", "async function release", "function restore"]) {
+    if (!sup.includes(needle)) fail(`接入层缺 ${needle}`);
+  }
+  const smoke = read("scripts/session-admission-smoke.mjs");
+  for (const needle of ["kernel", "gvisor", "route(", "release("]) {
+    if (!smoke.includes(needle)) fail(`真集群冒烟没有断言「${needle}」`);
+  }
+  const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
+  if (!/session-admission-smoke/.test(ev)) fail("evidence 没有真集群接入冒烟的实测记录（不许把没跑的写进契约）");
+  return "真跑：接入层离线 11/11 + route(sessionId)/recover/restore 在册 + 真集群冒烟断言 gVisor 与释放回池（A4）";
+};
+
+// A5：warm 池必须从「池账」变成「预建真沙箱」——沙箱内的 session-runner 自己 /bind 才算命中，
+// release 解绑退回 warm 池、下一会话复用同一个 Pod；认领失败的沙箱删掉回落冷建。
+CHECKS["us-wxr-exec-plane-decouple.A5"] = () => {
+  try {
+    const out = execFileSync(process.execPath, ["scripts/test-session-runner.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
+    if (!/8\/8 checks passed/.test(out.replace(/\n/g, " "))) fail(`sandbox session-runner 回归未全绿（要 8/8）：${out.slice(-800)}`);
+  } catch (e) {
+    fail(`sandbox session-runner 回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+  try {
+    const out = execFileSync(process.execPath, ["scripts/test-session-supervisor.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 180_000, stdio: ["ignore", "pipe", "pipe"] });
+    if (!/11\/11 checks passed/.test(out.replace(/\n/g, " "))) fail(`接入层回归未全绿（要 11/11）：${out.slice(-800)}`);
+  } catch (e) {
+    fail(`接入层回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+  const sup = read("agent-runner/session-plane/supervisor.js");
+  for (const needle of ["async function fillWarm", "async function claimWarm", "warm-pod", "facet.io/warm"]) {
+    if (!sup.includes(needle)) fail(`接入层缺 warm 池能力：${needle}`);
+  }
+  const runner = read("agent-runner/session-plane/session-runner.js");
+  for (const needle of ["/healthz", "/bind", "/unbind", "/turn", "ALREADY_BOUND", "NO_HARNESS", "realpathSync"]) {
+    if (!runner.includes(needle)) fail(`沙箱内 session-runner 缺 ${needle}`);
+  }
+  const smoke = read("scripts/session-warm-pool-smoke.mjs");
+  for (const needle of ["warmHit", "warm-pod", "gvisor", "fillWarm", "getJson"]) {
+    if (!smoke.includes(needle)) fail(`warm 池真集群冒烟没有断言「${needle}」`);
+  }
+  const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
+  if (!/A6 — warm 池/.test(ev)) fail("evidence 没有 warm 池段（A6）");
+  if (!/session-warm-pool-smoke\.mjs`?\)? → `?PASSED/.test(ev) && !/session-warm-pool-smoke[\s\S]{0,200}PASSED/.test(ev)) fail("evidence 没有 warm 池真集群冒烟 PASSED 的实测记录");
+  if (!/5\.3 /.test(ev) || !/仍然没做的/.test(ev)) fail("evidence 未如实记录仍未做的 5.3/6.1/7.2/1.6");
+  return "真跑：session-runner 8/8 + 接入层 11/11（warm 认领/退回/复用真 HTTP）+ 真集群 warm 池冒烟 PASSED（gVisor、warmHit、kept=warm-pod）（A5）";
+};
+
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
 console.log(`pass ${story}.${scenario}: ${check()}`);

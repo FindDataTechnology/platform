@@ -10,14 +10,14 @@
 | --- | ---: |
 | 含 user_stories 的蓝图文件 | 65 |
 | 蓝图故事总数 | 739 |
-| 验收场景总数 | 1669 |
-| 已绑定故事 | 29 (3.9%) |
-| 已绑定验收场景 | 41 (2.5%) |
-| 未绑定故事 | 710 |
-| 未绑定验收场景 | 1628 |
-| 验证清单绑定总数 | 41（node 38 / playwright 3 / visual 3） |
-| 清单引用测试文件 | 34（缺失 0） |
-| 仓内候选测试文件 | 1326（被引用 31 / 未引用 1295） |
+| 验收场景总数 | 1670 |
+| 已绑定故事 | 30 (4.1%) |
+| 已绑定验收场景 | 45 (2.7%) |
+| 未绑定故事 | 709 |
+| 未绑定验收场景 | 1625 |
+| 验证清单绑定总数 | 45（node 41 / playwright 4 / visual 4） |
+| 清单引用测试文件 | 35（缺失 0） |
+| 仓内候选测试文件 | 1335（被引用 32 / 未引用 1303） |
 
 ## 按蓝图覆盖 / Coverage by Blueprint
 
@@ -74,12 +74,12 @@
 | `product-blueprints/service-desk.yaml` | 2 | 0 | 2 | 4 | 0 | 0.0% | 0.0% |
 | `product-blueprints/team-builder.yaml` | 9 | 0 | 9 | 21 | 0 | 0.0% | 0.0% |
 | `product-blueprints/tide-dashboard.yaml` | 15 | 2 | 13 | 39 | 2 | 13.3% | 5.1% |
-| `product-blueprints/tide-verification.yaml` | 3 | 2 | 1 | 12 | 8 | 66.7% | 66.7% |
+| `product-blueprints/tide-verification.yaml` | 3 | 3 | 0 | 12 | 12 | 100.0% | 100.0% |
 | `product-blueprints/tide.yaml` | 61 | 6 | 55 | 156 | 10 | 9.8% | 6.4% |
 | `product-blueprints/verification-scaffold.yaml` | 10 | 0 | 10 | 21 | 0 | 0.0% | 0.0% |
 | `product-blueprints/video-creation.yaml` | 11 | 0 | 11 | 21 | 0 | 0.0% | 0.0% |
 | `product-blueprints/video-generation.yaml` | 2 | 0 | 2 | 4 | 0 | 0.0% | 0.0% |
-| `product-blueprints/wanxing-runtime.yaml` | 30 | 0 | 30 | 60 | 0 | 0.0% | 0.0% |
+| `product-blueprints/wanxing-runtime.yaml` | 30 | 0 | 30 | 61 | 0 | 0.0% | 0.0% |
 | `product-blueprints/wanxing.yaml` | 63 | 0 | 63 | 127 | 0 | 0.0% | 0.0% |
 | `product-blueprints/wire-platform.yaml` | 5 | 0 | 5 | 10 | 0 | 0.0% | 0.0% |
 | `product-blueprints/work-narrative.yaml` | 3 | 0 | 3 | 9 | 0 | 0.0% | 0.0% |
@@ -738,10 +738,6 @@
 - `us-card-carries-context` — 卡片自带关联信息，点开即见全貌 [ready]
 - `us-card-manages-work` — 卡片是管理工作的地方（不是只看） [ready]
 
-### `product-blueprints/tide-verification.yaml`（1 / 3）
-
-- `us-tide-verification-historical-backfill` — 历史测试批量补挂到蓝图故事与验收场景，并为关键界面故事补视觉证据 [ready]
-
 ### `product-blueprints/tide.yaml`（55 / 61）
 
 - `us-tide-dispatch-opens-wave` — 一条命令把 change 清单开成可读的波次 [ready]
@@ -1001,13 +997,14 @@
 | 测试文件 | 类型 | 绑定数 | 磁盘存在 |
 | --- | --- | ---: | --- |
 | `e2e/tide-verification-evidence.spec.js` | playwright | 1 | yes |
-| `e2e/tide-verification-historical-visual.spec.js` | playwright | 2 | yes |
+| `e2e/tide-verification-historical-visual.spec.js` | playwright | 3 | yes |
 | `facet/acp-chat.test.mjs` | node | 1 | yes |
 | `facet/gateway-catalog.test.mjs` | node | 1 | yes |
 | `facet/tide-live-board.test.mjs` | node | 3 | yes |
 | `facet/tide-verification-route.test.mjs` | node | 2 | yes |
 | `facet/verify-evidence-bundle-route.test.mjs` | node | 2 | yes |
 | `lib/native-delivery-retirement.test.js` | node | 1 | yes |
+| `lib/tide-verification-audit.test.mjs` | node | 3 | yes |
 | `lib/tide-verification-auto-ingest.test.mjs` | node | 2 | yes |
 | `lib/tide-verification.test.mjs` | node | 3 | yes |
 | `lib/verify-evidence-bundle.test.mjs` | node | 2 | yes |
@@ -1040,10 +1037,10 @@
 | 维度 | 数值 |
 | --- | ---: |
 | .js | 358 |
-| .mjs | 968 |
-| 合计 | 1326 |
-| 已被验证清单引用 | 31 |
-| 尚未挂账 | 1295 |
+| .mjs | 977 |
+| 合计 | 1335 |
+| 已被验证清单引用 | 32 |
+| 尚未挂账 | 1303 |
 
 ### 顶层目录分布
 
@@ -1052,10 +1049,10 @@
 | `agent-runner` | 37 |
 | `app` | 21 |
 | `e2e` | 180 |
-| `facet` | 118 |
+| `facet` | 120 |
 | `fd-payments` | 20 |
 | `gateway` | 2 |
-| `lib` | 222 |
+| `lib` | 229 |
 | `miniapp` | 13 |
 | `openspec` | 18 |
 | `opt` | 1 |

@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 69
+version: 70
 updated: 2026-12-31
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
@@ -64,6 +64,7 @@ user_stories:
     changes:
     - tide-blueprint-evidence
     - tide-story-evidence
+    - verify-backfill-tide
   acceptance:
   - id: A1
     given: 台账里已有任意一个波次（tide status --json 的 waves[].waveId）
@@ -1532,6 +1533,9 @@ user_stories:
     then: tide-adopt 技能登记在 manifest/README/技能测试中，文档写明六面模型、L0–L4 等级、六步迁移法与补挂硬约束；存量项目可经该流程接入，L4 不等于历史测试已全部绑定，仍需按计划继续回补
 
 history:
+- version: 70
+  date: '2026-12-31'
+  note: "登记 verify-backfill-tide 塑形补挂工作包（仅关系登记；新增验证绑定走 verification/bindings 分片，不改变故事验收）"
 - version: 69
   date: '2026-12-31'
   note: "存量项目 Tide 化（tide-adopt）落地为系统方案：lib/tide-adopt.js + scripts/tide-adopt.mjs 提供只读审计定级 L0–L4、P0–P3 迁移计划与安全 bootstrap；tide-guide 1.68.2 新增 tide-adopt 技能；docs/tide/adoption.md 写明六面模型与六步迁移法；本仓库审计报告与计划进入 docs/tide-adoption-*；A1 绑定 scripts/test-tide-adopt.mjs。"

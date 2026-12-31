@@ -40,18 +40,27 @@ export function buildSandboxPodSpec({
   proxy = { host: "egress-proxy.fd-prod.svc.cluster.local", port: 3128 },
   workspaceSizeLimit,
   port = 8891,
+  command = null,
+  args = null,
+  warm = false,
+  runnerConfigMap = null,
 }) {
   const res = RESOURCE_PROFILES[profile];
   if (!res) throw new Error(`未知资源档：${profile}`);
   requireDigest(image, "harness 镜像");
+  const runnerCommand = command ?? (runnerConfigMap ? ["node", "/opt/facet/runner/session-runner.js"] : null);
   const containers = [
     {
       name: "harness-runner",
       image,
+      // 会话沙箱的入口默认由镜像 ENTRYPOINT 决定；一致性验收/冒烟可以显式覆盖（不要靠镜像猜）。
+      ...(runnerCommand ? { command: runnerCommand } : {}),
+      ...(args ? { args } : {}),
       ports: [{ containerPort: port, protocol: "TCP" }],
       env: [
-        { name: "FACET_SESSION_ID", value: String(sessionId) },
-        { name: "FACET_USER_ID", value: String(userId) },
+        // warm 沙箱出生时没有会话身份：env 留空，等调度层 /bind（有值 = 冷建后直接绑定）。
+        { name: "FACET_SESSION_ID", value: warm ? "" : String(sessionId) },
+        { name: "FACET_USER_ID", value: warm ? "" : String(userId) },
         { name: "FACET_HARNESS", value: String(harness) },
         { name: "FACET_ABILITY_DIGEST", value: abilityDigest ?? "" },
         { name: "AGENT_RUNNER_PORT", value: String(port) },
@@ -76,6 +85,7 @@ export function buildSandboxPodSpec({
         { name: "workspace", mountPath: "/data/ws" },
         { name: "tmp", mountPath: "/tmp" },
         ...(abilityVolume ? [{ name: "ability", mountPath: "/data/ability", readOnly: true }] : []),
+        ...(runnerConfigMap ? [{ name: "runner-src", mountPath: "/opt/facet/runner", readOnly: true }] : []),
       ],
       readinessProbe: { tcpSocket: { port }, periodSeconds: 2, failureThreshold: 30 },
     },
@@ -94,6 +104,7 @@ export function buildSandboxPodSpec({
         allowPrivilegeEscalation: false,
         readOnlyRootFilesystem: true,
         runAsNonRoot: true,
+        runAsUser: 10001,
         capabilities: { drop: ["ALL"] },
       },
       volumeMounts: [{ name: "tmp", mountPath: "/tmp" }],
@@ -103,10 +114,10 @@ export function buildSandboxPodSpec({
     apiVersion: "v1",
     kind: "Pod",
     metadata: {
-      name: sandboxName(sessionId),
+      name: warm ? `warm-${String(harness).toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${String(sessionId).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32)}` : sandboxName(sessionId),
       labels: {
-        "facet.io/session": String(sessionId),
-        "facet.io/user": String(userId),
+        // warm 池里的沙箱出生时不属于任何会话（/bind 之后才拿到身份），所以没有 session/user 标签。
+        ...(warm ? { "facet.io/warm": "true" } : { "facet.io/session": String(sessionId), "facet.io/user": String(userId) }),
         "facet.io/harness": String(harness),
         "facet.io/ability": abilityDigest ?? "none",
         "facet.io/plane": "session-sandbox",
@@ -126,7 +137,15 @@ export function buildSandboxPodSpec({
           name: "fetch-workspace",
           image: requireDigest(image, "init 镜像"),
           command: ["/bin/sh", "-c", "echo init-ok"],
-          securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, capabilities: { drop: ["ALL"] } },
+          // runAsNonRoot 必须配 runAsUser：镜像若是 root 用户，kubelet 直接拒起
+          // （2026-12-31 实测：CreateContainerConfigError: container has runAsNonRoot and image will run as root）。
+          securityContext: {
+            allowPrivilegeEscalation: false,
+            runAsNonRoot: true,
+            runAsUser: 10001,
+            readOnlyRootFilesystem: true,
+            capabilities: { drop: ["ALL"] },
+          },
           volumeMounts: [{ name: "workspace", mountPath: "/data/ws" }],
         },
       ],
@@ -135,6 +154,7 @@ export function buildSandboxPodSpec({
         { name: "workspace", emptyDir: { sizeLimit: workspaceSizeLimit ?? res.ephemeral } },
         { name: "tmp", emptyDir: { sizeLimit: "1Gi" } },
         ...(abilityVolume ? [{ name: "ability", persistentVolumeClaim: { claimName: abilityVolume, readOnly: true } }] : []),
+        ...(runnerConfigMap ? [{ name: "runner-src", configMap: { name: runnerConfigMap } }] : []),
       ],
     },
   };
@@ -152,17 +172,25 @@ export function assertSandboxSpec(spec) {
   if (hello.hostNetwork) push("HOST_NETWORK", "沙箱不得用 hostNetwork");
   if (hello.hostPID || hello.hostIPC) push("HOST_NS", "沙箱不得共享宿主 PID/IPC 命名空间");
   if (hello.automountServiceAccountToken !== false) push("SA_TOKEN", "不许挂 ServiceAccount token（沙箱内拿到 k8s 凭证即等于逃逸）");
-  for (const key of ["facet.io/session", "facet.io/user", "facet.io/harness"]) {
+  const isWarm = labels["facet.io/warm"] === "true";
+  // warm 沙箱还没有会话身份：只要 harness 标签在、session/user 不得先占上（绑定时才写）。
+  for (const key of isWarm ? ["facet.io/harness"] : ["facet.io/session", "facet.io/user", "facet.io/harness"]) {
     if (!labels[key]) push("NO_LABEL", `缺标签 ${key}（调度、配额、审计都靠它）`);
   }
+  if (isWarm && labels["facet.io/session"]) push("WARM_HAS_SESSION", "warm 沙箱出生时不得先挂会话标签（会被路由层当成已占用的会话）");
+  // init 容器也必须过同一套检查：它同样跑在沙箱里，一个 root init 就能把边界打穿。
+  const inits = hello.initContainers ?? [];
   const runners = containers.filter((c) => c.name === "harness-runner");
   if (runners.length !== 1) push("RUNNER_COUNT", `必须有且只有一个 harness-runner，实际 ${runners.length}`);
-  for (const c of containers) {
+  for (const c of [...inits, ...containers]) {
     if (!/@sha256:[0-9a-f]{64}$/.test(String(c.image))) push("UNPINNED_IMAGE", `${c.name} 镜像未按 digest 钉住：${c.image}`);
     for (const p of c.ports ?? []) if (p.hostPort) push("HOST_PORT", `${c.name} 用了 hostPort ${p.hostPort}（一会话一沙箱，不许抢宿主端口）`);
     const sc = c.securityContext ?? {};
     if (sc.allowPrivilegeEscalation !== false) push("PRIV_ESC", `${c.name} 未禁 allowPrivilegeEscalation`);
     if (!(sc.capabilities?.drop ?? []).includes("ALL")) push("CAPS", `${c.name} 未 drop ALL capabilities`);
+    // runAsNonRoot 不写 runAsUser 时，能否起来取决于镜像默认用户；集群侧会直接
+    // CreateContainerConfigError（init 容器尤其容易被忽略）。
+    if (sc.runAsNonRoot === true && sc.runAsUser == null) push("RNO_ROOT_USER", `${c.name} 声明 runAsNonRoot 但没写 runAsUser（镜像若是 root 直接起不来）`);
     if (c.name === "harness-runner" && sc.readOnlyRootFilesystem !== true) push("RO_RF", "harness-runner 必须只读根文件系统（要写就挂卷）");
     for (const e of c.env ?? []) {
       if (SENSITIVE_ENV.test(e.name ?? "")) push("SECRET_ENV", `${c.name} 出现疑似凭证变量 ${e.name}`);

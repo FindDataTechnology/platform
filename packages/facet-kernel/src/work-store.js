@@ -231,6 +231,7 @@ function openSqlite(filePath) {
       ON CONFLICT(node_id) DO UPDATE SET heartbeat_at = excluded.heartbeat_at, json = excluded.json`),
     getNode: db.prepare(`SELECT json FROM nodes WHERE node_id = ?`),
     listNodes: db.prepare(`SELECT json FROM nodes ORDER BY node_id`),
+    deleteNode: db.prepare(`DELETE FROM nodes WHERE node_id = ?`),
   };
 
   return {
@@ -321,6 +322,9 @@ function openSqlite(filePath) {
     listNodes() {
       return stmt.listNodes.all().map((row) => JSON.parse(row.json));
     },
+    deleteNode(nodeId) {
+      return stmt.deleteNode.run(nodeId).changes > 0;
+    },
     close() {
       db.close();
     },
@@ -373,6 +377,9 @@ function openJsonl(filePath) {
         break;
       case "node.put":
         nodes.set(event.node.nodeId, event.node);
+        break;
+      case "node.remove":
+        nodes.delete(String(event.nodeId));
         break;
       default:
         // Unknown op from a newer writer: fail loud rather than mis-read state.
@@ -494,6 +501,11 @@ function openJsonl(filePath) {
     putNode(node) {
       write({ op: "node.put", at: Number(node.heartbeatAt ?? Date.now()), node: JSON.parse(JSON.stringify(node)) });
     },
+    deleteNode(nodeId) {
+      const had = nodes.delete(String(nodeId));
+      if (had) write({ op: "node.remove", at: Date.now(), nodeId: String(nodeId) });
+      return had;
+    },
     getNode(nodeId) {
       const node = nodes.get(nodeId);
       return node ? JSON.parse(JSON.stringify(node)) : null;
@@ -571,6 +583,7 @@ function openMemory() {
       return records.filter((r) => r.kind === kind && (taskId === null || r.taskId === taskId)).map((r) => ({ seq: r.seq, ...JSON.parse(JSON.stringify(r.row)) }));
     },
     putNode(node) { nodes.set(node.nodeId, JSON.parse(JSON.stringify(node))); },
+    deleteNode(nodeId) { return nodes.delete(String(nodeId)); },
     getNode(nodeId) { const n = nodes.get(nodeId); return n ? JSON.parse(JSON.stringify(n)) : null; },
     listNodes() {
       return [...nodes.values()].map((n) => JSON.parse(JSON.stringify(n))).sort((a, b) => String(a.nodeId).localeCompare(String(b.nodeId)));
@@ -669,39 +682,90 @@ function openPostgres(url) {
   } catch (err) {
     throw workStoreError("PG_URL_INVALID", err?.message || String(err));
   }
-  let client;
-  try {
-    client = createSyncPgClient(url);
-  } catch (err) {
-    throw workStoreError(err?.code || "PG_UNAVAILABLE", `cannot open postgres work store (${redactPgUrl(url)}): ${err?.message || err}`);
+  if (config.schema && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(config.schema)) {
+    throw workStoreError("PG_URL_INVALID", `schema name '${config.schema}' must be a plain identifier`);
   }
-  const query = (sql, params = []) => client.query(sql, params);
-  try {
-    if (config.schema) {
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(config.schema)) {
-        throw workStoreError("PG_URL_INVALID", `schema name '${config.schema}' must be a plain identifier`);
+
+  // ── a ledger connection that heals itself ────────────────────────────────
+  // A fleet node outlives any single TCP connection: tailnet paths flap, the
+  // server restarts, an idle backend is reaped. The dangerous shape is a node
+  // whose process stays alive but whose socket is gone - it keeps ticking into
+  // `PG_CONNECTION pg connection is closed`, never heartbeats again, and its
+  // registry row silently turns `stale` while the supervisor still sees a
+  // running task (observed live on win-admin, 2026-12-31). So the store owns
+  // reopening: any call finds the client closed, opens a fresh one, re-applies
+  // `search_path` and the schema/trigger, and only fails if the server itself
+  // is unreachable.
+  let client = null;
+  let reconnects = 0;
+  let needsReopen = false;
+  let lastReconnectAt = null;
+
+  function bootClient(fresh, { throwOnOpen = true } = {}) {
+    try {
+      const opened = createSyncPgClient(url);
+      if (config.schema) {
+        opened.exec(`CREATE SCHEMA IF NOT EXISTS ${config.schema}`);
+        opened.exec(`SET search_path TO ${config.schema}`);
       }
-      client.exec(`CREATE SCHEMA IF NOT EXISTS ${config.schema}`);
-      client.exec(`SET search_path TO ${config.schema}`);
-    }
-    for (const statement of PG_SCHEMA_STATEMENTS) client.exec(statement);
-    const hasPlacementGate = () => query(
-      `SELECT 1 FROM pg_trigger WHERE tgname = 'work_task_lease_placement_gate' AND tgrelid = 'work_leases'::regclass`,
-    ).rows.length > 0;
-    if (!hasPlacementGate()) {
-      try {
-        client.exec(SQL_PLACEMENT_GATE_TRIGGER);
-      } catch (err) {
-        // A concurrent store open may install it between probe and CREATE and
-        // PG answers XX000 "tuple concurrently updated": fine if it is there now.
-        if (!hasPlacementGate()) throw err;
+      for (const statement of PG_SCHEMA_STATEMENTS) opened.exec(statement);
+      const hasPlacementGate = () => opened.query(
+        `SELECT 1 FROM pg_trigger WHERE tgname = 'work_task_lease_placement_gate' AND tgrelid = 'work_leases'::regclass`,
+      ).rows.length > 0;
+      if (!hasPlacementGate()) {
+        try {
+          opened.exec(SQL_PLACEMENT_GATE_TRIGGER);
+        } catch (err) {
+          // A concurrent store open may install it between probe and CREATE and
+          // PG answers XX000 "tuple concurrently updated": fine if it is there now.
+          if (!hasPlacementGate()) throw err;
+        }
       }
+      return opened;
+    } catch (err) {
+      if (!throwOnOpen) return { error: err };
+      if (fresh) {
+        throw workStoreError(err?.code || "PG_UNAVAILABLE", `cannot open postgres work store (${redactPgUrl(url)}): ${err?.message || err}`);
+      }
+      throw workStoreError(
+        err?.code || "PG_UNAVAILABLE",
+        `postgres work store could not reconnect after ${reconnects} attempt(s) (${redactPgUrl(url)}): ${err?.message || err}`,
+      );
     }
-  } catch (err) {
-    try { client.close(); } catch { /* keep the original error */ }
-    if (err?.code && String(err.code).length === 5) throw err; // SQLSTATE from the server
-    throw workStoreError("PG_SCHEMA_FAILED", `postgres work store schema setup failed: ${err?.message || err}`);
   }
+
+  client = bootClient(true);
+
+  function ensureOpen() {
+    if (!needsReopen && !(typeof client?.isClosed === "function" && client.isClosed())) return;
+    const dead = client;
+    needsReopen = false;
+    client = null;
+    if (dead) { try { dead.close(); } catch { /* already gone */ } }
+    client = bootClient(false);
+    reconnects += 1;
+    lastReconnectAt = Date.now();
+  }
+
+  function call(fn) {
+    ensureOpen();
+    try {
+      return fn(client);
+    } catch (err) {
+      if (err?.code === "PG_CONNECTION" || err?.code === "PG_TIMEOUT" || err?.code === "PG_UNAVAILABLE") {
+        needsReopen = true;
+        // Only a request that never hit the socket may be replayed blindly.
+        if (err?.details?.reason === "closed_before_send") {
+          ensureOpen();
+          return fn(client);
+        }
+      }
+      throw err;
+    }
+  }
+
+  const query = (sql, params = []) => call((c) => c.query(sql, params));
+  const exec = (sql) => call((c) => c.exec(sql));
 
   function readLease(kind, key) {
     const res = query(
@@ -834,8 +898,24 @@ function openPostgres(url) {
       const res = query(`SELECT json FROM work_nodes ORDER BY node_id`);
       return res.rows.map((row) => JSON.parse(row.json));
     },
+    deleteNode(nodeId) {
+      const res = query(`DELETE FROM work_nodes WHERE node_id = $1 RETURNING node_id`, [String(nodeId)]);
+      return res.rows.length > 0;
+    },
     close() {
-      client.close();
+      const c = client;
+      client = null;
+      needsReopen = true;
+      if (c) c.close();
+    },
+    /** Reconnect telemetry: a node that keeps healing is a node worth watching. */
+    connection() {
+      return {
+        backend: "postgres",
+        reconnects,
+        lastReconnectAt,
+        open: Boolean(client) && !needsReopen && !(typeof client?.isClosed === "function" && client.isClosed()),
+      };
     },
   };
 }
