@@ -1,0 +1,29 @@
+change: live-stage-hall-public-join
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: verify
+    role: tide-verifier
+    change: live-stage-hall-public-join
+    harness: doubao
+    title: 公开基址入场流程真起可走；tailscale/私网入场地址判未达成（CLI exit 1、hall 日志与 stats 如实标注）
+    files:
+      - live-stage/server/hall.mjs
+      - live-stage/scripts/check-hall-public.mjs
+      - live-stage/test/hall-public-join.test.mjs
+      - live-stage/test/hall-base.test.mjs
+    acceptance:
+      - id: cp-live-stage-hall-public-join
+        kind: command-succeeds
+        command: node --test live-stage/test/hall-public-join.test.mjs
+        note: |
+          (S-live-hall-public-join) A1 真 createHallApp({root: 临时目录, hallBase:"https://hall.example.test"}) 起真 HTTP 服务：
+            GET / 200 含 https://hall.example.test/join 与 /qr.png；GET /join 200 含「先选一下你的身份」「小言 · 寻数」；
+            两页均无内网/tailscale/localhost 地址；POST /api/identity {identity:"founder"} → 方案卡「潮汐 Tide · 个人版工作台」+ bullets + pct；
+            POST /api/chat 两条后 askLead=true；POST /api/lead → hall-leads.jsonl 1 行 contact=wx-demo-001 identity=founder；
+            /api/stats count=1 leads=1 publicReachable=true reachability.kind=public；测试 LIVE_FOLLOWUPS 指临时文件不污染仓内。
+          A2 classifyHallBase：100.64.7.20→tailscale、192.168.31.40/10.8.0.9→private、127.0.0.1/localhost→loopback、
+            studio.tailnet.ts.net→tailscale、单标签主机名→private、非法 URL→invalid、hall.example.test/8.8.8.8→public；
+            CLI --base http://<tailscale-ip>:8790 exit 1 匹配 PUBLIC_ENTRY NOT_ACHIEVED .*tailscale.*A2 判未达成；公开基址 exit 0；缺配置 exit 2 PUBLIC_ENTRY UNKNOWN … HALL_BASE；
+            真起 hall.mjs（HALL_BASE=该 tailscale 地址）日志 hall PUBLIC ENTRY NOT ACHIEVED: tailscale，/api/stats publicReachable=false、reachability.kind=tailscale、reason 匹配 CGNAT|tailscale。
+          env_gated：真·外网手机扫码（需公网入口与真机）标 BLOCKED，不在本机伪造。

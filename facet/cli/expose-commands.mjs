@@ -6,7 +6,7 @@
 // 连边缘的 /agent），通常被 systemd/launchd 托管或直接在用户机器上跑。
 import fs from "node:fs";
 import path from "node:path";
-import { createExposeNodeAgent, EXPOSE_AGENT_VERSION } from "../../lib/expose-node-agent.js";
+import { createExposeNodeAgent, createExposeNodeAgentPool, EXPOSE_AGENT_VERSION } from "../../lib/expose-node-agent.js";
 import {
   installNodeService,
   statusNodeService,
@@ -84,6 +84,8 @@ function usage() {
   status                                  总览：当前账号的机器 / 服务 / grant / 最近审计
   machine add <name>                      登记一台机器（返回一次性节点密钥 nodeToken）
   machine list | rm <id>                  列出 / 移除机器
+  machine rotate <id|name>                轮换这台机器的节点密钥（返回新的一次性 nodeToken；旧密钥与旧连接立即失效）
+                                          在那台机器上用新 token 重跑 facet expose node install --machine … --token … --hub …
   service add --machine <id> --name <名> --slug <slug> --upstream 127.0.0.1:8790
               --mode private|granted|public-anonymous [--path /a,/b] [--ttl 秒]
               [--ability <逻辑名>]
@@ -106,7 +108,9 @@ function usage() {
   auth login --email <邮箱> --password <密码> [--bootstrap-token <令牌>]
                                           本地 provider 登录，输出 facet_auth 会话 cookie
   node --machine <id> --token <nodeToken> --hub <边缘 URL> [--config <node.json>]
-                                          在那台机器上运行节点代理（前台；出站连 <hub>/agent）
+                                          在那台机器上运行节点代理（前台；出站连 <hub>/agent）。
+                                          多边缘：--hub a,b 共享同一套凭据，或 node.json 写
+                                          edges:[{edgeUrl,machineId,nodeToken}] 每个枢纽一套凭据
   node install [--machine <id> --token <nodeToken> --hub <边缘 URL>] [--label <名>] [--dry-run]
                                           装成常驻用户服务（macOS LaunchAgent / Linux systemd --user）并立即启动；
                                           配置落 ~/.facet/expose/node.json（0600，密钥只在里面）
@@ -170,6 +174,23 @@ async function runMachine(flags, pos) {
     if (!id) throw new Error("用法: facet expose machine rm <id>");
     const r = await api(flags, "DELETE", `/api/expose/machines/${encodeURIComponent(id)}`);
     print(flags, r, () => `已移除机器 ${id}`);
+    return 0;
+  }
+  if (sub === "rotate" || sub === "rotate-token") {
+    const ref = pos[1] || flags.id;
+    if (!ref) throw new Error("用法: facet expose machine rotate <id|name>");
+    const list = (await api(flags, "GET", "/api/expose/machines")).machines || [];
+    const hit = list.find((m) => m.id === ref || m.name === ref);
+    if (!hit) throw new Error(`找不到机器: ${ref}`);
+    const r = await api(flags, "POST", `/api/expose/machines/${encodeURIComponent(hit.id)}/rotate-token`, {});
+    const hub = hubBase(flags);
+    print(flags, r, (d) => [
+      `已轮换机器 ${hit.name}（${hit.id}）的节点密钥；旧密钥与旧连接已立即失效（disconnected=${d.disconnected}）`,
+      `新的节点密钥（只显示这一次，更新到那台机器的节点代理配置里）:`,
+      `  ${d.nodeToken}`,
+      `在那台机器上重跑常驻服务安装命令（更新 0600 node.json）:`,
+      `  facet expose node install --machine ${d.machine.id} --token ${d.nodeToken} --hub ${hub}`,
+    ].join("\n"));
     return 0;
   }
   throw new Error(`未知 machine 子命令: ${sub}`);
@@ -324,7 +345,23 @@ function resolveNodeTarget(flags) {
   const token = flags.token || cfg?.nodeToken || process.env.FACET_EXPOSE_NODE_TOKEN;
   const edge = flags.edge || flags.hub || cfg?.edgeUrl || process.env.FACET_EXPOSE_EDGE_URL || DEFAULT_HUB;
   const label = flags.label ? String(flags.label) : cfg?.label || undefined;
-  return { machineId, token, edge, label };
+  return { machineId, token, edge, label, edges: cfg?.edges || null };
+}
+
+// 多边缘：节点可同时接入多个边缘枢纽——node.json 的 edges[]（每个枢纽各自 edgeUrl+machineId+nodeToken），
+// 或 `--hub a,b`（多个边缘地址共用同一套凭据）。默认单边缘（向后兼容）。
+function resolveNodeTargets(flags) {
+  const t = resolveNodeTarget(flags);
+  const targets = [];
+  if (Array.isArray(t.edges) && t.edges.length) {
+    for (const e of t.edges) {
+      targets.push({ machineId: e.machineId || t.machineId, token: e.nodeToken || t.token, edge: e.edgeUrl || t.edge, label: t.label });
+    }
+  } else if (typeof flags.hub === "string" && flags.hub.includes(",")) {
+    for (const hub of flags.hub.split(",").map((s) => s.trim()).filter(Boolean)) targets.push({ ...t, edge: hub });
+  }
+  if (!targets.length) targets.push(t);
+  return targets;
 }
 
 // ── 能力端点目录投影（ability-endpoints/1） ────────────────────────────────────
@@ -366,20 +403,48 @@ function existingProjectionSource(file) {
   }
 }
 
+// 多边缘聚合：逐个枢纽拉投影，按逻辑名合并（先到先得），每个端点保留自己枢纽的调用头；
+// projection 记录 hub/hubs 与 machineId/machineIds。
+async function collectAbilityEndpoints(targets) {
+  const endpoints = {};
+  const hubs = [];
+  const machineIds = [];
+  for (const t of targets) {
+    const proj = await fetchAbilityProjection({ hub: t.edge, machineId: t.machineId, nodeToken: t.token });
+    const doc = buildNodeAbilityEndpointsFile(proj, { machineId: t.machineId, nodeToken: t.token, hub: t.edge });
+    for (const [k, v] of Object.entries(doc.endpoints)) if (!(k in endpoints)) endpoints[k] = v;
+    if (!hubs.includes(t.edge)) hubs.push(t.edge);
+    if (!machineIds.includes(t.machineId)) machineIds.push(t.machineId);
+  }
+  return {
+    schema: "ability-endpoints/1",
+    projection: {
+      source: "facet-expose",
+      hub: hubs[0] || null,
+      ...(hubs.length > 1 ? { hubs } : {}),
+      machineId: machineIds[0] || null,
+      ...(machineIds.length > 1 ? { machineIds } : {}),
+      syncedAt: new Date().toISOString(),
+    },
+    endpoints,
+  };
+}
+
 async function runEndpoints(flags, pos = []) {
   const sub = pos[0] || "sync";
   if (sub !== "sync") throw new Error(`未知 endpoints 子命令: ${sub}（当前只支持 sync）`);
-  const t = resolveNodeTarget(flags);
-  if (!t.machineId || !t.token) {
+  const targets = resolveNodeTargets(flags).filter((t) => t.machineId && t.token);
+  if (!targets.length) {
     throw new Error("缺少节点凭据：用 --config <node.json>（默认 ~/.facet/expose/node.json）或 --machine/--token 或 FACET_EXPOSE_MACHINE / FACET_EXPOSE_NODE_TOKEN");
   }
   const outFile = flags.out ? path.resolve(String(flags.out)) : abilityEndpointsPath();
-  const proj = await fetchAbilityProjection({ hub: t.edge, machineId: t.machineId, nodeToken: t.token });
-  const doc = buildNodeAbilityEndpointsFile(proj, { machineId: t.machineId, nodeToken: t.token, hub: t.edge });
+  const doc = await collectAbilityEndpoints(targets);
+  const hubs = doc.projection.hubs || [doc.projection.hub];
   const summary = {
     ok: true,
-    hub: t.edge,
-    machineId: t.machineId,
+    hub: doc.projection.hub,
+    ...(hubs.length > 1 ? { hubs } : {}),
+    machineId: doc.projection.machineId,
     outFile,
     endpoints: Object.fromEntries(Object.entries(doc.endpoints).map(([k, v]) => [k, v.url])),
   };
@@ -454,37 +519,45 @@ function runNodeServiceAction(action, flags) {
 async function runNode(flags, pos = []) {
   const action = ["install", "status", "uninstall"].includes(pos[0]) ? pos[0] : "run";
   if (action !== "run") return runNodeServiceAction(action, flags);
-  const { machineId, token, edge } = resolveNodeTarget(flags);
-  if (!machineId || !token) throw new Error("用法: facet expose node --machine <id> --token <nodeToken> --hub <边缘 URL>（或 node install / node status / node uninstall）");
+  const targets = resolveNodeTargets(flags).filter((t) => t.machineId && t.token);
+  if (!targets.length) throw new Error("用法: facet expose node --machine <id> --token <nodeToken> --hub <边缘 URL>（或 node install / node status / node uninstall）");
   const onlyOnce = Boolean(flags.once);
-  const agent = createExposeNodeAgent({
-    edgeUrl: edge,
-    machineId,
-    nodeToken: token,
-    agentVersion: EXPOSE_AGENT_VERSION,
-    reconnect: !onlyOnce,
-    log: console,
-    onState: (state, st) => console.log(`[expose-node] ${state} machine=${machineId} edge=${edge} requests=${st.requests} errors=${st.errors}`),
-  });
+  const single = targets.length === 1;
+  const first = targets[0];
+  const agent = single
+    ? createExposeNodeAgent({
+        edgeUrl: first.edge,
+        machineId: first.machineId,
+        nodeToken: first.token,
+        agentVersion: EXPOSE_AGENT_VERSION,
+        reconnect: !onlyOnce,
+        log: console,
+        onState: (state, st) => console.log(`[expose-node] ${state} machine=${first.machineId} edge=${first.edge} requests=${st.requests} errors=${st.errors}`),
+      })
+    : createExposeNodeAgentPool({
+        edges: targets.map((t) => ({ edgeUrl: t.edge, machineId: t.machineId, nodeToken: t.token })),
+        agentVersion: EXPOSE_AGENT_VERSION,
+        reconnect: !onlyOnce,
+        onState: (state, st) => console.log(`[expose-node] ${state} machine=${st.machineId} edge=${st.edgeUrl} requests=${st.requests} errors=${st.errors}`),
+      });
   agent.start();
   if (onlyOnce) {
     console.log(JSON.stringify(agent.stats));
     agent.stop();
     return 0;
   }
-  console.log(`[expose-node] 运行中（Ctrl-C 退出）machine=${machineId} edge=${agent.url}`);
+  console.log(single ? `[expose-node] 运行中（Ctrl-C 退出）machine=${first.machineId} edge=${agent.url}` : `[expose-node] 运行中（Ctrl-C 退出）多边缘 ${targets.length} 个: ${targets.map((t) => t.edge).join(", ")}`);
   // 断线时重连/心跳定时器都是 unref 的（测试里不挂进程），前台运行时用 keepalive 撑住事件循环。
   const keepAlive = setInterval(() => {}, 1 << 30);
   // 持续同步：节点在线期间把 hub 的能力端点投影刷到本机 ability-endpoints.json（默认 300s 一次，
   // FACET_EXPOSE_ENDPOINTS_SYNC_SEC=0 或 --no-endpoints 可关）。空投影只在文件本来就是投影产物时才覆盖，
-  // 不误删手写的旧注册表。
+  // 不误删手写的旧注册表。多边缘时逐个枢纽拉取并按逻辑名合并。
   const syncSecRaw = flags["no-endpoints"] ? 0 : Number(process.env.FACET_EXPOSE_ENDPOINTS_SYNC_SEC ?? 300);
   const syncSec = Number.isFinite(syncSecRaw) && syncSecRaw > 0 ? syncSecRaw : 0;
   let syncTimer = null;
   const syncOnce = async () => {
     try {
-      const proj = await fetchAbilityProjection({ hub: edge, machineId, nodeToken: token });
-      const doc = buildNodeAbilityEndpointsFile(proj, { machineId, nodeToken: token, hub: edge });
+      const doc = await collectAbilityEndpoints(targets);
       const outFile = abilityEndpointsPath();
       const count = Object.keys(doc.endpoints).length;
       if (count === 0 && existingProjectionSource(outFile) !== "facet-expose") {

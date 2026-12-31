@@ -1047,7 +1047,9 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
             // The delegation aggregator's summary turn arrives as a user echo
             // with the taskSummary flag — clients style it task-authored.
             ...(m.taskSummary ? { taskSummary: true } : {}),
-            sentAt: Date.now(),
+            // Prefer an explicit sentAt from the echo (replay/tests); server
+            // echoes that carry only text fall back to local receive time.
+            sentAt: m.sentAt ?? Date.now(),
           });
           // A new prompt's echo ends any suppression from a prior stop, and
           // an accepted prompt proves the quota has recovered (fresh

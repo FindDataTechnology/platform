@@ -1,0 +1,234 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.1",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "cross-machine-expose 第 8 轮在既有边缘（FACET 进程内 expose 能力）与出站节点代理之上补两块机制：节点凭据轮换（一次性新密钥 + 旧密钥立即失效 + 旧连接被踢）与多边缘接入（一个节点同时接入多个枢纽边缘，各自独立 agent/凭据/隧道，能力端点投影按逻辑名合并）。不拥有真实机器上的 tailscale serve / LaunchAgent / 直播进程配置。",
+    "invariants": [
+      {
+        "id": "INV-EXPOSE-KEY-ROTATION",
+        "statement": "rotateNodeKey 只返回一次新 exn_ 密钥、盘上只存 sha256，旧密钥下一次 /agent 握手或机器凭据调用即失效；非本账号 403 且不得改动密钥，不存在机器 404。",
+        "source": "lib/expose-catalog.js（rotateNodeKey）；lib/expose-catalog.test.mjs",
+        "verification": "node --test lib/expose-catalog.test.mjs → 令牌轮换用例 PASS"
+      },
+      {
+        "id": "INV-EXPOSE-ROTATION-KICKS-CONN",
+        "statement": "POST /api/expose/machines/:id/rotate-token 轮换后 MUST 立刻断开该机器用旧密钥建立的 /agent 连接（disconnected=true），轮换后 isOnline=false；旧密钥重连被拒、新密钥重连恢复代理 200。",
+        "source": "facet/expose-routes.js；lib/expose-edge.js（disconnectMachine）；facet/expose-routes.test.mjs 第 9 段",
+        "verification": "node --test facet/expose-routes.test.mjs → e2e 第 9 段 PASS"
+      },
+      {
+        "id": "INV-EXPOSE-MULTI-EDGE-POOL",
+        "statement": "createExposeNodeAgentPool({edges}) 为每个边缘（各自 edgeUrl/machineId/nodeToken）维护独立出站 agent，聚合 stats 给出 total/connectedCount/connected/edges[]；空 edges 抛错；各枢纽凭据互不串（交叉凭据 401），停池后两边离线。",
+        "source": "lib/expose-node-agent.js（createExposeNodeAgentPool）；lib/expose-node-agent.test.mjs",
+        "verification": "node --test lib/expose-node-agent.test.mjs → 两枢纽真 loopback 池 e2e PASS"
+      },
+      {
+        "id": "INV-EXPOSE-ENDPOINTS-MERGE",
+        "statement": "node.json 可带 edges[]（或 --hub a,b）；endpoints sync 与常驻节点周期同步 MUST 逐枢纽拉投影并按逻辑名合并（各端点保留自己枢纽的调用头，projection 记 hubs[]/machineIds[]）。",
+        "source": "lib/expose-node-service.js（readNodeConfig.edges）；facet/cli/expose-commands.mjs（resolveNodeTargets/collectAbilityEndpoints）",
+        "verification": "node openspec/changes/archive/2027-01-01-cross-machine-expose/acceptance/cross-machine-expose.mjs → PASS；node scripts/test-facet-cli-help.mjs → 11 pass"
+      }
+    ],
+    "components": [
+      {
+        "id": "expose-catalog",
+        "name": "expose 目录（机器/服务/授权/审计）",
+        "responsibility": "登记机器与一次性节点密钥（只存 sha256），提供 verifyNodeCredential 与 rotateNodeKey（轮换即替换 hash 并记 keyRotatedAt）。",
+        "interfaces": [
+          "createExposeCatalog({file, now}) → {rotateNodeKey, verifyNodeCredential, ...}"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "expose-edge",
+        "name": "expose 边缘（WS 隧道与裁决）",
+        "responsibility": "挂载 /agent 出站节点连接、按目录裁决访问、转发到节点，并支持 disconnectMachine 立刻踢掉某机器的旧连接。",
+        "interfaces": [
+          "createExposeEdge(...) → {attachAgent, isOnline, disconnectMachine, forwardToAgent, ...}"
+        ],
+        "dependsOn": [
+          "expose-catalog"
+        ]
+      },
+      {
+        "id": "expose-routes",
+        "name": "expose 管理/访问路由",
+        "responsibility": "提供 /api/expose/*（含 machines/:id/rotate-token 轮换入口）与枢纽直连机器/人类访问面。",
+        "interfaces": [
+          "POST /api/expose/machines/:id/rotate-token → {ok, machine, nodeToken, disconnected}"
+        ],
+        "dependsOn": [
+          "expose-catalog",
+          "expose-edge"
+        ]
+      },
+      {
+        "id": "expose-node-agent-pool",
+        "name": "多边缘节点代理池",
+        "responsibility": "为一个节点同时接入多个枢纽边缘，各自独立出站 agent（重连/心跳/统计），聚合 stats 与 waitForConnection；CLI runNode 在单边缘时仍用单 agent。",
+        "interfaces": [
+          "createExposeNodeAgentPool({edges}) → {start, stop, edges, stats, waitForConnection}"
+        ],
+        "dependsOn": [
+          "expose-node-agent"
+        ]
+      },
+      {
+        "id": "expose-cli",
+        "name": "facet expose CLI",
+        "responsibility": "machine rotate 轮换节点密钥并打印重装命令；node/endpoints 支持多边缘配置与多枢纽投影合并。",
+        "interfaces": [
+          "facet expose machine rotate <id|name>",
+          "facet expose node [--hub a,b | node.json edges[]]",
+          "facet expose endpoints sync [--hub a,b | node.json edges[]]"
+        ],
+        "dependsOn": [
+          "expose-node-agent-pool",
+          "expose-routes"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "节点凭据轮换的目录/边缘/路由/CLI 实现与测试",
+        "多边缘节点代理池与多枢纽能力端点投影合并",
+        "openspec 归档（2027-01-01-cross-machine-expose）与 spec 合并（openspec/specs/cross-machine-expose/spec.md）、第 8 轮任务勾选与验证记录"
+      ],
+      "doesNotOwn": [
+        "真实 Mac 上的 tailscale serve --http=3155 配置、launchd com.chengsi-facet-tunnel、直播二维码 8790 进程等运维迁移（只在验证记录登记步骤）",
+        "控制台 #/expose 页面的轮换按钮与 i18n",
+        "node install 一次写多边缘 edges[] 的落盘命令"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-EXPOSE-ROTATE-KICK",
+        "decision": "轮换节点密钥时不仅替换目录 hash，还由边缘主动断开旧 /agent 连接（disconnectMachine），而不是等旧连接自然断开。",
+        "consequence": "旧连接立即失去代理能力；旧密钥重连在 /agent 握手 401；新密钥重装常驻服务后恢复在线。"
+      },
+      {
+        "id": "ADR-EXPOSE-MULTI-EDGE-POOL",
+        "decision": "多边缘以「每边缘一条独立单边 agent + 聚合 stats」实现，而不是改单 agent 为多连接状态机；node.json 增加可选 edges[]，缺省完全兼容旧单边缘字段。",
+        "consequence": "不破坏既有单边缘路径；各枢纽凭据/重连/统计互不影响；代价是 node install 暂不自动生成 edges[]（需手写或后续补）。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "expose 测试套件（catalog/edge/authorize/grants/routes/node-agent-pool/node-service/ability-projection/upgrade/auth-provider）",
+        "result": "49 pass / 0 fail",
+        "status": "passed"
+      },
+      {
+        "check": "facet CLI 帮助目录测试",
+        "result": "11 pass / 0 fail",
+        "status": "passed"
+      },
+      {
+        "check": "cross-machine-expose acceptance",
+        "result": "ACCEPTANCE cross-machine-expose: PASS",
+        "status": "passed"
+      },
+      {
+        "check": "domain-orchestration verify --all --strict / tide-verification validate / lib/domain-orchestration.test.mjs",
+        "result": "domains=17 ok=17 gap=0 checks=102/102；bindings=261 errors=0 / ok=true errors=[] / tests 4 pass 0 fail",
+        "status": "passed"
+      }
+    ],
+    "open_questions": [
+      "控制台 #/expose 何时补「轮换令牌」操作入口？",
+      "三个历史特例在真实 Mac 上按第 8 轮步骤迁移后，哪些入口可从验证记录升级为已验收？"
+    ],
+    "risks": [
+      {
+        "id": "RISK-ROTATE-CLI",
+        "risk": "令牌轮换后若节点机未及时用新 token 重装常驻服务，机器会一直离线（旧密钥 401）。",
+        "mitigation": "rotate 响应与 CLI 输出明确给出新一次性 token 与 node install 重装命令；旧连接被踢后立即离线可观测。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-HISTORIC-CASES",
+        "risk": "三个历史特例（tailnet 裸 3155、直播二维码、launchd 反隧道）仍未迁移，旧通路与 expose 通路并存。",
+        "mitigation": "docs/verification/cross-machine-expose.md 第 8 轮登记迁移步骤与边界，明确未宣称已迁移；后续在真实机器上执行并回写证据。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-EDGES-CONFIG-MANUAL",
+        "risk": "多边缘 node.json edges[] 目前需手工编辑，install 命令只写单边缘字段。",
+        "mitigation": "readNodeConfig 兼容缺省回落顶层凭据；测试覆盖两枢纽池与合并行为；后续给 node install 增加多边缘写法。",
+        "severity": "low"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "spec",
+      "path": "../../../../../openspec/specs/cross-machine-expose/spec.md"
+    },
+    {
+      "id": "tasks",
+      "path": "../../../../../openspec/changes/archive/2027-01-01-cross-machine-expose/tasks.md"
+    },
+    {
+      "id": "verification-doc",
+      "path": "../../../../../docs/verification/cross-machine-expose.md"
+    },
+    {
+      "id": "expose-catalog",
+      "path": "../../../../../lib/expose-catalog.js"
+    },
+    {
+      "id": "expose-edge",
+      "path": "../../../../../lib/expose-edge.js"
+    },
+    {
+      "id": "expose-routes",
+      "path": "../../../../../facet/expose-routes.js"
+    },
+    {
+      "id": "expose-node-agent",
+      "path": "../../../../../lib/expose-node-agent.js"
+    },
+    {
+      "id": "expose-node-service",
+      "path": "../../../../../lib/expose-node-service.js"
+    },
+    {
+      "id": "expose-commands",
+      "path": "../../../../../facet/cli/expose-commands.mjs"
+    },
+    {
+      "id": "expose-node-agent-test",
+      "path": "../../../../../lib/expose-node-agent.test.mjs"
+    },
+    {
+      "id": "expose-routes-test",
+      "path": "../../../../../facet/expose-routes.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-002 记录 cross-machine-expose 第 8 轮机制：节点令牌轮换（一次性新密钥、旧密钥/旧连接立即失效）与多边缘节点代理池（独立 agent、聚合 stats、edges[]/--hub a,b、投影合并），并登记三个历史特例未迁移边界；status=review"
+    },
+    {
+      "version": "1.0.1",
+      "change": "归档 cross-machine-expose 到 openspec/changes/archive/2027-01-01-cross-machine-expose 并合并 spec 到 openspec/specs/cross-machine-expose/spec.md；同步 refs 与验收命令路径，补终局复跑结果"
+    }
+  ]
+}

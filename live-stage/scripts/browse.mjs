@@ -10,8 +10,7 @@ const STAGE_ROOT = path.resolve(HERE, "..");                          // live-st
 const RUN_ROOT = process.env.LIVE_STAGE_ROOT || STAGE_ROOT;           // 运行态根：out/ 在下面
 const OUT = path.join(RUN_ROOT, "out");
 const CDP_URL = "http://127.0.0.1:" + (process.env.CDP_PORT || "9222");
-const SCRIPTS_FILE = process.env.BROWSE_SCRIPTS || path.join(HERE, "scripts.json");
-const SCRIPTS = JSON.parse(fs.readFileSync(SCRIPTS_FILE, "utf8"));
+const SCRIPTS = JSON.parse(fs.readFileSync(process.env.LIVE_BROWSE_SCRIPTS || path.join(HERE, "scripts.json"), "utf8"));
 const name = process.argv[2];
 const steps = SCRIPTS[name];
 if (!steps) {
@@ -20,6 +19,7 @@ if (!steps) {
 }
 
 const log = [];
+let hadErr = false;
 try {
   const browser = await chromium.connectOverCDP(CDP_URL);
   const ctx = browser.contexts()[0];
@@ -40,22 +40,36 @@ try {
   for (const s of steps) {
     try {
       if (s.goto) {
-        let blocked = true;
-        let lastErr = null;
+        let blocked = false;
+        let navOk = false;
+        let lastReason = "";
         for (let attempt = 1; attempt <= 3; attempt++) {
-          lastErr = null;
-          try { await page.goto(s.goto, { waitUntil: "load", timeout: 30000 }); } catch (e) { lastErr = String((e && e.message) || e).split("\n")[0].slice(0, 120); }
+          let resp = null;
+          try {
+            resp = await page.goto(s.goto, { waitUntil: "load", timeout: 30000 });
+          } catch (e) {
+            lastReason = "goto_error:" + String(e.message || e).split("\n")[0].slice(0, 80);
+          }
           await page.waitForTimeout(1200);
           let body = "";
-          try { body = await page.evaluate(() => document.body.innerText); } catch (e) {}
+          try { body = await page.evaluate(() => (document.body ? document.body.innerText : "")); } catch (e) {}
           blocked = /访问已被拦截|Access (Forbidden|Denied)/.test(body || "");
-          if (!blocked && !lastErr) break;
-          if (blocked) log.push("WAF block try" + attempt + " -> reload");
-          if (lastErr) log.push("goto ERR try" + attempt + " " + lastErr);
+          const status = resp ? resp.status() : 0;
+          const httpBad = status >= 400;
+          const empty = !String(body || "").trim();
+          navOk = !!resp && !httpBad && !blocked && !empty;
+          if (navOk) break;
+          if (blocked) { log.push("WAF block try" + attempt + " -> reload"); lastReason = "blocked"; }
+          else if (httpBad) { log.push("HTTP " + status + " try" + attempt); lastReason = "http_" + status; }
+          else if (empty) { log.push("EMPTY try" + attempt); lastReason = "empty_page"; }
+          else { log.push("NAVFAIL try" + attempt + (lastReason ? " " + lastReason : "")); if (!lastReason) lastReason = "navigation_failed"; }
         }
-        if (blocked) { log.push("BLOCKED " + s.goto); console.log("BROWSE " + name + " :: " + log.join(" | ")); process.exit(3); }
-        // 目标页打不开（DNS/连接被拒/超时）：退出码 4，绝不把空白的 browser 场景当成已上屏
-        if (lastErr) { log.push("UNREACHABLE " + s.goto + " :: " + lastErr); console.log("BROWSE " + name + " :: " + log.join(" | ")); process.exit(4); }
+        if (!navOk) {
+          const code = blocked ? 3 : 4;
+          log.push((blocked ? "BLOCKED " : "PAGE_FAIL ") + s.goto + (lastReason ? " (" + lastReason + ")" : ""));
+          console.log("BROWSE " + name + " :: " + log.join(" | "));
+          process.exit(code);
+        }
         log.push("goto " + s.goto);
       }
       if (s.click) {
@@ -86,8 +100,13 @@ try {
         log.push("shot " + s.shot);
       }
     } catch (e) {
+      hadErr = true;
       log.push("ERR(" + JSON.stringify(s) + ") " + String(e.message).split("\n")[0].slice(0, 120));
     }
+  }
+  if (hadErr) {
+    console.log("BROWSE PARTIAL " + name + " :: " + log.join(" | "));
+    process.exit(4);
   }
   console.log("BROWSE " + name + " :: " + log.join(" | "));
 } catch (e) {

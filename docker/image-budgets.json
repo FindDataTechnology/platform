@@ -46,7 +46,7 @@
     "platform-api": {
       "mb": 350,
       "enforced": false,
-      "note": "过渡期仍是单镜像 zhiyantai-platform（/app 服务端含 harness）。当前实测 1,160MB 压缩，达标需要 P0.5 的 runner bundle（独立 package-lock 的 agent-runner 依赖闭包）；在那一刀落地前只记录、不 gate，避免用一个已知红的闸门假装治理。"
+      "note": "runner bundle 已落地（agent-runner/package.json + agent-runner/package-lock.json：10 个直接依赖 / 868 个包，由 scripts/build-runner-bundle.mjs 从根 lock 裁剪；docker/platform-api.Dockerfile 只按该锁 npm ci）。镜像实测压缩体积（≤350MB）待 CI 出片回填：本机无 docker，实测前 enforced 保持 false，只记录不 gate。"
     }
   },
   "forbidPaths": {
@@ -109,6 +109,18 @@
       "/opt/harness-acp",
       "/opt/harness-acp-opencode",
       "/opt/browser-mcp"
+    ],
+    "platform-api": [
+      "/opt/dsh",
+      "/opt/harness",
+      "/opt/harness-acp",
+      "/opt/harness-acp-opencode",
+      "/opt/browser-mcp",
+      "/app/node_modules/electron",
+      "/app/node_modules/playwright",
+      "/app/node_modules/@playwright/mcp",
+      "/app/node_modules/typescript",
+      "/app/node_modules/react"
     ]
   },
   "requirePaths": {
@@ -129,6 +141,12 @@
     "tool-browser": [
       "/opt/browser-mcp/node_modules/@playwright/mcp",
       "/opt/browser-mcp/ms-playwright"
+    ],
+    "platform-api": [
+      "/app/agent-runner/index.js",
+      "/app/node_modules/express",
+      "/app/node_modules/pg",
+      "/app/node_modules/@deepseek-ai/dsh-sdk-client"
     ]
   }
 }

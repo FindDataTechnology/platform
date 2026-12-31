@@ -77,6 +77,25 @@ test("real mobile checkpoint catalog validates and covers every Maestro flow", (
   }
 });
 
+test("tabs flow reaches Scheduled and Library through the work-mode More hub", () => {
+  // S-mobile-shell-one-nav retired the direct cron/resources tabs (bottom bar is
+  // four primaries + More), so the walkthrough must open More and follow the
+  // hub link instead of tapping a label that no longer exists (nightly run
+  // 52849275941 failed on `Tap on 定时任务` after the bar moved).
+  const yaml = fs.readFileSync(path.join(REPO, "app/.maestro/tabs.yaml"), "utf8");
+  const moreTab = yaml.indexOf("- tapOn: '.*更多.*|.*More.*'");
+  const hubLink = yaml.indexOf("id: 'app-more-cron'");
+  const returnMore = yaml.indexOf("- tapOn: '.*更多.*|.*More.*'", moreTab + 1);
+  const exitHub = yaml.indexOf("- tapOn: '.*对话.*|.*Chat.*'");
+  assert.ok(moreTab >= 0, "tabs flow must open the More control");
+  assert.ok(hubLink > moreTab, "tabs flow must open Scheduled through the More hub link app-more-cron");
+  assert.ok(returnMore > hubLink, "tabs flow must return from Scheduled by tapping the More control, not hardware back");
+  assert.ok(exitHub > returnMore, "tabs flow must leave the hub through the Chat/Work tab");
+  assert.doesNotMatch(yaml, /^- back$/m, "tabs flow must not rely on hardware back (Android leaves the More hub)");
+  assert.doesNotMatch(yaml, /- tapOn: '\.\*定时任务\.\*/);
+  assert.doesNotMatch(yaml, /- tapOn: '\.\*资源库\.\*/);
+});
+
 test("capture flow keeps its seven stable legacy checkpoint ids", () => {
   const yaml = fs.readFileSync(path.join(REPO, "app/.maestro/capture.yaml"), "utf8");
   const ids = parseTakeScreenshotCommands(yaml).map((c) => c.path);

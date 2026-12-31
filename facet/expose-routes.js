@@ -201,6 +201,20 @@ export function registerExposeRoutes(app, capability) {
     }),
   );
 
+  // 令牌轮换：生成新的一次性节点密钥（只返回一次）并立刻踢掉旧密钥建立的 agent 连接；
+  // 旧密钥下一请求/下一次 /agent 握手即 401。
+  app.post(
+    "/api/expose/machines/:id/rotate-token",
+    wrap(async (req, res) => {
+      const user = await requireUser(req, res);
+      if (!user) return;
+      const r = store.rotateNodeKey(req.params.id, { account: user.email });
+      if (!r.ok) return json(res, r.status || 400, { ok: false, error: r.error });
+      const disconnected = edge.disconnectMachine ? edge.disconnectMachine(r.machine.id) : false;
+      json(res, 200, { ok: true, machine: machineView(r.machine), nodeToken: r.nodeKey, disconnected });
+    }),
+  );
+
   app.post(
     "/api/expose/services",
     wrap(async (req, res) => {

@@ -7,6 +7,7 @@
 // model. Runbook: DEPLOY.md § agent-runner.
 
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -222,6 +223,18 @@ if (config.sessionPlane?.enabled && config.sessionPlane.image) {
   const { createSessionPlaneBridge } = await import("./session-plane/serving-bridge.js");
   const sp = config.sessionPlane;
   const k8s = createKubectlPort({ context: sp.context, kubectl: sp.kubectl, namespace: sp.namespace, httpVia: sp.gatewayPod });
+  // 6.1 会话事件日志落 PG（append-only 表 + 哈希链守卫）：配了 URL 才启用。
+  // 不配 = 日志只在进程内（旧行为）；配了则 supervisor 每条事件落库，admit/wake 从库里续链/重放。
+  let sessionLogStore = null;
+  let sessionLogPool = null;
+  if (sp.logPgUrl) {
+    const [{ Pool }, { createPgSessionLogStore }] = await Promise.all([import("pg"), import("./session-plane/session-log-pg.js")]);
+    sessionLogPool = new Pool({ connectionString: sp.logPgUrl });
+    sessionLogStore = createPgSessionLogStore({ pool: sessionLogPool, schema: sp.logPgSchema, table: sp.logPgTable });
+    await sessionLogStore.ensureSchema();
+    sp.sessionLogStore = sessionLogStore;
+    console.log(`[agent-runner] session plane log → postgres schema=${sessionLogStore.schema} table=${sessionLogStore.table}`);
+  }
   const supervisor = createSessionSupervisor({
     image: sp.image,
     k8s,
@@ -232,8 +245,29 @@ if (config.sessionPlane?.enabled && config.sessionPlane.image) {
     turnEnv: sp.turnEnv,
     gatewayGrantKey: sp.gatewayGrantKey,
     gatewayGrantTtlMs: sp.gatewayGrantTtlMs,
+    ...(sessionLogStore ? { logSink: sessionLogStore.sink, loadLog: sessionLogStore.load } : {}),
   });
-  sp.bridge = createSessionPlaneBridge({ supervisor, k8s, turnTimeoutMs: config.turnTimeoutMs, log: console });
+  // 6.2 turn 边界 suspend：轮次成功后导出 workspace → 对象存储（COW 快照）→ 挂起沙箱，
+  // 下一轮 ensure 走 wake 重建后再把快照还原进新沙箱。开关默认关闭（显式 env 才开）。
+  let suspendHooks = {};
+  if (sp.suspendOnTurnEnd) {
+    const { createTurnBoundarySuspend } = await import("./session-plane/turn-suspend.js");
+    const { createFsObjectStore, createS3ObjectStore } = await import("./session-plane/object-store.js");
+    const rootDir = sp.workspaceStoreDir || path.join(os.tmpdir(), "facet-session-plane-workspace");
+    const s3 = sp.s3 ?? {};
+    const store =
+      s3.endpoint && s3.bucket
+        ? createS3ObjectStore({ endpoint: s3.endpoint, bucket: s3.bucket, accessKey: s3.accessKey, secretKey: s3.secretKey, region: s3.region, prefix: s3.prefix })
+        : createFsObjectStore({ root: rootDir });
+    const turnSuspend = createTurnBoundarySuspend({ supervisor, k8s, store, rootDir, log: console });
+    suspendHooks = {
+      beforeTurn: ({ sessionId }) => turnSuspend.restoreBeforeTurn(sessionId),
+      afterTurn: ({ sessionId }) => turnSuspend.suspendAfterTurn(sessionId, { reason: "turn-end" }),
+    };
+    sp.turnSuspend = turnSuspend;
+    console.log(`[agent-runner] session plane turn-boundary suspend ON — store=${store.kind}${store.bucket ? ` bucket=${store.bucket}` : ` root=${rootDir}`}`);
+  }
+  sp.bridge = createSessionPlaneBridge({ supervisor, k8s, turnTimeoutMs: config.turnTimeoutMs, log: console, ...suspendHooks });
   console.log(
     `[agent-runner] session plane ON — harnesses=${sp.harnesses.join(",") || "(all)"} image=${sp.image} ns=${sp.namespace} rc=${sp.runtimeClass} runner-cm=${sp.runnerConfigMap ?? "none"} turn-cmd=${sp.turnCmd ? sp.turnCmd.join(" ") : "none"} turn-env=${sp.turnEnv ? Object.keys(sp.turnEnv).join(",") : "none"} gateway-grant=${sp.gatewayGrantKey ? "on" : "off"}`,
   );

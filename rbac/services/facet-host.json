@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：499 条写 + 558 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：500 条写 + 558 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -2171,6 +2171,13 @@
       "kind": "delete",
       "method": "DELETE",
       "path": "/api/expose/machines/{id}"
+    },
+    {
+      "name": "expose-machines-id-rotate-token",
+      "title": "POST /api/expose/machines/{id}/rotate-token",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/expose/machines/{id}/rotate-token"
     },
     {
       "name": "expose-services-get",
@@ -8299,6 +8306,7 @@
         "expose-machines-get",
         "expose-machines-post",
         "expose-machines-id",
+        "expose-machines-id-rotate-token",
         "expose-services-get",
         "expose-services-post",
         "expose-services-id-delete",

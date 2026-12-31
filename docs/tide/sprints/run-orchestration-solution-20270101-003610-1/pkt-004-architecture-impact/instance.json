@@ -1,0 +1,252 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "FACET/Tide 侧的 bench_obs 读面正式收口为「薄客户端 + 全字段映射 + fail-closed」：/api/tide/eval 与 scripts/tide-eval-report.mjs 经 lib/bench-obs-read-switch.js 读取 bench_obs 64 个定义（41 日字段 + 23 tide.batch.*），读后端由单一环境开关 BENCH_OBS_READ_GROUPS 控制（默认 tide_eval_v2，legacy 可回滚并同时恢复 legacy 快照写入），缺失点不回落到冻结 legacy 快照值而是 null + gap。观测内核（catalog、采集器、8110 API、RLS/保留策略、launchd 服务）完全属于 zhiyantai-internal，本仓只新增一个只读的本机常驻服务核验脚本与部署文档，不拥有也不复刻内核实现；eval-verdict-ledger 桥接与 retro 指标迁移仍为跨仓未闭合项。",
+    "invariants": [
+      {
+        "id": "INV-BENCH-OBS-READ-FAIL-CLOSED",
+        "statement": "bench_obs 读面激活时，/api/tide/eval 与 tide-eval-report 的 64 个 eval 字段 MUST 逐定义取自 bench_obs 完整日快照；快照缺失或 quality 非 ok 时 MUST 输出 null 并记录对应 gap（bench_obs_point_missing / bench_obs_quality_not_ok），不得回落 legacy tide_eval_v2_snapshots 的冻结值；batch 快照存在但缺字段同样 null + gap。",
+        "source": "lib/bench-obs-read-switch.js（EVAL_V2_DAILY_FIELD_MAP / EVAL_V2_BATCH_FIELD_MAP / EVAL_V2_READ_DEFINITIONS / mergeEvalV2MetricGroup）",
+        "verification": "node --test scripts/bench-obs-client.test.mjs facet/tide-eval-cutover.test.mjs → 全字段合并、缺两字段产生 2 个 gap 且值为 null 等用例通过；实测 node scripts/tide-eval-report.mjs --days 4 --json 对 2027-01-01 无完整日快照输出 null + gaps"
+      },
+      {
+        "id": "INV-BENCH-OBS-SINGLE-READ-SWITCH",
+        "statement": "读后端切换 MUST 只有一个真相源 BENCH_OBS_READ_GROUPS：默认 tide_eval_v2 走 bench_obs 读面并停写 legacy 快照，legacy 或空串回滚 legacy 读面并由 legacyEvalSnapshotWriteState 恢复 legacy 快照写入；/api/tide/observation 的 9 个 canonical 预览字段 MUST 继续由 METRIC_GROUPS.tide_eval_v2 提供，不被 64 字段读面改变。",
+        "source": "lib/bench-obs-read-switch.js（METRIC_GROUPS / legacyEvalSnapshotWriteState）",
+        "verification": "node --test scripts/tide-eval-report-cutover.test.mjs facet/tide-observation-route.test.mjs scripts/bench-obs-client.test.mjs → 读面切换与停写判定用例通过"
+      },
+      {
+        "id": "INV-BENCH-OBS-BATCH-FROM-OBS",
+        "statement": "bench_obs 读面激活时，batch 设计指标 MUST 来自 bench_obs 最新 batch 桶（如 2026-12-28 桶 23 个 tide.batch.* 字段），MUST NOT 在本地以 computeBatchDesignMetrics 重算；legacy 读面下保持原本地重算逻辑不变。",
+        "source": "scripts/tide-eval-report.mjs；facet/tide-overview-routes.js（batch_metrics / batch_bucket）",
+        "verification": "node scripts/tide-eval-report.mjs --days 8 --json → 2026-12-28 桶 batch_metrics 23 键、顶层 batch_metrics 23 键、policy_sha=5c2d76940fc8；cutover 用例断言 batch_bucket 与 field_sources"
+      },
+      {
+        "id": "INV-BENCH-OBS-LOCAL-CHECK-READONLY",
+        "statement": "scripts/bench-obs-local-service-check.mjs MUST 只读：不调用 launchctl 变更类子命令、不写任何文件、不直连 bench_obs 数据库，仅解析 plist / launchctl print 输出、检查 env 文件权限与日志新鲜度并请求本地 8110 HTTP 只读端点；仅 fail 级 gap 使退出码为 1，调度类非零退出、collector degraded、日志/最新桶陈旧只记 warning。",
+        "source": "scripts/bench-obs-local-service-check.mjs",
+        "verification": "node --test scripts/bench-obs-local-service-check.test.mjs → 7 pass / 0 fail（状态解析、缺口分级、时区桶换算等纯函数用例）；实跑 node scripts/bench-obs-local-service-check.mjs 退出 0 且两条 lastExit=1 仅记 warn"
+      },
+      {
+        "id": "INV-BENCH-OBS-KERNEL-BOUNDARY",
+        "statement": "bench_obs catalog 定义、采集器、8110 API、RLS 策略与 retention 管控 MUST 只存在于 zhiyantai-internal 并由其 launchd 服务承载；本仓 MUST NOT 直连 bench_obs 数据库、MUST NOT 复制 catalog/evaluator 定义，只经 lib/bench-obs-client.js 访问本地 8110 HTTP API。",
+        "source": "docs/bench-observation-local-service.md §1/§3/§4；lib/bench-obs-client.js",
+        "verification": "node scripts/bench-obs-local-service-check.mjs --json → definitions 228 / catalogs 5，domains 含 tide 64，全部经 http://127.0.0.1:8110 只读接口获得"
+      }
+    ],
+    "components": [
+      {
+        "id": "bench-obs-read-switch",
+        "name": "lib/bench-obs-read-switch.js",
+        "responsibility": "eval 读面的唯一映射与合并内核：64 个 eval 定义到日/批字段的映射、按定义读 bench_obs、full-field fail-closed 合并、读后端与 legacy 快照停写判定（legacyEvalSnapshotWriteState）。",
+        "interfaces": [
+          "EVAL_V2_READ_DEFINITIONS",
+          "EVAL_V2_DAILY_FIELD_MAP / EVAL_V2_BATCH_FIELD_MAP",
+          "readMetricGroup({ definitions })",
+          "mergeEvalV2MetricGroup()",
+          "legacyEvalSnapshotWriteState()"
+        ],
+        "dependsOn": [
+          "lib/bench-obs-client.js"
+        ]
+      },
+      {
+        "id": "tide-overview-routes",
+        "name": "facet/tide-overview-routes.js（/api/tide/eval、/api/tide/observation）",
+        "responsibility": "HTTP 读面：向 readMetricGroup 传入 64 定义；响应返回 41 日字段、batch_metrics 23 键、batch_bucket、field_sources 与 gaps；/api/tide/observation 保留 9 canonical 预览。",
+        "interfaces": [
+          "GET /api/tide/eval",
+          "GET /api/tide/observation"
+        ],
+        "dependsOn": [
+          "bench-obs-read-switch"
+        ]
+      },
+      {
+        "id": "tide-eval-report",
+        "name": "scripts/tide-eval-report.mjs",
+        "responsibility": "命令行报表：与 HTTP 读面同一映射读取 64 字段，batch_metrics 取 bench_obs 最新 batch 桶，输出 JSON/文本；--snapshot 在 bench_obs 读面下停写 legacy 快照。",
+        "interfaces": [
+          "node scripts/tide-eval-report.mjs --days N --json",
+          "node scripts/tide-eval-report.mjs --snapshot"
+        ],
+        "dependsOn": [
+          "bench-obs-read-switch",
+          "lib/bench-obs-client.js"
+        ]
+      },
+      {
+        "id": "bench-obs-local-service-check",
+        "name": "scripts/bench-obs-local-service-check.mjs",
+        "responsibility": "只读核验本机 bench_obs 常驻服务：4 个 launchd 服务 plist/loaded/state/runs/lastExit、env 文件与权限、8110 API definitions/health/snapshots、collect 日志新鲜度，输出 OK/warnings/gaps 与退出码。",
+        "interfaces": [
+          "node scripts/bench-obs-local-service-check.mjs [--json] [--max-age-min N]",
+          "summarizeLocalServiceStatus()"
+        ],
+        "dependsOn": [
+          "~/Library/LaunchAgents/cloud.finddata.bench-obs-*.plist",
+          "http://127.0.0.1:8110"
+        ]
+      },
+      {
+        "id": "bench-obs-kernel",
+        "name": "zhiyantai-internal bench_obs（外部仓）",
+        "responsibility": "定义 catalog（228 定义 / 5 catalog）、采集器（8 个）、8110 API、RLS 与保留删除、4 个 launchd 服务脚本；本仓只消费其 HTTP 读面。",
+        "interfaces": [
+          "GET /api/v1/obs/definitions",
+          "GET /api/v1/obs/health",
+          "GET /api/v1/obs/snapshots"
+        ],
+        "dependsOn": [
+          "PostgreSQL 5432（bench_obs 库）"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "FACET/Tide 侧 eval 读面的定义映射、全字段合并、fail-closed 缺口语义与 legacy 快照停写/回滚判定（lib/bench-obs-read-switch.js）",
+        "/api/tide/eval、/api/tide/observation 与 scripts/tide-eval-report.mjs 的读面响应契约",
+        "本机 bench_obs 常驻服务的只读核验脚本、单测与部署文档（scripts/bench-obs-local-service-check.mjs、docs/bench-observation-local-service.md）",
+        "openspec change facets 的任务勾选与阻塞记录"
+      ],
+      "doesNotOwn": [
+        "bench_obs catalog 定义与 evaluator（tide-observation-v2 等 5 个 catalog，属 zhiyantai-internal）",
+        "采集器脚本、8110 API 服务实现、RLS 策略、retention 策略与审计表",
+        "launchd plist 与 scripts/bench_obs_local_*.sh 的安装、卸载、重启与调度参数",
+        "eval-verdict-ledger 桥接（内核仓 bench-observation-runtime 3.1 pending，禁止本仓另造 verdict 存储）",
+        "tide_retro_snapshots 停写所需的 retro 独有指标定义与采集（须先在内核仓落地）"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-BENCH-OBS-FULL-FIELD-READ",
+        "decision": "把 /api/tide/eval 与 tide-eval-report 从 9 个 canonical 字段扩展到 64 个 bench_obs 定义（41 日字段 + 23 batch），显式定义 EVAL_V2_READ_DEFINITIONS 并按定义读取；缺失点 fail-closed 为 null + gap 而非回落 legacy 快照。",
+        "consequence": "读面字段覆盖与 bench_obs catalog 对齐、差异可解释；代价是响应变大（每行 44 键 + batch_metrics 23 键），且无完整日快照的日期（如 2027-01-01）会显式出现分母为 41 的 bench_obs_point_missing gap，需要调用方接受 null。"
+      },
+      {
+        "id": "ADR-BENCH-OBS-BATCH-OBS-SOURCE",
+        "decision": "bench_obs 读面激活时 batch 设计指标改取 bench_obs 最新 batch 桶，不再本地 computeBatchDesignMetrics 重算；legacy 读面分支保持原实现。",
+        "consequence": "消除本地重算与内核 evaluator 的语义漂移（如 done_cards_aligned）；代价是 batch_metrics 的时效依赖采集器写 batch 桶（当前最新为 2026-12-28，window_days=7）。"
+      },
+      {
+        "id": "ADR-BENCH-OBS-READONLY-CHECK",
+        "decision": "本机常驻服务核验做成仓库内只读 CLI（解析 plist + launchctl print + HTTP + 日志新鲜度），不写成运维动作脚本、不改 launchd 或数据库状态。",
+        "consequence": "可在任意开发机/CI 无副作用复跑，退出码可机检；代价是修复动作仍需运维者手动 launchctl kickstart 或查看内核仓日志。"
+      },
+      {
+        "id": "ADR-BENCH-OBS-HOLD-RETRO-STOP",
+        "decision": "在 retro 独有指标未迁入 bench_obs catalog 前，不跟随 tide_eval_v2_snapshots 停写 tide_retro_snapshots，并把该子项如实标记为上游阻塞。",
+        "consequence": "避免 /api/tide/retro 读面失真；代价是 legacy tide_retro_snapshots 仍持续写入，change 无法在 2.1c/2.4b 完全闭合。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "全字段读面与 fail-closed 单测",
+        "result": "node --test scripts/bench-obs-client.test.mjs facet/tide-eval-cutover.test.mjs scripts/tide-eval-report-cutover.test.mjs facet/tide-observation-route.test.mjs scripts/bench-obs-local-service-check.test.mjs facet/tide-overview-routes.test.mjs → 36 pass / 0 fail",
+        "status": "passed"
+      },
+      {
+        "check": "真实 CLI 读面（4 天与 8 天）",
+        "result": "--days 4：backend=bench_obs，每天 44 键，01-01 fail-closed null + gaps（bench_obs_point_missing:41, bench_obs_quality_not_ok:28）；--days 8：2026-12-28 桶 batch_metrics 23 键、policy_sha=5c2d76940fc8",
+        "status": "passed"
+      },
+      {
+        "check": "本机 launchd 常驻服务只读核验",
+        "result": "node scripts/bench-obs-local-service-check.mjs → 退出 0：api running、collect runs=5 lastExit=0、definitions=228、catalogs=5、health=degraded、latestBucket=2026-12-31、snapshots=1096；warnings：coverage-patrol/retention lastExit=1（PG 重启瞬断）、collector_degraded solution_ops:upstream_http_503",
+        "status": "passed"
+      },
+      {
+        "check": "代码风格与编排巡检",
+        "result": "npx biome check（7 个改动文件）退出 0；node scripts/domain-orchestration.mjs verify --all --strict → domains=17 ok=17 gap=0 checks=102/102、bindings=261 errors=0；node scripts/tide-verification.mjs validate 退出 0 ok=true；node --test lib/domain-orchestration.test.mjs → 4 pass",
+        "status": "passed"
+      }
+    ],
+    "open_questions": [
+      "tide_retro_snapshots 停写的前置：内核仓何时在 tide-observation catalog 增补 retro 独有指标（settle_ok_rate / first_pass_rate / rework_rate 等）并采集。",
+      "eval-verdict-ledger 桥接在内核仓 bench-observation-runtime 3.1 的完成时间与本仓接线契约。",
+      "已 no-op 的 cloud.finddata.tide-eval launchd plist 是否随内核仓下一次运维窗口卸载。",
+      "solution_ops 上游 investment-research 503 的恢复进展（当前 health=degraded 的唯一 collector gap）。"
+    ],
+    "views": [
+      {
+        "id": "eval-readface-dataflow",
+        "purpose": "看清 bench_obs 8110 API → bench-obs-client → bench-obs-read-switch → /api/tide/eval 与 tide-eval-report 的读面数据流，以及 legacy 回滚路径与跨仓边界"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-BENCH-OBS-RETRO-LEGACY",
+        "risk": "tide_retro_snapshots 仍由 tide-retro launchd 写入 legacy 表，与 bench_obs 读面并存，retro 口径尚未统一",
+        "mitigation": "在 tasks.md 保留 2.1c 未勾并写明阻塞；docs/bench-observation-local-service.md §5 记录所需内核仓前置；未停写前 /api/tide/retro 保持原数据源",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-BENCH-OBS-SCHEDULED-JOB-EXIT1",
+        "risk": "coverage-patrol 与 retention 最近一次执行因共享 PG 重启瞬断退出 1，若持续失败会使覆盖巡检与保留删除停摆",
+        "mitigation": "核验脚本把调度类 lastExit 非 0 记 warn 并在下次巡检后复跑确认；人工复核命令见部署文档 §2.2；内核仓下次调度自动重试",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-BENCH-OBS-BATCH-STALE",
+        "risk": "bench_obs 最新 batch 桶停留在 2026-12-28（window_days=7），12-29 起桶无 batch_metrics，下游若把 null 当 0 会误读",
+        "mitigation": "读面 fail-closed 输出 null + gap 并在 field_sources 标明 batch_metrics 来源；单测覆盖 batch 缺字段场景；调用方需按 gap 判定缺失",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-BENCH-OBS-DEGRADED-SOLUTION-OPS",
+        "risk": "solution_ops 采集器因上游 503 处于 degraded，health 非 ok",
+        "mitigation": "health 具名列出 upstream_http_503 gap 而不伪造 0；核验脚本把 degraded 记 warn 并保留原始 gap 信息",
+        "severity": "medium"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/facet-bench-observation-readface/tasks.md"
+    },
+    {
+      "id": "change-design",
+      "path": "../../../../../openspec/changes/facet-bench-observation-readface/design.md"
+    },
+    {
+      "id": "read-switch",
+      "path": "../../../../../lib/bench-obs-read-switch.js"
+    },
+    {
+      "id": "overview-routes",
+      "path": "../../../../../facet/tide-overview-routes.js"
+    },
+    {
+      "id": "eval-report",
+      "path": "../../../../../scripts/tide-eval-report.mjs"
+    },
+    {
+      "id": "local-service-check",
+      "path": "../../../../../scripts/bench-obs-local-service-check.mjs"
+    },
+    {
+      "id": "local-service-doc",
+      "path": "../../../../../docs/bench-observation-local-service.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "按 doc-architecture-spec@1.1.0 新建并补全 bench_obs 读面与本机常驻服务核验的架构规格：5 条不变量、5 个组件、归属边界、4 项 ADR、验证、未决问题与 4 项风险"
+    }
+  ]
+}

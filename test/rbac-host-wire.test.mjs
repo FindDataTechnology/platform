@@ -51,6 +51,7 @@ test("代表性宿主写路由命中规范动作 api:facet-host/<action>（不�
     ["POST", "/api/steward/remember", "create"],
     ["POST", "/api/bots/relay/send", "create"],
     ["DELETE", "/api/blueprints/bp_1/trial-signoff", "delete"],
+    ["POST", "/api/expose/machines/machine_1/rotate-token", "create"],
   ];
   for (const [method, runtimePath, kind] of cases) {
     const wire = matchBusinessRoute(method, runtimePath);
@@ -60,6 +61,11 @@ test("代表性宿主写路由命中规范动作 api:facet-host/<action>（不�
     assert.match(wire.resource, /^api:facet-host\/[a-z][a-z0-9-]{1,38}$/);
     assert.equal(wire.resource, `api:facet-host/${wire.name}`);
   }
+  assert.equal(
+    matchBusinessRoute("POST", "/api/expose/machines/machine_a/rotate-token")?.resource,
+    "api:facet-host/expose-machines-id-rotate-token",
+    "expose 机器令牌轮换必须收编为独立规范动作（不得回退 raw path）",
+  );
   // 同一动作不同实例 → 同一个资源
   assert.equal(
     matchBusinessRoute("POST", "/api/fleets/fleet_a/console/publish").resource,

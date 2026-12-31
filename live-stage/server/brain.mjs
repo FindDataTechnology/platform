@@ -11,8 +11,7 @@ import crypto from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { synth as ttsSynth, cacheKey as ttsKey, plausible } from "../ability/voice-tts/index.mjs";
-import { answer as introAnswer, activeCorpus, composeById, catalog } from "../ability/intro-corpus/index.mjs";
-import { queryKnowledge } from "../ability/intro-corpus/knowledge.mjs";
+import { answer as introAnswer, answerAsync as introAnswerAsync, activeCorpus, composeById, catalog } from "../ability/intro-corpus/index.mjs";
 import { route as llmRoute, audit as llmAudit } from "./llm-router.mjs";
 
 // 分层仓：代码/配置按代码树（live-stage/）解析，运行态（danmaku/state/out/cache/videos/persona）跟 LIVE_STAGE_ROOT。
@@ -110,6 +109,18 @@ function fastScene(intent) {
   return scene;
 }
 
+// 切场景先于慢动作落盘：定时器还没跑到（缓存命中时 await 不真正让出事件循环）时，
+// 由慢动作入口强制先切场景——保证 OBS 先到 browser 场景，再跑 browse 脚本。
+let pendingScene = null;
+let sceneTimer = null;
+function flushScene() {
+  if (sceneTimer) { clearTimeout(sceneTimer); sceneTimer = null; }
+  if (!pendingScene) return;
+  const it = pendingScene;
+  pendingScene = null;
+  try { fastScene(it); } catch (e) {}
+}
+
 // 片库放映：念白结束后才开片；到点（片长 + 尾巴）由 scheduleRevert 收回字幕舞台
 let videoOn = false;
 function stopVideo() {
@@ -140,10 +151,20 @@ function watchEnded(id, holdMs) {
   }, 400);
 }
 
+// 浏览失败兜底：把真相写进字幕状态，不把空白页/报错说成已经上屏
+function announceBrowseFailure(arg, code) {
+  let prev = {};
+  try { prev = JSON.parse(fs.readFileSync(STATE, "utf8")); } catch (e) {}
+  const msg = "真实页面这会儿没打开，可能是浏览器不可用或页面打不开。我先回到字幕舞台，不拿空白页当已经上屏。";
+  writeState(prev && prev.q ? prev.q : null, msg, false, { kind: "browse-fallback", obj: arg, fallbackCode: code });
+  console.log(`[stage] browse failed ${arg} exit=${code} -> fallback stage: ${msg}`);
+}
+
 // 慢：浏览脚本放后台，不阻塞说话，可被下一条抢占，有硬超时
 function slowAction(intent) {
   const [verb, ...rest] = String(intent).split(":");
   const arg = rest.join(":");
+  flushScene();                                   // 先切场景，再开慢动作（browse 必须先到 browser 场景）
   if (verb === "video") {
     killBg();
     stopVideo();
@@ -185,9 +206,21 @@ function slowAction(intent) {
     bg = null;
     const used = Date.now() - startedAt;
     console.log(`[stage] bg done browse ${arg} exit=${code} ${used}ms`);
+    if (code !== 0) {
+      if (revertTimer) { clearTimeout(revertTimer); revertTimer = null; }
+      announceBrowseFailure(arg, code);
+      director("stage");
+      return;
+    }
     scheduleRevert(Math.max(0, (HOLD.browse || 12000) - used) + 1500);
   });
-  proc.on("error", (e) => { clearTimeout(cap); bg = null; console.log("[stage] bg err " + e.message); director("stage"); });
+  proc.on("error", (e) => {
+    clearTimeout(cap);
+    bg = null;
+    console.log("[stage] bg err " + e.message);
+    announceBrowseFailure(arg, "spawn_error");
+    director("stage");
+  });
 
   // 兜底计时器：即使 exit 事件丢了也回舞台
   scheduleRevert(SLOW_LIMIT + 2000);
@@ -205,34 +238,31 @@ async function decide(text, persona) {
     const hit = Object.keys(VOICES).find((k) => text.includes(k));
     if (hit) {
       writePersona({ ...persona, voice: VOICES[hit] });
-      return { speech: `好，我现在换成${hit}的声音，还行吗？`, intent: null, id: "voice", kind: "voice" };
+      return { speech: `好，我现在换成${hit}的声音，还行吗？`, intent: null, id: "voice", kind: "voice", sourceLevel: "local-voice" };
     }
-    return { speech: "想听哪个声音？可以打在弹幕里说，换个声音，晓伊，或者云希。", intent: null, id: "voice", kind: "voice" };
+    return { speech: "想听哪个声音？可以打在弹幕里说，换个声音，晓伊，或者云希。", intent: null, id: "voice", kind: "voice", sourceLevel: "local-voice" };
   }
   const scene = persona.corpus || "live";
-  const shape = (r) => (r ? { speech: r.speech, intent: r.intent, id: r.id, kind: r.kind, tier: r.tier, recipe: r.recipe, version: r.version, followupNo: r.followupNo } : null);
+  const shape = (r) => (r ? {
+    speech: r.speech, intent: r.intent, id: r.id, kind: r.kind, tier: r.tier, recipe: r.recipe, version: r.version,
+    followupNo: r.followupNo,
+    sourceLevel: r.sourceLevel || "local-corpus", source: r.source || null,
+    kbRef: r.kbRef || null, kbFallback: r.kbFallback || null,
+  } : null);
 
   // 1) 固定语料先接（只探测，不登记待补）
   const probe = introAnswer(text, "", scene, { probe: true });
   if (probe && probe.kind && probe.kind !== "miss") return shape(probe);
 
-  // 1.5) 固定语料没接住 → 显式开启知库（KNOWLEDGE_ENABLED=1）时查永忆/知库：
-  //      命中就播出带出处的回答（出自知库条目「…」）；不可达/没命中就继续往下走（绝不把本地兜底说成知库答案）。
+  // 1.5) 固定语料没接住 → 显式开启知库（KNOWLEDGE_ENABLED=1）时查永忆/知库（走 intro.mjs answerAsync 的探测模式：
+  //      命中返回 kind=kb 带出处与 sourceLevel=kb；不可达/没命中只带回 kbFallback，不登记待补、不冒充知库答案）。
   //      默认关闭：不开时零网络、零延迟。
+  let kp = null;
   try {
-    const kq = await queryKnowledge(text, { timeoutMs: Number(process.env.KNOWLEDGE_TIMEOUT_MS || 2500) });
-    if (kq && kq.ok && Array.isArray(kq.hits) && kq.hits.length) {
-      const hit = kq.hits[0] || {};
-      const title = String(hit.title || hit.page || hit.id || "").trim();
-      const raw = String(hit.body || hit.text || hit.content || "").replace(/\s+/g, " ").trim();
-      if (raw) {
-        const brief = raw.length > 100 ? raw.slice(0, 100).replace(/[，、；：]$/, "") + "…" : raw;
-        const body = /[。！？…]$/.test(brief) ? brief : brief + "。";
-        const from = title ? `知库条目「${title}」` : "知库";
-        const speech = `${body}这条出自${from}。`;
-        console.log(`[kb] 命中 ${kq.source} · ${title || "(无标题)"}`);
-        return { speech, intent: null, id: title ? "kb:" + title : "kb", kind: "knowledge", tier: "kb", recipe: "knowledge", routedBy: "knowledge", source: kq.source, citation: title };
-      }
+    kp = await introAnswerAsync(text, "", scene, { probe: true });
+    if (kp && kp.kind === "kb") {
+      console.log(`[kb] 命中 ${kp.source} · ${(kp.kbRef && kp.kbRef.title) || "(无标题)"}`);
+      return shape(kp);
     }
   } catch (e) { console.log("[kb] 查询异常 " + e.message); }
 
@@ -251,12 +281,12 @@ async function decide(text, persona) {
       if (c) return { ...shape(c), kind: "llm-route", routedBy: "llm" };
     }
     if (llm.route === "llm" && llm.answer) {
-      return { speech: llm.answer, intent: null, id: "llm", kind: "llm-answer", tier: "none", recipe: "llm", version: cat.version, routedBy: "llm" };
+      return { ...shape({ speech: llm.answer, intent: null, id: "llm", kind: "llm-answer", tier: "none", recipe: "llm", version: cat.version }), routedBy: "llm" };
     }
   }
 
-  // 3) 最终回落：固定待补话术 + 登记待补
-  const fb = introAnswer(text, "", scene);
+  // 3) 最终回落：走 intro.mjs answerAsync（固定待补话术 + 登记待补；知库开启但没命中时带 kbFallback 与如实说明）
+  const fb = await introAnswerAsync(text, "", scene);
   return fb ? { ...shape(fb), routedBy: llm ? llm.via : "no-catalog" } : null;
 }
 
@@ -302,8 +332,15 @@ async function handle(rec) {
   const d = await decide(rec.text, persona);
   const voice = readPersona().voice;
   console.log(`[danmaku] #${idx} ${rec.user}: ${rec.text} => ${d.speech}` +
-    (d.intent ? `  [[${d.intent}]]` : "") + (d.kind ? ` <${d.kind}:${d.id || "-"}|${d.recipe || "-"}|v${d.version || "-"}>` : ""));
-  writeState({ user: rec.user, text: rec.text }, d.speech, true, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null });
+    (d.intent ? `  [[${d.intent}]]` : "") + (d.kind ? ` <${d.kind}:${d.id || "-"}|${d.recipe || "-"}|v${d.version || "-"}>` : "") +
+    `  src=${d.sourceLevel || "local-corpus"}`);
+  const srcExtra = {
+    sourceLevel: d.sourceLevel || "local-corpus",
+    source: d.source || null,
+    kbRef: d.kbRef || null,
+    kbFallback: d.kbFallback || null,
+  };
+  writeState({ user: rec.user, text: rec.text }, d.speech, true, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null, ...srcExtra });
 
   if (DRY) {
     writeState({ user: rec.user, text: rec.text }, d.speech, false, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null, routedBy: d.routedBy || null });
@@ -313,7 +350,10 @@ async function handle(rec) {
 
 
   // 1) 声音优先：切场景只是"发出就忘"，不再等它；音频命中缓存则几乎零等待
-  if (d.intent) setTimeout(() => { try { fastScene(d.intent); } catch (e) {} }, 0);
+  if (d.intent) {
+    pendingScene = d.intent;
+    sceneTimer = setTimeout(() => { sceneTimer = null; flushScene(); }, 0);
+  }
 
   let audio = null;
   try { audio = await prepareAudio(d.speech, idx, voice, t0); }
@@ -323,7 +363,7 @@ async function handle(rec) {
   if (audio) playAudio(audio, idx, t0);
 
   // 3) 慢动作丢后台（可抢占、有超时），念白立刻结束
-  writeState({ user: rec.user, text: rec.text }, d.speech, false, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null });
+  writeState({ user: rec.user, text: rec.text }, d.speech, false, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null, ...srcExtra });
   if (d.intent) slowAction(d.intent);
   console.log(`[latency] #${idx} 念白结束 ${Date.now() - t0}ms (${d.kind || "?"})`);
 }

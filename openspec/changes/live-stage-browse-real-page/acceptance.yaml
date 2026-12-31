@@ -1,0 +1,16 @@
+id: live-stage-browse-real-page
+kind: acceptance
+asserts:
+  - 弹幕命中 browse 意图时 OBS 先切 browser 场景，真实 Chrome 打开该栏目并滚动，画面经 cast 页实时上屏
+  - 浏览器不可用或目标页打不开时 browse 非零退出，brain 切回字幕舞台并如实说明，不把空白页当已上屏
+scenarios:
+  - story: S-live-browse-real-page
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test live-stage/test/browse-real-page.test.mjs'
+    expect: "pass"
+  - story: S-live-browse-real-page
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test live-stage/test/browse-real-page.test.mjs'
+    expect: "pass"

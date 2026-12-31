@@ -1,0 +1,130 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要：execution-plane-decoupling 剩余四卡（PG 日志/wake、对象存储 COW/suspend、image-gc 护栏、runner bundle）",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "pkt-003 完成 execution-plane-decoupling 的 6.1/6.2/7.2/1.6 四张卡：会话事件日志落 PG append-only 表（数据库触发器拦改删截断、sink 按 seq 补洞、wake(sessionId) 重放恢复且终态不复活）、产物对象存储 + workspace COW + turn 边界 suspend（park/还 slot/wake 新沙箱后按 manifest 还原）、image-gc 接 shouldReclaimImage（Pending/未知态/租约不足一律跳过，in-use 镜像钉住），以及 platform-api 执行面拆出独立 runner bundle 锁（166 文件闭包 → 10 个直接依赖 / 868 个包）与 Dockerfile；离线回归全绿（8/8、7/7、5/5、4/4、16/16、19/19），唯一未实测项是 platform-api 镜像 ≤350MB 压缩体积（本机无 docker，预算保持 enforced:false，待 CI 出片回填）。",
+    "changes": [
+      {
+        "area": "agent-runner/session-plane/session-log-pg.js（新）、session-log.js、agent-runner/session-plane/supervisor.js、agent-runner/config.js、agent-runner/index.js",
+        "description": "6.1 会话事件日志落 PG：sessionLogDdl() 建 append-only 表 + 链守卫触发器（CHAIN_GAP/CHAIN_MISMATCH/SEQ_CONFLICT/ENTRY_HASH_MISMATCH）+ 拒 UPDATE/DELETE/TRUNCATE 的触发器；createPgSessionLogStore() 的 sink 带按 seq 的失败重试队列，保证前一条失败时下一条先补旧再写新、链不断洞；session-log.js 新增 canonicalJson()（对象键排序、数组保序）并让 entryHash 改用它，修复 PG jsonb 重排键序导致正常条目被误判为 content-tampered 的问题；supervisor 接 logSink/loadLog，wake(sessionId) 从日志重放恢复（重新 claim slot、新 Pod 带 -a2 尝试序号、删旧 Pod、链续写；终态会话不复活；篡改日志拒绝重建）；index.js 仅在 AGENT_RUNNER_SESSION_PLANE_LOG_PG_URL 配置时建 pg.Pool + ensureSchema 并注入，不配保持旧行为。"
+      },
+      {
+        "area": "agent-runner/session-plane/object-store.js、workspace-cow.js、turn-suspend.js（新）、session-runner.js、serving-bridge.js、agent-runner/config.js、agent-runner/index.js",
+        "description": "6.2 产物入对象存储 + workspace COW + turn 边界 suspend：object-store.js 提供 fs 内容寻址去重存储与复用 lib/s3.js 手写 SigV4 的 S3 存储（缺对象统一 OBJECT_NOT_FOUND）；workspace-cow.js 定义 workspace-snapshot/1 manifest（自校验 digest、blob 验真 OBJECT_CORRUPT、路径逃逸 UNSAFE_PATH、base 0444 只读 + upper 写 + commit 复用未改 blob 的卷层 COW）；session-runner 新增 /workspace/export 与 /workspace/restore 真 HTTP（未绑定 409、../ 400 BAD_PATH）；turn-suspend.js 在轮次后导出→快照→supervisor park/删 Pod/还 slot，下一轮在 wake 重建的新沙箱里按 manifest 还原；serving-bridge 接 beforeTurn/afterTurn 钩子；AGENT_RUNNER_SESSION_PLANE_SUSPEND_ON_TURN_END 默认关，配 WORKSPACE_STORE_DIR 用本地对象存储、配 S3_* 走 S3。"
+      },
+      {
+        "area": "agent-runner/session-plane/image-gc-guard.js、k8s/image-gc.sh（新）、scripts/image-gc-guard.mjs（新）",
+        "description": "7.2 image-gc 接 shouldReclaimImage：纯函数 decideImageGc 汇总 Pending Pod / 钉住镜像 / 候选镜像，未知与不安全态（pending-unknown、pinned-unknown、candidates-unknown、pending-pod、lease-too-short、all-in-use）一律跳过并给出 reason/minRequiredSec，reclaimable = candidates − inUse；extractImagesFromK8sJson 递归收 image 字段、parseCrictlImages 优先 repoDigests 跳过 <none>；CLI image-gc-guard.mjs 以退出码 0/3/2 表达可删/跳过/用法错并落 reclaimable 清单；节点脚本 image-gc.sh 用锁目录串行化，kubectl/crictl 任一查询失败按未知跳过（exit 3 且 0 次 rmi），仅 exit 0 才按清单 crictl rmi，支持 DRY_RUN。"
+      },
+      {
+        "area": "scripts/build-runner-bundle.mjs、scripts/test-runner-bundle.mjs（新）、agent-runner/package.json、agent-runner/package-lock.json、docker/platform-api.Dockerfile（新）、docker/image-budgets.json",
+        "description": "1.6 platform-api runner bundle：build-runner-bundle.mjs 从 agent-runner/index.js 扫静态 import 闭包（166 文件，含多行 import/export、副作用 import、字面量动态 import/require；注释剥离只认行首/空白后的注释起点，避免误伤正则字面量），把闭包裸包映射为根 package-lock.json 已安装版本并裁剪出独立锁（10 个直接依赖、868 个包、lockfileVersion 3、resolved+integrity 齐全、无 dev、无 electron/playwright/typescript/react 与 harness 重依赖）；--check 校验依赖声明与锁结构；platform-api.Dockerfile 只按独立锁 npm ci 并按闭包顶层目录 COPY，USER node，CMD node agent-runner/index.js；image-budgets.json 更新 platform-api note 并新增 forbidPaths/requirePaths，enforced 保持 false（本机无 docker，≤350MB 未实测）。"
+      },
+      {
+        "area": "openspec/changes/archive/2027-01-01-execution-plane-decoupling/tasks.md、evidence.md",
+        "description": "勾选 6.1/6.2/7.2 并在 1.6 注明独立锁已落、≤350MB 压缩体积待 CI 出片回填（enforced:false 不 gate）；evidence.md 追加 A10 段记录四个卡的实现、真实回归输出与仍缺事项（镜像体积未实测、PG/S3/suspend 生产未启用、跨仓老 image-gc 脚本未改），保留全部既有段落与关键词。"
+      },
+      {
+        "area": "scripts/test-session-log-pg.mjs、scripts/test-session-suspend.mjs、scripts/test-image-gc-guard.mjs（新）、scripts/test-session-supervisor.mjs、scripts/test-wanxing-runtime-stories.mjs",
+        "description": "新增三套真跑回归：test-session-log-pg 走本机真实 PostgreSQL 17.11 隔离 schema（跑完 DROP）验证触发器/链守卫/重放/补洞/supervisor 接线 8 例；test-session-suspend 覆盖假 S3 真 SigV4 HTTP、COW 卷层、session-runner 导出还原真 HTTP 与换沙箱三轮还原 7 例；test-image-gc-guard 覆盖决策矩阵/解析/CLI 退出码与 stub kubectl/crictl 真跑 bash 5 例；test-session-supervisor 扩到 16 例（sink 失败计数、wake 续链、终态不复活、suspend park/wake）；A4 判据改为通用「通过数==总数」并保留原证据关键词。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-session-log-pg.mjs",
+        "result": "8/8 checks passed（本机真实 PostgreSQL 17.11 agent_runner_test 隔离 schema；DDL 触发器、append-only 拒改删截断、四类链守卫、wake 重放、篡改 LOG_CORRUPT、sink 补洞、supervisor 真接线）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-session-suspend.mjs",
+        "result": "7/7 checks passed（fs/S3 对象存储、假 S3 真 SigV4 HTTP PUT/GET、COW 快照与篡改/逃逸拒绝、卷层 COW、/workspace/export|restore 真 HTTP、turn 边界 suspend 端到端新 Pod -a2 还原、serving-bridge 三轮 prev=hello|saved=world）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-image-gc-guard.mjs",
+        "result": "5/5 checks passed（decideImageGc 矩阵、k8s/crictl 解析、CLI 退出码与清单、stub kubectl/crictl 真跑 image-gc.sh：只删非钉住、Pending/租约/未知态 0 次 rmi、DRY_RUN 0 次 rmi）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-runner-bundle.mjs",
+        "result": "4/4 checks passed（闭包 166 文件 → 10 个裸包精确匹配根 lock；独立锁 868 包结构校验；--check 零发现且 5 类篡改全报红；Dockerfile 只按独立锁 npm ci 且 COPY 覆盖闭包顶层目录、预算接线幂等）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/build-runner-bundle.mjs --check",
+        "result": "runner bundle OK：10 个直接依赖 · 868 个锁内包 · 闭包 166 文件",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-session-supervisor.mjs",
+        "result": "16/16 checks passed（含 6.1 sink/wake 与 6.2 suspend park→wake 新 Pod）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-session-plane.mjs && node scripts/test-session-runner.mjs && node scripts/test-session-serving-bridge.mjs && node scripts/test-egress-sidecar.mjs",
+        "result": "19/19、16/16、8/8、44/44 checks passed",
+        "status": "passed"
+      },
+      {
+        "command": "docker build -f docker/platform-api.Dockerfile 实测压缩体积 ≤350MB（docker save | gzip -9）",
+        "result": "未执行：本机无 docker/podman/nerdctl；image-budgets.json 的 platform-api 保持 enforced:false，待 CI 出片回填",
+        "status": "pending"
+      }
+    ],
+    "risks": [
+      "platform-api 镜像 ≤350MB 仅完成独立锁与 Dockerfile 定义，未真实构建测体积；首次 CI 出片可能超预算，需按实测回填后再决定是否启用 enforced gate。",
+      "6.1 PG 日志、6.2 turn 边界 suspend 均默认关闭（需显式 env），生产未配置前行为与旧版一致；session-log-pg 只用本机 PG 验证，S3 后端只对本地假 S3 验证，未对真实 RustFS 生产桶冒烟。",
+      "跨仓老脚本 fd-infra-deploy/tools/containerd-gc.sh 未改，节点 cron 仍走无 Pending 感知的旧逻辑；需在 fd-infra-deploy 仓单独提交并切换后才真正生效。",
+      "test-session-log-pg 需要本机或 CI 提供可达 PostgreSQL；连不上时整组 skip，不能把 skip 当通过。"
+    ],
+    "followUps": [
+      "在 CI 出片 docker/platform-api.Dockerfile，用 docker save | gzip -9 量压缩体积并回填 docker/image-budgets.json 与 evidence.md A10；达标后再评估把 enforced 改 true。",
+      "在 fd-infra-deploy 仓把节点 containerd-gc cron 切到本仓的 session-plane 感知脚本（image-gc-guard.mjs + k8s/image-gc.sh），并做一次真节点 DRY_RUN 与实删冒烟。",
+      "为 6.1 PG 日志与 6.2 suspend 配生产 env（LOG_PG_URL / SUSPEND_ON_TURN_END / S3_*）并在真实 RustFS 桶上跑一遍导出-还原冒烟。",
+      "把 image-gc.sh 的 kubectl/crictl 真实节点路径纳入真集群冒烟脚本，覆盖 Pending 与租约不足两类跳过分支。"
+    ]
+  },
+  "refs": [
+    { "id": "tasks-md", "path": "../../../../../openspec/changes/archive/2027-01-01-execution-plane-decoupling/tasks.md" },
+    { "id": "evidence-md", "path": "../../../../../openspec/changes/archive/2027-01-01-execution-plane-decoupling/evidence.md" },
+    { "id": "session-log-pg-js", "path": "../../../../../agent-runner/session-plane/session-log-pg.js" },
+    { "id": "session-log-js", "path": "../../../../../agent-runner/session-plane/session-log.js" },
+    { "id": "object-store-js", "path": "../../../../../agent-runner/session-plane/object-store.js" },
+    { "id": "workspace-cow-js", "path": "../../../../../agent-runner/session-plane/workspace-cow.js" },
+    { "id": "turn-suspend-js", "path": "../../../../../agent-runner/session-plane/turn-suspend.js" },
+    { "id": "image-gc-guard-js", "path": "../../../../../agent-runner/session-plane/image-gc-guard.js" },
+    { "id": "image-gc-sh", "path": "../../../../../agent-runner/session-plane/k8s/image-gc.sh" },
+    { "id": "image-gc-cli", "path": "../../../../../scripts/image-gc-guard.mjs" },
+    { "id": "build-runner-bundle", "path": "../../../../../scripts/build-runner-bundle.mjs" },
+    { "id": "runner-package-json", "path": "../../../../../agent-runner/package.json" },
+    { "id": "runner-package-lock", "path": "../../../../../agent-runner/package-lock.json" },
+    { "id": "platform-api-dockerfile", "path": "../../../../../docker/platform-api.Dockerfile" },
+    { "id": "image-budgets", "path": "../../../../../docker/image-budgets.json" },
+    { "id": "test-session-log-pg", "path": "../../../../../scripts/test-session-log-pg.mjs" },
+    { "id": "test-session-suspend", "path": "../../../../../scripts/test-session-suspend.mjs" },
+    { "id": "test-image-gc-guard", "path": "../../../../../scripts/test-image-gc-guard.mjs" },
+    { "id": "test-runner-bundle", "path": "../../../../../scripts/test-runner-bundle.mjs" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 pkt-003 变更摘要：6.1 PG 日志与 wake / 6.2 对象存储 COW 与 suspend / 7.2 image-gc 护栏 / 1.6 runner bundle 的改动、真实验证结果、风险（含 ≤350MB 未实测）与后续事项"
+    }
+  ]
+}

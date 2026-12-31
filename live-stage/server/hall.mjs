@@ -32,6 +32,51 @@ function basePathOf(hallBase) {
   try { return new URL(hallBase).pathname.replace(/\/+$/, ""); } catch (e) { return ""; }
 }
 
+// 公开可达性判定：只有公网可访问的地址才算「外网手机扫码能进场」（S-live-hall-public-join A1）。
+// tailscale / 私网 / 回环 / 局域网主机名一律 publicReachable=false，场景判未达成（A2 应当红），不假装公开可达。
+export function classifyHallBase(hallBase) {
+  const raw = String(hallBase || "").trim();
+  if (!raw) return { publicReachable: false, kind: "missing", reason: "缺公开基址" };
+  let u;
+  try { u = new URL(raw); } catch (e) { return { publicReachable: false, kind: "invalid", reason: "不是合法 URL" }; }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return { publicReachable: false, kind: "invalid", reason: "协议不是 http/https" };
+  const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!host) return { publicReachable: false, kind: "invalid", reason: "URL 缺主机名" };
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) {
+    return { publicReachable: false, kind: "loopback", reason: "本地/局域网域名（" + host + "）" };
+  }
+  if (host.endsWith(".ts.net") || host.endsWith(".tailscale.net")) {
+    return { publicReachable: false, kind: "tailscale", reason: "tailscale 域名（" + host + "）" };
+  }
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+    const p = host.split(".").map(Number);
+    if (p.some((n) => n > 255)) return { publicReachable: false, kind: "invalid", reason: "非法 IPv4" };
+    if (p[0] === 10 || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168)) {
+      return { publicReachable: false, kind: "private", reason: "RFC1918 私网地址" };
+    }
+    if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) {
+      return { publicReachable: false, kind: "tailscale", reason: "100.64/10 CGNAT（tailscale 内网段）" };
+    }
+    if (p[0] === 127) return { publicReachable: false, kind: "loopback", reason: "回环地址" };
+    if (p[0] === 169 && p[1] === 254) return { publicReachable: false, kind: "linklocal", reason: "链路本地地址" };
+    if (p[0] === 0) return { publicReachable: false, kind: "private", reason: "0.0.0.0/8 非公网" };
+    return { publicReachable: true, kind: "public", reason: "公网 IPv4" };
+  }
+  if (host.includes(":")) {
+    if (host === "::1") return { publicReachable: false, kind: "loopback", reason: "IPv6 回环" };
+    if (/^fe[89ab]/.test(host)) return { publicReachable: false, kind: "linklocal", reason: "IPv6 链路本地" };
+    if (/^f[cd]/.test(host)) return { publicReachable: false, kind: "private", reason: "IPv6 唯一本地地址（ULA）" };
+    if (/^::ffff:/i.test(host)) {
+      const v4 = host.slice(host.lastIndexOf(":") + 1);
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(v4)) return classifyHallBase("http://" + v4);
+    }
+    if (/^[23][0-9a-f]{3}:/.test(host)) return { publicReachable: true, kind: "public", reason: "公网 IPv6" };
+    return { publicReachable: false, kind: "private", reason: "非公网 IPv6" };
+  }
+  if (!host.includes(".")) return { publicReachable: false, kind: "private", reason: "单标签主机名（局域网）" };
+  return { publicReachable: true, kind: "public", reason: "域名" };
+}
+
 const PLANS = {
   founder: {
     label: "创业者 / 老板",
@@ -78,6 +123,7 @@ const PLANS = {
 export async function createHallApp(opts = {}) {
   const root = opts.root || ROOT;
   const hallBase = opts.hallBase || resolveHallBase({ root, env: opts.env });
+  const reach = classifyHallBase(hallBase);
   const basePath = basePathOf(hallBase);
   const urlOf = (p) => basePath + p;
   const sessFile = path.join(root, "hall-sessions.json");
@@ -225,7 +271,7 @@ document.getElementById('inp').addEventListener('keydown',e=>{if(e.key==='Enter'
       }
       return json({ count: deduped.length, raw: rows.length, leads: deduped });
     }
-    if (p === "/api/stats") return json({ count: Object.values(sessions).filter((s) => s.identity).length, leads: Object.values(sessions).filter((s) => s.lead).length });
+    if (p === "/api/stats") return json({ count: Object.values(sessions).filter((s) => s.identity).length, leads: Object.values(sessions).filter((s) => s.lead).length, publicReachable: reach.publicReachable, reachability: { kind: reach.kind, reason: reach.reason } });
     if (p === "/api/identity" && req.method === "POST") {
       const b = await readBody();
       const s = getSession(b.sid || "anon");
@@ -264,7 +310,7 @@ document.getElementById('inp').addEventListener('keydown',e=>{if(e.key==='Enter'
   }
 });
 
-  return { server, hallBase, basePath, root };
+  return { server, hallBase, basePath, root, reachability: reach };
 }
 
 if (IS_MAIN) {
@@ -272,5 +318,10 @@ if (IS_MAIN) {
   app.server.listen(PORT, "0.0.0.0", () => {
     const actual = app.server.address().port;
     console.log("hall server listening on " + actual + " base=" + app.hallBase);
+    if (!app.reachability.publicReachable) {
+      console.log("hall PUBLIC ENTRY NOT ACHIEVED: " + app.reachability.kind + " — " + app.reachability.reason + "（外网手机扫不通，S-live-hall-public-join A2 判未达成）");
+    } else {
+      console.log("hall PUBLIC ENTRY ACHIEVED: " + app.reachability.kind + " — " + app.reachability.reason);
+    }
   });
 }

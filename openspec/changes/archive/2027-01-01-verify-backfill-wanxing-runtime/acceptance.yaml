@@ -1,0 +1,15 @@
+id: verify-backfill-wanxing-runtime
+kind: acceptance
+script: acceptance/verify-backfill-wanxing-runtime.mjs
+run: node openspec/changes/verify-backfill-wanxing-runtime/acceptance/verify-backfill-wanxing-runtime.mjs
+scenarios:
+  - story: us-wxr-serve-with-facade
+    scenario: A1
+    kind: command-succeeds
+    target: 'node openspec/changes/verify-backfill-wanxing-runtime/acceptance/verify-backfill-wanxing-runtime.mjs'
+    expect: pass
+asserts:
+  - verification/bindings/wanxing-runtime.yaml 顶层绑定条数 >= 3（补齐落在自有分片，不再以根清单哈希判定）
+  - verification/bindings/wanxing-runtime.yaml 存在且绑定被审计合并
+  - product-blueprints/wanxing-runtime.yaml 已绑定验收场景数 >= 3（基线 0 + 新增 3）
+  - verification 审计 ok 且无悬空/重复绑定

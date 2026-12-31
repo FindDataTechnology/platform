@@ -53,6 +53,10 @@ export function createSessionPlaneBridge({
   turnTimeoutMs = TURN_TIMEOUT_DEFAULT,
   log = console,
   now = () => Date.now(),
+  // 6.2 turn 边界钩子：beforeTurn 在每轮 POST /turn 前把上次挂起快照的 workspace 还原进沙箱；
+  // afterTurn 在轮次成功后做工作区 COW 快照并挂起沙箱（挂起成功 → 下次走 wake 重新接入）。
+  beforeTurn = null,
+  afterTurn = null,
 } = {}) {
   if (!supervisor) throw err("NO_SUPERVISOR", "会话面 bridge 需要 supervisor");
   if (!k8s?.postJson || !k8s?.getJson) throw err("NO_K8S_PORT", "会话面 bridge 需要 k8s 的 postJson/getJson");
@@ -61,7 +65,7 @@ export function createSessionPlaneBridge({
   const inflightAdmit = new Map(); // sessionId -> Promise
   const queues = new Map(); // sessionId -> Promise（单会话串行）
   const queueDepth = new Map(); // sessionId -> 排队深度（尾 promise 清不掉时兜底）
-  const stats = { turns: 0, warmHits: 0, coldStarts: 0, reused: 0, readmits: 0, failures: 0, noHarness: 0, cancels: 0 };
+  const stats = { turns: 0, warmHits: 0, coldStarts: 0, reused: 0, readmits: 0, failures: 0, noHarness: 0, cancels: 0, suspends: 0, beforeTurnFailures: 0, afterTurnFailures: 0 };
 
   // 沙箱自己作证：/healthz 说 bound 且 sessionId 对得上，才复用它。
   async function healthy(sessionId, info) {
@@ -146,7 +150,17 @@ export function createSessionPlaneBridge({
     const sid = String(sessionId);
     return serialize(sid, async () => {
       const budgetMs = Number(timeoutMs) > 0 ? Number(timeoutMs) : turnTimeoutMs;
+      const runBefore = async (stageInfo) => {
+        if (typeof beforeTurn !== "function") return;
+        try {
+          await beforeTurn({ sessionId: sid, entry, info: stageInfo });
+        } catch (e) {
+          stats.beforeTurnFailures += 1;
+          log?.warn?.(`[session-plane] 会话 ${sid} turn 前 workspace 还原失败：${e?.message ?? e}`);
+        }
+      };
       let info = await ensure(entry, sid);
+      await runBefore(info);
       let r = await postTurn(info, { input: text, timeoutMs: budgetMs });
       const code = r?.body?.error;
       if (r?.status === 409 && code === "NOT_BOUND") {
@@ -154,6 +168,7 @@ export function createSessionPlaneBridge({
         stats.readmits += 1;
         admitted.delete(sid);
         info = await ensure(entry, sid);
+        await runBefore(info);
         r = await postTurn(info, { input: text, timeoutMs: budgetMs });
       }
       if (r?.status === 501 && r?.body?.error === "NO_HARNESS") {
@@ -167,6 +182,18 @@ export function createSessionPlaneBridge({
         const reply = typeof out.text === "string" ? out.text : "";
         // 命令式 harness 一批一批出不来的：整段文本在收尾时作为一次 delta 交出去（诚实：不是逐字流）。
         if (typeof onDelta === "function" && reply) onDelta(reply, false);
+        if (typeof afterTurn === "function") {
+          try {
+            const hook = await afterTurn({ sessionId: sid, entry, info, reply });
+            if (hook?.suspended) {
+              stats.suspends += 1;
+              admitted.delete(sid); // 沙箱已挂起删除：下次 ensure 走 supervisor.admit → wake 重建
+            }
+          } catch (e) {
+            stats.afterTurnFailures += 1;
+            log?.warn?.(`[session-plane] 会话 ${sid} turn 后挂起失败：${e?.message ?? e}`);
+          }
+        }
         return {
           text: reply,
           usage: out.usage ?? null,

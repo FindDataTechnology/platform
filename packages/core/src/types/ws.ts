@@ -40,7 +40,7 @@ export type RunScopedMessage = Extract<
 export type ConnectPointer = { panel: string };
 
 export type ServerMessage =
-  | { type: "user"; text: string; budgetLeft?: number; taskSummary?: boolean; sessionId?: string }
+  | { type: "user"; text: string; budgetLeft?: number; taskSummary?: boolean; sessionId?: string; sentAt?: number }
   // A fan-out role turn opens (conversation-multi-agent-ux D6): one assistant
   // card per mentioned role, keyed by `roleTurnId`; subsequent turn events
   // carrying that id route to this card.

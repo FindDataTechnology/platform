@@ -6,8 +6,23 @@
 
 import { createHash } from "node:crypto";
 
-const hashOf = (prevHash, seq, type, payload) =>
-  createHash("sha256").update(`${prevHash}|${seq}|${type}|${JSON.stringify(payload ?? null)}`).digest("hex");
+export const SESSION_LOG_HASH_SCHEMA = "session-log-chain/1";
+
+// 规范化 JSON（对象键排序）：jsonb 落库再读回会重排键序，哈希不能依赖内存里的键序。
+// 数组保序、对象键排序、跳过 undefined 属性（与 JSON.stringify 的语义一致）。
+export function canonicalJson(value) {
+  if (value === undefined) return "null";
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  const keys = Object.keys(value)
+    .filter((k) => value[k] !== undefined)
+    .sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(",")}}`;
+}
+
+// 单条事件的链哈希：PG 落库、重放、wake 校验都用同一把尺子（session-log-pg.js 直接引用）。
+export const entryHash = (prevHash, seq, type, payload) =>
+  createHash("sha256").update(`${prevHash}|${seq}|${type}|${canonicalJson(payload ?? null)}`).digest("hex");
 
 export function createSessionLog({ sessionId, entries = [] } = {}) {
   return { sessionId, entries: [...entries], nextSeq: entries.length };
@@ -18,7 +33,7 @@ export function append(log, { type, payload = null, at = 0 }) {
   const prev = log.entries[log.entries.length - 1];
   const seq = log.nextSeq;
   const prevHash = prev?.hash ?? "genesis";
-  const entry = { seq, at, type, payload, prevHash, hash: hashOf(prevHash, seq, type, payload) };
+  const entry = { seq, at, type, payload, prevHash, hash: entryHash(prevHash, seq, type, payload) };
   log.entries.push(entry);
   log.nextSeq = seq + 1;
   return entry;
@@ -34,7 +49,7 @@ export function verify(log) {
     const e = log.entries[i];
     if (e.seq !== i) return { ok: false, brokenAt: i, reason: "seq-not-monotonic" };
     if (e.prevHash !== prevHash) return { ok: false, brokenAt: i, reason: "prev-hash-mismatch" };
-    if (e.hash !== hashOf(e.prevHash, e.seq, e.type, e.payload)) return { ok: false, brokenAt: i, reason: "content-tampered" };
+    if (e.hash !== entryHash(e.prevHash, e.seq, e.type, e.payload)) return { ok: false, brokenAt: i, reason: "content-tampered" };
     prevHash = e.hash;
   }
   return { ok: true, length: log.entries.length, head: prevHash };

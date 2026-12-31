@@ -601,21 +601,6 @@ bindings:
     tests:
       - kind: node
         file: lib/test/share-package.test.mjs
-  - id: live-stage-public-hall-and-leads
-    blueprint: product-blueprints/live-stage.yaml
-    story: S-live-hall-public-join
-    scenario: A1
-    title: 公网 /hall 入场页、投屏二维码、身份与留资在真进程与公网反代上可用
-    evidenceMode: mixed
-    note: 本地起真 hall.mjs 进程做真 HTTP/真落盘验证（含 base-path 前缀、留资令牌门槛与去重）；公网 https://zhiyu.finddatatech.cloud/hall/* 可达性另由真机证据快照与反代 Caddy 配置对账，CI 不依赖外网服务。另含 live-stage/test/hall-base.test.mjs：入场页公开基址只来自 HALL_BASE 或 hall-config.json，缺配置非零退出且不监听端口。
-    tests:
-      - kind: node
-        file: abilities/live-stage/tests/test-public-hall.mjs
-      - kind: node
-        file: abilities/live-stage/tests/test-leads-api.mjs
-      - kind: node
-        file: live-stage/test/hall-base.test.mjs
-
   - id: live-stage-scene-isolation
     blueprint: product-blueprints/live-stage.yaml
     story: S-live-three-part-answer
@@ -630,22 +615,6 @@ bindings:
         file: live-stage/test/lint.test.mjs
       - kind: node
         file: live-stage/test/active-version.test.mjs
-
-  - id: live-stage-knowledge-bridge
-    blueprint: product-blueprints/live-stage.yaml
-    story: S-live-real-kb
-    scenario: A2
-    title: 知识桥默认关闭且不可达时显式降级为本地语料/followup，不伪造知库答案
-    evidenceMode: mixed
-    note: 真实回环 HTTP 服务模拟 MCP 工具面验证命中与失败降级；未接真知库数据真源，属 mixed。另含 live-stage/test/brain-knowledge-route.test.mjs：真起 brain 子进程（LIVE_DRY）验知库不可达 → kind=followup 待补第 1 号、话术不含「知库」不冒充知库答案。
-    tests:
-      - kind: node
-        file: abilities/live-stage/tests/test-knowledge-adapter.mjs
-      - kind: node
-        file: abilities/live-stage/tests/test-followup-promote.mjs
-      - kind: node
-        file: live-stage/test/brain-knowledge-route.test.mjs
-
   - id: live-stage-meeting-presence
     blueprint: product-blueprints/serious-social.yaml
     story: us-zhiyu-voice-meeting
@@ -672,13 +641,47 @@ bindings:
       - kind: node
         file: live-stage/ability/tests/test-meeting-presence.mjs
 
-  - id: live-stage-real-kb-a1
-    blueprint: product-blueprints/live-stage.yaml
-    story: S-live-real-kb
-    scenario: A1
-    title: 固定语料没接住、知库有答案的问题 → 播出带知库出处（点名命中条目）的回答
-    evidenceMode: mixed
-    note: 真起 live-stage/server/brain.mjs 子进程（LIVE_DRY=1）→ probe 实测 miss 的弹幕 → 走 layered intro-corpus/knowledge.mjs 真打回环 MCP HTTP（tools/call memory_query）→ 真写 state.json：断言 kind=knowledge、obj=kb:<title>、state.a 含知库正文并带「知库条目「…」」出处、不登记待补。只有知库 MCP 端点是回环 mock，故 mixed（真知库数据源另需平台知库端点，本机未接）。
+  - id: bind-ai-chat-multi-agent-harness-turns-a2
+    blueprint: product-blueprints/ai-chat-facility.yaml
+    story: us-chat-multi-agent-harness-turns
+    scenario: A2
+    title: 同一轮多角色 fan-out 各自成卡、按 roleTurnId 分流且 sentAt 取自用户回合
+    evidenceMode: mock
+    note: 单测用纯 store 状态机与夹具事件验证 role_turn_start/delta/done/error 分流、多卡 streaming 判定与 sentAt 钉值；不连真实运行时/网络。
     tests:
       - kind: node
-        file: live-stage/test/brain-knowledge-route.test.mjs
+        file: test/chat-store-role-turns.test.mjs
+
+  - id: bind-wxr-agent-runner-serving-a1
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-serve-with-facade
+    scenario: A1
+    title: agent-runner 驻留服务、每 agent 监听端口与容量排队夹具回归
+    evidenceMode: mock
+    note: 单测 scripts/test-agent-runner.mjs 用假 harness client + stub registry 驱动 ChildManager 驻留与每 agent 监听面（4.1–4.5）；本次只加固测试端口分配（移出 Linux 临时端口区间 32768+ 并探测全部 hosted entry 端口），修复公开快照 CI 45s readiness 抖动，不改产品语义。
+    tests:
+      - kind: node
+        file: scripts/test-agent-runner.mjs
+
+  - id: bind-facet-shell-overflow-locale-matrix-a1
+    blueprint: product-blueprints/facet.yaml
+    story: us-facet-domain-anonymous-browse
+    scenario: acc-facet-domain-browse-1
+    title: 五语言 × 四种壳视图 × 六档宽度横向溢出矩阵（匿名面）
+    evidenceMode: real
+    note: Playwright 真跑本机 facet shell（e2e/facet-shell-overflow.spec.js）逐语言逐视图逐宽度断言无横向滚动；本次令用例 pin /api/whoami 匿名（与 facet-shell.spec.js 同款），否则 loopback-no-login 的 owner@local 会把 `#/` 送到 #/home，公开 intro 锚点不出现（公开快照 e2e shard2 唯一无 flake 史红）。
+    tests:
+      - kind: playwright
+        file: e2e/facet-shell-overflow.spec.js
+        titleIncludes: no view overflows horizontally in any locale at any width
+
+  - id: bind-mcd-android-tabs-more-hub-a1
+    blueprint: product-blueprints/mobile-cloud-dev.yaml
+    story: us-mcd-android-cloud
+    scenario: A1
+    title: 工作台主导航 Maestro 流程经 More 入口到达定时任务与资源库
+    evidenceMode: mock
+    note: 静态单测 scripts/test-mobile-checkpoints.mjs 校验 tabs.yaml 在底栏改为四主入口+更多（S-mobile-shell-one-nav）后通过 app-more-cron 入口访问定时任务、经 back 回到资源库列表，再切回工作页；真机模拟器证据仍由公开仓 app-e2e workflow_dispatch 产出（本单测不启动模拟器）。
+    tests:
+      - kind: node
+        file: scripts/test-mobile-checkpoints.mjs

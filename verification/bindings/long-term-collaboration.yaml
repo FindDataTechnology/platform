@@ -21,3 +21,23 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-long-term-collaboration-orch-3
+  blueprint: product-blueprints/long-term-collaboration.yaml
+  story: us-collab-attention-queue
+  scenario: ac-collab-attention-unified
+  title: 统一 attention 队列的规范化、去重、紧迫度排序与权限拆分（collab-attention/1 核心）
+  evidenceMode: mock
+  note: 纯函数单测在进程内夹具上验证 attention 队列的 itemId 去重、排序与 owner/RBAC 权限拆分，不起 HTTP 或 PG。
+  tests:
+  - kind: node
+    file: test/collab-attention-core.test.mjs
+- id: bind-long-term-collaboration-orch-4
+  blueprint: product-blueprints/long-term-collaboration.yaml
+  story: us-collab-notification-center
+  scenario: ac-collab-notification-delivery-plan
+  title: 通知中心投递计划——profile 感知渠道规划、静默时段 scheduled、urgent 绕过与 override 降噪标记
+  evidenceMode: mock
+  note: 纯函数单测覆盖通知意图确定性生成、渠道计划（静默/节奏/urgent/强制 immediate 的 noiseFlag）与回执幂等，不连真实渠道。
+  tests:
+  - kind: node
+    file: test/collab-notifications-core.test.mjs

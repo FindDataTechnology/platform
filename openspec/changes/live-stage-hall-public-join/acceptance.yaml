@@ -1,0 +1,18 @@
+id: live-stage-hall-public-join
+kind: acceptance
+asserts:
+  - 公开基址入场：身份选择 → 方案卡 → 对话 → 留资 在真实 hall 服务上走通，页面只出现公开基址不出现内网/tailscale 地址
+  - 入场地址只有 tailscale/私网可达时，该场景被判为未达成（publicReachable=false、CLI exit 1、hall 日志与 stats 如实标注）
+scenarios:
+  - story: S-live-hall-public-join
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test live-stage/test/hall-public-join.test.mjs'
+    expect: "pass"
+  - story: S-live-hall-public-join
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test live-stage/test/hall-public-join.test.mjs'
+    expect: "pass"
+env_gated:
+  - 真·外网手机扫码走进场（需公网入口 + 不在内网的手机）；缺公网入口时 A1 的真机扫码部分标 BLOCKED，本机只验到公网形基址下的真实 HTTP 全流程与可达性判定

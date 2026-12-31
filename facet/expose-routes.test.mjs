@@ -233,4 +233,40 @@ test("e2e: 机器注册 → agent 出站连接 → 三模式访问裁决 → 撤
   assert.equal(summary.json.services.length, 3);
   assert.equal(summary.json.machines.length, 1);
   assert.equal(summary.json.services.find((s) => s.slug === "demo").url, "http://demo.apps.localhost");
+
+  // ── 9. 令牌轮换：旧密钥/旧连接立即失效，新密钥可重新上线并继续代理 ──
+  const agentBeforeRotate = createExposeNodeAgent({ edgeUrl: hub, machineId, nodeToken, reconnect: true, reconnectBaseMs: 50, log: { warn() {}, log() {} } });
+  agentBeforeRotate.start();
+  cleanup.push(() => agentBeforeRotate.stop());
+  await agentBeforeRotate.waitForConnection(5000);
+  assert.equal(capability.edge.isOnline(machineId), true);
+  const rot = await httpJson(port, { method: "POST", path: `/api/expose/machines/${machineId}/rotate-token`, headers: { cookie: `facet_auth=${cookie}` }, body: {} });
+  assert.equal(rot.status, 200, rot.text);
+  assert.match(rot.json.nodeToken, /^exn_/);
+  assert.notEqual(rot.json.nodeToken, nodeToken);
+  assert.equal(rot.json.disconnected, true, "旧密钥建立的连接被立刻踢掉");
+  assert.equal(rot.json.machine.nodeKeyHash, undefined);
+  assert.ok(rot.json.machine.keyRotatedAt > 0);
+  await sleep(150);
+  assert.equal(capability.edge.isOnline(machineId), false, "轮换后机器立即离线");
+  // 旧密钥不能再建立 /agent 连接（握手 401），且不会再上线
+  const staleAgent = createExposeNodeAgent({ edgeUrl: hub, machineId, nodeToken, reconnect: false, log: { warn() {}, log() {} } });
+  staleAgent.start();
+  await sleep(150);
+  assert.equal(staleAgent.stats.connected, false);
+  staleAgent.stop();
+  assert.equal(capability.edge.isOnline(machineId), false);
+  // 新密钥重新上线 → 代理恢复 200
+  const agentAfterRotate = createExposeNodeAgent({ edgeUrl: hub, machineId, nodeToken: rot.json.nodeToken, reconnect: true, reconnectBaseMs: 50, log: { warn() {}, log() {} } });
+  agentAfterRotate.start();
+  cleanup.push(() => agentAfterRotate.stop());
+  await agentAfterRotate.waitForConnection(5000);
+  assert.equal(capability.edge.isOnline(machineId), true);
+  const afterRotate = await httpJson(port, { host: "demo.apps.localhost", path: "/hello", headers: { cookie: `facet_auth=${cookie}` } });
+  assert.equal(afterRotate.status, 200, afterRotate.text);
+  // 别的账号不能轮换我的机器（403）；不存在的机器 404
+  const otherRotate = await httpJson(port, { method: "POST", path: `/api/expose/machines/${machineId}/rotate-token`, headers: { cookie: `facet_auth=${cookie2}` }, body: {} });
+  assert.equal(otherRotate.status, 403);
+  const missingRotate = await httpJson(port, { method: "POST", path: "/api/expose/machines/m_nope/rotate-token", headers: { cookie: `facet_auth=${cookie}` }, body: {} });
+  assert.equal(missingRotate.status, 404);
 });

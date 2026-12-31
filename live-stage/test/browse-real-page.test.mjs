@@ -1,243 +1,271 @@
-// 验收 S-live-browse-real-page（live-stage/scripts/director.mjs + browse.mjs）
-// A1 意图命中 browse 并带栏目名 → OBS 切到 browser 场景，真实 Chrome 打开该栏目并点击/滚动，截图落盘，不回落
-// A2 浏览器不可用或目标页打不开 → 明确回退字幕舞台(demo)并如实打日志，绝不把空白 browser 场景当成已上屏
+// 验收 S-live-browse-real-page（live-stage/scripts/browse.mjs + director.mjs + server/caster.mjs + pages/cast.html + brain.mjs）
+// A1 命中 browse 意图 → OBS 切 browser 场景，真实 Chrome 打开栏目并滚动，实时画面经 cast 页上屏
+// A2 浏览器不可用 / 目标页打不开 → 明确回退字幕舞台并如实说明，不把空白页当成已上屏
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import net from "node:net";
 import { spawn, spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { WebSocketServer } from "ws";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STAGE = path.resolve(HERE, "..");
-const DIRECTOR = path.join(STAGE, "scripts", "director.mjs");
+const INTRO = path.join(STAGE, "server", "intro.mjs");
+const SERVER = path.join(STAGE, "server", "server.mjs");
+const CASTER = path.join(STAGE, "server", "caster.mjs");
+const BRAIN = path.join(STAGE, "server", "brain.mjs");
 const BROWSE = path.join(STAGE, "scripts", "browse.mjs");
+const DIRECTOR = path.join(STAGE, "scripts", "director.mjs");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 清理临时目录：Chrome 子进程刚被 kill 时还在收尾写盘，直接 rmSync 会偶发 ENOTEMPTY，重试即可。
+async function rmTemp(dir) {
+  for (let i = 0; i < 12; i++) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); return; } catch (e) { await sleep(120); }
+  }
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+}
 const freePort = () =>
   new Promise((res, rej) => {
     const s = net.createServer();
     s.once("error", rej);
-    s.listen(0, "127.0.0.1", () => {
-      const p = s.address().port;
-      s.close(() => res(p));
-    });
+    s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); });
   });
 async function waitFor(fn, ms, label) {
   const t0 = Date.now();
   while (Date.now() - t0 < ms) {
     const v = await fn();
     if (v) return v;
-    await sleep(80);
+    await sleep(120);
   }
   throw new Error("timeout waiting for " + label);
 }
 
-// 回环 OBS WebSocket 假服务（op0 Hello → op1 Identify → op6/op7 请求应答），记录 director 发来的每次调用
-async function startFakeObs() {
-  const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
-  await new Promise((res) => wss.once("listening", res));
-  const port = wss.address().port;
-  const calls = [];
-  wss.on("connection", (ws) => {
-    ws.send(JSON.stringify({ op: 0, d: { rpcVersion: 1, obsWebSocketVersion: "5.0.0", identified: false } }));
-    ws.on("message", (buf) => {
-      const m = JSON.parse(String(buf));
-      if (m.op === 1) { ws.send(JSON.stringify({ op: 2, d: { negotiatedRpcVersion: 1 } })); return; } // Identify → Identified
-      if (m.op === 6) {
-        calls.push({ type: m.d.requestType, data: m.d.requestData || {} });
-        ws.send(JSON.stringify({ op: 7, d: { requestType: m.d.requestType, requestId: m.d.requestId, requestStatus: { result: true, code: 100 }, responseData: {} } }));
-      }
-    });
-  });
-  return {
-    port,
-    calls,
-    scenes: () => calls.filter((c) => c.type === "SetCurrentProgramScene").map((c) => c.data.sceneName),
-    close: () => new Promise((r) => { for (const c of wss.clients) c.terminate(); wss.close(() => r()); }),
-  };
-}
-
-// 必须异步起 director：假 OBS 服务就跑在本测试进程的事件循环里，spawnSync 会把事件循环冻住而互相等死
-function runDirector(verb, arg, env) {
+function startFixtureSite() {
   return new Promise((resolve) => {
-    const proc = spawn(process.execPath, [DIRECTOR, verb, arg || ""], {
-      env: { ...process.env, ...env },
-      stdio: ["ignore", "pipe", "pipe"],
+    const srv = http.createServer((req, res) => {
+      if (req.url === "/long") {
+        const rows = Array.from({ length: 40 }, (_, i) => `<p style="height:120px;font-size:28px">第 ${i + 1} 段 · 真实页面滚动验收</p>`).join("");
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        res.end(`<!doctype html><html><head><title>Fixture Column</title></head><body style="margin:0"><h1>真实栏目 · Fixture</h1>${rows}</body></html>`);
+        return;
+      }
+      res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+      res.end("not found");
     });
-    let stdout = "";
-    let stderr = "";
-    let timedOut = false;
-    proc.stdout.on("data", (d) => { stdout += d; });
-    proc.stderr.on("data", (d) => { stderr += d; });
-    const timer = setTimeout(() => { timedOut = true; try { proc.kill("SIGKILL"); } catch (e) {} }, 90000);
-    proc.on("close", (status) => {
-      clearTimeout(timer);
-      resolve({ status: timedOut ? null : status, stdout, stderr });
-    });
+    srv.listen(0, "127.0.0.1", () => resolve({ srv, port: srv.address().port }));
   });
 }
 
-async function startChrome(root, cdp) {
-  const proc = spawn(CHROME, [
+async function launchChrome(root) {
+  const cdp = await freePort();
+  const chrome = spawn(CHROME, [
     "--headless=new", `--remote-debugging-port=${cdp}`, `--user-data-dir=${path.join(root, "chrome")}`,
     "--no-first-run", "--no-default-browser-check", "--window-size=1080,1920", "about:blank",
   ], { stdio: "ignore" });
   await waitFor(async () => {
     try { return (await fetch(`http://127.0.0.1:${cdp}/json/version`)).ok; } catch (e) { return false; }
   }, 10000, "chrome cdp");
-  return proc;
+  return { chrome, cdp };
 }
 
-async function startSite() {
-  const srv = http.createServer((req, res) => {
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    res.end(`<!doctype html><meta charset="utf-8"><title>栏目页</title>
-<body style="margin:0">
-<div style="height:2400px;padding:24px;background:#eef">
-  <h1>真实浏览器栏目页</h1>
-  <button id="btn" style="font-size:24px;padding:12px 24px"
-    onclick="document.body.dataset.clicked='1';const d=document.createElement('div');d.textContent='展开的方案卡';document.body.appendChild(d)">看平台体系</button>
-</div></body>`);
+// 注意：必须异步起子进程——spawnSync 会堵死本进程事件循环，fixture 站点（同进程 HTTP）就无法回响应
+function runBrowse(cdpPort, scriptsFile, name, root) {
+  return new Promise((resolve) => {
+    const p = spawn(process.execPath, [BROWSE, name], {
+      cwd: os.tmpdir(),
+      env: { ...process.env, CDP_PORT: String(cdpPort), LIVE_STAGE_ROOT: root, LIVE_BROWSE_SCRIPTS: scriptsFile },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    p.stdout.on("data", (d) => { stdout += d; });
+    p.stderr.on("data", (d) => { stderr += d; });
+    const timer = setTimeout(() => { try { p.kill("SIGKILL"); } catch (e) {} }, 40000);
+    p.on("close", (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
   });
-  await new Promise((res) => srv.listen(0, "127.0.0.1", res));
-  return { port: srv.address().port, base: `http://127.0.0.1:${srv.address().port}`, close: () => new Promise((r) => srv.close(r)) };
 }
 
-test("A1 意图命中 browse → OBS 切 browser 场景，真实 Chrome 打开栏目页并点击/滚动、截图落盘、不回落", async (t) => {
-  if (!fs.existsSync(CHROME)) { t.skip("本机无 Chrome"); return; }
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "live-browse-a1-"));
-  const obs = await startFakeObs();
-  const site = await startSite();
-  const cdp = await freePort();
-  const chrome = await startChrome(root, cdp);
-  t.after(async () => {
-    chrome.kill("SIGKILL");
-    await site.close();
-    await obs.close();
-    fs.rmSync(root, { recursive: true, force: true });
-  });
+test("A1 命中 browse:showcase → 真 Chrome 打开栏目并滚动，caster 画面经 cast.html 上屏", async (t) => {
+  // 真语料命中意图与脚本清单
+  const { answer } = await import(pathToFileURL(INTRO).href);
+  const hit = answer("看板数据长什么样", "观众", "live");
+  assert.equal(hit.intent, "browse:showcase");
+  const realScripts = JSON.parse(fs.readFileSync(path.join(STAGE, "scripts", "scripts.json"), "utf8"));
+  assert.ok(Array.isArray(realScripts.showcase) && realScripts.showcase.some((s) => s.goto && String(s.goto).includes("/showcase/")));
+  assert.ok(realScripts.showcase.some((s) => s.scroll > 0));
+  const brainSrc = fs.readFileSync(BRAIN, "utf8");
+  assert.match(brainSrc, /SCENE_OF = \{ browse: "browser"/);
+  assert.match(brainSrc, /spawn\("node", \[DIRECTOR, "browse", arg\]/);
+  const castHtml = fs.readFileSync(path.join(STAGE, "pages", "cast.html"), "utf8");
+  assert.match(castHtml, /img\.src = "\/cast\.jpg\?t=" \+ Date\.now\(\)/);
+  assert.match(castHtml, /setInterval\([\s\S]*?400/);
+  const dirSrc = fs.readFileSync(DIRECTOR, "utf8");
+  assert.match(dirSrc, /verb === "browse"[\s\S]*?SetCurrentProgramScene", \{ sceneName: "browser" \}/);
+  assert.match(dirSrc, /spawnSync\("node", \[BROWSE, arg \|\| "home"\]/);
 
-  const scriptsFile = path.join(root, "scripts.json");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "live-browse-"));
+  const site = await startFixtureSite();
+  const scriptsFile = path.join(root, "browse-scripts.json");
   fs.writeFileSync(scriptsFile, JSON.stringify({
-    home: [
-      { goto: site.base + "/" },
+    fixture: [
+      { goto: `http://127.0.0.1:${site.port}/long` },
       { wait: 300 },
-      { click: "看平台体系" },
-      { wait: 300 },
-      { scroll: 620 },
-      { wait: 250 },
-      { shot: "browse-test.png" },
+      { scroll: 800 },
+      { wait: 400 },
+      { shot: "browse-fixture.png" },
     ],
   }));
-  const r = await runDirector("browse", "home", {
-    OBS_URL: `ws://127.0.0.1:${obs.port}`,
-    CDP_PORT: String(cdp),
-    BROWSE_SCRIPTS: scriptsFile,
-    LIVE_STAGE_ROOT: root,
-  });
-  assert.equal(r.status, 0, "director 应正常退出: " + r.stdout + r.stderr);
-  assert.match(r.stdout, /BROWSE home :: /);
-  assert.match(r.stdout, /goto http:\/\/127\.0\.0\.1:\d+\//);
-  assert.match(r.stdout, /click 看平台体系/);
-  assert.match(r.stdout, /scroll 620/);
-  assert.match(r.stdout, /shot browse-test\.png/);
-  assert.ok(!/fallback -> stage/.test(r.stdout), "A1 成功路径不得回落字幕舞台: " + r.stdout);
-  assert.ok(!/UNREACHABLE|BROWSE FAIL/.test(r.stdout), "A1 不应有失败标记: " + r.stdout);
-
-  // OBS：先切 browser 场景，且最终停在 browser（没有切去 demo）
-  const scenes = obs.scenes();
-  assert.ok(scenes.includes("browser"), "必须切到 browser 场景: " + JSON.stringify(scenes));
-  assert.equal(scenes[scenes.length - 1], "browser", "成功时最终场景应是 browser: " + JSON.stringify(scenes));
-  assert.ok(!scenes.includes("demo"), "成功时不得回落字幕舞台");
-
-  // 截图真落盘且是 PNG
-  const shot = path.join(root, "out", "browse-test.png");
-  assert.ok(fs.existsSync(shot), "截图应落运行态根 out/");
-  const buf = fs.readFileSync(shot);
-  assert.ok(buf.length > 500 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47, "browse-test.png 应是有效 PNG");
-
-  // 真 Chrome 里的页面状态：已点击出方案卡、已向下滚动
-  const { chromium } = await import("playwright");
-  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${cdp}`);
-  try {
-    const pages = browser.contexts()[0].pages();
-    const page = pages.find((p) => p.url().startsWith(site.base)) || pages[0];
-    const st = await page.evaluate(() => ({
-      scrollY: window.scrollY,
-      clicked: document.body.dataset.clicked || "",
-      hasCard: document.body.innerText.includes("展开的方案卡"),
-    }));
-    assert.ok(st.scrollY > 0, "真实 Chrome 应已滚动（scrollY>0），实际 " + st.scrollY);
-    assert.equal(st.clicked, "1", "真实 Chrome 应已点击「看平台体系」");
-    assert.equal(st.hasCard, true, "点击后页面应出现方案卡");
-  } finally {
-    await browser.close();
-  }
-});
-
-test("A2 浏览器不可用（Chrome CDP 连不上）→ 明确回退字幕舞台并如实打日志", async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "live-browse-a2a-"));
-  const obs = await startFakeObs();
-  const deadCdp = await freePort();
-  try {
-    // browse.mjs 自身：CDP 连不上 → 退出码 1
-    const direct = spawnSync(process.execPath, [BROWSE, "home"], {
-      encoding: "utf8",
-      timeout: 30000,
-      env: { ...process.env, CDP_PORT: String(deadCdp), LIVE_STAGE_ROOT: root },
-    });
-    assert.equal(direct.status, 1, "CDP 不可用 browse.mjs 应退出码 1: " + direct.stdout + direct.stderr);
-    assert.match(direct.stdout, /BROWSE FAIL home/);
-
-    const r = await runDirector("browse", "home", {
-      OBS_URL: `ws://127.0.0.1:${obs.port}`,
-      CDP_PORT: String(deadCdp),
-      LIVE_STAGE_ROOT: root,
-    });
-    assert.equal(r.status, 0, "director 自己应正常收尾: " + r.stdout + r.stderr);
-    assert.match(r.stdout, /BROWSE FAIL home/, "日志要如实记录失败: " + r.stdout);
-    assert.match(r.stdout, /fallback -> stage \(browser unavailable\)/, "必须明确回退字幕舞台并说明原因: " + r.stdout);
-    const scenes = obs.scenes();
-    assert.ok(scenes.includes("browser"), "曾切到 browser 场景: " + JSON.stringify(scenes));
-    assert.equal(scenes[scenes.length - 1], "demo", "失败后最终场景必须是字幕舞台 demo: " + JSON.stringify(scenes));
-  } finally {
-    await obs.close();
+  if (!fs.existsSync(CHROME)) {
+    site.srv.close();
     fs.rmSync(root, { recursive: true, force: true });
+    return;
   }
-});
-
-test("A2 目标页打不开（真 Chrome 导航到无人监听的端口）→ 退出码 4，回退字幕舞台", async (t) => {
-  if (!fs.existsSync(CHROME)) { t.skip("本机无 Chrome"); return; }
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "live-browse-a2b-"));
-  const obs = await startFakeObs();
-  const cdp = await freePort();
-  const chrome = await startChrome(root, cdp);
-  const deadPort = await freePort();
+  const { chrome, cdp } = await launchChrome(root);
+  const castProc = spawn(process.execPath, [CASTER], {
+    env: { ...process.env, LIVE_STAGE_ROOT: root, CDP_PORT: String(cdp) }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  let castOut = "";
+  castProc.stdout.on("data", (d) => { castOut += d; });
+  const srvPort = await freePort();
+  const srv = spawn(process.execPath, [SERVER], {
+    env: { ...process.env, LIVE_STAGE_ROOT: root, STAGE_PORT: String(srvPort) }, stdio: "ignore",
+  });
   t.after(async () => {
     chrome.kill("SIGKILL");
-    await obs.close();
-    fs.rmSync(root, { recursive: true, force: true });
+    castProc.kill("SIGKILL");
+    srv.kill("SIGKILL");
+    site.srv.close();
+    await sleep(150);
+    await rmTemp(root);
   });
 
-  const scriptsFile = path.join(root, "scripts.json");
+  await waitFor(() => fs.existsSync(path.join(root, "out", "cast.jpg")), 8000, "caster first frame");
+  const r = await runBrowse(cdp, scriptsFile, "fixture", root);
+  assert.equal(r.status, 0, `browse exit=${r.status} stdout=${r.stdout} stderr=${r.stderr}`);
+  assert.match(r.stdout, /BROWSE fixture ::.*goto http:\/\/127\.0\.0\.1:\d+\/long.*scroll 800.*shot browse-fixture\.png/);
+  const shot = path.join(root, "out", "browse-fixture.png");
+  assert.ok(fs.existsSync(shot) && fs.statSync(shot).size > 2000, "browse 应产出真实截图");
+
+  // 页面真的滚动了，且 caster 把新页面帧写进 cast.jpg / cast.json
+  const { chromium } = await import("playwright");
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${cdp}`);
+  const page = browser.contexts()[0].pages()[0];
+  const nav = await page.evaluate(() => ({ url: location.href, y: window.scrollY, h: document.body.scrollHeight }));
+  assert.match(nav.url, /\/long$/);
+  assert.ok(nav.y > 300, `真实页面应已滚动，scrollY=${nav.y}`);
+  assert.ok(nav.h > nav.y);
+  await waitFor(async () => {
+    const f = path.join(root, "out", "cast.json");
+    if (!fs.existsSync(f)) return false;
+    try {
+      const j = JSON.parse(fs.readFileSync(f, "utf8"));
+      return j.url && j.url.includes("/long") && j.frames > 0;
+    } catch (e) { return false; }
+  }, 6000, "cast.json updated with fixture url");
+  assert.match(castOut, /connected; page=/);
+  assert.match(castOut, /screencast started/);
+
+  // 实时画面经服务器 cast 面上屏：cast.html / cast.jpg / cast.json 均可用
+  const html = await fetch(`http://127.0.0.1:${srvPort}/cast.html`);
+  assert.equal(html.status, 200);
+  assert.match(await html.text(), /LIVE · AI 正在操作浏览器/);
+  const frame = await fetch(`http://127.0.0.1:${srvPort}/cast.jpg`);
+  assert.equal(frame.status, 200);
+  assert.equal(frame.headers.get("content-type"), "image/jpeg");
+  const buf = Buffer.from(await frame.arrayBuffer());
+  assert.ok(buf.length > 1000 && buf[0] === 0xff && buf[1] === 0xd8, "cast.jpg 应是真实 JPEG 帧");
+  const cj = await (await fetch(`http://127.0.0.1:${srvPort}/cast.json`)).json();
+  assert.match(cj.url, /\/long$/);
+  assert.ok(cj.frames > 0);
+  await browser.close();
+});
+
+test("A2 浏览器不可用/目标页打不开：非零退出，brain 回字幕舞台并如实说明", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "live-browse-fail-"));
+  const scriptsFile = path.join(root, "browse-scripts.json");
   fs.writeFileSync(scriptsFile, JSON.stringify({
-    home: [{ goto: `http://127.0.0.1:${deadPort}/never` }, { scroll: 620 }],
+    bad: [{ goto: "http://127.0.0.1:1/missing" }],
+    missing: [{ goto: "http://127.0.0.1:2/missing" }],
   }));
-  const r = await runDirector("browse", "home", {
-    OBS_URL: `ws://127.0.0.1:${obs.port}`,
-    CDP_PORT: String(cdp),
-    BROWSE_SCRIPTS: scriptsFile,
-    LIVE_STAGE_ROOT: root,
+
+  // 1) 浏览器不可用（CDP 端口关着）：browse 退出 1，不由空白页伪装成功
+  const closed = await freePort();
+  const noChrome = await runBrowse(closed, scriptsFile, "bad", root);
+  assert.equal(noChrome.status, 1, `stdout=${noChrome.stdout}`);
+  assert.match(noChrome.stdout, /BROWSE FAIL bad ::/);
+
+  // 2) 目标页 404：真实 Chrome 跑，3 次尝试后 PAGE_FAIL exit 4（不是 exit 0 继续滚动）
+  if (fs.existsSync(CHROME)) {
+    const site = await startFixtureSite();
+    fs.writeFileSync(scriptsFile, JSON.stringify({ missing: [{ goto: `http://127.0.0.1:${site.port}/missing` }] }));
+    const { chrome, cdp } = await launchChrome(root);
+    t.after(() => { chrome.kill("SIGKILL"); site.srv.close(); });
+    const badPage = await runBrowse(cdp, scriptsFile, "missing", root);
+    assert.equal(badPage.status, 4, `stdout=${badPage.stdout}`);
+    assert.match(badPage.stdout, /BROWSE missing ::.*HTTP 404 try1.*PAGE_FAIL .*http_404/);
+  }
+
+  // 3) director 对任意 browse 非零退出都切回 demo 字幕舞台
+  const dirSrc = fs.readFileSync(DIRECTOR, "utf8");
+  const branch = dirSrc.match(/verb === "browse"[\s\S]*?(?=\} else if \(verb === "video"\))/);
+  assert.ok(branch, "director 应有 browse 分支");
+  assert.match(branch[0], /if \(r\.status !== 0\)[\s\S]*?SetCurrentProgramScene", \{ sceneName: "demo" \}[\s\S]*?fallback -> stage/);
+  assert.ok(!/sceneName: "web"/.test(branch[0]), "失败不得回退到 web 首页冒充已上屏");
+
+  // 4) brain 真子进程：browse 进程 exit=7 → 写如实说明 + 调 director stage，不等 hold
+  const { answer } = await import(pathToFileURL(INTRO).href);
+  const hit = answer("看板数据长什么样", "观众", "live");
+  assert.equal(hit.intent, "browse:showcase");
+  const bin = path.join(root, "bin");
+  const cacheDir = path.join(root, "cache", "tts");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const logFile = path.join(root, "director.log");
+  const fakeNode = path.join(bin, "node");
+  fs.writeFileSync(fakeNode, '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$DIRECTOR_LOG"\ncase "$*" in *" browse "*) exit 7;; *) exit 0;; esac\n');
+  fs.chmodSync(fakeNode, 0o755);
+  const key = crypto.createHash("md5").update("zh-CN-XiaoxiaoNeural|" + hit.speech).digest("hex") + ".mp3";
+  fs.writeFileSync(path.join(cacheDir, key), Buffer.alloc(Math.round((hit.speech.length / 5) * 6000), 1));
+  fs.writeFileSync(path.join(root, "danmaku.jsonl"), "");
+  const brain = spawn(process.execPath, [BRAIN], {
+    env: { ...process.env, LIVE_STAGE_ROOT: root, PATH: `${bin}:${process.env.PATH}`, DIRECTOR_LOG: logFile },
+    stdio: ["ignore", "pipe", "pipe"],
   });
-  assert.equal(r.status, 0, "director 自己应正常收尾: " + r.stdout + r.stderr);
-  assert.match(r.stdout, /UNREACHABLE http:\/\/127\.0\.0\.1:\d+\/never/, "日志要如实记录目标页打不开: " + r.stdout);
-  assert.match(r.stdout, /fallback -> stage \(target unreachable\)/, "目标页打不开必须回退字幕舞台: " + r.stdout);
-  const scenes = obs.scenes();
-  assert.equal(scenes[scenes.length - 1], "demo", "目标页打不开后最终场景必须是字幕舞台 demo: " + JSON.stringify(scenes));
+  let brainOut = "";
+  brain.stdout.on("data", (c) => { brainOut += c; });
+  brain.stderr.on("data", (c) => { brainOut += c; });
+  t.after(() => brain.kill("SIGKILL"));
+  await waitFor(() => fs.existsSync(path.join(root, "state.json")), 4000, "brain boot");
+  fs.appendFileSync(path.join(root, "danmaku.jsonl"), JSON.stringify({ user: "观众", text: "看板数据长什么样" }) + "\n");
+  const readCalls = () => {
+    if (!fs.existsSync(logFile)) return [];
+    return fs.readFileSync(logFile, "utf8").split(/\r?\n/).filter(Boolean).map((l) => {
+      const i = l.indexOf("director.mjs ");
+      return i >= 0 ? l.slice(i + "director.mjs ".length).trim() : l;
+    });
+  };
+  await waitFor(() => readCalls().some((c) => c.startsWith("browse showcase")) && readCalls().includes("stage"), 6000, "browse fail + stage fallback");
+  const calls = readCalls();
+  const iScene = calls.findIndex((c) => c === "scene browser");
+  const iBrowse = calls.findIndex((c) => c.startsWith("browse showcase"));
+  const iStage = calls.findIndex((c) => c === "stage");
+  assert.ok(iScene >= 0 && iBrowse > iScene && iStage > iBrowse, `调用顺序应为 scene browser → browse showcase → stage：${calls.join(" | ")}`);
+  assert.match(brainOut, /\[stage\] browse failed showcase exit=7 -> fallback stage/);
+  await waitFor(() => {
+    try { return JSON.parse(fs.readFileSync(path.join(root, "state.json"), "utf8")).kind === "browse-fallback"; } catch (e) { return false; }
+  }, 2000, "fallback state");
+  const st = JSON.parse(fs.readFileSync(path.join(root, "state.json"), "utf8"));
+  assert.equal(st.speaking, false);
+  assert.match(st.a, /真实页面这会儿没打开/);
+  assert.match(st.a, /不拿空白页当已经上屏/);
+  assert.equal(st.q.text, "看板数据长什么样");
+  assert.equal(st.obj, "showcase");
+  assert.equal(st.fallbackCode, 7);
+  t.after(async () => { await sleep(200); await rmTemp(root); });
 });

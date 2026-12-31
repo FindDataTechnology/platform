@@ -51,6 +51,28 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/active-version.test.mjs
+- id: bind-live-stage-hall-public-join-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-hall-public-join
+  scenario: A1
+  title: 公开基址入场全流程（身份→方案卡→对话→留资）真起可走；缺公开配置非零退出
+  evidenceMode: real
+  note: 2027-01-01 真跑 hall-public-join.test.mjs A1：真 createHallApp({root:临时目录, hallBase:"https://hall.example.test"}) 起真 HTTP 服务——GET / 200 含 https://hall.example.test/join 与 /qr.png、GET /join 200 含「先选一下你的身份」「小言 · 寻数」，两页均无内网/tailscale/localhost 地址；POST /api/identity {identity:"founder"} 返回方案卡 潮汐 Tide · 个人版工作台 + bullets + pct；POST /api/chat 两条后 askLead=true；POST /api/lead 落 hall-leads.jsonl 1 行 contact=wx-demo-001 identity=founder；/api/stats count=1 leads=1 publicReachable=true reachability.kind=public。另 hall-base.test.mjs 真子进程验缺配置非零退出点名 HALL_BASE/hall-config.json、端口不可连、resolveHallBase 四分支与 hall.mjs 源码无内网字面值。真·外网手机扫码需公网入口+真机 → env_gated BLOCKED。
+  tests:
+  - kind: node
+    file: live-stage/test/hall-public-join.test.mjs
+  - kind: node
+    file: live-stage/test/hall-base.test.mjs
+- id: bind-live-stage-hall-public-join-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-hall-public-join
+  scenario: A2
+  title: 只有 tailscale/私网可达的入场地址判未达成（CLI exit 1、hall 日志与 /api/stats 如实标注）
+  evidenceMode: real
+  note: 2027-01-01 真跑 hall-public-join.test.mjs A2：classifyHallBase 判 <tailnet-ip> → tailscale、192.168.31.40 与 10.8.0.9 → private、127.0.0.1/localhost → loopback、studio.tailnet.ts.net → tailscale、单标签主机名 → private、非法 URL → invalid，hall.example.test 与 8.8.8.8 → public；CLI check-hall-public.mjs --base http://<tailscale-ip>:8790 exit 1 且 stdout 匹配 PUBLIC_ENTRY NOT_ACHIEVED .*tailscale.*A2 判未达成，公开基址 exit 0 PUBLIC_ENTRY ACHIEVED，缺配置 exit 2 PUBLIC_ENTRY UNKNOWN 点名 HALL_BASE；真起 hall.mjs 子进程（HALL_BASE=该 tailscale 地址，临时 LIVE_STAGE_ROOT + 随机端口）日志打 PUBLIC ENTRY NOT ACHIEVED（tailscale），/api/stats publicReachable=false、reachability.kind=tailscale、reason 匹配 CGNAT|tailscale。整套 live-stage/test/ 34/34 绿、check-repo-hygiene ok。
+  tests:
+  - kind: node
+    file: live-stage/test/hall-public-join.test.mjs
 - id: bind-live-stage-reproducible-a1
   blueprint: product-blueprints/live-stage.yaml
   story: S-live-reproducible-in-repo
@@ -201,9 +223,9 @@ bindings:
   blueprint: product-blueprints/live-stage.yaml
   story: S-live-browse-real-page
   scenario: A1
-  title: 意图命中 browse 带栏目名 → OBS 切到 browser 场景，真实 Chrome 打开栏目页并点击/滚动，截图落盘，不回落
-  evidenceMode: mixed
-  note: 真起 live-stage/scripts/director.mjs browse home：回环 OBS WebSocket 假服务（ws，op0 Hello/op1 Identify/op2 Identified/op6→op7 应答）记录场景切换与输入设置；真 Chrome(159) headless --remote-debugging-port 经 playwright-core connectOverCDP 连接，browse.mjs 对本地真 HTTP 栏目页执行 goto→click「看平台体系」→scroll 620→shot browse-test.png；断言 OBS 最终停在 browser 场景且未切 demo、stdout 含 goto/click/scroll/shot 无 fallback、out/browse-test.png 为有效 PNG、事后经 CDP 读真页面 window.scrollY>0 且点击后出现「展开的方案卡」。OBS 为回环假服务，故 mixed；真 OBS 场景与真 Chrome 上真站栏目（finddatatech.cloud）由 Windows 真机承担。
+  title: 命中 browse:showcase → 真 Chrome 打开栏目并滚动，caster 画面经 cast.html 上屏
+  evidenceMode: real
+  note: 2027-01-01 真跑 browse-real-page.test.mjs A1：真语料 answer("看板数据长什么样") → intent browse:showcase；真 scripts.json showcase 含 /showcase/ goto 与 scroll；源码断言 brain SCENE_OF browse→browser、spawn director browse、cast.html 400ms 轮询 /cast.jpg、director 先切 browser 再 spawnSync browse；真 Chrome(159) headless CDP + 真 caster.mjs + 真 server.mjs（临时 LIVE_STAGE_ROOT）+ 本机 HTTP fixture 长页 /long（40 段）跑 browse.mjs fixture exit 0（stdout goto/scroll 800/shot，out/browse-fixture.png >2000B），Playwright connectOverCDP 读页面 location.href=/long、scrollY>300、scrollHeight>scrollY；out/cast.json url 含 /long 且 frames>0，caster stdout connected/screencast started；HTTP /cast.html 200 含「LIVE · AI 正在操作浏览器」、/cast.jpg 200 image/jpeg 真实 JPEG（FF D8 >1000B）、/cast.json url=/long frames>0。整套 live-stage/test/ 30/30 绿。
   tests:
   - kind: node
     file: live-stage/test/browse-real-page.test.mjs
@@ -211,9 +233,29 @@ bindings:
   blueprint: product-blueprints/live-stage.yaml
   story: S-live-browse-real-page
   scenario: A2
-  title: 浏览器不可用或目标页打不开 → 明确回退字幕舞台 demo 并如实打日志，绝不把空白 browser 场景当已上屏
-  evidenceMode: mixed
-  note: ①浏览器不可用：CDP_PORT 指向无人监听端口 → browse.mjs 退出码 1 打 BROWSE FAIL，director 打 fallback -> stage (browser unavailable) 并经回环 OBS 假服务收到最后一次 SetCurrentProgramScene=demo；②目标页打不开：真 Chrome(159) 导航到无人监听的 127.0.0.1 端口 → browse.mjs 重试 3 次后退出码 4 打 UNREACHABLE，director 打 fallback -> stage (target unreachable) 且 OBS 最终场景为 demo（此前 1/2/4/超时一律留在空白 browser 场景，仅 3=WAF 回落 web 首页，已统一改为字幕舞台并按原因如实记日志）。OBS 为回环假服务，故 mixed。
+  title: 浏览器不可用/目标页打不开 → browse 非零退出，director 回 demo，brain 如实说明并立即回舞台
+  evidenceMode: real
+  note: 2027-01-01 真跑 browse-real-page.test.mjs A2：CDP 端口关着跑 browse.mjs bad → exit 1 stdout BROWSE FAIL bad ::；真 Chrome(159) 跑 404 页 missing → 3 次尝试后 exit 4，stdout 含 HTTP 404 try1 … PAGE_FAIL … http_404；源码断言 director browse 分支 r.status!==0 切 demo 且打印 fallback -> stage、无 sceneName "web"；真 brain.mjs 子进程（临时 LIVE_STAGE_ROOT、TTS 缓存预置命中、PATH 假 node 只拦 director.mjs：参数含 browse 退 7 其余 0）弹幕触发后调用顺序严格 scene browser → browse showcase → stage，brain 日志 [stage] browse failed showcase exit=7 -> fallback stage，state.json kind=browse-fallback、speaking=false、a 含「真实页面这会儿没打开」「不拿空白页当已经上屏」、q.text=看板数据长什么样、obj=showcase、fallbackCode=7。
   tests:
   - kind: node
     file: live-stage/test/browse-real-page.test.mjs
+- id: bind-live-stage-real-kb-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-real-kb
+  scenario: A1
+  title: 固定语料未命中 → 真知库补查带出处（条目 + 命中页面），固定语料仍优先
+  evidenceMode: real
+  note: 2027-01-01 真跑 real-kb.test.mjs A1：真子进程 cwd=os.tmpdir() import 仓内 ability/intro-corpus/index.mjs（临时 LIVE_STAGE_ROOT）——先断言问题「永忆里的经验包靠什么格式跨机携带」本地 answer() 只回 followup（不在现行 live.v1 语料内）；本机 HTTP fixture 充当 fd-memory MCP 端点（返回 structuredContent.results 一条 经验包 experience-bundle/1 / zhiku/experience/index / mem-exp-001），带 {enabled:true,url} 调 answerAsync → kind=kb、sourceLevel=kb、source=fd-memory、intent=null，speech 含「知库」+条目名+命中页面，kbRef 深等 {title,page,entry}，kbHits[0].rank=1；fixture 恰收到 1 次 JSON-RPC tools/call memory_query {q, limit:3}；同进程问「有宣传片吗」仍走本地 promo-video（sourceLevel=local-corpus）且 fixture 不再加请求；知库答上的问题不写 followups.jsonl；真起 brain.mjs（预置匹配 TTS 缓存、KNOWLEDGE_ENABLED=1 + KNOWLEDGE_MCP_URL=fixture）弹幕触发后 state.json kind=kb、speaking=false、a 等于门面同句、sourceLevel=kb、source=fd-memory、kbRef 一致、kbFallback=null，brain 日志 src=kb。整套 live-stage/test/ 32/32 绿。
+  tests:
+  - kind: node
+    file: live-stage/test/real-kb.test.mjs
+- id: bind-live-stage-real-kb-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-real-kb
+  scenario: A2
+  title: 知库不可达/无命中/未开启 → 如实回退本地口径并标注来源等级，不冒充知库答案
+  evidenceMode: real
+  note: 2027-01-01 真跑 real-kb.test.mjs A2：知库端口关着 → answerAsync 返回 kind=followup、sourceLevel=local-corpus、无 source/kbRef、kbFallback 非 disabled/no_hits、speech 含「没有核实过的答案」「知库这会儿没连上」「本地语料兜底」「不算知库答案」且不含「刚从知库里查到/出处是知库」、临时 followups.jsonl 1 行；知库可达但 results=[] → kbFallback=no_hits、话术「知库里这条没查到…」；未开启知库 → kbFallback=disabled、话术不提知库、端点请求数不变；真起 brain.mjs（KNOWLEDGE_ENABLED=1 + 不可达 URL）弹幕触发后 state.json kind=followup、speaking=false、a 等于门面回退句、sourceLevel=local-corpus、source=null、kbRef=null、kbFallback 为失败原因，brain 日志 src=local-corpus，followups.jsonl 1 行且 text 为该问题。
+  tests:
+  - kind: node
+    file: live-stage/test/real-kb.test.mjs

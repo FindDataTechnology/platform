@@ -72,6 +72,11 @@ test("no view overflows horizontally in any locale at any width", async ({ brows
     // so one context per locale and a fresh document per view is the honest
     // measurement — no in-page locale switching artefacts.
     await page.addInitScript((l) => localStorage.setItem("platform.locale", l), locale);
+    // The facet-shell e2e server runs loopback-no-login and answers whoami as
+    // owner@local; a signed-in visitor's `#/` lands on #/home, so pin the
+    // anonymous face exactly like e2e/facet-shell.spec.js does — this matrix
+    // measures the public intro landing at `#/`.
+    await page.route("**/api/whoami", (route) => route.fulfill({ json: { email: null, groups: [] } }));
     try {
       for (const [hash, anchor, name] of VIEWS) {
         await page.setViewportSize({ width: WIDTHS[0], height: 900 });

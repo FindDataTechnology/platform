@@ -29,8 +29,7 @@ const [verb, arg] = process.argv.slice(2);
 let pages = {};
 try { pages = JSON.parse(fs.readFileSync(PAGES_FILE, "utf8")); } catch (e) { pages = {}; }
 
-const OBS_URL = process.env.OBS_URL || "ws://127.0.0.1:4455";
-const ws = new WebSocket(OBS_URL);
+const ws = new WebSocket("ws://127.0.0.1:4455");
 let seq = 0;
 const pending = new Map();
 const sha = (s) => crypto.createHash("sha256").update(s).digest("base64");
@@ -70,19 +69,11 @@ async function run() {
   } else if (verb === "browse") {
     // 先切到 browser 场景（浏览器实时画面），再在真实 Chrome 里执行操作
     await call("SetCurrentProgramScene", { sceneName: "browser" });
-    const r = spawnSync(process.execPath, [BROWSE, arg || "home"], { encoding: "utf8", timeout: 100000 });
-    console.log("browse " + arg + " -> " + (r.stdout || "").trim().slice(0, 600) + " " + (r.stderr || "").trim().slice(0, 200));
-    if (r.status !== 0) {
-      // 被 WAF 拦(3) / 浏览器不可用(1) / 脚本不存在(2) / 目标页打不开(4) / 超时或其它：绝不把拦截页或空白 browser 场景留在直播画面里
-      const why = r.error ? "spawn error: " + String(r.error.message || r.error).slice(0, 80)
-        : r.status === 1 ? "browser unavailable"
-        : r.status === 2 ? "unknown script"
-        : r.status === 3 ? "waf blocked"
-        : r.status === 4 ? "target unreachable"
-        : r.status === null ? "browse timeout"
-        : "browse exit " + r.status;
+    const r = spawnSync("node", [BROWSE, arg || "home"], { encoding: "utf8", timeout: 100000 });
+    console.log("browse " + arg + " -> " + (r.stdout || "").trim().slice(0, 300) + " " + (r.stderr || "").trim().slice(0, 200));
+    if (r.status !== 0) {                      // 浏览器不可用 / 页面打不开 / 被拦：绝不把空白页留在直播画面里
       await call("SetCurrentProgramScene", { sceneName: "demo" });
-      console.log("fallback -> stage (" + why + ")");
+      console.log("fallback -> stage (browse " + arg + " exit=" + r.status + ")");
     }
   } else if (verb === "video") {
     if (!arg || arg === "stop") {

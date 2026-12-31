@@ -1,9 +1,0 @@
-id: cross-machine-expose
-kind: acceptance
-script: acceptance/cross-machine-expose.mjs
-run: node openspec/changes/cross-machine-expose/acceptance/cross-machine-expose.mjs
-asserts:
-  - 可插拔鉴权：缺省 local；LOGTO→oidc preset logto；显式 FACET_AUTH_MODE 优先；未知模式 fail-fast；forward-auth 只信可信代理+共享密钥头；tailscale 只信本机转发的身份头；none 仅本机直连
-  - 目录：机器注册只返回一次节点密钥（盘上只存 hash、校验 timingSafe 正确）；public-anonymous 无 pathPrefixes 拒登；slug 唯一；grant 记录 scope/TTL/撤销幂等
-  - 授权裁决：三模式默认拒绝；private 无登录 401/本人 200/别人 403；granted 无 grant 401/越 scope 403/撤销后 403 grant-revoked/过期 403；public 前缀外 404、限流 429、TTL 到期 410
-  - 真 loopback 纵切：Express 控制面 + 边缘 + 节点代理出站 WS + 真 HTTP upstream：登记机器 → 节点上线 → 三模式 200/401/403/404 → revoke 后下一请求 403 → 机器离线 503 → 审计含 allow 与 deny
