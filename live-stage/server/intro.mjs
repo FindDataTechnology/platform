@@ -6,7 +6,8 @@ import { CONTENT_ROOT, STAGE_ROOT, resolveActiveVersion } from "./corpus-version
 
 // 默认根相对仓根（live-stage/）解析：server/ 的上一层就是 live-stage/，不写任何机器绝对路径。
 const ROOT = process.env.LIVE_CONTENT || CONTENT_ROOT;
-const FOLLOWUPS = process.env.LIVE_FOLLOWUPS || path.join(STAGE_ROOT, "followups.jsonl");
+// 运行态（待补记录）跟 LIVE_STAGE_ROOT 走：默认仓内 live-stage/，临时根不污染代码树。
+const FOLLOWUPS = process.env.LIVE_FOLLOWUPS || path.join(process.env.LIVE_STAGE_ROOT || STAGE_ROOT, "followups.jsonl");
 
 const ENT_BONUS = 12;
 const MIN_SCORE = 3;

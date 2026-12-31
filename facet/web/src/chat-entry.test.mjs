@@ -84,6 +84,7 @@ const { chatEntryState, chatIdentityKey, chatEntryView, CHAT_LOGIN_HREF } = awai
 
 const chatEntrySource = readFileSync(new URL("./ChatEntryView.tsx", import.meta.url), "utf8");
 const appSource = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
+const navSource = readFileSync(new URL("./nav-model.ts", import.meta.url), "utf8");
 
 const tOf = (key, opts) => (opts && "error" in opts ? `${key}:${String(opts.error)}` : key);
 const ops = () => ({ send: () => {}, onRetry: () => {}, onLogin: () => {} });
@@ -171,9 +172,12 @@ describe("chatEntryView — 三态失败面 + ready 挂载 ChatPage", () => {
   });
 });
 
-describe("ChatEntryView source — @ alias 挂载, 无本地对话副本", () => {
-  test("imports ChatPage through the `@` alias", () => {
-    assert.match(chatEntrySource, /import\s*\{\s*ChatPage\s*\}\s*from\s*"@\/pages\/ChatPage"/);
+describe("ChatEntryView source — 共享 ChatPage, 无本地对话副本", () => {
+  test("imports the shared ChatPage through @platform/core (no local page)", () => {
+    assert.match(
+      chatEntrySource,
+      /import\s*\{\s*ChatPage\s*\}\s*from\s*"@platform\/core\/shared\/pages\/ChatPage"/,
+    );
   });
 
   test("no local copy of a chat-kit conversation component", () => {
@@ -188,7 +192,7 @@ describe("ChatEntryView source — @ alias 挂载, 无本地对话副本", () =>
   });
 
   test("socket rides the shared useWebSocket hook (same session backend as 壹座)", () => {
-    assert.match(chatEntrySource, /import\s*\{\s*useWebSocket\s*\}\s*from\s*"@\/hooks\/useWebSocket"/);
+    assert.match(chatEntrySource, /import\s*\{\s*useWebSocket\s*\}\s*from\s*"@platform\/core\/shared\/hooks\/useWebSocket"/);
     assert.match(chatEntrySource, /useWebSocket\(/);
   });
 
@@ -214,12 +218,20 @@ describe("App source — #/chat 路由与入口", () => {
   });
 
   test("the public entry row carries chat", () => {
-    assert.match(appSource, /const tabs: View\[\] = \[\s*"chat",/);
-    assert.match(appSource, /id === "chat" \? t\("nav\.chat"\)/);
+    // IA 收紧后入口行由 nav-model.primaryNav 生成（App 不再内联 tabs 字面量）：
+    // 匿名与登录两档第一项都是 chat。
+    assert.match(appSource, /const tabs = primaryNav\(Boolean\(user\)\);/);
+    assert.match(navSource, /const chat = entry\("chat", "nav\.chat", "#\/chat"\);/);
+    assert.match(navSource, /if \(!signedIn\) return \[chat, abilities, resources\];/);
   });
 
   test("the chat view renders ChatEntryView", () => {
-    assert.match(appSource, /import\s*\{\s*ChatEntryView\s*\}\s*from\s*"\.\/ChatEntryView"/);
+    // 2027-01-01 路由视图改按需加载：入口不再静态 import，ChatEntryView 走 lazy() 的
+    // 动态 import（surface budget: facetHost 从 764.9KB 降到 227.7KB gzip）。
+    assert.match(
+      appSource,
+      /ChatEntryView = lazy\(\(\) => import\("\.\/ChatEntryView"\)\.then\(\(m\) => \(\{ default: m\.ChatEntryView \}\)\)\)/,
+    );
     assert.match(appSource, /view === "chat" && <ChatEntryView \/>/);
   });
 

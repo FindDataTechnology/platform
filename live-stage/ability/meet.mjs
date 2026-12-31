@@ -6,12 +6,17 @@
 import { chromium } from "playwright-core";
 import fs from "node:fs";
 import path from "node:path";
-import { answer } from "./ability/intro-corpus/index.mjs";
-import { synth, cacheKey } from "./ability/voice-tts/index.mjs";
-import { createSegmenter, transcribe, sttStatus, PAGE_TAP, createAnswerGuard } from "./ability/meeting-presence/index.mjs";
+import { fileURLToPath } from "node:url";
+import { answer } from "./intro-corpus/index.mjs";
+import { synth, cacheKey } from "./voice-tts/index.mjs";
+import { createSegmenter, transcribe, sttStatus, PAGE_TAP, createAnswerGuard } from "./meeting-presence/index.mjs";
 
-const OUT = "D:/live-stage/out";
-const CACHE = "D:/live-stage/content/cache/tts";
+// 分层仓：本文件在 ability/，门面同级；运行态（out/、cache/tts）跟 LIVE_STAGE_ROOT。
+const HERE = path.dirname(fileURLToPath(import.meta.url));   // live-stage/ability
+const STAGE_ROOT = path.resolve(HERE, "..");
+const RUN_ROOT = process.env.LIVE_STAGE_ROOT || STAGE_ROOT;
+const OUT = path.join(RUN_ROOT, "out");
+const CACHE = path.join(RUN_ROOT, "cache", "tts");
 const STATE_FILE = path.join(OUT, "meeting-state.json");
 const LOG = path.join(OUT, "meet.log");
 const VOICE = process.env.MEET_VOICE || "zh-CN-XiaoxiaoNeural";
@@ -38,7 +43,7 @@ log("hear", HEAR ? "stt+chat via " + STT.endpoint : "chat-only (" + (STT.reason 
 
 const BOARD_CONFIG = (() => {
   try {
-    const profiles = JSON.parse(fs.readFileSync("D:/live-stage/ability/stage-present/profiles.json", "utf8"));
+    const profiles = JSON.parse(fs.readFileSync(path.join(STAGE_ROOT, "ability", "stage-present", "profiles.json"), "utf8"));
     return profiles.channels.meeting.board;
   } catch (e) { return null; }
 })();

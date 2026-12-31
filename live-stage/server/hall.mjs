@@ -185,7 +185,8 @@ document.getElementById('send').onclick=send;
 document.getElementById('inp').addEventListener('keydown',e=>{if(e.key==='Enter')send();});
 </script></body></html>`;
 
-  const facadeUrl = opts.facadeUrl || pathToFileURL(path.join(root, "ability", "intro-corpus", "index.mjs")).href;
+  // 门面按本文件位置（源码树）解析：LIVE_STAGE_ROOT 可改运行态目录，但门面永远跟代码走。
+  const facadeUrl = opts.facadeUrl || pathToFileURL(path.join(STAGE_ROOT, "ability", "intro-corpus", "index.mjs")).href;
   const { answer } = await import(facadeUrl);
 
   const server = http.createServer(async (req, res) => {

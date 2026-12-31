@@ -21,14 +21,15 @@
 
 | 面 | 启动 | 地址 | 外部依赖 |
 |---|---|---|---|
-| 舞台页 | `node live-stage/server/server.mjs` | http://127.0.0.1:8787/stage.html | 无（纯 node http）；OBS 用浏览器源指向该地址即可上屏 |
-| 浏览器场景 | `node live-stage/server/caster.mjs`，再 `node live-stage/scripts/browse.mjs <script>` | 帧写 `out/cast.jpg`；OBS BrowserCast 读 http://127.0.0.1:8787/cast.html | Chrome CDP 9222（`ops/start-chrome-cdp.bat` 的 `--headless=new --remote-debugging-port=9222`）+ `playwright-core` |
+| 舞台页 | `node live-stage/server/server.mjs`（端口默认 8787，被占时 `STAGE_PORT=<端口>`；运行态根 `LIVE_STAGE_ROOT`，默认 `live-stage/`） | http://127.0.0.1:8787/stage.html | 无（纯 node http）；OBS 用浏览器源指向该地址即可上屏 |
+| 浏览器场景 | `node live-stage/server/caster.mjs`（CDP 端口默认 9222，可用 `CDP_PORT` 覆盖；与舞台页同用 `LIVE_STAGE_ROOT`），再 `node live-stage/scripts/browse.mjs <script>` | 帧写 `<LIVE_STAGE_ROOT>/out/cast.jpg`；OBS BrowserCast 读 http://127.0.0.1:8787/cast.html | Chrome CDP 9222（`ops/start-chrome-cdp.bat` 的 `--headless=new --remote-debugging-port=9222`）+ `playwright-core` |
 | 片库 | 由 `server.mjs` 提供 | http://127.0.0.1:8787/video.html?id=<片名> | 片库文件放 `live-stage/videos/`（不入仓）；播放用 `ops/play.ps1`（Windows MCI）或浏览器 `<video>` |
 | 入场页 | `HALL_BASE=https://<公开基址> node live-stage/server/hall.mjs`（或写 `live-stage/hall-config.json` 的 `publicBase`） | http://<主机>:<HALL_PORT，默认 8790>/ | 公开可访问的基址（HTTPS 反代或内网穿透）；`qrcode`（仅 `/qr.png`）；语料经 `ability/intro-corpus` 门面 |
 
 各面要点：
 
-- **舞台页** — `server/server.mjs` 监听 `127.0.0.1:8787`，提供 `stage.html` / `cast.html` / `video.html` / `meeting.html` / `layout.js`；
+- **舞台页** — `server/server.mjs` 监听 `127.0.0.1:${STAGE_PORT:-8787}`（`127.0.0.1` 绑定），静态面按代码树解析（`pages/stage.html`、`pages/cast.html`、`pages/video.html`、`pages/meeting.html`、`scripts/layout.js`、`ability/stage-present/runtime.js`、`ability/stage-present/profiles.json`）；
+  运行态（`out/`、`videos/`、`state.json`）写 `LIVE_STAGE_ROOT`（默认 `live-stage/`）。
   字幕舞台由 `brain.mjs` 驱动（弹幕 → 讲解 → 导演），讲解文本来自 `content/active.json` 指向的语料版本。
 - **浏览器场景** — `caster.mjs` 用 `chromium.connectOverCDP("http://127.0.0.1:9222")` 抓帧写 `out/cast.jpg`；
   `scripts/browse.mjs <script>` 按 `scripts/scripts.json` 的步骤在真 Chrome 里 goto / click / scroll / wait。
@@ -48,10 +49,10 @@
 
 ### 现状（迁移边界）
 
-- 已去机器绝对路径默认值：`server/hall.mjs`、`server/intro.mjs`、`server/corpus-version.mjs`、`ability/intro-corpus/index.mjs`。
-- 仍保留旧直播机根字面值（`D:/live-stage`）的入口：`server/server.mjs`、`server/brain.mjs`、`server/caster.mjs`、
-  `scripts/browse.mjs`、`scripts/director.mjs`、`ability/voice-tts/index.mjs` 等 —— 属后续 change 的迁移范围；
-  在旧布局的直播机上照旧可跑，在分层仓内复现需先迁这些根。
+- 已全部去机器绝对路径默认值（`D:/live-stage`）：`server/` 的 hall/intro/server/caster/brain、`scripts/` 的 browse/director/explain/pregen、`ability/` 的 voice-tts/intro-corpus/meet/probe-live。
+  代码/配置（pages、persona、catalog、profiles、tts/intro 实现）按代码树解析；运行态（`danmaku.jsonl`、`state.json`、`out/`、`cache/tts`、`videos/`、`followups.jsonl`）一律跟 `LIVE_STAGE_ROOT`（默认 `live-stage/`）。
+  静态机检：`live-stage/test/repo-layout.test.mjs` 断言 test/ 之外源码无 `D:/live-stage` 字面值、相对 import 无断链。
+- 仍依赖 Windows 本机程序（非路径问题）：`ops/play.ps1`（MCI 放片，由 `brain.mjs` 经 powershell 调用）、OBS WebSocket 4455（`director.mjs`）、`msedge-tts`（`server/tts.mjs`）。
 
 ## 卫生检查
 

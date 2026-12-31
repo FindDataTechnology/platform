@@ -2,9 +2,13 @@
 // 对象结构见 catalog.json：{id, k(触发词), ent(实体名，命中加权), not(排除词), a(讲解话术), intent(演示动作)}
 // 三层应答：命中对象 → 泛讲解意图回落总览对象 → 都不中则登记待补（绝不空口承诺）
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));   // live-stage/scripts
+const RUN_ROOT = process.env.LIVE_STAGE_ROOT || path.resolve(HERE, "..");
 const CATALOG = new URL("./catalog.json", import.meta.url);
-const FOLLOWUPS = "D:/live-stage/followups.jsonl";
+const FOLLOWUPS = path.join(RUN_ROOT, "followups.jsonl");
 
 let OBJ = [];
 try { OBJ = JSON.parse(fs.readFileSync(CATALOG, "utf8")); } catch (e) { OBJ = []; }

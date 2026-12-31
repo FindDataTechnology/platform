@@ -71,3 +71,63 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/lint.test.mjs
+- id: bind-live-stage-stage-server-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-stage-server-runnable
+  scenario: A1
+  title: 舞台页服务在分层仓内真起：静态面按代码树解析、运行态写 LIVE_STAGE_ROOT
+  evidenceMode: real
+  note: 真子进程 STAGE_PORT=<空闲端口> LIVE_STAGE_ROOT=<临时目录> 起 live-stage/server/server.mjs，HTTP 断言 /stage.html /layout.js /ability/stage-present/runtime.js /layout.json /state 均 200，POST /api/state 落运行态根且不写代码树。
+  tests:
+  - kind: node
+    file: live-stage/test/stage-server.test.mjs
+- id: bind-live-stage-stage-server-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-stage-server-runnable
+  scenario: A2
+  title: server.mjs 无盘符路径、无内网 IP 字面值
+  evidenceMode: real
+  note: 读仓内 live-stage/server/server.mjs 源码断言无 D:/ 与 RFC1918/CGNAT 内网字面值。
+  tests:
+  - kind: node
+    file: live-stage/test/stage-server.test.mjs
+- id: bind-live-stage-stage-server-a3
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-stage-server-runnable
+  scenario: A3
+  title: caster.mjs 去 D:/live-stage：运行态根跟 LIVE_STAGE_ROOT、CDP 端口可覆盖
+  evidenceMode: real
+  note: 读仓内 live-stage/server/caster.mjs 断言无 D:/ 与内网字面值、运行态根跟 LIVE_STAGE_ROOT、CDP 端口默认 9222 可覆盖；另于 2027-01-01 本机对真 Chrome(159) CDP 9222 实测 LIVE_STAGE_ROOT=/tmp/ls-caster-smoke node live-stage/server/caster.mjs → connected; page=about:blank / screencast started，out/cast.jpg 3853B、cast.json frames=1。
+  tests:
+  - kind: node
+    file: live-stage/test/stage-server.test.mjs
+- id: bind-live-stage-ability-contract-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-ability-contract-in-repo
+  scenario: A1
+  title: 能力契约自检在分层仓内通过（4 能力 4 频道 + 门面真加载）
+  evidenceMode: real
+  note: node --test live-stage/test/ability-contract.test.mjs 以真子进程跑 ability/tests/test-ability-contract.mjs（真问答 + voice-tts 门面按代码树 import server/tts.mjs）、test-meeting-channel.mjs、test-meeting-presence.mjs，断言 exit 0 且输出 pass。
+  tests:
+  - kind: node
+    file: live-stage/test/ability-contract.test.mjs
+- id: bind-live-stage-stage-server-a4
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-stage-server-runnable
+  scenario: A4
+  title: browse.mjs 按文件位置读仓内 scripts/scripts.json（cwd 无关），无盘符路径
+  evidenceMode: real
+  note: 真子进程 cwd=os.tmpdir() 跑 node live-stage/scripts/browse.mjs（无参）→ 退出码 2 并输出 have home,products,showcase,repos,diag,domains,research；另于 2027-01-01 本机对真 Chrome CDP 实测 LIVE_STAGE_ROOT=/tmp/ls-browse-smoke node live-stage/scripts/browse.mjs home → BROWSE home —— WAF block try1 -> reload | goto https://www.finddatatech.cloud/zh/ | scroll 520。
+  tests:
+  - kind: node
+    file: live-stage/test/stage-server.test.mjs
+- id: bind-live-stage-reproducible-a3
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-reproducible-in-repo
+  scenario: A3
+  title: 分层仓静态完整性：test/ 之外无 D:/live-stage 盘符字面值、相对 import 无断链
+  evidenceMode: real
+  note: node --test live-stage/test/repo-layout.test.mjs 遍历 live-stage 源码（排除 test/ 与 node_modules）断言无 D:/live-stage、所有 .mjs/.js 的相对 import 解析到已存在文件（修复 pregen 2 处、meet 3 处断链后归零）。
+  tests:
+  - kind: node
+    file: live-stage/test/repo-layout.test.mjs

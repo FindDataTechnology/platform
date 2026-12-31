@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 4
-updated: '2026-12-31'
+version: 7
+updated: '2027-01-01'
 domain: live-stage
 vision: 让一场直播从「临场发挥」变成「调用一个带版本的对象」：观众问什么，先从固定语料取 一条 hook/body/cta 齐全的答案；取不到就如实记为待补，不现场编；画面跟着讲解翻到 真实页面或片库；不论手机直播、电脑直播还是会议共享，同一份安全区档案决定内容摆在哪。
 problem: 直播舞台现在能跑、也确实在真直播间里用（弹幕讲解、浏览器上屏、放片、扫码入场）， 但它的 672 个文件只活在一台 Windows 机器上、没有仓库，于是没有任何一条能力可以被 机检验收：知识库是 19 条本地 JSON 而非真知库，观众扫码指向
@@ -179,6 +179,46 @@ user_stories:
     given: 代码尚未进仓
     when: 试图对舞台能力做机检
     then: 机检必须判红——无仓即无 gate
+  - id: A3
+    given: live-stage 源码里还留着 D:/live-stage 盘符字面值，或分层搬迁留下相对 import 断链
+    when: node --test live-stage/test/repo-layout.test.mjs
+    then: 判红（test/ 之外源码盘符字面值为 0、所有相对 import 可解析到真实文件）
+  links:
+    changes: []
+- id: S-live-stage-server-runnable
+  as_a: R-developer
+  i_want: 舞台页服务在分层仓内直接可起，静态面按代码树解析，运行态写 LIVE_STAGE_ROOT 且端口可由 STAGE_PORT 覆盖
+  so_that: 换一台机器（或本机 8787 被别的服务占用时）不改一行代码就能把舞台页跑起来，并留下机检证据
+  status: ready
+  acceptance:
+  - id: A1
+    given: 一台只有仓库、没有 D:/live-stage 的机器
+    when: STAGE_PORT=<端口> LIVE_STAGE_ROOT=<临时目录> node live-stage/server/server.mjs
+    then: /stage.html、/layout.js、/ability/stage-present/runtime.js、/layout.json、/state 均 200，POST /api/state 落到运行态根而不是代码树
+  - id: A2
+    given: server.mjs 里仍写盘符路径或内网地址字面值
+    when: 机检
+    then: 判红
+  - id: A3
+    given: 本机 Chrome 开了 CDP 9222、没有 D:/live-stage
+    when: LIVE_STAGE_ROOT=<临时目录> node live-stage/server/caster.mjs
+    then: 连上 Chrome 开始 screencast，out/cast.jpg 与 out/cast.json 落 LIVE_STAGE_ROOT；源码无盘符/内网字面值，CDP 端口可用 CDP_PORT 覆盖
+  - id: A4
+    given: 在任意 cwd 下跑浏览器操控 browse.mjs
+    when: node live-stage/scripts/browse.mjs（不给脚本名）
+    then: 退出码 2 并列出仓内 scripts/scripts.json 的脚本名（清单按文件位置解析），源码无盘符路径、CDP 端口可用 CDP_PORT 覆盖
+  links:
+    changes: []
+- id: S-live-ability-contract-in-repo
+  as_a: R-developer
+  i_want: 能力契约自检（4 能力 × 4 频道矩阵 + 门面真加载）在分层仓内直接可跑，voice-tts 门面按代码树找到 server/tts.mjs
+  so_that: 能力层跨频道复用关系在仓内可机检，而不是只在旧直播机上成立
+  status: ready
+  acceptance:
+  - id: A1
+    given: 分层仓（live-stage/ability、live-stage/server、live-stage/content）
+    when: 跑 ability/tests/test-ability-contract.mjs、test-meeting-channel.mjs、test-meeting-presence.mjs
+    then: 三个自检全部通过，且 live-stage/test/ability-contract.test.mjs 能在 node --test live-stage/test/ 下复跑
   links:
     changes: []
 - id: us-live-stage-orchestration-loop
@@ -245,6 +285,15 @@ user_stories:
     changes:
     - domain-orchestration-live-stage
 history:
+- version: 7
+  date: '2027-01-01'
+  note: S-live-reproducible-in-repo 加 A3：全量去 D:/live-stage（brain/director/explain/pregen/probe-live/meet + 修 5 处相对 import 断链），repo-layout 静态机检入 node --test。
+- version: 6
+  date: '2027-01-01'
+  note: 新增 S-live-ability-contract-in-repo：voice-tts 门面去 D:/live-stage、两份 ability 契约自检适配分层仓并包进 node --test live-stage/test/。
+- version: 5
+  date: '2027-01-01'
+  note: 新增 S-live-stage-server-runnable：舞台页服务与抓帧器 caster 去 D:/live-stage，静态面按代码树解析、运行态写 LIVE_STAGE_ROOT、端口 STAGE_PORT / CDP_PORT 可覆盖。
 - version: 4
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补 live-stage 的 pattern pin 与长程编排 ready 故事，合并主线三条故事挂接。
