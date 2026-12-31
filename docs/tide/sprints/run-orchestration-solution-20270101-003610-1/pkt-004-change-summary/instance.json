@@ -1,0 +1,146 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "facet-bench-observation-readface 第二轮收口：/api/tide/eval 与 tide-eval-report 从 9 个 canonical 预览字段升级为 bench_obs 64 个定义（41 日字段 + 23 tide.batch.*）全字段读面并 fail-closed，legacy tide_eval_v2_snapshots 保持停写；新增 bench_obs 本机 launchd 常驻服务的只读核验脚本与部署文档（2027-01-01 实录 OK：API up、228 定义 / 5 catalog、latestBucket 2026-12-31）。仍有三处上游/跨仓缺口未闭合并如实保留未勾：tide_retro_snapshots 停写（retro 独有指标未入 catalog）、eval-verdict-ledger 桥接（内核仓 runtime 3.1 未完成）、旧 tide-eval no-op plist 卸载。",
+    "changes": [
+      {
+        "area": "lib/bench-obs-read-switch.js",
+        "description": "新增 EVAL_V2_DAILY_FIELD_MAP（41 项，EVAL_V2_FIELD_MAP 为其别名）、EVAL_V2_BATCH_FIELD_MAP（23 项）、EVAL_V2_READ_DEFINITIONS（64 项）；readMetricGroup 支持 definitions 覆盖；mergeEvalV2MetricGroup 按 41 日字段 + 23 批指标全量合并，缺失点与 batch 缺字段一律 fail-closed 为 null 并产出 bench_obs_point_missing gap，无 batch 桶的日不再带 legacy batch_metrics，并返回 batch_latest（最新含 batch 快照的桶及 values）；METRIC_GROUPS.tide_eval_v2 的 9 个 canonical 预览字段保留给 /api/tide/observation。"
+      },
+      {
+        "area": "facet/tide-overview-routes.js",
+        "description": "/api/tide/eval 调用 readMetricGroup 时传入 definitions: EVAL_V2_READ_DEFINITIONS；响应新增 batch_metrics 与 batch_bucket，field_sources 改为 eval_fields=bench_obs / batch_metrics=bench_obs / other=legacy_snapshot。"
+      },
+      {
+        "area": "scripts/tide-eval-report.mjs",
+        "description": "CLI 读面传入 EVAL_V2_READ_DEFINITIONS 全字段；bench_obs 后端下 batch_metrics 直接取 bench_obs 最新 batch 桶（obsBatch.values）不再本地 computeBatchDesignMetrics 重算，policySha 仍取 loadEffectivePolicy；legacy 后端保持原逻辑与原快照停写判定。"
+      },
+      {
+        "area": "scripts/bench-obs-client.test.mjs、facet/tide-eval-cutover.test.mjs",
+        "description": "补齐 64 定义映射、definitions 覆盖、全字段合并、batch 缺字段 fail-closed 等用例；cutover 用例夹具改为生成全部 41+23 条 bench_obs 快照，断言 23 键 batch_metrics、batch_bucket、新 field_sources、缺两字段产生 2 个 gap 且值为 null。"
+      },
+      {
+        "area": "scripts/bench-obs-local-service-check.mjs、scripts/bench-obs-local-service-check.test.mjs",
+        "description": "新增只读核验 CLI（--json / --max-age-min）：解析 ~/Library/LaunchAgents/cloud.finddata.bench-obs-*.plist 与 launchctl print 状态（loaded / state / runs / lastExit）、校验 ~/.facet/bench-obs.env 存在且权限 600、探测 127.0.0.1:8110 的 definitions / health / snapshots、检查 collect 日志新鲜度；纯函数 summarizeLocalServiceStatus 等配 7 条单测；fail 级 gap 决定退出码 1，patrol/retention 非零退出、collector degraded、日志过期、最新桶陈旧仅记 warning。"
+      },
+      {
+        "area": "docs/bench-observation-local-service.md",
+        "description": "新增部署文档：4 个 launchd 服务（api 常驻，collect 3600s，coverage-patrol 86400s，retention 604800s）的 label/脚本/调度/日志/env 文件、确定性核验与人工复核命令、2027-01-01 实录输出与两条 warn 的解释、读面与回滚契约（BENCH_OBS_READ_GROUPS=tide_eval_v2|legacy）、P2/P3 跨仓核验结果与三项未闭合缺口。"
+      },
+      {
+        "area": "openspec/changes/facet-bench-observation-readface/tasks.md",
+        "description": "将 2.1–2.4 拆为可独立验证的子项：2.1a/2.1b/2.2a/2.2b/2.4 勾选并写明证据文件与测试；2.1c（tide_retro_snapshots 停写）、2.3（verdict-ledger 桥接）、2.4b（旧采集归档残余）保留未勾并写明上游阻塞原因；追加本轮验证记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test scripts/bench-obs-client.test.mjs facet/tide-eval-cutover.test.mjs scripts/tide-eval-report-cutover.test.mjs facet/tide-observation-route.test.mjs scripts/bench-obs-local-service-check.test.mjs facet/tide-overview-routes.test.mjs",
+        "result": "退出 0：36 tests / 36 pass / 0 fail",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/bench-obs-local-service-check.mjs",
+        "result": "退出 0，OK：api plist=yes loaded=yes state=running；collect runs=5 lastExit=0；coverage-patrol runs=1 lastExit=1；retention runs=1 lastExit=1；API up definitions=228 catalogs=5 health=degraded latestBucket=2026-12-31 snapshots=1096；domains={pack_agent:35, solution_ops:74, collab:35, tide:64, platform:20}；collect log age 36m；warnings：patrol/retention 上次退出 1（2026-12-31 22:51 PG 重启瞬断）、collector_degraded solution_ops:upstream_http_503",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-eval-report.mjs --days 4 --json",
+        "result": "backend=bench_obs，rows 每天 44 键（41 指标 + bucket + slot_target + partial_day）；12-29 done_cards=0、12-31 done_cards=2；2027-01-01 无完整日快照 fail-closed 为 null，gaps 含 bench_obs_point_missing:41 与 bench_obs_quality_not_ok:28",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-eval-report.mjs --days 8 --json",
+        "result": "含 2026-12-28 桶：rows[12-28].batch_metrics 23 键（window_days=7、rework_slot_share=55.7 等，均 quality=ok），顶层 batch_metrics 23 键、policy_sha=5c2d76940fc8",
+        "status": "passed"
+      },
+      {
+        "command": "npx biome check lib/bench-obs-read-switch.js facet/tide-overview-routes.js scripts/tide-eval-report.mjs scripts/bench-obs-client.test.mjs facet/tide-eval-cutover.test.mjs scripts/bench-obs-local-service-check.mjs scripts/bench-obs-local-service-check.test.mjs",
+        "result": "退出 0：Checked 7 files in 58ms，0 errors，No fixes applied",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/domain-orchestration.mjs verify --all --strict",
+        "result": "退出 0：领域编排解决模式巡检 domains=17 ok=17 gap=0 checks=102/102；验证绑定清单 ok=true bindings=261 errors=0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-verification.mjs validate",
+        "result": "退出 0：ok=true, manifest=verification/verification.yaml, bindings=261, errors=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/domain-orchestration.test.mjs",
+        "result": "退出 0：4 tests / 4 pass / 0 fail",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "tide_retro_snapshots 停写未做（2.1c）：legacy retro 独有指标（settle_ok_rate / first_pass_rate / rework_rate 等）不在 bench_obs tide-observation-v2 catalog（仅 retro.gate_* 3 个定义），本仓停写会让 /api/tide/retro 直接失真；需先在 zhiyantai-internal 增补定义与采集。",
+      "eval-verdict-ledger 桥接未做（2.3）：内核仓 openspec/changes/bench-observation-runtime/tasks.md 3.1 仍 pending，契约禁止本仓另造 verdict 存储。",
+      "2026-12-31 22:51 的 patrol / retention 执行因共享 PG 5432 'database system is starting up' 瞬断退出 1；下一次调度（patrol 每日 / retention 每周）自动重试，核验脚本对两者只记 warn。",
+      "本机 /api/v1/obs/health 为 degraded，仅 solution_ops 采集器 upstream_http_503（investment-research 上游 503），health 显式列出 gap 不伪造 0。",
+      "bench_obs 最新 batch 桶为 2026-12-28（window_days=7），12-29 之后的桶无 batch_metrics；读面 fail-closed 为 null + gap 而不是回落 legacy 快照值。",
+      "当前环境未暴露 fd-memory 的 memory_query / memory_write_page 工具，本轮未执行 Facet 记忆绑定的检索与写回。"
+    ],
+    "followUps": [
+      "在 zhiyantai-internal 的 tide-observation catalog 增补 retro 独有指标定义与采集后，本仓按 legacyEvalSnapshotWriteState 同款停写门停写 tide_retro_snapshots（2.1c）。",
+      "在内核仓完成 eval-verdict-ledger 桥接（bench-observation-runtime 3.1）并回链本 change（2.3）。",
+      "内核仓/本机运维卸载已 no-op 的 cloud.finddata.tide-eval plist（2.4b），保留下一步若回滚 legacy 读面的开关说明。",
+      "PR 前按仓库习惯在公开仓跑 npm run test:unit:shard 对应分片与 CI 全量，确认新脚本不破坏分片安全。",
+      "下次巡检（2027-01-01 之后的 patrol / retention 调度）后重跑 node scripts/bench-obs-local-service-check.mjs，确认两条 lastExit=1 是否恢复 0。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/facet-bench-observation-readface/tasks.md"
+    },
+    {
+      "id": "change-design",
+      "path": "../../../../../openspec/changes/facet-bench-observation-readface/design.md"
+    },
+    {
+      "id": "read-switch",
+      "path": "../../../../../lib/bench-obs-read-switch.js"
+    },
+    {
+      "id": "overview-routes",
+      "path": "../../../../../facet/tide-overview-routes.js"
+    },
+    {
+      "id": "eval-report",
+      "path": "../../../../../scripts/tide-eval-report.mjs"
+    },
+    {
+      "id": "local-service-check",
+      "path": "../../../../../scripts/bench-obs-local-service-check.mjs"
+    },
+    {
+      "id": "local-service-doc",
+      "path": "../../../../../docs/bench-observation-local-service.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-004 补全：记录全字段读面迁移、legacy eval 停写核对、bench_obs 本机常驻核验脚本与部署文档，以及三项上游阻塞；status=draft→review"
+    }
+  ]
+}

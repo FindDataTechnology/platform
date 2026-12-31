@@ -32,7 +32,7 @@ import { reportRetro } from "../scripts/tide-retro.mjs";
 import { readEvalV2Report } from "../packages/facet-runtime/src/index.js";
 import { createBenchObsClientFromEnv } from "../lib/bench-obs-client.js";
 import { explainDefinition } from "../lib/bench-obs-definition-trace.js";
-import { readSwitchState, readMetricGroup, mergeEvalV2MetricGroup } from "../lib/bench-obs-read-switch.js";
+import { readSwitchState, readMetricGroup, mergeEvalV2MetricGroup, EVAL_V2_READ_DEFINITIONS } from "../lib/bench-obs-read-switch.js";
 import {
   buildCustomerView,
   validateCustomerView,
@@ -1118,10 +1118,13 @@ export function registerTideOverviewRoutes(app, {
   // 口径唯一实现 lib/tide-eval-v2.js；这里只读最近 days 个桶，不重算、不写库。
   //
   // 2026-12-28 切读面（facet-bench-observation-client 1.8/1.9）：开关 tide_eval_v2
-  // 默认走 bench_obs → 9 个 canonical 指标经 readMetricGroup 读统一观测面（只读完整
-  // 自然日，与 /api/tide/observation 同窗口）；其余字段仍取 legacy 快照行做过渡骨架
-  // （legacy 停写后冻结）。bench_obs 不可用 → fail-closed 返回 ok:false /
-  // available:false / gaps，不回退旧公式。回滚：BENCH_OBS_READ_GROUPS=legacy。
+  // 默认走 bench_obs → 指标经 readMetricGroup 读统一观测面（只读完整自然日，与
+  // /api/tide/observation 同窗口）。
+  // 2027-01-01 全字段迁移（facet-bench-observation-readface 2.1）：41 个日字段 +
+  // 23 个 tide.batch.* 滚动批指标全部按 EVAL_V2_READ_DEFINITIONS 从 bench_obs 覆盖；
+  // 仅非指标字段（slot_target / partial_day / policy_sha）仍取 legacy 快照骨架。
+  // bench_obs 不可用 → fail-closed 返回 ok:false / available:false / gaps，不回退
+  // 旧公式。回滚：BENCH_OBS_READ_GROUPS=legacy。
   app.options("/api/tide/eval", (_req, res) => { corsRead(res); res.sendStatus(204); });
   app.get("/api/tide/eval", async (req, res) => {
     if (!authFail(req, res)) return;
@@ -1144,6 +1147,7 @@ export function registerTideOverviewRoutes(app, {
         client: obsClient,
         params: { from: range.from, to: range.to, tenant: process.env.BENCH_OBS_TENANT || "finddata" },
         env: process.env,
+        definitions: EVAL_V2_READ_DEFINITIONS,
       });
       if (!group.available) {
         res.status(200).json({
@@ -1193,7 +1197,9 @@ export function registerTideOverviewRoutes(app, {
         latest,
         days: merged.days,
         gaps: merged.gaps,
-        field_sources: { canonical: "bench_obs", other: "legacy_snapshot" },
+        batch_metrics: merged.batch_latest ? merged.batch_latest.values : null,
+        batch_bucket: merged.batch_latest ? merged.batch_latest.bucket : null,
+        field_sources: { eval_fields: "bench_obs", batch_metrics: "bench_obs", other: "legacy_snapshot" },
       });
     } catch (err) {
       res.json({ ok: false, error: "eval_unreadable", detail: String(err?.message ?? err).slice(0, 200), days: [] });

@@ -10,10 +10,13 @@
 //   node scripts/tide-eval-report.mjs --snapshot [--no-mirror]               写 tide_eval_v2_snapshots
 //                                                                            并镜像进本机 sqlite
 // 2026-12-28 切读面（facet-bench-observation-client 1.8/1.9）：tide_eval_v2 默认
-// 走 bench_obs → 报告路径的 9 个 canonical 字段经 readMetricGroup 读统一观测面
-// （不外挂时 fail-closed 退出 1，不回退旧公式）；--snapshot 默认停写 legacy
+// 走 bench_obs → 报告路径的指标经 readMetricGroup 读统一观测面（不外挂时
+// fail-closed 退出 1，不回退旧公式）；--snapshot 默认停写 legacy
 // tide_eval_v2_snapshots（历史只读保留）。回滚：BENCH_OBS_READ_GROUPS=legacy；
 // 单次强制写 legacy：--force-legacy-snapshot。
+// 2027-01-01 全字段迁移（facet-bench-observation-readface 2.1）：41 个日字段 +
+// 23 个 tide.batch.* 批指标全部经 EVAL_V2_READ_DEFINITIONS 覆盖，batch_metrics
+// 也取 bench_obs 最新一批快照，不再本地重算。
 // 快照语义：每次 upsert 最近 max(days, 8) 个日桶（今天桶每小时刷新、历史桶收口不变）。
 // 退出：0 成功；1 台账不可用 / bench_obs 不可用；2 用法错误。
 
@@ -43,6 +46,7 @@ import {
   readMetricGroup,
   mergeEvalV2MetricGroup,
   legacyEvalSnapshotWriteState,
+  EVAL_V2_READ_DEFINITIONS,
 } from "../lib/bench-obs-read-switch.js";
 
 // pull-slots.log：槽位 worker 本机固定日志（只读尾部 32MB 估 rework 槽时占比，读不到给 null）。
@@ -183,12 +187,14 @@ export async function evalReportMain(argv = [], { env = process.env, now = Date.
     }
 
     let range = computeEvalV2Range(db, { days, now, slotTarget, dialect });
-    // 2026-12-28 切读面：tide_eval_v2 组默认读 bench_obs 统一观测面（9 个 canonical
-    // 字段按 bucket 覆盖到实时算的日桶上；其余字段仍是本地实时算的过渡值）。
+    // 2026-12-28 切读面：tide_eval_v2 组默认读 bench_obs 统一观测面。
+    // 2027-01-01 全字段迁移：41 个日字段 + 23 个 tide.batch.* 批指标全部按 bucket
+    // 覆盖自 bench_obs（仅非指标字段 slot_target / partial_day 留本地骨架）。
     // 统一读不可用 → fail-closed（退出 1 + 具名 gap），不回退旧公式。
     const switchState = readSwitchState("tide_eval_v2", env);
     let backend = "legacy";
     let gaps = [];
+    let obsBatch = null;
     if (switchState.backend === "bench_obs") {
       const buckets = (range.days ?? []).map((d) => d.bucket).filter(Boolean).sort();
       const from = buckets[0] ?? shanghaiBucketOf(now);
@@ -198,6 +204,7 @@ export async function evalReportMain(argv = [], { env = process.env, now = Date.
         client: createBenchObsClientFromEnv(env),
         params: { from, to, tenant: env.BENCH_OBS_TENANT || "finddata" },
         env,
+        definitions: EVAL_V2_READ_DEFINITIONS,
       });
       if (!group.available) {
         const gapList = group.quality?.gaps ?? [{ code: "bench_obs_unavailable", detail: "unified observation read unavailable" }];
@@ -208,11 +215,20 @@ export async function evalReportMain(argv = [], { env = process.env, now = Date.
       const merged = mergeEvalV2MetricGroup({ days: range.days ?? [], snapshots: group.snapshots, from, to });
       range = { ...range, days: merged.days };
       gaps = merged.gaps;
+      obsBatch = merged.batch_latest;
       backend = "bench_obs";
     }
     const liveSnaps = readEvalV2Snapshots(db, { days, now });
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-    const { batchMetrics, policySha } = snapshotBatchMetrics(db, { days: Math.min(7, days), now, dialect, repoRoot });
+    let batchMetrics = null;
+    let policySha = null;
+    if (backend === "bench_obs") {
+      // 全字段迁移：批指标同样只读 bench_obs 最新一批滚动快照，不再本地重算。
+      batchMetrics = obsBatch ? obsBatch.values : null;
+      try { policySha = loadEffectivePolicy({ repoDir: repoRoot }).policySha ?? null; } catch { policySha = null; }
+    } else {
+      ({ batchMetrics, policySha } = snapshotBatchMetrics(db, { days: Math.min(7, days), now, dialect, repoRoot }));
+    }
     const report = {
       ...range,
       backend,

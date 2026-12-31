@@ -6,7 +6,7 @@ import {
   validateSnapshot,
   validateSnapshotsResponse,
 } from '../lib/bench-obs-client.js';
-import { readMetricGroup, readSwitchState, parseEnabledGroups, mergeEvalV2MetricGroup, legacyEvalSnapshotWriteState, EVAL_V2_FIELD_MAP, METRIC_GROUPS } from '../lib/bench-obs-read-switch.js';
+import { readMetricGroup, readSwitchState, parseEnabledGroups, mergeEvalV2MetricGroup, legacyEvalSnapshotWriteState, EVAL_V2_FIELD_MAP, EVAL_V2_DAILY_FIELD_MAP, EVAL_V2_BATCH_FIELD_MAP, EVAL_V2_READ_DEFINITIONS, METRIC_GROUPS } from '../lib/bench-obs-read-switch.js';
 
 function validSnapshot(overrides = {}) {
   return {
@@ -99,12 +99,45 @@ test('legacy eval snapshot writes stop while the cutover is on and resume on rol
   assert.equal(legacyEvalSnapshotWriteState({ BENCH_OBS_READ_GROUPS: 'legacy' }).enabled, true);
 });
 
-test('EVAL_V2_FIELD_MAP covers exactly the 9 canonical tide_eval_v2 definitions', () => {
-  assert.equal(Object.keys(EVAL_V2_FIELD_MAP).length, 9);
-  assert.deepEqual(Object.keys(EVAL_V2_FIELD_MAP).sort(), [...new Set(METRIC_GROUPS.tide_eval_v2)].sort());
+test('EVAL_V2 field maps cover the full 64-definition catalog read face', () => {
+  assert.equal(EVAL_V2_FIELD_MAP, EVAL_V2_DAILY_FIELD_MAP);
+  assert.equal(Object.keys(EVAL_V2_DAILY_FIELD_MAP).length, 41);
+  assert.equal(Object.keys(EVAL_V2_BATCH_FIELD_MAP).length, 23);
+  assert.equal(EVAL_V2_READ_DEFINITIONS.length, 64);
+  assert.equal(new Set(EVAL_V2_READ_DEFINITIONS).size, 64);
+  assert.deepEqual([...EVAL_V2_READ_DEFINITIONS].sort(), [
+    ...Object.keys(EVAL_V2_DAILY_FIELD_MAP),
+    ...Object.keys(EVAL_V2_BATCH_FIELD_MAP),
+  ].sort());
+  // The dashboard preview group (9 canonical cards) is a subset of the full daily map.
+  for (const id of METRIC_GROUPS.tide_eval_v2) assert.equal(EVAL_V2_DAILY_FIELD_MAP[id] !== undefined, true, id);
+  assert.equal(Object.keys(EVAL_V2_DAILY_FIELD_MAP).every((id) => id.startsWith('tide.') || id.startsWith('retro.')), true);
+  assert.equal(Object.keys(EVAL_V2_BATCH_FIELD_MAP).every((id) => id.startsWith('tide.batch.')), true);
+  assert.equal(EVAL_V2_DAILY_FIELD_MAP['tide.queue_wait_p50'], 'queue_wait_p50');
+  assert.equal(EVAL_V2_DAILY_FIELD_MAP['tide.effective_slot_hours_per_card'], 'effective_slot_hours_per_card');
+  assert.equal(EVAL_V2_BATCH_FIELD_MAP['tide.batch.rework_slot_share'], 'rework_slot_share');
 });
 
-test('mergeEvalV2MetricGroup overlays the 9 canonical fields and fails closed on missing points', () => {
+test('readMetricGroup honors an explicit definitions override (full 64-field eval read face)', async () => {
+  const client = new BenchObsClient({ baseUrl: 'http://example.invalid', headers: {} });
+  client.request = async () => ({
+    snapshots: [
+      validSnapshot(),
+      validSnapshot({ definition_id: 'tide.batch.window_days', value: 7 }),
+      validSnapshot({ definition_id: 'collab.other', value: 1 }),
+    ],
+  });
+  const out = await readMetricGroup({
+    group: 'tide_eval_v2',
+    client,
+    params: { from: '2026-12-20', to: '2026-12-20' },
+    env: {},
+    definitions: EVAL_V2_READ_DEFINITIONS,
+  });
+  assert.deepEqual(out.snapshots.map((s) => s.definition_id).sort(), ['tide.batch.window_days', 'tide.done_cards']);
+});
+
+test('mergeEvalV2MetricGroup overlays all 41 daily + 23 batch fields and fails closed on missing points', () => {
   const snap = (bucket, definition_id, value, status = 'ok') => ({
     bucket,
     definition_id,
@@ -123,19 +156,30 @@ test('mergeEvalV2MetricGroup overlays the 9 canonical fields and fails closed on
     slot_hours_per_card_attributed: 9,
     slot_hours_per_card_attributed_effective: 9,
     queue_wait_p50: 12.5,
+    batch_metrics: { window_days: 99, rework_slot_share: 99 },
     partial_day: false,
+    slot_target: 20,
   };
+  const overrides = {
+    'tide.done_cards': 3,
+    'tide.sessions': 50,
+    'tide.sessions_per_done_card': 16.7,
+    'retro.gate_total': 5,
+    'retro.gate_pass': 3,
+    'retro.gate_pass_code': 100,
+    'tide.stale_reap': 4,
+    'tide.eval.slot_hours_per_card_attributed': 6.09,
+    'tide.eval.slot_hours_per_card_attributed_effective': null,
+    'tide.queue_wait_p50': 2.5,
+  };
+  const dailySnaps = Object.keys(EVAL_V2_DAILY_FIELD_MAP).map((definitionId) =>
+    snap('2026-12-27', definitionId, definitionId in overrides ? overrides[definitionId] : 1, definitionId === 'tide.eval.slot_hours_per_card_attributed_effective' ? 'no_denominator' : 'ok'));
+  const batchSnaps = Object.keys(EVAL_V2_BATCH_FIELD_MAP).map((definitionId) =>
+    snap('2026-12-27', definitionId, EVAL_V2_BATCH_FIELD_MAP[definitionId] === 'window_days' ? 7 : 2));
   const snapshots = [
-    snap('2026-12-27', 'tide.done_cards', 3),
-    snap('2026-12-27', 'tide.sessions', 50),
-    snap('2026-12-27', 'tide.sessions_per_done_card', 16.7),
-    snap('2026-12-27', 'retro.gate_total', 5),
-    snap('2026-12-27', 'retro.gate_pass', 3),
-    snap('2026-12-27', 'retro.gate_pass_code', 100),
-    snap('2026-12-27', 'tide.stale_reap', 4),
-    snap('2026-12-27', 'tide.eval.slot_hours_per_card_attributed', 6.09),
-    snap('2026-12-27', 'tide.eval.slot_hours_per_card_attributed_effective', null, 'no_denominator'),
-    // bucket without a legacy scaffold row is created from the snapshots
+    ...dailySnaps,
+    ...batchSnaps,
+    // bucket without a legacy scaffold row is created from the snapshots (1 of 41 daily points)
     snap('2026-12-26', 'tide.done_cards', 4),
     // out-of-range / non-group snapshots are ignored
     snap('2026-12-20', 'tide.done_cards', 1),
@@ -158,17 +202,47 @@ test('mergeEvalV2MetricGroup overlays the 9 canonical fields and fails closed on
   assert.equal(merged.stale_reap, 4);
   assert.equal(merged.slot_hours_per_card_attributed, 6.09);
   assert.equal(merged.slot_hours_per_card_attributed_effective, null);
-  assert.equal(merged.queue_wait_p50, 12.5, 'non-canonical fields keep the legacy scaffold');
-  // 2026-12-26 has 1 of 9 bench_obs points → the other 8 canonical fields are null + named gaps (never 0/legacy)
+  // Non-canonical daily fields are migrated too: bench_obs 2.5 wins over legacy 12.5.
+  assert.equal(merged.queue_wait_p50, 2.5);
+  assert.equal(merged.exec_p50, 1);
+  assert.equal(merged.slot_target, 20, 'non-metric scaffold fields stay on the legacy row');
+  assert.equal(merged.partial_day, false);
+  // Batch fields come from bench_obs (23 fields), overriding frozen legacy batch_metrics.
+  assert.equal(Object.keys(merged.batch_metrics).length, 23);
+  assert.equal(merged.batch_metrics.window_days, 7);
+  assert.equal(merged.batch_metrics.rework_slot_share, 2);
+  assert.deepEqual(out.batch_latest.bucket, '2026-12-27');
+  assert.equal(out.batch_latest.values.window_days, 7);
+  // 2026-12-26 has 1 of 41 daily bench_obs points → the other 40 are null + named gaps;
+  // a bucket without batch snapshots drops legacy batch_metrics entirely.
   const partial = out.days[0];
   assert.equal(partial.done_cards, 4);
   assert.equal(partial.sessions, null);
   assert.equal(partial.gate_pass_code, null);
-  assert.equal(out.matched, 10);
-  assert.equal(out.missing, 8);
-  assert.equal(out.gaps.filter((g) => g.code === 'bench_obs_point_missing').length, 8);
-  assert.equal(out.gaps.filter((g) => g.code === 'bench_obs_point_missing' && g.bucket === '2026-12-26').length, 8);
+  assert.equal(partial.queue_wait_p50, null);
+  assert.equal(partial.batch_metrics, undefined);
+  assert.equal(out.matched, 41 + 23 + 1);
+  assert.equal(out.missing, 40);
+  assert.equal(out.gaps.filter((g) => g.code === 'bench_obs_point_missing').length, 40);
+  assert.equal(out.gaps.filter((g) => g.code === 'bench_obs_point_missing' && g.bucket === '2026-12-26').length, 40);
   assert.equal(out.gaps.filter((g) => g.code === 'bench_obs_quality_not_ok' && g.status === 'no_denominator').length, 1);
+});
+
+test('mergeEvalV2MetricGroup fails closed when a batch point is missing inside a batch bucket', () => {
+  const snap = (bucket, definition_id, value) => ({ bucket, definition_id, value, quality: { status: 'ok', gaps: [] } });
+  const batchDefs = Object.keys(EVAL_V2_BATCH_FIELD_MAP);
+  const snapshots = [
+    snap('2026-12-27', 'tide.done_cards', 3),
+    ...batchDefs.filter((id) => id !== 'tide.batch.window_days').map((id) => snap('2026-12-27', id, 1)),
+  ];
+  const out = mergeEvalV2MetricGroup({ days: [], snapshots, from: '2026-12-27', to: '2026-12-27' });
+  const row = out.days[0];
+  assert.equal(row.batch_metrics.window_days, null);
+  assert.equal(row.batch_metrics.rework_slot_share, 1);
+  assert.equal(out.gaps.some((g) => g.code === 'bench_obs_point_missing' && g.definition_id === 'tide.batch.window_days'), true);
+  // 1 daily matched + 22 batch matched; missing = 40 daily + 1 batch
+  assert.equal(out.matched, 23);
+  assert.equal(out.missing, 41);
 });
 
 test('validateSnapshotsResponse validates body envelope', () => {
