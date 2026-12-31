@@ -10,10 +10,20 @@
 //   shot <file>        对当前场景截图
 import crypto from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+// 分层仓：pages.json / browse.mjs 按代码树（本文件同级）解析；截图落运行态根 LIVE_STAGE_ROOT/out。
+const HERE = path.dirname(fileURLToPath(import.meta.url));   // live-stage/scripts
+const STAGE_ROOT = path.resolve(HERE, "..");
+const RUN_ROOT = process.env.LIVE_STAGE_ROOT || STAGE_ROOT;
+const OUT = path.join(RUN_ROOT, "out");
+const DEFAULT_SHOT = path.join(OUT, "director.png");
+const BROWSE = path.join(HERE, "browse.mjs");
 
 const PASSWORD = process.env.OBS_PASSWORD || "finddata-live-2026";
-const PAGES_FILE = "D:/live-stage/pages.json";
+const PAGES_FILE = path.join(HERE, "pages.json");
 const [verb, arg] = process.argv.slice(2);
 
 let pages = {};
@@ -59,7 +69,7 @@ async function run() {
   } else if (verb === "browse") {
     // 先切到 browser 场景（浏览器实时画面），再在真实 Chrome 里执行操作
     await call("SetCurrentProgramScene", { sceneName: "browser" });
-    const r = spawnSync("node", ["D:/live-stage/browse.mjs", arg || "home"], { encoding: "utf8", timeout: 100000 });
+    const r = spawnSync("node", [BROWSE, arg || "home"], { encoding: "utf8", timeout: 100000 });
     console.log("browse " + arg + " -> " + (r.stdout || "").trim().slice(0, 300) + " " + (r.stderr || "").trim().slice(0, 200));
     if (r.status === 3) {                       // 被 WAF 拦：绝不把拦截页留在直播画面里
       await call("SetInputSettings", { inputName: "WebBrowser", inputSettings: { url: pages.home, width: 1080, height: 1920, fps: 30 }, overlay: true });
@@ -100,8 +110,8 @@ async function run() {
     console.log("scene -> " + arg);
   } else if (verb === "shot") {
     const sc = await call("GetSceneList");
-    await call("SaveSourceScreenshot", { sourceName: sc.currentProgramSceneName, imageFormat: "png", imageFilePath: arg || "D:/live-stage/out/director.png", width: 540, height: 960 });
-    console.log("shot " + sc.currentProgramSceneName + " -> " + (arg || "D:/live-stage/out/director.png"));
+    await call("SaveSourceScreenshot", { sourceName: sc.currentProgramSceneName, imageFormat: "png", imageFilePath: arg || DEFAULT_SHOT, width: 540, height: 960 });
+    console.log("shot " + sc.currentProgramSceneName + " -> " + (arg || DEFAULT_SHOT));
   } else {
     console.log("unknown verb: " + verb);
   }

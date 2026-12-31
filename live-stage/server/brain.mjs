@@ -7,16 +7,20 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { synth as ttsSynth, cacheKey as ttsKey, plausible } from "./ability/voice-tts/index.mjs";
-import { answer as introAnswer, activeCorpus } from "./ability/intro-corpus/index.mjs";
+import { fileURLToPath } from "node:url";
+import { synth as ttsSynth, cacheKey as ttsKey, plausible } from "../ability/voice-tts/index.mjs";
+import { answer as introAnswer, activeCorpus } from "../ability/intro-corpus/index.mjs";
 
-const ROOT = "D:/live-stage";
+// 分层仓：代码/配置按代码树（live-stage/）解析，运行态（danmaku/state/out/cache/videos/persona）跟 LIVE_STAGE_ROOT。
+const HERE = path.dirname(fileURLToPath(import.meta.url));   // live-stage/server
+const STAGE_ROOT = path.resolve(HERE, "..");                 // live-stage
+const ROOT = process.env.LIVE_STAGE_ROOT || STAGE_ROOT;
 const DMK = path.join(ROOT, "danmaku.jsonl");
 const STATE = path.join(ROOT, "state.json");
-const PERSONA = path.join(ROOT, "persona.json");
+const PERSONA = process.env.LIVE_PERSONA || path.join(ROOT, "persona.json");
 const OUT = path.join(ROOT, "out");
-const PLAY = path.join(ROOT, "play.ps1");
-const DIRECTOR = path.join(ROOT, "director.mjs");
+const PLAY = path.join(STAGE_ROOT, "ops", "play.ps1");
+const DIRECTOR = path.join(STAGE_ROOT, "scripts", "director.mjs");
 const DEFAULT_PERSONA = { voice: "zh-CN-XiaoxiaoNeural", name: "小研", corpus: "live" };
 
 const VOICES = {

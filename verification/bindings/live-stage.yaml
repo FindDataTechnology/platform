@@ -137,7 +137,17 @@ bindings:
   scenario: A4
   title: browse.mjs 按文件位置读仓内 scripts/scripts.json（cwd 无关），无盘符路径
   evidenceMode: real
-  note: 真子进程 cwd=os.tmpdir() 跑 node live-stage/scripts/browse.mjs（无参）→ 退出码 2 并输出 have home,products,showcase,repos,diag,domains,research；另于 2027-01-01 本机对真 Chrome CDP 实测 LIVE_STAGE_ROOT=/tmp/ls-browse-smoke node live-stage/scripts/browse.mjs home → BROWSE home :: WAF block try1 -> reload | goto https://www.finddatatech.cloud/zh/ | scroll 520。
+  note: 真子进程 cwd=os.tmpdir() 跑 node live-stage/scripts/browse.mjs（无参）→ 退出码 2 并输出 have home,products,showcase,repos,diag,domains,research；另于 2027-01-01 本机对真 Chrome CDP 实测 LIVE_STAGE_ROOT=/tmp/ls-browse-smoke node live-stage/scripts/browse.mjs home → BROWSE home —— WAF block try1 -> reload | goto https://www.finddatatech.cloud/zh/ | scroll 520。
   tests:
   - kind: node
     file: live-stage/test/stage-server.test.mjs
+- id: bind-live-stage-reproducible-a3
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-reproducible-in-repo
+  scenario: A3
+  title: 分层仓静态完整性：test/ 之外无 D:/live-stage 盘符字面值、相对 import 无断链
+  evidenceMode: real
+  note: node --test live-stage/test/repo-layout.test.mjs 遍历 live-stage 源码（排除 test/ 与 node_modules）断言无 D:/live-stage、所有 .mjs/.js 的相对 import 解析到已存在文件（修复 pregen 2 处、meet 3 处断链后归零）。
+  tests:
+  - kind: node
+    file: live-stage/test/repo-layout.test.mjs

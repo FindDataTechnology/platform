@@ -49,9 +49,10 @@
 
 ### 现状（迁移边界）
 
-- 已去机器绝对路径默认值：`server/hall.mjs`、`server/intro.mjs`、`server/corpus-version.mjs`、`ability/intro-corpus/index.mjs`、`server/server.mjs`、`server/caster.mjs`、`scripts/browse.mjs`、`ability/voice-tts/index.mjs`。
-- 仍保留旧直播机根字面值（`D:/live-stage`）的入口：`server/brain.mjs`、`scripts/director.mjs`、`scripts/explain.mjs`、`scripts/pregen.mjs`、`ability/meet.mjs`、`ability/probe-live.mjs` 等 —— 属后续 change 的迁移范围；
-  在旧布局的直播机上照旧可跑，在分层仓内复现需先迁这些根。
+- 已全部去机器绝对路径默认值（`D:/live-stage`）：`server/` 的 hall/intro/server/caster/brain、`scripts/` 的 browse/director/explain/pregen、`ability/` 的 voice-tts/intro-corpus/meet/probe-live。
+  代码/配置（pages、persona、catalog、profiles、tts/intro 实现）按代码树解析；运行态（`danmaku.jsonl`、`state.json`、`out/`、`cache/tts`、`videos/`、`followups.jsonl`）一律跟 `LIVE_STAGE_ROOT`（默认 `live-stage/`）。
+  静态机检：`live-stage/test/repo-layout.test.mjs` 断言 test/ 之外源码无 `D:/live-stage` 字面值、相对 import 无断链。
+- 仍依赖 Windows 本机程序（非路径问题）：`ops/play.ps1`（MCI 放片，由 `brain.mjs` 经 powershell 调用）、OBS WebSocket 4455（`director.mjs`）、`msedge-tts`（`server/tts.mjs`）。
 
 ## 卫生检查
 

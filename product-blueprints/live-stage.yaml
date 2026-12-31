@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: '2027-01-01'
 domain: live-stage
 vision: 让一场直播从「临场发挥」变成「调用一个带版本的对象」：观众问什么，先从固定语料取 一条 hook/body/cta 齐全的答案；取不到就如实记为待补，不现场编；画面跟着讲解翻到 真实页面或片库；不论手机直播、电脑直播还是会议共享，同一份安全区档案决定内容摆在哪。
@@ -179,6 +179,10 @@ user_stories:
     given: 代码尚未进仓
     when: 试图对舞台能力做机检
     then: 机检必须判红——无仓即无 gate
+  - id: A3
+    given: live-stage 源码里还留着 D:/live-stage 盘符字面值，或分层搬迁留下相对 import 断链
+    when: node --test live-stage/test/repo-layout.test.mjs
+    then: 判红（test/ 之外源码盘符字面值为 0、所有相对 import 可解析到真实文件）
   links:
     changes: []
 - id: S-live-stage-server-runnable
@@ -281,6 +285,9 @@ user_stories:
     changes:
     - domain-orchestration-live-stage
 history:
+- version: 7
+  date: '2027-01-01'
+  note: S-live-reproducible-in-repo 加 A3：全量去 D:/live-stage（brain/director/explain/pregen/probe-live/meet + 修 5 处相对 import 断链），repo-layout 静态机检入 node --test。
 - version: 6
   date: '2027-01-01'
   note: 新增 S-live-ability-contract-in-repo：voice-tts 门面去 D:/live-stage、两份 ability 契约自检适配分层仓并包进 node --test live-stage/test/。
