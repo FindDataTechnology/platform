@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: '2026-12-31'
 vision: 两个产品面（千面 FACET 与壹座）共用同一层交互面：一份规范声明表面与控件，一套 FD components 提供唯一 实现，一个渲染器按 spec 装配，ability 是控件唯一的数据与动作来源。领域工作台与看板由规范生成，
   新增一个领域只写一份 spec 并绑定能力，不再新增前端页面代码；界面缺能力、缺权限、缺数据时显示 诚实的失败态，而不是空白或假零。
@@ -55,7 +55,7 @@ user_stories:
   as_a: 产品拥有者
   i_want: 在 contract/surfaces.json 里声明 workbench / dashboard / entry / object 四类表面及其允许的组件集与反模式
   so_that: 工作台类界面第一次有可校验的规范，而不是各页各写
-  status: draft
+  status: ready
   roles:
   - r-owner
   - r-dev
@@ -80,7 +80,7 @@ user_stories:
   as_a: 前端工程师
   i_want: 两个前端都直接依赖 @finddatatechnology/facet-components 与 @ds 契约，仓内 components/ui 只保留一行 re-export，FACET 不再 alias 壹座源码
   so_that: 组件只有一份实现，改一处两个产品同时生效，而不是复制 N 份各自漂移
-  status: draft
+  status: ready
   roles:
   - r-dev
   - r-agent
@@ -105,7 +105,7 @@ user_stories:
   as_a: AI agent
   i_want: 一条闸门命令能拒绝 import antd、跨包 alias 业务源码、新增组件副本这三类写法，并给出可执行的修复建议
   so_that: 合规不靠人记规范，靠命令判死
-  status: draft
+  status: ready
   roles:
   - r-agent
   - r-dev
@@ -126,7 +126,7 @@ user_stories:
   as_a: 领域负责人
   i_want: 用 workbench-spec/1 的 JSON 声明分组、widget、动作、数据源与新鲜度，而不是写页面
   so_that: 我的领域工作台可被机器校验、可 diff、可评审，换宿主不用重写
-  status: draft
+  status: ready
   roles:
   - r-domain
   - r-agent
@@ -152,7 +152,7 @@ user_stories:
   i_want: 在现有 DashboardGrid 的 widget 声明上加 spec 可表达的类型（timeline / status-grid / log-viewer / graph / action-form / iframe），每类注册为
     provider 并复用 ui-states 的三态
   so_that: 看板不再每块自己拼 JSX 与取数，新增看板只挑 provider；也不新造一套组件库
-  status: draft
+  status: ready
   roles:
   - r-dev
   - r-domain
@@ -177,7 +177,7 @@ user_stories:
   as_a: 产品拥有者
   i_want: <Workbench> 把 spec 的分组、widget 与动作区映射到 DashboardGrid，宿主只提供导航与数据客户端
   so_that: 40 个看板与工作台的差异收敛到 spec，而不是 40 份前端实现
-  status: draft
+  status: ready
   roles:
   - r-owner
   - r-dev
@@ -198,7 +198,7 @@ user_stories:
   as_a: 产品拥有者
   i_want: 三个样板（法律 / 投研 / knowledge）在 FACET 与壹座两块宿主上用同一 spec 渲染，并留下结构级对比证据
   so_that: 交互一致性是被证明的，不是被声称的
-  status: draft
+  status: ready
   roles:
   - r-owner
   links:
@@ -218,7 +218,7 @@ user_stories:
   as_a: 领域负责人
   i_want: 在 ability 里声明 surfaces / widgets / actions，使看板与工作台能按能力组合
   so_that: 能力第一次有了界面出口，界面复用能力而不是各自接数据
-  status: draft
+  status: ready
   roles:
   - r-domain
   - r-agent
@@ -243,7 +243,7 @@ user_stories:
   as_a: 产品拥有者
   i_want: dashboard.read / dashboard.run 落在同一个 rbac-decision 裁决点，每个 widget 的按钮都有 gate
   so_that: 谁能看哪块、谁能跑哪个动作是可判的，而不是前端藏按钮
-  status: draft
+  status: ready
   roles:
   - r-owner
   - r-dev
@@ -268,7 +268,7 @@ user_stories:
   as_a: 产品拥有者
   i_want: widget 每次取数与每个动作都带 ability id、op、耗时与 trace id
   so_that: 看板的使用可以被计量与评测，而不是靠猜
-  status: draft
+  status: ready
   roles:
   - r-owner
   - r-agent
@@ -289,7 +289,7 @@ user_stories:
   as_a: 产品拥有者
   i_want: A 类声明/管理型看板由生成器产出 spec，宿主渲染；磁盘上不再有手写看板实现
   so_that: 80+ 块看板不再是 80 份会烂的代码
-  status: draft
+  status: ready
   roles:
   - r-owner
   - r-dev
@@ -314,7 +314,7 @@ user_stories:
   as_a: 产品拥有者
   i_want: 上游失败显示错误态与 reason、无数据显示空态、每个数字带来源与采样时间
   so_that: 我不会因为一排 0 做错决定
-  status: draft
+  status: ready
   roles:
   - r-owner
   - r-domain
@@ -398,6 +398,9 @@ user_stories:
     changes:
     - domain-orchestration-interaction-surface
 history:
+- version: 4
+  date: 2026-12-31
+  note: 回填（facet-interaction-surface-status）：12 条功能故事按六个 change 的真实交付转 ready——店里证据逐条记在 openspec/changes/facet-interaction-surface-status/notes/story-change-evidence.md（ds verify --full 3/3、ds lint:imports 541 files 0 violation、workbench-check + 5 条 spec 单测、三份样板双宿主结构一致 182/117/251 行、ability 声明与 dashboard RBAC/留痕各自的单测）。仍欠：add-surface-contract 1.1 的 git subtree 保留历史不可用（等价 vendor 交付），redesign-tide-workbench 5.3 归档合并待用户确认——两者均非功能缺口。
 - version: 3
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 interaction-surface 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
