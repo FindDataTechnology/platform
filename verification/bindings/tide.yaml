@@ -21,3 +21,33 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-tide-orch-3
+  blueprint: product-blueprints/tide.yaml
+  story: us-tide-task-pool-decoupled
+  scenario: A1
+  title: 任务池代码合入且 tide pool list 可用
+  evidenceMode: mock
+  note: 单测在进程内夹具上覆盖任务池投影、批次规则、任务队列与槽位运行器，不依赖外部服务或真实 harness。
+  tests:
+  - kind: node
+    file: lib/task-pool.test.mjs
+- id: bind-tide-orch-4
+  blueprint: product-blueprints/tide.yaml
+  story: us-tide-flow-weight-tiers
+  scenario: A1
+  title: quick 档只注册一张 implement 卡（tier 解析与 quick 范围校验）
+  evidenceMode: mock
+  note: 单测解析 proposal 头 tier（缺省 full）并用纯函数校验 quick 范围与 quick 任务的单卡形态，不派发真实会话。
+  tests:
+  - kind: node
+    file: lib/flow-weight.test.mjs
+- id: bind-tide-orch-5
+  blueprint: product-blueprints/tide.yaml
+  story: us-tide-flow-weight-tiers
+  scenario: A2
+  title: 越界 quick 声明具名拒绝（quick_scope_exceeded / quick_pattern_change / quick_export_change）
+  evidenceMode: mock
+  note: 单测对超 3 文件、模式面路径与导出面变化给出具名拒绝码，并钉住 tier 缺省时等价 full。
+  tests:
+  - kind: node
+    file: lib/flow-weight.test.mjs
