@@ -131,3 +131,23 @@ bindings:
   tests:
   - kind: node
     file: lib/test/promo-template-instantiate.test.mjs
+- id: bind-content-production-lessons-feed-back-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-lessons-feed-back
+  scenario: A1
+  title: 一轮有回执的内容产出可被下一轮读取的 lessons 条目（带平台与作品标识，实测原样记录）
+  evidenceMode: real
+  note: 真盘真子进程：两条带回执作品（哔哩哔哩 BV1FS2mzME7B 有实测 views/likes/comments，快手 3xn9dkhsf2h29jk 无数据）产出 lessons 2 条，每条带 platform/work_id/round；实测条 observed 且 metrics 为原值、insight 含「浏览 128」；readLessonsForNextRound 可读；真子进程跑 CLI --receipts --metrics --out 落盘 lessons.json exit 0 且 observed=1 data_missing=1。
+  tests:
+  - kind: node
+    file: lib/test/content-lessons.test.mjs
+- id: bind-content-production-lessons-feed-back-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-lessons-feed-back
+  scenario: A2
+  title: 平台侧没有任何表现数据时如实标注 data_missing 且 metrics=null，不以估计值代替
+  evidenceMode: real
+  note: 真盘真子进程：不传 metrics 或指标表只有别的作品 → 全部 data_missing、metrics=null、insight 含「数据缺失」「不以估计值代替」，CLI exit 0 输出 observed=0 data_missing=2；缺作品标识进 skipped；本机真实 wave-c 与 wave-d 状态文件抽 9 条带标识回执（B站 BV×6 + 快手 workId×3）全 data_missing；data_missing 带数字或 observed 无实测 → LESSONS_INVALID；CLI 用法错 exit 2。
+  tests:
+  - kind: node
+    file: lib/test/content-lessons.test.mjs
