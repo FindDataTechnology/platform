@@ -572,7 +572,7 @@ bindings:
     scenario: acc-zhiyu-voice-1
     title: 智语会议语音在场（听链）：能力族契约/频道矩阵 + 分段/WAV/转写/同源 VAD/冷却 与真机端到端
     evidenceMode: mixed
-    note: 合并原三条同场景绑定（live-stage-abilities-reuse / live-stage-meeting-channel / live-stage-meeting-presence，同一场景只能有一条绑定）。能力族契约与频道矩阵、看板配置外置、STT 不可用降级 chat-only、分段/WAV（按 RIFF chunk 解析，不假设 44 字节定长）/同源 VAD 默认值/真回环 HTTP 转写/容器拒发/answer-guard 冷却均为真执行（loopback 假上游）；Windows 真机 15/15 通过；2026-12-31 真会议 + 真实 STT 上游端到端（含 start-meet.ps1 默认听）读数见 abilities/live-stage/evidence-hear-live-meeting.json。
+    note: 合并原三条同场景绑定（live-stage-abilities-reuse / live-stage-meeting-channel / live-stage-meeting-presence，同一场景只能有一条绑定）。能力族契约与频道矩阵、看板配置外置、STT 不可用降级 chat-only、分段/WAV（按 RIFF chunk 解析，不假设 44 字节定长）/同源 VAD 默认值/真回环 HTTP 转写/容器拒发/answer-guard 冷却均为真执行（loopback 假上游）；Windows 真机 15/15 通过；2026-12-31 真会议 + 真实 STT 上游端到端（含 start-meet.ps1 默认听）读数见 abilities/live-stage/evidence-hear-live-meeting.json。；STT 同音听写（真机实测 万星→晚星）在 intro.mjs 命中前归一（ASR_HOMOPHONES 只收实测变体），两棵树各一份回归用例（test-intro-asr-homophone）。
     tests:
       - kind: node
         file: abilities/live-stage/tests/test-ability-contract.mjs
@@ -584,3 +584,8 @@ bindings:
         file: abilities/live-stage/tests/test-meeting-stt.mjs
       - kind: node
         file: abilities/live-stage/tests/test-meeting-presence.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-intro-asr-homophone.mjs
+      - kind: node
+        file: live-stage/test/intro-asr-homophone.test.mjs
+

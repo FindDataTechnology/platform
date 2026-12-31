@@ -15,6 +15,12 @@ const DETAIL = ["详细", "具体", "展开", "多说", "深入", "细讲", "讲
 
 const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
 
+// 语音上游（STT）对品牌专名的同音听写误差：命中前先把实测过的听写变体归一成规范写法。
+// 2026-12-31 真机实测：问「请问万星是什么？」→ STT 转写为「请问晚星是什么？」→ 关键词「万星」命中不了，
+// 掉进待补 fallback。表里只收真机实测出现的变体，不做无依据猜测（避免误命中）。
+const ASR_HOMOPHONES = [["晚星", "万星"]];
+const fixAsr = (s) => ASR_HOMOPHONES.reduce((acc, [heard, canonical]) => acc.split(heard).join(canonical), s);
+
 let cache = { key: "", data: null };
 
 export function load(scene) {
@@ -143,7 +149,7 @@ export function registerFollowup(text, user) {
 
 export function answer(text, user, scene) {
   const { corpus, recipes, file, overlay } = load(scene);
-  const t = norm(text);
+  const t = fixAsr(norm(text));
   if (!t) return null;
   const meta = { version: corpus.version, file, sceneName: overlay ? overlay.scene : (scene || "live") };
 
