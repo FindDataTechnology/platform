@@ -63,7 +63,7 @@ const ALL_NAV = [
   // redesign-tide-workbench: five stable zones (工作台 → 对话 → 知识资产 →
   // 能力供给 → 运行协作). `machines`/`flows` moved into the workbench/run
   // zones; the retired `blueprints` is out.
-  "workbench", "projects", "inbox", "tasks", "flows",
+  "workbench", "dashboards", "projects", "inbox", "tasks", "flows",
   "chat",
   "knowledge", "resources", "memory", "office",
   "agents", "tuning", "apps", "abilities", "domains", "product-blueprints",
