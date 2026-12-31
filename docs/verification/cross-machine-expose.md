@@ -1,7 +1,7 @@
 # 跨机对外入口（cross-machine-expose）：机制能力 + 可插拔鉴权 真机纵切
 
 `openspec/changes/cross-machine-expose`。解决的问题：跨机访问此前只有临时特例
-（`tailscale serve --http=3155` 把 FACET 裸奔给整个 tailnet、直播二维码指向 `100.64.0.10:8790`、
+（`tailscale serve --http=3155` 把 FACET 裸奔给整个 tailnet、直播二维码指向 `198.51.100.10:8790`、
 手写 `ability-endpoints.json`、桌面快捷方式）——网络可达 ≠ 授权、不可撤销、无审计、初次布置与
 持续同步全凭手记；且开源项目不能把人类鉴权写死成自家 Logto。
 
@@ -107,6 +107,6 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
 
 - 控制台网页「我的机器 → 对外入口」页面（React + 五语 i18n）：本轮用户可见面是 CLI + HTTP API + 真实对外入口；页面可直接消费 `/api/expose/*`。
 - P0 收口迁移三个历史特例：`tailscale serve --http=3155` 裸入口（仍在本机 tailnet-only 运行，建议迁到本机制
-  `private`/`gateway` 或撤掉）、直播二维码 `100.64.0.10:8790`、launchd 反隧道 `com.chengsi-facet-tunnel`。
+  `private`/`gateway` 或撤掉）、直播二维码 `198.51.100.10:8790`、launchd 反隧道 `com.chengsi-facet-tunnel`。
 - FACET 旧 Logto 登录（`createLogtoAuth`）尚未改走 `auth-provider`（当前 `/api/expose/*` 自成账号边界；`oidc` provider 已实现通用 discovery/PKCE/JWKS 与 Logto preset，尚未接真实 IdP 真机验收）。
 - `ability-endpoints.json` 改为目录投影、多边缘/令牌轮换、离线缓存。
