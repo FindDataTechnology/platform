@@ -701,13 +701,16 @@ describe("blueprintFileFor：领域 id → 真正声明它的蓝图文件", () =
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
-  it("真数据钉：泵当前写错的正是这两行", () => {
-    assert.strictEqual(blueprintFileFor("yizuo-platform", realRepoRoot), "product-blueprints/yizuo.yaml");
+  it("真数据钉：解析结果必须是盘上真实存在的蓝图文件", () => {
+    // product-blueprints/yizuo-platform.yaml 现已在盘上（12-31 新增），同名
+    // 文件直接命中；facet 仍走 uses.domains 声明者回退。两条都必须指向真文件。
+    const yizuo = blueprintFileFor("yizuo-platform", realRepoRoot);
+    assert.strictEqual(yizuo, "product-blueprints/yizuo-platform.yaml");
+    assert.ok(existsSync(path.join(realRepoRoot, yizuo)));
+    // facet 现也有同名蓝图文件（product-blueprints/facet.yaml）→ 同名直取。
     const facet = blueprintFileFor("facet", realRepoRoot);
-    assert.match(facet, /^product-blueprints\/facet-/);
+    assert.strictEqual(facet, "product-blueprints/facet.yaml");
     assert.ok(existsSync(path.join(realRepoRoot, facet)));
-    assert.strictEqual(existsSync(path.join(realRepoRoot, "product-blueprints", "yizuo-platform.yaml")), false,
-      "前提仍成立：yizuo-platform.yaml 不存在，拼名字的旧写法必然写出幻影白名单");
   });
 });
 

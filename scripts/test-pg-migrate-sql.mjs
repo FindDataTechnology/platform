@@ -5,7 +5,7 @@
 // 判据 `migrate-idempotent`：迁移 SQL 在空库连跑两次无错（IF NOT EXISTS 全覆盖）。
 //
 // 覆盖两份基线：
-//   · scripts/tide-pg-migrate.sql      —— tide 台账 26 张 public 表
+//   · scripts/tide-pg-migrate.sql      —— tide 台账 30 张 public 表（12-31 增 share_* 四张）
 //   · scripts/platform-pg-migrate.sql  —— Platform 六 schema（main/fleets/trace/
 //     clusters/blueprints/task_flows）幂等基线
 //
@@ -64,10 +64,10 @@ test("静态：负向对照——非幂等的 CREATE / 破坏性 DROP TABLE 会�
   assert.ok(bad.some((x) => /DROP TABLE y/.test(x)));
 });
 
-test("静态：tide 基线覆盖 26 张 public 表（含 task_ledger / wave_ledger / changes / direction_residue_events / tide_alert_acks / tide_alert_notifications）", () => {
+test("静态：tide 基线覆盖 30 张 public 表（含 task_ledger / wave_ledger / changes / direction_residue_events / tide_alert_acks / tide_alert_notifications / share_* 四张）", () => {
   const tables = [...tideSql.matchAll(/^CREATE TABLE IF NOT EXISTS\s+([a-z_][a-z0-9_]*)\s*\(/gm)].map((m) => m[1]);
-  assert.equal(tables.length, 26, `tide-pg-migrate.sql 表数应为 26，实际 ${tables.length}`);
-  for (const need of ["task_ledger", "task_events", "wave_ledger", "wave_reviews", "changes", "direction_residue_events"]) {
+  assert.equal(tables.length, 30, `tide-pg-migrate.sql 表数应为 30，实际 ${tables.length}`);
+  for (const need of ["task_ledger", "task_events", "wave_ledger", "wave_reviews", "changes", "direction_residue_events", "share_packages", "share_receipts", "share_events", "share_page_marks"]) {
     assert.ok(tables.includes(need), `缺表 ${need}`);
   }
   assert.match(tideSql, /CREATE OR REPLACE VIEW sqlite_master AS/);
@@ -178,7 +178,7 @@ test("活臂：空库连跑两份迁移 SQL 各两次均 rc=0 且表数正确", 
 
     const tideTables = run(["-d", "tide_check", "-tAc", "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'"]);
     assert.equal(tideTables.status, 0, tideTables.stderr);
-    assert.equal(Number(String(tideTables.stdout).trim()), 26, `tide 迁移后 public 表数应为 26，实际 ${tideTables.stdout}`);
+    assert.equal(Number(String(tideTables.stdout).trim()), 30, `tide 迁移后 public 表数应为 30，实际 ${tideTables.stdout}`);
 
     const platformTables = run(["-d", "platform_check", "-tAc", "SELECT count(DISTINCT table_schema) FROM information_schema.tables WHERE table_schema IN ('main','fleets','trace','clusters','blueprints','task_flows')"]);
     assert.equal(platformTables.status, 0, platformTables.stderr);

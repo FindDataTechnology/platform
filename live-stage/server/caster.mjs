@@ -3,8 +3,13 @@
 import { chromium } from "playwright-core";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const OUT = "D:/live-stage/out";
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+// 分层仓：运行态根默认 live-stage/（out/ 在里面），可用 LIVE_STAGE_ROOT 指到别处；CDP 端口默认 9222，可用 CDP_PORT 覆盖。
+const ROOT = process.env.LIVE_STAGE_ROOT || path.resolve(HERE, "..");
+const OUT = path.join(ROOT, "out");
+const CDP_URL = "http://127.0.0.1:" + (process.env.CDP_PORT || "9222");
 const CAST = path.join(OUT, "cast.jpg");
 const META = path.join(OUT, "cast.json");
 fs.mkdirSync(OUT, { recursive: true });
@@ -14,7 +19,7 @@ let frame = 0;
 async function main() {
   let browser = null;
   for (;;) {
-    try { browser = await chromium.connectOverCDP("http://127.0.0.1:9222"); break; }
+    try { browser = await chromium.connectOverCDP(CDP_URL); break; }
     catch (e) { console.log("wait chrome: " + e.message.split("\n")[0]); await new Promise((r) => setTimeout(r, 2000)); }
   }
   const ctx = browser.contexts()[0];

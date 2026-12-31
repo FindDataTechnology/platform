@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// workspace-only: needs sibling finddata/fd-industry-data (pytest suite test_edu_catalog_surface.py)
 // 教育目录：空结果与通道故障分离（故事 us-edu-empty-vs-error）。
 // 真跑兄弟仓 fd-industry-data 的 pytest 用例：
 //   - test_each_failure_reason_enum：每个通道故障 reason 都返回 status=channel_failure，

@@ -15,6 +15,10 @@ test("all four shell views render without a routing provider", async ({ page }) 
   // Pin zh-CN: the infra views' copy assertions below read Chinese strings
   // (the shell's locale store, same key the 壹座 suite uses).
   await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
+  // The e2e facet service runs loopback-no-login and answers whoami as
+  // owner@local; a signed-in visitor's `#/` lands on #/home, so the public
+  // (anonymous) face this test reads has to be pinned explicitly.
+  await page.route("**/api/whoami", (route) => route.fulfill({ json: { email: null, groups: [] } }));
 
   // intro: the landing carries its CTAs and the footer ladder.
   await page.goto(`${base}/#/`);
@@ -628,7 +632,8 @@ test("market refetches when the locale switches, list and open dialog alike", as
 
   // Cross-track search: a keyword that exists ONLY in the en overlay block.
   await page.getByTestId("pack-search-input").fill("English sentinel");
-  await page.getByRole("button", { name: "Search" }).click();
+  // Scoped: the shell header carries its own global-search trigger (⌘K).
+  await page.getByTestId("pack-filters").getByRole("button", { name: "Search" }).click();
   await expect(page.locator('[data-testid^="pack-card-"]')).toHaveCount(1);
   await expect(card).toContainText("Facet Shell Smoke Pack");
 
@@ -640,7 +645,7 @@ test("market refetches when the locale switches, list and open dialog alike", as
   // carry a version, and the listing has no locale-based row filter, so the
   // full list is both of them.
   await page.getByTestId("pack-search-input").fill("");
-  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByTestId("pack-filters").getByRole("button", { name: "Search" }).click();
   await expect(page.getByTestId("pack-market-skeleton")).toHaveCount(0);
   await expect(page.locator('[data-testid^="pack-card-"]')).toHaveCount(2);
 
@@ -1039,6 +1044,7 @@ test("switching views lands at the top of the new view", async ({ page }) => {
 // carrying its task name, and the sections below nest under it.
 test("every public view carries exactly one page heading", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
+  await page.route("**/api/whoami", (route) => route.fulfill({ json: { email: null, groups: [] } }));
   const EXPECTED = [
     // 入口页的 h1 = entryPlaza.hero.title。2026-12-01 首屏文案随「面向新人」重写为
     // 「智能体能用的能力，这里有人打包好了。」（web/src/locales/<l>/common.json）；测试跟文案走。
@@ -1396,6 +1402,7 @@ test("技能卡片在目录内打开自己的详情（polish-facet-mcp-surface 4
 });
 
 test("入口页显示 3 张真实缩略卡，取数失败退回灰底 chip", async ({ page }) => {
+  await page.route("**/api/whoami", (route) => route.fulfill({ json: { email: null, groups: [] } }));
   await page.route("**/generated/counts.json", (route) => route.fulfill({ json: PREVIEW_FIXTURE }));
   await page.goto(`${base}/#/`);
   const preview = page.getByTestId("entry-catalog-preview");
@@ -1421,6 +1428,7 @@ test("入口页显示 3 张真实缩略卡，取数失败退回灰底 chip", asy
 });
 
 test("入口页预览高度与库存规模无关（固定 3 条）", async ({ page }) => {
+  await page.route("**/api/whoami", (route) => route.fulfill({ json: { email: null, groups: [] } }));
   await page.route("**/generated/counts.json", (route) => route.fulfill({ json: PREVIEW_FIXTURE }));
   await page.goto(`${base}/#/`);
   await expect(page.getByTestId("entry-catalog-preview")).toBeVisible({ timeout: 20000 });

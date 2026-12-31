@@ -2,8 +2,15 @@
 // 用法: node browse.mjs <scriptName>
 import { chromium } from "playwright-core";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const SCRIPTS = JSON.parse(fs.readFileSync("D:/live-stage/scripts.json", "utf8"));
+const HERE = path.dirname(fileURLToPath(import.meta.url));           // live-stage/scripts
+const STAGE_ROOT = path.resolve(HERE, "..");                          // live-stage
+const RUN_ROOT = process.env.LIVE_STAGE_ROOT || STAGE_ROOT;           // 运行态根：out/ 在下面
+const OUT = path.join(RUN_ROOT, "out");
+const CDP_URL = "http://127.0.0.1:" + (process.env.CDP_PORT || "9222");
+const SCRIPTS = JSON.parse(fs.readFileSync(path.join(HERE, "scripts.json"), "utf8"));
 const name = process.argv[2];
 const steps = SCRIPTS[name];
 if (!steps) {
@@ -13,7 +20,7 @@ if (!steps) {
 
 const log = [];
 try {
-  const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
+  const browser = await chromium.connectOverCDP(CDP_URL);
   const ctx = browser.contexts()[0];
   const page = ctx.pages()[0] || (await ctx.newPage());
   page.setDefaultTimeout(15000);
@@ -69,7 +76,7 @@ try {
       }
       if (s.wait) await page.waitForTimeout(s.wait);
       if (s.shot) {
-        await page.screenshot({ path: "D:/live-stage/out/" + s.shot });
+        fs.mkdirSync(OUT, { recursive: true }); await page.screenshot({ path: path.join(OUT, s.shot) });
         log.push("shot " + s.shot);
       }
     } catch (e) {

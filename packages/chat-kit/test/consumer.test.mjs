@@ -22,5 +22,7 @@ test("壹座 declares and imports the published package", () => {
   const web = readJson("web/package.json");
   assert.equal(web.dependencies["@finddatatechnology/chat-kit"], `^${pkg.version}`);
   const bubble = readFileSync(path.join(root, "web/src/components/chat-kit/MessageBubble.tsx"), "utf8");
-  assert.match(bubble, /from "@finddatatechnology\/chat-kit"/);
+  // 2026-12-31 surface migration: MessageBubble renders the published
+  // facet-components chat primitive (chat-kit package remains declared by web).
+  assert.match(bubble, /from "@finddatatechnology\/facet-components\/chat\/primitives"/);
 });

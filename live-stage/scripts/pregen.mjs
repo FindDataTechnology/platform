@@ -2,10 +2,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { synth, cacheKey } from "./tts.mjs";
-import { load } from "./intro.mjs";
+import { fileURLToPath } from "node:url";
+import { synth, cacheKey } from "../server/tts.mjs";
+import { load } from "../server/intro.mjs";
 
-const ROOT = "D:/live-stage";
+// 分层仓：唯一实现（tts/intro）在 server/，音频缓存跟运行态根 LIVE_STAGE_ROOT。
+const HERE = path.dirname(fileURLToPath(import.meta.url));   // live-stage/scripts
+const ROOT = process.env.LIVE_STAGE_ROOT || path.resolve(HERE, "..");
 const CACHE = path.join(ROOT, "cache", "tts");
 const voice = process.argv[2] || "zh-CN-XiaoxiaoNeural";
 fs.mkdirSync(CACHE, { recursive: true });

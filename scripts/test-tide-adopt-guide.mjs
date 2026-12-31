@@ -38,6 +38,10 @@ test("adoption doc exists and records the six-face model and first case", () => 
   assert.match(doc, /L4-tide-native/);
   assert.match(doc, /coverage-backfill/);
   for (const name of ["AGENTS.md", "docs/development-flows.md"]) {
-    assert.match(fs.readFileSync(path.join(ROOT, name), "utf8"), /tide-adopt/);
+    const file = path.join(ROOT, name);
+    // AGENTS.md is a workspace-only file (make-public-snapshot excludes it: it
+    // names internal cluster hosts), so the public repo checks only what ships.
+    if (name === "AGENTS.md" && !fs.existsSync(file)) continue;
+    assert.match(fs.readFileSync(file, "utf8"), /tide-adopt/);
   }
 });

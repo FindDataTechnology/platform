@@ -1,24 +1,29 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = "D:/live-stage";
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+// 代码树根 = live-stage/（pages/ scripts/ ability/ 在里面）；运行态根（out/ videos/ state.json）默认同根，可用 LIVE_STAGE_ROOT 指到别处。
+const STAGE_ROOT = path.resolve(HERE, "..");
+const ROOT = process.env.LIVE_STAGE_ROOT || STAGE_ROOT;
 const OUT = path.join(ROOT, "out");
 const VIDEOS = path.join(ROOT, "videos");
 const LAYOUT = path.join(ROOT, "layout.json");
-const ABILITY = path.join(ROOT, "ability");
+const ABILITY = path.join(STAGE_ROOT, "ability");
 const PROFILES = path.join(ABILITY, "stage-present", "profiles.json");
-const PORT = 8787;
+const PORT = Number(process.env.STAGE_PORT || 8787);
 const STATE = path.join(ROOT, "state.json");
 
 const MIME = { ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".m4v": "video/mp4" };
+// URL → [代码树里的相对路径, content-type]：分层仓把页面放 pages/、脚本放 scripts/、能力放 ability/。
 const STATIC = {
-  "/stage.html": "text/html; charset=utf-8",
-  "/cast.html": "text/html; charset=utf-8",
-  "/video.html": "text/html; charset=utf-8",
-  "/layout.js": "application/javascript; charset=utf-8",
-  "/meeting.html": "text/html; charset=utf-8",
-  "/ability/stage-present/runtime.js": "application/javascript; charset=utf-8",
+  "/stage.html": ["pages/stage.html", "text/html; charset=utf-8"],
+  "/cast.html": ["pages/cast.html", "text/html; charset=utf-8"],
+  "/video.html": ["pages/video.html", "text/html; charset=utf-8"],
+  "/layout.js": ["scripts/layout.js", "application/javascript; charset=utf-8"],
+  "/meeting.html": ["pages/meeting.html", "text/html; charset=utf-8"],
+  "/ability/stage-present/runtime.js": ["ability/stage-present/runtime.js", "application/javascript; charset=utf-8"],
 };
 
 // ---- stage-present 能力档案（频道无关：live / meeting / …） ----
@@ -160,9 +165,10 @@ http
       return;
     }
     if (STATIC[url]) {
-      const f = path.join(ROOT, url.slice(1));
+      const [rel, mime] = STATIC[url];
+      const f = path.join(STAGE_ROOT, rel);
       if (!fs.existsSync(f)) { res.writeHead(404); res.end("missing " + url); return; }
-      res.writeHead(200, { "content-type": STATIC[url], "cache-control": "no-store" });
+      res.writeHead(200, { "content-type": mime, "cache-control": "no-store" });
       res.end(fs.readFileSync(f));
       return;
     }
@@ -197,7 +203,7 @@ http
     }
     if (url === "/" || url === "/index.html") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-      res.end(fs.readFileSync(path.join(ROOT, "stage.html")));
+      res.end(fs.readFileSync(path.join(STAGE_ROOT, "pages", "stage.html")));
       return;
     }
     res.writeHead(404, { "content-type": "text/plain" });
