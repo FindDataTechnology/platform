@@ -1,0 +1,24 @@
+change: content-template-instantiation
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: content-template-instantiation
+    harness: doubao
+    title: 宣传模板槽位校验 + 五模板两档封面实例化 + 计划对账 + CLI
+    files:
+      - lib/promo-template-instantiate.js
+      - scripts/instantiate-promo-topic.mjs
+      - lib/test/promo-template-instantiate.test.mjs
+    acceptance:
+      - id: cp-template-instantiation
+        kind: command-succeeds
+        command: node --test lib/test/promo-template-instantiate.test.mjs
+        note: |
+          (A1) 实例化新主题 → 计划 artifacts 为 T01–T05，时长 [9,15,15,30,5]s、比例与清单逐项一致（T03 audio-only/9:16/16:9、
+               T04 9:16/16:9、T05 16:9/9:16），covers 为 3:4（1080x1440）+ 16:9（1920x1080）；CLI --out 落盘计划 JSON 且 exit 0。
+               另：若本机存在真实 template-manifest.json（promo-template/1）则用它实例化并断言同样 5 个模板与时长。
+          (A2) 槽位缺 body_headline 与示意画面缺「示意」角标 → TEMPLATE_SLOT_MISSING，消息点名 body（topic.teaser.body_headline）、
+               proof（topic.proof.badge）并写「已中止，未产出任何半成品」；CLI exit 1 且 --out 文件不存在；
+               清单/计划不一致与用法/读盘错误各有 code 或 exit 2。

@@ -111,3 +111,23 @@ bindings:
   tests:
   - kind: node
     file: lib/test/content-publish-receipt.test.mjs
+- id: bind-content-production-template-instantiation-a1
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-template-instantiation
+  scenario: A1
+  title: 新主题实例化产出 T01–T05 五模板 + 3:4/16:9 两档封面，时长比例符合清单
+  evidenceMode: real
+  note: 真盘：instantiatePromoTopic 断言 artifacts T01–T05、时长 [9,15,15,30,5]s、比例逐项等于清单（T03 audio-only/9:16/16:9 等）、covers 3:4（1080x1440）+16:9（1920x1080）；CLI --out 落盘计划 JSON exit 0；本机真实 template-manifest.json（promo-template/1）同样实例化通过。
+  tests:
+  - kind: node
+    file: lib/test/promo-template-instantiate.test.mjs
+- id: bind-content-production-template-instantiation-a2
+  blueprint: product-blueprints/content-production.yaml
+  story: S-cp-template-instantiation
+  scenario: A2
+  title: 槽位缺必填字段点名槽位并中止，不产出半成品
+  evidenceMode: real
+  note: 真盘：缺 teaser.body_headline 与示意缺「示意」角标 → TEMPLATE_SLOT_MISSING 点名 body（topic.teaser.body_headline）/proof（topic.proof.badge）并写已中止；CLI exit 1 且 --out 文件不存在；清单/计划不一致与错误边界各有 code 或 exit 2。
+  tests:
+  - kind: node
+    file: lib/test/promo-template-instantiate.test.mjs
