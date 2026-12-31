@@ -37,8 +37,8 @@ scenarios:
     expect: "pass"
   - story: S-live-three-part-answer
     scenario: A2
-    kind: command-fails
+    kind: exit-code
     target: 'node live-stage/scripts/lint.mjs live --corpus live-stage/test/fixtures/corpus-missing-cta.json'
-    expect: "fail"
+    expect: 1
 env_gated:
   - 新机器按 README 起四个面（需 OBS / Chrome CDP / TTS / 知库端点）；缺依赖时标 BLOCKED 并写明缺什么
