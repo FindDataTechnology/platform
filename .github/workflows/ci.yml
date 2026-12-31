@@ -433,6 +433,25 @@ jobs:
   gates:
     name: lint → contracts → typecheck → locales → build
     runs-on: ubuntu-latest
+    # verification-node runs the bound tests in this job: share-expiry-revoke A4
+    # uses the PG-only zhiyu store (needs the same postgres service + test URL
+    # as the unit matrix) and live-stage video-library A1 needs ffmpeg.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: zhiyu_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d zhiyu_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ZHIYU_TEST_PG_URL: postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test
     # 2026-11-15 (shard-the-e2e-lane): the fast e2e lane moved to the `e2e`
     # matrix below — it was 1731 s of this job's 1906 s (91%), and sharding by
     # FILE LIST across runners is the only parallelism this suite admits (the
@@ -933,6 +952,9 @@ jobs:
       - name: Verifiability policy (PR changed code must carry bound evidence)
         if: github.event_name == 'pull_request'
         run: node scripts/check-verifiability.mjs --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.sha }}"
+
+      - name: Ensure ffmpeg for live-stage video fixture (verification mapped tests)
+        run: command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
 
       - name: Verification mapped node tests (evidence)
         id: verification-node

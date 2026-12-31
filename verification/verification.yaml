@@ -623,3 +623,15 @@ bindings:
     tests:
       - kind: node
         file: scripts/test-agent-runner.mjs
+
+  - id: bind-facet-shell-overflow-locale-matrix-a1
+    blueprint: product-blueprints/facet.yaml
+    story: us-facet-domain-anonymous-browse
+    scenario: acc-facet-domain-browse-1
+    title: 五语言 × 四种壳视图 × 六档宽度横向溢出矩阵（匿名面）
+    evidenceMode: real
+    note: Playwright 真跑本机 facet shell（e2e/facet-shell-overflow.spec.js）逐语言逐视图逐宽度断言无横向滚动；本次令用例 pin /api/whoami 匿名（与 facet-shell.spec.js 同款），否则 loopback-no-login 的 owner@local 会把 `#/` 送到 #/home，公开 intro 锚点不出现（公开快照 e2e shard2 唯一无 flake 史红）。
+    tests:
+      - kind: playwright
+        file: e2e/facet-shell-overflow.spec.js
+        titleIncludes: no view overflows horizontally in any locale at any width
