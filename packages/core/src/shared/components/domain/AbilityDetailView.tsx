@@ -24,8 +24,8 @@ import {
 } from "../../lib/localizedContent";
 import { abilityFormGroups, abilityInterfaceOf, localizeWidgetTitle, type AbilityFormKind } from "../../lib/ability-forms";
 import { LOCALE_DISPLAY_NAMES, SUPPORTED_LOCALES } from "../../i18n/config";
-import { SurfaceState } from "../states/SurfaceState";
-import { useChatStore } from "../../../store/chat-store";
+import { SurfaceState } from "@platform/core/shared/components/states/SurfaceState";
+import { useChatStore } from "@platform/core/store/chat-store";
 
 export type AbilityUseTarget = "chat";
 

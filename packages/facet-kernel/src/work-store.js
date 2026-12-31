@@ -765,7 +765,6 @@ function openPostgres(url) {
   }
 
   const query = (sql, params = []) => call((c) => c.query(sql, params));
-  const exec = (sql) => call((c) => c.exec(sql));
 
   function readLease(kind, key) {
     const res = query(

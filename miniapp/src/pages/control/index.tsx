@@ -421,6 +421,26 @@ export default function ControlPage() {
           </>
         )}
 
+        {/* 下钻入口（mobile-control-plane-tier1）：这两页是同一批数据的独立
+            可寻址面——看板页按状态筛选 + 分页，组合页按域看声明与上线差额。
+            放进控制面底部而不是新开 tab：它们都是只读二级面。 */}
+        <View className="cp-drill" data-testid="mp-control-drill">
+          <Text
+            className="cp-drill-link"
+            data-testid="mp-control-drill-tide"
+            onClick={() => void Taro.navigateTo({ url: "/pages/tide/index" })}
+          >
+            潮汐看板（按状态筛选 · 分页）›
+          </Text>
+          <Text
+            className="cp-drill-link"
+            data-testid="mp-control-drill-abilities-board"
+            onClick={() => void Taro.navigateTo({ url: "/pages/abilities-board/index" })}
+          >
+            能力组合（按域看声明与上线差额）›
+          </Text>
+        </View>
+
         <Text className="cp-foot">手机端控制面只读：派活、改目标、发布能力、改故事状态都在桌面端。</Text>
       </ScrollView>
     </View>

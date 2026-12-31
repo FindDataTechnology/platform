@@ -613,6 +613,57 @@ function buildRecomputedCiProbe({ slug, judgedSha, repoLoc }) {
   };
 }
 
+function buildAcceptanceTreeDeclOf(treeRoot, fallbackChangeId = "") {
+  return (t) => {
+    try {
+      const changeId = String(t?.changeId ?? fallbackChangeId ?? "").trim();
+      if (!changeId) return null;
+      // F27: this file is ESM — `require` is undefined here, and the bare
+      // catch below swallowed the ReferenceError, so the archive declaration
+      // was NEVER read on the regate path (measured 2026-12-12: career-wave1
+      // regate produced no dotted story evidence while the same merge chain
+      // via dispatch did). Node's builtin modules import fine; the local
+      // reader needs createRequire, which this file imports at the top.
+      const fs = requireNode("node:fs");
+      const path = requireNode("node:path");
+      const { readAcceptanceDecl } = requireNode("../lib/story-evidence-decl.js");
+      const roots = [path.join(treeRoot, "openspec", "changes", changeId)];
+      const archiveDir = path.join(treeRoot, "openspec", "changes", "archive");
+      if (fs.existsSync(archiveDir)) {
+        for (const d of fs.readdirSync(archiveDir)) {
+          if (d.endsWith(`-${changeId}`)) roots.push(path.join(archiveDir, d));
+        }
+      }
+      for (const dir of roots) {
+        if (!fs.existsSync(dir)) continue;
+        const decl = readAcceptanceDecl(dir);
+        // readAcceptanceDecl already emits the card vocabulary
+        // ({id: "<story>.<scenario>", kind, target, expect, rubric}).
+        if (decl?.ok && Array.isArray(decl.scenarios) && decl.scenarios.length > 0) {
+          // Change-level scenarios are evidence about the WHOLE delivery.
+          // Appending them to EVERY judged card deadlocks a multi-card chain
+          // (1.1 waits on a scenario only 1.2 can make pass, while 1.2 needs
+          // 1.1 — measured 2026-12-21 on tide-interrupted-task-resume). The
+          // dispatch builder rides them on the terminal implement card only;
+          // this reader applies the SAME placement rule instead of inventing
+          // a second one. A card with no acceptance of its own (legacy
+          // whole-change card) still receives the full declaration.
+          const own = Array.isArray(t?.acceptance) ? t.acceptance : [];
+          if (own.length === 0) return decl.scenarios;
+          const { cardMayCarryChangeScenarios } = requireNode("../lib/plan-terminal.js");
+          const { loadTaskPlanFile } = requireNode("../server/tide-task-plan.js");
+          let planTasks = [];
+          try { planTasks = loadTaskPlanFile(path.join(dir, "tasks.yaml"), { changeId }).tasks ?? []; } catch { planTasks = []; }
+          const tid = String(t?.taskId ?? "");
+          const cardId = tid.includes("--") ? tid.slice(tid.lastIndexOf("--") + 2) : "";
+          return cardMayCarryChangeScenarios(cardId, planTasks) ? decl.scenarios : [];
+        }
+      }
+      return null;
+    } catch { return null; }
+  };
+}
+
 async function main() {
   const flags = process.argv.slice(2);
   if (flags.includes("--repoint-ledger")) {
@@ -736,54 +787,7 @@ async function main() {
     // built 17:49). Read the CURRENT tree's acceptance.yaml — active dir first,
     // then the archive entry — and hand it to the probe so re-judging a done
     // card does not stay blind to declarations that were added later.
-    const acceptanceTreeDeclOf = (t) => {
-      try {
-        const changeId = String(t?.changeId ?? task.changeId ?? "").trim();
-        if (!changeId) return null;
-        // F27: this file is ESM — `require` is undefined here, and the bare
-        // catch below swallowed the ReferenceError, so the archive declaration
-        // was NEVER read on the regate path (measured 2026-12-12: career-wave1
-        // regate produced no dotted story evidence while the same merge chain
-        // via dispatch did). Node's builtin modules import fine; the local
-        // reader needs createRequire, which this file imports at the top.
-        const fs = requireNode("node:fs");
-        const path = requireNode("node:path");
-        const { readAcceptanceDecl } = requireNode("../lib/story-evidence-decl.js");
-        const roots = [path.join(treeRoot, "openspec", "changes", changeId)];
-        const archiveDir = path.join(treeRoot, "openspec", "changes", "archive");
-        if (fs.existsSync(archiveDir)) {
-          for (const d of fs.readdirSync(archiveDir)) {
-            if (d.endsWith(`-${changeId}`)) roots.push(path.join(archiveDir, d));
-          }
-        }
-        for (const dir of roots) {
-          if (!fs.existsSync(dir)) continue;
-          const decl = readAcceptanceDecl(dir);
-          // readAcceptanceDecl already emits the card vocabulary
-          // ({id: "<story>.<scenario>", kind, target, expect, rubric}).
-          if (decl?.ok && Array.isArray(decl.scenarios) && decl.scenarios.length > 0) {
-            // Change-level scenarios are evidence about the WHOLE delivery.
-            // Appending them to EVERY judged card deadlocks a multi-card chain
-            // (1.1 waits on a scenario only 1.2 can make pass, while 1.2 needs
-            // 1.1 — measured 2026-12-21 on tide-interrupted-task-resume). The
-            // dispatch builder rides them on the terminal implement card only;
-            // this reader applies the SAME placement rule instead of inventing
-            // a second one. A card with no acceptance of its own (legacy
-            // whole-change card) still receives the full declaration.
-            const own = Array.isArray(t?.acceptance) ? t.acceptance : [];
-            if (own.length === 0) return decl.scenarios;
-            const { cardMayCarryChangeScenarios } = requireNode("../lib/plan-terminal.js");
-            const { loadTaskPlanFile } = requireNode("../server/tide-task-plan.js");
-            let planTasks = [];
-            try { planTasks = loadTaskPlanFile(path.join(dir, "tasks.yaml"), { changeId }).tasks ?? []; } catch { planTasks = []; }
-            const tid = String(t?.taskId ?? task.taskId ?? "");
-            const cardId = tid.includes("--") ? tid.slice(tid.lastIndexOf("--") + 2) : "";
-            return cardMayCarryChangeScenarios(cardId, planTasks) ? decl.scenarios : [];
-          }
-        }
-        return null;
-      } catch { return null; }
-    };
+    const acceptanceTreeDeclOf = buildAcceptanceTreeDeclOf(treeRoot, task?.changeId ?? "");
     probes = await gateProbesOf({ task: { ...task, repo: treeRoot }, evidence, cwd: treeRoot, acceptanceTreeDeclOf });
     // CI: judge the collection commit directly; a never-pushed sha falls through
     // to the repo's pushed base, same as the dispatch path.
@@ -826,7 +830,15 @@ async function main() {
     }
   } else {
     evidence = evidenceOf(task);
-    probes = await gateProbesOf({ task, evidence, cwd: evidence.workspace });
+    // Same terminal-card placement rule as merged mode: change-level scenarios
+    // ride only the terminal implement / merge card, never every card in the chain.
+    const worktreeRoot = evidence.workspace ?? task.repo ?? null;
+    probes = await gateProbesOf({
+      task,
+      evidence,
+      cwd: worktreeRoot,
+      acceptanceTreeDeclOf: worktreeRoot ? buildAcceptanceTreeDeclOf(worktreeRoot, task?.changeId ?? "") : null,
+    });
     // The dispatch-built CI probe uses the recorded gitee/main tip as fallback —
     // the drifted base that refuses as "parallel rewrite". Rebuild it with the
     // branch point recomputed against the lane's own object store. A verdict

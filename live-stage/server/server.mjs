@@ -1,0 +1,206 @@
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = "D:/live-stage";
+const OUT = path.join(ROOT, "out");
+const VIDEOS = path.join(ROOT, "videos");
+const LAYOUT = path.join(ROOT, "layout.json");
+const ABILITY = path.join(ROOT, "ability");
+const PROFILES = path.join(ABILITY, "stage-present", "profiles.json");
+const PORT = 8787;
+const STATE = path.join(ROOT, "state.json");
+
+const MIME = { ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".m4v": "video/mp4" };
+const STATIC = {
+  "/stage.html": "text/html; charset=utf-8",
+  "/cast.html": "text/html; charset=utf-8",
+  "/video.html": "text/html; charset=utf-8",
+  "/layout.js": "application/javascript; charset=utf-8",
+  "/meeting.html": "text/html; charset=utf-8",
+  "/ability/stage-present/runtime.js": "application/javascript; charset=utf-8",
+};
+
+// ---- stage-present 能力档案（频道无关：live / meeting / …） ----
+function readProfiles() {
+  return JSON.parse(fs.readFileSync(PROFILES, "utf8"));
+}
+// 兼容旧接口：/layout.json 返回 live 频道的当前预设（扁平结构，字段与以前一致）
+function readLayout(channel) {
+  const raw = readProfiles();
+  const chName = channel || "live";
+  const ch = raw.channels[chName] || raw.channels.live;
+  const key = ch.current || Object.keys(ch.profiles)[0];
+  const p = ch.profiles[key] || {};
+  return {
+    version: raw.version,
+    channel: chName,
+    preset: key,
+    title: p.title || key,
+    desc: p.desc || "",
+    top: p.top || 0,
+    bottom: p.bottom || 0,
+    left: p.left || 0,
+    right: p.right || 0,
+    canvas: ch.canvas || { w: 1080, h: 1920 },
+    presets: Object.fromEntries(Object.entries(ch.profiles).map(([k, v]) => [k, { title: v.title, top: v.top, bottom: v.bottom, left: v.left, right: v.right }])),
+  };
+}
+function setLayout(body) {
+  const raw = readProfiles();
+  const chName = body.channel || "live";
+  const ch = raw.channels[chName];
+  if (!ch) throw new Error("unknown channel " + chName);
+  let key = ch.current;
+  if (body.preset) {
+    if (!ch.profiles[body.preset]) throw new Error("unknown preset " + body.preset);
+    key = body.preset;
+  }
+  for (const k of ["top", "bottom", "left", "right"]) {
+    if (typeof body[k] === "number") ch.profiles[key][k] = body[k];
+  }
+  ch.current = key;
+  raw.updatedAt = new Date().toISOString();
+  fs.writeFileSync(PROFILES, JSON.stringify(raw, null, 2) + "\n");
+  return readLayout(chName);
+}
+
+function serveVideo(req, res, name) {
+  const safe = path.basename(name);
+  const fp = path.join(VIDEOS, safe);
+  if (!fs.existsSync(fp)) { res.writeHead(404, { "content-type": "text/plain" }); res.end("no video"); return; }
+  const st = fs.statSync(fp);
+  const type = MIME[path.extname(safe).toLowerCase()] || "application/octet-stream";
+  const range = req.headers.range;
+  if (range) {
+    const m = /bytes=(\d*)-(\d*)/.exec(range) || [];
+    let start = m[1] ? parseInt(m[1], 10) : 0;
+    let end = m[2] ? parseInt(m[2], 10) : st.size - 1;
+    if (isNaN(start) || start < 0) start = 0;
+    if (isNaN(end) || end >= st.size) end = st.size - 1;
+    if (start > end) { res.writeHead(416, { "content-range": `bytes */${st.size}` }); res.end(); return; }
+    res.writeHead(206, {
+      "content-type": type,
+      "content-length": end - start + 1,
+      "content-range": `bytes ${start}-${end}/${st.size}`,
+      "accept-ranges": "bytes",
+      "cache-control": "no-store",
+    });
+    fs.createReadStream(fp, { start, end }).pipe(res);
+    return;
+  }
+  res.writeHead(200, { "content-type": type, "content-length": st.size, "accept-ranges": "bytes", "cache-control": "no-store" });
+  fs.createReadStream(fp).pipe(res);
+}
+
+http
+  .createServer((req, res) => {
+    const url = (req.url || "/").split("?")[0];
+    if (req.method === "POST" && url === "/api/player") {
+      let body = "";
+      req.on("data", (c) => { body += c; if (body.length > 8192) req.destroy(); });
+      req.on("end", () => {
+        try { fs.writeFileSync(path.join(OUT, "video-state.json"), body); } catch (e) {}
+        res.writeHead(204); res.end();
+      });
+      return;
+    }
+    if (req.method === "POST" && url === "/api/layout") {
+      let body = "";
+      req.on("data", (c) => { body += c; if (body.length > 4096) req.destroy(); });
+      req.on("end", () => {
+        try {
+          const out = setLayout(JSON.parse(body || "{}"));
+          res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+          res.end(JSON.stringify(out));
+        } catch (e) {
+          res.writeHead(400, { "content-type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ error: e.message }));
+        }
+      });
+      return;
+    }
+    if (req.method === "POST" && url === "/api/state") {
+      let body = "";
+      req.on("data", (c) => { body += c; if (body.length > 65536) req.destroy(); });
+      req.on("end", () => {
+        try { fs.writeFileSync(STATE, body); res.writeHead(204); } catch (e) { res.writeHead(500); }
+        res.end();
+      });
+      return;
+    }
+    if (url === "/layout.json") {
+      let body = "{}";
+      try { body = JSON.stringify(readLayout(new URLSearchParams((req.url || "").split("?")[1] || "").get("channel") || "live")); } catch (e) { body = JSON.stringify({ error: e.message }); }
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+      res.end(body);
+      return;
+    }
+    if (url === "/ability/stage-present/profiles.json") {
+      let body = "{}";
+      try { body = fs.readFileSync(PROFILES, "utf8"); } catch (e) { body = JSON.stringify({ error: e.message }); }
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+      res.end(body);
+      return;
+    }
+    if (url === "/ability/stage-present/ability.json" || url === "/ability/stage-present/SPEC.md") {
+      const f = path.join(ABILITY, "stage-present", url.endsWith(".json") ? "ability.json" : "SPEC.md");
+      if (!fs.existsSync(f)) { res.writeHead(404); res.end("missing"); return; }
+      res.writeHead(200, { "content-type": url.endsWith(".json") ? "application/json; charset=utf-8" : "text/markdown; charset=utf-8", "cache-control": "no-store" });
+      res.end(fs.readFileSync(f));
+      return;
+    }
+    if (url === "/state") {
+      let body = "{}";
+      const _ch = new URLSearchParams((req.url || "").split("?")[1] || "").get("channel") || "live";
+      const _f = _ch === "meeting" ? path.join(OUT, "meeting-state.json") : STATE;
+      try { body = fs.readFileSync(_f, "utf8"); } catch (e) { body = JSON.stringify({ q: null, a: "", speaking: false, count: 0 }); }
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+      res.end(body);
+      return;
+    }
+    if (STATIC[url]) {
+      const f = path.join(ROOT, url.slice(1));
+      if (!fs.existsSync(f)) { res.writeHead(404); res.end("missing " + url); return; }
+      res.writeHead(200, { "content-type": STATIC[url], "cache-control": "no-store" });
+      res.end(fs.readFileSync(f));
+      return;
+    }
+    if (url === "/videos.json") {
+      const f = path.join(VIDEOS, "videos.json");
+      const body = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "{}";
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+      res.end(body);
+      return;
+    }
+    if (url.startsWith("/videos/")) {
+      serveVideo(req, res, decodeURIComponent(url.slice("/videos/".length)));
+      return;
+    }
+    if (url === "/cast.jpg") {
+      try {
+        const buf = fs.readFileSync(path.join(OUT, "cast.jpg"));
+        res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store" });
+        res.end(buf);
+      } catch (e) {
+        res.writeHead(404, { "content-type": "text/plain" });
+        res.end("no frame");
+      }
+      return;
+    }
+    if (url === "/cast.json") {
+      let body = "{}";
+      try { body = fs.readFileSync(path.join(OUT, "cast.json"), "utf8"); } catch (e) {}
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+      res.end(body);
+      return;
+    }
+    if (url === "/" || url === "/index.html") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      res.end(fs.readFileSync(path.join(ROOT, "stage.html")));
+      return;
+    }
+    res.writeHead(404, { "content-type": "text/plain" });
+    res.end("not found");
+  })
+  .listen(PORT, "127.0.0.1", () => console.log("stage server on http://127.0.0.1:" + PORT));

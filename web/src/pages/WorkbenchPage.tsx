@@ -279,7 +279,7 @@ export function WorkbenchPage() {
                 {waitingTotal}
               </span>
             ) : null}
-            <Link to="/inbox" className="ml-auto inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground" data-testid="workbench-waiting-link">
+            <Link to="/inbox" className="ml-auto inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground max-md:min-h-11 max-md:px-2" data-testid="workbench-waiting-link">
               {t("workbench.viewAll")} <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
             </Link>
           </header>
@@ -318,7 +318,7 @@ export function WorkbenchPage() {
                         {action.label}
                       </Button>
                     ))}
-                    <Link to="/inbox" className="ml-auto text-xs text-primary hover:underline">
+                    <Link to="/inbox" className="ml-auto text-xs text-primary hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">
                       {t("workbench.waiting.open")}
                     </Link>
                   </div>
@@ -347,7 +347,7 @@ export function WorkbenchPage() {
           </header>
           <ul className="flex flex-col divide-y divide-border text-sm" data-testid="workbench-active-list">
             <li className="flex items-center justify-between gap-2 py-2">
-              <Link to="/flows" className="text-muted-foreground hover:text-foreground">{t("workbench.active.flows")}</Link>
+              <Link to="/flows" className="text-muted-foreground hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">{t("workbench.active.flows")}</Link>
               <span className="text-right">
                 {flows.status === "loading"
                   ? loadingText
@@ -357,7 +357,7 @@ export function WorkbenchPage() {
               </span>
             </li>
             <li className="flex items-center justify-between gap-2 py-2">
-              <Link to="/fleets" className="text-muted-foreground hover:text-foreground">{t("workbench.active.fleets")}</Link>
+              <Link to="/fleets" className="text-muted-foreground hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">{t("workbench.active.fleets")}</Link>
               <span>
                 {fleets.status === "loading"
                   ? loadingText
@@ -367,7 +367,7 @@ export function WorkbenchPage() {
               </span>
             </li>
             <li className="flex items-center justify-between gap-2 py-2">
-              <Link to="/inbox" className="text-muted-foreground hover:text-foreground">{t("workbench.active.inbox")}</Link>
+              <Link to="/inbox" className="text-muted-foreground hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">{t("workbench.active.inbox")}</Link>
               <span>
                 {inbox.status === "loading"
                   ? loadingText
@@ -377,7 +377,7 @@ export function WorkbenchPage() {
               </span>
             </li>
             <li className="flex items-center justify-between gap-2 py-2">
-              <Link to="/tasks" className="text-muted-foreground hover:text-foreground">{t("workbench.active.cron")}</Link>
+              <Link to="/tasks" className="text-muted-foreground hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">{t("workbench.active.cron")}</Link>
               <span>
                 {!cronSummary.loaded
                   ? notLoadedText
@@ -398,7 +398,7 @@ export function WorkbenchPage() {
           </header>
           <ul className="flex flex-col divide-y divide-border text-sm" data-testid="workbench-blocked-list">
             <li className="flex items-center justify-between gap-2 py-2">
-              <Link to="/inbox" className="text-muted-foreground hover:text-foreground">{t("workbench.blocked.inboxLanes")}</Link>
+              <Link to="/inbox" className="text-muted-foreground hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">{t("workbench.blocked.inboxLanes")}</Link>
               <span>
                 {inbox.status === "loading"
                   ? loadingText
@@ -410,7 +410,7 @@ export function WorkbenchPage() {
               </span>
             </li>
             <li className="flex items-center justify-between gap-2 py-2">
-              <Link to="/machines" className="text-muted-foreground hover:text-foreground">{t("workbench.blocked.machines")}</Link>
+              <Link to="/machines" className="text-muted-foreground hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">{t("workbench.blocked.machines")}</Link>
               <span>
                 {machines.status === "loading"
                   ? loadingText
@@ -422,7 +422,7 @@ export function WorkbenchPage() {
               </span>
             </li>
             <li className="flex items-center justify-between gap-2 py-2">
-              <Link to="/flows" className="text-muted-foreground hover:text-foreground">{t("workbench.blocked.flows")}</Link>
+              <Link to="/flows" className="text-muted-foreground hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">{t("workbench.blocked.flows")}</Link>
               <span>
                 {flows.status === "loading"
                   ? loadingText
@@ -434,7 +434,7 @@ export function WorkbenchPage() {
               </span>
             </li>
             <li className="flex items-center justify-between gap-2 py-2">
-              <Link to="/tasks" className="text-muted-foreground hover:text-foreground">{t("workbench.blocked.cron")}</Link>
+              <Link to="/tasks" className="text-muted-foreground hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">{t("workbench.blocked.cron")}</Link>
               <span>
                 {!cronSummary.loaded
                   ? notLoadedText
@@ -484,7 +484,7 @@ export function WorkbenchPage() {
             <div data-testid="workbench-workspace-projects">
               <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
                 <span>{t("workbench.workspace.projects")}</span>
-                <Link to="/projects" className="hover:text-foreground">{t("workbench.viewAll")}</Link>
+                <Link to="/projects" className="hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">{t("workbench.viewAll")}</Link>
               </div>
               {projectsLoading && !projectsLoaded ? (
                 <p className="text-xs text-muted-foreground">{loadingText}</p>
@@ -499,7 +499,7 @@ export function WorkbenchPage() {
                     const counts = projectOverviewCounts(overviews[p.id]);
                     return (
                       <li key={p.id} className="flex items-center justify-between gap-2 text-sm">
-                        <Link to={href} className="min-w-0 truncate hover:text-primary">{p.name}</Link>
+                        <Link to={href} className="min-w-0 truncate hover:text-primary max-md:block max-md:min-h-11 max-md:py-3">{p.name}</Link>
                         <span className="shrink-0 text-[11px] text-muted-foreground">
                           {counts.sessions !== null ? t("workbench.workspace.projectSessions", { n: counts.sessions }) : null}
                           {counts.sessions !== null && counts.pending !== null ? " · " : null}
@@ -515,7 +515,7 @@ export function WorkbenchPage() {
             <div data-testid="workbench-workspace-machines">
               <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
                 <span>{t("workbench.workspace.machines")}</span>
-                <Link to="/machines" className="hover:text-foreground">{t("workbench.viewAll")}</Link>
+                <Link to="/machines" className="hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">{t("workbench.viewAll")}</Link>
               </div>
               <p className="text-sm">
                 {machines.status === "loading"
@@ -529,7 +529,7 @@ export function WorkbenchPage() {
             <div data-testid="workbench-workspace-resources">
               <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
                 <span>{t("workbench.workspace.resources")}</span>
-                <Link to="/resources" className="hover:text-foreground">{t("workbench.viewAll")}</Link>
+                <Link to="/resources" className="hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">{t("workbench.viewAll")}</Link>
               </div>
               {resourcesLoading && resourceItems.length === 0 ? (
                 <p className="text-xs text-muted-foreground">{loadingText}</p>
@@ -543,7 +543,7 @@ export function WorkbenchPage() {
                     const href = objectUrl("resource", r.id) || "/resources";
                     return (
                       <li key={r.id} className="flex items-center justify-between gap-2 text-sm">
-                        <Link to={href} className="min-w-0 truncate hover:text-primary">{r.title}</Link>
+                        <Link to={href} className="min-w-0 truncate hover:text-primary max-md:block max-md:min-h-11 max-md:py-3">{r.title}</Link>
                         <span className="shrink-0 text-[11px] text-muted-foreground">{r.type}</span>
                       </li>
                     );
@@ -558,7 +558,7 @@ export function WorkbenchPage() {
             <div data-testid="workbench-workspace-sessions">
               <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
                 <span>{t("workbench.workspace.sessions")}</span>
-                <Link to="/chat" className="hover:text-foreground">{t("workbench.viewAll")}</Link>
+                <Link to="/chat" className="hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2">{t("workbench.viewAll")}</Link>
               </div>
               {mySessions.length === 0 ? (
                 <p className="text-xs text-muted-foreground">{t("workbench.workspace.noSessions")}</p>
@@ -568,7 +568,7 @@ export function WorkbenchPage() {
                     const href = objectUrl("session", s.id) || `/chat/${encodeURIComponent(s.id)}`;
                     return (
                       <li key={s.id} className="flex items-center justify-between gap-2 text-sm">
-                        <Link to={href} className="min-w-0 truncate hover:text-primary">{s.title || t("workbench.workspace.untitledSession")}</Link>
+                        <Link to={href} className="min-w-0 truncate hover:text-primary max-md:block max-md:min-h-11 max-md:py-3">{s.title || t("workbench.workspace.untitledSession")}</Link>
                       </li>
                     );
                   })}

@@ -1,0 +1,23 @@
+schema: tide-verification-bindings/1
+domain: verification-scaffold
+bindings:
+- id: bind-verification-scaffold-orch-1
+  blueprint: product-blueprints/verification-scaffold.yaml
+  story: us-verification-scaffold-acp-packet-parallel
+  scenario: acc-verification-scaffold-pkt-1
+  title: verification-scaffold 的 18 槽工作包切分与 ACP 并行派发
+  evidenceMode: mock
+  note: verification-scaffold 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs
+- id: bind-verification-scaffold-orch-2
+  blueprint: product-blueprints/verification-scaffold.yaml
+  story: us-verification-scaffold-evidence-self-iteration
+  scenario: acc-verification-scaffold-iter-1
+  title: verification-scaffold 场景级验证绑定与自迭代收敛
+  evidenceMode: mock
+  note: verification-scaffold 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs

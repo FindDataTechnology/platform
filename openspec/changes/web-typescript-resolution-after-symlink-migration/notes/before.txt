@@ -1,0 +1,50 @@
+../packages/core/src/shared/components/chat-kit/MessageBubble.tsx(13,10): error TS2305: Module '"@finddatatechnology/facet-components/chat/primitives"' has no exported member 'MessageBubble'.
+../packages/core/src/shared/components/tide/HumanBoardView.tsx(24,32): error TS2307: Cannot find module 'react-i18next' or its corresponding type declarations.
+../packages/core/src/shared/components/tide/TaskThreadPanel.tsx(18,32): error TS2307: Cannot find module 'react-i18next' or its corresponding type declarations.
+../packages/core/src/shared/components/tide/ThreadInbox.tsx(9,32): error TS2307: Cannot find module 'react-i18next' or its corresponding type declarations.
+../packages/core/src/shared/components/workbench/BoardWorkbenchView.tsx(12,84): error TS2307: Cannot find module '@finddatatechnology/facet-components' or its corresponding type declarations.
+../packages/core/src/shared/components/workbench/BoardWorkbenchView.tsx(184,22): error TS7006: Parameter 'action' implicitly has an 'any' type.
+../packages/core/src/shared/components/workbench/PackWorkbenchView.tsx(18,32): error TS2307: Cannot find module 'react-i18next' or its corresponding type declarations.
+../packages/facet-components/src/adapters/echarts/register-heatmap.ts(14,30): error TS2307: Cannot find module 'echarts/charts' or its corresponding type declarations.
+../packages/facet-components/src/adapters/echarts/register-heatmap.ts(15,36): error TS2307: Cannot find module 'echarts/components' or its corresponding type declarations.
+../packages/facet-components/src/adapters/echarts/register.ts(16,26): error TS2307: Cannot find module 'echarts/core' or its corresponding type declarations.
+../packages/facet-components/src/adapters/echarts/register.ts(17,61): error TS2307: Cannot find module 'echarts/charts' or its corresponding type declarations.
+../packages/facet-components/src/adapters/echarts/register.ts(18,66): error TS2307: Cannot find module 'echarts/components' or its corresponding type declarations.
+../packages/facet-components/src/adapters/echarts/register.ts(19,29): error TS2307: Cannot find module 'echarts/features' or its corresponding type declarations.
+../packages/facet-components/src/adapters/echarts/register.ts(20,32): error TS2307: Cannot find module 'echarts/renderers' or its corresponding type declarations.
+../packages/facet-components/src/adapters/echarts/register.ts(56,34): error TS2307: Cannot find module 'echarts/core' or its corresponding type declarations.
+../packages/facet-components/src/adapters/graph/index.tsx(20,35): error TS2307: Cannot find module '@xyflow/react' or its corresponding type declarations.
+../packages/facet-components/src/adapters/graph/index.tsx(94,17): error TS2307: Cannot find module '@xyflow/react' or its corresponding type declarations.
+../packages/facet-components/src/adapters/graph/primitives.ts(21,8): error TS2307: Cannot find module '@xyflow/react' or its corresponding type declarations.
+../packages/facet-components/src/adapters/graph/primitives.ts(22,67): error TS2307: Cannot find module '@xyflow/react' or its corresponding type declarations.
+../packages/facet-components/src/adapters/markdown/index.tsx(17,69): error TS2307: Cannot find module 'react-markdown' or its corresponding type declarations.
+../packages/facet-components/src/chat/primitives.ts(7,15): error TS2307: Cannot find module '@finddatatechnology/chat-kit' or its corresponding type declarations.
+../packages/facet-components/src/ui-states/index.tsx(14,24): error TS2307: Cannot find module '@base-ui/react/dialog' or its corresponding type declarations.
+../packages/facet-components/src/ui-states/index.tsx(15,22): error TS2307: Cannot find module '@base-ui/react/menu' or its corresponding type declarations.
+../packages/facet-components/src/ui-states/index.tsx(604,22): error TS7006: Parameter 'next' implicitly has an 'any' type.
+../packages/facet-components/src/ui-states/index.tsx(881,24): error TS7006: Parameter 'next' implicitly has an 'any' type.
+../packages/facet-components/src/ui-states/index.tsx(882,29): error TS7006: Parameter 'highlightedItem' implicitly has an 'any' type.
+src/components/chat-kit/assistant-turn-adapter.ts(7,3): error TS2305: Module '"@finddatatechnology/facet-components/chat/primitives"' has no exported member 'ConversationController'.
+src/components/chat-kit/assistant-turn-adapter.ts(8,3): error TS2305: Module '"@finddatatechnology/facet-components/chat/primitives"' has no exported member 'ConversationStatus'.
+src/components/chat-kit/AssistantTurnKit.tsx(13,3): error TS2305: Module '"@finddatatechnology/facet-components/chat/primitives"' has no exported member 'AssistantTurn'.
+src/components/chat-kit/AssistantTurnKit.tsx(14,8): error TS2305: Module '"@finddatatechnology/facet-components/chat/primitives"' has no exported member 'AssistantTurnLabels'.
+src/components/chat-kit/AssistantTurnKit.tsx(15,8): error TS2305: Module '"@finddatatechnology/facet-components/chat/primitives"' has no exported member 'TurnBlockLike'.
+src/components/chat-kit/chat-header-adapter.ts(5,15): error TS2305: Module '"@finddatatechnology/facet-components/chat/primitives"' has no exported member 'ChatHeaderLabels'.
+src/components/chat-kit/chat-header-adapter.ts(5,33): error TS2305: Module '"@finddatatechnology/facet-components/chat/primitives"' has no exported member 'ChatHeaderProps'.
+src/components/chat-kit/ChatHeaderKit.tsx(12,10): error TS2305: Module '"@finddatatechnology/facet-components/chat/primitives"' has no exported member 'ChatHeader'.
+src/components/chat-kit/markdown-engine.tsx(38,15): error TS7006: Parameter 'props' implicitly has an 'any' type.
+src/components/chat-kit/markdown-engine.tsx(39,16): error TS7006: Parameter 'props' implicitly has an 'any' type.
+src/components/chat-kit/markdown-engine.tsx(40,16): error TS7006: Parameter 'props' implicitly has an 'any' type.
+src/components/chat-kit/markdown-engine.tsx(41,16): error TS7006: Parameter 'props' implicitly has an 'any' type.
+src/components/chat-kit/markdown-engine.tsx(42,16): error TS7006: Parameter 'props' implicitly has an 'any' type.
+src/components/chat-kit/markdown-engine.tsx(43,16): error TS7006: Parameter 'props' implicitly has an 'any' type.
+src/components/chat-kit/markdown-engine.tsx(44,16): error TS7006: Parameter 'props' implicitly has an 'any' type.
+src/components/chat-kit/markdown-engine.tsx(47,19): error TS7031: Binding element 'children' implicitly has an 'any' type.
+src/components/chat-kit/markdown-engine.tsx(48,19): error TS7006: Parameter 'props' implicitly has an 'any' type.
+src/components/chat-kit/markdown-engine.tsx(53,16): error TS7006: Parameter 'props' implicitly has an 'any' type.
+src/components/chat-kit/markdown-engine.tsx(56,16): error TS7006: Parameter 'props' implicitly has an 'any' type.
+src/components/chat-kit/markdown-engine.tsx(57,24): error TS7006: Parameter 'props' implicitly has an 'any' type.
+src/components/chat-kit/MessageBubble.tsx(13,10): error TS2305: Module '"@finddatatechnology/facet-components/chat/primitives"' has no exported member 'MessageBubble'.
+src/components/domain/AbilityDetailView.tsx(27,30): error TS2307: Cannot find module '../states/SurfaceState' or its corresponding type declarations.
+src/components/domain/AbilityDetailView.tsx(28,30): error TS2307: Cannot find module '../../../store/chat-store' or its corresponding type declarations.
+src/components/fleet/FleetCanvas.tsx(283,40): error TS7006: Parameter 's' implicitly has an 'any' type.

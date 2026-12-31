@@ -3866,3 +3866,292 @@ page {
   font-size: 20px;
   color: var(--mp-muted-2);
 }
+
+/* 潮汐看板（pages/tide）：与控制面同一套纸面词表，筛选条横向滚动。 */
+.tb-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--mp-surface-warm);
+}
+
+.tb-filters {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 4px 12px 8px;
+}
+
+.tb-filter {
+  display: inline-block;
+  min-height: 44px;
+  line-height: 44px;
+  padding: 0 14px;
+  margin-right: 8px;
+  font-size: 14px;
+  color: var(--mp-muted-warm-2);
+  background: var(--mp-paper-warm);
+  border: 1px solid var(--mp-line-warm-2);
+  border-radius: 22px;
+}
+
+.tb-filter-on {
+  color: var(--mp-ink-warm);
+  font-weight: 600;
+  background: var(--mp-surface);
+  border-color: var(--mp-line-warm-3);
+}
+
+.tb-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 12px calc(env(safe-area-inset-bottom) + 16px);
+}
+
+.tb-row {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: var(--mp-surface);
+  border: 1px solid var(--mp-line-warm);
+}
+
+.tb-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.tb-row-title {
+  font-size: 16px;
+  color: var(--mp-ink-warm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tb-row-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--mp-muted-warm);
+}
+
+.tb-row-id {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--mp-muted-warm-2);
+}
+
+.tb-skel {
+  height: 72px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: var(--mp-paper-warm);
+}
+
+.tb-empty {
+  padding: 16px 14px;
+  border-radius: 12px;
+  background: var(--mp-paper-warm);
+  margin-bottom: 12px;
+}
+
+.tb-empty-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--mp-muted-warm);
+}
+
+.tb-err {
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--mp-line-warm-2);
+  background: var(--mp-surface);
+  margin-bottom: 12px;
+}
+
+.tb-err-text {
+  font-size: 14px;
+  color: var(--mp-ink-warm);
+}
+
+.tb-err-retry {
+  display: inline-block;
+  margin-top: 8px;
+  min-height: 44px;
+  line-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mp-ink-warm);
+}
+
+.tb-foot {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 16px;
+}
+
+.tb-more {
+  min-height: 44px;
+  line-height: 44px;
+  padding: 0 20px;
+  border-radius: 22px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mp-ink-warm);
+  background: var(--mp-surface);
+  border: 1px solid var(--mp-line-warm-2);
+}
+
+.tb-count {
+  font-size: 13px;
+  color: var(--mp-muted-warm);
+}
+
+.tb-readonly {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--mp-muted-warm-2);
+  text-align: center;
+}
+
+/* 能力组合（pages/abilities-board）：按域一行，右侧给在线/部分未上线。 */
+.ab-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--mp-surface-warm);
+}
+
+.ab-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 12px calc(env(safe-area-inset-bottom) + 16px);
+}
+
+.ab-summary {
+  padding: 4px 2px 8px;
+  font-size: 12px;
+  color: var(--mp-muted-warm);
+}
+
+.ab-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: var(--mp-surface);
+  border: 1px solid var(--mp-line-warm);
+}
+
+.ab-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.ab-row-title {
+  font-size: 16px;
+  color: var(--mp-ink-warm);
+  font-weight: 600;
+}
+
+.ab-row-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--mp-muted-warm);
+}
+
+.ab-row-badge {
+  font-size: 12px;
+  color: var(--mp-muted-warm);
+}
+
+.ab-row-badge-warn {
+  color: var(--mp-warn-2);
+}
+
+.ab-skel {
+  height: 64px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: var(--mp-paper-warm);
+}
+
+.ab-empty {
+  padding: 16px 14px;
+  border-radius: 12px;
+  background: var(--mp-paper-warm);
+  margin-bottom: 12px;
+}
+
+.ab-empty-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--mp-muted-warm);
+}
+
+.ab-err {
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--mp-line-warm-2);
+  background: var(--mp-surface);
+  margin-bottom: 12px;
+}
+
+.ab-err-text {
+  font-size: 14px;
+  color: var(--mp-ink-warm);
+}
+
+.ab-err-retry {
+  display: inline-block;
+  margin-top: 8px;
+  min-height: 44px;
+  line-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mp-ink-warm);
+}
+
+.ab-readonly {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--mp-muted-warm-2);
+  text-align: center;
+}
+
+/* 控制面底部的下钻入口（mobile-control-plane-tier1）：一行一个 44px 命中区。 */
+.cp-drill {
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+  border-radius: 12px;
+  background: var(--mp-surface);
+  border: 1px solid var(--mp-line-warm);
+}
+
+.cp-drill-link {
+  min-height: 44px;
+  line-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+  color: var(--mp-ink-warm);
+}
+
+.cp-drill-link + .cp-drill-link {
+  border-top: 1px solid var(--mp-line-warm);
+}

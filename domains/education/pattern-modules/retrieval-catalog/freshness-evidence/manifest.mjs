@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/retrieval-catalog@0.3.0 module=freshness-evidence
+// @generated-by: domain-pattern/retrieval-catalog@0.4.0 module=freshness-evidence
 export default {
   "schema": "domain-pattern-module/v1",
   "domain": "education",
   "pattern": {
     "id": "retrieval-catalog",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "module": "freshness-evidence",
   "kind": "generated",

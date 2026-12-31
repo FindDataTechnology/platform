@@ -6,9 +6,11 @@ import { fileURLToPath } from "node:url";
 import {
   QUOTA_CONTINUE_PROMPT,
   quotaContinueConfig,
+  quotaExhaustedCooldownMs,
   quotaNoticeInText,
   quotaNoticeOf,
 } from "./quota-continue.mjs";
+import { HARNESS_429_COOLDOWN_MS_DEFAULT } from "./harness-health.mjs";
 
 test("quotaNoticeOf 识别豆包额度用完文本与 quota stopReason", () => {
   assert.equal(QUOTA_CONTINUE_PROMPT, "继续");
@@ -34,9 +36,18 @@ test("quotaNoticeInText 识别非零退出输出里的额度提示", () => {
 
 test("quotaContinueConfig 读取次数与间隔并容错", () => {
   assert.deepEqual(quotaContinueConfig({ TIDE_QUOTA_CONTINUE_MAX: "2", TIDE_QUOTA_CONTINUE_DELAY_MS: "1500" }), { max: 2, delayMs: 1500 });
-  assert.deepEqual(quotaContinueConfig({}), { max: 4, delayMs: 5000 });
-  assert.deepEqual(quotaContinueConfig({ TIDE_QUOTA_CONTINUE_MAX: "bad", TIDE_QUOTA_CONTINUE_DELAY_MS: "-1" }), { max: 4, delayMs: 5000 });
+  assert.deepEqual(quotaContinueConfig({}), { max: 10, delayMs: 5000 });
+  assert.deepEqual(quotaContinueConfig({ TIDE_QUOTA_CONTINUE_MAX: "bad", TIDE_QUOTA_CONTINUE_DELAY_MS: "-1" }), { max: 10, delayMs: 5000 });
   assert.deepEqual(quotaContinueConfig({ TIDE_QUOTA_CONTINUE_MAX: "0", TIDE_QUOTA_CONTINUE_DELAY_MS: "0" }), { max: 0, delayMs: 0 });
+});
+
+test("quotaExhaustedCooldownMs：默认 30min，env 可覆盖，坏值回落默认", () => {
+  assert.equal(quotaExhaustedCooldownMs({}), 30 * 60 * 1000);
+  assert.equal(quotaExhaustedCooldownMs({ TIDE_QUOTA_EXHAUSTED_COOLDOWN_MS: "600000" }), 600000);
+  assert.equal(quotaExhaustedCooldownMs({ TIDE_QUOTA_EXHAUSTED_COOLDOWN_MS: "0" }), 30 * 60 * 1000);
+  assert.equal(quotaExhaustedCooldownMs({ TIDE_QUOTA_EXHAUSTED_COOLDOWN_MS: "bad" }), 30 * 60 * 1000);
+  // 与 429 冷却分离：额度是账号级事实，不该套用 5 分钟的限流窗口。
+  assert.notEqual(quotaExhaustedCooldownMs({}), HARNESS_429_COOLDOWN_MS_DEFAULT);
 });
 
 test("tide runner 接通额度自动续跑（同会话 --resume + 继续，耗尽落 interrupted）", () => {
@@ -48,4 +59,23 @@ test("tide runner 接通额度自动续跑（同会话 --resume + 继续，耗�
   assert.match(src, /quotaNoticeInText\(detail\)/);
   assert.match(src, /quota still exhausted after \$\{quotaContinues\} continue\(s\)/);
   assert.match(src, /err\.code = "ENV_INFRA_ERROR"/);
+});
+
+test("额度冷却只对 doubao-acp 生效，且必须真的调用（不许被短路）", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+  const src = readFileSync(path.join(root, "scripts/tide-run-backlog.mjs"), "utf8");
+  const at = src.indexOf(`quota still exhausted after \${quotaContinues} continue(s)`);
+  assert.ok(at > 0, "找不到额度耗尽分支");
+  const window = src.slice(Math.max(0, at - 1800), at);
+  // 作用域：必须显式限定在 doubao-acp 一个通道上——别的 harness 的额度语义不同，
+  // 不能因为豆包月额度而冷却别的通道。
+  assert.match(window, /canonicalHarnessName\([^)]*\)\s*===\s*"doubao-acp"/, "额度冷却没有限定在 doubao-acp");
+  assert.match(window, /noteHarnessCooldown\("doubao-acp"/, "额度冷却的目标通道必须写死 doubao-acp，不能是「当前通道」变量");
+  assert.match(window, /reason: "quota_exhausted"/, "额度冷却的 reason 必须是 quota_exhausted（不与 rate_limit 混桶）");
+  // 真调用：排除被注释、被 `void 0 &&` 之类短路的情形。
+  const active = window
+    .split("\n")
+    .filter((l) => !/^\s*(\/\/|\*)/.test(l))
+    .join("\n");
+  assert.match(active, /\n\s*noteHarnessCooldown\("doubao-acp", \{/, "noteHarnessCooldown 必须在活跃代码里被调用");
 });

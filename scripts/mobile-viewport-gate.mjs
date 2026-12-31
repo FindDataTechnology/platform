@@ -136,6 +136,23 @@ export function checkRatchet({ pathname, initialJsBytes, baseline = null, maxGro
   return null;
 }
 
+/**
+ * Whether a page's measurement may be written into the JS baseline by
+ * `--update-baseline`. Only pages that actually loaded qualify: a navigation
+ * failure or a blank page (no scripts observed / zero bytes) is a broken
+ * measurement, and recording it would silently disable the ratchet for that
+ * route.
+ */
+export function isBaselineRecordable(page) {
+  if (!page || typeof page !== "object") return false;
+  const m = page.metrics ?? {};
+  if (!(Number(m.initialJsBytes) > 0)) return false;
+  if (!(Number(m.scriptCount) > 0)) return false;
+  const kinds = new Set((page.violations ?? []).map((v) => v?.kind));
+  if (kinds.has("navigation")) return false;
+  return true;
+}
+
 // ── console / HTTP error rules (round 21) ────────────────────────────────────
 //
 // The gate counted console errors and then ignored them: all 11 routes logged
@@ -1122,6 +1139,7 @@ export async function runViewportGate({
   const report = {
     schema: VIEWPORT_REPORT_SCHEMA,
     generatedAt,
+    name,
     sourceCommit: commit || gitHead(workspace),
     base,
     scheme,
@@ -1196,8 +1214,9 @@ export function renderViewportMarkdown(report) {
   lines.push(
     `- 预算（按路由分级，见 scripts/mobile-budget-policy.json）：横向溢出 ≤ ${report.budgets.maxOverflowPx}px · 独立控件 ≥ ${report.budgets.minHitPx}×${report.budgets.minHitPx}pt · LCP ≤ ${report.budgets.lcpMs}ms${classList ? ` · 初始 JS ${classList}` : ""}`,
   );
-  if (report.ratchet?.baselinePath) {
-    lines.push(`- 棘轮：对标 ${report.ratchet.baselinePath}，容许增长 ${(report.ratchet.toleranceBytes / 1024).toFixed(1)}KB（只吸收抖动，功能增长须重登基线）`);
+  if (report.ratchet) {
+    const toleranceKb = ((report.ratchet.maxGrowthBytes ?? report.ratchet.toleranceBytes ?? 0) / 1024).toFixed(1);
+    lines.push(`- 棘轮：对标基线（更新于 ${report.ratchet.baselineUpdated ?? report.ratchet.baselinePath ?? "—"}），容许增长 ${toleranceKb}KB（只吸收抖动，功能增长须重登基线）`);
   }
   lines.push(`- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — ${report.summary.passed}/${report.summary.pages} 页通过，${report.summary.totalViolations} 条违规`);
   lines.push("");
@@ -1248,9 +1267,8 @@ export function renderViewportMarkdown(report) {
   lines.push("## 复跑");
   lines.push("");
   lines.push("```bash");
-  lines.push(`node scripts/mobile-viewport-gate.mjs --base ${report.base} --paths ${report.pages.map((p) => p.path).join(",")} --out evidence/mobile-audit/out`);
-  lines.push("node --test scripts/test-mobile-viewport-gate.mjs");
-  lines.push("node scripts/mobile-viewport-gate-selftest.mjs --out evidence/mobile-audit/out");
+  lines.push(`node scripts/mobile-viewport-gate.mjs --base ${report.base} --paths ${report.pages.map((p) => p.path).join(",")} --out evidence/mobile-audit/out --name ${report.name ?? "viewport-audit"} --scheme ${report.scheme ?? "light"}`);
+  lines.push("node --test test/mobile-viewport-budget-policy.test.mjs test/mobile-page-state.test.mjs test/mobile-console-verdict.test.mjs test/mobile-dark.test.mjs");
   lines.push("```");
   lines.push("");
   return lines.join("\n");
@@ -1407,7 +1425,11 @@ async function main() {
   if (args["update-baseline"]) {
     const pathsMap = baseline?.paths && typeof baseline.paths === "object" ? { ...baseline.paths } : {};
     for (const p of report.pages) {
-      if (!p.ok && p.violations.some((v) => v.kind === "navigation")) continue;
+      // Never seed a baseline from a page that did not actually load: when the
+      // proxy crashes mid-run the gate sees a blank page with initialJsBytes 0,
+      // and recording that 0 would silently disable the ratchet for the route
+      // (observed 2026-12-31 on /domains). Only loaded pages are recordable.
+      if (!isBaselineRecordable(p)) continue;
       pathsMap[p.path] = {
         initialJsBytes: p.metrics.initialJsBytes,
         lcpMs: p.metrics.lcpMs,

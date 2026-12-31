@@ -1,0 +1,14 @@
+# story 场景证据声明：CI 陈旧断言修好这件事，以本 change 的 acceptance 为证。
+id: mobile-interaction-ci-green
+kind: acceptance
+script: acceptance/mobile-interaction-ci-green.mjs
+run: node openspec/changes/mobile-interaction-ci-green/acceptance/mobile-interaction-ci-green.mjs
+asserts:
+  - 三条陈旧断言与两条 biome 错在修后判绿
+  - 负例：把 resolveSelection(null) 的期望改回旧值，判据必须红
+scenarios:
+  - story: S-mobile-touch-and-perf-gate
+    scenario: A1
+    kind: command-succeeds
+    target: 'node openspec/changes/mobile-interaction-ci-green/acceptance/mobile-interaction-ci-green.mjs'
+    expect: "pass"

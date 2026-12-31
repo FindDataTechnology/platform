@@ -256,7 +256,7 @@ export function IntentOnboarding({
               onChange={(e) => setNote(e.target.value)}
               placeholder={t("onboarding.notePlaceholder")}
               data-testid="intent-note"
-              className="rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+              className="rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none max-md:min-h-11"
             />
           </label>
           {error ? (

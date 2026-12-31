@@ -83,10 +83,12 @@ test("safe absolute and relative links pass through unchanged", () => {
 });
 
 test("Markdown.tsx wires the tested helpers", () => {
-  const src = readFileSync(
-    path.join(HERE, "..", "web", "src", "components", "chat-kit", "Markdown.tsx"),
-    "utf8",
-  );
+  // Markdown.tsx is a lazy shell; the renderer (and the helpers it must wire)
+  // lives in the markdown-engine chunk it imports.
+  const dir = path.join(HERE, "..", "web", "src", "components", "chat-kit");
+  const shell = readFileSync(path.join(dir, "Markdown.tsx"), "utf8");
+  assert.match(shell, /import\("\.\/markdown-engine"\)/, "Markdown shell lazy-loads the engine chunk");
+  const src = readFileSync(path.join(dir, "markdown-engine.tsx"), "utf8");
   assert.match(src, /urlTransform=\{safeHref\}/, "ReactMarkdown must use safeHref");
   assert.match(src, /parseChartOption\(code\)/, "ChartBlock must use parseChartOption");
 });

@@ -60,6 +60,9 @@ import { MARKETING_CAMPAIGN_REVIEW_STATEMENTS } from "./lib/marketing-campaign-r
 // 访客咨询进对接队列（marketing us-mkt-inquiry-handoff）：咨询与状态流转台账两张表
 // 的 DDL 单一来源在 lib/marketing-inquiry-handoff.js（与 PG 基线同形）。
 import { MARKETING_INQUIRY_STATEMENTS } from "./lib/marketing-inquiry-handoff.js";
+// 可寻址分享包（memory-share-package 1.1）：share_packages / share_receipts /
+// share_events / share_page_marks 四张表的 DDL 单一来源在 lib/share-package.js。
+import { SHARE_PACKAGE_STATEMENTS } from "./lib/share-package.js";
 
 const MIGRATIONS = [
   {
@@ -2184,6 +2187,15 @@ const MIGRATIONS = [
     //   marketing_inquiry_events 状态流转台账：只增不删，每次回写追加一行。
     version: 162,
     statements: [...MARKETING_INQUIRY_STATEMENTS],
+  },
+  {
+    // memory-share-package 1.1：可寻址分享包（不可变快照）+ 回执 + 只增审计台账。
+    //   share_packages   分享包本体（发出时版本冻结，原页更新不覆盖）
+    //   share_receipts   送达/查看回执（1.2）
+    //   share_events     只增审计事件（本模块只 INSERT）
+    //   share_page_marks 可外发标记 external_ok（1.4）
+    version: 163,
+    statements: [...SHARE_PACKAGE_STATEMENTS],
   },
 ];
 

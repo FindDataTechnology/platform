@@ -11,6 +11,7 @@ import {
   BUDGET_POLICY_SCHEMA,
   DEFAULT_BUDGETS,
   checkRatchet,
+  isBaselineRecordable,
   loadBudgetPolicy,
   resolvePathBudgets,
 } from "../scripts/mobile-viewport-gate.mjs";
@@ -76,4 +77,27 @@ test("ratchet: growth beyond tolerance fails, drift inside tolerance passes", ()
 test("ratchet: shrinking is always allowed", () => {
   const baseline = { paths: { "/": { initialJsBytes: 100_000 } } };
   assert.equal(checkRatchet({ pathname: "/", initialJsBytes: 50_000, baseline }), null);
+});
+
+test("baseline seeding: a page that did not load is never recorded (a crashed lane must not zero the ratchet)", () => {
+  const page = (over = {}) => ({
+    metrics: { initialJsBytes: 1_000_000, scriptCount: 6 },
+    violations: [],
+    ...over,
+  });
+  // Blank page from a proxy crash: 0 bytes + no scripts + blank-page violations.
+  assert.equal(
+    isBaselineRecordable(
+      page({
+        metrics: { initialJsBytes: 0, scriptCount: 0 },
+        violations: [{ kind: "no-interactive" }, { kind: "lcp-missing" }],
+      }),
+    ),
+    false,
+  );
+  assert.equal(isBaselineRecordable(page({ metrics: { initialJsBytes: 0, scriptCount: 3 } })), false);
+  assert.equal(isBaselineRecordable(page({ metrics: { initialJsBytes: 1000, scriptCount: 0 } })), false);
+  assert.equal(isBaselineRecordable(page({ violations: [{ kind: "navigation" }] })), false);
+  // A real measurement is recordable even when the old baseline fails the ratchet.
+  assert.equal(isBaselineRecordable(page({ violations: [{ kind: "js-ratchet" }] })), true);
 });

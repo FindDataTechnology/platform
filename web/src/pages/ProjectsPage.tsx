@@ -420,7 +420,7 @@ export function ProjectsPage({ send }: { send: (m: ClientMessage) => void }) {
               type="button"
               onClick={() => setFormOpen(true)}
               data-testid="projects-empty-new"
-              className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+              className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 max-md:h-11"
             >
               <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
               {t("projectsPage.newProject")}

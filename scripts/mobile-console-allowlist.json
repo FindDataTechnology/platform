@@ -25,6 +25,14 @@
       "pattern": "^WebSocket connection to 'ws://127\\.0\\.0\\.1:\\d+/' failed: Error during WebSocket handshake: Unexpected response code: 200$",
       "reason": "实时通道开在根路径 /（server/ws.js 的 upgrade 处理，带 forward-auth）。本地 3155 旧 release 对根路径的 Upgrade 请求直接回 200 HTML（原始 TCP 升级探测已证实 3155 回 HTTP/1.1 200 OK），所以本地跑任何页面都会看到这条；不是手机端缺陷。",
       "review": "本地实例换成对根路径 Upgrade 回 101（或 401）的 release 后删除本条"
+    },
+    {
+      "id": "loopback-facet-hosted-abilities-404",
+      "kind": "http",
+      "condition": "loopback",
+      "pattern": "^404 GET /api/abilities(\\?|$)",
+      "reason": "api-backed 回环验收（CI 与本机同一跑法）只起本仓 server.js（壹座网关），不起独立 FACET 服务：/api/abilities 是 FACET 托管面（gateway/facet-proxy.js 的 FACET_HOSTED_SURFACE_PATHS），网关只在配置 FACET_BASE_URL 时才代理，回环实例里固定 404，能力目录页因此渲染错误态；正式部署经 FACET_BASE_URL 代理由 facet 服务回答，不是页面缺陷。",
+      "review": "api-backed 验收 lane 起真 FACET 服务（或给网关配 FACET_BASE_URL 指向 facet host）后删除本条"
     }
   ]
 }

@@ -1,370 +1,414 @@
-# 产品蓝图：interaction-surface（交互面 · FD components 唯一实现 · spec 驱动的工作台与看板 · ability 唯一出口）
-#
-# 依据（写文件前逐条核对，2026-12-30，取证于本机 127.0.0.1:3155 build acbc3a4f580f 与主干 worktree 6ce06fab57）：
-# - FACET 前端没有自己的表现层：facet/web/vite.config.ts 把 alias 指进 ../../web/src（注释原文
-#   "alias points INTO the main app's source tree"），24 个 tsx 全部依赖壹座源码树。
-# - 壹座 web/src/pages 33 个页面 16,437 行，最大 FleetsPage.tsx 2,556 行，自有 components/ui 18 件
-#   （button 被引用 92 处、input 41 处），有实现无契约。
-# - FD components 已存在且形态比预期好：packages/facet-components（@finddatatechnology/facet-components
-#   1.1.1，@base-ui/react 底座）已提供 DashboardGrid / KPIRow / DataTable / MasterDetail / FormDialog /
-#   FilterBar / ui-states / data-hooks / TanStack Query adapter；DashboardGrid 已把看板当"声明"
-#   （metrics + widgets[span,refreshInterval] + loading/error/empty 包装 + 周期选择 + 可拖拽排序）。
-#   壹座 web 已依赖 1.1.0 并在 components/ui 部分文件使用；FACET 前端完全未依赖它，靠 alias 进壹座源码。
-# - ds 契约层（/Users/chengsishi/finddata/.ds-tooling/ds）另有 18 个组件契约、12 atoms、antd 适配、
-#   15 道闸门，但两个前端 vite/tsconfig 均无 @ds 别名，主链路 0 采用。
-# - 结论：不需要新造组件库或 widget 套件，缺口只有三处——(a) DashboardWidget 仍是代码声明，没有
-#   spec→声明的加载器，也没有 ability 字段；(b) 缺 workbench 表面（分组 + 动作区）与 5 类 widget；
-#   (c) FACET 不过 facet-components 这道统一实现，而走 alias。
-# - contract/surfaces.json 只有 settings / list / detail 三类，workbench / dashboard / entry / object
-#   在契约上不存在，工作台类界面无法被规范约束。
-# - /api/dashboards 本机 25 条（static 4 / native 5 / external 3 / pack 13），线上口径更大（上轮约 40），
-#   四种来源四套写法，无统一 spec、无 digest、无门禁。
-# - /api/ability-catalog：17 domains / 29 packs / 64 abilities / 64 bindings / 211 skills / 18 toolkits；
-#   ability 字段只有 id/label/description/packId/audience/skills/toolkits/domainIds，
-#   64 条里 0 条携带任何界面声明 —— 能力有账、无界面出口，看板无法按 ability 授权与计量。
-# - 既有先例可复用：tide-dashboard 蓝图（pack 自带看板、三通道一致）、facet-components 蓝图
-#   （@ds 契约与范式组件）、agent-rbac 蓝图（lib/rbac-decision.js 统一裁决点）。
-#
-# 注册状态：domain 名 interaction-surface 为本蓝图私有 key，不新增 domains.json 条目；
-# uses 只引用既有 id（facet / yizuo-platform）。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-30
-
-vision: >-
-  两个产品面（千面 FACET 与壹座）共用同一层交互面：一份规范声明表面与控件，一套 FD components 提供唯一
-  实现，一个渲染器按 spec 装配，ability 是控件唯一的数据与动作来源。领域工作台与看板由规范生成，
-  新增一个领域只写一份 spec 并绑定能力，不再新增前端页面代码；界面缺能力、缺权限、缺数据时显示
-  诚实的失败态，而不是空白或假零。
-
-problem: >-
-  交互面今天没有所有权层。FACET 通过路径别名借用壹座的源码树，改一侧必然弄坏另一侧；交互散落在
-  33 个页面、16.4k 行代码与 25 个四套来源各写各的看板里，没有规格可校验。已有的 facet-components
-  虽提供了 DashboardGrid 这类工厂件，但看板仍由代码声明（每块自己拼 widget 与取数），既不能从 spec
-  生成，也没有 ability 绑定；64 条 ability 与界面之间没有任何声明关系，于是看板既不能复用能力、
+version: 4
+updated: '2026-12-31'
+vision: 两个产品面（千面 FACET 与壹座）共用同一层交互面：一份规范声明表面与控件，一套 FD components 提供唯一 实现，一个渲染器按 spec 装配，ability 是控件唯一的数据与动作来源。领域工作台与看板由规范生成，
+  新增一个领域只写一份 spec 并绑定能力，不再新增前端页面代码；界面缺能力、缺权限、缺数据时显示 诚实的失败态，而不是空白或假零。
+problem: 交互面今天没有所有权层。FACET 通过路径别名借用壹座的源码树，改一侧必然弄坏另一侧；交互散落在 33 个页面、16.4k 行代码与 25 个四套来源各写各的看板里，没有规格可校验。已有的 facet-components
+  虽提供了 DashboardGrid 这类工厂件，但看板仍由代码声明（每块自己拼 widget 与取数），既不能从 spec 生成，也没有 ability 绑定；64 条 ability 与界面之间没有任何声明关系，于是看板既不能复用能力、
   也不能按能力授权与计量。结果是每次产品内容大改，交互都要跟着大改一遍，成本随领域数量线性增长。
-
 outcomes:
-  - id: O1
-    text: 改任一侧界面不会破坏另一侧——跨产品借源码在构建期即被拒绝，两个前端可独立发布
-  - id: O2
-    text: 每个看板都能回答「它由哪些 ability 供数、谁能看、谁能跑、跑过几次」
-  - id: O3
-    text: 新增一个领域工作台只写一份 spec 并绑定 ability，不新增前端页面代码
-  - id: O4
-    text: 同一份 spec 在 FACET / 壹座 / 领域站渲染一致，差异仅限导航外壳与文案且有对比证据
-  - id: O5
-    text: 界面缺能力、缺权限、缺数据时显示可区分的失败态与 reason，绝不显示空白或假零
-
+- id: O1
+  text: 改任一侧界面不会破坏另一侧——跨产品借源码在构建期即被拒绝，两个前端可独立发布
+- id: O2
+  text: 每个看板都能回答「它由哪些 ability 供数、谁能看、谁能跑、跑过几次」
+- id: O3
+  text: 新增一个领域工作台只写一份 spec 并绑定 ability，不新增前端页面代码
+- id: O4
+  text: 同一份 spec 在 FACET / 壹座 / 领域站渲染一致，差异仅限导航外壳与文案且有对比证据
+- id: O5
+  text: 界面缺能力、缺权限、缺数据时显示可区分的失败态与 reason，绝不显示空白或假零
 roles:
-  - id: r-owner
-    name: 产品拥有者
-    wants: 一次调整同时覆盖千面与壹座以及全部领域工作台，而不是逐个页面返工
-  - id: r-dev
-    name: 前端 / 全栈工程师
-    wants: 改界面只改组件契约与渲染器，不去改 25 个看板和 33 个页面
-  - id: r-domain
-    name: 领域负责人
-    wants: 用 spec + ability 声明自己的领域工作台与看板，不写脚本、不学宿主框架
-  - id: r-agent
-    name: AI agent
-    wants: 在仓内直接找到 spec schema、widget 契约与闸门命令，产出的界面天然合规
-
+- id: r-owner
+  name: 产品拥有者
+  wants: 一次调整同时覆盖千面与壹座以及全部领域工作台，而不是逐个页面返工
+- id: r-dev
+  name: 前端 / 全栈工程师
+  wants: 改界面只改组件契约与渲染器，不去改 25 个看板和 33 个页面
+- id: r-domain
+  name: 领域负责人
+  wants: 用 spec + ability 声明自己的领域工作台与看板，不写脚本、不学宿主框架
+- id: r-agent
+  name: AI agent
+  wants: 在仓内直接找到 spec schema、widget 契约与闸门命令，产出的界面天然合规
 out_of_scope:
-  - 不重写业务逻辑与后端能力，只补界面出口与装配
-  - 不做第二套设计系统：复用 @ds 契约、atoms 与 adapters，不新起组件库
-  - 不给每个领域单独写前端页面（C 类域应用也只允许用同一套组件与表面契约组合）
-  - 不把看板与领域目录烘进镜像（pack 是运行时绑定数据，目录是稳定元数据）
-  - 不做服务端渲染，不引入新的第三方 UI 库
-  - 不在本期改看板的数据上游口径（opsUrl / solution-ops-v1 保持现状）
-
+- 不重写业务逻辑与后端能力，只补界面出口与装配
+- 不做第二套设计系统：复用 @ds 契约、atoms 与 adapters，不新起组件库
+- 不给每个领域单独写前端页面（C 类域应用也只允许用同一套组件与表面契约组合）
+- 不把看板与领域目录烘进镜像（pack 是运行时绑定数据，目录是稳定元数据）
+- 不做服务端渲染，不引入新的第三方 UI 库
+- 不在本期改看板的数据上游口径（opsUrl / solution-ops-v1 保持现状）
 uses:
   domains:
-    - facet
-    - yizuo-platform
+  - facet
+  - yizuo-platform
   components:
-    - DashboardGrid
-    - KPIRow
-    - DataTable
-    - MasterDetail
-    - FormDialog
-    - FilterBar
-    - UI states
-
+  - DashboardGrid
+  - KPIRow
+  - DataTable
+  - MasterDetail
+  - FormDialog
+  - FilterBar
+  - UI states
 user_stories:
-  - id: us-surface-contract
-    title: 表面契约把工作台与看板纳入规范
-    as_a: 产品拥有者
-    i_want: 在 contract/surfaces.json 里声明 workbench / dashboard / entry / object 四类表面及其允许的组件集与反模式
-    so_that: 工作台类界面第一次有可校验的规范，而不是各页各写
-    status: draft
-    roles: [r-owner, r-dev]
-    links:
-      changes:
-        - add-surface-contract
-    acceptance:
-      - id: ac-sc-1
-        given: contract/surfaces.json 新增 workbench / dashboard / entry / object 四类表面
-        when: 运行 `npx ds verify --full`
-        then: 契约完整性闸门通过（exit 0），四类表面各有 title / allowed / maxRung，且 `ds contract` 判为 minor 变更而非 major
-      - id: ac-sc-2
-        given: 一份 workbench 页面用了不在该 surface allowed 集里的组件（如直接使用 Dialog 做主布局）
-        when: 运行 `npx ds lint`
-        then: 退出非零，错误码指向 SURFACE_COMPONENT_NOT_ALLOWED 并给出该 surface 允许的替代组件建议
-      - id: ac-sc-3
-        given: 一个未被声明的表面名（如 console）
-        when: 用该 surface 渲染或校验
-        then: fail-closed 报未知 surface 错误码，不静默按默认表面放行
-
-  - id: us-fd-components-adopted
-    title: FD components 成为唯一实现并被主链路依赖
-    as_a: 前端工程师
-    i_want: 两个前端都直接依赖 @finddatatechnology/facet-components 与 @ds 契约，仓内 components/ui 只保留一行 re-export，FACET 不再 alias 壹座源码
-    so_that: 组件只有一份实现，改一处两个产品同时生效，而不是复制 N 份各自漂移
-    status: draft
-    roles: [r-dev, r-agent]
-    links:
-      changes:
-        - add-surface-contract
-    acceptance:
-      - id: ac-fd-1
-        given: 两个前端的 vite.config/tsconfig 已接上 @ds 别名
-        when: 在 paas-tide 根运行 `npx ds verify --full` 与两个前端的 build
-        then: 全部 exit 0；`web/src/components/ui/*.tsx` 内容为单行 re-export（无实现体），fleet 报表显示已收敛仓数不减
-      - id: ac-fd-2
-        given: FACET 前端删掉对 ../../web/src 的路径别名依赖
-        when: 用 `vite build` 构建 facet/web
-        then: 构建 exit 0，产物可启动，首页与一个详情页渲染成功；构建日志中不出现解析到 web/src 的模块
-      - id: ac-fd-3
-        given: 某仓仍保留自己的一份 atoms 副本
-        when: 运行组件库收敛检查（fleet / ds check）
-        then: 报出副本路径与差异摘要，作为错误而非警告，直到改为 re-export
-
-  - id: us-ui-import-gate
-    title: 界面实现只有一个入口（构建期闸门）
-    as_a: AI agent
-    i_want: 一条闸门命令能拒绝 import antd、跨包 alias 业务源码、新增组件副本这三类写法，并给出可执行的修复建议
-    so_that: 合规不靠人记规范，靠命令判死
-    status: draft
-    roles: [r-agent, r-dev]
-    links:
-      changes:
-        - add-surface-contract
-    acceptance:
-      - id: ac-gate-1
-        given: 在页面里写入 `import { Button } from "antd"`、`from "../../web/src/..."`、或新增 components/ui/foo.tsx 含实现体三种违规之一
-        when: 运行闸门命令（`ds lint:imports` 或等价入口）
-        then: 退出非零，逐条报出文件与行号、违规类型错误码，并给出替换写法（改用 @ds/atoms 或 @ds/blocks）
-      - id: ac-gate-2
-        given: 合法代码（页面只 import @ds/*、@platform/core 与本地业务模块）
-        when: 运行同一闸门命令
-        then: exit 0，且不产生误报（用现有两个前端的真实代码作为负对照）
-
-  - id: us-workbench-spec-schema
-    title: 工作台与看板由一份 spec 描述
-    as_a: 领域负责人
-    i_want: 用 workbench-spec/1 的 JSON 声明分组、widget、动作、数据源与新鲜度，而不是写页面
-    so_that: 我的领域工作台可被机器校验、可 diff、可评审，换宿主不用重写
-    status: draft
-    roles: [r-domain, r-agent]
-    links:
-      changes:
-        - add-workbench-runtime
-    acceptance:
-      - id: ac-spec-1
-        given: 一份符合 workbench-spec/1 的样例 spec（含 groups/widgets/actions/sources）
-        when: 运行 `ds workbench check <spec>`
-        then: exit 0，并输出解析后的 surface 与 widget 数量
-      - id: ac-spec-2
-        given: 某 widget 缺少 ability 或 op，或 spec 内含 `render` / `html` / `script` 字段
-        when: 运行同一校验命令
-        then: 退出非零，错误码分别为 WIDGET_ABILITY_REQUIRED 与 SPEC_INLINE_RENDER_FORBIDDEN，且指出具体 widget id / 字段路径
-      - id: ac-spec-3
-        given: 一份 spec 声明 surface=dashboard 却使用了 workbench 专属布局字段
-        when: 运行校验命令
-        then: 按 surface profile 拒绝并说明该字段所属 surface
-
-  - id: us-widget-kit
-    title: widget 从代码声明升级为 spec 声明与 provider 注册表
-    as_a: 前端工程师
-    i_want: 在现有 DashboardGrid 的 widget 声明上加 spec 可表达的类型（timeline / status-grid / log-viewer / graph / action-form / iframe），每类注册为 provider 并复用 ui-states 的三态
-    so_that: 看板不再每块自己拼 JSX 与取数，新增看板只挑 provider；也不新造一套组件库
-    status: draft
-    roles: [r-dev, r-domain]
-    links:
-      changes:
-        - add-workbench-runtime
-    acceptance:
-      - id: ac-wk-1
-        given: 6 类新 widget provider 已注册（timeline / status-grid / log-viewer / graph / action-form / iframe）
-        when: 运行 facet-components 单测与 `ds verify --full`（含 axe 与行为规格）
-        then: 全部 exit 0；每个 provider 都有 loading/empty/error 用例，error 态带 reason；已存在的 KPI/表格路径不改语义
-      - id: ac-wk-2
-        given: 一个 iframe widget，其 url 未在 spec.sources 注册
-        when: 渲染或校验
-        then: 拒绝渲染并报 SOURCE_NOT_DECLARED，不发起请求
-      - id: ac-wk-3
-        given: 一个 action-form widget 绑定的 ability 在运行期不可用（502/未接线）
-        when: 用户点击提交
-        then: 显示服务端原始错误与可执行下一步，按钮回到可用态，不出现无限 loading 或静默失败
-
-  - id: us-surface-renderer
-    title: 一个 Workbench 表面吃 spec，页面不写布局
-    as_a: 产品拥有者
-    i_want: <Workbench> 把 spec 的分组、widget 与动作区映射到 DashboardGrid，宿主只提供导航与数据客户端
-    so_that: 40 个看板与工作台的差异收敛到 spec，而不是 40 份前端实现
-    status: draft
-    roles: [r-owner, r-dev]
-    links:
-      changes:
-        - add-workbench-runtime
-    acceptance:
-      - id: ac-sr-1
-        given: 一份 workbench-spec/1（groups + widgets + actions）
-        when: 用 <Workbench> 在任一宿主渲染
-        then: 产出与 spec 分组/顺序一致的 DOM 结构，页面代码中不出现该看板专属布局代码（以 diff 与文件清单证明）；布局与三态容器仍由 DashboardGrid 负责，不重复实现
-      - id: ac-sr-2
-        given: spec 引用的 ability 在宿主侧不存在
-        when: 渲染
-        then: 该 widget 显示「未接线 + ability id」失败态，其余 widget 正常渲染，整页不崩
-
-  - id: us-dual-host-parity
-    title: 同一份 spec 在 FACET 与壹座一致
-    as_a: 产品拥有者
-    i_want: 三个样板（法律 / 投研 / knowledge）在 FACET 与壹座两块宿主上用同一 spec 渲染，并留下结构级对比证据
-    so_that: 交互一致性是被证明的，不是被声称的
-    status: draft
-    roles: [r-owner]
-    links:
-      changes:
-        - add-workbench-runtime
-    acceptance:
-      - id: ac-dh-1
-        given: 同一份 spec 与两套宿主外壳
-        when: 分别渲染并抓取 DOM 结构与截图
-        then: widget 区域的结构快照一致（允许差异仅导航外壳与本地化文案），差异清单为空或每项显式登记理由
-      - id: ac-dh-2
-        given: 某宿主未实现某个 widget 类型
-        when: 渲染该 spec
-        then: 该宿主显示 unsupported 状态并在对比报告中列出，绝不静默跳过
-
-  - id: us-ability-interface-decl
-    title: 能力声明自己的界面出口
-    as_a: 领域负责人
-    i_want: 在 ability 里声明 surfaces / widgets / actions，使看板与工作台能按能力组合
-    so_that: 能力第一次有了界面出口，界面复用能力而不是各自接数据
-    status: draft
-    roles: [r-domain, r-agent]
-    links:
-      changes:
-        - bind-ability-to-dashboard
-    acceptance:
-      - id: ac-ai-1
-        given: ability manifest 支持可选 surfaces/widgets/actions 字段
-        when: 运行 `facet ability publish` 与 `/api/ability-catalog`
-        then: 声明可被读面读出；未声明的旧 ability 仍可发布（向后兼容）
-      - id: ac-ai-2
-        given: 一条 ability 声明的 widget type 不在 8 类之内，或 gate 名不在既定动作集
-        when: 发布或校验
-        then: 拒绝并给出错误码与允许值，不写入注册表
-      - id: ac-ai-3
-        given: 本机 64 条 ability
-        when: 查看 ability 目录
-        then: 至少 12 条带上 surfaces 声明，且每条声明都能对应到真实存在的 op（无悬挂引用）
-
-  - id: us-dashboard-action-rbac
-    title: 看板的看与跑走同一裁决点
-    as_a: 产品拥有者
-    i_want: dashboard.read / dashboard.run 落在同一个 rbac-decision 裁决点，每个 widget 的按钮都有 gate
-    so_that: 谁能看哪块、谁能跑哪个动作是可判的，而不是前端藏按钮
-    status: draft
-    roles: [r-owner, r-dev]
-    links:
-      changes:
-        - bind-ability-to-dashboard
-    acceptance:
-      - id: ac-rb-1
-        given: dashboard.read 拒绝某主体
-        when: 该主体请求看板读面或渲染相关 widget
-        then: 返回 403 且带 decision id；界面显示权限态而不是空白或 500
-      - id: ac-rb-2
-        given: dashboard.run 未授权但 read 已授权
-        when: 点击 spec 中带 gate=dashboard.run 的按钮
-        then: 服务端 403 + 记录一条 denial；按钮回显「无权限」并保留说明，不假装成功
-      - id: ac-rb-3
-        given: 未知 action（如 dashboard.publish_v2）
-        when: 走同一裁决点
-        then: fail-closed 拒绝（deny 优先），并记录 unknown-action 事件
-
-  - id: us-widget-ability-trace
-    title: 每个 widget 的取数与动作留痕
-    as_a: 产品拥有者
-    i_want: widget 每次取数与每个动作都带 ability id、op、耗时与 trace id
-    so_that: 看板的使用可以被计量与评测，而不是靠猜
-    status: draft
-    roles: [r-owner, r-agent]
-    links:
-      changes:
-        - bind-ability-to-dashboard
-    acceptance:
-      - id: ac-at-1
-        given: 一个已接线 widget 完成一次取数
-        when: 查看该次调用的记录
-        then: 记录含 ability id、op、trace id、耗时与状态；同一 trace id 能在服务端日志中定位
-      - id: ac-at-2
-        given: 一个 action 被点击两次（其中一次失败）
-        when: 查看看板的调用统计
-        then: 成功与失败分别计数，失败带错误码；统计数与实际点击一致
-
-  - id: us-dashboard-from-spec
-    title: 看板由 spec 生成，手写 HTML 退场
-    as_a: 产品拥有者
-    i_want: A 类声明/管理型看板由生成器产出 spec，宿主渲染；磁盘上不再有手写看板实现
-    so_that: 80+ 块看板不再是 80 份会烂的代码
-    status: draft
-    roles: [r-owner, r-dev]
-    links:
-      changes:
-        - add-dashboard-spec-migration
-    acceptance:
-      - id: ac-ds-1
-        given: A 类看板生成器改为产出 spec
-        when: 重新生成并安装包含该 pack 的环境
-        then: 看板可打开且内容来自 spec；`/api/dashboards` 每条带 spec digest 与来源标记
-      - id: ac-ds-2
-        given: 已迁移的 pack 看板
-        when: 卸载该 pack
-        then: 看板入口消失（404），宿主核心代码 git status 为空
-      - id: ac-ds-3
-        given: 迁移完成后统计仓库内手写看板实现
-        when: 运行看板判据（E14 或后继）
-        then: 手写 index.html 计数为 0，或仅剩生成物且内嵌副本与磁盘 digest 一致
-
-  - id: us-dashboard-read-honest
-    title: 读面无假零、无假失败
-    as_a: 产品拥有者
-    i_want: 上游失败显示错误态与 reason、无数据显示空态、每个数字带来源与采样时间
-    so_that: 我不会因为一排 0 做错决定
-    status: draft
-    roles: [r-owner, r-domain]
-    links:
-      changes:
-        - add-dashboard-spec-migration
-    acceptance:
-      - id: ac-dr-1
-        given: 看板数据上游返回 5xx 或超时
-        when: 打开看板
-        then: 显示 ErrorState 与 reason，KPI 不渲染成 0，也不显示为空账
-      - id: ac-dr-2
-        given: 上游正常但无数据
-        when: 打开看板
-        then: 显示空态并注明 reason，空态与错误态在文案与视觉上可区分
-      - id: ac-dr-3
-        given: 任一读面响应
-        when: 查看任意数字
-        then: 可展开看到 sources 与 sampledAt，字段值与响应一致
-
+- id: us-surface-contract
+  title: 表面契约把工作台与看板纳入规范
+  as_a: 产品拥有者
+  i_want: 在 contract/surfaces.json 里声明 workbench / dashboard / entry / object 四类表面及其允许的组件集与反模式
+  so_that: 工作台类界面第一次有可校验的规范，而不是各页各写
+  status: ready
+  roles:
+  - r-owner
+  - r-dev
+  links:
+    changes:
+    - add-surface-contract
+  acceptance:
+  - id: ac-sc-1
+    given: contract/surfaces.json 新增 workbench / dashboard / entry / object 四类表面
+    when: 运行 `npx ds verify --full`
+    then: 契约完整性闸门通过（exit 0），四类表面各有 title / allowed / maxRung，且 `ds contract` 判为 minor 变更而非 major
+  - id: ac-sc-2
+    given: 一份 workbench 页面用了不在该 surface allowed 集里的组件（如直接使用 Dialog 做主布局）
+    when: 运行 `npx ds lint`
+    then: 退出非零，错误码指向 SURFACE_COMPONENT_NOT_ALLOWED 并给出该 surface 允许的替代组件建议
+  - id: ac-sc-3
+    given: 一个未被声明的表面名（如 console）
+    when: 用该 surface 渲染或校验
+    then: fail-closed 报未知 surface 错误码，不静默按默认表面放行
+- id: us-fd-components-adopted
+  title: FD components 成为唯一实现并被主链路依赖
+  as_a: 前端工程师
+  i_want: 两个前端都直接依赖 @finddatatechnology/facet-components 与 @ds 契约，仓内 components/ui 只保留一行 re-export，FACET 不再 alias 壹座源码
+  so_that: 组件只有一份实现，改一处两个产品同时生效，而不是复制 N 份各自漂移
+  status: ready
+  roles:
+  - r-dev
+  - r-agent
+  links:
+    changes:
+    - add-surface-contract
+  acceptance:
+  - id: ac-fd-1
+    given: 两个前端的 vite.config/tsconfig 已接上 @ds 别名
+    when: 在 paas-tide 根运行 `npx ds verify --full` 与两个前端的 build
+    then: 全部 exit 0；`web/src/components/ui/*.tsx` 内容为单行 re-export（无实现体），fleet 报表显示已收敛仓数不减
+  - id: ac-fd-2
+    given: FACET 前端删掉对 ../../web/src 的路径别名依赖
+    when: 用 `vite build` 构建 facet/web
+    then: 构建 exit 0，产物可启动，首页与一个详情页渲染成功；构建日志中不出现解析到 web/src 的模块
+  - id: ac-fd-3
+    given: 某仓仍保留自己的一份 atoms 副本
+    when: 运行组件库收敛检查（fleet / ds check）
+    then: 报出副本路径与差异摘要，作为错误而非警告，直到改为 re-export
+- id: us-ui-import-gate
+  title: 界面实现只有一个入口（构建期闸门）
+  as_a: AI agent
+  i_want: 一条闸门命令能拒绝 import antd、跨包 alias 业务源码、新增组件副本这三类写法，并给出可执行的修复建议
+  so_that: 合规不靠人记规范，靠命令判死
+  status: ready
+  roles:
+  - r-agent
+  - r-dev
+  links:
+    changes:
+    - add-surface-contract
+  acceptance:
+  - id: ac-gate-1
+    given: 在页面里写入 `import { Button } from "antd"`、`from "../../web/src/..."`、或新增 components/ui/foo.tsx 含实现体三种违规之一
+    when: 运行闸门命令（`ds lint:imports` 或等价入口）
+    then: 退出非零，逐条报出文件与行号、违规类型错误码，并给出替换写法（改用 @ds/atoms 或 @ds/blocks）
+  - id: ac-gate-2
+    given: 合法代码（页面只 import @ds/*、@platform/core 与本地业务模块）
+    when: 运行同一闸门命令
+    then: exit 0，且不产生误报（用现有两个前端的真实代码作为负对照）
+- id: us-workbench-spec-schema
+  title: 工作台与看板由一份 spec 描述
+  as_a: 领域负责人
+  i_want: 用 workbench-spec/1 的 JSON 声明分组、widget、动作、数据源与新鲜度，而不是写页面
+  so_that: 我的领域工作台可被机器校验、可 diff、可评审，换宿主不用重写
+  status: ready
+  roles:
+  - r-domain
+  - r-agent
+  links:
+    changes:
+    - add-workbench-runtime
+  acceptance:
+  - id: ac-spec-1
+    given: 一份符合 workbench-spec/1 的样例 spec（含 groups/widgets/actions/sources）
+    when: 运行 `ds workbench check <spec>`
+    then: exit 0，并输出解析后的 surface 与 widget 数量
+  - id: ac-spec-2
+    given: 某 widget 缺少 ability 或 op，或 spec 内含 `render` / `html` / `script` 字段
+    when: 运行同一校验命令
+    then: 退出非零，错误码分别为 WIDGET_ABILITY_REQUIRED 与 SPEC_INLINE_RENDER_FORBIDDEN，且指出具体 widget id / 字段路径
+  - id: ac-spec-3
+    given: 一份 spec 声明 surface=dashboard 却使用了 workbench 专属布局字段
+    when: 运行校验命令
+    then: 按 surface profile 拒绝并说明该字段所属 surface
+- id: us-widget-kit
+  title: widget 从代码声明升级为 spec 声明与 provider 注册表
+  as_a: 前端工程师
+  i_want: 在现有 DashboardGrid 的 widget 声明上加 spec 可表达的类型（timeline / status-grid / log-viewer / graph / action-form / iframe），每类注册为
+    provider 并复用 ui-states 的三态
+  so_that: 看板不再每块自己拼 JSX 与取数，新增看板只挑 provider；也不新造一套组件库
+  status: ready
+  roles:
+  - r-dev
+  - r-domain
+  links:
+    changes:
+    - add-workbench-runtime
+  acceptance:
+  - id: ac-wk-1
+    given: 6 类新 widget provider 已注册（timeline / status-grid / log-viewer / graph / action-form / iframe）
+    when: 运行 facet-components 单测与 `ds verify --full`（含 axe 与行为规格）
+    then: 全部 exit 0；每个 provider 都有 loading/empty/error 用例，error 态带 reason；已存在的 KPI/表格路径不改语义
+  - id: ac-wk-2
+    given: 一个 iframe widget，其 url 未在 spec.sources 注册
+    when: 渲染或校验
+    then: 拒绝渲染并报 SOURCE_NOT_DECLARED，不发起请求
+  - id: ac-wk-3
+    given: 一个 action-form widget 绑定的 ability 在运行期不可用（502/未接线）
+    when: 用户点击提交
+    then: 显示服务端原始错误与可执行下一步，按钮回到可用态，不出现无限 loading 或静默失败
+- id: us-surface-renderer
+  title: 一个 Workbench 表面吃 spec，页面不写布局
+  as_a: 产品拥有者
+  i_want: <Workbench> 把 spec 的分组、widget 与动作区映射到 DashboardGrid，宿主只提供导航与数据客户端
+  so_that: 40 个看板与工作台的差异收敛到 spec，而不是 40 份前端实现
+  status: ready
+  roles:
+  - r-owner
+  - r-dev
+  links:
+    changes:
+    - add-workbench-runtime
+  acceptance:
+  - id: ac-sr-1
+    given: 一份 workbench-spec/1（groups + widgets + actions）
+    when: 用 <Workbench> 在任一宿主渲染
+    then: 产出与 spec 分组/顺序一致的 DOM 结构，页面代码中不出现该看板专属布局代码（以 diff 与文件清单证明）；布局与三态容器仍由 DashboardGrid 负责，不重复实现
+  - id: ac-sr-2
+    given: spec 引用的 ability 在宿主侧不存在
+    when: 渲染
+    then: 该 widget 显示「未接线 + ability id」失败态，其余 widget 正常渲染，整页不崩
+- id: us-dual-host-parity
+  title: 同一份 spec 在 FACET 与壹座一致
+  as_a: 产品拥有者
+  i_want: 三个样板（法律 / 投研 / knowledge）在 FACET 与壹座两块宿主上用同一 spec 渲染，并留下结构级对比证据
+  so_that: 交互一致性是被证明的，不是被声称的
+  status: ready
+  roles:
+  - r-owner
+  links:
+    changes:
+    - add-workbench-runtime
+  acceptance:
+  - id: ac-dh-1
+    given: 同一份 spec 与两套宿主外壳
+    when: 分别渲染并抓取 DOM 结构与截图
+    then: widget 区域的结构快照一致（允许差异仅导航外壳与本地化文案），差异清单为空或每项显式登记理由
+  - id: ac-dh-2
+    given: 某宿主未实现某个 widget 类型
+    when: 渲染该 spec
+    then: 该宿主显示 unsupported 状态并在对比报告中列出，绝不静默跳过
+- id: us-ability-interface-decl
+  title: 能力声明自己的界面出口
+  as_a: 领域负责人
+  i_want: 在 ability 里声明 surfaces / widgets / actions，使看板与工作台能按能力组合
+  so_that: 能力第一次有了界面出口，界面复用能力而不是各自接数据
+  status: ready
+  roles:
+  - r-domain
+  - r-agent
+  links:
+    changes:
+    - bind-ability-to-dashboard
+  acceptance:
+  - id: ac-ai-1
+    given: ability manifest 支持可选 surfaces/widgets/actions 字段
+    when: 运行 `facet ability publish` 与 `/api/ability-catalog`
+    then: 声明可被读面读出；未声明的旧 ability 仍可发布（向后兼容）
+  - id: ac-ai-2
+    given: 一条 ability 声明的 widget type 不在 8 类之内，或 gate 名不在既定动作集
+    when: 发布或校验
+    then: 拒绝并给出错误码与允许值，不写入注册表
+  - id: ac-ai-3
+    given: 本机 64 条 ability
+    when: 查看 ability 目录
+    then: 至少 12 条带上 surfaces 声明，且每条声明都能对应到真实存在的 op（无悬挂引用）
+- id: us-dashboard-action-rbac
+  title: 看板的看与跑走同一裁决点
+  as_a: 产品拥有者
+  i_want: dashboard.read / dashboard.run 落在同一个 rbac-decision 裁决点，每个 widget 的按钮都有 gate
+  so_that: 谁能看哪块、谁能跑哪个动作是可判的，而不是前端藏按钮
+  status: ready
+  roles:
+  - r-owner
+  - r-dev
+  links:
+    changes:
+    - bind-ability-to-dashboard
+  acceptance:
+  - id: ac-rb-1
+    given: dashboard.read 拒绝某主体
+    when: 该主体请求看板读面或渲染相关 widget
+    then: 返回 403 且带 decision id；界面显示权限态而不是空白或 500
+  - id: ac-rb-2
+    given: dashboard.run 未授权但 read 已授权
+    when: 点击 spec 中带 gate=dashboard.run 的按钮
+    then: 服务端 403 + 记录一条 denial；按钮回显「无权限」并保留说明，不假装成功
+  - id: ac-rb-3
+    given: 未知 action（如 dashboard.publish_v2）
+    when: 走同一裁决点
+    then: fail-closed 拒绝（deny 优先），并记录 unknown-action 事件
+- id: us-widget-ability-trace
+  title: 每个 widget 的取数与动作留痕
+  as_a: 产品拥有者
+  i_want: widget 每次取数与每个动作都带 ability id、op、耗时与 trace id
+  so_that: 看板的使用可以被计量与评测，而不是靠猜
+  status: ready
+  roles:
+  - r-owner
+  - r-agent
+  links:
+    changes:
+    - bind-ability-to-dashboard
+  acceptance:
+  - id: ac-at-1
+    given: 一个已接线 widget 完成一次取数
+    when: 查看该次调用的记录
+    then: 记录含 ability id、op、trace id、耗时与状态；同一 trace id 能在服务端日志中定位
+  - id: ac-at-2
+    given: 一个 action 被点击两次（其中一次失败）
+    when: 查看看板的调用统计
+    then: 成功与失败分别计数，失败带错误码；统计数与实际点击一致
+- id: us-dashboard-from-spec
+  title: 看板由 spec 生成，手写 HTML 退场
+  as_a: 产品拥有者
+  i_want: A 类声明/管理型看板由生成器产出 spec，宿主渲染；磁盘上不再有手写看板实现
+  so_that: 80+ 块看板不再是 80 份会烂的代码
+  status: ready
+  roles:
+  - r-owner
+  - r-dev
+  links:
+    changes:
+    - add-dashboard-spec-migration
+  acceptance:
+  - id: ac-ds-1
+    given: A 类看板生成器改为产出 spec
+    when: 重新生成并安装包含该 pack 的环境
+    then: 看板可打开且内容来自 spec；`/api/dashboards` 每条带 spec digest 与来源标记
+  - id: ac-ds-2
+    given: 已迁移的 pack 看板
+    when: 卸载该 pack
+    then: 看板入口消失（404），宿主核心代码 git status 为空
+  - id: ac-ds-3
+    given: 迁移完成后统计仓库内手写看板实现
+    when: 运行看板判据（E14 或后继）
+    then: 手写 index.html 计数为 0，或仅剩生成物且内嵌副本与磁盘 digest 一致
+- id: us-dashboard-read-honest
+  title: 读面无假零、无假失败
+  as_a: 产品拥有者
+  i_want: 上游失败显示错误态与 reason、无数据显示空态、每个数字带来源与采样时间
+  so_that: 我不会因为一排 0 做错决定
+  status: ready
+  roles:
+  - r-owner
+  - r-domain
+  links:
+    changes:
+    - add-dashboard-spec-migration
+  acceptance:
+  - id: ac-dr-1
+    given: 看板数据上游返回 5xx 或超时
+    when: 打开看板
+    then: 显示 ErrorState 与 reason，KPI 不渲染成 0，也不显示为空账
+  - id: ac-dr-2
+    given: 上游正常但无数据
+    when: 打开看板
+    then: 显示空态并注明 reason，空态与错误态在文案与视觉上可区分
+  - id: ac-dr-3
+    given: 任一读面响应
+    when: 查看任意数字
+    then: 可展开看到 sources 与 sampledAt，字段值与响应一致
+- id: us-interaction-surface-orchestration-loop
+  title: interaction-surface 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 interaction-surface 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: interaction-surface 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-owner
+  domains: []
+  acceptance:
+  - id: acc-interaction-surface-orch-1
+    given: interaction-surface 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-interaction-surface-orch-2
+    given: interaction-surface 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-interaction-surface
+- id: us-interaction-surface-acp-packet-parallel
+  title: interaction-surface 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 interaction-surface 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: interaction-surface 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-owner
+  domains: []
+  acceptance:
+  - id: acc-interaction-surface-pkt-1
+    given: interaction-surface 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-interaction-surface-pkt-2
+    given: interaction-surface 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-interaction-surface
+- id: us-interaction-surface-evidence-self-iteration
+  title: interaction-surface 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 interaction-surface 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: interaction-surface 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-owner
+  domains: []
+  acceptance:
+  - id: acc-interaction-surface-iter-1
+    given: interaction-surface 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-interaction-surface-iter-2
+    given: interaction-surface 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-interaction-surface
 history:
-  - version: 1
-    date: '2026-12-30'
-    note: 首版。登记 11 条故事，按 P0 所有权（surface 契约 / @ds 采用 / 导入闸门）、P1 规格与渲染（spec schema / widget kit / renderer / 双宿主一致）、P3 能力出口（ability 声明 / 看板 RBAC / widget 留痕）、P2 看板迁移（spec 生成 / 诚实读面）四组挂到 4 个 change；domain key interaction-surface 为私有，不新增 domains.json 条目。
+- version: 4
+  date: 2026-12-31
+  note: 回填（facet-interaction-surface-status）：12 条功能故事按六个 change 的真实交付转 ready——店里证据逐条记在 openspec/changes/facet-interaction-surface-status/notes/story-change-evidence.md（ds verify --full 3/3、ds lint:imports 541 files 0 violation、workbench-check + 5 条 spec 单测、三份样板双宿主结构一致 182/117/251 行、ability 声明与 dashboard RBAC/留痕各自的单测）。仍欠：add-surface-contract 1.1 的 git subtree 保留历史不可用（等价 vendor 交付），redesign-tide-workbench 5.3 归档合并待用户确认——两者均非功能缺口。
+- version: 3
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 interaction-surface 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 2
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 interaction-surface 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/interaction-surface.yaml
+    配对）。
+- version: 1
+  date: '2026-12-30'
+  note: 首版。登记 11 条故事，按 P0 所有权（surface 契约 / @ds 采用 / 导入闸门）、P1 规格与渲染（spec schema / widget kit / renderer / 双宿主一致）、P3 能力出口（ability
+    声明 / 看板 RBAC / widget 留痕）、P2 看板迁移（spec 生成 / 诚实读面）四组挂到 4 个 change；domain key interaction-surface 为私有，不新增 domains.json 条目。

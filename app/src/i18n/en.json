@@ -575,5 +575,49 @@
       "deprecated": "deprecated",
       "unknown": "not declared"
     }
+  },
+  "tide": {
+    "title": "Tide board",
+    "absent": "This instance has no tide board face.",
+    "unavailable": "This instance has no ledger DB, so tasks cannot be read (that is not \"no tasks\").",
+    "loadFailed": "Reading tide tasks failed ({{message}}).",
+    "unknownStatus": "unknown status",
+    "gateUnjudged": "gate unjudged",
+    "gate": "gate {{verdict}}",
+    "emptyAll": "No task cards in the ledger yet.",
+    "emptyFiltered": "No task cards with status \"{{status}}\".",
+    "readOnlyHint": "Dispatching, re-dispatching and closing out happen on desktop or in Tide; the phone is read-only.",
+    "more": "Load more ({{shown}} of {{total}} shown)",
+    "count": "{{shown}} of {{total}} shown",
+    "readOnlyNote": "The phone tide board is read-only: dispatch, re-dispatch, merge and closeout happen on desktop.",
+    "statuses": {
+      "all": "All",
+      "queued": "Queued",
+      "offered": "Offered",
+      "running": "Running",
+      "ready": "Ready",
+      "blocked": "Blocked",
+      "done": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "verdicts": {
+      "pass": "pass",
+      "block": "block",
+      "fail": "fail",
+      "unknown": "unknown",
+      "env_gated_pending": "env-gated"
+    }
+  },
+  "abilitiesBoard": {
+    "title": "Ability portfolio",
+    "loadFailed": "Reading the ability portfolio failed ({{message}}).",
+    "readOnlyHint": "Abilities are published on desktop or via facet ability publish; the phone is read-only.",
+    "summary": "{{domains}} domains · {{declared}} declared abilities",
+    "declared": "{{count}} declared",
+    "offline": "{{count}} offline",
+    "partial": "partly offline",
+    "allOnline": "all online",
+    "readOnlyNote": "Read-only on the phone: publishing, deprecating and wiring abilities happen on desktop."
   }
 }

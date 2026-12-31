@@ -38,6 +38,11 @@ const root = path.resolve(here, "..");
 
 const MANIFEST_PATH = path.join(root, "packs/facet-steward-team/manifest.json");
 const SEED_PATH = path.join(root, "docs/fleet-templates/facet-steward-team.seed.json");
+// 能力端点注册表的隔离根：platformMcpObligationRows 会读
+// $HOME/.facet/ability-endpoints.json（本机存在，注册着 fd-memory/library）。
+// 不注入 home 的话「无令牌 → 一条义务行都不出」在装了注册表的机器上永远为假，
+// 而 CI 上没有该文件又会为真——同一条断言两种结论。测试要的是「没有注册表」这一支。
+const EMPTY_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "facet-obligations-empty-home-"));
 
 const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
 // The seed ships `{{PACK_ID}}` for the casting step to substitute; filling it is
@@ -577,13 +582,16 @@ test("1.2 env: 令牌进 env 后 acp-obligations 才挂得上 fd-memory + librar
     YONGYI_TOKEN_CLAUDE_CODE: "t",
   });
 
-  const rows = platformMcpObligationRows({ harness: "doubao", env: { ...patch }, exists: () => true });
+  const rows = platformMcpObligationRows({ harness: "doubao", env: { ...patch }, exists: () => true, home: EMPTY_HOME });
   assert.ok(rows.wired.includes("fd-memory"), "永忆义务行挂上");
   assert.ok(rows.wired.includes("library"), "知库义务行挂上");
   assert.ok(rows.httpRows.some((r) => r.headers.some((h) => h.value === "Bearer tok-planner")));
 
   // 同一份 env 里没有令牌时，义务行一条都不出（门是令牌，不是声明）。
-  const none = platformMcpObligationRows({ harness: "doubao", env: {}, exists: () => true });
+  // home 必须显式注入一个空目录：不注入就会读到跑测试那台机器的
+  // ~/.facet/ability-endpoints.json（本机有这个文件、CI 上没有），
+  // 于是同一条断言在本地与 CI 给出不同结论。
+  const none = platformMcpObligationRows({ harness: "doubao", env: {}, exists: () => true, home: EMPTY_HOME });
   assert.deepEqual(none.wired, []);
   assert.deepEqual(none.skipped, [{ name: "obligations", reason: "no-role-token" }]);
 });

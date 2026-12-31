@@ -1,0 +1,38 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "facet",
+  "pattern": "surface-entry",
+  "module": "entry-page",
+  "summary": "领域编排解决模式 0.4.0 编排模块：复用平台权威实现并经构造器和验证绑定审计。",
+  "evidence": [
+    "path:lib/ability-i18n.js",
+    "path:lib/ability-manifest.js",
+    "path:lib/ability-store.js"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node scripts/check-domain-patterns.mjs --strict",
+    "node scripts/check-platform-capabilities.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "ability-store",
+      "evidence": [
+        "path:lib/ability-store.js"
+      ]
+    },
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    },
+    {
+      "capability": "ability-i18n",
+      "evidence": [
+        "path:lib/ability-i18n.js"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+# story 场景证据声明（lib/story-evidence-decl.js 的 producer 侧）。
+# 一个 change 同时兑现两个蓝图的场景：mobile-clients 自己的证据链场景（A4）
+# 与 frontend-solution 的 CI 证据故事（A1/A2）—— 三者跑的是同一支 acceptance。
+id: ci-frontend-evidence-chain
+kind: acceptance
+script: acceptance/ci-frontend-evidence-chain.mjs
+run: node openspec/changes/ci-frontend-evidence-chain/acceptance/ci-frontend-evidence-chain.mjs
+asserts:
+  - mobile-gates 深浅双跑视口门 + artifact 上传齐备（--scheme light / dark）
+  - app-e2e 的 android / ios 两套证据 artifact 齐备并带 sourceCommit
+  - e2e/mobile-evidence-index.mjs 带截图与录屏字段和商店材料索引
+  - 负例：删掉截图索引或 sourceCommit 判红
+scenarios:
+  - story: S-mobile-touch-and-perf-gate
+    scenario: A4
+    kind: command-succeeds
+    target: 'node openspec/changes/ci-frontend-evidence-chain/acceptance/ci-frontend-evidence-chain.mjs'
+    expect: "pass"
+  - story: us-frontend-ci-evidence
+    scenario: A1
+    kind: command-succeeds
+    target: 'node openspec/changes/ci-frontend-evidence-chain/acceptance/ci-frontend-evidence-chain.mjs'
+    expect: "pass"
+  - story: us-frontend-ci-evidence
+    scenario: A2
+    kind: command-succeeds
+    target: 'node openspec/changes/ci-frontend-evidence-chain/acceptance/ci-frontend-evidence-chain.mjs'
+    expect: "pass"

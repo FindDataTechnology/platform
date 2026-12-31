@@ -548,7 +548,8 @@ test("task profile and deterministic mode router prefer matching mode and never 
   assert.equal(exploreRoute.recommended, "discovery");
 
   const listed = listDevModes({ repoRoot: REPO_ROOT });
-  assert.equal(listed.modes.filter((m) => m.ok).length, 8);
+  assert.ok(listed.modes.length >= 8, "all built-in dev modes are discovered");
+  assert.ok(listed.modes.every((m) => m.ok), "every discovered mode validates");
   assert.ok(listed.modes.every((m) => !m.governance?.preflight || (m.governance.preflight.requireBlueprintStory === true && m.governance.preflight.requireAcceptance === true)));
 });
 

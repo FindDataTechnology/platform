@@ -257,8 +257,18 @@ test("gateway assembly smoke: the full route surface assembles in test mode with
   // the LAST layer — every face above sits before it, or a cell could never
   // be reached by its own traffic.
   assert.ok(routes.some((r) => r.kind === "static"), "the SPA shell static mount must be present");
-  const fallback = routes.find((r) => r.kind === "route" && String(r.path).startsWith("/^\\/"));
-  assert.ok(fallback && String(fallback.path).includes("(?!api\\/"), "the SPA fallback must exclude the API prefixes");
+  // The SPA fallback is the negative-lookahead GET route. `/^\/login\/?$/` is
+  // registered just before it with the same `/^\/` prefix and is NOT the
+  // fallback — select by the negative lookahead, then assert it still excludes
+  // /api so an API path can never be answered with index.html.
+  const fallback = routes.find(
+    (r) => r.kind === "route" && String(r.path).startsWith("/^\\/") && String(r.path).includes("(?!"),
+  );
+  assert.ok(fallback, "the SPA fallback (negative-lookahead route) must be present");
+  assert.ok(String(fallback.path).includes("(?!api\\/"), "the SPA fallback must exclude the API prefixes");
+  const fallbackRe = new RegExp(String(fallback.path).slice(1, -1));
+  assert.equal(fallbackRe.test("/api/packs"), false, "the SPA fallback must not match API paths");
+  assert.equal(fallbackRe.test("/dashboards"), true, "the SPA fallback must still serve app routes");
   const last = routes[routes.length - 1];
   assert.equal(last.kind, "middleware", "the cell-proxy catch-all must be the last layer");
   const catchAllIndex = routes.length - 1;

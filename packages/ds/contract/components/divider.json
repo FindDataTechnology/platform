@@ -1,0 +1,59 @@
+{
+  "name": "Divider",
+  "status": "stable",
+  "summary": "视觉分隔线。它不承担语义分组。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Divider",
+    "strategy": "native",
+    "base": "self",
+    "baseComponent": "Divider",
+    "cssClass": "ds-divider"
+  },
+  "variants": {
+    "orientation": [
+      "horizontal",
+      "vertical"
+    ]
+  },
+  "props": [
+    {
+      "name": "orientation",
+      "type": "string",
+      "required": false,
+      "default": "horizontal",
+      "enum": [
+        "horizontal",
+        "vertical"
+      ],
+      "description": "方向；vertical 需要父容器有明确高度"
+    },
+    {
+      "name": "label",
+      "type": "string",
+      "required": false,
+      "description": "居中文字标签，可选"
+    }
+  ],
+  "a11y": [
+    "Divider 默认 role=\"separator\"；纯装饰性分隔可传 aria-hidden"
+  ],
+  "antiPatterns": [
+    {
+      "id": "DV-01",
+      "bad": "用 <hr> 直接写",
+      "good": "用 Divider",
+      "why": "原生 hr 不跟主题，暗色下会消失"
+    }
+  ],
+  "examples": [
+    {
+      "title": "分区分隔",
+      "code": "<Divider label=\"高级设置\" />"
+    }
+  ],
+  "telemetry": {
+    "events": {},
+    "note": "纯展示组件：只有全局 render（挂载一次），不采集交互。"
+  }
+}

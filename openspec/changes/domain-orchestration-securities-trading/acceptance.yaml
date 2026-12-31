@@ -1,0 +1,32 @@
+# 编排故事场景证据声明（story-evidence-binding 格式）；target 是真实存在的确定性探针。
+scenarios:
+  - story: us-securities-trading-orchestration-loop
+    scenario: acc-securities-trading-orch-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-securities-trading-orchestration-loop --scenario acc-securities-trading-orch-1
+    expect: "pass"
+  - story: us-securities-trading-orchestration-loop
+    scenario: acc-securities-trading-orch-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-securities-trading-orchestration-loop --scenario acc-securities-trading-orch-2
+    expect: "pass"
+  - story: us-securities-trading-acp-packet-parallel
+    scenario: acc-securities-trading-pkt-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-securities-trading-acp-packet-parallel --scenario acc-securities-trading-pkt-1
+    expect: "pass"
+  - story: us-securities-trading-acp-packet-parallel
+    scenario: acc-securities-trading-pkt-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-securities-trading-acp-packet-parallel --scenario acc-securities-trading-pkt-2
+    expect: "pass"
+  - story: us-securities-trading-evidence-self-iteration
+    scenario: acc-securities-trading-iter-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-securities-trading-evidence-self-iteration --scenario acc-securities-trading-iter-1
+    expect: "pass"
+  - story: us-securities-trading-evidence-self-iteration
+    scenario: acc-securities-trading-iter-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-securities-trading-evidence-self-iteration --scenario acc-securities-trading-iter-2
+    expect: "pass"

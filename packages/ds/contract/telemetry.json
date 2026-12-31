@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "why": "组件是系统里唯一每个页面都必经的缝。把它做成传感面，agent 才能在不读用户数据的前提下知道系统真实怎么被用、哪里卡住、哪段代码违反了契约。这是「可观测」与「可优化」之间的那一步：没有它，agent 改 UI 只能靠猜。",
+  "privacy": {
+    "rule": "只发结构，不发内容。字段值只能是枚举、计数分桶、布尔、或键名。任何用户输入的文本、任何标签文案、任何 id 都不进事件。",
+    "denylist": [
+      "children",
+      "label",
+      "placeholder",
+      "value",
+      "defaultValue",
+      "title",
+      "description",
+      "message",
+      "text",
+      "content",
+      "email",
+      "phone",
+      "name",
+      "address",
+      "token",
+      "password"
+    ],
+    "denylistNote": "这些是 prop 名或概念名：一旦出现在事件负载里就是泄漏内容。适配器闸门会扫 dsEmit 的实参。",
+    "identifiers": {
+      "session": "轮换的匿名会话 id，页面刷新可续，关浏览器即失效；不与账号绑定",
+      "screen": "路由模板（如 /orders/:id），不是实际 URL",
+      "app": "应用标识",
+      "build": "构建版本（用于按版本切趋势）"
+    }
+  },
+  "envelope": [
+    "v",
+    "sid",
+    "ts",
+    "app",
+    "build",
+    "screen",
+    "component",
+    "event"
+  ],
+  "fields": {
+    "variant": {
+      "type": "enum",
+      "why": "哪个视觉语义真被用；长期没用到的 variant 是契约收缩候选"
+    },
+    "size": {
+      "type": "enum",
+      "why": "尺寸分布；某一档从不用 = 契约负担"
+    },
+    "tone": {
+      "type": "enum",
+      "why": "Tag 的语义色分布"
+    },
+    "status": {
+      "type": "enum",
+      "why": "校验态/错误态出现频率——错误态出现率高说明表单设计有问题"
+    },
+    "direction": {
+      "type": "enum",
+      "why": "Stack 方向分布"
+    },
+    "gap": {
+      "type": "enum",
+      "why": "间距档位分布"
+    },
+    "propsKeys": {
+      "type": "keylist",
+      "why": "这次调用实际传了哪些 prop（只有键名）。与契约 props 对账 → 死 prop 与野生 prop"
+    },
+    "outcome": {
+      "type": "enum:ok|blocked|invalid|error|cancel|cleared",
+      "why": "交互结果。blocked/disallowed 点击率是摩擦信号；cancel/cleared 区分「放弃」与「清空」"
+    },
+    "fieldState": {
+      "type": "enum:pristine|dirty|invalid",
+      "why": "表单字段状态迁移；invalid 长期停留是设计问题"
+    },
+    "rowsBucket": {
+      "type": "bucket:0|1-9|10-99|100-999|1000+",
+      "why": "数据量分桶——决定要不要虚拟滚动/服务端分页"
+    },
+    "page": {
+      "type": "integer",
+      "why": "分页位置；大量翻到第 3 页说明第一页信息密度不够"
+    },
+    "hasSort": {
+      "type": "boolean",
+      "why": "用户是否真的在排序"
+    },
+    "hasFilter": {
+      "type": "boolean",
+      "why": "筛选是否真被使用"
+    },
+    "durationMsBucket": {
+      "type": "bucket:<16|16-50|50-150|150-500|500+",
+      "why": "渲染耗时分桶，找性能退化"
+    },
+    "prop": {
+      "type": "string",
+      "why": "违反契约时那个 prop 的名字（名字不是内容）"
+    },
+    "reason": {
+      "type": "enum:unknown_prop|undeclared_variant|missing_required",
+      "why": "违反契约的类型"
+    },
+    "source": {
+      "type": "enum:app|test",
+      "why": "区分真实流量与闸门自检，报表默认剔除 test"
+    }
+  },
+  "globalEvents": {
+    "render": {
+      "when": "组件首次挂载（同一次挂载只发一次）",
+      "fields": [
+        "propsKeys",
+        "durationMsBucket"
+      ]
+    },
+    "violation": {
+      "when": "传入了契约里不存在的 prop，或 enum 维度取了未声明的值",
+      "fields": [
+        "prop",
+        "reason"
+      ]
+    }
+  },
+  "delivery": {
+    "sink": "由 DSProvider 注入；默认 noop（测试与静态渲染不产生任何流量）",
+    "batch": "队列满 20 条或 5 秒先到即刷",
+    "sampling": "render 默认 1.0（dev）/0.25（prod），其余事件默认 1.0；采样率在 provider 上可覆盖",
+    "failure": "sink 抛错只吞掉并计数，绝不让埋点把页面搞崩",
+    "offline": "flush 失败重回队列头部，队列上限 500，超限丢最旧并计 dropped"
+  },
+  "agentContract": {
+    "rule": "任何以「优化 UI」为名的改动，必须先在 packs/ds-observe 里取出改动前的数（usage/friction/violation 至少一项），改动后同口径再取一次，两个数进交付证据。没有前值的优化一律视为没做完。",
+    "why": "没有基线的改 UI 等于随机游走；有基线才叫迭代。"
+  }
+}

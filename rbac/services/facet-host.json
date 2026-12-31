@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：484 条写 + 539 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：495 条写 + 555 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -150,6 +150,20 @@
       "path": "/api/abilities/stats"
     },
     {
+      "name": "ability-calls",
+      "title": "POST /api/ability-calls",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/ability-calls"
+    },
+    {
+      "name": "ability-calls-stats",
+      "title": "GET /api/ability-calls/stats",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/ability-calls/stats"
+    },
+    {
       "name": "ability-catalog",
       "title": "GET /api/ability-catalog",
       "kind": "read",
@@ -162,6 +176,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/ability-inventory"
+    },
+    {
+      "name": "ability-ops-ability-op",
+      "title": "GET /api/ability-ops/{ability}/{op}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/ability-ops/{ability}/{op}"
     },
     {
       "name": "acp-chat-files",
@@ -1949,6 +1970,13 @@
       "path": "/api/dashboards"
     },
     {
+      "name": "dashboards-actions",
+      "title": "POST /api/dashboards/actions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/dashboards/actions"
+    },
+    {
       "name": "dashboards-authorize",
       "title": "POST /api/dashboards/authorize",
       "kind": "create",
@@ -2045,6 +2073,146 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/execution-plans/{planId}"
+    },
+    {
+      "name": "expose-ability-endpoints",
+      "title": "GET /api/expose/ability-endpoints",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/expose/ability-endpoints"
+    },
+    {
+      "name": "expose-audit",
+      "title": "GET /api/expose/audit",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/expose/audit"
+    },
+    {
+      "name": "expose-auth-config",
+      "title": "GET /api/expose/auth/config",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/expose/auth/config"
+    },
+    {
+      "name": "expose-auth-local-login",
+      "title": "POST /api/expose/auth/local/login",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/expose/auth/local/login"
+    },
+    {
+      "name": "expose-auth-login",
+      "title": "GET /api/expose/auth/login",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/expose/auth/login"
+    },
+    {
+      "name": "expose-auth-logout",
+      "title": "POST /api/expose/auth/logout",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/expose/auth/logout"
+    },
+    {
+      "name": "expose-auth-oidc-callback",
+      "title": "GET /api/expose/auth/oidc/callback",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/expose/auth/oidc/callback"
+    },
+    {
+      "name": "expose-auth-oidc-login",
+      "title": "GET /api/expose/auth/oidc/login",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/expose/auth/oidc/login"
+    },
+    {
+      "name": "expose-auth-whoami",
+      "title": "GET /api/expose/auth/whoami",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/expose/auth/whoami"
+    },
+    {
+      "name": "expose-grants",
+      "title": "GET /api/expose/grants",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/expose/grants"
+    },
+    {
+      "name": "expose-grants-id-revoke",
+      "title": "POST /api/expose/grants/{id}/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/expose/grants/{id}/revoke"
+    },
+    {
+      "name": "expose-machines-get",
+      "title": "GET /api/expose/machines",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/expose/machines"
+    },
+    {
+      "name": "expose-machines-post",
+      "title": "POST /api/expose/machines",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/expose/machines"
+    },
+    {
+      "name": "expose-machines-id",
+      "title": "DELETE /api/expose/machines/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/expose/machines/{id}"
+    },
+    {
+      "name": "expose-services-get",
+      "title": "GET /api/expose/services",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/expose/services"
+    },
+    {
+      "name": "expose-services-post",
+      "title": "POST /api/expose/services",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/expose/services"
+    },
+    {
+      "name": "expose-services-id-delete",
+      "title": "DELETE /api/expose/services/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/expose/services/{id}"
+    },
+    {
+      "name": "expose-services-id-patch",
+      "title": "PATCH /api/expose/services/{id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/expose/services/{id}"
+    },
+    {
+      "name": "expose-services-id-grants",
+      "title": "POST /api/expose/services/{id}/grants",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/expose/services/{id}/grants"
+    },
+    {
+      "name": "expose-summary",
+      "title": "GET /api/expose/summary",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/expose/summary"
     },
     {
       "name": "extensions-external-entry-source-slug",
@@ -5372,6 +5540,13 @@
       "path": "/api/preferences"
     },
     {
+      "name": "product-blueprints",
+      "title": "GET /api/product-blueprints",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/product-blueprints"
+    },
+    {
       "name": "projects-get",
       "title": "GET /api/projects",
       "kind": "read",
@@ -7010,6 +7185,20 @@
       "path": "/api/workbench"
     },
     {
+      "name": "workbench-specs",
+      "title": "GET /api/workbench-specs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/workbench-specs"
+    },
+    {
+      "name": "workbench-specs-spec-id",
+      "title": "GET /api/workbench-specs/{specId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/workbench-specs/{specId}"
+    },
+    {
       "name": "workbench-dashboard-id",
       "title": "PUT /api/workbench/{dashboardId}",
       "kind": "update",
@@ -7208,8 +7397,10 @@
         "abilities-mounts-id",
         "abilities-relations",
         "abilities-stats",
+        "ability-calls-stats",
         "ability-catalog",
         "ability-inventory",
+        "ability-ops-ability-op",
         "acp-chat-files",
         "acp-chat-harnesses",
         "acp-chat-outcomes",
@@ -7344,6 +7535,17 @@
         "environments-pool",
         "execution-plans",
         "execution-plans-plan-id",
+        "expose-ability-endpoints",
+        "expose-audit",
+        "expose-auth-config",
+        "expose-auth-login",
+        "expose-auth-oidc-callback",
+        "expose-auth-oidc-login",
+        "expose-auth-whoami",
+        "expose-grants",
+        "expose-machines-get",
+        "expose-services-get",
+        "expose-summary",
         "extensions-external-entry-source-slug",
         "extensions-external-install-prev-a4f09f",
         "extensions-external-search",
@@ -7592,6 +7794,7 @@
         "plugins",
         "plugins-events",
         "preferences-get",
+        "product-blueprints",
         "projects-get",
         "projects-project-id-overview",
         "ready",
@@ -7720,6 +7923,8 @@
         "work-narratives-digest-md",
         "work-narratives-projection",
         "workbench",
+        "workbench-specs",
+        "workbench-specs-spec-id",
         "workbench-dashboard-id-versions",
         "workspaces-get",
         "workspaces-id",
@@ -7753,8 +7958,11 @@
         "abilities-mounts-id",
         "abilities-relations",
         "abilities-stats",
+        "ability-calls",
+        "ability-calls-stats",
         "ability-catalog",
         "ability-inventory",
+        "ability-ops-ability-op",
         "acp-chat-files",
         "acp-chat-harnesses",
         "acp-chat-outcomes",
@@ -8010,6 +8218,7 @@
         "custody-retention-apply",
         "custody-retention-preview",
         "dashboards",
+        "dashboards-actions",
         "dashboards-authorize",
         "data-anchors-catalog",
         "delegation-agents",
@@ -8024,6 +8233,26 @@
         "environments-pool",
         "execution-plans",
         "execution-plans-plan-id",
+        "expose-ability-endpoints",
+        "expose-audit",
+        "expose-auth-config",
+        "expose-auth-local-login",
+        "expose-auth-login",
+        "expose-auth-logout",
+        "expose-auth-oidc-callback",
+        "expose-auth-oidc-login",
+        "expose-auth-whoami",
+        "expose-grants",
+        "expose-grants-id-revoke",
+        "expose-machines-get",
+        "expose-machines-post",
+        "expose-machines-id",
+        "expose-services-get",
+        "expose-services-post",
+        "expose-services-id-delete",
+        "expose-services-id-patch",
+        "expose-services-id-grants",
+        "expose-summary",
         "extensions-external-entry-source-slug",
         "extensions-external-install",
         "extensions-external-install-prev-a4f09f",
@@ -8499,6 +8728,7 @@
         "plugins-events",
         "preferences-get",
         "preferences-put",
+        "product-blueprints",
         "projects-get",
         "projects-post",
         "projects-id",
@@ -8733,6 +8963,8 @@
         "work-narratives-projection",
         "work-narratives-sync",
         "workbench",
+        "workbench-specs",
+        "workbench-specs-spec-id",
         "workbench-dashboard-id",
         "workbench-dashboard-id-publish",
         "workbench-dashboard-id-restore",

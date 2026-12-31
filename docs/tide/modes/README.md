@@ -12,6 +12,7 @@
 | [`discovery`](./discovery.md) | Discovery 探索发现模式 | 否 | exploration@1 | frame → research → synthesize → decide | 1.2.0 | 先发散调研、收集证据、形成选项与决策建议；适合蓝图探索、机会评估和方案取舍，不急于进入实现。 |
 | [`fast-sprint`](./fast-sprint.md) | 快捷开发模式 | 是 | batch-ci-release@1 | plan → implement → verify → land | 1.2.0 | 从实时蓝图故事与活跃 change 缺口组织 sprint：前置核对蓝图/验收文档，18 槽并发实现与局部验证、前一批次统一集成，由 facet sprint ci 运行集中验证/GitHub CI 留证，经显式 release 审批后落地 main；给人看板和智能体只读接口共用同一份数据。 |
 | [`hybrid`](./hybrid.md) | 混合方法工程模式 | 否 | batch-ci-release@1 | discover → model → specify → implement → verify → land | 1.2.0 | 按阶段组合多种开发方法：Discovery 探索问题、DDD 建模领域、BDD 写行为规格、TDD 实现、持续验证与 DevOps 集成交付；适合跨阶段且需要方法协同的复杂工作包。 |
+| [`orchestration-solution`](./orchestration-solution.md) | 领域编排解决模式 | 否 | batch-ci-release@1 | plan → implement → verify → land | 1.0.0 | 以 orchestration-solution@1.0.0 与 0.4.0 领域范式为契约，把长程目标、18 槽 ACP 并行工作包、场景级 verification/bindings 分片、批次 CI 与叙事自迭代组合成可复用的领域编排解决面。 |
 | [`pattern-shaping`](./pattern-shaping.md) | 范例塑形模式 | 否 | batch-ci-release@1 | plan → implement → verify → land | 1.0.0 | 先把领域范式、样板模块和验证门固化成可复用的范例，再由 Tide 18 槽并行把存量项目或新项目塑造成范例所定义的样子：规划阶段产出按蓝图/分片隔离的塑形工作包，实现阶段只填充项目自有实现与证据，验证阶段用项目测试 + 范式审计 + 验证清单分片门禁共同验收，最后经批次 CI 与显式发布落地。 |
 | [`solution-design`](./solution-design.md) | 领域方案设计模式 | 否 | batch-ci-release@1 | review | 1.2.0 | 面向领域能力解决方案文档的评审与迭代：逐域核对能力、岗位、技能与证据，更新 canonical capability-solution 对象实例，并通过对象模板门禁。 |
 | [`spec-driven`](./spec-driven.md) | Spec-Driven 规范驱动模式 | 否 | batch-ci-release@1 | specify → design → implement → verify → land | 1.2.0 | 先形成可审查的规格/契约再实现；适合接口、协议、跨团队契约和需求边界需要稳定记录的变更。 |

@@ -116,7 +116,7 @@ const packRows = [
   assert.equal(catalog.schema, "ability-catalog/v1");
   assert.equal(catalog.ok, true);
   assert.deepEqual(catalog.summary, {
-    domains: 2, packs: 3, packs_ready: 3, abilities: 3, bindings: 3, skills: 4, toolkits: 1,
+    domains: 2, packs: 3, packs_ready: 3, abilities: 3, abilities_with_interface: 0, bindings: 3, skills: 4, toolkits: 1,
     unassigned_skills: 0, unassigned_toolkits: 0, issues: 0,
     refs: { packs: 3, abilities: 3, skills: 4, toolkits: 1 },
   });

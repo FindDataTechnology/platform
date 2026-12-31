@@ -422,7 +422,7 @@ test("us-capset-resolve ac-capset-resolve-mixed: repo packs + proposer yields th
       { id: "tide-guide:tide-flow", why: "match", cost: flowCost, score: 3 },
     ],
   );
-  assert.equal(set.budget.maxTokens, 8000);
+  assert.equal(set.budget.maxTokens, 12000);
   assert.equal(
     set.budget.usedTokens,
     set.selected.reduce((sum, s) => sum + s.cost, 0),

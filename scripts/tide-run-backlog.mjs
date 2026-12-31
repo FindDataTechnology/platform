@@ -154,6 +154,7 @@ import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
 import {
   QUOTA_CONTINUE_PROMPT,
   quotaContinueConfig,
+  quotaExhaustedCooldownMs,
   quotaNoticeInText,
   quotaNoticeOf,
 } from "./lib/quota-continue.mjs";
@@ -7289,6 +7290,25 @@ function facetChatRunner() {
         }
         if (quotaNotice) {
           // 续跑次数用尽仍额度不足：按环境级中断回 ready（保留同会话锚），不落 failed。
+          // 豆包 ACP 的额度是月级账号事实，同一张卡续跑再多也越不过去——写一条短冷却，
+          // 只是别让泵下一拍立刻再认领同一张卡白烧一轮。**只对 doubao-acp 生效**：
+          // 别的 harness 的额度语义不同（按量计费/不同周期），不能套这条规则。
+          if (canonicalHarnessName(taskHarness.harness ?? resolvedHarnessName) === "doubao-acp") {
+            try {
+              noteHarnessCooldown("doubao-acp", {
+                taskId: task?.taskId,
+                reason: "quota_exhausted",
+                ms: quotaExhaustedCooldownMs(process.env),
+                file: HARNESS_429_FILE,
+                now: Date.now(),
+              });
+              console.error(
+                `[tide-run-backlog] ${task.taskId}: doubao-acp 额度耗尽（${quotaNotice}）——冷却 ${Math.round(quotaExhaustedCooldownMs(process.env) / 60000)}min`,
+              );
+            } catch {
+              /* 冷却写失败不盖住真正原因：额度耗尽本身仍要抛出 */
+            }
+          }
           const err = new Error(`facet chat quota still exhausted after ${quotaContinues} continue(s): ${quotaNotice}`);
           err.code = "ENV_INFRA_ERROR";
           throw err;
@@ -7531,10 +7551,10 @@ try {
     const anyFiles = Array.isArray(obs.anyFiles) ? obs.anyFiles : [];
     const baseline = baselineOf(ctx?.cwd);
     const fresh = anyFiles.filter((f) => !baseline.has(f) && !f.startsWith("openspec/") && !f.startsWith(".facet"));
-    if (fresh.length > 0 && WORKTREE_OK(obs.reason)) return { ...obs, observed: true, reason: "deliverable_observed", fresh };
+    if (fresh.length > 0 && isWorktreeOk(obs.reason)) return { ...obs, observed: true, reason: "deliverable_observed", fresh };
     return obs;
   };
-  const WORKTREE_OK = (reason) => ["deliverable_observed", "no_deliverable", "base_unreadable"].includes(String(reason ?? ""));
+  const isWorktreeOk = (reason) => ["deliverable_observed", "no_deliverable", "base_unreadable"].includes(String(reason ?? ""));
   const beat = setInterval(() => {
     const p = pending();
     console.log(`[tide-run-backlog] still running (${Math.round((Date.now() - startedAt) / 1000)}s) — pending: ${p.join(", ") || "(settling)"}`);

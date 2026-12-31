@@ -157,7 +157,7 @@ test("buildSnapshotFromAdmProposal: produces a verifiable capability-set/1 snaps
   assert.deepEqual(snapshot.selected.map((s) => s.id), ["demo:alpha", "demo:beta"]);
   assert.equal(snapshot.selected[0].why, "role");
   assert.equal(snapshot.selected[1].why, "adm");
-  assert.equal(snapshot.budget.maxTokens, 8000);
+  assert.equal(snapshot.budget.maxTokens, 12000);
   assert.equal(snapshot.budget.usedTokens, 500);
   assert.equal(snapshot.catalogDigest, rule.catalogDigest);
   assert.ok(snapshot.deferred.some((row) => row.id === "demo:omega"));

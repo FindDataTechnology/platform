@@ -16,25 +16,10 @@ import {
   registeredRoutes,
   normalizeRoute,
   scanSource,
+  // The core routes the main package is allowed to hold — the FULL set the gate
+  // enforces, imported from the one definition instead of mirroring it by hand.
+  CORE_ROUTES as CORE,
 } from "./verify-miniapp-zhiyu-pages.mjs";
-
-// The core routes the main package is allowed to hold — the FULL set the gate
-// enforces (mirror of CORE_ROUTES in verify-miniapp-zhiyu-pages.mjs).
-const CORE = [
-  "pages/chat/index",
-  "pages/login/index",
-  "pages/bind-guide/index",
-  "pages/share/index",
-  "pages/cron/index",
-  "pages/resources/index",
-  "pages/command/index",
-  "pages/inbox/index",
-  "pages/zhiyu/list/index",
-  "pages/zhiyu/room/index",
-  "pages/facet-work/index",
-  "pages/projects/index",
-  "pages/control/index",
-];
 
 test("main-package boundary: a business page in the main pages[] is red", () => {
   const problems = subpackageShapeProblems({

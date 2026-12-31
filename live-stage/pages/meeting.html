@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>寻数星研 · 会议共享看板</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; }
+  body {
+    background: radial-gradient(1400px 900px at 14% 0%, #12263a 0%, #08090c 58%, #05060a 100%);
+    color: #f5f7fa; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; position: relative;
+  }
+  .safe {
+    position: absolute; left: var(--safe-left, 104px); right: var(--safe-right, 104px);
+    top: var(--safe-top, 76px); bottom: var(--safe-bottom, 112px);
+  }
+  .canvas { width: 1600px; height: 800px; display: flex; flex-direction: column; transform-origin: top left; }
+
+  .brandrow { display: flex; align-items: center; gap: 18px; }
+  .logo { font-size: 32px; letter-spacing: 8px; color: #5ee0c0; font-weight: 800; white-space: nowrap; }
+  .org { font-size: 24px; color: #8fa6bd; letter-spacing: 3px; white-space: nowrap; }
+  .live { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 23px; color: #ff6070; font-weight: 700; letter-spacing: 3px; white-space: nowrap; }
+  .live i { width: 13px; height: 13px; border-radius: 50%; background: #ff6070; box-shadow: 0 0 14px #ff6070; animation: pulse 1.1s infinite; }
+  @keyframes pulse { 0% { opacity: .3 } 50% { opacity: 1 } 100% { opacity: .3 } }
+
+  .cols { flex: 1; min-height: 0; display: flex; gap: 44px; margin-top: 26px; }
+  .left { flex: 1.02; display: flex; flex-direction: column; min-width: 0; }
+  h1 { height: 268px; overflow: hidden; font-size: 74px; line-height: 1.24; font-weight: 800; letter-spacing: 0.5px; }
+  h1 em { color: #5ee0c0; font-style: normal; }
+  .sub { margin-top: 14px; height: 88px; overflow: hidden; font-size: 29px; line-height: 1.52; color: #a6bad0; }
+  .chips { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; height: 108px; overflow: hidden; }
+  .chip { font-size: 23px; color: #9ff0dc; border: 2px solid rgba(94, 224, 192, .34); background: rgba(94, 224, 192, .09); border-radius: 12px; padding: 8px 16px; white-space: nowrap; }
+  .chip b { color: #e8fff9; font-weight: 700; margin-right: 8px; }
+
+  .right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .panel { flex: 1; min-height: 0; background: rgba(255, 255, 255, .055); border: 2px solid rgba(94, 224, 192, .32); border-radius: 26px; padding: 26px 30px 22px; display: flex; flex-direction: column; }
+  .rowq { display: flex; align-items: flex-start; gap: 16px; }
+  .tag { flex: none; font-size: 24px; font-weight: 700; padding: 6px 14px; border-radius: 10px; background: rgba(94, 224, 192, .16); color: #9ff0dc; border: 2px solid rgba(94, 224, 192, .5); }
+  .q { flex: 1; height: 74px; overflow: hidden; font-size: 32px; line-height: 1.3; font-weight: 600; color: #e8f1f8; }
+  .q .u { color: #7fd9c4; }
+  .divider { height: 2px; margin: 16px 0 14px; background: linear-gradient(90deg, rgba(94, 224, 192, .5), rgba(94, 224, 192, 0)); }
+  .a { flex: 1; min-height: 0; overflow: hidden; font-size: 36px; line-height: 1.48; font-weight: 600; color: #ffffff; }
+  .a.dim { color: #6f7f92; font-weight: 400; }
+  .speaking { margin-top: 12px; display: flex; align-items: center; gap: 12px; font-size: 23px; color: #5ee0c0; }
+  .speaking i { width: 13px; height: 13px; border-radius: 50%; background: #5ee0c0; animation: pulse 1s infinite; }
+
+  .bar { margin-top: 16px; display: flex; justify-content: space-between; align-items: center; font-size: 22px; color: #6f7f92; }
+  .bar .n { color: #9ff0dc; font-weight: 700; }
+</style>
+</head>
+<body>
+  <div class="safe">
+    <div class="canvas" data-design-w="1600" data-design-h="800">
+      <div class="brandrow">
+        <div class="logo">寻数 FINDDATA</div>
+        <div class="org">星研 · AI 在会</div>
+        <div class="live"><i></i>在会</div>
+      </div>
+
+      <div class="cols">
+        <div class="left">
+          <h1 data-fit data-fit-base="74">个人和小团队，<br />也能拥有自己的<br /><em>AI 智能体体系</em></h1>
+          <div class="sub" data-fit data-fit-base="29">多智能体要的一整套基础设施——底座、调度、治理、验收——我们已经备好，装上就能跑。</div>
+          <div class="chips">
+            <div class="chip"><b>千面 FACET</b>方案与能力目录</div>
+            <div class="chip"><b>壹座 Base</b>开源执行底座</div>
+            <div class="chip"><b>万星 Constellation</b>多机协同</div>
+            <div class="chip"><b>潮汐 Tide</b>多 Harness 开发</div>
+          </div>
+        </div>
+
+        <div class="right">
+          <div class="panel">
+            <div class="rowq">
+              <div class="tag">提问</div>
+              <div class="q" data-fit data-fit-base="32" data-fit-min="24"><span class="u" id="quser"></span><span id="qtext">等大家来问…</span></div>
+            </div>
+            <div class="divider"></div>
+            <div class="a dim" id="atext" data-fit data-fit-base="36" data-fit-min="24">小研在会，随时可以答。</div>
+            <div class="speaking" id="speaking" style="display:none"><i></i><span>小研正在回答…</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bar">
+        <div>已回应 <span class="n" id="count">0</span> 条</div>
+        <div>finddata · <span id="lay">频道 meeting</span></div>
+      </div>
+    </div>
+  </div>
+
+<script src="/ability/stage-present/runtime.js"></script>
+<script>
+  StagePresent.init({ channel: "meeting" });
+  function paint(cfg) {
+    const el = document.getElementById("lay");
+    if (el && cfg) el.textContent = "频道 " + cfg.channel + " · " + cfg.preset;
+  }
+  window.addEventListener("layoutchange", (e) => paint(e.detail));
+  paint(StagePresent.get());
+
+  let lastKey = "";
+  async function tick() {
+    try {
+      const r = await fetch("/state?channel=meeting&t=" + Date.now(), { cache: "no-store" });
+      const s = await r.json();
+      const key = JSON.stringify(s);
+      if (key !== lastKey) {
+        lastKey = key;
+        document.getElementById("quser").textContent = s.q && s.q.user ? s.q.user + "：" : "";
+        document.getElementById("qtext").textContent = s.q && s.q.text ? s.q.text : "等大家来问…";
+        const a = document.getElementById("atext");
+        if (s.a) { a.textContent = s.a; a.className = "a"; } else { a.className = "a dim"; }
+        document.getElementById("speaking").style.display = s.speaking ? "flex" : "none";
+        document.getElementById("count").textContent = String(s.count || 0);
+        StagePresent.fitAll("[data-fit]");
+      }
+    } catch (e) {}
+    setTimeout(tick, 600);
+  }
+  tick();
+</script>
+</body>
+</html>

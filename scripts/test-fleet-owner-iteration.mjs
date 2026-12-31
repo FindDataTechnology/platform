@@ -243,26 +243,26 @@ test("subscriptions/updates: 新版本来了出现带 notes 的行; 未订阅主
   });
   const server = http.createServer(app);
   const base = await new Promise((r) => server.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${server.address().port}`)));
-  const H = (email) => ({ "x-test-session": JSON.stringify({ email, groups: ["creators"] }), "content-type": "application/json" });
-  const Hn = (email) => ({ "x-test-session": JSON.stringify({ email }) });
+  const creatorHeaders = (email) => ({ "x-test-session": JSON.stringify({ email, groups: ["creators"] }), "content-type": "application/json" });
+  const noGroupHeaders = (email) => ({ "x-test-session": JSON.stringify({ email }) });
   const manifest = (name, notes) => ({ name, description: "d", skills: [{ name: "s", description: "d", content: "x" }], ...(notes ? { notes } : {}) });
   try {
-    const c1 = await fetch(`${base}/api/packs`, { method: "POST", headers: H("author@test"), body: JSON.stringify({ manifest: manifest("it-pack", "v1 原版") }) });
+    const c1 = await fetch(`${base}/api/packs`, { method: "POST", headers: creatorHeaders("author@test"), body: JSON.stringify({ manifest: manifest("it-pack", "v1 原版") }) });
     const packId = (await c1.json()).id;
     // 订阅 v1
-    await fetch(`${base}/api/packs/${packId}/subscribe`, { method: "POST", headers: Hn("reader@test") });
-    let updates = await (await fetch(`${base}/api/packs/subscriptions/updates`, { headers: Hn("reader@test") })).json();
+    await fetch(`${base}/api/packs/${packId}/subscribe`, { method: "POST", headers: noGroupHeaders("reader@test") });
+    let updates = await (await fetch(`${base}/api/packs/subscriptions/updates`, { headers: noGroupHeaders("reader@test") })).json();
     assert.equal(updates.updates.length, 0, "无新作不提示");
     // v2 发布 (带 notes)
-    await fetch(`${base}/api/packs`, { method: "POST", headers: H("author@test"), body: JSON.stringify({ packId, manifest: manifest("it-pack", "v2 改名了晨会钟点") }) });
-    updates = await (await fetch(`${base}/api/packs/subscriptions/updates`, { headers: Hn("reader@test") })).json();
+    await fetch(`${base}/api/packs`, { method: "POST", headers: creatorHeaders("author@test"), body: JSON.stringify({ packId, manifest: manifest("it-pack", "v2 改名了晨会钟点") }) });
+    updates = await (await fetch(`${base}/api/packs/subscriptions/updates`, { headers: noGroupHeaders("reader@test") })).json();
     assert.equal(updates.updates.length, 1);
     assert.equal(updates.updates[0].packId, packId);
     assert.equal(updates.updates[0].subscribedVersion, 1);
     assert.equal(updates.updates[0].latestVersion, 2);
     assert.equal(updates.updates[0].notes, "v2 改名了晨会钟点");
     // 未订阅主体的板面空
-    updates = await (await fetch(`${base}/api/packs/subscriptions/updates`, { headers: Hn("other@test") })).json();
+    updates = await (await fetch(`${base}/api/packs/subscriptions/updates`, { headers: noGroupHeaders("other@test") })).json();
     assert.equal(updates.updates.length, 0);
   } finally {
     server.close();

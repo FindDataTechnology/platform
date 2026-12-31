@@ -1,0 +1,23 @@
+# story 场景证据声明（lib/story-evidence-decl.js 的 producerside）：
+# 每个场景都绑到本 change 的 acceptance 脚本上 —— 脚本红了，证据就不存在。
+id: mobile-control-plane-tier1
+kind: acceptance
+script: acceptance/mobile-control-plane-tier1.mjs
+run: node openspec/changes/mobile-control-plane-tier1/acceptance/mobile-control-plane-tier1.mjs
+asserts:
+  - 两端两页存在且走内核归一化，原始 updatedAt 不上屏（走 updatedLabel）
+  - 状态与闸门词条经 tideBoardStatusKey / tideBoardVerdictKey 映射，未知词原样回退
+  - 能力组合页区分 503（能力库没起来）与 404（没有这个面）
+  - 两页在两端都有真实入站导航（注册 ≠ 可达），分类表四端=已有且有真 ref
+  - 负例：换回 updatedAt / 绕开词条映射 / 去掉 503 判定，三类各判红
+scenarios:
+  - story: S-mobile-control-plane-read
+    scenario: A1
+    kind: command-succeeds
+    target: 'node openspec/changes/mobile-control-plane-tier1/acceptance/mobile-control-plane-tier1.mjs'
+    expect: "pass"
+  - story: S-mobile-control-plane-read
+    scenario: A2
+    kind: command-succeeds
+    target: 'node openspec/changes/mobile-control-plane-tier1/acceptance/mobile-control-plane-tier1.mjs'
+    expect: "pass"

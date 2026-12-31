@@ -1,0 +1,33 @@
+schema: tide-verification-bindings/1
+domain: multi-machine-dev-fleet
+bindings:
+- id: bind-multi-machine-dev-fleet-orch-1
+  blueprint: product-blueprints/multi-machine-dev-fleet.yaml
+  story: us-multi-machine-dev-fleet-orchestration-loop
+  scenario: acc-multi-machine-dev-fleet-orch-1
+  title: multi-machine-dev-fleet 领域的长程编排与自迭代闭环
+  evidenceMode: mock
+  note: multi-machine-dev-fleet 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs
+- id: bind-multi-machine-dev-fleet-orch-2
+  blueprint: product-blueprints/multi-machine-dev-fleet.yaml
+  story: us-multi-machine-dev-fleet-acp-packet-parallel
+  scenario: acc-multi-machine-dev-fleet-pkt-1
+  title: multi-machine-dev-fleet 的 18 槽工作包切分与 ACP 并行派发
+  evidenceMode: mock
+  note: multi-machine-dev-fleet 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs
+- id: bind-multi-machine-dev-fleet-orch-3
+  blueprint: product-blueprints/multi-machine-dev-fleet.yaml
+  story: us-multi-machine-dev-fleet-evidence-self-iteration
+  scenario: acc-multi-machine-dev-fleet-iter-1
+  title: multi-machine-dev-fleet 场景级验证绑定与自迭代收敛
+  evidenceMode: mock
+  note: multi-machine-dev-fleet 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs

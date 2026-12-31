@@ -1,0 +1,107 @@
+{
+  "name": "Table",
+  "status": "stable",
+  "summary": "数据集展示。它不负责筛选、分页与排序逻辑，只负责呈现。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Table",
+    "strategy": "wrap",
+    "base": "antd",
+    "baseComponent": "Table",
+    "cssClass": "ds-table",
+    "baseVersion": "6.7.4",
+    "adapter": "adapters/react/commodity.tsx",
+    "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。"
+  },
+  "variants": {
+    "density": [
+      "compact",
+      "normal"
+    ]
+  },
+  "props": [
+    {
+      "name": "columns",
+      "type": "Column[]",
+      "required": true,
+      "description": "列定义：key / title / width / align"
+    },
+    {
+      "name": "rows",
+      "type": "Row[]",
+      "required": true,
+      "description": "数据行；空数组时必须渲染 Empty"
+    },
+    {
+      "name": "rowKey",
+      "type": "string",
+      "required": true,
+      "description": "行唯一键，不要用数组下标"
+    },
+    {
+      "name": "density",
+      "type": "string",
+      "required": false,
+      "default": "normal",
+      "enum": [
+        "compact",
+        "normal"
+      ],
+      "description": "紧凑用于 10 行以上的运维类列表"
+    },
+    {
+      "name": "loading",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "加载中；必须保留表头高度避免跳动"
+    }
+  ],
+  "a11y": [
+    "表头用 th + scope=\"col\"，不要用 div 拼表格",
+    "行内操作列必须有可读文案，不能只放图标",
+    "表格需 caption 或前置标题说明这是哪份数据"
+  ],
+  "antiPatterns": [
+    {
+      "id": "TB-01",
+      "bad": "用 div + flex 拼表格",
+      "good": "用 Table 或原生 table",
+      "why": "丢失表头关联，读屏无法朗读列名",
+      "rule": "DS010"
+    },
+    {
+      "id": "TB-02",
+      "bad": "分页在前端全量过滤",
+      "good": "分页与筛选由服务端参数驱动",
+      "why": "数据量上来后前端全量过滤必然崩"
+    },
+    {
+      "id": "TB-03",
+      "bad": "没有数据时渲染空表格",
+      "good": "渲染 Empty 并给下一步动作",
+      "why": "空表与加载中不可区分"
+    }
+  ],
+  "examples": [
+    {
+      "title": "基础列表",
+      "code": "<Table columns={columns} rows={rows} rowKey=\"id\" density=\"compact\" />"
+    }
+  ],
+  "telemetry": {
+    "events": {
+      "empty_shown": {
+        "when": "空数据实际渲染",
+        "fields": [
+          "rowsBucket"
+        ]
+      }
+    },
+    "planned": {
+      "page_change": "契约里 Table 不带分页（pagination=false），分页由外层 Pagination 承担",
+      "sort": "排序在列定义里，契约未暴露 onSort；等 Table 契约加排序维度再落地",
+      "row_press": "契约未暴露 onRowClick；行点击语义属页面，不属表格"
+    }
+  }
+}

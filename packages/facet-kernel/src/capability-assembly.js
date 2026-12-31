@@ -60,7 +60,9 @@ export const CAPABILITY_LIMITS = Object.freeze({
   maxRefChars: 128,
   maxCostTokens: 200_000,
 });
-export const DEFAULT_TOKEN_BUDGET = 8000;
+// 2026-12-31 recalibration 8000 → 12000: tide-guide core closure (tide-explore 1926 +
+// tide-goal 1732 + tide-flow 4699 = 8357) outgrew the old default and deferred tide-flow.
+export const DEFAULT_TOKEN_BUDGET = 12000;
 export const DEFAULT_ATOM_COST_TOKENS = 600;
 export const DEFAULT_MAX_OPTIONAL = 8;
 export const DEFERRED_REASONS = Object.freeze(["no_match", "budget", "max_optional"]);

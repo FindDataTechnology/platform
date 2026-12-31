@@ -106,7 +106,19 @@ function proxyToApi(req, res) {
       });
     },
   );
+  // A browser that navigates away mid-request resets its socket; without
+  // these guards that ECONNRESET becomes an unhandled 'error' event and kills
+  // the whole proxy (the 11-route gate then audits blank pages). Real CI
+  // crash observed 2026-12-31 during the api-backed lane.
+  res.on("error", () => upstream.destroy());
+  res.on("close", () => {
+    if (!res.writableEnded) upstream.destroy();
+  });
   upstream.on("error", (err) => {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
     res.writeHead(502, { "content-type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ error: "api-proxy-failed", detail: String(err?.message ?? err) }));
   });
@@ -133,7 +145,9 @@ const server = http.createServer((req, res) => {
   }
   const type = MIME[path.extname(file)] ?? "application/octet-stream";
   res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
-  createReadStream(file).pipe(res);
+  const stream = createReadStream(file);
+  stream.on("error", () => res.destroy());
+  stream.pipe(res);
 });
 
 // WebSocket upgrades (socket.io) must reach the API too, or the chat shell
@@ -151,7 +165,17 @@ if (api) {
       if (head?.length) upstream.write(head);
       socket.pipe(upstream).pipe(socket);
     });
-    upstream.on("error", () => socket.destroy());
+    // Both ends of an upgrade are raw sockets: when the tab navigates away the
+    // browser resets its side (ECONNRESET), and an unhandled 'error' on either
+    // socket takes the whole proxy process down. Tear both ends down together.
+    const teardown = () => {
+      socket.destroy();
+      upstream.destroy();
+    };
+    socket.on("error", teardown);
+    upstream.on("error", teardown);
+    socket.on("close", () => upstream.destroy());
+    upstream.on("close", () => socket.destroy());
   });
 }
 

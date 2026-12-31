@@ -1,13 +1,6 @@
-# 产品蓝图：sentiment-analysis（舆情 / 批量情感评分）
-#
-# 2026-12-16 从 serious-social 拆出（用户裁决）：serious-social 被误建成「批量情感
-# 评分」，而智语的真实定位是「严肃社交场合人与自己的智能体分身同场交流」。
-# 本域承接原 serious-social 的全部 16 条情感评分故事与产物，定位不变；
-# serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
-
 schema: product-blueprint/v1
-version: 19
-updated: '2026-12-29'
+version: 21
+updated: '2026-12-31'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
 problem: 批量情感评分往往只给一个分数，不给来源与上下文，复核某条判断时无从下手 （web/public/domains.json:644-645）。本域今天已登记两个面：MCP 网关 fd-sentiment （market-catalog.json:264-273；faces
@@ -399,6 +392,69 @@ user_stories:
   links:
     changes:
     - sentiment-analysis-language-coverage-evidence
+- id: us-sentiment-analysis-orchestration-loop
+  title: sentiment-analysis 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 sentiment-analysis 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: sentiment-analysis 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-analyst
+  domains: []
+  acceptance:
+  - id: acc-sentiment-analysis-orch-1
+    given: sentiment-analysis 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-sentiment-analysis-orch-2
+    given: sentiment-analysis 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-sentiment-analysis
+- id: us-sentiment-analysis-acp-packet-parallel
+  title: sentiment-analysis 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 sentiment-analysis 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: sentiment-analysis 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-analyst
+  domains: []
+  acceptance:
+  - id: acc-sentiment-analysis-pkt-1
+    given: sentiment-analysis 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-sentiment-analysis-pkt-2
+    given: sentiment-analysis 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-sentiment-analysis
+- id: us-sentiment-analysis-evidence-self-iteration
+  title: sentiment-analysis 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 sentiment-analysis 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: sentiment-analysis 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-analyst
+  domains: []
+  acceptance:
+  - id: acc-sentiment-analysis-iter-1
+    given: sentiment-analysis 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-sentiment-analysis-iter-2
+    given: sentiment-analysis 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-sentiment-analysis
 roles:
 - id: r-analyst
   name: 舆情与评论分析团队
@@ -413,42 +469,73 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 21
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 sentiment-analysis 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 20
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 sentiment-analysis 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/sentiment-analysis.yaml 配对）。
 - version: 19
   date: '2026-12-29'
-  note: us-ss-quickstart-guide 挂 sentiment-analysis-quickstart-guide-evidence（story-evidence 收口）：2 条场景判据（照 domains.json serious-social.quickstart_guide 三步走——装「情报舆情团队」pack 并预检凭据/通道 → 用 quickstart 语料提交一次 score_batch → 拿回带逐字 evidence_spans 的评分并在 /review?doc_id= 页面按 doc_id 回查该条，未知 doc_id 404 明示缺失；缺凭据/通道未开/未装 pack 都在第一步 stopped_at_step=1 点名缺什么、零模型调用、零落库）；两份 domains.json 同步新增 serious-social.quickstart_guide（不改已与在架 pack 同步的 backing），pack 身份以 docs/fleet-templates/staging/teams/intel-sentiment.json 团队模板核对，新增 scripts/sentiment-quickstart-probe.py 真跑探针与场景映射；status 保持 draft。
+  note: us-ss-quickstart-guide 挂 sentiment-analysis-quickstart-guide-evidence（story-evidence 收口）：2 条场景判据（照 domains.json serious-social.quickstart_guide
+    三步走——装「情报舆情团队」pack 并预检凭据/通道 → 用 quickstart 语料提交一次 score_batch → 拿回带逐字 evidence_spans 的评分并在 /review?doc_id= 页面按 doc_id
+    回查该条，未知 doc_id 404 明示缺失；缺凭据/通道未开/未装 pack 都在第一步 stopped_at_step=1 点名缺什么、零模型调用、零落库）；两份 domains.json 同步新增 serious-social.quickstart_guide（不改已与在架
+    pack 同步的 backing），pack 身份以 docs/fleet-templates/staging/teams/intel-sentiment.json 团队模板核对，新增 scripts/sentiment-quickstart-probe.py
+    真跑探针与场景映射；status 保持 draft。
 - version: 18
   date: '2026-12-29'
-  note: us-ss-export 挂 sentiment-analysis-export-evidence（story-evidence 收口）：2 条场景判据（批次已完成时 export_score_batch 产出 CSV/JSONL/JSON 结构化文件，条数与批次完成计数一致且每条带 text/score/source/batch_id 与逐条非空 source；批次不存在返回 found=false/error=not_found 且不产出空文件冒充成功）；status 保持 draft。
+  note: us-ss-export 挂 sentiment-analysis-export-evidence（story-evidence 收口）：2 条场景判据（批次已完成时 export_score_batch 产出 CSV/JSONL/JSON
+    结构化文件，条数与批次完成计数一致且每条带 text/score/source/batch_id 与逐条非空 source；批次不存在返回 found=false/error=not_found 且不产出空文件冒充成功）；status
+    保持 draft。
 - version: 17
   date: '2026-12-29'
-  note: us-ss-retention-policy 挂 sentiment-analysis-retention-policy-evidence（story-evidence 收口）：2 条场景判据（任一提交入口可机读查看文本保留策略——get_retention_policy 返回默认 persist_text=true、保留 365 天自 scored_at 起算、persist_text=false 不落库原文说明及回查面清单，score_document / score_batch 均接受 persist_text 且记录标记 text_stored/text_retention_days/text_expires_at 与策略一致；声明 persist_text=false 的提交评分结果可返回，原文不落库且不出现在 get_score/list_scores/list_score_batches/get_score_batch/get_task_status/export_score_batch//review 等任何回查面，默认落库对照仍可查回全文）；恢复两份 domains.json sentiment 能力描述中被 3f748ef8c3 覆盖回落的文本保留策略与 persist_text 说明；status 保持 draft。
+  note: us-ss-retention-policy 挂 sentiment-analysis-retention-policy-evidence（story-evidence 收口）：2 条场景判据（任一提交入口可机读查看文本保留策略——get_retention_policy
+    返回默认 persist_text=true、保留 365 天自 scored_at 起算、persist_text=false 不落库原文说明及回查面清单，score_document / score_batch 均接受 persist_text
+    且记录标记 text_stored/text_retention_days/text_expires_at 与策略一致；声明 persist_text=false 的提交评分结果可返回，原文不落库且不出现在 get_score/list_scores/list_score_batches/get_score_batch/get_task_status/export_score_batch//review
+    等任何回查面，默认落库对照仍可查回全文）；恢复两份 domains.json sentiment 能力描述中被 3f748ef8c3 覆盖回落的文本保留策略与 persist_text 说明；status 保持 draft。
 - version: 16
   date: '2026-12-29'
-  note: us-ss-language-coverage 挂 sentiment-analysis-language-coverage-evidence（story-evidence 收口）：2 条场景判据（中英混排批次逐条标注 language/language_coverage/language_detail，不覆盖条目 status=not_covered 且 score=null 非 0 分、不调模型不落库，混排低质明示 mixed_quality=low；全英文批次与 current_prompt_version 口径覆盖声明一致——声明 en=not_covered 时批次级 rejected=true/error=language_not_covered 并说明支持范围，逐条标注且零模型调用零落库）；status 保持 draft。
+  note: us-ss-language-coverage 挂 sentiment-analysis-language-coverage-evidence（story-evidence 收口）：2 条场景判据（中英混排批次逐条标注 language/language_coverage/language_detail，不覆盖条目
+    status=not_covered 且 score=null 非 0 分、不调模型不落库，混排低质明示 mixed_quality=low；全英文批次与 current_prompt_version 口径覆盖声明一致——声明 en=not_covered
+    时批次级 rejected=true/error=language_not_covered 并说明支持范围，逐条标注且零模型调用零落库）；status 保持 draft。
 - version: 15
   date: '2026-12-29'
-  note: us-ss-calibration-drift-alert 挂 sentiment-analysis-calibration-drift-alert-evidence（story-evidence 收口）：2 条场景判据（声明 v7/model=deepseek-v4.1-flash 下实际 v6 记录 → declared_matches_actual=false 并落带差异明细的 prompt_drift 告警事件；同一口径 7 日窗口各 30 条真实记录高置信占比 0.8→0.2 骤降达到阈值 → confidence_drift 告警带两窗起止、前后分布对比与本次阈值数字且阈值显式生效）；status 保持 draft。
+  note: us-ss-calibration-drift-alert 挂 sentiment-analysis-calibration-drift-alert-evidence（story-evidence 收口）：2 条场景判据（声明
+    v7/model=deepseek-v4.1-flash 下实际 v6 记录 → declared_matches_actual=false 并落带差异明细的 prompt_drift 告警事件；同一口径 7 日窗口各 30 条真实记录高置信占比
+    0.8→0.2 骤降达到阈值 → confidence_drift 告警带两窗起止、前后分布对比与本次阈值数字且阈值显式生效）；status 保持 draft。
 - version: 14
   date: '2026-12-29'
-  note: us-ss-gold-eval 挂 sentiment-analysis-gold-eval-evidence（story-evidence 收口）：2 条场景判据（用某个 set_version 跑金标评测 → 返回 run_id/prompt_version/set_version 与按置信度分桶的命中率与准确率，高置信桶不达标时显式标出校准失败且运行回执落库可回读；多次评测运行并排对比 prompt_version/model/set_version/samples/hit_rate/calibration_ok，零样本运行如实列出并标 no_samples 不冒充校准通过）；新增 scripts/sentiment-gold-eval-probe.py 真跑探针与场景映射；status 保持 draft。
+  note: us-ss-gold-eval 挂 sentiment-analysis-gold-eval-evidence（story-evidence 收口）：2 条场景判据（用某个 set_version 跑金标评测 → 返回 run_id/prompt_version/set_version
+    与按置信度分桶的命中率与准确率，高置信桶不达标时显式标出校准失败且运行回执落库可回读；多次评测运行并排对比 prompt_version/model/set_version/samples/hit_rate/calibration_ok，零样本运行如实列出并标
+    no_samples 不冒充校准通过）；新增 scripts/sentiment-gold-eval-probe.py 真跑探针与场景映射；status 保持 draft。
 - version: 13
   date: '2026-12-29'
-  note: us-ss-economy-online-revoke 挂 sentiment-analysis-online-revoke-evidence（story-evidence 收口）：2 条场景判据（复核者按 doc_id 附理由撤回已落库评分 → 进入撤回态并保留原始分与撤回理由两条历史、scores 原行不改写、list_scores 默认不返回撤回记录而 include_revoked=true 可回查；已撤回记录再次按 doc_id 取回明示撤销态与撤回时间、不回退成查无此记录也不把旧分当现行分返回）；status 保持 draft。
+  note: us-ss-economy-online-revoke 挂 sentiment-analysis-online-revoke-evidence（story-evidence 收口）：2 条场景判据（复核者按 doc_id 附理由撤回已落库评分
+    → 进入撤回态并保留原始分与撤回理由两条历史、scores 原行不改写、list_scores 默认不返回撤回记录而 include_revoked=true 可回查；已撤回记录再次按 doc_id 取回明示撤销态与撤回时间、不回退成查无此记录也不把旧分当现行分返回）；status
+    保持 draft。
 - version: 12
   date: '2026-12-29'
-  note: us-ss-correction-feedback 挂 sentiment-analysis-correction-feedback-evidence（story-evidence 收口）：2 条场景判据（复核者提交错分纠错样本进复核队列 pending、原评分记录不被改写；查看历史评分可找到关联纠错记录与处理状态 pending/accepted/rejected）；同步登记 submit_correction/list_corrections/review_correction 工具注解并更新 get_score 注解带回关联纠错；status 保持 draft。
+  note: us-ss-correction-feedback 挂 sentiment-analysis-correction-feedback-evidence（story-evidence 收口）：2 条场景判据（复核者提交错分纠错样本进复核队列
+    pending、原评分记录不被改写；查看历史评分可找到关联纠错记录与处理状态 pending/accepted/rejected）；同步登记 submit_correction/list_corrections/review_correction
+    工具注解并更新 get_score 注解带回关联纠错；status 保持 draft。
 - version: 11
   date: '2026-12-29'
-  note: us-ss-batch-review 挂 sentiment-analysis-batch-review-evidence（story-evidence 收口）：2 条场景判据（历史评分按批次分组可翻页、可用一个 batch_id 整批取回且 /review 页可翻页整批查看；list_scores 按 doc_id/prompt_version/since–until 回查返回 count+items 且每条带 as_of 与 evidence_spans，时间窗筛选是独立维度不冒充按批次回查）；同步登记 list_score_batches/get_score_batch 工具注解与 domains.json sentiment 能力；status 保持 draft。
+  note: us-ss-batch-review 挂 sentiment-analysis-batch-review-evidence（story-evidence 收口）：2 条场景判据（历史评分按批次分组可翻页、可用一个 batch_id
+    整批取回且 /review 页可翻页整批查看；list_scores 按 doc_id/prompt_version/since–until 回查返回 count+items 且每条带 as_of 与 evidence_spans，时间窗筛选是独立维度不冒充按批次回查）；同步登记
+    list_score_batches/get_score_batch 工具注解与 domains.json sentiment 能力；status 保持 draft。
 - version: 10
   date: '2026-12-29'
-  note: us-ss-batch-progress 挂 sentiment-analysis-batch-progress-evidence（story-evidence 收口）：2 条场景判据（100 条批量提交后轮询 get_task_status 返回已完成/总数/失败数三个计数且单调递增不回退、失败数运行中即可见；批次 completed 后再次轮询状态 completed、计数稳定且轮询只读不产生新评分）；status 保持 draft。
+  note: us-ss-batch-progress 挂 sentiment-analysis-batch-progress-evidence（story-evidence 收口）：2 条场景判据（100 条批量提交后轮询 get_task_status
+    返回已完成/总数/失败数三个计数且单调递增不回退、失败数运行中即可见；批次 completed 后再次轮询状态 completed、计数稳定且轮询只读不产生新评分）；status 保持 draft。
 - version: 9
   date: '2026-12-29'
-  note: us-ss-batch-failure-isolation 挂 sentiment-analysis-batch-failure-isolation-evidence（story-evidence 收口）：2 条场景判据（100 条含 3 条超长文本批量评分 → 97 条出分、3 条进 failed 各自带原因且 total/ok/failed 与实际一致；retry_failed 只重跑失败项、97 条已 ok 计入 skipped_already_ok 不重复打分且原 ok 结果不变）；status 保持 draft。
+  note: us-ss-batch-failure-isolation 挂 sentiment-analysis-batch-failure-isolation-evidence（story-evidence 收口）：2 条场景判据（100
+    条含 3 条超长文本批量评分 → 97 条出分、3 条进 failed 各自带原因且 total/ok/failed 与实际一致；retry_failed 只重跑失败项、97 条已 ok 计入 skipped_already_ok 不重复打分且原
+    ok 结果不变）；status 保持 draft。
 - version: 8
   date: '2026-12-28'
-  note: us-ss-score-confidence 挂 sentiment-analysis-score-confidence-evidence（story-evidence 收口）：2 条场景判据（批量评分逐条带 confidence 读数且 list_scores 按 confidence_below 严格小于阈值过滤低置信子集、条数与全量过滤一致；低置信子集提交人工复核结论进入纠错队列、原评分不被改写）；status 保持 draft。
+  note: us-ss-score-confidence 挂 sentiment-analysis-score-confidence-evidence（story-evidence 收口）：2 条场景判据（批量评分逐条带 confidence
+    读数且 list_scores 按 confidence_below 严格小于阈值过滤低置信子集、条数与全量过滤一致；低置信子集提交人工复核结论进入纠错队列、原评分不被改写）；status 保持 draft。
 - version: 7
   date: '2026-12-17'
   note: 四条 ready 故事挂 sentiment-analysis-story-evidence（双侧登记）；8 条场景判据全部通过。

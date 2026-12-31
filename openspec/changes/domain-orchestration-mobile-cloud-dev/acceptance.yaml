@@ -1,0 +1,32 @@
+# 编排故事场景证据声明（story-evidence-binding 格式）；target 是真实存在的确定性探针。
+scenarios:
+  - story: us-mobile-cloud-dev-orchestration-loop
+    scenario: acc-mobile-cloud-dev-orch-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-mobile-cloud-dev-orchestration-loop --scenario acc-mobile-cloud-dev-orch-1
+    expect: "pass"
+  - story: us-mobile-cloud-dev-orchestration-loop
+    scenario: acc-mobile-cloud-dev-orch-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-mobile-cloud-dev-orchestration-loop --scenario acc-mobile-cloud-dev-orch-2
+    expect: "pass"
+  - story: us-mobile-cloud-dev-acp-packet-parallel
+    scenario: acc-mobile-cloud-dev-pkt-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-mobile-cloud-dev-acp-packet-parallel --scenario acc-mobile-cloud-dev-pkt-1
+    expect: "pass"
+  - story: us-mobile-cloud-dev-acp-packet-parallel
+    scenario: acc-mobile-cloud-dev-pkt-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-mobile-cloud-dev-acp-packet-parallel --scenario acc-mobile-cloud-dev-pkt-2
+    expect: "pass"
+  - story: us-mobile-cloud-dev-evidence-self-iteration
+    scenario: acc-mobile-cloud-dev-iter-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-mobile-cloud-dev-evidence-self-iteration --scenario acc-mobile-cloud-dev-iter-1
+    expect: "pass"
+  - story: us-mobile-cloud-dev-evidence-self-iteration
+    scenario: acc-mobile-cloud-dev-iter-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-mobile-cloud-dev-evidence-self-iteration --scenario acc-mobile-cloud-dev-iter-2
+    expect: "pass"

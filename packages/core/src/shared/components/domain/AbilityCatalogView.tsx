@@ -2171,7 +2171,7 @@ export function AbilityCatalogView({
                 <div className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
                   {abilityFormGroups(a, locale).length ? (
                     <details className="min-w-0 flex-1" data-testid="ability-card-forms">
-                      <summary className="cursor-pointer text-xs text-muted-foreground" data-testid="ability-card-forms-summary">
+                      <summary className="cursor-pointer text-xs text-muted-foreground max-md:py-3.5" data-testid="ability-card-forms-summary">
                         <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em]">{t("domainsPage.abilityCatalog.forms.title")}</span>{" "}
                         {formCountsText(a)}
                       </summary>

@@ -68,9 +68,9 @@ test("three buckets render unconditionally with explicit empty states", () => {
 });
 
 test("both consumer surfaces consume the SAME component", () => {
-  assert.ok(detailPage.includes('from "@/components/packs/AgentSpecSheet"'), "detail page imports the sheet");
+  assert.ok(detailPage.includes('from "./AgentSpecSheet"'), "detail page imports the sheet from its own directory");
   assert.match(detailPage, /<AgentSpecSheet[\s\S]{0,200}?variant="full"[\s\S]{0,120}?testIdPrefix="pack"/, "detail page uses full variant, pack prefix");
-  assert.match(picker, /import \{ AgentSpecSheet \} from "@\/components\/packs\/AgentSpecSheet";/);
+  assert.match(picker, /import \{ AgentSpecSheet \} from "\.\/packs\/AgentSpecSheet";/, "picker resolves the same module via ./packs/AgentSpecSheet");
   assert.match(picker, /variant="compact"/, "picker uses the compact variant");
 });
 

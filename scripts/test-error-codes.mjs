@@ -51,8 +51,10 @@ test("unknown codes are never mapped (the no-guessing discipline is structural)"
 });
 
 test("ValidationPanel: consumes the map and anchors envelope errors by code", () => {
-  const src = read("web/src/components/studio/ValidationPanel.tsx");
-  assert.match(src, /import \{ codeSummaryKey \} from "@\/lib\/error-codes"/, "the panel imports the map");
+  // Shared UI migrated into @platform/core (add-surface-contract); web/src
+  // re-exports the component by symlink, so the source of truth lives there.
+  const src = read("packages/core/src/shared/components/studio/ValidationPanel.tsx");
+  assert.match(src, /import \{ codeSummaryKey \} from "(?:@\/lib|(?:\.\.\/)+lib)\/error-codes"/, "the panel imports the map");
   assert.match(src, /codeSummaryKey\(e\.code\)/, "the panel consults the map per finding");
   assert.match(src, /CODE_ANCHORS[\s\S]*name_too_long: "boundary\.name"/, "name_too_long anchors the header name field");
   assert.match(src, /description_too_long: "boundary\.oneLine"/, "description_too_long anchors the one-line field");

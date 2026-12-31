@@ -50,9 +50,10 @@ test("4.2 the platform exit is an explicit control, not an automatic one", () =>
 test("4.3 App.tsx registers a signed-in fleets view and nav entry", () => {
   const src = read("facet/web/src/App.tsx");
   assert.match(src, /"fleets"/, "view id exists");
-  // 其他已批的登录后页签（dashboards / rbac / comm）会排进同一个数组，断言 fleets 在其中即可。
-  assert.match(src, /user \? \[[^\]]*"fleets"/, "fleets is a signed-in tab");
+  // 路由解析改为表驱动：`#/fleets` 经 path 判定后要求已登录（未登录落 intro），导航入口在 nav-model。
+  assert.match(src, /path === "#\/fleets"[^\n]*"fleets"\s*:\s*"intro"/, "fleets path is gated on a signed-in user");
   assert.match(src, /<FleetsView\b/, "the view mounts");
+  assert.match(read("facet/web/src/nav-model.ts"), /entry\("fleets", "facetShell\.entries\.fleets", "#\/fleets"\)/, "nav-model carries the fleets entry");
 });
 
 test("PLATFORM_INTERNAL_URL is absent from the whole fleet plane", () => {

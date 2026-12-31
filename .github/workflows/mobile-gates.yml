@@ -9,16 +9,17 @@ name: mobile-gates
 #                       ≥44×44pt、LCP 预算、按路由分级的初始 JS 预算 + 棘轮
 #                       (scripts/mobile-viewport-gate.mjs) → api-backed lane 跑（见下）
 #
-# 为什么 viewport gate 不在 CI 里跑：它判的是「用户真会看到的页面」，而静态
-# origin 把每条 /api 都回 503 —— 每页只剩「无法加载认证状态」错误卡，r23 起
-# 报错态/骨架屏一律不算通过（page-error-state 违规）。所以 CI 只做三件不需要
-# 后端的事：门规则的纯函数单测、三端对账门、web 构建（含 check-locales）；
-# 页面级测量在 api-backed lane 跑（本地 release 或上线后的正式域名）：
-#   node scripts/serve-spa-static.mjs --root web/dist --port 4180 --api http://127.0.0.1:3155
-#   node scripts/mobile-viewport-gate.mjs --base http://127.0.0.1:4180 \
-#     --paths /,/login,/chat,/inbox,/settings,/fleet,/projects,/machines,/abilities,/domains,/tide \
-#     --baseline scripts/mobile-budget-baseline.json --out evidence/mobile-audit --name <轮次>
-# 每轮的实测结论落在 evidence/mobile-audit/（STATUS.md + api-mode-r*/）。
+# api-backed 视口证据 lane（story: product-blueprints/frontend-solution.yaml#us-frontend-ci-evidence）:
+# 视口门判的是「用户真会看到的页面」，静态 origin 把每条 /api 都回 503，每页只剩
+# 「无法加载认证状态」错误卡（r23 起错误态一律不算通过）。所以 CI 在 ubuntu runner 上
+# 起两段真进程：本仓 server.js（PORT=3155，AUTH_MODE=none + 显式内存 work store）回答
+# /api；scripts/serve-spa-static.mjs --api 反代 /api/* + WS，同时服务刚构建的 web/dist。
+# 起来后必须 /api/health 200 {"ok":true} 且经代理也回 JSON（不回退 index.html）。
+#
+# 随后对 11 条手机路径跑浅色 + 深色两跑（--scheme light / --scheme dark）：两跑各自把
+# md/json/截图写到 evidence/mobile-audit/ci-<sha>/，任一跑红即判红（两跑都先跑完，证据
+# 不会因先红而缺一半），聚合判词落 ci-lane.json，整个目录作为 artifact 上传 30 天。
+# 报告自带 sourceCommit 与可复跑的 --scheme 命令。
 #
 # 为什么要棘轮：单条全局 ≤350KB 的首屏预算对这棵树不可达（react-dom ≈180KB，
 # 共享 @platform/core + 外壳 ≈800KB），永远红等于没有门。预算按路由分级，
@@ -57,9 +58,9 @@ concurrency:
 
 jobs:
   gates:
-    name: parity → web build (viewport gate 走 api-backed 验收)
+    name: parity → web build → api-backed viewport (light + dark)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
@@ -97,6 +98,109 @@ jobs:
       - name: Build web
         run: npm --prefix web run build
 
+      # playwright 在根 devDependencies（@playwright/test）；生产安装 --omit=dev 不含它。
+      # 装到 /tmp 再链进根 node_modules，动态 import("playwright") 才解析得到，且不动 lock。
+      - name: Install Playwright chromium (viewport gate driver)
+        run: |
+          mkdir -p /tmp/pw-driver
+          (cd /tmp/pw-driver && npm init -y >/dev/null 2>&1 && npm install --no-save --ignore-scripts playwright@latest)
+          ln -sfn /tmp/pw-driver/node_modules/playwright node_modules/playwright
+          # --with-deps shells out to apt-get; ubuntu mirror intermittently drops font
+          # packages mid-run (ci.yml measured the same flake) → retry twice.
+          for attempt in 1 2 3; do
+            node /tmp/pw-driver/node_modules/playwright/cli.js install --with-deps chromium && exit 0
+            echo "playwright install attempt $attempt failed; apt mirror flake, retrying in 15s"
+            sleep 15
+          done
+          echo "playwright install failed after 3 attempts"; exit 1
+
+      # 真后端：本仓 server.js 的显式内存 work-store 形态（AUTH_MODE=none 单人 owner）。
+      # health 不过就判红，不允许退回「静态 503 假绿」。
+      - name: Boot api-backed backend (server.js)
+        run: |
+          mkdir -p /tmp/mobile-ci/data /tmp/mobile-ci/facet /tmp/mobile-ci/dsh
+          (PORT=3155 HOST=127.0.0.1 AUTH_MODE=none PLATFORM_ALLOW_SQLITE_TESTS=1 \
+           FACET_ROOT=/tmp/mobile-ci/facet FACET_WORK_STORE_BACKEND=memory \
+           PLATFORM_DATA_DIR=/tmp/mobile-ci/data DSH_HOME=/tmp/mobile-ci/dsh \
+           MCP_CONFIG_PATH=/tmp/mobile-ci/data/mcp.json LLM_API_KEY="" \
+           nohup node server.js > /tmp/mobile-ci/server.log 2>&1 &)
+          ok=0
+          for i in $(seq 1 120); do
+            if curl -sf -m 2 http://127.0.0.1:3155/api/health -o /tmp/mobile-ci/health.json; then ok=1; break; fi
+            sleep 1
+          done
+          if [ "$ok" != "1" ]; then
+            echo "backend did not become healthy in 120s"
+            tail -100 /tmp/mobile-ci/server.log || true
+            exit 1
+          fi
+          cat /tmp/mobile-ci/health.json
+          grep -q '"ok":true' /tmp/mobile-ci/health.json
+
+      - name: Serve built web with /api proxy (api-backed lane)
+        run: |
+          nohup node scripts/serve-spa-static.mjs --root web/dist --port 4180 --api http://127.0.0.1:3155 > /tmp/mobile-ci/spa.log 2>&1 &
+          ok=0
+          for i in $(seq 1 30); do
+            if curl -sf -m 2 http://127.0.0.1:4180/api/health -o /tmp/mobile-ci/proxied-health.json; then ok=1; break; fi
+            sleep 1
+          done
+          if [ "$ok" != "1" ]; then
+            echo "static proxy did not answer /api/health"
+            cat /tmp/mobile-ci/spa.log || true
+            exit 1
+          fi
+          # 经代理 /api 必须是真后端 JSON（不是 index.html 回落）
+          grep -q '"ok":true' /tmp/mobile-ci/proxied-health.json
+          curl -sf -m 5 http://127.0.0.1:4180/ -o /dev/null
+
+      - name: Viewport gate — api-backed light + dark (11 routes each)
+        run: |
+          SHA="${GITHUB_SHA:-$(git rev-parse HEAD)}"
+          OUT="evidence/mobile-audit/ci-${SHA}"
+          mkdir -p "$OUT"
+          PATHS="/,/login,/chat,/inbox,/settings,/fleet,/projects,/machines,/abilities,/domains,/tide"
+          set +e
+          node scripts/mobile-viewport-gate.mjs --base http://127.0.0.1:4180 \
+            --paths "$PATHS" --out "$OUT" --name viewport-audit-light --scheme light
+          light=$?
+          node scripts/mobile-viewport-gate.mjs --base http://127.0.0.1:4180 \
+            --paths "$PATHS" --out "$OUT" --name viewport-audit-dark --scheme dark
+          dark=$?
+          set -e
+          echo "light=$light dark=$dark"
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const [out, sha, lightRc, darkRc] = process.argv.slice(1);
+            const read = (name) => { try { return JSON.parse(readFileSync(`${out}/${name}.json`, "utf8")); } catch { return null; } };
+            const light = read("viewport-audit-light");
+            const dark = read("viewport-audit-dark");
+            const summary = (report, rc, name) => ({
+              exitCode: Number(rc),
+              verdict: report?.verdict ?? "missing",
+              report: report ? `${name}.json` : null,
+              pages: report?.summary?.pages ?? 0,
+              passed: report?.summary?.passed ?? 0,
+              failed: report?.summary?.failed ?? 0,
+            });
+            const doc = {
+              schema: "mobile-viewport-ci-lane/1",
+              generatedAt: new Date().toISOString(),
+              sourceCommit: sha,
+              base: light?.base ?? dark?.base ?? "http://127.0.0.1:4180",
+              routes: light?.pages?.map((p) => p.path) ?? [],
+              light: summary(light, lightRc, "viewport-audit-light"),
+              dark: summary(dark, darkRc, "viewport-audit-dark"),
+              verdict: Number(lightRc) === 0 && Number(darkRc) === 0 ? "pass" : "fail",
+            };
+            writeFileSync(`${out}/ci-lane.json`, `${JSON.stringify(doc, null, 2)}\n`);
+          ' "$OUT" "$SHA" "$light" "$dark"
+          cat "$OUT/ci-lane.json"
+          if [ "$light" -ne 0 ] || [ "$dark" -ne 0 ]; then
+            echo "viewport evidence lane failed: light=$light dark=$dark"
+            exit 1
+          fi
+
       - name: Upload gate evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -104,3 +208,16 @@ jobs:
           name: mobile-gate-evidence
           path: evidence/mobile-audit/out
           retention-days: 14
+
+      # 深浅双跑证据（md/json/截图）+ 聚合判词 + 后端/代理日志：红也上传，评审可逐条打开。
+      - name: Upload api-backed viewport evidence (light + dark)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-viewport-evidence-ci-${{ github.sha }}
+          path: |
+            evidence/mobile-audit/ci-${{ github.sha }}
+            /tmp/mobile-ci/server.log
+            /tmp/mobile-ci/spa.log
+          retention-days: 30
+          if-no-files-found: warn

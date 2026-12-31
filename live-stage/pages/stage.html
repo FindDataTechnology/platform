@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>寻数星研 · 直播看板</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; }
+  body {
+    background: radial-gradient(1200px 900px at 18% 0%, #12263a 0%, #08090c 58%, #05060a 100%);
+    color: #f5f7fa; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    position: relative;
+  }
+  /* 安全区：所有重要内容只活在这块矩形里，平台 UI（弹幕/输入/礼物）盖不到 */
+  .safe {
+    position: absolute;
+    left: var(--safe-left, 44px); right: var(--safe-right, 44px);
+    top: var(--safe-top, 170px); bottom: var(--safe-bottom, 660px);
+  }
+  /* 设计画布：按 992 宽排版，整体等比缩放到安全区，绝不切字 */
+  .canvas { width: 992px; height: 1090px; display: flex; flex-direction: column; transform-origin: top left; }
+  .brandrow { display: flex; align-items: center; gap: 18px; }
+  .logo { font-size: 36px; letter-spacing: 9px; color: #5ee0c0; font-weight: 800; white-space: nowrap; }
+  .org { font-size: 25px; color: #8fa6bd; letter-spacing: 3px; white-space: nowrap; }
+  .live { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 24px; color: #ff6070; font-weight: 700; letter-spacing: 3px; white-space: nowrap; }
+  .live i { width: 14px; height: 14px; border-radius: 50%; background: #ff6070; box-shadow: 0 0 14px #ff6070; animation: pulse 1.1s infinite; }
+  @keyframes pulse { 0% { opacity: .3 } 50% { opacity: 1 } 100% { opacity: .3 } }
+
+  h1 { margin-top: 40px; height: 318px; overflow: hidden; font-size: 84px; line-height: 1.26; font-weight: 800; letter-spacing: 0.5px; }
+  h1 em { color: #5ee0c0; font-style: normal; }
+  .sub { margin-top: 22px; height: 128px; overflow: hidden; font-size: 32px; line-height: 1.55; color: #a6bad0; letter-spacing: 0.5px; }
+  .chips { margin-top: 26px; height: 150px; overflow: hidden; display: flex; flex-wrap: wrap; gap: 14px; align-content: flex-start; }
+  .chip { font-size: 25px; color: #9ff0dc; border: 2px solid rgba(94, 224, 192, .34); background: rgba(94, 224, 192, .09); border-radius: 14px; padding: 9px 18px; white-space: nowrap; }
+  .chip b { color: #e8fff9; font-weight: 700; margin-right: 8px; }
+  .spacer { flex: 1; min-height: 18px; }
+
+  .panel {
+    background: rgba(255, 255, 255, .055); border: 2px solid rgba(94, 224, 192, .32);
+    border-radius: 30px; padding: 30px 32px 26px; display: flex; flex-direction: column;
+  }
+  .rowq { display: flex; align-items: flex-start; gap: 18px; }
+  .tag { flex: none; font-size: 26px; font-weight: 700; padding: 7px 16px; border-radius: 12px; background: rgba(94, 224, 192, .16); color: #9ff0dc; border: 2px solid rgba(94, 224, 192, .5); }
+  .q { flex: 1; height: 84px; overflow: hidden; font-size: 36px; line-height: 1.32; font-weight: 600; color: #e8f1f8; }
+  .q .u { color: #7fd9c4; }
+  .divider { height: 2px; margin: 20px 0 18px; background: linear-gradient(90deg, rgba(94, 224, 192, .5), rgba(94, 224, 192, 0)); }
+  .a { height: 208px; overflow: hidden; font-size: 41px; line-height: 1.5; font-weight: 600; color: #ffffff; }
+  .a.dim { color: #6f7f92; font-weight: 400; }
+  .speaking { margin-top: 16px; display: flex; align-items: center; gap: 12px; font-size: 25px; color: #5ee0c0; }
+  .speaking i { width: 14px; height: 14px; border-radius: 50%; background: #5ee0c0; animation: pulse 1s infinite; }
+
+  .bar { margin-top: 22px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 23px; color: #6f7f92; }
+  .bar .n { color: #9ff0dc; font-weight: 700; }
+
+  /* 低优先级区：落在安全区下方的平台遮挡带里，被盖住不影响信息，没被盖住时是"三步上手"提示 */
+  .floor {
+    position: absolute; left: var(--safe-left, 44px); right: var(--safe-right, 44px); bottom: 0;
+    height: var(--safe-bottom, 660px); padding-bottom: 40px;
+    display: flex; flex-direction: column; justify-content: flex-end; gap: 18px;
+    opacity: .92; pointer-events: none;
+  }
+  .floor .wm { font-size: 150px; font-weight: 800; letter-spacing: 12px; color: rgba(94,224,192,.055); white-space: nowrap; }
+  .floor .steps { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 26px; color: #7f93ab; }
+  .floor .steps b { color: #9ff0dc; font-weight: 700; }
+  .tall-only { display: none; }
+  body[data-preset="douyin-phone-tall"] .tall-only { display: block; }
+</style>
+</head>
+<body>
+  <div class="safe">
+   <div class="canvas" data-design-w="992" data-design-h="1090">
+    <div class="brandrow">
+      <div class="logo">寻数 FINDDATA</div>
+      <div class="org">星研 · AI 自动直播</div>
+      <div class="live"><i></i>LIVE</div>
+    </div>
+
+    <h1 data-fit data-fit-base="84">个人和小团队，<br />也能拥有自己的<br /><em>AI 智能体体系</em></h1>
+    <div class="sub" data-fit data-fit-base="32">多智能体要的一整套基础设施——底座、调度、治理、验收——我们已经备好，装上就能跑。</div>
+
+    <div class="chips">
+      <div class="chip"><b>千面 FACET</b>方案与能力目录</div>
+      <div class="chip"><b>壹座 Base</b>开源执行底座</div>
+      <div class="chip"><b>万星 Constellation</b>多机协同</div>
+      <div class="chip"><b>潮汐 Tide</b>多 Harness 开发</div>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="panel">
+      <div class="rowq">
+        <div class="tag">弹幕</div>
+        <div class="q" data-fit data-fit-base="36" data-fit-min="26"><span class="u" id="quser"></span><span id="qtext">等大家来提问…</span></div>
+      </div>
+      <div class="divider"></div>
+      <div class="a dim" id="atext" data-fit data-fit-base="41">小研正在等第一条弹幕</div>
+      <div class="speaking" id="speaking" style="display:none"><i></i><span>小研正在回答…</span></div>
+    </div>
+
+    <div class="bar">
+      <div>已回应 <span class="n" id="count">0</span> 条弹幕</div>
+      <div>finddata · <span id="lay">安全区</span></div>
+    </div>
+   </div>
+  </div>
+
+  <div class="floor">
+    <div class="wm">FINDDATA</div>
+    <div class="steps">
+      <span><b>①</b> 装上开源底座</span><span>→</span>
+      <span><b>②</b> 挑一个领域方案</span><span>→</span>
+      <span><b>③</b> 接上你自己的机器</span>
+    </div>
+  </div>
+
+<script src="/ability/stage-present/runtime.js"></script>
+<script src="/layout.js"></script>
+<script>
+  let lastKey = "";
+  function paint(cfg) {
+    const el = document.getElementById("lay");
+    if (el && cfg) el.textContent = "安全区 " + cfg.preset;
+  }
+  window.addEventListener("layoutchange", (e) => paint(e.detail));
+
+  async function tick() {
+    try {
+      const r = await fetch("/state?t=" + Date.now(), { cache: "no-store" });
+      const s = await r.json();
+      const key = JSON.stringify(s);
+      if (key !== lastKey) {
+        lastKey = key;
+        document.getElementById("quser").textContent = s.q && s.q.user ? s.q.user + "：" : "";
+        document.getElementById("qtext").textContent = s.q && s.q.text ? s.q.text : "等大家来提问…";
+        const a = document.getElementById("atext");
+        if (s.a) { a.textContent = s.a; a.className = "a"; } else { a.className = "a dim"; }
+        document.getElementById("speaking").style.display = s.speaking ? "flex" : "none";
+        document.getElementById("count").textContent = String(s.count || 0);
+        window.LAYOUT.fitAll(".panel [data-fit], h1[data-fit], .sub[data-fit]");
+      }
+    } catch (e) {}
+    setTimeout(tick, 500);
+  }
+  paint(window.LAYOUT && window.LAYOUT.get());
+  window.addEventListener("layoutchange", () => window.LAYOUT_SCALE && window.LAYOUT_SCALE());
+  tick();
+</script>
+</body>
+</html>

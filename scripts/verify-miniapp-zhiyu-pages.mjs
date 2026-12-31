@@ -78,7 +78,7 @@ const MARKERS = {
 };
 
 /** The only pages the main package may hold (spec: launch + core). */
-const CORE_ROUTES = [
+export const CORE_ROUTES = [
   "pages/chat/index",
   "pages/login/index",
   "pages/bind-guide/index",
@@ -94,6 +94,10 @@ const CORE_ROUTES = [
   // 四格主入口（对话/项目/机器/待办）与机器页下的控制面二级页——首屏就要在，随主包走。
   "pages/projects/index",
   "pages/control/index",
+  // mobile-control-plane-tier1：/tide 与 /abilities/board 的可寻址独立页，
+  // 都是只读控制面，从控制面下钻进去，随主包走。
+  "pages/tide/index",
+  "pages/abilities-board/index",
 ];
 
 /** App entry (first registered page) and the share-card page (external scene). */

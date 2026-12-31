@@ -34,17 +34,17 @@ test("every bundled builtin pack declares a usable management dashboard", () => 
     assert.ok(typeof html === "string" && html.includes("<html"), `${dir} dashboard must embed HTML`);
     assert.ok(html.includes(manifest.name ?? board.title), `${dir} dashboard must render pack name`);
     const disk = path.join(packDir, "dashboard", board.entry);
-    if (board.id === "pack-overview") {
+    // Only the generator-produced overviews (those embedding web/spec.json) are
+    // static previews; a hand-written pack-overview (e.g. ciyuan) stays custom.
+    if (board.id === "pack-overview" && Object.hasOwn(board.files, "web/spec.json")) {
       assert.ok(fs.existsSync(disk), `${dir} generated dashboard source file missing at ${disk}`);
-      assert.ok(
-        html.includes('id="facet-live-status"') &&
-          html.includes('id="facet-live-panel"') &&
-          html.includes("facet:pack-runtime-v1") &&
-          html.includes('data-live-action="refresh-runtime"') &&
-          html.includes('data-live-action="open-runtime"') &&
-          html.includes("facet:workbench-action"),
-        `${dir} generated dashboard must expose the live runtime bridge target and action buttons`
-      );
+      // add-dashboard-spec-migration: the generated overview is now a static
+      // preview (facet:static-preview) carrying no script/fetch; its executable
+      // face is the embedded workbench-spec/1 (web/spec.json), validated by
+      // test/builtin-pack-dashboard-spec.test.mjs.
+      assert.ok(html.includes("facet:static-preview"), `${dir} generated dashboard must declare the static preview contract`);
+      assert.ok(!/<script|fetch\(|XMLHttpRequest/i.test(html), `${dir} static preview must not ship scripts or data requests`);
+      assert.ok(typeof board.files["web/spec.json"] === "string", `${dir} generated dashboard must embed web/spec.json`);
     }
     if (fs.existsSync(disk)) {
       assert.equal(fs.readFileSync(disk, "utf8"), html, `${dir} embedded dashboard differs from disk file`);

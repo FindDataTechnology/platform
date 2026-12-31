@@ -1,0 +1,17 @@
+// @generated-by: domain-pattern/retrieval-catalog@0.4.0 module=acp-parallel-dispatch
+export default {
+  "schema": "domain-pattern-module/v1",
+  "domain": "serious-text",
+  "pattern": {
+    "id": "retrieval-catalog",
+    "version": "0.4.0"
+  },
+  "module": "acp-parallel-dispatch",
+  "kind": "generated",
+  "responsibility": "按 change 体量选择 single/small-batch/goal-session 并在 ACP 并行执行",
+  "artifacts": [
+    "派发策略回执",
+    "批次 CI 与显式 release 证据"
+  ],
+  "status": "pending"
+};

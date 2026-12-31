@@ -1,200 +1,255 @@
-# 产品蓝图：ability-decision-model（ADM · 能力装配的学习型选项打分器）
-#
-# 定位：facet-capability-assembly 的下一步——在 capability-set/1 之上加可选 scorer，
-# 默认关闭。注册状态：domain 名 ability-decision-model 为本蓝图私有 key；
-# 不在 web/public/domains.json 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 6
-updated: 2026-12-29
-
-vision: >-
-  能力装配的下一步是学出来的：在已确认的能力原子上，用一个小的选项打分模型增强
-  （最终部分替代）词面规则打分，让「目标 → 能力集」的排列组合决策更准、更省、
-  可校准，并把每次决策变成可追溯、可再训练的数据。
-
-problem: >-
-  v0 的能力装配（capability-set/1）只有词面触发（triggers/provides/id 命中）与
-  可选的历史 utility；目标表述一变（同义、中英混写、trigger 漏写）就掉成 no_match，
-  产生误选 / 漏选；v0 的 out_of_scope 已写明「语义召回等数据证明需要后再做」。
-  同时，每次装配已经留下 capabilitySet 快照、evidence、ledger 与
-  capability-attribution/1 归因，但还没有「决策记录 → 数据集 → 选项打分模型 →
-  评测门 → 适配器」的闭环。
-
+version: 8
+updated: '2026-12-31'
+vision: 能力装配的下一步是学出来的：在已确认的能力原子上，用一个小的选项打分模型增强 （最终部分替代）词面规则打分，让「目标 → 能力集」的排列组合决策更准、更省、 可校准，并把每次决策变成可追溯、可再训练的数据。
+problem: v0 的能力装配（capability-set/1）只有词面触发（triggers/provides/id 命中）与 可选的历史 utility；目标表述一变（同义、中英混写、trigger 漏写）就掉成 no_match，
+  产生误选 / 漏选；v0 的 out_of_scope 已写明「语义召回等数据证明需要后再做」。 同时，每次装配已经留下 capabilitySet 快照、evidence、ledger 与 capability-attribution/1
+  归因，但还没有「决策记录 → 数据集 → 选项打分模型 → 评测门 → 适配器」的闭环。
 outcomes:
-  - id: O1
-    text: 每次装配都有可 join 的 adm-decision/1 决策记录（state / options / action / registryDigest），与 evidence、ledger、capability-attribution 可对账
-  - id: O2
-    text: ADM 默认关闭；shadow→canary→enforce，任何异常回退规则快照；FACET_ADM=off 时与 v0 逐字节等价
-  - id: O3
-    text: 选项打分模型（Qwen3.5-0.8B LoRA 起）在固定 holdout 上优于规则 baseline，置信度可校准（ECE 有读数）
-  - id: O4
-    text: ability / registry 变更可检测、可热插拔、可触发增量重训；适配器绑定 registryDigest，可灰度可回滚
-  - id: O5
-    text: 训练资源有 resource-plan/1：预估 → 人批（attention queue）→ 封顶执行 → 对账，超支停机
-
+- id: O1
+  text: 每次装配都有可 join 的 adm-decision/1 决策记录（state / options / action / registryDigest），与 evidence、ledger、capability-attribution
+    可对账
+- id: O2
+  text: ADM 默认关闭；shadow→canary→enforce，任何异常回退规则快照；FACET_ADM=off 时与 v0 逐字节等价
+- id: O3
+  text: 选项打分模型（Qwen3.5-0.8B LoRA 起）在固定 holdout 上优于规则 baseline，置信度可校准（ECE 有读数）
+- id: O4
+  text: ability / registry 变更可检测、可热插拔、可触发增量重训；适配器绑定 registryDigest，可灰度可回滚
+- id: O5
+  text: 训练资源有 resource-plan/1：预估 → 人批（attention queue）→ 封顶执行 → 对账，超支停机
 roles:
-  - id: r-owner
-    name: 用户 / 目标提出者
-    wants: 说出目标就得到刚好够用的能力集，模型越用越准，但默认行为不被模型绑架
-  - id: r-operator
-    name: 平台运维者
-    wants: 决策可追溯、适配器可灰度可回滚、数据集与评测门可审计
-  - id: r-agent
-    name: 被装配的执行智能体
-    wants: 上下文里只装当前目标真正需要的能力，不因漏选而缺工具
-  - id: r-builder
-    name: 建队 / 配岗者
-    wants: 不用手调 triggers 也能让岗位拿到对的能力
-
+- id: r-owner
+  name: 用户 / 目标提出者
+  wants: 说出目标就得到刚好够用的能力集，模型越用越准，但默认行为不被模型绑架
+- id: r-operator
+  name: 平台运维者
+  wants: 决策可追溯、适配器可灰度可回滚、数据集与评测门可审计
+- id: r-agent
+  name: 被装配的执行智能体
+  wants: 上下文里只装当前目标真正需要的能力，不因漏选而缺工具
+- id: r-builder
+  name: 建队 / 配岗者
+  wants: 不用手调 triggers 也能让岗位拿到对的能力
 out_of_scope:
-  - 不做问答 / 法条 / 文书输出型解决方案
-  - 不替换 capability-set/1 确定性内核的默认路径（默认行为不变）
-  - 不自建训练平台、特征库、向量数据库、审批系统、消息队列、调度器
-  - 不从零预训练、不做全参微调、不引入 JAX 训练栈
-  - 不在万星开训练 workload（未修 wanxing 蓝图前）
-
+- 不做问答 / 法条 / 文书输出型解决方案
+- 不替换 capability-set/1 确定性内核的默认路径（默认行为不变）
+- 不自建训练平台、特征库、向量数据库、审批系统、消息队列、调度器
+- 不从零预训练、不做全参微调、不引入 JAX 训练栈
+- 不在万星开训练 workload（未修 wanxing 蓝图前）
 uses:
-  domains: [facet]
+  domains:
+  - facet
   components: []
   capabilities: []
-
 user_stories:
-  - id: us-adm-decision-dataset
-    title: 每次装配都成为可追溯的决策与训练样本
-    as_a: r-operator
-    i_want: 每次装配落一条 adm-decision/1，并能从 work 台账生成带质检门的 adm-dataset/1
-    so_that: 训练数据不是另抄一份，而是既有事实的可审计投影
-    status: draft
-    roles: [r-operator]
-    domains:
-      - facet
-    links:
-      changes: [facet-adm-decision-dataset-evidence]
-    acceptance:
-      - id: ac-adm-decision-record
-        given: 一张通过 facet work declare --goal … --role … 自动装配了 capabilitySet 的 run card
-        when: declare 事务提交后读 work_records
-        then: 存在一条 kind=decision 的 adm-decision/1 记录，含 state / registry.registryDigest / decision.snapshotDigest；同 task 重放幂等不重复；registryDigestOf 对 summary、triggers、roles、permissions、cost 任一改动都会变化
-      - id: ac-adm-dataset-manifest
-        given: 一批带 decision 与 settlement evidence 的卡
-        when: 执行 facet adm dataset build --since …
-        then: 产出 adm-dataset/1 的 manifest.json + examples.jsonl（含 datasetDigest、counts、splits、distribution、registryDigests）；verifyCapabilitySetSnapshot 不 ok 或 digest 不匹配的样本被剔除并计数；质检门 G1–G4 任一不过 → 非零退出且不出包
-  - id: us-adm-option-scorer-shadow
-    title: 选项打分 ADM 以影子模式接入，规则内核仍是默认与兜底
-    as_a: r-owner
-    i_want: 先让 ADM 在后台打分不生效，看它和规则差多少，再决定是否放行
-    so_that: 新模型不拿线上任务做试验
-    status: draft
-    roles: [r-owner, r-operator]
-    domains:
-      - facet
-    links:
-      changes: [facet-adm-option-scorer-shadow-evidence]
-    acceptance:
-      - id: ac-adm-shadow
-        given: FACET_ADM=shadow 且 ADM sidecar 返回合法 proposal
-        when: 5 个 resolve 调用点之一装配
-        then: 生效快照仍是规则快照（与 FACET_ADM=off 逐字节相同）；decision 记录 mode=rule 且 admProposal 非空；超时 / 非法 / 违反约束时 fallback.reason 被记录且返回规则快照，不阻断 declare
-      - id: ac-adm-constraint
-        given: FACET_ADM=enforce 且 proposal 违反 required / 依赖闭包 / 权限 / 预算 / 可选上限之一
-        when: 装配
-        then: 拒绝 proposal 回退规则快照并记 fallback.reason=constraint_violation，不返回越界快照
-  - id: us-adm-adapter-registry
-    title: 适配器与 registryDigest 绑定，可灰度可回滚
-    as_a: r-operator
-    i_want: 每个候选适配器都带 baseModel / datasetDigest / registryDigest / eval report，状态可推进也可回滚
-    so_that: 上线的模型说得清是在哪版 registry、哪版数据上训的、比规则好多少
-    status: draft
-    roles: [r-operator]
-    domains:
-      - facet
-    links:
-      changes: [facet-adm-adapter-registry-evidence]
-    acceptance:
-      - id: ac-adm-adapter-promote
-        given: 已过 eval gate 的候选适配器记录
-        when: 执行 facet adm adapter promote --id … --stage shadow|canary|active 与 rollback
-        then: 状态按 candidate→shadow→canary→active 迁移并写审计；回滚后 active 指针指回旧适配器且旧适配器保留；registryDigest 不在训练覆盖内的适配器禁止 promote 到 active
-  - id: us-adm-incremental-retrain
-    title: ability 变更 → 冒烟 → 重训（replay + KL）→ 评测门 → 生效
-    as_a: r-operator
-    i_want: ability 新增/改版后自动判断要不要重训，重训也带旧数据 replay 与 KL 锚
-    so_that: 能力常常变，模型不退化也不被每次变更拖着全量重训
-    status: draft
-    roles: [r-operator]
-    domains:
-      - facet
-    links:
-      changes: [facet-adm-incremental-retrain-evidence]
-    acceptance:
-      - id: ac-adm-registry-smoke
-        given: packs 的 capability atoms 发生变化导致 registryDigest 变
-        when: 巡检或 facet adm registry diff 触发
-        then: 先跑 50–100 条固定 probe 重放；掉点超阈值才派生重训 work 卡（dataset 含 20–30% 分层 replay + KL anchor 配置）；未过 eval gate 前 active 指针不动；新适配器记录 parentAdapterId 与训练窗口
-  - id: us-adm-resource-plan-approval
-    title: 训练资源计划：预估 → 人批 → 封顶 → 对账
-    as_a: r-owner
-    i_want: 在花 GPU 小时/钱之前看到预估与封顶，点确认后才跑，超了会停，事后可对账
-    so_that: 训练成本是批过的数字，不是黑箱账单
-    status: draft
-    roles: [r-owner, r-operator]
-    domains:
-      - facet
-    links:
-      changes: [facet-adm-resource-plan-approval-evidence]
-    acceptance:
-      - id: ac-adm-plan-approval
-        given: 一份 resource-plan/1（dataset 达到 minRequiredRows、estimate、cap=预估×1.2、gate）
-        when: 提交
-        then: 状态 draft→pending_approval；attention queue 出现 kind=adm.resource_plan 的待批项（带 sourceRef / owner / deadline）；未批不产生执行；重复批准幂等只出一条决策并写 agent_messages resolve
-      - id: ac-adm-run-cap
-        given: 已批准 plan
-        when: 执行 facet adm train --plan …，GPU 分钟到 cap 的 100%
-        then: 被强停为 over_budget 并发告警；结束后 actual vs estimate 写回对账，偏差 >20% 产出 estimate 修订草稿
-
+- id: us-adm-decision-dataset
+  title: 每次装配都成为可追溯的决策与训练样本
+  as_a: r-operator
+  i_want: 每次装配落一条 adm-decision/1，并能从 work 台账生成带质检门的 adm-dataset/1
+  so_that: 训练数据不是另抄一份，而是既有事实的可审计投影
+  status: draft
+  roles:
+  - r-owner
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-adm-decision-dataset-evidence
+  acceptance:
+  - id: ac-adm-decision-record
+    given: 一张通过 facet work declare --goal … --role … 自动装配了 capabilitySet 的 run card
+    when: declare 事务提交后读 work_records
+    then: 存在一条 kind=decision 的 adm-decision/1 记录，含 state / registry.registryDigest / decision.snapshotDigest；同 task 重放幂等不重复；registryDigestOf
+      对 summary、triggers、roles、permissions、cost 任一改动都会变化
+  - id: ac-adm-dataset-manifest
+    given: 一批带 decision 与 settlement evidence 的卡
+    when: 执行 facet adm dataset build --since …
+    then: 产出 adm-dataset/1 的 manifest.json + examples.jsonl（含 datasetDigest、counts、splits、distribution、registryDigests）；verifyCapabilitySetSnapshot
+      不 ok 或 digest 不匹配的样本被剔除并计数；质检门 G1–G4 任一不过 → 非零退出且不出包
+- id: us-adm-option-scorer-shadow
+  title: 选项打分 ADM 以影子模式接入，规则内核仍是默认与兜底
+  as_a: r-owner
+  i_want: 先让 ADM 在后台打分不生效，看它和规则差多少，再决定是否放行
+  so_that: 新模型不拿线上任务做试验
+  status: draft
+  roles:
+  - r-owner
+  - r-owner
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-adm-option-scorer-shadow-evidence
+  acceptance:
+  - id: ac-adm-shadow
+    given: FACET_ADM=shadow 且 ADM sidecar 返回合法 proposal
+    when: 5 个 resolve 调用点之一装配
+    then: 生效快照仍是规则快照（与 FACET_ADM=off 逐字节相同）；decision 记录 mode=rule 且 admProposal 非空；超时 / 非法 / 违反约束时 fallback.reason 被记录且返回规则快照，不阻断
+      declare
+  - id: ac-adm-constraint
+    given: FACET_ADM=enforce 且 proposal 违反 required / 依赖闭包 / 权限 / 预算 / 可选上限之一
+    when: 装配
+    then: 拒绝 proposal 回退规则快照并记 fallback.reason=constraint_violation，不返回越界快照
+- id: us-adm-adapter-registry
+  title: 适配器与 registryDigest 绑定，可灰度可回滚
+  as_a: r-operator
+  i_want: 每个候选适配器都带 baseModel / datasetDigest / registryDigest / eval report，状态可推进也可回滚
+  so_that: 上线的模型说得清是在哪版 registry、哪版数据上训的、比规则好多少
+  status: draft
+  roles:
+  - r-owner
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-adm-adapter-registry-evidence
+  acceptance:
+  - id: ac-adm-adapter-promote
+    given: 已过 eval gate 的候选适配器记录
+    when: 执行 facet adm adapter promote --id … --stage shadow|canary|active 与 rollback
+    then: 状态按 candidate→shadow→canary→active 迁移并写审计；回滚后 active 指针指回旧适配器且旧适配器保留；registryDigest 不在训练覆盖内的适配器禁止 promote 到 active
+- id: us-adm-incremental-retrain
+  title: ability 变更 → 冒烟 → 重训（replay + KL）→ 评测门 → 生效
+  as_a: r-operator
+  i_want: ability 新增/改版后自动判断要不要重训，重训也带旧数据 replay 与 KL 锚
+  so_that: 能力常常变，模型不退化也不被每次变更拖着全量重训
+  status: draft
+  roles:
+  - r-owner
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-adm-incremental-retrain-evidence
+  acceptance:
+  - id: ac-adm-registry-smoke
+    given: packs 的 capability atoms 发生变化导致 registryDigest 变
+    when: 巡检或 facet adm registry diff 触发
+    then: 先跑 50–100 条固定 probe 重放；掉点超阈值才派生重训 work 卡（dataset 含 20–30% 分层 replay + KL anchor 配置）；未过 eval gate 前 active 指针不动；新适配器记录
+      parentAdapterId 与训练窗口
+- id: us-adm-resource-plan-approval
+  title: 训练资源计划：预估 → 人批 → 封顶 → 对账
+  as_a: r-owner
+  i_want: 在花 GPU 小时/钱之前看到预估与封顶，点确认后才跑，超了会停，事后可对账
+  so_that: 训练成本是批过的数字，不是黑箱账单
+  status: draft
+  roles:
+  - r-owner
+  - r-owner
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-adm-resource-plan-approval-evidence
+  acceptance:
+  - id: ac-adm-plan-approval
+    given: 一份 resource-plan/1（dataset 达到 minRequiredRows、estimate、cap=预估×1.2、gate）
+    when: 提交
+    then: 状态 draft→pending_approval；attention queue 出现 kind=adm.resource_plan 的待批项（带 sourceRef / owner / deadline）；未批不产生执行；重复批准幂等只出一条决策并写
+      agent_messages resolve
+  - id: ac-adm-run-cap
+    given: 已批准 plan
+    when: 执行 facet adm train --plan …，GPU 分钟到 cap 的 100%
+    then: 被强停为 over_budget 并发告警；结束后 actual vs estimate 写回对账，偏差 >20% 产出 estimate 修订草稿
+- id: us-ability-decision-model-orchestration-loop
+  title: ability-decision-model 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 ability-decision-model 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: ability-decision-model 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-owner
+  domains: []
+  acceptance:
+  - id: acc-ability-decision-model-orch-1
+    given: ability-decision-model 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-ability-decision-model-orch-2
+    given: ability-decision-model 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-ability-decision-model
+- id: us-ability-decision-model-acp-packet-parallel
+  title: ability-decision-model 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 ability-decision-model 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: ability-decision-model 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-owner
+  domains: []
+  acceptance:
+  - id: acc-ability-decision-model-pkt-1
+    given: ability-decision-model 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-ability-decision-model-pkt-2
+    given: ability-decision-model 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-ability-decision-model
+- id: us-ability-decision-model-evidence-self-iteration
+  title: ability-decision-model 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 ability-decision-model 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: ability-decision-model 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-owner
+  domains: []
+  acceptance:
+  - id: acc-ability-decision-model-iter-1
+    given: ability-decision-model 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-ability-decision-model-iter-2
+    given: ability-decision-model 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-ability-decision-model
 history:
-  - version: 6
-    date: 2026-12-29
-    note: >-
-      us-adm-incremental-retrain 挂 facet-adm-incremental-retrain-evidence：补齐故事场景证据载体
-      并把 change 登记到 links.changes；1 条场景判据（ac-adm-registry-smoke packs capability atoms
-      变化致 registryDigest 变 → 巡检或 facet adm registry diff 触发 → 先跑 50–100 条固定 probe
-      重放 → 掉点超阈值才派生重训 work 卡（dataset 含 20–30% 分层 replay + KL anchor 配置）→
-      未过 eval gate 前 active 指针不动 → 新适配器记录 parentAdapterId 与训练窗口）；不改故事正文
-      与验收场景，保留既有 us-adm-adapter-registry / us-adm-resource-plan-approval 的 links 登记，
-      status 保持 draft，不手改 verified。
-  - version: 5
-    date: 2026-12-29
-    note: >-
-      us-adm-resource-plan-approval 挂 facet-adm-resource-plan-approval-evidence：补齐故事场景证据载体
-      并把 change 登记到 links.changes；2 条场景判据（ac-adm-plan-approval resource-plan/1 提交
-      draft→pending_approval + attention kind=adm.resource_plan 待批项带 sourceRef/owner/deadline +
-      未批不执行 + 重复批准幂等出一条决策并写 agent_messages resolve；ac-adm-run-cap 已批准 plan
-      执行 facet adm train --plan … 到 cap 100% 强停 over_budget 并告警 + actual vs estimate 对账
-      写回 + 偏差 >20% 产出 estimate 修订草稿）；不改故事正文与验收场景，保留既有 us-adm-adapter-registry
-      的 links 登记，status 保持 draft，不手改 verified。
-  - version: 4
-    date: 2026-12-29
-    note: >-
-      us-adm-adapter-registry 挂 facet-adm-adapter-registry-evidence：1 条场景判据
-      （ac-adm-adapter-promote 已过 eval gate 候选适配器按 candidate→shadow→canary→active
-      逐级迁移并写审计 + rollback 后 active 指针指回旧适配器且保留新旧记录 +
-      registryDigest 不在训练覆盖内禁止 promote 到 active）；status 保持 draft，不手改 verified。
-  - version: 3
-    date: 2026-12-28
-    note: >-
-      us-adm-option-scorer-shadow 挂 facet-adm-option-scorer-shadow-evidence：2 条场景判据
-      （ac-adm-shadow shadow 合法 proposal 生效快照与 FACET_ADM=off 逐字节相同 + decision.mode=rule
-      且 admProposal 非空 + 超时/非法/违反约束记 fallback.reason 不阻断 declare；
-      ac-adm-constraint enforce 违反 required/依赖闭包/权限/预算/可选上限任一拒绝回退规则快照
-      并记 fallback.reason=constraint_violation）；status 保持 draft，不手改 verified。
-  - version: 2
-    date: 2026-12-28
-    note: >-
-      us-adm-decision-dataset 挂 facet-adm-decision-dataset-evidence：2 条场景判据
-      （ac-adm-decision-record 真实 declare 写 adm-decision/1 + 幂等 + registryDigestOf 敏感性；
-      ac-adm-dataset-manifest 真实 adm dataset build --since 产出 adm-dataset/1 + 坏样本剔除计数 +
-      G1–G4 非零退出不出包）；status 保持 draft，不手改 verified。
-  - version: 1
-    date: 2026-12-28
-    note: 首版提案：ADM 作为 facet-capability-assembly 的下一步；5 条故事（决策数据集 / 影子打分 / 适配器注册表 / 增量重训 / 资源计划审批）。
+- version: 8
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 ability-decision-model 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 7
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 ability-decision-model 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/ability-decision-model.yaml
+    配对）。
+- version: 6
+  date: 2026-12-29
+  note: us-adm-incremental-retrain 挂 facet-adm-incremental-retrain-evidence：补齐故事场景证据载体 并把 change 登记到 links.changes；1 条场景判据（ac-adm-registry-smoke
+    packs capability atoms 变化致 registryDigest 变 → 巡检或 facet adm registry diff 触发 → 先跑 50–100 条固定 probe 重放 → 掉点超阈值才派生重训 work
+    卡（dataset 含 20–30% 分层 replay + KL anchor 配置）→ 未过 eval gate 前 active 指针不动 → 新适配器记录 parentAdapterId 与训练窗口）；不改故事正文 与验收场景，保留既有
+    us-adm-adapter-registry / us-adm-resource-plan-approval 的 links 登记， status 保持 draft，不手改 verified。
+- version: 5
+  date: 2026-12-29
+  note: us-adm-resource-plan-approval 挂 facet-adm-resource-plan-approval-evidence：补齐故事场景证据载体 并把 change 登记到 links.changes；2
+    条场景判据（ac-adm-plan-approval resource-plan/1 提交 draft→pending_approval + attention kind=adm.resource_plan 待批项带 sourceRef/owner/deadline
+    + 未批不执行 + 重复批准幂等出一条决策并写 agent_messages resolve；ac-adm-run-cap 已批准 plan 执行 facet adm train --plan … 到 cap 100% 强停 over_budget
+    并告警 + actual vs estimate 对账 写回 + 偏差 >20% 产出 estimate 修订草稿）；不改故事正文与验收场景，保留既有 us-adm-adapter-registry 的 links 登记，status
+    保持 draft，不手改 verified。
+- version: 4
+  date: 2026-12-29
+  note: us-adm-adapter-registry 挂 facet-adm-adapter-registry-evidence：1 条场景判据 （ac-adm-adapter-promote 已过 eval gate 候选适配器按
+    candidate→shadow→canary→active 逐级迁移并写审计 + rollback 后 active 指针指回旧适配器且保留新旧记录 + registryDigest 不在训练覆盖内禁止 promote 到 active）；status
+    保持 draft，不手改 verified。
+- version: 3
+  date: 2026-12-28
+  note: us-adm-option-scorer-shadow 挂 facet-adm-option-scorer-shadow-evidence：2 条场景判据 （ac-adm-shadow shadow 合法 proposal 生效快照与
+    FACET_ADM=off 逐字节相同 + decision.mode=rule 且 admProposal 非空 + 超时/非法/违反约束记 fallback.reason 不阻断 declare； ac-adm-constraint
+    enforce 违反 required/依赖闭包/权限/预算/可选上限任一拒绝回退规则快照 并记 fallback.reason=constraint_violation）；status 保持 draft，不手改 verified。
+- version: 2
+  date: 2026-12-28
+  note: us-adm-decision-dataset 挂 facet-adm-decision-dataset-evidence：2 条场景判据 （ac-adm-decision-record 真实 declare 写 adm-decision/1
+    + 幂等 + registryDigestOf 敏感性； ac-adm-dataset-manifest 真实 adm dataset build --since 产出 adm-dataset/1 + 坏样本剔除计数 + G1–G4 非零退出不出包）；status
+    保持 draft，不手改 verified。
+- version: 1
+  date: 2026-12-28
+  note: 首版提案：ADM 作为 facet-capability-assembly 的下一步；5 条故事（决策数据集 / 影子打分 / 适配器注册表 / 增量重训 / 资源计划审批）。

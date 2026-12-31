@@ -1,0 +1,2035 @@
+{
+  "version": "0.7.0",
+  "ts": "2026-12-22T23:43:40.236Z",
+  "hash": "5558353f75010c89",
+  "components": {
+    "Button": {
+      "name": "Button",
+      "status": "stable",
+      "summary": "触发一个动作。它不是导航入口，也不是链接。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Button",
+        "strategy": "wrap",
+        "base": "antd",
+        "baseComponent": "TBD",
+        "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。",
+        "cssClass": "ds-btn",
+        "baseVersion": "6.7.4",
+        "adapter": "adapters/react/commodity.tsx"
+      },
+      "variants": {
+        "variant": [
+          "primary",
+          "secondary",
+          "ghost",
+          "danger"
+        ],
+        "size": [
+          "sm",
+          "md",
+          "lg"
+        ]
+      },
+      "props": [
+        {
+          "name": "label",
+          "type": "string",
+          "required": true,
+          "description": "按钮文案；图标按钮时作为 aria-label",
+          "a11y": "isIconOnly 时唯一可见的语义来源"
+        },
+        {
+          "name": "variant",
+          "type": "string",
+          "required": false,
+          "default": "secondary",
+          "enum": [
+            "primary",
+            "secondary",
+            "ghost",
+            "danger"
+          ],
+          "description": "视觉语义"
+        },
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "md",
+          "enum": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "description": "尺寸；不要用 style 改 padding 模拟尺寸"
+        },
+        {
+          "name": "isIconOnly",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "仅图标",
+          "a11y": "此时 label 转为 aria-label"
+        },
+        {
+          "name": "loading",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "加载中；保持原宽度避免布局跳动"
+        },
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "禁用",
+          "a11y": "用 aria-disabled，不用 disabled，以便可被读屏发现"
+        },
+        {
+          "name": "onPress",
+          "type": "function",
+          "required": false,
+          "description": "点击回调"
+        }
+      ],
+      "a11y": [
+        "label 必填，即使视觉上不显示",
+        "isIconOnly 时 label 自动成为 aria-label",
+        "loading 态需 aria-busy=true，且不得移除可聚焦性",
+        "disabled 用 aria-disabled 表达，保留 tab 可达"
+      ],
+      "antiPatterns": [
+        {
+          "id": "BT-01",
+          "bad": "同一屏两个 variant=\"primary\"",
+          "good": "只有一个 primary，次要动作用 secondary",
+          "why": "primary 的语义是“这一屏最该点的那个”，多了等于没有",
+          "rule": ""
+        },
+        {
+          "id": "BT-02",
+          "bad": "<Button label=\"查看详情\" onPress={() => navigate(...)} />",
+          "good": "<Link href=\"/detail\">查看详情</Link>",
+          "why": "导航必须是链接，否则丢失中键/新标签页/可爬取性"
+        },
+        {
+          "id": "BT-03",
+          "bad": "danger 用于“取消”。",
+          "good": "danger 只用于删除/不可逆操作",
+          "why": "红色语义被稀释后，用户对危险操作会脱敏"
+        },
+        {
+          "id": "BT-04",
+          "bad": "<Button isIconOnly icon={<Trash />} />",
+          "good": "<Button isIconOnly label=\"删除\" icon={<Trash />} />",
+          "why": "无 label 的图标按钮对读屏是空节点",
+          "rule": "DS005"
+        },
+        {
+          "id": "BT-05",
+          "bad": "style={{ padding: '6px 10px' }} 调大小",
+          "good": "size=\"sm\"",
+          "why": "绕过 size 会让同一层级按钮在页面里不齐",
+          "rule": "DS002"
+        }
+      ],
+      "examples": [
+        {
+          "title": "主操作 + 次要操作",
+          "code": "<Stack direction=\"row\" gap={2}><Button variant=\"secondary\" label=\"取消\" /><Button variant=\"primary\" label=\"保存\" /></Stack>"
+        },
+        {
+          "title": "图标按钮",
+          "code": "<Button isIconOnly label=\"删除\" variant=\"ghost\" icon={<Trash />} />"
+        }
+      ]
+    },
+    "Card": {
+      "name": "Card",
+      "status": "stable",
+      "summary": "内容分组容器。它不做页面骨架，也不做弹层。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Card",
+        "strategy": "native",
+        "base": "self",
+        "baseComponent": "Card",
+        "cssClass": "ds-card"
+      },
+      "variants": {
+        "size": [
+          "sm",
+          "md",
+          "lg"
+        ],
+        "elevation": [
+          "flat",
+          "raised"
+        ]
+      },
+      "props": [
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "md",
+          "enum": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "description": "内边距档位"
+        },
+        {
+          "name": "elevation",
+          "type": "string",
+          "required": false,
+          "default": "flat",
+          "enum": [
+            "flat",
+            "raised"
+          ],
+          "description": "扁平（默认，靠边框）或浮起（带阴影）"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "分组标题；需要人给语义时在内容里用 Text as=\"h2\" 代替",
+          "a11y": "渲染为 h3 并以 aria-labelledby 关联卡片"
+        },
+        {
+          "name": "children",
+          "type": "ReactNode",
+          "required": true,
+          "description": "内容"
+        }
+      ],
+      "a11y": [
+        "卡片带 title 时用 h3 + aria-labelledby 建立分组语义；不用 title 时分组标题用 Text as=\"h2\" 放在卡片内首位"
+      ],
+      "antiPatterns": [
+        {
+          "id": "CD-01",
+          "bad": "卡片套卡片三层",
+          "good": "最多两层，第二层用 Divider 分区",
+          "why": "嵌套阴影与边框会让层级不可读"
+        },
+        {
+          "id": "CD-02",
+          "bad": "用 Card 做弹层",
+          "good": "用 Modal",
+          "why": "卡片没有焦点陷阱与 aria-modal"
+        }
+      ],
+      "examples": [
+        {
+          "title": "设置分组",
+          "code": "<Card>\n  <Stack gap={4}>\n    <Text as=\"h2\" size=\"lg\">基础信息</Text>\n    ...\n  </Stack>\n</Card>"
+        }
+      ]
+    },
+    "Checkbox": {
+      "name": "Checkbox",
+      "status": "stable",
+      "summary": "随表单统一提交的勾选项。即时生效的场景用 Switch。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Checkbox",
+        "strategy": "native",
+        "base": "self",
+        "baseComponent": "Checkbox",
+        "cssClass": "ds-checkbox"
+      },
+      "variants": {
+        "size": [
+          "sm",
+          "md"
+        ]
+      },
+      "props": [
+        {
+          "name": "checked",
+          "type": "boolean",
+          "required": false,
+          "description": "受控状态"
+        },
+        {
+          "name": "defaultChecked",
+          "type": "boolean",
+          "required": false,
+          "description": "非受控初值"
+        },
+        {
+          "name": "indeterminate",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "半选（全选表头）",
+          "a11y": "必须同步 aria-checked=\"mixed\""
+        },
+        {
+          "name": "onChange",
+          "type": "function",
+          "required": false,
+          "description": "(checked: boolean) => void"
+        },
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "md",
+          "enum": [
+            "sm",
+            "md"
+          ],
+          "description": "尺寸"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": true,
+          "description": "勾选项文案",
+          "a11y": "与输入框关联"
+        }
+      ],
+      "a11y": [
+        "原生 input 承载状态，label 用 for 关联",
+        "indeterminate 需额外设置 aria-checked=mixed，仅视觉半选不合格"
+      ],
+      "antiPatterns": [
+        {
+          "id": "CB-01",
+          "bad": "用 div + 勾图自绘复选框",
+          "good": "用 Checkbox",
+          "why": "自绘控件丢失键盘、读屏与表单语义",
+          "rule": "DS010"
+        },
+        {
+          "id": "CB-02",
+          "bad": "全选框没有半选态",
+          "good": "部分选中时 indeterminate",
+          "why": "用户无法判断当前是“全选”还是“部分”"
+        }
+      ],
+      "examples": [
+        {
+          "title": "表头全选",
+          "code": "<Checkbox label=\"全选\" checked={all} indeterminate={some} onChange={toggleAll} />"
+        }
+      ]
+    },
+    "DatePicker": {
+      "name": "DatePicker",
+      "status": "beta",
+      "summary": "选择单个日期。它不做日期范围、时间与时区换算，那些属于下一批。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "DatePicker",
+        "strategy": "wrap",
+        "base": "antd",
+        "baseComponent": "DatePicker",
+        "cssClass": "ds-datepicker",
+        "behavior": {
+          "module": "behavior/ds-behavior.js",
+          "mounter": "datepicker",
+          "engine": "@zag-js/date-picker",
+          "engineVersion": "1.49.4",
+          "primitive": "date-picker 网格（ARIA APG 日历键盘模型）"
+        },
+        "baseVersion": "6.7.4",
+        "adapter": "adapters/react/commodity.tsx",
+        "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。"
+      },
+      "variants": {
+        "size": [
+          "sm",
+          "md",
+          "lg"
+        ]
+      },
+      "props": [
+        {
+          "name": "value",
+          "type": "string",
+          "required": false,
+          "description": "YYYY-MM-DD；受控值"
+        },
+        {
+          "name": "onChange",
+          "type": "function",
+          "required": true,
+          "description": "(value: string) => void，返回 YYYY-MM-DD"
+        },
+        {
+          "name": "min",
+          "type": "string",
+          "required": false,
+          "description": "最早可选日期，早于它的格子禁用"
+        },
+        {
+          "name": "max",
+          "type": "string",
+          "required": false,
+          "description": "最晚可选日期"
+        },
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "md",
+          "enum": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "description": "尺寸"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": true,
+          "description": "可访问名称",
+          "a11y": "转为 aria-label"
+        }
+      ],
+      "a11y": [
+        "面板 role=\"dialog\"，日历 role=\"grid\"，星期表头用列头语义",
+        "方向键移动一天/一周，Home/End 到本周首尾，PageUp/PageDown 翻月，Enter 选中，Esc 关闭",
+        "当前选中项 aria-selected，非本月日期用 data-outside 弱化但仍可达"
+      ],
+      "antiPatterns": [
+        {
+          "id": "DP-01",
+          "bad": "用 <input type=\"date\"> 直接交差",
+          "good": "用 DatePicker",
+          "why": "原生控件的格式随浏览器变化，且无法限制业务工作日"
+        },
+        {
+          "id": "DP-02",
+          "bad": "日期用手输文本框",
+          "good": "DatePicker 或带格式校验的输入",
+          "why": "手输格式错误率极高，错误提示还滞后到最后"
+        },
+        {
+          "id": "DP-03",
+          "bad": "把日期范围塞进两个单日期选择器且不联动",
+          "good": "用范围选择器（下一批）保证起止有序",
+          "why": "不联动会产出开始晚于结束的非法区间"
+        }
+      ],
+      "examples": [
+        {
+          "title": "选择同步起始日",
+          "code": "<FormField label=\"同步起始日\">\n  <DatePicker label=\"同步起始日\" value={start} onChange={setStart} />\n</FormField>"
+        }
+      ]
+    },
+    "Divider": {
+      "name": "Divider",
+      "status": "stable",
+      "summary": "视觉分隔线。它不承担语义分组。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Divider",
+        "strategy": "native",
+        "base": "self",
+        "baseComponent": "Divider",
+        "cssClass": "ds-divider"
+      },
+      "variants": {
+        "orientation": [
+          "horizontal",
+          "vertical"
+        ]
+      },
+      "props": [
+        {
+          "name": "orientation",
+          "type": "string",
+          "required": false,
+          "default": "horizontal",
+          "enum": [
+            "horizontal",
+            "vertical"
+          ],
+          "description": "方向；vertical 需要父容器有明确高度"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "居中文字标签，可选"
+        }
+      ],
+      "a11y": [
+        "Divider 默认 role=\"separator\"；纯装饰性分隔可传 aria-hidden"
+      ],
+      "antiPatterns": [
+        {
+          "id": "DV-01",
+          "bad": "用 <hr> 直接写",
+          "good": "用 Divider",
+          "why": "原生 hr 不跟主题，暗色下会消失"
+        }
+      ],
+      "examples": [
+        {
+          "title": "分区分隔",
+          "code": "<Divider label=\"高级设置\" />"
+        }
+      ]
+    },
+    "Empty": {
+      "name": "Empty",
+      "status": "stable",
+      "summary": "空状态。它必须给出下一步动作，不能只画个图标。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Empty",
+        "strategy": "native",
+        "base": "self",
+        "baseComponent": "Empty",
+        "cssClass": "ds-empty"
+      },
+      "variants": {
+        "size": [
+          "sm",
+          "md"
+        ]
+      },
+      "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "一句话说明为什么空"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": "补充说明或引导"
+        },
+        {
+          "name": "action",
+          "type": "ReactNode",
+          "required": false,
+          "description": "下一步动作（按钮/链接）"
+        },
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "md",
+          "enum": [
+            "sm",
+            "md"
+          ],
+          "description": "尺寸"
+        }
+      ],
+      "a11y": [
+        "空状态不能替代加载态；两者必须视觉可区分",
+        "title 用可读文本，不要只放插画"
+      ],
+      "antiPatterns": [
+        {
+          "id": "EM-01",
+          "bad": "“暂无数据”四个字结束",
+          "good": "“还没有数据源，先去添加一个” + 按钮",
+          "why": "空态是引导的最佳位置，浪费掉就等于没有引导"
+        },
+        {
+          "id": "EM-02",
+          "bad": "筛选无结果也用同一个空态",
+          "good": "区分“本来就没有”和“筛不出来”，后者给清除筛选",
+          "why": "用户会以为数据丢了"
+        }
+      ],
+      "examples": [
+        {
+          "title": "列表空态",
+          "code": "<Empty title=\"还没有数据源\" description=\"接入后会自动出现在这里\" action={<Button variant=\"primary\" label=\"添加数据源\" />} />"
+        }
+      ]
+    },
+    "FormField": {
+      "name": "FormField",
+      "status": "stable",
+      "summary": "表单字段容器：提供 label、说明、错误文案与可访问性关联。任何输入控件都应被它包住。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "FormField",
+        "strategy": "native",
+        "base": "self",
+        "baseComponent": "FormField",
+        "cssClass": "ds-field"
+      },
+      "variants": {
+        "size": [
+          "sm",
+          "md"
+        ],
+        "status": [
+          "default",
+          "error"
+        ]
+      },
+      "props": [
+        {
+          "name": "label",
+          "type": "string",
+          "required": true,
+          "description": "字段名",
+          "a11y": "必须与控件 id 关联，不使用占位符代替"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": "辅助说明，常驻显示"
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "required": false,
+          "description": "错误文案；有值时自动切换错误态"
+        },
+        {
+          "name": "required",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "必填",
+          "a11y": "用 aria-required，不能只靠星号"
+        },
+        {
+          "name": "children",
+          "type": "ReactNode",
+          "required": true,
+          "description": "单个输入控件"
+        }
+      ],
+      "a11y": [
+        "label 通过 htmlFor 关联控件 id，由 FormField 统一生成 id",
+        "error 使用 role=\"alert\" + aria-describedby，不能只改颜色",
+        "required 同时表达视觉与 aria-required"
+      ],
+      "antiPatterns": [
+        {
+          "id": "FF-01",
+          "bad": "<FormField><Input /><Input /></FormField>",
+          "good": "一个 FormField 只包一个控件",
+          "why": "多控件共用一个 label 会让 id 关联错乱"
+        },
+        {
+          "id": "FF-02",
+          "bad": "只在提交后 toast 报错，字段本身不变红",
+          "good": "错误文案回填到 error",
+          "why": "用户需要知道具体哪个字段错了"
+        }
+      ],
+      "examples": [
+        {
+          "title": "带说明与错误",
+          "code": "<FormField label=\"企业名称\" required description=\"与营业执照一致\" error={err}><Input /></FormField>"
+        }
+      ]
+    },
+    "Input": {
+      "name": "Input",
+      "status": "stable",
+      "summary": "单行文本输入。它不负责标签、错误文案与校验，那些由 FormField 承担。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Input",
+        "strategy": "wrap",
+        "base": "antd",
+        "baseComponent": "TBD",
+        "cssClass": "ds-input",
+        "baseVersion": "6.7.4",
+        "adapter": "adapters/react/commodity.tsx",
+        "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。"
+      },
+      "variants": {
+        "size": [
+          "sm",
+          "md",
+          "lg"
+        ],
+        "status": [
+          "default",
+          "error"
+        ]
+      },
+      "props": [
+        {
+          "name": "value",
+          "type": "string",
+          "required": false,
+          "description": "受控值；使用时必须配 onChange"
+        },
+        {
+          "name": "defaultValue",
+          "type": "string",
+          "required": false,
+          "description": "非受控初值"
+        },
+        {
+          "name": "onChange",
+          "type": "function",
+          "required": false,
+          "description": "(value: string) => void"
+        },
+        {
+          "name": "placeholder",
+          "type": "string",
+          "required": false,
+          "description": "示例提示，不能代替 label"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "default": "default",
+          "enum": [
+            "default",
+            "error"
+          ],
+          "description": "错误态仅用于已提交校验失败后"
+        },
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "md",
+          "enum": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "description": "尺寸；同一表单内保持一致"
+        },
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "禁用，不参与提交"
+        },
+        {
+          "name": "readOnly",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "只读，可聚焦可复制"
+        }
+      ],
+      "a11y": [
+        "必须由 FormField 提供 label，Input 自身不渲染 label",
+        "错误态需要 aria-invalid=true 并由 FormField 关联 aria-describedby",
+        "placeholder 不得作为唯一标签"
+      ],
+      "antiPatterns": [
+        {
+          "id": "IN-01",
+          "bad": "<Input placeholder=\"请输入手机号\" />",
+          "good": "<FormField label=\"手机号\"><Input /></FormField>",
+          "why": "placeholder 在输入后消失，读屏也无法稳定朗读",
+          "rule": "DS008"
+        },
+        {
+          "id": "IN-02",
+          "bad": "在 onChange 里写校验与报错逻辑",
+          "good": "校验交给表单层，Input 只受控传值",
+          "why": "校验散落在每个页面，错误文案与时机无法统一"
+        },
+        {
+          "id": "IN-03",
+          "bad": "自己写 <input className=\"...\">",
+          "good": "用 Input",
+          "why": "原生 input 会丢掉焦点样式、尺寸与错误态",
+          "rule": "DS010"
+        }
+      ],
+      "examples": [
+        {
+          "title": "在表单里使用",
+          "code": "<FormField label=\"邮箱\" required error={errors.email}><Input value={email} onChange={setEmail} placeholder=\"name@company.com\" /></FormField>"
+        }
+      ]
+    },
+    "Modal": {
+      "name": "Modal",
+      "status": "stable",
+      "summary": "阻断式对话框。它必须能被 Esc 关闭，也必须管住焦点。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Modal",
+        "strategy": "wrap",
+        "base": "antd",
+        "baseComponent": "Modal",
+        "cssClass": "ds-modal",
+        "behavior": {
+          "module": "behavior/ds-behavior.js",
+          "mounter": "dialog",
+          "engine": "@zag-js/dialog",
+          "engineVersion": "1.49.4",
+          "primitive": "dialog（焦点陷阱 / scroll lock / 外点关闭由 Zag 状态机负责）"
+        },
+        "baseVersion": "6.7.4",
+        "adapter": "adapters/react/commodity.tsx",
+        "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。"
+      },
+      "variants": {
+        "size": [
+          "sm",
+          "md",
+          "lg"
+        ]
+      },
+      "props": [
+        {
+          "name": "open",
+          "type": "boolean",
+          "required": true,
+          "description": "受控开关"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "标题，同时作为 aria-labelledby 来源"
+        },
+        {
+          "name": "children",
+          "type": "ReactNode",
+          "required": true,
+          "description": "正文"
+        },
+        {
+          "name": "footer",
+          "type": "ReactNode",
+          "required": false,
+          "description": "操作区；默认右侧对齐"
+        },
+        {
+          "name": "onClose",
+          "type": "function",
+          "required": true,
+          "description": "关闭回调；Esc、遮罩、关闭按钮都走这里"
+        },
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "md",
+          "enum": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "description": "宽度档位"
+        }
+      ],
+      "a11y": [
+        "role=\"dialog\" + aria-modal=\"true\" + aria-labelledby 指向标题",
+        "打开时焦点进入弹层，关闭后归还触发元素",
+        "Esc 关闭，遮罩点击可关（破坏性确认除外）"
+      ],
+      "antiPatterns": [
+        {
+          "id": "MD-01",
+          "bad": "用 Card + 绝对定位做弹层",
+          "good": "用 Modal",
+          "why": "没有焦点陷阱，Tab 会跑到背后的页面",
+          "rule": "DS010"
+        },
+        {
+          "id": "MD-02",
+          "bad": "弹层里再开弹层",
+          "good": "改成一个弹层内的分步",
+          "why": "双层遮罩让层级与返回路径都不清楚"
+        },
+        {
+          "id": "MD-03",
+          "bad": "关闭按钮只有图标没有说话文本",
+          "good": "加 aria-label=\"关闭\"",
+          "why": "读屏只会念“按钮”"
+        }
+      ],
+      "examples": [
+        {
+          "title": "删除确认",
+          "code": "<Modal open={open} title=\"删除数据源\" onClose={close} size=\"sm\"\n  footer={<><Button variant=\"secondary\" label=\"取消\" onPress={close} /><Button variant=\"danger\" label=\"删除\" onPress={confirm} /></>}>\n  删除后不可恢复，历史同步记录会一并清除。\n</Modal>"
+        }
+      ]
+    },
+    "Pagination": {
+      "name": "Pagination",
+      "status": "stable",
+      "summary": "数据集分页控件。它不改数据，只发信号。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Pagination",
+        "strategy": "native",
+        "base": "self",
+        "baseComponent": "Pagination",
+        "cssClass": "ds-pagination"
+      },
+      "variants": {
+        "size": [
+          "sm",
+          "md"
+        ]
+      },
+      "props": [
+        {
+          "name": "page",
+          "type": "number",
+          "required": true,
+          "description": "当前页，从 1 开始"
+        },
+        {
+          "name": "pageCount",
+          "type": "number",
+          "required": true,
+          "description": "总页数"
+        },
+        {
+          "name": "total",
+          "type": "number",
+          "required": false,
+          "description": "总条数，用于显示"
+        },
+        {
+          "name": "onChange",
+          "type": "function",
+          "required": true,
+          "description": "(page: number) => void"
+        },
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "md",
+          "enum": [
+            "sm",
+            "md"
+          ],
+          "description": "尺寸"
+        }
+      ],
+      "a11y": [
+        "外层 nav + aria-label=\"分页\"",
+        "当前页 aria-current=\"page\"，不要只靠高亮"
+      ],
+      "antiPatterns": [
+        {
+          "id": "PG-01",
+          "bad": "只有“上一页/下一页”没有页码",
+          "good": "页码 + 总数，允许跳页",
+          "why": "无法判断自己在第几页、还剩多少"
+        },
+        {
+          "id": "PG-02",
+          "bad": "切换分页时不重置滚动位置",
+          "good": "切页后回到列表顶部",
+          "why": "用户会以为数据没刷新"
+        }
+      ],
+      "examples": [
+        {
+          "title": "列表底部",
+          "code": "<Pagination page={page} pageCount={12} total={240} onChange={setPage} />"
+        }
+      ]
+    },
+    "Select": {
+      "name": "Select",
+      "status": "beta",
+      "summary": "从固定选项里选一个。它不做搜索分页与远程加载，那属于下一批。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Select",
+        "strategy": "wrap",
+        "base": "antd",
+        "baseComponent": "Select",
+        "cssClass": "ds-select",
+        "behavior": {
+          "module": "behavior/ds-behavior.js",
+          "mounter": "select",
+          "engine": "@zag-js/combobox",
+          "engineVersion": "1.49.4",
+          "primitive": "combobox readonly = select-only 组合框（ARIA 1.2）"
+        },
+        "baseVersion": "6.7.4",
+        "adapter": "adapters/react/commodity.tsx",
+        "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。"
+      },
+      "variants": {
+        "size": [
+          "sm",
+          "md",
+          "lg"
+        ],
+        "status": [
+          "default",
+          "error"
+        ]
+      },
+      "props": [
+        {
+          "name": "value",
+          "type": "string",
+          "required": false,
+          "description": "受控值"
+        },
+        {
+          "name": "placeholder",
+          "type": "string",
+          "required": false,
+          "default": "请选择",
+          "description": "未选中时的占位，不能代替 label"
+        },
+        {
+          "name": "options",
+          "type": "Option[]",
+          "required": true,
+          "description": "{ value, label, disabled }"
+        },
+        {
+          "name": "onChange",
+          "type": "function",
+          "required": true,
+          "description": "(value: string) => void"
+        },
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "md",
+          "enum": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "description": "尺寸"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "default": "default",
+          "enum": [
+            "default",
+            "error"
+          ],
+          "description": "错误态"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": true,
+          "description": "可访问名称",
+          "a11y": "转为 aria-label；有 FormField 时由 FormField 提供"
+        }
+      ],
+      "a11y": [
+        "触发器 role=\"combobox\" + aria-expanded + aria-controls 指向列表",
+        "焦点停留在触发器，用 aria-activedescendant 标记当前项",
+        "ArrowUp/Down 移动，Home/End 首尾，Enter 选中，Esc 取消并归还焦点"
+      ],
+      "antiPatterns": [
+        {
+          "id": "SL-01",
+          "bad": "用原生 <select> 再手写样式盖住",
+          "good": "用 Select",
+          "why": "原生下拉的弹层无法定制，且移动端表现与桌面不一致"
+        },
+        {
+          "id": "SL-02",
+          "bad": "选项卡用 Select",
+          "good": "2–5 个固定选项用 Tabs 或分段控件",
+          "why": "下拉把选项藏起来，选项少时反而更慢"
+        },
+        {
+          "id": "SL-03",
+          "bad": "选项超过 30 条仍用 Select",
+          "good": "改成可搜索选择器（下一批）",
+          "why": "长列表靠滚动找，键盘与视觉都吃力"
+        }
+      ],
+      "examples": [
+        {
+          "title": "时区选择",
+          "code": "<FormField label=\"时区\">\n  <Select label=\"时区\" value={tz} onChange={setTz} options={tzOptions} />\n</FormField>"
+        }
+      ]
+    },
+    "Spinner": {
+      "name": "Spinner",
+      "status": "stable",
+      "summary": "加载指示。它不阻塞交互，也不代表成功。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Spinner",
+        "strategy": "native",
+        "base": "self",
+        "baseComponent": "Spinner",
+        "cssClass": "ds-spinner"
+      },
+      "variants": {
+        "size": [
+          "sm",
+          "md",
+          "lg"
+        ]
+      },
+      "props": [
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "md",
+          "enum": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "description": "尺寸"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "default": "加载中",
+          "description": "可访问名称",
+          "a11y": "读屏播报，视觉上可隐藏"
+        }
+      ],
+      "a11y": [
+        "role=\"status\" + aria-live=\"polite\"，让读屏知道在等",
+        "超过 1 秒才显示，避免闪烁"
+      ],
+      "antiPatterns": [
+        {
+          "id": "SP-01",
+          "bad": "首屏就显示 spinner 但数据 100ms 就回来了",
+          "good": "延迟 300ms 出现",
+          "why": "闪烁比空白更让人焦虑"
+        },
+        {
+          "id": "SP-02",
+          "bad": "用 spinner 代替骨架屏做整页加载",
+          "good": "整页用骨架，局部用 spinner",
+          "why": "整页转圈丢失布局信息，感知更慢"
+        }
+      ],
+      "examples": [
+        {
+          "title": "表格内加载",
+          "code": "<Spinner size=\"sm\" />"
+        }
+      ]
+    },
+    "Stack": {
+      "name": "Stack",
+      "status": "stable",
+      "summary": "一维排列容器。它只管方向和间距，不管对齐美化。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Stack",
+        "strategy": "native",
+        "base": "self",
+        "baseComponent": "Stack",
+        "cssClass": "ds-stack"
+      },
+      "variants": {
+        "direction": [
+          "column",
+          "row"
+        ],
+        "gap": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "6",
+          "8"
+        ]
+      },
+      "props": [
+        {
+          "name": "direction",
+          "type": "string",
+          "required": false,
+          "default": "column",
+          "enum": [
+            "column",
+            "row"
+          ],
+          "description": "排列方向"
+        },
+        {
+          "name": "gap",
+          "type": "string",
+          "required": false,
+          "default": "3",
+          "enum": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "6",
+            "8"
+          ],
+          "description": "间距档位，映射到 space token；不要用 style 改 margin"
+        },
+        {
+          "name": "children",
+          "type": "ReactNode",
+          "required": true,
+          "description": "子元素"
+        }
+      ],
+      "a11y": [
+        "视觉顺序必须与 DOM 顺序一致；不要用 direction 反转表达信息优先级"
+      ],
+      "antiPatterns": [
+        {
+          "id": "ST-01",
+          "bad": "<div style={{ display:'flex', gap:'13px' }} />",
+          "good": "<Stack direction=\"row\" gap={2} />",
+          "why": "手写 flex + 任意间距会让页面的节奏值发散",
+          "rule": "DS002"
+        },
+        {
+          "id": "ST-02",
+          "bad": "用 Stack 做两列网格",
+          "good": "两列以上用 Grid（下一批组件）或业务 CSS",
+          "why": "一维容器硬做二维布局，会在窄屏塌掉"
+        }
+      ],
+      "examples": [
+        {
+          "title": "按钮行",
+          "code": "<Stack direction=\"row\" gap={2}>\n  <Button variant=\"secondary\" label=\"取消\" />\n  <Button variant=\"primary\" label=\"保存\" />\n</Stack>"
+        }
+      ]
+    },
+    "Switch": {
+      "name": "Switch",
+      "status": "stable",
+      "summary": "即时生效的开关。需要点保存才生效的场景用 Checkbox。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Switch",
+        "strategy": "wrap",
+        "base": "antd",
+        "baseComponent": "Switch",
+        "cssClass": "ds-switch",
+        "baseVersion": "6.7.4",
+        "adapter": "adapters/react/commodity.tsx",
+        "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。"
+      },
+      "variants": {
+        "size": [
+          "sm",
+          "md"
+        ]
+      },
+      "props": [
+        {
+          "name": "checked",
+          "type": "boolean",
+          "required": true,
+          "description": "受控状态"
+        },
+        {
+          "name": "onChange",
+          "type": "function",
+          "required": true,
+          "description": "(checked: boolean) => void"
+        },
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "md",
+          "enum": [
+            "sm",
+            "md"
+          ],
+          "description": "尺寸"
+        },
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "禁用"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": true,
+          "description": "可访问名称；视觉上由 FormField 提供",
+          "a11y": "转为 aria-label，不能为空"
+        }
+      ],
+      "a11y": [
+        "role=\"switch\" + aria-checked",
+        "label 必填，视觉标签由 FormField 提供",
+        "禁用用 aria-disabled，保留可聚焦"
+      ],
+      "antiPatterns": [
+        {
+          "id": "SW-01",
+          "bad": "在需要统一提交的表单里用 Switch",
+          "good": "用 Checkbox",
+          "why": "开关隐含“立刻生效”，与保存语义冲突"
+        },
+        {
+          "id": "SW-02",
+          "bad": "开关没有文案，靠旁边的说明猜",
+          "good": "FormField.label 明确写出开启后发生什么",
+          "why": "开关的两种状态含义必须在标签里说清"
+        }
+      ],
+      "examples": [
+        {
+          "title": "在表单里",
+          "code": "<FormField label=\"开启周报邮件\">\n  <Switch label=\"开启周报邮件\" checked={on} onChange={setOn} />\n</FormField>"
+        }
+      ]
+    },
+    "Table": {
+      "name": "Table",
+      "status": "stable",
+      "summary": "数据集展示。它不负责筛选、分页与排序逻辑，只负责呈现。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Table",
+        "strategy": "wrap",
+        "base": "antd",
+        "baseComponent": "Table",
+        "cssClass": "ds-table",
+        "baseVersion": "6.7.4",
+        "adapter": "adapters/react/commodity.tsx",
+        "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。"
+      },
+      "variants": {
+        "density": [
+          "compact",
+          "normal"
+        ]
+      },
+      "props": [
+        {
+          "name": "columns",
+          "type": "Column[]",
+          "required": true,
+          "description": "列定义：key / title / width / align"
+        },
+        {
+          "name": "rows",
+          "type": "Row[]",
+          "required": true,
+          "description": "数据行；空数组时必须渲染 Empty"
+        },
+        {
+          "name": "rowKey",
+          "type": "string",
+          "required": true,
+          "description": "行唯一键，不要用数组下标"
+        },
+        {
+          "name": "density",
+          "type": "string",
+          "required": false,
+          "default": "normal",
+          "enum": [
+            "compact",
+            "normal"
+          ],
+          "description": "紧凑用于 10 行以上的运维类列表"
+        },
+        {
+          "name": "loading",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "加载中；必须保留表头高度避免跳动"
+        }
+      ],
+      "a11y": [
+        "表头用 th + scope=\"col\"，不要用 div 拼表格",
+        "行内操作列必须有可读文案，不能只放图标",
+        "表格需 caption 或前置标题说明这是哪份数据"
+      ],
+      "antiPatterns": [
+        {
+          "id": "TB-01",
+          "bad": "用 div + flex 拼表格",
+          "good": "用 Table 或原生 table",
+          "why": "丢失表头关联，读屏无法朗读列名",
+          "rule": "DS010"
+        },
+        {
+          "id": "TB-02",
+          "bad": "分页在前端全量过滤",
+          "good": "分页与筛选由服务端参数驱动",
+          "why": "数据量上来后前端全量过滤必然崩"
+        },
+        {
+          "id": "TB-03",
+          "bad": "没有数据时渲染空表格",
+          "good": "渲染 Empty 并给下一步动作",
+          "why": "空表与加载中不可区分"
+        }
+      ],
+      "examples": [
+        {
+          "title": "基础列表",
+          "code": "<Table columns={columns} rows={rows} rowKey=\"id\" density=\"compact\" />"
+        }
+      ]
+    },
+    "Tag": {
+      "name": "Tag",
+      "status": "stable",
+      "summary": "状态与分类标记。它不是按钮，也不承载长文本。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Tag",
+        "strategy": "native",
+        "base": "self",
+        "baseComponent": "Tag",
+        "cssClass": "ds-tag"
+      },
+      "variants": {
+        "tone": [
+          "neutral",
+          "brand",
+          "success",
+          "warning",
+          "danger"
+        ],
+        "size": [
+          "sm",
+          "md"
+        ]
+      },
+      "props": [
+        {
+          "name": "tone",
+          "type": "string",
+          "required": false,
+          "default": "neutral",
+          "enum": [
+            "neutral",
+            "brand",
+            "success",
+            "warning",
+            "danger"
+          ],
+          "description": "语义色；颜色必须与含义绑定，不能只按好看选"
+        },
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "sm",
+          "enum": [
+            "sm",
+            "md"
+          ],
+          "description": "尺寸"
+        },
+        {
+          "name": "children",
+          "type": "string",
+          "required": true,
+          "description": "短文本，建议 ≤ 6 字"
+        }
+      ],
+      "a11y": [
+        "仅靠颜色区分的状态不可接受；文案本身要能读懂",
+        "可点击的标签必须改成可聚焦元素，不能只加 onClick"
+      ],
+      "antiPatterns": [
+        {
+          "id": "TG-01",
+          "bad": "同一列表里 5 种颜色标签混用",
+          "good": "状态枚举确定后，颜色映射固定且不超过 4 种",
+          "why": "颜色过多等于没有语义"
+        },
+        {
+          "id": "TG-02",
+          "bad": "<Tag onClick={...}>删除</Tag>",
+          "good": "用 Button size=\"sm\" variant=\"ghost\"",
+          "why": "标签不可聚焦，键盘用户无法触发"
+        }
+      ],
+      "examples": [
+        {
+          "title": "状态标记",
+          "code": "<Tag tone=\"success\">已生效</Tag>"
+        }
+      ]
+    },
+    "Text": {
+      "name": "Text",
+      "status": "stable",
+      "summary": "文本排版。它不负责布局间距，也不承载业务链接。",
+      "impl": {
+        "package": "@ds/ui",
+        "jsx": "Text",
+        "strategy": "native",
+        "base": "self",
+        "baseComponent": "Text",
+        "cssClass": "ds-text"
+      },
+      "variants": {
+        "size": [
+          "sm",
+          "md",
+          "lg",
+          "xl"
+        ],
+        "tone": [
+          "primary",
+          "secondary",
+          "inverse",
+          "danger"
+        ]
+      },
+      "props": [
+        {
+          "name": "as",
+          "type": "string",
+          "required": false,
+          "default": "p",
+          "enum": [
+            "p",
+            "span",
+            "h1",
+            "h2",
+            "h3",
+            "label"
+          ],
+          "description": "语义标签；标题必须用 h1-h3，不要用 p 加样式模拟"
+        },
+        {
+          "name": "size",
+          "type": "string",
+          "required": false,
+          "default": "md",
+          "enum": [
+            "sm",
+            "md",
+            "lg",
+            "xl"
+          ],
+          "description": "字号档位"
+        },
+        {
+          "name": "tone",
+          "type": "string",
+          "required": false,
+          "default": "primary",
+          "enum": [
+            "primary",
+            "secondary",
+            "inverse",
+            "danger"
+          ],
+          "description": "文字颜色语义"
+        },
+        {
+          "name": "weight",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "regular",
+            "medium",
+            "bold"
+          ],
+          "description": "字重"
+        },
+        {
+          "name": "truncate",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "单行省略；多行省略用 CSS 行数限制，不要截字符串"
+        },
+        {
+          "name": "children",
+          "type": "React.ReactNode",
+          "required": false,
+          "description": "文本内容；只放文本与数字插值，不要塞组件（要组合请用 Stack/Card）",
+          "compat": "widening"
+        }
+      ],
+      "a11y": [
+        "标题层级必须按文档顺序，不能为了字号跳级",
+        "truncate 时必须保留 title 或 aria-label，否则内容不可达"
+      ],
+      "antiPatterns": [
+        {
+          "id": "TX-01",
+          "bad": "<p style=\"font-size:20px;font-weight:600\">标题</p>",
+          "good": "<Text as=\"h2\" size=\"xl\">标题</Text>",
+          "why": "视觉标题不是语义标题，读屏与大纲都拿不到结构"
+        },
+        {
+          "id": "TX-02",
+          "bad": "用 Text tone=\"danger\" 表达错误态外的一切强调",
+          "good": "只在错误/危险语义用 danger",
+          "why": "红色语义被滥用后，真正的错误不再显眼"
+        }
+      ],
+      "examples": [
+        {
+          "title": "区块标题 + 说明",
+          "code": "<Text as=\"h2\" size=\"lg\">企业设置</Text>\n<Text tone=\"secondary\" size=\"sm\">修改后立即生效</Text>"
+        }
+      ]
+    }
+  },
+  "conventions": {
+    "package": "@ds/ui",
+    "bannedImports": [
+      "antd",
+      "@mui/material",
+      "@mui/x-data-grid",
+      "element-plus",
+      "naive-ui"
+    ],
+    "bannedImportNote": "业务与 agent 一律不得直连底座；只能从 @ds/ui 取组件。⚠️ antd 是本系统的**默认底座**，但它的 200 个 prop 会绕过全部契约，所以「禁止」指的是禁止在业务代码里 import；底座只允许出现在 adapters/react/ 里（DS007 + 适配器闸门双向拦）。底座升级由契约层负责，契约里的 impl.baseVersion 必须与 package.json 逐字符一致。",
+    "rungs": [
+      {
+        "level": 0,
+        "name": "as-is",
+        "desc": "直接用组件，不改任何样式"
+      },
+      {
+        "level": 1,
+        "name": "tokens",
+        "desc": "只能改 contract/tokens.json 或主题覆盖层里的变量"
+      },
+      {
+        "level": 2,
+        "name": "className",
+        "desc": "允许在业务侧加 className，但不得覆盖布局、间距、边框"
+      },
+      {
+        "level": 3,
+        "name": "css",
+        "desc": "允许写业务 CSS 直接命中组件内部结构；不得用 !important"
+      },
+      {
+        "level": 4,
+        "name": "swizzle",
+        "desc": "把组件源码搬进业务仓库自行维护；上游修复不再覆盖"
+      }
+    ],
+    "agentMaxRung": 2,
+    "agentRungNote": "agent 只能用到第 2 档。第 3、4 档必须由人发起并记录理由，否则迁移时无法批量处理。",
+    "globalAntiPatterns": [
+      {
+        "id": "GL-01",
+        "bad": "自造 <div> + 手写样式拼出已有组件",
+        "good": "用现有组件",
+        "why": "重复实现直接导致每个页面长得不一样",
+        "rule": "DS010"
+      },
+      {
+        "id": "GL-02",
+        "bad": "从底座包直接 import",
+        "good": "从 @ds/ui import",
+        "why": "直连底座会让语义层失效，且升级时无法统一处理",
+        "rule": "DS007"
+      },
+      {
+        "id": "GL-03",
+        "bad": "在组件外写死颜色/间距",
+        "good": "用 token 变量",
+        "why": "硬编码值使主题与暗色模式失效",
+        "rule": "DS001"
+      }
+    ],
+    "errorCodes": [
+      {
+        "code": "DS001",
+        "severity": "error",
+        "title": "硬编码颜色",
+        "fix": "改用 --ds-color-* 变量"
+      },
+      {
+        "code": "DS002",
+        "severity": "error",
+        "title": "硬编码间距尺寸",
+        "fix": "改用 --ds-space-* / --ds-radius-* 或组件 size"
+      },
+      {
+        "code": "DS003",
+        "severity": "error",
+        "title": "使用了 !important",
+        "fix": "调整定制档位或层级，不要靠提权"
+      },
+      {
+        "code": "DS004",
+        "severity": "error",
+        "title": "使用了不存在的 variant",
+        "fix": "查契约 variants 枚举"
+      },
+      {
+        "code": "DS005",
+        "severity": "error",
+        "title": "图标按钮缺少 label",
+        "fix": "补 label（会转为 aria-label）"
+      },
+      {
+        "code": "DS006",
+        "severity": "error",
+        "title": "组件越出页面类型允许范围",
+        "fix": "改查 surfaces.json，换允许的组件或提需求"
+      },
+      {
+        "code": "DS007",
+        "severity": "error",
+        "title": "直连底层 UI 库",
+        "fix": "从 @ds/ui 引用"
+      },
+      {
+        "code": "DS008",
+        "severity": "warn",
+        "title": "裸用 Input 未包 FormField",
+        "fix": "用 FormField 提供 label 与错误态"
+      },
+      {
+        "code": "DS010",
+        "severity": "warn",
+        "title": "疑似手搓已有组件",
+        "fix": "确认是否应使用现有组件"
+      },
+      {
+        "code": "DS011",
+        "severity": "error",
+        "title": "手写弹层代替 Modal",
+        "fix": "用 Modal（其行为由 @zag-js/dialog 提供：焦点陷阱 / scroll lock / 外点关闭）"
+      },
+      {
+        "code": "DS012",
+        "severity": "error",
+        "title": "combobox 缺 aria-expanded / aria-controls",
+        "fix": "用 Select（@zag-js/combobox），不要自己拼 aria-expanded/aria-controls"
+      },
+      {
+        "code": "DS013",
+        "severity": "error",
+        "title": "使用了未在契约登记的组件",
+        "fix": "用 surfaces 允许的组件；确实是新组件就先在 contract/components/ 建契约、gen 之后再写"
+      },
+      {
+        "code": "DS014",
+        "severity": "error",
+        "title": "用了底层库的记忆型 prop",
+        "fix": "换成契约维度：type→variant、danger→variant=\"danger\"、ghost/bordered=false→variant=\"ghost\"、shape=\"circle\"→isIconOnly"
+      }
+    ],
+    "priorAliases": {
+      "$comment": "模型的先验是 antd 的。这张表把「它会写的词」映射到「契约的词」，DS014 按它判、入口文档按它生成。",
+      "items": [
+        {
+          "antd": "type",
+          "value": "primary",
+          "ours": "variant",
+          "ourValue": "primary"
+        },
+        {
+          "antd": "type",
+          "value": "default",
+          "ours": "variant",
+          "ourValue": "secondary"
+        },
+        {
+          "antd": "type",
+          "value": "text",
+          "ours": "variant",
+          "ourValue": "ghost"
+        },
+        {
+          "antd": "type",
+          "value": "link",
+          "ours": "variant",
+          "ourValue": "secondary"
+        },
+        {
+          "antd": "danger",
+          "value": "true",
+          "ours": "variant",
+          "ourValue": "danger"
+        },
+        {
+          "antd": "ghost",
+          "value": "true",
+          "ours": "variant",
+          "ourValue": "ghost"
+        },
+        {
+          "antd": "bordered",
+          "value": "false",
+          "ours": "variant",
+          "ourValue": "ghost"
+        },
+        {
+          "antd": "shape",
+          "value": "circle",
+          "ours": "isIconOnly",
+          "ourValue": "true"
+        },
+        {
+          "antd": "size",
+          "value": "small",
+          "ours": "size",
+          "ourValue": "sm"
+        },
+        {
+          "antd": "size",
+          "value": "middle",
+          "ours": "size",
+          "ourValue": "md"
+        },
+        {
+          "antd": "size",
+          "value": "large",
+          "ours": "size",
+          "ourValue": "lg"
+        },
+        {
+          "antd": "status",
+          "value": "error",
+          "ours": "status",
+          "ourValue": "error"
+        },
+        {
+          "antd": "dataSource",
+          "value": "*",
+          "ours": "rows",
+          "ourValue": "Row[]"
+        },
+        {
+          "antd": "open",
+          "value": "*",
+          "ours": "open",
+          "ourValue": "boolean（一致，但 antd 的 visible 不是）"
+        },
+        {
+          "antd": "visible",
+          "value": "*",
+          "ours": "open",
+          "ourValue": "boolean"
+        }
+      ]
+    }
+  },
+  "tokens": {
+    "color": {
+      "$type": "color",
+      "brand": {
+        "base": {
+          "$value": "#1F6FEB"
+        },
+        "hover": {
+          "$value": "#1A5FD0"
+        },
+        "subtle": {
+          "$value": "#E8F1FE"
+        },
+        "fg": {
+          "$value": "#1A5FD0"
+        }
+      },
+      "text": {
+        "primary": {
+          "$value": "#11161C"
+        },
+        "secondary": {
+          "$value": "#5A6472"
+        },
+        "inverse": {
+          "$value": "#FFFFFF"
+        }
+      },
+      "surface": {
+        "base": {
+          "$value": "#FFFFFF"
+        },
+        "raised": {
+          "$value": "#F7F8FA"
+        },
+        "sunken": {
+          "$value": "#EFF1F4"
+        }
+      },
+      "border": {
+        "default": {
+          "$value": "#DCE0E6"
+        },
+        "strong": {
+          "$value": "#B9C0CA"
+        }
+      },
+      "state": {
+        "success": {
+          "$value": "#12805C"
+        },
+        "warning": {
+          "$value": "#B26A00"
+        },
+        "danger": {
+          "$value": "#C42B1C"
+        },
+        "success-ink": {
+          "$value": "#0B6B4C"
+        },
+        "warning-ink": {
+          "$value": "#8A5200"
+        },
+        "danger-ink": {
+          "$value": "#B02418"
+        }
+      }
+    },
+    "space": {
+      "0": {
+        "$value": "0px"
+      },
+      "1": {
+        "$value": "4px"
+      },
+      "2": {
+        "$value": "8px"
+      },
+      "3": {
+        "$value": "12px"
+      },
+      "4": {
+        "$value": "16px"
+      },
+      "6": {
+        "$value": "24px"
+      },
+      "8": {
+        "$value": "32px"
+      },
+      "$type": "dimension"
+    },
+    "radius": {
+      "$type": "dimension",
+      "sm": {
+        "$value": "4px"
+      },
+      "md": {
+        "$value": "8px"
+      },
+      "lg": {
+        "$value": "12px"
+      },
+      "full": {
+        "$value": "999px"
+      }
+    },
+    "size": {
+      "$type": "dimension",
+      "control": {
+        "sm": {
+          "$value": "28px"
+        },
+        "md": {
+          "$value": "32px"
+        },
+        "lg": {
+          "$value": "40px"
+        }
+      }
+    },
+    "shadow": {
+      "$type": "shadow",
+      "raised": {
+        "$value": "0 1px 2px rgba(17,22,28,.06), 0 8px 24px rgba(17,22,28,.08)"
+      },
+      "modal": {
+        "$value": "0 24px 64px rgba(17,22,28,.24)"
+      }
+    },
+    "font": {
+      "size": {
+        "$type": "dimension",
+        "sm": {
+          "$value": "12px"
+        },
+        "md": {
+          "$value": "14px"
+        },
+        "lg": {
+          "$value": "16px"
+        },
+        "xl": {
+          "$value": "20px"
+        }
+      },
+      "weight": {
+        "$type": "number",
+        "regular": {
+          "$value": 400
+        },
+        "medium": {
+          "$value": 500
+        },
+        "bold": {
+          "$value": 600
+        }
+      },
+      "lineHeight": {
+        "$type": "number",
+        "tight": {
+          "$value": 1.25
+        },
+        "normal": {
+          "$value": 1.5
+        }
+      }
+    },
+    "motion": {
+      "$type": "duration",
+      "fast": {
+        "$value": "120ms"
+      },
+      "base": {
+        "$value": "200ms"
+      }
+    },
+    "z": {
+      "$type": "number",
+      "dropdown": {
+        "$value": 1000
+      },
+      "modal": {
+        "$value": 1100
+      },
+      "toast": {
+        "$value": 1200
+      }
+    }
+  }
+}

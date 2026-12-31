@@ -256,7 +256,15 @@ test("mode default resolution chain, playbook, diffFromDefault and generated doc
     assert.equal(MODE_DOC_SECTIONS.length, 7);
     const docsDir = path.join(REPO_ROOT, "docs", "tide", "modes");
     const docFiles = fs.readdirSync(docsDir).filter((f) => f.endsWith(".md") && f !== "README.md");
-    assert.equal(docFiles.length, 8);
+    // 不锁死文档总数：每个内置模式都该有一篇生成的模式文档，但「恰好 N 篇」是
+    // 会随新增模式变红的硬编码（orchestration-solution / pattern-shaping 各把它
+    // 顶红过一次）。锁的是「每个模式都有文档」这件语义，这正是生成器存在的理由。
+    const modeIds = fs
+      .readdirSync(path.join(REPO_ROOT, "modes"), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort();
+    assert.deepEqual(docFiles.map((f) => f.replace(/\.md$/, "")).sort(), modeIds, "每个内置模式都必须有生成的模式文档");
     for (const file of docFiles) {
       const content = fs.readFileSync(path.join(docsDir, file), "utf8");
       const headings = content.split("\n").filter((line) => /^## \d+\. /.test(line));
@@ -350,6 +358,13 @@ test("preflight blocks missing source docs/acceptance before any model turn", ()
     res = evaluatePreflight({ packet: { id: "pkt-2", changeId: "missing-change", source: "active_change" }, worktree: wt, governance: gov });
     assert.equal(res.ok, false);
     assert.ok(res.issues.some((i) => /active change source documents missing/.test(i)));
+
+    // A packet whose final task was "archive the change" leaves the docs under
+    // openspec/changes/archive/<date>-<id>/; resumed preflight must accept that.
+    fs.mkdirSync(path.join(wt, "openspec", "changes", "archive", "2026-12-31-chg-2"), { recursive: true });
+    fs.writeFileSync(path.join(wt, "openspec", "changes", "archive", "2026-12-31-chg-2", "tasks.md"), "- [x] done\n");
+    res = evaluatePreflight({ packet: { id: "pkt-7", changeId: "chg-2", source: "active_change" }, worktree: wt, governance: gov });
+    assert.equal(res.ok, true, "archived change source documents satisfy preflight: " + JSON.stringify(res.issues));
 
     res = evaluatePreflight({ packet: { id: "pkt-3", blueprint: "alpha", storyId: "us-alpha-one", acceptance: ["A1"] }, worktree: wt, governance: gov });
     assert.equal(res.ok, true, JSON.stringify(res.issues));

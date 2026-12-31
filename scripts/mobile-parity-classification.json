@@ -56,10 +56,12 @@
       "capability": "知识/文档",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面读优先（O3）；只读投影，不做移动端文档编辑"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面读优先（O3）；只读投影，不做移动端文档编辑"
       }
     },
@@ -80,10 +82,12 @@
       "capability": "记忆",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图（cand-mobile-control-plane-read）"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图（cand-mobile-control-plane-read）"
       }
     },
@@ -92,10 +96,12 @@
       "capability": "智能体市场",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图（cand-mobile-control-plane-read）"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图（cand-mobile-control-plane-read）"
       }
     },
@@ -104,10 +110,12 @@
       "capability": "智能体详情",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图（cand-mobile-control-plane-read）；安装/交易动作留桌面"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图（cand-mobile-control-plane-read）；安装/交易动作留桌面"
       }
     },
@@ -116,10 +124,12 @@
       "capability": "领域",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图（cand-mobile-control-plane-read）"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图（cand-mobile-control-plane-read）"
       }
     },
@@ -128,10 +138,12 @@
       "capability": "领域详情",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图（cand-mobile-control-plane-read）"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图（cand-mobile-control-plane-read）"
       }
     },
@@ -140,10 +152,12 @@
       "capability": "能力目录",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
       }
     },
@@ -151,12 +165,12 @@
       "web": "/abilities/board",
       "capability": "能力组合看板",
       "miniapp": {
-        "status": "计划中",
-        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+        "status": "已有",
+        "ref": "pages/abilities-board/index"
       },
       "app": {
-        "status": "计划中",
-        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+        "status": "已有",
+        "ref": "/abilities-board"
       }
     },
     {
@@ -164,10 +178,12 @@
       "capability": "能力解释详情",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "能力解释页（能力结构化解释五语 5e9dc6b29d；读面闭环 b4ad848ac0）web 手机面已可读并自报 data-page-state=ready；原生侧只读详情随能力目录（cand-mobile-control-plane-read）一并给"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "同上：原生侧等能力目录读面落地后同页复用（只读，不新增写入动作）"
       }
     },
@@ -212,10 +228,12 @@
       "capability": "应用中心",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图候补（O3）；安装动作留桌面"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图候补（O3）；安装动作留桌面"
       }
     },
@@ -248,10 +266,12 @@
       "capability": "任务流看板",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面读视图候补（O3）；移动端只读"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面读视图候补（O3）；移动端只读"
       }
     },
@@ -259,12 +279,12 @@
       "web": "/tide",
       "capability": "Tide 看板",
       "miniapp": {
-        "status": "计划中",
-        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+        "status": "已有",
+        "ref": "pages/tide/index"
       },
       "app": {
-        "status": "计划中",
-        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+        "status": "已有",
+        "ref": "/tide"
       }
     },
     {
@@ -272,10 +292,12 @@
       "capability": "交流中心",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面读视图候补（O3）；移动端只读"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面读视图候补（O3）；移动端只读"
       }
     },
@@ -284,10 +306,12 @@
       "capability": "产品蓝图故事状态",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
       }
     },
@@ -296,10 +320,12 @@
       "capability": "机群快照",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
       }
     },
@@ -308,10 +334,12 @@
       "capability": "机群列表",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
       }
     },
@@ -320,10 +348,12 @@
       "capability": "机群详情",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
       }
     },
@@ -332,10 +362,12 @@
       "capability": "团队控制台",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "机群只读视图候补（S-mobile-fleet-status）；编辑动作留桌面"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "机群只读视图候补（S-mobile-fleet-status）；编辑动作留桌面"
       }
     },
@@ -344,10 +376,12 @@
       "capability": "团队通讯录",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图候补（O3）"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面只读视图候补（O3）"
       }
     },
@@ -404,10 +438,12 @@
       "capability": "业务线看板",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面读视图候补（O3）；移动端只读"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "控制面读视图候补（O3）；移动端只读"
       }
     },
@@ -452,10 +488,12 @@
       "capability": "用户协议",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "小程序审核要求协议可见（S-miniapp-ship-ready A2 四项自检之一）"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "商店审核要求协议可见（S-app-store-ready A2）"
       }
     },
@@ -464,10 +502,12 @@
       "capability": "隐私政策",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "小程序审核要求隐私协议页（S-miniapp-ship-ready A2 四项自检之一）"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "商店审核要求隐私政策入口（S-app-store-ready A2）"
       }
     },
@@ -476,6 +516,7 @@
       "capability": "设置",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "移动端只保留账号/语言/外观等轻设置，重配置留桌面（S-mobile-shell-one-nav）"
       },
       "app": {
@@ -536,10 +577,12 @@
       "capability": "工作台",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "工作台五区壳（workbench five-zone shell，4abdca8dcb）新增的桌面工作台首页；移动端尚未排期，先按计划中登记"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "工作台五区壳（workbench five-zone shell，4abdca8dcb）新增的桌面工作台首页；移动端尚未排期，先按计划中登记"
       }
     },
@@ -548,10 +591,12 @@
       "capability": "工作台对象聚焦",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "工作台对象聚焦检查器（workbench five-zone shell，4abdca8dcb）；移动端尚未排期，先按计划中登记"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "工作台对象聚焦检查器（workbench five-zone shell，4abdca8dcb）；移动端尚未排期，先按计划中登记"
       }
     },
@@ -560,10 +605,12 @@
       "capability": "领域工作台看板列表",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记"
       }
     },
@@ -572,10 +619,12 @@
       "capability": "领域工作台看板详情",
       "miniapp": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记；详情页沿用只读口径"
       },
       "app": {
         "status": "计划中",
+        "since": "2026-12-30",
         "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记；详情页沿用只读口径"
       }
     }

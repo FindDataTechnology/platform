@@ -1,0 +1,32 @@
+# 编排故事场景证据声明（story-evidence-binding 格式）；target 是真实存在的确定性探针。
+scenarios:
+  - story: us-serious-social-orchestration-loop
+    scenario: acc-serious-social-orch-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-serious-social-orchestration-loop --scenario acc-serious-social-orch-1
+    expect: "pass"
+  - story: us-serious-social-orchestration-loop
+    scenario: acc-serious-social-orch-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-serious-social-orchestration-loop --scenario acc-serious-social-orch-2
+    expect: "pass"
+  - story: us-serious-social-acp-packet-parallel
+    scenario: acc-serious-social-pkt-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-serious-social-acp-packet-parallel --scenario acc-serious-social-pkt-1
+    expect: "pass"
+  - story: us-serious-social-acp-packet-parallel
+    scenario: acc-serious-social-pkt-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-serious-social-acp-packet-parallel --scenario acc-serious-social-pkt-2
+    expect: "pass"
+  - story: us-serious-social-evidence-self-iteration
+    scenario: acc-serious-social-iter-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-serious-social-evidence-self-iteration --scenario acc-serious-social-iter-1
+    expect: "pass"
+  - story: us-serious-social-evidence-self-iteration
+    scenario: acc-serious-social-iter-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-serious-social-evidence-self-iteration --scenario acc-serious-social-iter-2
+    expect: "pass"

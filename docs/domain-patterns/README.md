@@ -1,8 +1,8 @@
 # 领域范式（Domain Pattern）设计
 
-> 状态：2026-12-31 已落地（5 套范式 `status: active`，现行为 0.3.0 平台能力绑定版本，0.2.0 声明式检查版本与 0.1.0 历史版本保留；15 个领域已 pin 0.3.0，2 个领域带期限豁免；构造器、门禁、巡检与差异/迁移工具均已进仓）
+> 状态：2026-12-31 已落地（6 套范式 `status: active`：5 套业务范式现行为 0.4.0，新增 `orchestration-solution@1.0.0` 领域编排解决模式；0.1.0/0.2.0/0.3.0 历史版本保留；17 个领域全部 pin 0.4.0、0 豁免；构造器、编排巡检、门禁、模块证据与 18 槽 ACP 规划均已进仓）
 > 定位：**领域构筑与维护方法的正式设计**。领域蓝图回答“这个领域要什么”，领域范式回答“这一类领域怎么造、怎么维护、怎么随版本升级”；二者分离，各自版本化。
-> 机器可读对象：本目录 `patterns/<id>@<version>.yaml`（5 套范式 × 0.1.0/0.2.0/0.3.0 三个版本，共 15 个版本）、`domain-pattern-map.yaml`（17 个领域 → 范式对照）、`platform-capabilities.yaml`（平台能力注册表：13 项平台能力 / 21 个登记实现 / 52 个导出符号）。
+> 机器可读对象：本目录 `patterns/<id>@<version>.yaml`（6 套范式 × 多版本，共 21 个版本）、`domain-pattern-map.yaml`（17 个领域 → 范式对照）、`platform-capabilities.yaml`（平台能力注册表：`1.1.0`，20 项平台能力 / 28 个登记实现 / 73 个导出符号）。
 
 ## 1. 为什么要拆出“范式”这一层
 
@@ -38,6 +38,12 @@
 7. **版本迁移**：`migrations`——旧版本到新版本的自动改法、需人工决策项；
 8. **平台能力绑定**：`platform_bindings`（`schema: platform-bindings/v1`）声明该范式绑定哪些平台自带能力：`required` 条目 `{capability, purpose}`、`conditional` 条目 `{capability, when, purpose}`、`forbidden_reimplementations` 列出禁止自建的通用能力（如自建凭据存储、通知通道、绕过权限裁决、通用账本等）；`modules[].uses` 必须引用已声明的能力；平台能力本体登记在 `platform-capabilities.yaml`（`platform-capabilities/v1`），记录每项能力的 owner、用途、权威实现文件与必须存在的导出符号；范式只能引用注册表里已登记的能力；模块实现证据 `implementation.json` 的 `platform_bindings` 与 `platform-bindings` 验收门配合，要求 `required` 能力全部由已实现模块提供真实证据，且证据路径必须指向该能力在注册表中的权威实现（0.3.0 起强制）。
 
+### 0.4.0 领域编排解决模式（orchestration-solution@1.0.0）
+
+6 个编排模块 `goal-contract` / `packet-partition` / `acp-parallel-dispatch` / `verification-bindings` / `narrative-memory` / `self-iteration` 被全部 5 套 0.4.0 业务范式通过 `orchestration_bindings` 挂接，声明四条编排验门：`orchestration-bindings`（7 项平台编排能力）、`orchestration-story-ready`（≥3 条完整 Given/When/Then 的 ready 长程编排故事）、`verification-bindings`（≥2 条场景级 `verification/bindings/<domain>.yaml` 绑定）、`solution-iteration`（solution-design 实例与巡检口径）。新增 4 种声明式 check kind：`orchestration-bindings` / `long-horizon-ready` / `verification-bindings-coverage` / `solution-instance-healthy`。
+
+Tide 侧新增 `modes/orchestration-solution/mode.json`（extends `pattern-shaping`，四阶段 plan/implement/verify/land，沿用 `batch-ci-release@1` 治理模板），确定性内核为 `lib/domain-orchestration.js` + `scripts/domain-orchestration.mjs`（`verify --all --strict` / `verify --domain` / `plan --domain` / `bindings`），单测 `lib/domain-orchestration.test.mjs`，CI 门禁 `npm run check:domain-patterns:suite` 同步接入。
+
 ### 版本与 pin 规则
 
 - 领域蓝图声明 `pattern: <id>@<version>`；不同领域可钉不同范式、不同版本，同一范式允许多版本并行；
@@ -45,7 +51,7 @@
 - 领域换范式（如从展示入口型升级为检索目录型）按一次迁移处理：构造器出差异清单、补齐/改写受管产物、列人工决策项；
 - 个别项不适用时可声明豁免，带期限，不允许无理由跳过：领域整条豁免在 `domain-pattern-map.yaml` 的领域条目上写 `exempt: {reason, owner, expiresAt}`，过期由校验门报 `MAP_EXEMPTION_EXPIRED`；单个验门或模块条目不适用时在同一领域条目写 `exemptions: [{item, reason, owner, expiresAt}]`，校验重复/期限（`MAP_ITEM_EXEMPTION_INVALID` / `MAP_ITEM_EXEMPTION_DUPLICATE` / `MAP_ITEM_EXEMPTION_EXPIRED`，未知 item 报 `MAP_ITEM_EXEMPTION_UNKNOWN` warning），`verify` 会把对应门标为 `exempt` 并计入 `ok`（保留 `originalStatus` 与豁免说明）。
 
-## 3. 首批 5 套范式
+## 3. 首批 5 套业务范式 + 1 套编排解决模式
 
 | 范式 id | 一句话 | 适用领域 | 必有大模块 | 验收重点 |
 |---|---|---|---|---|
@@ -199,3 +205,11 @@
 - 审计输出 `domain-pattern-project-audit/v1`：`adoption`（unadopted/outdated/adopted）、模块文件状态、`implementation.state`、契约状态、缺平台绑定能力、验证门（`platform-bindings` 可判 pass/gap，其余项目级门明确 pending），全部缺口进 `gaps[]` 且零缺口才 `ok=true`。
 - 批量 `rollout` 输出 `domain-pattern-project-rollout/v1` 与 Markdown 报告（`--out docs/domain-patterns/rollout-report.md`），支持 `--write` 引导接入与 `--upgrade` 批量升级已有项目 pin；当前全量 dry-run：16/16 可访问，全部 `unadopted`，72 个模块文件缺失/待实现，120 项平台绑定缺失，60 个验证门待项目级证据。
 - 测试：`lib/domain-pattern-rollout.test.mjs`（5 条，dry-run 不落盘、幂等、拒绝覆盖、`--upgrade` 门控、批量 rollout 与不可达项目）。
+
+## 12. 领域编排解决模式 0.4.0 落地（2026-12-31）
+
+- 6 套 active 范式 × 21 个版本；`domain-pattern-map.yaml@0.2.0` 17 个领域全部 pin `<business-pattern>@0.4.0`，`facet` 与 `yizuo-platform` 移除豁免并新建蓝图（`product-blueprints/facet.yaml`、`product-blueprints/yizuo-platform.yaml`）；
+- 新增 7 项编排平台能力（`domain-pattern-engine`、`orchestration-mode`、`sprint-packetization`、`acp-dispatch-policy`、`verification-bindings`、`work-narrative`、`goal-gap-scan`），全部指向 `lib/` 真实实现；20 项能力 / 28 实现 / 73 导出符号；
+- 175 个模块全部 `implemented`、`pending=0`；`check-domain-patterns.mjs --strict` 与模块证据巡检通过；
+- `domain-pattern.mjs verify --all`：17/17 `ok`，144/144 门 pass，0 gap；`domain-orchestration.mjs verify --all --strict`：17/17 `ok`，102/102 检查 pass；`tide-verification.mjs validate`：249 条绑定（含 70 个分片）0 错误；
+- `modes/orchestration-solution/mode.json` 通过 `facet mode validate`（10/10）与 `scripts/check-mode-docs.mjs`（12/12）。

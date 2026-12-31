@@ -1,0 +1,33 @@
+schema: tide-verification-bindings/1
+domain: facet
+bindings:
+- id: bind-facet-orch-1
+  blueprint: product-blueprints/facet.yaml
+  story: us-facet-orchestration-loop
+  scenario: acc-facet-orch-1
+  title: facet 领域的长程编排与自迭代闭环
+  evidenceMode: mock
+  note: facet 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs
+- id: bind-facet-orch-2
+  blueprint: product-blueprints/facet.yaml
+  story: us-facet-acp-packet-parallel
+  scenario: acc-facet-pkt-1
+  title: facet 的 18 槽工作包切分与 ACP 并行派发
+  evidenceMode: mock
+  note: facet 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs
+- id: bind-facet-orch-3
+  blueprint: product-blueprints/facet.yaml
+  story: us-facet-evidence-self-iteration
+  scenario: acc-facet-iter-1
+  title: facet 场景级验证绑定与自迭代收敛
+  evidenceMode: mock
+  note: facet 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs

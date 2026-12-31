@@ -1,0 +1,38 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "education",
+  "pattern": "retrieval-catalog",
+  "module": "self-iteration",
+  "summary": "领域编排解决模式 0.4.0 编排模块：复用平台权威实现并经构造器和验证绑定审计。",
+  "evidence": [
+    "path:lib/domain-pattern.js",
+    "path:lib/goal-loop-scanner.js",
+    "path:lib/tide-verification-audit.js"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node scripts/check-domain-patterns.mjs --strict",
+    "node scripts/check-platform-capabilities.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "domain-pattern-engine",
+      "evidence": [
+        "path:lib/domain-pattern.js"
+      ]
+    },
+    {
+      "capability": "goal-gap-scan",
+      "evidence": [
+        "path:lib/goal-loop-scanner.js"
+      ]
+    },
+    {
+      "capability": "verification-bindings",
+      "evidence": [
+        "path:lib/tide-verification-audit.js"
+      ]
+    }
+  ]
+}
