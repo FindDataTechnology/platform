@@ -11,4 +11,5 @@
 - [x] 9. 单测：`lib/auth-provider.test.mjs`、`lib/expose-catalog.test.mjs`、`lib/expose-authorize.test.mjs`、`facet/expose-routes.test.mjs`（真 loopback e2e）、`facet/expose-upgrade.test.mjs`
 - [x] 10. 验收脚本 `acceptance/cross-machine-expose.mjs` + 真机 live 验收记录 `docs/verification/cross-machine-expose.md`
 - [x] 11. 分发面收口：`facet expose` 登记进 CLI 命令目录（`facet help` / `facet help expose` / `facet expose --help` 可查）；`facet-guide` 包新增 `facet-expose` 技能（1.7.0）并在 `facet-connect` / `facet-core` 加跨机入口指引，manifest 内联正文同步；`facet skills sync` 落到各 harness 副本
-- [ ] 12. 后续（本轮之外）：控制台网页「我的机器 → 对外入口」、P0 收口迁移三个历史特例（tailnet 裸 3155 / 直播二维码 / launchd 反隧道）、多边缘与令牌轮换
+- [x] 12. 节点常驻服务：`lib/expose-node-service.js`（macOS LaunchAgent / Linux systemd --user 计划与安装/状态/卸载；令牌只在 0600 `~/.facet/expose/node.json`，plist/unit 不含明文）+ `facet expose node install|status|uninstall [--purge]` + `lib/expose-node-service.test.mjs`；本机真 launchd 冒烟（安装→运行→mock /agent 连接→kill -9 后自拉起→卸载）
+- [ ] 13. 后续（本轮之外）：控制台网页「我的机器 → 对外入口」、P0 收口迁移三个历史特例（tailnet 裸 3155 / 直播二维码 / launchd 反隧道）、多边缘与令牌轮换

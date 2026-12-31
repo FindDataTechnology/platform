@@ -127,3 +127,17 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
 - **线上生效（本机真实）**：push 后 `~/.facet/runtime` 自动构建并激活 release `b967ae0f2f971676c32280c321fc530c96d9b9f5`（state.json activatedAt 2026-12-31T01:26:17.727Z）；全局 `facet`（`/opt/homebrew/bin/facet` → `@finddatatechnology/facet` → `~/.facet/runtime/current/facet/cli`）随即带上 expose：`facet help | grep expose`、`facet help expose`、`facet expose --help` 均实测通过。
 - **技能落地**：`facet skills sync` → 10 个目标各 21 个第一方技能刷新（facet-guide 6 + tide-guide 15），`~/.agents/skills/facet-expose/SKILL.md`（及 `~/.claude/skills`、`~/.codex/skills` 等）为 1.7.0，与 manifest 内联正文逐字节相等；`~/.agents/skills/facet-connect/SKILL.md` 已含跨机对外入口小节。
 - **未动**：`~/.agents/skills/use-facet`、`use-tide` 是 2026-12-10 旧机制留下的副本（不在第一方指南包里、也不在 applied 台账内），内容已过期（如教 `facet chat --harness doubao`），本轮未删，留待确认后清理。
+## 第 3 轮：节点常驻服务（首次布置 + 崩溃自拉起）
+
+- **新增** `lib/expose-node-service.js`：纯计划/构建函数（`planNodeService`、`buildLaunchAgentPlist`、`buildSystemdUnit`、XML/引号转义）+ `installNodeService` / `statusNodeService` / `uninstallNodeService`（exec 可注入，便于单测）。
+  - 密钥只落一份：`~/.facet/expose/node.json`（0600），plist / systemd unit 只带 `--config <node.json>`，**不含明文令牌**；日志 `~/.facet/expose/node.log`。
+  - macOS LaunchAgent：RunAtLoad + KeepAlive；`launchctl bootstrap gui/<uid> <plist>`。Linux systemd --user unit：`Restart=always` + `systemctl --user enable --now`。
+- **CLI**：`facet expose node install [--machine <id> --token <exn_…> --hub <url>] [--label <名>] [--dry-run]`、`node status`、`node uninstall [--purge]`；`facet expose node --config <node.json>` 可读配置跑前台；`COMMANDS` 目录与 `facet expose --help` 同步。
+- **真实依赖接法修正**：安装器读取 `process.argv[1]`（通过 `/opt/homebrew/bin/facet` 符号链接链调用时即稳定入口，不解析到会被轮换的 release 物理路径）。
+- **单测**：`lib/expose-node-service.test.mjs` 11 pass（plist/unit 构建、转义、令牌不落 plist/unit、0600 配置、参数校验、dry-run、darwin/linux 安装编排、bootstrap 失败如实报错、status、uninstall/purge）；expose 全套单测 43 pass / 0 fail；acceptance 脚本补节点常驻服务段落后仍 PASS；guides-alignment/core-alignment/capability-guides 21 pass；`test-facet-cli-help` 11 pass。
+- **本机真 launchd 冒烟（macOS，临时 HOME + 独立 label `com.test.facet-expose-smoke` + mock `/agent` WS 服务 127.0.0.1:39411，事后已卸载清理）**：
+  - `HOME=/tmp/expose-svc-home facet expose node install --machine m_abc123 --token exn_… --hub http://127.0.0.1:39411` → plist 与 node.json 均 `-rw-------`（0600）；`node status` → `● 运行中`；
+  - mock 边缘记录到 `/agent` upgrade，带 `x-expose-machine: m_abc123` 与 `Authorization: Bearer exn_…`；`node.log` 出现 `[expose-node] connected`；
+  - `kill -9` 节点进程后 3s：mock 收到第 2 次连接（marker 2 行），`node status` 仍为 `● 运行中`（KeepAlive 生效）；
+  - `node uninstall --purge` → plist 删除、配置删除、`launchctl print` 查不到该 label。
+- **技能**：facet-expose 升到 1.8.0 写入常驻服务用法（install/status/uninstall、令牌只落 0600 node.json、503 排障分支）；facet-connect 片段改用 `node install`；manifest 内联正文同步、版本 1.8.0。

@@ -809,6 +809,7 @@ export const COMMANDS = [
       "  facet expose audit [--limit N]",
       "  facet expose auth | auth login --email <邮箱> --password <密码> [--bootstrap-token <令牌>]",
       "  facet expose node --machine <id> --token <nodeToken> --hub <边缘 URL>",
+      "  facet expose node install [--machine <id> --token <nodeToken> --hub <url>] [--label <名>] [--dry-run] | status | uninstall [--purge]",
     ],
     flags: [
       { flag: "--hub <url>", desc: "FACET 地址（缺省 FACET_HUB_URL / FACET_URL / http://127.0.0.1:3155）" },
@@ -825,7 +826,7 @@ export const COMMANDS = [
       { name: "revoke", summary: "grant revoke <grantId> 的简写" },
       { name: "audit", summary: "[--limit N]：访问审计（谁、从哪、哪条路径、ALLOW/DENY）" },
       { name: "auth", summary: "查看鉴权 provider 与登录状态；auth login 登录 local provider 拿会话 cookie" },
-      { name: "node", summary: "--machine <id> --token <nodeToken> --hub <url>：在目标机器上跑出站节点代理（WS 连 <hub>/agent）" },
+      { name: "node", summary: "run：前台跑出站节点代理；install / status / uninstall：装成常驻用户服务（macOS LaunchAgent / Linux systemd --user，配置 0600 在 ~/.facet/expose/node.json）" },
     ],
     exitCodes: {"0":"成功","1":"失败（HTTP/网络/参数/未找到）","2":"未知 expose 子命令"},
     examples: [

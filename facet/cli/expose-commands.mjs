@@ -6,6 +6,12 @@
 // 连边缘的 /agent），通常被 systemd/launchd 托管或直接在用户机器上跑。
 import fs from "node:fs";
 import { createExposeNodeAgent, EXPOSE_AGENT_VERSION } from "../../lib/expose-node-agent.js";
+import {
+  installNodeService,
+  statusNodeService,
+  uninstallNodeService,
+  readNodeConfig,
+} from "../../lib/expose-node-service.js";
 
 const DEFAULT_HUB = process.env.FACET_HUB_URL || process.env.FACET_URL || "http://127.0.0.1:3155";
 
@@ -86,8 +92,12 @@ function usage() {
   auth                                    查看当前鉴权 provider / 登录状态
   auth login --email <邮箱> --password <密码> [--bootstrap-token <令牌>]
                                           本地 provider 登录，输出 facet_auth 会话 cookie
-  node --machine <id> --token <nodeToken> --hub <边缘 URL> [--foreground]
-                                          在那台机器上运行节点代理（出站连 <hub>/agent）
+  node --machine <id> --token <nodeToken> --hub <边缘 URL> [--config <node.json>]
+                                          在那台机器上运行节点代理（前台；出站连 <hub>/agent）
+  node install [--machine <id> --token <nodeToken> --hub <边缘 URL>] [--label <名>] [--dry-run]
+                                          装成常驻用户服务（macOS LaunchAgent / Linux systemd --user）并立即启动；
+                                          配置落 ~/.facet/expose/node.json（0600，密钥只在里面）
+  node status | uninstall [--purge]       查看常驻服务状态 / 卸载（--purge 连配置一起删）
 
 全局选项: --hub <FACET 地址>（默认 ${DEFAULT_HUB}）、--cookie <facet_auth>、--json
 `;
@@ -285,11 +295,72 @@ async function runAuth(flags, pos) {
   return 0;
 }
 
-async function runNode(flags) {
-  const machineId = flags.machine || flags.machineId || process.env.FACET_EXPOSE_MACHINE;
-  const token = flags.token || process.env.FACET_EXPOSE_NODE_TOKEN;
-  const edge = flags.edge || flags.hub || process.env.FACET_EXPOSE_EDGE_URL || DEFAULT_HUB;
-  if (!machineId || !token) throw new Error("用法: facet expose node --machine <id> --token <nodeToken> --hub <边缘 URL>");
+function resolveNodeTarget(flags) {
+  const cfgPath = flags.config || process.env.FACET_EXPOSE_NODE_CONFIG;
+  const cfg = cfgPath ? readNodeConfig(String(cfgPath)) : null;
+  if (cfgPath && !cfg) throw new Error(`读不到节点配置: ${cfgPath}`);
+  const machineId = flags.machine || flags.machineId || cfg?.machineId || process.env.FACET_EXPOSE_MACHINE;
+  const token = flags.token || cfg?.nodeToken || process.env.FACET_EXPOSE_NODE_TOKEN;
+  const edge = flags.edge || flags.hub || cfg?.edgeUrl || process.env.FACET_EXPOSE_EDGE_URL || DEFAULT_HUB;
+  const label = flags.label ? String(flags.label) : cfg?.label || undefined;
+  return { machineId, token, edge, label };
+}
+
+function runNodeServiceAction(action, flags) {
+  if (action === "install") {
+    const t = resolveNodeTarget(flags);
+    const res = installNodeService({
+      machineId: t.machineId,
+      nodeToken: t.token,
+      edgeUrl: t.edge,
+      label: t.label,
+      dryRun: Boolean(flags["dry-run"]),
+      facetEntry: process.argv[1],
+    });
+    if (!res.ok) throw new Error(res.error || "安装节点常驻服务失败");
+    print(flags, res, (d) => {
+      if (d.dryRun) {
+        const lines = [`dry-run（不写盘）label=${d.label} platform=${d.platform}`];
+        for (const f of d.files || []) lines.push(`--- ${f.path} ---\n${f.content}`);
+        return lines.join("\n");
+      }
+      return [
+        `已安装并启动节点常驻服务 ${d.label}（${d.platform}）`,
+        `  配置（0600）: ${d.configPath}  machine=${d.machineId}  hub=${d.edgeUrl}`,
+        `  服务文件: ${d.serviceFile}`,
+        `  日志: ${d.logPath}`,
+        `核对: facet expose node status`,
+      ].join("\n");
+    });
+    return 0;
+  }
+  if (action === "status") {
+    const res = statusNodeService({ label: flags.label ? String(flags.label) : undefined });
+    print(flags, res, (d) => {
+      const state = d.installed ? (d.active ? "● 运行中" : "○ 已安装但未运行") : "○ 未安装";
+      const lines = [`常驻服务 ${d.label}（${d.platform}）: ${state}`];
+      lines.push(`  serviceFile: ${d.serviceFile || "(该平台不支持)"}`);
+      lines.push(`  config: ${d.configPath}  machine=${d.config?.machineId || "-"}  hub=${d.config?.edgeUrl || "-"}  token=${d.hasToken ? "已配置" : "缺失"}`);
+      if (d.logPath) lines.push(`  log: ${d.logPath}`);
+      if (d.detail) lines.push(`  detail: ${d.detail}`);
+      return lines.join("\n");
+    });
+    return 0;
+  }
+  const res = uninstallNodeService({ label: flags.label ? String(flags.label) : undefined, purge: Boolean(flags.purge) });
+  if (!res.ok) throw new Error(res.error || "卸载节点常驻服务失败");
+  print(flags, res, (d) => [
+    `已卸载节点常驻服务 ${d.label}（serviceFile 已删=${d.removedService}${d.removedConfig ? "，配置已删" : ""}）`,
+    d.removedConfig ? null : `配置保留在 ${d.configPath}（需要连配置一起删加 --purge）`,
+  ].filter(Boolean).join("\n"));
+  return 0;
+}
+
+async function runNode(flags, pos = []) {
+  const action = ["install", "status", "uninstall"].includes(pos[0]) ? pos[0] : "run";
+  if (action !== "run") return runNodeServiceAction(action, flags);
+  const { machineId, token, edge } = resolveNodeTarget(flags);
+  if (!machineId || !token) throw new Error("用法: facet expose node --machine <id> --token <nodeToken> --hub <边缘 URL>（或 node install / node status / node uninstall）");
   const onlyOnce = Boolean(flags.once);
   const agent = createExposeNodeAgent({
     edgeUrl: edge,
@@ -333,7 +404,7 @@ export async function exposeMain(argv) {
     if (cmd === "revoke") return await runGrant(flags, ["revoke", ...pos.slice(1)]);
     if (cmd === "audit") return await runAudit(flags);
     if (cmd === "auth") return await runAuth(flags, pos.slice(1));
-    if (cmd === "node") return await runNode(flags);
+    if (cmd === "node") return await runNode(flags, pos.slice(1));
     console.error(`未知 expose 子命令: ${cmd}\n\n${usage()}`);
     return 2;
   } catch (e) {

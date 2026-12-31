@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.7.0"
+  version: "1.8.0"
 ---
 
 # 跨机对外入口（facet-expose）
@@ -32,11 +32,21 @@ facet expose auth            # 当前鉴权 provider 与登录状态
 facet expose machine add <机器名>       # 返回 machine id 与 nodeToken
 ```
 
-2. 在**那台机器**上跑节点代理（出站 WS，断线自动指数退避重连；前台运行、Ctrl-C 退出，生产交给 launchd/systemd 托管）：
+2. 在**那台机器**上把节点代理装成常驻服务（出站 WS、断线指数退避重连；macOS LaunchAgent / Linux systemd --user，加载即启动、崩溃自拉起）：
+
+```bash
+facet expose node install --machine <machineId> --token <exn_…> --hub <FACET 地址>   # 首次布置：写 0600 配置 + 服务文件并立即启动
+facet expose node status                     # ● 运行中 / ○ 已安装未运行 / ○ 未安装
+facet expose node uninstall [--purge]        # 卸载常驻服务（--purge 连配置一起删）
+```
+
+临时前台调试也可以直接跑（Ctrl-C 退出）：
 
 ```bash
 facet expose node --machine <machineId> --token <exn_…> --hub <FACET 地址>
 ```
+
+- 令牌只落一份：`~/.facet/expose/node.json`（0600）；plist / unit 只带 `--config <node.json>`，不含明文令牌；日志在 `~/.facet/expose/node.log`。`install` 加 `--dry-run` 只打印将写入的文件。
 
 3. 在 hub 上登记要暴露的本地端口（`--upstream` 只写 `host:port`，如 `127.0.0.1:3155`）：
 
@@ -93,21 +103,22 @@ facet expose auth login --email <邮箱> --password <密码> --bootstrap-token <
 
 ## Input
 
-- **参数缺省**：`--hub` 缺省 `FACET_HUB_URL || FACET_URL || http://127.0.0.1:3155`；`--cookie` 缺省读 `FACET_EXPOSE_COOKIE`；`service add` 的 `--machine` 必给（不给不猜），`--slug` 全局唯一；`grant add` 的 `--ttl` 缺省 600 秒；`node` 的 `--machine/--token` 也可用 `FACET_EXPOSE_MACHINE` / `FACET_EXPOSE_NODE_TOKEN`。
+- **参数缺省**：`--hub` 缺省 `FACET_HUB_URL || FACET_URL || http://127.0.0.1:3155`；`--cookie` 缺省读 `FACET_EXPOSE_COOKIE`；`service add` 的 `--machine` 必给（不给不猜），`--slug` 全局唯一；`grant add` 的 `--ttl` 缺省 600 秒；`node` 的 `--machine/--token` 也可用 `FACET_EXPOSE_MACHINE` / `FACET_EXPOSE_NODE_TOKEN`；`node install` 的 `--label` 缺省 `com.finddata.facet-expose-node`（macOS）/ `facet-expose-node`（Linux）。
 - **歧义**：用户说「让另一台电脑也能看到这个看板」但没说哪台机器、暴露哪个端口、给谁授权——先 `facet expose status` 看已登记的机器与服务，再确认本机要暴露的端口和授权对象；多个候选机器/服务时问用户，不猜，不擅自用 `public-anonymous`。
 
 ## Handle states
 
 - **If `facet expose status` 报 401/403**：连的是远程 hub 且未登录——先 `facet expose auth login --email … --password …`，再把 `facet_auth=…` 设进 `FACET_EXPOSE_COOKIE` 或带 `--cookie`。
 - **If `facet expose auth` 显示 bootstrap 未完成**：在 hub 机器上读 `bootstrapTokenFile` 的一次性令牌，执行 `facet expose auth login --email <邮箱> --password <密码> --bootstrap-token <令牌>` 创建首个管理员。
-- **If 访问返回 503 或服务显示机器离线**：在目标机器上启动/重启 `facet expose node --machine <id> --token <exn_…> --hub <地址>`，看 `[expose-node]` 重连日志。
+- **If 访问返回 503 或服务显示机器离线**：在目标机器上跑 `facet expose node status`；未安装就 `facet expose node install --machine <id> --token <exn_…> --hub <地址>`，已安装未运行则看 `~/.facet/expose/node.log` 的 `[expose-node]` 日志（临时调试可前台 `facet expose node …`）。
+- **If `facet expose node install` 报 launchctl/systemctl 失败**：把 stderr 原样报给用户（如 LaunchAgent 未放行 / systemd 无 user 会话），可先用前台 `facet expose node --machine <id> --token <exn_…> --hub <地址>` 验证链路，再让用户处理系统权限。
 - **If 访问返回 401/403（grant 无效、过期或已撤销）**：`facet expose grant list` 核对状态；需要就重新 `facet expose grant add …` 换新链接，不复用被撤令牌。
 - **If 访问返回 404**：核对请求的 Host 是否是 `<slug>.<FACET_EXPOSE_DOMAIN>`、slug 是否登记，以及路径是否落在 `--path` 前缀内。
 - **If `facet expose` 报未知命令**：当前 CLI 还是旧版——升级/重装含 cross-machine-expose 的 facet CLI 后再跑。
 
 ## Output
 
-- **完成后报告**：登记了哪台机器（id / 在线）、哪个服务（url / mode / upstream）、给谁签了 grant（id / 到期，不回显令牌明文）、目标机器上要跑的 node 命令（token 用 `<exn_…>` 占位）和访问链接；并给 `facet expose status` / `facet expose audit` 核对方式。
+- **完成后报告**：登记了哪台机器（id / 在线）、哪个服务（url / mode / upstream）、给谁签了 grant（id / 到期，不回显令牌明文）、目标机器上的常驻服务状态（`facet expose node status`）与 `node install` 命令（token 用 `<exn_…>` 占位）和访问链接；并给 `facet expose status` / `facet expose audit` 核对方式。
 - **失败时**：报 `[expose]` 错误信息与 HTTP 状态，给对应下一条命令（`auth login` / `node` / `grant add` / `service list`）。
 
 ## Entry types

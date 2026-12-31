@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.7.0"
+  version: "1.8.0"
 ---
 
 # 连谦面 MCP（facet-connect）
@@ -56,7 +56,8 @@ facet core status                                # 自检本地核心是否可�
 ```bash
 facet expose status                      # 总览：机器 / 服务 / grant / 审计
 facet expose machine add <机器名>        # 登记机器，拿一次性节点密钥 exn_…
-facet expose node --machine <id> --token <exn_…> --hub <FACET 地址>   # 在那台机器上跑出站节点代理
+facet expose node install --machine <id> --token <exn_…> --hub <FACET 地址>   # 在目标机器上装成常驻服务（launchd/systemd）
+facet expose node status                 # ● 运行中 / ○ 已安装未运行 / ○ 未安装
 facet expose service add --machine <id> --name 看板 --slug dash --upstream 127.0.0.1:3155 --mode private
 facet expose grant add <服务 id|slug> --sub <主体> [--ttl 600]         # 给别的机器/人签一次性访问链接
 facet expose audit --limit 50

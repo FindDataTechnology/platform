@@ -175,6 +175,21 @@ try {
   const C2 = { cookie: `facet_auth=${/facet_auth=([^;]+)/.exec(login2.headers["set-cookie"])[1]}` };
   assert.equal((await reqJson(port, { host: "demo.apps.localhost", path: "/a", headers: C2 })).status, 403);
   assert.equal((await reqJson(port, { path: "/api/expose/machines", headers: C2 })).json.machines.length, 0);
+  // ── 节点常驻服务安装（计划/0600 配置/卸载编排；exec 注入，不碰真实 launchd/systemd） ──
+  {
+    const { installNodeService, statusNodeService, uninstallNodeService } = await import(new URL("lib/expose-node-service.js", root));
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "acc-node-svc-"));
+    const exec = () => ({ status: 0, stdout: "", stderr: "" });
+    const label = "com.test.facet-expose-node";
+    const inst = installNodeService({ platform: "darwin", home, label, facetEntry: "/opt/facet/facet.js", exec, machineId: machine.id, nodeToken, edgeUrl: `http://127.0.0.1:${port}` });
+    assert.equal(inst.ok, true, inst.error);
+    assert.equal(fs.statSync(inst.configPath).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(inst.serviceFile).mode & 0o777, 0o600);
+    assert.equal(fs.readFileSync(inst.serviceFile, "utf8").includes(nodeToken), false, "plist/unit 不含令牌明文");
+    assert.equal(statusNodeService({ platform: "darwin", home, label, exec }).installed, true);
+    assert.equal(uninstallNodeService({ platform: "darwin", home, label, exec, purge: true }).removedConfig, true);
+    fs.rmSync(home, { recursive: true, force: true });
+  }
   console.log("ACCEPTANCE cross-machine-expose: PASS");
 } finally {
   agent?.stop();
