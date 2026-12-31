@@ -449,8 +449,6 @@ export class ChildManager {
                 : "starting"
             : "warm",
         version: entry?.metadata?.packVersion ?? null,
-        // 会话沙箱接管标记：这个 agent 的轮次跑在自己的沙箱里，不在本进程的 child 上。
-        ...(this.#sessionPlaneApplies(entry) ? { plane: "session-sandbox" } : {}),
         // Billing-park annotation (add-billing-failure-parking D4): rides
         // ALONGSIDE the lifecycle state — the five-state vocabulary above is
         // untouched; consumers read `parked` to explain silence, not to
@@ -472,50 +470,6 @@ export class ChildManager {
   // slots, quota, weight and structured queue reasons) for operators/tests.
   tenantFairnessSnapshot() {
     return this.tenantQueue.snapshot();
-  }
-
-  // ── L1 会话沙箱接管（execution-plane-decoupling 5.3）────────────────────────
-  // 部署属性决定「哪些 harness 的轮次不落本地 child」：config.sessionPlane = {bridge, harnesses}。
-  // 接管的是**执行**——composition、凭证、披露闸、计量、事件仍留在本进程，语义不变；
-  // 换掉的只是「一轮在哪跑」（本机多会话 child → 这个 sessionId 自己的沙箱）。
-  // 没有配置或不在名单里 → null，调用方回落到原路径（byte-identical）。
-  #sessionPlaneApplies(entry) {
-    const sp = this.config.sessionPlane;
-    if (!sp?.bridge) return false;
-    const harness = (typeof entry?.metadata?.harness === "string" && entry.metadata.harness) || DEFAULT_HARNESS;
-    if (Array.isArray(sp.harnesses) && sp.harnesses.length > 0 && !sp.harnesses.includes(harness)) return false;
-    if (typeof sp.takeover === "function" && sp.takeover(entry) === false) return false;
-    return true;
-  }
-
-  // 运维读面：会话面接管了什么（哪些 agent、多少个会话、warm 命中/冷建计数）。
-  sessionPlaneSnapshot() {
-    const sp = this.config.sessionPlane;
-    if (!sp?.bridge) return { enabled: false };
-    const harnesses = [];
-    for (const entry of this.entries.values()) if (this.#sessionPlaneApplies(entry)) harnesses.push(agentKeyFor(entry));
-    return { enabled: true, harnesses: sp.harnesses ?? null, entries: harnesses, bridge: sp.bridge.snapshot?.() ?? null };
-  }
-
-  #sessionPlaneUnit(entry, sessionId) {
-    if (!this.#sessionPlaneApplies(entry)) return null;
-    const sp = this.config.sessionPlane;
-    return {
-      key: agentKeyFor(entry),
-      remote: true,
-      ready: true,
-      draining: false,
-      pid: null, // 沙箱在他机：CPU/RSS 采样按未知报 null（不伪造成 0）
-      activeTurns: 0,
-      budgetKilled: false,
-      budgetLabel: `${Math.max(1, Math.ceil((this.config.turnTimeoutMs ?? 180_000) / 60_000))}m`,
-      turn: (sid, text, opts = {}) => sp.bridge.turn(entry, sid, text, opts),
-      request: async (method, payload = {}) => {
-        if (method === "session/cancel") return sp.bridge.cancel(entry, payload?.sessionId ?? sessionId, payload);
-        throw Object.assign(new Error(`会话沙箱单元不支持方法 ${method}`), { code: "UNSUPPORTED_REMOTE_METHOD" });
-      },
-      stop: () => Promise.resolve(sp.bridge.release(entry, sessionId, "manager-stop")).catch(() => {}),
-    };
   }
 
   // One HTTP listener per hosted agent (the registry proxy maps /agent/{path}
@@ -1430,10 +1384,7 @@ export class ChildManager {
     });
     const onMemoryEvent = this.#memoryOnEvent(entry, sessionId);
     try {
-      // 会话沙箱接管（execution-plane-decoupling 5.3）：声明了接管的 harness，这一轮
-      // 不落本地 child，交给这个 sessionId 自己的沙箱（supervisor 路由 + 沙箱内 runner）。
-      // 没有接管配置 / 不在名单里 / 沙箱面自己拒绝时，行为与改造前逐字节一致。
-      const child = this.#sessionPlaneUnit(entry, sessionId) ?? (await this.acquire(entry));
+      const child = await this.acquire(entry);
       // Session anchor (add-matter-visitor-scope D2): set before the turn's
       // first tool call can fire, cleared in the outer finally — the
       // single-writer discipline keeps one child to one live session.
@@ -3346,8 +3297,6 @@ export class ChildManager {
     await Promise.allSettled([...this.children.values()].map((c) => { this.#releaseSharedClaim(c); return c.drainAndStop(2000); }));
     for (const childKey of [...this.children.keys()]) this.#dropChild(childKey);
     for (const key of [...this.#listeners.keys()]) this.#stopListener(key);
-    // 会话沙箱面：本进程停了，它名下的会话沙箱也要按纪律交回（warm 能回收就回收）。
-    await this.config.sessionPlane?.bridge?.releaseAll?.("manager-stop").catch?.(() => {});
   }
 }
 

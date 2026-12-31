@@ -13,7 +13,7 @@
 //   delete({name, namespace}), endpointOf({name, namespace}) → string|null }
 import { applyEvent, createLease, isTerminal, reschedule } from "./lease.js";
 import { claim, createPool, release as releaseSlot, setTarget, prewarm, snapshot as poolSnapshot } from "./pool.js";
-import { assertSandboxSpec, buildSandboxPodSpec } from "./sandbox-spec.js";
+import { buildSandboxPodSpec } from "./sandbox-spec.js";
 import { decideAdmission } from "./quota.js";
 import { append as appendLog, createSessionLog, replay, verify } from "./session-log.js";
 
@@ -41,11 +41,6 @@ export function createSessionSupervisor({
   readyTimeoutMs = 90_000,
   command = null,
   args = null,
-  runnerConfigMap = null,
-  // 沙箱内执行体（部署配置，透传到 pod spec；凭证不进沙箱，走 egress-proxy 注入）
-  turnCmd = null,
-  turnEnv = null,
-  recycleWarm = true,
   logSink = null, // 可接 PG：({sessionId, entry}) => void，失败不许吞掉（6.1 的接线点）
 } = {}) {
   if (!image) throw new SupervisorError("NO_IMAGE", "会话沙箱必须钉住 harness 镜像 digest");
@@ -53,8 +48,6 @@ export function createSessionSupervisor({
 
   const sessions = new Map(); // sessionId -> {lease, pod, log, entry?}
   const pods = new Map(); // podName -> sessionId（删除时反查）
-  // warm 池的「实物」：已经跑起来、正等着 /bind 的沙箱 Pod（不是池账里的逻辑槽位）。
-  const warm = new Map(); // harness -> [{name, endpoint, readyAt}]
 
   const emit = (state, type, payload = null) => {
     appendLog(state.log, { type, payload, at: now() });
@@ -84,82 +77,6 @@ export function createSessionSupervisor({
     };
   };
 
-  // 沙箱里的 runner 只认 env 里的 FACET_SESSION_ID 当自己的会话身份：Pod 名为了不撞号会被
-  // 截断/加尝试序号，所以不能在 buildSandboxPodSpec 里拿名字当会话 id，必须在这里盖回真 sessionId。
-  function stampSession(spec, sessionId) {
-    const env = spec.spec?.containers?.find((c) => c.name === "harness-runner")?.env?.find((e) => e.name === "FACET_SESSION_ID");
-    if (env) env.value = String(sessionId);
-    return spec;
-  }
-
-  // 预建 warm 沙箱：Pod 现在就起起来、session-runner 已在 8891 上等 /bind。
-  async function fillWarm({ harness, count = 1, image: img = image, profile = "small", command: cmd = command, args: a = args } = {}) {
-    if (!harness) throw new SupervisorError("BAD_REQUEST", "fillWarm 需要 harness");
-    const created = [];
-    for (let i = 0; i < count; i += 1) {
-      const wid = `${harness}-${Date.now().toString(36)}-${i}`;
-      const spec = buildSandboxPodSpec({
-        sessionId: wid,
-        userId: "warm",
-        harness,
-        image: img,
-        profile,
-        runtimeClass,
-        warm: true,
-        proxy,
-        command: cmd,
-        args: a,
-        runnerConfigMap,
-        turnCmd,
-        turnEnv,
-      });
-      if (assertFails(spec).length) throw new SupervisorError("BAD_SPEC", `warm 沙箱规格不合规：${JSON.stringify(assertFails(spec))}`);
-      try {
-        const applied = await k8s.apply(spec);
-        const name = applied?.name ?? spec.metadata.name;
-        const ready = await k8s.waitReady({ name, namespace, timeoutMs: readyTimeoutMs });
-        const endpoint = ready?.endpoint ?? (await k8s.endpointOf({ name, namespace }));
-        const entry = { name, endpoint, harness, readyAt: now() };
-        warm.set(harness, [...(warm.get(harness) ?? []), entry]);
-        created.push(entry);
-      } catch (e) {
-        throw new SupervisorError("WARM_FAILED", `warm 沙箱 ${spec.metadata.name} 未就绪：${e?.message ?? e}`);
-      }
-    }
-    return created;
-  }
-
-  // 认领一个 warm 沙箱：先 /bind 把会话身份写进沙箱里的 runner，成功后补标签；失败的（已死/被别人
-  // 绑走/绑的是别的 harness）删掉再试下一个，绝不把「没绑上」的沙箱当命中交出去。
-  async function claimWarm({ sessionId, userId, harness, abilityDigest }) {
-    const list = warm.get(harness) ?? [];
-    while (list.length) {
-      const cand = list.shift();
-      warm.set(harness, list);
-      try {
-        if (typeof k8s.bind !== "function") throw new Error("k8s 端口没有 bind（无法把会话绑进 warm 沙箱）");
-        const bound = await k8s.bind({ name: cand.name, endpoint: cand.endpoint, payload: { sessionId, userId, harness, abilityDigest } });
-        if (bound && bound.ok === false) throw new Error(bound.body?.error ?? `bind 被拒（status ${bound.status}）`);
-        if (typeof k8s.label === "function") {
-          await k8s.label({ name: cand.name, labels: { "facet.io/session": String(sessionId), "facet.io/user": String(userId), "facet.io/warm": null } });
-        }
-        return { ...cand, warmHit: true };
-      } catch {
-        await k8s.delete({ name: cand.name, namespace }).catch(() => {});
-      }
-    }
-    return null;
-  }
-
-  function assertFails(spec) {
-    // 延迟 import 会变成 async；sandbox-spec → supervisor 单向依赖即可（这里直接引，见文件顶部 import）。
-    return assertSandboxSpec(spec);
-  }
-
-  function warmSnapshot() {
-    return [...warm.entries()].flatMap(([harness, list]) => list.map((w) => ({ ...w, harness })));
-  }
-
   function publicView(state) {
     return {
       sessionId: state.lease.sessionId,
@@ -167,9 +84,7 @@ export function createSessionSupervisor({
       harness: state.lease.harness,
       slotId: state.lease.slotId,
       attempts: state.lease.attempts ?? 0,
-      pod: state.pod
-        ? { name: state.pod.name, endpoint: state.pod.endpoint ?? null, coldStart: Boolean(state.pod.coldStart), warmHit: Boolean(state.pod.warmHit) }
-        : null,
+      pod: state.pod ? { name: state.pod.name, endpoint: state.pod.endpoint ?? null, coldStart: Boolean(state.pod.coldStart) } : null,
     };
   }
 
@@ -198,15 +113,6 @@ export function createSessionSupervisor({
     sessions.set(sessionId, state);
     emit(state, "session.started", { slotId: picked.slotId, harness, coldStart: picked.coldStart });
 
-    // 先看 warm 池有没有真起着的沙箱：有就只 /bind，不再建 Pod。
-    const hit = await claimWarm({ sessionId, userId, harness, abilityDigest });
-    if (hit) {
-      state.pod = { name: hit.name, endpoint: hit.endpoint, coldStart: false, warmHit: true };
-      pods.set(hit.name, sessionId);
-      emit(state, "sandbox.claimed-warm", { pod: hit.name, endpoint: hit.endpoint, slotId: picked.slotId });
-      return { ...publicView(state), idempotent: false };
-    }
-
     const spec = buildSandboxPodSpec({
       sessionId: podNameOf(sessionId, state.lease.attempts ?? 1).replace(/^sess-/, ""),
       userId,
@@ -220,12 +126,8 @@ export function createSessionSupervisor({
       proxy,
       command,
       args,
-      runnerConfigMap,
-      turnCmd,
-      turnEnv,
     });
     // 名字由尝试序号决定，标签仍用真实 sessionId（审计与路由都看 sessionId）。
-    stampSession(spec, sessionId);
     spec.metadata.name = podNameOf(sessionId, state.lease.attempts ?? 1);
     spec.metadata.labels["facet.io/session"] = String(sessionId);
     try {
@@ -258,37 +160,16 @@ export function createSessionSupervisor({
     if (!state) return { ok: false, reason: "unknown-session" };
     if (isTerminal(state.lease)) return { ok: true, already: true };
     const podName = state.pod?.name;
-    const endpoint = state.pod?.endpoint;
-    const harness = state.lease.harness;
+    if (podName) {
+      await k8s.delete({ name: podName, namespace });
+      pods.delete(podName);
+    }
     // 先记下 slotId：release 事件会把 lease.slotId 置空，晚一步读就丢（2026-12-31 实测 kept=unknown）。
     const slotId = state.lease.slotId;
     state.lease = applyEvent(state.lease, { type: "release", at: now() });
     const kept = releaseSlot(pool, { slotId, now: now() });
-
-    // 池里还要留着 warm 槽位：把沙箱里的绑定解掉、退回 warm 池（下次接入直接 /bind，不再冷启）。
-    let recycled = false;
-    if (kept.kept === "warm" && recycleWarm && podName && endpoint && typeof k8s.unbind === "function") {
-      try {
-        const r = await k8s.unbind({ name: podName, endpoint, payload: { sessionId } });
-        if (r && r.ok === false) throw new Error(r.body?.error ?? `unbind 被拒（status ${r.status}）`);
-        if (typeof k8s.label === "function") {
-          await k8s.label({ name: podName, labels: { "facet.io/warm": "true", "facet.io/session": null, "facet.io/user": null } });
-        }
-        warm.set(harness, [...(warm.get(harness) ?? []), { name: podName, endpoint, harness, readyAt: now() }]);
-        state.pod = null;
-        pods.delete(podName);
-        recycled = true;
-      } catch {
-        recycled = false;
-      }
-    }
-    if (!recycled && podName) {
-      await k8s.delete({ name: podName, namespace });
-      pods.delete(podName);
-    }
-    const outcome = recycled ? "warm-pod" : kept.kept ?? "unknown";
-    emit(state, "session.released", { reason, kept: outcome });
-    return { ok: true, kept: outcome };
+    emit(state, "session.released", { reason, kept: kept.kept ?? "unknown" });
+    return { ok: true, kept: kept.kept ?? "unknown" };
   }
 
   // 沙箱手死了（Pod 消失 / 探针失败）：会话不换 id，换 slot 重来。
@@ -316,11 +197,7 @@ export function createSessionSupervisor({
       proxy,
       command,
       args,
-      runnerConfigMap,
-      turnCmd,
-      turnEnv,
     });
-    stampSession(spec, sessionId);
     spec.metadata.name = podNameOf(sessionId, state.lease.attempts ?? 2);
     spec.metadata.labels["facet.io/session"] = String(sessionId);
     const applied = await k8s.apply(spec);
@@ -368,12 +245,11 @@ export function createSessionSupervisor({
     return {
       sessions: [...sessions.values()].map(publicView),
       pool: poolSnapshot(pool),
-      warm: warmSnapshot(),
       routes: [...sessions.keys()].map((id) => route(id)).filter(Boolean),
     };
   }
 
-  return { admit, route, release, recover, restore, snapshot, pods, pool, sessions, limits, fillWarm, warmSnapshot };
+  return { admit, route, release, recover, restore, snapshot, pods, pool, sessions, limits };
 }
 
 export { createPool, setTarget, prewarm };

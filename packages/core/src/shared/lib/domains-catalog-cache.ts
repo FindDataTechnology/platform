@@ -2,7 +2,7 @@
 // pack 页的「提供能力」读的是同一份静态目录，不该每开一页都重新下 450KB。
 // 失败不缓存（下次挂载还能重试）；hydrate 在这里做一次，消费方拿到的就是
 // 挂了 domainId / domainLabel 的完整条目。
-import { hydrateDomainAbilities, type DomainPayload } from "./domainsRender.ts";
+import { hydrateDomainAbilities, type DomainPayload } from "./domainsRender";
 
 let cached: Promise<DomainPayload | null> | null = null;
 

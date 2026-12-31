@@ -71,7 +71,7 @@ done
 
 ## 版本约定
 
-- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.12.0）。`version` 是装机方判断「要不要重装」的唯一信号；改了正文不 bump，等于分发面撒谎。
+- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.10.0）。`version` 是装机方判断「要不要重装」的唯一信号；改了正文不 bump，等于分发面撒谎。
 - **新增技能 ⇒ 同时改两处**：新建 `skills/<name>/SKILL.md`，并把 `<name>` 加进 `manifest.skills[]`。install 只装清单里列出的技能，漏登记 = 装了也看不见。
 - 技能 frontmatter 的 `metadata.version` 跟包版本对齐，便于单文件排查。
 

@@ -6,7 +6,7 @@
 import crypto from "node:crypto";
 import { signExposeGrant } from "../lib/expose-grants.js";
 import { createPkcePair } from "../lib/auth-provider.js";
-import { HUB_WEB_PREFIX, abilityEndpointUrl, machineFromRequest, normalizeHubBaseUrl, projectAbilityEndpoints } from "../lib/expose-ability-projection.js";
+import { abilityEndpointUrl, machineFromRequest, normalizeHubBaseUrl, projectAbilityEndpoints } from "../lib/expose-ability-projection.js";
 
 const json = (res, status, body) => {
   res.status(status).json(body);
@@ -63,29 +63,6 @@ export function registerExposeRoutes(app, capability) {
       json(res, 200, { ok: true, authenticated: Boolean(user), user });
     }),
   );
-  // 浏览器登录页：人类直连面（/api/expose/b/<slug>…）打开私有看板未登录时跳到这里；
-  // local provider 提交邮箱+口令换取 facet_auth 会话 cookie 后回到原地址。
-  app.get("/api/expose/auth/login", (req, res) => {
-    const rawNext = String(req.query?.next ?? "/");
-    const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
-    const mode = auth.config?.mode || auth.describe().mode;
-    const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-    const nextJs = JSON.stringify(next).replace(/</g, "\\u003c");
-    const head = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FACET 对外入口登录</title><style>body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f5f6f8;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center}main{background:#fff;border:1px solid #e3e5e8;border-radius:12px;padding:28px 30px;width:min(360px,88vw);box-shadow:0 6px 24px rgba(0,0,0,.06)}h1{font-size:18px;margin:0 0 4px}p{color:#555;font-size:13px;margin:0 0 18px}label{display:block;font-size:13px;color:#333;margin:12px 0 4px}input{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #ccd0d5;border-radius:8px;font-size:14px}button{margin-top:18px;width:100%;padding:10px;border:0;border-radius:8px;background:#111;color:#fff;font-size:14px;cursor:pointer}#err{color:#c0392b;font-size:13px;min-height:18px;margin-top:10px;white-space:pre-wrap}a{color:#111}</style></head><body><main>`;
-    res.setHeader("content-type", "text/html; charset=utf-8");
-    res.setHeader("cache-control", "no-store");
-    if (mode !== "local") {
-      const hint =
-        mode === "oidc"
-          ? `<p><a href="/api/expose/auth/oidc/login">使用 OIDC 登录</a>，登录后重新打开此链接。</p>`
-          : `<p>当前鉴权模式为 ${esc(mode)}，请通过对应入口完成登录后重新打开此链接。</p>`;
-      res.end(`${head}<h1>FACET 对外入口</h1>${hint}</main></body></html>`);
-      return;
-    }
-    res.end(
-      `${head}<h1>FACET 对外入口登录</h1><p>登录后返回刚才访问的页面。</p><form id="f"><label for="email">邮箱</label><input id="email" type="email" autocomplete="username" required><label for="password">密码</label><input id="password" type="password" autocomplete="current-password" required><label for="bootstrap">首次建管理员：bootstrap 令牌（已有账号留空）</label><input id="bootstrap" type="text" autocomplete="off"><button type="submit">登录</button><div id="err"></div></form></main><script>const NEXT=${nextJs};document.getElementById("f").addEventListener("submit",async(e)=>{e.preventDefault();const err=document.getElementById("err");err.textContent="";const body={email:document.getElementById("email").value.trim(),password:document.getElementById("password").value};const bt=document.getElementById("bootstrap").value.trim();if(bt)body.bootstrapToken=bt;try{const r=await fetch("/api/expose/auth/local/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(r.ok){location.href=NEXT;return}err.textContent=j.error||"登录失败"}catch(x){err.textContent="网络错误："+(x&&x.message||x)}});</script></body></html>`,
-    );
-  });
   app.post(
     "/api/expose/auth/local/login",
     wrap(async (req, res) => {
@@ -275,10 +252,7 @@ export function registerExposeRoutes(app, capability) {
       const token = signExposeGrant({ jti: g.id, svc: svc.id, sub: g.sub, scope: g.scope, iat, exp, iss: "facet-expose" }, signingKey.privateKey);
       const firstScope = g.scope[0] && g.scope[0] !== "/" ? g.scope[0] : "/";
       const grantUrl = `${publicScheme}://${svc.slug}.${publicDomain}${firstScope}?grant=${token}`;
-      // 枢纽直连链接：别的机器（Windows/云端）不需要解析 <slug>.<domain>，浏览器/智能体直开即可。
-      const hubBase = normalizeHubBaseUrl(req.body?.hubBaseUrl) || hubBaseUrlForRequest(req);
-      const hubGrantUrl = hubBase ? `${hubBase}${HUB_WEB_PREFIX}/${svc.slug}${firstScope}?grant=${token}` : null;
-      json(res, 201, { ok: true, grant: g, token, grantUrl, hubGrantUrl });
+      json(res, 201, { ok: true, grant: g, token, grantUrl });
     }),
   );
   app.get(

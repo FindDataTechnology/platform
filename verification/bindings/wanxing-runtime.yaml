@@ -1,0 +1,91 @@
+# Tide 验证绑定分片 — product-blueprints/wanxing-runtime.yaml
+#
+# 本分片由 verify-backfill-wanxing-runtime 工作包拥有；根清单
+# verification/verification.yaml 保持不动，框架自动合并 verification/bindings/*.yaml。
+# 每条绑定只引用仓内真实存在、可被 `node --test` 直接运行的测试文件。
+schema: tide-verification-bindings/1
+
+bindings:
+  - id: wxr-lease-semantics-a1
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-lease-semantics
+    scenario: A1
+    title: 心跳停止的 serving 租约超时回收为 expired 且 attempt+1，同 runner 其他租约不受影响
+    evidenceMode: real
+    note: 真实运行 agent-runner 执行租约状态机（进程内真实实现 + 注入时钟），验证超时回收与同 runner 其他租约隔离。
+    tests:
+      - kind: node
+        file: agent-runner/test/execution-lease.test.mjs
+        titleIncludes: "A1: serving lease whose heartbeat stopped"
+
+  - id: wxr-lease-semantics-a2
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-lease-semantics
+    scenario: A2
+    title: 同一 lease_id+attempt 的重复投递不产生第二次执行，返回既有终态
+    evidenceMode: real
+    note: 真实运行租约管理器与执行侧接线，重复投递同一 lease_id+attempt 时复用既有终态且不二次执行。
+    tests:
+      - kind: node
+        file: agent-runner/test/execution-lease.test.mjs
+        titleIncludes: "A2: repeated delivery of the same lease_id+attempt does not execute twice"
+
+  - id: wxr-lease-semantics-a3
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-lease-semantics
+    scenario: A3
+    title: 从完整事件流幂等重建租约表，终态与在线表一致且无重复或缺失
+    evidenceMode: real
+    note: 真实用执行租约完整事件流从头重建表两次，断言与在线表终态一致且幂等。
+    tests:
+      - kind: node
+        file: agent-runner/test/execution-lease.test.mjs
+        titleIncludes: "A3: rebuilding from the full event stream"
+
+  - id: wxr-tenant-fairness-a1
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-tenant-fairness
+    scenario: A1
+    title: 三个租户并发提交且 A 已用满配额时，A 排队而 B/C 正常获得槽位并完成
+    evidenceMode: real
+    note: 真实启动 agent-runner ChildManager 与调度器，验证单租户超配额排队、其他租户不被饿死。
+    tests:
+      - kind: node
+        file: agent-runner/test/tenant-fairness.test.mjs
+        titleIncludes: "A1: tenant at quota queues while two other tenants obtain slots and complete"
+
+  - id: wxr-tenant-fairness-a2
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-tenant-fairness
+    scenario: A2
+    title: 部署声明的租户配额被强制执行，超配额以结构化原因拒绝或排队并记录 tenant/quota
+    evidenceMode: real
+    note: 真实解析部署声明配额并驱动调度器，校验结构化拒绝原因与 tenant/quota 事件，不静默放行。
+    tests:
+      - kind: node
+        file: agent-runner/test/tenant-fairness.test.mjs
+        titleIncludes: "A2: deployment declaration quota is enforced"
+
+  - id: wxr-child-isolation-a1
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-child-isolation
+    scenario: A1
+    title: 同 runner 两个真实 child 中一个持续超内存，只终止超限 child 并记事件，另一个继续服务
+    evidenceMode: real
+    note: 真实 spawn 两个 child 进程并做真实 RSS 采样与进程终止，验证只处置超限 child。
+    tests:
+      - kind: node
+        file: agent-runner/test/child-isolation.test.mjs
+        titleIncludes: "A1: 同 runner 两个 child"
+
+  - id: wxr-child-isolation-a2
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-child-isolation
+    scenario: A2
+    title: 默认配置未启用隔离时行为与启用前一致，事件标注 isolation=off
+    evidenceMode: real
+    note: 真实运行默认配置下的 child 生命周期与事件断言，确认隔离默认关闭且事件标注 isolation=off。
+    tests:
+      - kind: node
+        file: agent-runner/test/child-isolation.test.mjs
+        titleIncludes: "A2: 默认配置未启用隔离"

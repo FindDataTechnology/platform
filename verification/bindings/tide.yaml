@@ -1,0 +1,123 @@
+# Tide 验证绑定分片 — product-blueprints/tide.yaml
+#
+# 本分片由 verify-backfill-tide 工作包拥有；根清单 verification/verification.yaml
+# 保持不动，框架自动合并 verification/bindings/*.yaml。
+# 每条绑定只引用仓内真实存在、可被 `node --test` 直接运行的测试文件；
+# titleIncludes 精确选中该场景对应的通过用例。
+
+schema: tide-verification-bindings/1
+
+bindings:
+  # ── us-tide-timeout-means-burn-not-clock（回合超时=干烧探测）────────────────
+  - id: backfill-tide-timeout-burn-a1
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-timeout-means-burn-not-clock
+    scenario: A1
+    title: 回合死线到点且已有白名单文件进度时续跑，记 task.turn_continued 且不结算 incomplete
+    evidenceMode: mixed
+    note: 以临时 sqlite 台账 + 进程内 dispatchTask 与假 runner/注入进度采样验证：有进度的超时回合续跑下一轮，prompt 含上一轮已改白名单文件，台账写 task.turn_continued；另有一条用真实临时 git 仓库 + 默认 probeDeliverable 采样验证同一行为。
+    tests:
+      - kind: node
+        file: server/tide-dispatch.burn.test.js
+        titleIncludes: "timeout-with-progress-continues"
+      - kind: node
+        file: server/tide-dispatch.burn.test.js
+        titleIncludes: "真 git 观测：runner 真改白名单文件后挂到死线"
+
+  - id: backfill-tide-timeout-burn-a2
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-timeout-means-burn-not-clock
+    scenario: A2
+    title: 死线到点零文件变化零提交 → 单轮结算 turn_timeout（干烧语义不变，不续跑）
+    evidenceMode: mixed
+    note: 负例：零进度超时回合单轮即结算 turn_timeout、不续跑且不写 task.turn_continued；另有一条用真实临时 git 仓库零变化采样（reason=no_deliverable）的负例；均为临时 sqlite 台账 + 进程内 dispatchTask。
+    tests:
+      - kind: node
+        file: server/tide-dispatch.burn.test.js
+        titleIncludes: "负例：零进度超时回合单轮即结算 turn_timeout"
+      - kind: node
+        file: server/tide-dispatch.burn.test.js
+        titleIncludes: "真 git 观测负例：白名单零变化挂到死线"
+
+  - id: backfill-tide-timeout-burn-a3
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-timeout-means-burn-not-clock
+    scenario: A3
+    title: 有进度续跑达到 maxRounds 上限 → 如实结算 incomplete，evidence 逐轮列进度不伪造完成
+    evidenceMode: mixed
+    note: 临时 sqlite 台账 + 进程内 dispatchTask，每轮都有进度但每轮超时：恰好 maxRounds 轮后结算 incomplete，evidence.rounds 逐项含该轮进度（changedFiles/commits/files），且不写 task.gate / 不置 done。
+    tests:
+      - kind: node
+        file: server/tide-dispatch.burn.test.js
+        titleIncludes: "continue-is-bounded"
+
+  # ── us-tide-steward-three-rows（合并只认 implement/review/verify 三行齐备）──
+  - id: backfill-tide-steward-rows-a1
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-steward-three-rows
+    scenario: A1
+    title: 三行齐备且 verdict 全 pass → tide admit --change <id> --json exit 0，ok=true、missing=[]、evidence 三段各带 verdict/gate
+    evidenceMode: real
+    note: 真实 tide admit CLI 子进程（scripts/tide.mjs）对临时 sqlite 台账里三证据齐（implement done+gate pass / review pass / verify pass）的 change 跑 --json，断言退出码 0、ok=true、missing=[] 与 evidence 三段形状。
+    tests:
+      - kind: node
+        file: test/tide-admit.test.mjs
+        titleIncludes: "三证据齐"
+
+  - id: backfill-tide-steward-rows-a2
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-steward-three-rows
+    scenario: A2
+    title: 缺 review/verify 行或 implement gate 未 pass → tide admit exit 1，missing 点名 <taskId>:review、verify 与 <taskId>:gate
+    evidenceMode: real
+    note: 真实 tide admit CLI 子进程（scripts/tide.mjs）跑临时 sqlite 台账夹具：review 未 pass + verify 无任务行时 exit 1 且 missing 同时点名两者；implement 未到 done 时 missing 点名 <taskId>:gate（不会因 implement 卡 done 就报 ok）。
+    tests:
+      - kind: node
+        file: test/tide-admit.test.mjs
+        titleIncludes: "review 未 pass、verify 无任务行"
+      - kind: node
+        file: test/tide-admit.test.mjs
+        titleIncludes: "implement 未到 done"
+
+  # ── us-tide-mode-document-ledger（模式文档契约与运行态台账）───────────────
+  - id: backfill-tide-mode-doc-ledger-a1
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-mode-document-ledger
+    scenario: A1
+    title: 仓内对象模板注册表/实例与 8 个模式文档声明通过深校验，12 模板版本 / 10 类 / 30 实例 / 8 模式 pin 全部对得上
+    evidenceMode: real
+    note: 直接对仓内 artifacts objects/ 目录跑 checkAll 深校验：ok=true、errors/warnings 为空，12 个模板版本、10 类模板、30 个内置实例、8 个模式声明；逐条模式文档 pin 的 id/version/digest 在 registry 中对上（hybrid 必选 5 文档清单亦钉住）。
+    tests:
+      - kind: node
+        file: test/tide-mode-document-ledger-acceptance.test.mjs
+        titleIncludes: "SCN-A1-DEEP-VALIDATE"
+
+  - id: backfill-tide-mode-doc-ledger-a2
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-mode-document-ledger
+    scenario: A2
+    title: hybrid 运行态台账 present=5、invalid/missing/pending=0，取消包必选文档记 requiredClosedByCanceled 且全量 summary 总数守恒
+    evidenceMode: mixed
+    note: 以临时目录的合成 sprint/workstream 夹具（真实文件 IO）调用 buildDocumentLedger / summarizeDocumentLedgerForObjects：verify-hybrid 台账 present=5、invalid=0、missing=0、pending=0、requiredClosedByCanceled=5；全量 summary 校验状态桶守恒与 notApplicableByPacketStatus 分桶。
+    tests:
+      - kind: node
+        file: test/tide-mode-document-ledger-acceptance.test.mjs
+        titleIncludes: "SCN-A2-HYBRID-LEDGER"
+      - kind: node
+        file: test/tide-mode-document-ledger-acceptance.test.mjs
+        titleIncludes: "SCN-A2-FULL-SUMMARY"
+
+  - id: backfill-tide-mode-doc-ledger-a3
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-mode-document-ledger
+    scenario: A3
+    title: 内置对象库 30 实例、invalidInstances=0、无废弃模板 pin，facet-capability-assembly 仅 v1.1.0；/sprint 与 #/objects 可见取消包关闭文案
+    evidenceMode: mixed
+    note: 对仓内 objects/ 目录跑 buildObjectLibrary：30 实例、12 模板（10 活跃）、invalidInstances=0、无 deprecated pin、facet-capability-assembly 仅文档架构模板 1.1.0；并对 sprint.html 与 ObjectDocsView.tsx 源码断言「取消包关闭」与 requiredClosedByCanceled 绑定（未起浏览器）。
+    tests:
+      - kind: node
+        file: test/tide-mode-document-ledger-acceptance.test.mjs
+        titleIncludes: "SCN-A3-OBJECT-LIBRARY"
+      - kind: node
+        file: test/tide-mode-document-ledger-acceptance.test.mjs
+        titleIncludes: "SCN-A3-UI-WORDING"

@@ -1,0 +1,104 @@
+schema: tide-verification-bindings/1
+# 本包（verify-backfill-agent-rbac）拥有的验证绑定分片。
+# 只补 product-blueprints/agent-rbac.yaml 中尚未绑定的验收场景，不改共享根清单
+# verification/verification.yaml（其哈希由本包 acceptance 校验保持不变），
+# 由 lib/tide-verification-manifest.js 自动合并 verification/bindings/*.yaml。
+bindings:
+  - id: backfill-rbac-single-decision-point-a1
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-single-decision-point
+    scenario: A1
+    title: 工具/目录/业务动作由同一裁决点判定并产出同 schema 决策记录
+    evidenceMode: mock
+    note: 单测在进程内调用 lib/rbac-decision.js、lib/rbac-directory.js、lib/rbac-mcp-adapter.js 等真实裁决模块，用临时目录与内存决策 store 验证岗位工具/目录放行、未声明岗位被拒、决策记录同 schema；不连接数据库或外部服务。
+    tests:
+      - kind: node
+        file: test/rbac-single-decision-point.test.mjs
+
+  - id: backfill-rbac-single-decision-point-a2
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-single-decision-point
+    scenario: A2
+    title: 移除岗位工具声明后只收窄工具面，目录面行为不变
+    evidenceMode: mock
+    note: 单测在进程内用真实 evaluate/evaluateDirAccess/decisionRecord 对比移除岗位工具声明前后的判定：同一岗位再调工具被拒且 reason 指向岗位声明收窄，目录写仍放行；不连接数据库或外部服务。
+    tests:
+      - kind: node
+        file: test/rbac-single-decision-point.test.mjs
+
+  - id: backfill-rbac-role-inheritance-a1
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-role-inheritance
+    scenario: A1
+    title: 团队授权由岗位继承，岗位声明只收窄、删除声明后恢复继承
+    evidenceMode: mock
+    note: 单测以纯函数方式加载 lib/rbac-decision.js 与 lib/rbac-roles.js 的内存策略夹具，验证团队继承放行、岗位声明收窄后被拒、删除声明后恢复团队继承（负例对照）；不连接数据库或外部服务。
+    tests:
+      - kind: node
+        file: test/rbac-role-inheritance.test.mjs
+
+  - id: backfill-rbac-role-inheritance-a2
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-role-inheritance
+    scenario: A2
+    title: 岗位声明超出团队授权时保存面点名拒收且不落库
+    evidenceMode: mock
+    note: 单测调用真实 validateRoleDeclaration 与 registerRbacRoutes 的保存面处理器（假 req/res 与内存 store 夹具），验证越界条目被逐条点名拒收（400）且不落库、不静默截断；不连接数据库或外部服务。
+    tests:
+      - kind: node
+        file: test/rbac-role-inheritance.test.mjs
+
+  - id: backfill-rbac-pack-layering-a1
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-pack-layering
+    scenario: A1
+    title: 装包组门不被岗位工具面替代：入组前拒、入组后同一调用放行
+    evidenceMode: mock
+    note: 单测在进程内调用 lib/rbac-toolface.js 的 evaluateToolCall/requiredGroupsGate，以内存策略与账号组夹具验证安装账号不在合法组时仍被装包组门拦下、加入组后同一调用放行；不连接数据库或外部服务。
+    tests:
+      - kind: node
+        file: test/rbac-pack-layering.test.mjs
+
+  - id: backfill-rbac-pack-layering-a2
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-pack-layering
+    scenario: A2
+    title: 生效工具面为既有声明、团队授权与 pack allowTools 的交集（只收窄不放大）
+    evidenceMode: mock
+    note: 单测在进程内调用 effectiveToolFace/intersectPatternSets，以内存 pack/persona/策略夹具验证生效工具面等于三层交集并原样列出各层，空交集诚实返回空清单；不连接数据库或外部服务。
+    tests:
+      - kind: node
+        file: test/rbac-pack-layering.test.mjs
+
+  - id: backfill-rbac-local-directory-a1
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-local-directory
+    scenario: A1
+    title: 岗位目录声明读 /a、读写 /b 时读 /a 与写 /b 成功、写 /a 被拒并留决策记录
+    evidenceMode: mixed
+    note: 单测以临时目录真实文件 IO、真实 createAcpChatRbac/evaluateDirAccess 与 node 子进程运行的假 ACP 二进制验证读≠写（写 /a 被拒且文件不变并落决策记录），不启动真实 ACP 产品、不连接数据库或外部服务。
+    tests:
+      - kind: node
+        file: test/rbac-local-directory.test.mjs
+
+  - id: backfill-rbac-local-directory-a2
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-local-directory
+    scenario: A2
+    title: /b 由 rw 降为 ro 后同写被拒且 reason 指向降级声明，翻回 rw 恢复
+    evidenceMode: mixed
+    note: 单测以临时目录真实文件 IO、真实 createAcpChatRbac/evaluateDirAccess 与 node 子进程运行的假 ACP 二进制验证降级后写 /b 被拒并落 reason、翻回 rw 后同写恢复放行；不启动真实 ACP 产品、不连接数据库或外部服务。
+    tests:
+      - kind: node
+        file: test/rbac-local-directory.test.mjs
+
+  - id: backfill-rbac-local-directory-a3
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-local-directory
+    scenario: A3
+    title: ACP 无权限请求面时读面如实呈现工具/目录限制未生效并报警
+    evidenceMode: mixed
+    note: 单测以 node 子进程运行的假 ACP 二进制（从不发 session/request_permission）驱动真实 AcpChatSession/createAcpChatRbac，验证读面返回「工具/目录限制未生效（无权限请求面）」与报警码而非静默标为已生效；不启动真实 ACP 产品、不连接数据库或外部服务。
+    tests:
+      - kind: node
+        file: test/rbac-local-directory.test.mjs

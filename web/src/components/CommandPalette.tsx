@@ -18,12 +18,14 @@ import { useAppConfig } from "@/hooks/useAppConfig";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { subscribeFindIndex } from "@/lib/find-source";
-import type { FindDoc } from "@/lib/global-find";
+import { buildFindIndex, type FindDoc } from "@/lib/global-find";
+import { loadDomainCatalog } from "@/lib/domains-catalog-cache";
+import { catalogAbilities } from "@/lib/domainsRender";
 
 /** 能力/功能集/领域/看板进了同一个面板：能力是读面的主语，这条检索必须和
- *  facet 的 ⌘K 是同一份索引与同一份数据源（lib/global-find + lib/find-source），
- * 否则两面各搜各的。 */
+ *  facet 的 ⌘K 是同一份索引（lib/global-find），否则两面各搜各的。 */
+interface RawPackRow { id: string; name?: string; description?: string; tags?: string[] }
+interface RawBoardRow { key: string; title?: string; packId?: string | null; href?: string | null }
 
 interface PaletteItem {
   id: string;
@@ -150,19 +152,39 @@ export function CommandPalette() {
     };
   }, [open]);
 
-  // 能力/包/看板：和 facet 的 ⌘K 走同一份数据源（lib/find-source）——三路并流、
-  // 谁先回来先用谁、会话内缓存。早先这里是 Promise.all 等三路齐了才写入，
-  // 线上 /domains.json 要 5-6 秒，等于打开面板十秒后才出现「能力」组；现在
-  // 能力/领域先能搜，包与看板随后并入；再次打开直接命中缓存。
+  // 能力/包/看板：与 facet 共用一份索引构建器；三类来源各自降级，
+  // 拿不到就少一组结果，不与其它组抢首帧。
   const [findDocs, setFindDocs] = useState<FindDoc[]>([]);
   useEffect(() => {
     if (!open) return;
+    let alive = true;
     const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
-    return subscribeFindIndex({
-      surface: "app",
-      locale,
-      onUpdate: (docs) => setFindDocs(docs),
-    });
+    (async () => {
+      const [catalog, packsRaw, boardsRaw] = await Promise.all([
+        loadDomainCatalog().catch(() => null),
+        fetch(`/api/packs?pageSize=200&locale=${encodeURIComponent(locale)}`, { credentials: "same-origin" })
+          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+          .catch(() => null),
+        fetch("/api/dashboards", { credentials: "same-origin" })
+          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+          .catch(() => null),
+      ]);
+      if (!alive) return;
+      setFindDocs(
+        buildFindIndex({
+          surface: "app",
+          locale,
+          abilities: catalog ? catalogAbilities(catalog.domains) : [],
+          domains: catalog?.domains ?? [],
+          packs: Array.isArray(packsRaw?.packs) ? (packsRaw.packs as RawPackRow[]) : [],
+          boards: Array.isArray(boardsRaw?.dashboards) ? (boardsRaw.dashboards as RawBoardRow[]) : [],
+          nav: [],
+        }),
+      );
+    })();
+    return () => {
+      alive = false;
+    };
   }, [open, i18n.resolvedLanguage, i18n.language]);
 
   const close = useCallback(() => {

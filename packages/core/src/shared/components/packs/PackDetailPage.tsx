@@ -159,11 +159,8 @@ export function PackDetailPage({
   // 漏了这一项会让「声明 2 / 全量 5 工具」退化成只报声明数。
   const { marketCatalog, refreshMarketCatalog } = useExtensionsStore();
   useEffect(() => {
-    // /api/extensions/market 只在能装的宿主（installSurface=true，即壹座）上有；
-    // facet 壳没有这个端点，无条件拉只会在每个 pack 详情页打一条 404（还白占一个
-    // 请求位）。facet 侧本来就走下面的 /api/mcp-catalog 回落，所以这里按宿主门控。
-    if (installSurface) void refreshMarketCatalog();
-  }, [refreshMarketCatalog, installSurface]);
+    void refreshMarketCatalog();
+  }, [refreshMarketCatalog]);
   // facet 壳没有 /api/extensions/market（那是壹座的端点），但它有
   // /api/mcp-catalog 且带每台服务器的 toolCount。两条路都接：壹座优先用
   // marketCatalog（toolList 数组长度），拿不到时回落到 facet 的 toolCount。

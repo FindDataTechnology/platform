@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.12.0"
+  version: "1.10.0"
 ---
 
 # 跨机对外入口（facet-expose）
@@ -23,10 +23,6 @@ facet expose auth            # 当前鉴权 provider 与登录状态
 ```
 
 本机直连 `http://127.0.0.1:3155` 时，`local` / `none` provider 自动认作本机 owner，不用登录；远程 hub 需要 `facet expose auth login --email … --password …` 并把返回的 `facet_auth=…` 设到 `FACET_EXPOSE_COOKIE`（或每次带 `--cookie`）。
-
-## 控制台网页（#/expose）
-
-FACET 控制台左侧「对外入口」页（`<hub>/#/expose`）与 CLI 同一套 `/api/expose/*`：顶部总览账号/在线机器/服务/生效授权/鉴权模式；`给别的机器用的枢纽地址` 填别的机器可达的 hub 地址（如 `http://chengs-mac:3155`），用于生成目标机安装命令、grant 的枢纽直连链接，以及每个服务的枢纽直连地址（机器调用面 `<hub>/api/expose/x/<slug><path>`、浏览器访问面 `<hub>/api/expose/b/<slug><path>`）。页面上可登记机器（拿到一次性 nodeToken 与目标机 `node install` 命令，密钥只显示一次）、登记/停用/移除服务、签发/撤销 grant，并看最近 20 条访问审计。更多权限的 API 调用未登录会显示登录门（`/api/expose/auth/login`）。
 
 ## 一条最小链路（四步）
 
@@ -72,21 +68,11 @@ facet expose service list               # 看 url / mode / 在线状态
 给另一台机器 / 另一个人开临时访问：
 
 ```bash
-facet expose grant add <服务 id 或 slug> --sub <被授权主体> [--scope /path] [--ttl 600] [--public-hub http://<hub>:3155]
-# 返回一次性访问链接 <url>?grant=…、Bearer 令牌，以及枢纽直连链接 hubGrantUrl（别的机器浏览器/智能体可直开）
-# --ttl 缺省 600 秒，到期自动失效；--public-hub 指定 hubGrantUrl 里的枢纽地址（如 http://chengs-mac:3155）
+facet expose grant add <服务 id 或 slug> --sub <被授权主体> [--scope /path] [--ttl 600]
+# 返回一次性访问链接 <url>?grant=…（或 Bearer 令牌）；--ttl 缺省 600 秒，到期自动失效
 facet expose grant list [--service <服务 id>]
 facet expose grant revoke <grantId>     # 撤销下一请求即生效
 ```
-
-## 别的机器浏览器直达看板（枢纽直连人类访问面）
-
-`<slug>.<domain>` 依赖泛域名解析/TLS，别的机器（Windows laptop、手机）通常打不开。跨机看页面走**枢纽直连人类访问面**：`<hub>/api/expose/b/<slug><原路径>`，只要网络能到枢纽（本机 tailnet `http://chengs-mac:3155`）即可，按服务的 `mode` 正常裁决：
-
-- `granted`：把 `grant add ... --public-hub http://chengs-mac:3155` 返回的 `hubGrantUrl` 发给对方浏览器直接打开（`…/api/expose/b/<slug><scope>?grant=<token>`）；越界 403、撤销后 `grant-revoked`。
-- `private`：浏览器直接打开 `http://chengs-mac:3155/api/expose/b/<slug>/…`，未登录会 302 到 `/api/expose/auth/login?next=<原地址>` 内置登录页（local provider 填邮箱+口令，首次建管理员填 bootstrap 令牌），登录后跳回原页面；API 调用无 cookie 仍 401 JSON。要让**别的机器**登录，hub 上需已有 local 管理员账号（`facet expose auth login --email … --password … --bootstrap-token …`）；否则用 `granted` 短链更直接。
-- `public-anonymous`：`http://chengs-mac:3155/api/expose/b/<slug><scope>` 匿名可开，仍受 `--path` 与限流约束。
-- 该通道**不要求** `ability`、不认机器凭据（机器调用仍走 `/api/expose/x/…`）；审计里 `via` 记为 `hub-direct-web`。CLI 人读输出同时给「一次性链接」和「枢纽直连链接（别的机器浏览器/智能体可直开）」两行。
 
 ## 跨机能力调用（ability 端点 = expose 目录投影）
 
@@ -111,7 +97,7 @@ facet expose endpoints sync --out <path>    # 写到别的注册表路径（缺�
 ```
 
 - 投影内容来自 `GET <hub>/api/expose/ability-endpoints`（请求头 `x-expose-machine: <machineId>` + `Authorization: Bearer <nodeToken>`）：**只有 url**，不含任何令牌；节点侧把 url 与自己的节点凭据合成 `ability-endpoints/1` 的 `headers` 后落盘（0600）。ACP 会话启动时 `loadAbilityEndpoints()` 读它，`platformMcpObligationRows` 把逻辑名解析成 `session/new` 的 MCP 行（每次调用经 expose 边缘，审计里 subject 是 `machine:<机器名>`、`via` 记 `hub-direct` 或 `host`）。
-- **投影 url 是枢纽直连形式**：`<hub>/api/expose/x/<slug><path>`（hub 取节点实际访问枢纽的地址，如 tailnet `http://chengs-mac:3155`；要固定成别的对外地址设 `FACET_EXPOSE_HUB_URL`）。这样另一台机器不需要解析 `<slug>.<domain>` 泛域名/TLS，只要网络能到枢纽、带同账号节点凭据即可调用；响应里的 `publicUrl`（`<slug>.<domain><path>`）只是给人用浏览器打开的口径。
+- **投影 url 是枢纽直连形式**：`<hub>/api/expose/x/<slug><path>`（hub 取节点实际访问枢纽的地址，如 tailnet `http://100.64.0.2:3155`；要固定成别的对外地址设 `FACET_EXPOSE_HUB_URL`）。这样另一台机器不需要解析 `<slug>.<domain>` 泛域名/TLS，只要网络能到枢纽、带同账号节点凭据即可调用；响应里的 `publicUrl`（`<slug>.<domain><path>`）只是给人用浏览器打开的口径。
 - 生效条件：调用方必须是**同账号**已登记的机器（节点凭据有效）、服务带 `--ability`、启用且未过期、路径落在 `--path` 内；edge 不会把节点凭据透传给上游。调用可走 Host 泛域名（`<slug>.<domain><path>`）或枢纽直连（`<hub>/api/expose/x/<slug><path>`）两种口径，都只认节点凭据；直连路径对非能力服务一律 404、无/错凭据 401、跨账号 403 `machine-not-owner`。取消 `--ability`（`service update <id|slug> --ability none`）、`machine rm`、`service rm` 或停用服务后下一请求立刻被拒（401/403/404）。
 - 只投影 `mode` 为 `private` / `granted` 的能力服务（`public-anonymous` 不参与能力投影）。`ability` 在同一账号内唯一；同一逻辑名换机器/端口用 `service update` 改，不重复登记。
 

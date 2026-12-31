@@ -96,10 +96,8 @@ function usage() {
                                           用节点凭据从 hub 拉取 ability-endpoints/1 投影并写入
                                           ~/.facet/ability-endpoints.json（0600，含本机调用头；
                                           凭据来自 --config / 默认 ~/.facet/expose/node.json / env）
-  grant add <id|slug> --sub <主体> [--scope /path] [--ttl 秒] [--public-hub <url>]
-                                          给指定主体签发短时访问令牌（默认 600s）；
-                                          返回 hubGrantUrl = <hub>/api/expose/b/<slug><scope>?grant=…
-                                          （别的机器浏览器/智能体直开，不依赖泛域名；--public-hub 指定链接里的枢纽地址）
+  grant add <id|slug> --sub <主体> [--scope /path] [--ttl 秒]
+                                          给指定主体签发短时访问令牌（默认 600s）
   grant list [--service <id>] | revoke <grantId>
   audit [--limit N]                       访问审计（谁、从哪、访问哪个服务哪条路径、结果）
   auth                                    查看当前鉴权 provider / 登录状态
@@ -238,7 +236,6 @@ async function runGrant(flags, pos) {
     const body = { sub: sub_ };
     if (flags.scope !== undefined) body.scopes = String(flags.scope);
     if (flags.ttl !== undefined) body.ttlSec = Number(flags.ttl);
-    if (flags["public-hub"]) body.hubBaseUrl = String(flags["public-hub"]);
     const r = await api(flags, "POST", `/api/expose/services/${encodeURIComponent(svc.id)}/grants`, body);
     print(flags, r, (d) => [
       `已签发 grant ${d.grant.id} → ${svc.url}  sub=${d.grant.sub}  scope=${d.grant.scope.join(",")}  到期=${new Date(d.grant.expiresAt).toISOString()}`,
@@ -246,7 +243,6 @@ async function runGrant(flags, pos) {
       `  ${d.token}`,
       `一次性链接:`,
       `  ${d.grantUrl}`,
-      ...(d.hubGrantUrl ? [`枢纽直连链接（别的机器浏览器/智能体可直开）:`, `  ${d.hubGrantUrl}`] : []),
     ].join("\n"));
     return 0;
   }

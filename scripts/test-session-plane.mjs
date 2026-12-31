@@ -151,32 +151,12 @@ check("沙箱 spec：按需 sidecar（browser）与 heavy 档资源，且导出�
   assert.ok(!envNames.some((n) => /TOKEN|SECRET|PASSWORD/i.test(n)));
 });
 
-check("沙箱 spec：warm 池沙箱出生不带会话身份（env 为空、无 session/user 标签），且断言会拒被预先挂上会话标签的 warm 沙箱", () => {
-  const warm = buildSandboxPodSpec({ sessionId: "claude-code-xyz-0", userId: "warm", harness: "claude-code", image: IMG, warm: true });
-  assert.deepEqual(assertSandboxSpec(warm), []);
-  assert.equal(warm.metadata.name.startsWith("warm-claude-code-"), true);
-  assert.equal(warm.metadata.labels["facet.io/warm"], "true");
-  assert.equal(warm.metadata.labels["facet.io/session"], undefined);
-  const env = Object.fromEntries(warm.spec.containers[0].env.map((e) => [e.name, e.value]));
-  assert.equal(env.FACET_SESSION_ID, "", "warm 沙箱 env 里不得带会话身份（要等 /bind）");
-  assert.equal(env.FACET_USER_ID, "");
-  const tampered = buildSandboxPodSpec({ sessionId: "claude-code-xyz-1", userId: "warm", harness: "claude-code", image: IMG, warm: true });
-  tampered.metadata.labels["facet.io/session"] = "sneaky-session";
-  assert.ok(assertSandboxSpec(tampered).some((x) => x.code === "WARM_HAS_SESSION"));
-  // 冷建沙箱仍带真实会话身份（对照）
-  const cold = buildSandboxPodSpec({ sessionId: "sess-cold", userId: "u1", harness: "claude-code", image: IMG });
-  assert.equal(Object.fromEntries(cold.spec.containers[0].env.map((e) => [e.name, e.value])).FACET_SESSION_ID, "sess-cold");
-});
-
 check("NetworkPolicy：入站只放 gateway、出站只放 DNS + egress-proxy（默认拒绝）", () => {
   const np = buildNetworkPolicy({});
   assert.deepEqual(np.spec.policyTypes, ["Ingress", "Egress"]);
-  assert.equal(np.spec.egress.length, 3);
+  assert.equal(np.spec.egress.length, 2);
   const ports = np.spec.egress.flatMap((r) => r.ports.map((p) => p.port));
-  assert.deepEqual(ports.sort(), [53, 53, 3128, 8899].sort());
-  // 第三条只到平台侧模型出口网关（凭证注入在那里），不是任意出网。
-  const gw = np.spec.egress.find((r) => r.ports.some((p) => p.port === 8899));
-  assert.deepEqual(gw.to[0].podSelector.matchLabels, { app: "model-egress" });
+  assert.deepEqual(ports.sort(), [53, 53, 3128].sort());
   assert.equal(np.spec.ingress[0].ports[0].port, 8891);
 });
 

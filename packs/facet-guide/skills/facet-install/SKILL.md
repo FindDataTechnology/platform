@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.12.0"
+  version: "1.10.0"
 ---
 
 # 装一个谦面功能集（facet-install）

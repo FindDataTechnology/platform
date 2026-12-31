@@ -1,4 +1,4 @@
-# 出站默认拒绝：只放 DNS、egress-proxy 与平台侧模型出口网关（model-egress）。
+# 出站默认拒绝：只放 DNS 与 egress-proxy。
 #
 # 沙箱内部拿到网络就等于绕过 RuntimeClass 的全部努力（E2B/Anthropic 都默认封死出口）。
 # 与 agent-runner/session-plane/sandbox-spec.js 的 buildNetworkPolicy() 必须保持一致。
@@ -14,10 +14,6 @@ spec:
   policyTypes: ["Ingress", "Egress"]
   ingress:
     - from:
-        # fleet-observer 是原线上已有的一条（在线对象上有、本文件此前漏写，已对齐）。
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: fleet-observer
         - podSelector:
             matchLabels:
               facet.io/role: gateway
@@ -39,12 +35,3 @@ spec:
       ports:
         - protocol: TCP
           port: 3128
-    # 平台侧模型出口网关：凭证注入发生在那里（沙箱里永远没有真 key）。
-    # 它只放 route 表里写死的前缀，未知前缀 404，不兜底转发。
-    - to:
-        - podSelector:
-            matchLabels:
-              app: model-egress
-      ports:
-        - protocol: TCP
-          port: 8899

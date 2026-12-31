@@ -1,0 +1,64 @@
+# Tide 验证绑定分片 — product-blueprints/wanxing.yaml
+#
+# 本分片由 verify-backfill-wanxing 工作包拥有；根清单
+# verification/verification.yaml 保持不动，框架自动合并 verification/bindings/*.yaml。
+# 每条绑定只引用仓内真实存在、可被 `node --test` 直接运行的测试文件。
+schema: tide-verification-bindings/1
+
+bindings:
+  - id: wx-lease-fair-lf1
+    blueprint: product-blueprints/wanxing.yaml
+    story: us-wx-lease-fair
+    scenario: acc-wx-lf-1
+    title: 单租户超出配额时排队退让，另外两个租户仍正常获得槽位并完成
+    evidenceMode: real
+    note: 真实启动 agent-runner ChildManager 与租户公平调度器：租户 A 用满配额后新请求排队，租户 B/C 正常获得槽位并完成，槽位释放后 A 再被接纳；不连接外部服务。
+    tests:
+      - kind: node
+        file: agent-runner/test/tenant-fairness.test.mjs
+        titleIncludes: "A1: tenant at quota queues while two other tenants obtain slots and complete"
+
+  - id: wx-lease-fair-lf2
+    blueprint: product-blueprints/wanxing.yaml
+    story: us-wx-lease-fair
+    scenario: acc-wx-lf-2
+    title: 心跳停止的持有租约超时后被标记 expired 并回收（attempt+1），后台回收自动生效
+    evidenceMode: real
+    note: 真实运行 agent-runner 执行租约状态机与 ChildManager 后台回收循环：心跳停止超过超时阈值的 serving 租约自动回收为 expired 且 attempt+1，同 runner 其他租约不受影响；不连接外部服务。
+    tests:
+      - kind: node
+        file: agent-runner/test/execution-lease.test.mjs
+        titleIncludes: "A1: serving lease whose heartbeat stopped is reclaimed to expired + attempt+1"
+      - kind: node
+        file: agent-runner/test/lease-durability.test.mjs
+        titleIncludes: "A2: a2a metadata lease_id/attempt dedupes repeated task_id+attempt and background reclaim expires stale lease automatically"
+
+  - id: wx-managed-infra-mi2
+    blueprint: product-blueprints/wanxing.yaml
+    story: us-wx-managed-infra
+    scenario: acc-wx-mi-2
+    title: 被管对象不可达时明确判 fail 并点名不可达计数，不静默当成健康
+    evidenceMode: mock
+    note: 进程内用夹具 wanxing.ops-overview/v1 调用真实 buildWanxingOps 读模型，验证 managed_infra.summary.unreachable=1 时 managed_infra 检查判 fail 且 detail 点名「不可达 1」、整体 evaluation=fail；不连接线上萬星服务，不覆盖登记/重指向流程。
+    tests:
+      - kind: node
+        file: test/domain-ops.test.mjs
+        titleIncludes: "wanxing reports unreachable managed objects by name, not just a combined bad count"
+
+  - id: wx-run-any-ai-workload-rw2
+    blueprint: product-blueprints/wanxing.yaml
+    story: us-wx-run-any-ai-workload
+    scenario: acc-wx-rw-2
+    title: AI 能力声明缺必填项或无 serving 契约时被明确拒绝并点名缺失字段，不产生半上线状态
+    evidenceMode: mixed
+    note: 进程内真实 validatePackManifest / packStore.installPack（临时本地 DB 与数据目录）+ deployToRegistry 配进程中 stub registry：缺/错 serving.protocol 被逐项点名拒绝、非法 serving 以 400 阻断安装、无 serving 契约的包拒绝部署且 registry 零写入；不连接外部 registry 服务，不覆盖缺凭据/缺配额分支。
+    tests:
+      - kind: node
+        file: scripts/test-agent-serving.mjs
+        titleIncludes: "2.1 wrong or missing protocol is rejected"
+      - kind: node
+        file: scripts/test-agent-serving.mjs
+        titleIncludes: "2.2 invalid serving blocks install with status 400"
+      - kind: node
+        file: scripts/test-agent-serving.mjs
+        titleIncludes: "3.1 refuses to deploy a contract-less pack"

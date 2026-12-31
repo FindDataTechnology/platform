@@ -1,0 +1,69 @@
+schema: tide-verification-bindings/1
+# pkt-009 / verify-backfill-long-term-collaboration 拥有的绑定分片。
+# 根清单 verification/verification.yaml 保持不变，由框架自动合并 verification/bindings/*.yaml。
+bindings:
+  - id: backfill-collab-auto-projection-tick
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-auto-projection
+    scenario: ac-collab-auto-projection-tick
+    title: 自动投影 tick 记录运行/延迟、打 sourceVersion+fingerprint 且智语话题幂等
+    evidenceMode: real
+    note: 使用共享 PG 临时库与真实 work-narrative store/runner 运行自动投影 tick，验证 run/lag 记录、sourceVersion/fingerprint 与重复 tick 幂等；无 PG 时用例显式 skip。
+    tests:
+      - kind: node
+        file: test/work-narrative-context-pg.test.mjs
+
+  - id: backfill-collab-projection-failure-recovery
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-auto-projection
+    scenario: ac-collab-projection-failure-recovery
+    title: 投影失败持久化 lastError/retryCount/nextRetryAt 并在下一次成功 tick 恢复
+    evidenceMode: real
+    note: 使用共享 PG 临时库让投影器抛错，验证失败状态持久化、退避重试、下一次成功清除失败状态与部分失败隔离，不返回伪造计数。
+    tests:
+      - kind: node
+        file: test/work-narrative-context-pg.test.mjs
+
+  - id: backfill-collab-standards-catalog-version
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-standards-registry
+    scenario: ac-collab-standards-catalog-version
+    title: 长期标准目录确定性扫描与内容寻址版本
+    evidenceMode: mock
+    note: 纯函数单测以临时目录夹具扫描标准文件，验证确定性排序、内容寻址 hash/version、重复 id 拒收与刷新幂等，不连接外部服务。
+    tests:
+      - kind: node
+        file: test/collab-standards-core.test.mjs
+
+  - id: backfill-collab-memory-transfer-bundle
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-memory-transfer
+    scenario: ac-memory-transfer-bundle-failclosed
+    title: 跨 harness 记忆传递 bundle 确定性 digest 寻址与 fail-closed 校验
+    evidenceMode: mock
+    note: 纯函数单测以内存记忆条目夹具验证 bundle 确定性、digest 寻址、篡改 fail-closed 与导入规划，不连接真实 PG。
+    tests:
+      - kind: node
+        file: test/memory-transfer.test.mjs
+
+  - id: backfill-collab-memory-conflict-core
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-memory-conflict-resolution
+    scenario: ac-memory-conflict-core
+    title: 记忆冲突快照、keep/merge/accept 规划与 stale fail-closed
+    evidenceMode: mock
+    note: 纯函数单测以内存快照验证冲突 ID 确定性、记录校验、三种解决动作规划与摘要确定性，不连接真实 PG。
+    tests:
+      - kind: node
+        file: test/memory-conflict.test.mjs
+
+  - id: backfill-collab-memory-lineage-core
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-memory-lineage
+    scenario: ac-memory-lineage-core
+    title: 记忆血缘图、旧→新确定性链与八类异常 fail-closed
+    evidenceMode: mock
+    note: 纯函数单测以合成 supersede/transfer/conflict 记录验证血缘链排序、summary 汇总与八类异常 fail-closed，不连接真实 PG。
+    tests:
+      - kind: node
+        file: test/memory-lineage.test.mjs

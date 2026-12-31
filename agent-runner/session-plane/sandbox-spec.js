@@ -42,29 +42,21 @@ export function buildSandboxPodSpec({
   port = 8891,
   command = null,
   args = null,
-  warm = false,
-  runnerConfigMap = null,
-  // 沙箱内执行体：turnCmd 是 JSON argv（如 ["claude","-p"]），turnEnv 是它的补充环境。
-  // 两者都只来自部署配置（supervisor 传入），永远不从请求体取。
-  turnCmd = null,
-  turnEnv = null,
 }) {
   const res = RESOURCE_PROFILES[profile];
   if (!res) throw new Error(`未知资源档：${profile}`);
   requireDigest(image, "harness 镜像");
-  const runnerCommand = command ?? (runnerConfigMap ? ["node", "/opt/facet/runner/session-runner.js"] : null);
   const containers = [
     {
       name: "harness-runner",
       image,
       // 会话沙箱的入口默认由镜像 ENTRYPOINT 决定；一致性验收/冒烟可以显式覆盖（不要靠镜像猜）。
-      ...(runnerCommand ? { command: runnerCommand } : {}),
+      ...(command ? { command } : {}),
       ...(args ? { args } : {}),
       ports: [{ containerPort: port, protocol: "TCP" }],
       env: [
-        // warm 沙箱出生时没有会话身份：env 留空，等调度层 /bind（有值 = 冷建后直接绑定）。
-        { name: "FACET_SESSION_ID", value: warm ? "" : String(sessionId) },
-        { name: "FACET_USER_ID", value: warm ? "" : String(userId) },
+        { name: "FACET_SESSION_ID", value: String(sessionId) },
+        { name: "FACET_USER_ID", value: String(userId) },
         { name: "FACET_HARNESS", value: String(harness) },
         { name: "FACET_ABILITY_DIGEST", value: abilityDigest ?? "" },
         { name: "AGENT_RUNNER_PORT", value: String(port) },
@@ -72,8 +64,6 @@ export function buildSandboxPodSpec({
         { name: "HTTP_PROXY", value: `http://${proxy.host}:${proxy.port}` },
         { name: "HTTPS_PROXY", value: `http://${proxy.host}:${proxy.port}` },
         { name: "FACET_EGRESS_PROXY", value: `${proxy.host}:${proxy.port}` },
-        ...(Array.isArray(turnCmd) && turnCmd.length ? [{ name: "FACET_SESSION_TURN_CMD", value: JSON.stringify(turnCmd) }] : []),
-        ...(turnEnv && Object.keys(turnEnv).length ? [{ name: "FACET_SESSION_TURN_ENV", value: JSON.stringify(turnEnv) }] : []),
       ],
       resources: {
         requests: { cpu: res.cpu, memory: res.memory },
@@ -91,7 +81,6 @@ export function buildSandboxPodSpec({
         { name: "workspace", mountPath: "/data/ws" },
         { name: "tmp", mountPath: "/tmp" },
         ...(abilityVolume ? [{ name: "ability", mountPath: "/data/ability", readOnly: true }] : []),
-        ...(runnerConfigMap ? [{ name: "runner-src", mountPath: "/opt/facet/runner", readOnly: true }] : []),
       ],
       readinessProbe: { tcpSocket: { port }, periodSeconds: 2, failureThreshold: 30 },
     },
@@ -120,10 +109,10 @@ export function buildSandboxPodSpec({
     apiVersion: "v1",
     kind: "Pod",
     metadata: {
-      name: warm ? `warm-${String(harness).toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${String(sessionId).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32)}` : sandboxName(sessionId),
+      name: sandboxName(sessionId),
       labels: {
-        // warm 池里的沙箱出生时不属于任何会话（/bind 之后才拿到身份），所以没有 session/user 标签。
-        ...(warm ? { "facet.io/warm": "true" } : { "facet.io/session": String(sessionId), "facet.io/user": String(userId) }),
+        "facet.io/session": String(sessionId),
+        "facet.io/user": String(userId),
         "facet.io/harness": String(harness),
         "facet.io/ability": abilityDigest ?? "none",
         "facet.io/plane": "session-sandbox",
@@ -160,7 +149,6 @@ export function buildSandboxPodSpec({
         { name: "workspace", emptyDir: { sizeLimit: workspaceSizeLimit ?? res.ephemeral } },
         { name: "tmp", emptyDir: { sizeLimit: "1Gi" } },
         ...(abilityVolume ? [{ name: "ability", persistentVolumeClaim: { claimName: abilityVolume, readOnly: true } }] : []),
-        ...(runnerConfigMap ? [{ name: "runner-src", configMap: { name: runnerConfigMap } }] : []),
       ],
     },
   };
@@ -178,12 +166,9 @@ export function assertSandboxSpec(spec) {
   if (hello.hostNetwork) push("HOST_NETWORK", "沙箱不得用 hostNetwork");
   if (hello.hostPID || hello.hostIPC) push("HOST_NS", "沙箱不得共享宿主 PID/IPC 命名空间");
   if (hello.automountServiceAccountToken !== false) push("SA_TOKEN", "不许挂 ServiceAccount token（沙箱内拿到 k8s 凭证即等于逃逸）");
-  const isWarm = labels["facet.io/warm"] === "true";
-  // warm 沙箱还没有会话身份：只要 harness 标签在、session/user 不得先占上（绑定时才写）。
-  for (const key of isWarm ? ["facet.io/harness"] : ["facet.io/session", "facet.io/user", "facet.io/harness"]) {
+  for (const key of ["facet.io/session", "facet.io/user", "facet.io/harness"]) {
     if (!labels[key]) push("NO_LABEL", `缺标签 ${key}（调度、配额、审计都靠它）`);
   }
-  if (isWarm && labels["facet.io/session"]) push("WARM_HAS_SESSION", "warm 沙箱出生时不得先挂会话标签（会被路由层当成已占用的会话）");
   // init 容器也必须过同一套检查：它同样跑在沙箱里，一个 root init 就能把边界打穿。
   const inits = hello.initContainers ?? [];
   const runners = containers.filter((c) => c.name === "harness-runner");
@@ -212,7 +197,7 @@ export function assertSandboxSpec(spec) {
   return v;
 }
 
-// 出口默认拒绝：只放 DNS、egress-proxy 与平台侧模型出口网关（model-egress，凭证注入在那里）。没有这条，RuntimeClass 的隔离会被网络侧绕过。
+// 出口默认拒绝：只放 DNS + egress-proxy。没有这条，RuntimeClass 的隔离会被网络侧绕过。
 export function buildNetworkPolicy({ name = "session-sandbox", namespace = "fd-prod", podLabel = "facet.io/plane", proxy = { podLabel: "app=egress-proxy", port: 3128 } }) {
   return {
     apiVersion: "networking.k8s.io/v1",
@@ -225,7 +210,6 @@ export function buildNetworkPolicy({ name = "session-sandbox", namespace = "fd-p
       egress: [
         { to: [{ namespaceSelector: {} }], ports: [{ protocol: "UDP", port: 53 }, { protocol: "TCP", port: 53 }] },
         { to: [{ podSelector: { matchLabels: { [proxy.podLabel.split("=")[0]]: proxy.podLabel.split("=")[1] } } }], ports: [{ protocol: "TCP", port: proxy.port }] },
-        { to: [{ podSelector: { matchLabels: { app: "model-egress" } } }], ports: [{ protocol: "TCP", port: 8899 }] },
       ],
     },
   };
