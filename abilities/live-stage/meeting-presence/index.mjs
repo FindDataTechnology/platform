@@ -24,6 +24,7 @@ export {
   createBrowserListener,
   createPushListener,
 } from "./listen.mjs";
+export { createAnswerGuard } from "./answer-guard.mjs";
 
 import { createSegmenter } from "./segmenter.mjs";
 import { transcribe } from "./stt-client.mjs";

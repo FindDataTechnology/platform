@@ -592,9 +592,9 @@ bindings:
     blueprint: product-blueprints/serious-social.yaml
     story: us-zhiyu-voice-meeting
     scenario: acc-zhiyu-voice-1
-    title: 会议听觉在场 ability：分段/WAV/转写三段唯一实现，与 LiveKit 侧 VAD 同源，容器体检就地拒发
+    title: 会议听觉在场 ability：分段/WAV/转写三段唯一实现，与 LiveKit 侧 VAD 同源，容器体检就地拒发，同一答案冷却
     evidenceMode: mixed
-    note: 分段、WAV 头、同源默认值、真回环 HTTP 转写与容器拒发均为真执行（loopback 假上游，非真实语音上游）；Windows 真机 12/12 通过读数由证据快照对账，真实语音上游端到端留待带凭据环境验收。
+    note: 分段、WAV 头、同源默认值、真回环 HTTP 转写、容器拒发与 answer-guard 冷却均为真执行（loopback 假上游）；Windows 真机 14/14 通过；2026-12-31 真会议 + 真实 STT 上游端到端读数见 abilities/live-stage/evidence-hear-live-meeting.json。
     tests:
       - kind: node
         file: abilities/live-stage/tests/test-meeting-presence.mjs

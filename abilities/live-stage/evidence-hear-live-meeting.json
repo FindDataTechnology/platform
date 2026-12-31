@@ -1,0 +1,54 @@
+{
+  "capturedAt": "2026-12-31T21:52:00+08:00",
+  "host": "windows-laptop (100.64.0.10) + edge cheap-1/cheap-3 (router cert)",
+  "channel": "meeting",
+  "what": "真会议里「听」链路端到端（2026-12-31）：远端参会者语音 → PAGE_TAP 截 WebRTC 音轨 → meeting-presence VAD/segmenter → WAV → 真实 STT 上游 → intro-corpus answer → TTS 念出 + 回帖",
+  "sttUpstream": {
+    "endpoint": "https://router.finddatatech.cloud/v1/audio/transcriptions",
+    "credential": "部署凭据 platform-secrets/LLM_API_KEY（只注入进程 env，不进仓库）",
+    "incidentFixed": "router.finddatatech.cloud 证书 2026-12-30 14:38:46Z 过期；平台 pod（VOICE_API_BASE=https://router.finddatatech.cloud）fetch 返回 CERT_HAS_EXPIRED，平台 voice 路由整体不可用。2026-12-31：cheap-3 acme.sh 重签（notBefore 2026-12-31 12:30:02Z / notAfter 2027-03-31 12:30:01Z）→ SafeLine site 34 推送（cert id 83，旧 id 39 清理）→ 平台 pod fetch 从 ERR CERT_HAS_EXPIRED 变 status 401（网络通）。新增 /usr/local/bin/renew-router-cert.sh 并接入 renew-certs.sh（每日续期 + HEALTH 行 days_left=89），补上 2026-11-24 ACME 迁 cheap-3 时漏掉的 router 域。",
+    "routerCurlNoKey": "HTTP 401 {\"code\":\"API_KEY_REQUIRED\"}",
+    "routerCurlWithKey": "HTTP 200 {\"text\":\"欢迎来到寻数的直播间，我们今天聊一聊一做这个产品。\"}"
+  },
+  "abilityLevel": {
+    "script": "D:/live-stage/verify-hear.mjs（16k 帧 20ms 一帧喂 createPresence，真 STT）",
+    "samples": [
+      { "speech": "请问万星是什么？", "sttText": "请问晚星是什么？", "durationMs": 2253, "frames": 79, "segments": 1, "transcribed": 1, "dropped": 0, "elapsedMs": 911 },
+      { "speech": "你们公司是做什么的？", "sttText": "你们公司是做什么的？", "durationMs": 2358, "frames": 84, "segments": 1, "transcribed": 1, "dropped": 0, "elapsedMs": 630 }
+    ],
+    "note": "第一句同音字（万星→晚星）导致 intro-corpus 不命中——这是真实上游的误差，不修饰；第二句逐字命中 overview"
+  },
+  "meetingE2E": {
+    "room": "https://meet.ffmuc.net/finddata-xiaoyan-demo1",
+    "agent": "meet.mjs --post，env MEETING_STT_URL=https://router.finddatatech.cloud + MEETING_STT_TOKEN；日志 hear stt+chat via openai",
+    "peer": "第二浏览器上下文（语音参会者）用虚拟麦克风把 q2.wav『你们公司是做什么的？』播 3 遍",
+    "beforeAnswerGuard": {
+      "hearSegments": 4,
+      "hearTexts": 4,
+      "answers": 4,
+      "texts": ["公司是做什么的？ (4180ms)", "你们公司。 (2047ms)", "做什么的？ (3583ms)", "公司是做什么的？ (4266ms)"],
+      "problem": "同一个 answer id=overview 被连讲 4 遍，每次 24.5s（约 100s 复读）+ 聊天刷屏"
+    },
+    "afterAnswerGuard": {
+      "hearSegments": 3,
+      "hearTexts": 3,
+      "answers": 1,
+      "repeatSkipped": 2,
+      "log": [
+        "[13:49:22] hear: 你们公司是做什么的？ (4180ms)",
+        "[13:49:22] Q: 参会者（语音） | 你们公司是做什么的？",
+        "[13:49:22] A: 寻数这家公司，一句话定位。我们做的是 AI 原生的开源工作底座，能在任意主流 harness 和你自己的机器上跑应用，内 | id= overview v 1.2.0",
+        "[13:49:24] posted to chat",
+        "[13:49:24] tts synth 98 字",
+        "[13:49:24] hear: 是做什么的？ (4351ms)",
+        "[13:49:25] tts ok audio.mp3",
+        "[13:49:28] hear: 你们公司是做什么的？ (4692ms)",
+        "[13:49:50] spoke 24.534",
+        "[13:49:50] repeat skipped overview | 是做什么的？",
+        "[13:49:50] repeat skipped overview | 你们公司是做什么的？"
+      ],
+      "state": { "q": { "user": "参会者（语音）", "text": "你们公司是做什么的？" }, "count": 1, "hear": { "mode": "stt+chat", "endpoint": "openai", "segments": 3, "texts": 3, "dropped": 0, "pending": 0 } }
+    }
+  },
+  "windowsSelfTest": "cd D:\\live-stage\\ability; node --test tests/test-meeting-presence.mjs → tests 14 / pass 14 / fail 0（含 answer-guard 2 条新用例）"
+}

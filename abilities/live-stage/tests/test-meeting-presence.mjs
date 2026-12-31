@@ -26,6 +26,7 @@ const {
   toInt16,
   downsampleTo,
   createPresence,
+  createAnswerGuard,
 } = await import("../meeting-presence/index.mjs");
 
 const SR = 16000;
@@ -317,8 +318,36 @@ test("能力契约：门面声明的导出都存在，消费方与验收入口�
   assert.equal(doc.id, "meeting-presence");
   assert.ok(doc.contract.input && doc.contract.output && doc.contract.boundary);
   assert.ok(doc.consumers.includes("meet.mjs") && doc.consumers.includes("meeting-agent-worker"));
-  for (const f of ["index.mjs", "segmenter.mjs", "vad.mjs", "wav.mjs", "stt-client.mjs", "listen.mjs"]) {
+  for (const f of ["index.mjs", "segmenter.mjs", "vad.mjs", "wav.mjs", "stt-client.mjs", "listen.mjs", "answer-guard.mjs"]) {
     assert.ok(doc.exposes.includes(f), `exposes 缺 ${f}`);
     assert.ok(fs.existsSync(path.join(HERE, "..", "meeting-presence", f)), `${f} 不存在`);
   }
 });
+
+test("同一答案冷却：同一 id 在冷却期内只答一次；fallback 无 id 永远放行；换 id 或过冷却期照常", () => {
+  let t = 1_000;
+  const g = createAnswerGuard({ cooldownMs: 90_000, now: () => t });
+  const ov = { id: "overview" };
+  const px = { id: "price" };
+  const fb = { id: null };
+  assert.equal(g.allow(ov), true);
+  t += 10_000;
+  assert.equal(g.allow({ id: "overview" }), false, "10s 后同一 id 必须被压住，不能复读");
+  assert.equal(g.allow(fb), true, "fallback 没有 id：永远放行");
+  assert.equal(g.allow(px), true, "不同 id 照常回答");
+  t += 1_000;
+  assert.equal(g.allow(ov), true, "上一条是 price，overview 可再答");
+  t += 80_000;
+  assert.equal(g.allow(ov), false, "自上次真答起 81s，仍在冷却期内");
+  t += 10_000;
+  assert.equal(g.allow(ov), true, "满 90s 冷却期后可再答");
+  assert.equal(g.stats().skipped, 2);
+});
+
+test("meet.mjs 的问答队列接了同一答案冷却（真会议里语音多段会把同一答案连讲 4 遍）", () => {
+  const src = fs.readFileSync(path.join(HERE, "..", "meet.mjs"), "utf8");
+  assert.ok(src.includes("createAnswerGuard"), "meet.mjs 必须用同一答案冷却");
+  assert.ok(src.includes("guard.allow(r)"), "drain 必须过冷却闸");
+  assert.ok(src.includes("repeat skipped"), "跳过要留日志");
+});
+

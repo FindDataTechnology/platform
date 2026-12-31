@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { answer } from "./ability/intro-corpus/index.mjs";
 import { synth, cacheKey } from "./ability/voice-tts/index.mjs";
-import { createSegmenter, transcribe, sttStatus, PAGE_TAP } from "./ability/meeting-presence/index.mjs";
+import { createSegmenter, transcribe, sttStatus, PAGE_TAP, createAnswerGuard } from "./ability/meeting-presence/index.mjs";
 
 const OUT = "D:/live-stage/out";
 const CACHE = "D:/live-stage/content/cache/tts";
@@ -304,16 +304,19 @@ let seen = new Set();
 
 const queue = [];
 let busy = false;
+// 同一答案冷却（90s）：语音会被 VAD 切成多段、同一句话可能转成多个片段；没有这道闸 24s 的回答会被连讲几遍。
+const guard = createAnswerGuard({ cooldownMs: 90_000 });
 async function drain() {
   if (busy) return; busy = true;
   try {
   while (queue.length) {
     const item = queue.shift();
+    const r = answer(item.text, item.user, "meeting");
+    if (!guard.allow(r)) { log("repeat skipped", r.id, "|", item.text.slice(0, 30)); continue; }
     log("Q:", item.user, "|", item.text);
     state.q = { user: item.user, text: item.text };
     state.a = ""; writeState();
     await page.evaluate((q) => { window.__board.q = q; window.__board.a = ""; }, state.q).catch(() => {});
-    const r = answer(item.text, item.user, "meeting");
     const speech = (r && r.speech || "").trim();
     log("A:", speech.slice(0, 60), "| id=", r && r.id, "v", r && r.version);
     state.a = speech; state.count = (state.count || 0) + 1; writeState();

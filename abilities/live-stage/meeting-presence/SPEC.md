@@ -55,6 +55,12 @@ OpenAI 兼容：POST {base}/v1/audio/transcriptions       （multipart file + Be
 未配置端点时 `sttStatus() = { enabled:false, mode:'chat-only' }`，`transcribe()` 返回
 `{ ok:false, reason:'not_configured' }`。**绝不假装听懂**：拿不到文字就不进问答队列。
 
+### 同一答案冷却（`answer-guard.mjs`）
+
+`createAnswerGuard({ cooldownMs = 90_000 }) → { allow(answer), stats() }`：同一个 answer id 在冷却期内只答一次；
+没有 id 的 fallback 永远放行。真会议实测（2026-12-31）：一句 1.7 秒的语音被 VAD 切成 4 段（重复播放时更明显），
+没有这道闸时 24 秒的回答被连讲 4 遍（约 100 秒）、聊天也被刷屏。`meet.mjs` 的 `drain()` 在 `answer()` 之后先过 `allow()`。
+
 ### 通道壳（`listen.mjs`）
 
 - `createBrowserListener({ page, segmenter, onSegment })`：注入 `PAGE_TAP`，按 `pollMs` 从页面抽帧。
