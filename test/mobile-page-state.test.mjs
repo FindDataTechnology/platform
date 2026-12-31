@@ -211,6 +211,7 @@ test("parity section: the live repo passes, and each side of the contract is rea
     machinesSource: read("web/src/pages/MachinesPage.tsx"),
     domainsSource: read("web/src/pages/DomainsPage.tsx"),
     abilityCatalogSource: read("web/src/components/domain/AbilityCatalogView.tsx"),
+    abilityDetailSource: read("packages/core/src/shared/components/domain/AbilityDetailView.tsx"),
     fleetSource: read("web/src/pages/FleetPage.tsx"),
   };
   assert.equal(gate.MOBILE_PAGE_STATE_SCHEMA, PAGE_STATE_SCHEMA);
@@ -218,7 +219,7 @@ test("parity section: the live repo passes, and each side of the contract is rea
   assert.deepEqual(ok.problems, []);
   assert.equal(ok.ok, true);
   // every route group the mobile audit walks is covered by the contract
-  assert.equal(ok.routes.length, 8);
+  assert.equal(ok.routes.length, gate.MOBILE_PAGE_STATE_ROUTES.length);
   assert.ok(ok.routes.some((r) => r.includes("/chat")));
   assert.ok(ok.routes.includes("/tide"));
 

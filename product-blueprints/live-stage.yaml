@@ -1,0 +1,208 @@
+# 产品蓝图：live-stage（直播舞台 · 在场呈现 × 固定语料讲解）
+#
+# 现状依据（写文件前逐条复核，2026-12-31）：
+# - 运行真源在一台 Windows 直播机上（工作目录 `D:\live-stage\`，无 git）；Mac 工作副本 /tmp/live-probe/stage
+#   672 文件 / 5.9M，含 56 个 .mjs、stage.html / cast.html / video.html / meeting.html。
+# - 语料：content/corpora/live.v1.json（33.5K）/ hall.v1.json（3.6K）；content/active.json
+#   指向 {live: live.v1.json, hall: hall.v1.json}；catalog.json 40 条目；kb.json 19 条；
+#   lint.mjs 做三段式与头尾重复检查；recipes.json 配方。
+# - 能力：ability/stage-present 有 SPEC.md + ability.json（schema ability/1）+
+#   profiles.json（live 1080x1920 四预设 douyin-phone/douyin-phone-tall/douyin-pc/full；
+#   meeting 1920x1080 两预设 meeting-share/meeting-full）+ runtime.js。
+# - 已知短板（本蓝图要治的）：kb.json 只有 19 条官网口径、不是真知库/永忆；
+#   扫码入场二维码指向 tailnet 内网主机上的入场页端口（观众手机扫不了）；
+#   留资只落本地 hall-leads.jsonl；tide-live-stage.manifest.json 仍是草案未发布未部署。
+# - 相关既有规格：paas/openspec/specs/broadcast-delivery（受众选择器）、
+#   video-capability-domain（确定性原语归 VaaS、多步带副作用归 pack）。
+
+schema: product-blueprint/v1
+version: 3
+updated: 2026-12-31
+domain: live-stage
+vision: >-
+  让一场直播从「临场发挥」变成「调用一个带版本的对象」：观众问什么，先从固定语料取
+  一条 hook/body/cta 齐全的答案；取不到就如实记为待补，不现场编；画面跟着讲解翻到
+  真实页面或片库；不论手机直播、电脑直播还是会议共享，同一份安全区档案决定内容摆在哪。
+problem: >-
+  直播舞台现在能跑、也确实在真直播间里用（弹幕讲解、浏览器上屏、放片、扫码入场），
+  但它的 672 个文件只活在一台 Windows 机器上、没有仓库，于是没有任何一条能力可以被
+  机检验收：知识库是 19 条本地 JSON 而非真知库，观众扫码指向 tailscale 内网地址，
+  留资只落本地 jsonl，部署清单仍是草案。结果是要么「只能本人维护」，要么改一行就得
+  在直播中断里试。
+outcomes:
+  - id: O1
+    text: 语料带版本、可回滚：切换讲解口径不改代码，旧版本留档可回退
+  - id: O2
+    text: 任一条讲解命中后都自带钩子/本体/收尾三段，缺段在合入前就被 lint 拦住
+  - id: O3
+    text: 观众用外网手机扫码即可完成身份选择并拿到方案卡（当前为红）
+  - id: O4
+    text: 换频道或换平台只换档案，不重载 OBS 源，重要内容不被平台 UI 遮挡
+  - id: O5
+    text: 舞台代码进仓、可异地复现启动，不再依赖某台机器的磁盘
+roles:
+  - id: R-host
+    name: 主理人（小研）
+    wants: 讲什么都有固定语料兜底，不临场编，也不怕说错口径
+  - id: R-audience
+    name: 观众
+    wants: 问一句就有答案，并且能看到真实页面而不是示意图
+  - id: R-operator
+    name: 运营
+    wants: 改口径、换片、调安全区都不用改代码，也不用重启 OBS
+  - id: R-developer
+    name: 开发者
+    wants: 舞台能装在自己机器上复现，能力有契约可测
+out_of_scope:
+  - 不做抖音/快手等直播平台客户端的逆向或私有接口依赖
+  - 不替换 real 知库/永忆的数据真源格式，只做接入
+  - 不做渲染、配音、出图等确定性生成原语（按既有规格归 VaaS）
+  - 不做支付、订单、结算
+  - 不伪造真实页面截图、后台数据或客户案例
+uses: {}
+user_stories:
+  - id: S-live-corpus-versioned
+    as_a: R-operator
+    i_want: 讲解语料按版本存档，active.json 指向当前生效版本，改一行即切换且旧版本可回退
+    so_that: 直播途中的口径修订不依赖改代码，出问题能立刻退回上一版
+    status: draft
+    acceptance:
+      - id: A1
+        given: active.json 指向 live.v1.json 且该版本有 40 条目录目
+        when: 新增 live.v2.json 并把 active.json 指向它
+        then: 下一条弹幕命中的回答来自 v2，且 v1 文件仍在、可改回 active.json 立即恢复
+      - id: A2
+        given: 演示场合适用
+        when: active.json 指向一个不存在的版本名
+        then: 舞台启动时明确报错并列出可用版本，不得静默回落到任意旧版本
+    links: {changes: [live-stage-repo-and-corpus]}
+  - id: S-live-three-part-answer
+    as_a: R-audience
+    i_want: 每条讲解都先接住问题、再讲清楚、最后把下一步交回给我
+    so_that: 不会出现「没头没尾」的中间句子
+    status: draft
+    acceptance:
+      - id: A1
+        given: 语料目录集中某条缺 hook 或缺 cta
+        when: 跑 node lint.mjs live
+        then: 该条目被点名报错、退出码非零
+      - id: A2
+        given: 全部条目三段齐全
+        when: 跑 node lint.mjs live
+        then: 退出码 0，且实际弹幕命中时播出的文本首尾不重复
+    links: {changes: [live-stage-repo-and-corpus]}
+  - id: S-live-answer-or-defer
+    as_a: R-host
+    i_want: 命中语料就照着讲，没命中就去重记成待补
+    so_that: 我不必临场编造，也不会当场卡住
+    status: draft
+    acceptance:
+      - id: A1
+        given: 弹幕命中 catalog 中某条目的关键词
+        when: 该弹幕进入大脑
+        then: 在数秒内播出该条目的三段回答，并触发对应舞台意图
+      - id: A2
+        given: 弹幕是一条语料完全未覆盖的问题
+        when: 该弹幕进入大脑
+        then: 回一句如实说明并记成待补条目；同一问题重复问不产生重复待补记录
+    links: {changes: []}
+  - id: S-live-browse-real-page
+    as_a: R-audience
+    i_want: 说到哪就能翻到哪，看到的是真实页面
+    so_that: 我不用相信一张示意图
+    status: draft
+    acceptance:
+      - id: A1
+        given: 弹幕表达要看去某个站点栏目
+        when: 意图命中 browse 并带栏目名
+        then: OBS 切到浏览器场景，真实 Chrome 打开该栏目并滚动，画面实时上屏
+      - id: A2
+        given: 浏览器不可用或目标页打不开
+        when: 意图触发
+        then: 明确回退到字幕舞台并如实说明，不把空白页当成已上屏
+    links: {changes: []}
+  - id: S-live-safety-zone
+    as_a: R-operator
+    i_want: 换平台或换手机/电脑只切一份安全区预设，重要内容永远落在不会被盖住的范围里
+    so_that: 观众不会「只看到一半字」
+    status: draft
+    acceptance:
+      - id: A1
+        given: 直播频道当前预设为 douyin-phone
+        when: 经 POST /api/layout 切到 douyin-pc
+        then: 页面按新安全区重排且整体等比缩放，OBS 源不重载、连接不断
+      - id: A2
+        given: 任一预设生效
+        when: 用该频道画布尺寸截图
+        then: 标题、正文与字幕块全部落在安全矩形内，无越界像素
+    links: {changes: []}
+  - id: S-live-video-library
+    as_a: R-operator
+    i_want: 语料里写一行 demo 就能把宣传片或录屏全屏放出去，放完自动回字幕舞台
+    so_that: 放片不用手工切场景，也不会有常驻叠层挡住画面
+    status: draft
+    acceptance:
+      - id: A1
+        given: 片库中存在某条片源且语料条目引用了它
+        when: 该条目被命中
+        then: 先播开场白，再切全屏播放器放片，播完自动回到字幕舞台
+      - id: A2
+        given: 正在放片
+        when: 抽取播放中的任意帧
+        then: 无 LIVE 顶栏与讲稿蒙版常驻（开场 3 秒除外），字幕仅在说话时出现
+    links: {changes: []}
+  - id: S-live-hall-public-join
+    as_a: R-audience
+    i_want: 用手机扫屏幕上的二维码就能选身份、拿到方案卡、和它对话并留下联系方式
+    so_that: 我不必先装任何东西或加好友
+    status: draft
+    acceptance:
+      - id: A1
+        given: 一台不在内网的手机与公开可访问的入场地址
+        when: 扫码打开入场页
+        then: 完成身份选择并看到方案卡，整个过程不出现内网 IP 或需要 VPN
+      - id: A2
+        given: 入场地址只有 tailscale 内网可达
+        when: 用外网手机扫码
+        then: 该场景必须被判为未达成（这条判据在当前实现上应当红）
+    links: {changes: []}
+  - id: S-live-real-kb
+    as_a: R-host
+    i_want: 回答来自真知库/永忆而不是 19 条手抄口径
+    so_that: 观众问到边角问题也有出处，且口径随知库更新自动跟上
+    status: draft
+    acceptance:
+      - id: A1
+        given: 知库中存在答案的问题，且不在原有 19 条之内
+        when: 弹幕提出该问题
+        then: 播出的回答带知库出处，且能指出命中的页面或条目
+      - id: A2
+        given: 知库不可达
+        when: 弹幕进入大脑
+        then: 如实回退到本地口径并标注来源等级，不把本地兜底说成知库答案
+    links: {changes: []}
+  - id: S-live-reproducible-in-repo
+    as_a: R-developer
+    i_want: 舞台代码在仓里，按文档能在另一台机器上把舞台跑起来
+    so_that: 能力可被评审、可被 CI 验证，而不是只活在某台机器的磁盘上
+    status: draft
+    acceptance:
+      - id: A1
+        given: 一台没有预装 live-stage 的新机器
+        when: 按仓库文档执行安装与启动
+        then: 舞台页、浏览器场景、片库与入场页均可访问，并打印出所用语料版本
+      - id: A2
+        given: 代码尚未进仓
+        when: 试图对舞台能力做机检
+        then: 机检必须判红——无仓即无 gate
+    links: {changes: [live-stage-repo-and-corpus]}
+history:
+  - version: 1
+    date: 2026-12-31
+    note: 初稿：把已在真直播间跑通的六个能力收成可验收契约，并把公网入场、真知库、可复现进仓立为判据
+  - version: 2
+    date: 2026-12-31
+    note: 三条故事挂上 live-stage-repo-and-corpus（进仓+可复现、语料版本化、三段式机检）
+  - version: 3
+    date: 2026-12-31
+    note: 修正双侧登记：只有 S-live-reproducible-in-repo / S-live-corpus-versioned / S-live-three-part-answer 挂本 change，answer-or-defer 不挂

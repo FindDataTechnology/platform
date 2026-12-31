@@ -19,12 +19,20 @@ import {
   validateLayoutConfig,
   writeUserTweaks,
 } from "../server/layout.js";
-import { NAV_SURFACES, SETTINGS_SURFACES, AGENTS_TAB_SURFACES } from "../packages/core/src/lib/surfaces.ts";
+import { FACTORY_LANDING, FACTORY_PRESETS, FACTORY_PRESET_SLUG, SETTINGS_SURFACES, AGENTS_TAB_SURFACES } from "../packages/core/src/lib/surfaces.ts";
 
-const ALL_NAV = NAV_SURFACES.map((s) => s.slug);
+const ALL_NAV = FACTORY_PRESETS[FACTORY_PRESET_SLUG].nav.filter((slug) => slug !== "blueprints");
 // add-agent-builder-workspace 3.1: `blueprints` stays in the registry (stored
 // presets keep validating) but the factory presets no longer ship it in nav.
-const FACTORY_NAV = ALL_NAV.filter((slug) => slug !== "blueprints");
+// redesign-tide-workbench 2.1: the factory nav is now the five-zone order, and
+// the three graduated built-ins (knowledge/memory/zhiyu) are still pack-declared
+// on a real deployment — derive the baseline from the preset, not raw registry.
+const FACTORY_NAV = ALL_NAV;
+const BOOTSTRAP_PACKS = [
+  { packId: "knowledge", manifest: { surfaces: [{ container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" }] } },
+  { packId: "memory", manifest: { surfaces: [{ container: "nav", slug: "memory", i18nKey: "nav.memory", route: "/memory" }] } },
+  { packId: "zhiyu", manifest: { surfaces: [{ container: "nav", slug: "zhiyu", i18nKey: "nav.zhiyu", route: "/zhiyu" }] } },
+];
 const ALL_SETTINGS = SETTINGS_SURFACES.map((s) => s.slug);
 const _ALL_TABS = AGENTS_TAB_SURFACES.map((s) => s.slug);
 
@@ -33,6 +41,7 @@ function fakeDb(initial = {}) {
   const prefs = new Map(Object.entries(initial.prefs ?? {}));
   return {
     isDbReady: () => true,
+    listInstalledPacks: () => BOOTSTRAP_PACKS,
     getDeploymentConfig: (k) => deployment.get(k) ?? null,
     setDeploymentConfig: (k, v) => deployment.set(k, String(v)),
     getPreference: (k) => prefs.get(k) ?? null,
@@ -90,12 +99,10 @@ test("resolveForUser composes deployment + role + user layers", () => {
     },
   });
   const { layout } = resolveForUser({ db, env: {}, roles: { primary: "legal", secondary: [] } });
-  // fakeDb installs no packs, so the pack-declared built-ins (knowledge,
-  // memory, zhiyu) have no declaration here and are dropped from the simple
-  // skeleton — the pack-less reality of this fixture.
-  // projects/machines are core work objects in the simple skeleton too
-  // (chat-first ordering, 2026-12-25) and need no pack declaration.
-  assert.deepEqual(layout.nav, ["chat", "projects", "machines", "resources", "agents", "apps"]);
+  // fakeDb installs the three bootstrap packs (knowledge, memory, zhiyu),
+  // whose declared surfaces appear in the simple skeleton at their preset
+  // positions; zhiyu is technical-only so it stays out of this business role.
+  assert.deepEqual(layout.nav, ["workbench", "chat", "projects", "machines", "knowledge", "resources", "memory", "agents", "apps"]);
   // `connections` is part of the simple skeleton — business-role users need
   // it to make tools/search work (2026-10-18).
   assert.deepEqual(layout.settings, ["general", "account", "pairing", "connections"]);
@@ -398,10 +405,12 @@ test("landing: the boards switch gates a board landing", () => {
   assert.equal(resolveForUser({ db, env: {}, roles }).layout.landing, "/chat");
 });
 
-test("landing: a role with no recipe and no mapping lands on chat", () => {
+test("landing: a role with no recipe and no mapping lands on the factory landing", () => {
   const db = fakeDb();
-  assert.equal(resolveForUser({ db, env: { LINE_BOARDS_ENABLED: "1" }, roles: { primary: "technical", secondary: [] } }).layout.landing, "/chat");
-  assert.equal(resolveForUser({ db, env: { LINE_BOARDS_ENABLED: "1" }, roles: null }).layout.landing, "/chat");
+  // redesign-tide-workbench 2.1 changed FACTORY_LANDING from /chat to /workbench;
+  // /chat remains the fallback when the workbench surface is hidden.
+  assert.equal(resolveForUser({ db, env: { LINE_BOARDS_ENABLED: "1" }, roles: { primary: "technical", secondary: [] } }).layout.landing, FACTORY_LANDING);
+  assert.equal(resolveForUser({ db, env: { LINE_BOARDS_ENABLED: "1" }, roles: null }).layout.landing, FACTORY_LANDING);
 });
 
 test("landing: validateLayoutConfig rejects bad landings and accepts good ones", () => {
