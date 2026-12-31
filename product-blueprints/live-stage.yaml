@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: '2027-01-01'
 domain: live-stage
 vision: 让一场直播从「临场发挥」变成「调用一个带版本的对象」：观众问什么，先从固定语料取 一条 hook/body/cta 齐全的答案；取不到就如实记为待补，不现场编；画面跟着讲解翻到 真实页面或片库；不论手机直播、电脑直播还是会议共享，同一份安全区档案决定内容摆在哪。
@@ -103,7 +103,8 @@ user_stories:
     when: 意图触发
     then: 明确回退到字幕舞台并如实说明，不把空白页当成已上屏
   links:
-    changes: []
+    changes:
+    - live-stage-browse-real-page
 - id: S-live-safety-zone
   as_a: R-operator
   i_want: 换平台或换手机/电脑只切一份安全区预设，重要内容永远落在不会被盖住的范围里
@@ -293,6 +294,9 @@ user_stories:
     changes:
     - domain-orchestration-live-stage
 history:
+- version: 12
+  date: '2027-01-01'
+  note: 挂链 live-stage-browse-real-page：browse.mjs goto 3 次校验 HTTP/空页/WAF 并给 exit 3/4（不再空白页冒充成功）；director browse 非零退出切 demo stage 并打 fallback；brain 写 browse-fallback 如实说明并立即回舞台，flushScene 保证 scene browser 先于 browse 启动；browse-real-page.test.mjs 2/2 绿（真 Chrome 打开 fixture 长页滚动 + cast 面上屏；CDP 关闭 exit1 / 404 exit4 / brain 调用序 scene→browse→stage），整套 live-stage/test/ 30/30 绿；bindings +2 real。
 - version: 11
   date: '2027-01-01'
   note: 挂链 live-stage-safety-zone：POST /api/layout 只写 LIVE_STAGE_ROOT/layout.json 并合并进有效 profiles（不再改代码树 profiles.json），runtime 轮询热重排不 reload；safety-zone.test.mjs 2/2 绿，真 Chrome 159 实测四 live 预设关键块均在安全矩形内（maxOverflow=0）、scale 1/0.8165/1/1；bindings +2 real。

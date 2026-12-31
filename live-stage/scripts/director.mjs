@@ -71,10 +71,9 @@ async function run() {
     await call("SetCurrentProgramScene", { sceneName: "browser" });
     const r = spawnSync("node", [BROWSE, arg || "home"], { encoding: "utf8", timeout: 100000 });
     console.log("browse " + arg + " -> " + (r.stdout || "").trim().slice(0, 300) + " " + (r.stderr || "").trim().slice(0, 200));
-    if (r.status === 3) {                       // 被 WAF 拦：绝不把拦截页留在直播画面里
-      await call("SetInputSettings", { inputName: "WebBrowser", inputSettings: { url: pages.home, width: 1080, height: 1920, fps: 30 }, overlay: true });
-      await call("SetCurrentProgramScene", { sceneName: "web" });
-      console.log("fallback -> web " + pages.home);
+    if (r.status !== 0) {                      // 浏览器不可用 / 页面打不开 / 被拦：绝不把空白页留在直播画面里
+      await call("SetCurrentProgramScene", { sceneName: "demo" });
+      console.log("fallback -> stage (browse " + arg + " exit=" + r.status + ")");
     }
   } else if (verb === "video") {
     if (!arg || arg === "stop") {

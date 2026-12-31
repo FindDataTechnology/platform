@@ -105,6 +105,18 @@ function fastScene(intent) {
   return scene;
 }
 
+// 切场景先于慢动作落盘：定时器还没跑到（缓存命中时 await 不真正让出事件循环）时，
+// 由慢动作入口强制先切场景——保证 OBS 先到 browser 场景，再跑 browse 脚本。
+let pendingScene = null;
+let sceneTimer = null;
+function flushScene() {
+  if (sceneTimer) { clearTimeout(sceneTimer); sceneTimer = null; }
+  if (!pendingScene) return;
+  const it = pendingScene;
+  pendingScene = null;
+  try { fastScene(it); } catch (e) {}
+}
+
 // 片库放映：念白结束后才开片；到点（片长 + 尾巴）由 scheduleRevert 收回字幕舞台
 let videoOn = false;
 function stopVideo() {
@@ -135,10 +147,20 @@ function watchEnded(id, holdMs) {
   }, 400);
 }
 
+// 浏览失败兜底：把真相写进字幕状态，不把空白页/报错说成已经上屏
+function announceBrowseFailure(arg, code) {
+  let prev = {};
+  try { prev = JSON.parse(fs.readFileSync(STATE, "utf8")); } catch (e) {}
+  const msg = "真实页面这会儿没打开，可能是浏览器不可用或页面打不开。我先回到字幕舞台，不拿空白页当已经上屏。";
+  writeState(prev && prev.q ? prev.q : null, msg, false, { kind: "browse-fallback", obj: arg, fallbackCode: code });
+  console.log(`[stage] browse failed ${arg} exit=${code} -> fallback stage: ${msg}`);
+}
+
 // 慢：浏览脚本放后台，不阻塞说话，可被下一条抢占，有硬超时
 function slowAction(intent) {
   const [verb, ...rest] = String(intent).split(":");
   const arg = rest.join(":");
+  flushScene();                                   // 先切场景，再开慢动作（browse 必须先到 browser 场景）
   if (verb === "video") {
     killBg();
     stopVideo();
@@ -180,9 +202,21 @@ function slowAction(intent) {
     bg = null;
     const used = Date.now() - startedAt;
     console.log(`[stage] bg done browse ${arg} exit=${code} ${used}ms`);
+    if (code !== 0) {
+      if (revertTimer) { clearTimeout(revertTimer); revertTimer = null; }
+      announceBrowseFailure(arg, code);
+      director("stage");
+      return;
+    }
     scheduleRevert(Math.max(0, (HOLD.browse || 12000) - used) + 1500);
   });
-  proc.on("error", (e) => { clearTimeout(cap); bg = null; console.log("[stage] bg err " + e.message); director("stage"); });
+  proc.on("error", (e) => {
+    clearTimeout(cap);
+    bg = null;
+    console.log("[stage] bg err " + e.message);
+    announceBrowseFailure(arg, "spawn_error");
+    director("stage");
+  });
 
   // 兜底计时器：即使 exit 事件丢了也回舞台
   scheduleRevert(SLOW_LIMIT + 2000);
@@ -249,7 +283,10 @@ async function handle(rec) {
   writeState({ user: rec.user, text: rec.text }, d.speech, true, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null });
 
   // 1) 声音优先：切场景只是"发出就忘"，不再等它；音频命中缓存则几乎零等待
-  if (d.intent) setTimeout(() => { try { fastScene(d.intent); } catch (e) {} }, 0);
+  if (d.intent) {
+    pendingScene = d.intent;
+    sceneTimer = setTimeout(() => { sceneTimer = null; flushScene(); }, 0);
+  }
 
   let audio = null;
   try { audio = await prepareAudio(d.speech, idx, voice, t0); }
