@@ -2,14 +2,16 @@
 // ── Facet conversation reuse + render smoke (unify-conversation-surface 6.1/6.2) ─
 //
 // 谦面 (facet) has no conversation surface of its own, but it must be able to
-// reuse the shared chat-kit presentation through the existing `@` alias without
+// reuse the shared chat-kit presentation through the shared alias without
 // instantiating 壹座's store or adding zustand to its dependencies (6.1), and a
 // fake controller must render a turn containing a tool/ask with the SAME DOM
 // shape 壹座 renders (6.2).
 //
 // Two lanes:
-//   • source lane (always): facet imports the kit via `@`, keeps zustand out of
-//     its own dependency list, and its presenter never touches useChatStore.
+//   • source lane (always): facet imports the kit via `@platform/core`
+//     (add-surface-contract 3.3 replaced the old `@` → web/src alias with the
+//     canonical shared-core alias), keeps zustand out of its own dependency
+//     list, and its presenter never touches useChatStore.
 //   • render lane (skipped when tooling is absent): esbuild + react-dom/server
 //     renders facet's presenter with a fake controller and asserts the shared
 //     kit's DOM contract appears — the same testids/bubble tokens 壹座 emits.
@@ -105,8 +107,14 @@ function render() {
         "--define:import.meta.glob=__tideImportGlob",
         "--banner:js=globalThis.__tideImportGlob = () => ({});",
         // facet's vite build aliases these; raw esbuild needs both spelled out.
-        `--alias:@platform/core=${path.join(root, "packages/core/src/index.ts")}`,
-        `--alias:@finddatatechnology/facet-components=${path.join(root, "packages/facet-components/src/index.ts")}`,
+        // Point at the SOURCE DIRECTORIES (prefix-wise), the same shape
+        // facet/web/vite.config.ts uses: `@platform/core` is imported with
+        // subpaths (`@platform/core/shared/...`, `@platform/core/store/...`),
+        // and facet-components' chat/primitives is a subpath as well. A file
+        // target would turn `.../index.ts/shared/...` into a missing path.
+        `--alias:@platform/core=${path.join(root, "packages/core/src")}`,
+        `--alias:@platform/lib=${path.join(root, "lib")}`,
+        `--alias:@finddatatechnology/facet-components=${path.join(root, "packages/facet-components/src")}`,
         // facet/web's own vite config aliases chat-kit to the in-repo SOURCE
         // (vite.config.ts: "chat-kit ships source (no prebuilt dist in this
         // checkout)"). Without the same alias here, esbuild resolves the
@@ -141,11 +149,21 @@ test("6.1 facet reuses the shared kit through the @ alias", () => {
   assert.ok(existsSync(presenter), "facet presenter exists");
   const src = read(presenter);
   // The turn renderers are the kit's own files, not a facet copy.
-  assert.match(src, /from ["']@\/components\/chat-kit\/AssistantTurn["']/);
-  assert.match(src, /from ["']@\/components\/chat-kit\/UserTurn["']/);
-  // The alias mechanism is the repo's existing one.
-  assert.match(read(path.join(facetWeb, "vite.config.ts")), /"@": WEB_SRC/);
-  assert.match(read(path.join(facetWeb, "tsconfig.json")), /"@\/\*": \["\.\.\/\.\.\/web\/src\/\*"\]/);
+  // add-surface-contract 3.3: the old `@` → ../../web/src alias was removed;
+  // facet/web now imports shared UI through the canonical `@platform/core`.
+  assert.match(src, /from ["']@platform\/core\/shared\/components\/chat-kit\/AssistantTurn["']/);
+  assert.match(src, /from ["']@platform\/core\/shared\/components\/chat-kit\/UserTurn["']/);
+  // The alias mechanism is the canonical shared-core alias.
+  assert.match(
+    read(path.join(facetWeb, "vite.config.ts")),
+    /"@platform\/core":\s*path\.resolve\(import\.meta\.dirname,\s*"\.\.\/\.\.\/packages\/core\/src"\)/,
+  );
+  assert.match(
+    read(path.join(facetWeb, "tsconfig.json")),
+    /"@platform\/core\/\*":\s*\[\s*"\.\.\/\.\.\/packages\/core\/src\/\*"/,
+  );
+  // The cross-app `@` alias must stay deleted (import gate: no facade back into web/src).
+  assert.doesNotMatch(read(path.join(facetWeb, "vite.config.ts")), /"@":\s*WEB_SRC/);
 });
 
 test("6.1 facet keeps zustand out and never instantiates the 壹座 store", () => {
