@@ -1,0 +1,15 @@
+{
+  "schema": "ability/1",
+  "id": "meeting-stt",
+  "name": "会议语音转写入口",
+  "version": "1.0.0",
+  "domain": "serious-social",
+  "summary": "可插拔的会议口头提问转写 adapter；未配置或不可用时明确降级为只读会议聊天文字，不伪造听懂。",
+  "contract": {
+    "input": "transcribe(audioBase64, {url?, token?, timeoutMs?})；默认读 MEETING_STT_URL / MEETING_STT_TOKEN。",
+    "output": "{ ok:true, text } 或 { ok:false, reason, fallback:'chat-only' }；status() 返回当前模式。",
+    "boundary": "只做音频到文字的外部转写调用，不含问答、TTS 或会议控制；转写结果交由 intro-corpus.answer 的同一队列处理。"
+  },
+  "consumers": ["meet.mjs"],
+  "exposes": ["ability.json", "SPEC.md", "index.mjs"]
+}

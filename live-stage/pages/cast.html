@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>寻数星研 · 产品实操演示</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; }
+  body { background: radial-gradient(900px 600px at 20% 0%, #16234d 0%, #060a16 70%); color: #e6ebff; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; position: relative; }
+  .safe {
+    position: absolute; left: var(--safe-left, 44px); right: var(--safe-right, 44px);
+    top: var(--safe-top, 170px); bottom: var(--safe-bottom, 660px);
+    display: flex; flex-direction: column;
+  }
+  .top { display: flex; align-items: center; gap: 16px; height: 68px; }
+  .pill { display: inline-flex; align-items: center; gap: 10px; font-size: 26px; letter-spacing: 2px; color: #38e1c8; border: 2px solid rgba(56, 225, 200, .45); border-radius: 999px; padding: 6px 20px; white-space: nowrap; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: #ff4d5e; box-shadow: 0 0 14px #ff4d5e; }
+  .who { margin-left: auto; font-size: 24px; color: #8fa3cc; white-space: nowrap; }
+  h1 { margin-top: 12px; font-size: 50px; font-weight: 800; letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .board {
+    margin-top: 18px; flex: 1; min-height: 0; border-radius: 26px; overflow: hidden;
+    border: 2px solid #25305a; background: #0b1020; display: flex; align-items: center; justify-content: center;
+  }
+  .board img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; display: block; }
+
+  .cap { margin-top: 18px; height: 200px; overflow: hidden; background: rgba(11, 16, 32, .94); border-left: 8px solid #38e1c8; border-radius: 14px; padding: 14px 22px; font-size: 32px; line-height: 1.42; box-shadow: 0 0 0 2px rgba(56, 225, 200, .16) inset; }
+  .cap .who2 { font-size: 23px; color: #38e1c8; letter-spacing: 2px; margin-bottom: 4px; }
+  .cap .txt { color: #eef2ff; height: 128px; overflow: hidden; }
+
+  .foot { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 22px; color: #7f8db4; }
+  .brand { font-weight: 700; color: #cdd8f5; letter-spacing: 1px; white-space: nowrap; }
+  #url { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px; }
+
+  /* 平台遮挡带里的低优先级内容：被盖住不丢信息，没盖住时补上介绍 */
+  .floor {
+    position: absolute; left: var(--safe-left, 44px); right: var(--safe-right, 44px); bottom: 0;
+    height: var(--safe-bottom, 660px); padding-bottom: 40px;
+    display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; pointer-events: none;
+  }
+  .floor .wm { font-size: 150px; font-weight: 800; letter-spacing: 12px; color: rgba(56,225,200,.05); white-space: nowrap; }
+  .floor .hint { font-size: 26px; color: #7f8db4; }
+  .floor .hint b { color: #9ff0dc; }
+</style>
+</head>
+<body>
+<div class="safe">
+  <div class="top">
+    <div class="pill"><span class="dot"></span>LIVE · AI 正在操作浏览器</div>
+    <div class="who">小研 · 自动主播</div>
+  </div>
+  <h1>真实产品 · 现场实操</h1>
+
+  <div class="board"><img id="cast" src="/cast.jpg" alt="browser" /></div>
+
+  <div class="cap">
+    <div class="who2">小研 · 正在讲解</div>
+    <div class="txt" id="cap" data-fit data-fit-base="32">…</div>
+  </div>
+
+  <div class="foot">
+    <div class="brand">寻数 FINDDATA · 潮汐 TIDE</div>
+    <div id="url">…</div>
+  </div>
+</div>
+
+<div class="floor">
+  <div class="wm">FINDDATA</div>
+  <div class="hint">现在演示的是<b>正在跑的真站点</b>，不是截图 —— 打弹幕说想看哪一页，我现场点给你看。</div>
+</div>
+<script src="/ability/stage-present/runtime.js"></script>
+<script src="/layout.js"></script>
+<script>
+  const img = document.getElementById("cast");
+  let started = false;
+  setInterval(() => { img.src = "/cast.jpg?t=" + Date.now(); }, 400);
+
+  let capText = "";
+  async function tick() {
+    try {
+      const r = await fetch("/state?t=" + Date.now(), { cache: "no-store" });
+      const j = await r.json();
+      if (j && j.a && j.a !== capText) {
+        capText = j.a;
+        const el = document.getElementById("cap");
+        el.textContent = j.a;
+        window.LAYOUT.fit(el);
+      }
+    } catch (e) {}
+    setTimeout(tick, 700);
+  }
+  tick();
+
+  setInterval(async () => {
+    try {
+      const r = await fetch("/cast.json?t=" + Date.now(), { cache: "no-store" });
+      const j = await r.json();
+      if (j.url) document.getElementById("url").textContent = j.url.replace(/^https?:\/\//, "").slice(0, 44);
+    } catch (e) {}
+  }, 1500);
+</script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+// 介绍能力运行时 v1：固定语料 + 配方组合，不再现场生成
+// 结构：corpus（场景化问答库，带版本）+ recipes（介绍骨架）→ 每条回答 = hook + body + cta
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = process.env.LIVE_CONTENT || "D:/live-stage/content";
+const FOLLOWUPS = process.env.LIVE_FOLLOWUPS || "D:/live-stage/followups.jsonl";
+
+const ENT_BONUS = 12;
+const MIN_SCORE = 3;
+const GENERIC = ["介绍", "讲讲", "说说", "讲一下", "讲下", "有什么", "能做什么", "都有什么", "干啥的", "产品"];
+const DETAIL = ["详细", "具体", "展开", "多说", "深入", "细讲", "讲讲原理"];
+
+const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
+
+let cache = { key: "", data: null };
+
+export function load(scene) {
+  const active = JSON.parse(fs.readFileSync(path.join(ROOT, "active.json"), "utf8"));
+  const file = active[scene || "live"] || active.live;
+  const recipes = JSON.parse(fs.readFileSync(path.join(ROOT, "recipes.json"), "utf8"));
+  const corpus = JSON.parse(fs.readFileSync(path.join(ROOT, "corpora", file), "utf8"));
+  return { corpus, recipes, file, overlay: loadOverlay(scene) };
+}
+
+// 场景声层：频道差异只声明、不复制语料。
+// 语料事实（讲什么）留在 corpus 里共享；措辞差异（对谁讲、怎么称呼、往哪引导）放 scenes/<scene>.json。
+// 声明式规则三种：replace（逐条替换字段）、cta（按 cat 换收尾，用于直播腔收尾）、drop（该场景不提这条）。
+// 没命中任何规则的文本逐字节不动——直播频道的既有读音因此完全不变，TTS 缓存不失效。
+export function loadOverlay(scene) {
+  try {
+    const p = path.join(ROOT, "scenes", String(scene || "live") + ".json");
+    if (!fs.existsSync(p)) return null;
+    const o = JSON.parse(fs.readFileSync(p, "utf8"));
+    return o && o.scene ? o : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function applyOverlay(item, overlay) {
+  if (!overlay) return item;
+  if ((overlay.drop || []).includes(item.id)) return null;
+  const out = { ...item };
+  const rep = (overlay.replace || {})[item.id] || {};
+  for (const f of ["hook", "body", "bodyFull", "cta"]) {
+    if (typeof rep[f] === "string") out[f] = rep[f];
+  }
+  const byCat = (overlay.cta || {})[item.cat];
+  if (typeof byCat === "string" && rep.cta === undefined) out.cta = byCat;
+  else if (Array.isArray(byCat) && rep.cta === undefined) out.cta = byCat[hash(out.id) % byCat.length];
+  return out;
+}
+
+function hash(s) {
+  let h = 0;
+  for (const ch of String(s)) h = (h * 31 + ch.codePointAt(0)) % 100000;
+  return h;
+}
+
+export function activeCorpus(scene) {
+  const { corpus, file } = load(scene);
+  return { corpus: corpus.corpus, scene: corpus.scene, version: corpus.version, file, items: corpus.items.length };
+}
+
+function pick(items, t) {
+  let best = null;
+  let bestScore = 0;
+  for (const it of items) {
+    const m = it.match || {};
+    if ((m.not || []).some((n) => t.includes(norm(n)))) continue;
+    let base = 0;
+    for (const k of m.k || []) { const kk = norm(k); if (kk && t.includes(kk)) base += kk.length; }
+    const anchored = (m.ent || []).some((e) => { const ee = norm(e); return ee && t.includes(ee); });
+    const score = base + (anchored ? ENT_BONUS : 0);
+    if (!anchored && base < 2) continue;
+    if (score > bestScore) { bestScore = score; best = it; }
+  }
+  return bestScore >= MIN_SCORE ? best : null;
+}
+
+function clean(s) {
+  const str = String(s || "").trim();
+  if (!str) return "";
+  return /[。！？…]$/.test(str) ? str : str + "。";
+}
+
+// 变体选择：同一个对象永远选同一条（保证语音缓存可命中），不同对象分散到不同措辞
+function pickVariant(v, key, avoid) {
+  let list = Array.isArray(v) && v.length ? v.slice() : [v || ""];
+  if (avoid) {
+    const a = String(avoid).slice(0, 2);
+    const ok = list.filter((x) => !String(x).startsWith(a));
+    if (ok.length) list = ok;
+  }
+  let h = 0;
+  for (const ch of String(key)) h = (h * 31 + ch.codePointAt(0)) % 100000;
+  return list[h % list.length];
+}
+
+function compose(item, recipes, t, meta) {
+  const r = (recipes.recipes || {})[item.cat] || recipes.recipes.fallback;
+  const detail = DETAIL.some((d) => t.includes(norm(d)));
+  const body = detail ? (item.bodyFull || item.body) : item.body;
+  const hook = item.hook !== undefined ? item.hook : pickVariant(r.hook, item.id, body);
+  const cta = item.cta !== undefined ? item.cta : pickVariant(r.cta, (item.id || "") + "|cta");
+  const speech = [clean(hook), clean(body), clean(cta)].filter(Boolean).join("");
+
+  let intent = item.intent || null;
+  const demo = item.demo || r.demo;            // 条目级 demo 优先于配方
+  if (!intent && demo) {
+    if (demo.kind === "browse") intent = "browse:" + (demo.script || "home");
+    else if (demo.kind === "web") intent = "web:" + (demo.script || "home");
+    else if (demo.kind === "qr") intent = "qr";
+    else if (demo.kind === "video") intent = "video:" + (demo.id || "");
+  }
+  return {
+    speech,
+    bodyOnly: body,
+    intent,
+    id: item.id,
+    cat: item.cat,
+    tier: item.tier,
+    recipe: item.cat,
+    kind: meta.kind || "object",
+    version: meta.version,
+    file: meta.file,
+  };
+}
+
+function nextFollowupNo() {
+  try { return fs.readFileSync(FOLLOWUPS, "utf8").split(/\r?\n/).filter(Boolean).length + 1; }
+  catch (e) { return 1; }
+}
+
+export function registerFollowup(text, user) {
+  const no = nextFollowupNo();
+  try { fs.appendFileSync(FOLLOWUPS, JSON.stringify({ no, ts: Date.now(), user: user || "", text: String(text || "") }) + "\n", "utf8"); } catch (e) {}
+  return no;
+}
+
+export function answer(text, user, scene) {
+  const { corpus, recipes, file, overlay } = load(scene);
+  const t = norm(text);
+  if (!t) return null;
+  const meta = { version: corpus.version, file, sceneName: overlay ? overlay.scene : (scene || "live") };
+
+  // 先把场景声层落到条目上，再走同一套命中逻辑：命中判定用的是共享语料，措辞用的是本频道声明。
+  const items = corpus.items.map((i) => applyOverlay(i, overlay)).filter(Boolean);
+  const fbOverlay = overlay && overlay.fallback && typeof overlay.fallback === "object" ? overlay.fallback : null;
+
+  const core = pick(items.filter((i) => i.tier === "core"), t);
+  if (core) return compose(core, recipes, t, meta);
+
+  const normal = pick(items.filter((i) => i.tier !== "core"), t);
+  if (normal) return compose(normal, recipes, t, meta);
+
+  if (GENERIC.some((g) => t.includes(norm(g)))) {
+    const o = items.find((i) => i.id === "lines") || items.find((i) => i.id === "overview");
+    if (o) return compose(o, recipes, t, { ...meta, kind: "lines-fallback" });
+  }
+
+  const no = registerFollowup(text, user);
+  const fb = (recipes.recipes || {}).fallback || {};
+  const fbHook = (fbOverlay && fbOverlay.hook) || fb.hook;
+  const fbCta = (fbOverlay && fbOverlay.cta) || fb.cta;
+  const fbBody = (fbOverlay && fbOverlay.body) || `我手头没有核实过的答案，不瞎编，已经记成待补第 ${no} 号。`;
+  return {
+    speech: [clean(fbHook), String(fbBody).replace(/\{no\}/g, no), clean(fbCta)].filter(Boolean).join(""),
+    intent: null,
+    id: null,
+    cat: "fallback",
+    tier: "none",
+    recipe: "fallback",
+    kind: "followup",
+    followupNo: no,
+    version: corpus.version,
+    file,
+  };
+}

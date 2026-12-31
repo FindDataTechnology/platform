@@ -1,0 +1,52 @@
+{
+  "id": "stage-present",
+  "name": "在场呈现",
+  "version": "1.0.0",
+  "kind": "ability",
+  "summary": "把一个场合里「要给人看的东西」按频道约束摆到屏上：画布尺寸 + 安全区 + 叠层策略 + 等比缩放。直播、会议、展台、录屏都消费同一份运行时。",
+  "why": "不同频道（手机直播 / 电脑直播 / 会议共享 / 无遮挡大屏）对画面的可用区域要求不同，把这些差异写进档案，而不是写进每个页面；换频道只换档案，不重写页面。",
+  "contract": {
+    "profiles": "profiles.json：channels.<channel>.canvas{w,h} + profiles.<preset>{top,bottom,left,right} + current",
+    "runtime": "runtime.js：StagePresent.init({channel}) → CSS 变量 --safe-* / --canvas-w/h + data-channel/data-layout；.safe > .canvas 按 data-design-w/h 等比缩放；[data-fit] 文本自动缩字号",
+    "events": "window 'layoutchange'（detail = 当前展平后的布局对象）",
+    "http": "GET /ability/stage-present/profiles.json；GET /layout.json?channel=…；POST /api/layout {channel?,preset?,top?,bottom?,left?,right?}",
+    "verifiers": [
+      "ability/test-ability-contract.mjs"
+    ],
+    "input": "频道名 + 画布尺寸 + 安全区预设（profiles.json）；页面调用 StagePresent.init({channel})。",
+    "output": "CSS 变量 --safe-* / --canvas-w/h、data-channel/data-layout/data-preset、layoutchange 事件；.safe > .canvas 按安全区等比缩放。",
+    "boundary": "只负责画面呈现约束，不含讲解内容、语音合成、输入采集或宿主执行。"
+  },
+  "channels": [
+    {
+      "id": "live",
+      "canvas": "1080x1920",
+      "consumers": [
+        "stage.html",
+        "cast.html",
+        "video.html"
+      ]
+    },
+    {
+      "id": "meeting",
+      "canvas": "1920x1080",
+      "consumers": [
+        "meeting.html"
+      ]
+    }
+  ],
+  "exposes": [
+    "profiles.json",
+    "runtime.js",
+    "ability.json",
+    "SPEC.md"
+  ],
+  "schema": "ability/1",
+  "domain": "serious-social",
+  "consumers": [
+    "stage.html",
+    "cast.html",
+    "video.html",
+    "meeting.html"
+  ]
+}

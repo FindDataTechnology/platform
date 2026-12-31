@@ -1,0 +1,12 @@
+# 运行态与体积物（live-stage 仓内卫生：见 scripts/check-repo-hygiene.mjs）
+node_modules/
+videos/
+out/
+cache/
+chrome-profile/
+*.jsonl
+*.log
+*.bak
+._*
+hall-config.json
+state.json

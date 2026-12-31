@@ -1,0 +1,30 @@
+{
+  "$schema": "介绍库结构 v1",
+  "corpus": {
+    "corpus": "语料名（live / hall / booth …）",
+    "scene": "这套语料用在什么场合，一句话描述",
+    "version": "语义化版本，改语料就升版本",
+    "updatedAt": "YYYY-MM-DD",
+    "locale": "BCP-47，例如 zh-CN",
+    "audience": "这批观众是谁",
+    "tone": "语气与句式约束",
+    "rules": ["写语料时必须遵守的硬规则"],
+    "items": ["见 item"]
+  },
+  "item": {
+    "id": "稳定标识，改内容不改 id",
+    "cat": "product | capability | company | compare | commercial | demo | smalltalk",
+    "tier": "core（重要问题，固定话术，优先命中）| normal",
+    "hook": "开头一句（可省，省了套配方）",
+    "body": "短主体，默认念这条，40~60 字",
+    "bodyFull": "长主体，观众说「详细讲讲」才念",
+    "cta": "收尾一句（可省，省了套配方）",
+    "match": {
+      "k": ["触发词"],
+      "ent": ["实体名，命中加权"],
+      "not": ["排除词，命中即跳过"]
+    },
+    "intent": "可选，舞台动作意图，格式 verb:arg"
+  },
+  "compose_rule": "speech = hook + body + cta，三段缺一段即视为不合格条目；body 必须是一句完整的话，不允许从中间截断。"
+}

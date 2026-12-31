@@ -25,6 +25,7 @@
 			"!tmp",
 			"!data",
 			"!openspec",
+			"!live-stage",
 			"!**/node_modules"
 		]
 	},

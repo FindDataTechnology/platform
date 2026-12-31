@@ -1,0 +1,292 @@
+// 直播大脑 v5
+// 变化：
+// 1) 讲解走「对象检索」(explain.mjs + catalog.json)，命中即讲，泛讲解意图回落总览，彻底不中才登记待补（不再空口承诺）
+// 2) 出声优先：先切场景(快) → 立刻 TTS → 声音出来后再把慢动作(浏览/滚动)丢到后台，绝不因为演示卡住声音
+// 3) 慢动作可抢占、有硬超时(45s)，到点无条件回字幕舞台
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { spawn, spawnSync } from "node:child_process";
+import { synth as ttsSynth, cacheKey as ttsKey, plausible } from "./ability/voice-tts/index.mjs";
+import { answer as introAnswer, activeCorpus } from "./ability/intro-corpus/index.mjs";
+
+const ROOT = "D:/live-stage";
+const DMK = path.join(ROOT, "danmaku.jsonl");
+const STATE = path.join(ROOT, "state.json");
+const PERSONA = path.join(ROOT, "persona.json");
+const OUT = path.join(ROOT, "out");
+const PLAY = path.join(ROOT, "play.ps1");
+const DIRECTOR = path.join(ROOT, "director.mjs");
+const DEFAULT_PERSONA = { voice: "zh-CN-XiaoxiaoNeural", name: "小研", corpus: "live" };
+
+const VOICES = {
+  晓晓: "zh-CN-XiaoxiaoNeural",
+  晓伊: "zh-CN-XiaoyiNeural",
+  云希: "zh-CN-YunxiNeural",
+  云夏: "zh-CN-YunxiaNeural",
+  云扬: "zh-CN-YunyangNeural",
+  云健: "zh-CN-YunjianNeural",
+};
+
+// 演示场景停留（毫秒）：声音播完后再留一段时间给观众看画面
+const HOLD = { browse: 12000, qr: 20000, web: 4000, video: 15000 };
+const SCENE_OF = { browse: "browser", qr: "qr", web: "web", demo: "demo", host: "host" };
+const SLOW_LIMIT = 45000;
+const VIDEOS = path.join(ROOT, "videos", "videos.json");
+
+function videoSeconds(id) {
+  try { const j = JSON.parse(fs.readFileSync(VIDEOS, "utf8")); return Number((j.items || {})[id]?.seconds) || 15; } catch (e) { return 15; }
+}
+
+fs.mkdirSync(OUT, { recursive: true });
+
+let count = 0;
+let seen = 0;
+let busy = false;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function readPersona() {
+  try { return { ...DEFAULT_PERSONA, ...JSON.parse(fs.readFileSync(PERSONA, "utf8")) }; }
+  catch (e) { return { ...DEFAULT_PERSONA }; }
+}
+function writePersona(p) { fs.writeFileSync(PERSONA, JSON.stringify(p, null, 2), "utf8"); }
+
+function writeState(q, a, speakingFlag, extra) {
+  const s = { q, a, speaking: speakingFlag, count, updatedAt: Date.now(), persona: readPersona(), corpus: corpusInfo(), ...(extra || {}) };
+  const tmp = STATE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(s));
+  fs.renameSync(tmp, STATE);
+}
+
+function corpusInfo() {
+  try { return activeCorpus(readPersona().corpus || "live"); } catch (e) { return { error: String(e.message) }; }
+}
+
+// ---------- 舞台 ----------
+let bg = null;          // {proc, verb, arg, startedAt}
+let revertTimer = null;
+
+function director(verb, arg) {
+  const r = spawnSync("node", [DIRECTOR, verb, arg || ""], { encoding: "utf8", timeout: 60000 });
+  const tail = ((r.stdout || "") + (r.stderr || "")).trim().slice(0, 160);
+  console.log(`[director] ${verb} ${arg || ""} -> exit=${r.status} ${tail}`);
+  return r.status === 0;
+}
+
+function killBg() {
+  if (bg && bg.proc) {
+    try { bg.proc.kill(); } catch (e) {}
+    console.log("[stage] preempted previous action " + bg.verb + " " + bg.arg);
+  }
+  bg = null;
+}
+
+function scheduleRevert(afterMs) {
+  if (revertTimer) clearTimeout(revertTimer);
+  revertTimer = setTimeout(() => {
+    revertTimer = null;
+    if (bg) return;                     // 后台动作还在跑，等它自己收尾
+    videoOn = false;                    // director stage 会顺手把片源清掉
+    director("stage");
+  }, Math.max(1500, afterMs));
+}
+
+// 快：只切场景，几百毫秒
+function fastScene(intent) {
+  const verb = String(intent).split(":")[0];
+  if (verb === "video") return null;      // 放片要等念白结束，不能先切到空片场
+  const scene = SCENE_OF[verb];
+  if (scene) director("scene", scene);
+  return scene;
+}
+
+// 片库放映：念白结束后才开片；到点（片长 + 尾巴）由 scheduleRevert 收回字幕舞台
+let videoOn = false;
+function stopVideo() {
+  if (endWatch) { clearInterval(endWatch); endWatch = null; }
+  if (!videoOn) return;
+  videoOn = false;
+  console.log("[stage] video stop");
+  director("video", "stop");
+}
+
+// 片尾监听：video.html 报 ended=true 后，片尾卡停 1.5s 就收回字幕舞台（不等满 hold）
+let endWatch = null;
+function watchEnded(id, holdMs) {
+  if (endWatch) clearInterval(endWatch);
+  const stateFile = path.join(OUT, "video-state.json");
+  const startedAt = Date.now();
+  endWatch = setInterval(() => {
+    if (!videoOn) { clearInterval(endWatch); endWatch = null; return; }
+    if (Date.now() - startedAt > holdMs + 3000) { clearInterval(endWatch); endWatch = null; return; }
+    try {
+      const st = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+      if (st && st.id === id && st.ended && Date.now() - startedAt > 1500) {
+        clearInterval(endWatch); endWatch = null;
+        console.log("[stage] video ended " + id + " -> revert in 2500ms");
+        scheduleRevert(2500);
+      }
+    } catch (e) {}
+  }, 400);
+}
+
+// 慢：浏览脚本放后台，不阻塞说话，可被下一条抢占，有硬超时
+function slowAction(intent) {
+  const [verb, ...rest] = String(intent).split(":");
+  const arg = rest.join(":");
+  if (verb === "video") {
+    killBg();
+    stopVideo();
+    const hold = Math.min(240000, Math.max(8000, videoSeconds(arg) * 1000 + 15000));
+    videoOn = true;
+    console.log(`[stage] video start ${arg} hold=${hold}ms`);
+    const r = spawnSync("node", [DIRECTOR, "video", arg], { encoding: "utf8", timeout: 30000 });
+    console.log("[director] video " + arg + " -> exit=" + r.status + " " + String(r.stdout || "").trim().slice(0, 120));
+    if (r.status !== 0) { videoOn = false; scheduleRevert(2500); return; }
+    scheduleRevert(hold);
+    watchEnded(arg, hold);
+    return;
+  }
+  stopVideo();
+  if (verb !== "browse") {                        // 非浏览类只有切场景，不需要后台
+    scheduleRevert(HOLD[verb] || 4000);
+    return;
+  }
+  killBg();
+  const logFile = path.join(OUT, "bg.log");
+  const fd = fs.openSync(logFile, "a");
+  const proc = spawn("node", [DIRECTOR, "browse", arg], { stdio: ["ignore", fd, fd], windowsHide: true });
+  const startedAt = Date.now();
+  bg = { proc, verb, arg, startedAt };
+  console.log(`[stage] bg start browse ${arg}`);
+
+  const cap = setTimeout(() => {
+    if (bg && bg.proc === proc) {
+      console.log("[stage] bg 超时 " + SLOW_LIMIT + "ms，强制收尾");
+      try { proc.kill(); } catch (e) {}
+      bg = null;
+      director("stage");
+    }
+  }, SLOW_LIMIT);
+
+  proc.on("exit", (code) => {
+    clearTimeout(cap);
+    if (!bg || bg.proc !== proc) return;           // 已被抢占
+    bg = null;
+    const used = Date.now() - startedAt;
+    console.log(`[stage] bg done browse ${arg} exit=${code} ${used}ms`);
+    scheduleRevert(Math.max(0, (HOLD.browse || 12000) - used) + 1500);
+  });
+  proc.on("error", (e) => { clearTimeout(cap); bg = null; console.log("[stage] bg err " + e.message); director("stage"); });
+
+  // 兜底计时器：即使 exit 事件丢了也回舞台
+  scheduleRevert(SLOW_LIMIT + 2000);
+}
+
+// ---------- 应答 ----------
+function decide(text, persona) {
+  if (/换.{0,2}(声音|音色|角色)/.test(text)) {
+    const hit = Object.keys(VOICES).find((k) => text.includes(k));
+    if (hit) {
+      writePersona({ ...persona, voice: VOICES[hit] });
+      return { speech: `好，我现在换成${hit}的声音，还行吗？`, intent: null, id: "voice", kind: "voice" };
+    }
+    return { speech: "想听哪个声音？可以打在弹幕里说，换个声音，晓伊，或者云希。", intent: null, id: "voice", kind: "voice" };
+  }
+  const scene = persona.corpus || "live";
+  const r = introAnswer(text, "", scene);
+  return r ? { speech: r.speech, intent: r.intent, id: r.id, kind: r.kind, tier: r.tier, recipe: r.recipe, version: r.version, followupNo: r.followupNo } : null;
+}
+
+const CACHE = path.join(ROOT, "cache", "tts");
+const cacheKey = (text, voice) => ttsKey(text, voice);
+
+async function prepareAudio(text, idx, voice, t0) {
+  const cached = path.join(CACHE, cacheKey(text, voice));
+  if (fs.existsSync(cached)) {
+    const size = fs.statSync(cached).size;
+    if (size > 4096 && plausible(text, size)) {
+      console.log(`[tts] turn=${idx} CACHE HIT ${path.basename(cached)} ${size}B`);
+      return cached;
+    }
+    console.log(`[tts] cache 不可信，重新合成 ${path.basename(cached)} ${size}B ${String(text).length}字`);
+  }
+
+  const turnDir = path.join(OUT, "turn-" + idx);
+  const ttsT0 = Date.now();
+  const r = await ttsSynth(text, voice, turnDir, 3);
+  if (!r) { console.log(`[tts] turn=${idx} 三次都失败，本条只出字幕`); return null; }
+  console.log(`[tts] turn=${idx} voice=${voice} ${r.size}B ${Date.now() - ttsT0}ms tries=${r.tries} -> ${r.audioFilePath}`);
+
+  try {
+    fs.mkdirSync(CACHE, { recursive: true });
+    fs.copyFileSync(r.audioFilePath, cached);
+    console.log(`[tts] cached ${path.basename(cached)}`);
+  } catch (e) { console.log("[tts] cache write skip " + e.message); }
+  return r.audioFilePath;
+}
+
+function playAudio(audioFilePath, idx, t0) {
+  console.log(`[first-sound] #${idx} 约 ${Date.now() - t0}ms 后出声`);
+  const r = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", PLAY, "-Path", audioFilePath], { encoding: "utf8", timeout: 120000 });
+  console.log(`[play] exit=${r.status} ${(r.stdout || "").trim().slice(0, 120)} ${(r.stderr || "").trim().slice(0, 120)}`);
+}
+
+async function handle(rec) {
+  count++;
+  const idx = count;
+  const t0 = Date.now();
+  const persona = readPersona();
+  const d = decide(rec.text, persona);
+  const voice = readPersona().voice;
+  console.log(`[danmaku] #${idx} ${rec.user}: ${rec.text} => ${d.speech}` +
+    (d.intent ? `  [[${d.intent}]]` : "") + (d.kind ? ` <${d.kind}:${d.id || "-"}|${d.recipe || "-"}|v${d.version || "-"}>` : ""));
+  writeState({ user: rec.user, text: rec.text }, d.speech, true, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null });
+
+  // 1) 声音优先：切场景只是"发出就忘"，不再等它；音频命中缓存则几乎零等待
+  if (d.intent) setTimeout(() => { try { fastScene(d.intent); } catch (e) {} }, 0);
+
+  let audio = null;
+  try { audio = await prepareAudio(d.speech, idx, voice, t0); }
+  catch (e) { console.log("[err] " + e.message); }
+
+  // 2) 声音立刻出来
+  if (audio) playAudio(audio, idx, t0);
+
+  // 3) 慢动作丢后台（可抢占、有超时），念白立刻结束
+  writeState({ user: rec.user, text: rec.text }, d.speech, false, { kind: d.kind, obj: d.id, recipe: d.recipe, followupNo: d.followupNo || null });
+  if (d.intent) slowAction(d.intent);
+  console.log(`[latency] #${idx} 念白结束 ${Date.now() - t0}ms (${d.kind || "?"})`);
+}
+
+function poll() {
+  if (busy) return;
+  try {
+    if (!fs.existsSync(DMK)) return;
+    const lines = fs.readFileSync(DMK, "utf8").split(/\r?\n/).filter(Boolean);
+    if (lines.length > seen) {
+      const fresh = lines.slice(seen);
+      seen = lines.length;
+      busy = true;
+      (async () => {
+        for (const l of fresh) {
+          try {
+            const rec = JSON.parse(l);
+            if (rec && rec.text) await handle(rec);
+          } catch (e) { console.log("[rec] " + e.message); }
+        }
+        busy = false;
+      })();
+    }
+  } catch (e) {
+    console.log("[poll] " + e.message);
+  }
+}
+
+try {
+  if (fs.existsSync(DMK)) seen = fs.readFileSync(DMK, "utf8").split(/\r?\n/).filter(Boolean).length;
+} catch (e) {}
+writeState(null, "", false, { boot: true });
+setInterval(poll, 700);
+console.log("brain v5 started; skipping " + seen + " old lines; corpus=" + JSON.stringify(corpusInfo()) + " persona=" + JSON.stringify(readPersona()));
