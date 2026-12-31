@@ -945,7 +945,7 @@ function resetStaleRunningPackets(sprint, persist) {
 }
 
 function isTransientAcpError(text) {
-  return /MCP servers did not become ready in time|ACP Internal error|ACP "invalid argument"|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up|fetch failed|rate limit|too many requests|\b429\b|overloaded|temporarily unavailable|No space left on device/i.test(String(text ?? ""));
+  return /MCP servers did not become ready in time|ACP Internal error|ACP "invalid argument"|ACP agent exited \(code \d+|ACP agent exited \(signal|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up|fetch failed|rate limit|too many requests|\b429\b|overloaded|temporarily unavailable|No space left on device/i.test(String(text ?? ""));
 }
 
 // Errors that indicate the local ACP runtime itself is broken for every
@@ -1105,7 +1105,18 @@ function commitPacketWorktree({ sprint, packet }) {
     return { ok: true, changed: false, commitSha: null, changedFiles: [] };
   }
   const branchCheckout = tryGitWithError(wt, ["checkout", "-q", "-B", packet.branch]);
-  if (!branchCheckout.ok) return { ok: false, error: branchCheckout.stderr || "git checkout -B failed" };
+  if (!branchCheckout.ok) {
+    // The agent can leave the worktree on a detached HEAD (e.g. after subtree
+    // merges or manual checkouts). Re-attach the packet branch by moving the
+    // ref instead of a worktree checkout, which can fail on lock/file
+    // contention. HEAD already holds the commit, so nothing is lost.
+    const ref = `refs/heads/${packet.branch}`;
+    const update = tryGitWithError(wt, ["update-ref", ref, head]);
+    const attach = update.ok ? tryGitWithError(wt, ["symbolic-ref", "HEAD", ref]) : update;
+    if (!update.ok || !attach.ok) {
+      return { ok: false, error: branchCheckout.stderr || update.stderr || attach.stderr || "git checkout -B failed" };
+    }
+  }
   const changedFiles = (tryGit(wt, ["diff", "--name-only", `${baseSha}..HEAD`]) || "").split(/\r?\n/).filter(Boolean);
   return { ok: true, changed: changedFiles.length > 0, commitSha: head, changedFiles };
 }

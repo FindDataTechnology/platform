@@ -426,6 +426,22 @@ test("workstream auto recovery honors policy attempts/backoff/statuses and trips
   assert.equal(nonRetryable.attempts, 0);
   assert.ok(nonRetryable.skipped.some((item) => item.reason === "not_retryable"));
 
+  // A historical candidate failure whose lastError is now recognized as a
+  // runtime failure (the ACP child process exited) is retryable again.
+  const upgraded = readSprintRecord(backoffId, { dir: sprintDir });
+  Object.assign(upgraded.packets[0], {
+    status: "failed",
+    failureRetryable: false,
+    failureKind: "candidate",
+    lastError: "facet: ACP agent exited (code 3, signal null)",
+    finishedAt: Date.now() - 120000,
+  });
+  upgraded.status = "failed";
+  saveSprintRecord(upgraded, { dir: sprintDir });
+  const recoveredUpgraded = autoRecoverWorkstreamRuns("tdd-backoff", { env, dispatchDir });
+  assert.equal(recoveredUpgraded.attempts, 1, JSON.stringify(recoveredUpgraded));
+  assert.equal(readSprintRecord(backoffId, { dir: sprintDir }).packets[0].status, "queued");
+
   // Circuit breaker: two consecutive failed runs pause the workstream automatically.
   createWorkstream({
     id: "tdd-breaker",
