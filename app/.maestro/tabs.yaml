@@ -51,7 +51,11 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: tabs-04-library
     label: More hub with the resource library is visible again
-- tapOn: '.*对话.*|.*Chat.*'
+# Anchor the tab label: the More hub's empty-library sentence ends "...from
+# chats land here" in English, and the unanchored `.*Chat.*` matched that
+# sentence instead of the bottom tab (run 53039924091 stayed on More). On iOS
+# React Navigation appends ", tab, n of 5", hence the trailing `.*`.
+- tapOn: '^(对话|Chat).*'
 - assertVisible: '.*工作.*|.*Work.*'
 - takeScreenshot:
     path: tabs-05-work-return

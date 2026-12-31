@@ -86,11 +86,12 @@ test("tabs flow reaches Scheduled and Library through the work-mode More hub", (
   const moreTab = yaml.indexOf("- tapOn: '.*更多.*|.*More.*'");
   const hubLink = yaml.indexOf("id: 'app-more-cron'");
   const returnMore = yaml.indexOf("- tapOn: '.*更多.*|.*More.*'", moreTab + 1);
-  const exitHub = yaml.indexOf("- tapOn: '.*对话.*|.*Chat.*'");
+  const exitHub = yaml.indexOf("- tapOn: '^(对话|Chat).*'");
   assert.ok(moreTab >= 0, "tabs flow must open the More control");
   assert.ok(hubLink > moreTab, "tabs flow must open Scheduled through the More hub link app-more-cron");
   assert.ok(returnMore > hubLink, "tabs flow must return from Scheduled by tapping the More control, not hardware back");
-  assert.ok(exitHub > returnMore, "tabs flow must leave the hub through the Chat/Work tab");
+  assert.ok(exitHub > returnMore, "tabs flow must leave the hub through the anchored Chat/Work tab label");
+  assert.doesNotMatch(yaml, /- tapOn: '\.\*对话\.\*\|\.\*Chat\.\*'/, "unanchored Chat matches the empty-library sentence");
   assert.doesNotMatch(yaml, /^- back$/m, "tabs flow must not rely on hardware back (Android leaves the More hub)");
   assert.doesNotMatch(yaml, /- tapOn: '\.\*定时任务\.\*/);
   assert.doesNotMatch(yaml, /- tapOn: '\.\*资源库\.\*/);
