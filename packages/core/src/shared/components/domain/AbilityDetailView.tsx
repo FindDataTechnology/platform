@@ -24,6 +24,13 @@ import {
 } from "../../lib/localizedContent";
 import { abilityFormGroups, abilityInterfaceOf, localizeWidgetTitle, type AbilityFormKind } from "../../lib/ability-forms";
 import { LOCALE_DISPLAY_NAMES, SUPPORTED_LOCALES } from "../../i18n/config";
+import { SurfaceState } from "../states/SurfaceState";
+import { useChatStore } from "../../../store/chat-store";
+
+export type AbilityUseTarget = "chat";
+
+/** 看板条目（/api/dashboards 的最小读面形状）：只取「哪个看板由这个包声明」。 */
+type BoardRow = { key: string; title?: string; packId?: string | null; href?: string | null };
 
 function Section({ title, hint, children, testId }: { title: string; hint?: string; children: ReactNode; testId?: string }) {
   return (
@@ -41,16 +48,22 @@ export function AbilityDetailView({
   surface,
   abilityId,
   backHref,
+  openChat,
 }: {
   surface: "app" | "facet";
   abilityId: string;
   backHref: string;
+  /** 对话门由 host 决定：facet 写 hash，壹座交给 router（软跳转，不整页刷新）。 */
+  openChat?: (target: AbilityUseTarget) => void;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
   const [previewLocale, setPreviewLocale] = useState<string | null>(null);
+  // 看板是「用它做什么」的落地读面：/api/dashboards 只读，失败就少这一节，
+  // 不影响能力页本身（能力页的数据底盘是 /domains.json）。
+  const [boards, setBoards] = useState<BoardRow[] | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -61,6 +74,14 @@ export function AbilityDetailView({
       })
       .catch(() => {
         if (alive) setErr(true);
+      });
+    fetch("/api/dashboards", { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d) => {
+        if (alive) setBoards(Array.isArray(d?.dashboards) ? d.dashboards : []);
+      })
+      .catch(() => {
+        if (alive) setBoards([]);
       });
     return () => {
       alive = false;
@@ -85,19 +106,41 @@ export function AbilityDetailView({
     surface === "facet" ? `#/abilities/${encodeURIComponent(id)}` : `/abilities/${encodeURIComponent(id)}`;
 
   if (err) {
-    return <p className="text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.detail.errorLoad")}</p>;
+    return (
+      <div data-page-state={err || !ability ? "error" : data ? "ready" : "loading"}>
+        <SurfaceState
+        status="error"
+        title={t("domainsPage.abilityCatalog.detail.errorLoad")}
+        onRetry={() => window.location.reload()}
+        retryLabel={t("domainsPage.abilityCatalog.detail.retry")}
+          testId="ability-detail-error"
+        />
+      </div>
+    );
   }
   if (!data) {
-    return <p className="text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.detail.loading")}</p>;
+    return (
+      <div data-page-state={err || !ability ? "error" : data ? "ready" : "loading"}>
+        <SurfaceState
+          status="loading"
+          title={t("domainsPage.abilityCatalog.detail.loading")}
+          loadingType="list"
+          testId="ability-detail-loading"
+        />
+      </div>
+    );
   }
   if (!ability) {
+    // unknown ≠ empty：目录里没有这条 id（可能已下线或链接拼错），给一条回列表的路。
     return (
-      <div className="space-y-3" data-testid="ability-detail-missing">
-        <p className="text-base font-semibold text-foreground">{t("domainsPage.abilityCatalog.detail.missing")}</p>
-        <p className="text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.detail.missingHint")}</p>
-        <a href={backHref} className="text-sm text-primary no-underline hover:underline">
-          ← {t("domainsPage.abilityCatalog.detail.back")}
-        </a>
+      <div data-page-state={err || !ability ? "error" : data ? "ready" : "loading"}>
+        <SurfaceState
+          status="unknown"
+          title={t("domainsPage.abilityCatalog.detail.missing")}
+          description={t("domainsPage.abilityCatalog.detail.missingHint")}
+          action={{ label: t("domainsPage.abilityCatalog.detail.back"), onClick: () => window.location.assign(backHref) }}
+          testId="ability-detail-missing"
+        />
       </div>
     );
   }
@@ -122,14 +165,68 @@ export function AbilityDetailView({
     { label: ability.domainLabel, label_en: ability.domainLabel_en, label_i18n: ability.domainLabel_i18n },
     locale,
   );
+  const abilityLabel = localizeAbilityLabel(ability, locale);
+  const packLabel = ability.packId ? localizePackLabel(ability, locale) || ability.packId : "";
+  // 哪张看板由"提供它的包"声明：看板不归能力所有，所以只认包这一条归属，
+  // 不去猜「看板里有没有用到这条能力」——那是看板 spec 自己的事。
+  const boardsForAbility = (boards ?? []).filter((b) => ability.packId && b.packId === ability.packId);
+  const boardHref = (b: BoardRow) => {
+    if (b.href && (b.href.startsWith("#") || b.href.startsWith("/api/"))) return b.href;
+    if (surface === "facet") return `#/dashboards/${encodeURIComponent(b.key)}`;
+    return `https://facet.finddatatech.cloud/#/dashboards/${encodeURIComponent(b.key)}`;
+  };
+  // 「用它」不是导流：能力页读懂之后，下一步要么把它要做的事填进对话，要么
+  // 去提供它的功能集/它所属的领域。对话门由 host 决定跳法，文本由本页给。
+  const usePrompt = t("domainsPage.abilityCatalog.detail.useChatPrompt", {
+    label: abilityLabel,
+    domain: domainLabel,
+    id: ability.id,
+  });
+  const onUseChat = () => {
+    try {
+      useChatStore.getState().setComposerDraft(usePrompt);
+    } catch {
+      /* store 不可用（非聊天宿主）：仍然把人送到对话面 */
+    }
+    if (openChat) {
+      openChat("chat");
+      return;
+    }
+    if (surface === "facet") window.location.hash = "#/chat";
+    else window.location.assign("/chat");
+  };
 
   return (
-    <div className="space-y-8" data-testid="ability-detail">
-      <div className="flex flex-wrap items-center gap-3 text-xs">
-        <a href={backHref} className="inline-flex min-h-11 items-center text-muted-foreground no-underline hover:text-primary hover:underline md:min-h-0" data-testid="ability-detail-back">
+    <div
+      className="space-y-8"
+      data-testid="ability-detail"
+      data-page-state={err || !ability ? "error" : data ? "ready" : "loading"}
+    >
+      {/* 四类详情页过去各写各的返回路径；这里定死一条同构面包屑：
+          目录 → 所属领域 → 这一条。返回键仍是同一个 testid，旧断言不受影响。 */}
+      <nav
+        aria-label={t("domainsPage.abilityCatalog.detail.crumbsLabel")}
+        data-testid="ability-detail-crumbs"
+        className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+      >
+        <a
+          href={backHref}
+          className="inline-flex min-h-11 items-center text-muted-foreground no-underline hover:text-primary hover:underline md:min-h-0"
+          data-testid="ability-detail-back"
+        >
           ← {t("domainsPage.abilityCatalog.detail.back")}
         </a>
-      </div>
+        <span aria-hidden="true" className="text-muted-foreground/50">/</span>
+        <a
+          href={domainHref(ability.domainId)}
+          className="no-underline hover:text-primary hover:underline"
+          data-testid="ability-detail-crumb-domain"
+        >
+          {domainLabel}
+        </a>
+        <span aria-hidden="true" className="text-muted-foreground/50">/</span>
+        <span className="truncate text-foreground" data-testid="ability-detail-crumb-self">{abilityLabel}</span>
+      </nav>
 
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -147,6 +244,39 @@ export function AbilityDetailView({
           <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.72rem]">{ability.id}</code>
         </p>
       </header>
+
+      <Section
+        title={t("domainsPage.abilityCatalog.detail.useTitle")}
+        hint={t("domainsPage.abilityCatalog.detail.useHint")}
+        testId="ability-detail-actions"
+      >
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            data-testid="ability-detail-use-chat"
+            onClick={onUseChat}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 md:min-h-9"
+          >
+            {t("domainsPage.abilityCatalog.detail.useChat")}
+          </button>
+          {ability.packId ? (
+            <a
+              data-testid="ability-detail-use-pack"
+              href={packHref(ability.packId, surface)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border px-3 text-sm text-foreground no-underline hover:border-primary/40 hover:text-primary md:min-h-9"
+            >
+              {t("domainsPage.abilityCatalog.detail.usePack", { pack: packLabel })}
+            </a>
+          ) : null}
+          <a
+            data-testid="ability-detail-use-domain"
+            href={domainHref(ability.domainId)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border px-3 text-sm text-foreground no-underline hover:border-primary/40 hover:text-primary md:min-h-9"
+          >
+            {t("domainsPage.abilityCatalog.detail.useDomain", { domain: domainLabel })}
+          </a>
+        </div>
+      </Section>
 
       <Section title={t("domainsPage.abilityCatalog.detail.whatTitle")} hint={t("domainsPage.abilityCatalog.detail.whatHint")} testId="ability-detail-what">
         <p className="max-w-3xl text-[0.92rem] leading-7 text-foreground">
@@ -355,6 +485,32 @@ export function AbilityDetailView({
             </p>
           ) : null}
         </div>
+      </Section>
+
+      <Section
+        title={t("domainsPage.abilityCatalog.detail.boardsTitle")}
+        hint={t("domainsPage.abilityCatalog.detail.boardsHint")}
+        testId="ability-detail-boards"
+      >
+        {boardsForAbility.length ? (
+          <ul className="grid gap-2 sm:grid-cols-2" data-testid="ability-detail-boards-list">
+            {boardsForAbility.map((b) => (
+              <li key={b.key} className="rounded-lg border border-border p-3">
+                <a
+                  href={boardHref(b)}
+                  data-testid={`ability-detail-board-${b.key}`}
+                  className="text-sm font-semibold text-primary no-underline hover:underline"
+                >
+                  {b.title || b.key} ↗
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground" data-testid="ability-detail-boards-none">
+            {t("domainsPage.abilityCatalog.detail.boardsNone")}
+          </p>
+        )}
       </Section>
 
       <Section title={t("domainsPage.abilityCatalog.detail.siblingsTitle")} testId="ability-detail-siblings">

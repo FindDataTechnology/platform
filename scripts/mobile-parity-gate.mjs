@@ -1023,6 +1023,9 @@ export const MOBILE_PAGE_STATE_FILES = Object.freeze({
   machinesPage: "web/src/pages/MachinesPage.tsx",
   domainsPage: "web/src/pages/DomainsPage.tsx",
   abilityCatalog: "web/src/components/domain/AbilityCatalogView.tsx",
+  // 能力解释页（/abilities/:abilityId）：与 facet 共用的 shared 组件，
+  // 手机面上同一条路由，所以它的页面态也要自报（否则手机上量的是骨架屏）。
+  abilityDetail: "packages/core/src/shared/components/domain/AbilityDetailView.tsx",
   fleetPage: "web/src/pages/FleetPage.tsx",
 });
 
@@ -1036,6 +1039,7 @@ export const MOBILE_PAGE_STATE_ROUTES = Object.freeze([
   { path: "/machines", file: "machinesPage", key: "machinesSource" },
   { path: "/domains", file: "domainsPage", key: "domainsSource" },
   { path: "/abilities", file: "abilityCatalog", key: "abilityCatalogSource" },
+  { path: "/abilities/:abilityId", file: "abilityDetail", key: "abilityDetailSource" },
   // /fleet on a phone is a terminal "desktop only" notice (no fetch, nothing to
   // wait for or fail); its desktop branches render guidance, not an error box.
   { path: "/fleet", file: "fleetPage", key: "fleetSource", allowNoError: true },
@@ -1053,6 +1057,7 @@ export function evaluateMobilePageState({
   machinesSource = "",
   domainsSource = "",
   abilityCatalogSource = "",
+  abilityDetailSource = "",
   fleetSource = "",
 } = {}) {
   const problems = [];
@@ -1067,6 +1072,7 @@ export function evaluateMobilePageState({
     machinesSource: stripComments(machinesSource),
     domainsSource: stripComments(domainsSource),
     abilityCatalogSource: stripComments(abilityCatalogSource),
+    abilityDetailSource: stripComments(abilityDetailSource),
     fleetSource: stripComments(fleetSource),
   };
 
@@ -3319,6 +3325,7 @@ export function runParityGate({
       machinesSource: psFile(MOBILE_PAGE_STATE_FILES.machinesPage),
       domainsSource: psFile(MOBILE_PAGE_STATE_FILES.domainsPage),
       abilityCatalogSource: psFile(MOBILE_PAGE_STATE_FILES.abilityCatalog),
+      abilityDetailSource: psFile(MOBILE_PAGE_STATE_FILES.abilityDetail),
       fleetSource: psFile(MOBILE_PAGE_STATE_FILES.fleetPage),
     });
     if (!report.mobilePageState.ok) {

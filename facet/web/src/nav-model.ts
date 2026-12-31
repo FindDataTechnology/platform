@@ -45,8 +45,8 @@ export interface NavEntry {
 }
 
 export const HOME_HASH = "#/home";
-/** 登录后首次落到工作台首页只做一次；之后回到 `#/` 是访问介绍页，不再被抢。 */
-export const SIGNED_IN_LANDED_KEY = "facet.landed.home";
+/** 介绍页的独立地址（登录后 `#/` 固定落到工作台首页，介绍页只有这条路）。 */
+export const INTRO_HASH = "#/intro";
 
 function entry(id: NavTarget, labelKey: string, hash: string, extra: Partial<NavEntry> = {}): NavEntry {
   return { id, labelKey, hash, testId: `facet-nav-${id}`, ...extra };

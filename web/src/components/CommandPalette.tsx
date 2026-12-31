@@ -18,6 +18,14 @@ import { useAppConfig } from "@/hooks/useAppConfig";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { buildFindIndex, type FindDoc } from "@/lib/global-find";
+import { loadDomainCatalog } from "@/lib/domains-catalog-cache";
+import { catalogAbilities } from "@/lib/domainsRender";
+
+/** 能力/功能集/领域/看板进了同一个面板：能力是读面的主语，这条检索必须和
+ *  facet 的 ⌘K 是同一份索引（lib/global-find），否则两面各搜各的。 */
+interface RawPackRow { id: string; name?: string; description?: string; tags?: string[] }
+interface RawBoardRow { key: string; title?: string; packId?: string | null; href?: string | null }
 
 interface PaletteItem {
   id: string;
@@ -87,7 +95,7 @@ function pushRecent(r: Omit<RecentObj, "at">) {
 }
 
 export function CommandPalette() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const config = useAppConfig();
@@ -143,6 +151,41 @@ export function CommandPalette() {
       alive = false;
     };
   }, [open]);
+
+  // 能力/包/看板：与 facet 共用一份索引构建器；三类来源各自降级，
+  // 拿不到就少一组结果，不与其它组抢首帧。
+  const [findDocs, setFindDocs] = useState<FindDoc[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
+    (async () => {
+      const [catalog, packsRaw, boardsRaw] = await Promise.all([
+        loadDomainCatalog().catch(() => null),
+        fetch(`/api/packs?pageSize=200&locale=${encodeURIComponent(locale)}`, { credentials: "same-origin" })
+          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+          .catch(() => null),
+        fetch("/api/dashboards", { credentials: "same-origin" })
+          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+          .catch(() => null),
+      ]);
+      if (!alive) return;
+      setFindDocs(
+        buildFindIndex({
+          surface: "app",
+          locale,
+          abilities: catalog ? catalogAbilities(catalog.domains) : [],
+          domains: catalog?.domains ?? [],
+          packs: Array.isArray(packsRaw?.packs) ? (packsRaw.packs as RawPackRow[]) : [],
+          boards: Array.isArray(boardsRaw?.dashboards) ? (boardsRaw.dashboards as RawBoardRow[]) : [],
+          nav: [],
+        }),
+      );
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [open, i18n.resolvedLanguage, i18n.language]);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -347,7 +390,26 @@ export function CommandPalette() {
     ];
   }, [t, navigate, location, close]);
 
-  const allItems = useMemo(() => [...recentItems, ...items, ...objectItems], [recentItems, items, objectItems]);
+  const findItems = useMemo<PaletteItem[]>(() => {
+    const groupOf = (kind: FindDoc["kind"]) => t(`globalFind.groups.${kind}`);
+    return findDocs.map((doc) => ({
+      id: `find-${doc.kind}-${doc.id}`,
+      group: groupOf(doc.kind),
+      label: doc.label,
+      hint: doc.hint,
+      keywords: `${doc.keywords} ${doc.id} ${doc.kind}`,
+      href: doc.href,
+      run: () => {
+        navigate(doc.href);
+        close();
+      },
+    }));
+  }, [findDocs, t, navigate, close]);
+
+  const allItems = useMemo(
+    () => [...recentItems, ...items, ...findItems, ...objectItems],
+    [recentItems, items, findItems, objectItems],
+  );
   const isSlash = query.startsWith("/");
 
   const filtered = useMemo(() => {

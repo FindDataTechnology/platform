@@ -95,12 +95,53 @@ try {
     }
   }
 
+  // 3b) 全局检索（⌘K）：一个入口能搜到能力/功能集/领域，并能点进对象。
+  // 旧壳没有这条入口，73 条能力只能靠「记住在哪一栏」找。
+  const findTrigger = await page.getByTestId("facet-global-find-trigger").count();
+  check(findTrigger === 1, "头部有全局检索入口（⌘K）");
+  if (findTrigger === 1) {
+    await page.getByTestId("facet-global-find-trigger").click();
+    await page.waitForSelector('[data-testid="global-find-input"]', { timeout: 10000 }).catch(() => {});
+    check((await page.getByTestId("global-find").count()) === 1, "⌘K 打开检索面板");
+    await page.keyboard.type("法", { delay: 20 });
+    await page.waitForTimeout(1200);
+    const findItems = await page.locator('[data-testid^="global-find-item-"]').count();
+    check(findItems > 0, "检索有结果（索引可读）", `${findItems} 条`);
+    // 空查询也要可用：清空后是入口清单，而不是「没结果」。
+    await page.getByTestId("global-find-input").fill("");
+    await page.waitForTimeout(400);
+    check((await page.getByTestId("global-find-group-nav").count()) === 1, "空查询给入口清单（不是空态）");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    check((await page.getByTestId("global-find").count()) === 0, "Esc 关闭检索面板");
+  }
+
   // 4) 能力目录：卡片 + 解释入口。
   await page.goto(`${BASE}/#/abilities`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector('[data-testid="ability-catalog-item"], [data-testid="ability-catalog-empty"]', { timeout: 25000 }).catch(() => {});
   const cards = await page.locator('[data-testid="ability-catalog-item"]').count();
   check(cards > 0, "能力目录有卡片", `${cards} 张`);
   check((await page.locator('[data-testid="ability-catalog-explain"]').count()) === cards && cards > 0, "每张能力卡都有解释入口");
+
+  // 4b) 能力解释页的读面闭环：面包屑 + 「用它」动作 + 看板联动。
+  if (cards > 0) {
+    await page.locator('[data-testid="ability-catalog-explain"]').first().click();
+    await page.waitForSelector('[data-testid="ability-detail"]', { timeout: 15000 }).catch(() => {});
+    check((await page.getByTestId("ability-detail-crumbs").count()) === 1, "解释页有面包屑（目录 / 领域 / 这一条）");
+    check((await page.getByTestId("ability-detail-crumb-domain").count()) === 1, "面包屑里能回到所属领域");
+    check((await page.getByTestId("ability-detail-actions").count()) === 1, "解释页有「用它」动作区");
+    check((await page.getByTestId("ability-detail-use-chat").count()) === 1, "「用它」能在对话里用它");
+    // 有提供包时给入口；没有就不摆假按钮（宁可少一条，不做死链）。
+    check((await page.getByTestId("ability-detail-use-pack").count()) <= 1, "「用它」提供功能集入口（有提供包时出现）");
+    const boards = await page.getByTestId("ability-detail-boards").count();
+    const boardsList = await page.getByTestId("ability-detail-boards-list").count();
+    const boardsNone = await page.getByTestId("ability-detail-boards-none").count();
+    check(boards === 1 && boardsList + boardsNone === 1, "看板联动有结果或诚实的空态", `list ${boardsList} / none ${boardsNone}`);
+    // 「用它」的对话门：点过之后到对话面，且草稿已经填好这项能力。
+    await page.getByTestId("ability-detail-use-chat").click();
+    await page.waitForTimeout(2500);
+    check(page.url().includes("#/chat"), "「用它」把人送到对话面", page.url().split("#")[1] ?? "");
+  }
 
   // 5) 领域方案：Ability 数与能力目录同源（曾经是 0）。
   await page.goto(`${BASE}/#/domains`, { waitUntil: "domcontentloaded" });
@@ -119,6 +160,36 @@ try {
   await page.waitForTimeout(3000);
   const marketText = (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, " ");
   check(/智能体市场|Agent market|Market/.test(marketText), "功能集市场页可打开", marketText.slice(0, 40));
+
+  // 8) 手机面（390×844）：能力解释页在手机上真的能读、能点，没有横向溢出。
+  // 这是「移动端补齐」的证据：同一条路由，不靠桌面假设。
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    locale: "zh-CN",
+  });
+  await mobile.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
+  await mobile.route("**/api/whoami", (r) =>
+    r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ loginEnabled: true }) }),
+  );
+  const mp = await mobile.newPage();
+  await mp.goto(`${BASE}/#/abilities/legal-research`, { waitUntil: "domcontentloaded" });
+  await mp.waitForSelector('[data-testid="ability-detail"]', { timeout: 20000 }).catch(() => {});
+  check((await mp.getByTestId("ability-detail").count()) === 1, "手机面能打开能力解释页（/abilities/:id）");
+  const mobileState = await mp.evaluate(
+    () => document.querySelector('[data-page-state]')?.getAttribute("data-page-state") ?? "",
+  );
+  check(mobileState === "ready", "手机面解释页自报页面态 ready", mobileState);
+  if ((await mp.getByTestId("ability-detail").count()) === 1) {
+    const overflow = await mp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(overflow <= 1, "手机面解释页无横向溢出", `${overflow}px`);
+    const cta = mp.getByTestId("ability-detail-use-chat");
+    const box = (await cta.count()) ? await cta.boundingBox() : null;
+    check(Boolean(box) && box.height >= 44, "「用它」在手机上是可点的触控目标", box ? `${Math.round(box.height)}px` : "missing");
+    check((await mp.getByTestId("ability-detail-explain").count()) === 1, "手机面有结构化解释（何时用/交付什么/边界）");
+  }
+  await mobile.close();
 
   check(pageErrors.length === 0, "页面无未捕获错误", pageErrors.slice(0, 2).join(" | "));
 } finally {

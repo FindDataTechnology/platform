@@ -1,6 +1,6 @@
 {
   "schema": "mobile-parity-classification/1",
-  "updated": "2026-12-30",
+  "updated": "2026-12-31",
   "note": "三端能力对账的唯一人工决策表：每条 web 可达页面路由必须在此声明 miniapp 与 app 的状态（已有/计划中/明确不做）。已有必须带该端已解析页面/路由的 ref；计划中/明确不做必须写 reason。新增 web 页面路由未登记 → scripts/mobile-parity-gate.mjs 判红并生成 Tide 候选。",
   "entries": [
     {
@@ -157,6 +157,18 @@
       "app": {
         "status": "计划中",
         "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+      }
+    },
+    {
+      "web": "/abilities/:abilityId",
+      "capability": "能力解释（单条能力）",
+      "miniapp": {
+        "status": "计划中",
+        "reason": "能力解释页是控制面只读页；web 手机面已可读并自报页面态，原生侧随能力目录（cand-mobile-control-plane-read）一并给"
+      },
+      "app": {
+        "status": "计划中",
+        "reason": "同上：原生侧等能力目录读面落地后同页复用（pages 侧只读，不新增写入动作）"
       }
     },
     {

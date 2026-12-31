@@ -8198,7 +8198,18 @@
         "explainWhen": "Cuándo usarla",
         "explainDelivers": "Qué entrega",
         "explainBoundaries": "Qué no hace (límites)",
-        "explainFallback": "Aún no hay explicación en este idioma; se muestra la versión en {{language}}."
+        "explainFallback": "Aún no hay explicación en este idioma; se muestra la versión en {{language}}.",
+        "crumbsLabel": "Ruta",
+        "retry": "Reintentar",
+        "useTitle": "Úsala",
+        "useHint": "Leer no es el final: lleva la tarea a una conversación o abre el pack que la ofrece y el dominio al que pertenece.",
+        "useChat": "Usarla en el chat",
+        "useChatPrompt": "Quiero usar la capacidad «{{label}}» ({{domain}} / {{id}}) para una tarea. Dime cómo empezar y qué necesitas de mí.",
+        "usePack": "Ver el pack que la ofrece",
+        "useDomain": "Abrir su dominio",
+        "boardsTitle": "Paneles construidos sobre ella",
+        "boardsHint": "Paneles declarados por el pack que ofrece esta capacidad; sin declaración no hay datos en esta sección.",
+        "boardsNone": "El pack que la ofrece aún no declara paneles."
       }
     },
     "detail": {
@@ -8928,6 +8939,25 @@
       "projectPending": "{{n}} pendientes",
       "machinesSummary": "{{online}} / {{total}} en línea",
       "moreResources": "{{n}} resultados en total"
+    }
+  },
+  "globalFind": {
+    "title": "Buscar capacidades, packs, dominios y paneles",
+    "trigger": "Buscar",
+    "placeholder": "Buscar capacidades / packs / dominios / paneles",
+    "hint": "↑↓ para moverse · Enter para abrir · Esc para cerrar",
+    "empty": "Ningún objeto coincide",
+    "emptyQuery": "Escribe una palabra: capacidad, pack, dominio, panel",
+    "loading": "Leyendo el índice…",
+    "error": "No se pudo leer el índice",
+    "retry": "Reintentar",
+    "close": "Cerrar la búsqueda",
+    "groups": {
+      "ability": "Capacidades",
+      "pack": "Packs",
+      "domain": "Dominios",
+      "board": "Paneles",
+      "nav": "Ir a"
     }
   }
 }

@@ -8198,7 +8198,18 @@
         "explainWhen": "いつ使うか",
         "explainDelivers": "何を届けるか",
         "explainBoundaries": "やらないこと（境界）",
-        "explainFallback": "この言語の解説はまだありません。現在は {{language}} 版を表示しています。"
+        "explainFallback": "この言語の解説はまだありません。現在は {{language}} 版を表示しています。",
+        "crumbsLabel": "パンくず",
+        "retry": "再読み込み",
+        "useTitle": "使ってみる",
+        "useHint": "読むだけで終わらせず、会話に仕事を渡すか、提供パックと所属ドメインへ進みます。",
+        "useChat": "会話で使う",
+        "useChatPrompt": "「{{label}}」という能力（{{domain}} / {{id}}）を使ってある作業をしたいです。始め方と必要な入力を教えてください。",
+        "usePack": "提供パックを見る",
+        "useDomain": "所属ドメインを開く",
+        "boardsTitle": "この能力で作るダッシュボード",
+        "boardsHint": "提供パックが宣言したダッシュボード。宣言がなければこの節にデータはありません。",
+        "boardsNone": "提供パックはまだダッシュボードを宣言していません。"
       }
     },
     "detail": {
@@ -8928,6 +8939,25 @@
       "projectPending": "{{n}} 未署名",
       "machinesSummary": "{{online}} / {{total}} オンライン",
       "moreResources": "成果 合計 {{n}} 件"
+    }
+  },
+  "globalFind": {
+    "title": "能力・パック・ドメイン・ダッシュボードを検索",
+    "trigger": "検索",
+    "placeholder": "能力 / パック / ドメイン / ダッシュボードを検索",
+    "hint": "↑↓ で移動 · Enter で開く · Esc で閉じる",
+    "empty": "一致する項目はありません",
+    "emptyQuery": "キーワードを入力：能力・パック・ドメイン・ダッシュボード",
+    "loading": "インデックスを読み込み中…",
+    "error": "インデックスを読み込めませんでした",
+    "retry": "再試行",
+    "close": "検索を閉じる",
+    "groups": {
+      "ability": "能力",
+      "pack": "パック",
+      "domain": "ドメイン",
+      "board": "ダッシュボード",
+      "nav": "移動"
     }
   }
 }
