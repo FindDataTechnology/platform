@@ -1,0 +1,96 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [worker-pool] active, TASK_WORKER_MAX=2
+# Subtest: ② 卡片完整往返；缺 acceptance / base_sha 拒绝（不填默认值）
+ok 1 - ② 卡片完整往返；缺 acceptance / base_sha 拒绝（不填默认值）
+  ---
+  duration_ms: 9.006833
+  type: 'test'
+  ...
+# Subtest: ② WIP 闸：20 个待派 + 容量 3 → 只 offer 6，其余点名 wip_full
+ok 2 - ② WIP 闸：20 个待派 + 容量 3 → 只 offer 6，其余点名 wip_full
+  ---
+  duration_ms: 11.442791
+  type: 'test'
+  ...
+# Subtest: ② 派发按任务：happy path 一次 claim/一次 run/一次 settle，attempt=1
+ok 3 - ② 派发按任务：happy path 一次 claim/一次 run/一次 settle，attempt=1
+  ---
+  duration_ms: 16.19075
+  type: 'test'
+  ...
+# Subtest: ② 重复派发不跑第二次：存储在唯一约束处拒绝
+ok 4 - ② 重复派发不跑第二次：存储在唯一约束处拒绝
+  ---
+  duration_ms: 11.44125
+  type: 'test'
+  ...
+# Subtest: ② role/post 参数被拒：派发入口只认任务
+ok 5 - ② role/post 参数被拒：派发入口只认任务
+  ---
+  duration_ms: 8.473667
+  type: 'test'
+  ...
+# Subtest: ② assign 是显式例外：未指派者拿不到，指派者拿到
+ok 6 - ② assign 是显式例外：未指派者拿不到，指派者拿到
+  ---
+  duration_ms: 6.572084
+  type: 'test'
+  ...
+# Subtest: ⑤ 中断不进失败分母：interrupted → ready → 重派 attempt+1
+ok 7 - ⑤ 中断不进失败分母：interrupted → ready → 重派 attempt+1
+  ---
+  duration_ms: 17.806
+  type: 'test'
+  ...
+# Subtest: ② dispatchOffered 按 limit 逐任务跑，每个任务独立 attempt/session
+ok 8 - ② dispatchOffered 按 limit 逐任务跑，每个任务独立 attempt/session
+  ---
+  duration_ms: 25.851084
+  type: 'test'
+  ...
+# Subtest: ⑤ 真 ACP + 外部槽：两任务并行、各自 session、finally 后 adapter 无 session
+ok 9 - ⑤ 真 ACP + 外部槽：两任务并行、各自 session、finally 后 adapter 无 session
+  ---
+  duration_ms: 154.49075
+  type: 'test'
+  ...
+# Subtest: turn deadline: a never-resolving turn becomes blocked/turn_timeout, never hangs
+ok 10 - turn deadline: a never-resolving turn becomes blocked/turn_timeout, never hangs
+  ---
+  duration_ms: 179.434791
+  type: 'test'
+  ...
+# Subtest: task.session event records facetSessionId, flotillaSessionId, acpSessionId
+ok 11 - task.session event records facetSessionId, flotillaSessionId, acpSessionId
+  ---
+  duration_ms: 8.35225
+  type: 'test'
+  ...
+# Subtest: task.session event reads the worker-shaped detail.flotilla evidence
+ok 12 - task.session event reads the worker-shaped detail.flotilla evidence
+  ---
+  duration_ms: 6.172833
+  type: 'test'
+  ...
+# Subtest: cross-repo parent: every side landed -> done (pairing check is its evidence)
+ok 13 - cross-repo parent: every side landed -> done (pairing check is its evidence)
+  ---
+  duration_ms: 11.786125
+  type: 'test'
+  ...
+# Subtest: cross-repo parent: one side landed -> blocked, never done
+ok 14 - cross-repo parent: one side landed -> blocked, never done
+  ---
+  duration_ms: 46.349625
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 924.429917
