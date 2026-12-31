@@ -1307,6 +1307,9 @@ export function registerStaticAndFallback(ctx) {
   // 登录页壳不发萬星跨线副驾 loader（同 gateway/index.js：匿名第一屏不挂副驾，
   // 少拉 wanxing 两个脚本 ≈119KB）。
   app.get(/^\/login\/?$/, (_req, res) => {
+    // 共享缓存按 Cookie 区分：登录页壳始终是裁剪壳（不挂副驾），但同一 URL 对带会话的
+    // 请求会走下面的完整壳兜底，缺 Vary 会让中间缓存把裁剪壳发给登录态用户。
+    res.setHeader("Vary", "Cookie");
     res.setHeader("Cache-Control", SHELL_CACHE_CONTROL);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     try {
