@@ -1,0 +1,130 @@
+TAP version 13
+# [db] 测试夹具模式：未设置 PG URL（PLATFORM_PG_URI / PLATFORM_PG_URL / PG_URL / DAAS_DATABASE_URL / PG_DATABASE_URL / FD_OPEN_DATA_MCP_DATABASE_URL 均缺失）；仅测试允许 SQLite
+# [db] applied migration v1
+# [db] applied migration v2
+# [db] applied migration v3
+# [db] applied migration v4
+# [db] applied migration v5
+# [db] applied migration v6
+# [db] applied migration v7
+# [db] applied migration v8
+# [db] applied migration v9
+# [db] applied migration v10
+# [db] applied migration v11
+# [db] applied migration v12
+# [db] applied migration v13
+# [db] applied migration v14
+# [db] applied migration v15
+# [db] applied migration v16
+# [db] applied migration v17
+# [db] applied migration v18
+# [db] applied migration v19
+# [db] applied migration v20
+# [db] applied migration v21
+# [db] applied migration v22
+# [db] applied migration v23
+# [db] applied migration v24
+# [db] applied migration v25
+# [db] applied migration v26
+# [db] applied migration v27
+# [db] applied migration v28
+# [db] applied migration v29
+# [db] applied migration v30
+# [db] applied migration v31
+# [db] applied migration v32
+# [db] applied migration v33
+# [db] applied migration v34
+# [db] applied migration v35
+# [db] applied migration v100
+# [db] applied migration v101
+# [db] applied migration v102
+# [db] applied migration v103
+# [db] applied migration v104
+# [db] applied migration v105
+# [db] applied migration v106
+# [db] applied migration v107
+# [db] applied migration v109
+# [db] applied migration v108
+# [db] applied migration v110
+# [db] applied migration v111
+# [db] applied migration v112
+# [db] applied migration v113
+# [db] applied migration v114
+# [db] applied migration v115
+# [db] applied migration v116
+# [db] applied migration v117
+# [db] applied migration v118
+# [db] applied migration v119
+# [db] applied migration v120
+# [db] applied migration v121
+# [db] applied migration v122
+# [db] applied migration v123
+# [db] applied migration v124
+# [db] applied migration v125
+# [db] v126: auto_vacuum=INCREMENTAL — pruned pages reclaim to the filesystem
+# [db] applied migration v126
+# [db] applied migration v127
+# [db] applied migration v128
+# [db] applied migration v129
+# [db] applied migration v130
+# [db] applied migration v131
+# [db] applied migration v132
+# [db] applied migration v133
+# [db] applied migration v134
+# [db] applied migration v135
+# [db] applied migration v136
+# [db] applied migration v137
+# [db] applied migration v138
+# [db] applied migration v139
+# [db] applied migration v140
+# [db] applied migration v141
+# [db] applied migration v142
+# [db] applied migration v143
+# [db] applied migration v144
+# [db] applied migration v145
+# [db] applied migration v146
+# [db] applied migration v147
+# [db] applied migration v148
+# [db] applied migration v149
+# [db] applied migration v150
+# [db] applied migration v151
+# [db] applied migration v152
+# [db] applied migration v153
+# [db] applied migration v154
+# [db] applied migration v155
+# [db] applied migration v156
+# [db] applied migration v157
+# [db] applied migration v158
+# [db] applied migration v159
+# [db] applied migration v160
+# [db] applied migration v161
+# [db] applied migration v162
+# [db] applied migration v163
+# [db] opened /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/share-marking-MfIc6c/app.db (schema v163)
+# Subtest: A1 未标记 external_ok 的页进外发包被拒：点名缺 external_ok，且不落库任何包
+ok 1 - A1 未标记 external_ok 的页进外发包被拒：点名缺 external_ok，且不落库任何包
+  ---
+  duration_ms: 43.838125
+  type: 'test'
+  ...
+# Subtest: A2 同页两包一拒一允：internal 不受限，标 external_ok 后 external 才放行
+ok 2 - A2 同页两包一拒一允：internal 不受限，标 external_ok 后 external 才放行
+  ---
+  duration_ms: 9.773709
+  type: 'test'
+  ...
+# Subtest: A3 撤外发标记后：已发出 external 包立即拒正文并写 marking_revoked 事件；internal 包不受影响
+ok 3 - A3 撤外发标记后：已发出 external 包立即拒正文并写 marking_revoked 事件；internal 包不受影响
+  ---
+  duration_ms: 12.612042
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 385.050083
