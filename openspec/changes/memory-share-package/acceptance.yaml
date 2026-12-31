@@ -1,0 +1,64 @@
+id: memory-share-package
+kind: acceptance
+script: acceptance/memory-share-package.mjs
+run: node openspec/changes/memory-share-package/acceptance/memory-share-package.mjs
+asserts:
+  - 包是快照：原页更新后旧包仍返回发出时版本，现行版本单独一栏不覆盖
+  - 回执诚实：未打开的包读状态必须是 sent，绝不返回 viewed
+  - 期限生效：过期包打开 410 且响应体不含正文
+  - 撤回生效：撤回后立即 410，此前查看记录仍在且撤回可审计
+  - 外发标记：未标记 external_ok 的页进 external 包被拒并点名标记；内部分享不受限
+  - 审计只增：share_events 无 UPDATE/DELETE 路径，审计为空时「分享已完成」判红
+scenarios:
+  - story: S-ms-share-package
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/share-package.test.mjs'
+    expect: "pass"
+  - story: S-ms-share-package
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test lib/test/share-package.test.mjs'
+    expect: "pass"
+  - story: S-ms-receipt
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/share-receipt.test.mjs'
+    expect: "pass"
+  - story: S-ms-receipt
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test lib/test/share-receipt.test.mjs'
+    expect: "pass"
+  - story: S-ms-expiry-revoke
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/share-expiry-revoke.test.mjs'
+    expect: "pass"
+  - story: S-ms-expiry-revoke
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test lib/test/share-expiry-revoke.test.mjs'
+    expect: "pass"
+  - story: S-ms-external-marking
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/share-external-marking.test.mjs'
+    expect: "pass"
+  - story: S-ms-external-marking
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test lib/test/share-external-marking.test.mjs'
+    expect: "pass"
+  - story: S-ms-share-audit
+    scenario: A1
+    kind: command-succeeds
+    target: 'node openspec/changes/memory-share-package/acceptance/memory-share-package.mjs'
+    expect: "pass"
+  - story: S-ms-share-audit
+    scenario: A2
+    kind: exit-code
+    target: 'node openspec/changes/memory-share-package/acceptance/memory-share-package.mjs --negative-empty-audit'
+    expect: 1
+env_gated:
+  - 真实投递给外部接收者（需公网入口与真实收件人）；缺入口时回执与外发两条标 BLOCKED 并写明缺什么

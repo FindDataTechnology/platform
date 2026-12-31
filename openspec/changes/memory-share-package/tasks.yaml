@@ -1,0 +1,103 @@
+change: memory-share-package
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: memory-share-package
+    harness: doubao
+    title: 分享包存储与不可变快照（share_packages + share_events）
+    files:
+      - lib/share-package.js
+      - db.js
+      - tide-pg-migrate.sql
+      - lib/test/share-package.test.mjs
+    acceptance:
+      - id: ms-share-package-snapshot
+        kind: command-succeeds
+        command: node --test lib/test/share-package.test.mjs
+        note: |
+          (A1) createSharePackage 返回 share_<id>，包内含原页正文、来源、生成时间、分享者身份四项，缺一即拒；
+          (A2) 包体只读：原页在创建后被更新，再次读取包得到「发出时版本」原文 + 「现行版本」指针两栏，两栏不互相覆盖；
+          (A3) 未知来源页 id 时抛错并点名该 id，不产出空包；
+          (A4) share_events 只追加：代码中不存在对 share_events 的 UPDATE/DELETE 语句（测试用源码扫描断言）。
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: memory-share-package
+    harness: doubao
+    needs: ["1.1"]
+    title: 回执状态机与读状态端点（sent → viewed，未读不伪装）
+    files:
+      - lib/share-package.js
+      - server/share-routes.js
+      - lib/test/share-receipt.test.mjs
+    acceptance:
+      - id: ms-receipt-truthful
+        kind: command-succeeds
+        command: node --test lib/test/share-receipt.test.mjs
+        note: |
+          (A1) 接收者首次打开后产生一条带时间与接收者标识的 viewed 回执，发送方读状态可见；
+          (A2) 从未打开时发送方读状态返回 sent，断言绝不返回 viewed（负例必跑）；
+          (A3) 重复打开不重复计首次查看时间（first_viewed_at 保持不变），但每次产生一条查看事件。
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: memory-share-package
+    harness: doubao
+    needs: ["1.1"]
+    title: 期限与撤回：过期/撤回后 410 且不返回正文
+    files:
+      - lib/share-package.js
+      - server/share-routes.js
+      - gateway/zhiyu/store.js
+      - lib/test/share-expiry-revoke.test.mjs
+    acceptance:
+      - id: ms-expiry-revoke
+        kind: command-succeeds
+        command: node --test lib/test/share-expiry-revoke.test.mjs
+        note: |
+          (A1) expires_at 已过的包打开返回 410，响应体不含包正文（负例断言正文关键字零命中）；
+          (A2) 未过期包被责任人撤回后立即 410，且此前的 viewed 记录仍在、revoked 事件可审计；
+          (A3) 先判撤回后判过期：两者同时成立时报撤回（错误信息可区分）；
+          (A4) zy_widget_tokens 增加 expires_at 列（sqlite 与 pg 迁移同步），过期令牌打开 /zhiyu/join/:token 返回 404 死链页。
+
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: memory-share-package
+    harness: doubao
+    needs: ["1.1"]
+    title: 外发标记：external 包只收录 external_ok 页，撤标记后按新状态处理
+    files:
+      - lib/share-package.js
+      - lib/test/share-external-marking.test.mjs
+    acceptance:
+      - id: ms-external-marking
+        kind: command-succeeds
+        command: node --test lib/test/share-external-marking.test.mjs
+        note: |
+          (A1) 未标记 external_ok 的页进 audience=external 包时抛错，错误信息点名缺 external_ok 标记；
+          (A2) 同页进 audience=internal 包不受限（同一页两包一拒一允，负例对照）；
+          (A3) 已发出 external 包所引页的标记被撤销后，再次打开按撤销后状态处理（拒绝正文）并写 marking_revoked 审计事件。
+
+  - id: "1.5"
+    kind: implement
+    role: tide-implementer
+    change: memory-share-package
+    harness: doubao
+    needs: ["1.2", "1.3", "1.4"]
+    title: 全链审计可回放 + 验收脚本
+    files:
+      - lib/share-package.js
+      - openspec/changes/memory-share-package/acceptance/memory-share-package.mjs
+    acceptance:
+      - id: ms-share-audit
+        kind: command-succeeds
+        command: node openspec/changes/memory-share-package/acceptance/memory-share-package.mjs
+        note: |
+          (A1) 一个经历 created→viewed→revoked 的包，shareTrace 按时间返回三类事件且互不覆盖；
+          (A2) 审计记录被清空后，声称该分享已完成必须判红（负例：shareTrace 返回空时验收脚本非零退出）；
+          (A3) 验收脚本串起五条故事共 10 条场景，任一红即非零退出。
