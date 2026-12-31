@@ -71,3 +71,23 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/active-version.test.mjs
+- id: bind-live-stage-three-part-answer-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-three-part-answer
+  scenario: A1
+  title: 缺 cta 的夹具条目被 lint 点名并非零退出
+  evidenceMode: real
+  note: 真子进程在仓根跑 node live-stage/scripts/lint.mjs live --corpus live-stage/test/fixtures/corpus-missing-cta.json，断言非零退出且输出点名 fixture-missing-cta 缺 cta。
+  tests:
+  - kind: node
+    file: live-stage/test/lint.test.mjs
+- id: bind-live-stage-three-part-answer-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-three-part-answer
+  scenario: A2
+  title: 现行语料三段齐全，lint 退出码 0（且默认读 active.json 指向版本）
+  evidenceMode: real
+  note: 真子进程在仓根跑 node live-stage/scripts/lint.mjs live，读仓内 content/active.json → live.v1.json，断言退出码 0 且问题 0 条。
+  tests:
+  - kind: node
+    file: live-stage/test/lint.test.mjs
