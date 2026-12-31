@@ -5,9 +5,8 @@
 // the facet domain: browse, inspect, subscribe (recorded at the market),
 // publish via the same /api/packs API. Cell-side install stays a 壹座 surface
 // — the service answers /api/mypacks/* with a guided 501 and the dialog shows it.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PackMarketView } from "@platform/core/shared/components/packs/PackMarketView";
 import { ToastV2Host } from "@platform/core/shared/components/ui/toast";
 import { Button } from "@platform/core/shared/components/ui/button";
 import { Icon } from "@platform/core/shared/components/ui/icon";
@@ -15,55 +14,92 @@ import { useLanguage } from "@platform/core/shared/i18n/useLanguage";
 import { FACET_HELP_COMMAND } from "./cliFacts";
 import { Container } from "./Container";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { CurateView } from "./CurateView";
-import { DocsView } from "./DocsView";
-import { DomainsView } from "./DomainsView";
-import { DomainDetailView } from "./DomainDetailView";
-import { AbilityCatalogView } from "@platform/core/shared/components/domain/AbilityCatalogView";
-import { AbilityPortfolioBoard } from "@platform/core/shared/components/domain/AbilityPortfolioBoard";
-import { AbilityDetailView } from "@platform/core/shared/components/domain/AbilityDetailView";
-import { GlobalFindPalette } from "@platform/core/shared/components/search/GlobalFindPalette";
-import { ObjectDocDetailView, ObjectDocsView } from "./ObjectDocsView";
-import { FleetsView } from "./FleetsView";
-import { ExposeView } from "./ExposeView";
-import { RbacView } from "./RbacView";
-import { WorkbenchView } from "./WorkbenchView";
-import { WorkbenchSpecView } from "./WorkbenchSpecView";
-import { BoardWorkbenchView } from "./BoardWorkbenchView";
-import { InfraView } from "./InfraView";
-// 交流中心（add-facet-comm-center 1.2）：账本人面复用 platform 同一页（@ 指进 web/src），
-// facet 不复制页面；只把 refs 链接从平台路径 /tide?... 改写成 hash 路由 #/tide?...。
-import { CommCenterPage } from "@platform/core/shared/pages/CommCenterPage";
-import { PackWorkbenchView } from "./PackWorkbenchView";
-import { HomeView } from "./HomeView";
 import { NavMenu } from "./NavMenu";
 import { activeNavId, consoleNav, HOME_HASH, INTRO_HASH, primaryNav } from "./nav-model";
 import { WORKBENCH_HEADER_STORAGE_KEY } from "./pack-workbench-model";
-import { HumanBoardView } from "./HumanBoardView";
 import type { FleetView as HumanFleetView } from "./HumanBoardView";
 // `boards` is the pack-board hub; the other four are the human board's faces.
 // Declared here (not in HumanBoardView.tsx) so the hub stays in this change's
 // own files and the human board keeps its existing contract untouched.
 type FleetView = HumanFleetView | "boards";
-import { EntryView } from "./EntryView";
-import { CatalogView } from "./CatalogView";
-import { PackDetailPage } from "@platform/core/shared/components/packs/PackDetailPage";
-import { MineView } from "./MineView";
-import { MyPacksPanel } from "./MyPacksPanel";
 import { packsViewOf, MYPACKS_VIEW_HASH, PACKS_MARKET_VIEW_HASH, LEGACY_MYPACKS_VIEW_HASH, type PacksView } from "./my-packs-model";
-import { StudioView } from "./StudioView";
 import { useAuthStore } from "@platform/core/shared/hooks/useAuth";
-import { SettingsView, type SettingsPane } from "./SettingsView";
-import { TeamConsoleView, slugFromPath } from "./TeamConsoleView";
+import type { SettingsPane } from "./SettingsView";
+import { slugFromPath } from "./team-console-path";
 import { FilingFooter, PageFooter } from "./PageFooter";
-import { LegalView } from "./LegalView";
 import { SiteMark } from "./SiteMark";
+import { CopilotHost } from "./CopilotHost";
+
+// ── Route views load lazily (surface budget: facetHost) ─────────────────────
+// The shell used to statically import every view, so the entry chunk carried
+// the whole product (~765KB gzip: workbench, chat, infra, studio, fleets,
+// docs…) before anything painted — over the 760KB facetHost budget. Each
+// view below is its own chunk, fetched only when its route is visited; the
+// entry keeps the shell only (header, nav, i18n boot, auth probe). The single
+// <Suspense> boundary sits right under ErrorBoundary (see the render below),
+// so a slow chunk shows one loading line instead of a blank page.
+const PackMarketView = lazy(() =>
+  import("@platform/core/shared/components/packs/PackMarketView").then((m) => ({ default: m.PackMarketView })),
+);
+const CurateView = lazy(() => import("./CurateView").then((m) => ({ default: m.CurateView })));
+const DocsView = lazy(() => import("./DocsView").then((m) => ({ default: m.DocsView })));
+const DomainsView = lazy(() => import("./DomainsView").then((m) => ({ default: m.DomainsView })));
+const DomainDetailView = lazy(() =>
+  import("./DomainDetailView").then((m) => ({ default: m.DomainDetailView })),
+);
+const AbilityCatalogView = lazy(() =>
+  import("@platform/core/shared/components/domain/AbilityCatalogView").then((m) => ({ default: m.AbilityCatalogView })),
+);
+const AbilityPortfolioBoard = lazy(() =>
+  import("@platform/core/shared/components/domain/AbilityPortfolioBoard").then((m) => ({
+    default: m.AbilityPortfolioBoard,
+  })),
+);
+const AbilityDetailView = lazy(() =>
+  import("@platform/core/shared/components/domain/AbilityDetailView").then((m) => ({ default: m.AbilityDetailView })),
+);
+// 全局检索面板：条件挂载（只在 Ctrl/⌘K 打开时加载），no-open 时不下载它的 chunk。
+const GlobalFindPalette = lazy(() =>
+  import("@platform/core/shared/components/search/GlobalFindPalette").then((m) => ({ default: m.GlobalFindPalette })),
+);
+const ObjectDocsView = lazy(() => import("./ObjectDocsView").then((m) => ({ default: m.ObjectDocsView })));
+const ObjectDocDetailView = lazy(() => import("./ObjectDocsView").then((m) => ({ default: m.ObjectDocDetailView })));
+const FleetsView = lazy(() => import("./FleetsView").then((m) => ({ default: m.FleetsView })));
+const ExposeView = lazy(() => import("./ExposeView").then((m) => ({ default: m.ExposeView })));
+const RbacView = lazy(() => import("./RbacView").then((m) => ({ default: m.RbacView })));
+const WorkbenchView = lazy(() => import("./WorkbenchView").then((m) => ({ default: m.WorkbenchView })));
+const WorkbenchSpecView = lazy(() => import("./WorkbenchSpecView").then((m) => ({ default: m.WorkbenchSpecView })));
+const BoardWorkbenchView = lazy(() =>
+  import("./BoardWorkbenchView").then((m) => ({ default: m.BoardWorkbenchView })),
+);
+const InfraView = lazy(() => import("./InfraView").then((m) => ({ default: m.InfraView })));
+// 交流中心（add-facet-comm-center 1.2）：账本人面复用 platform 同一页（@ 指进 web/src），
+// facet 不复制页面；只把 refs 链接从平台路径 /tide?... 改写成 hash 路由 #/tide?...。
+const CommCenterPage = lazy(() =>
+  import("@platform/core/shared/pages/CommCenterPage").then((m) => ({ default: m.CommCenterPage })),
+);
+const PackWorkbenchView = lazy(() => import("./PackWorkbenchView").then((m) => ({ default: m.PackWorkbenchView })));
+const HomeView = lazy(() => import("./HomeView").then((m) => ({ default: m.HomeView })));
+const HumanBoardView = lazy(() => import("./HumanBoardView").then((m) => ({ default: m.HumanBoardView })));
+const EntryView = lazy(() => import("./EntryView").then((m) => ({ default: m.EntryView })));
+const CatalogView = lazy(() => import("./CatalogView").then((m) => ({ default: m.CatalogView })));
+const PackDetailPage = lazy(() =>
+  import("@platform/core/shared/components/packs/PackDetailPage").then((m) => ({ default: m.PackDetailPage })),
+);
+const MineView = lazy(() => import("./MineView").then((m) => ({ default: m.MineView })));
+const MyPacksPanel = lazy(() => import("./MyPacksPanel").then((m) => ({ default: m.MyPacksPanel })));
+const StudioView = lazy(() => import("./StudioView").then((m) => ({ default: m.StudioView })));
+const SettingsView = lazy(() => import("./SettingsView").then((m) => ({ default: m.SettingsView })));
+const TeamConsoleView = lazy(() => import("./TeamConsoleView").then((m) => ({ default: m.TeamConsoleView })));
+const LegalView = lazy(() => import("./LegalView").then((m) => ({ default: m.LegalView })));
 // The in-page conversation window (facet-market-conversation-surface 2.2):
 // the pack detail's chat step opens HERE, not on platform.finddatatech.cloud.
-import { ConversationWindow } from "./ConversationTranscript";
+// 条件挂载：只有窗口打开时才加载会话 chunk（关闭态本来返回 null）。
+const ConversationWindow = lazy(() =>
+  import("./ConversationTranscript").then((m) => ({ default: m.ConversationWindow })),
+);
 // The #/chat entry (conversation-multi-agent-ux 2.4): mounts 壹座's ChatPage.
-import { ChatEntryView } from "./ChatEntryView";
-import { CopilotHost } from "./CopilotHost";
+const ChatEntryView = lazy(() => import("./ChatEntryView").then((m) => ({ default: m.ChatEntryView })));
 
 // Conditional views (add-facet-content-management): #/mine needs a signed-in
 // viewer, #/curate needs an admin — an unauthorized deep link falls back to
@@ -1276,6 +1312,21 @@ export function App() {
             failure never leaks into the next view (spec: facet-platform,
             tabs still work after a contained failure). */}
         <ErrorBoundary key={view}>
+          {/* One Suspense boundary for every lazy route view: the chunk loads
+              behind a single quiet loading line (never a blank page); the
+              boundary resets with ErrorBoundary's key={view} on tab switch. */}
+          <Suspense
+            fallback={
+              <div
+                className="flex items-center justify-center py-16 text-sm text-muted-foreground"
+                data-testid="facet-view-loading"
+                role="status"
+                aria-live="polite"
+              >
+                {t("common.loading")}
+              </div>
+            }
+          >
           {/* Path-addressed team console (add-pack-console): /t/<slug> is a
               shared link, so it wins over the hash-addressed views. A share
               page offers no write action and degrades on its own when 壹座 is
@@ -1510,6 +1561,7 @@ export function App() {
           )}
             </>
           )}
+          </Suspense>
         </ErrorBoundary>
         {/* Spec: the intro landing carries the full marketing footer (ladder,
             brand, mission); the tool views carry the filing-only footer. The
@@ -1521,26 +1573,34 @@ export function App() {
           /api/session — the same kernel session runtime the CLI uses. The
           "go to 壹座" affordance is the panel's secondary link, not the
           primary way to hold a conversation. */}
-      <ConversationWindow
-        open={chatTarget !== null}
-        onClose={() => setChatTarget(null)}
-        title={t("facetShell.conversation.packTitle")}
-        platformUrl={`${FACET_PLATFORM_ORIGIN}${chatTarget ?? "/chat"}`}
-        gateway={FACET_CONVERSATION_GATEWAY}
-        loginEnabled={loginEnabled}
-      />
+      {chatTarget !== null && (
+        <Suspense fallback={null}>
+          <ConversationWindow
+            open
+            onClose={() => setChatTarget(null)}
+            title={t("facetShell.conversation.packTitle")}
+            platformUrl={`${FACET_PLATFORM_ORIGIN}${chatTarget}`}
+            gateway={FACET_CONVERSATION_GATEWAY}
+            loginEnabled={loginEnabled}
+          />
+        </Suspense>
+      )}
       {/* Workbench "Ask FACET": the same in-page conversation surface, scoped
           to the pack view the viewer is looking at (context line only; no
           pre-filled prompt or canned answer). */}
-      <ConversationWindow
-        open={workbenchChatContext !== null}
-        onClose={() => setWorkbenchChatContext(null)}
-        title={t("facetWorkbench.askFacet")}
-        context={workbenchChatContext ?? undefined}
-        platformUrl={`${FACET_PLATFORM_ORIGIN}/chat`}
-        gateway={FACET_CONVERSATION_GATEWAY}
-        loginEnabled={loginEnabled}
-      />
+      {workbenchChatContext !== null && (
+        <Suspense fallback={null}>
+          <ConversationWindow
+            open
+            onClose={() => setWorkbenchChatContext(null)}
+            title={t("facetWorkbench.askFacet")}
+            context={workbenchChatContext}
+            platformUrl={`${FACET_PLATFORM_ORIGIN}/chat`}
+            gateway={FACET_CONVERSATION_GATEWAY}
+            loginEnabled={loginEnabled}
+          />
+        </Suspense>
+      )}
       {/* Toast host (reuse-facet-shadowing fix): AgentStudioPage and every
           component it embeds call showToast() on create/save/approve/cast
           success AND failure. This shell renders that page (the Studio face is
@@ -1548,28 +1608,33 @@ export function App() {
           a cast failure's 422 explanation — was a silent no-op on the supply
           domain. Same component + close label as 壹座's shell. */}
       <ToastV2Host closeLabel={t("common.close")} />
-      {/* 全局检索：结果跳转由壳层决定（hash 直接写、外链整页跳），面板只给地址。 */}
-      <GlobalFindPalette
-        open={findOpen}
-        onClose={() => setFindOpen(false)}
-        surface="facet"
-        nav={[...primaryNav(Boolean(user)), ...consoleNav(Boolean(user))].map((item) => ({
-          id: item.id,
-          label: t(item.labelKey),
-          href: item.hash,
-        }))}
-        onOpen={(href) => {
-          if (href.startsWith("#")) {
-            window.location.hash = href;
-            return;
-          }
-          if (href.startsWith("/api/")) {
-            window.open(href, "_blank", "noopener");
-            return;
-          }
-          window.location.assign(href);
-        }}
-      />
+      {/* 全局检索：结果跳转由壳层决定（hash 直接写、外链整页跳），面板只给地址。
+          条件挂载：面板是 ⌘K 才用的浮层，不进首屏 chunk（打开时现载）。 */}
+      {findOpen && (
+        <Suspense fallback={null}>
+          <GlobalFindPalette
+            open
+            onClose={() => setFindOpen(false)}
+            surface="facet"
+            nav={[...primaryNav(Boolean(user)), ...consoleNav(Boolean(user))].map((item) => ({
+              id: item.id,
+              label: t(item.labelKey),
+              href: item.hash,
+            }))}
+            onOpen={(href) => {
+              if (href.startsWith("#")) {
+                window.location.hash = href;
+                return;
+              }
+              if (href.startsWith("/api/")) {
+                window.open(href, "_blank", "noopener");
+                return;
+              }
+              window.location.assign(href);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

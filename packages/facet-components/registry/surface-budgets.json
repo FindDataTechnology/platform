@@ -1,7 +1,7 @@
 {
   "schema": "facet-surface-budget/1",
   "version": 2,
-  "updated": "2026-12-31",
+  "updated": "2027-01-01",
   "unit": "gzipKB",
   "note": "按表面计预算，不是按仓库计。测量对象是构建产物（vite manifest + 资产 gzip），没有产物时只做静态检查并给出 NO_BUILD 提示，绝不用源码体积冒充。 「heavy 判定只看该应用的同步图（从 src/main.tsx 出发、不穿过 import() 的静态边）；懒加载块里的静态重依赖不算首屏成本。」",
   "surfaces": {
@@ -26,8 +26,8 @@
       "note": "宿主应用首屏（壹座：react + router + i18n + 应用外壳 + 当前路由同步块）；实测 388.7KB，只降不升"
     },
     "facetHost": {
-      "budget": 760,
-      "note": "FACET 外壳首屏（facet/web 入口，含 echarts 适配器 + 共享 chat-kit）：2026-12-30 首次实测基线 741.5KB gzip，只降不升；拆分目标是压到 entry 180KB + 懒加载图表/对话块"
+      "budget": 240,
+      "note": "FACET 外壳首屏（facet/web 入口）：2026-12-30 首次实测基线 741.5KB gzip；2027-01-01 路由视图全部 lazy() 拆分后实测 227.7KB gzip（入口只留壳层：header/nav/i18n boot/auth probe，37 个按需 chunk），预算从 760 收紧到 240（CI 测量约 +4KB 余量），只降不升；下一目标是 entry 180KB 内。"
     }
   },
   "heavy": [

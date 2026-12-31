@@ -29,16 +29,12 @@ import { TeamConsole } from "@platform/core/shared/components/console/TeamConsol
 import type { ConsoleViewModel } from "@platform/core/shared/components/console/console-types";
 import { Button } from "@platform/core/shared/components/ui/button";
 import { ConversationWindow } from "./ConversationTranscript";
+import { slugFromPath } from "./team-console-path";
 
 /** The secondary escape hatch; the conversation itself is in-page. */
 const PLATFORM_CHAT_URL = "https://platform.finddatatech.cloud/chat";
 /** C2 local gateway override; absent = this deployment's hosted endpoint. */
 const CONVERSATION_GATEWAY = import.meta.env.VITE_FACET_CONVERSATION_GATEWAY ?? null;
-
-function slugFromPath(pathname: string): string | null {
-  const match = /^\/t\/([^/?#]+)\/?$/.exec(pathname);
-  return match ? decodeURIComponent(match[1]) : null;
-}
 
 export function TeamConsoleView({ loginEnabled = false }: { loginEnabled?: boolean } = {}) {
   const { t } = useTranslation();
