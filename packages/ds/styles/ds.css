@@ -1,0 +1,422 @@
+@import url("../generated/tokens.css");
+
+/*
+  DS 视觉层 v0
+  - 纯 CSS，无框架依赖；每个变体写成 .ds-x[data-<dim>="<value>"]，便于契约↔CSS 双向校验
+  - 只消费 generated/tokens.css 里的 --ds-* 变量，不出现硬编码主题色
+*/
+
+@layer ds.base, ds.components, ds.utilities;
+
+:root {
+  --ds-font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --ds-focus-ring: 0 0 0 3px var(--ds-color-brand-subtle);
+}
+
+@layer ds.base {
+  .ds-btn, .ds-input, .ds-field, .ds-text, .ds-card, .ds-stack,
+  .ds-divider, .ds-tag, .ds-switch, .ds-checkbox, .ds-table,
+  .ds-pagination, .ds-empty, .ds-spinner, .ds-modal {
+    font-family: var(--ds-font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .ds-text { margin: 0; }
+  :root { color-scheme: light; }
+  [data-theme="dark"] { color-scheme: dark; }
+}
+
+@layer ds.components {
+
+  /* ---------- Button ---------- */
+  .ds-btn {
+    --_h: var(--ds-size-control-md);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ds-space-2);
+    height: var(--_h);
+    padding: 0 var(--ds-space-4);
+    border: 1px solid transparent;
+    border-radius: var(--ds-radius-md);
+    font-size: var(--ds-font-size-md);
+    font-weight: var(--ds-font-weight-medium);
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background-color var(--ds-motion-fast) ease, border-color var(--ds-motion-fast) ease, color var(--ds-motion-fast) ease;
+  }
+  .ds-btn:focus-visible { outline: 2px solid var(--ds-color-brand-base); outline-offset: 2px; }
+  .ds-btn[aria-disabled="true"], .ds-btn:disabled { opacity: .5; cursor: not-allowed; pointer-events: none; }
+
+  .ds-btn[data-variant="primary"] { background: var(--ds-color-brand-base); color: var(--ds-color-text-inverse); }
+  .ds-btn[data-variant="primary"]:hover { background: var(--ds-color-brand-hover); }
+  .ds-btn[data-variant="secondary"] { background: var(--ds-color-surface-base); color: var(--ds-color-text-primary); border-color: var(--ds-color-border-default); }
+  .ds-btn[data-variant="secondary"]:hover { background: var(--ds-color-surface-raised); }
+  .ds-btn[data-variant="ghost"] { background: transparent; color: var(--ds-color-text-secondary); }
+  .ds-btn[data-variant="ghost"]:hover { background: var(--ds-color-surface-sunken); color: var(--ds-color-text-primary); }
+  .ds-btn[data-variant="danger"] { background: var(--ds-color-state-danger); color: var(--ds-color-text-inverse); }
+  .ds-btn[data-variant="danger"]:hover { filter: brightness(.92); }
+
+  .ds-btn[data-size="sm"] { --_h: var(--ds-size-control-sm); padding: 0 var(--ds-space-3); font-size: var(--ds-font-size-sm); }
+  .ds-btn[data-size="md"] { --_h: var(--ds-size-control-md); }
+  .ds-btn[data-size="lg"] { --_h: var(--ds-size-control-lg); padding: 0 var(--ds-space-6); font-size: var(--ds-font-size-lg); }
+
+  /* ---------- Input ---------- */
+  .ds-input {
+    --_h: var(--ds-size-control-md);
+    width: 100%;
+    height: var(--_h);
+    padding: 0 var(--ds-space-3);
+    border: 1px solid var(--ds-color-border-default);
+    border-radius: var(--ds-radius-md);
+    background: var(--ds-color-surface-base);
+    color: var(--ds-color-text-primary);
+    font-size: var(--ds-font-size-md);
+    transition: border-color var(--ds-motion-fast) ease, box-shadow var(--ds-motion-fast) ease;
+  }
+  .ds-input::placeholder { color: var(--ds-color-text-secondary); opacity: .7; }
+  .ds-input:focus-visible { outline: none; border-color: var(--ds-color-brand-base); box-shadow: var(--ds-focus-ring); }
+  .ds-input:disabled { background: var(--ds-color-surface-sunken); color: var(--ds-color-text-secondary); cursor: not-allowed; }
+
+  .ds-input[data-size="sm"] { --_h: var(--ds-size-control-sm); font-size: var(--ds-font-size-sm); }
+  .ds-input[data-size="md"] { --_h: var(--ds-size-control-md); }
+  .ds-input[data-size="lg"] { --_h: var(--ds-size-control-lg); font-size: var(--ds-font-size-lg); }
+  .ds-input[data-status="default"] { border-color: var(--ds-color-border-default); }
+  .ds-input[data-status="error"] { border-color: var(--ds-color-state-danger); }
+  .ds-input[data-status="error"]:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-color-state-danger) 18%, transparent); }
+
+  /* ---------- FormField ---------- */
+  .ds-field { display: grid; gap: var(--ds-space-1); }
+  .ds-field__label { display: inline-flex; gap: var(--ds-space-1); font-size: var(--ds-font-size-md); font-weight: var(--ds-font-weight-medium); color: var(--ds-color-text-primary); }
+  .ds-field__req { color: var(--ds-color-state-danger-ink); }
+  .ds-field__desc { font-size: var(--ds-font-size-sm); color: var(--ds-color-text-secondary); }
+  .ds-field__error { font-size: var(--ds-font-size-sm); color: var(--ds-color-state-danger-ink); }
+  .ds-field[data-size="sm"] .ds-field__label { font-size: var(--ds-font-size-sm); }
+  .ds-field[data-size="md"] .ds-field__label { font-size: var(--ds-font-size-md); }
+  .ds-field[data-status="default"] .ds-field__error { display: none; }
+  .ds-field[data-status="error"] .ds-field__error { display: block; }
+
+  /* ---------- Text ---------- */
+  .ds-text { color: var(--ds-color-text-primary); }
+  .ds-text[data-size="sm"] { font-size: var(--ds-font-size-sm); line-height: var(--ds-font-lineHeight-normal); }
+  .ds-text[data-size="md"] { font-size: var(--ds-font-size-md); line-height: var(--ds-font-lineHeight-normal); }
+  .ds-text[data-size="lg"] { font-size: var(--ds-font-size-lg); line-height: var(--ds-font-lineHeight-normal); font-weight: var(--ds-font-weight-medium); }
+  .ds-text[data-size="xl"] { font-size: var(--ds-font-size-xl); line-height: var(--ds-font-lineHeight-tight); font-weight: var(--ds-font-weight-bold); }
+  .ds-text[data-tone="primary"] { color: var(--ds-color-text-primary); }
+  .ds-text[data-tone="secondary"] { color: var(--ds-color-text-secondary); }
+  .ds-text[data-tone="inverse"] { color: var(--ds-color-text-inverse); }
+  .ds-text[data-tone="danger"] { color: var(--ds-color-state-danger-ink); }
+
+  /* ---------- Card ---------- */
+  .ds-card { background: var(--ds-color-surface-base); border: 1px solid var(--ds-color-border-default); border-radius: var(--ds-radius-lg); }
+  .ds-card[data-size="sm"] { padding: var(--ds-space-3); }
+  .ds-card[data-size="md"] { padding: var(--ds-space-4); }
+  .ds-card[data-size="lg"] { padding: var(--ds-space-6); }
+  .ds-card[data-elevation="flat"] { box-shadow: none; }
+  .ds-card[data-elevation="raised"] { box-shadow: var(--ds-shadow-raised); border-color: transparent; }
+  .ds-card__head { margin: 0 0 var(--ds-space-3); }
+  .ds-card__title { margin: 0; font-size: var(--ds-font-size-lg); font-weight: var(--ds-font-weight-medium); color: var(--ds-color-text-primary); }
+
+  /* ---------- Stack ---------- */
+  .ds-stack { display: flex; }
+  .ds-stack[data-direction="column"] { flex-direction: column; }
+  .ds-stack[data-direction="row"] { flex-direction: row; flex-wrap: wrap; }
+  .ds-stack[data-gap="0"] { gap: 0; }
+  .ds-stack[data-gap="1"] { gap: var(--ds-space-1); }
+  .ds-stack[data-gap="2"] { gap: var(--ds-space-2); }
+  .ds-stack[data-gap="3"] { gap: var(--ds-space-3); }
+  .ds-stack[data-gap="4"] { gap: var(--ds-space-4); }
+  .ds-stack[data-gap="6"] { gap: var(--ds-space-6); }
+  .ds-stack[data-gap="8"] { gap: var(--ds-space-8); }
+
+  /* ---------- Divider ---------- */
+  .ds-divider { display: flex; align-items: center; gap: var(--ds-space-3); color: var(--ds-color-text-secondary); font-size: var(--ds-font-size-sm); border: 0; }
+  .ds-divider[data-orientation="horizontal"] { width: 100%; margin: var(--ds-space-1) 0; }
+  .ds-divider[data-orientation="horizontal"]::before,
+  .ds-divider[data-orientation="horizontal"]::after { content: ""; flex: 1; height: 1px; background: var(--ds-color-border-default); }
+  .ds-divider[data-orientation="horizontal"]:not(:has(.ds-divider__label))::after { content: none; }
+  .ds-divider[data-orientation="vertical"] { flex-direction: column; width: 1px; min-height: 1em; align-self: stretch; background: var(--ds-color-border-default); }
+  .ds-divider[data-orientation="vertical"]::before,
+  .ds-divider[data-orientation="vertical"]::after { content: none; }
+
+  /* ---------- Tag ---------- */
+  .ds-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ds-space-1);
+    border-radius: var(--ds-radius-sm);
+    border: 1px solid transparent;
+    font-weight: var(--ds-font-weight-medium);
+    white-space: nowrap;
+  }
+  .ds-tag[data-size="sm"] { height: 20px; padding: 0 var(--ds-space-1); font-size: 12px; }
+  .ds-tag[data-size="md"] { height: 24px; padding: 0 var(--ds-space-2); font-size: var(--ds-font-size-sm); }
+  .ds-tag[data-tone="neutral"] { background: var(--ds-color-surface-sunken); color: var(--ds-color-text-secondary); border-color: var(--ds-color-border-default); }
+  .ds-tag[data-tone="brand"] { background: var(--ds-color-brand-subtle); color: var(--ds-color-brand-fg); border-color: var(--ds-color-brand-subtle); }
+  .ds-tag[data-tone="success"] { background: color-mix(in srgb, var(--ds-color-state-success) 12%, transparent); color: var(--ds-color-state-success-ink); }
+  .ds-tag[data-tone="warning"] { background: color-mix(in srgb, var(--ds-color-state-warning) 14%, transparent); color: var(--ds-color-state-warning-ink); }
+  .ds-tag[data-tone="danger"] { background: color-mix(in srgb, var(--ds-color-state-danger) 12%, transparent); color: var(--ds-color-state-danger-ink); }
+
+  /* ---------- Switch ---------- */
+  .ds-switch {
+    --_w: 36px; --_h: 20px; --_k: 16px;
+    position: relative;
+    flex: none;
+    width: var(--_w);
+    height: var(--_h);
+    padding: 0;
+    border: 0;
+    border-radius: var(--ds-radius-full);
+    background: var(--ds-color-border-strong);
+    cursor: pointer;
+    transition: background-color var(--ds-motion-base) ease;
+  }
+  .ds-switch::after {
+    content: "";
+    position: absolute;
+    top: calc((var(--_h) - var(--_k)) / 2);
+    left: calc((var(--_h) - var(--_k)) / 2);
+    width: var(--_k);
+    height: var(--_k);
+    border-radius: 50%;
+    background: var(--ds-color-surface-base);
+    box-shadow: 0 1px 2px rgba(17, 22, 28, .2);
+    transition: transform var(--ds-motion-base) ease;
+  }
+  .ds-switch[aria-checked="true"] { background: var(--ds-color-brand-base); }
+  .ds-switch[aria-checked="true"]::after { transform: translateX(calc(var(--_w) - var(--_k) - (var(--_h) - var(--_k)))); }
+  .ds-switch:focus-visible { outline: 2px solid var(--ds-color-brand-base); outline-offset: 2px; }
+  .ds-switch[data-size="sm"] { --_w: 28px; --_h: 16px; --_k: 12px; }
+  .ds-switch[data-size="md"] { --_w: 36px; --_h: 20px; --_k: 16px; }
+
+  /* ---------- Checkbox ---------- */
+  .ds-checkbox { accent-color: var(--ds-color-brand-base); cursor: pointer; }
+  .ds-checkbox[data-size="sm"] { width: 14px; height: 14px; }
+  .ds-checkbox[data-size="md"] { width: 16px; height: 16px; }
+  .ds-checkbox:focus-visible { outline: 2px solid var(--ds-color-brand-base); outline-offset: 2px; }
+  /* 外层 label 不能复用 .ds-checkbox：那条规则给的是 16px 见方的输入框尺寸，
+     套到 wrapper 上文字会被挤成每行一个字（截图上就是一列竖排字）。 */
+  .ds-checkbox-wrap {
+    display: inline-flex; align-items: center; gap: var(--ds-space-2);
+    font-size: var(--ds-font-size-md); color: var(--ds-color-text-primary);
+    cursor: pointer; white-space: nowrap;
+  }
+
+  /* ---------- Table ---------- */
+  .ds-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--ds-font-size-md); color: var(--ds-color-text-primary); }
+  .ds-table th {
+    text-align: left;
+    font-weight: var(--ds-font-weight-medium);
+    font-size: var(--ds-font-size-sm);
+    color: var(--ds-color-text-secondary);
+    background: var(--ds-color-surface-raised);
+    border-bottom: 1px solid var(--ds-color-border-default);
+    white-space: nowrap;
+  }
+  .ds-table td { border-bottom: 1px solid var(--ds-color-border-default); vertical-align: middle; }
+  .ds-table tbody tr:last-child td { border-bottom: 0; }
+  .ds-table tbody tr:hover td { background: var(--ds-color-surface-raised); }
+  .ds-table[data-density="normal"] th { padding: var(--ds-space-2) var(--ds-space-3); }
+  .ds-table[data-density="normal"] td { padding: var(--ds-space-3); }
+  .ds-table[data-density="compact"] th { padding: var(--ds-space-2) var(--ds-space-3); }
+  .ds-table[data-density="compact"] td { padding: var(--ds-space-1) var(--ds-space-3); }
+
+  /* ---------- Pagination ---------- */
+  .ds-pagination { display: flex; align-items: center; gap: var(--ds-space-1); flex-wrap: wrap; }
+  .ds-pagination__item {
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--ds-color-border-default);
+    background: var(--ds-color-surface-base);
+    color: var(--ds-color-text-primary);
+    border-radius: var(--ds-radius-sm);
+    cursor: pointer;
+    font-size: var(--ds-font-size-sm);
+  }
+  .ds-pagination__item:hover { background: var(--ds-color-surface-raised); }
+  .ds-pagination__item[aria-current="page"] { background: var(--ds-color-brand-base); border-color: var(--ds-color-brand-base); color: var(--ds-color-text-inverse); }
+  .ds-pagination__item:focus-visible { outline: 2px solid var(--ds-color-brand-base); outline-offset: 2px; }
+  .ds-pagination__total { font-size: var(--ds-font-size-sm); color: var(--ds-color-text-secondary); margin-right: var(--ds-space-2); }
+  .ds-pagination[data-size="sm"] .ds-pagination__item { min-width: 24px; height: 24px; padding: 0 var(--ds-space-1); }
+  .ds-pagination[data-size="md"] .ds-pagination__item { min-width: 30px; height: 30px; padding: 0 var(--ds-space-2); }
+
+  /* ---------- Empty ---------- */
+  .ds-empty {
+    display: grid; justify-items: center; align-content: center;
+    gap: var(--ds-space-2);
+    text-align: center;
+    border: 1px dashed var(--ds-color-border-default);
+    border-radius: var(--ds-radius-lg);
+    background: var(--ds-color-surface-raised);
+    color: var(--ds-color-text-secondary);
+  }
+  .ds-empty__title { font-size: var(--ds-font-size-md); font-weight: var(--ds-font-weight-medium); color: var(--ds-color-text-primary); }
+  .ds-empty__desc { font-size: var(--ds-font-size-sm); max-width: 42ch; }
+  .ds-empty[data-size="sm"] { padding: var(--ds-space-4); }
+  .ds-empty[data-size="md"] { padding: var(--ds-space-8) var(--ds-space-6); }
+
+  /* ---------- Spinner ---------- */
+  .ds-spinner {
+    display: inline-block;
+    border-radius: 50%;
+    border: 2px solid var(--ds-color-border-default);
+    border-top-color: var(--ds-color-brand-base);
+    animation: ds-spin .7s linear infinite;
+  }
+  .ds-spinner[data-size="sm"] { width: 14px; height: 14px; }
+  .ds-spinner[data-size="md"] { width: 20px; height: 20px; }
+  .ds-spinner[data-size="lg"] { width: 28px; height: 28px; border-width: 3px; }
+  @keyframes ds-spin { to { transform: rotate(360deg); } }
+  /* 只给读屏的文字。Spinner 的 label 走这里：视觉上是转圈，语义上必须有内容，否则读屏得到空节点。 */
+  .ds-sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* ---------- Modal ---------- */
+  /* 结构由 @zag-js/dialog 的 anatomy 决定；这里只管外观 */
+  .ds-modal__backdrop {
+    position: fixed; inset: 0; background: rgba(17, 22, 28, .45);
+  }
+  .ds-modal__positioner {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    padding: var(--ds-space-6);
+  }
+  .ds-modal {
+    width: 100%;
+    display: grid;
+    background: var(--ds-color-surface-base);
+    border: 1px solid var(--ds-color-border-default);
+    border-radius: var(--ds-radius-lg);
+    box-shadow: var(--ds-shadow-modal);
+    overflow: hidden;
+  }
+  .ds-modal__head {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-3);
+    padding: var(--ds-space-4) var(--ds-space-4) var(--ds-space-3);
+    font-size: var(--ds-font-size-lg);
+    font-weight: var(--ds-font-weight-medium);
+  }
+  .ds-modal__body { padding: 0 var(--ds-space-4) var(--ds-space-4); color: var(--ds-color-text-secondary); font-size: var(--ds-font-size-md); line-height: var(--ds-font-lineHeight-normal); }
+  .ds-modal__foot { display: flex; justify-content: flex-end; gap: var(--ds-space-2); padding: var(--ds-space-3) var(--ds-space-4); border-top: 1px solid var(--ds-color-border-default); background: var(--ds-color-surface-raised); }
+  .ds-modal[data-size="sm"] { max-width: 360px; }
+  .ds-modal[data-size="md"] { max-width: 480px; }
+  .ds-modal[data-size="lg"] { max-width: 640px; }
+  /* ---------- Dialog（原生 dialog 承载 modal 语义） ---------- */
+  .ds-modal[hidden] { display: none; }
+
+  /* ---------- Select（结构来自 @zag-js/combobox，readonly 模式 = select-only） ---------- */
+  .ds-select { position: relative; display: block; }
+  .ds-select__control {
+    display: flex; align-items: center; gap: var(--ds-space-2);
+    height: var(--ds-size-control-md); padding: 0 var(--ds-space-3);
+    border: 1px solid var(--ds-color-border-default); border-radius: var(--ds-radius-md);
+    background: var(--ds-color-surface-base); color: var(--ds-color-text-primary);
+  }
+  .ds-select__control:focus-within { border-color: var(--ds-color-brand-base); box-shadow: var(--ds-focus-ring); }
+  .ds-select__input {
+    flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; outline: none;
+    background: transparent; color: inherit; font: inherit; font-size: var(--ds-font-size-md);
+    text-overflow: ellipsis;
+  }
+  .ds-select__caret {
+    border: 0; background: transparent; color: var(--ds-color-text-secondary);
+    font-size: 10px; line-height: 1; padding: 0; cursor: pointer;
+  }
+  .ds-select__positioner { z-index: var(--ds-z-dropdown); width: var(--reference-width, 100%); }
+  .ds-select__positioner[hidden] { display: none; }
+  .ds-select__list {
+    max-height: 240px; overflow: auto; margin: 0; padding: var(--ds-space-1); list-style: none;
+    background: var(--ds-color-surface-base); border: 1px solid var(--ds-color-border-default);
+    border-radius: var(--ds-radius-md); box-shadow: var(--ds-shadow-raised);
+  }
+  .ds-select__list[hidden] { display: none; }
+  .ds-select__option {
+    padding: 6px var(--ds-space-2); border-radius: var(--ds-radius-sm);
+    font-size: var(--ds-font-size-md); cursor: pointer;
+  }
+  .ds-select__option[data-highlighted] { background: var(--ds-color-surface-sunken); }
+  .ds-select__option[aria-selected="true"] { color: var(--ds-color-brand-hover); font-weight: var(--ds-font-weight-medium); }
+  .ds-select[data-size="sm"] .ds-select__control { height: var(--ds-size-control-sm); }
+  .ds-select[data-size="sm"] .ds-select__input { font-size: var(--ds-font-size-sm); }
+  .ds-select[data-size="md"] .ds-select__control { height: var(--ds-size-control-md); }
+  .ds-select[data-size="lg"] .ds-select__control { height: var(--ds-size-control-lg); }
+  .ds-select[data-size="lg"] .ds-select__input { font-size: var(--ds-font-size-lg); }
+  .ds-select[data-status="default"] .ds-select__control { border-color: var(--ds-color-border-default); }
+  .ds-select[data-status="error"] .ds-select__control { border-color: var(--ds-color-state-danger); }
+
+  /* ---------- DatePicker（结构来自 @zag-js/date-picker） ---------- */
+  .ds-datepicker { position: relative; display: inline-block; }
+  .ds-datepicker__control {
+    display: flex; align-items: center; gap: var(--ds-space-2);
+    height: var(--ds-size-control-md); padding: 0 var(--ds-space-3);
+    border: 1px solid var(--ds-color-border-default); border-radius: var(--ds-radius-md);
+    background: var(--ds-color-surface-base); color: var(--ds-color-text-primary);
+  }
+  .ds-datepicker__control:focus-within { border-color: var(--ds-color-brand-base); box-shadow: var(--ds-focus-ring); }
+  .ds-datepicker__input {
+    width: 96px; height: 100%; padding: 0; border: 0; outline: none; background: transparent;
+    color: inherit; font: inherit; font-size: var(--ds-font-size-md); font-variant-numeric: tabular-nums;
+  }
+  .ds-datepicker__trigger {
+    border: 0; background: transparent; color: var(--ds-color-text-secondary);
+    font-size: 10px; line-height: 1; padding: 0; cursor: pointer;
+  }
+  .ds-datepicker__positioner { z-index: var(--ds-z-dropdown); }
+  .ds-datepicker__positioner[hidden] { display: none; }
+  .ds-calendar {
+    width: 272px; max-width: calc(100vw - 24px); padding: var(--ds-space-3);
+    background: var(--ds-color-surface-base); border: 1px solid var(--ds-color-border-default);
+    border-radius: var(--ds-radius-lg); box-shadow: var(--ds-shadow-raised);
+  }
+  .ds-calendar[hidden] { display: none; }
+  .ds-calendar__head { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-2); margin-bottom: var(--ds-space-2); }
+  .ds-calendar__title { font-size: var(--ds-font-size-md); font-weight: var(--ds-font-weight-medium); color: var(--ds-color-text-primary); }
+  .ds-calendar__nav {
+    width: 26px; height: 26px; display: grid; place-items: center;
+    border: 1px solid var(--ds-color-border-default); border-radius: var(--ds-radius-sm);
+    background: var(--ds-color-surface-base); color: var(--ds-color-text-secondary); cursor: pointer;
+  }
+  .ds-calendar__nav:hover { background: var(--ds-color-surface-raised); }
+  .ds-calendar__grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .ds-calendar__dow { font-size: 12px; font-weight: 400; color: var(--ds-color-text-secondary); padding-bottom: 4px; text-align: center; }
+  .ds-calendar__day {
+    width: 100%; height: 30px; border: 0; background: transparent; border-radius: var(--ds-radius-sm);
+    color: inherit; font-size: 13px; cursor: pointer; font-variant-numeric: tabular-nums;
+  }
+  .ds-calendar__day:hover { background: var(--ds-color-surface-sunken); }
+  .ds-calendar__day[data-outside-month] { color: var(--ds-color-text-secondary); opacity: .45; }
+  .ds-calendar__day[data-today] { font-weight: var(--ds-font-weight-medium); box-shadow: inset 0 0 0 1px var(--ds-color-border-default); }
+  .ds-calendar__day[data-selected] { background: var(--ds-color-brand-base); color: var(--ds-color-text-inverse); }
+  .ds-calendar__day[data-in-range] { background: var(--ds-color-surface-sunken); }
+  .ds-calendar__day:focus-visible { outline: 2px solid var(--ds-color-brand-base); outline-offset: 1px; }
+  .ds-datepicker[data-size="sm"] .ds-datepicker__control { height: var(--ds-size-control-sm); }
+  .ds-datepicker[data-size="sm"] .ds-datepicker__input { font-size: var(--ds-font-size-sm); }
+  .ds-datepicker[data-size="md"] .ds-datepicker__control { height: var(--ds-size-control-md); }
+  .ds-datepicker[data-size="lg"] .ds-datepicker__control { height: var(--ds-size-control-lg); }
+  .ds-datepicker[data-size="lg"] .ds-datepicker__input { font-size: var(--ds-font-size-lg); }
+
+  /* ---------- Textarea ----------
+     ds add 会把新组件的尺寸选择器追加到文件末尾的 utilities 层里，且留下一个孤立的右花括号。
+     这里手工归位：组件皮肤属于组件层，不属于 utilities（utilities 只有 ds-u-* 的工具类）。 */
+  .ds-textarea { font-size: var(--ds-font-size-md); }
+  .ds-textarea[data-size="sm"] { font-size: var(--ds-font-size-sm); }
+  .ds-textarea[data-size="md"] { font-size: var(--ds-font-size-md); }
+  .ds-textarea[data-size="lg"] { font-size: var(--ds-font-size-lg); }
+  .ds-textarea[data-status="default"] { border-color: var(--ds-color-border-default); }
+  .ds-textarea[data-status="error"] { border-color: var(--ds-color-state-danger); }
+  .ds-textarea[data-status="error"]:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-color-state-danger) 18%, transparent); }
+
+}
+
+@layer ds.utilities {
+  .ds-u-justify-end { justify-content: flex-end; }
+  .ds-u-justify-between { justify-content: space-between; }
+  .ds-u-items-center { align-items: center; }
+  .ds-u-grow { flex: 1 1 auto; }
+  .ds-u-mt-2 { margin-top: var(--ds-space-2); }
+  .ds-u-mt-4 { margin-top: var(--ds-space-4); }
+  .ds-u-w-full { width: 100%; }
+  .ds-u-mono { font-variant-numeric: tabular-nums; }
+
+}

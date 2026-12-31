@@ -1,0 +1,123 @@
+{
+  "name": "Text",
+  "status": "stable",
+  "summary": "文本排版。它不负责布局间距，也不承载业务链接。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Text",
+    "strategy": "native",
+    "base": "self",
+    "baseComponent": "Text",
+    "cssClass": "ds-text"
+  },
+  "variants": {
+    "size": [
+      "sm",
+      "md",
+      "lg",
+      "xl"
+    ],
+    "tone": [
+      "primary",
+      "secondary",
+      "inverse",
+      "danger"
+    ]
+  },
+  "props": [
+    {
+      "name": "as",
+      "type": "string",
+      "required": false,
+      "default": "p",
+      "enum": [
+        "p",
+        "span",
+        "h1",
+        "h2",
+        "h3",
+        "label"
+      ],
+      "description": "语义标签；标题必须用 h1-h3，不要用 p 加样式模拟"
+    },
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": [
+        "sm",
+        "md",
+        "lg",
+        "xl"
+      ],
+      "description": "字号档位"
+    },
+    {
+      "name": "tone",
+      "type": "string",
+      "required": false,
+      "default": "primary",
+      "enum": [
+        "primary",
+        "secondary",
+        "inverse",
+        "danger"
+      ],
+      "description": "文字颜色语义"
+    },
+    {
+      "name": "weight",
+      "type": "string",
+      "required": false,
+      "enum": [
+        "regular",
+        "medium",
+        "bold"
+      ],
+      "description": "字重"
+    },
+    {
+      "name": "truncate",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "单行省略；多行省略用 CSS 行数限制，不要截字符串"
+    },
+    {
+      "name": "children",
+      "type": "ReactNode",
+      "required": false,
+      "description": "文本内容；只放文本与数字插值，不要塞组件（要组合请用 Stack/Card）",
+      "compat": "widening"
+    }
+  ],
+  "a11y": [
+    "标题层级必须按文档顺序，不能为了字号跳级",
+    "truncate 时必须保留 title 或 aria-label，否则内容不可达"
+  ],
+  "antiPatterns": [
+    {
+      "id": "TX-01",
+      "bad": "<p style=\"font-size:20px;font-weight:600\">标题</p>",
+      "good": "<Text as=\"h2\" size=\"xl\">标题</Text>",
+      "why": "视觉标题不是语义标题，读屏与大纲都拿不到结构"
+    },
+    {
+      "id": "TX-02",
+      "bad": "用 Text tone=\"danger\" 表达错误态外的一切强调",
+      "good": "只在错误/危险语义用 danger",
+      "why": "红色语义被滥用后，真正的错误不再显眼"
+    }
+  ],
+  "examples": [
+    {
+      "title": "区块标题 + 说明",
+      "code": "<Text as=\"h2\" size=\"lg\">企业设置</Text>\n<Text tone=\"secondary\" size=\"sm\">修改后立即生效</Text>"
+    }
+  ],
+  "telemetry": {
+    "events": {},
+    "note": "纯展示组件：只有全局 render（挂载一次），不采集交互。"
+  }
+}

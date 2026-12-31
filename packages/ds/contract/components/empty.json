@@ -1,0 +1,84 @@
+{
+  "name": "Empty",
+  "status": "stable",
+  "summary": "空状态。它必须给出下一步动作，不能只画个图标。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Empty",
+    "strategy": "native",
+    "base": "self",
+    "baseComponent": "Empty",
+    "cssClass": "ds-empty"
+  },
+  "variants": {
+    "size": [
+      "sm",
+      "md"
+    ]
+  },
+  "props": [
+    {
+      "name": "title",
+      "type": "string",
+      "required": true,
+      "description": "一句话说明为什么空"
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "required": false,
+      "description": "补充说明或引导"
+    },
+    {
+      "name": "action",
+      "type": "ReactNode",
+      "required": false,
+      "description": "下一步动作（按钮/链接）"
+    },
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": [
+        "sm",
+        "md"
+      ],
+      "description": "尺寸"
+    }
+  ],
+  "a11y": [
+    "空状态不能替代加载态；两者必须视觉可区分",
+    "title 用可读文本，不要只放插画"
+  ],
+  "antiPatterns": [
+    {
+      "id": "EM-01",
+      "bad": "“暂无数据”四个字结束",
+      "good": "“还没有数据源，先去添加一个” + 按钮",
+      "why": "空态是引导的最佳位置，浪费掉就等于没有引导"
+    },
+    {
+      "id": "EM-02",
+      "bad": "筛选无结果也用同一个空态",
+      "good": "区分“本来就没有”和“筛不出来”，后者给清除筛选",
+      "why": "用户会以为数据丢了"
+    }
+  ],
+  "examples": [
+    {
+      "title": "列表空态",
+      "code": "<Empty title=\"还没有数据源\" description=\"接入后会自动出现在这里\" action={<Button variant=\"primary\" label=\"添加数据源\" />} />"
+    }
+  ],
+  "telemetry": {
+    "events": {
+      "action_press": {
+        "when": "空态里的操作被点",
+        "fields": [
+          "outcome"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "name": "FormField",
+  "status": "stable",
+  "summary": "表单字段容器：提供 label、说明、错误文案与可访问性关联。任何输入控件都应被它包住。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "FormField",
+    "strategy": "native",
+    "base": "self",
+    "baseComponent": "FormField",
+    "cssClass": "ds-field"
+  },
+  "variants": {
+    "size": [
+      "sm",
+      "md"
+    ],
+    "status": [
+      "default",
+      "error"
+    ]
+  },
+  "props": [
+    {
+      "name": "label",
+      "type": "string",
+      "required": true,
+      "description": "字段名",
+      "a11y": "必须与控件 id 关联，不使用占位符代替"
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "required": false,
+      "description": "辅助说明，常驻显示"
+    },
+    {
+      "name": "error",
+      "type": "string",
+      "required": false,
+      "description": "错误文案；有值时自动切换错误态"
+    },
+    {
+      "name": "required",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "必填",
+      "a11y": "用 aria-required，不能只靠星号"
+    },
+    {
+      "name": "children",
+      "type": "ReactNode",
+      "required": true,
+      "description": "单个输入控件"
+    }
+  ],
+  "a11y": [
+    "label 通过 htmlFor 关联控件 id，由 FormField 统一生成 id",
+    "error 使用 role=\"alert\" + aria-describedby，不能只改颜色",
+    "required 同时表达视觉与 aria-required"
+  ],
+  "antiPatterns": [
+    {
+      "id": "FF-01",
+      "bad": "<FormField><Input /><Input /></FormField>",
+      "good": "一个 FormField 只包一个控件",
+      "why": "多控件共用一个 label 会让 id 关联错乱"
+    },
+    {
+      "id": "FF-02",
+      "bad": "只在提交后 toast 报错，字段本身不变红",
+      "good": "错误文案回填到 error",
+      "why": "用户需要知道具体哪个字段错了"
+    }
+  ],
+  "examples": [
+    {
+      "title": "带说明与错误",
+      "code": "<FormField label=\"企业名称\" required description=\"与营业执照一致\" error={err}><Input /></FormField>"
+    }
+  ],
+  "telemetry": {
+    "events": {
+      "error_shown": {
+        "when": "错误提示实际渲染出来",
+        "fields": [
+          "status"
+        ]
+      }
+    }
+  }
+}

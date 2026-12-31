@@ -1,0 +1,150 @@
+{
+  "name": "Textarea",
+  "status": "stable",
+  "summary": "多行纯文本输入。它不做富文本、不做 Markdown 预览、不做校验——只负责把一个可能很长的字符串收进来，并且让用户能看见自己写了多少。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Textarea",
+    "strategy": "wrap",
+    "base": "antd",
+    "baseComponent": "Input.TextArea",
+    "cssClass": "ds-textarea",
+    "baseVersion": "6.7.4",
+    "adapter": "adapters/react/textarea.tsx",
+    "note": "实现借 antd Input.TextArea；换行、光标、粘贴、输入法、滚动全归它。我们只保留契约维度与皮肤映射。"
+  },
+  "variants": {
+    "size": ["sm", "md", "lg"],
+    "status": ["default", "error"]
+  },
+  "props": [
+    {
+      "name": "label",
+      "type": "string",
+      "required": false,
+      "description": "可见标签；填了就直接渲染 label，不填则必须包在 FormField 里",
+      "a11y": "label 与文本域用 htmlFor 绑定，读屏能念出字段名"
+    },
+    {
+      "name": "value",
+      "type": "string",
+      "required": false,
+      "description": "受控值；使用时必须配 onChange"
+    },
+    {
+      "name": "defaultValue",
+      "type": "string",
+      "required": false,
+      "description": "非受控初值"
+    },
+    {
+      "name": "onChange",
+      "type": "function",
+      "required": false,
+      "description": "(value: string) => void"
+    },
+    {
+      "name": "placeholder",
+      "type": "string",
+      "required": false,
+      "description": "示例提示，不能代替 label"
+    },
+    {
+      "name": "rows",
+      "type": "number",
+      "required": false,
+      "default": 6,
+      "description": "可见行数；短评 3，正文 6–12。不要靠它撑满屏幕，那会让长文变成短视口里的滚动陷阱"
+    },
+    {
+      "name": "maxLength",
+      "type": "number",
+      "required": false,
+      "description": "字符上限；填了就显示计数（用户必须能看见还剩多少）"
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": false,
+      "default": "default",
+      "enum": ["default", "error"],
+      "description": "错误态仅用于已提交校验失败后"
+    },
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": ["sm", "md", "lg"],
+      "description": "尺寸；同一表单内保持一致"
+    },
+    {
+      "name": "disabled",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "禁用，不参与提交"
+    },
+    {
+      "name": "readOnly",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "只读，可聚焦可复制（正文审阅用它，不要用 disabled）"
+    }
+  ],
+  "a11y": [
+    "必须由 label 或 FormField 提供字段名，placeholder 不得作为唯一标签",
+    "错误态需要 aria-invalid=true 并由 FormField 关联 aria-describedby",
+    "maxLength 触发计数时，剩余量不能只靠颜色表达（数字本身要可读）",
+    "Enter 是换行，不是提交；提交键由页面显式提供"
+  ],
+  "antiPatterns": [
+    {
+      "id": "TE-01",
+      "bad": "用 Textarea 承载富文本 / Markdown 编辑并自己解析",
+      "good": "Textarea 只收纯文本，预览与解析交给渲染层",
+      "why": "编辑器一旦长在输入控件里，键盘、撤销、选区、输入法全部要自己重写，且换底座时无法替换"
+    },
+    {
+      "id": "TE-02",
+      "bad": "<Textarea rows={40} /> 让页面靠输入框滚动",
+      "good": "rows 6–12，长内容用独立预览区或分节",
+      "why": "输入框内滚动会让“我在文档的第几段”彻底失去位置感"
+    },
+    {
+      "id": "TE-03",
+      "bad": "给长文设 maxLength 却不显示计数",
+      "good": "设 maxLength 就必须让用户看见计数",
+      "why": "写到一半被静默截断，是最伤作者信任的一类失败"
+    },
+    {
+      "id": "TE-04",
+      "bad": "用 disabled 呈现“正在审阅，不可改”",
+      "good": "用 readOnly",
+      "why": "disabled 的文本不可聚焦、不可复制，审阅者反而读不了"
+    }
+  ],
+  "examples": [
+    {
+      "title": "正文编辑",
+      "code": "<FormField label=\"正文（Markdown）\" required><Textarea value={body} onChange={setBody} rows={12} /></FormField>"
+    },
+    {
+      "title": "带上限的短摘要",
+      "code": "<FormField label=\"摘要\" description=\"列表页就显示这一句\"><Textarea value={summary} onChange={setSummary} rows={3} maxLength={160} /></FormField>"
+    }
+  ],
+  "telemetry": {
+    "events": {
+      "change": {
+        "when": "文本变化（只发结构，不发内容）",
+        "fields": ["size", "status"]
+      },
+      "blur": {
+        "when": "失焦",
+        "fields": ["status"]
+      }
+    }
+  }
+}
