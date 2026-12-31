@@ -1,7 +1,25 @@
 {
   "schema": "tide-verification-index/1",
-  "updatedAt": "2026-12-31T15:47:56.055Z",
+  "updatedAt": "2026-12-31T16:25:27.090Z",
   "iterations": [
+    {
+      "iterationId": "local-20261231-live-stage-asr-e2e",
+      "commit": "05a0b701be34c9bbe4373eac1aa2139e569109b5",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T16:25:27.090Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 257,
+        "passed": 257,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 240,
+        "scenarios": 257
+      },
+      "path": "verification/iterations/local-20261231-live-stage-asr-e2e/iteration.json",
+      "bundle": "verification/iterations/local-20261231-live-stage-asr-e2e/bundle.json",
+      "customerVisible": true
+    },
     {
       "iterationId": "local-20261231-live-stage-hear",
       "commit": "ba989c7b3c",
