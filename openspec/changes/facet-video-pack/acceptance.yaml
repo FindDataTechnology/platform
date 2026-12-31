@@ -1,0 +1,16 @@
+id: facet-video-pack
+kind: acceptance
+asserts:
+  - 视频任务卡声明 artifactPath（可附 videoJobId），artifact 文件已真实落盘且非空 → 通过 content pack 派发并收敛结算 → artifact-exists=pass；附 videoJobId 且 job 已完成则 video-job-completed=pass，否则 not_applicable，任务落 done
+  - videoJobId 对应任务仍在 running → not_converged/video_job_running，任务保持 ready 不落 done；GATE 时 artifact 缺失 → 判 block，任务落 blocked
+scenarios:
+  - story: us-jc-facet-video-pack
+    scenario: acc-jc-fp-1
+    kind: command-succeeds
+    target: 'node --test server/content-pack.test.js'
+    expect: "pass"
+  - story: us-jc-facet-video-pack
+    scenario: acc-jc-fp-2
+    kind: command-succeeds
+    target: 'node --test server/content-pack.test.js'
+    expect: "pass"

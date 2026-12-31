@@ -31,3 +31,23 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-video-creation-facet-video-pack-a1
+  blueprint: product-blueprints/video-creation.yaml
+  story: us-jc-facet-video-pack
+  scenario: acc-jc-fp-1
+  title: content pack 派发：artifact 落盘非空 → artifact-exists=pass；带已完成 videoJobId → video-job-completed=pass，任务 done
+  evidenceMode: real
+  note: 真盘真 SQLite 台账：dispatchTask 走 content pack（content-producer）——直接任务在临时盘写出 final.mp4 后 GATE artifact-exists=pass + video-job-completed=not_applicable → task done；带已完成 job-content-1 的任务 GATE 两项均 pass → done；台账事件含 task.claimed/task.gate(pack=content)；content/video 别名与 gate 检查注册自证。
+  tests:
+  - kind: node
+    file: server/content-pack.test.js
+- id: bind-video-creation-facet-video-pack-a2
+  blueprint: product-blueprints/video-creation.yaml
+  story: us-jc-facet-video-pack
+  scenario: acc-jc-fp-2
+  title: running video job 不收敛保持 ready；GATE 时 artifact 缺失判 block 落 blocked
+  evidenceMode: real
+  note: 真盘真 SQLite 台账：job-running-1 仍在 running 时 dispatchTask 收敛 reason=video_job_running 且任务保持 ready 不落 done；收敛后 artifact 消失时 GATE artifact-exists=fail、verdict=block、任务落 blocked。
+  tests:
+  - kind: node
+    file: server/content-pack.test.js

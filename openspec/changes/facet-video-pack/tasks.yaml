@@ -1,0 +1,22 @@
+change: facet-video-pack
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-video-pack
+    harness: doubao
+    title: 收口 content/video pack 到 us-jc-facet-video-pack：实现 5/5 测试挂载体 + blueprint 挂链 + 2 条 real 绑定
+    files:
+      - server/content-pack.js
+      - server/content-pack.test.js
+    acceptance:
+      - id: cp-facet-video-pack
+        kind: command-succeeds
+        command: node --test server/content-pack.test.js
+        note: |
+          (A1) content pack 自注册（content 别名 video、默认 agent content-producer、gate 两项）；
+               直接任务在临时盘写 final.mp4 → artifact-exists=pass + video-job-completed=not_applicable → done；
+               挂已完成 job-content-1 的任务 → 两项均 pass → done；台账事件 task.gate pack=content。
+          (A2) videoJobId 仍 running → dispatchTask 不收敛 reason=video_job_running，任务保持 ready；
+               收敛后 artifact 缺失 → GATE artifact-exists=fail、verdict=block、任务落 blocked。
