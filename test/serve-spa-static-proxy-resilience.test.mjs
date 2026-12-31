@@ -117,7 +117,10 @@ test("serve-spa-static survives client RST on an in-flight API call and on a Web
     const c = net.connect(port, "127.0.0.1", () => {
       c.write(
         "GET /socket.io/?EIO=4&transport=websocket HTTP/1.1\r\nHost: 127.0.0.1\r\n" +
-          "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
+          // Upstream is the fake server below (it does not validate the key), so a
+          // low-entropy placeholder is enough — the RFC sample nonce trips the
+          // public-snapshot gitleaks generic-api-key rule.
+          "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: test\r\nSec-WebSocket-Version: 13\r\n\r\n",
       );
     });
     c.once("data", () => {
