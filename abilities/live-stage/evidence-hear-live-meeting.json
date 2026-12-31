@@ -128,5 +128,57 @@
       "note": "第二次真机跑（走官方启动器）：一次回答 + 两次 repeat skipped，count=1；旧 run-meet-hear.cmd 已删，密钥只在 D:/live-stage/config/stt.env 与 platform-secrets。"
     }
   },
-  "windowsSelfTest": "cd D:\\live-stage\\ability; node --test tests/test-meeting-presence.mjs → tests 14 / pass 14 / fail 0（含 answer-guard 2 条新用例）"
+  "windowsSelfTest": "cd D:\\live-stage\\ability; node --test tests/test-meeting-presence.mjs → tests 14 / pass 14 / fail 0（含 answer-guard 2 条新用例）",
+  "homophoneFixE2E": {
+    "capturedAt": "2026-12-31T16:08:12.483Z",
+    "what": "同音字修复后的真机端到端复验：同一份 WAV(hear-sample.wav) → meeting-presence VAD → 真实 STT 上游仍转写出「请问晚星是什么？」→ 修复后的 intro.mjs 命中 wanxing",
+    "script": "D:/live-stage/verify-hear-e2e.mjs（仓内归档 abilities/live-stage/verify-hear-e2e.mjs；16k/20ms 帧喂 createPresence，真 STT，取首段转写喂 intro-corpus answer）",
+    "invoke": "powershell -NoProfile -ExecutionPolicy Bypass -File D:\\live-stage\\out\\win-run-e2e-any.ps1 D:/live-stage/out/hear-sample.wav（config/stt.env 注入 MEETING_STT_URL/TOKEN 到进程 env）",
+    "sample": {
+      "wav": "D:/live-stage/out/hear-sample.wav",
+      "sttText": "请问晚星是什么？",
+      "durationMs": 2253,
+      "frames": 79,
+      "segments": 1,
+      "transcribed": 1,
+      "dropped": 0
+    },
+    "answer": {
+      "id": "wanxing",
+      "kind": "object",
+      "speechHead": "万星解决的是上线之后的事。万星 Constellation 让智能体上线成为服务"
+    },
+    "control": {
+      "wav": "D:/live-stage/out/q2.wav",
+      "sttText": "你们公司是做什么的？",
+      "answerId": "overview"
+    },
+    "ttsVariants": [
+      {
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "text": "请问万星是什么？",
+        "sttText": "请问万星是什么？",
+        "answerId": "wanxing"
+      },
+      {
+        "voice": "zh-CN-YunxiNeural",
+        "text": "请问万星是什么？",
+        "sttText": "请问万星是什么？",
+        "answerId": "wanxing"
+      },
+      {
+        "voice": "zh-CN-XiaoyiNeural",
+        "text": "请问万星是什么？",
+        "sttText": "请问万星是什么？",
+        "answerId": "wanxing"
+      },
+      {
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "text": "万星是什么？",
+        "sttText": "万星是什么？",
+        "answerId": "wanxing"
+      }
+    ],
+    "note": "4 个 TTS 合成变体今天被 STT 逐字转成「万星」；同音听写只在原始真人录音样本 hear-sample.wav 上复现（仍为「晚星」），正好证明归一化在真上游输出上生效（修复前该转写不命中，修复后 id=wanxing）。"
+  }
 }
