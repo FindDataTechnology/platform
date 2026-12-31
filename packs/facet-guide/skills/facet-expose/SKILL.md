@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.10.0"
+  version: "1.11.0"
 ---
 
 # 跨机对外入口（facet-expose）
@@ -68,11 +68,21 @@ facet expose service list               # 看 url / mode / 在线状态
 给另一台机器 / 另一个人开临时访问：
 
 ```bash
-facet expose grant add <服务 id 或 slug> --sub <被授权主体> [--scope /path] [--ttl 600]
-# 返回一次性访问链接 <url>?grant=…（或 Bearer 令牌）；--ttl 缺省 600 秒，到期自动失效
+facet expose grant add <服务 id 或 slug> --sub <被授权主体> [--scope /path] [--ttl 600] [--public-hub http://<hub>:3155]
+# 返回一次性访问链接 <url>?grant=…、Bearer 令牌，以及枢纽直连链接 hubGrantUrl（别的机器浏览器/智能体可直开）
+# --ttl 缺省 600 秒，到期自动失效；--public-hub 指定 hubGrantUrl 里的枢纽地址（如 http://chengs-mac:3155）
 facet expose grant list [--service <服务 id>]
 facet expose grant revoke <grantId>     # 撤销下一请求即生效
 ```
+
+## 别的机器浏览器直达看板（枢纽直连人类访问面）
+
+`<slug>.<domain>` 依赖泛域名解析/TLS，别的机器（Windows laptop、手机）通常打不开。跨机看页面走**枢纽直连人类访问面**：`<hub>/api/expose/b/<slug><原路径>`，只要网络能到枢纽（本机 tailnet `http://chengs-mac:3155`）即可，按服务的 `mode` 正常裁决：
+
+- `granted`：把 `grant add ... --public-hub http://chengs-mac:3155` 返回的 `hubGrantUrl` 发给对方浏览器直接打开（`…/api/expose/b/<slug><scope>?grant=<token>`）；越界 403、撤销后 `grant-revoked`。
+- `private`：浏览器直接打开 `http://chengs-mac:3155/api/expose/b/<slug>/…`，未登录会 302 到 `/api/expose/auth/login?next=<原地址>` 内置登录页（local provider 填邮箱+口令，首次建管理员填 bootstrap 令牌），登录后跳回原页面；API 调用无 cookie 仍 401 JSON。要让**别的机器**登录，hub 上需已有 local 管理员账号（`facet expose auth login --email … --password … --bootstrap-token …`）；否则用 `granted` 短链更直接。
+- `public-anonymous`：`http://chengs-mac:3155/api/expose/b/<slug><scope>` 匿名可开，仍受 `--path` 与限流约束。
+- 该通道**不要求** `ability`、不认机器凭据（机器调用仍走 `/api/expose/x/…`）；审计里 `via` 记为 `hub-direct-web`。CLI 人读输出同时给「一次性链接」和「枢纽直连链接（别的机器浏览器/智能体可直开）」两行。
 
 ## 跨机能力调用（ability 端点 = expose 目录投影）
 
