@@ -86,3 +86,12 @@ FACET 控制台 MUST 提供 `#/expose`「对外入口」可见面（导航「控
 
 - **WHEN** 打开 `http://chengs-mac:3155/#/expose`，填写枢纽地址为 `http://chengs-mac:3155`，登记机器 `win-laptop`，登记服务并点击「签发链接」，再点「撤销」与「移除」
 - **THEN** 页面显示一次性 `nodeToken` 与含 `--hub http://chengs-mac:3155` 的安装命令；每个能力服务显示 `http://chengs-mac:3155/api/expose/x/<slug><path>` 与 `/api/expose/b/<slug><path>`；签发的 `hubGrantUrl` 以 `http://chengs-mac:3155/api/expose/b/<slug>` 开头；撤销后授权表不再显示可撤销按钮；移除后服务/机器立即从列表消失
+
+### Requirement: 节点令牌轮换与多边缘接入
+
+系统 MUST 支持节点令牌轮换：`POST /api/expose/machines/:id/rotate-token`（需登录且机器属于当前账号，否则 403；机器不存在 404）MUST 生成新的一次性 `exn_` 节点密钥（响应只返回一次、盘上只存 sha256、记 `keyRotatedAt`），MUST 立即断开该机器用旧密钥建立的 `/agent` 连接，并让旧密钥在下一请求 / 下一次 `/agent` 握手 401；CLI `facet expose machine rotate <id|name>` MUST 输出新密钥与重装常驻服务的命令。节点 MUST 支持多边缘接入：`createExposeNodeAgentPool({edges})` MUST 为每个边缘（各自 `edgeUrl` + `machineId` + `nodeToken`）维护独立出站 agent 并给出聚合 `stats`（`total`/`connectedCount`/`connected`/`edges[]`）与 `waitForConnection`，空 `edges` MUST 抛错；`node.json` 的 `edges[]`（或 `--hub a,b`）MUST 让 `facet expose node` 同时接入多个枢纽，`endpoints sync` 与常驻节点周期同步 MUST 逐个枢纽拉投影并按逻辑名合并（各端点保留自己枢纽的调用头）。
+
+#### Scenario: 轮换旧密钥立即失效、多边缘同时在线
+
+- **WHEN** 机器持旧密钥连着 `/agent` 时调用 `machine rotate`，或节点配置两个枢纽边缘后启动
+- **THEN** 旧连接被踢断（`disconnected=true`）、轮换后 `isOnline=false`、旧密钥重连 401、新密钥重连 200 且代理恢复、他人轮换 403、不存在机器 404；两个枢纽各自 `online=true` 且经各自枢纽直连通道访问 200，交叉凭据 401

@@ -1,0 +1,155 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "pkt-002 收口 cross-machine-expose 剩余任务 15 中可在仓库内验证的两项：节点令牌轮换（rotateNodeKey + disconnectMachine + POST /api/expose/machines/:id/rotate-token + facet expose machine rotate，旧密钥/旧连接立即失效）与多边缘接入（createExposeNodeAgentPool + node.json edges[] / --hub a,b + endpoints sync 多枢纽合并），共 49+11 项测试与 acceptance 通过；三个历史特例（tailnet 裸 3155 / 直播二维码 / launchd 反隧道）是真实机器运维配置，本包未改动真实机器、未宣称已迁移，仅登记迁移步骤与边界。",
+    "changes": [
+      {
+        "area": "lib/expose-catalog.js",
+        "description": "新增 rotateNodeKey(id,{account})：生成新的一次性 exn_ 节点密钥（盘上只存 sha256，记 keyRotatedAt），旧密钥立即失效；不存在 404、非本账号 403 且不改密钥。"
+      },
+      {
+        "area": "lib/expose-edge.js",
+        "description": "新增 disconnectMachine(machineId)：轮换时 ws.close(4003,'token-rotated') 立刻踢掉旧密钥建立的 agent 连接，避免旧连接继续代理。"
+      },
+      {
+        "area": "facet/expose-routes.js",
+        "description": "新增 POST /api/expose/machines/:id/rotate-token：需登录 + 归属校验，调用 rotateNodeKey 并断开旧连接，返回 {ok, machine, nodeToken, disconnected}。"
+      },
+      {
+        "area": "lib/expose-node-agent.js",
+        "description": "新增 createExposeNodeAgentPool({edges})：每个边缘（各自 edgeUrl+machineId+nodeToken）一条独立出站 agent，聚合 stats（total/connectedCount/connected/edges[]）与 waitForConnection；空 edges 抛错。"
+      },
+      {
+        "area": "lib/expose-node-service.js",
+        "description": "readNodeConfig 读出可选 edges[]（多边缘节点配置，缺省回落顶层凭据）。"
+      },
+      {
+        "area": "facet/cli/expose-commands.mjs & facet/cli/facet.js",
+        "description": "新增 facet expose machine rotate <id|name>；node 支持 --hub a,b 与 node.json edges[] 多边缘；endpoints sync 与常驻同步改为逐枢纽拉投影按逻辑名合并；usage/COMMANDS 目录同步。"
+      },
+      {
+        "area": "lib/expose-catalog.test.mjs / lib/expose-node-agent.test.mjs / facet/expose-routes.test.mjs",
+        "description": "新增令牌轮换单测、两枢纽真 loopback 多边缘池 e2e（lib/expose-node-agent.test.mjs）、expose-routes e2e 第 9 段（旧连接被踢/旧密钥 401/新密钥恢复 200/越权 403/不存在 404）。"
+      },
+      {
+        "area": "openspec/changes/cross-machine-expose/{tasks.md,specs/cross-machine-expose/spec.md} & docs/verification/cross-machine-expose.md",
+        "description": "勾选任务 15 并写明已完成与未迁移边界；spec 增补「节点令牌轮换与多边缘接入」requirement 与场景；验证记录追写第 8 轮。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/expose-catalog.test.mjs lib/expose-node-agent.test.mjs facet/expose-routes.test.mjs lib/expose-node-service.test.mjs lib/expose-ability-projection.test.mjs lib/expose-authorize.test.mjs facet/expose-upgrade.test.mjs lib/auth-provider.test.mjs",
+        "result": "tests 49 / pass 49 / fail 0（含新增令牌轮换单测、多边缘池真 loopback e2e、routes 第 9 段轮换 e2e）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-facet-cli-help.mjs",
+        "result": "tests 11 / pass 11 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node openspec/changes/cross-machine-expose/acceptance/cross-machine-expose.mjs",
+        "result": "ACCEPTANCE cross-machine-expose: PASS",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/domain-orchestration.mjs verify --all --strict",
+        "result": "ok=17 gap=0（终局复跑见收尾记录）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-verification.mjs validate",
+        "result": "0 error(s), 0 warning(s)（终局复跑见收尾记录）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/domain-orchestration.test.mjs",
+        "result": "pass / fail 0（终局复跑见收尾记录）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "三个历史特例（tailscale serve --http=3155 裸入口、直播二维码 198.51.100.10:8790、launchd 反隧道 com.chengsi-facet-tunnel）未在真实机器上迁移，只在 docs/verification/cross-machine-expose.md 第 8 轮登记了迁移步骤；仓库侧无改动。",
+      "令牌轮换目前只有 API/CLI 入口，#/expose 控制台页面尚未加「轮换」按钮。",
+      "多边缘的 node.json edges[] 需手工编辑该文件（install 命令仍写单边缘配置）。"
+    ],
+    "followUps": [
+      "在真实 Mac 上按第 8 轮步骤迁移 tailnet 裸 3155、直播二维码与 launchd 反隧道，并回写验证记录。",
+      "控制台 #/expose 增加「轮换令牌」操作与 i18n 文案。",
+      "node install 支持一次写多边缘 edges[]（如 --hub a,b 落盘为 edges）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "tasks",
+      "path": "../../../../../openspec/changes/cross-machine-expose/tasks.md"
+    },
+    {
+      "id": "spec",
+      "path": "../../../../../openspec/changes/cross-machine-expose/specs/cross-machine-expose/spec.md"
+    },
+    {
+      "id": "verification-doc",
+      "path": "../../../../../docs/verification/cross-machine-expose.md"
+    },
+    {
+      "id": "expose-catalog",
+      "path": "../../../../../lib/expose-catalog.js"
+    },
+    {
+      "id": "expose-edge",
+      "path": "../../../../../lib/expose-edge.js"
+    },
+    {
+      "id": "expose-routes",
+      "path": "../../../../../facet/expose-routes.js"
+    },
+    {
+      "id": "expose-node-agent",
+      "path": "../../../../../lib/expose-node-agent.js"
+    },
+    {
+      "id": "expose-node-agent-test",
+      "path": "../../../../../lib/expose-node-agent.test.mjs"
+    },
+    {
+      "id": "expose-routes-test",
+      "path": "../../../../../facet/expose-routes.test.mjs"
+    },
+    {
+      "id": "expose-catalog-test",
+      "path": "../../../../../lib/expose-catalog.test.mjs"
+    },
+    {
+      "id": "expose-commands",
+      "path": "../../../../../facet/cli/expose-commands.mjs"
+    },
+    {
+      "id": "expose-node-service",
+      "path": "../../../../../lib/expose-node-service.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-002 收口 cross-machine-expose 任务 15：补齐令牌轮换（rotateNodeKey/disconnectMachine/rotate-token 路由/CLI rotate）与多边缘（agent pool/edges[]/--hub a,b/endpoints 合并），补测试与 spec/docs，登记三个历史特例未迁移边界；复跑 expose 套件 49 pass、CLI help 11 pass、acceptance PASS 与三个必选巡检命令通过；填全对象实例并置 status=review"
+    }
+  ]
+}

@@ -233,3 +233,23 @@ FACET_EXPOSE_SCHEME=http FACET_DATA_ROOT=/tmp/facet-expose-live/data` + 独立 P
 - **线上 tailnet 入口**（Playwright 打开 `http://chengs-mac:3155/#/expose`，非回环 Host，真实 tailscale serve 路径）：`/api/expose/summary` 返回 401 → 页面显示登录门 `facet-expose-login`（provider local，「去登录对外入口」链接 `/api/expose/auth/login?next=%2F%23%2Fexpose`）。
 - **管理员 bootstrap + 登录回归**：在 Mac 上通过 broker 的 `POST /api/expose/auth/local/login` 用一次性 bootstrap 令牌创建首个管理员 `owner@local`（与既有目录 owner 账号一致；bootstrap-token.txt 用后已删除），生成随机口令并只落 0600 文件 `~/.facet/expose/admin-credentials.txt`（0600；回复/日志不出现明文）。随后 Playwright 在同一 tailnet 源走完整链路：登录门 → 点「去登录对外入口」→ 内置登录页填邮箱/口令提交 → 302/跳回 `http://chengs-mac:3155/#/expose` → 页面拿到 cookie 后加载 summary 成功（`账号：owner@local`、机器 1 在线 1、服务 2）；`fd-memory` 服务卡 `hub-machine-url = http://chengs-mac:3155/api/expose/x/fd-memory/mcp/fd-memory`，`library` 卡片存在；无 pageerror。
 - **已知边界（记入后续）**：local provider 首次 bootstrap 建的管理员邮箱会成为本机回环 owner 身份；若在 bootstrap 前已有 `owner@local` 名下目录条目、且首个管理员用别的邮箱，回环视角会看不到旧条目（本轮按 `owner@local` bootstrap 规避；后续应加「首个管理员 bootstrap 时把占位 owner@local 名下目录条目归属迁到新邮箱」或首用户邮箱约束，并补单测）。
+
+## 第 8 轮：令牌轮换与多边缘接入（pkt-002，worktree 内验证）
+
+第 7 轮之后 change 只剩任务 15（「后续（本轮之外）」）。本轮补齐其中可在仓库内实现并验证的两项——**令牌轮换**与**多边缘**；三个历史特例（tailnet 裸 3155、直播二维码、launchd 反隧道）是真实机器上的运维配置，本轮**未执行迁移**，只登记迁移步骤与边界（见下）。
+
+- **令牌轮换**（`lib/expose-catalog.js`、`lib/expose-edge.js`、`facet/expose-routes.js`、`facet/cli/expose-commands.mjs`、`facet/cli/facet.js`）：
+  - `store.rotateNodeKey(id, {account})`：生成新的一次性 `exn_` 密钥（只返回一次、盘上只存 sha256、记 `keyRotatedAt`/`updatedAt`），旧密钥立即失效；不存在 404、非本账号 403 且不改密钥。
+  - `edge.disconnectMachine(id)`：轮换后立刻 `ws.close(4003, "token-rotated")` 踢掉旧连接（否则旧连接会继续代理请求）；旧密钥再连 `/agent` 在握手处 401。
+  - `POST /api/expose/machines/:id/rotate-token`（需登录 + 归属校验）→ `{ok, machine, nodeToken, disconnected}`；CLI `facet expose machine rotate <id|name>` 打印新密钥与 `facet expose node install …` 重装命令；`facet help expose` / `COMMANDS` 目录同步。
+- **多边缘**（`lib/expose-node-agent.js`、`lib/expose-node-service.js`、`facet/cli/expose-commands.mjs`）：
+  - `createExposeNodeAgentPool({edges})`：每个边缘（各自 `edgeUrl` + `machineId` + `nodeToken`）一条独立出站 agent（重连/心跳/统计各自独立），聚合 `stats {total, connectedCount, connected, edges[]}` 与 `waitForConnection`；空 `edges` 抛错不空跑。
+  - 节点配置 `node.json` 新增可选 `edges[]`（`readNodeConfig` 读出，缺省回落顶层凭据），CLI `facet expose node` 也接受 `--hub a,b`（多个边缘地址共用一套凭据）；`endpoints sync` 与常驻节点周期同步改为逐个枢纽拉投影、按逻辑名合并（各端点保留各自枢纽的调用头，projection 记 `hubs[]`/`machineIds[]`）。
+- **验证**：
+  - `node --test lib/expose-catalog.test.mjs lib/expose-node-agent.test.mjs facet/expose-routes.test.mjs lib/expose-node-service.test.mjs lib/expose-ability-projection.test.mjs lib/expose-authorize.test.mjs facet/expose-upgrade.test.mjs lib/auth-provider.test.mjs` → **49 pass / 0 fail**（新增：catalog 令牌轮换单测；`lib/expose-node-agent.test.mjs` 两枢纽真 loopback 多边缘池 e2e——各自 `/agent` 上线、经各自枢纽直连通道 200、交叉凭据 401、停池后两边离线；`expose-routes.test.mjs` 第 9 段——旧连接被踢 `disconnected=true`、轮换后 `isOnline=false`、旧密钥重连失败、新密钥重连 200 且代理恢复、别人轮换 403、不存在 404）。
+  - `node scripts/test-facet-cli-help.mjs` → 11 pass / 0 fail；`node openspec/changes/cross-machine-expose/acceptance/cross-machine-expose.mjs` → `ACCEPTANCE cross-machine-expose: PASS`。
+- **未做 / 诚实边界**：三个历史特例迁移（`tailscale serve --http=3155` 裸入口、直播二维码 `198.51.100.10:8790`、launchd 反隧道 `com.chengsi-facet-tunnel`）是用户 Mac 上的实际运维配置；本工作包只在隔离 worktree 内改仓库代码，**没有改动真实机器上的 tailscale serve / LaunchAgent / 直播进程**，也没有把它们标记为已迁移。建议的迁移路径：
+  1. tailnet 裸 3155：先在该机用 expose 目录登记 FACET 自身服务（`facet expose service add --machine <本机> --name facet --slug facet --upstream 127.0.0.1:3155 --mode private`），跨机改用 `<hub>/api/expose/b/facet/…` 或机器直连面，再撤 `tailscale serve --http=3155`；
+  2. 直播二维码：把 `live-stage` 的 hall（8790）登记为 `public-anonymous` 且只放 `/join,/qr.png` 等前缀（暴露面显式），二维码改指枢纽直连 `/api/expose/b/<slug>/join`；
+  3. launchd 反隧道 `com.chengsi-facet-tunnel`：确认它只服务旧跨机通路后卸载，跨机能力调用改走节点代理 + `ability-endpoints.json` 目录投影（第 4–5 轮已上线）。
+  另：令牌轮换目前只有 API/CLI 入口，控制台 `#/expose` 页面尚未加「轮换」按钮（留待后续）；`#/expose` 的 local bootstrap 占位 owner 边界仍是第 7 轮记录的问题。
