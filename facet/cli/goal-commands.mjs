@@ -28,6 +28,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   addGoalCandidates,
+  archiveGoal,
   declareGoal,
   getGoalView,
   listGoalSummaries,
