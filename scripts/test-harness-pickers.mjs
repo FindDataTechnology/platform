@@ -8,16 +8,30 @@
 //
 //   node --test scripts/test-harness-pickers.mjs
 
+import { registerHooks } from "node:module";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { installHarnessIds, executeHarnessIds } from "../lib/harness-catalog.js";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const read = (rel) => readFileSync(path.join(ROOT, rel), "utf8");
+
+// The shared UI was migrated to @platform/core (add-surface-contract); its
+// `@platform/lib/*` alias maps to repo lib/* in web/tsconfig.json and
+// facet/web/tsconfig.json. Teach Node the same alias before importing the TS
+// projection — no stub, config.ts itself runs against the canonical catalog.
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith("@platform/lib/")) {
+      return next(pathToFileURL(path.join(ROOT, "lib", specifier.slice("@platform/lib/".length))).href, context);
+    }
+    return next(specifier, context);
+  },
+});
 
 test("2.4 the web projection is the canonical catalog (no second table)", async () => {
   const mod = await import("../web/src/lib/harness-catalog.ts");

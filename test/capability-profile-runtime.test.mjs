@@ -127,7 +127,14 @@ test("real repo: declare --profile facet-steward --role proposer attaches the sa
   assert.equal(out.capabilitySet.digest, expected.digest);
   assert.equal(out.task.card.capabilitySet.digest, expected.digest);
   assert.equal(out.task.card.capabilitySet.role, "proposer");
-  assert.deepEqual(out.task.card.capabilitySet.selected.map((s) => s.id), ["tide-guide:tide-explore", "tide-guide:tide-goal", "tide-guide:tide-flow"]);
+  // The selected list drifts with SKILL.md cost under the 8000-token budget
+  // (tide-flow is deferred by budget on the current catalog), so pin the live
+  // contract — declare attaches the exact snapshot profile resolve produced —
+  // and assert the role's declared required atoms are all present.
+  assert.deepEqual(out.task.card.capabilitySet.selected.map((s) => s.id), expected.selected.map((s) => s.id));
+  for (const id of ["tide-guide:tide-explore", "tide-guide:tide-goal"]) {
+    assert.ok(out.task.card.capabilitySet.selected.some((s) => s.id === id), `${id} must be selected`);
+  }
 
   const shown = cli(root, ["work", "show", "profile-proposer", "--root", root, "--now", new Date(T0).toISOString()]);
   assert.equal(shown.res.status, 0, shown.res.stderr);
