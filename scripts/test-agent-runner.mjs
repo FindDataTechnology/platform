@@ -31,29 +31,37 @@ import { Rollover, ROLLOVER_RETRY_BASE_MS } from "../agent-runner/rollover.js";
 const tmpRoot = mkdtempSync(path.join(tmpdir(), "agent-runner-"));
 const REPO_ROOT_FOR_TESTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-// File-wide port allocator, PROBE-BASED: managers must not bind a port some
-// other process already listens on. Blind random bases shipped a CI flake
-// (EADDRINUSE 0.0.0.0:46460) and reproduced locally — dev machines run real
-// listeners all over the 20k-60k band. Allocation probes the EXACT port this
-// manager will bind (base + the agent path's deterministic offset, the same
-// hash the manager uses) and advances the cursor until it is free. Sequential
-// stride 768 > portSpan 512 additionally keeps this file's own windows
-// disjoint, so one test's leaked listener can never collide with another's.
+// File-wide port allocator, PROBE-BASED and BELOW the Linux ephemeral range:
+// managers must not bind a port some other process already listens on. Blind
+// random bases shipped a CI flake (EADDRINUSE 0.0.0.0:46460) and reproduced
+// locally — dev machines run real listeners all over the 20k-60k band.
+// Probing only wasn't enough: a 20k-40k cursor still landed on Linux's
+// ephemeral range (32768-60999), so a concurrent shard file's localhost fetch
+// could hold the port between probe and listen (CI 2026-12-31: "port 40176
+// not listening after 45000ms" with zero other failures). Allocation now stays
+// in 11000-18000 (below ephemeral, clear of the 23k-26k fixtures in sibling
+// files) and probes the EXACT ports this manager will bind for EVERY hosted
+// entry. Sequential stride 768 > portSpan 512 additionally keeps this file's
+// own windows disjoint, so one test's leaked listener can never collide with
+// another's.
 const portTaken = (port) =>
   new Promise((resolve) => {
     const s = net.createServer();
     s.once("error", () => resolve(true));
     s.listen(port, "0.0.0.0", () => s.close(() => resolve(false)));
   });
-let portCursor = 20000 + Math.floor(Math.random() * 20000);
-async function nextPortBaseFor(agentPath) {
+let portCursor = 11_000 + Math.floor(Math.random() * 2_000);
+async function nextPortBaseFor(...agentPaths) {
+  const paths = agentPaths.flat().filter(Boolean);
+  if (paths.length === 0) paths.push(ENTRY.path);
   for (let i = 0; i < 300; i++) {
     const base = portCursor;
-    portCursor = base + 768 > 58_000 ? 20_000 : base + 768;
-    const port = agentPortFor(agentPath, { base, span: 512 });
-    if (!(await portTaken(port))) return base;
+    portCursor = base + 768 > 18_000 ? 11_000 : base + 768;
+    const ports = paths.map((agentPath) => agentPortFor(agentPath, { base, span: 512 }));
+    const takenList = await Promise.all(ports.map((port) => portTaken(port)));
+    if (!takenList.some(Boolean)) return base;
   }
-  throw new Error(`test port allocator: no free window found for ${agentPath}`);
+  throw new Error(`test port allocator: no free window found for ${paths.join(",")}`);
 }
 test.after(() => rmSync(tmpRoot, { recursive: true, force: true }));
 
@@ -298,7 +306,7 @@ async function bootRunner({ entries, skills = {}, config: cfgOverrides = {}, rep
     turnTimeoutMs: 5_000,
     dshProfile: "platform",
     cwd: tmpRoot,
-    portBase: await nextPortBaseFor(ENTRY.path), portSpan: 512,
+    portBase: await nextPortBaseFor(entries.map((e) => e.path)), portSpan: 512,
     // Warm-zone / rhythm / rollover knobs (add-agent-residency); metering and
     // archive land under the run's homeRoot.
     budgetMb: 3072,

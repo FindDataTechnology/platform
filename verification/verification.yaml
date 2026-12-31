@@ -612,3 +612,14 @@ bindings:
     tests:
       - kind: node
         file: test/chat-store-role-turns.test.mjs
+
+  - id: bind-wxr-agent-runner-serving-a1
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-serve-with-facade
+    scenario: A1
+    title: agent-runner 驻留服务、每 agent 监听端口与容量排队夹具回归
+    evidenceMode: mock
+    note: 单测 scripts/test-agent-runner.mjs 用假 harness client + stub registry 驱动 ChildManager 驻留与每 agent 监听面（4.1–4.5）；本次只加固测试端口分配（移出 Linux 临时端口区间 32768+ 并探测全部 hosted entry 端口），修复公开快照 CI 45s readiness 抖动，不改产品语义。
+    tests:
+      - kind: node
+        file: scripts/test-agent-runner.mjs
