@@ -1,0 +1,158 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "add-surface-contract 收口最后一项 1.1：本地上游仓 /Users/chengsishi/finddata/.ds-tooling/ds（无 remote，main=001c2c2f，23 条历史）以 git subtree 双亲合并（merge da0cbf27c9，第二父提交=上游 tip）迁入 packages/ds；17 个已演进路径保留本仓版本、225 个上游独有文件按原样新增，随后用 30c0864741 清掉迁入带来的上游 lint 错误（并让 biome 按 dist 同档豁免 esbuild 预构建的 behavior bundle）。迁移后 ds verify --full 3/3、ds 单测 18/18、npm run verify 0 violation、全仓 biome 0 error。",
+    "changes": [
+      {
+        "area": "git 历史：merge da0cbf27c9（git-subtree-dir: packages/ds，git-subtree-split: 001c2c2fd7fb4fad1543e8337ed1225f40d6ca8f）",
+        "description": "从 /Users/chengsishi/finddata/.ds-tooling/ds fetch 后做 git subtree 双亲合并（父提交 d3855e71df + 001c2c2f），上游 23 条提交成为仓内可达历史；packages/ds 跟踪文件 67 → 292：新增 225 个上游独有文件，17 个已演进路径按本仓版本解决（contract/surfaces.json、contract/conventions.json、package.json、scripts/cli.mjs、scripts/lint-ast.mjs 及 12 个已做 biome 清理的脚本），42 个内容相同无冲突。"
+      },
+      {
+        "area": "packages/ds/{atoms,blocks,adapters,behavior,demo,demo-react,legacy-demo,conformance,examples,generated,packs,schema,telemetry,docs,README.md,tsconfig.json,package-lock.json,.gitignore}",
+        "description": "上游独有内容随子树迁入（契约仓的组件原型、行为层源码与预构建 bundle、演示、packs/ds-migrate、packs/ds-observe、文档与遥测样本），后续与上游同步沿用 git-subtree-split 语义。"
+      },
+      {
+        "area": "packages/ds/atoms/observe.ts、packages/ds/packs/ds-migrate/atoms/observe.ts、packages/ds/packs/ds-migrate/atoms-js/observe.js、packages/ds/packs/ds-migrate/bin/dsm.mjs、packages/ds/packs/ds-observe/bin/dso.mjs（commit 30c0864741）",
+        "description": "迁入后 lint 收口：observe 的赋值表达式改 if 语句（与 packages/core 共享实现同款修法）、dsm.mjs 的 reduce 赋值改 for 循环、dso.mjs 删除未用 readdirSync 导入。"
+      },
+      {
+        "area": "packages/ds/generated/tokens.ts、packages/ds/scripts/gen.mjs",
+        "description": "generated/tokens.ts 三处 colorState*-ink 非法标识符改为 camelCase（colorStateSuccessInk / colorStateWarningInk / colorStateDangerInk），同步修 gen.mjs 的 camel() 支持以 -/_ 分段，避免重新生成再产出非法 TS。"
+      },
+      {
+        "area": "packages/ds/examples/settings-page.fixed.tsx、packages/ds/examples/settings-page.tsx",
+        "description": "红/绿对照样本补齐未声明变量（useState 状态、errors 映射、Trash 桩）并去掉未用导入，样本的 DS 违规点保持不变。"
+      },
+      {
+        "area": "biome.json",
+        "description": "files.includes 增加 !packages/ds/behavior/ds-behavior.js 与 !packages/ds/behavior/ds-behavior.min.js：esbuild 预构建 IIFE 产物（源头 behavior/src/behavior.js 本身 lint 0 error），按 dist 档豁免，避免 652 条 bundled 诊断淹没 lint 门。"
+      },
+      {
+        "area": "openspec/changes/add-surface-contract/tasks.md",
+        "description": "勾选 1.1 并写入迁移事实、冲突解决、lint 收口与验证命令；其余 17 个已勾任务保持原状。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node packages/ds/scripts/cli.mjs verify --full",
+        "result": "退出 0：3/3 specs valid；surface contract surfaces=workbench, dashboard, entry, object, settings, list, detail；末行 ds verify --full: 3/3 specs valid",
+        "status": "passed"
+      },
+      {
+        "command": "npm --prefix packages/ds test",
+        "result": "退出 0：18 tests / 18 pass / 0 fail（ds 契约、surface lint AST、workbench check 等）",
+        "status": "passed"
+      },
+      {
+        "command": "npm run verify",
+        "result": "退出 0：ds verify --full 3/3 specs valid；ds lint: contract 0 violation；ds lint:imports 542 files 0 violation；ds contract drift ok (upstream=not-present)",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check packages/ds",
+        "result": "退出 0：Checked 197 files，0 errors、19 warnings（warnings 为上游遗留 noPrototypeBuiltins/noExplicitAny 等，非阻塞）；迁入 + 修复后整包 error 清零",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check .",
+        "result": "退出 0：Checked 7478 files，0 errors（116 warnings、1 info）",
+        "status": "passed"
+      },
+      {
+        "command": "git show -s --format=%P da0cbf27c9 && git log --oneline 001c2c2f | wc -l && git merge-base --is-ancestor 001c2c2f HEAD; git ls-files packages/ds | wc -l",
+        "result": "merge 双亲 = d3855e71df5cd35d89497a8548a0092e67cf4f37 001c2c2fd7fb4fad1543e8337ed1225f40d6ca8f；上游历史 23 条；上游 tip 是 HEAD 祖先；packages/ds 292 个文件（基线 67）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/domain-orchestration.mjs verify --all --strict",
+        "result": "退出 0：领域编排解决模式巡检 domains=17 ok=17 gap=0 checks=102/102；验证绑定清单 ok=true bindings=261 errors=0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-verification.mjs validate",
+        "result": "退出 0：ok=true, manifest=verification/verification.yaml, bindings=261, errors=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/domain-orchestration.test.mjs",
+        "result": "退出 0：4 tests / 4 pass / 0 fail",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-ds-contract-drift.mjs",
+        "result": "退出 0：ds contract drift ok (upstream=not-present)（迁入后仓内 packages/ds/contract 即唯一来源，digest 自洽）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出 0，无空白/冲突标记输出",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "迁移一次性把上游 225 个文件（约 3.66 万行）带入 packages/ds，diff 较大；后续与 .ds-tooling/ds 同步需按 git subtree pull 语义进行，且不得覆盖本仓已演进的 17 个冲突路径。",
+      "上游 generated/ 与 packs/ 属历史生成物/旧工作流产物：generated/tokens.ts 的非法标识符已修并同步 gen.mjs，但 gen.mjs 与已精简的 contract/conventions.json 结构不完全匹配（重跑 gen 会产出退化文档），本包未重跑 gen。",
+      "product-blueprints/interaction-surface.yaml 的 history v4 仍写 add-surface-contract 1.1 的 git subtree 保留历史不可用；按交付边界未改 product-blueprints，需在集成/归档时同步（不改写 v4 历史）。",
+      "当前环境未暴露 fd-memory 的 memory_query / memory_write_page 工具，未能按 Facet 记忆绑定检索或写回记忆页。",
+      "工作树未安装 node_modules，biome 校验借用 /Users/chengsishi/finddata/paas/node_modules/.bin/biome（主仓既有依赖，未提交）。"
+    ],
+    "followUps": [
+      "集成/归档 add-surface-contract 时在 product-blueprints/interaction-surface.yaml 追加 history v5 注明 1.1 已闭合，并把 tasks.md 里的迁移证据回链到 change 归档记录。",
+      "如后续要与 .ds-tooling/ds 保持同步，沿用 subtree 元数据（da0cbf27c9 已带 git-subtree-dir: packages/ds 与 git-subtree-split: 001c2c2f）。",
+      "评估 packages/ds/packs 与 packages/ds/generated 的去留（是否随 ds-migrate 工作流另行迁移），当前按上游原样保留。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/add-surface-contract/tasks.md"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/add-surface-contract/proposal.md"
+    },
+    {
+      "id": "ds-cli",
+      "path": "../../../../../packages/ds/scripts/cli.mjs"
+    },
+    {
+      "id": "ds-package",
+      "path": "../../../../../packages/ds/package.json"
+    },
+    {
+      "id": "ds-gen",
+      "path": "../../../../../packages/ds/scripts/gen.mjs"
+    },
+    {
+      "id": "ds-readme",
+      "path": "../../../../../packages/ds/README.md"
+    },
+    {
+      "id": "biome-config",
+      "path": "../../../../../biome.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-001 补全：记录 add-surface-contract 1.1 git subtree 迁入 packages/ds 的变更、验证证据与遗留风险，status=draft→review"
+    }
+  ]
+}

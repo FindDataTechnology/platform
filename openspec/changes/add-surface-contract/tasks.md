@@ -2,8 +2,17 @@
 
 ## 1. 契约层进仓
 
-- [ ] 1.1 以 git subtree 把 `.ds-tooling/ds` 迁入 `packages/ds`（保留历史；该仓无远端，只能本地迁移），
+- [x] 1.1 以 git subtree 把 `.ds-tooling/ds` 迁入 `packages/ds`（保留历史；该仓无远端，只能本地迁移），
       迁移后 `packages/ds` 的 `ds verify --full` 在仓内可跑（依赖复用根 `node_modules` 或独立 `npm ci`）
+      — 上游本地仓在 `/Users/chengsishi/finddata/.ds-tooling/ds`（paas 仓外、无 remote，main=`001c2c2f`，23 条历史）；
+      pkt-001 以 git subtree 双亲合并（merge `da0cbf27c9`，第二父提交 = 上游 `001c2c2f`）把上游 284 个文件落到
+      `packages/ds`：17 个已演进路径取本仓版本（surface/conventions 契约、package.json、cli.mjs、lint-ast.mjs 等），
+      225 个上游独有文件新增，42 个内容相同无冲突。迁入后清掉上游遗留 lint（`atoms/observe.ts`、`packs/*/observe*`
+      赋值表达式；`generated/tokens.ts` 三处 `-ink` 标识符 + `scripts/gen.mjs` 的 `camel()`；examples 未声明变量；
+      `packs/ds-migrate/bin/dsm.mjs`、`packs/ds-observe/bin/dso.mjs`；`biome.json` 排除 esbuild 预构建
+      `packages/ds/behavior/ds-behavior{,.min}.js`）。验证：`node packages/ds/scripts/cli.mjs verify --full` →
+      `3/3 specs valid`；`npm --prefix packages/ds test` → 18/18；`npm run verify` → 0 violation；biome
+      `check packages/ds` → 0 error。
 - [x] 1.2 退路：若 subtree 受工作树状态阻塞，则只 vendor `contract/*.json` + `styles/ds.css` + `scripts/lint-*`
       到 `packages/ds-contract`，新增 `scripts/check-ds-contract-drift.mjs`（digest 对齐 `.ds-tooling/ds`，漂移即红）
       — `.ds-tooling/ds` 本机不存在，契约落 `packages/ds/contract/{surfaces,conventions,baseline,digest}.json`；
