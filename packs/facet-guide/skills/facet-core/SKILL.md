@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.6.1"
+  version: "1.6.2"
 ---
 
 # 不打开看板用 Facet Core（facet-core）
@@ -16,6 +16,18 @@ metadata:
 - **Bash CLI 档**：任意能跑命令的 harness 都能用 `facet core call <tool> --args '<json>'`（未挂到 MCP 工具时走这条，返回同一信封）。
 
 两档返回同一个信封：`{schema:"facet-core-tool-result/1", ok, tool, data|error}`。
+
+## FACET 实现流程的可验证性红线（强制）
+
+**在 FACET/壹座仓库里实现任何可感知能力或修复缺陷时，可验证性先于实现**：写测试代码的同时就要产出可被 Tide verify 消费的证据，而不是先改实现再补断言。
+
+1. **先判据后实现**：动手前列出可观察验收判据（Given/When/Then、可复跑命令或可展示界面）；判据不清先停下澄清，不凭“应该没问题”开工。
+2. **测试必须绑定蓝图**：新增/修改测试时同步更新 `verification/verification.yaml` binding（`blueprint`/`story`/`scenario`/`tests`）；未被 binding 引用的测试不会进入 Tide 验证链路，不算交付。写入改动前跑 `node scripts/check-verifiability.mjs --base origin/main --head HEAD`。
+3. **用户可见面必须有视觉证据**：改 `web/src/**`、`facet/web/src/**`、`packages/core/src/shared/components/**` 必须补/改 `visual: true` 的 Playwright 用例；CI 证据模式自动保存截图+录屏，缺一不通过。
+4. **真实运行优先**：跨进程/服务/存储/协议边界的改动至少一条真实链路测试（真进程/真盘/真 IO/HTTP）；mock 单测只能补充，`evidenceMode: mock|mixed` 必须写 note，不得冒充 real。
+5. **证据进入迭代才算完成**：CI 或 `scripts/tide-verification.mjs ingest` 生成 `verification/iterations/<id>/` 并同步到看板 `#/tide?view=evidence` 才算完成；只过本地单测、只推 main 或只在会话里说“已验证”都不算。临时豁免只能进 `verification/verifiability-waivers.json`（files/reason/owner/未来 expires），不得口头豁免。
+
+细则见 `docs/tide/development-philosophy.md`「可验证性原则（强制）」、`docs/tide/verification-evidence.md` 与仓内 `AGENTS.md`「可验证性红线」。
 
 ## 第一站：先体检
 

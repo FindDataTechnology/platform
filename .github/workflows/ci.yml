@@ -439,6 +439,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # PR verifiability policy diffs base..head; depth-1 cannot see base.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -918,6 +921,10 @@ jobs:
       # aggregate iteration artifact; the manifest gate itself is hard.
       - name: Verification manifest (tests <-> blueprint stories)
         run: node scripts/tide-verification.mjs validate --manifest verification/verification.yaml
+
+      - name: Verifiability policy (PR changed code must carry bound evidence)
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-verifiability.mjs --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.sha }}"
 
       - name: Verification mapped node tests (evidence)
         id: verification-node

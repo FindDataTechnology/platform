@@ -443,3 +443,14 @@ bindings:
       - kind: playwright
         file: e2e/tide-verification-historical-visual.spec.js
         titleIncludes: Tide 故事全景按领域展示全部故事格
+
+  - id: verifiability-policy-gate
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-verifiability-principle
+    scenario: A1
+    title: 可验证性机检拦住无绑定测试与无视觉证据的 UI 改动
+    evidenceMode: mock
+    note: 单测用临时目录与合成 changed-files/manifest 夹具验证机检分类、UI 视觉绑定、源码绑定测试、未绑定测试与豁免过期规则，不依赖真实 Git 仓库或外部服务。
+    tests:
+      - kind: node
+        file: scripts/test-verifiability-gate.mjs

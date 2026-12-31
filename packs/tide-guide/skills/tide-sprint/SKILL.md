@@ -5,11 +5,13 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.68.0"
+  version: "1.68.1"
 ---
 # 快捷开发模式（tide-sprint）
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
 `tide-sprint` 是开发哲学与并行执行面：**Mode** 是完整流程契约（`orchestration` 策略 `batch|per-item|scope-stream|exploration-round` + 阶段/门禁/角色 + 文档对象 + 记忆/能力/A2A 绑定）；**Workstream**（`tide-workstream/1`）固定一个 Mode 快照与仓库 `scope`（blueprint/domain），多个 Workstream 可并行且互不覆盖全局 active，原子 claim 工作项（`<dispatch>/claims`）、共享全局 18 槽（`<dispatch>/slots`）与串行落地锁（`<dispatch>/locks`）；**Run** 是 Workstream 的执行体（复用 `facet-sprint/1` 记录与 `/sprint` 看板），只有 `batch` 策略（如 fast-sprint）的 Run 才叫 **Sprint**；TDD/BDD 是单工作项 Run、DDD 是领域流、Discovery 是探索轮。没有 Workstream 文件时旧单 Sprint 泵不变，`facet mode use` 只是旧路径回退模式。Mode manifest（`modes/<id>/mode.json`）还声明扫描来源/分组/并发/执行默认值/提示词/材料/文档计划与可选 `method`（阶段/门禁/角色/绑定）；fast-sprint 的 `execution.centralVerify` 声明批次集中验证命令（GitHub CI 预览取证，由 `facet sprint ci` 在精确集成 head 上执行）；8 个内置模式均带辅助材料，7 个方法模式的执行手册按 `stages` 绑定阶段、提示词只注入当前阶段匹配素材；内置 `tdd`/`bdd`/`ddd`/`discovery`/`spec-driven`/`hybrid` 均启用 `stageExecution: "serial"` 阶段断点串行（每阶段独立提示词/提交/阶段文档门禁，审批后续跑）；TDD 的 red→green→refactor→verify→land 是真正逐阶段循环（red 必选测试计划 `red-docs`），BDD/DDD/Discovery/Spec-Driven 各自按阶段链推进，且 BDD `scenario-review`、DDD `domain-review`、Discovery `evidence-review`、Spec-Driven `spec-review`、Solution-Design `solution-review`、Hybrid `method-review` 为 required judge（doubao auto，可用 `sprint judge`/看板重评或人工覆盖）；会改代码的模式均声明 `verify-command`；前四者无 Sprint 概念，Spec-Driven 默认 batch。
+
+**可验证性红线（每个工作包/模式强制）**：可验证性是 Tide 开发流程与 FACET 实现流程的第一原则——写测试代码的同时就要产出可被 Tide verify 消费的证据。每个 packet 开始实现前先写清可观察验收判据；新增/修改测试必须同步登记 `verification/verification.yaml` binding（`blueprint`/`story`/`scenario`/`tests`）；改用户可见界面（`web/src/**`、`facet/web/src/**`、`packages/core/src/shared/components/**`）必须补/改 `visual: true` Playwright 用例，CI 证据模式自动截图+录屏；跨进程/服务/存储/协议边界至少一条真实链路测试，mock 只能补充且 `evidenceMode: mock|mixed` 必须写 note；提交前跑 `node scripts/check-verifiability.mjs --base origin/main --head HEAD`。没有绑定证据的包即使单测/编译全绿也不得宣称完成，更不能以“只是快修/文案/小改”跳过。
 
 **流程制度硬约束**：状态、完成证据、worktree 生命周期、批次 CI 与发布审批由运行时硬机制裁决，不再依赖模型自报 `SPRINT_RESULT: DONE`（`DONE` 仅参考信号，`BLOCKED` 仍硬阻断）。核心不变量：`runtime-owned-state` / `evidence-transition` / `worktree-lease` / `batch-ci-before-release` / `explicit-release`；治理模板 `workflow-templates/{batch-ci-release,item-ci-release,exploration}@1.json`，mode 用 `governance.template` + `governance.params` 安全覆盖（不可关闭不变量、不可 `allowPerPacketLand=true`）。任务包只实现与局部验证（默认 `verification.perPacket=targeted`），不自行 merge/land（`execution.autoLand:true` 判非法；run 强制 `autoLand=false`）；批次统一 `facet sprint integrate` → `facet sprint ci` 留精确绑定集成 SHA 的回执（fast-sprint 由 `execution.centralVerify` 走 GitHub CI 集中验证并写 runId/runUrl/conclusion）→ `facet sprint release --approve --by <name> [--land]` 显式审批落地。worktree 创建前取租约、终态释放、死 PID/丢失目录/过期租约由 `facet sprint worktree sweep` 与启动清扫回收；serial 恢复为阶段级（保留已通过阶段与提交，`--reset` 才重建包）。默认模式 `fast-sprint`（`default:true`）含前期文档核对门禁：蓝图 story 必须有蓝图文档与验收标准，change 来源核对 `openspec/changes/{changeId}` 文档。每个 mode 的可读流程见 `docs/tide/modes/<id>.md`（`facet mode explain <id>` 返回同源 `playbook` 与 `diffFromDefault`），文档由 `node scripts/generate-mode-docs.mjs` 生成，`node scripts/check-mode-docs.mjs` 做漂移校验。
 ## 何时用
@@ -59,6 +61,7 @@ facet mode stats --sprint-dir <dir> && facet sprint status --id <sprintId>   # �
 - 报告自动集成状态、release 门禁摘要与 nextAction（`facet sprint ci` 或 `facet sprint release --approve --by ...`）、实验 verdict 与是否已显式 apply、Workstream/全局槽位摘要、租约/孤儿清理建议，以及看板链接；不再声称自动落地 main。
 ## Guardrails
 - 规划只读实时蓝图/OpenSpec 缺口，不读历史 changes 台账；sprint 记录是可复现快照（材料全文 hash），不手改记录 JSON。
+- 不跳过可验证性红线：没有可观察验收判据、没有登记 `verification/verification.yaml` binding、UI 改动没有 `visual: true` Playwright 证据、失败/缺证据仍宣称完成，一律打回；`evidenceMode: mock|mixed` 不写 note 或冒充 real 一律打回。
 - 开发模式只声明差异，不是第二套执行内核：队列/会话/集成/批次 CI/发布/看板共享；`method` 阶段/门禁/角色/绑定由共享内核在 packet 完成与集成执行；`documents` 固定模板 pin 并校验 file/object 实例，但不渲染模板。
 - 不在共享主树直接跑包；每包独立 worktree 且必须持有租约，集成只在 `sprint/<id>/integration`，批次 CI 通过后也只能由显式 release 审批落地 main；不回写已开始 sprint/Workstream 的 `modeSnapshot`；禁止用 `--auto-land` 或手工绕过 `ci`/`release` 落地；多模式并行新建 Workstream（不靠切 active）；单包阶段调整只写 `packet.stageOverrides`（带审计）。
 - 不按 Workstream 各开 18 槽：全局并发由 `<dispatch>/slots` 租约限制 18，落地走共享锁；Sprint 只是 batch 策略的 Run 名称，不是所有模式的前提。
