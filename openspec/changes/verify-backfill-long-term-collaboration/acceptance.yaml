@@ -1,0 +1,15 @@
+id: verify-backfill-long-term-collaboration
+kind: acceptance
+script: acceptance/verify-backfill-long-term-collaboration.mjs
+run: node openspec/changes/verify-backfill-long-term-collaboration/acceptance/verify-backfill-long-term-collaboration.mjs
+scenarios:
+  - story: us-collab-auto-projection
+    scenario: ac-collab-auto-projection-tick
+    kind: command-succeeds
+    target: 'node openspec/changes/verify-backfill-long-term-collaboration/acceptance/verify-backfill-long-term-collaboration.mjs'
+    expect: pass
+asserts:
+  - verification/verification.yaml 未被修改（根清单哈希保持不变）
+  - verification/bindings/long-term-collaboration.yaml 存在且绑定被审计合并
+  - product-blueprints/long-term-collaboration.yaml 已绑定验收场景数 >= 11（基线 8 + 新增 3）
+  - verification 审计 ok 且无悬空/重复绑定

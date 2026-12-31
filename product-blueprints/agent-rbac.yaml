@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 68
+version: 69
 updated: 2026-12-29
 
 vision: >-
@@ -118,6 +118,7 @@ user_stories:
     links:
       changes:
         - agent-rbac-single-decision-point-evidence
+        - verify-backfill-agent-rbac
     acceptance:
       - id: A1
         given: 某岗位声明可调工具 T、可改目录 D
@@ -962,6 +963,9 @@ user_stories:
         then: "settings POST deny 200 且回读 updatedBy=agent:rbac-settings-check；facet-host 差额首次 added=17 present=1739、复跑 added=0 present=1756；law-bench 首次 added=687 present=1756、复跑 added=0 present=2443 failed=0；生产 authorize viewer 读 law-bench allow、viewer 写 deny、operator 读/写 allow"
 
 history:
+  - version: 69
+    date: '2026-12-31'
+    note: "登记 verify-backfill-agent-rbac 塑形补挂工作包（仅关系登记；新增验证绑定走 verification/bindings 分片，不改变故事验收）"
   - version: 1
     date: 2026-12-18
     note: 首版：用户 goal「agent RBAC + 传统业务代码接入 + AI 团队快速生成 CRUD + packs 权限管控 + 本地目录读改权限」；七故事覆盖统一裁决点/岗位继承收窄/packs 兼容/目录权限/业务 API 接入/生成接入/即时生效与审计。开源选型（OpenFGA 首选、Amplication 模式）仅记于文件头依据，未钉实现。

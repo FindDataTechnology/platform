@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 39
+version: 40
 updated: 2026-12-31
 pattern: surface-entry@0.3.0
 vision: >-
@@ -98,6 +98,7 @@ user_stories:
     links:
       changes:
         - wanxing-ai-native-cloud-infra
+        - verify-backfill-wanxing
 
   - id: us-wx-one-plane
     title: 一个平面看清并管住所有线上运行
@@ -1408,6 +1409,9 @@ user_stories:
       changes: []
 
 history:
+  - version: 40
+    date: '2026-12-31'
+    note: "登记 verify-backfill-wanxing 塑形补挂工作包（仅关系登记；新增验证绑定走 verification/bindings 分片，不改变故事验收）"
   - version: 39
     date: 2026-12-31
     note: >-

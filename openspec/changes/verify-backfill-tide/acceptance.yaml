@@ -1,0 +1,15 @@
+id: verify-backfill-tide
+kind: acceptance
+script: acceptance/verify-backfill-tide.mjs
+run: node openspec/changes/verify-backfill-tide/acceptance/verify-backfill-tide.mjs
+scenarios:
+  - story: us-tide-dispatch-opens-wave
+    scenario: A1
+    kind: command-succeeds
+    target: 'node openspec/changes/verify-backfill-tide/acceptance/verify-backfill-tide.mjs'
+    expect: pass
+asserts:
+  - verification/verification.yaml 未被修改（根清单哈希保持不变）
+  - verification/bindings/tide.yaml 存在且绑定被审计合并
+  - product-blueprints/tide.yaml 已绑定验收场景数 >= 13（基线 10 + 新增 3）
+  - verification 审计 ok 且无悬空/重复绑定

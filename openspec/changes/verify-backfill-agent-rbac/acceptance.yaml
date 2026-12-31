@@ -1,0 +1,15 @@
+id: verify-backfill-agent-rbac
+kind: acceptance
+script: acceptance/verify-backfill-agent-rbac.mjs
+run: node openspec/changes/verify-backfill-agent-rbac/acceptance/verify-backfill-agent-rbac.mjs
+scenarios:
+  - story: us-rbac-single-decision-point
+    scenario: A1
+    kind: command-succeeds
+    target: 'node openspec/changes/verify-backfill-agent-rbac/acceptance/verify-backfill-agent-rbac.mjs'
+    expect: pass
+asserts:
+  - verification/verification.yaml 未被修改（根清单哈希保持不变）
+  - verification/bindings/agent-rbac.yaml 存在且绑定被审计合并
+  - product-blueprints/agent-rbac.yaml 已绑定验收场景数 >= 8（基线 5 + 新增 3）
+  - verification 审计 ok 且无悬空/重复绑定

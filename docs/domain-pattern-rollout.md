@@ -94,3 +94,36 @@ node --test lib/domain-pattern-rollout.test.mjs
 ```
 
 覆盖：未接入项目审计、dry-run 不落盘、`--write` 幂等、拒绝覆盖手写/外来文件、`--upgrade` 才升级既有 pin、批量 rollout/不可达项目/报告渲染。
+
+## 7. 用 Tide 的 pattern-shaping 模式驱动塑形与并行回补
+
+范例/范式不只是文档：仓库内置了 Tide 开发模式 **`pattern-shaping`（范例塑形模式）**，继承 `fast-sprint` 的 18 槽并行、批次 CI 与显式发布治理，但把四个阶段改写为「塑形规划 → 按范例塑形 → 塑形验收 → 批次集成与发布」，并把关键约束固定进 mode 提示词与手册（`modes/pattern-shaping/mode.json`、`modes/pattern-shaping/materials/pattern-shaping-playbook.md`）：
+
+- 规划和实现只读 `domain-pattern.yaml`、范式 `patterns/<id>@<version>.yaml`、项目内 `contract.mjs` 与 audit 缺口；
+- 工作包只拥有自己的模块与验证分片 `verification/bindings/<blueprint>-<packet>.yaml`，不修改共享的 `verification/verification.yaml`；
+- 实现必须来自项目真实代码与真实测试，生成器只负责 bootstrap，`implementation.json` 不能伪造；
+- 验收必须同时跑项目测试、验证清单校验与 `domain-pattern-rollout audit`，剩余缺口如实记录。
+
+查看与选用：
+
+```bash
+facet mode list --verbose
+facet mode validate --id pattern-shaping
+facet mode use pattern-shaping   # 或派发时显式 --mode pattern-shaping
+```
+
+### 并行验证清单分片
+
+`lib/tide-verification-manifest.js` 让 root manifest 自动合并同级 `verification/bindings/*.yaml`（按文件名排序，schema `tide-verification-bindings/1`）。`validateManifest` 与 `tide-verification-audit` 都读取合并后的清单，重复 binding id / 重复 story+scenario 仍会被拒绝；根清单和分片一起参与 provenance 哈希。这样 18 个并行工作包各写各的分片文件，不会在同一个 YAML 上互相冲突。
+
+### 生成可派发的补挂工作包
+
+```bash
+# 只读查看将要生成的包
+node scripts/tide-backfill-packets.mjs --limit 5 --target-new 3
+
+# 落盘为 openspec/changes/verify-backfill-*（已存在不覆盖；--force 才重写）
+node scripts/tide-backfill-packets.mjs --limit 5 --target-new 3 --write
+```
+
+每个生成包包含 `proposal.md`、`tasks.md`、`acceptance.yaml` 与确定性验收脚本：验收脚本检查根清单哈希未变、owned 分片存在、审计 ok、该蓝图已绑定场景数达到 `基线 + target-new`。这些 change 可直接被 Tide 以 `pattern-shaping` / `fast-sprint` 模式按 18 槽并行派发。

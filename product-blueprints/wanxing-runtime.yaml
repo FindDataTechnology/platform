@@ -81,6 +81,7 @@ user_stories:
     links:
       changes:
         - wanxing-runtime-story-evidence
+        - verify-backfill-wanxing-runtime
   - id: us-wxr-metered
     title: 用量按次可查，归属跟凭据
     as_a: 调用方
@@ -752,6 +753,9 @@ user_stories:
       changes: [execution-plane-decoupling]
 
 history:
+  - version: 12
+    date: '2026-12-31'
+    note: "登记 verify-backfill-wanxing-runtime 塑形补挂工作包（仅关系登记；新增验证绑定走 verification/bindings 分片，不改变故事验收）"
   - version: 9
     date: 2026-12-31
     note: >-
