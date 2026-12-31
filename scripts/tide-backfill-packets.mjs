@@ -44,7 +44,7 @@ function normRel(p) {
   return String(p ?? "").replace(/\\/g, "/").replace(/^\.\//, "");
 }
 
-function pickUnboundScenario(repo, blueprintRel, blueprintAbs, bindings) {
+function pickUnboundScenario(blueprintRel, blueprintAbs, bindings) {
   const bound = new Set(bindings.map((b) => `${normRel(b.blueprint)}|${b.story}|${b.scenario}`));
   const doc = yaml.load(fs.readFileSync(blueprintAbs, "utf8"));
   for (const story of doc?.user_stories ?? []) {
@@ -209,7 +209,7 @@ for (const gap of candidates) {
   const targetNew = Math.min(args.targetNew, gap.uncoveredScenarioCount);
   const minBound = gap.boundScenarios + targetNew;
   const exists = fs.existsSync(changeDir);
-  const picked = pickUnboundScenario(args.repo, gap.blueprint, path.join(args.repo, gap.blueprint), manifest.bindings);
+  const picked = pickUnboundScenario(gap.blueprint, path.join(args.repo, gap.blueprint), manifest.bindings);
   if (!picked) throw new Error(`cannot pick unbound scenario for ${gap.blueprint}`);
   plan.push({ changeId, blueprint: gap.blueprint, story: picked.story, scenario: picked.scenario, slug, fragmentRel, baselineBound: gap.boundScenarios, targetNew, minBound, exists, changeDir });
 }
