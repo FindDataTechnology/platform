@@ -1,0 +1,103 @@
+change: live-stage-repo-and-corpus
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: live-stage-repo-and-corpus
+    harness: doubao
+    title: 收源进仓并按职责分层，排除体积物与运行态文件
+    files:
+      - live-stage/server/server.mjs
+      - live-stage/server/brain.mjs
+      - live-stage/server/caster.mjs
+      - live-stage/server/hall.mjs
+      - live-stage/server/intro.mjs
+      - live-stage/server/tts.mjs
+      - live-stage/pages/stage.html
+      - live-stage/pages/cast.html
+      - live-stage/pages/video.html
+      - live-stage/pages/meeting.html
+      - live-stage/ability/stage-present/
+      - live-stage/content/
+      - live-stage/scripts/
+      - live-stage/ops/
+      - live-stage/README.md
+      - live-stage/.gitignore
+    acceptance:
+      - id: ls-source-layered
+        kind: command-succeeds
+        command: node live-stage/scripts/check-repo-hygiene.mjs
+        note: |
+          (A1) live-stage/server、pages、ability、content、scripts、ops 六层目录均存在且非空；
+          (A2) 仓内 live-stage/ 下不存在 node_modules/、videos/、hall-sessions.json、hall-leads.jsonl、*.bak、探针产物；
+          (A3) 仓内文本文件扫描不到内网 IP 段地址（100.64.0.0/10 字面值）——命中即非零退出并打印命中文件与行号。
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: live-stage-repo-and-corpus
+    harness: doubao
+    needs: ["1.1"]
+    title: 去掉内网回落与绝对路径默认值；语料版本解析报错不静默
+    files:
+      - live-stage/server/hall.mjs
+      - live-stage/server/intro.mjs
+      - live-stage/server/corpus-version.mjs
+      - live-stage/test/active-version.test.mjs
+      - live-stage/test/hall-base.test.mjs
+    acceptance:
+      - id: ls-no-intranet-fallback
+        kind: command-succeeds
+        command: node --test live-stage/test/hall-base.test.mjs
+        note: |
+          (A1) HALL_BASE 已设时以其为准（去掉尾部斜杠）；
+          (A2) HALL_BASE 未设但 hall-config.json 有 publicBase 时以其为准；
+          (A3) 两者都没有时 resolveHallBase 抛错，错误信息点名缺哪个配置项；进程不监听端口；
+          (A4) 任何分支都不得返回内网地址字面值。
+      - id: ls-corpus-version-fail-loud
+        kind: command-succeeds
+        command: node --test live-stage/test/active-version.test.mjs
+        note: |
+          (A1) active.json 指向存在的版本时返回该版本语料与版本名；
+          (A2) 指向不存在的版本名时抛错，错误信息列出 content/corpora/ 下实际可用版本名；
+          (A3) 不得静默回落到任意旧版本（用 spy 断言未读取其它版本文件）；
+          (A4) intro.mjs 的语料默认根相对仓根解析，不含任何机器绝对路径。
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: live-stage-repo-and-corpus
+    harness: doubao
+    needs: ["1.1"]
+    title: 三段式 lint 可在仓根跑并带缺段负例夹具
+    files:
+      - live-stage/scripts/lint.mjs
+      - live-stage/test/fixtures/corpus-missing-cta.json
+      - live-stage/test/lint.test.mjs
+    acceptance:
+      - id: ls-three-part-lint
+        kind: command-succeeds
+        command: node --test live-stage/test/lint.test.mjs
+        note: |
+          (A1) 对现行语料跑 lint 退出码 0；
+          (A2) 喂入 corpus-missing-cta.json 时退出码非零并点名该条目缺 cta；
+          (A3) lint 支持 --corpus <path> 指定夹具，默认读 active.json 指向的版本。
+
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: live-stage-repo-and-corpus
+    harness: doubao
+    needs: ["1.1", "1.2", "1.3"]
+    title: 启动文档与验收脚本
+    files:
+      - live-stage/README.md
+      - openspec/changes/live-stage-repo-and-corpus/acceptance/live-stage-repo-and-corpus.mjs
+    acceptance:
+      - id: ls-acceptance
+        kind: command-succeeds
+        command: node openspec/changes/live-stage-repo-and-corpus/acceptance/live-stage-repo-and-corpus.mjs
+        note: |
+          README 写明四个面（舞台页 / 浏览器场景 / 片库 / 入场页）各自启动步骤与外部依赖；
+          验收脚本串起仓内卫生、无内网地址、坏版本名、hall 无配置、lint 正负例五段。
