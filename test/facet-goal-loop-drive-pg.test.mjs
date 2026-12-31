@@ -36,6 +36,7 @@ import {
   GOAL_DRIVE_SCHEMA,
   buildGoalRoundWorkCard,
   driveGoal,
+  goalRoundNode,
   goalRoundWorkTaskId,
   resolveGoalWorkConfig,
 } from "../lib/goal-loop-work-adapter.js";
@@ -1660,6 +1661,88 @@ test("real PG: facet goal archive CLI retires through the real command path", { 
     assert.notEqual(resume.code, 0, "an archived goal must not be resumable");
   } finally {
     await store.deleteGoal("g-cli-archive").catch(() => {});
+    await store.close?.();
+  }
+});
+
+test("real PG + memory work: a long quota cooldown parks the node; a short one stays round-local", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  const makeEngine = (calls) => {
+    const wstore = createWorkStore({ backend: "memory" });
+    const executor = createSessionHarnessExecutor({
+      name: "harness",
+      sleep: async () => {},
+      openSession: async (task) => {
+        calls.push({ taskId: task.id, node: task.card?.requires?.node ?? null });
+        return {
+          harness: "fake",
+          session: {
+            async turn() { return { text: "免费额度已用完，请稍后重试", stopReason: "end_turn" }; },
+            async stop() {},
+          },
+        };
+      },
+    });
+    return createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [executor] });
+  };
+  const parkGoal = (goalId, node) => goalContract(goalId, {
+    verification: { localCommand: "true", ciCommand: "true", timeoutMs: 30000 },
+    execution: { space: "goal-drive-test", node, workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+  });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "quota-park-"));
+    const calls = [];
+    const engine = makeEngine(calls);
+
+    // A cooldown long enough to be an outage (here 20 min, in the wild the
+    // account reset date): the node leaves the pool, not just this round.
+    await declareGoal({ store, contract: parkGoal("g-quota-park", "node-quota"), now: T0 });
+    const d1 = await driveGoal({
+      store, goalId: "g-quota-park", workEngine: engine, repoRoot: repo,
+      flags: { packsDir: PACKS_DIR, harnessCooldownMs: 20 * 60 * 1000 }, now: () => T0, autoExecute: true,
+    });
+    assert.equal(d1.actions.some((a) => a.action === "waiting_harness"), true);
+    const parked = await store.listNodeQuarantines({ now: T0 });
+    const row = parked.find((q) => q.nodeId === "node-quota");
+    assert.ok(row, `expected node-quota to be parked, got ${JSON.stringify(parked)}`);
+    assert.match(row.reason, /quota_exhausted/);
+    assert.ok(row.quarantinedUntil - T0 >= 10 * 60 * 1000, `park must cover the whole cooldown, got ${row.quarantinedUntil - T0}ms`);
+    assert.equal(d1.actions.some((a) => a.action === "node_quarantined" && a.node === "node-quota" && a.reason === "quota_exhausted"), true);
+    const view = await getGoalView({ store, goalId: "g-quota-park", now: T0 + 1000 });
+    assert.equal(view.rounds[0].events.some((e) => e.type === "harness_blocked"), true);
+
+    // A pooled goal now skips the parked host and lands on the healthy one.
+    await declareGoal({
+      store,
+      contract: goalContract("g-quota-pool", {
+        verification: { localCommand: "true", ciCommand: "true", timeoutMs: 30000 },
+        execution: { space: "goal-drive-test", nodes: ["node-quota", "node-healthy"], workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0 + 2000,
+    });
+    const poolView = await getGoalView({ store, goalId: "g-quota-pool", now: T0 + 3000 });
+    const poolConfig = resolveGoalWorkConfig({ goal: poolView.goal, repoRoot: repo, env: process.env });
+    const quarantined = new Set((await store.listNodeQuarantines({ now: T0 + 3000 })).map((q) => q.nodeId));
+    assert.equal(goalRoundNode(poolConfig, { roundNumber: 1 }, quarantined), "node-healthy");
+    await store.clearNodeQuarantine("node-quota");
+    assert.equal(goalRoundNode(poolConfig, { roundNumber: 1 }, new Set()), "node-quota");
+
+    // A short cooldown must NOT park a host: that would churn the ledger for a
+    // hiccup the next round can ride out.
+    const engine2 = makeEngine([]);
+    await declareGoal({ store, contract: parkGoal("g-quota-short", "node-blip"), now: T0 + 4000 });
+    const d2 = await driveGoal({
+      store, goalId: "g-quota-short", workEngine: engine2, repoRoot: repo,
+      flags: { packsDir: PACKS_DIR, harnessCooldownMs: 5 }, now: () => T0 + 5000, autoExecute: true,
+    });
+    assert.equal(d2.actions.some((a) => a.action === "waiting_harness" && a.retryAfterMs === 5), true);
+    const after = await store.listNodeQuarantines({ now: T0 + 5000 });
+    assert.equal(after.some((q) => q.nodeId === "node-blip"), false, "short cooldowns stay round-local");
+  } finally {
+    await store.clearNodeQuarantine("node-quota").catch(() => {});
+    await store.deleteGoal("g-quota-park").catch(() => {});
+    await store.deleteGoal("g-quota-pool").catch(() => {});
+    await store.deleteGoal("g-quota-short").catch(() => {});
     await store.close?.();
   }
 });
