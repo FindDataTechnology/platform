@@ -594,7 +594,7 @@ bindings:
     scenario: acc-zhiyu-voice-1
     title: 会议听觉在场 ability：分段/WAV/转写三段唯一实现，与 LiveKit 侧 VAD 同源，容器体检就地拒发，同一答案冷却
     evidenceMode: mixed
-    note: 分段、WAV 头、同源默认值、真回环 HTTP 转写、容器拒发与 answer-guard 冷却均为真执行（loopback 假上游）；Windows 真机 14/14 通过；2026-12-31 真会议 + 真实 STT 上游端到端读数见 abilities/live-stage/evidence-hear-live-meeting.json。
+    note: 分段、WAV 头（按 RIFF chunk 解析，不假设 44 字节定长）、同源默认值、真回环 HTTP 转写、容器拒发与 answer-guard 冷却均为真执行（loopback 假上游）；Windows 真机 15/15 通过；2026-12-31 真会议 + 真实 STT 上游端到端（含 start-meet.ps1 默认听）读数见 abilities/live-stage/evidence-hear-live-meeting.json。
     tests:
       - kind: node
         file: abilities/live-stage/tests/test-meeting-presence.mjs
