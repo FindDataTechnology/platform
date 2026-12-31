@@ -251,6 +251,10 @@ function tryGitWithError(cwd, args, { timeout = 60000 } = {}) {
     stdout: String(out.stdout ?? "").trim(),
     stderr: String(out.stderr ?? "").trim(),
     status: out.status,
+    // spawnSync kills the child on timeout: status null + signal set. That is a
+    // machine-pressure failure, not git's own verdict ("conflict"), so callers
+    // must not confuse the two.
+    timedOut: Boolean(out.error && out.error.code === "ETIMEDOUT") || (out.status === null && Boolean(out.signal)),
   };
 }
 
@@ -2588,10 +2592,18 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
       persist();
       continue;
     }
-    const merge = tryGitWithError(integrationWt, ["merge", "--no-ff", "--no-edit", packet.branch]);
+    let merge = tryGitWithError(integrationWt, ["merge", "--no-ff", "--no-edit", packet.branch]);
+    if (!merge.ok && merge.timedOut) {
+      // A killed git merge (machine under memory pressure) is not git's verdict
+      // on the branch: abort and give the merge a second, longer chance before
+      // demoting this packet to merge_conflict (which discards its worktree and
+      // restarts the packet on a fresh branch).
+      tryGit(integrationWt, ["merge", "--abort"]);
+      merge = tryGitWithError(integrationWt, ["merge", "--no-ff", "--no-edit", packet.branch], { timeout: 300000 });
+    }
     if (!merge.ok) {
       tryGit(integrationWt, ["merge", "--abort"]);
-      packet.lastError = String(merge.stderr || merge.stdout || "merge failed").slice(-800);
+      packet.lastError = String(merge.stderr || merge.stdout || (merge.timedOut ? "merge timed out" : "merge failed")).slice(-800);
       setPacketState(packet, "merge_conflict", "merge into integration branch conflicted", { reason: packet.lastError });
       applyIntegrationGateResults({ method, packet, passed: false, detail: "merge conflict: " + packet.lastError.slice(0, 300) });
       results.push({ id: packet.id, status: packet.status, error: packet.lastError });
