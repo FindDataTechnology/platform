@@ -546,12 +546,14 @@ bindings:
     scenario: A2
     title: 直播/参会/会场共享语料事实但措辞隔离，直播既有播出文本逐字节不变
     evidenceMode: real
-    note: 用 47 个真实问题在三个频道上跑同一 intro-corpus 门面，断言非直播频道零直播腔泄漏，并用 45 条录制基线保护直播频道读音与 TTS 缓存。另含 live-stage/test/lint.test.mjs：仓根跑三段式 lint 退出码 0。
+    note: 用 47 个真实问题在三个频道上跑同一 intro-corpus 门面，断言非直播频道零直播腔泄漏，并用 45 条录制基线保护直播频道读音与 TTS 缓存。另含 live-stage/test/lint.test.mjs：仓根跑三段式 lint 退出码 0。另含 live-stage/test/active-version.test.mjs：active.json 指向版本解析与坏版本名报错不静默回落（版本断言改读 active.json，不再写死 live.v1.json）。
     tests:
       - kind: node
         file: abilities/live-stage/tests/test-scene-isolation.mjs
       - kind: node
         file: live-stage/test/lint.test.mjs
+      - kind: node
+        file: live-stage/test/active-version.test.mjs
 
   - id: live-stage-knowledge-bridge
     blueprint: product-blueprints/live-stage.yaml
@@ -589,3 +591,16 @@ bindings:
       - kind: node
         file: live-stage/test/intro-asr-homophone.test.mjs
 
+      - kind: node
+        file: live-stage/ability/tests/test-meeting-presence.mjs
+
+  - id: live-stage-llm-router
+    blueprint: product-blueprints/live-stage.yaml
+    story: S-live-answer-or-defer
+    scenario: A2
+    title: 语料未命中时大模型三路分派（选语料 / 依语料正文兜底 / 记待补），坏输出与上游 5xx 一律回落待补并熔断
+    evidenceMode: mixed
+    note: 回环 HTTP mock 网关（127.0.0.1 随机端口）验 route=corpus/llm/followup、坏 id/坏 JSON/资料不足回落 followup、上游 500 后 90s 熔断不再打网关；intro.answer probe 不登记待补（真读仓内 content 语料 v1.4.0 与真 catalog）。LLM 网关是 mock，故 mixed。
+    tests:
+      - kind: node
+        file: abilities/live-stage/tests/test-llm-router.mjs
