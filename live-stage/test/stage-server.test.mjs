@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STAGE = path.resolve(HERE, "..");
 const SERVER = path.join(STAGE, "server", "server.mjs");
+const CASTER = path.join(STAGE, "server", "caster.mjs");
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -84,4 +85,14 @@ test("A2 server.mjs 无 D:/ 盘符路径、无内网 IP 字面值", () => {
   assert.ok(!/D:\//.test(src), "server.mjs 不得再写 D:/ 盘符路径");
   const PRIVATE_IP_LITERAL = /(?<![\d.])(?:100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d|10\.\d{1,3}\.\d|192\.168\.\d|172\.(?:1[6-9]|2\d|3[01])\.\d)/;
   assert.equal(PRIVATE_IP_LITERAL.test(src), false, "server.mjs 含内网地址字面值");
+});
+
+// A3 浏览器场景抓帧器 caster.mjs 去 D:/live-stage：运行态根跟 LIVE_STAGE_ROOT，CDP 端口可覆盖（本机实测见 README/验收记录）
+test("A3 caster.mjs 无盘符路径：运行态根跟 LIVE_STAGE_ROOT、CDP 端口可覆盖", () => {
+  const src = fs.readFileSync(CASTER, "utf8");
+  assert.ok(!/D:\//.test(src), "caster.mjs 不得再写 D:/ 盘符路径");
+  assert.match(src, /process\.env\.LIVE_STAGE_ROOT/, "运行态根要跟 LIVE_STAGE_ROOT");
+  assert.match(src, /process\.env\.CDP_PORT \|\| "9222"/, "CDP 端口默认 9222 且可覆盖");
+  const PRIVATE_IP_LITERAL = /(?<![\d.])(?:100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d|10\.\d{1,3}\.\d|192\.168\.\d|172\.(?:1[6-9]|2\d|3[01])\.\d)/;
+  assert.equal(PRIVATE_IP_LITERAL.test(src), false, "caster.mjs 含内网地址字面值");
 });

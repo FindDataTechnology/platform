@@ -22,7 +22,7 @@
 | 面 | 启动 | 地址 | 外部依赖 |
 |---|---|---|---|
 | 舞台页 | `node live-stage/server/server.mjs`（端口默认 8787，被占时 `STAGE_PORT=<端口>`；运行态根 `LIVE_STAGE_ROOT`，默认 `live-stage/`） | http://127.0.0.1:8787/stage.html | 无（纯 node http）；OBS 用浏览器源指向该地址即可上屏 |
-| 浏览器场景 | `node live-stage/server/caster.mjs`，再 `node live-stage/scripts/browse.mjs <script>` | 帧写 `out/cast.jpg`；OBS BrowserCast 读 http://127.0.0.1:8787/cast.html | Chrome CDP 9222（`ops/start-chrome-cdp.bat` 的 `--headless=new --remote-debugging-port=9222`）+ `playwright-core` |
+| 浏览器场景 | `node live-stage/server/caster.mjs`（CDP 端口默认 9222，可用 `CDP_PORT` 覆盖；与舞台页同用 `LIVE_STAGE_ROOT`），再 `node live-stage/scripts/browse.mjs <script>` | 帧写 `<LIVE_STAGE_ROOT>/out/cast.jpg`；OBS BrowserCast 读 http://127.0.0.1:8787/cast.html | Chrome CDP 9222（`ops/start-chrome-cdp.bat` 的 `--headless=new --remote-debugging-port=9222`）+ `playwright-core` |
 | 片库 | 由 `server.mjs` 提供 | http://127.0.0.1:8787/video.html?id=<片名> | 片库文件放 `live-stage/videos/`（不入仓）；播放用 `ops/play.ps1`（Windows MCI）或浏览器 `<video>` |
 | 入场页 | `HALL_BASE=https://<公开基址> node live-stage/server/hall.mjs`（或写 `live-stage/hall-config.json` 的 `publicBase`） | http://<主机>:<HALL_PORT，默认 8790>/ | 公开可访问的基址（HTTPS 反代或内网穿透）；`qrcode`（仅 `/qr.png`）；语料经 `ability/intro-corpus` 门面 |
 
@@ -49,8 +49,8 @@
 
 ### 现状（迁移边界）
 
-- 已去机器绝对路径默认值：`server/hall.mjs`、`server/intro.mjs`、`server/corpus-version.mjs`、`ability/intro-corpus/index.mjs`、`server/server.mjs`。
-- 仍保留旧直播机根字面值（`D:/live-stage`）的入口：`server/brain.mjs`、`server/caster.mjs`、
+- 已去机器绝对路径默认值：`server/hall.mjs`、`server/intro.mjs`、`server/corpus-version.mjs`、`ability/intro-corpus/index.mjs`、`server/server.mjs`、`server/caster.mjs`。
+- 仍保留旧直播机根字面值（`D:/live-stage`）的入口：`server/brain.mjs`、
   `scripts/browse.mjs`、`scripts/director.mjs`、`ability/voice-tts/index.mjs` 等 —— 属后续 change 的迁移范围；
   在旧布局的直播机上照旧可跑，在分层仓内复现需先迁这些根。
 

@@ -111,3 +111,13 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/stage-server.test.mjs
+- id: bind-live-stage-stage-server-a3
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-stage-server-runnable
+  scenario: A3
+  title: caster.mjs 去 D:/live-stage：运行态根跟 LIVE_STAGE_ROOT、CDP 端口可覆盖
+  evidenceMode: real
+  note: 读仓内 live-stage/server/caster.mjs 断言无 D:/ 与内网字面值、运行态根跟 LIVE_STAGE_ROOT、CDP 端口默认 9222 可覆盖；另于 2027-01-01 本机对真 Chrome(159) CDP 9222 实测 LIVE_STAGE_ROOT=/tmp/ls-caster-smoke node live-stage/server/caster.mjs → connected; page=about:blank / screencast started，out/cast.jpg 3853B、cast.json frames=1。
+  tests:
+  - kind: node
+    file: live-stage/test/stage-server.test.mjs
