@@ -60,7 +60,7 @@
     "runtime-acp-claude-code": [
       "/opt/harness/node_modules/@google",
       "/opt/harness/node_modules/@qwen-code",
-      "/opt/harness/node_modules/@oven",
+      "/opt/harness/node_modules/opencode-ai",
       "/opt/harness-acp-opencode",
       "/opt/dsh",
       "/opt/browser-mcp"
@@ -68,7 +68,7 @@
     "runtime-acp-gemini": [
       "/opt/harness/node_modules/@zed-industries",
       "/opt/harness/node_modules/@qwen-code",
-      "/opt/harness/node_modules/@oven",
+      "/opt/harness/node_modules/opencode-ai",
       "/opt/harness-acp-opencode",
       "/opt/dsh",
       "/opt/browser-mcp"
@@ -76,7 +76,7 @@
     "runtime-acp-qwen": [
       "/opt/harness/node_modules/@zed-industries",
       "/opt/harness/node_modules/@google",
-      "/opt/harness/node_modules/@oven",
+      "/opt/harness/node_modules/opencode-ai",
       "/opt/harness-acp-opencode",
       "/opt/dsh",
       "/opt/browser-mcp"
