@@ -525,19 +525,6 @@ bindings:
       - kind: node
         file: lib/tide-verification-audit.test.mjs
 
-  - id: live-stage-abilities-reuse
-    blueprint: product-blueprints/serious-social.yaml
-    story: us-zhiyu-voice-meeting
-    scenario: acc-zhiyu-voice-1
-    title: 智语参会与直播共用 stage-present / intro-corpus / voice-tts / meeting-presence 能力族与频道矩阵
-    evidenceMode: mixed
-    note: CI 侧校验 ability/1 清单、频道 adapter 矩阵、门面源码与真实问答门面；Windows 真机 live 频道经门面产出三段式回答（obj=yizuo, v1.2.0）及真机契约自检（4 abilities / 4 channels）由证据快照对账，不冒充 CI 抓拍。
-    tests:
-      - kind: node
-        file: abilities/live-stage/tests/test-ability-contract.mjs
-      - kind: node
-        file: scripts/test-live-stage-abilities.mjs
-
   - id: live-stage-public-hall-and-leads
     blueprint: product-blueprints/live-stage.yaml
     story: S-live-hall-public-join
@@ -575,26 +562,21 @@ bindings:
       - kind: node
         file: abilities/live-stage/tests/test-followup-promote.mjs
 
-  - id: live-stage-meeting-channel
-    blueprint: product-blueprints/serious-social.yaml
-    story: us-zhiyu-voice-meeting
-    scenario: acc-zhiyu-voice-1
-    title: 智语参会频道登记表与看板配置外置；语音听写不可用时降级为只读聊天
-    evidenceMode: mixed
-    note: 频道矩阵、profiles.json 面板文案与 STT 适配器真实回环 HTTP 验证；Jitsi 真机五轮语音证据由 Windows 快照对账。
-    tests:
-      - kind: node
-        file: abilities/live-stage/tests/test-meeting-channel.mjs
-      - kind: node
-        file: abilities/live-stage/tests/test-meeting-stt.mjs
-
   - id: live-stage-meeting-presence
     blueprint: product-blueprints/serious-social.yaml
     story: us-zhiyu-voice-meeting
     scenario: acc-zhiyu-voice-1
-    title: 会议听觉在场 ability：分段/WAV/转写三段唯一实现，与 LiveKit 侧 VAD 同源，容器体检就地拒发，同一答案冷却
+    title: 智语会议语音在场（听链）：能力族契约/频道矩阵 + 分段/WAV/转写/同源 VAD/冷却 与真机端到端
     evidenceMode: mixed
-    note: 分段、WAV 头（按 RIFF chunk 解析，不假设 44 字节定长）、同源默认值、真回环 HTTP 转写、容器拒发与 answer-guard 冷却均为真执行（loopback 假上游）；Windows 真机 15/15 通过；2026-12-31 真会议 + 真实 STT 上游端到端（含 start-meet.ps1 默认听）读数见 abilities/live-stage/evidence-hear-live-meeting.json。
+    note: 合并原三条同场景绑定（live-stage-abilities-reuse / live-stage-meeting-channel / live-stage-meeting-presence，同一场景只能有一条绑定）。能力族契约与频道矩阵、看板配置外置、STT 不可用降级 chat-only、分段/WAV（按 RIFF chunk 解析，不假设 44 字节定长）/同源 VAD 默认值/真回环 HTTP 转写/容器拒发/answer-guard 冷却均为真执行（loopback 假上游）；Windows 真机 15/15 通过；2026-12-31 真会议 + 真实 STT 上游端到端（含 start-meet.ps1 默认听）读数见 abilities/live-stage/evidence-hear-live-meeting.json。
     tests:
+      - kind: node
+        file: abilities/live-stage/tests/test-ability-contract.mjs
+      - kind: node
+        file: scripts/test-live-stage-abilities.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-meeting-channel.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-meeting-stt.mjs
       - kind: node
         file: abilities/live-stage/tests/test-meeting-presence.mjs
