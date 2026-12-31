@@ -277,6 +277,7 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
     allowlist TEXT NOT NULL DEFAULT '[]',
     site_secret_hash TEXT NOT NULL,
     kind TEXT NOT NULL DEFAULT 'embed',
+    expires_at INTEGER,
     revoked_at INTEGER,
     created_at INTEGER NOT NULL
   )`);
@@ -321,6 +322,13 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
     db.exec(`ALTER TABLE zy_widget_tokens ADD COLUMN account_id TEXT`);
   }
   db.exec(`CREATE INDEX IF NOT EXISTS zy_widget_tokens_account ON zy_widget_tokens (account_id)`);
+  // Share-package 1.3 parity: a widget/link token can carry the same deadline
+  // semantics as a share package (`expires_at`, epoch ms; NULL = never
+  // expires). Same nullable-ADD shape as account_id above, so existing rows
+  // keep working and both the sqlite DDL and the pg opener run this one path.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_widget_tokens') WHERE name = 'expires_at'`).get()) {
+    db.exec(`ALTER TABLE zy_widget_tokens ADD COLUMN expires_at INTEGER`);
+  }
 
   // Mobile→web hand-off links (openspec: add-zhiyu-mobile-clients 5.1/5.2).
   // The mobile clients do not implement private windows, invites or
@@ -1801,12 +1809,13 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
     },
 
     // ── Widget tokens (website embed) ────────────────────────────────────────
-    widgetTokenCreate({ rowId = null, roomId = "", accountId = null, secHash, fingerprint, allowlist = [], siteSecretHash, kind = "embed" }) {
+    widgetTokenCreate({ rowId = null, roomId = "", accountId = null, secHash, fingerprint, allowlist = [], siteSecretHash, kind = "embed", expiresAt = null }) {
       const tid = rowId ?? id("wti");
+      const exp = expiresAt === undefined || expiresAt === null || expiresAt === "" ? null : Number(expiresAt);
       db.prepare(
-        `INSERT INTO zy_widget_tokens (id, room_id, account_id, sec_hash, fingerprint, allowlist, site_secret_hash, kind, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(tid, roomId, accountId, secHash, fingerprint, JSON.stringify(allowlist), siteSecretHash, kind, now());
+        `INSERT INTO zy_widget_tokens (id, room_id, account_id, sec_hash, fingerprint, allowlist, site_secret_hash, kind, expires_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(tid, roomId, accountId, secHash, fingerprint, JSON.stringify(allowlist), siteSecretHash, kind, Number.isFinite(exp) ? exp : null, now());
       return this.widgetTokenGet(tid);
     },
     widgetTokenGet(tid) {
@@ -1820,6 +1829,7 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
         allowlist: JSON.parse(r.allowlist),
         siteSecretHash: r.site_secret_hash,
         kind: r.kind,
+        expiresAt: r.expires_at ?? null,
         revokedAt: r.revoked_at,
         createdAt: r.created_at,
       };
@@ -1837,6 +1847,7 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
           allowlist: JSON.parse(r.allowlist),
           siteSecretHash: r.site_secret_hash,
           kind: r.kind,
+          expiresAt: r.expires_at ?? null,
           createdAt: r.created_at,
           revokedAt: r.revoked_at,
         }));
@@ -1854,6 +1865,7 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
           allowlist: JSON.parse(r.allowlist),
           siteSecretHash: r.site_secret_hash,
           kind: r.kind,
+          expiresAt: r.expires_at ?? null,
           createdAt: r.created_at,
           revokedAt: r.revoked_at,
         }));

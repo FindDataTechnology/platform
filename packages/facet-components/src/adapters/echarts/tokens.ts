@@ -42,7 +42,19 @@ export function useFacetTokens(): Record<string, string> {
     read();
     const query = window.matchMedia?.("(prefers-color-scheme: dark)");
     query?.addEventListener?.("change", read);
-    return () => query?.removeEventListener?.("change", read);
+    // Hosts that pin a theme flip `document.documentElement.dataset.theme`
+    // (e.g. 壹座's useTheme); the OS colour-scheme media query never fires for
+    // an explicit override, so watch the attribute too (charts re-init on it).
+    const observer =
+      typeof MutationObserver === "undefined" ? null : new MutationObserver(read);
+    observer?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "class", "style"],
+    });
+    return () => {
+      query?.removeEventListener?.("change", read);
+      observer?.disconnect();
+    };
   }, []);
   return tokens;
 }

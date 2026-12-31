@@ -38,6 +38,10 @@ export function verifyWidgetToken(store, rawToken) {
   if (!parts) return null;
   const row = store.widgetTokenGet(parts.id);
   if (!row || row.revokedAt) return null;
+  // memory-share-package 1.3: a widget/link token carries the same deadline
+  // semantics as a share package (expires_at epoch ms, NULL = never). An
+  // expired token is a dead link: the join route answers 404.
+  if (row.expiresAt !== null && row.expiresAt !== undefined && Number(row.expiresAt) <= Date.now()) return null;
   if (!crypto.timingSafeEqual(Buffer.from(row.secHash), Buffer.from(sha256(parts.sec)))) return null;
   return row;
 }

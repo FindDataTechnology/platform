@@ -49,7 +49,9 @@ test.describe("default AUTH_MODE (auth off)", () => {
 
   test("auth-off mode keeps the existing open shell", async ({ page }) => {
     await page.goto("/login");
-    await expect(page).toHaveURL(/\/chat/);
+    // Logged-out visitors land on the role-agnostic default landing: the
+    // workbench home since the five-zone IA (redesign-tide-workbench D2).
+    await expect(page).toHaveURL(/\/workbench/);
     await expect(page.getByTestId("status-text")).toHaveText("Connected", { timeout: 15000 });
   });
 

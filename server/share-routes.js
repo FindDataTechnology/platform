@@ -11,7 +11,10 @@
 //   1. 从未打开过的包读状态永远是 `sent`，响应体里不出现 viewed / 已读 字样；
 //   2. 重复打开每次追加一条 viewed 事件，但 first_viewed_at 保持首次查看时间不变。
 //
-// 期限/撤回（410）由 1.3 在同一条 open 通道前加闸——本文件不在此拍板。
+// 期限/撤回（410）由 1.3 在读取（GET :id）与 open 两条通道前加闸：先判撤回再判过期，
+// 命中返回 410 且响应体不含包正文；撤回通道 POST /packages/:id/revoke 只追加 revoked 事件。
+//
+//   POST /api/share/packages/:id/revoke  责任人撤回（之后立即 410）
 
 import { Router } from "express";
 import * as dbModule from "../db.js";
@@ -92,7 +95,23 @@ export function createShareRoutes(app, ctx = null) {
     }
   });
 
+  // 责任人撤回（1.3）：撤回后立即 410；此前回执/事件原样保留，revoked 事件可审计。
+  router.post("/packages/:id/revoke", (req, res) => {
+    try {
+      const body = req.body ?? {};
+      const result = getStore().revokePackage(req.params.id, {
+        by: body.by ?? body.actor ?? body.revokedBy ?? req.user?.email ?? null,
+        reason: body.reason,
+        at: body.at ?? body.revokedAt,
+      });
+      res.json(result);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
   // 接收者打开：产生 viewed 回执；重复打开不覆盖 first_viewed_at。
+  // 1.3：过期/撤回的包在这里被闸门拦下（410，响应体无正文）。
   router.post("/packages/:id/open", (req, res) => {
     try {
       const body = req.body ?? {};

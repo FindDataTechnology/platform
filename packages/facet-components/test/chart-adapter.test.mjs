@@ -110,3 +110,14 @@ test("series labels take their colour from tokens, not the engine default", () =
   applySeriesText(untouched, {});
   assert.equal(untouched.series[0].label, undefined, "no tokens means no invented styling");
 });
+
+test("token hook watches data-theme so an explicit theme flip re-inits charts", () => {
+  // 壹座 pins themes via document.documentElement.dataset.theme (useTheme) —
+  // a prefers-color-scheme listener alone never fires for that override, so
+  // the hook must also observe the attribute (e2e: switching theme re-creates
+  // the chart).
+  const tokens = readFileSync(join(here, "../src/adapters/echarts/tokens.ts"), "utf8");
+  assert.match(tokens, /new MutationObserver\(read\)/);
+  assert.match(tokens, /attributeFilter:\s*\["data-theme"/);
+  assert.match(tokens, /observer\?\.disconnect\(\)/);
+});
