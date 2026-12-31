@@ -16,7 +16,7 @@
  * 存储：telemetry/store.ndjson（追加写，一行一条）。不引数据库 —— 一个文件能被 git diff、
  * 能被 --run 直接切片、能在任何 harness 里传阅，比装一个时序库更符合这个场景。
  */
-import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aggregate, compare, formatReport, formatCompare } from '../lib/aggregate.mjs';

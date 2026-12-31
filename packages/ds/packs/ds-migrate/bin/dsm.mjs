@@ -1107,7 +1107,9 @@ function status() {
     gate: v.gate || null,
     firstBlocker: (v.blockers || [])[0] || null,
   }));
-  const summary = { total: rows.length, by: rows.reduce((acc, r) => ((acc[r.status] = (acc[r.status] || 0) + 1), acc), {}) };
+  const by = {};
+  for (const row of rows) by[row.status] = (by[row.status] || 0) + 1;
+  const summary = { total: rows.length, by };
   return { contract: ledger.contract, pack: ledger.pack, rounds: ledger.rounds.length, summary, files: rows };
 }
 

@@ -1,8 +1,14 @@
 // @surface settings
 // 绿对照样本：同一页面，符合契约，lint 必须 0 error。
+import { useState } from 'react';
 import { Card, Stack, Divider, FormField, Input, Switch, Button, Text } from '@ds/ui';
 
 export function SettingsPage() {
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [digest, setDigest] = useState(true);
+  const [saving] = useState(false);
+  const errors: Record<string, string> = {};
   return (
     <Card>
       <Stack gap={4}>

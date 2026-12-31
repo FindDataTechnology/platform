@@ -53,7 +53,8 @@ export function propsKeys(props) {
 export function installDevObserver(opts = {}) {
   const cap = opts.capacity ?? 200
   const g = globalThis
-  const buf = g.__DS_EVENTS ?? (g.__DS_EVENTS = [])
+  if (!g.__DS_EVENTS) g.__DS_EVENTS = []
+  const buf = g.__DS_EVENTS
   const prev = sink
   sink = (e) => {
     buf.push({ ...e, app: opts.app ?? e.app })

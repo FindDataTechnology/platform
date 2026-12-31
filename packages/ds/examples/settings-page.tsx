@@ -1,8 +1,10 @@
 // @surface settings
 // 红对照样本：故意违反 9 条规则，用来证明 lint 判据有区分力。
 import { Button, message } from 'antd'; // DS007
-import { Input, Card, Input as RawInput } from '@ds/ui';
+import { Input, Card } from '@ds/ui';
 import { Table } from '@ds/ui';
+
+const Trash = () => null;
 
 export function SettingsPage() {
   return (
