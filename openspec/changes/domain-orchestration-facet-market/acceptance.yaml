@@ -1,0 +1,32 @@
+# 编排故事场景证据声明（story-evidence-binding 格式）；target 是真实存在的确定性探针。
+scenarios:
+  - story: us-facet-market-orchestration-loop
+    scenario: acc-facet-market-orch-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-facet-market-orchestration-loop --scenario acc-facet-market-orch-1
+    expect: "pass"
+  - story: us-facet-market-orchestration-loop
+    scenario: acc-facet-market-orch-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-facet-market-orchestration-loop --scenario acc-facet-market-orch-2
+    expect: "pass"
+  - story: us-facet-market-acp-packet-parallel
+    scenario: acc-facet-market-pkt-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-facet-market-acp-packet-parallel --scenario acc-facet-market-pkt-1
+    expect: "pass"
+  - story: us-facet-market-acp-packet-parallel
+    scenario: acc-facet-market-pkt-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-facet-market-acp-packet-parallel --scenario acc-facet-market-pkt-2
+    expect: "pass"
+  - story: us-facet-market-evidence-self-iteration
+    scenario: acc-facet-market-iter-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-facet-market-evidence-self-iteration --scenario acc-facet-market-iter-1
+    expect: "pass"
+  - story: us-facet-market-evidence-self-iteration
+    scenario: acc-facet-market-iter-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-facet-market-evidence-self-iteration --scenario acc-facet-market-iter-2
+    expect: "pass"

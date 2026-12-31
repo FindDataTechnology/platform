@@ -1,0 +1,32 @@
+# 编排故事场景证据声明（story-evidence-binding 格式）；target 是真实存在的确定性探针。
+scenarios:
+  - story: us-facet-capability-assembly-orchestration-loop
+    scenario: acc-facet-capability-assembly-orch-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-facet-capability-assembly-orchestration-loop --scenario acc-facet-capability-assembly-orch-1
+    expect: "pass"
+  - story: us-facet-capability-assembly-orchestration-loop
+    scenario: acc-facet-capability-assembly-orch-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-facet-capability-assembly-orchestration-loop --scenario acc-facet-capability-assembly-orch-2
+    expect: "pass"
+  - story: us-facet-capability-assembly-acp-packet-parallel
+    scenario: acc-facet-capability-assembly-pkt-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-facet-capability-assembly-acp-packet-parallel --scenario acc-facet-capability-assembly-pkt-1
+    expect: "pass"
+  - story: us-facet-capability-assembly-acp-packet-parallel
+    scenario: acc-facet-capability-assembly-pkt-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-facet-capability-assembly-acp-packet-parallel --scenario acc-facet-capability-assembly-pkt-2
+    expect: "pass"
+  - story: us-facet-capability-assembly-evidence-self-iteration
+    scenario: acc-facet-capability-assembly-iter-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-facet-capability-assembly-evidence-self-iteration --scenario acc-facet-capability-assembly-iter-1
+    expect: "pass"
+  - story: us-facet-capability-assembly-evidence-self-iteration
+    scenario: acc-facet-capability-assembly-iter-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-facet-capability-assembly-evidence-self-iteration --scenario acc-facet-capability-assembly-iter-2
+    expect: "pass"

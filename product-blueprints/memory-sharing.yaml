@@ -1,207 +1,228 @@
+# 产品蓝图：memory-sharing（记忆与成果分享 · 把结论带到对方那里并知道是否收到）
+#
+# 现状依据（写文件前逐条复核，2026-12-31）：
+# - 已有存储与分区：product-blueprints/yongyi-memory.yaml（10 条故事，含
+#   us-ym-agent-private 专属区、us-ym-pack-shared 团队共享 grant、us-ym-temp-share
+#   临时开放到期失效、us-ym-temporal-truth 双时态）；zhiku-knowledge.yaml（7 条，
+#   含 us-zk-temp-share、us-zk-memory-promotion）；long-term-collaboration.yaml
+#   （us-collab-memory-transfer / -conflict-resolution / -lineage 跨 harness 传递）。
+#   这些都解决「存、分区、授权、回滚」，没有一个解决「主动呈现给对方并确认送达」。
+# - 在场场所：zhiyu-communication.yaml 负责房间/成员/网站接待；其 out_of_scope 明写
+#   「不负责记忆持久化」。分享需要把两者的交界补上：谁在场 → 给他看哪一段。
+# - 真实场景（2026-12-31 直播实测）：扫码入场页 hall.mjs 按身份弹「已为你预生成」
+#   方案卡 → 对话 → 留资；线索只落本地 hall-leads.jsonl，没有回执、没有期限、没有撤销。
+# - 真实场景（对外内容）：每份宣传材料都要引用内部结论（promotion-narrative-master-v0.4.md），
+#   目前靠人工把关哪句能对外说；没有「哪段记忆可外发、发给谁、多久失效」的机制。
+
 schema: product-blueprint/v1
-version: 3
-updated: '2026-12-31'
+version: 5
+updated: 2026-12-31
 domain: memory-sharing
-vision: 让一段结论能被主动交到具体的人手里：分享的是一个带来源、带范围、带期限的包， 对方收到了有回执，过期或被撤回就立刻失效——而不是把内部分区开放给人猜。
-problem: 体系里记得住（永忆分区、知库审核、跨 harness 传递都已成形），但「给出去」这一步 还停在人手上：直播里按身份推的方案卡是硬编码模板、留资只落本地文件，对外材料靠 人工判断哪句能说。结果是分享既无法复核（谁收到了什么）也无法收口（发出去就收不回）。
+vision: >-
+  让一段结论能被主动交到具体的人手里：分享的是一个带来源、带范围、带期限的包，
+  对方收到了有回执，过期或被撤回就立刻失效——而不是把内部分区开放给人猜。
+problem: >-
+  体系里记得住（永忆分区、知库审核、跨 harness 传递都已成形），但「给出去」这一步
+  还停在人手上：直播里按身份推的方案卡是硬编码模板、留资只落本地文件，对外材料靠
+  人工判断哪句能说。结果是分享既无法复核（谁收到了什么）也无法收口（发出去就收不回）。
 outcomes:
-- id: O1
-  text: 每次分享是一个可寻址的包，含来源、受众、范围、期限，能被独立引用与撤回
-- id: O2
-  text: 收到与否有回执，发送方能看到谁看过、谁没看，不再靠猜
-- id: O3
-  text: 过期或撤回后，原链接与包立即失效，且失效本身可审计
-- id: O4
-  text: 对外分享只允许引用被标记为可外发的结论，未标记的在内部分享里照常可用
-- id: O5
-  text: 分享消费永忆的分区与 grant 与智语的在场，不新造第二套存储或第二套身份
+  - id: O1
+    text: 每次分享是一个可寻址的包，含来源、受众、范围、期限，能被独立引用与撤回
+  - id: O2
+    text: 收到与否有回执，发送方能看到谁看过、谁没看，不再靠猜
+  - id: O3
+    text: 过期或撤回后，原链接与包立即失效，且失效本身可审计
+  - id: O4
+    text: 对外分享只允许引用被标记为可外发的结论，未标记的在内部分享里照常可用
+  - id: O5
+    text: 分享消费永忆的分区与 grant 与智语的在场，不新造第二套存储或第二套身份
 roles:
-- id: R-sender
-  name: 分享者（人或智能体）
-  wants: 一次操作把一段结论连同来源发给指定的人，不用导出再粘贴
-- id: R-recipient
-  name: 接收者
-  wants: 打开就看到完整上下文与出处，不必先有账号或装工具
-- id: R-owner
-  name: 结论责任人
-  wants: 能随时撤回自己那条的对外版本，撤回后对方确实看不到了
-- id: R-auditor
-  name: 审计者
-  wants: 谁在什么时候把哪一段给了谁、对方是否收到，一条不落地可查
+  - id: R-sender
+    name: 分享者（人或智能体）
+    wants: 一次操作把一段结论连同来源发给指定的人，不用导出再粘贴
+  - id: R-recipient
+    name: 接收者
+    wants: 打开就看到完整上下文与出处，不必先有账号或装工具
+  - id: R-owner
+    name: 结论责任人
+    wants: 能随时撤回自己那条的对外版本，撤回后对方确实看不到了
+  - id: R-auditor
+    name: 审计者
+    wants: 谁在什么时候把哪一段给了谁、对方是否收到，一条不落地可查
 out_of_scope:
-- 不新造记忆存储或分区模型，读写仍走永忆（分区/grant/双时态以 yongyi-memory 为准）
-- 不新造在场与会话接待，房间与渠道以 zhiyu-communication 为准
-- 不做视频、图像、文档等对外宣传材料的生产与审片（归 content-production）
-- 不做直播舞台的画面呈现与安全区（归 live-stage）
-- 不做公网社交分享按钮或平台发帖
+  - 不新造记忆存储或分区模型，读写仍走永忆（分区/grant/双时态以 yongyi-memory 为准）
+  - 不新造在场与会话接待，房间与渠道以 zhiyu-communication 为准
+  - 不做视频、图像、文档等对外宣传材料的生产与审片（归 content-production）
+  - 不做直播舞台的画面呈现与安全区（归 live-stage）
+  - 不做公网社交分享按钮或平台发帖
 uses: {}
 user_stories:
-- id: S-ms-share-package
-  as_a: R-sender
-  i_want: 选一段记忆或知识，连同来源一起打成一个可寻址的分享包
-  so_that: 对方拿到的是完整语境，不是我删改过的摘要
-  status: draft
-  acceptance:
-  - id: A1
-    given: 永忆中有一页带来源的结论
-    when: 把它分享给指定接收者
-    then: 产出一个可寻址的包，内含该页正文、来源、生成时间与分享者身份
-  - id: A2
-    given: 分享后原页被更新为更正版
-    when: 接收者重新打开该包
-    then: 包按双时态呈现更正标记；旧内容不被冒充为现行
-  links:
-    changes: []
-- id: S-ms-receipt
-  as_a: R-auditor
-  i_want: 每个分享包都有送达与查看回执
-  so_that: 能回答「他到底看没看」，而不是只知道我发出去了
-  status: draft
-  acceptance:
-  - id: A1
-    given: 一个已发出的分享包
-    when: 接收者首次打开
-    then: 产生一条带时间与接收者标识的查看回执，发送方可读到
-  - id: A2
-    given: 接收者从未打开
-    when: 发送方查看状态
-    then: 状态为未送达或未查看，不得默认为已读
-  links:
-    changes: []
-- id: S-ms-expiry-revoke
-  as_a: R-owner
-  i_want: 给分享设定期限，并能在期限前随时撤回
-  so_that: 说出去的话有收口
-  status: draft
-  acceptance:
-  - id: A1
-    given: 一个设了期限的分享包
-    when: 超过该期限后再次访问
-    then: 拒绝访问并明确说明已过期，不返回内容
-  - id: A2
-    given: 一个未过期的分享包
-    when: 责任人撤回
-    then: 立即失效；此前的查看记录仍在，撤回动作本身可审计
-  links:
-    changes: []
-- id: S-ms-external-marking
-  as_a: R-owner
-  i_want: 只有被标记为可外发的结论才能进入对外分享包
-  so_that: 内部口径不会因为一次顺手转发就流出去
-  status: draft
-  acceptance:
-  - id: A1
-    given: 一段未标记为可外发的结论
-    when: 有人试图把它放进对外分享包
-    then: 拒绝并指出缺哪个标记；内部分享不受此限制
-  - id: A2
-    given: 一段已标记可外发的结论后来被撤销标记
-    when: 已发出的对外包再次被打开
-    then: 按撤销后的状态处理并留下审计记录，不静默继续供外部阅读
-  links:
-    changes: []
-- id: S-ms-scene-projection
-  as_a: R-recipient
-  i_want: 在某个场景里被推送的那份材料，是我这个身份该看到的那一份
-  so_that: 不会收到与我不相关或越级的内容
-  status: draft
-  acceptance:
-  - id: A1
-    given: 扫码入场的接收者已选择身份
-    when: 系统为其准备方案卡
-    then: 卡片内容按该身份与授权范围选取，并注明来源；不得返回超出其可见范围的页
-  - id: A2
-    given: 接收者身份未知或未选择
-    when: 请求方案卡
-    then: 明确要求先选身份或返回通用版本并标注「通用」，不猜身份
-  links:
-    changes: []
-- id: S-ms-share-audit
-  as_a: R-auditor
-  i_want: 分享全链路（创建、送达、查看、过期、撤回）只有一份可回放记录
-  so_that: 出事时能还原每一次外发
-  status: draft
-  acceptance:
-  - id: A1
-    given: 一个分享包经历了创建、查看、撤回
-    when: 审计该包
-    then: 三类事件按时间排列且互不覆盖，记录只增不改
-  - id: A2
-    given: 审计记录缺失
-    when: 声称某次分享已完成
-    then: 该声明必须判红——无记录即视为未发生
-  links:
-    changes: []
-- id: us-memory-sharing-orchestration-loop
-  title: memory-sharing 领域的长程编排与自迭代闭环
-  as_a: 领域主理人 / 智能体
-  i_want: 按领域编排解决模式 0.4.0 把 memory-sharing 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
-  so_that: memory-sharing 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
-  status: ready
-  roles:
-  - R-owner
-  domains: []
-  acceptance:
-  - id: acc-memory-sharing-orch-1
-    given: memory-sharing 存在未闭合的 ready 故事或巡检缺口
-    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
-    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
-  - id: acc-memory-sharing-orch-2
-    given: memory-sharing 的编排模块或平台能力绑定缺失
-    when: 批次验收
-    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
-  links:
-    changes:
-    - domain-orchestration-memory-sharing
-- id: us-memory-sharing-acp-packet-parallel
-  title: memory-sharing 的 18 槽工作包切分与 ACP 并行派发
-  as_a: 领域主理人 / 并行执行岗位
-  i_want: 按领域编排解决模式 0.4.0 把 memory-sharing 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
-  so_that: memory-sharing 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
-  status: ready
-  roles:
-  - R-owner
-  domains: []
-  acceptance:
-  - id: acc-memory-sharing-pkt-1
-    given: memory-sharing 的蓝图与范式缺口已由 Goal Loop 扫描入队
-    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
-    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
-  - id: acc-memory-sharing-pkt-2
-    given: memory-sharing 的某个工作包与另一包触及同一蓝图或绑定分片
-    when: 派发前做分片冲突检查
-    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
-  links:
-    changes:
-    - domain-orchestration-memory-sharing
-- id: us-memory-sharing-evidence-self-iteration
-  title: memory-sharing 场景级验证绑定与自迭代收敛
-  as_a: 领域验收岗位 / 主理人
-  i_want: 把 memory-sharing 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
-  so_that: memory-sharing 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
-  status: ready
-  roles:
-  - R-owner
-  domains: []
-  acceptance:
-  - id: acc-memory-sharing-iter-1
-    given: memory-sharing 的编排故事有 Given/When/Then 验收场景
-    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
-    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
-  - id: acc-memory-sharing-iter-2
-    given: memory-sharing 的批次集成通过但暴露出未闭合缺口
-    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
-    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
-  links:
-    changes:
-    - domain-orchestration-memory-sharing
+  - id: S-ms-share-package
+    as_a: R-sender
+    i_want: 选一段记忆或知识，连同来源一起打成一个可寻址的分享包
+    so_that: 对方拿到的是完整语境，不是我删改过的摘要
+    status: draft
+    acceptance:
+      - id: A1
+        given: 永忆中有一页带来源的结论
+        when: 把它分享给指定接收者
+        then: 产出一个可寻址的包，内含该页正文、来源、生成时间与分享者身份
+      - id: A2
+        given: 分享后原页被更新为更正版
+        when: 接收者重新打开该包
+        then: 包按双时态呈现更正标记；旧内容不被冒充为现行
+    links: {changes: [memory-share-package]}
+  - id: S-ms-receipt
+    as_a: R-auditor
+    i_want: 每个分享包都有送达与查看回执
+    so_that: 能回答「他到底看没看」，而不是只知道我发出去了
+    status: draft
+    acceptance:
+      - id: A1
+        given: 一个已发出的分享包
+        when: 接收者首次打开
+        then: 产生一条带时间与接收者标识的查看回执，发送方可读到
+      - id: A2
+        given: 接收者从未打开
+        when: 发送方查看状态
+        then: 状态为未送达或未查看，不得默认为已读
+    links: {changes: [memory-share-package]}
+  - id: S-ms-expiry-revoke
+    as_a: R-owner
+    i_want: 给分享设定期限，并能在期限前随时撤回
+    so_that: 说出去的话有收口
+    status: draft
+    acceptance:
+      - id: A1
+        given: 一个设了期限的分享包
+        when: 超过该期限后再次访问
+        then: 拒绝访问并明确说明已过期，不返回内容
+      - id: A2
+        given: 一个未过期的分享包
+        when: 责任人撤回
+        then: 立即失效；此前的查看记录仍在，撤回动作本身可审计
+    links: {changes: [memory-share-package]}
+  - id: S-ms-external-marking
+    as_a: R-owner
+    i_want: 只有被标记为可外发的结论才能进入对外分享包
+    so_that: 内部口径不会因为一次顺手转发就流出去
+    status: draft
+    acceptance:
+      - id: A1
+        given: 一段未标记为可外发的结论
+        when: 有人试图把它放进对外分享包
+        then: 拒绝并指出缺哪个标记；内部分享不受此限制
+      - id: A2
+        given: 一段已标记可外发的结论后来被撤销标记
+        when: 已发出的对外包再次被打开
+        then: 按撤销后的状态处理并留下审计记录，不静默继续供外部阅读
+    links: {changes: [memory-share-package]}
+  - id: S-ms-scene-projection
+    as_a: R-recipient
+    i_want: 在某个场景里被推送的那份材料，是我这个身份该看到的那一份
+    so_that: 不会收到与我不相关或越级的内容
+    status: draft
+    acceptance:
+      - id: A1
+        given: 扫码入场的接收者已选择身份
+        when: 系统为其准备方案卡
+        then: 卡片内容按该身份与授权范围选取，并注明来源；不得返回超出其可见范围的页
+      - id: A2
+        given: 接收者身份未知或未选择
+        when: 请求方案卡
+        then: 明确要求先选身份或返回通用版本并标注「通用」，不猜身份
+    links: {changes: []}
+  - id: S-ms-share-audit
+    as_a: R-auditor
+    i_want: 分享全链路（创建、送达、查看、过期、撤回）只有一份可回放记录
+    so_that: 出事时能还原每一次外发
+    status: draft
+    acceptance:
+      - id: A1
+        given: 一个分享包经历了创建、查看、撤回
+        when: 审计该包
+        then: 三类事件按时间排列且互不覆盖，记录只增不改
+      - id: A2
+        given: 审计记录缺失
+        when: 声称某次分享已完成
+        then: 该声明必须判红——无记录即视为未发生
+    links: {changes: [memory-share-package]}
+  # ── 以下三条由「领域编排解决模式 0.4.0」批次补齐（gitee/main v3 带入），
+  #    与上面六条分享能力故事正交：它们描述 memory-sharing 这个领域**怎么被推进**
+  #    （编排回路 / 18 槽切包并行 / 场景级验证自迭代），不是分享功能本身。
+  - id: us-memory-sharing-orchestration-loop
+    title: memory-sharing 领域的长程编排与自迭代闭环
+    as_a: 领域主理人 / 智能体
+    i_want: 按领域编排解决模式 0.4.0 把 memory-sharing 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+    so_that: memory-sharing 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+    status: ready
+    roles:
+      - R-owner
+    domains: []
+    acceptance:
+      - id: acc-memory-sharing-orch-1
+        given: memory-sharing 存在未闭合的 ready 故事或巡检缺口
+        when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+        then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+      - id: acc-memory-sharing-orch-2
+        given: memory-sharing 的编排模块或平台能力绑定缺失
+        when: 批次验收
+        then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+    links:
+      changes:
+        - domain-orchestration-memory-sharing
+  - id: us-memory-sharing-acp-packet-parallel
+    title: memory-sharing 的 18 槽工作包切分与 ACP 并行派发
+    as_a: 领域主理人 / 并行执行岗位
+    i_want: 按领域编排解决模式 0.4.0 把 memory-sharing 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+    so_that: memory-sharing 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+    status: ready
+    roles:
+      - R-owner
+    domains: []
+    acceptance:
+      - id: acc-memory-sharing-pkt-1
+        given: memory-sharing 的蓝图与范式缺口已由 Goal Loop 扫描入队
+        when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+        then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+      - id: acc-memory-sharing-pkt-2
+        given: memory-sharing 的某个工作包与另一包触及同一蓝图或绑定分片
+        when: 派发前做分片冲突检查
+        then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+    links:
+      changes:
+        - domain-orchestration-memory-sharing
+  - id: us-memory-sharing-evidence-self-iteration
+    title: memory-sharing 场景级验证绑定与自迭代收敛
+    as_a: 领域验收岗位 / 主理人
+    i_want: 把 memory-sharing 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+    so_that: memory-sharing 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+    status: ready
+    roles:
+      - R-owner
+    domains: []
+    acceptance:
+      - id: acc-memory-sharing-iter-1
+        given: memory-sharing 的编排故事有 Given/When/Then 验收场景
+        when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+        then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+      - id: acc-memory-sharing-iter-2
+        given: memory-sharing 的批次集成通过但暴露出未闭合缺口
+        when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+        then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+    links:
+      changes:
+        - domain-orchestration-memory-sharing
 history:
-- version: 3
-  date: '2026-12-31'
-  note: 按领域编排解决模式 0.4.0 补齐 memory-sharing 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
-- version: 2
-  date: '2026-12-31'
-  note: 按领域编排解决模式 0.4.0 补 memory-sharing 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/memory-sharing.yaml 配对）。
-- version: 1
-  date: 2026-12-31
-  note: 初稿：补上永忆/知库/智语交界处缺的「分享」动作——包、回执、期限撤回、可外发标记、按身份投影、单一审计
+  - version: 5
+    date: 2026-12-31
+    note: 载体 change「domain-orchestration-memory-sharing」已落盘（proposal/tasks/acceptance 齐备），三条编排故事重新挂回 links.changes；v4 摘链的前提（该 change 在仓内不存在）不再成立。
+  - version: 4
+    date: 2026-12-31
+    note: 合并 gitee/main v3（领域编排 0.4.0 补齐的三条编排/并行/自迭代故事）与本地 v2（六条分享能力故事挂 memory-share-package）——两批故事正交，不互相替代；同时清掉那三条故事对 change「domain-orchestration-memory-sharing」的挂链（该 change 在仓内不存在，changes --strict 三处红由此而来），改回空 links
+  - version: 2
+    date: 2026-12-31
+    note: 五条故事挂上 memory-share-package change（包/回执/期限撤回/外发标记/审计）；S-ms-scene-projection 仍无 change——按身份投影要先有包才有投影对象，留给后续 change
+  - version: 1
+    date: 2026-12-31
+    note: 初稿：补上永忆/知库/智语交界处缺的「分享」动作——包、回执、期限撤回、可外发标记、按身份投影、单一审计

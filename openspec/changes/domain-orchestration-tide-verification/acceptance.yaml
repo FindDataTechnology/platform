@@ -1,0 +1,22 @@
+# 编排故事场景证据声明（story-evidence-binding 格式）；target 是真实存在的确定性探针。
+scenarios:
+  - story: us-tide-verification-acp-packet-parallel
+    scenario: acc-tide-verification-pkt-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-tide-verification-acp-packet-parallel --scenario acc-tide-verification-pkt-1
+    expect: "pass"
+  - story: us-tide-verification-acp-packet-parallel
+    scenario: acc-tide-verification-pkt-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-tide-verification-acp-packet-parallel --scenario acc-tide-verification-pkt-2
+    expect: "pass"
+  - story: us-tide-verification-evidence-self-iteration
+    scenario: acc-tide-verification-iter-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-tide-verification-evidence-self-iteration --scenario acc-tide-verification-iter-1
+    expect: "pass"
+  - story: us-tide-verification-evidence-self-iteration
+    scenario: acc-tide-verification-iter-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-tide-verification-evidence-self-iteration --scenario acc-tide-verification-iter-2
+    expect: "pass"

@@ -1,0 +1,32 @@
+# 编排故事场景证据声明（story-evidence-binding 格式）；target 是真实存在的确定性探针。
+scenarios:
+  - story: us-agent-communication-orchestration-loop
+    scenario: acc-agent-communication-orch-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-orchestration-loop --scenario acc-agent-communication-orch-1
+    expect: "pass"
+  - story: us-agent-communication-orchestration-loop
+    scenario: acc-agent-communication-orch-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-orchestration-loop --scenario acc-agent-communication-orch-2
+    expect: "pass"
+  - story: us-agent-communication-acp-packet-parallel
+    scenario: acc-agent-communication-pkt-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-acp-packet-parallel --scenario acc-agent-communication-pkt-1
+    expect: "pass"
+  - story: us-agent-communication-acp-packet-parallel
+    scenario: acc-agent-communication-pkt-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-acp-packet-parallel --scenario acc-agent-communication-pkt-2
+    expect: "pass"
+  - story: us-agent-communication-evidence-self-iteration
+    scenario: acc-agent-communication-iter-1
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-evidence-self-iteration --scenario acc-agent-communication-iter-1
+    expect: "pass"
+  - story: us-agent-communication-evidence-self-iteration
+    scenario: acc-agent-communication-iter-2
+    kind: command-succeeds
+    target: node scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-evidence-self-iteration --scenario acc-agent-communication-iter-2
+    expect: "pass"

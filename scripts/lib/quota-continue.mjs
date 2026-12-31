@@ -89,7 +89,25 @@ export function quotaContinueConfig(env = {}) {
     return Number.isFinite(n) && n >= 0 ? n : fallback;
   };
   return {
-    max: readInt(env.TIDE_QUOTA_CONTINUE_MAX, 4),
+    // 10 而不是 4：2026-12-31 实测——一张卡里 4 次续跑各跑了几分钟真活，最后才撞上
+    // 「本月额度已用完」。续跑是接着干活，不是空转，配额给足才不会把「干到一半的活」
+    // 当成回合失败丢掉上下文。
+    max: readInt(env.TIDE_QUOTA_CONTINUE_MAX, 10),
     delayMs: readInt(env.TIDE_QUOTA_CONTINUE_DELAY_MS, 5000),
   };
+}
+
+/**
+ * 额度耗尽后的通道冷却时长。
+ *
+ * 与 429（限流，5 分钟窗口）不同：额度用完是账号级事实，续跑也越不过去，立刻让泵
+ * 重拍只会再白烧一整轮续跑配额。默认 30 分钟——够覆盖「手动充值/换号」的操作周期，
+ * 又不像「本月」那样把通道锁死一整天（用户 2026-12-31：额度耗尽后发「继续」仍能
+ * 继续做，所以这不是死路，只是需要人介入一次）。
+ */
+export const QUOTA_EXHAUSTED_COOLDOWN_MS_DEFAULT = 30 * 60 * 1000;
+
+export function quotaExhaustedCooldownMs(env = {}) {
+  const n = Number.parseInt(String(env.TIDE_QUOTA_EXHAUSTED_COOLDOWN_MS ?? ""), 10);
+  return Number.isFinite(n) && n > 0 ? n : QUOTA_EXHAUSTED_COOLDOWN_MS_DEFAULT;
 }
