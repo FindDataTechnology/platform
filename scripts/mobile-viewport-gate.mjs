@@ -136,6 +136,23 @@ export function checkRatchet({ pathname, initialJsBytes, baseline = null, maxGro
   return null;
 }
 
+/**
+ * Whether a page's measurement may be written into the JS baseline by
+ * `--update-baseline`. Only pages that actually loaded qualify: a navigation
+ * failure or a blank page (no scripts observed / zero bytes) is a broken
+ * measurement, and recording it would silently disable the ratchet for that
+ * route.
+ */
+export function isBaselineRecordable(page) {
+  if (!page || typeof page !== "object") return false;
+  const m = page.metrics ?? {};
+  if (!(Number(m.initialJsBytes) > 0)) return false;
+  if (!(Number(m.scriptCount) > 0)) return false;
+  const kinds = new Set((page.violations ?? []).map((v) => v?.kind));
+  if (kinds.has("navigation")) return false;
+  return true;
+}
+
 // ── console / HTTP error rules (round 21) ────────────────────────────────────
 //
 // The gate counted console errors and then ignored them: all 11 routes logged
@@ -1408,7 +1425,11 @@ async function main() {
   if (args["update-baseline"]) {
     const pathsMap = baseline?.paths && typeof baseline.paths === "object" ? { ...baseline.paths } : {};
     for (const p of report.pages) {
-      if (!p.ok && p.violations.some((v) => v.kind === "navigation")) continue;
+      // Never seed a baseline from a page that did not actually load: when the
+      // proxy crashes mid-run the gate sees a blank page with initialJsBytes 0,
+      // and recording that 0 would silently disable the ratchet for the route
+      // (observed 2026-12-31 on /domains). Only loaded pages are recordable.
+      if (!isBaselineRecordable(p)) continue;
       pathsMap[p.path] = {
         initialJsBytes: p.metrics.initialJsBytes,
         lcpMs: p.metrics.lcpMs,
