@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 19
+version: 20
 updated: 2026-12-31
 
 vision: >-
@@ -341,6 +341,10 @@ user_stories:
         given: 一份三端页面清单
         when: 生成版本对账报告
         then: 报告带生成时间、来源 commit 与逐项判定，可直接作为 Tide 候选来源
+      - id: A3
+        given: 分类表里一条「计划中」自 since 起已登记超过阈值（maxPlannedAgeDays 默认 14 天，MOBILE_PLANNED_MAX_AGE_DAYS 可覆盖），或缺 since / since 不是真实日历日期
+        when: 跑三端对账门
+        then: 超过阈值的条目产 kind=mobile-parity-aged-planned 的 Tide 候选（点名 web 路由与哪一端，带 since / ageDays / 阈值），md 报告列出「老化计划中」清单、json 报告带 agedPlanned，verdict 仍为 pass（合法分类不因老化判红，老化只作债务信号供 Tide 消费）；缺 since 或 since 非法的「计划中」条目判 problem 并让该条目 invalid（判红并出 drift 候选）
 
   - id: S-mobile-locale-and-type
     as_a: 手机重度使用者
@@ -372,6 +376,9 @@ user_stories:
         then: 整屏跟着变深，不留浅色单套的白色页面；判红三类「声明了但没生效」的写法——页面仍静态 import palette（颜色在模块求值时被烤死）、样式表没有走 useThemedStyles(makeStyles) 现算、app.json 的 userInterfaceStyle 不是 automatic（后一条最阴：代码全对，系统深色仍被锁成浅色）；深浅两半 token 键必须一致、对比度按 WCAG 实算（正文 4.5:1、次要 3:1）
 
 history:
+  - version: 20
+    date: 2026-12-31
+    note: 兑现（r25 登录页生产缺口 + r27 两批生产实测入库 + 「计划中」老化候选）：① r25 兑现 S-mobile-touch-and-perf-gate 的生产登录页缺口——统一上线后对生产 https://platform.finddatatech.cloud/login 跑视口门（此前 loopback 跑法 /login 被重定向到 /chat，登录页从未被量到），修三处：登录页两条 <main data-testid="login-page"> 补 data-page-state="ready"；8 处 <44pt 触控目标（语言选择 80×27、SSO 登录 276×40、用户协议/隐私政策、粤ICP备/粤公网安备、官网 24.5×16 与 GitHub 39.6×16）统一 max-md:min-h-11 max-md:min-w-11（桌面密度不变）；匿名继续链接同步加命中区。② r27 两批生产实测：2026-12-31T04:55Z 与 04:57Z 对生产入口（sourceCommit fb86327d63）各跑一遍 11 条路径（/、/login、/chat、/inbox、/settings、/fleet、/projects、/machines、/abilities、/domains、/tide）——两批均 11/11 PASS、0 违规，0 横向溢出、0 过小控件（共 88 个独立控件）、LCP ≤1940ms、首屏 JS 1474.7KB、控制台违规 0、页面态全 ready；随仓证据 docs/verification/mobile-r27-rollout/prod-ff04373.{md,json} 与 docs/verification/mobile-r27-rollout/prod-38eb4f8.{md,json}（只落 md+json，截图 PNG 不入仓；原 evidence/mobile-audit/prod-rollout-r27-* 被排除在仓外，别人与 CI 看不到，从现在起蓝图只引随仓路径）。③ 给「计划中」加老化：scripts/mobile-parity-classification.json 的 53 条「计划中」状态对象全部补 since=2026-12-30（schema 不变）；scripts/mobile-parity-gate.mjs 的 evaluateParity 接受 now / maxPlannedAgeDays（默认 14 天，可由 MOBILE_PLANNED_MAX_AGE_DAYS 覆盖），对 since 超过阈值的条目产 kind=mobile-parity-aged-planned 候选并写进 md / json 报告（verdict 保持 pass：合法分类不因老化判红，候选供 Tide 消费），缺 since 或 since 非法的「计划中」判 problem 并让条目 invalid；新增 scripts/test-mobile-parity-aging.mjs 11 条单测（新鲜 0 候选 / 老化 ≥1 候选且点名路由与端 / 缺 since 判红 / 边界 14 天 / env 覆盖 / 报告渲染）；真实分类表复跑 verdict=pass、未分类 0、候选 0。**仍欠（如实）**：真机（iOS/Android 实机）截图、iOS/Android 安装包与商店截图、小程序审核截图本机仍不可得（无模拟器与微信开发者工具）；两批 r27 只覆盖浅色 web 入口，原生 App 与小程序双端的真机证据仍缺；老化候选尚未自动转 Tide 波次（候选只落账，由主会话决定派发）。
   - version: 19
     date: 2026-12-31
     note: 兑现（r24，Tide r12 收官轮，全部路由接页面态）：上一轮建立 mobile-page-state/1 后，11 条路径里只有 /tide 自报状态，其余 9 条是 unmarked（r23 汇总 unmarkedPageStatePages=9）——门对它们只能靠「main 或 h1 可见 + 控件 ≥5」，骨架屏与报错框照样过。本轮把它们全部接上契约。App.tsx 三处：鉴权等待态（!authReady）加 data-page-state="loading"，鉴权失败态（auth.mode === null，data-testid="auth-error"）加 data-page-state="error"，已挂载的主壳（flex h-dvh overflow-hidden）加 data-page-state="ready"，这四处路由（/、/login、/chat、/settings）因此各有状态，且壳上的 ready 不会盖住内部 RouteSkeleton 的 loading（解析优先级 error 高于 loading 高于 ready）。其余页面在根容器按真实数据三态自报——/inbox 有错即 error、首载未见 payload 为 loading、否则 ready；/projects 有 loadError 且无项目为 error、loading 且无项目为 loading；/machines 有 rosterCode 为 error、名册未到手为 loading；/domains 按 err、无 data、就绪依次；/abilities 有 err 或 registryError 为 error、主数据未到或注册表首载为 loading；/fleet 手机上不取数、桌面专属提示是终态所以只有 ready，桌面分支取数未落为 loading。顺手把两处自绘报错框换成标准 ErrorState（/projects 的 section[data-testid=projects-load-error] 与 /machines 的 div[data-testid=machines-error]，都保留原 data-testid 并接上 onRetry，报错时多了重试按钮；/domains 的一行灰字也换成 ErrorState，给它加 reloadKey 才能重试）。对账门第十三节从只看 /tide 扩到 8 组路由全覆盖，判红六类回归：某路由彻底不自报、自报缺分支、错误分支没放最前、App 壳三态缺任一个、/projects 或 /machines 退回自绘报错框、ErrorState 丢了 onRetry（单测 test/mobile-page-state.test.mjs 新增 8 条逐项打断验证）。实测（iPhone 13 视口，4180 静态代理 → 3155 旧 release）：全量 11 路径 11/11 PASS，unmarkedPageStatePages 从 9 降到 0，errorStateExemptedPages=3（/inbox、/projects、/machines 在旧 release 上 404，由已登记豁免解释），stillLoadingPages=0，consoleViolationPages=0，0 横向溢出、0 过小控件、319 个可点目标；/tide 等就绪 5.2–10.1 秒后 state=ready 才量（旧 release 没有分页参数，全量 build 一次 5–39 秒，默认 10 秒上限刚好卡在边缘，本轮用 --ready-timeout-ms 60000 跑到 ready）。反向证据（空豁免清单跑 /projects 与 /machines）：两条都判红 page-error-state 并点名页面容器与报错文案里的「重试」按钮，同时列出未豁免的 404 与 console-error——报错框不再被当成可验收的页面。首屏 JS 因本轮累积的页面态属性与 ErrorState 引用在 5 条路径上各涨 0.1–0.2KB、越过旧基线 4KB 容差，按策略说明原因后用 --update-baseline 重新登记（全是每轮累计的小漂移，不是本轮引入的新库）。验证：test/mobile-page-state.test.mjs 11/11、test/mobile-*.test.mjs 207/207、对账门 verdict=pass（十三节全 PASS）、web tsc 0 错。**仍欠（如实）**：真机截图、iOS/Android 安装包与商店截图、小程序审核截图本机不可得；统一上线尚未执行（r1–r24 都在本地分支 mobile/r4-line）
