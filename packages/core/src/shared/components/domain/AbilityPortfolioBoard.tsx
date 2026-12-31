@@ -341,7 +341,7 @@ export function AbilityPortfolioBoard({
             {(["skill-first", "mcp-assisted", "workflow-entry"] as const).map((mode) => {
               const count = rows.filter((r) => r.state !== "live" && r.mode === mode).length;
               return (
-                <span key={mode} className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">
+                <span key={mode} className="rounded-full border border-border px-2 py-1 text-muted-foreground">
                   {modeLabel(mode)} {count}
                 </span>
               );
@@ -531,16 +531,16 @@ export function AbilityPortfolioBoard({
                 <h2 className="truncate text-sm font-semibold text-foreground">{row.label}</h2>
                 <div className="mt-0.5 truncate font-mono text-[0.68rem] text-muted-foreground">{row.domain}</div>
               </div>
-              <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[0.68rem] ${stateTone(row.state)}`} data-testid={`portfolio-state-${row.domain}`}>
+              <span className={`shrink-0 rounded-full border px-2 py-1 text-[0.68rem] ${stateTone(row.state)}`} data-testid={`portfolio-state-${row.domain}`}>
                 {stateLabel(row.state)}
               </span>
             </div>
 
             <div className="flex flex-wrap gap-1.5 text-[0.68rem] text-muted-foreground">
-              <span className="rounded bg-muted px-1.5 py-0.5">{modeLabel(row.mode)}</span>
-              <span className="rounded bg-muted px-1.5 py-0.5">{row.line || "—"}</span>
+              <span className="rounded bg-muted px-1.5 py-1">{modeLabel(row.mode)}</span>
+              <span className="rounded bg-muted px-1.5 py-1">{row.line || "—"}</span>
               {row.state !== "live" ? (
-                <span className="rounded bg-muted px-1.5 py-0.5">
+                <span className="rounded bg-muted px-1.5 py-1">
                   {row.capabilities > 0
                     ? (zh ? `待构造：${row.capabilitiesDeclared} 项已声明方案能力` : `To build: ${row.capabilitiesDeclared} declared blueprint capabilities`)
                     : (zh ? "尚未声明 Ability" : "No ability declared")}
@@ -592,13 +592,13 @@ export function AbilityPortfolioBoard({
                   <a
                     key={a.id}
                     href={abilityHref(a.id)}
-                    className="rounded-full border border-border px-2 py-0.5 text-[0.68rem] text-foreground/80 no-underline hover:border-primary/50 hover:text-primary"
+                    className="rounded-full border border-border px-2 py-1 text-[0.68rem] text-foreground/80 max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-3 no-underline hover:border-primary/50 hover:text-primary"
                   >
                     {localizeAbilityLabel(a, locale)}
                   </a>
                 ))}
                 {(abilitiesByDomain.get(row.domain) ?? []).length > 6 ? (
-                  <a href={catalogHref} className="px-1 py-0.5 text-[0.68rem] text-muted-foreground no-underline hover:text-primary">
+                  <a href={catalogHref} className="px-1 py-1 text-[0.68rem] text-muted-foreground no-underline hover:text-primary">
                     +{(abilitiesByDomain.get(row.domain) ?? []).length - 6}
                   </a>
                 ) : null}

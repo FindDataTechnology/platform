@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.6.2"
+  version: "1.8.1"
 ---
 
 # 配 harness（facet-harness）
@@ -42,7 +42,7 @@ facet harness unset --default                 # 清除某层
 ```
 
 - 名字须在 catalog 已知集内（未知会拒绝并列可选）。
-- 这一层配的是**agent 名**；`facet chat --harness` 收的是运行线 `dsh|acp`——两者同名不同义，别把 `--harness doubao` 写进 chat（见 facet-chat）。
+- 这一层配的是 **agent / catalog harness 名**；`facet chat --harness` 也接受显式 `dsh|acp|<catalog-id>`（显式覆盖配置层），但不收 tide 的通道别名（如 `doubao-cdp`——facet catalog 名是 `doubao`，见 facet-chat）。
 - chat / tide 派发都走这条解析——设了 default=doubao，不带 `--harness` 就用豆包。
 - 配置落 `~/.facet/harness.json`（0600）。
 
@@ -64,7 +64,7 @@ facet harness unset --default                 # 清除某层
 
 ## Guardrails
 
-- 这层配的是 agent 名；`facet chat --harness` 收的是运行线 `dsh|acp`——不把 `--harness doubao` 写进 chat。
+- 这层配的是 agent / catalog harness 名；`facet chat --harness <catalog-id>` 直接指名已装 harness（`dsh` / `acp` 是通用运行线）——别把 tide 通道别名当 facet catalog 名写进去。
 - 不绕过 `facet harness` 手改 `~/.facet/harness.json`（0600）。
 - 不在没跑 `facet harness list` 前断言当前生效值。
 

@@ -46,6 +46,9 @@ export const VIEWPORT_REPORT_SCHEMA = "mobile-viewport-audit/1";
 export const BUDGET_POLICY_SCHEMA = "mobile-budget-policy/1";
 export const BUDGET_BASELINE_SCHEMA = "mobile-budget-baseline/1";
 
+/** 首屏 JS 的计量单位：解码后字节（与传输压缩方式无关）。 */
+export const INITIAL_JS_UNIT = "decodedBodySize";
+
 // ── per-route-class budgets + no-regression ratchet ──────────────────────────
 //
 // Why not one global number: a single "≤350KB initial JS" ceiling is
@@ -1416,7 +1419,10 @@ async function main() {
     const next = {
       schema: BUDGET_BASELINE_SCHEMA,
       updated: report.generatedAt,
-      note: "更新方式：node scripts/mobile-viewport-gate.mjs --update-baseline；基线只允许下调，上调必须在提交信息里说明原因。",
+      // 单位写明，避免「传输字节」与「解码字节」两套量纲混比（2026-12-31 之前的口径是
+      // CDP encodedDataLength，同一份包会因 gzip/brotli/identity 差 2-3 倍）。
+      initialJsUnit: INITIAL_JS_UNIT,
+      note: "更新方式：node scripts/mobile-viewport-gate.mjs --update-baseline；基线只允许下调，上调必须在提交信息里说明原因。initialJsBytes 单位=decodedBodySize（解码后字节），与压缩方式无关。",
       paths: pathsMap,
     };
     writeFileSync(baselineFile, `${JSON.stringify(next, null, 2)}\n`);

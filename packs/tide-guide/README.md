@@ -72,7 +72,8 @@ packs/tide-guide/skills/*/**              源（唯一正本，本文件所在�
 ```
 
 - **上线**：发一版 `@finddatatechnology/facet`，`dist/guides` 随包带走；发版后 `facet connect`（或重装）即把新内容落到副本。
-- **未发版前就同步（现在的做法）**：`node scripts/check-tide-skill-sync.mjs --fix` 把整棵技能树（`SKILL.md` + `references/**`）逐字节物化到安装副本，并删掉源里已不存在的残留文件。
+- **已装副本刷新（含所有 harness）**：升级 CLI 或发版后跑 `facet skills sync`（`--target <harness>` 可限定，`--json` 机器可读；缺省覆盖所有已装指南的 harness 与 `~/.agents/skills`），不必重新铸键。装完可用 `node scripts/check-tide-skill-sync.mjs --pack packs/tide-guide --installed <dir>` 逐目录复验。
+- **未发版前就同步（源树做法）**：`node scripts/check-tide-skill-sync.mjs --fix` 把整棵技能树（`SKILL.md` + `references/**`）逐字节物化到安装副本，并删掉源里已不存在的残留文件。
 
 ```bash
 node scripts/check-tide-skill-sync.mjs          # 逐文件 hash + version 比对，漂移则 exit 1 并给修复命令
@@ -97,7 +98,7 @@ done
 
 ## 版本约定
 
-- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.68.0）。`version` 是装机方判断「要不要重装」的唯一信号。
+- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.68.3）。`version` 是装机方判断「要不要重装」的唯一信号。
 - **新增技能 ⇒ 同时改三处**：新建 `skills/<name>/SKILL.md`，把 `<name>` 加进 `manifest.skills[]`，再补 `manifest.i18n.en.skills[<name>]`；同时补同包能力目录 `manifest.capabilities[]`。install 只装清单里列出的技能——`tide-merge` 进 1.2.0、`tide-onboard` 进 1.6.0、`tide-sprint` 进 1.18.0 都是这么做的。
 - 技能 frontmatter 的 `metadata.version` 跟包版本对齐；`scripts/check-tide-skill-sync.mjs` 把这条做成红灯，四处版本不一致即违例。
 - `manifest.skills[].description` 与对应 `SKILL.md` 的 frontmatter `description` 保持一致（触发面是同一句话）。
@@ -106,6 +107,6 @@ done
 
 - **正文写给人看**：`SKILL.md` 只留「何时用 → 一条命令 → 真实输出 → 人会犯的错 → 失败怎么办」，行数预算见 `scripts/tide.test.mjs` 的 `LIMITS`（tide-status ≤45、tide-ask ≤30、tide-sprint ≤60 等）；`assertMergeAllowed` / `MERGE_REQUIRES_CONDUCTOR` / `env_gated_pending` / `TIDE_SESSION_MAX` / `pairId` / `queueHealth` 这类内部术语只准出现在 `references/`。`node --test scripts/tide.test.mjs` 会同时扫行数与黑名单。
 - 技能里的每条示例命令都必须在真实 CLI 上可跑：`tide dispatch` 用 `--dry-run`（建波次 + 报计划、不派发、会把波次关掉）当冒烟面，读命令用 `--json` 核结构；人读样例按实跑输出抄，change 名在前、内部 id 在行尾括号。`facet sprint plan` 同样支持 `--dry-run`，开发模式用 `facet mode list|show|validate|use` 核对。
-- flag 归属别混：`tide dispatch --harness` 是 **agent 名**（`doubao`/`claude`，未配置时内建 `dsh`；运行线用 `--runner facet|acp`，`--facet-harness` 是驱动不读取的兼容位），`tide ask --harness` 与 `facet chat --harness` 是**运行线**（`dsh`/`acp`）。技能里必须写明差异。
+- flag 归属别混：`tide dispatch --harness` 是 **worker 通道名**（`doubao`/`claude` 等，未配置时内建 `dsh`；运行线用 `--runner facet|acp`，`--facet-harness` 是驱动不读取的兼容位），`tide ask --harness` 收 harness / 通道名（不限于 `dsh|acp`，缺省取 `FACET_HARNESS` 或配置 priority），`facet chat --harness` 收 `dsh|acp|<catalog-id>`（catalog 里已装 ACP 入口的 harness 名）。技能里必须写明差异。
 - 术语统一叫 **backlog 波次**，与台账 waveId（`backlog-<ts>`）和 `tide help` 一致；快速迭代面统一叫 **开发模式插件 / Sprint**（`facet sprint` + `modes/<id>/mode.json` + `/sprint` 看板；默认模式 `fast-sprint`，其余内置模式为 `bdd`/`spec-driven`/`ddd`/`discovery`/`tdd`/`hybrid`/`solution-design`），不要混称为波次。
 - 发布走 pack 发布通道（`facet publish packs/tide-guide/manifest.json`）；发布后市场目录的 SKILL.md 应与正本一致。

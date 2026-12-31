@@ -2,8 +2,8 @@
 //
 // These assert the *distribution surface* stays honest: manifest ↔ skill dirs are
 // one-to-one, the version was bumped with the content, and the command shapes the
-// skills teach match the CLI contract (`facet chat --harness dsh|acp`,
-// `tide dispatch --harness <agent>`), which is what the change is about.
+// skills teach match the CLI contract (`facet chat --harness dsh|acp|<catalog-id>`,
+// `tide dispatch --harness <channel>`), which is what the change is about.
 //
 // Run: node --test facet/cli/guides-alignment.test.mjs
 import { test } from "node:test";
@@ -15,10 +15,16 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..", "..");
 const PACKS = ["facet-guide", "tide-guide"];
-/** Agent names that are legal for `tide dispatch --harness`, illegal for `facet chat --harness`. */
-const AGENT_NAMES = ["doubao", "claude", "qwen", "codex", "opencode", "zcode", "gemini-cli", "workbuddy", "qoder", "pi", "trae"];
 
 const read = (rel) => readFileSync(path.join(REPO, rel), "utf8");
+/** `facet chat --harness` accepts the builtin, the generic ACP line, or an installed catalog harness id (plus its aliases). */
+const CATALOG = JSON.parse(read("lib/harness-catalog.json"));
+const CHAT_HARNESS_NAMES = new Set([
+  "dsh",
+  "acp",
+  "claude", // legacy shorthand → claude-code, used by the docs
+  ...CATALOG.harnesses.flatMap((h) => [h.id, ...(h.aliases ?? []), ...(h.execute?.names ?? [])]),
+]);
 const packDir = (pack) => path.join(REPO, "packs", pack);
 const manifestOf = (pack) => JSON.parse(read(`packs/${pack}/manifest.json`));
 const skillDirs = (pack) =>
@@ -50,7 +56,9 @@ function harnessValuesIn(text, command) {
     for (const raw of block.split("\n")) {
       const line = raw.trim();
       if (!new RegExp(`^${command}\\b`).test(line)) continue;
-      const m = line.match(/--harness\s+(\S+)/);
+      // Everything after `#` is an annotation, not part of the command shape.
+      const code = line.split("#")[0];
+      const m = code.match(/--harness\s+(\S+)/);
       if (!m) continue;
       const value = m[1].replaceAll("\\|", "|").replaceAll("[", "").replaceAll("]", "");
       hits.push({ line, value, domain: value.split("|")[0] });
@@ -87,28 +95,29 @@ test("tide-guide ships the merge stage (four-stage loop)", () => {
   assert.match(m.description, /dispatch[\s\S]*status[\s\S]*merge/i, "description must describe the loop");
 });
 
-test("facet-chat picks agents through the harness config, not --harness", () => {
+test("facet-chat documents catalog harness ids as valid --harness values", () => {
   const text = skillText("facet-guide", "facet-chat");
   const hits = harnessValuesIn(text, "facet chat");
   assert.ok(hits.length > 0, "facet-chat must show at least one --harness example");
-  const bad = hits.filter((h) => AGENT_NAMES.includes(h.domain));
-  assert.deepEqual(bad, [], "no `facet chat --harness <agent name>` example is allowed");
-  // The supported way to pick an agent is the layered harness config.
+  assert.ok(hits.some((h) => h.value === "acp"), "the generic ACP line must be shown");
+  assert.ok(hits.some((h) => CHAT_HARNESS_NAMES.has(h.value) && !["dsh", "acp"].includes(h.value)), "a concrete catalog harness id must be shown");
+  assert.ok(text.includes("dsh|acp|<catalog-id>"), "the CLI value domain must be stated verbatim");
+  // The layered harness config is still the durable way to pick an agent.
   assert.match(text, /facet harness set-default/);
   // And the same-named flags on tide must be told apart.
   assert.match(text, /tide dispatch --harness/);
 });
 
-test("no guide skill teaches `facet chat --harness <agent>` anywhere", () => {
+test("every guide `facet chat --harness` example is dsh, acp, or a real catalog harness", () => {
   const offenders = [];
   for (const pack of PACKS) {
     for (const skill of skillDirs(pack)) {
       for (const hit of harnessValuesIn(skillText(pack, skill), "facet chat")) {
-        if (AGENT_NAMES.includes(hit.domain)) offenders.push(`${pack}/${skill}: ${hit.line}`);
+        if (!CHAT_HARNESS_NAMES.has(hit.value)) offenders.push(`${pack}/${skill}: ${hit.line}`);
       }
     }
   }
-  assert.deepEqual(offenders, []);
+  assert.deepEqual(offenders, [], "examples must not teach invented or non-catalog harness names");
 });
 
 test("tide-dispatch covers the shipped dispatch flags and the backlog vocabulary", () => {
@@ -137,11 +146,12 @@ test("tide-status uses the real gate verdict vocabulary (block, not fail)", () =
   assert.match(text, /file-whitelist/);
 });
 
-test("tide-ask documents --harness as the transport line (dsh|acp)", () => {
+test("tide-ask documents --harness as a harness/channel name, not only dsh|acp", () => {
   const text = skillText("tide-guide", "tide-ask");
   const hits = harnessValuesIn(text, "tide ask");
   assert.ok(hits.length > 0, "tide-ask must show the flag");
-  assert.deepEqual(hits.filter((h) => !["dsh", "acp"].includes(h.domain)), [], "tide ask forwards --harness to facet chat");
+  assert.ok(hits.some((h) => h.value.includes("<name>")), "tide-ask shows a generic harness/channel name");
+  assert.match(text, /不限于 `dsh\|acp`/, "tide-ask must say --harness is not restricted to dsh|acp");
 });
 
 test("every guide pack has a README with the sync chain", () => {

@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.6.2"
+  version: "1.8.1"
 ---
 
 # 连谦面 MCP（facet-connect）
@@ -45,9 +45,26 @@ facet core status                                # 自检本地核心是否可�
 
 - 写进 Claude Code 的是 `mcpServers["facet-core"] = {type:"stdio", command:"<node>", args:["<facet入口>","core","mcp"], env:{FACET_CORE_ENV_FILE:"<0600快照路径>"}}`；项目级落 `<project>/.mcp.json`，用户级落 `~/.claude.json`；Cursor/Gemini/Qwen/Codex 各自写其原生配置。**配置/行里不含 PG 连接串、密码或令牌**。
 - 环境快照写在 `~/.facet/core-env.json`（0600），只含 allowlist 内的 `FACET_*` / `PLATFORM_*` / `TIDE_*` 接线；`facet core mcp` 启动时加载它。`facet core install` 输出的 `envFile` 是路径，`envKeys` 只是变量名（不含值）。
-- 写完后**新开/重启该 harness 会话**；会话里先调 `facet_core_status`（或 Bash 跑 `facet core status`）确认，再按 `facet-core` 技能用 22 个 `facet_core_*` 工具（其中 `attention_decide` / `goal_update` / `work_update` 是带 `confirm:true`、`idempotencyKey`、审计回执的写工具）。
+- 写完后**新开/重启该 harness 会话**；会话里先调 `facet_core_status`（或 Bash 跑 `facet core status`）确认，再按 `facet-core` 技能用 23 个 `facet_core_*` 工具（其中 `attention_decide` / `goal_update` / `work_update` 是带 `confirm:true`、`idempotencyKey`、审计回执的写工具）。
 - **所有已知 ACP harness**（claude / acp / codex / doubao）通过 `facet chat` / `facet work` 开会话时都会自动把 `facet-core` stdio 行注入 `session/new.mcpServers`；同名 session/new 行覆盖 harness 配置里的旧同名条目，不产生重复注册。若 MCP 工具仍不可用（例如 CDP 桥不承载 mcpServers、或排障临时设了 `FACET_CORE_MCP=0`），用 Bash 降级 `facet core call <tool> --args '<json>'`，同一信封 `{schema:"facet-core-tool-result/1", ok, tool, data|error}`，`facet-core` 技能有完整清单。
 - 升级 CLI 后各 harness 目录里的旧指南副本不会自动更新：跑 `facet skills sync`（`--target <harness>` 可限定，`--json` 机器可读；缺省覆盖所有已装指南的 harness 与 `~/.agents/skills`）。
+
+## 跨机对外入口（另一台机器要访问本机看板/服务）
+
+本机端口要开放给另一台机器/另一个人的 AI 或浏览器时，走 FACET 的 expose 机制（默认拒绝、逐次审计；完整步骤与排障见 `facet-expose` 技能），不要手工 `tailscale serve` 或裸反代：
+
+```bash
+facet expose status                      # 总览：机器 / 服务 / grant / 审计
+facet expose machine add <机器名>        # 登记机器，拿一次性节点密钥 exn_…
+facet expose node install --machine <id> --token <exn_…> --hub <FACET 地址>   # 在目标机器上装成常驻服务（launchd/systemd）
+facet expose node status                 # ● 运行中 / ○ 已安装未运行 / ○ 未安装
+facet expose service add --machine <id> --name 看板 --slug dash --upstream 127.0.0.1:3155 --mode private
+facet expose grant add <服务 id|slug> --sub <主体> [--ttl 600]         # 给别的机器/人签一次性访问链接
+facet expose audit --limit 50
+```
+
+- 授权模式：`private`（同账号）/ `granted`（持 grant 令牌，`?grant=` 或 Bearer）/ `public-anonymous`（匿名，必须显式 `--path`）。
+- 鉴权 provider 可配：`FACET_AUTH_MODE` = `local`（缺省）/ `oidc` / `forward-auth` / `tailscale` / `none`；`facet expose auth` 看当前 provider 与登录状态。
 
 ## 写进 harness 的 MCP 配置（另一步）
 

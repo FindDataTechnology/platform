@@ -1711,6 +1711,23 @@ test("real PG + memory work: a long quota cooldown parks the node; a short one s
     const view = await getGoalView({ store, goalId: "g-quota-park", now: T0 + 1000 });
     assert.equal(view.rounds[0].events.some((e) => e.type === "harness_blocked"), true);
 
+    // The block is a scheduled wait: the next pass must not re-declare a card
+    // and reboot the harness on the very host that just went out.
+    const callsBefore = calls.length;
+    const d1b = await driveGoal({
+      store, goalId: "g-quota-park", workEngine: engine, repoRoot: repo,
+      flags: { packsDir: PACKS_DIR, harnessCooldownMs: 20 * 60 * 1000 }, now: () => T0 + 1000, autoExecute: true,
+    });
+    assert.equal(d1b.actions.some((a) => a.action === "declare_work"), false, `re-armed a card while blocked: ${JSON.stringify(d1b.actions)}`);
+    assert.equal(d1b.actions.some((a) => a.action === "waiting_harness" && a.deferred === true && a.retryAt), true);
+    assert.equal(calls.length, callsBefore, "no harness session may be opened before the wait is due");
+    // …and once the wait is due the round may try again.
+    const d1c = await driveGoal({
+      store, goalId: "g-quota-park", workEngine: engine, repoRoot: repo,
+      flags: { packsDir: PACKS_DIR, harnessCooldownMs: 20 * 60 * 1000 }, now: () => T0 + 21 * 60 * 1000, autoExecute: true,
+    });
+    assert.equal(d1c.actions.some((a) => a.action === "declare_work"), true);
+
     // A pooled goal now skips the parked host and lands on the healthy one.
     await declareGoal({
       store,
@@ -1743,6 +1760,73 @@ test("real PG + memory work: a long quota cooldown parks the node; a short one s
     await store.deleteGoal("g-quota-park").catch(() => {});
     await store.deleteGoal("g-quota-pool").catch(() => {});
     await store.deleteGoal("g-quota-short").catch(() => {});
+    await store.close?.();
+  }
+});
+
+test("real PG: a quota stop moves a pooled round to a healthy host and skips parked ones", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  const calls = [];
+  const wstore = createWorkStore({ backend: "memory" });
+  const executor = createSessionHarnessExecutor({
+    name: "fake-quota-node",
+    capabilities: [],
+    openSession: async (task) => {
+      calls.push(task.card?.requires?.node ?? null);
+      return {
+        harness: "fake",
+        session: {
+          async turn() { return { text: "免费额度已用完，请稍后重试", stopReason: "end_turn" }; },
+          async stop() {},
+        },
+      };
+    },
+  });
+  const engine = createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [executor] });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "quota-failover-"));
+    // node-c is parked before the round even starts: the pool must skip it, and
+    // when node-a hits the quota wall the round must land on node-b, not node-c.
+    await store.quarantineNode({ nodeId: "node-c", until: T0 + 24 * 60 * 60 * 1000, reason: "quota_exhausted: parked earlier", now: T0 });
+    await declareGoal({
+      store,
+      contract: goalContract("g-quota-failover", {
+        budget: { maxRounds: 3, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        candidates: [{ id: "f-quota", title: "额度转移", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 }],
+        execution: { space: "goal-drive-test", nodes: ["node-a", "node-b", "node-c"], maxParallel: 1, workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    const d = await driveGoal({
+      store, goalId: "g-quota-failover", workEngine: engine, repoRoot: repo,
+      flags: { packsDir: PACKS_DIR, harnessCooldownMs: 20 * 60 * 1000 }, now: () => T0, autoExecute: true,
+    });
+    const fo = d.actions.find((a) => a.action === "node_failover");
+    assert.ok(fo, `a quota stop on a pooled node must fail over, got ${JSON.stringify(d.actions)}`);
+    assert.equal(fo.fromNode, "node-a");
+    assert.equal(fo.node, "node-b", "failover must not land on the parked host");
+    assert.equal(calls.includes("node-c"), false, "a parked host must not be dialled");
+    const view = await getGoalView({ store, goalId: "g-quota-failover", now: T0 + 1000 });
+    assert.equal(view.rounds[0].execution.node, "node-b");
+    const parkedNow = (await store.listNodeQuarantines({ now: T0 + 1000 })).map((q) => q.nodeId);
+    assert.equal(parkedNow.includes("node-a"), true);
+    assert.equal(parkedNow.includes("node-b"), true, "the host that hit the wall second is parked too");
+    // The block is stamped with the host that produced it, so the wait applies to
+    // that machine and not to whatever host the round ended up on.
+    const blocked = view.rounds[0].execution.harnessBlocked ?? null;
+    assert.equal(blocked?.node, "node-b");
+    // Every host in the pool is parked now, so the pass waits instead of dialling.
+    const d2 = await driveGoal({
+      store, goalId: "g-quota-failover", workEngine: engine, repoRoot: repo,
+      flags: { packsDir: PACKS_DIR, harnessCooldownMs: 20 * 60 * 1000 }, now: () => T0 + 2000, autoExecute: true,
+    });
+    assert.equal(d2.actions.some((a) => a.action === "waiting_harness" && a.deferred === true), true, `parked round must wait, got ${JSON.stringify(d2.actions)}`);
+    assert.equal(d2.actions.some((a) => a.action === "declare_work"), false);
+  } finally {
+    await store.clearNodeQuarantine("node-a").catch(() => {});
+    await store.clearNodeQuarantine("node-b").catch(() => {});
+    await store.clearNodeQuarantine("node-c").catch(() => {});
+    await store.deleteGoal("g-quota-failover").catch(() => {});
     await store.close?.();
   }
 });
