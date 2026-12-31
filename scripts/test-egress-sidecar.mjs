@@ -174,12 +174,22 @@ const port = sidecar.server.address().port;
   check(seen.length === 0, "被拒的方法没有打到上游");
 }
 
-// 6 请求体过大
+// 6 请求体过大（chunked 中途超限 / 显式 Content-Length 前置拒绝，两条路都必须回 413）
 {
   seen.length = 0;
   const res = await get(port, "/llm/v1/chat", { method: "POST", body: "x".repeat(4096) });
   check(res.status === 413 && JSON.parse(res.body).error === SIDECAR_CODES.BODY_TOO_LARGE, "请求体超限 413");
   check((seen.at(-1)?.body?.length ?? 0) < 4096, "超限请求体没有被完整投递给上游");
+
+  const seenBeforeDeclared = seen.length;
+  const big = "y".repeat(4096);
+  const declared = await get(port, "/llm/v1/chat", {
+    method: "POST",
+    headers: { "content-length": String(big.length) },
+    body: big,
+  });
+  check(declared.status === 413 && JSON.parse(declared.body).error === SIDECAR_CODES.BODY_TOO_LARGE, "显式 Content-Length 超限同样 413");
+  check(seen.length === seenBeforeDeclared, "前置拒绝时上游一次都没被打到");
 }
 
 // 7 上游超时

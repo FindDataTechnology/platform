@@ -1,0 +1,7 @@
+PASS /legal/terms、/legal/privacy、/abilities/:abilityId 四端分类=已有
+PASS 四页存在、三态与内核调用齐全
+PASS 两端注册、真实入站导航与返回父级齐全
+PASS 负例：503 语义 / 未知 id 失败态 / 三态契约均判红
+PASS 三端对账门
+PASS test/mobile-*.test.mjs
+mobile-control-plane-tier2: ALL PASS

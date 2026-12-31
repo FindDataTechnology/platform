@@ -582,7 +582,7 @@ test("1.2 env: 令牌进 env 后 acp-obligations 才挂得上 fd-memory + librar
     YONGYI_TOKEN_CLAUDE_CODE: "t",
   });
 
-  const rows = platformMcpObligationRows({ harness: "doubao", env: { ...patch }, exists: () => true, home: EMPTY_HOME });
+  const rows = platformMcpObligationRows({ harness: "doubao", env: { ...patch }, exists: (p) => !String(p).startsWith(EMPTY_HOME), home: EMPTY_HOME });
   assert.ok(rows.wired.includes("fd-memory"), "永忆义务行挂上");
   assert.ok(rows.wired.includes("library"), "知库义务行挂上");
   assert.ok(rows.httpRows.some((r) => r.headers.some((h) => h.value === "Bearer tok-planner")));
@@ -591,7 +591,7 @@ test("1.2 env: 令牌进 env 后 acp-obligations 才挂得上 fd-memory + librar
   // home 必须显式注入一个空目录：不注入就会读到跑测试那台机器的
   // ~/.facet/ability-endpoints.json（本机有这个文件、CI 上没有），
   // 于是同一条断言在本地与 CI 给出不同结论。
-  const none = platformMcpObligationRows({ harness: "doubao", env: {}, exists: () => true, home: EMPTY_HOME });
+  const none = platformMcpObligationRows({ harness: "doubao", env: {}, exists: (p) => !String(p).startsWith(EMPTY_HOME), home: EMPTY_HOME });
   assert.deepEqual(none.wired, []);
   assert.deepEqual(none.skipped, [{ name: "obligations", reason: "no-role-token" }]);
 });

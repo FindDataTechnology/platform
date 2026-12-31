@@ -1,0 +1,24 @@
+change: content-ledger-consistency
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: content-ledger-consistency
+    harness: doubao
+    title: 发布台账一致性检查（两处登记点名 + 状态冲突附最后回执原文）+ CLI
+    files:
+      - lib/content-ledger-consistency.js
+      - scripts/check-content-ledger.mjs
+      - lib/test/content-ledger-consistency.test.mjs
+    acceptance:
+      - id: cp-ledger-consistency
+        kind: command-succeeds
+        command: node --test lib/test/content-ledger-consistency.test.mjs
+        note: |
+          (A1) 临时目录真写 publish-manifest.json 与 wave-c-status.json（同一作品 小红书|图文|ERP 两处各登记一次，
+               一处 submitted_pending_review「发布成功页已确认；笔记管理显示审核中。」、一处 published 已过审「合规重发版；发布后复核浏览 1」）；
+               真子进程跑 scripts/check-content-ledger.mjs → exit 1，报告含 [duplicate_across_ledgers] 小红书|图文|ERP 与两处 ledger/status/原文。
+          (A2) 一处记为 published，另一处时间更晚的回执为 submitted_reviewing「笔记管理显示：审核中，暂不可见」→ 判红 [status_conflict]，
+               last_receipt.at=2026-12-31T01:05:00+08:00 且原文逐字出现在 CLI 输出；干净单处登记 → pass exit 0；
+               缺 manifest 文件 LEDGER_FILE_MISSING / 坏 JSON LEDGER_FILE_INVALID / 缺参数 exit 2。

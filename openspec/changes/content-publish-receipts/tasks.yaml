@@ -1,0 +1,24 @@
+change: content-publish-receipts
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: content-publish-receipts
+    harness: doubao
+    title: 发布回执六项必填 + 已发布须平台侧可见证据 + 清单审计 CLI
+    files:
+      - lib/content-publish-receipt.js
+      - scripts/check-publish-receipts.mjs
+      - lib/test/content-publish-receipt.test.mjs
+    acceptance:
+      - id: cp-publish-receipts
+        kind: command-succeeds
+        command: node --test lib/test/content-publish-receipt.test.mjs
+        note: |
+          (A1) createPublishReceipt 六项齐全回执字段逐项断言；缺 cover/work_id 抛 RECEIPT_INCOMPLETE（missing 与 missing_labels
+               点名「封面」「作品标识」）；真子进程 CLI 审不完整回执文件 → exit 1 并输出 缺: 作品标识。
+          (A2) claimPublished：platform_visible + url/detail → status=published；success_page_only → status=pending_verification
+               且 reason 含「发布成功页」「待复核」；无证据 → 待复核；CLI 审声称已发布但只有成功页的回执 → exit 1 输出 [unverified]
+               status=pending_verification；六项齐全 + platform_visible → exit 0 result=PASS published=1。
+          另：collectManifestReceipts 从 tasks[].publishResult/domainPublications 抽候选并分类证据；审计点名缺项；错误边界 exit 2。

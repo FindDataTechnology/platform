@@ -1,0 +1,17 @@
+id: content-publish-receipts
+kind: acceptance
+asserts:
+  - 一次已完成的上传提交回写六项回执（平台/账号/标题/提交时间/封面/作品标识）；缺任一项即为不完整回执并点名缺项
+  - 回执记为已发布必须给出平台侧可见证据；只见到发布成功页的记为待复核且判红
+  - 清单抽取与审计：真实发布结果的缺字段与未复核声明逐条点名
+scenarios:
+  - story: S-cp-publish-receipts
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/content-publish-receipt.test.mjs'
+    expect: "pass"
+  - story: S-cp-publish-receipts
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test lib/test/content-publish-receipt.test.mjs'
+    expect: "pass"

@@ -619,5 +619,37 @@
     "partial": "部分未上线",
     "allOnline": "全部在线",
     "readOnlyNote": "手机端只读：发布、弃用与接线能力都在桌面端。"
+  },
+  "abilityDetail": {
+    "title": "能力详情",
+    "back": "返回",
+    "retry": "重试",
+    "unavailable": "这个实例的能力库还没起来（503），能力详情读不到，不是没有这条能力。",
+    "absent": "这个实例没有能力目录面（404）。",
+    "failed": "能力详情读取失败（{{message}}）。",
+    "missing": "未找到该能力「{{id}}」。",
+    "pickTitle": "选择一个能力查看详情",
+    "pickHint": "能力标识来自能力目录；请从能力组合页进入，或在此选择一条。",
+    "version": "版本",
+    "versionUnknown": "版本未知",
+    "domain": "所属域",
+    "noDomain": "未归域",
+    "siblings": "同域还有 {{count}} 条能力",
+    "explain": "说明",
+    "noDescription": "该能力在目录里没有登记说明。",
+    "inUse": "在用",
+    "deprecated": "已弃用",
+    "statusUnknown": "状态未知"
+  },
+  "legal": {
+    "back": "返回",
+    "terms": {
+      "title": "用户协议",
+      "placeholder": "占位页：用户协议文案待法务出，法务定稿后将发布正式文本。"
+    },
+    "privacy": {
+      "title": "隐私政策",
+      "placeholder": "占位页：隐私政策文案待法务出，法务定稿后将发布正式文本。"
+    }
   }
 }

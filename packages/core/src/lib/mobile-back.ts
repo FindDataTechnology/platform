@@ -45,6 +45,10 @@ export const MOBILE_BACK_PARENTS: Record<MobileBackClient, Record<string, string
     // 第一梯队控制面（mobile-control-plane-tier1）：两页从控制面下钻，栈空时落回控制面。
     "pages/tide/index": "pages/control/index",
     "pages/abilities-board/index": "pages/control/index",
+    // 第二梯队（mobile-control-plane-tier2）：协议/隐私与能力详情都从控制面进入，栈空回控制面。
+    "pages/legal/terms/index": "pages/control/index",
+    "pages/legal/privacy/index": "pages/control/index",
+    "pages/ability-detail/index": "pages/control/index",
     "pages/resources/index": "pages/chat/index",
     "pages/command/index": "pages/chat/index",
     "pages/cron/index": "pages/chat/index",
@@ -59,6 +63,11 @@ export const MOBILE_BACK_PARENTS: Record<MobileBackClient, Record<string, string
     // 第一梯队控制面（mobile-control-plane-tier1）：两页从控制面下钻，栈空时落回控制面。
     tide: "control",
     "abilities-board": "control",
+    // 第二梯队（mobile-control-plane-tier2）：能力详情从资源页/能力组合下钻（栈空回控制面），
+    // 协议与隐私政策从资源页进入（栈空回资源页）。
+    "ability-detail": "control",
+    "legal/terms": "resources",
+    "legal/privacy": "resources",
     settings: "",
     dispatch: "work",
     pair: "",

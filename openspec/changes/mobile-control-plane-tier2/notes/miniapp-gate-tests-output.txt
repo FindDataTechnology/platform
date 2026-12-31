@@ -1,0 +1,19 @@
+✔ main-package boundary: a business page in the main pages[] is red (0.657541ms)
+✔ main-package boundary: a missing core route is red (0.1ms)
+✔ subpackage split: a registry page still in the main package is red (0.144792ms)
+✔ subpackage split: a registry page in NO subpackage is red (分包缺失) (0.085167ms)
+✔ subpackage split: an orphan subpackage route (no page set) is red (0.098625ms)
+✔ subpackage split: a healthy split has zero problems (0.319709ms)
+✔ unreachable: a route with no inbound navigation edge is named (0.130791ms)
+✔ unreachable: a reachable chain from an entry root is clean (0.061375ms)
+✔ normalizeRoute: trailing slash and query/hash collapse; a leading slash is kept (0.104875ms)
+✔ scanSource: a navigateTo with a literal url is an edge; a comment is not (0.510166ms)
+✔ negative proof of the proof: breaking the boundary allow-list turns main-package test red (0.4995ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 110.252

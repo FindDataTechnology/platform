@@ -1,0 +1,17 @@
+id: content-ledger-consistency
+kind: acceptance
+asserts:
+  - 同一作品在状态文件与发布清单里被登记两次 → 跑台账一致性检查点名该作品与两处取值，退出码非零
+  - 一处记为已发布、另一处后台回执仍显示审核中 → 检查判红，并在报告里给出该作品最后一条回执的时间与原文
+  - 干净台账（单处登记且已发布）→ pass，退出码 0；缺文件/坏 JSON/缺参数各有明确 code 或退出码
+scenarios:
+  - story: S-cp-single-ledger
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/content-ledger-consistency.test.mjs'
+    expect: "pass"
+  - story: S-cp-single-ledger
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test lib/test/content-ledger-consistency.test.mjs'
+    expect: "pass"

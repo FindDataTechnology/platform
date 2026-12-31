@@ -1,0 +1,24 @@
+(node:11197) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/finddata/mobile-wt-tier2/miniapp/src/pages/legal/legal-doc.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/finddata/mobile-wt-tier2/miniapp/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:11197) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/finddata/mobile-wt-tier2/app/src/lib/ability-detail-model.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/finddata/mobile-wt-tier2/app/package.json.
+✔ 协议/隐私正文与桌面同源，不编造条款；三态可判 (4.617083ms)
+✔ 正文端点不可用 → 诚实失败态，不回落空白 (0.38175ms)
+✔ 协议/隐私两页：三态契约 / 不摆原始时间戳 / 负例判红 (0.756208ms)
+✔ 能力详情纯模型：未知 id 是 missing，不拿别的条目顶替 (0.3095ms)
+✔ 负例（未知 id）：把诚实失败态换掉，判据必须判红 (0.662875ms)
+✔ 负例（503≠404）：丢掉 503 分支或把 404 抢前，判据必须判红 (0.437125ms)
+✔ 负例（注册≠可达）：页面登记齐全且有真实入站导航；拆掉入口即判红 (4.639958ms)
+✔ 分类表三路由两端=已有且 ref 都在真实清单里（不是编的） (0.807209ms)
+✔ 原生协议/隐私页与 i18n 键齐全（不留待补/空白） (0.851291ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 155.718125

@@ -283,6 +283,18 @@ export function createEgressSidecar({
       grantUses.set(grantSid, (grantUses.get(grantSid) ?? 0) + 1);
     }
 
+    // 声明了 Content-Length 且已超限：不必起上游请求，直接 413 并把请求体读空丢弃
+    // （立刻 destroy 会让还在写 body 的客户端收到 RST/ECONNRESET 而不是 413）。
+    const declaredBody = Number(req.headers["content-length"]);
+    if (Number.isFinite(declaredBody) && declaredBody > maxBodyBytes) {
+      stats.denied += 1;
+      log({ event: "deny", reason: SIDECAR_CODES.BODY_TOO_LARGE, prefix: route.prefix, bytes: declaredBody });
+      res.writeHead(413, { "content-type": "application/json", connection: "close" });
+      res.end(JSON.stringify({ error: SIDECAR_CODES.BODY_TOO_LARGE, limit: maxBodyBytes }));
+      req.resume();
+      return;
+    }
+
     const rest = url.pathname.slice(route.prefix.length);
     const headers = {};
     const strippedNames = [];
@@ -310,6 +322,7 @@ export function createEgressSidecar({
 
     let received = 0;
     let aborted = false;
+    let bodyRejected = false;
     const up = request(
       {
         protocol: upstreamUrl.protocol,
@@ -351,6 +364,8 @@ export function createEgressSidecar({
       up.destroy(new Error(SIDECAR_CODES.UPSTREAM_TIMEOUT));
     });
     up.on("error", (e) => {
+      // 请求体超限已回 413 时，上游被主动掐断产生的 error 不得再掐掉已写出的响应。
+      if (bodyRejected) return;
       stats.failed += 1;
       const code = e?.message === SIDECAR_CODES.UPSTREAM_TIMEOUT ? SIDECAR_CODES.UPSTREAM_TIMEOUT : SIDECAR_CODES.UPSTREAM_ERROR;
       log({ event: "fail", prefix: route.prefix, method: req.method, code, message: String(e?.message ?? e).slice(0, 200) });
@@ -380,18 +395,19 @@ export function createEgressSidecar({
       received += chunk.length;
       if (received > maxBodyBytes) {
         aborted = true;
+        bodyRejected = true;
         stats.denied += 1;
         log({ event: "deny", reason: SIDECAR_CODES.BODY_TOO_LARGE, prefix: route.prefix, bytes: received });
+        req.unpipe(up);
         up.destroy();
         if (!res.headersSent) {
-          res.writeHead(413, { "content-type": "application/json" });
+          // 同 Content-Length 路径：413 必须可送达，不能立刻 req.destroy()——
+          // CI 上客户端还在写大 body 时会被 RST（socket hang up / ECONNRESET）。
+          res.writeHead(413, { "content-type": "application/json", connection: "close" });
           res.end(JSON.stringify({ error: SIDECAR_CODES.BODY_TOO_LARGE, limit: maxBodyBytes }));
         }
-        try {
-          req.destroy();
-        } catch {
-          /* ignore */
-        }
+        // 剩余 body 读空丢弃（后续 data 走 aborted 早退），让 413 完整到客户端。
+        req.resume();
       }
     });
     req.pipe(up);

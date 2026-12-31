@@ -1,0 +1,17 @@
+id: content-naming-discipline
+kind: acceptance
+asserts:
+  - 旧「六大领域都有现成的方案」这类封闭表述被点名，并给出合规替代表述
+  - 全部物料按新口径改写 → 口径检查退出码 0；检查器自带必红负例证明它会响
+  - 规则表覆盖旧口径字面（CLAUDE.md/SQLite/BDD/SDD/全球第一/模型侧术语），说明性引用不误报
+scenarios:
+  - story: S-cp-naming-discipline
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test lib/test/content-naming-check.test.mjs'
+    expect: "pass"
+  - story: S-cp-naming-discipline
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test lib/test/content-naming-check.test.mjs'
+    expect: "pass"

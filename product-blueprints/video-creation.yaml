@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 16
-updated: '2026-12-31'
+version: 17
+updated: '2027-01-01'
 pattern: execution-tooling@0.4.0
 vision: 一句话意图变一段真实渲染的视频：剧本→分镜→生成提示词的结构化路径全程可见， 出片取回的是真产物而非占位符。
 problem: 做一条图生视频要串多个生成服务、处理鉴权与轮询；能力散在 API 里，没有一条能跑通的 创作路径（web/public/domains.json:3106-3110 dossier.problem）。剧创已登记 （:3088-3392，line=constellation，entry
@@ -283,7 +283,8 @@ user_stories:
     when: 尝试结算该视频任务
     then: running 时收敛判定为 not_converged/video_job_running，任务保持 ready 不落 done；产物缺失时 GATE 判 block，任务落 blocked
   links:
-    changes: []
+    changes:
+    - facet-video-pack
 - id: us-video-creation-orchestration-loop
   title: video-creation 领域的长程编排与自迭代闭环
   as_a: 领域主理人 / 智能体
@@ -348,6 +349,9 @@ user_stories:
     changes:
     - domain-orchestration-video-creation
 history:
+- version: 17
+  date: '2027-01-01'
+  note: us-jc-facet-video-pack 挂载体 change facet-video-pack：content/video pack 注册进 FACET 派发内核（content-producer），content gate = artifact-exists + video-job-completed（未挂 job 为 not_applicable）；running job 不收敛保持 ready，artifact 缺失 GATE block 落 blocked；server/content-pack.test.js 5/5 绿。
 - version: 16
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 video-creation 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

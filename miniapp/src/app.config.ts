@@ -52,6 +52,11 @@ export default defineAppConfig({
     // 能力组合按域看声明与上线差额。仍是只读，写入面留在桌面端。
     "pages/tide/index",
     "pages/abilities-board/index",
+    // 第二梯队（mobile-control-plane-tier2）：协议/隐私（商店审核要求可见）与
+    // 能力详情页（按 abilityId 读同一份能力目录）。都是只读二级面，随主包走。
+    "pages/legal/terms/index",
+    "pages/legal/privacy/index",
+    "pages/ability-detail/index",
   ],
   // 手机主入口固定四格（chat / projects / machines / inbox），顺序与
   // @platform/core 的 MOBILE_PRIMARY_SLUGS 一致，三端同一套（对账门

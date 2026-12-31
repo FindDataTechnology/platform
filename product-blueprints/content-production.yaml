@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 3
-updated: '2026-12-31'
+version: 10
+updated: '2027-01-01'
 domain: content-production
 vision: 把对外内容从「一次发布」变成一条有闸的生产线：每条选题先带证据，每条成片先过合规硬闸 与审美闸，每次发布留下可复核回执，每轮表现写回下次选题——同一条流程能从一条片放大到 一个领域包、一个平台矩阵。
 problem: 内容已经真实发出去了（48 条分发记录、五个平台、六个重点样板领域），但「发出去」这件事 本身还坐在人手里：合规是事后被平台删了才补的机制，抖音 9 条在两张台账里状态互相矛盾， 教程类最大的成片其实是示意 animatic
@@ -55,7 +55,8 @@ user_stories:
     when: 有人把它记为「已发布」
     then: 检查判红，并在报告里给出该作品最后一条回执的时间与原文
   links:
-    changes: []
+    changes:
+    - content-ledger-consistency
 - id: S-cp-compliance-gate-blocks
   as_a: R-reviewer
   i_want: 没有合规 PASS 证据的成片在上传前就被挡住
@@ -71,7 +72,8 @@ user_stories:
     when: 再次尝试上传
     then: 冻结的 PASS 证据因指纹不匹配而失效，上传被阻断且零请求发出
   links:
-    changes: []
+    changes:
+    - content-compliance-gate
 - id: S-cp-real-vs-schematic
   as_a: R-reviewer
   i_want: 每帧都能判出是真实素材还是示意
@@ -87,7 +89,8 @@ user_stories:
     when: 与内容项完成定义核对
     then: 它被标为 animatic 且不计入「已完成」，发布包里不得称其为真实录屏教程
   links:
-    changes: []
+    changes:
+    - content-real-vs-schematic
 - id: S-cp-naming-discipline
   as_a: R-writer
   i_want: 所有对外文案在一处口径下被机器检查
@@ -103,7 +106,8 @@ user_stories:
     when: 跑口径检查
     then: 退出码 0；检查器自身带一条必红的负例用例证明它会响
   links:
-    changes: []
+    changes:
+    - content-naming-discipline
 - id: S-cp-template-instantiation
   as_a: R-producer
   i_want: 换一个主题只改槽位数据，就能套出五个模板 + 封面
@@ -119,7 +123,8 @@ user_stories:
     when: 执行实例化
     then: 明确报出缺哪个槽位并中止，不产出半成品
   links:
-    changes: []
+    changes:
+    - content-template-instantiation
 - id: S-cp-publish-receipts
   as_a: R-analyst
   i_want: 每次发布都留下可复核回执（时间、平台、标题、封面、状态、作品标识）
@@ -135,7 +140,8 @@ user_stories:
     when: 复核公开状态
     then: 必须能给出平台侧可见证据；只见到发布成功页的必须记为待复核
   links:
-    changes: []
+    changes:
+    - content-publish-receipts
 - id: S-cp-lessons-feed-back
   as_a: R-analyst
   i_want: 每轮表现写回 lessons 供下一轮选题使用
@@ -151,7 +157,8 @@ user_stories:
     when: 归因位出复盘
     then: 如实标注数据缺失，不得以估计值代替
   links:
-    changes: []
+    changes:
+    - content-lessons-feed-back
 - id: us-content-production-orchestration-loop
   title: content-production 领域的长程编排与自迭代闭环
   as_a: 领域主理人 / 智能体
@@ -216,6 +223,27 @@ user_stories:
     changes:
     - domain-orchestration-content-production
 history:
+- version: 10
+  date: '2027-01-01'
+  note: S-cp-real-vs-schematic 落载体 change content-real-vs-schematic：真跑 ffmpeg 逐帧扫描角标（示意帧缺角标判红，TUT-01 全量 14916 帧跑出 14 帧缺角标 14048–14061）+ 内容项完成定义核对（未取得真实录屏的教程成片标 animatic 不计入已完成；发布包「真实录屏」类声称逐处点名，TUT-01 发布文案 3 处判红）。
+- version: 9
+  date: '2027-01-01'
+  note: S-cp-lessons-feed-back 落载体 change content-lessons-feed-back：回执→content-lessons/1 复盘条目（带平台与作品标识，可被下一轮选题读取）+ 实测 observed 原样记录 + 无表现数据如实 data_missing（metrics=null 不估算）+ 结构校验；真 wave-c/wave-d 跑出 9 条全 data_missing。
+- version: 8
+  date: '2027-01-01'
+  note: S-cp-template-instantiation 落载体 change content-template-instantiation：模板库 promo-template/1 槽位校验 + T01–T05 五模板与 3:4/16:9 两档封面实例化 + 时长/比例对账；缺槽位点名中止不写 --out。
+- version: 7
+  date: '2027-01-01'
+  note: S-cp-publish-receipts 落载体 change content-publish-receipts：发布回执六项必填 + 「已发布」须平台侧可见证据（只见发布成功页记待复核）+ 清单审计 CLI；真发布结果 11/11 条不完整。
+- version: 6
+  date: '2027-01-01'
+  note: S-cp-naming-discipline 落载体 change content-naming-discipline：对外文案口径机检（六条旧口径规则 + 合规替代 + 说明性引用不误报 + 自带必红负例），真物料跑出 01-多平台发布文案 2 处「六大领域都有现成方案」。
+- version: 5
+  date: '2027-01-01'
+  note: S-cp-single-ledger 落载体 change content-ledger-consistency：发布清单与波次状态的台账一致性检查（两处登记点名 + 状态冲突附最后回执时间/原文），真台账跑出 3 条跨台账重复与 3 条状态冲突。
+- version: 4
+  date: '2027-01-01'
+  note: S-cp-compliance-gate-blocks 落载体 change content-compliance-gate：平台规则合规闸逐条定位违规（frame/cue@秒）、PASS 证据绑定视频与字幕指纹、未过闸或过闸后被改动即阻断上传且零请求。
 - version: 3
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 content-production 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

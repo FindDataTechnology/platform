@@ -142,6 +142,10 @@ const PK_COLS = {
   role_sessions: ["session_id"],
   session_budget: ["session_id"],
   session_budget_refusals: ["id"],
+  share_events: ["event_id"],
+  share_packages: ["id"],
+  share_page_marks: ["page_id"],
+  share_receipts: ["receipt_id"],
   task_claims: ["id"],
   task_events: ["id"],
   task_ledger: ["task_id"],
@@ -174,7 +178,7 @@ test("静态：JSON_COLUMNS 与 tide-pg-migrate.sql 的全部 JSONB 列逐一对
 
   // 对拍的夹具主键表集 == 迁移 SQL 表集（一张不漏）。
   assert.deepEqual(Object.keys(PK_COLS).sort(), [...TABLES.keys()].sort());
-  assert.equal(TABLES.size, 26, `迁移 SQL public 表数应为 26，实际 ${TABLES.size}`);
+  assert.equal(TABLES.size, 30, `迁移 SQL public 表数应为 30，实际 ${TABLES.size}`);
 });
 
 test("静态：toJsonbValue — 合法 JSON 解析 / 空串返回 null / 坏 JSON 原样保留", () => {
@@ -807,6 +811,25 @@ function seedFixture(db) {
       expires_at INTEGER NOT NULL, channel TEXT NOT NULL DEFAULT 'webhook',
       success INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL
     );
+    CREATE TABLE share_packages (
+      id TEXT PRIMARY KEY, schema TEXT NOT NULL DEFAULT 'share-package/1', page_id TEXT NOT NULL,
+      audience TEXT NOT NULL DEFAULT 'internal', shared_by TEXT NOT NULL, source TEXT NOT NULL,
+      snapshot_title TEXT, snapshot_body TEXT NOT NULL, snapshot_hash TEXT NOT NULL,
+      snapshot_page_generated_at TEXT, snapshot_page_updated_at TEXT, expires_at TEXT,
+      revoked_at TEXT, created_at TEXT NOT NULL, metadata_json TEXT
+    );
+    CREATE TABLE share_receipts (
+      receipt_id TEXT PRIMARY KEY, package_id TEXT NOT NULL, kind TEXT NOT NULL,
+      recipient TEXT NOT NULL, first_viewed_at TEXT, at TEXT NOT NULL, metadata_json TEXT
+    );
+    CREATE TABLE share_events (
+      event_id TEXT PRIMARY KEY, package_id TEXT NOT NULL, seq INTEGER NOT NULL,
+      type TEXT NOT NULL, actor TEXT, recipient TEXT, details_json TEXT, at TEXT NOT NULL
+    );
+    CREATE TABLE share_page_marks (
+      page_id TEXT PRIMARY KEY, external_ok INTEGER NOT NULL DEFAULT 0, marked_by TEXT,
+      marked_at TEXT, revoked_at TEXT, revoked_by TEXT, note TEXT
+    );
   `);
 
   const longSid = `sess-${"x".repeat(125)}`; // 130 字符：session_budget.session_id 是 TEXT 不是 VARCHAR(128)
@@ -931,6 +954,24 @@ function seedFixture(db) {
     insertAll(db, "INSERT INTO tide_alert_notifications VALUES (?,?,?,?,?,?,?,?)", [
       ["alert-1", "fp-1", 1797455235000, 1797455295000, "webhook", 1, "", 1797455235200],
       ["alert-2", "fp-2", 1797455236000, 1797455296000, "webhook", 0, "timeout", 1797455236200],
+    ]);
+    insertAll(db, "INSERT INTO share_packages VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [
+      ["pkg-1", "share-package/1", "page-1", "internal", "owner@local", "facet", "标题", "正文", "hash-1",
+        "2026-12-31T00:00:00Z", "2026-12-31T00:00:00Z", null, null, "2026-12-31T00:00:01Z", '{"note":"快照"}'],
+      ["pkg-2", "share-package/1", "page-2", "external", "owner@local", "facet", null, "正文2", "hash-2",
+        null, null, "2027-01-01T00:00:00Z", "2026-12-31T01:00:00Z", "2026-12-31T00:30:00Z", ""],
+    ]);
+    insertAll(db, "INSERT INTO share_receipts VALUES (?,?,?,?,?,?,?)", [
+      ["rcpt-1", "pkg-1", "sent", "a@example.com", null, "2026-12-31T00:00:02Z", '{"channel":"mail"}'],
+      ["rcpt-2", "pkg-1", "viewed", "", "2026-12-31T00:01:00Z", "2026-12-31T00:01:00Z", ""],
+    ]);
+    insertAll(db, "INSERT INTO share_events VALUES (?,?,?,?,?,?,?,?)", [
+      ["evt-1", "pkg-1", 1, "created", "owner@local", null, '{"audience":"internal"}', "2026-12-31T00:00:01Z"],
+      ["evt-2", "pkg-1", 2, "viewed", null, "", "", "2026-12-31T00:01:00Z"],
+    ]);
+    insertAll(db, "INSERT INTO share_page_marks VALUES (?,?,?,?,?,?,?)", [
+      ["page-1", 1, "owner@local", "2026-12-31T00:00:00Z", null, null, "外发已核"],
+      ["page-2", 0, "", "", "", "", null],
     ]);
   })();
 
@@ -1148,7 +1189,7 @@ test("活臂：临时 SQLite → PG 导入后行数与抽样字段一致", async
     assert.equal(verifyOk.status, 0, `--verify 应通过: ${verifyOk.stderr || verifyOk.stdout}`);
     assert.match(
       verifyOk.stdout,
-      /^\[verify\] OK: 26 table\(s\), \d+ row\(s\) compared, 0 mismatch\(es\)$/m,
+      /^\[verify\] OK: 30 table\(s\), \d+ row\(s\) compared, 0 mismatch\(es\)$/m,
       `--verify 汇总行不符:\n${verifyOk.stdout}`,
     );
 
@@ -1158,7 +1199,7 @@ test("活臂：临时 SQLite → PG 导入后行数与抽样字段一致", async
     assert.equal(verifyBad.status, 1, `PG 字段被改过时 --verify 必须失败: ${verifyBad.stderr || verifyBad.stdout}`);
     assert.match(
       verifyBad.stdout,
-      /^\[verify\] FAILED: 26 table\(s\), \d+ row\(s\) compared, 1 mismatch\(es\)$/m,
+      /^\[verify\] FAILED: 30 table\(s\), \d+ row\(s\) compared, 1 mismatch\(es\)$/m,
       `--verify 失败汇总行不符:\n${verifyBad.stdout}`,
     );
     assert.match(verifyBad.stdout, /task_ledger\.status @ \["t1"\]/, `应点名被改的列与主键:\n${verifyBad.stdout}`);

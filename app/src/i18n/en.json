@@ -619,5 +619,37 @@
     "partial": "partly offline",
     "allOnline": "all online",
     "readOnlyNote": "Read-only on the phone: publishing, deprecating and wiring abilities happen on desktop."
+  },
+  "abilityDetail": {
+    "title": "Ability detail",
+    "back": "Back",
+    "retry": "Retry",
+    "unavailable": "The ability store on this instance is not up yet (503); detail is unavailable — that does not mean the ability is missing.",
+    "absent": "This instance has no ability catalog surface (404).",
+    "failed": "Reading the ability detail failed ({{message}}).",
+    "missing": "Ability not found: \"{{id}}\".",
+    "pickTitle": "Pick an ability to view its detail",
+    "pickHint": "Ability ids come from the catalog; open one from the ability portfolio or pick one here.",
+    "version": "Version",
+    "versionUnknown": "version unknown",
+    "domain": "Domain",
+    "noDomain": "no domain",
+    "siblings": "{{count}} other abilities in the same domain",
+    "explain": "Description",
+    "noDescription": "This ability has no description registered in the catalog.",
+    "inUse": "in use",
+    "deprecated": "deprecated",
+    "statusUnknown": "status unknown"
+  },
+  "legal": {
+    "back": "Back",
+    "terms": {
+      "title": "Terms of Service",
+      "placeholder": "Placeholder: the terms copy is pending legal review and will be published once finalized."
+    },
+    "privacy": {
+      "title": "Privacy Policy",
+      "placeholder": "Placeholder: the privacy policy copy is pending legal review and will be published once finalized."
+    }
   }
 }
