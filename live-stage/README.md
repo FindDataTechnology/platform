@@ -45,7 +45,7 @@
 | OBS（浏览器源） | 舞台页 / 浏览器场景 / 片库 | 页面起得来但上不了屏 → 该面标 `BLOCKED: 缺 OBS` |
 | Chrome CDP 9222 | 浏览器场景（caster / browse） | `caster.mjs` 循环打印 `wait chrome` → `BLOCKED: 缺 Chrome CDP` |
 | TTS（`msedge-tts`，`ability/voice-tts`） | 舞台页（讲解配音） | 无语音、字幕仍在 → `BLOCKED: 缺 TTS` |
-| 知库端点（`KNOWLEDGE_ENABLED=1` + `KNOWLEDGE_MCP_URL`） | 弹幕讲解查永忆/知库（`scripts/knowledge.mjs`） | 回退本地语料记为待补 → `BLOCKED: 缺知库端点` |
+| 知库端点（`KNOWLEDGE_ENABLED=1` + `KNOWLEDGE_MCP_URL`） | 弹幕讲解查永忆/知库（`ability/intro-corpus/knowledge.mjs`，`brain.mjs` decide 第 1.5 步：固定语料没接住时查；命中就播报带出处的回答「这条出自知库条目「…」」） | 默认关闭不查询（零网络零延迟）；不可达/没命中 → 继续走大模型分派或待补话术（如实说没核实过，不冒充知库答案） |
 
 ### 现状（迁移边界）
 

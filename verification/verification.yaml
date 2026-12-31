@@ -605,12 +605,14 @@ bindings:
     scenario: A2
     title: 知识桥默认关闭且不可达时显式降级为本地语料/followup，不伪造知库答案
     evidenceMode: mixed
-    note: 真实回环 HTTP 服务模拟 MCP 工具面验证命中与失败降级；未接真知库数据真源，属 mixed。
+    note: 真实回环 HTTP 服务模拟 MCP 工具面验证命中与失败降级；未接真知库数据真源，属 mixed。另含 live-stage/test/brain-knowledge-route.test.mjs：真起 brain 子进程（LIVE_DRY）验知库不可达 → kind=followup 待补第 1 号、话术不含「知库」不冒充知库答案。
     tests:
       - kind: node
         file: abilities/live-stage/tests/test-knowledge-adapter.mjs
       - kind: node
         file: abilities/live-stage/tests/test-followup-promote.mjs
+      - kind: node
+        file: live-stage/test/brain-knowledge-route.test.mjs
 
   - id: live-stage-meeting-presence
     blueprint: product-blueprints/serious-social.yaml
@@ -660,3 +662,14 @@ bindings:
     tests:
       - kind: node
         file: live-stage/test/brain-danmaku-answer.test.mjs
+
+  - id: live-stage-real-kb-a1
+    blueprint: product-blueprints/live-stage.yaml
+    story: S-live-real-kb
+    scenario: A1
+    title: 固定语料没接住、知库有答案的问题 → 播出带知库出处（点名命中条目）的回答
+    evidenceMode: mixed
+    note: 真起 live-stage/server/brain.mjs 子进程（LIVE_DRY=1）→ probe 实测 miss 的弹幕 → 走 layered intro-corpus/knowledge.mjs 真打回环 MCP HTTP（tools/call memory_query）→ 真写 state.json：断言 kind=knowledge、obj=kb:<title>、state.a 含知库正文并带「知库条目「…」」出处、不登记待补。只有知库 MCP 端点是回环 mock，故 mixed（真知库数据源另需平台知库端点，本机未接）。
+    tests:
+      - kind: node
+        file: live-stage/test/brain-knowledge-route.test.mjs

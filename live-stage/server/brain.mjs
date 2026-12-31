@@ -4,6 +4,7 @@
 // 2) 出声优先：先切场景(快) → 立刻 TTS → 声音出来后再把慢动作(浏览/滚动)丢到后台，绝不因为演示卡住声音
 // 3) 慢动作可抢占、有硬超时(45s)，到点无条件回字幕舞台
 // 4) v6（2026-12-31）：关键词没接住的弹幕交给大模型分派/兜底（llm-router.mjs），失败一律回落固定待补话术；LIVE_DRY=1 只走分派不出声
+// 5) v7（2027-01-01）：关键词没接住且 KNOWLEDGE_ENABLED=1 时先查永忆/知库（intro-corpus/knowledge.mjs），命中就播出带出处的回答；不可达/没命中继续走大模型分派或待补
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -11,6 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { synth as ttsSynth, cacheKey as ttsKey, plausible } from "../ability/voice-tts/index.mjs";
 import { answer as introAnswer, activeCorpus, composeById, catalog } from "../ability/intro-corpus/index.mjs";
+import { queryKnowledge } from "../ability/intro-corpus/knowledge.mjs";
 import { route as llmRoute, audit as llmAudit } from "./llm-router.mjs";
 
 // 分层仓：代码/配置按代码树（live-stage/）解析，运行态（danmaku/state/out/cache/videos/persona）跟 LIVE_STAGE_ROOT。
@@ -213,6 +215,26 @@ async function decide(text, persona) {
   // 1) 固定语料先接（只探测，不登记待补）
   const probe = introAnswer(text, "", scene, { probe: true });
   if (probe && probe.kind && probe.kind !== "miss") return shape(probe);
+
+  // 1.5) 固定语料没接住 → 显式开启知库（KNOWLEDGE_ENABLED=1）时查永忆/知库：
+  //      命中就播出带出处的回答（出自知库条目「…」）；不可达/没命中就继续往下走（绝不把本地兜底说成知库答案）。
+  //      默认关闭：不开时零网络、零延迟。
+  try {
+    const kq = await queryKnowledge(text, { timeoutMs: Number(process.env.KNOWLEDGE_TIMEOUT_MS || 2500) });
+    if (kq && kq.ok && Array.isArray(kq.hits) && kq.hits.length) {
+      const hit = kq.hits[0] || {};
+      const title = String(hit.title || hit.page || hit.id || "").trim();
+      const raw = String(hit.body || hit.text || hit.content || "").replace(/\s+/g, " ").trim();
+      if (raw) {
+        const brief = raw.length > 100 ? raw.slice(0, 100).replace(/[，、；：]$/, "") + "…" : raw;
+        const body = /[。！？…]$/.test(brief) ? brief : brief + "。";
+        const from = title ? `知库条目「${title}」` : "知库";
+        const speech = `${body}这条出自${from}。`;
+        console.log(`[kb] 命中 ${kq.source} · ${title || "(无标题)"}`);
+        return { speech, intent: null, id: title ? "kb:" + title : "kb", kind: "knowledge", tier: "kb", recipe: "knowledge", routedBy: "knowledge", source: kq.source, citation: title };
+      }
+    }
+  } catch (e) { console.log("[kb] 查询异常 " + e.message); }
 
   // 2) 关键词没接住 → 大模型分派 / 兜底
   let cat = null;
