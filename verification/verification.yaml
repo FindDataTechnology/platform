@@ -557,3 +557,14 @@ bindings:
     tests:
       - kind: node
         file: agent-runner/test/child-isolation.test.mjs
+
+  - id: backfill-steward-team-memory-wiring-a1
+    blueprint: product-blueprints/facet-steward-team.yaml
+    story: us-steward-digital-twin-brain
+    scenario: A1
+    title: 主理人团队 env 令牌注入后挂上永忆与知库 MCP 义务行
+    evidenceMode: mock
+    note: 单测以纯函数与注入的 home/fetch 夹具验证 obligation rows 与 env patch，不连真实永忆/知库或网络。
+    tests:
+      - kind: node
+        file: test/steward-team-memory-wiring.test.mjs
