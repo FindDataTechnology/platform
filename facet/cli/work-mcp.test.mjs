@@ -311,8 +311,8 @@ test("real repo packs + tracked market-catalog snapshot resolve fd-memory/fd-kno
 const OBL_REGISTRY_ENV = JSON.stringify({
   schema: "ability-endpoints/1",
   endpoints: {
-    "fd-memory": { url: "http://100.64.0.2:7392/mcp/fd-memory", headers: { Authorization: "Bearer gw-token" } },
-    library: { url: "http://100.64.0.2:7392/mcp/library", headers: { Authorization: "Bearer gw-token" } },
+    "fd-memory": { url: "http://203.0.113.10:7392/mcp/fd-memory", headers: { Authorization: "Bearer gw-token" } },
+    library: { url: "http://203.0.113.10:7392/mcp/library", headers: { Authorization: "Bearer gw-token" } },
   },
 });
 const FAKE_BRIDGE = { available: true, command: "/opt/homebrew/bin/node", script: "/repo/facet/cli/http-mcp-stdio-bridge.mjs" };
@@ -332,7 +332,7 @@ test("platform obligations: registry endpoints ride for a doubao-acp work node (
     assert.equal(row.type, "stdio");
     assert.equal(row.command, "/opt/homebrew/bin/node");
     assert.ok(row.args.includes("--url"));
-    assert.ok(row.args.some((a) => String(a).startsWith("http://100.64.0.2:7392/mcp/")));
+    assert.ok(row.args.some((a) => String(a).startsWith("http://203.0.113.10:7392/mcp/")));
     assert.ok(row.args.includes("Authorization: Bearer gw-token"), "registry headers reach the bridge argv");
   }
   assert.deepEqual(plan.obligations.wired, ["fd-memory", "library"]);
@@ -380,8 +380,8 @@ test("platform obligations: claude-acp takes the registry http rows as-is", () =
   });
   assert.equal(plan.mode, "http");
   assert.deepEqual(plan.rows, [
-    { type: "http", name: "fd-memory", url: "http://100.64.0.2:7392/mcp/fd-memory", headers: [{ name: "Authorization", value: "Bearer gw-token" }] },
-    { type: "http", name: "library", url: "http://100.64.0.2:7392/mcp/library", headers: [{ name: "Authorization", value: "Bearer gw-token" }] },
+    { type: "http", name: "fd-memory", url: "http://203.0.113.10:7392/mcp/fd-memory", headers: [{ name: "Authorization", value: "Bearer gw-token" }] },
+    { type: "http", name: "library", url: "http://203.0.113.10:7392/mcp/library", headers: [{ name: "Authorization", value: "Bearer gw-token" }] },
   ]);
 });
 

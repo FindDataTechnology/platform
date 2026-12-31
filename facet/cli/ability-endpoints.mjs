@@ -20,9 +20,9 @@
 //   {
 //     "schema": "ability-endpoints/1",
 //     "endpoints": {
-//       "fd-memory": { "url": "http://100.64.0.2:7392/mcp/fd-memory",
+//       "fd-memory": { "url": "http://203.0.113.10:7392/mcp/fd-memory",
 //                      "headers": { "Authorization": "Bearer …" } },
-//       "library":   { "url": "http://100.64.0.2:7392/mcp/library",
+//       "library":   { "url": "http://203.0.113.10:7392/mcp/library",
 //                      "tokenEnv": "FACET_GATEWAY_TOKEN" }
 //     }
 //   }

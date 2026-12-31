@@ -38,7 +38,7 @@ REGISTRY_OK
 ## 拓扑
 
 ```
-win-xinru3 / win-xinru2-acp / win-admin            Mac (100.64.0.2)
+win-xinru3 / win-xinru2-acp / win-admin            Mac (203.0.113.10)
 ┌───────────────────────────┐    tailnet     ┌────────────────────────────────┐
 │ facet work up (dist)      │ ─────────────▶ │ fd-mcp-gateway :7392           │
 │ ~/.facet/ability-endpoints.json (432 B)    │  ├─ /mcp/fd-memory  (永忆)      │
@@ -51,7 +51,7 @@ win-xinru3 / win-xinru2-acp / win-admin            Mac (100.64.0.2)
 ```
 
 - 注册表（每台节点一份，部署物，不进仓）：
-  `{"schema":"ability-endpoints/1","endpoints":{"fd-memory":{"url":"http://100.64.0.2:7392/mcp/fd-memory","headers":{"Authorization":"Bearer <tailnet token>"}},"library":{...}}}`
+  `{"schema":"ability-endpoints/1","endpoints":{"fd-memory":{"url":"http://203.0.113.10:7392/mcp/fd-memory","headers":{"Authorization":"Bearer <tailnet token>"}},"library":{...}}}`
 - 来源优先级：env `FACET_ABILITY_ENDPOINTS`（内联 JSON）→ env `FACET_ABILITY_ENDPOINTS_FILE` → `<FACET_ROOT|~/.facet>/ability-endpoints.json`。
 - 审计摘要不含令牌：`endpointRegistry` 只记 `ok/source/path/names/invalid`。
 - 网关服务：launchd `cloud.finddata.fd-mcp-gateway-tailnet`（`~/Library/LaunchAgents/cloud.finddata.fd-mcp-gateway-tailnet.plist`），
@@ -133,7 +133,7 @@ FACET_WORK_STORE_URL='postgres://…@127.0.0.1:5432/facet_work?schema=fleet' \
 
 ## 遗留 / 注意
 
-- 网关地址在 tailnet（`100.64.0.2:7392`）；不在 tailnet 的节点要另配可达地址。
+- 网关地址在 tailnet（`203.0.113.10:7392`）；不在 tailnet 的节点要另配可达地址。
 - 节点上的注册表里是 Bearer 头；换 token 时要同步刷新各节点的 `~/.facet/ability-endpoints.json`（运维动作）。
 - 修正过一次网关数据事故：`library` server 的 args 曾指向被 runtime GC 的 release 路径
   （`list_library` 报 `MODULE_NOT_FOUND`）；已改指 `~/.facet/runtime/current/server/library-mcp.js` 并
