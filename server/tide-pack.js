@@ -207,7 +207,21 @@ export async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, c
       for (const dir of roots) {
         if (!fs.existsSync(dir)) continue;
         const decl = readAcceptanceDecl(dir);
-        if (decl?.ok && Array.isArray(decl.scenarios) && decl.scenarios.length > 0) return decl.scenarios;
+        if (decl?.ok && Array.isArray(decl.scenarios) && decl.scenarios.length > 0) {
+          // Change-level scenarios are evidence about the WHOLE delivery. Applying
+          // them to every card deadlocks a multi-card chain (1.1 waits on a
+          // scenario only the terminal card can satisfy, while the terminal card
+          // needs 1.1). Both dispatch and regate share this placement rule.
+          const own = Array.isArray(t?.acceptance) ? t.acceptance : [];
+          if (own.length === 0) return decl.scenarios;
+          const { cardMayCarryChangeScenarios } = requireNode("../lib/plan-terminal.js");
+          const { loadTaskPlanFile } = requireNode("./tide-task-plan.js");
+          let planTasks = [];
+          try { planTasks = loadTaskPlanFile(path.join(dir, "tasks.yaml"), { changeId }).tasks ?? []; } catch { planTasks = []; }
+          const tid = String(t?.taskId ?? "");
+          const cardId = tid.includes("--") ? tid.slice(tid.lastIndexOf("--") + 2) : "";
+          return cardMayCarryChangeScenarios(cardId, planTasks) ? decl.scenarios : [];
+        }
       }
       return null;
     };
