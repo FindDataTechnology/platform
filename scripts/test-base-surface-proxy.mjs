@@ -53,6 +53,8 @@ test("facet-hosted read surfaces proxy same-origin with identity and methods", a
       "/api/ability-catalog",
       "/api/ability-inventory",
       "/api/ability-ops/facet-gateway-operations/gateway.catalog-health",
+      "/api/ability-calls",
+      "/api/ability-calls/stats",
       "/api/dashboards",
       "/api/workbench-specs",
       "/api/workbench-specs/investment-research-board",
@@ -79,6 +81,16 @@ test("facet-hosted read surfaces proxy same-origin with identity and methods", a
       groups: ["creators"],
     });
     assert.equal(last.token, "secret-token");
+
+    // Ownership boundary: installed packs and pack-dashboard bytes belong to
+    // the Base cell. They must not be forwarded to FACET even when a shared
+    // FACET service is configured.
+    const before = seen.length;
+    for (const path of ["/api/mypacks", "/api/pack-dashboard/model-training/pack-overview/"]) {
+      const r = await fetch(`${proxy.base}${path}`);
+      assert.equal(r.status, 404, `${path} is not proxied from Base to FACET`);
+    }
+    assert.equal(seen.length, before, "cell-owned pack surfaces never reached FACET");
   } finally {
     await proxy.close();
     await up.close();

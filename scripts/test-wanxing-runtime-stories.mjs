@@ -1425,6 +1425,17 @@ const CHECKS = {
     } catch (e) {
       fail(`会话级能力挂载回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
     }
+    // 2.5 内容寻址缓存：同一份技能进两个会话必须只落一份字节（同 inode）、只读、且
+    // 平台命名空间不被孤儿 home 回收误伤。它属于同一份 P1 契约（会话级能力挂载），
+    // 所以挂在 A1 判据里一起跑。
+    try {
+      const out = execFileSync(process.execPath, ["scripts/test-skill-cache.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
+      if (!/6\/6 checks passed/.test(out.replace(/\n/g, " "))) {
+        fail(`技能缓存回归未全绿：${out.slice(-600)}`);
+      }
+    } catch (e) {
+      fail(`技能缓存回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+    }
     const evPath = "openspec/changes/execution-plane-decoupling/evidence.md";
     if (!existsSync(path.join(ROOT, evPath))) fail(`缺 ${evPath}（同 pid 两会话的实测证据必须落盘）`);
     const ev = read(evPath);
@@ -1447,7 +1458,15 @@ const CHECKS = {
     }
     const wf = read(".github/workflows/image-build-check.yml");
     if (!/harness-images:/.test(wf)) fail("CI 没有按 harness 拆分的构建 job");
-    if (!/matrix:[\s\S]{0,120}harness:/.test(wf)) fail("CI 未按 harness 矩阵分别构建（拆薄必须逐镜像构建）");
+    // 矩阵形态可以是 harness 变量，也可以是 include 的 name/dockerfile 列表；
+    // 判据抓本质：7 个镜像各自有构建入口，各自跑闸门与冒烟。
+    const mStart = wf.indexOf("matrix:");
+    const matrixBlock = wf.slice(mStart, wf.indexOf("steps:", mStart));
+    if (!/include:/.test(matrixBlock) && !/harness:/.test(matrixBlock)) fail("CI 未按镜像逐个构建（拆薄必须逐镜像构建）");
+    for (const img of ["runtime-acp-claude-code", "runtime-acp-gemini", "runtime-acp-qwen", "runtime-acp-opencode", "runtime-dsh", "tool-browser", "tool-doc-parse"]) {
+      if (!matrixBlock.includes(img)) fail(`CI 矩阵里没有 ${img} 的构建项`);
+    }
+    if (!/Smoke \(\$\{\{ matrix\.name \}\}\)/.test(wf)) fail("CI 没有逐镜像冒烟步");
     if (!/image-size-budget\.mjs/.test(wf)) fail("CI 未接体积闸门");
     for (const f of ["docker/base.Dockerfile", "docker/harness-runtime.Dockerfile", "docker/harness-dsh.Dockerfile", "docker/tool-browser.Dockerfile", "docker/tool-doc-parse.Dockerfile"]) {
       if (!existsSync(path.join(ROOT, f))) fail(`缺拆分目标 ${f}`);
@@ -1463,6 +1482,30 @@ const CHECKS = {
       if (specs.length > 1) fail(`一个 harness 镜像装了多个 harness：${specs.join(", ")}`);
     }
     return `真跑：闸门回归全绿 + CI 按 harness 逐镜像构建过闸门（${gated.length} 个镜像受 gate，A2）`;
+  },
+  "us-wxr-exec-plane-decouple.A3": () => {
+    // 会话沙箱内核：会话是调度单元（一租约一 slot、崩溃换 slot 不换 sessionId）、warm pool
+    // 认领与冷建记账、沙箱 spec 断言（RuntimeClass/无 hostPort/只读根/drop ALL/无凭证/digest 钉住）、
+    // 出口默认拒绝、事件日志哈希链可验可重放、配额与回收护栏。
+    try {
+      const out = execFileSync(process.execPath, ["scripts/test-session-plane.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
+      const flat = out.replace(/\n/g, " ");
+      if (!/17\/17 checks passed/.test(flat)) fail(`会话沙箱内核回归未全绿：${out.slice(-800)}`);
+    } catch (e) {
+      fail(`会话沙箱内核回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+    }
+    // 底座清单必须与内核同仓：RuntimeClass 与 NetworkPolicy 不是设计文档里的字，是要 apply 的文件。
+    for (const f of ["agent-runner/session-plane/k8s/runtimeclass-gvisor.yaml", "agent-runner/session-plane/k8s/networkpolicy-session-sandbox.yaml"]) {
+      if (!existsSync(path.join(ROOT, f))) fail(`缺底座清单 ${f}`);
+    }
+    const rc = read("agent-runner/session-plane/k8s/runtimeclass-gvisor.yaml");
+    if (!/handler: runsc/.test(rc)) fail("RuntimeClass 没指向 runsc handler");
+    const np = read("agent-runner/session-plane/k8s/networkpolicy-session-sandbox.yaml");
+    if (!/policyTypes: \["Ingress", "Egress"\]/.test(np)) fail("NetworkPolicy 没有同时管进出站");
+    if (!/port: 3128/.test(np)) fail("NetworkPolicy 没有放行 egress-proxy");
+    const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
+    if (!/集群里没有 gvisor|无 gvisor|没有 gvisor/.test(ev)) fail("evidence 未如实记录集群缺 gvisor 的现状（不许把未装底座写成已生效）");
+    return "真跑：会话沙箱内核回归 17/17 + RuntimeClass/NetworkPolicy 底座在册 + 缺 gvisor 的事实已记录（A3）";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

@@ -51,13 +51,14 @@ test("inbox belongs to no family, and there are still exactly four", () => {
   }
 });
 
-test("factory preset: twenty-two visible entries on web, twenty-three with the desktop fleet", () => {
+test("factory preset: twenty-three visible entries on web, twenty-four with the desktop fleet", () => {
   const nav = FACTORY_PRESETS[FACTORY_PRESET_SLUG].nav;
   assert.ok(nav.includes("inbox"));
-  // redesign-tide-workbench: five zones cover 23 slots including the
-  // desktop-only fleet (22 on the web) and the retired `blueprints` is out.
-  assert.equal(nav.length, 23, "five-zone factory preset incl. desktop fleet");
-  assert.equal(nav.filter((slug) => slug !== "fleet").length, 22);
+  // redesign-tide-workbench: five zones cover 24 slots including the
+  // desktop-only fleet (23 on the web), the retired `blueprints` is out, and
+  // `dashboards` is the shared Pack Workbench entry.
+  assert.equal(nav.length, 24, "five-zone factory preset incl. desktop fleet");
+  assert.equal(nav.filter((slug) => slug !== "fleet").length, 23);
 });
 
 test("workbench leads the factory preset order; the five zones stay grouped", async () => {

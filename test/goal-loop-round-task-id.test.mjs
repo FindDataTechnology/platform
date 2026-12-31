@@ -175,3 +175,33 @@ test("goalRoundNode rotates a multi-node pool by round number; an explicit node 
   assert.equal(goalRoundNode({ node: null, nodes: [] }, { roundNumber: 1 }), null);
   assert.equal(goalRoundNode({}, { roundNumber: 1 }), null);
 });
+
+test("goalRoundNode skips a quarantined host and keeps an already-recorded node", () => {
+  const pool = { node: null, nodes: ["win-admin", "win-xinru2-acp", "win-xinru3"] };
+  const quarantined = new Set(["win-admin"]);
+  // win-admin is parked, so the rotation only walks the healthy two.
+  assert.equal(goalRoundNode(pool, { roundNumber: 1 }, quarantined), "win-xinru2-acp");
+  assert.equal(goalRoundNode(pool, { roundNumber: 2 }, quarantined), "win-xinru3");
+  assert.equal(goalRoundNode(pool, { roundNumber: 3 }, quarantined), "win-xinru2-acp", "wraps over the healthy pool");
+  // A round that already records its node keeps it even if that host is parked later.
+  assert.equal(goalRoundNode(pool, { roundNumber: 1, execution: { node: "win-admin" } }, quarantined), "win-admin");
+  // Everything quarantined: never stall the goal, fall back to the whole pool.
+  assert.equal(goalRoundNode(pool, { roundNumber: 1 }, new Set(pool.nodes)), "win-admin");
+  // An explicit pin ignores quarantine (the operator asked for that machine).
+  assert.equal(goalRoundNode({ node: "win-admin", nodes: ["win-admin", "win-xinru2-acp"] }, { roundNumber: 1 }, quarantined), "win-admin");
+});
+
+test("goalRoundNode with every host parked picks the one that heals first", () => {
+  const pool = { node: null, nodes: ["win-xinru3", "win-admin"] };
+  const now = 1798680000000;
+  // win-xinru3 sits out six days of exhausted quota; win-admin dropped one ACP
+  // session and is back in ten minutes. Pool order alone would pick the dead one.
+  const parked = new Map([
+    ["win-xinru3", now + 6 * 24 * 60 * 60 * 1000],
+    ["win-admin", now + 10 * 60 * 1000],
+  ]);
+  assert.equal(goalRoundNode(pool, { roundNumber: 1 }, parked), "win-admin");
+  assert.equal(goalRoundNode({ node: null, nodes: ["win-xinru3"] }, { roundNumber: 1 }, parked), "win-xinru3", "single-host pool still tries");
+  // A plain Set (no expiry information) keeps the old pool-order fallback.
+  assert.equal(goalRoundNode(pool, { roundNumber: 1 }, new Set(pool.nodes)), "win-xinru3");
+});

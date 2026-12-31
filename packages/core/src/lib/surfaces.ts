@@ -119,6 +119,8 @@ export const RESERVED_SURFACES: RegistryEntry[] = [
   // 把过去只能靠 URL 到达的工作面收进五区（office/abilities/domains/
   // product-blueprints），comm 从 Sidebar 硬编码迁入 registry，接受布局收窄。
   { container: "nav", slug: "workbench", i18nKey: "nav.workbench", testId: "nav-workbench" },
+  // Pack Workbench / platform boards (shared with FACET `#/dashboards`).
+  { container: "nav", slug: "dashboards", i18nKey: "nav.dashboards", testId: "nav-dashboards" },
   { container: "nav", slug: "office", i18nKey: "nav.office", testId: "nav-office" },
   { container: "nav", slug: "abilities", i18nKey: "nav.abilities", testId: "nav-abilities" },
   { container: "nav", slug: "domains", i18nKey: "nav.domains", testId: "nav-domains" },
@@ -285,7 +287,7 @@ export interface NavZone {
 }
 
 export const NAV_ZONES: NavZone[] = [
-  { id: "workbench", slugs: ["workbench", "projects", "inbox", "tasks", "flows"] },
+  { id: "workbench", slugs: ["workbench", "dashboards", "projects", "inbox", "tasks", "flows"] },
   { id: "chat", slugs: ["chat"] },
   { id: "assets", slugs: ["knowledge", "resources", "memory", "office"] },
   { id: "capabilities", slugs: ["agents", "tuning", "apps", "abilities", "domains", "product-blueprints"] },

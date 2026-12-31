@@ -164,11 +164,11 @@
       "capability": "能力解释详情",
       "miniapp": {
         "status": "计划中",
-        "reason": "能力解释页（能力结构化解释五语，5e9dc6b29d）新增；移动端只读详情尚未排期，先按计划中登记，细节页沿用 /abilities 只读首屏口径"
+        "reason": "能力解释页（能力结构化解释五语 5e9dc6b29d；读面闭环 b4ad848ac0）web 手机面已可读并自报 data-page-state=ready；原生侧只读详情随能力目录（cand-mobile-control-plane-read）一并给"
       },
       "app": {
         "status": "计划中",
-        "reason": "能力解释页（能力结构化解释五语，5e9dc6b29d）新增；移动端只读详情尚未排期，先按计划中登记，细节页沿用 /abilities 只读首屏口径"
+        "reason": "同上：原生侧等能力目录读面落地后同页复用（只读，不新增写入动作）"
       }
     },
     {
@@ -553,6 +553,30 @@
       "app": {
         "status": "计划中",
         "reason": "工作台对象聚焦检查器（workbench five-zone shell，4abdca8dcb）；移动端尚未排期，先按计划中登记"
+      }
+    },
+    {
+      "web": "/dashboards",
+      "capability": "领域工作台看板列表",
+      "miniapp": {
+        "status": "计划中",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记"
+      },
+      "app": {
+        "status": "计划中",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记"
+      }
+    },
+    {
+      "web": "/dashboards/:key",
+      "capability": "领域工作台看板详情",
+      "miniapp": {
+        "status": "计划中",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记；详情页沿用只读口径"
+      },
+      "app": {
+        "status": "计划中",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记；详情页沿用只读口径"
       }
     }
   ]

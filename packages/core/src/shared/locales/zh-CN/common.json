@@ -64,6 +64,7 @@
     "objectFocusMissing": "该对象已不存在"
   },
   "nav": {
+    "dashboards": "看板",
     "inbox": "待办",
     "chat": "对话",
     "family": {
@@ -8200,7 +8201,18 @@
         "explainWhen": "什么时候用",
         "explainDelivers": "交付什么",
         "explainBoundaries": "不做什么（边界）",
-        "explainFallback": "这种语言还没有自己的解释，当前显示的是 {{language}} 版本。"
+        "explainFallback": "这种语言还没有自己的解释，当前显示的是 {{language}} 版本。",
+        "crumbsLabel": "位置",
+        "retry": "重新读取",
+        "useTitle": "用它",
+        "useHint": "读懂了就往下走一步：把它要做的事填进对话，或者去提供它的功能集、它所属的领域。",
+        "useChat": "在对话里用它",
+        "useChatPrompt": "我想用「{{label}}」这项能力（{{domain}} / {{id}}）完成一件事，先告诉我怎么做、需要我提供什么。",
+        "usePack": "看提供它的功能集",
+        "useDomain": "进入它所属的领域",
+        "boardsTitle": "用它做的看板",
+        "boardsHint": "由提供它的功能集声明的看板；没有声明就没有这一节的数据来源。",
+        "boardsNone": "提供它的功能集还没有声明看板。"
       }
     },
     "detail": {
@@ -8810,7 +8822,9 @@
     "runtimeOffline": "离线",
     "runtimeUpToDate": "已是最新",
     "runtimePending": "待更新 {{sha}}",
-    "runtimeDiskWarn": "磁盘预警"
+    "runtimeDiskWarn": "磁盘预警",
+    "baseHomeEyebrow": "壹座 · PACK 工作台",
+    "baseBoundaryNote": "已安装 Pack 由壹座安装表管理（安装/卸载在壹座完成）；看板目录与运行面由 FACET 提供。"
   },
   "facetNav": {
     "abilities": "能力",
@@ -8930,6 +8944,25 @@
       "projectPending": "{{n}} 待签",
       "machinesSummary": "{{online}} / {{total}} 在线",
       "moreResources": "共 {{n}} 项成果"
+    }
+  },
+  "globalFind": {
+    "title": "搜索能力、功能集、领域、看板",
+    "trigger": "搜索",
+    "placeholder": "搜能力 / 功能集 / 领域 / 看板",
+    "hint": "↑↓ 选择 · Enter 打开 · Esc 关闭",
+    "empty": "没有匹配的对象",
+    "emptyQuery": "输入关键词：能力、功能集、领域、看板",
+    "loading": "正在读取索引…",
+    "error": "索引读取失败",
+    "retry": "重试",
+    "close": "关闭搜索",
+    "groups": {
+      "ability": "能力",
+      "pack": "功能集",
+      "domain": "领域",
+      "board": "看板",
+      "nav": "入口"
     }
   }
 }

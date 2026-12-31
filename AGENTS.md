@@ -3,6 +3,21 @@
 > 本仓库的完整仓库导览见 `CLAUDE.md`（架构、命令、测试、部署细节都在那里）与 `CONTEXT.md`。
 > 本文件只放**必须每次遵守、且容易被忽略**的少数硬规则。
 
+## 可验证性红线（强制，先于实现）
+
+**可验证性是 Tide 开发流程与 FACET 实现流程的第一原则：写测试代码的同时就要产出可被 Tide verify 消费的证据，而不是写完实现再补断言。**
+
+- **先判据后实现**：动代码前先写清可观察验收判据（Given/When/Then 或可复跑命令/可展示界面）；说不出判据不动手。
+- **测试必须绑定蓝图**：新增/修改测试时同步在 `verification/verification.yaml` 增加/更新 binding（`blueprint` / `story` / `scenario` / `tests`）；未被 binding 引用的测试不进 Tide 验证链路，不算交付。
+- **用户可见面必须有视觉证据**：改 `web/src/**`、`facet/web/src/**`、`packages/core/src/shared/components/**` 必须补/改 `visual: true` 的 Playwright 用例；CI 证据模式自动截图+录屏，缺一不通过。
+- **真实运行优先**：跨进程/服务/存储/协议边界的改动必须有真实链路测试（真进程/真盘/真 IO/真 HTTP）；mock 单测只能作补充，`evidenceMode: mock|mixed` 必须写清 note，不得冒充 real。
+- **证据必须进入迭代**：CI 或 `tide-verification.mjs ingest` 生成 `verification/iterations/<id>/` 并同步到看板 `#/tide?view=evidence` 才算完成；只过本地单测、只推 main、只有口头结论都不算。
+- **本地/CI 机检**：`node scripts/check-verifiability.mjs --base origin/main --head HEAD`（CI PR 自动跑）；UI/源码改动无绑定测试或改动测试未绑定直接失败；临时豁免只能写入 `verification/verifiability-waivers.json`（必须有 files/reason/owner/未来 expires）。
+
+细则与 8 条验证原则见 `docs/tide/development-philosophy.md`「可验证性原则（强制）」和 `docs/tide/verification-evidence.md`。
+
+**存量/传统项目接入 Tide**：走 `tide-adopt` 技能（`packs/tide-guide/skills/tide-adopt/SKILL.md`）与 `node scripts/tide-adopt.mjs audit|plan|bootstrap`——先只读审计定级（L0–L4）与缺口、再按迁移计划分批补蓝图/测试绑定/CI 与视觉证据；方案与六步法见 `docs/tide/adoption.md`。回补同样受上面的可验证性红线约束，`L4-tide-native` 不等于历史测试已全部绑定。
+
 ## 出片与发布：先跑一条命令，不要人工调查
 
 **任何**涉及镜像构建、出片、滚版、发布的任务，**第一步**是：

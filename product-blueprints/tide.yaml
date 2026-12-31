@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 67
-updated: 2026-12-30
+version: 69
+updated: 2026-12-31
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
 outcomes:
@@ -1490,7 +1490,54 @@ user_stories:
     given: 一次迭代已经生成带截图和录屏的客户可见证据包
     when: 打开看板客户证据页或迭代目录的 customer-view.html，并运行 node --test facet/tide-verification-route.test.mjs e2e/tide-verification-evidence.spec.js
     then: /api/tide/evidence-bundles 与 /api/tide/evidence-bundle 返回该迭代包，页面展示蓝图故事场景标题、通过状态、截图与录屏入口；e2e 用例真实渲染证据页并留存截图与录屏附件
+- id: us-tide-verifiability-principle
+  title: 可验证性是第一原则：实现与测试同批绑定证据，UI 必须留视觉证据
+  as_a: 产品负责人
+  i_want: 在 Tide 开发流程与 FACET 实现流程中强制先定可观察验收判据，新增/修改测试的同时登记 verification/verification.yaml binding，用户可见界面改动必须配 visual:true Playwright 用例，并通过机检拦住未绑定证据的实现改动
+  so_that: 团队不再先写实现、事后补测试或只凭本地单测宣称完成；每一次改动都从写下测试开始就能进入 CI 与 Tide verify 的同一证据链路
+  status: ready
+  roles:
+  - r-operator
+  - r-worker
+  links:
+    changes: []
+  acceptance:
+  - id: A1
+    given: 一个改动同时修改用户可见界面（web/src、facet/web/src 或 packages/core/src/shared/components），或修改服务端源码
+    when: 运行 node scripts/check-verifiability.mjs --changed-files <changed-list> 与 node --test scripts/test-verifiability-gate.mjs
+    then: UI 改动没有同批改动的 visual:true Playwright binding、源码改动没有同批改动的已绑定测试、改动测试未被任何 binding 引用时均 exit 1 并给出结构化违规码；补齐绑定测试后 exit 0；临时豁免只认 verification/verifiability-waivers.json 中 files/reason/owner/未来 expires 有效的条目，过期或字段缺失直接失败
+  - id: A2
+    given: AGENTS.md、docs/tide/development-philosophy.md、docs/development-flows.md 与 Tide/FACET guide 技能作为开发流程文本正本
+    when: 在 PR 或提交前按流程检查可验证性原则与机检命令是否被引用，并运行 node scripts/tide-verification.mjs validate --manifest verification/verification.yaml
+    then: Tide change 全车道（含 fix/hotfix）、开发模式 Sprint 与 FACET 实现流程都明确要求“先判据后实现、测试同批绑定 blueprint/story/scenario、UI visual:true 截图+录屏、真实运行优先、证据进入 verification/iterations 与看板才算完成”；本故事 A1 绑定在 verification/verification.yaml 并通过 validate
+- id: us-tide-adoption-mode
+  title: 存量项目 Tide 化：一条命令审计定级、出迁移计划、安全 bootstrap 并持续回补
+  as_a: 平台负责人
+  i_want: 把传统/存量项目按可重复的六步法接入 Tide：只读审计定级与缺口、生成 P0–P3 迁移计划、只补缺不覆盖地 bootstrap 验证清单，并按蓝图分批补挂测试、CI/视觉证据、可验证性门禁与证据迭代
+  so_that: 任何老项目都能以同一套系统方案转成 Tide 项目，不靠一次性补挂或个人记忆；回补动作可借 Tide 机制反复执行并量化进度
+  status: ready
+  roles:
+  - r-operator
+  - r-worker
+  links:
+    changes: []
+  acceptance:
+  - id: A1
+    given: 任意传统仓库（空目录、仅有 package.json 或已有部分蓝图/验证清单）
+    when: 运行 node scripts/tide-adopt.mjs audit/plan/bootstrap 与 node --test scripts/test-tide-adopt.mjs
+    then: audit 输出 tide-adoption-audit/1（等级 L0-traditional 至 L4-tide-native、9 个门禁与缺口、覆盖率统计）且不崩溃；plan 输出按 baseline→bind→evidence→governance 分阶段、P0–P3 排优先级的任务，含未绑定场景的 coverage-backfill 回补任务；bootstrap 只创建缺失的 verification/verification.yaml 骨架与报告/计划，不覆盖已有文件且可重复执行；对应 CLI 与单测通过
+  - id: A2
+    given: tide-guide 技能包与 Tide 流程文档
+    when: 检查 packs/tide-guide/skills/tide-adopt/SKILL.md、manifest 与 docs/tide/adoption.md，并运行 guide 技能结构与同步校验
+    then: tide-adopt 技能登记在 manifest/README/技能测试中，文档写明六面模型、L0–L4 等级、六步迁移法与补挂硬约束；存量项目可经该流程接入，L4 不等于历史测试已全部绑定，仍需按计划继续回补
+
 history:
+- version: 69
+  date: '2026-12-31'
+  note: "存量项目 Tide 化（tide-adopt）落地为系统方案：lib/tide-adopt.js + scripts/tide-adopt.mjs 提供只读审计定级 L0–L4、P0–P3 迁移计划与安全 bootstrap；tide-guide 1.68.2 新增 tide-adopt 技能；docs/tide/adoption.md 写明六面模型与六步迁移法；本仓库审计报告与计划进入 docs/tide-adoption-*；A1 绑定 scripts/test-tide-adopt.mjs。"
+- version: 68
+  date: '2026-12-31'
+  note: "新增 us-tide-verifiability-principle：把可验证性作为 Tide/FACET 开发流程第一原则落地到 AGENTS.md、development-philosophy、development-flows 与 guide 技能，并新增 scripts/check-verifiability.mjs 机检（UI 改动需同批 visual:true Playwright binding、源码改动需同批绑定测试、改动测试必须被 binding 引用；临时豁免需 files/reason/owner/未过期 expires）及 6 项单测绑定。"
 - version: 67
   date: '2026-12-30'
   note: "新增 us-tide-verification-evidence-loop：把既有测试与蓝图故事/验收场景固定绑定（verification/verification.yaml），CI 跑映射 node/Playwright 测试并留截图/录屏，sync/ingest 生成不可变迭代记录、客户证据包与 CI provenance 回执，并把通过场景 criteriaHash 写入蓝图 sidecar，失败/缺失自动撤下旧 CI 证据；同步写入 Tide 写代码原则与 docs/tide/verification-evidence.md。"

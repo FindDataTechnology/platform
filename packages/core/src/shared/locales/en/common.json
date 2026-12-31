@@ -64,6 +64,7 @@
     "objectFocusMissing": "This object no longer exists"
   },
   "nav": {
+    "dashboards": "Dashboards",
     "inbox": "Inbox",
     "chat": "Chat",
     "family": {
@@ -8200,7 +8201,18 @@
         "explainWhen": "When to use",
         "explainDelivers": "What it delivers",
         "explainBoundaries": "What it does not do (boundaries)",
-        "explainFallback": "No explanation in this language yet — showing the {{language}} version."
+        "explainFallback": "No explanation in this language yet — showing the {{language}} version.",
+        "crumbsLabel": "Breadcrumb",
+        "retry": "Try again",
+        "useTitle": "Use it",
+        "useHint": "Reading is not the end: put the job into a conversation, or open the pack that provides it and the domain it belongs to.",
+        "useChat": "Use it in chat",
+        "useChatPrompt": "I want to use the ability \"{{label}}\" ({{domain}} / {{id}}) for a task. Tell me how to start and what you need from me.",
+        "usePack": "See the pack that provides it",
+        "useDomain": "Open its domain",
+        "boardsTitle": "Dashboards built on it",
+        "boardsHint": "Boards declared by the pack that provides this ability; no declaration means no data for this section.",
+        "boardsNone": "The providing pack declares no dashboards yet."
       }
     },
     "detail": {
@@ -8810,7 +8822,9 @@
     "runtimeOffline": "Offline",
     "runtimeUpToDate": "Up to date",
     "runtimePending": "Update {{sha}} pending",
-    "runtimeDiskWarn": "Low disk"
+    "runtimeDiskWarn": "Low disk",
+    "baseHomeEyebrow": "BASE · PACK WORKBENCH",
+    "baseBoundaryNote": "Installed packs live in Base's install table (install/uninstall in Base); the dashboard catalog and runtime surface come from FACET."
   },
   "facetNav": {
     "abilities": "Abilities",
@@ -8930,6 +8944,25 @@
       "projectPending": "{{n}} pending",
       "machinesSummary": "{{online}} / {{total}} online",
       "moreResources": "{{n}} outputs total"
+    }
+  },
+  "globalFind": {
+    "title": "Search abilities, packs, domains, dashboards",
+    "trigger": "Search",
+    "placeholder": "Search abilities / packs / domains / dashboards",
+    "hint": "↑↓ to move · Enter to open · Esc to close",
+    "empty": "No matching objects",
+    "emptyQuery": "Type a keyword: ability, pack, domain, dashboard",
+    "loading": "Reading the index…",
+    "error": "Could not read the index",
+    "retry": "Retry",
+    "close": "Close search",
+    "groups": {
+      "ability": "Abilities",
+      "pack": "Packs",
+      "domain": "Domains",
+      "board": "Dashboards",
+      "nav": "Go to"
     }
   }
 }

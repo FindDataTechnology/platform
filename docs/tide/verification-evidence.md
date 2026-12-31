@@ -232,3 +232,19 @@ scripts/install-tide-verification-auto-ingest-launchd.sh --uninstall
   plist 生成/命令装配/无新记录路径）、`lib/tide-verification.test.mjs`（summary command 列、
   `verify --require-pass` 两种退出码、临时 outDir + evidenceRoot 复制）、
   `test/sprint-central-verify.test.mjs`（集中验证自动 ingest 顺序/摘要/fail-closed）。
+
+## 10. 实现时门禁：可验证性原则（写测试即写证据）
+
+`scripts/check-verifiability.mjs` 把「先判据后实现、测试同批绑定证据」做成提交前/PR 可执行的机检，避免实现完成后再补测试：
+
+```bash
+node scripts/check-verifiability.mjs --base origin/main --head HEAD
+node scripts/check-verifiability.mjs --changed-files changed.txt --json
+node --test scripts/test-verifiability-gate.mjs
+```
+
+- **UI 面改动**（`web/src/**`、`facet/web/src/**`、`packages/core/src/shared/components/**`）：必须同批新增/修改一个 `visual: true` 的 Playwright binding 及其测试文件，否则 `UI_CHANGE_WITHOUT_VISUAL_EVIDENCE_BINDING`。
+- **非 UI 源码改动**（`server/`、`lib/`、`facet/`、`packages/core/src/`、`web/src/`、`gateway/`）：必须同批新增/修改至少一个被 `verification/verification.yaml` binding 引用的测试，否则 `SOURCE_CHANGE_WITHOUT_BOUND_TEST`。
+- **改动测试**：任何新增/修改的测试文件必须被至少一个 binding 引用，否则 `CHANGED_TEST_NOT_BOUND_TO_BLUEPRINT`（不进 Tide 验证链路的测试不算交付）。
+- **临时豁免**：只能写进 `verification/verifiability-waivers.json`，每条必须有 `files[]`、`reason`、`owner` 和未来时间的 `expires`；缺字段或过期直接 `INVALID_OR_EXPIRED_VERIFIABILITY_WAIVER`，不得口头豁免。
+- **CI 接入**：`.github/workflows/ci.yml` 的 `gates` job 在 pull request 上运行该机检；本地提交前应主动跑同一命令。通过后仍由既有 `tide-verification validate` / `run-node` / Playwright 证据模式 / `sync` 生成迭代记录与客户证据包。

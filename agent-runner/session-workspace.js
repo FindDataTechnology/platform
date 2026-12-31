@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { acpLandingFor, materializeAcpWorkspace } from "./compose-acp.js";
+import { SKILL_CACHE_DIRNAME } from "./skill-cache.js";
 
 export const SESSION_ABILITY_FILE = ".facet-ability.json";
 
@@ -86,6 +87,7 @@ export function openSessionAbility({
   skillContents = {},
   harnessName,
   memoryDiscipline = null,
+  skillCacheRoot = null,
   log = console,
 } = {}) {
   const workspace = sessionWorkspaceDir({ homeRoot, sessionId });
@@ -93,6 +95,10 @@ export function openSessionAbility({
   const persona = descriptor.persona || entry?.name || null;
   const skills = (descriptor.skills ?? []).map(String);
   const digest = abilityDigest({ skills, skillContents, persona });
+
+  // 技能树按内容寻址（任务 2.5）：同 homeRoot 下的会话共用 `<homeRoot>/ability-cache`，
+  // 同内容的技能只落一份字节，其余会话是硬链；显式传 skillCacheRoot 可覆盖（测试用）。
+  const cacheRoot = skillCacheRoot ?? path.join(homeRoot, SKILL_CACHE_DIRNAME);
 
   const existing = abilityRecord(workspace);
   if (existing && existing.digest === digest && existing.harness === harnessName) {
@@ -120,6 +126,7 @@ export function openSessionAbility({
     skillContents,
     harnessName,
     memoryDiscipline,
+    skillCacheRoot: cacheRoot,
     log,
   });
 
@@ -145,6 +152,7 @@ export function openSessionAbility({
     skills: landed,
     skillsDir,
     contextLanding: spec?.contextLanding ?? null,
+    skillCache: spec?.skillCache ?? null,
     materializedAt: new Date().toISOString(),
   };
   mkdirSync(workspace, { recursive: true });

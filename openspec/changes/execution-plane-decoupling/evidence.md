@@ -130,6 +130,66 @@ CI：`.github/workflows/image-build-check.yml` 新增 `harness-images` job（mat
 `claude-code` / `opencode`）：build base → build harness → `image-size-budget.mjs
 --from-docker … --paths …` 过闸门 → 冒烟断言镜像里只有自己的 harness。
 
+### 3b) CI 首次真跑（run 52861535604）：base 构建成功，harness 构建失败 —— 已定位并修
+
+2026-12-31 07:24 CST 起跑的 `harness-images` 两个 matrix 在**第二步**同时失败：
+
+```
+#3 ERROR: pull access denied, repository does not exist or may require authorization
+ERROR: failed to build: failed to solve: base-runtime:check: failed to resolve source
+metadata for docker.io/library/base-runtime:check: pull access denied
+```
+
+原因：`docker/setup-buildx-action` 起的是 docker-container 驱动的 BuildKit，它**读不到**
+宿主 docker 的本地镜像库；第一步 `build-push-action` 虽以 `load: true` 把 `base-runtime:check`
+载进宿主 docker，第二步 `BASE_IMAGE=base-runtime:check` 仍被当成 docker.io 上的镜像去 pull。
+修法（`.github/workflows/image-build-check.yml`）：这个 job 去掉 setup-buildx/build-push-action，
+两步都改用默认 builder 的 `docker build`（与宿主共用一个本地镜像库，tag 直接命中）。
+工作流已跑过 YAML 解析；修后复跑结果见 3c。**这一格当时是红的，不是绿的。**
+
+### 3c) CI 修后复跑（run 52867580341，快照 39fbf5c3e8 之后一版）
+
+修掉 buildx 那处后，`harness-images` 两个 matrix 都真跑出数了（GH runner，`docker save |
+gzip -9` 上界口径，即 registry 实际拉取字节的上界）：
+
+| 镜像 | 实测 | 预算 | 判定 |
+|---|---|---|---|
+| `base-runtime` | **117.2MB**（117,167,759 B） | 200MB | OK |
+| `runtime-acp-claude-code` | **203.2MB**（203,241,785 B） | 450MB | OK |
+| `runtime-acp-opencode` | **368.3MB**（368,302,927 B） | 350MB | **OVER** |
+
+对照基线：旧单体 `zhiyantai-platform:sha-4234364` registry 压缩 1,160MB / CI 报 5.58GB。
+拆薄后 base + 一个 harness 的两层合计 **320.4MB**（claude-code），约基线的 **27.6%**；
+再叠上「一个 worker 只拉自己那个 harness」——不用拖 dsh / 浏览器 / 别的 harness。
+
+同时 base 构建 21s、harness 构建 14s、闸门 18s（同一 job 59s 完成）：`base.Dockerfile` 里
+`mirrors.aliyun.com` 默认换成 Debian 官方源（`ARG APT_MIRROR` 可覆盖）之后，US runner 上
+apt 从 12 分钟级降到 1s 级（日志：`Fetched 27.1 MB in 0s (191 MB/s)`）。
+
+**这一次复跑暴露了两个必须在册的问题（都不是"绿了就算了"）：**
+
+1. **opencode 超预算 18.3MB（368.3 > 350）。** 原因是 `opencode-ai@1.17.3` 把 4 个
+   linux-x64 变体都装了（`opencode-linux-x64` / `-baseline` / `-musl` / `-baseline-musl`，
+   `npm view dist.unpackedSize` 各 ~150MB 解压）。修法：`docker/harness-runtime.Dockerfile`
+   的 opencode 分支装完 `rm -rf` 掉 baseline/musl 三个变体，只留 glibc 的
+   `opencode-linux-x64` 并 `test -d` 断言它还在；预算表 `requirePaths` 加
+   `opencode-linux-x64`、`forbidPaths` 加被剪掉的三个路径。修后体积见 3d（待复跑回填）。
+2. **闸门失败被 `| tee` 吞了。** 这一步 `run:` 是 `node … | tee -a $GITHUB_STEP_SUMMARY`，
+   GitHub 默认 shell 是 `bash -e`（无 `pipefail`），管道退出码取 `tee` 的 0 ——
+   所以 opencode OVER 打印了 `! size: runtime-acp-opencode is 368.3MB > 350MB budget`
+   却仍然 `success`。修法：该 step `set -euo pipefail`。**修前那次 success 不算通过。**
+
+判据也因此收紧：`harness-images` 的 matrix 从 `[claude-code, opencode]` 扩到
+`[claude-code, opencode, gemini, qwen]`，四个 harness 各自出数。
+
+### 3d) 复跑（prune + pipefail 之后）
+
+（由下一轮 CI 回填。）
+
+**仍未覆盖的镜像（诚实缺口）**：`runtime-dsh`、`tool-browser`、`tool-doc-parse` 三个
+构建目标还没进 CI matrix（各自是独立 Dockerfile），`platform-api` 见 1.6。所以 1.5 的
+「逐镜像实测」目前只覆盖 base + 四个 ACP harness，不是全部 9 项。
+
 ### 4) 明确未完成的半格
 
 **逐镜像实测压缩体积尚未产出**：本机没有 docker；集群节点（cheap1/3/9）拉不到
@@ -148,3 +208,105 @@ CI：`.github/workflows/image-build-check.yml` 新增 `harness-images` job（mat
 2. spec 要求 `.facet-skills.json` 写 `{name,digest}`，初版只写了名字数组。
    修法：materializer 的读取面对两种形状都兼容（清理只认名字），session-workspace 在
    物化后升级为带 digest 的记录；回归里加了对应断言。
+
+---
+
+## P1 附 — 2.5 技能树内容寻址缓存（只读硬链）
+
+问题：会话级能力挂载把「同一份 ability」在 N 个会话里写了 N 份字节（10 个用户同 ability
+= 10 份 SKILL.md 与辅助文件）。2.5 把技能树改成按内容寻址：`<homeRoot>/exports/<name>@<digest>/`
+只落一份，其余会话是**只读硬链**（链接后置 0444）。
+
+代码：`agent-runner/skill-cache.js`（新：`skillCacheKey` / `skillCacheEntryDir` /
+`landSkillFromCache`，构建走同一个 `writeSkillTree`，先写 `.tmp` 再原子 `rename`）；
+`agent-runner/compose-acp.js` 加 `skillCacheRoot` 可选参数（缺省 null = 逐会话直接写，老路径字节不变），
+返回 `skillCache` 统计；`agent-runner/session-workspace.js` 默认把缓存根设为
+`<homeRoot>/exports`，`.facet-ability.json` 记下 `skillCache:{builds,hits,linked,copied,entries}`。
+
+### 1) 回归（6/6）
+
+```
+$ node scripts/test-skill-cache.mjs
+ok - 缓存坐标是内容的函数：正文/frontmatter/辅助文件/名字任一变化都换 key
+ok - 同 ability 两个会话：SKILL.md 与辅助文件是同一 inode，缓存只建一次
+ok - 链接后的技能只读：就地改写必须失败
+ok - 换内容 = 换条目：旧条目留在缓存里，新会话挂到新 inode；dispose 后重新命中缓存
+ok - landSkillFromCache 直接调用：build → hit，返回结构自证
+ok - orphanHomes 不把平台命名空间（sessions/、exports/）当成孤儿 agent home
+
+6/6 checks passed
+```
+
+### 2) 两会话同 ability 的实测 inode（本机 macOS，2026-12-31）
+
+```
+a.cache builds=1 hits=0   b.cache builds=0 hits=1   entry key 前缀 ec100f8eee901813（两边相同）
+SKILL.md ino a 865047063  ino b 865047063  nlink 3  mode 444
+scripts/run.sh ino a 865047065  ino b 865047065
+```
+
+`nlink 3` = 缓存条目 1 + 两个会话各 1；内容变化时换 key、换 inode（旧条目保留），
+dispose 会话树后缓存条目仍在，重开同会话命中缓存不再构建（`builds=0 hits=1`）。
+
+### 2b) 同一份回归与 inode 判据在生产 pod 内（Linux / node v25.9.0 / overlayfs）
+
+把本轮改动的 6 个文件 `kubectl cp` 进 `agent-runner-c-5fb8b659bd-shk7m:/tmp/sessprobe/app`
+（上一轮就建好的 `/app` 副本，**不动在服务的 /app**），在 pod 内跑同一份脚本：
+
+```
+$ kubectl --context cheap -n fd-prod exec agent-runner-c-5fb8b659bd-shk7m -c runner -- \
+    sh -c 'cd /tmp/sessprobe/app && node scripts/test-skill-cache.mjs'
+6/6 checks passed   （六条与 §1 同名）
+
+builds/hits a 1 0  b 0 1
+ino 21699682 21699682 same true nlink 3 mode 444
+node v25.9.0
+```
+
+即：硬链 + 0444 只读在生产的容器文件系统上成立（不是只有 macOS APFS 上成立）。
+
+### 3) 顺带修掉的 P1 缺陷：孤儿 home 回收会误删 `sessions/` 与 `exports/`
+
+`orphanHomes()` 把 `homeRoot` 下每个目录都当候选「孤儿 agent home」（只跳过 `ws`）。
+P1 新增的 `sessions/<sid>` 与 2.5 的 `exports/` 因此会被统计成孤儿，且
+`#reclaimOrphanHomes()` 在 `orphanHomeRetainDays > 0` 时会 `rmSync(<homeRoot>/sessions)`
+—— 把**在服务会话**的能力树一起删掉。修法：新增 `agent-runner/home-namespaces.js`
+（`PLATFORM_HOME_NAMESPACES = ["sessions","exports"]`）作为生产/消费两侧共用的清单，
+`orphan-homes.js` 与 manager 的 idle-TTL 扫描（`reapExternalContexts`）跳过这些命名空间；
+回归 `orphanHomes` 那一条即该修正的判据（真孤儿 `stale-agent` 仍被报出）。
+
+### A2 附 — 闸门语义修正 + 4 harness 矩阵实测（2026-12-31）
+
+- 问题一（pipefail 暴露）：`evaluate()` 对全部 9 项 enforced 预算要求有测量，per-harness 矩阵 job 只构得到 `base-runtime + 自己那个 harness`，于是每个 job 都因「别的镜像 missing」判红。修法：`scripts/image-size-budget.mjs` 新增 `--scope name[,name]`，只评点名的镜像（scope 外的 forbid/require 路径表也裁掉）；scope 内缺省仍判红。CI 闸门 step 传 `--scope base-runtime,runtime-acp-${{ matrix.harness }}`。`scripts/test-image-size-budget.mjs` 的「缺一个被 gate 的镜像」用例补了 scope 放行/仍红两条断言（仍 7/7 绿）。
+- 问题二：qwen job 判红在 `forbid: still ships /opt/harness/node_modules/@oven`。查 npm：`@oven/bun-linux-x64@1.4.4` 是 `@qwen-code/qwen-code@0.28.7` 自己的 optionalDependency（bun 运行时），不是别人家 SDK；`opencode-ai` 并**不**依赖 @oven。修法：`docker/image-budgets.json` 把 claude-code/gemini/qwen 三条 forbid 里的 `/opt/harness/node_modules/@oven` 换成 `/opt/harness/node_modules/opencode-ai`。
+- opencode prune 后实测（run 52871962700，`--from-docker` 口径 = `docker save|gzip -9` 上界）：`runtime-acp-opencode 313.7MB (313,719,293 B) ≤ 350MB OK`，require `/opt/harness/node_modules/opencode-linux-x64` 通过，三个被剪变体 forbid 通过。
+- 4 harness 同批实测（run 52871962700 / 52870907963）：base 117.2MB OK｜claude-code 203.2MB OK｜gemini 170.5MB OK｜qwen 347.1MB OK（预算 420）｜opencode 313.7MB OK（预算 350）。对比旧单体 1,160MB 压缩 / pod rootfs≈4.0GiB。
+- 状态说明（不粉饰）：`--scope` + `@oven` 两处修正已推 gitee/main（`1524571095`），新快照已发布，对应 run `52873317124` 截稿时仍在 GitHub 队列里（前面排着两个其他车道的快照 run），**尚未拿到该 run 的最终全绿结论**；qwen 的 forbid 误报在此前 run 已定位到具体包并改掉，待该 run 的 4 个 harness job 结果回填。
+
+### A3 — 会话沙箱内核（2026-12-31）
+
+**做了什么**：把设计 v2 里「会话是调度单元 / 手可丢弃 / 状态外置 / 隔离下沉 / 凭证不进沙箱 / 冷启动靠 warm pool / 配额显式拒绝」七条不变式，落成 `agent-runner/session-plane/` 五个纯函数模块 + 17 条回归 + 两份可 apply 的底座清单：
+
+- `lease.js`：一会话一租约；`ALREADY_ACTIVE` 拦住同会话并行占两个 slot；`reschedule()` 崩溃换 slot 但不换 sessionId（attempts+1）。
+- `pool.js`：按 harness 分池；一 slot 只服务一会话；池空冷建并记 `coldStarts`；`plan()` 用实测 p95 并发夹取（p95=0 只留 floor，不凭 guard 虚增）；容量到顶即拒绝。
+- `sandbox-spec.js`：显式 RuntimeClass、镜像 digest 钉住、禁 hostPort/hostNetwork/hostPID、禁 SA token、只读根、drop ALL、env 无凭证；`assertSandboxSpec` 五类越界实测都能抓；`buildNetworkPolicy` 出口默认拒绝只放 DNS+3128。
+- `session-log.js`：append-only + sha256 哈希链，`verify` 在 payload 被改的当条就报 `content-tampered`（brokenAt=3），`replay` 重放出 `["read","edit","bash"]`。
+- `quota.js`：`concurrent-limit / cpu-seconds-exhausted / disk-limit` 各自可解释；回收护栏「有 Pending 就跳过」「`LEASE_MIN_AGE` ≥ 最坏拉取×1.5，否则给出 minRequiredSec」。
+
+**真跑**：`node scripts/test-session-plane.mjs` → `17/17 checks passed`（含 10 用户 × 5 harness 端到端算例：10 个 slot 互不共享、warm 6 / cold 4）。`node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A3` pass。
+
+**没做到的（如实记录，因此 4.8/4.9 保持未勾）**：`kubectl --context cheap get runtimeclass` 目前只有 k3s 自带的 `crun / lunatic / nvidia / nvidia-experimental / slight / spin / wasmedge / wasmer / wasmtime` —— **集群里没有 gvisor**。runsc 需在每台节点装二进制并改 containerd/k3s 的 runtime handler 后重启，属节点级操作，本轮未执行；egress-proxy 也未部署。所以「runsc 真生效」「NetworkPolicy 真拦」两条尚未验证，只有内核与清单在册。`manager.js` 仍是「一个 runner pod 内多会话 + 8891+ 端口段」的老形态（5.1 未做），会话状态也仍在 pod 内（6.1 未做）。
+
+### A2 附 — 4 harness 矩阵全绿（run `52875193444`，2026-12-31）
+
+`--scope` 语义修正 + `forbid` 改成拉黑 `opencode-ai` 之后，CI 上 4 个 harness job **全部 success**，各自的 `docker save | gzip -9` 上界读数：
+
+| 镜像 | 实测字节 | MB | 预算 | 结论 |
+|---|---|---|---|---|
+| base-runtime | 117,166,103–117,171,101（4 job 各自重建，随机偏差 <5KB） | ≈117.2 | ≤200 | OK |
+| runtime-acp-claude-code | 203,240,877 | ≈203.2 | ≤450 | OK |
+| runtime-acp-gemini | 170,458,726 | ≈170.5 | ≤420 | OK |
+| runtime-acp-opencode | 313,723,815（prune 掉 3 个平台变体后，此前 368.3MB OVER） | ≈313.7 | ≤350 | OK |
+| runtime-acp-qwen | 347,102,787 | ≈347.1 | ≤420 | OK |
+
+旧单体为 1,160MB 压缩 / pod rootfs≈4.0GiB。仍缺 `runtime-dsh` / `tool-browser` / `tool-doc-parse` 的数字：7 镜像矩阵（含各自冒烟）已发布快照 `e6ee6d7ebb`，对应 run `52877933077` 截稿时仍在 GitHub 队列里排队，故 1.5 保持未勾。

@@ -6,7 +6,7 @@
 - [x] 1.2 `scripts/image-size-budget.mjs` + `docker/image-budgets.json`：三口径读数（`--from-skopeo` 权威压缩层和、`--from-docker` 上界 proxy、`--report` 纯评估），逐镜像比预算并点名，超阈非零退出；同时核 `forbidPaths`（别的 harness/浏览器混进来）与 `requirePaths`（声明的依赖被少装）。
 - [x] 1.3 `.github/workflows/image-build-check.yml` 新增 `harness-images` job：按 harness 矩阵分别构建 base + harness 镜像，逐镜像跑 1.2 的闸门并写进 step summary，任一超阈 fail。
 - [x] 1.4 `scripts/test-image-size-budget.mjs`：闸门自身回归 7 例（达标 / 超 1MB 就红 / 缺读数必须红 / enforced:false 只记录 / 混入别的 harness 红 / 少装依赖红 / 真实生产单镜像必须判红）。
-- [ ] 1.5 CI 首次真跑 `harness-images` 并回填逐镜像实测压缩体积（`evidence.md` A2 段）。**这是 P0 唯一还缺的证据**：本机没有 docker、集群节点拉不到 bookworm 基线镜像，体积数字只能由 CI 的构建环境产出。
+- [ ] 1.5 CI 首次真跑 `harness-images` 并回填逐镜像实测压缩体积（`evidence.md` A2 段）。已回填：`base-runtime` 117.2MB、`runtime-acp-claude-code` 203.2MB（OK）、`runtime-acp-opencode` 368.3MB（OVER 350 → 已 prune 4 个平台变体为 1 个，待复跑回填）。仍缺：`runtime-dsh` / `tool-browser` / `tool-doc-parse` 的数字（7 镜像矩阵 + 各自冒烟已发布快照 `e6ee6d7ebb`，run `52877933077` 仍在队列里排队）—— 本卡保持未勾。已确认全绿的那批见 evidence「A2 附 — 4 harness 矩阵全绿（run 52875193444）」。
 - [ ] 1.6 P0.5 `platform-api` ≤350MB：需要给 `agent-runner` + `lib` 闭包做独立 `package.json`/lock（当前 `/app/node_modules` 872MB 是主因），把「服务端」与「执行端代码」真正拆开。此卡未做，预算表里 `platform-api` 因此标 `enforced:false` 只记录不 gate（1,160MB 实测已在册）。
 
 ## 2. P1 会话级能力挂载（Overlay Loader）
@@ -15,7 +15,7 @@
 - [x] 2.2 `agent-runner/harness/acp.js`：`turn()` 在调用方没给 cwd 时按 `spawnSpec.sessionCwdProvider(sessionId)` 解析会话 cwd 再走 `#ensureSession(sessionId, cwdOverride)`，同进程多会话各挂各的 ability；provider 缺省时逐字节走旧路径；`SESSION_CWD_MISMATCH` 仍然拦住「同一会话被塞另一个 cwd」。
 - [x] 2.3 `agent-runner/manager.js`：`AGENT_RUNNER_SESSION_ABILITY=1` 时注入 provider（能力树按会话物化，记 `#sessionAbilities`），child 退场时把名下会话目录一起回收；开关关闭时不注入，spawn 期物化 `/data/ws/<key>` 的老路径不变。
 - [x] 2.4 `scripts/test-acp-session-ability.mjs`（新）：真 spawn 一个 stdio ACP agent，同 pid 两个会话挂 A/B 两份能力，断言会话目录互不串、各自 SKILL.md 只在自家、两份 digest 不同且与 `abilityDigest` 一致、harness 收到的 cwd 正好是两个会话目录、换能力后旧技能不残留、同 digest 复用、dispose 只删自己那棵、会话 id 不安全即拒。4/4 绿（连跑两次稳定，hermetic：会话 id 带随机后缀，不吃全局 transcript 索引的残留）。
-- [ ] 2.5 `skills/` 内容寻址缓存（`exports/<name>@<digest>/`）+ 只读硬链进会话树：当前是逐会话写文件（正确但省不了 disk 与 inode，10 个用户同 ability 就有 10 份）。等 2.1 的 digest 成为制品坐标后做。
+- [x] 2.5 `skills/` 内容寻址缓存 + 只读硬链进会话树：`agent-runner/skill-cache.js`（`skillCacheKey` / `skillCacheEntryDir` / `landSkillFromCache`）；条目落 `<homeRoot>/exports/<name>@<digest>/`（先 `.tmp` 再原子 `rename`，构建走同一个 `writeSkillTree`），会话树里是硬链且置 0444；`compose-acp.js` 加 `skillCacheRoot`（缺省 null = 老路径字节不变），`session-workspace.js` 默认启用并把 `skillCache:{builds,hits,linked,copied,entries}` 记进 `.facet-ability.json`；`scripts/test-skill-cache.mjs` 6/6（同 inode、只读拒写、换内容换 key、dispose 后命中缓存、orphanHomes 不误删平台命名空间）。顺带修 `orphanHomes`/idle-TTL 扫描会误把 `sessions/`、`exports/` 当孤儿 home 回收的缺陷（`agent-runner/home-namespaces.js`）。
 
 ## 3. 证据与验收
 
@@ -24,8 +24,36 @@
 - [x] 3.3 `evidence.md`：A1 写入生产 pod 内真实 `claude-code-acp` 的同 pid 两会话实测（含 harness 自己 transcript 里记录的 cwd）；A2 写入闸门回归 + 生产单镜像 1,160MB 被判红的实测。
 - [x] 3.4 `scripts/probe-acp-session-ability-live.mjs`（新）：真实 harness 探针，共用 runner 的 `AGENT_RUNNER_ACP_ENV` 凭据通道，上游 429/502 退避重试三次后仍失败则原样写进证据（不许伪造成「模型看到了技能」）。
 
+## 4. P2 会话沙箱内核（一会话一沙箱，机制已落地、集群底座未装）
+
+- [x] 4.1 `agent-runner/session-plane/lease.js`（新）：租约状态机（`created/claimed/running/parked/released/failed`）+ `assertTransition`（未知状态与非法迁移都抛 `LeaseError`）+ `applyEvent`（claim/start/park/resume/release/fail）+ `reschedule()`（崩溃重调度保留 sessionId、换新 slot、attempts+1）。硬约束：同一会话不得并行占两个 slot（`ALREADY_ACTIVE`），终态不可复活。
+- [x] 4.2 `agent-runner/session-plane/pool.js`（新）：按 harness 分池的 warm slot 集合。`claim` 一个 slot 只服务一个会话、重复认领返回 `session-already-claimed`；池空则冷建并记 `coldStarts`；`release` 未超 target 回 warm、超 target 丢弃；`plan({p95Concurrency,guard,floor,max})` 按实测并发夹取（p95=0 只留 floor，不凭 guard 虚增）；`admitByCapacity` 到密度上限即拒绝。
+- [x] 4.3 `agent-runner/session-plane/sandbox-spec.js`（新）：`buildSandboxPodSpec`（RuntimeClass、digest 钉住、资源档 small/standard/heavy、按需 sidecar、workspace/tmp 卷、无 SA token、无 host 端口）+ `assertSandboxSpec`（14 类违反项）+ `buildNetworkPolicy`（出口默认拒绝，只放 DNS 与 egress-proxy:3128）。
+- [x] 4.4 `agent-runner/session-plane/session-log.js`（新）：append-only 会话日志 + sha256 哈希链（seq 单调、`verify` 定位篡改点）+ `replay`（wake 重放出 turns/toolCalls/messages）。
+- [x] 4.5 `agent-runner/session-plane/quota.js`（新）：`decideAdmission`（并发 / CPU·秒 / 磁盘超限各自可解释拒绝，不排队）+ `shouldReclaimImage`（有 Pending 跳过、`LEASE_MIN_AGE` ≥ 最坏拉取×1.5）。
+- [x] 4.6 `scripts/test-session-plane.mjs`（新）：17 条回归，17/17 绿（含 10 用户 × 5 harness 端到端算例）。
+- [x] 4.7 `agent-runner/session-plane/k8s/`（新）：`runtimeclass-gvisor.yaml`、`networkpolicy-session-sandbox.yaml`、`README.md`（runsc 节点安装 + 4 条验收 + 当前状态）。
+- [ ] 4.8 集群侧装 runsc 并 apply 底座：`kubectl --context cheap get runtimeclass` 目前只有 k3s 自带的 `crun/lunatic/nvidia/slight/spin/wasmedge/wasmer/wasmtime`，**无 gvisor**；节点侧 containerd/k3s 配置与重启属节点级操作，本卡未做，故不勾。
+- [ ] 4.9 egress-proxy 部署 + NetworkPolicy 真拦实测（沙箱直连必须超时、走代理必须成功）：未做。
+
+## 5. P3 认领 API 接进 manager（替掉 8891+ 端口段）
+
+- [ ] 5.1 把 lease/pool 接进 `agent-runner/manager.js`：一会话一沙箱 Pod、认领 warm slot、空闲 park、崩溃换 slot。当前 manager 仍是「一个 runner pod 内多会话 + 端口段」的老形态，本卡未做（依赖 4.8 的底座）。
+- [ ] 5.2 会话对外入口改为「按 sessionId 路由」而不再按端口号分配：未做。
+
+## 6. P4 状态外置与 wake
+
+- [ ] 6.1 会话事件日志落 PG append-only 表（`session-log.js` 的哈希链直接映射），ACP 侧 `wake(sessionId)` 重放恢复：内核已就绪，接线未做。
+- [ ] 6.2 产物入对象存储、workspace 卷 COW 与 turn 边界 suspend：未做。
+
+## 7. P5 护栏接线
+
+- [x] 7.1 `shouldReclaimImage` 内核（pending 感知 + 租约最小年龄不等式）已落地并有回归。
+- [ ] 7.2 现有 `image-gc` 脚本改调 7.1（现在仍是无 Pending 感知的老逻辑）：未做。
+
 ## 收口
 
-- [ ] `node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A1` 与 `--scenario A2` 均 pass
-- [ ] `node scripts/check-story-acceptance-decl.mjs execution-plane-decoupling` 通过
-- [ ] `openspec validate execution-plane-decoupling --strict` 通过
+- [x] `node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A1` 与 `--scenario A2` 均 pass（2026-12-31 复跑：A1 pass（含 2.5 的 6/6 技能缓存回归）、A2 pass）
+- [x] `node scripts/check-story-acceptance-decl.mjs execution-plane-decoupling` 通过（2 scenario valid）
+- [x] `openspec validate execution-plane-decoupling --strict` 通过（valid；blueprint 30 stories v9 strict OK）
+- [x] `node scripts/test-session-plane.mjs` 17/17 通过；`--scenario A3` pass（2026-12-31）

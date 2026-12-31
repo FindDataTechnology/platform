@@ -94,6 +94,8 @@ import { registerMypacksRoutes } from "./mypacks-routes.js";
 import { registerInfraRoutes } from "./infra-routes.js";
 import { registerCloudProviderRoutes } from "./cloud-provider.js";
 import { registerFacetSelfOpsRoute } from "./self-ops.js";
+// 跨机对外入口（openspec: cross-machine-expose）：目录 + 可插拔鉴权 + 边缘数据面。
+import { createExposeCapability } from "./expose-capability.js";
 import { registerAgentMonitoringRoutes } from "./agent-monitoring.js";
 import { registerDomainOpsRoutes } from "../server/routes/domain-ops.js";
 import { registerRuntimeRoutes } from "./runtime-status.js";
@@ -317,6 +319,12 @@ const app = express();
 installProcessGuards();
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
+// 跨机对外入口：对外域名（<slug>.<FACET_EXPOSE_DOMAIN>）的请求按 Host 分流到
+// expose 边缘（授权裁决 + node-agent 隧道 + 逐次审计）。必须挂在 express.json
+// 之前——代理请求的 body 由边缘流式读走，不经 FACET 的 JSON 解析；非对外域名
+// 的请求原样 next()，不改变 FACET 既有路由。
+const exposeCapability = createExposeCapability({ dataRoot: DATA_ROOT, env: process.env });
+exposeCapability.mountEdge(app);
 // conversation-multi-agent-ux 2.4: facet's `#/chat` mounts 壹座's ChatPage,
 // whose socket + conversation REST live in the platform gateway (one cell per
 // user). Mount the relay BEFORE express.json() so proxied bodies stream
@@ -330,6 +338,9 @@ registerChatGatewayHttpProxy(app, {
 // manifests). This GLOBAL parser must allow it or the publish route's own
 // jsonLimit is shadowed — Express runs this one first.
 app.use(express.json({ limit: "24mb" }));
+// 跨机对外入口的管理 API（/api/expose/*）与登录入口（/api/expose/auth/*）：
+// 自带账号边界（whoami），不依赖 FACET 旧的 Logto/local 身份回退。
+exposeCapability.registerRoutes(app);
 
 // L1-platform request metrics recorder (ring buffer of /api/* responses; no external deps).
 const requestMetrics = createRequestMetrics();
@@ -552,7 +563,7 @@ app.all("/api/mypacks", rejectUnauthenticatedSoft);
 app.all("/api/mypacks/*", rejectUnauthenticatedSoft);
 function rejectUnauthenticatedSoft(_req, res) {
   res.status(501).json({
-    error: "订阅已记录。安装到运行时请在壹座内完成：打开壹座 → 设置 → 功能集 → 我的功能集。",
+    error: "安装/卸载由壹座统一管理（installed_packs 写入在壹座）；FACET 只读已安装状态。请在壹座 → Pack（发现 Pack / 管理已安装）中操作。",
     code: "INSTALL_IS_A_BASE_SURFACE",
   });
 }
@@ -1441,6 +1452,9 @@ function onListening() {
 // HOST is explicit when set (facet board pins 127.0.0.1); otherwise the historical
 // every-interface bind stays, and the identity fallback stays OFF with it.
 const server = HOST ? app.listen(PORT, HOST, onListening) : app.listen(PORT, onListening);
+// 跨机对外入口的节点代理隧道（/agent 的 WS upgrade）。要先于 chat relay 注册：
+// 它接管 /agent 并在 socket 上打标记，chat relay 见标记后不再销毁非 "/" 的 upgrade。
+exposeCapability.attachUpgrade(server);
 // Same relay for the chat socket: root WS upgrade → platform gateway as the
 // authenticated facet user (session-eligible app bearer minted per request).
 attachChatGatewayWs(server, {

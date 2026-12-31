@@ -365,3 +365,73 @@ test("obligations: unknown harness with only stdio rows is still unavailable (no
   assert.equal(out.reason, "unknown-harness");
   assert.deepEqual(out.rows, []);
 });
+
+test("tide ACP lane names map like their catalog harness (doubao-acp stdio / claude-acp http); cdp stays unknown", () => {
+  assert.equal(harnessMcpTransport("doubao-acp"), "stdio");
+  assert.equal(harnessMcpTransport("claude-acp"), "http");
+  assert.equal(harnessMcpTransport("codex-acp"), "http");
+  const bridged = mcpRowsForHarness({ harness: "doubao-acp", rows: [legalRow], bridge: BRIDGE, declared: 1 });
+  assert.equal(bridged.mode, "stdio");
+  assert.equal(bridged.rows.length, 1);
+  assert.equal(bridged.rows[0].name, "legal");
+  const http = mcpRowsForHarness({ harness: "claude-acp", rows: [legalRow], declared: 1 });
+  assert.equal(http.mode, "http");
+  assert.deepEqual(http.rows, [legalRow]);
+  assert.equal(
+    harnessMcpTransport("doubao-cdp"),
+    "unknown",
+    "the CDP bridge drops session/new mcpServers — never claim a transport for it",
+  );
+});
+
+// 2026-12-31 win-xinru3 真机：doubao 2.41.1 的 stdio MCP helper 用「行 env 原样」
+// 当子进程环境块，env: [] 在 Windows 上让 node.exe 起不来（state=FAILED /
+// HELPER_UNAVAILABLE / session/new -32603）。调用方注入 stdioEnv 后，doubao 行的
+// env 必须带上这些基础变量；http harness 的行不受影响。
+const WIN_BASE_ENV = [
+  { name: "SystemRoot", value: "C:\\Windows" },
+  { name: "PATH", value: "C:\\facet\\node;C:\\Windows\\System32" },
+];
+
+test("doubao stdio rows merge injected base env (bridged http + native stdio), never on http harness", () => {
+  const out = mcpRowsForHarness({
+    harness: "doubao-acp",
+    rows: [legalRow],
+    stdioRows: [libraryRow],
+    bridge: BRIDGE,
+    stdioEnv: WIN_BASE_ENV,
+    declared: 1,
+  });
+  assert.equal(out.mode, "stdio");
+  const bridged = out.rows.find((r) => r.name === "legal");
+  const native = out.rows.find((r) => r.name === libraryRow.name);
+  assert.deepEqual(bridged.env, WIN_BASE_ENV, "bridged row carries base env on Windows");
+  assert.equal(native.env.find((e) => e.name === "PATH").value, "C:\\facet\\node;C:\\Windows\\System32");
+  assert.ok(native.env.some((e) => e.name === "PLATFORM_DATA_DIR"), "row's own env entries survive");
+
+  const claude = mcpRowsForHarness({ harness: "claude-acp", rows: [legalRow], stdioRows: [libraryRow], stdioEnv: WIN_BASE_ENV, declared: 1 });
+  assert.deepEqual(claude.rows[0], legalRow, "http transport rows stay untouched");
+  assert.equal(JSON.stringify(claude.rows[1].env).includes("SystemRoot"), false, "http harness native row env not inflated");
+});
+
+test("row env wins over base env on name conflict; duplicate names are not emitted twice", () => {
+  const row = { ...legalRow, name: "own", url: "https://mcp.example/own", env: undefined };
+  const out = mcpRowsForHarness({
+    harness: "doubao",
+    rows: [row],
+    stdioRows: [{ ...libraryRow, env: [{ name: "PATH", value: "/row/wins" }, { name: "PLATFORM_DATA_DIR", value: "/data" }] }],
+    bridge: BRIDGE,
+    stdioEnv: [{ name: "PATH", value: "/base" }, { name: "SystemRoot", value: "C:\\Windows" }],
+    declared: 1,
+  });
+  const native = out.rows.find((r) => r.name === libraryRow.name);
+  const pathEntries = native.env.filter((e) => e.name === "PATH");
+  assert.equal(pathEntries.length, 1);
+  assert.equal(pathEntries[0].value, "/row/wins", "row-declared value is not overridden");
+  assert.equal(native.env.find((e) => e.name === "SystemRoot").value, "C:\\Windows", "missing base name is added");
+});
+
+test("without stdioEnv (darwin default) doubao rows keep env: [] — byte-compatible", () => {
+  const out = mcpRowsForHarness({ harness: "doubao-acp", rows: [legalRow], bridge: BRIDGE, declared: 1 });
+  assert.deepEqual(out.rows[0].env, []);
+});

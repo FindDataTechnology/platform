@@ -47,8 +47,19 @@ export const HTTP_MCP_HARNESSES = Object.freeze(["claude", "acp", "codex"]);
 /** Harnesses that only speak stdio MCP; they need the supergateway bridge. */
 export const STDIO_MCP_HARNESSES = Object.freeze(["doubao"]);
 
+// Tide lane names (`doubao-acp` / `claude-acp` / `codex-acp`) are what a work
+// node's FACET_WORK_ACP_SPEC carries; the transport table speaks catalog names.
+// Without this mapping a Windows work node's sessions saw `unknown-harness` and
+// every MCP row (obligations included) was reported unavailable.
+const ACP_LANE_TO_CATALOG = Object.freeze({
+  "doubao-acp": "doubao",
+  "claude-acp": "claude",
+  "codex-acp": "codex",
+});
+
 function normalizeHarness(harness) {
-  return String(harness ?? "").trim().toLowerCase();
+  const h = String(harness ?? "").trim().toLowerCase();
+  return ACP_LANE_TO_CATALOG[h] ?? h;
 }
 
 /**
@@ -91,17 +102,37 @@ function headerArgs(row) {
   return args;
 }
 
-function stdioRowFor(row, bridge) {
+function stdioRowFor(row, bridge, stdioEnv = []) {
   const name = String(row?.name ?? "").trim();
   const url = typeof row?.url === "string" ? row.url.trim() : "";
   if (!name || !url) return null; // never emit a row we cannot point somewhere
   const args = [bridge.script, "--url", url, ...headerArgs(row)];
   // env 是 doubao ACP schema 的必填字段（2026-12-18 实测：缺 env → session/new
   // -32602 "Invalid params"，且 http 行被明确拒绝 "Only stdio MCP servers are
-  // supported"）。空数组即可：node 与脚本都是绝对路径，桥本身不需要环境变量
-  // （头走 argv）。doubao helper 会把子进程 env 置为这里声明的列表，所以千万别
-  // 改回依赖继承 PATH 的命令（如裸 npx）。
-  return { type: "stdio", name, command: bridge.command, args, env: [] };
+  // supported"）。桥本身不读环境变量（头走 argv），但 doubao helper 把子进程
+  // env 置为这里声明的列表：macOS 上空数组也能起（helper 补 __CF_USER_TEXT_ENCODING），
+  // Windows 上空环境块 node.exe 起不来 → HELPER_UNAVAILABLE（2026-12-31 真机定
+  // 位，见 stdio-mcp-env.mjs）。所以由调用方注入平台基础 env，这里只做合并。
+  return { type: "stdio", name, command: bridge.command, args, env: mergeStdioEnv([], stdioEnv) };
+}
+
+// 行自身的 env 优先；基础 env 只补缺失的名字（绝不覆盖行里显式声明的值）。
+function mergeStdioEnv(env, baseEnv) {
+  const out = [];
+  const have = new Set();
+  for (const item of Array.isArray(env) ? env : []) {
+    const name = trimmedName(item?.name);
+    if (!name || typeof item?.value !== "string") continue;
+    have.add(name);
+    out.push({ name, value: item.value });
+  }
+  for (const item of Array.isArray(baseEnv) ? baseEnv : []) {
+    const name = trimmedName(item?.name);
+    if (!name || typeof item?.value !== "string" || have.has(name)) continue;
+    have.add(name);
+    out.push({ name, value: item.value });
+  }
+  return out;
 }
 
 function noneResult(declared) {
@@ -117,6 +148,7 @@ function noneResult(declared) {
  * @param {object[]} [input.rows]   rows from `acpPackMcpServers` (never raw refs)
  * @param {object[]} [input.stdioRows] 原生 stdio 行（平台义务面的 library 等）
  * @param {object} [input.bridge]   `{available:boolean, command:string}` — caller-probed
+ * @param {Array<{name:string,value:string}>} [input.stdioEnv]  stdio transport 的行要补的基础 env（Windows 系统变量；由调用方用 stdioBaseEnv() 注入，本模块保持纯）
  * @param {number} [input.declared] how many MCP refs the pack declared in total
  * @returns {{mode:"http"|"stdio"|"none"|"unavailable", rows:object[], unresolved:number, reason?:string}}
  *   `unresolved` is the same "declared but not on the wire" count in every mode:
@@ -124,8 +156,9 @@ function noneResult(declared) {
  *   it also counts rows we could not bridge; for `none` it is the declaration
  *   count. `rows` is always exactly what may be sent — never a guessed row.
  */
-export function mcpRowsForHarness({ harness, rows, stdioRows, bridge, declared } = {}) {
+export function mcpRowsForHarness({ harness, rows, stdioRows, bridge, stdioEnv, declared } = {}) {
   const list = Array.isArray(rows) ? rows : [];
+  const baseEnv = Array.isArray(stdioEnv) ? stdioEnv : [];
   // 原生 stdio 行（平台义务 MCP：知库 library-mcp.js）是 ACP 协议的公共子集，
   // 三种 harness 都能收——不经过 supergateway，也不占 pack 声明的分母。
   const native = Array.isArray(stdioRows)
@@ -156,7 +189,7 @@ export function mcpRowsForHarness({ harness, rows, stdioRows, bridge, declared }
   }
 
   if (transport === "stdio") {
-    const nativeWire = native.map((row) => stdioWireRow(row, "stdio"));
+    const nativeWire = native.map((row) => stdioWireRow(row, "stdio", baseEnv));
     // 只有原生 stdio 行、没有 http 行 → 不需要桥；直接发。
     if (list.length === 0) {
       return { mode: "stdio", rows: nativeWire, unresolved: Math.max(0, declaredCount) };
@@ -165,7 +198,7 @@ export function mcpRowsForHarness({ harness, rows, stdioRows, bridge, declared }
     if (!resolved.ok) return { mode: "unavailable", rows: [], unresolved: 0, reason: resolved.reason };
     const bridged = [];
     for (const row of list) {
-      const mapped = stdioRowFor(row, resolved);
+      const mapped = stdioRowFor(row, resolved, baseEnv);
       if (mapped) bridged.push(mapped);
     }
     // A row that cannot yield a valid stdio row (no name, no url) is dropped
@@ -190,7 +223,7 @@ export function mcpRowsForHarness({ harness, rows, stdioRows, bridge, declared }
 // doubao accepts (and its helper expects) that explicit tag, while ACP v1
 // HTTP harnesses (claude/acp/codex) model stdio as the branch WITH NO `type`.
 // Strip or add the tag at this single harness boundary; never mutate the caller.
-function stdioWireRow(row, transport) {
+function stdioWireRow(row, transport, stdioEnv = []) {
   const args = Array.isArray(row?.args) ? row.args.map(String) : [];
   const env = Array.isArray(row?.env)
     ? row.env
@@ -203,7 +236,12 @@ function stdioWireRow(row, transport) {
     args,
     env,
   };
-  if (transport === "stdio") out.type = "stdio";
+  if (transport === "stdio") {
+    out.type = "stdio";
+    // doubao（stdio transport）的 helper 用行 env 原样当子进程环境：Windows 上
+    // 必须带基础系统变量，否则 node 起不来（见 stdio-mcp-env.mjs）。
+    out.env = mergeStdioEnv(env, stdioEnv);
+  }
   if (row?._meta && typeof row._meta === "object") out._meta = row._meta;
   return out;
 }

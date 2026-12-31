@@ -28,6 +28,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   addGoalCandidates,
+  archiveGoal,
   declareGoal,
   getGoalView,
   listGoalSummaries,
@@ -53,13 +54,13 @@ import { detectWorkHarnessAvailability, openWorkHarnessSession } from "./work-se
 import { facetHarnessName } from "../../lib/harness-alias.js";
 
 export const GOAL_USAGE = [
-  "usage: facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive|continue> [options]",
+  "usage: facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|archive|scan|drive|continue|quarantine> [options]",
   "",
   "  declare --file <goal.json>",
   "      声明 goal-loop/1 目标契约（目标、完成定义、非目标、预算、候选队列）。",
   "  add-candidate --goal <id> --file <candidate.json|json-array>",
   "      追加带证据的候选缺口；已完成的 goal 会自动恢复 active。",
-  "  list [--space <name>] [--status active|paused|completed]",
+  "  list [--space <name>] [--status active|paused|completed|archived] [--all]",
   "  show --goal <id>         查看 goal 契约、全部 rounds、统计与下一步动作",
   "  status --goal <id>       紧凑状态（适合巡检/脚本）",
   "  tick --goal <id>         推进一拍：选最高分候选开 round，或给出暂停/完成决策",
@@ -68,6 +69,10 @@ export const GOAL_USAGE = [
   "      记录本地收敛/CI 反馈事件（CI 红会回到 local_converging，超过预算则暂停）。",
   "  pause --goal <id> [--note <text>]",
   "  resume --goal <id>",
+  "  archive --goal <id> [--note <text>] [--reason <text>]",
+  "      把已暂停/已完成的目标退役为 archived（保留全部 rounds 与事件可查，默认不再出现在 list 里）。",
+  "  quarantine --node <id> --seconds <n> [--reason <text>] | --list | --node <id> --clear",
+  "      把一台节点临时移出调度（缺省 600s）；--list 查当前隔离中的节点，--clear 立刻放回。",
   "  scan [--goal <id>] [--repo <dir>] [--blueprint <name>] [--domain <d>]",
   "       [--change <id,id>] [--limit N] [--dry-run] [--no-blueprints] [--no-changes]",
   "       [--no-artifacts] [--artifact-tenant <id>]",
@@ -113,6 +118,7 @@ export const GOAL_USAGE = [
 const BOOLEAN_FLAGS = new Set([
   "json", "help", "scan", "dry-run", "no-dispatch", "no-ci", "no-blueprints", "no-changes", "no-artifacts",
   "auto-continue", "watch", "wait", "all", "due-only", "force", "progress",
+  "list", "clear",
 ]);
 
 function parseGoalArgs(argv) {
@@ -650,6 +656,7 @@ async function continueOneGoalUnlocked({
         artifactStore,
         artifactTenant,
         autoExecute: Boolean(runtime.harness),
+        ignoreHarnessWait: Boolean(force),
         driveContext: buildDriveContext({ flags: effectiveFlags, runtime }),
       });
       if (Array.isArray(result.actions)) allActions.push(...result.actions);
@@ -1211,7 +1218,7 @@ export async function goalMain(argv = [], deps = {}) {
     return flags.help ? 0 : 2;
   }
   const cmd = positional[0];
-  const allowedCmds = new Set(["declare", "add-candidate", "list", "show", "status", "tick", "event", "pause", "resume", "scan", "drive", "continue"]);
+  const allowedCmds = new Set(["declare", "add-candidate", "list", "show", "status", "tick", "event", "pause", "resume", "archive", "scan", "drive", "continue", "quarantine"]);
   if (!allowedCmds.has(cmd)) {
     logError(JSON.stringify(formatError(Object.assign(new Error(`未知子命令：${cmd}`), { code: "USAGE" }))));
     return 2;
@@ -1252,7 +1259,7 @@ export async function goalMain(argv = [], deps = {}) {
       const candidates = Array.isArray(file) ? file : file?.candidates !== undefined && !file?.id ? file.candidates : file;
       result = await addGoalCandidates({ store, goalId, candidates, artifactStore: await artifactStoreForGoal(goalId), artifactTenant });
     } else if (cmd === "list") {
-      const goals = await listGoalSummaries({ store, space: flags.space ?? null, status: flags.status ?? null });
+      const goals = await listGoalSummaries({ store, space: flags.space ?? null, status: flags.status ?? null, includeArchived: Boolean(flags.all) });
       result = { goals, count: goals.length };
       if (ledger) {
         result.ledger = { source: ledger.source, ...describeGoalLedger(ledger.url) };
@@ -1297,6 +1304,9 @@ export async function goalMain(argv = [], deps = {}) {
           pauseReason: r.pauseReason ?? null,
           lastEvent: Array.isArray(r.events) && r.events.length ? (r.events[r.events.length - 1]?.type ?? null) : null,
         })),
+        // Hosts currently parked for a cooldown (harness-level failures), so the
+        // operator can see why a round landed on the machine it did.
+        nodeQuarantine: (await store.listNodeQuarantines({ now: Date.now() })).map((q) => ({ nodeId: q.nodeId, quarantinedUntil: q.quarantinedUntil, failures: q.failures, reason: q.reason })),
         nextAction: {
           action: view.nextAction.action,
           ...(view.nextAction.reason ? { reason: view.nextAction.reason } : {}),
@@ -1306,6 +1316,26 @@ export async function goalMain(argv = [], deps = {}) {
         ...(view.artifactGate ? { artifactGate: { ...summarizeArtifactGate(view.artifactGate), requirements: view.artifactGate.requirements } } : {}),
         decision: view.goal.decision ?? null,
       };
+    } else if (cmd === "quarantine") {
+      if (flags.list) {
+        const rows = await store.listNodeQuarantines({ now: Date.now() });
+        result = { ok: true, count: rows.length, nodes: rows };
+      } else if (flags.clear) {
+        const nodeId = String(flags.node ?? "").trim();
+        if (!nodeId) throw Object.assign(new Error("--clear 需要 --node <id>"), { code: "USAGE" });
+        const removed = await store.clearNodeQuarantine(nodeId);
+        result = { ok: true, cleared: removed, node: nodeId };
+      } else {
+        const nodeId = String(flags.node ?? "").trim();
+        if (!nodeId) throw Object.assign(new Error("需要 --node <id>"), { code: "USAGE" });
+        const seconds = Number(flags.seconds ?? 600);
+        if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 86400) {
+          throw Object.assign(new Error("--seconds 必须在 1..86400 之间"), { code: "USAGE" });
+        }
+        const now = Date.now();
+        const row = await store.quarantineNode({ nodeId, until: now + Math.floor(seconds * 1000), reason: flags.reason ? String(flags.reason) : "operator_quarantine", now });
+        result = { ok: true, node: row };
+      }
     } else if (cmd === "tick") {
       const goalId = requireGoalId(flags);
       result = await tickGoal({ store, goalId, artifactStore: await artifactStoreForGoal(goalId), artifactTenant, baseDir: artifactBaseDir });
@@ -1319,6 +1349,14 @@ export async function goalMain(argv = [], deps = {}) {
       result = await recordGoalEvent({ store, goalId, event, artifactStore: await artifactStoreForGoal(goalId), artifactTenant, baseDir: artifactBaseDir });
     } else if (cmd === "pause") {
       result = await pauseGoal({ store, goalId: requireGoalId(flags), note: flags.note ?? null, reason: flags.reason ?? null });
+    } else if (cmd === "archive") {
+      const goalId = requireGoalId(flags);
+      result = await archiveGoal({
+        store,
+        goalId,
+        note: flags.note ? String(flags.note) : null,
+        reason: flags.reason ? String(flags.reason) : "archived",
+      });
     } else if (cmd === "resume") {
       const goalId = requireGoalId(flags);
       result = await resumeGoal({ store, goalId, artifactStore: await artifactStoreForGoal(goalId), artifactTenant, baseDir: artifactBaseDir });

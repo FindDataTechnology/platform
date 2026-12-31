@@ -1,0 +1,52 @@
+# cross-machine-expose Specification
+
+## Purpose
+
+给开源平台（FACET）一套平台级「跨机资源接入 / 对外可达」机制：把某台机器上登记过的本地 HTTP 端口，按目录 + 授权裁决暴露到 `<slug>.<domain>`；机器侧只跑常驻出站节点代理（不需要入站端口/公网 IP）；人类身份鉴权可插拔（默认零依赖 `local`，`oidc`/`forward-auth`/`tailscale`/`none` 可配），Logto 只是 `oidc` 的 preset。
+
+## ADDED Requirements
+
+### Requirement: 可插拔人类鉴权 provider 与缺省 local
+
+系统 MUST 用 `FACET_AUTH_MODE` 选择人类鉴权 provider（`local` / `oidc` / `forward-auth` / `tailscale` / `none`）；未设置时，配置了 `OIDC_ISSUER`+`OIDC_CLIENT_ID`（或 `LOGTO_ENDPOINT`+`LOGTO_APP_ID`）MUST 选 `oidc`（preset=logto），否则 MUST 选 `local`；未知模式 MUST 启动 fail-fast。所有 provider MUST 归一成同一身份形状 `{email, groups, name, provider, via}`。`local` MUST 在首次启动生成一次性 bootstrap 令牌文件（0600、24h），首登（scrypt 口令）建管理员后删除；会话 MUST 为 HMAC 签名 HttpOnly cookie。`forward-auth` MUST 只信 `FACET_AUTH_TRUSTED_PROXIES`（空=仅回环）来源，配置了共享密钥时 MUST 校验密钥头。`tailscale` MUST 只信本机回环转发的 `Tailscale-User-Login` 头并支持 allow 列表。`none` MUST 只在本机直连（回环连接+回环 Host）放行。
+
+#### Scenario: 缺省不走 Logto；企业可换 OIDC/反代
+
+- **WHEN** 空环境启动 / 仅配 `LOGTO_ENDPOINT`+`LOGTO_APP_ID` / 显式 `FACET_AUTH_MODE=forward-auth`
+- **THEN** 分别得到 `local` / `oidc(preset=logto)` / `forward-auth`；未知模式抛错；`GET /api/expose/auth/config` 暴露模式与各 provider 可用性但不含密钥
+
+### Requirement: 目录三对象与节点一次性密钥
+
+系统 MUST 用 `machine {id, account, name, agentVersion, lastSeenAt}`、`service {id, machineId, account, name, slug, upstream, mode, pathPrefixes, ttlSec, expiresAt, enabled}`、`grant {id, serviceId, sub, scope, issuedBy, expiresAt, revokedAt}` 管理对外入口。机器注册 MUST 只返回一次 `exn_` 节点密钥，落盘只存 sha256；`slug` MUST 全局唯一且只允许小写字母/数字/连字符；`upstream` MUST 只接受 `host:port`（http、显式端口、无路径/凭据）；`public-anonymous` MUST 显式登记非空 `pathPrefixes`。
+
+#### Scenario: 非法登记被拒
+
+- **WHEN** 登记 `public-anonymous` 服务未带 `pathPrefixes` / slug 重复 / upstream 带路径
+- **THEN** API 返回 400 与具体错误，不写目录
+
+### Requirement: 授权裁决默认拒绝、三模式、撤销即时
+
+边缘 MUST 在读取请求 body 之前完成授权裁决（纯函数，每次现读目录、不缓存），默认拒绝：`private` 无登录 401、非归属账号 403、路径越出 service `pathPrefixes` 404；`granted` 无令牌 401、验签失败 401、服务不匹配/过期/撤销/越 scope 403、正常放行且同时受 service `pathPrefixes` 约束；`public-anonymous` 仅 `pathPrefixes` 内放行（其余 404）、超限 429、service TTL 到期 410、停用 404。grant 撤销 MUST 在下一请求立即生效（`grant-revoked`）。
+
+#### Scenario: 撤销即时
+
+- **WHEN** 持有效 grant 访问 200 后立即 `POST /api/expose/grants/:id/revoke`
+- **THEN** 同一令牌的下一请求返回 403 `grant-revoked`
+
+### Requirement: 边缘不是开放代理，逐次审计
+
+边缘 MUST 只按 `Host: <slug>.<FACET_EXPOSE_DOMAIN>` 路由到目录登记过的 service 的 upstream；非该域名请求 MUST 原样交给 FACET 既有路由；MUST NOT 支持 CONNECT/任意 host 转发。每次访问 MUST 追加审计记录（时间、slug、serviceId、machineId、mode、method、path、subject、ip、allow、status、reason、durationMs）。目标机器离线 MUST 返回 503 `machine-offline`（带 `Retry-After`），节点超时 504 `agent-timeout`。
+
+#### Scenario: 未授权与越界都有审计
+
+- **WHEN** 匿名访问 private 服务，或凭 token 访问 scope 外路径
+- **THEN** 分别 401 `login-required` / 403 `path-not-in-grant`，`GET /api/expose/audit` 可查到对应 deny 记录
+
+### Requirement: 节点代理出站连接与重连
+
+节点代理 MUST 以出站 WebSocket 连接 `<hub>/agent`（`x-expose-machine` + `Authorization: Bearer exn_…`），无/错密钥 MUST 401；连接后 MUST 发送 `hello`（带 agentVersion）并周期心跳；断线 MUST 指数退避重连；收到 `http-request` 帧 MUST 仅转发到帧指定的、登记过的 `host:port` upstream 并把 `http-response` 回传。`/agent` 的 upgrade MUST 与同进程其它 upgrade 监听器（chat 代理）共存：接管后打标记，其它监听器不得销毁；无 chat 监听器时非 `/agent` 的 upgrade MUST 被销毁而非悬挂。
+
+#### Scenario: 机器离线与恢复
+
+- **WHEN** 节点进程停止后访问其服务，或节点重启（重连）后再访问
+- **THEN** 停止后 503 `machine-offline`；重连后恢复 200 且机器 `online=true`、`agentVersion` 上报

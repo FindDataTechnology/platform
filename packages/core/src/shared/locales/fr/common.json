@@ -64,6 +64,7 @@
     "objectFocusMissing": "Cet objet n’existe plus"
   },
   "nav": {
+    "dashboards": "Tableaux de bord",
     "inbox": "Boîte",
     "chat": "Discussion",
     "family": {
@@ -8200,7 +8201,18 @@
         "explainWhen": "Quand l'utiliser",
         "explainDelivers": "Ce qu'elle livre",
         "explainBoundaries": "Ce qu'elle ne fait pas (limites)",
-        "explainFallback": "Pas encore d'explication dans cette langue — version en {{language}} affichée."
+        "explainFallback": "Pas encore d'explication dans cette langue — version en {{language}} affichée.",
+        "crumbsLabel": "Fil d’Ariane",
+        "retry": "Réessayer",
+        "useTitle": "L’utiliser",
+        "useHint": "Lire n’est pas la fin : mettez la tâche dans une conversation, ou ouvrez le pack qui la fournit et son domaine.",
+        "useChat": "L’utiliser dans le chat",
+        "useChatPrompt": "Je veux utiliser la capacité « {{label}} » ({{domain}} / {{id}}) pour une tâche. Explique-moi comment démarrer et ce dont tu as besoin.",
+        "usePack": "Voir le pack qui la fournit",
+        "useDomain": "Ouvrir son domaine",
+        "boardsTitle": "Tableaux de bord construits dessus",
+        "boardsHint": "Tableaux déclarés par le pack qui fournit cette capacité ; sans déclaration, pas de données ici.",
+        "boardsNone": "Le pack qui la fournit ne déclare pas encore de tableau de bord."
       }
     },
     "detail": {
@@ -8810,7 +8822,9 @@
     "runtimeOffline": "Hors ligne",
     "runtimeUpToDate": "À jour",
     "runtimePending": "Mise à jour {{sha}} en attente",
-    "runtimeDiskWarn": "Disque faible"
+    "runtimeDiskWarn": "Disque faible",
+    "baseHomeEyebrow": "BASE · WORKBENCH DES PACKS",
+    "baseBoundaryNote": "Les packs installés vivent dans la table d’installation de Base (installation/désinstallation dans Base) ; le catalogue de tableaux de bord et la surface d’exécution proviennent de FACET."
   },
   "facetNav": {
     "abilities": "Capacités",
@@ -8930,6 +8944,25 @@
       "projectPending": "{{n}} en attente",
       "machinesSummary": "{{online}} / {{total}} en ligne",
       "moreResources": "{{n}} résultats au total"
+    }
+  },
+  "globalFind": {
+    "title": "Rechercher capacités, packs, domaines et tableaux",
+    "trigger": "Rechercher",
+    "placeholder": "Rechercher capacités / packs / domaines / tableaux",
+    "hint": "↑↓ pour naviguer · Entrée pour ouvrir · Échap pour fermer",
+    "empty": "Aucun objet correspondant",
+    "emptyQuery": "Saisissez un mot-clé : capacité, pack, domaine, tableau",
+    "loading": "Lecture de l’index…",
+    "error": "Impossible de lire l’index",
+    "retry": "Réessayer",
+    "close": "Fermer la recherche",
+    "groups": {
+      "ability": "Capacités",
+      "pack": "Packs",
+      "domain": "Domaines",
+      "board": "Tableaux",
+      "nav": "Aller à"
     }
   }
 }

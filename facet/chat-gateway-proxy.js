@@ -118,7 +118,9 @@ export function attachChatGatewayWs(server, { resolveUser, upstream, tokenSecret
   server.on("upgrade", (req, socket, head) => {
     const path = String(req.url || "").split("?")[0];
     if (path !== "/") {
-      socket.destroy();
+      // 非 chat 根的 upgrade（如跨机 expose 的 /agent 节点隧道）：别的监听器已接管
+      // 就不要动 socket；没人接管才销毁（保持旧行为：未知 upgrade 一律拒绝）。
+      if (!socket.__facetExposeHandled) socket.destroy();
       return;
     }
     let user = null;

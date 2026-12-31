@@ -91,6 +91,7 @@ import { claimUnit, renewUnit, releaseUnit, CLAIM_HEARTBEAT_MS } from "./shared-
 import { DEFAULT_HEARTBEAT_TIMEOUT_MS, createExecutionLeaseTable } from "./execution-lease.mjs";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
 import { openSessionAbility } from "./session-workspace.js";
+import { PLATFORM_HOME_NAMESPACES, WS_NAMESPACE } from "./home-namespaces.js";
 import { MemoryCapture, compactJsonText } from "./memory-capture.js";
 import { MEMORY_DISCIPLINE, dshMemoryMount, acpMemoryMount, memoryNamespaceFor, podMemoryNamespace } from "@finddatatechnology/yongyi-client";
 import { ACP_MEMORY_OVERLAY } from "./memory-discipline-acp.js";
@@ -1105,6 +1106,8 @@ export class ChildManager {
       return 0;
     }
     for (const agentKey of agentKeys) {
+      // Platform namespaces are not agent homes (see home-namespaces.js).
+      if (agentKey === WS_NAMESPACE || PLATFORM_HOME_NAMESPACES.includes(agentKey)) continue;
       for (const dir of ["sessions", "projects", ".sessions"]) {
         const dirPath = path.join(this.config.homeRoot, agentKey, dir);
         if (!existsSync(dirPath)) continue;

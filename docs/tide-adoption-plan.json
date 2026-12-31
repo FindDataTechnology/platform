@@ -1,0 +1,47 @@
+{
+  "schema": "tide-adoption-plan/1",
+  "generatedAt": "2026-12-31T01:09:03.292Z",
+  "workspace": "/Users/chengsishi/finddata/paas-tide-workbench-redesign-wt",
+  "level": "L4-tide-native",
+  "score": 100,
+  "totalTasks": 1,
+  "tasks": [
+    {
+      "id": "coverage-backfill",
+      "priority": "P2",
+      "phase": "bind",
+      "title": "继续回补未绑定验收场景（当前 41/1669，尚缺 1628）",
+      "why": "已有绑定机制，但存量测试与蓝图场景尚未一一挂账：已绑定 29/739 故事、41/1669 场景",
+      "action": "按蓝图分组逐批回补：先选用户可见、已有测试、近期改过的故事；只挂断言与场景真正对应的测试，mock/mixed 写 note；每批跑 tide-verification validate + tide-verification-audit 更新缺口账本。",
+      "command": "node scripts/tide-verification-audit.mjs --out verification/backfill-report.md"
+    }
+  ],
+  "phases": [
+    {
+      "phase": "baseline",
+      "tasks": []
+    },
+    {
+      "phase": "bind",
+      "tasks": [
+        {
+          "id": "coverage-backfill",
+          "priority": "P2",
+          "phase": "bind",
+          "title": "继续回补未绑定验收场景（当前 41/1669，尚缺 1628）",
+          "why": "已有绑定机制，但存量测试与蓝图场景尚未一一挂账：已绑定 29/739 故事、41/1669 场景",
+          "action": "按蓝图分组逐批回补：先选用户可见、已有测试、近期改过的故事；只挂断言与场景真正对应的测试，mock/mixed 写 note；每批跑 tide-verification validate + tide-verification-audit 更新缺口账本。",
+          "command": "node scripts/tide-verification-audit.mjs --out verification/backfill-report.md"
+        }
+      ]
+    },
+    {
+      "phase": "evidence",
+      "tasks": []
+    },
+    {
+      "phase": "governance",
+      "tasks": []
+    }
+  ]
+}

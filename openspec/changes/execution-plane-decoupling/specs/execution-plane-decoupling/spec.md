@@ -23,3 +23,30 @@
 
 - **WHEN** 构建 harness 运行时镜像并运行体积预算闸门
 - **THEN** 每个镜像压缩体积不超过对应预算；claude-code 运行时镜像内不含 `@google`/`@qwen-code`/`@oven`、不含 `ms-playwright`、不含 `tesseract.js-core`；闸门对超阈与缺读数均非零退出
+
+### Requirement: 会话是执行面的调度单元（一会话一租约）
+
+执行面 MUST 以会话为调度单元：一次会话一条租约，一条租约任一时刻至多占用一个沙箱 slot；`park → resume` MAY 换新 slot（沙箱可丢弃），但 `sessionId` MUST 不变；崩溃重调度 MUST 保留 `sessionId` 并递增 `attempts`；任一 slot MUST 只服务一个会话。warm pool MUST 按 harness 分池并记账 warm 命中与冷建次数，池空时冷建而不得让会话挂死。
+
+#### Scenario: A3.1 租约与 warm pool 契约
+
+- **WHEN** 运行 `node scripts/test-session-plane.mjs`
+- **THEN** 租约状态机全绿（终态不可复活、同会话并行占两个 slot 抛 `ALREADY_ACTIVE`、重调度换 slot 保 sessionId、attempts+1）；warm pool 全绿（一 slot 一会话、重复认领 `session-already-claimed`、释放按 target 保留或丢弃、`plan` 夹取、容量到顶拒绝）
+
+### Requirement: 沙箱规格与出口默认拒绝
+
+沙箱 Pod 规格 MUST 通过 `assertSandboxSpec`：显式 `runtimeClassName`（gvisor/kata）、镜像按 digest 钉住、禁 `hostPort/hostNetwork/hostPID`、禁挂 ServiceAccount token、`harness-runner` 只读根文件系统、所有容器 `allowPrivilegeEscalation=false` 且 `drop: [ALL]`、环境变量 MUST NOT 含凭证。出口 MUST 默认拒绝，只放 DNS 与 egress-proxy。
+
+#### Scenario: A3.2 沙箱边界断言
+
+- **WHEN** 用合规参数构建沙箱 spec，再逐项破坏（去 RuntimeClass、加 hostPort、塞明文 token、清空 drop、去 digest、加 sidecar）
+- **THEN** 合规 spec 的违反项为 0；破坏后分别命中 `NO_RUNTIME_CLASS/HOST_PORT/SECRET_ENV/SECRET_VALUE/CAPS/UNPINNED_IMAGE`；`buildNetworkPolicy` 的 egress 只含 53 与 3128，ingress 只含 gateway:8891
+
+### Requirement: 会话日志外置与配额回压
+
+会话事件日志 MUST 为 append-only 并带哈希链：`verify` MUST 能定位被篡改的条目，`wake` MUST 能重放出工具调用序列。配额超限 MUST 显式拒绝并给出可解释 reason（`concurrent-limit`/`cpu-seconds-exhausted`/`disk-limit`/`cluster-capacity`），MUST NOT 排队到超时。镜像回收 MUST 在存在 Pending pod 时跳过，且 `LEASE_MIN_AGE` MUST ≥ 最坏拉取时长 × 1.5。
+
+#### Scenario: A3.3 日志、配额与回收护栏
+
+- **WHEN** 追加事件后改写其中一条 payload，再跑一次配额与回收判定
+- **THEN** `verify` 报 `content-tampered` 并给出 brokenAt；`replay` 与改写前一致；并发/CPU·秒/磁盘三种超限各自返回对应 reason；有 Pending 或租约最小年龄不足时回收被拒并给出 `minRequiredSec`

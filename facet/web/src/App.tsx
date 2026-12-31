@@ -22,6 +22,7 @@ import { DomainDetailView } from "./DomainDetailView";
 import { AbilityCatalogView } from "@platform/core/shared/components/domain/AbilityCatalogView";
 import { AbilityPortfolioBoard } from "@platform/core/shared/components/domain/AbilityPortfolioBoard";
 import { AbilityDetailView } from "@platform/core/shared/components/domain/AbilityDetailView";
+import { GlobalFindPalette } from "@platform/core/shared/components/search/GlobalFindPalette";
 import { ObjectDocDetailView, ObjectDocsView } from "./ObjectDocsView";
 import { FleetsView } from "./FleetsView";
 import { RbacView } from "./RbacView";
@@ -35,7 +36,7 @@ import { CommCenterPage } from "@platform/core/shared/pages/CommCenterPage";
 import { PackWorkbenchView } from "./PackWorkbenchView";
 import { HomeView } from "./HomeView";
 import { NavMenu } from "./NavMenu";
-import { activeNavId, consoleNav, HOME_HASH, primaryNav, SIGNED_IN_LANDED_KEY } from "./nav-model";
+import { activeNavId, consoleNav, HOME_HASH, INTRO_HASH, primaryNav } from "./nav-model";
 import { WORKBENCH_HEADER_STORAGE_KEY } from "./pack-workbench-model";
 import { HumanBoardView } from "./HumanBoardView";
 import type { FleetView as HumanFleetView } from "./HumanBoardView";
@@ -87,7 +88,9 @@ type View = "intro" | "home" | "chat" | "infra" | "packs" | "packDetail" | "cata
 type WhoamiUser = { email: string; groups: string[]; creator?: boolean; admin?: boolean; loginEnabled?: boolean } | null | undefined;
 
 const VIEW_HASH: Record<View, string> = {
-  intro: "#/",
+  // 介绍页现在有独立地址（#/intro）：`#/` 仍是它，但登录后一律落到工作台首页，
+  // 所以壳层内部（账号菜单、页脚）指向介绍页时要写明地址，不能再用 `#/`。
+  intro: INTRO_HASH,
   // 工作台首页（IA 收紧后的登录落点）：与介绍页分址——`#/` 永远是可分享的
   // 介绍页，工作台是登录后的工作面，一条 hash 不承担两种语义。
   home: HOME_HASH,
@@ -215,6 +218,8 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   const path = hash.split("?")[0];
   // 工作台首页（IA 收紧）：登录后可读；匿名深链退回介绍页（四份读面本身也 401）。
   if (path === "#/home") return user ? "home" : "intro";
+  // 介绍页的独立地址：登录后想看产品介绍不再依赖「停在 `#/`」这条隐式路径。
+  if (path === INTRO_HASH) return "intro";
   // 详情页（pack-detail-as-page 1.1）：必须**先于** `#/packs` 匹配，
   // 否则 `#/packs/<id>` 会落到列表。
   if (path.startsWith("#/packs/") && path.length > "#/packs/".length) return "packDetail";
@@ -737,6 +742,9 @@ export function App() {
   // slim one-line strip (persisted locally), and Focus canvas hides it
   // entirely while the workbench owns the full viewport.
   const [headerCollapsed, setHeaderCollapsed] = useState<boolean>(() => readHeaderCollapsed());
+  // 全局检索（⌘K）：一个入口搜能力/功能集/领域/看板/入口。打开状态放在壳层，
+  // 因为快捷键要在任何视图里都生效，而面板不属于任何一个视图。
+  const [findOpen, setFindOpen] = useState(false);
   const [workbenchImmersive, setWorkbenchImmersive] = useState(false);
   const [workbenchChatContext, setWorkbenchChatContext] = useState<string | null>(null);
   // The pack detail's chat target while the in-page window is open; `null` =
@@ -807,25 +815,15 @@ export function App() {
     setPacksView(packsViewOf(window.location.hash));
   }, [user]);
 
-  // 登录后落点：身份一到就离开介绍页，落到工作台首页（IA 收紧）。只做一次：
-  // 之后主动回到 `#/` 是「要看介绍页」，不能被再抢回去（用 sessionStorage 记账，
-  // 刷新同一次会话内也不再抢）。
+  // 登录后落点：`#/` 一律落到工作台首页。
+  //
+  // 旧实现「只抢一次」（sessionStorage 记账），结果是同一个地址在不同会话里
+  // 落点不同——首页职责漂移的来源。现在语义固定：`#/` = 登录后的工作面，
+  // 介绍页走独立地址 `#/intro`（账号菜单里有显式入口）。
   useEffect(() => {
     if (!user) return;
     const hash = window.location.hash;
     if (hash && hash !== "#/") return;
-    let landed = false;
-    try {
-      landed = window.sessionStorage.getItem(SIGNED_IN_LANDED_KEY) === "1";
-    } catch {
-      /* storage unavailable: still land once per page load */
-    }
-    if (landed) return;
-    try {
-      window.sessionStorage.setItem(SIGNED_IN_LANDED_KEY, "1");
-    } catch {
-      /* ignore */
-    }
     window.location.hash = HOME_HASH;
   }, [user]);
 
@@ -986,6 +984,8 @@ export function App() {
     ["mine", t("facetShell.account.mine")],
     // 设置面（facet-settings-surface）：账号控件里的常驻入口，深链 #/settings 同样可达。
     ["settings", t("facetShell.account.settings")],
+    // 介绍页的显式入口：登录后 `#/` 已固定落到首页，产品介绍必须有一条看得见的路。
+    ["intro", t("facetShell.entries.intro")],
     ...((user?.admin ? [["curate", t("facetShell.account.curate")]] : []) as [AccountItemId, string][]),
   ];
 
@@ -1014,6 +1014,18 @@ export function App() {
       }
       return next;
     });
+  }, []);
+
+  // ⌘K / Ctrl-K 从任何视图打开检索；Esc 由面板自己处理（输入框在焦点里）。
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setFindOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   const workbenchImmersiveActive = view === "dashboards" && workbenchImmersive;
@@ -1180,6 +1192,22 @@ export function App() {
               onSelect={(next) => go(next.id)}
             />
           )}
+          <button
+            type="button"
+            data-testid="facet-global-find-trigger"
+            aria-label={t("globalFind.title")}
+            aria-keyshortcuts="Meta+K Control+K"
+            title={`${t("globalFind.trigger")} · ⌘K`}
+            onClick={() => setFindOpen(true)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4">
+              <circle cx="7" cy="7" r="4.2" />
+              <path d="m10.2 10.2 3 3" strokeLinecap="round" />
+            </svg>
+            <span className="hidden md:inline">{t("globalFind.trigger")}</span>
+            <kbd className="hidden shrink-0 rounded border border-border px-1 font-mono text-[0.6rem] md:inline">⌘K</kbd>
+          </button>
           <LocaleSwitcher />
           {user ? (
             <AccountMenu
@@ -1408,7 +1436,14 @@ export function App() {
           )}
           {view === "abilityDetail" && (
             <Container>
-              <AbilityDetailView surface="facet" abilityId={abilityDetailId ?? ""} backHref="#/abilities" />
+              <AbilityDetailView
+                surface="facet"
+                abilityId={abilityDetailId ?? ""}
+                backHref="#/abilities"
+                openChat={() => {
+                  window.location.hash = "#/chat";
+                }}
+              />
             </Container>
           )}
           {view === "domainDetail" && (
@@ -1507,6 +1542,28 @@ export function App() {
           a cast failure's 422 explanation — was a silent no-op on the supply
           domain. Same component + close label as 壹座's shell. */}
       <ToastV2Host closeLabel={t("common.close")} />
+      {/* 全局检索：结果跳转由壳层决定（hash 直接写、外链整页跳），面板只给地址。 */}
+      <GlobalFindPalette
+        open={findOpen}
+        onClose={() => setFindOpen(false)}
+        surface="facet"
+        nav={[...primaryNav(Boolean(user)), ...consoleNav(Boolean(user))].map((item) => ({
+          id: item.id,
+          label: t(item.labelKey),
+          href: item.hash,
+        }))}
+        onOpen={(href) => {
+          if (href.startsWith("#")) {
+            window.location.hash = href;
+            return;
+          }
+          if (href.startsWith("/api/")) {
+            window.open(href, "_blank", "noopener");
+            return;
+          }
+          window.location.assign(href);
+        }}
+      />
     </div>
   );
 }

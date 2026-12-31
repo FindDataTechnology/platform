@@ -142,3 +142,22 @@ Base 当前不是「一两个页面漏了接线」，而是**共享 UI 已经先
 - 生产只读抽查（2026-12-31）：`platform.finddatatech.cloud/api/config` 返回
   `tideBoardUrl="http://10.43.71.119:3200"`、无 `resolvedLayout`；首页脚本
   `assets/index-DLNHOKcp.js`，与本地 workbench 构建版本不同步。
+
+## 2026-12-31 续：交互对齐（P1）
+
+- **Dashboards / Pack Workbench 统一**：把 FACET 的 `PackWorkbenchView`、`BoardWorkbenchView`、`pack-workbench-model`、`my-packs-model` 移入 `packages/core/src/shared/components/workbench/`，FACET 改为薄 re-export；新增 `workbench-links.ts` 做 hash ↔ path 路由适配（`#/dashboards` ↔ `/dashboards`、`#/packs/*` ↔ `/packs` / `/agents/*`、`#/tide` ↔ `/tide`）。
+- **Base 新路由与导航**：`/dashboards`（Pack Workbench 首页/IP）与 `/dashboards/:key`（workbench-spec 实时看板渲染），左侧导航新增 `Dashboards / 看板`（`nav-dashboards`，五语文案齐备），并同步 factory preset 计数测试。
+- **Pack 看板 iframe**：由 Base 自己的 `registerPackDashboardRoutes`（`server/routes/packs.js`）从本 cell 的 `installed_packs` 提供；不代理到 FACET（见下节边界收口）。
+- **稳定性**：`server/custody-backup.js` 的定时 tick 捕获设置表读取异常，避免本地首次 5 分钟 tick 因缺表把整个 server 打崩、被 supervisor 循环重启。
+- **测试**：新增 `scripts/test-workbench-links.mjs`；Base `tsc`、`check-locales`、Base/FACET `vite build` 通过；186 项相关 node 测试通过。
+
+## 2026-12-31 续：安装面 / 运行面边界收口
+
+澄清结论：**Pack 安装中心仍是壹座 Base；FACET 只是运行态能力面**，不是第二个安装中心。
+
+- **安装权威（Base）**：`server/routes/packs.js` 注册 `GET /api/mypacks`、`POST /api/mypacks/install`、`DELETE /api/mypacks/:packId` 等 cell 侧路由，写入本 cell 的 `installed_packs`；`GET /api/pack-dashboard/*` 也由 Base 从本 cell 已安装 pack 提供字节。
+- **只读投影（FACET）**：`facet/mypacks-routes.js` 只提供 `GET /api/mypacks` 读面；`facet/index.js` 的 `app.all("/api/mypacks")` / `app.all("/api/mypacks/*")` 继续以 501 `INSTALL_IS_A_BASE_SURFACE` 拒绝任何写操作，文案明确“安装/卸载由壹座统一管理”。
+- **代理白名单收口**：`gateway/facet-proxy.js` 的 `FACET_HOSTED_SURFACE_PATHS` 不再包含 `/api/pack-dashboard`、`/api/pack-dashboard/*`（以及原本就不包含 `/api/mypacks`）。共享 FACET 的 `installed_packs` 可能与本 cell 无关，把 Base 的已装 Pack 看板字节代理到 FACET 会造成 404 或跨 cell 错位；Base 继续用本地 `registerPackDashboardRoutes`。FACET 仍承接 `/api/dashboards`、`/api/workbench-specs`、`/api/ability-ops`、`/api/ability-calls` 等运行读面。
+- **Base `/dashboards` 文案标注**：共享 `PackWorkbenchView` 新增 `host?: "facet" | "base"`（默认 `facet`）；Base `PackWorkbenchPage` 传 `host="base"`，页面顶部常驻提示条 `facet-workbench-source-boundary`：「已安装 Pack 由壹座安装表管理（安装/卸载在壹座完成）；看板目录与运行面由 FACET 提供。」首页 eyebrow 同步改成「壹座 · PACK 工作台」，五语文案齐备。FACET 自身 `#/dashboards` 不显示该提示，保持原样。
+- **测试**：新增 `scripts/test-pack-install-boundary.mjs`（4 项：白名单不含安装/pack-dashboard 路径、Base 挂载安装/看板路由、FACET 只读且写面 501、Base 视图标注边界与五语 key）；`scripts/test-base-surface-proxy.mjs` 改为断言 `/api/mypacks` 与 `/api/pack-dashboard/*` 不转发到上游。
+- **单机前提**：本地 Base 与 FACET 共用同一 PostgreSQL `installed_packs`，所以两边列表一致；托管/多 cell 拓扑下 FACET 读面与本 cell 安装表不一致的问题属于部署存储边界，需保证 FACET 的只读投影指向该 cell 的 `installed_packs`（或由 Base 提供该投影）。

@@ -28,6 +28,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mcpRowsForHarness } from "./acp-mcp-rows.mjs";
 import { probeMcpBridge } from "./mcp-bridge-probe.mjs";
+import { resolvePlatformObligations } from "./platform-connections.mjs";
+import { stdioBaseEnv } from "./stdio-mcp-env.mjs";
 
 export const CAPABILITY_MCP_PLAN_SCHEMA = "capability-mcp-plan/1";
 
@@ -299,6 +301,7 @@ export function buildWorkMcpPlan({
   packsDir = null,
   harness = null,
   env = process.env,
+  platform = process.platform,
   cwd = null,
   key = undefined,
   bridge = undefined,
@@ -369,6 +372,7 @@ export function buildWorkMcpPlan({
     rows: httpRows,
     stdioRows: nativeStdioRows,
     bridge: bridge ?? probeMcpBridge(env),
+    stdioEnv: stdioBaseEnv({ env, platform }),
     declared,
   });
 
@@ -397,6 +401,108 @@ export function buildWorkMcpPlan({
       catalogFile: catalog.exists ? catalog.file : null,
       catalogError: catalog.error ?? null,
     },
+  };
+}
+
+/**
+ * Platform obligations (永忆 fd-memory + 知库 library) as a work-session MCP
+ * plan — the same default rows `facet chat` / pack sessions already get via
+ * `packMcpPlan`, for cards WITHOUT a pack (plain harness cards, capability-set
+ * cards). Endpoints come from the single source of truth
+ * (`resolvePlatformObligations`: local creds on the same machine, or the
+ * ability endpoint registry when abilities live on another machine).
+ *
+ * Shape matches `buildWorkMcpPlan` (capability-mcp-plan/1) so the caller can
+ * `mergeWorkMcpPlans` it with pack/capability/ability plans (rows dedupe by name).
+ * No endpoint → empty plan with the truthful skipped reason; never a guessed URL.
+ */
+export function buildPlatformObligationsPlan({
+  harness = null,
+  env = process.env,
+  platform = process.platform,
+  cwd = null,
+  bridge = undefined,
+  cdpBridge = false,
+  home,
+  readFileSync,
+  exists,
+} = {}) {
+  const base = { schema: CAPABILITY_MCP_PLAN_SCHEMA, harness: harness ?? null };
+  const empty = (reason, obligations) => ({
+    ...base,
+    mode: "none",
+    reason,
+    declared: 0,
+    resolved: [],
+    skipped: [],
+    rows: [],
+    unresolved: 0,
+    keyUsed: false,
+    ...(obligations ? { obligations } : {}),
+  });
+  if (cdpBridge) {
+    return empty("cdp-bridge-no-mcp", { wired: [], skipped: [{ name: "obligations", reason: "cdp-bridge-no-mcp" }] });
+  }
+  const ob = resolvePlatformObligations({
+    harness: harness ?? "",
+    env,
+    ...(cwd ? { cwd } : {}),
+    ...(home ? { home } : {}),
+    ...(readFileSync ? { readFileSync } : {}),
+    ...(exists ? { exists } : {}),
+  });
+  const httpRows = Array.isArray(ob?.httpRows) ? ob.httpRows : [];
+  const stdioRows = Array.isArray(ob?.stdioRows) ? ob.stdioRows : [];
+  const wired = Array.isArray(ob?.wired) ? ob.wired : [];
+  const skippedOb = Array.isArray(ob?.skipped) ? ob.skipped : [];
+  const obligations = {
+    wired,
+    skipped: skippedOb,
+    ...(ob?.platform?.endpointRegistry ? { endpointRegistry: ob.platform.endpointRegistry } : {}),
+  };
+  const declared = httpRows.length + stdioRows.length;
+  if (declared === 0) return empty(skippedOb[0]?.reason ?? "no-obligations", obligations);
+  const mapped = mcpRowsForHarness({
+    harness,
+    rows: httpRows,
+    stdioRows,
+    bridge: bridge ?? probeMcpBridge(env),
+    stdioEnv: stdioBaseEnv({ env, platform }),
+    declared,
+  });
+  const resolved = wired.map((name) => ({
+    name,
+    ref: name,
+    pack: "platform",
+    transport: httpRows.some((r) => r?.name === name) ? "http" : "stdio",
+    source: "platform-obligation",
+  }));
+  if (mapped.rows.length === 0) {
+    const reason = mapped.reason ?? "no-wire-rows";
+    return {
+      ...base,
+      mode: mapped.mode ?? "none",
+      reason,
+      declared,
+      resolved: [],
+      skipped: wired.map((name) => ({ name, reason })),
+      rows: [],
+      unresolved: wired.length,
+      keyUsed: false,
+      obligations,
+    };
+  }
+  return {
+    ...base,
+    mode: mapped.mode,
+    reason: mapped.reason ?? null,
+    declared,
+    resolved,
+    skipped: skippedOb.map((s) => ({ name: s.name, reason: s.reason })),
+    rows: mapped.rows,
+    unresolved: mapped.unresolved ?? 0,
+    keyUsed: false,
+    obligations,
   };
 }
 

@@ -23,8 +23,8 @@
 
 ## `--harness` 的域
 
-- `tide ask --harness` = **运行线**（`dsh|acp`，缺省 `acp` 或环境变量 `FACET_HARNESS`），透传 `facet chat --harness`。
-- `tide dispatch --harness` = **agent 名**（`doubao|claude`）。两个域不能互换；追问时写 `doubao` 是错的。
+- `tide ask --harness` = **harness / tide 通道名**（`dsh`/`acp`/`doubao`/`claude`/`codex`/`doubao-cdp`…），不限于 `dsh|acp`。不传时用 `FACET_HARNESS` env 或配置 priority 的首个本机可用项（通常 `doubao-cdp`/`doubao-acp`）。经 `canonicalHarnessName` 归一（`doubao`→`doubao-cdp`、`claude`→`claude-acp`），再由 `facetHarnessName` 映射为 facet catalog 名（`doubao`/`claude`/`codex`/原样）透传 `facet chat --harness`。
+- `tide dispatch --harness` = **worker 通道名**（同一套别名，`doubao|claude|...`）。
 - `--model` 同样透传给 `facet chat`。
 
 ## 参数拼装（`facetChatArgs`）

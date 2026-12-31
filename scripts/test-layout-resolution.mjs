@@ -82,7 +82,7 @@ test("factory preset follows the five-zone order and names pack-declared surface
   // 运行协作). knowledge/memory/zhiyu are pack-declared so the preset names
   // them explicitly or the default nav silently loses them.
   assert.deepEqual(FACTORY_PRESETS[FACTORY_PRESET_SLUG].nav, [
-    "workbench", "projects", "inbox", "tasks", "flows",
+    "workbench", "dashboards", "projects", "inbox", "tasks", "flows",
     "chat",
     "knowledge", "resources", "memory", "office",
     "agents", "tuning", "apps", "abilities", "domains", "product-blueprints",
