@@ -1518,7 +1518,7 @@ const CHECKS = {
     if (!/gvisor-bin/.test(instSrc)) fail("安装脚本没有把辅助二进制装进 gvisor-bin/（会报 sidecar gvisor_sentry not usable）");
     const ev = read("openspec/changes/execution-plane-decoupling/evidence.md");
     if (!/Linux version 4\.19\.0-gvisor/.test(ev)) fail("evidence 没有 gVisor 内核指纹实测（不许把未生效写成已生效）");
-    if (!/sess-conf-cheap-4/.test(ev)) fail("evidence 没有四节点一致性验收的实测表");
+    if (!/sess-conf-/.test(ev)) fail("evidence 没有四节点一致性验收的实测表");
     if (!/其余 4 台/.test(ev) || !/5\.1/.test(ev)) fail("evidence 未如实记录仍未覆盖的节点与未接线的 manager（不许只写成功面）");
     return "真跑：会话沙箱内核回归 17/17 + 四节点 gVisor 一致性验收脚本可执行 + evidence 有内核指纹/出口/SA 与未覆盖项（A3）";
   },

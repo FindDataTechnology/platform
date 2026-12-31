@@ -5,7 +5,7 @@ import { createSessionSupervisor, SupervisorError } from "../agent-runner/sessio
 import { prewarm, setTarget } from "../agent-runner/session-plane/pool.js";
 import { verify } from "../agent-runner/session-plane/session-log.js";
 
-const IMG = `100.64.0.17:5000/alpine@sha256:${"c".repeat(64)}`;
+const IMG = `registry.example.test:5000/alpine@sha256:${"c".repeat(64)}`;
 let pass = 0;
 let fail = 0;
 const checks = [];

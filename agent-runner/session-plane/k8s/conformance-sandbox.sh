@@ -7,7 +7,7 @@
 #
 # 用法：
 #   bash conformance-sandbox.sh                        # 在全部 facet.io/gvisor=true 节点各起一个探针
-#   NODES="cheap-4 cheap-7" bash conformance-sandbox.sh
+#   NODES="<node-1> <node-2>" bash conformance-sandbox.sh
 #   IMAGE=... KEEP=1 bash conformance-sandbox.sh        # 保留 Pod 供排查
 #
 # 退出码：全绿 0，任一断言失败 1。

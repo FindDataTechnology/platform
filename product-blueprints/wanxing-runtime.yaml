@@ -819,11 +819,11 @@ history:
   - version: 11
     date: 2026-12-31
     note: >-
-      A3 场景从「底座清单在册、缺 gvisor 已记录」升级为「四节点实测 gVisor 真生效」：cheap-4/5/7/8 装 runsc
+      A3 场景从「底座清单在册、缺 gvisor 已记录」升级为「四节点实测 gVisor 真生效」：四台工作节点装 runsc
       release-20261231.0 并打 facet.io/gvisor，conformance-sandbox.sh 四节点全绿（内核指纹 gVisor、直连
       公网 exit=1、走代理 exit=0、无 SA token）；仍未装 runsc 的 4 台与未接线的 manager 在 evidence A4 如实记录。
   - version: 12
     date: 2026-12-31
     note: >-
       新增 A4：会话接入层按 sessionId 路由（admit/route/release/recover + 从 append-only 日志重建），
-      离线 9/9 与真集群冒烟（cheap-8/cheap-7 两个 gVisor 沙箱、两会话两 endpoint、释放回 warm/dropped）均通过。
+      离线 9/9 与真集群冒烟（两台 gVisor 节点上的两个沙箱、两会话两 endpoint、释放回 warm/dropped）均通过。

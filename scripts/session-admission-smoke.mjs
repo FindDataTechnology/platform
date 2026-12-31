@@ -1,7 +1,7 @@
 // 会话接入冒烟：真集群上跑「n 个用户各起一个沙箱 → 按 sessionId 路由 → 释放回池」。
 //
 // 用法（需要能 kubectl --context cheap 的机器）：
-//   FACET_SMOKE_IMAGE=100.64.0.17:5000/alpine@sha256:... node scripts/session-admission-smoke.mjs
+//   FACET_SMOKE_IMAGE=<registry>/alpine@sha256:... node scripts/session-admission-smoke.mjs
 //
 // 断言（任一不满足即非零退出）：
 //   1) 两个会话各自拿到不同的 Pod 与不同的 endpoint；

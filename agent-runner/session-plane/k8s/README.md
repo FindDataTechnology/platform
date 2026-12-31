@@ -45,7 +45,7 @@ kubectl --context cheap apply -f agent-runner/session-plane/k8s/networkpolicy-se
 
 ```sh
 bash agent-runner/session-plane/k8s/conformance-sandbox.sh            # 全部 facet.io/gvisor=true 节点各起一个沙箱
-NODES="cheap-4 cheap-7" bash agent-runner/session-plane/k8s/conformance-sandbox.sh
+NODES="<node-1> <node-2>" bash agent-runner/session-plane/k8s/conformance-sandbox.sh
 ```
 
 脚本在每台节点起一个 `runtimeClassName: gvisor`、无 SA token、`runAsNonRoot 10001`、只读根文件系统、
@@ -54,18 +54,18 @@ drop ALL 的 Pod，然后逐项断言：内核指纹是 gVisor、直连公网被
 
 ## 4. 当前状态（2026-12-31，实测）
 
-`cheap` 集群 4 台工作节点（cheap-4 / cheap-5 / cheap-7 / cheap-8）已装 runsc `release-20261231.0`、已打
+集群里 4 台工作节点（node-1 / node-2 / node-3 / node-4）已装 runsc `release-20261231.0`、已打
 `facet.io/gvisor=true`；RuntimeClass `gvisor`、NetworkPolicy `session-sandbox`、`egress-proxy` 均已 apply。
 `conformance-sandbox.sh` 四节点全绿：
 
 | Pod | 节点 | 内核指纹 | 直连公网 | 走代理 3128 | SA token |
 | --- | --- | --- | --- | --- | --- |
-| sess-conf-cheap-4 | cheap-4 | gVisor（`Linux version 4.19.0-gvisor`） | 拦住(exit=1) | 通(exit=0) | absent |
-| sess-conf-cheap-5 | cheap-5 | gVisor | 拦住(exit=1) | 通(exit=0) | absent |
-| sess-conf-cheap-7 | cheap-7 | gVisor | 拦住(exit=1) | 通(exit=0) | absent |
-| sess-conf-cheap-8 | cheap-8 | gVisor | 拦住(exit=1) | 通(exit=0) | absent |
+| sess-conf-node-1 | node-1 | gVisor（`Linux version 4.19.0-gvisor`） | 拦住(exit=1) | 通(exit=0) | absent |
+| sess-conf-node-2 | node-2 | gVisor | 拦住(exit=1) | 通(exit=0) | absent |
+| sess-conf-node-3 | node-3 | gVisor | 拦住(exit=1) | 通(exit=0) | absent |
+| sess-conf-node-4 | node-4 | gVisor | 拦住(exit=1) | 通(exit=0) | absent |
 
 补充事实：
 - 沙箱内 `dmesg` 读到的是 gVisor 自己的合成内核日志（`Starting gVisor...`），不是宿主内核；
 - 同一 NetworkPolicy 下连 `10.43.0.10:443`（DNS 之外的集群内目标）也被拦，说明不是只拦公网；
-- 尚未装的其余 4 台（cheap-6 control-plane、liuliang*）保持不带 `facet.io/gvisor` 标签，调度不会把会话送过去。
+- 尚未装的其余 4 台（其中 1 台控制面、3 台工作节点）保持不带 `facet.io/gvisor` 标签，调度不会把会话送过去。
