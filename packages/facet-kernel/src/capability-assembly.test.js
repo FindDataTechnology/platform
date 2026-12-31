@@ -155,7 +155,9 @@ test("resolveCapabilitySet: role pulls required atoms plus the dependency closur
   const sel = set.selected.map((s) => `${s.id}:${s.why}`);
   assert.deepEqual(sel, ["demo-pack:alpha:role", "demo-pack:beta:dependency"]);
   assert.equal(set.budget.usedTokens, 500, "300 + 200");
-  assert.equal(set.budget.remainingTokens, 7500);
+  // DEFAULT_TOKEN_BUDGET was recalibrated 8000 → 12000 (2026-12-31, tide-guide
+  // core closure); 12000 - 300 - 200 = 11500.
+  assert.equal(set.budget.remainingTokens, 11500);
   assert.ok(set.digest.startsWith("sha256:"));
   assert.deepEqual(verifyCapabilitySetSnapshot(set), { ok: true, errors: [] });
 });

@@ -435,8 +435,10 @@ describe("ConversationUsageDetails source", () => {
 });
 
 describe("ChatPage source: usage details wiring", () => {
-  test("imports ConversationUsageDetails from @/components/chat-kit", () => {
-    assert.match(chatPageSource, /import\s*\{[^}]*ConversationUsageDetails[^}]*\}\s*from\s*"@\/components\/chat-kit"/);
+  test("imports ConversationUsageDetails from the shared chat-kit barrel", () => {
+    // ChatPage moved to packages/core (web/src/pages/ChatPage.tsx is a symlink
+    // to the shared page), so the barrel import is relative now.
+    assert.match(chatPageSource, /import\s*\{[^}]*ConversationUsageDetails[^}]*\}\s*from\s*"\.\.\/components\/chat-kit(?:\/index)?"/);
   });
 
   test("imports BarChart2 icon for usage button", () => {
