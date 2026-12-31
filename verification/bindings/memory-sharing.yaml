@@ -134,23 +134,3 @@ bindings:
   tests:
   - kind: node
     file: lib/test/scene-projection.test.mjs
-- id: bind-memory-sharing-share-audit-a1
-  blueprint: product-blueprints/memory-sharing.yaml
-  story: S-ms-share-audit
-  scenario: A1
-  title: created→viewed→revoked 事件按时间回放且只增不改（全代码面扫描无 UPDATE/DELETE）
-  evidenceMode: real
-  note: 子进程真跑 openspec 验收脚本（真 SQLite + 真 express HTTP，10/10 场景含审计回放与全代码面扫描），断言 exit 0。
-  tests:
-  - kind: node
-    file: lib/test/share-audit-acceptance.test.mjs
-- id: bind-memory-sharing-share-audit-a2
-  blueprint: product-blueprints/memory-sharing.yaml
-  story: S-ms-share-audit
-  scenario: A2
-  title: 审计记录缺失时声称分享已完成必须判红（负例子进程 exit 1 且点名 RED）
-  evidenceMode: real
-  note: 子进程真跑验收脚本 --negative-empty-audit：清空 share_events 后 shareCompletionVerdict 判红，exit 1。
-  tests:
-  - kind: node
-    file: lib/test/share-audit-acceptance.test.mjs

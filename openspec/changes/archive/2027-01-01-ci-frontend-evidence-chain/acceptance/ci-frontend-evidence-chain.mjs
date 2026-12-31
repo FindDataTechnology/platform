@@ -66,7 +66,7 @@ assert.ok(
 console.log("PASS 负例：缺截图索引 / sourceCommit 判红");
 
 // 5. 纯函数单测（node --test）：索引标记推断、上架材料索引、CLI 夹具
-const testFile = path.join(ROOT, "openspec/changes/ci-frontend-evidence-chain/acceptance/mobile-evidence-index.test.mjs");
+const testFile = path.join(ROOT, "test/mobile-evidence-index.test.mjs");
 assert.ok(existsSync(testFile), `缺纯函数测试：${testFile}`);
 const unit = spawnSync(process.execPath, ["--test", testFile], { cwd: ROOT, encoding: "utf8" });
 if (unit.stdout) process.stdout.write(unit.stdout);

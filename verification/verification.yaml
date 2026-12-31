@@ -575,18 +575,29 @@ bindings:
     scenario: A1
     title: 移动端证据索引与商店上架材料生成
     evidenceMode: mock
-    note: 归档后的 acceptance 单测用夹具索引验证证据标记与商店材料生成，不连真实 CI/设备。
+    note: 证据索引纯函数单测（公开快照随 test/ 出货）用夹具索引验证证据标记与商店材料生成，不连真实 CI/设备。
     tests:
       - kind: node
-        file: openspec/changes/archive/2027-01-01-ci-frontend-evidence-chain/acceptance/mobile-evidence-index.test.mjs
+        file: test/mobile-evidence-index.test.mjs
 
-  - id: education-public-catalog-live-evidence
-    blueprint: product-blueprints/education.yaml
-    story: us-edu-public-catalog-live
-    scenario: acc-edu-pub-1
-    title: 教育公开目录匿名真调回执与产物互锁
+  - id: bind-memory-sharing-share-audit-a1
+    blueprint: product-blueprints/memory-sharing.yaml
+    story: S-ms-share-audit
+    scenario: A1
+    title: created→viewed→revoked 事件按时间回放且只增不改（全代码面扫描无 UPDATE/DELETE）
     evidenceMode: real
-    note: 脚本按仓内在册真实回执独立复算 sha256、许可层分组与库计数；不重新发起公网请求，仅复算已记录的真运行证据。
+    note: 真 SQLite 单测（lib/test/share-package.test.mjs，公开快照随 test/ 出货）：真库落 created→viewed→revoked 事件按 seq/at 回放、仅追加源码扫描、撤回后 410 且既有事件原样保留。
     tests:
       - kind: node
-        file: scripts/test-education-public-catalog-stories.mjs
+        file: lib/test/share-package.test.mjs
+
+  - id: bind-memory-sharing-share-audit-a2
+    blueprint: product-blueprints/memory-sharing.yaml
+    story: S-ms-share-audit
+    scenario: A2
+    title: 审计记录缺失时声称分享已完成必须判红
+    evidenceMode: real
+    note: 真 SQLite 单测（lib/test/share-package.test.mjs）：清空 share_events 后 shareTrace 为空且 shareCompletionVerdict 判红；缺口径（缺 viewed）同样判红并点名缺失事件。
+    tests:
+      - kind: node
+        file: lib/test/share-package.test.mjs
