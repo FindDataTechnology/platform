@@ -69,7 +69,7 @@ bindings:
   scenario: A2
   title: 只有 tailscale/私网可达的入场地址判未达成（CLI exit 1、hall 日志与 /api/stats 如实标注）
   evidenceMode: real
-  note: 2027-01-01 真跑 hall-public-join.test.mjs A2：classifyHallBase 判 100.64.7.20 → tailscale、192.168.31.40 与 10.8.0.9 → private、127.0.0.1/localhost → loopback、studio.tailnet.ts.net → tailscale、单标签主机名 → private、非法 URL → invalid，hall.example.test 与 8.8.8.8 → public；CLI check-hall-public.mjs --base http://<tailscale-ip>:8790 exit 1 且 stdout 匹配 PUBLIC_ENTRY NOT_ACHIEVED .*tailscale.*A2 判未达成，公开基址 exit 0 PUBLIC_ENTRY ACHIEVED，缺配置 exit 2 PUBLIC_ENTRY UNKNOWN 点名 HALL_BASE；真起 hall.mjs 子进程（HALL_BASE=该 tailscale 地址，临时 LIVE_STAGE_ROOT + 随机端口）日志打 PUBLIC ENTRY NOT ACHIEVED（tailscale），/api/stats publicReachable=false、reachability.kind=tailscale、reason 匹配 CGNAT|tailscale。整套 live-stage/test/ 34/34 绿、check-repo-hygiene ok。
+  note: 2027-01-01 真跑 hall-public-join.test.mjs A2：classifyHallBase 判 <tailnet-ip> → tailscale、192.168.31.40 与 10.8.0.9 → private、127.0.0.1/localhost → loopback、studio.tailnet.ts.net → tailscale、单标签主机名 → private、非法 URL → invalid，hall.example.test 与 8.8.8.8 → public；CLI check-hall-public.mjs --base http://<tailscale-ip>:8790 exit 1 且 stdout 匹配 PUBLIC_ENTRY NOT_ACHIEVED .*tailscale.*A2 判未达成，公开基址 exit 0 PUBLIC_ENTRY ACHIEVED，缺配置 exit 2 PUBLIC_ENTRY UNKNOWN 点名 HALL_BASE；真起 hall.mjs 子进程（HALL_BASE=该 tailscale 地址，临时 LIVE_STAGE_ROOT + 随机端口）日志打 PUBLIC ENTRY NOT ACHIEVED（tailscale），/api/stats publicReachable=false、reachability.kind=tailscale、reason 匹配 CGNAT|tailscale。整套 live-stage/test/ 34/34 绿、check-repo-hygiene ok。
   tests:
   - kind: node
     file: live-stage/test/hall-public-join.test.mjs
