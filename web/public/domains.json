@@ -13855,16 +13855,38 @@
     }
    },
    "ops": [
-    "rbac.mode",
-    "rbac.policies"
+    "memory.stats",
+    "memory.entries"
    ],
    "surfaces": [
     "dashboard",
     "workbench"
    ],
    "widgets": [
-    "memory.stats",
-    "memory.entries"
+    {
+     "op": "memory.stats",
+     "type": "metric",
+     "gate": "dashboard.read",
+     "title": "记忆页",
+     "title_i18n": {
+      "en": "Memory pages",
+      "es": "Páginas de memoria",
+      "fr": "Pages de mémoire",
+      "ja": "記憶ページ"
+     }
+    },
+    {
+     "op": "memory.entries",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "最近记忆页",
+     "title_i18n": {
+      "en": "Recent memory pages",
+      "es": "Páginas de memoria recientes",
+      "fr": "Pages de mémoire récentes",
+      "ja": "最近の記憶ページ"
+     }
+    }
    ],
    "actions": [],
    "explain": {
@@ -13947,8 +13969,8 @@
     }
    },
    "ops": [
-    "rbac.mode",
-    "rbac.policies"
+    "ciyuan.summary",
+    "ciyuan.channels"
    ],
    "surfaces": [
     "dashboard",
@@ -13956,27 +13978,27 @@
    ],
    "widgets": [
     {
-     "op": "rbac.mode",
+     "op": "ciyuan.summary",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "当前档位",
+     "title": "词元通道",
      "title_i18n": {
-      "en": "Current mode",
-      "es": "Modo actual",
-      "fr": "Mode actuel",
-      "ja": "現在のモード"
+      "en": "Ciyuan channels",
+      "es": "Canales de Ciyuan",
+      "fr": "Canaux Ciyuan",
+      "ja": "詞元チャネル"
      }
     },
     {
-     "op": "rbac.policies",
+     "op": "ciyuan.channels",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "策略",
+     "title": "MCP 通道",
      "title_i18n": {
-      "en": "Policies",
-      "es": "Políticas",
-      "fr": "Politiques",
-      "ja": "ポリシー"
+      "en": "MCP channels",
+      "es": "Canales MCP",
+      "fr": "Canaux MCP",
+      "ja": "MCP チャネル"
      }
     }
    ],
@@ -14070,9 +14092,42 @@
     "workbench"
    ],
    "widgets": [
-    "knowledge.pages",
-    "knowledge.sources",
-    "knowledge.recent"
+    {
+     "op": "knowledge.pages",
+     "type": "metric",
+     "gate": "dashboard.read",
+     "title": "知识页",
+     "title_i18n": {
+      "en": "Knowledge pages",
+      "es": "Páginas de conocimiento",
+      "fr": "Pages de connaissance",
+      "ja": "ナレッジページ"
+     }
+    },
+    {
+     "op": "knowledge.sources",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "知识来源",
+     "title_i18n": {
+      "en": "Knowledge sources",
+      "es": "Fuentes de conocimiento",
+      "fr": "Sources de connaissance",
+      "ja": "ナレッジソース"
+     }
+    },
+    {
+     "op": "knowledge.recent",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "最近知识页",
+     "title_i18n": {
+      "en": "Recent knowledge pages",
+      "es": "Páginas de conocimiento recientes",
+      "fr": "Pages de connaissance récentes",
+      "ja": "最近のナレッジページ"
+     }
+    }
    ],
    "actions": [],
    "explain": {

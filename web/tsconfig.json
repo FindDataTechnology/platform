@@ -54,6 +54,9 @@
       "@platform/core": [
         "../packages/core/src/index.ts"
       ],
+      "@finddatatechnology/facet-components": [
+        "./node_modules/@finddatatechnology/facet-components"
+      ],
       "@finddatatechnology/facet-components/*": [
         "../packages/facet-components/src/*"
       ],
@@ -76,9 +79,5 @@
   "include": [
     "src",
     "vite.config.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist"
   ]
 }

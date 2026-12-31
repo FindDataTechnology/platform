@@ -67,6 +67,14 @@ test("ability catalog: 合法声明原样透出（surfaces/ops/widgets/actions�
     type: "metric",
     gate: "dashboard.read",
     title: "信息源总数",
+    // 5e9dc6b29d 给 59 个界面出口 widget 补了 title_i18n（五语标题）；投影原样透出，
+    // 这条断言写在 title_i18n 之前，补上当前形状（标题多语言不是新字段的语义变更）。
+    title_i18n: {
+      en: "Total sources",
+      es: "Fuentes totales",
+      fr: "Sources totales",
+      ja: "情報源の総数",
+    },
   });
   assert.deepEqual(board.actions, ["info-source.summary"]);
 
