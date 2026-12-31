@@ -65,7 +65,7 @@
 
 #### Scenario: 别的机器只凭枢纽地址与节点凭据调用永忆
 
-- **WHEN** 节点用 `http://127.0.0.1:<hubPort>`（或 tailnet `http://100.64.0.2:3155`）拉投影，再带节点凭据 `GET <hub>/api/expose/x/fd-memory/mcp/fd-memory?x=1`
+- **WHEN** 节点用 `http://127.0.0.1:<hubPort>`（或 tailnet `http://<hub-host>:3155`）拉投影，再带节点凭据 `GET <hub>/api/expose/x/fd-memory/mcp/fd-memory?x=1`
 - **THEN** 投影 `url` 以该枢纽基址开头（含 `publicUrl` 泛域名口径）；直连请求 200、上游收到路径 `/mcp/fd-memory?x=1` 且看不到机器凭据；无凭据/错凭据 401；非能力服务 404；取消 ability 后直连 404；移除机器后 401；审计 `via=hub-direct`
 
 ### Requirement: 枢纽直连的人类访问面与浏览器登录页
