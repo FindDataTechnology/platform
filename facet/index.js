@@ -1429,6 +1429,15 @@ app.get(["/artifacts", "/artifacts/", "/artifacts.html"], (_req, res) => {
     }
   });
 });
+// pack.distribute 发布台账管理面（人侧协作面）：独立静态页，与 /api/pack-distribute/releases 同源。
+app.get(["/pack-distributions", "/pack-distributions/", "/pack-distributions.html"], (_req, res) => {
+  const distFile = path.join(WEB_DIST, "pack-distributions.html");
+  res.sendFile(distFile, (err) => {
+    if (err && !res.headersSent) {
+      res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "web", "public", "pack-distributions.html"));
+    }
+  });
+});
 // 连接器中枢：FACET Connector Ability 的自有看板，与 /api/connector/dashboard、
 // /api/connector/tenant-overview 同源（只读投影，不代理上游控制台）。
 app.get(["/connector", "/connector/", "/connector.html"], (_req, res) => {

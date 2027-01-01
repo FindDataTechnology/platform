@@ -76,6 +76,15 @@ facet distribute releases revoke <releaseId> --reason "<原因>" [--platform] [-
 - 同租户同 pack/target/site/platformVersion 重复入账幂等；平台版本升级生成新记录。
 - revoke 默认只是台账审计登记（`platformRevoked:false`）；加 `--platform` 时仅对带 siteId/shareId 的 fd-pages 记录调用 fd-pages `revoke` 真实撤回分享后再入账，返回 `platformRevoked:true`，已撤回的分享幂等返回 `alreadyRevoked:true`。
 
+## 管理面
+
+登录后可打开 `/pack-distributions`（FACET 人侧协作面，与 `/artifacts` 同源）：
+
+- 统计当前租户发布记录数、published/revoked 数与目标数；
+- 按关键词/状态/目标筛选记录，点击查看公开发布链接、二维码、site/share、平台版本、入账/撤回审计与 `release.json` 快照；
+- 「登记撤回」只写台账（返回/展示 `platformRevoked=false`），真实撤回 fd-pages 分享用 CLI `releases revoke <id> --platform`；
+- 未登录返回 401 时展示 `/auth/login?next=/pack-distributions` 登录入口；移动端窄屏单列布局无横向溢出。
+
 ## 边界
 
 - 未真实发布时 `target.status=ready` 只表示发布包已生成，**不代表已经在目标平台发布**；只有 `fd-pages` 返回真实 `publicUrl` 后才标 `published`，其他目标不伪造 published。
@@ -88,7 +97,7 @@ facet distribute releases revoke <releaseId> --reason "<原因>" [--platform] [-
 
 ```bash
 node --test lib/pack-distribute.test.mjs lib/pack-distribution-release-store.test.mjs \
-  facet/cli/distribute-commands.test.mjs facet/pack-distribution-routes.test.mjs
+  facet/cli/distribute-commands.test.mjs facet/pack-distribution-routes.test.mjs facet/pack-distribution-ui.test.mjs
 node facet/cli/facet.js ability validate --file abilities/pack-distribute/pack.distribute.json
 ```
 

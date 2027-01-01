@@ -1371,7 +1371,7 @@ export const COMMANDS = [
     details: [
       "pack.distribute 是全局 Ability（abilities/pack-distribute/pack.distribute.json）；输出 schema 为 pack-distribution-plan/1，包含 release.json、index.html、share-copy.md、targets/<target>.md 与可选 qr.svg。",
       "安装类目标复用现有 facet install（WorkBuddy / Codex / Claude Code）；静态托管走 fd-pages。没有稳定公开 API 的平台只生成导入包与人工步骤，不模拟点击、不保存凭据，也不把未真实发起的发布记成 published。",
-      "发布台账（pack_distribution_releases）只接受 status=published 且带真实 publicUrl 的目标；revoke 默认只登记台账撤回（platformRevoked=false），加 --platform 才会调用 fd-pages revoke 真实撤回分享后再登记台账（platformRevoked=true）。",
+      "发布台账（pack_distribution_releases）只接受 status=published 且带真实 publicUrl 的目标；revoke 默认只登记台账撤回（platformRevoked=false），加 --platform 才会调用 fd-pages revoke 真实撤回分享后再登记台账（platformRevoked=true）。人侧台账管理面在 /pack-distributions。",
       "生成的 index.html 自包含样式与脚本，不依赖 FACET 服务；manifest 的 dashboards[].files 会原样落到 dashboard/<id>/ 以便整目录托管。",
     ],
   },

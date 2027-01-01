@@ -22,4 +22,5 @@
 - [x] 7.4 测试：store 单测、路由测试、CLI 台账/入账测试（共 26 条）
 - [x] 7.5 真实 PG 验证：真实发布 release.json 入账 facet 库（pdr_999e53fb7dd1c96c，published），list/show 可查；测试租户记录 revoke 后清理
 - [x] 7.6 平台侧撤回联动：`lib/fd-pages-publisher.js` 新增 `fdPagesRevokeShare`；CLI `releases revoke --platform` 真实撤回 fd-pages 分享后再入账，已撤回幂等；真实端到端验证（发布→入账→撤回→公网 404→清理）
-- [ ] 7.7 后续：台账管理面（前端列表/撤回按钮）与过期提示
+- [x] 7.7 人侧管理面 `/pack-distributions`（facet/web/public/pack-distributions.html + facet/index.js 路由 + artifacts 页入口）：统计/筛选/详情/撤回登记；Playwright 真实 PG 验证 1440 与 390 视口
+- [ ] 7.8 后续：过期提示、HTTP revoke 联动平台撤销（当前只有 CLI --platform 带凭据执行真实撤回）

@@ -113,6 +113,30 @@ bindings:
     file: facet/cli/distribute-commands.test.mjs
   - kind: node
     file: lib/pack-distribution-release-store.test.mjs
+- id: bind-pack-distribution-ledger-ui-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-ledger-ui
+  scenario: A1
+  title: /pack-distributions 列表、筛选、详情与响应式渲染
+  evidenceMode: mixed
+  note: facet/pack-distribution-ui.test.mjs 校验页面结构/同源 API/登录入口/路由与 artifacts 导航接线；2027-01-01 以临时 express 挂载真实 PG 路由 + Playwright 实测（1440×1000 与 390×844）：真实记录与临时记录 2 行、点击详情显示 publicUrl 与 release.json 快照、overflow=0、console error=0，截图 pack-distributions-ui-desktop.png / -mobile.png。
+  tests:
+  - kind: node
+    file: facet/pack-distribution-ui.test.mjs
+  - kind: node
+    file: facet/pack-distribution-routes.test.mjs
+- id: bind-pack-distribution-ledger-ui-a2
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-ledger-ui
+  scenario: A2
+  title: 管理面登记撤回与诚实提示
+  evidenceMode: mixed
+  note: facet/pack-distribution-ui.test.mjs 校验 platformRevoked=false 与 CLI --platform 提示文案；Playwright 实测填写「界面撤回冒烟」点击登记撤回并确认后，详情 badge 变 revoked、显示 revokedBy/revokeReason/revokedAt，toast 明确 platformRevoked=false，测试临时行随后清理，最终真实记录仍 published；未登录 401 登录入口由页面/路由测试覆盖。
+  tests:
+  - kind: node
+    file: facet/pack-distribution-ui.test.mjs
+  - kind: node
+    file: facet/pack-distribution-routes.test.mjs
 - id: bind-pack-distribution-iterate-a1
   blueprint: product-blueprints/pack-distribution.yaml
   story: us-pack-distribute-iterate

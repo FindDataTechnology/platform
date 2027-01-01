@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: '2027-01-01'
 vision: 让在 FACET 里做好的 pack，用一条可审计的统一路径分发到用户正在用的 Harness 与分享渠道：可安装、可打开、可转发、可迭代，而核心数据、权限和审计始终留在 FACET。
 problem: pack 做出来之后，安装入口（facet install 多 target）与市场详情页已经有了，但对外分发仍是断点：每个 Harness 的技能/MCP 路径不同，WorkBuddy / 豆包工作 / Codex / Claude Code 的对外分享设施各有边界，pack 作者只能手动拼安装说明、分享页和二维码；没有统一的发布描述、适配器边界与长期蓝图，后续接自动发布和遥测时容易把平台私有逻辑写进核心。
@@ -136,6 +136,29 @@ user_stories:
     given: 台账中是一条带 siteId/shareId 的 fd-pages published 记录，且有 fd-pages 管理凭据
     when: 运行 facet distribute releases revoke <releaseId> --platform
     then: 先调用 fd-pages revoke 真实撤回该分享，公开链接变为不可访问（HTTP 404），再把台账登记为 revoked 并返回 platformRevoked=true；重复执行时对已撤回分享幂等返回 alreadyRevoked=true；非 fd-pages 记录返回 PACK_DISTRIBUTION_PLATFORM_REVOKE_UNSUPPORTED
+- id: us-pack-distribute-ledger-ui
+  title: /pack-distributions 人侧发布台账管理面
+  as_a: 平台维护者 / pack 作者
+  i_want: 在 FACET 网页 /pack-distributions 查看当前租户发布记录、按状态/目标/关键词筛选、查看公开链接/二维码/审计与 release.json 快照，并登记撤回
+  so_that: 不依赖命令行也能核对发布状态与撤回审计，且页面诚实说明台账撤回不等于平台外链下线
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-platform-maintainer
+  - r-pack-author
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 已登录用户所在租户存在发布记录
+    when: 打开 /pack-distributions
+    then: 页面展示统计、记录列表与筛选；点击记录从 GET /api/pack-distribute/releases/:releaseId 读取详情并显示公开链接/二维码/platformVersion/审计与 release_json 快照；390×844 与 1440×1000 无横向溢出、无 console error
+  - id: A2
+    given: 选中一条 published 记录并填写撤回原因
+    when: 点击「登记撤回」并确认
+    then: 调用 POST /api/pack-distribute/releases/:releaseId/revoke，详情状态变为 revoked 并显示 revokedBy/revokeReason/revokedAt，提示明确 platformRevoked=false 与 CLI --platform 真实撤回路径；未登录 401 时展示 /auth/login?next=/pack-distributions 登录入口
 - id: us-pack-distribute-iterate
   title: 用蓝图与变更记录持续迭代分发能力
   as_a: 平台维护者
@@ -189,3 +212,6 @@ history:
 - version: 4
   date: '2027-01-01'
   note: 台账撤回联动 fd-pages：新增 fdPagesRevokeShare 与 CLI releases revoke --platform（真实撤回分享后入账、已撤回幂等），真实端到端验证 发布→入账→撤回→公网 404→清理；新增 ready 故事验收 A3。
+- version: 5
+  date: '2027-01-01'
+  note: 新增 /pack-distributions 人侧台账管理面（列表/筛选/详情/撤回登记 + artifacts 页入口），真实 PG + Playwright 1440/390 验证无 console error/无横向溢出/界面撤回成功；新增 ready 故事 us-pack-distribute-ledger-ui。
