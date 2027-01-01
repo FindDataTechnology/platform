@@ -646,3 +646,16 @@ bindings:
     tests:
       - kind: node
         file: scripts/test-mobile-checkpoints.mjs
+
+  - id: bind-facet-work-restart-sweep-a1
+    blueprint: product-blueprints/facet-core.yaml
+    story: us-facet-work-runtime
+    scenario: ac-fwr-1
+    title: 重启后中断任务补记与超龄队列触发清理
+    evidenceMode: mock
+    note: 节点单测 scripts/test-cron-interruption-turn-event.mjs 用临时存储目录与进程内引擎夹具验证重启时 running→interrupted 改写、sweep 恰落一行且幂等，并让夹具定时窗口随当前月份偏移避开跨年触发窗口；scripts/test-queue-staleness.mjs 验证超龄 queued fire 丢弃与年周期按 365/366 天豁免。不启动真实调度服务、不连外部依赖。
+    tests:
+      - kind: node
+        file: scripts/test-cron-interruption-turn-event.mjs
+      - kind: node
+        file: scripts/test-queue-staleness.mjs
