@@ -258,3 +258,66 @@ test("pack-distribution routes: revoke with platform=true invokes fd-pages then 
   assert.equal((await store.getRelease({ tenantId: "t1", id: otherId })).status, "published");
   assert.equal(calls.length, 1);
 });
+
+test("pack-distribution routes: public telemetry POST is exempt from strict RBAC identity gate", async () => {
+  const { rbacMiddleware } = await import("./rbac-routes.js");
+  const savedSecret = process.env.RBAC_IDENTITY_SECRET;
+  const savedRequire = process.env.RBAC_IDENTITY_REQUIRE;
+  process.env.RBAC_IDENTITY_SECRET = "rbac-identity-test-secret-0123456789";
+  process.env.RBAC_IDENTITY_REQUIRE = "1";
+  try {
+    const mw = rbacMiddleware({
+      resolveUser: () => null,
+      channel: "facet-api",
+      store: {
+        livePolicies: async () => [],
+        recordDecision: async () => {},
+      },
+    });
+    let passed = false;
+    const res = {
+      statusCode: null,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(body) {
+        this.body = body;
+        return this;
+      },
+      set() {},
+    };
+    await mw({ method: "POST", path: "/api/pack-distribute/events", headers: {}, get: () => null }, res, () => {
+      passed = true;
+    });
+    assert.equal(passed, true, "events beacon must reach the public route");
+    assert.equal(res.statusCode, null);
+    assert.equal(res.body, undefined);
+
+    // Other write routes still require a credential under strict mode.
+    const denied = {
+      statusCode: null,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(body) {
+        this.body = body;
+        return this;
+      },
+      set() {},
+    };
+    let passedOther = false;
+    await mw({ method: "POST", path: "/api/packs", headers: {}, get: () => null }, denied, () => {
+      passedOther = true;
+    });
+    assert.equal(passedOther, false);
+    assert.equal(denied.statusCode, 401);
+    assert.equal(denied.body.code, "RBAC_IDENTITY_INVALID");
+  } finally {
+    if (savedSecret == null) delete process.env.RBAC_IDENTITY_SECRET;
+    else process.env.RBAC_IDENTITY_SECRET = savedSecret;
+    if (savedRequire == null) delete process.env.RBAC_IDENTITY_REQUIRE;
+    else process.env.RBAC_IDENTITY_REQUIRE = savedRequire;
+  }
+});

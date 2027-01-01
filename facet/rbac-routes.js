@@ -39,11 +39,17 @@ import {
 } from "../lib/rbac-entry-issuer.js";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-// Device-pairing doors authenticate themselves with a bind code / Ed25519
-// challenge signature (facet/pairing.js). Anonymous callers MUST be able to
-// reach them even under RBAC_IDENTITY_REQUIRE=1 — the route itself is the auth
-// boundary, and rejecting here breaks `facet publish` pairing.
-const SELF_AUTH_WRITE_PATHS = new Set(["/api/app/challenge", "/api/app/login", "/api/app/pair"]);
+// 设备配对门用 bind code / Ed25519 挑战签名自证（facet/pairing.js）；
+// pack.distribute 的公开遥测上报（/api/pack-distribute/events）是浏览器 sendBeacon
+// 的无 Cookie 公开写面，只有事件白名单 + 按 IP/siteId 限流 + 按 siteId+shareId 归因，
+// 不读取也不要求身份凭据。这些路由自身就是边界，匿名调用必须能到达路由而不是被
+// RBAC_IDENTITY_REQUIRE=1 的缺凭证 401 挡在门外。
+const PUBLIC_WRITE_PATHS = new Set([
+  "/api/app/challenge",
+  "/api/app/login",
+  "/api/app/pair",
+  "/api/pack-distribute/events",
+]);
 const METHOD_ACTION = {
   GET: "read",
   HEAD: "read",
@@ -683,7 +689,7 @@ export function rbacMiddleware({
   store,
   channel = "facet-api",
   shouldCheck = (req) =>
-    WRITE_METHODS.has(req.method) && !req.path.startsWith("/api/rbac") && !SELF_AUTH_WRITE_PATHS.has(req.path),
+    WRITE_METHODS.has(req.method) && !req.path.startsWith("/api/rbac") && !PUBLIC_WRITE_PATHS.has(req.path),
   onError = null,
   // 策略读面是热路径：DB 抖动不能把每个写请求拖成 5s 等待。超时即熔断 30s，
   // 期间按空策略集走默认档（并如实写进 reason），恢复后自动再试。
