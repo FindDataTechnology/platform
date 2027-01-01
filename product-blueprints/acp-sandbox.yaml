@@ -25,7 +25,7 @@ out_of_scope:
 - 不替代现有工具权限裁决（acp-tool-permission-policy / permission-mode-selection / agent-rbac 继续在其上叠加）
 - 不动万星门面/计费/部署契约（不新增对外 API 面）
 - 不做浏览器/桌面 GUI 沙箱；内建 dsh harness 的沙箱化留待后续，本轮聚焦 ACP 通道
-- 不从零自研 VMM/runtime（用成熟开源方案：Seatbelt/sandbox-runtime、Docker Sandboxes sbx、k8s agent-sandbox + gVisor、OpenSandbox 等）
+- 不从零自研 VMM/runtime（用成熟开源方案：Anthropic sandbox-runtime(srt) 0.0.84、Docker Sandboxes sbx、k8s agent-sandbox + gVisor、OpenSandbox 等）
 - 不做跨机器调度平台（不替换现有 k8s 调度；E2B Cloud 等 SaaS 不作默认后端）
 user_stories:
 - id: US-SBX-001
@@ -266,11 +266,11 @@ sandbox_contract:
   - 本地：facet/cli/facet.js openAcpSession() 的 spawnSpec 加 sandbox；云端：agent-runner/harness/registry.js 的 spawnSpec 加 sandbox
 candidate_backends:
   local:
-  - id: seatbelt
-    name: macOS Seatbelt（sandbox-exec，可经 Anthropic sandbox-runtime 封装）
+  - id: srt
+    name: Anthropic sandbox-runtime（srt 0.0.84；macOS 底层为 Seatbelt，Linux 底层为 bubblewrap）
     status: recommended_default
-    isolation: 进程级，共享内核；文件读写规则 + 网络限制（proxy 白名单）
-    prerequisites: 无（/usr/bin/sandbox-exec 系统自带；sandbox-runtime 为 npm 包，~7k★）
+    isolation: 进程级；srt 生成文件读写规则 + 网络 proxy 白名单（macOS 上 doubao 因 AhaNet 不走 HTTP_PROXY 降级为仅文件系统隔离 + 不受限网络，并如实标注 srt-filesystem-only-unrestricted-network）
+    prerequisites: macOS 无额外依赖；Linux 需 bubblewrap/socat/ripgrep；Windows 需每台机器交互式会话执行一次 npx @anthropic-ai/sandbox-runtime windows-install；npm 包 @anthropic-ai/sandbox-runtime 固定 0.0.84
   - id: docker-sandboxes-sbx
     name: Docker Sandboxes（sbx，microVM）
     status: optional_strong
@@ -309,8 +309,8 @@ implementation_tasks:
   - AC-SBX-001
   - AC-SBX-007
 - id: TASK-SBX-02
-  title: 本地后端：Seatbelt profile 生成 + exec stdio 传输（sandbox-exec / sandbox-runtime）
-  area: paas-tide/lib/sandbox-local.js
+  title: 本地后端：srt 设置/profile 生成 + exec stdio 传输（@anthropic-ai/sandbox-runtime 0.0.84）
+  area: paas-tide/lib/runtime-sandbox.js
   depends_on:
   - TASK-SBX-01
   acceptance:
@@ -356,11 +356,14 @@ implementation_tasks:
   - AC-SBX-001
   - AC-SBX-002
 decisions:
-  decision3_blueprint: 用户 2026-12-19 确认写入：domain=acp-sandbox，6 条用户故事 / 8 条 AC；选型按推荐——本地默认 Seatbelt（sandbox-exec / sandbox-runtime）+
+  decision3_blueprint: 用户 2026-12-19 确认写入：domain=acp-sandbox，6 条用户故事 / 8 条 AC；2027-01-01 用户确认「那就用 srt 吧」：本地默认切换为 Anthropic sandbox-runtime（srt 0.0.84，macOS Seatbelt / Linux bubblewrap / Windows windows-install），保留 compileSandboxPolicy/buildSandboxSpawnSpec API；
     可选 sbx microVM，云端默认 k8s agent-sandbox + gVisor，OpenSandbox 作同接口备选。
   decision4_scope: ''
   decision6_merge: ''
 history:
+- version: 4
+  date: '2027-01-01'
+  note: 用户确认本地 ACP 运行时沙箱切换为开源 @anthropic-ai/sandbox-runtime（srt 0.0.84），覆盖 macOS/Linux/Windows；macOS doubao 因 AhaNet 绕过 HTTP_PROXY 使用 srt 文件系统隔离 + 不受限网络（srt-filesystem-only-unrestricted-network）。
 - version: 3
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 acp-sandbox 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
@@ -370,4 +373,4 @@ history:
 - version: 1
   date: '2026-12-19'
   note: 首版：6 故事 / 8 AC；本地 Seatbelt + sbx 可选；云端 agent-sandbox+gVisor 主、OpenSandbox 备。
-updated: '2026-12-31'
+updated: '2027-01-01'

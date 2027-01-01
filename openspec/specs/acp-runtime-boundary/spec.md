@@ -7,7 +7,7 @@ TBD - created by archiving change harden-acp-runtime-boundary. Update Purpose af
 
 ### Requirement: 沙箱写面只放行任务目录与 harness 运行态
 
-ACP 子进程在 macOS 上由 `sandbox-exec` 包裹时，写操作 SHALL 只允许落在任务 cwd、临时目录与 harness 运行态必需目录；harness 配置文件与用户工作区 SHALL 被显式拒绝，即使其父目录在放行列表内。
+ACP 子进程在 macOS/Linux/Windows 上由 `@anthropic-ai/sandbox-runtime`（srt 0.0.84）包裹时，写操作 SHALL 只允许落在任务 cwd、临时目录与 harness 运行态必需目录；harness 配置文件与用户工作区 SHALL 被显式拒绝，即使其父目录在放行列表内。
 
 #### Scenario: 改写 harness 配置被拒绝
 
@@ -28,7 +28,7 @@ ACP 子进程在 macOS 上由 `sandbox-exec` 包裹时，写操作 SHALL 只允�
 
 - **GIVEN** 调用方未向 `openAcpSession` 传 `sandbox`
 - **WHEN** 会话在 macOS 上建立
-- **THEN** spawn 规格的 `enforcement.backend` 为 `darwin:sandbox-exec`，命令被 `sandbox-exec` 包装
+- **THEN** spawn 规格的 `enforcement.backend` 为 `darwin:srt`（Linux `linux:srt`、Windows `win32:srt`），命令经 srt CLI 或 macOS direct-network launcher 包装；macOS doubao 会话的 `enforcement.network` 如实标为 `srt-filesystem-only-unrestricted-network`
 
 ### Requirement: 无法强制时显式失败
 

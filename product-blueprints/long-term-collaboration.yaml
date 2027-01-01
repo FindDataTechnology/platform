@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 25
-updated: '2026-12-31'
+version: 26
+updated: '2027-01-01'
 vision: FACET 为 AI native、Multi-agent、Multi-harness 的长期协作（天、月、年）提供统一的长期 协作层：Goal Loop、Tide change、Facet work、fleet 值守、长期标准、拍板决策与记忆/知识
   这些权威对象，自动投影成人类可读、实时新鲜的工作叙事，同时生成同一来源、可预算裁剪、 可追溯引用的智能体上下文包。任何 harness 接手同一长期任务都能拿到目标、阶段、决策、 标准生效版本、证据与相关记忆；任何企业或角色都能用数据配置自己的信息密度、节奏、
   通知与升级规则；每一次改版与每一种企业交互模式都用同一套可比较的指标衡量是否真的让 连续协作变好，而不是凭感觉迭代。
@@ -692,8 +692,8 @@ user_stories:
     - cap.runtime-lifecycle-audit
     - cap.runtime-degraded-resume-checkpoint
     boundaries:
-    - 沙箱边界必须实际执行：workspaceWrites=task-cwd-only/hostWrites=forbidden 在 macOS 由 sandbox-exec 只允许写任务 cwd、临时目录与 agent 状态目录；secrets=by-reference
-      过滤环境中的凭证类变量并保留显式声明绑定；网络白名单当前只做声明审计，不得伪报 OS 级拦截
+    - 沙箱边界必须实际执行：workspaceWrites=task-cwd-only/hostWrites=forbidden 由 @anthropic-ai/sandbox-runtime（srt 0.0.84，macOS/Linux/Windows）只允许写任务 cwd、临时目录与 agent 状态目录；secrets=by-reference
+      过滤环境中的凭证类变量并保留显式声明绑定；网络默认由 srt proxy allowlist 强制，macOS doubao 因 AhaNet 不走 HTTP_PROXY 降级为 srt 文件系统隔离 + 不受限网络并如实标 srt-filesystem-only-unrestricted-network
     - 选中的能力 atom 可携带 ledgerId 绑定能力账本能力；被绑定能力必须 ready，严格模式下未绑定也 fail-closed；装配落库时自动幂等记录能力复用事件
     - 每回合自动写运行执行审计与持久检查点；同 tenant+project+sessionKey+harness 只允许一个 base lane 写者，竞争者派生确定性
     - 原生 session/load/resume 不可用回落 session/new 时显式标 resumeDegraded/resumeError，并在下次 systemPrompt 注入上次成功检查点摘要与输出摘要
@@ -738,8 +738,8 @@ user_stories:
   - id: ac-runtime-sandbox-enforced
     given: 任务 cwd、HOME 下非 agent 状态目录、以及本机真实 doubao ACP agent
     when: 运行 node --test test/runtime-closure-pg.test.mjs 与 node scripts/probe-acp-sandbox.mjs
-    then: 沙箱内允许写任务 cwd、拒绝写 HOME 非状态目录（sandbox-exec 实测非零退出且目标文件不存在）；cwd 逃逸 workspaceRoot 报 SANDBOX_CWD_ESCAPE；凭证类环境变量被过滤、显式声明绑定保留；真实
-      doubao ACP 在 darwin:sandbox-exec + env-allowlist 下 initialize 并 end_turn 输出「沙箱」
+    then: 沙箱内允许写任务 cwd、拒绝写 HOME 非状态目录（srt 实测非零退出且目标文件不存在）；cwd 逃逸 workspaceRoot 报 SANDBOX_CWD_ESCAPE；凭证类环境变量被过滤、显式声明绑定保留；真实
+      doubao ACP 在 darwin:srt（srt-filesystem-only-unrestricted-network）+ env-allowlist 下 initialize 并 end_turn 输出「沙箱」
   - id: ac-runtime-ledger-binding
     given: 能力账本中 ready 与 draft 能力、带 ledgerId 的能力声明与 capability-set 快照
     when: 运行 node --test test/runtime-closure-pg.test.mjs
@@ -1430,6 +1430,9 @@ user_stories:
     changes:
     - domain-orchestration-long-term-collaboration
 history:
+- version: 26
+  date: '2027-01-01'
+  note: 按用户「那就用 srt 吧」决定，本地 ACP 运行时沙箱从自研 Seatbelt 封装切换到开源 @anthropic-ai/sandbox-runtime（srt 0.0.84），保留 compileSandboxPolicy/buildSandboxSpawnSpec API；macOS/Linux/Windows fixture 探针 19/19，macOS 真实 doubao ACP 在 darwin:srt 下 end_turn 输出「沙箱」（macOS doubao 因 AhaNet 绕过 HTTP_PROXY 走 srt-filesystem-only-unrestricted-network）。
 - version: 25
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 long-term-collaboration 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

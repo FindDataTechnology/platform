@@ -89,12 +89,12 @@ node scripts/probe-acp-session-load.mjs
 
 ### 5.2 沙箱边界实际强制（`lib/runtime-sandbox.js`，schema `sandbox-enforcement/1`）
 
-- **写入边界**：macOS 上 `workspaceWrites=task-cwd-only` / `hostWrites=forbidden` 通过 `sandbox-exec -p <profile>` 真实执行：`(allow default)(deny file-write*)(allow file-write* ...)` 仅放行任务 cwd（原路径 + realpath）、系统临时目录（`/private/tmp`、`/private/var/folders`）与 agent 运行状态目录（`.cache`、`.claude`、`.codex`、`.config`、`.local/share/doubao-native`、`.local/state`、`.npm`、`Library/Application Support/{doubao_cli,doubao-cli,agent_infra,DoubaoWork}`、`Library/Caches/{doubao_cli,doubao-cli,agent_infra,Doubao}`、`Library/Logs/{doubao_cli,Doubao}`、`Library/Keychains`、`Library/.iphonems`、`~/Doubao`、`~/DoubaoWork`，仅存在的目录加入）。
+- **写入边界**：`workspaceWrites=task-cwd-only` / `hostWrites=forbidden` 通过开源 `@anthropic-ai/sandbox-runtime`（srt，固定 0.0.84）真实执行：每个 ACP 会话生成独立 srt settings/profile，仅放行任务 cwd（原路径 + realpath）、系统临时目录与 agent 运行状态目录（`.cache`、`.claude`、`.codex`、`.config`、`.local/share/doubao-native`、`.local/state`、`.npm`、`Library/Application Support/{doubao_cli,doubao-cli,agent_infra,DoubaoWork}`、`Library/Caches/{doubao_cli,doubao-cli,agent_infra,Doubao}`、`Library/Logs/{doubao_cli,Doubao}`、`Library/Keychains`、`Library/.iphonems`、`~/Doubao`、`~/DoubaoWork`，仅存在的目录加入）。macOS 底层由 srt 生成 Seatbelt profile，Linux 由 bubblewrap，Windows 由 srt-win（需交互式会话执行一次 `npx @anthropic-ai/sandbox-runtime windows-install`，Linux 需 bubblewrap/socat/ripgrep）。
 - **环境边界**：`secrets=by-reference` 时过滤凭证样式环境变量（名称匹配 `API_KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE_KEY|ACCESS_KEY|AUTH`），保留安全白名单（PATH/HOME/TMPDIR/LANG/LC_*/XDG_*/代理/证书等）以及枚举的 `secretRefs` / `envAllowlist` 和显式 `agent.env` / `credential.env` 绑定。注意：**不是全量白名单**，非凭证类环境变量仍会透传，文档与实现保持一致；要做严格白名单需显式列 `envAllowlist`。
 - **cwd 边界**：`assertSandboxCwd` 要求绝对路径；逃逸 `workspaceRoot` 抛 `SANDBOX_CWD_ESCAPE`。
-- **网络边界**：当前只声明并按 `declared-allowlist-audit-only` 审计，`policy.network.enforced=false`，**尚未做 OS 级出站拦截**，不得宣称已拦截。
+- **网络边界**：默认由 srt 本地 proxy 按 allowedDomains 强制（`srt-proxy-allowlist`，来自 `boundary.networkAllowlist` 与模型/凭证 baseUrl，空 allowlist 拒绝全部出站）。**已知例外**：macOS 上 doubao CLI 2.41.1 的 AhaNet 原生网络栈忽略 HTTP(S)_PROXY 并直接发 TLS socket，srt allowlist 无法承载它的控制面预检；因此 macOS doubao 会话经 `lib/srt-fs-only-launcher.mjs` 仍使用 srt 文件系统/读写沙箱，但移除网络代理白名单（`osSandbox.directNetwork=true`，`enforcement.network=srt-filesystem-only-unrestricted-network`），不得宣称对其网络做了 OS 级拦截。
 - `facet/cli/facet.js` `openAcpSession` 新增 `sandbox` 参数：编译 policy → 过滤 env → `buildSandboxSpawnSpec` 包装 command/args/env 注入 `spawnSpec`；无 sandbox 参数时行为保持不变；返回 `sandboxEnforcement` 摘要。
-- 真实探针 `node scripts/probe-acp-sandbox.mjs`：本机 doubao ACP 2.41.1 在 `darwin:sandbox-exec` + allowlist env 下 `initialize` 成功并 `end_turn` 输出「沙箱」，`/tmp/probe-acp-sandbox.json` 记录 `workspaceWrites=os-sandbox`、`hostWrites=os-sandbox`、`secrets=env-allowlist`。沙箱测试：`test/runtime-closure-pg.test.mjs` 实测 cwd 写入成功、HOME 非状态目录写入被拒（非零退出、文件不存在）、cwd 逃逸报 `SANDBOX_CWD_ESCAPE`。
+- 真实探针 `node scripts/probe-acp-sandbox.mjs`：本机 doubao ACP 2.41.1 在 `darwin:srt`（`srt-filesystem-only-unrestricted-network`）+ allowlist env 下 `initialize` 成功并 `end_turn` 输出「沙箱」，记录 `workspaceWrites=os-sandbox`、`hostWrites=os-sandbox`、`secrets=env-allowlist`、`enforcement.network=srt-filesystem-only-unrestricted-network`。沙箱测试：`test/runtime-closure-pg.test.mjs` 实测 cwd 写入成功、HOME 非状态目录写入被拒（非零退出、文件不存在）、cwd 逃逸报 `SANDBOX_CWD_ESCAPE`。
 
 ### 5.3 每回合审计、检查点、租约与幂等（共享 PG `facet`）
 
@@ -127,7 +127,7 @@ node scripts/probe-acp-session-load.mjs
 
 ### 5.6 测试与容量
 
-- 新测试 `test/runtime-closure-pg.test.mjs`（5 项）：env 凭证过滤；macOS sandbox-exec 越界写拒绝；cwd 逃逸；能力账本绑定 ready/draft/strict 与自动幂等复用；真实 PG 运行时生命周期（审计/检查点/幂等重放/并发 fork lane/租约释放）。
+- 新测试 `test/runtime-closure-pg.test.mjs`（5 项）：env 凭证过滤；macOS srt 越界写拒绝；cwd 逃逸；能力账本绑定 ready/draft/strict 与自动幂等复用；真实 PG 运行时生命周期（审计/检查点/幂等重放/并发 fork lane/租约释放）。
 - 扩展：`test/harness-runtime-pg.test.mjs`（HTTP/CLI 运行审计读面，2 项）、`facet/observability-html.test.mjs`（7 项）；`test/acp-session-continuity.test.mjs`（3 项）。
 - 手工作为真实探针：`node scripts/probe-acp-sandbox.mjs`、`node scripts/probe-acp-session-load.mjs`。
 - 契约：`node scripts/tide-audit-contract.mjs --blueprint long-term-collaboration --ledger --strict` → `ok:true, openGateFailures:0, archivedDebt:0`；能力种子 `node scripts/seed-harness-capabilities.mjs --json` → 20 个能力全部 ready（tenant `default`），新增 4 个复用事件。

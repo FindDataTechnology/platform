@@ -58,7 +58,7 @@ Capability 统一声明与运行时沙箱装配（runtime-assembly/1），以及
 
 ### Requirement: 沙箱边界实际强制
 
-`runtime-assembly/1` 的写入与环境边界 MUST 在宿主真实执行而非只声明：在 macOS 上 `workspaceWrites=task-cwd-only`/`hostWrites=forbidden` MUST 通过 `sandbox-exec` 只允许写任务 cwd、系统临时目录与 agent 状态目录，越界写 MUST 被拒绝；`secrets=by-reference` MUST 过滤环境中的凭证类变量（`*_TOKEN/*_SECRET/*_API_KEY/*_PASSWORD/*_CREDENTIAL/*_AUTH` 等）并保留枚举的 `secretRefs`/`envAllowlist` 与显式 agent/credential env；cwd 逃逸 `workspaceRoot` MUST 报 `SANDBOX_CWD_ESCAPE`；网络白名单当前只做声明审计并 MUST 如实标 `enforced=false`。真实 doubao ACP 在沙箱与过滤环境下 MUST 能完成 `initialize` 与 `end_turn`。
+`runtime-assembly/1` 的写入与环境边界 MUST 在宿主真实执行而非只声明：在 macOS/Linux/Windows 上 `workspaceWrites=task-cwd-only`/`hostWrites=forbidden` MUST 通过 `@anthropic-ai/sandbox-runtime`（srt 0.0.84）只允许写任务 cwd、系统临时目录与 agent 状态目录，越界写 MUST 被拒绝；`secrets=by-reference` MUST 过滤环境中的凭证类变量（`*_TOKEN/*_SECRET/*_API_KEY/*_PASSWORD/*_CREDENTIAL/*_AUTH` 等）并保留枚举的 `secretRefs`/`envAllowlist` 与显式 agent/credential env；cwd 逃逸 `workspaceRoot` MUST 报 `SANDBOX_CWD_ESCAPE`；网络默认由 srt proxy allowlist 强制（`srt-proxy-allowlist`），macOS doubao 因 AhaNet 绕过 HTTP_PROXY 使用 srt 文件系统隔离 + 不受限网络并 MUST 如实标 `srt-filesystem-only-unrestricted-network`，不得伪报为 proxy allowlist。真实 doubao ACP 在沙箱与过滤环境下 MUST 能完成 `initialize` 与 `end_turn`。
 
 #### Scenario: 越界写拒绝、凭证过滤与真实 ACP 沙箱运行
 
