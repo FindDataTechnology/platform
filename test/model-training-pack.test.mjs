@@ -85,7 +85,7 @@ test("global model-training ability manifests validate and satisfy every pack ab
     const result = validateAbilityManifest(ability);
     assert.deepEqual(result, { ok: true, errors: [] }, `${ability.id} must validate`);
     assert.equal(ability.schema, "ability/1");
-    assert.equal(ability.version, "1.0.0");
+    assert.equal(ability.version, "1.1.0");
     assert.equal(ability.domain, "model-training");
     assert.ok(ability.skills.length > 0, `${ability.id} must carry skill instructions`);
     assert.ok(ability.contract.boundary.length > 0, `${ability.id} must state a boundary`);

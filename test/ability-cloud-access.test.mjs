@@ -62,7 +62,7 @@ test("a revoked device is refused even with a fresh token", () => {
 });
 
 test("an expired token is refused with its own code", () => {
-  const old = token({ now: NOW - 3600, ttlSec: 60 });
+  const old = token({ now: NOW - 3_600_000, ttlSec: 60 });
   const r = decideAbilityAccess({ ability, service, device, token: old, secret: SECRET, now: NOW, grant: { tools: ["tap"] }, tool: "tap" });
   assert.equal(r.code, ACCESS_CODES.TOKEN_EXPIRED);
 });
@@ -136,7 +136,7 @@ test("audit line never carries the token or its signature", () => {
 
 test("minted tokens are short-lived by construction", () => {
   const long = mintAbilityToken({ scope: scope(), secret: SECRET, now: NOW, ttlSec: 86_400 });
-  assert.equal(long.claims.exp - long.claims.iat, 3600);
+  assert.equal(long.claims.exp - long.claims.iat, 3_600_000);
 });
 
 test("a tampered payload fails signature verification", () => {

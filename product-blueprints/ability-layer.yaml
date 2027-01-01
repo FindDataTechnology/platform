@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 26
+version: 28
 updated: '2027-01-02'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -764,6 +764,10 @@ user_stories:
     given: 本机真子进程 runner
     when: 跑 node scripts/ability-wake-demo.mjs
     then: 7 项全成立（零进程起步、真 pid、同会话不重启、idle 真停、warmHold=0 如实冷启、退出不留孤儿），exit=0
+  - id: A15
+    given: 一个尚未登录、尚未配对的本地设备，与服务端挂着生产同一份云访问路由的真 HTTP 服务
+    when: 依次做 未登录挑战→Ed25519 配对→写授权五元组→签短期令牌→裁决→唤醒→释放→收回授权再裁决
+    then: 12 项全部成立（裁决走 Authorization 头）；未登录 401 不下发挑战；令牌只含被授予的工具，令牌外工具 403 ability_tool_not_granted；唤醒起的是真进程且同会话复用；释放后进程消失；收回授权后裁决立即 ability_grant_missing；令牌与挑战的有效期以毫秒计（ttlSec=60 真活 60 秒，不是 60 毫秒）
 
 - id: us-ability-dual-presentation
   title: 一份能力双面呈现（manifest 单源：机器契约 + 人类投影与交互预览）
@@ -799,6 +803,15 @@ user_stories:
     then: 人类视图 45 张卡、搜索与领域筛选可用；chat 对话预览可输入/发送/进真实对话；meeting 预览录音→可编辑纪要→勾选确认→发送示意；generic 投影含自动生成中文案与手写法律文案；建设视角仍可切回；移动端无横向溢出；英文 locale 使用英文展示文案；30/30 PASS
 
 history:
+- version: 28
+  date: '2027-01-02'
+  note: 端到端打通"本地设备调云端能力"，并修掉两处让链路在生产里必然偶发失败的时钟单位缺陷：
+    ① 短期令牌 exp 把 ttlSec 当毫秒加，令牌实际只活 1–3.6 秒（原来 exp=now+ttl），改为 now+ttl*1000；
+    ② 设备挑战 expiresAt 同样只活 ttlSec 毫秒（120ms），跨网络往返即过期，改为毫秒。
+    ③ 授权被收回时裁决原先把 grant-missing 报成 ability_token_scope_mismatch，客户端分不清"被收回"与"令牌不对"，新增 ability_grant_missing。
+    新增 scripts/ability-cloud-access-e2e.mjs：真 express + 生产同一份路由 + 真 Ed25519 + 真子进程唤醒，12/12 成立（A15）。
+    ④ 令牌也接受 Authorization 头里的 Bearer 令牌（本机 `facet hosting` 落的是 header，不是 body.token），坏令牌仍 403 不退化匿名。
+    实测 157/157 单测 + e2e 12/12 + demo 22/22 + wake demo 7/7 全绿。
 - version: 26
   date: '2027-01-02'
   note: 唤醒执行器落地（ability-wake-executor/1，lib/ability-wake-executor.js + test 12/12 含真子进程）：

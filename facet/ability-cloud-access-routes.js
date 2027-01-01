@@ -28,6 +28,15 @@ function bodyOf(req) {
   return req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
 }
 
+/** 令牌来源：请求体优先，其次 `Authorization: Bearer …`（本机 sid 用 `facet hosting` 落的是 header，不是 body）。 */
+function tokenOf(req, body) {
+  const inline = typeof body.token === "string" ? body.token.trim() : "";
+  if (inline) return inline;
+  const header = typeof req.headers?.authorization === "string" ? req.headers.authorization.trim() : "";
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match ? match[1].trim() : null;
+}
+
 function abilityOf(body) {
   const raw = body.ability && typeof body.ability === "object" ? body.ability : body;
   const id = String(raw.id ?? raw.abilityId ?? raw.ability_id ?? "").trim();
@@ -291,7 +300,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
       service: body.service ?? null,
       auth: body.auth,
       device,
-      token: body.token ?? null,
+      token: tokenOf(req, body),
       secret: tokenSecret,
       now: now(),
       grant,
@@ -329,7 +338,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
       service: body.service ?? null,
       auth: body.auth,
       device,
-      token: body.token ?? null,
+      token: tokenOf(req, body),
       secret: tokenSecret,
       now: now(),
       grant,

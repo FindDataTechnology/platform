@@ -271,3 +271,13 @@ bindings:
     file: test/ability-wake-executor.test.mjs
   - kind: node
     file: test/ability-cloud-access-routes.test.mjs
+- id: bind-ability-cloud-access-e2e-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-on-demand-residency
+  scenario: A15
+  title: 本地设备经真 HTTP 走完整链路（配对→授权→令牌→裁决→唤醒→释放→收回）
+  evidenceMode: real
+  note: 起真实 express 服务挂生产同一份路由代码，客户端做真 HTTP、真 Ed25519 签名、真子进程唤醒并进程探活；同时把"令牌/挑战有效期以毫秒计"固定下来（此前 ttlSec 被当毫秒加，令牌实际活 1–3.6 秒、挑战活 120 毫秒，e2e 抓到并修正）。
+  tests:
+  - kind: node
+    file: scripts/ability-cloud-access-e2e.mjs

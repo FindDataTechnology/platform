@@ -4,20 +4,22 @@ name: facet-web-dist
 #
 # User rule 2027-01-02: the dev machine must not run the large vite production
 # build (~36 min under 18 sprint lanes). scripts/facet-runtime.mjs no longer
-# runs `npm run build` locally: it computes a content-addressed id of the
-# facet/web build inputs (scripts/facet-web-dist-id.mjs) and downloads the dist
-# from the artifact this workflow publishes — `facet-web-dist-<id>` via
-# `gh api repos/FindDataTechnology/platform/actions/artifacts`.
+# runs `npm run build` locally: it looks for the artifact this workflow
+# publishes — `facet-web-dist-<gitee-sha>` — through `gh api` and unpacks it
+# into ~/.facet/runtime/web-dist-cache/<gitee-sha>.
 #
-# Why content-addressed rather than per-commit: the runtime lives on gitee/main
-# while this workflow runs on the public snapshot repo (unrelated histories,
-# different shas). The id hashes git tree ids of the web-input paths, which are
-# byte-identical between the two trees, so a gitee commit and its snapshot
-# commit resolve to the same artifact. Nothing here depends on the commit sha.
+# Why the gitee sha in the name: this workflow runs on the public snapshot repo
+# (the snapshot commit message carries "snapshot: paas gitee/main <sha>"). The
+# snapshot tree is not byte-identical to gitee (the scrubber rewrites strings
+# and the snapshot can be a commit ahead), so a content hash of the tree cannot
+# match across the two repos. Naming by the gitee sha lets the runtime check
+# coverage on gitee's own history: artifact applies to target T iff the
+# artifact sha is an ancestor of T and `git diff --quiet <sha> T -- <web
+# inputs>` is clean (see webDistArtifactCovers in scripts/facet-runtime.mjs).
 #
 # The path filter below must stay in sync with WEB_DIST_INPUT_PATHS in
-# scripts/facet-web-dist-id.mjs: a path in the id that is missing here means
-# the artifact id changes without a rebuild ever being triggered.
+# scripts/facet-runtime.mjs: a path in the runtime list that is missing here
+# means inputs can change without a rebuild ever being triggered.
 
 on:
   push:
@@ -31,7 +33,6 @@ on:
       - "packages/facet-tokens/**"
       - "packages/ds/**"
       - "scripts/check-locales.js"
-      - "scripts/facet-web-dist-id.mjs"
       - ".github/workflows/facet-web-dist.yml"
   workflow_dispatch:
 
@@ -67,14 +68,26 @@ jobs:
       - name: Build facet/web production dist
         run: npm --prefix facet/web run build
 
-      - name: Compute content id
-        id: id
-        run: echo "id=$(node scripts/facet-web-dist-id.mjs --repo . --rev HEAD)" >> "$GITHUB_OUTPUT"
+      # The gitee commit this snapshot was cut from (snapshot message:
+      # "snapshot: paas [<ref>] <sha> — ..."); direct gitee commits on the
+      # public repo (no snapshot prefix) name the artifact by their own sha.
+      - name: Resolve target sha
+        id: target
+        run: |
+          read -r a b c d _ <<<"$(git log -1 --format=%s)"
+          sha=""
+          if [ "$a" = "snapshot:" ] && [ "$b" = "paas" ]; then
+            for tok in "$c" "$d"; do
+              if [[ "$tok" =~ ^[0-9a-f]{7,40}$ ]]; then sha="$tok"; break; fi
+            done
+          fi
+          if [ -z "$sha" ]; then sha="$(git rev-parse HEAD)"; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Upload dist artifact
         uses: actions/upload-artifact@v4
         with:
-          name: facet-web-dist-${{ steps.id.outputs.id }}
+          name: facet-web-dist-${{ steps.target.outputs.sha }}
           path: facet/web/dist
           if-no-files-found: error
           retention-days: 30

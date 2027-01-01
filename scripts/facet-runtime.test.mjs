@@ -35,7 +35,8 @@ import {
   webBuildCacheKey,
   updatePendingDebounce,
   probeGithubWebDist,
-  webDistContentId,
+  parseWebDistArtifactSha,
+  webDistArtifactCovers,
   WEB_DIST_INPUT_PATHS,
 } from "./facet-runtime.mjs";
 import { runBootstrap, validateManager } from "./facet-runtime-bootstrap.mjs";
@@ -808,33 +809,29 @@ function commitRaw(fx, mutate, message) {
   return sh("git", ["-C", fx.repo, "rev-parse", "main"]);
 }
 
-test("webDistContentId 取 web 输入子树的 tree id：非输入路径不影响，web 源码变化才变", (t) => {
+test("parseWebDistArtifactSha / webDistArtifactCovers：artifact 只覆盖 web 输入未变的提交", (t) => {
   const fx = initSyncFixture(t);
-  const base = webDistContentId({ repo: fx.repo, rev: fx.sha });
-  assert.match(base, /^[0-9a-f]{16}$/);
-  const serverOnly = commitRaw(fx, (repo) => writeFile(repo, "lib/server.js", "export const s = 1;\n"), "server only");
-  assert.equal(webDistContentId({ repo: fx.repo, rev: serverOnly }), base, "lib/ 不是构建输入，id 不变");
-  const webChange = commitRaw(fx, (repo) => writeFile(repo, "web/src/app.ts", "export const app = 2;\n"), "web change");
-  assert.notEqual(webDistContentId({ repo: fx.repo, rev: webChange }), base, "web/src 变化必须换 id");
-  const missing = webDistContentId({
-    gitFn: () => {
-      throw new Error("no such path");
-    },
-  });
-  assert.match(missing, /^[0-9a-f]{16}$/, "缺路径降级成稳定 id，不抛");
-});
-
-test("facet-web-dist workflow 的 paths 过滤与 WEB_DIST_INPUT_PATHS 对齐（不漂移）", () => {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const wf = fs.readFileSync(path.join(here, "..", ".github", "workflows", "facet-web-dist.yml"), "utf8");
-  for (const p of WEB_DIST_INPUT_PATHS) {
-    const needle = p.endsWith(".js") || p.endsWith(".mjs") ? `- "${p}"` : `- "${p}/**"`;
-    assert.ok(wf.includes(needle), `workflow paths filter missing ${needle}`);
+  assert.equal(parseWebDistArtifactSha("facet-web-dist-abc1234"), "abc1234");
+  assert.equal(parseWebDistArtifactSha("unit-shard-1"), null);
+  assert.equal(parseWebDistArtifactSha("facet-web-dist-nothex"), null);
+  assert.equal(webDistArtifactCovers({ repo: fx.repo, artifactSha: fx.sha, sha: fx.sha }), true, "同一个提交直接覆盖");
+  const docs = commitRaw(fx, (repo) => writeFile(repo, "docs/note.md", "x\n"), "docs only");
+  assert.equal(webDistArtifactCovers({ repo: fx.repo, artifactSha: fx.sha, sha: docs }), true, "中间只动 docs 仍覆盖");
+  const server = commitRaw(fx, (repo) => writeFile(repo, "lib/server.js", "export const s = 1;\n"), "server only");
+  assert.equal(webDistArtifactCovers({ repo: fx.repo, artifactSha: fx.sha, sha: server }), true, "lib/ 不是 web 输入");
+  const web = commitRaw(fx, (repo) => writeFile(repo, "web/src/app.ts", "export const app = 2;\n"), "web change");
+  assert.equal(webDistArtifactCovers({ repo: fx.repo, artifactSha: fx.sha, sha: web }), false, "web 输入变了就不再覆盖");
+  assert.equal(webDistArtifactCovers({ repo: fx.repo, artifactSha: web, sha: docs }), false, "artifact 比目标新（非祖先）不覆盖");
+  assert.equal(webDistArtifactCovers({ repo: fx.repo, artifactSha: "deadbeefdead", sha: web }), false, "本地不认识的 sha 不覆盖");
+  const workflow = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", ".github", "workflows", "facet-web-dist.yml"), "utf8");
+  for (const p2 of WEB_DIST_INPUT_PATHS) {
+    const needle = p2.endsWith(".js") || p2.endsWith(".mjs") ? `- "${p2}"` : `- "${p2}/**"`;
+    assert.ok(workflow.includes(needle), `workflow paths filter missing ${needle}`);
   }
-  assert.ok(wf.includes("facet-web-dist-" + "${{ steps.id.outputs.id }}"), "artifact name must be facet-web-dist-<id>");
+  assert.ok(workflow.includes("facet-web-dist-") && workflow.includes("steps.target.outputs.sha"), "artifact 名必须是 facet-web-dist-<gitee sha>");
 });
 
-test("probeGithubWebDist：本地 web-build-cache 命中不查 GitHub；miss 按 artifact 判定", (t) => {
+test("probeGithubWebDist：本地 web-build-cache 命中不查 GitHub；miss 时按覆盖关系挑最新 artifact", (t) => {
   const fx = initSyncFixture(t);
   const notCalled = () => {
     throw new Error("gh must not be called on a local cache hit");
@@ -849,28 +846,22 @@ test("probeGithubWebDist：本地 web-build-cache 命中不查 GitHub；miss 按
     { need: false, localBuild: true },
   );
   const sha = commitRaw(fx, (repo) => writeFile(repo, "facet/web/src/app.tsx", "export const x = 1;\n"), "probe miss");
-  const none = probeGithubWebDist({
-    runtimeDir: fx.runtimeDir,
-    repo: fx.repo,
-    sha,
-    config: fx.config,
-    ghFn: () => ({ status: 0, stdout: JSON.stringify({ total_count: 0, artifacts: [] }) }),
+  const listResp = (names) => () => ({
+    status: 0,
+    stdout: JSON.stringify({ total_count: names.length, artifacts: names.map((n, i) => ({ id: 100 + i, name: n, expired: false, created_at: `2027-01-02T0${i}:00:00Z` })) }),
   });
+  const none = probeGithubWebDist({ runtimeDir: fx.runtimeDir, repo: fx.repo, sha, config: fx.config, ghFn: listResp(["unit-shard-1", "facet-web-dist-0000000"]) });
   assert.equal(none.need, true);
   assert.equal(none.available, false);
-  assert.equal(none.id, webDistContentId({ repo: fx.repo, rev: sha }));
-  const found = probeGithubWebDist({
-    runtimeDir: fx.runtimeDir,
-    repo: fx.repo,
-    sha,
-    config: fx.config,
-    ghFn: () => ({
-      status: 0,
-      stdout: JSON.stringify({ artifacts: [{ id: 7, name: `facet-web-dist-${none.id}`, expired: false, created_at: "2027-01-02T00:00:00Z" }] }),
-    }),
-  });
+  assert.equal(none.id, null);
+  // 旧的 artifact（fx.sha，web 输入已变）不覆盖新提交 → 无可用 artifact
+  const stale = probeGithubWebDist({ runtimeDir: fx.runtimeDir, repo: fx.repo, sha, config: fx.config, ghFn: listResp([`facet-web-dist-${fx.sha}`]) });
+  assert.equal(stale.available, false);
+  const found = probeGithubWebDist({ runtimeDir: fx.runtimeDir, repo: fx.repo, sha, config: fx.config, ghFn: listResp([`facet-web-dist-${sha}`]) });
   assert.equal(found.available, true);
-  assert.equal(found.artifact.id, 7);
+  assert.equal(found.id, sha);
+  assert.equal(found.artifact.id, 100);
+  assert.equal(found.cached, false);
 });
 
 test("GitHub 构建的 web dist：artifact 未出不报失败只等待，artifact 到位后直接用（不跑本地 vite）", async (t) => {
@@ -882,7 +873,6 @@ test("GitHub 构建的 web dist：artifact 未出不报失败只等待，artifac
 
   // web 源码变化且没有本地 web-build-cache 条目 → 走 GitHub 路径
   const sha = commitRaw(fx, (repo) => writeFile(repo, "facet/web/src/app.tsx", "export const x = 1;\n"), "web source change");
-  const id = webDistContentId({ repo: fx.repo, rev: sha });
 
   const zipDir = path.join(fx.root, "dist-src");
   writeFile(zipDir, "index.html", '<script type="module" src="/assets/index-gh.js"></script>');
@@ -898,9 +888,8 @@ const fs = require("node:fs");
 const args = process.argv.slice(2);
 const mode = process.env.FAKE_GH_MODE || "none";
 if (args[0] === "api" && args[1].includes("/actions/artifacts?")) {
-  if (mode !== "artifact") { console.log(JSON.stringify({ total_count: 0, artifacts: [] })); process.exit(0); }
-  const name = decodeURIComponent(args[1].match(/name=([^&]+)/)[1]);
-  console.log(JSON.stringify({ total_count: 1, artifacts: [{ id: 4242, name, expired: false, created_at: "2027-01-02T00:00:00Z" }] }));
+  const arts = mode === "artifact" ? [{ id: 4242, name: "facet-web-dist-" + process.env.FAKE_GH_SHA, expired: false, created_at: "2027-01-02T00:00:00Z" }] : [];
+  console.log(JSON.stringify({ total_count: arts.length, artifacts: arts }));
   process.exit(0);
 }
 if (args[0] === "api" && /\\/actions\\/artifacts\\/\\d+\\/zip$/.test(args[1])) {
@@ -912,10 +901,16 @@ process.exit(1);
 `,
   );
   fs.chmodSync(fakeGh, 0o755);
-  const saved = { FACET_RUNTIME_GH_BIN: process.env.FACET_RUNTIME_GH_BIN, FAKE_GH_MODE: process.env.FAKE_GH_MODE, FAKE_GH_ZIP: process.env.FAKE_GH_ZIP };
+  const saved = {
+    FACET_RUNTIME_GH_BIN: process.env.FACET_RUNTIME_GH_BIN,
+    FAKE_GH_MODE: process.env.FAKE_GH_MODE,
+    FAKE_GH_ZIP: process.env.FAKE_GH_ZIP,
+    FAKE_GH_SHA: process.env.FAKE_GH_SHA,
+  };
   process.env.FACET_RUNTIME_GH_BIN = fakeGh;
   process.env.FAKE_GH_MODE = "none";
   process.env.FAKE_GH_ZIP = zipPath;
+  process.env.FAKE_GH_SHA = sha;
   t.after(() => {
     for (const [k, v] of Object.entries(saved)) {
       if (v === undefined) delete process.env[k];
@@ -929,29 +924,28 @@ process.exit(1);
   assert.equal(waiting.code, 0);
   assert.equal(waiting.action, "waiting");
   assert.equal(waiting.reason, "github-web-dist-pending");
-  assert.equal(waiting.webDistId, id);
+  assert.equal(waiting.webDistId, null, "还没有覆盖它的 artifact");
   let st = JSON.parse(fs.readFileSync(path.join(fx.runtimeDir, "state.json"), "utf8"));
   assert.equal(st.lastSkip.reason, "waiting-github-web-dist");
-  assert.equal(st.lastSkip.webDistId, id);
   assert.ok(!st.failedSha, "等待不是失败：不能写 failedSha 退避");
   assert.equal(fs.existsSync(path.join(fx.runtimeDir, "releases", sha)), false, "等待期间不物化 release");
   let evs = readRecentEvents(fx.runtimeDir, 200).map((e) => e.event);
   assert.ok(evs.includes("sync_waiting_web_dist"));
   assert.equal(countBuildStarts(), startsBefore, "等待期间不能开始构建");
 
-  // artifact 已发布 → 同一次 sync 用 GitHub dist 激活，build.webBuilt=false
+  // artifact 已发布（facet-web-dist-<gitee sha>）→ 同一次 sync 用 GitHub dist 激活，build.webBuilt=false
   process.env.FAKE_GH_MODE = "artifact";
   const activated = await sync();
   assert.equal(activated.code, 0);
   assert.equal(activated.action, "activated");
   assert.equal(activated.sha, sha);
   assert.equal(activated.build.webSource, "github-dist");
-  assert.equal(activated.build.webDistId, id);
+  assert.equal(activated.build.webDistId, sha);
   assert.equal(activated.build.webBuilt, false);
   const meta = readReleaseMeta(path.join(fx.runtimeDir, "releases", sha));
   assert.equal(meta.webSource, "github-dist");
   assert.equal(meta.webAsset, "assets/index-gh.js");
-  assert.ok(fs.existsSync(path.join(fx.runtimeDir, "web-dist-cache", id, "index.html")));
+  assert.ok(fs.existsSync(path.join(fx.runtimeDir, "web-dist-cache", sha, "index.html")));
   assert.match(fs.readFileSync(path.join(fx.runtimeDir, "releases", sha, "facet", "web", "dist", "index.html"), "utf8"), /index-gh\.js/);
 
   // 同 web 输入的后续提交：本地 web-dist-cache 直接命中，gh 不可用也照样能激活
@@ -963,4 +957,5 @@ process.exit(1);
   assert.equal(reused.sha, next);
   assert.equal(reused.build.webSource, "github-dist");
   assert.equal(reused.build.webBuilt, false);
+  assert.equal(reused.build.webDistId, sha);
 });

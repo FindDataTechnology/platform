@@ -52,11 +52,11 @@ function setup({ user = { email: SUBJECT }, secret = SECRET, authorizer = null, 
   const app = fakeApp();
   registerAbilityCloudAccessRoutes(app, { store, resolveUser: () => user, secret, authorizer, now: () => NOW, requireAttestation, wake });
 
-  const call = async (method, path, body = {}) => {
+  const call = async (method, path, body = {}, headers = {}) => {
     const route = app.routes.find((r) => r.method === method && r.path === path);
     assert.ok(route, `route ${method} ${path} missing`);
     const res = fakeRes();
-    await route.handler({ body, headers: {} }, res);
+    await route.handler({ body, headers }, res);
     return res;
   };
 
@@ -173,7 +173,7 @@ test("a minted token is short-lived, scoped to the requested tools and returned 
 
   const res = await call("post", "/api/abilities/cloud-access/token", { deviceId: "dev-1", ability: ABILITY, tools: ["tap"], ttlSec: 90 });
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.expiresAt, NOW + 90);
+  assert.equal(res.body.expiresAt, NOW + 90_000);
   assert.deepEqual(res.body.summary.abilities, [{ id: ABILITY.id, version: ABILITY.version, tools: 1 }]);
   assert.equal(res.body.token.includes(SECRET), false);
 });
@@ -456,4 +456,22 @@ test("wake/release: 释放走 RBAC 门，缺槽 404", async () => {
     return c2("post", "/api/abilities/cloud-access/wake/release", { sessionId: "nope" });
   })();
   assert.equal(missing.statusCode, 404);
+});
+
+test("a token placed in the Authorization header is accepted the same as in the body", async () => {
+  const { call, pair, store } = setup();
+  await pair("dev-1");
+  store.setGrant({ subject: SUBJECT, abilityId: ABILITY.id, tools: ["tap"], expiresAt: NOW + 3_600_000 });
+  const minted = await call("post", "/api/abilities/cloud-access/token", { deviceId: "dev-1", ability: ABILITY, tools: ["tap"], ttlSec: 60 });
+  assert.equal(minted.statusCode, 200);
+
+  // 本机用 `facet hosting` 落的是 header（Endpoint headers → Authorization: Bearer …），不是 body.token
+  const viaHeader = await call("post", "/api/abilities/cloud-access/decide", { deviceId: "dev-1", ability: ABILITY, tool: "tap" }, { authorization: `Bearer ${minted.body.token}` });
+  assert.equal(viaHeader.statusCode, 200);
+  assert.equal(viaHeader.body.allow, true);
+
+  // 头里放一个坏令牌仍要拒，不能因为"没写 body.token"就当成匿名放行
+  const bad = await call("post", "/api/abilities/cloud-access/decide", { deviceId: "dev-1", ability: ABILITY, tool: "tap" }, { authorization: "Bearer not-a-token" });
+  assert.equal(bad.statusCode, 403);
+  assert.equal(bad.body.code, "ability_token_invalid");
 });

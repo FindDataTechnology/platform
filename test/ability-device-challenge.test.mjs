@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as cryptoSign } from "node:crypto";
 import { ATTESTATION_CODES, createDeviceChallenge, deviceAttestationMessage, normalizePublicKey, verifyDeviceAttestation } from "../lib/ability-device-challenge.js";
 
-const NOW = 1_767_225_600;
+const NOW = 1_767_225_600_000; // 毫秒：与路由侧 Date.now() 同一单位
 const keys = generateKeyPairSync("ed25519");
 const publicKeyB64 = keys.publicKey.export({ type: "spki", format: "der" }).toString("base64");
 
@@ -19,8 +19,8 @@ test("a challenge binds deviceId, nonce and expiry into one signable message", (
   const ch = challengeFor();
   assert.equal(ch.schema, "ability-device-challenge/1");
   assert.equal(ch.deviceId, "dev-1");
-  assert.equal(ch.expiresAt, NOW + 120);
-  assert.match(ch.message, /^ability-device-challenge\/1\|dev-1\|.+\|1767225720$/);
+  assert.equal(ch.expiresAt, NOW + 120_000);
+  assert.match(ch.message, /^ability-device-challenge\/1\|dev-1\|.+\|1767225720000$/);
 });
 
 test("a genuine signature over the server binding message is accepted", () => {
@@ -40,7 +40,7 @@ test("a signature from another key is rejected as attestation_invalid", () => {
 
 test("an expired challenge is refused even with a perfect signature", () => {
   const ch = challengeFor();
-  const r = verifyDeviceAttestation({ challenge: ch, deviceId: "dev-1", publicKey: publicKeyB64, signature: signChallenge(ch), now: NOW + 121 });
+  const r = verifyDeviceAttestation({ challenge: ch, deviceId: "dev-1", publicKey: publicKeyB64, signature: signChallenge(ch), now: NOW + 121_000 });
   assert.equal(r.code, ATTESTATION_CODES.EXPIRED);
 });
 

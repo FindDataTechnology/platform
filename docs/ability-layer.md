@@ -450,7 +450,28 @@ node facet/cli/facet.js ability mount refresh --agent-id agent-1 [--dry-run]
 - **实测样例**：cloud `provisionedUnits=120` vs local `43200`、`activeSeconds=1.2`、`h=0.5` → `U=0.01 / h=0.5 / R=360`；含 1 条重放的样本集 → `deduped=1, calls=3, unattributed=1, U=0.0108, h=0.6667, R=360`。
 - **价目后置**：本期不写价格、不做扣费闭环；先把"哪个客户、哪个能力、哪次调用、占了多少"记准，价目表等有真实客户用量再定。
 
+### 13.7 端到端：本地设备真的调通云端能力（顺带修掉两个时钟单位缺陷）
+
+`scripts/ability-cloud-access-e2e.mjs` 不是 mock：起一个真 express 服务（挂的是生产同一份
+`registerAbilityCloudAccessRoutes`），客户端做真 HTTP、真 Ed25519 签名配对、真子进程唤醒并用
+`process.kill(pid, 0)` 探活。12 项断言覆盖：未登录 401 且不下发挑战 → 配对 → 授权五元组（工具去重）
+→ 签短期令牌（只含被授予的工具）→ 裁决 allow → 令牌外工具 403 → 唤醒起真进程 → 同会话复用
+→ 释放后进程消失 → 收回授权后裁决立即 `ability_grant_missing`。其中裁决那一步走 `Authorization: Bearer` 头
+而不是 body.token——本机用 `facet hosting` 落的是 header，这条路径必须同样成立（坏令牌仍 403，不许退化成匿名）。
+
+跑它当场抓到三个只有真实时钟才暴露的缺陷，已修：
+
+| 缺陷 | 原写法 | 后果 | 现写法 |
+| --- | --- | --- | --- |
+| 令牌有效期当成毫秒 | `exp = now + ttlSec` | 令牌实际只活 1–3.6 **秒**（默认 300 秒的令牌活 0.3 秒），远端一慢就 `ability_token_expired` | `exp = now + ttlSec * 1000` |
+| 配对挑战有效期当成毫秒 | `expiresAt = now + ttlSec` | 挑战只活 120 **毫秒**，跨网络往返即过期，配对随机失败 | `expiresAt = now + ttlSec * 1000` |
+| 收回授权与令牌不匹配同码 | `grant-missing` 复用 `ability_token_scope_mismatch` | 客户端分不清"授权被收回"与"令牌不对"，运维没法判 | 新增 `ability_grant_missing` |
+
+这些都是单测用固定时钟跑不出来的——固定 `now` 时 `now + 300` 与 `now + 300000` 都"没过期"，
+只有真实 `Date.now()` 才暴露。
+
 ### 验证范围
 
-- `node --test packages/facet-kernel/src/ability*.test.js test/ability-cloud-access*.test.mjs test/ability-deploy-stamp.test.mjs test/ability-device-challenge.test.mjs test/ability-metering.test.mjs test/dashboard-rbac.test.mjs` → 69/69；`node scripts/ability-hosting-demo.mjs` → 22/22（`--drift` 仍按设计 blocked 并点名 `device.device_info`）；`node scripts/ability-metering-report.mjs tests/fixtures/ability-metering/two-tenants.jsonl --json`。
-- `node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-layer.yaml`（v23 / 25 stories）；change 包 `openspec/changes/ability-hosting/`（acceptance A1–A12 全绑可跑命令）。
+- `node --test packages/facet-kernel/src/ability*.test.js test/ability-cloud-access*.test.mjs test/ability-deploy-stamp.test.mjs test/ability-device-challenge.test.mjs test/ability-metering.test.mjs test/dashboard-rbac.test.mjs test/ability-wake-executor.test.mjs` → 157/157；`node scripts/ability-hosting-demo.mjs` → 22/22（`--drift` 仍按设计 blocked 并点名 `device.device_info`）；`node scripts/ability-metering-report.mjs tests/fixtures/ability-metering/two-tenants.jsonl --json`。
+- `node scripts/ability-cloud-access-e2e.mjs` → 12/12；`node scripts/ability-wake-demo.mjs` → 7/7；`node scripts/ability-residency-report.mjs tests/fixtures/ability-residency/four-calls-one-day.json` → `savedRatio 172.75`。
+- `node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-layer.yaml`（v28 / 26 stories）；change 包 `openspec/changes/ability-hosting/`（acceptance A1–A15 全绑可跑命令）。

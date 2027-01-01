@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：503 条写 + 562 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：520 条写 + 565 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -99,6 +99,97 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/abilities/channels/events"
+    },
+    {
+      "name": "abilities-cloud-access-decide",
+      "title": "POST /api/abilities/cloud-access/decide",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/cloud-access/decide"
+    },
+    {
+      "name": "abilities-cloud-access-devices-get",
+      "title": "GET /api/abilities/cloud-access/devices",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/cloud-access/devices"
+    },
+    {
+      "name": "abilities-cloud-access-devices-post",
+      "title": "POST /api/abilities/cloud-access/devices",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/cloud-access/devices"
+    },
+    {
+      "name": "abilities-cloud-access-devices-c-c22c9d",
+      "title": "POST /api/abilities/cloud-access/devices/challenge",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/cloud-access/devices/challenge"
+    },
+    {
+      "name": "abilities-cloud-access-devices-revoke",
+      "title": "POST /api/abilities/cloud-access/devices/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/cloud-access/devices/revoke"
+    },
+    {
+      "name": "abilities-cloud-access-grants-delete",
+      "title": "DELETE /api/abilities/cloud-access/grants",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/abilities/cloud-access/grants"
+    },
+    {
+      "name": "abilities-cloud-access-grants-get",
+      "title": "GET /api/abilities/cloud-access/grants",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/cloud-access/grants"
+    },
+    {
+      "name": "abilities-cloud-access-grants-put",
+      "title": "PUT /api/abilities/cloud-access/grants",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/abilities/cloud-access/grants"
+    },
+    {
+      "name": "abilities-cloud-access-metering-report",
+      "title": "GET /api/abilities/cloud-access/metering/report",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/cloud-access/metering/report"
+    },
+    {
+      "name": "abilities-cloud-access-metering-samples",
+      "title": "POST /api/abilities/cloud-access/metering/samples",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/cloud-access/metering/samples"
+    },
+    {
+      "name": "abilities-cloud-access-token",
+      "title": "POST /api/abilities/cloud-access/token",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/cloud-access/token"
+    },
+    {
+      "name": "abilities-cloud-access-wake",
+      "title": "POST /api/abilities/cloud-access/wake",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/cloud-access/wake"
+    },
+    {
+      "name": "abilities-cloud-access-wake-release",
+      "title": "POST /api/abilities/cloud-access/wake/release",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/cloud-access/wake/release"
     },
     {
       "name": "abilities-contract-events",
@@ -5344,6 +5435,34 @@
       "path": "/api/onboarding/stage"
     },
     {
+      "name": "ops-act",
+      "title": "POST /api/ops/act",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/ops/act"
+    },
+    {
+      "name": "ops-act-result",
+      "title": "POST /api/ops/act-result",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/ops/act-result"
+    },
+    {
+      "name": "ops-enroll",
+      "title": "POST /api/ops/enroll",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/ops/enroll"
+    },
+    {
+      "name": "ops-join",
+      "title": "POST /api/ops/join",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/ops/join"
+    },
+    {
       "name": "ops-mcp-declaration-drift",
       "title": "GET /api/ops/mcp-declaration-drift",
       "kind": "read",
@@ -5356,6 +5475,27 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/ops/pack-usage"
+    },
+    {
+      "name": "ops-report",
+      "title": "POST /api/ops/report",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/ops/report"
+    },
+    {
+      "name": "ops-revoke",
+      "title": "POST /api/ops/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/ops/revoke"
+    },
+    {
+      "name": "ops-rotate",
+      "title": "POST /api/ops/rotate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/ops/rotate"
     },
     {
       "name": "pack-author-drafts",
@@ -7495,6 +7635,9 @@
         "abilities-id-versions-version",
         "abilities-id-versions-version-lifecycle",
         "abilities-channels-events",
+        "abilities-cloud-access-devices-get",
+        "abilities-cloud-access-grants-get",
+        "abilities-cloud-access-metering-report",
         "abilities-contract-events",
         "abilities-executions",
         "abilities-executions-id",
@@ -8063,6 +8206,19 @@
         "abilities-id-versions-version",
         "abilities-id-versions-version-lifecycle",
         "abilities-channels-events",
+        "abilities-cloud-access-decide",
+        "abilities-cloud-access-devices-get",
+        "abilities-cloud-access-devices-post",
+        "abilities-cloud-access-devices-c-c22c9d",
+        "abilities-cloud-access-devices-revoke",
+        "abilities-cloud-access-grants-delete",
+        "abilities-cloud-access-grants-get",
+        "abilities-cloud-access-grants-put",
+        "abilities-cloud-access-metering-report",
+        "abilities-cloud-access-metering-samples",
+        "abilities-cloud-access-token",
+        "abilities-cloud-access-wake",
+        "abilities-cloud-access-wake-release",
         "abilities-contract-events",
         "abilities-executions",
         "abilities-executions-id",
@@ -8812,8 +8968,15 @@
         "onboarding-provision",
         "onboarding-role-workspace",
         "onboarding-stage",
+        "ops-act",
+        "ops-act-result",
+        "ops-enroll",
+        "ops-join",
         "ops-mcp-declaration-drift",
         "ops-pack-usage",
+        "ops-report",
+        "ops-revoke",
+        "ops-rotate",
         "pack-author-drafts",
         "pack-author-market-servers",
         "pack-author-save",

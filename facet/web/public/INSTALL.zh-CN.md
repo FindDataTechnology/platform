@@ -654,7 +654,7 @@ $F hosting probe <name>     # initialize + tools/list，能认出假握手
 |---|---|
 | `node -v` | v26.13.0 |
 | `npm view … engines` | `{ node: '>=20' }` |
-| `npm view … dist-tags` | `{ latest: '0.5.9' }`（实测索引延迟：发布会后约 2~5 分钟才翻版本，`npm view … version` 更早还是旧值） |
+| `npm view … dist-tags` | `{ latest: '0.5.10' }`（实测索引延迟：官方 registry 发布会后约 5 分钟才从 0.5.9 翻到 0.5.10；国内镜像更慢，用 `--registry=https://registry.npmjs.org` 核） |
 | `facet list --limit 6` | 50 total，正常输出 |
 | `facet list --limit 100` | 50 total（2027-01-01） |
 | `facet list --line "识律 · 法律智能"` | 3 条 |
@@ -680,6 +680,7 @@ $F hosting probe <name>     # initialize + tools/list，能认出假握手
 | `facet hosting probe no-such-ability-xyz --mcp-url …/no-such-ability-xyz/mcp --key <wgk>` | `✗ 假握手`：initialize 200、`serverInfo=fd-mcp-gateway:no-such-ability-xyz`，`tools/list` 报「未知 server」 |
 | `facet hosting probe fd-memory`（本机永忆） | `✗ 需要认证`（`http://127.0.0.1:49375/mcp` 要令牌） |
 | `node --test facet/cli/{pack-deps,ability-hosting,core,mcp-abilities,ability-endpoints}.test.mjs` | 47 pass（新增 ability-hosting 8 条） |
+| `npx -y @finddatatechnology/facet@0.5.10 hosting list/set/probe`（官方 registry 装的真包） | `list` 两行本机默认；`set library self` 写 0600；`probe library` → `✗ 连不上（超时）`（假地址，符合预期） |
 | `facet permission check <id>` | 0.5.9 实测：同上包 → `group: ✗ wire-customers`（0.5.6~0.5.8 失败/读漏，见第 7 节第 11 条） |
 | `node --test facet/cli/pack-deps.test.mjs` | 5 pass（纯技能 / 远端 / builtin-local / unresolved / 依赖环） |
 | `facet core call facet_core_market_list --args '{"limit":2}'` | `ok:true`，2 条候选（0.5.7 源码/本机构建） |

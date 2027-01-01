@@ -162,6 +162,13 @@ function diskPressure() {
 
 const DEFAULT_SERVICES = IS_WIN ? ["node", "postgres"] : ["facet-service", "postgres"];
 
+// 一个"服务"在进程表里可能不叫这个名字：本机的 facet 是 `node facet-service.mjs facet/index.js`，
+// 按进程名匹配会得到 missing —— 假 warn 比没有告警更糟（会训练人不看告警）。
+const SERVICE_HINTS = {
+  "facet-service": ["facet-service.mjs", "facet/index.js"],
+  postgres: ["postgres"],
+};
+
 function serviceStates(names = (process.env.OPS_SERVICE_NAMES ? process.env.OPS_SERVICE_NAMES.split(",") : DEFAULT_SERVICES)) {
   if (IS_WIN) {
     return names.map((name) => {
@@ -172,11 +179,16 @@ function serviceStates(names = (process.env.OPS_SERVICE_NAMES ? process.env.OPS_
       return { name, running: Number.isFinite(pid) && pid > 0, pid: Number.isFinite(pid) ? pid : null };
     });
   }
-  const table = sh("ps", ["-axo", "pid,comm"]);
+  // 用 command 而不是 comm：要在完整命令行里命中 "facet-service.mjs" / postgres
+  const table = sh("ps", ["-axo", "pid,command"]);
   if (!table) return [];
   const lines = table.split("\n");
   return names.map((name) => {
-    const hit = lines.find((l) => l.includes(name));
+    const hints = SERVICE_HINTS[name] ?? [name];
+    // 排除自身与 tide-launch 包装器：它们的命令行里也带着 facet/index.js，会冒充 pid
+    const hit = lines.find(
+      (l) => hints.some((h) => l.includes(h)) && !l.includes("ops-agent.mjs") && !l.includes("tide-launch"),
+    );
     return { name, running: Boolean(hit), pid: hit ? Number(hit.trim().split(/\s+/)[0]) : null };
   });
 }
