@@ -31,7 +31,7 @@ function cleanEnv(home, extra = {}) {
 }
 
 test("registry exposes the full read/write core surface with valid JSON schemas", () => {
-  assert.equal(CORE_TOOLS.length, 23);
+  assert.equal(CORE_TOOLS.length, 26);
   assert.equal(new Set(CORE_TOOL_NAMES).size, CORE_TOOLS.length);
   for (const tool of listCoreTools()) {
     assert.match(tool.name, /^facet_core_[a-z0-9_]+$/, tool.name);

@@ -45,13 +45,15 @@ facet doctor          # 只读：node / harness / provider / 两把键 / tide �
 
 **看板不是前置条件**：不要先让用户打开 web 控制台；能通过 Core 读写的就在这里完成。
 
-## 工具清单（23 个）
+## 工具清单（26 个）
 
 | 场景 | 工具 | 读/写 |
 |---|---|---|
 | 自检 | `facet_core_status` | 读 |
 | 主理人值守台 | `facet_core_steward_overview`（`recentLimit` 1-50） | 读 |
 | 已装 pack | `facet_core_packs_list`、`facet_core_pack_show` | 读 |
+| 能力发现（市场） | `facet_core_market_list`（`line`/`limit`）、`facet_core_market_search`（`q` 必填） | 读（联网） |
+| 按需安装 pack | `facet_core_pack_install`（`packId` + `target`/`project`；一次一个包） | 写 |
 | 岗位派发 | `facet_core_role_dispatch`（`role` + `task`；`pack` 缺省读 `FACET_CORE_CONTROL_PACK`，启动该岗位 solo 会话并返回结果） | 外部执行 |
 | work 调度卡 | `facet_core_work_list`、`facet_core_work_show`、`facet_core_work_ledger`、`facet_core_work_update`（`action: pause/resume/cancel`） | 读/写 |
 | Agent 消息 | `facet_core_msg_inbox`、`facet_core_msg_list`、`facet_core_msg_send`、`facet_core_msg_ack`、`facet_core_msg_resolve` | 读/写 |
@@ -61,11 +63,22 @@ facet doctor          # 只读：node / harness / provider / 两把键 / tide �
 | 待拍板/审批队列 | `facet_core_attention_list`、`facet_core_attention_decide`（`action: approve/reject/assign`，`actor` 必填，`assign` 带 `assignee`） | 读/写 |
 | 协作记忆 | `facet_core_memory_search`（`query` 必填） | 读 |
 
-先跑 `facet core tools` 看机器可读 schema（每个工具的 inputSchema、annotations）。写操作 = `msg_send` / `msg_ack` / `msg_resolve`，以及三个带确认的 Core 写工具 `attention_decide` / `goal_update` / `work_update`；`work run-now` 这类长任务没放进 Core（会阻塞 MCP），需要时用独立终端 `facet work run-now <id>`。
+### 缺能力时：查市场 → 装一个（不要预装全量）
+
+装完 `facet-core` 不等于装了这个领域的能力。当用户要的事当前 packs 做不了，按这个顺序走，**不要一次性把市场搬下来**：
+
+1. `facet_core_market_search`（或按线 `facet_core_market_list`）搜关键词，拿到候选的 `id` / `lineLabel` / `skillCount` / 是否官方。
+2. 看依赖：清单里带 `mcpServers` 的包需要对应调用键/组（如 `legal`、`analysts`），没有键的包装上也用不了——先跟用户确认他有没有，别装一堆空壳。
+3. 把「这个包能给什么、要什么前置、装到哪个 harness」讲清，等用户点头。
+4. 再调 `facet_core_pack_install`（`confirm:true`）装**这一个**包，报告 `result.written` 与回执 `receipt.id`。
+
+harness 边界：`pack_install` 的 `target` 只支持会写技能目录的 ACP harness（claude-code、cursor、codex、gemini-cli、qwen、opencode、qoder、pi、openclaw、hermes、trae、zcode、workbuddy）。**豆包（doubao）不在其中**——豆包侧只能把 `facet-core` 作为自定义连接器（STDIO `npx -y @finddatatechnology/facet@x.y.z core mcp`）用工具面，落不了 pack 的 `SKILL.md`；在豆包里遇到「需要某个 pack 的能力」，如实说明这条边界，给替代路径（换一个支持的 harness，或让用户在本机装 CLI 后继续），不要假装装上了。
+
+先跑 `facet core tools` 看机器可读 schema（每个工具的 inputSchema、annotations）。写操作 = `msg_send` / `msg_ack` / `msg_resolve`，以及四个带确认的 Core 写工具 `attention_decide` / `goal_update` / `work_update` / `pack_install`；`work run-now` 这类长任务没放进 Core（会阻塞 MCP），需要时用独立终端 `facet work run-now <id>`。
 
 ### Core 写工具的确认 / 幂等 / 审计回执
 
-- **必须显式确认**：`attention_decide` / `goal_update` / `work_update` 调用时必须带 `confirm:true`。先在对话里向用户说明目标 id 与动作并得到确认，再传 `confirm:true`；缺确认返回 `error.code="CONFIRMATION_REQUIRED"`，不会改任何状态。可先传 `dryRun:true` 拿 `argvPreview` 预览（不写、不记回执）。
+- **必须显式确认**：`attention_decide` / `goal_update` / `work_update` / `pack_install` 调用时必须带 `confirm:true`。先在对话里向用户说明目标 id 与动作并得到确认，再传 `confirm:true`；缺确认返回 `error.code="CONFIRMATION_REQUIRED"`，不会改任何状态。可先传 `dryRun:true` 拿 `argvPreview` 预览（不写、不记回执）。
 - **幂等**：可带 `idempotencyKey`（≤200 字符）。同 key + 同参数重试返回上次缓存结果，`receipt.idempotent:true` 且不重复改状态；同 key 换参数返回 `IDEMPOTENCY_KEY_CONFLICT`。不带 key 时自动按「工具+动作+目标+参数」做 10 分钟重试去重，之后仍可再次执行同一动作。
 - **审计回执**：成功响应 `data = {schema:"facet-core-write-result/1", action, targetId, result:<CLI 原始结果>, receipt:{id, at, tool, action, targetId, argsDigest, confirmed:true, ok:true}}`；本地审计追加到 `~/.facet/core/audit.jsonl`（0600），幂等索引在 `~/.facet/core/receipts.json`（0600，7 天滚动）。失败也会写审计并在 `error.details.receipt` 返回回执。
 - `msg_send` / `msg_ack` / `msg_resolve` 保持既有轻量写路径（不要求 `confirm` 字段，但同样只在用户明确要求时调用）。

@@ -544,6 +544,72 @@ export const CORE_TOOLS = [
     },
   }),
 
+  // ── Capability discovery: market → install ────────────────────────────────
+  // The installed ledger answers "what can I already do". These three answer
+  // "what else exists, and may I have it" — the on-demand half of distribution.
+  // Nothing is preinstalled for a new domain: the harness agent searches the
+  // market when a request outgrows the current packs, asks the user, then
+  // installs exactly one pack. Browsing is read-only network work; install is a
+  // write tool (confirm + receipt + idempotency), never implicit.
+  cliTool({
+    name: "facet_core_market_list",
+    title: "Browse the pack market",
+    description: "List packs published in the FACET market (same catalog as `facet list`), optionally narrowed by market line. Read-only but needs network. Use it when the user asks what capabilities exist, or before proposing an install.",
+    inputSchema: obj({
+      line: S("Market line to filter, e.g. \"识律 · 法律智能\" or \"壹座 · 智能体团队\" (optional)."),
+      limit: I("Max rows to return (1-100, default 20).", { minimum: 1, maximum: 100 }),
+    }),
+    argv(args) {
+      const argv = ["list", "--json"];
+      pushFlag(argv, "--line", strArg(args, "line", { max: 120 }));
+      pushFlag(argv, "--limit", intArg(args, "limit", { min: 1, max: 100 }));
+      return argv;
+    },
+  }),
+
+  cliTool({
+    name: "facet_core_market_search",
+    title: "Search the pack market",
+    description: "Search the FACET market catalog by keyword across all lines (same as `facet search`). Read-only but needs network. Use it when the current harness cannot do what the user asked and a pack might: search first, show the matches with their MCP/key requirements, and only then propose installing one.",
+    inputSchema: obj({
+      q: S("Search keywords, e.g. \"法律\" or \"训练\".", { maxLength: 200 }),
+      line: S("Optional market line filter.", { maxLength: 120 }),
+      limit: I("Max rows to return (1-100, default 10).", { minimum: 1, maximum: 100 }),
+    }, ["q"]),
+    argv(args) {
+      const argv = ["search", strArg(args, "q", { required: true, max: 200 }), "--json"];
+      pushFlag(argv, "--line", strArg(args, "line", { max: 120 }));
+      pushFlag(argv, "--limit", intArg(args, "limit", { min: 1, max: 100 }));
+      return argv;
+    },
+  }),
+
+  writeTool({
+    name: "facet_core_pack_install",
+    title: "Install a pack from the market",
+    description: "Install one market pack into a harness target (same as `facet install`): writes its skills + MCP references and records it in the local ledger. State-changing: requires confirm:true and an explicit user yes. Never install a whole catalog at once — one pack per request.",
+    inputSchema: obj({
+      packId: S("Market pack id, as returned by facet_core_market_list / facet_core_market_search."),
+      target: S("Harness target: claude-code | cursor | zcode | codex | gemini-cli | qwen | opencode | qoder | pi | openclaw | hermes | trae | workbuddy."),
+      project: S("Absolute project dir for a project-level install (optional; omit for user-level).", { maxLength: 400 }),
+      writeMcp: B("Also write this pack's MCP connection config (default true)."),
+      ...WRITE_COMMON_PROPS,
+    }, ["packId"]),
+    action() {
+      return "install";
+    },
+    targetId(args) {
+      return idArg(args, "packId");
+    },
+    buildArgv(args) {
+      const argv = ["install", idArg(args, "packId"), "--json"];
+      pushFlag(argv, "--target", strArg(args, "target", { max: 80 }));
+      pushFlag(argv, "--project", strArg(args, "project", { max: 400 }));
+      if (args.writeMcp === false) argv.push("--no-write-mcp");
+      return argv;
+    },
+  }),
+
   cliTool({
     name: "facet_core_pack_show",
     title: "Show installed pack",
