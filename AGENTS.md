@@ -27,6 +27,16 @@
 
 **存量/传统项目接入 Tide**：走 `tide-adopt` 技能（`packs/tide-guide/skills/tide-adopt/SKILL.md`）与 `node scripts/tide-adopt.mjs audit|plan|bootstrap`——先只读审计定级（L0–L4）与缺口、再按迁移计划分批补蓝图/测试绑定/CI 与视觉证据；方案与六步法见 `docs/tide/adoption.md`。回补同样受上面的可验证性红线约束，`L4-tide-native` 不等于历史测试已全部绑定。
 
+## 资产耐久性（范式级，强制）
+
+**规范只能发新版本，实现/产物按锁定规范增量重生；事实只追加。**
+
+- 资产按 `config/durability/policy.json` 分四类：`spec`（Ability 规范、领域范式、蓝图、平台协议）不可原地改写；`fact` append-only；`artifact`/`derived` 可重建。
+- 改规范后跑 `node scripts/durability.mjs lock --write` 重锁；提交前 `node scripts/durability.mjs check`（同版本改写/版本回退/删已锁规范会失败）。
+- 改范式后先 `node scripts/durability.mjs plan` 看受影响领域，只 `rebuild --write` stale 的受管产物；不要全仓手改生成物，更不要手改 `@generated-by` 受管文件。
+- 改 Ability 先跑 `ability-change --from old.json --to new.json`：只换实现也要抬 version 发新版本；语义变更需新版本，major 必须声明 `compatibility.breaking=true`；`skills`/contract/MCP/权限/工具 schema 属于规范，不是可再生产物。
+- 详见 `docs/adr/0039-asset-durability-contract.md` 与 `docs/tide/durability-contract.md`。
+
 ## 出片与发布：先跑一条命令，不要人工调查
 
 **任何**涉及镜像构建、出片、滚版、发布的任务，**第一步**是：

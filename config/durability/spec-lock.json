@@ -1,0 +1,1130 @@
+{
+  "schema": "asset-spec-lock/1",
+  "ok": true,
+  "policyVersion": 1,
+  "entries": [
+    {
+      "key": "ability:intro-corpus",
+      "class": "spec",
+      "path": "abilities/live-stage/intro-corpus/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "intro-corpus",
+        "version": "1.0.0"
+      },
+      "digest": "f313ffe54decafcabfcaa530349c08134f43f8785285a41e82115ec9b37e2af2"
+    },
+    {
+      "key": "ability:meeting-presence",
+      "class": "spec",
+      "path": "abilities/live-stage/meeting-presence/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "meeting-presence",
+        "version": "1.0.0"
+      },
+      "digest": "f57b8a130e4ea5b7ec5fc8cfc78535c1a2fee0bb67ed853266aeb4714ae39ac9"
+    },
+    {
+      "key": "ability:meeting-stt",
+      "class": "spec",
+      "path": "abilities/live-stage/meeting-stt/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "meeting-stt",
+        "version": "2.0.0"
+      },
+      "digest": "fd4916334c3c9fe61ad48e1c300248bf963aec70cf21097873301babe5a4bc4d"
+    },
+    {
+      "key": "ability:stage-present",
+      "class": "spec",
+      "path": "abilities/live-stage/stage-present/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "stage-present",
+        "version": "1.0.0"
+      },
+      "digest": "32566c3e98c79abd4525764519b6093e56350c7c13694e3d81592d0c0a01ffb4"
+    },
+    {
+      "key": "ability:voice-tts",
+      "class": "spec",
+      "path": "abilities/live-stage/voice-tts/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "voice-tts",
+        "version": "1.0.0"
+      },
+      "digest": "ee7cdd58297b28625bd9682f9b354c70c5e88cc3d07ba1196bac423333de7923"
+    },
+    {
+      "key": "blueprint:ability-decision-model",
+      "class": "spec",
+      "path": "product-blueprints/ability-decision-model.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "ability-decision-model",
+        "version": "8"
+      },
+      "digest": "0aea7f80af3c5b92e38906f60827a307c0cb457509fbd48f1462cb4b8dd8edf0"
+    },
+    {
+      "key": "blueprint:ability-layer",
+      "class": "spec",
+      "path": "product-blueprints/ability-layer.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "ability-layer",
+        "version": "16"
+      },
+      "digest": "063707cae3ebfa4d5617d660629d3b8d1851e1202ec9c897678faeed43034695"
+    },
+    {
+      "key": "blueprint:ability-training",
+      "class": "spec",
+      "path": "product-blueprints/ability-training.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "ability-training",
+        "version": "12"
+      },
+      "digest": "2f2d28563807c4c18c0b2ecd4f29806d29e59e539515addbc8194736486fe8ae"
+    },
+    {
+      "key": "blueprint:acp-sandbox",
+      "class": "spec",
+      "path": "product-blueprints/acp-sandbox.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "acp-sandbox",
+        "version": "3"
+      },
+      "digest": "517c376ca96d8f55d9633b3e3a50c41de9f47f8957edf1e770581d168fd65d8d"
+    },
+    {
+      "key": "blueprint:agent-communication",
+      "class": "spec",
+      "path": "product-blueprints/agent-communication.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "agent-communication",
+        "version": "4"
+      },
+      "digest": "a916acc34d3a2de29b93c04ba21962ccffff4985f28a5dbed8c5376c3f4af6f4"
+    },
+    {
+      "key": "blueprint:agent-rbac",
+      "class": "spec",
+      "path": "product-blueprints/agent-rbac.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "agent-rbac",
+        "version": "71"
+      },
+      "digest": "e08a9c12437a6a7bb9c94c0bffc8b3d02ff334da05634979554540e8acad2719"
+    },
+    {
+      "key": "blueprint:ai-chat-facility",
+      "class": "spec",
+      "path": "product-blueprints/ai-chat-facility.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "ai-chat-facility",
+        "version": "5"
+      },
+      "digest": "1aaff6e1993ba88df40d2c3e67e3746133c5ba54c5a14edfea71be7543e5c101"
+    },
+    {
+      "key": "blueprint:ai-native-language",
+      "class": "spec",
+      "path": "product-blueprints/ai-native-language.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "ai-native-language",
+        "version": "5"
+      },
+      "digest": "02f34e0cad96df0c9f2bb81e998fa1f0a951a462477b98fe5016e1cea427cda9"
+    },
+    {
+      "key": "blueprint:artifact-studio",
+      "class": "spec",
+      "path": "product-blueprints/artifact-studio.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "artifact-studio",
+        "version": "5"
+      },
+      "digest": "318436ac04a709341a84de9bb652f1541ff79a1ff2c1dc895e7f00a59af3716e"
+    },
+    {
+      "key": "blueprint:bench",
+      "class": "spec",
+      "path": "product-blueprints/bench.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "bench",
+        "version": "19"
+      },
+      "digest": "cb80d1d988a68c7bfb24dec2513a9880d4dcd1f5f258c8e326e50b898c03e7c5"
+    },
+    {
+      "key": "blueprint:bench-observation",
+      "class": "spec",
+      "path": "product-blueprints/bench-observation.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "bench-observation",
+        "version": "6"
+      },
+      "digest": "8d45069e8c7cd145ef925f8d683136bec66af837519a750214516837974e906e"
+    },
+    {
+      "key": "blueprint:career",
+      "class": "spec",
+      "path": "product-blueprints/career.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "career",
+        "version": "24"
+      },
+      "digest": "7e106a5a0835732e20ed814e11edd0bb53bd84bf791a666786ed9aa2ef8ffe19"
+    },
+    {
+      "key": "blueprint:coding-workspace",
+      "class": "spec",
+      "path": "product-blueprints/coding-workspace.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "coding-workspace",
+        "version": "5"
+      },
+      "digest": "f93141acca98520969ace319909cc16f909052fb4fa2a19ea17a730d6b07582a"
+    },
+    {
+      "key": "blueprint:commitment-market",
+      "class": "spec",
+      "path": "product-blueprints/commitment-market.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "commitment-market",
+        "version": "9"
+      },
+      "digest": "f299fd41aa0e8f52b1d1251cf47254e3728db9b0bfc317d5294ad640d8ccfd2c"
+    },
+    {
+      "key": "blueprint:component-supply",
+      "class": "spec",
+      "path": "product-blueprints/component-supply.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "component-supply",
+        "version": "3"
+      },
+      "digest": "8ae9055ea97619e7b2d31433bc11104157f9581d033517222fbcc3bf211cb295"
+    },
+    {
+      "key": "blueprint:content-production",
+      "class": "spec",
+      "path": "product-blueprints/content-production.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "content-production",
+        "version": "12"
+      },
+      "digest": "ca9bffb44e1057af2a41ac13bd8f8a15f97357f71e3285760178cc2b6b743d1b"
+    },
+    {
+      "key": "blueprint:conversation-outcomes",
+      "class": "spec",
+      "path": "product-blueprints/conversation-outcomes.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "conversation-outcomes",
+        "version": "7"
+      },
+      "digest": "60cbde6dc66a7e9874854154be56cce29c997efbc4e64a960e26ebf3e40600b4"
+    },
+    {
+      "key": "blueprint:crawl-platform",
+      "class": "spec",
+      "path": "product-blueprints/crawl-platform.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "crawl-platform",
+        "version": "5"
+      },
+      "digest": "261c80253d496710c2c156d3097c82151775f6331ca525bc3421a1f277cb7672"
+    },
+    {
+      "key": "blueprint:data-intelligence",
+      "class": "spec",
+      "path": "product-blueprints/data-intelligence.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "data-intelligence",
+        "version": "4"
+      },
+      "digest": "2a3e1445693a7656af750ce4cbb7428e369f4c5571f7ccbe305b2de521a6ef6b"
+    },
+    {
+      "key": "blueprint:data-ontology",
+      "class": "spec",
+      "path": "product-blueprints/data-ontology.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "data-ontology",
+        "version": "19"
+      },
+      "digest": "b6248da494b05fe6a6b6658d60d5b7a46d517673e07a3441b572ce950dead49f"
+    },
+    {
+      "key": "blueprint:deploy-substrate",
+      "class": "spec",
+      "path": "product-blueprints/deploy-substrate.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "deploy-substrate",
+        "version": "6"
+      },
+      "digest": "68769b2c07ab6bf897993e507d19c7abada3dc4b26bee68e404031cbfeaa66de"
+    },
+    {
+      "key": "blueprint:document-processing",
+      "class": "spec",
+      "path": "product-blueprints/document-processing.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "document-processing",
+        "version": "5"
+      },
+      "digest": "267f3e6ed122c5a97c500d075a34d36100f550967c4fb499efd9c433379242b0"
+    },
+    {
+      "key": "blueprint:ecommerce",
+      "class": "spec",
+      "path": "product-blueprints/ecommerce.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "ecommerce",
+        "version": "19"
+      },
+      "digest": "4f7f02a186c2774c0e824dfaad0ba46ed2e0b87fe276e6e658e5fed24bbfe4b1"
+    },
+    {
+      "key": "blueprint:education",
+      "class": "spec",
+      "path": "product-blueprints/education.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "education",
+        "version": "15"
+      },
+      "digest": "11efc7157f2b0c0c5304865332806bd35f2a17921b5bfb84cc8b7c6fb70b5d08"
+    },
+    {
+      "key": "blueprint:erp",
+      "class": "spec",
+      "path": "product-blueprints/erp.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "erp",
+        "version": "21"
+      },
+      "digest": "cc81b36081ae42a2a385851251e6d675438066ce33014dd79c245085c588ff1c"
+    },
+    {
+      "key": "blueprint:facet",
+      "class": "spec",
+      "path": "product-blueprints/facet.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "facet",
+        "version": "3"
+      },
+      "digest": "5532f1d408bb32bef89fc89f66e18ca4c63e216b02b4381b15ec55516cbf4f31"
+    },
+    {
+      "key": "blueprint:facet-capability-assembly",
+      "class": "spec",
+      "path": "product-blueprints/facet-capability-assembly.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "facet-capability-assembly",
+        "version": "14"
+      },
+      "digest": "1ba830f535625887b4da528c6160cf4eb86e7b860301cc3d21837228d0aba4d1"
+    },
+    {
+      "key": "blueprint:facet-components",
+      "class": "spec",
+      "path": "product-blueprints/facet-components.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "facet-components",
+        "version": "6"
+      },
+      "digest": "0e4f9fdb14b695bc5d38bd07e171dfbe504cd997e867cfb0d5949bbf60bd2bc7"
+    },
+    {
+      "key": "blueprint:facet-core",
+      "class": "spec",
+      "path": "product-blueprints/facet-core.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "facet-core",
+        "version": "44"
+      },
+      "digest": "740f81e69ed60889d61f495c7911de6d659af3bafe976ac31eb68ede0b436ada"
+    },
+    {
+      "key": "blueprint:facet-infra-observability",
+      "class": "spec",
+      "path": "product-blueprints/facet-infra-observability.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "facet-infra-observability",
+        "version": "5"
+      },
+      "digest": "efd27c582efa16e7a1b03f71f114b2578bfded18c224b5fff6150fe4c46ccc9a"
+    },
+    {
+      "key": "blueprint:facet-market",
+      "class": "spec",
+      "path": "product-blueprints/facet-market.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "facet-market",
+        "version": "6"
+      },
+      "digest": "4a36989138eff5351e06f78b331d513cc4b38e77ce3cef8ff9dcdad0be9e3185"
+    },
+    {
+      "key": "blueprint:facet-steward-team",
+      "class": "spec",
+      "path": "product-blueprints/facet-steward-team.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "facet-steward-team",
+        "version": "5"
+      },
+      "digest": "fac1056f00d2aae3fe77aefa27e859ea5510e5042044a936bc50f632d8eccb22"
+    },
+    {
+      "key": "blueprint:fd-pages",
+      "class": "spec",
+      "path": "product-blueprints/fd-pages.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "fd-pages",
+        "version": "6"
+      },
+      "digest": "998a4b34aade687cbb594136ed08d9b094cac7c2c3b853236cfbfb1ff5fc9d22"
+    },
+    {
+      "key": "blueprint:frontend-solution",
+      "class": "spec",
+      "path": "product-blueprints/frontend-solution.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "frontend-solution",
+        "version": "2"
+      },
+      "digest": "7fa1f4fa5c1f018ecaac8f79e1ff017787f7df5b6135cfb7f12eaef563deb5a8"
+    },
+    {
+      "key": "blueprint:goal-driven-self-iteration",
+      "class": "spec",
+      "path": "product-blueprints/goal-driven-self-iteration.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "goal-driven-self-iteration",
+        "version": "4"
+      },
+      "digest": "04064bfda06c4f2519b09388cd9db00759b123e85e470c78c28e990d42dae901"
+    },
+    {
+      "key": "blueprint:gov-politics",
+      "class": "spec",
+      "path": "product-blueprints/gov-politics.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "gov-politics",
+        "version": "20"
+      },
+      "digest": "1e7f2f22d26bc7b189804640d83b0dec8e78b35d0f59aebc502b653d7e2eba5b"
+    },
+    {
+      "key": "blueprint:harness-context-control",
+      "class": "spec",
+      "path": "product-blueprints/harness-context-control.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "harness-context-control",
+        "version": "5"
+      },
+      "digest": "e226afa54732157fa9bd2d665a757c012fee8d7f7aeddffa219e50caeb809f46"
+    },
+    {
+      "key": "blueprint:interaction-surface",
+      "class": "spec",
+      "path": "product-blueprints/interaction-surface.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "interaction-surface",
+        "version": "4"
+      },
+      "digest": "4d6bb8e3c3af04e3945f140581e3a6b2c4f78626dafa4e941ba625f2b5fa4895"
+    },
+    {
+      "key": "blueprint:investment-research",
+      "class": "spec",
+      "path": "product-blueprints/investment-research.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "investment-research",
+        "version": "21"
+      },
+      "digest": "9367daded5bd4dd7e3af8ada28d961ffe2d8cf32db3588ef878bb147ebb56c1e"
+    },
+    {
+      "key": "blueprint:law-workbench",
+      "class": "spec",
+      "path": "product-blueprints/law-workbench.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "law-workbench",
+        "version": "19"
+      },
+      "digest": "3b09563d4035649180324d96f9225222f3237ed6ceb892efa63f1f8790e60691"
+    },
+    {
+      "key": "blueprint:legal-text",
+      "class": "spec",
+      "path": "product-blueprints/legal-text.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "legal-text",
+        "version": "5"
+      },
+      "digest": "280bb0cbef0a4e990b352073415189514024d6be0f1c450ed27e0dde9ffbb173"
+    },
+    {
+      "key": "blueprint:live-stage",
+      "class": "spec",
+      "path": "product-blueprints/live-stage.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "live-stage",
+        "version": "14"
+      },
+      "digest": "25a70949142ddfa5d57f4fe500bae180550ef3b7d050dff79376f26c0b0767d6"
+    },
+    {
+      "key": "blueprint:long-term-collaboration",
+      "class": "spec",
+      "path": "product-blueprints/long-term-collaboration.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "long-term-collaboration",
+        "version": "25"
+      },
+      "digest": "80937b14fb750d11342c18fd62df6b162502af6f688f3aacb441efcd5f97f9c2"
+    },
+    {
+      "key": "blueprint:marketing",
+      "class": "spec",
+      "path": "product-blueprints/marketing.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "marketing",
+        "version": "18"
+      },
+      "digest": "f5ed054ea88d35ffa444b8bce50c445c8f84a28b181d818acf9c802872611e31"
+    },
+    {
+      "key": "blueprint:memory-sharing",
+      "class": "spec",
+      "path": "product-blueprints/memory-sharing.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "memory-sharing",
+        "version": "6"
+      },
+      "digest": "64ce506fb6eb4925d6d0d38266c6ac11ed9fd46e5a0be4b9b446ed910daf9f30"
+    },
+    {
+      "key": "blueprint:mobile-clients",
+      "class": "spec",
+      "path": "product-blueprints/mobile-clients.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "mobile-clients",
+        "version": "22"
+      },
+      "digest": "c9e008f7d5b9d55348554c38dcacaf49fea7678f40642cfa39303a43a7b54d86"
+    },
+    {
+      "key": "blueprint:mobile-cloud-dev",
+      "class": "spec",
+      "path": "product-blueprints/mobile-cloud-dev.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "mobile-cloud-dev",
+        "version": "6"
+      },
+      "digest": "1a63889c44edb2b6c05062fdf3aa0426eb7ac474064426f464853199af654502"
+    },
+    {
+      "key": "blueprint:multi-machine-dev-fleet",
+      "class": "spec",
+      "path": "product-blueprints/multi-machine-dev-fleet.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "multi-machine-dev-fleet",
+        "version": "6"
+      },
+      "digest": "99229e558db53a7f77a76f7ca1af63e7a150ec6cf171ce6b44f34e084e05f589"
+    },
+    {
+      "key": "blueprint:ops",
+      "class": "spec",
+      "path": "product-blueprints/ops.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "ops",
+        "version": "21"
+      },
+      "digest": "f051c2497e62b146bcc5f02fbc8b5e7043cb7f3f7639ca35d1e1fcd333f3aa05"
+    },
+    {
+      "key": "blueprint:securities-trading",
+      "class": "spec",
+      "path": "product-blueprints/securities-trading.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "securities-trading",
+        "version": "21"
+      },
+      "digest": "713de41f8f6f1a67b499253e36abb93d1db6f03af3c1530f57d0979330f1cd91"
+    },
+    {
+      "key": "blueprint:sentiment-analysis",
+      "class": "spec",
+      "path": "product-blueprints/sentiment-analysis.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "sentiment-analysis",
+        "version": "21"
+      },
+      "digest": "727dd038b75dc81b3aee54514e25a1917e540fe5e7ef295e3f0de6eb8402b5d9"
+    },
+    {
+      "key": "blueprint:serious-social",
+      "class": "spec",
+      "path": "product-blueprints/serious-social.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "serious-social",
+        "version": "18"
+      },
+      "digest": "a2a34edadc7b7945858f6e819461c0e93bc86685feb052186134f5e2f26df003"
+    },
+    {
+      "key": "blueprint:serious-text",
+      "class": "spec",
+      "path": "product-blueprints/serious-text.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "serious-text",
+        "version": "24"
+      },
+      "digest": "4fb455dcb9fe412c511dcf0bbbf9f9d3d5e6c194f86b7e4620987c75fe106439"
+    },
+    {
+      "key": "blueprint:service-desk",
+      "class": "spec",
+      "path": "product-blueprints/service-desk.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "service-desk",
+        "version": "6"
+      },
+      "digest": "a5b60caf8e64b8b77fba9526dc2678953707167cebe29160feb5197bcb336fec"
+    },
+    {
+      "key": "blueprint:team-builder",
+      "class": "spec",
+      "path": "product-blueprints/team-builder.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "team-builder",
+        "version": "11"
+      },
+      "digest": "b94f3e2b9eca11b1d34db3b0342db6640bd6f3d3c205a88ae6f3c2ba111bb813"
+    },
+    {
+      "key": "blueprint:tide",
+      "class": "spec",
+      "path": "product-blueprints/tide.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "tide",
+        "version": "71"
+      },
+      "digest": "16b3c286174255e0ede9851bd575bd11bcf928522ad91a823e06eefe49e786c7"
+    },
+    {
+      "key": "blueprint:tide-dashboard",
+      "class": "spec",
+      "path": "product-blueprints/tide-dashboard.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "tide-dashboard",
+        "version": "12"
+      },
+      "digest": "aeb8749cafc19713d19c29402a7fe13124928f2a95d07d75c254d0494eb9298e"
+    },
+    {
+      "key": "blueprint:tide-verification",
+      "class": "spec",
+      "path": "product-blueprints/tide-verification.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "tide-verification",
+        "version": "2"
+      },
+      "digest": "dcd319615f5a19777cffccfd65a567271e96a3682375b8e84261156a94a5a7a0"
+    },
+    {
+      "key": "blueprint:verification-scaffold",
+      "class": "spec",
+      "path": "product-blueprints/verification-scaffold.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "verification-scaffold",
+        "version": "7"
+      },
+      "digest": "f2d8864566c44d7cf89c436a2b5787da2bdfe43843f641fe7523dd9b94262a7a"
+    },
+    {
+      "key": "blueprint:video-creation",
+      "class": "spec",
+      "path": "product-blueprints/video-creation.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "video-creation",
+        "version": "17"
+      },
+      "digest": "561e00f1fba5ea9b39eca5211b18d76f124bfe496d653472cb5194acc760a30e"
+    },
+    {
+      "key": "blueprint:video-generation",
+      "class": "spec",
+      "path": "product-blueprints/video-generation.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "video-generation",
+        "version": "4"
+      },
+      "digest": "c522d700a14033ee5723fcf393c958786bc53e0c6088e49bae679fe35e81b9b1"
+    },
+    {
+      "key": "blueprint:wanxing",
+      "class": "spec",
+      "path": "product-blueprints/wanxing.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "wanxing",
+        "version": "43"
+      },
+      "digest": "f757a5b87498b252f129335d3a537a891a2947be63bf99f23fcc9635a354e0e3"
+    },
+    {
+      "key": "blueprint:wanxing-runtime",
+      "class": "spec",
+      "path": "product-blueprints/wanxing-runtime.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "wanxing-runtime",
+        "version": "16"
+      },
+      "digest": "ae26395ef00a5590ef804348b0049b7ea9a6875e0d40dad68ab161baed1b75a4"
+    },
+    {
+      "key": "blueprint:wire-platform",
+      "class": "spec",
+      "path": "product-blueprints/wire-platform.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "wire-platform",
+        "version": "7"
+      },
+      "digest": "90edd008355844e435e57f3ca239fbda782fed5c59aab4063abb6190876296aa"
+    },
+    {
+      "key": "blueprint:work-narrative",
+      "class": "spec",
+      "path": "product-blueprints/work-narrative.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "work-narrative",
+        "version": "3"
+      },
+      "digest": "7f269dd6fb2616f2cd37b9e59c6fd4531bb0e67e6d867c55a53b9be5497e4468"
+    },
+    {
+      "key": "blueprint:yizuo",
+      "class": "spec",
+      "path": "product-blueprints/yizuo.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "yizuo",
+        "version": "18"
+      },
+      "digest": "429c408512ae4294210e564471a1904a029bccc5cef35e1abd376f6caf359701"
+    },
+    {
+      "key": "blueprint:yizuo-cluster",
+      "class": "spec",
+      "path": "product-blueprints/yizuo-cluster.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "yizuo-cluster",
+        "version": "5"
+      },
+      "digest": "aec2dc14adf2d7cc21f4fd105a0bb7942d62dbc764927787a7535b6354d07332"
+    },
+    {
+      "key": "blueprint:yizuo-platform",
+      "class": "spec",
+      "path": "product-blueprints/yizuo-platform.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "yizuo-platform",
+        "version": "3"
+      },
+      "digest": "0c142acddc85cb0a94c39f1c1eab1e4a9e11722af75874c8a4906a7107239036"
+    },
+    {
+      "key": "blueprint:yongyi-memory",
+      "class": "spec",
+      "path": "product-blueprints/yongyi-memory.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "yongyi-memory",
+        "version": "11"
+      },
+      "digest": "6740a38b4f4fc6aeabbc0601816f96987f49507f9cf29912deca7c1a9cfaed3f"
+    },
+    {
+      "key": "blueprint:zhiku-knowledge",
+      "class": "spec",
+      "path": "product-blueprints/zhiku-knowledge.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "zhiku-knowledge",
+        "version": "8"
+      },
+      "digest": "727bba3f3c90ae1679db24dd62264176294b63bbc23904745f647949707de941"
+    },
+    {
+      "key": "blueprint:zhiyu-communication",
+      "class": "spec",
+      "path": "product-blueprints/zhiyu-communication.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "zhiyu-communication",
+        "version": "7"
+      },
+      "digest": "bfa1ac2df990bd153c72be98f8ee0ae426b8e5980eab4805e457b05a80b89e5c"
+    },
+    {
+      "key": "pattern:analysis-workbench@0.1.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/analysis-workbench@0.1.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "analysis-workbench",
+        "version": "0.1.0"
+      },
+      "digest": "1698be7e4b34d461d804c7e5cceafa2cf94ecacc57021422bd5d9cd59f8094e5"
+    },
+    {
+      "key": "pattern:analysis-workbench@0.2.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/analysis-workbench@0.2.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "analysis-workbench",
+        "version": "0.2.0"
+      },
+      "digest": "4243ed42488eeb66241ab03ec4beae88f8539a79e4c35b1b7463700e347727c2"
+    },
+    {
+      "key": "pattern:analysis-workbench@0.3.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/analysis-workbench@0.3.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "analysis-workbench",
+        "version": "0.3.0"
+      },
+      "digest": "66db59a790b1b9201850acecd7e36eaa520be21c8ef58783cb86ee4d5e6d0a4a"
+    },
+    {
+      "key": "pattern:analysis-workbench@0.4.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/analysis-workbench@0.4.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "analysis-workbench",
+        "version": "0.4.0"
+      },
+      "digest": "eaa18958c160d5cb46e025b9699def5848fa6a240370f958e37a1ba681b7e23d"
+    },
+    {
+      "key": "pattern:analysis-workbench@0.5.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/analysis-workbench@0.5.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "analysis-workbench",
+        "version": "0.5.0"
+      },
+      "digest": "0f3a240c1f89fdacb1852fa891523709da1bbc0bc1230cb55a4d6ff3df2ca501"
+    },
+    {
+      "key": "pattern:execution-tooling@0.1.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/execution-tooling@0.1.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "execution-tooling",
+        "version": "0.1.0"
+      },
+      "digest": "da7d694e32d7942f88947119a4e1a2243f2b307ab56e228fe14670a60fbc571a"
+    },
+    {
+      "key": "pattern:execution-tooling@0.2.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/execution-tooling@0.2.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "execution-tooling",
+        "version": "0.2.0"
+      },
+      "digest": "48dba235f95ca6573cceb5a33fa98925f4a74c3c55e8f95751aaebc1f2d823ef"
+    },
+    {
+      "key": "pattern:execution-tooling@0.3.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/execution-tooling@0.3.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "execution-tooling",
+        "version": "0.3.0"
+      },
+      "digest": "71f635356ef76ed2f31bd7def4d0b776bb178658ddf848eac6101b0f51143bbd"
+    },
+    {
+      "key": "pattern:execution-tooling@0.4.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/execution-tooling@0.4.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "execution-tooling",
+        "version": "0.4.0"
+      },
+      "digest": "9eebedc662d90f949ab8dfcf8830f27f403e80d6a387e3d305ebebf2fa3b0adb"
+    },
+    {
+      "key": "pattern:execution-tooling@0.5.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/execution-tooling@0.5.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "execution-tooling",
+        "version": "0.5.0"
+      },
+      "digest": "b90c30f75692df4a2a2cf1a7952a76f7294124fa3caf4e854401f1f749800360"
+    },
+    {
+      "key": "pattern:orchestration-solution@1.0.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/orchestration-solution@1.0.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "orchestration-solution",
+        "version": "1.0.0"
+      },
+      "digest": "d8d2dca226534decb54ef0db298a8123af76a934b2e9020fc726a8ec0dc4368a"
+    },
+    {
+      "key": "pattern:retrieval-catalog@0.1.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/retrieval-catalog@0.1.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "retrieval-catalog",
+        "version": "0.1.0"
+      },
+      "digest": "49c7c00535bb0b55b4c801e62a8bc218c99f7ffa96260e7095c0c4d82fee5401"
+    },
+    {
+      "key": "pattern:retrieval-catalog@0.2.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/retrieval-catalog@0.2.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "retrieval-catalog",
+        "version": "0.2.0"
+      },
+      "digest": "b21290c59aba0be66863a1830ed8d8afdbd52379dd975ba4b126cc87f81227c6"
+    },
+    {
+      "key": "pattern:retrieval-catalog@0.3.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/retrieval-catalog@0.3.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "retrieval-catalog",
+        "version": "0.3.0"
+      },
+      "digest": "e0c28a00a281763405b714c00fcb41842a684cac1c4f3519b300163f87576d63"
+    },
+    {
+      "key": "pattern:retrieval-catalog@0.4.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/retrieval-catalog@0.4.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "retrieval-catalog",
+        "version": "0.4.0"
+      },
+      "digest": "27c4d0b4a59ed7249f63c84cefdcc83aa596c39da65fe33d33119838e4981820"
+    },
+    {
+      "key": "pattern:retrieval-catalog@0.5.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/retrieval-catalog@0.5.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "retrieval-catalog",
+        "version": "0.5.0"
+      },
+      "digest": "3da558dabf1ddd09110d318e860196a54bc05889e5db1d00917cfb52aa64b571"
+    },
+    {
+      "key": "pattern:surface-entry@0.1.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/surface-entry@0.1.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "surface-entry",
+        "version": "0.1.0"
+      },
+      "digest": "80d18c1317cd336198d03f63b455185e0f2ae6813564fb41431169ed73992954"
+    },
+    {
+      "key": "pattern:surface-entry@0.2.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/surface-entry@0.2.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "surface-entry",
+        "version": "0.2.0"
+      },
+      "digest": "da6349467cd276cb02b87dc1b355750116a11faf5032ab49aba9d57719628f03"
+    },
+    {
+      "key": "pattern:surface-entry@0.3.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/surface-entry@0.3.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "surface-entry",
+        "version": "0.3.0"
+      },
+      "digest": "a338c138abd7e000920d0cf3d222e2e0517c47d9dfa24faa21e0f004e3ce7b4b"
+    },
+    {
+      "key": "pattern:surface-entry@0.4.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/surface-entry@0.4.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "surface-entry",
+        "version": "0.4.0"
+      },
+      "digest": "ed69a71eb12d068beea63141c368fcfc32a08840d30ef739d07b2316ad7bc69d"
+    },
+    {
+      "key": "pattern:surface-entry@0.5.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/surface-entry@0.5.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "surface-entry",
+        "version": "0.5.0"
+      },
+      "digest": "7f28fc8590504d5ef3c2e8c866ab9729e1628707b8a64428d67d6bd8baace221"
+    },
+    {
+      "key": "pattern:transaction-fulfillment@0.1.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/transaction-fulfillment@0.1.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "transaction-fulfillment",
+        "version": "0.1.0"
+      },
+      "digest": "42ba8f1f6ef7afdac1a081e4553c4d6f14b72f1693359bfe7f248ad58538dccf"
+    },
+    {
+      "key": "pattern:transaction-fulfillment@0.2.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/transaction-fulfillment@0.2.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "transaction-fulfillment",
+        "version": "0.2.0"
+      },
+      "digest": "1c6034a09cd585526ae2e1141126d54ecef3f289558a3c14395b287a7c7d21a6"
+    },
+    {
+      "key": "pattern:transaction-fulfillment@0.3.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/transaction-fulfillment@0.3.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "transaction-fulfillment",
+        "version": "0.3.0"
+      },
+      "digest": "74b7cc7af8088800f248f72b4803607a7e9c64b0dd3dfe61c2ef3625e28b13b2"
+    },
+    {
+      "key": "pattern:transaction-fulfillment@0.4.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/transaction-fulfillment@0.4.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "transaction-fulfillment",
+        "version": "0.4.0"
+      },
+      "digest": "d4731ec948808420c6419ac2d00c0243e0f11e913513ffb91c6e95f54ba9e06d"
+    },
+    {
+      "key": "pattern:transaction-fulfillment@0.5.0",
+      "class": "spec",
+      "path": "docs/domain-patterns/patterns/transaction-fulfillment@0.5.0.yaml",
+      "versioning": "immutable-file",
+      "identity": {
+        "id": "transaction-fulfillment",
+        "version": "0.5.0"
+      },
+      "digest": "60ef0c9e219e1228b891a9dd37013ea731e54c24e49403bf2c5a15b98b87b879"
+    }
+  ],
+  "errors": []
+}

@@ -131,6 +131,15 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 5. **每个交付面都要有证据**：声明的 tool / component / widget 必须有契约测试或可运行证据，UI 面按可验证性红线留视觉证据；引用解析失败、版本不兼容或宿主能力缺失时必须可见降级，不得静默伪造。每次新增面走语义化版本，破坏性变更升 major 并声明迁移。
 6. **范式级迁移，不做一次性大爆炸**：本要求进入下一轮领域范式（5 套业务范式 `0.5.0`）的必过门，经 `domain-pattern` 的版本化、blueprint pin 与逐域迁移落地；0.5.0 迁移完成前，所有新增/修改的 Ability、pack 与 dashboard 立即按本原则审查。先用 `meeting` 与 `chat` 两个平台 Ability 各被 ≥2 个 pack 引用做样板验证，再推广到其他横向能力。
 
+## 资产耐久性范式（范式级，强制，2027-01-01）：规范只能发新版本，实现按规范增量重生
+
+**规范层与实现层分离：`spec`（Ability 规范、领域范式、蓝图与验收判据、平台协议）只能发新版本、不得原地改写；`fact` 只追加；`artifact` / `derived` 可以按锁定规范重建。** 裁决见 `docs/adr/0039-asset-durability-contract.md`，操作手册见 `docs/tide/durability-contract.md`，策略见 `config/durability/policy.json`。
+
+1. **规范锁**：`node scripts/durability.mjs check` 对版本化规范做语义摘要校验；同版本改内容（`IMMUTABLE_SPEC_MUTATED` / `SPEC_VERSION_NOT_BUMPED`）、版本回退、删除已锁规范都会被拦下；新版本/新文件只作提示，`--strict` 才升级为错误。改规范后用 `lock --write` 显式重锁。
+2. **产物缓存**：`node scripts/durability.mjs plan` 按领域算内容 key，`rebuild --write` 只重建 stale/missing 的受管产物（复用 `domain-pattern` 构造器与 `@generated-by` 写保护）；未受影响领域零写入、算 cache hit，禁止为对齐范式做全仓大爆炸。
+3. **Ability 规范 vs 实现**：`abilitySpecDigest` 只看语义规范，忽略 `entry` / `tests` / `evidence` 等实现绑定键；`classifyAbilityChange` 判定：同版本改写拒绝、只换实现 → `implementation-regeneration`（发新版本、`same-spec-new-version`）、语义变化 → `spec-change`（major 未声明 `compatibility.breaking` 拒绝）。`skills` 正文、contract、MCP/权限、工具 schema 属于规范，不能当普通产物重生。
+4. **AI 与 Harness 分工**：强 AI 可在锁内自由重写实现/页面/受管生成物；规范变更必须显式 `ability-change` 判定 + 新版本 + 谱系；弱 AI/确定性 Harness 负责锁、边界检查、增量重建与 receipt。任何训练样本继续按 `id@version@digest` / `spawn_execution_id` 对齐，旧版本与旧样本不改写。
+
 ## 七、AI 长期协作的组织原则
 
 1. **外置组织与知识**：长期约束放模式/材料/对象模板/记忆域，不塞进单次提示词；模式材料以 sha256 进入 `modeSnapshot`，对象实例由模板 pin 约束。
