@@ -15,10 +15,10 @@
     "constraints": [
       "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
       "编排手册见 modes/orchestration-solution/materials/orchestration-solution-playbook.md（可通过 promptMaterials 注入）。",
-      "先运行 node scripts/domain-orchestration.mjs verify --all --strict 与 plan --domain <domain> 获取真实缺口与工作包所有权；只改本包拥有的故事、模块与 verification/bindings 分片。",
-      "并行安全：不要修改共享 verification/verification.yaml 根清单，也不要改其它包的故事或绑定分片。",
-      "实现证据必须指向真实存在的代码与测试；禁止把 scaffold 生成当作 implemented，无法验证时如实标记 gap/BLOCKED。",
-      "结束前运行 node scripts/domain-orchestration.mjs verify --all --strict、node scripts/tide-verification.mjs validate 与 node --test lib/domain-orchestration.test.mjs。",
+      "先运行缺口审计拿到真实缺口与工作包所有权：FACET 仓用 node scripts/domain-orchestration.mjs verify --all --strict 与 plan --domain <domain>；已接入领域范式的存量项目仓（根有 domain-pattern.yaml）用工作包证据里给出的 domain-pattern-rollout audit 命令。只改本包拥有的故事、模块与 verification/bindings 分片。",
+      "并行安全：不要修改共享 verification/verification.yaml 根清单，也不要改其它包的故事、模块或绑定分片；项目仓只改本包拥有的模块目录。",
+      "实现证据必须指向真实存在的代码与测试；禁止把 scaffold 生成当作 implemented，无法验证时如实标记 gap/BLOCKED。项目仓的模块包在模块目录写 implementation.json（status=implemented），按模块声明的平台能力写 platform_bindings，证据指向本项目真实存在的代码/测试。",
+      "结束前用对应入口复核：FACET 仓跑 node scripts/domain-orchestration.mjs verify --all --strict、node scripts/tide-verification.mjs validate 与 node --test lib/domain-orchestration.test.mjs；项目仓跑工作包证据里给出的 domain-pattern-rollout audit 命令并运行本包改动相关的项目测试。",
       "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附改动摘要、编排巡检结果与执行过的验证命令。"
     ]
   },
