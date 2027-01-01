@@ -1,0 +1,28 @@
+TAP version 13
+# Subtest: 23 份服务清单全部通过校验，且每个领域都有非泛化的业务角色
+ok 1 - 23 份服务清单全部通过校验，且每个领域都有非泛化的业务角色
+  ---
+  duration_ms: 8.730333
+  type: 'test'
+  ...
+# Subtest: 关键领域具备明确岗位切分（不是同一组动作换名字）
+ok 2 - 关键领域具备明确岗位切分（不是同一组动作换名字）
+  ---
+  duration_ms: 0.597042
+  type: 'test'
+  ...
+# Subtest: 每个业务角色的策略模板可直接通过 validatePolicy
+ok 3 - 每个业务角色的策略模板可直接通过 validatePolicy
+  ---
+  duration_ms: 19.108125
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 172.288583

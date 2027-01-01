@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: scan from fixture → created>0; messages are request → role:tide-steward from role:tide-worker with task:/change: refs + tide-blocker dedupeKey
+ok 1 - scan from fixture → created>0; messages are request → role:tide-steward from role:tide-worker with task:/change: refs + tide-blocker dedupeKey
+  ---
+  duration_ms: 333.40075
+  type: 'test'
+  ...
+# Subtest: second scan of the same fixture → created=0, merged=first.created, occurrences=2
+ok 2 - second scan of the same fixture → created=0, merged=first.created, occurrences=2
+  ---
+  duration_ms: 325.258666
+  type: 'test'
+  ...
+# Subtest: --dry-run never writes the store (file not created; nothing inserted)
+ok 3 - --dry-run never writes the store (file not created; nothing inserted)
+  ---
+  duration_ms: 118.571375
+  type: 'test'
+  ...
+# Subtest: --since filters rows by settled_at (fixture rows older than window are skipped)
+ok 4 - --since filters rows by settled_at (fixture rows older than window are skipped)
+  ---
+  duration_ms: 156.129958
+  type: 'test'
+  ...
+# Subtest: invalid address → exit 2 JSON error; missing PG target without fixture → exit 1
+ok 5 - invalid address → exit 2 JSON error; missing PG target without fixture → exit 1
+  ---
+  duration_ms: 252.17375
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1384.566375
