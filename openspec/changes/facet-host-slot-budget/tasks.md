@@ -7,6 +7,6 @@
 - [x] 新增 `facet slots show|leases [--json]` 可见面，并在 `facet/cli/facet.js` 注册
 - [x] `test/slot-budget.test.mjs` 覆盖上限换算、优先级、Σ 不超总量、超配识别
 - [x] 真实机器跑 `facet slots show` 与隔离目录下的阻断/放行两次端到端验证
-- [ ] 把改造后的 FACET runtime 发布/安装到本机（当前现场仍是旧 runtime，闸门要等这次发布后才会在自驱泵上生效）
-- [ ] 发布后观察 24 小时：现场会话数应稳定 ≤ 本机总量，`facet slots show` 的「超配」应长期为 0
+- [x] 把改造后的 FACET runtime 发布/安装到本机：`runtime/current` 已切到 `dc2319e557`（含本改造），自驱泵（pid 14239）已在新 release 上重启，`node ~/.facet/runtime/current/facet/cli/facet.js slots show` 输出本机总量 12 / 来源 hardware
+- [ ] 发布后观察 24 小时：现场会话数应稳定 ≤ 本机总量，`facet slots show` 的「超配」应长期为 0（发布瞬间仍有切换前按 capacity=18 起来的旧 run 在跑，40 个会话要等它下一轮系统性暂停后由新代码按剩余额度重起才会收敛）
 - [ ] 归档本 change（自驱泵按实际运行结果收尾）
