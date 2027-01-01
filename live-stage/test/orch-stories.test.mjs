@@ -43,3 +43,27 @@ test("acc-live-stage-iter-2：未闭合缺口如实标 gap 进入下一轮", () 
   assert.match(r.stdout, /如实记 gap/);
   assert.match(r.stdout, /domain-pinned/);
 });
+
+test("acc-live-stage-orch-1：Goal Loop 切出 8 个互不重叠工作包，每包 ≥2 条验收命令且批次 CI 留精确 SHA", () => {
+  const r = runScenario("us-live-stage-orchestration-loop", "acc-live-stage-orch-1");
+  assert.equal(r.status, 0, r.stderr || r.stdout);
+  assert.match(r.stdout, /^pass us-live-stage-orchestration-loop\.acc-live-stage-orch-1: /m);
+  assert.match(r.stdout, /切出 8 个互不重叠工作包/);
+  assert.match(r.stdout, /每包 ≥2 条验收命令/);
+  assert.match(r.stdout, /batch-ci-release@1/);
+});
+
+test("acc-live-stage-pkt-1：8 包各占独立槽位，全局上限 18 不超发", () => {
+  const r = runScenario("us-live-stage-acp-packet-parallel", "acc-live-stage-pkt-1");
+  assert.equal(r.status, 0, r.stderr || r.stdout);
+  assert.match(r.stdout, /^pass us-live-stage-acp-packet-parallel\.acc-live-stage-pkt-1: /m);
+  assert.match(r.stdout, /8 包占 8 个互不重复槽位（上限 18）/);
+});
+
+test("acc-live-stage-iter-1：30 条绑定全部指向真实存在测试文件，本场景已登记", () => {
+  const r = runScenario("us-live-stage-evidence-self-iteration", "acc-live-stage-iter-1");
+  assert.equal(r.status, 0, r.stderr || r.stdout);
+  assert.match(r.stdout, /^pass us-live-stage-evidence-self-iteration\.acc-live-stage-iter-1: /m);
+  assert.match(r.stdout, /live-stage 30 条绑定全部指向真实测试文件/);
+  assert.match(r.stdout, /本场景已登记/);
+});
