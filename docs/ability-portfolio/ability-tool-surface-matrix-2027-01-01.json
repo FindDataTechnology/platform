@@ -1,0 +1,620 @@
+{
+ "schema": "ability-tool-surface-matrix/1",
+ "summary": {
+  "abilities": 58,
+  "packs": 49,
+  "servers": 32,
+  "servers_with_ability": 11,
+  "servers_without_ability": 21,
+  "generated_at": "2027-01-01T14:09:04+08:00"
+ },
+ "rows": [
+  {
+   "server": "actions",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "蓝图构造师"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "actions-mcp",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "团队架构师（官方种子）"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "airegistry-tools",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "谦面工作台"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "blueprint-author",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "蓝图构造师"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "edu-catalog",
+   "covering_abilities": [
+    {
+     "abilityId": "learning-coach",
+     "version": "1.0.0",
+     "tools": 0
+    },
+    {
+     "abilityId": "lesson-preparation",
+     "version": "1.0.0",
+     "tools": 0
+    }
+   ],
+   "pack_count": 1,
+   "packs": [
+    "启材 · 教与学工作台"
+   ],
+   "status": "covered"
+  },
+  {
+   "server": "edu-classroom",
+   "covering_abilities": [
+    {
+     "abilityId": "learning-coach",
+     "version": "1.0.0",
+     "tools": 0
+    },
+    {
+     "abilityId": "lesson-preparation",
+     "version": "1.0.0",
+     "tools": 0
+    }
+   ],
+   "pack_count": 1,
+   "packs": [
+    "启材 · 教与学工作台"
+   ],
+   "status": "covered"
+  },
+  {
+   "server": "edu-learning",
+   "covering_abilities": [
+    {
+     "abilityId": "learning-coach",
+     "version": "1.0.0",
+     "tools": 0
+    },
+    {
+     "abilityId": "lesson-preparation",
+     "version": "1.0.0",
+     "tools": 0
+    }
+   ],
+   "pack_count": 1,
+   "packs": [
+    "启材 · 教与学工作台"
+   ],
+   "status": "covered"
+  },
+  {
+   "server": "facet-market-mcp",
+   "covering_abilities": [],
+   "pack_count": 2,
+   "packs": [
+    "蓝图构造师",
+    "谦面工作台"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "facet-ops-mcp",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "谦面工作台"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "fd-cn-report",
+   "covering_abilities": [
+    {
+     "abilityId": "corporate-investment-advice",
+     "version": "1.0.0",
+     "tools": 13
+    },
+    {
+     "abilityId": "industry-chain-analysis",
+     "version": "1.0.0",
+     "tools": 10
+    },
+    {
+     "abilityId": "macro-region-analysis",
+     "version": "1.0.0",
+     "tools": 4
+    }
+   ],
+   "pack_count": 3,
+   "packs": [
+    "柏讯 · 商业分析工作台",
+    "柏讯 · 策略与事件分析工作台",
+    "柏讯 · 舆情与风险工作台"
+   ],
+   "status": "covered"
+  },
+  {
+   "server": "fd-daas-mcp",
+   "covering_abilities": [
+    {
+     "abilityId": "corporate-investment-advice",
+     "version": "1.0.0",
+     "tools": 5
+    },
+    {
+     "abilityId": "industry-chain-analysis",
+     "version": "1.0.0",
+     "tools": 1
+    },
+    {
+     "abilityId": "macro-region-analysis",
+     "version": "1.0.0",
+     "tools": 2
+    },
+    {
+     "abilityId": "store-business-checkup",
+     "version": "1.0.0",
+     "tools": 6
+    }
+   ],
+   "pack_count": 5,
+   "packs": [
+    "投研晨会",
+    "柏讯 · 商业分析工作台",
+    "柏讯 · 数据自助分析",
+    "柏讯 · 策略与事件分析工作台",
+    "柏讯 · 舆情与风险工作台"
+   ],
+   "status": "covered"
+  },
+  {
+   "server": "fd-erp-ledger-mcp",
+   "covering_abilities": [
+    {
+     "abilityId": "erp-ledger",
+     "version": "1.0.0",
+     "tools": 0
+    },
+    {
+     "abilityId": "erp-ledger-core",
+     "version": "1.0.1",
+     "tools": 32
+    }
+   ],
+   "pack_count": 6,
+   "packs": [
+    "ERP 订单到收款团队",
+    "ERP 账本内核能力包",
+    "内容制作团队",
+    "内容制作团队岗位包",
+    "官网内容团队",
+    "视频内容团队"
+   ],
+   "status": "covered"
+  },
+  {
+   "server": "fd-find-data-business-mcp",
+   "covering_abilities": [
+    {
+     "abilityId": "batch-review",
+     "version": "1.0.0",
+     "tools": 2
+    },
+    {
+     "abilityId": "civil-litigation",
+     "version": "1.0.0",
+     "tools": 2
+    },
+    {
+     "abilityId": "contract-review",
+     "version": "1.0.0",
+     "tools": 2
+    },
+    {
+     "abilityId": "corporate-investment-advice",
+     "version": "1.0.0",
+     "tools": 4
+    },
+    {
+     "abilityId": "criminal-defense",
+     "version": "1.0.0",
+     "tools": 2
+    },
+    {
+     "abilityId": "deliverable-export",
+     "version": "1.0.0",
+     "tools": 2
+    },
+    {
+     "abilityId": "industry-chain-analysis",
+     "version": "1.0.0",
+     "tools": 10
+    },
+    {
+     "abilityId": "labor-compensation",
+     "version": "1.0.0",
+     "tools": 6
+    },
+    {
+     "abilityId": "legal-research",
+     "version": "1.2.0",
+     "tools": 4
+    },
+    {
+     "abilityId": "legal-selfhelp",
+     "version": "1.0.0",
+     "tools": 2
+    },
+    {
+     "abilityId": "litigation-docs",
+     "version": "1.0.0",
+     "tools": 2
+    },
+    {
+     "abilityId": "macro-region-analysis",
+     "version": "1.0.0",
+     "tools": 9
+    },
+    {
+     "abilityId": "matter-workspace",
+     "version": "1.0.0",
+     "tools": 2
+    },
+    {
+     "abilityId": "policy-interpretation",
+     "version": "1.0.0",
+     "tools": 0
+    },
+    {
+     "abilityId": "review-table-provenance",
+     "version": "1.0.0",
+     "tools": 4
+    },
+    {
+     "abilityId": "store-business-checkup",
+     "version": "1.0.0",
+     "tools": 11
+    },
+    {
+     "abilityId": "vertical-packs",
+     "version": "1.0.0",
+     "tools": 6
+    }
+   ],
+   "pack_count": 5,
+   "packs": [
+    "柏讯 · 商业分析工作台",
+    "柏讯 · 政策传导工作台",
+    "柏讯 · 策略与事件分析工作台",
+    "识律 · 法律工作台",
+    "识律 · 法律自助"
+   ],
+   "status": "covered"
+  },
+  {
+   "server": "fd-info",
+   "covering_abilities": [],
+   "pack_count": 4,
+   "packs": [
+    "官网内容团队",
+    "晨报情报站",
+    "柏讯 · 政策传导工作台",
+    "柏讯 · 策略与事件分析工作台"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "fd-legal-search-mcp",
+   "covering_abilities": [
+    {
+     "abilityId": "batch-review",
+     "version": "1.0.0",
+     "tools": 4
+    },
+    {
+     "abilityId": "civil-litigation",
+     "version": "1.0.0",
+     "tools": 6
+    },
+    {
+     "abilityId": "contract-review",
+     "version": "1.0.0",
+     "tools": 4
+    },
+    {
+     "abilityId": "criminal-defense",
+     "version": "1.0.0",
+     "tools": 8
+    },
+    {
+     "abilityId": "deliverable-export",
+     "version": "1.0.0",
+     "tools": 6
+    },
+    {
+     "abilityId": "labor-compensation",
+     "version": "1.0.0",
+     "tools": 4
+    },
+    {
+     "abilityId": "legal-research",
+     "version": "1.2.0",
+     "tools": 8
+    },
+    {
+     "abilityId": "legal-selfhelp",
+     "version": "1.0.0",
+     "tools": 6
+    },
+    {
+     "abilityId": "litigation-docs",
+     "version": "1.0.0",
+     "tools": 6
+    },
+    {
+     "abilityId": "matter-workspace",
+     "version": "1.0.0",
+     "tools": 6
+    },
+    {
+     "abilityId": "policy-interpretation",
+     "version": "1.0.0",
+     "tools": 0
+    },
+    {
+     "abilityId": "review-table-provenance",
+     "version": "1.0.0",
+     "tools": 8
+    },
+    {
+     "abilityId": "vertical-packs",
+     "version": "1.0.0",
+     "tools": 8
+    }
+   ],
+   "pack_count": 2,
+   "packs": [
+    "识律 · 法律工作台",
+    "识律 · 法律自助"
+   ],
+   "status": "covered"
+  },
+  {
+   "server": "fd-memory",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "模型训练"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "fd-open-data-mcp",
+   "covering_abilities": [
+    {
+     "abilityId": "corporate-investment-advice",
+     "version": "1.0.0",
+     "tools": 6
+    },
+    {
+     "abilityId": "industry-chain-analysis",
+     "version": "1.0.0",
+     "tools": 7
+    },
+    {
+     "abilityId": "macro-region-analysis",
+     "version": "1.0.0",
+     "tools": 6
+    },
+    {
+     "abilityId": "store-business-checkup",
+     "version": "1.0.0",
+     "tools": 4
+    }
+   ],
+   "pack_count": 4,
+   "packs": [
+    "数据自助工作台",
+    "柏讯 · 商业分析工作台",
+    "柏讯 · 数据自助分析",
+    "蓝图构造师"
+   ],
+   "status": "covered"
+  },
+  {
+   "server": "fd-paper-trading",
+   "covering_abilities": [],
+   "pack_count": 5,
+   "packs": [
+    "柏讯 · 商业分析工作台",
+    "柏讯 · 投研交易舱",
+    "柏讯 · 模拟交易工作台",
+    "柏讯 · 策略与事件分析工作台",
+    "柏讯 · 舆情与风险工作台"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "fd-quant",
+   "covering_abilities": [],
+   "pack_count": 6,
+   "packs": [
+    "投研晨会",
+    "柏讯 · 商业分析工作台",
+    "柏讯 · 投研交易舱",
+    "柏讯 · 政策传导工作台",
+    "柏讯 · 策略与事件分析工作台",
+    "柏讯 · 舆情与风险工作台"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "fd-sentiment",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "柏讯 · 舆情与风险工作台"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "fd-text-core",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "文本引擎工作台"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "fd-zhengxin",
+   "covering_abilities": [
+    {
+     "abilityId": "policy-interpretation",
+     "version": "1.0.0",
+     "tools": 0
+    },
+    {
+     "abilityId": "vertical-packs",
+     "version": "1.0.0",
+     "tools": 0
+    }
+   ],
+   "pack_count": 1,
+   "packs": [
+    "识律 · 法律工作台"
+   ],
+   "status": "covered"
+  },
+  {
+   "server": "fd-zhengxin-reference",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "识律政心监测团队"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "fleet-architect",
+   "covering_abilities": [],
+   "pack_count": 3,
+   "packs": [
+    "团队主理人（官方种子）",
+    "团队架构师（官方种子）",
+    "蓝图构造师"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "marketing-signals",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "官网内容团队"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "model-training",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "模型训练"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "pack-author",
+   "covering_abilities": [],
+   "pack_count": 2,
+   "packs": [
+    "智能体作者（官方种子）",
+    "蓝图构造师"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "steward",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "团队主理人（官方种子）"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "vaas-wanxing",
+   "covering_abilities": [],
+   "pack_count": 4,
+   "packs": [
+    "内容制作团队",
+    "内容制作团队岗位包",
+    "萬星 · 视频创作与发布工作台",
+    "视频内容团队"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "wire-build-mcp",
+   "covering_abilities": [],
+   "pack_count": 6,
+   "packs": [
+    "官网内容团队",
+    "柏讯 · 政策传导工作台",
+    "柏讯 · 数据自助分析",
+    "柏讯 · 模拟交易工作台",
+    "柏讯 · 舆情与风险工作台",
+    "识律政心监测团队"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "wire-ops-mcp",
+   "covering_abilities": [],
+   "pack_count": 1,
+   "packs": [
+    "柏讯 · 数据自助分析"
+   ],
+   "status": "no-ability"
+  },
+  {
+   "server": "zhiyantai",
+   "covering_abilities": [
+    {
+     "abilityId": "policy-interpretation",
+     "version": "1.0.0",
+     "tools": 0
+    },
+    {
+     "abilityId": "vertical-packs",
+     "version": "1.0.0",
+     "tools": 0
+    }
+   ],
+   "pack_count": 1,
+   "packs": [
+    "识律 · 法律工作台"
+   ],
+   "status": "covered"
+  }
+ ]
+}

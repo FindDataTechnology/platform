@@ -85,3 +85,27 @@ node scripts/check-product-blueprint.mjs product-blueprints/ability-layer.yaml
   注册表不可达不阻断）；棘轮基线 `docs/ability-portfolio/ability-layering-lint-baseline.json` 由实测生成，
   **只拦新增、不阻断历史欠账**——现在 15 条 R1 不会再涨，也不会把所有人挡在门外。
 - story 仍是 `draft`：workflow 只在本机验证过，没在 main 上连续跑绿，不手改 `verified`。
+
+## 能力建设 backlog：先看「哪些工具面还没有能力承接」
+
+撤方案包内嵌 `mcpServers` 的前提，是那个工具面已经有能力承接。这个前提现在可以量：
+
+```bash
+python3 scripts/ability-tool-surface-matrix.py --out-dir docs/ability-portfolio
+# → docs/ability-portfolio/ability-tool-surface-matrix-<date>.{md,json}
+```
+
+2027-01-01 线上实测（能力 58 / pack 49 / MCP server 32）：**已有能力承接 11，无能力承接 21**。无能力承接里被用到最多的几个（按在用包数排）：
+
+| server | 在用包数 | 例 |
+| --- | --- | --- |
+| `fd-quant` | 6 | 投研晨会、柏讯 · 商业分析工作台 |
+| `wire-build-mcp` | 6 | 官网内容团队、柏讯 · 数据自助分析 |
+| `fd-paper-trading` | 5 | 柏讯 · 投研交易舱、模拟交易工作台 |
+| `fd-info` | 4 | 官网内容团队、晨报情报站 |
+| `vaas-wanxing` | 4 | 内容制作团队、萬星 · 视频创作与发布工作台 |
+| `fleet-architect` | 3 | 团队主理人、团队架构师、蓝图构造师 |
+
+这张表就是能力建设的排期依据：**从上往下造能力**，造一个就能拆一批包的内嵌工具面。反过来先拆包、后造能力，等于把在跑的工具面拆空——ERP 试点里 `erp-ledger-core@1.0.0` 的 `mcpServers` 是空的，就是活例子（已补成 1.0.1）。
+
+清单不是一次性结论：脚本只读线上能力目录与 pack 详情，重跑即最新；`ability-tool-surface-matrix-<date>.json` 与 `.md` 同日同源。
