@@ -1,10 +1,10 @@
 {
   "schema": "mobile-viewport-audit/1",
-  "generatedAt": "2027-01-01T11:49:25.290Z",
-  "name": "viewport-audit-dark",
-  "sourceCommit": "346ca56eee1c5bc707906a795fe95cfe9216d834",
+  "generatedAt": "2027-01-01T12:31:25.935Z",
+  "name": "viewport-audit-light",
+  "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
   "base": "http://127.0.0.1:4180",
-  "scheme": "dark",
+  "scheme": "light",
   "device": {
     "width": 390,
     "height": 844,
@@ -87,8 +87,8 @@
       "url": "http://127.0.0.1:4180/",
       "path": "/",
       "status": 200,
-      "loadMs": 1074,
-      "screenshot": "viewport-audit-dark-dark-01-root.png",
+      "loadMs": 1101,
+      "screenshot": "viewport-audit-light-01-root.png",
       "title": "Platform",
       "h1": "工作台",
       "routeClass": "landing",
@@ -116,49 +116,49 @@
         "offenderCount": 0,
         "interactiveCount": 21,
         "smallTargetCount": 0,
-        "lcpMs": 288,
+        "lcpMs": 304,
         "lcpSource": "p.mt-1.text-sm",
-        "initialJsBytes": 1553505,
+        "initialJsBytes": 1554742,
         "scriptCount": 12,
         "consoleErrors": 1,
         "consoleExempted": 1,
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
-          "bytes": 1208190,
-          "transferBytes": 1208567,
+          "url": "http://127.0.0.1:4180/assets/index-B_NWaAP8.js",
+          "bytes": 1208598,
+          "transferBytes": 1208975,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
-          "bytes": 301993,
-          "transferBytes": 302244,
+          "url": "http://127.0.0.1:4180/assets/common-qHOugGG4.js",
+          "bytes": 302312,
+          "transferBytes": 302563,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/WorkbenchPage-DfWM9fpK.js",
+          "url": "http://127.0.0.1:4180/assets/WorkbenchPage-BRjNu9rM.js",
           "bytes": 18644,
           "transferBytes": 18859,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
-          "bytes": 8865,
-          "transferBytes": 9080,
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-D0pn1xxo.js",
+          "bytes": 9375,
+          "transferBytes": 9590,
           "decoded": true,
           "status": 200
         },
@@ -184,14 +184,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-h-TIyy2P.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-D9BkGTRK.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -205,7 +205,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/folder-kanban-BSmco6e5.js",
+          "url": "http://127.0.0.1:4180/assets/folder-kanban-CCBf07EQ.js",
           "bytes": 517,
           "transferBytes": 731,
           "decoded": true,
@@ -229,8 +229,8 @@
       "url": "http://127.0.0.1:4180/login",
       "path": "/login",
       "status": 200,
-      "loadMs": 1565,
-      "screenshot": "viewport-audit-dark-dark-02-login.png",
+      "loadMs": 896,
+      "screenshot": "viewport-audit-light-02-login.png",
       "title": "Platform",
       "h1": "工作台",
       "routeClass": "auth",
@@ -258,49 +258,49 @@
         "offenderCount": 0,
         "interactiveCount": 21,
         "smallTargetCount": 0,
-        "lcpMs": 444,
+        "lcpMs": 140,
         "lcpSource": "p.mt-1.text-sm",
-        "initialJsBytes": 1553505,
+        "initialJsBytes": 1554742,
         "scriptCount": 12,
         "consoleErrors": 1,
         "consoleExempted": 1,
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 1
+        "readyWaitMs": 2
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
-          "bytes": 1208190,
-          "transferBytes": 1208567,
+          "url": "http://127.0.0.1:4180/assets/index-B_NWaAP8.js",
+          "bytes": 1208598,
+          "transferBytes": 1208975,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
-          "bytes": 301993,
-          "transferBytes": 302244,
+          "url": "http://127.0.0.1:4180/assets/common-qHOugGG4.js",
+          "bytes": 302312,
+          "transferBytes": 302563,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/WorkbenchPage-DfWM9fpK.js",
+          "url": "http://127.0.0.1:4180/assets/WorkbenchPage-BRjNu9rM.js",
           "bytes": 18644,
           "transferBytes": 18859,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
-          "bytes": 8865,
-          "transferBytes": 9080,
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-D0pn1xxo.js",
+          "bytes": 9375,
+          "transferBytes": 9590,
           "decoded": true,
           "status": 200
         },
@@ -326,14 +326,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-h-TIyy2P.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-D9BkGTRK.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -347,7 +347,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/folder-kanban-BSmco6e5.js",
+          "url": "http://127.0.0.1:4180/assets/folder-kanban-CCBf07EQ.js",
           "bytes": 517,
           "transferBytes": 731,
           "decoded": true,
@@ -371,8 +371,8 @@
       "url": "http://127.0.0.1:4180/chat",
       "path": "/chat",
       "status": 200,
-      "loadMs": 934,
-      "screenshot": "viewport-audit-dark-dark-03-chat.png",
+      "loadMs": 932,
+      "screenshot": "viewport-audit-light-03-chat.png",
       "title": "Platform",
       "h1": "今天我可以帮你什么？",
       "routeClass": "chat",
@@ -400,42 +400,42 @@
         "offenderCount": 0,
         "interactiveCount": 24,
         "smallTargetCount": 0,
-        "lcpMs": 140,
+        "lcpMs": 136,
         "lcpSource": "unknown",
-        "initialJsBytes": 1522549,
+        "initialJsBytes": 1523786,
         "scriptCount": 6,
         "consoleErrors": 1,
         "consoleExempted": 1,
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.19 0 0)",
-          "luma": 0.19
+          "color": "oklch(1 0 0)",
+          "luma": 1
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 2
+        "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
-          "bytes": 1208190,
-          "transferBytes": 1208567,
+          "url": "http://127.0.0.1:4180/assets/index-B_NWaAP8.js",
+          "bytes": 1208598,
+          "transferBytes": 1208975,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
-          "bytes": 301993,
-          "transferBytes": 302244,
+          "url": "http://127.0.0.1:4180/assets/common-qHOugGG4.js",
+          "bytes": 302312,
+          "transferBytes": 302563,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
-          "bytes": 8865,
-          "transferBytes": 9080,
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-D0pn1xxo.js",
+          "bytes": 9375,
+          "transferBytes": 9590,
           "decoded": true,
           "status": 200
         },
@@ -447,7 +447,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-D9BkGTRK.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -471,8 +471,8 @@
       "url": "http://127.0.0.1:4180/inbox",
       "path": "/inbox",
       "status": 200,
-      "loadMs": 1583,
-      "screenshot": "viewport-audit-dark-dark-04-inbox.png",
+      "loadMs": 1582,
+      "screenshot": "viewport-audit-light-04-inbox.png",
       "title": "Platform",
       "h1": "待办",
       "routeClass": "control-plane",
@@ -500,49 +500,49 @@
         "offenderCount": 0,
         "interactiveCount": 12,
         "smallTargetCount": 0,
-        "lcpMs": 404,
+        "lcpMs": 408,
         "lcpSource": "p.mt-1.text-sm",
-        "initialJsBytes": 1541296,
+        "initialJsBytes": 1542533,
         "scriptCount": 10,
         "consoleErrors": 1,
         "consoleExempted": 1,
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
-          "bytes": 1208190,
-          "transferBytes": 1208567,
+          "url": "http://127.0.0.1:4180/assets/index-B_NWaAP8.js",
+          "bytes": 1208598,
+          "transferBytes": 1208975,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
-          "bytes": 301993,
-          "transferBytes": 302244,
+          "url": "http://127.0.0.1:4180/assets/common-qHOugGG4.js",
+          "bytes": 302312,
+          "transferBytes": 302563,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/InboxPage-Ca7myqnL.js",
+          "url": "http://127.0.0.1:4180/assets/InboxPage-BPme7RKM.js",
           "bytes": 12265,
           "transferBytes": 12480,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
-          "bytes": 8865,
-          "transferBytes": 9080,
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-D0pn1xxo.js",
+          "bytes": 9375,
+          "transferBytes": 9590,
           "decoded": true,
           "status": 200
         },
@@ -561,14 +561,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-h-TIyy2P.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-D9BkGTRK.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -599,8 +599,8 @@
       "url": "http://127.0.0.1:4180/settings",
       "path": "/settings",
       "status": 200,
-      "loadMs": 1133,
-      "screenshot": "viewport-audit-dark-dark-05-settings.png",
+      "loadMs": 1177,
+      "screenshot": "viewport-audit-light-05-settings.png",
       "title": "Platform",
       "h1": "今天我可以帮你什么？",
       "routeClass": "control-plane",
@@ -628,47 +628,47 @@
         "offenderCount": 0,
         "interactiveCount": 50,
         "smallTargetCount": 0,
-        "lcpMs": 120,
+        "lcpMs": 152,
         "lcpSource": "unknown",
-        "initialJsBytes": 1525529,
+        "initialJsBytes": 1526766,
         "scriptCount": 7,
         "consoleErrors": 1,
         "consoleExempted": 1,
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 7
+        "readyWaitMs": 3
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
-          "bytes": 1208190,
-          "transferBytes": 1208567,
+          "url": "http://127.0.0.1:4180/assets/index-B_NWaAP8.js",
+          "bytes": 1208598,
+          "transferBytes": 1208975,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
-          "bytes": 301993,
-          "transferBytes": 302244,
+          "url": "http://127.0.0.1:4180/assets/common-qHOugGG4.js",
+          "bytes": 302312,
+          "transferBytes": 302563,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
-          "bytes": 8865,
-          "transferBytes": 9080,
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-D0pn1xxo.js",
+          "bytes": 9375,
+          "transferBytes": 9590,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/GeneralSection-GO3IYnD9.js",
+          "url": "http://127.0.0.1:4180/assets/GeneralSection-69105VNc.js",
           "bytes": 2980,
           "transferBytes": 3194,
           "decoded": true,
@@ -682,7 +682,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-D9BkGTRK.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -706,8 +706,8 @@
       "url": "http://127.0.0.1:4180/fleet",
       "path": "/fleet",
       "status": 200,
-      "loadMs": 1582,
-      "screenshot": "viewport-audit-dark-dark-06-fleet.png",
+      "loadMs": 1570,
+      "screenshot": "viewport-audit-light-06-fleet.png",
       "title": "Platform",
       "h1": "机群",
       "routeClass": "control-plane",
@@ -735,49 +735,49 @@
         "offenderCount": 0,
         "interactiveCount": 6,
         "smallTargetCount": 0,
-        "lcpMs": 404,
+        "lcpMs": 412,
         "lcpSource": "p",
-        "initialJsBytes": 1534953,
+        "initialJsBytes": 1536190,
         "scriptCount": 7,
         "consoleErrors": 1,
         "consoleExempted": 1,
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
-          "bytes": 1208190,
-          "transferBytes": 1208567,
+          "url": "http://127.0.0.1:4180/assets/index-B_NWaAP8.js",
+          "bytes": 1208598,
+          "transferBytes": 1208975,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
-          "bytes": 301993,
-          "transferBytes": 302244,
+          "url": "http://127.0.0.1:4180/assets/common-qHOugGG4.js",
+          "bytes": 302312,
+          "transferBytes": 302563,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/FleetPage-CALrbaIS.js",
+          "url": "http://127.0.0.1:4180/assets/FleetPage-C-DDojCP.js",
           "bytes": 12404,
           "transferBytes": 12619,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
-          "bytes": 8865,
-          "transferBytes": 9080,
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-D0pn1xxo.js",
+          "bytes": 9375,
+          "transferBytes": 9590,
           "decoded": true,
           "status": 200
         },
@@ -789,7 +789,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-D9BkGTRK.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -813,8 +813,8 @@
       "url": "http://127.0.0.1:4180/projects",
       "path": "/projects",
       "status": 200,
-      "loadMs": 1172,
-      "screenshot": "viewport-audit-dark-dark-07-projects.png",
+      "loadMs": 1590,
+      "screenshot": "viewport-audit-light-07-projects.png",
       "title": "Platform",
       "h1": "项目",
       "routeClass": "control-plane",
@@ -842,49 +842,49 @@
         "offenderCount": 0,
         "interactiveCount": 9,
         "smallTargetCount": 0,
-        "lcpMs": 444,
+        "lcpMs": 412,
         "lcpSource": "p.mt-1.text-sm",
-        "initialJsBytes": 1544584,
+        "initialJsBytes": 1545821,
         "scriptCount": 11,
         "consoleErrors": 1,
         "consoleExempted": 1,
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
-          "bytes": 1208190,
-          "transferBytes": 1208567,
+          "url": "http://127.0.0.1:4180/assets/index-B_NWaAP8.js",
+          "bytes": 1208598,
+          "transferBytes": 1208975,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
-          "bytes": 301993,
-          "transferBytes": 302244,
+          "url": "http://127.0.0.1:4180/assets/common-qHOugGG4.js",
+          "bytes": 302312,
+          "transferBytes": 302563,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/ProjectsPage-Dw__nw8b.js",
+          "url": "http://127.0.0.1:4180/assets/ProjectsPage-DvSsHErf.js",
           "bytes": 13115,
           "transferBytes": 13330,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
-          "bytes": 8865,
-          "transferBytes": 9080,
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-D0pn1xxo.js",
+          "bytes": 9375,
+          "transferBytes": 9590,
           "decoded": true,
           "status": 200
         },
@@ -896,7 +896,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/ObjectFocus-BqU8gcOK.js",
+          "url": "http://127.0.0.1:4180/assets/ObjectFocus-DdlfrI6r.js",
           "bytes": 2505,
           "transferBytes": 2719,
           "decoded": true,
@@ -910,21 +910,21 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-h-TIyy2P.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-D9BkGTRK.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/server-bLVEyut3.js",
+          "url": "http://127.0.0.1:4180/assets/server-WE-ZJ1GW.js",
           "bytes": 507,
           "transferBytes": 721,
           "decoded": true,
@@ -948,8 +948,8 @@
       "url": "http://127.0.0.1:4180/machines",
       "path": "/machines",
       "status": 200,
-      "loadMs": 1553,
-      "screenshot": "viewport-audit-dark-dark-08-machines.png",
+      "loadMs": 1557,
+      "screenshot": "viewport-audit-light-08-machines.png",
       "title": "Platform",
       "h1": "机器",
       "routeClass": "control-plane",
@@ -977,56 +977,56 @@
         "offenderCount": 0,
         "interactiveCount": 8,
         "smallTargetCount": 0,
-        "lcpMs": 412,
+        "lcpMs": 400,
         "lcpSource": "div.text-sm.font-medium",
-        "initialJsBytes": 1580605,
+        "initialJsBytes": 1581842,
         "scriptCount": 11,
         "consoleErrors": 1,
         "consoleExempted": 1,
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
-          "bytes": 1208190,
-          "transferBytes": 1208567,
+          "url": "http://127.0.0.1:4180/assets/index-B_NWaAP8.js",
+          "bytes": 1208598,
+          "transferBytes": 1208975,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
-          "bytes": 301993,
-          "transferBytes": 302244,
+          "url": "http://127.0.0.1:4180/assets/common-qHOugGG4.js",
+          "bytes": 302312,
+          "transferBytes": 302563,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/MachinesPage-Bwp5QWKR.js",
+          "url": "http://127.0.0.1:4180/assets/MachinesPage-DnrVnv9A.js",
           "bytes": 25601,
           "transferBytes": 25816,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/QrCode-DD8Ghg_m.js",
+          "url": "http://127.0.0.1:4180/assets/QrCode-BzDbEGfU.js",
           "bytes": 24042,
           "transferBytes": 24257,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
-          "bytes": 8865,
-          "transferBytes": 9080,
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-D0pn1xxo.js",
+          "bytes": 9375,
+          "transferBytes": 9590,
           "decoded": true,
           "status": 200
         },
@@ -1038,7 +1038,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/ObjectFocus-BqU8gcOK.js",
+          "url": "http://127.0.0.1:4180/assets/ObjectFocus-DdlfrI6r.js",
           "bytes": 2505,
           "transferBytes": 2719,
           "decoded": true,
@@ -1052,14 +1052,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-h-TIyy2P.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-D9BkGTRK.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -1083,8 +1083,8 @@
       "url": "http://127.0.0.1:4180/abilities",
       "path": "/abilities",
       "status": 200,
-      "loadMs": 1623,
-      "screenshot": "viewport-audit-dark-dark-09-abilities.png",
+      "loadMs": 1639,
+      "screenshot": "viewport-audit-light-09-abilities.png",
       "title": "Platform",
       "h1": "能力目录",
       "routeClass": "control-plane",
@@ -1112,49 +1112,49 @@
         "offenderCount": 0,
         "interactiveCount": 296,
         "smallTargetCount": 0,
-        "lcpMs": 472,
+        "lcpMs": 480,
         "lcpSource": "p.max-w-3xl.text-sm",
-        "initialJsBytes": 1600336,
+        "initialJsBytes": 1601573,
         "scriptCount": 9,
         "consoleErrors": 1,
         "consoleExempted": 1,
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 1
+        "readyWaitMs": 2
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
-          "bytes": 1208190,
-          "transferBytes": 1208567,
+          "url": "http://127.0.0.1:4180/assets/index-B_NWaAP8.js",
+          "bytes": 1208598,
+          "transferBytes": 1208975,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
-          "bytes": 301993,
-          "transferBytes": 302244,
+          "url": "http://127.0.0.1:4180/assets/common-qHOugGG4.js",
+          "bytes": 302312,
+          "transferBytes": 302563,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/AbilityCatalogPage-BbU32Lf6.js",
+          "url": "http://127.0.0.1:4180/assets/AbilityCatalogPage-CZJx3-GL.js",
           "bytes": 69796,
           "transferBytes": 70020,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
-          "bytes": 8865,
-          "transferBytes": 9080,
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-D0pn1xxo.js",
+          "bytes": 9375,
+          "transferBytes": 9590,
           "decoded": true,
           "status": 200
         },
@@ -1180,7 +1180,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-D9BkGTRK.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -1204,8 +1204,8 @@
       "url": "http://127.0.0.1:4180/domains",
       "path": "/domains",
       "status": 200,
-      "loadMs": 1712,
-      "screenshot": "viewport-audit-dark-dark-10-domains.png",
+      "loadMs": 1710,
+      "screenshot": "viewport-audit-light-10-domains.png",
       "title": "Platform",
       "h1": "领域方案",
       "routeClass": "control-plane",
@@ -1233,47 +1233,47 @@
         "offenderCount": 0,
         "interactiveCount": 47,
         "smallTargetCount": 0,
-        "lcpMs": 468,
+        "lcpMs": 460,
         "lcpSource": "http://127.0.0.1:4180/domain-covers/serious-text.svg",
-        "initialJsBytes": 1533100,
+        "initialJsBytes": 1534337,
         "scriptCount": 8,
         "consoleErrors": 1,
         "consoleExempted": 1,
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
-          "bytes": 1208190,
-          "transferBytes": 1208567,
+          "url": "http://127.0.0.1:4180/assets/index-B_NWaAP8.js",
+          "bytes": 1208598,
+          "transferBytes": 1208975,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
-          "bytes": 301993,
-          "transferBytes": 302244,
+          "url": "http://127.0.0.1:4180/assets/common-qHOugGG4.js",
+          "bytes": 302312,
+          "transferBytes": 302563,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
-          "bytes": 8865,
-          "transferBytes": 9080,
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-D0pn1xxo.js",
+          "bytes": 9375,
+          "transferBytes": 9590,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/DomainsPage-D-vCGEtg.js",
+          "url": "http://127.0.0.1:4180/assets/DomainsPage-Clu7-OqV.js",
           "bytes": 8637,
           "transferBytes": 8852,
           "decoded": true,
@@ -1287,14 +1287,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-h-TIyy2P.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-D9BkGTRK.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -1318,8 +1318,8 @@
       "url": "http://127.0.0.1:4180/tide",
       "path": "/tide",
       "status": 200,
-      "loadMs": 1583,
-      "screenshot": "viewport-audit-dark-dark-11-tide.png",
+      "loadMs": 1586,
+      "screenshot": "viewport-audit-light-11-tide.png",
       "title": "Platform",
       "h1": "潮汐控制台",
       "routeClass": "control-plane",
@@ -1347,49 +1347,49 @@
         "offenderCount": 0,
         "interactiveCount": 6,
         "smallTargetCount": 0,
-        "lcpMs": 408,
+        "lcpMs": 400,
         "lcpSource": "div.max-w-[46ch].text-xs",
-        "initialJsBytes": 1691229,
+        "initialJsBytes": 1692466,
         "scriptCount": 9,
         "consoleErrors": 1,
         "consoleExempted": 1,
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
-          "bytes": 1208190,
-          "transferBytes": 1208567,
+          "url": "http://127.0.0.1:4180/assets/index-B_NWaAP8.js",
+          "bytes": 1208598,
+          "transferBytes": 1208975,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
-          "bytes": 301993,
-          "transferBytes": 302244,
+          "url": "http://127.0.0.1:4180/assets/common-qHOugGG4.js",
+          "bytes": 302312,
+          "transferBytes": 302563,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/TideBoardPage-D8vU05kg.js",
+          "url": "http://127.0.0.1:4180/assets/TideBoardPage-BxNCCL1m.js",
           "bytes": 166208,
           "transferBytes": 166441,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
-          "bytes": 8865,
-          "transferBytes": 9080,
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-D0pn1xxo.js",
+          "bytes": 9375,
+          "transferBytes": 9590,
           "decoded": true,
           "status": 200
         },
@@ -1401,21 +1401,21 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-h-TIyy2P.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-D9BkGTRK.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/card-DghfCONl.js",
+          "url": "http://127.0.0.1:4180/assets/card-CAYnAvHa.js",
           "bytes": 558,
           "transferBytes": 772,
           "decoded": true,

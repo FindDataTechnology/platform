@@ -1,7 +1,7 @@
 {
   "schema": "mobile-parity-report/1",
-  "generatedAt": "2027-01-01T11:48:24.659Z",
-  "sourceCommit": "346ca56eee1c5bc707906a795fe95cfe9216d834",
+  "generatedAt": "2027-01-01T12:30:47.209Z",
+  "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
   "verdict": "pass",
   "inputs": {
     "web": {

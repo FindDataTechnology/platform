@@ -1,0 +1,1158 @@
+{
+  "schema": "mobile-e2e-evidence-index/1",
+  "generatedAt": "2027-01-01T13:15:09.446Z",
+  "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+  "platform": "ios",
+  "run": {
+    "repository": "FindDataTechnology/platform",
+    "runId": "53138631407",
+    "runAttempt": "1",
+    "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631407",
+    "workflow": "app-e2e",
+    "event": "push",
+    "ref": "refs/heads/main",
+    "sha": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+    "job": "ios-nightly"
+  },
+  "storeListing": {
+    "schema": "mobile-store-listing-index/1",
+    "json": "store-listing.json",
+    "markdown": "store-listing.md"
+  },
+  "checkpointCatalog": {
+    "schema": "mobile-e2e-checkpoints/1",
+    "version": 1,
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "validationErrors": [],
+    "ok": true,
+    "missingFlows": [],
+    "missingCheckpoints": [],
+    "unexpectedCheckpoints": [],
+    "duplicateCheckpoints": [],
+    "recordings": {
+      "ok": true,
+      "missing": [],
+      "unexpected": [],
+      "duplicate": []
+    },
+    "recordingsOk": true
+  },
+  "flows": [
+    "capture",
+    "charts",
+    "chat-stream",
+    "language-switch",
+    "pairing",
+    "tabs",
+    "zhiyu",
+    "zhiyu-attachment"
+  ],
+  "checkpoints": [
+    {
+      "id": "pairing-01-chat-home",
+      "flow": "pairing",
+      "path": "pairing/2027-01-01_125556/pairing/takeScreenshot/pairing-01-chat-home.png",
+      "bytes": 199490,
+      "sha256": "753b86c26329d42aed42154ca2888c1cd3f7a0733e8d2ae010ac96f9b5f4d61d",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "pairing",
+      "title": "未配对冷启动落在本地 Chat",
+      "description": "Chat 模式默认首屏无需配对，顶部保留模型键与设置入口。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "pairing-02-pairing-screen",
+      "flow": "pairing",
+      "path": "pairing/2027-01-01_125556/pairing/takeScreenshot/pairing-02-pairing-screen.png",
+      "bytes": 153729,
+      "sha256": "d29445b1bc6153b5c9fff85e9b7bdc495085fb72d8ce3c9db57ab781277120b3",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "pairing",
+      "title": "Work 模式的配对入口",
+      "description": "选择 Work 后展示服务器地址与绑定码配对表单。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "pairing-03-paired-work",
+      "flow": "pairing",
+      "path": "pairing/2027-01-01_125556/pairing/takeScreenshot/pairing-03-paired-work.png",
+      "bytes": 198909,
+      "sha256": "deccc0608fcdef5cad47ed4bc21782726d85f8943f94aa9c61866b31d91746af",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "pairing",
+      "title": "绑定后进入 Work 工作台",
+      "description": "提交绑定码成功后进入已配对的 Work 面，双模式切换可用。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "tabs-01-work",
+      "flow": "tabs",
+      "path": "tabs/2027-01-01_125840/tabs/takeScreenshot/tabs-01-work.png",
+      "bytes": 197119,
+      "sha256": "39046bcab257d175df5b4d1d13e55f4c459e6db48bfdad2bf1ac870d814a9acb",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "navigation",
+      "title": "Work 首页",
+      "description": "已配对工作台首屏，含任务对话入口与顶部操作。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "tabs-02-inbox",
+      "flow": "tabs",
+      "path": "tabs/2027-01-01_125840/tabs/takeScreenshot/tabs-02-inbox.png",
+      "bytes": 91077,
+      "sha256": "8e00ea7f977e7c87cea6ffd4290839772e3a55bd118ad24adef4433825972375",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "navigation",
+      "title": "待办 Inbox",
+      "description": "待办页签的可见面与空态/列表容器。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "tabs-03-scheduled",
+      "flow": "tabs",
+      "path": "tabs/2027-01-01_125840/tabs/takeScreenshot/tabs-03-scheduled.png",
+      "bytes": 84125,
+      "sha256": "1e4ed926a3f8335fcd79d9c2c5cfdc517ca68e284e644526044bdfaba7e3abee",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "navigation",
+      "title": "定时任务",
+      "description": "定时任务页签的可见面。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "tabs-04-library",
+      "flow": "tabs",
+      "path": "tabs/2027-01-01_125840/tabs/takeScreenshot/tabs-04-library.png",
+      "bytes": 131900,
+      "sha256": "74b9990e8e260ad4cc0168c7221c10e27fb3a18364bc77b32c6bd8dd7d4e4e67",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "navigation",
+      "title": "资源库",
+      "description": "资源库页签的可见面。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "tabs-05-work-return",
+      "flow": "tabs",
+      "path": "tabs/2027-01-01_125840/tabs/takeScreenshot/tabs-05-work-return.png",
+      "bytes": 198442,
+      "sha256": "cd0bf4cd0153b7d707126acaf4fc264fb085380d6e60509761025732e48deed1",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "navigation",
+      "title": "返回 Work 首页",
+      "description": "从其他页签切回 Work，导航状态正常。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "language-01-settings-zh",
+      "flow": "language-switch",
+      "path": "language-switch/2027-01-01_130040/language-switch/takeScreenshot/language-01-settings-zh.png",
+      "bytes": 132789,
+      "sha256": "1c33e21471481904a6b364845df72dd66f83bb9b061a18a80927b3dba1b1d50b",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "i18n",
+      "title": "设置页中文态",
+      "description": "进入设置页后的中文界面。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "language-02-settings-en",
+      "flow": "language-switch",
+      "path": "language-switch/2027-01-01_130040/language-switch/takeScreenshot/language-02-settings-en.png",
+      "bytes": 132789,
+      "sha256": "1c33e21471481904a6b364845df72dd66f83bb9b061a18a80927b3dba1b1d50b",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "en",
+      "capability": "i18n",
+      "title": "切换 English 即时生效",
+      "description": "点击 English 后设置页立即变为英文，无需重启。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "language-03-settings-zh-restored",
+      "flow": "language-switch",
+      "path": "language-switch/2027-01-01_130040/language-switch/takeScreenshot/language-03-settings-zh-restored.png",
+      "bytes": 124201,
+      "sha256": "13b1ff0cebbbbf2cc65089ca966e5aa92addefb9317d0674e6e2baa389718595",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "i18n",
+      "title": "切回简体中文",
+      "description": "从英文切回简体中文后界面恢复中文。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "chat-01-work-home",
+      "flow": "chat-stream",
+      "path": "chat-stream/2027-01-01_130246/chat-stream/takeScreenshot/chat-01-work-home.png",
+      "bytes": 211743,
+      "sha256": "8374d203a6b35a09c27a76b5c3409b463f10b42f1fe94b0f5db68a2ff549511f",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "chat",
+      "title": "Work 对话输入区",
+      "description": "已配对的 Work 对话首屏，模型/角色 chip 与输入框可见。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "chat-02-dead-llm-error",
+      "flow": "chat-stream",
+      "path": "chat-stream/2027-01-01_130246/chat-stream/takeScreenshot/chat-02-dead-llm-error.png",
+      "bytes": 198632,
+      "sha256": "cc0db7d88768c3a67a6df4cc0104d6d3560ce455064c12b9d10bfd6bf627a99d",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "chat",
+      "title": "无 LLM 配置时的错误呈现",
+      "description": "发送消息后展示服务端错误块，同时输入框仍可用。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "charts-01-bar",
+      "flow": "charts",
+      "path": "charts/2027-01-01_130625/charts/takeScreenshot/charts-01-bar.png",
+      "bytes": 188214,
+      "sha256": "23285a312aa343f26d3810bd2644da3e4103ab223ef0c20f58836fab05676bf2",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "charts",
+      "title": "柱状图渲染",
+      "description": "助手返回 echarts 代码围栏后原生 ChartView 渲染柱状图，不落回 fallback。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "charts-02-line",
+      "flow": "charts",
+      "path": "charts/2027-01-01_130625/charts/takeScreenshot/charts-02-line.png",
+      "bytes": 209560,
+      "sha256": "3cf5c67420c83893e372cd6184faebd7fd93372308e8062d526e448d23e49b93",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "charts",
+      "title": "折线图渲染",
+      "description": "折线图渲染成功且不落回 fallback。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "charts-03-pie",
+      "flow": "charts",
+      "path": "charts/2027-01-01_130625/charts/takeScreenshot/charts-03-pie.png",
+      "bytes": 210188,
+      "sha256": "a8823521c47d1500a8dd2828ced570504f9b40aacd57bf2f76bee95532139aa6",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "charts",
+      "title": "饼图渲染",
+      "description": "饼图渲染成功且不落回 fallback。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "charts-04-scatter",
+      "flow": "charts",
+      "path": "charts/2027-01-01_130625/charts/takeScreenshot/charts-04-scatter.png",
+      "bytes": 201980,
+      "sha256": "fe6b3290833419329c53e2770200a9b0b6f1450916e2e2329fa38f92e32aab52",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "charts",
+      "title": "散点图渲染",
+      "description": "散点图渲染成功且不落回 fallback。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "zhiyu-01-room-list",
+      "flow": "zhiyu",
+      "path": "zhiyu/2027-01-01_130856/zhiyu/takeScreenshot/zhiyu-01-room-list.png",
+      "bytes": 83921,
+      "sha256": "4434414e578069481afb0649620e1afdf5f29179f647c8aef25084f7f7c7ca4b",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "zhiyu",
+      "title": "智语房间列表",
+      "description": "智语页签展示房间列表，种子房间「真机走查房」可见。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "zhiyu-02-room-tail",
+      "flow": "zhiyu",
+      "path": "zhiyu/2027-01-01_130856/zhiyu/takeScreenshot/zhiyu-02-room-tail.png",
+      "bytes": 212148,
+      "sha256": "cdb8bcdc0a1cde106ab6c72223bfc62a5618ba359b0bf632dcb3336ca16bcb6e",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "zhiyu",
+      "title": "进房尾部起播",
+      "description": "进入房间先展示最新尾部消息（第 60 条），不是从第 1 条重放。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "zhiyu-03-load-earlier",
+      "flow": "zhiyu",
+      "path": "zhiyu/2027-01-01_130856/zhiyu/takeScreenshot/zhiyu-03-load-earlier.png",
+      "bytes": 215902,
+      "sha256": "86d3f5e0917f640f9406d8e6a3c868ab03d6bf13eed6c52443ab2f482e973803",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "zhiyu",
+      "title": "加载更早形成相邻窗口",
+      "description": "点击加载更早后向上滚动可见相邻的第 30 条消息。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "attachment-01-file-ready",
+      "flow": "zhiyu-attachment",
+      "path": "zhiyu-attachment/2027-01-01_131109/zhiyu-attachment/takeScreenshot/attachment-01-file-ready.png",
+      "bytes": 217535,
+      "sha256": "674c4ba138462ce59c779634caa5512c20c85206e56f8e5e9bd16db48ef9f1f6",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "attachments",
+      "title": "附件上传并进入可读态",
+      "description": "选择文件后附件卡片完成上传与文本提取，落在 ready 终态。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "attachment-02-sent-with-file",
+      "flow": "zhiyu-attachment",
+      "path": "zhiyu-attachment/2027-01-01_131109/zhiyu-attachment/takeScreenshot/attachment-02-sent-with-file.png",
+      "bytes": 221173,
+      "sha256": "cd5617d7ae082c459cedf60c2598d8f6305f8ef998e3405cbca0cb358a91c8d1",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "attachments",
+      "title": "带附件发送并出现在消息流",
+      "description": "输入文字并发送后，带附件的消息行出现在房间流中。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "01-capture-entry",
+      "flow": "capture",
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/01-capture-entry.png",
+      "bytes": 220005,
+      "sha256": "8c798ef6ffd9a9e5f1cbe3d80e5b08f317e78207510a87223a54d8f18cafdc29",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "capture",
+      "title": "录音入口可见",
+      "description": "工作/聊天面出现长录音入口，说明服务端 voice lane 可用。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "02-recording",
+      "flow": "capture",
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/02-recording.png",
+      "bytes": 127959,
+      "sha256": "7f191b30b0028a300ef701176bdec73372d841b7f3c9efa57c9d319a11d97162",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "capture",
+      "title": "录音进行中",
+      "description": "录音开始后计时器与实时转写区域可见。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "03-paused-live-caption",
+      "flow": "capture",
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/03-paused-live-caption.png",
+      "bytes": 137458,
+      "sha256": "6239d0055f3a03d378ffc32aa171e6947a28ce2de52859e6cfeaeafa7239fc6e",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "capture",
+      "title": "暂停态实时字幕",
+      "description": "暂停切出首片后展示中文实时字幕，顶栏位于安全区内。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "04-resumed",
+      "flow": "capture",
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/04-resumed.png",
+      "bytes": 143069,
+      "sha256": "71ecc1fe896dc5b09e5a8f3536e46fbe9237482ad6db14a1334a09b6e6c53ef2",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "capture",
+      "title": "恢复录音",
+      "description": "再次点击暂停键恢复录音，计时继续。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "05-ai-minutes",
+      "flow": "capture",
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/05-ai-minutes.png",
+      "bytes": 219360,
+      "sha256": "e035569fabbadbb0f1484da19088fece9b22a78e14d44c0a61b79cbbe611cf7d",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "capture",
+      "title": "AI 纪要卡片",
+      "description": "停止录音后生成 AI 纪要，展示标题与分节内容。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "06-topic-selected",
+      "flow": "capture",
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/06-topic-selected.png",
+      "bytes": 242201,
+      "sha256": "087d5296e7f85fdbe6f46c2eda5aa501f33c5e4fe923c43330d35f5ac2af6723",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "capture",
+      "title": "新建并选中话题",
+      "description": "从纪要卡片新建话题并选中，送入按钮标注该话题。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    },
+    {
+      "id": "07-topic-room",
+      "flow": "capture",
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/07-topic-room.png",
+      "bytes": 320108,
+      "sha256": "25191f2ddfb8a46df268586cb16cd0b1c18a940f385d8c1d41b6436a27844dd3",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "capture",
+      "title": "送入后打开话题房间",
+      "description": "发送转写和纪要后进入智语房间，显示话题标题与消息。",
+      "story": {
+        "android": "us-mcd-android-cloud",
+        "ios": "us-mcd-ios-sim-evidence"
+      }
+    }
+  ],
+  "recordings": [
+    {
+      "id": "capture-walkthrough",
+      "flow": "capture",
+      "path": "capture/2027-01-01_131311/capture/startRecording/capture-walkthrough.mp4",
+      "bytes": 4174732,
+      "sha256": "bebef5e9b19c8737ba7a6d563c9f5b51b7586143047fbe6c98fa029ec3044b77",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "capture",
+      "flowTitle": "长录音 → 实时字幕 → AI 纪要 → 送话题"
+    },
+    {
+      "id": "charts-walkthrough",
+      "flow": "charts",
+      "path": "charts/2027-01-01_130625/charts/startRecording/charts-walkthrough.mp4",
+      "bytes": 11281879,
+      "sha256": "2bc67bd268e869ba08d66336f0aef866059f93f597fea03085e3c6f432035bec",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "charts",
+      "flowTitle": "对话内原生图表"
+    },
+    {
+      "id": "chat-stream-walkthrough",
+      "flow": "chat-stream",
+      "path": "chat-stream/2027-01-01_130246/chat-stream/startRecording/chat-stream-walkthrough.mp4",
+      "bytes": 1380139,
+      "sha256": "291c226135ad63e5b76c7605202cf5ba5a5b9cfbef17317b22a2a0e2521d45e9",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "chat",
+      "flowTitle": "Work 对话流与失败保留"
+    },
+    {
+      "id": "language-switch-walkthrough",
+      "flow": "language-switch",
+      "path": "language-switch/2027-01-01_130040/language-switch/startRecording/language-switch-walkthrough.mp4",
+      "bytes": 1035273,
+      "sha256": "ef74983fdfd41ddb45f80fd4b348bbb3c15e3eaa7cd55bcb0e3ad6203596bbda",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "i18n",
+      "flowTitle": "设置与语言切换"
+    },
+    {
+      "id": "pairing-walkthrough",
+      "flow": "pairing",
+      "path": "pairing/2027-01-01_125556/pairing/startRecording/pairing-walkthrough.mp4",
+      "bytes": 4021712,
+      "sha256": "0f778f9679ab37ee00bab6acc244a946e0a4f1c4e1ec2e458fbfa0849fc18d5c",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "pairing",
+      "flowTitle": "配对与 Chat/Work 双模式"
+    },
+    {
+      "id": "tabs-walkthrough",
+      "flow": "tabs",
+      "path": "tabs/2027-01-01_125840/tabs/startRecording/tabs-walkthrough.mp4",
+      "bytes": 538948,
+      "sha256": "dc0ed19235679c0de177c1379e46ce412d1982a33b5164143c6a120e1360b083",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "navigation",
+      "flowTitle": "工作台主导航"
+    },
+    {
+      "id": "zhiyu-attachment-walkthrough",
+      "flow": "zhiyu-attachment",
+      "path": "zhiyu-attachment/2027-01-01_131109/zhiyu-attachment/startRecording/zhiyu-attachment-walkthrough.mp4",
+      "bytes": 7992878,
+      "sha256": "791d5a12167abf642dba8bb300d424af7d8f587a7e2741da0dfadd1b69c48a10",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "attachments",
+      "flowTitle": "智语房间附件"
+    },
+    {
+      "id": "zhiyu-walkthrough",
+      "flow": "zhiyu",
+      "path": "zhiyu/2027-01-01_130856/zhiyu/startRecording/zhiyu-walkthrough.mp4",
+      "bytes": 7374050,
+      "sha256": "e26ce4fb1abca6689d61790fbf4bd77396f36f8a5e77cc9d0b8c2675a2102353",
+      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+      "scheme": "light",
+      "language": "zh",
+      "capability": "zhiyu",
+      "flowTitle": "智语房间与历史翻页"
+    }
+  ],
+  "files": [
+    {
+      "path": "capture/2027-01-01_131311/capture/commands.json",
+      "kind": "artifact",
+      "bytes": 38198,
+      "sha256": "95149f10bd39044227f05d1aa28a249397921c7276eb5731eb1774a5433dd903"
+    },
+    {
+      "path": "capture/2027-01-01_131311/capture/logs/device-simulator.log",
+      "kind": "artifact",
+      "bytes": 33577982,
+      "sha256": "65fc7107dfd1eaff8408bc6dde27e158af81479dfbbd6290d7fc2cfed0640775"
+    },
+    {
+      "path": "capture/2027-01-01_131311/capture/logs/device-xctest.log",
+      "kind": "artifact",
+      "bytes": 170251,
+      "sha256": "c9d61d3bdfbaf0e429b954f28c89436d736bcb48d475356ae94766799e19ee9d"
+    },
+    {
+      "path": "capture/2027-01-01_131311/capture/logs/maestro.log",
+      "kind": "artifact",
+      "bytes": 113877,
+      "sha256": "088b1b238129c72bf59d289f6d23fc226b0026cc55d0793bf5cd37a0660b62d8"
+    },
+    {
+      "path": "capture/2027-01-01_131311/capture/manifest.json",
+      "kind": "artifact",
+      "bytes": 972,
+      "sha256": "4dccebe888f26ef1ddcd3c37a38bc69e757f4a955d4535818bc9b27d5ceb39ef"
+    },
+    {
+      "path": "capture/2027-01-01_131311/capture/startRecording/capture-walkthrough.mp4",
+      "kind": "recording",
+      "bytes": 4174732,
+      "sha256": "bebef5e9b19c8737ba7a6d563c9f5b51b7586143047fbe6c98fa029ec3044b77"
+    },
+    {
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/01-capture-entry.png",
+      "kind": "screenshot",
+      "bytes": 220005,
+      "sha256": "8c798ef6ffd9a9e5f1cbe3d80e5b08f317e78207510a87223a54d8f18cafdc29"
+    },
+    {
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/02-recording.png",
+      "kind": "screenshot",
+      "bytes": 127959,
+      "sha256": "7f191b30b0028a300ef701176bdec73372d841b7f3c9efa57c9d319a11d97162"
+    },
+    {
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/03-paused-live-caption.png",
+      "kind": "screenshot",
+      "bytes": 137458,
+      "sha256": "6239d0055f3a03d378ffc32aa171e6947a28ce2de52859e6cfeaeafa7239fc6e"
+    },
+    {
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/04-resumed.png",
+      "kind": "screenshot",
+      "bytes": 143069,
+      "sha256": "71ecc1fe896dc5b09e5a8f3536e46fbe9237482ad6db14a1334a09b6e6c53ef2"
+    },
+    {
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/05-ai-minutes.png",
+      "kind": "screenshot",
+      "bytes": 219360,
+      "sha256": "e035569fabbadbb0f1484da19088fece9b22a78e14d44c0a61b79cbbe611cf7d"
+    },
+    {
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/06-topic-selected.png",
+      "kind": "screenshot",
+      "bytes": 242201,
+      "sha256": "087d5296e7f85fdbe6f46c2eda5aa501f33c5e4fe923c43330d35f5ac2af6723"
+    },
+    {
+      "path": "capture/2027-01-01_131311/capture/takeScreenshot/07-topic-room.png",
+      "kind": "screenshot",
+      "bytes": 320108,
+      "sha256": "25191f2ddfb8a46df268586cb16cd0b1c18a940f385d8c1d41b6436a27844dd3"
+    },
+    {
+      "path": "capture/2027-01-01_131311/xctest_runner_2027-01-01_131317.log",
+      "kind": "artifact",
+      "bytes": 170375,
+      "sha256": "0ef1a32b0c917c65ca23b77da133ffac46438e69f53c97558817741b64b04802"
+    },
+    {
+      "path": "charts/2027-01-01_130625/charts/commands.json",
+      "kind": "artifact",
+      "bytes": 36926,
+      "sha256": "27c49af90efa8ef6b4542c55eb752f3289c6ac2076682032b514eae7ddc7c983"
+    },
+    {
+      "path": "charts/2027-01-01_130625/charts/logs/device-simulator.log",
+      "kind": "artifact",
+      "bytes": 48658242,
+      "sha256": "3beafda0bd085dc8b5fe20f492a5721834c92ef1575417d615abad272fe82003"
+    },
+    {
+      "path": "charts/2027-01-01_130625/charts/logs/device-xctest.log",
+      "kind": "artifact",
+      "bytes": 214609,
+      "sha256": "407dcacf6e04c76c82535fb73b23151111018fa85e21e2e9bc39fc4473510b40"
+    },
+    {
+      "path": "charts/2027-01-01_130625/charts/logs/maestro.log",
+      "kind": "artifact",
+      "bytes": 130253,
+      "sha256": "e226df4b6911ec12c360cf37a72d6a0a80a0994554a2ef6558a4116385de61c4"
+    },
+    {
+      "path": "charts/2027-01-01_130625/charts/manifest.json",
+      "kind": "artifact",
+      "bytes": 972,
+      "sha256": "1c9d1891b36fc6a8178f7dc3f8441eeab926480d9760444183f2009d24e5f83f"
+    },
+    {
+      "path": "charts/2027-01-01_130625/charts/startRecording/charts-walkthrough.mp4",
+      "kind": "recording",
+      "bytes": 11281879,
+      "sha256": "2bc67bd268e869ba08d66336f0aef866059f93f597fea03085e3c6f432035bec"
+    },
+    {
+      "path": "charts/2027-01-01_130625/charts/takeScreenshot/charts-01-bar.png",
+      "kind": "screenshot",
+      "bytes": 188214,
+      "sha256": "23285a312aa343f26d3810bd2644da3e4103ab223ef0c20f58836fab05676bf2"
+    },
+    {
+      "path": "charts/2027-01-01_130625/charts/takeScreenshot/charts-02-line.png",
+      "kind": "screenshot",
+      "bytes": 209560,
+      "sha256": "3cf5c67420c83893e372cd6184faebd7fd93372308e8062d526e448d23e49b93"
+    },
+    {
+      "path": "charts/2027-01-01_130625/charts/takeScreenshot/charts-03-pie.png",
+      "kind": "screenshot",
+      "bytes": 210188,
+      "sha256": "a8823521c47d1500a8dd2828ced570504f9b40aacd57bf2f76bee95532139aa6"
+    },
+    {
+      "path": "charts/2027-01-01_130625/charts/takeScreenshot/charts-04-scatter.png",
+      "kind": "screenshot",
+      "bytes": 201980,
+      "sha256": "fe6b3290833419329c53e2770200a9b0b6f1450916e2e2329fa38f92e32aab52"
+    },
+    {
+      "path": "charts/2027-01-01_130625/xctest_runner_2027-01-01_130632.log",
+      "kind": "artifact",
+      "bytes": 214733,
+      "sha256": "57b6cd456bdf27f930ace7334778b45e98e1e7c227e83f98efc4806deac7b9bc"
+    },
+    {
+      "path": "chat-stream/2027-01-01_130246/chat-stream/commands.json",
+      "kind": "artifact",
+      "bytes": 10435,
+      "sha256": "1296b65e73cd5302403b6d76e3c28f773d947c9c00ed76d13017e24444958640"
+    },
+    {
+      "path": "chat-stream/2027-01-01_130246/chat-stream/logs/device-simulator.log",
+      "kind": "artifact",
+      "bytes": 5947452,
+      "sha256": "57fb045a8cfd5a9a29bfbcae6041f9f6fbbe975ba6373c8d19e601b28fde390c"
+    },
+    {
+      "path": "chat-stream/2027-01-01_130246/chat-stream/logs/device-xctest.log",
+      "kind": "artifact",
+      "bytes": 140812,
+      "sha256": "d4a08407e3c5e4962c67a7fd51dddbbcd6192e38ab0e852de3423a1b9b6be3cb"
+    },
+    {
+      "path": "chat-stream/2027-01-01_130246/chat-stream/logs/maestro.log",
+      "kind": "artifact",
+      "bytes": 57585,
+      "sha256": "9b1f66f6b91d6781ba1d0b5bcd5a9e68460e1789752ab2311bbe40e3c3795c81"
+    },
+    {
+      "path": "chat-stream/2027-01-01_130246/chat-stream/manifest.json",
+      "kind": "artifact",
+      "bytes": 970,
+      "sha256": "eec0011960da6fa96fc27490afaff3c412ffaada3f7e80c36eb022b643a86461"
+    },
+    {
+      "path": "chat-stream/2027-01-01_130246/chat-stream/startRecording/chat-stream-walkthrough.mp4",
+      "kind": "recording",
+      "bytes": 1380139,
+      "sha256": "291c226135ad63e5b76c7605202cf5ba5a5b9cfbef17317b22a2a0e2521d45e9"
+    },
+    {
+      "path": "chat-stream/2027-01-01_130246/chat-stream/takeScreenshot/chat-01-work-home.png",
+      "kind": "screenshot",
+      "bytes": 211743,
+      "sha256": "8374d203a6b35a09c27a76b5c3409b463f10b42f1fe94b0f5db68a2ff549511f"
+    },
+    {
+      "path": "chat-stream/2027-01-01_130246/chat-stream/takeScreenshot/chat-02-dead-llm-error.png",
+      "kind": "screenshot",
+      "bytes": 198632,
+      "sha256": "cc0db7d88768c3a67a6df4cc0104d6d3560ce455064c12b9d10bfd6bf627a99d"
+    },
+    {
+      "path": "chat-stream/2027-01-01_130246/xctest_runner_2027-01-01_130252.log",
+      "kind": "artifact",
+      "bytes": 140936,
+      "sha256": "080c957e712b3f45251aa097da00caafa542f2b201c0b490bffb5979054b662a"
+    },
+    {
+      "path": "language-switch/2027-01-01_130040/language-switch/commands.json",
+      "kind": "artifact",
+      "bytes": 10426,
+      "sha256": "0b01533201238b0decc9c574600db4f75ad90c62fa3f067bf86e1d18a1323c9f"
+    },
+    {
+      "path": "language-switch/2027-01-01_130040/language-switch/logs/device-simulator.log",
+      "kind": "artifact",
+      "bytes": 5207378,
+      "sha256": "dc3fbd3a3935ea2381f70bf2579797c34f6f7e17b5399814ddfc8014b38a98aa"
+    },
+    {
+      "path": "language-switch/2027-01-01_130040/language-switch/logs/device-xctest.log",
+      "kind": "artifact",
+      "bytes": 107832,
+      "sha256": "96b3ba94bb2944c21a091521adf8690d964418f4de99c68a905ba2a07c2e36ed"
+    },
+    {
+      "path": "language-switch/2027-01-01_130040/language-switch/logs/maestro.log",
+      "kind": "artifact",
+      "bytes": 47926,
+      "sha256": "debc89b43021c7b9bdfe3c8f7bb52ad9d598e74f3b19a3bb7f43cc5c8e8c5a33"
+    },
+    {
+      "path": "language-switch/2027-01-01_130040/language-switch/manifest.json",
+      "kind": "artifact",
+      "bytes": 970,
+      "sha256": "311ca25d99a11835251bd90c7433c81884832a0285efbc1b4069621b4f2a0149"
+    },
+    {
+      "path": "language-switch/2027-01-01_130040/language-switch/startRecording/language-switch-walkthrough.mp4",
+      "kind": "recording",
+      "bytes": 1035273,
+      "sha256": "ef74983fdfd41ddb45f80fd4b348bbb3c15e3eaa7cd55bcb0e3ad6203596bbda"
+    },
+    {
+      "path": "language-switch/2027-01-01_130040/language-switch/takeScreenshot/language-01-settings-zh.png",
+      "kind": "screenshot",
+      "bytes": 132789,
+      "sha256": "1c33e21471481904a6b364845df72dd66f83bb9b061a18a80927b3dba1b1d50b"
+    },
+    {
+      "path": "language-switch/2027-01-01_130040/language-switch/takeScreenshot/language-02-settings-en.png",
+      "kind": "screenshot",
+      "bytes": 132789,
+      "sha256": "1c33e21471481904a6b364845df72dd66f83bb9b061a18a80927b3dba1b1d50b"
+    },
+    {
+      "path": "language-switch/2027-01-01_130040/language-switch/takeScreenshot/language-03-settings-zh-restored.png",
+      "kind": "screenshot",
+      "bytes": 124201,
+      "sha256": "13b1ff0cebbbbf2cc65089ca966e5aa92addefb9317d0674e6e2baa389718595"
+    },
+    {
+      "path": "language-switch/2027-01-01_130040/xctest_runner_2027-01-01_130052.log",
+      "kind": "artifact",
+      "bytes": 107956,
+      "sha256": "7bca3472ba3f9b2afe858f91ab0d2571aa784297985304e94c6148f3398475c5"
+    },
+    {
+      "path": "pairing/2027-01-01_125556/pairing/commands.json",
+      "kind": "artifact",
+      "bytes": 20230,
+      "sha256": "4d76c4030215f4c5369b85ab5f8f27aa40549096c5870a73be0680e058b3740b"
+    },
+    {
+      "path": "pairing/2027-01-01_125556/pairing/logs/device-simulator.log",
+      "kind": "artifact",
+      "bytes": 17627181,
+      "sha256": "2f065591fa807f4437ec3eef951162111dba64e33957cb469d79e31413cb7d30"
+    },
+    {
+      "path": "pairing/2027-01-01_125556/pairing/logs/device-xctest.log",
+      "kind": "artifact",
+      "bytes": 59516,
+      "sha256": "04f6076e106b62ff7c4cc2a5750934e0d8147773842b40b5546aee488f5ff4db"
+    },
+    {
+      "path": "pairing/2027-01-01_125556/pairing/logs/maestro.log",
+      "kind": "artifact",
+      "bytes": 44649,
+      "sha256": "9f409daf674cf875f0ebb05244d28763fd23f832bb693272ed65da9e8610c2fd"
+    },
+    {
+      "path": "pairing/2027-01-01_125556/pairing/manifest.json",
+      "kind": "artifact",
+      "bytes": 970,
+      "sha256": "0927e54674f193ddc491539eca3d4cf2ed87acd71b2cfd71a2b01e26de1ebd4c"
+    },
+    {
+      "path": "pairing/2027-01-01_125556/pairing/startRecording/pairing-walkthrough.mp4",
+      "kind": "recording",
+      "bytes": 4021712,
+      "sha256": "0f778f9679ab37ee00bab6acc244a946e0a4f1c4e1ec2e458fbfa0849fc18d5c"
+    },
+    {
+      "path": "pairing/2027-01-01_125556/pairing/takeScreenshot/pairing-01-chat-home.png",
+      "kind": "screenshot",
+      "bytes": 199490,
+      "sha256": "753b86c26329d42aed42154ca2888c1cd3f7a0733e8d2ae010ac96f9b5f4d61d"
+    },
+    {
+      "path": "pairing/2027-01-01_125556/pairing/takeScreenshot/pairing-02-pairing-screen.png",
+      "kind": "screenshot",
+      "bytes": 153729,
+      "sha256": "d29445b1bc6153b5c9fff85e9b7bdc495085fb72d8ce3c9db57ab781277120b3"
+    },
+    {
+      "path": "pairing/2027-01-01_125556/pairing/takeScreenshot/pairing-03-paired-work.png",
+      "kind": "screenshot",
+      "bytes": 198909,
+      "sha256": "deccc0608fcdef5cad47ed4bc21782726d85f8943f94aa9c61866b31d91746af"
+    },
+    {
+      "path": "pairing/2027-01-01_125556/xctest_runner_2027-01-01_125631.log",
+      "kind": "artifact",
+      "bytes": 59640,
+      "sha256": "7769714430e1408e46fe93310388ab69df52f229f68ebe95bb789a802a5d576d"
+    },
+    {
+      "path": "tabs/2027-01-01_125840/tabs/commands.json",
+      "kind": "artifact",
+      "bytes": 15082,
+      "sha256": "2e493bc7ed1bc229eeb305c471e1dd97d2e1761b52d534cf0ec7cb6cbadb2b6a"
+    },
+    {
+      "path": "tabs/2027-01-01_125840/tabs/logs/device-simulator.log",
+      "kind": "artifact",
+      "bytes": 5366084,
+      "sha256": "1a04ce4343a15003de5720bec7ec74832748beb1f92bd3ca19e56632ffff61cf"
+    },
+    {
+      "path": "tabs/2027-01-01_125840/tabs/logs/device-xctest.log",
+      "kind": "artifact",
+      "bytes": 130006,
+      "sha256": "f0ef9416dd70635fc6e43c010096a330c32ab9323e64938131e2bb2bcda4871d"
+    },
+    {
+      "path": "tabs/2027-01-01_125840/tabs/logs/maestro.log",
+      "kind": "artifact",
+      "bytes": 63029,
+      "sha256": "8580c744f91bfdb41fb7313156849ee939bad9bffd84c37cf3b4dee78e142ce8"
+    },
+    {
+      "path": "tabs/2027-01-01_125840/tabs/manifest.json",
+      "kind": "artifact",
+      "bytes": 970,
+      "sha256": "a2f88cec78bd16fcfff6da0c965476fde84ccfc94d4d61a7e218de723181e1f8"
+    },
+    {
+      "path": "tabs/2027-01-01_125840/tabs/startRecording/tabs-walkthrough.mp4",
+      "kind": "recording",
+      "bytes": 538948,
+      "sha256": "dc0ed19235679c0de177c1379e46ce412d1982a33b5164143c6a120e1360b083"
+    },
+    {
+      "path": "tabs/2027-01-01_125840/tabs/takeScreenshot/tabs-01-work.png",
+      "kind": "screenshot",
+      "bytes": 197119,
+      "sha256": "39046bcab257d175df5b4d1d13e55f4c459e6db48bfdad2bf1ac870d814a9acb"
+    },
+    {
+      "path": "tabs/2027-01-01_125840/tabs/takeScreenshot/tabs-02-inbox.png",
+      "kind": "screenshot",
+      "bytes": 91077,
+      "sha256": "8e00ea7f977e7c87cea6ffd4290839772e3a55bd118ad24adef4433825972375"
+    },
+    {
+      "path": "tabs/2027-01-01_125840/tabs/takeScreenshot/tabs-03-scheduled.png",
+      "kind": "screenshot",
+      "bytes": 84125,
+      "sha256": "1e4ed926a3f8335fcd79d9c2c5cfdc517ca68e284e644526044bdfaba7e3abee"
+    },
+    {
+      "path": "tabs/2027-01-01_125840/tabs/takeScreenshot/tabs-04-library.png",
+      "kind": "screenshot",
+      "bytes": 131900,
+      "sha256": "74b9990e8e260ad4cc0168c7221c10e27fb3a18364bc77b32c6bd8dd7d4e4e67"
+    },
+    {
+      "path": "tabs/2027-01-01_125840/tabs/takeScreenshot/tabs-05-work-return.png",
+      "kind": "screenshot",
+      "bytes": 198442,
+      "sha256": "cd0bf4cd0153b7d707126acaf4fc264fb085380d6e60509761025732e48deed1"
+    },
+    {
+      "path": "tabs/2027-01-01_125840/xctest_runner_2027-01-01_125847.log",
+      "kind": "artifact",
+      "bytes": 130130,
+      "sha256": "2bb5c6db0114f3d360da45d448e4cbe900308f9253c24724bf4cd2c5e62aebd5"
+    },
+    {
+      "path": "zhiyu-attachment/2027-01-01_131109/xctest_runner_2027-01-01_131114.log",
+      "kind": "artifact",
+      "bytes": 100518,
+      "sha256": "2391d8eaf781cfcc054b4e700766e6ea756b9b75050d25e40a0a9e8957e92a43"
+    },
+    {
+      "path": "zhiyu-attachment/2027-01-01_131109/zhiyu-attachment/commands.json",
+      "kind": "artifact",
+      "bytes": 30069,
+      "sha256": "56bc8f293980af991de514f992c0e6c77237fd08df31de122dd72df7df5525ba"
+    },
+    {
+      "path": "zhiyu-attachment/2027-01-01_131109/zhiyu-attachment/logs/device-simulator.log",
+      "kind": "artifact",
+      "bytes": 30953905,
+      "sha256": "902d1b5891d6e812574bfa357d7c21820303158c1d2c118f13eaf31e4fba04b3"
+    },
+    {
+      "path": "zhiyu-attachment/2027-01-01_131109/zhiyu-attachment/logs/device-xctest.log",
+      "kind": "artifact",
+      "bytes": 100394,
+      "sha256": "3ac9876b0cde81d26b72575b18a0e4157c1f8b22f9756bdfc48fa9c0452a09f8"
+    },
+    {
+      "path": "zhiyu-attachment/2027-01-01_131109/zhiyu-attachment/logs/maestro.log",
+      "kind": "artifact",
+      "bytes": 75136,
+      "sha256": "15b3878c9951b04eddd2c568f28f2be44db48ebec98550a9b712be110c3e756b"
+    },
+    {
+      "path": "zhiyu-attachment/2027-01-01_131109/zhiyu-attachment/manifest.json",
+      "kind": "artifact",
+      "bytes": 971,
+      "sha256": "2cab7720efaa0b63f63069399f4e11d95402917c7cffdbde45271cca4387fcd7"
+    },
+    {
+      "path": "zhiyu-attachment/2027-01-01_131109/zhiyu-attachment/startRecording/zhiyu-attachment-walkthrough.mp4",
+      "kind": "recording",
+      "bytes": 7992878,
+      "sha256": "791d5a12167abf642dba8bb300d424af7d8f587a7e2741da0dfadd1b69c48a10"
+    },
+    {
+      "path": "zhiyu-attachment/2027-01-01_131109/zhiyu-attachment/takeScreenshot/attachment-01-file-ready.png",
+      "kind": "screenshot",
+      "bytes": 217535,
+      "sha256": "674c4ba138462ce59c779634caa5512c20c85206e56f8e5e9bd16db48ef9f1f6"
+    },
+    {
+      "path": "zhiyu-attachment/2027-01-01_131109/zhiyu-attachment/takeScreenshot/attachment-02-sent-with-file.png",
+      "kind": "screenshot",
+      "bytes": 221173,
+      "sha256": "cd5617d7ae082c459cedf60c2598d8f6305f8ef998e3405cbca0cb358a91c8d1"
+    },
+    {
+      "path": "zhiyu/2027-01-01_130856/xctest_runner_2027-01-01_130906.log",
+      "kind": "artifact",
+      "bytes": 182313,
+      "sha256": "e1695c2439ee1794f7509816ac7cf8dce2ef0907a969000490585080174c51b1"
+    },
+    {
+      "path": "zhiyu/2027-01-01_130856/zhiyu/commands.json",
+      "kind": "artifact",
+      "bytes": 29999,
+      "sha256": "c37f47510ae516c14e38196aa867418204926667760041ed93f122ab317f724d"
+    },
+    {
+      "path": "zhiyu/2027-01-01_130856/zhiyu/logs/device-simulator.log",
+      "kind": "artifact",
+      "bytes": 37448514,
+      "sha256": "1a274bfe7ad96bebe50dd6aa3bffcce317b1b9dc6106ddce32387df80639586e"
+    },
+    {
+      "path": "zhiyu/2027-01-01_130856/zhiyu/logs/device-xctest.log",
+      "kind": "artifact",
+      "bytes": 182189,
+      "sha256": "5b7fe564228eec1e4e1d44eedbacc62679133ad95170a120c5b25993ed8d39d8"
+    },
+    {
+      "path": "zhiyu/2027-01-01_130856/zhiyu/logs/maestro.log",
+      "kind": "artifact",
+      "bytes": 99460,
+      "sha256": "196fc5c7b788760dbb20fb3699417c39b24f01a57e48a2c3a17acd1dc88e539a"
+    },
+    {
+      "path": "zhiyu/2027-01-01_130856/zhiyu/manifest.json",
+      "kind": "artifact",
+      "bytes": 971,
+      "sha256": "608707fd3cf67174895bab35c54923b5c1afa4157c549bd4c6cebc2f3cb573a0"
+    },
+    {
+      "path": "zhiyu/2027-01-01_130856/zhiyu/startRecording/zhiyu-walkthrough.mp4",
+      "kind": "recording",
+      "bytes": 7374050,
+      "sha256": "e26ce4fb1abca6689d61790fbf4bd77396f36f8a5e77cc9d0b8c2675a2102353"
+    },
+    {
+      "path": "zhiyu/2027-01-01_130856/zhiyu/takeScreenshot/zhiyu-01-room-list.png",
+      "kind": "screenshot",
+      "bytes": 83921,
+      "sha256": "4434414e578069481afb0649620e1afdf5f29179f647c8aef25084f7f7c7ca4b"
+    },
+    {
+      "path": "zhiyu/2027-01-01_130856/zhiyu/takeScreenshot/zhiyu-02-room-tail.png",
+      "kind": "screenshot",
+      "bytes": 212148,
+      "sha256": "cdb8bcdc0a1cde106ab6c72223bfc62a5618ba359b0bf632dcb3336ca16bcb6e"
+    },
+    {
+      "path": "zhiyu/2027-01-01_130856/zhiyu/takeScreenshot/zhiyu-03-load-earlier.png",
+      "kind": "screenshot",
+      "bytes": 215902,
+      "sha256": "86d3f5e0917f640f9406d8e6a3c868ab03d6bf13eed6c52443ab2f482e973803"
+    }
+  ]
+}
