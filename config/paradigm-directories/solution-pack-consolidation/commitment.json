@@ -1,0 +1,22 @@
+{
+  "domain": "commitment",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": null,
+  "folded": [],
+  "keepAsset": [
+    "commitment-market-owner",
+    "commitment-market-seeker",
+    "commitment-protocol",
+    "liability-protocol",
+    "verdict-protocol"
+  ],
+  "pendingUplift": [],
+  "abilities": [
+    "artifact-building@^1（市场 owner/seeker 已声明）"
+  ],
+  "rationale": "commitment 域是承诺/责任/裁决协议资产域：5 个包全部是协议或市场角色资产（0 岗位，不对应单一 fleet 方案），无候选 entry；按资产面保留并收敛 version 为 semver，不强行造 entry。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-commitment.md",
+  "nextStep": "commitment 资产域保持 5 个 keep-asset；version 统一 semver，后续新增方案另立 entry"
+}

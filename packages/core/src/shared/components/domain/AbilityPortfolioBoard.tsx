@@ -169,13 +169,18 @@ export function AbilityPortfolioBoard({
       // 曾出现快照 64 / 目录 73 两套数字并排印在同一页）。总账与看板必须同口径。
       const domainEntry = domainById.get(row.domain);
       const abilitiesDeclared = (domainEntry?.abilities?.length ?? 0) || row.abilitiesDeclared;
-      // Global abilityCatalog is the source of truth for declared abilities;
-      // /api/ability-catalog validates every skill/toolkit against live packs,
-      // so catalog-declared abilities are live once bound to their domain.
-      const online = abilitiesDeclared;
+      const publishedIds = new Set(registry.map((a) => a.id));
+      const domainAbilityIds = (domainEntry?.abilities ?? []).map((a) => a.id);
+      const online = domainAbilityIds.filter((id) => publishedIds.has(id)).length;
       const state = abilitiesDeclared > 0
-        ? "live"
-        : row.capabilities > 0 ? "capability-only" : "blank";
+        ? online === 0
+          ? "unpublished"
+          : online < abilitiesDeclared
+            ? "partial"
+            : "live"
+        : row.capabilities > 0
+          ? "capability-only"
+          : "blank";
       // domains.json keeps legacy pack names under backing.packs; snapshot rows only
       // carry packBindings. Prefer whichever proves the pack backing so a domain with
       // a real pack never renders as "pack/0".
@@ -212,7 +217,7 @@ export function AbilityPortfolioBoard({
     const liveRows = rows.filter((r) => r.state === "live");
     const pendingRows = rows.filter((r) => r.state !== "live");
     const abilitiesDeclared = rows.reduce((n, r) => n + r.abilitiesDeclared, 0);
-    const abilitiesOnline = abilitiesDeclared;
+    const domainAbilitiesOnline = rows.reduce((n, r) => n + (r.abilitiesOnline ?? 0), 0);
     const pendingCapabilities = pendingRows.reduce((n, r) => n + r.capabilities, 0);
     const pendingDeclared = pendingRows.reduce((n, r) => n + r.capabilitiesDeclared, 0);
     const pendingPlanned = pendingRows.reduce((n, r) => n + r.capabilitiesPlanned, 0);
@@ -221,12 +226,32 @@ export function AbilityPortfolioBoard({
       liveDomains: liveRows.length,
       pendingDomains: pendingRows.length,
       abilitiesDeclared,
-      abilitiesOnline,
+      abilitiesOnline: registry.length,
+      domainAbilitiesOnline,
       pendingCapabilities,
       pendingDeclared,
       pendingPlanned,
     };
-  }, [rows]);
+  }, [rows, registry]);
+
+  const surfaceStats = useMemo(() => {
+    const counts = { contract: 0, toolkit: 0, components: 0, dashboards: 0, tools: 0, widgets: 0 };
+    for (const ability of registry) {
+      const surfaces = ability.surfaces ?? [];
+      if (surfaces.includes("contract")) counts.contract += 1;
+      if (surfaces.includes("toolkit")) counts.toolkit += 1;
+      if (surfaces.includes("components")) counts.components += 1;
+      if (surfaces.includes("dashboards")) counts.dashboards += 1;
+      counts.tools += ability.surfaceCounts?.tools ?? 0;
+      counts.widgets += ability.surfaceCounts?.widgets ?? 0;
+    }
+    return counts;
+  }, [registry]);
+
+  const platformRegistryAbilities = useMemo(() => {
+    const domainIds = new Set((domainsPayload?.domains ?? []).flatMap((d) => (d.abilities ?? []).map((a) => a.id)));
+    return registry.filter((a) => !domainIds.has(a.id));
+  }, [registry, domainsPayload]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -295,8 +320,8 @@ export function AbilityPortfolioBoard({
         <h1 className="text-2xl font-semibold tracking-tight">{zh ? "能力建设看板" : "Ability portfolio board"}</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">
           {zh
-            ? "一页看清 17 个领域的建设进度。「方案能力」是蓝图中登记的能力项，「已构造 Ability」才是可绑定、可上线的版本化对象；有方案能力不等于已经造出 Ability。公共能力目录只展示已发布 Ability，建设与运营在这里管理。"
-            : "One view of construction across all 17 domains. Solution capabilities are blueprint items; constructed abilities are the versioned, bindable objects that can go live. A blueprint capability does not imply a built ability. The public catalog only shows published abilities; construction and operations are managed here."}
+            ? "一页看清 17 个领域的建设进度。「方案能力」是蓝图中登记的能力项，「已发布 Ability」才是可绑定、可上线的版本化对象；Ability 以契约（contract）为必选交付面，可携带 toolkit 工具面、components 组件、dashboards 看板，宿主注入主题/i18n/鉴权/租户/路由。公共能力目录只展示已发布 Ability，建设与运营在这里管理。"
+            : "One view of construction across all 17 domains. Solution capabilities are blueprint items; published abilities are the versioned, bindable objects that can go live. Every ability ships a contract; it may also carry toolkit, components and dashboards with host-injected theme/i18n/auth/tenancy/router. The public catalog only shows published abilities; construction and operations are managed here."}
         </p>
       </header>
 
@@ -326,9 +351,16 @@ export function AbilityPortfolioBoard({
           <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? `${summary.pendingDomains} 个领域待建设` : `${summary.pendingDomains} domains pending`}</div>
         </div>
         <div className="rounded-xl border border-border bg-background p-4" data-testid="portfolio-kpi-abilities">
-          <div className="text-xs text-muted-foreground">{zh ? "已上线 ability" : "Live abilities"}</div>
-          <div className="mt-1 text-2xl font-semibold">{summary.abilitiesOnline}<span className="text-sm font-normal text-muted-foreground"> / {summary.abilitiesDeclared}</span></div>
-          <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? "目录声明口径 · 与能力目录同源" : "Catalog-declared · same source as the catalog"}</div>
+          <div className="text-xs text-muted-foreground">{zh ? "已发布 Ability" : "Published abilities"}</div>
+          <div className="mt-1 text-2xl font-semibold">
+            {summary.abilitiesOnline}
+            <span className="text-sm font-normal text-muted-foreground"> / {summary.abilitiesDeclared} {zh ? "领域声明" : "domain-declared"}</span>
+          </div>
+          <div className="mt-1 text-[0.7rem] text-muted-foreground">
+            {zh
+              ? `版本化注册表已发布 · 领域绑定已上线 ${summary.domainAbilitiesOnline} / ${summary.abilitiesDeclared}`
+              : `Published in versioned registry · ${summary.domainAbilitiesOnline} / ${summary.abilitiesDeclared} domain bindings live`}
+          </div>
         </div>
         <div className="rounded-xl border border-border bg-background p-4" data-testid="portfolio-kpi-pending">
           <div className="text-xs text-muted-foreground">{zh ? "待构造方案能力（蓝图）" : "Blueprint capabilities pending"}</div>
@@ -358,8 +390,8 @@ export function AbilityPortfolioBoard({
               <h2 className="text-lg font-semibold tracking-tight">{zh ? "能力资产总账" : "Global capability inventory"}</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {zh
-                  ? "Ability 是全局能力集合，能力域通过绑定关系调用它；先报 Ability，再报承载它的形式（技能、工具包、界面出口）。公开已发布包口径单独折叠在后面：本地没有公开包时那一组会是 0，那是发布状态，不是资产不存在。RBAC 是 Ability 与智能体之间的授权门，不计入 Ability 数量。"
-                  : "Abilities are the global capability set; domains reference them through bindings. Abilities come first, then the forms that carry them (skills, toolkits, interface exits). The public-published-packs view is folded separately: on a deployment without public packs that group reads 0 — that is publication state, not missing assets. RBAC is the authorization gate between agents and abilities and is not counted as an ability."}
+                  ? "Ability 是全局能力集合，能力域通过绑定关系调用它。新交付模型先报 Ability 与契约，再报随能力一起交付的面：contract（契约）、toolkit（工具面）、components（可复用组件）、dashboards（看板）；旧目录里的技能 / MCP / 界面出口继续兼容展示。公开已发布包口径单独折叠在后面：本地没有公开包时那一组会是 0，那是发布状态，不是资产不存在。RBAC 是 Ability 与智能体之间的授权门，不计入 Ability 数量。"
+                  : "Abilities are the global capability set; domains reference them through bindings. The delivery model starts from the ability and its contract, then the surfaces shipped with it: contract, toolkit, components and dashboards; legacy skills / MCP / interface exits remain visible for compatibility. The public-published-packs view is folded separately: on a deployment without public packs that group reads 0 — that is publication state, not missing assets. RBAC is the authorization gate between agents and abilities and is not counted as an ability."}
               </p>
             </div>
             <span className="flex items-center gap-3">
@@ -383,12 +415,12 @@ export function AbilityPortfolioBoard({
           {/* 能力在前：先数 Ability 与它绑定的领域，再数承载形式（目录声明口径，不依赖公开包）。 */}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-abilities">
-              <div className="text-xs text-muted-foreground">{zh ? "全局 Ability" : "Global abilities"}</div>
+              <div className="text-xs text-muted-foreground">{zh ? "目录声明 Ability（domains.json）" : "Catalog-declared abilities (domains.json)"}</div>
               <div className="mt-1 text-2xl font-semibold">{inventory.abilities?.total ?? summary.abilitiesDeclared}</div>
               <div className="mt-1 text-[0.7rem] text-muted-foreground">
                 {zh
-                  ? `能力域绑定 ${inventory.abilities?.bindings ?? 0} 条 · 未绑定 ${inventory.abilities?.unbound ?? 0}`
-                  : `${inventory.abilities?.bindings ?? 0} domain bindings · ${inventory.abilities?.unbound ?? 0} unbound`}
+                  ? `能力域绑定 ${inventory.abilities?.bindings ?? 0} 条 · 未绑定 ${inventory.abilities?.unbound ?? 0} · 版本化已发布 ${summary.abilitiesOnline}`
+                  : `${inventory.abilities?.bindings ?? 0} domain bindings · ${inventory.abilities?.unbound ?? 0} unbound · ${summary.abilitiesOnline} versioned published`}
               </div>
             </div>
             <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-skills">
@@ -410,7 +442,7 @@ export function AbilityPortfolioBoard({
               </div>
             </div>
             <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-interface">
-              <div className="text-xs text-muted-foreground">{zh ? "声明了界面出口的 Ability" : "Abilities with an interface"}</div>
+              <div className="text-xs text-muted-foreground">{zh ? "声明了旧界面出口的 Ability" : "Abilities with legacy interface exits"}</div>
               <div className="mt-1 text-2xl font-semibold">
                 {inventory.summary?.abilities_with_interface ?? "—"}
                 <span className="text-sm font-normal text-muted-foreground"> / {inventory.abilities?.total ?? summary.abilitiesDeclared}</span>
@@ -419,6 +451,38 @@ export function AbilityPortfolioBoard({
                 {zh
                   ? `看板或工作台能直接消费的能力 · 目录校验提示 ${inventory.summary?.issues ?? 0} 项（本地多为缺已发布包）`
                   : `Consumable by dashboards/workbenches · ${inventory.summary?.issues ?? 0} catalog validation notes (locally: unpublished packs)`}
+              </div>
+            </div>
+          </div>
+
+          {/* 版本化注册表四类交付面：contract 必选，toolkit/components/dashboards 可选。 */}
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="inventory-surfaces">
+            <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-surface-contract">
+              <div className="text-xs text-muted-foreground">{zh ? "Contract 契约（必选）" : "Contract (required)"}</div>
+              <div className="mt-1 text-2xl font-semibold">{surfaceStats.contract}</div>
+              <div className="mt-1 text-[0.7rem] text-muted-foreground">
+                {zh ? `版本化 Ability 中声明契约的 ${surfaceStats.contract} / ${registry.length}` : `${surfaceStats.contract} / ${registry.length} versioned abilities declare a contract`}
+              </div>
+            </div>
+            <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-surface-toolkit">
+              <div className="text-xs text-muted-foreground">{zh ? "Toolkit 工具面" : "Toolkit"}</div>
+              <div className="mt-1 text-2xl font-semibold">{surfaceStats.toolkit}</div>
+              <div className="mt-1 text-[0.7rem] text-muted-foreground">
+                {zh ? `个 Ability 携带工具包 · 共 ${surfaceStats.tools} 个工具` : `abilities carry a toolkit · ${surfaceStats.tools} tools`}
+              </div>
+            </div>
+            <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-surface-components">
+              <div className="text-xs text-muted-foreground">{zh ? "Components 可复用组件" : "Components"}</div>
+              <div className="mt-1 text-2xl font-semibold">{surfaceStats.components}</div>
+              <div className="mt-1 text-[0.7rem] text-muted-foreground">
+                {zh ? "个 Ability 携带无头 / 复合组件" : "abilities ship headless / composite components"}
+              </div>
+            </div>
+            <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-surface-dashboards">
+              <div className="text-xs text-muted-foreground">{zh ? "Dashboards 看板" : "Dashboards"}</div>
+              <div className="mt-1 text-2xl font-semibold">{surfaceStats.dashboards}</div>
+              <div className="mt-1 text-[0.7rem] text-muted-foreground">
+                {zh ? `个 Ability 携带工作台看板 · 共 ${surfaceStats.widgets} 个 widget` : `abilities ship dashboards · ${surfaceStats.widgets} widgets`}
               </div>
             </div>
           </div>
@@ -484,13 +548,45 @@ export function AbilityPortfolioBoard({
         </section>
       ) : null}
 
+      {platformRegistryAbilities.length > 0 ? (
+        <section className="space-y-2" data-testid="portfolio-platform-abilities">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">{zh ? "平台级 / 未绑定领域 Ability" : "Platform / unbound abilities"}</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {zh
+                ? "这些 Ability 不挂在单一领域声明里，直接从版本化注册表读取；面向多个领域或平台提供共享能力，由 Pack 通过 abilityRefs 语义引用。"
+                : "These abilities are not bound to a single domain declaration and are read directly from the versioned registry; packs reference them semantically via abilityRefs."}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {platformRegistryAbilities.map((ability) => (
+              <a
+                key={ability.id}
+                href={abilityHref(ability.id)}
+                data-testid={`portfolio-platform-ability-${ability.id}`}
+                className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-foreground no-underline hover:border-primary/50 hover:text-primary"
+              >
+                <span className="font-medium">{localizeAbilityLabel(ability, locale)}</span>
+                <code className="font-mono text-[0.68rem] text-muted-foreground">{ability.id}</code>
+                {(ability.surfaces ?? []).map((surfaceKey) => (
+                  <span key={surfaceKey} className="rounded-full border border-border px-1.5 py-0.5 text-[0.62rem] text-muted-foreground">
+                    {surfaceKey}
+                  </span>
+                ))}
+              </a>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <section className="space-y-3" aria-label={zh ? "筛选" : "Filters"}>
         <div className="flex flex-wrap items-center gap-2">
           {([
             ["all", zh ? "全部领域" : "All domains"],
             ["live", zh ? "已上线" : "Live"],
-            ["capability-only", zh ? "待构造" : "Capability only"],
             ["partial", zh ? "部分上线" : "Partial"],
+            ["unpublished", zh ? "未发布" : "Unpublished"],
+            ["capability-only", zh ? "待构造" : "Capability only"],
           ] as Array<[string, string]>).map(([key, label]) => (
             <button key={key} type="button" onClick={() => setStateFilter(key)} className={chipCls(stateFilter === key)}>
               {label}

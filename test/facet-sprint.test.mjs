@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { sprintMain } from "../facet/cli/sprint-commands.mjs";
+import { sprintMain, packetWhitespaceFailure } from "../facet/cli/sprint-commands.mjs";
 import { appendCiRun, integrationHeadSha } from "../lib/tide-ci-release.js";
 import { TIDE_ACP_STARTUP_TIMEOUT_MS_DEFAULT, withTideAcpStartupTimeout } from "../lib/tide-acp-env.js";
 import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult, resolveSprintName, buildPacketPrompt, classifySprintFailure, failureInfoOfPacket } from "../lib/facet-sprint.js";
@@ -2019,5 +2019,45 @@ test("facet sprint run auto-requeues retryable failed packets with a bound", asy
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("integration whitespace gate judges the packet's own commit, not the lineage it inherited", () => {
+  const repo = makeRepo();
+  try {
+    const fork = git(repo, ["rev-parse", "HEAD"]);
+    // 仓库里早就有、带尾随空格且不是任何包写的证据文件（真实案例：
+    // verification/iterations 下 6309 个证据 html）。
+    fs.mkdirSync(path.join(repo, "verification", "iterations", "x"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "verification", "iterations", "x", "customer-view.html"), "<p>ok</p>  \n");
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-qm", "evidence: pre-existing artifact with trailing spaces"]);
+    // 包分支基于这个更新的仓库状态（继承那个脏文件），自己的提交是干净的。
+    git(repo, ["checkout", "-q", "-b", "pkt-clean"]);
+    fs.writeFileSync(path.join(repo, "pkt-clean.txt"), "work\n");
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-qm", "pkt-clean: packet's own clean change"]);
+    const cleanTip = git(repo, ["rev-parse", "HEAD"]);
+    assert.equal(
+      packetWhitespaceFailure(repo, { commitSha: cleanTip, preMerge: fork, branch: "pkt-clean" }),
+      null,
+      "inherited lineage whitespace must not fail the packet",
+    );
+    // 负例：包自己写了尾随空格，仍然必须被拦。
+    fs.writeFileSync(path.join(repo, "dirty.txt"), "bad  \n");
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-qm", "pkt-clean: packet's own dirty change"]);
+    const dirtyTip = git(repo, ["rev-parse", "HEAD"]);
+    assert.match(
+      packetWhitespaceFailure(repo, { commitSha: dirtyTip, preMerge: fork, branch: "pkt-clean" }) ?? "",
+      /trailing whitespace/,
+    );
+    // 没有可用的包提交信息时退回合并范围检查，行为保持原样。
+    assert.match(
+      packetWhitespaceFailure(repo, { commitSha: null, preMerge: fork, branch: "pkt-clean" }) ?? "",
+      /trailing whitespace/,
+    );
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
   }
 });

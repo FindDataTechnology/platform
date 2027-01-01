@@ -2,6 +2,8 @@
 
 把[千面](https://facet.finddatatech.cloud)智能体里的**技能**装进你正在用的编辑器，需要时一键连上包里的 **MCP**。
 
+> **首次安装？** 看 [INSTALL.zh-CN.md](../../INSTALL.zh-CN.md) —— 从零到跑起来的本地部署指南：前置条件、环境体检、接入豆包 / WorkBuddy、国内网络、故障排查。
+
 ```bash
 npx @finddatatechnology/facet install <packRef>
 ```

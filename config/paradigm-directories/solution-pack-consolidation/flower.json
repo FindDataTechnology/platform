@@ -1,0 +1,16 @@
+{
+  "domain": "flower",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": "flower-industry-watch-fleet",
+  "folded": [],
+  "keepAsset": [],
+  "pendingUplift": [],
+  "abilities": [
+    "artifact-building@^1（entry 已声明）"
+  ],
+  "rationale": "flower 域只有 flower-industry-watch-fleet 一个带 artifact-building 声明的行业值守方案，保留为唯一 entry，无折叠与待上收。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-flower.md",
+  "nextStep": "flower 域 active=1（entry）；无待上收包"
+}

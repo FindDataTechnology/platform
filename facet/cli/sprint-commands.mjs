@@ -2828,6 +2828,28 @@ function requeueStagedIncompletePacket({ sprint, packet, method }) {
   return true;
 }
 
+// 「这个包有没有引入空白污染」只看它自己的提交。合并范围的 `git diff --check`
+// 在 --no-ff 合并之后会把包分支自带的、别人早就提交进仓库的内容一起算进来
+// （真实案例：包分支相对集成头带着 6309 个 verification/iterations 证据 html，
+// 包因此为它没写过的尾随空格被判 verify_failed，5 个包反复被误杀）。
+// 有 commitSha 且是普通提交时用 `git show --check` 精确判这一个提交；
+// 没有提交信息或提交本身是合并提交时，才退回合并范围检查。
+export function packetWhitespaceFailure(cwd, { commitSha = null, preMerge = null, branch = null } = {}) {
+  const parents = commitSha ? tryGit(cwd, ["rev-list", "--parents", "-n", "1", commitSha]) : null;
+  const plainCommit = Boolean(parents && parents.split(/\s+/).filter(Boolean).length === 2);
+  let result;
+  if (plainCommit) {
+    result = tryGitWithError(cwd, ["show", "--check", "--format=", commitSha]);
+  } else {
+    const base = preMerge ? tryGit(cwd, ["merge-base", preMerge, branch || "HEAD"]) : null;
+    const range = base && branch ? `${base}..${branch}` : (preMerge ? `${preMerge}..HEAD` : null);
+    if (!range) return null;
+    result = tryGitWithError(cwd, ["diff", "--check", range]);
+  }
+  if (result.ok) return null;
+  return "git diff --check failed: " + String(result.stderr || result.stdout).slice(-500);
+}
+
 function integrateTargetPackets({ sprint, targets, persist, integrationWt, integrationBranch, verifyCommand }) {
   const results = [];
   const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
@@ -2868,9 +2890,7 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
       persist();
       continue;
     }
-    let failure = null;
-    const whitespace = tryGitWithError(integrationWt, ["diff", "--check", `${preMerge}..HEAD`]);
-    if (!whitespace.ok) failure = "git diff --check failed: " + String(whitespace.stderr || whitespace.stdout).slice(-500);
+    let failure = packetWhitespaceFailure(integrationWt, { commitSha: packet.commitSha ?? null, preMerge, branch: packet.branch });
     // Full batch verification is intentionally NOT run per packet here. It runs
     // once via `facet sprint ci` on the exact integration commit, and its
     // evidence is required before release/landing.

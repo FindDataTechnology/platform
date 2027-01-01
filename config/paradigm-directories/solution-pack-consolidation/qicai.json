@@ -1,0 +1,16 @@
+{
+  "domain": "qicai",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": null,
+  "folded": [],
+  "keepAsset": [
+    "edu-watch-fleet"
+  ],
+  "pendingUplift": [],
+  "abilities": [],
+  "rationale": "qicai 域只有 edu-watch-fleet 一个 0 岗位观察资产包，无候选 fleet 方案；按资产保留，不强行造 entry。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-qicai.md",
+  "nextStep": "qicai 资产域保持 1 个 keep-asset；后续如有实际方案再立 entry"
+}

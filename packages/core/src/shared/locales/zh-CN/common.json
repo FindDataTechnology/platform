@@ -8014,7 +8014,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "能力目录",
-      "subtitle": "按能力浏览领域方案：每项能力写清它做什么、属于哪个领域、由哪个提供包承接；技能与工具包只是它的实现形式，可以替换。",
+      "subtitle": "按能力浏览领域方案：每项能力写清它做什么、属于哪个领域、由哪个提供包承接；契约、工具包、组件与看板随能力一起交付，宿主按需组装。",
       "back": "返回领域方案",
       "browse": "按能力浏览",
       "searchPlaceholder": "搜索能力、技能、工具包或提供包",
@@ -8031,7 +8031,7 @@
       "skills": "技能",
       "toolkits": "工具包",
       "legacyTitle": "领域能力目录",
-      "legacySubtitle": "来自 domains.json 的展示投影：能力在前（做什么 / 属于哪个领域 / 由谁提供），实现形式（技能、工具包、界面出口、动作）折叠在每条能力下面。",
+      "legacySubtitle": "来自 domains.json 的兼容声明投影：能力在前（做什么 / 属于哪个领域 / 由谁提供），旧实现形式（技能、工具包、界面出口、动作）折叠在每条能力下面。",
       "versioned": {
         "title": "版本化能力注册表",
         "subtitle": "每个能力都是独立、不可变、可版本化的对象。会话与智能体只绑定 abilityRefs，运行时自动解析并刷新挂载快照。",
@@ -8164,7 +8164,15 @@
         "rolloutInvalid": "灰度比例需为 0–100 的整数",
         "rollbackAction": "回滚上一版",
         "confirmPromotion": "确认高风险晋级",
-        "confirmPromotionHint": "检测到高风险变更，请显式确认后再移动通道。"
+        "confirmPromotionHint": "检测到高风险变更，请显式确认后再移动通道。",
+        "surfacesLabel": "交付面",
+        "surfacesTitle": "交付面（Ability kit）",
+        "surfaceContract": "契约",
+        "surfaceToolkit": "工具包",
+        "surfaceComponents": "组件",
+        "surfaceDashboards": "看板",
+        "hostMount": "宿主注入",
+        "openDetail": "详情页"
       },
       "forms": {
         "title": "实现形式",
@@ -8221,8 +8229,24 @@
         "useDomain": "进入它所属的领域",
         "boardsTitle": "用它做的看板",
         "boardsHint": "由提供它的智能体声明的看板；没有声明就没有这一节的数据来源。",
-        "boardsNone": "提供它的智能体还没有声明看板。"
-      }
+        "boardsNone": "提供它的智能体还没有声明看板。",
+        "kitTitle": "Ability kit 交付面",
+        "kitHint": "这项能力随契约一起交付的工具面、可复用组件、看板与宿主注入面；Pack 只做语义引用，不复制内核。",
+        "kitTools": "{{count}} 个工具",
+        "kitNone": "未声明此类交付面",
+        "kitProps": "Props {{count}}",
+        "kitEvents": "事件 {{count}}",
+        "kitSlots": "插槽 {{count}}",
+        "kitRoute": "路由",
+        "kitSpec": "Spec",
+        "kitWidgets": "{{count}} 个 widget",
+        "kitHostMount": "宿主注入面（host_mount）",
+        "versionLabel": "版本",
+        "packRefsTitle": "被 Pack 引用",
+        "packRefsHint": "这些 Pack 通过 abilityRefs 语义引用本能力，不复制实现。",
+        "packRefsNote": "版本范围是 Pack 声明的兼容区间；发布新 Ability 版本不会复制 Pack。"
+      },
+      "platformDomain": "平台能力"
     },
     "detail": {
       "audience": {

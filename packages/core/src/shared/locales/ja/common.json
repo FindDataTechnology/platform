@@ -8014,7 +8014,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "ケイパビリティカタログ",
-      "subtitle": "ケイパビリティから領域ソリューションを探せます。各ケイパビリティは何をするか・所属領域・提供パックを示し、スキルとツールキットは差し替え可能な実現形式にすぎません。",
+      "subtitle": "能力からドメインソリューションを閲覧：各能力が何をするか、どのドメインに属するか、どの提供パックが担うかを示し、契約・ツールキット・コンポーネント・ダッシュボードを能力と一緒に届け、ホストが組み立てます。",
       "back": "領域ソリューションに戻る",
       "browse": "ケイパビリティから探す",
       "searchPlaceholder": "ケイパビリティ、スキル、ツールキット、パックを検索",
@@ -8031,7 +8031,7 @@
       "skills": "スキル",
       "toolkits": "ツールキット",
       "legacyTitle": "領域ケイパビリティディレクトリ",
-      "legacySubtitle": "domains.json からの表示用投影：まずケイパビリティ（何をするか・所属領域・提供者）、実現形式（スキル、ツールキット、UI 出口、アクション）は各ケイパビリティの下に折りたたまれます。",
+      "legacySubtitle": "domains.json の互換宣言投影：能力を先に（何を / どのドメイン / 提供者）、旧来の実装形式（スキル、ツールキット、画面出口、アクション）を各能力の下に折りたたみます。",
       "versioned": {
         "title": "バージョン付きケイパビリティレジストリ",
         "subtitle": "各ケイパビリティは独立した不変・バージョン付きオブジェクトです。セッションとエージェントは abilityRefs のみをバインドし、実行時にマウントスナップショットを自動解決・更新します。",
@@ -8164,7 +8164,15 @@
         "rolloutInvalid": "配信率は 0〜100 の整数で指定してください",
         "rollbackAction": "前版へロールバック",
         "confirmPromotion": "高リスク昇格を確認",
-        "confirmPromotionHint": "高リスクな変更を検出しました。チャネルを移動する前に明示的に確認してください。"
+        "confirmPromotionHint": "高リスクな変更を検出しました。チャネルを移動する前に明示的に確認してください。",
+        "surfacesLabel": "提供面",
+        "surfacesTitle": "提供面（Ability kit）",
+        "surfaceContract": "契約",
+        "surfaceToolkit": "ツールキット",
+        "surfaceComponents": "コンポーネント",
+        "surfaceDashboards": "ダッシュボード",
+        "hostMount": "ホスト注入",
+        "openDetail": "詳細"
       },
       "forms": {
         "title": "実現形式",
@@ -8221,8 +8229,24 @@
         "useDomain": "所属ドメインを開く",
         "boardsTitle": "この能力で作るダッシュボード",
         "boardsHint": "提供パックが宣言したダッシュボード。宣言がなければこの節にデータはありません。",
-        "boardsNone": "提供パックはまだダッシュボードを宣言していません。"
-      }
+        "boardsNone": "提供パックはまだダッシュボードを宣言していません。",
+        "kitTitle": "Ability kit の提供面",
+        "kitHint": "契約と一緒に届けるツールキット、再利用コンポーネント、ダッシュボード、ホスト注入面。Pack は能力を意味参照するだけで、中核を複製しません。",
+        "kitTools": "ツール {{count}} 個",
+        "kitNone": "この提供面は未宣言",
+        "kitProps": "Props {{count}}",
+        "kitEvents": "イベント {{count}}",
+        "kitSlots": "スロット {{count}}",
+        "kitRoute": "ルート",
+        "kitSpec": "Spec",
+        "kitWidgets": "ウィジェット {{count}} 個",
+        "kitHostMount": "ホスト注入面（host_mount）",
+        "versionLabel": "バージョン",
+        "packRefsTitle": "Pack からの参照",
+        "packRefsHint": "これらの Pack は abilityRefs でこの能力を参照しており、実装は複製しません。",
+        "packRefsNote": "バージョン範囲は Pack が宣言した互換範囲です。Ability の新バージョンを公開しても Pack は複製されません。"
+      },
+      "platformDomain": "プラットフォーム"
     },
     "detail": {
       "audience": {

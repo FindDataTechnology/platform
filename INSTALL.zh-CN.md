@@ -7,7 +7,7 @@
 - 需要什么：Node.js ≥ 20、一个能联网的终端
 - **不需要**：Docker、PostgreSQL、我们的服务器、任何账号
 
-> 本文所有命令均在 macOS + Node v26.13.0 + facet 0.5.6 上实测通过（2027-01-01 ~ 01-02）。未经实测的部分会明确标注「未实测」。
+> 本文所有命令均在 macOS + Node v26.13.0 + facet 0.5.6 上实测通过（2027-01-01）。未经实测的部分会明确标注「未实测」。
 
 ---
 
@@ -17,13 +17,11 @@
 
 | 你是 | 想要 | 走 |
 |---|---|---|
-| **A. 我只想用现成的能力**（装在 Claude Code / Cursor / Codex / 豆包 / WorkBuddy 里） | 让我的 AI 助手会做具体领域的事 | [第 2 步](#2-第一条命令) → [第 4 步](#4-装-packsfacet-本体不含能力) → [第 5 步](#5-接入你的-ai-工具) |
-| **B. 我要 AI 在我本机动真格**（改代码、跑命令、写文件） | 一个能干活的本地 agent | [第 2 步](#2-第一条命令) → [第 4 步](#4-装-packsfacet-本体不含能力) → [第 5.2 节](#52-通用接入任意-mcp-客户端) |
-| **C. 我要在自己机器上跑团队 / 多机** | 一套持续运行的 agent 集群 | [第 2 步](#2-第一条命令) → [第 4 步](#4-装-packsfacet-本体不含能力) → [附录 C](#附录-c什么时候才真的需要-postgres) |
+| **A. 我只想用现成的能力**（装在 Claude Code / Cursor / Codex / 豆包 / WorkBuddy 里） | 让我的 AI 助手会做具体领域的事 | [第 2 步](#2-第一条命令) → [第 5 步](#5-接入你的-ai-工具) |
+| **B. 我要 AI 在我本机动真格**（改代码、跑命令、写文件） | 一个能干活的本地 agent | [第 2 步](#2-第一条命令) → [第 5.2 节](#52-通用接入任意-mcp-客户端) |
+| **C. 我要在自己机器上跑团队 / 多机** | 一套持续运行的 agent 集群 | [第 2 步](#2-第一条命令) → [附录 C](#附录-c什么时候才真的需要-postgres) |
 
 绝大多数人只需要 **A**。A 路走完，你在终端里只会用到 `npx`，不用记别的。
-
-**一条必须先说清的事：FACET 本体是个空内核，能力全在 pack 里。** 只跑完第 2、3 步，你的 AI 助手什么都不会多——所以第 4 步不是可选项。
 
 ---
 
@@ -133,74 +131,21 @@ npx -y @finddatatechnology/facet@0.5.6 provider \
 
 ---
 
-## 4. 装 packs（FACET 本体不含能力）
+## 4. 装一个 pack
 
 pack 是一份打包好的能力：技能正文 + MCP 引用 + 人设。装到你的 AI 工具里就能用。
 
-先把这句记住：**FACET 本体是内核，不是应用。** 它干四件事——装包、记账、暴露本地 MCP 工具面、在你要跑团队时当控制面。真正的「会做事」全在 pack 里。只装 CLI 不装包，你的 AI 助手什么都不会多。
+```bash
+npx -y @finddatatechnology/facet@0.5.6 install <packId> --target codex --project ~/my-project
+```
 
-### 4.1 目录里到底有多少包
+实测例子（真跑过）：
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.6 list --limit 100
+npx -y @finddatatechnology/facet@0.5.6 install fHSGscAwbnzV3F83J2giPg --target codex --project /tmp/demo
 ```
 
-实测输出 `50 total`（2027-01-01）。按线（`--line`）分开看：
-
-| 线 | 包数 | 里面是什么 |
-|---|---|---|
-| 壹座 · 智能体团队 | 13 | 多岗团队模板：内容流水线、客服班组、投研晨会、官网内容团队… |
-| toolkit | 8 | 单领域工具箱：数据本体、电商店面、营销信号、壹座建队验收… |
-| 千面 · 业务流 | 6 | 内容制作岗位包、文本引擎、模型训练工作台、谦面工作台… |
-| 柏讯 · 数据与情报 | 6 | 取数 / 商业分析 / 策略事件 / 舆情风险 / 模拟交易 |
-| 识律 · 法律智能 | 3 | 法律自助、法律工作台、识律控制台伴随助手 |
-| 未标线 + agent + tool | 14 | Builder 建队队、分身工坊、寻数分身、团队架构师、模型训练… |
-
-比「有多少个」更要紧的是一个分水岭：**50 个里有 22 个是纯技能包**——不接任何 MCP、不需要任何键，装进去 AI 就多会一件本事；**另外 28 个要接平台 MCP**（需要 `wgk-` 调用键，个别还要求你进某个组）。所以第一步先装纯技能的，等你确认这套流程顺了，再去接键。
-
-### 4.2 起步三件套：一条命令装完，不需要任何键
-
-```bash
-F="npx -y @finddatatechnology/facet@0.5.6"
-for id in vG9ZfKRpcpm7cPAg9wxZhw ijGYaDI-QRXFZyjjLi4cUQ rocCEamDFcdWhkt5LWlT8w; do
-  $F install $id --target codex --project ~/my-project --no-write-mcp
-done
-```
-
-| 包 | id | 技能数 | 装完你会多出什么 |
-|---|---|---|---|
-| 内容创作工作台 | `vG9ZfKRpcpm7cPAg9wxZhw` | 13 | 按周报 / 公告 / 长文出稿；把素材和新闻收成带出处的简报；出 docx / xlsx / pptx；用自然语言改 PDF；做品牌视觉 |
-| 工程实践工作台 | `ijGYaDI-QRXFZyjjLi4cUQ` | 2 | 按工程指南设计并实现 MCP server；用 Playwright 验前端、排查 UI 行为 |
-| 学习与技能工作台 | `rocCEamDFcdWhkt5LWlT8w` | 7 | 推荐学习路径；从零写 / 改 / 量技能；查平台操作与制作指南 |
-
-实测（2027-01-02）：三个包依次装完共落 **22 个 `SKILL.md`**（13 + 2 + 7），单包约 3.5 秒；`facet packs` 三行都在账本里。
-
-把 `--target codex` 换成你自己的工具（13 个目标见[附录 B](#附录-b13-个安装目标)）；`--project` 不填就是装到用户级全局，不跟项目走。
-
-### 4.3 想自己挑：三条路，都能落地
-
-1. **按线看**：`$F list --line "识律 · 法律智能"` → 实测 3 条（法律自助、法律工作台、伴随助手）
-2. **按词搜**：`$F search 法律` → 实测 4 条，跨线命中（法律三包 + 知验台评测、数据本体）
-3. **看网页**：<https://facet.finddatatech.cloud> 是同一个目录的图形面，带每个包的示例指令，适合先读再装
-
-**装之前不用猜依赖——`install` 的输出会直接告诉你这个包要接哪些 MCP、要进哪个组**，实测原文：
-
-```
-· fd-legal-search-mcp（需要组：legal）
-  端点 https://mcp.finddatatech.cloud/fd-legal-search-mcp/mcp — 连接需 wgk- 调用键
-```
-
-看到这一段就说明这个包不是纯技能的，想真用得上得走第 5 节接 MCP。不想要的包，`uninstall` 撤掉即可（只撤账本记录的字节）。
-
-### 4.4 装完之后：查、更新、停用、撤
-
-```bash
-$F packs                              # 已装了什么（离线可读账本）
-$F update <packId> --target codex     # 拉最新快照（实测已最新时输出 "already latest v11; nothing to update."）
-$F disable <packId> --target codex    # 停用，保留记录
-$F enable <packId> --target codex     # 恢复
-$F uninstall <packId> --target codex  # 撤掉（实测逐个打印撤掉的 skill 目录）
-```
+结果：在 `/tmp/demo/.codex/skills/` 下写出 4 个 `SKILL.md`，并在 `installed.json` 里记账（可卸载、可查）。
 
 参数说明：
 
@@ -209,10 +154,13 @@ $F uninstall <packId> --target codex  # 撤掉（实测逐个打印撤掉的 ski
 | `<packId>` | 目录里的那串 ID | 必填 |
 | `--target` | 装到哪个 AI 工具 | `claude-code` |
 | `--project <dir>` | 装到某个项目目录（项目级） | 不填 = 用户级全局 |
-| `--no-write-mcp` | 不代写这个包的 MCP 连接配置 | 默认会代写 |
 | `--dry-run` | 预演 | **有已知缺陷，见第 7 节** |
 
-> 关于「内置包」：我们不把 pack 打进 npm 包。理由三条——内容创作工作台已经到 v11、客户装到的 CLI 可能是半年前的版本，内置必然过期；内置等于把内容版本绑死在 CLI 版本上；而从市场按 id 装只要几秒、可卸载可回滚，还能自己发布。所以「随指南一起装」这件事做成了上面 4.2 那条循环命令，而不是塞进安装包。
+装完可以查：
+
+```bash
+npx -y @finddatatechnology/facet@0.5.6 packs
+```
 
 ---
 
@@ -322,7 +270,7 @@ npm config set registry https://registry.npmmirror.com
 
 ---
 
-## 7. 十一个坑（都是实测踩过的）
+## 7. 十个坑（都是实测踩过的）
 
 1. **`--dry-run` 会真的写盘。** `install <pack> --dry-run` 实测照样把文件写进 `.codex/skills/`，而且**不进账本**——也就是说 `uninstall` 撤不掉它，留下孤儿文件。**不要在有价值的项目目录里跑 dry-run。**
 2. **`PLATFORM_DATA_DIR` 没设时，可写状态会落到仓库根目录。** 启动时会打印警告：
@@ -336,7 +284,6 @@ npm config set registry https://registry.npmmirror.com
 8. **豆包那一步必须手点 UI。** 没有任何命令行能替你做，这是客户端功能边界。
 9. **`uninstall` 只撤账本里记录的字节**，不碰 MCP 配置。想彻底干净，MCP 条目得手动删。
 10. **别把 pack 和「跑起来」混为一谈。** pack 装进去是**能力定义**（技能文本 + MCP 引用）；真要让模型用上，得再接 MCP（第 5 节）。只装 pack 不接 MCP，你的 AI 只是「读到了一个说明书」，不能调用。
-11. **0.5.6 里两个子命令传 id 会报 `Unknown option`。** `pack deps <packId>` 和 `permission check <packId>` 按 `--help` 的写法传位置参数实测都失败（`facet: Unknown option: <packId>`）。装包前想看依赖与权限，就看 `install` 输出里那几行「需要组 / 连接需 wgk-」，等价且可用。
 
 ---
 
@@ -402,12 +349,9 @@ rm -rf ~/.facet
 F="npx -y @finddatatechnology/facet@0.5.6"
 
 $F list --limit 20          # 看目录
-$F list --line "识律 · 法律智能"   # 按线筛选
 $F search 训练              # 搜
 $F install <id> --target codex --project .   # 装 pack
 $F packs                    # 已装
-$F update <id> --target codex   # 拉最新快照
-$F disable|enable <id> --target codex   # 停用 / 恢复
 $F uninstall <id> --target codex             # 卸
 $F doctor                   # 环境体检
 $F core status              # 工具面状态
@@ -444,19 +388,12 @@ $F metrics snapshot         # 指标快照
 | `npm view … engines` | `{ node: '>=20' }` |
 | `npm view … dist-tags` | `{ latest: '0.5.6' }` |
 | `facet list --limit 6` | 50 total，正常输出 |
-| `facet list --limit 100` | 50 total（2027-01-01） |
-| `facet list --line "识律 · 法律智能"` | 3 条 |
 | `facet search 训练` | 命中 2 条 |
-| `facet search 法律` | 4 total，显示 3 条 |
 | `facet doctor` | 全项输出正常，含 4 个 ✗ 提示 |
 | `facet core status` | `ok:true`，PG 全 false 仍可用 |
 | `facet core tools` | `ok:true`，`count: 23` |
 | `facet core mcp` 握手 | `facet-core 0.5.6`，protocol `2024-11-05` |
 | `facet install … --target codex` | 写出 4 个 SKILL.md，记账成功 |
-| 起步三件套（内容创作 / 工程实践 / 学习与技能） | 3.5 秒/包，共 22 个 SKILL.md（13+2+7），三行进账本 |
-| `facet update`（已最新） | `already latest v11; nothing to update.` |
-| `facet uninstall` | 逐个打印撤掉的 skill 目录，22 → 15 |
-| `facet pack deps <id>` / `permission check <id>` | **0.5.6 缺陷：Unknown option**（见第 7 节第 11 条） |
 | `facet packs` | 3 行已装，含 manifest |
 | `npm ping` | PONG 598ms |
 | `registry.npmmirror.com` | HTTP 200，0.22s |

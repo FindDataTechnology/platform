@@ -827,8 +827,9 @@ export function AbilityCatalogView({
     output: t("domainsPage.abilityCatalog.versioned.contractOutputs"),
     verifiers: t("domainsPage.abilityCatalog.versioned.contractVerifiers"),
     boundary: t("domainsPage.abilityCatalog.versioned.contractBoundary"),
+    permissions: t("domainsPage.abilityCatalog.versioned.permissions"),
   };
-  const contractOrder = ["usage", "inputs", "input", "outputs", "output", "verifiers", "boundary"];
+  const contractOrder = ["usage", "inputs", "input", "outputs", "output", "boundary", "permissions", "verifiers"];
   const contractEntries = (() => {
     const contract = detail?.manifest?.contract;
     if (!contract || typeof contract !== "object" || Array.isArray(contract)) return [];
@@ -846,6 +847,39 @@ export function AbilityCatalogView({
     detail?.manifest?.mcpServers ?? (detail?.manifest as { mcp_servers?: unknown } | null)?.mcp_servers,
   );
   const manifestPermissions = abilityManifestList(detail?.manifest?.permissions);
+  const surfaceLabel = (key: string) => {
+    if (key === "contract") return t("domainsPage.abilityCatalog.versioned.surfaceContract");
+    if (key === "toolkit") return t("domainsPage.abilityCatalog.versioned.surfaceToolkit");
+    if (key === "components") return t("domainsPage.abilityCatalog.versioned.surfaceComponents");
+    if (key === "dashboards") return t("domainsPage.abilityCatalog.versioned.surfaceDashboards");
+    return key;
+  };
+  const manifestKitEntries = (key: "toolkit" | "components" | "dashboards") => {
+    const list = detail?.manifest?.[key];
+    if (!Array.isArray(list)) return [] as Array<Record<string, unknown>>;
+    return list.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object" && !Array.isArray(entry));
+  };
+  const manifestToolkitEntries = manifestKitEntries("toolkit");
+  const manifestComponentEntries = manifestKitEntries("components");
+  const manifestDashboardEntries = manifestKitEntries("dashboards");
+  const manifestHostMount =
+    detail?.manifest?.host_mount && typeof detail.manifest.host_mount === "object" && !Array.isArray(detail.manifest.host_mount)
+      ? (detail.manifest.host_mount as Record<string, unknown>)
+      : null;
+  const kitEntryName = (entry: Record<string, unknown>) => String(entry.name ?? entry.id ?? "").trim() || String(entry.id ?? "");
+  const kitSurfaceNames: Record<string, string[]> = {
+    contract: contractEntries.map((entry) => entry.label),
+    toolkit: manifestToolkitEntries.map(kitEntryName),
+    components: manifestComponentEntries.map(kitEntryName),
+    dashboards: manifestDashboardEntries.map(kitEntryName),
+  };
+  const surfaceCountOf = (ability: VersionedAbilitySummary, key: string) => {
+    if (key === "contract") return ability.surfaceCounts?.contract ?? 1;
+    if (key === "toolkit") return ability.surfaceCounts?.toolkit ?? 0;
+    if (key === "components") return ability.surfaceCounts?.components ?? 0;
+    if (key === "dashboards") return ability.surfaceCounts?.dashboards ?? 0;
+    return 0;
+  };
   const formatDiffValue = (value: unknown) => {
     if (value === null || value === undefined) return "—";
     if (typeof value === "string") return value.length > 90 ? `${value.slice(0, 90)}…` : value;
@@ -1156,6 +1190,29 @@ export function AbilityCatalogView({
                       {localizeAbilityDescription(displayAbility, locale) ? (
                         <p className="mt-1 text-[0.86rem] leading-6 text-muted-foreground">{localizeAbilityDescription(displayAbility, locale)}</p>
                       ) : null}
+                      {ability.surfaces?.length ? (
+                        <div
+                          className="mt-2 flex flex-wrap items-center gap-1.5"
+                          data-testid={`versioned-ability-surfaces-${ability.id}`}
+                        >
+                          <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
+                            {t("domainsPage.abilityCatalog.versioned.surfacesLabel")}
+                          </span>
+                          {ability.surfaces.map((surfaceKey) => {
+                            const count = surfaceCountOf(ability, surfaceKey);
+                            return (
+                              <span
+                                key={surfaceKey}
+                                className="rounded-full border border-border bg-background px-1.5 py-0.5 text-[0.66rem] text-foreground/80"
+                                data-testid={`versioned-ability-surface-${ability.id}-${surfaceKey}`}
+                              >
+                                {surfaceLabel(surfaceKey)}
+                                {count > 1 ? ` ×${count}` : ""}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      ) : null}
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[0.68rem] text-muted-foreground">
                         <span>
                           {t("domainsPage.abilityCatalog.versioned.stable")}{" "}
@@ -1172,17 +1229,26 @@ export function AbilityCatalogView({
                         </span>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleAbility(ability.id)}
-                      aria-expanded={expanded}
-                      className="shrink-0 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:min-h-11"
-                      data-testid={`versioned-ability-expand-${ability.id}`}
-                    >
-                      {expanded
-                        ? t("domainsPage.abilityCatalog.versioned.collapse")
-                        : t("domainsPage.abilityCatalog.versioned.inspect")}
-                    </button>
+                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleAbility(ability.id)}
+                        aria-expanded={expanded}
+                        className="rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:min-h-11"
+                        data-testid={`versioned-ability-expand-${ability.id}`}
+                      >
+                        {expanded
+                          ? t("domainsPage.abilityCatalog.versioned.collapse")
+                          : t("domainsPage.abilityCatalog.versioned.inspect")}
+                      </button>
+                      <a
+                        href={abilityHref(ability.id)}
+                        className="text-[0.68rem] text-primary no-underline hover:underline"
+                        data-testid={`versioned-ability-open-${ability.id}`}
+                      >
+                        {t("domainsPage.abilityCatalog.versioned.openDetail")} →
+                      </a>
+                    </div>
                   </div>
 
                   {expanded ? (
@@ -1777,6 +1843,40 @@ export function AbilityCatalogView({
                               ) : null}
                             </div>
                           ) : null}
+
+                          <div className="space-y-2" data-testid="versioned-ability-kit">
+                            <div className="text-xs font-medium text-foreground">
+                              {t("domainsPage.abilityCatalog.versioned.surfacesTitle")}
+                            </div>
+                            <div className="grid gap-2 text-[0.78rem] sm:grid-cols-2 xl:grid-cols-4">
+                              {(["contract", "toolkit", "components", "dashboards"] as const).map((surfaceKey) => {
+                                const names = kitSurfaceNames[surfaceKey] ?? [];
+                                const count = surfaceKey === "contract" ? (contractEntries.length > 0 ? 1 : 0) : names.length;
+                                return (
+                                  <div
+                                    key={surfaceKey}
+                                    className={`rounded-md border border-border bg-background p-2.5 ${count === 0 ? "opacity-60" : ""}`}
+                                    data-testid={`versioned-ability-kit-${surfaceKey}`}
+                                  >
+                                    <div className="font-medium text-muted-foreground">
+                                      {surfaceLabel(surfaceKey)} ({count})
+                                    </div>
+                                    <div className="mt-1 break-words text-foreground">
+                                      {names.length > 0 ? names.join(" · ") : "—"}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            {manifestHostMount ? (
+                              <div className="text-[0.72rem] text-muted-foreground" data-testid="versioned-ability-host-mount">
+                                <span className="font-medium">{t("domainsPage.abilityCatalog.versioned.hostMount")}</span>{" "}
+                                <span className="font-mono">
+                                  {Object.entries(manifestHostMount).map(([key, value]) => `${key}=${String(value)}`).join(" · ")}
+                                </span>
+                              </div>
+                            ) : null}
+                          </div>
 
                           {contractEntries.length > 0 ? (
                             <div className="space-y-1.5" data-testid="versioned-ability-contract">

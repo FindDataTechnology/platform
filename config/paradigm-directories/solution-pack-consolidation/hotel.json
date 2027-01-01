@@ -1,0 +1,22 @@
+{
+  "domain": "hotel",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": "hotel-industry-watch-fleet",
+  "folded": [
+    {
+      "id": "hotel-night-audit-roles",
+      "supersededBy": "hotel-industry-watch-fleet"
+    }
+  ],
+  "keepAsset": [],
+  "pendingUplift": [],
+  "abilities": [
+    "artifact-building@^1（entry 已声明）",
+    "erp-ledger-core@^1（承接夜审日结的账本对账与确认门面）"
+  ],
+  "rationale": "hotel 域 2 包中 hotel-industry-watch-fleet 是域 entry；hotel-night-audit-roles 的账本对账/确认门能力上收 erp-ledger-core 后折叠到 entry，避免同域并存两个解决方案。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-hotel.md",
+  "nextStep": "hotel 域 active=1（entry）；夜审能力按需挂 erp-ledger-core，无待上收包"
+}

@@ -8014,7 +8014,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "Ability catalog",
-      "subtitle": "Browse solutions by ability: each ability states what it does, which domain it belongs to and which provider pack carries it; skills and toolkits are only realization forms and can be swapped.",
+      "subtitle": "Browse domain solutions by ability: every ability states what it does, which domain it belongs to and which pack provides it; contract, toolkit, components and dashboards ship with the ability and are assembled by the host.",
       "back": "Back to solutions",
       "browse": "Browse by ability",
       "searchPlaceholder": "Search abilities, skills, toolkits or packs",
@@ -8031,7 +8031,7 @@
       "skills": "Skills",
       "toolkits": "Toolkits",
       "legacyTitle": "Domain ability directory",
-      "legacySubtitle": "Display projection from domains.json: the ability comes first (what it does, its domain, its provider); realization forms (skills, toolkits, interfaces, actions) are folded under each ability.",
+      "legacySubtitle": "Compatibility projection declared in domains.json: abilities first (what / domain / provider), with legacy implementation forms (skills, toolkits, interface exits, actions) folded under each ability.",
       "versioned": {
         "title": "Versioned ability registry",
         "subtitle": "Each ability is an independent, immutable, versioned object. Sessions and agents bind only abilityRefs; the runtime resolves and refreshes mount snapshots automatically.",
@@ -8164,7 +8164,15 @@
         "rolloutInvalid": "Rollout percentage must be an integer from 0 to 100",
         "rollbackAction": "Rollback previous",
         "confirmPromotion": "Confirm high-risk promotion",
-        "confirmPromotionHint": "High-risk changes detected. Confirm explicitly before moving the channel."
+        "confirmPromotionHint": "High-risk changes detected. Confirm explicitly before moving the channel.",
+        "surfacesLabel": "Surfaces",
+        "surfacesTitle": "Delivery surfaces (Ability kit)",
+        "surfaceContract": "Contract",
+        "surfaceToolkit": "Toolkit",
+        "surfaceComponents": "Components",
+        "surfaceDashboards": "Dashboards",
+        "hostMount": "Host-injected",
+        "openDetail": "Detail"
       },
       "forms": {
         "title": "Realization forms",
@@ -8221,8 +8229,24 @@
         "useDomain": "Open its domain",
         "boardsTitle": "Dashboards built on it",
         "boardsHint": "Boards declared by the pack that provides this ability; no declaration means no data for this section.",
-        "boardsNone": "The providing pack declares no dashboards yet."
-      }
+        "boardsNone": "The providing pack declares no dashboards yet.",
+        "kitTitle": "Ability kit delivery surfaces",
+        "kitHint": "Toolkit, reusable components, dashboards and host-injection faces shipped together with the ability contract; packs only reference the ability semantically and never duplicate the kernel.",
+        "kitTools": "{{count}} tools",
+        "kitNone": "No such delivery surface declared",
+        "kitProps": "Props {{count}}",
+        "kitEvents": "Events {{count}}",
+        "kitSlots": "Slots {{count}}",
+        "kitRoute": "Route",
+        "kitSpec": "Spec",
+        "kitWidgets": "{{count}} widgets",
+        "kitHostMount": "Host-injected faces (host_mount)",
+        "versionLabel": "Version",
+        "packRefsTitle": "Referenced by Packs",
+        "packRefsHint": "These Packs reference this ability through abilityRefs without copying its implementation.",
+        "packRefsNote": "The version range is the compatible window declared by the Pack; publishing a new ability version does not copy the Pack."
+      },
+      "platformDomain": "Platform"
     },
     "detail": {
       "audience": {

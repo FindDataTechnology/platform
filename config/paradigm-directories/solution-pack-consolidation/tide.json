@@ -1,0 +1,22 @@
+{
+  "domain": "tide",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": "tide-coding-roles",
+  "folded": [
+    {
+      "id": "tide-coding-fleet",
+      "supersededBy": "tide-coding-roles"
+    }
+  ],
+  "keepAsset": [],
+  "pendingUplift": [],
+  "abilities": [
+    "facet-tide-sprint@^1（已承接 Tide 波次/任务账本读面）",
+    "facet-memory-store@^1（已承接 fd-memory 页库面）"
+  ],
+  "rationale": "潮汐开发域 2 个包中 tide-coding-roles 是 7 岗 14 技能的运行方案，tide-coding-fleet 是 0 岗位壳包；保留 roles 为唯一 entry，给 entry 补 facet-tide-sprint@^1 声明，壳包折叠。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-tide.md",
+  "nextStep": "潮汐域 active=1（entry）；entry 已补 abilityRefs，无待上收包"
+}

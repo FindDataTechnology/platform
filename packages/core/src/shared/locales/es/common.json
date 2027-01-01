@@ -8014,7 +8014,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "Catálogo de capacidades",
-      "subtitle": "Explora soluciones por capacidad: cada capacidad indica qué hace, a qué dominio pertenece y qué paquete la ofrece; las habilidades y los kits son solo formas de realización que se pueden sustituir.",
+      "subtitle": "Explora soluciones de dominio por capacidad: cada capacidad indica qué hace, a qué dominio pertenece y qué pack la ofrece; contrato, toolkit, componentes y paneles se entregan con la capacidad y el host los ensambla.",
       "back": "Volver a soluciones",
       "browse": "Explorar por capacidad",
       "searchPlaceholder": "Buscar capacidades, habilidades, kits o paquetes",
@@ -8031,7 +8031,7 @@
       "skills": "Habilidades",
       "toolkits": "Kits",
       "legacyTitle": "Directorio de capacidades por dominio",
-      "legacySubtitle": "Proyección de visualización desde domains.json: la capacidad va primero (qué hace, su dominio, su proveedor); las formas de realización (habilidades, kits, interfaces, acciones) se pliegan bajo cada capacidad.",
+      "legacySubtitle": "Proyección de compatibilidad declarada en domains.json: primero las capacidades (qué / dominio / proveedor) y debajo las formas de implementación heredadas (skills, toolkits, salidas de interfaz, acciones).",
       "versioned": {
         "title": "Registro de capacidades versionadas",
         "subtitle": "Cada capacidad es un objeto independiente, inmutable y versionado. Las sesiones y agentes solo vinculan abilityRefs; el runtime resuelve y actualiza automáticamente las instantáneas de montaje.",
@@ -8164,7 +8164,15 @@
         "rolloutInvalid": "El porcentaje debe ser un entero de 0 a 100",
         "rollbackAction": "Revertir a la anterior",
         "confirmPromotion": "Confirmar promoción de alto riesgo",
-        "confirmPromotionHint": "Se detectaron cambios de alto riesgo. Confirma explícitamente antes de mover el canal."
+        "confirmPromotionHint": "Se detectaron cambios de alto riesgo. Confirma explícitamente antes de mover el canal.",
+        "surfacesLabel": "Superficies",
+        "surfacesTitle": "Superficies de entrega (Ability kit)",
+        "surfaceContract": "Contrato",
+        "surfaceToolkit": "Toolkit",
+        "surfaceComponents": "Componentes",
+        "surfaceDashboards": "Paneles",
+        "hostMount": "Inyectado por el host",
+        "openDetail": "Detalle"
       },
       "forms": {
         "title": "Formas de realización",
@@ -8221,8 +8229,24 @@
         "useDomain": "Abrir su dominio",
         "boardsTitle": "Paneles construidos sobre ella",
         "boardsHint": "Paneles declarados por el pack que ofrece esta capacidad; sin declaración no hay datos en esta sección.",
-        "boardsNone": "El pack que la ofrece aún no declara paneles."
-      }
+        "boardsNone": "El pack que la ofrece aún no declara paneles.",
+        "kitTitle": "Superficies de entrega del Ability kit",
+        "kitHint": "Toolkit, componentes reutilizables, paneles y caras inyectadas por el host entregadas junto al contrato; los packs solo referencian la capacidad semánticamente.",
+        "kitTools": "{{count}} herramientas",
+        "kitNone": "Sin esta superficie de entrega declarada",
+        "kitProps": "Props {{count}}",
+        "kitEvents": "Eventos {{count}}",
+        "kitSlots": "Slots {{count}}",
+        "kitRoute": "Ruta",
+        "kitSpec": "Spec",
+        "kitWidgets": "{{count}} widgets",
+        "kitHostMount": "Caras inyectadas por el host (host_mount)",
+        "versionLabel": "Versión",
+        "packRefsTitle": "Referenciada por Packs",
+        "packRefsHint": "Estos Packs referencian esta ability mediante abilityRefs sin copiar su implementación.",
+        "packRefsNote": "El rango de versión es la ventana compatible declarada por el Pack; publicar una nueva versión de ability no copia el Pack."
+      },
+      "platformDomain": "Plataforma"
     },
     "detail": {
       "audience": {

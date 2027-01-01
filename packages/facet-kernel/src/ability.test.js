@@ -29,6 +29,53 @@ test("validateAbilityManifest accepts a minimal skill ability", () => {
   assert.deepEqual(validateAbilityManifest(base()), { ok: true, errors: [] });
 });
 
+test("validateAbilityManifest accepts a contract-only ability (no skills/mcpServers)", () => {
+  const r = validateAbilityManifest(base({
+    skills: undefined,
+    domain: "bench",
+    summary: "评测批次查询",
+    contract: {
+      input: "domain，可选 batch",
+      output: "评测批次与通过率",
+      boundary: "只读",
+      verifiers: ["abilities/bench-eval-query/tests/contract.test.mjs"],
+    },
+  }));
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+});
+
+test("validateAbilityManifest accepts composable kit surfaces with host_mount", () => {
+  const r = validateAbilityManifest(base({
+    skills: undefined,
+    contract: { input: "会话上下文", output: "会话列表", boundary: "宿主注入鉴权" },
+    host_mount: { theme: "host", i18n: "host", auth: "host", tenancy: "host", router: "host" },
+    toolkit: [{ id: "chat-session-tools", entry: "abilities/chat/toolkit/chat-tools.mjs", tools: [{ name: "list" }] }],
+    components: [{ id: "chat-panel", layer: "composite", entry: "abilities/chat/components/ChatPanel.tsx" }],
+    dashboards: [{ id: "chat-overview", entry: "abilities/chat/dashboards/chat-overview.spec.json", widgets: [{ id: "w" }] }],
+  }));
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+});
+
+test("validateAbilityManifest rejects kit surfaces without host_mount or malformed entries", () => {
+  const missingHost = validateAbilityManifest(base({
+    skills: undefined,
+    contract: { input: "x", output: "y", boundary: "z" },
+    toolkit: [{ id: "tools", entry: "x" }],
+  }));
+  assert.equal(missingHost.ok, false);
+  assert.ok(missingHost.errors.some((e) => e.code === "ABILITY_HOST_MOUNT_MISSING"));
+  const malformed = validateAbilityManifest(base({
+    skills: undefined,
+    contract: {},
+    toolkit: "not-an-array",
+    components: [{ entry: "missing-id" }],
+  }));
+  assert.equal(malformed.ok, false);
+  assert.ok(malformed.errors.some((e) => e.code === "ABILITY_SURFACE_INVALID"));
+  const empty = validateAbilityManifest(base({ skills: [], contract: {} }));
+  assert.ok(empty.errors.some((e) => e.code === "ABILITY_EMPTY"));
+});
+
 test("validateAbilityManifest rejects bad id/version and empty ability", () => {
   const r = validateAbilityManifest(base({ id: "Bad ID", version: "v1", skills: [] }));
   assert.equal(r.ok, false);

@@ -128,13 +128,17 @@ function compareEntry(a, b) {
 export function loadDirectories(dirRoot) {
   const out = new Map();
   if (!dirRoot || !fs.existsSync(dirRoot)) return out;
-  for (const ent of fs.readdirSync(dirRoot, { withFileTypes: true })) {
+  // 文件名默认即域名；分期车道写出的 `erp-uplift.json` / `invest-forging.json`
+  // 这类带车道后缀的文件，以文档内的 `domain` 字段为权威归到同一域。
+  for (const ent of fs.readdirSync(dirRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (!ent.isFile() || !ent.name.endsWith(".json")) continue;
-    const domain = ent.name.slice(0, -".json".length);
+    const fallbackDomain = ent.name.slice(0, -".json".length);
     try {
-      out.set(domain, { ...readJson(path.join(dirRoot, ent.name)), _file: path.join(dirRoot, ent.name) });
+      const doc = readJson(path.join(dirRoot, ent.name));
+      const domain = (typeof doc.domain === "string" && doc.domain.trim()) || fallbackDomain;
+      out.set(domain, { ...doc, _file: path.join(dirRoot, ent.name) });
     } catch (err) {
-      out.set(domain, { _invalid: String(err && err.message || err), _file: path.join(dirRoot, ent.name) });
+      out.set(fallbackDomain, { _invalid: String(err && err.message || err), _file: path.join(dirRoot, ent.name) });
     }
   }
   return out;
@@ -214,20 +218,23 @@ export function judge(rows, definition, directories = new Map()) {
     }
 
     let activeCount = 0;
+    let activeAssets = 0;
     for (const row of domainRows) {
-      if (assets.includes(row)) {
-        verdicts.set(row.id, { verdict: "keep-asset", reason: "资产包（0 岗位或非方案类别），保留" });
-        activeCount += 1;
-        continue;
-      }
+      // 目录是权威：即使 0 岗位壳包通常算 keep-asset，目录显式列进 folded 时也按折叠处理。
       if (foldedIds.has(row.id)) {
         const to = foldedIds.get(row.id);
-        verdicts.set(row.id, { verdict: "folded", supersededBy: to, reason: `与 ${to} 是同一方案的双胞胎，保留 ${to}` });
+        verdicts.set(row.id, { verdict: "folded", supersededBy: to, reason: `目录决策折叠到 ${to}，保留 ${to}` });
         if (row.supersededBy !== to) {
           violations.push({ rule: "P2", pack: row.id, severity: "fail", detail: `双胞胎未折叠：supersededBy=${row.supersededBy || "(缺)"}，应为 ${to}` });
         } else if (!row.paradigmMarker) {
           violations.push({ rule: "P3", pack: row.id, severity: "fail", detail: "折叠包缺 paradigm 标记" });
         }
+        continue;
+      }
+      if (assets.includes(row)) {
+        verdicts.set(row.id, { verdict: "keep-asset", reason: "资产包（0 岗位或非方案类别），保留" });
+        activeCount += 1;
+        activeAssets += 1;
         continue;
       }
       if (entry && row.id === entry.id) {
@@ -255,7 +262,7 @@ export function judge(rows, definition, directories = new Map()) {
         rule: "P5",
         pack: domain,
         severity: "fail",
-        detail: `域 active ${activeCount} 包（entry ${entry ? entry.id : "无"} + 资产 ${assets.length} + 待上收 ${activeCount - assets.length - (entry ? 1 : 0)}）超出配额 ${quota}`,
+        detail: `域 active ${activeCount} 包（entry ${entry ? entry.id : "无"} + 资产 ${activeAssets} + 待上收 ${activeCount - activeAssets - (entry ? 1 : 0)}）超出配额 ${quota}`,
       });
     }
   }
@@ -601,6 +608,15 @@ function selfTest() {
       const fail = violations.filter((v) => v.severity === "fail");
       if (fail.length) failures.push(`${c.name}：期望零 fail，实际 ${fail.map((v) => v.rule).join(",")}`);
     }
+  }
+
+  // 目录是权威：显式折叠的 0 岗位壳包按 folded 处理，不再计入 keep-asset / quota
+  {
+    const shell = mk("a-shell", "erp", { agents: 0, category: "fleet", supersededBy: "a-fleet", paradigmMarker: "solution-pack-consolidation@1" });
+    const dirs = new Map([["erp", { entry: "a-fleet", folded: [{ id: "a-shell", supersededBy: "a-fleet" }] }]]);
+    const { verdicts, violations } = judge([mk("a-fleet", "erp"), shell], definition, dirs);
+    if (verdicts.get("a-shell")?.verdict !== "folded") failures.push("目录折叠壳包：期望 folded，实际 " + verdicts.get("a-shell")?.verdict);
+    if (violations.some((v) => v.severity === "fail")) failures.push("目录折叠壳包：期望零 fail，实际 " + violations.map((v) => v.rule).join(","));
   }
 
   // 文本插入必须保持原格式：1 空格缩进的 manifest 不许被整体重排
