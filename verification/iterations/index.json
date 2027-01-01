@@ -1,7 +1,25 @@
 {
   "schema": "tide-verification-index/1",
-  "updatedAt": "2026-12-31T22:33:40.540Z",
+  "updatedAt": "2027-01-01T00:14:14.217Z",
   "iterations": [
+    {
+      "iterationId": "local-20270101-live-stage-zhiyu-r7",
+      "commit": "aa68616754f1e672aa6ec43273d416a5ef883d5a",
+      "ciRunId": null,
+      "executedAt": "2027-01-01T00:14:14.217Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 330,
+        "passed": 330,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 278,
+        "scenarios": 330
+      },
+      "path": "verification/iterations/local-20270101-live-stage-zhiyu-r7/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-zhiyu-r7/bundle.json",
+      "customerVisible": true
+    },
     {
       "iterationId": "local-20270101-live-stage-merged-r6",
       "commit": "0822fc0cc94a7fbfcd6c108ff69a220d29f4f93e",
