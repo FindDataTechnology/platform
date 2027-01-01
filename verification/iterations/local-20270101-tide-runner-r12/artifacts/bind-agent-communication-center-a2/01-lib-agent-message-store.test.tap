@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: openAgentMessageDb({sqlitePath}) is the sqlite backend and makes a real file
+ok 1 - openAgentMessageDb({sqlitePath}) is the sqlite backend and makes a real file
+  ---
+  duration_ms: 11.721792
+  type: 'test'
+  ...
+# Subtest: insert round-trips the full envelope
+ok 2 - insert round-trips the full envelope
+  ---
+  duration_ms: 4.33525
+  type: 'test'
+  ...
+# Subtest: same dedupeKey merges: 3 inserts → 1 row, occurrences=3, later ones merged:true
+ok 3 - same dedupeKey merges: 3 inserts → 1 row, occurrences=3, later ones merged:true
+  ---
+  duration_ms: 5.720416
+  type: 'test'
+  ...
+# Subtest: resolved dedupeKey frees the key: a regression opens a NEW row
+ok 4 - resolved dedupeKey frees the key: a regression opens a NEW row
+  ---
+  duration_ms: 5.588834
+  type: 'test'
+  ...
+# Subtest: transition uses the pure state machine: legal writes persist, illegal leaves the row untouched
+ok 5 - transition uses the pure state machine: legal writes persist, illegal leaves the row untouched
+  ---
+  duration_ms: 5.214042
+  type: 'test'
+  ...
+# Subtest: listInbox filters by recipient, priority-sorts, excludes terminal states
+ok 6 - listInbox filters by recipient, priority-sorts, excludes terminal states
+  ---
+  duration_ms: 6.492833
+  type: 'test'
+  ...
+# Subtest: overdue(now) returns only non-terminal, due-past, still-owed items
+ok 7 - overdue(now) returns only non-terminal, due-past, still-owed items
+  ---
+  duration_ms: 9.655583
+  type: 'test'
+  ...
+# Subtest: countByState reports per-state counts
+ok 8 - countByState reports per-state counts
+  ---
+  duration_ms: 12.090041
+  type: 'test'
+  ...
+# Subtest: collectStewardInbox: no PG target → skipped (old input shape kept)
+ok 9 - collectStewardInbox: no PG target → skipped (old input shape kept)
+  ---
+  duration_ms: 0.309125
+  type: 'test'
+  ...
+# Subtest: collectStewardInbox: reads open requests for role:tide-steward from a sqlite fixture
+ok 10 - collectStewardInbox: reads open requests for role:tide-steward from a sqlite fixture
+  ---
+  duration_ms: 9.6225
+  type: 'test'
+  ...
+# Subtest: renderRoleInboxPrompt: empty string when nothing open / no target / disabled; block when open
+ok 11 - renderRoleInboxPrompt: empty string when nothing open / no target / disabled; block when open
+  ---
+  duration_ms: 8.104375
+  type: 'test'
+  ...
+# Subtest: ensureSchema is idempotent and createAgentMessageStore rejects a bad handle
+ok 12 - ensureSchema is idempotent and createAgentMessageStore rejects a bad handle
+  ---
+  duration_ms: 15.991583
+  type: 'test'
+  ...
+# Subtest: a fresh better-sqlite3 handle sees the persisted rows (real file, not memory)
+ok 13 - a fresh better-sqlite3 handle sees the persisted rows (real file, not memory)
+  ---
+  duration_ms: 4.86925
+  type: 'test'
+  ...
+# Subtest: steward duty workflow collects the steward inbox into input.agentInbox
+ok 14 - steward duty workflow collects the steward inbox into input.agentInbox
+  ---
+  duration_ms: 3.586791
+  type: 'test'
+  ...
+# Subtest: tide-run-backlog.mjs appends renderRoleInboxPrompt at the prompt boundary
+ok 15 - tide-run-backlog.mjs appends renderRoleInboxPrompt at the prompt boundary
+  ---
+  duration_ms: 2.495417
+  type: 'test'
+  ...
+# Subtest: withPublicSearchPath：每条语句执行前先钉 SET search_path TO public（共享 pg-sync 桥不串 schema）
+ok 16 - withPublicSearchPath：每条语句执行前先钉 SET search_path TO public（共享 pg-sync 桥不串 schema）
+  ---
+  duration_ms: 0.300209
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 260.071084

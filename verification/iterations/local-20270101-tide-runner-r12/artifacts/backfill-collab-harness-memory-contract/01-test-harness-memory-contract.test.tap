@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: memory address is harness-agnostic and stable
+ok 1 - memory address is harness-agnostic and stable
+  ---
+  duration_ms: 0.548167
+  type: 'test'
+  ...
+# Subtest: transport matrix: ACP live MCP w/ role token vs CDP prompt injection + platform writeback
+ok 2 - transport matrix: ACP live MCP w/ role token vs CDP prompt injection + platform writeback
+  ---
+  duration_ms: 0.106833
+  type: 'test'
+  ...
+# Subtest: candidate requires kind, content, evidence and yields deterministic hash/id
+ok 3 - candidate requires kind, content, evidence and yields deterministic hash/id
+  ---
+  duration_ms: 1.362875
+  type: 'test'
+  ...
+# Subtest: writeback receipt ids are deterministic per candidate+status
+ok 4 - writeback receipt ids are deterministic per candidate+status
+  ---
+  duration_ms: 0.1505
+  type: 'test'
+  ...
+# Subtest: same address produces identical selection/version across ACP and CDP; only transport differs
+ok 5 - same address produces identical selection/version across ACP and CDP; only transport differs
+  ---
+  duration_ms: 2.279583
+  type: 'test'
+  ...
+# Subtest: memory pack respects token budget and records trimming
+ok 6 - memory pack respects token budget and records trimming
+  ---
+  duration_ms: 0.307958
+  type: 'test'
+  ...
+# Subtest: hygiene measures duplicates, stale, uncited, reuse and receipt coverage from stored rows
+ok 7 - hygiene measures duplicates, stale, uncited, reuse and receipt coverage from stored rows
+  ---
+  duration_ms: 0.413291
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 102.318125

@@ -1,0 +1,371 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# Subtest: ① projectCardPool: only queued/ready/offered/running enter; blocked excluded
+ok 1 - ① projectCardPool: only queued/ready/offered/running enter; blocked excluded
+  ---
+  duration_ms: 1.322542
+  type: 'test'
+  ...
+# Subtest: ①' projectCardPool: needs-pending cards excluded when needsStatus supplied
+ok 2 - ①' projectCardPool: needs-pending cards excluded when needsStatus supplied
+  ---
+  duration_ms: 0.132667
+  type: 'test'
+  ...
+# Subtest: ①''' projectCardPool: needs gating fires on real ledger rows (JSON string needs)
+ok 3 - ①''' projectCardPool: needs gating fires on real ledger rows (JSON string needs)
+  ---
+  duration_ms: 0.122959
+  type: 'test'
+  ...
+# Subtest: ①'''' projectCardPool: real-ledger needs string with no status map blocks the card
+ok 4 - ①'''' projectCardPool: real-ledger needs string with no status map blocks the card
+  ---
+  duration_ms: 0.062083
+  type: 'test'
+  ...
+# Subtest: ①'''''' isDispatchable: needs-未满足卡不派发（负例自证，卡池投影的 offer-time 防御）
+ok 5 - ①'''''' isDispatchable: needs-未满足卡不派发（负例自证，卡池投影的 offer-time 防御）
+  ---
+  duration_ms: 0.114459
+  type: 'test'
+  ...
+# Subtest: ①'' projectCardPool: roleFamily attached to each card
+ok 6 - ①'' projectCardPool: roleFamily attached to each card
+  ---
+  duration_ms: 0.141958
+  type: 'test'
+  ...
+# Subtest: ② DEFAULT_BATCH_RULES has correct structure for all role families
+ok 7 - ② DEFAULT_BATCH_RULES has correct structure for all role families
+  ---
+  duration_ms: 0.07225
+  type: 'test'
+  ...
+# Subtest: ②' parseBatchRules: env JSON merges with defaults
+ok 8 - ②' parseBatchRules: env JSON merges with defaults
+  ---
+  duration_ms: 0.121709
+  type: 'test'
+  ...
+# Subtest: ②'' parseBatchRules: invalid JSON returns defaults
+ok 9 - ②'' parseBatchRules: invalid JSON returns defaults
+  ---
+  duration_ms: 0.072792
+  type: 'test'
+  ...
+# Subtest: ②''' roleFamilyOf: maps kinds correctly
+ok 10 - ②''' roleFamilyOf: maps kinds correctly
+  ---
+  duration_ms: 0.121041
+  type: 'test'
+  ...
+# Subtest: ③ implement: batches 1-3 cards, same change, needs-adjacent
+ok 11 - ③ implement: batches 1-3 cards, same change, needs-adjacent
+  ---
+  duration_ms: 23.062125
+  type: 'test'
+  ...
+# Subtest: ③ needs 链 3 卡应合成一个任务（transitive adjacency，非仅与队首相邻）
+ok 12 - ③ needs 链 3 卡应合成一个任务（transitive adjacency，非仅与队首相邻）
+  ---
+  duration_ms: 6.00075
+  type: 'test'
+  ...
+# Subtest: ③'' needs 链（真台账 needs 为 JSON 字符串）仍合成一个任务
+ok 13 - ③'' needs 链（真台账 needs 为 JSON 字符串）仍合成一个任务
+  ---
+  duration_ms: 0.229416
+  type: 'test'
+  ...
+# Subtest: ③' review: cross-change batching up to 5
+ok 14 - ③' review: cross-change batching up to 5
+  ---
+  duration_ms: 87.320083
+  type: 'test'
+  ...
+# Subtest: ③'' verify: same as review (cross-change, up to 5)
+ok 15 - ③'' verify: same as review (cross-change, up to 5)
+  ---
+  duration_ms: 0.217625
+  type: 'test'
+  ...
+# Subtest: ③''' fix-ci: same workflow, up to 10
+ok 16 - ③''' fix-ci: same workflow, up to 10
+  ---
+  duration_ms: 0.154834
+  type: 'test'
+  ...
+# Subtest: ③'''' steward/merge: 1 card per task, no cross-change
+ok 17 - ③'''' steward/merge: 1 card per task, no cross-change
+  ---
+  duration_ms: 1.2245
+  type: 'test'
+  ...
+# Subtest: ③''''' tasks sorted by priority DESC, createdAt ASC, taskId ASC
+ok 18 - ③''''' tasks sorted by priority DESC, createdAt ASC, taskId ASC
+  ---
+  duration_ms: 0.399625
+  type: 'test'
+  ...
+# Subtest: ④ TaskQueue: FIFO order by default
+ok 19 - ④ TaskQueue: FIFO order by default
+  ---
+  duration_ms: 0.194834
+  type: 'test'
+  ...
+# Subtest: ④' TaskQueue: priority overrides FIFO
+ok 20 - ④' TaskQueue: priority overrides FIFO
+  ---
+  duration_ms: 0.043666
+  type: 'test'
+  ...
+# Subtest: ④'' TaskQueue: promote moves task to front
+ok 21 - ④'' TaskQueue: promote moves task to front
+  ---
+  duration_ms: 0.052584
+  type: 'test'
+  ...
+# Subtest: ④''' TaskQueue: pauseChange prevents tasks from that change starting
+ok 22 - ④''' TaskQueue: pauseChange prevents tasks from that change starting
+  ---
+  duration_ms: 0.0715
+  type: 'test'
+  ...
+# Subtest: ④ pause/drain covers every change in a cross-change batch
+ok 23 - ④ pause/drain covers every change in a cross-change batch
+  ---
+  duration_ms: 0.12625
+  type: 'test'
+  ...
+# Subtest: ④'''' TaskQueue: pin assigns task to specific slot
+ok 24 - ④'''' TaskQueue: pin assigns task to specific slot
+  ---
+  duration_ms: 0.066875
+  type: 'test'
+  ...
+# Subtest: ④''''' TaskQueue: reprioritize re-sorts queue
+ok 25 - ④''''' TaskQueue: reprioritize re-sorts queue
+  ---
+  duration_ms: 0.062667
+  type: 'test'
+  ...
+# Subtest: ④'''''' TaskQueue: remove takes task out of queue
+ok 26 - ④'''''' TaskQueue: remove takes task out of queue
+  ---
+  duration_ms: 0.0465
+  type: 'test'
+  ...
+# Subtest: ④''''''' TaskQueue: drainChange removes all tasks for a change
+ok 27 - ④''''''' TaskQueue: drainChange removes all tasks for a change
+  ---
+  duration_ms: 0.038375
+  type: 'test'
+  ...
+# Subtest: ⑤ SlotRunner: fills free slots from queue on creation
+ok 28 - ⑤ SlotRunner: fills free slots from queue on creation
+  ---
+  duration_ms: 0.235958
+  type: 'test'
+  ...
+# Subtest: ⑤' SlotRunner: task end → immediate refill (same tick)
+ok 29 - ⑤' SlotRunner: task end → immediate refill (same tick)
+  ---
+  duration_ms: 0.094833
+  type: 'test'
+  ...
+# Subtest: ⑤'' SlotRunner: task start failure → task requeued, slot refilled
+ok 30 - ⑤'' SlotRunner: task start failure → task requeued, slot refilled
+  ---
+  duration_ms: 0.13225
+  type: 'test'
+  ...
+# Subtest: ⑤''''''' SlotRunner: onTaskStart throw → task requeued (not lost), error propagates
+ok 31 - ⑤''''''' SlotRunner: onTaskStart throw → task requeued (not lost), error propagates
+  ---
+  duration_ms: 0.605
+  type: 'test'
+  ...
+# Subtest: ⑤''' SlotRunner: pool empty → observable event, slots stay free
+ok 32 - ⑤''' SlotRunner: pool empty → observable event, slots stay free
+  ---
+  duration_ms: 0.501584
+  type: 'test'
+  ...
+# Subtest: ⑤'''' SlotRunner: new task enqueued → fills free slot
+ok 33 - ⑤'''' SlotRunner: new task enqueued → fills free slot
+  ---
+  duration_ms: 0.887583
+  type: 'test'
+  ...
+# Subtest: ⑤''''' SlotRunner: pauseChange respected during refill
+ok 34 - ⑤''''' SlotRunner: pauseChange respected during refill
+  ---
+  duration_ms: 0.093083
+  type: 'test'
+  ...
+# Subtest: ⑤'''''' SlotRunner: pin respected on refill
+ok 35 - ⑤'''''' SlotRunner: pin respected on refill
+  ---
+  duration_ms: 0.0715
+  type: 'test'
+  ...
+# Subtest: ⑤控 SlotRunner: 调控事件（resume）→ onQueueReordered 立即回填空闲槽
+ok 36 - ⑤控 SlotRunner: 调控事件（resume）→ onQueueReordered 立即回填空闲槽
+  ---
+  duration_ms: 0.142166
+  type: 'test'
+  ...
+# Subtest: ⑤''''''' spec 池喂满: 18 tasks x 18 slots all start, each carries ≥1 dispatchable card
+ok 37 - ⑤''''''' spec 池喂满: 18 tasks x 18 slots all start, each carries ≥1 dispatchable card
+  ---
+  duration_ms: 0.603791
+  type: 'test'
+  ...
+# Subtest: ⑥ createTaskPoolFromLedger: end-to-end with real task shapes
+ok 38 - ⑥ createTaskPoolFromLedger: end-to-end with real task shapes
+  ---
+  duration_ms: 0.251542
+  type: 'test'
+  ...
+# Subtest: ⑥' createTaskPoolFromLedger: paused changes excluded from queue
+ok 39 - ⑥' createTaskPoolFromLedger: paused changes excluded from queue
+  ---
+  duration_ms: 0.114208
+  type: 'test'
+  ...
+# Subtest: ⑥'' createTaskPoolFromLedger: batchRules from env
+ok 40 - ⑥'' createTaskPoolFromLedger: batchRules from env
+  ---
+  duration_ms: 0.099458
+  type: 'test'
+  ...
+# Subtest: ⑦ needs-blocked change produces zero tasks (负例自证)
+ok 41 - ⑦ needs-blocked change produces zero tasks (负例自证)
+  ---
+  duration_ms: 0.065958
+  type: 'test'
+  ...
+# Subtest: ⑦''' real-ledger needs string: needs-blocked change produces zero tasks (负例自证)
+ok 42 - ⑦''' real-ledger needs string: needs-blocked change produces zero tasks (负例自证)
+  ---
+  duration_ms: 0.077708
+  type: 'test'
+  ...
+# Subtest: ⑦' pause change → no tasks from that change enter runner
+ok 43 - ⑦' pause change → no tasks from that change enter runner
+  ---
+  duration_ms: 0.34
+  type: 'test'
+  ...
+# Subtest: ⑦'' zero-dispatchable-cards task never starts (slot empty event)
+ok 44 - ⑦'' zero-dispatchable-cards task never starts (slot empty event)
+  ---
+  duration_ms: 0.216333
+  type: 'test'
+  ...
+# Subtest: ⑧ new role family only needs config, no code change
+ok 45 - ⑧ new role family only needs config, no code change
+  ---
+  duration_ms: 0.193708
+  type: 'test'
+  ...
+# Subtest: ⑨ each card in batch retains its own gate path (cards not merged)
+ok 46 - ⑨ each card in batch retains its own gate path (cards not merged)
+  ---
+  duration_ms: 0.475875
+  type: 'test'
+  ...
+# Subtest: ⑩ promote overrides pause for other changes but not own
+ok 47 - ⑩ promote overrides pause for other changes but not own
+  ---
+  duration_ms: 0.177625
+  type: 'test'
+  ...
+# Subtest: ⑩' pin to slot + pause other change: pinned task starts in its slot
+ok 48 - ⑩' pin to slot + pause other change: pinned task starts in its slot
+  ---
+  duration_ms: 0.170417
+  type: 'test'
+  ...
+# Subtest: ⑪ validateBatchRules: implement maxCards>1 without sameChange+needsAdjacent rejected
+ok 49 - ⑪ validateBatchRules: implement maxCards>1 without sameChange+needsAdjacent rejected
+  ---
+  duration_ms: 0.353708
+  type: 'test'
+  ...
+# Subtest: ⑪' validateBatchRules: maxCards>10 rejected
+ok 50 - ⑪' validateBatchRules: maxCards>10 rejected
+  ---
+  duration_ms: 0.128708
+  type: 'test'
+  ...
+# Subtest: ⑪'' validateBatchRules: minCards>maxCards rejected
+ok 51 - ⑪'' validateBatchRules: minCards>maxCards rejected
+  ---
+  duration_ms: 0.117042
+  type: 'test'
+  ...
+# Subtest: ⑪''' validateBatchRules: valid rules pass
+ok 52 - ⑪''' validateBatchRules: valid rules pass
+  ---
+  duration_ms: 0.171959
+  type: 'test'
+  ...
+# Subtest: ⑪'''' validateBatchRules: non-integer cards rejected
+ok 53 - ⑪'''' validateBatchRules: non-integer cards rejected
+  ---
+  duration_ms: 0.177666
+  type: 'test'
+  ...
+# Subtest: ⑫ readPoolPolicy: missing file → honest defaults (spec 缺配置即默认)
+ok 54 - ⑫ readPoolPolicy: missing file → honest defaults (spec 缺配置即默认)
+  ---
+  duration_ms: 0.458667
+  type: 'test'
+  ...
+# Subtest: ⑫' validatePoolPolicyUpdate: role update merges onto current rules
+ok 55 - ⑫' validatePoolPolicyUpdate: role update merges onto current rules
+  ---
+  duration_ms: 0.165
+  type: 'test'
+  ...
+# Subtest: ⑫'' validatePoolPolicyUpdate: no role+no slots → rejected
+ok 56 - ⑫'' validatePoolPolicyUpdate: no role+no slots → rejected
+  ---
+  duration_ms: 0.172416
+  type: 'test'
+  ...
+# Subtest: ⑫''' validatePoolPolicyUpdate: implement maxCards>1 with sameChange:false → rejected
+ok 57 - ⑫''' validatePoolPolicyUpdate: implement maxCards>1 with sameChange:false → rejected
+  ---
+  duration_ms: 0.240084
+  type: 'test'
+  ...
+# Subtest: ⑬ mixed role families: implement and review cards do not cross-batch
+ok 58 - ⑬ mixed role families: implement and review cards do not cross-batch
+  ---
+  duration_ms: 3.531
+  type: 'test'
+  ...
+# Subtest: ⑭ all-blocked ledger produces zero tasks (empty pool)
+ok 59 - ⑭ all-blocked ledger produces zero tasks (empty pool)
+  ---
+  duration_ms: 0.395292
+  type: 'test'
+  ...
+# Subtest: ⑮ SlotRunner: zero slots → no tasks start, task stays in queue
+ok 60 - ⑮ SlotRunner: zero slots → no tasks start, task stays in queue
+  ---
+  duration_ms: 0.182125
+  type: 'test'
+  ...
+1..60
+# tests 60
+# suites 0
+# pass 60
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 671.284584
