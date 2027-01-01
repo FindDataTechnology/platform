@@ -66,7 +66,14 @@ export function planJudgeFixes(failing, { existingChangeIds = [], archivedChange
     // live red was resources-page.spec.js). Same red → twin stands; new red →
     // a fresh dated change is filed alongside.
     const openTwin = [...existing].find((n) => n.startsWith(`fix-ci-${workflowSlug(workflow)}-`));
-    if (openTwin && (f.runId == null || openTwinRunIds.get(openTwin) == null || String(openTwinRunIds.get(openTwin)) === String(f.runId))) continue;
+    // Only a twin that PROVES it owns the same failing run blocks refiling.
+    // A stale twin whose proposal has no `- run:` line (or a failing entry
+    // without a runId) used to fail closed here — measured 2027-01-02: the
+    // archived-era fix-ci-ci-20261215-5 had no runId and blocked every later
+    // CI red from filing a repair lane while the reader kept logging
+    // "already reported". Missing evidence is not ownership: file a fresh one.
+    const twinRun = openTwin ? openTwinRunIds.get(openTwin) : null;
+    if (openTwin && twinRun != null && f.runId != null && String(twinRun) === String(f.runId)) continue;
     let changeId = `fix-ci-${workflowSlug(workflow)}-${day}`;
     if (seen.has(changeId)) continue;
     seen.add(changeId);

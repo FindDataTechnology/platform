@@ -29,11 +29,15 @@ test("one failing workflow files one dated change", () => {
   assert.equal(out[0].changeId, "fix-ci-app-build-20261213");
 });
 
-test("already filed today (or any open twin) is NOT refiled", () => {
-  const f = [{ workflow: "app-build" }];
+test("already filed today (or an open twin on the SAME run) is NOT refiled", () => {
+  const f = [{ workflow: "app-build", runId: "555" }];
   assert.equal(planJudgeFixes(f, { existingChangeIds: ["fix-ci-app-build-20261213"], date: "20261213" }).length, 0);
-  // an earlier day's still-open fix owns the repair
-  assert.equal(planJudgeFixes(f, { existingChangeIds: ["fix-ci-app-build-20261212"], date: "20261213" }).length, 0);
+  // an earlier day's still-open fix owns the repair only when it names this run
+  assert.equal(planJudgeFixes(f, {
+    existingChangeIds: ["fix-ci-app-build-20261212"],
+    date: "20261213",
+    openTwinRunIds: new Map([["fix-ci-app-build-20261212", "555"]]),
+  }).length, 0);
 });
 
 test("archived earlier fix does not block refiling (workflow broke again)", () => {
@@ -61,6 +65,49 @@ test("verify acceptance names the workflow and demands green", () => {
   assert.match(files["tasks.yaml"], /grep -qx success/);
   assert.match(files["proposal.md"], /run: 77/);
   assert.equal(files[".openspec.yaml"], "schema: spec-driven\nskip_specs: true\n");
+});
+
+test("stale twin with missing runId does NOT block a fresh fix (2027-01-02 heal)", () => {
+  // Measured on run 53195052581: fix-ci-ci-20261215-5 had no `- run:` line in
+  // its proposal, so the old fail-closed branch returned [] forever while the
+  // reader logged "already reported" — no repair lane was ever filed.
+  const failing = [{ workflow: "CI", runId: "53195052581", path: ".github/workflows/ci.yml" }];
+  const out = planJudgeFixes(failing, {
+    existingChangeIds: ["fix-ci-ci-20261215-5"],
+    date: "20270102",
+    openTwinRunIds: new Map(), // proposal lacks a run line
+  });
+  assert.equal(out.length, 1, "no recorded runId → stale twin does not own today's red");
+  assert.equal(out[0].changeId, "fix-ci-ci-20270102");
+});
+
+test("ensureJudgeFixesFiled retries a previously reported red that never filed, then marks it", async () => {
+  const { ensureJudgeFixesFiled } = await import("../tide-ci-reader.mjs");
+  const snap = { sha: "8b1f2be69ae62d4d6c8a7dcf63de20864d6643fc" };
+  const checks = { failed: [{ name: "lint", conclusion: "failure", runId: "53195052581" }] };
+  const state = { processed: [`red:${snap.sha}`, `rerun:53195052581`] };
+  let calls = 0;
+  const fileFixes = () => { calls += 1; return [{ changeId: "fix-ci-ci-20270102" }]; };
+  const first = ensureJudgeFixesFiled(checks, snap, state, { fileFixes });
+  assert.equal(calls, 1, "red already reported but no fix-filed marker → retry filing");
+  assert.equal(first.length, 1);
+  assert.ok(state.processed.includes(`fix-filed:${snap.sha}`));
+  const second = ensureJudgeFixesFiled(checks, snap, state, { fileFixes });
+  assert.equal(calls, 1, "marker set → no repeated gh/log churn on every tick");
+  assert.equal(second.length, 0);
+});
+
+test("ensureJudgeFixesFiled leaves the marker unset when filing failed", async () => {
+  const { ensureJudgeFixesFiled } = await import("../tide-ci-reader.mjs");
+  const snap = { sha: "abc123" };
+  const checks = { failed: [] };
+  const state = { processed: [] };
+  // fileJudgeFixes object shape signals push/commit failure
+  ensureJudgeFixesFiled(checks, snap, state, { fileFixes: () => ({ filed: [], failed: true }) });
+  assert.ok(!state.processed.includes("fix-filed:abc123"), "failed filing must be retried next tick");
+  const out = ensureJudgeFixesFiled(checks, snap, state, { fileFixes: () => ({ filed: [{ changeId: "fix-ci-ci-20270102" }], failed: false }) });
+  assert.equal(out.length, 1);
+  assert.ok(state.processed.includes("fix-filed:abc123"));
 });
 
 test("open twin about an OLD run does not block a new-dated fix for today's red", () => {

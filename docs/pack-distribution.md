@@ -316,4 +316,4 @@ node scripts/check-verifiability.mjs --base origin/main --head HEAD
   - `POST /api/pack-distribute/events`（text/plain，未知 site/share）→ 202 `{"ok":true,"recorded":false}`（不再 401）；
   - `POST /api/pack-distribute/events`（非法事件）→ 400 `PACK_DISTRIBUTION_EVENT_INVALID`；
   - 默认租户真实发布记录 `sit_fba99c0567bdcc6c` / `sh_02934e2b16ff1c23` 上报 `view` → 202 `recorded:true`，生产 PG `pack_distribution_events` 实测新增 1 行（total=1，latest `2027-01-01T21:01:12.438Z`）。
-- 发布过程中另有既有阻塞：facet pod 固定在 cheap-8（hostNetwork），滚动时镜像拉取耗时约 12m43s 且曾因节点 ephemeral-storage 低触发驱逐；清理未使用镜像（`crictl rmi --prune`）释放 2G 后磁盘压力解除，新 pod `facet-6db8d5bf4d-hkj26` 拉镜像完成并 1/1 Running。镜像同步链路本次 `facet-346ca56` 经 cheap9 tcr-relay 同步成功（日志 `OK finddata/zhiyantai-facet:facet-346ca56 (1540s)`）。
+- 发布过程中另有既有阻塞：facet pod 固定在单一工作节点（hostNetwork），滚动时镜像拉取耗时约 12m43s 且曾因节点 ephemeral-storage 低触发驱逐；清理未使用镜像（`crictl rmi --prune`）释放 2G 后磁盘压力解除，新 pod `facet-6db8d5bf4d-hkj26` 拉镜像完成并 1/1 Running。镜像同步链路本次 `facet-346ca56` 经内部镜像中继同步成功（日志 `OK finddata/zhiyantai-facet:facet-346ca56 (1540s)`）。

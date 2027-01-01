@@ -1027,7 +1027,10 @@ export function reportDetachedMainRed(snap, checks, {
   say = console,
 } = {}) {
   const keyBase = `red:${snap.sha}`;
-  if (state.processed.includes(keyBase)) return { incident: true, already: true, rerun: null };
+  if (state.processed.includes(keyBase)) {
+    const filed = ensureJudgeFixesFiled(checks, snap, state, { fileFixes, dryRun, writeState });
+    return { incident: true, already: true, rerun: null, filed };
+  }
   const rerunDecision = rerun ?? decideRerun({ runs: checks.runs, seen: state.processed });
   if (rerunDecision.rerun.length > 0) {
     // A rerun request is a real side effect. Without a runner we must not
@@ -1047,7 +1050,7 @@ export function reportDetachedMainRed(snap, checks, {
   }
   const tier = checks.tier ?? snapshotTierOf(checks);
   if (checks.green) return { incident: false, already: false, rerun: null };
-  const filed = typeof fileFixes === "function" ? fileFixes(checks, snap) : [];
+  const filed = ensureJudgeFixesFiled(checks, snap, state, { fileFixes, dryRun, writeState });
   if (!asJson) {
     const kind = tier.gateTier === "red" ? "gate" : "product";
     say.error?.(`✗ main snapshot ${snap.sha.slice(0, 9)} is ${kind} red — MAIN incident; fix-forward ${filed.length ? `filed ${filed.map((f) => f.changeId).join(", ")}` : "already filed"}; cards are judged on the pinned green baseline`);
@@ -1116,14 +1119,51 @@ export function recordPreviewVerdicts(tasks, verdicts, {
 // change per failing workflow. The pump's first-dispatch ignites them like any
 // other change; the fix ships through the same implement→review→verify pipeline
 // whose `ci` predicate this repair restores.
+function refreshReaderRepoForFiling() {
+  // 2027-01-02: the reader's landing worktree is detached at an old commit
+  // (paas-tide-ci-reader-wt) and the pump reads its OWN worktree refreshed from
+  // gitee/main. A commit made here was invisible to every lane. Sync the
+  // landing tree to gitee/main first, then push the skeleton to main so the
+  // pump (12-min sync) can ignite it.
+  try {
+    execFileSync("git", ["-C", REPO, "fetch", "gitee", "+refs/heads/main:refs/remotes/gitee/main", "-q"], { timeout: 60_000 });
+    execFileSync("git", ["-C", REPO, "checkout", "--detach", "gitee/main", "-q"], { timeout: 30_000 });
+  } catch (e) {
+    console.error(`tide-ci-reader: could not refresh land checkout to gitee/main (${e?.message ?? e})`);
+  }
+}
+
+function pushFiledFixToMain(changeId) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      execFileSync("git", ["-C", REPO, "push", "gitee", "HEAD:main", "-q"], { stdio: "ignore", timeout: 90_000 });
+      return true;
+    } catch (e) {
+      lastErr = e;
+      try {
+        execFileSync("git", ["-C", REPO, "fetch", "gitee", "+refs/heads/main:refs/remotes/gitee/main", "-q"], { stdio: "ignore", timeout: 60_000 });
+        execFileSync("git", ["-C", REPO, "rebase", "gitee/main", "-q"], { stdio: "ignore", timeout: 60_000 });
+      } catch (re) {
+        lastErr = re;
+        try { execFileSync("git", ["-C", REPO, "rebase", "--abort"], { stdio: "ignore", timeout: 15_000 }); } catch { /* best effort */ }
+        break;
+      }
+    }
+  }
+  console.error(`tide-ci-reader: filed ${changeId} locally but could not push it to gitee/main: ${lastErr?.message ?? lastErr}`);
+  return false;
+}
+
 function fileJudgeFixes(checks, snap) {
+  if (!dryRun) refreshReaderRepoForFiling();
   const changesDir = path.join(REPO, "openspec", "changes");
   let existingChangeIds = [];
   let archivedChangeIds = [];
   try {
     existingChangeIds = require("node:fs").readdirSync(changesDir, { withFileTypes: true })
       .filter((d) => d.isDirectory() && d.name !== "archive").map((d) => d.name);
-  } catch { return []; }
+  } catch { return { filed: [], failed: true }; }
   try {
     archivedChangeIds = require("node:fs").readdirSync(path.join(changesDir, "archive"), { withFileTypes: true })
       .filter((d) => d.isDirectory()).map((d) => d.name);
@@ -1188,6 +1228,7 @@ function fileJudgeFixes(checks, snap) {
   }
   const planned = planJudgeFixes([...byRun.values()], { existingChangeIds, archivedChangeIds, openTwinRunIds });
   const filed = [];
+  let failed = false;
   for (const fix of planned) {
     if (dryRun) { filed.push({ ...fix, dryRun: true }); continue; }
     const dir = path.join(changesDir, fix.changeId);
@@ -1206,12 +1247,35 @@ function fileJudgeFixes(checks, snap) {
         execFileSync("git", ["-C", REPO, "-c", "user.name=tide-ci-reader", "-c", "user.email=tide-ci-reader@local", "-c", "commit.gpgsign=false",
           "commit", "-q", "--no-verify", "-m", `change: ${fix.changeId} — CI 判官红自动立案（reader）`, "--", `openspec/changes/${fix.changeId}/`], { stdio: "ignore", timeout: 60_000 });
       } catch (e) {
+        failed = true;
         console.error(`tide-ci-reader: filed ${fix.changeId} but commit failed (lanes won't see it): ${e?.message ?? e}`);
+        continue;
       }
+      if (!dryRun && !pushFiledFixToMain(fix.changeId)) { failed = true; continue; }
       filed.push(fix);
     } catch (e) {
+      failed = true;
       console.error(`tide-ci-reader: could not file ${fix.changeId}: ${e?.message ?? e}`);
     }
+  }
+  return { filed, failed };
+}
+
+// Self-healing filing (2027-01-02): `red:<sha>` only gates the incident write,
+// never the repair lane. If a round recorded the red but filing failed (stale
+// twin, transient gh/network, crashed process), every later red round retries
+// filing ONCE until the marker is set. The planner is idempotent: a twin that
+// owns the same run makes it return [] instead of minting duplicates.
+export function ensureJudgeFixesFiled(checks, snap, state, { fileFixes = fileJudgeFixes, dryRun: dry = false, writeState = null } = {}) {
+  const marker = `fix-filed:${snap.sha}`;
+  if (state.processed.includes(marker)) return [];
+  const res = typeof fileFixes === "function" ? fileFixes(checks, snap) : [];
+  const filed = Array.isArray(res) ? res : (res?.filed ?? []);
+  const failed = !Array.isArray(res) && Boolean(res?.failed);
+  if (!dry && !failed) {
+    state.processed.push(marker);
+    state.processed = state.processed.slice(-100);
+    if (typeof writeState === "function") writeState(state);
   }
   return filed;
 }
@@ -1362,20 +1426,22 @@ function main() {
     // (fix-forward files `fix-ci-*`), and the merge placeholders never see it
     // as a CI wait: their done is the merge queue's landed event.
     if (tier.gateTier === "red") {
-      if (state.processed.includes(`red:${snap.sha}`)) {
-        if (!has("json")) console.log("✗ snapshot red (already reported) — not writing again");
-        return 1;
-      }
-      if (!has("json")) {
+      const alreadyRed = state.processed.includes(`red:${snap.sha}`);
+      if (!alreadyRed && !has("json")) {
         console.error(`✗ snapshot red — gate tier red (${checks.failed.length} failing check-run(s)); this is a MAIN incident (fix-forward), not a per-change verdict:`);
         for (const f of checks.failed) console.error(`  · ${f.name}: ${f.conclusion}`);
         console.error("  (ordinary cards carry task.main_ci_incident; merge cards wait for the queue's landed event, never for a red main snapshot)");
       }
       // The judge's own repair is a work item (12-13): rerun budget is spent and
       // the snapshot still stands red → file fix-ci-<workflow>-<date> changes.
-      const filedFixes = fileJudgeFixes(checks, snap);
+      // Filing is self-healing and runs even when the red was already reported.
+      const filedFixes = ensureJudgeFixesFiled(checks, snap, state, { dryRun, writeState });
       if (filedFixes.length && !has("json")) {
         for (const fx of filedFixes) console.log(`  🛠 filed ${fx.changeId}${fx.dryRun ? " (dry-run)" : ""} — the pump will ignite it`);
+      }
+      if (alreadyRed) {
+        if (!has("json")) console.log("✗ snapshot red (already reported) — not writing again");
+        return 1;
       }
       if (!dryRun) {
         // failed lives on CHECKS, not the snapshot object (12-13: passing `snap`
@@ -1412,7 +1478,7 @@ function main() {
       for (const f of checks.failed) console.error(`  · ${f.name}: ${f.conclusion}`);
       console.error("  (a MAIN incident still routes to ordinary cards only; merge cards keep waiting for the queue's landed event)");
     }
-    const filedFixes = fileJudgeFixes(checks, snap);
+    const filedFixes = ensureJudgeFixesFiled(checks, snap, state, { dryRun, writeState });
     if (filedFixes.length && !has("json")) {
       for (const fx of filedFixes) console.log(`  🛠 filed ${fx.changeId}${fx.dryRun ? " (dry-run)" : ""} — the pump will ignite it`);
     }
