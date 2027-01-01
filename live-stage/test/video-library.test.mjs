@@ -182,6 +182,9 @@ test("A2 video.html 播放帧规则：满幅片整幅装进居中安全区、字
   assert.match(html, /setCap\(j && j\.a, !!\(j && j\.speaking\)\);/);
   assert.match(html, /function setCap\(text, on\)[\s\S]*?capBox\.classList\.remove\("hide"\); document\.body\.classList\.add\("has-cap"\);/);
   assert.match(html, /capBox\.classList\.add\("hide"\); document\.body\.classList\.remove\("has-cap"\);/);
+  // 插话避让：speaking 时把片子音量压到 12%，说完恢复（不暂停片子，回场计时不受影响）
+  assert.match(html, /setDuck\(!!\(j && j\.speaking\)\);/);
+  assert.match(html, /function setDuck\(on\)[\s\S]*?v\.volume = on \? 0\.12 : 1;/);
   // 片尾收字幕并进入 ended 态
   assert.match(html, /function showEnd\(\)[\s\S]*?setCap\("", false\);[\s\S]*?document\.body\.classList\.add\("ended-mode"\);/);
   // 播放结束上报

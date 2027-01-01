@@ -127,6 +127,14 @@
     }
   }
 
+  // 插话避让（ducking）：小研说话时把片子声音压到 12%，说完自动恢复；不暂停片子，片长/回场计时不受影响
+  let ducked = false;
+  function setDuck(on) {
+    if (on === ducked) return;
+    ducked = on;
+    try { v.volume = on ? 0.12 : 1; } catch (e) {}
+  }
+
   // 片源缺失 / 解码失败 / 起播失败：把状态报成「已结束」，brain 的片尾监听会在 ~2.5s 内收回字幕舞台，不把空片场留在直播里
   let failed = false;
   function fail(reason) {
@@ -206,6 +214,7 @@
     try {
       const r = await fetch("/state?t=" + Date.now(), { cache: "no-store" });
       const j = await r.json();
+      setDuck(!!(j && j.speaking));
       setCap(j && j.a, !!(j && j.speaking));
     } catch (e) {}
   }, 700);
