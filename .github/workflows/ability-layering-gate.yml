@@ -4,6 +4,7 @@ name: ability-layering-gate
 on:
   pull_request:
     paths:
+      - '.github/workflows/ability-layering-gate.yml'
       - 'scripts/lint-pack-ability-layering.py'
       - 'tests/fixtures/pack-ability-layering/**'
       - 'docs/ability-portfolio/ability-layering-lint-baseline.json'
@@ -11,6 +12,7 @@ on:
   push:
     branches: [main]
     paths:
+      - '.github/workflows/ability-layering-gate.yml'
       - 'scripts/lint-pack-ability-layering.py'
       - 'docs/ability-portfolio/ability-layering-lint-baseline.json'
   workflow_dispatch:
