@@ -64,7 +64,7 @@ function git(cwd, args) {
 
 function makeRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-repo-"));
-  git(dir, ["init", "-q"]);
+  git(dir, ["init", "-q", "-b", "main"]);
   git(dir, ["config", "user.email", "test@example.com"]);
   git(dir, ["config", "user.name", "Test"]);
   fs.mkdirSync(path.join(dir, "product-blueprints"), { recursive: true });
