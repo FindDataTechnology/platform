@@ -1,0 +1,26 @@
+{
+  "id": "wire-gov-politics",
+  "name": "柏讯 · 政策传导工作台",
+  "version": "0.1.0",
+  "description": "政策识别与传导分析领域 Pack：通过 abilityRefs 语义引用平台 Ability policy-transmission-analysis@^1.0.0，不复制能力实现。",
+  "tags": [
+    "gov-politics",
+    "政策识别与传导分析",
+    "abilityRefs"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "abilityRefs": [
+    {
+      "id": "policy-transmission-analysis",
+      "range": "^1.0.0"
+    }
+  ],
+  "skills": [
+    {
+      "name": "policy-transmission-analysis",
+      "description": "从政策信号识别、要点映射到区域/实体传导测算与持续跟踪，输出有来源的政策传导工作底稿。",
+      "content": "---\nname: policy-transmission-analysis\ndescription: 从政策信号识别、要点映射到区域/实体传导测算与持续跟踪，输出有来源的政策传导工作底稿。\n---\n\n# 政策识别与传导分析\n\n## 何时使用\n\n需要识别政策信号、拆解政策要点，并分析其对区域、行业或实体的传导路径与持续跟踪时。\n\n## 工作流\n\n1. 收集政策原文与权威发布信号，记录来源与发布时间。\n2. 将政策要点映射到受影响区域/行业/实体，标注传导链条与假设。\n3. 做区域或实体传导测算，输出有来源、可复核的测算过程。\n4. 建立持续跟踪清单，发生更新时追加新证据并保留历史来源链。\n\n## 输出\n\n- 有来源的政策信号清单\n- 政策要点映射表\n- 区域/实体传导测算与工作底稿\n- 持续跟踪记录\n\n## 边界\n\n- 所有结论必须带来源与时间，不编造政策条款或传导数据。\n- 不把分析结论冒充投资建议或合规意见；缺失数据时如实标注假设与待补证据。"
+    }
+  ]
+}

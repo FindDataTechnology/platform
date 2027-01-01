@@ -2,7 +2,7 @@
   "schema": "object-instance/1",
   "envelope": "spec-envelope/1",
   "id": "law-workbench-solution",
-  "title": "法律事项工作台能力解决方案（知验台）",
+  "title": "法律事项工作台能力解决方案",
   "version": "1.1.0",
   "status": "review",
   "owner": "planning-packs",
@@ -20,7 +20,7 @@
     "stage": "review"
   },
   "blocks": {
-    "summary": "知验台法律事项工作台按事项归集材料、审查运行与技能，输出逐条审查结论与引证核验（ok/warn/fail/unverified），并导出审查报告、引证清单与 Word 修订稿交付包。",
+    "summary": "法律事项工作台按事项归集材料、审查运行与技能，输出逐条审查结论与引证核验（ok/warn/fail/unverified），并导出审查报告、引证清单与 Word 修订稿交付包。",
     "capabilities": [
       {
         "id": "matter-workspace",

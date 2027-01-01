@@ -48,5 +48,11 @@
       "description": "MCP declarations used by text-engine skills: five paper, play and retrieval/read tools, narrowed by the official Text Engine suite allowTools. Declarations only — no skill bodies or credentials; connections are still resolved by the local MCP catalog/registry/mcp.json.",
       "notes": "Sources: official remote-market Text Engine packs (Paper Research suite, Plays & Classics suite) and objects/skills-catalog.json; refreshed at FACET startup as a builtin declaration pack."
     }
-  }
+  },
+  "abilityRefs": [
+    {
+      "id": "literature-evidence-search",
+      "range": "^1.0.0"
+    }
+  ]
 }

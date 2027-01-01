@@ -1,16 +1,16 @@
 ---
-title: "知验台（法律事项工作台） · 五层能力与边界"
+title: "法律事项工作台 · 五层能力与边界"
 ---
 graph TB
   User@{ shape: rectangle, label: "律师" }
   Agent@{ shape: rectangle, label: "AI Agent / Harness" }
-  subgraph Sys["`知验台（法律事项工作台） · 领域系统`"]
+  subgraph Sys["`法律事项工作台 · 领域系统`"]
     subgraph Sys.L3["`L3 · TOOLS & RULES｜工具与口径`"]
       Sys.L3.T_rules@{ shape: rectangle, label: "口径与验收（05 · 07）" }
       Sys.L3.T_mcp@{ shape: rectangle, label: "MCP / 工具面（fd-legal-search-mcp、fd-text-core）" }
     end
     subgraph Sys.L1["`L1 · ENTRY｜入口与触发`"]
-      Sys.L1.E_main@{ shape: rectangle, label: "知验台" }
+      Sys.L1.E_main@{ shape: rectangle, label: "法律事项工作台" }
       Sys.L1.E_mcp@{ shape: rectangle, label: "MCP / Harness 接入面" }
     end
     subgraph Sys.L2["`L2 · CAPABILITIES｜领域能力装配`"]

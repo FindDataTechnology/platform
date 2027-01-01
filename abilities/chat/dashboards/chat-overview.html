@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat Ability · 会话工具面、对话组件与最近会话看板</title>
+<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 spec.json，由宿主 Workbench 渲染 -->
+<style>
+body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}
+main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba}
+.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}
+.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}
+table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}
+th{color:#9aa8ba;font-weight:500;font-size:12px}
+</style>
+</head>
+<body>
+<main data-ability-dashboard="chat-ability-overview">
+<h1>Chat Ability · 会话工具面、对话组件与最近会话看板</h1>
+<p class="sub">平台级对话能力交付面：统一封装会话列表/读取/新建/重命名/置顶/删除/导出工具面，ChatPanel / ChatDock / Thread 复合组件与最近会话 widget。智语房间与 CopilotDock 通过 abilityRefs 语义引用本能力，不复制会话内核。</p>
+<h2>总览</h2>
+<div class="kpi" data-widget-id="chat-ability-version"><div class="k-label">对话能力版本</div><div class="k-value">1.0.0</div><div class="k-hint">chat@^1.0.0</div></div>
+<table data-widget-id="chat-component-roster"><thead><tr><th>组件</th><th>层级</th><th>用途</th></tr></thead><tbody>
+<tr><td>Thread</td><td>headless</td><td>纯展示消息线程，宿主注入消息与渲染函数</td></tr>
+<tr><td>ChatPanel</td><td>composite</td><td>会话列表 + Thread + 输入框壳，宿主注入数据与回调</td></tr>
+<tr><td>ChatDock</td><td>composite</td><td>嵌入式停靠壳，CopilotDock 等宿主复用并保留原 testid</td></tr>
+</tbody></table>
+<h2>最近会话与工具面</h2>
+<table data-widget-id="chat-session-roster"><thead><tr><th>数据面</th><th>绑定</th><th>说明</th></tr></thead><tbody>
+<tr><td>会话列表</td><td>chat.sessions.list</td><td>宿主注入 fetch 后调用 chat_sessions_list → GET /api/chat-history/sessions（按当前用户所有权过滤）</td></tr>
+<tr><td>会话动作</td><td>chat.sessions.actions</td><td>chat_session_open / chat_session_pin / chat_session_rename / chat_session_export</td></tr>
+</tbody></table>
+<table data-widget-id="chat-toolkit-roster"><thead><tr><th>工具</th><th>权限</th><th>说明</th></tr></thead><tbody>
+<tr><td>chat_sessions_list / chat_session_get / chat_session_export</td><td>chat:read</td><td>列出、读取与导出会话消息窗口</td></tr>
+<tr><td>chat_session_create / chat_session_rename / chat_session_pin</td><td>chat:write</td><td>新建、重命名与置顶会话</td></tr>
+<tr><td>chat_session_delete</td><td>chat:delete</td><td>删除会话；当前活动会话由服务端以 409 拒绝</td></tr>
+</tbody></table>
+<table data-widget-id="chat-pack-references"><thead><tr><th>Pack / 宿主</th><th>版本范围</th><th>消费面</th></tr></thead><tbody>
+<tr><td>zhiyu</td><td>^1.0.0</td><td>智语会议房间挂载 ChatPanel（最近会话 widget）</td></tr>
+<tr><td>facet-guide</td><td>^1.0.0</td><td>CopilotDock 以 ChatDock 壳承载嵌入对话</td></tr>
+</tbody></table>
+<p class="sub">来源：abilities/chat/ability.json</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,86 @@
+{
+  "schema": "ability/1",
+  "id": "literature-evidence-search",
+  "name": "文献与文稿证据检索",
+  "version": "1.0.0",
+  "domain": "serious-text",
+  "description": "检索论文与长文本中的文献、方法、相关工作、结构与人物/场景线索，形成可追溯证据。",
+  "summary": "文献与文稿证据检索：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "论文/长文本文稿与检索目标（文献、方法、相关工作、结构、人物/场景线索）",
+    "output": "可追溯的文献/文稿证据列表，附出处、定位片段与线索关联",
+    "boundary": "只检索和引用已有文稿证据；不编造文献、引用或页码；不替代原文阅读与学术判断，证据不足时如实说明。",
+    "permissions": [
+      "literature-evidence-search:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "paper-literature-search",
+    "paper-method-tracking",
+    "paper-related-work",
+    "screenplay-structure-analysis",
+    "screenplay-character-search",
+    "screenplay-scene-search",
+    "screenplay-similar-passages"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:literature-evidence-search",
+  "sources": [
+    "web/public/domains.json",
+    "packs/domain-mcp-text/manifest.json"
+  ],
+  "explain": {
+    "whenToUse": "要检索论文与长文本中的文献、方法、相关工作、结构与人物/场景线索并形成可追溯证据时。",
+    "delivers": [
+      "论文文献、方法与相关工作检索",
+      "剧本/长文本的结构、人物与场景线索检索"
+    ],
+    "boundaries": [
+      "只做检索与线索整理，引用结论须回到原文核对"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "Searching papers and long texts for literature, methods, related work, structure and character/scene leads as traceable evidence.",
+        "delivers": [
+          "Paper literature, method and related-work search",
+          "Structure, character and scene lead search for screenplays and long texts"
+        ],
+        "boundaries": [
+          "Search and lead organization only; cited conclusions must be checked against the source text."
+        ]
+      },
+      "es": {
+        "whenToUse": "Hay que buscar en artículos y textos largos literatura, métodos, trabajo relacionado, estructura y pistas de personajes/escenas como evidencia trazable.",
+        "delivers": [
+          "Búsqueda de literatura, métodos y trabajo relacionado en artículos",
+          "Búsqueda de estructura, personajes y escenas en guiones y textos largos"
+        ],
+        "boundaries": [
+          "Solo búsqueda y organización de pistas; las conclusiones citadas deben verificarse con el texto original."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Il faut chercher dans articles et textes longs littérature, méthodes, travaux connexes, structure et indices de personnages/scènes comme preuves traçables.",
+        "delivers": [
+          "Recherche de littérature, méthodes et travaux connexes",
+          "Recherche de structure, personnages et scènes dans scénarios et textes longs"
+        ],
+        "boundaries": [
+          "Recherche et organisation d'indices uniquement ; toute conclusion citée doit être vérifiée sur le texte source."
+        ]
+      },
+      "ja": {
+        "whenToUse": "論文や長文から文献・手法・関連研究・構造・人物／場面の手掛かりを検索し、追跡可能な証拠にしたいとき。",
+        "delivers": [
+          "論文の文献・手法・関連研究検索",
+          "脚本・長文の構造・人物・場面の手掛かり検索"
+        ],
+        "boundaries": [
+          "検索と手掛かり整理のみ。引用した結論は原文で確認してください。"
+        ]
+      }
+    }
+  }
+}

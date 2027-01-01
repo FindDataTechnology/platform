@@ -108,5 +108,11 @@
       "description": "MCP declarations used by investment and business-analysis skills: four servers for report search, DaaS, FindData business search and OpenData, narrowed by the official Boxun suites to the tools each skill requires. Declarations only — no skill bodies or credentials; connections are still resolved by the local MCP catalog/registry/mcp.json.",
       "notes": "Sources: official remote-market domain packs (Boxun investment lenses, single-stock research, macro research and valuation suites; Business Checkup retail-signal pack) and objects/skills-catalog.json; refreshed at FACET startup as a builtin declaration pack."
     }
-  }
+  },
+  "abilityRefs": [
+    {
+      "id": "industry-chain-analysis",
+      "range": "^1.0.0"
+    }
+  ]
 }

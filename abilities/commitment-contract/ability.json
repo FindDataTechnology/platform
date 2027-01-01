@@ -1,0 +1,82 @@
+{
+  "schema": "ability/1",
+  "id": "commitment-contract",
+  "name": "承诺契约",
+  "version": "1.0.0",
+  "domain": "commitment-market",
+  "description": "把招聘岗位写成交付物、验收判据、期限与在险额明确的可裁承诺，并输出可供应征方复跑的契约草案；不编造缺失的岗位条件。",
+  "summary": "承诺契约：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "岗位/角色原始条件、交付物与期限线索、验收判据与在险额（缺失项由宿主显式标注）",
+    "output": "可裁承诺契约草案：交付物、验收判据、期限、在险额与可复跑校验步骤",
+    "boundary": "不编造缺失的岗位条件、薪资或在险额；不代替双方签署与争议裁决；冲突或缺失条件必须显式标记由人确认。",
+    "permissions": [
+      "commitment-contract:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "commitment-contract"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:commitment-contract",
+  "sources": [
+    "web/public/domains.json",
+    "packs/facet-commitment-market/manifest.json",
+    "packs/facet-commitment-market/skills/commitment-contract/SKILL.md",
+    "packs/facet-commitment-market/skills/independent-verdict/SKILL.md"
+  ],
+  "explain": {
+    "whenToUse": "要把一个招聘岗位写成交付物、验收判据、期限与在险额明确的可裁承诺时。",
+    "delivers": [
+      "可裁承诺契约草案（交付物、验收判据、期限、在险额）",
+      "可供应征方复跑的契约草案"
+    ],
+    "boundaries": [
+      "不编造缺失的岗位条件；信息不全时明确标缺口"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "Turning a job into an adjudicable commitment with deliverables, acceptance criteria, deadline and amount at stake.",
+        "delivers": [
+          "Adjudicable commitment draft (deliverables, criteria, deadline, stake)",
+          "A draft the applicant can re-run"
+        ],
+        "boundaries": [
+          "Never invents missing job terms; gaps are marked explicitly."
+        ]
+      },
+      "es": {
+        "whenToUse": "Hay que convertir un puesto en un compromiso adjudicable con entregables, criterios de aceptación, plazo y monto en riesgo.",
+        "delivers": [
+          "Borrador de compromiso adjudicable (entregables, criterios, plazo, riesgo)",
+          "Borrador que el candidato puede volver a ejecutar"
+        ],
+        "boundaries": [
+          "No inventa condiciones ausentes; los huecos se marcan explícitamente."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Il faut transformer un poste en engagement arbitrable avec livrables, critères d'acceptation, délai et montant en jeu.",
+        "delivers": [
+          "Brouillon d'engagement arbitrable (livrables, critères, délai, enjeu)",
+          "Brouillon rejouable par le candidat"
+        ],
+        "boundaries": [
+          "N'invente jamais les conditions manquantes ; les trous sont signalés explicitement."
+        ]
+      },
+      "ja": {
+        "whenToUse": "求人を、成果物・受入基準・期限・リスク額を明確にした裁定可能な約束として書くとき。",
+        "delivers": [
+          "裁定可能な約束ドラフト（成果物・受入基準・期限・リスク額）",
+          "応募者が再実行できるドラフト"
+        ],
+        "boundaries": [
+          "欠けた求人条件を捏造せず、不足は明示します。"
+        ]
+      }
+    }
+  }
+}

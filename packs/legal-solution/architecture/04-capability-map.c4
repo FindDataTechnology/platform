@@ -62,14 +62,14 @@ model {
     }
 
     l1 = layer 'L1 · ENTRY｜入口层' {
-      description '领域页 / 能力目录 / 知验台工作台 / MCP 网关；识律 Web 同源展示'
+      description '领域页 / 能力目录 / 法律事项工作台 / MCP 网关；识律 Web 同源展示'
       domain_page = entry '领域页 #/domains/serious-text' {
         description '识律领域总入口：8 个 ability（7 专业 + 1 自助）、3 个面、领域 dossier；同源覆盖识律 Web 的检索与文书入口'
       }
       ability_catalog = entry '跨域能力目录 #/abilities' {
         description '8 个 ability · 筛选 / 搜索 / 工具包标签；`GET /api/ability-catalog`（schema ability-catalog/v1）'
       }
-      zhiyantai_ws = entry '知验台工作台 /workspace' {
+      zhiyantai_ws = entry '法律事项工作台 /workspace' {
         description '事项 / 材料 / 审查表 / 引证核验 / 导出交付包；独立领域 `law-workbench`（backing.kind=none；独立素材包 `law-workbench-matters`）'
       }
       mcp_gw = entry 'MCP 网关 mcp.finddatatech.cloud' {
@@ -165,7 +165,7 @@ model {
         description '每条引用：source · stable_id · as_of；效力四态 ok / warn / fail / unverified；>90 天标 stale'
       }
       matter = store '事项与材料（matter）' {
-        description '知验台 matter / 材料文本（抽取状态）/ 运行记录（review_table · batch_review · 上限 120 格）'
+        description '法律事项工作台 matter / 材料文本（抽取状态）/ 运行记录（review_table · batch_review · 上限 120 格）'
       }
     }
 

@@ -98,7 +98,7 @@ human_rubric:
   revise: "加权均分 3.5–3.99 或任一维度 =3（无 <3）→ 修订后再评"
   reject: "任一维度 <3 或加权均分 <3.5 → 打回"
 deliverable_dod:
-  - deliverable: "知验台（法律事项工作台） · 项目一页纸与交付图（01/02）"
+  - deliverable: "法律事项工作台 · 项目一页纸与交付图（01/02）"
     must:
       - "一句话定位、Why/Who、outcomes（蓝图 5 + 目录 5）、边界（7 条）与关键数字齐全"
       - "5 站链路与 stage_status/outcome_status 出口全部命中 05，图例覆盖 delivered/degraded/blocked/out_of_scope"

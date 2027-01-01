@@ -1,0 +1,83 @@
+{
+  "schema": "ability/1",
+  "id": "policy-transmission-analysis",
+  "name": "政策识别与传导分析",
+  "version": "1.0.0",
+  "domain": "gov-politics",
+  "description": "从政策信号识别、要点映射到区域/实体传导测算与持续跟踪，输出有来源的政策传导工作底稿。",
+  "summary": "政策识别与传导分析：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "政策信号源、政策文本/要点、区域或实体范围与跟踪时间窗",
+    "output": "有来源的政策信号识别、要点映射、区域/实体传导测算与持续跟踪工作底稿",
+    "boundary": "所有结论必须带来源与时间；不编造政策条款或传导数据，不把分析结论冒充投资/合规建议；跟踪更新须保留来源链。",
+    "permissions": [
+      "policy-transmission-analysis:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "policy-detection",
+    "policy-mapping",
+    "policy-transmission",
+    "policy-watch"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:policy-transmission-analysis",
+  "sources": [
+    "web/public/domains.json",
+    "packs/wire-gov-politics/manifest.json"
+  ],
+  "explain": {
+    "whenToUse": "要从政策信号识别、要点映射到区域/实体传导测算并持续跟踪时。",
+    "delivers": [
+      "政策信号识别与要点映射",
+      "区域/实体传导测算与持续跟踪底稿"
+    ],
+    "boundaries": [
+      "测算基于公开政策文本与数据，传导强度是推演而非定论"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "Going from policy signal detection and key-point mapping to regional/entity transmission estimates and ongoing tracking.",
+        "delivers": [
+          "Policy signal detection and key-point mapping",
+          "Regional/entity transmission estimates and a tracking working paper"
+        ],
+        "boundaries": [
+          "Estimates rest on public policy text and data; transmission strength is inference, not settled fact."
+        ]
+      },
+      "es": {
+        "whenToUse": "Para pasar de la detección de señales políticas y el mapeo de puntos clave a la estimación de transmisión regional/por entidad y su seguimiento.",
+        "delivers": [
+          "Detección de señales y mapeo de puntos clave",
+          "Estimación de transmisión regional/por entidad y documento de seguimiento"
+        ],
+        "boundaries": [
+          "Las estimaciones se basan en textos y datos públicos; la intensidad de transmisión es inferencia, no conclusión firme."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Pour aller de la détection des signaux politiques et du mappage des points clés à l'estimation de transmission régionale/par entité et au suivi.",
+        "delivers": [
+          "Détection des signaux politiques et mappage des points clés",
+          "Estimation de transmission régionale/par entité et feuille de suivi"
+        ],
+        "boundaries": [
+          "Les estimations reposent sur textes et données publics ; l'intensité de transmission est une inférence, pas un fait établi."
+        ]
+      },
+      "ja": {
+        "whenToUse": "政策シグナルの識別と要点マッピングから、地域・主体への伝導試算と継続的な追跡まで行いたいとき。",
+        "delivers": [
+          "政策シグナルの識別と要点マッピング",
+          "地域・主体への伝導試算と継続追跡の作業底稿"
+        ],
+        "boundaries": [
+          "試算は公開された政策文書とデータに基づき、伝導の強さは推論であり確定結論ではありません。"
+        ]
+      }
+    }
+  }
+}

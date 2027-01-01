@@ -1,0 +1,82 @@
+{
+  "schema": "ability/1",
+  "id": "marketing-signal-watch",
+  "name": "营销信号观察",
+  "version": "1.0.0",
+  "domain": "marketing",
+  "description": "经 marketing-signals 只读面 signals_recent / signals_by_entity 查看近期与实体信号，逐条保留 provenance 与时间；不创建线索或战役。",
+  "summary": "营销信号观察：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "实体/时间窗与营销信号查询参数（signals_recent / signals_by_entity）",
+    "output": "近期与按实体聚合的营销信号，逐条保留 provenance 与时间戳",
+    "boundary": "只读信号观察；不创建线索或战役，不写回营销系统；不编造来源、时间或信号强度。",
+    "permissions": [
+      "marketing-signal-watch:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "marketing-signal-watch"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:marketing-signal-watch",
+  "sources": [
+    "web/public/domains.json",
+    "packs/facet-marketing/manifest.json",
+    "packs/facet-marketing/skills/marketing-landing-catalog/SKILL.md",
+    "packs/facet-marketing/skills/marketing-signal-watch/SKILL.md"
+  ],
+  "explain": {
+    "whenToUse": "需要查看近期与实体相关的营销信号并保留来源与时间时。",
+    "delivers": [
+      "近期信号与实体信号（signals_recent / signals_by_entity）",
+      "逐条 provenance 与时间"
+    ],
+    "boundaries": [
+      "只读观察：不创建线索或战役"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "Reviewing recent and entity-level marketing signals while keeping provenance and timestamps.",
+        "delivers": [
+          "Recent and per-entity signals (signals_recent / signals_by_entity)",
+          "Provenance and time for every item"
+        ],
+        "boundaries": [
+          "Read-only observation: creates no leads or campaigns."
+        ]
+      },
+      "es": {
+        "whenToUse": "Para revisar señales de marketing recientes y por entidad conservando procedencia y fecha.",
+        "delivers": [
+          "Señales recientes y por entidad (signals_recent / signals_by_entity)",
+          "Procedencia y hora para cada elemento"
+        ],
+        "boundaries": [
+          "Observación de solo lectura: no crea leads ni campañas."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Pour examiner les signaux marketing récents et par entité en conservant provenance et horodatage.",
+        "delivers": [
+          "Signaux récents et par entité (signals_recent / signals_by_entity)",
+          "Provenance et horodatage pour chaque élément"
+        ],
+        "boundaries": [
+          "Observation en lecture seule : ne crée ni pistes ni campagnes."
+        ]
+      },
+      "ja": {
+        "whenToUse": "直近のマーケティングシグナルやエンティティ単位のシグナルを、出典と時刻付きで確認したいとき。",
+        "delivers": [
+          "直近およびエンティティ別シグナル（signals_recent / signals_by_entity）",
+          "項目ごとの provenance と時刻"
+        ],
+        "boundaries": [
+          "読み取り専用の観察で、リードやキャンペーンは作成しません。"
+        ]
+      }
+    }
+  }
+}

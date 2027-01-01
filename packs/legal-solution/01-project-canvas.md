@@ -19,7 +19,7 @@
 | 律师 / 企业法务 | FACET 领域页 `#/domains/serious-text`、识律 web、MCP | 检索与效力核查、合同审查、诉讼流程与文书、刑事/劳动、政策解读 | `legal-research`、`contract-review`、`civil-litigation`、`criminal-defense`、`labor-compensation`、`litigation-docs`、`policy-interpretation` |
 | 普通用户 | `识律 · 法律自助` pack / 领域入口 | 用口语问消费维权、人身损害、治安应对、婚姻家事、和解与文书草稿 | `legal-selfhelp` |
 | AI agent / harness | FACET 能力目录 `#/abilities`、MCP 网关 | 找到唯一可调用的 ability / pack / skill，不猜、不漂移 | 8 个 ability 全部可由目录读模型解析 |
-| 复核者 / 运营 | 知验台工作台（`law-workbench` 领域）、领域看板、`/solution` 验证页 | 看事项、运行、引证核验、交付物与证据新鲜度 | `serious-text-board`、`/api/solutions/serious-text/abilities`、`/api/solutions/legal/metrics` |
+| 复核者 / 运营 | 法律事项工作台（`law-workbench` 领域）、领域看板、`/solution` 验证页 | 看事项、运行、引证核验、交付物与证据新鲜度 | `serious-text-board`、`/api/solutions/serious-text/abilities`、`/api/solutions/legal/metrics` |
 
 ## Outcomes（可观测判据）
 
@@ -58,7 +58,7 @@
 - **A2**：2 个 pack 是交付壳（agent + skills + MCP + 展示面），ability 是任务视角的聚合，可在不改 pack 的情况下重组（目录读模型生成，不在 pack 里写死）。
 - **A3**：所有引用必须带可回访出处与效力状态；人工复核是产品流程的一部分，不是可选项。
 - **A4**：当前 `sources/product-blueprints/serious-text.yaml` v8 仍描述旧 8 个 `packBindings` / 3 个面；本素材包以 2026-12-28 实时能力目录（`generated_at 2026-12-27T21:12:28Z`）为基线，蓝图 v9 对齐列入 N1（见 `08-roadmap-and-risks.md`）。
-- **A5**：`law-workbench`（知验台 / 良律工作台）在 `sources/domains.json` 仍是独立领域登记（`backing.kind=none`），不纳入 `serious-text` Ability 读模型；v9 已为它单独建素材包 `law-workbench-matters`（`domains/law-workbench.yaml`，canonicalDomain `law-workbench`）。它作为事项工作台与复核面存在，与本包在事项/交付物上衔接但不混读模型。
+- **A5**：`law-workbench`（法律事项工作台）在 `sources/domains.json` 仍是独立领域登记（`backing.kind=none`），不纳入 `serious-text` Ability 读模型；v9 已为它单独建素材包 `law-workbench-matters`（`domains/law-workbench.yaml`，canonicalDomain `law-workbench`）。它作为事项工作台与复核面存在，与本包在事项/交付物上衔接但不混读模型。
 
 ## 变更
 

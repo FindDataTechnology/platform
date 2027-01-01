@@ -555,12 +555,12 @@
    "lineLabel_en": "Lex · Domain solutions",
    "entry": {
     "kind": "web",
-    "name": "知验台",
+    "name": "法律事项工作台",
     "name_en": "Law Workbench",
     "url": "https://zhiyantai.finddatatech.cloud/workspace"
    },
    "access": "auth",
-   "intro": "法律审查散在聊天、Word 与表格里，材料没有归档、结论不成表、引证要人工回查。知验台把事项材料、审查表、引证核验、行业包/合规模块与 Skills 模板收在一个工作台，并直接导出审查报告、Word 修订稿与交付包。需登录使用。",
+   "intro": "法律审查散在聊天、Word 与表格里，材料没有归档、结论不成表、引证要人工回查。法律事项工作台把事项材料、审查表、引证核验、行业包/合规模块与 Skills 模板收在一个工作台，并直接导出审查报告、Word 修订稿与交付包。需登录使用。",
    "intro_en": "Legal review is scattered across chats, Word and spreadsheets. Law Workbench keeps matter materials, review tables, citation checks, industry packs, compliance modules and skill templates in one place, and exports review reports, Word redlines and delivery bundles. Sign-in required.",
    "state": "clickable",
    "externalLinkAllowed": true,
@@ -725,8 +725,8 @@
     },
     "steps": [
      {
-      "zh": "登录知验台（匿名访问返回 401）。",
-      "en": "Sign in to Zhiyantai (anonymous access returns 401)."
+      "zh": "登录法律事项工作台（匿名访问返回 401）。",
+      "en": "Sign in to the Law Workbench (anonymous access returns 401)."
      },
      {
       "zh": "在 /workspace 新建事项并上传合同/材料。",
@@ -744,7 +744,7 @@
     },
     "entry": {
      "kind": "product",
-     "label": "打开知验台",
+     "label": "打开法律事项工作台",
      "url": "https://zhiyantai.finddatatech.cloud/workspace"
     },
     "channel_evidence": {

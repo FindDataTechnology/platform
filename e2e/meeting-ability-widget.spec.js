@@ -24,6 +24,16 @@ async function mockBoot(page, state) {
   await page.route(`**/api/zhiyu/meetings/${MEETING_ID}/token`, (route) =>
     route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "e2e livekit fixture" }) }),
   );
+  await page.route("**/api/chat-history/sessions", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        sessions: [{ id: "sess_e2e_chat", title: "会议对话样例", updatedAt: "2027-01-01T00:00:00Z" }],
+        current: "sess_e2e_chat",
+      }),
+    }),
+  );
 }
 
 test("会议页在录音能力可用时渲染 meeting Ability widget，不可用时不渲染入口", async ({ page }, testInfo) => {
@@ -38,6 +48,10 @@ test("会议页在录音能力可用时渲染 meeting Ability widget，不可用
   state.voiceAvailable = true;
   await page.goto(`/meetings/${MEETING_ID}`);
   await expect(page.getByTestId("meeting-room")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("chat-panel")).toBeVisible();
+  await expect(page.getByTestId("chat-panel")).toContainText("Recent chats");
+  await expect(page.getByTestId("chat-session-sess_e2e_chat")).toContainText("会议对话样例");
+  await expect(page.getByTestId("chat-session-open-sess_e2e_chat")).toHaveText("Open");
   await expect(page.getByTestId("meeting-capture-widget")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("meeting-capture-widget")).toContainText("Meeting recording & minutes");
   const button = page.getByTestId("meeting-recording-button");

@@ -90,5 +90,11 @@
       "description": "MCP declarations used by ERP-domain skills: 32 ledger tools from the official ERP ledger core plus 9 read-only invoice tools from fd-erp-vertical-api (source: its real tool-surface.json; gateway endpoint /fd-erp-vertical-api/mcp). Declarations only — no skill bodies or credentials; connections are still resolved by the local MCP catalog/registry/mcp.json.",
       "notes": "Sources: the official remote-market ERP Ledger Core pack, objects/skills-catalog.json, and the real tool-surface.json (mcp-tool-surface/v1, checked 2026-12-29; endpoint /fd-erp-vertical-api/mcp, read-only invoice surface) from fd-erp-vertical-api origin/main. Refreshed at FACET startup as a builtin declaration pack."
     }
-  }
+  },
+  "abilityRefs": [
+    {
+      "id": "erp-ledger-core",
+      "range": "^1.0.0"
+    }
+  ]
 }

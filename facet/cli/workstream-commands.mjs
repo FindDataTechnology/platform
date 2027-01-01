@@ -33,7 +33,7 @@ import {
   autoRecoverWorkstreamRuns,
   workstreamRunDetail,
 } from "../../lib/tide-workstreams.js";
-import { resolveDispatchDir, globalSlotStatus } from "../../lib/tide-slot-pool.js";
+import { resolveDispatchDir, globalSlotStatus, hostSlotTotal, allocateSlotCapacity } from "../../lib/tide-slot-pool.js";
 import { runPlan } from "./sprint-commands.mjs";
 import { listSprintRecords } from "../../lib/facet-sprint.js";
 import { clampConcurrency, resolveSlotTarget } from "../../lib/tide-concurrency.js";
@@ -109,6 +109,13 @@ function formatError(err) {
   return { ok: false, error: { code: err?.code ?? "WORKSTREAM_ERROR", message: err?.message ?? String(err), ...(err?.details ? { details: err.details } : {}) } };
 }
 
+const UNFINISHED_PACKET_STATUSES = new Set(["queued", "running", "awaiting_integration"]);
+
+// 一条 run 只要还有未结束的包，就算它仍占着领到的槽位额度。
+function isLiveRunRecord(rec) {
+  return (rec?.packets ?? []).some((p) => UNFINISHED_PACKET_STATUSES.has(p?.status));
+}
+
 function outputJson(value, log) {
   log(JSON.stringify(value));
 }
@@ -134,14 +141,56 @@ export function tickWorkstreamById(id, { env = process.env, deps = {}, dryRun = 
     return { ok: true, workstreamId: ws.id, planned: false, reason: "circuit_breaker", pausedReason: autoRecovery.pausedReason, autoRecovery, created: [], activeRuns: [] };
   }
   const active = activeRunsForWorkstream(ws.id, { env, sprintDir });
+  const slotTarget = resolveSlotTarget(env);
+  // 槽位总量是 FACET 的本机资源（谁是主人），Tide 的 workstream 只是领额度。
+  // 这里把「已经派出去还没结束」的额度汇总起来，本 workstream 只能领剩下的。
+  const hostSlots = hostSlotTotal(env);
+  // 占额度的是「此刻真在跑」的包（每个 running 包就是一个 ACP 会话），
+  // run 的名义 capacity 只是它自己的池子上限，不能当成已占用的槽位。
+  const liveReservations = listSprintRecords({ dir: sprintDir ?? undefined })
+    .filter((rec) => rec?.workstreamId && isLiveRunRecord(rec))
+    .map((rec) => ({
+      workstreamId: rec.workstreamId,
+      runId: rec.sprintId,
+      capacity: (rec.packets ?? []).filter((p) => p?.status === "running").length,
+    }));
   const maxRuns = ws.strategy === "per-item" ? Math.max(1, Number(ws.maxSlots) || 1) : 1;
   // A batch run stops dispatching once its queue is drained even while some
   // packets are still running. Allow the next batch to be planned at that point
   // so freed slots keep working instead of idling until the run fully drains.
+  // The refill must stay inside the workstream's own maxSlots budget: only the
+  // headroom left by the packets still running can be claimed. Without that
+  // cap every drained queue stacks another parallel batch run, the workstream
+  // multiplies past maxSlots and eats the whole global slot pool.
   const activePacketCount = (status) => active.reduce((sum, r) => sum + (Array.isArray(r.packets) ? r.packets : []).filter((p) => p?.status === status).length, 0);
-  const batchRefill = ws.strategy !== "per-item" && active.length >= 1 && activePacketCount("queued") === 0 && activePacketCount("running") > 0;
+  const maxSlotsBudget = clampConcurrency(ws.maxSlots, slotTarget, slotTarget);
+  const activeRunning = activePacketCount("running");
+  const batchRefill = ws.strategy !== "per-item" && active.length >= 1 && activePacketCount("queued") === 0 && activeRunning > 0 && activeRunning < maxSlotsBudget;
+  const batchRefillCapacity = batchRefill ? Math.max(1, maxSlotsBudget - activeRunning) : null;
+  const wantSlots = ws.strategy === "per-item" ? Math.max(0, maxRuns - active.length) : (batchRefillCapacity ?? maxSlotsBudget);
+  const slotAllocation = allocateSlotCapacity({
+    total: hostSlots.total,
+    reservations: liveReservations,
+    want: wantSlots,
+    excludeWorkstreamId: ws.id,
+  });
   if (active.length >= maxRuns && !batchRefill) {
     return { ok: true, workstreamId: ws.id, planned: false, reason: "active_run_exists", autoRecovery, created: [], activeRuns: active.map((r) => r.sprintId) };
+  }
+  if (wantSlots > 0 && slotAllocation.granted < 1) {
+    // 本机槽位总量已经派完：别的 workstream 正在用，等它们释放再领，
+    // 不要各自再起一条 run 把机器压垮。
+    return {
+      ok: true,
+      workstreamId: ws.id,
+      planned: false,
+      reason: "slot_budget_exhausted",
+      slotTotal: hostSlots,
+      slotAllocation,
+      autoRecovery,
+      created: [],
+      activeRuns: active.map((r) => r.sprintId),
+    };
   }
   if (dryRun) {
     return {
@@ -154,11 +203,13 @@ export function tickWorkstreamById(id, { env = process.env, deps = {}, dryRun = 
       repo: ws.repo,
       scope: ws.scope,
       label: ws.label,
+      slotTotal: hostSlots,
+      slotAllocation,
     };
   }
-  const slotTarget = resolveSlotTarget(env);
   const created = [];
-  const maxNew = ws.strategy === "per-item" ? Math.min(maxRuns - active.length, slotTarget) : 1;
+  const runCapacity = ws.strategy === "per-item" ? 1 : Math.max(1, Math.min(batchRefillCapacity ?? maxSlotsBudget, slotAllocation.granted));
+  const maxNew = ws.strategy === "per-item" ? Math.min(maxRuns - active.length, slotTarget, slotAllocation.granted) : 1;
   for (let i = 0; i < maxNew; i += 1) {
     const runStoreDir = env.FACET_SPRINT_DIR ? path.resolve(env.FACET_SPRINT_DIR) : path.join(process.env.HOME || "", ".facet", "sprint");
     let runId = makeRunId(ws.id, i + 1);
@@ -174,7 +225,7 @@ export function tickWorkstreamById(id, { env = process.env, deps = {}, dryRun = 
         id: runId,
         "workstream-id": ws.id,
         limit: ws.strategy === "per-item" ? "1" : String(ws.maxItems ?? slotTarget),
-        capacity: ws.strategy === "per-item" ? "1" : String(clampConcurrency(ws.maxSlots, slotTarget, slotTarget)),
+        capacity: String(runCapacity),
         ...(ws.scope?.includeChanges ? { "include-changes": true } : {}),
       },
       deps: { ...deps, env },
@@ -198,7 +249,7 @@ export function tickWorkstreamById(id, { env = process.env, deps = {}, dryRun = 
       label: ws.label,
       mode: ws.mode,
       total,
-      capacity: ws.strategy === "per-item" ? 1 : clampConcurrency(ws.maxSlots, slotTarget, slotTarget),
+      capacity: runCapacity,
       modeExperiment: plan.modeExperiment ?? null,
     });
   }

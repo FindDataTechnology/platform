@@ -1,0 +1,377 @@
+{
+  "schema": "ability/1",
+  "id": "chat",
+  "name": "对话能力（会话工具面、对话组件、最近会话看板）",
+  "version": "1.0.0",
+  "domain": "platform",
+  "description": "平台级 Chat Ability：统一封装会话列表/读取/新建/重命名/置顶/删除/导出工具面、Thread/ChatPanel/ChatDock 复合组件与最近会话看板。智语房间与 CopilotDock 通过 abilityRefs 语义引用，宿主注入主题/i18n/鉴权/租户/路由；Pack 不复制会话内核。",
+  "summary": "对话会话 API 工具面 + 可复用 ChatPanel/ChatDock/Thread 组件 + 最近会话 widget 的平台级可组合 Ability kit；Pack 只做语义引用。",
+  "contract": {
+    "input": "宿主注入的 current user（auth/tenant 上下文）、fetch 实现与可选 baseUrl；会话 id、标题、置顶标记与导出窗口（all 或 last:1..1000）",
+    "output": "会话列表/详情/导出消息窗口、新建/重命名/置顶/删除操作结果，以及 Thread/ChatPanel/ChatDock 组件渲染结果",
+    "boundary": "Ability 只定义契约、工具面、可复用组件与看板；鉴权、租户隔离、所有权校验、持久化、路由与主题/i18n 由平台和宿主注入。不伪造会话内容或导出结果，不把会话写入 pack 私有状态，不绕过 /api/chat-history 的服务端权限裁决。",
+    "permissions": [
+      "chat:read",
+      "chat:write",
+      "chat:delete"
+    ],
+    "verifiers": [
+      "abilities/chat/toolkit/chat-tools.test.mjs",
+      "abilities/chat/components/chat-components.test.mjs",
+      "abilities/chat/tests/chat-kit.test.mjs"
+    ]
+  },
+  "host_mount": {
+    "theme": "host",
+    "i18n": "host",
+    "auth": "host",
+    "tenancy": "host",
+    "router": "host"
+  },
+  "toolkit": [
+    {
+      "id": "chat-session-tools",
+      "name": "对话会话工具",
+      "entry": "abilities/chat/toolkit/chat-tools.mjs",
+      "tests": [
+        "abilities/chat/toolkit/chat-tools.test.mjs"
+      ],
+      "tools": [
+        {
+          "name": "chat_sessions_list",
+          "description": "列出当前用户可见的对话会话（可按 includeAutomated 返回自动化回合会话）",
+          "input": {
+            "type": "object",
+            "properties": {
+              "includeAutomated": {
+                "type": "boolean"
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "required": [
+              "sessions"
+            ]
+          },
+          "permission": "chat:read",
+          "example": "chat_sessions_list({ includeAutomated: false })",
+          "evaluation": "contract test: GET /api/chat-history/sessions"
+        },
+        {
+          "name": "chat_session_get",
+          "description": "读取指定会话详情与消息列表",
+          "input": {
+            "type": "object",
+            "required": [
+              "sessionId"
+            ],
+            "properties": {
+              "sessionId": {
+                "type": "string"
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "required": [
+              "id"
+            ]
+          },
+          "permission": "chat:read",
+          "example": "chat_session_get({ sessionId })",
+          "evaluation": "contract test: GET /api/chat-history/sessions/:id"
+        },
+        {
+          "name": "chat_session_create",
+          "description": "新建会话并返回会话 id",
+          "input": {
+            "type": "object",
+            "properties": {}
+          },
+          "output": {
+            "type": "object",
+            "required": [
+              "id"
+            ]
+          },
+          "permission": "chat:write",
+          "example": "chat_session_create()",
+          "evaluation": "contract test: POST /api/chat-history/sessions"
+        },
+        {
+          "name": "chat_session_rename",
+          "description": "重命名会话标题",
+          "input": {
+            "type": "object",
+            "required": [
+              "sessionId",
+              "title"
+            ],
+            "properties": {
+              "sessionId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "required": [
+              "id",
+              "title"
+            ]
+          },
+          "permission": "chat:write",
+          "example": "chat_session_rename({ sessionId, title: '周会纪要' })",
+          "evaluation": "contract test: PATCH /api/chat-history/sessions/:id {title}"
+        },
+        {
+          "name": "chat_session_pin",
+          "description": "置顶或取消置顶会话",
+          "input": {
+            "type": "object",
+            "required": [
+              "sessionId",
+              "pinned"
+            ],
+            "properties": {
+              "sessionId": {
+                "type": "string"
+              },
+              "pinned": {
+                "type": "boolean"
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "required": [
+              "id",
+              "pinned"
+            ]
+          },
+          "permission": "chat:write",
+          "example": "chat_session_pin({ sessionId, pinned: true })",
+          "evaluation": "contract test: PATCH /api/chat-history/sessions/:id {pinned}"
+        },
+        {
+          "name": "chat_session_delete",
+          "description": "删除会话（当前活动会话会被服务端拒绝并返回 409）",
+          "input": {
+            "type": "object",
+            "required": [
+              "sessionId"
+            ],
+            "properties": {
+              "sessionId": {
+                "type": "string"
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "required": [
+              "ok"
+            ]
+          },
+          "permission": "chat:delete",
+          "example": "chat_session_delete({ sessionId })",
+          "evaluation": "contract test: DELETE /api/chat-history/sessions/:id"
+        },
+        {
+          "name": "chat_session_export",
+          "description": "导出会话消息窗口（window=all 或 last:1..1000）",
+          "input": {
+            "type": "object",
+            "required": [
+              "sessionId",
+              "window"
+            ],
+            "properties": {
+              "sessionId": {
+                "type": "string"
+              },
+              "window": {
+                "type": "string"
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "required": [
+              "sessionId",
+              "messages"
+            ]
+          },
+          "permission": "chat:read",
+          "example": "chat_session_export({ sessionId, window: 'last:20' })",
+          "evaluation": "contract test: GET /api/chat-history/sessions/:id/export"
+        }
+      ]
+    }
+  ],
+  "components": [
+    {
+      "id": "chat-thread",
+      "name": "Thread",
+      "layer": "headless",
+      "entry": "abilities/chat/components/Thread.tsx",
+      "tests": [
+        "abilities/chat/components/chat-components.test.mjs"
+      ],
+      "props": [
+        "messages",
+        "loading",
+        "loadingLabel",
+        "emptyLabel",
+        "renderMessage",
+        "className"
+      ],
+      "events": [
+        "renderMessage"
+      ],
+      "slots": [
+        "renderMessage"
+      ]
+    },
+    {
+      "id": "chat-panel",
+      "name": "ChatPanel",
+      "layer": "composite",
+      "entry": "abilities/chat/components/ChatPanel.tsx",
+      "tests": [
+        "abilities/chat/components/chat-components.test.mjs"
+      ],
+      "props": [
+        "title",
+        "sessions",
+        "activeSessionId",
+        "onSelectSession",
+        "onOpenSession",
+        "onNewSession",
+        "messages",
+        "onSend",
+        "children",
+        "className"
+      ],
+      "events": [
+        "onSelectSession",
+        "onOpenSession",
+        "onNewSession",
+        "onSend"
+      ],
+      "slots": [
+        "children"
+      ]
+    },
+    {
+      "id": "chat-dock",
+      "name": "ChatDock",
+      "layer": "composite",
+      "entry": "abilities/chat/components/ChatDock.tsx",
+      "tests": [
+        "abilities/chat/components/chat-components.test.mjs"
+      ],
+      "props": [
+        "open",
+        "title",
+        "actions",
+        "children",
+        "placement",
+        "maximized",
+        "testId",
+        "className",
+        "style",
+        "onPointerUp"
+      ],
+      "events": [
+        "onPointerUp"
+      ],
+      "slots": [
+        "title",
+        "actions",
+        "children"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "chat-overview-dashboard",
+      "name": "对话能力看板",
+      "route": "#/abilities/chat",
+      "entry": "abilities/chat/dashboards/chat-overview.html",
+      "spec": "abilities/chat/dashboards/chat-overview.spec.json",
+      "tests": [
+        "abilities/chat/tests/chat-kit.test.mjs"
+      ],
+      "widgets": [
+        {
+          "id": "chat-ability-version",
+          "name": "对话能力版本",
+          "type": "metric",
+          "binding": "chat.ability.version",
+          "actions": [],
+          "refresh": "on-load"
+        },
+        {
+          "id": "chat-component-roster",
+          "name": "可组合组件",
+          "type": "table",
+          "binding": "chat.components.roster",
+          "actions": [],
+          "refresh": "on-load"
+        },
+        {
+          "id": "chat-session-roster",
+          "name": "最近会话 widget",
+          "type": "table",
+          "binding": "chat.sessions.list",
+          "actions": [
+            "chat_session_open",
+            "chat_session_pin"
+          ],
+          "refresh": "on-event"
+        },
+        {
+          "id": "chat-toolkit-roster",
+          "name": "对话工具面",
+          "type": "table",
+          "binding": "chat.toolkit.tools",
+          "actions": [
+            "chat_session_create",
+            "chat_session_export"
+          ],
+          "refresh": "on-event"
+        },
+        {
+          "id": "chat-pack-references",
+          "name": "Pack / 宿主语义引用",
+          "type": "table",
+          "binding": "chat.packRefs",
+          "actions": [],
+          "refresh": "on-load"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "name": "chat-kit",
+      "description": "Chat Ability 的宿主装配与语义引用指引（会话工具面、组件、最近会话看板）。",
+      "content": "# chat · 对话 Ability\n\n## 消费方式\n\n- Pack 在 manifest 中只写 `abilityRefs: [{ id: \"chat\", range: \"^1.0.0\" }]`，不要复制会话 API 或聊天 UI。\n- 宿主注入 fetch（same-origin 凭证）、当前用户/租户上下文、主题/i18n/路由；`createChatToolkit({ fetch })` 负责调用共享 `/api/chat-history/sessions` REST 面。\n- 页面装配 `ChatPanel`（最近会话/对话面板）或 `ChatDock`（嵌入式停靠壳，如 CopilotDock），`Thread` 作为纯展示线程；数据与回调由宿主注入。\n- 看板见 `abilities/chat/dashboards/chat-overview.spec.json`（workbench-spec/1），widget 数据绑定与刷新策略已在清单中声明。\n\n## 护栏\n\n- 不伪造会话、消息与导出结果；所有权与租户隔离由 `/api/chat-history` 服务端裁决。\n- 不把会话内容写入 pack 私有状态或日志；组件不直接 fetch、不读取 localStorage/cookie、不硬编码路由。\n"
+    }
+  ],
+  "permissions": [
+    "chat:read",
+    "chat:write",
+    "chat:delete"
+  ],
+  "verifiers": [
+    "abilities/chat/toolkit/chat-tools.test.mjs",
+    "abilities/chat/components/chat-components.test.mjs",
+    "abilities/chat/tests/chat-kit.test.mjs"
+  ]
+}

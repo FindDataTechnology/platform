@@ -1,0 +1,80 @@
+{
+  "schema": "ability/1",
+  "id": "paper-trading-conversation",
+  "name": "模拟盘对话操作",
+  "version": "1.0.0",
+  "domain": "securities-trading",
+  "description": "用对话操作模拟盘账户、持仓、下单与撤单；只操作调用者本人账户，模拟盘无真实资金。",
+  "summary": "模拟盘对话操作：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "调用者本人模拟盘账户上下文与对话式操作参数（查询账户/持仓、下单、撤单）",
+    "output": "模拟盘账户与持仓、下单/撤单结果及模拟盘无真实资金说明",
+    "boundary": "只操作调用者本人模拟盘账户；模拟盘无真实资金，不连接实盘、不代客理财、不承诺收益；越权或账户不存在时拒绝。",
+    "permissions": [
+      "paper-trading-conversation:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "paper-trading-conversation"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:paper-trading-conversation",
+  "sources": [
+    "web/public/domains.json",
+    "packs/wire-securities-trading/manifest.json"
+  ],
+  "explain": {
+    "whenToUse": "想用对话查看或操作模拟盘账户、持仓、下单与撤单时。",
+    "delivers": [
+      "模拟盘账户与持仓查询、下单与撤单",
+      "明确的模拟盘无真实资金说明"
+    ],
+    "boundaries": [
+      "只操作调用者本人账户；模拟盘无真实资金，不触达实盘"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "Using conversation to inspect or operate paper-trading accounts, positions, orders and cancellations.",
+        "delivers": [
+          "Paper account and position queries, order placement and cancellation",
+          "Explicit note that paper trading involves no real funds"
+        ],
+        "boundaries": [
+          "Operates only the caller's own account; no real funds and never touches live trading."
+        ]
+      },
+      "es": {
+        "whenToUse": "Para consultar u operar por conversación cuentas de trading simulado, posiciones, órdenes y cancelaciones.",
+        "delivers": [
+          "Consulta de cuenta y posiciones simuladas, órdenes y cancelaciones",
+          "Aviso explícito de que el simulado no usa fondos reales"
+        ],
+        "boundaries": [
+          "Solo opera la cuenta del propio usuario; sin fondos reales y nunca toca el mercado real."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Pour consulter ou piloter par conversation des comptes de trading fictif, positions, ordres et annulations.",
+        "delivers": [
+          "Consultation du compte et des positions fictifs, passage et annulation d'ordres",
+          "Mention explicite : le fictif n'utilise aucun fonds réel"
+        ],
+        "boundaries": [
+          "N'opère que le compte de l'appelant ; aucun fonds réel, jamais le marché réel."
+        ]
+      },
+      "ja": {
+        "whenToUse": "会話で模擬口座の残高・ポジション・注文・取消を確認・操作したいとき。",
+        "delivers": [
+          "模擬口座とポジションの照会、注文と取消",
+          "模擬口座に実資金はない旨の明示"
+        ],
+        "boundaries": [
+          "操作できるのは呼び出し者本人の口座のみ。実資金はなく、実取引には触れません。"
+        ]
+      }
+    }
+  }
+}

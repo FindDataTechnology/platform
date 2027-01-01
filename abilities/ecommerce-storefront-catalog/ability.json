@@ -1,0 +1,81 @@
+{
+  "schema": "ability/1",
+  "id": "ecommerce-storefront-catalog",
+  "name": "匿名店面商品目录",
+  "version": "1.0.0",
+  "domain": "ecommerce",
+  "description": "读取租户店面 /shop/<tenant>/* 的匿名在售 SKU、价格与库存，校验租户路径隔离（无租户头 401、不泄露他租户），并说明与 ERP 账本同源及下单付款边界。",
+  "summary": "匿名店面商品目录：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "租户标识（路径 /shop/<tenant>/*）、匿名店面目录查询参数（SKU/分页等）",
+    "output": "匿名在售 SKU、价格与库存列表，以及租户隔离校验结果（无租户头 401、无跨租户泄漏）",
+    "boundary": "只读匿名店面目录；不跨租户访问、不泄露他租户数据；下单/付款与 ERP 账本写入不在本能力内，价格与库存与 ERP 账本同源但不替代交易裁决。",
+    "permissions": [
+      "ecommerce-storefront-catalog:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "ecommerce-storefront-catalog"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:ecommerce-storefront-catalog",
+  "sources": [
+    "web/public/domains.json",
+    "packs/facet-ecommerce/manifest.json",
+    "packs/facet-ecommerce/skills/ecommerce-storefront-catalog/SKILL.md"
+  ],
+  "explain": {
+    "whenToUse": "要读取租户店面 /shop/<tenant>/* 的匿名在售 SKU、价格与库存，或校验租户路径隔离时。",
+    "delivers": [
+      "匿名在售 SKU、价格与库存",
+      "租户路径隔离校验（无租户头 401、不泄露他租户）与 ERP 账本同源说明"
+    ],
+    "boundaries": [
+      "只读目录；下单与付款不在本能力范围内"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "Reading anonymous on-sale SKUs, prices and stock from a tenant storefront /shop/<tenant>/*, or verifying tenant path isolation.",
+        "delivers": [
+          "Anonymous SKUs, prices and stock",
+          "Tenant path isolation checks (401 without tenant header, no cross-tenant leak) and ERP-ledger origin note"
+        ],
+        "boundaries": [
+          "Catalog reads only; ordering and payment are out of scope."
+        ]
+      },
+      "es": {
+        "whenToUse": "Hay que leer SKU anónimos a la venta, precios y stock del escaparate /shop/<tenant>/*, o verificar el aislamiento de rutas por inquilino.",
+        "delivers": [
+          "SKU anónimos, precios y stock",
+          "Verificación de aislamiento por inquilino (401 sin cabecera, sin fuga entre inquilinos) y origen del libro ERP"
+        ],
+        "boundaries": [
+          "Solo lectura de catálogo; pedido y pago quedan fuera del alcance."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Il faut lire les SKU anonymes en vente, prix et stock de la vitrine /shop/<tenant>/*, ou vérifier l'isolation des chemins par locataire.",
+        "delivers": [
+          "SKU anonymes, prix et stock",
+          "Contrôle d'isolation par locataire (401 sans en-tête, aucune fuite inter-locataires) et origine du grand livre ERP"
+        ],
+        "boundaries": [
+          "Lecture de catalogue uniquement ; la commande et le paiement sont hors périmètre."
+        ]
+      },
+      "ja": {
+        "whenToUse": "テナント店舗 /shop/<tenant>/* の匿名販売中 SKU・価格・在庫を読んだり、テナント経路の分離を確認したいとき。",
+        "delivers": [
+          "匿名販売中 SKU・価格・在庫",
+          "テナント経路分離の検証（テナントヘッダなしは 401、他テナント不漏）と ERP 台帳との同源の説明"
+        ],
+        "boundaries": [
+          "カタログの読み取りのみで、注文・決済は範囲外です。"
+        ]
+      }
+    }
+  }
+}

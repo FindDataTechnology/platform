@@ -23,7 +23,7 @@ inputs:
       tone: violet
     - text: "识律 Web `lex.finddatatech.cloud`"
       tone: teal
-    - text: "知验台工作台 `zhiyantai.finddatatech.cloud/workspace`"
+    - text: "法律事项工作台 `zhiyantai.finddatatech.cloud/workspace`"
       tone: slate
     - text: "MCP 网关 `mcp.finddatatech.cloud`"
       tone: teal

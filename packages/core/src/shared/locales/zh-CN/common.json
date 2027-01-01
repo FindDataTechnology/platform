@@ -7843,7 +7843,11 @@
     "captureTitle": "会议录音与纪要",
     "captureHint": "录制当前会议语音，结束后生成逐字稿与可编辑 AI 纪要。",
     "captureOpen": "开始会议录音",
-    "captureClose": "收起会议录音"
+    "captureClose": "收起会议录音",
+    "chatPanelTitle": "最近对话",
+    "chatPanelLoading": "正在加载会话…",
+    "chatPanelEmpty": "暂无会话",
+    "chatPanelOpen": "打开"
   },
   "packAbilities": {
     "title": "能做什么"

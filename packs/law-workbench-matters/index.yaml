@@ -7,7 +7,7 @@ domain: "law-workbench"
 domainPack: "../../domains/law-workbench.yaml"
 project:
   id: "law-workbench-matters"
-  name: "知验台 · 法律事项工作台"
+  name: "法律事项工作台"
   canonicalDomain: "law-workbench"
   repo: "/Users/chengsishi/finddata/paas-domain-ops-all-20261227"
   blueprint: "sources/product-blueprints/law-workbench.yaml"
@@ -20,7 +20,7 @@ updated: "2026-12-28"
 status: "draft"
 owner: "main-agent"
 reviewer: null
-reviewNote: "首版（横向覆盖扩展）：知验台（法律事项工作台）（law-workbench）规划素材包；目录快照 2026-12-26T21:35:20+00:00 + 产品蓝图 v7；真实金样本拷贝 + 反例；未含线上实时回执（stale 0 条如实标注）。"
+reviewNote: "首版（横向覆盖扩展）：法律事项工作台（law-workbench）规划素材包；目录快照 2026-12-26T21:35:20+00:00 + 产品蓝图 v7；真实金样本拷贝 + 反例；未含线上实时回执（stale 0 条如实标注）。"
 slots:
   - id: "canvas"
     question: "为什么做、给谁、什么算成功、不做什么、关键假设"
@@ -164,4 +164,4 @@ revHistory: []
 history:
   - version: 1
     date: "2026-12-28"
-    note: "首版：知验台（法律事项工作台） · 知验台 · 法律事项工作台（canonical law-workbench）；8 槽位 + LikeC4 5 层 + 真实快照金样本 + 评审页"
+    note: "首版：法律事项工作台（canonical law-workbench）；8 槽位 + LikeC4 5 层 + 真实快照金样本 + 评审页"

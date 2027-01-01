@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 3
+version: 4
 domain: acp-sandbox
 vision: 让每一个 ACP agent——本地 macOS 上的 tide/facet worker、云端万星 agent-runner 的每一条 ACP 会话——都默认跑在 OS 级沙箱里：同一份沙箱契约，本地与云端各一个后端；文件面只给声明的
   workspace、网络默认拒、资源有上限、越界可判红。

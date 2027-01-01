@@ -1,0 +1,90 @@
+{
+  "schema": "ability/1",
+  "id": "industry-chain-analysis",
+  "name": "行业与产业链分析",
+  "version": "1.0.0",
+  "domain": "investment-research",
+  "description": "行业景气与产业链映射、传导验证、受益标的、景气跟踪，以及上市公司业务构成、财务指标与财报阅读。",
+  "summary": "行业与产业链分析：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "行业/产业链范围、时间窗、上市公司与行情/财务数据查询参数",
+    "output": "行业景气与产业链映射、传导验证、受益标的、景气跟踪，以及公司业务构成/财务指标/财报阅读结论",
+    "boundary": "只使用已授权的行情与财务数据白名单；不编造行情、财务或产业链关系；不构成投资建议，不替代持牌研究工作。",
+    "permissions": [
+      "industry-chain-analysis:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "industry-chain-analysis",
+    "panel-econometrics",
+    "corporate-fundamental-analysis",
+    "chain-mapping",
+    "chain-transmission",
+    "chain-beneficiary",
+    "chain-watch",
+    "securities-quote-whitelist-read",
+    "corporate-business-composition-read",
+    "corporate-financial-indicators-read",
+    "corporate-financial-statements-read"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:industry-chain-analysis",
+  "sources": [
+    "web/public/domains.json",
+    "packs/domain-mcp-investment/manifest.json"
+  ],
+  "explain": {
+    "whenToUse": "需要做行业景气、产业链映射与传导验证、找受益标的，或读上市公司业务构成与财报时。",
+    "delivers": [
+      "行业景气与产业链映射、传导验证与受益标的",
+      "上市公司业务构成、财务指标与财报阅读"
+    ],
+    "boundaries": [
+      "结论基于公开数据，受益标的不是买入建议"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "Assessing industry sentiment and chain mapping, verifying transmission, finding beneficiaries, or reading listed-company business composition and filings.",
+        "delivers": [
+          "Industry sentiment, chain mapping, transmission checks and beneficiaries",
+          "Listed-company business composition, financial indicators and filing reading"
+        ],
+        "boundaries": [
+          "Conclusions rest on public data; beneficiaries are not buy recommendations."
+        ]
+      },
+      "es": {
+        "whenToUse": "Para evaluar el clima sectorial y el mapeo de cadenas, verificar transmisión, hallar beneficiarios o leer la composición de negocio de cotizadas.",
+        "delivers": [
+          "Clima sectorial, mapeo de cadenas, verificación de transmisión y beneficiarios",
+          "Composición de negocio, indicadores financieros y lectura de informes de cotizadas"
+        ],
+        "boundaries": [
+          "Las conclusiones se apoyan en datos públicos; los beneficiarios no son recomendaciones de compra."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Pour évaluer le climat sectoriel et la cartographie des chaînes, vérifier la transmission, identifier les bénéficiaires ou lire la composition des sociétés cotées.",
+        "delivers": [
+          "Climat sectoriel, cartographie de chaînes, vérification de transmission et bénéficiaires",
+          "Composition d'activité, indicateurs financiers et lecture des rapports des cotées"
+        ],
+        "boundaries": [
+          "Les conclusions reposent sur des données publiques ; les bénéficiaires ne sont pas des recommandations d'achat."
+        ]
+      },
+      "ja": {
+        "whenToUse": "業界景気や産業チェーンのマッピング・伝導検証・受益銘柄の抽出、上場企業の事業構成や決算読み込みを行いたいとき。",
+        "delivers": [
+          "業界景気・産業チェーンマッピング・伝導検証・受益銘柄",
+          "上場企業の事業構成・財務指標・決算書の読み取り"
+        ],
+        "boundaries": [
+          "公開データに基づく結論で、受益銘柄は買い推奨ではありません。"
+        ]
+      }
+    }
+  }
+}

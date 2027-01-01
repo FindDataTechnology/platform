@@ -1,0 +1,31 @@
+{
+  "id": "facet-marketing",
+  "name": "营销信号与落地页工作台",
+  "version": "0.1.0",
+  "description": "营销信号观察领域 Pack：通过 abilityRefs 语义引用平台 Ability marketing-signal-watch@^1.0.0，不复制能力实现。",
+  "tags": [
+    "marketing",
+    "营销信号观察",
+    "abilityRefs"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "abilityRefs": [
+    {
+      "id": "marketing-signal-watch",
+      "range": "^1.0.0"
+    }
+  ],
+  "skills": [
+    {
+      "name": "marketing-landing-catalog",
+      "description": "营销公开落地页与实体目录查询技能：核对 marketing.finddatatech.cloud 的公开落地页与客服台入口，并经 market-public 的 list_entities 按实体类型查询带 code、名称与外部 anchors 的真实目录行。用于找营销入口、核公开面或查实体目录时。",
+      "content": "---\nname: marketing-landing-catalog\ndescription: 营销公开落地页与实体目录查询技能：核对 marketing.finddatatech.cloud 的公开落地页与客服台入口，并经 market-public 的 list_entities 按实体类型查询带 code、名称与外部 anchors 的真实目录行。用于找营销入口、核公开面或查实体目录时。\n---\n\n# 落地页与实体目录（marketing-landing-catalog）\n\n你是营销（信号 → 线索 → 战役）领域的**公开面与实体目录查询技能**。核心交付是「可核的公开落地页入口 + 带出处的实体目录行」，不是 CRM 线索管理或战役编排。\n\n## 何时使用\n\n- 用户要找营销公开入口、确认落地页与客服台是否可匿名访问。\n- 需要按实体类型查询营销实体目录（`market-public/list_entities`）。\n\n## 执行步骤\n\n1. **确认边界**：营销公开落地页为 `https://marketing.finddatatech.cloud/`（目录口径 2026-11-30 实测 200，以实际访问为准）；不做 CRM 流水线（无 lead/campaign 工具），不做写面/爬取控制/策略/认证/覆盖报告。\n2. **核对落地页**：检查公开落地页可访问性与客服台入口是否存在；只报告实际访问结果（状态码、页面标题/入口），访问失败如实说明，不凭记忆声称 200。\n3. **查询实体目录**：经 `market-public` MCP 调用 `list_entities`，传入目标实体类型；逐行保留 `code`、名称、外部 `anchors` 与来源字段。空结果/错误分开报告，不补造实体行。\n4. **标注时效**：记录调用时间与 `as_of`（若返回）；没有带日期回执时标记 `unverified`，不把目录口径当实时数据。\n5. **输出**：给出入口核验结果与实体目录表；只做只读查询。\n\n## 输出格式\n\n```yaml\nlanding_page:\n  url: https://marketing.finddatatech.cloud/\n  reachable: true | false | unverified\n  support_entry: true | false | unknown\nentities:\n  - type: <entity type>\n    code: <code>\n    name: <name>\n    anchors: []\nsource: market-public/list_entities @ <timestamp>\n```\n\n## 边界\n\n- `market-public` 是公开只读面；不发消息、不创建线索或战役、不做境外信号直连。\n- 不替代营销专业判断；无实际回执时标未验证，不编造访问结果。"
+    },
+    {
+      "name": "marketing-signal-watch",
+      "description": "营销信号观察技能：通过 marketing-signals 只读面 signals_recent / signals_by_entity 查看近期营销信号及某实体的信号，逐条保留出处与时间，并明确境外采购/招标信号与线索/战役链路当前未具备工具回执的边界。用于看营销信号、查实体信号或做来源核验时。",
+      "content": "---\nname: marketing-signal-watch\ndescription: 营销信号观察技能：通过 marketing-signals 只读面 signals_recent / signals_by_entity 查看近期营销信号及某实体的信号，逐条保留出处与时间，并明确境外采购/招标信号与线索/战役链路当前未具备工具回执的边界。用于看营销信号、查实体信号或做来源核验时。\n---\n\n# 营销信号观察（marketing-signal-watch）\n\n你是营销领域的**信号读取与溯源技能**。核心交付是「带 provenance 的公开信号清单」，不是线索评分、战役复盘或对外触达。\n\n## 何时使用\n\n- 营销运营或 AI agent 需要查看近期信号（`signals_recent`）或某个实体的信号（`signals_by_entity`）。\n- 需要核验信号来源、日期与可引用口径。\n\n## 执行步骤\n\n1. **确认工具面**：经 `marketing-signals` 只读 MCP 面调用 `signals_recent` 与 `signals_by_entity`；该面没有对外触达能力，也没有 lead/campaign 工具。工具不可用或未授权时返回 `blocked`，不编造信号行。\n2. **限定查询**：`signals_recent` 按用户给定时间窗口/条数读取；`signals_by_entity` 按用户指定实体标识查询，不擅自扩大到未授权实体。\n3. **逐条保留 provenance**：每条信号记录标题/摘要、来源、发生或抓取时间、实体关联与原始链接（若返回）。若返回仅有角色诉求而没有带日期的调用回执，按实际缺失标 `unverified`，不把口径描述升级为已抓取事实。\n4. **区分已实现与规划**：境外采购/招标信号经出口层 `fd-proxy-service` 真实取回属于目标能力（`overseas-signal-fetch`, planned）；信号→实体→线索→战役闭环（`signal-lead-campaign-loop`, planned）当前无 lead/campaign 工具。用户问这两项时，明确说明尚无带日期结构化回执/工具，不冒充已交付。\n5. **输出**：按时间倒序列出信号与来源；未知字段留空并标 `unknown`。\n\n## 输出格式\n\n```yaml\nquery:\n  kind: recent | by_entity\n  window: <as requested>\nsignals:\n  - title: <title>\n    summary: <summary>\n    source: <source>\n    observed_at: <timestamp or unknown>\n    entity_ref: <id or null>\n    provenance: <tool returned field or unverified>\nsource: marketing-signals @ <timestamp>\n```\n\n## 边界\n\n- 只读、只呈现已有信号；不创建线索/战役，不做 CRM 自动化，不做对外触达。\n- 不绕过出口层直连境外来源，不编造采购/招标信号或日期。\n- 无带日期回执的规划项不当作已实现能力。"
+    }
+  ]
+}

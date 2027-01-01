@@ -1945,3 +1945,79 @@ test("facet sprint loop reclaims the run's workbenches once no packet is left to
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
+
+test("facet sprint recovers a stale locked worktree registration before dispatching", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-stale-wt-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "stale-wt", "--dir", store]);
+    const wt = path.join(store, "stale-wt", "workbenches", "pkt-001");
+    fs.mkdirSync(path.dirname(wt), { recursive: true });
+    git(repo, ["worktree", "add", "--detach", "--lock", wt, "HEAD"]);
+    // Simulate a cleanup that removed the checkout but left a locked admin
+    // entry behind: `git worktree prune` skips locked registrations, so the
+    // next `worktree add` for this path used to fail forever.
+    fs.rmSync(wt, { recursive: true, force: true });
+    const r = await runCli(["run", "--id", "stale-wt", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--verify-command", "true", "--timeout-ms", "5000"], {
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), "ok\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented" } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.byStatus.integrated, 1, JSON.stringify(r.out));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint run auto-requeues retryable failed packets with a bound", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-loop-retry-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "loop-retry", "--dir", store]);
+    const recPath = path.join(store, "loop-retry.json");
+    const rec = JSON.parse(fs.readFileSync(recPath, "utf8"));
+    rec.packets[0].status = "failed";
+    rec.packets[0].failureKind = "infra";
+    rec.packets[0].lastError = "worktree add failed for pkt-001: fatal: Unable to create index.lock";
+    rec.packets[1].status = "failed";
+    rec.packets[1].failureKind = "candidate";
+    rec.packets[1].lastError = "agent gave up without a recognizable runtime problem";
+    fs.writeFileSync(recPath, JSON.stringify(rec, null, 2) + "\n");
+    const seen = [];
+    const r = await runCli(["run", "--id", "loop-retry", "--dir", store, "--capacity", "2", "--harness", "doubao-acp", "--auto-integrate", "--verify-command", "true", "--timeout-ms", "5000"], {
+      runChatTurn: async ({ packet }) => {
+        seen.push(packet.id);
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), "ok\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented" } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.deepEqual(seen, ["pkt-001"], "only the retryable failed packet is auto-requeued; candidate stays terminal");
+    assert.equal(r.out.autoRetried, 1, JSON.stringify(r.out));
+    const after = JSON.parse(fs.readFileSync(recPath, "utf8"));
+    const retried = after.packets.find((p) => p.id === "pkt-001");
+    assert.equal(retried.status, "integrated");
+    assert.equal(retried.autoRetryCount, 1);
+    assert.equal(after.packets.find((p) => p.id === "pkt-002").status, "failed");
+    // Once the packet used its automatic retry, the next failure stays terminal.
+    retried.status = "failed";
+    retried.failureKind = "infra";
+    retried.lastError = "commit failed: fatal: Unable to create index.lock: File exists";
+    fs.writeFileSync(recPath, JSON.stringify(after, null, 2) + "\n");
+    const bounded = await runCli(["run", "--id", "loop-retry", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      runChatTurn: async () => { throw new Error("should not run"); },
+      sleep: async () => {},
+    });
+    assert.equal(bounded.code, 0, JSON.stringify(bounded));
+    assert.equal(bounded.out.skipped, true, JSON.stringify(bounded.out));
+    assert.equal(bounded.out.autoRetried ?? 0, 0);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});

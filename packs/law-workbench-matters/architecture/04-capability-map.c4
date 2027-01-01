@@ -1,5 +1,5 @@
 // 04 · 能力 / 系统图（LikeC4 canonical 真源）
-// 领域：知验台（法律事项工作台）（law-workbench）｜ 项目：law-workbench-matters ｜ rev: 1 ｜ 更新：2026-12-28
+// 领域：法律事项工作台（law-workbench）｜ 项目：law-workbench-matters ｜ rev: 1 ｜ 更新：2026-12-28
 // 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
 // 读图顺序：L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界
 
@@ -22,7 +22,7 @@ model {
     description '按登记入口/MCP 调用领域能力；不越过 allowTools、凭据与 05 边界'
   }
 
-  sys = system '知验台（法律事项工作台） · 领域系统' {
+  sys = system '法律事项工作台 · 领域系统' {
     description '法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的 审查报告与 Word 修订稿；批量材料、垂直行业包、企业合规自查与 Skills 模板开箱即用， 每条结论都能回溯到引证核验结果。'
     metadata {
       slot 'capability-map'
@@ -50,7 +50,7 @@ model {
 
     l1 = layer 'L1 · ENTRY｜入口与触发' {
       description '目录入口、MCP / 工作区与外部 harness 接入面'
-      e_main = entry '知验台' {
+      e_main = entry '法律事项工作台' {
         description 'web · https://zhiyantai.finddatatech.cloud/workspace'
       }
       e_mcp = entry 'MCP / Harness 接入面' {
@@ -118,7 +118,7 @@ model {
 
 views {
   view capability {
-    title '知验台（法律事项工作台） · 五层能力与边界'
+    title '法律事项工作台 · 五层能力与边界'
     description 'L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界；对应 metadata.domain_mapping'
     include user, agent, sys.**
   }

@@ -7843,8 +7843,11 @@
     "captureTitle": "Grabación y acta de la reunión",
     "captureHint": "Graba el audio de esta reunión y genera una transcripción y un acta con IA editable al terminar.",
     "captureOpen": "Iniciar grabación de la reunión",
-    "captureClose": "Cerrar grabación de la reunión"
-
+    "captureClose": "Cerrar grabación de la reunión",
+    "chatPanelTitle": "Chats recientes",
+    "chatPanelLoading": "Cargando sesiones…",
+    "chatPanelEmpty": "Aún no hay sesiones",
+    "chatPanelOpen": "Abrir"
   },
   "packAbilities": {
     "title": "Qué sabe hacer"

@@ -82,5 +82,11 @@
       "description": "MCP declarations used by legal-domain skills: four servers for legal search, FindData business search, Zhengxin and Zhiyantai; zhiyantai keeps the full tool surface of the official legal workbench. Declarations only — no skill bodies or credentials; connections are still resolved by the local MCP catalog/registry/mcp.json.",
       "notes": "Sources: the official remote-market Legal Workbench pack and objects/skills-catalog.json; refreshed at FACET startup as a builtin declaration pack."
     }
-  }
+  },
+  "abilityRefs": [
+    {
+      "id": "matter-workspace",
+      "range": "^1.0.0"
+    }
+  ]
 }

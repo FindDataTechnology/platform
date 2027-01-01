@@ -1,0 +1,81 @@
+{
+  "schema": "ability/1",
+  "id": "bench-eval-query",
+  "name": "评测批次查询",
+  "version": "1.0.0",
+  "domain": "bench",
+  "description": "经 zhiyantai MCP 的 pipeline_list 读取法律、政务、数据本体三域评测批次，统一返回 contract_type、rubric_name、score、n_passed、n_criteria 与 domain。",
+  "summary": "评测批次查询：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "宿主注入当前用户/租户上下文与 zhiyantai 评测台账访问（pipeline_list 查询参数：domain、contract_type、limit 等）",
+    "output": "评测批次列表，逐条含 contract_type、rubric_name、score、n_passed、n_criteria、domain 等字段",
+    "boundary": "只读查询评测批次；不创建或修改评测批次，不替代 zhiyantai 评测执行与裁决；缺失字段如实返回，不编造分数或通过率。",
+    "permissions": [
+      "bench-eval-query:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "bench-eval-query"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:bench-eval-query",
+  "sources": [
+    "web/public/domains.json",
+    "packs/bench/manifest.json",
+    "packs/bench/skills/bench-admin/SKILL.md"
+  ],
+  "explain": {
+    "whenToUse": "需要统一读取法律、政务、数据本体三域的评测批次与通过率时。",
+    "delivers": [
+      "评测批次的 contract_type、rubric_name、score、n_passed、n_criteria 与 domain",
+      "按域汇总的评测结果"
+    ],
+    "boundaries": [
+      "只读评测数据，不发起新的评测运行"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "Reading evaluation batches and pass rates across the legal, government and ontology domains in one shape.",
+        "delivers": [
+          "contract_type, rubric_name, score, n_passed, n_criteria and domain per batch",
+          "Evaluation results grouped by domain"
+        ],
+        "boundaries": [
+          "Reads evaluation data only; it does not start new evaluation runs."
+        ]
+      },
+      "es": {
+        "whenToUse": "Para leer lotes de evaluación y tasas de aprobación de los dominios jurídico, público y ontológico con un formato común.",
+        "delivers": [
+          "contract_type, rubric_name, score, n_passed, n_criteria y domain por lote",
+          "Resultados de evaluación agrupados por dominio"
+        ],
+        "boundaries": [
+          "Solo lectura de evaluación; no inicia nuevas ejecuciones."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Pour lire les lots d'évaluation et taux de réussite des domaines juridique, public et ontologique dans un format unique.",
+        "delivers": [
+          "contract_type, rubric_name, score, n_passed, n_criteria et domain par lot",
+          "Résultats d'évaluation regroupés par domaine"
+        ],
+        "boundaries": [
+          "Lecture seule des évaluations ; ne lance pas de nouvelles exécutions."
+        ]
+      },
+      "ja": {
+        "whenToUse": "法務・行政・オントロジー三領域の評価バッチと合格率を統一形式で読みたいとき。",
+        "delivers": [
+          "バッチごとの contract_type・rubric_name・score・n_passed・n_criteria・domain",
+          "領域別に集計した評価結果"
+        ],
+        "boundaries": [
+          "評価データの読み取りのみで、新規の評価実行は行いません。"
+        ]
+      }
+    }
+  }
+}
