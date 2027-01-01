@@ -1,0 +1,18 @@
+id: paradigm-domain-marketing
+kind: acceptance
+asserts:
+  - 本域有唯一 entry，且写在目录文件里（不是脚本临时推的）
+  - 折叠包带 supersededBy + paradigm 标记，闸 P2/P3 对本域零违规
+  - 棘轮闸整体 ok=true（历史欠账计数不得增长）
+  - 需要上收的包如实列为 pendingUplift，不得写成已上收
+scenarios:
+  - story: us-paradigm-pack-convergence
+    scenario: A2
+    kind: command-succeeds
+    target: 'node scripts/paradigm-migrate.mjs self-test'
+    expect: 'self_test: pass'
+  - story: us-paradigm-pack-convergence
+    scenario: A3
+    kind: command-succeeds
+    target: 'node scripts/paradigm-migrate.mjs lint --packs "$HOME/.cache/facet/fleet-packs" --definition config/paradigms/solution-pack-consolidation.json --baseline config/paradigm-baselines/solution-pack-consolidation.json'
+    expect: '"mode": "ratchet"'
