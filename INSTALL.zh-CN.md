@@ -7,7 +7,7 @@
 - 需要什么：Node.js ≥ 20、一个能联网的终端
 - **不需要**：Docker、PostgreSQL、我们的服务器、任何账号
 
-> 本文所有命令均在 macOS + Node v26.13.0 + facet 0.5.6 上实测通过（2027-01-01 ~ 01-02）。未经实测的部分会明确标注「未实测」。
+> 本文所有命令均在 macOS + Node v26.13.0 + facet 0.5.6 / 0.5.7 上实测通过（2027-01-01 ~ 01-02）。未经实测的部分会明确标注「未实测」。
 
 ---
 
@@ -53,7 +53,7 @@ npm -v
 ## 2. 第一条命令
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.6 list --limit 6
+npx -y @finddatatechnology/facet@0.5.7 list --limit 6
 ```
 
 会打印类似这样的输出（实测）：
@@ -76,7 +76,7 @@ Install: npx @finddatatechnology/facet install <id>
 > 懒人做法：把这一长串定义成别名，后面就只打 `facet`。
 >
 > ```bash
-> facet() { npx -y @finddatatechnology/facet@0.5.6 "$@"; }
+> facet() { npx -y @finddatatechnology/facet@0.5.7 "$@"; }
 > ```
 >
 > 加进 `~/.zshrc` 或 `~/.bashrc` 就能长期用。这等价于 `npx`，不往系统里装任何东西。
@@ -86,14 +86,14 @@ Install: npx @finddatatechnology/facet install <id>
 ## 3. 先体检，别急着装
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.6 doctor
+npx -y @finddatatechnology/facet@0.5.7 doctor
 ```
 
 这是**只读**命令，不改任何东西。它会告诉你缺什么。实测输出长这样：
 
 ```
 facet doctor · 环境体检（target=claude-code）
-  ✓ facet 0.5.6 · node 26.13.0
+  ✓ facet 0.5.7 · node 26.13.0
   ✓ 数据目录 …/.facet
   ✓ 磁盘：可用 32.00 GB（写盘门槛 1.00 GB）
   ✗ 未发现已装的 AI harness
@@ -123,7 +123,7 @@ facet doctor · 环境体检（target=claude-code）
 用自己的模型凭证（BYOK，不进我们的系统）：
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.6 provider \
+npx -y @finddatatechnology/facet@0.5.7 provider \
   --base-url https://api.openai.com/v1 \
   --api-key sk-你的key \
   --model gpt-4o-mini
@@ -142,7 +142,7 @@ pack 是一份打包好的能力：技能正文 + MCP 引用 + 人设。装到�
 ### 4.1 目录里到底有多少包
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.6 list --limit 100
+npx -y @finddatatechnology/facet@0.5.7 list --limit 100
 ```
 
 实测输出 `50 total`（2027-01-01）。按线（`--line`）分开看：
@@ -171,7 +171,7 @@ npx -y @finddatatechnology/facet@0.5.6 list --limit 100
 | 学习与技能工作台 | `rocCEamDFcdWhkt5LWlT8w` | 7 | 推荐学习路径；从零写 / 改 / 量技能；查平台操作与制作指南 |
 
 ```bash
-F="npx -y @finddatatechnology/facet@0.5.6"
+F="npx -y @finddatatechnology/facet@0.5.7"
 $F install vG9ZfKRpcpm7cPAg9wxZhw --target codex --project ~/my-project --no-write-mcp
 ```
 
@@ -212,7 +212,7 @@ $F install <packId> --target codex    # = pack_install
 
 两条边界，写在这里省得你踩：
 
-- **豆包（doubao）装不了 pack。** `install --target` 的 13 个目标里没有 doubao——豆包侧只能把 `facet-core` 当自定义连接器（STDIO `npx -y @finddatatechnology/facet@0.5.6 core mcp`）用工具面，没法把 pack 的 `SKILL.md` 落进去。要在豆包里真正用上某个包的能力，得换一个支持的 harness（WorkBuddy 在名单内），或让 AI 走 Bash 档直接调这个包背后的 MCP。
+- **豆包（doubao）装不了 pack。** `install --target` 的 13 个目标里没有 doubao——豆包侧只能把 `facet-core` 当自定义连接器（STDIO `npx -y @finddatatechnology/facet@0.5.7 core mcp`）用工具面，没法把 pack 的 `SKILL.md` 落进去。要在豆包里真正用上某个包的能力，得换一个支持的 harness（WorkBuddy 在名单内），或让 AI 走 Bash 档直接调这个包背后的 MCP。
 - **要接键的包，装上也用不了。** 目录里 28 个包依赖平台 MCP（`wgk-` 调用键，个别还要进组如 `legal` / `analysts`）。先确认用户有没有键，再决定装不装——别装一堆空壳。
 
 ### 4.4 想自己挑：三条路，都能落地
@@ -265,7 +265,7 @@ FACET 把能力暴露成一个本地 stdio MCP 服务，任何支持 MCP 的客�
 一条命令，直接把 MCP 配置写进对应工具的配置文件。实测支持的 target **只有 5 个**：
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.6 core install --target claude-code
+npx -y @finddatatechnology/facet@0.5.7 core install --target claude-code
 ```
 
 ```
@@ -282,7 +282,7 @@ facet core install --target claude-code|cursor|gemini-cli|qwen|codex [--project 
 
 ```
 命令：npx
-参数：-y @finddatatechnology/facet@0.5.6 core mcp
+参数：-y @finddatatechnology/facet@0.5.7 core mcp
 ```
 
 这个 stdio 服务实测握手成功：
@@ -290,16 +290,16 @@ facet core install --target claude-code|cursor|gemini-cli|qwen|codex [--project 
 ```json
 {"result":{"protocolVersion":"2024-11-05",
  "capabilities":{"tools":{}},
- "serverInfo":{"name":"facet-core","version":"0.5.6"},
+ "serverInfo":{"name":"facet-core","version":"0.5.7"},
  "instructions":"Facet Core is the harness-agnostic control face for Facet…"}}
 ```
 
-它对外提供 **23 个工具**（`core tools` 实测 `count: 23`），统一前缀 `facet_core_*`：工作卡、agent 消息、目标、值班、叙事、注意力、记忆、pack 列表、Tide 状态。工具返回统一信封 `{schema:'facet-core-tool-result/1', ok, tool, data|error}`。
+它对外提供 **26 个工具**（`core tools` 实测 `count: 26`），统一前缀 `facet_core_*`：工作卡、agent 消息、目标、值班、叙事、注意力、记忆、pack 列表、Tide 状态。工具返回统一信封 `{schema:'facet-core-tool-result/1', ok, tool, data|error}`。
 
 **如果 MCP 传输出问题，还有 Bash 兜底**（官方在 instructions 里就写了）：
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.6 core call facet_core_status
+npx -y @finddatatechnology/facet@0.5.7 core call facet_core_status
 ```
 
 ### 5.3 豆包（重点，需要手点一次）
@@ -308,7 +308,7 @@ npx -y @finddatatechnology/facet@0.5.6 core call facet_core_status
 
 1. 打开豆包 → 插件 / 连接器页面 → 右上角「+ 添加」→「**新建自定义连接器**
 2. 传输类型选「**STDIO**」（用于连接本地运行的程序）
-3. 命令填 `npx`，参数填 `-y @finddatatechnology/facet@0.5.6 core mcp`
+3. 命令填 `npx`，参数填 `-y @finddatatechnology/facet@0.5.7 core mcp`
 4. 保存 → 确认连接器出现在列表里且状态为已连接
 
 填完的效果：豆包这一侧的对话，可以调用你**本机**的 FACET 工具，算力全在你自己的机器上。
@@ -356,7 +356,7 @@ npm config set registry https://registry.npmmirror.com
 
 **（2）不要从 GitHub raw 取任何东西。** pack 内容一律走 `https://facet.finddatatech.cloud`（实测可用）。如果你自己写脚本去 `raw.githubusercontent.com` 拉文件，在国内客户机上一定失败——这是本机实测过的坑，不是猜的。
 
-**（3）内网 / 离线环境**：`npx` 需要联网。真要离线，先在有网机器上 `npm pack @finddatatechnology/facet@0.5.6` 拿到 tgz，拷过去 `npm i -g ./finddatatechnology-facet-0.5.6.tgz`。
+**（3）内网 / 离线环境**：`npx` 需要联网。真要离线，先在有网机器上 `npm pack @finddatatechnology/facet@0.5.7` 拿到 tgz，拷过去 `npm i -g ./finddatatechnology-facet-0.5.7.tgz`。
 
 ---
 
@@ -366,7 +366,7 @@ npm config set registry https://registry.npmmirror.com
 2. **`PLATFORM_DATA_DIR` 没设时，可写状态会落到仓库根目录。** 启动时会打印警告：
    `[paths] PLATFORM_DATA_DIR and the store override are both unset; 'llm-providers.json' pins to <repo>/…/llm-providers.json (repo root, not cwd)`。
    建议显式设一下：`export PLATFORM_DATA_DIR=~/.facet/data`。
-3. **你以为要装 Postgres，其实不用。** `core status` 在 PG 全部未配置时依然返回 `ok: true`，23 个工具全套可用。**别为了试用去装数据库。**
+3. **你以为要装 Postgres，其实不用。** `core status` 在 PG 全部未配置时依然返回 `ok: true`，26 个工具全套可用。**别为了试用去装数据库。**
 4. **FACET 不自带模型。** 没配 provider / `sk-` 时，CLI 能跑、能列工具，但对话出不来结果。这不是 bug。
 5. **装完必须重启你的 AI 工具。** MCP 配置大多数客户端只在进程启动时读取。
 6. **`doctor` 的 harness 探测不准。** 它可能报「未发现 harness」而你明明装了。用 `--target` 手动指定即可绕过，不影响后续使用。
@@ -374,7 +374,7 @@ npm config set registry https://registry.npmmirror.com
 8. **豆包那一步必须手点 UI。** 没有任何命令行能替你做，这是客户端功能边界。
 9. **`uninstall` 只撤账本里记录的字节**，不碰 MCP 配置。想彻底干净，MCP 条目得手动删。
 10. **别把 pack 和「跑起来」混为一谈。** pack 装进去是**能力定义**（技能文本 + MCP 引用）；真要让模型用上，得再接 MCP（第 5 节）。只装 pack 不接 MCP，你的 AI 只是「读到了一个说明书」，不能调用。
-11. **0.5.6 里两个子命令传 id 会报 `Unknown option`。** `pack deps <packId>` 和 `permission check <packId>` 按 `--help` 的写法传位置参数实测都失败（`facet: Unknown option: <packId>`）。装包前想看依赖与权限，就看 `install` 输出里那几行「需要组 / 连接需 wgk-」，等价且可用。
+11. **`pack deps` / `permission check` 传 id 会报错（0.5.6 与 0.5.7 都没修）。** 按 `--help` 的写法传位置参数实测失败：0.5.6 报 `facet: Unknown option: <packId>`，0.5.7 报 `facet: 未知参数：<packId>`。装包前想看依赖与权限，就看 `install` 输出里那几行「需要组 / 连接需 wgk-」，等价且可用。
 
 ---
 
@@ -396,9 +396,9 @@ npm config set registry https://registry.npmmirror.com
 自查三板斧：
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.6 doctor        # 环境
-npx -y @finddatatechnology/facet@0.5.6 core status   # 工具面是否可达
-npx -y @finddatatechnology/facet@0.5.6 packs         # 装了哪些
+npx -y @finddatatechnology/facet@0.5.7 doctor        # 环境
+npx -y @finddatatechnology/facet@0.5.7 core status   # 工具面是否可达
+npx -y @finddatatechnology/facet@0.5.7 packs         # 装了哪些
 ```
 
 ---
@@ -407,10 +407,10 @@ npx -y @finddatatechnology/facet@0.5.6 packs         # 装了哪些
 
 ```bash
 # 撤掉某个 pack（只撤账本记录的字节）
-npx -y @finddatatechnology/facet@0.5.6 uninstall <packId> --target <t>
+npx -y @finddatatechnology/facet@0.5.7 uninstall <packId> --target <t>
 
 # 停用但保留记录
-npx -y @finddatatechnology/facet@0.5.6 disable <packId> --target <t>
+npx -y @finddatatechnology/facet@0.5.7 disable <packId> --target <t>
 
 # 想全清：删运行态目录
 rm -rf ~/.facet
@@ -432,7 +432,8 @@ rm -rf ~/.facet
 
 两条版本边界，别被文档骗了：
 
-- 4.3 那三个市场/安装工具（`market_search` / `market_list` / `pack_install`）在 **CLI 源码里已实现并测试（26 个 Core 工具）**，但 **npm 上最新仍是 0.5.6（23 个）**——0.5.7 还没发布。发布前，agent 只能走 4.3 里的 CLI 等价命令，效果一样。
+- 4.3 那三个市场/安装工具（`market_search` / `market_list` / `pack_install`）随 **0.5.7** 发布（Core 工具 23 → 26），`npx -y @finddatatechnology/facet@0.5.7 core tools` 实测 `count: 26` 且三个名字都在。用 0.5.6 及更早的客户端没有这三个，走 4.3 里的 CLI 等价命令，效果一样。
+- **国内镜像会滞后。** 本机 `registry` 指向 npmmirror 时实测 `npx …@0.5.7` 报 `ETARGET`（镜像还没同步），加 `--registry=https://registry.npmjs.org` 立刻可用；npm 官方源也可能有几秒到几分钟的索引延迟。
 - 豆包支持是**工具面**的支持，不是**技能面**的支持：豆包能接 `facet-core` 的 MCP 工具，但装不了 pack 的 `SKILL.md`（第 4.3 节边界）。
 
 一句话：**装在你机器上，跑在你机器上，凭证在你自己手里。**
@@ -442,7 +443,7 @@ rm -rf ~/.facet
 ## 附录 A：命令速查
 
 ```bash
-F="npx -y @finddatatechnology/facet@0.5.6"
+F="npx -y @finddatatechnology/facet@0.5.7"
 
 $F list --limit 20          # 看目录
 $F list --line "识律 · 法律智能"   # 按线筛选
@@ -485,7 +486,7 @@ $F metrics snapshot         # 指标快照
 |---|---|
 | `node -v` | v26.13.0 |
 | `npm view … engines` | `{ node: '>=20' }` |
-| `npm view … dist-tags` | `{ latest: '0.5.6' }` |
+| `npm view … dist-tags` | `{ latest: '0.5.7' }`（`npm view … version` 早几分钟还读 0.5.6，索引有延迟） |
 | `facet list --limit 6` | 50 total，正常输出 |
 | `facet list --limit 100` | 50 total（2027-01-01） |
 | `facet list --line "识律 · 法律智能"` | 3 条 |
@@ -494,12 +495,12 @@ $F metrics snapshot         # 指标快照
 | `facet doctor` | 全项输出正常，含 4 个 ✗ 提示 |
 | `facet core status` | `ok:true`，PG 全 false 仍可用 |
 | `facet core tools` | `ok:true`，`count: 26`（0.5.7 起；0.5.6 是 23） |
-| `facet core mcp` 握手 | `facet-core 0.5.6`，protocol `2024-11-05` |
+| `facet core mcp` 握手 | `facet-core 0.5.7`，protocol `2024-11-05` |
 | `facet install … --target codex` | 写出 4 个 SKILL.md，记账成功 |
-| 起步三件套（内容创作 / 工程实践 / 学习与技能） | 3.5 秒/包，共 22 个 SKILL.md（13+2+7），三行进账本 |
+| 三个纯技能包分别单装（内容创作 / 工程实践 / 学习与技能） | 3.5 秒/包，分别落 13 / 2 / 7 个 SKILL.md，各自入账本 |
 | `facet update`（已最新） | `already latest v11; nothing to update.` |
 | `facet uninstall` | 逐个打印撤掉的 skill 目录，22 → 15 |
-| `facet pack deps <id>` / `permission check <id>` | **0.5.6 缺陷：Unknown option**（见第 7 节第 11 条） |
+| `facet pack deps <id>` / `permission check <id>` | **0.5.6 与 0.5.7 都失败**（`Unknown option` / `未知参数`，见第 7 节第 11 条） |
 | `facet core call facet_core_market_list --args '{"limit":2}'` | `ok:true`，2 条候选（0.5.7 源码/本机构建） |
 | `facet core call facet_core_market_search --args '{"q":"法律","limit":2}'` | `ok:true`，跨线命中 2 条 |
 | `facet core call facet_core_pack_install`（`dryRun:true`） | 返回 `argvPreview` + `confirmationRequired:true`，不写 |
