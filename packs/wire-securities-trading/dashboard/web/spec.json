@@ -1,0 +1,140 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "柏讯 · 模拟交易工作台 · 管理看板",
+  "subtitle": "模拟盘对话操作领域 Pack：通过 abilityRefs 语义引用平台 Ability paper-trading-conversation@^1.0.0，不复制能力实现。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 1,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 0,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 0,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 0,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-abilities",
+          "type": "metric",
+          "title": "全局 Ability",
+          "static": true,
+          "value": 1,
+          "hint": "abilityRefs",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-abilities",
+          "type": "table",
+          "title": "全局 Ability",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "paper-trading-conversation",
+              "kind": "paper-trading-conversation",
+              "detail": "^1.0.0"
+            }
+          ]
+        },
+        {
+          "id": "table-skills",
+          "type": "table",
+          "title": "技能",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "paper-trading-conversation",
+              "kind": "",
+              "detail": "用对话操作模拟盘账户、持仓、下单与撤单；只操作调用者本人账户，模拟盘无真实资金。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

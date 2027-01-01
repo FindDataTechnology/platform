@@ -57,6 +57,18 @@ interface Props {
  *  every trigger opens the same panel on whatever line the route resolves. */
 const OPEN_EVENT = "copilot-dock:open";
 
+// The dock is a lazy component while a page-held trigger can be clicked on its
+// first paint. If the trigger's event lands before the dock's effect attaches
+// its listener, the click is lost and the dock never opens (the observed
+// copilot-dock / fleet-hub e2e flakes under load). Keep the latest request in
+// module scope so the dock consumes it as soon as it subscribes.
+let pendingOpenDetail: { prompt?: string } | null = null;
+
+function requestOpen(prompt?: string) {
+  pendingOpenDetail = prompt ? { prompt } : {};
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: pendingOpenDetail }));
+}
+
 /** The mounted board page publishes its current view summary here (B1). The
  *  dock is a singleton in App and the board lives in the router outlet, so a
  *  window event is the only shared seam without a new context provider. */
@@ -159,7 +171,7 @@ export function CopilotDockTrigger({ className = "" }: { className?: string }) {
       data-dock-trigger=""
       aria-label={label}
       title={label}
-      onClick={() => window.dispatchEvent(new Event(OPEN_EVENT))}
+      onClick={() => requestOpen()}
       className={`inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:bg-muted ${className}`}
     >
       <Bot className="h-4 w-4" aria-hidden="true" />
@@ -479,16 +491,24 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   // restore-on-close contract keeps exactly one writer.
   useEffect(() => {
     if (!copilotEnabled || embedded) return;
-    const onOpen = (e: Event) => {
-      const prompt = (e as CustomEvent<{ prompt?: string }>).detail?.prompt;
-      if (prompt) pendingPromptRef.current = prompt;
+    const performOpen = (detail?: { prompt?: string }) => {
+      if (detail?.prompt) pendingPromptRef.current = detail.prompt;
       agentBeforeOpenRef.current = useChatStore.getState().currentAgent;
       // Opening the dock IS the intent signal: wake while the panel paints.
       warmWorkspace();
       setMounted(true);
       setOpen(true);
     };
+    const onOpen = (e: Event) => {
+      pendingOpenDetail = null;
+      performOpen((e as CustomEvent<{ prompt?: string }>).detail);
+    };
     window.addEventListener(OPEN_EVENT, onOpen);
+    if (pendingOpenDetail) {
+      const detail = pendingOpenDetail;
+      pendingOpenDetail = null;
+      performOpen(detail);
+    }
     return () => window.removeEventListener(OPEN_EVENT, onOpen);
   }, [copilotEnabled, embedded]);
 

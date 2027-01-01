@@ -42,7 +42,7 @@ import { buildDocumentLedger } from "../../lib/development-document-ledger.js";
 const BOOLEAN_FLAGS = new Set(["help", "force", "paused", "dry-run", "include-changes", "json", "no-auto-recover", "clear-verify-command"]);
 const USAGE = [
   "facet workstream create --id <id> --mode <modeId> --repo <dir> [--blueprint <id>] [--domain <name>] [--strategy <strategy>] [--max-items <n>] [--max-slots <n>] [--priority <n>] [--tags a,b] [--verify-command <cmd>] [--owner <id>] [--team <team>] [--auto-recover true|false] [--recover-attempts <n>] [--recover-backoff-ms <n>] [--breaker-failures <n>] [--name <label>] [--force]",
-  "facet workstream edit --id <id> [--name <label>] [--max-items <n>] [--max-slots <n>] [--priority <n>] [--tags a,b] [--verify-command <cmd>|--clear-verify-command] [--blueprint <id>] [--domain <name>] [--auto-recover true|false] [--recover-attempts <n>] [--recover-backoff-ms <n>] [--breaker-failures <n>] [--note <text>]",
+  "facet workstream edit --id <id> [--name <label>] [--max-items <n>] [--max-slots <n>] [--priority <n>] [--tags a,b] [--verify-command <cmd>|--clear-verify-command] [--blueprint <id>] [--domain <name>] [--include-changes|--no-include-changes] [--auto-recover true|false] [--recover-attempts <n>] [--recover-backoff-ms <n>] [--breaker-failures <n>] [--note <text>]",
   "facet workstream clone --id <sourceId> --new-id <newId> [--name <label>] [--max-slots <n>] [--priority <n>] [--verify-command <cmd>] [--paused]",
   "facet workstream list [--repo <dir>] [--status <status>] [--tag <tag>]",
   "facet workstream show --id <id>",

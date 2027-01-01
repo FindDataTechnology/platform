@@ -401,3 +401,46 @@ node facet/cli/facet.js ability mount refresh --agent-id agent-1 [--dry-run]
 ### 验证范围
 
 - `node --test` 覆盖 store/kernel/route/CLI/client/guard/work-session：晋级三态与确认、blocked 阈值、守卫回滚与防振荡、rollout 分桶与校验、outcome 校验/聚合/自动上报；`openspec validate ability-promotion-gates ability-rollouts ability-outcome-observability --strict`；`npm run check:locales`；Biome；`node scripts/rbac-host-wire-gen.mjs --check`；`tsc --noEmit -p web/tsconfig.json`（仅既有无关错误）。
+
+## 13. Ability v9：云端托管与本地调用（同一能力，两种驻留）
+
+目标不是"再做一个云版本的能力"，而是让同一个能力在客户本地 cell 与万星云端**同源同语义**：能力本体只有一份规范（`ability.json` + digest），本地与云端各自选择驻留形态；客户侧的 agent 调用方式不变，差异只体现在档案里可读的字段，而不是体验上的"另一套东西"。
+
+### 13.1 驻留档案：把"本地与云的差异"变成声明（`ability-host-profile/1`）
+
+- **封闭字段**：`mountModes`（`resident | spawn | service`）、`isolation`（`cell | pod | process`）、`egress`（`declared-only | open`）、`warmPool`（`hot | warm | cold`）、`redundancy`（`none | multi-node`）、`channelRouting`（`stable | canary`）、`releaseLag`（`seconds | minutes | hours | days`）。未知键一律 `HOST_PROFILE_UNKNOWN_FIELD` 拒绝；**缺失键解释为"不支持"**，不得由其它键推断——这样"本地少了什么"永远能在档案里读到，而不是靠猜。
+- **按需驻留**：`mountModes: ["spawn"] + warmPool: "cold"` 即"只在被调用时起，其余时间不占常驻资源"的声明形态；`service` 表示该能力以长驻服务面提供（`device` / `data` / `batch` 三面）。客户侧不因为驻留形态不同而改调用方式。
+- **代价与边界**：档案只声明事实，不做承诺。唤醒执行器（`admit → bind → turn → release`、warm 槽复用、会话跨唤醒身份不变）仍在 `us-ability-on-demand-residency`（draft）与 change tasks 6.x，尚未实现；当前能保证的是"档案与门禁会说真话"，而不是"唤醒已经跑起来"。
+
+### 13.2 同源平价（`ability-parity/1`）
+
+- **比较的是语义，不是观感**：对同一能力在两端各跑同一组五项语义断言，逐字节比较输出；kernel 版本不锁步时先 `blocked`（`ability_kernel_mismatch`），不允许"两个内核各说各话还都算过"。
+- **增强只标注不掺水**：云侧多出来的能力记为 `enhancement`，若它改变了已有的语义结果则直接 `PARITY_ENHANCEMENT_SEMANTIC` 报错——增强只能"多做"，不能"改答案"。
+- **用途**：这是"客户感知不到差异"的可验证形式；也是替换实现（重写、换运行时、搬到云端）时的回归闸。
+
+### 13.3 服务面：本地装不下的能力走云端（`ability-service/1`）
+
+- **三面**：`device`（一台手机/电脑农场）、`data`（几十 GB 级库，本地不下载）、`batch`（长批处理）。服务面是**声明**，可投影成 `ability-endpoints/1` 供 agent 发现。
+- **硬约束**：拒内联凭据（`ABILITY_SERVICE_SECRET_INLINE`）、拒裸 shell（`ABILITY_SERVICE_UNSAFE_TOOL`）、重件必须绑身份（`HEAVY_REQUIRES_IDENTITY`）、`data` 面默认只出结果不导原始行（`ABILITY_DATA_EXPORT_FORBIDDEN`）。这些是"云端替客户处理他不便处理的事"的边界：能代跑，不能代拿数据。
+- **为什么云端更省**：同一份重件（库、设备农场、GPU 型工具）在云上按池化共享，客户本地不必为"偶尔用一次"常驻几十 GB 与一整套依赖；这是资源账，不是话术——见 13.5 的 `R = 本地常驻 / 云端实占`。
+
+### 13.4 云端访问：登录、设备身份、授权五元组、短期令牌
+
+- **设备身份**：`POST /devices/challenge` → `POST /devices`（Ed25519 挑战-应答，nonce 一次性绑 subject，拒重放/跨设备/篡改/过期；PEM 与 base64 SPKI 都收）。错误码 `ability_device_attestation_invalid` / `ability_device_key_invalid` / `ability_device_binding_mismatch`。
+- **授权五元组**（`subject + abilityId@version + digest + tools + quota`）：`PUT /grants` 写入（工具非空、去重、排序；配额非负；`expiresAt` 必须未来，否则 `grant_invalid`），`GET /grants` 列出（过期项读侧即不存在），`DELETE /grants` 收回（立即生效，不等 TTL）。
+- **短期令牌**：`POST /token` 签发，TTL ≤ 3600s，绑定 tenant + ability@version + digest + 工具白名单；令牌没写的工具一律 `ability_tool_not_granted`；摘要只出计数，令牌字面量不进审计。
+- **单一裁决点**：`POST /decide` → `decideAbilityAccess`，deny 优先顺序为 撤销 → 未登录（`ability_login_required`）→ 令牌 → 五元组 → 软配额（`allow=true, limited=true`，不硬拦）。RBAC 拒绝返回 403 并带 `decisionId`；`FACET_ABILITY_TOKEN_SECRET` 未配置直接 503，不兜底。
+- **落库**：四张表 `cloud_access_devices / cloud_access_grants / cloud_access_usage / ability_metering_samples`；facet 启动时有 PG 连接池就用 PG store，否则退回内存并 `console.warn`——**内存档只用于单机开发，不是生产形态**。
+- **RBAC 动作**：`CLOUD_ACCESS_ACTIONS` 8 个（`pair`、`list_devices`、`mint`、`decide`、`revoke`、`grant`、`list_grants`、`revoke_grant`），`KNOWN_ACTIONS` 合计 18。
+
+### 13.5 计量：先只做数据，不出价目
+
+- **只采样不结算**：`POST /metering/samples` 归一化采样（`provisionedUnits` / `activeSeconds` / 唯一 `traceId`），缺租户归因落 `unknown` 且**在报表里可见**（不静默丢），按 `traceId` 幂等复算。
+- **两个比值**：`U = 计量单元/调用`、`h = 活跃秒/墙钟秒`、`R = 本地常驻 ÷ 云端实占`（分母缺失或为 0 时报 `ability_metrics_incomplete`，不出数——宁可空着也不编）。
+- **实测样例**：cloud `provisionedUnits=120` vs local `43200`、`activeSeconds=1.2`、`h=0.5` → `U=0.01 / h=0.5 / R=360`；含 1 条重放的样本集 → `deduped=1, calls=3, unattributed=1, U=0.0108, h=0.6667, R=360`。
+- **价目后置**：本期不写价格、不做扣费闭环；先把"哪个客户、哪个能力、哪次调用、占了多少"记准，价目表等有真实客户用量再定。
+
+### 验证范围
+
+- `node --test packages/facet-kernel/src/ability*.test.js test/ability-cloud-access*.test.mjs test/ability-deploy-stamp.test.mjs test/ability-device-challenge.test.mjs test/ability-metering.test.mjs test/dashboard-rbac.test.mjs` → 69/69；`node scripts/ability-hosting-demo.mjs` → 22/22（`--drift` 仍按设计 blocked 并点名 `device.device_info`）；`node scripts/ability-metering-report.mjs tests/fixtures/ability-metering/two-tenants.jsonl --json`。
+- `node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-layer.yaml`（v23 / 25 stories）；change 包 `openspec/changes/ability-hosting/`（acceptance A1–A12 全绑可跑命令）。

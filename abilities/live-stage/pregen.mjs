@@ -1,7 +1,6 @@
 // 预制语音：把语料里所有固定话术（短版/长版）提前合成，直播时直接播，不再现算
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
 import { synth, cacheKey } from "./tts.mjs";
 import { load } from "./intro.mjs";
 

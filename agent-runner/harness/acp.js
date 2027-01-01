@@ -305,6 +305,18 @@ export function lookupTranscript(sessionId) {
   return index[sessionId] ?? null;
 }
 
+// Drop the global transcript mapping when a context session is explicitly
+// released. Without this, releasing a per-task session only clears the
+// per-cwd store; the next turn under the same context id hits the stale
+// global index and resumes the released agent session instead of starting a
+// new one (agent-runner/acp-task-runner.test.js ⑤).
+export function forgetTranscript(sessionId) {
+  const index = readTranscriptIndex();
+  if (index[sessionId] === undefined) return;
+  delete index[sessionId];
+  writeTranscriptIndex(index);
+}
+
 // "250,900" → [250, 900]; empty string → [] (retries disabled). Invalid input
 // returns undefined so the constructor keeps its default.
 export function parseRetryDelays(raw) {
@@ -1245,6 +1257,7 @@ export class AcpHarnessAdapter {
   }
 
   #forgetSession(sessionId) {
+    forgetTranscript(sessionId);
     const p = this.#sessionStorePath();
     if (!p) return;
     try {

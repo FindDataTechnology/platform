@@ -1,0 +1,145 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "承诺市场工作台 · 管理看板",
+  "subtitle": "承诺契约领域 Pack：通过 abilityRefs 语义引用平台 Ability commitment-contract@^1.0.0，不复制能力实现。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 2,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 0,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 0,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 0,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-abilities",
+          "type": "metric",
+          "title": "全局 Ability",
+          "static": true,
+          "value": 1,
+          "hint": "abilityRefs",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-abilities",
+          "type": "table",
+          "title": "全局 Ability",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "commitment-contract",
+              "kind": "commitment-contract",
+              "detail": "^1.0.0"
+            }
+          ]
+        },
+        {
+          "id": "table-skills",
+          "type": "table",
+          "title": "技能",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "commitment-contract",
+              "kind": "",
+              "detail": "承诺契约（立契/竞契基础）：把岗位或交付任务写成可裁承诺，写清交付与拒收、判据及其版本、期限与在险额，冻结判据版本并处理组合在险额预算与超预算追加授权。用于承诺市场立契、契约修订、竞契引用同一判据时。"
+            },
+            {
+              "name": "independent-verdict",
+              "kind": "",
+              "detail": "独立裁决：非执行者按冻结判据与可复跑证据给出逐条及 overall 的 pass / fail / undecidable 三态结论，记录判据版本、证据引用与过期状态；判据升版或到期即标陈旧，异议走二次裁决与三人合议。用于承诺市场裁决、异议复核与陈旧裁决复跑。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

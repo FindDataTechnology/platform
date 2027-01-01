@@ -21,7 +21,7 @@ const FACADE_URL = (() => {
     const u = new URL("./ability/intro-corpus/index.mjs", rootUrl);
     const p = u.pathname.replace(/^\/([A-Za-z]:)/, "$1");
     return fs.existsSync(p) ? u.href : FACADE_LOCAL;
-  } catch (e) { return FACADE_LOCAL; }
+  } catch (_e) { return FACADE_LOCAL; }
 })();
 const { answer } = await import(FACADE_URL);
 function resolveHallBase() {
@@ -29,11 +29,11 @@ function resolveHallBase() {
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "hall-config.json"), "utf8"));
     if (cfg && cfg.publicBase) return String(cfg.publicBase).replace(/\/+$/, "");
-  } catch (e) {}
+  } catch (_e) {}
   return "http://127.0.0.1:8790";
 }
 const HALL_BASE = resolveHallBase();
-const BASE_PATH = (() => { try { return new URL(HALL_BASE).pathname.replace(/\/+$/, ""); } catch (e) { return ""; } })();
+const BASE_PATH = (() => { try { return new URL(HALL_BASE).pathname.replace(/\/+$/, ""); } catch (_e) { return ""; } })();
 const urlOf = (p) => BASE_PATH + p;
 const SESS_FILE = path.join(ROOT, "hall-sessions.json");
 const LEADS_FILE = path.join(ROOT, "hall-leads.jsonl");
@@ -82,9 +82,9 @@ const PLANS = {
 };
 
 let sessions = {};
-try { sessions = JSON.parse(fs.readFileSync(SESS_FILE, "utf8")); } catch (e) { sessions = {}; }
-function saveSessions() { try { fs.writeFileSync(SESS_FILE, JSON.stringify(sessions, null, 2), "utf8"); } catch (e) {} }
-function saveLead(lead) { try { fs.appendFileSync(LEADS_FILE, JSON.stringify(lead) + "\n", "utf8"); } catch (e) {} }
+try { sessions = JSON.parse(fs.readFileSync(SESS_FILE, "utf8")); } catch (_e) { sessions = {}; }
+function saveSessions() { try { fs.writeFileSync(SESS_FILE, JSON.stringify(sessions, null, 2), "utf8"); } catch (_e) {} }
+function saveLead(lead) { try { fs.appendFileSync(LEADS_FILE, JSON.stringify(lead) + "\n", "utf8"); } catch (_e) {} }
 function getSession(sid) {
   if (!sessions[sid]) sessions[sid] = { sid, identity: null, msgs: [], lead: null, createdAt: Date.now() };
   return sessions[sid];
@@ -189,7 +189,7 @@ const server = http.createServer(async (req, res) => {
   const p = BASE_PATH ? (rawPath.slice(BASE_PATH.length) || "/") : rawPath;
   const send = (code, type, body) => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(body); };
   const json = (o) => send(200, "application/json; charset=utf-8", JSON.stringify(o));
-  const readBody = () => new Promise((resolve) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => { try { resolve(JSON.parse(b || "{}")); } catch (e) { resolve({}); } }); });
+  const readBody = () => new Promise((resolve) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => { try { resolve(JSON.parse(b || "{}")); } catch (_e) { resolve({}); } }); });
   if (BASE_PATH && !rawPath.startsWith(BASE_PATH + "/") && rawPath !== BASE_PATH) return send(404, "text/plain; charset=utf-8", "not found");
 
   try {
@@ -205,7 +205,7 @@ const server = http.createServer(async (req, res) => {
       const token = process.env.HALL_LEADS_TOKEN || "";
       if (token && (req.headers["x-hall-token"] || "") !== token) return send(401, "application/json; charset=utf-8", JSON.stringify({ error: "unauthorized" }));
       let rows = [];
-      try { rows = fs.readFileSync(LEADS_FILE, "utf8").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)); } catch (e) {}
+      try { rows = fs.readFileSync(LEADS_FILE, "utf8").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)); } catch (_e) {}
       const q = String(u.searchParams.get("q") || "").trim().toLowerCase();
       if (q) rows = rows.filter((r) => String(r.contact || "").toLowerCase().includes(q) || String(r.sid || "").toLowerCase().includes(q));
       const deduped = [];

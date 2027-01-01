@@ -48,7 +48,7 @@
     if (document.body) document.body.setAttribute("data-preset", c.preset || "custom");
     if (prev !== c.preset || prevChannel !== c.channel) {
       window.dispatchEvent(new CustomEvent("layoutchange", { detail: c }));
-      document.querySelectorAll("[data-fit]").forEach((el) => fitText(el));
+      for (const el of document.querySelectorAll("[data-fit]")) fitText(el);
     }
     scaleCanvas();
   }
@@ -119,7 +119,7 @@
         apply(flatten(opts.channel, ch.canvas || { w: 1080, h: 1920 }, name, p, ch.profiles));
         debugBox(cfg);
       }
-    } catch (e) {}
+    } catch (_e) {}
     timer = setTimeout(loop, opts.pollMs);
   }
 
@@ -133,7 +133,7 @@
     },
     get: () => cfg,
     fit: fitText,
-    fitAll: (sel) => document.querySelectorAll(sel || "[data-fit]").forEach((el) => fitText(el)),
+    fitAll: (sel) => { for (const el of document.querySelectorAll(sel || "[data-fit]")) fitText(el); },
     scale: scaleCanvas,
     apply,
   };

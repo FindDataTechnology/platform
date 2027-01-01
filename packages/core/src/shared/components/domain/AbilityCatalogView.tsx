@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { catalogAbilities, filterCatalogAbilities, hydrateDomainAbilities, packHref, type DomainPayload } from "../../lib/domainsRender";
 import { localizeAbilityDescription, localizeAbilityLabel, localizeDomainLabel, localizePackLabel } from "../../lib/localizedContent";
 import { abilityFormGroups, type AbilityFormKind } from "../../lib/ability-forms";
+import { buildAbilityHumanProjection } from "../../lib/ability-presentation";
 import { useAuthStore } from "../../hooks/useAuth";
 import {
   abilityManifestList,
@@ -78,6 +79,10 @@ export function AbilityCatalogView({
   const [audience, setAudience] = useState("all");
   const [domainFilter, setDomainFilter] = useState("all");
   const [query, setQuery] = useState("");
+  const [viewMode, setViewMode] = useState<"human" | "builder">(() => {
+    if (typeof window !== "undefined" && /(?:^|[#?&])view=builder(?:&|$)/.test(window.location.hash)) return "builder";
+    return "human";
+  });
 
   const [registry, setRegistry] = useState<VersionedAbilitySummary[]>([]);
   const [registryLoading, setRegistryLoading] = useState(true);
@@ -742,6 +747,43 @@ export function AbilityCatalogView({
     const fallback = staticI18nById.get(ability.id);
     return fallback ? { ...ability, i18n: fallback } : ability;
   };
+  const humanCards = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = registry.map((ability) => {
+      if (ability.i18n && Object.keys(ability.i18n).length > 0) return ability;
+      const fallback = staticI18nById.get(ability.id);
+      return fallback ? { ...ability, i18n: fallback } : ability;
+    });
+    const rank = (item: VersionedAbilitySummary) => {
+      if (item.id === "chat") return 0;
+      if (item.id === "meeting") return 1;
+      if (item.presentation) return 2;
+      return 3;
+    };
+    list.sort((a, b) => rank(a) - rank(b));
+    if (!q) return list;
+    return list.filter((item) => {
+      const card = item.presentation
+        ? buildAbilityHumanProjection({
+            id: item.id,
+            name: localizeAbilityLabel(item, locale),
+            description: localizeAbilityDescription(item, locale),
+            manifest: { presentation: item.presentation },
+            locale,
+          })
+        : null;
+      return [
+        item.id,
+        item.name,
+        item.description,
+        item.id,
+        card?.displayName ?? "",
+        card?.tagline ?? "",
+        localizeAbilityLabel(item, locale),
+        localizeAbilityDescription(item, locale),
+      ].join(" ").toLowerCase().includes(q);
+    });
+  }, [registry, query, staticI18nById, locale]);
   const filtered = useMemo(() => filterCatalogAbilities(all, { q: query, audience, domainId: domainFilter }), [all, query, audience, domainFilter]);
   const domainOptions = useMemo(() => {
     const seen = new Map<string, { id: string; label: string; count: number }>();
@@ -909,12 +951,134 @@ export function AbilityCatalogView({
           {zh ? "能力建设看板 →" : "Ability portfolio board →"}
         </a>
       </div>
-      <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{t("domainsPage.abilityCatalog.title")}</h1>
-        <p className="max-w-3xl text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.subtitle")}</p>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold tracking-tight">{t("domainsPage.abilityCatalog.title")}</h1>
+          <p className="max-w-3xl text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.subtitle")}</p>
+        </div>
+        <div
+          role="tablist"
+          aria-label={t("domainsPage.abilityCatalog.human.modeLabel")}
+          data-testid="ability-view-switch"
+          className="inline-flex rounded-full border border-border bg-muted/30 p-0.5"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "human"}
+            data-testid="ability-view-human"
+            onClick={() => setViewMode("human")}
+            className={`min-h-11 rounded-full px-3 text-xs transition-colors md:min-h-8 ${
+              viewMode === "human" ? "bg-background font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {t("domainsPage.abilityCatalog.human.humanTab")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "builder"}
+            data-testid="ability-view-builder"
+            onClick={() => setViewMode("builder")}
+            className={`min-h-11 rounded-full px-3 text-xs transition-colors md:min-h-8 ${
+              viewMode === "builder" ? "bg-background font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {t("domainsPage.abilityCatalog.human.builderTab")}
+          </button>
+        </div>
       </header>
 
-
+      {viewMode === "human" ? (
+        <section className="space-y-4" data-testid="ability-catalog-human">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold tracking-tight">{t("domainsPage.abilityCatalog.human.humanTitle")}</h2>
+            <p className="max-w-3xl text-xs leading-5 text-muted-foreground">
+              {t("domainsPage.abilityCatalog.human.humanSubtitle")}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("domainsPage.abilityCatalog.searchPlaceholder")}
+              aria-label={t("domainsPage.abilityCatalog.searchPlaceholder")}
+              data-testid="ability-human-search"
+              className="h-11 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary md:h-9 md:w-72"
+            />
+            {!registryLoading && !registryError ? (
+              <span className="text-xs text-muted-foreground" data-testid="versioned-ability-count">
+                {t("domainsPage.abilityCatalog.versioned.count", { count: humanCards.length })}
+              </span>
+            ) : null}
+          </div>
+          {registryError ? (
+            <p className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive" data-testid="versioned-ability-error">
+              {t("domainsPage.abilityCatalog.versioned.error")}
+            </p>
+          ) : registryLoading && registry.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.detail.loading")}</p>
+          ) : humanCards.length === 0 ? (
+            <p className="text-sm text-muted-foreground" data-testid="ability-catalog-empty">
+              {t("domainsPage.abilityCatalog.empty")}
+            </p>
+          ) : (
+            <ul className="grid grid-cols-1 gap-4 md:grid-cols-2" data-testid="ability-catalog-list">
+              {humanCards.map((item) => {
+                const counts = item.surfaceCounts;
+                const card = item.presentation
+                  ? buildAbilityHumanProjection({
+                      id: item.id,
+                      name: localizeAbilityLabel(item, locale),
+                      description: localizeAbilityDescription(item, locale),
+                      manifest: { presentation: item.presentation },
+                      locale,
+                    })
+                  : null;
+                const cardTitle = card?.displayName || localizeAbilityLabel(item, locale);
+                const cardBlurb = card?.tagline || localizeAbilityDescription(item, locale) || "—";
+                const chips: string[] = [];
+                if (item.id === "chat" || item.id === "meeting" || (counts?.components ?? 0) > 0 || (counts?.dashboards ?? 0) > 0) {
+                  chips.push(t("domainsPage.abilityCatalog.human.curatedTag"));
+                }
+                if (counts?.toolkit) chips.push(`${surfaceLabel("toolkit")} ×${counts.toolkit}`);
+                if (counts?.components) chips.push(`${surfaceLabel("components")} ×${counts.components}`);
+                if (counts?.dashboards) chips.push(`${surfaceLabel("dashboards")} ×${counts.dashboards}`);
+                return (
+                  <li
+                    key={item.id}
+                    data-testid="ability-catalog-item"
+                    data-ability-id={item.id}
+                    className="flex flex-col rounded-xl border border-border bg-background p-4 transition-colors hover:border-primary/40"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-semibold leading-6 text-foreground">{cardTitle}</h3>
+                      {chips.map((chip) => (
+                        <span key={chip} className="rounded-full border border-border px-2 py-0.5 text-[0.68rem] text-muted-foreground">
+                          {chip}
+                        </span>
+                      ))}
+                    </div>
+                    <p className="mt-1.5 line-clamp-3 flex-1 text-sm leading-6 text-muted-foreground">
+                      {cardBlurb}
+                    </p>
+                    <div className="mt-3 flex items-center justify-end gap-2">
+                      <a
+                        href={abilityHref(item.id)}
+                        data-testid="ability-catalog-explain"
+                        className="inline-flex min-h-11 items-center whitespace-nowrap text-sm font-medium text-primary no-underline hover:underline md:min-h-0 md:text-xs"
+                      >
+                        {t("domainsPage.abilityCatalog.human.cardUse")} →
+                      </a>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : (
+        <>
       <section className="space-y-3" data-testid="versioned-ability-registry">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
@@ -2301,6 +2465,8 @@ export function AbilityCatalogView({
           </ul>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

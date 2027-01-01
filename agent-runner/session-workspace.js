@@ -1,7 +1,9 @@
 // 会话级能力挂载（Overlay Loader）—— execution-plane-decoupling P1 / 契约 C1。
 //
-// 分层前提：能力是**制品**（带 digest），会话是**调度单元**，harness 是**常驻槽位**。
-// 一个常驻 ACP 进程本来就支持多会话（`session/new {cwd}`，每会话独立子进程与 transcript），
+// 分层前提：能力是**制品**（带 digest），会话是**调度单元**，harness 是**声明式制品**（harness/1，
+// 见 lib/harness-artifact.js）——按会话以 ACP 拉起、release 即销毁；warm 池只是可缩到 0 的缓存
+// （agent-runner/session-plane/pool.js 的 shrinkToTarget / reapIdle）。
+// 一个 ACP 进程（按会话拉起后）本来就支持多会话（`session/new {cwd}`，每会话独立子进程与 transcript），
 // 所以「把能力挂到一个正在运转的 ACP 进程上」不需要每 agent 一套进程，也不需要重写
 // materializer：同一份 `materializeAcpWorkspace` 换一个 workspace 根即可。
 //
@@ -13,7 +15,7 @@
 //   3. 只回收自己这棵子树（`dispose`），绝不碰别人的会话目录。
 //
 // 反目标（写死在代码里，避免以后又走回每 agent 一套进程的巨石路径）：
-//   - 不在这里 spawn 任何进程；进程与槽位归 manager 的 warm pool；
+//   - 不在这里 spawn 任何进程；进程与槽位归 manager 的 warm pool（缓存，可缩到 0）；
 //   - 不做能力缓存淘汰策略（那是调度层的事），只保证「同 digest 复用、不同 digest 各自成树」。
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

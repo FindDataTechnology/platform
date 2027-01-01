@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 21
-updated: '2026-12-31'
+version: 22
+updated: '2027-01-02'
 vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
 problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧
   IP → 公网 502 → 通知通道 502 落 dead_letter，告警与故障同命运——暴露出运维承诺没有任何 承载处：`product-blueprints/` 下六份蓝图都写「产品做成什么样」，没有一份写 「平台故障时向谁承诺什么、什么算恢复」。运维知识散落在
@@ -442,7 +442,102 @@ user_stories:
   links:
     changes:
     - domain-orchestration-ops
+- id: us-machine-identity-per-host
+  title: 每台机器有自己的短期身份，平台能证明上报来自它
+  as_a: 运维岗
+  i_want: 机器首次登记用一次性 join token，此后持 24h 短期凭据（私钥只在机器本地），到期自动轮换，撤登记即失效
+  so_that: 每条上报都能归因到具体机器与持有者，不再靠一把长期共享密钥，也不再有「谁都能冒名」的窗口
+  status: ready
+  roles:
+  - r-oncall
+  - r-owner
+  links:
+    changes:
+    - establish-tide-ops-capability
+  acceptance:
+  - id: A1
+    given: 运维岗签发的一次性 join token（库里只存其 hash）
+    when: 机器用正确 token 首次登记，再用同一 token 登记第二次
+    then: 第一次拿到 24h 凭据（claims 含 sub/cnf/jti）且 token 立即作废；第二次返回 JOIN_TOKEN_USED；不存在的 token 返回 JOIN_TOKEN_UNKNOWN
+  - id: A2
+    given: 已登记机器持有凭据与本地私钥
+    when: 用另一把私钥对同一 bodyHash 签名（挪用），或签名后改动请求体
+    then: 一律 401 PROOF_INVALID，账本不新增任何事件（拒绝不留半条记录）
+  - id: A3
+    given: 一台已登记且在正常上报的机器
+    when: 轮换后仍用旧凭据上报；以及运维撤登记后再上报
+    then: 旧凭据 401 CREDENTIAL_SUPERSEDED（序列比对，不靠缓存过期）；撤登记后 403 IDENTITY_REVOKED，且撤销本身写 credential.revoke 事件
+- id: us-node-events-replayable
+  title: 机器的经历按时间可回放，且改不了历史
+  as_a: 运维岗
+  i_want: 心跳、磁盘压力、服务状态、装/卸组件、凭据变更都写进同一本 append-only 账本，带哈希链，可按机器与时间窗回放
+  so_that: 答得出「这 12 小时它经历了什么」，而不是只知道「它 12 小时没说话」
+  status: ready
+  roles:
+  - r-oncall
+  - r-steward
+  links:
+    changes:
+    - establish-tide-ops-capability
+  acceptance:
+  - id: A1
+    given: 一台机器上报了心跳、磁盘压力与两条服务状态
+    when: 回放该机器的全窗事件
+    then: 按时间正序返回含 identity.enroll 在内的全部事件，kind 落在白名单内，payload 可解析
+  - id: A2
+    given: 账本已写入若干事件且链校验通过
+    when: 直接改动其中一条 payload 的字节后再校验
+    then: 返回 CHAIN_TAMPERED 并指出断点，不允许静默通过
+  - id: A3
+    given: 查询窗口早于事件保留期，且账本里确实没有窗口内数据
+    when: 回放该窗口
+    then: 返回 outsideWindow:true 并给出原因，不拿空数组冒充「这段时间什么都没发生」
+- id: us-ops-agent-answers-without-web
+  title: 运维读面不经公网网页，会话与命令行直接问机器
+  as_a: 运维岗
+  i_want: 读面只有平台 ability op（ops.nodes/ops.nodeEvents/ops.identities/ops.verdict）与命令行两条入口，每条读都给出处与缺口
+  so_that: 内部运维事实不再被组织成可枚举的公网页面，「人看不到」和「AI 看不到」同时消失
+  status: ready
+  roles:
+  - r-oncall
+  - r-owner
+  links:
+    changes:
+    - establish-tide-ops-capability
+  acceptance:
+  - id: A1
+    given: 账本里有心跳节点，也有一台「有身份、在报事件、但没进心跳账本」的机器
+    when: 调 ops.nodes
+    then: 两类机器都在结果里；状态为 online / silent / reporting / never_reported 四态之一，并带 lastHeartbeatAgoMs 与 evidenceGap（不假装看不见等于不存在）
+  - id: A2
+    given: 账本不可读（表缺失或库不可达）
+    when: 调 ops.verdict
+    then: level=unknown 并给出 reason，不画成 ok
+  - id: A3
+    given: 只有终端、没有浏览器与登录门
+    when: 跑 node scripts/ops-cli.mjs verdict 与 nodes
+    then: 直接输出等级、逐条判据与机器状态表（含静默时长），不依赖任何网页
+- id: us-controlled-component-install
+  title: 运维岗能按白名单与审批给机器装组件，装了什么有回执
+  as_a: 运维岗
+  i_want: 受控动作（诊断/装组件/重启服务）走注册表 + 审批 + 幂等 + 回执，白名单外一律拒绝
+  so_that: 「上去装个能回答问题的组件」不是靠 ssh 手打，事后有账可查
+  status: draft
+  roles:
+  - r-oncall
+  - r-owner
+  links:
+    changes:
+    - establish-tide-ops-capability
+  acceptance:
+  - id: A1
+    given: 受控动作注册表当前为空（执行器未接线）
+    when: 调 ops.actions，并对一台机器请求 installComponent
+    then: ops.actions 返回空列表并说明「尚未开放」；请求返回 403 ACTION_NOT_ALLOWED，且账本里没有任何 action.* 事件
 history:
+- version: 22
+  date: '2027-01-02'
+  note: '补四条运维承诺：us-machine-identity-per-host（一次性 join + 24h 短凭据 + 撤登记即失效，单测 12 条）/ us-node-events-replayable（append-only + 哈希链 + 回放，改一条即 CHAIN_TAMPERED）/ us-ops-agent-answers-without-web（读面只有 ability op 与 ops-cli 两条入口，并把「有身份无心跳」的机器显式列为 evidenceGap）/ us-controlled-component-install（draft：注册表白名单为空、白名单外 403 且不写 action.*）。挂 establish-tide-ops-capability；受控动作执行器、Windows 代理与 paas-admin 退役仍未做（tasks 5.x/3.3/6.x）。'
 - version: 21
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 ops 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

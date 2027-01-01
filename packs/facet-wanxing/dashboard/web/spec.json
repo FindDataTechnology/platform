@@ -1,0 +1,145 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "万星 · 云端运行工作台 · 管理看板",
+  "subtitle": "声明上线与交付形态领域 Pack：通过 abilityRefs 语义引用平台 Ability wanxing-declare-run@^1.0.0，不复制能力实现。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 2,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 0,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 0,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 0,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-abilities",
+          "type": "metric",
+          "title": "全局 Ability",
+          "static": true,
+          "value": 1,
+          "hint": "abilityRefs",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-abilities",
+          "type": "table",
+          "title": "全局 Ability",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "wanxing-declare-run",
+              "kind": "wanxing-declare-run",
+              "detail": "^1.0.0"
+            }
+          ]
+        },
+        {
+          "id": "table-skills",
+          "type": "table",
+          "title": "技能",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "wanxing-control-plane",
+              "kind": "",
+              "detail": "万星统一控制平面与基础设施纳管技能：用一套口径核查线上运行的租约、配额与并发、预算、凭据权限、准入、计量计费、审计、可观测与 SLA，并把 runner 机群、模型网关、registry、记忆、共享工作区、沙箱作为被管对象查看清单/健康/容量/成本/SLA/生命周期。用于查线上运行状态或纳管外部 AI 基础设施时。"
+            },
+            {
+              "name": "wanxing-declare-run",
+              "kind": "",
+              "detail": "万星「声明即上线」技能：把 agent 服务、模型/推理端点、MCP/工具服务、沙箱或数据抓取作业按一次声明上线，核对驻留、可达、健康自愈与稳定入口，并说明公有云/私有化/多机同形的交付形态与未验收边界。用于上线万星服务或核对声明要素时。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "电商店面工作台 · 管理看板",
+  "subtitle": "匿名店面商品目录领域 Pack：通过 abilityRefs 语义引用平台 Ability ecommerce-storefront-catalog@^1.0.0，不复制能力实现。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 1,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 0,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 0,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 0,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-abilities",
+          "type": "metric",
+          "title": "全局 Ability",
+          "static": true,
+          "value": 1,
+          "hint": "abilityRefs",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-abilities",
+          "type": "table",
+          "title": "全局 Ability",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "ecommerce-storefront-catalog",
+              "kind": "ecommerce-storefront-catalog",
+              "detail": "^1.0.0"
+            }
+          ]
+        },
+        {
+          "id": "table-skills",
+          "type": "table",
+          "title": "技能",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "ecommerce-storefront-catalog",
+              "kind": "",
+              "detail": "电商自有店面商品目录技能：通过匿名可读的 /shop/<tenant>/* 路径读取真实在售 SKU、价格与库存，校验租户路径隔离（无租户头回 401、不泄露他租户），并说明商品/价格/库存与 ERP 账本同源及下单付款边界。用于查店面在售商品或核租户隔离时。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

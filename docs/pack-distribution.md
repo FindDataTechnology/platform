@@ -280,7 +280,7 @@ node facet/cli/facet.js ability validate --file abilities/pack-distribute/pack.d
 - 事件接口：`POST /api/pack-distribute/events` 公开、CORS `*`、按 IP+siteId 每分钟限流（`FACET_PACK_DISTRIBUTION_EVENTS_PER_MINUTE`，缺省 120）；事件白名单 `view`/`qr_click`/`copy_command`；未知 site/share 返回 202 `recorded:false`；非法事件 400；不保存 IP/Cookie，仅存事件类型、path、referrer、user-agent（截断）。
 - 存储：`pack_distribution_events`（按 tenant_id/release_id 与 site_id/share_id 建索引）；`expires_at` 列并带 `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` 兼容旧表；`recordEvent` 按 siteId+shareId 归因到最新发布记录；`getReleaseEventStats` 返回 `{releaseId,total,byType,lastEventAt}`。
 - 台账 API/CLI：`GET /api/pack-distribute/releases/:releaseId` 与 `facet distribute releases show` 返回 `eventStats`；记录/列表/详情持久化并返回 `expiresAt`（来自 fd-pages publish/shares 的 `share.expiresAt`）。
-- HTTP 撤回联动：`POST .../revoke` 传 `platform:true` 时先调用 `fdPagesRevokeShare` 再入账，成功 `platformRevoked:true` 并带 `platformRevocation`（重复撤回 `alreadyRevoked:true`），非 fd-pages 返回 400 `PACK_DISTRIBUTION_PLATFORM_REVOKE_UNSUPPORTED` 且台账不变，fd-pages 失败返回 502 `PACK_DISTRIBUTION_PLATFORM_REVOKE_FAILED` 且台账不变；HTTP 路由走 `fdPagesRevokeShareHttp` 直连 fd-pages 管理 API（`DELETE /v1/sites/:site/shares/:share`，`share_not_found` 时查 revoked 列表幂等确认），**不依赖容器内 fd-pages CLI**，服务端只需配置 `FD_PAGES_URL`（默认 `http://fd-pages.fd-prod.svc.cluster.local`）与 `PAGES_API_TOKEN`（或 `FD_PAGES_TOKEN`）。
+- HTTP 撤回联动：`POST .../revoke` 传 `platform:true` 时先调用 `fdPagesRevokeShare` 再入账，成功 `platformRevoked:true` 并带 `platformRevocation`（重复撤回 `alreadyRevoked:true`），非 fd-pages 返回 400 `PACK_DISTRIBUTION_PLATFORM_REVOKE_UNSUPPORTED` 且台账不变，fd-pages 失败返回 502 `PACK_DISTRIBUTION_PLATFORM_REVOKE_FAILED` 且台账不变；HTTP 路由走 `fdPagesRevokeShareHttp` 直连 fd-pages 管理 API（`DELETE /v1/sites/:site/shares/:share`，`share_not_found` 时查 revoked 列表幂等确认），**不依赖容器内 fd-pages CLI**，服务端只需配置 `FD_PAGES_URL` 与 `PAGES_API_TOKEN`（或 `FD_PAGES_TOKEN`）。生产 facet pod 是 hostNetwork + Tailscale DNS，`fd-pages.fd-prod.svc.cluster.local` 在 pod 内 ENOTFOUND，部署改用 fd-pages Service ClusterIP `http://10.43.151.22`（实测 `/v1/meta` 200）。
 - 管理面 `/pack-distributions`：列表/详情显示分享有效期（≤7 天「即将过期」、已过期「已过期」）；详情增加访问统计面板（总事件/页面浏览/二维码点击/复制命令/最近事件时间）；撤回区增加「同时真实撤回 fd-pages 分享」勾选。
 - 自动适配器：WorkBuddy / 豆包工作 / Codex Sites / Claude Artifacts 仍无稳定公开发布 API，继续保留 semi-auto/manual，不模拟点击、不存 cookie；蓝图保留 draft 故事 `us-pack-distribute-auto-adapters`。
 
@@ -304,3 +304,16 @@ node scripts/check-product-blueprint.mjs --strict
 openspec validate pack-distribution-ability --strict
 node scripts/check-verifiability.mjs --base origin/main --head HEAD
 ```
+
+**生产上线与复验（2027-01-02）**
+
+- 生产环境首次上线 `facet-346ca56`（公开快照 `346ca56`，源 `origin/main fbc1936a91`，ccr digest `sha256:4dd14c1e2fcf4baeede855c6540039866883dae5f611b36c4eaddb13988377a9`；ArgoCD `all-services-prod` `6f04cda1063814cb0a042326ecad607c1c0ecf78` Synced/Healthy，`deploy/facet` 镜像 `facet-346ca56` 1/1）。
+- 修复的问题：生产全局 `rbacMiddleware` 在 `RBAC_IDENTITY_REQUIRE=1` 下将所有 POST 写请求拦截为 401 `RBAC_IDENTITY_INVALID / RBAC_IDENTITY_REQUIRED`，导致公开遥测 beacon 不可用；`facet/rbac-routes.js` 将 `/api/pack-distribute/events` 纳入公开写路径豁免（该路由自身限定事件白名单、按 IP+siteId 限流、只按 siteId+shareId 归因，不读身份凭据），并补充 `facet/pack-distribution-routes.test.mjs` 严格身份模式回归用例。
+- 生产 pod 内实测：`FD_PAGES_URL=http://10.43.151.22`、`GET /v1/meta` 200；`/app/facet/rbac-routes.js` 含公开事件路径；`BUILD-INFO.json` 的 `baseCommit=fbc1936a9111e788dd708c7238e9186f56a776d5`。
+- 公网实测（`https://facet.finddatatech.cloud`）：
+  - `GET /api/health` → 200 `{"ok":true,"service":"facet"}`；
+  - `GET /pack-distributions` → 200（24083 bytes）；
+  - `POST /api/pack-distribute/events`（text/plain，未知 site/share）→ 202 `{"ok":true,"recorded":false}`（不再 401）；
+  - `POST /api/pack-distribute/events`（非法事件）→ 400 `PACK_DISTRIBUTION_EVENT_INVALID`；
+  - 默认租户真实发布记录 `sit_fba99c0567bdcc6c` / `sh_02934e2b16ff1c23` 上报 `view` → 202 `recorded:true`，生产 PG `pack_distribution_events` 实测新增 1 行（total=1，latest `2027-01-01T21:01:12.438Z`）。
+- 发布过程中另有既有阻塞：facet pod 固定在单一工作节点（hostNetwork），滚动时镜像拉取耗时约 12m43s 且曾因节点 ephemeral-storage 低触发驱逐；清理未使用镜像（`crictl rmi --prune`）释放 2G 后磁盘压力解除，新 pod `facet-6db8d5bf4d-hkj26` 拉镜像完成并 1/1 Running。镜像同步链路本次 `facet-346ca56` 经内部镜像中继同步成功（日志 `OK finddata/zhiyantai-facet:facet-346ca56 (1540s)`）。

@@ -1,0 +1,150 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "壹座 · 建队与验收工作台 · 管理看板",
+  "subtitle": "按角色装配工作区领域 Pack：通过 abilityRefs 语义引用平台 Ability base-workspace-assembly@^1.0.0，不复制能力实现。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 3,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 0,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 0,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 0,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-abilities",
+          "type": "metric",
+          "title": "全局 Ability",
+          "static": true,
+          "value": 1,
+          "hint": "abilityRefs",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-abilities",
+          "type": "table",
+          "title": "全局 Ability",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "base-workspace-assembly",
+              "kind": "base-workspace-assembly",
+              "detail": "^1.0.0"
+            }
+          ]
+        },
+        {
+          "id": "table-skills",
+          "type": "table",
+          "title": "技能",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "base-story-acceptance",
+              "kind": "",
+              "detail": "壹座故事级验收聚合与追溯技能：由 gate receipt 与 change 关联算出「这个用户故事验没验过」，输出故事总数、verified 比例、blocked 数，并支持故事→change 与 change→故事双向追溯。用于查故事验收状态、阻断项或做变更加验收面板时。"
+            },
+            {
+              "name": "base-workspace-assembly",
+              "kind": "",
+              "detail": "壹座（Base）按角色装配 workspace 与建队技能：按角色装配套装、专家与首屏，按模板实例化智能体团队并值守，核查工作面、运行记录、RBAC 权限裁决与用量结算。用于搭建团队工作区、实例化团队模板或审计工作面时。"
+            },
+            {
+              "name": "tide-explore",
+              "kind": "",
+              "detail": "调研与蓝图管理（探索态）：对一个领域做事实调研（读台账/数据源/已有 change 与蓝图做核对），与 AI 共创蓝图和目标契约（benchmark/principles/anti_goals + 用户故事 Given/When/Then），落盘 product-blueprints/<domain>.yaml，改既有蓝图走同一 skill 产出 diff 给人看。当用户说调研一下这个领域、帮我想清楚该建什么、写一个蓝图、或改某个领域…"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

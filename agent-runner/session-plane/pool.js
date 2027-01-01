@@ -36,12 +36,51 @@ function newSlot(pool, harness, state) {
 }
 
 // 预先摆好空槽（warm pool 的「造」）。中间层实现会真的把 pod 提前拉起来。
-export function prewarm(pool, harness) {
+export function prewarm(pool, harness, now = 0) {
   const target = pool.targets[harness] ?? 0;
   const current = slotsOf(pool, harness).filter((s) => s.state === "warm").length;
   const created = [];
-  for (let i = current; i < target; i += 1) created.push(newSlot(pool, harness, "warm"));
+  for (let i = current; i < target; i += 1) {
+    const slot = newSlot(pool, harness, "warm");
+    slot.readyAt = now;
+    created.push(slot);
+  }
   return created;
+}
+
+// 池缩小：把超出 target 的空槽（只回收 warm，绝不动 claimed）收掉。
+// 为什么需要它：release() 只在「归还」那一刻看 target；把 target 调小（包括调到 0）之后，
+// 已经摆好的 warm 空槽不会自己消失 —— 「每 harness 常驻一个槽位」就是这么长出来的。
+// 按入池顺序先回收最早的空槽，保留最近摆好的。
+export function shrinkToTarget(pool, { harness = null } = {}) {
+  const removed = [];
+  const harnesses = harness ? [harness] : [...new Set(pool.slots.map((s) => s.harness))];
+  for (const h of harnesses) {
+    const target = pool.targets[h] ?? 0;
+    const warmSlots = pool.slots.filter((s) => s.harness === h && s.state === "warm");
+    const excess = warmSlots.length - target;
+    if (excess <= 0) continue;
+    const victims = new Set(warmSlots.slice(0, excess).map((s) => s.slotId));
+    for (const id of victims) removed.push(id);
+    pool.slots = pool.slots.filter((s) => !victims.has(s.slotId));
+  }
+  return { removed, remaining: pool.slots.length };
+}
+
+// 空闲回收：warm 空槽空闲 ≥ idleMs 就收掉（可把整个池收到 0，即 scale-to-zero）。
+// 空闲起点 = releasedAt（归还入池的时刻），没有则用 readyAt（prewarm 摆好的时刻）。
+export function reapIdle(pool, { now = 0, idleMs = 0, harness = null } = {}) {
+  const removed = [];
+  const keep = [];
+  for (const s of pool.slots) {
+    if (s.state !== "warm") { keep.push(s); continue; }
+    if (harness && s.harness !== harness) { keep.push(s); continue; }
+    const since = s.releasedAt ?? s.readyAt ?? 0;
+    if (now - since >= idleMs) removed.push(s.slotId);
+    else keep.push(s);
+  }
+  pool.slots = keep;
+  return { removed, remaining: pool.slots.length };
 }
 
 export function claim(pool, { harness, sessionId, now = 0 }) {

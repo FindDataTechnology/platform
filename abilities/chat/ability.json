@@ -2,10 +2,225 @@
   "schema": "ability/1",
   "id": "chat",
   "name": "对话能力（会话工具面、对话组件、最近会话看板）",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "domain": "platform",
   "description": "平台级 Chat Ability：统一封装会话列表/读取/新建/重命名/置顶/删除/导出工具面、Thread/ChatPanel/ChatDock 复合组件与最近会话看板。智语房间与 CopilotDock 通过 abilityRefs 语义引用，宿主注入主题/i18n/鉴权/租户/路由；Pack 不复制会话内核。",
   "summary": "对话会话 API 工具面 + 可复用 ChatPanel/ChatDock/Thread 组件 + 最近会话 widget 的平台级可组合 Ability kit；Pack 只做语义引用。",
+  "explain": {
+    "whenToUse": "需要随时接着一次对话继续工作、整理历史会话，或把对话面板嵌进自己的业务界面时。",
+    "delivers": [
+      "列出、读取、新建、重命名、置顶与导出会话",
+      "可复用的对话面板、悬浮对话坞与会话线程组件",
+      "最近会话看板，以及智语、直播等功能集里的对话入口"
+    ],
+    "boundaries": [
+      "能力只提供契约、工具、组件与看板；鉴权、租户隔离、持久化和模型调用由平台与宿主注入。",
+      "不伪造会话内容，不绕过服务端权限裁决，不把会话写进功能集私有状态。"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "When you need to pick up a conversation where it left off, organize past sessions, or embed a chat panel into your own product surface.",
+        "delivers": [
+          "List, read, create, rename, pin and export sessions",
+          "Reusable chat panel, floating dock and thread components",
+          "A recent-sessions dashboard plus chat entry points in packs such as Zhiyu and Live"
+        ],
+        "boundaries": [
+          "The ability defines the contract, tools, components and dashboard; auth, tenancy, persistence and model calls are injected by the platform and host.",
+          "It never fabricates conversation content, bypasses server-side permission checks, or writes sessions into pack-private state."
+        ]
+      },
+      "es": {
+        "whenToUse": "Cuando necesitas retomar una conversación, ordenar sesiones anteriores o integrar un panel de chat en tu propia interfaz.",
+        "delivers": [
+          "Listar, leer, crear, renombrar, fijar y exportar sesiones",
+          "Panel de chat, dock flotante e hilos reutilizables",
+          "Panel de sesiones recientes y accesos de chat en packs como Zhiyu y Live"
+        ],
+        "boundaries": [
+          "La habilidad define contrato, herramientas, componentes y panel; la autenticación, el aislamiento de inquilinos, la persistencia y las llamadas al modelo los inyecta la plataforma y el anfitrión.",
+          "No inventa contenido de conversaciones, no elude el control de permisos del servidor ni guarda sesiones en estado privado del pack."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Lorsqu'il faut reprendre une conversation là où elle s'était arrêtée, organiser les sessions passées ou intégrer un panneau de chat à votre propre interface.",
+        "delivers": [
+          "Lister, lire, créer, renommer, épingler et exporter des sessions",
+          "Panneau de chat, dock flottant et composants de fil réutilisables",
+          "Tableau de bord des sessions récentes et entrées de chat dans des packs comme Zhiyu et Live"
+        ],
+        "boundaries": [
+          "L'ability définit le contrat, les outils, les composants et le tableau de bord ; l'authentification, l'isolation multi-tenant, la persistance et les appels au modèle sont injectés par la plateforme et l'hôte.",
+          "Elle ne fabrique jamais le contenu des conversations, ne contourne pas les contrôles de permissions côté serveur et n'écrit pas les sessions dans l'état privé d'un pack."
+        ]
+      },
+      "ja": {
+        "whenToUse": "会話の続きからすぐ作業したい、過去のセッションを整理したい、既存の業務画面にチャットパネルを埋め込みたいとき。",
+        "delivers": [
+          "セッションの一覧・取得・作成・名称変更・ピン留め・書き出し",
+          "再利用できるチャットパネル、フローティングドック、スレッド部品",
+          "最近のセッション看板と、智語・ライブなどのパック内チャット入口"
+        ],
+        "boundaries": [
+          "Ability は契約・ツール・部品・看板を定義し、認証・テナント分離・永続化・モデル呼び出しはプラットフォームとホストが注入します。",
+          "会話内容を捏造せず、サーバー側の権限判定を回避せず、セッションをパック専用状態へ書き込みません。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "title": "对话",
+    "tagline": "把每一次对话，接成可继续的工作现场",
+    "audience": [
+      "所有人",
+      "团队协作者"
+    ],
+    "highlights": [
+      "接着上次的会话继续，不用重新解释背景",
+      "按项目重命名、置顶、导出关键对话",
+      "把对话面板嵌进智语、直播等工作界面"
+    ],
+    "scenarios": [
+      {
+        "title": "接着上次的工作继续",
+        "description": "调出之前的会话和结论，直接往下推进，不必从头复述背景。",
+        "prompt": "帮我找出最近关于 Tide 能力改造的对话，总结结论，并列出下一步。"
+      },
+      {
+        "title": "把讨论整理成可交付材料",
+        "description": "清理会话标题与置顶顺序，把关键消息导出成一份交接说明。",
+        "prompt": "把最近 7 天关于产品展示面的对话整理成一份交接说明，附上关键决定。"
+      },
+      {
+        "title": "在业务界面里直接对话",
+        "description": "宿主把对话面板嵌进自己的工作流，用户不用切换产品。",
+        "prompt": "在我们的工作台里打开对话面板，帮我起草一份客户回复。"
+      }
+    ],
+    "preview": "chat",
+    "i18n": {
+      "en": {
+        "title": "Chat",
+        "tagline": "Turn every conversation into a workspace you can pick up again",
+        "audience": [
+          "Everyone",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Resume the last session without explaining the context again",
+          "Rename, pin and export important conversations by project",
+          "Embed the chat panel inside Zhiyu, Live and other work surfaces"
+        ],
+        "scenarios": [
+          {
+            "title": "Pick up where you left off",
+            "description": "Bring back the earlier session and its conclusions, then move forward without restating the background.",
+            "prompt": "Find my recent conversation about the Tide ability refactor, summarize the decisions, and list the next steps."
+          },
+          {
+            "title": "Turn a discussion into a handoff",
+            "description": "Clean up titles and pinned order, then export the key messages as a handoff note.",
+            "prompt": "Turn the last 7 days of conversations about the product presentation into a handoff note with key decisions."
+          },
+          {
+            "title": "Chat inside your own workflow",
+            "description": "The host embeds the chat panel directly where people already work.",
+            "prompt": "Open the chat panel in our workbench and help me draft a customer reply."
+          }
+        ]
+      },
+      "es": {
+        "title": "Chat",
+        "tagline": "Convierte cada conversación en un espacio de trabajo retomable",
+        "audience": [
+          "Todos",
+          "Equipo"
+        ],
+        "highlights": [
+          "Retoma la sesión anterior sin volver a explicar el contexto",
+          "Renombra, fija y exporta conversaciones por proyecto",
+          "Integra el panel de chat en Zhiyu, Live y otras interfaces"
+        ],
+        "scenarios": [
+          {
+            "title": "Retoma donde lo dejaste",
+            "description": "Recupera la sesión y sus conclusiones para seguir sin repetir el contexto.",
+            "prompt": "Busca mi conversación reciente sobre la mejora de Ability de Tide, resume las decisiones y enumera los siguientes pasos."
+          },
+          {
+            "title": "Convierte una discusión en un traspaso",
+            "description": "Ordena títulos y fijados, y exporta los mensajes clave como nota de traspaso.",
+            "prompt": "Convierte las conversaciones de los últimos 7 días sobre la presentación del producto en una nota de traspaso con decisiones clave."
+          },
+          {
+            "title": "Conversa dentro de tu flujo de trabajo",
+            "description": "El anfitrión integra el panel de chat donde el equipo ya trabaja.",
+            "prompt": "Abre el panel de chat en nuestro workbench y ayuda a redactar una respuesta a un cliente."
+          }
+        ]
+      },
+      "fr": {
+        "title": "Chat",
+        "tagline": "Faites de chaque conversation un espace de travail que l'on reprend",
+        "audience": [
+          "Tout le monde",
+          "Équipe"
+        ],
+        "highlights": [
+          "Reprenez la session précédente sans réexpliquer le contexte",
+          "Renommez, épinglez et exportez les conversations par projet",
+          "Intégrez le panneau de chat dans Zhiyu, Live et vos interfaces métier"
+        ],
+        "scenarios": [
+          {
+            "title": "Reprendre là où vous vous êtes arrêté",
+            "description": "Retrouvez la session et ses conclusions, puis avancez sans répéter le contexte.",
+            "prompt": "Retrouve ma conversation récente sur la refonte Ability de Tide, résume les décisions et liste les prochaines étapes."
+          },
+          {
+            "title": "Transformer une discussion en passation",
+            "description": "Rangez les titres et les épingles, puis exportez les messages clés dans une note de passation.",
+            "prompt": "Transforme les conversations des 7 derniers jours sur la présentation du produit en note de passation avec les décisions clés."
+          },
+          {
+            "title": "Discuter dans votre propre flux de travail",
+            "description": "L'hôte intègre le panneau de chat là où l'équipe travaille déjà.",
+            "prompt": "Ouvre le panneau de chat dans notre workbench et aide-moi à rédiger une réponse client."
+          }
+        ]
+      },
+      "ja": {
+        "title": "会話",
+        "tagline": "すべての会話を、続きから進められる作業現場に",
+        "audience": [
+          "すべての人",
+          "チームメンバー"
+        ],
+        "highlights": [
+          "背景を説明し直さず、前回のセッションから再開",
+          "プロジェクトごとに会話を名前変更・ピン留め・書き出し",
+          "智語やライブなど業務画面にチャットパネルを埋め込み"
+        ],
+        "scenarios": [
+          {
+            "title": "前回の続きから始める",
+            "description": "以前のセッションと結論を呼び戻し、背景を繰り返さずに作業を進めます。",
+            "prompt": "Tide の Ability 改修に関する最近の会話を探し、決定事項を要約して次の手順を挙げてください。"
+          },
+          {
+            "title": "議論を引き継ぎ資料にまとめる",
+            "description": "タイトルとピン留めを整理し、重要なメッセージを引き継ぎメモとして書き出します。",
+            "prompt": "直近 7 日間の製品表示面に関する会話を、重要な決定を添えた引き継ぎメモにまとめてください。"
+          },
+          {
+            "title": "業務画面の中で直接会話する",
+            "description": "チームが普段使う画面にチャットパネルをそのまま埋め込みます。",
+            "prompt": "ワークベンチでチャットパネルを開き、顧客への返信案を書いてください。"
+          }
+        ]
+      }
+    }
+  },
   "contract": {
     "input": "宿主注入的 current user（auth/tenant 上下文）、fetch 实现与可选 baseUrl；会话 id、标题、置顶标记与导出窗口（all 或 last:1..1000）",
     "output": "会话列表/详情/导出消息窗口、新建/重命名/置顶/删除操作结果，以及 Thread/ChatPanel/ChatDock 组件渲染结果",

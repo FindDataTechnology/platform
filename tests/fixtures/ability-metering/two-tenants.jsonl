@@ -1,0 +1,5 @@
+# 三行样本、两个真 trace（第三行是 trace-1 的重放），用于验收"重放只计一次仍可见"
+{"traceId":"trace-1","subject":"dev-a","tenant":"tenant-a","abilityId":"camera-control","version":"1.0.0","tool":"tap","mode":"cloud","residency":"on-demand","status":"ok","durationMs":800,"warmHit":true}
+{"traceId":"trace-1","subject":"dev-a","tenant":"tenant-a","abilityId":"camera-control","version":"1.0.0","tool":"tap","mode":"cloud","residency":"on-demand","status":"ok","durationMs":800,"warmHit":true}
+{"traceId":"trace-2","subject":"dev-a","tenant":"tenant-a","abilityId":"camera-control","version":"1.0.0","tool":"tap","mode":"cloud","residency":"on-demand","status":"ok","durationMs":400,"warmHit":false}
+{"traceId":"trace-3","subject":"dev-b","abilityId":"shop-data","version":"2.0.0","tool":"query","mode":"cloud","residency":"on-demand","status":"ok","durationMs":100,"warmHit":true}

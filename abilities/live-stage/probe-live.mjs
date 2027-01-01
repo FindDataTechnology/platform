@@ -3,7 +3,7 @@ import fs from "node:fs";
 const DMK = "D:/live-stage/danmaku.jsonl";
 const STATE = "D:/live-stage/state.json";
 const before = fs.readFileSync(STATE, "utf8");
-const t = Date.now();
+const _t = Date.now();
 const text = "壹座是做什么的";
 fs.appendFileSync(DMK, JSON.stringify({ user: "ability-probe", text }) + "\n", "utf8");
 const t0 = Date.now();

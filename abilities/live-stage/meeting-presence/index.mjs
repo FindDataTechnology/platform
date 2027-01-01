@@ -34,7 +34,7 @@ export function createPresence({ vad, sampleRate = 16000, stt = {}, onText, onDr
   let pending = 0;
   let transcribed = 0;
   let dropped = 0;
-  let index = 0;
+  let _index = 0;
 
   const segmenter = createSegmenter({ vad, sampleRate });
 
@@ -62,7 +62,7 @@ export function createPresence({ vad, sampleRate = 16000, stt = {}, onText, onDr
   return {
     segmenter,
     push(frame) {
-      index++;
+      _index++;
       const seg = segmenter.push(frame);
       if (seg) Promise.resolve(handle(seg)).catch((e) => log("handle err", e?.message || e));
       return seg;

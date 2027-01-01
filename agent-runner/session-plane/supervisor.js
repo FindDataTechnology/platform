@@ -178,6 +178,26 @@ export function createSessionSupervisor({
     return [...warm.entries()].flatMap(([harness, list]) => list.map((w) => ({ ...w, harness })));
   }
 
+  // warm 池只是缓存，可以缩到 0（scale-to-zero）：空闲 ≥ idleMs 的 warm 沙箱直接删掉；keep 留最靠后摆好的几个。
+  // 被会话认领中的 Pod 不在 warm map 里，这里碰不到；删 Pod 也同步出 warm 账，不会留下「账上有、实际没」的槽。
+  async function reapWarm({ harness = null, idleMs = 0, keep = 0, now: at = now() } = {}) {
+    const reaped = [];
+    for (const [h, list] of [...warm.entries()]) {
+      if (harness && h !== harness) continue;
+      const newestFirst = [...list].sort((a, b) => (b.readyAt ?? 0) - (a.readyAt ?? 0));
+      const survivors = newestFirst.slice(0, keep);
+      for (const w of newestFirst.slice(keep)) {
+        if (at - (w.readyAt ?? 0) < idleMs) { survivors.push(w); continue; }
+        await k8s.delete({ name: w.name, namespace }).catch(() => {});
+        pods.delete(w.name);
+        reaped.push(w.name);
+      }
+      if (survivors.length) warm.set(h, survivors);
+      else warm.delete(h);
+    }
+    return { reaped };
+  }
+
   function publicView(state) {
     return {
       sessionId: state.lease.sessionId,
@@ -557,7 +577,7 @@ export function createSessionSupervisor({
     };
   }
 
-  return { admit, route, release, recover, restore, wake, suspend, snapshot, pods, pool, sessions, limits, fillWarm, warmSnapshot };
+  return { admit, route, release, recover, restore, wake, suspend, snapshot, pods, pool, sessions, limits, fillWarm, warmSnapshot, reapWarm };
 }
 
 export { createPool, setTarget, prewarm };

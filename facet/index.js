@@ -101,10 +101,12 @@ import { registerDomainOpsRoutes } from "../server/routes/domain-ops.js";
 import { registerRuntimeRoutes } from "./runtime-status.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerAbilityCallRoutes } from "./ability-call-routes.js";
+import { registerAbilityCloudAccessRoutes } from "./ability-cloud-access-routes.js";
 import { registerAbilityOpsRoutes } from "./ability-ops-routes.js";
 import { defaultAbilityOpsProviders } from "../lib/ability-ops.js";
 import { boardSkillOps } from "../lib/board-ops.js";
 import { createAbilityCallStore } from "../lib/ability-call-store.js";
+import { createMemoryCloudAccessStore, createPgCloudAccessStore } from "../lib/ability-cloud-access-store.js";
 import { createDashboardAuthorizer } from "./dashboard-rbac.js";
 import { registerWorkbenchSpecRoutes } from "./workbench-spec-routes.js";
 import { registerConnectorDashboardRoutes } from "./connector-dashboard-routes.js";
@@ -518,6 +520,18 @@ if (rbacPool) {
     authorizer: rbacStore ? createDashboardAuthorizer({ store: rbacStore }) : null,
   });
 }
+// 云端能力访问门（ability-hosting）：设备配对、撤销、授权五元组、短期收窄令牌、调用裁决、计量。
+// 有 PG 就落库（设备/授权/用量/计量样本四张表，首次写入建表），没有就退回内存口子并告警——
+// 内存版行形状与 PG 版一致，换后端不动调用方；但"重启即丢"必须让人看见，不能默默降级。
+const cloudAccessStore = rbacPool
+  ? createPgCloudAccessStore({ query: (sql, params) => rbacPool.query(sql, params) })
+  : createMemoryCloudAccessStore();
+if (!rbacPool) console.warn("[ability-cloud-access] 未配置 PG：设备/授权/用量只在内存里，重启即丢");
+registerAbilityCloudAccessRoutes(app, {
+  store: cloudAccessStore,
+  resolveUser,
+  authorizer: rbacStore ? createDashboardAuthorizer({ store: rbacStore, channel: "facet-cloud-access" }) : null,
+});
 // Personal workbench (per-principal overlay + team-template publish gate).
 registerWorkbenchRoutes(app, {
   resolveUser,

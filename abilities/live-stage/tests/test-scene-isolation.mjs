@@ -15,7 +15,7 @@ process.env.LIVE_STAGE_ROOT = root;
 process.env.LIVE_CONTENT = path.join(root, "content");
 process.env.LIVE_FOLLOWUPS = path.join(root, "followups.jsonl");
 // 每个用例从空待补文件起，保证「待补第 N 号」与录制基线时的起始序号一致。
-const resetFollowups = () => { try { fs.unlinkSync(process.env.LIVE_FOLLOWUPS); } catch (e) {} };
+const resetFollowups = () => { try { fs.unlinkSync(process.env.LIVE_FOLLOWUPS); } catch (_e) {} };
 resetFollowups();
 
 const { answer, activeCorpus, loadOverlay } = await import("../intro-corpus/index.mjs");

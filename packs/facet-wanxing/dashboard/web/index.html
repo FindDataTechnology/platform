@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>万星 · 云端运行工作台 · 管理看板</title>
+<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->
+<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>
+</head>
+<body>
+<main>
+<h1>万星 · 云端运行工作台 · 管理看板</h1>
+<p class="sub">声明上线与交付形态领域 Pack：通过 abilityRefs 语义引用平台 Ability wanxing-declare-run@^1.0.0，不复制能力实现。</p>
+<h2>概览</h2>
+<div class="kpi"><div class="k-label">技能</div><div class="k-value">2</div><div class="k-hint">skills</div></div>
+<div class="kpi"><div class="k-label">岗位</div><div class="k-value">0</div><div class="k-hint">agents</div></div>
+<div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">0</div><div class="k-hint">mcpServers</div></div>
+<div class="kpi"><div class="k-label">声明工具</div><div class="k-value">0</div><div class="k-hint">allowTools</div></div>
+<div class="kpi"><div class="k-label">全局 Ability</div><div class="k-value">1</div><div class="k-hint">abilityRefs</div></div>
+<h2>在册清单</h2>
+<h3>全局 Ability</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>wanxing-declare-run</td><td>wanxing-declare-run</td><td>^1.0.0</td></tr></tbody></table>
+<h3>技能</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>wanxing-control-plane</td><td></td><td>万星统一控制平面与基础设施纳管技能：用一套口径核查线上运行的租约、配额与并发、预算、凭据权限、准入、计量计费、审计、可观测与 SLA，并把 runner 机群、模型网关、registry、记忆、共享工作区、沙箱作为被管对象查看清单/健康/容量/成本/SLA/生命周期。用于查线上运行状态或纳管外部 AI 基础设施时。</td></tr><tr><td>wanxing-declare-run</td><td></td><td>万星「声明即上线」技能：把 agent 服务、模型/推理端点、MCP/工具服务、沙箱或数据抓取作业按一次声明上线，核对驻留、可达、健康自愈与稳定入口，并说明公有云/私有化/多机同形的交付形态与未验收边界。用于上线万星服务或核对声明要素时。</td></tr></tbody></table>
+<p class="sub">来源：packs/facet-wanxing/manifest.json</p>
+</main>
+</body>
+</html>

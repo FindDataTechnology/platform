@@ -30,6 +30,8 @@ export interface VersionedAbilitySummary {
   /** Declared composable delivery surfaces (contract / toolkit / components / dashboards). */
   surfaces?: string[];
   surfaceCounts?: VersionedAbilitySurfaceCounts;
+  /** Optional human-view hint copied from the manifest (never replaces machine semantics). */
+  presentation?: Record<string, unknown>;
 }
 
 export interface VersionedAbilityVersionRef {

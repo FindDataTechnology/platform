@@ -12,6 +12,7 @@ import {
   cmdInit,
   cmdActivate,
   cmdSync,
+  sprintBusy,
   createLogger,
   diskStatus,
   evaluateDiskGuard,
@@ -761,4 +762,37 @@ test("cmdInit installs stable bootstrap + manager and preserves config fields", 
   assert.equal(saved.minFreeBytes, 123456);
   assert.equal(saved.leaseTtlMs, 9000);
   assert.equal(saved.leaseHeartbeatMs, 3000);
+});
+
+test("sprintBusy：sprint 有活会话时不许自动切 release（切一次掐断 18 个会话）", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "runtime-sprint-busy-"));
+  try {
+    const now = 1798839300000;
+    const write = (hb) => fs.writeFileSync(path.join(dir, "sprint.heartbeat"), JSON.stringify(hb));
+    const env = { FACET_DISPATCH_DIR: dir };
+    const alive = () => true;
+    write({ at: now - 1000, phase: "running", slotBudget: { running: 18 }, runners: [{ runId: "run-a", pid: 111 }] });
+    assert.deepEqual(sprintBusy({ env, now, isAlive: alive }), { busy: true, running: 18, liveRunners: 1, phase: "running", reason: null });
+    write({ at: now - 1000, phase: "running", slotBudget: { running: 18 }, runners: [{ runId: "run-a", pid: 111 }] });
+    assert.equal(sprintBusy({ env, now, isAlive: () => false }).busy, false, "runner 已死 → 不挡同步");
+    write({ at: now - 10 * 60 * 1000, phase: "running", slotBudget: { running: 18 }, runners: [{ runId: "run-a", pid: 111 }] });
+    const stale = sprintBusy({ env, now, isAlive: alive });
+    assert.equal(stale.busy, false);
+    assert.equal(stale.reason, "stale-heartbeat");
+    write({ at: now - 1000, phase: "running", slotBudget: { running: 0 }, runners: [] });
+    assert.equal(sprintBusy({ env, now, isAlive: alive }).busy, false, "没有 running 包就不算忙");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sprintBusy：没有心跳文件 → 不挡同步（不能让缺文件变成永远不升级）", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "runtime-sprint-nohb-"));
+  try {
+    const out = sprintBusy({ env: { FACET_DISPATCH_DIR: dir } });
+    assert.equal(out.busy, false);
+    assert.equal(out.reason, "no-heartbeat");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

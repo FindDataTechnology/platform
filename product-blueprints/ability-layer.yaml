@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 20
-updated: '2027-01-01'
+version: 23
+updated: '2027-01-02'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
 problem: 当前能力散落在领域目录、agent pack 与智能体提示词里，能力与具体智能体/会话绑定：升级一个技能 常要改多个智能体；无法回答「当前挂载的是哪一版能力、谁发布的、契约是什么、依赖哪些 MCP、出问题 回滚到哪一版」；跨版本
@@ -584,7 +584,184 @@ user_stories:
     when: 运行 domain-pattern-transition.mjs validate-abilities、check-domain-patterns --strict 与 verifyDomainPattern，并运行 ability-composition/meeting/chat/domain-ability-kits/patrol 契约测试
     then: 17 领域 pinned=17、behind=0、module-gap=0，validate-abilities 36 abilities / 20 packs / 0 errors；ability-composition 门以真实交付面与语义引用（kit=chat@1.0.0 packs=facet-guide,zhiyu；kit=meeting@1.0.0 packs=live-stage,zhiyu）通过；domain-docs-patrol --strict 输出 gaps=0、abilityKitGaps=0，新增缺口仍由 patrol 生成 ability-kit-<domain> active change
 
+- id: us-ability-browser-control
+  title: 浏览器控制成为 ability/1 能力，浏览器引擎只是 provider
+  as_a: r-ability-author
+  i_want: 把浏览器控制做成 ability/1 能力（judge / lease / context 三 op），把 steel / cdp-cloud（及后续 playwright）声明为 providers 绑定，能力清单与 facet/browser-domain 的既有实现及 /api/browser 路由一一对应
+  so_that: 浏览器控制像其它能力一样可注册、可授权、可计量、可替换，换引擎不改能力契约，也不再以「浏览器组件」的身份被烘进平台镜像
+  status: draft
+  links:
+    changes:
+    - ability-cloud-split
+  roles:
+  - r-ability-author
+  - r-agent-runtime
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: abilities/browser-control/ability.json（ability/1）与 facet/browser-domain/providers 下的引擎实现
+    when: 运行 node --test abilities/browser-control.test.mjs
+    then: 清单通过 validateAbilityManifest 与 validateAbilityComposition（declared_surfaces=["contract"]），contract.ops 恰为 judge/lease/context 三件，providers 列举与 providers 目录实际文件（cdp.js、steel.js）逐一对应，多一个或少一个都判红
+  - id: A2
+    given: steel 与 cdp-cloud 两个 provider 与同一份 browser-control 能力清单
+    when: 同一份清单分别以两个 provider 执行 judge 与 lease 调用
+    then: 能力契约（入参/出参形状）不变，provider 只在 providers 声明内按名字替换；provider 名字与 facet/index.js 的接线一致（未接线即红），provider 不支持的调用如实失败，不回落成另一个 provider 假成功
+  - id: A3
+    given: browser-control 声明的 op 路由与 facet/browser-domain/broker.js 实际注册的 /api/browser 路由
+    when: 对比能力声明的路由集合与 broker.js 里 router.post/get 注册的路由集合
+    then: 两者逐条相等（judge→run/evidence，lease→acquire/release/live-view，context 无 HTTP 路由但 context-store.js 存在），不存在只声明不存在的 op，也不存在未声明的调用面
+- id: us-ability-platform-image-split
+  title: 平台镜像不再烘 ability 运行时（browser / harness 各自成像、按预算闸发布）
+  as_a: r-platform-operator
+  i_want: 让 platform 镜像只留平台薄控制面（网关 + 会话路由 + 静态资源），把浏览器运行时与 harness 运行时拆到各自镜像（docker/tool-browser.Dockerfile、docker/harness-runtime.Dockerfile、docker/harness-dsh.Dockerfile）与各自预算闸（docker/image-budgets.json），并按需拉取
+  so_that: 平台镜像从 1.25GB 降到 ≈350MB 级，节点拉取从 13 分钟降到分钟级；能力/运行时升级不带动平台整包重发，平台镜像尺寸本身成为可回归的预算闸
+  status: draft
+  links:
+    changes:
+    - ability-cloud-split
+  roles:
+  - r-platform-operator
+  - r-ability-author
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: docker/image-budgets.json 的 budgets 表与 scripts/image-size-budget.mjs 闸门，线上 platform 镜像 zhiyantai-platform:sha-38eb4f8（压缩 1196.2MB）
+    when: 用线上 platform 镜像与拆薄后镜像分别跑预算检查
+    then: 拆薄前如实判红并列出超出层（/opt/browser-mcp 288.4MB、playwright 依赖 117.7MB、/opt/harness-acp 173.5MB、/opt/dsh 148.4MB、/opt/harness-acp-opencode 104.5MB）；拆薄后压缩体积 ≤350MB 且 platform-api 预算 enforced:true
+  - id: A2
+    given: 拆薄后的 platform 镜像
+    when: 检查镜像层清单
+    then: 不含 Chromium/Playwright（/opt/browser-mcp、playwright install-deps）与 harness 运行时（/opt/harness-acp、/opt/dsh、/opt/harness-acp-opencode）；浏览器与 harness 各自有独立镜像与摘要
+  - id: A3
+    given: 一份 ability（如 browser-control）升级或换 provider
+    when: 发布新版本 ability 并重新解析挂载
+    then: platform 镜像无需重建、Pod 无需重启；能力版本线（注册表 version/digest）与镜像摘要线各自独立
+
+- id: us-ability-cloud-hosting
+  title: 同一份 ability 既装本地也跑万星（宿主档案 + 五项语义闸门 + 部署戳 + service 面）
+  as_a: r-platform-operator
+  i_want: 把能力打成可部署单元：本地与万星共用同一份 manifest，落位差异由宿主能力档案显式化，发布前用五项语义逐字节比对，重件能力以 service 面共享而不搬数据
+  so_that: 客户在本地用和把体系托管到万星时，感知不到能力差异（差异只出现在显式 enhancement 里），我们才敢靠池化经济性去承接托管
+  status: ready
+  links:
+    changes:
+    - ability-hosting
+  roles:
+  - r-platform-operator
+  - r-ability-author
+  - r-agent-runtime
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 同一 ability 在两个落位（本地 cell / 万星池）跑同一套 conformance，其中一边的 allowTools 被改
+    when: 运行 buildParityReport 做五项语义比较
+    then: 判 blocked 并点名 server 与差异工具；五项全等则判 pass，时延/并发等运行质量差异只进 enhancement[]
+  - id: A2
+    given: 宿主档案带未定义字段，或未声明 redundancy / warmPool
+    when: 校验 ability-host-profile/1
+    then: 未知键被拒并点名（HOST_PROFILE_UNKNOWN_FIELD）；缺失字段落 null/[] 并进 unsupported，未声明 redundancy 的宿主不得被判为支持多机冗余
+  - id: A3
+    given: ability 以 device / data / batch 三类共享资源作为 service 面，含内联凭据、data 面导出、heavy 匿名等越界声明
+    when: 校验 ability-service/1 并投影为 ability-endpoints/1
+    then: 内联凭据 ABILITY_SERVICE_SECRET_INLINE、device 面裸 shell ABILITY_SERVICE_UNSAFE_TOOL、重型面匿名 HEAVY_REQUIRES_IDENTITY、data 面导原始行 ABILITY_DATA_EXPORT_FORBIDDEN 分别被拒；合法声明显式列出窄工具面并可投影为端点一行
+  - id: A4
+    given: 部署单元带或不带 facet 校验戳，或戳内 digest / version / kernelVersion 与宿主不符
+    when: 运行 verifyDeployStamp 判定该单元能否在万星运行
+    then: 缺戳 ability_stamp_invalid，内核不符 ability_kernel_mismatch，digest 不符 ability_digest_mismatch，版本不符 ability_version_mismatch，且错误码可区分
+  - id: A5
+    given: 端到端冒烟覆盖 mount → 契约 → 工具面 → 服务面 → 访问门 → 计量
+    when: 运行 node scripts/ability-hosting-demo.mjs
+    then: 20/20 成立；--drift 模式下改动 allowTools 必须让闸门 blocked，证明闸门不是空转
+- id: us-ability-cloud-access-identity
+  title: 本地调云端 ability 必须先登录（设备签名身份 + 收窄令牌 + 单一裁决 + 撤销即失效）
+  as_a: r-agent-runtime
+  i_want: 用设备身份（Ed25519 挑战-应答）换取按 ability@version × 工具子集 × 额度 × 有效期收窄的短期令牌，调用前由单一裁决点判定，撤销后立刻失效
+  so_that: 云端能力不是裸开放：谁能用、能用哪个版本、能用哪些工具、能用多少，全部可判定、可审计、可收回
+  status: ready
+  links:
+    changes:
+    - ability-hosting
+  roles:
+  - r-agent-runtime
+  - r-platform-operator
+  domains:
+  - facet
+  acceptance:
+  - id: A6
+    given: 未配对设备、已配对设备、令牌过宽/过窄、超软配额、授权缺工具等组合
+    when: 运行 decideAbilityAccess 的 deny-first 裁决（撤销 → 未登录 → 令牌 → 授权五元组 → 软配额）
+    then: 未登录 ability_login_required、撤销 ability_device_revoked、令牌不在工具白名单 ability_tool_not_granted、超软配额 allow=true 且 limited=true；令牌字面量不出现在审计摘要；授权五元组可经 HTTP 写入/列出/收回，收回后签令牌立即 ability_grant_missing
+  - id: A7
+    given: 配对请求带重放 nonce、跨设备签名、篡改的过期时间，或合法签名
+    when: 运行 verifyDeviceAttestation 校验 Ed25519 挑战应答
+    then: 重放/跨设备/篡改/过期分别拒绝并给出对应错误码；合法签名通过；PEM 与 base64 SPKI 公钥都被接受
+  - id: A8
+    given: HTTP 面 /devices/challenge、/devices、/devices/revoke、/token、/decide、/metering/* 各入口
+    when: 运行 facet 路由套件（含无身份、RBAC 拒绝、缺密钥签发）
+    then: 每入口权限判定 403 带 decisionId；未登录 401；FACET_ABILITY_TOKEN_SECRET 未配置时签发入口 503 而不是兜底默认密钥
+- id: us-ability-metering-data-model
+  title: 可复算的计量数据（采样 → 归因 → 幂等聚合 → U/h/R），价目后置
+  as_a: r-platform-operator
+  i_want: 每次云端能力调用落一条结构化采样（租户/设备/能力@版本/工具/时长/结果/字节/驻留档/warmHit），能按 traceId 幂等重算，缺归因落 unknown 并在报表可见
+  so_that: 后面接价目只是加视图，不改采集；而"云上比本机更省"这句话有可复算的资源账支撑，不是口头宣称
+  status: ready
+  links:
+    changes:
+    - ability-hosting
+  roles:
+  - r-platform-operator
+  - r-ability-author
+  domains:
+  - facet
+  acceptance:
+  - id: A9
+    given: 同一 trace 重放两次、缺租户的样本、分母为零的资源账
+    when: 运行 normalizeMeteringSample / attributeSample / recomputeUsage / efficiencyMetrics
+    then: 重放只计一次且 deduped 可见；缺租户落 unknown 并出现在 unattributed；分母缺失或为 0 返回 ability_metrics_incomplete 并列缺失项，绝不输出 Infinity
+  - id: A10
+    given: 三行样本（含一条 trace 重放）的 JSONL 文件
+    when: 运行 node scripts/ability-metering-report.mjs <samples.jsonl> --json
+    then: 输出 deduped=1、totals.calls 只算唯一 trace、unattributed 列出未归因 traceId
+  - id: A11
+    given: 云侧池化账本（provisionedUnits=120）与本机常驻账本（provisionedUnits=43200）
+    when: 同一报表附带 --cloud/--local 资源账
+    then: 输出 U（利用率）、h（warm 命中率）、R（本机常驻 / 云侧占用）=360，作为"云上更省"的可复算证据
+- id: us-ability-on-demand-residency
+  title: 云端 agent 只在调用时起、空闲不常驻（本篇只到可判定层）
+  as_a: r-platform-operator
+  i_want: 把驻留档位（resident / on-demand / scheduled）变成宿主与能力都能声明的显式字段，并让"该宿主是否支持 warm 池、通道、冗余"可被判定
+  so_that: 常驻与按需是两种可验收的形态，云端不必为闲置产能付费；唤醒本体（沙箱冷启、warm 槽、会话跨唤醒身份不变）在后续切片落地
+  status: draft
+  links:
+    changes:
+    - ability-hosting
+  roles:
+  - r-platform-operator
+  - r-agent-runtime
+  domains:
+  - facet
+  acceptance:
+  - id: A12
+    given: 宿主档案声明 warmPool / channelRouting / isolation 的不同组合
+    when: 运行 hostProfileSupports 判定某落位能否承载 on-demand 单元（缺省即不支持）
+    then: 未声明 warmPool 的宿主不得被判为支持 on-demand；支持与否由档案字段决定而不是调用方假设
+
 history:
+- version: 23
+  date: '2027-01-02'
+  note: 补齐"登录之后能授权"这一环：新增 PUT/GET/DELETE /api/abilities/cloud-access/grants（授权五元组写入/列出/收回，
+    空工具与过去时间不落库，收回后签令牌立即 ability_grant_missing）；RBAC 动作 15→18；facet 启动时按有无 PG 选
+    落库或内存 store 并告警；demo 22/22，路由套件 23/23，gate 相关 69/69。
+- version: 22
+  date: '2027-01-02'
+  note: 与 browser-control / ability-cloud-split 同日落：新增 ability-hosting 四篇（us-ability-cloud-hosting、us-ability-cloud-access-identity、
+    us-ability-metering-data-model 为 ready；us-ability-on-demand-residency 为 draft，只到驻留声明可判定层）。实测 114/114 + demo 20/20（--drift 仍 blocked）。
+- version: 21
+  date: '2027-01-02'
+  note: 立 ability-cloud-split change 并挂两条故事：us-ability-browser-control（browser-control@1.0.0 落 abilities/browser-control/ability.json 与 abilities/browser-control.test.mjs，contract 三 op judge/lease/context + providers steel/cdp-cloud 与真实 provider 文件、facet/index.js 接线、broker.js 路由双向对账，3/3 通过）；us-ability-platform-image-split（platform 镜像拆薄与 350MB 预算闸，draft，Dockerfile/CI 改造在 tasks 2.x 未做）。同步修正「浏览器引擎只是 provider」的表述：此前线上 73 条 ability 无 browser，能力只存在于四处分散实现。
 - version: 20
   date: '2027-01-01'
   note: 完成 Ability 组装首批样板与全领域缺口闭环：新增 chat@1.0.0 四面交付（chat toolkit 7 工具、Thread/ChatPanel/ChatDock、最近会话 dashboard），packs/zhiyu 与 packs/facet-guide 语义引用，MeetingRoomPage 挂载 ChatPanel、CopilotDock 复用 ChatDock 并保留原 testid；16 个领域落地 contract Ability 并由对应 pack（含 facet-*/wire-*/constellation-video-creation/domain-mcp-*）通过 abilityRefs 引用，domain-ability-kits 契约测试覆盖；domain-docs-patrol --strict 输出 gaps=0/abilityKitGaps=0；validate-abilities 36 abilities / 20 packs / 0 errors。

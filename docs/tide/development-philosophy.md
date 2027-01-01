@@ -130,6 +130,7 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 4. **分层复用，不做巨型 UI 单体**：Ability 提供原子组件、复合组件（如 `ChatPanel` / `ChatDock` / `Thread`、`RecordingButton` / `MinutesEditor`）与可组合 dashboard 模板；pack 负责页面编排、品牌与业务组合，可组合/裁剪/覆写 widget 模板。
 5. **每个交付面都要有证据**：声明的 tool / component / widget 必须有契约测试或可运行证据，UI 面按可验证性红线留视觉证据；引用解析失败、版本不兼容或宿主能力缺失时必须可见降级，不得静默伪造。每次新增面走语义化版本，破坏性变更升 major 并声明迁移。
 6. **范式级迁移，不做一次性大爆炸**：本要求进入下一轮领域范式（5 套业务范式 `0.5.0`）的必过门，经 `domain-pattern` 的版本化、blueprint pin 与逐域迁移落地；0.5.0 迁移完成前，所有新增/修改的 Ability、pack 与 dashboard 立即按本原则审查。先用 `meeting` 与 `chat` 两个平台 Ability 各被 ≥2 个 pack 引用做样板验证，再推广到其他横向能力。
+7. **一份能力，双面呈现（2027-01-02）**：同一份 manifest 单源事实，机器视图给 AI/构建者读完整 contract/toolkit/components/dashboards/verifiers 与版本，人类视图默认回答「一句话能帮我做什么 / 典型场景 / 可用入口 / 可交互预览」，技术规格折叠到「给开发者 / AI 读」。人类投影必须由 manifest 只读派生（`presentation?` + 既有字段，缺省保守派生），不得另写一套会漂移的文案；`presentation` 走 kernel fail-closed 校验并随版本发布。`#/abilities` 默认人类视角、可切建设视角，`#/abilities/:id` 保留全部机器可读规格。裁决见 `docs/adr/0040-ability-dual-presentation-single-source.md`。
 
 ## 资产耐久性范式（范式级，强制，2027-01-01）：规范只能发新版本，实现按规范增量重生
 

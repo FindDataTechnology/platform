@@ -314,6 +314,30 @@ check("warm 池：认领失败的 warm 沙箱被删掉并回落冷建（不把�
   assert.equal(k8s.pods.size, 1);
 });
 
+check("warm 池：可缩到 0 —— 空闲 warm 沙箱被 reapWarm 删掉并销账，认领中的会话 Pod 不受影响", async () => {
+  const k8s = fakeK8sWithRunners();
+  const sup = createSessionSupervisor({ image: IMG, k8s });
+  const [, w2] = await sup.fillWarm({ harness: "claude-code", count: 2 });
+  assert.equal(sup.warmSnapshot().length, 2);
+  const a = await sup.admit({ sessionId: "s-reap", userId: "u1", harness: "claude-code" });
+  assert.equal(a.pod.warmHit, true, "先从 warm 池认领一个");
+
+  const r = await sup.reapWarm({ harness: "claude-code", idleMs: 0 });
+  assert.deepEqual(r.reaped, [w2.name], "空着的那个 warm 沙箱被回收");
+  assert.equal(sup.warmSnapshot().length, 0, "warm 账清零（缩到 0）");
+  assert.equal(k8s.pods.has(w2.name), false, "被 reap 的 warm Pod 必须真删");
+  assert.equal(k8s.pods.has(a.pod.name), true, "认领中的会话 Pod 不能被 warm 回收碰到");
+
+  // keep 语义：摆回 2 个 warm，keep=1 时只回收 1 个
+  await sup.fillWarm({ harness: "claude-code", count: 2 });
+  const r2 = await sup.reapWarm({ harness: "claude-code", idleMs: 0, keep: 1 });
+  assert.equal(r2.reaped.length, 1);
+  assert.equal(sup.warmSnapshot().length, 1);
+
+  await sup.release("s-reap");
+  for (const p of k8s.pods.values()) await p.runner.close().catch(() => {});
+});
+
 check("6.1 日志 sink：每条事件都落 sink（含 userId），异步失败计入 snapshot.logSinkErrors", async () => {
   const k8s = fakeK8s();
   const seen = [];

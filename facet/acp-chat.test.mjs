@@ -87,6 +87,9 @@ rl.on("line", (line) => {
   if (msg.method === "initialize") {
     return send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1, agentInfo: { name: "fake-acp", version: "1.0.0" }, agentCapabilities: {} } });
   }
+  if (msg.method === "session/load" || msg.method === "session/resume") {
+    return send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: msg.params?.sessionId ?? "fake-session" } });
+  }
   if (msg.method === "session/new") {
     mcpServersSeen = Array.isArray(msg.params?.mcpServers) ? msg.params.mcpServers : [];
     send({

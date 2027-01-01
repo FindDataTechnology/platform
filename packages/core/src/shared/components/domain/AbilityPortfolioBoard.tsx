@@ -317,7 +317,12 @@ export function AbilityPortfolioBoard({
       </div>
 
       <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{zh ? "能力建设看板" : "Ability portfolio board"}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight">{zh ? "能力建设看板" : "Ability portfolio board"}</h1>
+          <span className="rounded-full border border-border px-2 py-0.5 text-[0.68rem] text-muted-foreground">
+            {zh ? "构建者 / 运营视图" : "Builder / operations view"}
+          </span>
+        </div>
         <p className="max-w-3xl text-sm text-muted-foreground">
           {zh
             ? "一页看清 17 个领域的建设进度。「方案能力」是蓝图中登记的能力项，「已发布 Ability」才是可绑定、可上线的版本化对象；Ability 以契约（contract）为必选交付面，可携带 toolkit 工具面、components 组件、dashboards 看板，宿主注入主题/i18n/鉴权/租户/路由。公共能力目录只展示已发布 Ability，建设与运营在这里管理。"

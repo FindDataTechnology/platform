@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 const KB_URL = new URL("./kb.json", import.meta.url);
 let KB = [];
-try { KB = JSON.parse(fs.readFileSync(KB_URL, "utf8")); } catch (e) { KB = []; }
+try { KB = JSON.parse(fs.readFileSync(KB_URL, "utf8")); } catch (_e) { KB = []; }
 
 export function kbCount() { return KB.length; }
 

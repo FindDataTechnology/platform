@@ -98,6 +98,7 @@ test("collectSlotReport：在跑会话按 workstream 汇总，名义额度单独
     records,
     liveRunnerIds: new Set(["run-a-1", "run-b-1", "run-b-2", "run-nocap"]),
     leases: { limit: 12, active: 0, free: 12, leases: [] },
+    dispatchBudget: null,
     sessions: 3,
     swap: { totalMb: 10240, usedMb: 1024 },
   });
@@ -117,6 +118,7 @@ test("collectSlotReport：在跑会话按 workstream 汇总，名义额度单独
     records,
     liveRunnerIds: new Set(["run-a-1", "run-b-1", "run-b-2", "run-nocap"]),
     leases: { limit: 2, active: 0, free: 2, leases: [] },
+    dispatchBudget: null,
     sessions: 0,
     swap: null,
   });
@@ -137,6 +139,7 @@ test("孤儿 sprint 留下的 running 没有活着 runner 在带 → 不算占�
     records: [orphan, real],
     liveRunnerIds: new Set(["run-real-1"]),
     leases: { limit: 12, active: 0, free: 12, leases: [] },
+    dispatchBudget: null,
     sessions: 1,
     swap: null,
   });
@@ -158,6 +161,51 @@ test("liveRunnerSprintIds：只认 pid 还活着的 runner（workstream / 单 ru
     fs.writeFileSync(path.join(dir, "sprint-runner.json"), JSON.stringify({ sprintId: "legacy-live", pid: 444 }));
     const ids = liveRunnerSprintIds(dir, { isAlive: (pid) => [111, 333, 444].includes(pid) });
     assert.deepEqual([...ids].sort(), ["legacy-live", "run-live", "sprint-live"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("collectSlotReport：总量以派发心跳为准，shell 自己算的数只作对照（命令说 12、泵按 18 跑的老毛病）", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slot-heartbeat-"));
+  try {
+    const now = 1798838600000;
+    fs.writeFileSync(path.join(dir, "sprint.heartbeat"), JSON.stringify({
+      at: now - 15000,
+      phase: "running",
+      slotBudget: { total: 18, source: "FACET_SLOT_TOTAL", ceiling: 12, requested: 18, clamped: false, running: 18, granted: 18 },
+    }));
+    const env = { FACET_DISPATCH_DIR: dir };
+    const base = { env, hw: H8, records: [], liveRunnerIds: new Set(), leases: { limit: 18, active: 0, free: 18, leases: [] }, swap: null };
+    const fresh = collectSlotReport({ ...base, sessions: 18, now });
+    assert.equal(fresh.budget.total, 18, "派发进程按 FACET_SLOT_TOTAL=18 花槽位，命令就得报 18");
+    assert.equal(fresh.budget.from, "dispatch");
+    assert.equal(fresh.budget.source, "FACET_SLOT_TOTAL");
+    assert.equal(fresh.cliBudget.total, 12, "本 shell 没带派发环境：按硬件算是 12，只作对照");
+    const expired = collectSlotReport({ ...base, sessions: 0, now: now + 11 * 60 * 1000 });
+    assert.equal(expired.budget.from, "cli", "心跳过期（>10min）就不该再冒充真相");
+    assert.equal(expired.budget.total, 12);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("collectSlotReport：心跳里没有 slotBudget（旧版本/派发没起来）→ 退回本 CLI 环境，不报假总量", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slot-heartbeat-empty-"));
+  try {
+    fs.writeFileSync(path.join(dir, "sprint.heartbeat"), JSON.stringify({ at: Date.now(), phase: "idle" }));
+    const report = collectSlotReport({
+      env: { FACET_DISPATCH_DIR: dir, FACET_SLOT_TOTAL: "6" },
+      hw: H8,
+      records: [],
+      liveRunnerIds: new Set(),
+      leases: { limit: 6, active: 0, free: 6, leases: [] },
+      sessions: 0,
+      swap: null,
+    });
+    assert.equal(report.budget.from, "cli");
+    assert.equal(report.budget.total, 6);
+    assert.equal(report.dispatch, null);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -115,6 +115,8 @@ test("⑤ 真 ACP：per-task cwd 各自 session/new，finally 后 adapter 无 se
 test("⑤ releaseSession 后同 key 再 turn 走 session/new（不 resume）", async () => {
   const root = tmp("acp-release-root-");
   const logFile = path.join(root, "events.jsonl");
+  const prevTranscriptIndex = process.env.FACET_ACP_TRANSCRIPTS_INDEX;
+  process.env.FACET_ACP_TRANSCRIPTS_INDEX = path.join(root, "acp-transcripts.json");
   const adapter = new AcpHarnessAdapter({
     key: "test",
     spawnSpec: { command: process.execPath, args: [FAKE_AGENT], cwd: root, env: { ...process.env, FAKE_ACP_LOG: logFile } },
@@ -140,6 +142,8 @@ test("⑤ releaseSession 后同 key 再 turn 走 session/new（不 resume）", a
     }
   } finally {
     await adapter.stop();
+    if (prevTranscriptIndex === undefined) delete process.env.FACET_ACP_TRANSCRIPTS_INDEX;
+    else process.env.FACET_ACP_TRANSCRIPTS_INDEX = prevTranscriptIndex;
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

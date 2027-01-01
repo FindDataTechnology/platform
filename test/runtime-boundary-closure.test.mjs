@@ -14,6 +14,8 @@ import {
   buildSandboxSpawnSpec,
   allowedDomainForUrl,
   allowedDomainsFromValue,
+  resolveSrtCliPath,
+  srtOsSandboxAvailable,
 } from "../lib/runtime-sandbox.js";
 import { acpLandingFor, assertContextLanding } from "../agent-runner/compose-acp.js";
 
@@ -37,7 +39,7 @@ const settingsOf = (policy) => JSON.parse(policy.osSandbox.profile);
 
 test("write roots grant only runtime state, never the harness config tree", () => {
   const { home, cwd } = world();
-  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: process.platform });
+  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: process.platform, linuxDependenciesAvailable: true });
   assert.ok(policy.writeRoots.includes(path.join(home, ".claude", "projects")), "session log dir must be writable");
   assert.ok(policy.writeRoots.includes(path.join(home, ".codex", "sessions")), "codex sessions dir must be writable");
   assert.ok(!policy.writeRoots.includes(path.join(home, ".claude")), "~/.claude as a whole must NOT be writable");
@@ -49,7 +51,7 @@ test("write roots grant only runtime state, never the harness config tree", () =
 test("srt settings carry explicit denyWrite + denyRead and glob rules for future files", () => {
   const { home, cwd } = world();
   const policy = compileSandboxPolicy(boundary, {
-    cwd, home, platform: process.platform, allowedDomains: ["api.example.com:443"],
+    cwd, home, platform: process.platform, allowedDomains: ["api.example.com:443"], linuxDependenciesAvailable: true,
   });
   assert.equal(policy.osSandbox.engine, "srt");
   assert.equal(policy.osSandbox.version, "0.0.84");
@@ -70,7 +72,7 @@ test("srt settings carry explicit denyWrite + denyRead and glob rules for future
 
 test("doubao 自己的会话库 ~/Doubao/chats 进入 allowWrite，~/Doubao 其余仍然禁写", () => {
   const { home, cwd } = world();
-  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: process.platform });
+  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: process.platform, linuxDependenciesAvailable: true });
   const chats = path.join(home, "Doubao", "chats");
   const doubao = path.join(home, "Doubao");
   assert.deepEqual(policy.writeReAllows, [chats], "只开 chats 这一个子目录");
@@ -98,7 +100,7 @@ test("macOS srt grants doubao CLI local IPC so real doubao ACP can initialize", 
     "com.apple.SystemConfiguration.configd",
     "com.apple.trustd.agent",
   ]);
-  const linux = settingsOf(compileSandboxPolicy(boundary, { cwd, home, platform: "linux" }));
+  const linux = settingsOf(compileSandboxPolicy(boundary, { cwd, home, platform: "linux", linuxDependenciesAvailable: true }));
   assert.equal(linux.network.allowUnixSockets, undefined, "macOS-only IPC grants must not leak to Linux");
   assert.equal(linux.network.allowMachLookup, undefined, "macOS-only IPC grants must not leak to Linux");
 });
@@ -134,6 +136,7 @@ test("macOS direct-network doubao sessions use the srt filesystem-only launcher"
     boundary,
     allowedDomains: ["www.doubao.com:443"],
     directNetwork: true,
+    linuxDependenciesAvailable: true,
   });
   assert.equal(linux.enforcement.network, "srt-proxy-allowlist");
 });
@@ -141,11 +144,30 @@ test("macOS direct-network doubao sessions use the srt filesystem-only launcher"
 test("srt is available on darwin/linux/win32 when the pinned package is installed", () => {
   const { home, cwd } = world();
   for (const platform of ["darwin", "linux", "win32"]) {
-    const policy = compileSandboxPolicy(boundary, { cwd, home, platform });
+    const policy = compileSandboxPolicy(boundary, { cwd, home, platform, linuxDependenciesAvailable: true });
     assert.equal(policy.osSandbox.available, true, platform);
     assert.equal(policy.osSandbox.backend, `${platform}:srt`);
     assert.equal(policy.network.backend, "srt-proxy-allowlist");
   }
+});
+
+test("linux srt requires bwrap and socat on PATH; missing deps degrade to policy-only", () => {
+  const { home, cwd } = world();
+  const policy = compileSandboxPolicy(boundary, {
+    cwd, home, platform: "linux", linuxDependenciesAvailable: false,
+  });
+  assert.equal(policy.osSandbox.available, false);
+  assert.equal(policy.osSandbox.profile, null);
+  assert.equal(policy.osSandbox.backend, "process-policy");
+  // With FACET_SANDBOX_REQUIRE the same host fails closed instead of lying.
+  assert.throws(
+    () => compileSandboxPolicy(boundary, {
+      cwd, home, platform: "linux", linuxDependenciesAvailable: false, requireOsSandbox: true,
+    }),
+    (err) => err.code === "SANDBOX_UNAVAILABLE" && err.details?.linuxDependenciesAvailable === false,
+  );
+  assert.equal(srtOsSandboxAvailable({ platform: "linux", envPath: "/nonexistent" }), false);
+  assert.equal(srtOsSandboxAvailable({ platform: "darwin", envPath: "/nonexistent" }), Boolean(resolveSrtCliPath()));
 });
 
 test("requireOsSandbox fails closed instead of pretending enforcement", () => {
@@ -170,7 +192,7 @@ test("spawn spec wraps with the pinned srt CLI and writes a per-spawn settings f
   const { home, cwd } = world();
   const spec = buildSandboxSpawnSpec({
     command: "/bin/echo", args: ["x"], cwd, boundary, home,
-    platform: process.platform, allowedDomains: ["api.anthropic.com:443"],
+    platform: process.platform, allowedDomains: ["api.anthropic.com:443"], linuxDependenciesAvailable: true,
   });
   assert.equal(spec.command, process.execPath);
   assert.equal(spec.args[0], spec.policy.osSandbox.command);
