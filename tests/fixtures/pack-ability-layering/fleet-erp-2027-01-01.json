@@ -1,0 +1,341 @@
+{
+ "provenance": {
+  "source_repo": "FindDataTechnology/fleet-packs",
+  "source_path": "erp/",
+  "source_commit": "254b139（本地基准快照）+ 71c42d2（erp/erp-order-to-cash-fleet 声明 abilityRefs，已 push 到 main）",
+  "generated_by": "scripts/pack-fixture-from-fleet.py",
+  "note": "快照用于离线可复现的分层闸验收；线上注册表 pack 不在此快照内"
+ },
+ "packs": [
+  {
+   "id": "erp-billing-fleet-roles",
+   "name": "ERP 计费规则与费用三岗岗位包",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [
+     "erp-billing-discipline"
+    ],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-billing-fleet-roles/manifest.json"
+  },
+  {
+   "id": "erp-billing-fleet",
+   "name": "ERP 计费规则与费用团队",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-billing-fleet/manifest.json"
+  },
+  {
+   "id": "erp-credit-fleet-roles",
+   "name": "ERP 信用额度三岗岗位包",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [
+     "erp-credit-discipline"
+    ],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-credit-fleet-roles/manifest.json"
+  },
+  {
+   "id": "erp-credit-fleet",
+   "name": "ERP 信用额度团队",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-credit-fleet/manifest.json"
+  },
+  {
+   "id": "erp-fact-intake-fleet-roles",
+   "name": "ERP 事实接入与数量面三岗岗位包",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [
+     "erp-fact-intake-discipline"
+    ],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-fact-intake-fleet-roles/manifest.json"
+  },
+  {
+   "id": "erp-fact-intake-fleet",
+   "name": "ERP 事实接入与数量面团队",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-fact-intake-fleet/manifest.json"
+  },
+  {
+   "id": "erp-invoice-fleet-roles",
+   "name": "ERP 发票与对账三岗岗位包",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [
+     "erp-invoice-recon-discipline"
+    ],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-invoice-fleet-roles/manifest.json"
+  },
+  {
+   "id": "erp-invoice-fleet",
+   "name": "ERP 发票与对账团队",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-invoice-fleet/manifest.json"
+  },
+  {
+   "id": "erp-ledger-kernel-pack",
+   "name": "ERP 账本内核能力包",
+   "badge": "toolkit",
+   "team": {
+    "state": "undeclared"
+   },
+   "manifest": {
+    "skills": [
+     "erp-ledger-discipline"
+    ],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-ledger-kernel-pack/manifest.json"
+  },
+  {
+   "id": "erp-order-to-cash-fleet-roles",
+   "name": "ERP 订单到收款三岗岗位包",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [
+     "erp-order-to-cash-discipline"
+    ],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-order-to-cash-fleet-roles/manifest.json"
+  },
+  {
+   "id": "erp-order-to-cash-fleet",
+   "name": "ERP 订单到收款团队",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
+   },
+   "source": "erp-order-to-cash-fleet/manifest.json"
+  },
+  {
+   "id": "erp-payables-fleet-roles",
+   "name": "ERP 应收应付巡检三岗岗位包",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [
+     "erp-payables-discipline"
+    ],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-payables-fleet-roles/manifest.json"
+  },
+  {
+   "id": "erp-payables-fleet",
+   "name": "ERP 应收应付巡检团队",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-payables-fleet/manifest.json"
+  },
+  {
+   "id": "erp-posting-fleet-roles",
+   "name": "ERP 过账规则治理三岗岗位包",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [
+     "erp-posting-discipline"
+    ],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-posting-fleet-roles/manifest.json"
+  },
+  {
+   "id": "erp-posting-fleet",
+   "name": "ERP 过账规则治理团队",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [],
+    "mcpServers": [
+     "fd-erp-ledger-mcp"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-posting-fleet/manifest.json"
+  },
+  {
+   "id": "erp-team-forge-roles",
+   "name": "ERP 团队铸造三岗岗位包",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [
+     "erp-team-forge-discipline"
+    ],
+    "mcpServers": [
+     "fleet-architect",
+     "actions"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-team-forge-roles/manifest.json"
+  },
+  {
+   "id": "erp-team-forge",
+   "name": "ERP 团队铸造舰",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [],
+    "mcpServers": [
+     "fleet-architect",
+     "actions"
+    ],
+    "abilityRefs": []
+   },
+   "source": "erp-team-forge/manifest.json"
+  },
+  {
+   "id": "supply-chain-recon-roles",
+   "name": "ERP 仓配分销三岗能力包",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [
+     "erp-supply-recon-discipline"
+    ],
+    "mcpServers": [
+     "fd-erp-ledger-mcp",
+     "fd-info"
+    ],
+    "abilityRefs": []
+   },
+   "source": "supply-chain-recon-roles/manifest.json"
+  },
+  {
+   "id": "supply-chain-warehousing-fleet",
+   "name": "ERP 仓配分销值守团队",
+   "badge": null,
+   "team": {
+    "state": "present"
+   },
+   "manifest": {
+    "skills": [],
+    "mcpServers": [
+     "fd-erp-ledger-mcp",
+     "fd-info"
+    ],
+    "abilityRefs": []
+   },
+   "source": "supply-chain-warehousing-fleet/manifest.json"
+  }
+ ]
+}

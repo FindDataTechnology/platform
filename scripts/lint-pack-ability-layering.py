@@ -74,12 +74,24 @@ def evaluate(details, abilities, ability_note):
         ]
         skills = [s for s in skills if s]
         uses = None
-        if isinstance(manifest.get("uses"), dict):
-            uses = manifest["uses"].get("abilities")
-        uses = uses or manifest.get("abilities") or []
-        if isinstance(uses, str):
-            uses = [uses]
-        uses = [str(u) for u in uses if u]
+        # 真实字段是 manifest.abilityRefs（pack-manifest 校验器 + 解析内核都认它）；
+        # uses.abilities / abilities 只作历史形态兼容，不是新写法
+        raw = manifest.get("abilityRefs")
+        if raw is None and isinstance(manifest.get("uses"), dict):
+            raw = manifest["uses"].get("abilities")
+        if raw is None:
+            raw = manifest.get("abilities")
+        if isinstance(raw, str):
+            raw = [raw]
+        uses = []
+        for r in (raw or []):
+            if isinstance(r, str):
+                uses.append(r.strip())
+            elif isinstance(r, dict) and r.get("id"):
+                rid = str(r["id"])
+                rng = str(r.get("range") or "*")
+                uses.append(rid if rng == "*" else f"{rid}@{rng}")
+        uses = [u for u in uses if u]
         for s in skills:
             skill_owner[s].append(str(d.get("name")))
         rows.append({
@@ -97,12 +109,12 @@ def evaluate(details, abilities, ability_note):
         if r["klass"] == "solution":
             if not r["uses_abilities"]:
                 violations.append({"rule": "R1", "pack": r["name"], "severity": "fail",
-                                   "detail": f"solution 没有 uses.abilities 声明（内嵌 {r['skills']} 个 skill）"})
+                                   "detail": f"solution 没有 abilityRefs 声明（内嵌 {r['skills']} 个 skill）"})
             elif abilities is None:
                 violations.append({"rule": "R4", "pack": r["name"], "severity": "unknown",
                                    "detail": f"声明了 {len(r['uses_abilities'])} 个 ability，但没有能力目录可核对"})
             else:
-                missing = [a for a in r["uses_abilities"] if a not in abilities]
+                missing = [a for a in r["uses_abilities"] if a.split("@")[0] not in abilities]
                 if missing:
                     violations.append({"rule": "R4", "pack": r["name"], "severity": "fail",
                                        "detail": f"引用未注册 ability：{', '.join(missing[:5])}"})
@@ -125,6 +137,23 @@ def evaluate(details, abilities, ability_note):
         "unknown": sum(1 for v in violations if v["severity"] == "unknown"),
     }
     return summary, violations, rows
+
+
+def verdict_exit_code(*, expect_mode: bool, expect_bad: list, ratchet_fail: int,
+                      baseline_mode: bool, fail_count: int) -> int:
+    """闸的退出码裁决（纯函数，便于自检）。
+
+    expect_mode：给了 --expect-clean，只对被点名的 pack 裁决，域内其他包的历史欠账不构成本次失败；
+    baseline_mode：给了 --baseline，历史欠账不阻断，只看增量；
+    否则：有任何 fail 级违规即非零退出。
+    """
+    if expect_mode and expect_bad:
+        return 1
+    if ratchet_fail:
+        return 1
+    if expect_mode or baseline_mode:
+        return 0
+    return 1 if fail_count else 0
 
 
 def ratchet_growth(current: dict, base_counts: dict) -> dict:
@@ -150,8 +179,11 @@ def self_test() -> int:
     ghost = {"name": "dangling", "badge": "blueprint", "team": {"state": "present"},
              "manifest": {"skills": [], "uses": {"abilities": ["ab-ghost"]}}}
 
+    refs_team = {"name": "refs-team", "badge": "blueprint", "team": {"state": "present"},
+                 "manifest": {"skills": [], "abilityRefs": ["ab-core", {"id": "ab-ledger", "range": "^1"}]}}
     cases = [
         ("合规 solution 零违规", [ok_team], {"ab-core"}, set(), True),
+        ("用真实字段 abilityRefs 的 solution 零违规", [refs_team], {"ab-core", "ab-ledger"}, set(), True),
         ("solution 内嵌 skills 报 R1", [bad_team], {"ab-core"}, {"R1"}, False),
         ("混装超阈值报 R2", [bundle], None, {"R2"}, False),
         ("重复 skill 报 R3", [dup1, dup2], None, {"R3"}, False),
@@ -175,10 +207,22 @@ def self_test() -> int:
     if ratchet_growth({"R1": 0}, {"R1": 5}):
         failures.append("棘轮：减少不该拦")
 
+    # 退出码裁决：--expect-clean 只对被点名的 pack 负责（域内其他包欠账不算本次失败）
+    if verdict_exit_code(expect_mode=True, expect_bad=[], ratchet_fail=0, baseline_mode=False, fail_count=17) != 0:
+        failures.append("退出码：expect-clean 零违规必须 0，即使域内还有别的包 fail")
+    if verdict_exit_code(expect_mode=True, expect_bad=["x"], ratchet_fail=0, baseline_mode=False, fail_count=0) != 1:
+        failures.append("退出码：expect-clean 命中违规必须非零")
+    if verdict_exit_code(expect_mode=False, expect_bad=[], ratchet_fail=0, baseline_mode=False, fail_count=3) != 1:
+        failures.append("退出码：默认模式有 fail 必须非零")
+    if verdict_exit_code(expect_mode=False, expect_bad=[], ratchet_fail=0, baseline_mode=True, fail_count=3) != 0:
+        failures.append("退出码：棘轮模式不该被历史欠账阻断")
+    if verdict_exit_code(expect_mode=True, expect_bad=[], ratchet_fail=1, baseline_mode=True, fail_count=0) != 1:
+        failures.append("退出码：棘轮增量必须阻断（即使 expect-clean 绿）")
+
     if failures:
         print(json.dumps({"self_test": "fail", "cases": len(cases), "failures": failures}, ensure_ascii=False, indent=1))
         return 1
-    print(json.dumps({"self_test": "pass", "cases": len(cases), "bundle_limit": BUNDLE_SKILL_LIMIT}, ensure_ascii=False))
+    print(json.dumps({"self_test": "pass", "cases": len(cases), "verdict_cases": 5, "bundle_limit": BUNDLE_SKILL_LIMIT}, ensure_ascii=False))
     return 0
 
 
@@ -189,6 +233,8 @@ def main() -> int:
     ap.add_argument("--packs-fixture", default=None, help="离线 pack 详情 JSON（列表）")
     ap.add_argument("--baseline", default=None, help="基线 JSON：只拦超出基线的增量违规（棘轮）")
     ap.add_argument("--write-baseline", default=None, help="把当前计数写成基线 JSON")
+    ap.add_argument("--expect-clean", action="append", default=None,
+                    help="指定某个 pack 必须零违规（按域迁移完成判据用），可重复")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
@@ -249,9 +295,23 @@ def main() -> int:
             fh.write(render(payload))
         print(f"已写 {args.out_dir}/ability-layering-lint-{today}.md")
 
+    if args.expect_clean:
+        bad = []
+        for want in args.expect_clean:
+            hit = [v for v in violations if want in str(v.get("pack") or "")]
+            print(f"--expect-clean {want}：{'零违规' if not hit else f'{len(hit)} 条违规 {[v["rule"] for v in hit]}'}")
+            if hit:
+                bad.append(want)
+        if bad:
+            return 1
+
     if ratchet_fail:
         return 1
     if args.baseline:
+        return 0
+    if args.expect_clean:
+        # 只对 --expect-clean 指定的 pack 裁决：域内其他包的历史欠账不构成本次失败，
+        # 否则「一个包迁移到位」永远无法单独转绿。
         return 0
     return 1 if summary["fail"] > 0 else 0
 
@@ -268,7 +328,7 @@ def render(payload: dict) -> str:
         "",
         "| 规则 | 含义 |",
         "|---|---|",
-        "| R1 | solution 必须声明 `uses.abilities`，不许用内嵌 skills 顶替 |",
+        "| R1 | solution 必须在 `abilityRefs` 里声明能力引用，不许用内嵌 skills 顶替 |",
         "| R2 | 混装包 skill 超阈值必须带拆分/退役计划 |",
         "| R3 | 同一 skill 名不许出现两个包（能力应只在 Ability 层） |",
         "| R4 | 声明的 ability 必须能在能力目录解析 |",

@@ -21,10 +21,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: 六样本自检
+      - name: 自检（规则样本 + 退出码裁决）
         run: python3 scripts/lint-pack-ability-layering.py --self-test | tee /tmp/self-test.json
       - name: 离线样本：能力目录可解析
         run: python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/resolved.json --ability-source tests/fixtures/pack-ability-layering/abilities.json
+      - name: ERP 试点：已迁移包必须零违规（--expect-clean 退出 0）
+        run: |
+          python3 scripts/lint-pack-ability-layering.py \
+            --packs-fixture tests/fixtures/pack-ability-layering/fleet-erp-2027-01-01.json \
+            --ability-source tests/fixtures/pack-ability-layering/abilities-erp.json \
+            --expect-clean "ERP 订单到收款团队"
+      - name: ERP 试点：未迁移包必须仍红（防止「域已开始迁移」被当成整体转绿）
+        run: |
+          if python3 scripts/lint-pack-ability-layering.py \
+            --packs-fixture tests/fixtures/pack-ability-layering/fleet-erp-2027-01-01.json \
+            --ability-source tests/fixtures/pack-ability-layering/abilities-erp.json \
+            --expect-clean "ERP 计费规则与费用团队"; then
+            echo "::error::未迁移的 ERP 编排包竟然零违规，说明判据失效"; exit 1
+          fi
+      - name: 试点包 manifest 过仓库校验器
+        run: |
+          node --input-type=module -e "
+          import fs from 'node:fs';
+          import { validatePackManifest } from './lib/pack-manifest.js';
+          const m = JSON.parse(fs.readFileSync('tests/fixtures/pack-ability-layering/erp-order-to-cash-fleet.manifest.json','utf8'));
+          const r = validatePackManifest(m);
+          console.log(JSON.stringify({ errors: r.errors, abilityRefs: m.abilityRefs }));
+          if ((r.errors||[]).length) process.exit(1);
+          if (!(m.mcpServers||[]).length) { console.error('工具面被拆了：宿主代挂未实现前不得移除 mcpServers'); process.exit(1); }"
+
 
   ratchet:
     name: 线上基线棘轮（只拦新增）
