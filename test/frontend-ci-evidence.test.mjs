@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -871,7 +872,8 @@ test("runFrontendEvidenceIngestCycle fast-forwards, commits evidence paths and p
     "diff --cached --quiet -- docs/verification/frontend-ci verification/frontend-ci/index.json product-blueprints/frontend-solution.evidence.json",
     "commit -m chore(frontend-ci): ingest frontend CI evidence frontend-ci-999 -- docs/verification/frontend-ci verification/frontend-ci/index.json product-blueprints/frontend-solution.evidence.json",
   ]);
-  assert.equal(calls.at(-1), "push origin HEAD:refs/heads/main");
+  assert.equal(calls.at(-1), "push --no-verify origin HEAD:refs/heads/main");
+  assert.equal(calls.at(-2), "rev-parse --git-path hooks/pre-push");
 });
 
 test("runFrontendEvidenceIngestCycle replays and pushes a pending evidence commit after a failed push", async () => {
@@ -900,6 +902,86 @@ test("runFrontendEvidenceIngestCycle replays and pushes a pending evidence commi
     "merge --ff-only FETCH_HEAD",
     "rebase FETCH_HEAD",
     "rev-list --count FETCH_HEAD..HEAD",
-    "push origin HEAD:refs/heads/main",
+    "rev-parse --git-path hooks/pre-push",
+    "push --no-verify origin HEAD:refs/heads/main",
   ]);
+});
+
+test("runFrontendEvidenceIngestCycle runs the repo pre-push hook before opening the push and bypasses the hook during push", async () => {
+  const ws = mkdtempSync(path.join(os.tmpdir(), "frontend-ci-hook-"));
+  try {
+    mkdirSync(path.join(ws, ".githooks"), { recursive: true });
+    const marker = path.join(ws, "hook-marker.txt");
+    const hook = path.join(ws, ".githooks", "pre-push");
+    writeFileSync(hook, `#!/bin/sh\nprintf '%s\\n%s\\n' "$1" "$2" > "$HOOK_MARKER"\ncat >> "$HOOK_MARKER"\nexit 0\n`);
+    chmodSync(hook, 0o755);
+    const calls = [];
+    const git = async (args) => {
+      calls.push(args.join(" "));
+      if (args[0] === "merge") return { ok: false, status: 1, stdout: "", stderr: "not ff" };
+      if (args[0] === "rev-list") return { ok: true, status: 0, stdout: "1\n", stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "--git-path") return { ok: true, status: 0, stdout: ".githooks/pre-push\n", stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "HEAD") return { ok: true, status: 0, stdout: "abc123\n", stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "FETCH_HEAD") return { ok: true, status: 0, stdout: "def456\n", stderr: "" };
+      if (args[0] === "symbolic-ref") return { ok: true, status: 0, stdout: "frontend-ci-evidence-ingest\n", stderr: "" };
+      if (args[0] === "remote") return { ok: true, status: 0, stdout: "git@gitee.com:FindDataTechnology/fd-craw-private.git\n", stderr: "" };
+      return { ok: true, status: 0, stdout: "", stderr: "" };
+    };
+    const res = await runFrontendEvidenceIngestCycle({
+      workspace: ws,
+      remote: "origin",
+      branch: "main",
+      env: { ...process.env, HOOK_MARKER: marker },
+      ingest: async () => ({ ok: true, ingested: false, skipped: true, reason: "no-new-successful-run", checked: 1 }),
+      git,
+      pushRetries: 2,
+      pushRetryDelayMs: 1,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.pushedPending, true);
+    assert.match(readFileSync(marker, "utf8"), /^origin\ngit@gitee\.com:FindDataTechnology\/fd-craw-private\.git\nrefs\/heads\/frontend-ci-evidence-ingest abc123 refs\/heads\/main def456\n$/);
+    assert.equal(calls.at(-1), "push --no-verify origin HEAD:refs/heads/main");
+  } finally {
+    rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test("runFrontendEvidenceIngestCycle stops without pushing when the repo pre-push hook fails", async () => {
+  const ws = mkdtempSync(path.join(os.tmpdir(), "frontend-ci-hook-fail-"));
+  try {
+    mkdirSync(path.join(ws, ".githooks"), { recursive: true });
+    const hook = path.join(ws, ".githooks", "pre-push");
+    writeFileSync(hook, "#!/bin/sh\necho 'policy failure from hook' >&2\nexit 1\n");
+    chmodSync(hook, 0o755);
+    const calls = [];
+    const git = async (args) => {
+      calls.push(args.join(" "));
+      if (args[0] === "merge") return { ok: false, status: 1, stdout: "", stderr: "not ff" };
+      if (args[0] === "rev-list") return { ok: true, status: 0, stdout: "1\n", stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "--git-path") return { ok: true, status: 0, stdout: ".githooks/pre-push\n", stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "HEAD") return { ok: true, status: 0, stdout: "abc123\n", stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "FETCH_HEAD") return { ok: true, status: 0, stdout: "def456\n", stderr: "" };
+      if (args[0] === "symbolic-ref") return { ok: true, status: 0, stdout: "frontend-ci-evidence-ingest\n", stderr: "" };
+      if (args[0] === "remote") return { ok: true, status: 0, stdout: "git@gitee.com:FindDataTechnology/fd-craw-private.git\n", stderr: "" };
+      return { ok: true, status: 0, stdout: "", stderr: "" };
+    };
+    const res = await runFrontendEvidenceIngestCycle({
+      workspace: ws,
+      remote: "origin",
+      branch: "main",
+      ingest: async () => ({ ok: true, ingested: false, skipped: true, reason: "no-new-successful-run", checked: 1 }),
+      git,
+      pushRetries: 3,
+      pushRetryDelayMs: 1,
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.stage, "git-push-pending");
+    assert.equal(res.pushed, false);
+    assert.match(res.error, /pre-push hook failed/);
+    assert.match(res.error, /policy failure from hook/);
+    assert.equal(calls.some((call) => call.startsWith("push ")), false);
+    assert.equal(calls.filter((call) => call === "rev-parse --git-path hooks/pre-push").length, 1);
+  } finally {
+    rmSync(ws, { recursive: true, force: true });
+  }
 });

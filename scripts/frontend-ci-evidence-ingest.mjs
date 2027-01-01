@@ -23,6 +23,7 @@
 //     [--run-id <id>] [--remote origin] [--dry-run] [--no-push] [--force] [--json]
 
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import {
@@ -113,12 +114,65 @@ function defaultGit(args, { cwd, env = process.env } = {}) {
 }
 
 const tailOf = (res, max = 600) => [res?.stderr, res?.stdout].filter(Boolean).join("\n").trim().slice(-max);
+const ZERO_SHA = "0000000000000000000000000000000000000000";
+
+// Git opens the SSH connection to the remote BEFORE invoking pre-push. A slow
+// repo hook (e.g. full committed-tree scan) then leaves the connection idle
+// long enough for the remote to close it. Run the configured hook ourselves
+// first, feeding it the exact ref line git would pass, and only then push with
+// --no-verify. Hook failures still block the push; they just no longer race the
+// remote's idle timeout.
+async function runRepoPrePushHook({ git, ws, env, remote, branch, log }) {
+  const hookPathRes = await git(["rev-parse", "--git-path", "hooks/pre-push"], { cwd: ws, env });
+  const raw = hookPathRes?.ok ? String(hookPathRes.stdout ?? "").trim() : "";
+  if (!raw) return { ok: true, ran: false };
+  const hookFile = path.isAbsolute(raw) ? raw : path.resolve(ws, raw);
+  if (!fs.existsSync(hookFile)) return { ok: true, ran: false };
+  if ((fs.statSync(hookFile).mode & 0o111) === 0) return { ok: true, ran: false };
+
+  const [urlRes, headRes, symRes, remoteShaRes] = await Promise.all([
+    git(["remote", "get-url", remote], { cwd: ws, env }),
+    git(["rev-parse", "HEAD"], { cwd: ws, env }),
+    git(["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd: ws, env }),
+    git(["rev-parse", "FETCH_HEAD"], { cwd: ws, env }),
+  ]);
+  const headSha = headRes?.ok ? String(headRes.stdout ?? "").trim() : "";
+  if (!headSha) {
+    return { ok: false, ran: true, error: "cannot resolve HEAD before running pre-push hook" };
+  }
+  const localBranch = symRes?.ok ? String(symRes.stdout ?? "").trim() : "";
+  const localRef = localBranch ? `refs/heads/${localBranch}` : "HEAD";
+  const remoteSha = remoteShaRes?.ok && String(remoteShaRes.stdout ?? "").trim()
+    ? String(remoteShaRes.stdout).trim()
+    : ZERO_SHA;
+  const input = `${localRef} ${headSha} refs/heads/${branch} ${remoteSha}\n`;
+  const remoteUrl = urlRes?.ok ? String(urlRes.stdout ?? "").trim() : remote;
+  const run = spawnSync(hookFile, [remote, remoteUrl], {
+    cwd: ws,
+    env,
+    input,
+    encoding: "utf8",
+    timeout: 600000,
+    killSignal: "SIGKILL",
+  });
+  if (run.error || run.status !== 0) {
+    const detail = [run.stderr, run.stdout, run.error?.message].filter(Boolean).join("\n").trim().slice(-600);
+    const error = detail || `pre-push hook exited ${run.status}`;
+    log(`pre-push hook failed before push: ${error}`);
+    return { ok: false, ran: true, error };
+  }
+  return { ok: true, ran: true };
+}
 
 async function pushHead({ git, ws, env, remote, branch, retries, delayMs, sleep, log }) {
   let lastError = null;
   const attempts = Math.max(1, Number(retries) || 1);
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const push = await git(["push", remote, `HEAD:refs/heads/${branch}`], { cwd: ws, env });
+    const hook = await runRepoPrePushHook({ git, ws, env, remote, branch, log });
+    if (!hook.ok) {
+      return { pushed: false, lastError: `pre-push hook failed: ${hook.error}`, hookFailed: true };
+    }
+    const push = await git(["push", "--no-verify", remote, `HEAD:refs/heads/${branch}`], { cwd: ws, env });
     if (push?.ok) return { pushed: true, lastError: null };
     lastError = tailOf(push) || `git push ${remote} ${branch} failed`;
     log(`push attempt ${attempt}/${attempts} failed: ${lastError}`);
