@@ -1,0 +1,113 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# Subtest: buildBundleFromSpec writes bundle/summary/customer view with pinned hashes
+ok 1 - buildBundleFromSpec writes bundle/summary/customer view with pinned hashes
+  ---
+  duration_ms: 73.364
+  type: 'test'
+  ...
+# Subtest: integrity fails closed on altered bytes, missing file, and path escape
+ok 2 - integrity fails closed on altered bytes, missing file, and path escape
+  ---
+  duration_ms: 3.890167
+  type: 'test'
+  ...
+# Subtest: validation enforces honest evidence modes and pass-only customer scenarios
+ok 3 - validation enforces honest evidence modes and pass-only customer scenarios
+  ---
+  duration_ms: 3.242333
+  type: 'test'
+  ...
+# Subtest: customer projection drops internal artifacts and refuses leaked emails/tokens
+ok 4 - customer projection drops internal artifacts and refuses leaked emails/tokens
+  ---
+  duration_ms: 6.844292
+  type: 'test'
+  ...
+# Subtest: HTML rendering escapes text and includes screenshots/videos/traces
+ok 5 - HTML rendering escapes text and includes screenshots/videos/traces
+  ---
+  duration_ms: 0.18425
+  type: 'test'
+  ...
+# Subtest: summary markdown includes checks, scenarios, artifacts, and reproduce commands
+ok 6 - summary markdown includes checks, scenarios, artifacts, and reproduce commands
+  ---
+  duration_ms: 4.502125
+  type: 'test'
+  ...
+# Subtest: CLI build / validate / customer round-trips and rejects a tampered bundle
+ok 7 - CLI build / validate / customer round-trips and rejects a tampered bundle
+  ---
+  duration_ms: 376.209833
+  type: 'test'
+  ...
+# Subtest: isSafeBundlePath accepts nested relative paths and rejects traversal/absolute
+ok 8 - isSafeBundlePath accepts nested relative paths and rejects traversal/absolute
+  ---
+  duration_ms: 0.129333
+  type: 'test'
+  ...
+# Subtest: evaluateVerifyEvidenceGate passes a real UI bundle with customer view and pins HEAD
+ok 9 - evaluateVerifyEvidenceGate passes a real UI bundle with customer view and pins HEAD
+  ---
+  duration_ms: 4.957667
+  type: 'test'
+  ...
+# Subtest: evaluateVerifyEvidenceGate blocks missing, invalid, tampered, wrong-change and wrong-commit bundles
+ok 10 - evaluateVerifyEvidenceGate blocks missing, invalid, tampered, wrong-change and wrong-commit bundles
+  ---
+  duration_ms: 14.63425
+  type: 'test'
+  ...
+# Subtest: evaluateVerifyEvidenceGate requires customer visual evidence for UI changes, not for non-UI
+ok 11 - evaluateVerifyEvidenceGate requires customer visual evidence for UI changes, not for non-UI
+  ---
+  duration_ms: 6.449416
+  type: 'test'
+  ...
+# Subtest: real sample bundle passes the gate (UI change, customer screenshots, pinned commit)
+ok 12 - real sample bundle passes the gate (UI change, customer screenshots, pinned commit)
+  ---
+  duration_ms: 4.0565
+  type: 'test'
+  ...
+# Subtest: applyVerifyEvidenceGateCheck folds a failed bundle into block without touching the four required ids
+ok 13 - applyVerifyEvidenceGateCheck folds a failed bundle into block without touching the four required ids
+  ---
+  duration_ms: 0.234209
+  type: 'test'
+  ...
+# Subtest: verifier prompt and combined judge prompt name the same bundle path and gate rules
+ok 14 - verifier prompt and combined judge prompt name the same bundle path and gate rules
+  ---
+  duration_ms: 3.911833
+  type: 'test'
+  ...
+# Subtest: tide-regate wires the bundle evaluation into verify/combined cards only
+ok 15 - tide-regate wires the bundle evaluation into verify/combined cards only
+  ---
+  duration_ms: 0.212167
+  type: 'test'
+  ...
+# Subtest: bundle commit candidates include notes-only delivery commits but stop at a code commit
+ok 16 - bundle commit candidates include notes-only delivery commits but stop at a code commit
+  ---
+  duration_ms: 300.82
+  type: 'test'
+  ...
+# Subtest: evaluateVerifyEvidenceGate accepts a notes-only head above the pinned bundle commit
+ok 17 - evaluateVerifyEvidenceGate accepts a notes-only head above the pinned bundle commit
+  ---
+  duration_ms: 5.01025
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1171.791833

@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: schema + address kinds + parse/format roundtrip
+ok 1 - schema + address kinds + parse/format roundtrip
+  ---
+  duration_ms: 1.006875
+  type: 'test'
+  ...
+# Subtest: invalid addresses are rejected with a code (never silently dropped)
+ok 2 - invalid addresses are rejected with a code (never silently dropped)
+  ---
+  duration_ms: 0.368083
+  type: 'test'
+  ...
+# Subtest: seven forms each carry an obligation + default due + default priority
+ok 3 - seven forms each carry an obligation + default due + default priority
+  ---
+  duration_ms: 0.16425
+  type: 'test'
+  ...
+# Subtest: createEnvelope validates and stamps the one envelope shape
+ok 4 - createEnvelope validates and stamps the one envelope shape
+  ---
+  duration_ms: 1.053208
+  type: 'test'
+  ...
+# Subtest: createEnvelope normalises refs, dedupes and caps them
+ok 5 - createEnvelope normalises refs, dedupes and caps them
+  ---
+  duration_ms: 0.115
+  type: 'test'
+  ...
+# Subtest: state machine: legal paths pass, illegal transitions throw
+ok 6 - state machine: legal paths pass, illegal transitions throw
+  ---
+  duration_ms: 0.203709
+  type: 'test'
+  ...
+# Subtest: obligationOf: request owes ack until acknowledged, overdue after dueAt
+ok 7 - obligationOf: request owes ack until acknowledged, overdue after dueAt
+  ---
+  duration_ms: 0.116916
+  type: 'test'
+  ...
+# Subtest: obligationOf: notice/topic owe nothing; ask answered clears; delegate stays owed after ack
+ok 8 - obligationOf: notice/topic owe nothing; ask answered clears; delegate stays owed after ack
+  ---
+  duration_ms: 0.110792
+  type: 'test'
+  ...
+# Subtest: dedupeFingerprint normalises case/whitespace/sha/numbers
+ok 9 - dedupeFingerprint normalises case/whitespace/sha/numbers
+  ---
+  duration_ms: 0.978125
+  type: 'test'
+  ...
+# Subtest: renderInboxBlock: empty list is empty string; open items render with tags and one-line titles
+ok 10 - renderInboxBlock: empty list is empty string; open items render with tags and one-line titles
+  ---
+  duration_ms: 0.463375
+  type: 'test'
+  ...
+# Subtest: summarizeInbox returns counts + top rows
+ok 11 - summarizeInbox returns counts + top rows
+  ---
+  duration_ms: 0.166333
+  type: 'test'
+  ...
+# Subtest: STATES is the closed enum the store persists
+ok 12 - STATES is the closed enum the store persists
+  ---
+  duration_ms: 0.054
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 91.748208

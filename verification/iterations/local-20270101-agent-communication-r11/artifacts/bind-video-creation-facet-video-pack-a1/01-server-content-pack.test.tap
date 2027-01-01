@@ -1,0 +1,41 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# Subtest: content pack is registered with content/video aliases and its own gate checks
+ok 1 - content pack is registered with content/video aliases and its own gate checks
+  ---
+  duration_ms: 0.732167
+  type: 'test'
+  ...
+# Subtest: a direct content task converges on its artifact and completes via content gate
+ok 2 - a direct content task converges on its artifact and completes via content gate
+  ---
+  duration_ms: 17.497417
+  type: 'test'
+  ...
+# Subtest: a content task linked to a completed video job passes both content checks
+ok 3 - a content task linked to a completed video job passes both content checks
+  ---
+  duration_ms: 15.736917
+  type: 'test'
+  ...
+# Subtest: a running video job never converges or becomes done
+ok 4 - a running video job never converges or becomes done
+  ---
+  duration_ms: 12.286583
+  type: 'test'
+  ...
+# Subtest: content gate blocks when the artifact disappears after convergence observation
+ok 5 - content gate blocks when the artifact disappears after convergence observation
+  ---
+  duration_ms: 23.553834
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 213.006125
