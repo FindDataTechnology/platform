@@ -586,12 +586,10 @@ bindings:
     scenario: A1
     title: created→viewed→revoked 事件按时间回放且只增不改（全代码面扫描无 UPDATE/DELETE）
     evidenceMode: real
-    note: 真 SQLite 单测（lib/test/share-package.test.mjs，公开快照随 test/ 出货）：真库落 created→viewed→revoked 事件按 seq/at 回放、仅追加源码扫描、撤回后 410 且既有事件原样保留。
+    note: 真 SQLite 单测（lib/test/share-package.test.mjs，公开快照随 test/ 出货）：真库落 created→viewed→revoked 事件按 seq/at 回放、仅追加源码扫描、撤回后 410 且既有事件原样保留。验收包装脚本 lib/test/share-audit-acceptance.test.mjs 依赖 openspec/changes（公开快照整体裁掉、该文件在公开树被排除），因此不列为公开可复跑的绑定选择器，避免公开快照 domain gate 因文件缺失判红。
     tests:
       - kind: node
         file: lib/test/share-package.test.mjs
-      - kind: node
-        file: lib/test/share-audit-acceptance.test.mjs
 
   - id: bind-memory-sharing-share-audit-a2
     blueprint: product-blueprints/memory-sharing.yaml
@@ -599,12 +597,10 @@ bindings:
     scenario: A2
     title: 审计记录缺失时声称分享已完成必须判红
     evidenceMode: real
-    note: 真 SQLite 单测（lib/test/share-package.test.mjs）：清空 share_events 后 shareTrace 为空且 shareCompletionVerdict 判红；缺口径（缺 viewed）同样判红并点名缺失事件。
+    note: 真 SQLite 单测（lib/test/share-package.test.mjs）：清空 share_events 后 shareTrace 为空且 shareCompletionVerdict 判红；缺口径（缺 viewed）同样判红并点名缺失事件。验收包装脚本 lib/test/share-audit-acceptance.test.mjs 依赖 openspec/changes（公开快照整体裁掉、该文件在公开树被排除），因此不列为公开可复跑的绑定选择器，避免公开快照 domain gate 因文件缺失判红。
     tests:
       - kind: node
         file: lib/test/share-package.test.mjs
-      - kind: node
-        file: lib/test/share-audit-acceptance.test.mjs
 
   - id: bind-ai-chat-multi-agent-harness-turns-a2
     blueprint: product-blueprints/ai-chat-facility.yaml
