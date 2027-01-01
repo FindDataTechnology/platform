@@ -1,6 +1,6 @@
 schema: platform-capabilities/v1
-version: 1.1.0
-updated: '2026-12-31'
+version: 1.2.0
+updated: '2027-01-01'
 owner: platform
 description: 平台自带 Ability 与基础设施能力注册表。领域范式的 platform_bindings 只能引用这里登记的能力，模块绑定证据必须指向登记实现文件。
 capabilities:
@@ -99,6 +99,19 @@ capabilities:
       - normalizeAbilityLocale
       - pickAbilityLocalized
       - validateAbilityI18n
+  ability-composition:
+    name: Ability 组装能力
+    purpose: 能力以 contract+toolkit/components/dashboards 交付并被 pack 按 abilityId@range 语义引用；校验交付面与引用兼容性，禁止复制实现
+    owner: facet
+    implementations:
+    - path: lib/ability-composition.js
+      exports:
+      - validateAbilityComposition
+      - resolveAbilityReferences
+      - parseAbilityRef
+      - satisfiesAbilityRange
+      - loadAbilityManifests
+      - validatePackAbilityReferences
   artifact-ledger:
     name: 产物账本能力
     purpose: 产物、评审与事件经统一账本留档并追踪新鲜度

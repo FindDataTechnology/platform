@@ -31,3 +31,35 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-ability-composition-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-composition-paradigm
+  scenario: acc-ability-composition-1
+  title: Ability 交付面校验（contract + toolkit/components/dashboards）
+  evidenceMode: mock
+  note: lib/ability-composition.test.mjs 校验 validateAbilityComposition 的 contract 必需与交付面/入口证据规则。
+  tests:
+  - kind: node
+    file: lib/ability-composition.test.mjs
+- id: bind-ability-composition-2
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-composition-paradigm
+  scenario: acc-ability-composition-2
+  title: pack abilityId@range 语义引用版本范围解析
+  evidenceMode: mock
+  note: lib/ability-composition.test.mjs 校验 resolveAbilityReferences 的兼容/不匹配/缺失分支。
+  tests:
+  - kind: node
+    file: lib/ability-composition.test.mjs
+- id: bind-ability-composition-3
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-composition-paradigm
+  scenario: acc-ability-composition-3
+  title: 0.5.0 范式转换计划多路隔离与 education 试点验收
+  evidenceMode: mock
+  note: lib/ability-composition.test.mjs 校验 5 套 0.5.0 范式结构、过渡工作包 owns.files 互不重叠、共享 map 串行及 education ability-composition 门 pass；lib/domain-pattern.test.mjs 回归 draft 感知 latest/diff 与既有范式引擎行为。
+  tests:
+  - kind: node
+    file: lib/ability-composition.test.mjs
+  - kind: node
+    file: lib/domain-pattern.test.mjs

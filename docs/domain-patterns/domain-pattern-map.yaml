@@ -44,7 +44,7 @@ domains:
   education:
     line: wire
     state: surface-only
-    pattern: retrieval-catalog@0.4.0
+    pattern: retrieval-catalog@0.5.0
   facet:
     line: facet
     state: surface-only

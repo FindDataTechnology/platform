@@ -223,3 +223,12 @@ dashboard 立即遵循。完整检查项、0.5.0 迁移方向与 `meeting` / `ch
 - 175 个模块全部 `implemented`、`pending=0`；`check-domain-patterns.mjs --strict` 与模块证据巡检通过；
 - `domain-pattern.mjs verify --all`：17/17 `ok`，144/144 门 pass，0 gap；`domain-orchestration.mjs verify --all --strict`：17/17 `ok`，102/102 检查 pass；`tide-verification.mjs validate`：249 条绑定（含 70 个分片）0 错误；
 - `modes/orchestration-solution/mode.json` 通过 `facet mode validate`（10/10）与 `scripts/check-mode-docs.mjs`（12/12）。
+
+## 13. Ability 组装范式 0.5.0（draft）与范式转换过渡工具（2027-01-01）
+
+- **范式**：5 套业务范式新增 `0.5.0`（draft），统一新增 `ability-kits` 模块（uses `ability-composition`）、平台能力 `ability-composition` 与同名验收门（走 `platform-bindings` 检查）；6 套范式 / 26 个版本；`platform-capabilities.yaml` v1.2.0 = 21 能力 / 29 实现 / 79 导出符号。参见 ADR-0038 与 `docs/domain-patterns/ability-composition-requirement.md`。
+- **能力实现**：`lib/ability-composition.js` 提供 `validateAbilityComposition`（contract 必需，toolkit/components/dashboards 可选）、`parseAbilityRef` / `satisfiesAbilityRange` / `resolveAbilityReferences`（pack 仅 `abilityId@range` 语义引用，兼容/不匹配/缺失分别判定）与 `validatePackAbilityReferences`。
+- **过渡工具**：`lib/domain-pattern-transition.js` + `scripts/domain-pattern-transition.mjs`（`plan` / `apply` / `validate-abilities`，`npm run domain-pattern:transition`）：按域计算 from→to 差异（新增模块/能力/门）、输出 `owns.files` 互不重叠的工作包（18 槽分批）、把 `domain-pattern-map.yaml` 列为 integrator 串行独占；单域 `apply --write` 负责 pin 升级 + scaffold + 模块平台能力证据，dry-run 默认不落盘。设计见 `docs/domain-pattern-transition.md`。
+- **引擎调整**：`latestVersionsOf` 支持 activeOnly，draft 不触发 behind 误报；pin 到 draft 给 `BLUEPRINT_PATTERN_DRAFT` 提示；`diffDomainPatternPin` 对 ahead/同版返回空 diff；`domain-orchestration` pin 检查兼容 `*@>=0.4.0`。
+- **试点与队列**：`education` 试点迁到 `retrieval-catalog@0.5.0`（`verify --domain education` 10/10 门 pass、模块 11/11 implemented、蓝图 v15）；其余 16 领域按 `docs/domain-patterns/transitions/ability-composition-0.5.0-plan.md` / `.json`（`domain-pattern-transition-batch/v1`）并行推进，全部迁完验收后 0.5.0 再提升为 active。
+- **当前校验（2027-01-01）**：`check-domain-patterns --strict`：6 套 / 26 版本 / 21 能力 / 29 实现 / 17 领域 pinned / behind=0 / module-gap=0 / module-implemented=176；`check-domain-pattern-modules --run`：176/176 implemented、20/20 checks；`domain-orchestration verify --all --strict`：17/17 ok、102/102；`tide-verification validate`：364 bindings、0 errors；`node --test lib/domain-pattern.test.mjs lib/ability-composition.test.mjs lib/platform-capabilities.test.mjs scripts/domain-docs-patrol.test.mjs lib/domain-orchestration.test.mjs`：57/57 pass。

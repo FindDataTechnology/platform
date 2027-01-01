@@ -1,0 +1,1376 @@
+{
+  "schema": "domain-pattern-transition-batch/v1",
+  "date": "2027-01-01",
+  "goal": "Ability 组装范式 0.5.0 全领域过渡（education 试点已完成，其余 16 领域按域隔离并行）",
+  "pilot": {
+    "domain": "education",
+    "pattern": "retrieval-catalog",
+    "from": "0.4.0",
+    "to": "0.5.0",
+    "pin": "retrieval-catalog@0.5.0",
+    "status": "migrated",
+    "evidence": [
+      "verifyDomainPattern(education): 10/10 gates pass",
+      "modules 11/11 implemented",
+      "map+blueprint pin=retrieval-catalog@0.5.0"
+    ]
+  },
+  "sourcePatterns": [
+    {
+      "id": "analysis-workbench",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "status": "draft",
+      "delta": {
+        "newModules": [
+          "ability-kits"
+        ],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          "ability-composition"
+        ]
+      },
+      "counts": {
+        "domains": 5,
+        "ready": 5,
+        "blocked": 0,
+        "packets": 5,
+        "batches": 1
+      }
+    },
+    {
+      "id": "execution-tooling",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "status": "draft",
+      "delta": {
+        "newModules": [
+          "ability-kits"
+        ],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          "ability-composition"
+        ]
+      },
+      "counts": {
+        "domains": 1,
+        "ready": 1,
+        "blocked": 0,
+        "packets": 1,
+        "batches": 1
+      }
+    },
+    {
+      "id": "retrieval-catalog",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "status": "draft",
+      "delta": {
+        "newModules": [
+          "ability-kits"
+        ],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          "ability-composition"
+        ]
+      },
+      "counts": {
+        "domains": 3,
+        "ready": 2,
+        "blocked": 1,
+        "packets": 3,
+        "batches": 1
+      }
+    },
+    {
+      "id": "surface-entry",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "status": "draft",
+      "delta": {
+        "newModules": [
+          "ability-kits"
+        ],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          "ability-composition"
+        ]
+      },
+      "counts": {
+        "domains": 4,
+        "ready": 4,
+        "blocked": 0,
+        "packets": 4,
+        "batches": 1
+      }
+    },
+    {
+      "id": "transaction-fulfillment",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "status": "draft",
+      "delta": {
+        "newModules": [
+          "ability-kits"
+        ],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          "ability-composition"
+        ]
+      },
+      "counts": {
+        "domains": 4,
+        "ready": 4,
+        "blocked": 0,
+        "packets": 4,
+        "batches": 1
+      }
+    }
+  ],
+  "counts": {
+    "totalDomains": 17,
+    "migrated": 1,
+    "pendingPackets": 16,
+    "ready": 16,
+    "blocked": 0,
+    "slots": 18,
+    "batches": 1
+  },
+  "sharedFiles": [
+    "docs/domain-patterns/domain-pattern-map.yaml"
+  ],
+  "serialPolicy": "各域工作包并行修改 owns.files；共享 map 对应行由 integrator 串行更新；draft 0.5.0 全部领域迁移验收后再提升为 active。",
+  "packets": [
+    {
+      "packetId": "pattern-transition:analysis-workbench:0.5.0:bench",
+      "slot": 1,
+      "kind": "domain-adjustment",
+      "domain": "bench",
+      "pattern": "analysis-workbench",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "analysis-workbench@0.5.0",
+      "title": "bench: analysis-workbench@0.4.0 → analysis-workbench@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/bench.yaml",
+          "domains/bench/pattern-modules/analysis-workbench/**",
+          "verification/bindings/bench.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 bench 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-bench-mcp-batch、us-bench-orchestration-loop、us-bench-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-bench-mcp-batch",
+          "us-bench-orchestration-loop",
+          "us-bench-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/bench.yaml 的 pattern 升级到 analysis-workbench@0.5.0（或由 CLI apply --domain bench --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain bench --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === analysis-workbench@0.5.0",
+        "map row === analysis-workbench@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain bench --json",
+        "node scripts/domain-pattern.mjs module-plan --domain bench",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain bench --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:analysis-workbench:0.5.0:data-ontology",
+      "slot": 2,
+      "kind": "domain-adjustment",
+      "domain": "data-ontology",
+      "pattern": "analysis-workbench",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "analysis-workbench@0.5.0",
+      "title": "data-ontology: analysis-workbench@0.4.0 → analysis-workbench@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/data-ontology.yaml",
+          "domains/data-ontology/pattern-modules/analysis-workbench/**",
+          "verification/bindings/data-ontology.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 data-ontology 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-data-ontology-orchestration-loop、us-data-ontology-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-data-ontology-orchestration-loop",
+          "us-data-ontology-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/data-ontology.yaml 的 pattern 升级到 analysis-workbench@0.5.0（或由 CLI apply --domain data-ontology --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain data-ontology --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === analysis-workbench@0.5.0",
+        "map row === analysis-workbench@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain data-ontology --json",
+        "node scripts/domain-pattern.mjs module-plan --domain data-ontology",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain data-ontology --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:analysis-workbench:0.5.0:investment-research",
+      "slot": 3,
+      "kind": "domain-adjustment",
+      "domain": "investment-research",
+      "pattern": "analysis-workbench",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "analysis-workbench@0.5.0",
+      "title": "investment-research: analysis-workbench@0.4.0 → analysis-workbench@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/investment-research.yaml",
+          "domains/investment-research/pattern-modules/analysis-workbench/**",
+          "verification/bindings/investment-research.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 investment-research 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-investment-research-orchestration-loop、us-investment-research-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-investment-research-orchestration-loop",
+          "us-investment-research-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/investment-research.yaml 的 pattern 升级到 analysis-workbench@0.5.0（或由 CLI apply --domain investment-research --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain investment-research --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === analysis-workbench@0.5.0",
+        "map row === analysis-workbench@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain investment-research --json",
+        "node scripts/domain-pattern.mjs module-plan --domain investment-research",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain investment-research --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:analysis-workbench:0.5.0:law-workbench",
+      "slot": 4,
+      "kind": "domain-adjustment",
+      "domain": "law-workbench",
+      "pattern": "analysis-workbench",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "analysis-workbench@0.5.0",
+      "title": "law-workbench: analysis-workbench@0.4.0 → analysis-workbench@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/law-workbench.yaml",
+          "domains/law-workbench/pattern-modules/analysis-workbench/**",
+          "verification/bindings/law-workbench.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 law-workbench 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-lw-deliverable-pack、us-lw-industry-packs、us-lw-solution-observability、us-law-workbench-orchestration-loop、us-law-workbench-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-lw-deliverable-pack",
+          "us-lw-industry-packs",
+          "us-lw-solution-observability",
+          "us-law-workbench-orchestration-loop",
+          "us-law-workbench-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/law-workbench.yaml 的 pattern 升级到 analysis-workbench@0.5.0（或由 CLI apply --domain law-workbench --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain law-workbench --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === analysis-workbench@0.5.0",
+        "map row === analysis-workbench@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain law-workbench --json",
+        "node scripts/domain-pattern.mjs module-plan --domain law-workbench",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain law-workbench --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:analysis-workbench:0.5.0:marketing",
+      "slot": 5,
+      "kind": "domain-adjustment",
+      "domain": "marketing",
+      "pattern": "analysis-workbench",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "analysis-workbench@0.5.0",
+      "title": "marketing: analysis-workbench@0.4.0 → analysis-workbench@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/marketing.yaml",
+          "domains/marketing/pattern-modules/analysis-workbench/**",
+          "verification/bindings/marketing.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 marketing 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-marketing-orchestration-loop、us-marketing-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-marketing-orchestration-loop",
+          "us-marketing-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/marketing.yaml 的 pattern 升级到 analysis-workbench@0.5.0（或由 CLI apply --domain marketing --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain marketing --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === analysis-workbench@0.5.0",
+        "map row === analysis-workbench@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain marketing --json",
+        "node scripts/domain-pattern.mjs module-plan --domain marketing",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain marketing --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:execution-tooling:0.5.0:video-creation",
+      "slot": 6,
+      "kind": "domain-adjustment",
+      "domain": "video-creation",
+      "pattern": "execution-tooling",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "execution-tooling@0.5.0",
+      "title": "video-creation: execution-tooling@0.4.0 → execution-tooling@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/video-creation.yaml",
+          "domains/video-creation/pattern-modules/execution-tooling/**",
+          "verification/bindings/video-creation.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 video-creation 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-jc-probe-before-burn、us-jc-lane-preflight、us-jc-facet-video-pack、us-video-creation-orchestration-loop、us-video-creation-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-jc-probe-before-burn",
+          "us-jc-lane-preflight",
+          "us-jc-facet-video-pack",
+          "us-video-creation-orchestration-loop",
+          "us-video-creation-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/video-creation.yaml 的 pattern 升级到 execution-tooling@0.5.0（或由 CLI apply --domain video-creation --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain video-creation --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === execution-tooling@0.5.0",
+        "map row === execution-tooling@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain video-creation --json",
+        "node scripts/domain-pattern.mjs module-plan --domain video-creation",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain video-creation --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:retrieval-catalog:0.5.0:gov-politics",
+      "slot": 7,
+      "kind": "domain-adjustment",
+      "domain": "gov-politics",
+      "pattern": "retrieval-catalog",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "retrieval-catalog@0.5.0",
+      "title": "gov-politics: retrieval-catalog@0.4.0 → retrieval-catalog@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/gov-politics.yaml",
+          "domains/gov-politics/pattern-modules/retrieval-catalog/**",
+          "verification/bindings/gov-politics.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 gov-politics 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-gov-politics-orchestration-loop、us-gov-politics-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-gov-politics-orchestration-loop",
+          "us-gov-politics-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/gov-politics.yaml 的 pattern 升级到 retrieval-catalog@0.5.0（或由 CLI apply --domain gov-politics --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain gov-politics --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === retrieval-catalog@0.5.0",
+        "map row === retrieval-catalog@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain gov-politics --json",
+        "node scripts/domain-pattern.mjs module-plan --domain gov-politics",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain gov-politics --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:retrieval-catalog:0.5.0:serious-text",
+      "slot": 8,
+      "kind": "domain-adjustment",
+      "domain": "serious-text",
+      "pattern": "retrieval-catalog",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "retrieval-catalog@0.5.0",
+      "title": "serious-text: retrieval-catalog@0.4.0 → retrieval-catalog@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/serious-text.yaml",
+          "domains/serious-text/pattern-modules/retrieval-catalog/**",
+          "verification/bindings/serious-text.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 serious-text 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-st-doc-caliber、us-st-provenance、us-st-role-suites、us-serious-text-orchestration-loop、us-serious-text-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-st-doc-caliber",
+          "us-st-provenance",
+          "us-st-role-suites",
+          "us-serious-text-orchestration-loop",
+          "us-serious-text-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/serious-text.yaml 的 pattern 升级到 retrieval-catalog@0.5.0（或由 CLI apply --domain serious-text --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain serious-text --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === retrieval-catalog@0.5.0",
+        "map row === retrieval-catalog@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain serious-text --json",
+        "node scripts/domain-pattern.mjs module-plan --domain serious-text",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain serious-text --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:surface-entry:0.5.0:facet",
+      "slot": 9,
+      "kind": "domain-adjustment",
+      "domain": "facet",
+      "pattern": "surface-entry",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "surface-entry@0.5.0",
+      "title": "facet: surface-entry@0.4.0 → surface-entry@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/facet.yaml",
+          "domains/facet/pattern-modules/surface-entry/**",
+          "verification/bindings/facet.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 facet 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-facet-domain-anonymous-browse、us-facet-domain-install-from-listing、us-facet-domain-orchestration-iteration、us-facet-orchestration-loop、us-facet-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-facet-domain-anonymous-browse",
+          "us-facet-domain-install-from-listing",
+          "us-facet-domain-orchestration-iteration",
+          "us-facet-orchestration-loop",
+          "us-facet-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/facet.yaml 的 pattern 升级到 surface-entry@0.5.0（或由 CLI apply --domain facet --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain facet --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === surface-entry@0.5.0",
+        "map row === surface-entry@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain facet --json",
+        "node scripts/domain-pattern.mjs module-plan --domain facet",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain facet --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:surface-entry:0.5.0:serious-social",
+      "slot": 10,
+      "kind": "domain-adjustment",
+      "domain": "serious-social",
+      "pattern": "surface-entry",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "surface-entry@0.5.0",
+      "title": "serious-social: surface-entry@0.4.0 → surface-entry@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/serious-social.yaml",
+          "domains/serious-social/pattern-modules/surface-entry/**",
+          "verification/bindings/serious-social.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 serious-social 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-zhiyu-coattend-room、us-zhiyu-im-bridge-oneseat、us-zhiyu-guest-embed、us-zhiyu-presence-truth、us-serious-social-orchestration-loop、us-serious-social-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-zhiyu-coattend-room",
+          "us-zhiyu-im-bridge-oneseat",
+          "us-zhiyu-guest-embed",
+          "us-zhiyu-presence-truth",
+          "us-serious-social-orchestration-loop",
+          "us-serious-social-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/serious-social.yaml 的 pattern 升级到 surface-entry@0.5.0（或由 CLI apply --domain serious-social --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain serious-social --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === surface-entry@0.5.0",
+        "map row === surface-entry@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain serious-social --json",
+        "node scripts/domain-pattern.mjs module-plan --domain serious-social",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain serious-social --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:surface-entry:0.5.0:wanxing",
+      "slot": 11,
+      "kind": "domain-adjustment",
+      "domain": "wanxing",
+      "pattern": "surface-entry",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "surface-entry@0.5.0",
+      "title": "wanxing: surface-entry@0.4.0 → surface-entry@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/wanxing.yaml",
+          "domains/wanxing/pattern-modules/surface-entry/**",
+          "verification/bindings/wanxing.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 wanxing 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-wx-run-any-ai-workload、us-wx-deliverable、us-wx-catalog-browse、us-wx-deploy-serve、us-wx-managed-infra-ops、us-wx-alert-webhooks、us-wx-runtime-audit、us-wx-managed-infra-remove、us-wx-runtime-health-alerts、us-wx-tenant-quota-reset、us-wx-tenant-audit、us-wx-version-activate、us-wx-alert-silences、us-wx-canary-rollout、us-wx-managed-infra-thresholds、us-wx-rollout-auto-promote、us-wx-tenant-runtime-overview、us-wx-tenant-audit-csv-export、us-wx-settlement-csv-export、us-wanxing-orchestration-loop、us-wanxing-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-wx-run-any-ai-workload",
+          "us-wx-deliverable",
+          "us-wx-catalog-browse",
+          "us-wx-deploy-serve",
+          "us-wx-managed-infra-ops",
+          "us-wx-alert-webhooks",
+          "us-wx-runtime-audit",
+          "us-wx-managed-infra-remove",
+          "us-wx-runtime-health-alerts",
+          "us-wx-tenant-quota-reset",
+          "us-wx-tenant-audit",
+          "us-wx-version-activate",
+          "us-wx-alert-silences",
+          "us-wx-canary-rollout",
+          "us-wx-managed-infra-thresholds",
+          "us-wx-rollout-auto-promote",
+          "us-wx-tenant-runtime-overview",
+          "us-wx-tenant-audit-csv-export",
+          "us-wx-settlement-csv-export",
+          "us-wanxing-orchestration-loop",
+          "us-wanxing-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/wanxing.yaml 的 pattern 升级到 surface-entry@0.5.0（或由 CLI apply --domain wanxing --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain wanxing --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === surface-entry@0.5.0",
+        "map row === surface-entry@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain wanxing --json",
+        "node scripts/domain-pattern.mjs module-plan --domain wanxing",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain wanxing --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:surface-entry:0.5.0:yizuo-platform",
+      "slot": 12,
+      "kind": "domain-adjustment",
+      "domain": "yizuo-platform",
+      "pattern": "surface-entry",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "surface-entry@0.5.0",
+      "title": "yizuo-platform: surface-entry@0.4.0 → surface-entry@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/yizuo-platform.yaml",
+          "domains/yizuo-platform/pattern-modules/surface-entry/**",
+          "verification/bindings/yizuo-platform.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 yizuo-platform 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-yizuo-domain-orchestration-iteration、us-yizuo-platform-orchestration-loop、us-yizuo-platform-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-yizuo-domain-orchestration-iteration",
+          "us-yizuo-platform-orchestration-loop",
+          "us-yizuo-platform-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/yizuo-platform.yaml 的 pattern 升级到 surface-entry@0.5.0（或由 CLI apply --domain yizuo-platform --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain yizuo-platform --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === surface-entry@0.5.0",
+        "map row === surface-entry@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain yizuo-platform --json",
+        "node scripts/domain-pattern.mjs module-plan --domain yizuo-platform",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain yizuo-platform --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:transaction-fulfillment:0.5.0:commitment-market",
+      "slot": 13,
+      "kind": "domain-adjustment",
+      "domain": "commitment-market",
+      "pattern": "transaction-fulfillment",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "transaction-fulfillment@0.5.0",
+      "title": "commitment-market: transaction-fulfillment@0.4.0 → transaction-fulfillment@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/commitment-market.yaml",
+          "domains/commitment-market/pattern-modules/transaction-fulfillment/**",
+          "verification/bindings/commitment-market.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 commitment-market 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-commitment-market-orchestration-loop、us-commitment-market-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-commitment-market-orchestration-loop",
+          "us-commitment-market-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/commitment-market.yaml 的 pattern 升级到 transaction-fulfillment@0.5.0（或由 CLI apply --domain commitment-market --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain commitment-market --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === transaction-fulfillment@0.5.0",
+        "map row === transaction-fulfillment@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain commitment-market --json",
+        "node scripts/domain-pattern.mjs module-plan --domain commitment-market",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain commitment-market --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:transaction-fulfillment:0.5.0:ecommerce",
+      "slot": 14,
+      "kind": "domain-adjustment",
+      "domain": "ecommerce",
+      "pattern": "transaction-fulfillment",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "transaction-fulfillment@0.5.0",
+      "title": "ecommerce: transaction-fulfillment@0.4.0 → transaction-fulfillment@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/ecommerce.yaml",
+          "domains/ecommerce/pattern-modules/transaction-fulfillment/**",
+          "verification/bindings/ecommerce.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 ecommerce 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-ecommerce-orchestration-loop、us-ecommerce-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-ecommerce-orchestration-loop",
+          "us-ecommerce-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/ecommerce.yaml 的 pattern 升级到 transaction-fulfillment@0.5.0（或由 CLI apply --domain ecommerce --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain ecommerce --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === transaction-fulfillment@0.5.0",
+        "map row === transaction-fulfillment@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain ecommerce --json",
+        "node scripts/domain-pattern.mjs module-plan --domain ecommerce",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain ecommerce --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:transaction-fulfillment:0.5.0:erp",
+      "slot": 15,
+      "kind": "domain-adjustment",
+      "domain": "erp",
+      "pattern": "transaction-fulfillment",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "transaction-fulfillment@0.5.0",
+      "title": "erp: transaction-fulfillment@0.4.0 → transaction-fulfillment@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/erp.yaml",
+          "domains/erp/pattern-modules/transaction-fulfillment/**",
+          "verification/bindings/erp.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 erp 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-erp-orchestration-loop、us-erp-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-erp-orchestration-loop",
+          "us-erp-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/erp.yaml 的 pattern 升级到 transaction-fulfillment@0.5.0（或由 CLI apply --domain erp --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain erp --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === transaction-fulfillment@0.5.0",
+        "map row === transaction-fulfillment@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain erp --json",
+        "node scripts/domain-pattern.mjs module-plan --domain erp",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain erp --strict"
+      ]
+    },
+    {
+      "packetId": "pattern-transition:transaction-fulfillment:0.5.0:securities-trading",
+      "slot": 16,
+      "kind": "domain-adjustment",
+      "domain": "securities-trading",
+      "pattern": "transaction-fulfillment",
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "targetPin": "transaction-fulfillment@0.5.0",
+      "title": "securities-trading: transaction-fulfillment@0.4.0 → transaction-fulfillment@0.5.0 定制调整",
+      "owns": {
+        "files": [
+          "product-blueprints/securities-trading.yaml",
+          "domains/securities-trading/pattern-modules/transaction-fulfillment/**",
+          "verification/bindings/securities-trading.yaml"
+        ],
+        "sharedFiles": [
+          "docs/domain-patterns/domain-pattern-map.yaml"
+        ]
+      },
+      "changes": {
+        "newModules": [
+          {
+            "id": "ability-kits",
+            "kind": "scaffold",
+            "responsibility": "声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现",
+            "uses": [
+              "ability-composition"
+            ]
+          }
+        ],
+        "changedModules": [],
+        "newCapabilities": [
+          "ability-composition"
+        ],
+        "newGates": [
+          {
+            "id": "ability-composition",
+            "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
+          }
+        ],
+        "customization": [
+          "以 securities-trading 的蓝图故事为范围，为新增交付面（ability-kits）补齐领域定制实现与验收证据",
+          "通过平台能力 ability-composition 实现，不复制平台能力代码；pack 使用 abilityId@range 语义引用",
+          "重点核对能力/组件相关故事：us-securities-trading-orchestration-loop、us-securities-trading-acp-packet-parallel",
+          "共享文件 docs/domain-patterns/domain-pattern-map.yaml 的对应行由 integrator 串行更新，域内工作包不得改写共享 map"
+        ],
+        "focusStories": [
+          "us-securities-trading-orchestration-loop",
+          "us-securities-trading-acp-packet-parallel"
+        ]
+      },
+      "steps": [
+        "在分支上把 product-blueprints/securities-trading.yaml 的 pattern 升级到 transaction-fulfillment@0.5.0（或由 CLI apply --domain securities-trading --write 完成）",
+        "运行 node scripts/domain-pattern.mjs apply --domain securities-trading --upgrade --scaffold --write，物化 ability-kits 骨架并重写受管 contract/manifest",
+        "为新模块补真实 implementation.json（status=implemented，evidence 与 platform_bindings 指向真实文件/故事）",
+        "按领域蓝图故事补齐能力组装/语义引用定制与验证绑定分片",
+        "不要改 docs/domain-patterns/domain-pattern-map.yaml；该行由 integrator 串行合并"
+      ],
+      "acceptance": [
+        "blueprint pattern === transaction-fulfillment@0.5.0",
+        "map row === transaction-fulfillment@0.5.0（integrator 落盘）",
+        "所有新模块 readiness=implemented，无 pending/blocked",
+        "check-domain-patterns --strict 通过且本域无 behind/draft 警告（发布前 lift active）",
+        "新增能力门 ability-composition 通过"
+      ],
+      "verifyCommands": [
+        "node scripts/domain-pattern.mjs verify --domain securities-trading --json",
+        "node scripts/domain-pattern.mjs module-plan --domain securities-trading",
+        "node scripts/check-domain-patterns.mjs --strict",
+        "node scripts/check-platform-capabilities.mjs",
+        "node scripts/domain-orchestration.mjs verify --domain securities-trading --strict"
+      ]
+    }
+  ]
+}
