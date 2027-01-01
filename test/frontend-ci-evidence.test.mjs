@@ -43,6 +43,7 @@ import {
   readFrontendEvidenceIndex,
 } from "../lib/frontend-ci-evidence-ingest.js";
 import { scenarioHash } from "../lib/blueprint-rules.js";
+import { runFrontendEvidenceIngestCycle } from "../scripts/frontend-ci-evidence-ingest.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
@@ -825,4 +826,42 @@ test("ingestFrontendCiEvidence refuses a manifest whose criteriaHash no longer m
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("runFrontendEvidenceIngestCycle fast-forwards, commits evidence paths and pushes HEAD to the remote branch", async () => {
+  const calls = [];
+  const git = async (args) => {
+    calls.push(args.join(" "));
+    if (args[0] === "diff") return { ok: false, status: 1, stdout: "", stderr: "" };
+    return { ok: true, status: 0, stdout: "", stderr: "" };
+  };
+  const ingest = async () => ({
+    ok: true,
+    ingested: true,
+    runId: "999",
+    verdict: "pass",
+    bundle: { bundleId: "frontend-ci-evidence-999", verdict: "pass" },
+    producedPaths: ["docs/verification/frontend-ci", "verification/frontend-ci/index.json", "product-blueprints/frontend-solution.evidence.json"],
+  });
+  const res = await runFrontendEvidenceIngestCycle({
+    workspace: "/tmp/frontend-ci-cycle-test",
+    remote: "origin",
+    branch: "main",
+    ingest,
+    git,
+    pushRetries: 2,
+    pushRetryDelayMs: 1,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.committed, true);
+  assert.equal(res.pushed, true);
+  assert.equal(res.iterationId, "frontend-ci-999");
+  assert.deepEqual(calls.slice(0, 5), [
+    "fetch origin main",
+    "merge --ff-only FETCH_HEAD",
+    "add -- docs/verification/frontend-ci verification/frontend-ci/index.json product-blueprints/frontend-solution.evidence.json",
+    "diff --cached --quiet -- docs/verification/frontend-ci verification/frontend-ci/index.json product-blueprints/frontend-solution.evidence.json",
+    "commit -m chore(frontend-ci): ingest frontend CI evidence frontend-ci-999 -- docs/verification/frontend-ci verification/frontend-ci/index.json product-blueprints/frontend-solution.evidence.json",
+  ]);
+  assert.equal(calls.at(-1), "push origin HEAD:refs/heads/main");
 });

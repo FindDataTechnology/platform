@@ -166,6 +166,17 @@ export async function runFrontendEvidenceIngestCycle({
     producedPaths,
   };
 
+  // Fast-forward to the remote branch before staging so the ingest commit sits
+  // on the current main tip (avoids routine non-fast-forward on a busy repo).
+  const fetched = await git(["fetch", remote, branch], { cwd: ws, env });
+  if (!fetched?.ok) {
+    return { ...base, ok: false, stage: "git-fetch", committed: false, pushed: false, error: tailOf(fetched) };
+  }
+  const synced = await git(["merge", "--ff-only", "FETCH_HEAD"], { cwd: ws, env });
+  if (!synced?.ok) {
+    return { ...base, ok: false, stage: "git-sync", committed: false, pushed: false, error: tailOf(synced) };
+  }
+
   const add = await git(["add", "--", ...producedPaths], { cwd: ws, env });
   if (!add?.ok) return { ...base, ok: false, stage: "git-add", committed: false, pushed: false, error: tailOf(add) };
   const diff = await git(["diff", "--cached", "--quiet", "--", ...producedPaths], { cwd: ws, env });
@@ -180,14 +191,25 @@ export async function runFrontendEvidenceIngestCycle({
   let lastError = null;
   const attempts = Math.max(1, Number(pushRetries) || 1);
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const push = await git(["push", remote, branch], { cwd: ws, env });
+    const push = await git(["push", remote, `HEAD:refs/heads/${branch}`], { cwd: ws, env });
     if (push?.ok) {
       pushed = true;
       break;
     }
     lastError = tailOf(push) || `git push ${remote} ${branch} failed`;
     log(`push attempt ${attempt}/${attempts} failed: ${lastError}`);
-    if (attempt < attempts) await sleep(pushRetryDelayMs);
+    if (attempt < attempts) {
+      // Rebase our single evidence commit onto whatever landed meanwhile, then retry.
+      const refetched = await git(["fetch", remote, branch], { cwd: ws, env });
+      if (refetched?.ok) {
+        const rebased = await git(["rebase", "FETCH_HEAD"], { cwd: ws, env });
+        if (!rebased?.ok) {
+          await git(["rebase", "--abort"], { cwd: ws, env });
+          log(`rebase onto ${remote}/${branch} failed: ${tailOf(rebased)}`);
+        }
+      }
+      await sleep(pushRetryDelayMs);
+    }
   }
   if (!pushed) return { ...base, ok: false, stage: "git-push", committed: true, pushed: false, commitMessage, error: lastError };
   return { ...base, ok: true, committed: true, pushed: true, commitMessage };

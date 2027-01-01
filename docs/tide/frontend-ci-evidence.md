@@ -97,7 +97,7 @@ node scripts/frontend-ci-evidence-ingest.mjs --workspace <tide-checkout> --run-i
 - `verification/frontend-ci/index.json` 记录每次 run 的 `sourceMainCommit`、`generatedAt`、`ingestedAt`、`bundleId`、`mobileGatesRunId`、`appE2eRunId`、`criteriaHash`。
 - `product-blueprints/frontend-solution.evidence.json` 仅替换 `source=frontend-ci` 且同 story/scenario 的旧条目，保留其他来源（如 `tide-verification`）。
 - 证据根导入走规范 `importGithubEvidence`（`lib/github-evidence-import.js`）：校验 run success、bundle 完整性、`bundle.ciRunId === run.id`、`bundle.commit` 属于 run tested commits；写入 `import-receipt.json`。看板 `GET /api/tide/evidence-bundles` 应能列出 `frontend-ci-evidence-<workflowRunId>`。
-- git 提交仅 `git add -- docs/verification/frontend-ci verification/frontend-ci/index.json product-blueprints/frontend-solution.evidence.json`，不吞并工作区其他修改；push 有界重试。
+- git 提交仅 `git add -- docs/verification/frontend-ci verification/frontend-ci/index.json product-blueprints/frontend-solution.evidence.json`，不吞并工作区其他修改；提交前先 `git fetch <remote> main && git merge --ff-only FETCH_HEAD` 快进到最新主干，push 使用 `HEAD:refs/heads/main`，若被并发提交抢先则 `fetch + rebase FETCH_HEAD` 有界重试。
 
 ### macOS 常驻（LaunchAgent）
 
