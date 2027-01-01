@@ -11,7 +11,7 @@
 //   加 --json 输出原始 JSON（给 agent 消费）
 
 import { createOpsService } from "../lib/ops-service.js";
-import { ago, renderNodes, renderVerdict, renderEvents, renderIdentities } from "../lib/ops-render.js";
+import { renderNodes, renderVerdict, renderEvents, renderIdentities } from "../lib/ops-render.js";
 
 function parseArgs(argv) {
   const [cmd = "verdict", ...rest] = argv;
