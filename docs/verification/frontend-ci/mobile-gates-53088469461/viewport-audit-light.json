@@ -1,10 +1,10 @@
 {
   "schema": "mobile-viewport-audit/1",
-  "generatedAt": "2026-12-31T19:12:20.051Z",
-  "name": "viewport-audit-dark",
-  "sourceCommit": "136c7f80807edb3fb23120c2e39359261cafa099",
+  "generatedAt": "2027-01-01T04:29:33.672Z",
+  "name": "viewport-audit-light",
+  "sourceCommit": "dbf5e8776e1389a59e42cc08e37cd2a0085af445",
   "base": "http://127.0.0.1:4180",
-  "scheme": "dark",
+  "scheme": "light",
   "device": {
     "width": 390,
     "height": 844,
@@ -53,38 +53,11 @@
     "https://wanxing.finddatatech.cloud/copilot.js"
   ],
   "consoleAllowlist": {
-    "entries": [
-      {
-        "id": "loopback-old-release-get-404",
-        "kind": "http",
-        "condition": "loopback"
-      },
-      {
-        "id": "loopback-old-release-warm-404",
-        "kind": "http",
-        "condition": "loopback"
-      },
-      {
-        "id": "loopback-ws-root-200",
-        "kind": "console",
-        "condition": "loopback"
-      },
-      {
-        "id": "loopback-facet-hosted-abilities-404",
-        "kind": "http",
-        "condition": "loopback"
-      }
-    ],
-    "used": [
-      "loopback-old-release-warm-404",
-      "loopback-old-release-get-404",
-      "loopback-facet-hosted-abilities-404"
-    ],
-    "unused": [
-      "loopback-ws-root-200"
-    ],
+    "entries": [],
+    "used": [],
+    "unused": [],
     "echoExempted": {
-      "echo-of-exempt-http": 11,
+      "echo-of-exempt-http": 0,
       "echo-of-blocked-external": 11
     }
   },
@@ -106,7 +79,7 @@
     "consoleExemptedPages": 11,
     "stillLoadingPages": 0,
     "pageErrorStatePages": 0,
-    "errorStateExemptedPages": 1,
+    "errorStateExemptedPages": 0,
     "unmarkedPageStatePages": 0
   },
   "pages": [
@@ -114,8 +87,8 @@
       "url": "http://127.0.0.1:4180/",
       "path": "/",
       "status": 200,
-      "loadMs": 1158,
-      "screenshot": "viewport-audit-dark-dark-01-root.png",
+      "loadMs": 1206,
+      "screenshot": "viewport-audit-light-01-root.png",
       "title": "Platform",
       "h1": "工作台",
       "routeClass": "landing",
@@ -130,30 +103,11 @@
       "console": {
         "exempted": [
           {
-            "text": "404 POST /api/warm",
-            "rule": "loopback-old-release-warm-404"
-          },
-          {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
             "text": "Failed to load resource: net::ERR_FAILED",
             "rule": "echo-of-blocked-external"
-          },
-          {
-            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "rule": "echo-of-exempt-http"
           }
         ],
-        "usedEntries": [
-          "loopback-old-release-warm-404",
-          "loopback-old-release-get-404"
-        ]
+        "usedEntries": []
       },
       "metrics": {
         "viewportWidth": 390,
@@ -164,26 +118,26 @@
         "smallTargetCount": 0,
         "lcpMs": 368,
         "lcpSource": "p.mt-1.text-sm",
-        "initialJsBytes": 1553397,
+        "initialJsBytes": 1553505,
         "scriptCount": 12,
-        "consoleErrors": 4,
-        "consoleExempted": 5,
-        "httpErrors": 3,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-C7z7r4Cj.js",
-          "bytes": 1208082,
-          "transferBytes": 1208459,
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
           "decoded": true,
           "status": 200
         },
@@ -195,14 +149,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/WorkbenchPage-Dj-lwxlt.js",
+          "url": "http://127.0.0.1:4180/assets/WorkbenchPage-DfWM9fpK.js",
           "bytes": 18644,
           "transferBytes": 18859,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CLAdqGPO.js",
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
           "bytes": 8865,
           "transferBytes": 9080,
           "decoded": true,
@@ -230,14 +184,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-gQgP4YYR.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-DywjgtNv.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -251,7 +205,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/folder-kanban-Dvfk0oQp.js",
+          "url": "http://127.0.0.1:4180/assets/folder-kanban-BSmco6e5.js",
           "bytes": 517,
           "transferBytes": 731,
           "decoded": true,
@@ -268,16 +222,15 @@
       "offenders": [],
       "smallTargets": [],
       "consoleErrorSamples": [
-        "Failed to load resource: net::ERR_FAILED",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: net::ERR_FAILED"
       ]
     },
     {
       "url": "http://127.0.0.1:4180/login",
       "path": "/login",
       "status": 200,
-      "loadMs": 963,
-      "screenshot": "viewport-audit-dark-dark-02-login.png",
+      "loadMs": 1598,
+      "screenshot": "viewport-audit-light-02-login.png",
       "title": "Platform",
       "h1": "工作台",
       "routeClass": "auth",
@@ -292,26 +245,11 @@
       "console": {
         "exempted": [
           {
-            "text": "404 POST /api/warm",
-            "rule": "loopback-old-release-warm-404"
-          },
-          {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
             "text": "Failed to load resource: net::ERR_FAILED",
             "rule": "echo-of-blocked-external"
-          },
-          {
-            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "rule": "echo-of-exempt-http"
           }
         ],
-        "usedEntries": [
-          "loopback-old-release-warm-404",
-          "loopback-old-release-get-404"
-        ]
+        "usedEntries": []
       },
       "metrics": {
         "viewportWidth": 390,
@@ -320,28 +258,28 @@
         "offenderCount": 0,
         "interactiveCount": 21,
         "smallTargetCount": 0,
-        "lcpMs": 180,
+        "lcpMs": 460,
         "lcpSource": "p.mt-1.text-sm",
-        "initialJsBytes": 1553397,
+        "initialJsBytes": 1553505,
         "scriptCount": 12,
-        "consoleErrors": 3,
-        "consoleExempted": 4,
-        "httpErrors": 2,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 2
+        "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-C7z7r4Cj.js",
-          "bytes": 1208082,
-          "transferBytes": 1208459,
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
           "decoded": true,
           "status": 200
         },
@@ -353,14 +291,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/WorkbenchPage-Dj-lwxlt.js",
+          "url": "http://127.0.0.1:4180/assets/WorkbenchPage-DfWM9fpK.js",
           "bytes": 18644,
           "transferBytes": 18859,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CLAdqGPO.js",
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
           "bytes": 8865,
           "transferBytes": 9080,
           "decoded": true,
@@ -388,14 +326,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-gQgP4YYR.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-DywjgtNv.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -409,7 +347,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/folder-kanban-Dvfk0oQp.js",
+          "url": "http://127.0.0.1:4180/assets/folder-kanban-BSmco6e5.js",
           "bytes": 517,
           "transferBytes": 731,
           "decoded": true,
@@ -426,16 +364,15 @@
       "offenders": [],
       "smallTargets": [],
       "consoleErrorSamples": [
-        "Failed to load resource: net::ERR_FAILED",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: net::ERR_FAILED"
       ]
     },
     {
       "url": "http://127.0.0.1:4180/chat",
       "path": "/chat",
       "status": 200,
-      "loadMs": 1015,
-      "screenshot": "viewport-audit-dark-dark-03-chat.png",
+      "loadMs": 1003,
+      "screenshot": "viewport-audit-light-03-chat.png",
       "title": "Platform",
       "h1": "今天我可以帮你什么？",
       "routeClass": "chat",
@@ -450,26 +387,11 @@
       "console": {
         "exempted": [
           {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
-            "text": "404 POST /api/warm",
-            "rule": "loopback-old-release-warm-404"
-          },
-          {
             "text": "Failed to load resource: net::ERR_FAILED",
             "rule": "echo-of-blocked-external"
-          },
-          {
-            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "rule": "echo-of-exempt-http"
           }
         ],
-        "usedEntries": [
-          "loopback-old-release-get-404",
-          "loopback-old-release-warm-404"
-        ]
+        "usedEntries": []
       },
       "metrics": {
         "viewportWidth": 390,
@@ -478,28 +400,28 @@
         "offenderCount": 0,
         "interactiveCount": 24,
         "smallTargetCount": 0,
-        "lcpMs": 164,
+        "lcpMs": 172,
         "lcpSource": "unknown",
-        "initialJsBytes": 1522441,
+        "initialJsBytes": 1522549,
         "scriptCount": 6,
-        "consoleErrors": 3,
-        "consoleExempted": 4,
-        "httpErrors": 2,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.19 0 0)",
-          "luma": 0.19
+          "color": "oklch(1 0 0)",
+          "luma": 1
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 2
+        "readyWaitMs": 3
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-C7z7r4Cj.js",
-          "bytes": 1208082,
-          "transferBytes": 1208459,
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
           "decoded": true,
           "status": 200
         },
@@ -511,7 +433,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CLAdqGPO.js",
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
           "bytes": 8865,
           "transferBytes": 9080,
           "decoded": true,
@@ -525,7 +447,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-DywjgtNv.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -542,16 +464,15 @@
       "offenders": [],
       "smallTargets": [],
       "consoleErrorSamples": [
-        "Failed to load resource: net::ERR_FAILED",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: net::ERR_FAILED"
       ]
     },
     {
       "url": "http://127.0.0.1:4180/inbox",
       "path": "/inbox",
       "status": 200,
-      "loadMs": 1649,
-      "screenshot": "viewport-audit-dark-dark-04-inbox.png",
+      "loadMs": 1641,
+      "screenshot": "viewport-audit-light-04-inbox.png",
       "title": "Platform",
       "h1": "待办",
       "routeClass": "control-plane",
@@ -566,26 +487,11 @@
       "console": {
         "exempted": [
           {
-            "text": "404 POST /api/warm",
-            "rule": "loopback-old-release-warm-404"
-          },
-          {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
             "text": "Failed to load resource: net::ERR_FAILED",
             "rule": "echo-of-blocked-external"
-          },
-          {
-            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "rule": "echo-of-exempt-http"
           }
         ],
-        "usedEntries": [
-          "loopback-old-release-warm-404",
-          "loopback-old-release-get-404"
-        ]
+        "usedEntries": []
       },
       "metrics": {
         "viewportWidth": 390,
@@ -594,28 +500,28 @@
         "offenderCount": 0,
         "interactiveCount": 12,
         "smallTargetCount": 0,
-        "lcpMs": 448,
+        "lcpMs": 440,
         "lcpSource": "p.mt-1.text-sm",
-        "initialJsBytes": 1541188,
+        "initialJsBytes": 1541296,
         "scriptCount": 10,
-        "consoleErrors": 3,
-        "consoleExempted": 4,
-        "httpErrors": 2,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-C7z7r4Cj.js",
-          "bytes": 1208082,
-          "transferBytes": 1208459,
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
           "decoded": true,
           "status": 200
         },
@@ -627,14 +533,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/InboxPage-C_0QUnbb.js",
+          "url": "http://127.0.0.1:4180/assets/InboxPage-Ca7myqnL.js",
           "bytes": 12265,
           "transferBytes": 12480,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CLAdqGPO.js",
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
           "bytes": 8865,
           "transferBytes": 9080,
           "decoded": true,
@@ -655,14 +561,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-gQgP4YYR.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-DywjgtNv.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -686,16 +592,15 @@
       "offenders": [],
       "smallTargets": [],
       "consoleErrorSamples": [
-        "Failed to load resource: net::ERR_FAILED",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: net::ERR_FAILED"
       ]
     },
     {
       "url": "http://127.0.0.1:4180/settings",
       "path": "/settings",
       "status": 200,
-      "loadMs": 1215,
-      "screenshot": "viewport-audit-dark-dark-05-settings.png",
+      "loadMs": 1155,
+      "screenshot": "viewport-audit-light-05-settings.png",
       "title": "Platform",
       "h1": "今天我可以帮你什么？",
       "routeClass": "control-plane",
@@ -710,30 +615,11 @@
       "console": {
         "exempted": [
           {
-            "text": "404 POST /api/warm",
-            "rule": "loopback-old-release-warm-404"
-          },
-          {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
             "text": "Failed to load resource: net::ERR_FAILED",
             "rule": "echo-of-blocked-external"
-          },
-          {
-            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "rule": "echo-of-exempt-http"
           }
         ],
-        "usedEntries": [
-          "loopback-old-release-warm-404",
-          "loopback-old-release-get-404"
-        ]
+        "usedEntries": []
       },
       "metrics": {
         "viewportWidth": 390,
@@ -742,28 +628,28 @@
         "offenderCount": 0,
         "interactiveCount": 50,
         "smallTargetCount": 0,
-        "lcpMs": 152,
+        "lcpMs": 140,
         "lcpSource": "unknown",
-        "initialJsBytes": 1525421,
+        "initialJsBytes": 1525529,
         "scriptCount": 7,
-        "consoleErrors": 4,
-        "consoleExempted": 5,
-        "httpErrors": 3,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 6
+        "readyWaitMs": 3
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-C7z7r4Cj.js",
-          "bytes": 1208082,
-          "transferBytes": 1208459,
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
           "decoded": true,
           "status": 200
         },
@@ -775,14 +661,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CLAdqGPO.js",
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
           "bytes": 8865,
           "transferBytes": 9080,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/GeneralSection-BuVkowos.js",
+          "url": "http://127.0.0.1:4180/assets/GeneralSection-GO3IYnD9.js",
           "bytes": 2980,
           "transferBytes": 3194,
           "decoded": true,
@@ -796,7 +682,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-DywjgtNv.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -813,16 +699,15 @@
       "offenders": [],
       "smallTargets": [],
       "consoleErrorSamples": [
-        "Failed to load resource: net::ERR_FAILED",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: net::ERR_FAILED"
       ]
     },
     {
       "url": "http://127.0.0.1:4180/fleet",
       "path": "/fleet",
       "status": 200,
-      "loadMs": 1612,
-      "screenshot": "viewport-audit-dark-dark-06-fleet.png",
+      "loadMs": 1594,
+      "screenshot": "viewport-audit-light-06-fleet.png",
       "title": "Platform",
       "h1": "机群",
       "routeClass": "control-plane",
@@ -837,26 +722,11 @@
       "console": {
         "exempted": [
           {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
-            "text": "404 POST /api/warm",
-            "rule": "loopback-old-release-warm-404"
-          },
-          {
             "text": "Failed to load resource: net::ERR_FAILED",
             "rule": "echo-of-blocked-external"
-          },
-          {
-            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "rule": "echo-of-exempt-http"
           }
         ],
-        "usedEntries": [
-          "loopback-old-release-get-404",
-          "loopback-old-release-warm-404"
-        ]
+        "usedEntries": []
       },
       "metrics": {
         "viewportWidth": 390,
@@ -865,28 +735,28 @@
         "offenderCount": 0,
         "interactiveCount": 6,
         "smallTargetCount": 0,
-        "lcpMs": 416,
+        "lcpMs": 428,
         "lcpSource": "p",
-        "initialJsBytes": 1534845,
+        "initialJsBytes": 1534953,
         "scriptCount": 7,
-        "consoleErrors": 3,
-        "consoleExempted": 4,
-        "httpErrors": 2,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 1
+        "readyWaitMs": 2
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-C7z7r4Cj.js",
-          "bytes": 1208082,
-          "transferBytes": 1208459,
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
           "decoded": true,
           "status": 200
         },
@@ -898,14 +768,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/FleetPage-BR2SyAjt.js",
+          "url": "http://127.0.0.1:4180/assets/FleetPage-CALrbaIS.js",
           "bytes": 12404,
           "transferBytes": 12619,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CLAdqGPO.js",
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
           "bytes": 8865,
           "transferBytes": 9080,
           "decoded": true,
@@ -919,7 +789,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-DywjgtNv.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -936,16 +806,15 @@
       "offenders": [],
       "smallTargets": [],
       "consoleErrorSamples": [
-        "Failed to load resource: net::ERR_FAILED",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: net::ERR_FAILED"
       ]
     },
     {
       "url": "http://127.0.0.1:4180/projects",
       "path": "/projects",
       "status": 200,
-      "loadMs": 1642,
-      "screenshot": "viewport-audit-dark-dark-07-projects.png",
+      "loadMs": 1620,
+      "screenshot": "viewport-audit-light-07-projects.png",
       "title": "Platform",
       "h1": "项目",
       "routeClass": "control-plane",
@@ -960,26 +829,11 @@
       "console": {
         "exempted": [
           {
-            "text": "404 POST /api/warm",
-            "rule": "loopback-old-release-warm-404"
-          },
-          {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
             "text": "Failed to load resource: net::ERR_FAILED",
             "rule": "echo-of-blocked-external"
-          },
-          {
-            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "rule": "echo-of-exempt-http"
           }
         ],
-        "usedEntries": [
-          "loopback-old-release-warm-404",
-          "loopback-old-release-get-404"
-        ]
+        "usedEntries": []
       },
       "metrics": {
         "viewportWidth": 390,
@@ -990,26 +844,26 @@
         "smallTargetCount": 0,
         "lcpMs": 428,
         "lcpSource": "p.mt-1.text-sm",
-        "initialJsBytes": 1544476,
+        "initialJsBytes": 1544584,
         "scriptCount": 11,
-        "consoleErrors": 3,
-        "consoleExempted": 4,
-        "httpErrors": 2,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 2
+        "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-C7z7r4Cj.js",
-          "bytes": 1208082,
-          "transferBytes": 1208459,
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
           "decoded": true,
           "status": 200
         },
@@ -1021,14 +875,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/ProjectsPage-CWUbaXCb.js",
+          "url": "http://127.0.0.1:4180/assets/ProjectsPage-Dw__nw8b.js",
           "bytes": 13115,
           "transferBytes": 13330,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CLAdqGPO.js",
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
           "bytes": 8865,
           "transferBytes": 9080,
           "decoded": true,
@@ -1042,7 +896,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/ObjectFocus-sWqiz22r.js",
+          "url": "http://127.0.0.1:4180/assets/ObjectFocus-BqU8gcOK.js",
           "bytes": 2505,
           "transferBytes": 2719,
           "decoded": true,
@@ -1056,21 +910,21 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-gQgP4YYR.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-DywjgtNv.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/server-BUQlVDrT.js",
+          "url": "http://127.0.0.1:4180/assets/server-bLVEyut3.js",
           "bytes": 507,
           "transferBytes": 721,
           "decoded": true,
@@ -1087,16 +941,15 @@
       "offenders": [],
       "smallTargets": [],
       "consoleErrorSamples": [
-        "Failed to load resource: net::ERR_FAILED",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: net::ERR_FAILED"
       ]
     },
     {
       "url": "http://127.0.0.1:4180/machines",
       "path": "/machines",
       "status": 200,
-      "loadMs": 1624,
-      "screenshot": "viewport-audit-dark-dark-08-machines.png",
+      "loadMs": 1592,
+      "screenshot": "viewport-audit-light-08-machines.png",
       "title": "Platform",
       "h1": "机器",
       "routeClass": "control-plane",
@@ -1111,26 +964,11 @@
       "console": {
         "exempted": [
           {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
-            "text": "404 POST /api/warm",
-            "rule": "loopback-old-release-warm-404"
-          },
-          {
             "text": "Failed to load resource: net::ERR_FAILED",
             "rule": "echo-of-blocked-external"
-          },
-          {
-            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "rule": "echo-of-exempt-http"
           }
         ],
-        "usedEntries": [
-          "loopback-old-release-get-404",
-          "loopback-old-release-warm-404"
-        ]
+        "usedEntries": []
       },
       "metrics": {
         "viewportWidth": 390,
@@ -1139,28 +977,28 @@
         "offenderCount": 0,
         "interactiveCount": 8,
         "smallTargetCount": 0,
-        "lcpMs": 412,
+        "lcpMs": 416,
         "lcpSource": "div.text-sm.font-medium",
-        "initialJsBytes": 1580497,
+        "initialJsBytes": 1580605,
         "scriptCount": 11,
-        "consoleErrors": 3,
-        "consoleExempted": 4,
-        "httpErrors": 2,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 1
+        "readyWaitMs": 2
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-C7z7r4Cj.js",
-          "bytes": 1208082,
-          "transferBytes": 1208459,
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
           "decoded": true,
           "status": 200
         },
@@ -1172,21 +1010,21 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/MachinesPage-IVnhQbgy.js",
+          "url": "http://127.0.0.1:4180/assets/MachinesPage-Bwp5QWKR.js",
           "bytes": 25601,
           "transferBytes": 25816,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/QrCode-BxdEr58e.js",
+          "url": "http://127.0.0.1:4180/assets/QrCode-DD8Ghg_m.js",
           "bytes": 24042,
           "transferBytes": 24257,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CLAdqGPO.js",
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
           "bytes": 8865,
           "transferBytes": 9080,
           "decoded": true,
@@ -1200,7 +1038,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/ObjectFocus-sWqiz22r.js",
+          "url": "http://127.0.0.1:4180/assets/ObjectFocus-BqU8gcOK.js",
           "bytes": 2505,
           "transferBytes": 2719,
           "decoded": true,
@@ -1214,14 +1052,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-gQgP4YYR.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-DywjgtNv.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -1238,16 +1076,15 @@
       "offenders": [],
       "smallTargets": [],
       "consoleErrorSamples": [
-        "Failed to load resource: net::ERR_FAILED",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: net::ERR_FAILED"
       ]
     },
     {
       "url": "http://127.0.0.1:4180/abilities",
       "path": "/abilities",
       "status": 200,
-      "loadMs": 1689,
-      "screenshot": "viewport-audit-dark-dark-09-abilities.png",
+      "loadMs": 1662,
+      "screenshot": "viewport-audit-light-09-abilities.png",
       "title": "Platform",
       "h1": "能力目录",
       "routeClass": "control-plane",
@@ -1262,31 +1099,11 @@
       "console": {
         "exempted": [
           {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
-            "text": "404 POST /api/warm",
-            "rule": "loopback-old-release-warm-404"
-          },
-          {
-            "text": "404 GET /api/abilities",
-            "rule": "loopback-facet-hosted-abilities-404"
-          },
-          {
             "text": "Failed to load resource: net::ERR_FAILED",
             "rule": "echo-of-blocked-external"
-          },
-          {
-            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "rule": "echo-of-exempt-http"
           }
         ],
-        "usedEntries": [
-          "loopback-old-release-get-404",
-          "loopback-old-release-warm-404",
-          "loopback-facet-hosted-abilities-404"
-        ]
+        "usedEntries": []
       },
       "metrics": {
         "viewportWidth": 390,
@@ -1295,28 +1112,28 @@
         "offenderCount": 0,
         "interactiveCount": 296,
         "smallTargetCount": 0,
-        "lcpMs": 504,
+        "lcpMs": 500,
         "lcpSource": "p.max-w-3xl.text-sm",
-        "initialJsBytes": 1600228,
+        "initialJsBytes": 1600336,
         "scriptCount": 9,
-        "consoleErrors": 4,
-        "consoleExempted": 5,
-        "httpErrors": 3,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
-        "pageState": "error",
-        "pageStateExempted": true,
-        "readyWaitMs": 1
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 2
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-C7z7r4Cj.js",
-          "bytes": 1208082,
-          "transferBytes": 1208459,
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
           "decoded": true,
           "status": 200
         },
@@ -1328,14 +1145,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/AbilityCatalogPage-Ds3yL9Gb.js",
+          "url": "http://127.0.0.1:4180/assets/AbilityCatalogPage-BbU32Lf6.js",
           "bytes": 69796,
           "transferBytes": 70020,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CLAdqGPO.js",
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
           "bytes": 8865,
           "transferBytes": 9080,
           "decoded": true,
@@ -1363,7 +1180,7 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-DywjgtNv.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -1380,16 +1197,15 @@
       "offenders": [],
       "smallTargets": [],
       "consoleErrorSamples": [
-        "Failed to load resource: net::ERR_FAILED",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: net::ERR_FAILED"
       ]
     },
     {
       "url": "http://127.0.0.1:4180/domains",
       "path": "/domains",
       "status": 200,
-      "loadMs": 1784,
-      "screenshot": "viewport-audit-dark-dark-10-domains.png",
+      "loadMs": 1807,
+      "screenshot": "viewport-audit-light-10-domains.png",
       "title": "Platform",
       "h1": "领域方案",
       "routeClass": "control-plane",
@@ -1404,26 +1220,11 @@
       "console": {
         "exempted": [
           {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
-            "text": "404 POST /api/warm",
-            "rule": "loopback-old-release-warm-404"
-          },
-          {
             "text": "Failed to load resource: net::ERR_FAILED",
             "rule": "echo-of-blocked-external"
-          },
-          {
-            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "rule": "echo-of-exempt-http"
           }
         ],
-        "usedEntries": [
-          "loopback-old-release-get-404",
-          "loopback-old-release-warm-404"
-        ]
+        "usedEntries": []
       },
       "metrics": {
         "viewportWidth": 390,
@@ -1432,28 +1233,28 @@
         "offenderCount": 0,
         "interactiveCount": 47,
         "smallTargetCount": 0,
-        "lcpMs": 476,
+        "lcpMs": 600,
         "lcpSource": "http://127.0.0.1:4180/domain-covers/serious-text.svg",
-        "initialJsBytes": 1532992,
+        "initialJsBytes": 1533100,
         "scriptCount": 8,
-        "consoleErrors": 3,
-        "consoleExempted": 4,
-        "httpErrors": 2,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 2
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-C7z7r4Cj.js",
-          "bytes": 1208082,
-          "transferBytes": 1208459,
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
           "decoded": true,
           "status": 200
         },
@@ -1465,14 +1266,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CLAdqGPO.js",
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
           "bytes": 8865,
           "transferBytes": 9080,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/DomainsPage-Df3G-aRM.js",
+          "url": "http://127.0.0.1:4180/assets/DomainsPage-D-vCGEtg.js",
           "bytes": 8637,
           "transferBytes": 8852,
           "decoded": true,
@@ -1486,14 +1287,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-gQgP4YYR.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-DywjgtNv.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
@@ -1510,16 +1311,15 @@
       "offenders": [],
       "smallTargets": [],
       "consoleErrorSamples": [
-        "Failed to load resource: net::ERR_FAILED",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: net::ERR_FAILED"
       ]
     },
     {
       "url": "http://127.0.0.1:4180/tide",
       "path": "/tide",
       "status": 200,
-      "loadMs": 1625,
-      "screenshot": "viewport-audit-dark-dark-11-tide.png",
+      "loadMs": 1597,
+      "screenshot": "viewport-audit-light-11-tide.png",
       "title": "Platform",
       "h1": "潮汐控制台",
       "routeClass": "control-plane",
@@ -1534,26 +1334,11 @@
       "console": {
         "exempted": [
           {
-            "text": "404 GET /api/zhiyu/notifications?unread=1",
-            "rule": "loopback-old-release-get-404"
-          },
-          {
-            "text": "404 POST /api/warm",
-            "rule": "loopback-old-release-warm-404"
-          },
-          {
             "text": "Failed to load resource: net::ERR_FAILED",
             "rule": "echo-of-blocked-external"
-          },
-          {
-            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "rule": "echo-of-exempt-http"
           }
         ],
-        "usedEntries": [
-          "loopback-old-release-get-404",
-          "loopback-old-release-warm-404"
-        ]
+        "usedEntries": []
       },
       "metrics": {
         "viewportWidth": 390,
@@ -1562,28 +1347,28 @@
         "offenderCount": 0,
         "interactiveCount": 6,
         "smallTargetCount": 0,
-        "lcpMs": 432,
+        "lcpMs": 416,
         "lcpSource": "div.max-w-[46ch].text-xs",
-        "initialJsBytes": 1691121,
+        "initialJsBytes": 1691229,
         "scriptCount": 9,
-        "consoleErrors": 3,
-        "consoleExempted": 4,
-        "httpErrors": 2,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 1
       },
       "scripts": [
         {
-          "url": "http://127.0.0.1:4180/assets/index-C7z7r4Cj.js",
-          "bytes": 1208082,
-          "transferBytes": 1208459,
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
           "decoded": true,
           "status": 200
         },
@@ -1595,14 +1380,14 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/TideBoardPage-gWBTiwK3.js",
+          "url": "http://127.0.0.1:4180/assets/TideBoardPage-D8vU05kg.js",
           "bytes": 166208,
           "transferBytes": 166441,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/CopilotDock-CLAdqGPO.js",
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
           "bytes": 8865,
           "transferBytes": 9080,
           "decoded": true,
@@ -1616,21 +1401,21 @@
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/page-shell-gQgP4YYR.js",
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
           "bytes": 1914,
           "transferBytes": 2128,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/minimize-2-DywjgtNv.js",
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
           "bytes": 889,
           "transferBytes": 1103,
           "decoded": true,
           "status": 200
         },
         {
-          "url": "http://127.0.0.1:4180/assets/card-CKysIXFB.js",
+          "url": "http://127.0.0.1:4180/assets/card-DghfCONl.js",
           "bytes": 558,
           "transferBytes": 772,
           "decoded": true,
@@ -1647,8 +1432,7 @@
       "offenders": [],
       "smallTargets": [],
       "consoleErrorSamples": [
-        "Failed to load resource: net::ERR_FAILED",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: net::ERR_FAILED"
       ]
     }
   ],
