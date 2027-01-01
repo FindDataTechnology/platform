@@ -2445,6 +2445,10 @@ export function emptySessionRecord({ id, harness, cwd, model = null, effort = nu
     modes: null,
     agentInfo: null,
     handshake: null,
+    acpSessionId: null,
+    lifecycle: null,
+    sessionCheckpoint: null,
+    resumeState: null,
     contextControls: { injectPublishedRules: true },
   };
 }
@@ -2477,6 +2481,10 @@ function safeLoadRecord(file) {
       capabilities: raw.capabilities && typeof raw.capabilities === "object" ? raw.capabilities : null,
       uploads: Array.isArray(raw.uploads) ? raw.uploads : [],
       title: typeof raw.title === "string" && raw.title ? raw.title : "新对话",
+      acpSessionId: typeof raw.acpSessionId === "string" && raw.acpSessionId ? raw.acpSessionId : null,
+      lifecycle: raw.lifecycle && typeof raw.lifecycle === "object" ? raw.lifecycle : null,
+      sessionCheckpoint: raw.sessionCheckpoint && typeof raw.sessionCheckpoint === "object" ? raw.sessionCheckpoint : null,
+      resumeState: raw.resumeState && typeof raw.resumeState === "object" ? raw.resumeState : null,
     };
   } catch {
     return null;
@@ -2493,8 +2501,9 @@ function writeRecord(dir, record) {
 
 /** Streamable session record + ACP child process. One session = one agent child. */
 export class AcpChatSession {
-  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null, rulePublications = null, onHandshakeMeta = null, abilityRuntime = null, acpCredentialFor = null }) {
+  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null, rulePublications = null, onHandshakeMeta = null, abilityRuntime = null, acpCredentialFor = null, autoParkAfterTurn = false }) {
     this.storeDir = storeDir;
+    this.autoParkAfterTurn = Boolean(autoParkAfterTurn);
     this.acpCredentialFor = typeof acpCredentialFor === "function" ? acpCredentialFor : null;
     this.abilityRuntime = abilityRuntime || {
       resolve: resolveAbilityRuntime,
@@ -2518,8 +2527,17 @@ export class AcpChatSession {
     this.record.agentInfo = normalizeAgentInfo(this.record.agentInfo);
     this.record.effort = typeof this.record.effort === "string" && this.record.effort ? this.record.effort : null;
     this.record.contextControls = { injectPublishedRules: this.record.contextControls?.injectPublishedRules !== false };
+    this.record.acpSessionId = typeof this.record.acpSessionId === "string" && this.record.acpSessionId ? this.record.acpSessionId : null;
+    this.record.lifecycle = this.record.lifecycle && typeof this.record.lifecycle === "object" ? this.record.lifecycle : null;
+    this.record.sessionCheckpoint =
+      this.record.sessionCheckpoint && typeof this.record.sessionCheckpoint === "object"
+        ? this.record.sessionCheckpoint
+        : null;
+    this.record.resumeState =
+      this.record.resumeState && typeof this.record.resumeState === "object" ? this.record.resumeState : null;
     this.configWarning = null;
     this.proc = null;
+    this.lastPid = null;
     this.rl = null;
     this.stderrRl = null;
     this.exited = null;
@@ -2559,6 +2577,14 @@ export class AcpChatSession {
     return this.record.cwd;
   }
 
+  get resident() {
+    return Boolean(this.proc) && !this.exited;
+  }
+
+  get parked() {
+    return this.record.lifecycle?.state === "parked";
+  }
+
   summary() {
     const turns = this.record.turns;
     const last = turns[turns.length - 1];
@@ -2575,6 +2601,11 @@ export class AcpChatSession {
       turnCount: turns.length,
       running: this.busy,
       lastStatus: last?.status ?? null,
+      resident: this.resident,
+      parked: this.parked,
+      lifecycle: this.record.lifecycle ?? null,
+      sessionCheckpoint: this.record.sessionCheckpoint ?? null,
+      resumeState: this.record.resumeState ?? null,
       abilityRefs: Array.isArray(this.record.abilityRefs) ? this.record.abilityRefs : [],
       packId: this.record.packId ?? null,
       abilityMount: this.record.abilityMount ?? null,
@@ -2697,7 +2728,7 @@ export class AcpChatSession {
     return result;
   }
 
-  async #applyPendingConfig(desiredModel, desiredEffort) {
+  async #applyPendingConfig(desiredModel, desiredEffort, { force = false } = {}) {
     this.configWarning = null;
     for (const [category, desired] of [
       ["model", desiredModel],
@@ -2705,7 +2736,8 @@ export class AcpChatSession {
     ]) {
       if (!desired) continue;
       const option = configOptionFor(this.record.configOptions, category);
-      if (!option || option.currentValue === desired) continue;
+      if (!option) continue;
+      if (!force && option.currentValue === desired) continue;
       if (!option.options.some((entry) => entry.value === desired)) {
         this.configWarning = `所选${category === "model" ? "模型" : "思考力度"}「${desired}」不在当前 Harness 提供的选项中，已使用 ${option.currentValue || "Harness 默认值"}`;
         continue;
@@ -2754,8 +2786,9 @@ export class AcpChatSession {
   }
 
   async ensureStarted() {
-    if (this.exited) throw new Error(this.stopped ? "session stopped" : `ACP agent exited (code ${this.exited.code}, signal ${this.exited.signal})`);
-    if (this.acpSessionId) return this.acpSessionId;
+    if (this.stopped) throw new Error("session stopped");
+    if (this.exited) throw new Error(`ACP agent exited (code ${this.exited.code}, signal ${this.exited.signal})`);
+    if (this.proc && this.acpSessionId) return this.acpSessionId;
     if (this.starting) return this.starting;
     this.starting = this.#startAndHandshake().finally(() => {
       this.starting = null;
@@ -2832,6 +2865,8 @@ export class AcpChatSession {
     this.proc = proc;
     registerChildProcess(proc, { group: process.platform !== "win32" });
     this.exited = null;
+    this.acpSessionId = null;
+    this.commandsLoaded = false;
     this.lastStderr = "";
 
     proc.once("error", (err) => {
@@ -2895,34 +2930,87 @@ export class AcpChatSession {
     for (const row of [...abilityMcpServers, ...operatorMcpServers, ...specMcpServers]) {
       if (row && typeof row.name === "string" && row.name) mcpByName.set(row.name, row);
     }
-    const created = await this.#request(
-      "session/new",
-      {
-        cwd: this.record.cwd,
-        mcpServers: [...mcpByName.values()],
-        ...(this.record.model ? { _meta: { claudeCode: { options: { model: this.record.model } } } } : {}),
-      },
-      STARTUP_TIMEOUT_MS,
-    );
-    const acpSessionId = created?.sessionId;
-    if (!acpSessionId) {
-      throw new Error("ACP session/new did not return a sessionId");
+    const persistedAcpId =
+      typeof this.record.acpSessionId === "string" && this.record.acpSessionId ? this.record.acpSessionId : null;
+    let acpSessionId = null;
+    let resumeMethod = null;
+    let resumeError = null;
+    if (persistedAcpId && this.record.capabilities?.loadSession !== false) {
+      for (const method of ["session/load", "session/resume"]) {
+        try {
+          await this.#request(
+            method,
+            { sessionId: persistedAcpId, cwd: this.record.cwd, mcpServers: [...mcpByName.values()] },
+            STARTUP_TIMEOUT_MS,
+          );
+          acpSessionId = persistedAcpId;
+          resumeMethod = method;
+          break;
+        } catch (err) {
+          resumeError = err;
+        }
+      }
     }
-    this.acpSessionId = acpSessionId;
-    // Apply the draft's model/effort after ACP created the session. The agent's
-    // own configOptions are the only source of truth for what values exist;
-    // we never invent an option or silently pretend a choice took effect.
-    const desiredModel = this.record.model || null;
-    const desiredEffort = this.record.effort || null;
-    const mergedOptions = mergeConfigOptions(created?.configOptions, created?.models);
-    if (mergedOptions.length > 0) {
-      this.record.configOptions = mergedOptions;
-      if (created?.modes) this.record.modes = normalizeModes(created.modes) ?? this.record.modes;
-      syncRecordFromConfigOptions(this.record);
-      await this.#applyPendingConfig(desiredModel, desiredEffort);
-    } else if (created?.modes) {
-      this.record.modes = normalizeModes(created.modes) ?? this.record.modes;
+    if (acpSessionId) {
+      this.acpSessionId = acpSessionId;
+      this.record.acpSessionId = acpSessionId;
+      this.record.resumeState = {
+        state: "resumed",
+        method: resumeMethod,
+        at: nowIso(),
+        ...(this.record.lifecycle?.state === "parked" ? { fromParkedAt: this.record.lifecycle.parkedAt ?? null } : {}),
+      };
+    } else {
+      const created = await this.#request(
+        "session/new",
+        {
+          cwd: this.record.cwd,
+          mcpServers: [...mcpByName.values()],
+          ...(this.record.model ? { _meta: { claudeCode: { options: { model: this.record.model } } } } : {}),
+        },
+        STARTUP_TIMEOUT_MS,
+      );
+      const createdSessionId = created?.sessionId;
+      if (!createdSessionId) {
+        throw new Error("ACP session/new did not return a sessionId");
+      }
+      acpSessionId = createdSessionId;
+      this.acpSessionId = acpSessionId;
+      this.record.acpSessionId = acpSessionId;
+      this.record.resumeState = persistedAcpId
+        ? {
+            state: "new_fallback",
+            at: nowIso(),
+            error: truncate(String(resumeError?.message || resumeError || "resume unsupported"), 300),
+            previousAcpSessionId: persistedAcpId,
+          }
+        : { state: "new", at: nowIso() };
+      // Apply the draft's model/effort after ACP created the session. The agent's
+      // own configOptions are the only source of truth for what values exist;
+      // we never invent an option or silently pretend a choice took effect.
+      const desiredModel = this.record.model || null;
+      const desiredEffort = this.record.effort || null;
+      const mergedOptions = mergeConfigOptions(created?.configOptions, created?.models);
+      if (mergedOptions.length > 0) {
+        this.record.configOptions = mergedOptions;
+        if (created?.modes) this.record.modes = normalizeModes(created.modes) ?? this.record.modes;
+        syncRecordFromConfigOptions(this.record);
+        await this.#applyPendingConfig(desiredModel, desiredEffort);
+      } else if (created?.modes) {
+        this.record.modes = normalizeModes(created.modes) ?? this.record.modes;
+      }
     }
+    if (resumeMethod && Array.isArray(this.record.configOptions) && this.record.configOptions.length > 0) {
+      // A resumed agent is a fresh process and may come back with its own
+      // default config values; replay the user's persisted choices through ACP
+      // config options (the agent's configOptions are the source of truth).
+      await this.#applyPendingConfig(this.record.model || null, this.record.effort || null, { force: true });
+    }
+    this.record.lifecycle = {
+      state: this.busy ? "active" : "idle",
+      activatedAt: nowIso(),
+      ...(this.record.lifecycle?.parkedAt ? { lastParkedAt: this.record.lifecycle.parkedAt } : {}),
+    };
     this.persist();
     this.#rememberMeta();
     return acpSessionId;
@@ -3252,6 +3340,12 @@ export class AcpChatSession {
       }
       return;
     }
+    // ACP session/load replays the previous conversation as session/update
+    // notifications while the handshake is still in flight. Those are history,
+    // not tokens for the new turn: appending them to currentTurn would both
+    // duplicate old assistant text and arm the doubao idle-flush cancel before
+    // the real answer starts streaming.
+    if (this.starting) return;
     const turn = this.currentTurn;
     if (!turn) return;
     this.#armIdleFlush();
@@ -3767,6 +3861,22 @@ export class AcpChatSession {
         /* client gone */
       }
       return publicTurn(turn, this.record.id);
+    } finally {
+      await this.#autoParkIfIdle();
+    }
+  }
+
+  async #autoParkIfIdle() {
+    if (!this.busy && this.resident && this.record.lifecycle?.state !== "parked") {
+      this.record.lifecycle = { ...(this.record.lifecycle ?? {}), state: "idle", idleAt: nowIso() };
+      this.persist();
+    }
+    if (!this.autoParkAfterTurn) return;
+    if (this.busy || this.starting || !this.proc) return;
+    try {
+      await this.park("turn-end");
+    } catch (err) {
+      this.log?.warn?.(`[facet-acp-chat] park ${this.record.id} failed: ${err?.message || err}`);
     }
   }
 
@@ -3806,8 +3916,92 @@ export class AcpChatSession {
     }
   }
 
+  /**
+   * Stop the ACP child but keep the logical session resumable.
+   * A parked session holds no process/slot: transcript + checkpoint live on disk
+   * and the next turn reattaches through session/load (or session/resume).
+   */
+  async park(reason = "idle") {
+    if (this.busy) return { parked: false, reason: "busy" };
+    if (this.starting) return { parked: false, reason: "starting" };
+    const hadProc = Boolean(this.proc);
+    const pid = this.proc?.pid ?? null;
+    const acpSessionId = this.record.acpSessionId || this.acpSessionId || null;
+    if (hadProc) {
+      const proc = this.proc;
+      this.#clearIdleFlush();
+      if (this.cancelTimer) clearTimeout(this.cancelTimer);
+      this.cancelTimer = null;
+      const exited = new Promise((resolve) => {
+        if (this.exited || proc.exitCode !== null || proc.signalCode !== null) return resolve();
+        proc.once("exit", () => resolve());
+        const timer = setTimeout(resolve, 1_500);
+        timer.unref?.();
+      });
+      this.#killProcess("SIGTERM");
+      await exited;
+      if (!this.exited && proc.exitCode === null && proc.signalCode === null) {
+        this.#killProcess("SIGKILL");
+        await new Promise((resolve) => {
+          proc.once("exit", () => resolve());
+          const timer = setTimeout(resolve, 500);
+          timer.unref?.();
+        });
+      }
+      for (const [, pending] of this.pending) {
+        try {
+          pending.reject(new Error("session parked"));
+        } catch {
+          /* already settled */
+        }
+      }
+      this.pending.clear();
+      this.rl?.close?.();
+      this.stderrRl?.close?.();
+      this.proc = null;
+      this.rl = null;
+      this.stderrRl = null;
+    }
+    this.exited = null;
+    this.stopped = false;
+    this.starting = null;
+    this.commandsLoaded = false;
+    if (pid) this.lastPid = pid;
+    const parkedAt = nowIso();
+    const turns = this.record.turns ?? [];
+    const lastTurn = turns[turns.length - 1] ?? null;
+    this.record.acpSessionId = acpSessionId;
+    this.record.lifecycle = {
+      state: "parked",
+      reason,
+      parkedAt,
+      pid: pid ?? null,
+      ...(hadProc ? {} : { alreadyCold: true }),
+    };
+    this.record.sessionCheckpoint = {
+      schema: "acp-session-checkpoint/1",
+      parkedAt,
+      reason,
+      acpSessionId,
+      harness: this.record.harness,
+      cwd: this.record.cwd,
+      model: this.record.model ?? null,
+      effort: this.record.effort ?? null,
+      turnIndex: Math.max(0, turns.length - 1),
+      turnCount: turns.length,
+      lastTurnId: lastTurn?.id ?? null,
+      lastStatus: lastTurn?.status ?? null,
+      title: this.record.title ?? null,
+      resumeEnvelope: "acp-session-load",
+    };
+    this.record.updatedAt = parkedAt;
+    this.persist();
+    return { parked: true, released: hadProc, pid, acpSessionId, parkedAt };
+  }
+
   async stop() {
     this.stopped = true;
+    if (this.proc?.pid) this.lastPid = this.proc.pid;
     this.#settlePermissions();
     this.#settleCommandWaiters(this.record.availableCommands);
     this.#clearIdleFlush();
@@ -3825,6 +4019,9 @@ export class AcpChatSession {
     if (!this.exited && proc.pid) {
       this.#killProcess("SIGKILL");
     }
+    this.proc = null;
+    this.rl = null;
+    this.stderrRl = null;
   }
 }
 
@@ -3906,6 +4103,7 @@ export function registerAcpChatRoutes(
     rbacStore = null,
     agentMonitoring = null,
     acpCredentialFor = null,
+    autoParkAfterTurn = null,
   } = {},
 ) {
   if (typeof resolveUser !== "function") throw new TypeError("registerAcpChatRoutes requires resolveUser(req)");
@@ -3913,6 +4111,10 @@ export function registerAcpChatRoutes(
   // Tests that inject a fake availableHarnesses() get exactly their curated
   // rows back, with no npx/registry entries leaking into the fake host.
   const registryEnabled = availableHarnesses === availableLocalHarnesses;
+  const shouldAutoPark =
+    autoParkAfterTurn === null || autoParkAfterTurn === undefined
+      ? process.env.FACET_ACP_CHAT_AUTO_PARK !== "0"
+      : Boolean(autoParkAfterTurn);
   const storeDir = path.join(dataRoot, "acp-chat");
   const live = new Map();
   const execRuns = new Map();
@@ -4159,10 +4361,23 @@ export function registerAcpChatRoutes(
         rulePublications: rulePublicationStore,
         onHandshakeMeta: rememberHarnessMeta,
         acpCredentialFor: credentialResolver,
+        autoParkAfterTurn: shouldAutoPark,
       });
       live.set(record.id, session);
     }
     return session;
+  }
+
+  function poolStats() {
+    const sessions = [...live.values()];
+    return {
+      liveSessions: sessions.length,
+      residentProcesses: sessions.filter((session) => session.resident).length,
+      parkedSessions: sessions.filter((session) => session.parked).length,
+      activeTurns: sessions.filter((session) => session.busy).length,
+      persistedSessions: listRecords().length,
+      autoParkAfterTurn: shouldAutoPark,
+    };
   }
 
   function summaryOf(record) {
@@ -4182,6 +4397,11 @@ export function registerAcpChatRoutes(
       turnCount: record.turns.length,
       running: false,
       lastStatus: last?.status ?? null,
+      resident: false,
+      parked: record.lifecycle?.state === "parked",
+      lifecycle: record.lifecycle ?? null,
+      sessionCheckpoint: record.sessionCheckpoint ?? null,
+      resumeState: record.resumeState ?? null,
       abilityRefs: Array.isArray(record.abilityRefs) ? record.abilityRefs : [],
       packId: record.packId ?? null,
       abilityMount: record.abilityMount ?? null,
@@ -4199,6 +4419,11 @@ export function registerAcpChatRoutes(
     req.acpChatUser = user;
     next();
   });
+
+  // ── GET /stats — logical sessions vs resident ACP processes ──────────────
+  router.get("/stats", asyncHandler(async (_req, res) => {
+    res.json(poolStats());
+  }));
 
   // ── GET /harnesses ────────────────────────────────────────────────────────
   router.get(
@@ -4794,6 +5019,11 @@ export function registerAcpChatRoutes(
         turnCount: record.turns.length,
         running: false,
         lastStatus: last?.status ?? null,
+        resident: false,
+        parked: record.lifecycle?.state === "parked",
+        lifecycle: record.lifecycle ?? null,
+        sessionCheckpoint: record.sessionCheckpoint ?? null,
+        resumeState: record.resumeState ?? null,
         abilityRefs: Array.isArray(record.abilityRefs) ? record.abilityRefs : [],
         packId: record.packId ?? null,
         abilityMount: record.abilityMount ?? null,
@@ -5874,6 +6104,7 @@ export function registerAcpChatRoutes(
 
   return {
     size: () => live.size,
+    stats: poolStats,
     snapshots: () => [...live.values()].map((session) => session.snapshot()),
     stopAll: async () => {
       for (const child of execRuns.values()) killProcessGroup(child, "SIGTERM");

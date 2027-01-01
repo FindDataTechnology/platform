@@ -47,6 +47,20 @@ Capability 统一声明与运行时沙箱装配（runtime-assembly/1），以及
 - **WHEN** 首 attempt 返回 429 quota exceeded (710022004)，或返回 MCP startup failed/auth 错误
 - **THEN** quota 失败按退避重试并经 session/load 续接同一会话，facts/evidence attempts=2、recoveredAttempts=true、attemptHistory 两条；不可重试失败 attempts=1、无延迟重试且不换会话
 
+### Requirement: ACP 聊天会话按需驻留（park / unpark）
+
+交互式 `#/chat` 的 `AcpChatSession` MUST 在回合结束且无在飞回合时自动 park：终止 ACP 子进程组释放常驻进程，持久化 `acpSessionId`、`lifecycle` 与 `sessionCheckpoint`（schema `acp-session-checkpoint/1`）；逻辑会话不得随进程退出丢失。下一轮或服务重启后 MUST 按 `session/load` → `session/resume` → `session/new` 的顺序恢复，前两者成功时重新下发 model/effort 并标 `resumeState.state=resumed`（带 method/fromParkedAt），都失败回落新会话并标 `new_fallback`（保留 previousAcpSessionId/error）。`session/load` 回放的历史 `session/update` MUST 在握手期间丢弃，不得混入当前回合或提前触发 idle-flush。`GET /api/acp-chat/stats` MUST 暴露 `{liveSessions,residentProcesses,parkedSessions,activeTurns,persistedSessions,autoParkAfterTurn}`，会话摘要 MUST 带 resident/parked/lifecycle/sessionCheckpoint/resumeState；`FACET_ACP_CHAT_AUTO_PARK=0` 可显式关闭默认自动 park。
+
+#### Scenario: 回合结束释放进程、按需恢复与重启续接
+
+- **WHEN** 交互会话完成一轮（或服务从磁盘重载会话记录后再发一轮）
+- **THEN** 回合结束后 ACP 子进程已退出且 `resident=false`/`parked=true`、checkpoint 落盘；下一轮经 `session/load`（或 `session/resume`）恢复并回答首轮记住的词，回放旧文本不泄漏为本轮输出；agent 不支持恢复时回退 `session/new` 并标 `resumeState.state=new_fallback`，旧 acpSessionId 保留在 previousAcpSessionId
+
+#### Scenario: 多逻辑会话零常驻进程
+
+- **WHEN** 两个逻辑会话各完成一轮后查询 `GET /api/acp-chat/stats`
+- **THEN** `persistedSessions=2`、`parkedSessions=2`、`residentProcesses=0`；其中一个会话下一轮能恢复上下文
+
 ### Requirement: 能力账本绑定与复用闭环
 
 能力声明与 capability atom MAY 携带可选 `ledgerId`；`capability-set/1` 快照 MUST 保留该字段（旧快照无 ledgerId 时摘要保持兼容）。`runtime-assembly/1` MUST 把选中 atom 绑定到能力账本能力：绑定能力状态不是 `ready` 时 MUST 报 `RUNTIME_CAPABILITY_NOT_READY`，显式提供 `ledgerId` 但账本缺失或严格模式（`requireLedgerReady=true`）未绑定时 MUST 报 `RUNTIME_CAPABILITY_NOT_BOUND`。装配持久化成功后 MUST 幂等记录对应能力复用事件（`evidenceRef=runtime-assembly:<assemblyId>`），账本漂移（保存时能力不存在/非 ready）MUST fail-closed。

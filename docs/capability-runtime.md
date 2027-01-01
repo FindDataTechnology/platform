@@ -61,6 +61,15 @@ node scripts/probe-acp-session-load.mjs
 
 两个独立 ACP 进程、同一 sessionId，第二个进程经 `session/load` 恢复并答出首进程让记住的词。
 
+### 3.1 交互会话按需驻留：`#/chat` 的 park / unpark
+
+`facet/acp-chat.js` 的 `AcpChatSession` 不再让每个逻辑会话永久占用一个 ACP 子进程：
+
+- **回合结束自动 park**：`runTurn()` 结束且无在飞回合时，向 ACP 进程组发 SIGTERM（超时 SIGKILL），释放进程与连接；记录 `lifecycle={state:"parked",reason,parkedAt,pid}` 与 `sessionCheckpoint`（schema `acp-session-checkpoint/1`，含 `acpSessionId/cwd/harness/model/effort/turnIndex/lastTurnId/lastStatus/title`）。
+- **按需恢复**：下一轮或服务重启后，若记录中有 `acpSessionId`，优先 `session/load`，不支持或失败再试 `session/resume`，成功写 `resumeState={state:"resumed",method,fromParkedAt}` 并重新下发 model/effort；两者都失败回落 `session/new` 并写 `resumeState={state:"new_fallback",error,previousAcpSessionId}`。`session/load` 回放的历史 `session/update` 在握手期间被丢弃，不混入当前回合。
+- **可见面**：`GET /api/acp-chat/stats` 返回 `{liveSessions,residentProcesses,parkedSessions,activeTurns,persistedSessions,autoParkAfterTurn}`；`GET /api/acp-chat/sessions` 与 `/sessions/:id` 摘要带 `resident/parked/lifecycle/sessionCheckpoint/resumeState`。`FACET_ACP_CHAT_AUTO_PARK=0` 可关闭路由默认自动 park（`registerAcpChatRoutes({autoParkAfterTurn})` 可显式覆盖）。
+- **真实探针**：`node scripts/probe-acp-chat-park.mjs`（doubao ACP 2.41.1）验证首轮后进程退出（park ~42ms，RSS ~77MB 释放）、第二轮 `session/load` 召回「蓝鲸7742」、从磁盘重载会话模拟服务重启后仍经 `session/load` 召回。
+
 ## 4. 测试与验证面
 
 ```bash

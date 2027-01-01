@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：500 条写 + 558 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：503 条写 + 562 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -50,6 +50,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/abilities/{id}/channels/{channel}/promotion"
+    },
+    {
+      "name": "abilities-id-consumers",
+      "title": "GET /api/abilities/{id}/consumers",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/{id}/consumers"
     },
     {
       "name": "abilities-id-diff",
@@ -246,6 +253,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/acp-chat/sessions/{id}/uploads/{uploadId}/content"
+    },
+    {
+      "name": "acp-chat-stats",
+      "title": "GET /api/acp-chat/stats",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/stats"
     },
     {
       "name": "acp-chat-workspace-file",
@@ -5379,6 +5393,41 @@
       "path": "/api/pack-dashboard/{packId}"
     },
     {
+      "name": "pack-distribute-events",
+      "title": "POST /api/pack-distribute/events",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/pack-distribute/events"
+    },
+    {
+      "name": "pack-distribute-releases-get",
+      "title": "GET /api/pack-distribute/releases",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/pack-distribute/releases"
+    },
+    {
+      "name": "pack-distribute-releases-post",
+      "title": "POST /api/pack-distribute/releases",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/pack-distribute/releases"
+    },
+    {
+      "name": "pack-distribute-releases-release-id",
+      "title": "GET /api/pack-distribute/releases/{releaseId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/pack-distribute/releases/{releaseId}"
+    },
+    {
+      "name": "pack-distribute-releases-release-5e8d3e",
+      "title": "POST /api/pack-distribute/releases/{releaseId}/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/pack-distribute/releases/{releaseId}/revoke"
+    },
+    {
       "name": "pack-drafts-get",
       "title": "GET /api/pack-drafts",
       "kind": "read",
@@ -7439,6 +7488,7 @@
         "abilities-id",
         "abilities-id-channels-channel-impact",
         "abilities-id-channels-channel-promotion",
+        "abilities-id-consumers",
         "abilities-id-diff",
         "abilities-id-health",
         "abilities-id-rollouts",
@@ -7466,6 +7516,7 @@
         "acp-chat-sessions-id-context",
         "acp-chat-sessions-id-files",
         "acp-chat-sessions-id-uploads-upl-2f14b5",
+        "acp-chat-stats",
         "acp-chat-workspace-file",
         "acp-chat-workspace-git",
         "acp-chat-workspace-git-branches",
@@ -7840,6 +7891,8 @@
         "pack-author-drafts",
         "pack-author-market-servers",
         "pack-dashboard-pack-id",
+        "pack-distribute-releases-get",
+        "pack-distribute-releases-release-id",
         "pack-drafts-get",
         "pack-drafts-id-get",
         "packs-check-summary",
@@ -8003,6 +8056,7 @@
         "abilities-id",
         "abilities-id-channels-channel-impact",
         "abilities-id-channels-channel-promotion",
+        "abilities-id-consumers",
         "abilities-id-diff",
         "abilities-id-health",
         "abilities-id-rollouts",
@@ -8031,6 +8085,7 @@
         "acp-chat-sessions-id-context",
         "acp-chat-sessions-id-files",
         "acp-chat-sessions-id-uploads-upl-2f14b5",
+        "acp-chat-stats",
         "acp-chat-workspace-file",
         "acp-chat-workspace-git",
         "acp-chat-workspace-git-branches",
@@ -8764,6 +8819,11 @@
         "pack-author-save",
         "pack-author-validate",
         "pack-dashboard-pack-id",
+        "pack-distribute-events",
+        "pack-distribute-releases-get",
+        "pack-distribute-releases-post",
+        "pack-distribute-releases-release-id",
+        "pack-distribute-releases-release-5e8d3e",
         "pack-drafts-get",
         "pack-drafts-post",
         "pack-drafts-id-delete",
