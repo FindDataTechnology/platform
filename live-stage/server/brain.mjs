@@ -4,6 +4,8 @@
 // 2) 出声优先：先切场景(快) → 立刻 TTS → 声音出来后再把慢动作(浏览/滚动)丢到后台，绝不因为演示卡住声音
 // 3) 慢动作可抢占、有硬超时(45s)，到点无条件回字幕舞台
 // 4) v6（2026-12-31）：关键词没接住的弹幕交给大模型分派/兜底（llm-router.mjs），失败一律回落固定待补话术；LIVE_DRY=1 只走分派不出声
+// 5) v7（2027-01-01）：大模型先分派（第一道闸）——大模型读整本语料目录决定 corpus/llm/followup；
+//    大模型不可用（未配置/熔断/报错）才回落固定语料关键词探测 → 知库 → 待补。避免关键词误命中盖过大模型判断。
 // 5) v7（2027-01-01）：关键词没接住且 KNOWLEDGE_ENABLED=1 时先查永忆/知库（intro-corpus/knowledge.mjs），命中就播出带出处的回答；不可达/没命中继续走大模型分派或待补
 import fs from "node:fs";
 import path from "node:path";
@@ -41,6 +43,8 @@ const SCENE_OF = { browse: "browser", qr: "qr", web: "web", demo: "demo", host: 
 const SLOW_LIMIT = 45000;
 const DRY = process.env.LIVE_DRY === "1";   // 只走分派/组稿并打日志，不合成语音、不切舞台（测试用）
 const VIDEOS = path.join(ROOT, "videos", "videos.json");
+// llm-router 的 via 取值里，这几个代表「大模型这次不可用」→ 回落关键词/知库/待补；其余（llm / llm-insufficient / llm-bad-*）代表大模型已给出判定
+const LLM_DOWN_VIA = ["error", "circuit-open", "disabled", "unconfigured"];
 
 function videoSeconds(id) {
   try { const j = JSON.parse(fs.readFileSync(VIDEOS, "utf8")); return Number((j.items || {})[id]?.seconds) || 15; } catch (e) { return 15; }
@@ -250,23 +254,9 @@ async function decide(text, persona) {
     kbRef: r.kbRef || null, kbFallback: r.kbFallback || null,
   } : null);
 
-  // 1) 固定语料先接（只探测，不登记待补）
-  const probe = introAnswer(text, "", scene, { probe: true });
-  if (probe && probe.kind && probe.kind !== "miss") return shape(probe);
-
-  // 1.5) 固定语料没接住 → 显式开启知库（KNOWLEDGE_ENABLED=1）时查永忆/知库（走 intro.mjs answerAsync 的探测模式：
-  //      命中返回 kind=kb 带出处与 sourceLevel=kb；不可达/没命中只带回 kbFallback，不登记待补、不冒充知库答案）。
-  //      默认关闭：不开时零网络、零延迟。
-  let kp = null;
-  try {
-    kp = await introAnswerAsync(text, "", scene, { probe: true });
-    if (kp && kp.kind === "kb") {
-      console.log(`[kb] 命中 ${kp.source} · ${(kp.kbRef && kp.kbRef.title) || "(无标题)"}`);
-      return shape(kp);
-    }
-  } catch (e) { console.log("[kb] 查询异常 " + e.message); }
-
-  // 2) 关键词没接住 → 大模型分派 / 兜底
+  // 1) 大语言模型先分派（分类）：读整本语料目录，决定走哪条语料 / 它兜底答 / 登记待补。
+  //    2027-01-01：关键词层有误命中（如「大模型和普通程序有什么区别」被「大模型」拉到 models 条），
+  //    所以大模型可用时分派权交给它；大模型不可用（未配置/熔断/报错/读不到目录）才回落关键词 → 知库 → 待补。
   let cat = null;
   try { cat = catalog(scene); } catch (e) { console.log("[llm] 读目录失败 " + e.message); }
   let llm = null;
@@ -283,7 +273,26 @@ async function decide(text, persona) {
     if (llm.route === "llm" && llm.answer) {
       return { ...shape({ speech: llm.answer, intent: null, id: "llm", kind: "llm-answer", tier: "none", recipe: "llm", version: cat.version }), routedBy: "llm" };
     }
+    // 大模型明确判了待补（via=llm）或输出无效（llm-insufficient / llm-bad-*）→ 直接登记待补，不再让关键词误命中盖过它的判断
+    if (LLM_DOWN_VIA.indexOf(llm.via) < 0) {
+      const fb = introAnswer(text, "", scene, { forceFollowup: true });
+      return fb ? { ...shape(fb), routedBy: llm.via } : null;
+    }
   }
+
+  // 2) 大模型不可用 → 回落固定语料关键词（只探测，不登记待补）
+  const probe = introAnswer(text, "", scene, { probe: true });
+  if (probe && probe.kind && probe.kind !== "miss") return shape(probe);
+
+  // 2.5) 关键词也没接住 → 显式开启知库（KNOWLEDGE_ENABLED=1）时查永忆/知库（探测模式；命中 kind=kb 带出处；默认关闭零网络）
+  let kp = null;
+  try {
+    kp = await introAnswerAsync(text, "", scene, { probe: true });
+    if (kp && kp.kind === "kb") {
+      console.log(`[kb] 命中 ${kp.source} · ${(kp.kbRef && kp.kbRef.title) || "(无标题)"}`);
+      return shape(kp);
+    }
+  } catch (e) { console.log("[kb] 查询异常 " + e.message); }
 
   // 3) 最终回落：走 intro.mjs answerAsync（固定待补话术 + 登记待补；知库开启但没命中时带 kbFallback 与如实说明）
   const fb = await introAnswerAsync(text, "", scene);

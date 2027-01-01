@@ -205,8 +205,9 @@ function makeFallback(text, user, scene, ctx, extra) {
 export function answer(text, user, scene, opts) {
   const res = localLookup(text, scene);
   if (!res) return null;
-  if (res.hit) return { ...res.hit, sourceLevel: "local-corpus" };
-  // 只探测不落账：opts.probe=true 时未命中返回 { kind: "miss" }（不登记待补），用于 brain 先问固定语料接不接得住。
+  // forceFollowup：大模型已明确判定这题该待补 → 跳过关键词命中直接登记待补（避免关键词误命中盖过大模型判断）
+  if (res.hit && !(opts && opts.forceFollowup)) return { ...res.hit, sourceLevel: "local-corpus" };
+  // 只探测不落账：opts.probe=true 时未命中返回 { kind: "miss" }（不登记待补）。
   if (opts && opts.probe) return { speech: "", intent: null, id: null, kind: "miss", version: res.ctx.corpus.version, file: res.ctx.file };
   return makeFallback(text, user, scene, res.ctx);
 }
@@ -266,8 +267,8 @@ function composeKbAnswer(rawHits, ctx, text) {
 export async function answerAsync(text, user, scene, opts = {}) {
   const res = localLookup(text, scene);
   if (!res) return null;
-  if (res.hit) return { ...res.hit, sourceLevel: "local-corpus" };
-  const kb = await queryKnowledge(text, opts);
+  if (res.hit && !opts.forceFollowup) return { ...res.hit, sourceLevel: "local-corpus" };
+  const kb = opts.forceFollowup ? { ok: false, reason: "disabled" } : await queryKnowledge(text, opts);
   if (kb.ok && Array.isArray(kb.hits) && kb.hits.length) return composeKbAnswer(kb.hits, res.ctx, text);
   const reason = kb.reason || "no_hits";
   // 探测模式：知库也没命中时不登记待补（让 brain 还能继续走大模型分派），只把回退原因带回去。

@@ -146,7 +146,8 @@ export function registerFollowup(text, user) {
 }
 
 // 只探测不落账：opts.probe=true 时命中照常返回，未命中返回 { kind: "miss" }（不登记待补）。
-// 用于 brain 在大模型分派前先问一句「固定语料能不能接住」，没接住才交给 LLM。
+// 用于 brain 在大模型不可用时问一句「固定语料能不能接住」。
+// opts.forceFollowup=true：跳过关键词匹配直接登记待补（大模型已明确判定这题该待补时用，避免关键词误命中盖过大模型判断）。
 export function answer(text, user, scene, opts) {
   const { corpus, recipes, file, overlay } = load(scene);
   const t = fixAsr(norm(text));
@@ -157,15 +158,17 @@ export function answer(text, user, scene, opts) {
   const items = corpus.items.map((i) => applyOverlay(i, overlay)).filter(Boolean);
   const fbOverlay = overlay && overlay.fallback && typeof overlay.fallback === "object" ? overlay.fallback : null;
 
-  const core = pick(items.filter((i) => i.tier === "core"), t);
-  if (core) return compose(core, recipes, t, meta);
+  if (!(opts && opts.forceFollowup)) {
+    const core = pick(items.filter((i) => i.tier === "core"), t);
+    if (core) return compose(core, recipes, t, meta);
 
-  const normal = pick(items.filter((i) => i.tier !== "core"), t);
-  if (normal) return compose(normal, recipes, t, meta);
+    const normal = pick(items.filter((i) => i.tier !== "core"), t);
+    if (normal) return compose(normal, recipes, t, meta);
 
-  if (GENERIC.some((g) => t.includes(norm(g)))) {
-    const o = items.find((i) => i.id === "lines") || items.find((i) => i.id === "overview");
-    if (o) return compose(o, recipes, t, { ...meta, kind: "lines-fallback" });
+    if (GENERIC.some((g) => t.includes(norm(g)))) {
+      const o = items.find((i) => i.id === "lines") || items.find((i) => i.id === "overview");
+      if (o) return compose(o, recipes, t, { ...meta, kind: "lines-fallback" });
+    }
   }
 
   if (opts && opts.probe) return { speech: "", intent: null, id: null, kind: "miss", version: corpus.version, file };

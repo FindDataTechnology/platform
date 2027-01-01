@@ -44,9 +44,12 @@ const server = http.createServer((req, res) => {
       // 只靠语义（mock 内置判定）分派：非关键词命中的口语说法 → 选语料 product-tour
       if (/瞅一眼/.test(text)) return send(JSON.stringify({ route: "corpus", item: "product-tour", why: "想看演示" }));
       if (/天空/.test(text)) return send(JSON.stringify({ route: "llm", why: "泛常识" }));
+      // 关键词层会误命中（「大模型」→ models 条），大模型先分派时应判 llm
+      if (/普通程序/.test(text)) return send(JSON.stringify({ route: "llm", why: "泛常识" }));
       return send(JSON.stringify({ route: "followup", why: "闲聊" }));
     }
     if (/天空/.test(text)) return send(JSON.stringify({ answer: "天空看起来是蓝的，是因为大气把阳光里的蓝光散射得最厉害。" }));
+    if (/普通程序/.test(text)) return send(JSON.stringify({ answer: "大模型是概率生成，普通程序是确定逻辑，这是两回事。" }));
     return send(JSON.stringify({ fallback: true }));
   });
 });
@@ -135,16 +138,68 @@ test("关键词没接住的弹幕经分层 llm-router 三路分派：选语料 /
     assert.equal(lines.length, 1, "待补只记一条");
     assert.equal(JSON.parse(lines[0]).text, q3);
 
+    // 4) 大模型先分派（第一道闸）：含「大模型」关键词的弹幕不再被关键词层误拉到 models 条，交给大模型判 llm 兜底
+    const q4 = "大模型和普通程序有什么区别";
+    const s4 = await say(4, q4);
+    assert.equal(s4.kind, "llm-answer", "应由大模型判 llm 而不是关键词误命中 models：" + JSON.stringify({ kind: s4.kind, obj: s4.obj }));
+    assert.ok(s4.a.includes("确定逻辑"), "兜底回答应来自模型输出：" + s4.a);
+
     // 3 条分派都写审计（out/llm-audit.jsonl），一条一条可复盘
     const audit = fs.readFileSync(path.join(tmp, "out", "llm-audit.jsonl"), "utf8").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
-    assert.deepEqual(audit.map((a) => a.route), ["corpus", "llm", "followup"]);
+    assert.deepEqual(audit.map((a) => a.route), ["corpus", "llm", "followup", "llm"]);
     assert.equal(audit[0].item, "product-tour");
-    assert.ok(hits >= 4, "网关应被真打到（分类 3 次 + 兜底生成 1 次）：" + hits);
+    assert.ok(hits >= 5, "网关应被真打到（分类 4 次 + 兜底生成 2 次）：" + hits);
     assert.match(log, /\[llm\] 分派 corpus via=llm item=product-tour/);
   } finally {
     child.kill();
     await new Promise((r) => setTimeout(r, 100));
     fs.rmSync(tmp, { recursive: true, force: true });
-    server.close();
   }
 });
+
+test("大模型不可用（LLM_ENABLED=0）→ 回落固定语料关键词探测，关键词命中照常作答", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "live-brain-llmoff-"));
+  const danmaku = path.join(tmp, "danmaku.jsonl");
+  const statePath = path.join(tmp, "state.json");
+  const followups = path.join(tmp, "followups.jsonl");
+  fs.mkdirSync(path.join(tmp, "config"), { recursive: true });
+  fs.writeFileSync(danmaku, "");
+  fs.writeFileSync(path.join(tmp, "config", "llm.env"), "LLM_ENABLED=0\n");
+
+  const child = spawn(process.execPath, [BRAIN], {
+    env: {
+      ...process.env,
+      LIVE_DRY: "1",
+      LIVE_STAGE_ROOT: tmp,
+      LIVE_DANMAKU: danmaku,
+      LIVE_STATE: statePath,
+      LIVE_PERSONA: path.join(tmp, "persona.json"),
+      LIVE_OUT: path.join(tmp, "out"),
+      LIVE_FOLLOWUPS: followups,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let log = "";
+  child.stdout.on("data", (d) => (log += d));
+  child.stderr.on("data", (d) => (log += d));
+
+  try {
+    const started = await waitFor(() => /brain v5 started/.test(log), 10000);
+    assert.ok(started, "brain 未在 10s 内启动：" + log.slice(0, 600));
+    fs.appendFileSync(danmaku, JSON.stringify({ user: "tester", text: "你是谁" }) + "\n");
+    const st = await waitFor(() => {
+      const s = JSON.parse(fs.readFileSync(statePath, "utf8"));
+      return s && s.count === 1 && s.speaking === false && s.q && s.q.text === "你是谁" ? s : null;
+    }, 10000);
+    assert.ok(st, "10s 内没有写回 state：" + log.slice(-600));
+    assert.equal(st.kind, "object", "应由固定语料关键词接住");
+    assert.equal(st.obj, "whoami");
+    assert.match(log, /\[llm\] 分派 followup via=disabled/);
+  } finally {
+    child.kill();
+    await new Promise((r) => setTimeout(r, 100));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test.after(() => server.close());
