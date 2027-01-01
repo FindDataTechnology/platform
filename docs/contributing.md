@@ -10,8 +10,8 @@
 | 仓库 | 远端 | 典型改动 |
 |---|---|---|
 | `fleet-packs` | gitee/github `FindDataTechnology/fleet-packs` | 方案包 manifest、dashboards、能力引用 |
-| `fd-infra-deploy` | `git@gitee.com:FindDataTechnology/fd-infra-deploy.git` | `all-services/prod/*.yaml` 滚镜像 tag |
-| paas 主仓（本仓） | `git@gitee.com:FindDataTechnology/fd-craw-private.git` | 代码、蓝图、openspec |
+| 部署仓（私有） | 团队内部远端 | `all-services/prod/*.yaml` 滚镜像 tag |
+| paas 主仓（本仓） | 团队内部远端 | 代码、蓝图、openspec |
 
 硬规则：
 
@@ -31,7 +31,7 @@
 - **`fleet-packs` 本地克隆**：长期带着 12 条他人未提交改动。任何「顺手 `git add -A`」都会把它们卷进
   我的提交，等于替别人签字。本轮的 21 份 manifest 写回因此是在 detached `origin/main` 的临时
   worktree 里做的，只 `git add` 那 21 个文件。
-- **`fd-infra-deploy` 本地克隆**：同样带着 knowledge-backup / sub2api / edge Caddyfile / mcp-registry
+- **部署仓本地克隆**：同样带着 knowledge-backup / sub2api / edge Caddyfile / mcp-registry
   等他人改动；滚 tag 只在 `all-services/prod/facet.yaml` 一个文件上做。
 
 ## 二、可验证性优先：没证据不上线、不声明完成

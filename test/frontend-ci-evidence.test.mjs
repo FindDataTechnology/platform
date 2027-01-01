@@ -924,7 +924,7 @@ test("runFrontendEvidenceIngestCycle runs the repo pre-push hook before opening 
       if (args[0] === "rev-parse" && args[1] === "HEAD") return { ok: true, status: 0, stdout: "abc123\n", stderr: "" };
       if (args[0] === "rev-parse" && args[1] === "FETCH_HEAD") return { ok: true, status: 0, stdout: "def456\n", stderr: "" };
       if (args[0] === "symbolic-ref") return { ok: true, status: 0, stdout: "frontend-ci-evidence-ingest\n", stderr: "" };
-      if (args[0] === "remote") return { ok: true, status: 0, stdout: "git@gitee.com:FindDataTechnology/fd-craw-private.git\n", stderr: "" };
+      if (args[0] === "remote") return { ok: true, status: 0, stdout: "git@gitee.com:FindDataTechnology/example-private.git\n", stderr: "" };
       return { ok: true, status: 0, stdout: "", stderr: "" };
     };
     const res = await runFrontendEvidenceIngestCycle({
@@ -939,7 +939,7 @@ test("runFrontendEvidenceIngestCycle runs the repo pre-push hook before opening 
     });
     assert.equal(res.ok, true);
     assert.equal(res.pushedPending, true);
-    assert.match(readFileSync(marker, "utf8"), /^origin\ngit@gitee\.com:FindDataTechnology\/fd-craw-private\.git\nrefs\/heads\/frontend-ci-evidence-ingest abc123 refs\/heads\/main def456\n$/);
+    assert.match(readFileSync(marker, "utf8"), /^origin\ngit@gitee\.com:FindDataTechnology\/example-private\.git\nrefs\/heads\/frontend-ci-evidence-ingest abc123 refs\/heads\/main def456\n$/);
     assert.equal(calls.at(-1), "push --no-verify origin HEAD:refs/heads/main");
   } finally {
     rmSync(ws, { recursive: true, force: true });
@@ -962,7 +962,7 @@ test("runFrontendEvidenceIngestCycle stops without pushing when the repo pre-pus
       if (args[0] === "rev-parse" && args[1] === "HEAD") return { ok: true, status: 0, stdout: "abc123\n", stderr: "" };
       if (args[0] === "rev-parse" && args[1] === "FETCH_HEAD") return { ok: true, status: 0, stdout: "def456\n", stderr: "" };
       if (args[0] === "symbolic-ref") return { ok: true, status: 0, stdout: "frontend-ci-evidence-ingest\n", stderr: "" };
-      if (args[0] === "remote") return { ok: true, status: 0, stdout: "git@gitee.com:FindDataTechnology/fd-craw-private.git\n", stderr: "" };
+      if (args[0] === "remote") return { ok: true, status: 0, stdout: "git@gitee.com:FindDataTechnology/example-private.git\n", stderr: "" };
       return { ok: true, status: 0, stdout: "", stderr: "" };
     };
     const res = await runFrontendEvidenceIngestCycle({

@@ -597,7 +597,7 @@ history:
 - version: 14
   date: '2027-01-01'
   note: deprecated 派生修复上生产：分支合入 gitee/main（c453ab0fc4 + 7dfee4002d 快照门解阻断）→ 快照 b4e563b
-    → facet-image 铸 facet-b4e563b → relay 到 ccr（digest ccba0899…）→ fd-infra-deploy gitee/main fe10428a 滚 all-services/prod/facet.yaml
+    → facet-image 铸 facet-b4e563b → relay 到 ccr（digest ccba0899…）→ 部署仓滚 all-services/prod/facet.yaml
     → ArgoCD 同步 deploy/facet 1/1 → 线上 /api/abilities/erp-ledger deprecated=true、60 ability、legal-research@1.2.1 端点 2/2；
     证据 docs/ability-portfolio/ability-refs-endpoint-backfill-2027-01-01.md §三。
 - version: 13
