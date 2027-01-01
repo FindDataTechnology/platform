@@ -9,14 +9,17 @@
 //
 // Modes (facet chat --mode):
 //   auto        默认。有岗位包 → solo（当前会话直接以岗位能力执行）；
-//               无岗位包 → coordinator（只挂控制面 4 个 Core 工具，不挂
-//               fd-memory/library/岗位 MCP，复杂任务通过 facet_core_role_dispatch
+//               无岗位包 → coordinator（主理人窗口：挂 7 个控制面 Core 工具——
+//               看状态/看已装/看详情/查市场/搜市场/装包/派发岗位，不挂
+//               fd-memory/library/岗位 MCP；复杂任务通过 facet_core_role_dispatch
 //               派给具体岗位的 solo 会话）。
 //   solo        单窗口直接解决：当前会话拿完整 Facet Core + 岗位包按角色收窄
 //               后的 MCP 工具 + 平台义务 MCP（fd-memory/library）。显式选择，
 //               工具多但一个窗口内可全部处理。
-//   coordinator 单窗口只做协调：只挂 CONTROL_CORE_TOOLS（4 个），角色任务用
-//               facet_core_role_dispatch 派发；避免把全部岗位说明书/工具塞进
+//   coordinator 单窗口只做协调与选型：只挂 CONTROL_CORE_TOOLS（7 个：状态、
+//               已装、详情、市场列表、市场搜索、装包、派发）。选包/装包属于
+//               控制面动作，所以市场检索与安装在这里；具体岗位工作用
+//               facet_core_role_dispatch 派发，避免把全部岗位说明书/工具塞进
 //               主会话上下文。
 //
 // The grants produced here are consumed by `packMcpPlan`:
@@ -34,12 +37,21 @@ export const ABILITY_PLAN_SCHEMA = "facet-ability-plan/1";
 export const CHAT_EXECUTION_MODES = Object.freeze(["auto", "solo", "coordinator"]);
 export const CONTROL_SERVER = "facet-core";
 
-// Minimal control-plane ability set for coordinator mode. Kept deliberately
-// tiny so a general chat window does not inherit every role's tool surface.
+// Control-plane ability set for coordinator mode ("主理人" window). Still a
+// small, deliberate set — a general chat window must not inherit every role's
+// tool surface — but it now includes PROCUREMENT, because choosing and
+// installing the next pack IS the coordinator's job:
+//   · see    status / packs_list / pack_show  (what am I, what do I have)
+//   · look   market_list / market_search      (what else exists, what it needs)
+//   · add    pack_install                     (write tool: confirm + receipt)
+//   · use    role_dispatch                    (run a concrete role solo)
 export const CONTROL_CORE_TOOLS = Object.freeze([
   "facet_core_status",
   "facet_core_packs_list",
   "facet_core_pack_show",
+  "facet_core_market_list",
+  "facet_core_market_search",
+  "facet_core_pack_install",
   "facet_core_role_dispatch",
 ]);
 
