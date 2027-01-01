@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/surface-entry@0.4.0 module=link-check
+// @generated-by: domain-pattern/surface-entry@0.5.0 module=link-check
 export default {
   "schema": "domain-pattern-module/v1",
   "domain": "serious-social",
   "pattern": {
     "id": "surface-entry",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "module": "link-check",
   "kind": "generated",

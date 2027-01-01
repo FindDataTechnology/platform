@@ -1,5 +1,7 @@
 # 范式要求：Ability 组装范式（跨领域，2027-01-01）
 
+> 落地状态（2027-01-01）：5 套业务范式 `0.5.0` 已提升为 `active`，17 个领域均已迁到 `0.5.0` 并通过 `ability-composition` 门；存量实现按本要求继续补齐交付面。
+
 > 状态：已生效（用户 2027-01-01 裁决；范式级重大变更，纳入 Tide 软件设计与领域范式）
 > 对应裁决：`docs/adr/0038-ability-delivers-contract-toolkit-components-dashboard-kit.md`
 > 适用范围：全部领域、全部 Ability、全部 pack 与 dashboard；下一轮 5 套业务范式 `0.5.0` 的统一要求。

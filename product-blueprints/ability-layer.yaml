@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 16
+version: 17
 updated: '2027-01-01'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -580,11 +580,14 @@ user_stories:
     when: 运行 resolveAbilityReferences 按满足范围解析到 abilities/ 下的能力清单
     then: 兼容版本解析成功并返回版本与清单文件；范围不匹配返回 ABILITY_RANGE_MISMATCH，缺失能力返回 ABILITY_NOT_FOUND
   - id: acc-ability-composition-3
-    given: 5 套业务范式 0.5.0（draft）新增 ability-kits 模块与 ability-composition 能力/门，education 试点 pin 升到 retrieval-catalog@0.5.0
-    when: 运行 domain-pattern-transition.mjs plan 生成按域隔离工作包，并对 education 运行 verifyDomainPattern
-    then: 过渡计划每域 owns.files 互不重叠、共享 map 列入 serialFiles 由 integrator 串行写；education 的 ability-composition 门 pass 且 ability-kits 模块 readiness=implemented
+    given: 5 套业务范式 0.5.0（active）新增 ability-kits 模块与 ability-composition 能力/门，17 领域全部迁到 0.5.0（education 先行试点）
+    when: 运行 domain-pattern-transition.mjs validate-abilities 与 check-domain-patterns --strict，并对 education 运行 verifyDomainPattern
+    then: 17 领域 pinned=17、behind=0、module-gap=0，validate-abilities 17 abilities / 2 packs / 0 errors；education 的 ability-composition 门 pass 且 ability-kits 模块 readiness=implemented
 
 history:
+- version: 17
+  date: '2027-01-01'
+  note: 完成 Ability 组装范式 0.5.0 全领域迁移：其余 16 领域按过渡工作包升级 pin、物化 ability-kits 并登记 ability-composition 证据，5 套 0.5.0 提升 active（17/17 领域 verify pass、192/192 模块 implemented）；loadAbilityManifests 兼容旧版 ability/1 JSON，validate-abilities 17 abilities/2 packs/0 errors。
 - version: 16
   date: '2027-01-01'
   note: 新增 us-ability-composition-paradigm（ready）：ADR-0038 能力组装范式落码为 lib/ability-composition.js（contract+toolkit/components/dashboards 校验与 pack abilityId@range 语义引用解析）并登记平台能力 ability-composition；5 套业务范式发布 0.5.0（draft，新增 ability-kits 模块与能力门）；新增 domain-pattern-transition.mjs 按域隔离过渡计划/单域 apply；education 试点迁到 retrieval-catalog@0.5.0 且 10 门全过（模块 11/11 implemented）。

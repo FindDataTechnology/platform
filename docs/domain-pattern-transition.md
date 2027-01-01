@@ -48,11 +48,11 @@ CLI 也登记为 `npm run domain-pattern:transition -- plan ...`。
 - **只串行（integrator 独占）**：`docs/domain-patterns/domain-pattern-map.yaml`；工作包严禁改共享 map；
 - **槽位**：默认 18 槽（与 Tide 保持 18 并发一致）；包数超过槽位时按 `slots.batches` 分批；
 - **汇合门禁**：`check-domain-patterns --strict`、`check-platform-capabilities`、`check-domain-pattern-modules --run`、`domain-orchestration verify --all --strict`、`tide-verification validate`；
-- **发布纪律**：0.5.0 以 `draft` 形态试点；全部 17 领域迁完并通过门禁后，才把 5 套业务范式 0.5.0 的 `status` 提升为 `active`。
+- **发布纪律**：0.5.0 先以 `draft` 形态试点；全部 17 领域迁完并通过门禁后，5 套业务范式 0.5.0 已提升为 `active`（2027-01-01 完成）。
 
-## 4. 0.5.0 范式内容与试点状态
+## 4. 0.5.0 范式内容与迁移状态
 
-- 5 套业务范式新增 `0.5.0`（`analysis-workbench` / `execution-tooling` / `retrieval-catalog` / `surface-entry` / `transaction-fulfillment`，status=draft）：
+- 5 套业务范式新增 `0.5.0`（`analysis-workbench` / `execution-tooling` / `retrieval-catalog` / `surface-entry` / `transaction-fulfillment`，status=active）：
   - 新增模块 `ability-kits`（uses `ability-composition`）；
   - 平台能力注册表新增 `ability-composition`（`lib/ability-composition.js`）；
   - 新增验收门 `ability-composition`（复用 `platform-bindings` 检查 kind）；
@@ -61,11 +61,10 @@ CLI 也登记为 `npm run domain-pattern:transition -- plan ...`。
   - `latestVersionsOf(..., { activeOnly: true })`：draft 不触发「behind」误报，9 个「落后」告警不会因草案产生；
   - `domain-orchestration` 的 pin 检查改为 `*@>=0.4.0`，0.5.0 仍满足编排约束；
   - `planModuleScaffold` 支持显式 `pin` 覆盖，便于 dry-run 预演目标版本缺失/陈旧模块。
-- 试点：`education` 已迁到 `retrieval-catalog@0.5.0`（draft）：
-  - `verifyDomainPattern(education)`：10/10 门 pass（含 `ability-composition`），模块 11/11 implemented；
-  - 蓝图版本 15、harvest/contract/manifest 均按 0.5.0 重写，`ability-kits` 模块证据绑定 `lib/ability-composition.js`；
-  - `check-domain-patterns --strict` 通过（仅一条 `BLUEPRINT_PATTERN_DRAFT` 提示），模块证据巡检 176/176 implemented。
-- 剩余 16 领域工作包见 `docs/domain-patterns/transitions/ability-composition-0.5.0-plan.md` / `.json`（`domain-pattern-transition-batch/v1`，16 packet / 1 批 / 18 槽，`owns.files` 互不重叠）。
+- 全领域迁移（2027-01-01 完成）：
+  - `education` 试点后，其余 16 领域按过渡工作包完成 pin 升级（含共享 map 行由 integrator 串行落盘）、`ability-kits` 脚手架与平台能力证据、受管 contract/manifest 重写；
+  - 17/17 领域 `verify` pass；5 套业务范式 `0.5.0` 已提升为 `active`；历史工作包清单见 `docs/domain-patterns/transitions/ability-composition-0.5.0-plan.md` / `.json`（`domain-pattern-transition-batch/v1`）；
+  - `check-domain-patterns --strict`：6 套 / 26 版本 / 17 pinned / behind=0 / module-gap=0 / module-implemented=192；`validate-abilities`：17 abilities / 2 packs / 0 errors。
 
 ## 5. 能力组装契约（lib/ability-composition.js）
 
@@ -79,8 +78,8 @@ CLI 也登记为 `npm run domain-pattern:transition -- plan ...`。
 - `lib/ability-composition.js`、`lib/domain-pattern-transition.js`、`scripts/domain-pattern-transition.mjs`
 - `lib/domain-pattern.js`（draft 感知的 latest、draft pin 提示、diff 不回退）
 - `lib/domain-orchestration.js`（pin >=0.4.0 兼容）
-- `docs/domain-patterns/patterns/*@0.5.0.yaml`（5 份 draft）
+- `docs/domain-patterns/patterns/*@0.5.0.yaml`（5 份 active）
 - `docs/domain-patterns/platform-capabilities.yaml`（v1.2.0，ability-composition）
 - `docs/domain-patterns/transitions/ability-composition-0.5.0-plan.{md,json}`
-- `product-blueprints/ability-layer.yaml`（v15，`us-ability-composition-paradigm`）
+- `product-blueprints/ability-layer.yaml`（`us-ability-composition-paradigm` 故事）
 - `verification/bindings/ability-layer.yaml`（3 条场景绑定）

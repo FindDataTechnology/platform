@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/surface-entry@0.4.0 module=acp-parallel-dispatch
+// @generated-by: domain-pattern/surface-entry@0.5.0 module=acp-parallel-dispatch
 export default {
   "schema": "domain-pattern-module/v1",
   "domain": "wanxing",
   "pattern": {
     "id": "surface-entry",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "module": "acp-parallel-dispatch",
   "kind": "generated",

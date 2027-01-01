@@ -1,7 +1,7 @@
 schema: product-blueprint/v1
-version: 3
-updated: '2026-12-31'
-pattern: surface-entry@0.4.0
+version: 4
+updated: 2027-01-01
+pattern: surface-entry@0.5.0
 vision: 千面（FACET）是免登可先看的方案与能力目录：技能、MCP 与角色在发布前就能看清声明与边界，订阅后一键装配进壹座工作区或 CLI。
 problem: 技能、MCP 与角色散在仓库和配置里；客户想找一个能装的功能集，却没有一个免登的市场能先看。
 outcomes:
@@ -142,6 +142,10 @@ user_stories:
     changes:
     - domain-orchestration-facet
 history:
+- version: 4
+  date: 2027-01-01
+  note: >-
+    升级领域范式 pin：surface-entry@0.4.0 → surface-entry@0.5.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
 - version: 3
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 facet 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

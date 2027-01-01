@@ -8,39 +8,39 @@ domains:
   serious-text:
     line: lex
     state: clickable
-    pattern: retrieval-catalog@0.4.0
+    pattern: retrieval-catalog@0.5.0
   law-workbench:
     line: lex
     state: clickable
-    pattern: analysis-workbench@0.4.0
+    pattern: analysis-workbench@0.5.0
   data-ontology:
     line: lex
     state: clickable
-    pattern: analysis-workbench@0.4.0
+    pattern: analysis-workbench@0.5.0
   serious-social:
     line: lex
     state: surface-only
-    pattern: surface-entry@0.4.0
+    pattern: surface-entry@0.5.0
   bench:
     line: lex
     state: clickable
-    pattern: analysis-workbench@0.4.0
+    pattern: analysis-workbench@0.5.0
   investment-research:
     line: wire
     state: surface-only
-    pattern: analysis-workbench@0.4.0
+    pattern: analysis-workbench@0.5.0
   securities-trading:
     line: wire
     state: surface-only
-    pattern: transaction-fulfillment@0.4.0
+    pattern: transaction-fulfillment@0.5.0
   gov-politics:
     line: wire
     state: surface-only
-    pattern: retrieval-catalog@0.4.0
+    pattern: retrieval-catalog@0.5.0
   marketing:
     line: wire
     state: surface-only
-    pattern: analysis-workbench@0.4.0
+    pattern: analysis-workbench@0.5.0
   education:
     line: wire
     state: surface-only
@@ -48,28 +48,28 @@ domains:
   facet:
     line: facet
     state: surface-only
-    pattern: surface-entry@0.4.0
+    pattern: surface-entry@0.5.0
   commitment-market:
     line: facet
     state: surface-only
-    pattern: transaction-fulfillment@0.4.0
+    pattern: transaction-fulfillment@0.5.0
   video-creation:
     line: constellation
     state: surface-only
-    pattern: execution-tooling@0.4.0
+    pattern: execution-tooling@0.5.0
   wanxing:
     line: constellation
     state: surface-only
-    pattern: surface-entry@0.4.0
+    pattern: surface-entry@0.5.0
   yizuo-platform:
     line: base
     state: surface-only
-    pattern: surface-entry@0.4.0
+    pattern: surface-entry@0.5.0
   erp:
     line: erp
     state: surface-only
-    pattern: transaction-fulfillment@0.4.0
+    pattern: transaction-fulfillment@0.5.0
   ecommerce:
     line: erp
     state: surface-only
-    pattern: transaction-fulfillment@0.4.0
+    pattern: transaction-fulfillment@0.5.0

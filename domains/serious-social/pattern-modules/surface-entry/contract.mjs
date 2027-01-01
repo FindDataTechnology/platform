@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/surface-entry@0.4.0 module=_contract
+// @generated-by: domain-pattern/surface-entry@0.5.0 module=_contract
 export default {
   "schema": "domain-pattern-contract/v1",
   "domain": "serious-social",
   "pattern": {
     "id": "surface-entry",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "name": "展示入口型"
   },
   "applies_when": [
@@ -94,6 +94,10 @@ export default {
       {
         "capability": "goal-loop",
         "purpose": "长程目标轮次、决策与执行适配复用平台 Goal Loop 账本与状态机"
+      },
+      {
+        "capability": "ability-composition",
+        "purpose": "按 Ability 组装范式交付能力包（contract+toolkit/components/dashboards），pack 仅按版本语义引用不复制实现"
       }
     ],
     "conditional": [
@@ -137,6 +141,10 @@ export default {
     {
       "id": "solution-iteration",
       "gate": "领域 solution-design 实例与确定性巡检闭环健康"
+    },
+    {
+      "id": "ability-composition",
+      "gate": "领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力"
     }
   ],
   "patrol": [
@@ -144,6 +152,16 @@ export default {
     "文案口径漂移检查"
   ],
   "migrations": [
+    {
+      "from": "0.4.0",
+      "to": "0.5.0",
+      "steps": [
+        "试点域先运行 node scripts/domain-pattern-transition.mjs plan --pattern <id> --from 0.4.0 --to 0.5.0 生成按域隔离的过渡工作包（共享 map 由 integrator 串行写）",
+        "运行 node scripts/domain-pattern-transition.mjs apply --domain <域> --pattern <id> --from 0.4.0 --to 0.5.0 --write 升级 pin、物化 ability-kits 骨架并登记 ability-composition 模块证据",
+        "按领域蓝图故事补齐能力交付面（toolkit/components/dashboards）与 pack abilityId@range 语义引用、验证绑定分片",
+        "运行 node scripts/domain-pattern.mjs verify --domain <域>、check-domain-patterns --strict、check-platform-capabilities 复核"
+      ]
+    },
     {
       "from": "0.3.0",
       "to": "0.4.0",

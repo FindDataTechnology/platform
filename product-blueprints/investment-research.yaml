@@ -1,7 +1,7 @@
 schema: product-blueprint/v1
-version: 21
-updated: '2026-12-31'
-pattern: analysis-workbench@0.4.0
+version: 22
+updated: 2027-01-01
+pattern: analysis-workbench@0.5.0
 vision: 投研团队一句话问到带来源标识与最新日期的真实数据行，按系列订阅告警，看板与取数同口径； 数据系列、告警、看板三件事收进同一条 MCP 面（web/public/domains.json:1274）， 不再自己凑工具、口径和来源三件事（:1169）。
 problem: 要拿到一条能引用的数据行，通常得自己凑工具、口径和来源三件事；告警与看板又散在别的系统里， 无法一句话问到（web/public/domains.json:1169）。这条线今天已登记在 web/public/domains.json:1148-1421：
   入口是 gateway_mcp https://mcp.finddatatech.cloud/fd-daas-mcp/（:1157-1162，access=tool :1163， state=surface-only :1166，externalLinkAllowed=false
@@ -335,6 +335,10 @@ user_stories:
     changes:
     - domain-orchestration-investment-research
 history:
+- version: 22
+  date: 2027-01-01
+  note: >-
+    升级领域范式 pin：analysis-workbench@0.4.0 → analysis-workbench@0.5.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
 - version: 21
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 investment-research 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

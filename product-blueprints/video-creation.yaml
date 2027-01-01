@@ -1,7 +1,7 @@
 schema: product-blueprint/v1
-version: 17
-updated: '2027-01-01'
-pattern: execution-tooling@0.4.0
+version: 18
+updated: 2027-01-01
+pattern: execution-tooling@0.5.0
 vision: 一句话意图变一段真实渲染的视频：剧本→分镜→生成提示词的结构化路径全程可见， 出片取回的是真产物而非占位符。
 problem: 做一条图生视频要串多个生成服务、处理鉴权与轮询；能力散在 API 里，没有一条能跑通的 创作路径（web/public/domains.json:3106-3110 dossier.problem）。剧创已登记 （:3088-3392，line=constellation，entry
   juchuang.finddatatech.cloud），2026-12-01 实测 已能真实出图出片（solves[0]），但仓内没有一份产品蓝图回答「为什么造、给谁、做成什么样、 明确不做什么」，也没有可逐条判的验收场景——本蓝图补这个缺口。
@@ -349,6 +349,10 @@ user_stories:
     changes:
     - domain-orchestration-video-creation
 history:
+- version: 18
+  date: 2027-01-01
+  note: >-
+    升级领域范式 pin：execution-tooling@0.4.0 → execution-tooling@0.5.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
 - version: 17
   date: '2027-01-01'
   note: us-jc-facet-video-pack 挂载体 change facet-video-pack：content/video pack 注册进 FACET 派发内核（content-producer），content gate = artifact-exists + video-job-completed（未挂 job 为 not_applicable）；running job 不收敛保持 ready，artifact 缺失 GATE block 落 blocked；server/content-pack.test.js 5/5 绿。

@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/retrieval-catalog@0.4.0 module=acp-parallel-dispatch
+// @generated-by: domain-pattern/retrieval-catalog@0.5.0 module=acp-parallel-dispatch
 export default {
   "schema": "domain-pattern-module/v1",
   "domain": "gov-politics",
   "pattern": {
     "id": "retrieval-catalog",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "module": "acp-parallel-dispatch",
   "kind": "generated",

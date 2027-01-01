@@ -1,7 +1,7 @@
 schema: product-blueprint/v1
-version: 3
-updated: '2026-12-31'
-pattern: surface-entry@0.4.0
+version: 4
+updated: 2027-01-01
+pattern: surface-entry@0.5.0
 vision: 壹座（Base）是 AI 原生执行底座：按角色装配工作面、实例化并值守智能体团队，运行记录与权限裁决同源可查。
 problem: 团队要把多个智能体组织起来干活，缺一个能建队、分配角色、跑工作面并留下运行记录的执行底座。
 outcomes:
@@ -161,6 +161,10 @@ user_stories:
     changes:
     - domain-orchestration-yizuo-platform
 history:
+- version: 4
+  date: 2027-01-01
+  note: >-
+    升级领域范式 pin：surface-entry@0.4.0 → surface-entry@0.5.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
 - version: 3
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 yizuo-platform 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

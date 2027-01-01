@@ -1,8 +1,8 @@
 # 领域范式（Domain Pattern）设计
 
-> 状态：2026-12-31 已落地（6 套范式 `status: active`：5 套业务范式现行为 0.4.0，新增 `orchestration-solution@1.0.0` 领域编排解决模式；0.1.0/0.2.0/0.3.0 历史版本保留；17 个领域全部 pin 0.4.0、0 豁免；构造器、编排巡检、门禁、模块证据与 18 槽 ACP 规划均已进仓）。2027-01-01 新增跨领域**范式要求**：Ability 组装范式（Ability 交付 `contract` + 可选 `toolkit` / `components` / `dashboards`，pack 语义引用不复制；纳入下一轮业务范式 `0.5.0` 统一迁移，见 `ability-composition-requirement.md`）
+> 状态：2027-01-01 已落地（6 套范式 `status: active`：5 套业务范式现行为 0.5.0，纳入 Ability 组装范式；新增 `orchestration-solution@1.0.0` 领域编排解决模式；0.1.0–0.4.0 历史版本保留；17 个领域全部 pin 0.5.0、0 豁免；构造器、编排巡检、门禁、模块证据与 18 槽 ACP 规划均已进仓）
 > 定位：**领域构筑与维护方法的正式设计**。领域蓝图回答“这个领域要什么”，领域范式回答“这一类领域怎么造、怎么维护、怎么随版本升级”；二者分离，各自版本化。
-> 机器可读对象：本目录 `patterns/<id>@<version>.yaml`（6 套范式 × 多版本，共 21 个版本）、`domain-pattern-map.yaml`（17 个领域 → 范式对照）、`platform-capabilities.yaml`（平台能力注册表：`1.1.0`，20 项平台能力 / 28 个登记实现 / 73 个导出符号）。
+> 机器可读对象：本目录 `patterns/<id>@<version>.yaml`（6 套范式 × 多版本，共 26 个版本）、`domain-pattern-map.yaml`（17 个领域 → 范式对照）、`platform-capabilities.yaml`（平台能力注册表：`1.2.0`，21 项平台能力 / 29 个登记实现 / 79 个导出符号）。
 
 ## 1. 为什么要拆出“范式”这一层
 
@@ -224,11 +224,12 @@ dashboard 立即遵循。完整检查项、0.5.0 迁移方向与 `meeting` / `ch
 - `domain-pattern.mjs verify --all`：17/17 `ok`，144/144 门 pass，0 gap；`domain-orchestration.mjs verify --all --strict`：17/17 `ok`，102/102 检查 pass；`tide-verification.mjs validate`：249 条绑定（含 70 个分片）0 错误；
 - `modes/orchestration-solution/mode.json` 通过 `facet mode validate`（10/10）与 `scripts/check-mode-docs.mjs`（12/12）。
 
-## 13. Ability 组装范式 0.5.0（draft）与范式转换过渡工具（2027-01-01）
+## 13. Ability 组装范式 0.5.0（active）与范式转换过渡工具（2027-01-01）
 
-- **范式**：5 套业务范式新增 `0.5.0`（draft），统一新增 `ability-kits` 模块（uses `ability-composition`）、平台能力 `ability-composition` 与同名验收门（走 `platform-bindings` 检查）；6 套范式 / 26 个版本；`platform-capabilities.yaml` v1.2.0 = 21 能力 / 29 实现 / 79 导出符号。参见 ADR-0038 与 `docs/domain-patterns/ability-composition-requirement.md`。
+- **范式**：5 套业务范式新增 `0.5.0`（active），统一新增 `ability-kits` 模块（uses `ability-composition`）、平台能力 `ability-composition` 与同名验收门（走 `platform-bindings` 检查）；6 套范式 / 26 个版本；`platform-capabilities.yaml` v1.2.0 = 21 能力 / 29 实现 / 79 导出符号。参见 ADR-0038 与 `docs/domain-patterns/ability-composition-requirement.md`。
 - **能力实现**：`lib/ability-composition.js` 提供 `validateAbilityComposition`（contract 必需，toolkit/components/dashboards 可选）、`parseAbilityRef` / `satisfiesAbilityRange` / `resolveAbilityReferences`（pack 仅 `abilityId@range` 语义引用，兼容/不匹配/缺失分别判定）与 `validatePackAbilityReferences`。
 - **过渡工具**：`lib/domain-pattern-transition.js` + `scripts/domain-pattern-transition.mjs`（`plan` / `apply` / `validate-abilities`，`npm run domain-pattern:transition`）：按域计算 from→to 差异（新增模块/能力/门）、输出 `owns.files` 互不重叠的工作包（18 槽分批）、把 `domain-pattern-map.yaml` 列为 integrator 串行独占；单域 `apply --write` 负责 pin 升级 + scaffold + 模块平台能力证据，dry-run 默认不落盘。设计见 `docs/domain-pattern-transition.md`。
 - **引擎调整**：`latestVersionsOf` 支持 activeOnly，draft 不触发 behind 误报；pin 到 draft 给 `BLUEPRINT_PATTERN_DRAFT` 提示；`diffDomainPatternPin` 对 ahead/同版返回空 diff；`domain-orchestration` pin 检查兼容 `*@>=0.4.0`。
-- **试点与队列**：`education` 试点迁到 `retrieval-catalog@0.5.0`（`verify --domain education` 10/10 门 pass、模块 11/11 implemented、蓝图 v15）；其余 16 领域按 `docs/domain-patterns/transitions/ability-composition-0.5.0-plan.md` / `.json`（`domain-pattern-transition-batch/v1`）并行推进，全部迁完验收后 0.5.0 再提升为 active。
-- **当前校验（2027-01-01）**：`check-domain-patterns --strict`：6 套 / 26 版本 / 21 能力 / 29 实现 / 17 领域 pinned / behind=0 / module-gap=0 / module-implemented=176；`check-domain-pattern-modules --run`：176/176 implemented、20/20 checks；`domain-orchestration verify --all --strict`：17/17 ok、102/102；`tide-verification validate`：364 bindings、0 errors；`node --test lib/domain-pattern.test.mjs lib/ability-composition.test.mjs lib/platform-capabilities.test.mjs scripts/domain-docs-patrol.test.mjs lib/domain-orchestration.test.mjs`：57/57 pass。
+- **全领域迁移**：`education` 试点后，其余 16 领域按过渡工作包完成 pin 升级、`ability-kits` 脚手架与能力证据、受管 contract/manifest 重写；17/17 领域 `verify` pass，5 套业务范式 `0.5.0` 已提升为 `active`。历史工作包清单见 `docs/domain-patterns/transitions/ability-composition-0.5.0-plan.md` / `.json`（`domain-pattern-transition-batch/v1`，已完成）。
+- **能力清单兼容**：`loadAbilityManifests` 同时识别 canonical `ability.json` 与旧版 `abilities/**/*.json`（`schema: ability/1` 且含 `contract`，`description` 归一为 `summary`）；`validate-abilities` 校验 17 个能力与 2 个 pack 的 `abilityRefs`，0 errors。
+- **当前校验（2027-01-01）**：`check-domain-patterns --strict`：6 套 / 26 版本 / 21 能力 / 29 实现 / 17 领域 pinned / behind=0 / module-gap=0 / module-implemented=192；`check-domain-pattern-modules --run`：192/192 implemented、20/20 checks；`validate-abilities`：17 abilities / 2 packs / 0 errors；`domain-orchestration verify --all --strict`：17/17 ok、102/102；`tide-verification validate`：364 bindings、0 errors；`node --test lib/domain-pattern.test.mjs lib/ability-composition.test.mjs lib/platform-capabilities.test.mjs scripts/domain-docs-patrol.test.mjs lib/domain-orchestration.test.mjs`：57/57 pass。

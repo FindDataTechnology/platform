@@ -1,7 +1,7 @@
 schema: product-blueprint/v1
-version: 19
-updated: '2026-12-31'
-pattern: transaction-fulfillment@0.4.0
+version: 20
+updated: 2027-01-01
+pattern: transaction-fulfillment@0.5.0
 vision: 匿名就能读的自有店面：商品、价格与库存同源，人和 agent 读同一份目录， 不被某个电商平台绑死。
 problem: 自有店面要么绑死在某个平台，要么没有匿名可读的商品面；agent 想读商品目录还得先登录 （web/public/domains.json:4170-4600 dossier.problem）。演示店面已登记 （entry erp.finddatatech.cloud/shop/），2026-11-29
   实测匿名 200 返回 3 个真实 SKU， 但仓内没有产品蓝图回答「为什么造、给谁、做成什么样、明确不做什么」——本蓝图补这个缺口。
@@ -351,6 +351,10 @@ user_stories:
     changes:
     - domain-orchestration-ecommerce
 history:
+- version: 20
+  date: 2027-01-01
+  note: >-
+    升级领域范式 pin：transaction-fulfillment@0.4.0 → transaction-fulfillment@0.5.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
 - version: 19
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 ecommerce 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

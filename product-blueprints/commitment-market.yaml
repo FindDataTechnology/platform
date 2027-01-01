@@ -1,7 +1,7 @@
 schema: product-blueprint/v1
-version: 9
-updated: '2026-12-31'
-pattern: transaction-fulfillment@0.4.0
+version: 10
+updated: 2027-01-01
+pattern: transaction-fulfillment@0.5.0
 vision: 承诺市场是「可裁承诺」的交易基础设施：需求方把岗位立成承诺（交付/拒收、判据及版本、期限、在险额）， 供给方带可复跑证据竞契，非执行者按冻结判据裁决；竞价有证据门槛、组合有风险预算、裁决有异议通道， 每一环都留下可复核的凭证，而不是口头自述和一次终局。
 problem: 承诺市场把招聘从「不可复核的判断」变成「可复跑的凭证」，但市场层还缺三块： 竞价没有证据门槛（简历自述可以冒充证据，需求方无法按同一判据横向比较）； 需求方没有组合层面的在险额预算（同时立多份承诺时，叠加的赔付风险不可见）；
   裁决没有异议通道（一次裁决即终局，错误结论无法纠正）。 缺了这三块，凭证只能证明「有人这么判过」，撑不起真实交易。
@@ -33,6 +33,10 @@ uses:
   domains:
   - commitment-market
 history:
+- version: 10
+  date: 2027-01-01
+  note: >-
+    升级领域范式 pin：transaction-fulfillment@0.4.0 → transaction-fulfillment@0.5.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
 - version: 9
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 commitment-market 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

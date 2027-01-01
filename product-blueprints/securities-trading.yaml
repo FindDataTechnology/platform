@@ -1,7 +1,7 @@
 schema: product-blueprint/v1
-version: 21
-updated: '2026-12-31'
-pattern: transaction-fulfillment@0.4.0
+version: 22
+updated: 2027-01-01
+pattern: transaction-fulfillment@0.5.0
 vision: 在回测与真实券商之间留一个能安全折腾的模拟盘：注册即得隔离账户， 市价单按真实成交价撮合成交，账户摘要/持仓/成交随时可查， 52 个带计算证据的确定性量化工具供口径复核，试完一键复位。
 problem: 交易与量化链路要么只能看回测，要么要接真实券商；想验证「下单→成交→持仓」和「指标计算口径」是否一致，缺一个可安全折腾的环境（web/public/domains.json:1445-1446）。这条线今天已登记在 web/public/domains.json:1424-1724：入口
   paper.finddatatech.cloud（:1433-1438，公开访问 :1439），MCP 面挂 fd-paper-trading 与 fd-quant（:1500-1507，market-catalog.json:233-241、:249-257
@@ -358,6 +358,10 @@ user_stories:
     changes:
     - domain-orchestration-securities-trading
 history:
+- version: 22
+  date: 2027-01-01
+  note: >-
+    升级领域范式 pin：transaction-fulfillment@0.4.0 → transaction-fulfillment@0.5.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
 - version: 21
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 securities-trading 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

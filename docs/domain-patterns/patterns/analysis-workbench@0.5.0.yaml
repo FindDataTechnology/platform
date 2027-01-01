@@ -1,7 +1,7 @@
 schema: domain-pattern/v1
 id: analysis-workbench
 version: 0.5.0
-status: draft
+status: active
 changelog:
 - version: 0.5.0
   date: '2027-01-01'

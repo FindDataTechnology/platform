@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/execution-tooling@0.4.0 module=acp-parallel-dispatch
+// @generated-by: domain-pattern/execution-tooling@0.5.0 module=acp-parallel-dispatch
 export default {
   "schema": "domain-pattern-module/v1",
   "domain": "video-creation",
   "pattern": {
     "id": "execution-tooling",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "module": "acp-parallel-dispatch",
   "kind": "generated",

@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/surface-entry@0.4.0 module=verification-bindings
+// @generated-by: domain-pattern/surface-entry@0.5.0 module=verification-bindings
 export default {
   "schema": "domain-pattern-module/v1",
   "domain": "facet",
   "pattern": {
     "id": "surface-entry",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "module": "verification-bindings",
   "kind": "generated",
