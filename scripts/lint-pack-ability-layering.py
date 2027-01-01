@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Pack → Ability 分层闸（静态）。四条规则，可跑在 CI，也可手动核对。
+
+R1 solution 必须用 uses.abilities 声明能力，不许靠内嵌 skills 顶替
+R2 混装包 skill 数超阈值必须带拆分/退役计划
+R3 同一个 skill 名不许出现在两个包里（能力只应存在于 Ability 层）
+R4 若提供能力目录（--ability-source），solution 声明的 ability 必须能解析
+
+能力目录缺省为"未知"：这时 R4 判 unknown，不判 pass——没有目录就如实说没核对，
+不拿"没报错"当通过。
+
+用法：
+  python3 scripts/lint-pack-ability-layering.py --self-test
+  python3 scripts/lint-pack-ability-layering.py --out-dir docs/evidence
+  python3 scripts/lint-pack-ability-layering.py --ability-source <url|file>
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import json
+import os
+import urllib.request
+from collections import Counter, defaultdict
+from datetime import datetime
+
+FACET = os.environ.get("FACET_READ_BASE", "https://facet.finddatatech.cloud")
+BUNDLE_SKILL_LIMIT = 3  # 超过就视为混装，必须有拆分/退役计划
+
+
+def fetch(url: str):
+    req = urllib.request.Request(url, headers={"user-agent": "fd-ability-layering-lint/1"})
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        return json.load(resp)
+
+
+def classify(badge, team_state, skills: int) -> str:
+    if team_state == "present" or badge == "blueprint":
+        return "solution"
+    if badge == "toolkit" and skills <= 2:
+        return "ability"
+    return "bundle"
+
+
+def load_abilities(source):
+    if not source:
+        return None, "unknown"
+    try:
+        doc = fetch(source) if source.startswith("http") else json.load(open(source, "r", encoding="utf-8"))
+    except Exception as err:
+        return None, f"unknown（能力目录不可读：{err}）"
+    items = doc.get("abilities") if isinstance(doc, dict) else doc
+    ids = set()
+    for it in items or []:
+        if isinstance(it, str):
+            ids.add(it)
+        else:
+            for key in ("id", "ability_id", "slug", "name"):
+                if it.get(key):
+                    ids.add(str(it[key]))
+    return ids, f"{source}（{len(ids)} 条）"
+
+
+def evaluate(details, abilities, ability_note):
+    skill_owner = defaultdict(list)
+    rows = []
+    for d in details:
+        manifest = d.get("manifest") or {}
+        skills = [
+            str(s if isinstance(s, str) else (s.get("name") or s.get("id") or ""))
+            for s in (manifest.get("skills") or [])
+        ]
+        skills = [s for s in skills if s]
+        uses = None
+        if isinstance(manifest.get("uses"), dict):
+            uses = manifest["uses"].get("abilities")
+        uses = uses or manifest.get("abilities") or []
+        if isinstance(uses, str):
+            uses = [uses]
+        uses = [str(u) for u in uses if u]
+        for s in skills:
+            skill_owner[s].append(str(d.get("name")))
+        rows.append({
+            "id": d.get("id"),
+            "name": d.get("name"),
+            "badge": d.get("badge"),
+            "klass": classify(d.get("badge"), ((d.get("team") or {}).get("state")), len(skills)),
+            "skills": len(skills),
+            "uses_abilities": uses,
+            "detail_ok": not d.get("_detail_failed"),
+        })
+
+    violations = []
+    for r in rows:
+        if r["klass"] == "solution":
+            if not r["uses_abilities"]:
+                violations.append({"rule": "R1", "pack": r["name"], "severity": "fail",
+                                   "detail": f"solution 没有 uses.abilities 声明（内嵌 {r['skills']} 个 skill）"})
+            elif abilities is None:
+                violations.append({"rule": "R4", "pack": r["name"], "severity": "unknown",
+                                   "detail": f"声明了 {len(r['uses_abilities'])} 个 ability，但没有能力目录可核对"})
+            else:
+                missing = [a for a in r["uses_abilities"] if a not in abilities]
+                if missing:
+                    violations.append({"rule": "R4", "pack": r["name"], "severity": "fail",
+                                       "detail": f"引用未注册 ability：{', '.join(missing[:5])}"})
+        if r["klass"] == "bundle" and r["skills"] > BUNDLE_SKILL_LIMIT:
+            violations.append({"rule": "R2", "pack": r["name"], "severity": "warn",
+                               "detail": f"混装 {r['skills']} 个 skill（阈值 {BUNDLE_SKILL_LIMIT}），需拆分或退役计划"})
+
+    for skill, owners in skill_owner.items():
+        if len(owners) > 1:
+            violations.append({"rule": "R3", "pack": ", ".join(owners), "severity": "warn",
+                               "detail": f"skill '{skill}' 在 {len(owners)} 个包里各存一份，应上收到 Ability 层"})
+
+    summary = {
+        "packs": len(rows),
+        "class_dist": dict(Counter(r["klass"] for r in rows)),
+        "ability_source": ability_note,
+        "violations": dict(Counter(v["rule"] for v in violations)),
+        "fail": sum(1 for v in violations if v["severity"] == "fail"),
+        "warn": sum(1 for v in violations if v["severity"] == "warn"),
+        "unknown": sum(1 for v in violations if v["severity"] == "unknown"),
+    }
+    return summary, violations, rows
+
+
+def self_test() -> int:
+    """离线自检：四条规则各造一个必触发 / 必不触发的样本。"""
+    ok_team = {"name": "ok-team", "badge": "blueprint", "team": {"state": "present"},
+               "manifest": {"skills": [], "uses": {"abilities": ["ab-core"]}}}
+    bad_team = {"name": "bad-team", "badge": "blueprint", "team": {"state": "present"},
+                "manifest": {"skills": ["s-a", "s-b"]}}
+    bundle = {"name": "bundle-pack", "badge": "assistant",
+              "manifest": {"skills": ["s-x1", "s-x2", "s-x3", "s-x4"]}}
+    dup1 = {"name": "dup-1", "badge": "toolkit", "manifest": {"skills": ["shared-skill"]}}
+    dup2 = {"name": "dup-2", "badge": "toolkit", "manifest": {"skills": ["shared-skill"]}}
+    ghost = {"name": "dangling", "badge": "blueprint", "team": {"state": "present"},
+             "manifest": {"skills": [], "uses": {"abilities": ["ab-ghost"]}}}
+
+    cases = [
+        ("合规 solution 零违规", [ok_team], {"ab-core"}, set(), True),
+        ("solution 内嵌 skills 报 R1", [bad_team], {"ab-core"}, {"R1"}, False),
+        ("混装超阈值报 R2", [bundle], None, {"R2"}, False),
+        ("重复 skill 报 R3", [dup1, dup2], None, {"R3"}, False),
+        ("悬空引用报 R4", [ghost], {"ab-core"}, {"R4"}, False),
+        ("无目录时 R4 判 unknown", [ok_team], None, {"R4"}, False),
+    ]
+    failures = []
+    for name, packs, abil, expect, must_be_clean in cases:
+        summary, violations, _ = evaluate(packs, abil, "self-test")
+        hit = {v["rule"] for v in violations}
+        if must_be_clean and (hit or summary["fail"] or summary["warn"] or summary["unknown"]):
+            failures.append(f"{name}: 期望零违规，实际 {sorted(hit) or '有定级'} ")
+        if not must_be_clean and not (expect & hit):
+            failures.append(f"{name}: 期望命中 {sorted(expect)}，实际 {sorted(hit) or '无'}")
+
+    if failures:
+        print(json.dumps({"self_test": "fail", "cases": len(cases), "failures": failures}, ensure_ascii=False, indent=1))
+        return 1
+    print(json.dumps({"self_test": "pass", "cases": len(cases), "bundle_limit": BUNDLE_SKILL_LIMIT}, ensure_ascii=False))
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out-dir", default=None)
+    ap.add_argument("--ability-source", default=None)
+    ap.add_argument("--packs-fixture", default=None, help="离线 pack 详情 JSON（列表）")
+    ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--json", action="store_true")
+    args = ap.parse_args()
+
+    if args.self_test:
+        return self_test()
+
+    if args.packs_fixture:
+        details = json.load(open(args.packs_fixture, "r", encoding="utf-8"))
+        if isinstance(details, dict):
+            details = details.get("packs") or details.get("rows") or []
+    else:
+        packs = fetch(f"{FACET}/api/packs?pageSize=200").get("packs", [])
+
+        def detail(p):
+            try:
+                return fetch(f"{FACET}/api/packs/{p['id']}")
+            except Exception:
+                return {**p, "_detail_failed": True}
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            details = list(pool.map(detail, packs))
+
+    abilities, ability_note = load_abilities(args.ability_source)
+    summary, violations, rows = evaluate(details, abilities, ability_note)
+    summary["generated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+    payload = {"summary": summary, "violations": violations, "packs": rows}
+
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=1))
+    else:
+        print(f"pack {summary['packs']}｜分类 {summary['class_dist']}")
+        print(f"能力目录：{summary['ability_source']}")
+        print(f"违规 {summary['violations']}｜fail {summary['fail']} / warn {summary['warn']} / unknown {summary['unknown']}")
+
+    if args.out_dir:
+        os.makedirs(args.out_dir, exist_ok=True)
+        today = datetime.now().date().isoformat()
+        with open(os.path.join(args.out_dir, f"ability-layering-lint-{today}.json"), "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=1)
+        with open(os.path.join(args.out_dir, f"ability-layering-lint-{today}.md"), "w", encoding="utf-8") as fh:
+            fh.write(render(payload))
+        print(f"已写 {args.out_dir}/ability-layering-lint-{today}.md")
+
+    return 1 if summary["fail"] > 0 else 0
+
+
+def render(payload: dict) -> str:
+    s = payload["summary"]
+    lines = [
+        "# Pack → Ability 分层闸（静态）",
+        "",
+        f"- 生成时间：{s['generated_at']}",
+        f"- pack 数：{s['packs']}｜分类：`{s['class_dist']}`",
+        f"- 能力目录：{s['ability_source']}",
+        f"- 违规：**{s['violations']}**（fail {s['fail']} / warn {s['warn']} / unknown {s['unknown']}）",
+        "",
+        "| 规则 | 含义 |",
+        "|---|---|",
+        "| R1 | solution 必须声明 `uses.abilities`，不许用内嵌 skills 顶替 |",
+        "| R2 | 混装包 skill 超阈值必须带拆分/退役计划 |",
+        "| R3 | 同一 skill 名不许出现两个包（能力应只在 Ability 层） |",
+        "| R4 | 声明的 ability 必须能在能力目录解析 |",
+        "",
+        "## 违规明细",
+        "",
+        "| 规则 | 严重度 | pack | 说明 |",
+        "|---|---|---|---|",
+    ]
+    for v in payload["violations"]:
+        lines.append(f"| {v['rule']} | {v['severity']} | {v['pack']} | {v['detail']} |")
+    return "\n".join(lines) + "\n"
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

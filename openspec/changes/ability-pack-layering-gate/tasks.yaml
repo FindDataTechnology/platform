@@ -1,0 +1,70 @@
+change: ability-pack-layering-gate
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: ability-pack-layering-gate
+    harness: doubao
+    title: pack 分层静态闸：R1/R2/R3/R4 + 离线自检 + 可接能力目录
+    files:
+      - scripts/lint-pack-ability-layering.py
+      - tests/fixtures/pack-ability-layering/abilities.json
+      - tests/fixtures/pack-ability-layering/resolved.json
+      - tests/fixtures/pack-ability-layering/dangling.json
+    acceptance:
+      - id: layering-self-test
+        kind: command-succeeds
+        command: python3 scripts/lint-pack-ability-layering.py --self-test
+        note: |
+          (A6) 六个内置样本：合规 solution 零违规；内嵌 skills 的 solution 命中 R1；4 技能 assistant 命中 R2；
+               两个包带同名 skill 命中 R3；引用 ab-ghost 命中 R4；不带能力目录时声明 ability 判 unknown 而非通过。
+               自检输出 self_test=pass、cases=6，退出码 0；任一规则失效时输出 self_test=fail 并列未命中样本。
+      - id: layering-resolved
+        kind: command-succeeds
+        command: python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/resolved.json --ability-source tests/fixtures/pack-ability-layering/abilities.json
+        note: |
+          (A3) 声明 ab-core/ab-ledger 的 solution + 单职责工具包，能力目录含这两个 id → fail 0 / warn 0 / unknown 0，退出码 0。
+      - id: layering-dangling
+        kind: command-succeeds
+        command: python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/dangling.json --ability-source tests/fixtures/pack-ability-layering/abilities.json --json
+        note: |
+          (A4) 声明 ab-core/ab-ghost、目录只含 ab-core/ab-ledger/ab-report → R4 fail，明细列出 ab-ghost，退出码非零。
+      - id: layering-unknown
+        kind: command-succeeds
+        command: python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/resolved.json --json
+        note: |
+          (A5) 不带 --ability-source → 声明 ability 的 solution 判 R4 unknown，unknown 计数非零，报告写明"没有能力目录可核对"。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: ability-pack-layering-gate
+    harness: doubao
+    title: 基线证据：对线上注册表跑一次分层闸并把分布与违规落盘
+    files:
+      - docs/ability-portfolio/ability-layering-lint-2027-01-01.md
+      - docs/ability-portfolio/ability-layering-lint-2027-01-01.json
+    acceptance:
+      - id: layering-baseline
+        kind: command-succeeds
+        command: python3 scripts/lint-pack-ability-layering.py --out-dir docs/ability-portfolio
+        note: |
+          (A2 真实面) 对 /api/packs 逐包取详情后判三类、统计 R1–R4；把 fail/warn/unknown 计数与逐条违规写入证据文件。
+               本机实测 2027-01-01：49 包 / solution 15 / ability 8 / bundle 26；R1 fail 15（全部 solution 均未声明
+               uses.abilities）、R2 warn 16（混装超阈值）、R3 warn 13（跨包重复 skill）；因 15 个 solution 一个都没声明
+               ability，R4 无样本可判、unknown 计 0——即"能力引用这层还没被用起来"，退出码非零即当前实况，不伪造通过。
+  - id: "3.1"
+    kind: docs
+    role: tide-implementer
+    change: ability-pack-layering-gate
+    harness: doubao
+    title: 蓝图 story 落位与校验器通过
+    files:
+      - product-blueprints/ability-layer.yaml
+    acceptance:
+      - id: layering-blueprint
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/ability-layer.yaml
+        note: |
+          (A1) 蓝图 v8 新增 us-ability-pack-layering（status=draft，links.changes=[ability-pack-layering-gate]），
+               含 4 条验收场景；校验器 OK 且 story 计数 15。

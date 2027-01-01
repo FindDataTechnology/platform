@@ -1,0 +1,34 @@
+id: ability-pack-layering-gate
+kind: acceptance
+asserts:
+  - 编排型 solution 未声明 uses.abilities（只用内嵌 skills）必被判 R1 fail，进程非零退出
+  - 混装包 skill 超阈值必报 R2 warn；同名 skill 跨两个包必报 R3 warn，并指出涉及的包
+  - 声明的 ability 在能力目录里缺失必报 R4 fail 并列未注册项；未提供能力目录时判 unknown，且不把退出码改写为通过
+  - 判据自带 --self-test 离线自检，6 条样本各自命中预期规则，合规样本零违规
+  - 判据跑在真实注册表上能给出三类分布与违规基线，证据落盘可复现
+scenarios:
+  - story: us-ability-pack-layering
+    scenario: A6
+    kind: command-succeeds
+    target: 'python3 scripts/lint-pack-ability-layering.py --self-test'
+    expect: "pass"
+  - story: us-ability-pack-layering
+    scenario: A3
+    kind: command-succeeds
+    target: 'python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/resolved.json --ability-source tests/fixtures/pack-ability-layering/abilities.json'
+    expect: "pass"
+  - story: us-ability-pack-layering
+    scenario: A4
+    kind: command-succeeds
+    target: 'python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/dangling.json --ability-source tests/fixtures/pack-ability-layering/abilities.json --json'
+    expect: "R4 fail"
+  - story: us-ability-pack-layering
+    scenario: A5
+    kind: command-succeeds
+    target: 'python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/resolved.json --json'
+    expect: "R4 unknown"
+  - story: us-ability-pack-layering
+    scenario: A1
+    kind: command-succeeds
+    target: 'node scripts/check-product-blueprint.mjs product-blueprints/ability-layer.yaml'
+    expect: "通过"

@@ -1,0 +1,6 @@
+[
+  {"id": "p1", "name": "finance-erp-solution", "badge": "blueprint", "team": {"state": "present"},
+   "manifest": {"skills": [], "uses": {"abilities": ["ab-core", "ab-ledger"]}}},
+  {"id": "p2", "name": "erp-ledger-kernel", "badge": "toolkit",
+   "manifest": {"skills": ["erp-ledger-discipline"], "mcpServers": ["fd-erp-ledger-mcp"]}}
+]

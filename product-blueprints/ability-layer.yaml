@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 7
-updated: '2026-12-31'
+version: 8
+updated: '2027-01-01'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
 problem: 当前能力散落在领域目录、agent pack 与智能体提示词里，能力与具体智能体/会话绑定：升级一个技能 常要改多个智能体；无法回答「当前挂载的是哪一版能力、谁发布的、契约是什么、依赖哪些 MCP、出问题 回滚到哪一版」；跨版本
@@ -410,7 +410,42 @@ user_stories:
   links:
     changes:
     - domain-orchestration-ability-layer
+- id: us-ability-pack-layering
+  title: pack 分层：solution 只声明 uses.abilities，能力上收到 Ability 层，回退由静态闸拦
+  as_a: r-domain-owner
+  i_want: 把领域解决方案收敛成少量通用 solution（只声明要挂哪些 ability），把内嵌在 pack 里的技能上收到 Ability 层，并用一道静态闸在改动时拦住回退
+  so_that: 每个领域保留少数可长期迭代的解决方案，能力被多个方案复用、按版本升级，而不是几百个互不知情、没人能说清挂了什么的 pack
+  status: draft
+  links:
+    changes:
+    - ability-pack-layering-gate
+  roles:
+  - r-domain-owner
+  - r-platform-operator
+  domains:
+  - facet
+  acceptance:
+  - id: acc-ability-pack-layering-1
+    given: 注册表里含 15 个编排型 pack、8 个单职责工具包与 26 个混装包（assistant/facade/过度封装的 toolkit）
+    when: 运行分层闸 lint-pack-ability-layering（不带能力目录）
+    then: 三类判定与 pack 自身 badge/team/skills 一致；混装包超阈值的每条给出 R2 告警；同一 skill 跨包重复的每条给出 R3 告警；编排型未声明 uses.abilities 的给出 R1 fail 并以非零退出
+  - id: acc-ability-pack-layering-2
+    given: solution 已声明 uses.abilities 但未提供能力目录
+    when: 运行分层闸
+    then: 判定为 R4 unknown（不判 pass），报告里明确写出"没有能力目录可核对"，退出码不因 unknown 变为 0
+  - id: acc-ability-pack-layering-3
+    given: 提供能力目录（--ability-source，URL 或 JSON）且 solution 声明的 ability 全部可解析
+    when: 运行分层闸
+    then: 该 solution 无 R4 违规；若目录里缺任一被引用的 ability，则给出 R4 fail 并列出未注册项
+  - id: acc-ability-pack-layering-4
+    given: 离线样本（合规 solution、内嵌 skills 的 solution、超阈值混装包、跨包重复 skill、悬空 ability 引用、无目录）
+    when: 运行 --self-test
+    then: 六个样本各自命中预期规则，合规样本零违规，自检整体 pass 并以 0 退出
 history:
+- version: 8
+  date: '2027-01-01'
+  note: 新增 us-ability-pack-layering（draft）：把"每域一个通用 solution + 能力上收到 Ability 层"落成可判故事，
+    配能力分层静态闸 scripts/lint-pack-ability-layering.py（R1/R2/R3/R4 + --self-test）；不手改 verified，gate 进 CI 后再按证据置位。
 - version: 7
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 ability-layer 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
