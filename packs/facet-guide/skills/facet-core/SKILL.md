@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.12.0"
+  version: "1.13.0"
 ---
 
 # 不打开看板用 Facet Core（facet-core）
@@ -26,6 +26,7 @@ metadata:
 3. **用户可见面必须有视觉证据**：改 `web/src/**`、`facet/web/src/**`、`packages/core/src/shared/components/**` 必须补/改 `visual: true` 的 Playwright 用例；CI 证据模式自动保存截图+录屏，缺一不通过。
 4. **真实运行优先**：跨进程/服务/存储/协议边界的改动至少一条真实链路测试（真进程/真盘/真 IO/HTTP）；mock 单测只能补充，`evidenceMode: mock|mixed` 必须写 note，不得冒充 real。
 5. **证据进入迭代才算完成**：CI 或 `scripts/tide-verification.mjs ingest` 生成 `verification/iterations/<id>/` 并同步到看板 `#/tide?view=evidence` 才算完成；只过本地单测、只推 main 或只在会话里说“已验证”都不算。临时豁免只能进 `verification/verifiability-waivers.json`（files/reason/owner/未来 expires），不得口头豁免。
+6. **规范/范式变更先判层**：碰 `abilities/**/ability.json`、`docs/domain-patterns/**`、`product-blueprints/*.yaml` 时先跑 `node scripts/durability.mjs check`；`spec` 只能发新版本（蓝图/ability 抬 `version` 或新增 `id@version`，改 Ability 先 `durability.mjs ability-change` 判定），改完 `durability.mjs lock --write` 重锁再 `check`；`artifact` 只按 `durability.mjs plan`/`rebuild --write` 重建 stale，不全仓手改 `@generated-by`。细则见 `tide-flow` 技能的 durability 参考与 `docs/tide/durability-contract.md`。
 
 细则见 `docs/tide/development-philosophy.md`「可验证性原则（强制）」、`docs/tide/verification-evidence.md` 与仓内 `AGENTS.md`「可验证性红线」。
 
