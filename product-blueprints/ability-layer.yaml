@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: '2027-01-01'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -488,7 +488,40 @@ user_stories:
     given: ability show 曾同时返回 lifecycle=deprecated 与 deprecated=false（两个出处）
     when: 把 deprecated 改为由版本生命周期关系派生，并补单测覆盖 show/list 两条读面
     then: deprecated 与 lifecycle 不再互相矛盾，replacedBy 指向正主；node --test lib/ability-store.test.js 通过
+- id: us-ability-host-mount
+  title: 宿主按 ability 声明代挂 MCP + 工具面矩阵前三件能力承接
+  as_a: r-agent-runtime
+  i_want: 在 resident ACP 会话的回合准备阶段把挂载快照里各 ability 的 manifest.mcpServers 变成发给 session/new 的 MCP 行（同名并集、operator 优先、收窄经网关、无端点走市场目录兜底、不可用如实记 skipped），并按工具面矩阵发布 fd-quant / fd-paper-trading / wire-build-mcp 三件能力
+  so_that: 方案包去内嵌 mcpServers 的前置条件真正闭合，能力自带的工具面在 runtime 里可用，而不是只存在于提示词的「依赖工具面声明」
+  status: draft
+  links:
+    changes:
+    - ability-host-mount
+  roles:
+  - r-agent-runtime
+  - r-ability-author
+  domains:
+  - facet
+  acceptance:
+  - id: acc-ability-host-mount-1
+    given: 挂载 ability 声明了 required:true 的 fd-erp-ledger-mcp（含 endpoint 与 allowTools），operator mcp.json 指向不存在的文件，网关脚本经 FACET_MCP_ABILITY_GATEWAY_SCRIPT 提供
+    when: 在 resident ACP 会话跑一轮（假 ACP agent 记录 session/new 的 mcpServers）
+    then: session/new 的 mcpServers 含该 name 的 stdio 行（args 含 --allow query_balance,submit_proposal 与 --http-url，http harness 不带 type），回合契约 ok、resolvedMcp 含 fd-erp-ledger-mcp、abilityMount.mcp.wired 记账
+  - id: acc-ability-host-mount-2
+    given: 声明 allowTools 非空、端点缺失、多端点、operator 同名、整面无桥等输入
+    when: 跑 node --test facet/acp-ability-mcp.test.mjs
+    then: 11 条全部通过；每种拒绝都有明确 reason（ability-gateway-unavailable / no-endpoint / ambiguous-endpoint / operator-provided / transport-*），市场目录兜底不复制占位 Authorization
+  - id: acc-ability-host-mount-3
+    given: 工具面矩阵中 fd-quant（6 包）、fd-paper-trading（5 包）、wire-build-mcp（6 包）均无 ability 承接
+    when: 发布 quant-compute-core@1.0.0（53 件）、paper-trading-core@1.0.0（19 件）、artifact-building@1.1.0（16 件）并重跑矩阵
+    then: 云端 GET /api/abilities/<id> 返回版本与 allowTools 53/19/16 且带 endpoint；servers_with_ability 11→14、without 21→18、abilities 58→60
 history:
+- version: 12
+  date: '2027-01-01'
+  note: 新增 us-ability-host-mount（draft）：resident ACP 会话按 ability 声明代挂 MCP（facet/acp-ability-mcp.mjs +
+    acp-chat.js 接线，网关收窄、市场目录兜底、operator 优先、skipped 带原因；单测 11 + acp-chat 22），工具面矩阵前三件
+    能力落地：quant-compute-core@1.0.0（fd-quant 53）、paper-trading-core@1.0.0（fd-paper-trading 19）、
+    artifact-building@1.1.0（wire-build-mcp 16）；矩阵 servers_with_ability 11→14 / without 21→18 / abilities 58→60。
 - version: 11
   date: '2027-01-01'
   note: 试点跑完域级一半：erp-ledger-core 补成 1.0.1（承载 32 件账本工具面），13 个 ERP 方案按工具面覆盖

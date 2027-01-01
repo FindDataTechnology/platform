@@ -1,0 +1,39 @@
+id: ability-host-mount
+kind: acceptance
+asserts:
+  - resident ACP 会话在无 operator MCP 配置时，把 ability 声明的 server 经网关收窄成 stdio 行送入 session/new；契约 ok 且 resolvedMcp 含该 server
+  - allowTools 非空必须走 mcp-ability-gateway；无端点走声明 endpoint -> 市场目录 configTemplate.url 兜底；operator 同名行优先；不可用行全部进 skipped 带原因
+  - 三件工具面能力已发布到 stable 且有真实 allowTools：quant-compute-core 1.0.0 / 53、paper-trading-core 1.0.0 / 19、artifact-building 1.1.0 / 16
+  - 工具面矩阵 servers_with_ability 11 -> 14、without 21 -> 18、abilities 58 -> 60
+  - 已发布能力 manifest 入库 docs/ability-portfolio/ability-manifests/ 且 facet ability validate 通过
+scenarios:
+  - story: us-ability-host-mount
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test facet/acp-ability-mcp.test.mjs'
+    expect: "fail 0"
+  - story: us-ability-host-mount
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test facet/acp-chat.test.mjs'
+    expect: "host-mounts ability-declared MCP rows onto session/new"
+  - story: us-ability-host-mount
+    scenario: A3
+    kind: command-succeeds
+    target: 'python3 -c "import json,urllib.request; f=lambda i: json.load(urllib.request.urlopen(\"https://facet.finddatatech.cloud/api/abilities/\"+i,timeout=40))[\"ability\"]; a=f(\"quant-compute-core\"); b=f(\"paper-trading-core\"); c=f(\"artifact-building\"); print(a[\"version\"],len(a[\"manifest\"][\"mcpServers\"][0][\"allowTools\"]),b[\"version\"],len(b[\"manifest\"][\"mcpServers\"][0][\"allowTools\"]),c[\"version\"],len(c[\"manifest\"][\"mcpServers\"][0][\"allowTools\"]),bool(a[\"manifest\"][\"mcpServers\"][0].get(\"endpoint\"))); assert (a[\"version\"],b[\"version\"],c[\"version\"])==(\"1.0.0\",\"1.0.0\",\"1.1.0\")"'
+    expect: "1.0.0 53 1.0.0 19 1.1.0 16 True"
+  - story: us-ability-host-mount
+    scenario: A4
+    kind: command-succeeds
+    target: 'python3 -c "import json; d=json.load(open(\"docs/ability-portfolio/ability-tool-surface-matrix-2027-01-01.json\")); s=d[\"summary\"]; print(s[\"servers_with_ability\"], s[\"servers_without_ability\"], s[\"abilities\"]); assert s[\"servers_with_ability\"]==14 and s[\"servers_without_ability\"]==18 and s[\"abilities\"]==60"'
+    expect: "14 18 60"
+  - story: us-ability-host-mount
+    scenario: A5
+    kind: command-succeeds
+    target: 'for f in docs/ability-portfolio/ability-manifests/*.json; do facet ability validate --file "$f" | tail -1; done'
+    expect: '"valid":true'
+  - story: us-ability-host-mount
+    scenario: A5
+    kind: command-succeeds
+    target: 'node scripts/check-product-blueprint.mjs product-blueprints/ability-layer.yaml'
+    expect: "通过"

@@ -1,0 +1,12 @@
+# ability-host-mount — 任务
+
+- [x] 1.1 `facet/acp-ability-mcp.mjs`（纯函数）+ 单测 11 条：声明并集/网关收窄/端点兜底/skipped 原因
+- [x] 1.2 resident 接线 `facet/acp-chat.js`：`#prepareAbilityTurn` 合并 ability 行进 `mcpPlan`，`ensureStarted` 发 `session/new`（operator 优先），`abilityMount.mcp` 记账；`acp-chat.test.mjs` 22 条通过（含新增端到端）
+- [x] 2.1 `quant-compute-core@1.0.0`（fd-quant 53 件）发布 stable，云端 `GET /api/abilities/quant-compute-core` 可解析
+- [x] 2.2 `paper-trading-core@1.0.0`（fd-paper-trading 19 件）发布 stable
+- [x] 2.3 `artifact-building@1.1.0`（wire-build-mcp 16 件，保留原 3 张技能卡）发布 stable
+- [x] 3.1 矩阵重跑：servers_with_ability 11→14 / without 21→18 / abilities 58→60；证据 `docs/ability-portfolio/ability-host-mount-2027-01-01.md`
+- [x] 3.2 蓝图 `ability-layer.yaml` v12：新增 `us-ability-host-mount`（draft，不手改 verified）
+- [ ] 4.1 给 fleet-packs 里消费 fd-quant / fd-paper-trading / wire-build-mcp 的 pack 写 `abilityRefs`（按 ERP 试点的覆盖判据，另走 fleet-packs 提交）
+- [ ] 4.2 云端部署 `lib/ability-store.js` 的 deprecated 派生修复（本仓库已过单测，线上待部署生效）
+- [ ] 4.3 是否给既有的 20 个「有 mcpServers 但未写 endpoint」的旧 ability 回填端点（目前靠市场目录兜底上线）

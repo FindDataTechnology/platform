@@ -1,0 +1,62 @@
+change: ability-host-mount
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: ability-host-mount
+    harness: doubao
+    title: 宿主按 ability 声明代挂 MCP（纯函数模块 + resident 接线）
+    files:
+      - facet/acp-ability-mcp.mjs
+      - facet/acp-ability-mcp.test.mjs
+      - facet/acp-chat.js
+      - facet/acp-chat.test.mjs
+    acceptance:
+      - id: host-mount-unit
+        kind: command-succeeds
+        command: node --test facet/acp-ability-mcp.test.mjs
+        note: |
+          (A2) 11 条：并集去重、网关收窄、stdio harness 带 type、网关不可用/无端点/operator 优先/多端点/
+               整面无桥/市场目录兜底带 Bearer/整面带 Bearer/空快照零行。
+      - id: host-mount-resident
+        kind: command-succeeds
+        command: node --test facet/acp-chat.test.mjs
+        note: |
+          (A1) 假 ACP agent 收到的 session/new mcpServers 含 fd-erp-ledger-mcp 网关行（无 operator 配置）；
+               http harness 不带 type；契约 ok、resolvedMcp 含该 server；abilityMount.mcp.wired 记账。
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: ability-host-mount
+    harness: doubao
+    title: 工具面前三个高频能力（fd-quant / fd-paper-trading / wire-build-mcp）
+    files:
+      - docs/ability-portfolio/ability-manifests/quant-compute-core.ability.json
+      - docs/ability-portfolio/ability-manifests/paper-trading-core.ability.json
+      - docs/ability-portfolio/ability-manifests/artifact-building.ability.json
+    acceptance:
+      - id: first-three-valid
+        kind: command-succeeds
+        command: for f in docs/ability-portfolio/ability-manifests/*.json; do facet ability validate --file "$f" | tail -1; done
+        note: |
+          (A5) 三份 manifest 入库并 validate 通过；publish 到 stable：quant-compute-core@1.0.0（53 件）、
+               paper-trading-core@1.0.0（19 件）、artifact-building@1.1.0（16 件，保留原 3 张技能卡）。
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: ability-host-mount
+    harness: doubao
+    title: 工具面矩阵重跑 + 证据与蓝图
+    files:
+      - docs/ability-portfolio/ability-tool-surface-matrix-2027-01-01.json
+      - docs/ability-portfolio/ability-tool-surface-matrix-2027-01-01.md
+      - docs/ability-portfolio/ability-host-mount-2027-01-01.md
+      - product-blueprints/ability-layer.yaml
+    acceptance:
+      - id: matrix-moved
+        kind: command-succeeds
+        command: python3 scripts/ability-tool-surface-matrix.py --out-dir docs/ability-portfolio
+        note: |
+          (A4) servers_with_ability 11 -> 14，servers_without_ability 21 -> 18，abilities 58 -> 60；
+               fd-quant / fd-paper-trading / wire-build-mcp 状态 covered。

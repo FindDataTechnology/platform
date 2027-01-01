@@ -1,12 +1,12 @@
 {
  "schema": "ability-tool-surface-matrix/1",
  "summary": {
-  "abilities": 58,
+  "abilities": 60,
   "packs": 49,
   "servers": 32,
-  "servers_with_ability": 11,
-  "servers_without_ability": 21,
-  "generated_at": "2027-01-01T14:09:04+08:00"
+  "servers_with_ability": 14,
+  "servers_without_ability": 18,
+  "generated_at": "2027-01-01T15:17:57+08:00"
  },
  "rows": [
   {
@@ -441,7 +441,13 @@
   },
   {
    "server": "fd-paper-trading",
-   "covering_abilities": [],
+   "covering_abilities": [
+    {
+     "abilityId": "paper-trading-core",
+     "version": "1.0.0",
+     "tools": 19
+    }
+   ],
    "pack_count": 5,
    "packs": [
     "柏讯 · 商业分析工作台",
@@ -450,11 +456,17 @@
     "柏讯 · 策略与事件分析工作台",
     "柏讯 · 舆情与风险工作台"
    ],
-   "status": "no-ability"
+   "status": "covered"
   },
   {
    "server": "fd-quant",
-   "covering_abilities": [],
+   "covering_abilities": [
+    {
+     "abilityId": "quant-compute-core",
+     "version": "1.0.0",
+     "tools": 53
+    }
+   ],
    "pack_count": 6,
    "packs": [
     "投研晨会",
@@ -464,7 +476,7 @@
     "柏讯 · 策略与事件分析工作台",
     "柏讯 · 舆情与风险工作台"
    ],
-   "status": "no-ability"
+   "status": "covered"
   },
   {
    "server": "fd-sentiment",
@@ -575,7 +587,13 @@
   },
   {
    "server": "wire-build-mcp",
-   "covering_abilities": [],
+   "covering_abilities": [
+    {
+     "abilityId": "artifact-building",
+     "version": "1.1.0",
+     "tools": 16
+    }
+   ],
    "pack_count": 6,
    "packs": [
     "官网内容团队",
@@ -585,7 +603,7 @@
     "柏讯 · 舆情与风险工作台",
     "识律政心监测团队"
    ],
-   "status": "no-ability"
+   "status": "covered"
   },
   {
    "server": "wire-ops-mcp",

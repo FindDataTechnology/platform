@@ -1,13 +1,10 @@
 # 能力 × 工具面矩阵
 
-- 生成：2027-01-01T14:09:04+08:00（能力 58 / pack 49）
-- MCP server 32：已有能力承接 11，**无能力承接 21**
+- 生成：2027-01-01T15:17:57+08:00（能力 60 / pack 49）
+- MCP server 32：已有能力承接 14，**无能力承接 18**
 
 ## 无能力承接的 server（撤内嵌工具面前必须先造能力）
 
-- `fd-quant`｜6 个包在用｜例：投研晨会、柏讯 · 商业分析工作台、柏讯 · 投研交易舱
-- `wire-build-mcp`｜6 个包在用｜例：官网内容团队、柏讯 · 政策传导工作台、柏讯 · 数据自助分析
-- `fd-paper-trading`｜5 个包在用｜例：柏讯 · 商业分析工作台、柏讯 · 投研交易舱、柏讯 · 模拟交易工作台
 - `fd-info`｜4 个包在用｜例：官网内容团队、晨报情报站、柏讯 · 政策传导工作台
 - `vaas-wanxing`｜4 个包在用｜例：内容制作团队、内容制作团队岗位包、萬星 · 视频创作与发布工作台
 - `fleet-architect`｜3 个包在用｜例：团队主理人（官方种子）、团队架构师（官方种子）、蓝图构造师
@@ -40,5 +37,8 @@
 | `fd-find-data-business-mcp` | batch-review@1.0.0(2 件)、civil-litigation@1.0.0(2 件)、contract-review@1.0.0(2 件)、corporate-investment-advice@1.0.0(4 件)、criminal-defense@1.0.0(2 件)、deliverable-export@1.0.0(2 件)、industry-chain-analysis@1.0.0(10 件)、labor-compensation@1.0.0(6 件)、legal-research@1.2.0(4 件)、legal-selfhelp@1.0.0(2 件)、litigation-docs@1.0.0(2 件)、macro-region-analysis@1.0.0(9 件)、matter-workspace@1.0.0(2 件)、policy-interpretation@1.0.0(0 件)、review-table-provenance@1.0.0(4 件)、store-business-checkup@1.0.0(11 件)、vertical-packs@1.0.0(6 件) | 5 |
 | `fd-legal-search-mcp` | batch-review@1.0.0(4 件)、civil-litigation@1.0.0(6 件)、contract-review@1.0.0(4 件)、criminal-defense@1.0.0(8 件)、deliverable-export@1.0.0(6 件)、labor-compensation@1.0.0(4 件)、legal-research@1.2.0(8 件)、legal-selfhelp@1.0.0(6 件)、litigation-docs@1.0.0(6 件)、matter-workspace@1.0.0(6 件)、policy-interpretation@1.0.0(0 件)、review-table-provenance@1.0.0(8 件)、vertical-packs@1.0.0(8 件) | 2 |
 | `fd-open-data-mcp` | corporate-investment-advice@1.0.0(6 件)、industry-chain-analysis@1.0.0(7 件)、macro-region-analysis@1.0.0(6 件)、store-business-checkup@1.0.0(4 件) | 4 |
+| `fd-paper-trading` | paper-trading-core@1.0.0(19 件) | 5 |
+| `fd-quant` | quant-compute-core@1.0.0(53 件) | 6 |
 | `fd-zhengxin` | policy-interpretation@1.0.0(0 件)、vertical-packs@1.0.0(0 件) | 1 |
+| `wire-build-mcp` | artifact-building@1.1.0(16 件) | 6 |
 | `zhiyantai` | policy-interpretation@1.0.0(0 件)、vertical-packs@1.0.0(0 件) | 1 |
