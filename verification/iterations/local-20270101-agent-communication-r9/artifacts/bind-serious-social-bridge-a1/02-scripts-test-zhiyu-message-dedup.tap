@@ -1,0 +1,36 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [knowledge] index ready (0/0 concepts)
+# Subtest: acc-zhiyu-dedup-1: same source message via IM bridge then embed window = one row labeled with its true channel
+ok 1 - acc-zhiyu-dedup-1: same source message via IM bridge then embed window = one row labeled with its true channel
+  ---
+  duration_ms: 6820.786416
+  type: 'test'
+  ...
+# Subtest: acc-zhiyu-dedup-1 (reverse order): embed arrives first; IM echo collapses and keeps the embed label
+ok 2 - acc-zhiyu-dedup-1 (reverse order): embed arrives first; IM echo collapses and keeps the embed label
+  ---
+  duration_ms: 1368.46725
+  type: 'test'
+  ...
+# Subtest: distinct source messages with identical text are NOT collapsed by content
+ok 3 - distinct source messages with identical text are NOT collapsed by content
+  ---
+  duration_ms: 1742.833209
+  type: 'test'
+  ...
+# Subtest: cell bridge forwards the bot platform and platform message id as the source identity
+ok 4 - cell bridge forwards the bot platform and platform message id as the source identity
+  ---
+  duration_ms: 6.44975
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13405.060708

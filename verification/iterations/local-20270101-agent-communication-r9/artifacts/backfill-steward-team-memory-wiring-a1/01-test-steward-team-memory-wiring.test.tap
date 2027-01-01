@@ -1,0 +1,127 @@
+TAP version 13
+# [pack-manifest] builtin portability (warn): 主理人团队 'fd-memory' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'library' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'fleet' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae
+# [pack-manifest] builtin portability (warn): 主理人团队 'fd-memory' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'library' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'fleet' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae
+# [pack-manifest] builtin portability (warn): 主理人团队 'fd-memory' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'library' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'fleet' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae
+# [pack-manifest] builtin portability (warn): 主理人团队 'fd-memory' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'library' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'fleet' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae
+# [pack-manifest] builtin portability (warn): 主理人团队 'fd-memory' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'library' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'fleet' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae
+# [pack-manifest] builtin portability (warn): 主理人团队 'fd-memory' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'library' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'fleet' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae
+# [pack-manifest] builtin portability (warn): 主理人团队 'fd-memory' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'library' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'fleet' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae
+# [pack-manifest] builtin portability (warn): 主理人团队 'fd-memory' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'library' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'fleet' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae
+# [pack-manifest] builtin portability (warn): 主理人团队 'library' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 主理人团队 'fleet' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae
+# Subtest: A1 memory: both files declare the specified four axes + process block
+ok 1 - A1 memory: both files declare the specified four axes + process block
+  ---
+  duration_ms: 2.322458
+  type: 'test'
+  ...
+# Subtest: A1 memory: the declaration clears validateMemoryBlock with zero errors
+ok 2 - A1 memory: the declaration clears validateMemoryBlock with zero errors
+  ---
+  duration_ms: 0.944458
+  type: 'test'
+  ...
+# Subtest: A1 memory: the whole manifest and seed validate clean through the publish gate
+ok 3 - A1 memory: the whole manifest and seed validate clean through the publish gate
+  ---
+  duration_ms: 27.314208
+  type: 'test'
+  ...
+# Subtest: A2 mcpServers: both files declare exactly the five servers with their tool leaves
+ok 4 - A2 mcpServers: both files declare exactly the five servers with their tool leaves
+  ---
+  duration_ms: 0.185958
+  type: 'test'
+  ...
+# Subtest: A2 mcpServers: the memory reference names the server the ACP obligation gate mounts
+ok 5 - A2 mcpServers: the memory reference names the server the ACP obligation gate mounts
+  ---
+  duration_ms: 0.081541
+  type: 'test'
+  ...
+# Subtest: A2 mcpServers: the memory reference carries the leaves the duty round needs
+ok 6 - A2 mcpServers: the memory reference carries the leaves the duty round needs
+  ---
+  duration_ms: 0.088542
+  type: 'test'
+  ...
+# Subtest: A2 toolkits: every declared toolkit narrows to a declared server, every post resolves
+ok 7 - A2 toolkits: every declared toolkit narrows to a declared server, every post resolves
+  ---
+  duration_ms: 0.193375
+  type: 'test'
+  ...
+# Subtest: A3 the manifest and the official seed carry the same declaration
+ok 8 - A3 the manifest and the official seed carry the same declaration
+  ---
+  duration_ms: 0.117042
+  type: 'test'
+  ...
+# Subtest: A3 five posts, still passive, capability matrix unchanged
+ok 9 - A3 five posts, still passive, capability matrix unchanged
+  ---
+  duration_ms: 0.604
+  type: 'test'
+  ...
+# Subtest: A4 a broken memory declaration is refused, code by code
+ok 10 - A4 a broken memory declaration is refused, code by code
+  ---
+  duration_ms: 6.658292
+  type: 'test'
+  ...
+# Subtest: A4 a dangling toolkit/MCP reference is refused
+ok 11 - A4 a dangling toolkit/MCP reference is refused
+  ---
+  duration_ms: 4.485291
+  type: 'test'
+  ...
+# Subtest: 1.2 token: role env → role-tokens.json → null; the shared tenant token is never taken unasked
+ok 12 - 1.2 token: role env → role-tokens.json → null; the shared tenant token is never taken unasked
+  ---
+  duration_ms: 3.063375
+  type: 'test'
+  ...
+# Subtest: 1.2 recall: two fd-memory legs as real JSON-RPC (bearer + session), deduped by path
+ok 13 - 1.2 recall: two fd-memory legs as real JSON-RPC (bearer + session), deduped by path
+  ---
+  duration_ms: 2.044
+  type: 'test'
+  ...
+# Subtest: 1.2 recall: unreachable / tool error / no token all degrade to skipped, never throw
+ok 14 - 1.2 recall: unreachable / tool error / no token all degrade to skipped, never throw
+  ---
+  duration_ms: 1.98075
+  type: 'test'
+  ...
+# Subtest: 1.2 format: bounded block; nothing recalled yields the empty string (no fake 'empty memory' section)
+ok 15 - 1.2 format: bounded block; nothing recalled yields the empty string (no fake 'empty memory' section)
+  ---
+  duration_ms: 0.329541
+  type: 'test'
+  ...
+# Subtest: 1.2 record: only validated healthy|issue writes; unknown/invalid never reach the server
+ok 16 - 1.2 record: only validated healthy|issue writes; unknown/invalid never reach the server
+  ---
+  duration_ms: 4.70475
+  type: 'test'
+  ...
+# Subtest: 1.2 env: 令牌进 env 后 acp-obligations 才挂得上 fd-memory + library
+ok 17 - 1.2 env: 令牌进 env 后 acp-obligations 才挂得上 fd-memory + library
+  ---
+  duration_ms: 1.892458
+  type: 'test'
+  ...
+# Subtest: 1.2 client: 注入的 fetch 就是全部网络面（createMemoryClient 无隐式全局依赖）
+ok 18 - 1.2 client: 注入的 fetch 就是全部网络面（createMemoryClient 无隐式全局依赖）
+  ---
+  duration_ms: 0.833125
+  type: 'test'
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 411.630333
