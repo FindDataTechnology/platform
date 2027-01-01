@@ -131,6 +131,10 @@ test("3.4 facade invite policies: auto_accept seats immediately; ask waits; decl
   assert.equal(auto.body.invite.state, "accepted");
   const members = (await a.get(`/api/zhiyu/rooms/${roomId}`)).body.members;
   assert.ok(members.some((m) => m.kind === "facade" && m.presence === "on_duty"));
+  // Presence read face carries the authorization principal, never an "unknown".
+  const facadeSeat = members.find((m) => m.kind === "facade");
+  assert.equal(facadeSeat.presence, "on_duty");
+  assert.equal(facadeSeat.onBehalfOf, "c@x");
   // The principal's own user seat rides in (away) — they can already read the room.
   assert.ok(members.some((m) => m.kind === "user" && m.ref === "c@x" && m.presence === "away"));
   assert.equal((await c.get(`/api/zhiyu/rooms/${roomId}`)).status, 200);
