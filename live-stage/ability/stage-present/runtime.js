@@ -86,6 +86,7 @@
     const s = Math.min(1, safeW / dw, safeH / dh);
     wrap.style.transform = "scale(" + s.toFixed(4) + ")";
     wrap.style.marginTop = Math.max(0, Math.round((safeH - dh * s) / 2)) + "px";
+    wrap.style.marginLeft = Math.max(0, Math.round((safeW - dw * s) / 2)) + "px";
     wrap.dataset.scale = s.toFixed(3);
   }
 
