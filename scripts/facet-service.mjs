@@ -263,12 +263,30 @@ export function main(argv = process.argv.slice(2), { env = process.env } = {}) {
     } catch (err) {
       console.error(`facet-service: failed to write release lease: ${err.message}`);
     }
-    return runInProcess(entryPath, args, { env: childEnv, releaseDir }).catch((err) => {
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
       try {
         lease?.stop();
       } catch {
-        // never mask the entry's failure
+        // never mask the entry's failure / exit path
       }
+    };
+    // In-process takeover means the wrapper IS the service process: without
+    // these, SIGTERM killed the process directly and the heartbeat lease file
+    // stayed behind until TTL. If the entry installed its own signal handler,
+    // leave shutdown to it (cleanup still runs from the exit hook); otherwise
+    // stop the lease and terminate.
+    process.once("exit", cleanup);
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+      process.on(signal, () => {
+        cleanup();
+        if (process.listenerCount(signal) <= 1) process.exit(0);
+      });
+    }
+    return runInProcess(entryPath, args, { env: childEnv, releaseDir }).catch((err) => {
+      cleanup();
       console.error(`facet-service: ${entryPath} failed: ${err?.stack || err?.message || err}`);
       process.exit(1);
     });

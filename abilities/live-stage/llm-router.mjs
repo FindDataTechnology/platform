@@ -29,7 +29,7 @@ export function readEnvFile() {
       if (i < 0) continue;
       out[s.slice(0, i).trim()] = s.slice(i + 1).trim().replace(/^["']|["']$/g, "");
     }
-  } catch (e) {}
+  } catch (_e) {}
   return out;
 }
 
@@ -114,7 +114,7 @@ function extractJson(s) {
   const a = t.indexOf("{");
   const b = t.lastIndexOf("}");
   if (a < 0 || b <= a) return null;
-  try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
+  try { return JSON.parse(t.slice(a, b + 1)); } catch (_e) { return null; }
 }
 
 export function buildClassifyMessages(text, cat) {
@@ -240,5 +240,5 @@ export function audit(rec) {
   try {
     fs.mkdirSync(path.dirname(AUDIT), { recursive: true });
     fs.appendFileSync(AUDIT, JSON.stringify({ ts: Date.now(), ...rec }) + "\n", "utf8");
-  } catch (e) {}
+  } catch (_e) {}
 }

@@ -122,7 +122,6 @@ export function createMeetingToolkit({ fetch: fetchImpl, baseUrl = "", meetingId
       body = null;
     }
     if (!response.ok) {
-      const code = typeof body?.code === "string" && body.code ? body.code : `http_${response.status}`;
       const message = typeof body?.message === "string" && body.message ? body.message : `meeting API ${response.status}`;
       throw new MeetingToolkitError("MEETING_TOOLKIT_HTTP_ERROR", message, { status: response.status, detail: body?.detail ?? body });
     }

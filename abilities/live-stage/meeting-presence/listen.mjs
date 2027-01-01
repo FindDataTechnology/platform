@@ -110,7 +110,7 @@ export function createBrowserListener({ page, segmenter, onSegment, pollMs = 250
         let batch;
         try {
           batch = await page.evaluate(() => (window.__hearDrain ? window.__hearDrain() : []));
-        } catch (e) {
+        } catch (_e) {
           errors++;
           return;
         }

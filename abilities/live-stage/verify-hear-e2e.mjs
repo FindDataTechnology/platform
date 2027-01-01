@@ -3,7 +3,6 @@
 //   输出 E2E_RESULT JSON：sttText（上游原样转写）、answer.id（问「万星」应为 wanxing）、ok
 //   Linux/仓内布局（abilities/live-stage/）与 Windows 运行布局（D:/live-stage/）都能起：按存在与否挑模块路径。
 import fs from "node:fs";
-import path from "node:path";
 
 const pickModule = (candidates) => {
   for (const c of candidates) if (fs.existsSync(c)) return c;

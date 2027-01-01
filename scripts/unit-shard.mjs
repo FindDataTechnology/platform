@@ -187,6 +187,16 @@ export const UNIT_DIRS = [
   { dir: "packages/facet-acceptance/src", test: (f) => f.endsWith(".test.mjs") },
   { dir: "packages/facet-market/src", test: (f) => f.endsWith(".test.mjs") },
   { dir: "packages/facet-runtime/src", test: (f) => f.endsWith(".test.mjs") },
+  // abilities/ 于 2026-12-31 落地 chat/meeting 能力与范式能力套件；顶层两个
+  // 文件与 components/tests/toolkit 三组子目录此前都不在任何 lane（coverage 闸
+  // 在 CI 快照上点名 8 个孤儿）。unitFiles 只扫顶层，子目录逐个登记。
+  { dir: "abilities", test: (f) => f.endsWith(".test.mjs") },
+  { dir: "abilities/chat/components", test: (f) => f.endsWith(".test.mjs") },
+  { dir: "abilities/chat/tests", test: (f) => f.endsWith(".test.mjs") },
+  { dir: "abilities/chat/toolkit", test: (f) => f.endsWith(".test.mjs") },
+  { dir: "abilities/meeting/components", test: (f) => f.endsWith(".test.mjs") },
+  { dir: "abilities/meeting/tests", test: (f) => f.endsWith(".test.mjs") },
+  { dir: "abilities/meeting/toolkit", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 /**

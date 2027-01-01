@@ -24,10 +24,10 @@ const base = room.startsWith("http") ? room : "https://meet.ffmuc.net/" + room;
 const URL_ = base + "#config.startWithAudioMuted=false&config.startWithVideoMuted=true&config.prejoinConfig.enabled=false&config.disableDeepLinking=true&config.enableWelcomePage=false";
 
 fs.mkdirSync(OUT, { recursive: true });
-const log = (...a) => { const l = `[${new Date().toISOString().slice(11, 19)}] ${a.join(" ")}`; console.log(l); try { fs.appendFileSync(LOG, l + "\n"); } catch (e) {} };
+const log = (...a) => { const l = `[${new Date().toISOString().slice(11, 19)}] ${a.join(" ")}`; console.log(l); try { fs.appendFileSync(LOG, l + "\n"); } catch (_e) {} };
 
 const state = { q: null, a: "", speaking: false, count: 0, channel: "meeting", name: NAME, ts: 0, hear: null };
-const writeState = () => { try { fs.writeFileSync(STATE_FILE, JSON.stringify({ ...state, ts: Date.now() })); } catch (e) {} };
+const writeState = () => { try { fs.writeFileSync(STATE_FILE, JSON.stringify({ ...state, ts: Date.now() })); } catch (_e) {} };
 
 // 听：聊天文字之外再开一路——远端人的语音经 meeting-presence 切段转写，与聊天进同一个 answer 队列。
 // 端点没配就显式停在 chat-only（state.hear 会写出来），不假装听懂。
@@ -40,7 +40,7 @@ const BOARD_CONFIG = (() => {
   try {
     const profiles = JSON.parse(fs.readFileSync("D:/live-stage/ability/stage-present/profiles.json", "utf8"));
     return profiles.channels.meeting.board;
-  } catch (e) { return null; }
+  } catch (_e) { return null; }
 })();
 if (!BOARD_CONFIG) throw new Error("meeting board config missing in ability/stage-present/profiles.json");
 
@@ -218,7 +218,7 @@ async function readChat() {
     const um = n.querySelector(".usermessage");
     const ts = n.querySelector(".timestamp");
     let text = "";
-    if (um) { const c = um.cloneNode(true); c.querySelectorAll(".sr-only, .timestamp").forEach((x) => x.remove()); text = (c.textContent || "").trim(); }
+    if (um) { const c = um.cloneNode(true); for (const x of c.querySelectorAll(".sr-only, .timestamp")) x.remove(); text = (c.textContent || "").trim(); }
     return { local, name: dn ? dn.textContent.trim() : "", text, ts: ts ? ts.textContent.trim() : "" };
   })).catch(() => []);
 }
@@ -291,7 +291,7 @@ await ensureUnmuted();
 await openChat();
 await ensureSharing();
 {
-  const m = await page.evaluate(() => { try { return APP.conference.listMembers().map((x) => x.displayName || x.id); } catch (e) { return String(e); } });
+  const m = await page.evaluate(() => { try { return window.APP.conference.listMembers().map((x) => x.displayName || x.id); } catch (e) { return String(e); } });
   log("members", JSON.stringify(m));
 }
 
@@ -340,7 +340,7 @@ setInterval(async () => {
       queue.push({ user: m.name || "参会者", text: m.text });
     }
     await drain();
-  } catch (e) { /* page may be navigating */ }
+  } catch (_e) { /* page may be navigating */ }
 }, 1500);
 
 // ── 听：远端语音 → 分段 → WAV → 转写 → 同一个 queue ─────────────────────────
@@ -383,14 +383,14 @@ if (HEAR) {
           .finally(() => { state.hear.pending--; });
       }
       writeState();
-    } catch (e) { /* 页面跳转期间 evaluate 会失败，下一轮继续 */ }
+    } catch (_e) { /* 页面跳转期间 evaluate 会失败，下一轮继续 */ }
     busy = 0;
   }, 250);
 
   // 进程收尾：把缓冲里最后半句也切出来，别让人说完的话掉在地上
   const shutdown = () => {
     clearInterval(timer);
-    try { const last = segmenter.flush(); if (last) state.hear.segments++; } catch (e) {}
+    try { const last = segmenter.flush(); if (last) state.hear.segments++; } catch (_e) {}
     writeState();
   };
   process.on("SIGINT", () => { shutdown(); process.exit(0); });

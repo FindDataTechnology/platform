@@ -130,7 +130,7 @@ test("突变自证：把候选顺序改回 [repoRoot, fallbackRoot] 后，夹具
     if (entry === "tide-run-backlog.mjs") continue;
     fs.symlinkSync(path.join(HERE, entry), path.join(scriptsDir, entry));
   }
-  for (const entry of ["lib", "server", "node_modules", "package.json"]) {
+  for (const entry of ["lib", "server", "packages", "node_modules", "package.json"]) {
     const src = path.join(REPO_ROOT, entry);
     if (fs.existsSync(src)) fs.symlinkSync(src, path.join(tmpRepo, entry));
   }

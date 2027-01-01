@@ -177,7 +177,7 @@ test("容器体检：webm/ogg/分片 mp4 就地拒绝，不发上游", async () 
   assert.ok(REJECTED_CONTAINERS.includes("webm") && REJECTED_CONTAINERS.includes("ogg"));
 
   let hits = 0;
-  const srv = createServer((req, res) => { hits++; res.end(JSON.stringify({ text: "不该到这里" })); });
+  const srv = createServer((_req, res) => { hits++; res.end(JSON.stringify({ text: "不该到这里" })); });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   try {
     const url = `http://127.0.0.1:${srv.address().port}/v1/audio/transcriptions`;
@@ -329,7 +329,7 @@ test("createPresence：帧进 → 文本出，转写失败走 onDrop 不进队�
 
     // 未配置端点：有段也不产出文本，进 onDrop
     const drops = [];
-    const p2 = createPresence({ stt: {}, onText: () => assert.fail("未配置时不该产文本"), onDrop: (seg, r) => drops.push(r) });
+    const p2 = createPresence({ stt: {}, onText: () => assert.fail("未配置时不该产文本"), onDrop: (_seg, r) => drops.push(r) });
     for (const f of speechFrames(60)) p2.push(f);
     for (const f of silenceFrames(40)) p2.push(f);
     for (let i = 0; i < 50 && !drops.length; i++) await new Promise((r) => setTimeout(r, 20));

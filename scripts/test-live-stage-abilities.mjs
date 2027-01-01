@@ -71,15 +71,23 @@ for (const [id, impl] of [["intro-corpus", "intro.mjs"], ["voice-tts", "tts.mjs"
   const src = fs.readFileSync(path.join(HERE, id, "index.mjs"), "utf8");
   assert.ok(src.includes(impl) && src.includes("LIVE_STAGE_ROOT"), `${id} facade must resolve ${impl} via LIVE_STAGE_ROOT`);
 }
-// 5) 真机证据对账：CI 侧核对同日 Windows 实测读数，不把快照冒充 CI 抓拍
-const ev = JSON.parse(fs.readFileSync(path.join(HERE, "evidence-windows-probe.json"), "utf8"));
-assert.equal(ev.evidenceMode, "mixed");
-assert.ok(ev.note && ev.note.includes("非 CI"));
-assert.equal(ev.contractSelfTest.startsWith("PASS live-stage abilities: 4 abilities, 4 channels"), true);
-assert.equal(ev.liveProbe.ok, true);
-assert.equal(ev.liveProbe.obj, "yizuo");
-assert.equal(ev.liveProbe.version, "1.2.0");
-assert.equal(ev.httpState["GET /layout.json"].includes("channel=live"), true);
-assert.equal(ev.blueprintStoryProbe.startsWith("pass us-zhiyu-voice-meeting.acc-zhiyu-voice-1"), true);
+// 5) 真机证据对账：CI 侧核对同日 Windows 实测读数，不把快照冒充 CI 抓拍。
+// 公开快照刻意不带 evidence-windows-probe.json（含 tailnet IP，见
+// scripts/make-public-snapshot.mjs EXCLUDE_PATHS）：快照里跳过本节并如实
+// 标注 evidenceMode=skipped-public-snapshot；完整仓仍逐项对账。
+const evidenceFile = path.join(HERE, "evidence-windows-probe.json");
+let evidenceMode = "skipped-public-snapshot";
+if (fs.existsSync(evidenceFile)) {
+  const ev = JSON.parse(fs.readFileSync(evidenceFile, "utf8"));
+  assert.equal(ev.evidenceMode, "mixed");
+  assert.ok(ev.note && ev.note.includes("非 CI"));
+  assert.equal(ev.contractSelfTest.startsWith("PASS live-stage abilities: 4 abilities, 4 channels"), true);
+  assert.equal(ev.liveProbe.ok, true);
+  assert.equal(ev.liveProbe.obj, "yizuo");
+  assert.equal(ev.liveProbe.version, "1.2.0");
+  assert.equal(ev.httpState["GET /layout.json"].includes("channel=live"), true);
+  assert.equal(ev.blueprintStoryProbe.startsWith("pass us-zhiyu-voice-meeting.acc-zhiyu-voice-1"), true);
+  evidenceMode = ev.evidenceMode;
+}
 
-console.log(`PASS live-stage abilities: ${manifest.abilities.length} abilities, ${Object.keys(channels.channels).length} channels, evidenceMode=${ev.evidenceMode}`);
+console.log(`PASS live-stage abilities: ${manifest.abilities.length} abilities, ${Object.keys(channels.channels).length} channels, evidenceMode=${evidenceMode}`);

@@ -19,7 +19,7 @@ const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
 const ASR_HOMOPHONES = [["晚星", "万星"]];
 const fixAsr = (s) => ASR_HOMOPHONES.reduce((acc, [heard, canonical]) => acc.split(heard).join(canonical), s);
 
-let cache = { key: "", data: null };
+let _cache = { key: "", data: null };
 
 export function load(scene) {
   const active = JSON.parse(fs.readFileSync(path.join(ROOT, "active.json"), "utf8"));
@@ -39,7 +39,7 @@ export function loadOverlay(scene) {
     if (!fs.existsSync(p)) return null;
     const o = JSON.parse(fs.readFileSync(p, "utf8"));
     return o && o.scene ? o : null;
-  } catch (e) {
+  } catch (_e) {
     return null;
   }
 }
@@ -136,12 +136,12 @@ function compose(item, recipes, t, meta) {
 
 function nextFollowupNo() {
   try { return fs.readFileSync(FOLLOWUPS, "utf8").split(/\r?\n/).filter(Boolean).length + 1; }
-  catch (e) { return 1; }
+  catch (_e) { return 1; }
 }
 
 export function registerFollowup(text, user) {
   const no = nextFollowupNo();
-  try { fs.appendFileSync(FOLLOWUPS, JSON.stringify({ no, ts: Date.now(), user: user || "", text: String(text || "") }) + "\n", "utf8"); } catch (e) {}
+  try { fs.appendFileSync(FOLLOWUPS, JSON.stringify({ no, ts: Date.now(), user: user || "", text: String(text || "") }) + "\n", "utf8"); } catch (_e) {}
   return no;
 }
 

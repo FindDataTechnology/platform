@@ -95,6 +95,9 @@ function cleanEnv(extra = {}) {
   for (const key of Object.keys(env)) if (key.startsWith("YONGYI_TOKEN_")) delete env[key];
   env.FACET_PLATFORM_CONNECTIONS_PATH = path.join(os.tmpdir(), `facet-work-session-no-state-${process.pid}.json`);
   env.FACET_YONGYI_CREDENTIALS_PATH = path.join(os.tmpdir(), `facet-work-session-no-creds-${process.pid}.json`);
+  // The developer machine's ~/.facet/ability-endpoints.json (a live endpoint
+  // projection) would otherwise add platform MCP rows to every "no pack" card.
+  env.FACET_ABILITY_ENDPOINTS_FILE = path.join(os.tmpdir(), `facet-work-session-no-endpoints-${process.pid}.json`);
   // Ordinary sessions now record spawn executions; keep test writes in an
   // isolated temp data root instead of the developer checkout's ./data.
   const testDataRoot = path.join(os.tmpdir(), `facet-work-session-data-${process.pid}`);

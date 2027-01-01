@@ -18,7 +18,7 @@ export async function queryKnowledge(text, opts = {}) {
     if (!res.ok) return { ok: false, reason: "http_" + res.status, fallback: "corpus-followup" };
     const raw = await res.text();
     let data;
-    try { data = JSON.parse(raw); } catch (e) { return { ok: false, reason: "non_json_response", fallback: "corpus-followup" }; }
+    try { data = JSON.parse(raw); } catch (_e) { return { ok: false, reason: "non_json_response", fallback: "corpus-followup" }; }
     const payload = data.result?.structuredContent || data.result || data;
     const results = Array.isArray(payload.results) ? payload.results : [];
     if (!results.length) return { ok: false, reason: "no_hits", fallback: "corpus-followup" };

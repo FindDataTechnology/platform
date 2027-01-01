@@ -14,6 +14,7 @@ import {
   filterSandboxEnv,
   buildSandboxSpawnSpec,
   resolveSrtCliPath,
+  srtOsSandboxAvailable,
 } from "../lib/runtime-sandbox.js";
 import {
   capabilityAtomsFromManifest,
@@ -56,7 +57,7 @@ test("sandbox policy: secrets by reference filters ambient credentials, keeps sa
   assert.equal(filtered.SOME_RANDOM_FLAG, "kept");
 });
 
-test("sandbox policy: host writes outside task cwd are denied by srt", { skip: process.platform === "win32" || !resolveSrtCliPath() }, () => {
+test("sandbox policy: host writes outside task cwd are denied by srt", { skip: process.platform === "win32" || !srtOsSandboxAvailable() }, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sbx-os-"));
   const ws = path.join(root, "ws");
   // A sibling under os.tmpdir would itself be inside the sandbox's temp

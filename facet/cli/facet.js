@@ -808,6 +808,27 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "slots",
+    summary: "本机槽位总量、各 workstream 已派额度、租约与现场 ACP 会话数（只读）",
+    usage: "  facet slots <show|leases> [--json]",
+    usageLines: [
+      "  facet slots show [--json]      本机槽位总量、各 workstream 已派额度、租约与现场会话数",
+      "  facet slots leases [--json]    只看租约文件（用于排查 shell 重启后卡住的槽位）",
+    ],
+    flags: [
+      { flag: "--json", desc: "机器可读 JSON" },
+    ],
+    subcommands: [
+      { name: "show", summary: "本机槽位总量、工作流占用与租约总览" },
+      { name: "leases", summary: "只看全局槽位租约文件" },
+    ],
+    exitCodes: {"0":"成功","1":"读取失败","2":"未知子命令/参数"},
+    examples: ["facet slots show", "facet slots leases --json"],
+    details: [
+      "槽位总量归 FACET（FACET_SLOT_TOTAL / 硬件上限），Tide workstream 只是领额度的消费者；show 会把总量、在跑、名义额度、租约与现场会话数摊开，便于核对是否超配。",
+    ],
+  },
+  {
     name: "expose",
     summary: "跨机对外入口：把某台机器上的本地端口登记为 <slug>.<domain>，按授权（private/granted/public-anonymous）转发给该机出站节点代理，默认拒绝、逐次审计",
     usage: "  facet expose <status|machine|service|grant|revoke|audit|auth|node|endpoints> [选项]",
