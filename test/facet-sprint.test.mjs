@@ -1876,3 +1876,72 @@ test("facet sprint plan turns domain-pattern rollout gaps into packets for an ad
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
+
+test("facet sprint reuses a finished packet's worktree for the next packet instead of a fresh checkout", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-pool-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "1", "--id", "pool-sprint", "--dir", store]);
+    const inodes = {};
+    const turn = (label) => async ({ packet }) => {
+      inodes[label] = fs.statSync(packet.worktree).ino;
+      fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `work for ${packet.id}\n`);
+      return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented " + packet.id } };
+    };
+    let r = await runCli(["run", "--id", "pool-sprint", "--dir", store, "--capacity", "1", "--only", "pkt-001", "--harness", "doubao-acp", "--auto-integrate", "--verify-command", "true", "--timeout-ms", "5000"], { runChatTurn: turn("pkt-001"), sleep: async () => {} });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.worktreePool.enabled, true, JSON.stringify(r.out.worktreePool));
+    assert.equal(r.out.worktreePool.returned, 1, "integrated packet's checkout is parked in the run pool");
+    const poolRoot = path.join(store, "pool-sprint", "pool");
+    assert.equal(fs.existsSync(path.join(store, "pool-sprint", "workbenches", "pkt-001")), false, "packet checkout moved out of workbenches into the pool");
+    assert.ok(fs.existsSync(poolRoot) && fs.readdirSync(poolRoot).length === 1, "one parked slot");
+    let freshCalls = 0;
+    r = await runCli(["run", "--id", "pool-sprint", "--dir", store, "--capacity", "1", "--only", "pkt-002", "--harness", "doubao-acp", "--auto-integrate", "--verify-command", "true", "--timeout-ms", "5000"], {
+      runChatTurn: turn("pkt-002"),
+      sleep: async () => {},
+      ensureWorktreeAsync: async ({ repo: targetRepo, baseRef, worktree }) => {
+        freshCalls += 1;
+        git(targetRepo, ["worktree", "add", "--detach", worktree, baseRef]);
+        return { created: true, worktree };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.worktreePool.reused, 1, "second packet takes over the parked checkout");
+    assert.equal(freshCalls, 0, "no fresh git worktree add for the recycled checkout");
+    assert.equal(inodes["pkt-002"], inodes["pkt-001"], "same directory inode: the checkout was moved, not recreated");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint loop reclaims the run's workbenches once no packet is left to resume", async () => {
+  const repo = makeRepo();
+  const keepRepo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-finalize-"));
+  try {
+    const runChatTurn = async ({ packet }) => {
+      fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `work for ${packet.id}\n`);
+      return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented " + packet.id } };
+    };
+    let r = await runCli(["loop", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "fin-sprint", "--dir", store, "--harness", "doubao-acp", "--timeout-ms", "5000"], { runChatTurn, sleep: async () => {} });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.byStatus.integrated, 2, JSON.stringify(r.out));
+    assert.ok(r.out.finalized, "loop reports the cleanup it ran");
+    assert.ok(r.out.finalized.removed >= 2, JSON.stringify(r.out.finalized));
+    const wbRoot = path.join(store, "fin-sprint", "workbenches");
+    assert.equal(fs.existsSync(wbRoot) ? fs.readdirSync(wbRoot).length : 0, 0, "packet/integration checkouts reclaimed at run end");
+    const poolRoot = path.join(store, "fin-sprint", "pool");
+    assert.equal(fs.existsSync(poolRoot) ? fs.readdirSync(poolRoot).length : 0, 0, "parked pool slots reclaimed with the run");
+    // Opt-out keeps the old behaviour for callers that still need the checkouts.
+    r = await runCli(["loop", "--repo", keepRepo, "--limit", "1", "--capacity", "1", "--id", "keep-sprint", "--dir", store, "--harness", "doubao-acp", "--timeout-ms", "5000", "--no-auto-cleanup"], { runChatTurn, sleep: async () => {} });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.finalized, undefined);
+    const keepWb = path.join(store, "keep-sprint", "workbenches");
+    assert.ok(fs.existsSync(keepWb) && fs.readdirSync(keepWb).length >= 1, "--no-auto-cleanup leaves workbenches in place");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(keepRepo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});

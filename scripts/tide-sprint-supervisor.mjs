@@ -54,6 +54,15 @@ const limit = Math.max(1, Math.min(200, Number(env.TIDE_SPRINT_LIMIT || 200)));
 const landRemote = String(env.TIDE_SPRINT_LAND_REMOTE || "gitee");
 const minFreeMb = Math.max(0, Number(env.FACET_SPRINT_MIN_FREE_MB ?? 3000));
 const verifyCommand = env.TIDE_SPRINT_VERIFY_COMMAND || "";
+// Storage maintenance: finished runs' workbenches are reclaimed by the sprint
+// loop itself; the supervisor adds the two safety nets a long-lived pump needs
+// — sweeping runs whose runner died before the lifecycle hook could fire, and
+// collecting old merged dev worktrees (`~/finddata/*-wt`) that no run owns.
+const runGcIntervalMs = Math.max(60_000, Number(env.FACET_RUN_GC_INTERVAL_MS || 10 * 60 * 1000));
+const worktreeGcIntervalMs = Math.max(60_000, Number(env.FACET_WORKTREE_GC_INTERVAL_MS || 6 * 60 * 60 * 1000));
+const worktreeGcRoot = env.FACET_WORKTREE_GC_ROOT || path.join(os.homedir(), "finddata");
+const worktreeGcProtect = [repo, path.join(os.homedir(), "finddata", "paas-snap-wt")];
+const maintenance = { lastRunGcAt: 0, lastWorktreeGcAt: 0, lastRunGc: null, lastWorktreeGc: null };
 // `interrupted` is resumable but must not pin the pump to a drained sprint:
 // if a batch ends with only quota/timeout-interrupted packets, rotate to a
 // fresh live scan (those gaps are replanned because plan dedupe ignores
@@ -350,13 +359,114 @@ function spawnWorkstreamRunner({ runId, workstreamId, repoDir, mode, capacity: r
   return entry;
 }
 
+function runFacetJson(args, timeoutMs = 180000) {
+  if (!fs.existsSync(facetCli)) return { ok: false, error: "facet CLI missing", parsed: null };
+  let res;
+  try {
+    res = spawnSync(process.execPath, [facetCli, ...args], {
+      cwd: fs.existsSync(repo) ? repo : dispatchDir,
+      env: process.env,
+      encoding: "utf8",
+      timeout: timeoutMs,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+  } catch (err) {
+    return { ok: false, error: String(err?.message ?? err), parsed: null };
+  }
+  let parsed = null;
+  const lines = String(res.stdout || "").split(/\r?\n/).filter((l) => l.trim().startsWith("{"));
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    try { parsed = JSON.parse(lines[i]); break; } catch { /* keep looking */ }
+  }
+  return { ok: res.status === 0 && Boolean(parsed?.ok), code: res.status, parsed, error: String(res.stderr || "").trim().slice(-300) || null };
+}
+
+// Finished-run sweep: `cleanup --all-sprints` skips every run with unfinished
+// packets or a live runner lock, so this only reclaims runs whose runner died
+// (or that predate the loop's own finalizer) and prunes merged sprint branches.
+function runFinishedRunCleanup(reason) {
+  maintenance.lastRunGcAt = Date.now();
+  const out = runFacetJson(["sprint", "cleanup", "--all-sprints", "--dir", storeDir, "--prune-branches"]);
+  maintenance.lastRunGc = {
+    at: maintenance.lastRunGcAt,
+    reason,
+    ok: out.ok,
+    removed: out.parsed?.removed ?? null,
+    skipped: out.parsed?.skipped ?? null,
+    prunedBranches: out.parsed?.prunedBranches ?? null,
+    error: out.ok ? null : (out.error || "no output"),
+  };
+  if (!out.ok) log(`run cleanup (${reason}) skipped/failed: ${out.error || "no output"}`);
+  else if (out.parsed?.removed || out.parsed?.prunedBranches) log(`run cleanup (${reason}): removed=${out.parsed.removed} skipped=${out.parsed.skipped ?? 0} prunedBranches=${out.parsed.prunedBranches ?? 0}`);
+  return out;
+}
+
+// Merged dev-worktree sweep: only clean, merged, idle and unprotected checkouts
+// are collected; the CLI is report-only unless `--apply` is passed.
+function runMergedWorktreeGc(reason) {
+  maintenance.lastWorktreeGcAt = Date.now();
+  const args = ["sprint", "worktree", "gc", "--root", worktreeGcRoot, "--apply", "--json", "--protect", worktreeGcProtect.join(path.delimiter)];
+  const out = runFacetJson(args, 600000);
+  maintenance.lastWorktreeGc = {
+    at: maintenance.lastWorktreeGcAt,
+    reason,
+    ok: out.ok,
+    removed: Array.isArray(out.parsed?.removed) ? out.parsed.removed.length : null,
+    candidates: Array.isArray(out.parsed?.candidates) ? out.parsed.candidates.length : null,
+    skipped: out.parsed?.skipped ?? null,
+    error: out.ok ? null : (out.error || "no output"),
+  };
+  if (!out.ok) log(`merged worktree gc (${reason}) skipped/failed: ${out.error || "no output"}`);
+  else if (out.parsed?.removed?.length) log(`merged worktree gc (${reason}): removed=${out.parsed.removed.length} skipped=${JSON.stringify(out.parsed.skipped ?? {})}`);
+  return out;
+}
+
+function runPeriodicMaintenance(reason = "tick") {
+  const now = Date.now();
+  if (now - maintenance.lastRunGcAt >= runGcIntervalMs) runFinishedRunCleanup(reason);
+  if (now - maintenance.lastWorktreeGcAt >= worktreeGcIntervalMs) runMergedWorktreeGc(reason);
+}
+
+function runLowDiskMaintenance() {
+  // Throttle the forced pass: the tick runs every ~15s and both sweeps can
+  // take seconds; one pass per minute is enough to notice recovered space.
+  const now = Date.now();
+  if (now - maintenance.lastRunGcAt >= 60_000) runFinishedRunCleanup("low_disk");
+  if (now - maintenance.lastWorktreeGcAt >= 60_000) runMergedWorktreeGc("low_disk");
+}
+
+function maintenanceSnapshot() {
+  return {
+    lastRunGcAt: maintenance.lastRunGcAt || null,
+    lastWorktreeGcAt: maintenance.lastWorktreeGcAt || null,
+    lastRunGc: maintenance.lastRunGc,
+    lastWorktreeGc: maintenance.lastWorktreeGc,
+  };
+}
+
 function tickWorkstreams(workstreams) {
+  runPeriodicMaintenance("tick");
   const freeMb = diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir);
   if (freeMb !== null && freeMb < minFreeMb) {
-    const cooldownUntil = Date.now() + 60000;
-    heartbeat({ phase: "paused_low_disk", workstreamMode: true, freeMb, needMb: minFreeMb, cooldownUntil });
-    log(`workstream paused: free disk ${freeMb}MB < ${minFreeMb}MB`);
-    return { workstreams: [], runners: [], pausedLowDisk: true, freeMb };
+    // Self-heal before pausing: workstream mode used to just park here, so a
+    // finished run's workbenches or a pile of merged dev worktrees kept disk
+    // below the guard until someone cleaned by hand.
+    runLowDiskMaintenance();
+    const after = diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir);
+    if (after === null || after < minFreeMb) {
+      const cooldownUntil = Date.now() + 60000;
+      heartbeat({
+        phase: "paused_low_disk",
+        workstreamMode: true,
+        freeMb: after,
+        needMb: minFreeMb,
+        cooldownUntil,
+        maintenance: maintenanceSnapshot(),
+      });
+      log(`workstream paused: free disk ${after}MB < ${minFreeMb}MB`);
+      return { workstreams: [], runners: [], pausedLowDisk: true, freeMb: after };
+    }
+    log(`low disk recovered in workstream mode: ${freeMb}MB -> ${after}MB`);
   }
   const runners = readWorkstreamRunners();
   const records = readRecords();
@@ -458,6 +568,7 @@ function tickWorkstreams(workstreams) {
     workstreams: summaries,
     runners: liveRunners,
     workstreamRunnerFile,
+    maintenance: maintenanceSnapshot(),
   });
   return { workstreams: summaries, runners: liveRunners };
 }

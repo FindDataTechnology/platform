@@ -73,6 +73,7 @@ import {
   sweepOrphanLeases,
   leaseSweepSummary,
 } from "../../lib/tide-worktree-lease.js";
+import { gcMergedWorktrees } from "../../lib/tide-worktree-gc.js";
 import {
   runLocalCi,
   runGithubActionsCi,
@@ -105,7 +106,7 @@ import {
   failureInfoOfPacket,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "no-domain-patterns", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-auto-verify", "no-push", "revoke", "no-history", "all-sprints", "clear", "write", "fill", "approve", "reset", "observe", "land", "all", "prune-branches"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "no-domain-patterns", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-auto-verify", "no-auto-cleanup", "no-push", "revoke", "no-history", "all-sprints", "clear", "write", "fill", "approve", "reset", "observe", "land", "all", "prune-branches", "apply", "include-dirty"]);
 // Candidate ids already covered by a prior/active sprint in these states are
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
@@ -175,12 +176,13 @@ const USAGE = [
   "facet sprint list [--dir dir]",
   "facet sprint show --id sprintId [--dir dir]",
   "facet sprint run --id sprintId [--capacity 1..TIDE_SLOT_TARGET] [--harness doubao-acp] [--only pkt-001,pkt-002] [--force] [--auto-integrate] [--packet-verify-command '...'] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
-  "facet sprint loop [--repo .] [--mode fast-sprint|recommend|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--name label] [--include-changes] [--include-planned] [--retry-failed] [--no-auto-integrate] [--no-auto-verify] [--verify-command '...'] [--dir dir]",
+  "facet sprint loop [--repo .] [--mode fast-sprint|recommend|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--name label] [--include-changes] [--include-planned] [--retry-failed] [--no-auto-integrate] [--no-auto-verify] [--no-auto-cleanup] [--verify-command '...'] [--dir dir]",
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--reset] [--dir dir]",
   "facet sprint cleanup --id sprintId [--dir dir] [--prune-branches]",
   "facet sprint cleanup --all-sprints [--dir dir] [--prune-branches]",
   "facet sprint worktree sweep [--json]",
+  "facet sprint worktree gc [--root dir] [--older-than-days 7] [--apply] [--include-dirty] [--protect path[:path]] [--backup-dir dir] [--json]",
   "facet sprint approve --id sprintId --packet pkt-001 --gate <gateId> [--by who] [--note text] [--revoke] [--dir dir]",
   "facet sprint owner --id sprintId --packet pkt-001 --action <claim|assign|takeover|release> [--to who] [--by who] [--note text] [--dir dir]",
   "facet sprint reopen --id sprintId --packet pkt-001 --stage <stageId> [--by who] [--note text] [--force] [--dir dir]",
@@ -1837,6 +1839,61 @@ async function runRun({ flags, deps = {} }) {
       else worktreeSlots += 1;
     };
     const ensureWorktreeAsyncImpl = deps.ensureWorktreeAsync ?? ensureWorktreeAsync;
+    // Worktree pool: a finished packet's checkout is parked in `<run>/pool/`
+    // instead of being deleted, and the next queued packet takes it over with
+    // `git worktree move` + `reset --hard` + `clean -fdx`. That turns a 30k-file
+    // `git worktree add` (minutes on this repo) into a cheap reset and keeps a
+    // run's peak disk at ~capacity checkouts instead of one per packet. The
+    // pool lives outside `workbenches/`, so the existing orphan sweepers keep
+    // treating the workbench directory as packet-owned.
+    const worktreePoolEnabled = String(env.FACET_SPRINT_WORKTREE_POOL ?? "1") !== "0";
+    const worktreePoolRoot = path.join(sprint.worktreeRoot, "pool");
+    const worktreePoolStats = { enabled: worktreePoolEnabled, reused: 0, returned: 0 };
+    const listWorktreePoolSlots = () => {
+      if (!worktreePoolEnabled) return [];
+      try {
+        return fs.readdirSync(worktreePoolRoot)
+          .filter((name) => name.startsWith("slot-"))
+          .sort()
+          .map((name) => path.join(worktreePoolRoot, name));
+      } catch { return []; }
+    };
+    const returnWorktreeToPool = async (wt) => {
+      if (!worktreePoolEnabled || !wt || !fs.existsSync(wt)) return false;
+      try {
+        if (listWorktreePoolSlots().length >= capacity) return false;
+        fs.mkdirSync(worktreePoolRoot, { recursive: true });
+        const slot = path.join(worktreePoolRoot, `slot-${Date.now().toString(36)}-${process.pid}-${worktreePoolStats.returned + 1}`);
+        const moved = await gitAsync(sprint.repoRoot, ["worktree", "move", wt, slot], { timeout: 120000 });
+        if (!moved.ok) return false;
+        worktreePoolStats.returned += 1;
+        return true;
+      } catch { return false; }
+    };
+    const takePooledWorktree = async (packet, baseRef) => {
+      if (!worktreePoolEnabled) return false;
+      for (const slot of listWorktreePoolSlots()) {
+        if (!isInsideWorktree(slot)) {
+          try { fs.rmSync(slot, { recursive: true, force: true }); } catch { /* ignore */ }
+          continue;
+        }
+        if (fs.existsSync(packet.worktree)) {
+          try { fs.rmSync(packet.worktree, { recursive: true, force: true }); } catch { /* ignore */ }
+        }
+        const moved = await gitAsync(sprint.repoRoot, ["worktree", "move", slot, packet.worktree], { timeout: 120000 });
+        if (!moved.ok) continue;
+        // Hand the recycled checkout to its new packet at the requested base:
+        // drop the previous packet's commits-on-tree and untracked files.
+        const reset = await gitAsync(packet.worktree, ["reset", "--hard", baseRef], { timeout: 180000 });
+        if (!reset.ok) continue;
+        await gitAsync(packet.worktree, ["clean", "-fdx"], { timeout: 120000 });
+        excludeRuntimeNoise(packet.worktree);
+        seedBuiltinObjects(packet.worktree);
+        worktreePoolStats.reused += 1;
+        return true;
+      }
+      return false;
+    };
     const ensurePacketWorktree = async (packet) => {
       if (isInsideWorktree(packet.worktree)) return;
       await acquireWorktreeSlot();
@@ -1854,8 +1911,10 @@ async function runRun({ flags, deps = {} }) {
         // see earlier packets' changes and are far less likely to conflict.
         const integrationHead = tryGit(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`]);
         const repoHead = tryGit(sprint.repoRoot, ["rev-parse", "--verify", "HEAD"]);
+        const baseRef = integrationHead || repoHead || sprint.baseSha;
         try {
-          await ensureWorktreeAsyncImpl({ repo: sprint.repoRoot, baseRef: integrationHead || repoHead || sprint.baseSha, worktree: packet.worktree, label: packet.id });
+          const reused = await takePooledWorktree(packet, baseRef);
+          if (!reused) await ensureWorktreeAsyncImpl({ repo: sprint.repoRoot, baseRef, worktree: packet.worktree, label: packet.id });
         } catch (err) {
           releasePacketLease({ sprint, packet, env });
           throw err;
@@ -1997,6 +2056,12 @@ async function runRun({ flags, deps = {} }) {
           }
           cleanupStats.started += 1;
           cleanupStats.lastStartedAt = Date.now();
+          // Park the checkout for the next packet before falling back to a
+          // destructive delete; a pooled slot is reset when it is handed out.
+          if (await returnWorktreeToPool(wt)) {
+            finishCleanupStats(packet, { ok: true });
+            return;
+          }
           const result = await cleanupWorktree(wt);
           if (!result.ok && !result.timedOut) {
             try { await fs.promises.rm(wt, { recursive: true, force: true, maxRetries: 0 }); } catch { /* ignore */ }
@@ -2382,6 +2447,7 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
       a2aFlush,
       storagePrune,
       cleanup: { ...cleanupStats },
+      worktreePool: { ...worktreePoolStats },
       freeDiskMb: diskFreeMb(sprint.repoRoot),
       stats: sprint.stats,
       integration: sprint.integration ?? null,
@@ -3659,15 +3725,47 @@ function cleanupSprintRecord(sprint, { dir = null, env = process.env, pruneBranc
   }
   try { releaseLease({ dispatchDir: cleanupDispatchDir, worktree: path.join(wbRoot, "integration") }); } catch { /* ignore */ }
   try { releaseLease({ dispatchDir: cleanupDispatchDir, worktree: path.join(wbRoot, "landing") }); } catch { /* ignore */ }
+  // Recycled checkouts parked outside workbenches/ belong to this run too:
+  // drop them with the rest of the run's worktrees.
+  const poolRoot = path.join(sprint.worktreeRoot, "pool");
+  if (fs.existsSync(poolRoot)) {
+    for (const name of fs.readdirSync(poolRoot)) {
+      const full = path.join(poolRoot, name);
+      try {
+        if (fs.existsSync(full)) {
+          const r = spawnSync("git", ["-C", sprint.repoRoot, "worktree", "remove", "--force", full], { encoding: "utf8", timeout: 120000 });
+          if (r.status !== 0 && fs.existsSync(full)) fs.rmSync(full, { recursive: true, force: true });
+        }
+        removed += 1;
+      } catch { /* ignore */ }
+      try { releaseLease({ dispatchDir: cleanupDispatchDir, worktree: full }); } catch { /* ignore */ }
+    }
+  }
   tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
   const prunedBranches = pruneBranches ? pruneMergedSprintBranches({ sprint }) : [];
   persist();
   return { sprintId: sprint.sprintId, removed, prunedBranches };
 }
 
-function sprintHasLiveWork(record) {
-  if (record?.status === "running") return true;
+function sprintRunnerLockAlive(record, { dir = null, env = process.env } = {}) {
+  try {
+    const root = record?.worktreeRoot || path.join(dir ?? sprintStoreDir(env), String(record?.sprintId ?? ""));
+    const raw = JSON.parse(fs.readFileSync(path.join(root, "runner.lock"), "utf8"));
+    return pidAlive(Number(raw?.pid));
+  } catch { return false; }
+}
+
+function sprintHasUnfinishedPackets(record) {
   return (record?.packets ?? []).some((p) => ["queued", "running", "awaiting_integration"].includes(p.status));
+}
+
+// "Live" means: unfinished packets, or a runner lock held by a live process.
+// A stale `status: "running"` left behind by a crashed runner (no lock or a
+// dead pid) is not live work — without this the swept run could never be
+// reclaimed by `cleanup --all-sprints`.
+function sprintHasLiveWork(record, { dir = null, env = process.env } = {}) {
+  if (sprintHasUnfinishedPackets(record)) return true;
+  return sprintRunnerLockAlive(record, { dir, env });
 }
 
 function runCleanup({ flags }) {
@@ -3680,7 +3778,7 @@ function runCleanup({ flags }) {
     let skipped = 0;
     let prunedBranches = 0;
     for (const record of records) {
-      if (sprintHasLiveWork(record)) {
+      if (sprintHasLiveWork(record, { dir })) {
         skipped += 1;
         sprints.push({ sprintId: record.sprintId, skipped: "active" });
         continue;
@@ -3927,6 +4025,25 @@ function runWorktreeSweep({ flags, deps = {} }) {
   return { ok: true, sprintId: null, command: "worktree sweep", dispatchDir, ...report, summary: leaseSweepSummary(dispatchDir) };
 }
 
+function runWorktreeGc({ flags, deps = {} }) {
+  const env = deps.env ?? process.env;
+  const protect = String(flags.protect ?? "").split(path.delimiter).map((s) => s.trim()).filter(Boolean);
+  const olderThanDays = flags["older-than-days"] !== undefined ? Number(flags["older-than-days"]) : 7;
+  if (!Number.isFinite(olderThanDays) || olderThanDays < 0) {
+    throw Object.assign(new Error("--older-than-days must be a non-negative number"), { code: "USAGE" });
+  }
+  const report = gcMergedWorktrees({
+    root: flags.root ? path.resolve(String(flags.root)) : null,
+    env,
+    olderThanDays,
+    apply: Boolean(flags.apply),
+    includeDirty: Boolean(flags["include-dirty"]),
+    protect,
+    backupDir: flags["backup-dir"] ? path.resolve(String(flags["backup-dir"])) : null,
+  });
+  return { ...report, command: "worktree gc" };
+}
+
 async function runLoop({ flags, deps = {} }) {
   const env = deps.env ?? process.env;
   const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -3957,6 +4074,18 @@ async function runLoop({ flags, deps = {} }) {
   const modeExec = recordForMode?.modeSnapshot?.execution ?? recordForMode?.modePlugin?.execution ?? {};
   const effectiveFlags = { ...flags, id, "auto-integrate": autoIntegrate, ...(modeExec.harness && flags.harness === undefined ? { harness: modeExec.harness } : {}), ...(modeExec.timeoutMs != null && flags["timeout-ms"] === undefined ? { "timeout-ms": String(modeExec.timeoutMs) } : {}) };
   const result = await runRun({ flags: effectiveFlags, deps });
+  // Keep the runner lock while integrating/verifying/finalizing: the
+  // supervisor's run GC (`cleanup --all-sprints`) treats a held lock as live
+  // work and will not delete this run's worktrees out from under us.
+  let releasePostLock = null;
+  {
+    const lockRecord = readSprintRecord(id, { dir, env });
+    if (lockRecord) {
+      try {
+        releasePostLock = acquireRunnerLock({ sprintId: id, worktreeRoot: lockRecord.worktreeRoot || path.join(dir ?? sprintStoreDir(env), id) });
+      } catch { releasePostLock = null; }
+    }
+  }
   // If a previous runner died after committing packets but before integrating
   // them, finish integration now. Landing main is never automatic: it requires
   // `facet sprint ci` evidence plus an explicit `facet sprint release` approval.
@@ -3997,6 +4126,23 @@ async function runLoop({ flags, deps = {} }) {
       }
     }
   }
+  // Run lifecycle end: once no packet is left to resume, reclaim the run's
+  // workbenches (packet worktrees, integration/landing checkouts, pool slots)
+  // and prune merged sprint branches. Without this a finished 52-packet batch
+  // leaves ~10-15GB of checkouts behind until someone notices the disk is full.
+  let finalized = null;
+  if (!flags["no-auto-cleanup"] && !flags["dry-run"]) {
+    const cleanupRecord = readSprintRecord(id, { dir, env });
+    if (cleanupRecord && !sprintHasUnfinishedPackets(cleanupRecord)) {
+      try {
+        const cleaned = cleanupSprintRecord(cleanupRecord, { dir, env, pruneBranches: true });
+        finalized = { removed: cleaned.removed, prunedBranches: cleaned.prunedBranches.length };
+      } catch (err) {
+        finalized = { error: String(err?.message ?? err).slice(0, 300) };
+      }
+    }
+  }
+  if (releasePostLock) { try { releasePostLock(); } catch { /* ignore */ } }
   const finalRecord = readSprintRecord(id, { dir, env });
   const finalName = finalRecord ? resolveSprintName(finalRecord) : null;
   const finalGate = finalRecord ? evaluateReleaseGate(finalRecord, governanceOfSprint(finalRecord, env)) : null;
@@ -4012,6 +4158,7 @@ async function runLoop({ flags, deps = {} }) {
     stats: finalRecord?.stats ?? result.stats,
     postIntegrate,
     autoBatchVerify,
+    ...(finalized ? { finalized } : {}),
     releaseGate: finalGate,
     nextAction: finalGate && !finalGate.ok && finalGate.code === "RELEASE_CI_REQUIRED" || finalGate?.code === "RELEASE_CI_SHA_MISMATCH" || finalGate?.code === "RELEASE_CI_NOT_PASSED"
       ? "facet sprint ci --id " + id
@@ -4030,12 +4177,18 @@ export async function sprintMain(argv = [], deps = {}) {
       return 0;
     }
     if (positional[0] === "worktree") {
-      if (String(positional[1] ?? "") !== "sweep" || positional.length > 2) {
-        throw Object.assign(new Error("usage: facet sprint worktree sweep [--json]"), { code: "USAGE" });
+      const sub = String(positional[1] ?? "");
+      if (sub === "sweep" && positional.length <= 2) {
+        const result = runWorktreeSweep({ flags, deps });
+        outputJson(result, log);
+        return 0;
       }
-      const result = runWorktreeSweep({ flags, deps });
-      outputJson(result, log);
-      return 0;
+      if (sub === "gc" && positional.length <= 2) {
+        const result = runWorktreeGc({ flags, deps });
+        outputJson(result, log);
+        return result.ok === false ? 1 : 0;
+      }
+      throw Object.assign(new Error("usage: facet sprint worktree sweep [--json] | facet sprint worktree gc [--root dir] [--older-than-days 7] [--apply] [--include-dirty] [--protect path[:path]] [--backup-dir dir] [--json]"), { code: "USAGE" });
     }
     if (positional.length > 1) throw Object.assign(new Error("unexpected positional arguments for sprint " + cmd), { code: "USAGE" });
     let result;

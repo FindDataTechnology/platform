@@ -479,3 +479,217 @@ if (args[0] === "sprint" && args[1] === "loop") {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("tide-sprint-supervisor sweeps finished runs and merged worktrees and records maintenance in the heartbeat", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-sprint-sup-maint-"));
+  const dispatch = path.join(root, "dispatch");
+  const store = path.join(root, "store");
+  const repo = path.join(root, "repo");
+  const wsDir = path.join(dispatch, "workstreams");
+  const wtRoot = path.join(root, "finddata");
+  const fakeCli = path.join(root, "fake-facet.mjs");
+  fs.mkdirSync(wsDir, { recursive: true });
+  fs.mkdirSync(store, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  fs.mkdirSync(wtRoot, { recursive: true });
+  fs.writeFileSync(path.join(wsDir, "ws-maint.json"), JSON.stringify({
+    schema: "tide-workstream/1",
+    id: "ws-maint",
+    name: "ws-maint",
+    repo,
+    mode: "fast-sprint",
+    strategy: "batch",
+    label: "Sprint",
+    maxSlots: 18,
+    maxItems: 18,
+    scope: { blueprint: "alpha", domain: null, includeChanges: false },
+    status: "active",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  }), "utf8");
+  fs.writeFileSync(fakeCli, `import fs from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+const get = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
+fs.appendFileSync(process.env.FAKE_ARGS_LOG, JSON.stringify(args) + "\\n");
+if (args[0] === "sprint" && args[1] === "cleanup") {
+  console.log(JSON.stringify({ ok: true, removed: 4, skipped: 2, prunedBranches: 3 }));
+  process.exit(0);
+}
+if (args[0] === "sprint" && args[1] === "worktree") {
+  console.log(JSON.stringify({ ok: true, command: "worktree gc", removed: [{ path: "/tmp/x" }], candidates: [{}, {}], skipped: { dirty: 1 } }));
+  process.exit(0);
+}
+const id = get("--id");
+const dir = get("--dir") || process.env.FACET_SPRINT_DIR;
+if (args[0] === "workstream" && args[1] === "tick") {
+  const runId = "run-" + id;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, runId + ".json"), JSON.stringify({ schema: "facet-sprint/1", sprintId: runId, workstreamId: id, runKind: "sprint", mode: "fast-sprint", status: "running", packets: [{ id: "pkt-001", status: "queued" }] }));
+  console.log(JSON.stringify({ ok: true, workstreamId: id, planned: true, created: [{ runId, mode: "fast-sprint", capacity: 18, total: 1 }], activeRuns: [runId] }));
+  process.exit(0);
+}
+if (args[0] === "sprint" && args[1] === "loop") {
+  setTimeout(() => process.exit(0), 10000);
+} else {
+  process.exit(0);
+}
+`, "utf8");
+  const argsLog = path.join(root, "args.log");
+  let child = null;
+  try {
+    child = spawn(process.execPath, [SUPERVISOR], {
+      env: {
+        ...process.env,
+        TIDE_DRIVE_REPO: repo,
+        TIDE_DISPATCH_DIR: dispatch,
+        FACET_SPRINT_DIR: store,
+        TIDE_FACET_CLI: fakeCli,
+        TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
+        FACET_SPRINT_MIN_FREE_MB: "0",
+        TIDE_SPRINT_SYNC_BEFORE_PLAN: "0",
+        FACET_WORKTREE_GC_ROOT: wtRoot,
+        FAKE_ARGS_LOG: argsLog,
+      },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    const hb = await waitFor(() => {
+      try {
+        const cur = JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8"));
+        return cur.workstreamMode && cur.maintenance?.lastRunGc?.ok === true && cur.maintenance?.lastWorktreeGc?.ok === true ? cur : null;
+      } catch { return null; }
+    }, 10000);
+    assert.equal(hb.maintenance.lastRunGc.removed, 4);
+    assert.equal(hb.maintenance.lastRunGc.skipped, 2);
+    assert.equal(hb.maintenance.lastRunGc.prunedBranches, 3);
+    assert.equal(hb.maintenance.lastWorktreeGc.removed, 1);
+    assert.equal(hb.maintenance.lastWorktreeGc.candidates, 2);
+    assert.equal(typeof hb.maintenance.lastRunGcAt, "number");
+    assert.equal(typeof hb.maintenance.lastWorktreeGcAt, "number");
+    const lines = fs.readFileSync(argsLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const cleanup = lines.find((a) => a[0] === "sprint" && a[1] === "cleanup");
+    assert.deepEqual(cleanup, ["sprint", "cleanup", "--all-sprints", "--dir", store, "--prune-branches"]);
+    const wtGc = lines.find((a) => a[0] === "sprint" && a[1] === "worktree");
+    assert.equal(wtGc[2], "gc");
+    assert.equal(wtGc[wtGc.indexOf("--root") + 1], wtRoot);
+    assert.ok(wtGc.includes("--apply"), "scheduled worktree gc applies, not just reports");
+    assert.ok(wtGc.includes("--json"));
+    assert.equal(wtGc[wtGc.indexOf("--protect") + 1], [repo, path.join(os.homedir(), "finddata", "paas-snap-wt")].join(path.delimiter));
+    // Intervals throttle the sweeps: no repeat within the same window.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const later = fs.readFileSync(argsLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.equal(later.filter((a) => a[0] === "sprint" && a[1] === "cleanup").length, 1, "run sweep is throttled by its interval");
+    assert.equal(later.filter((a) => a[0] === "sprint" && a[1] === "worktree").length, 1, "worktree sweep is throttled by its interval");
+  } finally {
+    if (child && child.pid) {
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    try {
+      const runnersRaw = JSON.parse(fs.readFileSync(path.join(dispatch, "workstream-runners.json"), "utf8"));
+      for (const r of runnersRaw.runners ?? []) {
+        if (r.pid && pidAlive(r.pid)) { try { process.kill(r.pid, "SIGTERM"); } catch { /* ignore */ } }
+      }
+    } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("tide-sprint-supervisor self-heals low disk by sweeping runs and merged worktrees before pausing", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-sprint-sup-lowdisk-"));
+  const dispatch = path.join(root, "dispatch");
+  const store = path.join(root, "store");
+  const repo = path.join(root, "repo");
+  const wsDir = path.join(dispatch, "workstreams");
+  const wtRoot = path.join(root, "finddata");
+  const fakeCli = path.join(root, "fake-facet.mjs");
+  fs.mkdirSync(wsDir, { recursive: true });
+  fs.mkdirSync(store, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  fs.mkdirSync(wtRoot, { recursive: true });
+  fs.writeFileSync(path.join(wsDir, "ws-lowdisk.json"), JSON.stringify({
+    schema: "tide-workstream/1",
+    id: "ws-lowdisk",
+    name: "ws-lowdisk",
+    repo,
+    mode: "fast-sprint",
+    strategy: "batch",
+    label: "Sprint",
+    maxSlots: 18,
+    maxItems: 18,
+    scope: { blueprint: "alpha", domain: null, includeChanges: false },
+    status: "active",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  }), "utf8");
+  fs.writeFileSync(fakeCli, `import fs from "node:fs";
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_ARGS_LOG, JSON.stringify(args) + "\\n");
+if (args[0] === "sprint" && args[1] === "cleanup") {
+  console.log(JSON.stringify({ ok: true, removed: 5, skipped: 1, prunedBranches: 2 }));
+  process.exit(0);
+}
+if (args[0] === "sprint" && args[1] === "worktree") {
+  console.log(JSON.stringify({ ok: true, command: "worktree gc", removed: [{ path: "/tmp/x" }], candidates: [{}], skipped: { young: 1 } }));
+  process.exit(0);
+}
+console.log(JSON.stringify({ ok: false, error: "unexpected command" }));
+process.exit(1);
+`, "utf8");
+  const argsLog = path.join(root, "args.log");
+  let child = null;
+  try {
+    child = spawn(process.execPath, [SUPERVISOR], {
+      env: {
+        ...process.env,
+        TIDE_DRIVE_REPO: repo,
+        TIDE_DISPATCH_DIR: dispatch,
+        FACET_SPRINT_DIR: store,
+        TIDE_FACET_CLI: fakeCli,
+        TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
+        FACET_SPRINT_MIN_FREE_MB: "999999999",
+        TIDE_SPRINT_SYNC_BEFORE_PLAN: "0",
+        FACET_WORKTREE_GC_ROOT: wtRoot,
+        // Never due on the periodic clock: the low-disk branch must force the sweeps itself.
+        FACET_RUN_GC_INTERVAL_MS: "9000000000000000",
+        FACET_WORKTREE_GC_INTERVAL_MS: "9000000000000000",
+        FAKE_ARGS_LOG: argsLog,
+      },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    const hb = await waitFor(() => {
+      try {
+        const cur = JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8"));
+        return cur.phase === "paused_low_disk" && cur.workstreamMode ? cur : null;
+      } catch { return null; }
+    }, 10000);
+    assert.equal(hb.needMb, 999999999);
+    assert.ok(typeof hb.freeMb === "number" && hb.freeMb < hb.needMb);
+    assert.equal(hb.maintenance.lastRunGc.reason, "low_disk");
+    assert.equal(hb.maintenance.lastRunGc.removed, 5);
+    assert.equal(hb.maintenance.lastRunGc.prunedBranches, 2);
+    assert.equal(hb.maintenance.lastWorktreeGc.reason, "low_disk");
+    assert.equal(hb.maintenance.lastWorktreeGc.removed, 1);
+    const lines = fs.readFileSync(argsLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.equal(lines.length, 2, JSON.stringify(lines));
+    assert.deepEqual(lines[0], ["sprint", "cleanup", "--all-sprints", "--dir", store, "--prune-branches"]);
+    assert.equal(lines[1][0], "sprint");
+    assert.equal(lines[1][1], "worktree");
+    assert.equal(lines[1][2], "gc");
+    assert.ok(lines[1].includes("--apply"));
+    assert.equal(lines[1][lines[1].indexOf("--root") + 1], wtRoot);
+    assert.ok(!lines.some((a) => a[0] === "workstream" || (a[0] === "sprint" && a[1] === "loop")), "no work is dispatched while disk stays low");
+  } finally {
+    if (child && child.pid) {
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    try {
+      const runnersRaw = JSON.parse(fs.readFileSync(path.join(dispatch, "workstream-runners.json"), "utf8"));
+      for (const r of runnersRaw.runners ?? []) {
+        if (r.pid && pidAlive(r.pid)) { try { process.kill(r.pid, "SIGTERM"); } catch { /* ignore */ } }
+      }
+    } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
