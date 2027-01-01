@@ -1,0 +1,56 @@
+# ability-cloud-split 的场景证据声明。
+# 覆盖门禁要求 change 声明的每条故事场景都在这里登记。
+#   - us-ability-browser-control A1–A3：已落仓内清单 + 测试，`node --test abilities/browser-control.test.mjs` 实测 3/3 绿。
+#   - us-ability-platform-image-split A1–A3：目标指向 tasks 2.x 落地的测试文件（尚未创建，当前如实红）。
+#   - us-wxr-harness-ephemeral-artifact A1–A3：目标指向 tasks 3.x 落地的测试文件（尚未创建，当前如实红）。
+id: ability-cloud-split
+kind: acceptance
+asserts:
+  - browser-control 以 ability/1 清单存在：contract 三 op（judge/lease/context）+ providers（steel/cdp-cloud）与真实 provider 文件、facet/index.js 接线、broker.js 的 /api/browser 路由双向对账，3/3 通过
+  - platform 镜像拆薄（1196.2MB → ≤350MB，预算 enforced）与 harness 声明式制品（harness/1）尚未实现，判据已写进蓝图与 specs，证据待 tasks 2.x/3.x
+scenarios:
+  - story: us-ability-browser-control
+    scenario: A1
+    kind: command-succeeds
+    target: node --test abilities/browser-control.test.mjs
+    expect: ""
+  - story: us-ability-browser-control
+    scenario: A2
+    kind: command-succeeds
+    target: node --test abilities/browser-control.test.mjs
+    expect: ""
+  - story: us-ability-browser-control
+    scenario: A3
+    kind: command-succeeds
+    target: node --test abilities/browser-control.test.mjs
+    expect: ""
+  - story: us-ability-platform-image-split
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-image-split.mjs
+    expect: ""
+  - story: us-ability-platform-image-split
+    scenario: A2
+    kind: command-succeeds
+    target: node --test scripts/test-image-split.mjs
+    expect: ""
+  - story: us-ability-platform-image-split
+    scenario: A3
+    kind: command-succeeds
+    target: node --test scripts/test-image-split.mjs
+    expect: ""
+  - story: us-wxr-harness-ephemeral-artifact
+    scenario: A1
+    kind: command-succeeds
+    target: node --test lib/harness-artifact.test.mjs
+    expect: ""
+  - story: us-wxr-harness-ephemeral-artifact
+    scenario: A2
+    kind: command-succeeds
+    target: node --test lib/harness-artifact.test.mjs
+    expect: ""
+  - story: us-wxr-harness-ephemeral-artifact
+    scenario: A3
+    kind: command-succeeds
+    target: node --test lib/harness-artifact.test.mjs
+    expect: ""

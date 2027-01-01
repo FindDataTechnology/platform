@@ -1,0 +1,71 @@
+{
+  "schema": "ability/1",
+  "id": "browser-control",
+  "name": "浏览器控制",
+  "version": "1.0.0",
+  "domain": "facet",
+  "description": "按 owner 身份获取浏览器会话、执行判据步骤并留存证据的浏览器控制能力：judge（steps → pass|fail|unknown + evidence）、lease（acquire → sessionId + cdpEndpoint，可 release / live-view）、context（owner 登录态按 owner 隔离复用）。浏览器引擎（steel、cdp-cloud，后续 playwright）只是 provider 绑定，不是能力本体。",
+  "summary": "浏览器控制 ability：规范层声明三件 op（judge / lease / context）与 provider 绑定；实现落在 facet/browser-domain 既有 broker 与 /api/browser 路由，浏览器引擎按 provider 替换。",
+  "contract": {
+    "input": "owner 身份（会话用户）+ op 参数：judge 的 steps[]/provider?/runId?，lease 的 provider?，context 的 owner",
+    "output": "judge → {status: pass|fail|unknown, evidence}；lease → {sessionId, cdpEndpoint}（release 归还，live-view 供真人接管）；context → 该 owner 的登录态（按 owner 隔离、加密持久化）",
+    "boundary": "浏览器引擎（Chromium / steel / cdp / playwright）是 provider 不是能力：provider 能力不匹配时如实失败，不换 provider 假成功，unknown 不改写成 pass；登录态按 owner 隔离，证据只对被 owner 可见；未登录 401。",
+    "permissions": [
+      "browser-control:invoke"
+    ],
+    "verifiers": [
+      "abilities/browser-control.test.mjs"
+    ],
+    "ops": [
+      {
+        "name": "judge",
+        "summary": "按 steps 判定页面状态，返回 pass|fail|unknown 与证据",
+        "routes": [
+          "/api/browser/run",
+          "/api/browser/evidence"
+        ],
+        "input": "steps[]、provider?、runId?",
+        "output": "{status: pass|fail|unknown, evidence}"
+      },
+      {
+        "name": "lease",
+        "summary": "租借一个浏览器会话并拿到 CDP 句柄，用完归还（含真人接管 live-view）",
+        "routes": [
+          "/api/browser/acquire",
+          "/api/browser/release",
+          "/api/browser/live-view"
+        ],
+        "input": "provider?（release 另带 sessionId）",
+        "output": "{sessionId, cdpEndpoint}"
+      },
+      {
+        "name": "context",
+        "summary": "owner 登录态按 owner 隔离复用，加密持久化，失效如实标重登",
+        "routes": [],
+        "input": "owner",
+        "output": "该 owner 的登录态（context-store；不可达时 context_store_unavailable）"
+      }
+    ]
+  },
+  "providers": [
+    {
+      "name": "steel",
+      "file": "facet/browser-domain/providers/steel.js",
+      "role": "集群自托管浏览器 provider（默认，STEEL_BASE_URL 配置后可用）"
+    },
+    {
+      "name": "cdp-cloud",
+      "file": "facet/browser-domain/providers/cdp.js",
+      "role": "CDP 远端浏览器 provider（BROWSER_CDP_ENDPOINT 配置后可用；无 live-view/screenshots/contextReuse）"
+    }
+  ],
+  "sources": [
+    "facet/browser-domain/broker.js",
+    "facet/browser-domain/context-store.js",
+    "facet/browser-domain/evidence-store.js",
+    "facet/browser-domain/providers/steel.js",
+    "facet/browser-domain/providers/cdp.js",
+    "facet/index.js",
+    "openspec/specs/browser-capability-domain/spec.md"
+  ]
+}

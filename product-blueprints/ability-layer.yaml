@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 20
-updated: '2027-01-01'
+version: 21
+updated: '2027-01-02'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
 problem: 当前能力散落在领域目录、agent pack 与智能体提示词里，能力与具体智能体/会话绑定：升级一个技能 常要改多个智能体；无法回答「当前挂载的是哪一版能力、谁发布的、契约是什么、依赖哪些 MCP、出问题 回滚到哪一版」；跨版本
@@ -584,7 +584,65 @@ user_stories:
     when: 运行 domain-pattern-transition.mjs validate-abilities、check-domain-patterns --strict 与 verifyDomainPattern，并运行 ability-composition/meeting/chat/domain-ability-kits/patrol 契约测试
     then: 17 领域 pinned=17、behind=0、module-gap=0，validate-abilities 36 abilities / 20 packs / 0 errors；ability-composition 门以真实交付面与语义引用（kit=chat@1.0.0 packs=facet-guide,zhiyu；kit=meeting@1.0.0 packs=live-stage,zhiyu）通过；domain-docs-patrol --strict 输出 gaps=0、abilityKitGaps=0，新增缺口仍由 patrol 生成 ability-kit-<domain> active change
 
+- id: us-ability-browser-control
+  title: 浏览器控制成为 ability/1 能力，浏览器引擎只是 provider
+  as_a: r-ability-author
+  i_want: 把浏览器控制做成 ability/1 能力（judge / lease / context 三 op），把 steel / cdp-cloud（及后续 playwright）声明为 providers 绑定，能力清单与 facet/browser-domain 的既有实现及 /api/browser 路由一一对应
+  so_that: 浏览器控制像其它能力一样可注册、可授权、可计量、可替换，换引擎不改能力契约，也不再以「浏览器组件」的身份被烘进平台镜像
+  status: draft
+  links:
+    changes:
+    - ability-cloud-split
+  roles:
+  - r-ability-author
+  - r-agent-runtime
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: abilities/browser-control/ability.json（ability/1）与 facet/browser-domain/providers 下的引擎实现
+    when: 运行 node --test abilities/browser-control.test.mjs
+    then: 清单通过 validateAbilityManifest 与 validateAbilityComposition（declared_surfaces=["contract"]），contract.ops 恰为 judge/lease/context 三件，providers 列举与 providers 目录实际文件（cdp.js、steel.js）逐一对应，多一个或少一个都判红
+  - id: A2
+    given: steel 与 cdp-cloud 两个 provider 与同一份 browser-control 能力清单
+    when: 同一份清单分别以两个 provider 执行 judge 与 lease 调用
+    then: 能力契约（入参/出参形状）不变，provider 只在 providers 声明内按名字替换；provider 名字与 facet/index.js 的接线一致（未接线即红），provider 不支持的调用如实失败，不回落成另一个 provider 假成功
+  - id: A3
+    given: browser-control 声明的 op 路由与 facet/browser-domain/broker.js 实际注册的 /api/browser 路由
+    when: 对比能力声明的路由集合与 broker.js 里 router.post/get 注册的路由集合
+    then: 两者逐条相等（judge→run/evidence，lease→acquire/release/live-view，context 无 HTTP 路由但 context-store.js 存在），不存在只声明不存在的 op，也不存在未声明的调用面
+- id: us-ability-platform-image-split
+  title: 平台镜像不再烘 ability 运行时（browser / harness 各自成像、按预算闸发布）
+  as_a: r-platform-operator
+  i_want: 让 platform 镜像只留平台薄控制面（网关 + 会话路由 + 静态资源），把浏览器运行时与 harness 运行时拆到各自镜像（docker/tool-browser.Dockerfile、docker/harness-runtime.Dockerfile、docker/harness-dsh.Dockerfile）与各自预算闸（docker/image-budgets.json），并按需拉取
+  so_that: 平台镜像从 1.25GB 降到 ≈350MB 级，节点拉取从 13 分钟降到分钟级；能力/运行时升级不带动平台整包重发，平台镜像尺寸本身成为可回归的预算闸
+  status: draft
+  links:
+    changes:
+    - ability-cloud-split
+  roles:
+  - r-platform-operator
+  - r-ability-author
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: docker/image-budgets.json 的 budgets 表与 scripts/image-size-budget.mjs 闸门，线上 platform 镜像 zhiyantai-platform:sha-38eb4f8（压缩 1196.2MB）
+    when: 用线上 platform 镜像与拆薄后镜像分别跑预算检查
+    then: 拆薄前如实判红并列出超出层（/opt/browser-mcp 288.4MB、playwright 依赖 117.7MB、/opt/harness-acp 173.5MB、/opt/dsh 148.4MB、/opt/harness-acp-opencode 104.5MB）；拆薄后压缩体积 ≤350MB 且 platform-api 预算 enforced:true
+  - id: A2
+    given: 拆薄后的 platform 镜像
+    when: 检查镜像层清单
+    then: 不含 Chromium/Playwright（/opt/browser-mcp、playwright install-deps）与 harness 运行时（/opt/harness-acp、/opt/dsh、/opt/harness-acp-opencode）；浏览器与 harness 各自有独立镜像与摘要
+  - id: A3
+    given: 一份 ability（如 browser-control）升级或换 provider
+    when: 发布新版本 ability 并重新解析挂载
+    then: platform 镜像无需重建、Pod 无需重启；能力版本线（注册表 version/digest）与镜像摘要线各自独立
+
 history:
+- version: 21
+  date: '2027-01-02'
+  note: 立 ability-cloud-split change 并挂两条故事：us-ability-browser-control（browser-control@1.0.0 落 abilities/browser-control/ability.json 与 abilities/browser-control.test.mjs，contract 三 op judge/lease/context + providers steel/cdp-cloud 与真实 provider 文件、facet/index.js 接线、broker.js 路由双向对账，3/3 通过）；us-ability-platform-image-split（platform 镜像拆薄与 350MB 预算闸，draft，Dockerfile/CI 改造在 tasks 2.x 未做）。同步修正「浏览器引擎只是 provider」的表述：此前线上 73 条 ability 无 browser，能力只存在于四处分散实现。
 - version: 20
   date: '2027-01-01'
   note: 完成 Ability 组装首批样板与全领域缺口闭环：新增 chat@1.0.0 四面交付（chat toolkit 7 工具、Thread/ChatPanel/ChatDock、最近会话 dashboard），packs/zhiyu 与 packs/facet-guide 语义引用，MeetingRoomPage 挂载 ChatPanel、CopilotDock 复用 ChatDock 并保留原 testid；16 个领域落地 contract Ability 并由对应 pack（含 facet-*/wire-*/constellation-video-creation/domain-mcp-*）通过 abilityRefs 引用，domain-ability-kits 契约测试覆盖；domain-docs-patrol --strict 输出 gaps=0/abilityKitGaps=0；validate-abilities 36 abilities / 20 packs / 0 errors。
