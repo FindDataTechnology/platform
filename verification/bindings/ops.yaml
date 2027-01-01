@@ -31,3 +31,45 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-tide-ops-identity
+  blueprint: product-blueprints/ops.yaml
+  story: us-machine-identity-per-host
+  scenario: A1
+  title: 一次性 join token 与 24h 短凭据、轮换旧凭据即失效、撤登记即 403
+  evidenceMode: real
+  note: 真实 Ed25519 签名与验签（非夹具桩）；三场景 A1/A2/A3 由 test/ops-service.test.mjs 的登记/挪用/轮换/撤销用例覆盖。真 PostgreSQL + 真代理进程的 13 步演练见 scripts/ops-e2e.mjs（本机实跑过，需 PG，不进 gate）。
+  tests:
+  - kind: node
+    file: test/ops-service.test.mjs
+- id: bind-tide-ops-events
+  blueprint: product-blueprints/ops.yaml
+  story: us-node-events-replayable
+  scenario: A1
+  title: append-only 账本回放正序，改一条 payload 即 CHAIN_TAMPERED，窗口外如实说明
+  evidenceMode: real
+  note: sqlite 内存库与真 PG 双后端跑同一套用例；哈希链用真 sha256 计算。
+  tests:
+  - kind: node
+    file: test/ops-service.test.mjs
+- id: bind-tide-ops-readface
+  blueprint: product-blueprints/ops.yaml
+  story: us-ops-agent-answers-without-web
+  scenario: A1
+  title: 读面四态与 evidenceGap（含「有身份无心跳」）、账本不可读判 unknown、文本渲染可断言
+  evidenceMode: real
+  note: A1/A2 由 ops-service 用例覆盖（含 reporting/no_heartbeat_ledger 与 unknown 降级）；A3 的输出格式由 test/ops-render.test.mjs 断言表头与行内容。
+  tests:
+  - kind: node
+    file: test/ops-service.test.mjs
+  - kind: node
+    file: test/ops-render.test.mjs
+- id: bind-tide-ops-actions
+  blueprint: product-blueprints/ops.yaml
+  story: us-controlled-component-install
+  scenario: A1
+  title: 受控动作白名单为空时不假装有能力，白名单外一律 403 且不写 action.*
+  evidenceMode: real
+  note: 故事为 draft（执行器未接线）；A1 判据已可跑：ops.actions 返回空 + 原因，requestAction 对 installComponent 返回 ACTION_NOT_ALLOWED 且 node_events 无 action.* 行。
+  tests:
+  - kind: node
+    file: test/ops-service.test.mjs

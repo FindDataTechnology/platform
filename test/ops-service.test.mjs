@@ -230,3 +230,29 @@ test("verdict：账本可读但没有节点 → unknown（不画成 ok）", asyn
   assert.equal(v.data.level, "unknown");
   assert.ok(v.reason, "必须给出降级原因");
 });
+
+test("ops.actions：白名单为空时回答「现在什么也做不了」而不是假装有", async () => {
+  const { service } = makeService();
+  await service.ensureSchema();
+  const out = await service.opsActions({});
+  assert.equal(out.ok, true);
+  assert.deepEqual(out.data, []);
+  assert.equal(out.empty, true);
+  assert.match(out.reason, /受控动作尚未开放/);
+  const provider = service.providers()["tide-ops-capability/ops.actions"];
+  assert.equal(typeof provider, "function");
+  assert.equal((await provider({})).empty, true);
+});
+
+test("requestAction：白名单外的动作一律拒绝，且不写 action.* 事件", async () => {
+  const { service, db } = makeService();
+  await service.ensureSchema();
+  const denied = await service.requestAction({ nodeId: NODE, action: "installComponent", args: { pkg: "osquery" } });
+  assert.equal(denied.ok, false);
+  assert.equal(denied.http, 403);
+  assert.equal(denied.code, "ACTION_NOT_ALLOWED");
+  const noName = await service.requestAction({ nodeId: NODE });
+  assert.equal(noName.code, "ACTION_REQUIRED");
+  const rows = db.prepare(`SELECT count(*) AS c FROM node_events WHERE kind LIKE 'action.%'`).get();
+  assert.equal(Number(rows.c), 0);
+});

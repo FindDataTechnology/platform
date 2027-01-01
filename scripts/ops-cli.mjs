@@ -11,6 +11,7 @@
 //   加 --json 输出原始 JSON（给 agent 消费）
 
 import { createOpsService } from "../lib/ops-service.js";
+import { ago, renderNodes, renderVerdict, renderEvents, renderIdentities } from "../lib/ops-render.js";
 
 function parseArgs(argv) {
   const [cmd = "verdict", ...rest] = argv;
@@ -33,14 +34,6 @@ function parseSince(text) {
   return Date.now() - n * unit;
 }
 
-function ago(ms) {
-  if (ms === null || ms === undefined) return "—";
-  if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
-  if (ms < 3_600_000) return `${Math.round(ms / 60_000)}m`;
-  if (ms < 86_400_000) return `${(ms / 3_600_000).toFixed(1)}h`;
-  return `${(ms / 86_400_000).toFixed(1)}d`;
-}
-
 const { cmd, opts } = parseArgs(process.argv.slice(2));
 const pg = await import("pg");
 const Pool = pg.default?.Pool ?? pg.Pool;
@@ -59,46 +52,22 @@ try {
     else if (out.ok === false) console.log(`不可读：${out.reason}`);
     else if (out.empty) console.log(`空：${out.reason}`);
     else {
-      console.log(["NODE", "STATE", "SINCE", "LAST EVENT", "GAP"].join("\t"));
-      for (const n of out.data) {
-        console.log(
-          [
-            n.nodeId,
-            n.state,
-            ago(n.lastHeartbeatAgoMs),
-            n.lastEvent ? `${n.lastEvent.kind}@${ago(Date.now() - n.lastEvent.at)}` : "—",
-            n.evidenceGap ?? "",
-          ].join("\t"),
-        );
-      }
+      for (const line of renderNodes(out)) console.log(line);
     }
   } else if (cmd === "verdict") {
     const out = await service.opsVerdict({});
     if (json) console.log(JSON.stringify(out, null, 2));
     else {
-      console.log(`LEVEL: ${out.data.level}${out.reason ? `  (${out.reason})` : ""}`);
-      for (const i of out.data.items ?? []) console.log(`  [${i.level}] ${i.id}: ${i.evidence}${i.action ? ` → ${i.action}` : ""}`);
+      for (const line of renderVerdict(out)) console.log(line);
     }
   } else if (cmd === "events") {
     const out = await service.opsNodeEvents({ nodeId: opts.node, since: parseSince(opts.since), limit: Number(opts.limit ?? 100) });
     if (json) console.log(JSON.stringify(out, null, 2));
-    else if (out.ok === false) console.log(`不可读：${out.reason}`);
-    else if (out.empty) console.log(`空：${out.reason}`);
-    else {
-      for (const e of out.data) {
-        console.log(`${new Date(e.at).toISOString()}  ${e.kind.padEnd(20)} ${e.subject ?? ""}  ${e.payload ? JSON.stringify(e.payload) : ""}`);
-      }
-    }
+    else for (const line of renderEvents(out)) console.log(line);
   } else if (cmd === "identities") {
     const out = await service.opsIdentities({});
     if (json) console.log(JSON.stringify(out, null, 2));
-    else if (out.empty) console.log(`空：${out.reason}`);
-    else {
-      console.log(["NODE", "STATUS", "SCOPES", "FP", "EXPIRES IN"].join("\t"));
-      for (const i of out.data) {
-        console.log([i.nodeId, i.status, (i.scopes || []).join(","), i.holderFingerprint, i.credentialExpiresAt ? ago(i.credentialExpiresAt - Date.now()) : "—"].join("\t"));
-      }
-    }
+    else for (const line of renderIdentities(out)) console.log(line);
   } else {
     console.error(`未知命令: ${cmd}（可用 nodes / verdict / events / identities）`);
     process.exitCode = 1;

@@ -1,0 +1,55 @@
+# establish-tide-ops-capability 的场景证据声明。
+# 判据体 = 仓内可跑测试（node --test）；真 PG + 真代理进程的 13 步演练
+# （node scripts/ops-e2e.mjs，含 enroll→report→回放→revoke→403→链校验）作为
+# 本机实测证据记在 verification/bindings/ops.yaml 的 note 里，不进 gate（需要 PostgreSQL）。
+scenarios:
+  - story: us-machine-identity-per-host
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/ops-service.test.mjs
+    expect: ""
+  - story: us-machine-identity-per-host
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/ops-service.test.mjs
+    expect: ""
+  - story: us-machine-identity-per-host
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/ops-service.test.mjs
+    expect: ""
+  - story: us-node-events-replayable
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/ops-service.test.mjs
+    expect: ""
+  - story: us-node-events-replayable
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/ops-service.test.mjs
+    expect: ""
+  - story: us-node-events-replayable
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/ops-service.test.mjs
+    expect: ""
+  - story: us-ops-agent-answers-without-web
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/ops-service.test.mjs
+    expect: ""
+  - story: us-ops-agent-answers-without-web
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/ops-service.test.mjs
+    expect: ""
+  - story: us-ops-agent-answers-without-web
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/ops-render.test.mjs
+    expect: ""
+  - story: us-controlled-component-install
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/ops-service.test.mjs
+    expect: ""

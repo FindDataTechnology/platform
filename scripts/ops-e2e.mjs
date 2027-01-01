@@ -80,14 +80,15 @@ async function openStore() {
 const store = await openStore();
 step("store", { kind: store.kind, target: store.label });
 
-// 幂等：清掉本演练节点上一次的记录（只删自己的，不动真节点）
-await store.query("DELETE FROM node_events WHERE node_id = $1", [NODE_ID]).catch(() => {});
-await store.query("DELETE FROM node_identities WHERE node_id = $1", [NODE_ID]).catch(() => {});
-await store.query("DELETE FROM node_join_tokens WHERE node_id = $1", [NODE_ID]).catch(() => {});
-
 const service = createOpsService({ query: store.query });
+// 先建表再清场：sqlite 首次跑时表还不存在，DELETE 会同步抛（catch 只挡 Promise 拒绝）。
 await service.ensureSchema();
 step("schema", { ready: true });
+
+// 幂等：清掉本演练节点上一次的记录（只删自己的，不动真节点）
+for (const table of ["node_events", "node_identities", "node_join_tokens"]) {
+  await store.query(`DELETE FROM ${table} WHERE node_id = $1`, [NODE_ID]);
+}
 
 // ── HTTP 面 ────────────────────────────────────────────────────────────────
 const app = express();
