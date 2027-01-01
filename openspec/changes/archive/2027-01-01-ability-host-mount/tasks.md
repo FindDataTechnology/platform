@@ -8,5 +8,5 @@
 - [x] 3.1 矩阵重跑：servers_with_ability 11→14 / without 21→18 / abilities 58→60；证据 `docs/ability-portfolio/ability-host-mount-2027-01-01.md`
 - [x] 3.2 蓝图 `ability-layer.yaml` v12：新增 `us-ability-host-mount`（draft，不手改 verified）
 - [x] 4.1 给 fleet-packs 里消费 fd-quant / fd-paper-trading / wire-build-mcp 的 pack 写 `abilityRefs`：`derive-ability-refs.py --coverage server --only-abilities …` 扫 73 包（全覆 9/部分 19/缺口 45/写回 21，fleet-packs d2ce203）
-- [ ] 4.2 云端部署 `lib/ability-store.js` 的 deprecated 派生修复（本仓库已过单测，线上待部署生效）
+- [x] 4.2 云端部署 `lib/ability-store.js` 的 deprecated 派生修复：合入 gitee/main c453ab0fc4+7dfee4002d → 快照 b4e563b → facet-b4e563b → 部署仓 fe10428a 滚 all-services/prod/facet.yaml → ArgoCD 同步 deploy/facet 1/1；线上 `GET /api/abilities/erp-ledger` deprecated=true（证据 `docs/ability-portfolio/ability-refs-endpoint-backfill-2027-01-01.md` §三）
 - [x] 4.3 19 个「有 mcpServers 但未写 endpoint」的 active ability 两源比对回填端点并 patch 升版发布，云端 60 ability 无缺 endpoint（证据 `docs/ability-portfolio/ability-refs-endpoint-backfill-2027-01-01.md`）
