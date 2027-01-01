@@ -1,0 +1,403 @@
+# FACET 本地部署指南
+
+**不用装我们的软件。你自己机器上粘一条命令，FACET 就在本地跑起来。**
+
+- 适用系统：macOS / Linux / Windows（WSL）
+- 全程耗时：约 3 分钟
+- 需要什么：Node.js ≥ 20、一个能联网的终端
+- **不需要**：Docker、PostgreSQL、我们的服务器、任何账号
+
+> 本文所有命令均在 macOS + Node v26.13.0 + facet 0.5.6 上实测通过（2027-01-01）。未经实测的部分会明确标注「未实测」。
+
+---
+
+## 0. 先选一条路
+
+不同的人装 FACET 是为了不同的事，别一上来就全装。
+
+| 你是 | 想要 | 走 |
+|---|---|---|
+| **A. 我只想用现成的能力**（装在 Claude Code / Cursor / Codex / 豆包 / WorkBuddy 里） | 让我的 AI 助手会做具体领域的事 | [第 2 步](#2-第一条命令) → [第 5 步](#5-接入你的-ai-工具) |
+| **B. 我要 AI 在我本机动真格**（改代码、跑命令、写文件） | 一个能干活的本地 agent | [第 2 步](#2-第一条命令) → [第 5.2 节](#52-通用接入任意-mcp-客户端) |
+| **C. 我要在自己机器上跑团队 / 多机** | 一套持续运行的 agent 集群 | [第 2 步](#2-第一条命令) → [附录 C](#附录-c什么时候才真的需要-postgres) |
+
+绝大多数人只需要 **A**。A 路走完，你在终端里只会用到 `npx`，不用记别的。
+
+---
+
+## 1. 前置条件
+
+| 项 | 要求 | 说明 |
+|---|---|---|
+| Node.js | **≥ 20** | `npm view @finddatatechnology/facet engines` 实测返回 `{ node: '>=20' }` |
+| 包管理器 | npm（随 Node 自带） | 不需要 yarn / pnpm |
+| 网络 | 能访问 npm 源 | 国内见[第 6 节](#6-国内网络) |
+| 磁盘 | 约 50 MB 起 | 装包时解压约 5 MB，运行态数据另计 |
+| 权限 | 普通用户即可 | 不需要 root / sudo |
+| 数据库 | **不需要** | Postgres 只在 C 路上才用得上，见附录 C |
+| Docker | **不需要** | — |
+
+先确认 Node 版本：
+
+```bash
+node -v      # 需要 v20 或更高
+npm -v
+```
+
+版本低于 20 就去 <https://nodejs.org> 装 LTS。
+
+---
+
+## 2. 第一条命令
+
+```bash
+npx -y @finddatatechnology/facet@0.5.6 list --limit 6
+```
+
+会打印类似这样的输出（实测）：
+
+```
+Facet catalog · https://facet.finddatatech.cloud
+
+0J-_Tt1Zb88ZlTLoQcgwRA  v1  模型训练工作台 · facet
+    FACET 模型飞轮的 pack 自带工作台：一页看清 17 个领域走到哪一步…
+fHSGscAwbnzV3F83J2giPg  v1  模型训练 · tool
+    面向企业与个人训练专属决策模型的交付 Pack…
+
+50 total, showing first 6 (--limit up to 100).
+
+Install: npx @finddatatechnology/facet install <id>
+```
+
+看到 `50 total` 就说明：Node 没问题、网络没问题、CLI 已经在跑。**这一步不会往你机器上写任何东西**，只是读一次目录。
+
+> 懒人做法：把这一长串定义成别名，后面就只打 `facet`。
+>
+> ```bash
+> facet() { npx -y @finddatatechnology/facet@0.5.6 "$@"; }
+> ```
+>
+> 加进 `~/.zshrc` 或 `~/.bashrc` 就能长期用。这等价于 `npx`，不往系统里装任何东西。
+
+---
+
+## 3. 先体检，别急着装
+
+```bash
+npx -y @finddatatechnology/facet@0.5.6 doctor
+```
+
+这是**只读**命令，不改任何东西。它会告诉你缺什么。实测输出长这样：
+
+```
+facet doctor · 环境体检（target=claude-code）
+  ✓ facet 0.5.6 · node 26.13.0
+  ✓ 数据目录 …/.facet
+  ✓ 磁盘：可用 32.00 GB（写盘门槛 1.00 GB）
+  ✗ 未发现已装的 AI harness
+      → 装一个（claude-code / cursor / codex / qwen…），或 --target 手动指定
+  ✗ 未配置 provider（模型调用没有凭证）
+      → facet provider --base-url <url> --api-key <key>
+  ✗ 缺工具面调用键 wgk-（授权访问 MCP / 工具面）
+      → facet connect --registry https://mcp.finddatatech.cloud
+  ✗ 缺模型调用键 sk-（付你自己的 LLM 调用费）
+      → facet key provision --target claude-code
+  ✓ 已装 0 个 pack
+```
+
+### 怎么读这份体检
+
+| 行 | 含义 | 必须补吗 |
+|---|---|---|
+| `✓ facet / node / 数据目录 / 磁盘` | 基础环境就绪 | 已经是 ✓ |
+| `✗ 未发现已装的 AI harness` | 你机器上没检测到 Claude Code / Cursor 之类 | **只有 A 路需要**，且可用 `--target` 手动指定绕过 |
+| `✗ 未配置 provider` | 没有模型凭证 | **要真跑 AI 就必须有**（见下） |
+| `✗ 缺 wgk-` | 没有工具面通行钥匙 | 只在要调**远程** MCP 服务时需要 |
+| `✗ 缺 sk-` | 没有平台发放的模型键 | 可选，你也可以用自己的 API key |
+| `✓ 已装 N 个 pack` | 已装的包数量 | 信息项 |
+
+**最重要的一条注意事项：FACET 不自带模型。** 它是个执行与编排层，模型调用要么用你自己的 API key，要么用平台发的 `sk-` 键。没有凭证，CLI 能跑、pack 能装、工具能列，但**对话不会出结果**。
+
+用自己的模型凭证（BYOK，不进我们的系统）：
+
+```bash
+npx -y @finddatatechnology/facet@0.5.6 provider \
+  --base-url https://api.openai.com/v1 \
+  --api-key sk-你的key \
+  --model gpt-4o-mini
+```
+
+凭证写到 `~/.facet/provider.json`，权限 `0600`，只在本地。
+
+---
+
+## 4. 装一个 pack
+
+pack 是一份打包好的能力：技能正文 + MCP 引用 + 人设。装到你的 AI 工具里就能用。
+
+```bash
+npx -y @finddatatechnology/facet@0.5.6 install <packId> --target codex --project ~/my-project
+```
+
+实测例子（真跑过）：
+
+```bash
+npx -y @finddatatechnology/facet@0.5.6 install fHSGscAwbnzV3F83J2giPg --target codex --project /tmp/demo
+```
+
+结果：在 `/tmp/demo/.codex/skills/` 下写出 4 个 `SKILL.md`，并在 `installed.json` 里记账（可卸载、可查）。
+
+参数说明：
+
+| 参数 | 作用 | 默认 |
+|---|---|---|
+| `<packId>` | 目录里的那串 ID | 必填 |
+| `--target` | 装到哪个 AI 工具 | `claude-code` |
+| `--project <dir>` | 装到某个项目目录（项目级） | 不填 = 用户级全局 |
+| `--dry-run` | 预演 | **有已知缺陷，见第 7 节** |
+
+装完可以查：
+
+```bash
+npx -y @finddatatechnology/facet@0.5.6 packs
+```
+
+---
+
+## 5. 接入你的 AI 工具
+
+这一步是「**让它真的能用**」和「**只是把文件放过去**」的分界线。
+
+FACET 把能力暴露成一个本地 stdio MCP 服务，任何支持 MCP 的客户端都能接。接入方式有两类：
+
+### 5.1 自动写入（省事）
+
+一条命令，直接把 MCP 配置写进对应工具的配置文件。实测支持的 target **只有 5 个**：
+
+```bash
+npx -y @finddatatechnology/facet@0.5.6 core install --target claude-code
+```
+
+```
+facet core install --target claude-code|cursor|gemini-cli|qwen|codex [--project <dir>]
+```
+
+它的特点（官方说明原文）：**不需要调用键、不需要网络、不需要看板** —— 只往配置文件里写一条本地 stdio 条目，环境快照存在本地 `0600` 文件里。
+
+如果你的工具在这 5 个里，到这一步就结束了。**装完记得重启你的 AI 工具**，MCP 配置一般只在启动时读。
+
+### 5.2 通用接入（任意 MCP 客户端）
+
+不在上面 5 个里？不要紧。所有支持 MCP 的客户端，填的都是同样两个值：
+
+```
+命令：npx
+参数：-y @finddatatechnology/facet@0.5.6 core mcp
+```
+
+这个 stdio 服务实测握手成功：
+
+```json
+{"result":{"protocolVersion":"2024-11-05",
+ "capabilities":{"tools":{}},
+ "serverInfo":{"name":"facet-core","version":"0.5.6"},
+ "instructions":"Facet Core is the harness-agnostic control face for Facet…"}}
+```
+
+它对外提供 **23 个工具**（`core tools` 实测 `count: 23`），统一前缀 `facet_core_*`：工作卡、agent 消息、目标、值班、叙事、注意力、记忆、pack 列表、Tide 状态。工具返回统一信封 `{schema:'facet-core-tool-result/1', ok, tool, data|error}`。
+
+**如果 MCP 传输出问题，还有 Bash 兜底**（官方在 instructions 里就写了）：
+
+```bash
+npx -y @finddatatechnology/facet@0.5.6 core call facet_core_status
+```
+
+### 5.3 豆包（重点，需要手点一次）
+
+豆包不在 `install --target` 的 13 个目标里，也不在 `core install` 的 5 个里，**不能用命令自动写入**。它走 UI：
+
+1. 打开豆包 → 插件 / 连接器页面 → 右上角「+ 添加」→「**新建自定义连接器**
+2. 传输类型选「**STDIO**」（用于连接本地运行的程序）
+3. 命令填 `npx`，参数填 `-y @finddatatechnology/facet@0.5.6 core mcp`
+4. 保存 → 确认连接器出现在列表里且状态为已连接
+
+填完的效果：豆包这一侧的对话，可以调用你**本机**的 FACET 工具，算力全在你自己的机器上。
+
+**这一步不能自动化**，必须点一次 UI。这是豆包客户端的设计，不是我们的限制。
+
+> 注意：这个入口是**桌面版**的功能。手机上只有连接器的「安装/授权」面，没有「新建自定义连接器」；手机要用本机能力，正路是「手机遥控电脑」——在任务里连接那台已装豆包工作的电脑，远程调用它的文件和工具。
+
+### 5.4 WorkBuddy
+
+WorkBuddy 支持 MCP，但**我没有实测过它接受 `npx` 形式的本地 stdio 配置**（本机没有安装 WorkBuddy，只有配置残留）。这条路要验，先按它自己的 MCP 配置界面填上面那两行（命令 + 参数），填完能连上就成立。
+
+### 5.5 一张表看完
+
+| 工具 | 自动写入 | 手填 stdio | 实测状态 |
+|---|---|---|---|
+| Claude Code | ✅ `core install` | ✅ | 已实测 `core install` |
+| Cursor | ✅ `core install` | ✅ | 已实测 `core install` |
+| Gemini CLI | ✅ `core install` | ✅ | 已实测 `core install` |
+| Qwen | ✅ `core install` | ✅ | 已实测 `core install` |
+| Codex | ✅ `core install` | ✅ | 已实测 `core install` |
+| **豆包（桌面版）** | ❌ | ✅ UI 新建连接器 | 已实测握手，**UI 步骤需你自己点一次** |
+| **WorkBuddy** | ❌ | 待验证 | **未实测** |
+| ZCode / OpenCode / Qoder / Pi / OpenClaw / Hermes / Trae | ❌ | ✅ | `install` 支持装技能，MCP 走手填 |
+
+---
+
+## 6. 国内网络
+
+| 目标 | 实测结果 | 结论 |
+|---|---|---|
+| `registry.npmjs.org` | HTTP 200，0.83 s | **可用** |
+| `registry.npmmirror.com` | HTTP 200，0.22 s | **更快，推荐** |
+| `raw.githubusercontent.com` | **TLS 握手即断（curl 返回 000）** | **不可用，别设计依赖它** |
+
+所以：
+
+**（1）npm 加速**（可选，但国内建议开）：
+
+```bash
+npm config set registry https://registry.npmmirror.com
+```
+
+想改回来：`npm config set registry https://registry.npmjs.org`。
+
+**（2）不要从 GitHub raw 取任何东西。** pack 内容一律走 `https://facet.finddatatech.cloud`（实测可用）。如果你自己写脚本去 `raw.githubusercontent.com` 拉文件，在国内客户机上一定失败——这是本机实测过的坑，不是猜的。
+
+**（3）内网 / 离线环境**：`npx` 需要联网。真要离线，先在有网机器上 `npm pack @finddatatechnology/facet@0.5.6` 拿到 tgz，拷过去 `npm i -g ./finddatatechnology-facet-0.5.6.tgz`。
+
+---
+
+## 7. 十个坑（都是实测踩过的）
+
+1. **`--dry-run` 会真的写盘。** `install <pack> --dry-run` 实测照样把文件写进 `.codex/skills/`，而且**不进账本**——也就是说 `uninstall` 撤不掉它，留下孤儿文件。**不要在有价值的项目目录里跑 dry-run。**
+2. **`PLATFORM_DATA_DIR` 没设时，可写状态会落到仓库根目录。** 启动时会打印警告：
+   `[paths] PLATFORM_DATA_DIR and the store override are both unset; 'llm-providers.json' pins to <repo>/…/llm-providers.json (repo root, not cwd)`。
+   建议显式设一下：`export PLATFORM_DATA_DIR=~/.facet/data`。
+3. **你以为要装 Postgres，其实不用。** `core status` 在 PG 全部未配置时依然返回 `ok: true`，23 个工具全套可用。**别为了试用去装数据库。**
+4. **FACET 不自带模型。** 没配 provider / `sk-` 时，CLI 能跑、能列工具，但对话出不来结果。这不是 bug。
+5. **装完必须重启你的 AI 工具。** MCP 配置大多数客户端只在进程启动时读取。
+6. **`doctor` 的 harness 探测不准。** 它可能报「未发现 harness」而你明明装了。用 `--target` 手动指定即可绕过，不影响后续使用。
+7. **`install --target` 是 13 个，`core install --target` 只有 5 个。** 两个列表不一样，别混。前者决定「技能写到哪个目录」，后者决定「MCP 配置写进谁」。
+8. **豆包那一步必须手点 UI。** 没有任何命令行能替你做，这是客户端功能边界。
+9. **`uninstall` 只撤账本里记录的字节**，不碰 MCP 配置。想彻底干净，MCP 条目得手动删。
+10. **别把 pack 和「跑起来」混为一谈。** pack 装进去是**能力定义**（技能文本 + MCP 引用）；真要让模型用上，得再接 MCP（第 5 节）。只装 pack 不接 MCP，你的 AI 只是「读到了一个说明书」，不能调用。
+
+---
+
+## 8. 故障排查
+
+| 症状 | 原因 | 解法 |
+|---|---|---|
+| `npx` 卡住不动 | npm 源慢或不通 | 换 npmmirror（第 6 节）；或 `curl -I https://registry.npmmirror.com` 先验证 |
+| `command not found: npx` | Node 没装 / 不在 PATH | 装 Node ≥ 20；检查 `which node` |
+| 报 `engines` 不匹配 | Node < 20 | 升级 Node |
+| `doctor` 全是 ✗ | 常见，不是坏了 | 只补你需要的项（第 3 节表格） |
+| pack 装了但 AI 不会用 | 只装了技能，没接 MCP | 走第 5 节 |
+| MCP 连不上 / 工具列表为空 | 客户端没重启 | 重启 AI 工具 |
+| MCP 连上了但工具调用报错 | 传输层问题 | 用 Bash 兜底：`core call <tool>` |
+| 对话没有输出 | 没配模型凭证 | 配 `provider` 或 `key provision` |
+| 国内下载失败 | 走了 GitHub raw | 改用 `facet.finddatatech.cloud` |
+| `uninstall` 撤不干净 | 用了 `--dry-run` 留下的孤儿 | 手动删目录（第 7 节第 1 条） |
+
+自查三板斧：
+
+```bash
+npx -y @finddatatechnology/facet@0.5.6 doctor        # 环境
+npx -y @finddatatechnology/facet@0.5.6 core status   # 工具面是否可达
+npx -y @finddatatechnology/facet@0.5.6 packs         # 装了哪些
+```
+
+---
+
+## 9. 卸载
+
+```bash
+# 撤掉某个 pack（只撤账本记录的字节）
+npx -y @finddatatechnology/facet@0.5.6 uninstall <packId> --target <t>
+
+# 停用但保留记录
+npx -y @finddatatechnology/facet@0.5.6 disable <packId> --target <t>
+
+# 想全清：删运行态目录
+rm -rf ~/.facet
+```
+
+`~/.facet` 是 FACET 的全部本地状态（目录含 `data`、`chat`、`runtime`、`installed.json`）。删了等于恢复出厂。**别在它下面放别的东西。**
+
+---
+
+## 10. 诚实边界
+
+| 是 | 不是 |
+|---|---|
+| CLI 是开源的（MIT），你可以审代码、自己编译 | 服务端的市场目录是我们运营的 |
+| 运行全在你机器上，我们不碰你的数据和凭证 | 我们不会替你托管运行，也不承担你的算力 |
+| pack 一旦安装就是本地快照，卸载/版本都在你手里 | 我们不会远程收回已安装的内容 |
+| 模型凭证可以是你自己的 key，不进我们的系统 | 我们不做模型的代理转发 |
+| 你可以自己发布 pack 到市场 | 我们不会替你审核别人的内容质量 |
+
+一句话：**装在你机器上，跑在你机器上，凭证在你自己手里。**
+
+---
+
+## 附录 A：命令速查
+
+```bash
+F="npx -y @finddatatechnology/facet@0.5.6"
+
+$F list --limit 20          # 看目录
+$F search 训练              # 搜
+$F install <id> --target codex --project .   # 装 pack
+$F packs                    # 已装
+$F uninstall <id> --target codex             # 卸
+$F doctor                   # 环境体检
+$F core status              # 工具面状态
+$F core tools               # 列出全部 Core 工具
+$F core call facet_core_status               # Bash 降级调用
+$F core install --target cursor              # 把 MCP 写进 Cursor
+$F core mcp                 # 手工 stdio（给豆包等用）
+$F provider --base-url <u> --api-key <k> --model <m>   # 自带模型
+$F chat --prompt "试一句"   # 本地起一个会话（须先配 provider；本机未实测）
+$F metrics snapshot         # 指标快照
+```
+
+## 附录 B：13 个安装目标
+
+`claude-code` · `cursor` · `zcode` · `codex` · `gemini-cli` · `workbuddy` · `qwen` · `opencode` · `qoder` · `pi` · `openclaw` · `hermes` · `trae`
+
+豆包不在其中，走第 5.3 节。
+
+## 附录 C：什么时候才真的需要 Postgres
+
+只有这三件事成立时才需要：
+
+1. 多台机器共享同一份工作账本（Fleet）
+2. 团队多人协作，需要服务端统一状态
+3. 要跑 Tide 的持续调度与配额
+
+单机自用、只装 pack、只接 MCP —— **完全不需要**。别提前装。
+
+## 附录 D：本文档的实测记录
+
+| 命令 | 结果 |
+|---|---|
+| `node -v` | v26.13.0 |
+| `npm view … engines` | `{ node: '>=20' }` |
+| `npm view … dist-tags` | `{ latest: '0.5.6' }` |
+| `facet list --limit 6` | 50 total，正常输出 |
+| `facet search 训练` | 命中 2 条 |
+| `facet doctor` | 全项输出正常，含 4 个 ✗ 提示 |
+| `facet core status` | `ok:true`，PG 全 false 仍可用 |
+| `facet core tools` | `ok:true`，`count: 23` |
+| `facet core mcp` 握手 | `facet-core 0.5.6`，protocol `2024-11-05` |
+| `facet install … --target codex` | 写出 4 个 SKILL.md，记账成功 |
+| `facet packs` | 3 行已装，含 manifest |
+| `npm ping` | PONG 598ms |
+| `registry.npmmirror.com` | HTTP 200，0.22s |
+| `raw.githubusercontent.com` | **000（握手失败）** |
+| 豆包 UI 新建连接器 | **未实测**（需用户本人点） |
+| WorkBuddy 接 MCP | **未实测**（本机无此应用） |
+| Windows / WSL | **未实测** |
