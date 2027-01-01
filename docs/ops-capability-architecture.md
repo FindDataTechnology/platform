@@ -179,3 +179,41 @@
 - SDO：detector → binding → playbook，非 LLM 常驻、按需唤醒（arxiv.org/pdf/2610.14547v3）
 - StackStorm：sensor → trigger → rule → action/workflow，execution 留痕（github.com/Stackstorm/st2）
 - AIOpsLab：检测/定位/根因/缓解四类任务与 ACI 评测接口（github.com/microsoft/aiopslab）
+
+## 8. 怎么跑（本 change 已实现部分）
+
+```bash
+# 1) 运维岗签发一次性 join token（只返回一次，库里只存 hash）
+node scripts/ops-cli.mjs identities                       # 看已登记机器
+# 服务端：POST /api/ops/join {nodeId, scopes}
+
+# 2) 机器上首注册（私钥本地生成、0600，换来 24h 短凭据）
+node scripts/ops-agent.mjs enroll --url http://<platform> --token jt_xxx
+node scripts/ops-agent.mjs status                          # 看持有者指纹与到期时间
+
+# 3) 上报（心跳 + 磁盘压力 + 服务状态），到期前自动轮换
+node scripts/ops-agent.mjs once --url http://<platform>
+node scripts/ops-agent.mjs loop --url http://<platform> --interval 30000
+
+# 4) 人/agent 侧直接问机器（不经任何网页）
+node scripts/ops-cli.mjs verdict
+node scripts/ops-cli.mjs nodes
+node scripts/ops-cli.mjs events --node win-xinru3 --since 24h
+node scripts/ops-cli.mjs identities
+
+# 5) 端到端验收（真 PG + 真代理进程；撤销后上报必须 403）
+node scripts/ops-e2e.mjs            # 用 PG（facet_work / fleet schema）
+node scripts/ops-e2e.mjs --sqlite   # 无 PG 时的本地演练
+```
+
+环境变量：
+
+| 变量 | 作用 | 默认 |
+|---|---|---|
+| `OPS_LEDGER_PG_URL` | 账本库连接（与 `work_nodes` 同库同 schema） | `FACET_WORK_STORE_URL` → `postgres://fleetwork@127.0.0.1:5432/facet_work` |
+| `OPS_LEDGER_SCHEMA` | 账本 schema | `fleet` |
+| `FACET_HOME` | 代理本地状态根（私钥与凭据） | `$HOME` |
+
+装配（生产）：`registerOpsRoutes(app, { service, authorize })`，`authorize({req, action})` 接平台 RBAC——
+`ops.join` / `ops.act` 为写面，`ops.view` 为读面；未接线时 fail-closed（503）。
+`ops.*` 的 ability 投影下一步接 `facet/index.js` 的 `registerAbilityOpsRoutes`（与 12 条平台看板同一 envelope）。
