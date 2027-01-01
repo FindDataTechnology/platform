@@ -11,7 +11,10 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { collectKeys, diffLocale, emptyKeys } from "./locale-parity.mjs";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { collectKeys, collectLiteralKeyRefs, classifyUnknownKeys, diffLocale, emptyKeys, hasLocaleKey } from "./locale-parity.mjs";
 
 const en = { a: "A", nested: { b: "B", c: "C" }, list: ["x"] };
 const enKeys = new Set(collectKeys(en));
@@ -44,4 +47,75 @@ test("empty value is red", () => {
 
 test("emptyKeys flags ''/null/undefined but not arrays", () => {
   assert.deepEqual(emptyKeys({ a: "", b: null, c: "x", d: ["y"] }).sort(), ["a", "b"]);
+});
+
+// ── code-side raw-key gate: the judgment that reddened image run 50477506221 ──
+//
+// 2026-12-19 the public `image` workflow died at `npm run web:build` because
+// RoleMentionPicker.tsx referenced composer.roleMention.fromFleet/current/
+// noMatches while no locale bundle carried them. The locale parity tests above
+// were all green: they only compare bundles with each other, so "missing from
+// every bundle" is exactly the shape they cannot see. These tests pin the
+// second judgment in check-locales.js on REAL inputs — the real en bundle and
+// the real component source — not on a hand-written payload.
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const realEn = new Set(collectKeys(JSON.parse(readFileSync(path.join(REPO, "web/src/locales/en/common.json"), "utf8"))));
+const pickerFile = "web/src/components/chat-kit/RoleMentionPicker.tsx";
+const pickerText = readFileSync(path.join(REPO, pickerFile), "utf8");
+const classify = (keySet, text = pickerText, extra = {}) =>
+  classifyUnknownKeys(collectLiteralKeyRefs([{ file: pickerFile, text }]), {
+    baselineKeys: new Set(),
+    enforcedPrefixes: [],
+    enforcedExempt: [],
+    hasKey: (k) => hasLocaleKey(keySet, k),
+    ...extra,
+  });
+
+test("the 12-19 raw-key shape still fires: keys absent from every locale are fresh red", () => {
+  // Real file, real bundle, minus the five keys the 12-20 hotfix added.
+  const withoutRoleMention = new Set([...realEn].filter((k) => !k.startsWith("composer.roleMention.")));
+  const { fresh } = classify(withoutRoleMention);
+  assert.deepEqual(
+    fresh.map(([k]) => k).sort(),
+    ["composer.roleMention.current", "composer.roleMention.fromFleet", "composer.roleMention.noMatches"],
+    "a component key missing from every locale must be reported as fresh",
+  );
+  assert.deepEqual(fresh[0][1], [pickerFile], "the report must name the file that references the key");
+});
+
+test("the same file is green against the real HEAD bundle — the criterion flips on real data", () => {
+  const { fresh, enforced } = classify(realEn);
+  assert.deepEqual(fresh, []);
+  assert.deepEqual(enforced, []);
+});
+
+test("plural forms resolve a base key (i18next count suffix)", () => {
+  const text = 't("fleet.live.summary", { count: n })';
+  assert.deepEqual(classify(new Set(["fleet.live.summary_one", "fleet.live.summary_other"]), text).fresh, []);
+  assert.deepEqual(classify(new Set(["fleet.live.summary"]), text).fresh, []);
+  assert.equal(classify(new Set(["fleet.live.other"]), text).fresh.length, 1);
+});
+
+test("a baselined key is not fresh; an enforced prefix cannot hide behind the baseline", () => {
+  const text = 't("zhiyu.event.x") t("composer.old.key")';
+  const keySet = new Set();
+  const base = { baselineKeys: new Set(["zhiyu.event.x", "composer.old.key"]), enforcedPrefixes: ["zhiyu."], enforcedExempt: [] };
+  const r = classify(keySet, text, base);
+  assert.deepEqual(r.fresh, []);
+  assert.deepEqual(r.enforced.map(([k]) => k), ["zhiyu.event.x"]);
+  assert.deepEqual(r.baselined.map(([k]) => k), ["composer.old.key"]);
+});
+
+test("a baseline line is stale once the key resolves or is no longer referenced", () => {
+  // composer.roleMention.current is in the real bundle → its baseline line must go.
+  // composer.gone.key is never referenced at all → that line must go too.
+  const r = classify(realEn, pickerText, { baselineKeys: new Set(["composer.roleMention.current", "composer.gone.key"]) });
+  assert.deepEqual(r.staleBaseline, ["composer.gone.key", "composer.roleMention.current"]);
+});
+
+test("non-dotted strings, allowlisted keys and non-t() strings are not counted", () => {
+  const text = 'const x = "composer.roleMention.current"; t("plainword"); t("allowed.key")';
+  const r = classify(realEn, text, { allowlist: new Set(["allowed.key"]) });
+  assert.deepEqual(r.fresh, []);
 });

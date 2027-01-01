@@ -14,7 +14,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectKeys, diffLocale, emptyKeys } from "./locale-parity.mjs";
+import {
+  classifyUnknownKeys,
+  collectKeys,
+  collectLiteralKeyRefs,
+  diffLocale,
+  emptyKeys,
+  hasLocaleKey,
+} from "./locale-parity.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = "en";
@@ -224,13 +231,10 @@ if (fs.existsSync(BASELINE_FILE)) {
 // `_zero`/`_two`/`_few`/`_many`）。代码写的是不带后缀的基名，资源里只有带后缀
 // 的复数形式——只按字面查会把真存在的键报成缺失（首版就这样误报了
 // `fleet.live.summary`）。任一带复数后缀的形式在场即视为已解析。
-const PLURAL_SUFFIXES = ["_zero", "_one", "_two", "_few", "_many", "_other"];
-// 判的是「该树的全部 locale 都缺」——某个 t() 键只有在**每个** locale 都查不到时
+// 判的是「该树的 locale 查不到」——某个 t() 键只有在**每个** locale 都查不到时
 // 才会渲染成裸键。逐语比较（上面）已兜住单语漂移，这里再看一眼全体。
-const hasKey = (localeSource, base) => {
-  const keys = localeKeySets[localeSource];
-  return keys.has(base) || PLURAL_SUFFIXES.some((s) => keys.has(base + s));
-};
+// 判定本体在 locale-parity.mjs（可单测），本文件只做 IO 与输出。
+const hasKey = (key, localeSource) => hasLocaleKey(localeKeySets[localeSource], key);
 
 function* walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -244,33 +248,28 @@ function* walk(dir) {
   }
 }
 
-const unknownKeys = new Map(); // key → Set(files)
+const keyRefs = [];
 for (const tree of sourceTrees) {
   if (!fs.existsSync(tree.scanDir)) continue;
   for (const file of walk(tree.scanDir)) {
-    const text = fs.readFileSync(file, "utf8");
-    for (const m of text.matchAll(LITERAL_T_RE)) {
-      const key = m[1];
-      // 只审「像资源键」的字面量（含点）；纯单词多为变量名或非 i18n 调用。
-      if (!key.includes(".")) continue;
-      if (KEY_ALLOWLIST.has(key)) continue;
-      if (hasKey(tree.localeSource, key)) continue;
-      if (!unknownKeys.has(key)) unknownKeys.set(key, new Set());
-      unknownKeys.get(key).add(path.relative(root, file));
-    }
+    keyRefs.push({ file: path.relative(root, file), text: fs.readFileSync(file, "utf8"), localeSource: tree.localeSource });
   }
 }
 
-const isEnforced = (k) =>
-  ENFORCED_PREFIXES.some((p) => k.startsWith(p)) && !ENFORCED_EXEMPT.some((p) => k.startsWith(p));
-const enforced = [...unknownKeys.entries()].filter(([k]) => isEnforced(k));
-const baselined = [...unknownKeys.entries()].filter(([k]) => !isEnforced(k) && baselineKeys.has(k));
-const fresh = [...unknownKeys.entries()].filter(([k]) => !isEnforced(k) && !baselineKeys.has(k));
+const { enforced, baselined, fresh, staleBaseline } = classifyUnknownKeys(
+  collectLiteralKeyRefs(keyRefs),
+  {
+    baselineKeys,
+    enforcedPrefixes: ENFORCED_PREFIXES,
+    enforcedExempt: ENFORCED_EXEMPT,
+    allowlist: KEY_ALLOWLIST,
+    hasKey,
+  },
+);
 
 // 基线缩水（键补上了 / 那处 t() 删了）本身是好事，但基线行留着就变成无人问的
 // 永久豁免。所以 stale 判红，强制删行——空基线是目标状态。
-const stillMissing = new Set([...enforced.map(([k]) => k), ...baselined.map(([k]) => k)]);
-for (const k of baselineKeys) if (!stillMissing.has(k)) baselineStale++;
+baselineStale += staleBaseline.length;
 
 if (baselined.length) {
   console.log(
@@ -452,7 +451,7 @@ for (const tree of sourceTrees) {
     for (const m of text.matchAll(TERNARY_T_RE)) {
       for (const key of [m[1], m[2]]) {
         if (!key.includes(".")) continue;
-        if (hasKey(tree.localeSource, key)) continue;
+        if (hasKey(key, tree.localeSource)) continue;
         if (!dynamicVarKeys.has(key)) dynamicVarKeys.add(key);
         // 三元分支也是字面量缺失 → 与字面量扫描同样判红
         if (!KEY_ALLOWLIST.has(key)) {

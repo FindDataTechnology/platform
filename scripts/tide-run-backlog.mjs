@@ -368,6 +368,21 @@ export function storyExemptionDispatchGate({ changeId = null, proposalText = "",
 }
 
 /**
+ * 某个 change 读 proposal.md 的候选路径（tide-story-gate-reads-main 1.1）。
+ * canonical（主仓 = 执行脚本所在仓库根，即 fallbackRoot）优先：主仓存在该 change 的
+ * proposal.md 时**只用主仓文本**——落后数百提交的 stale worktree 旧副本不得覆盖，
+ * 也不得用来「洗白」主仓非法豁免；仅当主仓没有该 change 的 proposal.md 时，才退回
+ * repoRoot（worktree）副本判定。
+ */
+export function storyGateProposalPathsOf({ change, repoRoot = "", fallbackRoot = null } = {}) {
+  const rel = path.join("openspec", "changes", change, "proposal.md");
+  const canonical = fallbackRoot ? path.join(fallbackRoot, rel) : null;
+  const worktree = path.join(repoRoot, rel);
+  if (canonical && existsSync(canonical)) return [canonical];
+  return [worktree];
+}
+
+/**
  * 对一批 change 读 proposal 并应用派发闸；返回被拒的 gate 结果数组（空 = 放行）。
  * 只读：不碰台账/工作树。开关关闭时连文件都不读（字节等价回滚）。
  */
@@ -375,10 +390,7 @@ export function storyGateRefusalsOf({ changes = [], repoRoot = "", fallbackRoot 
   if (!storyGateEnabled(env)) return [];
   const refusals = [];
   for (const change of changes) {
-    const candidates = [
-      path.join(repoRoot, "openspec", "changes", change, "proposal.md"),
-      ...(fallbackRoot ? [path.join(fallbackRoot, "openspec", "changes", change, "proposal.md")] : []),
-    ];
+    const candidates = storyGateProposalPathsOf({ change, repoRoot, fallbackRoot });
     let proposalText = "";
     for (const file of candidates) {
       if (!existsSync(file)) continue;
