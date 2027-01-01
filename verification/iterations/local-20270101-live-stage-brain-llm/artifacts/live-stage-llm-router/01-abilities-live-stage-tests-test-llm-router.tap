@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: catalog 给出全部语料（含 id/关键词/开场句/正文）
+ok 1 - catalog 给出全部语料（含 id/关键词/开场句/正文）
+  ---
+  duration_ms: 0.434125
+  type: 'test'
+  ...
+# Subtest: route=corpus：大模型只看目录选 id，措辞仍走固定语料（probe 不登记待补）
+ok 2 - route=corpus：大模型只看目录选 id，措辞仍走固定语料（probe 不登记待补）
+  ---
+  duration_ms: 15.918625
+  type: 'test'
+  ...
+# Subtest: route=llm：语料答不了的泛问题由大模型依据已核实资料兜底
+ok 3 - route=llm：语料答不了的泛问题由大模型依据已核实资料兜底
+  ---
+  duration_ms: 4.290916
+  type: 'test'
+  ...
+# Subtest: route=followup：模型判定该待补
+ok 4 - route=followup：模型判定该待补
+  ---
+  duration_ms: 1.302083
+  type: 'test'
+  ...
+# Subtest: 坏 id / 坏 JSON / 资料不足 → 一律回落 followup，不抛错
+ok 5 - 坏 id / 坏 JSON / 资料不足 → 一律回落 followup，不抛错
+  ---
+  duration_ms: 3.127709
+  type: 'test'
+  ...
+# Subtest: 上游 500 → 回落 followup 且熔断，下一次直接 circuit-open 不再打网关
+ok 6 - 上游 500 → 回落 followup 且熔断，下一次直接 circuit-open 不再打网关
+  ---
+  duration_ms: 2.427084
+  type: 'test'
+  ...
+# Subtest: intro.answer probe：未命中返回 miss 且不写待补；正式调用才登记
+ok 7 - intro.answer probe：未命中返回 miss 且不写待补；正式调用才登记
+  ---
+  duration_ms: 1.087958
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 158.924958

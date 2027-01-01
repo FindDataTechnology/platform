@@ -139,10 +139,11 @@ test("A2 四个 live 预设逐一生效：标题/正文/字幕块都在安全矩
     "--headless=new", `--remote-debugging-port=${cdp}`, `--user-data-dir=${path.join(root, "chrome")}`,
     "--no-first-run", "--no-default-browser-check", "--window-size=1080,1920", "about:blank",
   ], { stdio: "ignore" });
-  t.after(() => {
+  t.after(async () => {
     chrome.kill("SIGKILL");
     srv.proc.kill("SIGKILL");
-    fs.rmSync(root, { recursive: true, force: true });
+    if (chrome.exitCode === null) await new Promise((resolve) => { chrome.once("exit", resolve); setTimeout(resolve, 1000).unref?.(); });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
   await waitFor(async () => {
     try { return (await fetch(`http://127.0.0.1:${cdp}/json/version`)).ok; } catch (e) { return false; }

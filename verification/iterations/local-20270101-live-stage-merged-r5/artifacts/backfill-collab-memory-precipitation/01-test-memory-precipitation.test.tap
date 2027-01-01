@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: extract: adds runtime evidence/source, supports aliases, isolates invalid items
+ok 1 - extract: adds runtime evidence/source, supports aliases, isolates invalid items
+  ---
+  duration_ms: 1.672166
+  type: 'test'
+  ...
+# Subtest: plan: adopt -> merge pending -> reuse exact active -> supersede different content -> rejected frozen
+ok 2 - plan: adopt -> merge pending -> reuse exact active -> supersede different content -> rejected frozen
+  ---
+  duration_ms: 0.81075
+  type: 'test'
+  ...
+# Subtest: plan: another tenant/address active entry never matches
+ok 3 - plan: another tenant/address active entry never matches
+  ---
+  duration_ms: 0.105375
+  type: 'test'
+  ...
+# Subtest: usage receipt: deterministic per (entryId, turnKey), requires entryId
+ok 4 - usage receipt: deterministic per (entryId, turnKey), requires entryId
+  ---
+  duration_ms: 0.452667
+  type: 'test'
+  ...
+# Subtest: audit: pending/accepted/rejected, recommendation/kind distribution, receipt + reuse ratios
+ok 5 - audit: pending/accepted/rejected, recommendation/kind distribution, receipt + reuse ratios
+  ---
+  duration_ms: 0.327334
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 85.875292

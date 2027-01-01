@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: rbac-policy-seed creates missing templates and is idempotent
+ok 1 - rbac-policy-seed creates missing templates and is idempotent
+  ---
+  duration_ms: 519.526917
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 640.388958

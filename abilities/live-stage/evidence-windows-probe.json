@@ -1,0 +1,28 @@
+{
+  "schema": "ability-evidence/1",
+  "capturedAt": "2026-12-31T21:15:00+08:00",
+  "host": "windows-laptop (100.64.0.10)",
+  "evidenceMode": "mixed",
+  "note": "CI 内运行 scripts/test-live-stage-abilities.mjs 验证能力清单、频道矩阵与真实契约文件；下列为同日 Windows 真机实测读数（含用户可见面 live 频道与新 brain 进程，且为 meeting-presence 合入后的 4 abilities/4 channels 读数），非 CI 内重复抓拍。",
+  "contractSelfTest": "PASS live-stage abilities: 4 abilities, 4 channels, corpus=1.2.0/43 items",
+  "meetingPresenceSelfTest": "cd D:\\live-stage\\ability; node --test tests/test-meeting-presence.mjs → tests 15 / pass 15 / fail 0（windows-laptop，2026-12-31 23:15 +08:00，含 answer-guard 2 条 + readWavHeader chunk 1 条）",
+  "syntaxChecks": [
+    "node --check brain.mjs",
+    "node --check meet.mjs"
+  ],
+  "brainRestart": "alive brain pid 28804; corpus=live v1.2.0/43 items",
+  "liveProbe": {
+    "ok": true,
+    "obj": "yizuo",
+    "kind": "object",
+    "recipe": "product",
+    "version": "1.2.0",
+    "speech": "壹座是这套体系的地基，先给你一句话。壹座 Base 是全功能 agent 工作台，让你构建并真正拥有自己的 Harness，开源、本地优先、可自托管。要不要我打开壹座的页面，你看着界面听？",
+    "ms": 625
+  },
+  "httpState": {
+    "GET /state": "corpus.version=1.2.0, items=43, persona=小研, boot=true",
+    "GET /layout.json": "channel=live, preset=douyin-phone, top=170, bottom=660, left=44, right=44"
+  },
+  "blueprintStoryProbe": "pass us-zhiyu-voice-meeting.acc-zhiyu-voice-1: 真跑：会中场主点名分身 → 分身回应回写会话文字记录 → to-say 取到 → speak 合成语音"
+}

@@ -6,28 +6,120 @@ bindings:
   story: us-zhiyu-communication-orchestration-loop
   scenario: acc-zhiyu-communication-orch-1
   title: zhiyu-communication 领域的长程编排与自迭代闭环
-  evidenceMode: mock
-  note: zhiyu-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-zhiyu-communication-orchestration-loop --scenario acc-zhiyu-communication-orch-1：读取真实 product-blueprints/zhiyu-communication.yaml 与 verification/bindings 分片做领域编排巡检，实测切出 7 个互不重叠工作包/7 包占 7 槽/12 条绑定；wrapper lib/test/zhiyu-comm-orch-stories.test.mjs 用例实跑通过，无桩。
   tests:
   - kind: node
-    file: lib/domain-orchestration.test.mjs
+    file: lib/test/zhiyu-comm-orch-stories.test.mjs
 - id: bind-zhiyu-communication-orch-2
   blueprint: product-blueprints/zhiyu-communication.yaml
   story: us-zhiyu-communication-acp-packet-parallel
   scenario: acc-zhiyu-communication-pkt-1
   title: zhiyu-communication 的 18 槽工作包切分与 ACP 并行派发
-  evidenceMode: mock
-  note: zhiyu-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-zhiyu-communication-acp-packet-parallel --scenario acc-zhiyu-communication-pkt-1：读取真实 product-blueprints/zhiyu-communication.yaml 与 verification/bindings 分片做领域编排巡检，实测切出 7 个互不重叠工作包/7 包占 7 槽/12 条绑定；wrapper lib/test/zhiyu-comm-orch-stories.test.mjs 用例实跑通过，无桩。
   tests:
   - kind: node
-    file: lib/domain-orchestration.test.mjs
+    file: lib/test/zhiyu-comm-orch-stories.test.mjs
 - id: bind-zhiyu-communication-orch-3
   blueprint: product-blueprints/zhiyu-communication.yaml
   story: us-zhiyu-communication-evidence-self-iteration
   scenario: acc-zhiyu-communication-iter-1
   title: zhiyu-communication 场景级验证绑定与自迭代收敛
-  evidenceMode: mock
-  note: zhiyu-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-zhiyu-communication-evidence-self-iteration --scenario acc-zhiyu-communication-iter-1：读取真实 product-blueprints/zhiyu-communication.yaml 与 verification/bindings 分片做领域编排巡检，实测切出 7 个互不重叠工作包/7 包占 7 槽/12 条绑定；wrapper lib/test/zhiyu-comm-orch-stories.test.mjs 用例实跑通过，无桩。
   tests:
   - kind: node
-    file: lib/domain-orchestration.test.mjs
+    file: lib/test/zhiyu-comm-orch-stories.test.mjs
+- id: bind-zhiyu-communication-orch-loop-a2
+  blueprint: product-blueprints/zhiyu-communication.yaml
+  story: us-zhiyu-communication-orchestration-loop
+  scenario: acc-zhiyu-communication-orch-2
+  title: 编排模块缺失 → 批次验收如实报 gap，不把 scaffold 当 implemented
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-zhiyu-communication-orchestration-loop --scenario acc-zhiyu-communication-orch-2（lib/test/zhiyu-comm-orch-stories.test.mjs 断言 exit 0、stdout 为 pass 行且含「范式门如实报 gap」「不冒充 implemented」）；脚本真读仓内 zhiyu-communication 蓝图与模块实现/绑定分片。
+  tests:
+  - kind: node
+    file: lib/test/zhiyu-comm-orch-stories.test.mjs
+- id: bind-zhiyu-communication-pkt-conflict-a2
+  blueprint: product-blueprints/zhiyu-communication.yaml
+  story: us-zhiyu-communication-acp-packet-parallel
+  scenario: acc-zhiyu-communication-pkt-2
+  title: 工作包所有权/绑定分片冲突闸会响，冲突包被拒或重切分片
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-zhiyu-communication-acp-packet-parallel --scenario acc-zhiyu-communication-pkt-2（lib/test/zhiyu-comm-orch-stories.test.mjs 断言真实计划 0 冲突、合成 story 重叠与分片重复两类冲突均被检出）。
+  tests:
+  - kind: node
+    file: lib/test/zhiyu-comm-orch-stories.test.mjs
+- id: bind-zhiyu-communication-iter-gap-a2
+  blueprint: product-blueprints/zhiyu-communication.yaml
+  story: us-zhiyu-communication-evidence-self-iteration
+  scenario: acc-zhiyu-communication-iter-2
+  title: 未闭合缺口如实标 gap 进入下一轮
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-zhiyu-communication-evidence-self-iteration --scenario acc-zhiyu-communication-iter-2（lib/test/zhiyu-comm-orch-stories.test.mjs 断言编排评估如实记 gap：domain-pinned,pin-0.4.0,solution-instance-healthy,pattern-gates，3 条长程故事 + 3 条绑定）。
+  tests:
+  - kind: node
+    file: lib/test/zhiyu-comm-orch-stories.test.mjs
+- id: bind-zhiyu-communication-one-table-a1
+  blueprint: product-blueprints/zhiyu-communication.yaml
+  story: us-zc-one-table
+  scenario: A1
+  title: 站内 + IM 同一在场主体，回复从正确渠道返回
+  evidenceMode: mixed
+  note: 真子进程跑 scripts/test-zhiyu-comm-stories.mjs --story us-zc-one-table --scenario A1（lib/test/zhiyu-comm-stories.test.mjs 断言 pass 行）：真起 registerZhiyuRoutes HTTP 路由栈 + 真 SQLite 临时 store，站内与 IM 群桥消息归并到 owner@x 同一 user principal，同一批 agent 回复 seq=3,5,7 站内/IM 双面一致；agent 回复文本由本地上游回调桩注入（不调用真实模型）。
+  tests:
+  - kind: node
+    file: lib/test/zhiyu-comm-stories.test.mjs
+- id: bind-zhiyu-communication-one-table-a2
+  blueprint: product-blueprints/zhiyu-communication.yaml
+  story: us-zc-one-table
+  scenario: A2
+  title: 渠道桥断连 → 明确标注不可达，不用站内冒充 IM
+  evidenceMode: mixed
+  note: 真子进程跑 scripts/test-zhiyu-comm-stories.mjs --story us-zc-one-table --scenario A2：断连入站 → bridge_unreachable retryable → HTTP 503（0 次站内冒充）；出站 3 次失败 → 房间 shared 系统事件「第 3 条回答没能送到 IM 群（telegram）…」；真 SQLite + 真 HTTP，IM 网关不可达为本地 ECONNREFUSED 真实连接失败。
+  tests:
+  - kind: node
+    file: lib/test/zhiyu-comm-stories.test.mjs
+- id: bind-zhiyu-communication-no-duplicate-a1
+  blueprint: product-blueprints/zhiyu-communication.yaml
+  story: us-zc-no-duplicate
+  scenario: A1
+  title: 同 binding + messageId 重放第二次去重，只处理一次回复一次
+  evidenceMode: mixed
+  note: 真子进程跑 scripts/test-zhiyu-comm-stories.mjs --story us-zc-no-duplicate --scenario A1：同 binding+messageId 重投两次，第二次 duplicate，人类消息 1 / 路由 1 / 回复 1 / IM 席位 1；真 HTTP 路由 + 真 SQLite store，agent 回复为本地桩。
+  tests:
+  - kind: node
+    file: lib/test/zhiyu-comm-stories.test.mjs
+- id: bind-zhiyu-communication-comm-surface-a1
+  blueprint: product-blueprints/zhiyu-communication.yaml
+  story: us-zc-comm-surface
+  scenario: A1
+  title: 交流内核消息经智语 adapter 投影到房间，带来源与线程锚；重复 messageId 不新增第二条
+  evidenceMode: real
+  note: node --test scripts/test-zhiyu-comm-adapter.mjs（5/5 通过）：真起 registerZhiyuRoutes 路由栈 + 临时 dataRoot 真实存储与 per-cell 凭证注册表，覆盖投影行 kind=agent、meta.comm 线程锚、同 messageId 幂等重试不新增第二条、普通人类消息路由并存。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-comm-adapter.mjs
+- id: bind-zhiyu-communication-comm-surface-a2
+  blueprint: product-blueprints/zhiyu-communication.yaml
+  story: us-zc-comm-surface
+  scenario: A2
+  title: 交流内核不可用不阻塞普通房间对话；adapter 投递失败明确报错不静默成功
+  evidenceMode: mixed
+  note: node --test lib/zhiyu-comm-adapter.test.mjs scripts/test-zhiyu-comm-deliver.mjs（8/8 通过）：①纯映射 + 注入 fetch 单测覆盖 500/网络异常返回 {ok:false,error} 不抛错、垃圾输入不伪造成功；②真 CLI 子进程 + 临时 SQLite 账本 + 本机 HTTP stub 覆盖投递结果 JSON 与 exit 码（无房间引用 exit 1 不请求、HTTP 500 结构化报错 exit 1、缺 message-id exit 2）。上游目标失败由本机 stub/注入 fetch 模拟。
+  tests:
+  - kind: node
+    file: lib/zhiyu-comm-adapter.test.mjs
+  - kind: node
+    file: scripts/test-zhiyu-comm-deliver.mjs
+- id: bind-zhiyu-communication-comm-surface-a3
+  blueprint: product-blueprints/zhiyu-communication.yaml
+  story: us-zc-comm-surface
+  scenario: A3
+  title: 另一租户 cell 凭证向本房间投递 → 401/403 拒绝且房间不新增消息
+  evidenceMode: real
+  note: node --test scripts/test-zhiyu-comm-adapter.mjs：真起 registerZhiyuRoutes 路由栈 + 双 cell 真实凭证（alice/bob）验证跨租户投递 401/403 拒绝、房间不新增消息行，以及 404/409/400 输入校验。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-comm-adapter.mjs

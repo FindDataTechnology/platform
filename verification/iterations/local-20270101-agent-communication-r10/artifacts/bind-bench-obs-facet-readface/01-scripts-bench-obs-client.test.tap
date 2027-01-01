@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: validateSnapshot requires contract fields
+ok 1 - validateSnapshot requires contract fields
+  ---
+  duration_ms: 0.792791
+  type: 'test'
+  ...
+# Subtest: validateSnapshot rejects non-null value for no_denominator
+ok 2 - validateSnapshot rejects non-null value for no_denominator
+  ---
+  duration_ms: 0.106083
+  type: 'test'
+  ...
+# Subtest: snapshotsSafe fails closed on contract violation
+ok 3 - snapshotsSafe fails closed on contract violation
+  ---
+  duration_ms: 0.304542
+  type: 'test'
+  ...
+# Subtest: read switch cutover (2026-12-28): tide_eval_v2 defaults to bench_obs, explicit env rolls back to legacy
+ok 4 - read switch cutover (2026-12-28): tide_eval_v2 defaults to bench_obs, explicit env rolls back to legacy
+  ---
+  duration_ms: 0.673959
+  type: 'test'
+  ...
+# Subtest: legacy eval snapshot writes stop while the cutover is on and resume on rollback
+ok 5 - legacy eval snapshot writes stop while the cutover is on and resume on rollback
+  ---
+  duration_ms: 0.089792
+  type: 'test'
+  ...
+# Subtest: EVAL_V2 field maps cover the full 64-definition catalog read face
+ok 6 - EVAL_V2 field maps cover the full 64-definition catalog read face
+  ---
+  duration_ms: 0.145
+  type: 'test'
+  ...
+# Subtest: readMetricGroup honors an explicit definitions override (full 64-field eval read face)
+ok 7 - readMetricGroup honors an explicit definitions override (full 64-field eval read face)
+  ---
+  duration_ms: 0.241958
+  type: 'test'
+  ...
+# Subtest: mergeEvalV2MetricGroup overlays all 41 daily + 23 batch fields and fails closed on missing points
+ok 8 - mergeEvalV2MetricGroup overlays all 41 daily + 23 batch fields and fails closed on missing points
+  ---
+  duration_ms: 1.143667
+  type: 'test'
+  ...
+# Subtest: mergeEvalV2MetricGroup fails closed when a batch point is missing inside a batch bucket
+ok 9 - mergeEvalV2MetricGroup fails closed when a batch point is missing inside a batch bucket
+  ---
+  duration_ms: 0.210875
+  type: 'test'
+  ...
+# Subtest: validateSnapshotsResponse validates body envelope
+ok 10 - validateSnapshotsResponse validates body envelope
+  ---
+  duration_ms: 0.123458
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 89.129833

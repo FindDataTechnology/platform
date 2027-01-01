@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: A1 命中语料条目：返回 hook+body+cta 三段回答并带对应舞台意图
+ok 1 - A1 命中语料条目：返回 hook+body+cta 三段回答并带对应舞台意图
+  ---
+  duration_ms: 112.540375
+  type: 'test'
+  ...
+# Subtest: A2 未命中：如实说明并登记待补；同一问题重复问不产生重复待补记录
+ok 2 - A2 未命中：如实说明并登记待补；同一问题重复问不产生重复待补记录
+  ---
+  duration_ms: 106.01625
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 346.682416

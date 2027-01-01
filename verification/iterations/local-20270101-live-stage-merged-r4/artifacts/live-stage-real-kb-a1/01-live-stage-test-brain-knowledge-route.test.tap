@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: 知库有答案（不在固定语料内）→ 播出带知库出处的回答，点名命中条目
+ok 1 - 知库有答案（不在固定语料内）→ 播出带知库出处的回答，点名命中条目
+  ---
+  duration_ms: 990.620083
+  type: 'test'
+  ...
+# Subtest: 知库不可达 → 如实回落待补话术并登记待补，不把本地兜底说成知库答案
+ok 2 - 知库不可达 → 如实回落待补话术并登记待补，不把本地兜底说成知库答案
+  ---
+  duration_ms: 935.658375
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2055.541167

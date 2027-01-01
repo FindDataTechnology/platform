@@ -1,0 +1,184 @@
+TAP version 13
+# Subtest: parseDutyJsonFromText: plain / fenced / prose-wrapped / non-JSON
+ok 1 - parseDutyJsonFromText: plain / fenced / prose-wrapped / non-JSON
+  ---
+  duration_ms: 1.367959
+  type: 'test'
+  ...
+# Subtest: validateDutyOutput: valid contract passes; missing evidence / bad status / bad escalate fail
+ok 2 - validateDutyOutput: valid contract passes; missing evidence / bad status / bad escalate fail
+  ---
+  duration_ms: 0.29825
+  type: 'test'
+  ...
+# Subtest: collectTideWatchInput: parses real-shaped probe outputs and flags red lines
+ok 3 - collectTideWatchInput: parses real-shaped probe outputs and flags red lines
+  ---
+  duration_ms: 1.353291
+  type: 'test'
+  ...
+# Subtest: collectTideWatchInput: stale heartbeat + low disk + failing probes yield honest flags, never a healthy reading
+ok 4 - collectTideWatchInput: stale heartbeat + low disk + failing probes yield honest flags, never a healthy reading
+  ---
+  duration_ms: 0.24725
+  type: 'test'
+  ...
+# Subtest: dutyReportFileName: stable stamp + sanitized duty/status
+ok 5 - dutyReportFileName: stable stamp + sanitized duty/status
+  ---
+  duration_ms: 0.19575
+  type: 'test'
+  ...
+# Subtest: runner --plan-only: capability resolution picks planner for tide-watch, degrades by capability, fails honestly
+ok 6 - runner --plan-only: capability resolution picks planner for tide-watch, degrades by capability, fails honestly
+  ---
+  duration_ms: 454.617583
+  type: 'test'
+  ...
+# Subtest: runner with fake facet: exit codes distinguish healthy(0) / issue(3) / unknown(4) / contract or chat failure(1)
+ok 7 - runner with fake facet: exit codes distinguish healthy(0) / issue(3) / unknown(4) / contract or chat failure(1)
+  ---
+  duration_ms: 1700.886375
+  type: 'test'
+  ...
+# Subtest: runner routes doubao harness through the CDP bridge (FACET_ACP_BIN), unless killed by TIDE_DOUBAO_CDP_BRIDGE=0
+ok 8 - runner routes doubao harness through the CDP bridge (FACET_ACP_BIN), unless killed by TIDE_DOUBAO_CDP_BRIDGE=0
+  ---
+  duration_ms: 671.204625
+  type: 'test'
+  ...
+# Subtest: runStewardDutyRound: healthy answer → exit 0, validated, planner selected, report on disk
+ok 9 - runStewardDutyRound: healthy answer → exit 0, validated, planner selected, report on disk
+  ---
+  duration_ms: 12.165375
+  type: 'test'
+  ...
+# Subtest: runStewardDutyRound: issue settles as success (exit 3) with the verdict untouched; unknown is NOT a pass (exit 4)
+ok 10 - runStewardDutyRound: issue settles as success (exit 3) with the verdict untouched; unknown is NOT a pass (exit 4)
+  ---
+  duration_ms: 3.247208
+  type: 'test'
+  ...
+# Subtest: runStewardDutyRound: contract break / non-JSON / bad stopReason → exit 1, validated:false, no report
+ok 11 - runStewardDutyRound: contract break / non-JSON / bad stopReason → exit 1, validated:false, no report
+  ---
+  duration_ms: 3.763709
+  type: 'test'
+  ...
+# Subtest: runStewardDutyRound: openSession throw / handle without turn / turn throw → exit 1, validated:false
+ok 12 - runStewardDutyRound: openSession throw / handle without turn / turn throw → exit 1, validated:false
+  ---
+  duration_ms: 2.38625
+  type: 'test'
+  ...
+# Subtest: runStewardDutyRound: bare session handle accepted; an unprepared work dir fails structurally (no session opened)
+ok 13 - runStewardDutyRound: bare session handle accepted; an unprepared work dir fails structurally (no session opened)
+  ---
+  duration_ms: 2.160541
+  type: 'test'
+  ...
+# Subtest: runStewardDutyRound: a report that cannot be written is a FAILED run (no auditable artifact)
+ok 14 - runStewardDutyRound: a report that cannot be written is a FAILED run (no auditable artifact)
+  ---
+  duration_ms: 2.008042
+  type: 'test'
+  ...
+# Subtest: runStewardDutyRound: unknown duty / no eligible role / --plan-only never open a session
+ok 15 - runStewardDutyRound: unknown duty / no eligible role / --plan-only never open a session
+  ---
+  duration_ms: 1.075708
+  type: 'test'
+  ...
+# Subtest: runner and runStewardDutyRound produce the same report for the same fixture (one implementation)
+ok 16 - runner and runStewardDutyRound produce the same report for the same fixture (one implementation)
+  ---
+  duration_ms: 331.38025
+  type: 'test'
+  ...
+# Subtest: runStewardDutyRound: same-second rounds keep their own audit reports (no silent overwrite)
+ok 17 - runStewardDutyRound: same-second rounds keep their own audit reports (no silent overwrite)
+  ---
+  duration_ms: 2.582958
+  type: 'test'
+  ...
+# Subtest: uniqueReportPath: a taken name gets -2/-3 …, a free name is untouched
+ok 18 - uniqueReportPath: a taken name gets -2/-3 …, a free name is untouched
+  ---
+  duration_ms: 0.106791
+  type: 'test'
+  ...
+# Subtest: memory: recall block lands after the read-only constraint, before the output contract
+ok 19 - memory: recall block lands after the read-only constraint, before the output contract
+  ---
+  duration_ms: 0.147291
+  type: 'test'
+  ...
+# Subtest: memory: prepareDutyMemory 三态 —— 关闭 / 无令牌 / 有令牌（令牌进 env，recall 进 prompt）
+ok 20 - memory: prepareDutyMemory 三态 —— 关闭 / 无令牌 / 有令牌（令牌进 env，recall 进 prompt）
+  ---
+  duration_ms: 0.941666
+  type: 'test'
+  ...
+# Subtest: memory: dutyMemoryReport 只陈述发生过的事（此前 written 恒 false，record 之后才有真值）
+ok 21 - memory: dutyMemoryReport 只陈述发生过的事（此前 written 恒 false，record 之后才有真值）
+  ---
+  duration_ms: 0.102708
+  type: 'test'
+  ...
+# Subtest: runner memory: --no-memory / 无令牌 / 不可达三条降级路径都不改判词与退出码
+ok 22 - runner memory: --no-memory / 无令牌 / 不可达三条降级路径都不改判词与退出码
+  ---
+  duration_ms: 818.204125
+  type: 'test'
+  ...
+# Subtest: runStewardDutyRound: a stalled ACP turn is cut at timeoutMs and cancels/stops the session
+ok 23 - runStewardDutyRound: a stalled ACP turn is cut at timeoutMs and cancels/stops the session
+  ---
+  duration_ms: 42.829667
+  type: 'test'
+  ...
+# Subtest: runStewardDutyRound: a stalled openSession is also bounded by the round deadline
+ok 24 - runStewardDutyRound: a stalled openSession is also bounded by the round deadline
+  ---
+  duration_ms: 43.424333
+  type: 'test'
+  ...
+# Subtest: validateDutyOutput: optional escalate.suggestedAction is a contract field, not a hint
+ok 25 - validateDutyOutput: optional escalate.suggestedAction is a contract field, not a hint
+  ---
+  duration_ms: 0.793167
+  type: 'test'
+  ...
+# Subtest: watchActActorForRound: the actor is escalate.to resolved against the manifest matrix
+ok 26 - watchActActorForRound: the actor is escalate.to resolved against the manifest matrix
+  ---
+  duration_ms: 0.494375
+  type: 'test'
+  ...
+# Subtest: runWatchActForDutyRound: every gate short of (act+issue+valid contract+suggestion) never reads policy or execs
+ok 27 - runWatchActForDutyRound: every gate short of (act+issue+valid contract+suggestion) never reads policy or execs
+  ---
+  duration_ms: 0.332458
+  type: 'test'
+  ...
+# Subtest: runWatchActForDutyRound: act + issue + whitelisted action runs exact argv; non-steward/denied stay 0
+ok 28 - runWatchActForDutyRound: act + issue + whitelisted action runs exact argv; non-steward/denied stay 0
+  ---
+  duration_ms: 1.480208
+  type: 'test'
+  ...
+# Subtest: runStewardDutyRound: watch.act defaults off; dry-run lands in report; bad suggestion is contract failure
+ok 29 - runStewardDutyRound: watch.act defaults off; dry-run lands in report; bad suggestion is contract failure
+  ---
+  duration_ms: 3.228209
+  type: 'test'
+  ...
+1..29
+# tests 29
+# suites 0
+# pass 29
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4217.347083

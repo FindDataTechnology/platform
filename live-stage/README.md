@@ -12,7 +12,8 @@
 | `ability/` | 能力包：`stage-present`（画布与安全区）、`voice-tts`、`intro-corpus`、`meeting-presence`、`meeting-stt` |
 | `content/` | 语料与配方：`active.json` 指向 `corpora/<版本>.json`，`scenes/<场景>.json`，`recipes.json`、`schema.json` |
 | `scripts/` | 导演与场景装配：`director.mjs`、`browse.mjs`、`setup-*-scene.mjs`、`lint.mjs`、`check-repo-hygiene.mjs` 等 |
-| `ops/` | Windows 启动与运维脚本（`*.ps1` / `*.bat`） |
+| `ops/` | Windows 启动与运维脚本（`*.ps1` / `*.bat`）：`install-live-stage.ps1`（裸机首装）、`run-*.bat`（分层相对路径启动）、`restart-*.ps1`、`doctor.mjs`（体检）、`live-stage-watch-tool.mjs`（fleet 值守工具） |
+| `fetcher/` | 弹幕 fetcher（Python）：`run_fetcher.py`（常驻 supervisor：查开播状态→连 WS→看门狗重连）、`liveMan.py` 等 DouyinLiveWebFetcher 精简源码；弹幕写 `<LIVE_STAGE_ROOT>/danmaku.jsonl`，依赖见 `requirements.txt` |
 
 ## 四个面（舞台页 / 浏览器场景 / 片库 / 入场页）
 

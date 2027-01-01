@@ -1,0 +1,100 @@
+TAP version 13
+# Subtest: real mobile checkpoint catalog validates and covers every Maestro flow
+ok 1 - real mobile checkpoint catalog validates and covers every Maestro flow
+  ---
+  duration_ms: 9.746292
+  type: 'test'
+  ...
+# Subtest: tabs flow reaches Scheduled and Library through the work-mode More hub
+ok 2 - tabs flow reaches Scheduled and Library through the work-mode More hub
+  ---
+  duration_ms: 0.264333
+  type: 'test'
+  ...
+# Subtest: capture flow keeps its seven stable legacy checkpoint ids
+ok 3 - capture flow keeps its seven stable legacy checkpoint ids
+  ---
+  duration_ms: 1.233375
+  type: 'test'
+  ...
+# Subtest: every flow screenshot has a label and no screenshot is undeclared
+ok 4 - every flow screenshot has a label and no screenshot is undeclared
+  ---
+  duration_ms: 1.509083
+  type: 'test'
+  ...
+# Subtest: parseTakeScreenshotCommands rejects a screenshot without a path
+ok 5 - parseTakeScreenshotCommands rejects a screenshot without a path
+  ---
+  duration_ms: 0.545417
+  type: 'test'
+  ...
+# Subtest: validateCatalog passes a clean fixture
+ok 6 - validateCatalog passes a clean fixture
+  ---
+  duration_ms: 2.030792
+  type: 'test'
+  ...
+# Subtest: validateCatalog names undeclared, missing, reordered and duplicate checkpoints
+ok 7 - validateCatalog names undeclared, missing, reordered and duplicate checkpoints
+  ---
+  duration_ms: 3.62575
+  type: 'test'
+  ...
+# Subtest: validateCatalog catches duplicate ids across registered flows
+ok 8 - validateCatalog catches duplicate ids across registered flows
+  ---
+  duration_ms: 2.193375
+  type: 'test'
+  ...
+# Subtest: reconcileEvidence requires every declared flow and checkpoint, with no extras
+ok 9 - reconcileEvidence requires every declared flow and checkpoint, with no extras
+  ---
+  duration_ms: 0.322917
+  type: 'test'
+  ...
+# Subtest: CLI validate and snippet are directly runnable by an AI or human
+ok 10 - CLI validate and snippet are directly runnable by an AI or human
+  ---
+  duration_ms: 240.594334
+  type: 'test'
+  ...
+# Subtest: mobile-evidence-index enforces the catalog at runtime and carries metadata
+ok 11 - mobile-evidence-index enforces the catalog at runtime and carries metadata
+  ---
+  duration_ms: 246.149334
+  type: 'test'
+  ...
+# Subtest: every real flow records its walkthrough and the catalog carries platform story mappings
+ok 12 - every real flow records its walkthrough and the catalog carries platform story mappings
+  ---
+  duration_ms: 1.74175
+  type: 'test'
+  ...
+# Subtest: validateCatalog rejects a flow without a paired optional walkthrough recording
+ok 13 - validateCatalog rejects a flow without a paired optional walkthrough recording
+  ---
+  duration_ms: 3.026083
+  type: 'test'
+  ...
+# Subtest: reconcileRecordings requires the expected walkthrough per flow
+ok 14 - reconcileRecordings requires the expected walkthrough per flow
+  ---
+  duration_ms: 1.187792
+  type: 'test'
+  ...
+# Subtest: acceptanceByStory maps flow evidence to story acceptance refs and rejects malformed declarations
+ok 15 - acceptanceByStory maps flow evidence to story acceptance refs and rejects malformed declarations
+  ---
+  duration_ms: 2.789958
+  type: 'test'
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 634.230292

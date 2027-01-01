@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: buildNotifyEnvelope: alert to topic:ops.alerts with delivery+event anchors
+ok 1 - buildNotifyEnvelope: alert to topic:ops.alerts with delivery+event anchors
+  ---
+  duration_ms: 2.829959
+  type: 'test'
+  ...
+# Subtest: buildNotifyEnvelope: keeps caller dedupeKey, maps critical→urgent, title falls back to event
+ok 2 - buildNotifyEnvelope: keeps caller dedupeKey, maps critical→urgent, title falls back to event
+  ---
+  duration_ms: 0.31825
+  type: 'test'
+  ...
+# Subtest: A1 handleNotify files form=alert / to=topic:ops.alerts with delivery+event refs
+ok 3 - A1 handleNotify files form=alert / to=topic:ops.alerts with delivery+event refs
+  ---
+  duration_ms: 29.262875
+  type: 'test'
+  ...
+# Subtest: A2 ordering: ledger insert happens BEFORE deliver (deliver-first fails here)
+ok 4 - A2 ordering: ledger insert happens BEFORE deliver (deliver-first fails here)
+  ---
+  duration_ms: 13.482291
+  type: 'test'
+  ...
+# Subtest: A3 channel not configured: no throw, delivery says not_configured, ledger row still exists
+ok 5 - A3 channel not configured: no throw, delivery says not_configured, ledger row still exists
+  ---
+  duration_ms: 7.513625
+  type: 'test'
+  ...
+# Subtest: A4 broken ledger: deliver still runs, no throw, ledger.ok=false with the error
+ok 6 - A4 broken ledger: deliver still runs, no throw, ledger.ok=false with the error
+  ---
+  duration_ms: 5.614834
+  type: 'test'
+  ...
+# Subtest: A5 same dedupKey twice: one row, occurrences=2
+ok 7 - A5 same dedupKey twice: one row, occurrences=2
+  ---
+  duration_ms: 9.511
+  type: 'test'
+  ...
+# Subtest: A6 store unavailable: degrade-open, notify still delivered
+ok 8 - A6 store unavailable: degrade-open, notify still delivered
+  ---
+  duration_ms: 1.673625
+  type: 'test'
+  ...
+# Subtest: A7 unroutable channel set: throws, but the ledger row is already filed
+ok 9 - A7 unroutable channel set: throws, but the ledger row is already filed
+  ---
+  duration_ms: 42.725458
+  type: 'test'
+  ...
+# Subtest: A8 report sink crash: throws after delivery, ledger row still there
+ok 10 - A8 report sink crash: throws after delivery, ledger row still there
+  ---
+  duration_ms: 12.007375
+  type: 'test'
+  ...
+# Subtest: recordNotifyInLedger never throws and honours the FACET_NOTIFY_LEDGER=0 rollback gate
+ok 11 - recordNotifyInLedger never throws and honours the FACET_NOTIFY_LEDGER=0 rollback gate
+  ---
+  duration_ms: 0.709709
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 385.656125

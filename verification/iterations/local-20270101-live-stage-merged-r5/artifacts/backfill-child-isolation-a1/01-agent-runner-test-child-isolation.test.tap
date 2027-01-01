@@ -1,0 +1,71 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [dsh-profile] wrote preset overlay (registry default: srv-p-runaway, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a1-NFumzF/packs-p-runaway/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a1-NFumzF/packs-p-runaway/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a1-NFumzF/packs-p-runaway/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a1-NFumzF/packs-p-runaway/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a1-NFumzF/packs-p-runaway/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-p-healthy, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a1-NFumzF/packs-p-healthy/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a1-NFumzF/packs-p-healthy/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a1-NFumzF/packs-p-healthy/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a1-NFumzF/packs-p-healthy/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a1-NFumzF/packs-p-healthy/.credentials.yaml
+# Subtest: A1: 同 runner 两个 child，一个持续超内存 → 只终止超限 child 并记事件，另一个继续服务
+ok 1 - A1: 同 runner 两个 child，一个持续超内存 → 只终止超限 child 并记事件，另一个继续服务
+  ---
+  duration_ms: 3459.508375
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-p-solo-off, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a2-ZUk17A/packs-p-solo-off/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a2-ZUk17A/packs-p-solo-off/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a2-ZUk17A/packs-p-solo-off/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a2-ZUk17A/packs-p-solo-off/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/child-iso-a2-ZUk17A/packs-p-solo-off/.credentials.yaml
+# Subtest: A2: 默认配置未启用隔离 → 行为逐字节一致，事件标注 isolation=off
+ok 2 - A2: 默认配置未启用隔离 → 行为逐字节一致，事件标注 isolation=off
+  ---
+  duration_ms: 119.968292
+  type: 'test'
+  ...
+# Subtest: config/env knobs enable isolation without changing the default
+ok 3 - config/env knobs enable isolation without changing the default
+  ---
+  duration_ms: 0.440625
+  type: 'test'
+  ...
+# Subtest: cgroup-v2 backend: writes memory.max/cpu.max/cgroup.procs and detects oom_kill
+ok 4 - cgroup-v2 backend: writes memory.max/cpu.max/cgroup.procs and detects oom_kill
+  ---
+  duration_ms: 81.554167
+  type: 'test'
+  ...
+# Subtest: cgroup-v2 unavailable degrades to the portable per-child watchdog
+ok 5 - cgroup-v2 unavailable degrades to the portable per-child watchdog
+  ---
+  duration_ms: 161.429166
+  type: 'test'
+  ...
+# Subtest: portable watchdog enforces the CPU ceiling on a sustained busy child
+ok 6 - portable watchdog enforces the CPU ceiling on a sustained busy child
+  ---
+  duration_ms: 401.48825
+  type: 'test'
+  ...
+# Subtest: portable sampler helpers parse ps CPU time and read live RSS/CPU
+ok 7 - portable sampler helpers parse ps CPU time and read live RSS/CPU
+  ---
+  duration_ms: 61.295375
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4707.782834

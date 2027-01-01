@@ -1,0 +1,20 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [knowledge] index ready (0/0 concepts)
+# [zhiyu] room zy_4356ffe438adf93718 auto-closed (idle)
+# [zhiyu] personal memory client unavailable for owner:li@x
+# Subtest: zhiyu full chain (two users, two seats, one narrative)
+ok 1 - zhiyu full chain (two users, two seats, one narrative)
+  ---
+  duration_ms: 1048.735792
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2220.480375

@@ -4,6 +4,7 @@
 // A3 lint 支持 --corpus <path> 指定夹具，默认读 active.json 指向的版本
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -38,13 +39,14 @@ test("A2 喂入 corpus-missing-cta.json：退出码非零并点名该条目缺 c
 test("A3 --corpus 指定夹具；默认读 active.json 指向的版本", () => {
   const def = runLint(["live"]);
   assert.equal(def.status, 0, def.stdout + def.stderr);
-  assert.match(def.stdout, /active\.json → live\.v1\.json/, "默认来源应为 active.json 指向的版本");
+  const activeFile = JSON.parse(fs.readFileSync(path.join(STAGE, "content", "active.json"), "utf8")).live;
+  assert.ok(def.stdout.includes(`active.json → ${activeFile}`), "默认来源应为 active.json 指向的版本");
   assert.ok(!def.stdout.includes("corpus-missing-cta"), "默认跑不得读到夹具");
 
   const fix = runLint(["live", "--corpus", FIXTURE_REL]);
   const out = `${fix.stdout}\n${fix.stderr}`;
   assert.match(out, /corpus-missing-cta\.json/, "--corpus 生效：输出应显示夹具来源");
-  assert.ok(!/active\.json → live\.v1\.json/.test(out), "指定夹具后不得再按 active.json 版本跑");
+  assert.ok(!out.includes(`active.json → ${activeFile}`), "指定夹具后不得再按 active.json 版本跑");
 
   // --corpus=<path> 等号写法同样生效
   const eq = runLint(["live", `--corpus=${FIXTURE_REL}`]);

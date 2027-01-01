@@ -1,0 +1,77 @@
+{
+  "schema": "blueprint-evidence/v1",
+  "product": "bench-observation",
+  "generatedAt": "2027-01-01T06:04:48.881Z",
+  "evidence": [
+    {
+      "storyId": "us-bench-observation-orchestration-loop",
+      "scenarioId": "acc-bench-observation-orch-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-bench-observation-orch-1/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "6246ae5353262d69"
+    },
+    {
+      "storyId": "us-bench-observation-acp-packet-parallel",
+      "scenarioId": "acc-bench-observation-pkt-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-bench-observation-orch-2/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "bc8612e553146c78"
+    },
+    {
+      "storyId": "us-bench-observation-evidence-self-iteration",
+      "scenarioId": "acc-bench-observation-iter-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-bench-observation-orch-3/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "9565b17b9af6b3f8"
+    },
+    {
+      "storyId": "us-bench-obs-facet-consumer",
+      "scenarioId": "acc-bench-obs-facet-2",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-bench-obs-facet-readface/01-scripts-bench-obs-client.test.tap",
+      "command": "node:scripts/bench-obs-client.test.mjs; node:facet/tide-eval-cutover.test.mjs; node:scripts/tide-eval-report-cutover.test.mjs; node:facet/tide-observation-route.test.mjs; node:facet/tide-overview-routes.test.mjs",
+      "result": "29 test(s) recorded; artifacts=5",
+      "criteriaHash": "1d10279c42a0d673"
+    },
+    {
+      "storyId": "us-bench-obs-health-replay",
+      "scenarioId": "acc-bench-obs-health-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-bench-obs-local-service-check/01-scripts-bench-obs-local-service-check.test.tap",
+      "command": "node:scripts/bench-obs-local-service-check.test.mjs",
+      "result": "7 test(s) recorded; artifacts=1",
+      "criteriaHash": "f44b3e60f7898e4e"
+    }
+  ]
+}

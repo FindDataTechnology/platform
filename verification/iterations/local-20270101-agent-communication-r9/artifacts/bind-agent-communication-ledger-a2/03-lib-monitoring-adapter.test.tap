@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: monitoring adapter computes heartbeat and error-rate alerts
+ok 1 - monitoring adapter computes heartbeat and error-rate alerts
+  ---
+  duration_ms: 1.299834
+  type: 'test'
+  ...
+# Subtest: every alert rule delivers to native/generic channels only
+ok 2 - every alert rule delivers to native/generic channels only
+  ---
+  duration_ms: 0.385625
+  type: 'test'
+  ...
+# Subtest: monitoring adapter evaluates quota and distill backlog rules
+ok 3 - monitoring adapter evaluates quota and distill backlog rules
+  ---
+  duration_ms: 0.166959
+  type: 'test'
+  ...
+# Subtest: a re-fired alert is suppressed inside the hour window
+ok 4 - a re-fired alert is suppressed inside the hour window
+  ---
+  duration_ms: 0.4365
+  type: 'test'
+  ...
+# Subtest: evaluate neither reads nor throws on a retired external IM config
+ok 5 - evaluate neither reads nor throws on a retired external IM config
+  ---
+  duration_ms: 0.300125
+  type: 'test'
+  ...
+# Subtest: broken ledger degrades open: the alert still fans out
+ok 6 - broken ledger degrades open: the alert still fans out
+  ---
+  duration_ms: 0.251209
+  type: 'test'
+  ...
+# Subtest: monitoring-adapter source carries no retired IM channel or module
+ok 7 - monitoring-adapter source carries no retired IM channel or module
+  ---
+  duration_ms: 0.140333
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 132.287375

@@ -24,6 +24,7 @@ const BROWSE = path.join(HERE, "browse.mjs");
 
 const PASSWORD = process.env.OBS_PASSWORD || "finddata-live-2026";
 const PAGES_FILE = path.join(HERE, "pages.json");
+const VIDEOS_FILE = path.join(RUN_ROOT, "videos", "videos.json");   // 片库登记 + 片源文件，切场景前先校验
 const [verb, arg] = process.argv.slice(2);
 
 let pages = {};
@@ -80,6 +81,16 @@ async function run() {
       try { await call("SetInputSettings", { inputName: "VideoPlayer", inputSettings: { url: "about:blank" }, overlay: true }); } catch (e) { console.log("video stop skip " + e.message); }
       console.log("video -> stop");
     } else {
+      // 放片前先校验片库登记与片源文件：不存在/未登记的 id 绝不切到空片场（退出码非 0，brain 会收回舞台）
+      let items = {};
+      try { items = JSON.parse(fs.readFileSync(VIDEOS_FILE, "utf8")).items || {}; } catch (e) { items = {}; }
+      const meta = items[arg];
+      const vfile = meta && meta.file ? path.join(RUN_ROOT, "videos", String(meta.file)) : "";
+      if (!meta || !vfile || !fs.existsSync(vfile)) {
+        console.log("video missing: " + arg + (meta ? " file=" + meta.file : " (未在 videos.json 登记)"));
+        process.exitCode = 2;
+        return;
+      }
       const url = `http://127.0.0.1:8787/video.html?id=${encodeURIComponent(arg)}&t=${Date.now()}`;
       await call("SetInputSettings", { inputName: "VideoPlayer", inputSettings: { url, width: 1080, height: 1920, fps: 30 }, overlay: true });
       await call("SetCurrentProgramScene", { sceneName: "video" });

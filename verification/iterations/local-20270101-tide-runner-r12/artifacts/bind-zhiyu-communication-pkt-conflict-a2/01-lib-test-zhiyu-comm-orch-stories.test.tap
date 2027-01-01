@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: acc-zhiyu-communication-orch-2：编排模块缺失 → 批次验收如实报 gap，不把 scaffold 当 implemented
+ok 1 - acc-zhiyu-communication-orch-2：编排模块缺失 → 批次验收如实报 gap，不把 scaffold 当 implemented
+  ---
+  duration_ms: 704.991875
+  type: 'test'
+  ...
+# Subtest: acc-zhiyu-communication-pkt-2：工作包所有权/绑定分片冲突闸会响，冲突包被拒或重切
+ok 2 - acc-zhiyu-communication-pkt-2：工作包所有权/绑定分片冲突闸会响，冲突包被拒或重切
+  ---
+  duration_ms: 370.523583
+  type: 'test'
+  ...
+# Subtest: acc-zhiyu-communication-iter-2：未闭合缺口如实标 gap 进入下一轮
+ok 3 - acc-zhiyu-communication-iter-2：未闭合缺口如实标 gap 进入下一轮
+  ---
+  duration_ms: 381.362917
+  type: 'test'
+  ...
+# Subtest: acc-zhiyu-communication-orch-1：Goal Loop 切出 7 个互不重叠工作包，每包 ≥2 条验收命令且批次 CI 留精确 SHA
+ok 4 - acc-zhiyu-communication-orch-1：Goal Loop 切出 7 个互不重叠工作包，每包 ≥2 条验收命令且批次 CI 留精确 SHA
+  ---
+  duration_ms: 410.22125
+  type: 'test'
+  ...
+# Subtest: acc-zhiyu-communication-pkt-1：7 包各占独立槽位，全局上限 18 不超发
+ok 5 - acc-zhiyu-communication-pkt-1：7 包各占独立槽位，全局上限 18 不超发
+  ---
+  duration_ms: 403.875958
+  type: 'test'
+  ...
+# Subtest: acc-zhiyu-communication-iter-1：12 条绑定全部指向真实存在测试文件，本场景已登记
+ok 6 - acc-zhiyu-communication-iter-1：12 条绑定全部指向真实存在测试文件，本场景已登记
+  ---
+  duration_ms: 329.901791
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2691.114208

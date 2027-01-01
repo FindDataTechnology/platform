@@ -17,7 +17,7 @@
 // Exit 0: covered. Exit 1: violations (or invalid waiver/expired waiver).
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { load as loadYaml } from "js-yaml";
 
@@ -51,13 +51,28 @@ export function bindingTestFiles(binding) {
     .filter(Boolean);
 }
 
+export function loadBindingFragments(manifestDir) {
+  const dir = path.join(manifestDir, "bindings");
+  if (!existsSync(dir)) return [];
+  const out = [];
+  for (const name of readdirSync(dir).sort()) {
+    if (!name.endsWith(".yaml") && !name.endsWith(".yml")) continue;
+    const doc = loadYaml(readFileSync(path.join(dir, name), "utf8"));
+    if (doc && Array.isArray(doc.bindings)) out.push(...doc.bindings);
+  }
+  return out;
+}
+
 export function loadBindings(manifestPath) {
   const raw = readFileSync(manifestPath, "utf8");
   const doc = loadYaml(raw);
   if (!doc || !Array.isArray(doc.bindings)) {
     throw new Error(`manifest has no bindings array: ${manifestPath}`);
   }
-  return doc.bindings;
+  // Parallel Tide packets own disjoint verification/bindings/*.yaml fragments that
+  // tide-verification merges into the manifest at load time; the gate must see the
+  // same merged set or fragment-bound tests read as unbound.
+  return [...doc.bindings, ...loadBindingFragments(path.dirname(manifestPath))];
 }
 
 function gitChangedFiles(base, head) {

@@ -1,0 +1,17 @@
+TAP version 13
+# PASS live-stage abilities: 4 abilities, 4 channels, corpus=1.4.0/43 items
+# Subtest: abilities/live-stage/tests/test-ability-contract.mjs
+ok 1 - abilities/live-stage/tests/test-ability-contract.mjs
+  ---
+  duration_ms: 125.230792
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 133.633792

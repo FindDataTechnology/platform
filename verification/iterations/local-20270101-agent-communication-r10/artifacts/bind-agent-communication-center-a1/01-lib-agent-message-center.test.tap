@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: parseListQuery: empty query → defaults (limit 50, no filters)
+ok 1 - parseListQuery: empty query → defaults (limit 50, no filters)
+  ---
+  duration_ms: 1.682
+  type: 'test'
+  ...
+# Subtest: parseListQuery: normalises to/state/overdue/thread/q/limit
+ok 2 - parseListQuery: normalises to/state/overdue/thread/q/limit
+  ---
+  duration_ms: 0.433166
+  type: 'test'
+  ...
+# Subtest: parseListQuery: invalid address / state / limit throw the API error codes
+ok 3 - parseListQuery: invalid address / state / limit throw the API error codes
+  ---
+  duration_ms: 0.366792
+  type: 'test'
+  ...
+# Subtest: sortForList is createdAt desc; sortForThread/assembleThread is createdAt asc
+ok 4 - sortForList is createdAt desc; sortForThread/assembleThread is createdAt asc
+  ---
+  duration_ms: 0.218541
+  type: 'test'
+  ...
+# Subtest: matchesQuery: to / state / thread / case-insensitive q on title+body (CJK works)
+ok 5 - matchesQuery: to / state / thread / case-insensitive q on title+body (CJK works)
+  ---
+  duration_ms: 1.07825
+  type: 'test'
+  ...
+# Subtest: filterOverdue: only still-owed, due-past messages; resolved / not-yet-due excluded
+ok 6 - filterOverdue: only still-owed, due-past messages; resolved / not-yet-due excluded
+  ---
+  duration_ms: 0.418459
+  type: 'test'
+  ...
+# Subtest: buildReplyEnvelope: notice reply to parent.from, same thread, replyTo parent, parent answered-able
+ok 7 - buildReplyEnvelope: notice reply to parent.from, same thread, replyTo parent, parent answered-able
+  ---
+  duration_ms: 0.412208
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 134.767334

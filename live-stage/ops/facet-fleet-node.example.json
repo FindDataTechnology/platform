@@ -1,0 +1,12 @@
+{
+  "schema": "facet-fleet/1",
+  "node": {
+    "workUrl": "postgres://fleetwork:<password>@<tailnet-host>:5432/facet_work?schema=fleet",
+    "node": "win-admin",
+    "space": "live-stage",
+    "capabilities": ["windows", "live-stage-watch"],
+    "intervalMs": 5000,
+    "tickTtlMs": 60000,
+    "taskTtlMs": 300000
+  }
+}

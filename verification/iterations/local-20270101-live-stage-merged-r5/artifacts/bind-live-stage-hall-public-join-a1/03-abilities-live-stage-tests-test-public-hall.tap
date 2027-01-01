@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: hall boots on an ephemeral port with an injected content root
+ok 1 - hall boots on an ephemeral port with an injected content root
+  ---
+  duration_ms: 151.768042
+  type: 'test'
+  ...
+# Subtest: base-path mount serves host screen, join page, qr and stats
+ok 2 - base-path mount serves host screen, join page, qr and stats
+  ---
+  duration_ms: 162.027625
+  type: 'test'
+  ...
+# Subtest: identity -> chat -> lead round trip writes leads to disk and dedupes
+ok 3 - identity -> chat -> lead round trip writes leads to disk and dedupes
+  ---
+  duration_ms: 111.439584
+  type: 'test'
+  ...
+# Subtest: leads token gate is enforced when configured
+ok 4 - leads token gate is enforced when configured
+  ---
+  duration_ms: 114.269458
+  type: 'test'
+  ...
+# Subtest: configured publicBase drives the displayed join URL
+ok 5 - configured publicBase drives the displayed join URL
+  ---
+  duration_ms: 0.196708
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 627.60675

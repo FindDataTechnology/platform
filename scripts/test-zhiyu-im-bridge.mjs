@@ -281,6 +281,14 @@ test("4.x cell inbound: bound posts, gate-off legacy, unreachable degrades prope
   });
   assert.equal(await bridgeE.handleInbound({ bot: { ...legacyBot, ownerEmail: "" }, chatKey: "-1", senderName: "张三", text: "hi" }), true);
   assert.equal(fetches.at(-1).init.headers["x-actor-email"], "");
+
+  // No room binding and no account binding → never bridged into any room;
+  // the legacy session path takes the group message (binding is the only
+  // entry criterion, never guessed from the chat key).
+  const beforeUnbound = fetches.length;
+  const unbound = { id: "b3", name: "未绑", ownerEmail: "alice@x", zhiRoomId: null, zhiAccountId: null, enabled: true };
+  assert.equal(await bridgeE.handleInbound({ bot: unbound, chatKey: "-1", senderName: "张三", text: "hi" }), false);
+  assert.equal(fetches.length, beforeUnbound, "an unbound bot must not POST into any room");
 });
 
 test("5.x cell outbound: attribution prefix, chunked long answer, cursor advance", async () => {

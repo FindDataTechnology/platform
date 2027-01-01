@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: leads API reloads the file, filters by q and collapses duplicate (sid, contact)
+ok 1 - leads API reloads the file, filters by q and collapses duplicate (sid, contact)
+  ---
+  duration_ms: 196.952458
+  type: 'test'
+  ...
+# Subtest: empty leads file yields an empty, well-formed payload
+ok 2 - empty leads file yields an empty, well-formed payload
+  ---
+  duration_ms: 125.152959
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 440.06825

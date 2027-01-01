@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: parseLaunchctlPrint extracts loaded/state/runs/lastExitCode
+ok 1 - parseLaunchctlPrint extracts loaded/state/runs/lastExitCode
+  ---
+  duration_ms: 2.754
+  type: 'test'
+  ...
+# Subtest: parsePlistFacts extracts label, interval, KeepAlive and program args
+ok 2 - parsePlistFacts extracts label, interval, KeepAlive and program args
+  ---
+  duration_ms: 0.81825
+  type: 'test'
+  ...
+# Subtest: summarizeLocalServiceStatus passes when launchd, API, collector freshness and env perms are healthy
+ok 3 - summarizeLocalServiceStatus passes when launchd, API, collector freshness and env perms are healthy
+  ---
+  duration_ms: 2.322084
+  type: 'test'
+  ...
+# Subtest: summarizeLocalServiceStatus fails on missing plist / unloaded agent / bad env perms / API down
+ok 4 - summarizeLocalServiceStatus fails on missing plist / unloaded agent / bad env perms / API down
+  ---
+  duration_ms: 0.555875
+  type: 'test'
+  ...
+# Subtest: summarizeLocalServiceStatus: collect failure is a gap, patrol/retention failure and degraded collectors are warnings
+ok 5 - summarizeLocalServiceStatus: collect failure is a gap, patrol/retention failure and degraded collectors are warnings
+  ---
+  duration_ms: 0.24175
+  type: 'test'
+  ...
+# Subtest: summarizeLocalServiceStatus warns on stale collect log and stale latest bucket, fails on missing snapshot read
+ok 6 - summarizeLocalServiceStatus warns on stale collect log and stale latest bucket, fails on missing snapshot read
+  ---
+  duration_ms: 0.158
+  type: 'test'
+  ...
+# Subtest: shanghaiBucketOf uses Asia/Shanghai natural day boundaries
+ok 7 - shanghaiBucketOf uses Asia/Shanghai natural day boundaries
+  ---
+  duration_ms: 0.383458
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 182.445166

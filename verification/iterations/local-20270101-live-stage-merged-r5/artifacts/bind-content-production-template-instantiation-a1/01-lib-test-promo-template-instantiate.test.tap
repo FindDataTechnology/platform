@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: A1 新主题实例化：产出 T01–T05 五个模板 + 3:4/16:9 两档封面，时长与比例符合清单
+ok 1 - A1 新主题实例化：产出 T01–T05 五个模板 + 3:4/16:9 两档封面，时长与比例符合清单
+  ---
+  duration_ms: 91.543125
+  type: 'test'
+  ...
+# Subtest: A2 槽位缺必填字段：明确报出缺哪个槽位并中止，不产出半成品（不写 --out）
+ok 2 - A2 槽位缺必填字段：明确报出缺哪个槽位并中止，不产出半成品（不写 --out）
+  ---
+  duration_ms: 86.265916
+  type: 'test'
+  ...
+# Subtest: 真实模板库（若在本机）：template-manifest.json 五模板时长/比例与清单逐项一致
+ok 3 - 真实模板库（若在本机）：template-manifest.json 五模板时长/比例与清单逐项一致
+  ---
+  duration_ms: 3.380666
+  type: 'test'
+  ...
+# Subtest: 错误边界：清单 schema/条目不合法、topic 非对象、计划与清单不一致、CLI 参数/读盘错误
+ok 4 - 错误边界：清单 schema/条目不合法、topic 非对象、计划与清单不一致、CLI 参数/读盘错误
+  ---
+  duration_ms: 254.1005
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 546.195458

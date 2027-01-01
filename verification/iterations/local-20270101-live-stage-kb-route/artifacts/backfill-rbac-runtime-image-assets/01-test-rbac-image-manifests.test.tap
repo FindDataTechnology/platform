@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: runtime 阶段 COPY rbac/：Pod 内可复跑 rbac-onboarding 治理检查
+ok 1 - runtime 阶段 COPY rbac/：Pod 内可复跑 rbac-onboarding 治理检查
+  ---
+  duration_ms: 0.990459
+  type: 'test'
+  ...
+# Subtest: facet 独立镜像 runtime 阶段同样 COPY rbac/
+ok 2 - facet 独立镜像 runtime 阶段同样 COPY rbac/
+  ---
+  duration_ms: 0.090334
+  type: 'test'
+  ...
+# Subtest: rbac 资产自包含：服务清单、领域登记与接入源均可 JSON 解析
+ok 3 - rbac 资产自包含：服务清单、领域登记与接入源均可 JSON 解析
+  ---
+  duration_ms: 5.339875
+  type: 'test'
+  ...
+# Subtest: runtime 阶段携带 Pod 内复跑 check/domains 的最小依赖闭包
+ok 4 - runtime 阶段携带 Pod 内复跑 check/domains 的最小依赖闭包
+  ---
+  duration_ms: 0.995375
+  type: 'test'
+  ...
+# Subtest: runtime 镜像树（platform 布局）：无 web/public 时 Pod 内 domains 与全量 check 可复跑
+ok 5 - runtime 镜像树（platform 布局）：无 web/public 时 Pod 内 domains 与全量 check 可复跑
+  ---
+  duration_ms: 234.790625
+  type: 'test'
+  ...
+# Subtest: runtime 镜像树（facet 布局）：无 web/public 且无 web/ 时 Pod 内 domains 与 check 可复跑
+ok 6 - runtime 镜像树（facet 布局）：无 web/public 且无 web/ 时 Pod 内 domains 与 check 可复跑
+  ---
+  duration_ms: 198.05025
+  type: 'test'
+  ...
+# Subtest: runtime 镜像树（DOMAINS_CATALOG_FILE 挂载）：无内置 domains 文件时 Pod 仍可复检领域登记
+ok 7 - runtime 镜像树（DOMAINS_CATALOG_FILE 挂载）：无内置 domains 文件时 Pod 仍可复检领域登记
+  ---
+  duration_ms: 198.806792
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 751.356708

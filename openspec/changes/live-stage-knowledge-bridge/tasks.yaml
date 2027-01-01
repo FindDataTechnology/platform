@@ -1,0 +1,27 @@
+tasks:
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: live-stage-knowledge-bridge
+    harness: doubao
+    cls: codeable
+    files:
+      - abilities/live-stage/README.md
+    acceptance:
+      - id: live_stage_knowledge_bridge-2_1
+        kind: command-succeeds
+        command: "node --test abilities/live-stage/tests/test-knowledge-adapter.mjs"
+        note: "ability/intro-corpus/knowledge.mjs）：经本机 MCP HTTP 查永忆/知库，固定语料仍为权威，未命中固定语料时才以知识摘要兜底并标来源；KNOWLEDGE_ENABLED=0 默认关闭，端点不可达则降级为原 followup 流程，不瞎编、不承诺；验收 node --test abilities/live-stage/tests/test-knowledge-adapter.mjs"
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: live-stage-knowledge-bridge
+    harness: doubao
+    cls: codeable
+    files:
+      - abilities/live-stage/README.md
+    acceptance:
+      - id: live_stage_knowledge_bridge-2_2
+        kind: command-succeeds
+        command: "node --test abilities/live-stage/tests/test-followup-promote.mjs"
+        note: "临时副本真跑一轮并断言 lint 0 与版本递增"

@@ -1,0 +1,36 @@
+{
+  "schema": "run-card/1",
+  "id": "live-stage-onboard",
+  "title": "live-stage 接入（onboard，一次性）：体检→缺就装（install-live-stage.ps1）→拉起 fd-live-*→8787/8788 探活，全过输出 ONBOARD_OK",
+  "space": "live-stage",
+  "input": {
+    "prompt": "你是 FACET fleet 节点 win-admin 上的值守代理（doubao ACP）。执行一次 live-stage 直播 pack 的接入（onboard）：体检 → 缺就装 → 拉起 → 验收。只允许在本机用 PowerShell 操作；不要删除任何东西。\n\n步骤：\n1. 体检：任一布局在位就算装过——旧扁平 D:\\live-stage\\server.mjs 存在，或分层 D:\\live-stage\\server\\server.mjs 与 D:\\live-stage\\ops\\doctor.mjs 都存在。\n2. 缺就装（仅当第 1 步缺文件时）：找 pack 源里的安装脚本，候选 $env:LIVE_STAGE_SRC\\ops\\install-live-stage.ps1 与 C:\\facet\\live-stage-src\\live-stage\\ops\\install-live-stage.ps1；找到就执行：\n   powershell -NoProfile -ExecutionPolicy Bypass -File <脚本路径> -StageRoot D:\\live-stage -RoomId 2788600426\n   把它的输出关键行记下来（末行应为 INSTALL_OK ... 或 INSTALL_FAIL ...）。两个候选都不存在就不要装，记下「缺 pack 源」。\n3. 拉起：对 fd-live-server、fd-live-board、fd-live-fetcher、fd-live-brain 四个计划任务，用 schtasks /Query /TN <任务名> /FO LIST 看状态；不是 Running 的用 schtasks /Run /TN <任务名> 拉起，然后等 3~5 秒再看一次。\n4. 探活：Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8787/stage.html 和 http://127.0.0.1:8788/api/state，记录是否 200。\n5. 汇总：用一两句话说明 是否新装/拉起、四个任务状态、两个 HTTP 结果。\n   全部通过（文件在位、四个任务都 Running、两个 HTTP 都是 200）时，最后一行只输出：ONBOARD_OK <汇总>。\n   只要有任一项没过，最后一行输出：ONBOARD_BLOCKED <缺什么>（如 缺 pack 源 / 哪个任务没起来 / 哪个 HTTP 不通），且不要输出 ONBOARD_OK 这个成功标记。",
+    "arguments": {},
+    "requestedBy": "operator"
+  },
+  "requires": {
+    "kinds": [
+      "harness"
+    ],
+    "capabilities": [
+      "live-stage-onboard"
+    ],
+    "node": "win-admin"
+  },
+  "acceptance": [
+    {
+      "id": "ran",
+      "kind": "command-succeeds"
+    },
+    {
+      "id": "onboard-ok",
+      "kind": "output-contains",
+      "expect": "ONBOARD_OK"
+    }
+  ],
+  "budget": {},
+  "deadline": {
+    "seconds_max": 900
+  },
+  "allowed_harnesses": []
+}

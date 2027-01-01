@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: A1 旧「六大领域都有现成的方案」被点名，并给出合规替代表述
+ok 1 - A1 旧「六大领域都有现成的方案」被点名，并给出合规替代表述
+  ---
+  duration_ms: 161.585583
+  type: 'test'
+  ...
+# Subtest: A2 全部物料按新口径改写 → 退出码 0；自带必红负例证明检查器会响
+ok 2 - A2 全部物料按新口径改写 → 退出码 0；自带必红负例证明检查器会响
+  ---
+  duration_ms: 175.671125
+  type: 'test'
+  ...
+# Subtest: 规则表覆盖旧口径字面，且说明性引用（不要/避免/旧口径核对）不误报
+ok 3 - 规则表覆盖旧口径字面，且说明性引用（不要/避免/旧口径核对）不误报
+  ---
+  duration_ms: 1.941458
+  type: 'test'
+  ...
+# Subtest: 错误边界：空文件列表 NAMING_NO_FILES、缺目录 NAMING_DIR_MISSING、缺文件 NAMING_FILE_MISSING；CLI 无参 exit 2
+ok 4 - 错误边界：空文件列表 NAMING_NO_FILES、缺目录 NAMING_DIR_MISSING、缺文件 NAMING_FILE_MISSING；CLI 无参 exit 2
+  ---
+  duration_ms: 92.865375
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 597.796958

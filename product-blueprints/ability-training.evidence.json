@@ -1,0 +1,77 @@
+{
+  "schema": "blueprint-evidence/v1",
+  "product": "ability-training",
+  "generatedAt": "2027-01-01T06:04:48.881Z",
+  "evidence": [
+    {
+      "storyId": "us-ability-training-pack-delivery",
+      "scenarioId": "acc-ability-training-pack-delivery-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/backfill-ability-training-pack-delivery-contract/01-test-model-training-pack.test.tap",
+      "command": "node:test/model-training-pack.test.mjs",
+      "result": "9 test(s) recorded; artifacts=1",
+      "criteriaHash": "4706068e5ea0795d"
+    },
+    {
+      "storyId": "us-ability-training-pack-delivery",
+      "scenarioId": "acc-ability-training-pack-delivery-2",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/backfill-ability-training-pack-delivery-tools/01-test-model-training-pack.test.tap",
+      "command": "node:test/model-training-pack.test.mjs",
+      "result": "9 test(s) recorded; artifacts=1",
+      "criteriaHash": "dfb125e3d7f10af6"
+    },
+    {
+      "storyId": "us-ability-training-orchestration-loop",
+      "scenarioId": "acc-ability-training-orch-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-ability-training-orch-1/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "9a1b7d5a84b15675"
+    },
+    {
+      "storyId": "us-ability-training-acp-packet-parallel",
+      "scenarioId": "acc-ability-training-pkt-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-ability-training-orch-2/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "ad6ff102ad527764"
+    },
+    {
+      "storyId": "us-ability-training-evidence-self-iteration",
+      "scenarioId": "acc-ability-training-iter-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-ability-training-orch-3/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "b07413b9195ada0c"
+    }
+  ]
+}

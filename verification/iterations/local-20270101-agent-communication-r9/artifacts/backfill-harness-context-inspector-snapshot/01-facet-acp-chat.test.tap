@@ -1,0 +1,140 @@
+TAP version 13
+# Subtest: AcpChatSession streams thinking + tool trail + text and persists public blocks
+ok 1 - AcpChatSession streams thinking + tool trail + text and persists public blocks
+  ---
+  duration_ms: 272.607542
+  type: 'test'
+  ...
+# Subtest: AcpChatSession mounts operator mcp.json entries into ACP session/new
+ok 2 - AcpChatSession mounts operator mcp.json entries into ACP session/new
+  ---
+  duration_ms: 93.948292
+  type: 'test'
+  ...
+# Subtest: AcpChatSession answers fs/read_text_file from the workspace
+ok 3 - AcpChatSession answers fs/read_text_file from the workspace
+  ---
+  duration_ms: 110.768833
+  type: 'test'
+  ...
+# Subtest: doubao idle flush closes a finished-looking turn without marking it cancelled
+ok 4 - doubao idle flush closes a finished-looking turn without marking it cancelled
+  ---
+  duration_ms: 235.830375
+  type: 'test'
+  ...
+# Subtest: cancel() marks the in-flight turn cancelled and releases the session
+ok 5 - cancel() marks the in-flight turn cancelled and releases the session
+  ---
+  duration_ms: 174.829667
+  type: 'test'
+  ...
+# Subtest: buildPromptBlocks inlines text/docs/transcripts for text-only ACP agents and embeds only declared capabilities
+ok 6 - buildPromptBlocks inlines text/docs/transcripts for text-only ACP agents and embeds only declared capabilities
+  ---
+  duration_ms: 8.491916
+  type: 'test'
+  ...
+# Subtest: routes: auth, harness discovery, session CRUD, SSE turn, delete
+ok 7 - routes: auth, harness discovery, session CRUD, SSE turn, delete
+  ---
+  duration_ms: 511.003
+  type: 'test'
+  ...
+# Subtest: routes: warm loads `/` commands without a turn, draft files work without a session, stale running turns recover
+ok 8 - routes: warm loads `/` commands without a turn, draft files work without a session, stale running turns recover
+  ---
+  duration_ms: 1060.982334
+  type: 'test'
+  ...
+# Subtest: routes: interactive permission approval, plan/usage persistence, rich tool diff, rename, upload content
+ok 9 - routes: interactive permission approval, plan/usage persistence, rich tool diff, rename, upload content
+  ---
+  duration_ms: 603.726959
+  type: 'test'
+  ...
+# Subtest: workspace routes: tree, file read/write conflict, raw image, git status/diff/stage/commit, exec SSE
+ok 10 - workspace routes: tree, file read/write conflict, raw image, git status/diff/stage/commit, exec SSE
+  ---
+  duration_ms: 3759.161625
+  type: 'test'
+  ...
+# Subtest: outcomes routes: session projection, workspace aggregation, errors and auth
+ok 11 - outcomes routes: session projection, workspace aggregation, errors and auth
+  ---
+  duration_ms: 73.102125
+  type: 'test'
+  ...
+# Subtest: routes: rule publish/revoke, facet-rbac directives into RBAC store, ACP turns carry published rules
+ok 12 - routes: rule publish/revoke, facet-rbac directives into RBAC store, ACP turns carry published rules
+  ---
+  duration_ms: 503.870666
+  type: 'test'
+  ...
+# [facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/facet-acp-chat-lXegzs/packs.db
+# Subtest: routes: ACP configOptions handshake cache, live model/effort switch, draft apply, context controls
+ok 13 - routes: ACP configOptions handshake cache, live model/effort switch, draft apply, context controls
+  ---
+  duration_ms: 527.0685
+  type: 'test'
+  ...
+# Subtest: context snapshot: manifest sections, legacy turns, opaque note, markdown
+ok 14 - context snapshot: manifest sections, legacy turns, opaque note, markdown
+  ---
+  duration_ms: 3.213334
+  type: 'test'
+  ...
+# Subtest: AcpChatSession (resident) mounts bound ability and refreshes at turn boundary without republishing pack
+ok 15 - AcpChatSession (resident) mounts bound ability and refreshes at turn boundary without republishing pack
+  ---
+  duration_ms: 185.8685
+  type: 'test'
+  ...
+# Subtest: routes: reloaded session summary/detail keeps abilityRefs, packId and abilityMount
+ok 16 - routes: reloaded session summary/detail keeps abilityRefs, packId and abilityMount
+  ---
+  duration_ms: 11.397375
+  type: 'test'
+  ...
+# Subtest: ACP chat session receives minted Anthropic credential env for claude-code
+ok 17 - ACP chat session receives minted Anthropic credential env for claude-code
+  ---
+  duration_ms: 179.239958
+  type: 'test'
+  ...
+# [facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/facet-acp-chat-Eu3KVu/packs.db
+# Subtest: route session creation records owner email for later credential resolution
+ok 18 - route session creation records owner email for later credential resolution
+  ---
+  duration_ms: 14.039375
+  type: 'test'
+  ...
+# [facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/facet-acp-chat-bTqmKc/packs.db
+# Subtest: AcpChatSession ability contract blocks required MCP missing before session/new; wired server passes
+ok 19 - AcpChatSession ability contract blocks required MCP missing before session/new; wired server passes
+  ---
+  duration_ms: 171.623583
+  type: 'test'
+  ...
+# [facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/facet-acp-chat-RpqrfV/packs.db
+# Subtest: AcpChatSession ability contract marks optional MCP unresolved transparently and enforces env permissions
+ok 20 - AcpChatSession ability contract marks optional MCP unresolved transparently and enforces env permissions
+  ---
+  duration_ms: 150.991083
+  type: 'test'
+  ...
+# Subtest: AcpChatSession ability grants: persistent grant, record/env precedence, and contract events persisted
+ok 21 - AcpChatSession ability grants: persistent grant, record/env precedence, and contract events persisted
+  ---
+  duration_ms: 420.92
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11880.868791

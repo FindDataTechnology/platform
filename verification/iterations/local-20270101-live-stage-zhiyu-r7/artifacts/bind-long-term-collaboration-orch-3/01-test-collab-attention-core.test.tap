@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: normalizeAttentionItem: canonical fields + default SLA deadline
+ok 1 - normalizeAttentionItem: canonical fields + default SLA deadline
+  ---
+  duration_ms: 1.224
+  type: 'test'
+  ...
+# Subtest: resolveAttentionProfile: default fallback, custom override + env JSON, invalid rejected
+ok 2 - resolveAttentionProfile: default fallback, custom override + env JSON, invalid rejected
+  ---
+  duration_ms: 0.321542
+  type: 'test'
+  ...
+# Subtest: source collectors map all 6 kinds with stable ids and source refs
+ok 3 - source collectors map all 6 kinds with stable ids and source refs
+  ---
+  duration_ms: 3.287
+  type: 'test'
+  ...
+# Subtest: sortAttentionItems: overdue first, then priority, then deadline/createdAt/itemId
+ok 4 - sortAttentionItems: overdue first, then priority, then deadline/createdAt/itemId
+  ---
+  duration_ms: 0.358666
+  type: 'test'
+  ...
+# Subtest: resolveAttentionPermission distinguishes actionable vs read-only
+ok 5 - resolveAttentionPermission distinguishes actionable vs read-only
+  ---
+  duration_ms: 0.586
+  type: 'test'
+  ...
+# Subtest: attentionActionId/eventId stability and metrics null-vs-zero
+ok 6 - attentionActionId/eventId stability and metrics null-vs-zero
+  ---
+  duration_ms: 0.777416
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 105.502375

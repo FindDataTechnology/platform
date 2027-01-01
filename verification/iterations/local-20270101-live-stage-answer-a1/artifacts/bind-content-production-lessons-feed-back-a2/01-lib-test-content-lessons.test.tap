@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: A1 有回执的一轮出复盘：lessons 每条带平台与作品标识，可被下一轮选题读取
+ok 1 - A1 有回执的一轮出复盘：lessons 每条带平台与作品标识，可被下一轮选题读取
+  ---
+  duration_ms: 88.732291
+  type: 'test'
+  ...
+# Subtest: A2 平台侧没有任何表现数据：如实标注数据缺失，不以估计值代替
+ok 2 - A2 平台侧没有任何表现数据：如实标注数据缺失，不以估计值代替
+  ---
+  duration_ms: 119.141666
+  type: 'test'
+  ...
+# Subtest: 缺作品标识的回执不伪装成 lesson（进 skipped）；真实波次文件有 9 条带标识回执
+ok 3 - 缺作品标识的回执不伪装成 lesson（进 skipped）；真实波次文件有 9 条带标识回执
+  ---
+  duration_ms: 33.723708
+  type: 'test'
+  ...
+# Subtest: 结构校验与错误边界：round 必填；data_missing 带数字/observed 无实测均 LESSONS_INVALID；CLI 用法/读盘 exit 2
+ok 4 - 结构校验与错误边界：round 必填；data_missing 带数字/observed 无实测均 LESSONS_INVALID；CLI 用法/读盘 exit 2
+  ---
+  duration_ms: 439.609542
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 782.698041

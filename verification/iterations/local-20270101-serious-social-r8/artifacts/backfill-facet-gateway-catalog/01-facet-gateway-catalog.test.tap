@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: 投影：18 键物种形状 == MCP_SPECIES_FIELDS；origin=gateway；端点走 /mcp/<name>
+ok 1 - 投影：18 键物种形状 == MCP_SPECIES_FIELDS；origin=gateway；端点走 /mcp/<name>
+  ---
+  duration_ms: 1.967083
+  type: 'test'
+  ...
+# Subtest: 投影：enabled:false 跳过；stdio ⇒ deployment local；空 tags ⇒ category Gateway；坏行跳过
+ok 2 - 投影：enabled:false 跳过；stdio ⇒ deployment local；空 tags ⇒ category Gateway；坏行跳过
+  ---
+  duration_ms: 0.217667
+  type: 'test'
+  ...
+# Subtest: gatewayServerEndpoint：去掉尾斜杠并做 encodeURIComponent
+ok 3 - gatewayServerEndpoint：去掉尾斜杠并做 encodeURIComponent
+  ---
+  duration_ms: 0.372667
+  type: 'test'
+  ...
+# Subtest: source：未配置 ⇒ skipped，且不发请求
+ok 4 - source：未配置 ⇒ skipped，且不发请求
+  ---
+  duration_ms: 0.31525
+  type: 'test'
+  ...
+# Subtest: source：refresh ok ⇒ 条目 + 带 token 头；空目录 ⇒ unavailable（不算成功）
+ok 5 - source：refresh ok ⇒ 条目 + 带 token 头；空目录 ⇒ unavailable（不算成功）
+  ---
+  duration_ms: 0.345166
+  type: 'test'
+  ...
+# Subtest: source：失败保留 last-good（unavailable + reason），不把目录清空
+ok 6 - source：失败保留 last-good（unavailable + reason），不把目录清空
+  ---
+  duration_ms: 0.201625
+  type: 'test'
+  ...
+# Subtest: source：ensureFresh 过 ttl 才刷新（同 ttl 内不重复拉）
+ok 7 - source：ensureFresh 过 ttl 才刷新（同 ttl 内不重复拉）
+  ---
+  duration_ms: 11.734458
+  type: 'test'
+  ...
+# Subtest: 接线：createLocalMcpCatalogSource + remoteSourceId=gateway ⇒ report.sources.gateway ok，且本地独有条目仍并入
+ok 8 - 接线：createLocalMcpCatalogSource + remoteSourceId=gateway ⇒ report.sources.gateway ok，且本地独有条目仍并入
+  ---
+  duration_ms: 20.297958
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 137.854

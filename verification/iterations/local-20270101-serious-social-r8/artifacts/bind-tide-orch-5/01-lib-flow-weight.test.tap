@@ -1,0 +1,142 @@
+TAP version 13
+# Subtest: exported constants match the spec's named codes
+ok 1 - exported constants match the spec's named codes
+  ---
+  duration_ms: 0.812666
+  type: 'test'
+  ...
+# Subtest: parseTierOf: quick and full from the proposal head
+ok 2 - parseTierOf: quick and full from the proposal head
+  ---
+  duration_ms: 0.240333
+  type: 'test'
+  ...
+# Subtest: parseTierOf: an unknown tier is refused, never rounded down to full
+ok 3 - parseTierOf: an unknown tier is refused, never rounded down to full
+  ---
+  duration_ms: 0.3035
+  type: 'test'
+  ...
+# Subtest: parseTierOf: an explicit tier key with no value is refused, never silently full
+ok 4 - parseTierOf: an explicit tier key with no value is refused, never silently full
+  ---
+  duration_ms: 0.207333
+  type: 'test'
+  ...
+# Subtest: parseTierOf: malformed frontmatter is refused with proposal_head_invalid, never silently rounded to full
+ok 5 - parseTierOf: malformed frontmatter is refused with proposal_head_invalid, never silently rounded to full
+  ---
+  duration_ms: 0.391709
+  type: 'test'
+  ...
+# Subtest: a real undeclared proposal parses as full (this change's own)
+ok 6 - a real undeclared proposal parses as full (this change's own)
+  ---
+  duration_ms: 0.072334
+  type: 'test'
+  ...
+# Subtest: validateQuickScope: ≤3 unique files pass, 4 are quick_scope_exceeded
+ok 7 - validateQuickScope: ≤3 unique files pass, 4 are quick_scope_exceeded
+  ---
+  duration_ms: 0.347666
+  type: 'test'
+  ...
+# Subtest: validateQuickScope: declared whitelist and real diff targets are one scope
+ok 8 - validateQuickScope: declared whitelist and real diff targets are one scope
+  ---
+  duration_ms: 0.077084
+  type: 'test'
+  ...
+# Subtest: validateQuickScope: the pattern surface refuses real repo paths with quick_pattern_change
+ok 9 - validateQuickScope: the pattern surface refuses real repo paths with quick_pattern_change
+  ---
+  duration_ms: 26.0285
+  type: 'test'
+  ...
+# Subtest: validateQuickScope: the pattern refusal wins over the file-count refusal
+ok 10 - validateQuickScope: the pattern refusal wins over the file-count refusal
+  ---
+  duration_ms: 0.28
+  type: 'test'
+  ...
+# Subtest: planTasksFor: full tier is today's four-card shape, untouched
+ok 11 - planTasksFor: full tier is today's four-card shape, untouched
+  ---
+  duration_ms: 0.66675
+  type: 'test'
+  ...
+# Subtest: planTasksFor: full tier without a merge spec returns exactly the plan cards
+ok 12 - planTasksFor: full tier without a merge spec returns exactly the plan cards
+  ---
+  duration_ms: 0.120791
+  type: 'test'
+  ...
+# Subtest: planTasksFor: quick tier registers ONE implement card and no review/verify/merge
+ok 13 - planTasksFor: quick tier registers ONE implement card and no review/verify/merge
+  ---
+  duration_ms: 0.942917
+  type: 'test'
+  ...
+# Subtest: planTasksFor: quick drops review/verify rows even when a plan still declares them
+ok 14 - planTasksFor: quick drops review/verify rows even when a plan still declares them
+  ---
+  duration_ms: 0.073708
+  type: 'test'
+  ...
+# Subtest: planTasksFor: quick plan that is not exactly one implement card is refused
+ok 15 - planTasksFor: quick plan that is not exactly one implement card is refused
+  ---
+  duration_ms: 0.119292
+  type: 'test'
+  ...
+# Subtest: this change is honestly full: its own whitelist would be refused as quick
+ok 16 - this change is honestly full: its own whitelist would be refused as quick
+  ---
+  duration_ms: 0.216625
+  type: 'test'
+  ...
+# Subtest: validateQuickScope: probe/verify/test-tide gate scripts are refused on real repo paths
+ok 17 - validateQuickScope: probe/verify/test-tide gate scripts are refused on real repo paths
+  ---
+  duration_ms: 10.015625
+  type: 'test'
+  ...
+# Subtest: exportNamesOf reads the public exports of a real repo file
+ok 18 - exportNamesOf reads the public exports of a real repo file
+  ---
+  duration_ms: 1.154583
+  type: 'test'
+  ...
+# Subtest: validateQuickScope: a quick change must not add or remove public exports
+ok 19 - validateQuickScope: a quick change must not add or remove public exports
+  ---
+  duration_ms: 0.20475
+  type: 'test'
+  ...
+# Subtest: validateQuickScope: the export surface is judged on its own, not by the declared whitelist
+ok 20 - validateQuickScope: the export surface is judged on its own, not by the declared whitelist
+  ---
+  duration_ms: 0.063042
+  type: 'test'
+  ...
+# Subtest: validateQuickScope: path spellings cannot bypass the pattern surface
+ok 21 - validateQuickScope: path spellings cannot bypass the pattern surface
+  ---
+  duration_ms: 0.08025
+  type: 'test'
+  ...
+# Subtest: validateQuickScope: path case cannot bypass the pattern surface (APFS is case-insensitive)
+ok 22 - validateQuickScope: path case cannot bypass the pattern surface (APFS is case-insensitive)
+  ---
+  duration_ms: 0.0585
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 658.719292
