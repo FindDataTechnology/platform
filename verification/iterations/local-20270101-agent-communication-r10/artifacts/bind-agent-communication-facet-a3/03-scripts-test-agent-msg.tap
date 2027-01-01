@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: send request → {ok:true, created:true, message{id,form,state:open}} lands in steward inbox
+ok 1 - send request → {ok:true, created:true, message{id,form,state:open}} lands in steward inbox
+  ---
+  duration_ms: 291.534666
+  type: 'test'
+  ...
+# Subtest: ack → acked; resolve --note → resolved with resolvedBy; list --overdue sees stale open items
+ok 2 - ack → acked; resolve --note → resolved with resolvedBy; list --overdue sees stale open items
+  ---
+  duration_ms: 1420.525292
+  type: 'test'
+  ...
+# Subtest: ask + reply: reply carries replyTo/threadId of the parent; parent becomes answered; sender inbox sees it
+ok 3 - ask + reply: reply carries replyTo/threadId of the parent; parent becomes answered; sender inbox sees it
+  ---
+  duration_ms: 492.435917
+  type: 'test'
+  ...
+# Subtest: invalid address / unknown subcommand / missing flag → exit 2 with JSON error on stderr
+ok 4 - invalid address / unknown subcommand / missing flag → exit 2 with JSON error on stderr
+  ---
+  duration_ms: 517.562042
+  type: 'test'
+  ...
+# Subtest: operations on a missing id → exit 1 with JSON error
+ok 5 - operations on a missing id → exit 1 with JSON error
+  ---
+  duration_ms: 317.763417
+  type: 'test'
+  ...
+# Subtest: list filters by state and to
+ok 6 - list filters by state and to
+  ---
+  duration_ms: 525.187917
+  type: 'test'
+  ...
+# Subtest: facet msg interception exists and facet/cli/facet.js catalogues msg
+ok 7 - facet msg interception exists and facet/cli/facet.js catalogues msg
+  ---
+  duration_ms: 306.395875
+  type: 'test'
+  ...
+# Subtest: facet msg send via facet CLI writes through the same store
+ok 8 - facet msg send via facet CLI writes through the same store
+  ---
+  duration_ms: 191.910958
+  type: 'test'
+  ...
+# Subtest: resolve --note 输出 promotion（无永忆配置 → skipped=no_memory_config），消息仍 resolved
+ok 9 - resolve --note 输出 promotion（无永忆配置 → skipped=no_memory_config），消息仍 resolved
+  ---
+  duration_ms: 506.748125
+  type: 'test'
+  ...
+# Subtest: promote <id> 可重试：未配永忆时两次都 skipped=no_memory_config，消息状态不变、行数不增
+ok 10 - promote <id> 可重试：未配永忆时两次都 skipped=no_memory_config，消息状态不变、行数不增
+  ---
+  duration_ms: 590.167333
+  type: 'test'
+  ...
+# Subtest: promote 的 no_memory_config 是配置判据不是恒定文案：给一份连不上的永忆配置 → promotion.error
+ok 11 - promote 的 no_memory_config 是配置判据不是恒定文案：给一份连不上的永忆配置 → promotion.error
+  ---
+  duration_ms: 501.581459
+  type: 'test'
+  ...
+# Subtest: facet msg promote dispatches through the facet CLI to the same store
+ok 12 - facet msg promote dispatches through the facet CLI to the same store
+  ---
+  duration_ms: 406.189291
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6166.996458

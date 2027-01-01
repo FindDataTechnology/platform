@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: acc-agent-communication-orch-2：编排模块缺失 → 批次验收如实报 gap，不把 scaffold 当 implemented
+ok 1 - acc-agent-communication-orch-2：编排模块缺失 → 批次验收如实报 gap，不把 scaffold 当 implemented
+  ---
+  duration_ms: 146.450167
+  type: 'test'
+  ...
+# Subtest: acc-agent-communication-pkt-2：真实计划 0 冲突，合成冲突被检出（story 重叠 + 分片重复）
+ok 2 - acc-agent-communication-pkt-2：真实计划 0 冲突，合成冲突被检出（story 重叠 + 分片重复）
+  ---
+  duration_ms: 217.47075
+  type: 'test'
+  ...
+# Subtest: acc-agent-communication-iter-2：未闭合缺口如实标 gap 进入下一轮
+ok 3 - acc-agent-communication-iter-2：未闭合缺口如实标 gap 进入下一轮
+  ---
+  duration_ms: 238.443667
+  type: 'test'
+  ...
+# Subtest: acc-agent-communication-orch-1：Goal Loop 切出 7 个互不重叠工作包，每包 ≥2 条验收命令且批次 CI 留精确 SHA
+ok 4 - acc-agent-communication-orch-1：Goal Loop 切出 7 个互不重叠工作包，每包 ≥2 条验收命令且批次 CI 留精确 SHA
+  ---
+  duration_ms: 191.064
+  type: 'test'
+  ...
+# Subtest: acc-agent-communication-pkt-1：7 包各占独立槽位，全局上限 18 不超发
+ok 5 - acc-agent-communication-pkt-1：7 包各占独立槽位，全局上限 18 不超发
+  ---
+  duration_ms: 396.102
+  type: 'test'
+  ...
+# Subtest: acc-agent-communication-iter-1：20 条绑定全部指向真实存在测试文件，本场景已登记
+ok 6 - acc-agent-communication-iter-1：20 条绑定全部指向真实存在测试文件，本场景已登记
+  ---
+  duration_ms: 306.162291
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1589.344292

@@ -1,7 +1,25 @@
 {
   "schema": "tide-verification-index/1",
-  "updatedAt": "2027-01-01T03:01:25.986Z",
+  "updatedAt": "2027-01-01T04:14:07.017Z",
   "iterations": [
+    {
+      "iterationId": "local-20270101-agent-communication-r10",
+      "commit": "bb060192d18b793120efa9773c8684f20e52f3ee",
+      "ciRunId": null,
+      "executedAt": "2027-01-01T04:14:07.017Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 359,
+        "passed": 359,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 289,
+        "scenarios": 359
+      },
+      "path": "verification/iterations/local-20270101-agent-communication-r10/iteration.json",
+      "bundle": "verification/iterations/local-20270101-agent-communication-r10/bundle.json",
+      "customerVisible": true
+    },
     {
       "iterationId": "local-20270101-agent-communication-r9",
       "commit": "4d5d699c9a92d3ce11e67ffc559966ca5a77044d",
