@@ -1,7 +1,21 @@
 {
   "schema": "frontend-ci-evidence-index/1",
-  "updatedAt": "2027-01-01T08:26:04.549Z",
+  "updatedAt": "2027-01-01T09:18:57.606Z",
   "iterations": [
+    {
+      "iterationId": "frontend-ci-53117754275",
+      "runId": "53117754275",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53117754275",
+      "sourceMainCommit": "b4e563b1d64041d30d043acee3d2a2db7885f37c",
+      "generatedAt": "2027-01-01T09:13:27Z",
+      "ingestedAt": "2027-01-01T09:18:57.606Z",
+      "verdict": "pass",
+      "bundleId": "frontend-ci-evidence-53117754275",
+      "path": "docs/verification/frontend-ci/manifest.json",
+      "mobileGatesRunId": "53107074868",
+      "appE2eRunId": "53107078607",
+      "criteriaHash": "1eec3fe636315afd"
+    },
     {
       "iterationId": "frontend-ci-53112574981",
       "runId": "53112574981",
