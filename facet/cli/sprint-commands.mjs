@@ -22,6 +22,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
+import { scanDomainPatternGaps } from "../../lib/domain-pattern-gap-scanner.js";
 import { facetHarnessName } from "../../lib/harness-alias.js";
 import { resolveSlotTarget, resolveSprintCapacityLimit } from "../../lib/tide-concurrency.js";
 import { withTideAcpStartupTimeout } from "../../lib/tide-acp-env.js";
@@ -104,7 +105,7 @@ import {
   failureInfoOfPacket,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-auto-verify", "no-push", "revoke", "no-history", "all-sprints", "clear", "write", "fill", "approve", "reset", "observe", "land", "all", "prune-branches"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "no-domain-patterns", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-auto-verify", "no-push", "revoke", "no-history", "all-sprints", "clear", "write", "fill", "approve", "reset", "observe", "land", "all", "prune-branches"]);
 // Candidate ids already covered by a prior/active sprint in these states are
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
@@ -636,8 +637,18 @@ export function runPlan({ flags, deps = {} }) {
     excludeIds,
     limit: 200,
   });
+  // An adopted existing project repo pins a domain pattern in
+  // `domain-pattern.yaml` and has no openspec/blueprints: its gaps are the
+  // rollout audit gaps (pending modules / missing platform bindings). Feed
+  // them in as candidates so the same orchestration-solution mode shapes
+  // project repos, not just this repository's own domains.
+  const domainPatternsEnabled = !flags["no-domain-patterns"]
+    && (fs.existsSync(path.join(repo, "domain-pattern.yaml")) || modeSources.has("domain-patterns"));
+  const domainPatternScan = domainPatternsEnabled
+    ? scanDomainPatternGaps({ repoRoot: repo, excludeIds, limit: 200 })
+    : null;
   const blueprintIndex = loadBlueprintIndex(repo);
-  let planCandidates = scan.candidates;
+  let planCandidates = [...scan.candidates, ...(domainPatternScan?.candidates ?? [])];
   if (workstream && !flags["dry-run"]) {
     const claimed = claimCandidates({
       dispatchDir: resolveSlotDispatchDir(env),
@@ -659,8 +670,8 @@ export function runPlan({ flags, deps = {} }) {
     sprintId,
     baseSha,
     env,
-    scanStats: scan.stats,
-    filters: scan.filters,
+    scanStats: domainPatternScan ? { ...scan.stats, domainPatterns: domainPatternScan.stats } : scan.stats,
+    filters: domainPatternScan ? { ...scan.filters, domainPatterns: true } : scan.filters,
     worktreeRoot,
     modeSnapshot,
     name: flags.name ?? null,
@@ -713,7 +724,7 @@ export function runPlan({ flags, deps = {} }) {
     ...(planExperiment ? { modeExperiment: planExperiment } : {}),
     storyGroups: sprint.storyGroups ?? [],
     stats: sprint.stats,
-    scan: scan.stats,
+    scan: domainPatternScan ? { ...scan.stats, domainPatterns: domainPatternScan.stats } : scan.stats,
     packets: sprint.packets.map((p) => ({ id: p.id, title: p.title, candidateId: p.candidateId, blueprint: p.blueprint, group: p.group ?? null, status: p.status, prior: p.prior ?? null })),
   };
 }

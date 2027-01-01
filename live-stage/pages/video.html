@@ -8,31 +8,35 @@
   html, body { width: 1080px; height: 1920px; overflow: hidden; background: #060a16; }
   body { font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #e6ebff; position: relative; }
 
-  /* ============ 满幅模式（宣传片：1080×1920 设计稿，cover 铺满） ============ */
-  #v { position: absolute; inset: 0; width: 1080px; height: 1920px; object-fit: cover; background: #000; }
-  #v { transition: opacity .8s ease; }
-  body[data-fit="cover"].ended-mode #v { opacity: .14; }
-  .shade-top { position: absolute; left: 0; right: 0; top: 0; height: 340px; background: linear-gradient(180deg, rgba(4,8,18,.9) 0%, rgba(4,8,18,.6) 45%, rgba(4,8,18,0) 100%); transition: opacity .8s ease; }
-  .shade-bot { position: absolute; left: 0; right: 0; bottom: 0; height: 320px; background: linear-gradient(0deg, rgba(4,8,18,.86) 0%, rgba(4,8,18,0) 100%); transition: opacity .8s ease; opacity: 0; }
-  body.has-cap .shade-bot { opacity: 1; }
-  body.mini .shade-top { opacity: 0; }
-
-  /* 顶栏：开场 3 秒完整显示，之后整条淡出；片尾复原 */
-  .top {
+  /* ============ 满幅模式（宣传片 1080×1920）：整幅装进居中安全区，左右不裁、上下不被平台 UI 盖 ============ */
+  body[data-fit="cover"] { background: radial-gradient(1100px 800px at 50% 44%, #101d3a 0%, #060a16 72%); }
+  .stagebox {
     position: absolute; left: var(--safe-left, 44px); right: var(--safe-right, 44px);
-    top: calc(var(--safe-top, 170px) + 6px); height: 66px;
-    display: flex; align-items: center; gap: 14px;
-    background: rgba(6,10,22,.82); border: 2px solid rgba(56,225,200,.3); border-radius: 999px; padding: 0 16px;
+    top: var(--safe-top, 170px); bottom: var(--safe-bottom, 660px);
+    display: flex; align-items: center; justify-content: center;
+    transition: bottom .35s ease;
+  }
+  /* 讲解字幕出现时片子上沿让出 168px：字幕落在片子下方，不压片子自己的烧录字幕 */
+  body[data-fit="cover"].has-cap .stagebox { bottom: calc(var(--safe-bottom, 660px) + 168px); }
+  #v {
+    width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain;
+    background: #000; border-radius: 26px; box-shadow: 0 24px 70px rgba(0,0,0,.42);
     transition: opacity .8s ease;
   }
+  body[data-fit="cover"].ended-mode #v { opacity: .14; }
+
+  /* 顶栏（只在卡片模式出现；满幅宣传片自带标题栏，不再压一条） */
+  .top {
+    height: 66px;
+    display: flex; align-items: center; gap: 14px;
+    background: rgba(6,10,22,.82); border: 2px solid rgba(56,225,200,.3); border-radius: 999px; padding: 0 16px;
+  }
+  body[data-fit="cover"] .top { display: none; }
   .pill { display: inline-flex; align-items: center; gap: 10px; font-size: 25px; letter-spacing: 2px; color: #38e1c8; white-space: nowrap; flex-shrink: 0; }
   .dot { width: 13px; height: 13px; border-radius: 50%; background: #ff4d5e; box-shadow: 0 0 14px #ff4d5e; flex: none; }
   .lbl-mini { display: none; }
   .title { font-size: 27px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
   .clock { font-size: 23px; font-variant-numeric: tabular-nums; color: #e8edff; white-space: nowrap; flex-shrink: 0; }
-
-  /* 满幅模式进入 mini 态：整条顶栏淡出（片尾会复原），播放期间画面上零常驻遮挡 */
-  body[data-fit="cover"].mini .top { opacity: 0; pointer-events: none; }
 
   /* 讲解字幕：只在真正说话（state.speaking）时出现，说完就淡出，不常驻压画面 */
   .cap {
@@ -59,19 +63,19 @@
 
   /* ============ 卡片模式（真实页面录屏：横向画面装进竖屏，contain 不裁字、不叠字） ============ */
   body[data-fit="card"] { background: radial-gradient(900px 700px at 50% 30%, #10203c 0%, #060a16 70%); }
-  body[data-fit="card"] .shade-top, body[data-fit="card"] .shade-bot { display: none; }
+  body[data-fit="card"] .stagebox { display: none; }
   body[data-fit="card"] .safe-holder {
     position: absolute; left: var(--safe-left, 44px); right: var(--safe-right, 44px);
     top: var(--safe-top, 170px); bottom: var(--safe-bottom, 660px);
     display: flex; flex-direction: column;
   }
-  body[data-fit="card"] .top { position: static; margin-bottom: 16px; flex: none; }
+  body[data-fit="card"] .top { margin-bottom: 16px; flex: none; }
   body[data-fit="card"] .board {
     flex: 1; min-height: 0; border-radius: 24px; overflow: hidden; border: 2px solid #25305a;
     background: radial-gradient(circle at 50% 25%, #14264a 0%, #080d1a 72%);
     display: flex; align-items: center; justify-content: center;
   }
-  body[data-fit="card"] #v { position: static; width: 100%; height: 100%; object-fit: contain; background: transparent; }
+  body[data-fit="card"] #v { width: 100%; height: 100%; object-fit: contain; background: transparent; border-radius: 0; box-shadow: none; }
   body[data-fit="card"] .cap { position: static; margin-top: 16px; flex: none; max-height: 210px; }
   body[data-fit="card"] .cap.hide { display: none; }
   body[data-fit="card"] .end { position: static; flex: 1; min-height: 0; }
@@ -82,11 +86,8 @@
 </style>
 </head>
 <body data-fit="cover">
-<video id="v" playsinline preload="auto"></video>
-<div class="shade-top"></div>
-<div class="shade-bot"></div>
-
 <div class="safe-holder">
+  <div class="stagebox" id="stagebox"><video id="v" playsinline preload="auto"></video></div>
   <div class="top">
     <div class="pill"><span class="dot"></span><span class="lbl-full">LIVE · 正在播放</span><span class="lbl-mini">LIVE</span></div>
     <div class="title" id="title">…</div>
@@ -126,12 +127,28 @@
     }
   }
 
-  // 顶栏自动收缩：开播 3 秒后满幅模式缩成一枚小 LIVE 芯片（只做一次；片尾会复原）
-  let miniTimer = null;
-  function armMini() {
-    if (miniTimer) clearTimeout(miniTimer);
-    document.body.classList.remove("mini");
-    miniTimer = setTimeout(() => { if (!endShown) document.body.classList.add("mini"); }, 3000);
+  // 插话避让（ducking）：小研说话时把片子声音压到 12%，说完自动恢复；不暂停片子，片长/回场计时不受影响
+  let ducked = false;
+  function setDuck(on) {
+    if (on === ducked) return;
+    ducked = on;
+    try { v.volume = on ? 0.12 : 1; } catch (e) {}
+  }
+
+  // 片源缺失 / 解码失败 / 起播失败：把状态报成「已结束」，brain 的片尾监听会在 ~2.5s 内收回字幕舞台，不把空片场留在直播里
+  let failed = false;
+  function fail(reason) {
+    if (failed) return;
+    failed = true;
+    setCap("", false);
+    try { document.body.insertAdjacentHTML("beforeend", '<div class="empty">暂无片源</div>'); } catch (e) {}
+    try {
+      fetch("/api/player", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id, t: 0, d: 0, paused: true, ended: true, error: String(reason || "unavailable"), ts: Date.now() }),
+      });
+    } catch (e) {}
   }
 
   async function boot() {
@@ -144,7 +161,7 @@
     } catch (e) {}
     if (!meta || !meta.file) {
       titleEl.textContent = "没有找到这段片子";
-      document.body.insertAdjacentHTML("beforeend", '<div class="empty">暂无片源</div>');
+      fail("未在片库登记");
       return;
     }
     const mode = meta.fit === "card" ? "card" : "cover";
@@ -156,12 +173,12 @@
     }
     titleEl.textContent = meta.title || id;
     const et = document.getElementById("endTitle"); if (et) et.textContent = meta.title || "放映结束";
+    v.addEventListener("error", () => fail("片源加载失败"));
     v.src = "/videos/" + encodeURIComponent(meta.file);
     try { await v.play(); } catch (e) {
       v.muted = true;
-      try { await v.play(); v.muted = false; } catch (e2) {}
+      try { await v.play(); v.muted = false; } catch (e2) { fail("起播失败"); return; }
     }
-    armMini();
     v.addEventListener("ended", () => report(true));
     setInterval(report, 1000);
     report();
@@ -171,8 +188,6 @@
   function showEnd() {
     if (endShown) return;
     endShown = true;
-    if (miniTimer) clearTimeout(miniTimer);
-    document.body.classList.remove("mini");          // 片尾把顶栏复原
     setCap("", false);
     document.body.classList.add("ended-mode");
     if (endEl) endEl.classList.add("on");
@@ -181,6 +196,7 @@
   }
 
   function report(ended) {
+    if (failed) return;
     const t = v.currentTime || 0, d = v.duration || 0;
     const fin = !!ended || v.ended || (d > 0 && t >= d - 0.2);
     if (fin) showEnd();
@@ -198,6 +214,7 @@
     try {
       const r = await fetch("/state?t=" + Date.now(), { cache: "no-store" });
       const j = await r.json();
+      setDuck(!!(j && j.speaking));
       setCap(j && j.a, !!(j && j.speaking));
     } catch (e) {}
   }, 700);

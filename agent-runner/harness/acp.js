@@ -261,10 +261,23 @@ export function acpCreateMeta(spawnSpec) {
 }
 
 // Global transcript index helpers (tide-acp-driver-reliability D3)
+//
+// Resolve the path at CALL time: the index is a single file under the
+// operator's home, and tests that want a temp copy must be able to redirect
+// it (FACET_ACP_TRANSCRIPTS_INDEX) without touching the real one. A bare
+// module-level const made `acp-reliability.test.mjs` delete the operator's
+// real index (2027-01-01: its beforeEach rmSync'd the real path because HOME
+// was overridden only after the import).
+export function acpTranscriptsIndexPath() {
+  const override = process.env.FACET_ACP_TRANSCRIPTS_INDEX;
+  return typeof override === "string" && override.trim() ? override.trim() : ACP_TRANSCRIPTS_INDEX_PATH;
+}
+
 export function readTranscriptIndex() {
   try {
-    if (!existsSync(ACP_TRANSCRIPTS_INDEX_PATH)) return {};
-    const raw = JSON.parse(readFileSync(ACP_TRANSCRIPTS_INDEX_PATH, "utf8"));
+    const file = acpTranscriptsIndexPath();
+    if (!existsSync(file)) return {};
+    const raw = JSON.parse(readFileSync(file, "utf8"));
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch {
     return {};
@@ -273,8 +286,9 @@ export function readTranscriptIndex() {
 
 export function writeTranscriptIndex(index) {
   try {
-    mkdirSync(dirname(ACP_TRANSCRIPTS_INDEX_PATH), { recursive: true });
-    writeFileSync(ACP_TRANSCRIPTS_INDEX_PATH, JSON.stringify(index, null, 2));
+    const file = acpTranscriptsIndexPath();
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(index, null, 2));
   } catch {
     // Non-blocking: index persistence failure must not break the turn
   }
@@ -781,11 +795,28 @@ export class AcpHarnessAdapter {
       // flotilla lane: that index is keyed by the CONTEXT id (a heuristic),
       // while the journal holds the agent-issued uuid. Mixing the two is how a
       // resume token ends up naming no session at all.
+      // The index value (`jsonlPath`) is the AGENT-ISSUED session id that
+      // recordTranscript() stored — `res.sessionId` from session/new (or the
+      // persisted id after a load). Feeding the context id (`facet-acp-…`)
+      // back to session/load names no agent-side session at all: the load
+      // fails and the adapter falls through to session/new — a brand-new ACP
+      // session that silently drops the conversation. Measured 2026-12-31 on
+      // bl-mobile-control-plane-tier2: per-cwd store had lost the mapping, the
+      // quota continue resumed `facet-acp-myblobdj-kop9vb` through this branch
+      // → session/load of the context id failed → session/new → "ACP
+      // session/new The requested …" → the card could not continue at all.
       const globalRec = lookupTranscript(sessionId);
       if (globalRec) {
-        persistedId = globalRec.jsonlPath ? sessionId : null; // Use sessionId as the resume token
+        const agentSessionId = typeof globalRec.jsonlPath === "string" ? globalRec.jsonlPath.trim() : "";
+        // Legacy index rows carried a transcript FILE PATH; only an id-shaped
+        // value that differs from our own context id may go to session/load.
+        const usable = Boolean(agentSessionId)
+          && agentSessionId !== sessionId
+          && !agentSessionId.includes("/")
+          && !agentSessionId.includes("\\");
+        persistedId = usable ? agentSessionId : null;
         if (persistedId) {
-          this.log.log?.(`[acp] global transcript index hit for ${sessionId} at ${globalRec.cwd}`);
+          this.log.log?.(`[acp] global transcript index hit for ${sessionId} at ${globalRec.cwd} → resume ${persistedId}`);
         }
       }
     }
@@ -830,6 +861,10 @@ export class AcpHarnessAdapter {
         this.#sessions.set(sessionId, rec);
         // Record in global transcript index
         recordTranscript(sessionId, cwd, persistedId);
+        // Re-warm the per-cwd store after a cross-cwd resume: the in-worktree
+        // file is rewritten by git (reset/merge/stash) and the next resume
+        // should not depend on the global index being reachable again.
+        if (ownedCwd) this.#persistSession(sessionId, persistedId);
         return rec;
       }
       const err = resumeError;

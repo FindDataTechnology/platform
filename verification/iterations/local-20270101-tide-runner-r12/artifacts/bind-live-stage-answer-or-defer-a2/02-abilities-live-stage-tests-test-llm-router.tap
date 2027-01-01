@@ -1,0 +1,88 @@
+TAP version 13
+# Subtest: catalog 给出全部语料（含 id/关键词/开场句/正文）
+ok 1 - catalog 给出全部语料（含 id/关键词/开场句/正文）
+  ---
+  duration_ms: 1.141167
+  type: 'test'
+  ...
+# Subtest: route=corpus：大模型只看目录选 id，措辞仍走固定语料（probe 不登记待补）
+ok 2 - route=corpus：大模型只看目录选 id，措辞仍走固定语料（probe 不登记待补）
+  ---
+  duration_ms: 28.57275
+  type: 'test'
+  ...
+# Subtest: route=llm：语料答不了的泛问题由大模型依据已核实资料兜底
+ok 3 - route=llm：语料答不了的泛问题由大模型依据已核实资料兜底
+  ---
+  duration_ms: 8.098875
+  type: 'test'
+  ...
+# Subtest: route=followup：模型判定该待补
+ok 4 - route=followup：模型判定该待补
+  ---
+  duration_ms: 1.636875
+  type: 'test'
+  ...
+# Subtest: 坏 id / 坏 JSON / 资料不足 → 一律回落 followup，不抛错
+ok 5 - 坏 id / 坏 JSON / 资料不足 → 一律回落 followup，不抛错
+  ---
+  duration_ms: 5.4505
+  type: 'test'
+  ...
+# Subtest: 上游 500 → 回落 followup 且熔断，下一次直接 circuit-open 不再打网关
+ok 6 - 上游 500 → 回落 followup 且熔断，下一次直接 circuit-open 不再打网关
+  ---
+  duration_ms: 5.05975
+  type: 'test'
+  ...
+# Subtest: intro.answer probe：未命中返回 miss 且不写待补；正式调用才登记
+ok 7 - intro.answer probe：未命中返回 miss 且不写待补；正式调用才登记
+  ---
+  duration_ms: 1.306542
+  type: 'test'
+  ...
+# Subtest: 请求体默认带 reasoning:{enabled:false} 关思考（本网关 flash 是 reasoning 型）
+ok 8 - 请求体默认带 reasoning:{enabled:false} 关思考（本网关 flash 是 reasoning 型）
+  ---
+  duration_ms: 5.451167
+  type: 'test'
+  ...
+# Subtest: 仅 reasoning 没有 content → 报错回落 followup（via=error），不把思考当回答
+ok 9 - 仅 reasoning 没有 content → 报错回落 followup（via=error），不把思考当回答
+  ---
+  duration_ms: 3.712375
+  type: 'test'
+  ...
+# Subtest: 老网关 400 不认 reasoning → 自动去掉该字段重试一次并成功
+ok 10 - 老网关 400 不认 reasoning → 自动去掉该字段重试一次并成功
+  ---
+  duration_ms: 7.220875
+  type: 'test'
+  ...
+# Subtest: LLM_REASONING=on 时不发 reasoning 字段
+ok 11 - LLM_REASONING=on 时不发 reasoning 字段
+  ---
+  duration_ms: 14.626792
+  type: 'test'
+  ...
+# Subtest: 网关 429 限流 → 等 500ms 重试一次即恢复，不触发熔断
+ok 12 - 网关 429 限流 → 等 500ms 重试一次即恢复，不触发熔断
+  ---
+  duration_ms: 506.92175
+  type: 'test'
+  ...
+# Subtest: intro.answer forceFollowup：大模型判待补时跳过关键词命中，直接登记待补
+ok 13 - intro.answer forceFollowup：大模型判待补时跳过关键词命中，直接登记待补
+  ---
+  duration_ms: 2.839958
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 966.76375

@@ -1,0 +1,364 @@
+TAP version 13
+# Subtest: validateContextSurfaceDeclaration
+    # Subtest: accepts a valid declaration
+    ok 1 - accepts a valid declaration
+      ---
+      duration_ms: 0.647709
+      type: 'test'
+      ...
+    # Subtest: accepts a minimal declaration
+    ok 2 - accepts a minimal declaration
+      ---
+      duration_ms: 0.063125
+      type: 'test'
+      ...
+    # Subtest: rejects unknown fields
+    ok 3 - rejects unknown fields
+      ---
+      duration_ms: 0.103208
+      type: 'test'
+      ...
+    # Subtest: rejects invalid persona type
+    ok 4 - rejects invalid persona type
+      ---
+      duration_ms: 0.069
+      type: 'test'
+      ...
+    # Subtest: rejects skills as non-array
+    ok 5 - rejects skills as non-array
+      ---
+      duration_ms: 0.068292
+      type: 'test'
+      ...
+    # Subtest: rejects skill without name
+    ok 6 - rejects skill without name
+      ---
+      duration_ms: 0.098542
+      type: 'test'
+      ...
+    # Subtest: rejects mcpServers as non-array
+    ok 7 - rejects mcpServers as non-array
+      ---
+      duration_ms: 0.064375
+      type: 'test'
+      ...
+    # Subtest: rejects mcpServer without name
+    ok 8 - rejects mcpServer without name
+      ---
+      duration_ms: 0.066375
+      type: 'test'
+      ...
+    # Subtest: rejects workspace as non-object
+    ok 9 - rejects workspace as non-object
+      ---
+      duration_ms: 0.072708
+      type: 'test'
+      ...
+    # Subtest: rejects workspace.enabled as non-boolean
+    ok 10 - rejects workspace.enabled as non-boolean
+      ---
+      duration_ms: 0.102375
+      type: 'test'
+      ...
+    # Subtest: rejects workspace.shared without root
+    ok 11 - rejects workspace.shared without root
+      ---
+      duration_ms: 0.071542
+      type: 'test'
+      ...
+    # Subtest: rejects workspace.shared.members as non-array
+    ok 12 - rejects workspace.shared.members as non-array
+      ---
+      duration_ms: 0.064625
+      type: 'test'
+      ...
+    # Subtest: rejects invalid version
+    ok 13 - rejects invalid version
+      ---
+      duration_ms: 0.056541
+      type: 'test'
+      ...
+    # Subtest: rejects non-object declaration
+    ok 14 - rejects non-object declaration
+      ---
+      duration_ms: 0.039333
+      type: 'test'
+      ...
+    # Subtest: rejects unknown fields inside workspace and workspace.shared
+    ok 15 - rejects unknown fields inside workspace and workspace.shared
+      ---
+      duration_ms: 0.072542
+      type: 'test'
+      ...
+    # Subtest: rejects invalid access and names the legal values (read, read-write)
+    ok 16 - rejects invalid access and names the legal values (read, read-write)
+      ---
+      duration_ms: 0.130042
+      type: 'test'
+      ...
+    # Subtest: rejects invalid scope and layer on declared visibleFiles
+    ok 17 - rejects invalid scope and layer on declared visibleFiles
+      ---
+      duration_ms: 0.10125
+      type: 'test'
+      ...
+    # Subtest: rejects unknown fields inside declared visibleFiles and sections
+    ok 18 - rejects unknown fields inside declared visibleFiles and sections
+      ---
+      duration_ms: 0.059666
+      type: 'test'
+      ...
+    # Subtest: rejects declared visibleFiles entries missing layer/access/scope
+    ok 19 - rejects declared visibleFiles entries missing layer/access/scope
+      ---
+      duration_ms: 0.323666
+      type: 'test'
+      ...
+    # Subtest: accepts a valid declared visibleFiles entry
+    ok 20 - accepts a valid declared visibleFiles entry
+      ---
+      duration_ms: 0.346375
+      type: 'test'
+      ...
+    1..20
+ok 1 - validateContextSurfaceDeclaration
+  ---
+  duration_ms: 3.484333
+  type: 'suite'
+  ...
+# Subtest: resolveContextSurface
+    # Subtest: returns deterministic output for same input
+    ok 1 - returns deterministic output for same input
+      ---
+      duration_ms: 0.151292
+      type: 'test'
+      ...
+    # Subtest: includes version and harness in output
+    ok 2 - includes version and harness in output
+      ---
+      duration_ms: 0.068792
+      type: 'test'
+      ...
+    # Subtest: produces sections with kind, source, status, target/reason
+    ok 3 - produces sections with kind, source, status, target/reason
+      ---
+      duration_ms: 0.099792
+      type: 'test'
+      ...
+    # Subtest: claude-code: instructions lands with target path
+    ok 4 - claude-code: instructions lands with target path
+      ---
+      duration_ms: 0.065792
+      type: 'test'
+      ...
+    # Subtest: claude-code: skills lands with skillsDir target
+    ok 5 - claude-code: skills lands with skillsDir target
+      ---
+      duration_ms: 0.054
+      type: 'test'
+      ...
+    # Subtest: claude-code: mcp always landed with session target
+    ok 6 - claude-code: mcp always landed with session target
+      ---
+      duration_ms: 0.043416
+      type: 'test'
+      ...
+    # Subtest: doubao: instructions unmapped with reason
+    ok 7 - doubao: instructions unmapped with reason
+      ---
+      duration_ms: 0.069584
+      type: 'test'
+      ...
+    # Subtest: doubao: skills unmapped with reason
+    ok 8 - doubao: skills unmapped with reason
+      ---
+      duration_ms: 0.054542
+      type: 'test'
+      ...
+    # Subtest: doubao: mcp still landed (session-based)
+    ok 9 - doubao: mcp still landed (session-based)
+      ---
+      duration_ms: 0.040458
+      type: 'test'
+      ...
+    # Subtest: unmapped array matches sections with status=unmapped
+    ok 10 - unmapped array matches sections with status=unmapped
+      ---
+      duration_ms: 0.052708
+      type: 'test'
+      ...
+    # Subtest: visibleFiles layer=context only includes landed items
+    ok 11 - visibleFiles layer=context only includes landed items
+      ---
+      duration_ms: 0.051375
+      type: 'test'
+      ...
+    # Subtest: private data dir (workspace.enabled) appears only for declaring agent
+    ok 12 - private data dir (workspace.enabled) appears only for declaring agent
+      ---
+      duration_ms: 0.061
+      type: 'test'
+      ...
+    # Subtest: private data dir absent when workspace.enabled is false
+    ok 13 - private data dir absent when workspace.enabled is false
+      ---
+      duration_ms: 0.042417
+      type: 'test'
+      ...
+    # Subtest: shared root appears only for members in members list
+    ok 14 - shared root appears only for members in members list
+      ---
+      duration_ms: 0.058834
+      type: 'test'
+      ...
+    # Subtest: shared root absent when members array is empty or missing
+    ok 15 - shared root absent when members array is empty or missing
+      ---
+      duration_ms: 0.041708
+      type: 'test'
+      ...
+    # Subtest: throws on unknown harness
+    ok 16 - throws on unknown harness
+      ---
+      duration_ms: 0.171041
+      type: 'test'
+      ...
+    # Subtest: visibleFiles entries have required fields: path, layer, access, scope
+    ok 17 - visibleFiles entries have required fields: path, layer, access, scope
+      ---
+      duration_ms: 0.053334
+      type: 'test'
+      ...
+    1..17
+ok 2 - resolveContextSurface
+  ---
+  duration_ms: 1.396459
+  type: 'suite'
+  ...
+# Subtest: issueContextSurfaceReceipt
+    # Subtest: adds surfaceId and generatedAt to surface
+    ok 1 - adds surfaceId and generatedAt to surface
+      ---
+      duration_ms: 1.612375
+      type: 'test'
+      ...
+    # Subtest: surfaceId hashes the content: key order irrelevant, nested differences split
+    ok 2 - surfaceId hashes the content: key order irrelevant, nested differences split
+      ---
+      duration_ms: 1.280167
+      type: 'test'
+      ...
+    # Subtest: preserves all surface fields
+    ok 3 - preserves all surface fields
+      ---
+      duration_ms: 0.119958
+      type: 'test'
+      ...
+    # Subtest: carries counts, with null for faces it cannot read
+    ok 4 - carries counts, with null for faces it cannot read
+      ---
+      duration_ms: 0.194541
+      type: 'test'
+      ...
+    1..4
+ok 3 - issueContextSurfaceReceipt
+  ---
+  duration_ms: 3.304584
+  type: 'suite'
+  ...
+# Subtest: contextSurfaceCounts
+    # Subtest: reuses summarizeInjectionSurface
+    ok 1 - reuses summarizeInjectionSurface
+      ---
+      duration_ms: 0.091209
+      type: 'test'
+      ...
+    # Subtest: returns null for missing faces (not 0)
+    ok 2 - returns null for missing faces (not 0)
+      ---
+      duration_ms: 0.068875
+      type: 'test'
+      ...
+    # Subtest: counts the faces the surface already landed, without re-deriving the declaration
+    ok 3 - counts the faces the surface already landed, without re-deriving the declaration
+      ---
+      duration_ms: 0.122666
+      type: 'test'
+      ...
+    1..3
+ok 4 - contextSurfaceCounts
+  ---
+  duration_ms: 0.358041
+  type: 'suite'
+  ...
+# Subtest: writeContextSurfaceReceipt / readContextSurfaceReceipt
+    # Subtest: writes and reads back receipt
+    ok 1 - writes and reads back receipt
+      ---
+      duration_ms: 0.591417
+      type: 'test'
+      ...
+    # Subtest: returns null for non-existent workspace
+    ok 2 - returns null for non-existent workspace
+      ---
+      duration_ms: 0.095375
+      type: 'test'
+      ...
+    # Subtest: receipt file is hidden (starts with .)
+    ok 3 - receipt file is hidden (starts with .)
+      ---
+      duration_ms: 0.215
+      type: 'test'
+      ...
+    # Subtest: not included in .facet-skills.json accounting
+    ok 4 - not included in .facet-skills.json accounting
+      ---
+      duration_ms: 0.028292
+      type: 'test'
+      ...
+    1..4
+ok 5 - writeContextSurfaceReceipt / readContextSurfaceReceipt
+  ---
+  duration_ms: 2.025583
+  type: 'suite'
+  ...
+# Subtest: Constants exported
+    # Subtest: SURFACE_SECTION_KINDS includes expected kinds
+    ok 1 - SURFACE_SECTION_KINDS includes expected kinds
+      ---
+      duration_ms: 0.059125
+      type: 'test'
+      ...
+    # Subtest: SURFACE_ACCESS includes read and read-write
+    ok 2 - SURFACE_ACCESS includes read and read-write
+      ---
+      duration_ms: 0.026792
+      type: 'test'
+      ...
+    # Subtest: SURFACE_SCOPES includes team, private, agent
+    ok 3 - SURFACE_SCOPES includes team, private, agent
+      ---
+      duration_ms: 0.024375
+      type: 'test'
+      ...
+    # Subtest: SURFACE_LAYERS includes context and workspace
+    ok 4 - SURFACE_LAYERS includes context and workspace
+      ---
+      duration_ms: 0.024458
+      type: 'test'
+      ...
+    1..4
+ok 6 - Constants exported
+  ---
+  duration_ms: 0.192291
+  type: 'suite'
+  ...
+1..6
+# tests 52
+# suites 6
+# pass 52
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 102.656

@@ -1,0 +1,36 @@
+{
+  "schema": "mobile-viewport-ci-lane/1",
+  "generatedAt": "2027-01-01T04:30:07.459Z",
+  "sourceCommit": "dbf5e8776e1389a59e42cc08e37cd2a0085af445",
+  "base": "http://127.0.0.1:4180",
+  "routes": [
+    "/",
+    "/login",
+    "/chat",
+    "/inbox",
+    "/settings",
+    "/fleet",
+    "/projects",
+    "/machines",
+    "/abilities",
+    "/domains",
+    "/tide"
+  ],
+  "light": {
+    "exitCode": 0,
+    "verdict": "pass",
+    "report": "viewport-audit-light.json",
+    "pages": 11,
+    "passed": 11,
+    "failed": 0
+  },
+  "dark": {
+    "exitCode": 0,
+    "verdict": "pass",
+    "report": "viewport-audit-dark.json",
+    "pages": 11,
+    "passed": 11,
+    "failed": 0
+  },
+  "verdict": "pass"
+}

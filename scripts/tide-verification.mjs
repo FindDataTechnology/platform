@@ -21,6 +21,7 @@ import {
   rewriteReportPaths,
   runNodeVerification,
   syncVerificationIteration,
+  TIDE_NODE_TEST_DEFAULT_TIMEOUT_MS,
   TIDE_VERIFICATION_DEFAULT_MANIFEST,
   validateManifest,
   verifyIterationDir,
@@ -120,7 +121,7 @@ async function main(argv = process.argv.slice(2)) {
       workspace,
       manifestPath,
       outDir: args.out || null,
-      timeoutMs: Number(args["timeout-ms"]) || 300000,
+      timeoutMs: Number(args["timeout-ms"]) || TIDE_NODE_TEST_DEFAULT_TIMEOUT_MS,
     });
     console.log(JSON.stringify({ ok: res.ok, resultsFile: res.resultsFile, files: res.files.map((f) => ({ file: f.file, ok: f.ok, exitCode: f.exitCode, tests: f.tests.length })) }, null, 2));
     return res.ok ? 0 : 1;

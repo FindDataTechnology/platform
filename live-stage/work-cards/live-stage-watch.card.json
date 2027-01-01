@@ -1,0 +1,32 @@
+{
+  "schema": "run-card/1",
+  "id": "live-stage-watch",
+  "title": "live-stage 值守（10 分钟）：五件套巡检，缺谁拉起谁",
+  "space": "live-stage",
+  "input": {
+    "prompt": "调用工具 live_stage_watch：巡检 D:\\live-stage 的 server / brain / board / fetcher / OBS，缺失或掉会话的进程按既有脚本拉起，并跑 doctor.mjs 验收；成功标准是 doctor 输出「全部正常」。",
+    "arguments": {},
+    "requestedBy": "win-admin-fleet-node"
+  },
+  "requires": {
+    "kinds": ["tool"],
+    "capabilities": ["live-stage-watch"],
+    "node": "win-admin"
+  },
+  "acceptance": [
+    { "id": "ran", "kind": "command-succeeds" },
+    { "id": "doctor-all-green", "kind": "output-contains", "expect": "全部正常" }
+  ],
+  "budget": {},
+  "deadline": {
+    "seconds_max": 300
+  },
+  "allowed_harnesses": [],
+  "cadence": {
+    "every": {
+      "number": 10,
+      "unit": "minute"
+    },
+    "anchor": "2027-01-01T10:00:00+08:00"
+  }
+}

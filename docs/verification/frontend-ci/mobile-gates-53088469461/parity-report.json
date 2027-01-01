@@ -1,0 +1,1745 @@
+{
+  "schema": "mobile-parity-report/1",
+  "generatedAt": "2027-01-01T04:28:52.509Z",
+  "sourceCommit": "dbf5e8776e1389a59e42cc08e37cd2a0085af445",
+  "verdict": "pass",
+  "inputs": {
+    "web": {
+      "file": "web/src/App.tsx",
+      "pageRoutes": 48,
+      "redirectRoutes": 21
+    },
+    "miniapp": {
+      "file": "miniapp/src/app.config.ts",
+      "mainPages": 18,
+      "subPackages": 6
+    },
+    "app": {
+      "dir": "app/src/app",
+      "routes": 19
+    },
+    "classification": {
+      "file": "scripts/mobile-parity-classification.json",
+      "schema": "mobile-parity-classification/1",
+      "entries": 48
+    }
+  },
+  "counts": {
+    "webPageRoutes": 48,
+    "webRedirectRoutes": 21,
+    "miniappPages": 66,
+    "appRoutes": 19,
+    "classified": 48,
+    "unclassified": 0,
+    "statusCounts": {
+      "已有": 32,
+      "计划中": 43,
+      "明确不做": 21
+    },
+    "candidates": 0,
+    "agedPlanned": 0
+  },
+  "items": [
+    {
+      "web": "/",
+      "capability": "首页/落地",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/chat/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/workbench",
+      "capability": "工作台",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "工作台五区壳（workbench five-zone shell，4abdca8dcb）新增的桌面工作台首页；移动端尚未排期，先按计划中登记"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "工作台五区壳（workbench five-zone shell，4abdca8dcb）新增的桌面工作台首页；移动端尚未排期，先按计划中登记"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/dashboards",
+      "capability": "领域工作台看板列表",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/dashboards/:key",
+      "capability": "领域工作台看板详情",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记；详情页沿用只读口径"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记；详情页沿用只读口径"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/chat/:sessionId?",
+      "capability": "对话",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/chat/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/projects",
+      "capability": "项目",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/projects/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/projects"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/inbox",
+      "capability": "待办",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/inbox/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/inbox"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/knowledge",
+      "capability": "知识/文档",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读优先（O3）；只读投影，不做移动端文档编辑"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读优先（O3）；只读投影，不做移动端文档编辑"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/resources",
+      "capability": "资源",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/resources/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/resources"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/memory",
+      "capability": "记忆",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/agents",
+      "capability": "智能体市场",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/domains",
+      "capability": "领域",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/domains/:id",
+      "capability": "领域详情",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/abilities",
+      "capability": "能力目录",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/abilities/board",
+      "capability": "能力组合看板",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/abilities-board/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/abilities-board"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/abilities/:abilityId",
+      "capability": "能力解释详情",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/ability-detail/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/ability-detail"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/recruitment",
+      "capability": "招聘投递读面",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "设备侧受控投递面（需设备在线 + write_enabled），非移动客户端能力"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "设备侧受控投递面（需设备在线 + write_enabled），非移动客户端能力"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/agents/:packId",
+      "capability": "智能体详情",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）；安装/交易动作留桌面"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）；安装/交易动作留桌面"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/channels",
+      "capability": "渠道",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "渠道/机器人配置属设置与重编辑面，非目标：不在移动端实现重型编辑"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "渠道/机器人配置属设置与重编辑面，非目标：不在移动端实现重型编辑"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/tuning",
+      "capability": "原生调优",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "技能演化/调优配置面属桌面编辑能力（非目标：重编辑留桌面）"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "技能演化/调优配置面属桌面编辑能力（非目标：重编辑留桌面）"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/apps",
+      "capability": "应用中心",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图候补（O3）；安装动作留桌面"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图候补（O3）；安装动作留桌面"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/trace/:turnId",
+      "capability": "轨迹诊断详情",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "排障诊断详情为桌面面（非目标：不重做桌面控制台）"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "排障诊断详情为桌面面（非目标：不重做桌面控制台）"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/tasks",
+      "capability": "定时任务",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/cron/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/cron"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/flows",
+      "capability": "任务流看板",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读视图候补（O3）；移动端只读"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读视图候补（O3）；移动端只读"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/tide",
+      "capability": "Tide 看板",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/tide/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/tide"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/comm",
+      "capability": "交流中心",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读视图候补（O3）；移动端只读"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读视图候补（O3）；移动端只读"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/product-blueprints",
+      "capability": "产品蓝图故事状态",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/fleet",
+      "capability": "机群快照",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/fleets",
+      "capability": "机群列表",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/fleets/:fleetId",
+      "capability": "机群详情",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/fleets/:fleetId/console",
+      "capability": "团队控制台",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群只读视图候补（S-mobile-fleet-status）；编辑动作留桌面"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群只读视图候补（S-mobile-fleet-status）；编辑动作留桌面"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/teams/directory",
+      "capability": "团队通讯录",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图候补（O3）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图候补（O3）"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/machines",
+      "capability": "机器状态",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/facet-work/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/facet-work"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/zhiyu",
+      "capability": "智语列表",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/zhiyu/list/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/zhiyu"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/zhiyu/:roomId",
+      "capability": "智语房间",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/zhiyu/room/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/zhiyu/:roomId"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/meetings/:meetingId",
+      "capability": "会议室",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "实时视频会议房间依赖桌面端会议配置开关，未纳入 mobile-clients v1 范围"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "实时视频会议房间依赖桌面端会议配置开关，未纳入 mobile-clients v1 范围"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/boards/:line",
+      "capability": "业务线看板",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读视图候补（O3）；移动端只读"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读视图候补（O3）；移动端只读"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/office",
+      "capability": "办公文档",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "非目标：不在移动端实现批量文件处理/办公文档编辑"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "非目标：不在移动端实现批量文件处理/办公文档编辑"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/sentinel/facet-components",
+      "capability": "组件哨兵调试页",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "内部组件调试哨兵页，非产品能力"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "内部组件调试哨兵页，非产品能力"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/workbench/:specId",
+      "capability": "工作台对象聚焦",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "工作台对象聚焦检查器（workbench five-zone shell，4abdca8dcb）；移动端尚未排期，先按计划中登记"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "工作台对象聚焦检查器（workbench five-zone shell，4abdca8dcb）；移动端尚未排期，先按计划中登记"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/external/:appId",
+      "capability": "外部嵌入服务",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "外部服务 iframe 嵌入车道，小程序不支持任意 iframe 嵌入"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "外部服务 iframe 嵌入车道，原生端不承载"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/legal/terms",
+      "capability": "用户协议",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/legal/terms/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/legal/terms"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/legal/privacy",
+      "capability": "隐私政策",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/legal/privacy/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/legal/privacy"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/settings/:section",
+      "capability": "设置",
+      "source": "<Route>",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "移动端只保留账号/语言/外观等轻设置，重配置留桌面（S-mobile-shell-one-nav）"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/settings"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/login",
+      "capability": "登录",
+      "source": "lane",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/login/index"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "原生端走设备配对（/pair）与绑定，无账号登录页"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/share/:rest",
+      "capability": "会话分享",
+      "source": "lane",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/share/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/share"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/zhiyu/embed/:rest",
+      "capability": "智语访客嵌入车道",
+      "source": "lane",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "外部网站访客 iframe 车道，非小程序能力"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "外部网站访客 iframe 车道，非原生端能力"
+      },
+      "verdict": "classified",
+      "problems": []
+    },
+    {
+      "web": "/zhiyu/join/:rest",
+      "capability": "智语访客加入页",
+      "source": "lane",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "外部访客落地页，移动端用小程序卡/分享页承接"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "外部访客落地页，非原生端页面"
+      },
+      "verdict": "classified",
+      "problems": []
+    }
+  ],
+  "redirectRoutes": [
+    {
+      "pattern": "/packs",
+      "kind": "redirect",
+      "source": "<Route>"
+    },
+    {
+      "pattern": "/bots",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "/channels"
+    },
+    {
+      "pattern": "/trace",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "settingsPath(\"diagnostics\")"
+    },
+    {
+      "pattern": "/studio",
+      "kind": "redirect",
+      "source": "<Route>"
+    },
+    {
+      "pattern": "/blueprints",
+      "kind": "redirect",
+      "source": "<Route>"
+    },
+    {
+      "pattern": "/documents",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "knowledgeAccess.route ? \"/knowledge\" : \"/chat\""
+    },
+    {
+      "pattern": "/models",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "settingsPath(\"models\")"
+    },
+    {
+      "pattern": "/mcp",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "/agents?tab=tools"
+    },
+    {
+      "pattern": "/skills",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "/agents?tab=skills"
+    },
+    {
+      "pattern": "/extensions",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "/agents?tab=tools"
+    },
+    {
+      "pattern": "/extensions/mcp",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "/agents?tab=tools"
+    },
+    {
+      "pattern": "/extensions/skills",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "/agents?tab=skills"
+    },
+    {
+      "pattern": "/dashboard",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "settingsPath(\"status\")"
+    },
+    {
+      "pattern": "/settings",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "settingsPath(\"general\")"
+    },
+    {
+      "pattern": "/settings/presets",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "settingsPath(\"general\")"
+    },
+    {
+      "pattern": "/settings/packs",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "/agents"
+    },
+    {
+      "pattern": "/settings/websearch",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "/settings/connections?panel=search"
+    },
+    {
+      "pattern": "/settings/channels",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "/channels"
+    },
+    {
+      "pattern": "/settings/mcp",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "/agents?tab=tools"
+    },
+    {
+      "pattern": "/settings/skills",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "/agents?tab=skills"
+    },
+    {
+      "pattern": "/settings/plugins",
+      "kind": "redirect",
+      "source": "<Route>",
+      "redirectTo": "/agents?tab=plugins"
+    }
+  ],
+  "mobileOnly": {
+    "miniapp": [
+      "pages/bind-guide/index",
+      "pages/command/index",
+      "pages/control/index",
+      "pages/ue/home",
+      "pages/ue/product-search",
+      "pages/ue/product-detail",
+      "pages/ue/cart",
+      "pages/ue/order-create",
+      "pages/ue/order-list",
+      "pages/ue/order-detail",
+      "pages/ue/statement-confirm",
+      "pages/ue/invoice-apply",
+      "pages/ue/aftersale-apply",
+      "pages/ue/aftersale-detail",
+      "pages/ue/ai-assistant",
+      "pages/se/home",
+      "pages/se/customer-list",
+      "pages/se/customer-detail",
+      "pages/se/lead-visit",
+      "pages/se/order-proxy",
+      "pages/se/order-track",
+      "pages/se/aftersale-desk",
+      "pages/se/alert-inbox",
+      "pages/se/alert-handle",
+      "pages/se/invoice-audit",
+      "pages/se/statement-assist",
+      "pages/se/ai-assistant",
+      "pages/sp/home",
+      "pages/sp/order-accept",
+      "pages/sp/delivery-feedback",
+      "pages/sp/arrival-notice",
+      "pages/sp/reconciliation",
+      "pages/sp/invoice-upload",
+      "pages/sp/payment-view",
+      "pages/sp/ai-assistant",
+      "pages/cp/home",
+      "pages/cp/waybill-accept",
+      "pages/cp/dock-reserve",
+      "pages/cp/pickup-checkin",
+      "pages/cp/pod-report",
+      "pages/cp/track",
+      "pages/cp/reconciliation",
+      "pages/cp/ai-assistant",
+      "pages/ops/home",
+      "pages/ops/recipes",
+      "pages/ops/work-orders",
+      "pages/ops/labor",
+      "pages/ops/members",
+      "pages/entry/home",
+      "pages/entry/records",
+      "pages/entry/batches"
+    ],
+    "app": [
+      "/control",
+      "/dispatch",
+      "/pair",
+      "/work"
+    ]
+  },
+  "problems": [],
+  "unclassified": [],
+  "agedPlanned": [],
+  "candidates": [],
+  "mobileEntries": {
+    "schema": "mobile-entries-parity/1",
+    "ok": true,
+    "counts": {
+      "canonical": 4,
+      "perClient": {
+        "miniapp": {
+          "ready": 4,
+          "pending": 0
+        },
+        "app": {
+          "ready": 4,
+          "pending": 0
+        }
+      }
+    },
+    "canonical": {
+      "slugs": [
+        "chat",
+        "projects",
+        "machines",
+        "inbox"
+      ],
+      "declarations": [
+        {
+          "slug": "chat",
+          "webPath": "/chat",
+          "miniapp": {
+            "target": "pages/chat/index",
+            "ready": true,
+            "pendingReason": null
+          },
+          "app": {
+            "target": "/",
+            "ready": true,
+            "pendingReason": null
+          }
+        },
+        {
+          "slug": "projects",
+          "webPath": "/projects",
+          "miniapp": {
+            "target": "pages/projects/index",
+            "ready": true,
+            "pendingReason": null
+          },
+          "app": {
+            "target": "projects",
+            "ready": true,
+            "pendingReason": null
+          }
+        },
+        {
+          "slug": "machines",
+          "webPath": "/machines",
+          "miniapp": {
+            "target": "pages/facet-work/index",
+            "ready": true,
+            "pendingReason": null
+          },
+          "app": {
+            "target": "facet-work",
+            "ready": true,
+            "pendingReason": null
+          }
+        },
+        {
+          "slug": "inbox",
+          "webPath": "/inbox",
+          "miniapp": {
+            "target": "pages/inbox/index",
+            "ready": true,
+            "pendingReason": null
+          },
+          "app": {
+            "target": "inbox",
+            "ready": true,
+            "pendingReason": null
+          }
+        }
+      ]
+    },
+    "clients": {
+      "miniapp": {
+        "file": "miniapp/src/mobile-entries.ts",
+        "ready": 4,
+        "pending": 0,
+        "entries": [
+          {
+            "slug": "chat",
+            "target": "pages/chat/index",
+            "ready": true,
+            "pendingReason": null,
+            "verified": true
+          },
+          {
+            "slug": "projects",
+            "target": "pages/projects/index",
+            "ready": true,
+            "pendingReason": null,
+            "verified": true
+          },
+          {
+            "slug": "machines",
+            "target": "pages/facet-work/index",
+            "ready": true,
+            "pendingReason": null,
+            "verified": true
+          },
+          {
+            "slug": "inbox",
+            "target": "pages/inbox/index",
+            "ready": true,
+            "pendingReason": null,
+            "verified": true
+          }
+        ]
+      },
+      "app": {
+        "file": "app/src/lib/mobile-entries.ts",
+        "ready": 4,
+        "pending": 0,
+        "entries": [
+          {
+            "slug": "chat",
+            "target": "/",
+            "ready": true,
+            "pendingReason": null,
+            "verified": true
+          },
+          {
+            "slug": "projects",
+            "target": "projects",
+            "ready": true,
+            "pendingReason": null,
+            "verified": true
+          },
+          {
+            "slug": "machines",
+            "target": "facet-work",
+            "ready": true,
+            "pendingReason": null,
+            "verified": true
+          },
+          {
+            "slug": "inbox",
+            "target": "inbox",
+            "ready": true,
+            "pendingReason": null,
+            "verified": true
+          }
+        ]
+      }
+    },
+    "problems": []
+  },
+  "mobileControlPlane": {
+    "schema": "mobile-control-plane-parity/2",
+    "ok": true,
+    "core": "packages/core/src/mobile-control-plane.ts",
+    "time": {
+      "core": "packages/core/src/mobile-time.ts",
+      "liveSample": "test/fixtures/goal-loops-live-sample.json",
+      "sampleGoals": 3
+    },
+    "clients": {
+      "miniapp": {
+        "file": "miniapp/src/pages/control/index.tsx",
+        "route": "pages/control/index",
+        "registered": true,
+        "readOnly": true
+      },
+      "app": {
+        "file": "app/src/app/control.tsx",
+        "route": "control",
+        "registered": true,
+        "readOnly": true
+      }
+    },
+    "problems": []
+  },
+  "mobileBack": {
+    "schema": "mobile-back-parity/1",
+    "ok": true,
+    "core": "packages/core/src/lib/mobile-back.ts",
+    "adapters": {
+      "miniapp": "miniapp/src/lib/nav.ts",
+      "app": "app/src/lib/back.ts"
+    },
+    "parents": {
+      "miniapp": 14,
+      "app": 10
+    },
+    "tabBar": [
+      "pages/chat/index",
+      "pages/projects/index",
+      "pages/facet-work/index",
+      "pages/inbox/index"
+    ],
+    "problems": []
+  },
+  "mobileInbox": {
+    "schema": "mobile-inbox-decide-parity/1",
+    "ok": true,
+    "core": "packages/core/src/inbox-decide.ts",
+    "strayRules": [
+      "miniapp/src/lib/inbox-choice.ts"
+    ],
+    "clients": {
+      "web": {
+        "wired": true,
+        "missing": []
+      },
+      "miniapp": {
+        "wired": true,
+        "missing": []
+      },
+      "app": {
+        "wired": true,
+        "missing": []
+      }
+    },
+    "problems": []
+  },
+  "mobileFleet": {
+    "schema": "mobile-fleet-parity/1",
+    "ok": true,
+    "core": "packages/core/src/mobile-fleet.ts",
+    "gateway": "gateway/fleet-machines-routes.js",
+    "threshold": {
+      "kernel": "30 * 60 * 1000",
+      "gateway": "30 * 60 * 1000"
+    },
+    "clients": {
+      "miniapp": {
+        "wired": true,
+        "missing": []
+      },
+      "app": {
+        "wired": true,
+        "missing": []
+      }
+    },
+    "problems": []
+  },
+  "mobileBlueprints": {
+    "schema": "mobile-blueprints-parity/1",
+    "ok": true,
+    "core": "packages/core/src/mobile-blueprints.ts",
+    "route": "server/routes/product-blueprints.js",
+    "endpoint": "/api/product-blueprints",
+    "clients": {
+      "miniapp": {
+        "wired": true,
+        "missing": []
+      },
+      "app": {
+        "wired": true,
+        "missing": []
+      }
+    },
+    "problems": []
+  },
+  "mobileOffline": {
+    "schema": "mobile-offline-parity/1",
+    "ok": true,
+    "core": "packages/core/src/mobile-offline.ts",
+    "adapters": {
+      "miniapp": "miniapp/src/lib/offline.ts",
+      "app": "app/src/lib/offline.ts"
+    },
+    "clients": {
+      "miniapp": {
+        "wired": true,
+        "missing": []
+      },
+      "app": {
+        "wired": true,
+        "missing": []
+      }
+    },
+    "problems": []
+  },
+  "mobileTideBoard": {
+    "schema": "mobile-tide-board-parity/1",
+    "ok": true,
+    "core": "packages/core/src/tide-board.ts",
+    "page": "web/src/pages/TideTaskBoard.tsx",
+    "locales": [
+      "zh-CN",
+      "en",
+      "ja",
+      "fr",
+      "es"
+    ],
+    "problems": []
+  },
+  "mobileTideBoardPaging": {
+    "schema": "mobile-tide-board-paging/1",
+    "ok": true,
+    "core": "packages/core/src/tide-board.ts",
+    "page": "web/src/pages/TideTaskBoard.tsx",
+    "server": "facet/tide-overview-routes.js",
+    "locales": [
+      "zh-CN",
+      "en",
+      "ja",
+      "fr",
+      "es"
+    ],
+    "problems": []
+  },
+  "mobilePageState": {
+    "schema": "mobile-page-state/1",
+    "ok": true,
+    "files": {
+      "gate": "scripts/mobile-viewport-gate.mjs",
+      "skeleton": "web/src/ds/blocks/route-skeleton.tsx",
+      "statesKit": "web/src/ds/blocks/states-kit.tsx",
+      "tidePage": "web/src/pages/TideTaskBoard.tsx",
+      "appShell": "web/src/App.tsx",
+      "inboxPage": "web/src/pages/InboxPage.tsx",
+      "projectsPage": "web/src/pages/ProjectsPage.tsx",
+      "machinesPage": "web/src/pages/MachinesPage.tsx",
+      "domainsPage": "web/src/pages/DomainsPage.tsx",
+      "abilityCatalog": "web/src/components/domain/AbilityCatalogView.tsx",
+      "abilityDetail": "packages/core/src/shared/components/domain/AbilityDetailView.tsx",
+      "fleetPage": "web/src/pages/FleetPage.tsx"
+    },
+    "routes": [
+      "/, /login, /chat, /settings",
+      "/inbox",
+      "/projects",
+      "/machines",
+      "/domains",
+      "/abilities",
+      "/abilities/:abilityId",
+      "/fleet",
+      "/tide"
+    ],
+    "problems": []
+  },
+  "mobileTerms": {
+    "schema": "mobile-terms-parity/1",
+    "ok": true,
+    "core": "packages/core/src/mobile-terms.ts",
+    "locales": [
+      "en",
+      "zh-CN",
+      "es",
+      "fr",
+      "ja"
+    ],
+    "shipped": [
+      "zh-CN",
+      "en"
+    ],
+    "miniappTabBar": [
+      {
+        "pagePath": "pages/chat/index",
+        "text": "对话"
+      },
+      {
+        "pagePath": "pages/projects/index",
+        "text": "项目"
+      },
+      {
+        "pagePath": "pages/facet-work/index",
+        "text": "机器"
+      },
+      {
+        "pagePath": "pages/inbox/index",
+        "text": "待办"
+      }
+    ],
+    "notes": [],
+    "openGaps": [
+      "原生只上了 zh-CN / en 两种语言，桌面已注册 es / fr / ja：手机切换这三种语言时显示英文（不是翻译），A1 的语言覆盖仍未补齐",
+      "深色模式（A2）本轮未做：web 侧尚无深色主题，三端对比度下限仍无实测"
+    ],
+    "problems": []
+  },
+  "mobileChat": {
+    "schema": "mobile-chat-parity/1",
+    "ok": true,
+    "core": "packages/core/src/mobile-chat.ts",
+    "clients": {
+      "miniapp": {
+        "wired": true,
+        "missing": [],
+        "summary": "派生缓存 + 断网只读展示 + 重连提示"
+      },
+      "app": {
+        "wired": true,
+        "missing": [],
+        "summary": "发送中/未发出三态 + 转写缓存 + 失败重试"
+      }
+    },
+    "openGaps": [
+      "miniapp: 缓存是 runtime turns 的派生（只存服务端已确认的行），断网时只读展示，不冒充在线会话；本地未发出的 prompt 仍只有草稿保留 + 重连提示"
+    ],
+    "problems": []
+  },
+  "mobileDark": {
+    "schema": "mobile-dark-parity/1",
+    "ok": true,
+    "web": {
+      "client": "web",
+      "state": "done",
+      "lightDarkPairs": 43,
+      "followsOs": true
+    },
+    "miniapp": {
+      "client": "miniapp",
+      "state": "done",
+      "darkmode": true,
+      "themeLocation": "theme.json",
+      "themeKeys": 4,
+      "vars": 62,
+      "darkVars": 62,
+      "hardcoded": 0,
+      "paletteTokens": 25,
+      "inlineHexes": 0,
+      "contrastChecked": 60
+    },
+    "native": {
+      "client": "app",
+      "state": "done",
+      "tokens": 25,
+      "darkTokens": 25,
+      "userInterfaceStyle": "automatic",
+      "computedStyles": 27,
+      "staticPaletteImports": 0,
+      "files": 69,
+      "hardcoded": 0,
+      "contrastChecked": 42,
+      "contrast": [
+        {
+          "scheme": "light",
+          "fg": "ink",
+          "bg": "paper",
+          "ratio": 15,
+          "need": 4.5
+        },
+        {
+          "scheme": "light",
+          "fg": "ink",
+          "bg": "card",
+          "ratio": 15.8,
+          "need": 4.5
+        },
+        {
+          "scheme": "light",
+          "fg": "muted",
+          "bg": "paper",
+          "ratio": 4.32,
+          "need": 3
+        },
+        {
+          "scheme": "light",
+          "fg": "muted",
+          "bg": "card",
+          "ratio": 4.55,
+          "need": 3
+        },
+        {
+          "scheme": "light",
+          "fg": "primary",
+          "bg": "card",
+          "ratio": 5.4,
+          "need": 3
+        },
+        {
+          "scheme": "light",
+          "fg": "danger",
+          "bg": "card",
+          "ratio": 4.57,
+          "need": 3
+        },
+        {
+          "scheme": "light",
+          "fg": "good",
+          "bg": "card",
+          "ratio": 4.52,
+          "need": 3
+        },
+        {
+          "scheme": "light",
+          "fg": "ink",
+          "bg": "codeBg",
+          "ratio": 14,
+          "need": 4.5
+        },
+        {
+          "scheme": "light",
+          "fg": "line",
+          "bg": "paper",
+          "ratio": 1.24,
+          "need": 1
+        },
+        {
+          "scheme": "light",
+          "fg": "line",
+          "bg": "card",
+          "ratio": 1.31,
+          "need": 1
+        },
+        {
+          "scheme": "light",
+          "fg": "onPrimary",
+          "bg": "primary",
+          "ratio": 5.4,
+          "need": 3
+        },
+        {
+          "scheme": "light",
+          "fg": "ink",
+          "bg": "dangerSoft",
+          "ratio": 14.86,
+          "need": 4.5
+        },
+        {
+          "scheme": "light",
+          "fg": "ink",
+          "bg": "dangerSoftAlt",
+          "ratio": 13.83,
+          "need": 4.5
+        },
+        {
+          "scheme": "light",
+          "fg": "ink",
+          "bg": "primarySoft",
+          "ratio": 14.03,
+          "need": 4.5
+        },
+        {
+          "scheme": "light",
+          "fg": "ink",
+          "bg": "primarySoftAlt",
+          "ratio": 14.13,
+          "need": 4.5
+        },
+        {
+          "scheme": "light",
+          "fg": "ink",
+          "bg": "primarySoftFaint",
+          "ratio": 14.74,
+          "need": 4.5
+        },
+        {
+          "scheme": "light",
+          "fg": "ink",
+          "bg": "warnSoft",
+          "ratio": 14.82,
+          "need": 4.5
+        },
+        {
+          "scheme": "light",
+          "fg": "warnInk",
+          "bg": "warnSoft",
+          "ratio": 4.55,
+          "need": 3
+        },
+        {
+          "scheme": "light",
+          "fg": "ink",
+          "bg": "goodSoft",
+          "ratio": 14.21,
+          "need": 4.5
+        },
+        {
+          "scheme": "light",
+          "fg": "ink",
+          "bg": "bubbleSoft",
+          "ratio": 12.95,
+          "need": 4.5
+        },
+        {
+          "scheme": "light",
+          "fg": "primary",
+          "bg": "primarySoft",
+          "ratio": 4.79,
+          "need": 3
+        },
+        {
+          "scheme": "dark",
+          "fg": "ink",
+          "bg": "paper",
+          "ratio": 14.92,
+          "need": 4.5
+        },
+        {
+          "scheme": "dark",
+          "fg": "ink",
+          "bg": "card",
+          "ratio": 13.36,
+          "need": 4.5
+        },
+        {
+          "scheme": "dark",
+          "fg": "muted",
+          "bg": "paper",
+          "ratio": 6.98,
+          "need": 3
+        },
+        {
+          "scheme": "dark",
+          "fg": "muted",
+          "bg": "card",
+          "ratio": 6.25,
+          "need": 3
+        },
+        {
+          "scheme": "dark",
+          "fg": "primary",
+          "bg": "card",
+          "ratio": 7.65,
+          "need": 3
+        },
+        {
+          "scheme": "dark",
+          "fg": "danger",
+          "bg": "card",
+          "ratio": 7.54,
+          "need": 3
+        },
+        {
+          "scheme": "dark",
+          "fg": "good",
+          "bg": "card",
+          "ratio": 8.91,
+          "need": 3
+        },
+        {
+          "scheme": "dark",
+          "fg": "ink",
+          "bg": "codeBg",
+          "ratio": 13.96,
+          "need": 4.5
+        },
+        {
+          "scheme": "dark",
+          "fg": "line",
+          "bg": "paper",
+          "ratio": 1.44,
+          "need": 1
+        },
+        {
+          "scheme": "dark",
+          "fg": "line",
+          "bg": "card",
+          "ratio": 1.29,
+          "need": 1
+        },
+        {
+          "scheme": "dark",
+          "fg": "onPrimary",
+          "bg": "primary",
+          "ratio": 8.73,
+          "need": 3
+        },
+        {
+          "scheme": "dark",
+          "fg": "ink",
+          "bg": "dangerSoft",
+          "ratio": 13.6,
+          "need": 4.5
+        },
+        {
+          "scheme": "dark",
+          "fg": "ink",
+          "bg": "dangerSoftAlt",
+          "ratio": 13.6,
+          "need": 4.5
+        },
+        {
+          "scheme": "dark",
+          "fg": "ink",
+          "bg": "primarySoft",
+          "ratio": 12.24,
+          "need": 4.5
+        },
+        {
+          "scheme": "dark",
+          "fg": "ink",
+          "bg": "primarySoftAlt",
+          "ratio": 12.24,
+          "need": 4.5
+        },
+        {
+          "scheme": "dark",
+          "fg": "ink",
+          "bg": "primarySoftFaint",
+          "ratio": 12.24,
+          "need": 4.5
+        },
+        {
+          "scheme": "dark",
+          "fg": "ink",
+          "bg": "warnSoft",
+          "ratio": 12.45,
+          "need": 4.5
+        },
+        {
+          "scheme": "dark",
+          "fg": "warnInk",
+          "bg": "warnSoft",
+          "ratio": 9.31,
+          "need": 3
+        },
+        {
+          "scheme": "dark",
+          "fg": "ink",
+          "bg": "goodSoft",
+          "ratio": 12.41,
+          "need": 4.5
+        },
+        {
+          "scheme": "dark",
+          "fg": "ink",
+          "bg": "bubbleSoft",
+          "ratio": 11.52,
+          "need": 4.5
+        },
+        {
+          "scheme": "dark",
+          "fg": "primary",
+          "bg": "primarySoft",
+          "ratio": 7.01,
+          "need": 3
+        }
+      ]
+    },
+    "tokens": 62,
+    "contrast": {
+      "light": {
+        "failures": [],
+        "checked": 60
+      },
+      "dark": {
+        "failures": [],
+        "checked": 60
+      }
+    },
+    "problems": [],
+    "notes": [],
+    "openGaps": []
+  }
+}

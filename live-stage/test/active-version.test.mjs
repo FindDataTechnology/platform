@@ -28,9 +28,11 @@ function tempContent(active) {
   return dir;
 }
 
+const ACTIVE = JSON.parse(fs.readFileSync(path.join(CONTENT_ROOT, "active.json"), "utf8"));
+
 test("A1 active.json 指向存在的版本：返回该版本语料与版本名", () => {
   const live = resolveActiveVersion("live");
-  assert.equal(live.file, "live.v1.json");
+  assert.equal(live.file, ACTIVE.live);
   assert.equal(live.version, live.corpus.version);
   assert.ok(Array.isArray(live.corpus.items) && live.corpus.items.length > 0);
   assert.equal(path.dirname(live.path), path.join(CONTENT_ROOT, "corpora"));
@@ -104,6 +106,6 @@ test("A4 intro.mjs 语料默认根相对仓根解析，源码不含任何机器�
   });
   assert.equal(r.status, 0, r.stderr);
   const j = JSON.parse(r.stdout.trim().split(/\r?\n/).pop());
-  assert.equal(j.file, "live.v1.json");
+  assert.equal(j.file, ACTIVE.live);
   assert.ok(j.items > 0);
 });

@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: audit stats: blueprint stories/scenarios, bound coverage, gaps, referenced and candidate tests
+ok 1 - audit stats: blueprint stories/scenarios, bound coverage, gaps, referenced and candidate tests
+  ---
+  duration_ms: 6.514583
+  type: 'test'
+  ...
+# Subtest: missing manifest fails closed (library throws + CLI exits non-zero)
+ok 2 - missing manifest fails closed (library throws + CLI exits non-zero)
+  ---
+  duration_ms: 97.602708
+  type: 'test'
+  ...
+# Subtest: dangling binding is reported as structural error (fail-closed)
+ok 3 - dangling binding is reported as structural error (fail-closed)
+  ---
+  duration_ms: 2.320125
+  type: 'test'
+  ...
+# Subtest: real manifest keeps the historical backfill baseline (>=26 bindings across >=8 blueprints) and validates
+ok 4 - real manifest keeps the historical backfill baseline (>=26 bindings across >=8 blueprints) and validates
+  ---
+  duration_ms: 2785.111791
+  type: 'test'
+  ...
+# Subtest: historical backfill ledger stays wired into CI as non-blocking audit with docs
+ok 5 - historical backfill ledger stays wired into CI as non-blocking audit with docs
+  ---
+  duration_ms: 1.566542
+  type: 'test'
+  ...
+# Subtest: manifest fragments: verification/bindings/*.yaml are merged for audit and validate, and duplicate bindings still fail
+ok 6 - manifest fragments: verification/bindings/*.yaml are merged for audit and validate, and duplicate bindings still fail
+  ---
+  duration_ms: 196.94375
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3232.2705

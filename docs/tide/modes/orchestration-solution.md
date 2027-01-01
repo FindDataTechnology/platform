@@ -18,7 +18,7 @@
 - **默认模式**：否
 - **继承链**：`pattern-shaping -> fast-sprint -> pattern-shaping -> orchestration-solution`
 - **清单路径**：`modes/orchestration-solution/mode.json`
-- **快照摘要**：`7ea12a4e8f82a8f4f6eb9e923a14410225f06966c1f6bbad6ade2f38c11bf142`
+- **快照摘要**：`42f4b50e5d96acb1e706c102c43eeba65c8dbd5d59f1cc7688330178a0d729e5`
 
 对比默认模式 `fast-sprint`：
 

@@ -1,0 +1,2845 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>迭代验证证据 local-20261231-live-stage-hear · 验收证据</title>
+<style>
+  :root { color-scheme: light; --ink:#172033; --muted:#64748b; --line:#e2e8f0; --bg:#f6f8fb; --card:#fff; --brand:#2563eb; --ok:#0f766e; --okbg:#e7f6f3; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font: 15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 28px 18px 56px; }
+  header { background: linear-gradient(135deg,#0f172a,#1d4ed8); color:#fff; border-radius: 18px; padding: 26px 24px; }
+  header .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; opacity: .78; }
+  header h1 { margin: 8px 0 10px; font-size: 24px; line-height: 1.3; }
+  header p { margin: 0; opacity: .92; }
+  .badges { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .badge { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:12px; background:rgba(255,255,255,.16); }
+  .summary { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }
+  .summary h2 { margin:0 0 8px; font-size:16px; }
+  .summary ul { margin:8px 0 0; padding-left:20px; }
+  .scenario { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }
+  .scenario-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+  .scenario-head h3 { margin:0; font-size:17px; }
+  .pill { flex:0 0 auto; font-size:12px; padding:3px 10px; border-radius:999px; background:var(--okbg); color:var(--ok); font-weight:600; }
+  .pill.fail { background:#fee2e2; color:#b91c1c; } .pill.blocked { background:#fef3c7; color:#92400e; }
+  .lead { margin:10px 0 4px; }
+  .meta { margin:0 0 12px; color:var(--muted); font-size:13px; }
+  .shots { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+  figure.shot { margin:0; background:#f8fafc; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  figure.shot img, figure.shot video { display:block; width:100%; height:auto; background:#eef2f7; }
+  figcaption { padding:8px 10px; font-size:12.5px; color:var(--muted); }
+  .file a { color:var(--brand); }
+  footer { margin-top:22px; color:var(--muted); font-size:12px; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Verify Evidence Bundle</div>
+    <h1>迭代验证证据 local-20261231-live-stage-hear</h1>
+    <p>253/253 个蓝图场景绑定通过；commit ba989c7b3c</p>
+    <div class="badges">
+      <span class="badge">已通过验收</span>
+      <span class="badge">2026-12-31T15:47:56.055Z</span>
+      <span class="badge">local verification</span>
+    </div>
+  </header>
+  <section class="summary">
+    <h2>验收要点</h2>
+    <ul><li>验证证据以可校验、可脱敏的客户证据包交付并在看板可见（A1）</li><li>验证证据以可校验、可脱敏的客户证据包交付并在看板可见（A2）</li><li>快捷开发批次集中验证——整批合并后统一跑 GitHub CI 并落证据再进 main（A2）</li><li>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A1）</li><li>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A2）</li><li>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A3）</li><li>CI 成功或 Tide 批次落地后自动回写验证证据，跑 CI 就能在看板看到（A1）</li><li>CI 成功或 Tide 批次落地后自动回写验证证据，跑 CI 就能在看板看到（A2）</li><li>CI 成功或 Tide 批次落地后自动回写验证证据，跑 CI 就能在看板看到（A3）</li><li>CI 成功或 Tide 批次落地后自动回写验证证据，跑 CI 就能在看板看到（A4）</li><li>运行中的 Tide 看板真实挂载证据根并展示本次迭代全部场景与可读附件（A1）</li><li>运行中的 Tide 看板真实挂载证据根并展示本次迭代全部场景与可读附件（A2）</li><li>运行中的 Tide 看板真实挂载证据根并展示本次迭代全部场景与可读附件（A3）</li><li>运行中的 Tide 看板真实挂载证据根并展示本次迭代全部场景与可读附件（A4）</li><li>全领域服务清单补齐真实业务角色（A1）</li><li>宿主 /api/* 写路由自动收编为 facet-host 规范动作（A1）</li><li>生产入口严格身份模式启用与 token-only 只读面修复（A2）</li><li>生产入口严格身份模式启用与 token-only 只读面修复（A3）</li><li>RBAC 生产发布与运行时镜像内治理资产（A1）</li><li>任何告警最终能触达人（A2）</li><li>模型训练 Pack 交付面：3 个 Toolkit、五类记忆配方、版本化本体与内置 MCP 本地挂载（acc-ability-training-pack-delivery-1）</li><li>模型训练 Pack 交付面：3 个 Toolkit、五类记忆配方、版本化本体与内置 MCP 本地挂载（acc-ability-training-pack-delivery-2）</li><li>FACET 拥有所有 pack 共用的任务派发内核（ac-fdk-1）</li><li>FACET 派发内核接入内容/视频 pack，并支持按任务卡选择派发 pack（ac-fdk-3）</li><li>自有统一能力平台管 MCP、skills 与契约——本地与云端同码，旧 registry 退役（A1）</li><li>上下文与可见文件是一份声明——agent / 团队都说清「看到什么」，不再散在各路（ac-csd-1）</li><li>能力账本：AI 自主沉淀、验证与复用优先（reuse-first）的公共能力（ac-capability-ledger-core）</li><li>Multi-Harness 记忆契约：统一地址、跨 harness 同源召回、写回回执与卫生治理（ac-memory-contract-address-transport）</li><li>多视角账本与结构化智能体交互：全任务、单任务、单变更同源投影（ac-perspective-projection-scopes）</li><li>能力与记忆持久化，运行时沙箱按 capability-set 临时装配（ac-capability-kinds-binding）</li><li>可恢复 ACP 会话：重启或额度失败后带原始上下文续接同一会话（ac-acp-session-load-resume）</li><li>运行时记忆自主沉淀、复用优先合并与复用回执闭环（ac-memory-candidate-propose-dedupe）</li><li>记忆评审与固定（pin/keep/expire/unpin）生命周期闭环（ac-memory-review-decisions）</li><li>记忆评审队列与批量治理（dry-run→显式 apply、fail-closed 事务与审计）（ac-memory-review-queue-ranked）</li><li>Tide 收缩为注册在 FACET 派发内核上的编程 pack（A1）</li><li>Context 检查器让智能体可读地调试 Facet 实际发送的上下文（A3）</li><li>本地 facet dashboard 打开 /tide 即见本机台账，零配置（ac-lfb-1）</li><li>全部故事的全局视图（ac-sp-1）</li><li>可验证性是第一原则：实现与测试同批绑定证据，UI 必须留视觉证据（A1）</li><li>存量项目 Tide 化：一条命令审计定级、出迁移计划、安全 bootstrap 并持续回补（A1）</li><li>存量项目 Tide 化：一条命令审计定级、出迁移计划、安全 bootstrap 并持续回补（A2）</li><li>历史测试批量补挂到蓝图故事与验收场景，并为关键界面故事补视觉证据（A1）</li><li>历史测试批量补挂到蓝图故事与验收场景，并为关键界面故事补视觉证据（A2）</li><li>历史测试批量补挂到蓝图故事与验收场景，并为关键界面故事补视觉证据（A3）</li><li>历史测试批量补挂到蓝图故事与验收场景，并为关键界面故事补视觉证据（A4）</li><li>公网 /hall 入场页、投屏二维码、身份与留资在真进程与公网反代上可用（A1）</li><li>直播/参会/会场共享语料事实但措辞隔离，直播既有播出文本逐字节不变（A2）</li><li>知识桥默认关闭且不可达时显式降级为本地语料/followup，不伪造知库答案（A2）</li><li>语音/会议场景里分身旁听并接话（acc-zhiyu-voice-1）</li><li>ability-decision-model 领域的长程编排与自迭代闭环（acc-ability-decision-model-orch-1）</li><li>ability-decision-model 的 18 槽工作包切分与 ACP 并行派发（acc-ability-decision-model-pkt-1）</li><li>ability-decision-model 场景级验证绑定与自迭代收敛（acc-ability-decision-model-iter-1）</li><li>ability-layer 领域的长程编排与自迭代闭环（acc-ability-layer-orch-1）</li><li>ability-layer 的 18 槽工作包切分与 ACP 并行派发（acc-ability-layer-pkt-1）</li><li>ability-layer 场景级验证绑定与自迭代收敛（acc-ability-layer-iter-1）</li><li>ability-training 领域的长程编排与自迭代闭环（acc-ability-training-orch-1）</li><li>ability-training 的 18 槽工作包切分与 ACP 并行派发（acc-ability-training-pkt-1）</li><li>ability-training 场景级验证绑定与自迭代收敛（acc-ability-training-iter-1）</li><li>acp-sandbox 领域的长程编排与自迭代闭环（acc-acp-sandbox-orch-1）</li><li>acp-sandbox 的 18 槽工作包切分与 ACP 并行派发（acc-acp-sandbox-pkt-1）</li><li>acp-sandbox 场景级验证绑定与自迭代收敛（acc-acp-sandbox-iter-1）</li><li>agent-communication 领域的长程编排与自迭代闭环（acc-agent-communication-orch-1）</li><li>agent-communication 的 18 槽工作包切分与 ACP 并行派发（acc-agent-communication-pkt-1）</li><li>agent-communication 场景级验证绑定与自迭代收敛（acc-agent-communication-iter-1）</li><li>agent-rbac 领域的长程编排与自迭代闭环（acc-agent-rbac-orch-1）</li><li>agent-rbac 的 18 槽工作包切分与 ACP 并行派发（acc-agent-rbac-pkt-1）</li><li>agent-rbac 场景级验证绑定与自迭代收敛（acc-agent-rbac-iter-1）</li><li>ai-chat-facility 领域的长程编排与自迭代闭环（acc-ai-chat-facility-orch-1）</li><li>ai-chat-facility 的 18 槽工作包切分与 ACP 并行派发（acc-ai-chat-facility-pkt-1）</li><li>ai-chat-facility 场景级验证绑定与自迭代收敛（acc-ai-chat-facility-iter-1）</li><li>ai-native-language 领域的长程编排与自迭代闭环（acc-ai-native-language-orch-1）</li><li>ai-native-language 的 18 槽工作包切分与 ACP 并行派发（acc-ai-native-language-pkt-1）</li><li>ai-native-language 场景级验证绑定与自迭代收敛（acc-ai-native-language-iter-1）</li><li>artifact-studio 领域的长程编排与自迭代闭环（acc-artifact-studio-orch-1）</li><li>artifact-studio 的 18 槽工作包切分与 ACP 并行派发（acc-artifact-studio-pkt-1）</li><li>artifact-studio 场景级验证绑定与自迭代收敛（acc-artifact-studio-iter-1）</li><li>bench-observation 领域的长程编排与自迭代闭环（acc-bench-observation-orch-1）</li><li>bench-observation 的 18 槽工作包切分与 ACP 并行派发（acc-bench-observation-pkt-1）</li><li>bench-observation 场景级验证绑定与自迭代收敛（acc-bench-observation-iter-1）</li><li>bench 领域的长程编排与自迭代闭环（acc-bench-orch-1）</li><li>bench 的 18 槽工作包切分与 ACP 并行派发（acc-bench-pkt-1）</li><li>bench 场景级验证绑定与自迭代收敛（acc-bench-iter-1）</li><li>career 领域的长程编排与自迭代闭环（acc-career-orch-1）</li><li>career 的 18 槽工作包切分与 ACP 并行派发（acc-career-pkt-1）</li><li>career 场景级验证绑定与自迭代收敛（acc-career-iter-1）</li><li>coding-workspace 领域的长程编排与自迭代闭环（acc-coding-workspace-orch-1）</li><li>coding-workspace 的 18 槽工作包切分与 ACP 并行派发（acc-coding-workspace-pkt-1）</li><li>coding-workspace 场景级验证绑定与自迭代收敛（acc-coding-workspace-iter-1）</li><li>commitment-market 领域的长程编排与自迭代闭环（acc-commitment-market-orch-1）</li><li>commitment-market 的 18 槽工作包切分与 ACP 并行派发（acc-commitment-market-pkt-1）</li><li>commitment-market 场景级验证绑定与自迭代收敛（acc-commitment-market-iter-1）</li><li>component-supply 领域的长程编排与自迭代闭环（acc-component-supply-orch-1）</li><li>component-supply 的 18 槽工作包切分与 ACP 并行派发（acc-component-supply-pkt-1）</li><li>component-supply 场景级验证绑定与自迭代收敛（acc-component-supply-iter-1）</li><li>content-production 领域的长程编排与自迭代闭环（acc-content-production-orch-1）</li><li>content-production 的 18 槽工作包切分与 ACP 并行派发（acc-content-production-pkt-1）</li><li>content-production 场景级验证绑定与自迭代收敛（acc-content-production-iter-1）</li><li>conversation-outcomes 领域的长程编排与自迭代闭环（acc-conversation-outcomes-orch-1）</li><li>conversation-outcomes 的 18 槽工作包切分与 ACP 并行派发（acc-conversation-outcomes-pkt-1）</li><li>conversation-outcomes 场景级验证绑定与自迭代收敛（acc-conversation-outcomes-iter-1）</li><li>crawl-platform 领域的长程编排与自迭代闭环（acc-crawl-platform-orch-1）</li><li>crawl-platform 的 18 槽工作包切分与 ACP 并行派发（acc-crawl-platform-pkt-1）</li><li>crawl-platform 场景级验证绑定与自迭代收敛（acc-crawl-platform-iter-1）</li><li>data-intelligence 领域的长程编排与自迭代闭环（acc-data-intelligence-orch-1）</li><li>data-intelligence 的 18 槽工作包切分与 ACP 并行派发（acc-data-intelligence-pkt-1）</li><li>data-intelligence 场景级验证绑定与自迭代收敛（acc-data-intelligence-iter-1）</li><li>data-ontology 领域的长程编排与自迭代闭环（acc-data-ontology-orch-1）</li><li>data-ontology 的 18 槽工作包切分与 ACP 并行派发（acc-data-ontology-pkt-1）</li><li>data-ontology 场景级验证绑定与自迭代收敛（acc-data-ontology-iter-1）</li><li>deploy-substrate 领域的长程编排与自迭代闭环（acc-deploy-substrate-orch-1）</li><li>deploy-substrate 的 18 槽工作包切分与 ACP 并行派发（acc-deploy-substrate-pkt-1）</li><li>deploy-substrate 场景级验证绑定与自迭代收敛（acc-deploy-substrate-iter-1）</li><li>document-processing 领域的长程编排与自迭代闭环（acc-document-processing-orch-1）</li><li>document-processing 的 18 槽工作包切分与 ACP 并行派发（acc-document-processing-pkt-1）</li><li>document-processing 场景级验证绑定与自迭代收敛（acc-document-processing-iter-1）</li><li>ecommerce 领域的长程编排与自迭代闭环（acc-ecommerce-orch-1）</li><li>ecommerce 的 18 槽工作包切分与 ACP 并行派发（acc-ecommerce-pkt-1）</li><li>ecommerce 场景级验证绑定与自迭代收敛（acc-ecommerce-iter-1）</li><li>education 领域的长程编排与自迭代闭环（acc-education-orch-1）</li><li>education 的 18 槽工作包切分与 ACP 并行派发（acc-education-pkt-1）</li><li>education 场景级验证绑定与自迭代收敛（acc-education-iter-1）</li><li>erp 领域的长程编排与自迭代闭环（acc-erp-orch-1）</li><li>erp 的 18 槽工作包切分与 ACP 并行派发（acc-erp-pkt-1）</li><li>erp 场景级验证绑定与自迭代收敛（acc-erp-iter-1）</li><li>facet-capability-assembly 领域的长程编排与自迭代闭环（acc-facet-capability-assembly-orch-1）</li><li>facet-capability-assembly 的 18 槽工作包切分与 ACP 并行派发（acc-facet-capability-assembly-pkt-1）</li><li>facet-capability-assembly 场景级验证绑定与自迭代收敛（acc-facet-capability-assembly-iter-1）</li><li>facet-components 领域的长程编排与自迭代闭环（acc-facet-components-orch-1）</li><li>facet-components 的 18 槽工作包切分与 ACP 并行派发（acc-facet-components-pkt-1）</li><li>facet-components 场景级验证绑定与自迭代收敛（acc-facet-components-iter-1）</li><li>facet-core 领域的长程编排与自迭代闭环（acc-facet-core-orch-1）</li><li>facet-core 的 18 槽工作包切分与 ACP 并行派发（acc-facet-core-pkt-1）</li><li>facet-core 场景级验证绑定与自迭代收敛（acc-facet-core-iter-1）</li><li>facet-infra-observability 领域的长程编排与自迭代闭环（acc-facet-infra-observability-orch-1）</li><li>facet-infra-observability 的 18 槽工作包切分与 ACP 并行派发（acc-facet-infra-observability-pkt-1）</li><li>facet-infra-observability 场景级验证绑定与自迭代收敛（acc-facet-infra-observability-iter-1）</li><li>facet-market 领域的长程编排与自迭代闭环（acc-facet-market-orch-1）</li><li>facet-market 的 18 槽工作包切分与 ACP 并行派发（acc-facet-market-pkt-1）</li><li>facet-market 场景级验证绑定与自迭代收敛（acc-facet-market-iter-1）</li><li>facet-steward-team 领域的长程编排与自迭代闭环（acc-facet-steward-team-orch-1）</li><li>facet-steward-team 的 18 槽工作包切分与 ACP 并行派发（acc-facet-steward-team-pkt-1）</li><li>facet-steward-team 场景级验证绑定与自迭代收敛（acc-facet-steward-team-iter-1）</li><li>facet 领域的长程编排与自迭代闭环（acc-facet-orch-1）</li><li>facet 的 18 槽工作包切分与 ACP 并行派发（acc-facet-pkt-1）</li><li>facet 场景级验证绑定与自迭代收敛（acc-facet-iter-1）</li><li>fd-pages 领域的长程编排与自迭代闭环（acc-fd-pages-orch-1）</li><li>fd-pages 的 18 槽工作包切分与 ACP 并行派发（acc-fd-pages-pkt-1）</li><li>fd-pages 场景级验证绑定与自迭代收敛（acc-fd-pages-iter-1）</li><li>goal-driven-self-iteration 领域的长程编排与自迭代闭环（acc-goal-driven-self-iteration-orch-1）</li><li>goal-driven-self-iteration 的 18 槽工作包切分与 ACP 并行派发（acc-goal-driven-self-iteration-pkt-1）</li><li>goal-driven-self-iteration 场景级验证绑定与自迭代收敛（acc-goal-driven-self-iteration-iter-1）</li><li>gov-politics 领域的长程编排与自迭代闭环（acc-gov-politics-orch-1）</li><li>gov-politics 的 18 槽工作包切分与 ACP 并行派发（acc-gov-politics-pkt-1）</li><li>gov-politics 场景级验证绑定与自迭代收敛（acc-gov-politics-iter-1）</li><li>harness-context-control 领域的长程编排与自迭代闭环（acc-harness-context-control-orch-1）</li><li>harness-context-control 的 18 槽工作包切分与 ACP 并行派发（acc-harness-context-control-pkt-1）</li><li>harness-context-control 场景级验证绑定与自迭代收敛（acc-harness-context-control-iter-1）</li><li>interaction-surface 领域的长程编排与自迭代闭环（acc-interaction-surface-orch-1）</li><li>interaction-surface 的 18 槽工作包切分与 ACP 并行派发（acc-interaction-surface-pkt-1）</li><li>interaction-surface 场景级验证绑定与自迭代收敛（acc-interaction-surface-iter-1）</li><li>investment-research 领域的长程编排与自迭代闭环（acc-investment-research-orch-1）</li><li>investment-research 的 18 槽工作包切分与 ACP 并行派发（acc-investment-research-pkt-1）</li><li>investment-research 场景级验证绑定与自迭代收敛（acc-investment-research-iter-1）</li><li>law-workbench 领域的长程编排与自迭代闭环（acc-law-workbench-orch-1）</li><li>law-workbench 的 18 槽工作包切分与 ACP 并行派发（acc-law-workbench-pkt-1）</li><li>law-workbench 场景级验证绑定与自迭代收敛（acc-law-workbench-iter-1）</li><li>legal-text 领域的长程编排与自迭代闭环（acc-legal-text-orch-1）</li><li>legal-text 的 18 槽工作包切分与 ACP 并行派发（acc-legal-text-pkt-1）</li><li>legal-text 场景级验证绑定与自迭代收敛（acc-legal-text-iter-1）</li><li>live-stage 领域的长程编排与自迭代闭环（acc-live-stage-orch-1）</li><li>live-stage 的 18 槽工作包切分与 ACP 并行派发（acc-live-stage-pkt-1）</li><li>live-stage 场景级验证绑定与自迭代收敛（acc-live-stage-iter-1）</li><li>long-term-collaboration 的 18 槽工作包切分与 ACP 并行派发（acc-long-term-collaboration-pkt-1）</li><li>long-term-collaboration 场景级验证绑定与自迭代收敛（acc-long-term-collaboration-iter-1）</li><li>marketing 领域的长程编排与自迭代闭环（acc-marketing-orch-1）</li><li>marketing 的 18 槽工作包切分与 ACP 并行派发（acc-marketing-pkt-1）</li><li>marketing 场景级验证绑定与自迭代收敛（acc-marketing-iter-1）</li><li>memory-sharing 领域的长程编排与自迭代闭环（acc-memory-sharing-orch-1）</li><li>memory-sharing 的 18 槽工作包切分与 ACP 并行派发（acc-memory-sharing-pkt-1）</li><li>memory-sharing 场景级验证绑定与自迭代收敛（acc-memory-sharing-iter-1）</li><li>mobile-clients 领域的长程编排与自迭代闭环（acc-mobile-clients-orch-1）</li><li>mobile-clients 的 18 槽工作包切分与 ACP 并行派发（acc-mobile-clients-pkt-1）</li><li>mobile-clients 场景级验证绑定与自迭代收敛（acc-mobile-clients-iter-1）</li><li>mobile-cloud-dev 领域的长程编排与自迭代闭环（acc-mobile-cloud-dev-orch-1）</li><li>mobile-cloud-dev 的 18 槽工作包切分与 ACP 并行派发（acc-mobile-cloud-dev-pkt-1）</li><li>mobile-cloud-dev 场景级验证绑定与自迭代收敛（acc-mobile-cloud-dev-iter-1）</li><li>multi-machine-dev-fleet 领域的长程编排与自迭代闭环（acc-multi-machine-dev-fleet-orch-1）</li><li>multi-machine-dev-fleet 的 18 槽工作包切分与 ACP 并行派发（acc-multi-machine-dev-fleet-pkt-1）</li><li>multi-machine-dev-fleet 场景级验证绑定与自迭代收敛（acc-multi-machine-dev-fleet-iter-1）</li><li>ops 领域的长程编排与自迭代闭环（acc-ops-orch-1）</li><li>ops 的 18 槽工作包切分与 ACP 并行派发（acc-ops-pkt-1）</li><li>ops 场景级验证绑定与自迭代收敛（acc-ops-iter-1）</li><li>securities-trading 领域的长程编排与自迭代闭环（acc-securities-trading-orch-1）</li><li>securities-trading 的 18 槽工作包切分与 ACP 并行派发（acc-securities-trading-pkt-1）</li><li>securities-trading 场景级验证绑定与自迭代收敛（acc-securities-trading-iter-1）</li><li>sentiment-analysis 领域的长程编排与自迭代闭环（acc-sentiment-analysis-orch-1）</li><li>sentiment-analysis 的 18 槽工作包切分与 ACP 并行派发（acc-sentiment-analysis-pkt-1）</li><li>sentiment-analysis 场景级验证绑定与自迭代收敛（acc-sentiment-analysis-iter-1）</li><li>serious-social 领域的长程编排与自迭代闭环（acc-serious-social-orch-1）</li><li>serious-social 的 18 槽工作包切分与 ACP 并行派发（acc-serious-social-pkt-1）</li><li>serious-social 场景级验证绑定与自迭代收敛（acc-serious-social-iter-1）</li><li>serious-text 领域的长程编排与自迭代闭环（acc-serious-text-orch-1）</li><li>serious-text 的 18 槽工作包切分与 ACP 并行派发（acc-serious-text-pkt-1）</li><li>serious-text 场景级验证绑定与自迭代收敛（acc-serious-text-iter-1）</li><li>service-desk 领域的长程编排与自迭代闭环（acc-service-desk-orch-1）</li><li>service-desk 的 18 槽工作包切分与 ACP 并行派发（acc-service-desk-pkt-1）</li><li>service-desk 场景级验证绑定与自迭代收敛（acc-service-desk-iter-1）</li><li>team-builder 的 18 槽工作包切分与 ACP 并行派发（acc-team-builder-pkt-1）</li><li>team-builder 场景级验证绑定与自迭代收敛（acc-team-builder-iter-1）</li><li>tide-dashboard 的 18 槽工作包切分与 ACP 并行派发（acc-tide-dashboard-pkt-1）</li><li>tide-dashboard 场景级验证绑定与自迭代收敛（acc-tide-dashboard-iter-1）</li><li>tide-verification 的 18 槽工作包切分与 ACP 并行派发（acc-tide-verification-pkt-1）</li><li>tide-verification 场景级验证绑定与自迭代收敛（acc-tide-verification-iter-1）</li><li>tide 的 18 槽工作包切分与 ACP 并行派发（acc-tide-pkt-1）</li><li>tide 场景级验证绑定与自迭代收敛（acc-tide-iter-1）</li><li>verification-scaffold 的 18 槽工作包切分与 ACP 并行派发（acc-verification-scaffold-pkt-1）</li><li>verification-scaffold 场景级验证绑定与自迭代收敛（acc-verification-scaffold-iter-1）</li><li>video-creation 领域的长程编排与自迭代闭环（acc-video-creation-orch-1）</li><li>video-creation 的 18 槽工作包切分与 ACP 并行派发（acc-video-creation-pkt-1）</li><li>video-creation 场景级验证绑定与自迭代收敛（acc-video-creation-iter-1）</li><li>video-generation 领域的长程编排与自迭代闭环（acc-video-generation-orch-1）</li><li>video-generation 的 18 槽工作包切分与 ACP 并行派发（acc-video-generation-pkt-1）</li><li>video-generation 场景级验证绑定与自迭代收敛（acc-video-generation-iter-1）</li><li>wanxing-runtime 领域的长程编排与自迭代闭环（acc-wanxing-runtime-orch-1）</li><li>wanxing-runtime 的 18 槽工作包切分与 ACP 并行派发（acc-wanxing-runtime-pkt-1）</li><li>wanxing-runtime 场景级验证绑定与自迭代收敛（acc-wanxing-runtime-iter-1）</li><li>wanxing 领域的长程编排与自迭代闭环（acc-wanxing-orch-1）</li><li>wanxing 的 18 槽工作包切分与 ACP 并行派发（acc-wanxing-pkt-1）</li><li>wanxing 场景级验证绑定与自迭代收敛（acc-wanxing-iter-1）</li><li>wire-platform 领域的长程编排与自迭代闭环（acc-wire-platform-orch-1）</li><li>wire-platform 的 18 槽工作包切分与 ACP 并行派发（acc-wire-platform-pkt-1）</li><li>wire-platform 场景级验证绑定与自迭代收敛（acc-wire-platform-iter-1）</li><li>work-narrative 领域的长程编排与自迭代闭环（acc-work-narrative-orch-1）</li><li>work-narrative 的 18 槽工作包切分与 ACP 并行派发（acc-work-narrative-pkt-1）</li><li>work-narrative 场景级验证绑定与自迭代收敛（acc-work-narrative-iter-1）</li><li>yizuo-cluster 领域的长程编排与自迭代闭环（acc-yizuo-cluster-orch-1）</li><li>yizuo-cluster 的 18 槽工作包切分与 ACP 并行派发（acc-yizuo-cluster-pkt-1）</li><li>yizuo-cluster 场景级验证绑定与自迭代收敛（acc-yizuo-cluster-iter-1）</li><li>yizuo-platform 领域的长程编排与自迭代闭环（acc-yizuo-platform-orch-1）</li><li>yizuo-platform 的 18 槽工作包切分与 ACP 并行派发（acc-yizuo-platform-pkt-1）</li><li>yizuo-platform 场景级验证绑定与自迭代收敛（acc-yizuo-platform-iter-1）</li><li>yizuo 领域的长程编排与自迭代闭环（acc-yizuo-orch-1）</li><li>yizuo 的 18 槽工作包切分与 ACP 并行派发（acc-yizuo-pkt-1）</li><li>yizuo 场景级验证绑定与自迭代收敛（acc-yizuo-iter-1）</li><li>yongyi-memory 领域的长程编排与自迭代闭环（acc-yongyi-memory-orch-1）</li><li>yongyi-memory 的 18 槽工作包切分与 ACP 并行派发（acc-yongyi-memory-pkt-1）</li><li>yongyi-memory 场景级验证绑定与自迭代收敛（acc-yongyi-memory-iter-1）</li><li>zhiku-knowledge 领域的长程编排与自迭代闭环（acc-zhiku-knowledge-orch-1）</li><li>zhiku-knowledge 的 18 槽工作包切分与 ACP 并行派发（acc-zhiku-knowledge-pkt-1）</li><li>zhiku-knowledge 场景级验证绑定与自迭代收敛（acc-zhiku-knowledge-iter-1）</li><li>zhiyu-communication 领域的长程编排与自迭代闭环（acc-zhiyu-communication-orch-1）</li><li>zhiyu-communication 的 18 槽工作包切分与 ACP 并行派发（acc-zhiyu-communication-pkt-1）</li><li>zhiyu-communication 场景级验证绑定与自迭代收敛（acc-zhiyu-communication-iter-1）</li></ul>
+  </section>
+  
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>验证证据以可校验、可脱敏的客户证据包交付并在看板可见</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">17 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单元测试使用进程内夹具构造验证证据包与 gate 检查，不依赖外部服务。</p>
+        <p class="meta selectors">测试选择器：node:lib/verify-evidence-bundle.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>验证证据以可校验、可脱敏的客户证据包交付并在看板可见</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">7 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 路由测试使用临时证据根与进程内 Express 服务，验证客户投影与读取链路。</p>
+        <p class="meta selectors">测试选择器：node:facet/verify-evidence-bundle-route.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>快捷开发批次集中验证——整批合并后统一跑 GitHub CI 并落证据再进 main</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">7 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 集中验证测试 mock GitHub CLI 与 CI 运行结果，检验失败不回退、不重复与证据落盘语义。</p>
+        <p class="meta selectors">测试选择器：node:test/sprint-central-verify.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">13 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 使用临时工作区、合成蓝图与测试结果夹具检验清单校验、同步、哈希与篡改检出。</p>
+        <p class="meta selectors">测试选择器：node:lib/tide-verification.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">1 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 使用临时工作区同步真实文件证据并启动进程内证据路由验证 API。</p>
+        <p class="meta selectors">测试选择器：node:facet/tide-verification-route.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">1 个测试选择器通过，2 个证据附件</p>
+        <p class="meta">验证方式：mock · Playwright 用例在本地 facet shell 中通过路由 mock 提供迭代客户证据包，真实渲染看板客户证据页并录制测试录屏。</p>
+        <p class="meta selectors">测试选择器：playwright:e2e/tide-verification-evidence.spec.js#~Tide 看板客户证据页展示迭代验证证据</p>
+        <div class="shots"><figure class="shot"><img src="artifacts/verification-loop-browser/01-screenshot.png" alt="看板客户证据页展示迭代截图与录屏入口 — screenshot" loading="lazy"><figcaption>看板客户证据页展示迭代截图与录屏入口 — screenshot</figcaption></figure>
+<figure class="shot"><video src="artifacts/verification-loop-browser/02-video.webm" controls playsinline></video><figcaption>看板客户证据页展示迭代截图与录屏入口 — video</figcaption></figure></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>CI 成功或 Tide 批次落地后自动回写验证证据，跑 CI 就能在看板看到</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">6 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单元测试注入假 gh/download 与真实 sync 在临时工作区写回迭代、索引与 sidecar，不访问 GitHub 网络。</p>
+        <p class="meta selectors">测试选择器：node:lib/tide-verification-auto-ingest.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>CI 成功或 Tide 批次落地后自动回写验证证据，跑 CI 就能在看板看到</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">13 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 临时工作区夹具生成 summary/bundle 并真实执行 verify CLI 校验两种退出码，不依赖外网。</p>
+        <p class="meta selectors">测试选择器：node:lib/tide-verification.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>CI 成功或 Tide 批次落地后自动回写验证证据，跑 CI 就能在看板看到</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">7 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单元测试 mock GitHub CLI 与 CI 运行结论并注入 ingestVerification，校验调用顺序、verificationIngest 摘要与 VERIFICATION_INGEST_FAILED。</p>
+        <p class="meta selectors">测试选择器：node:test/sprint-central-verify.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>CI 成功或 Tide 批次落地后自动回写验证证据，跑 CI 就能在看板看到</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">6 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单元测试校验 plist 生成、命令装配、无新记录不触碰 git 与仅提交产出证据文件的路径，不执行真实 launchctl 或远端 push。</p>
+        <p class="meta selectors">测试选择器：node:lib/tide-verification-auto-ingest.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>运行中的 Tide 看板真实挂载证据根并展示本次迭代全部场景与可读附件</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">14 个测试选择器通过，2 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测与路由测试使用临时工作区/证据根，校验无视觉场景零附件客户视图、全场景 scenarioIds/testSelectors 脱敏与列表计数一致。</p>
+        <p class="meta selectors">测试选择器：node:lib/tide-verification.test.mjs；node:facet/tide-verification-route.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>运行中的 Tide 看板真实挂载证据根并展示本次迭代全部场景与可读附件</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mixed · 测试用临时证据根与进程内 Express 路由服务校验原子替换、幂等发布、列表/详情/媒体校验和失败路径；真实 3155 采样见 docs/tide/iterations/tide-verification-live-board-20261230/README.md。</p>
+        <p class="meta selectors">测试选择器：node:facet/tide-live-board.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>运行中的 Tide 看板真实挂载证据根并展示本次迭代全部场景与可读附件</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mixed · 2026-12-30 在本机 Mac 对真实 3155 端口与 FACET_EVIDENCE_DIR 采样并写入 docs 迭代记录；CI 中以进程内服务回归同一 publish/verify 契约，不访问本机 3155。</p>
+        <p class="meta selectors">测试选择器：node:facet/tide-live-board.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>运行中的 Tide 看板真实挂载证据根并展示本次迭代全部场景与可读附件</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">28 个测试选择器通过，3 个证据附件</p>
+        <p class="meta">验证方式：mock · 既有与新增单测覆盖客户投影安全扫描、路径穿越拦截、非 customer 附件不出现；文档 docs/tide/verification-live-board.md 说明运行态挂载与发布校验。</p>
+        <p class="meta selectors">测试选择器：node:facet/tide-live-board.test.mjs；node:lib/verify-evidence-bundle.test.mjs；node:facet/verify-evidence-bundle-route.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>全领域服务清单补齐真实业务角色</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">3 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测读取仓内 rbac/services/*.json 与策略模板并在进程内校验，不连接外部服务。</p>
+        <p class="meta selectors">测试选择器：node:test/rbac-business-roles.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>宿主 /api/* 写路由自动收编为 facet-host 规范动作</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测扫描仓内路由源码与清单并校验自动收编表，不访问数据库或线上服务。</p>
+        <p class="meta selectors">测试选择器：node:test/rbac-host-wire.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>生产入口严格身份模式启用与 token-only 只读面修复</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">6 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测使用进程内 Express 夹具与签名密钥校验严格模式路由，不调用生产入口。</p>
+        <p class="meta selectors">测试选择器：node:test/rbac-entry-identity-routes.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>生产入口严格身份模式启用与 token-only 只读面修复</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">1 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测用临时工作区与进程内策略 seed 校验幂等性，不连接生产 RBAC 服务。</p>
+        <p class="meta selectors">测试选择器：node:test/rbac-policy-seed.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>RBAC 生产发布与运行时镜像内治理资产</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">7 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测在临时目录构造镜像树校验资产与最小依赖闭包，不构建或部署真实镜像。</p>
+        <p class="meta selectors">测试选择器：node:test/rbac-image-manifests.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>任何告警最终能触达人</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">5 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测在进程内检查通知通道装配与监控模板，不发送真实告警。</p>
+        <p class="meta selectors">测试选择器：node:lib/native-delivery-retirement.test.js</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>模型训练 Pack 交付面：3 个 Toolkit、五类记忆配方、版本化本体与内置 MCP 本地挂载</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">9 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mixed · 单测读取仓内真实 pack/ability 文件校验 manifest、技能同步与挂载计划，并使用进程内桩验证 MCP plan，不启动真实 ACP 会话。</p>
+        <p class="meta selectors">测试选择器：node:test/model-training-pack.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>模型训练 Pack 交付面：3 个 Toolkit、五类记忆配方、版本化本体与内置 MCP 本地挂载</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">9 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测通过进程内 CLI runner 桩验证工具清单、本体校验与命令边界，不调用外部模型服务。</p>
+        <p class="meta selectors">测试选择器：node:test/model-training-pack.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>FACET 拥有所有 pack 共用的任务派发内核</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">6 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测使用进程内存储与假适配器验证 claim/run/settle 与并发语义，不连接外部调度器。</p>
+        <p class="meta selectors">测试选择器：node:packages/facet-runtime/src/dispatch.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>FACET 派发内核接入内容/视频 pack，并支持按任务卡选择派发 pack</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">5 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测使用进程内测试服务与夹具验证内容 pack 派发接入，不生成真实媒体文件。</p>
+        <p class="meta selectors">测试选择器：node:server/content-pack.test.js</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>自有统一能力平台管 MCP、skills 与契约——本地与云端同码，旧 registry 退役</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">8 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测在进程内校验 gateway catalog 数据源与刷新逻辑，不请求真实网关。</p>
+        <p class="meta selectors">测试选择器：node:facet/gateway-catalog.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>上下文与可见文件是一份声明——agent / 团队都说清「看到什么」，不再散在各路</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">58 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测以合成 agent/团队声明调用 resolveContextSurface 并校验确定性输出，不读取真实运行会话。</p>
+        <p class="meta selectors">测试选择器：node:test/context-surface.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>能力账本：AI 自主沉淀、验证与复用优先（reuse-first）的公共能力</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测使用临时账本夹具验证能力登记、复用与验证状态，不依赖线上数据库。</p>
+        <p class="meta selectors">测试选择器：node:test/capability-ledger.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>Multi-Harness 记忆契约：统一地址、跨 harness 同源召回、写回回执与卫生治理</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">7 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测以临时存储夹具校验统一地址、跨 harness 召回与写回回执，不连接真实记忆服务。</p>
+        <p class="meta selectors">测试选择器：node:test/harness-memory-contract.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>多视角账本与结构化智能体交互：全任务、单任务、单变更同源投影</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">2 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测构造进程内事件夹具验证多视角投影与结构化交互校验，不读取线上账本。</p>
+        <p class="meta selectors">测试选择器：node:test/perspective-ledger.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>能力与记忆持久化，运行时沙箱按 capability-set 临时装配</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">5 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测使用临时能力声明与内存存储校验类型绑定和确定性装配，不启动真实沙箱。</p>
+        <p class="meta selectors">测试选择器：node:test/capability-runtime.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>可恢复 ACP 会话：重启或额度失败后带原始上下文续接同一会话</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">3 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测用假 ACP harness 与临时会话文件验证 load/resume 续接，不拉起真实模型会话。</p>
+        <p class="meta selectors">测试选择器：node:test/acp-session-continuity.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>运行时记忆自主沉淀、复用优先合并与复用回执闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">5 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测使用临时记忆夹具验证候选提案、去重与复用回执，不连接线上记忆库。</p>
+        <p class="meta selectors">测试选择器：node:test/memory-precipitation.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>记忆评审与固定（pin/keep/expire/unpin）生命周期闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">5 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测以临时存储夹具验证评审决策状态机与审计字段，不依赖线上数据库。</p>
+        <p class="meta selectors">测试选择器：node:test/memory-review.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>记忆评审队列与批量治理（dry-run→显式 apply、fail-closed 事务与审计）</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测用合成记忆与评审夹具验证队列排序和 fail-closed 批量治理，不连接外部服务。</p>
+        <p class="meta selectors">测试选择器：node:test/memory-review-queue.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>Tide 收缩为注册在 FACET 派发内核上的编程 pack</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">14 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测使用进程内调度存储与假适配器验证 Tide 任务派发语义，不调用真实 harness。</p>
+        <p class="meta selectors">测试选择器：node:server/tide-dispatch.test.js</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>Context 检查器让智能体可读地调试 Facet 实际发送的上下文</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">21 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测在进程内路由夹具中调用 context 快照与 markdown 接口，不启动真实 Harness 或模型调用。</p>
+        <p class="meta selectors">测试选择器：node:facet/acp-chat.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>本地 facet dashboard 打开 /tide 即见本机台账，零配置</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">1 个测试选择器通过，3 个证据附件</p>
+        <p class="meta">验证方式：mixed · Playwright 访问真实启动的本机 facet shell（默认 3209）并走真实 /tide -&gt;</p>
+        <p class="meta selectors">测试选择器：playwright:e2e/tide-verification-historical-visual.spec.js#~Tide 本地看板打开 /tide 即见本机台账骨架</p>
+        <div class="shots"><figure class="shot"><img src="artifacts/backfill-visual-tide-local-board/01-01-tide-local-attention.png" alt="本地 facet dashboard 打开 /tide 即见本机台账 — 01-tide-local-attention.png" loading="lazy"><figcaption>本地 facet dashboard 打开 /tide 即见本机台账 — 01-tide-local-attention.png</figcaption></figure>
+<figure class="shot"><img src="artifacts/backfill-visual-tide-local-board/02-screenshot.png" alt="本地 facet dashboard 打开 /tide 即见本机台账 — screenshot" loading="lazy"><figcaption>本地 facet dashboard 打开 /tide 即见本机台账 — screenshot</figcaption></figure>
+<figure class="shot"><video src="artifacts/backfill-visual-tide-local-board/03-video.webm" controls playsinline></video><figcaption>本地 facet dashboard 打开 /tide 即见本机台账 — video</figcaption></figure></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>全部故事的全局视图</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">1 个测试选择器通过，3 个证据附件</p>
+        <p class="meta">验证方式：mixed · Playwright 访问真实启动的本机 facet shell（默认 3209）的 stories 视图并执行 tab 交互，故事接口由 route mock 提供确定性夹具；截图与录屏随证据模式留存。</p>
+        <p class="meta selectors">测试选择器：playwright:e2e/tide-verification-historical-visual.spec.js#~Tide 故事全景按领域展示全部故事格</p>
+        <div class="shots"><figure class="shot"><img src="artifacts/backfill-visual-tide-story-panorama/01-02-tide-story-panorama.png" alt="故事全景按领域展示全部故事格 — 02-tide-story-panorama.png" loading="lazy"><figcaption>故事全景按领域展示全部故事格 — 02-tide-story-panorama.png</figcaption></figure>
+<figure class="shot"><img src="artifacts/backfill-visual-tide-story-panorama/02-screenshot.png" alt="故事全景按领域展示全部故事格 — screenshot" loading="lazy"><figcaption>故事全景按领域展示全部故事格 — screenshot</figcaption></figure>
+<figure class="shot"><video src="artifacts/backfill-visual-tide-story-panorama/03-video.webm" controls playsinline></video><figcaption>故事全景按领域展示全部故事格 — video</figcaption></figure></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>可验证性是第一原则：实现与测试同批绑定证据，UI 必须留视觉证据</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">6 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测用临时目录与合成 changed-files/manifest 夹具验证机检分类、UI 视觉绑定、源码绑定测试、未绑定测试与豁免过期规则，不依赖真实 Git 仓库或外部服务。</p>
+        <p class="meta selectors">测试选择器：node:scripts/test-verifiability-gate.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>存量项目 Tide 化：一条命令审计定级、出迁移计划、安全 bootstrap 并持续回补</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">6 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测用临时目录合成传统仓库/蓝图/验证清单/CI 夹具，验证 L0–L4 定级、迁移计划、bootstrap 幂等不覆盖与 CLI；不连接外部服务。</p>
+        <p class="meta selectors">测试选择器：node:scripts/test-tide-adopt.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>存量项目 Tide 化：一条命令审计定级、出迁移计划、安全 bootstrap 并持续回补</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">36 个测试选择器通过，2 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测检查 tide-guide manifest/README/SKILL.md 与 adopt 文档的静态契约及一致性，不启动外部服务。</p>
+        <p class="meta selectors">测试选择器：node:scripts/test-tide-adopt-guide.mjs；node:scripts/tide.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>历史测试批量补挂到蓝图故事与验收场景，并为关键界面故事补视觉证据</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">6 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测使用临时蓝图/清单/测试夹具校验故事与场景总数、覆盖、缺口分组、引用与候选测试统计，以及缺失清单 fail-closed；不读取线上 CI。</p>
+        <p class="meta selectors">测试选择器：node:lib/tide-verification-audit.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>历史测试批量补挂到蓝图故事与验收场景，并为关键界面故事补视觉证据</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">6 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测对仓内真实 verification/verification.yaml 与蓝图跑审计基线并执行 tide-verification validate，不访问网络或外部服务。</p>
+        <p class="meta selectors">测试选择器：node:lib/tide-verification-audit.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>历史测试批量补挂到蓝图故事与验收场景，并为关键界面故事补视觉证据</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">1 个测试选择器通过，3 个证据附件</p>
+        <p class="meta">验证方式：mixed · Playwright 访问真实启动的本机 facet shell（默认 3209）并走真实 /tide 路由，API 响应由 route mock 提供确定性夹具；截图经 testInfo.attach 留存、录屏由证据模式录制。</p>
+        <p class="meta selectors">测试选择器：playwright:e2e/tide-verification-historical-visual.spec.js#~Tide 本地看板打开 /tide 即见本机台账骨架</p>
+        <div class="shots"><figure class="shot"><img src="artifacts/backfill-visual-historical-story/01-01-tide-local-attention.png" alt="历史故事视觉用例在真实 facet shell 页面执行并留存截图录屏 — 01-tide-local-attention.png" loading="lazy"><figcaption>历史故事视觉用例在真实 facet shell 页面执行并留存截图录屏 — 01-tide-local-attention.png</figcaption></figure>
+<figure class="shot"><img src="artifacts/backfill-visual-historical-story/02-screenshot.png" alt="历史故事视觉用例在真实 facet shell 页面执行并留存截图录屏 — screenshot" loading="lazy"><figcaption>历史故事视觉用例在真实 facet shell 页面执行并留存截图录屏 — screenshot</figcaption></figure>
+<figure class="shot"><video src="artifacts/backfill-visual-historical-story/03-video.webm" controls playsinline></video><figcaption>历史故事视觉用例在真实 facet shell 页面执行并留存截图录屏 — video</figcaption></figure></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>历史测试批量补挂到蓝图故事与验收场景，并为关键界面故事补视觉证据</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">6 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单测检查 .github/workflows/ci.yml 的 non-blocking verification-backfill audit 步骤与 docs/tide/verification-backfill.md 规则/命令说明，不触发真实 CI。</p>
+        <p class="meta selectors">测试选择器：node:lib/tide-verification-audit.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>公网 /hall 入场页、投屏二维码、身份与留资在真进程与公网反代上可用</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">7 个测试选择器通过，2 个证据附件</p>
+        <p class="meta">验证方式：mixed · 本地起真 hall.mjs 进程做真 HTTP/真落盘验证（含 base-path 前缀、留资令牌门槛与去重）；公网 https://zhiyu.finddatatech.cloud/hall/* 可达性另由真机证据快照与反代 Caddy 配置对账，CI 不依赖外网服务。</p>
+        <p class="meta selectors">测试选择器：node:abilities/live-stage/tests/test-public-hall.mjs；node:abilities/live-stage/tests/test-leads-api.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>直播/参会/会场共享语料事实但措辞隔离，直播既有播出文本逐字节不变</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：real · 用 47 个真实问题在三个频道上跑同一 intro-corpus 门面，断言非直播频道零直播腔泄漏，并用 45 条录制基线保护直播频道读音与 TTS 缓存。</p>
+        <p class="meta selectors">测试选择器：node:abilities/live-stage/tests/test-scene-isolation.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>知识桥默认关闭且不可达时显式降级为本地语料/followup，不伪造知库答案</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，2 个证据附件</p>
+        <p class="meta">验证方式：mixed · 真实回环 HTTP 服务模拟 MCP 工具面验证命中与失败降级；未接真知库数据真源，属 mixed。</p>
+        <p class="meta selectors">测试选择器：node:abilities/live-stage/tests/test-knowledge-adapter.mjs；node:abilities/live-stage/tests/test-followup-promote.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>语音/会议场景里分身旁听并接话</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">23 个测试选择器通过，5 个证据附件</p>
+        <p class="meta">验证方式：mixed · 合并原三条同场景绑定（live-stage-abilities-reuse / live-stage-meeting-channel / live-stage-meeting-presence，同一场景只能有一条绑定）。能力族契约与频道矩阵、看板配置外置、STT 不可用降级 chat-only、分段/WAV（按 RIFF chunk 解析，不假设 44 字节定长）/同源 VAD 默认值/真回环 HTTP 转写/容器拒发/answer-guard 冷却均为真执行（loopback 假上游）；Windows 真机 15/15 通过；2026-12-31 真会议 + 真实 STT 上游端到端（含 start-meet.ps1 默认听）读数见 abilities/live-stage/evidence-hear-live-meeting.json。</p>
+        <p class="meta selectors">测试选择器：node:abilities/live-stage/tests/test-ability-contract.mjs；node:scripts/test-live-stage-abilities.mjs；node:abilities/live-stage/tests/test-meeting-channel.mjs；node:abilities/live-stage/tests/test-meeting-stt.mjs；node:abilities/live-stage/tests/test-meeting-presence.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ability-decision-model 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ability-decision-model 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ability-decision-model 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ability-decision-model 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ability-decision-model 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ability-decision-model 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ability-layer 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ability-layer 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ability-layer 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ability-layer 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ability-layer 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ability-layer 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ability-training 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ability-training 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ability-training 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ability-training 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ability-training 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ability-training 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>acp-sandbox 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · acp-sandbox 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>acp-sandbox 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · acp-sandbox 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>acp-sandbox 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · acp-sandbox 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>agent-communication 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · agent-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>agent-communication 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · agent-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>agent-communication 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · agent-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>agent-rbac 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · agent-rbac 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>agent-rbac 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · agent-rbac 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>agent-rbac 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · agent-rbac 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ai-chat-facility 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ai-chat-facility 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ai-chat-facility 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ai-chat-facility 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ai-chat-facility 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ai-chat-facility 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ai-native-language 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ai-native-language 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ai-native-language 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ai-native-language 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ai-native-language 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ai-native-language 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>artifact-studio 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · artifact-studio 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>artifact-studio 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · artifact-studio 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>artifact-studio 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · artifact-studio 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>bench-observation 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · bench-observation 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>bench-observation 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · bench-observation 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>bench-observation 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · bench-observation 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>bench 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · bench 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>bench 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · bench 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>bench 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · bench 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>career 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · career 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>career 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · career 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>career 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · career 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>coding-workspace 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · coding-workspace 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>coding-workspace 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · coding-workspace 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>coding-workspace 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · coding-workspace 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>commitment-market 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · commitment-market 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>commitment-market 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · commitment-market 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>commitment-market 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · commitment-market 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>component-supply 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · component-supply 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>component-supply 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · component-supply 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>component-supply 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · component-supply 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>content-production 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · content-production 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>content-production 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · content-production 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>content-production 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · content-production 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>conversation-outcomes 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · conversation-outcomes 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>conversation-outcomes 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · conversation-outcomes 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>conversation-outcomes 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · conversation-outcomes 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>crawl-platform 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · crawl-platform 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>crawl-platform 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · crawl-platform 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>crawl-platform 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · crawl-platform 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>data-intelligence 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · data-intelligence 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>data-intelligence 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · data-intelligence 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>data-intelligence 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · data-intelligence 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>data-ontology 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · data-ontology 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>data-ontology 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · data-ontology 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>data-ontology 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · data-ontology 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>deploy-substrate 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · deploy-substrate 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>deploy-substrate 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · deploy-substrate 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>deploy-substrate 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · deploy-substrate 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>document-processing 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · document-processing 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>document-processing 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · document-processing 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>document-processing 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · document-processing 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ecommerce 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ecommerce 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ecommerce 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ecommerce 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ecommerce 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ecommerce 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>education 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · education 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>education 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · education 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>education 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · education 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>erp 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · erp 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>erp 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · erp 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>erp 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · erp 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-capability-assembly 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-capability-assembly 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-capability-assembly 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-capability-assembly 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-capability-assembly 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-capability-assembly 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-components 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-components 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-components 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-components 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-components 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-components 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-core 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-core 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-core 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-core 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-core 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-core 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-infra-observability 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-infra-observability 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-infra-observability 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-infra-observability 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-infra-observability 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-infra-observability 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-market 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-market 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-market 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-market 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-market 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-market 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-steward-team 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-steward-team 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-steward-team 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-steward-team 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet-steward-team 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet-steward-team 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>facet 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · facet 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>fd-pages 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · fd-pages 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>fd-pages 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · fd-pages 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>fd-pages 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · fd-pages 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>goal-driven-self-iteration 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · goal-driven-self-iteration 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>goal-driven-self-iteration 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · goal-driven-self-iteration 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>goal-driven-self-iteration 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · goal-driven-self-iteration 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>gov-politics 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · gov-politics 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>gov-politics 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · gov-politics 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>gov-politics 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · gov-politics 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>harness-context-control 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · harness-context-control 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>harness-context-control 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · harness-context-control 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>harness-context-control 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · harness-context-control 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>interaction-surface 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · interaction-surface 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>interaction-surface 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · interaction-surface 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>interaction-surface 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · interaction-surface 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>investment-research 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · investment-research 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>investment-research 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · investment-research 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>investment-research 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · investment-research 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>law-workbench 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · law-workbench 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>law-workbench 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · law-workbench 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>law-workbench 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · law-workbench 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>legal-text 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · legal-text 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>legal-text 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · legal-text 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>legal-text 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · legal-text 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>live-stage 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · live-stage 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>live-stage 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · live-stage 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>live-stage 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · live-stage 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>long-term-collaboration 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · long-term-collaboration 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>long-term-collaboration 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · long-term-collaboration 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>marketing 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · marketing 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>marketing 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · marketing 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>marketing 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · marketing 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>memory-sharing 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · memory-sharing 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>memory-sharing 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · memory-sharing 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>memory-sharing 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · memory-sharing 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>mobile-clients 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · mobile-clients 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>mobile-clients 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · mobile-clients 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>mobile-clients 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · mobile-clients 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>mobile-cloud-dev 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · mobile-cloud-dev 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>mobile-cloud-dev 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · mobile-cloud-dev 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>mobile-cloud-dev 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · mobile-cloud-dev 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>multi-machine-dev-fleet 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · multi-machine-dev-fleet 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>multi-machine-dev-fleet 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · multi-machine-dev-fleet 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>multi-machine-dev-fleet 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · multi-machine-dev-fleet 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ops 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ops 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ops 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ops 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>ops 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · ops 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>securities-trading 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · securities-trading 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>securities-trading 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · securities-trading 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>securities-trading 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · securities-trading 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>sentiment-analysis 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · sentiment-analysis 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>sentiment-analysis 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · sentiment-analysis 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>sentiment-analysis 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · sentiment-analysis 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>serious-social 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · serious-social 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>serious-social 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · serious-social 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>serious-social 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · serious-social 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>serious-text 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · serious-text 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>serious-text 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · serious-text 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>serious-text 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · serious-text 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>service-desk 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · service-desk 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>service-desk 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · service-desk 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>service-desk 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · service-desk 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>team-builder 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · team-builder 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>team-builder 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · team-builder 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>tide-dashboard 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · tide-dashboard 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>tide-dashboard 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · tide-dashboard 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>tide-verification 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · tide-verification 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>tide-verification 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · tide-verification 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>tide 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · tide 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>tide 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · tide 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>verification-scaffold 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · verification-scaffold 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>verification-scaffold 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · verification-scaffold 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>video-creation 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · video-creation 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>video-creation 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · video-creation 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>video-creation 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · video-creation 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>video-generation 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · video-generation 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>video-generation 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · video-generation 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>video-generation 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · video-generation 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>wanxing-runtime 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · wanxing-runtime 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>wanxing-runtime 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · wanxing-runtime 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>wanxing-runtime 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · wanxing-runtime 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>wanxing 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · wanxing 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>wanxing 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · wanxing 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>wanxing 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · wanxing 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>wire-platform 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · wire-platform 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>wire-platform 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · wire-platform 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>wire-platform 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · wire-platform 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>work-narrative 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · work-narrative 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>work-narrative 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · work-narrative 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>work-narrative 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · work-narrative 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>yizuo-cluster 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · yizuo-cluster 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>yizuo-cluster 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · yizuo-cluster 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>yizuo-cluster 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · yizuo-cluster 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>yizuo-platform 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · yizuo-platform 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>yizuo-platform 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · yizuo-platform 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>yizuo-platform 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · yizuo-platform 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>yizuo 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · yizuo 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>yizuo 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · yizuo 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>yizuo 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · yizuo 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>yongyi-memory 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · yongyi-memory 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>yongyi-memory 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · yongyi-memory 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>yongyi-memory 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · yongyi-memory 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>zhiku-knowledge 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · zhiku-knowledge 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>zhiku-knowledge 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · zhiku-knowledge 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>zhiku-knowledge 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · zhiku-knowledge 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>zhiyu-communication 领域的长程编排与自迭代闭环</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · zhiyu-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>zhiyu-communication 的 18 槽工作包切分与 ACP 并行派发</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · zhiyu-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>zhiyu-communication 场景级验证绑定与自迭代收敛</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">4 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · zhiyu-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。</p>
+        <p class="meta selectors">测试选择器：node:lib/domain-orchestration.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+  <footer>bundle tide-iteration-local-20261231-live-stage-hear · 客户展示视图（仅含显式标记为 customer 的证据）</footer>
+</main>
+</body>
+</html>

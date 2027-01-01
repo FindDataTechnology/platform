@@ -1,0 +1,28 @@
+TAP version 13
+# Subtest: us-zc-one-table.A1：站内 + IM 同一在场，回复双面一致
+ok 1 - us-zc-one-table.A1：站内 + IM 同一在场，回复双面一致
+  ---
+  duration_ms: 13572.0125
+  type: 'test'
+  ...
+# Subtest: us-zc-one-table.A2：渠道桥断连 → 标注不可达，不用站内冒充 IM
+ok 2 - us-zc-one-table.A2：渠道桥断连 → 标注不可达，不用站内冒充 IM
+  ---
+  duration_ms: 13615.212667
+  type: 'test'
+  ...
+# Subtest: us-zc-no-duplicate.A1：同 binding + messageId 重投只处理一次
+ok 3 - us-zc-no-duplicate.A1：同 binding + messageId 重投只处理一次
+  ---
+  duration_ms: 9360.030375
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 36691.92825

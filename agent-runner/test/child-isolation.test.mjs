@@ -130,7 +130,7 @@ test("A1: 同 runner 两个 child，一个持续超内存 → 只终止超限 ch
   // busy CI host — previously the breach could land while the healthy sibling
   // was still spawning and `onGone` had already nulled childA.isolationGuard.
   // Once it starts, 128MB is breached in ~0.4s (well inside the 10s waitFor).
-  scripts.set(runawayKey, "setTimeout(()=>{const chunks=[];setInterval(()=>{chunks.push(Buffer.alloc(32*1024*1024,1));},100);},3000);setInterval(()=>{},1000);");
+  scripts.set(runawayKey, "setTimeout(()=>{const chunks=[];setInterval(()=>{chunks.push(Buffer.alloc(64*1024*1024,1));},100);},2000);setInterval(()=>{},1000);");
   scripts.set(healthyKey, "setInterval(()=>{},1000);");
   const manager = new ChildManager({
     config: {
@@ -175,7 +175,7 @@ test("A1: 同 runner 两个 child，一个持续超内存 → 只终止超限 ch
 
     await waitFor(
       () => events.some((e) => e.kind === "child_resource_exceeded" && e.agent === runaway.path),
-      10_000,
+      30_000,
       "runaway child resource_exceeded event",
     );
 

@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: A1 纯函数：逐帧角标序列 × 扫描计划 → 示意帧缺角标按连续帧段判红，非示意帧角标只记 warning
+ok 1 - A1 纯函数：逐帧角标序列 × 扫描计划 → 示意帧缺角标按连续帧段判红，非示意帧角标只记 warning
+  ---
+  duration_ms: 1.362625
+  type: 'test'
+  ...
+# Subtest: A1 真视频：TUT-01 截 2 秒片段逐帧扫描 PASS；把第 20–40 帧角标遮掉后判红点名 20–40
+ok 2 - A1 真视频：TUT-01 截 2 秒片段逐帧扫描 PASS；把第 20–40 帧角标遮掉后判红点名 20–40
+  ---
+  duration_ms: 1874.656375
+  type: 'test'
+  ...
+# Subtest: A1 真成片全量：TUT-01 14916 帧逐帧扫描 → 14 帧示意帧缺「示意」角标（14048–14061，468.27s 起）判红
+ok 3 - A1 真成片全量：TUT-01 14916 帧逐帧扫描 → 14 帧示意帧缺「示意」角标（14048–14061，468.27s 起）判红
+  ---
+  duration_ms: 9861.654208
+  type: 'test'
+  ...
+# Subtest: A2 分类与文案审计：自称教程但未取得真实录屏 → 标 animatic、不计入已完成；发布包称真实录屏判红、否定引用不误报
+ok 4 - A2 分类与文案审计：自称教程但未取得真实录屏 → 标 animatic、不计入已完成；发布包称真实录屏判红、否定引用不误报
+  ---
+  duration_ms: 1.918333
+  type: 'test'
+  ...
+# Subtest: A2 真台账：content-backlog-v1.json 的 TUT-01 判 animatic 不计已完成；03-发布文案.md 3 处「真实录屏」判红
+ok 5 - A2 真台账：content-backlog-v1.json 的 TUT-01 判 animatic 不计已完成；03-发布文案.md 3 处「真实录屏」判红
+  ---
+  duration_ms: 653.492583
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13195.42525

@@ -1,0 +1,112 @@
+TAP version 13
+# Subtest: role_turn_start appends assistant turn with roleTurnId and speaker
+ok 1 - role_turn_start appends assistant turn with roleTurnId and speaker
+  ---
+  duration_ms: 4.764958
+  type: 'test'
+  ...
+# Subtest: agent_start with roleTurnId routes to existing role turn
+ok 2 - agent_start with roleTurnId routes to existing role turn
+  ---
+  duration_ms: 0.889667
+  type: 'test'
+  ...
+# Subtest: text delta with roleTurnId routes to correct role turn
+ok 3 - text delta with roleTurnId routes to correct role turn
+  ---
+  duration_ms: 2.727875
+  type: 'test'
+  ...
+# Subtest: thinking delta with roleTurnId routes to correct role turn
+ok 4 - thinking delta with roleTurnId routes to correct role turn
+  ---
+  duration_ms: 0.429625
+  type: 'test'
+  ...
+# Subtest: tool_start/tool_end with roleTurnId route to correct role turn
+ok 5 - tool_start/tool_end with roleTurnId route to correct role turn
+  ---
+  duration_ms: 0.652834
+  type: 'test'
+  ...
+# Subtest: done with roleTurnId finalizes that turn with speaker and usageDetail
+ok 6 - done with roleTurnId finalizes that turn with speaker and usageDetail
+  ---
+  duration_ms: 0.2685
+  type: 'test'
+  ...
+# Subtest: error with roleTurnId marks only that role card as error
+ok 7 - error with roleTurnId marks only that role card as error
+  ---
+  duration_ms: 0.655208
+  type: 'test'
+  ...
+# Subtest: legacy path (no roleTurnId) remains unchanged
+ok 8 - legacy path (no roleTurnId) remains unchanged
+  ---
+  duration_ms: 0.798667
+  type: 'test'
+  ...
+# Subtest: cancelRoleTurn finalizes only that card and emits cancel_role_turn
+ok 9 - cancelRoleTurn finalizes only that card and emits cancel_role_turn
+  ---
+  duration_ms: 0.297542
+  type: 'test'
+  ...
+# Subtest: cancelRoleTurn on non-existent roleTurnId is no-op
+ok 10 - cancelRoleTurn on non-existent roleTurnId is no-op
+  ---
+  duration_ms: 0.724167
+  type: 'test'
+  ...
+# Subtest: cancelRoleTurn on already finalized turn is no-op
+ok 11 - cancelRoleTurn on already finalized turn is no-op
+  ---
+  duration_ms: 0.386709
+  type: 'test'
+  ...
+# Subtest: multiple role turns: isStreaming true while any streaming
+ok 12 - multiple role turns: isStreaming true while any streaming
+  ---
+  duration_ms: 0.462083
+  type: 'test'
+  ...
+# Subtest: role turn gets sentAt stamped from latest user turn (honest-wait-timing)
+ok 13 - role turn gets sentAt stamped from latest user turn (honest-wait-timing)
+  ---
+  duration_ms: 0.184458
+  type: 'test'
+  ...
+# Subtest: user echo without sentAt falls back to local receive time (honest-wait-timing)
+ok 14 - user echo without sentAt falls back to local receive time (honest-wait-timing)
+  ---
+  duration_ms: 0.219958
+  type: 'test'
+  ...
+# Subtest: role_turn_start clears awaitingRuntimeSince
+ok 15 - role_turn_start clears awaitingRuntimeSince
+  ---
+  duration_ms: 0.261
+  type: 'test'
+  ...
+# Subtest: done with roleTurnId clears queuedTurn and suppressed
+ok 16 - done with roleTurnId clears queuedTurn and suppressed
+  ---
+  duration_ms: 0.27025
+  type: 'test'
+  ...
+# Subtest: session_loaded with role turns in history restores them
+ok 17 - session_loaded with role turns in history restores them
+  ---
+  duration_ms: 0.54325
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 655.329625

@@ -1,0 +1,71 @@
+TAP version 13
+# (node:60277) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<workspace>/miniapp/src/pages/legal/legal-doc.ts is not specified and it doesn't parse as CommonJS.
+# Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+# To eliminate this warning, add "type": "module" to <workspace>/miniapp/package.json.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# (node:60277) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<workspace>/app/src/lib/ability-detail-model.ts is not specified and it doesn't parse as CommonJS.
+# Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+# To eliminate this warning, add "type": "module" to <workspace>/app/package.json.
+# Subtest: 协议/隐私正文与桌面同源，不编造条款；三态可判
+ok 1 - 协议/隐私正文与桌面同源，不编造条款；三态可判
+  ---
+  duration_ms: 6.498292
+  type: 'test'
+  ...
+# Subtest: 正文端点不可用 → 诚实失败态，不回落空白
+ok 2 - 正文端点不可用 → 诚实失败态，不回落空白
+  ---
+  duration_ms: 0.381708
+  type: 'test'
+  ...
+# Subtest: 协议/隐私两页：三态契约 / 不摆原始时间戳 / 负例判红
+ok 3 - 协议/隐私两页：三态契约 / 不摆原始时间戳 / 负例判红
+  ---
+  duration_ms: 1.419167
+  type: 'test'
+  ...
+# Subtest: 能力详情纯模型：未知 id 是 missing，不拿别的条目顶替
+ok 4 - 能力详情纯模型：未知 id 是 missing，不拿别的条目顶替
+  ---
+  duration_ms: 0.492625
+  type: 'test'
+  ...
+# Subtest: 负例（未知 id）：把诚实失败态换掉，判据必须判红
+ok 5 - 负例（未知 id）：把诚实失败态换掉，判据必须判红
+  ---
+  duration_ms: 1.068292
+  type: 'test'
+  ...
+# Subtest: 负例（503≠404）：丢掉 503 分支或把 404 抢前，判据必须判红
+ok 6 - 负例（503≠404）：丢掉 503 分支或把 404 抢前，判据必须判红
+  ---
+  duration_ms: 0.410083
+  type: 'test'
+  ...
+# Subtest: 负例（注册≠可达）：页面登记齐全且有真实入站导航；拆掉入口即判红
+ok 7 - 负例（注册≠可达）：页面登记齐全且有真实入站导航；拆掉入口即判红
+  ---
+  duration_ms: 7.633916
+  type: 'test'
+  ...
+# Subtest: 分类表三路由两端=已有且 ref 都在真实清单里（不是编的）
+ok 8 - 分类表三路由两端=已有且 ref 都在真实清单里（不是编的）
+  ---
+  duration_ms: 1.337875
+  type: 'test'
+  ...
+# Subtest: 原生协议/隐私页与 i18n 键齐全（不留待补/空白）
+ok 9 - 原生协议/隐私页与 i18n 键齐全（不留待补/空白）
+  ---
+  duration_ms: 1.529417
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 174.637291

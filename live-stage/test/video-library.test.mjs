@@ -162,24 +162,36 @@ test("A1 片库片源 + 语料引用：先播开场白，再切播放器放片�
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test("A2 video.html 播放帧规则：开场 3 秒后隐顶栏/遮罩，字幕只在 speaking 时出现，片尾复原", () => {
+test("A2 video.html 播放帧规则：满幅片整幅装进居中安全区、字幕只在 speaking 时出现、片尾复原、片源失败兜底", () => {
   const html = fs.readFileSync(VIDEO_HTML, "utf8");
-  // 满幅默认模式，初始无字幕、无底 shade
+  // 满幅默认模式，初始无字幕
   assert.match(html, /<body data-fit="cover">/);
   assert.match(html, /<div class="cap hide" id="capbox">/);
   assert.match(html, /\.cap\.hide \{ opacity: 0; pointer-events: none; \}/);
-  assert.match(html, /body\.has-cap \.shade-bot \{ opacity: 1; \}/);
-  assert.match(html, /\.shade-bot \{[^}]*opacity: 0;/);
-  // 开场 3 秒后进入 mini：顶栏与顶部 shade 淡出
-  assert.match(html, /miniTimer = setTimeout\(\(\) => \{ if \(!endShown\) document\.body\.classList\.add\("mini"\); \}, 3000\);/);
-  assert.match(html, /body\[data-fit="cover"\]\.mini \.top \{ opacity: 0; pointer-events: none; \}/);
-  assert.match(html, /body\.mini \.shade-top \{ opacity: 0; \}/);
+  // 满幅模式：片子装进安全区居中（左右 160px 的居中安全区），不再 1080 满铺被手机两端裁字
+  assert.match(html, /\.stagebox \{\s*position: absolute; left: var\(--safe-left, 44px\); right: var\(--safe-right, 44px\);/);
+  assert.match(html, /top: var\(--safe-top, 170px\); bottom: var\(--safe-bottom, 660px\);\s*display: flex; align-items: center; justify-content: center;/);
+  assert.match(html, /#v \{\s*width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain;/);
+  // 讲解字幕出现时把片子收上去，不压片子自己的烧录字幕
+  assert.match(html, /body\[data-fit="cover"\]\.has-cap \.stagebox \{ bottom: calc\(var\(--safe-bottom, 660px\) \+ 168px\); \}/);
+  // 满幅片自带标题栏：不再压一条 LIVE 顶栏；卡片模式保留顶栏
+  assert.match(html, /body\[data-fit="cover"\] \.top \{ display: none; \}/);
+  assert.match(html, /body\[data-fit="card"\] \.top \{ margin-bottom: 16px; flex: none; \}/);
+  assert.match(html, /body\[data-fit="card"\] #v \{ width: 100%; height: 100%; object-fit: contain; background: transparent; border-radius: 0; box-shadow: none; \}/);
   // 字幕由 /state 的 speaking 驱动：说话才显示，说完 hide + 移除 has-cap
   assert.match(html, /setCap\(j && j\.a, !!\(j && j\.speaking\)\);/);
   assert.match(html, /function setCap\(text, on\)[\s\S]*?capBox\.classList\.remove\("hide"\); document\.body\.classList\.add\("has-cap"\);/);
   assert.match(html, /capBox\.classList\.add\("hide"\); document\.body\.classList\.remove\("has-cap"\);/);
-  // 片尾复原顶栏并收字幕
-  assert.match(html, /function showEnd\(\)[\s\S]*?document\.body\.classList\.remove\("mini"\);[\s\S]*?setCap\("", false\);/);
+  // 插话避让：speaking 时把片子音量压到 12%，说完恢复（不暂停片子，回场计时不受影响）
+  assert.match(html, /setDuck\(!!\(j && j\.speaking\)\);/);
+  assert.match(html, /function setDuck\(on\)[\s\S]*?v\.volume = on \? 0\.12 : 1;/);
+  // 片尾收字幕并进入 ended 态
+  assert.match(html, /function showEnd\(\)[\s\S]*?setCap\("", false\);[\s\S]*?document\.body\.classList\.add\("ended-mode"\);/);
   // 播放结束上报
   assert.match(html, /v\.addEventListener\("ended", \(\) => report\(true\)\);/);
+  // 片源缺失 / 解码失败 / 起播失败：报 ended 让 brain 尽快收回舞台，不把空片场留在直播里
+  assert.match(html, /v\.addEventListener\("error", \(\) => fail\(/);
+  assert.match(html, /fail\("未在片库登记"\);/);
+  assert.match(html, /function report\(ended\) \{\s*if \(failed\) return;/);
+  assert.match(html, /ended: true, error:/);
 });

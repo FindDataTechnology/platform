@@ -1,0 +1,47 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# Subtest: observationRange uses complete Asia/Shanghai natural days ending yesterday
+ok 1 - observationRange uses complete Asia/Shanghai natural days ending yesterday
+  ---
+  duration_ms: 0.975292
+  type: 'test'
+  ...
+# Subtest: summarizeObservation groups snapshots by bucket and preserves null no_denominator
+ok 2 - summarizeObservation groups snapshots by bucket and preserves null no_denominator
+  ---
+  duration_ms: 12.353708
+  type: 'test'
+  ...
+# Subtest: summarizeObservation fails closed with named gaps when a snapshot caliber is unexplainable
+ok 3 - summarizeObservation fails closed with named gaps when a snapshot caliber is unexplainable
+  ---
+  duration_ms: 0.333709
+  type: 'test'
+  ...
+# Subtest: GET /api/tide/observation returns unified snapshots from the client
+ok 4 - GET /api/tide/observation returns unified snapshots from the client
+  ---
+  duration_ms: 72.24675
+  type: 'test'
+  ...
+# Subtest: GET /api/tide/observation fails closed when unified read is unavailable
+ok 5 - GET /api/tide/observation fails closed when unified read is unavailable
+  ---
+  duration_ms: 38.948209
+  type: 'test'
+  ...
+# Subtest: GET /api/tide/observation still validates auth
+ok 6 - GET /api/tide/observation still validates auth
+  ---
+  duration_ms: 6.122459
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1053.511334

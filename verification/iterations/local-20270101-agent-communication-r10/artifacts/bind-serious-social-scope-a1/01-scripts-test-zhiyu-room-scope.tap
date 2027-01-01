@@ -1,0 +1,25 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [knowledge] index ready (0/0 concepts)
+# Subtest: acc-zhiyu-scope-1: B 的成员查询看不到 A 的任何会话/成员/嵌入席位
+ok 1 - acc-zhiyu-scope-1: B 的成员查询看不到 A 的任何会话/成员/嵌入席位
+  ---
+  duration_ms: 1898.968834
+  type: 'test'
+  ...
+# [zhiyu] personal memory client unavailable for owner:alice@a.test
+# Subtest: former/removed member (still in B) loses A list, subscriptions, machine lanes and minutes
+ok 2 - former/removed member (still in B) loses A list, subscriptions, machine lanes and minutes
+  ---
+  duration_ms: 4056.205667
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9252.882333

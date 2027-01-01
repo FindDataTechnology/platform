@@ -1,0 +1,28 @@
+TAP version 13
+# Subtest: acc-serious-social-orch-2：长程编排闭环的证据落盘/能力绑定/范式门全绿
+ok 1 - acc-serious-social-orch-2：长程编排闭环的证据落盘/能力绑定/范式门全绿
+  ---
+  duration_ms: 1113.820959
+  type: 'test'
+  ...
+# Subtest: acc-serious-social-pkt-2：真实计划 0 冲突，合成冲突被检出（story 重叠 + 分片重复）
+ok 2 - acc-serious-social-pkt-2：真实计划 0 冲突，合成冲突被检出（story 重叠 + 分片重复）
+  ---
+  duration_ms: 1398.375459
+  type: 'test'
+  ...
+# Subtest: acc-serious-social-iter-2：编排评估全绿并记 3 条长程故事及其绑定
+ok 3 - acc-serious-social-iter-2：编排评估全绿并记 3 条长程故事及其绑定
+  ---
+  duration_ms: 279.864083
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2904.150583

@@ -1,0 +1,63 @@
+{
+  "schema": "blueprint-evidence/v1",
+  "product": "mobile-cloud-dev",
+  "generatedAt": "2027-01-01T06:04:48.881Z",
+  "evidence": [
+    {
+      "storyId": "us-mcd-android-cloud",
+      "scenarioId": "A1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-mcd-android-tabs-more-hub-a1/01-scripts-test-mobile-checkpoints.tap",
+      "command": "node:scripts/test-mobile-checkpoints.mjs",
+      "result": "15 test(s) recorded; artifacts=1",
+      "criteriaHash": "e5d991ef88fc6830"
+    },
+    {
+      "storyId": "us-mobile-cloud-dev-orchestration-loop",
+      "scenarioId": "acc-mobile-cloud-dev-orch-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-mobile-cloud-dev-orch-1/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "fe84a298f9ae35c2"
+    },
+    {
+      "storyId": "us-mobile-cloud-dev-acp-packet-parallel",
+      "scenarioId": "acc-mobile-cloud-dev-pkt-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-mobile-cloud-dev-orch-2/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "8a1f78711e2f74ed"
+    },
+    {
+      "storyId": "us-mobile-cloud-dev-evidence-self-iteration",
+      "scenarioId": "acc-mobile-cloud-dev-iter-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-mobile-cloud-dev-orch-3/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "dc8585b78bddb911"
+    }
+  ]
+}

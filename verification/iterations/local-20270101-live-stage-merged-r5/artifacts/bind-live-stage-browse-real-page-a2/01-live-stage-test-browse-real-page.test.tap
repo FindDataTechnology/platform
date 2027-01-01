@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: A1 命中 browse:showcase → 真 Chrome 打开栏目并滚动，caster 画面经 cast.html 上屏
+ok 1 - A1 命中 browse:showcase → 真 Chrome 打开栏目并滚动，caster 画面经 cast.html 上屏
+  ---
+  duration_ms: 4283.432041
+  type: 'test'
+  ...
+# Subtest: A2 浏览器不可用/目标页打不开：非零退出，brain 回字幕舞台并如实说明
+ok 2 - A2 浏览器不可用/目标页打不开：非零退出，brain 回字幕舞台并如实说明
+  ---
+  duration_ms: 6631.94425
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11042.79525

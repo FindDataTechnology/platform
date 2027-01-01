@@ -1,0 +1,42 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [tide-read] backend=sqlite file=/var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/tide-eval-cutover-3XR9hF/tide.db
+# Subtest: cutover default: /api/tide/eval reads all 41 daily + 23 batch fields from bench_obs via readMetricGroup
+ok 1 - cutover default: /api/tide/eval reads all 41 daily + 23 batch fields from bench_obs via readMetricGroup
+  ---
+  duration_ms: 37.941125
+  type: 'test'
+  ...
+# Subtest: cutover fail-closed: a missing bench_obs point yields null + named gap, never the legacy value
+ok 2 - cutover fail-closed: a missing bench_obs point yields null + named gap, never the legacy value
+  ---
+  duration_ms: 8.575417
+  type: 'test'
+  ...
+# Subtest: cutover fails closed when bench_obs is unavailable (no legacy numbers leaked)
+ok 3 - cutover fails closed when bench_obs is unavailable (no legacy numbers leaked)
+  ---
+  duration_ms: 4.505166
+  type: 'test'
+  ...
+# Subtest: rollback: BENCH_OBS_READ_GROUPS=legacy restores the legacy snapshot read and skips bench_obs
+ok 4 - rollback: BENCH_OBS_READ_GROUPS=legacy restores the legacy snapshot read and skips bench_obs
+  ---
+  duration_ms: 5.007667
+  type: 'test'
+  ...
+# Subtest: EVAL_V2_FIELD_MAP names stay aligned with the dashboard payload fields
+ok 5 - EVAL_V2_FIELD_MAP names stay aligned with the dashboard payload fields
+  ---
+  duration_ms: 0.17675
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 427.449375

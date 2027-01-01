@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: agent interaction validates intent, sender, summary and evidence for decision/objection
+ok 1 - agent interaction validates intent, sender, summary and evidence for decision/objection
+  ---
+  duration_ms: 3.383292
+  type: 'test'
+  ...
+# Subtest: perspectives project one event/interaction stream across all_tasks, task and change scopes
+ok 2 - perspectives project one event/interaction stream across all_tasks, task and change scopes
+  ---
+  duration_ms: 1.989792
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 144.6515

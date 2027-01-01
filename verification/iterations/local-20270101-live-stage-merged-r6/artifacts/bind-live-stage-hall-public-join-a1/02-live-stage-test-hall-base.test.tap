@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: A1 HALL_BASE 已设时以其为准并去掉尾部斜杠
+ok 1 - A1 HALL_BASE 已设时以其为准并去掉尾部斜杠
+  ---
+  duration_ms: 1.073041
+  type: 'test'
+  ...
+# Subtest: A2 HALL_BASE 未设时读 hall-config.json 的 publicBase（去尾部斜杠）
+ok 2 - A2 HALL_BASE 未设时读 hall-config.json 的 publicBase（去尾部斜杠）
+  ---
+  duration_ms: 0.54075
+  type: 'test'
+  ...
+# Subtest: A3 两者都没有：resolveHallBase 抛错并点名配置项
+ok 3 - A3 两者都没有：resolveHallBase 抛错并点名配置项
+  ---
+  duration_ms: 0.991459
+  type: 'test'
+  ...
+# Subtest: A3 缺配置直接起服务：非零退出、点名缺哪个配置项、且不监听端口
+ok 4 - A3 缺配置直接起服务：非零退出、点名缺哪个配置项、且不监听端口
+  ---
+  duration_ms: 106.814417
+  type: 'test'
+  ...
+# Subtest: A4 源码无内网地址字面值，任何分支都不回落内网地址
+ok 5 - A4 源码无内网地址字面值，任何分支都不回落内网地址
+  ---
+  duration_ms: 0.868375
+  type: 'test'
+  ...
+# Subtest: A5 createHallApp 在分层仓内可起：门面按代码树解析，/api/stats 200、投屏页带公开基址、越界 404
+ok 6 - A5 createHallApp 在分层仓内可起：门面按代码树解析，/api/stats 200、投屏页带公开基址、越界 404
+  ---
+  duration_ms: 20.963208
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 257.38375

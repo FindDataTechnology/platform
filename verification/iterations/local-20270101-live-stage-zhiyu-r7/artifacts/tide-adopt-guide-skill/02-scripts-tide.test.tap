@@ -1,0 +1,208 @@
+TAP version 13
+# Subtest: bare `tide` prints usage and exits 0
+ok 1 - bare `tide` prints usage and exits 0
+  ---
+  duration_ms: 355.562
+  type: 'test'
+  ...
+# Subtest: `tide help` and `tide --help` are not usage errors
+ok 2 - `tide help` and `tide --help` are not usage errors
+  ---
+  duration_ms: 257.535083
+  type: 'test'
+  ...
+# Subtest: unknown subcommand is an error that points at `tide help`
+ok 3 - unknown subcommand is an error that points at `tide help`
+  ---
+  duration_ms: 106.497625
+  type: 'test'
+  ...
+# Subtest: changeIdentities dedupes by changeId and falls back to the id for a titless card
+ok 4 - changeIdentities dedupes by changeId and falls back to the id for a titless card
+  ---
+  duration_ms: 10.22775
+  type: 'test'
+  ...
+# Subtest: changeIdentities takes the real title when a sibling card has one
+ok 5 - changeIdentities takes the real title when a sibling card has one
+  ---
+  duration_ms: 0.423292
+  type: 'test'
+  ...
+# Subtest: waveSummary carries changes[] and stays a superset of the old row
+ok 6 - waveSummary carries changes[] and stays a superset of the old row
+  ---
+  duration_ms: 0.40975
+  type: 'test'
+  ...
+# Subtest: waveSummary survives an empty wave and an unreadable task list
+ok 7 - waveSummary survives an empty wave and an unreadable task list
+  ---
+  duration_ms: 0.204958
+  type: 'test'
+  ...
+# Subtest: waveHumanLine leads with the change name and parks the wave id in parens
+ok 8 - waveHumanLine leads with the change name and parks the wave id in parens
+  ---
+  duration_ms: 0.981166
+  type: 'test'
+  ...
+# Subtest: waveHumanLine marks empty waves and live waves honestly
+ok 9 - waveHumanLine marks empty waves and live waves honestly
+  ---
+  duration_ms: 0.126833
+  type: 'test'
+  ...
+# Subtest: taskHumanLine leads with the change name, keeps status and gate, ends with (taskId)
+ok 10 - taskHumanLine leads with the change name, keeps status and gate, ends with (taskId)
+  ---
+  duration_ms: 0.222333
+  type: 'test'
+  ...
+# Subtest: gateView falls back to the last task.gate event when the row carries none
+ok 11 - gateView falls back to the last task.gate event when the row carries none
+  ---
+  duration_ms: 0.101375
+  type: 'test'
+  ...
+# Subtest: showHumanLines answers 能不能合/下一步/runCwd and folds events to ten
+ok 12 - showHumanLines answers 能不能合/下一步/runCwd and folds events to ten
+  ---
+  duration_ms: 1.4195
+  type: 'test'
+  ...
+# Subtest: showHumanLines says so when runCwd was never recorded
+ok 13 - showHumanLines says so when runCwd was never recorded
+  ---
+  duration_ms: 0.149458
+  type: 'test'
+  ...
+# Subtest: limitWaves defaults to ten and --all lifts it
+ok 14 - limitWaves defaults to ten and --all lifts it
+  ---
+  duration_ms: 0.1495
+  type: 'test'
+  ...
+# Subtest: CLI human surface against a real ledger: identity first, 10-row default, --all, show head
+ok 15 - CLI human surface against a real ledger: identity first, 10-row default, --all, show head
+  ---
+  duration_ms: 3170.019208
+  type: 'test'
+  ...
+# Subtest: sync gate passes on identical trees
+ok 16 - sync gate passes on identical trees
+  ---
+  duration_ms: 2.925041
+  type: 'test'
+  ...
+# Subtest: sync gate goes red when one installed byte differs (negative self-proof)
+ok 17 - sync gate goes red when one installed byte differs (negative self-proof)
+  ---
+  duration_ms: 138.21825
+  type: 'test'
+  ...
+# Subtest: sync gate goes red on a version drift, a missing reference file, and an extra file
+ok 18 - sync gate goes red on a version drift, a missing reference file, and an extra file
+  ---
+  duration_ms: 71.435625
+  type: 'test'
+  ...
+# Subtest: --fix materializes the whole skill tree and converges
+ok 19 - --fix materializes the whole skill tree and converges
+  ---
+  duration_ms: 283.943417
+  type: 'test'
+  ...
+# Subtest: every tide skill body stays inside its line budget and drops the blacklisted jargon
+ok 20 - every tide skill body stays inside its line budget and drops the blacklisted jargon
+  ---
+  duration_ms: 33.004417
+  type: 'test'
+  ...
+# Subtest: 入口自检段是同一句规范行（引用块式技能逐字一致，不许各写各的）
+ok 21 - 入口自检段是同一句规范行（引用块式技能逐字一致，不许各写各的）
+  ---
+  duration_ms: 1.215292
+  type: 'test'
+  ...
+# Subtest: every skill's internals really are in references/ (信息不丢失)
+ok 22 - every skill's internals really are in references/ (信息不丢失)
+  ---
+  duration_ms: 20.168042
+  type: 'test'
+  ...
+# Subtest: tide-onboard (the sixth skill) is inside the surface gate, not silently exempt
+ok 23 - tide-onboard (the sixth skill) is inside the surface gate, not silently exempt
+  ---
+  duration_ms: 2.674083
+  type: 'test'
+  ...
+# Subtest: the surface judge goes red on an over-limit body, a blacklisted word and a dangling pointer
+ok 24 - the surface judge goes red on an over-limit body, a blacklisted word and a dangling pointer
+  ---
+  duration_ms: 0.47875
+  type: 'test'
+  ...
+# Subtest: manifest and every skill frontmatter version are one number, and skills[] matches disk
+ok 25 - manifest and every skill frontmatter version are one number, and skills[] matches disk
+  ---
+  duration_ms: 5.808875
+  type: 'test'
+  ...
+# Subtest: skill samples quote change names, never a bare internal id
+ok 26 - skill samples quote change names, never a bare internal id
+  ---
+  duration_ms: 0.536875
+  type: 'test'
+  ...
+# Subtest: --role steward dispatches the steward lane and task_claims.role=tide-steward
+ok 27 - --role steward dispatches the steward lane and task_claims.role=tide-steward
+  ---
+  duration_ms: 6296.00875
+  type: 'test'
+  ...
+# Subtest: --role steward refuses a tasks.yaml plan change before any wave exists
+ok 28 - --role steward refuses a tasks.yaml plan change before any wave exists
+  ---
+  duration_ms: 723.120666
+  type: 'test'
+  ...
+# Subtest: 1.2 dry-run TIDE_PLAN dump carries the per-card pack; an undeclared card stays null
+ok 29 - 1.2 dry-run TIDE_PLAN dump carries the per-card pack; an undeclared card stays null
+  ---
+  duration_ms: 527.94675
+  type: 'test'
+  ...
+# Subtest: 1.2 two cards bind different packs: card.source.tide.pack AND facetChatArgs --pack are per card
+ok 30 - 1.2 two cards bind different packs: card.source.tide.pack AND facetChatArgs --pack are per card
+  ---
+  duration_ms: 62527.909459
+  type: 'test'
+  ...
+# Subtest: 1.3 list --json carries the card's role, equal to the task.claimed event value
+ok 31 - 1.3 list --json carries the card's role, equal to the task.claimed event value
+  ---
+  duration_ms: 1982.856583
+  type: 'test'
+  ...
+# Subtest: 5.1 a legacy change plans 3 cards: implement + review/verify placeholders chained by needs
+ok 32 - 5.1 a legacy change plans 3 cards: implement + review/verify placeholders chained by needs
+  ---
+  duration_ms: 1405.189125
+  type: 'test'
+  ...
+# Subtest: 5.1 a --role reviewer run does not mint a parallel placeholder set
+ok 33 - 5.1 a --role reviewer run does not mint a parallel placeholder set
+  ---
+  duration_ms: 785.766083
+  type: 'test'
+  ...
+1..33
+# tests 33
+# suites 0
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 79787.71925

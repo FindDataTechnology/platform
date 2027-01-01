@@ -1,0 +1,42 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [knowledge] index ready (0/0 concepts)
+# Subtest: A1 租户边界 + 入参校验：401/403/404/409/400 且被拒请求不落行
+ok 1 - A1 租户边界 + 入参校验：401/403/404/409/400 且被拒请求不落行
+  ---
+  duration_ms: 13430.667333
+  type: 'test'
+  ...
+# Subtest: A2 投影行：kind=agent、meta.comm 锚、sender 是 agent 成员；同 messageId 重投返回同 seq 且 duplicate
+ok 2 - A2 投影行：kind=agent、meta.comm 锚、sender 是 agent 成员；同 messageId 重投返回同 seq 且 duplicate
+  ---
+  duration_ms: 1917.062375
+  type: 'test'
+  ...
+# Subtest: A3 投影不触发 agent 回合：humanMessageHook / callAgent 都是 0 次
+ok 3 - A3 投影不触发 agent 回合：humanMessageHook / callAgent 都是 0 次
+  ---
+  duration_ms: 6947.426917
+  type: 'test'
+  ...
+# Subtest: A4 垃圾入参也回结构化 JSON error，不 500
+ok 4 - A4 垃圾入参也回结构化 JSON error，不 500
+  ---
+  duration_ms: 3657.913959
+  type: 'test'
+  ...
+# Subtest: A5 普通 human 消息路由仍可用；投影被拒不影响房间对话
+ok 5 - A5 普通 human 消息路由仍可用；投影被拒不影响房间对话
+  ---
+  duration_ms: 5370.568375
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 50472.418834

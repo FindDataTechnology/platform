@@ -12,10 +12,16 @@ const FOLLOWUPS = process.env.LIVE_FOLLOWUPS || path.join(process.env.LIVE_STAGE
 
 const ENT_BONUS = 12;
 const MIN_SCORE = 3;
-const GENERIC = ["介绍", "讲讲", "说说", "讲一下", "讲下", "有什么", "能做什么", "都有什么", "干啥的", "产品"];
+const GENERIC = ["介绍", "讲讲", "说说", "讲一下", "讲下", "有什么", "能做什么", "都有什么", "干啥的", "产品", "演示", "展示", "解决方案", "方案"];
 const DETAIL = ["详细", "具体", "展开", "多说", "深入", "细讲", "讲讲原理"];
 
 const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
+
+// 语音上游（STT）对品牌专名的同音听写误差：命中前先把实测过的听写变体归一成规范写法。
+// 2026-12-31 真机实测：问「请问万星是什么？」→ STT 转写为「请问晚星是什么？」→ 关键词「万星」命中不了，
+// 掉进待补 fallback。表里只收真机实测出现的变体，不做无依据猜测（避免误命中）。
+const ASR_HOMOPHONES = [["晚星", "万星"]];
+const fixAsr = (s) => ASR_HOMOPHONES.reduce((acc, [heard, canonical]) => acc.split(heard).join(canonical), s);
 
 let cache = { key: "", data: null };
 
@@ -153,7 +159,7 @@ export function registerFollowup(text, user) {
 // 纯本地查找：只查固定语料（场景声层落到条目上后再命中），不登记待补、不碰知库。
 function localLookup(text, scene) {
   const { corpus, recipes, file, overlay } = load(scene);
-  const t = norm(text);
+  const t = fixAsr(norm(text));
   if (!t) return null;
   const meta = { version: corpus.version, file, sceneName: overlay ? overlay.scene : (scene || "live") };
   const items = corpus.items.map((i) => applyOverlay(i, overlay)).filter(Boolean);
@@ -196,10 +202,13 @@ function makeFallback(text, user, scene, ctx, extra) {
   };
 }
 
-export function answer(text, user, scene) {
+export function answer(text, user, scene, opts) {
   const res = localLookup(text, scene);
   if (!res) return null;
-  if (res.hit) return { ...res.hit, sourceLevel: "local-corpus" };
+  // forceFollowup：大模型已明确判定这题该待补 → 跳过关键词命中直接登记待补（避免关键词误命中盖过大模型判断）
+  if (res.hit && !(opts && opts.forceFollowup)) return { ...res.hit, sourceLevel: "local-corpus" };
+  // 只探测不落账：opts.probe=true 时未命中返回 { kind: "miss" }（不登记待补）。
+  if (opts && opts.probe) return { speech: "", intent: null, id: null, kind: "miss", version: res.ctx.corpus.version, file: res.ctx.file };
   return makeFallback(text, user, scene, res.ctx);
 }
 
@@ -258,10 +267,12 @@ function composeKbAnswer(rawHits, ctx, text) {
 export async function answerAsync(text, user, scene, opts = {}) {
   const res = localLookup(text, scene);
   if (!res) return null;
-  if (res.hit) return { ...res.hit, sourceLevel: "local-corpus" };
-  const kb = await queryKnowledge(text, opts);
+  if (res.hit && !opts.forceFollowup) return { ...res.hit, sourceLevel: "local-corpus" };
+  const kb = opts.forceFollowup ? { ok: false, reason: "disabled" } : await queryKnowledge(text, opts);
   if (kb.ok && Array.isArray(kb.hits) && kb.hits.length) return composeKbAnswer(kb.hits, res.ctx, text);
   const reason = kb.reason || "no_hits";
+  // 探测模式：知库也没命中时不登记待补（让 brain 还能继续走大模型分派），只把回退原因带回去。
+  if (opts.probe) return { speech: "", intent: null, id: null, kind: "miss", kbFallback: reason, version: res.ctx.corpus.version, file: res.ctx.file };
   const out = makeFallback(text, user, scene, res.ctx, { kbFallback: reason });
   if (reason !== "disabled") {
     const note = reason === "no_hits"
@@ -271,4 +282,32 @@ export async function answerAsync(text, user, scene, opts = {}) {
     out.kbFallbackNote = note;
   }
   return out;
+}
+
+// 大模型分派后按 id 组稿：LLM 只负责「选哪条 / 要不要自己答」，措辞仍走固定语料，读音与 TTS 缓存都不失效。
+export function composeById(scene, id, text) {
+  const { corpus, recipes, file, overlay } = load(scene);
+  const items = corpus.items.map((i) => applyOverlay(i, overlay)).filter(Boolean);
+  const it = items.find((i) => i.id === id);
+  if (!it) return null;
+  const t = fixAsr(norm(text || ""));
+  return compose(it, recipes, t, { version: corpus.version, file, sceneName: overlay ? overlay.scene : (scene || "live") });
+}
+
+// 给大模型分派器看的目录（43 条）：id｜分类｜层级｜关键词｜开场句｜正文。也当兜底生成的「已核实资料」。
+export function catalog(scene) {
+  const { corpus, overlay } = load(scene);
+  const items = corpus.items.map((i) => applyOverlay(i, overlay)).filter(Boolean);
+  return {
+    version: corpus.version,
+    items: items.map((i) => ({
+      id: i.id,
+      cat: i.cat,
+      tier: i.tier,
+      k: (i.match && i.match.k) || [],
+      hook: i.hook || "",
+      body: i.body || "",
+      intent: i.intent || "",
+    })),
+  };
 }

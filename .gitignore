@@ -196,3 +196,6 @@ scripts/facet-import-report.json
 # Pack dashboard materialization (facet/pack-dashboard-routes.js writes these on
 # first request; derived from manifests, never source)
 /pack-dashboards/
+
+# Tide 验证产物目录（run-node / playwright 的本地与 CI 输出；CI 作为 artifact 上传，不入库）
+/verification-artifacts/

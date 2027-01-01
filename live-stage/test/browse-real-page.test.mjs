@@ -23,6 +23,13 @@ const DIRECTOR = path.join(STAGE, "scripts", "director.mjs");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 清理临时目录：Chrome 子进程刚被 kill 时还在收尾写盘，直接 rmSync 会偶发 ENOTEMPTY，重试即可。
+async function rmTemp(dir) {
+  for (let i = 0; i < 12; i++) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); return; } catch (e) { await sleep(120); }
+  }
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+}
 const freePort = () =>
   new Promise((res, rej) => {
     const s = net.createServer();
@@ -61,9 +68,15 @@ async function launchChrome(root) {
     "--headless=new", `--remote-debugging-port=${cdp}`, `--user-data-dir=${path.join(root, "chrome")}`,
     "--no-first-run", "--no-default-browser-check", "--window-size=1080,1920", "about:blank",
   ], { stdio: "ignore" });
-  await waitFor(async () => {
-    try { return (await fetch(`http://127.0.0.1:${cdp}/json/version`)).ok; } catch (e) { return false; }
-  }, 10000, "chrome cdp");
+  try {
+    await waitFor(async () => {
+      try { return (await fetch(`http://127.0.0.1:${cdp}/json/version`)).ok; } catch (e) { return false; }
+    }, 60000, "chrome cdp");
+  } catch (e) {
+    // 超时必须回收 Chrome，否则子进程句柄会挂住 node --test worker，拖到整个 run-node 超时。
+    try { chrome.kill("SIGKILL"); } catch (e2) {}
+    throw e;
+  }
   return { chrome, cdp };
 }
 
@@ -84,7 +97,7 @@ function runBrowse(cdpPort, scriptsFile, name, root) {
   });
 }
 
-test("A1 命中 browse:showcase → 真 Chrome 打开栏目并滚动，caster 画面经 cast.html 上屏", async (t) => {
+test("A1 命中 browse:showcase → 真 Chrome 打开栏目并滚动，caster 画面经 cast.html 上屏", { timeout: 120000 }, async (t) => {
   // 真语料命中意图与脚本清单
   const { answer } = await import(pathToFileURL(INTRO).href);
   const hit = answer("看板数据长什么样", "观众", "live");
@@ -129,12 +142,13 @@ test("A1 命中 browse:showcase → 真 Chrome 打开栏目并滚动，caster �
   const srv = spawn(process.execPath, [SERVER], {
     env: { ...process.env, LIVE_STAGE_ROOT: root, STAGE_PORT: String(srvPort) }, stdio: "ignore",
   });
-  t.after(() => {
+  t.after(async () => {
     chrome.kill("SIGKILL");
     castProc.kill("SIGKILL");
     srv.kill("SIGKILL");
     site.srv.close();
-    fs.rmSync(root, { recursive: true, force: true });
+    await sleep(150);
+    await rmTemp(root);
   });
 
   await waitFor(() => fs.existsSync(path.join(root, "out", "cast.jpg")), 8000, "caster first frame");
@@ -175,17 +189,16 @@ test("A1 命中 browse:showcase → 真 Chrome 打开栏目并滚动，caster �
   const cj = await (await fetch(`http://127.0.0.1:${srvPort}/cast.json`)).json();
   assert.match(cj.url, /\/long$/);
   assert.ok(cj.frames > 0);
-  await browser.close();
+  await Promise.race([browser.close().catch(() => {}), sleep(3000)]);
 });
 
-test("A2 浏览器不可用/目标页打不开：非零退出，brain 回字幕舞台并如实说明", async (t) => {
+test("A2 浏览器不可用/目标页打不开：非零退出，brain 回字幕舞台并如实说明", { timeout: 120000 }, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "live-browse-fail-"));
   const scriptsFile = path.join(root, "browse-scripts.json");
   fs.writeFileSync(scriptsFile, JSON.stringify({
     bad: [{ goto: "http://127.0.0.1:1/missing" }],
     missing: [{ goto: "http://127.0.0.1:2/missing" }],
   }));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
   // 1) 浏览器不可用（CDP 端口关着）：browse 退出 1，不由空白页伪装成功
   const closed = await freePort();
@@ -260,4 +273,5 @@ test("A2 浏览器不可用/目标页打不开：非零退出，brain 回字幕�
   assert.equal(st.q.text, "看板数据长什么样");
   assert.equal(st.obj, "showcase");
   assert.equal(st.fallbackCode, 7);
+  t.after(async () => { await sleep(200); await rmTemp(root); });
 });

@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: meeting channel is registered with runtime and consumes all four abilities
+ok 1 - meeting channel is registered with runtime and consumes all four abilities
+  ---
+  duration_ms: 0.78025
+  type: 'test'
+  ...
+# Subtest: meeting board content comes from profiles.json, not hardcoded in meet.mjs
+ok 2 - meeting board content comes from profiles.json, not hardcoded in meet.mjs
+  ---
+  duration_ms: 0.0965
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 106.680541

@@ -573,12 +573,25 @@ bindings:
     blueprint: product-blueprints/frontend-solution.yaml
     story: us-frontend-ci-evidence
     scenario: A1
-    title: 移动端证据索引与商店上架材料生成
+    title: 前端 CI 证据聚合、客户教程与导入闭环
     evidenceMode: mock
-    note: 证据索引纯函数单测（公开快照随 test/ 出货）用夹具索引验证证据标记与商店材料生成，不连真实 CI/设备。
+    note: 夹具单测伪造 GitHub run/artifact 目录与 gh 输出，验证证据包聚合、client/customer 教程生成、verify-evidence-bundle 构建、Tide 侧 docs/index/sidecar/看板导入与幂等；不连真实 CI/设备，真实运行由 frontend-evidence workflow 的 artifact 承担。
     tests:
       - kind: node
         file: test/mobile-evidence-index.test.mjs
+      - kind: node
+        file: test/frontend-ci-evidence.test.mjs
+
+  - id: ci-frontend-evidence-aggregator-fail-closed-a2
+    blueprint: product-blueprints/frontend-solution.yaml
+    story: us-frontend-ci-evidence
+    scenario: A2
+    title: 前端 CI 证据聚合器对红门、篡改与白名单豁免零容忍
+    evidenceMode: mock
+    note: 夹具单测验证聚合器对含过小控件（如 40px 按钮）、横向溢出、白名单豁免、非回显豁免、截图缺失、sha256 篡改的视口/移动证据一律 fail-closed，且 criteriaHash 过期与触发路径变更时拒绝复用旧 lane；40px 控件与深色白底本身的视口红判由 mobile-gates 视口门执行，本单测保证门红后不可能产出 PASS 证据包。
+    tests:
+      - kind: node
+        file: test/frontend-ci-evidence.test.mjs
 
   - id: bind-memory-sharing-share-audit-a1
     blueprint: product-blueprints/memory-sharing.yaml
@@ -601,6 +614,45 @@ bindings:
     tests:
       - kind: node
         file: lib/test/share-package.test.mjs
+  - id: live-stage-scene-isolation
+    blueprint: product-blueprints/live-stage.yaml
+    story: S-live-three-part-answer
+    scenario: A2
+    title: 直播/参会/会场共享语料事实但措辞隔离，直播既有播出文本逐字节不变
+    evidenceMode: real
+    note: 用 47 个真实问题在三个频道上跑同一 intro-corpus 门面，断言非直播频道零直播腔泄漏，并用 45 条录制基线保护直播频道读音与 TTS 缓存。另含 live-stage/test/lint.test.mjs：仓根跑三段式 lint 退出码 0。另含 live-stage/test/active-version.test.mjs：active.json 指向版本解析与坏版本名报错不静默回落（版本断言改读 active.json，不再写死 live.v1.json）。
+    tests:
+      - kind: node
+        file: abilities/live-stage/tests/test-scene-isolation.mjs
+      - kind: node
+        file: live-stage/test/lint.test.mjs
+      - kind: node
+        file: live-stage/test/active-version.test.mjs
+  - id: live-stage-meeting-presence
+    blueprint: product-blueprints/serious-social.yaml
+    story: us-zhiyu-voice-meeting
+    scenario: acc-zhiyu-voice-1
+    title: 智语会议语音在场（听链）：能力族契约/频道矩阵 + 分段/WAV/转写/同源 VAD/冷却 与真机端到端
+    evidenceMode: mixed
+    note: 合并原三条同场景绑定（live-stage-abilities-reuse / live-stage-meeting-channel / live-stage-meeting-presence，同一场景只能有一条绑定）。能力族契约与频道矩阵、看板配置外置、STT 不可用降级 chat-only、分段/WAV（按 RIFF chunk 解析，不假设 44 字节定长）/同源 VAD 默认值/真回环 HTTP 转写/容器拒发/answer-guard 冷却均为真执行（loopback 假上游）；Windows 真机 15/15 通过；2026-12-31 真会议 + 真实 STT 上游端到端（含 start-meet.ps1 默认听）读数见 abilities/live-stage/evidence-hear-live-meeting.json。；STT 同音听写（真机实测 万星→晚星）在 intro.mjs 命中前归一（ASR_HOMOPHONES 只收实测变体），两棵树各一份回归用例（test-intro-asr-homophone）。
+    tests:
+      - kind: node
+        file: abilities/live-stage/tests/test-ability-contract.mjs
+      - kind: node
+        file: scripts/test-live-stage-abilities.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-meeting-channel.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-meeting-stt.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-meeting-presence.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-intro-asr-homophone.mjs
+      - kind: node
+        file: live-stage/test/intro-asr-homophone.test.mjs
+
+      - kind: node
+        file: live-stage/ability/tests/test-meeting-presence.mjs
 
   - id: bind-ai-chat-multi-agent-harness-turns-a2
     blueprint: product-blueprints/ai-chat-facility.yaml

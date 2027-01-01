@@ -23,3 +23,9 @@
 - 新增 video 配方：直接放一段宣传片 / 录屏（demo.kind = video，id 指向 videos.json 里的片库条目）
 - 新增条目 promo-video（core，问宣传片/视频 → 放 tide-v5）、demo-reel（core，问长版 → 放 tide-v4）
 - 条目级 demo 优先于配方 demo，intro 的 intent 由 demo.id 生成 `video:<id>`
+
+## live v1.3.0 — 2027-01-01
+- 修改条目 product-tour（minor）
+
+## live v1.4.0 — 2027-01-01
+- 修改条目 lines（minor）

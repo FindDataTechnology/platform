@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: STT 同音字「晚星」归一成「万星」后命中 wanxing，答复仍是规范写法
+ok 1 - STT 同音字「晚星」归一成「万星」后命中 wanxing，答复仍是规范写法
+  ---
+  duration_ms: 2.765666
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 127.038166

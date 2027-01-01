@@ -1,0 +1,901 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/compose/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/compose/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/compose/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/compose/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/compose/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-qnhd7b3j1-hkddkzzq-fuq-doc-report-writer, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/compose-wild/packs-qnhd7B3J1-HKDDKzZQ_fUQ-doc-report-writer/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/compose-wild/packs-qnhd7B3J1-HKDDKzZQ_fUQ-doc-report-writer/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/compose-wild/packs-qnhd7B3J1-HKDDKzZQ_fUQ-doc-report-writer/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/compose-wild/packs-qnhd7B3J1-HKDDKzZQ_fUQ-doc-report-writer/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/compose-wild/packs-qnhd7B3J1-HKDDKzZQ_fUQ-doc-report-writer/.credentials.yaml
+# Subtest: 4.2 home layout: preset, skills root, three patch formats
+ok 1 - 4.2 home layout: preset, skills root, three patch formats
+  ---
+  duration_ms: 47.913292
+  type: 'test'
+  ...
+# Subtest: 4.2 missing skill content refuses to compose (never a silent half-bundle)
+ok 2 - 4.2 missing skill content refuses to compose (never a silent half-bundle)
+  ---
+  duration_ms: 0.750542
+  type: 'test'
+  ...
+# Subtest: 4.2 case-mixed pack ids fold into the preset roster alphabet
+ok 3 - 4.2 case-mixed pack ids fold into the preset roster alphabet
+  ---
+  duration_ms: 21.412042
+  type: 'test'
+  ...
+# Subtest: 4.1 inert boot: zero entries → health shows nothing, no children, no listeners
+ok 4 - 4.1 inert boot: zero entries → health shows nothing, no children, no listeners
+  ---
+  duration_ms: 36.543792
+  type: 'test'
+  ...
+# Subtest: 4.3 card at the agent origin matches the registered entry; direct calls without the credential are rejected
+ok 5 - 4.3 card at the agent origin matches the registered entry; direct calls without the credential are rejected
+  ---
+  duration_ms: 33.301625
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zm5xxu8y9yh/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zm5xxu8y9yh/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zm5xxu8y9yh/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zm5xxu8y9yh/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zm5xxu8y9yh/packs-pk-abc-pack-fingpt/.credentials.yaml
+# Subtest: 4.3 message/send runs a turn and returns text parts; unknown method is -32601; send continuity per context
+ok 6 - 4.3 message/send runs a turn and returns text parts; unknown method is -32601; send continuity per context
+  ---
+  duration_ms: 36.6355
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-flgha4ssiih/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-flgha4ssiih/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-flgha4ssiih/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-flgha4ssiih/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-flgha4ssiih/packs-pk-abc-pack-fingpt/.credentials.yaml
+# Subtest: 4.3 message/stream SSE: deltas then final message then done
+ok 7 - 4.3 message/stream SSE: deltas then final message then done
+  ---
+  duration_ms: 20.296417
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zwu5ajnkw2/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zwu5ajnkw2/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zwu5ajnkw2/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zwu5ajnkw2/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zwu5ajnkw2/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-risk, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zwu5ajnkw2/packs-pk-abc-pack-risk/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zwu5ajnkw2/packs-pk-abc-pack-risk/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zwu5ajnkw2/packs-pk-abc-pack-risk/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zwu5ajnkw2/packs-pk-abc-pack-risk/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zwu5ajnkw2/packs-pk-abc-pack-risk/.credentials.yaml
+# Subtest: 4.4 capacity queues instead of failing or evicting
+ok 8 - 4.4 capacity queues instead of failing or evicting
+  ---
+  duration_ms: 38.224
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gkbha150b6d/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gkbha150b6d/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gkbha150b6d/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gkbha150b6d/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gkbha150b6d/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gkbha150b6d/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gkbha150b6d/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gkbha150b6d/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gkbha150b6d/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# Subtest: 4.4 residency (add-agent-residency): idle child stays; budget demotes; re-warm keeps the session
+ok 9 - 4.4 residency (add-agent-residency): idle child stays; budget demotes; re-warm keeps the session
+  ---
+  duration_ms: 75.789875
+  type: 'test'
+  ...
+# Subtest: 4.4 undeploy: entry leaving the registry stops its listener
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-ogav3es091/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-ogav3es091/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-ogav3es091/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-ogav3es091/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-ogav3es091/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 10 - 4.4 undeploy: entry leaving the registry stops its listener
+  ---
+  duration_ms: 209.019375
+  type: 'test'
+  ...
+# Subtest: 4.4 prompt rejection settles the turn (no counter leak, drain unwedged)
+ok 11 - 4.4 prompt rejection settles the turn (no counter leak, drain unwedged)
+  ---
+  duration_ms: 0.396375
+  type: 'test'
+  ...
+# Subtest: residency: paused entry demotes, answers explicit -32010, resumes on flag clear
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-rc1wwgfoinj/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-rc1wwgfoinj/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-rc1wwgfoinj/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-rc1wwgfoinj/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-rc1wwgfoinj/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 12 - residency: paused entry demotes, answers explicit -32010, resumes on flag clear
+  ---
+  duration_ms: 34.191875
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-other, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-rc1wwgfoinj/packs-pk-abc-pack-other/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-rc1wwgfoinj/packs-pk-abc-pack-other/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-rc1wwgfoinj/packs-pk-abc-pack-other/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-rc1wwgfoinj/packs-pk-abc-pack-other/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-rc1wwgfoinj/packs-pk-abc-pack-other/.credentials.yaml
+# Subtest: residency: cooldown hysteresis protects a fresh child until the budget is hard-exceeded
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-oaenmkrzj6s/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-oaenmkrzj6s/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-oaenmkrzj6s/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-oaenmkrzj6s/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-oaenmkrzj6s/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 13 - residency: cooldown hysteresis protects a fresh child until the budget is hard-exceeded
+  ---
+  duration_ms: 76.01975
+  type: 'test'
+  ...
+# Subtest: scheduler: fires at due, honors do-prompt, skips missed, ignores rhythm-less
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-r43wru6u4c/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-r43wru6u4c/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-r43wru6u4c/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-r43wru6u4c/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-r43wru6u4c/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 14 - scheduler: fires at due, honors do-prompt, skips missed, ignores rhythm-less
+  ---
+  duration_ms: 118.340458
+  type: 'test'
+  ...
+# Subtest: metering: every turn kind lands one jsonl line
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-whsy63q0viq/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-whsy63q0viq/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-whsy63q0viq/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-whsy63q0viq/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-whsy63q0viq/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 15 - metering: every turn kind lands one jsonl line
+  ---
+  duration_ms: 106.2385
+  type: 'test'
+  ...
+# Subtest: metering: no usage event leaves tokens null (never guessed)
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-pjxmfi4wna/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-pjxmfi4wna/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-pjxmfi4wna/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-pjxmfi4wna/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-pjxmfi4wna/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 16 - metering: no usage event leaves tokens null (never guessed)
+  ---
+  duration_ms: 58.022333
+  type: 'test'
+  ...
+# Subtest: empty turn: idle with zero assistant text settles as -32005 and meters ok:false
+ok 17 - empty turn: idle with zero assistant text settles as -32005 and meters ok:false
+  ---
+  duration_ms: 181.974834
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gzvikszd6d4/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gzvikszd6d4/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gzvikszd6d4/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gzvikszd6d4/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-gzvikszd6d4/packs-pk-abc-pack-fingpt/.credentials.yaml
+# Subtest: empty turn: message/send answers a JSON-RPC error on HTTP 200 (the facade-waiver premise)
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-0akezu7q9fld/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-0akezu7q9fld/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-0akezu7q9fld/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-0akezu7q9fld/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-0akezu7q9fld/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 18 - empty turn: message/send answers a JSON-RPC error on HTTP 200 (the facade-waiver premise)
+  ---
+  duration_ms: 275.455041
+  type: 'test'
+  ...
+# Subtest: budget: the descriptor's minutes drive the child's timeout and label
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-zorw3ms0a7r/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-zorw3ms0a7r/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-zorw3ms0a7r/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-zorw3ms0a7r/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-zorw3ms0a7r/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 19 - budget: the descriptor's minutes drive the child's timeout and label
+  ---
+  duration_ms: 572.160792
+  type: 'test'
+  ...
+# Subtest: budget: no descriptor budget falls back to the deployment default
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-h4xkvx8yicf/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-h4xkvx8yicf/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-h4xkvx8yicf/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-h4xkvx8yicf/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-h4xkvx8yicf/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 20 - budget: no descriptor budget falls back to the deployment default
+  ---
+  duration_ms: 55.587917
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-h4xkvx8yicf/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-h4xkvx8yicf/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-h4xkvx8yicf/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-h4xkvx8yicf/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# Subtest: budget: an over-budget turn hard-stops the child, meters the kill, next touch re-warms
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-y2vav0039sk/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-y2vav0039sk/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-y2vav0039sk/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-y2vav0039sk/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-y2vav0039sk/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 21 - budget: an over-budget turn hard-stops the child, meters the kill, next touch re-warms
+  ---
+  duration_ms: 112.705625
+  type: 'test'
+  ...
+# Subtest: budget: self-turns share the same hard-stop discipline
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-lr0te5kotg8/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-lr0te5kotg8/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-lr0te5kotg8/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-lr0te5kotg8/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-lr0te5kotg8/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 22 - budget: self-turns share the same hard-stop discipline
+  ---
+  duration_ms: 81.680709
+  type: 'test'
+  ...
+# Subtest: rollover: first sighting opens the marker; the next day digests, archives, and queues the head
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-38crf0089fx/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-38crf0089fx/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-38crf0089fx/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-38crf0089fx/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-38crf0089fx/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 23 - rollover: first sighting opens the marker; the next day digests, archives, and queues the head
+  ---
+  duration_ms: 33.532958
+  type: 'test'
+  ...
+# Subtest: rollover: failed digest backs off instead of retrying every check
+ok 24 - rollover: failed digest backs off instead of retrying every check
+  ---
+  duration_ms: 30.284292
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-w5k7dd5u6bg/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-w5k7dd5u6bg/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-w5k7dd5u6bg/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-w5k7dd5u6bg/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-w5k7dd5u6bg/packs-pk-abc-pack-fingpt/.credentials.yaml
+# Subtest: 6.1 a2a adapter: paused answers explicitly over HTTP; resume restores
+ok 25 - 6.1 a2a adapter: paused answers explicitly over HTTP; resume restores
+  ---
+  duration_ms: 26.258583
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-aitg8dorrf/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-aitg8dorrf/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-aitg8dorrf/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-aitg8dorrf/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-aitg8dorrf/packs-pk-abc-pack-fingpt/.credentials.yaml
+# Subtest: 4.1 depth >= 3 refused explicitly; depth 1-2 served; concurrency queues
+ok 26 - 4.1 depth >= 3 refused explicitly; depth 1-2 served; concurrency queues
+  ---
+  duration_ms: 32.995
+  type: 'test'
+  ...
+# Subtest: billing key pins every provider apiKeyEnv ref
+ok 27 - billing key pins every provider apiKeyEnv ref
+  ---
+  duration_ms: 1.67725
+  type: 'test'
+  ...
+# Subtest: billing pinning survives a missing profile patch
+ok 28 - billing pinning survives a missing profile patch
+  ---
+  duration_ms: 0.336084
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-secret, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-v0xwy20reus/packs-pk-abc-pack-secret/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-v0xwy20reus/packs-pk-abc-pack-secret/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-v0xwy20reus/packs-pk-abc-pack-secret/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-v0xwy20reus/packs-pk-abc-pack-secret/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-v0xwy20reus/packs-pk-abc-pack-secret/.credentials.yaml
+# Subtest: 2.1 declared secrets: every ref is fetched with the service credential and pinned into the child home
+ok 29 - 2.1 declared secrets: every ref is fetched with the service credential and pinned into the child home
+  ---
+  duration_ms: 28.09675
+  type: 'test'
+  ...
+# Subtest: 2.1 a missing secret fails composition loudly; no partial set, no fallback, no child
+ok 30 - 2.1 a missing secret fails composition loudly; no partial set, no fallback, no child
+  ---
+  duration_ms: 14020.366
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-m8ho5vi51p/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-m8ho5vi51p/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-m8ho5vi51p/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-m8ho5vi51p/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-m8ho5vi51p/packs-pk-abc-pack-fingpt/.credentials.yaml
+# Subtest: 2.1 no secret_refs: the pack gateway is never contacted and composition is unchanged
+ok 31 - 2.1 no secret_refs: the pack gateway is never contacted and composition is unchanged
+  ---
+  duration_ms: 22.668333
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-secret, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-b836nbnj1a4/packs-pk-abc-pack-secret/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-b836nbnj1a4/packs-pk-abc-pack-secret/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-b836nbnj1a4/packs-pk-abc-pack-secret/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-b836nbnj1a4/packs-pk-abc-pack-secret/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-b836nbnj1a4/packs-pk-abc-pack-secret/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-secret, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-b836nbnj1a4/packs-pk-abc-pack-secret/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-b836nbnj1a4/packs-pk-abc-pack-secret/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-b836nbnj1a4/packs-pk-abc-pack-secret/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-b836nbnj1a4/packs-pk-abc-pack-secret/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# Subtest: 2.1 a rebound descriptor reaches composition through the live listener (in-place redeploy pins the NEW ref)
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9t2hjjq2ik5/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9t2hjjq2ik5/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9t2hjjq2ik5/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9t2hjjq2ik5/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9t2hjjq2ik5/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 32 - 2.1 a rebound descriptor reaches composition through the live listener (in-place redeploy pins the NEW ref)
+  ---
+  duration_ms: 27.314667
+  type: 'test'
+  ...
+# Subtest: 2.1 applyDeploymentSecrets re-checks names before pinning; bad name refuses with nothing written
+ok 33 - 2.1 applyDeploymentSecrets re-checks names before pinning; bad name refuses with nothing written
+  ---
+  duration_ms: 0.785333
+  type: 'test'
+  ...
+# Subtest: 3.1 homeOwnershipVerdict: ours / repair / refuse across the uid matrix
+ok 34 - 3.1 homeOwnershipVerdict: ours / repair / refuse across the uid matrix
+  ---
+  duration_ms: 0.240833
+  type: 'test'
+  ...
+# Subtest: notify: a bound deployment forwards to the relay and answers the child
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-6xsgxq9awzj/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-6xsgxq9awzj/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-6xsgxq9awzj/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-6xsgxq9awzj/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-6xsgxq9awzj/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 35 - notify: a bound deployment forwards to the relay and answers the child
+  ---
+  duration_ms: 22.951625
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-k4uk0dgxid/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-k4uk0dgxid/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-k4uk0dgxid/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-k4uk0dgxid/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-k4uk0dgxid/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-evfm9vjos47/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-evfm9vjos47/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-evfm9vjos47/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-evfm9vjos47/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-evfm9vjos47/packs-pk-abc-pack-fingpt/.credentials.yaml
+# Subtest: notify: unbound, channel-mismatch and unconfigured decline structurally, nothing sent
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-wo2x5ay56y/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-wo2x5ay56y/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-wo2x5ay56y/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-wo2x5ay56y/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-wo2x5ay56y/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 36 - notify: unbound, channel-mismatch and unconfigured decline structurally, nothing sent
+  ---
+  duration_ms: 50.377917
+  type: 'test'
+  ...
+# Subtest: notify: a relay refusal surfaces to the turn and the runner keeps serving
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9xi64pnx7ir/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9xi64pnx7ir/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9xi64pnx7ir/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9xi64pnx7ir/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9xi64pnx7ir/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 37 - notify: a relay refusal surfaces to the turn and the runner keeps serving
+  ---
+  duration_ms: 20.091417
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-other, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9xi64pnx7ir/packs-pk-abc-pack-other/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9xi64pnx7ir/packs-pk-abc-pack-other/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9xi64pnx7ir/packs-pk-abc-pack-other/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9xi64pnx7ir/packs-pk-abc-pack-other/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-9xi64pnx7ir/packs-pk-abc-pack-other/.credentials.yaml
+# Subtest: notify: the 7th call inside a minute is refused with no egress (per agent)
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-vja5z4t9b5/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-vja5z4t9b5/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-vja5z4t9b5/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-vja5z4t9b5/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-vja5z4t9b5/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 38 - notify: the 7th call inside a minute is refused with no egress (per agent)
+  ---
+  duration_ms: 73.379584
+  type: 'test'
+  ...
+# Subtest: notify: the relay token never reaches the child's spawn spec or composed home
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-52g8l2nvzfh/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-52g8l2nvzfh/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-52g8l2nvzfh/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-52g8l2nvzfh/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-52g8l2nvzfh/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 39 - notify: the relay token never reaches the child's spawn spec or composed home
+  ---
+  duration_ms: 13.090792
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-52g8l2nvzfh/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-52g8l2nvzfh/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-52g8l2nvzfh/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-52g8l2nvzfh/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# Subtest: notify: a rebind drains the old child so the new binding takes effect
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-lgpa3w9iqob/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-lgpa3w9iqob/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-lgpa3w9iqob/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-lgpa3w9iqob/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-lgpa3w9iqob/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 40 - notify: a rebind drains the old child so the new binding takes effect
+  ---
+  duration_ms: 23.005791
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-m2idaesdy8p/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-m2idaesdy8p/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-m2idaesdy8p/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-m2idaesdy8p/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-m2idaesdy8p/packs-pk-abc-pack-fingpt/.credentials.yaml
+# Subtest: model: the descriptor's effective_model rides the spawn; absent falls back to the runner default
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-7xut5qff84o/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-7xut5qff84o/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-7xut5qff84o/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-7xut5qff84o/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-7xut5qff84o/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 41 - model: the descriptor's effective_model rides the spawn; absent falls back to the runner default
+  ---
+  duration_ms: 23.766916
+  type: 'test'
+  ...
+# Subtest: model: a model change hot-swaps at the session boundary — no drain; new sessions take the new model, old sessions keep theirs
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-vds53dmw6aq/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-vds53dmw6aq/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-vds53dmw6aq/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-vds53dmw6aq/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-vds53dmw6aq/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 42 - model: a model change hot-swaps at the session boundary — no drain; new sessions take the new model, old sessions keep theirs
+  ---
+  duration_ms: 19.689416
+  type: 'test'
+  ...
+# Subtest: model: a turn in flight during the hot-swap keeps the old model and settles untouched
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-qt95km7rrz/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-qt95km7rrz/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-qt95km7rrz/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-qt95km7rrz/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-qt95km7rrz/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 43 - model: a turn in flight during the hot-swap keeps the old model and settles untouched
+  ---
+  duration_ms: 817.837667
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-qt95km7rrz/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-qt95km7rrz/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-qt95km7rrz/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-qt95km7rrz/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# Subtest: model: a mixed model+persona redeploy drains once and the reborn child materializes the new model (no second interruption)
+ok 44 - model: a mixed model+persona redeploy drains once and the reborn child materializes the new model (no second interruption)
+  ---
+  duration_ms: 24.235084
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-1im9ni1la7a/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-1im9ni1la7a/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-1im9ni1la7a/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-1im9ni1la7a/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-1im9ni1la7a/packs-pk-abc-pack-fingpt/.credentials.yaml
+# Subtest: reap: the encoded session name sets the per-session TTL; unencoded falls back to the default
+ok 45 - reap: the encoded session name sets the per-session TTL; unencoded falls back to the default
+  ---
+  duration_ms: 2.831125
+  type: 'test'
+  ...
+# Subtest: attribution: turn_started/turn_ended carry session; ok turns carry tokens
+ok 46 - attribution: turn_started/turn_ended carry session; ok turns carry tokens
+  ---
+  duration_ms: 9.103708
+  type: 'test'
+  ...
+# Subtest: residency: a dead child's entry is pruned at the budget accounting point; a pre-start entry keeps the floor
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-at1j07m5wpb/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-at1j07m5wpb/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-at1j07m5wpb/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-at1j07m5wpb/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/res-at1j07m5wpb/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 47 - residency: a dead child's entry is pruned at the budget accounting point; a pre-start entry keeps the floor
+  ---
+  duration_ms: 12.690375
+  type: 'test'
+  ...
+# Subtest: residency: a spontaneously-exiting child drops its entry via the exit hook — no ghost floor
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 48 - residency: a spontaneously-exiting child drops its entry via the exit hook — no ghost floor
+  ---
+  duration_ms: 42.062875
+  type: 'test'
+  ...
+# Subtest: sharding: listServedAgents hosts only the assigned slice
+ok 49 - sharding: listServedAgents hosts only the assigned slice
+  ---
+  duration_ms: 0.40375
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnfail-ue9g083hm28/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# Subtest: spawn: a failed cold-start retries whole, then surfaces -32004 with no half-built child and no orphan
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnheal-p8pa3uinyra/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnheal-p8pa3uinyra/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnheal-p8pa3uinyra/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnheal-p8pa3uinyra/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnheal-p8pa3uinyra/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 50 - spawn: a failed cold-start retries whole, then surfaces -32004 with no half-built child and no orphan
+  ---
+  duration_ms: 40469.707208
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnheal-p8pa3uinyra/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnheal-p8pa3uinyra/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnheal-p8pa3uinyra/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/spawnheal-p8pa3uinyra/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# Subtest: spawn: a transient boot failure self-heals on the respawn without a restart
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 3 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/pod-compose-1m324s304c1/pod-pk-abc/profiles/platform/presets.patch.yml; report contracts: 0/2 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/pod-compose-1m324s304c1/pod-pk-abc/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/pod-compose-1m324s304c1/pod-pk-abc/profiles/platform/serving-questions.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/pod-compose-1m324s304c1/pod-pk-abc/.credentials.yaml
+ok 51 - spawn: a transient boot failure self-heals on the respawn without a restart
+  ---
+  duration_ms: 10176.264458
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 3 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-o6edmw0sqi/pod-pk-abc/profiles/platform/presets.patch.yml; report contracts: 0/2 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-o6edmw0sqi/pod-pk-abc/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-o6edmw0sqi/pod-pk-abc/profiles/platform/serving-questions.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-o6edmw0sqi/pod-pk-abc/.credentials.yaml
+# Subtest: ports: health and bind resolve a valid port_override, junk falls back to the hash
+ok 52 - ports: health and bind resolve a valid port_override, junk falls back to the hash
+  ---
+  duration_ms: 10.120917
+  type: 'test'
+  ...
+# Subtest: pod eligibility: refuses distinct billing keys, secret conflicts, distinct notify channels, persona-less members; accepts the clean shape
+ok 53 - pod eligibility: refuses distinct billing keys, secret conflicts, distinct notify channels, persona-less members; accepts the clean shape
+  ---
+  duration_ms: 2.109167
+  type: 'test'
+  ...
+# Subtest: pod compose: one home, N persona rows, union skills/MCP, byPreset tool faces, single credential writes
+ok 54 - pod compose: one home, N persona rows, union skills/MCP, byPreset tool faces, single credential writes
+  ---
+  duration_ms: 23.300667
+  type: 'test'
+  ...
+# Subtest: pod mode: same-pack members share ONE child; turns ride namespaced wire sessions with parked preset and model
+ok 55 - pod mode: same-pack members share ONE child; turns ride namespaced wire sessions with parked preset and model
+  ---
+  duration_ms: 52.179958
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 3 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-qcxh77usald/pod-pk-abc/profiles/platform/presets.patch.yml; report contracts: 0/2 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-qcxh77usald/pod-pk-abc/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-qcxh77usald/pod-pk-abc/profiles/platform/serving-questions.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-qcxh77usald/pod-pk-abc/.credentials.yaml
+# Subtest: pod turns queue on the in-flight lane: the second member's turn waits for the first to settle
+ok 56 - pod turns queue on the in-flight lane: the second member's turn waits for the first to settle
+  ---
+  duration_ms: 639.071125
+  type: 'test'
+  ...
+# Subtest: pod budget: over-budget cancels the member's session first — the pod survives; a wedged cancel escalates
+ok 57 - pod budget: over-budget cancels the member's session first — the pod survives; a wedged cancel escalates
+  ---
+  duration_ms: 736.274
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-ztacwivucg/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-ztacwivucg/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-ztacwivucg/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-ztacwivucg/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-ztacwivucg/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-writer, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-ztacwivucg/packs-pk-abc-pack-writer/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-ztacwivucg/packs-pk-abc-pack-writer/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-ztacwivucg/packs-pk-abc-pack-writer/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-ztacwivucg/packs-pk-abc-pack-writer/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-ztacwivucg/packs-pk-abc-pack-writer/.credentials.yaml
+# Subtest: pod mode: an ineligible pack (distinct billing keys) serves every member solo — never refused
+ok 58 - pod mode: an ineligible pack (distinct billing keys) serves every member solo — never refused
+  ---
+  duration_ms: 56.318583
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 3 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-hc8x1bsfkyr/pod-pk-abc/profiles/platform/presets.patch.yml; report contracts: 0/2 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-hc8x1bsfkyr/pod-pk-abc/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-hc8x1bsfkyr/pod-pk-abc/profiles/platform/serving-questions.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-hc8x1bsfkyr/pod-pk-abc/.credentials.yaml
+# Subtest: pod mode: one member's descriptor change drains the whole pod (pack-granularity upgrade)
+ok 59 - pod mode: one member's descriptor change drains the whole pod (pack-granularity upgrade)
+  ---
+  duration_ms: 16.593125
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 3 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-vfbymlh9ua/pod-pk-abc/profiles/platform/presets.patch.yml; report contracts: 0/2 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-vfbymlh9ua/pod-pk-abc/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-vfbymlh9ua/pod-pk-abc/profiles/platform/serving-questions.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-vfbymlh9ua/pod-pk-abc/.credentials.yaml
+# Subtest: pod model hot-swap: member-level session boundary — the sibling's face, sessions, and parking are untouched
+ok 60 - pod model hot-swap: member-level session boundary — the sibling's face, sessions, and parking are untouched
+  ---
+  duration_ms: 20.625958
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 3 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zlwtvyd9o2c/pod-pk-abc/profiles/platform/presets.patch.yml; report contracts: 0/2 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zlwtvyd9o2c/pod-pk-abc/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zlwtvyd9o2c/pod-pk-abc/profiles/platform/serving-questions.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zlwtvyd9o2c/pod-pk-abc/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 3 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zlwtvyd9o2c/pod-pk-abc/profiles/platform/presets.patch.yml; report contracts: 0/2 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zlwtvyd9o2c/pod-pk-abc/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-zlwtvyd9o2c/pod-pk-abc/profiles/platform/serving-questions.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# Subtest: pod mixed change: persona + model in one redeploy drains ONCE and the reborn pod materializes the new model
+ok 61 - pod mixed change: persona + model in one redeploy drains ONCE and the reborn pod materializes the new model
+  ---
+  duration_ms: 31.238708
+  type: 'test'
+  ...
+# Subtest: pod reap: member-prefixed srv-wx sessions reap by their bare tail; day sessions survive
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-fg6lek18f4/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-fg6lek18f4/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-fg6lek18f4/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-fg6lek18f4/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-fg6lek18f4/packs-pk-abc-pack-fingpt/.credentials.yaml
+ok 62 - pod reap: member-prefixed srv-wx sessions reap by their bare tail; day sessions survive
+  ---
+  duration_ms: 3.187291
+  type: 'test'
+  ...
+# Subtest: harness dispatch: an absent descriptor.harness keeps the dsh path byte-identical
+ok 63 - harness dispatch: an absent descriptor.harness keeps the dsh path byte-identical
+  ---
+  duration_ms: 14.167958
+  type: 'test'
+  ...
+# Subtest: harness dispatch: a descriptor-declared ACP harness spawns through the allowlist, not dsh
+ok 64 - harness dispatch: a descriptor-declared ACP harness spawns through the allowlist, not dsh
+  ---
+  duration_ms: 262.907167
+  type: 'test'
+  ...
+# Subtest: harness dispatch: an unsupported harness fails the cold start structurally
+ok 65 - harness dispatch: an unsupported harness fails the cold start structurally
+  ---
+  duration_ms: 1.876292
+  type: 'test'
+  ...
+# Subtest: acp composition: pack content lands in the harness-native workspace, never a DSH_HOME
+ok 66 - acp composition: pack content lands in the harness-native workspace, never a DSH_HOME
+  ---
+  duration_ms: 198.629875
+  type: 'test'
+  ...
+# Subtest: acp composition: declared deployment secrets fail closed, not silently
+ok 67 - acp composition: declared deployment secrets fail closed, not silently
+  ---
+  duration_ms: 4.303458
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'chat' patch (15 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface-legacy/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface-legacy/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface-legacy/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface-legacy/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface-legacy/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface-bad/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface-bad/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/toolface-bad/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-standard/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-standard/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-standard/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-standard/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-standard/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-service-minimal/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-service-minimal/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-service-minimal/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'chat' patch (15 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-service-minimal/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh-profile] wrote runtime-profile 'service-minimal' patch (25 rows) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-service-minimal/packs-pk-abc-pack-fingpt/profiles/platform/runtime-profile.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-service-minimal/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-service-reception/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-service-reception/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-service-reception/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'chat' patch (15 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-service-reception/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh-profile] wrote runtime-profile 'service-reception' patch (25 rows) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-service-reception/packs-pk-abc-pack-fingpt/profiles/platform/runtime-profile.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/face-service-reception/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-standard/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-standard/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-standard/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-standard/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-standard/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-service-minimal/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-service-minimal/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-service-minimal/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'chat' patch (15 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-service-minimal/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh-profile] wrote runtime-profile 'service-minimal' patch (25 rows) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-service-minimal/packs-pk-abc-pack-fingpt/profiles/platform/runtime-profile.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-service-minimal/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-service-reception/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-service-reception/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-service-reception/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'chat' patch (15 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-service-reception/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh-profile] wrote runtime-profile 'service-reception' patch (25 rows) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-service-reception/packs-pk-abc-pack-fingpt/profiles/platform/runtime-profile.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/slots-service-reception/packs-pk-abc-pack-fingpt/.credentials.yaml
+# Subtest: acp composition: the deployer's billing key overrides the standing credential
+ok 68 - acp composition: the deployer's billing key overrides the standing credential
+  ---
+  duration_ms: 179.325583
+  type: 'test'
+  ...
+# Subtest: 4.2b tool_face=chat materializes the disable overlay after the bridge chain
+ok 69 - 4.2b tool_face=chat materializes the disable overlay after the bridge chain
+  ---
+  duration_ms: 16.574416
+  type: 'test'
+  ...
+# Subtest: 4.2b no tool_face: the fork-drop overlay lands, patchPaths grow by one
+ok 70 - 4.2b no tool_face: the fork-drop overlay lands, patchPaths grow by one
+  ---
+  duration_ms: 14.172416
+  type: 'test'
+  ...
+# Subtest: 4.2b an unknown tool face refuses materialization loud
+ok 71 - 4.2b an unknown tool face refuses materialization loud
+  ---
+  duration_ms: 10.075334
+  type: 'test'
+  ...
+# Subtest: 6.1 the materialized face exposes spawn only — fork is disabled at every tier
+ok 72 - 6.1 the materialized face exposes spawn only — fork is disabled at every tier
+  ---
+  duration_ms: 84.65425
+  type: 'test'
+  ...
+# Subtest: 6.1 the composition slot value equals the tier's subagents.max
+ok 73 - 6.1 the composition slot value equals the tier's subagents.max
+  ---
+  duration_ms: 53.320917
+  type: 'test'
+  ...
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-epf1yy8hatm/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-epf1yy8hatm/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-epf1yy8hatm/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-epf1yy8hatm/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/run-epf1yy8hatm/packs-pk-abc-pack-fingpt/.credentials.yaml
+# [dsh-profile] wrote preset overlay (registry default: srv-pk-abc-pack-fingpt, 2 preset row(s)) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/frontmatter/packs-pk-abc-pack-fingpt/profiles/platform/presets.patch.yml; report contracts: 0/1 posts require a report
+# [dsh-profile] wrote notify bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/frontmatter/packs-pk-abc-pack-fingpt/profiles/platform/notify.patch.yml
+# [dsh-profile] wrote serving questions bridge patch → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/frontmatter/packs-pk-abc-pack-fingpt/profiles/platform/serving-questions.patch.yml
+# [dsh-profile] wrote tool-face 'full' patch (1 rows disabled) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/frontmatter/packs-pk-abc-pack-fingpt/profiles/platform/tool-face.patch.yml
+# [dsh] no LLM keys configured; chat non-functional (static + REST still served)
+# [dsh-profile] wrote credentials store (empty) → /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/agent-runner-QETaBh/frontmatter/packs-pk-abc-pack-fingpt/.credentials.yaml
+# Subtest: 6.1 slot-exhausted dispatch fails structured (-32011), never queues
+ok 74 - 6.1 slot-exhausted dispatch fails structured (-32011), never queues
+  ---
+  duration_ms: 328.841916
+  type: 'test'
+  ...
+# Subtest: 4.2c materialized SKILL.md carries synthesized frontmatter; authored wins
+ok 75 - 4.2c materialized SKILL.md carries synthesized frontmatter; authored wins
+  ---
+  duration_ms: 17.405708
+  type: 'test'
+  ...
+# Subtest: adapter updateMemberModel: pod face row updated in place; prepared sessions and in-flight collectors untouched; invalid input refused
+ok 76 - adapter updateMemberModel: pod face row updated in place; prepared sessions and in-flight collectors untouched; invalid input refused
+  ---
+  duration_ms: 7.730417
+  type: 'test'
+  ...
+# Subtest: adapter updateMemberModel: solo single-member isomorphism — legacy byte-identical before the first update, boundary after
+ok 77 - adapter updateMemberModel: solo single-member isomorphism — legacy byte-identical before the first update, boundary after
+  ---
+  duration_ms: 7.816916
+  type: 'test'
+  ...
+1..77
+# tests 77
+# suites 0
+# pass 77
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 75496.440959

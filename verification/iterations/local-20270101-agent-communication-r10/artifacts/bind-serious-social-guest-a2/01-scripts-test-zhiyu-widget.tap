@@ -1,0 +1,114 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [knowledge] index ready (0/0 concepts)
+# Subtest: 1.1/1.2 token: issue→verify→revoke; secret rotate invalidates old
+ok 1 - 1.1/1.2 token: issue→verify→revoke; secret rotate invalidates old
+  ---
+  duration_ms: 1789.913625
+  type: 'test'
+  ...
+# Subtest: 2.1/2.2 meta+embed CSP gate by host allowlist
+ok 2 - 2.1/2.2 meta+embed CSP gate by host allowlist
+  ---
+  duration_ms: 726.948625
+  type: 'test'
+  ...
+# Subtest: 2.3 embed serves regardless of pack declaration state
+ok 3 - 2.3 embed serves regardless of pack declaration state
+  ---
+  duration_ms: 410.173667
+  type: 'test'
+  ...
+# Subtest: 3.1 guest mint → reuse via tty; fresh visitor does not collide
+ok 4 - 3.1 guest mint → reuse via tty; fresh visitor does not collide
+  ---
+  duration_ms: 664.965625
+  type: 'test'
+  ...
+# Subtest: 3.2 guest message routes through the real router and settles with guest scope
+ok 5 - 3.2 guest message routes through the real router and settles with guest scope
+  ---
+  duration_ms: 917.292084
+  type: 'test'
+  ...
+# Subtest: 3.3 guest never sees private windows; 3.5 per-seat message rate limit
+ok 6 - 3.3 guest never sees private windows; 3.5 per-seat message rate limit
+  ---
+  duration_ms: 1442.982167
+  type: 'test'
+  ...
+# Subtest: 3.4 identify merges guest into user; old tty dies; history preserved
+ok 7 - 3.4 identify merges guest into user; old tty dies; history preserved
+  ---
+  duration_ms: 1157.299916
+  type: 'test'
+  ...
+# Subtest: guest join: greeting names callable seats once; apex wildcard matches
+ok 8 - guest join: greeting names callable seats once; apex wildcard matches
+  ---
+  duration_ms: 879.605417
+  type: 'test'
+  ...
+# Subtest: proactive greeting: 长房按尾部判定——早期访客的历史不再让新访客被静默
+ok 9 - proactive greeting: 长房按尾部判定——早期访客的历史不再让新访客被静默
+  ---
+  duration_ms: 4313.4125
+  type: 'test'
+  ...
+# Subtest: proactive greeting: 访客自己先说话则不打扰
+ok 10 - proactive greeting: 访客自己先说话则不打扰
+  ---
+  duration_ms: 1108.51775
+  type: 'test'
+  ...
+# Subtest: 6.1 share-link lane: issue → guest entry → independent revoke
+ok 11 - 6.1 share-link lane: issue → guest entry → independent revoke
+  ---
+  duration_ms: 436.043834
+  type: 'test'
+  ...
+# Subtest: 6.1b re-minting a join link REPLACES the old one and says so
+ok 12 - 6.1b re-minting a join link REPLACES the old one and says so
+  ---
+  duration_ms: 348.136542
+  type: 'test'
+  ...
+# Subtest: 6.1c a dead join link answers a human page, identically for every cause
+ok 13 - 6.1c a dead join link answers a human page, identically for every cause
+  ---
+  duration_ms: 247.242333
+  type: 'test'
+  ...
+# Subtest: 6.2 guest shells never ship the 萬星 cross-line copilot
+ok 14 - 6.2 guest shells never ship the 萬星 cross-line copilot
+  ---
+  duration_ms: 289.405416
+  type: 'test'
+  ...
+# Subtest: 4.2 daily budget gates guests honestly; 4.3 80% nudge lands in the in-app inbox
+ok 15 - 4.2 daily budget gates guests honestly; 4.3 80% nudge lands in the in-app inbox
+  ---
+  duration_ms: 286.386709
+  type: 'test'
+  ...
+# Subtest: item3 proactive greeting: silent visitor gets greeted by a duty seat
+ok 16 - item3 proactive greeting: silent visitor gets greeted by a duty seat
+  ---
+  duration_ms: 320.526625
+  type: 'test'
+  ...
+# Subtest: item3 proactive greeting: skipped when the visitor speaks first; off by default
+ok 17 - item3 proactive greeting: skipped when the visitor speaks first; off by default
+  ---
+  duration_ms: 684.347875
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18570.6305

@@ -6,31 +6,61 @@ bindings:
   story: us-live-stage-orchestration-loop
   scenario: acc-live-stage-orch-1
   title: live-stage 领域的长程编排与自迭代闭环
-  evidenceMode: mock
-  note: live-stage 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-orchestration-loop --scenario acc-live-stage-orch-1：读取真实 product-blueprints/live-stage.yaml 与 verification/bindings 分片做领域编排巡检，实测切出 8 个互不重叠工作包/8 包占 8 槽/30 条绑定；wrapper live-stage/test/orch-stories.test.mjs 用例实跑通过，无桩。
   tests:
   - kind: node
-    file: lib/domain-orchestration.test.mjs
+    file: live-stage/test/orch-stories.test.mjs
 - id: bind-live-stage-orch-2
   blueprint: product-blueprints/live-stage.yaml
   story: us-live-stage-acp-packet-parallel
   scenario: acc-live-stage-pkt-1
   title: live-stage 的 18 槽工作包切分与 ACP 并行派发
-  evidenceMode: mock
-  note: live-stage 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-acp-packet-parallel --scenario acc-live-stage-pkt-1：读取真实 product-blueprints/live-stage.yaml 与 verification/bindings 分片做领域编排巡检，实测切出 8 个互不重叠工作包/8 包占 8 槽/30 条绑定；wrapper live-stage/test/orch-stories.test.mjs 用例实跑通过，无桩。
   tests:
   - kind: node
-    file: lib/domain-orchestration.test.mjs
+    file: live-stage/test/orch-stories.test.mjs
 - id: bind-live-stage-orch-3
   blueprint: product-blueprints/live-stage.yaml
   story: us-live-stage-evidence-self-iteration
   scenario: acc-live-stage-iter-1
   title: live-stage 场景级验证绑定与自迭代收敛
-  evidenceMode: mock
-  note: live-stage 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-evidence-self-iteration --scenario acc-live-stage-iter-1：读取真实 product-blueprints/live-stage.yaml 与 verification/bindings 分片做领域编排巡检，实测切出 8 个互不重叠工作包/8 包占 8 槽/30 条绑定；wrapper live-stage/test/orch-stories.test.mjs 用例实跑通过，无桩。
   tests:
   - kind: node
-    file: lib/domain-orchestration.test.mjs
+    file: live-stage/test/orch-stories.test.mjs
+- id: bind-live-stage-orch-loop-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: us-live-stage-orchestration-loop
+  scenario: acc-live-stage-orch-2
+  title: 编排模块缺失 → 批次验收如实报 gap，不把 scaffold 当 implemented
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-orchestration-loop --scenario acc-live-stage-orch-2（live-stage/test/orch-stories.test.mjs 断言 exit 0、stdout 为 pass 行且含「范式门如实报 gap」「不冒充 implemented」）；脚本真读仓内 live-stage 蓝图与模块 implementation.json、平台能力注册表。
+  tests:
+  - kind: node
+    file: live-stage/test/orch-stories.test.mjs
+- id: bind-live-stage-pkt-conflict-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: us-live-stage-acp-packet-parallel
+  scenario: acc-live-stage-pkt-2
+  title: 工作包所有权/绑定分片冲突闸会响，冲突包被拒或重切分片
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-acp-packet-parallel --scenario acc-live-stage-pkt-2（live-stage/test/orch-stories.test.mjs 断言真实计划 0 冲突、合成 story 重叠与分片重复两类冲突均被检出）。
+  tests:
+  - kind: node
+    file: live-stage/test/orch-stories.test.mjs
+- id: bind-live-stage-iter-gap-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: us-live-stage-evidence-self-iteration
+  scenario: acc-live-stage-iter-2
+  title: 未闭合缺口如实标 gap 进入下一轮
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-evidence-self-iteration --scenario acc-live-stage-iter-2（live-stage/test/orch-stories.test.mjs 断言编排评估如实记 gap：domain-pinned 等，报告与逐项检查一致）。
+  tests:
+  - kind: node
+    file: live-stage/test/orch-stories.test.mjs
 - id: bind-live-stage-corpus-versioned-a1
   blueprint: product-blueprints/live-stage.yaml
   story: S-live-corpus-versioned
@@ -63,6 +93,10 @@ bindings:
     file: live-stage/test/hall-public-join.test.mjs
   - kind: node
     file: live-stage/test/hall-base.test.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-public-hall.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-leads-api.mjs
 - id: bind-live-stage-hall-public-join-a2
   blueprint: product-blueprints/live-stage.yaml
   story: S-live-hall-public-join
@@ -90,16 +124,6 @@ bindings:
   title: 缺 cta 的夹具条目被 lint 点名并非零退出
   evidenceMode: real
   note: 真子进程在仓根跑 node live-stage/scripts/lint.mjs live --corpus live-stage/test/fixtures/corpus-missing-cta.json，断言非零退出且输出点名 fixture-missing-cta 缺 cta。
-  tests:
-  - kind: node
-    file: live-stage/test/lint.test.mjs
-- id: bind-live-stage-three-part-answer-a2
-  blueprint: product-blueprints/live-stage.yaml
-  story: S-live-three-part-answer
-  scenario: A2
-  title: 现行语料三段齐全，lint 退出码 0（且默认读 active.json 指向版本）
-  evidenceMode: real
-  note: 真子进程在仓根跑 node live-stage/scripts/lint.mjs live，读仓内 content/active.json → live.v1.json，断言退出码 0 且问题 0 条。
   tests:
   - kind: node
     file: live-stage/test/lint.test.mjs
@@ -139,7 +163,7 @@ bindings:
   scenario: A1
   title: 能力契约自检在分层仓内通过（4 能力 4 频道 + 门面真加载）
   evidenceMode: real
-  note: node --test live-stage/test/ability-contract.test.mjs 以真子进程跑 ability/tests/test-ability-contract.mjs（真问答 + voice-tts 门面按代码树 import server/tts.mjs）、test-meeting-channel.mjs、test-meeting-presence.mjs，断言 exit 0 且输出 pass。
+  note: node --test live-stage/test/ability-contract.test.mjs 以真子进程跑 ability/tests/test-ability-contract.mjs（真问答 + voice-tts 门面按代码树 import server/tts.mjs）、test-meeting-channel.mjs、test-meeting-presence.mjs，断言 exit 0 且输出 pass。；另（2027-01-01）：meeting-presence/wav.mjs 的 RIFF chunk 解析（带 LIST 块 / size=0 流式 WAV）、meeting-stt v2.0.0 兼容壳（转写唯一实现在 meeting-presence）与 SPEC/README 已与 abilities/live-stage 平铺树对齐，test-meeting-presence 增 readWavHeader RIFF 用例。
   tests:
   - kind: node
     file: live-stage/test/ability-contract.test.mjs
@@ -163,26 +187,42 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/repo-layout.test.mjs
+- id: bind-live-stage-reproducible-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-reproducible-in-repo
+  scenario: A2
+  title: 代码尚未进仓 → 对舞台能力做机检必须判红（无仓即无 gate）
+  evidenceMode: real
+  note: live-stage/test/repo-layout.test.mjs A2 用例：真临时空壳仓只放 scripts/test-live-stage-abilities.mjs、没有 abilities/live-stage，真子进程跑该门禁断言 exit≠0、不打印 PASS、报 ENOENT/manifest.json；正例对照在真仓跑同一门禁 exit 0 且打印 PASS live-stage abilities。
+  tests:
+  - kind: node
+    file: live-stage/test/repo-layout.test.mjs
 - id: bind-live-stage-answer-or-defer-a1
   blueprint: product-blueprints/live-stage.yaml
   story: S-live-answer-or-defer
   scenario: A1
   title: 命中语料返回 hook+body+cta 三段回答并带对应舞台意图
   evidenceMode: real
-  note: 真子进程 cwd=os.tmpdir() import 仓内 live-stage/server/intro.mjs，读 content/active.json → corpora/live.v1.json 与 recipes.json 真语料；answer("有宣传片吗") → id=promo-video、intent=video:tide-v5、speech hook 句首/body 中段/cta 句尾；answer("看板数据长什么样") → id=showcase、intent=browse:showcase；含子进程启动实测约 95ms（断言 <5s 返回）。实际出声由 Windows 宿主 brain.mjs 的 TTS 播放链承担，本机只验应答生成与意图。
+  note: 真子进程 cwd=os.tmpdir() import 仓内 live-stage/server/intro.mjs，读 content/active.json → corpora/live.v1.json 与 recipes.json 真语料；answer("有宣传片吗") → id=promo-video、intent=video:tide-v5、speech hook 句首/body 中段/cta 句尾；answer("看板数据长什么样") → id=showcase、intent=browse:showcase；含子进程启动实测约 95ms（断言 <5s 返回）。实际出声由 Windows 宿主 brain.mjs 的 TTS 播放链承担，本机只验应答生成与意图。另含 live-stage/test/brain-danmaku-answer.test.mjs：真起分层 live-stage/server/brain.mjs 子进程（LIVE_DRY=1 只分派/组稿/写 state）真写 danmaku.jsonl 触发、真读现行语料 active.json→live-v1.4.0.json、真写临时 state.json，4 条真实弹幕断言 state.a 逐字等于条目 hook+body+cta、state.obj 为语料 id、日志出现 [[qr]]/[[video:*]]/[[browse:products]]；并回归分层 intro-corpus 门面缺 catalog/composeById 导出导致 brain 启动即崩的问题。
   tests:
   - kind: node
     file: live-stage/test/answer-or-defer.test.mjs
+  - kind: node
+    file: live-stage/test/brain-danmaku-answer.test.mjs
 - id: bind-live-stage-answer-or-defer-a2
   blueprint: product-blueprints/live-stage.yaml
   story: S-live-answer-or-defer
   scenario: A2
-  title: 未命中如实说明并登记待补；同一问题重复问不产生重复待补记录
-  evidenceMode: real
-  note: 真子进程 LIVE_STAGE_ROOT=<临时目录> 调 live-stage/server/intro.mjs：未覆盖问题「请问你们招人吗」问两次 + 空白差异一次均返回 followupNo=1，speech 含「没有核实过的答案」「不瞎编」「待补第 1 号」；新问题返回 no=2；registerFollowup 同问返回 1；临时 followups.jsonl 仅 2 行（修复前每次 append 会重复记账）。
+  title: 未命中如实说明并登记待补（同问去重）；未命中时大模型三路分派（选语料/依语料正文兜底/记待补），坏输出与上游 5xx 一律回落待补并熔断
+  evidenceMode: mixed
+  note: 真子进程 LIVE_STAGE_ROOT=<临时目录> 调 live-stage/server/intro.mjs：未覆盖问题「请问你们招人吗」问两次 + 空白差异一次均返回 followupNo=1，speech 含「没有核实过的答案」「不瞎编」「待补第 1 号」；新问题返回 no=2；registerFollowup 同问返回 1；临时 followups.jsonl 仅 2 行（修复前每次 append 会重复记账）。LLM 分派路径用回环 HTTP mock 网关（127.0.0.1 随机端口）：abilities/live-stage/tests/test-llm-router.mjs 验 route=corpus/llm/followup、坏 id/坏 JSON/资料不足回落 followup、上游 500 后 90s 熔断不再打网关（intro.answer probe 不登记待补、真读仓内 content 语料 v1.4.0 与真 catalog）；live-stage/test/brain-llm-route.test.mjs 真起分层 brain.mjs 子进程（LIVE_DRY）走分层 llm-router：弹幕→三路分派→固定三段组稿/兜底口播/待补第1号 + out/llm-audit.jsonl 三条审计。因 LLM 网关是 mock，整条绑定记 mixed。
   tests:
   - kind: node
     file: live-stage/test/answer-or-defer.test.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-llm-router.mjs
+  - kind: node
+    file: live-stage/test/brain-llm-route.test.mjs
 - id: bind-live-stage-video-library-a1
   blueprint: product-blueprints/live-stage.yaml
   story: S-live-video-library
@@ -263,3 +303,7 @@ bindings:
   tests:
   - kind: node
     file: live-stage/test/real-kb.test.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-knowledge-adapter.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-followup-promote.mjs

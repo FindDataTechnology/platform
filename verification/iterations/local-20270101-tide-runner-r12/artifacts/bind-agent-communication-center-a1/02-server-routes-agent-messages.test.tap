@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: A1: ?to= filters recipient, createdAt desc; invalid to → 400 invalid_address
+ok 1 - A1: ?to= filters recipient, createdAt desc; invalid to → 400 invalid_address
+  ---
+  duration_ms: 115.892958
+  type: 'test'
+  ...
+# Subtest: A2: ?state=open excludes resolved/expired; invalid state → 400 invalid_state
+ok 2 - A2: ?state=open excludes resolved/expired; invalid state → 400 invalid_state
+  ---
+  duration_ms: 35.100542
+  type: 'test'
+  ...
+# Subtest: A3: ?overdue=1 only returns still-owed, due-past items (not fresh, not resolved)
+ok 3 - A3: ?overdue=1 only returns still-owed, due-past items (not fresh, not resolved)
+  ---
+  duration_ms: 19.853667
+  type: 'test'
+  ...
+# Subtest: A4: ?q= hits title/body case-insensitively (CJK); ?thread= returns the thread ascending
+ok 4 - A4: ?q= hits title/body case-insensitively (CJK); ?thread= returns the thread ascending
+  ---
+  duration_ms: 20.85625
+  type: 'test'
+  ...
+# Subtest: A5: GET /:id → {ok, message, thread} ascending; unknown id → 404 not_found
+ok 5 - A5: GET /:id → {ok, message, thread} ascending; unknown id → 404 not_found
+  ---
+  duration_ms: 16.869917
+  type: 'test'
+  ...
+# Subtest: A6: ack then resolve writes audit fields; resolve on expired → 409 and row untouched
+ok 6 - A6: ack then resolve writes audit fields; resolve on expired → 409 and row untouched
+  ---
+  duration_ms: 35.588041
+  type: 'test'
+  ...
+# Subtest: A7: POST /:id/reply creates child (replyTo/threadId/to/form) and sets parent answered
+ok 7 - A7: POST /:id/reply creates child (replyTo/threadId/to/form) and sets parent answered
+  ---
+  duration_ms: 18.928042
+  type: 'test'
+  ...
+# Subtest: A8: authEnabled + no req.user → 401 on GET and every POST; route creates no table / copies no rows
+ok 8 - A8: authEnabled + no req.user → 401 on GET and every POST; route creates no table / copies no rows
+  ---
+  duration_ms: 19.512792
+  type: 'test'
+  ...
+# Subtest: A9: authenticated user drives audit addresses (resolve/resolvedBy, reply.from) and limit caps the list
+ok 9 - A9: authenticated user drives audit addresses (resolve/resolvedBy, reply.from) and limit caps the list
+  ---
+  duration_ms: 27.267875
+  type: 'test'
+  ...
+# Subtest: A10: q treats LIKE wildcards literally; filters compose with state/overdue/thread; limit applies
+ok 10 - A10: q treats LIKE wildcards literally; filters compose with state/overdue/thread; limit applies
+  ---
+  duration_ms: 18.510833
+  type: 'test'
+  ...
+# Subtest: A11: reply to a resolved parent → 409 with no new row; reply to unknown parent → 404
+ok 11 - A11: reply to a resolved parent → 409 with no new row; reply to unknown parent → 404
+  ---
+  duration_ms: 11.537458
+  type: 'test'
+  ...
+# Subtest: A12: q/state/to/thread narrow inside SQL for overdue and thread reads (pushdown, literal wildcards)
+ok 12 - A12: q/state/to/thread narrow inside SQL for overdue and thread reads (pushdown, literal wildcards)
+  ---
+  duration_ms: 20.116667
+  type: 'test'
+  ...
+# Subtest: server.js mounts registerAgentMessageRoutes(app, ctx)
+ok 13 - server.js mounts registerAgentMessageRoutes(app, ctx)
+  ---
+  duration_ms: 1.841209
+  type: 'test'
+  ...
+# Subtest: ctx.resolveUser（facet 应用口径）：判不出人=401，不回落 cell 主人；判出人=200
+ok 14 - ctx.resolveUser（facet 应用口径）：判不出人=401，不回落 cell 主人；判出人=200
+  ---
+  duration_ms: 11.009875
+  type: 'test'
+  ...
+# Subtest: ctx.resolveUser actor：facet 口径下 ack/reply/resolve 审计地址取自 resolveUser（不写 req.user）
+ok 15 - ctx.resolveUser actor：facet 口径下 ack/reply/resolve 审计地址取自 resolveUser（不写 req.user）
+  ---
+  duration_ms: 14.708708
+  type: 'test'
+  ...
+# Subtest: facet 可见面接线：facet/index.js 挂同一份路由（facet 库），薄 SPA 有 \#/comm 视图
+ok 16 - facet 可见面接线：facet/index.js 挂同一份路由（facet 库），薄 SPA 有 \#/comm 视图
+  ---
+  duration_ms: 7.649458
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 770.529459

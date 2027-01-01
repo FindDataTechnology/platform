@@ -6,28 +6,242 @@ bindings:
   story: us-agent-communication-orchestration-loop
   scenario: acc-agent-communication-orch-1
   title: agent-communication 领域的长程编排与自迭代闭环
-  evidenceMode: mock
-  note: agent-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-orchestration-loop --scenario acc-agent-communication-orch-1：读取真实 product-blueprints/agent-communication.yaml 与 verification/bindings 分片做 Goal Loop 切包巡检，实测切出 7 个互不重叠工作包、每包 ≥2 条验收命令、治理模板 batch-ci-release@1 强制批次 CI 显式发布；wrapper 用例实跑通过，无桩。
   tests:
   - kind: node
-    file: lib/domain-orchestration.test.mjs
+    file: lib/test/agent-comm-orch-stories.test.mjs
 - id: bind-agent-communication-orch-2
   blueprint: product-blueprints/agent-communication.yaml
   story: us-agent-communication-acp-packet-parallel
   scenario: acc-agent-communication-pkt-1
   title: agent-communication 的 18 槽工作包切分与 ACP 并行派发
-  evidenceMode: mock
-  note: agent-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-acp-packet-parallel --scenario acc-agent-communication-pkt-1：基于真实蓝图故事与 7 个工作包计划校验槽位，实测 7 包占 7 个互不重复槽位且不超全局上限 18；wrapper 用例实跑通过，无桩。
   tests:
   - kind: node
-    file: lib/domain-orchestration.test.mjs
+    file: lib/test/agent-comm-orch-stories.test.mjs
 - id: bind-agent-communication-orch-3
   blueprint: product-blueprints/agent-communication.yaml
   story: us-agent-communication-evidence-self-iteration
   scenario: acc-agent-communication-iter-1
   title: agent-communication 场景级验证绑定与自迭代收敛
-  evidenceMode: mock
-  note: agent-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-evidence-self-iteration --scenario acc-agent-communication-iter-1：扫描真实 verification/bindings/agent-communication.yaml，实测 20 条绑定全部指向真实存在测试文件且本场景已登记；wrapper 用例实跑通过，无桩。
   tests:
   - kind: node
-    file: lib/domain-orchestration.test.mjs
+    file: lib/test/agent-comm-orch-stories.test.mjs
+- id: bind-agent-communication-facet-a1
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-facet-agent-comm
+  scenario: A1
+  title: 统一信封消息落 agent_messages 同一张表，steward 回合未读收件箱可见
+  evidenceMode: mixed
+  note: 实测 5 个文件全绿（agent-message 12/12、agent-message-store 16/16、test-agent-msg 12/12、test-tide-blocker-scan 5/5、steward-duty-workflow 29/29）：真临时 SQLite 文件库 + 真 CLI 子进程覆盖 send request→role:tide-steward 落库并出现在 collectStewardInbox/steward duty workflow 的 input.agentInbox；blocker-scan 由真实卡点 fixture 生成 request→role:tide-steward；纯域层校验统一信封/义务/状态机。steward-duty-workflow 用注入 fs/exec 假件与假 facet 二进制（不跑真 ACP）。
+  tests:
+  - kind: node
+    file: lib/agent-message.test.mjs
+  - kind: node
+    file: lib/agent-message-store.test.mjs
+  - kind: node
+    file: scripts/test-agent-msg.mjs
+  - kind: node
+    file: scripts/test-tide-blocker-scan.mjs
+  - kind: node
+    file: test/steward-duty-workflow.test.mjs
+- id: bind-agent-communication-facet-a2
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-facet-agent-comm
+  scenario: A2
+  title: 相同 dedupeKey 重复上报不新增行、occurrences 递增
+  evidenceMode: real
+  note: 实测 lib/agent-message-store.test.mjs 16/16 + scripts/test-tide-blocker-scan.mjs 5/5，均跑真临时 SQLite 文件库与真 CLI 子进程：同 dedupeKey 3 次 insert → 1 行 occurrences=3 且后两次 merged=true；同一 fixture 二次扫描 created=0、merged=首次 created、occurrences=2，不新增行；resolved 后 key 释放、回归会开新行。
+  tests:
+  - kind: node
+    file: lib/agent-message-store.test.mjs
+  - kind: node
+    file: scripts/test-tide-blocker-scan.mjs
+- id: bind-agent-communication-facet-a3
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-facet-agent-comm
+  scenario: A3
+  title: open request 过期未认领被列为 overdue，谁欠谁可判定
+  evidenceMode: mixed
+  note: 实测 agent-message 12/12 + agent-message-store 16/16 + test-agent-msg 12/12：纯域 obligationOf 判 request 过期→overdue；store overdue(now) 只返回非终态、已过期且仍欠的条目（resolved/未到期排除）；真 CLI msg list --overdue 看到过期未认领项；listInbox 排除终态。
+  tests:
+  - kind: node
+    file: lib/agent-message.test.mjs
+  - kind: node
+    file: lib/agent-message-store.test.mjs
+  - kind: node
+    file: scripts/test-agent-msg.mjs
+- id: bind-agent-communication-center-a1
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-zc-agent-comm-center
+  scenario: A1
+  title: 交流中心读面可见 request，ack/resolve 后状态为 resolved
+  evidenceMode: mixed
+  note: 实测 center helpers 7/7 + routes 16/16 + notify-ledger-bridge 11/11 + notify-mcp-tool 4/4：真 express HTTP + 临时 SQLite 文件库覆盖 ?to=/?state=/?overdue=/?q=/?thread= 读面与 GET /:id 线程；A6 ack→resolve 写审计字段并置 resolved、expired 再 resolve 409；notify 链路把告警落账本；helper 校验 buildReplyEnvelope 与 filterOverdue。bridge 用 fake bus/sink、notify-mcp-tool 用内存 ledger 桩。
+  tests:
+  - kind: node
+    file: lib/agent-message-center.test.mjs
+  - kind: node
+    file: server/routes/agent-messages.test.mjs
+  - kind: node
+    file: lib/notify-ledger-bridge.test.mjs
+  - kind: node
+    file: lib/notify-mcp-tool.test.js
+- id: bind-agent-communication-center-a2
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-zc-agent-comm-center
+  scenario: A2
+  title: 多会话重复上报同 dedupeKey 合并为一行、occurrences 递增
+  evidenceMode: mixed
+  note: 实测 agent-message-store 16/16 + notify-ledger-bridge 11/11 + test-tide-blocker-scan 5/5：真临时 SQLite 文件库断言同 dedupeKey 3 次写→1 行 occurrences=3 merged=true；notify-ledger-bridge A5 同 dedupKey 两次→一行 occurrences=2；blocker-scan 二次扫描 created=0 occurrences=2。bridge 投递出口用 fake bus/sink。
+  tests:
+  - kind: node
+    file: lib/agent-message-store.test.mjs
+  - kind: node
+    file: lib/notify-ledger-bridge.test.mjs
+  - kind: node
+    file: scripts/test-tide-blocker-scan.mjs
+- id: bind-agent-communication-center-a3
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-zc-agent-comm-center
+  scenario: A3
+  title: resolved 带 resolution 消息晋升永忆，产出带 message_id/refs 锚的 L1 note
+  evidenceMode: mixed
+  note: 实测 agent-message-promote 16/16 + routes 16/16 + test-agent-msg 12/12：promote A1 仅 request/ask/handoff/delegate 且 resolved+非空 resolution 为候选；A2 调 memory_write_page（type=note，metadata 带 message_id/refs 锚）且 A3 幂等（命中锚 skipped=already_promoted）；routes A6 resolve 写审计；CLI resolve --note 输出 promotion（未配永忆 skipped=no_memory_config 且消息仍 resolved）。永忆 client 用注入假 client（不连真永忆）。
+  tests:
+  - kind: node
+    file: lib/agent-message-promote.test.mjs
+  - kind: node
+    file: server/routes/agent-messages.test.mjs
+  - kind: node
+    file: scripts/test-agent-msg.mjs
+- id: bind-agent-communication-ledger-a1
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-zc-comm-ledger-first
+  scenario: A1
+  title: 平台告警先写交流账本 alert，现有通道收到同一条
+  evidenceMode: mixed
+  note: 实测 notify-ledger-bridge 11/11 + notify-mcp-tool 4/4 + native-delivery-retirement 5/5：真临时 SQLite 账本断言 A1 handleNotify 先落 form=alert/to=topic:ops.alerts 带 delivery+event refs、A2 账本插入严格先于 deliver（deliver-first 负例会红）、A3 通道未配不抛且账本行仍在；notify-mcp-tool notify 发布/投递/报工（内存 ledger 桩）；native A4 handleNotify curator preset 只路由 inbox/email。投递出口为 fake bus/sink。
+  tests:
+  - kind: node
+    file: lib/notify-ledger-bridge.test.mjs
+  - kind: node
+    file: lib/notify-mcp-tool.test.js
+  - kind: node
+    file: lib/native-delivery-retirement.test.js
+- id: bind-agent-communication-ledger-a2
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-zc-comm-ledger-first
+  scenario: A2
+  title: Mattermost webhook 关掉后告警仍落交流中心，不因外部 IM 缺失而失效
+  evidenceMode: mixed
+  note: 实测 native-delivery-retirement 5/5 + notify-ledger-bridge 11/11 + monitoring-adapter 7/7：notification-router 无任何 preset/profile 路由 mattermost；native A3 mattermost 模块已删、active 源码无 mattermost 文本/导入；monitoring-adapter evaluate 不读不抛退役外部 IM 配置；notify-ledger-bridge A3/A6 通道未配或账本不可用仍不抛/账本行仍在。源码级读取真实文件 + 注入 runtime/sink。
+  tests:
+  - kind: node
+    file: lib/native-delivery-retirement.test.js
+  - kind: node
+    file: lib/notify-ledger-bridge.test.mjs
+  - kind: node
+    file: lib/monitoring-adapter.test.js
+- id: bind-agent-communication-native-a1
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-ac-native-delivery
+  scenario: A1
+  title: resolveChannels 解析结果不含 mattermost，仅原生/通用通道，default 仍 inbox+websocket
+  evidenceMode: mock
+  note: 实测 notification-router 3/3 + native-delivery-retirement 5/5：纯 resolveChannels 断言优先级 recipient>pack>role>preset>default；knowledge-curation/curator/operator 及所有 preset 解析不含 mattermost，仅 inbox/websocket/sse/email/webhook 等原生/通用通道；default/standard 仍为 inbox+websocket；每个 preset 都声明可路由 profile。纯函数无 IO。
+  tests:
+  - kind: node
+    file: lib/notification-router.test.js
+  - kind: node
+    file: lib/native-delivery-retirement.test.js
+- id: bind-agent-communication-native-a2
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-ac-native-delivery
+  scenario: A2
+  title: 监控告警 deliverFn 的 channels 不含 mattermost 且包含 inbox，无 webhook 配置不抛错
+  evidenceMode: mixed
+  note: 实测 monitoring-adapter 7/7：monitoring adapter 计算 heartbeat 与 error-rate 告警；所有告警规则 deliverFn 捕获的 channels 均无 mattermost 且含 inbox；覆盖 agent_stalled、agent_error_spike、memory_quota_exceeded 等规则；同小时重发抑制；无 MATTERMOST_WEBHOOK_URL 不抛；账本坏时降级仍 fanout；源码不含退役 IM 通道/模块。deliverFn 为注入捕获桩（不真发通知）。
+  tests:
+  - kind: node
+    file: lib/monitoring-adapter.test.js
+- id: bind-agent-communication-native-a3
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-ac-native-delivery
+  scenario: A3
+  title: 通知代码/内置注册无 mattermost 通道或专用模块，由原生+通用出口承担
+  evidenceMode: mixed
+  note: 实测 native-delivery-retirement 5/5 + monitoring-adapter 7/7 + notification-router 3/3：读真实源码与内置通道注册：builtinChannels 为原生/通用传输 + IM/智语无 mattermost；mattermost 模块已删且 active 源码/路由无 mattermost 文本或导入；monitoring-adapter 源码无退役通道；通用 email/webhook 保留为 builtin，未配置时 skipped not success，传 mattermost 返回 unknown_channel。
+  tests:
+  - kind: node
+    file: lib/native-delivery-retirement.test.js
+  - kind: node
+    file: lib/monitoring-adapter.test.js
+  - kind: node
+    file: lib/notification-router.test.js
+- id: bind-agent-communication-surface-a1
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-ac-zhiyu-surface
+  scenario: A1
+  title: 带 zhiyu_room ref 的消息投影到智语房间，同 messageId 重投只一条且 duplicate=true
+  evidenceMode: real
+  note: 实测 scripts/test-zhiyu-comm-adapter.mjs 5/5：真起 registerZhiyuRoutes 路由栈 + 临时 dataRoot 真实存储 + per-cell 凭证注册表，同一 messageId 连续投递两次：房间只新增一条 agent 消息带 meta.comm.messageId/threadId/from，第二次 duplicate=true，且不触发 room router 的 agent 回合。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-comm-adapter.mjs
+- id: bind-agent-communication-surface-a2
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-ac-zhiyu-surface
+  scenario: A2
+  title: 缺房间 ref / 网关非 2xx / 缺凭证 → 结构化 skipped/error，不抛错不伪造成功
+  evidenceMode: mixed
+  note: 实测 lib/zhiyu-comm-adapter.test.mjs 4/4 + scripts/test-zhiyu-comm-deliver.mjs 4/4：缺 zhiyu_room ref 返回结构化 skipped、网关非 2xx/凭证缺失返回结构化 error 且不抛错、不产生房间消息、不伪造成功；投递 CLI 真子进程 + 临时 SQLite 账本 + 本机 HTTP stub 验 JSON 与 exit 码（无房间引用 exit 1 不请求、500 结构化报错 exit 1、缺 message-id exit 2）。上游网关由注入 fetch/本机 HTTP stub 模拟。
+  tests:
+  - kind: node
+    file: lib/zhiyu-comm-adapter.test.mjs
+  - kind: node
+    file: scripts/test-zhiyu-comm-deliver.mjs
+- id: bind-agent-communication-surface-a3
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-ac-zhiyu-surface
+  scenario: A3
+  title: 另一租户 cell 凭证向不属于它的房间投递 → 401/403 拒绝且不新增消息
+  evidenceMode: real
+  note: 实测 scripts/test-zhiyu-comm-adapter.mjs 5/5：跨租户 cell 凭证（alice/bob 双 cell）向不属于它的房间投递 comm 路由被 401/403 拒绝且房间不新增消息行；另有 404/409/400 输入校验。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-comm-adapter.mjs
+- id: bind-agent-communication-orch-loop-a2
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-agent-communication-orchestration-loop
+  scenario: acc-agent-communication-orch-2
+  title: 未落 pattern 模块 → 批次验收如实报 gap，不冒充 implemented
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-orchestration-loop --scenario acc-agent-communication-orch-2（lib/test/agent-comm-orch-stories.test.mjs 断言 exit 0、pass 行）：输出「agent-communication 未落 pattern 模块实现；范式门如实报 gap：pattern，不冒充 implemented」，真实读取仓内模块与蓝图。
+  tests:
+  - kind: node
+    file: lib/test/agent-comm-orch-stories.test.mjs
+- id: bind-agent-communication-pkt-conflict-a2
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-agent-communication-acp-packet-parallel
+  scenario: acc-agent-communication-pkt-2
+  title: 派发前分片冲突检查：真实计划 0 冲突，合成冲突被拒/重切
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-acp-packet-parallel --scenario acc-agent-communication-pkt-2（lib/test/agent-comm-orch-stories.test.mjs 断言 exit 0、pass 行）：真实计划 0 冲突；合成 story 重叠 + 分片重复两类冲突均被检出。
+  tests:
+  - kind: node
+    file: lib/test/agent-comm-orch-stories.test.mjs
+- id: bind-agent-communication-iter-a2
+  blueprint: product-blueprints/agent-communication.yaml
+  story: us-agent-communication-evidence-self-iteration
+  scenario: acc-agent-communication-iter-2
+  title: 未闭合缺口如实标 gap 进入下一轮，不把 scaffold 当 implemented
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-evidence-self-iteration --scenario acc-agent-communication-iter-2（lib/test/agent-comm-orch-stories.test.mjs 断言 exit 0、pass 行）：编排评估如实记 gap：domain-pinned,pin-0.4.0,solution-instance-healthy,pattern-gates，3 条长程故事 + 绑定动态计数（当前 6 条）。
+  tests:
+  - kind: node
+    file: lib/test/agent-comm-orch-stories.test.mjs

@@ -104,6 +104,32 @@ test("segmenter：切出可解析的 WAV，时长与帧数对得上", () => {
   assert.ok(Math.abs(durationSeconds([new Int16Array(samples)]) - out.durationMs / 1000) < 0.001);
 });
 
+test("readWavHeader：按 RIFF chunk 走，不假设 44 字节定长（ffmpeg 会在 fmt 与 data 之间插 LIST）", () => {
+  const pcm = [Int16Array.from({ length: 160 }, (_, i) => (i % 2 ? 8000 : -8000))];
+  const base = encodeWav(pcm);
+  // 在 fmt 块之后、data 块之前插一个 LIST/INFO 块（ffmpeg 输出 WAV 的真实形状），再修正 RIFF 长度
+  const listBody = Buffer.alloc(12);
+  listBody.write("INFOISFT", 0, "ascii");
+  const listHead = Buffer.alloc(8);
+  listHead.write("LIST", 0, "ascii");
+  listHead.writeUInt32LE(listBody.length, 4);
+  const withList = Buffer.concat([base.subarray(0, 36), listHead, listBody, base.subarray(36)]);
+  withList.writeUInt32LE(withList.length - 8, 4);
+  const h = readWavHeader(withList);
+  assert.ok(h, "带 LIST 块的 WAV 也必须可解析");
+  assert.equal(h.sampleRate, 16000);
+  assert.equal(h.channels, 1);
+  assert.equal(h.bits, 16);
+  assert.equal(h.dataLen, base.length - 44, "dataLen 必须是 data 块声明的字节数，不能把 LIST 块头当长度");
+  assert.notEqual(h.dataLen, listBody.length, "旧定长读法会把 LIST 块头的 size 读成 dataLen");
+
+  // 流式写出的 size=0：dataLen 按文件剩余字节算
+  const streaming = Buffer.from(base);
+  streaming.writeUInt32LE(0, 40);
+  assert.equal(readWavHeader(streaming).dataLen, base.length - 44);
+  assert.equal(readWavHeader(Buffer.from("not a wav")), null);
+});
+
 test("segmenter：纯静音段与过短段都不产出（不发上游就不花一次调用）", () => {
   const seg = createSegmenter();
   for (const f of silenceFrames(80)) assert.equal(seg.push(f), null, "纯静音不该产出段");

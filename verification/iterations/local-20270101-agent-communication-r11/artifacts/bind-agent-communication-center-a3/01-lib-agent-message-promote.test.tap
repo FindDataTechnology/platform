@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: A1 promotionCandidate: request/ask/handoff/delegate + resolved + 非空 resolution → 候选
+ok 1 - A1 promotionCandidate: request/ask/handoff/delegate + resolved + 非空 resolution → 候选
+  ---
+  duration_ms: 4.128
+  type: 'test'
+  ...
+# Subtest: A1 负例：notice / open / 空 resolution / 非对象 一律 null
+ok 2 - A1 负例：notice / open / 空 resolution / 非对象 一律 null
+  ---
+  duration_ms: 0.382458
+  type: 'test'
+  ...
+# Subtest: A1 截断：title ≤ 80、body ≤ 4000、refs 只取前 8 条
+ok 3 - A1 截断：title ≤ 80、body ≤ 4000、refs 只取前 8 条
+  ---
+  duration_ms: 0.261417
+  type: 'test'
+  ...
+# Subtest: A1 metadata 只含 scalar / array-of-scalar（永忆 write_page 的约束）
+ok 4 - A1 metadata 只含 scalar / array-of-scalar（永忆 write_page 的约束）
+  ---
+  duration_ms: 0.12225
+  type: 'test'
+  ...
+# Subtest: A2 首次：memory_query 一次（查锚），随后 memory_write_page 一次，参数 type=note + 全套 metadata
+ok 5 - A2 首次：memory_query 一次（查锚），随后 memory_write_page 一次，参数 type=note + 全套 metadata
+  ---
+  duration_ms: 0.753792
+  type: 'test'
+  ...
+# Subtest: A3 幂等：memory_query 命中锚 → 不再 write，返回 {ok:true, skipped:'already_promoted'}
+ok 6 - A3 幂等：memory_query 命中锚 → 不再 write，返回 {ok:true, skipped:'already_promoted'}
+  ---
+  duration_ms: 0.146625
+  type: 'test'
+  ...
+# Subtest: A3 负例对照：去掉幂等（client 永远查无）时同一消息晋升两次会写两次——所以上面的断言有区分力
+ok 7 - A3 负例对照：去掉幂等（client 永远查无）时同一消息晋升两次会写两次——所以上面的断言有区分力
+  ---
+  duration_ms: 0.19075
+  type: 'test'
+  ...
+# Subtest: A4 非候选：{ok:false, skipped:'not_eligible'} 且完全不触碰 memory
+ok 8 - A4 非候选：{ok:false, skipped:'not_eligible'} 且完全不触碰 memory
+  ---
+  duration_ms: 0.319292
+  type: 'test'
+  ...
+# Subtest: A4 CELL_MEMORY_* 未设：{ok:false, skipped:'no_memory_config'}，不抛、不碰网络
+ok 9 - A4 CELL_MEMORY_* 未设：{ok:false, skipped:'no_memory_config'}，不抛、不碰网络
+  ---
+  duration_ms: 0.33325
+  type: 'test'
+  ...
+# Subtest: A4 负例对照：CELL_MEMORY_* 齐全但没注入 client 时会去铸令牌——用它证明上面那条是「配置判据」而不是「函数永远 skip」
+ok 10 - A4 负例对照：CELL_MEMORY_* 齐全但没注入 client 时会去铸令牌——用它证明上面那条是「配置判据」而不是「函数永远 skip」
+  ---
+  duration_ms: 221.587375
+  type: 'test'
+  ...
+# Subtest: A4 MCP isError 不是「静默成功」：toolResultJson 抛错，写被拒时 promote 返回 {ok:false, error}
+ok 11 - A4 MCP isError 不是「静默成功」：toolResultJson 抛错，写被拒时 promote 返回 {ok:false, error}
+  ---
+  duration_ms: 0.461208
+  type: 'test'
+  ...
+# Subtest: A4 有界等待：永忆挂住时 resolve 不被一起挂住——超时降级 {ok:false, error:'timed out'}
+ok 12 - A4 有界等待：永忆挂住时 resolve 不被一起挂住——超时降级 {ok:false, error:'timed out'}
+  ---
+  duration_ms: 52.31475
+  type: 'test'
+  ...
+# Subtest: A4 write 抛错：{ok:false, error} 不抛
+ok 13 - A4 write 抛错：{ok:false, error} 不抛
+  ---
+  duration_ms: 0.183125
+  type: 'test'
+  ...
+# Subtest: A4 query 抛错：{ok:false, error} 不抛，且不写
+ok 14 - A4 query 抛错：{ok:false, error} 不抛，且不写
+  ---
+  duration_ms: 0.086833
+  type: 'test'
+  ...
+# Subtest: A4 回滚闸 FACET_MSG_PROMOTE=0：{ok:false, skipped:'disabled'}，零调用
+ok 15 - A4 回滚闸 FACET_MSG_PROMOTE=0：{ok:false, skipped:'disabled'}，零调用
+  ---
+  duration_ms: 0.057917
+  type: 'test'
+  ...
+# Subtest: queryHits 统一 memory_query 的返回形状（数组 / results / count / found / 空）
+ok 16 - queryHits 统一 memory_query 的返回形状（数组 / results / count / found / 空）
+  ---
+  duration_ms: 0.056667
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 382.417584

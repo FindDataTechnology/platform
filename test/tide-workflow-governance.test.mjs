@@ -397,6 +397,33 @@ test("preflight blocks missing source docs/acceptance before any model turn", ()
   } finally {
     fs.rmSync(wt, { recursive: true, force: true });
   }
+
+test("preflight accepts domain-pattern rollout packets grounded in domain-pattern.yaml", () => {
+  const wt = tmpDir("tide-gov-preflight-dp-");
+  try {
+    const gov = resolveGovernance({
+      governance: { template: "batch-ci-release@1", params: { preflight: { enabled: true, requireBlueprintStory: true, requireAcceptance: true } } },
+      repoRoot: REPO_ROOT,
+    }).governance;
+    const packet = {
+      id: "pkt-1",
+      source: "domain_pattern",
+      candidateId: "domain-pattern:serious-text:data-surfaces",
+      acceptance: [{ id: "A1", text: "audit 中该模块 implementation.state=implemented" }],
+    };
+    let res = evaluatePreflight({ packet, worktree: wt, governance: gov });
+    assert.equal(res.ok, false);
+    assert.ok(res.issues.some((i) => /domain-pattern source manifest missing/.test(i)));
+    fs.writeFileSync(path.join(wt, "domain-pattern.yaml"), "schema: domain-pattern-adoption/v1\ndomain: serious-text\n");
+    res = evaluatePreflight({ packet, worktree: wt, governance: gov });
+    assert.equal(res.ok, true, JSON.stringify(res.issues));
+    res = evaluatePreflight({ packet: { ...packet, acceptance: [] }, worktree: wt, governance: gov });
+    assert.equal(res.ok, false);
+    assert.ok(res.issues.some((i) => /acceptance/.test(i)));
+  } finally {
+    fs.rmSync(wt, { recursive: true, force: true });
+  }
+});
 });
 
 test("worktree lease enforces quota, tracks kinds, and sweeps orphans", () => {

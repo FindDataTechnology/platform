@@ -6973,7 +6973,9 @@ function facetChatRunner() {
       })();
       // tide-harness-doubao-cdp：facet chat 只认 catalog 的 harness 名
       // （doubao-cdp → doubao）；桥由下方 FACET_ACP_BIN 注入。记账/限额/冷却仍用 tide 通道名。
-      const { command, args } = facetChatArgs({
+      // `let`: an env-level retry may rebuild argv with `--resume <anchor>` so the
+      // retry continues the SAME ACP session instead of opening a fresh one.
+      let { command, args } = facetChatArgs({
         prompt, work, harness: facetHarnessName(taskHarness.harness), model: cardModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
       });
       // Per-turn hard deadline (2026-12-12, b7's G7): the OLD execFileSync here
@@ -7100,6 +7102,10 @@ function facetChatRunner() {
           throw err;
         }
         if (turn.error) throw new Error(`facet chat spawn failed: ${turn.error}`);
+        // Labelled so the quota-on-non-zero-exit branch below can hand the turn to
+        // the shared "same-session 继续" loop instead of walking the failure ladder
+        // (env-kill retry / cooldown / interrupted settle).
+        turnChecks: {
         if (turn.code !== 0) {
           const detail = `${turn.stderr || turn.stdout || ""}`.slice(0, 400);
           // ── acp-turn-watchdog 3.1: the structured code judges first ─────────
@@ -7153,10 +7159,22 @@ function facetChatRunner() {
   // 05:00–05:48 全部 429 落 failed，再靠下一拍重建任务行重来 → 空燃窗额）。
   const quotaInDetail = quotaNoticeInText(detail);
           if (quotaInDetail) {
-            // 豆包额度用完也可能以非零退出出现：不落 failed 终态，交下一拍同会话续接。
-            const err = new Error(`facet chat quota exhausted: ${detail}`);
-            err.code = "ENV_INFRA_ERROR";
-            throw err;
+            // 豆包额度用完也可能以非零退出出现（ACP error → exit 1）。以前这里直接
+            // 抛 ENV_INFRA_ERROR 交「下一拍」——可下一拍要重新认领再 resume，中间这张卡
+            // 只是停在 ready：额度一用完就没有任何「继续」发出去。现在改成一则合成的
+            // end_turn 结果，落进下面同一个「同会话发继续」环（stopReason=quota_exhausted
+            // 让 quotaNoticeOf 认得它；没有 sessionId 时由会话锚补——facet chat 开
+            // session 时就写了 .facet-chat-session.json）。
+            turn.code = 0;
+            turn.stdout = JSON.stringify({
+              ok: true,
+              text: detail,
+              stopReason: "quota_exhausted",
+              sessionId: sessionByTask.get(task.taskId)
+                || readFacetSessionAnchor({ work, startedAt: turnStartedAt })
+                || null,
+            });
+            break turnChecks;
           }
           const envKillByText = isEnvironmentInfraError(detail);
   const envReason = environmentFailureReason(detail);
@@ -7202,6 +7220,21 @@ function facetChatRunner() {
             envAttempt += 1;
             await new Promise((r) => setTimeout(r, 30_000));
             attemptNo -= 1; // 环境重试不消耗 steward 雷试预算
+            // 重试必须接回同一 ACP 会话：argv 是本轮开始时按 resumeDecision 定死的
+            // （当时还没有锚 → 没带 --resume），原样重放会再开一个全新的 facet-acp
+            // 会话。实测 2026-12-31 bl-mobile-control-plane-tier2：21:27:07 锚
+            // facet-acp-mybllshm… → 环境级失败重试 → 21:29:04 另起 facet-acp-myblobdj…，
+            // 上下文另起炉灶，之后额度续跑也找不到原来那个会话。
+            const anchored = sessionByTask.get(task.taskId)
+              || readFacetSessionAnchor({ work, startedAt: turnStartedAt });
+            if (anchored && !args.includes("--resume")) {
+              const again = facetChatArgs({
+                prompt, work, harness: facetHarnessName(taskHarness.harness), model: cardModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume: anchored,
+              });
+              command = again.command;
+              args = again.args;
+              console.error(`[tide-run-backlog] ${task.taskId}: 环境级重试接回同一会话 ${String(anchored).slice(0, 8)}…（--resume）`);
+            }
             continue;
           }
           if (envKill) {
@@ -7211,17 +7244,23 @@ function facetChatRunner() {
           }
           throw new Error(`facet chat exited ${turn.code ?? turn.signal}: ${detail}`);
         }
+        }
         const r = turn.stdout;
         const line = r.split("\n").reverse().find((l) => l.trim().startsWith("{") && l.includes('"stopReason"'));
         if (!line) throw new Error(`facet chat produced no JSON result line:\n${r.slice(0, 400)}`);
         let j = JSON.parse(line);
         if (!j.ok) {
-          if (quotaNoticeInText(JSON.stringify(j))) {
-            const err = new Error(`facet chat quota exhausted: ${JSON.stringify(j).slice(0, 240)}`);
-            err.code = "ENV_INFRA_ERROR";
-            throw err;
-          }
-          throw new Error(`facet chat not ok: ${JSON.stringify(j).slice(0, 200)}`);
+          const failureQuota = quotaNoticeInText(JSON.stringify(j));
+          if (!failureQuota) throw new Error(`facet chat not ok: ${JSON.stringify(j).slice(0, 200)}`);
+          // 失败信封里的额度文本同样进「同会话继续」环，而不是直接 ENV_INFRA_ERROR。
+          j = {
+            ok: true,
+            text: JSON.stringify(j).slice(0, 400),
+            stopReason: "quota_exhausted",
+            sessionId: sessionByTask.get(task.taskId)
+              || readFacetSessionAnchor({ work, startedAt: turnStartedAt })
+              || null,
+          };
         }
         // ── 额度用完 → 同会话发「继续」（用户 2026-12-27 实测机制）──────────────
         // 豆包 ACP 免费额度耗尽时会以普通 end_turn 返回「本月额度已用完…」文本；
@@ -7233,7 +7272,7 @@ function facetChatRunner() {
         while (quotaNotice && quotaContinues < quotaCfg.max) {
           const quotaSid = j.sessionId
             || sessionByTask.get(task.taskId)
-            || readFacetSessionAnchor({ work });
+            || readFacetSessionAnchor({ work, startedAt: turnStartedAt });
           if (!quotaSid) break;
           quotaContinues += 1;
           console.error(

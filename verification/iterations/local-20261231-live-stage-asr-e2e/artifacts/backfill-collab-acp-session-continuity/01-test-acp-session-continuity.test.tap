@@ -1,0 +1,33 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'llm-providers.json' pins to <workspace>/llm-providers.json (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [work-session-mcp] {"at":"2026-12-31T15:59:16.048Z","taskId":"goal-continuity-1-r1-a1-c0","harness":"acp","pack":false,"rows":["fd-memory","library"],"platformMcp":{"mode":"http","reason":null,"rows":["fd-memory","library"],"wired":["fd-memory","library"],"skipped":[],"endpointRegistry":{"ok":true,"source":"file","path":"/Users/chengsishi/.facet/ability-endpoints.json","names":["fd-memory","library"],"invalid":[]}},"acpBin":null,"obligationsEnv":null,"platformObligationsEnv":null}
+# [facet-store:packs] backend=sqlite <workspace>/data/packs.db
+# [work-session-mcp] {"at":"2026-12-31T15:59:16.306Z","taskId":"goal-continuity-1-r2-a1-c0","harness":"acp","pack":false,"rows":["fd-memory","library"],"platformMcp":{"mode":"http","reason":null,"rows":["fd-memory","library"],"wired":["fd-memory","library"],"skipped":[],"endpointRegistry":{"ok":true,"source":"file","path":"/Users/chengsishi/.facet/ability-endpoints.json","names":["fd-memory","library"],"invalid":[]}},"acpBin":null,"obligationsEnv":null,"platformObligationsEnv":null}
+# [work-session-mcp] {"at":"2026-12-31T15:59:16.636Z","taskId":"goal-continuity-1-r1-a1-c0","harness":"acp","pack":false,"rows":["fd-memory","library"],"platformMcp":{"mode":"http","reason":null,"rows":["fd-memory","library"],"wired":["fd-memory","library"],"skipped":[],"endpointRegistry":{"ok":true,"source":"file","path":"/Users/chengsishi/.facet/ability-endpoints.json","names":["fd-memory","library"],"invalid":[]}},"acpBin":null,"obligationsEnv":null,"platformObligationsEnv":null}
+# Subtest: resumable ACP session: session/load first, stable goal sessionKey keeps raw context across work tasks
+ok 1 - resumable ACP session: session/load first, stable goal sessionKey keeps raw context across work tasks
+  ---
+  duration_ms: 833.305333
+  type: 'test'
+  ...
+# Subtest: session harness executor settles quota failures as quota_exhausted without retrying
+ok 2 - session harness executor settles quota failures as quota_exhausted without retrying
+  ---
+  duration_ms: 287.378708
+  type: 'test'
+  ...
+# Subtest: session harness executor does not retry non-retryable failures (MCP startup / auth)
+ok 3 - session harness executor does not retry non-retryable failures (MCP startup / auth)
+  ---
+  duration_ms: 0.5475
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1355.878209

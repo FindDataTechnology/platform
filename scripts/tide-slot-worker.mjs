@@ -118,7 +118,10 @@ const CLAIMS = path.join(path.dirname(PLAN), "pull-claims");
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
 const SLOT_ID = process.env.TIDE_SLOT_ID || `slot-${process.pid}`;
 const MAX_LIVE = Number(process.env.TIDE_SESSION_MAX_LIVE || 24);
-const POLL_MS = Number(process.env.TIDE_PULL_POLL_MS || 5000);
+// 15s（原 5s）：每个槽位每拍都要开一次库读台账，18 槽 × 12 次/分 = 216 次/分
+// 的纯空转轮询，在 8GB 机上换不来更快的派发（派发延迟由 CLAIM_TTL 与
+// supervisor 10s 拍决定，不靠 5s 轮询）。空槽时改为指数退避到 60s。
+const POLL_MS = Number(process.env.TIDE_PULL_POLL_MS || 15000);
 const CLAIM_TTL_MS = Number(process.env.TIDE_PULL_CLAIM_TTL_MS || 600_000);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

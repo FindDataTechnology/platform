@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { evaluateVerifiability, isUiSurfaceFile, isSourceFile, isTestFile } from "./check-verifiability.mjs";
+import { evaluateVerifiability, isUiSurfaceFile, isSourceFile, isTestFile, loadBindings } from "./check-verifiability.mjs";
 
 const future = new Date(Date.now() + 86400_000).toISOString();
 const past = new Date(Date.now() - 86400_000).toISOString();
@@ -116,4 +116,30 @@ test("valid waiver suppresses a violation; expired waiver is invalid", () => {
   assert.equal(expired.ok, false);
   assert.ok(expired.violations.some((v) => v.code === "UI_CHANGE_WITHOUT_VISUAL_EVIDENCE_BINDING"));
   assert.ok(expired.violations.some((v) => v.code === "INVALID_OR_EXPIRED_VERIFIABILITY_WAIVER"));
+});
+
+test("loadBindings merges verification/bindings/*.yaml fragments (real fs)", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "verifiability-frag-"));
+  fs.mkdirSync(path.join(root, "verification/bindings"), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, "verification/verification.yaml"),
+    "schema: tide-verification/1\nbindings:\n  - id: root-a\n    tests:\n      - kind: node\n        file: a.test.mjs\n",
+  );
+  fs.writeFileSync(
+    path.join(root, "verification/bindings/live-stage.yaml"),
+    "schema: tide-verification-bindings/1\nbindings:\n  - id: frag-b\n    tests:\n      - kind: node\n        file: b.test.mjs\n",
+  );
+  fs.writeFileSync(path.join(root, "a.test.mjs"), "// a\n");
+  fs.writeFileSync(path.join(root, "b.test.mjs"), "// b\n");
+  const bindings = loadBindings(path.join(root, "verification/verification.yaml"));
+  assert.deepEqual(
+    bindings.map((b) => b.id),
+    ["root-a", "frag-b"],
+  );
+  const result = evaluateVerifiability({
+    changedFiles: ["b.test.mjs"],
+    bindings,
+    root,
+  });
+  assert.equal(result.ok, true);
 });

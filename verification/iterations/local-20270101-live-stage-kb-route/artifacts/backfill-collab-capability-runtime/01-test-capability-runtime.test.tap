@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: capability declarations accept api/rbac kinds with binding and reject malformed binding
+ok 1 - capability declarations accept api/rbac kinds with binding and reject malformed binding
+  ---
+  duration_ms: 1.11875
+  type: 'test'
+  ...
+# Subtest: runtime assembly mounts capability kinds into an ephemeral sandbox and keeps capability+memory persistent
+ok 2 - runtime assembly mounts capability kinds into an ephemeral sandbox and keeps capability+memory persistent
+  ---
+  duration_ms: 19.182084
+  type: 'test'
+  ...
+# Subtest: runtime assembly is deterministic and verification catches tampering
+ok 3 - runtime assembly is deterministic and verification catches tampering
+  ---
+  duration_ms: 1.684708
+  type: 'test'
+  ...
+# Subtest: runtime assembly fails closed on missing capability permissions and goal mismatch
+ok 4 - runtime assembly fails closed on missing capability permissions and goal mismatch
+  ---
+  duration_ms: 0.44375
+  type: 'test'
+  ...
+# Subtest: normalizeMemoryLayer handles raw memory entries and empty packs
+ok 5 - normalizeMemoryLayer handles raw memory entries and empty packs
+  ---
+  duration_ms: 0.153917
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 124.312292

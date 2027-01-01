@@ -9,6 +9,7 @@ import { sprintMain } from "../facet/cli/sprint-commands.mjs";
 import { appendCiRun, integrationHeadSha } from "../lib/tide-ci-release.js";
 import { TIDE_ACP_STARTUP_TIMEOUT_MS_DEFAULT, withTideAcpStartupTimeout } from "../lib/tide-acp-env.js";
 import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult, resolveSprintName, buildPacketPrompt, classifySprintFailure, failureInfoOfPacket } from "../lib/facet-sprint.js";
+import { applyProjectPattern, auditProjectPattern } from "../lib/domain-pattern-rollout.js";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../facet/cli/facet.js");
 
@@ -1835,6 +1836,41 @@ test("facet sprint requeues ACP session/new permission-mode unavailable errors i
     const rec = JSON.parse(fs.readFileSync(path.join(store, "perm-mode.json"), "utf8"));
     assert.ok(rec.packets.every((p) => p.status === "queued"));
     assert.ok(rec.packets.every((p) => /systemic_acp_failure/.test(String(p.lastError ?? ""))));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint plan turns domain-pattern rollout gaps into packets for an adopted project repo", async () => {
+  const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-dp-repo-"));
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-dp-store-"));
+  try {
+    git(repo, ["init", "-q", "-b", "main"]);
+    git(repo, ["config", "user.email", "test@example.com"]);
+    git(repo, ["config", "user.name", "Test"]);
+    fs.writeFileSync(path.join(repo, "README.md"), "hello\n");
+    const applied = applyProjectPattern({ root: ROOT, project: repo, domain: "serious-text", write: true });
+    assert.equal(applied.ok, true, JSON.stringify(applied).slice(0, 300));
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-qm", "adopt serious-text pattern"]);
+    const env = { ...process.env, TIDE_DEV_MODES_DIR: path.join(ROOT, "modes") };
+
+    let r = await runCli(["plan", "--repo", repo, "--mode", "orchestration-solution", "--limit", "18", "--capacity", "18", "--id", "dp-plan", "--dir", store], { env });
+    assert.equal(r.code, 0, JSON.stringify(r).slice(0, 500));
+    const audit = auditProjectPattern({ root: ROOT, project: repo, domain: "serious-text" });
+    assert.ok(audit.counts.modulesPending > 0);
+    assert.equal(r.out.stats.total, audit.counts.modulesPending);
+    assert.equal(r.out.scan.domainPatterns.applicable, true);
+    assert.equal(r.out.scan.domainPatterns.modulesPending, audit.counts.modulesPending);
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "dp-plan.json"), "utf8"));
+    assert.equal(rec.packets.length, audit.counts.modulesPending);
+    assert.ok(rec.packets.every((p) => p.source === "domain_pattern" && p.candidateId.startsWith("domain-pattern:serious-text:")));
+
+    r = await runCli(["plan", "--repo", repo, "--mode", "orchestration-solution", "--no-domain-patterns", "--limit", "18", "--capacity", "18", "--id", "dp-plan-off", "--dir", store], { env });
+    assert.equal(r.code, 0, JSON.stringify(r).slice(0, 500));
+    assert.equal(r.out.stats.total, 0);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
