@@ -1,8 +1,8 @@
 # Pack → Ability 分层闸（静态）
 
-- 生成时间：2027-01-01T13:20:06+08:00
+- 生成时间：2027-01-01T13:22:56+08:00
 - pack 数：49｜分类：`{'bundle': 26, 'ability': 8, 'solution': 15}`
-- 能力目录：unknown
+- 能力目录：https://facet.finddatatech.cloud/api/abilities?pageSize=200（57 条）
 - 违规：**{'R2': 16, 'R1': 15, 'R3': 13}**（fail 15 / warn 29 / unknown 0）
 
 | 规则 | 含义 |

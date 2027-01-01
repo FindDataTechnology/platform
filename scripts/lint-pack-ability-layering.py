@@ -59,6 +59,7 @@ def load_abilities(source):
             for key in ("id", "ability_id", "slug", "name"):
                 if it.get(key):
                     ids.add(str(it[key]))
+                    break
     return ids, f"{source}（{len(ids)} 条）"
 
 
