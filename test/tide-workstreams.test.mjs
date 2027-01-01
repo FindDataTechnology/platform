@@ -1408,3 +1408,48 @@ test("workstream verifyCommand is normalized, editable, clonable and rejects mul
   assert.equal(cloned.verifyCommand, "npm test");
   assert.equal(summarizeWorkstream(cloned, { env }).verifyCommand, "npm test");
 });
+
+test("batch workstream tick refills freed slots once the active run's own queue is drained", () => {
+  const repo = makeRepo();
+  const { dispatchDir, env } = workspaceEnv();
+  createWorkstream({
+    id: "fast-refill",
+    mode: "fast-sprint",
+    repo,
+    blueprint: "alpha",
+    maxSlots: 2,
+    maxItems: 1,
+    strategy: "batch",
+  }, { env, dispatchDir });
+
+  const first = tickWorkstreamById("fast-refill", { env });
+  assert.equal(first.planned, true, JSON.stringify(first));
+  assert.equal(first.created.length, 1);
+  const runId = first.created[0].runId;
+  const recPath = path.join(env.FACET_SPRINT_DIR, `${runId}.json`);
+  const rec = JSON.parse(fs.readFileSync(recPath, "utf8"));
+  assert.equal(rec.packets.length, 1);
+  // Before the queue drains (packet still queued) the tick must keep the batch
+  // exclusive — no overlapping run is planned.
+  const blocked = tickWorkstreamById("fast-refill", { env });
+  assert.equal(blocked.planned, false);
+  assert.equal(blocked.reason, "active_run_exists");
+
+  // Queue drained while a packet is still running: the next batch is allowed
+  // so other slots keep working instead of idling until the run drains.
+  rec.packets[0].status = "running";
+  rec.packets[0].workflowState = "running";
+  fs.writeFileSync(recPath, JSON.stringify(rec, null, 2) + "\n");
+  const second = tickWorkstreamById("fast-refill", { env });
+  assert.equal(second.planned, true, JSON.stringify(second));
+  assert.equal(second.created.length, 1, JSON.stringify(second));
+  assert.notEqual(second.created[0].runId, runId);
+  const rec2 = JSON.parse(fs.readFileSync(path.join(env.FACET_SPRINT_DIR, `${second.created[0].runId}.json`), "utf8"));
+  assert.equal(rec2.packets.length, 1);
+  assert.notEqual(rec2.packets[0].candidateId, rec.packets[0].candidateId, "next batch claims a fresh candidate");
+
+  // Now the new run has a queued packet, so the tick is exclusive again.
+  const after = tickWorkstreamById("fast-refill", { env });
+  assert.equal(after.planned, false, JSON.stringify(after));
+  assert.equal(after.reason, "active_run_exists");
+});

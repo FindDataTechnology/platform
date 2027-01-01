@@ -372,3 +372,110 @@ if (args[0] === "sprint" && args[1] === "loop") {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("tide-sprint-supervisor ticks a batch workstream once the active run's queue drains, so freed slots refill", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-sprint-sup-batch-refill-"));
+  const dispatch = path.join(root, "dispatch");
+  const store = path.join(root, "store");
+  const repo = path.join(root, "repo");
+  const wsDir = path.join(dispatch, "workstreams");
+  const fakeCli = path.join(root, "fake-facet.mjs");
+  fs.mkdirSync(wsDir, { recursive: true });
+  fs.mkdirSync(store, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  fs.writeFileSync(path.join(wsDir, "fast-refill.json"), JSON.stringify({
+    schema: "tide-workstream/1",
+    id: "fast-refill",
+    name: "fast-refill",
+    repo,
+    mode: "fast-sprint",
+    strategy: "batch",
+    label: "Sprint",
+    maxSlots: 18,
+    maxItems: 54,
+    scope: { blueprint: "alpha", domain: null, includeChanges: false },
+    status: "active",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  }), "utf8");
+  // The active batch run has drained its own queue: one packet still running.
+  fs.writeFileSync(path.join(store, "run-existing.json"), JSON.stringify({
+    schema: "facet-sprint/1",
+    sprintId: "run-existing",
+    workstreamId: "fast-refill",
+    runKind: "sprint",
+    mode: "fast-sprint",
+    status: "running",
+    packets: [{ id: "pkt-001", status: "running" }],
+  }), "utf8");
+  fs.writeFileSync(fakeCli, `import fs from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+const get = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
+const id = get("--id");
+const dir = get("--dir") || process.env.FACET_SPRINT_DIR;
+fs.appendFileSync(process.env.FAKE_ARGS_LOG, JSON.stringify(args) + "\\n");
+if (args[0] === "workstream" && args[1] === "tick") {
+  const runId = "run-refill-1";
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, runId + ".json"), JSON.stringify({ schema: "facet-sprint/1", sprintId: runId, workstreamId: id, runKind: "sprint", mode: "fast-sprint", status: "running", packets: [{ id: "pkt-001", status: "queued" }] }));
+  console.log(JSON.stringify({ ok: true, workstreamId: id, planned: true, created: [{ runId, mode: "fast-sprint", capacity: 18, total: 1 }], activeRuns: ["run-existing", runId] }));
+  process.exit(0);
+}
+if (args[0] === "sprint" && args[1] === "loop") {
+  setTimeout(() => process.exit(0), 10000);
+} else {
+  process.exit(0);
+}
+`, "utf8");
+  const argsLog = path.join(root, "args.log");
+  let child = null;
+  try {
+    child = spawn(process.execPath, [SUPERVISOR], {
+      env: {
+        ...process.env,
+        TIDE_DRIVE_REPO: repo,
+        TIDE_DISPATCH_DIR: dispatch,
+        FACET_SPRINT_DIR: store,
+        TIDE_FACET_CLI: fakeCli,
+        TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
+        FACET_SPRINT_MIN_FREE_MB: "0",
+        TIDE_SPRINT_SYNC_BEFORE_PLAN: "0",
+        FAKE_ARGS_LOG: argsLog,
+      },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    await waitFor(() => {
+      try {
+        return fs.readFileSync(argsLog, "utf8").split("\n").some((l) => {
+          const a = JSON.parse(l);
+          return a[0] === "workstream" && a[1] === "tick" && a.includes("fast-refill");
+        });
+      } catch { return false; }
+    }, 8000);
+    await waitFor(() => {
+      try {
+        return fs.readFileSync(argsLog, "utf8").split("\n").some((l) => {
+          const a = JSON.parse(l);
+          return a[0] === "sprint" && a[1] === "loop" && a.includes("run-refill-1");
+        });
+      } catch { return false; }
+    }, 8000);
+    const lines = fs.readFileSync(argsLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.equal(lines.filter((a) => a[0] === "workstream" && a[1] === "tick" && a.includes("fast-refill")).length, 1, "ticks once the drained run is seen; a queued successor stops further ticks");
+    const refillLoop = lines.find((a) => a[0] === "sprint" && a[1] === "loop" && a.includes("run-refill-1"));
+    assert.equal(refillLoop[refillLoop.indexOf("--capacity") + 1], "18");
+  } finally {
+    if (child && child.pid) {
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    try {
+      const runnersRaw = JSON.parse(fs.readFileSync(path.join(dispatch, "workstream-runners.json"), "utf8"));
+      for (const r of runnersRaw.runners ?? []) {
+        if (r.pid && pidAlive(r.pid)) { try { process.kill(r.pid, "SIGTERM"); } catch { /* ignore */ } }
+      }
+    } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

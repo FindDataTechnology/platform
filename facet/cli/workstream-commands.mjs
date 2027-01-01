@@ -135,7 +135,12 @@ export function tickWorkstreamById(id, { env = process.env, deps = {}, dryRun = 
   }
   const active = activeRunsForWorkstream(ws.id, { env, sprintDir });
   const maxRuns = ws.strategy === "per-item" ? Math.max(1, Number(ws.maxSlots) || 1) : 1;
-  if (active.length >= maxRuns) {
+  // A batch run stops dispatching once its queue is drained even while some
+  // packets are still running. Allow the next batch to be planned at that point
+  // so freed slots keep working instead of idling until the run fully drains.
+  const activePacketCount = (status) => active.reduce((sum, r) => sum + (Array.isArray(r.packets) ? r.packets : []).filter((p) => p?.status === status).length, 0);
+  const batchRefill = ws.strategy !== "per-item" && active.length >= 1 && activePacketCount("queued") === 0 && activePacketCount("running") > 0;
+  if (active.length >= maxRuns && !batchRefill) {
     return { ok: true, workstreamId: ws.id, planned: false, reason: "active_run_exists", autoRecovery, created: [], activeRuns: active.map((r) => r.sprintId) };
   }
   if (dryRun) {
@@ -144,7 +149,7 @@ export function tickWorkstreamById(id, { env = process.env, deps = {}, dryRun = 
       workstreamId: ws.id,
       dryRun: true,
       strategy: ws.strategy,
-      wouldCreate: maxRuns - active.length,
+      wouldCreate: batchRefill ? 1 : maxRuns - active.length,
       mode: ws.mode,
       repo: ws.repo,
       scope: ws.scope,

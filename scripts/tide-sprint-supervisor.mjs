@@ -386,7 +386,12 @@ function tickWorkstreams(workstreams) {
     }
     let createdNow = [];
     const maxRuns = ws.strategy === "per-item" ? clampConcurrency(ws.maxSlots, slotTarget, 1) : 1;
-    const needsMore = active.length === 0 || (ws.strategy === "per-item" && active.length < maxRuns);
+    // Batch runs stop dispatching once their queue drains even while packets are
+    // still running; tick the workstream at that point so the next batch can
+    // refill freed slots instead of idling until the run fully drains.
+    const activePacketCount = (status) => active.reduce((sum, r) => sum + (Array.isArray(r.packets) ? r.packets : []).filter((p) => p?.status === status).length, 0);
+    const batchRefill = ws.strategy !== "per-item" && active.length >= 1 && activePacketCount("queued") === 0 && activePacketCount("running") > 0;
+    const needsMore = active.length === 0 || (ws.strategy === "per-item" && active.length < maxRuns) || batchRefill;
     if (needsMore) {
       const until = Number(state.workstreamCooldown?.[ws.id] || 0);
       if (Date.now() < until) {

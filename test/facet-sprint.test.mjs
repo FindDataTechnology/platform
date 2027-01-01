@@ -1121,14 +1121,14 @@ test("facet sprint records failureKind when a packet fails", async () => {
       runChatTurn: async () => ({
         ok: false,
         result: { ok: false, sessionId: null, text: "" },
-        stderr: "facet: ACP session/new 所选权限模式不可用。",
+        stderr: "facet: turn produced no usable result",
       }),
     });
     assert.equal(r.code, 0, JSON.stringify(r));
     const rec = JSON.parse(fs.readFileSync(path.join(store, "fail-kind.json"), "utf8"));
     assert.equal(rec.packets[0].status, "failed");
-    assert.equal(rec.packets[0].failureKind, "systemic");
-    assert.equal(rec.packets[0].failureRetryable, true);
+    assert.equal(rec.packets[0].failureKind, "candidate");
+    assert.equal(rec.packets[0].failureRetryable, false);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
@@ -1773,5 +1773,70 @@ test("facet sprint cleanup --prune-branches deletes sprint branches already merg
   } finally {
     fs.rmSync(store, { recursive: true, force: true });
     fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint retries an interrupted (timed-out) packet in the same run instead of idling until drain", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-interrupted-retry-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "interrupted-retry", "--dir", store]);
+    const calls = [];
+    const r = await runCli(["run", "--id", "interrupted-retry", "--dir", store, "--capacity", "2", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env: { ...process.env, FACET_SPRINT_RETRY_DELAY_MS: "0" },
+      sleep: async () => {},
+      runChatTurn: async ({ packet }) => {
+        calls.push(packet.id);
+        const attempt = calls.filter((id) => id === packet.id).length;
+        if (packet.id === "pkt-001" && attempt === 1) {
+          return { ok: false, timedOut: true, result: null, stdout: "", stderr: "" };
+        }
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `work for ${packet.id}\n`);
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented " + packet.id } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(calls.filter((id) => id === "pkt-001").length, 2, JSON.stringify(calls));
+    assert.equal(r.out.stats.byStatus.awaiting_integration, 2, JSON.stringify(r.out.stats));
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "interrupted-retry.json"), "utf8"));
+    const p1 = rec.packets.find((p) => p.id === "pkt-001");
+    assert.equal(p1.status, "awaiting_integration");
+    assert.equal(p1.recoveryCount, 1);
+    assert.ok((p1.recoveryLog ?? []).some((e) => e.by === "runner" && e.fromStatus === "interrupted" && e.toStatus === "queued"));
+    assert.equal(p1.workflowState, "awaiting_integration");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint requeues ACP session/new permission-mode unavailable errors instead of failing packets", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-perm-mode-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "perm-mode", "--dir", store]);
+    let calls = 0;
+    const r = await runCli(["run", "--id", "perm-mode", "--dir", store, "--capacity", "2", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env: {
+        ...process.env,
+        FACET_SPRINT_RETRY_DELAY_MS: "0",
+        FACET_SPRINT_SYSTEMIC_FAILURE_THRESHOLD: "10",
+      },
+      sleep: async () => {},
+      runChatTurn: async () => {
+        calls += 1;
+        return { ok: false, result: { ok: false, sessionId: null, text: "" }, stderr: "facet: ACP session/new The requested permission mode is unavailable." };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(calls, 2);
+    assert.equal(r.out.stats.byStatus.failed ?? 0, 0, "systemic permission-mode errors must not burn packets into failed");
+    assert.equal(r.out.stats.byStatus.queued, 2, JSON.stringify(r.out.stats));
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "perm-mode.json"), "utf8"));
+    assert.ok(rec.packets.every((p) => p.status === "queued"));
+    assert.ok(rec.packets.every((p) => /systemic_acp_failure/.test(String(p.lastError ?? ""))));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
   }
 });

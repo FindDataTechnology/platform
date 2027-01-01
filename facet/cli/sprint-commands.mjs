@@ -57,7 +57,7 @@ import { resolvePacketConditions } from "../../lib/development-conditions.js";
 import { recordStageOverride } from "../../lib/development-stage-overrides.js";
 import { migratePacketDocuments } from "../../lib/development-document-upgrade.js";
 import { acquireGlobalSlot, resolveDispatchDir as resolveSlotDispatchDir, withLandLock } from "../../lib/tide-slot-pool.js";
-import { readWorkstream, claimCandidates } from "../../lib/tide-workstreams.js";
+import { readWorkstream, claimCandidates, normalizeRecoveryPolicy } from "../../lib/tide-workstreams.js";
 import { resolveGovernance } from "../../lib/workflow-templates.js";
 import {
   transitionPacketWorkflow,
@@ -963,7 +963,11 @@ function isTransientAcpError(text) {
 // session/new), not that one packet's task is bad. These must never burn a
 // queued packet into `failed`: requeue the packet and trip a circuit breaker.
 function isSystemicAcpError(text) {
-  return /ACP "invalid argument"|MCP servers did not become ready in time/i.test(String(text ?? ""));
+  // Keep this aligned with classifySprintFailure's systemic bucket: errors like
+  // `ACP session/new The requested permission mode is unavailable.` mean the
+  // ACP runtime is broken for every session, so the packet must be requeued
+  // (and counted toward the circuit breaker) rather than burned into `failed`.
+  return classifySprintFailure(text).kind === "systemic";
 }
 
 function isImmediateSystemicAcpError(text) {
@@ -2195,6 +2199,49 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
     const systemicThreshold = Math.max(1, Number(env.FACET_SPRINT_SYSTEMIC_FAILURE_THRESHOLD ?? 3) || 3);
     const systemicWindowMs = Math.max(1000, Number(env.FACET_SPRINT_SYSTEMIC_FAILURE_WINDOW_MS ?? 180000) || 180000);
     const systemicFailures = [];
+    // A packet interrupted by a session timeout (or quota stall) should be picked
+    // up by a free slot right away instead of idling until the whole run drains
+    // and the workstream tick recovers it. Bounded by the same recovery budget
+    // (`recoveryCount` vs maxAttempts) that workstream auto recovery uses, so a
+    // packet that keeps timing out still stops after the policy limit.
+    const interruptedRetryMax = (() => {
+      const fromEnv = env.FACET_SPRINT_INTERRUPTED_RETRIES;
+      if (fromEnv !== undefined && String(fromEnv).trim() !== "") return Math.max(0, Number(fromEnv) || 0);
+      if (!sprint.workstreamId) return 1;
+      try {
+        const ws = readWorkstream(sprint.workstreamId, { dispatchDir: resolveSlotDispatchDir(env) });
+        if (!ws) return 0;
+        const policy = normalizeRecoveryPolicy(ws.recoveryPolicy);
+        return policy.enabled ? Math.max(0, Number(policy.maxAttempts) || 0) : 0;
+      } catch { return 0; }
+    })();
+    const requeueInterruptedInRun = (packet) => {
+      if (interruptedRetryMax <= 0) return false;
+      const used = Number(packet.recoveryCount ?? 0) || 0;
+      if (used >= interruptedRetryMax) return false;
+      const previousError = packet.lastError ? String(packet.lastError).slice(0, 300) : null;
+      packet.recoveryCount = used + 1;
+      packet.recoveryLog = [...(Array.isArray(packet.recoveryLog) ? packet.recoveryLog : []), {
+        at: new Date().toISOString(),
+        by: "runner",
+        action: "requeue",
+        retryKind: "resume",
+        fromStatus: "interrupted",
+        toStatus: "queued",
+        note: "in-run retry after interruption",
+        ...(previousError ? { previousError } : {}),
+      }].slice(-20);
+      try {
+        transitionPacketWorkflow(packet, "queued", { actor: "runner", reason: "in-run retry after interruption", evidence: { previousStatus: "interrupted", previousError } });
+      } catch { packet.status = "queued"; packet.workflowState = "queued"; }
+      packet.status = "queued";
+      packet.lastError = null;
+      packet.finishedAt = null;
+      packet.recoveredAt = Date.now();
+      refreshSprintStats(sprint);
+      persist();
+      return true;
+    };
     const useGlobalSlotPool = Boolean(sprint.workstreamId || sprint.globalSlotPool || env.TIDE_GLOBAL_SLOT_POOL === "1");
     const globalSlotLimit = Math.max(1, Math.floor(Number(env.TIDE_SLOT_TARGET || sprint.slotPoolLimit || resolveSlotTarget(env)) || resolveSlotTarget(env)));
     const worker = async () => {
@@ -2277,6 +2324,11 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
         if (autoIntegrate && done.status === "awaiting_integration") {
           await autoIntegratePacket(done);
           results.push(summarizeDone(done, { integration: done.status }));
+          continue;
+        }
+        if (done.status === "interrupted" && requeueInterruptedInRun(done)) {
+          results.push(summarizeDone(done));
+          queue.push(done);
           continue;
         }
         results.push(summarizeDone(done));
