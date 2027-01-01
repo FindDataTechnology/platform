@@ -16,6 +16,15 @@
 
 细则与 8 条验证原则见 `docs/tide/development-philosophy.md`「可验证性原则（强制）」和 `docs/tide/verification-evidence.md`。
 
+## 能力组装范式（范式级，强制）
+
+**Ability 不只是后端契约，而是平台级、可版本化、可装配的能力包；pack 只做语义引用与组合，不复制实现。**
+
+- Ability 交付面 = `contract`（必须）+ `toolkit` / `components` / `dashboards`（可选）；会议、Chat 等横向能力归平台 Ability，由多个 pack 按 id + 版本范围语义引用，禁止各产品线私有复制。
+- 组件按 headless / 原子 / 复合分层，主题、i18n、鉴权、租户、当前用户、路由由宿主注入；Ability 不得依赖具体 pack 或硬编码路由，权限与租户隔离在服务端 Contract 执行。
+- 每个声明的 tool / component / widget 必须有契约测试或可运行证据；dashboard 是 widget + `workbench-spec/1` 模板，不是锁死整块页面。引用解析失败/版本不兼容必须可见降级，不得静默伪造。
+- 这是跨领域范式要求（下一轮 5 套业务范式 `0.5.0` 的必过项）；所有新增或修改的 Ability / pack / dashboard 立即遵循。裁决与清单见 `docs/adr/0038-ability-delivers-contract-toolkit-components-dashboard-kit.md`、`docs/domain-patterns/ability-composition-requirement.md`。
+
 **存量/传统项目接入 Tide**：走 `tide-adopt` 技能（`packs/tide-guide/skills/tide-adopt/SKILL.md`）与 `node scripts/tide-adopt.mjs audit|plan|bootstrap`——先只读审计定级（L0–L4）与缺口、再按迁移计划分批补蓝图/测试绑定/CI 与视觉证据；方案与六步法见 `docs/tide/adoption.md`。回补同样受上面的可验证性红线约束，`L4-tide-native` 不等于历史测试已全部绑定。
 
 ## 出片与发布：先跑一条命令，不要人工调查

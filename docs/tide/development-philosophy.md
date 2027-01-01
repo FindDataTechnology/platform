@@ -1,6 +1,6 @@
 # Tide 开发哲学与多模式选择手册（canonical）
 
-> 状态：v1.3（2026-12-30）。本文回答：经典开发方法在 AI 长期迭代中如何拆解为可插拔的**开发哲学（Mode）**、并行运行实例（Workstream）、通用执行体（Run/Packet）与阶段方法、门禁、角色、文档对象、能力装配；Sprint 只是部分 Mode（batch 策略）的可选批次形态，不再要求所有项目只遵循一种开发模式，也不要求同一时间只能有一个 mode。
+> 状态：v1.4（2027-01-01）。本文回答：经典开发方法在 AI 长期迭代中如何拆解为可插拔的**开发哲学（Mode）**、并行运行实例（Workstream）、通用执行体（Run/Packet）与阶段方法、门禁、角色、文档对象、能力装配；Sprint 只是部分 Mode（batch 策略）的可选批次形态，不再要求所有项目只遵循一种开发模式，也不要求同一时间只能有一个 mode。
 
 ## 一、核心判断：开发模式是“组合”，不是“唯一流派”
 
@@ -119,6 +119,17 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 8. **老测试逐步补挂**：仓内已有测试优先以文件级 selector 挂到对应故事场景（必要时加 `titleContains/titleIncludes`），视觉场景补 Playwright 用例并标 `visual:true`，持续消除“有测试但蓝图无验证证据”的空白。
 
 细节、命令与 CI 固定环节见 `docs/tide/verification-evidence.md`。
+
+## 能力组装范式（范式级，强制，2027-01-01）：Ability 是可复用能力包，Pack 只引用不复制
+
+**Ability 不是“只有后端 API 的契约”，而是平台级、可版本化、可装配的能力包；pack 通过语义引用把能力组装成产品，不复制实现。** 这是与可验证性同等重要的软件设计原则，适用于 Tide 软件设计、FACET/Ability 层、领域范式、pack、dashboard 与智能体构建应用的全过程；裁决见 `docs/adr/0038-ability-delivers-contract-toolkit-components-dashboard-kit.md`，领域迁移清单见 `docs/domain-patterns/ability-composition-requirement.md`。
+
+1. **平台级归属，pack 只是消费方**：会议、Chat、录音转写与纪要、通知等横向能力是平台级 Ability，可被多个 pack 同时引用；依赖方向固定为 `pack → ability`，Ability 不得依赖具体 pack、pack 路由或 pack 私有状态，任何产品线不得再私有复制一套。
+2. **四类交付面，按需声明**：每个 Ability 必须有 `contract`（API/数据模型/权限/租户边界/验证）；可选提供 `toolkit`（给智能体调用的工具：schema、权限、示例、评测）、`components`（宿主可嵌入 UI：headless hooks、原子组件、复合组件）与 `dashboards`（widget + `workbench-spec/1` 模板）。不是每个 Ability 四样都要有，但声明了 UI 消费面就必须有组件契约、宿主注入协议与运行证据。
+3. **pack 语义引用 + 宿主注入**：pack manifest / dashboard 只按 `abilityId` + 版本范围引用（如 `meeting: "^1.2"`、`chat: "^1.0"`）；宿主统一注入主题、i18n、鉴权、租户、当前用户、路由与降级策略。组件不直接读 pack 私有状态、不硬编码全局路由，权限与租户隔离在服务端 Contract 执行（隐藏按钮不算鉴权）。
+4. **分层复用，不做巨型 UI 单体**：Ability 提供原子组件、复合组件（如 `ChatPanel` / `ChatDock` / `Thread`、`RecordingButton` / `MinutesEditor`）与可组合 dashboard 模板；pack 负责页面编排、品牌与业务组合，可组合/裁剪/覆写 widget 模板。
+5. **每个交付面都要有证据**：声明的 tool / component / widget 必须有契约测试或可运行证据，UI 面按可验证性红线留视觉证据；引用解析失败、版本不兼容或宿主能力缺失时必须可见降级，不得静默伪造。每次新增面走语义化版本，破坏性变更升 major 并声明迁移。
+6. **范式级迁移，不做一次性大爆炸**：本要求进入下一轮领域范式（5 套业务范式 `0.5.0`）的必过门，经 `domain-pattern` 的版本化、blueprint pin 与逐域迁移落地；0.5.0 迁移完成前，所有新增/修改的 Ability、pack 与 dashboard 立即按本原则审查。先用 `meeting` 与 `chat` 两个平台 Ability 各被 ≥2 个 pack 引用做样板验证，再推广到其他横向能力。
 
 ## 七、AI 长期协作的组织原则
 

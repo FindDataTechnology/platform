@@ -1,6 +1,6 @@
 # 领域范式（Domain Pattern）设计
 
-> 状态：2026-12-31 已落地（6 套范式 `status: active`：5 套业务范式现行为 0.4.0，新增 `orchestration-solution@1.0.0` 领域编排解决模式；0.1.0/0.2.0/0.3.0 历史版本保留；17 个领域全部 pin 0.4.0、0 豁免；构造器、编排巡检、门禁、模块证据与 18 槽 ACP 规划均已进仓）
+> 状态：2026-12-31 已落地（6 套范式 `status: active`：5 套业务范式现行为 0.4.0，新增 `orchestration-solution@1.0.0` 领域编排解决模式；0.1.0/0.2.0/0.3.0 历史版本保留；17 个领域全部 pin 0.4.0、0 豁免；构造器、编排巡检、门禁、模块证据与 18 槽 ACP 规划均已进仓）。2027-01-01 新增跨领域**范式要求**：Ability 组装范式（Ability 交付 `contract` + 可选 `toolkit` / `components` / `dashboards`，pack 语义引用不复制；纳入下一轮业务范式 `0.5.0` 统一迁移，见 `ability-composition-requirement.md`）
 > 定位：**领域构筑与维护方法的正式设计**。领域蓝图回答“这个领域要什么”，领域范式回答“这一类领域怎么造、怎么维护、怎么随版本升级”；二者分离，各自版本化。
 > 机器可读对象：本目录 `patterns/<id>@<version>.yaml`（6 套范式 × 多版本，共 21 个版本）、`domain-pattern-map.yaml`（17 个领域 → 范式对照）、`platform-capabilities.yaml`（平台能力注册表：`1.1.0`，20 项平台能力 / 28 个登记实现 / 73 个导出符号）。
 
@@ -64,6 +64,16 @@ Tide 侧新增 `modes/orchestration-solution/mode.json`（extends `pattern-shapi
 0.3.0 平台能力绑定要点：`analysis-workbench` / `retrieval-catalog` / `transaction-fulfillment` 必备 `connector-ability`、`credential-resolve`、`ability-runtime`、`ability-contract`、`ability-manifest`、`rbac-decision`、`artifact-ledger`、`ability-i18n`（`analysis-workbench` / `retrieval-catalog` 另含条件绑定 `notification-router`、`usage-attribution`，`transaction-fulfillment` 另含 `notification-router`、`usage-attribution`、`audit-trail`）；`execution-tooling` 还必备 `goal-loop`、`notification-router`、`usage-attribution`；`surface-entry` 绑定 `ability-store`、`ability-manifest`、`artifact-ledger`、`ability-i18n`（条件绑定 `notification-router`）。具体模块 `uses` 与禁止重造清单见各 `patterns/<id>@0.3.0.yaml`。
 
 每套的完整字段见 `patterns/<id>@<version>.yaml`。
+
+### 2027-01-01 范式要求：Ability 组装范式（跨领域，重大变更）
+
+用户 2027-01-01 裁决：**Ability 从“只有后端契约”调整为“平台级、可版本化、可装配能力包”**，
+可带 `contract`（必须）+ `toolkit` / `components` / `dashboards`（可选）；会议、Chat 等横向能力
+归平台 Ability，多个 pack 只按 `abilityId + 版本范围`语义引用并由宿主注入主题/i18n/鉴权/租户/路由，
+禁止产品线私有复制。这是范式级要求：下一轮 5 套业务范式 `0.5.0` 必须包含该要求，并通过既有
+`domain-pattern` 版本迁移链路逐域升级 17 个领域的 blueprint pin；迁移前新增或修改的 Ability / pack /
+dashboard 立即遵循。完整检查项、0.5.0 迁移方向与 `meeting` / `chat` 首样板见
+`ability-composition-requirement.md`，裁决见 `docs/adr/0038-ability-delivers-contract-toolkit-components-dashboard-kit.md`。
 
 ## 4. 领域 → 范式首版对照
 
