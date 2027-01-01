@@ -1,12 +1,12 @@
 # 教程：一次前端提交怎样变成可验收的截图与录屏
 
-> 本文由 CI 根据真实证据自动生成（2027-01-01T07:16:40Z），对应提交 `6151d418c142afa0e2e3c970445cdc200593d698`。不是手写说明；查看原始数据请读同目录 `manifest.json`。
+> 本文由 CI 根据真实证据自动生成（2027-01-01T07:32:09Z），对应提交 `6151d418c142afa0e2e3c970445cdc200593d698`。不是手写说明；查看原始数据请读同目录 `manifest.json`。
 
 ## 1. 这次 CI 证明了什么
 
 GitHub Actions 在提交 `6151d418c142afa0e2e3c970445cdc200593d698` 上汇总了两条真实运行 lane：
 
-- **mobile-gates**（run 53088469461，success）：在真 Chromium 的 390×844 手机视口里，用浅色与深色分别打开 11 条路由，检查横向溢出、控件点击尺寸、首屏预算与页面是否真正加载就绪；同时跑三端路由对账门。
+- **mobile-gates**（run 53107074868，success）：在真 Chromium 的 390×844 手机视口里，用浅色与深色分别打开 11 条路由，检查横向溢出、控件点击尺寸、首屏预算与页面是否真正加载就绪；同时跑三端路由对账门。
 - **app-e2e**（run 53088469470，success）：在 Android 模拟器与 iOS 模拟器里分别跑 Maestro 流程，留下每个检查点的截图与每段流程的录屏。
 
 证据结论：**pass**；手机两种配色各 11/11 与 11/11 路由通过；Android 29 张截图 + 8 段录屏；iOS 29 张截图 + 8 段录屏。
@@ -52,15 +52,15 @@ Android 模拟器（`android-e2e-evidence`）与 iOS 模拟器（`ios-e2e-eviden
 
 打开下面两个真实运行页面即可看到日志、产物与截图预览：
 
-- mobile-gates：https://github.com/FindDataTechnology/platform/actions/runs/53088469461
+- mobile-gates：https://github.com/FindDataTechnology/platform/actions/runs/53107074868
 - app-e2e：https://github.com/FindDataTechnology/platform/actions/runs/53088469470
-- 汇总工作流：https://github.com/FindDataTechnology/platform/actions/runs/53105703657
+- 汇总工作流：https://github.com/FindDataTechnology/platform/actions/runs/53107316598
 
 命令行下载原始产物：
 
 ```bash
-gh run download 53088469461 -R FindDataTechnology/platform -n mobile-viewport-evidence-ci-dbf5e8776e1389a59e42cc08e37cd2a0085af445 -D /tmp/ev-mobile
-gh run download 53088469461 -R FindDataTechnology/platform -n mobile-gate-evidence -D /tmp/ev-parity
+gh run download 53107074868 -R FindDataTechnology/platform -n mobile-viewport-evidence-ci-6151d418c142afa0e2e3c970445cdc200593d698 -D /tmp/ev-mobile
+gh run download 53107074868 -R FindDataTechnology/platform -n mobile-gate-evidence -D /tmp/ev-parity
 gh run download 53088469470 -R FindDataTechnology/platform -n android-e2e-evidence -D /tmp/ev-android
 gh run download 53088469470 -R FindDataTechnology/platform -n ios-e2e-evidence -D /tmp/ev-ios
 ```

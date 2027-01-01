@@ -7,7 +7,7 @@
     "Android 模拟器：29 张检查点截图 + 8 段录屏",
     "iOS 模拟器：29 张检查点截图 + 8 段录屏",
     "三端路由对账 48/48 已分类，未分类 0",
-    "证据来自 GitHub Actions runs 53088469461 (mobile-gates) 与 53088469470 (app-e2e)"
+    "证据来自 GitHub Actions runs 53107074868 (mobile-gates) 与 53088469470 (app-e2e)"
   ],
   "blueprint": {
     "blueprint": "product-blueprints/frontend-solution.yaml",
@@ -22,9 +22,9 @@
   },
   "runs": {
     "mobileGates": {
-      "runId": "53088469461",
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469461",
-      "headSha": "dbf5e8776e1389a59e42cc08e37cd2a0085af445"
+      "runId": "53107074868",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107074868",
+      "headSha": "6151d418c142afa0e2e3c970445cdc200593d698"
     },
     "appE2e": {
       "runId": "53088469470",
