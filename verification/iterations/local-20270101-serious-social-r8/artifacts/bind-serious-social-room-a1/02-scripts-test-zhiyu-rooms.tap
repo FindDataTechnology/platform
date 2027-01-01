@@ -1,0 +1,121 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [knowledge] index ready (0/0 concepts)
+# Subtest: 3.1 create/get/list; non-member gets 404
+ok 1 - 3.1 create/get/list; non-member gets 404
+  ---
+  duration_ms: 323.306083
+  type: 'test'
+  ...
+# Subtest: 3.2 hatch seeds provenance history from the cell export
+ok 2 - 3.2 hatch seeds provenance history from the cell export
+  ---
+  duration_ms: 196.681667
+  type: 'test'
+  ...
+# Subtest: 3.3 invite handshake: user accept lands a seat; stranger cannot accept
+ok 3 - 3.3 invite handshake: user accept lands a seat; stranger cannot accept
+  ---
+  duration_ms: 597.248041
+  type: 'test'
+  ...
+# Subtest: 3.4 facade invite policies: auto_accept seats immediately; ask waits; decline auto-declines
+ok 4 - 3.4 facade invite policies: auto_accept seats immediately; ask waits; decline auto-declines
+  ---
+  duration_ms: 628.783
+  type: 'test'
+  ...
+# Subtest: 3.5 leave: owner leave transfers to eldest user; messages blocked after owner-left end
+ok 5 - 3.5 leave: owner leave transfers to eldest user; messages blocked after owner-left end
+  ---
+  duration_ms: 806.4325
+  type: 'test'
+  ...
+# Subtest: 3.6 replyCap two-level config: patch honors bounds, clear falls back to default
+ok 6 - 3.6 replyCap two-level config: patch honors bounds, clear falls back to default
+  ---
+  duration_ms: 876.123625
+  type: 'test'
+  ...
+# Subtest: 3.9 ref case rules: emails lowercase, deployment refs keep case
+ok 7 - 3.9 ref case rules: emails lowercase, deployment refs keep case
+  ---
+  duration_ms: 910.2295
+  type: 'test'
+  ...
+# Subtest: 3.8 owner removes a member: removed seat loses read access, stranger cannot remove
+ok 8 - 3.8 owner removes a member: removed seat loses read access, stranger cannot remove
+  ---
+  duration_ms: 665.977167
+  type: 'test'
+  ...
+# [zhiyu] room zy_454f0ad34495391b0a auto-closed (idle)
+# Subtest: 3.7 idle auto-close: sweep ends stale rooms and streams room_ended(idle)
+ok 9 - 3.7 idle auto-close: sweep ends stale rooms and streams room_ended(idle)
+  ---
+  duration_ms: 469.611666
+  type: 'test'
+  ...
+# Subtest: 4.1 message send+read round trip with sender attribution
+ok 10 - 4.1 message send+read round trip with sender attribution
+  ---
+  duration_ms: 452.638166
+  type: 'test'
+  ...
+# Subtest: 4.2 SSE replays from `after` and streams new rows
+ok 11 - 4.2 SSE replays from `after` and streams new rows
+  ---
+  duration_ms: 365.059375
+  type: 'test'
+  ...
+# Subtest: 4.3 private window: visible to its member only
+ok 12 - 4.3 private window: visible to its member only
+  ---
+  duration_ms: 439.868125
+  type: 'test'
+  ...
+# Subtest: 4.4 speaking is implicit take-over: facade steps back to listening
+ok 13 - 4.4 speaking is implicit take-over: facade steps back to listening
+  ---
+  duration_ms: 495.596417
+  type: 'test'
+  ...
+# Subtest: 4.5 private send: exchange lands private档; shared reads exclude; -private settle + budget
+ok 14 - 4.5 private send: exchange lands private档; shared reads exclude; -private settle + budget
+  ---
+  duration_ms: 580.745417
+  type: 'test'
+  ...
+# Subtest: 4.6 private send: no active user seat → 403; nothing persists
+ok 15 - 4.6 private send: no active user seat → 403; nothing persists
+  ---
+  duration_ms: 500.95425
+  type: 'test'
+  ...
+# Subtest: 4.7 private send: facade absent → readable 409; nothing persists
+ok 16 - 4.7 private send: facade absent → readable 409; nothing persists
+  ---
+  duration_ms: 494.170084
+  type: 'test'
+  ...
+# Subtest: 4.8 private send: room over daily budget → honest refusal on the private档
+ok 17 - 4.8 private send: room over daily budget → honest refusal on the private档
+  ---
+  duration_ms: 830.484458
+  type: 'test'
+  ...
+# Subtest: billingMode: 主办可设 showcase / 非法值 400 / 非主办 403 / 详情可读
+ok 18 - billingMode: 主办可设 showcase / 非法值 400 / 非主办 403 / 详情可读
+  ---
+  duration_ms: 2090.325375
+  type: 'test'
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18957.704708
