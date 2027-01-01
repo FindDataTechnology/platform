@@ -68,4 +68,5 @@
 ## 8. 收尾
 
 - [ ] 8.1 仓库内不存在第二处自建登录实现（随 6.x 退役）。
-- [ ] 8.2 经验回写：把"看板形态越界 + 机器身份/事件账本/受控动作"的迁移与踩坑写进 `experience/`，sync + verify。
+- [x] 8.2 经验回写：`experience/ops-capability-not-dashboard-identity-ledger.md` 已写入并 `sync` + `verify`（209/209 在永忆与知库可读回，`staleHash:[]`）。
+- [x] 8.3 蓝图与验证登记（Tide 可追溯）：`product-blueprints/ops.yaml` v22 承载 4 条 story（`us-machine-identity-per-host` / `us-node-events-replayable` / `us-ops-agent-answers-without-web` / `us-controlled-component-install`（draft）），每条 `links.changes` 指回本 change；`acceptance.yaml` 声明 10 个场景，判据体是可跑的 `node --test`；`verification/bindings/ops.yaml` 4 条绑定（evidenceMode: real）。`check-product-blueprint changes` 对本 change 零报错、`--strict` 通过、`check-verifiability` OK。
