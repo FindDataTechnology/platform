@@ -38,7 +38,7 @@
     },
     {
       "domain": "law-workbench",
-      "label": "知验台（法律事项工作台）",
+      "label": "法律事项工作台（知验台 · 法律域）",
       "line": "lex",
       "state": "declared",
       "mode": "skill-first",
