@@ -134,6 +134,19 @@ export async function runFrontendEvidenceIngestCycle({
   pushRetryDelayMs = 2000,
 } = {}) {
   const ws = path.resolve(workspace);
+  // Fast-forward to the remote branch BEFORE ingest writes generated files so
+  // the merge runs on a clean worktree (a dirty tree turns a concurrent landing
+  // into a futile git-sync failure and leaves partial evidence behind).
+  if (!dryRun) {
+    const fetched = await git(["fetch", remote, branch], { cwd: ws, env });
+    if (!fetched?.ok) {
+      return { ok: false, stage: "git-fetch", workspace: ws, committed: false, pushed: false, error: tailOf(fetched) };
+    }
+    const synced = await git(["merge", "--ff-only", "FETCH_HEAD"], { cwd: ws, env });
+    if (!synced?.ok) {
+      return { ok: false, stage: "git-sync", workspace: ws, committed: false, pushed: false, error: tailOf(synced) };
+    }
+  }
   let res;
   try {
     res = await ingest({ workspace: ws, evidenceRoot, repo, runId, branch, dryRun, force, env, log });
@@ -165,17 +178,6 @@ export async function runFrontendEvidenceIngestCycle({
     bundle: res.bundle ?? null,
     producedPaths,
   };
-
-  // Fast-forward to the remote branch before staging so the ingest commit sits
-  // on the current main tip (avoids routine non-fast-forward on a busy repo).
-  const fetched = await git(["fetch", remote, branch], { cwd: ws, env });
-  if (!fetched?.ok) {
-    return { ...base, ok: false, stage: "git-fetch", committed: false, pushed: false, error: tailOf(fetched) };
-  }
-  const synced = await git(["merge", "--ff-only", "FETCH_HEAD"], { cwd: ws, env });
-  if (!synced?.ok) {
-    return { ...base, ok: false, stage: "git-sync", committed: false, pushed: false, error: tailOf(synced) };
-  }
 
   const add = await git(["add", "--", ...producedPaths], { cwd: ws, env });
   if (!add?.ok) return { ...base, ok: false, stage: "git-add", committed: false, pushed: false, error: tailOf(add) };
