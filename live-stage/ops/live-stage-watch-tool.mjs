@@ -10,8 +10,10 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
-const ROOT = process.env.LIVE_STAGE_ROOT || "D:/live-stage";
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = process.env.LIVE_STAGE_ROOT || path.resolve(HERE, "..");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.LIVE_STAGE_WATCH_PORT || 8791);
 const LOG = path.join(ROOT, "out", "watch-tool.log");
