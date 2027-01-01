@@ -1,0 +1,76 @@
+id: ability-hosting
+kind: acceptance
+asserts:
+  - 同一 ability 在两落位跑 conformance，五项语义全等则 parity 判 pass；改一个 allowTools 必判 blocked 并点名 server 与工具
+  - kernel 版本不锁步的落位在进入五项比较之前就被阻断（不产生"看起来只差一点"的误导性报告）
+  - 宿主能力档案含未定义字段必被拒绝并点名；未声明 redundancy 的宿主不得被判为支持多机冗余
+  - 部署单元缺戳或戳内 digest/version/kernelVersion 与宿主不符必被拒，且错误码可区分
+  - service 面：device 面禁 shell 直通、data 面禁导原始行、heavy 面禁匿名、内联凭据必被拒；degraded 能力不得列工具
+  - 未配对设备调云端能力必 401 且不触达运行面；撤销设备后下一次请求即 403，不依赖令牌过期
+  - 配对必须带挑战 nonce + Ed25519 签名 + 公钥；重放、跨设备、篡改、过期一律拒绝
+  - 短期令牌绑定 tenant + ability@version + digest + 工具白名单 + TTL；令牌没写的工具一律 ability_tool_not_granted
+  - 软配额超限只限速不拦调用（allow=true, limited=true），deny 优先顺序不被绕过
+  - 计量同一 trace 重放只计一次且重复可见；缺租户归因落 unknown 并在报表里出现，不静默丢弃
+  - U/h/R 在分母缺失或为 0 时拒绝出数并列缺失项，不得输出 Infinity 或 0
+  - 云侧资源账可算：R = 本机常驻资源 / 云侧占用，用于证明"云上更省"而不是口头宣称
+scenarios:
+  - story: us-ability-cloud-hosting
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --test packages/facet-kernel/src/ability-parity.test.js'
+    expect: "fail 0"
+  - story: us-ability-cloud-hosting
+    scenario: A2
+    kind: command-succeeds
+    target: 'node --test packages/facet-kernel/src/ability-host-profile.test.js'
+    expect: "fail 0"
+  - story: us-ability-cloud-hosting
+    scenario: A3
+    kind: command-succeeds
+    target: 'node --test packages/facet-kernel/src/ability-service.test.js'
+    expect: "fail 0"
+  - story: us-ability-cloud-hosting
+    scenario: A4
+    kind: command-succeeds
+    target: 'node --test test/ability-deploy-stamp.test.mjs'
+    expect: "fail 0"
+  - story: us-ability-cloud-hosting
+    scenario: A5
+    kind: command-succeeds
+    target: 'node scripts/ability-hosting-demo.mjs'
+    expect: "20/20"
+  - story: us-ability-cloud-access-identity
+    scenario: A6
+    kind: command-succeeds
+    target: 'node --test test/ability-cloud-access.test.mjs'
+    expect: "fail 0"
+  - story: us-ability-cloud-access-identity
+    scenario: A7
+    kind: command-succeeds
+    target: 'node --test test/ability-device-challenge.test.mjs'
+    expect: "fail 0"
+  - story: us-ability-cloud-access-identity
+    scenario: A8
+    kind: command-succeeds
+    target: 'node --test test/ability-cloud-access-routes.test.mjs'
+    expect: "fail 0"
+  - story: us-ability-metering-data-model
+    scenario: A9
+    kind: command-succeeds
+    target: 'node --test test/ability-metering.test.mjs'
+    expect: "fail 0"
+  - story: us-ability-metering-data-model
+    scenario: A10
+    kind: command-succeeds
+    target: 'node scripts/ability-metering-report.mjs tests/fixtures/ability-metering/two-tenants.jsonl --json'
+    expect: '"deduped": 1'
+  - story: us-ability-metering-data-model
+    scenario: A11
+    kind: command-succeeds
+    target: 'node scripts/ability-metering-report.mjs tests/fixtures/ability-metering/two-tenants.jsonl --cloud {"provisionedUnits":120} --local {"provisionedUnits":43200} --json'
+    expect: '"R": 360'
+  - story: us-ability-on-demand-residency
+    scenario: A12
+    kind: command-succeeds
+    target: 'node --test packages/facet-kernel/src/ability-host-profile.test.js'
+    expect: "fail 0"

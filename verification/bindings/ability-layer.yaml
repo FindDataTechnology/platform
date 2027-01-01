@@ -83,3 +83,123 @@ bindings:
   - kind: playwright
     file: e2e/meeting-ability-widget.spec.js
     titleIncludes: 会议页在录音能力可用时渲染 meeting Ability widget，不可用时不渲染入口
+- id: bind-ability-cloud-hosting-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-cloud-hosting
+  scenario: A1
+  title: 五项语义闸门拦住工具面漂移
+  evidenceMode: mock
+  note: kernel 纯函数测试，逐项校验 digest/contract/toolSurface/promptSegment/scenarioStructure 的比较、kernel 版本不锁步先行阻断、enhancement 只标注不判定。
+  tests:
+  - kind: node
+    file: packages/facet-kernel/src/ability-parity.test.js
+- id: bind-ability-cloud-hosting-2
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-cloud-hosting
+  scenario: A2
+  title: 宿主能力档案字段集封闭、缺失即不支持
+  evidenceMode: mock
+  note: 未知字段拒绝、缺省不支持的判定全部是纯函数；未声明 redundancy 的宿主不得被判多机冗余。
+  tests:
+  - kind: node
+    file: packages/facet-kernel/src/ability-host-profile.test.js
+- id: bind-ability-cloud-hosting-3
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-cloud-hosting
+  scenario: A3
+  title: service 五面的越界声明被逐类拒绝
+  evidenceMode: mock
+  note: 内联凭据/device 裸 shell/heavy 匿名/data 导原始行四类越界各自有码；合法声明可投影为 ability-endpoints/1。
+  tests:
+  - kind: node
+    file: packages/facet-kernel/src/ability-service.test.js
+- id: bind-ability-cloud-hosting-4
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-cloud-hosting
+  scenario: A4
+  title: 部署戳四类错误码可区分
+  evidenceMode: mock
+  note: 缺戳/内核不符/digest 不符/版本不符分别命名，万星只运行带戳单元。
+  tests:
+  - kind: node
+    file: test/ability-deploy-stamp.test.mjs
+- id: bind-ability-cloud-hosting-5
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-cloud-hosting
+  scenario: A5
+  title: 端到端冒烟 20 项，含漂移模式仍 blocked
+  evidenceMode: real
+  note: 真实跑一遍 lib+kernel 的端到端路径（mount→契约→工具面→service→访问门→计量），--drift 证明闸门不是空转。
+  tests:
+  - kind: node
+    file: scripts/ability-hosting-demo.mjs
+- id: bind-ability-cloud-access-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-cloud-access-identity
+  scenario: A6
+  title: deny-first 裁决与软配额
+  evidenceMode: mock
+  note: 撤销/未登录/令牌/授权/软配额五段顺序与错误码；PG 落库版本不进 gate（gate 无 PG）。
+  tests:
+  - kind: node
+    file: test/ability-cloud-access.test.mjs
+- id: bind-ability-cloud-access-2
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-cloud-access-identity
+  scenario: A7
+  title: Ed25519 挑战应答拒绝重放/跨设备/篡改/过期
+  evidenceMode: mock
+  note: 真 Ed25519 密钥对生成与验签，四类异常各自有码；PEM 与 base64 SPKI 都覆盖。
+  tests:
+  - kind: node
+    file: test/ability-device-challenge.test.mjs
+- id: bind-ability-cloud-access-3
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-cloud-access-identity
+  scenario: A8
+  title: HTTP 面每入口都过权限判定，缺密钥不兜底
+  evidenceMode: mock
+  note: 用假 app 注册真实路由处理器；401/403(decisionId)/503 与 metering 写入的 subject 强制取自已认证身份。PG 多实例并发不进 gate。
+  tests:
+  - kind: node
+    file: test/ability-cloud-access-routes.test.mjs
+- id: bind-ability-metering-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-metering-data-model
+  scenario: A9
+  title: 采样归一/归因/幂等聚合/指标拒绝虚构
+  evidenceMode: mock
+  note: 重放只计一次、unknown 可见、分母为零拒绝出数，均为纯函数断言。
+  tests:
+  - kind: node
+    file: test/ability-metering.test.mjs
+- id: bind-ability-metering-2
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-metering-data-model
+  scenario: A10
+  title: 报表脚本对含重放的 JSONL 出 deduped=1
+  evidenceMode: real
+  note: 真实读文件跑 CLI；fixture 三行样本含一条 trace 重放。
+  tests:
+  - kind: node
+    file: scripts/ability-metering-report.mjs
+- id: bind-ability-metering-3
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-metering-data-model
+  scenario: A11
+  title: 云侧 vs 本机常驻资源账 R=360
+  evidenceMode: real
+  note: 同一脚本附资源账输出 U/h/R，作为"云上更省"的可复算证据，不是宣称。
+  tests:
+  - kind: node
+    file: scripts/ability-metering-report.mjs
+- id: bind-ability-on-demand-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-on-demand-residency
+  scenario: A12
+  title: 驻留支持与否由宿主档案字段判定
+  evidenceMode: mock
+  note: 本篇只到可判定层（warmPool/channelRouting 等字段存在与缺省不支持）；唤醒本体（沙箱冷启、warm 槽复用、会话跨唤醒身份不变）仍是 draft，未进本文档的验收。
+  tests:
+  - kind: node
+    file: packages/facet-kernel/src/ability-host-profile.test.js
