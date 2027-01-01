@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 // (createSession + turn) in THIS process — the CLI is the host, no platform
 // service in the path. Imported from the vendored tree; the published
 // dependency is declared in package.json (3.4).
-import { createSession } from "../../packages/facet-kernel/src/session.js";
+import { createSession, providerEnv } from "../../packages/facet-kernel/src/session.js";
 // facet-init-pack-factory 5.4: both chains are db-free now (the provider-doc
 // subset moved to lib/llm-provider-doc.js), so they can be static — the bundle
 // carries them and `facet init --factory` works from the published package.
@@ -41,7 +41,7 @@ import { createDshAdapterFactory, materializeDshProfile } from "../../packages/f
 // builtins only, no side effects): importing it costs nothing until a turn runs,
 // and dsh-only machines never spawn it.
 import { AcpHarnessAdapter } from "../../agent-runner/harness/acp.js";
-import { compileSandboxPolicy, filterSandboxEnv, buildSandboxSpawnSpec } from "../../lib/runtime-sandbox.js";
+import { compileSandboxPolicy, filterSandboxEnv, buildSandboxSpawnSpec, allowedDomainForUrl, allowedDomainsFromValue } from "../../lib/runtime-sandbox.js";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
 import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath } from "./harness-config.mjs";
@@ -8565,6 +8565,12 @@ export async function openAcpSession({ work, credential, model: requestedModel =
     ...(claudeExecutable ? { CLAUDE_CODE_EXECUTABLE: claudeExecutable } : {}),
     NO_COLOR: "1",
   };
+  const sessionProvider = { api: "anthropic", baseUrl: credential.baseUrl, apiKey: credential.apiKey, model: model || "agent-default" };
+  // The kernel merges providerEnv(sessionProvider) into spawnSpec.env AFTER
+  // openAcpSession returns. On Windows srt seals the sandbox child's env and
+  // our launcher payload is built here, so bind the same provider env vars
+  // into the filtered env now; createSession then lays the same values on top.
+  const providerBindings = providerEnv(sessionProvider);
   let spawnCommand = agent.command;
   let spawnArgs = agent.args;
   let spawnEnv = { ...process.env, ...explicitEnv };
@@ -8591,15 +8597,64 @@ export async function openAcpSession({ work, credential, model: requestedModel =
       ...(effectiveSandbox.workspaceRoot ? { workspaceRoot: effectiveSandbox.workspaceRoot } : {}),
     };
     const requireOsSandbox = effectiveSandbox.requireOsSandbox === true || process.env.FACET_SANDBOX_REQUIRE === "1";
+    // srt's allowlist proxy needs every host the agent legitimately talks to:
+    // the provider/credential base URL (work cards always carry one), base URLs
+    // the harness puts in its own env, plus any explicit declaration. Agent-login
+    // sessions have no URL (`baseUrl: "agent"` or empty) and call well-known
+    // model providers directly, so seed those well-known hosts rather than
+    // silently breaking interactive chat.
+    const sandboxAllowedDomains = new Set();
+    const addDomainSeed = (raw) => {
+      if (raw === undefined || raw === null) return;
+      const s = String(raw).trim();
+      if (!s) return;
+      const parsed = allowedDomainForUrl(s);
+      if (parsed) sandboxAllowedDomains.add(parsed);
+      else if (/^[a-z0-9.*_-]+:\d+$/i.test(s)) sandboxAllowedDomains.add(s.toLowerCase());
+    };
+    for (const d of Array.isArray(effectiveSandbox.allowedDomains) ? effectiveSandbox.allowedDomains : []) addDomainSeed(d);
+    for (const d of Array.isArray(effectiveSandbox.networkAllowlist) ? effectiveSandbox.networkAllowlist : []) addDomainSeed(d);
+    for (const d of allowedDomainsFromValue(credential?.baseUrl)) sandboxAllowedDomains.add(d);
+    for (const [k, v] of Object.entries(explicitEnv)) {
+      if (/(BASE_URL|BASE_URI|API_BASE|ENDPOINT|ENDPOINTS|_HOST)$/i.test(k)) {
+        for (const d of allowedDomainsFromValue(v)) sandboxAllowedDomains.add(d);
+      }
+    }
+    for (const raw of String(process.env.FACET_SANDBOX_ALLOWED_DOMAINS ?? "").split(",")) addDomainSeed(raw);
+    if (!allowedDomainForUrl(credential?.baseUrl)) {
+      for (const d of [
+        "api.anthropic.com:443",
+        "console.anthropic.com:443",
+        "api.openai.com:443",
+        "auth.openai.com:443",
+        "chatgpt.com:443",
+        "generativelanguage.googleapis.com:443",
+        "openrouter.ai:443",
+        "ark.cn-beijing.volces.com:443",
+        "api.deepseek.com:443",
+        "api.moonshot.cn:443",
+      ]) sandboxAllowedDomains.add(d);
+    }
+    const srtOptions = {
+      ...(effectiveSandbox.srtCliPath ? { srtCliPath: effectiveSandbox.srtCliPath } : {}),
+      ...(effectiveSandbox.srtNodePath ? { srtNodePath: effectiveSandbox.srtNodePath } : {}),
+      ...((effectiveSandbox.enableWeakerNestedSandbox ?? process.env.FACET_SANDBOX_WEAKER_NESTED === "1")
+        ? { enableWeakerNestedSandbox: true }
+        : {}),
+      allowedDomains: [...sandboxAllowedDomains],
+    };
     const policy = compileSandboxPolicy(boundary, {
       cwd: work,
       home: effectiveSandbox.home ?? homedir(),
       platform: effectiveSandbox.platform ?? process.platform,
-      sandboxExecPath: effectiveSandbox.sandboxExecPath ?? "/usr/bin/sandbox-exec",
+      ...srtOptions,
       allowOsSandbox: effectiveSandbox.allowOsSandbox !== false,
       requireOsSandbox,
     });
-    const filtered = filterSandboxEnv(process.env, { explicitEnv, policy });
+    const filtered = filterSandboxEnv(process.env, {
+      explicitEnv: { ...explicitEnv, ...providerBindings },
+      policy,
+    });
     const wrapped = buildSandboxSpawnSpec({
       command: agent.command,
       args: agent.args ?? [],
@@ -8608,7 +8663,7 @@ export async function openAcpSession({ work, credential, model: requestedModel =
       boundary,
       home: effectiveSandbox.home ?? homedir(),
       platform: effectiveSandbox.platform ?? process.platform,
-      sandboxExecPath: effectiveSandbox.sandboxExecPath ?? "/usr/bin/sandbox-exec",
+      ...srtOptions,
       allowOsSandbox: effectiveSandbox.allowOsSandbox !== false,
       requireOsSandbox,
     });
@@ -8639,7 +8694,7 @@ export async function openAcpSession({ work, credential, model: requestedModel =
       ...(systemPrompt ? { acpSystemPrompt: systemPrompt } : {}),
       ...(Array.isArray(mcpServers) && mcpServers.length > 0 ? { acpMcpServers: mcpServers } : {}),
     },
-    provider: { api: "anthropic", baseUrl: credential.baseUrl, apiKey: credential.apiKey, model: model || "agent-default" },
+    provider: sessionProvider,
     sessionId: usedSessionId,
   });
   return { session, agent, sessionId: usedSessionId, ...(sandboxEnforcement ? { sandboxEnforcement } : {}) };

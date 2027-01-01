@@ -333,6 +333,10 @@ const build = spawnSync(
     // imported command family touches capability-revisions (facet work /
     // facet core). Keep it external like better-sqlite3/pg.
     "--external:yaml",
+    // srt is resolved at run time via createRequire from the installed
+    // package (lib/runtime-sandbox.js); keep it out of the bundle.
+    "--external:@anthropic-ai/sandbox-runtime",
+    "--external:@anthropic-ai/sandbox-runtime/*",
     `--outfile=${bundle}`,
   ],
   { encoding: "utf8", cwd: repoRoot },

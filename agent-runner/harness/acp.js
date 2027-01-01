@@ -36,7 +36,7 @@
 // start fails the spawn (-32004 at the manager layer), a cancelled turn
 // settles -32001 through the manager's budget path.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createInterface } from "node:readline";
 import { isAbsolute, join, dirname } from "node:path";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
@@ -1317,8 +1317,15 @@ export class AcpHarnessAdapter {
     await new Promise((resolve) => {
       const killTree = (signal) => {
         try {
-          if (process.platform !== "win32" && proc.pid) process.kill(-proc.pid, signal);
-          else proc.kill(signal);
+          if (!proc.pid) return;
+          if (process.platform === "win32") {
+            // Windows has no process groups: kill the whole tree (the srt host
+            // bridge wraps the srt CLI, which spawns srt-win -> runner -> agent).
+            // A plain proc.kill would orphan the sandboxed agent.
+            spawnSync("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+          } else {
+            process.kill(-proc.pid, signal);
+          }
         } catch { /* gone */ }
       };
       const timer = setTimeout(() => {

@@ -1,13 +1,20 @@
 // harden-acp-runtime-boundary: the boundary is only real if the policy says so
 // and the spawn actually carries it. These are pure-policy assertions (no model,
-// no network); the live behaviour is proven by
-// scripts/probe-acp-boundary-closure.mjs against /usr/bin/sandbox-exec.
+// no network) against the srt settings + spawn argv; live behaviour is proven
+// by scripts/probe-acp-boundary-closure.mjs and
+// scripts/probe-local-sandbox-srt.mjs.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { compileSandboxPolicy, buildSandboxSpawnSpec } from "../lib/runtime-sandbox.js";
+import { spawn, spawnSync } from "node:child_process";
+import {
+  compileSandboxPolicy,
+  buildSandboxSpawnSpec,
+  allowedDomainForUrl,
+  allowedDomainsFromValue,
+} from "../lib/runtime-sandbox.js";
 import { acpLandingFor, assertContextLanding } from "../agent-runner/compose-acp.js";
 
 const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
@@ -19,15 +26,18 @@ const world = () => {
   fs.mkdirSync(path.join(home, ".config"), { recursive: true });
   fs.mkdirSync(path.join(home, ".codex", "sessions"), { recursive: true });
   fs.writeFileSync(path.join(home, ".codex", "config.toml"), "");
+  fs.mkdirSync(path.join(home, ".ssh"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".ssh", "id_rsa"), "PRIVATE");
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-cwd-"));
   return { home: real(home), cwd: real(cwd) };
 };
 
 const boundary = { workspaceWrites: "task-cwd-only", hostWrites: "forbidden", secrets: "by-reference" };
+const settingsOf = (policy) => JSON.parse(policy.osSandbox.profile);
 
 test("write roots grant only runtime state, never the harness config tree", () => {
   const { home, cwd } = world();
-  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: "darwin" });
+  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: process.platform });
   assert.ok(policy.writeRoots.includes(path.join(home, ".claude", "projects")), "session log dir must be writable");
   assert.ok(policy.writeRoots.includes(path.join(home, ".codex", "sessions")), "codex sessions dir must be writable");
   assert.ok(!policy.writeRoots.includes(path.join(home, ".claude")), "~/.claude as a whole must NOT be writable");
@@ -36,59 +46,170 @@ test("write roots grant only runtime state, never the harness config tree", () =
   assert.ok(!policy.writeRoots.includes(path.join(home, "Doubao")), "the user workspace must NOT be writable");
 });
 
-test("profile carries explicit deny rules after the allow block", () => {
+test("srt settings carry explicit denyWrite + denyRead and glob rules for future files", () => {
   const { home, cwd } = world();
   const policy = compileSandboxPolicy(boundary, {
-    cwd, home, platform: "darwin", sandboxExecPath: process.execPath,
+    cwd, home, platform: process.platform, allowedDomains: ["api.example.com:443"],
   });
+  assert.equal(policy.osSandbox.engine, "srt");
+  assert.equal(policy.osSandbox.version, "0.0.84");
+  assert.equal(policy.osSandbox.backend, `${process.platform}:srt`);
+  assert.equal(policy.osSandbox.available, true);
+  const settings = settingsOf(policy);
   assert.ok(policy.writeDenies.some((d) => d.endsWith("/.claude/settings.json")));
   assert.ok(policy.writeDenies.some((d) => d.endsWith("/.codex/config.toml")));
   assert.ok(policy.writeDenies.some((d) => d.endsWith("/.config")));
-  const profile = policy.osSandbox.profile ?? "";
-  assert.match(profile, /\(deny file-write\*\)/);
-  const lastDeny = profile.lastIndexOf("(deny file-write*");
-  const allow = profile.indexOf("(allow file-write*");
-  assert.ok(lastDeny > allow, "deny block must come after the allow block (SBPL: later rules win)");
-  assert.match(profile, /subpath .*\.claude\/settings\.json/);
+  assert.ok(settings.filesystem.denyWrite.some((d) => d.endsWith("/.claude/settings.json")));
+  assert.ok(settings.filesystem.denyWrite.some((d) => d.endsWith("/.claude/settings.json*")), "glob must cover a not-yet-existing file");
+  assert.ok(settings.filesystem.denyWrite.some((d) => d.endsWith("/.codex/config.toml")));
+  assert.ok(settings.filesystem.denyRead.some((d) => d.endsWith("/.ssh")), "host credential stores are read-denied");
+  assert.deepEqual(settings.network.allowedDomains, ["api.example.com:443"]);
+  assert.equal(policy.network.enforced, true);
+  assert.equal(policy.reads.enforced, true);
 });
 
-test("doubao 自己的会话库 ~/Doubao/chats 在 deny 之后单独放行，~/Doubao 其余仍然禁写", () => {
+test("doubao 自己的会话库 ~/Doubao/chats 进入 allowWrite，~/Doubao 其余仍然禁写", () => {
   const { home, cwd } = world();
-  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: "darwin", sandboxExecPath: process.execPath });
+  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: process.platform });
   const chats = path.join(home, "Doubao", "chats");
+  const doubao = path.join(home, "Doubao");
   assert.deepEqual(policy.writeReAllows, [chats], "只开 chats 这一个子目录");
-  assert.ok(!policy.writeRoots.includes(path.join(home, "Doubao")), "整棵 ~/Doubao 不在写根里");
-  const profile = policy.osSandbox.profile ?? "";
-  const lastDeny = profile.lastIndexOf("(deny file-write*");
-  const lastAllow = profile.lastIndexOf("(allow file-write*");
-  assert.ok(lastAllow > lastDeny, "放行必须排在 deny 之后（SBPL 后者生效）");
-  assert.match(profile.slice(lastAllow), /subpath .*Doubao\/chats/);
+  assert.ok(!policy.writeRoots.includes(doubao), "整棵 ~/Doubao 不在写根里");
+  assert.ok(policy.effectiveWriteRoots.includes(chats), "chats 是 allowWrite 的一部分");
+  assert.ok(!policy.effectiveWriteRoots.includes(doubao), "~/.Doubao 本身不在 allowWrite");
+  const settings = settingsOf(policy);
+  assert.ok(settings.filesystem.allowWrite.includes(chats));
+  // srt denyWrite always wins, so the ancestor deny must be dropped; allow-only
+  // semantics keep the rest of ~/Doubao unwritable because it is not listed.
+  assert.ok(!settings.filesystem.denyWrite.includes(doubao));
+  assert.ok(!settings.filesystem.denyWrite.some((d) => d === `${doubao}*`));
+});
+
+test("srt is available on darwin/linux/win32 when the pinned package is installed", () => {
+  const { home, cwd } = world();
+  for (const platform of ["darwin", "linux", "win32"]) {
+    const policy = compileSandboxPolicy(boundary, { cwd, home, platform });
+    assert.equal(policy.osSandbox.available, true, platform);
+    assert.equal(policy.osSandbox.backend, `${platform}:srt`);
+    assert.equal(policy.network.backend, "srt-proxy-allowlist");
+  }
 });
 
 test("requireOsSandbox fails closed instead of pretending enforcement", () => {
   const { home, cwd } = world();
   assert.throws(
-    () => buildSandboxSpawnSpec({ command: "/bin/echo", args: ["x"], cwd, boundary, home, platform: "linux", requireOsSandbox: true }),
+    () => buildSandboxSpawnSpec({
+      command: "/bin/echo", args: ["x"], cwd, boundary, home,
+      platform: "linux", srtCliPath: "/nonexistent/srt/dist/cli.js", requireOsSandbox: true,
+    }),
     (err) => err.code === "SANDBOX_UNAVAILABLE" && /SANDBOX_UNAVAILABLE/.test(err.message),
   );
   // Without the requirement the same host degrades honestly (policy-only).
-  const spec = buildSandboxSpawnSpec({ command: "/bin/echo", args: ["x"], cwd, boundary, home, platform: "linux" });
+  const spec = buildSandboxSpawnSpec({
+    command: "/bin/echo", args: ["x"], cwd, boundary, home,
+    platform: "linux", srtCliPath: "/nonexistent/srt/dist/cli.js",
+  });
   assert.equal(spec.enforcement.hostWrites, "policy-only");
+  assert.equal(spec.enforcement.network, "declared-allowlist-audit-only");
 });
 
-test("darwin spawn spec wraps with sandbox-exec and reports what it does not cover", () => {
+test("spawn spec wraps with the pinned srt CLI and writes a per-spawn settings file", () => {
   const { home, cwd } = world();
   const spec = buildSandboxSpawnSpec({
     command: "/bin/echo", args: ["x"], cwd, boundary, home,
-    platform: "darwin", sandboxExecPath: process.execPath,
+    platform: process.platform, allowedDomains: ["api.anthropic.com:443"],
   });
   assert.equal(spec.command, process.execPath);
-  assert.deepEqual(spec.args.slice(0, 2), ["-p", spec.policy.osSandbox.profile]);
-  assert.equal(spec.enforcement.backend, "darwin:sandbox-exec");
-  assert.equal(spec.enforcement.reads, "unrestricted");
-  assert.equal(spec.enforcement.network, "declared-allowlist-audit-only");
+  assert.equal(spec.args[0], spec.policy.osSandbox.command);
+  assert.equal(spec.args[0].endsWith("/dist/cli.js"), true);
+  assert.deepEqual(spec.args.slice(1, 4), ["--settings", spec.policy.osSandbox.settingsPath, "--"]);
+  assert.deepEqual(spec.args.slice(4), ["/bin/echo", "x"]);
+  assert.equal(spec.enforcement.backend, `${process.platform}:srt`);
+  assert.equal(spec.enforcement.reads, "srt-deny-read");
+  assert.equal(spec.enforcement.network, "srt-proxy-allowlist");
   assert.equal(spec.enforcement.osSandboxRequired, false);
   assert.ok(Array.isArray(spec.enforcement.writeDenies) && spec.enforcement.writeDenies.length > 0);
+  const written = JSON.parse(fs.readFileSync(spec.policy.osSandbox.settingsPath, "utf8"));
+  assert.deepEqual(written.network.allowedDomains, ["api.anthropic.com:443"]);
+  assert.ok(written.filesystem.allowWrite.includes(cwd));
+  if (process.platform !== "win32") {
+    assert.equal(fs.statSync(spec.policy.osSandbox.settingsPath).mode & 0o777, 0o600);
+  }
+});
+
+test("Windows spawn spec routes stdin through the host bridge (srt-win exec has no stdin)", () => {
+  const { home, cwd } = world();
+  const spec = buildSandboxSpawnSpec({
+    command: process.execPath, args: ["agent.js"], cwd, boundary, home,
+    platform: "win32", allowedDomains: ["api.anthropic.com:443"],
+  });
+  assert.equal(spec.enforcement.backend, "win32:srt");
+  assert.equal(spec.args[0].endsWith(".cjs"), true, "args[0] is the host bridge script");
+  assert.match(path.basename(spec.args[0]), /^\.facet-srt-win-bridge-[0-9a-f]+\.cjs$/);
+  assert.match(path.basename(spec.args[1]), /^\.facet-srt-win-stdin-\d+-[0-9a-f]+\.relay$/);
+  assert.equal(path.dirname(spec.args[1]), cwd, "relay lives in the allowWrite task cwd");
+  assert.equal(spec.args[2], spec.policy.osSandbox.command);
+  assert.deepEqual(spec.args.slice(3, 6), ["--settings", spec.policy.osSandbox.settingsPath, "-c"]);
+  assert.match(spec.args[6], /facet-srt-win-launcher-[0-9a-f]+\.cjs/);
+  assert.match(spec.args[6], /facet-srt-win-payload-[0-9a-f]+\.json/);
+  const payloadFile = (fs.readdirSync(cwd).find((f) => /^\.facet-srt-win-payload-/.test(f)) || "");
+  assert.ok(payloadFile, "payload is materialized in cwd");
+  const payload = JSON.parse(fs.readFileSync(path.join(cwd, payloadFile), "utf8"));
+  assert.equal(payload.stdinRelay, spec.args[1]);
+  const check = spawnSync(process.execPath, ["--check", spec.args[0]], { encoding: "utf8" });
+  assert.equal(check.status, 0, check.stderr);
+  const launcher = fs.readFileSync(path.join(cwd, fs.readdirSync(cwd).find((f) => /^\.facet-srt-win-launcher-/.test(f))), "utf8");
+  assert.match(launcher, /stdinRelay/);
+  assert.match(launcher, /pumpRelay/);
+  assert.match(launcher, /child\.stdin\.end\(\)/);
+});
+
+test("Windows host bridge forwards stdin to the wrapped process and cleans the relay", async () => {
+  const { home, cwd } = world();
+  const spec = buildSandboxSpawnSpec({
+    command: process.execPath, args: ["agent.js"], cwd, boundary, home, platform: "win32",
+  });
+  const bridgeScript = spec.args[0];
+  // Stand-in for the srt CLI + in-sandbox launcher: tail the relay file the
+  // bridge writes (this is exactly what the Windows launcher does) and echo.
+  const fakeSrt = path.join(cwd, "fake-srt-cli.cjs");
+  fs.writeFileSync(fakeSrt, `const fs = require("node:fs");\n` +
+    `const relay = process.argv[2]; const eof = relay + ".eof"; let off = 0;\n` +
+    `const t = setInterval(() => {\n` +
+    `  try { const st = fs.statSync(relay); if (st.size > off) { const len = st.size - off; const buf = Buffer.alloc(len);\n` +
+    `    const fd = fs.openSync(relay, "r"); const n = fs.readSync(fd, buf, 0, len, off); fs.closeSync(fd); off += n;\n` +
+    `    process.stdout.write("ECHO:" + buf.subarray(0, n).toString()); } } catch {}\n` +
+    `  if (fs.existsSync(eof)) { clearInterval(t); process.exit(0); }\n` +
+    `}, 10);\n`);
+  const relayPath = path.join(cwd, ".relay-test.relay");
+  const child = spawn(process.execPath, [bridgeScript, relayPath, fakeSrt, relayPath], {
+    cwd, env: { ...process.env }, stdio: ["pipe", "pipe", "pipe"],
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (d) => { stdout += String(d); });
+  child.stderr.on("data", (d) => { stderr += String(d); });
+  child.stdin.write("hello\n");
+  for (let i = 0; i < 100 && !stdout.includes("ECHO:hello"); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.ok(fs.existsSync(relayPath), "relay file exists while the session is live");
+  assert.match(stdout, /ECHO:hello/, `first chunk delivered (got ${JSON.stringify(stdout)}; ${stderr})`);
+  child.stdin.write("world\n");
+  child.stdin.end();
+  const code = await new Promise((resolve) => child.once("exit", (c) => resolve(c)));
+  assert.equal(code, 0, stderr);
+  assert.match(stdout, /ECHO:hello/);
+  assert.match(stdout, /ECHO:world/);
+  assert.equal(fs.existsSync(relayPath), false, "relay is removed on exit");
+  assert.equal(fs.existsSync(`${relayPath}.eof`), false, "eof marker is removed on exit");
+});
+
+test("URL allowlist parsing normalizes only http(s) URLs with explicit ports", () => {
+  assert.equal(allowedDomainForUrl("https://api.example.com/v1"), "api.example.com:443");
+  assert.equal(allowedDomainForUrl("http://127.0.0.1:8787/v1"), "127.0.0.1:8787");
+  assert.equal(allowedDomainForUrl("agent"), null);
+  assert.deepEqual(allowedDomainsFromValue("http://localhost:9000/x,https://b.example.com"), ["localhost:9000", "b.example.com:443"]);
 });
 
 test("landing is refused when the harness has no spot for the declared context", () => {

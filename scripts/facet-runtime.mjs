@@ -760,7 +760,7 @@ export function materializeWebNodeModules(releaseDir, sharedWebNodeModules) {
 export function materializeRootNodeModules(
   releaseDir,
   sharedNodeModules,
-  { overrideNodeModules = null, required = ["pg"] } = {},
+  { overrideNodeModules = null, required = ["pg", "@anthropic-ai/sandbox-runtime"] } = {},
 ) {
   const target = path.join(releaseDir, "node_modules");
   if (!sharedNodeModules || !fs.existsSync(sharedNodeModules)) {

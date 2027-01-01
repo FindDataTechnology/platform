@@ -17,6 +17,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "0.0.84",
     "@deepseek-ai/dsh": "0.2.2-rc.5",
     "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.5",
     "@deepseek-ai/dsh-sdk-minimal": "0.2.2-rc.5",

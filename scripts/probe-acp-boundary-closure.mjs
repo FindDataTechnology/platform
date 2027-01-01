@@ -53,7 +53,7 @@ if (wants("us-collab-runtime-enforcement-closure", "ac-runtime-boundary-write-de
   const stdout = out.stdout ?? "";
   const ok = ["OK-CWD", "DENY-SETTINGS", "DENY-CODEX", "DENY-DOUBAO", "DENY-HOME", "OK-TMP"]
     .every((needle) => stdout.includes(needle))
-    && spec.enforcement.backend === "darwin:sandbox-exec";
+    && spec.enforcement.backend === `${process.platform}:srt`;
   record("us-collab-runtime-enforcement-closure", "ac-runtime-boundary-write-denies", ok,
     `backend=${spec.enforcement.backend} stdout=${JSON.stringify(stdout.trim())}`);
 }
@@ -65,11 +65,19 @@ if (wants("us-collab-runtime-enforcement-closure", "ac-runtime-boundary-chat-def
     && /workspaceWrites: "task-cwd-only", hostWrites: "forbidden"/.test(facetSource)
     && /effectiveSandbox\.requireOsSandbox === true \|\| process\.env\.FACET_SANDBOX_REQUIRE === "1"/.test(facetSource);
   // And the boundary that lane applies is one the OS backend actually accepts.
-  const policy = compileSandboxPolicy(BOUNDARY, { cwd: work, home, platform: "darwin" });
-  const probe = spawnSync("/usr/bin/sandbox-exec", ["-p", policy.osSandbox.profile, "/bin/echo", "profile-ok"], { encoding: "utf8" });
-  const ok = wired && probe.status === 0 && String(probe.stdout).includes("profile-ok");
+  const spec = buildSandboxSpawnSpec({
+    command: "/bin/echo",
+    args: ["profile-ok"],
+    cwd: work,
+    boundary: BOUNDARY,
+    home,
+    env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: home, TMPDIR: os.tmpdir() },
+  });
+  const probe = spawnSync(spec.command, spec.args, { cwd: spec.cwd, env: spec.env, encoding: "utf8" });
+  const ok = wired && probe.status === 0 && String(probe.stdout).includes("profile-ok")
+    && spec.enforcement.backend === `${process.platform}:srt`;
   record("us-collab-runtime-enforcement-closure", "ac-runtime-boundary-chat-default", ok,
-    `wired=${wired} sandboxExecStatus=${probe.status} stderr=${(probe.stderr || "").trim().slice(0, 160)}`);
+    `wired=${wired} backend=${spec.enforcement.backend} status=${probe.status} stderr=${(probe.stderr || "").trim().slice(0, 160)}`);
 }
 
 // ── scenario 3: a declared persona with nowhere to land is refused ──────────

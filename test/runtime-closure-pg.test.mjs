@@ -13,6 +13,7 @@ import {
   compileSandboxPolicy,
   filterSandboxEnv,
   buildSandboxSpawnSpec,
+  resolveSrtCliPath,
 } from "../lib/runtime-sandbox.js";
 import {
   capabilityAtomsFromManifest,
@@ -55,7 +56,7 @@ test("sandbox policy: secrets by reference filters ambient credentials, keeps sa
   assert.equal(filtered.SOME_RANDOM_FLAG, "kept");
 });
 
-test("sandbox policy: host writes outside task cwd are denied by sandbox-exec", { skip: process.platform !== "darwin" || !fs.existsSync("/usr/bin/sandbox-exec") }, () => {
+test("sandbox policy: host writes outside task cwd are denied by srt", { skip: process.platform === "win32" || !resolveSrtCliPath() }, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sbx-os-"));
   const ws = path.join(root, "ws");
   // A sibling under os.tmpdir would itself be inside the sandbox's temp
@@ -71,7 +72,8 @@ test("sandbox policy: host writes outside task cwd are denied by sandbox-exec", 
     cwd: ws,
     boundary: { workspaceWrites: "task-cwd-only", hostWrites: "forbidden", secrets: "by-reference" },
   });
-  assert.equal(spec.command, "/usr/bin/sandbox-exec");
+  assert.equal(spec.command, process.execPath);
+  assert.equal(spec.args[0], resolveSrtCliPath());
   assert.equal(spec.enforcement.workspaceWrites, "os-sandbox");
   assert.equal(spec.enforcement.hostWrites, "os-sandbox");
   const r = spawnSync(spec.command, spec.args, { cwd: ws, env: spec.env, encoding: "utf8" });

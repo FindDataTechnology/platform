@@ -96,8 +96,9 @@ function initSyncFixture(t) {
   const sharedHost = path.join(root, "shared-host-node-modules");
   const sharedWeb = path.join(root, "shared-web-node-modules");
   for (const dir of [sharedNodeModules, sharedHost, sharedWeb]) fs.mkdirSync(dir, { recursive: true });
-  // The runtime requires pg; a fixture stub is enough for build materialization.
+  // The runtime requires pg and srt; fixture stubs are enough for build materialization.
   writeFile(sharedNodeModules, "pg/index.js", "module.exports = {};\n");
+  writeFile(sharedNodeModules, "@anthropic-ai/sandbox-runtime/package.json", "{\"version\":\"0.0.84\"}\n");
   const config = {
     repo,
     remote: "origin",
@@ -351,6 +352,7 @@ test("materializeRootNodeModules links shared deps and overrides required runtim
   const shared = path.join(root, "shared-root-node-modules");
   const overrides = path.join(root, "deps", "root", "node_modules");
   writeFile(shared, "foo/index.js", "module.exports = 1;\n");
+  writeFile(shared, "@anthropic-ai/sandbox-runtime/package.json", "{\"version\":\"0.0.84\"}\n");
   writeFile(shared, "pg/index.js", "broken shared pg\n");
   writeFile(overrides, "pg/index.js", "module.exports = 'runtime pg';\n");
   const release = path.join(root, "release");
@@ -363,6 +365,7 @@ test("materializeRootNodeModules links shared deps and overrides required runtim
 
   const noPg = path.join(root, "no-pg-node-modules");
   writeFile(noPg, "foo/index.js", "module.exports = 1;\n");
+  writeFile(noPg, "@anthropic-ai/sandbox-runtime/package.json", "{\"version\":\"0.0.84\"}\n");
   const release2 = path.join(root, "release2");
   fs.mkdirSync(release2, { recursive: true });
   assert.throws(
