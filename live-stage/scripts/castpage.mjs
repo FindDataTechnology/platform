@@ -1,0 +1,11 @@
+import { chromium } from "playwright-core";
+const b = await chromium.connectOverCDP("http://127.0.0.1:9222");
+const ctx = b.contexts()[0];
+const p = await ctx.newPage();
+await p.setViewportSize({ width: 1080, height: 1920 });
+await p.goto("http://127.0.0.1:8787/cast.html", { waitUntil: "load" });
+await p.waitForTimeout(2500);
+await p.screenshot({ path: "D:\\live-stage\\out\\cast-page.png" });
+console.log("shot ok");
+await p.close();
+process.exit(0);

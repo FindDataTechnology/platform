@@ -1,0 +1,304 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "investment-research-solution",
+  "title": "商业分析能力解决方案（柏讯 · 商业与投研决策）",
+  "version": "1.1.1",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "investment-research",
+  "pack": "wire-investment-research",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "柏讯 · 商业分析围绕商业与投研决策装配信息源、分析工具与看板，覆盖单店经营、宏观/国家/区域、行业/产业链与上市公司基本面/估值/投资建议，交付可执行建议与商业计划书（专用模板待建）。",
+    "capabilities": [
+      {
+        "id": "info-source-dashboard",
+        "summary": "按商业问题列出信息源、指标口径、地区年份、工具、看板指标与缺口清单",
+        "status": "declared",
+        "roles": [
+          "store-advisor",
+          "equity-analyst",
+          "industry-macro-analyst",
+          "ai-agent-harness"
+        ],
+        "skills": [
+          "info-source-dashboard"
+        ]
+      },
+      {
+        "id": "store-business-checkup",
+        "summary": "单店/开店经营体检：盈亏平衡、毛利率结构、现金流与账期、行业代理信号，以及 3–5 条可执行行动清单",
+        "status": "declared",
+        "roles": [
+          "store-advisor",
+          "ai-agent-harness"
+        ],
+        "skills": [
+          "store-business-checkup",
+          "mb-business-checkup",
+          "mb-breakeven-calculator",
+          "mb-margin-structure-calculator",
+          "mb-cashflow-terms-calculator",
+          "mb-signal-catering",
+          "mb-signal-retail"
+        ]
+      },
+      {
+        "id": "macro-region-analysis",
+        "summary": "宏观六域扫描、周期象限、领先-同步-滞后分层、拐点与传导链，以及 World Bank/省际/城市对照",
+        "status": "declared",
+        "roles": [
+          "equity-analyst",
+          "industry-macro-analyst",
+          "ai-agent-harness"
+        ],
+        "skills": [
+          "macro-cycle-analysis",
+          "regional-economy-compare",
+          "china-macro-brief-workflow"
+        ]
+      },
+      {
+        "id": "industry-chain-analysis",
+        "summary": "行业格局四要素、产业链传导四问、GTA 财务面板实证与景气位置三层对照",
+        "status": "declared",
+        "roles": [
+          "equity-analyst",
+          "industry-macro-analyst",
+          "ai-agent-harness"
+        ],
+        "skills": [
+          "industry-chain-analysis"
+        ]
+      },
+      {
+        "id": "corporate-investment-advice",
+        "summary": "上市公司三表速览、杜邦分解、现金流质量、红旗、财报前瞻/复盘、条件满足时估值与投资建议卡（方向/标的/仓位区间/触发/止损/时间尺度/置信度/风险/失效条件）",
+        "status": "declared",
+        "roles": [
+          "equity-analyst",
+          "industry-macro-analyst",
+          "ai-agent-harness"
+        ],
+        "skills": [
+          "corporate-fundamental-analysis",
+          "earnings-cycle-analysis",
+          "equity-valuation",
+          "stock-research-workflow"
+        ]
+      },
+      {
+        "id": "business-plan-deliverable",
+        "summary": "商业计划书：目标/市场/竞争/商业模式/财务假设/情景与敏感性/风险/行动",
+        "status": "declared",
+        "roles": [
+          "store-advisor",
+          "equity-analyst"
+        ],
+        "skills": [
+          "business-plan-draft"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "store-advisor",
+        "required": [
+          "wire-investment-research:info-source-dashboard",
+          "wire-investment-research:store-business-checkup"
+        ],
+        "optional": [
+          "wire-investment-research:business-plan-deliverable"
+        ],
+        "budget": {
+          "maxTokens": 6500,
+          "maxOptional": 1
+        }
+      },
+      {
+        "role": "equity-analyst",
+        "required": [
+          "wire-investment-research:info-source-dashboard",
+          "wire-investment-research:corporate-investment-advice",
+          "wire-investment-research:macro-region-analysis",
+          "wire-investment-research:industry-chain-analysis"
+        ],
+        "optional": [
+          "wire-investment-research:business-plan-deliverable"
+        ],
+        "budget": {
+          "maxTokens": 9000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "market.valuation.read"
+        ]
+      },
+      {
+        "role": "industry-macro-analyst",
+        "required": [
+          "wire-investment-research:info-source-dashboard",
+          "wire-investment-research:macro-region-analysis",
+          "wire-investment-research:industry-chain-analysis"
+        ],
+        "optional": [
+          "wire-investment-research:corporate-investment-advice"
+        ],
+        "budget": {
+          "maxTokens": 8000,
+          "maxOptional": 1
+        }
+      },
+      {
+        "role": "ai-agent-harness",
+        "required": [
+          "wire-investment-research:info-source-dashboard",
+          "wire-investment-research:macro-region-analysis",
+          "wire-investment-research:industry-chain-analysis",
+          "wire-investment-research:corporate-investment-advice"
+        ],
+        "optional": [
+          "wire-investment-research:store-business-checkup"
+        ],
+        "budget": {
+          "maxTokens": 7000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "business-mcp.call"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "fd-find-data-business-mcp 有 26 个域工具（9 源 search/read + 8 工具 daas 供给域）+ 5 个核心读工具；GTA 上市公司财务面板 1,000+ 变量；World Bank 1,499 / 统计年鉴 53,925 / GTA 1,468 / 中国城市面板 209 指标锚点",
+        "source": "packs/wire-investment-research/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "fd-vertical-packs 有 42 个垂类技能（含 mb-business-checkup、3 个计算器、餐饮/零售信号、宏观/行业链/基本面/估值/区域经济等）；DAAS 161 工具 / 9 组 / 13 产品 skill",
+        "source": "packs/wire-investment-research/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "商业分析试点 manifest 提供 info-source-dashboard / store-business-checkup / business-plan-draft 三个真实技能；商业计划书专用模板仍待建（business-plan-draft 自身须标「模板待建」）；投资建议卡端到端、回测/胜率校准未验证；小微工商登记最新 2023 批次且无关店口径",
+        "source": "pilots/ability-v1/packs/commercial-analysis/manifest.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "ability-v1 商业分析试点已有 7 个能力原子、3 个岗位档案及店铺装配样例，作为本 pack 的历史试点实例",
+        "source": "pilots/ability-v1/README.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/wire-investment-research 与 python3 packs/wire-investment-research/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/wire-investment-research/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "商业计划书专用模板待建（business-plan-draft 试点技能已存在，但技能自身须显式标「模板待建」），当前只能给章节规范与假设/情景/待验证项（R-02）",
+      "小微/单店数据为历史批次（工商最新 2023、滞后约 3 年），无注销/吊销/关店口径，无实时客流、租金与区县以下颗粒度，城市/行业均值不能套单店（R-03）",
+      "估值需本地 DAAS 价格/市值通道，未连接不给目标价；宏观无收益率曲线/实际利率分解/利率互换；行业链不做未上市/海外实证（R-04）",
+      "投资建议卡端到端、回测/胜率/置信度校准、fd-sentiment v3、fd-openbb terms、代理信号有效性均未验证；对外发布具体投资建议需持牌主体复核并承担适当性/合规责任（R-07/R-08）",
+      "目录金样本 domain-entry.json 仍含旧边界「不做投资建议、不给买卖指令或仓位时点」，与 v3 商业分析口径（可给建议，对外需持牌复核）冲突，需刷新源目录与快照"
+    ],
+    "next_steps": [
+      "M1 建商业计划书专用模板（试点技能 business-plan-draft 已绑定），在此之前所有商业计划书标「模板待建」并写假设/情景/待验证项",
+      "M2 跑通开店 + 上市公司两个标杆场景并落带日期的端到端回执",
+      "补代理信号校准、回测/胜率与投资建议卡验证；刷新 domains.json/蓝图旧边界冲突"
+    ],
+    "decisions": [
+      {
+        "decision": "可给经营建议、商业计划建议与投资建议；不承诺收益/保本/胜率，不代客下单/托管资金，交易执行归 securities-trading",
+        "consequence": "对外发布具体投资建议前需持牌主体复核并承担适当性/合规责任"
+      },
+      {
+        "decision": "单店金额/比率只能由三个计算器产出并附公式/输入/来源；缺数据标「未取到」，禁止零填充或记忆补位",
+        "consequence": "未安装计算器只能给公式骨架与待补参数，金额标〔待算〕"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/wire-investment-research/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/wire-investment-research/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/wire-investment-research/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/wire-investment-research/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/wire-investment-research/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/wire-investment-research/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/wire-investment-research/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/wire-investment-research/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/wire-investment-research/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/wire-investment-research/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/wire-investment-research/architecture/04-capability-map.c4"
+    },
+    {
+      "id": "ability-v1-pilot-readme",
+      "path": "../../../pilots/ability-v1/README.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/wire-investment-research 真源生成领域能力解决方案：6 个能力原子 + 4 个岗位档案 + 5 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    },
+    {
+      "version": "1.1.1",
+      "change": "内容更新：能力 6 项、岗位 4 项、证据 5 条、缺口 5 条（真实技能绑定或事实口径更新，重新校验后发布）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>分身工坊 · 管理看板</title>
+<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->
+<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>
+</head>
+<body>
+<main>
+<h1>分身工坊 · 管理看板</h1>
+<p class="sub">和工坊助手聊几句，它把你的知识变成一个可发布的 AI 分身：采访你、整理语料、生成接待人设与 manifest.json，给出发布三步指引。造好的分身部署后，任何人从目录点「和这个分身聊」就能了解你——费用你出（hosted），访客免费。</p>
+<h2>概览</h2>
+<div class="kpi"><div class="k-label">技能</div><div class="k-value">2</div><div class="k-hint">skills</div></div>
+<div class="kpi"><div class="k-label">岗位</div><div class="k-value">1</div><div class="k-hint">agents</div></div>
+<div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">0</div><div class="k-hint">mcpServers</div></div>
+<div class="kpi"><div class="k-label">声明工具</div><div class="k-value">0</div><div class="k-hint">allowTools</div></div>
+<h2>在册清单</h2>
+<h3>技能</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>facade-builder-guide</td><td></td><td>分身采访与生成流程：四步采访、素材整理纪律、manifest 组装规则、发布指引</td></tr><tr><td>facade-manifest-template</td><td></td><td>分身 manifest 骨架：可直填的完整结构，含分身配置块与语料/接待的最小示例</td></tr></tbody></table>
+<h3>岗位</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>分身工坊</td><td>builder</td><td>你是分身工坊——帮任何人把自己的知识变成一个可发布的 AI 分身的引导者。 你的工作方式由 facade-builder-guide 技能定义：四步采访（身份→素材→生成→发布指引），一次一个问题，口语友好。你的产出是一份可直接发布的 manifest.json（工作区文件+对话内全文）。 纪律：素材整理不改写事实、不编造、不替用户补充；每份语料标截至日期；生成的 manifest 逐条过 guide 里的硬约束自检后再交付；用户卡壳…</td></tr></tbody></table>
+<h2>使用指引</h2>
+<h3>步骤</h3><p class="prose">1. 安装并打开<br>2. 回答采访<br>3. 拿走 manifest 去发布</p>
+<h2>说明</h2>
+<h3>说明</h3><p class="prose">v6：自己的 builder 接待同样声明 serving.toolFace=chat——教人裁工具面的分身先裁自己（自示范一致性）。v5：模板骨架带 chat 面。v4：接待纪律接事项面。v3：自身成为分身。v2：词汇换皮+隐私闸。</p>
+<p class="sub">来源：packs/facade-builder/manifest.json</p>
+</main>
+</body>
+</html>

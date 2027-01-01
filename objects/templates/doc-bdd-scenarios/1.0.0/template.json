@@ -1,0 +1,23 @@
+{
+  "schema": "object-template/1",
+  "objectType": "document",
+  "id": "doc-bdd-scenarios",
+  "version": "1.0.0",
+  "kind": "bdd-scenarios",
+  "title": "BDD 行为规格",
+  "description": "把用户故事转成可执行的 Given/When/Then 行为场景、边界与待澄清问题；适合 BDD 模式的 specify 阶段与验收门禁。",
+  "envelope": "spec-envelope/1",
+  "blocksSchema": "blocks.schema.json",
+  "prompt": "prompt.md",
+  "checks": [
+    "no-placeholder-markers",
+    "refs-resolve"
+  ],
+  "views": [
+    {
+      "id": "review",
+      "title": "行为场景评审页",
+      "renderer": "html-sections@1"
+    }
+  ]
+}

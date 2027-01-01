@@ -1,0 +1,109 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "exec-k8s · 管理看板",
+  "subtitle": "集群调度执行形态插件（openspec: packs-exec-k8s-adapter）。声明 provides.exec: [\"k8s\"] 并在 entry 里 registerAdapter 一个「一次 turn = 一个 Kubernetes Job」的适配器：kube 客户端从 options.client 注入（createJob/waitFor/deleteJob 三方法，不是 SDK 依赖），契约测试用假客户端，真集群轮由部署侧装配 @kubernetes/client-node 或 kubectl。不挂 HTTP 面——exec 插件是 service 形态的一种，声明 exec 就不声明 routes。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 0,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 0,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 0,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 0,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-plugin",
+          "type": "metric",
+          "title": "插件",
+          "static": true,
+          "value": 1,
+          "hint": "facetPlugin",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-entries",
+          "type": "table",
+          "title": "能力与入口",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "exec-k8s",
+              "kind": "exec-k8s",
+              "detail": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

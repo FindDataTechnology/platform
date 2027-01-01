@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: A1 片库片源 + 语料引用：先播开场白，再切播放器放片，ended 自动回字幕舞台
+ok 1 - A1 片库片源 + 语料引用：先播开场白，再切播放器放片，ended 自动回字幕舞台
+  ---
+  duration_ms: 6040.980209
+  type: 'test'
+  ...
+# Subtest: A2 video.html 播放帧规则：开场 3 秒后隐顶栏/遮罩，字幕只在 speaking 时出现，片尾复原
+ok 2 - A2 video.html 播放帧规则：开场 3 秒后隐顶栏/遮罩，字幕只在 speaking 时出现，片尾复原
+  ---
+  duration_ms: 1.623917
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6321.917459

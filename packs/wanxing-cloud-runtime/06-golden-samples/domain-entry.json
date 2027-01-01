@@ -1,0 +1,276 @@
+{
+  "id": "wanxing",
+  "visibility": "public",
+  "label": "萬星（Wanxing · AI 原生云端基础设施）",
+  "label_en": "Wanxing (AI-native cloud infrastructure)",
+  "tagline": "AI 原生云端基础设施：负责 AI 的线上运行",
+  "tagline_en": "AI-native cloud infrastructure: responsible for AI's online running",
+  "line": "constellation",
+  "lineLabel": "萬星 Constellation",
+  "lineLabel_en": "Constellation",
+  "entry": {
+    "kind": "web",
+    "name": "萬星",
+    "name_en": "Wanxing",
+    "url": "https://wanxing.finddatatech.cloud/"
+  },
+  "access": "login",
+  "intro": "AI 上线运行要自己处理部署、驻留、门面、鉴权、调度、配额与计费，也没有一个平面能看清所有线上运行。萬星是 AI 原生云端基础设施：任何 AI 能力一次声明即上线运行，租约、配额、计量与观测一个平面管住，并把其他 AI 原生基础设施纳管进来。",
+  "intro_en": "Running AI online means handling deployment, hosting, facade, auth, scheduling, quota and metering yourself, with no single plane over what is live. Wanxing is AI-native cloud infrastructure: declare any AI capability and it runs, with leases, quotas, metering and observability in one plane — and other AI-native infrastructure managed in the same plane.",
+  "state": "surface-only",
+  "externalLinkAllowed": false,
+  "dossier": {
+    "problem": "AI 上线运行要自己处理部署、驻留、门面、鉴权、调度、配额与计费；没有一个平面能看清哪些 AI 能力在线、谁在调、花了多少、坏没坏，更管不住承载它们的多套 AI 原生基础设施。",
+    "problem_en": "Running AI online means handling deployment, hosting, facade, auth, scheduling, quota and metering yourself; no single plane shows what is online, who is calling, how much it costs, or what is broken — let alone manages the AI-native infrastructure behind it.",
+    "outcomes": [
+      {
+        "zh": "上线即运行：任何 AI 能力一次声明即上线——驻留、可达、健康自愈、一个稳定入口",
+        "en": "Run on declaration: any AI capability goes live from one declaration — resident, reachable, self-healing, one stable entry"
+      },
+      {
+        "zh": "一个平面管所有线上运行：租约、配额、预算、凭据、准入、计量计费与可观测统一口径",
+        "en": "One control plane for every live run: leases, quotas, budget, credentials, admission, metering and observability on one caliber"
+      },
+      {
+        "zh": "纳管其他 AI 原生基础设施：清单、健康、容量、成本、SLA、生命周期，契约接入",
+        "en": "Other AI-native infrastructure managed as objects: inventory, health, capacity, cost, SLA and lifecycle over contracts"
+      },
+      {
+        "zh": "可交付：公有云、私有化、多机同形",
+        "en": "Deliverable: public cloud, private deployment and multi-machine share one shape"
+      }
+    ],
+    "quickstart": "列出萬星可用的语音模型，并说明其中一个服务的调用方式。",
+    "quickstart_en": "List Wanxing's available voice models and explain how to call one of the services.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "把 AI 能力上线运行的团队",
+          "en": "Teams running AI capabilities online"
+        },
+        {
+          "zh": "需要该领域结果而非通用聊天的人",
+          "en": "People who need this domain's result, not generic chat"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "只需要通用聊天的人",
+          "en": "People who only need generic chat"
+        },
+        {
+          "zh": "要求平台替代专业判断的人",
+          "en": "People expecting the platform to replace professional judgment"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "提出一句该领域的请求",
+        "en": "Ask one domain request"
+      },
+      {
+        "zh": "agent 调用该领域登记的工具",
+        "en": "The agent calls the domain's registered tools"
+      },
+      {
+        "zh": "返回带出处/来源的结果",
+        "en": "A result returns with provenance"
+      }
+    ],
+    "included": {
+      "packs": [
+        "萬星机群运营团队"
+      ],
+      "skills": [],
+      "mcp": [
+        "vaas-wanxing"
+      ],
+      "tools": null
+    },
+    "boundaries": [
+      {
+        "zh": "控制台需登录；可用性取决于上游账号与配额",
+        "en": "Console needs sign-in; availability depends on upstream accounts and quota"
+      },
+      {
+        "zh": "能力边界以实际返回与凭据为准",
+        "en": "The actual return and credentials define the boundary"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "怎么试？",
+        "q_en": "How to try?",
+        "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+        "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+      },
+      {
+        "q_zh": "需要凭据吗？",
+        "q_en": "Are credentials needed?",
+        "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+        "a_en": "Depends on the channel; the entry is hidden without credentials"
+      }
+    ],
+    "distinct": "唯一把 AI 的线上运行做成一个平面：任何 AI 能力一次声明即上线，租约、配额、计量与观测统一口径，并纳管其他 AI 原生基础设施（契约接入、不夺产权）。",
+    "distinct_en": "The only plane that makes AI's online running first-class: any AI capability goes live from one declaration, with unified leases, quota, metering and observability — and other AI-native infrastructure managed over contracts without taking ownership.",
+    "solves": [
+      {
+        "step": {
+          "zh": "把 agent 变服务要自己处理部署、驻留、门面、鉴权、计费，无目录可看",
+          "en": "Turning agent into service means DIY deployment, hosting, facade, auth, metering; no catalog to browse"
+        },
+        "evidence": {
+          "zh": "vaas-wanxing models_voices 返回可用语音模型列表（含 model_id、voice_id、pricing），2026-11-27 实测",
+          "en": "vaas-wanxing models_voices returns available voice models (model_id, voice_id, pricing), live 2026-11-27"
+        }
+      },
+      {
+        "step": {
+          "zh": "服务部署后无按调用计量、控制台不可查用量结算",
+          "en": "Deployed services lack per-call metering; console cannot show usage/settlement"
+        },
+        "evidence": {
+          "zh": "萬星控制台按角色展示用量与结算（domain-catalog.cn demo.expected 源=vaas-wanxing models_voices 可核）",
+          "en": "Wanxing console shows usage and settlement by role (verifiable in domain-catalog.json demo.expected source=vaas-wanxing models_voices)"
+        }
+      },
+      {
+        "step": {
+          "zh": "没有统一的 Agent 服务目录入口",
+          "en": "No unified agent service catalog entry"
+        },
+        "evidence": {
+          "zh": "wanxing.finddatatech.cloud 官网为服务目录面；vaas-wanxing MCP 面同挂统一网关（domain-catalog.json entry.kind=web + gateway_mcp 两面可核）",
+          "en": "wanxing.finddatatech.cloud website is service catalog face; vaas-wanxing MCP face also on unified gateway (domain-catalog.json entry.kind=web + gateway_mcp both verifiable)"
+        }
+      }
+    ],
+    "uses": [
+      "wanxing"
+    ]
+  },
+  "demo": {
+    "kind": "web",
+    "prompt": "列出萬星可用的语音模型，并说明其中一个服务的调用方式。",
+    "screens": [
+      {
+        "src": "/domain-demo/wanxing/page.webp",
+        "alt": "萬星 Agent 服务目录官网",
+        "captured_at": "2026-11-29",
+        "alt_en": "Wanxing agent service catalog"
+      }
+    ],
+    "entry": {
+      "kind": "product",
+      "label": "打开萬星",
+      "url": "https://wanxing.finddatatech.cloud/"
+    },
+    "agent": {
+      "name": "萬星服务助手",
+      "name_en": "Wanxing service assistant",
+      "blurb": "查语音模型与服务目录，说明调用方式。",
+      "blurb_en": "Looks up voice models and the service catalog, and explains how to call them."
+    },
+    "prompt_en": "List Wanxing's available voice models and explain how to call one of the services.",
+    "channels": [
+      "product"
+    ],
+    "expected": {
+      "zh": "你会看到「萬星 Agent 服务目录官网」这样的产品界面；登录后进入对应工作台。",
+      "en": "You should see the product surface shown here (\"Wanxing agent service catalog\"); sign in to reach its workspace.",
+      "source": "vaas-wanxing/models_voices MCP",
+      "as_of": "2026-12-06"
+    },
+    "steps": [
+      {
+        "zh": "打开萬星，按页面提示浏览或登录。",
+        "en": "Open Wanxing and browse or sign in as the page explains."
+      },
+      {
+        "zh": "把上面的现场请求粘贴到输入框并发送。",
+        "en": "Paste the request above into the composer and send it."
+      },
+      {
+        "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+        "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+      }
+    ],
+    "cold_start": {
+      "typical_sec": 120,
+      "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+      "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
+    },
+    "sample": {
+      "body": "{\"kind\":\"tts\",\"updated\":\"2026-10-27\",\"note\":\"由 models_voices 工具对外暴露；消费端以此为准，不要猜模型/音色名。voice 为跨车道路由键（语音车道按计划只认 voice，不以 body.model 为准）。\",\"providers\":{\"ciyuan\":{\"lane\":{\"health\":\"active\",\"reason_class\":\"none\",\"reason\":\"tencent-tts (101001) 全链通（11-05/06 实调）；doubao-speech 子模型仍 upstream-broken 不影响车道主体\",\"last_verified\":\"2026-11-06\",\"age_days\":30,\"stale\":true},\"captions_supported\":false,\"speed_supported\":false,\"speed_note\":\"上游按 voice 路由，body model 仅文档名；speed 经上游参数透传但被忽略的概率大，请勿依赖变速。\",\"models\":[{\"public_model\":\"tencent-tts\",\"status\":\"active\",\"price_note\":\"腾讯云精品音色 后付费 ¥0.3/万字符（通用档）\",\"voices\":[{\"id\":\"101001\",\"name\":\"智瑜\",\"style\":\"情感女声\",\"default\":true},{\"id\":\"101013\",\"name\":\"智辉\",\"style\":\"新闻男声\"},{\"id\":\"101015\",\"name\":\"智萌\",\"style\":\"男童\"},{\"id\":\"101016\",\"name\":\"智甜\",\"style\":\"女童\"}]},{\"public_model\":\"doubao-speech\",\"status\":\"upstream-broken（上游待修）\",\"price_note\":\"豆包语音合成模型 2.0 ¥3/万字符\",\"voices\":[]}]},\"volcengine\":{\"lane\":{\"health\":\"down\",\"reason_class\":\"unconfigured\",\"reason\":\"ARK 凭据未入 vault（manifest lane 注记：",
+      "body_en": "{\"kind\":\"tts\",\"updated\":\"2026-10-27\",\"note\":\"由 models_voices 工具对外暴露；消费端以此为准，不要猜模型/音色名。voice 为跨车道路由键（语音车道按计划只认 voice，不以 body.model 为准）。\",\"providers\":{\"ciyuan\":{\"lane\":{\"health\":\"active\",\"reason_class\":\"none\",\"reason\":\"tencent-tts (101001) 全链通（11-05/06 实调）；doubao-speech 子模型仍 upstream-broken 不影响车道主体\",\"last_verified\":\"2026-11-06\",\"age_days\":30,\"stale\":true},\"captions_supported\":false,\"speed_supported\":false,\"speed_note\":\"上游按 voice 路由，body model 仅文档名；speed 经上游参数透传但被忽略的概率大，请勿依赖变速。\",\"models\":[{\"public_model\":\"tencent-tts\",\"status\":\"active\",\"price_note\":\"腾讯云精品音色 后付费 ¥0.3/万字符（通用档）\",\"voices\":[{\"id\":\"101001\",\"name\":\"智瑜\",\"style\":\"情感女声\",\"default\":true},{\"id\":\"101013\",\"name\":\"智辉\",\"style\":\"新闻男声\"},{\"id\":\"101015\",\"name\":\"智萌\",\"style\":\"男童\"},{\"id\":\"101016\",\"name\":\"智甜\",\"style\":\"女童\"}]},{\"public_model\":\"doubao-speech\",\"status\":\"upstream-broken（上游待修）\",\"price_note\":\"豆包语音合成模型 2.0 ¥3/万字符\",\"voices\":[]}]},\"volcengine\":{\"lane\":{\"health\":\"down\",\"reason_class\":\"unconfigured\",\"reason\":\"ARK 凭据未入 vault（manifest lane 注记：",
+      "source": "vaas-wanxing/models_voices MCP",
+      "as_of": "2026-12-06"
+    },
+    "channel_evidence": {
+      "product": {
+        "verified_at": "2026-11-30",
+        "evidence": "product: wanxing.finddatatech.cloud 200"
+      }
+    }
+  },
+  "status": {
+    "kind": "available",
+    "last_verified": "2026-12-26",
+    "time_to_try_sec": 120
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-25T18:08:34+00:00",
+    "public_ok": true,
+    "click_ok": true,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "pack",
+    "packs": [
+      "萬星机群运营团队"
+    ],
+    "recipe": null
+  },
+  "faces": [
+    {
+      "kind": "gateway_mcp",
+      "url": "https://mcp.finddatatech.cloud/vaas-wanxing/mcp",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "web",
+      "url": "https://wanxing.finddatatech.cloud/",
+      "verified_at": "2026-11-30"
+    }
+  ],
+  "distinct": {
+    "zh": "唯一把 AI 的线上运行做成一个平面：任何 AI 能力一次声明即上线，租约、配额、计量与观测统一口径，并纳管其他 AI 原生基础设施（契约接入、不夺产权）。",
+    "en": "The only plane that makes AI's online running first-class: any AI capability goes live from one declaration, with unified leases, quota, metering and observability — and other AI-native infrastructure managed over contracts without taking ownership."
+  },
+  "solves": [
+    {
+      "problem_zh": "把 agent 变服务要自己处理部署、驻留、门面、鉴权、计费，无目录可看",
+      "problem_en": "Turning agent into service means DIY deployment, hosting, facade, auth, metering; no catalog to browse",
+      "evidence_zh": "vaas-wanxing models_voices 返回可用语音模型列表（含 model_id、voice_id、pricing），2026-11-27 实测",
+      "evidence_en": "vaas-wanxing models_voices returns available voice models (model_id, voice_id, pricing), live 2026-11-27"
+    },
+    {
+      "problem_zh": "服务部署后无按调用计量、控制台不可查用量结算",
+      "problem_en": "Deployed services lack per-call metering; console cannot show usage/settlement",
+      "evidence_zh": "萬星控制台按角色展示用量与结算（domain-catalog.cn demo.expected 源=vaas-wanxing models_voices 可核）",
+      "evidence_en": "Wanxing console shows usage and settlement by role (verifiable in domain-catalog.json demo.expected source=vaas-wanxing models_voices)"
+    },
+    {
+      "problem_zh": "没有统一的 Agent 服务目录入口",
+      "problem_en": "No unified agent service catalog entry",
+      "evidence_zh": "wanxing.finddatatech.cloud 官网为服务目录面；vaas-wanxing MCP 面同挂统一网关（domain-catalog.json entry.kind=web + gateway_mcp 两面可核）",
+      "evidence_en": "wanxing.finddatatech.cloud website is service catalog face; vaas-wanxing MCP face also on unified gateway (domain-catalog.json entry.kind=web + gateway_mcp both verifiable)"
+    }
+  ],
+  "uses": [
+    "wanxing"
+  ]
+}

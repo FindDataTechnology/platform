@@ -1,0 +1,1440 @@
+{
+  "schema": "mobile-viewport-audit/1",
+  "generatedAt": "2027-01-01T11:49:08.721Z",
+  "name": "viewport-audit-light",
+  "sourceCommit": "346ca56eee1c5bc707906a795fe95cfe9216d834",
+  "base": "http://127.0.0.1:4180",
+  "scheme": "light",
+  "device": {
+    "width": 390,
+    "height": 844,
+    "dpr": 3,
+    "label": "iPhone 13 (390×844, DPR 3, touch, zh-CN)"
+  },
+  "budgets": {
+    "maxOverflowPx": 0,
+    "minHitPx": 44,
+    "lcpMs": 2500,
+    "initialJsBytes": 358400,
+    "initialJsBudgetKb": 350
+  },
+  "budgetPolicy": {
+    "schema": "mobile-budget-policy/1",
+    "defaultClass": "control-plane",
+    "classes": {
+      "landing": {
+        "initialJsBytes": 1703936,
+        "targetInitialJsBytes": 921600,
+        "lcpMs": 2500
+      },
+      "auth": {
+        "initialJsBytes": 1703936,
+        "targetInitialJsBytes": 921600,
+        "lcpMs": 2500
+      },
+      "chat": {
+        "initialJsBytes": 1703936,
+        "targetInitialJsBytes": 1228800,
+        "lcpMs": 2500
+      },
+      "control-plane": {
+        "initialJsBytes": 1703936,
+        "targetInitialJsBytes": 1310720,
+        "lcpMs": 2500
+      }
+    }
+  },
+  "ratchet": {
+    "baselineSchema": "mobile-budget-baseline/1",
+    "baselineUpdated": "2026-12-31T15:20:15.164Z",
+    "maxGrowthBytes": 4096
+  },
+  "blockedExternalRequests": [
+    "https://wanxing.finddatatech.cloud/copilot.js"
+  ],
+  "consoleAllowlist": {
+    "entries": [],
+    "used": [],
+    "unused": [],
+    "echoExempted": {
+      "echo-of-exempt-http": 0,
+      "echo-of-blocked-external": 11
+    }
+  },
+  "summary": {
+    "pages": 11,
+    "passed": 11,
+    "failed": 0,
+    "overflowPages": 0,
+    "worstOverflowPx": 0,
+    "smallTargetPages": 0,
+    "totalSmallTargets": 0,
+    "interactiveTargets": 500,
+    "lcpBudgetExceededPages": 0,
+    "jsBudgetExceededPages": 0,
+    "ratchetExceededPages": 0,
+    "totalViolations": 0,
+    "consoleErrorPages": 11,
+    "consoleViolationPages": 0,
+    "consoleExemptedPages": 11,
+    "stillLoadingPages": 0,
+    "pageErrorStatePages": 0,
+    "errorStateExemptedPages": 0,
+    "unmarkedPageStatePages": 0
+  },
+  "pages": [
+    {
+      "url": "http://127.0.0.1:4180/",
+      "path": "/",
+      "status": 200,
+      "loadMs": 1088,
+      "screenshot": "viewport-audit-light-01-root.png",
+      "title": "Platform",
+      "h1": "工作台",
+      "routeClass": "landing",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 921600
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [
+          {
+            "text": "Failed to load resource: net::ERR_FAILED",
+            "rule": "echo-of-blocked-external"
+          }
+        ],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 21,
+        "smallTargetCount": 0,
+        "lcpMs": 332,
+        "lcpSource": "p.mt-1.text-sm",
+        "initialJsBytes": 1553505,
+        "scriptCount": 12,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 2
+      },
+      "scripts": [
+        {
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
+          "bytes": 301993,
+          "transferBytes": 302244,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/WorkbenchPage-DfWM9fpK.js",
+          "bytes": 18644,
+          "transferBytes": 18859,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
+          "bytes": 8865,
+          "transferBytes": 9080,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/flow-board-YmtnIuTH.js",
+          "bytes": 5313,
+          "transferBytes": 5528,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/object-links-BDYEHPWS.js",
+          "bytes": 3994,
+          "transferBytes": 4208,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-card-BdY9wuSe.js",
+          "bytes": 2491,
+          "transferBytes": 2705,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "bytes": 1914,
+          "transferBytes": 2128,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "bytes": 889,
+          "transferBytes": 1103,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/inbox-decide-zE8oIafa.js",
+          "bytes": 574,
+          "transferBytes": 788,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/folder-kanban-BSmco6e5.js",
+          "bytes": 517,
+          "transferBytes": 731,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-pack-context-PMK9eVyc.js",
+          "bytes": 121,
+          "transferBytes": 334,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": [
+        "Failed to load resource: net::ERR_FAILED"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4180/login",
+      "path": "/login",
+      "status": 200,
+      "loadMs": 1584,
+      "screenshot": "viewport-audit-light-02-login.png",
+      "title": "Platform",
+      "h1": "工作台",
+      "routeClass": "auth",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 921600
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [
+          {
+            "text": "Failed to load resource: net::ERR_FAILED",
+            "rule": "echo-of-blocked-external"
+          }
+        ],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 21,
+        "smallTargetCount": 0,
+        "lcpMs": 464,
+        "lcpSource": "p.mt-1.text-sm",
+        "initialJsBytes": 1553505,
+        "scriptCount": 12,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
+          "bytes": 301993,
+          "transferBytes": 302244,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/WorkbenchPage-DfWM9fpK.js",
+          "bytes": 18644,
+          "transferBytes": 18859,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
+          "bytes": 8865,
+          "transferBytes": 9080,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/flow-board-YmtnIuTH.js",
+          "bytes": 5313,
+          "transferBytes": 5528,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/object-links-BDYEHPWS.js",
+          "bytes": 3994,
+          "transferBytes": 4208,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-card-BdY9wuSe.js",
+          "bytes": 2491,
+          "transferBytes": 2705,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "bytes": 1914,
+          "transferBytes": 2128,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "bytes": 889,
+          "transferBytes": 1103,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/inbox-decide-zE8oIafa.js",
+          "bytes": 574,
+          "transferBytes": 788,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/folder-kanban-BSmco6e5.js",
+          "bytes": 517,
+          "transferBytes": 731,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-pack-context-PMK9eVyc.js",
+          "bytes": 121,
+          "transferBytes": 334,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": [
+        "Failed to load resource: net::ERR_FAILED"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4180/chat",
+      "path": "/chat",
+      "status": 200,
+      "loadMs": 914,
+      "screenshot": "viewport-audit-light-03-chat.png",
+      "title": "Platform",
+      "h1": "今天我可以帮你什么？",
+      "routeClass": "chat",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1228800
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [
+          {
+            "text": "Failed to load resource: net::ERR_FAILED",
+            "rule": "echo-of-blocked-external"
+          }
+        ],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 24,
+        "smallTargetCount": 0,
+        "lcpMs": 132,
+        "lcpSource": "unknown",
+        "initialJsBytes": 1522549,
+        "scriptCount": 6,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(1 0 0)",
+          "luma": 1
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
+          "bytes": 301993,
+          "transferBytes": 302244,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
+          "bytes": 8865,
+          "transferBytes": 9080,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-card-BdY9wuSe.js",
+          "bytes": 2491,
+          "transferBytes": 2705,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "bytes": 889,
+          "transferBytes": 1103,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-pack-context-PMK9eVyc.js",
+          "bytes": 121,
+          "transferBytes": 334,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": [
+        "Failed to load resource: net::ERR_FAILED"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4180/inbox",
+      "path": "/inbox",
+      "status": 200,
+      "loadMs": 1596,
+      "screenshot": "viewport-audit-light-04-inbox.png",
+      "title": "Platform",
+      "h1": "待办",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [
+          {
+            "text": "Failed to load resource: net::ERR_FAILED",
+            "rule": "echo-of-blocked-external"
+          }
+        ],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 12,
+        "smallTargetCount": 0,
+        "lcpMs": 420,
+        "lcpSource": "p.mt-1.text-sm",
+        "initialJsBytes": 1541296,
+        "scriptCount": 10,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
+          "bytes": 301993,
+          "transferBytes": 302244,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/InboxPage-Ca7myqnL.js",
+          "bytes": 12265,
+          "transferBytes": 12480,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
+          "bytes": 8865,
+          "transferBytes": 9080,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/object-links-BDYEHPWS.js",
+          "bytes": 3994,
+          "transferBytes": 4208,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-card-BdY9wuSe.js",
+          "bytes": 2491,
+          "transferBytes": 2705,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "bytes": 1914,
+          "transferBytes": 2128,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "bytes": 889,
+          "transferBytes": 1103,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/inbox-decide-zE8oIafa.js",
+          "bytes": 574,
+          "transferBytes": 788,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-pack-context-PMK9eVyc.js",
+          "bytes": 121,
+          "transferBytes": 334,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": [
+        "Failed to load resource: net::ERR_FAILED"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4180/settings",
+      "path": "/settings",
+      "status": 200,
+      "loadMs": 1097,
+      "screenshot": "viewport-audit-light-05-settings.png",
+      "title": "Platform",
+      "h1": "今天我可以帮你什么？",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [
+          {
+            "text": "Failed to load resource: net::ERR_FAILED",
+            "rule": "echo-of-blocked-external"
+          }
+        ],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 50,
+        "smallTargetCount": 0,
+        "lcpMs": 116,
+        "lcpSource": "unknown",
+        "initialJsBytes": 1525529,
+        "scriptCount": 7,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 2
+      },
+      "scripts": [
+        {
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
+          "bytes": 301993,
+          "transferBytes": 302244,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
+          "bytes": 8865,
+          "transferBytes": 9080,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/GeneralSection-GO3IYnD9.js",
+          "bytes": 2980,
+          "transferBytes": 3194,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-card-BdY9wuSe.js",
+          "bytes": 2491,
+          "transferBytes": 2705,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "bytes": 889,
+          "transferBytes": 1103,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-pack-context-PMK9eVyc.js",
+          "bytes": 121,
+          "transferBytes": 334,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": [
+        "Failed to load resource: net::ERR_FAILED"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4180/fleet",
+      "path": "/fleet",
+      "status": 200,
+      "loadMs": 1583,
+      "screenshot": "viewport-audit-light-06-fleet.png",
+      "title": "Platform",
+      "h1": "机群",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [
+          {
+            "text": "Failed to load resource: net::ERR_FAILED",
+            "rule": "echo-of-blocked-external"
+          }
+        ],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 6,
+        "smallTargetCount": 0,
+        "lcpMs": 408,
+        "lcpSource": "p",
+        "initialJsBytes": 1534953,
+        "scriptCount": 7,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
+          "bytes": 301993,
+          "transferBytes": 302244,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/FleetPage-CALrbaIS.js",
+          "bytes": 12404,
+          "transferBytes": 12619,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
+          "bytes": 8865,
+          "transferBytes": 9080,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-card-BdY9wuSe.js",
+          "bytes": 2491,
+          "transferBytes": 2705,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "bytes": 889,
+          "transferBytes": 1103,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-pack-context-PMK9eVyc.js",
+          "bytes": 121,
+          "transferBytes": 334,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": [
+        "Failed to load resource: net::ERR_FAILED"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4180/projects",
+      "path": "/projects",
+      "status": 200,
+      "loadMs": 1590,
+      "screenshot": "viewport-audit-light-07-projects.png",
+      "title": "Platform",
+      "h1": "项目",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [
+          {
+            "text": "Failed to load resource: net::ERR_FAILED",
+            "rule": "echo-of-blocked-external"
+          }
+        ],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 9,
+        "smallTargetCount": 0,
+        "lcpMs": 412,
+        "lcpSource": "p.mt-1.text-sm",
+        "initialJsBytes": 1544584,
+        "scriptCount": 11,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
+          "bytes": 301993,
+          "transferBytes": 302244,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/ProjectsPage-Dw__nw8b.js",
+          "bytes": 13115,
+          "transferBytes": 13330,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
+          "bytes": 8865,
+          "transferBytes": 9080,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/object-links-BDYEHPWS.js",
+          "bytes": 3994,
+          "transferBytes": 4208,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/ObjectFocus-BqU8gcOK.js",
+          "bytes": 2505,
+          "transferBytes": 2719,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-card-BdY9wuSe.js",
+          "bytes": 2491,
+          "transferBytes": 2705,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "bytes": 1914,
+          "transferBytes": 2128,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "bytes": 889,
+          "transferBytes": 1103,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/server-bLVEyut3.js",
+          "bytes": 507,
+          "transferBytes": 721,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-pack-context-PMK9eVyc.js",
+          "bytes": 121,
+          "transferBytes": 334,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": [
+        "Failed to load resource: net::ERR_FAILED"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4180/machines",
+      "path": "/machines",
+      "status": 200,
+      "loadMs": 1558,
+      "screenshot": "viewport-audit-light-08-machines.png",
+      "title": "Platform",
+      "h1": "机器",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [
+          {
+            "text": "Failed to load resource: net::ERR_FAILED",
+            "rule": "echo-of-blocked-external"
+          }
+        ],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 8,
+        "smallTargetCount": 0,
+        "lcpMs": 400,
+        "lcpSource": "div.text-sm.font-medium",
+        "initialJsBytes": 1580605,
+        "scriptCount": 11,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
+          "bytes": 301993,
+          "transferBytes": 302244,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/MachinesPage-Bwp5QWKR.js",
+          "bytes": 25601,
+          "transferBytes": 25816,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/QrCode-DD8Ghg_m.js",
+          "bytes": 24042,
+          "transferBytes": 24257,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
+          "bytes": 8865,
+          "transferBytes": 9080,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/object-links-BDYEHPWS.js",
+          "bytes": 3994,
+          "transferBytes": 4208,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/ObjectFocus-BqU8gcOK.js",
+          "bytes": 2505,
+          "transferBytes": 2719,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-card-BdY9wuSe.js",
+          "bytes": 2491,
+          "transferBytes": 2705,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "bytes": 1914,
+          "transferBytes": 2128,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "bytes": 889,
+          "transferBytes": 1103,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-pack-context-PMK9eVyc.js",
+          "bytes": 121,
+          "transferBytes": 334,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": [
+        "Failed to load resource: net::ERR_FAILED"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4180/abilities",
+      "path": "/abilities",
+      "status": 200,
+      "loadMs": 1621,
+      "screenshot": "viewport-audit-light-09-abilities.png",
+      "title": "Platform",
+      "h1": "能力目录",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [
+          {
+            "text": "Failed to load resource: net::ERR_FAILED",
+            "rule": "echo-of-blocked-external"
+          }
+        ],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 296,
+        "smallTargetCount": 0,
+        "lcpMs": 480,
+        "lcpSource": "p.max-w-3xl.text-sm",
+        "initialJsBytes": 1600336,
+        "scriptCount": 9,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 2
+      },
+      "scripts": [
+        {
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
+          "bytes": 301993,
+          "transferBytes": 302244,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/AbilityCatalogPage-BbU32Lf6.js",
+          "bytes": 69796,
+          "transferBytes": 70020,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
+          "bytes": 8865,
+          "transferBytes": 9080,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/abilities-client-mBoDqDCR.js",
+          "bytes": 6269,
+          "transferBytes": 6484,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-card-BdY9wuSe.js",
+          "bytes": 2491,
+          "transferBytes": 2705,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/ability-forms-BYXFs9yp.js",
+          "bytes": 1722,
+          "transferBytes": 1936,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "bytes": 889,
+          "transferBytes": 1103,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-pack-context-PMK9eVyc.js",
+          "bytes": 121,
+          "transferBytes": 334,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": [
+        "Failed to load resource: net::ERR_FAILED"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4180/domains",
+      "path": "/domains",
+      "status": 200,
+      "loadMs": 1768,
+      "screenshot": "viewport-audit-light-10-domains.png",
+      "title": "Platform",
+      "h1": "领域方案",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [
+          {
+            "text": "Failed to load resource: net::ERR_FAILED",
+            "rule": "echo-of-blocked-external"
+          }
+        ],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 47,
+        "smallTargetCount": 0,
+        "lcpMs": 460,
+        "lcpSource": "http://127.0.0.1:4180/domain-covers/serious-text.svg",
+        "initialJsBytes": 1533100,
+        "scriptCount": 8,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
+          "bytes": 301993,
+          "transferBytes": 302244,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
+          "bytes": 8865,
+          "transferBytes": 9080,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/DomainsPage-D-vCGEtg.js",
+          "bytes": 8637,
+          "transferBytes": 8852,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-card-BdY9wuSe.js",
+          "bytes": 2491,
+          "transferBytes": 2705,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "bytes": 1914,
+          "transferBytes": 2128,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "bytes": 889,
+          "transferBytes": 1103,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-pack-context-PMK9eVyc.js",
+          "bytes": 121,
+          "transferBytes": 334,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": [
+        "Failed to load resource: net::ERR_FAILED"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4180/tide",
+      "path": "/tide",
+      "status": 200,
+      "loadMs": 1625,
+      "screenshot": "viewport-audit-light-11-tide.png",
+      "title": "Platform",
+      "h1": "潮汐控制台",
+      "routeClass": "control-plane",
+      "budgets": {
+        "initialJsBytes": 1703936,
+        "lcpMs": 2500,
+        "minHitPx": 44,
+        "targetInitialJsBytes": 1310720
+      },
+      "ok": true,
+      "violations": [],
+      "console": {
+        "exempted": [
+          {
+            "text": "Failed to load resource: net::ERR_FAILED",
+            "rule": "echo-of-blocked-external"
+          }
+        ],
+        "usedEntries": []
+      },
+      "metrics": {
+        "viewportWidth": 390,
+        "scrollWidth": 390,
+        "overflowPx": 0,
+        "offenderCount": 0,
+        "interactiveCount": 6,
+        "smallTargetCount": 0,
+        "lcpMs": 468,
+        "lcpSource": "div.max-w-[46ch].text-xs",
+        "initialJsBytes": 1691229,
+        "scriptCount": 9,
+        "consoleErrors": 1,
+        "consoleExempted": 1,
+        "httpErrors": 0,
+        "pageErrors": 0,
+        "backdrop": {
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
+        },
+        "scheme": "light",
+        "pageState": "ready",
+        "pageStateExempted": false,
+        "readyWaitMs": 1
+      },
+      "scripts": [
+        {
+          "url": "http://127.0.0.1:4180/assets/index-CS5pujYO.js",
+          "bytes": 1208190,
+          "transferBytes": 1208567,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/common-BqJQFzyP.js",
+          "bytes": 301993,
+          "transferBytes": 302244,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/TideBoardPage-D8vU05kg.js",
+          "bytes": 166208,
+          "transferBytes": 166441,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/CopilotDock-CywpQfqK.js",
+          "bytes": 8865,
+          "transferBytes": 9080,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-card-BdY9wuSe.js",
+          "bytes": 2491,
+          "transferBytes": 2705,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/page-shell-DbkAkHMl.js",
+          "bytes": 1914,
+          "transferBytes": 2128,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/minimize-2-BobPmo07.js",
+          "bytes": 889,
+          "transferBytes": 1103,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/card-DghfCONl.js",
+          "bytes": 558,
+          "transferBytes": 772,
+          "decoded": true,
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:4180/assets/copilot-pack-context-PMK9eVyc.js",
+          "bytes": 121,
+          "transferBytes": 334,
+          "decoded": true,
+          "status": 200
+        }
+      ],
+      "offenders": [],
+      "smallTargets": [],
+      "consoleErrorSamples": [
+        "Failed to load resource: net::ERR_FAILED"
+      ]
+    }
+  ],
+  "verdict": "pass"
+}

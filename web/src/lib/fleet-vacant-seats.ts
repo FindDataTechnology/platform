@@ -1,0 +1,1 @@
+../../../packages/core/src/shared/lib/fleet-vacant-seats.ts

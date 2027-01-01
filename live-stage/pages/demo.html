@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>寻数 · 直播舞台</title>
+<style>
+  :root { --bg:#08090c; --fg:#f5f7fa; --accent:#5ee0c0; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    width:1080px; height:1920px; overflow:hidden;
+    background: radial-gradient(1200px 900px at 20% 0%, #12263a 0%, #08090c 55%, #05060a 100%);
+    color:var(--fg); font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+    display:flex; flex-direction:column; padding:120px 90px;
+  }
+  .brand { font-size:44px; letter-spacing:12px; color:var(--accent); font-weight:700; }
+  .sub { margin-top:18px; font-size:26px; color:#9fb3c8; letter-spacing:2px; }
+  h1 { margin-top:90px; font-size:96px; line-height:1.22; font-weight:800; }
+  h1 em { color:var(--accent); font-style:normal; }
+  .card {
+    margin-top:100px; background:rgba(255,255,255,.06); border:2px solid rgba(94,224,192,.35);
+    border-radius:36px; padding:52px 48px;
+  }
+  .card h2 { font-size:40px; color:#dfe9f3; font-weight:700; }
+  .card p { margin-top:26px; font-size:30px; line-height:1.7; color:#b9c7d6; }
+  .row { display:flex; gap:24px; margin-top:44px; flex-wrap:wrap; }
+  .pill { font-size:26px; padding:16px 30px; border-radius:999px; background:rgba(94,224,192,.14); border:2px solid rgba(94,224,192,.5); color:#9ff0dc; }
+  .bar { margin-top:auto; display:flex; justify-content:space-between; align-items:flex-end; }
+  .live { font-size:28px; color:#ff6070; font-weight:700; letter-spacing:4px; }
+  .foot { font-size:24px; color:#6f7f92; }
+</style>
+</head>
+<body>
+  <div class="brand">寻数 FIND DATA</div>
+  <div class="sub">潮汐 TIDE · 多 Harness 规范驱动开发</div>
+
+  <h1>让 AI 不只是<br /><em>聊</em>，而是<em>把活干完</em></h1>
+
+  <div class="card">
+    <h2>此刻正在为你演示</h2>
+    <p>这是一块由 OBS 浏览器源渲染的真实产品画面。主播（AI）说话时，这块屏幕可以直接切到真实产品界面：
+    数据连接、能力目录、任务账本、证据闸门。</p>
+    <div class="row">
+      <div class="pill">实时弹幕读取</div>
+      <div class="pill">AI 自动应答</div>
+      <div class="pill">免费 TTS 口播</div>
+      <div class="pill">画面随提问切换</div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <div class="live">● LIVE</div>
+    <div class="foot">finddata · 自动直播演示 1080×1920</div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,83 @@
+{
+  "schema": "ability/1",
+  "id": "quant-compute-core",
+  "name": "量化计算与决策内核",
+  "description": "fd-quant 确定性计算面与决策账本：估值与财务质量、技术指标、因子暴露与信息系数、组合风险与绩效、期权定价与策略盈亏、regime/冲击检测、决策提案与结算留痕；数字带来源与期数，仅研究参考、不代客下单、不构成投资建议。",
+  "owner": "finddata/securities-trading",
+  "domain": "securities-trading",
+  "version": "1.0.0",
+  "contract": {
+    "input": "用户自然语言请求；工具面为 fd-quant 的 53 件工具（按 pack 用量并集），输入参数由工具 schema 约束。",
+    "output": "计算结果（估值/财务/技术/因子/组合/期权/regime/决策账本）带来源与期数的结构化数值与列表。",
+    "boundary": "工具面迁移自 6 个消费 pack 的 manifest.mcpServers.allowTools 并集（YMSt-hRNiNWXrlLYC8PSiA（11 件）；D4ZCg7DsZTMpzIsfuU9wJA（9 件）；aMdkHzCbsc3fPsYiqMDUOA（11 件）；_FN7pti9TH5JMg3YnQut0w（48 件）；ceuUUWYFYH_HiYnJ6UYqSg（8 件）；egaYyOaZVTf0FWlLvaGAQA（45 件））；端点取自 registry 解析值 resolvedEndpoint；仅研究参考，不代客下单、不承诺收益；各 pack 原有更窄的 allowTools 仍由其自身声明封顶。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "quant-compute-discipline",
+      "content": "本能力承载 fd-quant 确定性计算面与决策账本（53 件工具）。\n\n使用纪律：\n1. 一切数值来自工具返回：估值、财务质量、技术指标、因子暴露/IC、组合风险与绩效、期权定价与盈亏、regime 检测，不得心算替代或补造数字；引用时带来源与期数（as-of）。\n2. 回测与因子验证先过无前视校验（validate_no_lookahead / split_walk_forward_windows / split_holdout），再解读绩效（Sharpe/Calmar/Sortino/回撤/换手等）。\n3. 组合意图（build_portfolio_intent / validate_portfolio_intent / to_target_weights / evaluate_portfolio_gate）先校验再落地，不跳过闸门。\n4. 决策账本只增不改：record_decision 留痕，settle_decision / settle_portfolio 结算，list_pending_decisions / retrieve_decisions 回读；结论一律为研究参考，不代客下单、不构成投资建议。\n5. 工具不在 allowTools 内时如实说「当前会话未挂载该工具」，不假设可调用。"
+    }
+  ],
+  "mcpServers": [
+    {
+      "registryName": "fd-quant",
+      "endpoint": "https://mcp.finddatatech.cloud/fd-quant/mcp",
+      "allowTools": [
+        "build_portfolio_intent",
+        "build_valuation_synthesis",
+        "check_observation_sufficiency",
+        "check_series_as_of_bounds",
+        "compute_atr",
+        "compute_cash_flow_quality",
+        "compute_comparable_multiples",
+        "compute_dupont",
+        "compute_efficiency",
+        "compute_factor_exposure",
+        "compute_grouped_returns",
+        "compute_growth",
+        "compute_information_coefficient",
+        "compute_interest_coverage",
+        "compute_leverage_and_liquidity",
+        "compute_macd",
+        "compute_option_greeks",
+        "compute_option_strategy_pnl",
+        "compute_profitability",
+        "compute_rsi",
+        "compute_sensitivity_grid",
+        "compute_sma",
+        "detect_red_flags",
+        "detect_regime_slow",
+        "detect_shock_fast",
+        "document_regime_defaults",
+        "estimate_dcf",
+        "estimate_ddm",
+        "estimate_monte_carlo",
+        "estimate_option_price",
+        "evaluate_portfolio_gate",
+        "list_pending_decisions",
+        "rank_factor_scores",
+        "record_decision",
+        "retrieve_decisions",
+        "settle_decision",
+        "settle_portfolio",
+        "split_holdout",
+        "split_walk_forward_windows",
+        "summarize_beta",
+        "summarize_calmar",
+        "summarize_concentration",
+        "summarize_drawdown",
+        "summarize_information_ratio",
+        "summarize_pack_performance",
+        "summarize_return",
+        "summarize_sharpe",
+        "summarize_sortino",
+        "summarize_turnover",
+        "summarize_volatility",
+        "to_target_weights",
+        "validate_no_lookahead",
+        "validate_portfolio_intent"
+      ]
+    }
+  ],
+  "permissions": []
+}

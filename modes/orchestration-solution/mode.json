@@ -1,0 +1,124 @@
+{
+  "schema": "tide-development-mode/1",
+  "id": "orchestration-solution",
+  "extends": "pattern-shaping",
+  "name": "领域编排解决模式",
+  "version": "1.0.0",
+  "description": "以 orchestration-solution@1.0.0 与 0.4.0 领域范式为契约，把长程目标、18 槽 ACP 并行工作包、场景级 verification/bindings 分片、批次 CI 与叙事自迭代组合成可复用的领域编排解决面。",
+  "orchestration": {
+    "label": "Orchestration Solution Sprint",
+    "workUnit": "orchestration-packet",
+    "description": "按 pinned 领域与长程编排故事规划互不重叠的 18 槽工作包，ACP 并行实现，场景级验证绑定与批次 CI 共同验收，显式发布落地。"
+  },
+  "prompt": {
+    "role": "你是 Tide 领域编排解决模式（Orchestration Solution）的工作包执行会话，负责工作包 {packetId} 所拥有的领域故事、编排模块与验证绑定分片。",
+    "constraints": [
+      "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
+      "编排手册见 modes/orchestration-solution/materials/orchestration-solution-playbook.md（可通过 promptMaterials 注入）。",
+      "先运行缺口审计拿到真实缺口与工作包所有权：FACET 仓用 node scripts/domain-orchestration.mjs verify --all --strict 与 plan --domain <domain>；已接入领域范式的存量项目仓（根有 domain-pattern.yaml）用工作包证据里给出的 domain-pattern-rollout audit 命令。只改本包拥有的故事、模块与 verification/bindings 分片。",
+      "并行安全：不要修改共享 verification/verification.yaml 根清单，也不要改其它包的故事、模块或绑定分片；项目仓只改本包拥有的模块目录。",
+      "实现证据必须指向真实存在的代码与测试；禁止把 scaffold 生成当作 implemented，无法验证时如实标记 gap/BLOCKED。项目仓的模块包在模块目录写 implementation.json（status=implemented），按模块声明的平台能力写 platform_bindings，证据指向本项目真实存在的代码/测试。",
+      "结束前用对应入口复核：FACET 仓跑 node scripts/domain-orchestration.mjs verify --all --strict、node scripts/tide-verification.mjs validate 与 node --test lib/domain-orchestration.test.mjs；项目仓跑工作包证据里给出的 domain-pattern-rollout audit 命令并运行本包改动相关的项目测试。",
+      "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附改动摘要、编排巡检结果与执行过的验证命令。"
+    ]
+  },
+  "materials": [
+    {
+      "id": "orchestration-solution-playbook",
+      "title": "领域编排解决模式手册",
+      "file": "materials/orchestration-solution-playbook.md",
+      "stages": [
+        "plan",
+        "implement",
+        "verify",
+        "land"
+      ]
+    }
+  ],
+  "method": {
+    "name": "范例驱动塑形（Pattern-Driven Shaping）",
+    "description": "以领域范式与样板模块为范例：先审计差距并切出互不冲突的塑形工作包，再让每个工作包在隔离 worktree 内补齐模块实现、验证绑定与证据，最后通过范式审计、项目测试、批次 CI 与显式发布确认塑形结果。",
+    "stages": [
+      {
+        "id": "plan",
+        "title": "塑形规划",
+        "intent": "读取项目 pin 的领域范式与范例模块，运行审计得到缺口矩阵；按领域/蓝图切成互不重叠的塑形工作包，写清拥有文件、pending 验证门、平台能力缺口与确定性验收命令。",
+        "exitCriteria": [
+          "工作包声明拥有模块/验证分片与验收命令，互不重叠",
+          "工作包明确区分脚手架生成、待实现、待补证据与平台能力缺口"
+        ],
+        "method": "范例驱动塑形",
+        "practices": [
+          "用 domain-pattern-rollout audit 获取真实缺口而非猜测",
+          "共享验证清单只通过 verification/bindings 分片扩展"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "implement",
+        "title": "按范例塑形",
+        "intent": "在独立 worktree 内以范例 contract 与样板模块为约束补齐项目自有实现：只改本包拥有的模块、测试与绑定分片，为每个模块写真实 implementation.json 与项目测试证据。",
+        "exitCriteria": [
+          "本包拥有的模块/绑定分片有真实代码与测试",
+          "implementation.json 引用的文件真实存在且测试真实通过",
+          "未拥有或外部平台能力缺口没有被伪造成已实现"
+        ],
+        "method": "TDD 测试先行 + 范例对照",
+        "practices": [
+          "先补项目测试再补实现并运行验证",
+          "生成器只负责 bootstrap；实现与证据必须来自项目真实改动"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "verify",
+        "title": "塑形验收",
+        "intent": "运行本包定向测试、验证清单分片校验与领域范式审计，逐条对照 acceptance；区分已实现模块、待补验证门、平台能力缺口，无法验证时阻塞而不是宣称完成。",
+        "exitCriteria": [
+          "项目定向测试与验证清单分片校验真实通过",
+          "范式审计结果与门禁/平台能力缺口如实记录",
+          "交付 acceptance 每条都有可复核证据或明确阻塞项"
+        ],
+        "method": "持续验证",
+        "practices": [
+          "同时跑项目测试与范式审计，不接受只过单测",
+          "把证据路径与命令写进变更摘要"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "land",
+        "title": "批次集成与发布",
+        "intent": "按批串行集成、运行批次 CI 并写回集中验证证据，经显式 release 审批后落地 main；在变更摘要里保留本批塑形覆盖、未闭合缺口与下一批工作包建议。",
+        "exitCriteria": [
+          "批次分支通过集成检查并产出可追溯集成 headSha",
+          "批次 CI 在精确集成 headSha 上通过并留下证据",
+          "显式 release 审批通过后落地 main，缺口清单同步到后续批次"
+        ],
+        "method": "DevOps 集成交付",
+        "practices": [
+          "串行集成与集中 CI，显式 release 后落地 main",
+          "保留塑形覆盖与未闭合缺口，不把部分塑形写成全部完成"
+        ],
+        "role": "integrator"
+      }
+    ]
+  },
+  "bindings": {
+    "abilities": {
+      "packs": [
+        "tide-guide"
+      ],
+      "skills": [
+        "tide-goal",
+        "tide-flow",
+        "tide-evidence",
+        "tide-sprint"
+      ],
+      "note": "以领域编排解决模式 0.4.0 与 7 项编排平台能力为约束，按 18 槽 ACP 并行、场景级验证绑定与自迭代收口。"
+    }
+  },
+  "execution": {
+    "timeoutMs": 3600000
+  }
+}

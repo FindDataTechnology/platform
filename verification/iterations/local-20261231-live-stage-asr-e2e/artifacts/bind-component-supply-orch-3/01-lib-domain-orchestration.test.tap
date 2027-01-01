@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: 领域编排解决模式：17 个 pinned 领域全部通过 6 项确定性检查
+ok 1 - 领域编排解决模式：17 个 pinned 领域全部通过 6 项确定性检查
+  ---
+  duration_ms: 2956.559917
+  type: 'test'
+  ...
+# Subtest: 每个领域的长程编排故事与 verification/bindings 分片真实可解析
+ok 2 - 每个领域的长程编排故事与 verification/bindings 分片真实可解析
+  ---
+  duration_ms: 994.28375
+  type: 'test'
+  ...
+# Subtest: 18 槽 ACP 工作包规划：所有权互不重叠且带确定性验收命令
+ok 3 - 18 槽 ACP 工作包规划：所有权互不重叠且带确定性验收命令
+  ---
+  duration_ms: 86.802333
+  type: 'test'
+  ...
+# Subtest: 负例：未知领域与槽位上限如实判红，不伪报 OK
+ok 4 - 负例：未知领域与槽位上限如实判红，不伪报 OK
+  ---
+  duration_ms: 206.599084
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4649.999334

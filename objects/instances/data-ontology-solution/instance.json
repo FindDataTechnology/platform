@@ -1,0 +1,237 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "data-ontology-solution",
+  "title": "数据本体与法律 KG 能力解决方案",
+  "version": "1.1.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "data-ontology",
+  "pack": "data-ontology-kg",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "数据本体（ontology / legal KG）把领域、实体、关系、主键与显示列做成可机读本体声明，支撑实体口径查询、法律 KG 引证关系查询与单元质量规则；构图与统一域控制台仍为 planned。",
+    "capabilities": [
+      {
+        "id": "ontology-declaration",
+        "summary": "领域、实体与关系以可机读本体声明提供；每个实体带 external_key、kind、tier、keys、display_columns",
+        "status": "declared",
+        "roles": [
+          "kg-team",
+          "data-engineer",
+          "ai-agent",
+          "ontology-maintainer"
+        ]
+      },
+      {
+        "id": "legal-kg-citation",
+        "summary": "法律知识图谱可查实体与关系，以及谁引用、被谁推翻/取代的引证链路",
+        "status": "declared",
+        "roles": [
+          "kg-team",
+          "data-engineer",
+          "ai-agent"
+        ]
+      },
+      {
+        "id": "unit-quality-gate",
+        "summary": "单元质量有机器判定：silver 为止可代表 actor 执行，gold 必须人工签名",
+        "status": "declared",
+        "roles": [
+          "kg-team",
+          "data-engineer",
+          "ontology-maintainer"
+        ]
+      },
+      {
+        "id": "entity-graph-build",
+        "summary": "建图方直接消费实体声明构图",
+        "status": "planned",
+        "roles": []
+      },
+      {
+        "id": "unified-domain-console",
+        "summary": "法律知识图谱与数据本体共用一套域控制台",
+        "status": "planned",
+        "roles": [
+          "ontology-maintainer"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "kg-team",
+        "required": [
+          "data-ontology-kg:ontology-declaration",
+          "data-ontology-kg:legal-kg-citation"
+        ],
+        "optional": [
+          "data-ontology-kg:unit-quality-gate"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 1
+        }
+      },
+      {
+        "role": "data-engineer",
+        "required": [
+          "data-ontology-kg:ontology-declaration"
+        ],
+        "optional": [
+          "data-ontology-kg:legal-kg-citation",
+          "data-ontology-kg:unit-quality-gate"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 2
+        }
+      },
+      {
+        "role": "ai-agent",
+        "required": [
+          "data-ontology-kg:ontology-declaration",
+          "data-ontology-kg:legal-kg-citation"
+        ],
+        "optional": [],
+        "budget": {
+          "maxTokens": 4000,
+          "maxOptional": 0
+        },
+        "permissions": [
+          "ontology.read",
+          "mcp.call"
+        ]
+      },
+      {
+        "role": "ontology-maintainer",
+        "required": [
+          "data-ontology-kg:unit-quality-gate",
+          "data-ontology-kg:ontology-declaration"
+        ],
+        "optional": [
+          "data-ontology-kg:unified-domain-console"
+        ],
+        "budget": {
+          "maxTokens": 5500,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "ontology.review"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "domain_units(data-ontology) 返回实体声明含 external_key、kind、tier、keys、display_columns；样例「证券业线监控快照」为 49 行 12 列、主键 (code, metric, period)、显示列 code, name, metric, period（2026-11-29 登记）",
+        "source": "packs/data-ontology-kg/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "单元质量 silver 可代表 actor 执行，gold 必须人工签名；domain_list 目标要求 legal-kg 与 data-ontology 共列",
+        "source": "packs/data-ontology-kg/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "入口含 zhiyantai web 与 fd-text-core MCP；控制台需登录且没有公开 demo",
+        "source": "packs/data-ontology-kg/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "fd-text-core MCP 已上 kg_related / kg_citing / kg_overruled_by 三件关系工具（MCP 26 工具，每条带 provenance=1；docs/fix-log.md 2026-12-26 实证，kg_related 示例 count=4、kg_citing count=2、kg_overruled_by count=1）",
+        "source": "packs/data-ontology-kg/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/data-ontology-kg 与 python3 packs/data-ontology-kg/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/data-ontology-kg/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "构图实现（entity-graph-build）目前只有登记面文案与 demo 样例，没有构图实现证据（O5）",
+      "法律 KG 与数据本体共用域控制台尚无带日期的 legal-kg 共列回执（O3）",
+      "单元质量判定（silver 可代表 actor、gold 必须人工签名）目前仍为蓝图口径，尚无带日期评测回执",
+      "控制台需登录、没有公开 demo，本包尚未实跑入口/工具端到端回执",
+      "目录快照与产品蓝图需定期 extract --check 复测，避免口径漂移"
+    ],
+    "next_steps": [
+      "补一条 legal-kg 与 data-ontology 共列的带日期回执",
+      "补构图实现与可复用构图样例；补齐前 entity-graph-build 保持 planned",
+      "用真实 MCP/控制台跑一条 domain_units 查询并落 test-evidence"
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/data-ontology-kg/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/data-ontology-kg/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/data-ontology-kg/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/data-ontology-kg/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/data-ontology-kg/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/data-ontology-kg/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/data-ontology-kg/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/data-ontology-kg/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/data-ontology-kg/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/data-ontology-kg/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/data-ontology-kg/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/data-ontology-kg 真源生成领域能力解决方案：5 个能力原子 + 4 个岗位档案 + 5 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
+    }
+  ]
+}

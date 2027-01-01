@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: A1 验收脚本真跑：10/10 场景全过，exit 0，包含 created→viewed→revoked 审计回放
+ok 1 - A1 验收脚本真跑：10/10 场景全过，exit 0，包含 created→viewed→revoked 审计回放
+  ---
+  duration_ms: 253.508
+  type: 'test'
+  ...
+# Subtest: A2 负例真跑：审计为空仍声称分享完成 → exit 1 且点名 RED S-ms-share-audit A2
+ok 2 - A2 负例真跑：审计为空仍声称分享完成 → exit 1 且点名 RED S-ms-share-audit A2
+  ---
+  duration_ms: 306.395667
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 664.644834

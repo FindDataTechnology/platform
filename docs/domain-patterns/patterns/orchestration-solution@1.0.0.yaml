@@ -1,0 +1,186 @@
+schema: domain-pattern/v1
+id: orchestration-solution
+version: 1.0.0
+status: active
+changelog:
+- version: 1.0.0
+  date: '2026-12-31'
+  note: 首个领域编排解决模式：把 Tide 长程编排、18 槽 ACP 并行、验证绑定、叙事记忆与自迭代固化为可版本化范式，供全部 5 套领域范式在 0.4.0 组合复用。
+updated: '2026-12-31'
+name: 领域编排解决模式
+summary: 把任意领域的目标、蓝图故事、范式模块、ACP 并行工作包、场景级验证绑定、长程叙事记忆与自迭代串成一条可机检闭环。
+applies_when:
+- 领域需要跨天/跨月长期迭代，而不是一次性交付
+- 领域由一个以上并行工作包推进，需要互不重叠的文件与分片所有权
+- 领域故事判据必须走到验证绑定与证据回执，不接受只过单测
+blueprint_requires:
+- Outcome 与 ready 用户故事至少覆盖目标、验收判据与失败/降级口径
+- 每个 ready 故事带完整 Given/When/Then 验收场景
+- '声明 pattern: <领域范式>@0.4.0 钉住领域形态与编排基线'
+modules:
+- id: goal-contract
+  responsibility: 把领域 Outcome/ready 故事与长程目标契约对齐，产出可判定缺口
+  kind: scaffold
+  artifacts:
+  - 目标契约与蓝图故事对齐清单
+  - Goal Loop 缺口扫描回执
+  uses:
+  - goal-loop
+  - goal-gap-scan
+- id: packet-partition
+  responsibility: 按蓝图/领域/模块边界切成互不重叠的 18 槽并行工作包，声明拥有文件与验证分片
+  kind: generated
+  artifacts:
+  - 工作包所有权与分片清单
+  - 批次计划
+  uses:
+  - sprint-packetization
+  - orchestration-mode
+- id: acp-parallel-dispatch
+  responsibility: 按 change 体量选择 single/small-batch/goal-session 并在 ACP 并行执行
+  kind: generated
+  artifacts:
+  - 派发策略回执
+  - 批次 CI 与显式 release 证据
+  uses:
+  - acp-dispatch-policy
+  - sprint-packetization
+- id: verification-bindings
+  responsibility: 通过 verification/bindings 分片登记故事场景级测试绑定与证据回执
+  kind: generated
+  artifacts:
+  - 场景绑定分片
+  - 验证审计回执
+  uses:
+  - verification-bindings
+  - domain-pattern-engine
+- id: narrative-memory
+  responsibility: 把目标/决策/标准版本/证据同源投影到工作叙事与永忆，支撑跨会话跨 harness 接力
+  kind: scaffold
+  artifacts:
+  - 叙事摘要与上下文包
+  - 交接/记忆引用
+  uses:
+  - work-narrative
+  - goal-loop
+- id: self-iteration
+  responsibility: 以巡检→缺口入队→塑形→验收→归档的确定性闭环持续把 draft/ready 推进到 verified
+  kind: editable
+  artifacts:
+  - 巡检缺口清单
+  - 自迭代批次证据与复盘
+  uses:
+  - domain-pattern-engine
+  - goal-gap-scan
+  - verification-bindings
+frontend:
+  pages:
+  - 领域方案页、Tide 工作台与工作叙事看板复用平台统一入口
+  principles:
+  - 编排状态与证据来自同源投影，不另建第二套看板
+  - 缺口/阻塞/已验收分开呈现，不把骨架或报错当通过
+  i18n: 文案走平台多语言机制
+abilities:
+  domains:
+  - 目标契约、工作包编排、验证绑定审计、叙事上下文
+  contract_fields:
+  - domain
+  - pattern
+  - story
+  - scenario
+  - evidence
+  gates:
+  - 每个 ready 故事场景有可复跑绑定或明确 BLOCKED
+  - 批次 CI 与显式 release 通过才落地
+  permissions:
+  - 编排写面统一走平台 RBAC 单一裁决点
+data_integration:
+- 目标/工作卡/证据/叙事统一读写平台既有账本，不新建第二套存储
+- 跨仓项目经 domain-pattern-rollout 清单接入，不静默改写无关仓库
+verification:
+- id: orchestration-mode-ready
+  gate: 长程编排模式快照可解析且绑定了 Tide/Acp/Verify 平台能力
+  check:
+    kind: orchestration-bindings
+    required:
+    - domain-pattern-engine
+    - orchestration-mode
+    - sprint-packetization
+    - acp-dispatch-policy
+    - verification-bindings
+    - work-narrative
+    - goal-gap-scan
+    passLabel: 编排能力绑定齐备
+    gapLabel: 存在未绑定的长程编排平台能力
+- id: orchestration-story-ready
+  gate: 领域蓝图有覆盖长程编排/自迭代/证据验收的 ready 故事
+  check:
+    kind: long-horizon-ready
+    keywords:
+    - 编排
+    - 长程
+    - 自迭代
+    - 并行
+    - 证据
+    - 验收
+    min: 3
+    passLabel: 长程编排故事落在 ready 验收面
+    gapLabel: 缺覆盖长程编排与自迭代的 ready 故事
+- id: verification-bindings
+  gate: 领域 ready 故事的场景已登记 verification/bindings 验证绑定
+  check:
+    kind: verification-bindings-coverage
+    min: 2
+    passLabel: 验证绑定覆盖 ready 故事场景
+    gapLabel: 缺场景级 verification/bindings 绑定
+- id: solution-iteration
+  gate: 领域 solution-design 实例与确定性巡检闭环健康
+  check:
+    kind: solution-instance-healthy
+    passLabel: solution-design 实例与巡检口径齐备
+    gapLabel: 缺 solution-design 实例或巡检口径
+patrol:
+- ready 故事 vs verification/bindings 覆盖缺口巡检
+- domain-docs-patrol 对象实例模板与引用巡检
+- domain-pattern-gates 未过门巡检
+migrations:
+- from: 0.3.0
+  to: 0.4.0
+  steps:
+  - '蓝图声明 pattern: <领域范式>@0.4.0，并补齐编排模块实现证据'
+  - 为编排模块登记平台能力绑定证据（指向 platform-capabilities.yaml 权威实现）
+  - 补 verification/bindings 分片覆盖 ready 故事场景
+  - 运行 node scripts/domain-orchestration.mjs verify --all 与 check:domain-patterns --strict 复核
+open_questions:
+- 跨企业交互 profile 差异的数据化度量口径
+platform_bindings:
+  schema: platform-bindings/v1
+  required:
+  - capability: domain-pattern-engine
+    purpose: 领域范式校验、pin 升级/迁移、模块契约物化与验收门评估统一走构造器，不另造第二套范式解释器
+  - capability: orchestration-mode
+    purpose: 长程任务按可版本化 Mode 契约编排，模式选择/校验/快照统一从注册表读取
+  - capability: sprint-packetization
+    purpose: 按蓝图/领域/模块边界切出互不重叠的工作包并在 18 槽并发池内调度
+  - capability: acp-dispatch-policy
+    purpose: 按 change 体量与现场信号选择 single/small-batch/goal-session 派发机制
+  - capability: verification-bindings
+    purpose: 故事场景到测试/证据的绑定与分片审计统一由验证清单内核仲裁
+  - capability: work-narrative
+    purpose: Goal Loop/change/work/fleet 同源投影成人类看板与智能体上下文包，长程任务跨会话不丢上下文
+  - capability: goal-gap-scan
+    purpose: 从蓝图故事、OpenSpec change 与巡检缺口确定性扫描出目标轮次候选
+  - capability: goal-loop
+    purpose: 长程目标轮次、决策与执行适配复用平台 Goal Loop 账本与状态机
+  conditional:
+  - capability: usage-attribution
+    when: 存在按租户/角色配额或计费口径时
+    purpose: 用量归因走平台统一口径
+  - capability: audit-trail
+    when: 存在多租户合规审计要求时
+    purpose: 审计记录走平台租户隔离审计能力
+  forbidden_reimplementations:
+  - 自建第二套 sprint 队列/槽位锁/阶段门禁
+  - 自建故事-测试绑定表绕过 verification/bindings
+  - 自建手抄叙事账本绕过 work-narrative
+  - 把 scaffold 生成当作 implemented 证据

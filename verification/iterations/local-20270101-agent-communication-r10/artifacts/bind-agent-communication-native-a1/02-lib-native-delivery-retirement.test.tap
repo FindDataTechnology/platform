@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: A1: builtin channels are native/generic transports plus IM/Zhiyu, no mattermost
+ok 1 - A1: builtin channels are native/generic transports plus IM/Zhiyu, no mattermost
+  ---
+  duration_ms: 1.771708
+  type: 'test'
+  ...
+# Subtest: A2: routing presets/profiles resolve to native/generic channels only
+ok 2 - A2: routing presets/profiles resolve to native/generic channels only
+  ---
+  duration_ms: 1.924833
+  type: 'test'
+  ...
+# Subtest: A3: mattermost module is deleted and active sources carry no mattermost text/import
+ok 3 - A3: mattermost module is deleted and active sources carry no mattermost text/import
+  ---
+  duration_ms: 0.737208
+  type: 'test'
+  ...
+# Subtest: A4: handleNotify curator preset routes and delivers only inbox/email
+ok 4 - A4: handleNotify curator preset routes and delivers only inbox/email
+  ---
+  duration_ms: 90.108708
+  type: 'test'
+  ...
+# Subtest: A5: generic email/webhook remain builtin; unconfigured still skipped not success
+ok 5 - A5: generic email/webhook remain builtin; unconfigured still skipped not success
+  ---
+  duration_ms: 0.552708
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 264.923125

@@ -1,0 +1,160 @@
+schema: product-blueprint/v1
+version: 6
+updated: '2026-12-31'
+vision: 智能体接待接不住的时候，人无缝接手：会话进同一张桌、分工清楚、工单跟到底。
+problem: 客服不是一个 agent 能包圆的：疑难要人接、投诉要人判、跟进要负责到底。 没有人工客服面时，agent 接待与人工跟进是断开的——客户要重述，团队不知道 谁在跟。客服台把这层补齐，并与智能体接待并存。
+outcomes:
+- id: O1
+  text: 会话可从 agent 接待无缝转人工，客户不重述
+- id: O2
+  text: 工单可分工、可跟进、可结单，责任到人
+- id: O3
+  text: 人工与 agent 接待并存，交接有记录
+roles:
+- id: r-agent-cs
+  name: 客服人员
+  wants: 一个收件箱接到所有会话，能分工与跟进
+- id: r-customer
+  name: 客户
+  wants: 转人工后不用重述问题
+- id: r-operator
+  name: 运营
+  wants: 接待量与工单状态可观察
+out_of_scope:
+- 不做智能体编排（capability boundary；归 yizuo-cluster / wanxing-runtime）
+- 不替代专业判断与产品答案本身（只是承载会话与工单的桌）
+- 不做通用 CRM（客户资产主数据归各自产品线）
+uses:
+  components:
+  - DataTable
+  - FilterBar
+user_stories:
+- id: us-sd-seamless-handoff
+  title: agent 接待无缝转人工
+  as_a: 客户
+  i_want: 转人工后客服看得到我与 agent 的完整对话
+  so_that: 不用把问题再说一遍
+  status: ready
+  roles:
+  - r-customer
+  - r-agent-cs
+  domains: []
+  links:
+    changes:
+    - service-desk-seamless-handoff-evidence
+  acceptance:
+  - id: A1
+    given: 客户与 agent 已有多轮对话
+    when: 转人工
+    then: 客服台会话携带完整历史，客服从上下文继续，客户无需重述
+  - id: A2
+    given: 无客服在线
+    when: 客户请求转人工
+    then: 明确告知等待或转异步工单，不假装已有人接手
+- id: us-sd-ticket-ownership
+  title: 工单分工与跟进到底
+  as_a: 客服人员
+  i_want: 会话能转成工单、指派到人、跟进到结单
+  so_that: 没有会话掉在地上
+  status: ready
+  roles:
+  - r-agent-cs
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - service-desk-ticket-ownership-evidence
+  acceptance:
+  - id: A1
+    given: 一个待跟进会话
+    when: 转工单并指派
+    then: 工单有负责人与状态；未结单前在负责人收件箱中可见
+  - id: A2
+    given: 工单被结单
+    when: 查看
+    then: 结单有结论与操作者记录，不被静默关闭
+- id: us-service-desk-orchestration-loop
+  title: service-desk 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 service-desk 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: service-desk 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-service-desk-orch-1
+    given: service-desk 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-service-desk-orch-2
+    given: service-desk 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-service-desk
+- id: us-service-desk-acp-packet-parallel
+  title: service-desk 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 service-desk 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: service-desk 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-service-desk-pkt-1
+    given: service-desk 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-service-desk-pkt-2
+    given: service-desk 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-service-desk
+- id: us-service-desk-evidence-self-iteration
+  title: service-desk 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 service-desk 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: service-desk 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-service-desk-iter-1
+    given: service-desk 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-service-desk-iter-2
+    given: service-desk 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-service-desk
+history:
+- version: 6
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 service-desk 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 5
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 service-desk 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/service-desk.yaml 配对）。
+- version: 4
+  date: 2026-12-29
+  note: 证据登记：us-sd-seamless-handoff 双侧登记 links.changes=[service-desk-seamless-handoff-evidence]（A1/A2 场景判据探针 + story-evidence
+    change）；status 保持 ready，不改故事正文。
+- version: 3
+  date: 2026-12-29
+  note: 证据登记：us-sd-ticket-ownership 双侧登记 links.changes=[service-desk-ticket-ownership-evidence]（A1/A2 场景判据探针 + story-evidence
+    change）；status 保持 ready，不改故事正文。
+- version: 2
+  date: 2026-12-27
+  note: 证据更新：Chatwoot 自托管栈退役，entry 改指 Facet 线程收件箱（#/tide?view=attention），service-desk 能力卡进入 domains.json capabilities。
+- version: 1
+  date: 2026-12-14
+  note: 首版：capability-domains service-desk 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、chatwoot 部署、crm-desk-reception-merchant
+    skill。

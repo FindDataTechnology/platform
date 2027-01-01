@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: recommendMemoryReviewDecision: explainable deterministic recommendations
+ok 1 - recommendMemoryReviewDecision: explainable deterministic recommendations
+  ---
+  duration_ms: 1.672666
+  type: 'test'
+  ...
+# Subtest: buildMemoryReviewQueue ranks unresolved actions and enriches last review
+ok 2 - buildMemoryReviewQueue ranks unresolved actions and enriches last review
+  ---
+  duration_ms: 33.069708
+  type: 'test'
+  ...
+# Subtest: normalizeMemoryReviewBatchInput validates items, dedupes entries and is order-insensitive
+ok 3 - normalizeMemoryReviewBatchInput validates items, dedupes entries and is order-insensitive
+  ---
+  duration_ms: 10.318709
+  type: 'test'
+  ...
+# Subtest: planMemoryReviewBatch is fail-closed and produces deterministic per-entry plans
+ok 4 - planMemoryReviewBatch is fail-closed and produces deterministic per-entry plans
+  ---
+  duration_ms: 3.429959
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 214.893417

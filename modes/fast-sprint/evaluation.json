@@ -1,0 +1,28 @@
+{
+  "schema": "tide-mode-eval-profile/1",
+  "mode": "fast-sprint",
+  "taskClasses": {
+    "spec-contract": 0.45,
+    "implementation": 0.95,
+    "exploration": 0.3,
+    "documentation": 0.6,
+    "research": 0.25,
+    "large-cross-cutting": 0.5,
+    "maintenance": 0.85,
+    "unknown": 0.5
+  },
+  "slo": {
+    "verifiedCompletionRate": 0.95,
+    "firstPassRate": 0.7,
+    "maxHumanInterventionRate": 0.1,
+    "maxConflictRate": 0.05
+  },
+  "strengths": [
+    "批量并行",
+    "共享统一集成/CI/发布"
+  ],
+  "knownFailureModes": [
+    "共享蓝图/文档冲突",
+    "需求不清时的批量返工"
+  ]
+}

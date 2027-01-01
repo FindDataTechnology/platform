@@ -1,0 +1,454 @@
+schema: product-blueprint/v1
+version: 22
+updated: 2027-01-01
+pattern: analysis-workbench@0.5.0
+vision: 投研团队一句话问到带来源标识与最新日期的真实数据行，按系列订阅告警，看板与取数同口径； 数据系列、告警、看板三件事收进同一条 MCP 面（web/public/domains.json:1274）， 不再自己凑工具、口径和来源三件事（:1169）。
+problem: 要拿到一条能引用的数据行，通常得自己凑工具、口径和来源三件事；告警与看板又散在别的系统里， 无法一句话问到（web/public/domains.json:1169）。这条线今天已登记在 web/public/domains.json:1148-1421：
+  入口是 gateway_mcp https://mcp.finddatatech.cloud/fd-daas-mcp/（:1157-1162，access=tool :1163， state=surface-only :1166，externalLinkAllowed=false
+  :1167），演示走 workspace 登录（:1315-1319， evidence.public_ok=false / click_ok=false，:1367-1374——无匿名公开访问，进工作区要登录）。 2026-11-30 实测
+  fd-daas-mcp alerts_list_series 返回 310 个 observations 系列 （:1258-1273、:1355-1360），但当时没有一份产品蓝图回答「为什么造、给谁、做成什么样、 明确不做什么」，也没有可逐条判的验收场景——正是本蓝图要补的缺口。
+outcomes:
+- id: O1
+  text: 一句话问到指标值与它的来源标识：alerts_list_series 返回的每个系列含 indicator、source、latest_date（web/public/domains.json:1276-1285、:1330-1335，as_of
+    2026-11-30 实测回执在档）
+- id: O2
+  text: 目标——按系列订阅告警，异常先行到达（web/public/domains.json:1287-1295）；今天只有 solves 散文说 alerts_subscribe「实测可建订阅」（:1293），无带日期的结构化回执
+- id: O3
+  text: 目标——看板数据与取数口径同源，可直接引用（web/public/domains.json:1297-1305）；今天其所引 domain-demo-readings.snapshot.json 回执文件在本仓不存在（负向对照），无同源校准证据
+roles:
+- id: r-inv-analyst
+  name: 研究/投研分析师
+  wants: 一句话问到带 source 与 latest_date 的可引用数据行，异常第一时间经告警到达，不用自己凑工具与口径
+- id: r-agent-builder
+  name: 接 agent 的分析师
+  wants: 把数据系列经 fd-daas-mcp 接进自己的 agent，查询系列与告警状态不依赖控制台 UI
+out_of_scope:
+- 不做投资建议、不给买卖指令或仓位时点：这是 domains.json 登记的硬边界（web/public/domains.json:1236-1237），「要求平台给出买卖建议的团队」也在 not_fit 名单里（:1204-1205）
+- 不做数据采集、抓取调度与落库：系列覆盖取决于上游采集，最新日期以返回为准（web/public/domains.json:1240-1241），上游采集链路的运维不在本域
+- 不承诺匿名公开访问：evidence.public_ok=false、click_ok=false（web/public/domains.json:1367-1374，checked_at 2026-12-06），进 workspace 演示必须先登录（:1338）；本蓝图不把公开
+  demo 写成现状
+- 不做无授权写入：查询与告警读取只读，写入需要单独授权（web/public/domains.json:1254-1255）；本蓝图全部场景只依赖读面
+- 不在本仓实现 fd-daas-mcp 与 workspace：产品本体在 mcp.finddatatech.cloud 与 platform.finddatatech.cloud（web/public/domains.json:1157-1162、:1383-1394），本仓只登记领域、能力与入口
+uses:
+  domains:
+  - investment-research
+  components:
+  - DataTable
+  - FilterBar
+  - DashboardGrid
+  - KPIRow
+user_stories:
+- id: us-inv-series-lookup
+  title: 一句话列出投研数据系列，取三个说明指标、行数与最新日期
+  as_a: 研究/投研分析师
+  i_want: 发一句「列出最近的投研数据系列」，拿回每个系列的 indicator、source、latest_date 与行数
+  so_that: 引用的每条数据行都自带来源标识与最新日期，不用再自己凑工具、口径和来源
+  status: ready
+  roles:
+  - r-inv-analyst
+  - r-agent-builder
+  domains:
+  - investment-research
+  links:
+    changes:
+    - investment-research-series-lookup-evidence
+  acceptance:
+  - id: acc-inv-series-1
+    given: 已登录 workspace（登录入口 web/public/domains.json:1315-1319；evidence.public_ok=false 故匿名不可达 :1367-1374），agent 已接 fd-daas-mcp（market-catalog.json:121-130，configTemplate.url=.../fd-daas-mcp/mcp，Bearer
+      token）
+    when: 调 fd-daas-mcp 的 alerts_list_series 列出最近的投研数据系列
+    then: 返回 310 个 observations 系列，每个含 indicator、source、latest_date；回执=channel_evidence.workspace「alerts_list_series 返回 310
+      个系列（2026-11-30）」（web/public/domains.json:1355-1360）与 example_exchange as_of=2026-11-30（:1258-1273）
+  - id: acc-inv-series-2
+    given: alerts_list_series 已返回系列清单（同上回执）
+    when: 取三个系列（000001_close、000001_ma10、000300_close）核对行数与最新日期
+    then: 字段与 demo.expected 一致——000001_close 8476 行（2026-11-18）、000001_ma10 8459 行（2026-11-06）、000300_close 5304 行（2026-11-06）；回执=demo.expected，source=fd-daas-mcp
+      · alerts_list_series，as_of=2026-11-30（web/public/domains.json:1330-1335）
+- id: us-inv-alert-subscribe
+  title: 按系列订阅告警，异常先行到达
+  as_a: 研究/投研分析师
+  i_want: 对指定数据系列建告警订阅，系列数据异常时第一时间收到推送
+  so_that: 数据异常不用等例行拉数才发现，响应窗口从「下次看数」提前到「触发即达」
+  status: draft
+  roles:
+  - r-inv-analyst
+  domains:
+  - investment-research
+  links:
+    changes:
+    - investment-research-alert-subscribe
+  acceptance:
+  - id: acc-inv-alert-1
+    given: fd-daas-mcp 已接入且 alerts_list_series 可列出目标系列（web/public/domains.json:1355-1360）
+    when: 对指定系列调 alerts_subscribe 建订阅（solves 散文，:1293）
+    then: 目标行为——订阅建立成功并返回订阅标识，异常触发时收到推送且推送带系列标识；今天的证据只有 solves 散文「alerts_subscribe 实测可建订阅」（web/public/domains.json:1293），缺一条带日期的结构化订阅回执（订阅
+      id + 触发记录），拿到回执前本场景不可判过
+  - id: acc-inv-alert-2
+    given: 已存在按系列建的订阅
+    when: 查询订阅的告警状态（how_it_works 第三步「agent 经 MCP 查询系列与告警状态」，web/public/domains.json:1215-1216）
+    then: 目标行为——能读回每个订阅系列的当前告警状态；今天仓内没有任何带日期的告警状态读取回执（faq 只声明「告警读取只读」:1254-1255），拿到回执前本场景不可判过
+- id: us-inv-dashboard-caliber
+  title: 看板数据与取数同口径，可直接引用
+  as_a: 研究/投研分析师
+  i_want: 看板上的读数与 fd-daas-mcp 系列取数逐点一致，latest_date 与看板刷新时间对得上
+  so_that: 从看板引的数与从 MCP 取的数不会两个口径，引用时不用二次核对
+  status: draft
+  roles:
+  - r-inv-analyst
+  domains:
+  - investment-research
+  links:
+    changes:
+    - investment-research-dashboard-caliber
+  acceptance:
+  - id: acc-inv-dash-1
+    given: 同一指标既有看板又有 fd-daas-mcp 系列（solves 第三条主张，web/public/domains.json:1297-1305）
+    when: 对照看板读数与 alerts_list_series 返回的系列 latest_date（DashboardGrid 展示、KPIRow 显示刷新时间）
+    then: 目标行为——两者一致、可逐点核对；其依据文件 domain-demo-readings.snapshot.json 在本仓不存在（负向对照：ls 报 No such file or directory，全仓 find 0 结果），同源校准回执缺失，拿到该回执前本场景不可判过
+  - id: acc-inv-dash-2
+    given: 看板由 fd-daas-mcp 系列构建（同上主张）
+    when: 用 FilterBar 按指标筛选看板并引用任一格读数
+    then: 目标行为——读数带与取数一致的 source 标识；今天无看板侧带日期回执，本场景不可判过
+- id: us-inv-agent-wiring
+  title: 把数据系列接进自己的 agent
+  as_a: 接 agent 的分析师
+  i_want: 把 fd-daas-mcp 以 Bearer token 配进 agent（configTemplate.url=.../fd-daas-mcp/mcp），让 agent 自主查系列与告警状态
+  so_that: 数据系列成为 agent 的一等工具面，不依赖控制台 UI 与人工搬运
+  status: ready
+  roles:
+  - r-agent-builder
+  domains:
+  - investment-research
+  links:
+    changes:
+    - investment-research-agent-wiring-evidence
+  acceptance:
+  - id: acc-inv-wire-1
+    given: fd-daas-mcp 在册且 configTemplate 提供 Bearer token 模板（market-catalog.json:121-130）
+    when: agent 用该 configTemplate 连 https://mcp.finddatatech.cloud/fd-daas-mcp/mcp 并调 alerts_list_series
+    then: 目标行为——agent 无人值守拿到与 us-inv-series-lookup 同口径的系列清单；今天的回执都出自 workspace 人工演示链路（web/public/domains.json:1355-1360），没有
+      agent 直连 MCP 的带日期回执，拿到回执前本场景不可判过
+  - id: acc-inv-wire-2
+    given: agent 已直连 fd-daas-mcp（同上）
+    when: agent 对同一系列连续两次调用 alerts_list_series
+    then: 目标行为——两次返回的 latest_date 单调不回退（系列按指标登记、带最新日期，web/public/domains.json:1211-1212）；今天无重复调用一致性回执，本场景不可判过
+- id: us-inv-series-registry
+  title: 数据系列有可浏览的登记册（口径、频率、来源）
+  as_a: 研究员
+  i_want: 像查目录一样浏览所有可用数据系列：每个系列的口径说明、更新频率与来源
+  so_that: 选系列先看登记，不靠逐个试调
+  status: draft
+  roles:
+  - r-inv-analyst
+  - r-agent-builder
+  domains:
+  - investment-research
+  links:
+    changes:
+    - investment-research-series-registry-evidence
+  acceptance:
+  - id: acc-inv-reg-1
+    given: 数据面已登记多个系列（outcomes[0] 指标值与来源标识）
+    when: 浏览系列登记册
+    then: 每个系列列出名称、口径说明、更新频率与来源；可按关键词过滤
+  - id: acc-inv-reg-2
+    given: 某系列登记信息过期（来源停更）
+    when: 浏览登记册
+    then: 该系列标注「来源停更」与最后更新时间，不显示成正常在架
+- id: us-inv-alert-backtest
+  title: 告警规则可先回测历史再启用
+  as_a: 研究员
+  i_want: 新建的告警规则先用历史数据回放一次，看它在过去 N 天会触发多少次、各是什么内容
+  so_that: 启用前就知道规则太吵还是太钝
+  status: ready
+  roles:
+  - r-inv-analyst
+  domains:
+  - investment-research
+  links:
+    changes:
+    - investment-research-alert-backtest-evidence
+  acceptance:
+  - id: acc-inv-bt-1
+    given: 一条新告警规则与一段历史数据
+    when: 回放该区间
+    then: 返回触发次数与每次的触发时点与内容摘要；回放不产生真实告警通知
+  - id: acc-inv-bt-2
+    given: 历史区间数据缺失
+    when: 回放
+    then: 明确报缺失区间；触发次数注明「基于不完整数据」，不冒充完整回放
+- id: us-inv-caliber-diff
+  title: 同一指标两口径差异可直接对比
+  as_a: 投研分析师
+  i_want: 指定指标的对账与快报两个口径，并排看数值与差异
+  so_that: 口径选择有据可依（us-inv-dashboard-caliber 的下游）
+  status: draft
+  roles:
+  - r-inv-analyst
+  - r-agent-builder
+  domains:
+  - investment-research
+  links:
+    changes:
+    - investment-research-caliber-diff-evidence
+  acceptance:
+  - id: acc-inv-cd-1
+    given: 某指标存在两个口径的读数
+    when: 请求并排对比
+    then: 返回两口径数值与差值，各自带出处与时点
+  - id: acc-inv-cd-2
+    given: 某口径缺数据
+    when: 对比
+    then: 明示「该口径缺报」而非以零值参与对比
+- id: us-inv-alert-delivery-log
+  title: 订阅告警的投递有回执日志
+  as_a: 投研分析师
+  i_want: 每条触发过的告警能查到投递时间与渠道回执
+  so_that: 漏报归因有据（us-inv-alert-subscribe / us-inv-alert-backtest 的下游）
+  status: draft
+  roles:
+  - r-inv-analyst
+  - r-agent-builder
+  domains:
+  - investment-research
+  links:
+    changes:
+    - investment-research-alert-delivery-log-evidence
+  acceptance:
+  - id: acc-inv-ad-1
+    given: 某订阅已触发过的告警
+    when: 查投递日志
+    then: 每条含触发时间、投递时间与渠道回执状态
+  - id: acc-inv-ad-2
+    given: 一次投递失败（渠道不可达）
+    when: 查日志
+    then: 失败可见且含原因；重试成功后同一告警出现补投记录
+- id: us-inv-demo-first-run
+  title: 登录演示工作区，三步跑通首个取数请求
+  as_a: 研究/投研分析师
+  i_want: 用本人账号登录后按演示步骤粘贴现场请求，并拿真实结果对照字段
+  so_that: 首次上手不用摸索入口配置，看到字段一致就知道这条路通了
+  status: ready
+  roles:
+  - r-inv-analyst
+  domains:
+  - investment-research
+  links:
+    changes:
+    - investment-research-story-evidence
+  acceptance:
+  - id: acc-inv-first-1
+    given: 尚未登录（evidence.public_ok=false、click_ok=false，匿名不可达，web/public/domains.json:1367-1374，checked_at 2026-12-06）；演示入口为
+      workspace 登录链接（:1315-1319）
+    when: 用本人账号登录演示工作区，把 prompt「列出最近的投研数据系列，取其中三个说明指标、行数与最新日期。」粘贴发送（demo.steps 第二步，:1336-1349）
+    then: 首次准备工具约 1–3 分钟（cold_start.typical_sec=120，:1350-1354），返回结果字段与「你应该看到」一致——000001_close 8476 行（2026-11-18）、000001_ma10
+      8459 行（2026-11-06）、000300_close 5304 行（2026-11-06），source=astock；回执=demo.expected，source=fd-daas-mcp · alerts_list_series，as_of
+      2026-11-30（web/public/domains.json:1330-1335）与 channel_evidence.workspace（:1355-1360）
+  - id: acc-inv-first-2
+    given: 已按 acc-inv-first-1 拿到结果
+    when: 对照 demo.expected 逐字段核对 indicator、source、rows、latest
+    then: 三个示例系列的四个字段逐项一致即判通过；任一字段不一致即判未通（web/public/domains.json:1336-1349 第三步「字段一致就说明这条路通了」）
+- id: us-inv-readonly-write-guard
+  title: 查询与告警读取只读，写入须单独授权
+  as_a: 接 agent 的分析师
+  i_want: agent 用默认只读权限调 fd-daas-mcp 查询系列与读告警，任何写入动作被挡下并要求单独授权
+  so_that: 自动化取数不会误改上游数据或订阅状态，接入前不必先申请写权限
+  status: draft
+  roles:
+  - r-agent-builder
+  - r-inv-analyst
+  domains:
+  - investment-research
+  links:
+    changes:
+    - investment-research-readonly-write-guard
+  acceptance:
+  - id: acc-inv-ro-1
+    given: fd-daas-mcp 已接入且仅持只读权限（faq「查询与告警读取只读；写入需要单独授权」，web/public/domains.json:1254-1255）
+    when: agent 调 alerts_list_series 查询系列（:1355-1360 回执）并读订阅告警状态
+    then: 查询成功返回系列与告警状态，且全程无写入副作用（本蓝图 out_of_scope「本蓝图全部场景只依赖读面」）
+  - id: acc-inv-ro-2
+    given: 同上只读凭证
+    when: agent 发起任一写入（如新建/修改订阅）
+    then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
+- id: us-investment-research-orchestration-loop
+  title: investment-research 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 investment-research 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: investment-research 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-inv-analyst
+  domains: []
+  acceptance:
+  - id: acc-investment-research-orch-1
+    given: investment-research 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-investment-research-orch-2
+    given: investment-research 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-investment-research
+- id: us-investment-research-acp-packet-parallel
+  title: investment-research 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 investment-research 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: investment-research 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-inv-analyst
+  domains: []
+  acceptance:
+  - id: acc-investment-research-pkt-1
+    given: investment-research 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-investment-research-pkt-2
+    given: investment-research 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-investment-research
+- id: us-investment-research-evidence-self-iteration
+  title: investment-research 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 investment-research 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: investment-research 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-inv-analyst
+  domains: []
+  acceptance:
+  - id: acc-investment-research-iter-1
+    given: investment-research 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-investment-research-iter-2
+    given: investment-research 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-investment-research
+history:
+- version: 22
+  date: 2027-01-01
+  note: >-
+    升级领域范式 pin：analysis-workbench@0.4.0 → analysis-workbench@0.5.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+- version: 21
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 investment-research 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 20
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 investment-research 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/investment-research.yaml
+    配对）。
+- version: 19
+  date: 2026-12-31
+  note: 迁移领域范式 pin：analysis-workbench@0.3.0 → analysis-workbench@0.4.0（docs/domain-patterns/），apply --migrate 自动改 pin；故事与验收不变。
+- version: 18
+  date: 2026-12-31
+  note: 升级领域范式 pin：analysis-workbench@0.2.0 → analysis-workbench@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+- version: 17
+  date: 2026-12-31
+  note: 按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）； 新增真实可跑测试与回执后，领域范式验门归零。
+- version: 16
+  date: 2026-12-31
+  note: 升级领域范式 pin：analysis-workbench@0.1.0 → analysis-workbench@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+- version: 15
+  date: 2026-12-31
+  note: 声明领域范式 pin：pattern=analysis-workbench@0.1.0（docs/domain-patterns/），进入分析决策型试点； 故事与验收不变，未过门项由 domain-pattern verify
+    列为 gap。
+- version: 14
+  date: 2026-12-29
+  note: us-inv-caliber-diff 挂 investment-research-caliber-diff-evidence：补齐故事验收载体 （既有实现 lib/investment-caliber-diff.js + REST
+    路由 server/routes/investment-caliber-diff.js + server.js 注册不变；既有单测 9 条仍过）；在 scripts/test-investment-research-stories.mjs
+    新增 us-inv-caliber-diff.acc-inv-cd-1 / .acc-inv-cd-2 两条真实 loopback HTTP 场景判据 （登记对账/快报两口径读数后并排对比返回数值、差值 0.4 与各自出处/时点，反向口径顺序差值
+    -0.4； 某口径缺数据时明示「该口径缺报」、comparable=false、delta=null 且不以零值参与对比，真实 0 读数 仍可比；负例自证均判红），acceptance.yaml 声明 2 条场景并双侧登记 links.changes；
+    故事正文/验收/status 保持 draft，不手改 verified。
+- version: 13
+  date: 2026-12-29
+  note: 'us-inv-alert-delivery-log 挂 investment-research-alert-delivery-log-evidence：补齐故事验收载体 （前序 pkt-088 / pkt-044 已落地的投递日志实现
+    lib/alert-delivery-log.js + REST 路由 server/routes/investment-alert-delivery-log.js + webhook 渠道失败原因保留 + 壹座/谦面投研详情页 AlertDeliveryLogSection
+    不变）；新增 scripts/capture-investment-research-alert-delivery-log.mjs 经真实 loopback HTTP 路由（真实 createAlertDeliveryLog + JSON
+    文件落盘）与真实 loopback webhook sink 采集 2026-12-29 带日期回执（同订阅两条告警投递日志逐条含 triggeredAt/deliveredAt/ receipt.status=delivered；渠道不可达失败记录
+    failureReason=network_error: fetch failed (ECONNREFUSED) 且 deliveredAt=null，同端口恢复后重试成功同一告警追加 kind=redelivery 补投记录 保留原失败，再次重试
+    409 NO_FAILED_DELIVERY），回执入档 openspec/changes/investment-research-alert-delivery-log-evidence/receipts/alert-delivery-log-2026-12-29.json；
+    acc-inv-ad-1/acc-inv-ad-2 判据升级为回执结构断言 + 负例自证 + 真实 loopback HTTP 复跑 （scripts/test-investment-research-stories.mjs），acceptance.yaml
+    声明 2 条场景并双侧登记 links.changes；故事正文/验收/status 保持 draft，不手改 verified。'
+- version: 12
+  date: 2026-12-29
+  note: us-inv-series-registry 挂 investment-research-series-registry-evidence：补齐故事验收载体 （既有实现 lib/investment-series-registry.js
+    + REST 路由 server/routes/investment-series-registry.js + server.js 注册不变；既有单测 7 条仍过）；在 scripts/test-investment-research-stories.mjs
+    新增 us-inv-series-registry.acc-inv-reg-1 / .acc-inv-reg-2 两条真实 loopback HTTP 场景判据 （登记 5 个系列后浏览逐字段核对名称/口径说明/更新频率/来源与关键词过滤；显式停更与超期未更新系列
+    标「来源停更」+最后更新时间且不出现在 status=active 结果，负例自证均判红），acceptance.yaml 声明 2 条场景并双侧登记 links.changes；故事正文/验收/status 保持 draft，不手改
+    verified。
+- version: 11
+  date: 2026-12-29
+  note: us-inv-alert-subscribe 挂 investment-research-alert-subscribe：仓内新增按系列告警订阅载体 （lib/investment-alert-subscribe.js + REST
+    /api/investment-research/alert-subscriptions： POST 建订阅返回 subscription_id；POST evaluate 规则命中触发推送，账本先行、推送 payload 与 站内信带
+    series {indicator,source}/series_key 与 subscription_id；GET status 读回每个订阅系列的 当前告警状态），server.js 最小注册；2026-12-29 经真实接线 buildWorkMcpPlan
+    活取 fd-daas-mcp alerts_list_series（386 系列 / observations 320 个，目标 astock:000001_close latest_date=2026-11-18） + 真实 loopback
+    HTTP 路由 + 真实 SQLite 站内信 + 真实账本 bridge 重新采集带日期回执入档 openspec/changes/investment-research-alert-subscribe/receipts/alert-subscribe-2026-12-29.json；
+    acc-inv-alert-1/acc-inv-alert-2 判据入 scripts/test-investment-research-stories.mjs。2026-12-29 实测 fd-daas-mcp tools/list
+    只有只读告警工具、无 alerts_subscribe（回执记 alerts_subscribe_tool_exposed=false）， 订阅/触发/状态读取载体落在本仓平台侧；故事正文/验收/status 保持 draft，不手改
+    verified。
+- version: 10
+  date: 2026-12-29
+  note: us-inv-alert-backtest 挂 investment-research-alert-backtest-evidence：补齐故事证据载体 （前序 pkt-021 已落地的回放实现 lib/investment-alert-backtest.js
+    + REST 路由 server/routes/investment-alert-backtest.js 不变）；新增真实 loopback HTTP 回执采集脚本 scripts/capture-investment-research-alert-backtest.mjs，2026-12-29
+    实跑完整回放（gt 13 触发 3 次：01-04/01-08/01-09）与删除 01-05~01-07 后的缺数据回放（明报缺失区间 + count_note/ trigger_count_label「基于不完整数据」），notifications_sent
+    恒 0 且 notify/deliver 回调 0 次、 回放库无 import 不引用通知模块，带日期回执入档 openspec/changes/investment-research-alert-backtest-evidence/receipts/alert-backtest-2026-12-29.json；
+    acc-inv-bt-1/acc-inv-bt-2 判据升级为回执结构断言 + 负例自证 + 真实 loopback HTTP 复跑 （scripts/test-investment-research-stories.mjs），acceptance.yaml
+    声明 2 条场景。 故事正文/验收/status 保持 draft，不手改 verified。
+- version: 9
+  date: 2026-12-29
+  note: us-inv-readonly-write-guard 挂 investment-research-readonly-write-guard：仓内新增投研只读访问守卫 （lib/investment-readonly-guard.js：缺省只读凭证；工具分类按
+    MCP annotations readOnlyHint 优先 + 2026-12-28/29 实测 26 个只读工具兜底 + 未知工具 fail-closed；只读调 alerts_list_series 与读订阅告警 状态带读前后状态快照证明无写入副作用；新建/评估/重试订阅与
+    MCP 写工具在触达服务/上游前 403 拒绝， 错误码 WRITE_REQUIRES_AUTHORIZATION + 提示「写入需要单独授权」+ 带日期拒绝回执含 response_text； 显式单独写授权才放行）；守卫自带最小告警订阅状态存储
+    lib/investment-readonly-subscriptions.js （不依赖未合并的并行包；status/list/deliveryLog 纯读，subscribe/evaluate/retryDelivery 为写）；
+    REST /api/investment-research/readonly-guard/{policy,tools/call,denials, alert-subscriptions[/status|/evaluate|/retry]}，server.js
+    最小注册；2026-12-29 经真实接线 buildWorkMcpPlan 连 fd-daas-mcp 实测 tools/list（29 工具 / 26 只读）并活取 alerts_list_series （386 系列 / observations
+    320 个，目标 astock:000001_close latest_date=2026-11-18）+ 真实 loopback HTTP 路由实跑只读读状态与三条写入拒绝，带日期回执入档 openspec/changes/investment-research-readonly-write-guard/receipts/readonly-write-guard-2026-12-29.json；
+    acc-inv-ro-1/acc-inv-ro-2 判据入 scripts/test-investment-research-stories.mjs。 故事正文/验收/status 保持 draft，不手改 verified。
+- version: 8
+  date: 2026-12-29
+  note: us-inv-dashboard-caliber 挂 investment-research-dashboard-caliber：仓内新增投研看板同口径载体 （lib/investment-dashboard-caliber.js：refresh
+    由 alerts_list_series 系列构建读数，每条带 source/latest_date/refresh_time（=系列 latest_date），产出 KPIRow（hint=刷新时间 <latest_date>）/ DashboardGrid
+    格子 / FilterBar indicator+source 定义；dashboard 按指标/来源筛选；calibrate 对照 最新 alerts_list_series 逐点核对 latest_date/refresh_time/source，并对看板未覆盖的新增系列判
+    all_match=false）；2026-12-29 经真实接线活取 fd-daas-mcp（320 个 observations 系列 + 三示例系列 alerts_get_series_latest 最新行）+ 真实 loopback
+    HTTP 路由实跑 refresh→筛选→逐点校准 320/320 all_match→读回，带日期回执入档 openspec/changes/investment-research-dashboard-caliber/receipts/dashboard-caliber-2026-12-29.json
+    （原引 domain-demo-readings.snapshot.json 仍不存在，回执如实记 legacy_evidence_file.present=false）； acc-inv-dash-1/acc-inv-dash-2 判据入
+    scripts/test-investment-research-stories.mjs。 故事正文/验收/status 保持 draft，不手改 verified。
+- version: 7
+  date: 2026-12-27
+  note: us-inv-agent-wiring 挂 story-evidence change：2026-12-27 经真实接线 buildWorkMcpPlan（market-catalog configTemplate.url +
+    Bearer key）直连 fd-daas-mcp，连续两次调 alerts_list_series 的带日期回执入档 （receipts/agent-direct-alerts-list-series-2026-12-27.json：386
+    个系列、observations 320 个、 三示例系列与 demo.expected 同口径、latest_date 逐系列不回退）；蓝图故事登记 links.changes， 有带日期回执后 status draft→ready，verified
+    由 Tide 证据链判定。
+- version: 6
+  date: 2026-12-27
+  note: us-inv-series-lookup 挂 story-evidence change：domains.json 与 market-catalog.json 的 已登录 workspace 前置/fd-daas-mcp Bearer
+    配置/alerts_list_series 310 个系列双回执结构断言， 三示例系列行数与最新日期逐字段比对（负例自证）。status 保持 ready，verified 由 Tide 证据链判定。
+- version: 5
+  date: 2026-12-27
+  note: us-inv-demo-first-run 挂 story-evidence change：domains.json 首跑载荷结构断言 + 三示例系列四字段 逐项比对（负例自证）；登录链接（demo.entry.url / faces[workspace].url）预填
+    prompt 由 quickstart 对齐 demo.prompt。status 保持 ready，verified 由 Tide 证据链判定。
+- version: 4
+  date: 2026-12-16
+  note: 第三轮深度补 2 条（首跑演示链路 ready（锚 demo.expected + channel_evidence.workspace 回执，as_of 2026-11-30）；只读写入边界 draft）， 纯增补；depthGap
+    2→0。
+- version: 3
+  date: 2026-12-15
+  note: 第二轮深度补 2 条（消费面与治理负例），锚 upstream 故事与 dossier 证据；纯增补。
+- version: 2
+  date: 2026-12-15
+  note: 深度增补 2 条故事（系列登记册/告警回放——gap 6→4），draft 态待证据，deepen 链承接。
+- version: 1
+  date: 2026-12-14
+  note: 首版。4 条故事：us-inv-series-lookup ready（唯一带日期回执=demo.expected + channel_evidence.workspace，as_of 2026-11-30），告警/看板/agent
+    接线三条 draft（alerts_subscribe 无结构化回执；domain-demo-readings.snapshot.json 缺失；agent 直连无回执）。收编 openspec/changes/tide-blueprint-sweep
+    卡 1.1。

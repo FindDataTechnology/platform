@@ -1,0 +1,75 @@
+# 本地单机运行面（crawl-capability-portable 1.2）
+# 与集群形态同源：同一份 spiders/<src>/manifest.yaml + 适配器 + 胖 runner。
+# 唯一差异是调度宿主——集群用 CronJob，本地用内置 scheduler 容器；
+# 不依赖任何集群编排或集群端口暴露。
+name: crawl-local
+
+services:
+  # 目标库：空数据卷首次启动时由 postgres 镜像执行 initdb/001_schema.sql，
+  # 建立 canonical 表 crawl_runs / crawl_items（含 outcome 等 writer 实际写入列）。
+  # runner/scheduler 带 FD_SCHEMA_MANAGED=1 与集群同口径，不在运行时抢跑 DDL。
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${LOCAL_DB_NAME:-crawl}
+      POSTGRES_USER: ${LOCAL_DB_USER:-crawl}
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:-crawl}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LOCAL_DB_USER:-crawl} -d ${LOCAL_DB_NAME:-crawl}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # 可选缓存：仅当本地源适配器需要时启用（docker compose --profile cache up）。
+  redis:
+    image: redis:7-alpine
+    profiles: ["cache"]
+
+  # 内置调度循环：每 30s 重新扫描 sources/spiders/*/manifest.yaml，按
+  # manifest.schedule（含 schedule_tz）到期时调用同镜像里的 fd-runner。
+  # 加源 = 写 manifest + 适配器，无需改 compose / runner / 重建调度单元。
+  scheduler:
+    image: ${RUNNER_IMAGE:-ccr.ccs.tencentyun.com/finddata/fd-industry-runner:sha-d99474d}
+    entrypoint: ["python3", "/opt/crawl-local/scheduler.py", "--loop"]
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /content
+    environment:
+      FD_CONTENT_DIR: /content/spiders
+      FD_UNIVERSE_DIR: /content/universes
+      FD_SCHEMA_MANAGED: "1"
+      FD_CRAWL_DB_URL: ${FD_CRAWL_DB_URL:-postgres://crawl:crawl@db:5432/crawl}
+      LOCAL_SCHEDULER_STATE: /state/state.json
+      LOCAL_SCHEDULER_TICK_SECONDS: ${LOCAL_SCHEDULER_TICK_SECONDS:-30}
+    volumes:
+      - ${SOURCES_DIR:-./sources}:/content:ro
+      - ./scheduler.py:/opt/crawl-local/scheduler.py:ro
+      - scheduler-state:/state
+    restart: unless-stopped
+
+  # 胖 runner：一次调用抓一个源（手动触发 / scheduler 复用同一镜像入口）。
+  # scheduler 对 limit >= 1000 的源会把 FD_WRITER_MAX_ITEMS 抬到该 limit，
+  # 与集群 chart 同口径；其余源使用 writer 默认上限 1000。
+  runner:
+    image: ${RUNNER_IMAGE:-ccr.ccs.tencentyun.com/finddata/fd-industry-runner:sha-d99474d}
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /content
+    environment:
+      FD_CONTENT_DIR: /content/spiders
+      FD_UNIVERSE_DIR: /content/universes
+      FD_SCHEMA_MANAGED: "1"
+      FD_CRAWL_DB_URL: ${FD_CRAWL_DB_URL:-postgres://crawl:crawl@db:5432/crawl}
+      FD_WRITER_MAX_ITEMS: ${FD_WRITER_MAX_ITEMS:-1000}
+    volumes:
+      # 本地源目录：放 spiders/<src>/manifest.yaml + 适配器 + universes。
+      - ${SOURCES_DIR:-./sources}:/content:ro
+
+volumes:
+  pgdata:
+  scheduler-state:

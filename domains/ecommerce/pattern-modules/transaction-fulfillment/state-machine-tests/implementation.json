@@ -1,0 +1,28 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "ecommerce",
+  "pattern": "transaction-fulfillment",
+  "module": "state-machine-tests",
+  "summary": "状态机、幂等、售后与对账测试已通过。",
+  "evidence": [
+    "path:lib/transaction-lifecycle.js",
+    "path:lib/transaction-lifecycle.test.mjs",
+    "path:product-blueprints/ecommerce.yaml",
+    "path:scripts/test-ecommerce-stories.mjs",
+    "story:us-ec-order-lifecycle"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/transaction-lifecycle.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
+}

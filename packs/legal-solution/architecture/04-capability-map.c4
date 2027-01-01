@@ -1,0 +1,243 @@
+// 04 · 能力 / 系统图（canonical 真源 · LikeC4 C4 model）
+// 槽位：④ 能力 / 系统图 ｜ rev: 2 ｜ 更新：2026-12-28
+// 唯一真源：本文件；人看由 LikeC4 导出 04-capability-map.png + 04-capability-trace.png + Mermaid 文本视图（派生，请勿手改）。
+// 改内容只改这里 + architecture/likec4.config.json 的 metadata → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+// 依赖开源 LikeC4（MIT）：npx likec4 validate / export png / export json / gen mermaid
+// 读图顺序：L1 入口 → L2 Ability（8）→ L3 Agent Pack（2）→ L4 Skills/Toolkit → L5 MCP → L6 数据与证据 → L7 交付物
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element ability
+  element pack
+  element tool
+  element orchestrator
+  element dependency
+  element store
+  element external
+}
+
+model {
+  pro = actor '律师 / 企业法务' {
+    description '查法条、审合同、跑诉讼/刑事/劳动、写文书；要求出处与效力状态'
+  }
+  public = actor '普通用户' {
+    description '消费、人身、治安、婚姻家事等日常问题；说人话、给步骤、知道何时找律师'
+  }
+  agent = actor 'AI Agent / Harness' {
+    description '通过能力目录或 MCP 网关发现并调用法律能力'
+  }
+  reviewer = actor '复核者 / 运营' {
+    description '领域 owner、合规与运营：看事项、看交付、盯引证与证据新鲜度'
+  }
+
+  legal = system 'FACET · 法律领域解决方案（serious-text / 识律）' {
+    metadata {
+      slot 'capability-map'
+      project 'legal-solution'
+      rev '2'
+      updated '2026-12-28'
+      blueprint_mapping '''
+- section: boundary
+  mapping: "v0：不出正式法律意见 / 不做裁判预测 / 不按子领域拆 pack（2 个交付壳）；不做 Word/WPS 原生加载项；不替代 legal-text 通用取数面"
+- section: dataSources
+  mapping: "识律 /api/ability-catalog + /api/solutions/serious-text/abilities + pack API（manifest）；`web/public/domains.json`；`product-blueprints/serious-text.yaml`"
+- section: fleet
+  mapping: "8 个 ability（professional 7 + self-service 1）；每 ability 绑定 1–9 个 skill；跨域能力目录 #/abilities 统一发现"
+- section: agents
+  mapping: "2 个 agent pack 各 1 个 agent：`lex-legal-workbench`（识律法律工作台）、`lex-selfhelp-advisor`（法律自助顾问）；不再按子领域拆角色"
+- section: mcpServers
+  mapping: "工作台 4 个：`fd-legal-search-mcp`、`fd-find-data-business-mcp`、`zhiyantai`、`fd-zhengxin`；自助 2 个：`fd-legal-search-mcp`、`fd-find-data-business-mcp`"
+- section: board
+  mapping: "pack dashboard `serious-text-board`（严肃文本（识律/时论） · 运行看板）；知验台 `/solution` 领域验证页 + 管理看板"
+- section: monitoring
+  mapping: "`/api/solutions/legal/metrics`（健康 5/5 · 检索评测 nDCG@10 · legal_domain_quality · cronjobs · LLM）；事项运行记录"
+- section: acceptance
+  mapping: "`check-pack.mjs` 三段全绿 + `verify-golden.py` 通过；`/api/ability-catalog` summary（2 packs / 8 abilities / 27 skill 席位 / 1 toolkit / 0 unassigned / 0 issues）；真实金样本通过"
+- section: i18n
+  mapping: "FACET 五语页面（zh-CN / en / ja / ko / es）；识律领域 dossier 中文为主，术语保留法条原名"
+'''
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口层' {
+      description '领域页 / 能力目录 / 知验台工作台 / MCP 网关；识律 Web 同源展示'
+      domain_page = entry '领域页 #/domains/serious-text' {
+        description '识律领域总入口：8 个 ability（7 专业 + 1 自助）、3 个面、领域 dossier；同源覆盖识律 Web 的检索与文书入口'
+      }
+      ability_catalog = entry '跨域能力目录 #/abilities' {
+        description '8 个 ability · 筛选 / 搜索 / 工具包标签；`GET /api/ability-catalog`（schema ability-catalog/v1）'
+      }
+      zhiyantai_ws = entry '知验台工作台 /workspace' {
+        description '事项 / 材料 / 审查表 / 引证核验 / 导出交付包；独立领域 `law-workbench`（backing.kind=none；独立素材包 `law-workbench-matters`）'
+      }
+      mcp_gw = entry 'MCP 网关 mcp.finddatatech.cloud' {
+        description '外部 harness / agent 接入面；按 pack 声明暴露工具，按 caller 鉴权'
+      }
+    }
+
+    l2 = layer 'L2 · ABILITY｜任务能力层（8）' {
+      description '按任务而非子领域组织；目录读模型生成，不在 pack 里写死；0 unassigned'
+      ability_hub = ability '8 个 Ability（任务视角 · 目录读模型）' {
+        description 'professional 7 个 → 法律工作台；self-service 1 个 → 法律自助；/api/ability-catalog summary 0 issues'
+        ab_research = ability 'legal-research · 法律检索与效力核查' {
+          description 'professional · 5 skills（statute-validity-check / case-retrieval-report / legal-concept-map / legal-corpus-explorer / statute-lifecycle-tracker）· toolkit legal-research'
+        }
+        ab_contract = ability 'contract-review · 合同审查' {
+          description 'professional · 1 skill：contract-review-cn'
+        }
+        ab_civil = ability 'civil-litigation · 民事诉讼九步' {
+          description 'professional · 1 skill：civil-nine-step-workflow'
+        }
+        ab_criminal = ability 'criminal-defense · 刑事辩护' {
+          description 'professional · 3 skills：criminal-defense-workflow / criminal-plea-and-nonprosecution / criminal-trial-examination-outline'
+        }
+        ab_labor = ability 'labor-compensation · 劳动争议与赔偿计算' {
+          description 'professional · 3 skills：labor-arbitration-workflow / labor-compensation-calculator / personal-injury-calculator'
+        }
+        ab_docs = ability 'litigation-docs · 诉讼文书与证据整理' {
+          description 'professional · 3 skills：litigation-drafting / evidence-card-organizer / format-conversion-elementized'
+        }
+        ab_policy = ability 'policy-interpretation · 政策与政治主体解读' {
+          description 'professional · 2 skills：policy-impact-read / political-entity-trail'
+        }
+        ab_selfhelp = ability 'legal-selfhelp · 法律自助' {
+          description 'self-service · 9 skills（selfhelp-router / consumer-penalty-calculator / injury-compensation-calculator / public-security-response / assault-liability / settlement-agreement / marriage-family-workflow / 共享 evidence-card-organizer / 共享 litigation-drafting）'
+        }
+      }
+    }
+
+    l3 = layer 'L3 · AGENT PACK｜交付壳层（2）' {
+      description '一 pack 一 agent；承载 agent / skills / toolkit / MCP / dashboard'
+      pack_wb = pack '识律 · 法律工作台（required）' {
+        description '承载 professional 7 个 ability · 18 skills · toolkit legal-research · 4 MCP · dashboard serious-text-board'
+        wb_agent = orchestrator 'Agent · lex-legal-workbench' {
+          description '识律法律工作台：按 ability 选 skill，取证后给带出处的结论，重大事项转人工复核'
+        }
+        serious_board = entry 'Dashboard · serious-text-board' {
+          description '「严肃文本（识律/时论） · 运行看板」：领域指标、pack 健康、召回与证据新鲜度'
+        }
+      }
+      pack_sh = pack '识律 · 法律自助（optional）' {
+        description '承载 self-service 1 个 ability · 9 skills · 2 MCP'
+        sh_agent = orchestrator 'Agent · lex-selfhelp-advisor' {
+          description '法律自助顾问：口语化分流，给步骤、计算口径、取证清单与和解/文书草稿，超界建议找律师'
+        }
+      }
+    }
+
+    l4 = layer 'L4 · SKILLS / TOOLKIT｜技能与工具包层' {
+      description '27 个 skill 席位（工作台 18 + 自助 9；共享 2 → 去重 25）+ 1 个 toolkit'
+      skills_wb = tool '工作台 Skills（18）' {
+        description 'statute-validity-check · case-retrieval-report · legal-concept-map · legal-corpus-explorer · statute-lifecycle-tracker · contract-review-cn · civil-nine-step-workflow · criminal-defense-workflow · criminal-plea-and-nonprosecution · criminal-trial-examination-outline · labor-arbitration-workflow · labor-compensation-calculator · personal-injury-calculator · litigation-drafting · evidence-card-organizer · format-conversion-elementized · policy-impact-read · political-entity-trail'
+      }
+      toolkit_legal = tool 'Toolkit · legal-research' {
+        description '法律检索与研究工具包：把法条检索、效力核验、类案检索的 skill 与工具组合成可复用研究面'
+      }
+      skills_sh = tool '自助 Skills（9）' {
+        description 'selfhelp-router · consumer-penalty-calculator · injury-compensation-calculator · public-security-response · assault-liability · settlement-agreement · marriage-family-workflow · evidence-card-organizer · litigation-drafting'
+      }
+    }
+
+    l5 = layer 'L5 · MCP｜工具与数据连接层' {
+      description '取证与核验走已连接 MCP；未连接 / 超时显式降级，不编造'
+      mcp_legal = dependency 'fd-legal-search-mcp' {
+        description 'law_search · law_reference · law_semantic_search · wenshu_search / read · guide_cases_search / read · legal_docs_search / read · law_read · authority_verify'
+      }
+      mcp_data = dependency 'fd-find-data-business-mcp' {
+        description 'law_search · law_read · legal_docs_search / read · ai_search · list_concepts · read / read_range · province_wage_read · city_wage_read'
+      }
+      mcp_zyt = dependency 'zhiyantai（MCP · fullSurface）' {
+        description '条款装配与三重评审的动态工具面；事项 / 材料 / 审查 / 引证核验'
+      }
+      mcp_zx = dependency 'fd-zhengxin' {
+        description 'analyze_document · analyze_subject · read_spectrum（文书与主体分析）'
+      }
+    }
+
+    l6 = layer 'L6 · DATA & EVIDENCE｜数据与证据层' {
+      description '唯一真源与落盘；每条引用可回访'
+      legal_sources = store '法律数据源' {
+        description '法条 / 类案 / 指南案例 / 政策 / 文书（fd-legal-api、fd-lex-api、法律知识图谱）'
+      }
+      provenance = store 'Provenance & authority_verify' {
+        description '每条引用：source · stable_id · as_of；效力四态 ok / warn / fail / unverified；>90 天标 stale'
+      }
+      matter = store '事项与材料（matter）' {
+        description '知验台 matter / 材料文本（抽取状态）/ 运行记录（review_table · batch_review · 上限 120 格）'
+      }
+    }
+
+    l7 = layer 'L7 · DELIVERABLE｜交付物层' {
+      description '用户可见产物：不交中间工作文件'
+      deliverable = store '交付物' {
+        description '报告（md/docx）· 引证清单（csv）· Word 修订稿（w:ins + 批注 + 引证核验表）· 交付包（zip + manifest 尺寸/sha256）'
+      }
+    }
+  }
+
+  // ── L0 → L1 ──
+  pro -> domain_page '选专业 ability'
+  public -> domain_page '选法律自助'
+  agent -> ability_catalog '跨域发现能力'
+  agent -> mcp_gw '按 pack 调工具'
+  reviewer -> zhiyantai_ws '复核事项与交付'
+
+  // ── L1 内部 & L1 → L2 ──
+  domain_page -> ability_catalog '同源 8 ability / 0 漂移'
+  mcp_gw -> ability_catalog '按 ability 暴露工具面'
+  domain_page -> ability_hub '展示并路由'
+  ability_catalog -> ability_hub '读模型生成'
+  zhiyantai_ws -> ability_hub '事项走能力'
+
+  // ── L2 → L3 ──
+  ability_hub -> pack_wb 'professional 7 个 ability'
+  ability_hub -> pack_sh 'self-service 1 个 ability'
+
+  // ── L3 → L4（pack 内的 agent / dashboard 由嵌套关系表达，不再画父子箭头） ──
+  pack_wb -> skills_wb '18 skills'
+  pack_wb -> toolkit_legal 'toolkit'
+  pack_sh -> skills_sh '9 skills'
+
+  // ── L4 → L5 ──
+  skills_wb -> toolkit_legal '组合为研究面'
+  skills_wb -> mcp_legal '取证：法条 / 类案 / 指南 / 政策'
+  skills_wb -> mcp_data '取数 / 工资 / 概念'
+  skills_wb -> mcp_zyt '条款装配与评审'
+  skills_wb -> mcp_zx '主体 / 文书分析'
+  toolkit_legal -> mcp_legal '检索工具组合'
+  skills_sh -> mcp_legal '取证'
+  skills_sh -> mcp_data '取数'
+
+  // ── L5 → L6 ──
+  mcp_legal -> legal_sources '只读查询'
+  mcp_data -> legal_sources '只读查询'
+  mcp_zx -> legal_sources '只读分析'
+  mcp_legal -> provenance '回填 provenance + authority_verify'
+  mcp_zyt -> matter '事项 / 材料 / 运行'
+
+  // ── L6 → L7 ──
+  matter -> deliverable '导出报告 / 修订稿 / 交付包'
+  provenance -> deliverable '引证核验表 / 效力标注'
+}
+
+views {
+  view capability {
+    title '法律领域解决方案 · 2 Pack × 8 Ability 能力架构'
+    description 'L1 入口 → L2 Ability 层（8）→ L3 Agent Pack（2 交付壳，各 1 agent）→ L4 Skills/Toolkit → L5 MCP → L6 数据与证据 → L7 交付物；对应 serious-text 蓝图九段（metadata.blueprint_mapping）'
+    include pro, public, agent, reviewer, legal.**
+  }
+
+  dynamic view ability-trace {
+    title '一条法律请求 · ability → pack → tool → 证据'
+    variant sequence
+    pro -> domain_page '查《行政处罚法》第三十二条从轻/减轻规定'
+    domain_page -> ability_hub.ab_research '路由：legal-research'
+    ability_hub.ab_research -> pack_wb '装配：法律工作台 + toolkit legal-research'
+    pack_wb -> skills_wb 'statute-validity-check'
+    skills_wb -> mcp_legal 'law_reference · authority_verify'
+    mcp_legal -> provenance '回填 provenance + 效力状态'
+    mcp_legal -> deliverable '法条答案 + 来源 + 效力状态'
+  }
+}

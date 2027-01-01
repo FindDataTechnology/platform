@@ -1,0 +1,45 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "types": [
+      "vite/client"
+    ],
+    "paths": {
+      "@finddatatechnology/facet-components": [
+        "../../packages/facet-components/src/index.ts"
+      ],
+      "@finddatatechnology/facet-components/*": [
+        "../../packages/facet-components/src/*"
+      ],
+      "@ds/contract/*": [
+        "../../packages/ds/contract/*"
+      ],
+      "@platform/core": [
+        "../../packages/core/src/index.ts"
+      ],
+      "@platform/core/*": [
+        "../../packages/core/src/*"
+      ],
+      "@platform/lib/*": [
+        "../../lib/*"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "../../packages/core/src/shared"
+  ]
+}

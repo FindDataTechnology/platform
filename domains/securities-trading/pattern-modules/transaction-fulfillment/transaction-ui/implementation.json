@@ -1,0 +1,29 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "securities-trading",
+  "pattern": "transaction-fulfillment",
+  "module": "transaction-ui",
+  "summary": "领域交易工作台/产品入口证据（产品仓 + 平台实例）。",
+  "evidence": [
+    "external:../fd-paper-trading",
+    "path:objects/instances/securities-trading-solution/instance.json",
+    "path:scripts/test-securities-trading-stories.mjs"
+  ],
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "ability-i18n",
+      "evidence": [
+        "path:lib/ability-i18n.js"
+      ]
+    },
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    }
+  ]
+}

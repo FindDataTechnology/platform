@@ -1,0 +1,176 @@
+schema: product-blueprint/v1
+version: 4
+updated: 2027-01-01
+pattern: surface-entry@0.5.0
+vision: 壹座（Base）是 AI 原生执行底座：按角色装配工作面、实例化并值守智能体团队，运行记录与权限裁决同源可查。
+problem: 团队要把多个智能体组织起来干活，缺一个能建队、分配角色、跑工作面并留下运行记录的执行底座。
+outcomes:
+- id: O1
+  text: 按角色装配 workspace：套装、专家与首屏
+- id: O2
+  text: 智能体团队可按模板实例化并值守
+- id: O3
+  text: 工作面、运行记录与权限裁决可查，用量可结算
+roles:
+- id: r-lead
+  name: 团队主理人
+  wants: 按角色建工作面、组队并看运行记录
+- id: r-member
+  name: 团队成员
+  wants: 在自己的工作面接过任务并交付
+out_of_scope:
+- 不做市场分发（归谦面 facet），不做线上运行托管（归萬星）
+user_stories:
+- id: us-yizuo-domain-role-assembled-workspace
+  title: 按角色装配工作面
+  as_a: 团队主理人
+  i_want: 为指定角色创建 workspace，自动配齐套装、专家与首屏
+  so_that: 开箱即进入该角色的工作面
+  status: ready
+  roles:
+  - r-lead
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: acc-yizuo-domain-assemble-1
+    given: 选择一个角色并创建 workspace
+    when: 提交装配
+    then: 套装、专家与首屏按角色配齐，权限经统一 RBAC 裁决
+  - id: acc-yizuo-domain-assemble-2
+    given: 角色或套装不存在
+    when: 提交装配
+    then: 明确报缺什么，不产生半装配状态
+- id: us-yizuo-domain-fleet-from-template
+  title: 按模板实例化并值守智能体团队
+  as_a: 团队主理人
+  i_want: 从舰队模板实例化团队并让岗位值守
+  so_that: 团队按编制持续接单，而不是一次性会话
+  status: ready
+  roles:
+  - r-lead
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: acc-yizuo-domain-fleet-1
+    given: 已有舰队模板
+    when: 实例化并启动值守
+    then: 岗位按模板编制就位，运行记录可查
+  - id: acc-yizuo-domain-fleet-2
+    given: 模板引用缺失或未授权
+    when: 实例化
+    then: 明确拒绝，不启动半编制团队
+- id: us-yizuo-domain-runs-and-usage-visible
+  title: 工作面运行记录与用量可查
+  as_a: 团队成员
+  i_want: 查询工作面上的轮次、审批与用量归因
+  so_that: 对每一次执行与结算都有可复核依据
+  status: ready
+  roles:
+  - r-member
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: acc-yizuo-domain-runs-1
+    given: 有已完成的轮次
+    when: 打开运行记录与用量读数
+    then: 轮次、审批与用量来自同源账本，可按身份过滤
+  - id: acc-yizuo-domain-runs-2
+    given: 无运行记录
+    when: 打开运行记录
+    then: 如实显示空态，不伪造 0 或假成功
+- id: us-yizuo-domain-orchestration-iteration
+  title: 执行底座的长程编排与自迭代
+  as_a: 团队主理人
+  i_want: 把工作面缺口切成互不重叠的塑形工作包，ACP 并行执行并走场景级验证绑定
+  so_that: 底座能力随目标轮次持续收敛到 verified
+  status: ready
+  roles:
+  - r-lead
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: acc-yizuo-domain-orch-1
+    given: 存在跨天/跨月目标与未闭合故事
+    when: Goal Loop 扫描入队并塑形并行执行
+    then: 工作包所有权与验证分片互不重叠，批次 CI 留精确集成 SHA 证据
+  - id: acc-yizuo-domain-orch-2
+    given: 平台能力绑定或证据缺失
+    when: 批次验收
+    then: 如实标缺口/BLOCKED，不把 scaffold 当 implemented
+- id: us-yizuo-platform-orchestration-loop
+  title: yizuo-platform 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 yizuo-platform 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: yizuo-platform 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-lead
+  domains: []
+  acceptance:
+  - id: acc-yizuo-platform-orch-1
+    given: yizuo-platform 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-yizuo-platform-orch-2
+    given: yizuo-platform 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-yizuo-platform
+- id: us-yizuo-platform-acp-packet-parallel
+  title: yizuo-platform 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 yizuo-platform 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: yizuo-platform 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-lead
+  domains: []
+  acceptance:
+  - id: acc-yizuo-platform-pkt-1
+    given: yizuo-platform 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-yizuo-platform-pkt-2
+    given: yizuo-platform 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-yizuo-platform
+- id: us-yizuo-platform-evidence-self-iteration
+  title: yizuo-platform 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 yizuo-platform 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: yizuo-platform 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-lead
+  domains: []
+  acceptance:
+  - id: acc-yizuo-platform-iter-1
+    given: yizuo-platform 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-yizuo-platform-iter-2
+    given: yizuo-platform 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-yizuo-platform
+history:
+- version: 4
+  date: 2027-01-01
+  note: >-
+    升级领域范式 pin：surface-entry@0.4.0 → surface-entry@0.5.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+- version: 3
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 yizuo-platform 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 2
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 yizuo-platform 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/yizuo-platform.yaml 配对）。
+- version: 1
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 yizuo-platform 领域蓝图：把 domains.json 的执行底座口径与 4 条 ready 故事固化，覆盖全部 17 领域。

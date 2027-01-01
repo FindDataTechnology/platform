@@ -1,0 +1,182 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "tide-ddd-document-governance",
+  "title": "Tide 模式文档治理域模型",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "domain-model",
+  "template": {
+    "id": "doc-ddd-domain-model",
+    "version": "1.0.0",
+    "digest": "sha256:9c793054f582fb97ed848eba42eb0e5dcd1e2236fd5f4d46bd61901c7809b109"
+  },
+  "blocks": {
+    "summary": "界定 Tide 模式文档治理域：以模式文档计划、对象模板与实例、运行态文档台账、对象库读模型为核心聚合，明确模板 pin、阶段门禁、作用域与处置建议的不变量及上下游上下文边界。",
+    "boundedContext": {
+      "name": "Tide 模式文档治理域",
+      "responsibility": "保证每个开发模式声明的文档计划可解析、可校验、可运行、可审计：从 mode.json 的文档 pin 与作用域，到对象实例初始化、阶段门禁、运行态台账聚合、字段级诊断与对象库展示。",
+      "inScope": [
+        "模式文档声明与作用域（domain/packet/run）",
+        "模板 pin 与 digest 校验",
+        "对象实例初始化、自动起草、门禁校验与迁移",
+        "运行态文档台账聚合、过滤与处置建议",
+        "对象库 runtimeDocuments 读模型与下钻视图"
+      ],
+      "outOfScope": [
+        "通用对象模板包的发布与不可变存储实现（上游 Registry/Store）",
+        "ACP 会话执行与 git 合并落地算法（Tide 执行内核）",
+        "具体业务领域 capability-solution 的内容策划（领域规划域）",
+        "前端设计系统基础组件"
+      ]
+    },
+    "ubiquitousLanguage": [
+      {
+        "term": "模式文档计划",
+        "definition": "mode.json 中 documents[] 声明的阶段文档要求，包含 id、stage、scope、required、when 与模板 pin。"
+      },
+      {
+        "term": "模板 pin",
+        "definition": "对象实例或模式声明固定的模板引用 {id, version, digest}，版本与摘要必须与 registry 一致。"
+      },
+      {
+        "term": "作用域 scope",
+        "definition": "文档归属粒度：domain 按领域一份，packet 按工作包一份，run 按运行一份。"
+      },
+      {
+        "term": "运行态文档台账",
+        "definition": "从 Sprint/Workstream 运行记录只读聚合出的 tide-mode-document-ledger/1，按 mode、Workstream、Run、模板汇总实际产出与问题。"
+      },
+      {
+        "term": "处置建议 remediation",
+        "definition": "针对缺失、无效、漂移、弃用等文档状态给出的可执行动作与原因，含 fix_document、migrate_instance、upgrade_template、produce_document、complete_document 等。"
+      },
+      {
+        "term": "字段级诊断",
+        "definition": "对象模板校验返回的 {code,path,message} 列表，暴露在 object.issues 与 remediation.fields 中定位具体 blocks 字段。"
+      },
+      {
+        "term": "对象库读模型",
+        "definition": "GET /api/object-documents 返回的只读视图，合并静态模板/实例/模式计划与紧凑运行态台账。"
+      }
+    ],
+    "aggregates": [
+      {
+        "name": "ModeDocumentPlan",
+        "root": "mode.json documents[]",
+        "invariants": [
+          "每份声明必须固定具体模板版本与摘要，禁止 @latest",
+          "scope 只能声明为受支持的作用域且与路径模板一致",
+          "条件文档 when 命中时按必选文档执行门禁",
+          "同一阶段内文档 id 不重复"
+        ]
+      },
+      {
+        "name": "DocumentInstance",
+        "root": "instance.json",
+        "invariants": [
+          "template.digest 必须等于解析到的模板对象摘要",
+          "blocks 必须通过模板 blocks.schema.json 与全部 checks",
+          "status 必须为 review 或 approved 才视为通过门禁",
+          "refs 必须为可解析的相对路径"
+        ]
+      },
+      {
+        "name": "RuntimeDocumentLedger",
+        "root": "buildDocumentLedger 投影",
+        "invariants": [
+          "只读投影，不修改 Sprint 记录",
+          "按 status/action/sprintId/packetId 过滤后文档与汇总同步收窄",
+          "remediation 动作与优先级由代码确定性计算",
+          "无效文档的 remediation.fields 保留关键字段路径与消息"
+        ]
+      },
+      {
+        "name": "ObjectDocumentLibrary",
+        "root": "GET /api/object-documents",
+        "invariants": [
+          "runtimeDocuments 为紧凑视图，不嵌入各桶 documents 明细",
+          "byWorkstream 必须保留 (standalone) 汇总结点",
+          "actionables 截断加载但 actionableTotal 保留总数",
+          "台账读取异常不影响静态模板/实例读取"
+        ]
+      }
+    ],
+    "domainEvents": [
+      {
+        "name": "DocumentInstanceInitialized",
+        "trigger": "工作包启动时按模式文档计划初始化对象实例",
+        "consumers": [
+          "阶段文档门禁",
+          "运行态文档台账"
+        ]
+      },
+      {
+        "name": "DocumentInvalidated",
+        "trigger": "对象模板校验失败或状态未达到 review/approved",
+        "consumers": [
+          "阶段文档门禁",
+          "运行态文档台账",
+          "对象库待处理列表"
+        ]
+      },
+      {
+        "name": "TemplateDeprecated",
+        "trigger": "对象模板注册表将旧版本标记为 deprecated 并指向 replacedBy",
+        "consumers": [
+          "模式文档升级",
+          "台账处置建议",
+          "对象库模板状态"
+        ]
+      },
+      {
+        "name": "StageDocumentsOverridden",
+        "trigger": "阶段覆盖 addDocuments/replaceDocuments 生效",
+        "consumers": [
+          "文档需求解析",
+          "文档门禁",
+          "模式快照"
+        ]
+      },
+      {
+        "name": "PacketLanded",
+        "trigger": "工作包通过门禁并落地",
+        "consumers": [
+          "运行态文档台账",
+          "模式效果统计"
+        ]
+      }
+    ],
+    "contextMappings": [
+      "上游对象模板注册表（Registry/Store）提供不可变模板摘要与替换关系，本域只消费不反向修改模板实现。",
+      "上游 Sprint/Workstream 记录提供包状态、文档结果与验证回执，本域聚合为运行态台账。",
+      "下游对象库与 Sprint 看板是只读消费方，通过 /api/object-documents、/api/tide/document-ledger 与 /api/tide/workstreams 获取投影。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "ledger",
+      "path": "../../../lib/development-document-ledger.js"
+    },
+    {
+      "id": "object-routes",
+      "path": "../../../facet/object-routes.js"
+    },
+    {
+      "id": "development-lanes",
+      "path": "../../../docs/development-lanes.md"
+    },
+    {
+      "id": "ddd-mode",
+      "path": "../../../modes/ddd/mode.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "按 doc-ddd-domain-model@1.0.0 编写首份领域模型实例，基于 Tide 当前模式文档治理实现界定聚合、不变量与上下文映射"
+    }
+  ]
+}

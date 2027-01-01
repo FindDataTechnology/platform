@@ -1,0 +1,155 @@
+# 05 · 领域口径表（Glossary & Rules）
+# 槽位：⑤ 领域口径表 ｜ 状态：draft v1 ｜ 更新：2026-12-27
+# 用途：Agent 上下文 + 校验的唯一口径。改口径先改这里，其他素材引用这里。
+
+schema: project-glossary/1
+project: tide-fast-sprint
+domain: software-development
+version: 1
+updated: 2026-12-27
+status: draft
+
+# ── 术语 ──────────────────────────────────────────────────────────────
+terms:
+  - id: sprint
+    term: Sprint（一轮快速迭代）
+    definition: 一次从实时缺口扫描开始、到串行集成为止的完整记录，存于 ~/.facet/sprint/<sprintId>.json，schema 为 facet-sprint/1。
+    source: lib/facet-sprint.js:16; docs/tide/fast-sprint.md:18
+  - id: packet
+    term: 工作包（packet）
+    definition: sprint 里一个可独立执行的最小单元，id 形如 pkt-001；对应一个蓝图故事（或一条 active change 缺口）、一个 worktree、一个 ACP 会话、一个分支。
+    source: lib/facet-sprint.js:177,193
+  - id: candidate
+    term: 候选（candidate）
+    definition: scanRepoGaps 扫出来的缺口条目；带 metadata.blueprint / metadata.storyId（或 metadata.changeId）。被选中后成为 packet。
+    source: lib/goal-loop-scanner.js:229; lib/facet-sprint.js:158
+  - id: source
+    term: 来源类型（source）
+    definition: blueprint_story（来自 product-blueprints/*.yaml 的 ready 故事）或 active_change（来自 openspec/changes 的未勾任务，需 --include-changes）。
+    source: lib/facet-sprint.js:182; docs/tide/fast-sprint.md:9-11
+  - id: realtime-gap
+    term: 实时缺口（realtime gap）
+    definition: 由 scanRepoGaps 现场扫描得到：product-blueprints/*.yaml 中非 verified、无活跃载体的 ready 故事；--include-changes 额外纳入 openspec/changes/<id>/ 未勾选任务。不读取 Tide PG 的历史 changes / task_ledger。
+    source: docs/tide/fast-sprint.md:7-11
+  - id: capacity
+    term: 并发槽（capacity）
+    definition: sprint run 同时执行的 worker 上限；范围 1–18，默认 18。
+    source: sprint-commands.mjs:144,414
+  - id: limit
+    term: 选包上限（limit）
+    definition: sprint plan 从实时缺口里选的包数；范围 1–200，默认等于 capacity。
+    source: sprint-commands.mjs:145
+  - id: base-sha
+    term: 仓库基线（baseSha）
+    definition: plan 时记录的 git HEAD；所有 worktree 与集成都以它为起点。
+    source: lib/facet-sprint.js:209; sprint-commands.mjs:140
+  - id: worktree-root
+    term: 工作树根（worktreeRoot）
+    definition: <store>/<sprintId>；包工作树在 workbenches/pkt-NNN，集成工作树在 workbenches/integration。
+    source: lib/facet-sprint.js:194; sprint-commands.mjs:157,509
+  - id: packet-branch
+    term: 包分支
+    definition: sprint/<sprintId>/<packetId>，包会话结束后由 git checkout -B 切出（在此之前 worktree 在 baseSha 上）。
+    source: lib/facet-sprint.js:193; sprint-commands.mjs:329-351
+  - id: integration-branch
+    term: 集成分支
+    definition: sprint/<sprintId>/integration；integrate 的串行合并目标。v0 不直接合主分支。
+    source: lib/facet-sprint.js:316; docs/tide/fast-sprint.md:43
+  - id: result-marker
+    term: 结果标记（SPRINT_RESULT）
+    definition: '执行会话在回复末尾单独写的一行：`SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`；缺失时按无标记处理（有改动 → awaiting_integration，无改动 → no_changes）。'
+    source: lib/facet-sprint.js:269; sprint-commands.mjs:386-398
+  - id: quota-continue
+    term: 额度续跑（quota continue）
+    definition: 检测到额度提示后，在同一个 ACP 会话发「继续」最多 quotaContinueConfig().max 次；耗尽则包状态 interrupted。
+    source: lib/facet-sprint.js:287; scripts/lib/quota-continue.mjs
+  - id: verify-command
+    term: 验收命令（--verify-command）
+    definition: integrate 时在集成 worktree 上执行的 shell 命令；非 0 退出即 verify_failed 并回滚该包合并。省略时只做 git diff --check。
+    source: sprint-commands.mjs:521,545-561; docs/tide/fast-sprint.md:37
+  - id: already-merged
+    term: 已合并跳过
+    definition: 'integrate 发现包分支已是集成 HEAD 的祖先时，直接置 integrated（note: already merged），不重复 merge。'
+    source: sprint-commands.mjs:530-534
+
+# ── 状态机 ────────────────────────────────────────────────────────────
+packet_status:
+  queued: { meaning: 已生成未执行, source: lib/facet-sprint.js:190 }
+  running: { meaning: 会话执行中, source: sprint-commands.mjs:330 }
+  awaiting_integration: { meaning: 有改动并已 commit，等待 integrate, source: sprint-commands.mjs:392 }
+  blocked: { meaning: "会话标记 SPRINT_RESULT: BLOCKED", source: sprint-commands.mjs:392-394 }
+  no_changes: { meaning: 会话结束但 worktree 相对 baseSha 无改动, source: sprint-commands.mjs:395-397 }
+  interrupted: { meaning: 额度续跑耗尽或会话超时, source: sprint-commands.mjs:358-368 }
+  failed: { meaning: 会话失败、worktree 创建失败、commit 失败或异常, source: sprint-commands.mjs:375-400 }
+  merge_conflict: { meaning: integrate 合并冲突（已 merge --abort）, source: sprint-commands.mjs:541-544 }
+  verify_failed: { meaning: 空白检查或 verify 命令失败（已 reset 回合并前）, source: sprint-commands.mjs:552-562 }
+  integrated: { meaning: 已合入集成分支并通过验收, source: sprint-commands.mjs:564 }
+  needs_attention: { meaning: 遗留重试态（只出现在 --only/--force 的重试集里，当前代码不会新产生）, source: sprint-commands.mjs:420 }
+
+sprint_status:
+  planned: { meaning: 已生成（有包）, source: lib/facet-sprint.js:212 }
+  empty: { meaning: 没有候选缺口, source: lib/facet-sprint.js:212 }
+  running: { meaning: run 进行中, source: sprint-commands.mjs:462 }
+  awaiting_integration: { meaning: run 结束但仍有未集成/未完成的包, source: sprint-commands.mjs:479 }
+  failed: { meaning: 所有 worktree 创建失败, source: sprint-commands.mjs:456-462 }
+  partially_integrated: { meaning: integrate 后仍有未集成/未完成的包, source: sprint-commands.mjs:580-581 }
+  integrated: { meaning: integrate 后没有 open 包, source: sprint-commands.mjs:580-581 }
+
+# ── 规则（硬口径） ─────────────────────────────────────────────────────
+rules:
+  - id: R1
+    text: plan 只认实时扫描（scanRepoGaps），不读 Tide PG 的 changes / task_ledger。
+    source: docs/tide/fast-sprint.md:7-11
+  - id: R2
+    text: 选包按蓝图轮转（round-robin），避免 18 个会话都挤在同一个蓝图上。
+    source: lib/facet-sprint.js::selectSprintCandidates; docs/tide/fast-sprint.md:13
+  - id: R3
+    text: 每包独立 git worktree；worktree 在并发前串行创建（26k tracked files 的仓库并发 git worktree add 会抢 git 元数据锁）。
+    source: sprint-commands.mjs:441-450; commit addf8b492b
+  - id: R4
+    text: 执行会话不许 git push、不许切分支、不许合并；不许改 product-blueprints/*.yaml 或历史归档来把故事标 verified。
+    source: lib/facet-sprint.js::buildPacketPrompt
+  - id: R5
+    text: integrate 用 --no-ff 串行合并；冲突 merge --abort 标 merge_conflict；空白检查或 verify 失败 reset --hard 回合并前标 verify_failed。
+    source: sprint-commands.mjs:530-565
+  - id: R6
+    text: v0 不直接合并主分支；产物停在 sprint/<id>/integration 分支，人工复核后再合。
+    source: docs/tide/fast-sprint.md:43
+  - id: R7
+    text: run 默认只重跑 queued 与 interrupted；--only 或 --force 才放开 blocked / no_changes / failed。
+    source: sprint-commands.mjs:420-427
+  - id: R8
+    text: integrate 只处理 awaiting_integration / merge_conflict / verify_failed 且已 commit 的包。
+    source: sprint-commands.mjs:523-525
+  - id: R9
+    text: 超时默认值：run 单会话 1,800,000ms；integrate verify 命令 600,000ms。
+    source: sprint-commands.mjs:417,522
+
+# ── 数据源与落盘 ───────────────────────────────────────────────────────
+data_sources:
+  - id: product-blueprints
+    path: product-blueprints/*.yaml
+    schema: product-blueprint/v1
+    use: 默认扫描（ready、非 verified、无活跃载体的故事）
+  - id: openspec-changes
+    path: openspec/changes/<id>/
+    use: 仅 --include-changes 时纳入未勾选任务
+  - id: sprint-record
+    path: ~/.facet/sprint/<sprintId>.json
+    use: 唯一 sprint 状态真源（或 --dir / FACET_SPRINT_DIR）
+  - id: worktrees
+    path: ~/.facet/sprint/<sprintId>/workbenches/{pkt-NNN,integration}
+    use: 执行与集成的物理工作树
+  - id: branches
+    path: refs/heads/sprint/<sprintId>/{pkt-NNN,integration}
+    use: 各包提交与集成结果
+
+# ── 命令入口 ──────────────────────────────────────────────────────────
+commands:
+  - "facet sprint plan --repo . [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--dir dir] [--out sprint.json]"
+  - "facet sprint list [--dir dir]"
+  - "facet sprint show --id sprintId [--dir dir]"
+  - "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--timeout-ms 1800000] [--dir dir]"
+  - "facet sprint status --id sprintId [--dir dir]"
+  - "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]"
+source: facet/cli/sprint-commands.mjs:32-38

@@ -1,0 +1,147 @@
+# 02 · 产品交付图（canonical 真源）
+# 槽位：② 产品交付图 ｜ rev: 1 ｜ 更新：2026-12-28
+# 唯一真源：Agent 直接读本文件；人看由它渲染的 02-delivery-map.html / .png（视图，请勿手改）。
+# 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs packs/finddata-tide-content → node check-pack.mjs packs/finddata-tide-content
+
+schema: delivery-map/1
+slot: delivery-map
+project: finddata-tide-content
+rev: 1
+updated: 2026-12-28
+
+eyebrow: 项目规划素材包 · 02 产品交付图 · 内容制作
+title: 寻数 Tide 内容生产：从一条信号到可交付物料
+sub: "七岗通用内容团队 + Brand Pack `finddata-tide@0.1.0`。\n主干：选题立证 → 编导绑定品牌资产/样板 → 用户确认门 → 制作与 QC → 审片闸（唯一放行门）→ 用户拍板后分发与归因；未确认样板不生产、未过闸位不放行。"
+
+inputs:
+  label: 输入 · 选题信号 / 品牌资产 / 物料需求
+  chips:
+    - text: 选题卡 source_evidence（评论 / 热榜 / 事件 / 业务反馈）
+      tone: blue
+    - text: Brand Pack finddata-tide@0.1.0（色板 / 字体 / 模板 / 音色 / CTA）
+      tone: teal
+    - text: 六类物料 playbook（video / deck / landing / doc / visual / article）
+      tone: violet
+  guard: guard · 无证据不立题 · 未过确认门不开产 · 缺 Brand Pack 先交最小 v0.1 · 未取得写「未取得：原因」
+
+stations:
+  - id: topic
+    num: 01 · TOPIC
+    title: 选题立证：无证据不立题
+    command: "source_evidence + 定位种子 → 选题卡"
+    desc: "选题位从评论/热榜/事件信号/客户与销售反馈立 2–4 个选题卡：受众、核心问题、单一主张、品牌/产品层级、旧方案、差异点、为何是现在；标注建议 playbook；取不到写「未取得：<原因>」"
+    outputs:
+      - "**选题卡**：带一手 `source_evidence`（出处 + 时间）"
+      - "**定位种子**：受众 / 单一主张 / 层级（不把子产品讲成整个品牌）"
+      - "**建议物料**：video-promo / deck / landing-page / doc / visual-design / article"
+    exits:
+      kind: production
+      states: [topic_grounded]
+
+  - id: plan
+    num: 02 · PLAN & BRAND
+    title: 编导方案：绑定 Brand Pack + 定位卡 + 样板
+    command: "brandPack: finddata-tide@0.1.0 · reusedAssets[] · newAssets[]"
+    desc: "编导位按 playbook 写方案包：领域定位卡（品牌/产品层级、受众、旧方案、单一主张、≤4 支柱 + 证据、禁用表述；视频另写 3 个 3 秒钩子候选并做去品牌名测试）→ 证据台账 → 品牌风格与资产复用清单 → 对应物料样板"
+    outputs:
+      - "**方案包**：内容 / 结构 / 品牌风格 + 证据台账"
+      - "**样板件**：视频 2–3 张风格样板帧 + ≥2 口播试听（复杂产品另 ≥15 秒 animatic 或 6 帧关键帧时间轴）；PPT 2–3 页样板页；落地页桌面+移动截图；文档 ≥1 页样张；图片同比例样板；文章 ≥1 屏样张"
+      - "**资产清单**：`reusedAssets[]` / `newAssets[]` + 缺口（官方 Logo/FACET 定义标未取得）"
+    exits:
+      kind: production
+      states: [planned]
+
+  - id: confirm
+    num: 03 · CONFIRM GATE
+    title: 用户确认门：内容 / 品牌资产与风格 / 物料样板
+    command: "用户确认（三件套）→ 放行制作"
+    desc: "停在用户确认门：三件套未同时确认不得进入生产；缺 Brand Pack 先补最小 v0.1（品牌/产品层级与定位、字标占位、3–5 主色+1 套字体、语气与禁用、固定 CTA/免责、至少 1 套基础模板、默认口播音色）；制作位不得先做后补"
+    outputs:
+      - "**确认记录**：内容确认 / 品牌资产与风格确认 / 物料样板确认"
+      - "**放行单**：确认通过的 Brand Pack 版本 + 方案版本 + 样板版本"
+      - "**未通过**：退回编导改稿（不进制作）"
+    exits:
+      kind: production
+      states: [confirmed]
+
+  - id: produce
+    num: 04 · PRODUCE & QC
+    title: 制作与 QC：按 playbook 切换能力，不自审自放
+    command: "Brand Pack + playbook → 成品 + assetManifest + QC"
+    desc: "制作位核验确认门后加载 Brand Pack：视频用 `vaas-wanxing` 渲染/配音（按实测配音时长倒排镜头），PPT/落地页/文档/图片/文章切换平台对应能力；输出记录 `brandPack` 版本 + `assetManifest` + QC（品牌一致 / 首 3 秒 / 手机可读 / 静音主线 / animatic 一致）后送闸位"
+    outputs:
+      - "**成品**：可交付文件 / 链接"
+      - "**assetManifest**：实际使用的 Logo/色板/字体/模板/音色/CTA 与版本"
+      - "**QC 记录**：不得写「已通过」——最终放行权在闸位"
+    badges:
+      - text: 制作位不自审自放
+        tone: a
+    exits:
+      kind: production
+      states: [produced]
+
+  - id: review
+    num: 05 · REVIEW & DISTRIBUTE
+    title: 审片闸（唯一放行门）→ 用户拍板 → 分发 / 归因
+    command: "decide_event(accepted | rejected) → 用户拍板 → distribution[] → metrics_snapshots"
+    desc: "闸位先核方案/品牌资产门，再审定位闸（层级/受众/旧方案/单一主张/≤4 支柱/去品牌名）→ 红线/事实/质量/适配/证据链 → 8 维审美创意逐项 1–5 分（钩子强度/构图层级/字体/色彩品牌/动效节奏/音画/视觉叙事/去模板味）；任一维 <3 或均分 <3.5 打回；第 4 轮打回升级人工。accepted 后等用户拍板才由分发位交付/发布并回写 `distribution[]`；归因位 24h 快照、互动位六类分类审核回复"
+    outcomes:
+      - label: accepted（审片通过，待用户拍板分发）
+        state: accepted
+        tone: g
+      - label: rejected（打回重做，附时间码/位置+改法）
+        state: rejected
+        tone: r
+      - label: escalated（第 4 轮打回，升级人工）
+        state: escalated
+        tone: a
+      - label: distributed（用户拍板后已分发，distribution[] 回写）
+        state: distributed
+        tone: b
+    exits:
+      kind: material
+      states: [accepted, rejected, escalated, distributed]
+
+status_legend:
+  title: 状态出口 · 物料过闸与交付结果
+  rows:
+    - state: accepted
+      tone: g
+      text: 闸位 `decide_event` accepted；还需用户拍板才可分发/交付
+    - state: rejected
+      tone: r
+      text: 闸位 rejected 打回；附时间码/位置与改法，回制作/编导修订
+    - state: escalated
+      tone: a
+      text: 第 4 轮打回或 `gate_escalations ≥ 1`，升级人工处理
+    - state: distributed
+      tone: b
+      text: 用户拍板后分发/交付完成，`distribution[]` 回写链接（发布清单注明 Brand Pack 版本与复用资产）
+
+key_numbers:
+  title: 关键数字（来自 Brand Pack / fleet v9 / roles v8）
+  items:
+    - v: "7"
+      k: 通用岗位 preset（归因/选题/编导/制作/闸位/分发/互动）
+    - v: "6"
+      k: 物料 playbook（视频/PPT/落地页/文档/图片/文章）
+    - v: "8 维"
+      k: 审美/创意闸（每项 1–5 分；任一 <3 或均分 <3.5 打回）
+    - v: "22"
+      k: 指标本体 v1（产出量 9 / 质量门禁 10 / 效果 3）
+    - v: "20 / 9 / 22"
+      k: 快照校验 / 本体查询 / rollup 自测臂数（全绿）
+    - v: "13"
+      k: Brand Pack 模板（4 已沉淀 + 9 待建）
+
+boundary:
+  title: 明确不做 · 边界
+  items:
+    - "**不替用户拍板**：确认门与最终分发确认必须由用户完成；制作位不自审自放"
+    - "**不编造官方资产**：官方 Logo、安全区、FACET 正式定义未取得就写「未取得：原因」；Tide 不等于 FACET 全部"
+    - "**不使用禁用表述**：旧片钩子「AI 很会回答问题…」、内部「18 槽位」、无来源客户案例/倍率/排名、把「全球一流」写成「全球第一」"
+    - "**不把未建模板算已批准**：片头/片尾/lower-third/数据卡/PPT 母版/首屏/文档样式/图片模板/文章版式 9 项为 `to_build`"
+    - "**不补零不估算**：指标 `unavailable → value:null + missing_reason`；`incomplete` 保持 `null`；效果层缺 caliber 不得展示数字"
+    - "**不发未审回复**：互动位只对咨询/纠错出草稿进审核队列；负面/垃圾只记录不回复；令牌不入库不进 pack"
+
+footer_source: brand-pack.json (finddata-tide@0.1.0) · content-production-fleet/{cast,manifest}.json v9 · content-production-roles/{cast,manifest}.json v8 · SNAPSHOT_CONTRACT.md · ROLLUP_AND_TRIAGE.md

@@ -1,0 +1,353 @@
+schema: domain-pattern/v1
+id: execution-tooling
+version: 0.5.0
+status: active
+changelog:
+- version: 0.5.0
+  date: '2027-01-01'
+  note: 按 Ability 组装范式升级（ADR-0038）：新增 ability-kits 模块与 ability-composition 平台能力/验收门，要求能力以 contract+toolkit/components/dashboards 交付、pack 按 abilityId@range 语义引用不复制实现。
+- version: 0.4.0
+  date: '2026-12-31'
+  note: 组合 orchestration-solution@1.0.0 领域编排解决模式：新增长程编排模块与 4 道编排验收门，所有领域统一走 Tide+ACP 并行与场景级验证绑定闭环。
+- version: 0.3.0
+  date: '2026-12-31'
+  note: 增加 platform_bindings 平台能力绑定与 platform-bindings 验收门：要求复用平台 connector/凭据/RBAC/Ability runtime/artifact ledger 等公共能力，明确禁止重复实现。
+- version: 0.2.0
+  date: '2026-12-31'
+  note: 验收门补充声明式 check 规则（与 0.1.0 内置评估器等价），构造器按规则通用评估。
+- version: 0.1.0
+  date: 2026-12-31 00:00:00+00:00
+  note: 首版范式（领域范式体系 v1，5 套范式之一）。
+updated: '2027-01-01'
+name: 执行工具型
+summary: 输入 → 动作 → 产物。以动作契约、执行器、权限与配额、产物存储和执行回执为核心。
+applies_when:
+- 用户核心动作是提交任务或素材，得到一个产物（文档、代码、视频等）
+- 执行过程有副作用，需要权限、沙箱、配额与可追溯回执
+- 失败可重试、可回滚或可人工接管
+blueprint_requires:
+- 动作清单：每个动作的输入、输出、执行前提与限制
+- 执行环境要求（沙箱/本机/云端）与权限边界
+- 配额与计费口径（如有）
+- 失败类型与重试/回滚/接管策略
+modules:
+- id: action-contracts
+  responsibility: 动作契约定义（入参、出参、前置条件、错误码）
+  kind: scaffold
+  artifacts:
+  - 动作契约文件与校验
+  uses:
+  - ability-contract
+  - ability-manifest
+  - ability-runtime
+- id: executor
+  responsibility: 执行器与运行环境接入（沙箱/本机/队列）
+  kind: scaffold
+  artifacts:
+  - 执行器适配与任务队列接入
+  - 权限与审批钩子
+  uses:
+  - goal-loop
+  - rbac-decision
+  - credential-resolve
+  - ability-runtime
+- id: artifacts-store
+  responsibility: 产物存储与回执
+  kind: scaffold
+  artifacts:
+  - 产物落盘/存储与下载入口
+  - 执行回执（状态、耗时、错误、产物引用）
+  uses:
+  - artifact-ledger
+- id: tool-ui
+  responsibility: 面向用户的任务提交与产物查看页面
+  kind: scaffold
+  artifacts:
+  - 任务提交/参数页
+  - 进度与产物查看页
+  uses:
+  - ability-i18n
+  - rbac-decision
+  - notification-router
+- id: end-to-end-evidence
+  responsibility: 端到端真跑通与失败回滚样例
+  kind: generated
+  artifacts:
+  - 样例任务与回执证据
+  - 失败/回滚路径记录
+  uses:
+  - artifact-ledger
+  - goal-loop
+  - usage-attribution
+- id: goal-contract
+  responsibility: 把领域 Outcome/ready 故事与长程目标契约对齐，产出可判定缺口
+  kind: scaffold
+  artifacts:
+  - 目标契约与蓝图故事对齐清单
+  - Goal Loop 缺口扫描回执
+  uses:
+  - goal-loop
+  - goal-gap-scan
+- id: packet-partition
+  responsibility: 按蓝图/领域/模块边界切成互不重叠的 18 槽并行工作包，声明拥有文件与验证分片
+  kind: generated
+  artifacts:
+  - 工作包所有权与分片清单
+  - 批次计划
+  uses:
+  - sprint-packetization
+  - orchestration-mode
+- id: acp-parallel-dispatch
+  responsibility: 按 change 体量选择 single/small-batch/goal-session 并在 ACP 并行执行
+  kind: generated
+  artifacts:
+  - 派发策略回执
+  - 批次 CI 与显式 release 证据
+  uses:
+  - acp-dispatch-policy
+  - sprint-packetization
+- id: verification-bindings
+  responsibility: 通过 verification/bindings 分片登记故事场景级测试绑定与证据回执
+  kind: generated
+  artifacts:
+  - 场景绑定分片
+  - 验证审计回执
+  uses:
+  - verification-bindings
+  - domain-pattern-engine
+- id: narrative-memory
+  responsibility: 把目标/决策/标准版本/证据同源投影到工作叙事与永忆，支撑跨会话跨 harness 接力
+  kind: scaffold
+  artifacts:
+  - 叙事摘要与上下文包
+  - 交接/记忆引用
+  uses:
+  - work-narrative
+  - goal-loop
+- id: self-iteration
+  responsibility: 以巡检→缺口入队→塑形→验收→归档的确定性闭环持续把 draft/ready 推进到 verified
+  kind: editable
+  artifacts:
+  - 巡检缺口清单
+  - 自迭代批次证据与复盘
+  uses:
+  - domain-pattern-engine
+  - goal-gap-scan
+  - verification-bindings
+- id: ability-kits
+  responsibility: 声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现
+  kind: scaffold
+  artifacts:
+  - Ability 交付面清单（contract/toolkit/components/dashboards）与宿主注入边界
+  - pack 的 abilityId@range 语义引用与解析证据
+  - 各交付面的契约测试或可运行证据
+  uses:
+  - ability-composition
+frontend:
+  pages:
+  - 任务提交页（输入/参数/预览）
+  - 任务与产物页（进度、回执、产物下载/再编辑入口）
+  principles:
+  - 执行前展示影响范围与权限要求，执行后给出可核对回执
+  - 长任务显示真实阶段进度，不伪造完成
+  - 失败给可操作原因与下一步（重试/改参/接管）
+  i18n: 文案走平台多语言机制
+abilities:
+  domains:
+  - 动作契约与调度（提交、排队、状态机）
+  - 执行器适配（每类执行环境一个适配器）
+  - 产物与回执存储
+  contract_fields:
+  - 任务 id、动作 id、输入摘要、状态、错误码、产物引用
+  gates:
+  - 每个动作契约有真实执行样例
+  - 审批/权限路径被执行器强制校验
+  permissions:
+  - 按动作风险分级：只读/可逆/需审批/禁止
+data_integration:
+- 执行环境经平台沙箱/本机执行器接入，不绕过权限层
+verification:
+- id: e2e-run
+  gate: 至少 1 条主链路任务端到端真跑通并留回执
+  check:
+    kind: keyword-ready
+    keywords:
+    - 端到端
+    - 跑通
+    - 真出片
+    - 真跑
+    - 实跑
+    - 渲染成
+    - e2e
+    match: any
+    passLabel: 端到端执行样例落在 ready 故事
+    gapLabel: 缺端到端跑通的 ready 样例故事
+- id: failure-path
+  gate: 失败与重试/回滚路径有样例记录
+  check:
+    kind: keyword-ready
+    keywords:
+    - 失败
+    - 回滚
+    - 重试
+    - 错误码
+    - 降级
+    match: any
+    passLabel: 失败/回滚路径落在 ready 故事
+    gapLabel: 缺失败与回滚路径的 ready 故事
+- id: permission-gate
+  gate: 未授权调用被执行器拒绝
+  check:
+    kind: keyword-ready
+    keywords:
+    - 权限
+    - 审批
+    - 授权
+    - 未授权
+    - 沙箱
+    - 护栏
+    - 拒绝
+    match: any
+    passLabel: 权限/审批路径落在 ready 故事
+    gapLabel: 缺权限审批门禁的 ready 故事
+- id: platform-bindings
+  gate: 领域模块必须绑定并复用范式声明的平台公共能力，且绑定证据有效
+  check:
+    kind: platform-bindings
+    required:
+    - ability-runtime
+    - ability-contract
+    - ability-manifest
+    - rbac-decision
+    - credential-resolve
+    - artifact-ledger
+    - goal-loop
+    - notification-router
+    - usage-attribution
+    - ability-i18n
+    passLabel: 平台能力绑定证据齐备
+    gapLabel: 存在未绑定或绑定证据失效的平台能力
+- id: orchestration-mode-ready
+  gate: 长程编排模式快照可解析且绑定了 Tide/Acp/Verify 平台能力
+  check:
+    kind: orchestration-bindings
+    required:
+    - domain-pattern-engine
+    - orchestration-mode
+    - sprint-packetization
+    - acp-dispatch-policy
+    - verification-bindings
+    - work-narrative
+    - goal-gap-scan
+    passLabel: 编排能力绑定齐备
+    gapLabel: 存在未绑定的长程编排平台能力
+- id: orchestration-story-ready
+  gate: 领域蓝图有覆盖长程编排/自迭代/证据验收的 ready 故事
+  check:
+    kind: long-horizon-ready
+    keywords:
+    - 编排
+    - 长程
+    - 自迭代
+    - 并行
+    - 证据
+    - 验收
+    min: 3
+    passLabel: 长程编排故事落在 ready 验收面
+    gapLabel: 缺覆盖长程编排与自迭代的 ready 故事
+- id: verification-bindings
+  gate: 领域 ready 故事的场景已登记 verification/bindings 验证绑定
+  check:
+    kind: verification-bindings-coverage
+    min: 2
+    passLabel: 验证绑定覆盖 ready 故事场景
+    gapLabel: 缺场景级 verification/bindings 绑定
+- id: solution-iteration
+  gate: 领域 solution-design 实例与确定性巡检闭环健康
+  check:
+    kind: solution-instance-healthy
+    passLabel: solution-design 实例与巡检口径齐备
+    gapLabel: 缺 solution-design 实例或巡检口径
+- id: ability-composition
+  gate: 领域按能力组装范式声明 ability-kits 模块并绑定平台 ability-composition 能力
+  check:
+    kind: platform-bindings
+    required:
+    - ability-composition
+    passLabel: 能力组装引用与交付面绑定齐备
+    gapLabel: 缺 ability-composition 绑定或 ability-kits 证据
+patrol:
+- 执行器可用性与任务积压巡检
+- 样例任务回归与回执完整性检查
+migrations:
+- from: 0.4.0
+  to: 0.5.0
+  steps:
+  - 试点域先运行 node scripts/domain-pattern-transition.mjs plan --pattern <id> --from 0.4.0 --to 0.5.0 生成按域隔离的过渡工作包（共享 map 由 integrator 串行写）
+  - 运行 node scripts/domain-pattern-transition.mjs apply --domain <域> --pattern <id> --from 0.4.0 --to 0.5.0 --write 升级 pin、物化 ability-kits 骨架并登记 ability-composition 模块证据
+  - 按领域蓝图故事补齐能力交付面（toolkit/components/dashboards）与 pack abilityId@range 语义引用、验证绑定分片
+  - 运行 node scripts/domain-pattern.mjs verify --domain <域>、check-domain-patterns --strict、check-platform-capabilities 复核
+- from: 0.3.0
+  to: 0.4.0
+  steps:
+  - 升级蓝图 pin 到 execution-tooling@0.4.0
+  - 运行 apply --upgrade --scaffold --write 物化编排模块契约与骨架
+  - 为编排模块登记平台能力绑定证据与 verification/bindings 场景绑定
+  - 运行 node scripts/domain-orchestration.mjs verify --all 与 check:domain-patterns --strict 复核
+- from: 0.2.0
+  to: 0.3.0
+  steps:
+  - 为每个模块 implementation.json 增加 platform_bindings 能力绑定及证据路径
+  - 运行 apply --upgrade --scaffold --write 升级 pin 并重写 contract.mjs
+  - 运行 verify --domain <id> 与 check-domain-patterns --strict 复核 platform-bindings 门
+open_questions:
+- 产物保留期限与清理策略
+platform_bindings:
+  schema: platform-bindings/v1
+  required:
+  - capability: ability-runtime
+    purpose: 动作契约与执行器由平台统一运行时加载和执行
+  - capability: ability-contract
+    purpose: 动作输入/输出/错误码按平台契约定义
+  - capability: ability-manifest
+    purpose: 动作与执行器按平台 manifest 注册与发现
+  - capability: rbac-decision
+    purpose: 审批、权限分级与执行前校验走统一 RBAC 裁决点
+  - capability: credential-resolve
+    purpose: 执行环境凭据按引用解析，禁止明文保存
+  - capability: artifact-ledger
+    purpose: 产物、回执与下载引用经统一产物账本记录
+  - capability: goal-loop
+    purpose: 异步任务排队、状态推进与重试接入平台 goal-loop/work ledger
+  - capability: ability-composition
+    purpose: 按 Ability 组装范式交付能力包（contract+toolkit/components/dashboards），pack 仅按版本语义引用不复制实现
+  - capability: notification-router
+    purpose: 任务完成、失败与待接管通知经平台通知 router 发送
+  - capability: usage-attribution
+    purpose: 配额、计费与调用计量按平台 usage-attribution 归因
+  - capability: ability-i18n
+    purpose: 任务提交与产物页面文案走平台多语言机制
+  - capability: domain-pattern-engine
+    purpose: 领域范式校验、pin 升级/迁移、模块契约物化与验收门评估统一走构造器，不另造第二套范式解释器
+  - capability: orchestration-mode
+    purpose: 长程任务按可版本化 Mode 契约编排，模式选择/校验/快照统一从注册表读取
+  - capability: sprint-packetization
+    purpose: 按蓝图/领域/模块边界切出互不重叠的工作包并在 18 槽并发池内调度
+  - capability: acp-dispatch-policy
+    purpose: 按 change 体量与现场信号选择 single/small-batch/goal-session 派发机制
+  - capability: verification-bindings
+    purpose: 故事场景到测试/证据的绑定与分片审计统一由验证清单内核仲裁
+  - capability: work-narrative
+    purpose: Goal Loop/change/work/fleet 同源投影成人类看板与智能体上下文包，长程任务跨会话不丢上下文
+  - capability: goal-gap-scan
+    purpose: 从蓝图故事、OpenSpec change 与巡检缺口确定性扫描出目标轮次候选
+  conditional: []
+  forbidden_reimplementations:
+  - 自建任务状态机/队列代替 goal-loop 与 work ledger
+  - 自建产物存储/回执格式代替 artifact-ledger
+  - 绕过 rbac-decision 自行判定审批或权限
+  - 明文保存执行环境凭据
+orchestration_bindings:
+  schema: orchestration-binding/v1
+  pattern: orchestration-solution@1.0.0
+  mode: orchestration-solution

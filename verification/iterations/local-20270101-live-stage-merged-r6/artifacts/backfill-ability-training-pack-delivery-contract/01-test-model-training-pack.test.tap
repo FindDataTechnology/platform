@@ -1,0 +1,66 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'llm-providers.json' pins to <workspace>/llm-providers.json (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [pack-manifest] builtin portability (warn): 模型训练 'fd-memory' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae; 模型训练 'model-training' → claude-code/cursor/zcode/codex/gemini-cli/workbuddy/qwen/opencode/qoder/pi/openclaw/hermes/trae
+# Subtest: packs/model-training manifest passes shared pack validation
+ok 1 - packs/model-training manifest passes shared pack validation
+  ---
+  duration_ms: 7.383333
+  type: 'test'
+  ...
+# Subtest: model-training skills embedded in manifest match disk files
+ok 2 - model-training skills embedded in manifest match disk files
+  ---
+  duration_ms: 1.409625
+  type: 'test'
+  ...
+# Subtest: model-training dashboard is embedded, disk-synced as workbench-spec/1 with a static preview
+ok 3 - model-training dashboard is embedded, disk-synced as workbench-spec/1 with a static preview
+  ---
+  duration_ms: 0.596209
+  type: 'test'
+  ...
+# Subtest: global model-training ability manifests validate and satisfy every pack abilityRef
+ok 4 - global model-training ability manifests validate and satisfy every pack abilityRef
+  ---
+  duration_ms: 1.073709
+  type: 'test'
+  ...
+# Subtest: model-training pack declares toolkit, memory, ontology assets and synced skills
+ok 5 - model-training pack declares toolkit, memory, ontology assets and synced skills
+  ---
+  duration_ms: 0.785667
+  type: 'test'
+  ...
+# Subtest: model-training builtin MCP server is registered and annotated consistently
+ok 6 - model-training builtin MCP server is registered and annotated consistently
+  ---
+  duration_ms: 1.076375
+  type: 'test'
+  ...
+# Subtest: model-training ontology validates artifacts and event contract without fabricating values
+ok 7 - model-training ontology validates artifacts and event contract without fabricating values
+  ---
+  duration_ms: 0.739042
+  type: 'test'
+  ...
+# Subtest: model-training MCP tools expose toolkit/ontology/memory and enforce allowlist and CLI command set
+ok 8 - model-training MCP tools expose toolkit/ontology/memory and enforce allowlist and CLI command set
+  ---
+  duration_ms: 4.395833
+  type: 'test'
+  ...
+# Subtest: packMcpPlan mounts the model-training builtin stdio row with its declared allowlist
+ok 9 - packMcpPlan mounts the model-training builtin stdio row with its declared allowlist
+  ---
+  duration_ms: 1.303042
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 546.887834

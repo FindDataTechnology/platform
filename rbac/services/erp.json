@@ -1,0 +1,1389 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "erp",
+  "title": "ERP 供应链垂直 API",
+  "description": "ERP 供应链垂直业务 REST 服务：app.py、SE/SP/CP 页面集（faces.py）与 trade 路由全量接入；通过接入代理或清单业务闸接入统一裁决点，写动作默认拒绝。",
+  "domain": "erp",
+  "kind": "external",
+  "owner": "erp",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "erp"
+  },
+  "upstream": {
+    "baseUrlEnv": "ERP_VERTICAL_API_URL",
+    "repo": "fd-erp-vertical-api"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-erp-vertical-api",
+    "files": [
+      "fd_erp_vertical_api/app.py",
+      "fd_erp_vertical_api/faces.py",
+      "fd_erp_vertical_api/trade.py"
+    ],
+    "framework": "fastapi",
+    "prefix": "/erp/supply-chain/v1",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/.well-known/*",
+      "/metrics",
+      "/openapi.json",
+      "/docs",
+      "/redoc"
+    ]
+  },
+  "actions": [
+    {
+      "name": "pagesets-list",
+      "title": "页面集合",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/pagesets"
+    },
+    {
+      "name": "products-list",
+      "title": "商品列表",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/products"
+    },
+    {
+      "name": "product-categories-list",
+      "title": "商品分类",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/product-categories"
+    },
+    {
+      "name": "product-read",
+      "title": "商品详情",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/products/{product_id}"
+    },
+    {
+      "name": "cart-read",
+      "title": "读购物车",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/cart"
+    },
+    {
+      "name": "cart-lines-add",
+      "title": "加购",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/cart/lines"
+    },
+    {
+      "name": "cart-line-remove",
+      "title": "移除购物车行",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/erp/supply-chain/v1/ue/cart/lines/{line_id}"
+    },
+    {
+      "name": "cart-price-preview",
+      "title": "预览价格",
+      "kind": "read",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/cart/price-preview"
+    },
+    {
+      "name": "orders-create",
+      "title": "创建订单",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/orders"
+    },
+    {
+      "name": "orders-list",
+      "title": "订单列表",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/orders"
+    },
+    {
+      "name": "order-read",
+      "title": "订单详情",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/orders/{order_id}"
+    },
+    {
+      "name": "order-fulfillment-read",
+      "title": "读履约",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/orders/{order_id}/fulfillment"
+    },
+    {
+      "name": "order-fulfillment-update",
+      "title": "更新履约",
+      "kind": "update",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/orders/{order_id}/fulfillment"
+    },
+    {
+      "name": "statements-list",
+      "title": "对账单列表",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/statements"
+    },
+    {
+      "name": "statement-read",
+      "title": "对账单详情",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/statements/{statement_id}"
+    },
+    {
+      "name": "statement-confirm",
+      "title": "确认对账单",
+      "kind": "update",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/statements/{statement_id}/confirm"
+    },
+    {
+      "name": "reconciliation-create",
+      "title": "发起对账",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/reconciliations"
+    },
+    {
+      "name": "reconciliation-read",
+      "title": "对账任务",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/reconciliations/{task_id}"
+    },
+    {
+      "name": "invoice-requests-list",
+      "title": "开票申请列表",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/invoice-requests"
+    },
+    {
+      "name": "invoice-request-create",
+      "title": "提交开票申请",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/invoice-requests"
+    },
+    {
+      "name": "aftersale-request-create",
+      "title": "提交售后申请",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/aftersale-requests"
+    },
+    {
+      "name": "aftersale-requests-list",
+      "title": "售后列表",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/aftersale-requests"
+    },
+    {
+      "name": "aftersale-request-read",
+      "title": "售后详情",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/aftersale-requests/{request_id}"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-workspace",
+      "title": "GET /erp/supply-chain/v1/se/workspace",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/workspace"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-customers",
+      "title": "GET /erp/supply-chain/v1/se/customers",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/customers"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-cus-c69a91",
+      "title": "GET /erp/supply-chain/v1/se/customers/{customer_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/customers/{customer_id}"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-cus-41f872",
+      "title": "GET /erp/supply-chain/v1/se/customers/{customer_id}/orders",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/customers/{customer_id}/orders"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-leads",
+      "title": "GET /erp/supply-chain/v1/se/leads",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/leads"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-se-leads",
+      "title": "POST /erp/supply-chain/v1/se/leads",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/se/leads"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-se-visits",
+      "title": "POST /erp/supply-chain/v1/se/visits",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/se/visits"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-visits",
+      "title": "GET /erp/supply-chain/v1/se/visits",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/visits"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-inv-e7a375",
+      "title": "GET /erp/supply-chain/v1/se/invoice-requests",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/invoice-requests"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-se-in-d08536",
+      "title": "POST /erp/supply-chain/v1/se/invoice-requests/{request_id}/decide",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/se/invoice-requests/{request_id}/decide"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-se-or-8a3e76",
+      "title": "POST /erp/supply-chain/v1/se/orders/proxy",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/se/orders/proxy"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-orders",
+      "title": "GET /erp/supply-chain/v1/se/orders",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/orders"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-ord-c430a3",
+      "title": "GET /erp/supply-chain/v1/se/orders/{order_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/orders/{order_id}"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-alerts",
+      "title": "GET /erp/supply-chain/v1/se/alerts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/alerts"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-se-al-cb02c4",
+      "title": "POST /erp/supply-chain/v1/se/alerts/{alert_id}/handle",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/se/alerts/{alert_id}/handle"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-statements",
+      "title": "GET /erp/supply-chain/v1/se/statements",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/statements"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-se-st-a4d29a",
+      "title": "POST /erp/supply-chain/v1/se/statements/{statement_id}/push",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/se/statements/{statement_id}/push"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-aft-3f5c2c",
+      "title": "GET /erp/supply-chain/v1/se/aftersale-requests",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/aftersale-requests"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-se-aft-cbca57",
+      "title": "GET /erp/supply-chain/v1/se/aftersale-requests/{request_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/se/aftersale-requests/{request_id}"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-se-af-511caf",
+      "title": "POST /erp/supply-chain/v1/se/aftersale-requests/{request_id}/accept",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/se/aftersale-requests/{request_id}/accept"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-se-af-171ec7",
+      "title": "POST /erp/supply-chain/v1/se/aftersale-requests/{request_id}/processing",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/se/aftersale-requests/{request_id}/processing"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-se-af-266eb0",
+      "title": "POST /erp/supply-chain/v1/se/aftersale-requests/{request_id}/complete",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/se/aftersale-requests/{request_id}/complete"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-se-af-db6a71",
+      "title": "POST /erp/supply-chain/v1/se/aftersale-requests/{request_id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/se/aftersale-requests/{request_id}/reject"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-sp-workspace",
+      "title": "GET /erp/supply-chain/v1/sp/workspace",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/sp/workspace"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-sp-pur-056590",
+      "title": "GET /erp/supply-chain/v1/sp/purchase-orders",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/sp/purchase-orders"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-sp-pur-e71971",
+      "title": "GET /erp/supply-chain/v1/sp/purchase-orders/{po_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/sp/purchase-orders/{po_id}"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-sp-pu-af3bb0",
+      "title": "POST /erp/supply-chain/v1/sp/purchase-orders/{po_id}/accept",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/sp/purchase-orders/{po_id}/accept"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-sp-pu-d9640c",
+      "title": "POST /erp/supply-chain/v1/sp/purchase-orders/{po_id}/delivery-feedback",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/sp/purchase-orders/{po_id}/delivery-feedback"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-sp-arr-c5d252",
+      "title": "GET /erp/supply-chain/v1/sp/arrival-notices",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/sp/arrival-notices"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-sp-ar-55c1ae",
+      "title": "POST /erp/supply-chain/v1/sp/arrival-notices",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/sp/arrival-notices"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-sp-inventory",
+      "title": "GET /erp/supply-chain/v1/sp/inventory",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/sp/inventory"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-sp-statements",
+      "title": "GET /erp/supply-chain/v1/sp/statements",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/sp/statements"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-sp-sta-b331e1",
+      "title": "GET /erp/supply-chain/v1/sp/statements/{statement_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/sp/statements/{statement_id}"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-sp-st-d4d3a4",
+      "title": "POST /erp/supply-chain/v1/sp/statements/{statement_id}/confirm",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/sp/statements/{statement_id}/confirm"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-sp-invoices",
+      "title": "POST /erp/supply-chain/v1/sp/invoices",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/sp/invoices"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-sp-invoices",
+      "title": "GET /erp/supply-chain/v1/sp/invoices",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/sp/invoices"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-sp-settlements",
+      "title": "GET /erp/supply-chain/v1/sp/settlements",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/sp/settlements"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-cp-workspace",
+      "title": "GET /erp/supply-chain/v1/cp/workspace",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/cp/workspace"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-cp-waybills",
+      "title": "GET /erp/supply-chain/v1/cp/waybills",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/cp/waybills"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-cp-way-0508e9",
+      "title": "GET /erp/supply-chain/v1/cp/waybills/{waybill_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/cp/waybills/{waybill_id}"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-cp-wa-894674",
+      "title": "POST /erp/supply-chain/v1/cp/waybills/{waybill_id}/accept",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/cp/waybills/{waybill_id}/accept"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-cp-dock-slots",
+      "title": "GET /erp/supply-chain/v1/cp/dock-slots",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/cp/dock-slots"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-cp-wa-0cdb35",
+      "title": "POST /erp/supply-chain/v1/cp/waybills/{waybill_id}/dock-reservation",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/cp/waybills/{waybill_id}/dock-reservation"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-cp-wa-bb70a6",
+      "title": "POST /erp/supply-chain/v1/cp/waybills/{waybill_id}/pickup-checkin",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/cp/waybills/{waybill_id}/pickup-checkin"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-cp-wa-ecf633",
+      "title": "POST /erp/supply-chain/v1/cp/waybills/{waybill_id}/pod",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/cp/waybills/{waybill_id}/pod"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-cp-way-6ef7a6",
+      "title": "GET /erp/supply-chain/v1/cp/waybills/{waybill_id}/events",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/cp/waybills/{waybill_id}/events"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-cp-fre-901e5c",
+      "title": "GET /erp/supply-chain/v1/cp/freight-statements",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/cp/freight-statements"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-cp-fre-c1d37b",
+      "title": "GET /erp/supply-chain/v1/cp/freight-statements/{statement_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/cp/freight-statements/{statement_id}"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-cp-fr-e554ac",
+      "title": "POST /erp/supply-chain/v1/cp/freight-statements/{statement_id}/confirm",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/cp/freight-statements/{statement_id}/confirm"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-1bd9c7",
+      "title": "GET /erp/supply-chain/v1/fi/reports/balance-sheet",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/balance-sheet"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-fb6f11",
+      "title": "GET /erp/supply-chain/v1/fi/reports/income-statement",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/income-statement"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-b99eea",
+      "title": "GET /erp/supply-chain/v1/fi/reports/cash-flow",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/cash-flow"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-periods",
+      "title": "GET /erp/supply-chain/v1/fi/periods",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/periods"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-per-5c9bd1",
+      "title": "GET /erp/supply-chain/v1/fi/periods/{period}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/periods/{period}"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-opening",
+      "title": "GET /erp/supply-chain/v1/fi/opening",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/opening"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-opening",
+      "title": "POST /erp/supply-chain/v1/fi/opening",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/opening"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-ac2f3f",
+      "title": "GET /erp/supply-chain/v1/fi/reports/closing-preview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/closing-preview"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-cl-56ee12",
+      "title": "POST /erp/supply-chain/v1/fi/closing/{period}/transfer",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/closing/{period}/transfer"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-pe-d421ef",
+      "title": "POST /erp/supply-chain/v1/fi/periods/{period}/close",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/periods/{period}/close"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-pe-ab8c0d",
+      "title": "POST /erp/supply-chain/v1/fi/periods/{period}/reopen",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/periods/{period}/reopen"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-per-3645e0",
+      "title": "GET /erp/supply-chain/v1/fi/periods/{period}/report",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/periods/{period}/report"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-proposals",
+      "title": "GET /erp/supply-chain/v1/fi/proposals",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/proposals"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-pro-1bac71",
+      "title": "GET /erp/supply-chain/v1/fi/proposals/{proposal_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/proposals/{proposal_id}"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-pr-66827f",
+      "title": "POST /erp/supply-chain/v1/fi/proposals/{proposal_id}/confirm",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/proposals/{proposal_id}/confirm"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-pr-aa111b",
+      "title": "POST /erp/supply-chain/v1/fi/proposals/{proposal_id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/proposals/{proposal_id}/reject"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-invoices",
+      "title": "GET /erp/supply-chain/v1/fi/invoices",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/invoices"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-inv-4d988e",
+      "title": "GET /erp/supply-chain/v1/fi/invoices/deduction",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/invoices/deduction"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-inv-a08940",
+      "title": "GET /erp/supply-chain/v1/fi/invoices/reconciliation",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/invoices/reconciliation"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-9f5455",
+      "title": "GET /erp/supply-chain/v1/fi/reports/invoice-summary",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/invoice-summary"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-inv-fe08b6",
+      "title": "GET /erp/supply-chain/v1/fi/invoices/{number}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/invoices/{number}"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-invoices",
+      "title": "POST /erp/supply-chain/v1/fi/invoices",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/invoices"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-in-328629",
+      "title": "POST /erp/supply-chain/v1/fi/invoices/{number}/certify",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/invoices/{number}/certify"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-in-7a8169",
+      "title": "POST /erp/supply-chain/v1/fi/invoices/red",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/invoices/red"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-in-2bc25f",
+      "title": "POST /erp/supply-chain/v1/fi/invoices/{number}/post",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/invoices/{number}/post"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-in-398cc0",
+      "title": "POST /erp/supply-chain/v1/fi/invoices/{number}/post-red",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/invoices/{number}/post-red"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-79e16e",
+      "title": "GET /erp/supply-chain/v1/fi/reports/surcharges",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/surcharges"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-5b8d6a",
+      "title": "GET /erp/supply-chain/v1/fi/reports/income-tax-prepay",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/income-tax-prepay"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-9c7e88",
+      "title": "GET /erp/supply-chain/v1/fi/reports/filing-summary",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/filing-summary"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-fi-e6e750",
+      "title": "POST /erp/supply-chain/v1/fi/filings/vat-return",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/filings/vat-return"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-378827",
+      "title": "GET /erp/supply-chain/v1/fi/reports/vat-return",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/vat-return"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rec-51928e",
+      "title": "GET /erp/supply-chain/v1/fi/receivables/aging",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/receivables/aging"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-pay-918eba",
+      "title": "GET /erp/supply-chain/v1/fi/payables/aging",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/payables/aging"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-bad-144410",
+      "title": "GET /erp/supply-chain/v1/fi/bad-debts/schedule",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/bad-debts/schedule"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-ba-afb59a",
+      "title": "POST /erp/supply-chain/v1/fi/bad-debts/schedule",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/bad-debts/schedule"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-bad-5ef585",
+      "title": "GET /erp/supply-chain/v1/fi/bad-debts/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/bad-debts/status"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-7b2230",
+      "title": "GET /erp/supply-chain/v1/fi/reports/bad-debt-preview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/bad-debt-preview"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-ba-b4f2c1",
+      "title": "POST /erp/supply-chain/v1/fi/bad-debts/{period}/accrue",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/bad-debts/{period}/accrue"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-ba-7ab851",
+      "title": "POST /erp/supply-chain/v1/fi/bad-debts/{period}/void",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/bad-debts/{period}/void"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-assets",
+      "title": "GET /erp/supply-chain/v1/fi/assets",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/assets"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-ass-57e97c",
+      "title": "GET /erp/supply-chain/v1/fi/assets/summary",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/assets/summary"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-as-071d3c",
+      "title": "POST /erp/supply-chain/v1/fi/assets/threshold",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/assets/threshold"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-e63eea",
+      "title": "GET /erp/supply-chain/v1/fi/reports/depreciation-preview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/depreciation-preview"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-as-bff9ee",
+      "title": "POST /erp/supply-chain/v1/fi/assets/depreciation/{period}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/assets/depreciation/{period}"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-as-b9a21b",
+      "title": "POST /erp/supply-chain/v1/fi/assets/depreciation/{period}/void",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/assets/depreciation/{period}/void"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-assets",
+      "title": "POST /erp/supply-chain/v1/fi/assets",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/assets"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-ass-72ca62",
+      "title": "GET /erp/supply-chain/v1/fi/assets/{asset_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/assets/{asset_id}"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-ass-067236",
+      "title": "GET /erp/supply-chain/v1/fi/assets/{asset_id}/plan",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/assets/{asset_id}/plan"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-ass-6b3bb8",
+      "title": "GET /erp/supply-chain/v1/fi/assets/{asset_id}/book-value",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/assets/{asset_id}/book-value"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-mon-87f787",
+      "title": "GET /erp/supply-chain/v1/fi/month-end/{period}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/month-end/{period}"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-mo-39a799",
+      "title": "POST /erp/supply-chain/v1/fi/month-end/{period}/run",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/month-end/{period}/run"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-mo-56d167",
+      "title": "POST /erp/supply-chain/v1/fi/month-end/{period}/close",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/month-end/{period}/close"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-boo-f7e2cd",
+      "title": "GET /erp/supply-chain/v1/fi/books/balances",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/books/balances"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-boo-6068cb",
+      "title": "GET /erp/supply-chain/v1/fi/books/ledger/{account_code}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/books/ledger/{account_code}"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-boo-9a59ad",
+      "title": "GET /erp/supply-chain/v1/fi/books/journal",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/books/journal"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-boo-2b8953",
+      "title": "GET /erp/supply-chain/v1/fi/books/voucher/{txn_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/books/voucher/{txn_id}"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-boo-0ba06d",
+      "title": "GET /erp/supply-chain/v1/fi/books/party-statement",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/books/party-statement"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-cost-replay",
+      "title": "GET /erp/supply-chain/v1/fi/cost/replay",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/cost/replay"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-cos-6c337f",
+      "title": "GET /erp/supply-chain/v1/fi/cost/issue-price",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/cost/issue-price"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-9e159c",
+      "title": "GET /erp/supply-chain/v1/fi/reports/cogs-preview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/cogs-preview"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-co-752625",
+      "title": "POST /erp/supply-chain/v1/fi/cost/cogs/{period}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/cost/cogs/{period}"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-co-6ca894",
+      "title": "POST /erp/supply-chain/v1/fi/cost/standard",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/cost/standard"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-3f3516",
+      "title": "GET /erp/supply-chain/v1/fi/reports/cash-flow-indirect",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/cash-flow-indirect"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-fx-rates",
+      "title": "GET /erp/supply-chain/v1/fi/fx/rates",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/fx/rates"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-fx-rates",
+      "title": "POST /erp/supply-chain/v1/fi/fx/rates",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/fx/rates"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-fx-838ae1",
+      "title": "GET /erp/supply-chain/v1/fi/fx/status/{period}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/fx/status/{period}"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-fi-rep-8dd6f8",
+      "title": "GET /erp/supply-chain/v1/fi/reports/fx-revaluation-preview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/fi/reports/fx-revaluation-preview"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-fi-fx-4f8986",
+      "title": "POST /erp/supply-chain/v1/fi/fx/revaluation/{period}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/fi/fx/revaluation/{period}"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-wh-receipts",
+      "title": "POST /erp/supply-chain/v1/wh/receipts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/wh/receipts"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-wh-receipts",
+      "title": "GET /erp/supply-chain/v1/wh/receipts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/wh/receipts"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-wh-issues",
+      "title": "POST /erp/supply-chain/v1/wh/issues",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/wh/issues"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-wh-issues",
+      "title": "GET /erp/supply-chain/v1/wh/issues",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/wh/issues"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-wh-transfers",
+      "title": "POST /erp/supply-chain/v1/wh/transfers",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/wh/transfers"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-wh-transfers",
+      "title": "GET /erp/supply-chain/v1/wh/transfers",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/wh/transfers"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-wh-stocktakes",
+      "title": "POST /erp/supply-chain/v1/wh/stocktakes",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/wh/stocktakes"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-wh-stocktakes",
+      "title": "GET /erp/supply-chain/v1/wh/stocktakes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/wh/stocktakes"
+    },
+    {
+      "name": "get-erp-supply-chain-v1-wh-doc-1e2074",
+      "title": "GET /erp/supply-chain/v1/wh/documents/{ref}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/wh/documents/{ref}"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-wh-do-b62c56",
+      "title": "POST /erp/supply-chain/v1/wh/documents/{ref}/confirm",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/wh/documents/{ref}/confirm"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-wh-do-c92edb",
+      "title": "POST /erp/supply-chain/v1/wh/documents/{ref}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/wh/documents/{ref}/reject"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-trade-demands",
+      "title": "POST /erp/supply-chain/v1/trade/demands",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/trade/demands"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-trade-quotes",
+      "title": "POST /erp/supply-chain/v1/trade/quotes",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/trade/quotes"
+    },
+    {
+      "name": "post-erp-supply-chain-v1-trade-fe2e7d",
+      "title": "POST /erp/supply-chain/v1/trade/quotes/{quote_ref}/accept",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/trade/quotes/{quote_ref}/accept"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "ERP 只读",
+      "actions": [
+        "pagesets-list",
+        "products-list",
+        "product-categories-list",
+        "product-read",
+        "cart-read",
+        "orders-list",
+        "order-read",
+        "order-fulfillment-read",
+        "statements-list",
+        "statement-read",
+        "reconciliation-read",
+        "invoice-requests-list",
+        "aftersale-requests-list",
+        "aftersale-request-read",
+        "cart-price-preview",
+        "get-erp-supply-chain-v1-se-workspace",
+        "get-erp-supply-chain-v1-se-customers",
+        "get-erp-supply-chain-v1-se-cus-c69a91",
+        "get-erp-supply-chain-v1-se-cus-41f872",
+        "get-erp-supply-chain-v1-se-leads",
+        "get-erp-supply-chain-v1-se-visits",
+        "get-erp-supply-chain-v1-se-inv-e7a375",
+        "get-erp-supply-chain-v1-se-orders",
+        "get-erp-supply-chain-v1-se-ord-c430a3",
+        "get-erp-supply-chain-v1-se-alerts",
+        "get-erp-supply-chain-v1-se-statements",
+        "get-erp-supply-chain-v1-se-aft-3f5c2c",
+        "get-erp-supply-chain-v1-se-aft-cbca57",
+        "get-erp-supply-chain-v1-sp-workspace",
+        "get-erp-supply-chain-v1-sp-pur-056590",
+        "get-erp-supply-chain-v1-sp-pur-e71971",
+        "get-erp-supply-chain-v1-sp-arr-c5d252",
+        "get-erp-supply-chain-v1-sp-inventory",
+        "get-erp-supply-chain-v1-sp-statements",
+        "get-erp-supply-chain-v1-sp-sta-b331e1",
+        "get-erp-supply-chain-v1-sp-invoices",
+        "get-erp-supply-chain-v1-sp-settlements",
+        "get-erp-supply-chain-v1-cp-workspace",
+        "get-erp-supply-chain-v1-cp-waybills",
+        "get-erp-supply-chain-v1-cp-way-0508e9",
+        "get-erp-supply-chain-v1-cp-dock-slots",
+        "get-erp-supply-chain-v1-cp-way-6ef7a6",
+        "get-erp-supply-chain-v1-cp-fre-901e5c",
+        "get-erp-supply-chain-v1-cp-fre-c1d37b",
+        "get-erp-supply-chain-v1-fi-rep-1bd9c7",
+        "get-erp-supply-chain-v1-fi-rep-fb6f11",
+        "get-erp-supply-chain-v1-fi-rep-b99eea",
+        "get-erp-supply-chain-v1-fi-periods",
+        "get-erp-supply-chain-v1-fi-per-5c9bd1",
+        "get-erp-supply-chain-v1-fi-opening",
+        "get-erp-supply-chain-v1-fi-rep-ac2f3f",
+        "get-erp-supply-chain-v1-fi-per-3645e0",
+        "get-erp-supply-chain-v1-fi-proposals",
+        "get-erp-supply-chain-v1-fi-pro-1bac71",
+        "get-erp-supply-chain-v1-fi-invoices",
+        "get-erp-supply-chain-v1-fi-inv-4d988e",
+        "get-erp-supply-chain-v1-fi-inv-a08940",
+        "get-erp-supply-chain-v1-fi-rep-9f5455",
+        "get-erp-supply-chain-v1-fi-inv-fe08b6",
+        "get-erp-supply-chain-v1-fi-rep-79e16e",
+        "get-erp-supply-chain-v1-fi-rep-5b8d6a",
+        "get-erp-supply-chain-v1-fi-rep-9c7e88",
+        "get-erp-supply-chain-v1-fi-rep-378827",
+        "get-erp-supply-chain-v1-fi-rec-51928e",
+        "get-erp-supply-chain-v1-fi-pay-918eba",
+        "get-erp-supply-chain-v1-fi-bad-144410",
+        "get-erp-supply-chain-v1-fi-bad-5ef585",
+        "get-erp-supply-chain-v1-fi-rep-7b2230",
+        "get-erp-supply-chain-v1-fi-assets",
+        "get-erp-supply-chain-v1-fi-ass-57e97c",
+        "get-erp-supply-chain-v1-fi-rep-e63eea",
+        "get-erp-supply-chain-v1-fi-ass-72ca62",
+        "get-erp-supply-chain-v1-fi-ass-067236",
+        "get-erp-supply-chain-v1-fi-ass-6b3bb8",
+        "get-erp-supply-chain-v1-fi-mon-87f787",
+        "get-erp-supply-chain-v1-fi-boo-f7e2cd",
+        "get-erp-supply-chain-v1-fi-boo-6068cb",
+        "get-erp-supply-chain-v1-fi-boo-9a59ad",
+        "get-erp-supply-chain-v1-fi-boo-2b8953",
+        "get-erp-supply-chain-v1-fi-boo-0ba06d",
+        "get-erp-supply-chain-v1-fi-cost-replay",
+        "get-erp-supply-chain-v1-fi-cos-6c337f",
+        "get-erp-supply-chain-v1-fi-rep-9e159c",
+        "get-erp-supply-chain-v1-fi-rep-3f3516",
+        "get-erp-supply-chain-v1-fi-fx-rates",
+        "get-erp-supply-chain-v1-fi-fx-838ae1",
+        "get-erp-supply-chain-v1-fi-rep-8dd6f8",
+        "get-erp-supply-chain-v1-wh-receipts",
+        "get-erp-supply-chain-v1-wh-issues",
+        "get-erp-supply-chain-v1-wh-transfers",
+        "get-erp-supply-chain-v1-wh-stocktakes",
+        "get-erp-supply-chain-v1-wh-doc-1e2074"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "ERP 操作员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "ERP 管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "sales",
+      "title": "ERP 销售（SE 业务员）",
+      "actions": [
+        "pagesets-list",
+        "get-erp-supply-chain-v1-se-workspace",
+        "get-erp-supply-chain-v1-se-customers",
+        "get-erp-supply-chain-v1-se-cus-c69a91",
+        "get-erp-supply-chain-v1-se-cus-41f872",
+        "get-erp-supply-chain-v1-se-leads",
+        "post-erp-supply-chain-v1-se-leads",
+        "post-erp-supply-chain-v1-se-visits",
+        "get-erp-supply-chain-v1-se-visits",
+        "get-erp-supply-chain-v1-se-inv-e7a375",
+        "post-erp-supply-chain-v1-se-in-d08536",
+        "post-erp-supply-chain-v1-se-or-8a3e76",
+        "get-erp-supply-chain-v1-se-orders",
+        "get-erp-supply-chain-v1-se-ord-c430a3",
+        "get-erp-supply-chain-v1-se-alerts",
+        "post-erp-supply-chain-v1-se-al-cb02c4",
+        "get-erp-supply-chain-v1-se-statements",
+        "post-erp-supply-chain-v1-se-st-a4d29a",
+        "get-erp-supply-chain-v1-se-aft-3f5c2c",
+        "get-erp-supply-chain-v1-se-aft-cbca57",
+        "post-erp-supply-chain-v1-se-af-511caf",
+        "post-erp-supply-chain-v1-se-af-171ec7",
+        "post-erp-supply-chain-v1-se-af-266eb0",
+        "post-erp-supply-chain-v1-se-af-db6a71",
+        "post-erp-supply-chain-v1-trade-demands",
+        "post-erp-supply-chain-v1-trade-quotes",
+        "post-erp-supply-chain-v1-trade-fe2e7d"
+      ]
+    },
+    {
+      "id": "procurement",
+      "title": "ERP 采购/供应商协同（SP）",
+      "actions": [
+        "pagesets-list",
+        "get-erp-supply-chain-v1-sp-workspace",
+        "get-erp-supply-chain-v1-sp-pur-056590",
+        "get-erp-supply-chain-v1-sp-pur-e71971",
+        "post-erp-supply-chain-v1-sp-pu-af3bb0",
+        "post-erp-supply-chain-v1-sp-pu-d9640c",
+        "get-erp-supply-chain-v1-sp-arr-c5d252",
+        "post-erp-supply-chain-v1-sp-ar-55c1ae",
+        "get-erp-supply-chain-v1-sp-inventory",
+        "get-erp-supply-chain-v1-sp-statements",
+        "get-erp-supply-chain-v1-sp-sta-b331e1",
+        "post-erp-supply-chain-v1-sp-st-d4d3a4",
+        "post-erp-supply-chain-v1-sp-invoices",
+        "get-erp-supply-chain-v1-sp-invoices",
+        "get-erp-supply-chain-v1-sp-settlements",
+        "post-erp-supply-chain-v1-trade-demands",
+        "post-erp-supply-chain-v1-trade-quotes",
+        "post-erp-supply-chain-v1-trade-fe2e7d"
+      ]
+    },
+    {
+      "id": "warehouse",
+      "title": "ERP 仓管（WH）",
+      "actions": [
+        "pagesets-list",
+        "post-erp-supply-chain-v1-wh-receipts",
+        "get-erp-supply-chain-v1-wh-receipts",
+        "post-erp-supply-chain-v1-wh-issues",
+        "get-erp-supply-chain-v1-wh-issues",
+        "post-erp-supply-chain-v1-wh-transfers",
+        "get-erp-supply-chain-v1-wh-transfers",
+        "post-erp-supply-chain-v1-wh-stocktakes",
+        "get-erp-supply-chain-v1-wh-stocktakes",
+        "get-erp-supply-chain-v1-wh-doc-1e2074",
+        "post-erp-supply-chain-v1-wh-do-b62c56",
+        "post-erp-supply-chain-v1-wh-do-c92edb"
+      ]
+    },
+    {
+      "id": "finance",
+      "title": "ERP 财务（FI）",
+      "actions": [
+        "pagesets-list",
+        "get-erp-supply-chain-v1-fi-rep-1bd9c7",
+        "get-erp-supply-chain-v1-fi-rep-fb6f11",
+        "get-erp-supply-chain-v1-fi-rep-b99eea",
+        "get-erp-supply-chain-v1-fi-periods",
+        "get-erp-supply-chain-v1-fi-per-5c9bd1",
+        "get-erp-supply-chain-v1-fi-opening",
+        "post-erp-supply-chain-v1-fi-opening",
+        "get-erp-supply-chain-v1-fi-rep-ac2f3f",
+        "post-erp-supply-chain-v1-fi-cl-56ee12",
+        "post-erp-supply-chain-v1-fi-pe-d421ef",
+        "post-erp-supply-chain-v1-fi-pe-ab8c0d",
+        "get-erp-supply-chain-v1-fi-per-3645e0",
+        "get-erp-supply-chain-v1-fi-proposals",
+        "get-erp-supply-chain-v1-fi-pro-1bac71",
+        "post-erp-supply-chain-v1-fi-pr-66827f",
+        "post-erp-supply-chain-v1-fi-pr-aa111b",
+        "get-erp-supply-chain-v1-fi-invoices",
+        "get-erp-supply-chain-v1-fi-inv-4d988e",
+        "get-erp-supply-chain-v1-fi-inv-a08940",
+        "get-erp-supply-chain-v1-fi-rep-9f5455",
+        "get-erp-supply-chain-v1-fi-inv-fe08b6",
+        "post-erp-supply-chain-v1-fi-invoices",
+        "post-erp-supply-chain-v1-fi-in-328629",
+        "post-erp-supply-chain-v1-fi-in-7a8169",
+        "post-erp-supply-chain-v1-fi-in-2bc25f",
+        "post-erp-supply-chain-v1-fi-in-398cc0",
+        "get-erp-supply-chain-v1-fi-rep-79e16e",
+        "get-erp-supply-chain-v1-fi-rep-5b8d6a",
+        "get-erp-supply-chain-v1-fi-rep-9c7e88",
+        "post-erp-supply-chain-v1-fi-fi-e6e750",
+        "get-erp-supply-chain-v1-fi-rep-378827",
+        "get-erp-supply-chain-v1-fi-rec-51928e",
+        "get-erp-supply-chain-v1-fi-pay-918eba",
+        "get-erp-supply-chain-v1-fi-bad-144410",
+        "post-erp-supply-chain-v1-fi-ba-afb59a",
+        "get-erp-supply-chain-v1-fi-bad-5ef585",
+        "get-erp-supply-chain-v1-fi-rep-7b2230",
+        "post-erp-supply-chain-v1-fi-ba-b4f2c1",
+        "post-erp-supply-chain-v1-fi-ba-7ab851",
+        "get-erp-supply-chain-v1-fi-assets",
+        "get-erp-supply-chain-v1-fi-ass-57e97c",
+        "post-erp-supply-chain-v1-fi-as-071d3c",
+        "get-erp-supply-chain-v1-fi-rep-e63eea",
+        "post-erp-supply-chain-v1-fi-as-bff9ee",
+        "post-erp-supply-chain-v1-fi-as-b9a21b",
+        "post-erp-supply-chain-v1-fi-assets",
+        "get-erp-supply-chain-v1-fi-ass-72ca62",
+        "get-erp-supply-chain-v1-fi-ass-067236",
+        "get-erp-supply-chain-v1-fi-ass-6b3bb8",
+        "get-erp-supply-chain-v1-fi-mon-87f787",
+        "post-erp-supply-chain-v1-fi-mo-39a799",
+        "post-erp-supply-chain-v1-fi-mo-56d167",
+        "get-erp-supply-chain-v1-fi-boo-f7e2cd",
+        "get-erp-supply-chain-v1-fi-boo-6068cb",
+        "get-erp-supply-chain-v1-fi-boo-9a59ad",
+        "get-erp-supply-chain-v1-fi-boo-2b8953",
+        "get-erp-supply-chain-v1-fi-boo-0ba06d",
+        "get-erp-supply-chain-v1-fi-cost-replay",
+        "get-erp-supply-chain-v1-fi-cos-6c337f",
+        "get-erp-supply-chain-v1-fi-rep-9e159c",
+        "post-erp-supply-chain-v1-fi-co-752625",
+        "post-erp-supply-chain-v1-fi-co-6ca894",
+        "get-erp-supply-chain-v1-fi-rep-3f3516",
+        "get-erp-supply-chain-v1-fi-fx-rates",
+        "post-erp-supply-chain-v1-fi-fx-rates",
+        "get-erp-supply-chain-v1-fi-fx-838ae1",
+        "get-erp-supply-chain-v1-fi-rep-8dd6f8",
+        "post-erp-supply-chain-v1-fi-fx-4f8986"
+      ]
+    }
+  ]
+}

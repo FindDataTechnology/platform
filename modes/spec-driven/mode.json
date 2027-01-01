@@ -1,0 +1,286 @@
+{
+  "schema": "tide-development-mode/1",
+  "id": "spec-driven",
+  "name": "Spec-Driven 规范驱动模式",
+  "version": "1.2.0",
+  "description": "先形成可审查的规格/契约再实现；适合接口、协议、跨团队契约和需求边界需要稳定记录的变更。",
+  "method": {
+    "id": "spec-driven",
+    "name": "Spec-Driven（规范驱动）",
+    "description": "规格是唯一事实源：先写规格与设计约束，再按规格实现并验证一致性。",
+    "stages": [
+      {
+        "id": "specify",
+        "title": "写规格",
+        "intent": "明确问题、非目标、接口/数据契约与验收，形成可审查规格。",
+        "exitCriteria": [
+          "规格含范围、非目标、契约与验收",
+          "未决问题显式列出"
+        ],
+        "method": "Spec-Driven Development",
+        "practices": [
+          "明确目标/非目标与需求编号",
+          "写可检查的验收条件"
+        ],
+        "role": "spec-owner"
+      },
+      {
+        "id": "design",
+        "title": "设计映射",
+        "intent": "把规格映射到模块、数据与调用链，识别兼容与迁移成本。",
+        "exitCriteria": [
+          "设计覆盖规格全部条目",
+          "兼容/迁移风险有结论"
+        ],
+        "method": "契约设计",
+        "practices": [
+          "接口与数据契约先行",
+          "验证方式前置"
+        ],
+        "role": "spec-owner"
+      },
+      {
+        "id": "implement",
+        "title": "按规格实现",
+        "intent": "实现严格对齐规格，不夹带未声明扩展。",
+        "exitCriteria": [
+          "实现与规格条目可对应",
+          "必要测试覆盖契约"
+        ],
+        "method": "TDD 测试先行",
+        "practices": [
+          "按规格先写失败测试",
+          "实现与需求编号逐一对应"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "verify",
+        "title": "规格一致性验证",
+        "intent": "运行测试并逐条核对规格，记录偏差。",
+        "exitCriteria": [
+          "契约测试/相关测试通过",
+          "偏差要么修复要么显式记录"
+        ],
+        "method": "持续验证",
+        "practices": [
+          "逐条核对规格与测试证据",
+          "环境缺失时明确阻塞"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "land",
+        "title": "集成交付",
+        "intent": "集成、校验文档并落地，保留规格与变更摘要。",
+        "exitCriteria": [
+          "集成验证通过",
+          "规格与摘要文档已产出"
+        ],
+        "method": "DevOps 集成交付",
+        "practices": [
+          "串行集成与验证",
+          "保留规格与变更摘要"
+        ],
+        "role": "integrator"
+      }
+    ],
+    "gates": [
+      {
+        "id": "spec-docs",
+        "stage": "specify",
+        "title": "规格文档完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "规格文档对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 specify 阶段必选文档）。"
+      },
+      {
+        "id": "spec-review",
+        "stage": "specify",
+        "title": "规格可执行性评审",
+        "type": "judge",
+        "required": true,
+        "description": "评审规格是否具备明确范围、可验证验收与边界条件。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 spec-driven 规格对象：问题与目标是否明确；非目标/范围边界是否清楚；验收标准是否可执行、可复跑；约束、接口契约与失败路径是否覆盖；规格与蓝图故事是否一致。缺少可验证验收或范围漂移时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
+      },
+      {
+        "id": "verify-command",
+        "stage": "verify",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
+      },
+      {
+        "id": "acceptance",
+        "stage": "verify",
+        "title": "规格验收通过",
+        "type": "auto",
+        "required": true,
+        "check": "result-done",
+        "description": "相关测试与规格核对完成。"
+      },
+      {
+        "id": "delivery-docs",
+        "stage": "land",
+        "title": "交付文档完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "交付阶段必选文档对象（变更摘要等）补全并通过模板校验后放行集成。"
+      },
+      {
+        "id": "integration",
+        "stage": "land",
+        "title": "串行集成与验证通过",
+        "type": "auto",
+        "required": true,
+        "check": "integration-verify",
+        "description": "集成与可选 verify 命令通过。"
+      }
+    ],
+    "roles": [
+      {
+        "id": "spec-owner",
+        "title": "规格负责人",
+        "responsibility": "写出可审查的规格/契约并维护非目标与未决项。"
+      },
+      {
+        "id": "worker",
+        "title": "实现会话",
+        "responsibility": "按规格实现、验证并记录证据。"
+      },
+      {
+        "id": "integrator",
+        "title": "串行集成器",
+        "responsibility": "按批集成与验证。"
+      }
+    ],
+    "bindings": {
+      "memory": {
+        "keyBy": "change",
+        "scope": "{sprintId}/{packetId}",
+        "read": "开始前用 memory_query 检索同 change 的既有结论、约束与历史决策。",
+        "write": "结束前用 memory_write_page 写回本次变更摘要、验证证据与阻塞原因。"
+      },
+      "a2a": {
+        "channel": "tide.sprint",
+        "notifyOn": [
+          "packet_blocked",
+          "packet_failed",
+          "verify_failed"
+        ]
+      },
+      "abilities": {
+        "packs": [
+          "tide-guide",
+          "architecture-artifacts"
+        ],
+        "skills": [
+          "tide-flow",
+          "architecture-artifact"
+        ],
+        "note": "维护规范文档与可评审架构工件。"
+      }
+    },
+    "stageExecution": "serial"
+  },
+  "planning": {
+    "sources": [
+      "blueprints",
+      "changes"
+    ],
+    "selection": "round-robin",
+    "groupBy": "blueprint",
+    "capacity": 18,
+    "limit": 200
+  },
+  "execution": {
+    "harness": "doubao-acp",
+    "autoIntegrate": true,
+    "autoLand": false,
+    "landRemote": "gitee",
+    "timeoutMs": 1800000
+  },
+  "prompt": {
+    "role": "你是 Tide Spec-Driven 规范驱动模式 的工作包执行会话，负责工作包 {packetId}。",
+    "constraints": [
+      "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
+      "不要通过修改 product-blueprints/*.yaml、历史归档或台账来把未完成的工作标成完成。",
+      "优先做最小必要修改，并在结束前运行与改动直接相关的测试或验证命令。",
+      "如果缺少外部环境、凭据或真实依赖而无法完成，明确说明阻塞，不要伪造通过结果。",
+      "按提示词中的文档交付物路径产出必选文档；文档缺失或门禁未通过会被运行时阻断。"
+    ],
+    "resultMarker": "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附上改动摘要、文档产出路径与执行过的验证命令。"
+  },
+  "documents": [
+    {
+      "id": "spec",
+      "title": "规格说明",
+      "stage": "specify",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-spec",
+      "template": {
+        "id": "doc-spec-driven-spec",
+        "version": "1.0.0",
+        "digest": "sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe"
+      },
+      "format": "object",
+      "scope": "packet"
+    },
+    {
+      "id": "change-summary",
+      "title": "变更摘要",
+      "stage": "land",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      },
+      "format": "object",
+      "scope": "packet"
+    }
+  ],
+  "materials": [
+    {
+      "id": "spec-design",
+      "title": "Spec-Driven 规格与设计手册",
+      "file": "materials/spec-design.md",
+      "stages": [
+        "specify",
+        "design"
+      ]
+    },
+    {
+      "id": "spec-delivery",
+      "title": "Spec-Driven 实现与交付手册",
+      "file": "materials/spec-delivery.md",
+      "stages": [
+        "implement",
+        "verify",
+        "land"
+      ]
+    }
+  ],
+  "governance": {
+    "template": "batch-ci-release@1",
+    "params": {
+      "preflight": {
+        "enabled": true,
+        "requireBlueprintStory": true,
+        "requireAcceptance": true,
+        "requireCleanWorktree": true,
+        "requiredDocuments": []
+      }
+    }
+  }
+}

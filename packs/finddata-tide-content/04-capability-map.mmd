@@ -1,0 +1,62 @@
+---
+title: "寻数 Tide 内容生产 · 四层能力与七岗协作"
+---
+graph TB
+  Actor_user@{ shape: rectangle, label: "用户 / 业务方" }
+  subgraph Content_fleet["`寻数 Tide 内容制作团队（fleet v9 · 七岗 + Brand Pack）`"]
+    subgraph Content_fleet.L2["`L2 · ORCHESTRATION｜七岗与调度`"]
+      Content_fleet.L2.Pre_roles@{ shape: rectangle, label: "归因 / 选题 / 编导（前段三岗）" }
+      Content_fleet.L2.Reviewer@{ shape: rectangle, label: "闸位 content-reviewer（唯一放行门）" }
+      Content_fleet.L2.Fleet_cron@{ shape: rectangle, label: "错峰调度 fleet members" }
+      Content_fleet.L2.Post_roles@{ shape: rectangle, label: "制作 / 分发 / 互动（后段三岗）" }
+    end
+    subgraph Content_fleet.L1["`L1 · ENTRY｜入口与确认`"]
+      Content_fleet.L1.Fleet_entry@{ shape: rectangle, label: "日报 / 控制台 / 日报卡" }
+      Content_fleet.L1.Confirm_gate@{ shape: rectangle, label: "用户确认门" }
+    end
+    subgraph Content_fleet.L3["`L3 · EXECUTION & ASSETS｜执行与资产`"]
+      Content_fleet.L3.Brand_pack@{ shape: rectangle, label: "Brand Pack finddata-tide@0.1.0" }
+      Content_fleet.L3.Samples@{ shape: rectangle, label: "方案样板件（确认门三件套）" }
+      Content_fleet.L3.Playbooks@{ shape: rectangle, label: "六类 playbook + 10 技能" }
+      Content_fleet.L3.Metrics_tool@{ shape: rectangle, label: "指标契约工具（20 / 9 / 22 臂）" }
+      Content_fleet.L3.Ledger@{ shape: rectangle, label: "fd-erp-ledger-mcp / 事件账本" }
+      Content_fleet.L3.Vaas@{ shape: rectangle, label: "vaas-wanxing MCP（15 tools）" }
+    end
+    subgraph Content_fleet.L4["`L4 · DATA & STATE｜数据与状态`"]
+      Content_fleet.L4.Roles_manifest@{ shape: rectangle, label: "content-production-roles/{cast,manifest,template}.json" }
+      Content_fleet.L4.Fleet_manifest@{ shape: rectangle, label: "content-production-fleet/{cast,manifest,template}.json" }
+      Content_fleet.L4.Outcomes_log@{ shape: rectangle, label: "distribution[] / reply_log / lessons" }
+      Content_fleet.L4.Brand_store@{ shape: rectangle, label: "brand-packs/finddata-tide/brand-pack.json" }
+      Content_fleet.L4.Snapshots@{ shape: rectangle, label: "metrics_snapshots + ontology_snapshot.json" }
+    end
+  end
+  Actor_user -. "`提出需求 / 看日报与确认门`" .-> Content_fleet.L1.Fleet_entry
+  Actor_user -. "`确认或退回三件套`" .-> Content_fleet.L1.Confirm_gate
+  Content_fleet.L1.Confirm_gate -. "`请用户确认 / 退回`" .-> Actor_user
+  Content_fleet.L1.Fleet_entry -. "`读取七岗状态 / 错峰派发`" .-> Content_fleet.L2.Fleet_cron
+  Content_fleet.L1.Confirm_gate -. "`三件套确认后放行制作`" .-> Content_fleet.L2.Post_roles
+  Content_fleet.L2.Pre_roles -. "`停在确认门等待用户`" .-> Content_fleet.L1.Confirm_gate
+  Content_fleet.L2.Reviewer -. "`先核方案/品牌资产确认门记录`" .-> Content_fleet.L1.Confirm_gate
+  Content_fleet.L2.Fleet_cron -. "`07:00–09:15 归因 → 选题 → 编导`" .-> Content_fleet.L2.Pre_roles
+  Content_fleet.L2.Fleet_cron -. "`10:00–19:00 制作
+→ 闸位 → 分发 → 互动`" .-> Content_fleet.L2.Post_roles
+  Content_fleet.L2.Pre_roles -. "`绑定 id@version + 复用/新增资产`" .-> Content_fleet.L3.Brand_pack
+  Content_fleet.L2.Pre_roles -. "`交定位卡 + 3 钩子 + 方案包/样板`" .-> Content_fleet.L3.Samples
+  Content_fleet.L2.Pre_roles -. "`按物料选 playbook`" .-> Content_fleet.L3.Playbooks
+  Content_fleet.L2.Pre_roles -. "`归因写快照并校验/汇总`" .-> Content_fleet.L3.Metrics_tool
+  Content_fleet.L2.Pre_roles -. "`七岗 preset / toolkit 边界`" .-> Content_fleet.L4.Roles_manifest
+  Content_fleet.L2.Reviewer -. "`accepted 放行 / rejected 打回`" .-> Content_fleet.L2.Post_roles
+  Content_fleet.L2.Reviewer -. "`decide_event(accepted / rejected)`" .-> Content_fleet.L3.Ledger
+  Content_fleet.L2.Post_roles -. "`成品 + assetManifest + QC 送审`" .-> Content_fleet.L2.Reviewer
+  Content_fleet.L2.Post_roles -. "`加载品牌层/物料层资产`" .-> Content_fleet.L3.Brand_pack
+  Content_fleet.L2.Post_roles -. "`按 playbook 切换能力`" .-> Content_fleet.L3.Playbooks
+  Content_fleet.L2.Post_roles -. "`视频/图片/配音渲染（按需）`" .-> Content_fleet.L3.Vaas
+  Content_fleet.L2.Post_roles -. "`submit_event（非闸位无
+decide_event）`" .-> Content_fleet.L3.Ledger
+  Content_fleet.L2.Post_roles -. "`消费 cadence / KPI / acceptance`" .-> Content_fleet.L4.Fleet_manifest
+  Content_fleet.L2.Post_roles -. "`用户拍板后分发 + 归因/互动回写`" .-> Content_fleet.L4.Outcomes_log
+  Content_fleet.L3.Brand_pack -. "`唯一品牌真源`" .-> Content_fleet.L4.Brand_store
+  Content_fleet.L3.Metrics_tool -. "`校验通过才允许 rollup`" .-> Content_fleet.L4.Snapshots
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class Actor_user,Content_fleet.L2.Pre_roles,Content_fleet.L2.Reviewer,Content_fleet.L1.Fleet_entry,Content_fleet.L1.Confirm_gate,Content_fleet.L2.Fleet_cron,Content_fleet.L2.Post_roles,Content_fleet.L3.Brand_pack,Content_fleet.L3.Samples,Content_fleet.L3.Playbooks,Content_fleet.L3.Metrics_tool,Content_fleet.L3.Ledger,Content_fleet.L3.Vaas,Content_fleet.L4.Roles_manifest,Content_fleet.L4.Fleet_manifest,Content_fleet.L4.Outcomes_log,Content_fleet.L4.Brand_store,Content_fleet.L4.Snapshots primary
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24 stroke:#8D8D8D,stroke-dasharray:8 4

@@ -1,0 +1,91 @@
+{
+  "name": "Stack",
+  "status": "stable",
+  "summary": "一维排列容器。它只管方向和间距，不管对齐美化。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Stack",
+    "strategy": "native",
+    "base": "self",
+    "baseComponent": "Stack",
+    "cssClass": "ds-stack"
+  },
+  "variants": {
+    "direction": [
+      "column",
+      "row"
+    ],
+    "gap": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "6",
+      "8"
+    ]
+  },
+  "props": [
+    {
+      "name": "direction",
+      "type": "string",
+      "required": false,
+      "default": "column",
+      "enum": [
+        "column",
+        "row"
+      ],
+      "description": "排列方向"
+    },
+    {
+      "name": "gap",
+      "type": "string",
+      "required": false,
+      "default": "3",
+      "enum": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "6",
+        "8"
+      ],
+      "description": "间距档位，映射到 space token；不要用 style 改 margin"
+    },
+    {
+      "name": "children",
+      "type": "ReactNode",
+      "required": true,
+      "description": "子元素"
+    }
+  ],
+  "a11y": [
+    "视觉顺序必须与 DOM 顺序一致；不要用 direction 反转表达信息优先级"
+  ],
+  "antiPatterns": [
+    {
+      "id": "ST-01",
+      "bad": "<div style={{ display:'flex', gap:'13px' }} />",
+      "good": "<Stack direction=\"row\" gap={2} />",
+      "why": "手写 flex + 任意间距会让页面的节奏值发散",
+      "rule": "DS002"
+    },
+    {
+      "id": "ST-02",
+      "bad": "用 Stack 做两列网格",
+      "good": "两列以上用 Grid（下一批组件）或业务 CSS",
+      "why": "一维容器硬做二维布局，会在窄屏塌掉"
+    }
+  ],
+  "examples": [
+    {
+      "title": "按钮行",
+      "code": "<Stack direction=\"row\" gap={2}>\n  <Button variant=\"secondary\" label=\"取消\" />\n  <Button variant=\"primary\" label=\"保存\" />\n</Stack>"
+    }
+  ],
+  "telemetry": {
+    "events": {},
+    "note": "纯展示组件：只有全局 render（挂载一次），不采集交互。"
+  }
+}

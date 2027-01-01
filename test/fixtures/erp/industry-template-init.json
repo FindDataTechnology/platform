@@ -1,0 +1,150 @@
+{
+  "schema": "erp-industry-template-init-fixture/v1",
+  "source": {
+    "fixture_note": "仓内判据样本 + 2026-12-29 本地真跑实测回执（local-real-run：真实 fd-erp-vertical-templates 模板 pack + 真实 fd-erp-ledger-mcp 内核 + 真实 PostgreSQL 临时库），不是线上调用回执；故事 us-erp-industry-templates 的 status 保持 draft，由 Tide gate 结算。",
+    "blueprint_anchors": [
+      "web/public/domains.json erp dossier.outcomes[1]：跨境/餐饮等行业对账模板可直接套用",
+      "web/public/domains.json erp dossier.boundaries[2]：行业模板只覆盖跨境/餐饮/仓配",
+      "product-blueprints/erp.yaml us-erp-industry-templates acceptance acc-erp-5"
+    ],
+    "templates_source": "fd-erp-vertical-templates@20edf96d1e044ff1197ccb6c458cc2a415b4ead8（templates/{crossborder,restaurant-chain,supply-chain}/account-mapping/pack.json）",
+    "universal_preset_source": "fd-erp-ledger-mcp@34e8e40a82b5544a33cd0ad86e677995a94c6766 migrations/0002_universal_accounts.sql（12 科目最小集 v1）",
+    "receipt_file": "openspec/changes/erp-industry-templates-evidence/receipts/new-tenant-template-init-2026-12-29.json"
+  },
+  "initialized_at": "2026-12-29",
+  "universal_preset_version": "v1",
+  "universal_accounts": [
+    { "code": "1000", "name": "库存现金及银行存款", "account_type": "asset" },
+    { "code": "1100", "name": "应收账款", "account_type": "asset" },
+    { "code": "1200", "name": "存货", "account_type": "asset" },
+    { "code": "1300", "name": "在途结算款", "account_type": "asset" },
+    { "code": "2000", "name": "应付账款", "account_type": "liability" },
+    { "code": "2100", "name": "预收及暂收款", "account_type": "liability" },
+    { "code": "3000", "name": "业主投入资本", "account_type": "equity" },
+    { "code": "3100", "name": "留存收益", "account_type": "equity" },
+    { "code": "4000", "name": "营业收入", "account_type": "revenue" },
+    { "code": "5000", "name": "营业成本", "account_type": "expense" },
+    { "code": "5100", "name": "平台及支付费用", "account_type": "expense" },
+    { "code": "5200", "name": "其他经营费用", "account_type": "expense" }
+  ],
+  "new_tenants": [
+    { "tenant": "newco_crossborder", "template": "crossborder", "template_label": "跨境", "template_version": "1.1.2" },
+    { "tenant": "newco_restaurant", "template": "restaurant", "template_label": "餐饮", "template_version": "1.0.0" },
+    { "tenant": "newco_warehousing", "template": "warehousing", "template_label": "仓配", "template_version": "1.0.0" }
+  ],
+  "first_entries": {
+    "crossborder": {
+      "action": "order.placed",
+      "amount": "88.88",
+      "currency": "CNY",
+      "occurredAt": "2026-12-29",
+      "ref": "FIRST-CB-0001",
+      "stable_id": "NEWCO-CB-FIRST-0001"
+    },
+    "restaurant": {
+      "action": "order.placed",
+      "amount": "88.88",
+      "currency": "CNY",
+      "occurredAt": "2026-12-29",
+      "ref": "FIRST-RS-0001",
+      "stable_id": "NEWCO-RS-FIRST-0001"
+    },
+    "warehousing": {
+      "action": "order.placed",
+      "amount": "88.88",
+      "currency": "CNY",
+      "occurredAt": "2026-12-29",
+      "ref": "FIRST-WH-0001",
+      "stable_id": "NEWCO-WH-FIRST-0001"
+    }
+  },
+  "expected": {
+    "crossborder": {
+      "tenant": "newco_crossborder",
+      "template_label": "跨境",
+      "vertical": "crossborder",
+      "template_version": "1.1.2",
+      "manifest_version": "1.4.5",
+      "account_codes": ["X-0001", "X-0002", "X-0003", "X-0004", "X-0005", "X-0006", "X-0007", "X-0008"],
+      "posting_rules": {
+        "order.placed": { "debit": "X-0005", "credit": "X-0001", "debit_maps_to": "1100", "credit_maps_to": "4000" },
+        "payment.received": { "debit": "X-0006", "credit": "X-0005", "debit_maps_to": "1300", "credit_maps_to": "1100" },
+        "inventory.inbound": { "debit": "X-0007", "credit": "X-0008", "debit_maps_to": "1200", "credit_maps_to": "2000" },
+        "inventory.outbound": { "debit": "X-0002", "credit": "X-0007", "debit_maps_to": "5000", "credit_maps_to": "1200" }
+      },
+      "first_posting": {
+        "entry_id": "newco_crossborder:order.placed:FIRST-CB-0001",
+        "action": "order.placed",
+        "amount": "88.88",
+        "currency": "CNY",
+        "debit": "X-0005",
+        "debit_maps_to": "1100",
+        "credit": "X-0001",
+        "credit_maps_to": "4000"
+      },
+      "balances": [
+        { "account_code": "X-0001", "debit": "0.00", "credit": "88.88", "balance": "-88.88", "entries": 1 },
+        { "account_code": "X-0005", "debit": "88.88", "credit": "0.00", "balance": "88.88", "entries": 1 }
+      ],
+      "totals": { "debit": "88.88", "credit": "88.88" }
+    },
+    "restaurant": {
+      "tenant": "newco_restaurant",
+      "template_label": "餐饮",
+      "vertical": "restaurant-chain",
+      "template_version": "1.0.0",
+      "manifest_version": "1.0.0",
+      "account_codes": ["R-0001", "R-0002", "R-0003", "R-0004", "R-0005", "R-0006", "R-0007", "K-1401"],
+      "posting_rules": {
+        "order.placed": { "debit": "R-0006", "credit": "R-0001", "debit_maps_to": "1100", "credit_maps_to": "4000" },
+        "payment.received": { "debit": "R-0005", "credit": "R-0006", "debit_maps_to": "1300", "credit_maps_to": "1100" },
+        "inventory.inbound": { "debit": "K-1401", "credit": "R-0007", "debit_maps_to": "1200", "credit_maps_to": "2000" },
+        "inventory.outbound": { "debit": "R-0002", "credit": "K-1401", "debit_maps_to": "5000", "credit_maps_to": "1200" }
+      },
+      "first_posting": {
+        "entry_id": "newco_restaurant:order.placed:FIRST-RS-0001",
+        "action": "order.placed",
+        "amount": "88.88",
+        "currency": "CNY",
+        "debit": "R-0006",
+        "debit_maps_to": "1100",
+        "credit": "R-0001",
+        "credit_maps_to": "4000"
+      },
+      "balances": [
+        { "account_code": "R-0001", "debit": "0.00", "credit": "88.88", "balance": "-88.88", "entries": 1 },
+        { "account_code": "R-0006", "debit": "88.88", "credit": "0.00", "balance": "88.88", "entries": 1 }
+      ],
+      "totals": { "debit": "88.88", "credit": "88.88" }
+    },
+    "warehousing": {
+      "tenant": "newco_warehousing",
+      "template_label": "仓配",
+      "vertical": "supply-chain",
+      "template_version": "1.0.0",
+      "manifest_version": "1.0.0",
+      "account_codes": ["SC-0001", "SC-0002", "SC-0003", "SC-0004", "SC-0005", "SC-0006", "SC-0007", "SC-0008"],
+      "posting_rules": {
+        "order.placed": { "debit": "SC-0004", "credit": "SC-0001", "debit_maps_to": "1100", "credit_maps_to": "4000" },
+        "payment.received": { "debit": "SC-0006", "credit": "SC-0004", "debit_maps_to": "1300", "credit_maps_to": "1100" },
+        "inventory.inbound": { "debit": "SC-0005", "credit": "SC-0007", "debit_maps_to": "1200", "credit_maps_to": "2000" },
+        "inventory.outbound": { "debit": "SC-0002", "credit": "SC-0005", "debit_maps_to": "5000", "credit_maps_to": "1200" }
+      },
+      "first_posting": {
+        "entry_id": "newco_warehousing:order.placed:FIRST-WH-0001",
+        "action": "order.placed",
+        "amount": "88.88",
+        "currency": "CNY",
+        "debit": "SC-0004",
+        "debit_maps_to": "1100",
+        "credit": "SC-0001",
+        "credit_maps_to": "4000"
+      },
+      "balances": [
+        { "account_code": "SC-0001", "debit": "0.00", "credit": "88.88", "balance": "-88.88", "entries": 1 },
+        { "account_code": "SC-0004", "debit": "88.88", "credit": "0.00", "balance": "88.88", "entries": 1 }
+      ],
+      "totals": { "debit": "88.88", "credit": "88.88" }
+    }
+  }
+}

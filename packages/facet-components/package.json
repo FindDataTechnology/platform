@@ -1,0 +1,283 @@
+{
+  "name": "@finddatatechnology/facet-components",
+  "version": "1.1.1",
+  "description": "Paradigm components for work surfaces: DataTable, MasterDetail, FormDialog, FilterBar, KPIRow, DashboardGrid, UI states and three zero-dependency data hooks. One runtime dependency (@base-ui/react) for accessible interaction primitives, CSS-variable theming, agent-readable contracts.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": [
+    "*.css",
+    "./dist/styles.css"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FindDataTechnology/platform.git",
+    "directory": "packages/facet-components"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./data-table": {
+      "types": "./dist/data-table/index.d.ts",
+      "import": "./dist/data-table/index.js"
+    },
+    "./master-detail": {
+      "types": "./dist/master-detail/index.d.ts",
+      "import": "./dist/master-detail/index.js"
+    },
+    "./form-dialog": {
+      "types": "./dist/form-dialog/index.d.ts",
+      "import": "./dist/form-dialog/index.js"
+    },
+    "./filter-bar": {
+      "types": "./dist/filter-bar/index.d.ts",
+      "import": "./dist/filter-bar/index.js"
+    },
+    "./dashboard-grid": {
+      "types": "./dist/dashboard-grid/index.d.ts",
+      "import": "./dist/dashboard-grid/index.js"
+    },
+    "./ui-states": {
+      "types": "./dist/ui-states/index.d.ts",
+      "import": "./dist/ui-states/index.js"
+    },
+    "./data-hooks": {
+      "types": "./dist/data-hooks/index.d.ts",
+      "import": "./dist/data-hooks/index.js"
+    },
+    "./adapters/tanstack-query": {
+      "types": "./dist/adapters/tanstack-query.d.ts",
+      "import": "./dist/adapters/tanstack-query.js"
+    },
+    "./adapters/echarts": {
+      "types": "./dist/adapters/echarts/index.d.ts",
+      "import": "./dist/adapters/echarts/index.js"
+    },
+    "./adapters/graph": {
+      "types": "./dist/adapters/graph/index.d.ts",
+      "import": "./dist/adapters/graph/index.js"
+    },
+    "./adapters/terminal": {
+      "types": "./dist/adapters/terminal/index.d.ts",
+      "import": "./dist/adapters/terminal/index.js"
+    },
+    "./adapters/markdown": {
+      "types": "./dist/adapters/markdown/index.d.ts",
+      "import": "./dist/adapters/markdown/index.js"
+    },
+    "./theme-bridge": {
+      "types": "./dist/theme-bridge/index.d.mts",
+      "import": "./dist/theme-bridge/index.mjs"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./schemas/*": "./schemas/*",
+    "./docs/*": "./docs/*",
+    "./package.json": "./package.json",
+    "./surface": {
+      "types": "./dist/surface/index.d.ts",
+      "import": "./dist/surface/index.js"
+    },
+    "./chat": {
+      "types": "./dist/chat/index.d.ts",
+      "import": "./dist/chat/index.js"
+    },
+    "./chat/primitives": {
+      "types": "./dist/chat/primitives.d.ts",
+      "import": "./dist/chat/primitives.js"
+    },
+    "./chat/styles.css": "./src/chat/styles.css",
+    "./adapters/editor": {
+      "types": "./dist/adapters/editor/index.d.ts",
+      "import": "./dist/adapters/editor/index.js"
+    },
+    "./adapters/graph/primitives": {
+      "types": "./dist/adapters/graph/primitives.d.ts",
+      "import": "./dist/adapters/graph/primitives.js"
+    }
+  },
+  "files": [
+    "dist",
+    "schemas",
+    "docs",
+    "skills",
+    "registry",
+    "presets",
+    "llms.txt",
+    "THEMING.md",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18",
+    "echarts": ">=6",
+    "shiki": ">=1",
+    "@shikijs/langs": ">=1",
+    "@shikijs/themes": ">=1",
+    "@xyflow/react": ">=12",
+    "@xterm/xterm": ">=6",
+    "@xterm/addon-fit": ">=0.10",
+    "react-markdown": ">=9",
+    "@finddatatechnology/chat-kit": ">=0.1",
+    "@codemirror/state": "^6.0.0",
+    "@codemirror/view": "^6.0.0",
+    "@codemirror/language": "^6.0.0",
+    "@codemirror/commands": "^6.0.0",
+    "@codemirror/lang-javascript": "^6.0.0",
+    "@codemirror/lang-python": "^6.0.0",
+    "@codemirror/lang-css": "^6.0.0",
+    "@codemirror/lang-html": "^6.0.0",
+    "@codemirror/lang-json": "^6.0.0",
+    "@codemirror/lang-markdown": "^6.0.0",
+    "@codemirror/lang-sql": "^6.0.0",
+    "@codemirror/lang-yaml": "^6.0.0",
+    "@codemirror/lang-rust": "^6.0.0",
+    "@codemirror/lang-java": "^6.0.0",
+    "@codemirror/lang-cpp": "^6.0.0",
+    "@codemirror/legacy-modes": "^6.0.0"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^2.27.11",
+    "@commitlint/cli": "^19.6.1",
+    "@commitlint/config-conventional": "^19.6.0",
+    "@playwright/test": "^1.66.1",
+    "@testing-library/react": "^16.1.0",
+    "@testing-library/user-event": "^14.5.2",
+    "@types/node": "^22.10.5",
+    "@types/react": "^19.0.2",
+    "@types/react-dom": "^19.0.2",
+    "@vitejs/plugin-react": "^4.3.4",
+    "axe-core": "^4.10.2",
+    "jsdom": "^25.0.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vitest": "^3.0.2"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run test:logic && npm run test:dom",
+    "test:logic": "node --import tsx --test test/logic/*.test.ts",
+    "test:dom": "vitest run",
+    "verify-zero-deps": "node scripts/verify-zero-deps.mjs",
+    "verify-schema-version": "node scripts/verify-schema-version.mjs",
+    "contracts": "node scripts/check-agent-contract.mjs",
+    "bundle-budget": "node scripts/bundle-budget.mjs",
+    "pack-check": "npm pack --dry-run",
+    "ci": "npm run typecheck && npm test && npm run build && npm run verify-zero-deps && npm run verify-schema-version && npm run contracts && npm run bundle-budget && npm run check-publish-manifest && npm run pack-check",
+    "prepack": "npm run build",
+    "dev:visual": "vite --config test/visual/vite.config.ts",
+    "test:visual": "playwright test -c playwright.config.ts",
+    "check-publish-manifest": "node scripts/check-publish-manifest.mjs",
+    "test:supply": "node --test registry/test/*.test.mjs test/chart-adapter.test.mjs test/theme-bridge.test.mjs test/chat-surface.test.mjs test/surface-spec.test.mjs test/workbench-spec.test.mjs test/workbench-providers.test.mjs test/iframe-source.test.mjs test/action-form.test.mjs test/workbench-unwired.test.mjs test/domain-adapters.test.mjs",
+    "check-component-registry": "node ../../scripts/check-component-registry.mjs",
+    "check-surface-budget": "node ../../scripts/check-surface-budget.mjs",
+    "check-chart-bundle": "node ../../scripts/check-chart-bundle.mjs",
+    "check-ai-surface-decision": "node ../../scripts/check-ai-surface-decision.mjs",
+    "check-token-usage": "node ../../scripts/check-token-usage.mjs",
+    "check-theme-hardcoding": "node ../../scripts/check-theme-hardcoding.mjs"
+  },
+  "keywords": [
+    "react",
+    "components",
+    "data-table",
+    "master-detail",
+    "form",
+    "filter",
+    "dashboard",
+    "design-system",
+    "css-variables",
+    "base-ui",
+    "accessible-interaction-primitives"
+  ],
+  "types": "./dist/index.d.ts",
+  "peerDependenciesMeta": {
+    "echarts": {
+      "optional": true
+    },
+    "shiki": {
+      "optional": true
+    },
+    "@shikijs/langs": {
+      "optional": true
+    },
+    "@shikijs/themes": {
+      "optional": true
+    },
+    "@xyflow/react": {
+      "optional": true
+    },
+    "@xterm/xterm": {
+      "optional": true
+    },
+    "@xterm/addon-fit": {
+      "optional": true
+    },
+    "react-markdown": {
+      "optional": true
+    },
+    "@finddatatechnology/chat-kit": {
+      "optional": true
+    },
+    "@codemirror/state": {
+      "optional": true
+    },
+    "@codemirror/view": {
+      "optional": true
+    },
+    "@codemirror/language": {
+      "optional": true
+    },
+    "@codemirror/commands": {
+      "optional": true
+    },
+    "@codemirror/lang-javascript": {
+      "optional": true
+    },
+    "@codemirror/lang-python": {
+      "optional": true
+    },
+    "@codemirror/lang-css": {
+      "optional": true
+    },
+    "@codemirror/lang-html": {
+      "optional": true
+    },
+    "@codemirror/lang-json": {
+      "optional": true
+    },
+    "@codemirror/lang-markdown": {
+      "optional": true
+    },
+    "@codemirror/lang-sql": {
+      "optional": true
+    },
+    "@codemirror/lang-yaml": {
+      "optional": true
+    },
+    "@codemirror/lang-rust": {
+      "optional": true
+    },
+    "@codemirror/lang-java": {
+      "optional": true
+    },
+    "@codemirror/lang-cpp": {
+      "optional": true
+    },
+    "@codemirror/legacy-modes": {
+      "optional": true
+    }
+  }
+}

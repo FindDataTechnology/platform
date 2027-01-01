@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "可插拔模块规格 blocks",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "extensionPoints", "config", "lifecycle", "isolation", "compatibility", "verification"],
+  "properties": {
+    "summary": {
+      "title": "模块定位",
+      "type": "string",
+      "minLength": 20
+    },
+    "extensionPoints": {
+      "title": "扩展点",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "description", "contract"],
+        "properties": {
+          "id": { "title": "扩展点 ID", "type": "string", "minLength": 1 },
+          "description": { "title": "做什么", "type": "string", "minLength": 4 },
+          "contract": { "title": "契约/接口", "type": "string", "minLength": 4 }
+        }
+      }
+    },
+    "config": {
+      "title": "配置项",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "type", "description"],
+        "properties": {
+          "key": { "title": "配置键", "type": "string" },
+          "type": { "title": "类型", "type": "string" },
+          "description": { "title": "说明", "type": "string", "minLength": 4 },
+          "required": { "title": "是否必填", "type": "boolean" }
+        }
+      }
+    },
+    "lifecycle": {
+      "title": "生命周期",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["phase", "behavior"],
+        "properties": {
+          "phase": { "title": "阶段", "type": "string" },
+          "behavior": { "title": "行为", "type": "string", "minLength": 4 }
+        }
+      }
+    },
+    "isolation": {
+      "title": "隔离与失败边界",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owns", "failureMode"],
+      "properties": {
+        "owns": { "title": "模块拥有", "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "doesNotOwn": { "title": "不拥有（内核/其他模块）", "type": "array", "items": { "type": "string" } },
+        "failureMode": { "title": "失败模式与降级", "type": "string", "minLength": 4 }
+      }
+    },
+    "compatibility": {
+      "title": "兼容与回滚",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parentArchitecture", "rollback"],
+      "properties": {
+        "parentArchitecture": { "title": "父架构引用", "type": "string", "minLength": 2 },
+        "contractVersion": { "title": "契约版本", "type": "string" },
+        "rollback": { "title": "回滚方式", "type": "string", "minLength": 4 }
+      }
+    },
+    "verification": {
+      "title": "验证",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["check", "result", "status"],
+        "properties": {
+          "check": { "title": "检查项", "type": "string" },
+          "result": { "title": "实际结果", "type": "string" },
+          "status": { "title": "状态", "type": "string", "enum": ["passed", "failed", "pending"] }
+        }
+      }
+    },
+    "materials": {
+      "title": "随模块注入的材料",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "purpose"],
+        "properties": {
+          "id": { "title": "材料 ID", "type": "string" },
+          "purpose": { "title": "用途", "type": "string" }
+        }
+      }
+    }
+  }
+}

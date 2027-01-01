@@ -1,0 +1,119 @@
+{
+  "name": "DatePicker",
+  "status": "beta",
+  "summary": "选择单个日期。它不做日期范围、时间与时区换算，那些属于下一批。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "DatePicker",
+    "strategy": "wrap",
+    "base": "antd",
+    "baseComponent": "DatePicker",
+    "cssClass": "ds-datepicker",
+    "behavior": {
+      "module": "behavior/ds-behavior.js",
+      "mounter": "datepicker",
+      "engine": "@zag-js/date-picker",
+      "engineVersion": "1.49.4",
+      "primitive": "date-picker 网格（ARIA APG 日历键盘模型）"
+    },
+    "baseVersion": "6.7.4",
+    "adapter": "adapters/react/commodity.tsx",
+    "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。"
+  },
+  "variants": {
+    "size": [
+      "sm",
+      "md",
+      "lg"
+    ]
+  },
+  "props": [
+    {
+      "name": "value",
+      "type": "string",
+      "required": false,
+      "description": "YYYY-MM-DD；受控值"
+    },
+    {
+      "name": "onChange",
+      "type": "function",
+      "required": true,
+      "description": "(value: string) => void，返回 YYYY-MM-DD"
+    },
+    {
+      "name": "min",
+      "type": "string",
+      "required": false,
+      "description": "最早可选日期，早于它的格子禁用"
+    },
+    {
+      "name": "max",
+      "type": "string",
+      "required": false,
+      "description": "最晚可选日期"
+    },
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": [
+        "sm",
+        "md",
+        "lg"
+      ],
+      "description": "尺寸"
+    },
+    {
+      "name": "label",
+      "type": "string",
+      "required": true,
+      "description": "可访问名称",
+      "a11y": "转为 aria-label"
+    }
+  ],
+  "a11y": [
+    "面板 role=\"dialog\"，日历 role=\"grid\"，星期表头用列头语义",
+    "方向键移动一天/一周，Home/End 到本周首尾，PageUp/PageDown 翻月，Enter 选中，Esc 关闭",
+    "当前选中项 aria-selected，非本月日期用 data-outside 弱化但仍可达"
+  ],
+  "antiPatterns": [
+    {
+      "id": "DP-01",
+      "bad": "用 <input type=\"date\"> 直接交差",
+      "good": "用 DatePicker",
+      "why": "原生控件的格式随浏览器变化，且无法限制业务工作日"
+    },
+    {
+      "id": "DP-02",
+      "bad": "日期用手输文本框",
+      "good": "DatePicker 或带格式校验的输入",
+      "why": "手输格式错误率极高，错误提示还滞后到最后"
+    },
+    {
+      "id": "DP-03",
+      "bad": "把日期范围塞进两个单日期选择器且不联动",
+      "good": "用范围选择器（下一批）保证起止有序",
+      "why": "不联动会产出开始晚于结束的非法区间"
+    }
+  ],
+  "examples": [
+    {
+      "title": "选择同步起始日",
+      "code": "<FormField label=\"同步起始日\">\n  <DatePicker label=\"同步起始日\" value={start} onChange={setStart} />\n</FormField>"
+    }
+  ],
+  "telemetry": {
+    "events": {
+      "pick": {
+        "when": "选定日期",
+        "fields": [
+          "outcome"
+        ]
+      }
+    },
+    "planned": {
+      "open": "同上：面板开关语义未确认"
+    }
+  }
+}

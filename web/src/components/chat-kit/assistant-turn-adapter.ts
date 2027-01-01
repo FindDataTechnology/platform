@@ -1,0 +1,1 @@
+../../../../packages/core/src/shared/components/chat-kit/assistant-turn-adapter.ts

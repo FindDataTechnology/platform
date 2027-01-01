@@ -1,0 +1,203 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "video-creation-solution",
+  "title": "视频创作能力解决方案（剧创）",
+  "version": "1.1.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "video-creation",
+  "pack": "constellation-video-creation",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "视频创作（剧创）把一句剧本经 MCP 生成工具链拆成分镜与提示词，提交/轮询/取回真实图片与视频产物，并提供只读能力探测，让内容创作者与 AI agent 不必自己串服务。",
+    "capabilities": [
+      {
+        "id": "script-to-storyboard",
+        "summary": "剧本经 MCP 生成工具链拆成分镜与生成提示词，24 个生成工具覆盖图/视频/渲染",
+        "status": "declared",
+        "roles": [
+          "content-creator",
+          "ai-agent"
+        ]
+      },
+      {
+        "id": "generation-task-lifecycle",
+        "summary": "生成任务可提交、轮询并取回真实产物（1024×1024 PNG、4.04s 960×960 mp4），每步带 asset_id 与 file_path",
+        "status": "declared",
+        "roles": [
+          "content-creator",
+          "ai-agent",
+          "platform-operator"
+        ]
+      },
+      {
+        "id": "readonly-capability-probe",
+        "summary": "能力探测只读不触发计费，先验车道再使用生成额度",
+        "status": "declared",
+        "roles": [
+          "content-creator",
+          "ai-agent",
+          "platform-operator"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "content-creator",
+        "required": [
+          "constellation-video-creation:script-to-storyboard",
+          "constellation-video-creation:generation-task-lifecycle"
+        ],
+        "optional": [
+          "constellation-video-creation:readonly-capability-probe"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "juchuang.web.login"
+        ]
+      },
+      {
+        "role": "ai-agent",
+        "required": [
+          "constellation-video-creation:generation-task-lifecycle",
+          "constellation-video-creation:readonly-capability-probe"
+        ],
+        "optional": [
+          "constellation-video-creation:script-to-storyboard"
+        ],
+        "budget": {
+          "maxTokens": 4500,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "vaas.generate.call"
+        ]
+      },
+      {
+        "role": "platform-operator",
+        "required": [
+          "constellation-video-creation:readonly-capability-probe"
+        ],
+        "optional": [
+          "constellation-video-creation:generation-task-lifecycle"
+        ],
+        "budget": {
+          "maxTokens": 4000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "lane.status.read"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "POST /api/v1/pipeline/generate 真实出图（asset fda63304…/a6eabf44… 1024×1024 PNG），POST /api/v1/pipeline/video route=i2v 真实产出 4.04s 960×960 mp4（asset c4c3c226…，file_path /domain-demo/video-creation/clip-i2v.mp4），2026-12-01 实测",
+        "source": "packs/constellation-video-creation/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "24 个生成工具覆盖图/视频/渲染；能力探测只读不计费；每步产物带 asset_id 与 file_path 可核",
+        "source": "packs/constellation-video-creation/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "入口为剧创 web，visibility=public、state=surface-only、access=login、externalLinkAllowed=false；本包未复跑 demo 端到端回执",
+        "source": "packs/constellation-video-creation/08-roadmap-and-risks.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/constellation-video-creation 与 python3 packs/constellation-video-creation/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/constellation-video-creation/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "生成需要登录与额度，不是所有车道都常开；入口为 surface-only，本包尚未实跑端到端回执（R-03/R-05）",
+      "目录 solves 已登记 2026-12-01 实测，但本包未复测；引用需带日期与快照口径（R-01）",
+      "不做通用剪辑器、真人肖像版权裁决或通用聊天；能力边界以实际返回与凭据为准"
+    ],
+    "next_steps": [
+      "在剧创入口用真实登录账号跑一条剧本→分镜→出图/图生视频主场景并落 test-evidence",
+      "复核车道可用性与额度状态，把不稳定车道标明为 degraded",
+      "刷新目录快照并复跑金样本校验"
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/constellation-video-creation/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/constellation-video-creation/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/constellation-video-creation/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/constellation-video-creation/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/constellation-video-creation/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/constellation-video-creation/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/constellation-video-creation/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/constellation-video-creation/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/constellation-video-creation/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/constellation-video-creation/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/constellation-video-creation/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/constellation-video-creation 真源生成领域能力解决方案：3 个能力原子 + 3 个岗位档案 + 4 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
+    }
+  ]
+}

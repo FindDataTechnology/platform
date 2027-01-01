@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ds.local/schema/contract.schema.json",
+  "title": "组件契约",
+  "description": "组件的唯一语义真相。实现层（antd/radix/自建）通过 impl 字段绑定，不在契约里出现任何样式实现。",
+  "type": "object",
+  "required": ["name", "status", "summary", "impl", "variants", "props", "a11y"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" },
+    "status": { "enum": ["experimental", "beta", "stable", "deprecated"] },
+    "summary": { "type": "string", "minLength": 8, "description": "一句话：它解决什么问题、以及它不是什么" },
+    "impl": {
+      "type": "object",
+      "required": ["package", "jsx", "strategy"],
+      "additionalProperties": false,
+      "properties": {
+        "package": { "type": "string", "description": "业务只允许从这里 import" },
+        "jsx": { "type": "string", "description": "导出的组件名" },
+        "strategy": { "enum": ["wrap", "native", "forked"], "description": "wrap=薄封装底座；native=自己实现；forked=已脱离上游，必须标注" },
+        "base": { "type": "string", "description": "底座实现来源，如 antd / @radix-ui/react-dialog / self" },
+        "baseComponent": { "type": "string" },
+        "cssClass": { "type": "string", "description": "视觉层类名，用于契约↔CSS 漂移检查" },
+        "note": { "type": "string" }
+      }
+    },
+    "variants": {
+      "type": "object",
+      "description": "合法的枚举维度。只允许 variant / size / tone 三个维度扩展，禁止自创 type/kind/mode。",
+      "propertyNames": { "enum": ["variant", "size", "tone", "status", "direction", "gap", "elevation", "density", "orientation"] },
+      "additionalProperties": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+    },
+    "props": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "type", "required", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "type": { "type": "string" },
+          "required": { "type": "boolean" },
+          "default": { "type": ["string", "number", "boolean", "null"] },
+          "enum": { "type": "array", "items": { "type": "string" } },
+          "description": { "type": "string" },
+          "a11y": { "type": "string", "description": "该 prop 的可访问性含义" }
+        }
+      }
+    },
+    "a11y": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "antiPatterns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "bad", "good", "why"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Z]{2}-\\d{2}$" },
+          "bad": { "type": "string", "description": "错误写法（代码片段）" },
+          "good": { "type": "string", "description": "正确写法" },
+          "why": { "type": "string" },
+          "rule": { "type": "string", "description": "对应的 lint 错误码，无则留空" }
+        }
+      }
+    },
+    "examples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "code"],
+        "additionalProperties": false,
+        "properties": { "title": { "type": "string" }, "code": { "type": "string" } }
+      }
+    }
+  }
+}

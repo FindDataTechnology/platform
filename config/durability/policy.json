@@ -1,0 +1,74 @@
+{
+  "schema": "asset-durability-policy/1",
+  "version": 1,
+  "description": "规范锁 + 产物缓存：规范资产只能以新版本演进，可再生产物由锁定规范重建。policy 只负责把仓库路径分到 spec/fact/artifact/derived 四类，不执行写入。",
+  "rules": [
+    {
+      "id": "domain-pattern-spec",
+      "class": "spec",
+      "glob": "docs/domain-patterns/patterns/*.yaml",
+      "versioning": "immutable-file",
+      "description": "领域范式源（id@version 文件不可原地改写，只能新增版本）"
+    },
+    {
+      "id": "ability-spec",
+      "class": "spec",
+      "glob": "abilities/**/ability.json",
+      "versioning": "ability-version",
+      "description": "Ability 规范对象：contract/skills/MCP/permissions 等语义字段；同版本改写即破坏训练与执行快照的身份"
+    },
+    {
+      "id": "domain-blueprint",
+      "class": "spec",
+      "glob": "product-blueprints/*.yaml",
+      "versioning": "blueprint-version",
+      "description": "领域蓝图（What）：内容变化必须抬 version，不得同版本改写"
+    },
+    {
+      "id": "platform-capabilities-registry",
+      "class": "spec",
+      "glob": "docs/domain-patterns/platform-capabilities.yaml",
+      "versioning": "governed",
+      "description": "平台能力与技术协议注册表"
+    },
+    {
+      "id": "domain-pattern-map",
+      "class": "spec",
+      "glob": "docs/domain-patterns/domain-pattern-map.yaml",
+      "versioning": "governed",
+      "description": "领域 → 范式 pin 对照表"
+    },
+    {
+      "id": "managed-generated-artifact",
+      "class": "artifact",
+      "glob": "domains/*/pattern-modules/**/*.mjs",
+      "marker": "@generated-by: domain-pattern",
+      "description": "范式构造器生成的受管文件（contract/manifest），可整份重建"
+    },
+    {
+      "id": "module-editable-doc",
+      "class": "artifact",
+      "glob": "domains/*/pattern-modules/**/README.md",
+      "description": "模块说明/占位文档，可重建但存在后不覆盖"
+    },
+    {
+      "id": "module-implementation-evidence",
+      "class": "fact",
+      "glob": "domains/*/pattern-modules/**/implementation.json",
+      "appendOnly": true,
+      "description": "模块实现证据与平台绑定事实"
+    },
+    {
+      "id": "ability-portfolio-snapshot-web",
+      "class": "derived",
+      "glob": "web/public/ability-portfolio.json",
+      "description": "Ability 组合看板快照：由 domains/abilities/蓝图事实重算"
+    },
+    {
+      "id": "ability-portfolio-snapshot-facet",
+      "class": "derived",
+      "glob": "facet/web/public/ability-portfolio.json",
+      "description": "FACET 侧 Ability 组合看板快照（derived 副本）"
+    }
+  ]
+}

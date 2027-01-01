@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "架构规格 blocks",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "invariants", "components", "boundaries", "decisions", "verification"],
+  "properties": {
+    "summary": {
+      "title": "机制定位",
+      "type": "string",
+      "minLength": 20
+    },
+    "invariants": {
+      "title": "不变量",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "statement", "verification"],
+        "properties": {
+          "id": { "title": "编号", "type": "string", "pattern": "^INV-[A-Z0-9-]+$" },
+          "statement": { "title": "陈述", "type": "string", "minLength": 8 },
+          "source": { "title": "源码/规格出处", "type": "string" },
+          "verification": { "title": "验证方式", "type": "string", "minLength": 4 }
+        }
+      }
+    },
+    "components": {
+      "title": "组件",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "responsibility"],
+        "properties": {
+          "id": { "title": "组件 ID", "type": "string", "minLength": 1 },
+          "name": { "title": "名称", "type": "string" },
+          "responsibility": { "title": "职责", "type": "string", "minLength": 4 },
+          "interfaces": { "title": "接口", "type": "array", "items": { "type": "string" } },
+          "dependsOn": { "title": "依赖", "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "boundaries": {
+      "title": "归属边界",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owns", "doesNotOwn"],
+      "properties": {
+        "owns": { "title": "本机制拥有", "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "doesNotOwn": { "title": "不拥有", "type": "array", "minItems": 1, "items": { "type": "string" } }
+      }
+    },
+    "decisions": {
+      "title": "关键决策（ADR）",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "decision", "consequence"],
+        "properties": {
+          "id": { "title": "ADR 编号", "type": "string", "pattern": "^ADR-[A-Z0-9-]+$" },
+          "decision": { "title": "决策", "type": "string", "minLength": 4 },
+          "consequence": { "title": "后果/代价", "type": "string", "minLength": 4 }
+        }
+      }
+    },
+    "verification": {
+      "title": "验证",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["check", "result", "status"],
+        "properties": {
+          "check": { "title": "检查项", "type": "string", "minLength": 1 },
+          "result": { "title": "实际结果", "type": "string", "minLength": 1 },
+          "status": { "title": "状态", "type": "string", "enum": ["passed", "failed", "pending"] }
+        }
+      }
+    },
+    "open_questions": {
+      "title": "未决问题",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "views": {
+      "title": "派生视图清单",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "purpose"],
+        "properties": {
+          "id": { "title": "视图 ID", "type": "string" },
+          "purpose": { "title": "回答什么", "type": "string" }
+        }
+      }
+    }
+  }
+}

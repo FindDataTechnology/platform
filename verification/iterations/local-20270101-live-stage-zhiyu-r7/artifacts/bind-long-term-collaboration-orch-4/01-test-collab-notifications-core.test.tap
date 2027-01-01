@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: intent id is deterministic per tenant/recipient/source; invalid inputs throw
+ok 1 - intent id is deterministic per tenant/recipient/source; invalid inputs throw
+  ---
+  duration_ms: 0.913625
+  type: 'test'
+  ...
+# Subtest: default profile: in_app delivered now, other channels explicitly pending_adapter
+ok 2 - default profile: in_app delivered now, other channels explicitly pending_adapter
+  ---
+  duration_ms: 3.338791
+  type: 'test'
+  ...
+# Subtest: quiet hours defer normal notifications; urgent bypasses quiet hours without noise flag
+ok 3 - quiet hours defer normal notifications; urgent bypasses quiet hours without noise flag
+  ---
+  duration_ms: 49.113292
+  type: 'test'
+  ...
+# Subtest: cadence window defers to next boundary; forced immediate flags cadence noise
+ok 4 - cadence window defers to next boundary; forced immediate flags cadence noise
+  ---
+  duration_ms: 0.266
+  type: 'test'
+  ...
+# Subtest: ack is idempotent on delivered receipts, rejects undelivered; feedback validates verdict
+ok 5 - ack is idempotent on delivered receipts, rejects undelivered; feedback validates verdict
+  ---
+  duration_ms: 0.495834
+  type: 'test'
+  ...
+# Subtest: rollup status and attention/digest input builders
+ok 6 - rollup status and attention/digest input builders
+  ---
+  duration_ms: 0.442959
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 175.602833

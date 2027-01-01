@@ -1,0 +1,35 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "erp",
+  "pattern": "transaction-fulfillment",
+  "module": "after-sales",
+  "summary": "取消/退款/红冲售后流转与账本一致性测试已落地。",
+  "evidence": [
+    "path:lib/transaction-lifecycle.js",
+    "path:lib/transaction-lifecycle.test.mjs",
+    "path:product-blueprints/erp.yaml",
+    "path:scripts/test-erp-stories.mjs",
+    "story:us-erp-order-lifecycle"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/transaction-lifecycle.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    },
+    {
+      "capability": "notification-router",
+      "evidence": [
+        "path:lib/notification-router.js",
+        "path:lib/notification-channels"
+      ]
+    }
+  ]
+}

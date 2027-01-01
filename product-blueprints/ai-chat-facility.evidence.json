@@ -1,0 +1,63 @@
+{
+  "schema": "blueprint-evidence/v1",
+  "product": "ai-chat-facility",
+  "generatedAt": "2027-01-01T06:04:48.881Z",
+  "evidence": [
+    {
+      "storyId": "us-chat-multi-agent-harness-turns",
+      "scenarioId": "A2",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-ai-chat-multi-agent-harness-turns-a2/01-test-chat-store-role-turns.test.tap",
+      "command": "node:test/chat-store-role-turns.test.mjs",
+      "result": "17 test(s) recorded; artifacts=1",
+      "criteriaHash": "5f6ae64c57dc09b1"
+    },
+    {
+      "storyId": "us-ai-chat-facility-orchestration-loop",
+      "scenarioId": "acc-ai-chat-facility-orch-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-ai-chat-facility-orch-1/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "1431b77387aaf225"
+    },
+    {
+      "storyId": "us-ai-chat-facility-acp-packet-parallel",
+      "scenarioId": "acc-ai-chat-facility-pkt-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-ai-chat-facility-orch-2/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "15e0aa16b7d54b14"
+    },
+    {
+      "storyId": "us-ai-chat-facility-evidence-self-iteration",
+      "scenarioId": "acc-ai-chat-facility-iter-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-ai-chat-facility-orch-3/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "38b8056d7882bbfc"
+    }
+  ]
+}

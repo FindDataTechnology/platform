@@ -1,0 +1,132 @@
+{
+ "ok": true,
+ "paradigm": "solution-pack-consolidation",
+ "version": 1,
+ "wave": "wave1",
+ "capacity": 4,
+ "lanes": [
+  {
+   "lane": "erp",
+   "entry": "erp-order-to-cash-fleet",
+   "packs": [
+    "erp-billing-fleet",
+    "erp-billing-fleet-roles",
+    "erp-credit-fleet",
+    "erp-credit-fleet-roles",
+    "erp-fact-intake-fleet",
+    "erp-fact-intake-fleet-roles",
+    "erp-invoice-fleet",
+    "erp-invoice-fleet-roles",
+    "erp-ledger-kernel-pack",
+    "erp-order-to-cash-fleet",
+    "erp-order-to-cash-fleet-roles",
+    "erp-payables-fleet",
+    "erp-payables-fleet-roles",
+    "erp-posting-fleet",
+    "erp-posting-fleet-roles",
+    "erp-team-forge",
+    "erp-team-forge-roles",
+    "supply-chain-recon-roles",
+    "supply-chain-warehousing-fleet"
+   ],
+   "folded": [
+    "erp-billing-fleet-roles",
+    "erp-credit-fleet-roles",
+    "erp-fact-intake-fleet-roles",
+    "erp-invoice-fleet-roles",
+    "erp-order-to-cash-fleet-roles",
+    "erp-payables-fleet-roles",
+    "erp-posting-fleet-roles",
+    "erp-team-forge-roles"
+   ],
+   "pendingAbilityUplift": [
+    "erp-billing-fleet",
+    "erp-credit-fleet",
+    "erp-fact-intake-fleet",
+    "erp-invoice-fleet",
+    "erp-payables-fleet",
+    "erp-posting-fleet",
+    "erp-team-forge",
+    "supply-chain-recon-roles",
+    "supply-chain-warehousing-fleet"
+   ],
+   "directoryFile": "config/paradigm-directories/solution-pack-consolidation/erp.json",
+   "directoryDecided": true,
+   "isolation": "只改 erp/ 目录下的 manifest 与本域目录文件，禁改其他域",
+   "acceptance": [
+    "node scripts/paradigm-migrate.mjs lint --packs <fleet-packs> --definition config/paradigms/solution-pack-consolidation.json --baseline <baseline>",
+    "fleet-packs 内该域 manifest 全部通过 validatePackManifest（errors=0）"
+   ],
+   "evidence": "docs/ability-portfolio/paradigm-solution-pack-consolidation-erp.md"
+  },
+  {
+   "lane": "invest",
+   "entry": "invest-team-grader",
+   "packs": [
+    "invest-team-forge",
+    "invest-team-forge-roles",
+    "invest-team-grader",
+    "invest-team-grader-roles"
+   ],
+   "folded": [
+    "invest-team-forge-roles",
+    "invest-team-grader-roles"
+   ],
+   "pendingAbilityUplift": [
+    "invest-team-forge"
+   ],
+   "directoryFile": "config/paradigm-directories/solution-pack-consolidation/invest.json",
+   "directoryDecided": true,
+   "isolation": "只改 invest/ 目录下的 manifest 与本域目录文件，禁改其他域",
+   "acceptance": [
+    "node scripts/paradigm-migrate.mjs lint --packs <fleet-packs> --definition config/paradigms/solution-pack-consolidation.json --baseline <baseline>",
+    "fleet-packs 内该域 manifest 全部通过 validatePackManifest（errors=0）"
+   ],
+   "evidence": "docs/ability-portfolio/paradigm-solution-pack-consolidation-invest.md"
+  },
+  {
+   "lane": "marketing",
+   "entry": "official-site-content-fleet",
+   "packs": [
+    "content-production-fleet",
+    "content-production-roles",
+    "content-studio",
+    "official-site-content-fleet",
+    "video-studio-fleet",
+    "video-studio-roles"
+   ],
+   "folded": [],
+   "pendingAbilityUplift": [
+    "content-production-roles",
+    "video-studio-roles"
+   ],
+   "directoryFile": "config/paradigm-directories/solution-pack-consolidation/marketing.json",
+   "directoryDecided": false,
+   "isolation": "只改 marketing/ 目录下的 manifest 与本域目录文件，禁改其他域",
+   "acceptance": [
+    "node scripts/paradigm-migrate.mjs lint --packs <fleet-packs> --definition config/paradigms/solution-pack-consolidation.json --baseline <baseline>",
+    "fleet-packs 内该域 manifest 全部通过 validatePackManifest（errors=0）"
+   ],
+   "evidence": "docs/ability-portfolio/paradigm-solution-pack-consolidation-marketing.md"
+  },
+  {
+   "lane": "tide",
+   "entry": "tide-coding-roles",
+   "packs": [
+    "tide-coding-fleet",
+    "tide-coding-roles"
+   ],
+   "folded": [],
+   "pendingAbilityUplift": [],
+   "directoryFile": "config/paradigm-directories/solution-pack-consolidation/tide.json",
+   "directoryDecided": false,
+   "isolation": "只改 tide/ 目录下的 manifest 与本域目录文件，禁改其他域",
+   "acceptance": [
+    "node scripts/paradigm-migrate.mjs lint --packs <fleet-packs> --definition config/paradigms/solution-pack-consolidation.json --baseline <baseline>",
+    "fleet-packs 内该域 manifest 全部通过 validatePackManifest（errors=0）"
+   ],
+   "evidence": "docs/ability-portfolio/paradigm-solution-pack-consolidation-tide.md"
+  }
+ ],
+ "dispatchHint": "facet sprint plan --repo <repo> --capacity 4 后 facet sprint run --id <sprintId> --capacity 4 --harness doubao-acp"
+}

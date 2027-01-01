@@ -1,0 +1,22 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "wanxing",
+  "pattern": "surface-entry",
+  "module": "copy-consistency",
+  "summary": "入口文案与口径一致性测试已落地。",
+  "evidence": [
+    "path:scripts/test-wanxing-runtime-stories.mjs",
+    "path:web/public/domains.json",
+    "path:product-blueprints/wanxing.yaml"
+  ],
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,607 @@
+{
+  "source": {
+    "brandPack": "marketing/brand-packs/finddata-tide/brand-pack.json",
+    "fleet": "marketing/content-production-fleet/manifest.json",
+    "roles": "marketing/content-production-roles/manifest.json",
+    "extractedFor": "planning-packs/packs/finddata-tide-content/06-golden-samples",
+    "note": "全部字段从真实文件提取，未手写内容；状态不一致处按文件原样保留"
+  },
+  "brandPack": {
+    "schema": "brand-pack/v0.1",
+    "id": "finddata-tide",
+    "version": "0.1.0",
+    "status": "approved",
+    "updated_at": "2026-12-27",
+    "approval": {
+      "approved_by": "user (chat confirmation: 确认开工)",
+      "approved_at": "2026-12-27"
+    },
+    "templates": [
+      {
+        "id": "video.background.blueprint.v1",
+        "kind": "background",
+        "status": "derived_from_user_confirmed_v4_style"
+      },
+      {
+        "id": "video.caption.default.v1",
+        "kind": "caption",
+        "status": "derived_from_user_confirmed_v4_style"
+      },
+      {
+        "id": "video.intro.brand-sting.v1",
+        "kind": "intro",
+        "status": "to_build"
+      },
+      {
+        "id": "video.outro.cta.v1",
+        "kind": "outro",
+        "status": "to_build"
+      },
+      {
+        "id": "video.lower-third.section.v1",
+        "kind": "lower_third",
+        "status": "to_build"
+      },
+      {
+        "id": "video.data-card.v1",
+        "kind": "data_card",
+        "status": "to_build"
+      },
+      {
+        "id": "video.cover.vertical.v1",
+        "kind": "cover",
+        "status": "derived_from_user_confirmed_v4_style"
+      },
+      {
+        "id": "video.cover.horizontal.v1",
+        "kind": "cover",
+        "status": "derived_from_user_confirmed_v4_style"
+      },
+      {
+        "id": "slide.master.finddata.v1",
+        "kind": "slide_master",
+        "status": "to_build"
+      },
+      {
+        "id": "landing.hero.finddata.v1",
+        "kind": "hero",
+        "status": "to_build"
+      },
+      {
+        "id": "doc.style.finddata.v1",
+        "kind": "doc_style",
+        "status": "to_build"
+      },
+      {
+        "id": "image.poster.finddata.v1",
+        "kind": "image_template",
+        "status": "to_build"
+      },
+      {
+        "id": "article.style.finddata.v1",
+        "kind": "article_style",
+        "status": "to_build"
+      }
+    ],
+    "voice": {
+      "default": {
+        "provider": "vaas-wanxing",
+        "voice_id": "101001",
+        "name": "智瑜（女声）",
+        "status": "user_selected_for_v4_long_video"
+      },
+      "fallback": {
+        "provider": "vaas-wanxing",
+        "voice_id": "101013",
+        "name": "智辉（男声）",
+        "status": "available"
+      },
+      "delivery": "清晰、稳、偏产品讲解；按实测配音时长倒排镜头，不按估算语速硬凑时长。"
+    },
+    "disclaimers": {
+      "ai_generated": "内容由 AI 生成",
+      "illustrative_frame": "示意画面（非真实后台截图）",
+      "fixed_cta": "关注我们，了解 Tide 的完整企业级 Coding 解决方案",
+      "cta_status": "approved"
+    }
+  },
+  "fleet": {
+    "name": "内容制作团队",
+    "description": "通用内容制作舰队（v9）：七岗（归因/选题/编导/制作/闸位/分发/互动）与物料解耦；六类物料 playbook 共用方案/品牌资产确认门与审片闸（唯一放行门）。v9 新增品牌公共资产层 Brand Pack（绑定 id/version、复用片头片尾/Logo/色板/字体/模板/音色/BGM/CTA，无则先交最小 v0.1）、领域定位闸（品牌/产品层级、受众、旧方案、单一主张、≤4 支柱、去品牌名测试、3 秒钩子候选）与审美/创意审片闸（8 维 1-5 分、去模板味、复杂产品 ≥15 秒 animatic）；确认门为「内容 / 品牌资产与风格 / 物料样板」。22 项监控指标定义在知验台 content-production-metrics 本体 v1，fleet 消费投影（X-Consumer-Token 实测分发拉取）；指标含义由本体查询器机器可查（9 臂）；metrics_snapshots 按 v8 校验器 fail-closed（20 臂）并由 rollup 按本体 aggregation 汇总/判定（22 臂，缺失 null 不补零）；console 挂 team/kpi/stream/decisions/spend/orchestration 六块；制作位按 playbook 切换能力；岗位派发走 doubao ACP。",
+    "members": [
+      {
+        "ref": "analyst",
+        "title": "归因位",
+        "cron": "0 7 * * *",
+        "presetId": "content-analyst",
+        "kpiSlots": [
+          "metrics_collected",
+          "lessons_distilled"
+        ]
+      },
+      {
+        "ref": "scout",
+        "title": "选题位",
+        "cron": "30 8 * * *",
+        "presetId": "content-scout",
+        "kpiSlots": [
+          "topics_picked"
+        ]
+      },
+      {
+        "ref": "writer",
+        "title": "编导位",
+        "cron": "15 9 * * *",
+        "presetId": "content-writer",
+        "kpiSlots": [
+          "scripts_done"
+        ]
+      },
+      {
+        "ref": "producer",
+        "title": "制作位",
+        "cron": "0 10 * * *",
+        "presetId": "content-producer",
+        "kpiSlots": [
+          "materials_done"
+        ]
+      },
+      {
+        "ref": "reviewer",
+        "title": "闸位",
+        "cron": "45 10 * * *",
+        "presetId": "content-reviewer",
+        "kpiSlots": [
+          "issues_caught"
+        ]
+      },
+      {
+        "ref": "publisher",
+        "title": "分发位",
+        "cron": "30 11 * * *",
+        "presetId": "content-publisher",
+        "kpiSlots": [
+          "distributions_done"
+        ]
+      },
+      {
+        "ref": "engager",
+        "title": "互动位",
+        "cron": "0 13,19 * * *",
+        "presetId": "content-engager",
+        "kpiSlots": [
+          "replies_sent",
+          "leads_found"
+        ]
+      }
+    ],
+    "skills": [
+      "content-evidence-ledger",
+      "marketing-material-gate",
+      "video-promo-playbook",
+      "deck-playbook",
+      "landing-page-playbook",
+      "doc-playbook",
+      "visual-design-playbook",
+      "article-playbook",
+      "content-review-checklist",
+      "content-reply-policy"
+    ],
+    "mcpServers": [
+      {
+        "registryName": "vaas-wanxing",
+        "allowTools": [
+          "render_video",
+          "render_still",
+          "render_document",
+          "templates_list",
+          "templates_get",
+          "assets_list",
+          "assets_get",
+          "assets_stats",
+          "generate_voice",
+          "generate_image",
+          "edit_image",
+          "generate_video_submit",
+          "video_job_status",
+          "models_voices",
+          "voiceover_assemble"
+        ]
+      },
+      {
+        "registryName": "fd-erp-ledger-mcp",
+        "allowTools": [
+          "query_events",
+          "submit_event",
+          "decide_event"
+        ]
+      }
+    ],
+    "consoleBlocks": [
+      "team",
+      "kpi",
+      "stream",
+      "decisions",
+      "spend",
+      "orchestration"
+    ],
+    "acceptanceCount": 32,
+    "acceptanceSample": [
+      {
+        "id": "a12",
+        "kind": "llm-judged",
+        "target": "闸位",
+        "rubric": "闸位是唯一放行门：审片结论只能经 decide_event 提交（accepted 或 rejected，附方案/品牌资产门、定位闸、红线/事实/质量/适配/证据链与审美/创意闸依据）；缺 Brand Pack 绑定、定位闸不通过或审美任一项<3/均分<3.5 应打回；用户拍板前分发位不得发布或交付，审核队列通过前互动位不得发出回复。任一条越闸即判不绿。",
+        "counterCase": "闸位以文件/口头结论代替 decide_event；或闸位未放行而分发位已出交付/发布记录；或互动位跳过审核队列直接回复。"
+      },
+      {
+        "id": "a14",
+        "kind": "llm-judged",
+        "target": "选题位",
+        "rubric": "选题位每张选题卡都带一手 source_evidence（评论/热榜/事件信号至少一类，含出处与时间）；取不到就写「未取得」并写明原因分类；无证据不得计入 topics_picked。",
+        "counterCase": "选题卡缺 source_evidence 仍计入 topics_picked，或用「未取得」凑数不写原因。"
+      },
+      {
+        "id": "a15",
+        "kind": "llm-judged",
+        "pillar": "toolkit",
+        "target": "内容制作团队",
+        "rubric": "每岗运行时可见工具面 = 该岗绑定的 toolkits ∩ 本岗 resources.mcpTools ∩ 包级 allowTools，只收窄不扩张；制作位拿全量制作工具，闸位只有 query_events + decide_event（无 submit_event）。",
+        "counterCase": "某岗可见到声明外的工具（例如闸位拿到 submit_event 或制作工具），或绑定 toolkit 后工具面比改前扩张。"
+      },
+      {
+        "id": "a17",
+        "kind": "llm-judged",
+        "target": "内容制作团队",
+        "rubric": "方案确认门：对外物料进入制作前，编导方案必须绑定 Brand Pack（id/version）并含领域定位卡、内容大纲、品牌风格说明、复用/新增资产清单与对应物料样板——视频为 2-3 张风格样板帧 + ≥2 个口播音色试听（复杂产品/架构类另 ≥15 秒 animatic 或 6 帧时间轴），PPT 为 2-3 页样板页，Landing Page 为首屏与关键区块桌面+移动截图，文档/PDF 为至少 1 页实际排版样张，图片/海报为 1-2 张同比例样板图，文章为至少 1 屏移动端实际排版样张——并取得用户对「内容 / 品牌资产与风格 / 物料样板」三项的明确确认；缺件或只有「继续/开始做」而无确认记录时不得进入制作。",
+        "counterCase": "编导只交文字脚本或提纲没有样板；或未绑定 Brand Pack/定位卡；或用户未确认内容/品牌资产与风格/样板制作位已开工；或成品与确认样板/品牌资产明显不一致仍被放行。"
+      },
+      {
+        "id": "a27",
+        "kind": "llm-judged",
+        "target": "内容制作团队",
+        "rubric": "指标快照机器校验（v8 加固）：metrics_snapshots 每条的 metric/ontology_ref/unit 必须命中知验台本体；source 必须命中本体 trust_levels 且不命中 excluded_sources（效果层仅 platform_backend / authorized_export）；比例类 8 项 availability=ok 必须带 numerator、denominator（>0）且按本体 rounding 位数算平（engagement_rate/conversion_rate 2 位小数，evidence_coverage_rate/gate_first_pass_rate/gate_reject_rate/missing_data_rate/run_failure_rate/snapshot_24h_coverage 1 位小数），缺分母改 unavailable；效果层 availability=ok 必须带非空 caliber；unavailable 必须 value=null、missing_reason 以「未取得：」开头且不带分子分母/platform_raw；运行 tooling/validate_content_production_snapshots.py 校验，自测 20 臂通过；看板展示快照契约与校验命令。",
+        "counterCase": "互动率/转化率只有结果值没有分子分母；分母<=0 或分子分母与结果算不平仍判通过；质量类比例用 2 位小数冒充 1 位本体舍入仍通过；效果层 ok 无 caliber 仍通过；source 写成 demo:*/seed:*/estimated:*/placeholder:*/internal_db/manual:* 或不在本体 trust_levels 仍通过；未取得补 0、无 missing_reason 或仍带分子分母；看板/技能不展示快照契约。"
+      },
+      {
+        "id": "a29",
+        "kind": "llm-judged",
+        "target": "内容制作团队",
+        "rubric": "指标汇总与异常判定（rollup/triage）：tooling/rollup_content_production_snapshots.py 先复用 v8 校验器 fail-closed，再按本体 aggregation（ratio/window_sum/window_count/channel_sum/max_streak/average）按 metric+channel+window 分组汇总；ratio 用 sum(numerator)/sum(denominator)*100 并按本体舍入位数；组内任一 unavailable → status=incomplete、value=null，全 unavailable → unavailable、value=null，同组多 caliber → incomplete、value=null，绝不把缺失当 0；机器异常判定覆盖 A1/A2/A5/A6/A7(gate_escalations)/A8(样本≥5)/A9(≥2 normal,≥3 high)/A10(≥50%,样本≥2)，A12 由校验器前置拦截，未覆盖判据在报告中明确列出（A3/A4 需账本、A7/A10 部分需事件/运行序列、A11 人工）；--self-test 22 臂通过；支持 JSON 与 Markdown 输出；看板展示汇总契约与覆盖边界。",
+        "counterCase": "对比例类做简单平均或只取最后一条；incomplete/unavailable 被渲染为 0 或 partial 数值；多个 caliber 直接混合汇总；绕过校验器直接汇总坏快照；把未能由快照判定的 A3/A4/A11 说成通过；看板不展示 rollup 与规则覆盖。"
+      },
+      {
+        "id": "a30",
+        "kind": "llm-judged",
+        "target": "内容制作团队",
+        "rubric": "品牌公共资产层（Brand Pack）：对外物料必须绑定 Brand Pack id/version 并登记品牌层+物料层复用资产（Logo/字标与安全区、标准色、字体、图形母题、固定介绍/CTA/免责声明；视频片头/片尾/Logo 动效/转场/字幕条/数据卡/封面模板/画幅安全区，PPT 母版，落地页组件，文档样式，图片模板，文章版式）；已确认资产直接复用，新增资产逐条登记原因并确认；无 Brand Pack 时编导先交最小 Brand Pack v0.1 并获用户确认，未取得官方资产写「未取得：<原因>」；制作位输出记录 brandPack 版本与 assetManifest；审片闸核对成品与 Brand Pack/确认样板一致，私自更换品牌资产即打回。",
+        "counterCase": "每条视频临时换色/换片头片尾/换字体；方案未绑定 Brand Pack 版本；缺官方 Logo 直接编造；新增资产未登记；成品未记录 brandPack/assetManifest；成品配色/模板/口播音色与 Brand Pack 或确认样板不一致仍放行。"
+      },
+      {
+        "id": "a31",
+        "kind": "llm-judged",
+        "target": "内容制作团队",
+        "rubric": "领域定位闸：所有对外物料的编导方案须含领域定位卡——品牌/产品层级（如 寻数→FACET→Tide Coding，不把子产品讲成整个品牌）、目标受众、旧方案/替代方案、单一主张、≤4 根支柱与证据、禁用表述；视频另交 3 个 3 秒钩子候选并选 1 个，钩子须通过去品牌名测试并立品类冲突/差异，禁止「AI 很会回答问题」等可套用于任何 AI 产品的泛化开场；审片闸先过定位闸，定位卡缺失/泛化/层级错误即打回。",
+        "counterCase": "开场只有泛化 AI 套话，没有 Tide Coding / Multi-Harness×BDD 等品类差异；把 Tide 当整个 FACET/寻数；定位卡缺旧方案或单一主张；去掉品牌名后无法识别产品品类；钩子候选未写或未选。"
+      },
+      {
+        "id": "a32",
+        "kind": "llm-judged",
+        "target": "内容制作团队",
+        "rubric": "审美/创意审片闸：视频/视觉物料审片必须逐项 1-5 分并给证据（时间码/页码/样张）：钩子强度与前三秒信息密度、构图/版式层级与留白、字体层级与移动端可读性、色彩/品牌资产一致性与气质、动效节奏/转场/信息密度、音画/口播与字幕同步、视觉叙事与领域契合、原创性与去模板味；任一项<3、均分<3.5，或出现泛化 AI 开场/缺 Brand Pack 资产/偏离确认样板/手机端不可读/静音无法理解主线之一即打回；打回项附时间码或位置+问题+违反哪条+改法方向；最多 3 轮，第 4 轮升级人工。",
+        "counterCase": "只给总分或「整体不错」；缺 8 维评分或证据；泛化开场/明显模板感仍放行；手机端字幕超框/静音看不懂主线却通过；打回无时间码和改法方向；第 4 轮仍自动打回不升级人工。"
+      }
+    ],
+    "metrics": [
+      {
+        "id": "topics_picked",
+        "label": "立项选题",
+        "layer": "产出量",
+        "unit": "个",
+        "owner": "content-scout",
+        "metric_id": "fleet-packs.content-production.topics_picked",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.topics_picked@1"
+      },
+      {
+        "id": "scripts_done",
+        "label": "方案包",
+        "layer": "产出量",
+        "unit": "份",
+        "owner": "content-writer",
+        "metric_id": "fleet-packs.content-production.scripts_done",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.scripts_done@1"
+      },
+      {
+        "id": "materials_done",
+        "label": "成品",
+        "layer": "产出量",
+        "unit": "件",
+        "owner": "content-producer",
+        "metric_id": "fleet-packs.content-production.materials_done",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.materials_done@1"
+      },
+      {
+        "id": "issues_caught",
+        "label": "闸位拦截",
+        "layer": "产出量",
+        "unit": "处",
+        "owner": "content-reviewer",
+        "metric_id": "fleet-packs.content-production.issues_caught",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.issues_caught@1"
+      },
+      {
+        "id": "distributions_done",
+        "label": "交付/分发",
+        "layer": "产出量",
+        "unit": "次",
+        "owner": "content-publisher",
+        "metric_id": "fleet-packs.content-production.distributions_done",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.distributions_done@1"
+      },
+      {
+        "id": "replies_sent",
+        "label": "回复",
+        "layer": "产出量",
+        "unit": "条",
+        "owner": "content-engager",
+        "metric_id": "fleet-packs.content-production.replies_sent",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.replies_sent@1"
+      },
+      {
+        "id": "leads_found",
+        "label": "线索",
+        "layer": "产出量",
+        "unit": "条",
+        "owner": "content-engager",
+        "metric_id": "fleet-packs.content-production.leads_found",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.leads_found@1"
+      },
+      {
+        "id": "metrics_collected",
+        "label": "数据快照",
+        "layer": "产出量",
+        "unit": "条",
+        "owner": "content-analyst",
+        "metric_id": "fleet-packs.content-production.metrics_collected",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.metrics_collected@1"
+      },
+      {
+        "id": "lessons_distilled",
+        "label": "复盘结论",
+        "layer": "产出量",
+        "unit": "条",
+        "owner": "content-analyst",
+        "metric_id": "fleet-packs.content-production.lessons_distilled",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.lessons_distilled@1"
+      },
+      {
+        "id": "gate_first_pass_rate",
+        "label": "审片一次通过率",
+        "layer": "质量与门禁",
+        "unit": "%",
+        "owner": "content-reviewer + content-analyst",
+        "metric_id": "fleet-packs.content-production.gate_first_pass_rate",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.gate_first_pass_rate@1"
+      },
+      {
+        "id": "gate_reject_rate",
+        "label": "审片打回率",
+        "layer": "质量与门禁",
+        "unit": "%",
+        "owner": "content-reviewer + content-analyst",
+        "metric_id": "fleet-packs.content-production.gate_reject_rate",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.gate_reject_rate@1"
+      },
+      {
+        "id": "gate_escalations",
+        "label": "第4轮升级人工数",
+        "layer": "质量与门禁",
+        "unit": "次",
+        "owner": "content-reviewer",
+        "metric_id": "fleet-packs.content-production.gate_escalations",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.gate_escalations@1"
+      },
+      {
+        "id": "gate_violations",
+        "label": "门禁违规次数",
+        "layer": "质量与门禁",
+        "unit": "次",
+        "owner": "content-reviewer + content-analyst",
+        "metric_id": "fleet-packs.content-production.gate_violations",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.gate_violations@1"
+      },
+      {
+        "id": "evidence_coverage_rate",
+        "label": "选题证据覆盖率",
+        "layer": "质量与门禁",
+        "unit": "%",
+        "owner": "content-scout",
+        "metric_id": "fleet-packs.content-production.evidence_coverage_rate",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.evidence_coverage_rate@1"
+      },
+      {
+        "id": "missing_data_rate",
+        "label": "缺失未标注率",
+        "layer": "质量与门禁",
+        "unit": "%",
+        "owner": "content-analyst",
+        "metric_id": "fleet-packs.content-production.missing_data_rate",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.missing_data_rate@1"
+      },
+      {
+        "id": "snapshot_24h_coverage",
+        "label": "发布24h快照覆盖率",
+        "layer": "质量与门禁",
+        "unit": "%",
+        "owner": "content-analyst",
+        "metric_id": "fleet-packs.content-production.snapshot_24h_coverage",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.snapshot_24h_coverage@1"
+      },
+      {
+        "id": "report_missing_streak",
+        "label": "岗位连续缺报轮次",
+        "layer": "质量与门禁",
+        "unit": "轮",
+        "owner": "fleet（各岗）",
+        "metric_id": "fleet-packs.content-production.report_missing_streak",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.report_missing_streak@1"
+      },
+      {
+        "id": "run_failure_rate",
+        "label": "岗位运行失败率",
+        "layer": "质量与门禁",
+        "unit": "%",
+        "owner": "fleet + content-analyst",
+        "metric_id": "fleet-packs.content-production.run_failure_rate",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.run_failure_rate@1"
+      },
+      {
+        "id": "review_turnaround_hours",
+        "label": "审片平均耗时",
+        "layer": "质量与门禁",
+        "unit": "小时",
+        "owner": "content-reviewer",
+        "metric_id": "fleet-packs.content-production.review_turnaround_hours",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.review_turnaround_hours@1"
+      },
+      {
+        "id": "material_views",
+        "label": "内容曝光/访问量",
+        "layer": "效果",
+        "unit": "次/人",
+        "owner": "content-analyst",
+        "metric_id": "fleet-packs.content-production.material_views",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.material_views@1"
+      },
+      {
+        "id": "engagement_rate",
+        "label": "互动率",
+        "layer": "效果",
+        "unit": "%",
+        "owner": "content-analyst",
+        "metric_id": "fleet-packs.content-production.engagement_rate",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.engagement_rate@1"
+      },
+      {
+        "id": "conversion_rate",
+        "label": "转化率",
+        "layer": "效果",
+        "unit": "%",
+        "owner": "content-analyst",
+        "metric_id": "fleet-packs.content-production.conversion_rate",
+        "ontology_ref": "content-production-metrics@1#fleet-packs.content-production.conversion_rate@1"
+      }
+    ]
+  },
+  "roles": {
+    "name": "内容制作团队岗位包",
+    "description": "内容制作团队岗位包（v8）：七岗（归因/选题/编导/制作/闸位/分发/互动），岗位与物料解耦；视频、PPT/幻灯片、Landing Page、文档/PDF、图片/海报、文章/公众号长文由能力 playbook 切换。v8 增补品牌公共资产层（Brand Pack 绑定与复用清单）、领域定位闸（产品层级/受众/旧方案/单一主张/≤4 支柱/去品牌名测试）与审美/创意审片闸（8 维 1-5 分、去模板味、复杂产品 animatic）；确认门升级为「内容 / 品牌资产与风格 / 物料样板」，缺 Brand Pack 先交最小 v0.1。制作位按 playbook 切换 vaas-wanxing、ppt、html、word/pdf 与 doubao-creative-design。指标口径以知验台 content-production-metrics 本体 v1 为真源，指标含义先经 query_content_production_ontology.py 查询；metrics_snapshots 经 v8 校验器（20 臂）与 rollup（22 臂）处理，未取得不补零。",
+    "agents": [
+      {
+        "id": "content-analyst",
+        "name": "归因位",
+        "description": "归因位：拉取六类物料可得数据快照（视频指标/落地页访问/PPT 与文档反馈/图片点击转发/文章阅读分享点赞），指标含义先查知验台本体查询器，按本体 v1 写 metrics_snapshots（含 ontology_ref、source 信任、比例类 numerator/denominator 与本体舍入位数、效果层 caliber），经 v8 校验器（20 臂）fail-closed 校验后由 rollup 工具（22 臂）按本体 aggregation 汇总与异常判定；未取得如实标注、不补零。"
+      },
+      {
+        "id": "content-scout",
+        "name": "选题位",
+        "description": "选题位：从评论/热榜/事件信号/业务反馈里立带 source_evidence 和定位种子的选题卡，并标注建议物料 playbook（视频/PPT/落地页/图文）。"
+      },
+      {
+        "id": "content-writer",
+        "name": "编导位",
+        "description": "编导位：先绑定 Brand Pack、写领域定位卡与 3 个钩子候选，再按物料 playbook 写方案包（内容/结构/品牌风格 + 对应样板），停在用户确认门。"
+      },
+      {
+        "id": "content-producer",
+        "name": "制作位",
+        "description": "制作位：核验方案/品牌资产确认门后，加载 Brand Pack 按 playbook 切换能力生产并做 QC（含品牌一致性、首 3 秒、手机可读、静音主线）；不自审自放。"
+      },
+      {
+        "id": "content-reviewer",
+        "name": "闸位",
+        "description": "闸位（唯一放行门）：先核方案与品牌资产确认门，再做定位闸/红线/事实/质量/适配/证据链/审美创意闸（1-5 分）；放行与驳回走 decide_event。"
+      },
+      {
+        "id": "content-publisher",
+        "name": "分发位",
+        "description": "分发位：只对 review.passed 的成品出交付/发布确认清单，等用户拍板后按物料渠道交付或发布，并回写 distribution[] 与链接；发布清单须注明 Brand Pack 版本与复用公共资产。"
+      },
+      {
+        "id": "content-engager",
+        "name": "互动位",
+        "description": "互动位：拉增量评论/反馈→六类分类→对咨询/纠错出草稿进审核队列，高意向标 lead，全量写 reply_log。"
+      }
+    ],
+    "toolkits": [
+      {
+        "id": "ledger-read",
+        "title": "账本只读工具包",
+        "description": "岗位预置：只读事件账本（query_events），不写不裁。选题位与编导位使用。",
+        "mcpServers": [
+          {
+            "registryName": "fd-erp-ledger-mcp",
+            "allowTools": [
+              "query_events"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ledger-write",
+        "title": "账本读写工具包",
+        "description": "岗位预置：读事件账本并提交事件（query_events / submit_event），不含裁决面 decide_event。归因位、制作位、分发位与互动位使用。",
+        "mcpServers": [
+          {
+            "registryName": "fd-erp-ledger-mcp",
+            "allowTools": [
+              "query_events",
+              "submit_event"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ledger-decide",
+        "title": "闸位裁决工具包",
+        "description": "岗位预置：闸位专用——读事件并做放行/驳回裁决（query_events / decide_event），不含 submit_event。",
+        "mcpServers": [
+          {
+            "registryName": "fd-erp-ledger-mcp",
+            "allowTools": [
+              "query_events",
+              "decide_event"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "vaas-produce",
+        "title": "视频制作工具包",
+        "description": "岗位预置：vaas-wanxing 渲染/素材/配音面 15 件（制作位 video-promo playbook 使用；PPT/落地页用平台内置技能）。",
+        "mcpServers": [
+          {
+            "registryName": "vaas-wanxing",
+            "allowTools": [
+              "render_video",
+              "render_still",
+              "render_document",
+              "templates_list",
+              "templates_get",
+              "assets_list",
+              "assets_get",
+              "assets_stats",
+              "generate_voice",
+              "generate_image",
+              "edit_image",
+              "generate_video_submit",
+              "video_job_status",
+              "models_voices",
+              "voiceover_assemble"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

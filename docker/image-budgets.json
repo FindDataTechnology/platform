@@ -1,0 +1,152 @@
+{
+  "$comment": "执行面镜像体积契约（openspec/changes/execution-plane-decoupling §2）。单位：MB（10^6 字节），口径为「registry 里实际要拉取的压缩层总和」。enforced=false 的项只记录不 gate——理由写在 note 里，不许静默放宽。",
+  "version": 1,
+  "unit": "MB-compressed",
+  "budgets": {
+    "base-runtime": {
+      "mb": 200,
+      "enforced": true,
+      "note": "debian slim + node + 最小运行客户端；不许出现任何 harness SDK / 浏览器 / OCR"
+    },
+    "runtime-acp-claude-code": {
+      "mb": 450,
+      "enforced": true,
+      "note": "base + @zed-industries/claude-code-acp + @anthropic-ai/claude-agent-sdk；不带 @google / @qwen-code / @oven"
+    },
+    "runtime-acp-gemini": {
+      "mb": 420,
+      "enforced": true,
+      "note": "base + @google/gemini-cli 单包；不得与 claude-code 同镜像"
+    },
+    "runtime-acp-qwen": {
+      "mb": 420,
+      "enforced": true,
+      "note": "base + @qwen-code/qwen-code 单包"
+    },
+    "runtime-acp-opencode": {
+      "mb": 350,
+      "enforced": true,
+      "note": "base + opencode；只留一个平台二进制"
+    },
+    "runtime-dsh": {
+      "mb": 550,
+      "enforced": true,
+      "note": "base + dsh 树（prune.mjs 之后）"
+    },
+    "tool-browser": {
+      "mb": 450,
+      "enforced": true,
+      "note": "@playwright/mcp + 单份 Chromium（--no-shell，删 chromium_headless_shell）"
+    },
+    "tool-doc-parse": {
+      "mb": 250,
+      "enforced": true,
+      "note": "pdfjs / pdf-parse / tesseract.js-core / sherpa-onnx 的 sidecar；不再烘进 worker 基础镜像"
+    },
+    "platform-api": {
+      "mb": 350,
+      "enforced": false,
+      "note": "runner bundle 已落地（agent-runner/package.json + agent-runner/package-lock.json：10 个直接依赖 / 868 个包，由 scripts/build-runner-bundle.mjs 从根 lock 裁剪；docker/platform-api.Dockerfile 只按该锁 npm ci）。镜像实测压缩体积（≤350MB）待 CI 出片回填：本机无 docker，实测前 enforced 保持 false，只记录不 gate。"
+    }
+  },
+  "forbidPaths": {
+    "base-runtime": [
+      "/opt/harness",
+      "/opt/harness-acp",
+      "/opt/harness-acp-opencode",
+      "/opt/dsh",
+      "/opt/browser-mcp"
+    ],
+    "runtime-acp-claude-code": [
+      "/opt/harness/node_modules/@google",
+      "/opt/harness/node_modules/@qwen-code",
+      "/opt/harness/node_modules/opencode-ai",
+      "/opt/harness-acp-opencode",
+      "/opt/dsh",
+      "/opt/browser-mcp"
+    ],
+    "runtime-acp-gemini": [
+      "/opt/harness/node_modules/@zed-industries",
+      "/opt/harness/node_modules/@qwen-code",
+      "/opt/harness/node_modules/opencode-ai",
+      "/opt/harness-acp-opencode",
+      "/opt/dsh",
+      "/opt/browser-mcp"
+    ],
+    "runtime-acp-qwen": [
+      "/opt/harness/node_modules/@zed-industries",
+      "/opt/harness/node_modules/@google",
+      "/opt/harness/node_modules/opencode-ai",
+      "/opt/harness-acp-opencode",
+      "/opt/dsh",
+      "/opt/browser-mcp"
+    ],
+    "runtime-acp-opencode": [
+      "/opt/harness/node_modules/@zed-industries",
+      "/opt/harness/node_modules/@google",
+      "/opt/harness/node_modules/@qwen-code",
+      "/opt/harness-acp-opencode",
+      "/opt/dsh",
+      "/opt/browser-mcp",
+      "/opt/harness/node_modules/opencode-linux-x64-baseline",
+      "/opt/harness/node_modules/opencode-linux-x64-musl",
+      "/opt/harness/node_modules/opencode-linux-x64-baseline-musl"
+    ],
+    "runtime-dsh": [
+      "/opt/harness-acp",
+      "/opt/harness-acp-opencode",
+      "/opt/browser-mcp"
+    ],
+    "tool-browser": [
+      "/opt/dsh",
+      "/opt/harness",
+      "/opt/harness-acp",
+      "/opt/harness-acp-opencode"
+    ],
+    "tool-doc-parse": [
+      "/opt/dsh",
+      "/opt/harness",
+      "/opt/harness-acp",
+      "/opt/harness-acp-opencode",
+      "/opt/browser-mcp"
+    ],
+    "platform-api": [
+      "/opt/dsh",
+      "/opt/harness",
+      "/opt/harness-acp",
+      "/opt/harness-acp-opencode",
+      "/opt/browser-mcp",
+      "/app/node_modules/electron",
+      "/app/node_modules/playwright",
+      "/app/node_modules/@playwright/mcp",
+      "/app/node_modules/typescript",
+      "/app/node_modules/react"
+    ]
+  },
+  "requirePaths": {
+    "runtime-acp-claude-code": [
+      "/opt/harness/node_modules/@zed-industries/claude-code-acp",
+      "/opt/harness/node_modules/@anthropic-ai/claude-agent-sdk"
+    ],
+    "runtime-acp-gemini": [
+      "/opt/harness/node_modules/@google/gemini-cli"
+    ],
+    "runtime-acp-qwen": [
+      "/opt/harness/node_modules/@qwen-code/qwen-code"
+    ],
+    "runtime-acp-opencode": [
+      "/opt/harness/node_modules/opencode-ai",
+      "/opt/harness/node_modules/opencode-linux-x64"
+    ],
+    "tool-browser": [
+      "/opt/browser-mcp/node_modules/@playwright/mcp",
+      "/opt/browser-mcp/ms-playwright"
+    ],
+    "platform-api": [
+      "/app/agent-runner/index.js",
+      "/app/node_modules/express",
+      "/app/node_modules/pg",
+      "/app/node_modules/@deepseek-ai/dsh-sdk-client"
+    ]
+  }
+}

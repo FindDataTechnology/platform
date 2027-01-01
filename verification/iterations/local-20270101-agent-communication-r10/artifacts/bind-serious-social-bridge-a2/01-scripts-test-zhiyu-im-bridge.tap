@@ -1,0 +1,156 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# [knowledge] index ready (0/0 concepts)
+# Subtest: 1.x gateway ingest: machine auth, stable seat contract, router triggered
+ok 1 - 1.x gateway ingest: machine auth, stable seat contract, router triggered
+  ---
+  duration_ms: 11019.869417
+  type: 'test'
+  ...
+# Subtest: 2.x subscription face: filtered, attributed, agent/system only, no meta.im echo
+ok 2 - 2.x subscription face: filtered, attributed, agent/system only, no meta.im echo
+  ---
+  duration_ms: 2731.364834
+  type: 'test'
+  ...
+# Subtest: 2.x-b chatKey destination routing: a bot only receives answers triggered by its own chat
+ok 3 - 2.x-b chatKey destination routing: a bot only receives answers triggered by its own chat
+  ---
+  duration_ms: 3370.637125
+  type: 'test'
+  ...
+# [zhiyu-im-bridge] bot "代销" has a room binding but the bridge gate is off; legacy path continues
+# Subtest: 3.x binding face: actor's room access is truth-checked
+ok 4 - 3.x binding face: actor's room access is truth-checked
+  ---
+  duration_ms: 1680.302292
+  type: 'test'
+  ...
+# Subtest: 4.x cell inbound: bound posts, gate-off legacy, unreachable degrades properly
+ok 5 - 4.x cell inbound: bound posts, gate-off legacy, unreachable degrades properly
+  ---
+  duration_ms: 5.822417
+  type: 'test'
+  ...
+# Subtest: 5.x cell outbound: attribution prefix, chunked long answer, cursor advance
+ok 6 - 5.x cell outbound: attribution prefix, chunked long answer, cursor advance
+  ---
+  duration_ms: 1.213959
+  type: 'test'
+  ...
+# Subtest: 5.z cell outbound: a permanently failing send is retried thrice, then skipped so the stream resumes
+ok 7 - 5.z cell outbound: a permanently failing send is retried thrice, then skipped so the stream resumes
+  ---
+  duration_ms: 1.155584
+  type: 'test'
+  ...
+# Subtest: 5.y cell outbound: a rejected poll drains the error body and keeps the actor real
+ok 8 - 5.y cell outbound: a rejected poll drains the error body and keeps the actor real
+  ---
+  duration_ms: 0.254041
+  type: 'test'
+  ...
+# Subtest: 6.x-b binding liveness is TRI-state: live / dead / unknown, never a guess
+ok 9 - 6.x-b binding liveness is TRI-state: live / dead / unknown, never a guess
+  ---
+  duration_ms: 11.583833
+  type: 'test'
+  ...
+# Subtest: 6.x-c a stale binding leaves a greppable tag; other failures do not
+ok 10 - 6.x-c a stale binding leaves a greppable tag; other failures do not
+  ---
+  duration_ms: 0.7795
+  type: 'test'
+  ...
+# [bots] "代销" has unknown type "undefined"; skipped
+# [zhiyu-im-bridge] bot "代销" bound to room zy_abc by alice@x
+# [bots] "代销" has unknown type "undefined"; skipped
+# [zhiyu-im-bridge] bot "代销" unbound by alice@x
+# Subtest: 6.x management REST: 404-shapes, PUT validates room through gateway, DELETE clears
+ok 11 - 6.x management REST: 404-shapes, PUT validates room through gateway, DELETE clears
+  ---
+  duration_ms: 5.9005
+  type: 'test'
+  ...
+# Subtest: 5.x-b delivery-failed: the gateway lands a shared system event; cell POSTs it after retries exhaust (Req5)
+ok 12 - 5.x-b delivery-failed: the gateway lands a shared system event; cell POSTs it after retries exhaust (Req5)
+  ---
+  duration_ms: 1427.16375
+  type: 'test'
+  ...
+# Subtest: 5.x-c same-cause failures coalesce; a changed cause surfaces at once (Req5, 11-18)
+ok 13 - 5.x-c same-cause failures coalesce; a changed cause surfaces at once (Req5, 11-18)
+  ---
+  duration_ms: 1.969958
+  type: 'test'
+  ...
+# Subtest: 6.y binding face answers outbound capability, not just room liveness (1.2)
+ok 14 - 6.y binding face answers outbound capability, not just room liveness (1.2)
+  ---
+  duration_ms: 6.007833
+  type: 'test'
+  ...
+# Subtest: 7.x a bot binds a TEAM ACCOUNT: gateway face, mutual exclusivity, inbound lane
+ok 15 - 7.x a bot binds a TEAM ACCOUNT: gateway face, mutual exclusivity, inbound lane
+  ---
+  duration_ms: 972.990542
+  type: 'test'
+  ...
+# Subtest: 5.x-d failure CLASS drives the wording, and it is not a prose match (4.1)
+ok 16 - 5.x-d failure CLASS drives the wording, and it is not a prose match (4.1)
+  ---
+  duration_ms: 2.514209
+  type: 'test'
+  ...
+# Subtest: 5.z a cursor written from outside is never rolled back by a running tick (5.2)
+ok 17 - 5.z a cursor written from outside is never rolled back by a running tick (5.2)
+  ---
+  duration_ms: 0.647667
+  type: 'test'
+  ...
+# {"tag":"zhiyu-im-bridge.delivery-no-room","botId":"acct-bot","chatKey":"k2","message":"无归属房间"}
+# Subtest: 6.z a round where everyone passes still says something in the group
+ok 18 - 6.z a round where everyone passes still says something in the group
+  ---
+  duration_ms: 891.165625
+  type: 'test'
+  ...
+# Subtest: a row the group should not see must not pin the cursor forever (watermark)
+ok 19 - a row the group should not see must not pin the cursor forever (watermark)
+  ---
+  duration_ms: 0.652041
+  type: 'test'
+  ...
+# Subtest: 8.x an ACCOUNT-bound bot carries answers out, using the room its inbound opened
+ok 20 - 8.x an ACCOUNT-bound bot carries answers out, using the room its inbound opened
+  ---
+  duration_ms: 0.673875
+  type: 'test'
+  ...
+# Subtest: 8.y startOutbounds enumerates account-bound bots too
+ok 21 - 8.y startOutbounds enumerates account-bound bots too
+  ---
+  duration_ms: 2.20525
+  type: 'test'
+  ...
+# Subtest: 4.1 account-bound bot surfaces delivery failure in the room its inbound resolved
+ok 22 - 4.1 account-bound bot surfaces delivery failure in the room its inbound resolved
+  ---
+  duration_ms: 0.852459
+  type: 'test'
+  ...
+# Subtest: 4.1 no-room account bot logs 无归属房间 instead of POSTing to a fake room
+ok 23 - 4.1 no-room account bot logs 无归属房间 instead of POSTing to a fake room
+  ---
+  duration_ms: 0.147166
+  type: 'test'
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 25443.714208

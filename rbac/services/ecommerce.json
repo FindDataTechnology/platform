@@ -1,0 +1,853 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "ecommerce",
+  "title": "电商店面与交易 API",
+  "description": "ERP 店面 storefront（商品、下单、支付、履约、售后、优惠券、装修）与 trade 路由。",
+  "domain": "ecommerce",
+  "kind": "external",
+  "owner": "ecommerce",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "ecommerce"
+  },
+  "upstream": {
+    "baseUrlEnv": "SHOP_API_URL",
+    "repo": "fd-erp-vertical-api"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-erp-vertical-api",
+    "files": [
+      "fd_erp_vertical_api/storefront.py",
+      "fd_erp_vertical_api/trade.py"
+    ],
+    "framework": "fastapi",
+    "prefix": "/shop",
+    "exclude": [
+      "/shop/health",
+      "/shop/healthz",
+      "/shop/.well-known/*"
+    ]
+  },
+  "actions": [
+    {
+      "name": "get-shop-tenant-products",
+      "title": "GET /shop/{tenant}/products",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/products"
+    },
+    {
+      "name": "get-shop-tenant-products-product-id",
+      "title": "GET /shop/{tenant}/products/{product_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/products/{product_id}"
+    },
+    {
+      "name": "get-shop-tenant-assets-name",
+      "title": "GET /shop/{tenant}/assets/{name}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/assets/{name}"
+    },
+    {
+      "name": "post-shop-tenant-events",
+      "title": "POST /shop/{tenant}/events",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/events"
+    },
+    {
+      "name": "post-shop-tenant-orders",
+      "title": "POST /shop/{tenant}/orders",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/orders"
+    },
+    {
+      "name": "get-shop-tenant-orders-order-ref",
+      "title": "GET /shop/{tenant}/orders/{order_ref}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/orders/{order_ref}"
+    },
+    {
+      "name": "post-shop-tenant-orders-order-9b2415",
+      "title": "POST /shop/{tenant}/orders/{order_ref}/payment",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/orders/{order_ref}/payment"
+    },
+    {
+      "name": "get-shop-tenant-merchant-orders",
+      "title": "GET /shop/{tenant}/merchant/orders",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/orders"
+    },
+    {
+      "name": "post-shop-tenant-merchant-orde-2ea3bf",
+      "title": "POST /shop/{tenant}/merchant/orders/{order_ref}/payment",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/orders/{order_ref}/payment"
+    },
+    {
+      "name": "post-shop-tenant-merchant-orde-ae2eb8",
+      "title": "POST /shop/{tenant}/merchant/orders/{order_ref}/confirm",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/orders/{order_ref}/confirm"
+    },
+    {
+      "name": "post-shop-tenant-merchant-orde-b2b2a8",
+      "title": "POST /shop/{tenant}/merchant/orders/{order_ref}/shipment",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/orders/{order_ref}/shipment"
+    },
+    {
+      "name": "get-shop-tenant-merchant-analytics",
+      "title": "GET /shop/{tenant}/merchant/analytics",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/analytics"
+    },
+    {
+      "name": "get-shop-tenant-merchant-coupons",
+      "title": "GET /shop/{tenant}/merchant/coupons",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/coupons"
+    },
+    {
+      "name": "post-shop-tenant-merchant-coupons",
+      "title": "POST /shop/{tenant}/merchant/coupons",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/coupons"
+    },
+    {
+      "name": "post-shop-tenant-merchant-coup-d4f3a5",
+      "title": "POST /shop/{tenant}/merchant/coupons/{code}/active",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/coupons/{code}/active"
+    },
+    {
+      "name": "post-shop-tenant-merchant-media",
+      "title": "POST /shop/{tenant}/merchant/media",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/media"
+    },
+    {
+      "name": "get-shop-tenant-media-name",
+      "title": "GET /shop/{tenant}/media/{name}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/media/{name}"
+    },
+    {
+      "name": "post-shop-tenant-orders-order-b415b6",
+      "title": "POST /shop/{tenant}/orders/{order_ref}/cancel",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/orders/{order_ref}/cancel"
+    },
+    {
+      "name": "post-shop-tenant-orders-order-4fad49",
+      "title": "POST /shop/{tenant}/orders/{order_ref}/receipt",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/orders/{order_ref}/receipt"
+    },
+    {
+      "name": "post-shop-tenant-orders-order-e8b46c",
+      "title": "POST /shop/{tenant}/orders/{order_ref}/return",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/orders/{order_ref}/return"
+    },
+    {
+      "name": "post-shop-tenant-merchant-orde-030de2",
+      "title": "POST /shop/{tenant}/merchant/orders/{order_ref}/return/decide",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/orders/{order_ref}/return/decide"
+    },
+    {
+      "name": "get-shop-tenant-merchant-stock",
+      "title": "GET /shop/{tenant}/merchant/stock",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/stock"
+    },
+    {
+      "name": "get-shop-tenant-merchant-stock-history",
+      "title": "GET /shop/{tenant}/merchant/stock/history",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/stock/history"
+    },
+    {
+      "name": "put-shop-tenant-merchant-stock",
+      "title": "PUT /shop/{tenant}/merchant/stock",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/shop/{tenant}/merchant/stock"
+    },
+    {
+      "name": "get-shop-tenant-merchant-promos",
+      "title": "GET /shop/{tenant}/merchant/promos",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/promos"
+    },
+    {
+      "name": "post-shop-tenant-merchant-promos",
+      "title": "POST /shop/{tenant}/merchant/promos",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/promos"
+    },
+    {
+      "name": "post-shop-tenant-merchant-prom-90ad2f",
+      "title": "POST /shop/{tenant}/merchant/promos/{promo_id}/active",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/promos/{promo_id}/active"
+    },
+    {
+      "name": "get-shop-tenant-promotions",
+      "title": "GET /shop/{tenant}/promotions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/promotions"
+    },
+    {
+      "name": "get-shop-tenant-products-produ-30c8d8",
+      "title": "GET /shop/{tenant}/products/{product_id}/reviews",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/products/{product_id}/reviews"
+    },
+    {
+      "name": "post-shop-tenant-products-prod-76a617",
+      "title": "POST /shop/{tenant}/products/{product_id}/reviews",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/products/{product_id}/reviews"
+    },
+    {
+      "name": "get-shop-tenant-merchant-reviews",
+      "title": "GET /shop/{tenant}/merchant/reviews",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/reviews"
+    },
+    {
+      "name": "delete-shop-tenant-merchant-re-5e14e8",
+      "title": "DELETE /shop/{tenant}/merchant/reviews/{review_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/shop/{tenant}/merchant/reviews/{review_id}"
+    },
+    {
+      "name": "post-shop-tenant-merchant-revi-46cc0b",
+      "title": "POST /shop/{tenant}/merchant/reviews/{review_id}/approve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/reviews/{review_id}/approve"
+    },
+    {
+      "name": "post-shop-tenant-merchant-revi-34872e",
+      "title": "POST /shop/{tenant}/merchant/reviews/{review_id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/reviews/{review_id}/reject"
+    },
+    {
+      "name": "post-shop-tenant-merchant-revi-7a975d",
+      "title": "POST /shop/{tenant}/merchant/reviews/{review_id}/reply",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/reviews/{review_id}/reply"
+    },
+    {
+      "name": "get-shop-tenant-merchant-orders-csv",
+      "title": "GET /shop/{tenant}/merchant/orders.csv",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/orders.csv"
+    },
+    {
+      "name": "get-shop-tenant-merchant-profile",
+      "title": "GET /shop/{tenant}/merchant/profile",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/profile"
+    },
+    {
+      "name": "put-shop-tenant-merchant-profile",
+      "title": "PUT /shop/{tenant}/merchant/profile",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/shop/{tenant}/merchant/profile"
+    },
+    {
+      "name": "get-shop-tenant-merchant-reports",
+      "title": "GET /shop/{tenant}/merchant/reports",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/reports"
+    },
+    {
+      "name": "post-shop-tenant-orders-lookup",
+      "title": "POST /shop/{tenant}/orders/lookup",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/orders/lookup"
+    },
+    {
+      "name": "get-shop-tenant-rating",
+      "title": "GET /shop/{tenant}/rating",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/rating"
+    },
+    {
+      "name": "get-shop-tenant-products-produ-22a02e",
+      "title": "GET /shop/{tenant}/products/{product_id}/questions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/products/{product_id}/questions"
+    },
+    {
+      "name": "post-shop-tenant-products-prod-67867f",
+      "title": "POST /shop/{tenant}/products/{product_id}/questions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/products/{product_id}/questions"
+    },
+    {
+      "name": "get-shop-tenant-merchant-questions",
+      "title": "GET /shop/{tenant}/merchant/questions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/questions"
+    },
+    {
+      "name": "post-shop-tenant-merchant-ques-885d20",
+      "title": "POST /shop/{tenant}/merchant/questions/{qa_id}/approve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/questions/{qa_id}/approve"
+    },
+    {
+      "name": "post-shop-tenant-merchant-ques-8cc3c4",
+      "title": "POST /shop/{tenant}/merchant/questions/{qa_id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/questions/{qa_id}/reject"
+    },
+    {
+      "name": "post-shop-tenant-merchant-ques-66317c",
+      "title": "POST /shop/{tenant}/merchant/questions/{qa_id}/answer",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/questions/{qa_id}/answer"
+    },
+    {
+      "name": "get-shop-tenant-payment-instructions",
+      "title": "GET /shop/{tenant}/payment-instructions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/payment-instructions"
+    },
+    {
+      "name": "get-shop-tenant-storefront-profile",
+      "title": "GET /shop/{tenant}/storefront-profile",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/storefront-profile"
+    },
+    {
+      "name": "delete-shop-tenant-merchant-theme",
+      "title": "DELETE /shop/{tenant}/merchant/theme",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/shop/{tenant}/merchant/theme"
+    },
+    {
+      "name": "get-shop-tenant-merchant-theme",
+      "title": "GET /shop/{tenant}/merchant/theme",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/theme"
+    },
+    {
+      "name": "put-shop-tenant-merchant-theme",
+      "title": "PUT /shop/{tenant}/merchant/theme",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/shop/{tenant}/merchant/theme"
+    },
+    {
+      "name": "get-shop-tenant-merchant-changes",
+      "title": "GET /shop/{tenant}/merchant/changes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/merchant/changes"
+    },
+    {
+      "name": "post-shop-tenant-merchant-changes",
+      "title": "POST /shop/{tenant}/merchant/changes",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/changes"
+    },
+    {
+      "name": "post-shop-tenant-merchant-chan-574714",
+      "title": "POST /shop/{tenant}/merchant/changes/{change_id}/apply",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/changes/{change_id}/apply"
+    },
+    {
+      "name": "post-shop-tenant-merchant-chan-31474d",
+      "title": "POST /shop/{tenant}/merchant/changes/{change_id}/discard",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/changes/{change_id}/discard"
+    },
+    {
+      "name": "post-shop-tenant-acp-checkout-sessions",
+      "title": "POST /shop/{tenant}/acp/checkout_sessions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/acp/checkout_sessions"
+    },
+    {
+      "name": "get-shop-tenant-acp-checkout-s-584e26",
+      "title": "GET /shop/{tenant}/acp/checkout_sessions/{session_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/acp/checkout_sessions/{session_id}"
+    },
+    {
+      "name": "post-shop-tenant-acp-checkout-666281",
+      "title": "POST /shop/{tenant}/acp/checkout_sessions/{session_id}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/acp/checkout_sessions/{session_id}"
+    },
+    {
+      "name": "post-shop-tenant-acp-checkout-0604ce",
+      "title": "POST /shop/{tenant}/acp/checkout_sessions/{session_id}/complete",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/acp/checkout_sessions/{session_id}/complete"
+    },
+    {
+      "name": "post-shop-tenant-acp-checkout-1210a2",
+      "title": "POST /shop/{tenant}/acp/checkout_sessions/{session_id}/cancel",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/acp/checkout_sessions/{session_id}/cancel"
+    },
+    {
+      "name": "post-shop-tenant-merchant-orde-df1178",
+      "title": "POST /shop/{tenant}/merchant/orders/{order_ref}/cancel",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/orders/{order_ref}/cancel"
+    },
+    {
+      "name": "post-shop-tenant-acp-carts",
+      "title": "POST /shop/{tenant}/acp/carts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/acp/carts"
+    },
+    {
+      "name": "get-shop-tenant-acp-carts-cart-id",
+      "title": "GET /shop/{tenant}/acp/carts/{cart_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/acp/carts/{cart_id}"
+    },
+    {
+      "name": "put-shop-tenant-acp-carts-cart-id",
+      "title": "PUT /shop/{tenant}/acp/carts/{cart_id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/shop/{tenant}/acp/carts/{cart_id}"
+    },
+    {
+      "name": "post-shop-tenant-acp-carts-car-888905",
+      "title": "POST /shop/{tenant}/acp/carts/{cart_id}/cancel",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/acp/carts/{cart_id}/cancel"
+    },
+    {
+      "name": "get-shop-tenant-acp",
+      "title": "GET /shop/{tenant}/acp",
+      "kind": "read",
+      "method": "GET",
+      "path": "/shop/{tenant}/acp"
+    },
+    {
+      "name": "post-shop-tenant-acp-mcp",
+      "title": "POST /shop/{tenant}/acp/mcp",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/acp/mcp"
+    },
+    {
+      "name": "post-shop-tenant-merchant-orde-51060e",
+      "title": "POST /shop/{tenant}/merchant/orders/{order_ref}/refund",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/merchant/orders/{order_ref}/refund"
+    },
+    {
+      "name": "post-shop-tenant-orders-order-b00be5",
+      "title": "POST /shop/{tenant}/orders/{order_ref}/payment/paypal",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/orders/{order_ref}/payment/paypal"
+    },
+    {
+      "name": "post-shop-tenant-orders-order-e26794",
+      "title": "POST /shop/{tenant}/orders/{order_ref}/payment/paypal/capture",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/orders/{order_ref}/payment/paypal/capture"
+    },
+    {
+      "name": "post-shop-tenant-trade-demands",
+      "title": "POST /shop/{tenant}/trade/demands",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/trade/demands"
+    },
+    {
+      "name": "post-shop-tenant-trade-quotes",
+      "title": "POST /shop/{tenant}/trade/quotes",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/trade/quotes"
+    },
+    {
+      "name": "post-shop-tenant-trade-quotes-a9ee8b",
+      "title": "POST /shop/{tenant}/trade/quotes/{quote_ref}/accept",
+      "kind": "create",
+      "method": "POST",
+      "path": "/shop/{tenant}/trade/quotes/{quote_ref}/accept"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-shop-tenant-products",
+        "get-shop-tenant-products-product-id",
+        "get-shop-tenant-assets-name",
+        "get-shop-tenant-orders-order-ref",
+        "get-shop-tenant-merchant-orders",
+        "get-shop-tenant-merchant-analytics",
+        "get-shop-tenant-merchant-coupons",
+        "get-shop-tenant-media-name",
+        "get-shop-tenant-merchant-stock",
+        "get-shop-tenant-merchant-stock-history",
+        "get-shop-tenant-merchant-promos",
+        "get-shop-tenant-promotions",
+        "get-shop-tenant-products-produ-30c8d8",
+        "get-shop-tenant-merchant-reviews",
+        "get-shop-tenant-merchant-orders-csv",
+        "get-shop-tenant-merchant-profile",
+        "get-shop-tenant-merchant-reports",
+        "get-shop-tenant-rating",
+        "get-shop-tenant-products-produ-22a02e",
+        "get-shop-tenant-merchant-questions",
+        "get-shop-tenant-payment-instructions",
+        "get-shop-tenant-storefront-profile",
+        "get-shop-tenant-merchant-theme",
+        "get-shop-tenant-merchant-changes",
+        "get-shop-tenant-acp-checkout-s-584e26",
+        "get-shop-tenant-acp-carts-cart-id",
+        "get-shop-tenant-acp"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "get-shop-tenant-products",
+        "get-shop-tenant-products-product-id",
+        "get-shop-tenant-assets-name",
+        "post-shop-tenant-events",
+        "post-shop-tenant-orders",
+        "get-shop-tenant-orders-order-ref",
+        "post-shop-tenant-orders-order-9b2415",
+        "get-shop-tenant-merchant-orders",
+        "post-shop-tenant-merchant-orde-2ea3bf",
+        "post-shop-tenant-merchant-orde-ae2eb8",
+        "post-shop-tenant-merchant-orde-b2b2a8",
+        "get-shop-tenant-merchant-analytics",
+        "get-shop-tenant-merchant-coupons",
+        "post-shop-tenant-merchant-coupons",
+        "post-shop-tenant-merchant-coup-d4f3a5",
+        "post-shop-tenant-merchant-media",
+        "get-shop-tenant-media-name",
+        "post-shop-tenant-orders-order-b415b6",
+        "post-shop-tenant-orders-order-4fad49",
+        "post-shop-tenant-orders-order-e8b46c",
+        "post-shop-tenant-merchant-orde-030de2",
+        "get-shop-tenant-merchant-stock",
+        "get-shop-tenant-merchant-stock-history",
+        "put-shop-tenant-merchant-stock",
+        "get-shop-tenant-merchant-promos",
+        "post-shop-tenant-merchant-promos",
+        "post-shop-tenant-merchant-prom-90ad2f",
+        "get-shop-tenant-promotions",
+        "get-shop-tenant-products-produ-30c8d8",
+        "post-shop-tenant-products-prod-76a617",
+        "get-shop-tenant-merchant-reviews",
+        "post-shop-tenant-merchant-revi-46cc0b",
+        "post-shop-tenant-merchant-revi-34872e",
+        "post-shop-tenant-merchant-revi-7a975d",
+        "get-shop-tenant-merchant-orders-csv",
+        "get-shop-tenant-merchant-profile",
+        "put-shop-tenant-merchant-profile",
+        "get-shop-tenant-merchant-reports",
+        "post-shop-tenant-orders-lookup",
+        "get-shop-tenant-rating",
+        "get-shop-tenant-products-produ-22a02e",
+        "post-shop-tenant-products-prod-67867f",
+        "get-shop-tenant-merchant-questions",
+        "post-shop-tenant-merchant-ques-885d20",
+        "post-shop-tenant-merchant-ques-8cc3c4",
+        "post-shop-tenant-merchant-ques-66317c",
+        "get-shop-tenant-payment-instructions",
+        "get-shop-tenant-storefront-profile",
+        "get-shop-tenant-merchant-theme",
+        "put-shop-tenant-merchant-theme",
+        "get-shop-tenant-merchant-changes",
+        "post-shop-tenant-merchant-changes",
+        "post-shop-tenant-merchant-chan-574714",
+        "post-shop-tenant-merchant-chan-31474d",
+        "post-shop-tenant-acp-checkout-sessions",
+        "get-shop-tenant-acp-checkout-s-584e26",
+        "post-shop-tenant-acp-checkout-666281",
+        "post-shop-tenant-acp-checkout-0604ce",
+        "post-shop-tenant-acp-checkout-1210a2",
+        "post-shop-tenant-merchant-orde-df1178",
+        "post-shop-tenant-acp-carts",
+        "get-shop-tenant-acp-carts-cart-id",
+        "put-shop-tenant-acp-carts-cart-id",
+        "post-shop-tenant-acp-carts-car-888905",
+        "get-shop-tenant-acp",
+        "post-shop-tenant-acp-mcp",
+        "post-shop-tenant-merchant-orde-51060e",
+        "post-shop-tenant-orders-order-b00be5",
+        "post-shop-tenant-orders-order-e26794",
+        "post-shop-tenant-trade-demands",
+        "post-shop-tenant-trade-quotes",
+        "post-shop-tenant-trade-quotes-a9ee8b"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "shopper",
+      "title": "买家/顾客",
+      "actions": [
+        "get-shop-tenant-products",
+        "get-shop-tenant-products-product-id",
+        "get-shop-tenant-assets-name",
+        "post-shop-tenant-events",
+        "post-shop-tenant-orders",
+        "get-shop-tenant-orders-order-ref",
+        "post-shop-tenant-orders-order-9b2415",
+        "get-shop-tenant-media-name",
+        "post-shop-tenant-orders-order-b415b6",
+        "post-shop-tenant-orders-order-4fad49",
+        "post-shop-tenant-orders-order-e8b46c",
+        "get-shop-tenant-promotions",
+        "get-shop-tenant-products-produ-30c8d8",
+        "post-shop-tenant-products-prod-76a617",
+        "post-shop-tenant-orders-lookup",
+        "get-shop-tenant-rating",
+        "get-shop-tenant-products-produ-22a02e",
+        "post-shop-tenant-products-prod-67867f",
+        "get-shop-tenant-payment-instructions",
+        "get-shop-tenant-storefront-profile",
+        "post-shop-tenant-acp-checkout-sessions",
+        "get-shop-tenant-acp-checkout-s-584e26",
+        "post-shop-tenant-acp-checkout-666281",
+        "post-shop-tenant-acp-checkout-0604ce",
+        "post-shop-tenant-acp-checkout-1210a2",
+        "post-shop-tenant-acp-carts",
+        "get-shop-tenant-acp-carts-cart-id",
+        "put-shop-tenant-acp-carts-cart-id",
+        "post-shop-tenant-acp-carts-car-888905",
+        "get-shop-tenant-acp",
+        "post-shop-tenant-acp-mcp",
+        "post-shop-tenant-orders-order-b00be5",
+        "post-shop-tenant-orders-order-e26794",
+        "post-shop-tenant-trade-demands",
+        "post-shop-tenant-trade-quotes",
+        "post-shop-tenant-trade-quotes-a9ee8b"
+      ]
+    },
+    {
+      "id": "customer_service",
+      "title": "客服专员",
+      "actions": [
+        "get-shop-tenant-products",
+        "get-shop-tenant-products-product-id",
+        "get-shop-tenant-orders-order-ref",
+        "get-shop-tenant-merchant-orders",
+        "get-shop-tenant-merchant-analytics",
+        "get-shop-tenant-merchant-coupons",
+        "post-shop-tenant-merchant-orde-030de2",
+        "get-shop-tenant-merchant-stock",
+        "get-shop-tenant-merchant-stock-history",
+        "get-shop-tenant-merchant-promos",
+        "get-shop-tenant-products-produ-30c8d8",
+        "get-shop-tenant-merchant-reviews",
+        "delete-shop-tenant-merchant-re-5e14e8",
+        "post-shop-tenant-merchant-revi-46cc0b",
+        "post-shop-tenant-merchant-revi-34872e",
+        "post-shop-tenant-merchant-revi-7a975d",
+        "get-shop-tenant-merchant-orders-csv",
+        "get-shop-tenant-merchant-profile",
+        "get-shop-tenant-merchant-reports",
+        "get-shop-tenant-products-produ-22a02e",
+        "get-shop-tenant-merchant-questions",
+        "post-shop-tenant-merchant-ques-885d20",
+        "post-shop-tenant-merchant-ques-8cc3c4",
+        "post-shop-tenant-merchant-ques-66317c",
+        "get-shop-tenant-merchant-theme",
+        "get-shop-tenant-merchant-changes",
+        "post-shop-tenant-merchant-orde-df1178"
+      ]
+    },
+    {
+      "id": "warehouse_clerk",
+      "title": "仓配专员",
+      "actions": [
+        "get-shop-tenant-products",
+        "get-shop-tenant-products-product-id",
+        "get-shop-tenant-orders-order-ref",
+        "get-shop-tenant-merchant-orders",
+        "post-shop-tenant-merchant-orde-ae2eb8",
+        "post-shop-tenant-merchant-orde-b2b2a8",
+        "post-shop-tenant-merchant-orde-030de2",
+        "get-shop-tenant-merchant-stock",
+        "get-shop-tenant-merchant-stock-history",
+        "put-shop-tenant-merchant-stock",
+        "get-shop-tenant-products-produ-30c8d8",
+        "get-shop-tenant-merchant-orders-csv",
+        "get-shop-tenant-products-produ-22a02e"
+      ]
+    },
+    {
+      "id": "store_manager",
+      "title": "店铺运营经理",
+      "actions": [
+        "get-shop-tenant-products",
+        "get-shop-tenant-products-product-id",
+        "get-shop-tenant-assets-name",
+        "post-shop-tenant-events",
+        "post-shop-tenant-orders",
+        "get-shop-tenant-orders-order-ref",
+        "post-shop-tenant-orders-order-9b2415",
+        "get-shop-tenant-merchant-orders",
+        "post-shop-tenant-merchant-orde-2ea3bf",
+        "post-shop-tenant-merchant-orde-ae2eb8",
+        "post-shop-tenant-merchant-orde-b2b2a8",
+        "get-shop-tenant-merchant-analytics",
+        "get-shop-tenant-merchant-coupons",
+        "post-shop-tenant-merchant-coupons",
+        "post-shop-tenant-merchant-coup-d4f3a5",
+        "post-shop-tenant-merchant-media",
+        "get-shop-tenant-media-name",
+        "post-shop-tenant-orders-order-b415b6",
+        "post-shop-tenant-orders-order-4fad49",
+        "post-shop-tenant-orders-order-e8b46c",
+        "post-shop-tenant-merchant-orde-030de2",
+        "get-shop-tenant-merchant-stock",
+        "get-shop-tenant-merchant-stock-history",
+        "put-shop-tenant-merchant-stock",
+        "get-shop-tenant-merchant-promos",
+        "post-shop-tenant-merchant-promos",
+        "post-shop-tenant-merchant-prom-90ad2f",
+        "get-shop-tenant-promotions",
+        "get-shop-tenant-products-produ-30c8d8",
+        "post-shop-tenant-products-prod-76a617",
+        "get-shop-tenant-merchant-reviews",
+        "post-shop-tenant-merchant-revi-46cc0b",
+        "post-shop-tenant-merchant-revi-34872e",
+        "post-shop-tenant-merchant-revi-7a975d",
+        "get-shop-tenant-merchant-orders-csv",
+        "get-shop-tenant-merchant-profile",
+        "put-shop-tenant-merchant-profile",
+        "get-shop-tenant-merchant-reports",
+        "post-shop-tenant-orders-lookup",
+        "get-shop-tenant-rating",
+        "get-shop-tenant-products-produ-22a02e",
+        "post-shop-tenant-products-prod-67867f",
+        "get-shop-tenant-merchant-questions",
+        "post-shop-tenant-merchant-ques-885d20",
+        "post-shop-tenant-merchant-ques-8cc3c4",
+        "post-shop-tenant-merchant-ques-66317c",
+        "get-shop-tenant-payment-instructions",
+        "get-shop-tenant-storefront-profile",
+        "delete-shop-tenant-merchant-theme",
+        "get-shop-tenant-merchant-theme",
+        "put-shop-tenant-merchant-theme",
+        "get-shop-tenant-merchant-changes",
+        "post-shop-tenant-merchant-changes",
+        "post-shop-tenant-merchant-chan-574714",
+        "post-shop-tenant-merchant-chan-31474d",
+        "post-shop-tenant-acp-checkout-sessions",
+        "get-shop-tenant-acp-checkout-s-584e26",
+        "post-shop-tenant-acp-checkout-666281",
+        "post-shop-tenant-acp-checkout-0604ce",
+        "post-shop-tenant-acp-checkout-1210a2",
+        "post-shop-tenant-merchant-orde-df1178",
+        "post-shop-tenant-acp-carts",
+        "get-shop-tenant-acp-carts-cart-id",
+        "put-shop-tenant-acp-carts-cart-id",
+        "post-shop-tenant-acp-carts-car-888905",
+        "get-shop-tenant-acp",
+        "post-shop-tenant-acp-mcp",
+        "post-shop-tenant-merchant-orde-51060e",
+        "post-shop-tenant-orders-order-b00be5",
+        "post-shop-tenant-orders-order-e26794",
+        "post-shop-tenant-trade-demands",
+        "post-shop-tenant-trade-quotes",
+        "post-shop-tenant-trade-quotes-a9ee8b"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,210 @@
+// 04 · 能力 / 系统图（LikeC4 canonical 真源）
+// 领域：investment-research（柏讯 · 商业分析（商业与投研决策））｜ 项目：wire-investment-research ｜ rev: 3 ｜ 更新：2026-12-28
+// 一级依据：sources/research/investment-research.md（2026-12-28 v3 商业分析）
+// 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+// 读图顺序：L1 入口 → L2 能力装配 → L3 工具与规则 → L4 数据与证据 → L5 交付与边界
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element capability
+  element tool
+  element data
+  element outcome
+}
+
+model {
+  user = actor '小老板 / 投资经理 / 商业分析师 / 服务机构' {
+    description '提出开店/经营/行业/公司/宏观等商业问题，拿信息源、看板、建议、商业计划书或投资建议卡；复核假设、边界与证据'
+  }
+  harness = actor 'AI Agent / Harness（含接入方 agent）' {
+    description '按信息源地图取证、调用计算器/技能、生成看板/建议/计划书；遵守证据、授权与边界，不编造数据'
+  }
+
+  sys = system '柏讯 · 商业分析（商业与投研决策）（investment-research）' {
+    description '商业分析闭环：商业问题 → 信息源/分析方式/工具/看板 → 取证/计算/建模 → 可执行建议/商业计划书/投资建议卡 → 跟踪复盘。覆盖单店/开店、宏观/国家/全球、行业/产业链、上市公司/企业；投资建议是核心交付之一，不是只有投资分析；不保证收益、不冒用持牌主体、不伪造数据、不代客下单。'
+    metadata {
+      slot 'capability-map'
+      project 'wire-investment-research'
+      rev '3'
+      updated '2026-12-28'
+      canonical_domain 'investment-research'
+      research_dossier 'sources/research/investment-research.md'
+      blueprint_versions 'investment-research.yaml v7; fd-find-data-business-mcp; fd-open-data-mcp; fd-cn-report; fd-vertical-packs 42 skills; DAAS research-workflow; fd-wire; wire-ops-mcp; fd-sentiment v3; fd-info'
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口与触发' {
+      description '商业问题、数据联邦/开放数据/财报研报、DAAS 研究面与 B2B 平台'
+      e_request = entry '商业问题与决策请求（开店 / 公司 / 行业 / 国家 / 全球）' {
+        description '明确对象、目标、时间尺度、约束与交付（信息源/看板/建议/商业计划书/投资建议卡）；缺关键对象或假设先追问/登记'
+      }
+      e_biz_mcp = entry 'fd-find-data-business-mcp 商业数据联邦' {
+        description '5 个核心读工具（read/read_range/list_concepts/ai_search/graph_search）+ 26 个域工具（9 源 search/read 对 + 8 工具 daas 供给域）；域不可用返回 domain_unavailable'
+      }
+      e_open = entry 'fd-open-data-mcp 开放数据语义本体' {
+        description 'concept + entity 两层；多源质量与可达性排序 + failover + 缓存/调度；README 架构含 926 个 indicator_defs 概念'
+      }
+      e_report = entry 'fd-cn-report 财报/研报抽取' {
+        description '31 个申万 L1 行业 × 21,698 条 LLM 规则；三表、管理层讨论、附注、治理/环境章节抽取（6 个行业特有规则）'
+      }
+      e_daas = entry 'DAAS / fd-daas-mcp 研究面' {
+        description '161 工具 / 9 组 / 13 产品 skill；research-workflow 五阶段；单店可建模为 DAAS 实体并持久化指标；真实研究包样例 17 池A / 324 规则 / 54 标的 / 12 预警'
+      }
+      e_wire = entry 'fd-wire / wire-ops-mcp 操作面' {
+        description 'B2B 数据平台控制台/官网/MCP；wire-ops-mcp 10 工具（需求单/数据面/市场），双轨鉴权；写入需授权'
+      }
+    }
+
+    l2 = layer 'L2 · CAPABILITIES｜领域能力装配' {
+      description '按商业问题装配信息源与五类分析能力：信息源、单店经营、宏观/国家/城市、行业/产业链、公司/上市公司与投资建议'
+      cap_source = capability '信息源与口径装配' {
+        description '给问题配数据源/指标/地区/年份/工具与看板：已取到、未取到、缺口一次列清；不先堆工具'
+      }
+      cap_store = capability '单店 / 开店经营分析' {
+        description 'mb-business-checkup 四段式（问诊建档→单店算账→行业信号对照→行动清单）+ 3 计算器（盈亏平衡/安全边际、成本结构、现金流与账期）+ 餐饮/零售信号包（代理变量标注）+ 单店 DAAS 实体'
+      }
+      cap_macro = capability '宏观 / 国家 / 城市与区域分析' {
+        description 'macro-cycle-analysis 六域景气/周期象限/领先-同步-滞后/拐点/宏观→业务传导链；regional-economy-compare 城市省际排名/分位/聚类；World Bank、城市面板、统计年鉴、fd-openbb 国际源（terms 待验）'
+      }
+      cap_chain = capability '行业 / 产业链分析' {
+        description 'industry-chain-analysis：格局四要素（规模增速/集中度 CR3·CR5·HHI/壁垒/驱动风险）+ 传导四问（量价成本库存/顺畅衰减阻断/时滞）+ GTA 财务面板实证 + 景气三层对照（L1 概念/L2 申万观点/L3 公司实证）+ 省际对照'
+      }
+      cap_corp = capability '公司 / 上市公司与投资建议' {
+        description 'corporate-fundamental-analysis 三表/杜邦/现金流质量/红旗/同业分位；earnings-cycle-analysis 财报前瞻/复盘；equity-valuation DCF/可比/WACC/敏感性（需本地 DAAS 价格市值通道）；stock-research-workflow 五阶段；合成投资建议卡与商业计划书'
+      }
+    }
+
+    l3 = layer 'L3 · MECHANISMS & TOOLS｜机制与工具' {
+      description '42 垂类技能、计算器与代理信号口径、MCP 工具面、研究流水线与证据/风险/授权门'
+      mech_skills = tool 'fd-vertical-packs（42 垂类技能）' {
+        description '覆盖小店经营、宏观、产业链、公司基本面、估值、区域比较等；技能内「不做估值/不做投资建议」是分工边界，不是领域边界'
+      }
+      mech_calc = tool '计算器与代理信号口径' {
+        description '单店金额/比率由 3 个计算器产出（公式/输入/来源）；信号包须标「反映什么·不等于什么」（票房≠客流、天气≠外卖、期货价≠采购价）；未安装信号包标未安装、不得用模型记忆填行业判断'
+      }
+      mech_mcp = tool 'MCP 工具面（business / open-data / cn-report / DAAS / wire）' {
+        description 'business 26 域工具返回带来源与批次/期数；工商最新 2023 批次、无注销/关店口径；域不可用/缺凭据 blocked/degraded；写入需授权'
+      }
+      mech_research = tool '研究流水线（research-workflow 五阶段）与看板/预警' {
+        description 'frame → search & select → backfill data → build bundle and report → promote outward；数字带 source 与 latest_date；两源冲突并列；可刷新重算、订阅预警'
+      }
+      mech_gate = tool '证据 / 假设 / 风险 / 授权门' {
+        description '缺关键数据/基数/计算器/凭据→blocked；缺失/stale/冲突/代理/模板未装→degraded 并标未验证；保证收益/内幕/伪造数据/代客下单/无授权写入→out_of_scope；交易执行归 securities-trading'
+      }
+    }
+
+    l4 = layer 'L4 · DATA & PROVENANCE｜数据与证据' {
+      description '宏观城市、公司企业、单店档案、交付物与证据/缺口台账'
+      d_macro = data '宏观 / 城市 / 国家数据' {
+        description 'World Bank WDI 1,499 锚点；中国城市面板 209 变量 × 297 城 × 2000–2024；统计年鉴 53,925 指标锚点（清洗挂账中）；宏观无收益率曲线/breakeven/互换序列'
+      }
+      d_company = data '公司 / 上市公司 / 企业数据与研报' {
+        description 'GTA 上市公司财务面板 1,000+ 指标（1,468 registered / 1,466 verified）；fd-cn-report 31 行业 × 21,698 规则；ia35 工商 ~288M 行（批次 1995–2023，默认 2023，历史非实时）；裁判文书 ~16.7M（2010–2026，~99.9% 正文）'
+      }
+      d_store = data '单店档案与计算输出' {
+        description 'DAAS 单店实体/obs/indicators + 用户自述（租金/人工/客单/投入）+ 3 计算器产出（盈亏平衡、安全边际、成本结构、现金流缺口、回本期）；输入/公式/来源留痕'
+      }
+      d_deliver = data '信息源清单 / 看板 / 商业计划书 / 投资建议卡' {
+        description '信息源与指标体系、可缩放看板、3–5 条可执行建议、商业计划书章节与情景假设、投资建议卡（方向/标的/仓位区间/触发/止损/时间尺度/置信度/风险/失效条件）'
+      }
+      d_gap = data '证据台账 / 缺口与未验证' {
+        description '商业计划书专用模板缺口；投资建议卡回测/胜率/置信度校准；单店建议与代理信号有效性未校准；fd-sentiment v3 样本不足待验；fd-openbb provider terms 仍 pending；年鉴清洗挂账'
+      }
+    }
+
+    l5 = layer 'L5 · OUTCOMES & BOUNDARY｜交付与边界' {
+      description '可执行建议/计划/投资建议、信息源与看板、证据可回溯、缺口标注与边界收场'
+      out_decision = outcome '可执行建议 + 商业计划书 + 投资建议卡' {
+        description '建议含依据/动作/风险/验证方式；商业计划书含市场/竞争/模式/财务假设/情景/风险/行动（模板待建明文标注）；投资建议卡含方向/标的/仓位区间/触发/止损/时间尺度/置信度/风险/失效条件'
+      }
+      out_insight = outcome '信息源 + 分析工具 + 看板' {
+        description '用户拿到可继续获取信息的源/指标/地区/年份/工具清单 + 看板与指标；不是一次性答案'
+      }
+      out_trace = outcome '来源 / 期数 / 公式 / 假设 / 版本可回溯' {
+        description '每个数字带来源与数据期/批次；计算公式与输入可复核；假设、冲突、代理标注显式；报告与建议可刷新、升版本并留痕'
+      }
+      out_verified = outcome '已验证 vs 未验证/缺口明确标注' {
+        description '未回测/未实测/模板待建/代理未校准标「未验证/假设/待验证/待建」；不把研究观点写成保证收益或已验证有效'
+      }
+      out_boundary = outcome '边界出口（blocked / degraded / out_of_scope）' {
+        description '缺关键数据/基数/计算器/凭据→blocked 不给数字/建议；stale/冲突/代理/模板未装→degraded；保证收益/内幕/伪造数据/代客下单/无授权写入→out_of_scope'
+      }
+    }
+  }
+
+  user -> sys.l1.e_request '提出商业问题与要的交付'
+  harness -> sys.l1.e_biz_mcp '取宏观/城市/公司/工商/文书证据'
+  harness -> sys.l1.e_open '概念解析与多源排序'
+  harness -> sys.l1.e_report '取财报/研报抽取'
+  harness -> sys.l1.e_daas '跑研究流水线/单店实体/看板/预警'
+  user -> sys.l1.e_wire '企业需求单/数据面操作'
+  sys.l1.e_request -> sys.l2.cap_source '先配信息源与口径'
+  sys.l1.e_biz_mcp -> sys.l2.cap_source '按域装配数据源'
+  sys.l1.e_open -> sys.l2.cap_macro '宏观/城市概念供给'
+  sys.l1.e_open -> sys.l2.cap_corp '公司与行业概念供给'
+  sys.l1.e_report -> sys.l2.cap_corp '财报/研报证据'
+  sys.l1.e_report -> sys.l2.cap_chain '行业规则与观点'
+  sys.l1.e_daas -> sys.l2.cap_store '单店实体/计算器/看板'
+  sys.l1.e_daas -> sys.l2.cap_corp '研究包/报告/预警'
+  sys.l1.e_daas -> sys.l2.cap_macro '宏观序列/看板'
+  sys.l1.e_daas -> sys.l2.cap_chain '行业面板实证'
+  sys.l1.e_wire -> sys.l3.mech_mcp '需求单/数据面/市场操作'
+  sys.l2.cap_source -> sys.l3.mech_mcp '按地图取证并标缺口'
+  sys.l2.cap_source -> sys.l3.mech_skills '装配技能/计算器'
+  sys.l2.cap_store -> sys.l3.mech_skills 'mb-business-checkup + 3 计算器'
+  sys.l2.cap_store -> sys.l3.mech_calc '算单店账并标代理信号'
+  sys.l2.cap_store -> sys.l3.mech_research '落单店实体/看板/跟踪'
+  sys.l2.cap_macro -> sys.l3.mech_skills '宏观周期/区域比较'
+  sys.l2.cap_macro -> sys.l4.d_macro '取宏观/城市/国家序列'
+  sys.l2.cap_chain -> sys.l3.mech_skills '行业链分析'
+  sys.l2.cap_chain -> sys.l4.d_company 'GTA 面板/财报/行业观点实证'
+  sys.l2.cap_corp -> sys.l3.mech_skills '基本面/财报周期/估值/个股'
+  sys.l2.cap_corp -> sys.l4.d_company '三表/现金流/红旗/估值通道'
+  sys.l3.mech_skills -> sys.l3.mech_research '按五阶段产出研究包/报告'
+  sys.l3.mech_calc -> sys.l4.d_store '公式/输入/来源与计算输出'
+  sys.l3.mech_research -> sys.l3.mech_gate '证据/缺口/越界判定'
+  sys.l3.mech_research -> sys.l4.d_deliver '生成看板/报告/建议/计划书草稿'
+  sys.l3.mech_mcp -> sys.l3.mech_gate '缺数据/域不可用/授权判定'
+  sys.l3.mech_mcp -> sys.l4.d_macro '来源+期数'
+  sys.l3.mech_mcp -> sys.l4.d_company '来源+批次/期数'
+  sys.l3.mech_gate -> sys.l4.d_gap '未验证/缺口/模板待建登记'
+  sys.l4.d_macro -> sys.l2.cap_macro '周期/景气/区域读数'
+  sys.l4.d_company -> sys.l2.cap_corp '基本面/财报/同业分位'
+  sys.l4.d_company -> sys.l2.cap_chain '产业链实证读数'
+  sys.l4.d_store -> sys.l2.cap_store '算账/现金流与假设'
+  sys.l4.d_macro -> sys.l5.out_insight '信息源与指标清单'
+  sys.l4.d_company -> sys.l5.out_insight '信息源与指标清单'
+  sys.l4.d_store -> sys.l5.out_trace '公式/输入/来源可复核'
+  sys.l4.d_deliver -> sys.l5.out_decision '看板/建议/商业计划书/投资建议卡'
+  sys.l2.cap_store -> sys.l5.out_decision '行动清单 + 商业计划书'
+  sys.l2.cap_corp -> sys.l5.out_decision '投资建议卡'
+  sys.l2.cap_chain -> sys.l5.out_decision '行业链结论与风险'
+  sys.l2.cap_macro -> sys.l5.out_decision '宏观/国家定位与传导'
+  sys.l4.d_gap -> sys.l5.out_verified '缺口与未验证如实标注'
+  sys.l3.mech_gate -> sys.l5.out_boundary '缺失/越界/冲突收场'
+}
+
+views {
+  view capability {
+    title '柏讯 · 商业分析（商业与投研决策）· 五层能力与边界'
+    description 'L1 商业问题与数据入口 → L2 信息源/单店/宏观/产业链/公司能力 → L3 42 技能/计算器/研究流水线/证据门 → L4 宏观公司单店数据与缺口 → L5 建议/计划书/看板/边界'
+    include user, harness, sys.**
+  }
+
+  dynamic view delivery-trace {
+    title '一次早餐店商业分析 · 从开店问题到建议/商业计划书/边界'
+    description '覆盖信息源装配、单店算账、信号代理标注、建议与商业计划书交付、缺口/边界收场'
+    variant sequence
+    user -> sys.l1.e_request '深圳南山开早餐店，要选址/算账/建议/商业计划书'
+    sys.l1.e_request -> sys.l2.cap_source '先给信息源地图（城市面板/年鉴/工商/信号包/计算器）'
+    sys.l2.cap_source -> sys.l2.cap_store '装配 mb-business-checkup + 3 计算器 + 餐饮信号包'
+    sys.l2.cap_store -> sys.l3.mech_calc '输入租金/人工/客单价/投入假设计算'
+    sys.l3.mech_calc -> sys.l4.d_store '盈亏平衡/成本结构/现金流 + 公式与来源'
+    sys.l2.cap_store -> sys.l3.mech_research '单店入 DAAS 实体并生成看板'
+    sys.l2.cap_store -> sys.l5.out_decision '3–5 条行动建议 + 商业计划书（模板待建标注）'
+    sys.l3.mech_gate -> sys.l5.out_boundary '缺基数阻断 / 信号包未装降级 / 越界退回'
+    sys.l4.d_gap -> sys.l5.out_verified '代理信号/模板/未验证如实标注'
+  }
+}

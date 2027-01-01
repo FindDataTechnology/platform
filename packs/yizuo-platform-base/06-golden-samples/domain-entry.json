@@ -1,0 +1,199 @@
+{
+  "id": "yizuo-platform",
+  "visibility": "internal",
+  "label": "壹座（Platform · AI 执行底座）",
+  "label_en": "Base (Platform · AI execution)",
+  "tagline": "AI 执行底座：建团队、跑工作面，权限与运行记录可查（内部试用）",
+  "tagline_en": "AI execution base: build teams, run work surfaces, with inspectable permissions and run records (internal trial)",
+  "line": "base",
+  "lineLabel": "壹座 Base",
+  "lineLabel_en": "Base",
+  "entry": {
+    "kind": "web",
+    "name": "壹座",
+    "name_en": "Platform",
+    "url": "https://platform.finddatatech.cloud/"
+  },
+  "access": "login",
+  "intro": "壹座是 AI 执行底座：组建、管理、运行智能体团队与工作面，团队与工作面权限由统一 RBAC 裁决。需登录（当前无自助注册/只读演示 workspace）。",
+  "intro_en": "Base is the AI execution base: build, manage and run agent teams and work surfaces, with team and work-surface permissions decided by unified RBAC. Sign-in required (no self-serve signup or read-only demo workspace yet).",
+  "state": "surface-only",
+  "externalLinkAllowed": false,
+  "dossier": {
+    "problem": "团队要把多个智能体组织起来干活，缺一个能建队、分配角色、跑工作面并留下运行记录的执行底座。",
+    "problem_en": "A team organizing several agents to do real work lacks an execution base to build the team, assign roles, run work surfaces and keep run records.",
+    "outcomes": [
+      {
+        "zh": "按角色装配 workspace：套装、专家与首屏",
+        "en": "Assemble a workspace by role: packs, expert and first screen"
+      },
+      {
+        "zh": "智能体团队可按模板实例化并值守",
+        "en": "Agent teams instantiate from templates and stay on duty"
+      },
+      {
+        "zh": "工作面、运行记录与权限裁决可查，用量可结算",
+        "en": "Work surfaces, run records and permission decisions are inspectable; usage is settleable"
+      }
+    ],
+    "quickstart": "在壹座里用「法律」角色开一个 workspace，看看首配装了什么。",
+    "quickstart_en": "Open a workspace with the legal role in Base and show what the first-run setup provisions.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "内部智能体团队",
+          "en": "Internal agent teams"
+        },
+        {
+          "zh": "需要该领域结果而非通用聊天的人",
+          "en": "People who need this domain's result, not generic chat"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "只需要通用聊天的人",
+          "en": "People who only need generic chat"
+        },
+        {
+          "zh": "要求平台替代专业判断的人",
+          "en": "People expecting the platform to replace professional judgment"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "提出一句该领域的请求",
+        "en": "Ask one domain request"
+      },
+      {
+        "zh": "agent 调用该领域登记的工具",
+        "en": "The agent calls the domain's registered tools"
+      },
+      {
+        "zh": "返回带出处/来源的结果",
+        "en": "A result returns with provenance"
+      }
+    ],
+    "included": {
+      "packs": [
+        "平台指南"
+      ],
+      "skills": [],
+      "mcp": [],
+      "tools": null
+    },
+    "boundaries": [
+      {
+        "zh": "内部试用，需邀请；没有公开 demo",
+        "en": "Internal trial by invitation; no public demo"
+      },
+      {
+        "zh": "能力边界以实际返回与凭据为准",
+        "en": "The actual return and credentials define the boundary"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "怎么试？",
+        "q_en": "How to try?",
+        "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+        "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+      },
+      {
+        "q_zh": "需要凭据吗？",
+        "q_en": "Are credentials needed?",
+        "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+        "a_en": "Depends on the channel; the entry is hidden without credentials"
+      }
+    ],
+    "distinct": "唯一能按角色装配 workspace（套装+专家+首屏）、实例化智能体团队值守、权限由统一 RBAC 裁决且工作面与运行记录可查可结算的 AI 执行底座。",
+    "distinct_en": "The only AI execution base that assembles workspaces by role (packs+expert+first-screen), instantiates agent teams on duty, decides permissions through unified RBAC, and makes work surfaces and run records inspectable and settleable.",
+    "solves": [
+      {
+        "step": {
+          "zh": "团队组多智能体干活，缺建队、分角色、跑工作面、留运行记录的执行底座",
+          "en": "Team organizing multiple agents lacks execution base to build team, assign roles, run work surfaces, keep run records"
+        },
+        "evidence": {
+          "zh": "壹座 workspace 按角色装配（首配套装+专家+首屏），agent 团队按模板实例化值守，运行记录含 cells、turns、usage 可结算（paas 内部实测）",
+          "en": "Base workspace assembles by role (first-run packs+expert+first-screen); agent teams instantiate from templates on duty; run records contain cells, turns, usage, settleable (paas internal live)"
+        }
+      },
+      {
+        "step": {
+          "zh": "没有自助注册与只读演示 workspace，外部无法试用",
+          "en": "No self-serve signup or read-only demo workspace; external cannot trial"
+        },
+        "evidence": {
+          "zh": "domain-demo-readiness.json yizuo-platform credentials.kind=forward_auth，Logto 无 ROPC，脚本造不出登录态；当前无公开 demo（只读 workspace 尚未发布）",
+          "en": "domain-demo-readiness.json yizuo-platform credentials.kind=forward_auth, Logto has no ROPC, scripts cannot forge login; no public demo yet (read-only workspace not released)"
+        }
+      },
+      {
+        "step": {
+          "zh": "工作面与运行记录不可见，用量不可结算",
+          "en": "Work surfaces and run records not inspectable; usage not settleable"
+        },
+        "evidence": {
+          "zh": "workspace 内 cells、turns、usage 均可查，结算按角色记录（fd-caas 与 paas 内部账本可核）",
+          "en": "workspace cells, turns, usage all inspectable; settlement recorded by role (fd-caas and paas internal ledger verifiable)"
+        }
+      }
+    ],
+    "uses_reason": {
+      "zh": "壹座是各方案背书的执行底座本身，没有挂现有能力域",
+      "en": "Base is the execution surface behind every solution; it registers no capability domain of its own"
+    },
+    "uses": []
+  },
+  "demo": null,
+  "status": {
+    "kind": "internal",
+    "last_verified": "2026-12-26",
+    "time_to_try_sec": null
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-25T18:08:34+00:00",
+    "public_ok": true,
+    "click_ok": null,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "pack",
+    "packs": [
+      "平台指南"
+    ],
+    "recipe": null
+  },
+  "distinct": {
+    "zh": "唯一能按角色装配 workspace（套装+专家+首屏）、实例化智能体团队值守、权限由统一 RBAC 裁决且工作面与运行记录可查可结算的 AI 执行底座。",
+    "en": "The only AI execution base that assembles workspaces by role (packs+expert+first-screen), instantiates agent teams on duty, decides permissions through unified RBAC, and makes work surfaces and run records inspectable and settleable."
+  },
+  "solves": [
+    {
+      "problem_zh": "团队组多智能体干活，缺建队、分角色、跑工作面、留运行记录的执行底座",
+      "problem_en": "Team organizing multiple agents lacks execution base to build team, assign roles, run work surfaces, keep run records",
+      "evidence_zh": "壹座 workspace 按角色装配（首配套装+专家+首屏），agent 团队按模板实例化值守，运行记录含 cells、turns、usage 可结算（paas 内部实测）",
+      "evidence_en": "Base workspace assembles by role (first-run packs+expert+first-screen); agent teams instantiate from templates on duty; run records contain cells, turns, usage, settleable (paas internal live)"
+    },
+    {
+      "problem_zh": "没有自助注册与只读演示 workspace，外部无法试用",
+      "problem_en": "No self-serve signup or read-only demo workspace; external cannot trial",
+      "evidence_zh": "domain-demo-readiness.json yizuo-platform credentials.kind=forward_auth，Logto 无 ROPC，脚本造不出登录态；当前无公开 demo（只读 workspace 尚未发布）",
+      "evidence_en": "domain-demo-readiness.json yizuo-platform credentials.kind=forward_auth, Logto has no ROPC, scripts cannot forge login; no public demo yet (read-only workspace not released)"
+    },
+    {
+      "problem_zh": "工作面与运行记录不可见，用量不可结算",
+      "problem_en": "Work surfaces and run records not inspectable; usage not settleable",
+      "evidence_zh": "workspace 内 cells、turns、usage 均可查，结算按角色记录（fd-caas 与 paas 内部账本可核）",
+      "evidence_en": "workspace cells, turns, usage all inspectable; settlement recorded by role (fd-caas and paas internal ledger verifiable)"
+    }
+  ],
+  "uses": [],
+  "uses_reason": {
+    "zh": "壹座是各方案背书的执行底座本身，没有挂现有能力域",
+    "en": "Base is the execution surface behind every solution; it registers no capability domain of its own"
+  }
+}

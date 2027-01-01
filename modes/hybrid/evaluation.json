@@ -1,0 +1,25 @@
+{
+  "schema": "tide-mode-eval-profile/1",
+  "mode": "hybrid",
+  "taskClasses": {
+    "implementation": 0.8,
+    "spec-contract": 0.7,
+    "exploration": 0.5,
+    "documentation": 0.55,
+    "large-cross-cutting": 0.75,
+    "maintenance": 0.6,
+    "unknown": 0.5
+  },
+  "slo": {
+    "verifiedCompletionRate": 0.9,
+    "firstPassRate": 0.65,
+    "maxHumanInterventionRate": 0.15,
+    "maxConflictRate": 0.08
+  },
+  "strengths": [
+    "规格与实现兼顾"
+  ],
+  "knownFailureModes": [
+    "阶段选择依赖执行者判断"
+  ]
+}

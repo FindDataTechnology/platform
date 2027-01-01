@@ -1,0 +1,27 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "serious-text",
+  "pattern": "retrieval-catalog",
+  "module": "freshness-evidence",
+  "summary": "抓取新鲜度/版本与失效校验证据链已落地。",
+  "evidence": [
+    "path:lib/legal-text-citation-validity.js",
+    "path:lib/legal-text-citation-validity.test.js",
+    "path:lib/legal-text-citations.js",
+    "path:scripts/test-serious-text-stories.mjs"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/legal-text-citation-validity.test.js lib/legal-text-citations.test.js"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
+}

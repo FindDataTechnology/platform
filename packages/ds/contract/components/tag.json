@@ -1,0 +1,87 @@
+{
+  "name": "Tag",
+  "status": "stable",
+  "summary": "状态与分类标记。它不是按钮，也不承载长文本。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Tag",
+    "strategy": "native",
+    "base": "self",
+    "baseComponent": "Tag",
+    "cssClass": "ds-tag"
+  },
+  "variants": {
+    "tone": [
+      "neutral",
+      "brand",
+      "success",
+      "warning",
+      "danger"
+    ],
+    "size": [
+      "sm",
+      "md"
+    ]
+  },
+  "props": [
+    {
+      "name": "tone",
+      "type": "string",
+      "required": false,
+      "default": "neutral",
+      "enum": [
+        "neutral",
+        "brand",
+        "success",
+        "warning",
+        "danger"
+      ],
+      "description": "语义色；颜色必须与含义绑定，不能只按好看选"
+    },
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "sm",
+      "enum": [
+        "sm",
+        "md"
+      ],
+      "description": "尺寸"
+    },
+    {
+      "name": "children",
+      "type": "string",
+      "required": true,
+      "description": "短文本，建议 ≤ 6 字"
+    }
+  ],
+  "a11y": [
+    "仅靠颜色区分的状态不可接受；文案本身要能读懂",
+    "可点击的标签必须改成可聚焦元素，不能只加 onClick"
+  ],
+  "antiPatterns": [
+    {
+      "id": "TG-01",
+      "bad": "同一列表里 5 种颜色标签混用",
+      "good": "状态枚举确定后，颜色映射固定且不超过 4 种",
+      "why": "颜色过多等于没有语义"
+    },
+    {
+      "id": "TG-02",
+      "bad": "<Tag onClick={...}>删除</Tag>",
+      "good": "用 Button size=\"sm\" variant=\"ghost\"",
+      "why": "标签不可聚焦，键盘用户无法触发"
+    }
+  ],
+  "examples": [
+    {
+      "title": "状态标记",
+      "code": "<Tag tone=\"success\">已生效</Tag>"
+    }
+  ],
+  "telemetry": {
+    "events": {},
+    "note": "纯展示组件：只有全局 render（挂载一次），不采集交互。"
+  }
+}

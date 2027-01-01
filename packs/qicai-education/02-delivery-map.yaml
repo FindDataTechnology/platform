@@ -1,0 +1,141 @@
+# 02 · 产品交付图（canonical 真源；PNG/HTML 由 render-views.mjs 渲染）
+# 槽位：② 产品交付图 ｜ rev: 1 ｜ 更新：2026-12-28
+# 口径：stage_status / outcome_status 定义见 05-glossary-and-rules.yaml
+
+schema: "delivery-map/1"
+slot: "delivery-map"
+project: "qicai-education"
+rev: 1
+updated: "2026-12-28"
+eyebrow: "领域解决方案 · 柏讯 Wire / wire"
+title: "教育（启材 · 学习伙伴与备课套件） · 产品交付图"
+sub: "教师、教研团队与智能体读同一本判过许可的教育素材目录：每条素材带许可层与可回访来源， 网页匿名可查，商业平台只进元数据，订阅盯梢替代反复手动检索。\n主链路：入口 → 能力装配 → 执行取证 → 交付 → 边界异常；状态枚举全部命中 05 口径表。"
+inputs:
+  label: "输入"
+  chips:
+    - text: "输入：在启材检索「初中物理」的许可素材，给出来源与许可层。"
+      tone: "blue"
+    - text: "入口：启材 · 教育素材目录（web）"
+      tone: "teal"
+    - text: "能力面：packs 2 / skills 6 / MCP 3"
+      tone: "slate"
+    - text: "证据：3 条目录证据 · stale 0 条"
+      tone: "green"
+  guard: "边界：商业平台只存元数据与外链，不取正文"
+footer_source: "FACET domains.json#education（2026-12-26T21:35:20+00:00） · sources/product-blueprints/education.yaml v5 · 本包 01/05/06"
+stations:
+  - id: "entry"
+    num: "01"
+    title: "入口与请求"
+    command: "https://qicai.finddatatech.cloud/  ·  web"
+    desc: "打开启材学习页，让学习伙伴按我的学习状态列出今天该复习的知识点与原因。"
+    outputs:
+      - "请求：在启材检索「初中物理」的许可素材，给出来源与许可层。"
+      - "入口：启材 · 教育素材目录（web） · access=none · state=surface-only"
+    exits:
+      kind: "stage"
+      states:
+        - "intake_grounded"
+    badges:
+      - text: "有 demo prompt"
+        tone: "g"
+  - id: "assemble"
+    num: "02"
+    title: "能力装配"
+    command: "packs 2 / skills 6 / MCP 3"
+    desc: "agent 调用该领域登记的工具"
+    outputs:
+      - "packs：启材 · 备课套件、启材 · 学习伙伴"
+      - "skills：edu-lesson-plan、edu-quiz-rubric、edu-license-audit"
+      - "MCP：edu-catalog、edu-classroom、edu-learning"
+    exits:
+      kind: "stage"
+      states:
+        - "capability_assembled"
+  - id: "execute"
+    num: "03"
+    title: "执行与取证"
+    command: "edu"
+    desc: "返回带出处/来源的结果"
+    outputs:
+      - "执行口径：返回带出处/来源的结果"
+      - "证据步骤：agent 调用该领域登记的工具"
+      - "证据读数：目录未附逐条读数，需以实际入口回执为准"
+    exits:
+      kind: "stage"
+      states:
+        - "execution_grounded"
+    badges: []
+  - id: "deliver"
+    num: "04"
+    title: "交付结果"
+    command: "每条素材带许可层、可回访来源与采集时间，人与智能体读同一份记录"
+    desc: "你会看到带许可层、来源与采集时间的素材列表。"
+    outputs:
+      - "目录 O1：每条素材带许可层、可回访来源与采集时间，人与智能体读同一份记录"
+      - "目录 O2：「启材 · 学习伙伴」按 208 个知识点图谱做先修门控与 FSRS-6 到期复习，学生可在 /lea…"
+      - "蓝图 O1：网页匿名可查的素材目录，每条带许可层与可回访来源——已达成：2026-12-06 首页真实抓取 示例卡…"
+      - "蓝图 O2：目标行为——智能体经只读 MCP 取到与网页同一份记录（同一许可层/来源/采集时间） （web/pub…"
+    exits:
+      kind: "stage"
+      states:
+        - "artifact_ready"
+  - id: "boundary"
+    num: "05"
+    title: "边界与异常出口"
+    command: "边界：商业平台只存元数据与外链，不取正文"
+    desc: "越界、缺凭据、证据 stale 或源不可达时必须如实标注；不补造、不外推、不把规划口径写成线上实测。"
+    outputs:
+      - "边界：学习页 /learn 使用匿名 cookie 轻量身份，不是账号体系；掌握度只来自作答证据，不承诺提分或替代教师判断"
+      - "边界：先修门控、慢答与 FSRS-6 调度采用默认阈值/参数（0.75、90 秒、权重 0.4），尚未经真实学习者校准"
+    exits:
+      kind: "outcome"
+      states:
+        - "delivered"
+    outcomes:
+      - label: "已交付（按目录/蓝图口径，带来源与边界）"
+        state: "delivered"
+      - label: "降级（证据 stale / 入口受限，显式标注）"
+        state: "degraded"
+        note: "（目录 stale 0 条）"
+      - label: "阻断（缺凭据 / 通道未开 / 上游失败）"
+        state: "blocked"
+      - label: "越界（超出领域边界或受众不适用）"
+        state: "out_of_scope"
+status_legend:
+  title: "状态图例（outcome_status · 汇总层）"
+  rows:
+    - state: "delivered"
+      tone: "g"
+      text: "结果按目录/蓝图口径交付，带来源与边界"
+    - state: "degraded"
+      tone: "a"
+      text: "入口/证据受限或 stale，必须显式标注"
+    - state: "blocked"
+      tone: "r"
+      text: "缺凭据、通道未开或上游失败，停止外推"
+    - state: "out_of_scope"
+      tone: "v"
+      text: "超过领域边界或受众不适用，转人工/退回"
+key_numbers:
+  title: "关键数字（来自目录与蓝图）"
+  items:
+    - v: "v5"
+      k: "产品蓝图版本"
+    - v: "7"
+      k: "目录 faces"
+    - v: "3"
+      k: "MCP / 工具数"
+    - v: "3 / 0"
+      k: "solves 证据 / stale"
+    - v: "17"
+      k: "用户故事"
+    - v: "7"
+      k: "outcomes（蓝图+目录）"
+boundary:
+  title: "明确不做"
+  items:
+    - "商业平台只存元数据与外链，不取正文"
+    - "学习页 /learn 使用匿名 cookie 轻量身份，不是账号体系；掌握度只来自作答证据，不承诺提分或替代教师判断"
+    - "先修门控、慢答与 FSRS-6 调度采用默认阈值/参数（0.75、90 秒、权重 0.4），尚未经真实学习者校准"
+    - "能力边界以实际返回与凭据为准"

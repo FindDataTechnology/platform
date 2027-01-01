@@ -1,0 +1,131 @@
+{
+  "schema": "object-registry/1",
+  "templates": {
+    "doc-architecture-spec": {
+      "1.0.0": {
+        "digest": "sha256:659684bf028208116eba9d560ada4a2c22cc74ad640f74818a0e32c49fbcbf7a",
+        "objectType": "document",
+        "kind": "architecture-spec",
+        "title": "架构规格（有限边界机制）",
+        "status": "deprecated",
+        "fileCount": 3,
+        "replacedBy": {
+          "id": "doc-architecture-spec",
+          "version": "1.1.0",
+          "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+        }
+      },
+      "1.1.0": {
+        "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003",
+        "objectType": "document",
+        "kind": "architecture-spec",
+        "title": "架构规格（有限边界机制）",
+        "status": "active",
+        "fileCount": 4
+      }
+    },
+    "doc-capability-solution": {
+      "1.0.0": {
+        "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459",
+        "objectType": "document",
+        "kind": "capability-solution",
+        "title": "领域能力解决方案",
+        "status": "deprecated",
+        "fileCount": 3,
+        "replacedBy": {
+          "id": "doc-capability-solution",
+          "version": "1.1.0",
+          "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+        }
+      },
+      "1.1.0": {
+        "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76",
+        "objectType": "document",
+        "kind": "capability-solution",
+        "title": "领域能力解决方案",
+        "status": "active",
+        "fileCount": 3
+      }
+    },
+    "doc-change-summary": {
+      "1.0.0": {
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7",
+        "objectType": "document",
+        "kind": "change-summary",
+        "title": "变更摘要",
+        "status": "active",
+        "fileCount": 3
+      }
+    },
+    "doc-module-spec": {
+      "1.0.0": {
+        "digest": "sha256:7a5b401afc3f32ef4f9c4a7bf8951847c45f881604c69457eda0c02565748cc8",
+        "objectType": "document",
+        "kind": "module-spec",
+        "title": "可插拔模块规格",
+        "status": "active",
+        "fileCount": 3
+      }
+    },
+    "doc-bdd-scenarios": {
+      "1.0.0": {
+        "digest": "sha256:fe11e1a37db1738946655e4bb529c62d55440ccee1bee48cfab2758c95a1bec6",
+        "objectType": "document",
+        "kind": "bdd-scenarios",
+        "title": "BDD 行为规格",
+        "status": "active",
+        "fileCount": 3
+      }
+    },
+    "doc-ddd-domain-model": {
+      "1.0.0": {
+        "digest": "sha256:9c793054f582fb97ed848eba42eb0e5dcd1e2236fd5f4d46bd61901c7809b109",
+        "objectType": "document",
+        "kind": "domain-model",
+        "title": "DDD 领域模型",
+        "status": "active",
+        "fileCount": 3
+      }
+    },
+    "doc-discovery-brief": {
+      "1.0.0": {
+        "digest": "sha256:b5696d502a20dbb2ce046490de7206ffe8a7807a13a0ecb37bab1b8db2fc85e2",
+        "objectType": "document",
+        "kind": "discovery-brief",
+        "title": "Discovery 探索简报",
+        "status": "active",
+        "fileCount": 3
+      }
+    },
+    "doc-spec-driven-spec": {
+      "1.0.0": {
+        "digest": "sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe",
+        "objectType": "document",
+        "kind": "spec-driven-spec",
+        "title": "Spec-Driven 规格",
+        "status": "active",
+        "fileCount": 3
+      }
+    },
+    "doc-tdd-test-plan": {
+      "1.0.0": {
+        "digest": "sha256:2e991db5465d887a3575f55b7436588862cbe6dec8b140f93c2333da5b0b0bb4",
+        "objectType": "document",
+        "kind": "test-plan",
+        "title": "TDD 测试计划",
+        "status": "active",
+        "fileCount": 3
+      }
+    },
+    "doc-business-plan": {
+      "1.0.0": {
+        "digest": "sha256:ba3f828c6d4a5f344834e60a6fcc730156e60ea589821d491fd6bee9cd7f8d96",
+        "objectType": "document",
+        "kind": "business-plan",
+        "title": "商业计划书",
+        "status": "active",
+        "fileCount": 3
+      }
+    }
+  }
+}

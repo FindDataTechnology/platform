@@ -1,0 +1,626 @@
+{
+  "schema": "mobile-parity-classification/1",
+  "updated": "2026-12-31",
+  "note": "三端能力对账的唯一人工决策表：每条 web 可达页面路由必须在此声明 miniapp 与 app 的状态（已有/计划中/明确不做）。已有必须带该端已解析页面/路由的 ref；计划中/明确不做必须写 reason。新增 web 页面路由未登记 → scripts/mobile-parity-gate.mjs 判红并生成 Tide 候选。",
+  "entries": [
+    {
+      "web": "/",
+      "capability": "首页/落地",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/chat/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/"
+      }
+    },
+    {
+      "web": "/chat/:sessionId?",
+      "capability": "对话",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/chat/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/"
+      }
+    },
+    {
+      "web": "/projects",
+      "capability": "项目",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/projects/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/projects"
+      }
+    },
+    {
+      "web": "/inbox",
+      "capability": "待办",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/inbox/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/inbox"
+      }
+    },
+    {
+      "web": "/knowledge",
+      "capability": "知识/文档",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读优先（O3）；只读投影，不做移动端文档编辑"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读优先（O3）；只读投影，不做移动端文档编辑"
+      }
+    },
+    {
+      "web": "/resources",
+      "capability": "资源",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/resources/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/resources"
+      }
+    },
+    {
+      "web": "/memory",
+      "capability": "记忆",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      }
+    },
+    {
+      "web": "/agents",
+      "capability": "智能体市场",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      }
+    },
+    {
+      "web": "/agents/:packId",
+      "capability": "智能体详情",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）；安装/交易动作留桌面"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）；安装/交易动作留桌面"
+      }
+    },
+    {
+      "web": "/domains",
+      "capability": "领域",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      }
+    },
+    {
+      "web": "/domains/:id",
+      "capability": "领域详情",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图（cand-mobile-control-plane-read）"
+      }
+    },
+    {
+      "web": "/abilities",
+      "capability": "能力目录",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+      }
+    },
+    {
+      "web": "/abilities/board",
+      "capability": "能力组合看板",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/abilities-board/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/abilities-board"
+      }
+    },
+    {
+      "web": "/abilities/:abilityId",
+      "capability": "能力解释详情",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/ability-detail/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/ability-detail"
+      }
+    },
+    {
+      "web": "/recruitment",
+      "capability": "招聘投递读面",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "设备侧受控投递面（需设备在线 + write_enabled），非移动客户端能力"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "设备侧受控投递面（需设备在线 + write_enabled），非移动客户端能力"
+      }
+    },
+    {
+      "web": "/channels",
+      "capability": "渠道",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "渠道/机器人配置属设置与重编辑面，非目标：不在移动端实现重型编辑"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "渠道/机器人配置属设置与重编辑面，非目标：不在移动端实现重型编辑"
+      }
+    },
+    {
+      "web": "/tuning",
+      "capability": "原生调优",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "技能演化/调优配置面属桌面编辑能力（非目标：重编辑留桌面）"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "技能演化/调优配置面属桌面编辑能力（非目标：重编辑留桌面）"
+      }
+    },
+    {
+      "web": "/apps",
+      "capability": "应用中心",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图候补（O3）；安装动作留桌面"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图候补（O3）；安装动作留桌面"
+      }
+    },
+    {
+      "web": "/trace/:turnId",
+      "capability": "轨迹诊断详情",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "排障诊断详情为桌面面（非目标：不重做桌面控制台）"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "排障诊断详情为桌面面（非目标：不重做桌面控制台）"
+      }
+    },
+    {
+      "web": "/tasks",
+      "capability": "定时任务",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/cron/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/cron"
+      }
+    },
+    {
+      "web": "/flows",
+      "capability": "任务流看板",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读视图候补（O3）；移动端只读"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读视图候补（O3）；移动端只读"
+      }
+    },
+    {
+      "web": "/tide",
+      "capability": "Tide 看板",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/tide/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/tide"
+      }
+    },
+    {
+      "web": "/comm",
+      "capability": "交流中心",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读视图候补（O3）；移动端只读"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读视图候补（O3）；移动端只读"
+      }
+    },
+    {
+      "web": "/product-blueprints",
+      "capability": "产品蓝图故事状态",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读首屏（cand-mobile-control-plane-read，S-mobile-control-plane-read A1）"
+      }
+    },
+    {
+      "web": "/fleet",
+      "capability": "机群快照",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+      }
+    },
+    {
+      "web": "/fleets",
+      "capability": "机群列表",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+      }
+    },
+    {
+      "web": "/fleets/:fleetId",
+      "capability": "机群详情",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群与机器只读视图（S-mobile-fleet-status，cand-mobile-control-plane-read）"
+      }
+    },
+    {
+      "web": "/fleets/:fleetId/console",
+      "capability": "团队控制台",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群只读视图候补（S-mobile-fleet-status）；编辑动作留桌面"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "机群只读视图候补（S-mobile-fleet-status）；编辑动作留桌面"
+      }
+    },
+    {
+      "web": "/teams/directory",
+      "capability": "团队通讯录",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图候补（O3）"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面只读视图候补（O3）"
+      }
+    },
+    {
+      "web": "/machines",
+      "capability": "机器状态",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/facet-work/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/facet-work"
+      }
+    },
+    {
+      "web": "/zhiyu",
+      "capability": "智语列表",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/zhiyu/list/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/zhiyu"
+      }
+    },
+    {
+      "web": "/zhiyu/:roomId",
+      "capability": "智语房间",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/zhiyu/room/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/zhiyu/:roomId"
+      }
+    },
+    {
+      "web": "/meetings/:meetingId",
+      "capability": "会议室",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "实时视频会议房间依赖桌面端会议配置开关，未纳入 mobile-clients v1 范围"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "实时视频会议房间依赖桌面端会议配置开关，未纳入 mobile-clients v1 范围"
+      }
+    },
+    {
+      "web": "/boards/:line",
+      "capability": "业务线看板",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读视图候补（O3）；移动端只读"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "控制面读视图候补（O3）；移动端只读"
+      }
+    },
+    {
+      "web": "/office",
+      "capability": "办公文档",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "非目标：不在移动端实现批量文件处理/办公文档编辑"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "非目标：不在移动端实现批量文件处理/办公文档编辑"
+      }
+    },
+    {
+      "web": "/sentinel/facet-components",
+      "capability": "组件哨兵调试页",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "内部组件调试哨兵页，非产品能力"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "内部组件调试哨兵页，非产品能力"
+      }
+    },
+    {
+      "web": "/external/:appId",
+      "capability": "外部嵌入服务",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "外部服务 iframe 嵌入车道，小程序不支持任意 iframe 嵌入"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "外部服务 iframe 嵌入车道，原生端不承载"
+      }
+    },
+    {
+      "web": "/legal/terms",
+      "capability": "用户协议",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/legal/terms/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/legal/terms"
+      }
+    },
+    {
+      "web": "/legal/privacy",
+      "capability": "隐私政策",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/legal/privacy/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/legal/privacy"
+      }
+    },
+    {
+      "web": "/settings/:section",
+      "capability": "设置",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "移动端只保留账号/语言/外观等轻设置，重配置留桌面（S-mobile-shell-one-nav）"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/settings"
+      }
+    },
+    {
+      "web": "/login",
+      "capability": "登录",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/login/index"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "原生端走设备配对（/pair）与绑定，无账号登录页"
+      }
+    },
+    {
+      "web": "/share/:rest",
+      "capability": "会话分享",
+      "miniapp": {
+        "status": "已有",
+        "ref": "pages/share/index"
+      },
+      "app": {
+        "status": "已有",
+        "ref": "/share"
+      }
+    },
+    {
+      "web": "/zhiyu/embed/:rest",
+      "capability": "智语访客嵌入车道",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "外部网站访客 iframe 车道，非小程序能力"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "外部网站访客 iframe 车道，非原生端能力"
+      }
+    },
+    {
+      "web": "/zhiyu/join/:rest",
+      "capability": "智语访客加入页",
+      "miniapp": {
+        "status": "明确不做",
+        "reason": "外部访客落地页，移动端用小程序卡/分享页承接"
+      },
+      "app": {
+        "status": "明确不做",
+        "reason": "外部访客落地页，非原生端页面"
+      }
+    },
+    {
+      "web": "/workbench",
+      "capability": "工作台",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "工作台五区壳（workbench five-zone shell，4abdca8dcb）新增的桌面工作台首页；移动端尚未排期，先按计划中登记"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "工作台五区壳（workbench five-zone shell，4abdca8dcb）新增的桌面工作台首页；移动端尚未排期，先按计划中登记"
+      }
+    },
+    {
+      "web": "/workbench/:specId",
+      "capability": "工作台对象聚焦",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "工作台对象聚焦检查器（workbench five-zone shell，4abdca8dcb）；移动端尚未排期，先按计划中登记"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "工作台对象聚焦检查器（workbench five-zone shell，4abdca8dcb）；移动端尚未排期，先按计划中登记"
+      }
+    },
+    {
+      "web": "/dashboards",
+      "capability": "领域工作台看板列表",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记"
+      }
+    },
+    {
+      "web": "/dashboards/:key",
+      "capability": "领域工作台看板详情",
+      "miniapp": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记；详情页沿用只读口径"
+      },
+      "app": {
+        "status": "计划中",
+        "since": "2026-12-30",
+        "reason": "领域工作台/看板读面（pack workbench，与 FACET 共用 packages/core 实现，/dashboards 与 /dashboards/:key）新增；移动端尚未排期，先按计划中登记；详情页沿用只读口径"
+      }
+    }
+  ]
+}

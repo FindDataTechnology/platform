@@ -1,0 +1,23 @@
+{
+  "schema": "ability/1",
+  "id": "model-training-job",
+  "name": "训练作业准备与外部执行",
+  "description": "只准入已验证且 ready 的训练包，生成确定性训练作业清单，并记录外部 trainer 执行或预构建 adapter 的证据链。",
+  "owner": "finddata/model-training",
+  "domain": "model-training",
+  "version": "1.0.0",
+  "contract": {
+    "input": "通过校验且 ready 的训练包、训练配置与外部 trainer 命令（或预构建 adapter 目录）。",
+    "output": "含 package_id、dataset_id、文件 digest、配置 hash 与随机种子的训练作业/adapter 记录。",
+    "boundary": "真实 GPU QLoRA/SFT 与权重加载依赖外部 trainer 与 GPU 资源；fixture adapter 只验证契约。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "model-training-job",
+      "content": "# 训练作业准备与外部执行\n\n## 何时使用\n当任务涉及「训练作业准备与外部执行」时加载本能力。只准入已验证且 ready 的训练包，生成确定性训练作业清单，并记录外部 trainer 执行或预构建 adapter 的证据链。\n\n## 输入与输出\n- 输入：通过校验且 ready 的训练包、训练配置与外部 trainer 命令（或预构建 adapter 目录）。\n- 输出：含 package_id、dataset_id、文件 digest、配置 hash 与随机种子的训练作业/adapter 记录。\n\n## 执行步骤\n1. 用 `prepare-training-job` 准入已校验且 ready 的训练包，写出确定性 job manifest。\n2. 用 `run-training-job` 调用外部 trainer 命令，或如实记录预构建 adapter 目录。\n\n## 护栏\n- 执行前在 zhiyantai-internal 仓库运行 `python scripts/bench_obs.py <command> --help` 确认真实参数；以命令输出与退出码为准，不编造结果。\n- 真实 GPU QLoRA/SFT 与权重加载依赖外部 trainer 与 GPU 资源；fixture adapter 只验证契约。\n- 不得用 fixture 结果冒充真实权重或真实训练指标。\n- 作业必须绑定已校验的 package_id 与数据 digest。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": []
+}

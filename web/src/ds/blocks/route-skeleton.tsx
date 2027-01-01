@@ -1,0 +1,1 @@
+../../../../packages/core/src/shared/ds/blocks/route-skeleton.tsx

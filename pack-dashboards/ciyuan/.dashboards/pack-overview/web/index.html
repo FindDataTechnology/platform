@@ -1,0 +1,515 @@
+<!doctype html>
+<!-- facet:custom-dashboard -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>萬星词元 · 管理看板</title>
+<style>
+  :root {
+    --bg: #0e1117; --panel: #161b24; --panel-2: #1c2330; --line: #2a3342;
+    --text: #eef2f7; --dim: #9aa8ba; --accent: #6db8ff; --accent-soft: #182b40;
+    --green: #4ade80; --amber: #fbbf24; --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body { padding: 22px 24px 18px; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 18px; }
+  .eyebrow { color: var(--accent); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
+  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: .5px; font-weight: 800; }
+  .sub { color: var(--dim); margin: 0 0 12px; font-size: 13.5px; line-height: 1.65; max-width: 980px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .badge { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; font-size: 12px; white-space: nowrap; }
+  .badge.soft { background: var(--panel); color: var(--dim); }
+  .badge.ok { color: var(--green); } .badge.warn { color: var(--amber); } .badge.bad { color: var(--red); }
+  .btn { margin-left: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 4px 11px; font-size: 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .live-panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; margin: 0 0 14px;
+  }
+  .live-panel[hidden] { display: none; }
+  .live-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .live-title { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--dim); }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .live-panel[data-live="live"] .live-dot { background: #4ade80; animation: live-pulse 1.8s ease-in-out infinite; }
+  .live-panel[data-live="offline"] .live-dot { background: #f87171; }
+  @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+  .live-actions { display: flex; gap: 6px; }
+  .live-btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; font-family: inherit;
+  }
+  .live-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .live-btn.primary { background: var(--accent-soft); color: var(--accent); }
+  .live-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .live-cell { background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; min-width: 0; }
+  .live-label { color: var(--dim); font-size: 10.5px; letter-spacing: .4px; }
+  .live-value { font-size: 14px; font-weight: 700; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live-hint { color: var(--dim); font-size: 10.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; margin: 0 0 14px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; min-width: 0; }
+  .kpi .k-label { color: var(--dim); font-size: 11.5px; line-height: 1.4; }
+  .kpi .k-value { color: var(--text); font-size: 22px; font-weight: 800; line-height: 1.25; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .k-hint { color: var(--dim); font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h2 { display: flex; align-items: center; gap: 10px; font-size: 14px; margin: 0 0 11px; color: var(--dim); font-weight: 700; letter-spacing: 1px; }
+  h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 15px 13px; position: relative; min-width: 0; }
+  .card::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+  .card h3 { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .card p, .card li { color: var(--dim); font-size: 12.5px; line-height: 1.6; }
+  .card ul { margin: 0; padding-left: 18px; }
+  .channels { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin: 8px 0 4px; }
+  .channel { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+  .ch-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 3px; }
+  .ch-detail { color: var(--dim); font-size: 11.5px; line-height: 1.5; word-break: break-word; margin: 4px 0 0; }
+  .notes { background: color-mix(in srgb, var(--accent) 5%, var(--panel)); border: 1px solid var(--line); border-radius: 9px; padding: 12px 15px; margin-bottom: 16px; }
+  .notes ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13px; }
+  .notes strong { color: var(--text); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--dim); font-weight: 600; font-size: 11px; letter-spacing: .5px; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+  td { padding: 6px 8px 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); color: var(--text); }
+  tr:last-child td { border-bottom: 0; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: var(--dim); }
+  .pill { display: inline-block; border-radius: 999px; padding: 0 8px; font-size: 11px; background: var(--panel-2); color: var(--dim); }
+  .pill.ok { color: var(--green); } .pill.warn { color: var(--amber); } .pill.bad { color: var(--red); }
+  .gap { border: 1px solid color-mix(in srgb, var(--amber) 35%, var(--line)); background: color-mix(in srgb, var(--amber) 6%, var(--panel)); border-radius: 8px; padding: 8px 10px; margin-bottom: 7px; color: var(--dim); font-size: 12.5px; }
+  .gap strong { color: var(--amber); }
+  .doctor-row { display: flex; align-items: flex-start; gap: 9px; padding: 7px 0; border-bottom: 1px dashed color-mix(in srgb, var(--line) 70%, transparent); }
+  .doctor-row:last-child { border-bottom: 0; }
+  .doctor-pill { flex: 0 0 66px; text-align: center; }
+  .doctor-body { flex: 1; min-width: 0; }
+  .doctor-label { font-weight: 600; font-size: 12.5px; }
+  .doctor-detail { color: var(--dim); font-size: 12px; margin-top: 1px; word-break: break-word; }
+  .doctor-fix { display: block; color: var(--amber); font-size: 11.5px; margin-top: 2px; }
+  .doctor-actions { border: 1px solid color-mix(in srgb, var(--amber) 35%, var(--line)); background: color-mix(in srgb, var(--amber) 6%, var(--panel)); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 12px; color: var(--dim); }
+  .doctor-actions strong { color: var(--amber); }
+  .doctor-actions ol { margin: 4px 0 0 18px; padding: 0; }
+  .doctor-actions li { margin: 2px 0; }
+  .empty { color: var(--dim); font-size: 12.5px; padding: 6px 0; }
+  .link { color: var(--accent); text-decoration: none; } .link:hover { text-decoration: underline; }
+  footer { border-top: 1px solid var(--line); padding-top: 11px; color: var(--dim); font-size: 11.5px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+  footer .live { color: var(--accent); }
+  @media (max-width: 720px) { body { padding: 16px 14px; } h1 { font-size: 22px; } .live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">FACET INFRA · LAYER 7 · READ-ONLY</div>
+    <h1>萬星词元 · 管理看板</h1>
+    <p class="sub">词元是独立服务：FACET 只按契约只读纳管健康、账号池、分组与用量摘要，不复制计费真源，不在本页修改任何配置。写操作请前往词元工作台。</p>
+    <div class="badges">
+      <span class="badge soft">v0.13.1 真实 Windows 直装加固 + Pack 0.13.1</span>
+      <span id="statusBadge" class="badge soft">加载中…</span>
+      <span id="doctorBadge" class="badge soft">自检加载中…</span>
+      <span id="checkedBadge" class="badge soft">等待快照</span>
+      <a id="workbenchLink" class="badge" href="#" target="_blank" rel="noopener" style="display:none">打开词元工作台</a>
+      <button id="refreshBtn" class="btn" type="button">刷新</button>
+    </div>
+  </header>
+
+  <section class="live-panel" id="facet-live-panel" hidden data-live="idle" aria-label="实时运行态">
+    <div class="live-head">
+      <div class="live-title"><span class="live-dot"></span><span id="live-state">运行态连接中…</span></div>
+      <div class="live-actions">
+        <button type="button" class="live-btn" data-live-action="refresh-runtime">刷新运行态</button>
+        <button type="button" class="live-btn primary" data-live-action="open-runtime">打开运行时页</button>
+      </div>
+    </div>
+    <div class="live-grid">
+      <div class="live-cell"><div class="live-label">FACET 构建</div><div class="live-value" id="live-build">—</div><div class="live-hint" id="live-built-at">—</div></div>
+      <div class="live-cell"><div class="live-label">发布版本</div><div class="live-value" id="live-release">—</div><div class="live-hint" id="live-update">—</div></div>
+      <div class="live-cell"><div class="live-label">本地运行时</div><div class="live-value" id="live-runtime">—</div><div class="live-hint" id="live-disk">—</div></div>
+      <div class="live-cell"><div class="live-label">本 Pack</div><div class="live-value" id="live-pack">—</div><div class="live-hint" id="live-pack-hint">—</div></div>
+    </div>
+  </section>
+
+  <div id="errorBox" class="gap" style="display:none"></div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="notes">
+    <ul>
+      <li><strong>边界：</strong>词元保持独立进程与数据；FACET 只从 <span class="mono">/api/infra/ciyuan/summary</span> 读同一份只读快照。</li>
+      <li><strong>写操作：</strong>账号、余额、API Key、分组、语音凭证都在词元工作台完成；本看板不提供写入口。</li>
+      <li><strong>缺口诚实：</strong>读不到的数据显示「—」，不补 0、不编造；具体原因列在「来源与缺口」。</li>
+      <li><strong>MCP 只读桥接：</strong>本 pack 声明 <span class="mono">ciyuan-admin</span>（6 个只读工具：dashboard / ops / groups / accounts / runtime status / doctor），支持 operator stdio 与 <span class="mono">fd-mcp-gateway</span> 双通道；下方卡片分别显示声明绑定与两条通道的只读检测状态（mcp.json / 网关目录），未挂载时不会假装可用。</li>
+      <li><strong>本地部署自检：</strong>下方向导读取 <span class="mono">details.localRecipe</span> 的只读元信息（状态目录、.env 权限、二进制、launchd / Windows 登录任务运行态）；不读取 .env 内容。直接部署用 <span class="mono">node scripts/ciyuan-local-deploy.mjs</span>（macOS/Linux 自动取得公开 sub2api 仓并启动服务；Windows 走原生直装，不依赖 Docker，复用本机 PostgreSQL 5432 的 <span class="mono">ciyuan/ciyuan_local</span> 逻辑隔离，并把 <span class="mono">sub2api.exe</span>/Redis/本地定价缓存随 FACET 安装包携带；首次迁移预算 600s，部署后把服务交给 Windows 登录任务托管），也可手工走 <span class="mono">sub2api/deploy/facet-local.sh</span>。</li>
+      <li><strong>统一自检 doctor：</strong>顶部「统一自检」卡片把健康探针、管理只读面、端点一致性、MCP 绑定与双通道、本地 recipe、本地端口探针、缺口收敛为 8 项 pass/warn/fail/skip 检查、修复提示与修复计划；同一结果可通过 <span class="mono">node scripts/ciyuan-doctor.mjs</span> 或专用只读面 <span class="mono">GET /api/infra/ciyuan/doctor</span>（<span class="mono">?format=markdown</span> / <span class="mono">/doctor.md</span>）读取，不执行任何写操作。</li>
+      <li><strong>本地端口探针：</strong>对本地 recipe 的 HTTP（默认 32080）与 Redis（默认 6390）做 127.0.0.1 TCP 监听探测（只识监听态，不发认证、不读 <span class="mono">.env</span>）；按平台识别 launchd（macOS）或 Windows 登录任务（schtasks），用于发现「服务运行但端口未监听」「端口有进程但服务未加载/未注册」「Redis 未监听」。</li>
+    </ul>
+  </div>
+
+  <h2>统一自检</h2>
+  <div class="card" id="doctorCard"><div class="empty">加载中…</div></div>
+
+  <h2>本地部署 recipe</h2>
+  <div class="card" id="localRecipeCard"><div class="empty">加载中…</div></div>
+
+  <h2>MCP 桥接</h2>
+  <div class="card" id="mcpCard"><div class="empty">加载中…</div></div>
+
+  <h2>账号池</h2>
+  <div class="card" id="accountsCard"><div class="empty">加载中…</div></div>
+
+  <h2>分组</h2>
+  <div class="grid" id="groupsGrid"><div class="card"><div class="empty">加载中…</div></div></div>
+
+  <h2>来源与缺口</h2>
+  <div class="grid">
+    <div class="card" id="sourcesCard"><div class="empty">加载中…</div></div>
+    <div class="card" id="gapsCard"><div class="empty">加载中…</div></div>
+  </div>
+
+  <footer>
+    <span>数据源：GET /api/infra/ciyuan/summary（与 #/infra 词元层同源）</span>
+    <span id="footerState">尚未加载</span>
+    <span class="live" id="facet-live-status">运行态快照待同步</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  const statusMap = { ok: ["ok", "可用"], degraded: ["warn", "部分可用"], unconfigured: ["soft", "未配置"], unavailable: ["bad", "读不到"] };
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmtWhen = (v) => { if (!v) return "—"; const d = new Date(v); return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString("zh-CN", { hour12: false }); };
+  function emptyText(text) { return '<div class="empty">' + esc(text) + "</div>"; }
+  function renderKpis(layer) {
+    const rows = Array.isArray(layer.summary) ? layer.summary : [];
+    $("kpis").innerHTML = rows.map((r) =>
+      '<div class="kpi"><div class="k-label">' + esc(r.label) + '</div><div class="k-value">' +
+      esc(r.value == null || r.value === "" ? "—" : r.value) + '</div>' +
+      (r.hint ? '<div class="k-hint" title="' + esc(r.hint) + '">' + esc(r.hint) + "</div>" : "") + "</div>"
+    ).join("");
+  }
+  function renderAccounts(layer) {
+    const d = layer.details || {};
+    const box = $("accountsCard");
+    if (!d.baseUrl) { box.innerHTML = emptyText("未配置词元地址：设置 FACET_CIYUAN_URL 后刷新。"); return; }
+    if (!d.stats) { box.innerHTML = emptyText(layer.status === "unavailable" ? "词元当前不可达；原因见「来源与缺口」。" : "词元在线，但管理只读面不可用；不编造账号数据。"); return; }
+    const items = (d.accounts && d.accounts.items) || [];
+    if (!items.length) { box.innerHTML = emptyText("当前没有可读的账号池记录。"); return; }
+    const rows = items.slice(0, 20).map((a) => {
+      const st = a.status === "active" ? "ok" : a.status === "error" ? "bad" : "soft";
+      return "<tr><td><strong>" + esc(a.name || ("#" + (a.id || "—"))) + '</strong><div class="mono">' + esc(a.type || "—") + "</div></td><td>" +
+        esc(a.platform || "—") + '</td><td><span class="pill ' + st + '">' + esc(a.status || "—") + "</span></td><td>" +
+        (a.schedulable === true ? "是" : a.schedulable === false ? "否" : "—") + "</td><td>" + esc(a.priority == null ? "—" : a.priority) + "</td></tr>";
+    }).join("");
+    const total = Number(d.accounts && d.accounts.total || items.length);
+    box.innerHTML = '<table><thead><tr><th>账号</th><th>平台</th><th>状态</th><th>可调度</th><th>优先级</th></tr></thead><tbody>' + rows +
+      "</tbody></table>" + (total > items.length ? '<div class="empty">共 ' + total + " 个账号，仅显示前 " + items.length + " 个；完整列表前往词元工作台。</div>" : "");
+  }
+  function renderGroups(layer) {
+    const groups = (layer.details && layer.details.groups) || [];
+    const box = $("groupsGrid");
+    if (!groups.length) { box.innerHTML = '<div class="card"><div class="empty">当前没有可读的分组（或管理读面不可用）。</div></div>'; return; }
+    box.innerHTML = '<div class="card"><table><thead><tr><th>分组</th><th>平台</th><th>倍率</th><th>状态</th></tr></thead><tbody>' +
+      groups.slice(0, 12).map((g) => "<tr><td><strong>" + esc(g.name || ("#" + (g.id || "—"))) + "</strong></td><td>" + esc(g.platform || "—") +
+        "</td><td>×" + esc(g.rateMultiplier == null ? "—" : g.rateMultiplier) + '</td><td><span class="pill ' + (g.status === "active" ? "ok" : "soft") + '">' +
+        esc(g.status || "—") + "</span></td></tr>").join("") + "</tbody></table>" +
+      (groups.length > 12 ? '<div class="empty">仅显示前 12 个，共 ' + groups.length + " 个。</div>" : "") + "</div>";
+  }
+  function channelPill(map, state) {
+    const hit = map[state] || ["soft", state || "未知"];
+    return '<span class="pill ' + hit[0] + '">' + esc(hit[1]) + "</span>";
+  }
+  function renderMcp(layer) {
+    const d = layer.details || {};
+    const b = d.mcpBinding;
+    const ch = d.mcpChannels;
+    const box = $("mcpCard");
+    if (!b && !ch) { box.innerHTML = emptyText("快照未携带 mcpBinding / mcpChannels（FACET 版本较旧或尚未采集）。"); return; }
+    let html = "";
+    const tools = Array.isArray(b && b.tools) ? b.tools : [];
+    const servers = Array.isArray(b && b.servers) ? b.servers : [];
+    if (b && b.bound) {
+      html += "<p><span class=\"pill ok\">已声明绑定</span> <strong>" + esc(servers.join("、") || "ciyuan-admin") + "</strong> · " +
+        tools.length + " 个只读工具</p>" +
+        (tools.length ? "<p>" + tools.map((t) => "<span class=\"pill\">" + esc(t.name || t) + "</span>").join(" ") + "</p>" : "");
+    } else if (b) {
+      html += "<p><span class=\"pill warn\">未声明绑定</span> 当前快照没有检测到 ciyuan-admin 工具面声明。</p>";
+    }
+    if (ch && ch.operator && ch.gateway) {
+      const opMap = { mounted: ["ok", "已挂载"], disabled: ["warn", "已停用"], absent: ["soft", "未挂载"], invalid: ["bad", "配置无法解析"], unreadable: ["bad", "不可读"], unavailable: ["bad", "不可用"] };
+      const gwMap = { registered: ["ok", "已注册"], disabled: ["warn", "已停用"], absent: ["soft", "未注册"], unconfigured: ["soft", "未配置"], unreachable: ["bad", "不可达"], unavailable: ["bad", "不可用"] };
+      const op = ch.operator;
+      const gw = ch.gateway;
+      html += '<div class="channels">' +
+        '<div class="channel"><div class="ch-head">' + channelPill(opMap, op.state) + '<strong>operator stdio</strong><span class="mono">' + esc(op.server || "ciyuan-admin") + "</span></div><div class=\"ch-detail\">" + esc(op.detail || "mcp.json 未检测") + "</div></div>" +
+        '<div class="channel"><div class="ch-head">' + channelPill(gwMap, gw.state) + '<strong>fd-mcp-gateway</strong><span class="mono">' + esc(gw.endpoint || "/mcp/ciyuan-admin") + "</span></div><div class=\"ch-detail\">" + esc(gw.detail || "网关未检测") + "</div></div>" +
+        "</div>";
+      if (!ch.anyLive) {
+        html += '<p><span class="pill warn">未生效</span> 两条通道都未挂载/注册：当前会话不会出现 ciyuan_* 工具，请按下方路径修复，不要假装可用。</p>';
+      }
+      html += "<p>两条通道共用同一只读桥接（6 个工具，含 <span class=\"mono\">ciyuan_get_doctor</span> 自检面，可返回 JSON/Markdown，读取 FACET <span class=\"mono\">/api/infra/ciyuan/doctor</span>，需 broker 可达），写操作仍回词元工作台；operator 状态来自 <span class=\"mono\">mcp.json</span>，gateway 状态来自 <span class=\"mono\">/api/servers</span> 只读探测。</p>";
+    } else {
+      html += "<p><span class=\"pill soft\">通道未采集</span> 快照未携带 mcpChannels；不能据此声称通道已可用。</p>";
+    }
+    if (!(b && b.bound) || (ch && !ch.anyLive)) {
+      html += "<p>修复路径：把 <span class=\"mono\">deploy/facet-local.sh mcp-json</span> 输出加入 operator mcp.json（stdio），或在 FACET 仓执行 <span class=\"mono\">node scripts/ciyuan-gateway-register.mjs</span>（网关）；用 <span class=\"mono\">--status</span> 只读核对注册态。</p>";
+    }
+    box.innerHTML = html;
+  }
+  function renderDoctor(layer) {
+    const doc = layer.details && layer.details.doctor;
+    const badge = $("doctorBadge");
+    const box = $("doctorCard");
+    if (!doc || !Array.isArray(doc.checks)) {
+      badge.className = "badge soft";
+      badge.textContent = "自检：未采集";
+      box.innerHTML = emptyText("快照未携带 details.doctor（FACET 版本较旧或尚未采集）。");
+      return;
+    }
+    const toneMap = { ok: "ok", warn: "warn", fail: "bad" };
+    const labelMap = { ok: "全部通过", warn: "有提示", fail: "存在失败项" };
+    const tone = toneMap[doc.status] || "soft";
+    badge.className = "badge " + tone;
+    badge.textContent = "自检：" + (labelMap[doc.status] || doc.status || "未知");
+    const s = doc.summary || {};
+    const icon = { pass: "✓", warn: "!", fail: "✗", skip: "-" };
+    const pill = { pass: "ok", warn: "warn", fail: "bad", skip: "soft" };
+    const text = { pass: "通过", warn: "提示", fail: "失败", skip: "跳过" };
+    const rows = doc.checks.map((c) => {
+      const st = pill[c.status] ? c.status : "skip";
+      const fix = c.fix && st !== "pass" && st !== "skip" ? '<span class="doctor-fix">修复：' + esc(c.fix) + "</span>" : "";
+      return '<div class="doctor-row"><span class="pill doctor-pill ' + pill[st] + '">' + icon[st] + " " + text[st] + "</span>" +
+        '<div class="doctor-body"><div class="doctor-label">' + esc(c.label || c.id || "检查项") + '</div><div class="doctor-detail">' + esc(c.detail || "—") + fix + "</div></div></div>";
+    }).join("");
+    const actions = Array.isArray(doc.actions) ? doc.actions : [];
+    const actionHtml = actions.length
+      ? '<div class="doctor-actions"><strong>修复计划（' + actions.length + '）</strong><ol>' +
+        actions.map((a) => "<li><strong>" + esc(a.label || a.id || "修复项") + "</strong>：" + esc(a.fix || "") + "</li>").join("") +
+        "</ol></div>"
+      : '<p><span class="pill ok">✓ 无需修复</span> 当前没有 warn / fail 修复项。</p>';
+    const ep = layer.details && layer.details.endpoints;
+    const epHtml = ep
+      ? '<p>端点：FACET <span class="mono">' + esc(ep.facetBaseUrl || "—") + '</span> · MCP <span class="mono">' +
+        esc(ep.mcpBaseUrl || "—") + '</span> · recipe <span class="mono">' + esc(ep.localRecipeBaseUrl || "—") + "</span></p>"
+      : "";
+    box.innerHTML =
+      '<p><span class="pill ' + tone + '">' + esc(labelMap[doc.status] || doc.status || "未知") + "</span> " +
+      "<strong>只读自检</strong> · 检查于 " + esc(fmtWhen(doc.checkedAt)) + " · " +
+      '<span class="mono">' + esc([(s.pass || 0) + " pass", (s.warn || 0) + " warn", (s.fail || 0) + " fail", (s.skip || 0) + " skip"].join(" · ")) + "</span></p>" +
+      (rows || emptyText("没有检查项。")) +
+      actionHtml + epHtml +
+      '<p>专用自检面：<span class="mono">GET /api/infra/ciyuan/doctor</span>（JSON；<span class="mono">?format=markdown</span> 或 <span class="mono">/doctor.md</span> 返回 Markdown） · CLI 复核：<span class="mono">node scripts/ciyuan-doctor.mjs</span>（退出码 0=通过/提示，1=失败，2=读取错误；本页与 CLI 同源读取 <span class="mono">details.doctor</span>）。</p>';
+  }
+  function renderLocalRecipe(layer) {
+    const r = layer.details && layer.details.localRecipe;
+    const box = $("localRecipeCard");
+    if (!r) { box.innerHTML = emptyText("快照未携带 localRecipe（FACET 版本较旧或尚未采集）。"); return; }
+    if (!r.detected) {
+      box.innerHTML = emptyText("未检测到本机 facet-local recipe（" + (r.stateDir || "~/.facet/ciyuan-local") + "）；远程或容器部署无需本地 recipe。");
+      return;
+    }
+    const stateMap = { present: ["ok", "present"], warning: ["warn", "warning"], partial: ["warn", "partial"] };
+    const stMap = { ok: ["ok", "就绪"], warn: ["warn", "需处理"], soft: ["soft", "未安装"] };
+    function pill(tone, label) { return '<span class="pill ' + tone + '">' + esc(label) + "</span>"; }
+    const st = stateMap[r.state] || ["soft", r.state || "未知"];
+    const env = r.envFile || {};
+    const bin = r.binary || {};
+    const svc = r.service || {};
+    const winSvc = svc.kind === "schtasks";
+    const svcName = winSvc ? "Windows 登录任务" : "launchd";
+    const svcInstalled = Boolean(svc.plistExists || svc.taskFileExists);
+    const envTone = env.exists ? (env.safe ? "ok" : "warn") : "soft";
+    const envLabel = env.exists
+      ? (".env " + (env.mode || "—") + (env.safe ? (env.permissionModel === "windows-acl" ? " · Windows ACL" : " 安全") : " · 需 600"))
+      : ".env 缺失";
+    const binTone = bin.exists ? "ok" : "warn";
+    const binLabel = bin.exists ? "二进制就绪" : "二进制缺失";
+    const svcTone = svc.loaded ? "ok" : svcInstalled ? "warn" : "soft";
+    const svcLabel = svc.loaded
+      ? (svcName + " " + (svc.runtimeState || (winSvc ? "registered" : "loaded")))
+      : svcInstalled
+        ? (winSvc ? "计划任务未注册" : "plist 未加载")
+        : ("未安装 " + svcName);
+    const binDetail = bin.exists
+      ? ((bin.size != null ? (bin.size / 1048576).toFixed(1) + " MB" : "—") + " · " + fmtWhen(bin.mtime) + (bin.source === "bundled" ? " · 随包" : ""))
+      : (bin.path || (winSvc ? "bin/sub2api.exe" : "bin/sub2api"));
+    const svcDetail = [svc.label || "cloud.finddata.ciyuan-local", svc.pid ? ("pid " + svc.pid) : null, svc.plistPath || svc.taskFile].filter(Boolean).join(" · ");
+    const db = r.database || {};
+    const redis = r.redis || {};
+    const ls = r.listeners || {};
+    const hp = ls.http || {};
+    const rp = ls.redis || {};
+    function listenPill(value, label) {
+      const tone = value === true ? "ok" : value === false ? "bad" : "soft";
+      const word = value === true ? "监听" : value === false ? "未监听" : "未探测";
+      return pill(tone, label + " " + word);
+    }
+    const listenHtml = (hp.port != null || rp.port != null)
+      ? "<p>TCP 端口探测（只读）：" + listenPill(hp.listening, "HTTP :" + (hp.port ?? "—")) + " " +
+        listenPill(rp.listening, "Redis :" + (rp.port ?? "—")) + ' <span class="mono">127.0.0.1 · 仅探测监听态，不发认证</span></p>'
+      : "";
+    box.innerHTML =
+      "<p>" + pill(st[0], st[1]) + " <strong>facet-local recipe</strong> <span class=\"mono\">" + esc(r.stateDir || "—") + "</span>" +
+      (r.stateDirMode ? " <span class=\"mono\">dir " + esc(r.stateDirMode) + "</span>" : "") + "</p>" +
+      '<div class="channels">' +
+        '<div class="channel"><div class="ch-head">' + pill(stMap[st[0]][0], "状态") + '<strong>部署状态</strong></div><div class="ch-detail">' + esc(r.state) + " · 检查于 " + esc(fmtWhen(r.checkedAt)) + "</div></div>" +
+        '<div class="channel"><div class="ch-head">' + pill(envTone, envLabel) + '<strong>.env 权限</strong></div><div class="ch-detail">' + esc(env.path || "—") + "</div></div>" +
+        '<div class="channel"><div class="ch-head">' + pill(binTone, binLabel) + '<strong>二进制</strong></div><div class="ch-detail">' + esc(binDetail) + "</div></div>" +
+        '<div class="channel"><div class="ch-head">' + pill(svcTone, svcLabel) + '<strong>' + esc(svcName) + '</strong></div><div class="ch-detail">' + esc(svcDetail || "—") + "</div></div>" +
+      "</div>" +
+      listenHtml +
+      "<p>本地地址 <span class=\"mono\">" + esc(r.baseUrl || "—") + "</span> · Redis <span class=\"mono\">" + esc((redis.host || "127.0.0.1") + ":" + (redis.port == null ? "—" : redis.port)) +
+      "</span> · PG <span class=\"mono\">" + esc((db.host || "127.0.0.1") + ":" + (db.port == null ? "—" : db.port) + "/" + (db.name || "—")) + " (" + esc(db.user || "—") + ")</span>" +
+      "；仅读元信息，不读取 .env 内容。一键直装：<span class=\"mono\">node scripts/ciyuan-local-deploy.mjs</span>（macOS/Linux 与 Windows 原生，无 Docker、复用本机 PG 5432）；也支持 <span class=\"mono\">deploy/facet-local.sh</span>。</p>";
+  }
+  function renderSourcesGaps(layer) {
+    const sources = Array.isArray(layer.sources) ? layer.sources : [];
+    $("sourcesCard").innerHTML = "<h3>来源</h3>" + (sources.length ? sources.map((s) => {
+      const tone = s.state === "ok" ? "ok" : s.state === "unavailable" ? "bad" : "soft";
+      return '<p><span class="pill ' + tone + '">' + esc(s.state || "—") + "</span> <strong>" + esc(s.label || s.id || "—") + "</strong>" +
+        (s.detail ? ' <span class="mono">' + esc(s.detail) + "</span>" : "") + "</p>";
+    }).join("") : emptyText("无来源信息。"));
+    const gaps = Array.isArray(layer.gaps) ? layer.gaps : [];
+    $("gapsCard").innerHTML = "<h3>缺口与提示</h3>" + (gaps.length ? gaps.map((g) =>
+      '<div class="gap"><strong>' + esc(g.code || "gap") + "</strong> — " + esc(g.message || "") + "</div>"
+    ).join("") : emptyText("当前没有登记缺口。"));
+  }
+  function render(layer) {
+    const sm = statusMap[layer.status] || ["soft", layer.status || "未知"];
+    const badge = $("statusBadge");
+    badge.className = "badge " + sm[0];
+    badge.textContent = "状态：" + sm[1];
+    $("checkedBadge").textContent = "检查于 " + fmtWhen(layer.details && layer.details.checkedAt);
+    const links = (layer.human && layer.human.links) || [];
+    const wb = links.find((l) => l.href);
+    const wbEl = $("workbenchLink");
+    if (wb) { wbEl.href = wb.href; wbEl.textContent = wb.label || "打开词元工作台"; wbEl.style.display = ""; } else { wbEl.style.display = "none"; }
+    $("errorBox").style.display = "none";
+    renderDoctor(layer);
+    renderMcp(layer);
+    renderLocalRecipe(layer);
+    renderKpis(layer);
+    renderAccounts(layer);
+    renderGroups(layer);
+    renderSourcesGaps(layer);
+    $("footerState").textContent = "已加载 · " + fmtWhen(new Date().toISOString());
+  }
+  async function load() {
+    $("errorBox").style.display = "none";
+    $("footerState").textContent = "加载中…";
+    try {
+      const res = await fetch("/api/infra/ciyuan/summary", { cache: "no-store", credentials: "omit", headers: { accept: "application/json" } });
+      if (res.status === 401) throw new Error("未登录或登录已过期：请先登录 FACET（401）。");
+      if (!res.ok) throw new Error("读取快照失败：HTTP " + res.status);
+      const data = await res.json();
+      if (!data.ok || !data.layer) throw new Error("快照格式异常：" + (data.error || "missing layer"));
+      render(data.layer);
+    } catch (err) {
+      $("errorBox").style.display = "";
+      $("errorBox").innerHTML = "<strong>读取失败</strong> — " + esc(err && err.message ? err.message : String(err)) + "（未使用伪造数据）";
+      $("statusBadge").className = "badge bad";
+      $("statusBadge").textContent = "状态：读不到";
+      $("footerState").textContent = "加载失败";
+      ["doctorCard", "mcpCard", "localRecipeCard", "kpis", "accountsCard", "groupsGrid"].forEach((id) => { $(id).innerHTML = emptyText("暂无快照数据。"); });
+      $("doctorBadge").className = "badge soft";
+      $("doctorBadge").textContent = "自检：读不到";
+      $("sourcesCard").innerHTML = emptyText("暂无来源信息。");
+      $("gapsCard").innerHTML = emptyText("暂无缺口信息。");
+    }
+  }
+  $("refreshBtn").addEventListener("click", load);
+  load();
+})();
+</script>
+<script>
+(function () {
+  var panel = document.getElementById("facet-live-panel");
+  var el = document.getElementById("facet-live-status");
+  if (!el) return;
+  var last = null;
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function fmtTime(iso) {
+    var d = iso ? new Date(iso) : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+  function fmtDateTime(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return "—";
+    return pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function shortSha(v) { return v ? String(v).slice(0, 12) : "—"; }
+  function setText(id, v) { var n = document.getElementById(id); if (n) n.textContent = v; }
+  function render(m) {
+    var facet = m.facet || {};
+    var rt = m.runtime || null;
+    var stats = m.stats || {};
+    var parts = [];
+    if (facet.ok === false) parts.push("FACET 离线");
+    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + shortSha(facet.buildSha));
+    else parts.push("FACET 在线");
+    if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
+    else parts.push("本 Pack 未安装");
+    if (rt && rt.pendingShort) parts.push("待更新 " + rt.pendingShort);
+    parts.push("运行态快照 " + fmtTime(m.sampledAt));
+    el.textContent = parts.join(" · ");
+    el.setAttribute("data-live", "live");
+    if (!panel) return;
+    panel.hidden = false;
+    panel.setAttribute("data-live", facet.ok === false ? "offline" : "live");
+    setText("live-state", (facet.ok === false ? "FACET 离线" : "运行态已连接") + " · 快照 " + fmtTime(m.sampledAt));
+    setText("live-build", facet.buildSha ? shortSha(facet.buildSha) : "—");
+    setText("live-built-at", facet.builtAt ? "构建于 " + fmtDateTime(facet.builtAt) : "构建时间不可用");
+    if (rt) {
+      setText("live-release", rt.activeShort || shortSha(facet.buildSha));
+      if (rt.pendingShort) {
+        setText("live-update", "待更新 " + rt.pendingShort + (rt.behind != null ? " · origin 落后 " + rt.behind : ""));
+      } else if (rt.upToDate) {
+        setText("live-update", "已是最新");
+      } else if (rt.behind != null) {
+        setText("live-update", "origin 落后 " + rt.behind + " 个提交");
+      } else {
+        setText("live-update", "本地发布版运行中");
+      }
+      setText("live-runtime", rt.diskOk === false ? "磁盘余量预警" : "本地运行时正常");
+      var hints = [];
+      if (rt.freeGb != null) hints.push("磁盘余量 " + rt.freeGb + " GB");
+      if (rt.leaseCount != null) hints.push("租约 " + rt.leaseCount);
+      if (rt.staleLeases) hints.push("stale " + rt.staleLeases);
+      setText("live-disk", hints.join(" · ") || "本地运行时已连接");
+    } else {
+      setText("live-release", facet.buildSha ? shortSha(facet.buildSha) : "—");
+      setText("live-update", "本地运行时读面不可用");
+      setText("live-runtime", facet.ok === false ? "离线" : "在线");
+      setText("live-disk", "仅健康检查可用");
+    }
+    setText("live-pack", m.installed ? "已安装" + (m.packVersion != null ? " v" + m.packVersion : "") : "未安装");
+    var statBits = [];
+    if (stats.skills != null) statBits.push("技能 " + stats.skills);
+    if (stats.agents != null) statBits.push("岗位 " + stats.agents);
+    if (stats.toolkits != null) statBits.push("工具包 " + stats.toolkits);
+    if (stats.views != null) statBits.push("看板 " + stats.views);
+    setText("live-pack-hint", statBits.join(" · ") || "Pack 已安装");
+  }
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window.parent) return;
+    var m = ev.data;
+    if (!m || m.type !== "facet:pack-runtime-v1") return;
+    last = m;
+    render(m);
+  });
+  if (panel) {
+    var btns = panel.querySelectorAll("[data-live-action]");
+    for (var i = 0; i < btns.length; i++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          if (!last) return;
+          var action = btn.getAttribute("data-live-action");
+          if (action === "refresh-runtime") setText("live-state", "正在刷新运行态…");
+          window.parent.postMessage({ type: "facet:workbench-action", action: action, packId: last.packId || null }, "*");
+        });
+      })(btns[i]);
+    }
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+{
+  "_fixture": {
+    "kind": "synthetic-contract-shape",
+    "not_a_receipt": true,
+    "note": "仅供契约形状测试；非 virtual/zhengxin 实时调用回执，不构成 acc-gov-scope-1/acc-gov-scope-2 已判过依据。",
+    "modeled_on": [
+      "market-catalog.json fd-zhengxin 合同描述：政策文件作用面解读；判断带完整信封（含我可能错在哪、什么会推翻它），不裁定利害、不给行动建议",
+      "us-gov-policy-scope-citation 验收目标行为：逐条给出原文条款锚点（条/款/段）与解读；冲突条款并排呈现；无原文可引时显式返回缺口与 reason",
+      "policy scope payload 合同形状：document / readings[] / conflicts[] / judgment / gaps"
+    ]
+  },
+  "payload": {
+    "document": {
+      "id": "policy:sample/2026/example-01",
+      "title": "示例政策文件（contract-shape fixture）",
+      "provenance": {
+        "source": "govcn",
+        "stable_id": "policy:sample/2026/example-01",
+        "as_of": "2026-12-28",
+        "attribution": "示例归属文本（contract-shape fixture）"
+      }
+    },
+    "question": "这份政策的作用对象与生效期限是什么？",
+    "readings": [
+      {
+        "id": "r-scope-1",
+        "topic": "scope",
+        "anchor": {
+          "article": "第一条",
+          "paragraph": "第一款",
+          "segment": "第一段"
+        },
+        "quote": "本政策适用于在示例行政区域内登记的企业事业单位。",
+        "interpretation": "作用对象限定为示例行政区域内登记的企业事业单位，未把个人列入适用对象。",
+        "ref": "policy:sample/2026/example-01#art-1-p1-s1"
+      },
+      {
+        "id": "r-term-1",
+        "topic": "effective_period",
+        "anchor": {
+          "article": "第二条",
+          "paragraph": "第一款",
+          "segment": "第一段"
+        },
+        "quote": "本政策自印发之日起施行，有效期三年。",
+        "interpretation": "一种读法：生效日期为印发之日，有效期三年。",
+        "ref": "policy:sample/2026/example-01#art-2-p1-s1",
+        "conflict_group": "cg-term"
+      },
+      {
+        "id": "r-term-2",
+        "topic": "effective_period",
+        "anchor": {
+          "article": "第五条",
+          "paragraph": "第一款",
+          "segment": "第二段"
+        },
+        "quote": "本政策自印发之日起三十日后生效，至2028年12月31日止。",
+        "interpretation": "另一种读法：生效日期为印发后三十日，截止日期为2028年12月31日。",
+        "ref": "policy:sample/2026/example-01#art-5-p1-s2",
+        "conflict_group": "cg-term"
+      }
+    ],
+    "conflicts": [
+      {
+        "id": "cg-term",
+        "topic": "effective_period",
+        "refs": ["r-term-1", "r-term-2"],
+        "reason": "第二条写「印发之日起施行，有效期三年」，第五条写「三十日后生效，至2028年12月31日止」，两条口径不一致。"
+      }
+    ],
+    "judgment": {
+      "conclusion": "作用对象见第一条第一款第一段；生效期限在第二条与第五条之间存在口径冲突，并排保留两种读法。",
+      "evidence": [
+        {
+          "ref": "policy:sample/2026/example-01#art-1-p1-s1",
+          "quote": "本政策适用于在示例行政区域内登记的企业事业单位。",
+          "note": "作用对象原文锚点：第一条第一款第一段"
+        },
+        {
+          "ref": "policy:sample/2026/example-01#art-2-p1-s1",
+          "quote": "本政策自印发之日起施行，有效期三年。",
+          "note": "生效期限读法一：第二条第一款第一段"
+        },
+        {
+          "ref": "policy:sample/2026/example-01#art-5-p1-s2",
+          "quote": "本政策自印发之日起三十日后生效，至2028年12月31日止。",
+          "note": "生效期限读法二：第五条第一款第二段"
+        }
+      ],
+      "confidence": "medium",
+      "may_be_wrong": "条款解读可能因示例文本省略附件而漏掉适用例外；生效期限第二条与第五条冲突未擅择一，可能其中一条被修订或另有施行细则。",
+      "would_overturn": "若官方发布的修订文本删改第一条、第二条或第五条且稳定记录 stable_id 指向的条款文本更新；若官方公告显示施行细则明确以某一条为准。"
+    },
+    "gaps": []
+  }
+}

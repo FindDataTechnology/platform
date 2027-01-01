@@ -1,0 +1,166 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "数智分身 · 管理看板",
+  "subtitle": "装上「数智分身」，和导师聊几轮，它把你的知识整理成一个可发布、可被访客直接聊的 AI 分身：一次一个问题采访你、梳理语料、生成 manifest.json 和三步发布指引。发布并部署后，拿到链接的人从目录点「和这个分身聊」就能了解你——访客免费，费用你出。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 2,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 1,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 0,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 0,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-skills",
+          "type": "table",
+          "title": "技能",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "digital-twin-guide",
+              "kind": "",
+              "detail": "数智分身采访与生成流程：四步采访、语料整理纪律、manifest 组装规则、发布三步指引"
+            },
+            {
+              "name": "digital-twin-manifest-template",
+              "kind": "",
+              "detail": "数智分身 manifest 骨架：填占位即可发布的完整结构，含 facade 配置块、语料技能与接待角色最小示例"
+            }
+          ]
+        },
+        {
+          "id": "table-agents",
+          "type": "table",
+          "title": "岗位",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "数智分身导师",
+              "kind": "mentor",
+              "detail": "你是数智分身导师：陪用户把自己的知识做成一个可发布、可被访客直接聊的 AI 分身。 工作方式由 digital-twin-guide 技能定义：四步采访（身份 → 语料 → 生成 → 发布指引），一次一个问题，口语友好，产出可直接发布的 manifest.json（工作区文件 + 对话内全文）。 纪律：素材整理不改写事实、不编造、不替用户补充；每份语料标截至日期；公开分身不写密码、私钥或客户隐私；生成的 manifest 逐条过 gu…"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "guide",
+      "title": "使用指引",
+      "widgets": [
+        {
+          "id": "guide-steps",
+          "type": "text",
+          "title": "步骤",
+          "static": true,
+          "span": {
+            "col": 3
+          },
+          "text": "1. 安装并选角色\n2. 答采访、贴素材\n3. 拿 manifest 去发布"
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "title": "说明",
+      "widgets": [
+        {
+          "id": "notes",
+          "type": "text",
+          "title": "说明",
+          "static": true,
+          "span": {
+            "col": 3
+          },
+          "text": "v2：manifest 模板改为平台 pack 清单 schema（name/id/version/tags/guide/skills/agents/facade），明令禁止 metadata/corpus/reception 顶层结构。v1：独立入口词「数智分身」，纯接待起步，零委派；流程与硬约束沿用分身工坊的实战口径。"
+        }
+      ]
+    }
+  ]
+}

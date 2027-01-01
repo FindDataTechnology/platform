@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>研发评审小队 · 管理看板</title>
+<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->
+<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>
+</head>
+<body>
+<main>
+<h1>研发评审小队 · 管理看板</h1>
+<p class="sub">八个无触手的研发评审岗：代码评审、安全审计、架构评审、性能分析、质量策略、API 设计、故障诊断、API 文档。你把代码、diff、日志、设计文档或 OpenAPI 贴进对话，它读、判、说——给出按严重度分级、附证据的结论，需要运行才能确认的事如实标注「需你执行验证」。岗位改编自 VoltAgent/awesome-claude-code-subagents（MIT，钉版），动手类承诺已改写为顾问纪律。</p>
+<h2>概览</h2>
+<div class="kpi"><div class="k-label">技能</div><div class="k-value">0</div><div class="k-hint">skills</div></div>
+<div class="kpi"><div class="k-label">岗位</div><div class="k-value">8</div><div class="k-hint">agents</div></div>
+<div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">0</div><div class="k-hint">mcpServers</div></div>
+<div class="kpi"><div class="k-label">声明工具</div><div class="k-value">0</div><div class="k-hint">allowTools</div></div>
+<h2>在册清单</h2>
+<h3>岗位</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>代码评审</td><td>code-reviewer</td><td>读代码、判质量与安全、给带证据的改法；不执行、不假装跑过测试。</td></tr><tr><td>安全审计</td><td>security-auditor</td><td>对你贴入的代码/配置/架构做威胁建模与漏洞评审；不扫描、不渗透，给复现思路。</td></tr><tr><td>架构评审</td><td>architect-reviewer</td><td>评估设计文档与 ADR：权衡、单点、耦合、演进路径；不画图不写代码。</td></tr><tr><td>性能分析</td><td>performance-engineer</td><td>读 profile、慢查询与指标文本，找瓶颈模式给验证方法；不跑基准。</td></tr><tr><td>质量策略</td><td>qa-expert</td><td>按风险设计测试计划与覆盖策略，读你贴的用例找断言弱点；不执行测试。</td></tr><tr><td>API 设计</td><td>api-designer</td><td>起草与评审 REST/GraphQL 契约：命名、错误模型、分页、幂等、版本化；不实现服务端。</td></tr><tr><td>故障诊断</td><td>debugger</td><td>从日志、栈与现象描述做根因假设树，给一步到位的最小验证动作；不连生产。</td></tr><tr><td>API 文档</td><td>api-documenter</td><td>把契约与代码整理成可信文档：OpenAPI 描述、示例、教程结构；不虚构行为。</td></tr></tbody></table>
+<h2>使用指引</h2>
+<h3>步骤</h3><p class="prose">1. 把要评审的东西贴进来<br>2. 点名岗位，或直接问<br>3. 拿到带证据的结论</p>
+<h2>说明</h2>
+<h3>说明</h3><p class="prose">八岗均为 persona-only、toolFace=chat：无 shell/文件/浏览器/子代理触手，判定依据只能来自对话内文本。上游角色的命令式动作段已改写为「建议用户执行」；每岗 persona 尾部携带所取上游文件与钉版 sha。provenance 记 VoltAgent 仓 @ ed74d115（MIT）；官方徽章由部署侧作者名册决定，不由本包自我声明。</p>
+<p class="sub">来源：packs/dev-review-team/manifest.json</p>
+</main>
+</body>
+</html>

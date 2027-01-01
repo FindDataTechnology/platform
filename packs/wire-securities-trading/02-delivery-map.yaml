@@ -1,0 +1,141 @@
+# 02 · 产品交付图（canonical 真源；PNG/HTML 由 render-views.mjs 渲染）
+# 槽位：② 产品交付图 ｜ rev: 1 ｜ 更新：2026-12-28
+# 口径：stage_status / outcome_status 定义见 05-glossary-and-rules.yaml
+
+schema: "delivery-map/1"
+slot: "delivery-map"
+project: "wire-securities-trading"
+rev: 1
+updated: "2026-12-28"
+eyebrow: "领域解决方案 · 柏讯 Wire / wire"
+title: "证券交易（模拟盘/量化） · 产品交付图"
+sub: "在回测与真实券商之间留一个能安全折腾的模拟盘：注册即得隔离账户， 市价单按真实成交价撮合成交，账户摘要/持仓/成交随时可查， 52 个带计算证据的确定性量化工具供口径复核，试完一键复位。\n主链路：入口 → 能力装配 → 执行取证 → 交付 → 边界异常；状态枚举全部命中 05 口径表。"
+inputs:
+  label: "输入"
+  chips:
+    - text: "输入：登录模拟盘演示账户，查出账户摘要、持仓与最近成交。"
+      tone: "blue"
+    - text: "入口：模拟盘交易（web）"
+      tone: "teal"
+    - text: "能力面：packs 1 / MCP 2 / tools 52"
+      tone: "slate"
+    - text: "证据：3 条目录证据 · stale 0 条"
+      tone: "green"
+  guard: "边界：当前没有实时行情，下单会返回 no_quote；只读账户/持仓/成交可用"
+footer_source: "FACET domains.json#securities-trading（2026-12-26T21:35:20+00:00） · sources/product-blueprints/securities-trading.yaml v5 · 本包 01/05/06"
+stations:
+  - id: "entry"
+    num: "01"
+    title: "入口与请求"
+    command: "https://paper.finddatatech.cloud/  ·  web"
+    desc: "登录模拟盘演示账户，查出账户摘要、持仓与最近成交。"
+    outputs:
+      - "请求：登录模拟盘演示账户，查出账户摘要、持仓与最近成交。"
+      - "入口：模拟盘交易（web） · access=public · state=surface-only"
+    exits:
+      kind: "stage"
+      states:
+        - "intake_grounded"
+    badges:
+      - text: "有 demo prompt"
+        tone: "g"
+  - id: "assemble"
+    num: "02"
+    title: "能力装配"
+    command: "packs 1 / MCP 2 / tools 52"
+    desc: "市价单进入撮合，返回成交与 fills"
+    outputs:
+      - "packs：柏讯 · 模拟交易套件"
+      - "MCP：fd-paper-trading、fd-quant"
+      - "工具数：52"
+    exits:
+      kind: "stage"
+      states:
+        - "capability_assembled"
+  - id: "execute"
+    num: "03"
+    title: "执行与取证"
+    command: "trading"
+    desc: "量化工具按确定性口径计算并返回证据"
+    outputs:
+      - "执行口径：量化工具按确定性口径计算并返回证据"
+      - "证据步骤：市价单进入撮合，返回成交与 fills"
+      - "证据读数：目录未附逐条读数，需以实际入口回执为准"
+    exits:
+      kind: "stage"
+      states:
+        - "execution_grounded"
+    badges: []
+  - id: "deliver"
+    num: "04"
+    title: "交付结果"
+    command: "注册即得模拟账户，市价单真实成交并返回成交价"
+    desc: "demo 返回结构化结果（字段与样例见 06-golden-samples/source-index.json）"
+    outputs:
+      - "目录 O1：注册即得模拟账户，市价单真实成交并返回成交价"
+      - "目录 O2：52 个确定性量化工具可调，结果带计算证据"
+      - "蓝图 O1：注册即得模拟账户，账户摘要/持仓/最近成交可读且返回机读字段：account{currency USD…"
+      - "蓝图 O2：目标——市价单进入撮合并返回成交与成交价（下单→成交→持仓链路）；今天只有 solve 文案（web/…"
+    exits:
+      kind: "stage"
+      states:
+        - "artifact_ready"
+  - id: "boundary"
+    num: "05"
+    title: "边界与异常出口"
+    command: "边界：当前没有实时行情，下单会返回 no_quote；只读账户/持仓/成交可用"
+    desc: "越界、缺凭据、证据 stale 或源不可达时必须如实标注；不补造、不外推、不把规划口径写成线上实测。"
+    outputs:
+      - "边界：不接真实券商、不动真实资金"
+      - "边界：量化结果不构成投资建议"
+    exits:
+      kind: "outcome"
+      states:
+        - "delivered"
+    outcomes:
+      - label: "已交付（按目录/蓝图口径，带来源与边界）"
+        state: "delivered"
+      - label: "降级（证据 stale / 入口受限，显式标注）"
+        state: "degraded"
+        note: "（目录 stale 0 条）"
+      - label: "阻断（缺凭据 / 通道未开 / 上游失败）"
+        state: "blocked"
+      - label: "越界（超出领域边界或受众不适用）"
+        state: "out_of_scope"
+status_legend:
+  title: "状态图例（outcome_status · 汇总层）"
+  rows:
+    - state: "delivered"
+      tone: "g"
+      text: "结果按目录/蓝图口径交付，带来源与边界"
+    - state: "degraded"
+      tone: "a"
+      text: "入口/证据受限或 stale，必须显式标注"
+    - state: "blocked"
+      tone: "r"
+      text: "缺凭据、通道未开或上游失败，停止外推"
+    - state: "out_of_scope"
+      tone: "v"
+      text: "超过领域边界或受众不适用，转人工/退回"
+key_numbers:
+  title: "关键数字（来自目录与蓝图）"
+  items:
+    - v: "v5"
+      k: "产品蓝图版本"
+    - v: "3"
+      k: "目录 faces"
+    - v: "54"
+      k: "MCP / 工具数"
+    - v: "3 / 0"
+      k: "solves 证据 / stale"
+    - v: "11"
+      k: "用户故事"
+    - v: "6"
+      k: "outcomes（蓝图+目录）"
+boundary:
+  title: "明确不做"
+  items:
+    - "当前没有实时行情，下单会返回 no_quote；只读账户/持仓/成交可用"
+    - "不接真实券商、不动真实资金"
+    - "量化结果不构成投资建议"
+    - "不接真实券商、不动真实资金：domains.json:1517-1518 明标「不接真实券商、不动真实资金」"

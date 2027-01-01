@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="法律事项工作台 封面">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080e1e"/><stop offset="0.55" stop-color="#0b1630"/><stop offset="1" stop-color="#0a1328"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.86" cy="0.18" r="0.62">
+      <stop offset="0" stop-color="#a99bff" stop-opacity="0.32"/><stop offset="0.45" stop-color="#6e7cff" stop-opacity="0.11"/><stop offset="1" stop-color="#6e7cff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.08" cy="0.96" r="0.46">
+      <stop offset="0" stop-color="#6e7cff" stop-opacity="0.18"/><stop offset="1" stop-color="#6e7cff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0 H0 V48" fill="none" stroke="rgba(255,255,255,0.055)" stroke-width="1"/>
+    </pattern>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="26"/></filter>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#grid)"/>
+  <rect width="1200" height="675" fill="url(#glow)"/>
+  <rect width="1200" height="675" fill="url(#glow2)"/>
+  <circle cx="960" cy="310" r="240" fill="#a99bff" opacity="0.07" filter="url(#soft)"/>
+  <g font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',-apple-system,sans-serif">
+    <rect x="72" y="92" width="225" height="36" rx="18" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.14)"/>
+    <text x="92" y="116" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15.5" letter-spacing="1.6" fill="#a99bff">LEGAL &amp; GOVERNANCE</text>
+    <text x="72" y="286" font-size="70" font-weight="750" letter-spacing="-1.5" fill="#f2f5ff">法律事项工作台</text>
+    
+    <rect x="74" y="314" width="56" height="4" rx="2" fill="#a99bff"/>
+    <text x="74" y="372" font-size="23" fill="#b8c5e8">按事项审查并核验引证</text>
+    <text x="74" y="596" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15" letter-spacing="1" fill="rgba(184,197,232,0.62)">5 EVIDENCE · 3 OPEN-SOURCE REPO</text>
+    <text x="74" y="630" font-size="14" letter-spacing="2.5" fill="rgba(184,197,232,0.42)">FINDATA · 千面 FACET</text>
+  </g>
+  <g>
+        <rect x="760" y="128" width="350" height="326" rx="20" fill="rgba(18,28,58,0.78)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <rect x="792" y="160" width="168" height="220" rx="14" fill="rgba(26,37,80,0.9)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <rect x="812" y="184" width="126" height="9" rx="4.5" fill="rgba(255,255,255,0.5)"/><rect x="812" y="216" width="100" height="9" rx="4.5" fill="rgba(255,255,255,0.26)"/><rect x="812" y="248" width="126" height="9" rx="4.5" fill="rgba(255,255,255,0.26)"/><rect x="812" y="280" width="126" height="9" rx="4.5" fill="rgba(255,255,255,0.26)"/><rect x="812" y="312" width="76" height="9" rx="4.5" fill="rgba(255,255,255,0.26)"/>
+        <line x1="888" y1="236" x2="934" y2="262" stroke="#a99bff" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="944" cy="268" r="30" fill="none" stroke="#a99bff" stroke-width="8"/>
+        <line x1="966" y1="290" x2="992" y2="316" stroke="#a99bff" stroke-width="8" stroke-linecap="round"/>
+        <rect x="974" y="338" width="120" height="84" rx="14" fill="rgba(24,35,76,0.86)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+        <rect x="992" y="360" width="58" height="9" rx="4.5" fill="#6e7cff" opacity="0.9"/>
+        <rect x="992" y="382" width="82" height="7" rx="3.5" fill="rgba(255,255,255,0.3)"/>
+        <rect x="992" y="398" width="54" height="7" rx="3.5" fill="rgba(255,255,255,0.24)"/>
+        <circle cx="1046" cy="162" r="34" fill="#a99bff" opacity="0.16"/>
+        <circle cx="1046" cy="162" r="18" fill="#a99bff" opacity="0.85"/></g>
+  <rect x="0.75" y="0.75" width="1198.5" height="673.5" rx="0" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+</svg>

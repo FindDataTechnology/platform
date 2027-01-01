@@ -1,0 +1,223 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "wanxing-solution",
+  "title": "萬星云端基础设施能力解决方案",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "wanxing",
+  "pack": "wanxing-cloud-runtime",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.0.0",
+    "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "萬星（Wanxing）是 AI 原生云端基础设施：任何 AI 能力一次声明即上线（驻留、可达、健康自愈、稳定入口），以一个平面统一租约/配额/预算/凭据/准入/计量计费/审计/可观测，并纳管其他 AI 原生基础设施。",
+    "capabilities": [
+      {
+        "id": "declare-to-run",
+        "summary": "上线即运行：agent、模型端点、MCP/工具服务、沙箱、数据与抓取作业一次声明即上线——驻留、可达、健康自愈、一个稳定入口",
+        "status": "declared",
+        "roles": [
+          "service-provider",
+          "caller",
+          "platform-ops"
+        ]
+      },
+      {
+        "id": "unified-control-plane",
+        "summary": "一个平面管所有线上运行：租约、配额与并发、预算、凭据与权限、准入、计量计费、审计、可观测与 SLA 用一套口径",
+        "status": "declared",
+        "roles": [
+          "service-provider",
+          "caller",
+          "platform-ops",
+          "infra-owner"
+        ]
+      },
+      {
+        "id": "infrastructure-adoption",
+        "summary": "纳管其他 AI 原生基础设施：runner 机群、模型网关、registry、记忆、共享工作区、沙箱的清单/健康/容量/成本/SLA/生命周期，契约接入、可重指向",
+        "status": "declared",
+        "roles": [
+          "service-provider",
+          "platform-ops",
+          "infra-owner"
+        ]
+      },
+      {
+        "id": "multi-form-delivery",
+        "summary": "交付形态目标：公有云、私有化、多机同形；外部团队把 AI 服务放进萬星即可上线（尚无真实部署验收）",
+        "status": "declared",
+        "roles": [
+          "service-provider",
+          "platform-ops"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "service-provider",
+        "required": [
+          "wanxing-cloud-runtime:declare-to-run",
+          "wanxing-cloud-runtime:unified-control-plane"
+        ],
+        "optional": [
+          "wanxing-cloud-runtime:infrastructure-adoption",
+          "wanxing-cloud-runtime:multi-form-delivery"
+        ],
+        "budget": {
+          "maxTokens": 7000,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "wanxing.service.deploy"
+        ]
+      },
+      {
+        "role": "caller",
+        "required": [
+          "wanxing-cloud-runtime:unified-control-plane"
+        ],
+        "optional": [
+          "wanxing-cloud-runtime:declare-to-run"
+        ],
+        "budget": {
+          "maxTokens": 4000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "wanxing.catalog.read"
+        ]
+      },
+      {
+        "role": "platform-ops",
+        "required": [
+          "wanxing-cloud-runtime:unified-control-plane",
+          "wanxing-cloud-runtime:infrastructure-adoption"
+        ],
+        "optional": [
+          "wanxing-cloud-runtime:declare-to-run",
+          "wanxing-cloud-runtime:multi-form-delivery"
+        ],
+        "budget": {
+          "maxTokens": 7000,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "ops.observe",
+          "metering.read"
+        ]
+      },
+      {
+        "role": "infra-owner",
+        "required": [
+          "wanxing-cloud-runtime:infrastructure-adoption"
+        ],
+        "optional": [
+          "wanxing-cloud-runtime:unified-control-plane"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "infra.contract.manage"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "vaas-wanxing models_voices 返回可用语音模型列表（含 model_id、voice_id、pricing，2026-11-27 实测）；demo.sample 为 models_voices 2026-12-06 快照；faces 含 mcp vaas-wanxing 与 web wanxing",
+        "source": "packs/wanxing-cloud-runtime/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "目录口径：上线即运行、一个平面管所有线上运行、纳管其他 AI 原生基础设施、公有云/私有化/多机同形交付",
+        "source": "packs/wanxing-cloud-runtime/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "控制台需登录，可用性取决于上游账号与配额；目录 solves 已登记 agent 变服务、按调用计量、统一服务目录三个痛点",
+        "source": "packs/wanxing-cloud-runtime/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/wanxing-cloud-runtime 与 python3 packs/wanxing-cloud-runtime/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/wanxing-cloud-runtime/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "控制台需登录，可用性取决于上游账号与配额；本包尚未做部署/计量/控制台端到端回执",
+      "纳管其他 AI 原生基础设施的契约接入与可重指向需按 workload 逐类验证",
+      "多形态交付（公有云/私有化/多机同形）需补真实部署验收",
+      "不做通用 IaaS、模型训练/微调/权重托管，不做建管、编排与组队（归壹座 base 线）"
+    ],
+    "next_steps": [
+      "补一条声明→上线→调用→计量计费的端到端回执",
+      "补 runner/网关/记忆/沙箱纳管契约验收",
+      "刷新目录与蓝图快照并复跑校验"
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/wanxing-cloud-runtime/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/wanxing-cloud-runtime/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/wanxing-cloud-runtime/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/wanxing-cloud-runtime/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/wanxing-cloud-runtime/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/wanxing-cloud-runtime/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/wanxing-cloud-runtime/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/wanxing-cloud-runtime/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/wanxing-cloud-runtime/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/wanxing-cloud-runtime/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/wanxing-cloud-runtime/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/wanxing-cloud-runtime 真源生成领域能力解决方案：4 个能力原子 + 4 个岗位档案 + 4 条证据"
+    }
+  ]
+}

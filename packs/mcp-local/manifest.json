@@ -1,0 +1,50 @@
+{
+  "id": "mcp-local",
+  "name": "mcp-local",
+  "version": "0.1.0",
+  "description": "本地 MCP 目录源插件（openspec: local-plugin-set）。把核心的本地目录投影迁成可装卸的 surface：装后 GET /mcp-local/catalog 可读、核心 /api/mcp-catalog 由它供目录；卸后这一面 404、目录面诚实为空（启动日志明示「未装 mcp-local」）。不复制投影逻辑——entry import 核心的 facet/mcp-catalog-local.js 库。",
+  "tags": [
+    "mcp",
+    "catalog",
+    "local",
+    "plugin",
+    "facet"
+  ],
+  "visibility": "public",
+  "facetPlugin": {
+    "id": "mcp-local",
+    "provides": {
+      "routes": [
+        "/mcp-local/*"
+      ],
+      "surfaces": [
+        "mcp-local-catalog"
+      ]
+    },
+    "contributes": [
+      "service"
+    ],
+    "requires": {
+      "core": ">=0.5"
+    }
+  },
+  "i18n": {
+    "en": {
+      "name": "mcp-local",
+      "description": "Local MCP catalog source plugin (openspec: local-plugin-set). Turns the core's local directory projection into a mountable surface: once installed, GET /mcp-local/catalog is readable and the core /api/mcp-catalog is served from it; once removed, that face 404s and the catalog face is honestly empty (the startup log says \"mcp-local not installed\"). The projection logic is not copied — the entry imports the core's facet/mcp-catalog-local.js library."
+    }
+  },
+  "dashboards": [
+    {
+      "id": "pack-overview",
+      "entry": "web/index.html",
+      "assetsDir": "web/",
+      "title": "mcp-local · 管理看板",
+      "height": 900,
+      "files": {
+        "web/index.html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>mcp-local · 管理看板</title>\n<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->\n<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>\n</head>\n<body>\n<main>\n<h1>mcp-local · 管理看板</h1>\n<p class=\"sub\">本地 MCP 目录源插件（openspec: local-plugin-set）。把核心的本地目录投影迁成可装卸的 surface：装后 GET /mcp-local/catalog 可读、核心 /api/mcp-catalog 由它供目录；卸后这一面 404、目录面诚实为空（启动日志明示「未装 mcp-local」）。不复制投影逻辑——entry import 核心的 facet/mcp-catalog-local.js 库。</p>\n<h2>概览</h2>\n<div class=\"kpi\"><div class=\"k-label\">技能</div><div class=\"k-value\">0</div><div class=\"k-hint\">skills</div></div>\n<div class=\"kpi\"><div class=\"k-label\">岗位</div><div class=\"k-value\">0</div><div class=\"k-hint\">agents</div></div>\n<div class=\"kpi\"><div class=\"k-label\">MCP 服务</div><div class=\"k-value\">0</div><div class=\"k-hint\">mcpServers</div></div>\n<div class=\"kpi\"><div class=\"k-label\">声明工具</div><div class=\"k-value\">0</div><div class=\"k-hint\">allowTools</div></div>\n<div class=\"kpi\"><div class=\"k-label\">插件</div><div class=\"k-value\">1</div><div class=\"k-hint\">facetPlugin</div></div>\n<h2>在册清单</h2>\n<h3>能力与入口</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>mcp-local</td><td>mcp-local</td><td></td></tr></tbody></table>\n<p class=\"sub\">来源：packs/mcp-local/manifest.json</p>\n</main>\n</body>\n</html>\n",
+        "web/spec.json": "{\n  \"schema\": \"workbench-spec/1\",\n  \"id\": \"pack-overview\",\n  \"surface\": \"dashboard\",\n  \"domain\": \"pack\",\n  \"title\": \"mcp-local · 管理看板\",\n  \"subtitle\": \"本地 MCP 目录源插件（openspec: local-plugin-set）。把核心的本地目录投影迁成可装卸的 surface：装后 GET /mcp-local/catalog 可读、核心 /api/mcp-catalog 由它供目录；卸后这一面 404、目录面诚实为空（启动日志明示「未装 mcp-local」）。不复制投影逻辑——entry import 核心的 facet/mcp-catalog-local.js 库。\",\n  \"sources\": {},\n  \"groups\": [\n    {\n      \"id\": \"overview\",\n      \"title\": \"概览\",\n      \"widgets\": [\n        {\n          \"id\": \"kpi-skills\",\n          \"type\": \"metric\",\n          \"title\": \"技能\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"skills\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-agents\",\n          \"type\": \"metric\",\n          \"title\": \"岗位\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"agents\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-mcp\",\n          \"type\": \"metric\",\n          \"title\": \"MCP 服务\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"mcpServers\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-tools\",\n          \"type\": \"metric\",\n          \"title\": \"声明工具\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"allowTools\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-plugin\",\n          \"type\": \"metric\",\n          \"title\": \"插件\",\n          \"static\": true,\n          \"value\": 1,\n          \"hint\": \"facetPlugin\",\n          \"span\": {\n            \"col\": 1\n          }\n        }\n      ]\n    },\n    {\n      \"id\": \"roster\",\n      \"title\": \"在册清单\",\n      \"widgets\": [\n        {\n          \"id\": \"table-entries\",\n          \"type\": \"table\",\n          \"title\": \"能力与入口\",\n          \"static\": true,\n          \"rowKey\": \"name\",\n          \"span\": {\n            \"col\": 3\n          },\n          \"columns\": [\n            {\n              \"key\": \"name\",\n              \"header\": \"名称\"\n            },\n            {\n              \"key\": \"kind\",\n              \"header\": \"类型\"\n            },\n            {\n              \"key\": \"detail\",\n              \"header\": \"说明\"\n            }\n          ],\n          \"rows\": [\n            {\n              \"name\": \"mcp-local\",\n              \"kind\": \"mcp-local\",\n              \"detail\": \"\"\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      }
+    }
+  ]
+}

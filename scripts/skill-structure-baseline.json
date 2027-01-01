@@ -1,0 +1,10 @@
+{
+  "schema": "tide-skill-structure-baseline/v1",
+  "purpose": "存量债白名单：entries 必须与当期真实红完全相等（file → codes）。只减不增：ratchet.maxEntries/maxCodes 是 genesis 上限，新债不得进白名单（BASELINE_GREW）。消债时删条目/删 code，别加。entries 清零后 --strict 判的就是全集，CI guides 作业直接调 --strict。",
+  "createdAt": "2026-12-15",
+  "ratchet": {
+    "maxEntries": 0,
+    "maxCodes": 0
+  },
+  "entries": {}
+}

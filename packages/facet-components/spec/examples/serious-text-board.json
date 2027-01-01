@@ -1,0 +1,143 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "serious-text-board",
+  "surface": "workbench",
+  "domain": "serious-text",
+  "title": "识律 · 检索质量工作台",
+  "subtitle": "同一份 spec 在 FACET 与壹座渲染一致；每个数据 widget 都绑到 ability + op，动作带 gate",
+  "sources": {
+    "ops": "/api/solutions/serious-text/ops",
+    "iframes": {
+      "statute-status": "https://pages.finddatatech.cloud/legal/statute-status"
+    }
+  },
+  "freshness": { "ttlSec": 60 },
+  "actions": [
+    {
+      "id": "rerun",
+      "label": "重跑检索",
+      "ability": "legal-research",
+      "op": "legal.case-list",
+      "gate": "dashboard.run",
+      "confirm": true,
+      "variant": "primary"
+    }
+  ],
+  "groups": [
+    {
+      "id": "quality",
+      "title": "检索质量",
+      "widgets": [
+        {
+          "id": "case-count",
+          "type": "metric",
+          "title": "命中案例",
+          "ability": "legal-research",
+          "op": "legal.case-list",
+          "gate": "dashboard.read",
+          "span": { "col": 1 }
+        },
+        {
+          "id": "statute-validity",
+          "type": "table",
+          "title": "法条效力",
+          "ability": "legal-research",
+          "op": "legal.statute-validity",
+          "gate": "dashboard.read",
+          "span": { "col": 2 },
+          "rowKey": "id",
+          "columns": [
+            { "key": "statute", "header": "法条" },
+            { "key": "status", "header": "效力", "align": "center" },
+            { "key": "checkedAt", "header": "核验时间", "align": "right" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "provenance",
+      "title": "引证与来源",
+      "widgets": [
+        {
+          "id": "citation-check",
+          "type": "status-grid",
+          "title": "引证核验",
+          "ability": "review-table-provenance",
+          "op": "law.review-table",
+          "gate": "dashboard.read",
+          "span": { "col": 2 }
+        },
+        {
+          "id": "citation-graph",
+          "type": "graph",
+          "title": "法条—案例关系",
+          "ability": "ontology-entity-query",
+          "op": "ontology.relations",
+          "gate": "dashboard.read",
+          "span": { "col": 2 }
+        },
+        {
+          "id": "review-timeline",
+          "type": "timeline",
+          "title": "审查记录时间线",
+          "ability": "legal-research",
+          "op": "legal.case-list",
+          "gate": "dashboard.read",
+          "span": { "col": 2 }
+        }
+      ]
+    },
+    {
+      "id": "ops",
+      "title": "运行与说明",
+      "widgets": [
+        {
+          "id": "bench-logs",
+          "type": "log-viewer",
+          "title": "评测日志",
+          "ability": "bench-eval-query",
+          "op": "bench.batches",
+          "gate": "dashboard.read",
+          "span": { "col": 2 }
+        },
+        {
+          "id": "escalate-form",
+          "type": "action-form",
+          "title": "提交复核",
+          "ability": "legal-research",
+          "op": "legal.statute-validity",
+          "gate": "dashboard.run",
+          "span": { "col": 1 },
+          "submitLabel": "提交复核",
+          "fields": [
+            { "name": "statute", "label": "法条编号", "required": true, "placeholder": "如 民法典第1165条" },
+            { "name": "note", "label": "复核说明", "placeholder": "为什么需要人工复核" }
+          ]
+        },
+        {
+          "id": "statute-frame",
+          "type": "iframe",
+          "title": "法条状态（已注册来源）",
+          "static": true,
+          "url": "https://pages.finddatatech.cloud/legal/statute-status",
+          "span": { "col": 2 }
+        },
+        {
+          "id": "matrix-pending",
+          "type": "matrix",
+          "title": "待注册类型（应渲染 unsupported）",
+          "static": true,
+          "span": { "col": 1 }
+        },
+        {
+          "id": "how-to-read",
+          "type": "text",
+          "title": "说明",
+          "static": true,
+          "span": { "col": 3 },
+          "text": "本页所有数字由 ability 目录驱动，宿主不写布局代码。静态说明卡带「静态」标记，不绑定 ability。"
+        }
+      ]
+    }
+  ]
+}

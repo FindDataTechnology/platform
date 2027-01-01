@@ -1,0 +1,713 @@
+schema: tide-verification-manifest/1
+version: 1
+updated: '2027-01-01'
+# 固定环节：这里的每条绑定把蓝图故事验收场景与仓内真实测试文件/用例关联。
+# CI 的 verification-evidence 流程与 Tide 侧 ingest 都以本文件为唯一清单：
+#   - node 绑定：gates job 运行 run-node，保留 TAP 日志；
+#   - playwright 绑定：e2e shard 1 运行 browser-specs，开启截图+录屏并解析 JSON 报告；
+#   - visual: true 的绑定缺少截图或录屏时不得判通过。
+# evidenceMode=real|mock|mixed；mock/mixed 必须写清 note，避免把夹具证据冒充真实验证。
+bindings:
+  - id: evidence-bundle-validation
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-verify-evidence-bundle
+    scenario: A1
+    title: 验证证据包结构与 gate 校验
+    evidenceMode: mock
+    note: 单元测试使用进程内夹具构造验证证据包与 gate 检查，不依赖外部服务。
+    tests:
+      - kind: node
+        file: lib/verify-evidence-bundle.test.mjs
+
+  - id: evidence-bundle-customer-board-api
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-verify-evidence-bundle
+    scenario: A2
+    title: 看板客户证据 API 与脱敏投影
+    evidenceMode: mock
+    note: 路由测试使用临时证据根与进程内 Express 服务，验证客户投影与读取链路。
+    tests:
+      - kind: node
+        file: facet/verify-evidence-bundle-route.test.mjs
+
+  - id: sprint-central-verify-ci-lease
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-fast-sprint-central-verify
+    scenario: A2
+    title: fast-sprint 批次集中 CI 验证与失败不前进 main
+    evidenceMode: mock
+    note: 集中验证测试 mock GitHub CLI 与 CI 运行结果，检验失败不回退、不重复与证据落盘语义。
+    tests:
+      - kind: node
+        file: test/sprint-central-verify.test.mjs
+
+  - id: verification-loop-core
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-verification-evidence-loop
+    scenario: A1
+    title: 验证绑定与迭代记录 fail-closed 核心
+    evidenceMode: mock
+    note: 使用临时工作区、合成蓝图与测试结果夹具检验清单校验、同步、哈希与篡改检出。
+    tests:
+      - kind: node
+        file: lib/tide-verification.test.mjs
+
+  - id: verification-loop-route
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-verification-evidence-loop
+    scenario: A2
+    title: 迭代同步与看板客户证据路由
+    evidenceMode: mock
+    note: 使用临时工作区同步真实文件证据并启动进程内证据路由验证 API。
+    tests:
+      - kind: node
+        file: facet/tide-verification-route.test.mjs
+
+  - id: verification-loop-browser
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-verification-evidence-loop
+    scenario: A3
+    title: 看板客户证据页展示迭代截图与录屏入口
+    evidenceMode: mock
+    note: Playwright 用例在本地 facet shell 中通过路由 mock 提供迭代客户证据包，真实渲染看板客户证据页并录制测试录屏。
+    visual: true
+    tests:
+      - kind: playwright
+        file: e2e/tide-verification-evidence.spec.js
+        titleIncludes: Tide 看板客户证据页展示迭代验证证据
+
+  - id: auto-ingest-latest
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-auto-ingest
+    scenario: A1
+    title: ingest-latest 自动发现最新成功 CI run 并幂等回写迭代/索引/sidecar
+    evidenceMode: mock
+    note: 单元测试注入假 gh/download 与真实 sync 在临时工作区写回迭代、索引与 sidecar，不访问 GitHub 网络。
+    tests:
+      - kind: node
+        file: lib/tide-verification-auto-ingest.test.mjs
+
+  - id: auto-ingest-summary-strict-verify
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-auto-ingest
+    scenario: A2
+    title: summary checks command 列与 verify --require-pass 严格门禁
+    evidenceMode: mock
+    note: 临时工作区夹具生成 summary/bundle 并真实执行 verify CLI 校验两种退出码，不依赖外网。
+    tests:
+      - kind: node
+        file: lib/tide-verification.test.mjs
+
+  - id: auto-ingest-central-verify
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-auto-ingest
+    scenario: A3
+    title: 集中验证成功后自动 ingest 证据并在失败时 fail-closed
+    evidenceMode: mock
+    note: 单元测试 mock GitHub CLI 与 CI 运行结论并注入 ingestVerification，校验调用顺序、verificationIngest 摘要与 VERIFICATION_INGEST_FAILED。
+    tests:
+      - kind: node
+        file: test/sprint-central-verify.test.mjs
+
+  - id: auto-ingest-launchd-loop
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-auto-ingest
+    scenario: A4
+    title: 每 5 分钟定时自动回写脚本与 LaunchAgent 安装器
+    evidenceMode: mock
+    note: 单元测试校验 plist 生成、命令装配、无新记录不触碰 git 与仅提交产出证据文件的路径，不执行真实 launchctl 或远端 push。
+    tests:
+      - kind: node
+        file: lib/tide-verification-auto-ingest.test.mjs
+
+  # ── 运行态看板挂载证据根（us-tide-verification-live-board A1-A4） ───────────
+  - id: live-board-all-scenarios
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-live-board
+    scenario: A1
+    title: 客户视图展示全部已绑定场景并对齐计数
+    evidenceMode: mock
+    note: 单测与路由测试使用临时工作区/证据根，校验无视觉场景零附件客户视图、全场景 scenarioIds/testSelectors 脱敏与列表计数一致。
+    tests:
+      - kind: node
+        file: lib/tide-verification.test.mjs
+      - kind: node
+        file: facet/tide-verification-route.test.mjs
+
+  - id: live-board-publish-verify
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-live-board
+    scenario: A2
+    title: publish/verify 幂等发布到证据根并校验运行中看板
+    evidenceMode: mixed
+    note: 测试用临时证据根与进程内 Express 路由服务校验原子替换、幂等发布、列表/详情/媒体校验和失败路径；真实 3155 采样见 docs/tide/iterations/tide-verification-live-board-20261230/README.md。
+    tests:
+      - kind: node
+        file: facet/tide-live-board.test.mjs
+
+  - id: live-board-real-service-evidence
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-live-board
+    scenario: A3
+    title: 真实 ci-52673391903 在本机 3155 看板发布校验并留证
+    evidenceMode: mixed
+    note: 2026-12-30 在本机 Mac 对真实 3155 端口与 FACET_EVIDENCE_DIR 采样并写入 docs 迭代记录；CI 中以进程内服务回归同一 publish/verify 契约，不访问本机 3155。
+    tests:
+      - kind: node
+        file: facet/tide-live-board.test.mjs
+
+  - id: live-board-security-and-docs
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-live-board
+    scenario: A4
+    title: 客户投影安全与路径穿越拦截保持全绿并有文档说明
+    evidenceMode: mock
+    note: 既有与新增单测覆盖客户投影安全扫描、路径穿越拦截、非 customer 附件不出现；文档 docs/tide/verification-live-board.md 说明运行态挂载与发布校验。
+    tests:
+      - kind: node
+        file: facet/tide-live-board.test.mjs
+      - kind: node
+        file: lib/verify-evidence-bundle.test.mjs
+      - kind: node
+        file: facet/verify-evidence-bundle-route.test.mjs
+
+  # ── 历史测试批量补挂（us-tide-verification-historical-backfill A2） ─────────
+  # 规则：每条映射真实蓝图 story + acceptance scenario；测试文件断言内容与场景
+  # given/when/then 对应；测试夹具或仓库内静态资产都写明来源，不把 mock 当线上实证。
+
+  - id: backfill-rbac-business-roles
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-business-roles-all-domains
+    scenario: A1
+    title: 全领域 RBAC 服务清单补齐真实业务角色校验
+    evidenceMode: mock
+    note: 单测读取仓内 rbac/services/*.json 与策略模板并在进程内校验，不连接外部服务。
+    tests:
+      - kind: node
+        file: test/rbac-business-roles.test.mjs
+
+  - id: backfill-rbac-host-routes-catalog
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-host-routes-catalog
+    scenario: A1
+    title: 宿主写路由自动收编为 facet-host 规范动作
+    evidenceMode: mock
+    note: 单测扫描仓内路由源码与清单并校验自动收编表，不访问数据库或线上服务。
+    tests:
+      - kind: node
+        file: test/rbac-host-wire.test.mjs
+
+  - id: backfill-rbac-entry-identity-routes
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-entry-identity-live
+    scenario: A2
+    title: 生产入口严格身份模式与 token-only 只读面路由回归
+    evidenceMode: mock
+    note: 单测使用进程内 Express 夹具与签名密钥校验严格模式路由，不调用生产入口。
+    tests:
+      - kind: node
+        file: test/rbac-entry-identity-routes.test.mjs
+
+  - id: backfill-rbac-policy-seed
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-entry-identity-live
+    scenario: A3
+    title: RBAC 策略模板初始化幂等与校验
+    evidenceMode: mock
+    note: 单测用临时工作区与进程内策略 seed 校验幂等性，不连接生产 RBAC 服务。
+    tests:
+      - kind: node
+        file: test/rbac-policy-seed.test.mjs
+
+  - id: backfill-rbac-runtime-image-assets
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-runtime-image-assets
+    scenario: A1
+    title: 运行时镜像携带 RBAC 治理资产
+    evidenceMode: mock
+    note: 单测在临时目录构造镜像树校验资产与最小依赖闭包，不构建或部署真实镜像。
+    tests:
+      - kind: node
+        file: test/rbac-image-manifests.test.mjs
+
+  - id: backfill-ops-native-delivery-retirement
+    blueprint: product-blueprints/ops.yaml
+    story: us-alert-reaches-human
+    scenario: A2
+    title: 通知通道退役后仅保留原生投递渠道
+    evidenceMode: mock
+    note: 单测在进程内检查通知通道装配与监控模板，不发送真实告警。
+    tests:
+      - kind: node
+        file: lib/native-delivery-retirement.test.js
+
+  - id: backfill-ability-training-pack-delivery-contract
+    blueprint: product-blueprints/ability-training.yaml
+    story: us-ability-training-pack-delivery
+    scenario: acc-ability-training-pack-delivery-1
+    title: 模型训练 Pack 清单、技能同步与 doubao ACP MCP 挂载契约
+    evidenceMode: mixed
+    note: 单测读取仓内真实 pack/ability 文件校验 manifest、技能同步与挂载计划，并使用进程内桩验证 MCP plan，不启动真实 ACP 会话。
+    tests:
+      - kind: node
+        file: test/model-training-pack.test.mjs
+
+  - id: backfill-ability-training-pack-delivery-tools
+    blueprint: product-blueprints/ability-training.yaml
+    story: us-ability-training-pack-delivery
+    scenario: acc-ability-training-pack-delivery-2
+    title: 模型训练 MCP 工具面与本体事件校验
+    evidenceMode: mock
+    note: 单测通过进程内 CLI runner 桩验证工具清单、本体校验与命令边界，不调用外部模型服务。
+    tests:
+      - kind: node
+        file: test/model-training-pack.test.mjs
+
+  - id: backfill-facet-dispatch-kernel
+    blueprint: product-blueprints/facet-core.yaml
+    story: us-facet-dispatch-kernel
+    scenario: ac-fdk-1
+    title: FACET 公共任务派发内核调度语义
+    evidenceMode: mock
+    note: 单测使用进程内存储与假适配器验证 claim/run/settle 与并发语义，不连接外部调度器。
+    tests:
+      - kind: node
+        file: packages/facet-runtime/src/dispatch.test.mjs
+
+  - id: backfill-facet-content-pack
+    blueprint: product-blueprints/facet-core.yaml
+    story: us-facet-content-video-pack
+    scenario: ac-fdk-3
+    title: FACET 派发内核接入内容/视频 pack
+    evidenceMode: mock
+    note: 单测使用进程内测试服务与夹具验证内容 pack 派发接入，不生成真实媒体文件。
+    tests:
+      - kind: node
+        file: server/content-pack.test.js
+
+  - id: backfill-facet-gateway-catalog
+    blueprint: product-blueprints/facet-core.yaml
+    story: us-unified-capability-gateway
+    scenario: A1
+    title: 统一能力网关目录源刷新与契约注册
+    evidenceMode: mock
+    note: 单测在进程内校验 gateway catalog 数据源与刷新逻辑，不请求真实网关。
+    tests:
+      - kind: node
+        file: facet/gateway-catalog.test.mjs
+
+  - id: backfill-context-surface-declaration
+    blueprint: product-blueprints/facet-core.yaml
+    story: us-facet-context-surface-declaration
+    scenario: ac-csd-1
+    title: 上下文与可见文件统一声明解析
+    evidenceMode: mock
+    note: 单测以合成 agent/团队声明调用 resolveContextSurface 并校验确定性输出，不读取真实运行会话。
+    tests:
+      - kind: node
+        file: test/context-surface.test.mjs
+
+  - id: backfill-collab-capability-ledger
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-capability-ledger
+    scenario: ac-capability-ledger-core
+    title: 能力账本 reuse-first 生命周期核心
+    evidenceMode: mock
+    note: 单测使用临时账本夹具验证能力登记、复用与验证状态，不依赖线上数据库。
+    tests:
+      - kind: node
+        file: test/capability-ledger.test.mjs
+
+  - id: backfill-collab-harness-memory-contract
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-harness-memory-contract
+    scenario: ac-memory-contract-address-transport
+    title: Multi-Harness 记忆契约统一地址与跨 harness 召回
+    evidenceMode: mock
+    note: 单测以临时存储夹具校验统一地址、跨 harness 召回与写回回执，不连接真实记忆服务。
+    tests:
+      - kind: node
+        file: test/harness-memory-contract.test.mjs
+
+  - id: backfill-collab-perspective-ledger
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-perspective-ledger
+    scenario: ac-perspective-projection-scopes
+    title: 多视角账本按 all_tasks/task/change 同源投影
+    evidenceMode: mock
+    note: 单测构造进程内事件夹具验证多视角投影与结构化交互校验，不读取线上账本。
+    tests:
+      - kind: node
+        file: test/perspective-ledger.test.mjs
+
+  - id: backfill-collab-capability-runtime
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-capability-runtime
+    scenario: ac-capability-kinds-binding
+    title: 能力类型绑定与运行时装配
+    evidenceMode: mock
+    note: 单测使用临时能力声明与内存存储校验类型绑定和确定性装配，不启动真实沙箱。
+    tests:
+      - kind: node
+        file: test/capability-runtime.test.mjs
+
+  - id: backfill-collab-acp-session-continuity
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-acp-session-continuity
+    scenario: ac-acp-session-load-resume
+    title: ACP 会话恢复续接原始上下文
+    evidenceMode: mock
+    note: 单测用假 ACP harness 与临时会话文件验证 load/resume 续接，不拉起真实模型会话。
+    tests:
+      - kind: node
+        file: test/acp-session-continuity.test.mjs
+
+  - id: backfill-collab-memory-precipitation
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-memory-precipitation
+    scenario: ac-memory-candidate-propose-dedupe
+    title: 记忆候选人提案与去重合并
+    evidenceMode: mock
+    note: 单测使用临时记忆夹具验证候选提案、去重与复用回执，不连接线上记忆库。
+    tests:
+      - kind: node
+        file: test/memory-precipitation.test.mjs
+
+  - id: backfill-collab-memory-review
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-memory-review
+    scenario: ac-memory-review-decisions
+    title: 记忆评审 pin/keep/expire/unpin 决策闭环
+    evidenceMode: mock
+    note: 单测以临时存储夹具验证评审决策状态机与审计字段，不依赖线上数据库。
+    tests:
+      - kind: node
+        file: test/memory-review.test.mjs
+
+  - id: backfill-collab-memory-review-queue
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-memory-review-queue
+    scenario: ac-memory-review-queue-ranked
+    title: 记忆评审队列排序与批量治理
+    evidenceMode: mock
+    note: 单测用合成记忆与评审夹具验证队列排序和 fail-closed 批量治理，不连接外部服务。
+    tests:
+      - kind: node
+        file: test/memory-review-queue.test.mjs
+
+  - id: backfill-tide-coding-pack-dispatch
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-coding-pack-over-facet-dispatch
+    scenario: A1
+    title: Tide 编程 pack 注册并复用 FACET 派发内核
+    evidenceMode: mock
+    note: 单测使用进程内调度存储与假适配器验证 Tide 任务派发语义，不调用真实 harness。
+    tests:
+      - kind: node
+        file: server/tide-dispatch.test.js
+
+  - id: backfill-harness-context-inspector-snapshot
+    blueprint: product-blueprints/harness-context-control.yaml
+    story: us-acp-context-inspector
+    scenario: A3
+    title: ACP Context 检查器快照 JSON/Markdown 接口
+    evidenceMode: mock
+    note: 单测在进程内路由夹具中调用 context 快照与 markdown 接口，不启动真实 Harness 或模型调用。
+    tests:
+      - kind: node
+        file: facet/acp-chat.test.mjs
+
+  # ── 既有非验证体系故事的视觉验证（A3） ────────────────────────────────────
+  - id: backfill-visual-tide-local-board
+    blueprint: product-blueprints/tide-dashboard.yaml
+    story: us-local-first-board
+    scenario: ac-lfb-1
+    title: 本地 facet dashboard 打开 /tide 即见本机台账
+    evidenceMode: mixed
+    note: Playwright 访问真实启动的本机 facet shell（默认 3209）并走真实 /tide -> #/tide 路由渲染，数据接口由 route mock 提供确定性台账夹具；截图与录屏随证据模式留存。
+    visual: true
+    tests:
+      - kind: playwright
+        file: e2e/tide-verification-historical-visual.spec.js
+        titleIncludes: Tide 本地看板打开 /tide 即见本机台账骨架
+
+  - id: backfill-visual-tide-story-panorama
+    blueprint: product-blueprints/tide-dashboard.yaml
+    story: us-story-panorama
+    scenario: ac-sp-1
+    title: 故事全景按领域展示全部故事格
+    evidenceMode: mixed
+    note: Playwright 访问真实启动的本机 facet shell（默认 3209）的 stories 视图并执行 tab 交互，故事接口由 route mock 提供确定性夹具；截图与录屏随证据模式留存。
+    visual: true
+    tests:
+      - kind: playwright
+        file: e2e/tide-verification-historical-visual.spec.js
+        titleIncludes: Tide 故事全景按领域展示全部故事格
+
+  - id: verifiability-policy-gate
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-verifiability-principle
+    scenario: A1
+    title: 可验证性机检拦住无绑定测试与无视觉证据的 UI 改动
+    evidenceMode: mock
+    note: 单测用临时目录与合成 changed-files/manifest 夹具验证机检分类、UI 视觉绑定、源码绑定测试、未绑定测试与豁免过期规则，不依赖真实 Git 仓库或外部服务。
+    tests:
+      - kind: node
+        file: scripts/test-verifiability-gate.mjs
+
+  - id: tide-adopt-mechanism
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-adoption-mode
+    scenario: A1
+    title: 存量项目 Tide 化审计、迁移计划、安全 bootstrap 与回补任务
+    evidenceMode: mock
+    note: 单测用临时目录合成传统仓库/蓝图/验证清单/CI 夹具，验证 L0–L4 定级、迁移计划、bootstrap 幂等不覆盖与 CLI；不连接外部服务。
+    tests:
+      - kind: node
+        file: scripts/test-tide-adopt.mjs
+
+  - id: tide-adopt-guide-skill
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-adoption-mode
+    scenario: A2
+    title: tide-adopt 技能与迁移文档接入 Tide 指南
+    evidenceMode: mock
+    note: 单测检查 tide-guide manifest/README/SKILL.md 与 adopt 文档的静态契约及一致性，不启动外部服务。
+    tests:
+      - kind: node
+        file: scripts/test-tide-adopt-guide.mjs
+      - kind: node
+        file: scripts/tide.test.mjs
+
+  - id: backfill-audit-ledger-cli
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-historical-backfill
+    scenario: A1
+    title: 验证补挂审计 CLI 统计覆盖率并输出 JSON/Markdown 账本
+    evidenceMode: mock
+    note: 单测使用临时蓝图/清单/测试夹具校验故事与场景总数、覆盖、缺口分组、引用与候选测试统计，以及缺失清单 fail-closed；不读取线上 CI。
+    tests:
+      - kind: node
+        file: lib/tide-verification-audit.test.mjs
+
+  - id: backfill-baseline-binding-coverage
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-historical-backfill
+    scenario: A2
+    title: 真实清单保持历史补挂基线（>=26 绑定且 >=8 蓝图）并通过 validate
+    evidenceMode: mock
+    note: 单测对仓内真实 verification/verification.yaml 与蓝图跑审计基线并执行 tide-verification validate，不访问网络或外部服务。
+    tests:
+      - kind: node
+        file: lib/tide-verification-audit.test.mjs
+
+  - id: backfill-visual-historical-story
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-historical-backfill
+    scenario: A3
+    title: 历史故事视觉用例在真实 facet shell 页面执行并留存截图录屏
+    evidenceMode: mixed
+    note: Playwright 访问真实启动的本机 facet shell（默认 3209）并走真实 /tide 路由，API 响应由 route mock 提供确定性夹具；截图经 testInfo.attach 留存、录屏由证据模式录制。
+    visual: true
+    tests:
+      - kind: playwright
+        file: e2e/tide-verification-historical-visual.spec.js
+        titleIncludes: Tide 本地看板打开 /tide 即见本机台账骨架
+
+  - id: backfill-ledger-ci-nonblocking-docs
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-historical-backfill
+    scenario: A4
+    title: 补挂审计接入 CI 非阻断步骤并附补挂规则文档
+    evidenceMode: mock
+    note: 单测检查 .github/workflows/ci.yml 的 non-blocking verification-backfill audit 步骤与 docs/tide/verification-backfill.md 规则/命令说明，不触发真实 CI。
+    tests:
+      - kind: node
+        file: lib/tide-verification-audit.test.mjs
+
+  - id: mobile-control-plane-tier2-read
+    blueprint: product-blueprints/mobile-clients.yaml
+    story: S-mobile-control-plane-read
+    scenario: A2
+    title: 协议页与能力详情三端只读页的诚实错误态与真实入站导航
+    evidenceMode: mock
+    note: 单测读取仓内小程序/原生源码与纯模型文件验证三态契约（503≠404、未知 abilityId 失败态、注册≠可达）与分类表对账，不启动模拟器或真机；真机验收另见 openspec acceptance。
+    tests:
+      - kind: node
+        file: test/mobile-control-plane-tier2.test.mjs
+
+  - id: mobile-control-plane-tier2-legal
+    blueprint: product-blueprints/mobile-clients.yaml
+    story: S-miniapp-ship-ready
+    scenario: A2
+    title: 小程序协议与隐私页审核前自检可走通
+    evidenceMode: mock
+    note: 单测验证小程序 legal/terms、legal/privacy 页面与 legal-doc 纯模型的三态契约（端点不可用显示诚实错误态不空白），不依赖真机与线上端点。
+    tests:
+      - kind: node
+        file: test/mobile-control-plane-tier2.test.mjs
+
+  - id: backfill-child-isolation-a1
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-child-isolation
+    scenario: A1
+    title: 同 runner 两个 child 中一个超内存只终止超限者并记事件
+    evidenceMode: real
+    note: 单测真实 spawn 两个 node 子进程并以便携 watchdog 采样内存，验证超限 child 被终止、兄弟 child 继续服务；不访问网络或外部服务。
+    tests:
+      - kind: node
+        file: agent-runner/test/child-isolation.test.mjs
+
+  - id: backfill-steward-team-memory-wiring-a1
+    blueprint: product-blueprints/facet-steward-team.yaml
+    story: us-steward-digital-twin-brain
+    scenario: A1
+    title: 主理人团队 env 令牌注入后挂上永忆与知库 MCP 义务行
+    evidenceMode: mock
+    note: 单测以纯函数与注入的 home/fetch 夹具验证 obligation rows 与 env patch，不连真实永忆/知库或网络。
+    tests:
+      - kind: node
+        file: test/steward-team-memory-wiring.test.mjs
+
+  - id: ci-frontend-evidence-index-test
+    blueprint: product-blueprints/frontend-solution.yaml
+    story: us-frontend-ci-evidence
+    scenario: A1
+    title: 前端 CI 证据聚合、客户教程与导入闭环
+    evidenceMode: mock
+    note: 夹具单测伪造 GitHub run/artifact 目录与 gh 输出，验证证据包聚合、client/customer 教程生成、verify-evidence-bundle 构建、Tide 侧 docs/index/sidecar/看板导入与幂等；不连真实 CI/设备，真实运行由 frontend-evidence workflow 的 artifact 承担。
+    tests:
+      - kind: node
+        file: test/mobile-evidence-index.test.mjs
+      - kind: node
+        file: test/frontend-ci-evidence.test.mjs
+
+  - id: ci-frontend-evidence-aggregator-fail-closed-a2
+    blueprint: product-blueprints/frontend-solution.yaml
+    story: us-frontend-ci-evidence
+    scenario: A2
+    title: 前端 CI 证据聚合器对红门、篡改与白名单豁免零容忍
+    evidenceMode: mock
+    note: 夹具单测验证聚合器对含过小控件（如 40px 按钮）、横向溢出、白名单豁免、非回显豁免、截图缺失、sha256 篡改的视口/移动证据一律 fail-closed，且 criteriaHash 过期与触发路径变更时拒绝复用旧 lane；40px 控件与深色白底本身的视口红判由 mobile-gates 视口门执行，本单测保证门红后不可能产出 PASS 证据包。
+    tests:
+      - kind: node
+        file: test/frontend-ci-evidence.test.mjs
+
+  - id: bind-memory-sharing-share-audit-a1
+    blueprint: product-blueprints/memory-sharing.yaml
+    story: S-ms-share-audit
+    scenario: A1
+    title: created→viewed→revoked 事件按时间回放且只增不改（全代码面扫描无 UPDATE/DELETE）
+    evidenceMode: real
+    note: 真 SQLite 单测（lib/test/share-package.test.mjs，公开快照随 test/ 出货）：真库落 created→viewed→revoked 事件按 seq/at 回放、仅追加源码扫描、撤回后 410 且既有事件原样保留。验收包装脚本 lib/test/share-audit-acceptance.test.mjs 依赖 openspec/changes（公开快照整体裁掉、该文件在公开树被排除），因此不列为公开可复跑的绑定选择器，避免公开快照 domain gate 因文件缺失判红。
+    tests:
+      - kind: node
+        file: lib/test/share-package.test.mjs
+
+  - id: bind-memory-sharing-share-audit-a2
+    blueprint: product-blueprints/memory-sharing.yaml
+    story: S-ms-share-audit
+    scenario: A2
+    title: 审计记录缺失时声称分享已完成必须判红
+    evidenceMode: real
+    note: 真 SQLite 单测（lib/test/share-package.test.mjs）：清空 share_events 后 shareTrace 为空且 shareCompletionVerdict 判红；缺口径（缺 viewed）同样判红并点名缺失事件。验收包装脚本 lib/test/share-audit-acceptance.test.mjs 依赖 openspec/changes（公开快照整体裁掉、该文件在公开树被排除），因此不列为公开可复跑的绑定选择器，避免公开快照 domain gate 因文件缺失判红。
+    tests:
+      - kind: node
+        file: lib/test/share-package.test.mjs
+  - id: live-stage-scene-isolation
+    blueprint: product-blueprints/live-stage.yaml
+    story: S-live-three-part-answer
+    scenario: A2
+    title: 直播/参会/会场共享语料事实但措辞隔离，直播既有播出文本逐字节不变
+    evidenceMode: real
+    note: 用 47 个真实问题在三个频道上跑同一 intro-corpus 门面，断言非直播频道零直播腔泄漏，并用 45 条录制基线保护直播频道读音与 TTS 缓存。另含 live-stage/test/lint.test.mjs：仓根跑三段式 lint 退出码 0。另含 live-stage/test/active-version.test.mjs：active.json 指向版本解析与坏版本名报错不静默回落（版本断言改读 active.json，不再写死 live.v1.json）。
+    tests:
+      - kind: node
+        file: abilities/live-stage/tests/test-scene-isolation.mjs
+      - kind: node
+        file: live-stage/test/lint.test.mjs
+      - kind: node
+        file: live-stage/test/active-version.test.mjs
+  - id: live-stage-meeting-presence
+    blueprint: product-blueprints/serious-social.yaml
+    story: us-zhiyu-voice-meeting
+    scenario: acc-zhiyu-voice-1
+    title: 智语会议语音在场（听链）：能力族契约/频道矩阵 + 分段/WAV/转写/同源 VAD/冷却 与真机端到端
+    evidenceMode: mixed
+    note: 合并原三条同场景绑定（live-stage-abilities-reuse / live-stage-meeting-channel / live-stage-meeting-presence，同一场景只能有一条绑定）。能力族契约与频道矩阵、看板配置外置、STT 不可用降级 chat-only、分段/WAV（按 RIFF chunk 解析，不假设 44 字节定长）/同源 VAD 默认值/真回环 HTTP 转写/容器拒发/answer-guard 冷却均为真执行（loopback 假上游）；Windows 真机 15/15 通过；2026-12-31 真会议 + 真实 STT 上游端到端（含 start-meet.ps1 默认听）读数见 abilities/live-stage/evidence-hear-live-meeting.json。；STT 同音听写（真机实测 万星→晚星）在 intro.mjs 命中前归一（ASR_HOMOPHONES 只收实测变体），两棵树各一份回归用例（test-intro-asr-homophone）。
+    tests:
+      - kind: node
+        file: abilities/live-stage/tests/test-ability-contract.mjs
+      - kind: node
+        file: scripts/test-live-stage-abilities.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-meeting-channel.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-meeting-stt.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-meeting-presence.mjs
+      - kind: node
+        file: abilities/live-stage/tests/test-intro-asr-homophone.mjs
+      - kind: node
+        file: live-stage/test/intro-asr-homophone.test.mjs
+
+      - kind: node
+        file: live-stage/ability/tests/test-meeting-presence.mjs
+
+  - id: bind-ai-chat-multi-agent-harness-turns-a2
+    blueprint: product-blueprints/ai-chat-facility.yaml
+    story: us-chat-multi-agent-harness-turns
+    scenario: A2
+    title: 同一轮多角色 fan-out 各自成卡、按 roleTurnId 分流且 sentAt 取自用户回合
+    evidenceMode: mock
+    note: 单测用纯 store 状态机与夹具事件验证 role_turn_start/delta/done/error 分流、多卡 streaming 判定与 sentAt 钉值；不连真实运行时/网络。
+    tests:
+      - kind: node
+        file: test/chat-store-role-turns.test.mjs
+
+  - id: bind-wxr-agent-runner-serving-a1
+    blueprint: product-blueprints/wanxing-runtime.yaml
+    story: us-wxr-serve-with-facade
+    scenario: A1
+    title: agent-runner 驻留服务、每 agent 监听端口与容量排队夹具回归
+    evidenceMode: mock
+    note: 单测 scripts/test-agent-runner.mjs 用假 harness client + stub registry 驱动 ChildManager 驻留与每 agent 监听面（4.1–4.5）；本次只加固测试端口分配（移出 Linux 临时端口区间 32768+ 并探测全部 hosted entry 端口），修复公开快照 CI 45s readiness 抖动，不改产品语义。
+    tests:
+      - kind: node
+        file: scripts/test-agent-runner.mjs
+
+  - id: bind-facet-shell-overflow-locale-matrix-a1
+    blueprint: product-blueprints/facet.yaml
+    story: us-facet-domain-anonymous-browse
+    scenario: acc-facet-domain-browse-1
+    title: 五语言 × 四种壳视图 × 六档宽度横向溢出矩阵（匿名面）
+    evidenceMode: real
+    note: Playwright 真跑本机 facet shell（e2e/facet-shell-overflow.spec.js）逐语言逐视图逐宽度断言无横向滚动；本次令用例 pin /api/whoami 匿名（与 facet-shell.spec.js 同款），否则 loopback-no-login 的 owner@local 会把 `#/` 送到 #/home，公开 intro 锚点不出现（公开快照 e2e shard2 唯一无 flake 史红）。
+    tests:
+      - kind: playwright
+        file: e2e/facet-shell-overflow.spec.js
+        titleIncludes: no view overflows horizontally in any locale at any width
+
+  - id: bind-mcd-android-tabs-more-hub-a1
+    blueprint: product-blueprints/mobile-cloud-dev.yaml
+    story: us-mcd-android-cloud
+    scenario: A1
+    title: 工作台主导航 Maestro 流程经 More 入口到达定时任务与资源库
+    evidenceMode: mock
+    note: 静态单测 scripts/test-mobile-checkpoints.mjs 校验 tabs.yaml 在底栏改为四主入口+更多（S-mobile-shell-one-nav）后通过 app-more-cron 入口访问定时任务、再点 More 控件回到资源库列表（不依赖 Android 硬件 back），再切回工作页；同时校验 zhiyu.yaml / zhiyu-attachment.yaml 配对后经 More hub 的 app-more-zhiyu 进入智语房间列表（run 53044988829 iOS 直接等智语标签超时的修复），以及 e2e/run-maestro-android.sh 用 timeout 约束单条 Maestro 流程（默认 600s）避免挂死耗尽 job 超时导致诊断证据无法收集；真机模拟器证据由公开仓 app-e2e 的 app 路径 push / workflow_dispatch 产出（本单测不启动模拟器）。
+    tests:
+      - kind: node
+        file: scripts/test-mobile-checkpoints.mjs
+
+  - id: bind-facet-work-restart-sweep-a1
+    blueprint: product-blueprints/facet-core.yaml
+    story: us-facet-work-runtime
+    scenario: ac-fwr-1
+    title: 重启后中断任务补记与超龄队列触发清理
+    evidenceMode: mock
+    note: 节点单测 scripts/test-cron-interruption-turn-event.mjs 用临时存储目录与进程内引擎夹具验证重启时 running→interrupted 改写、sweep 恰落一行且幂等，并让夹具定时窗口随当前月份偏移避开跨年触发窗口；scripts/test-queue-staleness.mjs 验证超龄 queued fire 丢弃与年周期按 365/366 天豁免。不启动真实调度服务、不连外部依赖。
+    tests:
+      - kind: node
+        file: scripts/test-cron-interruption-turn-event.mjs
+      - kind: node
+        file: scripts/test-queue-staleness.mjs

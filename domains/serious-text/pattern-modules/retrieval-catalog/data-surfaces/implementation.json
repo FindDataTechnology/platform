@@ -1,0 +1,52 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "serious-text",
+  "pattern": "retrieval-catalog",
+  "module": "data-surfaces",
+  "summary": "目录/语料数据面实现与契约测试已落地。",
+  "evidence": [
+    "path:lib/legal-text-corpus.json",
+    "path:lib/legal-text-caliber.js",
+    "path:scripts/test-serious-text-stories.mjs"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/legal-text-caliber.test.js"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "connector-ability",
+      "evidence": [
+        "path:lib/connector-ability.js",
+        "path:lib/connector-mediation.js"
+      ]
+    },
+    {
+      "capability": "credential-resolve",
+      "evidence": [
+        "path:lib/credential-resolve.js",
+        "path:lib/credential-crypto.js"
+      ]
+    },
+    {
+      "capability": "ability-runtime",
+      "evidence": [
+        "path:lib/ability-runtime.js",
+        "path:lib/ability-context.js"
+      ]
+    },
+    {
+      "capability": "ability-contract",
+      "evidence": [
+        "path:lib/ability-contract.js"
+      ]
+    },
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    }
+  ]
+}

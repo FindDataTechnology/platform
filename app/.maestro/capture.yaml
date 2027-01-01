@@ -1,0 +1,195 @@
+# Phone long recording → live captions → AI minutes → topic delivery, on a
+# real Android runtime (openspec: add-voice-capture-lane / capture-minutes).
+#
+# WHAT THIS PROVES that no node gate does: the capture control renders only
+# when the server's voice lane is configured; a slice travels through RN's
+# FormData path to the real capture route; the live caption renders; pause and
+# resume drive the shared uploader; stop merges and asks the minutes lane for
+# the AI note; the picker creates a topic and delivers both transcript and
+# minutes; the room the app opens shows the result.
+#
+# HOW audio gets in: the CI emulator boots with -noaudio, so this E2E build
+# sets EXPO_PUBLIC_E2E_CAPTURE and app/src/lib/e2e-capture-fixture.ts swaps
+# ONLY the recorder adapter for a cache file. Server routes, upload, minutes
+# and Zhiyu delivery are production's; the upstream ASR/LLM endpoint is the
+# stub in e2e/capture-upstream-mock.mjs.
+#
+# Runs against a real server.js with ZHIYU_LOCAL_ROUTES=1, a throwaway PG
+# schema and the mock upstream:
+#   (cd app && maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9414 \
+#                            -e PAIRING_CODE=<code> .maestro/capture.yaml)
+appId: com.finddata.platform
+---
+- launchApp
+# Unpaired cold start lands on local Chat; Work opens the pairing screen.
+- extendedWaitUntil:
+    visible:
+      id: 'mode-work'
+    timeout: 180000
+- tapOn:
+    id: 'mode-work'
+- extendedWaitUntil:
+    visible:
+      text: '连接你的壹座|Connect to your Yizuo'
+    timeout: 180000
+# iOS E2E builds prefill the instance origin (EXPO_PUBLIC_E2E_PAIRING_SERVER)
+# because Maestro's iOS inputText dropped a long URL tail (pairing.yaml):
+# on iOS this lane uses the prefilled origin; only Android types it.
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: 'server-input'
+      - inputText: ${OUTPUT_INSTANCE}
+      - tapOn:
+          text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
+      - waitForAnimationToEnd
+- tapOn:
+    id: 'code-input'
+# iOS Maestro inputText intermittently drops digits (run 52398651281):
+# type one digit per command so the controlled TextInput settles between keys.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - inputText: ${PAIRING_CODE}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - inputText: "${PAIRING_CODE.slice(0, 1)}"
+      - inputText: "${PAIRING_CODE.slice(1, 2)}"
+      - inputText: "${PAIRING_CODE.slice(2, 3)}"
+      - inputText: "${PAIRING_CODE.slice(3, 4)}"
+      - inputText: "${PAIRING_CODE.slice(4, 5)}"
+      - inputText: "${PAIRING_CODE.slice(5, 6)}"
+- tapOn:
+    text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'bind-button'
+- extendedWaitUntil:
+    visible:
+      text: '.*对话|.*Chat'
+    timeout: 180000
+# ── entry: only rendered when /api/voice/status says the lane is available ──
+- extendedWaitUntil:
+    visible:
+      id: 'capture-entry'
+    timeout: 180000
+# Evidence checkpoints: every key interaction leaves a named still under the
+# Maestro artifact bundle (takeScreenshot/) so CI runs are reviewable raw
+# material for the verification/blueprint evidence layer. Names are stable
+# checkpoint ids — the CI evidence index and later blueprint mappings key on
+# them. startRecording/stopRecording adds the walkthrough video; optional so a
+# video-engine hiccup never turns a functionally green lane red.
+- takeScreenshot:
+    path: 01-capture-entry
+    label: Capture entry is visible on the Chat/Work surface
+- runFlow:
+    label: Record walkthrough video (Maestro engine on iOS; Android records via emulator host)
+    when:
+      platform: iOS
+    commands:
+      - startRecording:
+          path: capture-walkthrough
+          label: Record the capture interaction from entry to topic room
+          optional: true
+- tapOn:
+    id: 'capture-entry'
+# capture-entry starts the take directly (onEntryPress → startRecording); the
+# sheet's idle/capture-start branch is only reachable after a failed start.
+- extendedWaitUntil:
+    visible:
+      id: 'capture-timer'
+    timeout: 180000
+- takeScreenshot:
+    path: 02-recording
+    label: Recording is active with the capture timer
+
+# ── pause cuts the first slice; its ASR text becomes a live caption ─────────
+- tapOn:
+    id: 'capture-pause'
+- extendedWaitUntil:
+    visible:
+      text: '.*付款周期改为三十天.*'
+    timeout: 180000
+- takeScreenshot:
+    path: 03-paused-live-caption
+    label: Paused take shows the live transcript caption
+
+# ── resume, then stop: finish + AI minutes over the same capture ────────────
+- tapOn:
+    id: 'capture-pause'
+- extendedWaitUntil:
+    visible:
+      id: 'capture-timer'
+    timeout: 180000
+- takeScreenshot:
+    path: 04-resumed
+    label: Recording resumed
+- tapOn:
+    id: 'capture-stop'
+- extendedWaitUntil:
+    visible:
+      text: '.*合同付款周期评审.*'
+    timeout: 180000
+- takeScreenshot:
+    path: 05-ai-minutes
+    label: AI minutes title is shown after stop
+- scrollUntilVisible:
+    element:
+      id: 'capture-open-picker'
+    direction: DOWN
+    timeout: 180000
+# ── create a topic from the prefilled minutes title and send ────────────────
+- tapOn:
+    id: 'capture-open-picker'
+- scrollUntilVisible:
+    element:
+      id: 'capture-new-topic-create'
+    direction: DOWN
+    timeout: 180000
+- tapOn:
+    id: 'capture-new-topic-create'
+- scrollUntilVisible:
+    element:
+      id: 'capture-send-topic'
+    direction: DOWN
+    timeout: 180000
+- extendedWaitUntil:
+    # Not the "Send to topic" picker heading: the send button names the
+    # selected topic only after createAndSelectTopic finished.
+    visible:
+      text: '送入.*合同付款周期评审.*|Send to.*合同付款周期评审.*'
+    timeout: 180000
+- takeScreenshot:
+    path: 06-topic-selected
+    label: New topic created and selected for delivery
+- tapOn:
+    id: 'capture-send-topic'
+- scrollUntilVisible:
+    element:
+      id: 'capture-open-topic'
+    direction: DOWN
+    timeout: 180000
+- tapOn:
+    id: 'capture-open-topic'
+- extendedWaitUntil:
+    visible:
+      id: 'app-zy-stream'
+    timeout: 180000
+- extendedWaitUntil:
+    visible:
+      text: '.*合同付款周期评审.*'
+    timeout: 180000
+- takeScreenshot:
+    path: 07-topic-room
+    label: Delivered topic opened in the Zhiyu room
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopRecording

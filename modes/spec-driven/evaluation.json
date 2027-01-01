@@ -1,0 +1,28 @@
+{
+  "schema": "tide-mode-eval-profile/1",
+  "mode": "spec-driven",
+  "taskClasses": {
+    "spec-contract": 0.95,
+    "implementation": 0.75,
+    "exploration": 0.45,
+    "documentation": 0.5,
+    "research": 0.4,
+    "large-cross-cutting": 0.7,
+    "maintenance": 0.55,
+    "unknown": 0.5
+  },
+  "slo": {
+    "verifiedCompletionRate": 0.9,
+    "firstPassRate": 0.65,
+    "maxHumanInterventionRate": 0.15,
+    "maxConflictRate": 0.08
+  },
+  "strengths": [
+    "显式规格/契约/验收证据",
+    "阶段门禁与 spec review"
+  ],
+  "knownFailureModes": [
+    "探索型任务过度规格化",
+    "前置文档不完整时门禁阻断"
+  ]
+}

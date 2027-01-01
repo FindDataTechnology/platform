@@ -1,0 +1,35 @@
+{
+  "schema": "tide-development-mode-documents/1",
+  "modeId": "tdd",
+  "description": "先写失败测试再实现到通过，随后重构；适合逻辑清晰、可用自动化测试快速反馈的代码改动。",
+  "documents": [
+    {
+      "id": "change-summary",
+      "title": "变更摘要",
+      "stage": "land",
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
+      "format": "object",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      }
+    },
+    {
+      "id": "test-plan",
+      "title": "测试计划",
+      "stage": "red",
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-test-plan",
+      "format": "object",
+      "template": {
+        "id": "doc-tdd-test-plan",
+        "version": "1.0.0",
+        "digest": "sha256:2e991db5465d887a3575f55b7436588862cbe6dec8b140f93c2333da5b0b0bb4"
+      }
+    }
+  ]
+}

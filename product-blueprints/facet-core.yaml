@@ -1,0 +1,1040 @@
+schema: product-blueprint/v1
+version: 44
+updated: '2026-12-31'
+vision: 任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码； 本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
+problem: 本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge， 本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地 market-catalog.json
+  静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。 想自管的客户因此必须自建 fd-mcp-registry 九件套（mongodb / openbao / keycloak / postgres
+  / otel-collector / prometheus / grafana / registry / auth-server）—— 这恰好就是用户明确要求拆掉的中心化。
+outcomes:
+- id: O1
+  text: 干净机器、且对我们的服务完全不可达时，仍能走完「发现→安装→聚合→出口调用→看板」全链
+- id: O2
+  text: 本地与线上的同一功能来自同一份核心产物，不存在功能级宿主分叉，差异只由插件清单表达
+- id: O3
+  text: 线上新增一项能力只需新增一个插件包，核心源码零改动
+- id: O4
+  text: fd-mcp-registry 的每一项能力都有插件等价物，最终可退役且不减既有客户的能力面
+- id: O5
+  text: 用户的凭据、台账与安装物全部落在用户可自主控制的存储里
+roles:
+- id: r-solo
+  name: 单机用户
+  wants: 在 Mac/工作站上用 facet-core 发现、安装、聚合能力并跑看板，全程零外部依赖
+- id: r-team
+  name: 团队管理员
+  wants: 在集群跑同一核心，按需加装多租户鉴权/审计/quota 插件，交互面与本地一致
+- id: r-agent
+  name: AI agent
+  wants: 只经插件面（MCP 工具）消费能力，不关心宿主形态，两处工具语义一致
+out_of_scope:
+- 不做服务部署态的多机编排与弹性伸缩（萬星 / deploy-substrate 负责）；facet work 的执行节点扩展属本蓝图（us-facet-work-multi-node），但不含服务发布编排
+- 不重写 dsh 运行时（复用）
+- 不在本期做插件市场的付费与计量（清单可声明，计费另立）
+- 不迁移本工作区以外的第三方 registry 数据
+- 不允许以「新增贡献类即放行」方式绕开现有供给白名单（tool 类在具名工具闸出现前仍禁止）
+- 不提供一套「线上专用」与「本地专用」并行的代码分支作为过渡方案
+uses:
+  domains:
+  - facet
+  components:
+  - DashboardGrid
+  - KPIRow
+  - DataTable
+  - FilterBar
+user_stories:
+- id: us-local-zero-dependency
+  title: 干净机器断网也能用完整条链
+  as_a: 单机用户
+  i_want: 在干净机器上一条命令起 facet-core 并装好本地插件清单，全程不连任何我们的服务
+  so_that: 我的能力管理完全自主，不被云服务绑定，断网也不影响使用
+  status: ready
+  roles:
+  - r-solo
+  domains:
+  - facet
+  links:
+    changes:
+    - decouple-local-from-registry
+    - facet-plugin-host
+    - facet-core-package
+    - local-plugin-set
+    - facet-core-story-evidence
+  acceptance:
+  - id: ac-lzd-1
+    given: 一台仅装 Node 20 的干净机器，出站流量在 DNS 层对 *.finddatatech.cloud 全部拒绝
+    when: 执行 npx @finddatatechnology/facet board（等价入口；「facet-core」在文档里指这套核心，不单独发包）并安装本地插件清单（mcp-local / proxy-local）
+    then: 全链五步各有可观察结果——pack 列表非空、安装退出码 0、聚合面出现该 MCP、出口调用返回一次成功响应、看板出现该次调用记录；且抓包或进程日志中断言对 *.finddatatech.cloud 的请求数为 0
+  - id: ac-lzd-2
+    given: 同一台机器完全断网（仅 loopback 可用）
+    when: 重复 ac-lzd-1 的安装与全链操作
+    then: 五步结果与联网拒绝时逐项相同，进程健康检查持续 200
+- id: us-one-core-two-hosts
+  title: 本地与集群跑同一份核心产物
+  as_a: 团队管理员
+  i_want: 集群部署与本地部署运行同一份核心产物，只装不同的插件清单
+  so_that: 团队迁移与排障只有一套心智模型，不存在「线上行为本地复现不了」
+  status: ready
+  roles:
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-plugin-host
+    - facet-core-story-evidence
+  acceptance:
+  - id: ac-oct-1
+    given: 同一 git tag 打出的 facet-core 安装包
+    when: 分别在本地与集群部署后执行 facet-core --version 与 plugin list --json
+    then: 两处 --version 输出同一版本号；安装包 sha256 相同；plugin list 的集合差恰好等于两份插件清单的差集，无额外项
+  - id: ac-oct-2
+    given: facet-core 核心包源码树
+    when: 执行 git grep -nE 'hosted|isCloud|PAAS_MODE' -- 核心包（配置级鉴权分支白名单除外）
+    then: 功能路径上的宿主分支命中数为 0。词面命中分三类裁定：①功能分支（按宿主身份走不同代码路径）= 缺陷；②配置级鉴权分支 = 允许但必须白名单逐行注明；③同形异义（功能名如 hosted session、文案如 self-hosted、按声明值校验的字段）=
+      以 grep 输出的分类清单为准，不计缺陷但必须逐行分类（2026-12-11 facet-plugin-host 实施实测：15 行存量全部为 ③，判据词面会误伤，分类清单进 change notes）
+- id: us-plugin-add-only-diff
+  title: 加能力只装插件，核心代码不动
+  as_a: 团队管理员
+  i_want: 线上新增一个能力时只安装一个插件包（manifest + 资产），核心代码不动
+  so_that: 能力演进不携带核心回归风险，回滚也只是卸插件
+  status: ready
+  roles:
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-plugin-host
+    - audit-ledger-plugin
+    - facet-core-story-evidence
+  acceptance:
+  - id: ac-pad-1
+    given: facet-core 在运行，既有 API 回归哨兵套件全绿
+    when: 安装 audit-ledger 插件包（该包仅声明 contributes 为 [service] 与其自身资产）
+    then: 新面 /audit/events 返回 200 且出现一条本次安装事件；重跑原回归哨兵套件仍全绿；核心包 git status 输出为空
+  - id: ac-pad-2
+    given: 上述安装已完成
+    when: 卸载 audit-ledger 插件包
+    then: /audit/events 返回 404，原回归哨兵套件仍全绿，核心包 git status 仍为空
+- id: us-proposer-writes-conforming-blueprint
+  title: 提案岗产出的蓝图直接过机检
+  as_a: 产品拥有者
+  i_want: 让提案岗按产品蓝图契约产出/修订蓝图，交付前自校验，我拿到的草稿直接 strict 绿
+  so_that: 我用聊天共创产品蓝图时，不必事后手工修形态，采用权仍在我手里
+  status: ready
+  roles:
+  - r-solo
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - equip-proposer-product-blueprint
+    - facet-core-story-evidence
+  acceptance:
+  - id: ac-pb-1
+    given: 提案岗 pack 装备了 tide-product-blueprint 技能与 persona 写后必验句
+    when: 提案岗按同等 prompt 产出产品蓝图到仓内 product-blueprints/
+    then: node scripts/check-product-blueprint.mjs --strict 对该文件退出 0（对照基线：2026-12-11 狗粮实测 9 处 strict 错误）
+  - id: ac-pb-2
+    given: 蓝图引用了平台能力图的组件
+    when: 校验器核对 uses.components
+    then: 所填 id 与机检解析的导出名一致，不产生 USES_COMPONENT_UNKNOWN
+- id: us-stories-climb-to-verified
+  title: 故事能凭真实证据爬到 verified
+  as_a: 产品拥有者
+  i_want: 落地 change 产出的验收证据按场景 id 挂回蓝图故事，verified 计数随真实交付爬升
+  so_that: 我能用故事状态回答「这个产品做到哪了」，而不是靠翻 change 目录
+  status: ready
+  roles:
+  - r-solo
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - story-evidence-binding
+    - blueprint-discovery-beyond-registry
+    - blueprint-story-depth
+    - story-verification-mechanism
+    - tide-blueprint-created-from-git
+    - facet-core-story-evidence
+  acceptance:
+  - id: ac-sev-1
+    given: 一个 change 声明了它覆盖的场景证据（story.scenario 点号 id）
+    when: 该 change 经 tide gate 验收 pass 后重算故事 verdict
+    then: 对应场景 covered=true，故事在无其余缺口时转为 verified；声明引用不存在的故事/场景 id 时校验非零退出
+- id: us-facet-acp-conversation
+  title: facet 有 ACP 会话与富对话渲染——参照 Orca/Hermes 的 agent 运行时形态
+  as_a: 单机用户
+  i_want: facet 自己的对话面直接跑 ACP 会话（claude/codex/doubao/hermes 等任意已装 agent），渲染不止纯文本：思考轨迹、工具调用树（含子代理嵌套）、流式 markdown、会话切换，形态参照
+    Orca/Hermes 的 TUI 而非照搬 Zed 编辑器
+  so_that: 用户的 agent 会话不再散落在各家 CLI 里；facet 是统一入口（ACP 是通路，Orca/Hermes 是形态参照——两者都有 ACP 能力且目标是 agent 运行时，不是编辑器）
+  status: ready
+  roles:
+  - r-solo
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-acp-conversation-surface
+    - facet-core-story-evidence
+  acceptance:
+  - id: A1
+    given: 本机装了至少一个 ACP agent（catalog 可发现）
+    when: 在 facet 对话面选择该 agent 发一轮消息
+    then: 会话经 ACP 协议跑通；回复流式渲染（程序化验证：首字节到末尾至少 2 次增量更新），不是一次性整段
+  - id: A2
+    given: 一轮回复里 agent 调用了 ≥1 个工具（含嵌套子任务）
+    when: 渲染该轮
+    then: 工具调用渲染为可折叠轨迹（名称/参数摘要/结果状态/耗时），思考内容与正文分区显示；负例：无工具轮次不渲染空轨迹块
+  - id: A3
+    given: 两个不同 cwd 的会话历史
+    when: 在会话切换器里切换
+    then: 每个会话的完整轮次（含工具轨迹）按 cwd 分组恢复；切换不丢未完成回合的状态
+- id: us-facet-multi-agent-experience
+  title: 多智能体交互体验——同屏看见所有 agent，Orca/Hermes 级别
+  as_a: 操作者
+  i_want: 一屏看见所有活会话（agent/角色/卡/当前工具/时长）、每张卡可追问/取消/看详情（复用既有路由不新造通道）、一张卡的多段会话（换人/回炉）在接力时间线上成段标注、change×卡×会话的波次全景一眼可读
+  so_that: 十几个 lane 并行时系统的状态肉眼可读；控制动作不用切终端；换人与回炉的历史不丢段
+  status: ready
+  roles:
+  - r-solo
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-multi-agent-surface
+    - facet-core-story-evidence
+  acceptance:
+  - id: A1
+    given: 3 个活会话
+    when: 打开多 agent 网格
+    then: 3 卡字段齐（agent/角色/卡/工具/时长）；无活会话时显示空态文案而非空白
+  - id: A2
+    given: 网格中一张 running 卡
+    when: 点追问/取消
+    then: 请求走既有 /api/tide/tasks/:id/{ask,cancel}；hosted 下禁用并显示 403 同规原因
+  - id: A3
+    given: 同一 task 的两段会话（中间 harness_escalated）
+    when: 打开接力时间线
+    then: 两段+「换人」标注；rework 标「回炉」；按事件 at 排序
+- id: us-facet-task-dashboard
+  title: facet 的 packs 与 lane/任务面可交互——看板不只是读数，能干活
+  as_a: 操作者
+  i_want: facet 看板的任务/lane 面能直接操作：查看卡详情与事件流、追问续会话（tide ask 等价物）、取消/复活卡、按 change 聚合视图、CLI 同一能力（facet task/lane 子命令）；数据面与 tide
+    台账同源
+  so_that: 人在看板上看到异常卡时不用切回终端敲 tide 命令；CLI 与看板是同一能力的两个面（用户 12-15：「packs 和 lane 等任务处理机制的 dashboard 和 cli 交互要增强」）
+  status: ready
+  roles:
+  - r-solo
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-task-dashboard-interaction
+    - task-conversation-surface
+    - facet-core-story-evidence
+  acceptance:
+  - id: A1
+    given: 一张 running 或 blocked 的卡
+    when: 在看板点击该卡
+    then: 显示卡详情（acceptance、白名单、runCwd、事件时间线）；能执行至少两个动作（追问续会话 / 取消），动作落台账留审计事件
+  - id: A2
+    given: 同一台机器
+    when: 在 CLI 跑 facet task 子命令（list/show/ask/cancel 等价物）
+    then: 与看板显示同一数据源（tide 台账）；同一动作经 CLI 执行在看板可见（事件流一致）
+  - id: A3
+    given: lane 面
+    when: 查看 lane 状态
+    then: 按 change 聚合显示（每 lane：卡态分布、最近事件、存活状态）；负例：无 lane 的 change 不显示空分组
+- id: us-facet-paas-line-boundary
+  title: facet 与 paas 是两个产品，耦合有边界账、可以分开出片
+  as_a: 产品拥有者
+  i_want: facet 的判据引擎以独立包（@finddatatechnology/facet-acceptance）发布；facet 服务对 paas gateway 的依赖每模块有消费者清单与建议归属账；facet 有自己的 image
+    workflow（paths 过滤 facet/**），发布失败域与 paas 隔离
+  so_that: facet 的缺陷不再冻结 paas 发版（实测 12-14 image-build-check 因 facet i18n key 卡红），两个产品各自演进、各自的失败只挡住自己
+  status: ready
+  roles:
+  - r-solo
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - tide-facet-paas-separation
+    - facet-market-boundary
+    - facet-own-repo
+    - facet-core-story-evidence
+  acceptance:
+  - id: A1
+    given: facet/acceptance 引擎的 6 个消费方（task-flow / run-card-bridge / tide-acceptance-probe / tide-task-plan / blueprint-validate
+      等）
+    when: 运行 npm 安装 @finddatatechnology/facet-acceptance 后替换 import
+    then: 6 处消费方单测全绿；仓内不再有 `from "facet/acceptance` 的相对 import（grep 零命中）
+  - id: A2
+    given: facet/index.js 对 gateway 四件套（packs / supply-store / vendors / market）的依赖
+    when: 读边界账（每模块：消费者清单、建议归属、拆分代价）
+    then: 边界账在位后任何搬迁 change 才能立项（账缺位时 review 必须 block）；负例：无账搬迁被拒
+  - id: A3
+    given: facet 目录的一次改动
+    when: 推送后观察 CI
+    then: facet image workflow 因 paths 过滤而运行、paas image-build-check 不因 facet 面红而失败——两产品失败域隔离（对照：12-14 的事故形态不再出现）
+- id: us-slot-policy-shared-plane
+  title: 槽位是 facet 与 pack 的共有机制——facet 配比例与数量，pack 在其下排准入顺序
+  as_a: 产品拥有者
+  i_want: 槽位的「比例与数量」由 facet 侧配置（按 pack 分配上限，session_budget 记录归属 pack）；「谁能先拿槽位」由 pack 自己的策略决定（tide 用 MODE_RANK + priority +
+    aging）；两层接口走 facet-kernel 的 seam，pack 不直接读 facet 的配置文件
+  so_that: 多 pack 共用一台机器时互不饿死（实测 12-15：tide 独占全部槽位，facet 其它面无配额概念）；换 pack 不换配置面、改配额不改 pack 代码
+  status: ready
+  roles:
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-slot-policy-by-pack
+    - facet-core-story-evidence
+  acceptance:
+  - id: A1
+    given: harness.json 的 limits 配了 packs 维度（如 packs.tide=14、packs.other=6）与 total 20
+    when: pack=tide 的会话已开 14 个，再来一个 pack=tide 的 admit
+    then: admit 被拒（reason=max-pack-sessions），而 pack=other 的 admit 照常；负例：未配 packs 时行为与现状字节等价（单 pack 不回归）
+  - id: A2
+    given: 两个 pack 同时有候选等槽位
+    when: facet 侧按配比分槽后，pack 内部按各自的策略排准入顺序
+    then: 各自拿到的槽位数不超过配置比例（跨 pack 不互抢）；pack 内序不受其他 pack 影响（tide 的 MODE_RANK/priority/aging 语义不变）
+  - id: A3
+    given: 一次 admit 经过 kernel 的 seam（不绕过）
+    when: 读 session_budget 行
+    then: 行上可回答「这个槽位属于哪个 pack」（pack 列或等价归属）；负例：pack 实现直接读写 facet 配置文件被 review 拒
+- id: us-facet-team-knowledge-surface
+  title: 团队成员的回合上下文带知库命中——知识页按岗可见
+  as_a: 智能体团队成员（评估/巡检/发文等岗位）
+  i_want: 每回合开头的【记忆与知识】段里有与自己岗位职责相关的知库页面命中（标题+id+摘录），且本岗不需要的页面不出现
+  so_that: 团队岗开工即握有平台沉淀的规范与决策记录，不靠人肉粘贴
+  status: draft
+  roles:
+  - r-team
+  - r-agent
+  domains:
+  - facet
+  links:
+    changes:
+    - knowledge-coverage-for-fleets
+    - facet-core-story-evidence
+  acceptance:
+  - id: acc-kc-1
+    given: 平台进程内已有 fd-knowledge store（/data/knowledge 139 页，server/routes/knowledge.js 模块级单例）
+    when: fleet 成员回合构建 fleetContext 时
+    then: 【记忆与知识】段含 ≤3 条 `【知库】<标题>（<id>）：<摘录≤120字>` 行， 命中来自 searchConcepts(memberTitle)
+  - id: acc-kc-2
+    given: 舰队 knowledge_profile 显式声明 knowledge.enabled=false
+    when: 同一成员回合重建
+    then: 段内无【知库】行（其余 memory/doc 腿不变）
+  - id: acc-kc-3
+    given: 检索抛错或知识库为空
+    when: 回合构建
+    then: 知库腿缺席（段仍可含 memory/doc），有告警日志，不失败回合
+- id: us-facet-context-surface-declaration
+  title: 上下文与可见文件是一份声明——agent / 团队都说清「看到什么」，不再散在各路
+  as_a: 团队管理员
+  i_want: 用一份声明写清一个 agent / 一个团队运行时注入哪些上下文（instructions/persona、skills、MCP、记忆/知识）与哪些文件可见（上下文文件、共享盘、私有区、只读区），字段有校验、每条带来源
+  so_that: 配 agent / 配团队只看一处，不再靠翻 dsh-profile、compose-acp、fleet-context、tide 四五处代码猜「它到底能看见什么」
+  status: ready
+  roles:
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - agent-context-injection
+  acceptance:
+  - id: ac-csd-1
+    given: 2026-12-19 基线：上下文声明散在 pack manifest（persona/skills/mcpServers/instructions/commands/rules/subagents）、fleet-template（member.memory.guidance）与
+      harness catalog（install.instructionsFile 等），仓内无 context-surface 模块（grep contextSurface|context-surface 0 命中）
+    when: 对一份 agent 声明 + 团队声明调 lib/context-surface.js 的 resolveContextSurface()
+    then: 返回确定性的 context surface——sections[]（instructions/skills/mcp/memory/knowledge 逐项带 source）与 visibleFiles[]（上下文文件 +
+      工作区可见根，逐项带 access 与 scope）；同入参两次输出逐字节一致
+  - id: ac-csd-2
+    given: '一份带未知字段或非法 access（如 access: "admin"）的 surface 声明'
+    when: 跑声明校验 validateContextSurface
+    then: 非零报错并点名该字段与合法取值（read/read-write），MUST NOT 静默忽略未知键
+- id: us-facet-context-surface-landing
+  title: 上下文按 harness 事实标准落位——prompt、skills、MCP 各有其位，落不了就点名
+  as_a: AI agent（被部署的 agent / 团队岗位）
+  i_want: 声明里的上下文按目标 harness 的约定落位（claude-code 落 CLAUDE.md 与 .claude/skills、MCP 进 session 的 mcpServers；doubao 按它的标准），落不了的项在回执里显式写明「未落位
+    + 原因」，不悄悄丢
+  so_that: 不会再出现「prompt 声称装了技能、工具面却缺席」
+  status: ready
+  roles:
+  - r-agent
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - agent-context-injection
+  acceptance:
+  - id: ac-csl-1
+    given: claude-code 的 catalog 记录（install.instructionsFile=~/.claude/CLAUDE.md、install.skillsDir=~/.claude/skills）与一份含 persona、2
+      个 skills、MCP 声明的 surface
+    when: 物化到临时 workspace（走 agent-runner/compose-acp.js 同一路径）
+    then: 磁盘出现 CLAUDE.md 管理块（含 persona）与 .claude/skills/<name>/SKILL.md 及 .facet-skills.json 记账；回执 sections 逐项 status=landed
+      且 target 等于实际落盘路径
+  - id: ac-csl-2
+    given: doubao 的 catalog 记录（install=null：无 instructionsFile / skillsDir，仅 execute.layout=instructions-file）
+    when: 同一份声明物化 / 解析
+    then: 回执里 instructions / skills 项 status=unmapped 且 reason 非空（如 no_instructions_file / no_skills_dir）并带 source；MUST NOT
+      记成 landed；MUST NOT 只在日志 warn 后丢弃（对照基线 agent-runner/compose-acp.js:151/179 仅 log.warn + 字符串数组 unmapped）
+  - id: ac-csl-3
+    given: 同一份 MCP 声明，一次给 claude-code（http 行）一次给 doubao（stdio-only，需 supergateway 桥）
+    when: 生成 session/new 的 mcpServers 行
+    then: 两家的行来自同一份 plan（沿用 acpPackMcpServers / packMcpPlan，不写第二份端点解析）；桥不可用时结构化失败并点名原因，MUST NOT 静默空行
+- id: us-facet-visible-files-surface
+  title: 可见文件一层管——共享盘、私有区、注入的上下文文件同进一份清单，谁能看可判
+  as_a: 智能体团队成员（岗位）
+  i_want: 一份可查的「我能看到哪些文件」清单——团队共享盘挂在哪个根、我的私有 data 目录在哪、哪些上下文文件被注入，各是什么权限；不在名单里的看不到
+  so_that: 成员共享不踩踏、私有区不被别的成员看到、权限边界说得出
+  status: ready
+  roles:
+  - r-team
+  - r-agent
+  domains:
+  - facet
+  links:
+    changes:
+    - agent-context-injection
+  acceptance:
+  - id: ac-vfs-1
+    given: 团队声明 workspace={root, members:[m1,m2]} 且成员 m3 不在 members 名单（server/fleet-shared-workspace.js 现有语义：不在名单返回 null）
+    when: 分别解析 m1 与 m3 的 context surface
+    then: 'm1.visibleFiles 含 {path: root, access: "read-write", scope: "team"}；m3.visibleFiles 不含该 root'
+  - id: ac-vfs-2
+    given: agent 声明 workspace.enabled=true（descriptor.workspace → <home>/data，子进程 env AGENT_DATA_DIR）
+    when: 解析该 agent 与同团队另一成员的 surface
+    then: '该 agent visibleFiles 含 {path: <home>/data, access: "read-write", scope: "private"}；另一成员不含'
+  - id: ac-vfs-3
+    given: claude-code 落位后的 workspace（CLAUDE.md 管理块 + .claude/skills）
+    when: 读 surface.visibleFiles 的 layer=context 条目
+    then: 每条 path 与磁盘实际落位路径逐项一致；负例：unmapped 的项 MUST NOT 出现在「已注入」清单
+- id: us-facet-context-surface-receipt
+  title: 可回答「这个 agent 这一回拿到了哪些上下文与可见文件」——声明、生效、未落位都在一张回执上
+  as_a: 团队管理员
+  i_want: 对任意 agent / 团队成员的一次运行，按 agent 查到它的上下文面回执：声明了什么、落位了什么、什么没落位及原因，不用翻进程日志猜
+  so_that: 排障有据可查，「已注入」不是口头声称
+  status: ready
+  roles:
+  - r-team
+  - r-solo
+  domains:
+  - facet
+  links:
+    changes:
+    - agent-context-injection
+  acceptance:
+  - id: ac-csr-1
+    given: 一次已完成物化的 ACP 部署（fixture 真跑 claude-code workspace）或一次成员回合
+    when: 读该 agent 的 context surface 回执（surfaceId / 生成时间 / sections / visibleFiles）
+    then: 回执结构与 resolver 输出同 schema；sections 每项带 status 与 target/reason
+  - id: ac-csr-2
+    given: doubao（install=null）上的同一份声明
+    when: 读回执
+    then: 回执 unmapped 非空且逐项点名原因；该 section MUST NOT 记成 landed（负例：日志只 warn、回执却报绿）
+  - id: ac-csr-3
+    given: cell 侧既有注入面记账（readInjectionSurface：servers/skillRoots/skillBytes；dsh-profile.js:1465 / lib/injection-surface.js）
+    when: 与同一会话的回执对拍
+    then: server 数 / skill 字节数与回执同源一致，不另算一份；读面缺席时如实标 null，MUST NOT 以 0 冒充
+- id: us-facet-context-surface-all-teams
+  title: 所有智能体团队共用同一条上下文面注入链——tide 只是其中一个管开发的团队
+  as_a: 团队管理员
+  i_want: 任意团队（含 tide 开发团队、官方 starter 团队、用户自建团队）的成员回合都走同一份 context surface 解析与落位，不按团队 id 写分支
+  so_that: 新团队零接入成本，tide 的特殊性只存在于它的 pack 声明里
+  status: ready
+  roles:
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - agent-context-injection
+  acceptance:
+  - id: ac-alt-1
+    given: 两份团队声明：tide-coding-fleet 与任一非 tide 团队（如 personal-staff-fleet 或 fixture）
+    when: 同一 resolver 解析两份声明
+    then: 输出同 schema 的 context surface；lib/context-surface.js 对 "tide" 字面量 grep 0 命中（无按团队 id 的分支）
+  - id: ac-alt-2
+    given: 一个非 tide 团队的成员回合
+    when: 回合上下文与 resolver 输出对拍
+    then: 回合拿到的上下文面与 surface 一致（roster / memory / knowledge 逐项可追）；负例：只在 tide 路径存在的注入项在另一方缺席 → 判红
+- id: us-facet-work-runtime
+  title: FACET 本地任务执行面——facet work 声明、定时、经 ACP harness 真执行
+  as_a: 单机用户
+  i_want: 用 facet work 声明并管理周期性或一次性任务（创建、暂停、恢复、重跑、取消、查账），由常驻 driver 单时钟触发并经 ACP harness 真跑，进程重启后状态仍可恢复
+  so_that: 巡检等循环任务不再寄生在豆包客户端或 Tide 自建 launcher/slot-worker，FACET 成为统一的执行底座，Tide 只做领域编排
+  status: ready
+  roles:
+  - r-solo
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-work-runtime
+    - facet-work-duty-executor
+  acceptance:
+  - id: ac-fwr-1
+    given: 临时 FACET_ROOT 与一个 ACP stdio agent（测试用 fake-acp-agent，或本机已登录的 doubao/codex/claude）
+    when: 执行 facet work declare 声明 requires.kinds=["harness"] 的任务，再执行 facet work run-now 或 tick --once
+    then: 经 createSession + AcpHarnessAdapter 真跑一轮，任务落 committed、ledger 记录 executor=harness 且 output 含 agent 回复；没有可用 harness
+      时诚实落 not_executed/no_executor，绝不伪造 committed
+  - id: ac-fwr-2
+    given: 同 root/space 的任务，一条 state=working 且 leaseExpiresAt 已过期的周期任务，以及一次并发 tick
+    when: 另一进程执行 facet work tick --once（或两个 facet work up 同时启动）
+    then: 并发 tick 只有一个拿到 tick lease、另一个返回 BUSY 且同窗口不重复执行；过期 working 行被结算为失败证据并把 nextAt 推到下一未来窗口，不永久粘在 working、也不静默改判成功
+- id: us-facet-work-multi-node
+  title: FACET 多节点任务执行面——一本工作账，多台机器按租约领取、各自执行
+  as_a: 团队管理员
+  i_want: 把 facet work 的工作账（work store）放到共享后端（PG），给每台机器一个节点身份并上报能力与心跳；任意节点的常驻 `facet work up` 从同一本账按租约领取到期任务、经本机 ACP harness
+    执行，节点掉线后任务租约到期被别的节点接手
+  so_that: 多机不是 Tide 的私有协议——Tide 的卡、主理人值守、定时任务与任何 pack 的 work 都走同一套节点领取/租约/回收，哪台机器有空、有账号、能跑什么由节点能力声明决定
+  status: ready
+  roles:
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-work-multi-node
+  acceptance:
+  - id: ac-fwmn-1
+    given: 一份共享 work store（PG）与两个节点 A/B 各自运行 `facet work up --node <id>`，账上有一条到期任务
+    when: 两节点并发 tick 领取
+    then: 只有 A 或 B 一方拿到 task lease 并执行（另一方 BUSY 或空），ledger 只有一条 run；租约裁决取 store 的 DB 时间，节点本地时钟偏移 ±5 分钟不改变结果
+  - id: ac-fwmn-2
+    given: 节点 A 领到一条任务租约（TTL 已设）后进程被 kill -9、心跳停止
+    when: 租约过期后节点 B 的 `facet work up` 下一拍
+    then: 该任务被 B 接管（lease generation 递增），A 恢复后晚到的写入被判 stale 拒绝；任务不永久粘在 working，也不静默改判成功
+  - id: ac-fwmn-3
+    given: '一条任务的 requires 声明 `capabilities: ["windows"]`，节点 A 无该能力、节点 B 有'
+    when: 调度在共享账本上挑选领取者
+    then: 任务只落到 B；非 Tide 的 pack work（如值守 duty）与 Tide 卡走同一套声明→领取→执行路径，领取代码没有按 pack 名或 tide 名写的分支
+- id: us-unified-capability-gateway
+  title: 自有统一能力平台管 MCP、skills 与契约——本地与云端同码，旧 registry 退役
+  as_a: 团队管理员
+  i_want: 用一套自有的网关与目录存储（单 Node 进程 + 单 PG 库）管理 mcp server、skill、contract 与 bundle，本地一条命令起、云端同一份代码，鉴权兼容 Logto（JWKS 验签 + scope），旧
+    fd-mcp-registry 整栈退役后消费方零中断
+  so_that: 能力目录与 MCP 调用不再依赖四 pod + MongoDB + 人类控制台的中心化栈，facet 本地与云端看到同一份能力面
+  status: ready
+  roles:
+  - r-team
+  - r-agent
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-gateway-catalog
+    - registry-retirement-closeout
+  acceptance:
+  - id: A1
+    given: 设了 FD_GATEWAY_URL、未设 REGISTRY_URL 的 facet
+    when: 读 /api/mcp-catalog-sources 并等一次刷新（≤30s）
+    then: 远程层 sources.gateway 为 ok，条目 origin 为 gateway、端点为 `<gatewayUrl>/mcp/<name>`；网关目录为空时 unavailable、last-good 不抖；node
+      --test facet/gateway-catalog.test.mjs 8 pass
+  - id: A2
+    given: fd-mcp-gateway 在本地或云端运行
+    when: GET /health，并分别带 Logto access token（JWKS 验签 + scope gateway read/call/write/admin）与静态 FD_GATEWAY_TOKEN 调一次目录读面
+    then: /health 报 servers/skills/contracts/bundles 计数（2026-12-24 实测 servers=36、skills=110、bundles=9、contracts=0）；两种凭据均通过、越权
+      scope 被拒；公网 6 条探针全 200
+  - id: A3
+    given: 旧 fd-mcp-registry 六面台账（docs/registry-retirement-ledger.md，schema v2）
+    when: node scripts/check-registry-retirement.mjs 与旧端点扫描
+    then: 六面均 decommissioned 且机检 rc=0（6 faces / 20 routes / 9 facts）；旧 mongo 数据有导出 + sha256 + restore 演练 0 失败；旧端点活引用 0
+- id: us-facet-dispatch-kernel
+  title: FACET 拥有所有 pack 共用的任务派发内核
+  as_a: 团队管理员
+  i_want: 把槽位池、认领、心跳、租约、收敛、门禁、结算与台账统一收进 facet-runtime，任何 pack 只注册一个执行适配器（prompt、交付探测、收敛判定、门禁与角色默认）就能复用同一套派发生命周期；FACET 看板与
+    API 能直接读出已注册 pack 与共享槽位余量
+  so_that: 视频、内容、研究等新 pack 不再复制 Tide 的派发器，也不被 Tide 的四项编程门禁绑死；Tide 回到编程领域 pack 的位置
+  status: ready
+  roles:
+  - r-team
+  - r-agent
+  domains:
+  - facet
+  links:
+    changes: []
+  acceptance:
+  - id: ac-fdk-1
+    given: 只导入 packages/facet-runtime/src/dispatch.js（不加载 server/tide-* 模块）并注册一个 id=content-demo 的适配器
+    when: 运行 node --test packages/facet-runtime/src/dispatch.test.mjs
+    then: dispatch.js 的 import 列表对 tide 的命中为 0；未注册 pack 派发报 FACET_DISPATCH_PACK_NOT_REGISTERED；content-demo 经真实 task_ledger
+      走完 claim、run、converge、settle，使用自己的 buildPrompt/taskRoleOf/classifyConvergence；无 runGate 时落 ready 不伪造 done，有 runGate
+      且 verdict=pass 时按该 pack 声明或自报的检查项完成到 done
+  - id: ac-fdk-2
+    given: 启动 facet 服务（本地 board 姿态，本机 owner 身份）并带身份请求；或在托管未登录/路由单测中 resolveUser 返回 null
+    when: 请求 GET /api/facet/dispatch/packs 与 GET /api/facet/dispatch/slots
+    then: 有身份时 packs 返回已注册的 tide 适配器（aliases 含 coding、defaultAgent=tide-worker、gate=true）及其 hooks 声明，slots 返回 limit=18 且 limit-active=free、landLock
+      为锁列表；无身份时两个端点均为 401
+- id: us-facet-content-video-pack
+  title: FACET 派发内核接入内容/视频 pack，并支持按任务卡选择派发 pack
+  as_a: 团队管理员
+  i_want: 在同一个 FACET 派发内核注册第二个真实 pack（content，别名 video），内容任务在 card.source.facet.dispatchPack 声明自己的执行 pack，由内核按卡自动路由；内容 GATE
+    只看 artifact-exists 与 video-job-completed，不再套用 Tide 的四项编程检查
+  so_that: 视频/内容任务可以复用共享槽位、租约、心跳、收敛、结算与台账，不需要复制派发器，也不会被编程门禁拦截或伪造通过
+  status: ready
+  roles:
+  - r-team
+  - r-agent
+  domains:
+  - facet
+  links:
+    changes: []
+  acceptance:
+  - id: ac-fdk-3
+    given: 导入 server/content-pack.js（自注册内容/视频适配器）并用真实台账任务派发
+    when: 运行 node --test server/content-pack.test.js
+    then: getDispatchPack("video") 解析到 id=content、defaultAgent=content-producer、gateChecks=[artifact-exists,video-job-completed]；直出产物任务收敛后
+      artifact-exists=pass、video-job-completed=not_applicable 并落 done；关联已完成视频 job 的任务两检均 pass；job 仍 running 时只落 ready 不落 done；产物缺失时
+      GATE block 落 blocked
+  - id: ac-fdk-4
+    given: 同一 wave 内两张任务卡分别在 source.facet.dispatchPack 声明 content-demo 与 video-demo，且两个适配器都注册在 FACET 内核
+    when: 运行 node --test packages/facet-runtime/src/dispatch.test.mjs facet/dispatch-kernel-routes.test.mjs；或启动 facet 服务请求
+      GET /api/facet/dispatch/packs
+    then: dispatchOffered 不传统一 pack 时按卡分别调用对应适配器的 prompt/默认 agent，显式 pack 参数仍覆盖卡声明；packs 可见面同时列出 tide 与 content（含 aliases/video、gateChecks
+      与 hooks）
+- id: us-facet-core-orchestration-loop
+  title: facet-core 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 facet-core 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: facet-core 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-solo
+  domains: []
+  acceptance:
+  - id: acc-facet-core-orch-1
+    given: facet-core 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-facet-core-orch-2
+    given: facet-core 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-facet-core
+- id: us-facet-core-acp-packet-parallel
+  title: facet-core 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 facet-core 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: facet-core 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-solo
+  domains: []
+  acceptance:
+  - id: acc-facet-core-pkt-1
+    given: facet-core 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-facet-core-pkt-2
+    given: facet-core 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-facet-core
+- id: us-facet-core-evidence-self-iteration
+  title: facet-core 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 facet-core 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: facet-core 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-solo
+  domains: []
+  acceptance:
+  - id: acc-facet-core-iter-1
+    given: facet-core 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-facet-core-iter-2
+    given: facet-core 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-facet-core
+allowlist:
+- file: facet/task-thread-replier.js
+  text: '// Hosted fallback (openspec: task-conversation-surface D1/D2): a worker'
+  class: doc-comment
+- file: facet/task-thread-replier.js
+  text: // a `runHostedTurn` seam is injected, the turn runs in-process in a NEW
+  class: doc-comment
+- file: facet/task-thread-replier.js
+  text: // hosted turn starts fresh. Both paths return the same {ok,text,meta} shape.
+  class: doc-comment
+- file: facet/task-thread-replier.js
+  text: ' * The prompt a hosted turn starts from: a NEW session has none of the worker'
+  class: doc-comment
+- file: facet/task-thread-replier.js
+  text: ' * Run one reply turn. Pure-ish: every side-effect seam (exec, hosted) is'
+  class: doc-comment
+- file: facet/task-thread-replier.js
+  text: '  runHostedTurn = null,'
+  class: identifier
+- file: facet/task-thread-replier.js
+  text: '    if (typeof runHostedTurn !== "function") {'
+  class: identifier
+- file: facet/task-thread-replier.js
+  text: '        reason: `会话目录不存在：${work}；且无 hosted 回退（未注入 runHostedTurn / 进程无 provider）`,'
+  class: error-message
+- file: facet/task-thread-replier.js
+  text: '    return runThreadTurnHosted({ task, events, text, runHostedTurn });'
+  class: identifier
+- file: facet/task-thread-replier.js
+  text: ' * Hosted fallback (D2/D4): no worktree here, so run a NEW in-process session'
+  class: doc-comment
+- file: facet/task-thread-replier.js
+  text: ' * whose prompt carries the task context. `runHostedTurn` is the injected seam'
+  class: doc-comment
+- file: facet/task-thread-replier.js
+  text: async function runThreadTurnHosted({ task, events, text, runHostedTurn }) {
+  class: identifier
+- file: facet/task-thread-replier.js
+  text: '    r = await runHostedTurn({ task, events, text, prompt });'
+  class: identifier
+- file: facet/task-thread-replier.js
+  text: '    meta: { path: "hosted", sessionId: r.sessionId ?? null, harness: r.harness ?? null, durationMs },'
+  class: response-field
+- file: facet/index.js
+  text: // ── Task-thread hosted turn seam (task-conversation-surface 2.1) ────────────
+  class: doc-comment
+- file: facet/index.js
+  text: '// The replier''s hosted fallback (D2/D4): a worker worktree only exists on the'
+  class: doc-comment
+- file: facet/index.js
+  text: function createHostedTurn({ env = process.env } = {}) {
+  class: identifier
+- file: facet/index.js
+  text: '  return async function runHostedTurn({ prompt }) {'
+  class: identifier
+- file: facet/index.js
+  text: // runHostedTurn seam runs the turn in-process instead (task-conversation-surface 2.1).
+  class: doc-comment
+- file: facet/index.js
+  text: '  runHostedTurn: createHostedTurn({ dataRoot: DATA_ROOT }),'
+  class: identifier
+- file: facet/index.js
+  text: '// Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /'
+  class: doc-comment
+- file: facet/index.js
+  text: // stopped the scheduler and the hosted sessions but never closed the socket，
+  class: doc-comment
+- file: facet/index.js
+  text: '// beats in-route gate (facet-board-hardening D1): a hosted facet must answer'
+  class: doc-comment
+- file: facet/index.js
+  text: // so a hosted deployment has no handler at all (404) and a mistaken second
+  class: doc-comment
+- file: facet/index.js
+  text: // identity the request happened to resolve. Local ⇒ true; hosted ⇒ false with
+  class: doc-comment
+- file: facet/tide-human-board.js
+  text: 'return { available: false, reason: posture.reason ?? "hosted_posture" };'
+  class: security-red-line
+- file: facet/tide-overview-routes.js
+  text: 'res.status(403).json({ ok: false, code: "write_face_hosted", error: "岗位配置写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读" });'
+  class: security-red-line
+- file: facet/tide-overview-routes.js
+  text: 'res.status(403).json({ ok: false, code: "write_face_hosted", error: "任务池配置写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读" });'
+  class: security-red-line
+- file: facet/tide-human-board.js
+  text: '* hosted face. An injected posture always wins.'
+  class: doc-comment
+- file: facet/tide-intervention-routes.js
+  text: //      handler unless `posture.localMode === true`. A hosted deployment must not
+  class: security-red-line
+- file: facet/tide-intervention-routes.js
+  text: '* hosted branch, so this is the second wall (never the only one).'
+  class: doc-comment
+- file: facet/fleets-routes.js
+  text: // hosted mode because the ledger is process-global and last-write-wins).
+  class: doc-comment
+- file: facet/index.js
+  text: '// authentication: a hosted deployment shows its own ledger to any logged-in'
+  class: doc-comment
+- file: facet/index.js
+  text: //   hosted (login configured)   → registerTideOverviewRoutes 401s anonymous,
+  class: doc-comment
+- file: facet/index.js
+  text: '// Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /'
+  class: doc-comment
+- file: facet/index.js
+  text: // stopped the scheduler and the hosted sessions but never closed the socket，
+  class: doc-comment
+- file: facet/session-routes.js
+  text: // ── Hosted session endpoints (facet-hosted-runtime 1.x / 2.1) ───────────────
+  class: doc-comment
+- file: facet/session-routes.js
+  text: // consumes. A hosted session is start → turn* → stop; this module owns exactly
+  class: doc-comment
+- file: facet/session-routes.js
+  text: // The stated request shape is {baseUrl, apiKey, model}. On the hosted lane
+  class: doc-comment
+- file: facet/session-routes.js
+  text: '/** Child env for a hosted session: ambient model credentials removed. */'
+  class: doc-comment
+- file: facet/session-routes.js
+  text: 'throw Object.assign(new Error(`harness ''${harness}'' is not registered on the hosted lane`), { code: -32005, harness
+    });'
+  class: error-message
+- file: facet/session-routes.js
+  text: // `{ session, cleanup }` pair (the hosted dsh lane's scratch workspace).
+  class: doc-comment
+- file: facet/session-routes.js
+  text: 'hosted: true,'
+  class: wire-field
+- file: facet/session-routes.js
+  text: 'note: "hosted convenience layer over the kernel session runtime; local `facet chat` is the equivalent open-source
+    path",'
+  class: wire-field
+- file: facet/tide-overview-routes.js
+  text: // this machine's operator data, never a hosted surface.
+  class: doc-comment
+- file: facet/cli/facet.js
+  text: '// openclaw: node-hosted skills under the active state dir.'
+  class: doc-comment
+- file: facet/browser-domain/providers/steel.js
+  text: // Steel (github.com/steel-dev/steel-browser, Apache-2.0) is the self-hosted
+  class: doc-comment
+- file: lib/pack-manifest.js
+  text: '// Billing stance (v1): hosted only — "my treat" on the chat lane''s'
+  class: doc-comment
+- file: lib/pack-manifest.js
+  text: if (f.stance !== undefined && f.stance !== "hosted") {
+  class: declared-value-check
+- file: lib/pack-manifest.js
+  text: fail(errors, 'facade.stance must be "hosted" when present (v1)', `${fentry}.stance`);
+  class: error-message
+- file: facet/pack-dashboard-routes.js
+  text: /** The response headers every hosted asset carries. No credential, ever. */
+  class: doc-comment
+- file: facet/pack-dashboard-routes.js
+  text: '* Mount the hosting route. Both postures mount it (local and hosted): the'
+  class: doc-comment
+- file: lib/pack-manifest.js
+  text: '// dashboards): the pack''s own UI code, carried as static assets and hosted by'
+  class: doc-comment
+- file: facet/tide-human-board.js
+  text: '* Resolve a hosted caller''s scope from the real fleet registry + tide ledger.'
+  class: doc-comment
+- file: facet/tide-overview-routes.js
+  text: '// tide-board-per-operator 1.1: hosted callers see only their own fleets.'
+  class: doc-comment
+- file: facet/tide-overview-routes.js
+  text: // A hosted identity's ledger scope. An explicit fleet/change that is not the
+  class: doc-comment
+- file: facet/tide-human-board.js
+  text: '* A hosted identity sees ONLY its own fleets'' waves/tasks; admins see all.'
+  class: doc-comment
+- file: facet/tide-task-routes.js
+  text: fail(res, 403, "write_face_hosted", "task 写动作只在 local 模式开放（本机回环、无登录配置）——托管看板只读");
+  class: security-red-line
+- file: facet/tide-task-routes.js
+  text: // write_face_hosted，与 role-prefs 写面同族）——托管面只读，本地面可写。
+  class: doc-comment
+- file: facet/tide-task-routes.js
+  text: '* Writes answer 403 write_face_hosted unless posture.localMode === true — the'
+  class: doc-comment
+- file: facet/tide-task-routes.js
+  text: '* hosted deployment must refuse with a named code (spec), never pretend.'
+  class: doc-comment
+- file: facet/index.js
+  text: // write_face_hosted unless posture.localMode === true.
+  class: doc-comment
+- file: facet/dispatch-policy-routes.js
+  text: 'res.status(403).json({ ok: false, code: "write_face_hosted", error: "规则表写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读" });'
+  class: security-red-line
+- file: facet/task-thread-routes.js
+  text: // `write_face_hosted` unless posture.localMode === true. Sending a message can
+  class: doc-comment
+- file: facet/task-thread-routes.js
+  text: // spawn an agent turn (spends money, touches a worktree) — a hosted deployment
+  class: doc-comment
+- file: facet/task-thread-routes.js
+  text: // board; a thread turn is the same lane as the hosted /api/session endpoint
+  class: doc-comment
+- file: facet/task-thread-routes.js
+  text: fail(res, 403, "write_face_hosted", "托管部署：线程写动作只对管理员开放（本机回环无登录时也开放）");
+  class: security-red-line
+- file: facet/index.js
+  text: // ── Task-thread hosted turn seam (task-conversation-surface 2.1) ────────────
+  class: doc-comment
+- file: facet/index.js
+  text: '// The replier''s hosted fallback (D2/D4): a worker worktree only exists on the'
+  class: doc-comment
+- file: facet/task-thread-replier.js
+  text: // hosted turn starts fresh. Both paths return the same {ok,text,meta} shape.
+  class: doc-comment
+- file: facet/task-thread-replier.js
+  text: '* The prompt a hosted turn starts from: a NEW session has none of the worker'
+  class: doc-comment
+- file: facet/task-thread-replier.js
+  text: '* Run one reply turn. Pure-ish: every side-effect seam (exec, hosted) is'
+  class: doc-comment
+- file: facet/task-thread-replier.js
+  text: 'reason: `会话目录不存在：${work}；且无 hosted 回退（未注入 runHostedTurn / 进程无 provider）`,'
+  class: doc-comment
+- file: facet/task-thread-replier.js
+  text: 'meta: { path: "hosted", sessionId: r.sessionId ?? null, harness: r.harness ?? null, durationMs },'
+  class: doc-comment
+- file: facet/dashboard-routes.js
+  text: //   anonymous/hosted→ 401 {error, loginUrl}
+  class: doc-comment
+- file: facet/mobile-work-routes.js
+  text: 'if (!byProject.has(id)) byProject.set(id, { project: id, hosted: false, machines: [], recent: [] });'
+  class: response-field
+- file: facet/mobile-work-routes.js
+  text: entry.hosted = true;
+  class: response-field
+- file: facet/mobile-work-routes.js
+  text: const hostedProjects = [...new Set(nodes.flatMap((n) => n.projects ?? []))].sort();
+  class: identifier
+- file: facet/mobile-work-routes.js
+  text: 'const err = Object.assign(new Error(`no node hosts project ''${project}''`), { code: "project_unhosted", hostedProjects
+    });'
+  class: error-message
+- file: facet/mobile-work-routes.js
+  text: if (code === "project_unhosted" || code === "node_unavailable" || code === "project_node_offline") {
+  class: identifier
+- file: facet/mobile-work-routes.js
+  text: 'return res.status(409).json({ ok: false, v: 1, code, error: err.message, hostedProjects: err.hostedProjects ?? undefined
+    });'
+  class: response-field
+- file: facet/cli/work-commands.mjs
+  text: '"                --projects ''<json id→path>''              projects hosted here (env FACET_WORK_PROJECTS)",'
+  class: cli-help
+- file: facet/runtime-status.js
+  text: // FACET_RUNTIME_DIR. A hosted/plain source deployment has no runtime dir and
+  class: doc-comment
+- file: facet/sprint-routes.js
+  text: // ONLY when the process is in local loopback-no-login posture; hosted
+  class: doc-comment
+history:
+- version: 44
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 facet-core 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 43
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 facet-core 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/facet-core.yaml 配对）。
+- version: 42
+  date: '2026-12-30'
+  note: 新增 us-facet-content-video-pack——FACET 派发内核接入第二个真实 pack（server/content-pack.js，content/video），支持 card.source.facet.dispatchPack
+    按卡选 pack；内容门禁 artifact-exists + video-job-completed，FACET /packs 同时列出 tide 与 content。
+- version: 41
+  date: '2026-12-30'
+  note: 新增 us-facet-dispatch-kernel——用户 2026-12-30 拍板「FACET 是所有 pack 共用的派发内核，Tide 收缩为编程 pack」：dispatch 生命周期/槽位池/任务字段迁入 facet-runtime，新增
+    pack 适配器注册表与 /api/facet/dispatch/packs、/slots 可见面，挂验收 ac-fdk-1/ac-fdk-2。
+- version: 40
+  date: '2026-12-30'
+  note: ac-oct-2 allowlist 补 facet/runtime-status.js 与 facet/sprint-routes.js 两条 doc-comment 分类（托管部署与本地回环无登录姿态说明）；判据本身未动。
+- version: 39
+  date: 2026-12-25
+  note: ac-oct-2 allowlist 补 facet work 多机/手机控制面（mobile-work-routes、work-commands CLI 帮助）与 dashboard-routes 注释的 8 处宿主词；判据本身未动。
+- version: 27
+  date: 2026-12-15
+  note: ac-oct-2 allowlist 补 tide-card-harness-routing 1.3 的 1 处宿主词（dispatch-policy 写面 write_face_hosted 403，与 role-prefs/task
+    写面同一条安全红线），判据本身未动。
+- version: 26
+  date: 2026-12-16
+  note: 补 us-facet-team-knowledge-surface——用户 goal「知库对智能体团队的覆盖」：连线测试证明 docDigest 只查 library collections（0 个=空转），而 139 页 fd-knowledge
+    从未进入成员回合上下文。本故事定的是接线契约（≤3 条命中/按岗开关/失败降级）。
+- version: 26
+  date: 2026-12-15
+  note: us-facet-paas-line-boundary 挂第三条施工 change facet-own-repo（用户判词「facet 才是本体，paas 是一个实现」；双向耦合实测 46↔47 处，三阶段：共享包下沉 → facet
+    独立仓+幂等镜像 → paas 转纯消费方）。
+- version: 23
+  date: 2026-12-15
+  note: us-facet-paas-line-boundary 挂第二条施工 change facet-market-boundary（用户裁决「拆市场面」；形态=域内 workspace 包 @finddatatechnology/facet-market，依据：边缘
+    /api/packs* 已全在 facet 域名）。
+- version: 22
+  date: 2026-12-15
+  note: ac-oct-2 allowlist 补 facet-task-dashboard-interaction 1.1 的 5 处宿主词（任务写面 write_face_hosted 403 是 role-prefs 同一条安全红线
+    ×1 + doc-comment ×4），判据本身未动。
+- version: 21
+  date: 2026-12-15
+  note: 新增 us-facet-acp-conversation（ACP 会话+富渲染，参照 Orca/Hermes 非 Zed）+ us-facet-task-dashboard（packs/lane 看板与 CLI 可交互）——用户
+    goal 四条线之二。
+- version: 20
+  date: 2026-12-15
+  note: allowlist 补 tide-board-per-operator 1.1 交付的三处 hosted 注释（ac-oct-2 新宿主词分类）。
+- version: 19
+  date: 2026-12-15
+  note: 新增 us-slot-policy-shared-plane（用户判断：槽位机制应是 facet 与 pack 的共有机制——facet 配比例数量、pack 在其下排准入顺序）+ 反向登记 facet-slot-policy-by-pack。
+- version: 18
+  date: 2026-12-14
+  note: 'uses.domains 补 facet、6 条故事补 domains: [facet]（depth 真板读数需要；facet-core 属 facet 线本地核心面）。'
+- version: 17
+  date: 2026-12-14
+  note: us-stories-climb-to-verified 反向登记 tide-blueprint-created-from-git（created 闸从 12-12 起从未响过：33/85 active change 缺 created
+    → 全按 legacy 降级）。
+- version: 16
+  date: 2026-12-14
+  note: us-stories-climb-to-verified 挂三个机制 change（发现/深度/验证），对应故事自身的判据面。
+- version: 15
+  date: 2026-12-14
+  note: 新增 us-facet-paas-line-boundary（用户裁决「facet 和 paas 不是一个东西、耦合是错的」+finddata-39 实测：facet 服务→paas 重耦合 ~6200 行、paas 调度→facet
+    判据反向耦合 5 处、12-14 image-build-check 因 facet i18n key 冻结 paas 发版）。挂 tide-facet-paas-separation 双侧。
+- version: 13
+  date: 2026-12-12
+  note: ac-oct-2 allowlist 补 7 处 add-human-tide-board 2.1 宿主词（人介面仅 local 的 security-red-line ×2 + doc-comment ×5），判据本身未动
+- version: 12
+  date: 2026-12-11
+  note: 提案岗按 tide-product-blueprint 契约重产正文（九段齐备、uses 为对象、roles 带 wants）；故事/判据/allowlist 逐字沿用，验收标准未动
+- version: 11
+  date: 2026-12-11
+  note: ac-lzd-1 插件清单去掉 dashboard-local——托管 URL（/api/pack-dashboard/）与插件命名空间规则不可同时成立，判定记入 local-plugin-set
+- version: 10
+  date: 2026-12-11
+  note: ac-lzd-1 入口命名对齐（npx facet-core → npx @finddatatechnology/facet board）；包名是公开契约
+- version: 9
+  date: 2026-12-11
+  note: us-local-zero-dependency 关联 facet-core-package（核心进发布物——ac-lzd 的入口段此前无工件）
+- version: 14
+  date: 2026-12-13
+  note: ac-oct-2 分类清单增一条 security-red-line（tide-overview-routes role-prefs 写面的 hosted 403 文案，与 tide-human-board 的 hosted_posture
+    同线）
+- version: 30
+  date: '2026-12-17'
+  note: 十条 ready 故事挂 facet-core-story-evidence 证据 change（双侧登记）；24 条场景判据全部可执行并通过（scripts/test-facet-core-stories.mjs）。
+- version: 31
+  date: '2026-12-17'
+  note: facet-core.yaml 修回手工格式（此前整份 dump 损坏引号）；场景判据收敛 22 条（audit-ledger 两场景除名待能力落地）。
+- version: 32
+  date: '2026-12-17'
+  note: 内容有变（并行会话改动合入）抬版本；语义未改。
+- version: 33
+  date: '2026-12-19'
+  note: ac-oct-2 allowlist 补 pool-policy 写面的 write_face_hosted 403（与 role-prefs/task 写面同一条安全红线）；判据本身未动。
+- version: 34
+  date: '2026-12-19'
+  note: 新增 5 条上下文面故事（us-facet-context-surface-declaration / landing / visible-files-surface / receipt / all-teams）——用户 2026-12-19
+    拍板「可见文件两层统一管 + 所有智能体团队共用 + 挂进 facet-core + 机制全链」；挂 change agent-context-injection。
+- version: 35
+  date: '2026-12-23'
+  note: 新增 us-facet-work-runtime——用户拍板循环任务归 FACET 执行底座、Tide 改用 FACET 任务机制；本故事把 facet work 命令族与 ACP harness 真执行、过期租约恢复立为可判红验收，挂
+    change facet-work-runtime。
+- version: 36
+  date: '2026-12-24'
+  note: us-facet-work-runtime 挂 change facet-work-duty-executor——facet work 内建主理人团队 pack+role 值守执行器（input.duty → planDutyRun
+    → pack ACP 会话 → 契约校验与报告落盘）。
+- version: 37
+  date: '2026-12-24'
+  note: 新增 us-unified-capability-gateway——用户拍板「要有自己的统一平台管 MCP、skills 与契约，必须兼容 Logto 鉴权」：fd-mcp-gateway 单进程 + 单 PG 库取代旧 registry，本地云端同码；挂
+    change facet-gateway-catalog 与 registry-retirement-closeout。
+- version: 38
+  date: '2026-12-25'
+  note: 新增 us-facet-work-multi-node——用户 2026-12-25 拍板「多机协议必须在 facet 层，不能在 Tide 私有协议里（否则其他 packs 用不上）」：facet work 共享账本（PG）+
+    节点身份/心跳/能力 + 跨节点租约领取与回收，挂 change facet-work-multi-node；out_of_scope 的「不做多机调度」收窄为服务部署态编排（萬星 / deploy-substrate）。

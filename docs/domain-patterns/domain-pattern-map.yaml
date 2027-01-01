@@ -1,0 +1,75 @@
+schema: domain-pattern-map/v1
+version: 0.2.0
+status: active
+updated: '2027-01-01'
+source: web/public/domains.json
+note: Ability 组装范式 0.5.0 全覆盖：5 套形态范式 0.5.0 + orchestration-solution@1.0.0 编排模式；全部 17 领域 pin 现行版本（0.5.0）。
+domains:
+  serious-text:
+    line: lex
+    state: clickable
+    pattern: retrieval-catalog@0.5.0
+  law-workbench:
+    line: lex
+    state: clickable
+    pattern: analysis-workbench@0.5.0
+  data-ontology:
+    line: lex
+    state: clickable
+    pattern: analysis-workbench@0.5.0
+  serious-social:
+    line: lex
+    state: surface-only
+    pattern: surface-entry@0.5.0
+  bench:
+    line: lex
+    state: clickable
+    pattern: analysis-workbench@0.5.0
+  investment-research:
+    line: wire
+    state: surface-only
+    pattern: analysis-workbench@0.5.0
+  securities-trading:
+    line: wire
+    state: surface-only
+    pattern: transaction-fulfillment@0.5.0
+  gov-politics:
+    line: wire
+    state: surface-only
+    pattern: retrieval-catalog@0.5.0
+  marketing:
+    line: wire
+    state: surface-only
+    pattern: analysis-workbench@0.5.0
+  education:
+    line: wire
+    state: surface-only
+    pattern: retrieval-catalog@0.5.0
+  facet:
+    line: facet
+    state: surface-only
+    pattern: surface-entry@0.5.0
+  commitment-market:
+    line: facet
+    state: surface-only
+    pattern: transaction-fulfillment@0.5.0
+  video-creation:
+    line: constellation
+    state: surface-only
+    pattern: execution-tooling@0.5.0
+  wanxing:
+    line: constellation
+    state: surface-only
+    pattern: surface-entry@0.5.0
+  yizuo-platform:
+    line: base
+    state: surface-only
+    pattern: surface-entry@0.5.0
+  erp:
+    line: erp
+    state: surface-only
+    pattern: transaction-fulfillment@0.5.0
+  ecommerce:
+    line: erp
+    state: surface-only
+    pattern: transaction-fulfillment@0.5.0

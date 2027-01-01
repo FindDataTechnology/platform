@@ -1,0 +1,88 @@
+TAP version 13
+# Subtest: validateManifest accepts valid bindings and fails closed on bad manifest
+ok 1 - validateManifest accepts valid bindings and fails closed on bad manifest
+  ---
+  duration_ms: 12.777542
+  type: 'test'
+  ...
+# Subtest: normalizers parse Playwright attachments and TAP results
+ok 2 - normalizers parse Playwright attachments and TAP results
+  ---
+  duration_ms: 1.668
+  type: 'test'
+  ...
+# Subtest: normalizer maps Playwright root-relative spec paths from a foreign CI workspace
+ok 3 - normalizer maps Playwright root-relative spec paths from a foreign CI workspace
+  ---
+  duration_ms: 0.162709
+  type: 'test'
+  ...
+# Subtest: sync dedupes a shared node TAP log into one artifact per binding
+ok 4 - sync dedupes a shared node TAP log into one artifact per binding
+  ---
+  duration_ms: 11.667709
+  type: 'test'
+  ...
+# Subtest: rewriteReportPaths makes Playwright attachment paths portable
+ok 5 - rewriteReportPaths makes Playwright attachment paths portable
+  ---
+  duration_ms: 1.361333
+  type: 'test'
+  ...
+# Subtest: sync writes verifiable iteration + bundle + receipt + sidecar criteriaHash
+ok 6 - sync writes verifiable iteration + bundle + receipt + sidecar criteriaHash
+  ---
+  duration_ms: 16.320375
+  type: 'test'
+  ...
+# Subtest: failed or missing bindings fail the iteration and remove stale sidecar evidence
+ok 7 - failed or missing bindings fail the iteration and remove stale sidecar evidence
+  ---
+  duration_ms: 25.494708
+  type: 'test'
+  ...
+# Subtest: visual binding without video is fail, not pass
+ok 8 - visual binding without video is fail, not pass
+  ---
+  duration_ms: 5.609584
+  type: 'test'
+  ...
+# Subtest: runNodeVerification executes mapped node tests and sync consumes its output
+ok 9 - runNodeVerification executes mapped node tests and sync consumes its output
+  ---
+  duration_ms: 227.228875
+  type: 'test'
+  ...
+# Subtest: ingestVerificationRun downloads CI artifact layout and re-syncs into workspace
+ok 10 - ingestVerificationRun downloads CI artifact layout and re-syncs into workspace
+  ---
+  duration_ms: 13.201958
+  type: 'test'
+  ...
+# Subtest: summary.md checks rows carry the bound test command selectors
+ok 11 - summary.md checks rows carry the bound test command selectors
+  ---
+  duration_ms: 7.155958
+  type: 'test'
+  ...
+# Subtest: verify keeps compatible exit 0 for a structurally valid blocked iteration while --require-pass exits non-zero
+ok 12 - verify keeps compatible exit 0 for a structurally valid blocked iteration while --require-pass exits non-zero
+  ---
+  duration_ms: 321.602333
+  type: 'test'
+  ...
+# Subtest: ingestVerificationRun updateWorkspace=false uses a temporary outDir and only copies the customer evidence package to evidenceRoot
+ok 13 - ingestVerificationRun updateWorkspace=false uses a temporary outDir and only copies the customer evidence package to evidenceRoot
+  ---
+  duration_ms: 9.07
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 763.410333

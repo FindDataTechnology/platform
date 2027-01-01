@@ -1,0 +1,366 @@
+{
+  "schema": "tide-verification-index/1",
+  "updatedAt": "2027-01-01T06:04:48.881Z",
+  "iterations": [
+    {
+      "iterationId": "local-20270101-tide-runner-r12",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "ciRunId": null,
+      "executedAt": "2027-01-01T06:04:48.881Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 359,
+        "passed": 359,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 289,
+        "scenarios": 359
+      },
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "bundle": "verification/iterations/local-20270101-tide-runner-r12/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-agent-communication-r11",
+      "commit": "17d6583a11aa8bd770cfe3430b5c53ed8be21aaf",
+      "ciRunId": null,
+      "executedAt": "2027-01-01T05:36:34.776Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 359,
+        "passed": 359,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 289,
+        "scenarios": 359
+      },
+      "path": "verification/iterations/local-20270101-agent-communication-r11/iteration.json",
+      "bundle": "verification/iterations/local-20270101-agent-communication-r11/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-agent-communication-r10",
+      "commit": "bb060192d18b793120efa9773c8684f20e52f3ee",
+      "ciRunId": null,
+      "executedAt": "2027-01-01T04:14:07.017Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 359,
+        "passed": 359,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 289,
+        "scenarios": 359
+      },
+      "path": "verification/iterations/local-20270101-agent-communication-r10/iteration.json",
+      "bundle": "verification/iterations/local-20270101-agent-communication-r10/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-agent-communication-r9",
+      "commit": "4d5d699c9a92d3ce11e67ffc559966ca5a77044d",
+      "ciRunId": null,
+      "executedAt": "2027-01-01T03:01:25.986Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 359,
+        "passed": 359,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 289,
+        "scenarios": 359
+      },
+      "path": "verification/iterations/local-20270101-agent-communication-r9/iteration.json",
+      "bundle": "verification/iterations/local-20270101-agent-communication-r9/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-serious-social-r8",
+      "commit": "f18d0532e903eb11376712881dc05157132209f7",
+      "ciRunId": null,
+      "executedAt": "2027-01-01T00:59:52.840Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 342,
+        "passed": 342,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 284,
+        "scenarios": 342
+      },
+      "path": "verification/iterations/local-20270101-serious-social-r8/iteration.json",
+      "bundle": "verification/iterations/local-20270101-serious-social-r8/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-live-stage-zhiyu-r7",
+      "commit": "aa68616754f1e672aa6ec43273d416a5ef883d5a",
+      "ciRunId": null,
+      "executedAt": "2027-01-01T00:14:14.217Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 330,
+        "passed": 330,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 278,
+        "scenarios": 330
+      },
+      "path": "verification/iterations/local-20270101-live-stage-zhiyu-r7/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-zhiyu-r7/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-live-stage-merged-r6",
+      "commit": "0822fc0cc94a7fbfcd6c108ff69a220d29f4f93e",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T22:33:40.540Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 321,
+        "passed": 321,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 275,
+        "scenarios": 321
+      },
+      "path": "verification/iterations/local-20270101-live-stage-merged-r6/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-merged-r6/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-live-stage-merged-r5",
+      "commit": "20e26d9970c39ed2071ef899bced53488d6ed4aa",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T21:53:06.007Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 317,
+        "passed": 317,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 275,
+        "scenarios": 317
+      },
+      "path": "verification/iterations/local-20270101-live-stage-merged-r5/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-merged-r5/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-live-stage-merged-r4",
+      "commit": "14588e845f33f6d81e5858da8c4c1f2199d8fd23",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T19:49:54.956Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 303,
+        "passed": 303,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 264,
+        "scenarios": 303
+      },
+      "path": "verification/iterations/local-20270101-live-stage-merged-r4/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-merged-r4/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-live-stage-kb-route",
+      "commit": "4a8214b47d3264f8319e682a20a729edfbdd5fff",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T18:16:02.856Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 298,
+        "passed": 298,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 261,
+        "scenarios": 298
+      },
+      "path": "verification/iterations/local-20270101-live-stage-kb-route/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-kb-route/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-live-stage-brain-llm",
+      "commit": "62b3ded9d28248f1a0d53d9899240aac3da0fbe3",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T18:09:34.583Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 297,
+        "passed": 297,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 261,
+        "scenarios": 297
+      },
+      "path": "verification/iterations/local-20270101-live-stage-brain-llm/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-brain-llm/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-live-stage-answer-a1",
+      "commit": "8020c36fed42cdef6633f40bcac26d66018d3d82",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T18:05:09.314Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 297,
+        "passed": 297,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 261,
+        "scenarios": 297
+      },
+      "path": "verification/iterations/local-20270101-live-stage-answer-a1/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-answer-a1/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-live-stage-merged-r3",
+      "commit": "be046dba8c655bbc5ed0fbb8830ece7564214f91",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T17:57:12.195Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 296,
+        "passed": 296,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 261,
+        "scenarios": 296
+      },
+      "path": "verification/iterations/local-20270101-live-stage-merged-r3/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-merged-r3/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-live-stage-llm-router",
+      "commit": "f96eaa94e2cb6e37ba3ca955adcfcb8694c6bb0a",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T17:53:04.662Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 264,
+        "passed": 264,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 243,
+        "scenarios": 264
+      },
+      "path": "verification/iterations/local-20270101-live-stage-llm-router/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-llm-router/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-live-stage-merged-r2",
+      "commit": "1c326f2513025df95b9e5bb7dfdd23dbb7bc2ae8",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T16:52:05.843Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 263,
+        "passed": 263,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 242,
+        "scenarios": 263
+      },
+      "path": "verification/iterations/local-20270101-live-stage-merged-r2/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-merged-r2/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20270101-live-stage-merged",
+      "commit": "22e2bdf3f5d8ebe7c1e97fe3fe8222b1e508ed43",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T16:41:57.763Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 263,
+        "passed": 263,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 242,
+        "scenarios": 263
+      },
+      "path": "verification/iterations/local-20270101-live-stage-merged/iteration.json",
+      "bundle": "verification/iterations/local-20270101-live-stage-merged/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20261231-live-stage-asr-e2e",
+      "commit": "05a0b701be34c9bbe4373eac1aa2139e569109b5",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T16:25:27.090Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 257,
+        "passed": 257,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 240,
+        "scenarios": 257
+      },
+      "path": "verification/iterations/local-20261231-live-stage-asr-e2e/iteration.json",
+      "bundle": "verification/iterations/local-20261231-live-stage-asr-e2e/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20261231-live-stage-hear",
+      "commit": "ba989c7b3c",
+      "ciRunId": null,
+      "executedAt": "2026-12-31T15:47:56.055Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 253,
+        "passed": 253,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 238,
+        "scenarios": 253
+      },
+      "path": "verification/iterations/local-20261231-live-stage-hear/iteration.json",
+      "bundle": "verification/iterations/local-20261231-live-stage-hear/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "ci-52673391903",
+      "commit": "9ea3b04e8b06ff5a84baa2f334271e3a7f3c1b39",
+      "ciRunId": "52673391903",
+      "executedAt": "2026-12-30T04:23:07.821Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 6,
+        "passed": 6,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 3,
+        "scenarios": 6
+      },
+      "path": "verification/iterations/ci-52673391903/iteration.json",
+      "bundle": "verification/iterations/ci-52673391903/bundle.json",
+      "customerVisible": true
+    },
+    {
+      "iterationId": "local-20261230-evidence-loop",
+      "commit": "c2934f13aa",
+      "ciRunId": null,
+      "executedAt": "2026-12-30T03:28:02.634Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 6,
+        "passed": 6,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 3,
+        "scenarios": 6
+      },
+      "path": "verification/iterations/local-20261230-evidence-loop/iteration.json",
+      "bundle": "verification/iterations/local-20261230-evidence-loop/bundle.json",
+      "customerVisible": true
+    }
+  ]
+}

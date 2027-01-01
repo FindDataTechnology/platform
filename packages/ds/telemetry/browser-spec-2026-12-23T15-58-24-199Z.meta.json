@@ -1,0 +1,103 @@
+{
+  "at": "2026-12-23T15:58:24.200Z",
+  "pass": 19,
+  "fail": 0,
+  "page": "demo-react/telemetry-spec",
+  "results": [
+    {
+      "name": "挂载即感应：全部 17 个组件各发一次 render",
+      "status": "PASS",
+      "detail": "17 个组件"
+    },
+    {
+      "name": "render 事件带 propsKeys 与耗时桶，不带具体值",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "空表格真渲染时发 Table.empty_shown（行数只发分桶）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Button.press：正常点击 outcome=ok",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Button.press：disabled 点击仍发 outcome=blocked（摩擦信号不能丢）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Input.change 与 Input.blur 都在",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "内容不泄漏：输入的字面值绝不出现在任何事件里",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "FormField.error_shown：错误真的渲染出来才发",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "纯展示件不越界：Tag/Card/Text/Stack/Divider/Spinner 只有 render",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Select.pick",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Switch.toggle 与 Checkbox.toggle",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Pagination.page_change 带 page",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Empty.action_press（业务传进来的节点被点，靠捕获阶段）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Modal.open 与 Modal.close(outcome=cancel)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "violation：夹具里那个越界 variant 被运行时抓住，且只抓这一条（不误报自己的接线）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "所有字段都过形状白名单，且无 denylist 字段",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "同一会话同一个 sid；ts 单调不减",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "页面无 JS 异常",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "红：不注入 sink 时 0 事件（默认关闭，不是默认采集）",
+      "status": "PASS",
+      "detail": "0 条"
+    }
+  ]
+}

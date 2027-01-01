@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: empty legacy project audits as L0 with baseline gaps, not a crash
+ok 1 - empty legacy project audits as L0 with baseline gaps, not a crash
+  ---
+  duration_ms: 4.9655
+  type: 'test'
+  ...
+# Subtest: blueprint without manifest/CI stops at L1
+ok 2 - blueprint without manifest/CI stops at L1
+  ---
+  duration_ms: 4.188458
+  type: 'test'
+  ...
+# Subtest: fully wired project audits as L4-tide-native with zero gaps
+ok 3 - fully wired project audits as L4-tide-native with zero gaps
+  ---
+  duration_ms: 6.488208
+  type: 'test'
+  ...
+# Subtest: bootstrap is idempotent, never overwrites an existing manifest, and writes report+plan
+ok 4 - bootstrap is idempotent, never overwrites an existing manifest, and writes report+plan
+  ---
+  duration_ms: 5.006958
+  type: 'test'
+  ...
+# Subtest: CLI audit --json works on a legacy workspace
+ok 5 - CLI audit --json works on a legacy workspace
+  ---
+  duration_ms: 102.682083
+  type: 'test'
+  ...
+# Subtest: this repository audits at least L3 with blueprints and CI verification wired
+ok 6 - this repository audits at least L3 with blueprints and CI verification wired
+  ---
+  duration_ms: 1988.727916
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2221.345209

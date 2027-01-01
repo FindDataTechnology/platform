@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>架构产出物 · 管理看板</title>
+<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->
+<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>
+</head>
+<body>
+<main>
+<h1>架构产出物 · 管理看板</h1>
+<p class="sub">把架构工作变成可评审、可追溯、可复用的成果：按 arc42-lite / C4 / ADR 与图即代码范式产出架构文档和图示，登记进 Artifact Ledger，在人侧看板评审与发布。吸收 arc42、C4 model、Structurizr DSL、ADR、Mermaid/PlantUML/D2、Backstage TechDocs 的最小纪律。</p>
+<h2>概览</h2>
+<div class="kpi"><div class="k-label">技能</div><div class="k-value">3</div><div class="k-hint">skills</div></div>
+<div class="kpi"><div class="k-label">岗位</div><div class="k-value">0</div><div class="k-hint">agents</div></div>
+<div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">0</div><div class="k-hint">mcpServers</div></div>
+<div class="kpi"><div class="k-label">声明工具</div><div class="k-value">0</div><div class="k-hint">allowTools</div></div>
+<div class="kpi"><div class="k-label">能力项</div><div class="k-value">3</div><div class="k-hint">capabilities</div></div>
+<h2>在册清单</h2>
+<h3>技能</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>architecture-artifact</td><td></td><td>产出可评审、可发布的架构成果：按 arc42-lite + C4 + ADR 范式写清 what/why/约束，把架构图与说明登记进 Artifact Ledger 并进入人侧看板。当用户要画或更新产品架构图、写架构说明、整理 ADR、给架构成果补 owner/来源/证据并登记/发布时使用。</td></tr><tr><td>diagram-as-code</td><td></td><td>用图即代码产出可复现架构图：按 C4 选视图，用 Mermaid / PlantUML C4 / D2 / Structurizr DSL 编写源码，校验渲染并登记为 diagram 产出物（附 SVG/PNG 证据）。当用户要画 C4、时序、部署或组件图，或把架构图变成可版本化源码时使用。</td></tr><tr><td>artifact-review</td><td></td><td>评审并发布人侧产出物（Artifact）：检查新鲜度/来源/证据与读者匹配度，按当前 revision 给出通过/修改/驳回意见，通过后发布并归档旧版。当用户说评审产出物、审一下架构图/文档、通过后发布或归档成果时使用。</td></tr></tbody></table>
+<h3>能力与入口</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>architecture-artifact</td><td>architecture-artifact</td><td>按 arc42-lite + C4 + ADR 产出并登记架构成果</td></tr><tr><td>diagram-as-code</td><td>diagram-as-code</td><td>用 Mermaid / PlantUML C4 / D2 / Structurizr 产出可复现图示并登记</td></tr><tr><td>artifact-review</td><td>artifact-review</td><td>评审并发布人侧产出物，绑定当前 revision 与发布门禁</td></tr></tbody></table>
+<p class="sub">来源：packs/architecture-artifacts/manifest.json</p>
+</main>
+</body>
+</html>

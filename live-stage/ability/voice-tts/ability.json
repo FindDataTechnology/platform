@@ -1,0 +1,16 @@
+{
+  "schema": "ability/1",
+  "id": "voice-tts",
+  "name": "语音合成与缓存校验",
+  "version": "1.0.0",
+  "domain": "serious-social",
+  "summary": "msedge-tts 免费语音合成：缓存键、字数/时长完整性校验、退避重试与切句兜底，保证不哑火、不播半句。",
+  "contract": {
+    "input": "synth(text, voice, dir, tries?) / cacheKey(text, voice) / plausible(text, size)；voice 默认 zh-CN-XiaoxiaoNeural。",
+    "output": "{ audioFilePath, size, tries, split? } 或 null；缓存命中由消费方按 cacheKey 直接读取。",
+    "boundary": "只做文本到音频及完整性校验，不带业务口径、不做播放设备管理；播放由频道 adapter 负责（Windows MCI 或 Jitsi WebAudio 虚拟麦）。",
+    "verifiers": ["ability/test-ability-contract.mjs"]
+  },
+  "consumers": ["brain.mjs", "meet.mjs", "pregen.mjs"],
+  "exposes": ["ability.json", "SPEC.md", "index.mjs"]
+}

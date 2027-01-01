@@ -1,0 +1,187 @@
+{
+  "schema": "bench-observation-dual-run/v1",
+  "generated_at": "2026-12-27T22:47:53.864Z",
+  "range": {
+    "from": "2026-12-16",
+    "to": "2026-12-27"
+  },
+  "tenant": "finddata",
+  "api": "http://127.0.0.1:8110",
+  "legacy": {
+    "table": "tide_eval_v2_snapshots",
+    "buckets": [
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-21",
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24",
+      "2026-12-25",
+      "2026-12-26",
+      "2026-12-27"
+    ],
+    "bucket_count": 12
+  },
+  "obs": {
+    "definition_count": 9,
+    "bucket_count": 12
+  },
+  "summary": {
+    "compared_points": 108,
+    "matched_points": 96,
+    "mismatched_points": 12,
+    "missing_obs_points": 0,
+    "passed": false
+  },
+  "mismatches": [
+    {
+      "bucket": "2026-12-16",
+      "definition_id": "tide.done_cards",
+      "legacy_field": "done_cards",
+      "legacy_value": 172,
+      "obs_value": 177,
+      "obs_numerator": 177,
+      "obs_denominator": null,
+      "obs_quality": "ok",
+      "legacy_taken_at": "2026-12-23T15:51:12.218Z",
+      "obs_computed_at": "2026-12-27T22:42:32.997000Z"
+    },
+    {
+      "bucket": "2026-12-16",
+      "definition_id": "tide.sessions_per_done_card",
+      "legacy_field": "sessions_per_done",
+      "legacy_value": 15.7,
+      "obs_value": 15.3,
+      "obs_numerator": 2703,
+      "obs_denominator": 177,
+      "obs_quality": "ok",
+      "legacy_taken_at": "2026-12-23T15:51:12.218Z",
+      "obs_computed_at": "2026-12-27T22:42:32.997000Z"
+    },
+    {
+      "bucket": "2026-12-16",
+      "definition_id": "retro.gate_total",
+      "legacy_field": "gate_total",
+      "legacy_value": 232,
+      "obs_value": 238,
+      "obs_numerator": 238,
+      "obs_denominator": null,
+      "obs_quality": "ok",
+      "legacy_taken_at": "2026-12-23T15:51:12.218Z",
+      "obs_computed_at": "2026-12-27T22:42:32.997000Z"
+    },
+    {
+      "bucket": "2026-12-16",
+      "definition_id": "retro.gate_pass",
+      "legacy_field": "gate_pass",
+      "legacy_value": 216,
+      "obs_value": 221,
+      "obs_numerator": 221,
+      "obs_denominator": null,
+      "obs_quality": "ok",
+      "legacy_taken_at": "2026-12-23T15:51:12.218Z",
+      "obs_computed_at": "2026-12-27T22:42:32.997000Z"
+    },
+    {
+      "bucket": "2026-12-16",
+      "definition_id": "tide.eval.slot_hours_per_card_attributed",
+      "legacy_field": "slot_hours_per_card_attributed",
+      "legacy_value": null,
+      "obs_value": 2.48,
+      "obs_numerator": 18880.4,
+      "obs_denominator": 127,
+      "obs_quality": "ok",
+      "legacy_taken_at": "2026-12-23T15:51:12.218Z",
+      "obs_computed_at": "2026-12-27T22:42:32.997000Z"
+    },
+    {
+      "bucket": "2026-12-16",
+      "definition_id": "tide.eval.slot_hours_per_card_attributed_effective",
+      "legacy_field": "slot_hours_per_card_attributed_effective",
+      "legacy_value": null,
+      "obs_value": 2.48,
+      "obs_numerator": 18880.4,
+      "obs_denominator": 127,
+      "obs_quality": "ok",
+      "legacy_taken_at": "2026-12-23T15:51:12.218Z",
+      "obs_computed_at": "2026-12-27T22:42:32.997000Z"
+    },
+    {
+      "bucket": "2026-12-17",
+      "definition_id": "tide.done_cards",
+      "legacy_field": "done_cards",
+      "legacy_value": 51,
+      "obs_value": 53,
+      "obs_numerator": 53,
+      "obs_denominator": null,
+      "obs_quality": "ok",
+      "legacy_taken_at": "2026-12-24T15:57:08.166Z",
+      "obs_computed_at": "2026-12-27T22:42:32.997000Z"
+    },
+    {
+      "bucket": "2026-12-17",
+      "definition_id": "tide.sessions_per_done_card",
+      "legacy_field": "sessions_per_done",
+      "legacy_value": 31.5,
+      "obs_value": 30.3,
+      "obs_numerator": 1606,
+      "obs_denominator": 53,
+      "obs_quality": "ok",
+      "legacy_taken_at": "2026-12-24T15:57:08.166Z",
+      "obs_computed_at": "2026-12-27T22:42:32.997000Z"
+    },
+    {
+      "bucket": "2026-12-17",
+      "definition_id": "retro.gate_total",
+      "legacy_field": "gate_total",
+      "legacy_value": 80,
+      "obs_value": 82,
+      "obs_numerator": 82,
+      "obs_denominator": null,
+      "obs_quality": "ok",
+      "legacy_taken_at": "2026-12-24T15:57:08.166Z",
+      "obs_computed_at": "2026-12-27T22:42:32.997000Z"
+    },
+    {
+      "bucket": "2026-12-17",
+      "definition_id": "retro.gate_pass",
+      "legacy_field": "gate_pass",
+      "legacy_value": 68,
+      "obs_value": 70,
+      "obs_numerator": 70,
+      "obs_denominator": null,
+      "obs_quality": "ok",
+      "legacy_taken_at": "2026-12-24T15:57:08.166Z",
+      "obs_computed_at": "2026-12-27T22:42:32.997000Z"
+    },
+    {
+      "bucket": "2026-12-17",
+      "definition_id": "tide.eval.slot_hours_per_card_attributed",
+      "legacy_field": "slot_hours_per_card_attributed",
+      "legacy_value": null,
+      "obs_value": 1.6,
+      "obs_numerator": 4117.6,
+      "obs_denominator": 43,
+      "obs_quality": "ok",
+      "legacy_taken_at": "2026-12-24T15:57:08.166Z",
+      "obs_computed_at": "2026-12-27T22:42:32.997000Z"
+    },
+    {
+      "bucket": "2026-12-17",
+      "definition_id": "tide.eval.slot_hours_per_card_attributed_effective",
+      "legacy_field": "slot_hours_per_card_attributed_effective",
+      "legacy_value": null,
+      "obs_value": 1.58,
+      "obs_numerator": 4083.0000000000005,
+      "obs_denominator": 43,
+      "obs_quality": "ok",
+      "legacy_taken_at": "2026-12-24T15:57:08.166Z",
+      "obs_computed_at": "2026-12-27T22:42:32.997000Z"
+    }
+  ],
+  "missing": [],
+  "note": "Legacy tide_eval_v2_snapshots rows are historical captures; differences on pre-existing buckets are expected when late/back-dated events arrive or a legacy snapshot predates a formula addition. bench_obs snapshots are computed from append-only facts and carry catalog_digest + revision."
+}

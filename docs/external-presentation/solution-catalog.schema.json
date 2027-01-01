@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://finddatatech.cloud/schemas/solution-catalog-v1.json",
+  "title": "FindData Solution Catalog v1",
+  "description": "Single source of truth for domain solutions shown on the official website, FACET, Base, Constellation, marketing pages and GitHub.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema", "generatedAt", "solutions"],
+  "properties": {
+    "schema": { "const": "solution-catalog/1" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "families": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "name": { "$ref": "#/$defs/localizedText" }
+        }
+      }
+    },
+    "solutions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/solution" }
+    }
+  },
+  "$defs": {
+    "localizedText": {
+      "type": "object",
+      "required": ["zh"],
+      "additionalProperties": false,
+      "properties": {
+        "zh": { "type": "string", "minLength": 1 },
+        "en": { "type": "string" }
+      }
+    },
+    "status": {
+      "enum": ["available", "review", "planned", "internal"]
+    },
+    "entry": {
+      "type": "object",
+      "required": ["kind", "url"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["official", "facet", "demo", "docs", "repo", "api", "internal"]
+        },
+        "url": { "type": "string", "minLength": 1 },
+        "label": { "$ref": "#/$defs/localizedText" },
+        "note": { "$ref": "#/$defs/localizedText" }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["kind", "summary", "asOf"],
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "enum": ["real-run", "demo", "screenshot", "metric", "probe", "source"]
+        },
+        "summary": { "$ref": "#/$defs/localizedText" },
+        "asOf": { "type": "string", "format": "date-time" },
+        "source": { "type": "string" },
+        "url": { "type": "string" },
+        "scope": { "type": "string" }
+      }
+    },
+    "solution": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "names",
+        "family",
+        "oneLiner",
+        "problem",
+        "audience",
+        "ourApproach",
+        "status",
+        "boundaries",
+        "entries",
+        "evidence",
+        "updatedAt",
+        "owner"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        "names": { "$ref": "#/$defs/localizedText" },
+        "family": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "oneLiner": { "$ref": "#/$defs/localizedText" },
+        "problem": { "$ref": "#/$defs/localizedText" },
+        "audience": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/localizedText" },
+          "minItems": 1
+        },
+        "ourApproach": {
+          "oneOf": [
+            { "$ref": "#/$defs/localizedText" },
+            {
+              "type": "object",
+              "required": ["summary", "keyMechanisms"],
+              "properties": {
+                "summary": { "$ref": "#/$defs/localizedText" },
+                "keyMechanisms": {
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/localizedText" }
+                }
+              }
+            }
+          ]
+        },
+        "status": { "$ref": "#/$defs/status" },
+        "statusNote": { "$ref": "#/$defs/localizedText" },
+        "boundaries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/localizedText" }
+        },
+        "entries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/entry" },
+          "minItems": 1
+        },
+        "evidence": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/evidence" }
+        },
+        "related": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "packs": { "type": "array", "items": { "type": "string" } },
+            "abilities": { "type": "array", "items": { "type": "string" } },
+            "solutions": { "type": "array", "items": { "type": "string" } },
+            "repos": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "owner": { "type": "string" }
+      }
+    }
+  }
+}

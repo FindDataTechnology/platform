@@ -1,0 +1,92 @@
+{
+  "schema": "facet-kernel-boundary/1",
+  "version": 1,
+  "updated": "2026-12-31",
+  "note": "内核保持零依赖：只有 @base-ui/react 一个运行时依赖、React 两个 peer。领域适配器可以指定可选 peer（optional peer），但只能在自己的目录里引用；scripts/verify-zero-deps.mjs 按此文件裁决。新增适配器必须先在此登记，否则零依赖校验失败。",
+  "kernelRuntimeDeps": [
+    "@base-ui/react"
+  ],
+  "kernelPeers": [
+    "react",
+    "react-dom"
+  ],
+  "kernelSources": [
+    "src",
+    "scripts"
+  ],
+  "adapters": [
+    {
+      "id": "echarts",
+      "dir": "src/adapters/echarts",
+      "optionalPeers": [
+        "echarts"
+      ],
+      "reason": "图表能力必须由宿主提供 echarts 实例，包本身不携带引擎"
+    },
+    {
+      "id": "highlight",
+      "dir": "src/adapters/highlight",
+      "optionalPeers": [
+        "shiki",
+        "@shikijs/langs",
+        "@shikijs/themes"
+      ],
+      "reason": "语法高亮必须由宿主提供 shiki（fine-grained：shiki/core + 显式语言 + oniguruma wasm），包本身不携带全部语言包；整入口 1.6MB gzip 会打穿 surface 预算"
+    },
+    {
+      "id": "graph",
+      "dir": "src/adapters/graph",
+      "optionalPeers": [
+        "@xyflow/react"
+      ],
+      "reason": "节点/连线画布由宿主提供 @xyflow/react（~62.8KB gzip），懒加载并按 xyflowTheme 配色，包本身不携带画布引擎"
+    },
+    {
+      "id": "terminal",
+      "dir": "src/adapters/terminal",
+      "optionalPeers": [
+        "@xterm/xterm",
+        "@xterm/addon-fit"
+      ],
+      "reason": "终端由宿主提供 @xterm/xterm（~69.25KB gzip）+ addon-fit，懒加载并按 xtermTheme 配色"
+    },
+    {
+      "id": "markdown",
+      "dir": "src/adapters/markdown",
+      "optionalPeers": [
+        "react-markdown"
+      ],
+      "reason": "markdown 渲染由宿主提供 react-markdown（~36.2KB gzip）；插件由调用方按需传入，不预装 gfm/math，不启用 rehype-raw"
+    },
+    {
+      "id": "chat",
+      "dir": "src/chat",
+      "optionalPeers": [
+        "@finddatatechnology/chat-kit"
+      ],
+      "reason": "对话面渲染层由宿主提供主选 @finddatatechnology/chat-kit；ChatSurface 只在其上执行 tool 分组折叠与 approval 终态契约"
+    },
+    {
+      "id": "editor",
+      "dir": "src/adapters/editor",
+      "optionalPeers": [
+        "@codemirror/state",
+        "@codemirror/view",
+        "@codemirror/language",
+        "@codemirror/commands",
+        "@codemirror/lang-javascript",
+        "@codemirror/lang-python",
+        "@codemirror/lang-css",
+        "@codemirror/lang-html",
+        "@codemirror/lang-json",
+        "@codemirror/lang-markdown",
+        "@codemirror/lang-sql",
+        "@codemirror/lang-yaml",
+        "@codemirror/lang-rust",
+        "@codemirror/lang-java",
+        "@codemirror/lang-cpp",
+        "@codemirror/legacy-modes"
+      ]
+    }
+  ]
+}

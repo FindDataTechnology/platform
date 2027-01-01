@@ -1,0 +1,540 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "paper-trading",
+  "title": "模拟交易 API",
+  "description": "证券模拟交易账户、订单、策略、分组与行情 API 全量路由。",
+  "domain": "securities-trading",
+  "kind": "external",
+  "owner": "securities-trading",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "paper-trading"
+  },
+  "upstream": {
+    "baseUrlEnv": "PAPER_TRADING_API_URL",
+    "repo": "fd-paper-trading"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-paper-trading",
+    "files": [
+      "src/fd_paper_trading/api/routes/accounts.py",
+      "src/fd_paper_trading/api/routes/auth.py",
+      "src/fd_paper_trading/api/routes/groups.py",
+      "src/fd_paper_trading/api/routes/instruments.py",
+      "src/fd_paper_trading/api/routes/orders.py",
+      "src/fd_paper_trading/api/routes/strategies.py"
+    ],
+    "framework": "fastapi",
+    "prefix": "/api/v1",
+    "prefixMode": "all",
+    "exclude": [
+      "/api/v1/health",
+      "/api/v1/healthz",
+      "/api/v1/openapi.json",
+      "/api/v1/docs",
+      "/api/v1/redoc"
+    ]
+  },
+  "actions": [
+    {
+      "name": "get-api-v1-accounts",
+      "title": "GET /api/v1/accounts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/accounts"
+    },
+    {
+      "name": "post-api-v1-accounts",
+      "title": "POST /api/v1/accounts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/accounts"
+    },
+    {
+      "name": "get-api-v1-accounts-account-id",
+      "title": "GET /api/v1/accounts/{account_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/accounts/{account_id}"
+    },
+    {
+      "name": "post-api-v1-accounts-account-id-deposit",
+      "title": "POST /api/v1/accounts/{account_id}/deposit",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/accounts/{account_id}/deposit"
+    },
+    {
+      "name": "post-api-v1-accounts-account-id-reset",
+      "title": "POST /api/v1/accounts/{account_id}/reset",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/accounts/{account_id}/reset"
+    },
+    {
+      "name": "get-api-v1-accounts-account-id-bb5e43",
+      "title": "GET /api/v1/accounts/{account_id}/positions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/accounts/{account_id}/positions"
+    },
+    {
+      "name": "get-api-v1-accounts-account-id-30b0a6",
+      "title": "GET /api/v1/accounts/{account_id}/daily-pnl",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/accounts/{account_id}/daily-pnl"
+    },
+    {
+      "name": "get-api-v1-accounts-account-id-orders",
+      "title": "GET /api/v1/accounts/{account_id}/orders",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/accounts/{account_id}/orders"
+    },
+    {
+      "name": "get-api-v1-accounts-account-id-live",
+      "title": "GET /api/v1/accounts/{account_id}/live",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/accounts/{account_id}/live"
+    },
+    {
+      "name": "put-api-v1-accounts-account-id-live",
+      "title": "PUT /api/v1/accounts/{account_id}/live",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/accounts/{account_id}/live"
+    },
+    {
+      "name": "delete-api-v1-accounts-account-id-live",
+      "title": "DELETE /api/v1/accounts/{account_id}/live",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/accounts/{account_id}/live"
+    },
+    {
+      "name": "post-api-v1-auth-register",
+      "title": "POST /api/v1/auth/register",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/auth/register"
+    },
+    {
+      "name": "post-api-v1-auth-login",
+      "title": "POST /api/v1/auth/login",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/auth/login"
+    },
+    {
+      "name": "post-api-v1-tokens",
+      "title": "POST /api/v1/tokens",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/tokens"
+    },
+    {
+      "name": "get-api-v1-tokens",
+      "title": "GET /api/v1/tokens",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/tokens"
+    },
+    {
+      "name": "delete-api-v1-tokens-token-id",
+      "title": "DELETE /api/v1/tokens/{token_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/tokens/{token_id}"
+    },
+    {
+      "name": "get-api-v1-groups",
+      "title": "GET /api/v1/groups",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/groups"
+    },
+    {
+      "name": "post-api-v1-groups",
+      "title": "POST /api/v1/groups",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/groups"
+    },
+    {
+      "name": "patch-api-v1-groups-group-id",
+      "title": "PATCH /api/v1/groups/{group_id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/v1/groups/{group_id}"
+    },
+    {
+      "name": "post-api-v1-users-user-id-group",
+      "title": "POST /api/v1/users/{user_id}/group",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/users/{user_id}/group"
+    },
+    {
+      "name": "get-api-v1-instruments-capabilities",
+      "title": "GET /api/v1/instruments/capabilities",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/instruments/capabilities"
+    },
+    {
+      "name": "get-api-v1-instruments-search",
+      "title": "GET /api/v1/instruments/search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/instruments/search"
+    },
+    {
+      "name": "get-api-v1-instruments-symbol-bars",
+      "title": "GET /api/v1/instruments/{symbol}/bars",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/instruments/{symbol}/bars"
+    },
+    {
+      "name": "get-api-v1-instruments-symbol-reference",
+      "title": "GET /api/v1/instruments/{symbol}/reference",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/instruments/{symbol}/reference"
+    },
+    {
+      "name": "post-api-v1-orders",
+      "title": "POST /api/v1/orders",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/orders"
+    },
+    {
+      "name": "delete-api-v1-orders-order-id",
+      "title": "DELETE /api/v1/orders/{order_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/orders/{order_id}"
+    },
+    {
+      "name": "patch-api-v1-orders-order-id",
+      "title": "PATCH /api/v1/orders/{order_id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/v1/orders/{order_id}"
+    },
+    {
+      "name": "get-api-v1-orders-order-id",
+      "title": "GET /api/v1/orders/{order_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/orders/{order_id}"
+    },
+    {
+      "name": "get-api-v1-accounts-account-id-fills",
+      "title": "GET /api/v1/accounts/{account_id}/fills",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/accounts/{account_id}/fills"
+    },
+    {
+      "name": "delete-api-v1-accounts-account-dfc973",
+      "title": "DELETE /api/v1/accounts/{account_id}/orders",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/accounts/{account_id}/orders"
+    },
+    {
+      "name": "post-api-v1-strategies",
+      "title": "POST /api/v1/strategies",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/strategies"
+    },
+    {
+      "name": "get-api-v1-strategies",
+      "title": "GET /api/v1/strategies",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/strategies"
+    },
+    {
+      "name": "get-api-v1-strategies-strategy-id",
+      "title": "GET /api/v1/strategies/{strategy_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/strategies/{strategy_id}"
+    },
+    {
+      "name": "patch-api-v1-strategies-strategy-id",
+      "title": "PATCH /api/v1/strategies/{strategy_id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/v1/strategies/{strategy_id}"
+    },
+    {
+      "name": "delete-api-v1-strategies-strategy-id",
+      "title": "DELETE /api/v1/strategies/{strategy_id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/strategies/{strategy_id}"
+    },
+    {
+      "name": "get-api-v1-strategy-templates",
+      "title": "GET /api/v1/strategy-templates",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/strategy-templates"
+    },
+    {
+      "name": "get-api-v1-strategy-catalog",
+      "title": "GET /api/v1/strategy-catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/strategy-catalog"
+    },
+    {
+      "name": "post-api-v1-strategies-strateg-9cbba7",
+      "title": "POST /api/v1/strategies/{strategy_id}/backtests",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/strategies/{strategy_id}/backtests"
+    },
+    {
+      "name": "get-api-v1-strategy-runs",
+      "title": "GET /api/v1/strategy-runs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/strategy-runs"
+    },
+    {
+      "name": "get-api-v1-strategy-runs-run-id",
+      "title": "GET /api/v1/strategy-runs/{run_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/strategy-runs/{run_id}"
+    },
+    {
+      "name": "get-api-v1-strategy-runs-run-i-118d1f",
+      "title": "GET /api/v1/strategy-runs/{run_id}/comparison/{other_run_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/strategy-runs/{run_id}/comparison/{other_run_id}"
+    },
+    {
+      "name": "post-api-v1-strategies-strategy-id-runs",
+      "title": "POST /api/v1/strategies/{strategy_id}/runs",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/strategies/{strategy_id}/runs"
+    },
+    {
+      "name": "post-api-v1-strategy-runs-run-id-stop",
+      "title": "POST /api/v1/strategy-runs/{run_id}/stop",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/strategy-runs/{run_id}/stop"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-api-v1-accounts",
+        "get-api-v1-accounts-account-id",
+        "get-api-v1-accounts-account-id-bb5e43",
+        "get-api-v1-accounts-account-id-30b0a6",
+        "get-api-v1-accounts-account-id-orders",
+        "get-api-v1-accounts-account-id-live",
+        "get-api-v1-tokens",
+        "get-api-v1-groups",
+        "get-api-v1-instruments-capabilities",
+        "get-api-v1-instruments-search",
+        "get-api-v1-instruments-symbol-bars",
+        "get-api-v1-instruments-symbol-reference",
+        "get-api-v1-orders-order-id",
+        "get-api-v1-accounts-account-id-fills",
+        "get-api-v1-strategies",
+        "get-api-v1-strategies-strategy-id",
+        "get-api-v1-strategy-templates",
+        "get-api-v1-strategy-catalog",
+        "get-api-v1-strategy-runs",
+        "get-api-v1-strategy-runs-run-id",
+        "get-api-v1-strategy-runs-run-i-118d1f"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "get-api-v1-accounts",
+        "post-api-v1-accounts",
+        "get-api-v1-accounts-account-id",
+        "post-api-v1-accounts-account-id-deposit",
+        "post-api-v1-accounts-account-id-reset",
+        "get-api-v1-accounts-account-id-bb5e43",
+        "get-api-v1-accounts-account-id-30b0a6",
+        "get-api-v1-accounts-account-id-orders",
+        "get-api-v1-accounts-account-id-live",
+        "put-api-v1-accounts-account-id-live",
+        "post-api-v1-auth-register",
+        "post-api-v1-auth-login",
+        "post-api-v1-tokens",
+        "get-api-v1-tokens",
+        "get-api-v1-groups",
+        "post-api-v1-groups",
+        "patch-api-v1-groups-group-id",
+        "post-api-v1-users-user-id-group",
+        "get-api-v1-instruments-capabilities",
+        "get-api-v1-instruments-search",
+        "get-api-v1-instruments-symbol-bars",
+        "get-api-v1-instruments-symbol-reference",
+        "post-api-v1-orders",
+        "patch-api-v1-orders-order-id",
+        "get-api-v1-orders-order-id",
+        "get-api-v1-accounts-account-id-fills",
+        "post-api-v1-strategies",
+        "get-api-v1-strategies",
+        "get-api-v1-strategies-strategy-id",
+        "patch-api-v1-strategies-strategy-id",
+        "get-api-v1-strategy-templates",
+        "get-api-v1-strategy-catalog",
+        "post-api-v1-strategies-strateg-9cbba7",
+        "get-api-v1-strategy-runs",
+        "get-api-v1-strategy-runs-run-id",
+        "get-api-v1-strategy-runs-run-i-118d1f",
+        "post-api-v1-strategies-strategy-id-runs",
+        "post-api-v1-strategy-runs-run-id-stop"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "trader",
+      "title": "交易员",
+      "actions": [
+        "get-api-v1-accounts",
+        "post-api-v1-accounts",
+        "get-api-v1-accounts-account-id",
+        "post-api-v1-accounts-account-id-deposit",
+        "post-api-v1-accounts-account-id-reset",
+        "get-api-v1-accounts-account-id-bb5e43",
+        "get-api-v1-accounts-account-id-30b0a6",
+        "get-api-v1-accounts-account-id-orders",
+        "get-api-v1-accounts-account-id-live",
+        "put-api-v1-accounts-account-id-live",
+        "delete-api-v1-accounts-account-id-live",
+        "post-api-v1-auth-register",
+        "post-api-v1-auth-login",
+        "post-api-v1-tokens",
+        "get-api-v1-tokens",
+        "delete-api-v1-tokens-token-id",
+        "get-api-v1-groups",
+        "get-api-v1-instruments-capabilities",
+        "get-api-v1-instruments-search",
+        "get-api-v1-instruments-symbol-bars",
+        "get-api-v1-instruments-symbol-reference",
+        "post-api-v1-orders",
+        "delete-api-v1-orders-order-id",
+        "patch-api-v1-orders-order-id",
+        "get-api-v1-orders-order-id",
+        "get-api-v1-accounts-account-id-fills",
+        "delete-api-v1-accounts-account-dfc973",
+        "get-api-v1-strategies",
+        "get-api-v1-strategies-strategy-id",
+        "get-api-v1-strategy-templates",
+        "get-api-v1-strategy-catalog",
+        "get-api-v1-strategy-runs",
+        "get-api-v1-strategy-runs-run-id",
+        "get-api-v1-strategy-runs-run-i-118d1f"
+      ]
+    },
+    {
+      "id": "strategy_researcher",
+      "title": "策略研究员",
+      "actions": [
+        "get-api-v1-accounts",
+        "get-api-v1-accounts-account-id",
+        "get-api-v1-accounts-account-id-bb5e43",
+        "get-api-v1-accounts-account-id-30b0a6",
+        "get-api-v1-accounts-account-id-orders",
+        "get-api-v1-accounts-account-id-live",
+        "post-api-v1-auth-register",
+        "post-api-v1-auth-login",
+        "get-api-v1-tokens",
+        "get-api-v1-groups",
+        "get-api-v1-instruments-capabilities",
+        "get-api-v1-instruments-search",
+        "get-api-v1-instruments-symbol-bars",
+        "get-api-v1-instruments-symbol-reference",
+        "get-api-v1-orders-order-id",
+        "get-api-v1-accounts-account-id-fills",
+        "post-api-v1-strategies",
+        "get-api-v1-strategies",
+        "get-api-v1-strategies-strategy-id",
+        "patch-api-v1-strategies-strategy-id",
+        "delete-api-v1-strategies-strategy-id",
+        "get-api-v1-strategy-templates",
+        "get-api-v1-strategy-catalog",
+        "post-api-v1-strategies-strateg-9cbba7",
+        "get-api-v1-strategy-runs",
+        "get-api-v1-strategy-runs-run-id",
+        "get-api-v1-strategy-runs-run-i-118d1f",
+        "post-api-v1-strategies-strategy-id-runs",
+        "post-api-v1-strategy-runs-run-id-stop"
+      ]
+    },
+    {
+      "id": "account_admin",
+      "title": "账户/分组管理员",
+      "actions": [
+        "get-api-v1-accounts",
+        "post-api-v1-accounts",
+        "get-api-v1-accounts-account-id",
+        "get-api-v1-accounts-account-id-bb5e43",
+        "get-api-v1-accounts-account-id-30b0a6",
+        "get-api-v1-accounts-account-id-orders",
+        "get-api-v1-accounts-account-id-live",
+        "post-api-v1-auth-register",
+        "post-api-v1-auth-login",
+        "post-api-v1-tokens",
+        "get-api-v1-tokens",
+        "delete-api-v1-tokens-token-id",
+        "get-api-v1-groups",
+        "post-api-v1-groups",
+        "patch-api-v1-groups-group-id",
+        "post-api-v1-users-user-id-group",
+        "get-api-v1-instruments-capabilities",
+        "get-api-v1-instruments-search",
+        "get-api-v1-instruments-symbol-bars",
+        "get-api-v1-instruments-symbol-reference",
+        "get-api-v1-orders-order-id",
+        "get-api-v1-accounts-account-id-fills",
+        "get-api-v1-strategies",
+        "get-api-v1-strategies-strategy-id",
+        "get-api-v1-strategy-templates",
+        "get-api-v1-strategy-catalog",
+        "get-api-v1-strategy-runs",
+        "get-api-v1-strategy-runs-run-id",
+        "get-api-v1-strategy-runs-run-i-118d1f"
+      ]
+    }
+  ]
+}

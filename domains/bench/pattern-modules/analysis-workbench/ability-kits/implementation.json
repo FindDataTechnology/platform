@@ -1,0 +1,17 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "evidence": [
+    "path:lib/ability-composition.js",
+    "path:docs/domain-patterns/ability-composition-requirement.md"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "ability-composition",
+      "evidence": [
+        "path:lib/ability-composition.js"
+      ]
+    }
+  ],
+  "notes": "由平台能力承载（ability-composition）；领域侧 pack 接入与故事证据在过渡工作包内按蓝图补齐。"
+}

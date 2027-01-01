@@ -1,0 +1,49 @@
+{
+  "schema": "blueprint-evidence/v1",
+  "product": "legal-text",
+  "generatedAt": "2027-01-01T06:04:48.881Z",
+  "evidence": [
+    {
+      "storyId": "us-legal-text-orchestration-loop",
+      "scenarioId": "acc-legal-text-orch-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-legal-text-orch-1/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "f25e1f5b48716f39"
+    },
+    {
+      "storyId": "us-legal-text-acp-packet-parallel",
+      "scenarioId": "acc-legal-text-pkt-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-legal-text-orch-2/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "67bede6ef8b73a88"
+    },
+    {
+      "storyId": "us-legal-text-evidence-self-iteration",
+      "scenarioId": "acc-legal-text-iter-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-legal-text-orch-3/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "0ab4226a75507a88"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "schema": "domain-golden-index/1",
+  "canonicalDomain": "wanxing",
+  "packId": "wanxing-cloud-runtime",
+  "snapshotAt": "2026-12-26T21:35:20+00:00",
+  "domainsJsonSha256": "4bcb0e70996348fb0496ca70c2dac5846fcb5c0c8c05cee01ee8584a84de39b6",
+  "domainEntryFile": "domain-entry.json",
+  "domainEntrySha256": "eee78c66772aafe6be31ef979cd3b7617bf4e239e1335d7158981efb9d07ca68",
+  "domainEntryVerifiedAt": "2026-12-26",
+  "blueprintFile": "product-blueprint.yaml",
+  "blueprintOriginal": "/Users/chengsishi/finddata/paas-domain-ops-all-20261227/product-blueprints/wanxing.yaml",
+  "blueprintSha256": "abb606d5b4b78f3a8684b52ab68fd9ea2faa0739e34179137d35b38e0688a3b6",
+  "blueprintVersion": 27,
+  "blueprintUpdated": "2026-12-27",
+  "blueprintSchema": "product-blueprint/v1",
+  "relatedBlueprints": [
+    {
+      "file": "related/wanxing-runtime.yaml",
+      "source": "sources/product-blueprints/wanxing-runtime.yaml",
+      "sha256": "adf97196ea8f8c1b4ddcb966fe5f7465174ef13d5bb4fd68c6b7d4ffcf1da629"
+    }
+  ],
+  "counts": {
+    "outcomesCatalog": 4,
+    "outcomesBlueprint": 4,
+    "roles": 4,
+    "outOfScope": 8,
+    "userStories": 62,
+    "faces": 2,
+    "solves": 3,
+    "staleSolves": 0
+  },
+  "staleSolves": [],
+  "demo": {
+    "hasPrompt": true,
+    "prompt": "列出萬星可用的语音模型，并说明其中一个服务的调用方式。",
+    "expectedPreview": "你会看到「萬星 Agent 服务目录官网」这样的产品界面；登录后进入对应工作台。"
+  },
+  "honestLimits": "只含目录快照与蓝图原文，不含线上实时回执、工具清单全量或运行日志；需要端到端证据时另行实跑。"
+}

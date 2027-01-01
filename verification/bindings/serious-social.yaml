@@ -1,0 +1,163 @@
+schema: tide-verification-bindings/1
+domain: serious-social
+bindings:
+- id: bind-serious-social-orch-1
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-serious-social-orchestration-loop
+  scenario: acc-serious-social-orch-1
+  title: serious-social 领域的长程编排与自迭代闭环
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-serious-social-orchestration-loop --scenario acc-serious-social-orch-1：读取真实 product-blueprints/serious-social.yaml 与 verification/bindings 分片做领域编排巡检，实测切出 3 个互不重叠工作包/3 包占 3 槽/16 条绑定；wrapper lib/test/serious-social-orch-stories.test.mjs 用例实跑通过，无桩。
+  tests:
+  - kind: node
+    file: lib/test/serious-social-orch-stories.test.mjs
+- id: bind-serious-social-orch-2
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-serious-social-acp-packet-parallel
+  scenario: acc-serious-social-pkt-1
+  title: serious-social 的 18 槽工作包切分与 ACP 并行派发
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-serious-social-acp-packet-parallel --scenario acc-serious-social-pkt-1：读取真实 product-blueprints/serious-social.yaml 与 verification/bindings 分片做领域编排巡检，实测切出 3 个互不重叠工作包/3 包占 3 槽/16 条绑定；wrapper lib/test/serious-social-orch-stories.test.mjs 用例实跑通过，无桩。
+  tests:
+  - kind: node
+    file: lib/test/serious-social-orch-stories.test.mjs
+- id: bind-serious-social-orch-3
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-serious-social-evidence-self-iteration
+  scenario: acc-serious-social-iter-1
+  title: serious-social 场景级验证绑定与自迭代收敛
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-serious-social-evidence-self-iteration --scenario acc-serious-social-iter-1：读取真实 product-blueprints/serious-social.yaml 与 verification/bindings 分片做领域编排巡检，实测切出 3 个互不重叠工作包/3 包占 3 槽/16 条绑定；wrapper lib/test/serious-social-orch-stories.test.mjs 用例实跑通过，无桩。
+  tests:
+  - kind: node
+    file: lib/test/serious-social-orch-stories.test.mjs
+- id: bind-serious-social-room-a1
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-zhiyu-coattend-room
+  scenario: acc-zhiyu-room-1
+  title: 场主与分身同处一室：双方发言落同一会话流，发送者可区分
+  evidenceMode: mixed
+  note: 实测 scripts/test-zhiyu-e2e-chain.mjs（1/1）+ scripts/test-zhiyu-rooms.mjs（18/18）：e2e-chain 真起 registerZhiyuRoutes 模块栈（路由+SQLite store+router+bus+SSE），仅 live-runner HTTP callAgent 为本地桩；场主发消息后 agent/facade 回复以 kind=agent 行进入同一房间流。rooms 4.1 经真实 HTTP+临时 dataRoot 断言人类消息 kind=human 且 senderMemberId 指向成员，3.4 断言 facade 席位 kind/presence 与主体 user 席位并存。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-e2e-chain.mjs
+  - kind: node
+    file: scripts/test-zhiyu-rooms.mjs
+- id: bind-serious-social-room-a2
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-zhiyu-coattend-room
+  scenario: acc-zhiyu-room-2
+  title: 分身在场时场主发言，分身收到并按授权回应（在场 ≠ 只读旁观）
+  evidenceMode: mixed
+  note: 实测 scripts/test-zhiyu-e2e-chain.mjs（1/1）+ scripts/test-zhiyu-rooms.mjs（18/18）：e2e-chain 中分身按 auto_accept 授权入座后，场主广播触发 facade/agent 派发（callAgent 记录调用并产出回复落流，含 quiet 过、chatty 答、keen 被 replyCap 熔断）；rooms 4.4 发言即接管，user presence=active、facade 翻为 listening 并落 take_over 事件。上游模型调用由 callAgent 本地桩注入（不调用真实模型）。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-e2e-chain.mjs
+  - kind: node
+    file: scripts/test-zhiyu-rooms.mjs
+- id: bind-serious-social-bridge-a1
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-zhiyu-im-bridge-oneseat
+  scenario: acc-zhiyu-bridge-1
+  title: IM 桥绑定后同话题消息进同一会话流，去重可判
+  evidenceMode: mixed
+  note: 实测 scripts/test-zhiyu-im-bridge.mjs（23/23）+ scripts/test-zhiyu-message-dedup.mjs（4/4）：im-bridge 1.x 经机器凭证把群消息落入房间流（meta.im.chatKey 可判）、同一 IM 身份稳定复用单一 im_<hash> 席位并触发 router；3.x 绑定面按 actor 房间权限核真（成员 200/陌生人 404）；message-dedup 真 HTTP+真 SQLite 覆盖同一源消息经 IM 桥与嵌入窗先后到达只留一行且标真实渠道、反向顺序同样折叠、无共享源 id 不按内容误去重。外部 IM 网关/平台与回复由本机 fetch/回调桩替代。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-im-bridge.mjs
+  - kind: node
+    file: scripts/test-zhiyu-message-dedup.mjs
+- id: bind-serious-social-bridge-a2
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-zhiyu-im-bridge-oneseat
+  scenario: acc-zhiyu-bridge-2
+  title: 桥未绑定时群消息不进任何空间（绑定是唯一入口判据）
+  evidenceMode: mixed
+  note: 实测 scripts/test-zhiyu-im-bridge.mjs（23/23）：4.x 新增断言 zhiRoomId/zhiAccountId 皆空的 bot 调 handleInbound 返回 false 且不向网关发任何 POST（legacy 会话路径接管，不按 chatKey 猜房间）；6.x 管理面 PUT /api/zhiyu-im-bridge/bots/:id/room 经网关校验目标房间、DELETE 清空绑定；6.x-b 死绑定 tri-state 为 dead 时 bridged=false 回退；4.1 号绑但无归属房间的 bot 打 zhiyu-im-bridge.delivery-no-room 日志且不向假房间 POST。网关/平台 HTTP 以本机 fetch 桩替代。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-im-bridge.mjs
+- id: bind-serious-social-guest-a1
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-zhiyu-guest-embed
+  scenario: acc-zhiyu-guest-1
+  title: 网站嵌入访客免登录进入本场对话，仅见本场声明范围
+  evidenceMode: mixed
+  note: 实测 scripts/test-zhiyu-widget.mjs（17/17）：真 registerZhiyuRoutes + 临时 dataRoot 真实存储 + HTTP 环回覆盖 token 签发/验证/吊销/轮换与 host 白名单 meta+frame-ancestors（1.x/2.x）、访客免登录 mint→tty 复用（3.1）、访客消息过真实 router 并按 guest scope 结算、访客行带「访客」发送者标识（3.2）、访客看不到 private 窗且受逐席限流（3.3）、join 链接签发入座（6.1）。agent 回复/结算由 callAgent/settleTurn 本地桩注入（不调用真实模型）。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-widget.mjs
+- id: bind-serious-social-guest-a2
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-zhiyu-guest-embed
+  scenario: acc-zhiyu-guest-2
+  title: 访客经 join 链接进门，作用域止于本场（看不到其它场/其它空间）
+  evidenceMode: mixed
+  note: 实测 scripts/test-zhiyu-widget.mjs（17/17）+ scripts/test-zhiyu-guest-mobile.mjs（4/4）+ scripts/test-zhiyu-room-scope.mjs（2/2）：widget 6.1 分享链接签发→访客经 link 入座→撤销链接后入口 404 且嵌入 token 不受株连；guest-mobile 6.3 访客经 link 入座后与站内同窗同光标、可发言、无私有窗，且不存在 guest-only 特权端点；room-scope 真路由栈+HTTP 验证 A 的嵌入 guest 席位对 B 成员完全不可见（房间/消息/成员/嵌入席位/机器面/指标/话题），跨空间操作 404。widget/guest-mobile/room-scope 的 agent 回复为本地桩。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-widget.mjs
+  - kind: node
+    file: scripts/test-zhiyu-guest-mobile.mjs
+  - kind: node
+    file: scripts/test-zhiyu-room-scope.mjs
+- id: bind-serious-social-presence-a1
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-zhiyu-presence-truth
+  scenario: acc-zhiyu-presence-1
+  title: 在场读面返回每个分身的在场状态与授权主体（不返回「未知」冒充在场）
+  evidenceMode: real
+  note: 实测 scripts/test-zhiyu-rooms.mjs（18/18）：真 registerZhiyuRoutes + 临时 dataRoot 真实 SQLite + HTTP 环回；GET /api/zhiyu/rooms/:id 的 members 读面在 3.4 断言分身 presence=on_duty 且 onBehalfOf=c@x（授权主体随读面返回），主体 user 席位 presence=away；4.4 断言场主发言后 user=active、facade=listening 与 take_over 事件，状态真实可判。仅身份由测试 x-user 头注入（鉴权适配），无上游桩。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-rooms.mjs
+- id: bind-serious-social-dedup-a1
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-zhiyu-message-dedup
+  scenario: acc-zhiyu-dedup-1
+  title: 多渠道同源消息只出现一次并标注真实来源渠道
+  evidenceMode: mixed
+  note: 实测 scripts/test-zhiyu-message-dedup.mjs（4/4）：真 HTTP 路由栈 + 临时 dataRoot 真实 SQLite；同一源消息经 IM 桥与网站嵌入窗两路到达仅保留一行且渠道标 im:<platform>/embed，反向到达顺序同样折叠并保留先到渠道，另一路不新增席位/行/轮次；无共享 source id 的同文本消息不被误折叠。桥转发平台+平台消息 id 的断言用 fetchImpl 桩模拟网关目标。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-message-dedup.mjs
+- id: bind-serious-social-scope-a1
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-zhiyu-room-scope
+  scenario: acc-zhiyu-scope-1
+  title: 一场一域——两个独立空间互不可见（会话/成员/嵌入席位）
+  evidenceMode: mixed
+  note: 实测 scripts/test-zhiyu-room-scope.mjs（2/2）：真起 registerZhiyuRoutes + registerFleetRoomBridge + capture-ingest + meeting-agent 路由栈、临时 dataRoot 真存储、HTTP 环回；B 的成员查询房间列表/详情/消息/成员/嵌入席位/会议/指标/话题/订阅均看不到 A 的任何东西（0 泄漏），对 A 的非法操作全部 404；退场/被移除成员立即失去 A 的列表/订阅/机器面/纪要。agent 回复与结算为本地 callAgent/settleTurn 桩。
+  tests:
+  - kind: node
+    file: scripts/test-zhiyu-room-scope.mjs
+- id: bind-serious-social-orch-loop-a2
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-serious-social-orchestration-loop
+  scenario: acc-serious-social-orch-2
+  title: 批次验收以真实落盘证据/范式门判定，不把 scaffold 当 implemented
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-serious-social-orchestration-loop --scenario acc-serious-social-orch-2（lib/test/serious-social-orch-stories.test.mjs 断言 exit 0 与 pass 行）：9 个模块的 22 条本仓证据全部落盘、能力绑定全部在册、范式门 7/7 pass；脚本真读仓内 serious-social 蓝图与模块/证据文件，不依赖 mock。
+  tests:
+  - kind: node
+    file: lib/test/serious-social-orch-stories.test.mjs
+- id: bind-serious-social-pkt-conflict-a2
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-serious-social-acp-packet-parallel
+  scenario: acc-serious-social-pkt-2
+  title: 派发前分片冲突检查：真实计划 0 冲突，合成冲突被拒/重切
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-serious-social-acp-packet-parallel --scenario acc-serious-social-pkt-2（lib/test/serious-social-orch-stories.test.mjs 断言 exit 0 与 pass 行）：真实计划 0 冲突；合成 story 重叠与分片重复两类冲突均被检出，不产生并发覆盖。
+  tests:
+  - kind: node
+    file: lib/test/serious-social-orch-stories.test.mjs
+- id: bind-serious-social-iter-a2
+  blueprint: product-blueprints/serious-social.yaml
+  story: us-serious-social-evidence-self-iteration
+  scenario: acc-serious-social-iter-2
+  title: 自迭代：读取叙事摘要与范式巡检结果生成下一轮，不把 scaffold 当 implemented
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-serious-social-evidence-self-iteration --scenario acc-serious-social-iter-2（lib/test/serious-social-orch-stories.test.mjs 断言 exit 0 与 pass 行）：编排评估全绿，3 条长程故事 + 6 条绑定（3 条原 mock 巡检 + 本次 3 条真子进程场景）。
+  tests:
+  - kind: node
+    file: lib/test/serious-social-orch-stories.test.mjs

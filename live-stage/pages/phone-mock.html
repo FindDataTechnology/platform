@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>手机端遮挡模拟</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1170px; height: 2532px; overflow: hidden; background: #000; }
+  /* 模拟"抖音手机端 19.5:9 全屏直播"：9:16 画面按宽度铺满后被上下裁掉，再叠上平台自己的 UI */
+  .screen { position: absolute; inset: 0; background: #000; overflow: hidden; }
+  .stream { position: absolute; left: 0; top: 50%; width: 1170px; height: 2080px; margin-top: -1040px; border: 0; }
+  .layer { position: absolute; left: 0; right: 0; }
+  .topui { top: 0; height: 470px; background: linear-gradient(180deg, rgba(0,0,0,.62) 0%, rgba(0,0,0,.42) 55%, rgba(0,0,0,0) 100%); }
+  .botui { bottom: 0; height: 690px; background: linear-gradient(0deg, rgba(0,0,0,.78) 18%, rgba(0,0,0,.5) 62%, rgba(0,0,0,0) 100%); }
+  .host { position: absolute; left: 36px; top: 96px; display: flex; align-items: center; gap: 18px; }
+  .ava { width: 96px; height: 96px; border-radius: 50%; background: linear-gradient(135deg,#5ee0c0,#2a6f8f); border: 3px solid rgba(255,255,255,.75); }
+  .hn { font: 600 40px/1.2 "PingFang SC", sans-serif; color: #fff; }
+  .hs { font: 400 28px/1.2 "PingFang SC", sans-serif; color: rgba(255,255,255,.7); margin-top: 6px; }
+  .follow { margin-left: 470px; font: 600 30px/1 "PingFang SC", sans-serif; color: #fff; background: #fe2c55; border-radius: 999px; padding: 16px 30px; }
+  .viewers { position: absolute; right: 36px; top: 40px; font: 500 30px/1.5 "PingFang SC", sans-serif; color: #fff; text-align: right; }
+  .cmt { position: absolute; left: 36px; bottom: 300px; width: 700px; display: flex; flex-direction: column; gap: 14px; }
+  .cmt div { font: 400 30px/1.45 "PingFang SC", sans-serif; color: #fff; }
+  .cmt b { color: #7bd8ff; font-weight: 600; }
+  .input { position: absolute; left: 36px; right: 36px; bottom: 120px; height: 96px; border-radius: 999px; background: rgba(255,255,255,.15); border: 2px solid rgba(255,255,255,.22); }
+  .input span { display: block; padding: 26px 30px; font: 400 32px/1 "PingFang SC", sans-serif; color: rgba(255,255,255,.6); }
+  .tools { position: absolute; right: 36px; bottom: 250px; display: flex; flex-direction: column; gap: 26px; align-items: center; }
+  .tool { width: 86px; height: 86px; border-radius: 50%; background: rgba(255,255,255,.16); border: 2px solid rgba(255,255,255,.25); }
+  .tag { position: absolute; left: 0; top: 0; background: #ffd60a; color: #111; font: 700 26px/1 "PingFang SC", sans-serif; padding: 10px 16px; border-bottom-right-radius: 10px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <iframe class="stream" id="f" src="stage.html"></iframe>
+  <div class="layer topui"></div>
+  <div class="host"><div class="ava"></div><div><div class="hn">寻数星研</div><div class="hs">直播中 · 2788600426</div></div><div class="follow">关注</div></div>
+  <div class="viewers">1.2 万<br />在线</div>
+  <div class="layer botui"></div>
+  <div class="cmt">
+    <div><b>阿哲</b>：这个能自己部署吗</div>
+    <div><b>小满</b>：多智能体是啥意思</div>
+    <div><b>Leo</b>：讲的挺清楚</div>
+  </div>
+  <div class="input"><span>说点什么…</span></div>
+  <div class="tools"><div class="tool"></div><div class="tool"></div><div class="tool"></div></div>
+  <div class="tag">遮挡模拟：抖音手机端 9:16 画面在 19.5:9 屏上上下裁切 + 平台 UI 覆盖</div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.getElementById("f").src = q.get("p") || "stage.html";
+</script>
+</body>
+</html>

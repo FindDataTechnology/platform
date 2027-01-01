@@ -1,0 +1,2501 @@
+{
+ "paradigm": "solution-pack-consolidation",
+ "version": 1,
+ "generatedAt": "2027-01-01T09:45:24.994Z",
+ "packsRoot": "/tmp/fpinv",
+ "directoryCoverage": {
+  "decided": [
+   "erp",
+   "invest"
+  ],
+  "missing": [
+   "agriculture-traceability",
+   "commitment",
+   "crossborder",
+   "flower",
+   "hotel",
+   "lex",
+   "marketing",
+   "qicai",
+   "restaurant",
+   "tide"
+  ]
+ },
+ "summary": {
+  "packs": 73,
+  "byVerdict": {
+   "platform": 20,
+   "entry": 10,
+   "keep-asset": 12,
+   "needs-ability": 21,
+   "folded": 10
+  },
+  "byRule": {
+   "P0": 8,
+   "P4": 2,
+   "P5": 4
+  },
+  "fail": 6,
+  "warn": 8
+ },
+ "violations": [
+  {
+   "rule": "P0",
+   "pack": "agriculture-traceability",
+   "severity": "warn",
+   "detail": "域 'agriculture-traceability' 还没有目录决策（config/paradigm-directories/solution-pack-consolidation/agriculture-traceability.json），当前按评分临时取 agriculture-traceability-roles"
+  },
+  {
+   "rule": "P4",
+   "pack": "agriculture-traceability-roles",
+   "severity": "fail",
+   "detail": "entry 未声明 abilityRefs（能力仍内嵌在包里）"
+  },
+  {
+   "rule": "P0",
+   "pack": "crossborder",
+   "severity": "warn",
+   "detail": "域 'crossborder' 还没有目录决策（config/paradigm-directories/solution-pack-consolidation/crossborder.json），当前按评分临时取 compliance-triage-fleet"
+  },
+  {
+   "rule": "P5",
+   "pack": "crossborder",
+   "severity": "fail",
+   "detail": "域 active 5 包（entry compliance-triage-fleet + 资产 0 + 待上收 4）超出配额 2"
+  },
+  {
+   "rule": "P5",
+   "pack": "erp",
+   "severity": "fail",
+   "detail": "域 active 11 包（entry erp-order-to-cash-fleet + 资产 1 + 待上收 9）超出配额 2"
+  },
+  {
+   "rule": "P0",
+   "pack": "flower",
+   "severity": "warn",
+   "detail": "域 'flower' 还没有目录决策（config/paradigm-directories/solution-pack-consolidation/flower.json），当前按评分临时取 flower-industry-watch-fleet"
+  },
+  {
+   "rule": "P0",
+   "pack": "hotel",
+   "severity": "warn",
+   "detail": "域 'hotel' 还没有目录决策（config/paradigm-directories/solution-pack-consolidation/hotel.json），当前按评分临时取 hotel-industry-watch-fleet"
+  },
+  {
+   "rule": "P0",
+   "pack": "lex",
+   "severity": "warn",
+   "detail": "域 'lex' 还没有目录决策（config/paradigm-directories/solution-pack-consolidation/lex.json），当前按评分临时取 lex-marketing-fleet"
+  },
+  {
+   "rule": "P5",
+   "pack": "lex",
+   "severity": "fail",
+   "detail": "域 active 5 包（entry lex-marketing-fleet + 资产 1 + 待上收 3）超出配额 2"
+  },
+  {
+   "rule": "P0",
+   "pack": "marketing",
+   "severity": "warn",
+   "detail": "域 'marketing' 还没有目录决策（config/paradigm-directories/solution-pack-consolidation/marketing.json），当前按评分临时取 official-site-content-fleet"
+  },
+  {
+   "rule": "P5",
+   "pack": "marketing",
+   "severity": "fail",
+   "detail": "域 active 6 包（entry official-site-content-fleet + 资产 3 + 待上收 2）超出配额 2"
+  },
+  {
+   "rule": "P0",
+   "pack": "restaurant",
+   "severity": "warn",
+   "detail": "域 'restaurant' 还没有目录决策（config/paradigm-directories/solution-pack-consolidation/restaurant.json），当前按评分临时取 restaurant-industry-watch-fleet"
+  },
+  {
+   "rule": "P0",
+   "pack": "tide",
+   "severity": "warn",
+   "detail": "域 'tide' 还没有目录决策（config/paradigm-directories/solution-pack-consolidation/tide.json），当前按评分临时取 tide-coding-roles"
+  },
+  {
+   "rule": "P4",
+   "pack": "tide-coding-roles",
+   "severity": "fail",
+   "detail": "entry 未声明 abilityRefs（能力仍内嵌在包里）"
+  }
+ ],
+ "rows": [
+  {
+   "id": "dev-review-team",
+   "dir": "/tmp/fpinv/adopted/dev-review-team",
+   "manifestPath": "/tmp/fpinv/adopted/dev-review-team/manifest.json",
+   "domain": "adopted",
+   "manifestDomain": null,
+   "category": "cluster",
+   "agents": 8,
+   "agentIds": [
+    "code-reviewer",
+    "security-auditor",
+    "architect-reviewer",
+    "performance-engineer",
+    "qa-expert",
+    "api-designer",
+    "debugger",
+    "api-documenter"
+   ],
+   "skills": 0,
+   "abilityRefs": [],
+   "servers": [],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "agriculture-traceability-roles",
+   "dir": "/tmp/fpinv/agriculture-traceability/agriculture-traceability-roles",
+   "manifestPath": "/tmp/fpinv/agriculture-traceability/agriculture-traceability-roles/manifest.json",
+   "domain": "agriculture-traceability",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 3,
+   "agentIds": [
+    "agriculture-traceability-watcher",
+    "agriculture-traceability-reconciler",
+    "agriculture-traceability-decider"
+   ],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "entry",
+    "reason": "域内唯一方案（来源：provisional）"
+   }
+  },
+  {
+   "id": "cross-border-ecom-policy",
+   "dir": "/tmp/fpinv/blueprints/cross-border-ecom-policy",
+   "manifestPath": "/tmp/fpinv/blueprints/cross-border-ecom-policy/manifest.json",
+   "domain": "blueprints",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "xb-policy-scout",
+    "xb-chief",
+    "xb-poster"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "meta-industry-analyst",
+   "dir": "/tmp/fpinv/blueprints/meta-industry-analyst",
+   "manifestPath": "/tmp/fpinv/blueprints/meta-industry-analyst/manifest.json",
+   "domain": "blueprints",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "ma-fetch",
+    "ma-analyze",
+    "ma-bet"
+   ],
+   "skills": 3,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "3"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "meta-optimizer",
+   "dir": "/tmp/fpinv/blueprints/meta-optimizer",
+   "manifestPath": "/tmp/fpinv/blueprints/meta-optimizer/manifest.json",
+   "domain": "blueprints",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 2,
+   "agentIds": [
+    "mo-inventory",
+    "mo-proposal"
+   ],
+   "skills": 2,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "actions-mcp",
+    "fleet-architect",
+    "wire-build-mcp"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "ontology-builder",
+   "dir": "/tmp/fpinv/blueprints/ontology-builder",
+   "manifestPath": "/tmp/fpinv/blueprints/ontology-builder/manifest.json",
+   "domain": "blueprints",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 5,
+   "agentIds": [
+    "ob-scout",
+    "ob-modeler",
+    "ob-reviewer",
+    "ob-deployer",
+    "ob-chief"
+   ],
+   "skills": 3,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "bench-proposal",
+    "wire-ops"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "commitment-market-owner",
+   "dir": "/tmp/fpinv/commitment/commitment-market-owner",
+   "manifestPath": "/tmp/fpinv/commitment/commitment-market-owner/manifest.json",
+   "domain": "commitment",
+   "manifestDomain": null,
+   "category": "commitment",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 5,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "keep-asset",
+    "reason": "资产包（0 岗位或非方案类别），保留"
+   }
+  },
+  {
+   "id": "commitment-market-seeker",
+   "dir": "/tmp/fpinv/commitment/commitment-market-seeker",
+   "manifestPath": "/tmp/fpinv/commitment/commitment-market-seeker/manifest.json",
+   "domain": "commitment",
+   "manifestDomain": null,
+   "category": "commitment",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 6,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "keep-asset",
+    "reason": "资产包（0 岗位或非方案类别），保留"
+   }
+  },
+  {
+   "id": "commitment-protocol",
+   "dir": "/tmp/fpinv/commitment/commitment-protocol",
+   "manifestPath": "/tmp/fpinv/commitment/commitment-protocol/manifest.json",
+   "domain": "commitment",
+   "manifestDomain": null,
+   "category": "commitment",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "keep-asset",
+    "reason": "资产包（0 岗位或非方案类别），保留"
+   }
+  },
+  {
+   "id": "liability-protocol",
+   "dir": "/tmp/fpinv/commitment/liability-protocol",
+   "manifestPath": "/tmp/fpinv/commitment/liability-protocol/manifest.json",
+   "domain": "commitment",
+   "manifestDomain": null,
+   "category": "commitment",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "keep-asset",
+    "reason": "资产包（0 岗位或非方案类别），保留"
+   }
+  },
+  {
+   "id": "verdict-protocol",
+   "dir": "/tmp/fpinv/commitment/verdict-protocol",
+   "manifestPath": "/tmp/fpinv/commitment/verdict-protocol/manifest.json",
+   "domain": "commitment",
+   "manifestDomain": null,
+   "category": "commitment",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "keep-asset",
+    "reason": "资产包（0 岗位或非方案类别），保留"
+   }
+  },
+  {
+   "id": "compliance-triage-fleet",
+   "dir": "/tmp/fpinv/crossborder/compliance-triage-fleet",
+   "manifestPath": "/tmp/fpinv/crossborder/compliance-triage-fleet/manifest.json",
+   "domain": "crossborder",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "xb-compliance-triage",
+    "xb-comp-chief",
+    "xb-comp-poster"
+   ],
+   "skills": 1,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "3"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "entry",
+    "reason": "域内唯一方案（来源：provisional）"
+   }
+  },
+  {
+   "id": "crossborder-recon-roles",
+   "dir": "/tmp/fpinv/crossborder/crossborder-recon-roles",
+   "manifestPath": "/tmp/fpinv/crossborder/crossborder-recon-roles/manifest.json",
+   "domain": "crossborder",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 3,
+   "agentIds": [
+    "xb-recon-watcher",
+    "xb-recon-reconciler",
+    "xb-recon-decider"
+   ],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "compliance-triage-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 compliance-triage-fleet"
+   }
+  },
+  {
+   "id": "crossborder-watch-roles",
+   "dir": "/tmp/fpinv/crossborder/crossborder-watch-roles",
+   "manifestPath": "/tmp/fpinv/crossborder/crossborder-watch-roles/manifest.json",
+   "domain": "crossborder",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 4,
+   "agentIds": [
+    "xb-compliance-triage",
+    "xb-customs-doc-elements",
+    "xb-product-scout",
+    "xb-logistics-watch"
+   ],
+   "skills": 4,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "3"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "compliance-triage-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 compliance-triage-fleet"
+   }
+  },
+  {
+   "id": "industry-monitor-fleet",
+   "dir": "/tmp/fpinv/crossborder/industry-monitor-fleet",
+   "manifestPath": "/tmp/fpinv/crossborder/industry-monitor-fleet/manifest.json",
+   "domain": "crossborder",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "xb-product-scout",
+    "xb-mon-chief",
+    "xb-mon-poster"
+   ],
+   "skills": 1,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "3"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "compliance-triage-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 compliance-triage-fleet"
+   }
+  },
+  {
+   "id": "logistics-watch-fleet",
+   "dir": "/tmp/fpinv/crossborder/logistics-watch-fleet",
+   "manifestPath": "/tmp/fpinv/crossborder/logistics-watch-fleet/manifest.json",
+   "domain": "crossborder",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "xb-logistics-watch",
+    "xb-logi-chief",
+    "xb-logi-poster"
+   ],
+   "skills": 1,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "compliance-triage-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 compliance-triage-fleet"
+   }
+  },
+  {
+   "id": "erp-billing-fleet",
+   "dir": "/tmp/fpinv/erp/erp-billing-fleet",
+   "manifestPath": "/tmp/fpinv/erp/erp-billing-fleet/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "erp-billing-fleet-watcher",
+    "erp-billing-fleet-reconciler",
+    "erp-billing-fleet-decider"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "erp-order-to-cash-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-billing-fleet-roles",
+   "dir": "/tmp/fpinv/erp/erp-billing-fleet-roles",
+   "manifestPath": "/tmp/fpinv/erp/erp-billing-fleet-roles/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 3,
+   "agentIds": [
+    "erp-billing-fleet-watcher",
+    "erp-billing-fleet-reconciler",
+    "erp-billing-fleet-decider"
+   ],
+   "skills": 1,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": "erp-order-to-cash-fleet",
+   "paradigmMarker": "solution-pack-consolidation@1",
+   "verdict": {
+    "verdict": "folded",
+    "supersededBy": "erp-order-to-cash-fleet",
+    "reason": "与 erp-order-to-cash-fleet 是同一方案的双胞胎，保留 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-credit-fleet",
+   "dir": "/tmp/fpinv/erp/erp-credit-fleet",
+   "manifestPath": "/tmp/fpinv/erp/erp-credit-fleet/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "erp-credit-fleet-watcher",
+    "erp-credit-fleet-reconciler",
+    "erp-credit-fleet-decider"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "erp-order-to-cash-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-credit-fleet-roles",
+   "dir": "/tmp/fpinv/erp/erp-credit-fleet-roles",
+   "manifestPath": "/tmp/fpinv/erp/erp-credit-fleet-roles/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 3,
+   "agentIds": [
+    "erp-credit-fleet-watcher",
+    "erp-credit-fleet-reconciler",
+    "erp-credit-fleet-decider"
+   ],
+   "skills": 1,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": "erp-order-to-cash-fleet",
+   "paradigmMarker": "solution-pack-consolidation@1",
+   "verdict": {
+    "verdict": "folded",
+    "supersededBy": "erp-order-to-cash-fleet",
+    "reason": "与 erp-order-to-cash-fleet 是同一方案的双胞胎，保留 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-fact-intake-fleet",
+   "dir": "/tmp/fpinv/erp/erp-fact-intake-fleet",
+   "manifestPath": "/tmp/fpinv/erp/erp-fact-intake-fleet/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "erp-fact-intake-fleet-watcher",
+    "erp-fact-intake-fleet-reconciler",
+    "erp-fact-intake-fleet-decider"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "erp-order-to-cash-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-fact-intake-fleet-roles",
+   "dir": "/tmp/fpinv/erp/erp-fact-intake-fleet-roles",
+   "manifestPath": "/tmp/fpinv/erp/erp-fact-intake-fleet-roles/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 3,
+   "agentIds": [
+    "erp-fact-intake-fleet-watcher",
+    "erp-fact-intake-fleet-reconciler",
+    "erp-fact-intake-fleet-decider"
+   ],
+   "skills": 1,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": "erp-order-to-cash-fleet",
+   "paradigmMarker": "solution-pack-consolidation@1",
+   "verdict": {
+    "verdict": "folded",
+    "supersededBy": "erp-order-to-cash-fleet",
+    "reason": "与 erp-order-to-cash-fleet 是同一方案的双胞胎，保留 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-invoice-fleet",
+   "dir": "/tmp/fpinv/erp/erp-invoice-fleet",
+   "manifestPath": "/tmp/fpinv/erp/erp-invoice-fleet/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "erp-invoice-fleet-watcher",
+    "erp-invoice-fleet-reconciler",
+    "erp-invoice-fleet-decider"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "erp-order-to-cash-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-invoice-fleet-roles",
+   "dir": "/tmp/fpinv/erp/erp-invoice-fleet-roles",
+   "manifestPath": "/tmp/fpinv/erp/erp-invoice-fleet-roles/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 3,
+   "agentIds": [
+    "erp-invoice-fleet-watcher",
+    "erp-invoice-fleet-reconciler",
+    "erp-invoice-fleet-decider"
+   ],
+   "skills": 1,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": "erp-order-to-cash-fleet",
+   "paradigmMarker": "solution-pack-consolidation@1",
+   "verdict": {
+    "verdict": "folded",
+    "supersededBy": "erp-order-to-cash-fleet",
+    "reason": "与 erp-order-to-cash-fleet 是同一方案的双胞胎，保留 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-ledger-kernel-pack",
+   "dir": "/tmp/fpinv/erp/erp-ledger-kernel-pack",
+   "manifestPath": "/tmp/fpinv/erp/erp-ledger-kernel-pack/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "keep-asset",
+    "reason": "资产包（0 岗位或非方案类别），保留"
+   }
+  },
+  {
+   "id": "erp-order-to-cash-fleet",
+   "dir": "/tmp/fpinv/erp/erp-order-to-cash-fleet",
+   "manifestPath": "/tmp/fpinv/erp/erp-order-to-cash-fleet/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "erp-order-to-cash-fleet-watcher",
+    "erp-order-to-cash-fleet-reconciler",
+    "erp-order-to-cash-fleet-decider"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "entry",
+    "reason": "域内唯一方案（来源：directory）"
+   }
+  },
+  {
+   "id": "erp-order-to-cash-fleet-roles",
+   "dir": "/tmp/fpinv/erp/erp-order-to-cash-fleet-roles",
+   "manifestPath": "/tmp/fpinv/erp/erp-order-to-cash-fleet-roles/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 3,
+   "agentIds": [
+    "erp-order-to-cash-fleet-watcher",
+    "erp-order-to-cash-fleet-reconciler",
+    "erp-order-to-cash-fleet-decider"
+   ],
+   "skills": 1,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": "erp-order-to-cash-fleet",
+   "paradigmMarker": "solution-pack-consolidation@1",
+   "verdict": {
+    "verdict": "folded",
+    "supersededBy": "erp-order-to-cash-fleet",
+    "reason": "与 erp-order-to-cash-fleet 是同一方案的双胞胎，保留 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-payables-fleet",
+   "dir": "/tmp/fpinv/erp/erp-payables-fleet",
+   "manifestPath": "/tmp/fpinv/erp/erp-payables-fleet/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "erp-payables-fleet-watcher",
+    "erp-payables-fleet-reconciler",
+    "erp-payables-fleet-decider"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "erp-order-to-cash-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-payables-fleet-roles",
+   "dir": "/tmp/fpinv/erp/erp-payables-fleet-roles",
+   "manifestPath": "/tmp/fpinv/erp/erp-payables-fleet-roles/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 3,
+   "agentIds": [
+    "erp-payables-fleet-watcher",
+    "erp-payables-fleet-reconciler",
+    "erp-payables-fleet-decider"
+   ],
+   "skills": 1,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": "erp-order-to-cash-fleet",
+   "paradigmMarker": "solution-pack-consolidation@1",
+   "verdict": {
+    "verdict": "folded",
+    "supersededBy": "erp-order-to-cash-fleet",
+    "reason": "与 erp-order-to-cash-fleet 是同一方案的双胞胎，保留 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-posting-fleet",
+   "dir": "/tmp/fpinv/erp/erp-posting-fleet",
+   "manifestPath": "/tmp/fpinv/erp/erp-posting-fleet/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "erp-posting-fleet-watcher",
+    "erp-posting-fleet-reconciler",
+    "erp-posting-fleet-decider"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "erp-order-to-cash-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-posting-fleet-roles",
+   "dir": "/tmp/fpinv/erp/erp-posting-fleet-roles",
+   "manifestPath": "/tmp/fpinv/erp/erp-posting-fleet-roles/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 3,
+   "agentIds": [
+    "erp-posting-fleet-watcher",
+    "erp-posting-fleet-reconciler",
+    "erp-posting-fleet-decider"
+   ],
+   "skills": 1,
+   "abilityRefs": [
+    "erp-ledger-core@^1"
+   ],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": "erp-order-to-cash-fleet",
+   "paradigmMarker": "solution-pack-consolidation@1",
+   "verdict": {
+    "verdict": "folded",
+    "supersededBy": "erp-order-to-cash-fleet",
+    "reason": "与 erp-order-to-cash-fleet 是同一方案的双胞胎，保留 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-team-forge",
+   "dir": "/tmp/fpinv/erp/erp-team-forge",
+   "manifestPath": "/tmp/fpinv/erp/erp-team-forge/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "erp-forge-watcher",
+    "erp-forge-reconciler",
+    "erp-forge-decider"
+   ],
+   "skills": 0,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "actions",
+    "fleet-architect"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "erp-order-to-cash-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "erp-team-forge-roles",
+   "dir": "/tmp/fpinv/erp/erp-team-forge-roles",
+   "manifestPath": "/tmp/fpinv/erp/erp-team-forge-roles/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 3,
+   "agentIds": [
+    "erp-forge-watcher",
+    "erp-forge-reconciler",
+    "erp-forge-decider"
+   ],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "actions",
+    "fleet-architect"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": "erp-order-to-cash-fleet",
+   "paradigmMarker": "solution-pack-consolidation@1",
+   "verdict": {
+    "verdict": "folded",
+    "supersededBy": "erp-order-to-cash-fleet",
+    "reason": "与 erp-order-to-cash-fleet 是同一方案的双胞胎，保留 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "supply-chain-recon-roles",
+   "dir": "/tmp/fpinv/erp/supply-chain-recon-roles",
+   "manifestPath": "/tmp/fpinv/erp/supply-chain-recon-roles/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 3,
+   "agentIds": [
+    "sc-wh-watcher",
+    "sc-wh-reconciler",
+    "sc-wh-decider"
+   ],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "erp-order-to-cash-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "supply-chain-warehousing-fleet",
+   "dir": "/tmp/fpinv/erp/supply-chain-warehousing-fleet",
+   "manifestPath": "/tmp/fpinv/erp/supply-chain-warehousing-fleet/manifest.json",
+   "domain": "erp",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "sc-wh-watcher",
+    "sc-wh-reconciler",
+    "sc-wh-decider"
+   ],
+   "skills": 0,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "erp-order-to-cash-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 erp-order-to-cash-fleet"
+   }
+  },
+  {
+   "id": "platform-ops-fleet",
+   "dir": "/tmp/fpinv/facet/platform-ops-fleet",
+   "manifestPath": "/tmp/fpinv/facet/platform-ops-fleet/manifest.json",
+   "domain": "facet",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "ops-facet-audit",
+    "ops-facet-drift",
+    "ops-facet-chief"
+   ],
+   "skills": 0,
+   "abilityRefs": [],
+   "servers": [
+    "0"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "flower-industry-watch-fleet",
+   "dir": "/tmp/fpinv/flower/flower-industry-watch-fleet",
+   "manifestPath": "/tmp/fpinv/flower/flower-industry-watch-fleet/manifest.json",
+   "domain": "flower",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "flower-watch-scout",
+    "flower-watch-chief",
+    "flower-watch-poster"
+   ],
+   "skills": 2,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "entry",
+    "reason": "域内唯一方案（来源：provisional）"
+   }
+  },
+  {
+   "id": "hotel-industry-watch-fleet",
+   "dir": "/tmp/fpinv/hotel/hotel-industry-watch-fleet",
+   "manifestPath": "/tmp/fpinv/hotel/hotel-industry-watch-fleet/manifest.json",
+   "domain": "hotel",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "hotel-watch-scout",
+    "hotel-watch-chief",
+    "hotel-watch-poster"
+   ],
+   "skills": 1,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "entry",
+    "reason": "域内唯一方案（来源：provisional）"
+   }
+  },
+  {
+   "id": "hotel-night-audit-roles",
+   "dir": "/tmp/fpinv/hotel/hotel-night-audit-roles",
+   "manifestPath": "/tmp/fpinv/hotel/hotel-night-audit-roles/manifest.json",
+   "domain": "hotel",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 4,
+   "agentIds": [
+    "hotel-night-audit-watcher",
+    "hotel-night-audit-reconciler",
+    "hotel-night-audit-decider",
+    "hotel-channel-ops"
+   ],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "hotel-industry-watch-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 hotel-industry-watch-fleet"
+   }
+  },
+  {
+   "id": "invest-team-forge",
+   "dir": "/tmp/fpinv/invest/invest-team-forge",
+   "manifestPath": "/tmp/fpinv/invest/invest-team-forge/manifest.json",
+   "domain": "invest",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "inv-forge-scout",
+    "inv-forge-designer",
+    "inv-forge-decider"
+   ],
+   "skills": 0,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "invest-team-grader",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 invest-team-grader"
+   }
+  },
+  {
+   "id": "invest-team-forge-roles",
+   "dir": "/tmp/fpinv/invest/invest-team-forge-roles",
+   "manifestPath": "/tmp/fpinv/invest/invest-team-forge-roles/manifest.json",
+   "domain": "invest",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 3,
+   "agentIds": [
+    "inv-forge-scout",
+    "inv-forge-designer",
+    "inv-forge-decider"
+   ],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "actions",
+    "blueprint-author",
+    "facet-market-mcp",
+    "fleet-architect"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": "invest-team-grader",
+   "paradigmMarker": "solution-pack-consolidation@1",
+   "verdict": {
+    "verdict": "folded",
+    "supersededBy": "invest-team-grader",
+    "reason": "与 invest-team-grader 是同一方案的双胞胎，保留 invest-team-grader"
+   }
+  },
+  {
+   "id": "invest-team-grader",
+   "dir": "/tmp/fpinv/invest/invest-team-grader",
+   "manifestPath": "/tmp/fpinv/invest/invest-team-grader/manifest.json",
+   "domain": "invest",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 2,
+   "agentIds": [
+    "inv-grade-evaluator",
+    "inv-grade-auditor"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "quant-compute-core@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "fd-quant",
+    "fleet",
+    "fleet-architect"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "entry",
+    "reason": "域内唯一方案（来源：directory）"
+   }
+  },
+  {
+   "id": "invest-team-grader-roles",
+   "dir": "/tmp/fpinv/invest/invest-team-grader-roles",
+   "manifestPath": "/tmp/fpinv/invest/invest-team-grader-roles/manifest.json",
+   "domain": "invest",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 2,
+   "agentIds": [
+    "inv-grade-evaluator",
+    "inv-grade-auditor"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "quant-compute-core@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "fd-quant",
+    "fleet",
+    "fleet-architect"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": "invest-team-grader",
+   "paradigmMarker": "solution-pack-consolidation@1",
+   "verdict": {
+    "verdict": "folded",
+    "supersededBy": "invest-team-grader",
+    "reason": "与 invest-team-grader 是同一方案的双胞胎，保留 invest-team-grader"
+   }
+  },
+  {
+   "id": "esign-contract-fleet",
+   "dir": "/tmp/fpinv/lex/esign-contract-fleet",
+   "manifestPath": "/tmp/fpinv/lex/esign-contract-fleet/manifest.json",
+   "domain": "lex",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 1,
+   "agentIds": [
+    "esign-ops"
+   ],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "lex-marketing-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 lex-marketing-fleet"
+   }
+  },
+  {
+   "id": "lex-marketing-fleet",
+   "dir": "/tmp/fpinv/lex/lex-marketing-fleet",
+   "manifestPath": "/tmp/fpinv/lex/lex-marketing-fleet/manifest.json",
+   "domain": "lex",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 4,
+   "agentIds": [
+    "mkt-topics",
+    "mkt-writer",
+    "mkt-reviewer",
+    "mkt-publisher"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "entry",
+    "reason": "域内唯一方案（来源：provisional）"
+   }
+  },
+  {
+   "id": "lex-surface-orientation",
+   "dir": "/tmp/fpinv/lex/lex-surface-orientation",
+   "manifestPath": "/tmp/fpinv/lex/lex-surface-orientation/manifest.json",
+   "domain": "lex",
+   "manifestDomain": null,
+   "category": "guide",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "keep-asset",
+    "reason": "资产包（0 岗位或非方案类别），保留"
+   }
+  },
+  {
+   "id": "statute-update-fleet",
+   "dir": "/tmp/fpinv/lex/statute-update-fleet",
+   "manifestPath": "/tmp/fpinv/lex/statute-update-fleet/manifest.json",
+   "domain": "lex",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "law-patrol",
+    "law-chief",
+    "law-poster"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "lex-marketing-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 lex-marketing-fleet"
+   }
+  },
+  {
+   "id": "zhengxin-watch-fleet",
+   "dir": "/tmp/fpinv/lex/zhengxin-watch-fleet",
+   "manifestPath": "/tmp/fpinv/lex/zhengxin-watch-fleet/manifest.json",
+   "domain": "lex",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "zx-patrol",
+    "zx-chief",
+    "zx-poster"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "lex-marketing-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 lex-marketing-fleet"
+   }
+  },
+  {
+   "id": "content-production-fleet",
+   "dir": "/tmp/fpinv/marketing/content-production-fleet",
+   "manifestPath": "/tmp/fpinv/marketing/content-production-fleet/manifest.json",
+   "domain": "marketing",
+   "manifestDomain": [
+    "content"
+   ],
+   "category": "fleet",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 10,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "keep-asset",
+    "reason": "资产包（0 岗位或非方案类别），保留"
+   }
+  },
+  {
+   "id": "content-production-roles",
+   "dir": "/tmp/fpinv/marketing/content-production-roles",
+   "manifestPath": "/tmp/fpinv/marketing/content-production-roles/manifest.json",
+   "domain": "marketing",
+   "manifestDomain": [
+    "content"
+   ],
+   "category": "facet",
+   "agents": 7,
+   "agentIds": [
+    "content-analyst",
+    "content-scout",
+    "content-writer",
+    "content-producer",
+    "content-reviewer",
+    "content-publisher",
+    "content-engager"
+   ],
+   "skills": 10,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "fd-erp-ledger-mcp",
+    "vaas-wanxing"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "official-site-content-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 official-site-content-fleet"
+   }
+  },
+  {
+   "id": "content-studio",
+   "dir": "/tmp/fpinv/marketing/content-studio",
+   "manifestPath": "/tmp/fpinv/marketing/content-studio/manifest.json",
+   "domain": "marketing",
+   "manifestDomain": [
+    "content"
+   ],
+   "category": "marketing",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "keep-asset",
+    "reason": "资产包（0 岗位或非方案类别），保留"
+   }
+  },
+  {
+   "id": "official-site-content-fleet",
+   "dir": "/tmp/fpinv/marketing/official-site-content-fleet",
+   "manifestPath": "/tmp/fpinv/marketing/official-site-content-fleet/manifest.json",
+   "domain": "marketing",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 5,
+   "agentIds": [
+    "web-scout",
+    "web-writer",
+    "web-reviewer",
+    "web-publisher",
+    "web-eval"
+   ],
+   "skills": 6,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "entry",
+    "reason": "域内唯一方案（来源：provisional）"
+   }
+  },
+  {
+   "id": "video-studio-fleet",
+   "dir": "/tmp/fpinv/marketing/video-studio-fleet",
+   "manifestPath": "/tmp/fpinv/marketing/video-studio-fleet/manifest.json",
+   "domain": "marketing",
+   "manifestDomain": [
+    "content"
+   ],
+   "category": "fleet",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 6,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "keep-asset",
+    "reason": "资产包（0 岗位或非方案类别），保留"
+   }
+  },
+  {
+   "id": "video-studio-roles",
+   "dir": "/tmp/fpinv/marketing/video-studio-roles",
+   "manifestPath": "/tmp/fpinv/marketing/video-studio-roles/manifest.json",
+   "domain": "marketing",
+   "manifestDomain": [
+    "content"
+   ],
+   "category": "facet",
+   "agents": 7,
+   "agentIds": [
+    "video-analyst",
+    "video-scout",
+    "video-writer",
+    "video-producer",
+    "video-reviewer",
+    "video-publisher",
+    "video-engager"
+   ],
+   "skills": 5,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "fd-erp-ledger-mcp",
+    "vaas-wanxing"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "official-site-content-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 official-site-content-fleet"
+   }
+  },
+  {
+   "id": "edu-watch-fleet",
+   "dir": "/tmp/fpinv/qicai/edu-watch-fleet",
+   "manifestPath": "/tmp/fpinv/qicai/edu-watch-fleet/manifest.json",
+   "domain": "qicai",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "keep-asset",
+    "reason": "资产包（0 岗位或非方案类别），保留"
+   }
+  },
+  {
+   "id": "store-inspect-trio",
+   "dir": "/tmp/fpinv/releases/store-inspect-trio",
+   "manifestPath": "/tmp/fpinv/releases/store-inspect-trio/manifest.json",
+   "domain": "releases",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "agent-inspect",
+    "agent-rectify",
+    "agent-review"
+   ],
+   "skills": 3,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "fd-memory",
+    "fleet"
+   ],
+   "hasBoard": true,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "restaurant-dailyclose-roles",
+   "dir": "/tmp/fpinv/restaurant/restaurant-dailyclose-roles",
+   "manifestPath": "/tmp/fpinv/restaurant/restaurant-dailyclose-roles/manifest.json",
+   "domain": "restaurant",
+   "manifestDomain": null,
+   "category": "facet",
+   "agents": 4,
+   "agentIds": [
+    "rest-close-watcher",
+    "rest-close-reconciler",
+    "rest-close-decider",
+    "rest-kitchen-ops"
+   ],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "fd-erp-ledger-mcp"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "needs-ability",
+    "candidateEntry": "restaurant-industry-watch-fleet",
+    "reason": "域内第二个方案：先把能力上收为 ability，再并入 restaurant-industry-watch-fleet"
+   }
+  },
+  {
+   "id": "restaurant-industry-watch-fleet",
+   "dir": "/tmp/fpinv/restaurant/restaurant-industry-watch-fleet",
+   "manifestPath": "/tmp/fpinv/restaurant/restaurant-industry-watch-fleet/manifest.json",
+   "domain": "restaurant",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "restaurant-watch-scout",
+    "restaurant-watch-chief",
+    "restaurant-watch-poster"
+   ],
+   "skills": 1,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "entry",
+    "reason": "域内唯一方案（来源：provisional）"
+   }
+  },
+  {
+   "id": "fleet-board-contribution",
+   "dir": "/tmp/fpinv/shared/fleet-board-contribution",
+   "manifestPath": "/tmp/fpinv/shared/fleet-board-contribution/manifest.json",
+   "domain": "shared",
+   "manifestDomain": null,
+   "category": "fleet-shared",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "fleet-brief-report",
+   "dir": "/tmp/fpinv/shared/fleet-brief-report",
+   "manifestPath": "/tmp/fpinv/shared/fleet-brief-report/manifest.json",
+   "domain": "shared",
+   "manifestDomain": null,
+   "category": "fleet-shared",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "fleet-data-qa",
+   "dir": "/tmp/fpinv/shared/fleet-data-qa",
+   "manifestPath": "/tmp/fpinv/shared/fleet-data-qa/manifest.json",
+   "domain": "shared",
+   "manifestDomain": null,
+   "category": "fleet-shared",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "fleet-eval-sentinel",
+   "dir": "/tmp/fpinv/shared/fleet-eval-sentinel",
+   "manifestPath": "/tmp/fpinv/shared/fleet-eval-sentinel/manifest.json",
+   "domain": "shared",
+   "manifestDomain": null,
+   "category": "fleet-shared",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "fleet-intel-gather",
+   "dir": "/tmp/fpinv/shared/fleet-intel-gather",
+   "manifestPath": "/tmp/fpinv/shared/fleet-intel-gather/manifest.json",
+   "domain": "shared",
+   "manifestDomain": null,
+   "category": "fleet-shared",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [
+    "0"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "harness-constructor",
+   "dir": "/tmp/fpinv/shared/harness-constructor",
+   "manifestPath": "/tmp/fpinv/shared/harness-constructor/manifest.json",
+   "domain": "shared",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "hc-architect",
+    "hc-skill-author",
+    "hc-assembler"
+   ],
+   "skills": 4,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "actions-mcp",
+    "facet-market-mcp",
+    "fleet-architect"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "infra-factory-fleet",
+   "dir": "/tmp/fpinv/shared/infra-factory-fleet",
+   "manifestPath": "/tmp/fpinv/shared/infra-factory-fleet/manifest.json",
+   "domain": "shared",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "if-sentinel",
+    "if-optimizer",
+    "if-shiftlead"
+   ],
+   "skills": 3,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "meta-grader",
+   "dir": "/tmp/fpinv/shared/meta-grader",
+   "manifestPath": "/tmp/fpinv/shared/meta-grader/manifest.json",
+   "domain": "shared",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 2,
+   "agentIds": [
+    "mg-eval",
+    "mg-audit"
+   ],
+   "skills": 2,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "bench-ops",
+    "facet-market-mcp",
+    "fleet",
+    "fleet-architect"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "tide-coding-fleet",
+   "dir": "/tmp/fpinv/tide/tide-coding-fleet",
+   "manifestPath": "/tmp/fpinv/tide/tide-coding-fleet/manifest.json",
+   "domain": "tide",
+   "manifestDomain": [
+    "ops"
+   ],
+   "category": "fleet",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 0,
+   "abilityRefs": [],
+   "servers": [
+    "0"
+   ],
+   "hasBoard": false,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "keep-asset",
+    "reason": "资产包（0 岗位或非方案类别），保留"
+   }
+  },
+  {
+   "id": "tide-coding-roles",
+   "dir": "/tmp/fpinv/tide/tide-coding-roles",
+   "manifestPath": "/tmp/fpinv/tide/tide-coding-roles/manifest.json",
+   "domain": "tide",
+   "manifestDomain": [
+    "ops"
+   ],
+   "category": "facet",
+   "agents": 7,
+   "agentIds": [
+    "tide-dispatch",
+    "tide-proposer",
+    "tide-implementer",
+    "tide-reviewer",
+    "tide-verifier",
+    "tide-steward",
+    "tide-operator"
+   ],
+   "skills": 14,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "blueprint-author",
+    "fd-memory"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "business",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "entry",
+    "reason": "域内唯一方案（来源：provisional）"
+   }
+  },
+  {
+   "id": "fleet-ops-fleet",
+   "dir": "/tmp/fpinv/wanxing/fleet-ops-fleet",
+   "manifestPath": "/tmp/fpinv/wanxing/fleet-ops-fleet/manifest.json",
+   "domain": "wanxing",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 3,
+   "agentIds": [
+    "ops-wx-health",
+    "ops-wx-agents",
+    "ops-wx-chief"
+   ],
+   "skills": 0,
+   "abilityRefs": [],
+   "servers": [
+    "0"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "wanxing-console",
+   "dir": "/tmp/fpinv/wanxing/wanxing-console",
+   "manifestPath": "/tmp/fpinv/wanxing/wanxing-console/manifest.json",
+   "domain": "wanxing",
+   "manifestDomain": [
+    "ops",
+    "data-eng"
+   ],
+   "category": "facet",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 1,
+   "abilityRefs": [],
+   "servers": [],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "corporate-financial-detail",
+   "dir": "/tmp/fpinv/wire/corporate-financial-detail",
+   "manifestPath": "/tmp/fpinv/wire/corporate-financial-detail/manifest.json",
+   "domain": "wire",
+   "manifestDomain": [
+    "investing"
+   ],
+   "category": "wire",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 3,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1",
+    "2"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "intel-sentinel-fleet",
+   "dir": "/tmp/fpinv/wire/intel-sentinel-fleet",
+   "manifestPath": "/tmp/fpinv/wire/intel-sentinel-fleet/manifest.json",
+   "domain": "wire",
+   "manifestDomain": null,
+   "category": "fleet",
+   "agents": 4,
+   "agentIds": [
+    "intel-patrol",
+    "sentinel-watch",
+    "intel-chief",
+    "intel-poster"
+   ],
+   "skills": 0,
+   "abilityRefs": [
+    "artifact-building@^1"
+   ],
+   "servers": [
+    "0",
+    "1",
+    "2"
+   ],
+   "hasBoard": true,
+   "hasConsole": true,
+   "hasMonitoring": true,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  },
+  {
+   "id": "securities-industry-watch",
+   "dir": "/tmp/fpinv/wire/securities-industry-watch",
+   "manifestPath": "/tmp/fpinv/wire/securities-industry-watch/manifest.json",
+   "domain": "wire",
+   "manifestDomain": [
+    "investing"
+   ],
+   "category": "wire",
+   "agents": 0,
+   "agentIds": [],
+   "skills": 2,
+   "abilityRefs": [],
+   "servers": [
+    "0",
+    "1"
+   ],
+   "hasBoard": false,
+   "hasConsole": false,
+   "hasMonitoring": false,
+   "hasDashboards": true,
+   "scopeKind": "platform",
+   "supersededBy": null,
+   "paradigmMarker": null,
+   "verdict": {
+    "verdict": "platform",
+    "reason": "平台域，不受域收敛约束"
+   }
+  }
+ ]
+}

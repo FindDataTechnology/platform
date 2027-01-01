@@ -1,0 +1,10 @@
+schema: metric-contract/1
+metric: first_divergence_tick
+unit: tick
+tolerance: 0
+owner: ""            # 待签：谁对这个判据负责
+evidence: run-a.json / run-b.json   # 两次回放导出的逐 tick 状态哈希
+verdict_rule:
+  pass: 两次回放逐 tick 哈希完全一致，且 tick 数相同
+  fail: 存在首个分歧 tick（报出下标），或 tick 数不同
+  undetermined: 缺任一回放文件、缺 tick 哈希、或 tick 序号不连续

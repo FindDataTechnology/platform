@@ -1,0 +1,75 @@
+{
+  "id": "domain-mcp-education",
+  "name": "领域 MCP 声明 · 教育",
+  "description": "教育领域技能依赖的 MCP 声明：启材目录、课堂与学习 3 个服务器，按官方启材套件 allowTools。 只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。",
+  "tags": [
+    "领域解决方案",
+    "MCP",
+    "能力声明"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "notes": "声明来源为远程市场官方领域包（启材 · 备课套件、启材 · 学习伙伴）与对象技能目录 objects/skills-catalog.json；由 FACET 启动时作为内置声明包刷新。",
+  "identity": {
+    "mark": {
+      "kind": "glyph",
+      "value": "域"
+    }
+  },
+  "mcpServers": [
+    {
+      "registryName": "edu-catalog",
+      "description": "启材教育目录检索：课程/资料目录、订阅、退订与详情概览（官方启材套件声明的 5 个工具）。",
+      "allowTools": [
+        "edu_item_detail",
+        "edu_overview",
+        "edu_search",
+        "edu_subscribe",
+        "edu_unsubscribe"
+      ]
+    },
+    {
+      "registryName": "edu-classroom",
+      "description": "启材课堂生成：生成课堂材料、查看生成状态（官方启材备课套件声明的 3 个工具）。",
+      "allowTools": [
+        "classroom_generate",
+        "classroom_material",
+        "classroom_status"
+      ]
+    },
+    {
+      "registryName": "edu-learning",
+      "description": "启材学习闭环：学习计划、到期复习、作答、图谱与导出（官方启材套件声明的 8 个工具）。",
+      "allowTools": [
+        "learn_attempt",
+        "learn_delete",
+        "learn_due",
+        "learn_export",
+        "learn_graph",
+        "learn_plan",
+        "learn_state",
+        "learn_turn"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "pack-overview",
+      "entry": "web/index.html",
+      "assetsDir": "web/",
+      "title": "领域 MCP 声明 · 教育 · 管理看板",
+      "height": 972,
+      "files": {
+        "web/index.html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>领域 MCP 声明 · 教育 · 管理看板</title>\n<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->\n<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>\n</head>\n<body>\n<main>\n<h1>领域 MCP 声明 · 教育 · 管理看板</h1>\n<p class=\"sub\">教育领域技能依赖的 MCP 声明：启材目录、课堂与学习 3 个服务器，按官方启材套件 allowTools。 只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。</p>\n<h2>概览</h2>\n<div class=\"kpi\"><div class=\"k-label\">技能</div><div class=\"k-value\">0</div><div class=\"k-hint\">skills</div></div>\n<div class=\"kpi\"><div class=\"k-label\">岗位</div><div class=\"k-value\">0</div><div class=\"k-hint\">agents</div></div>\n<div class=\"kpi\"><div class=\"k-label\">MCP 服务</div><div class=\"k-value\">3</div><div class=\"k-hint\">mcpServers</div></div>\n<div class=\"kpi\"><div class=\"k-label\">声明工具</div><div class=\"k-value\">16</div><div class=\"k-hint\">allowTools</div></div>\n<h2>在册清单</h2>\n<h3>MCP 服务</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>edu-catalog</td><td>5 tools</td><td>启材教育目录检索：课程/资料目录、订阅、退订与详情概览（官方启材套件声明的 5 个工具）。</td></tr><tr><td>edu-classroom</td><td>3 tools</td><td>启材课堂生成：生成课堂材料、查看生成状态（官方启材备课套件声明的 3 个工具）。</td></tr><tr><td>edu-learning</td><td>8 tools</td><td>启材学习闭环：学习计划、到期复习、作答、图谱与导出（官方启材套件声明的 8 个工具）。</td></tr></tbody></table>\n<h2>说明</h2>\n<h3>说明</h3><p class=\"prose\">声明来源为远程市场官方领域包（启材 · 备课套件、启材 · 学习伙伴）与对象技能目录 objects/skills-catalog.json；由 FACET 启动时作为内置声明包刷新。</p>\n<p class=\"sub\">来源：packs/domain-mcp-education/manifest.json</p>\n</main>\n</body>\n</html>\n",
+        "web/spec.json": "{\n  \"schema\": \"workbench-spec/1\",\n  \"id\": \"pack-overview\",\n  \"surface\": \"dashboard\",\n  \"domain\": \"pack\",\n  \"title\": \"领域 MCP 声明 · 教育 · 管理看板\",\n  \"subtitle\": \"教育领域技能依赖的 MCP 声明：启材目录、课堂与学习 3 个服务器，按官方启材套件 allowTools。 只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。\",\n  \"sources\": {},\n  \"groups\": [\n    {\n      \"id\": \"overview\",\n      \"title\": \"概览\",\n      \"widgets\": [\n        {\n          \"id\": \"kpi-skills\",\n          \"type\": \"metric\",\n          \"title\": \"技能\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"skills\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-agents\",\n          \"type\": \"metric\",\n          \"title\": \"岗位\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"agents\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-mcp\",\n          \"type\": \"metric\",\n          \"title\": \"MCP 服务\",\n          \"static\": true,\n          \"value\": 3,\n          \"hint\": \"mcpServers\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-tools\",\n          \"type\": \"metric\",\n          \"title\": \"声明工具\",\n          \"static\": true,\n          \"value\": 16,\n          \"hint\": \"allowTools\",\n          \"span\": {\n            \"col\": 1\n          }\n        }\n      ]\n    },\n    {\n      \"id\": \"roster\",\n      \"title\": \"在册清单\",\n      \"widgets\": [\n        {\n          \"id\": \"table-mcp\",\n          \"type\": \"table\",\n          \"title\": \"MCP 服务\",\n          \"static\": true,\n          \"rowKey\": \"name\",\n          \"span\": {\n            \"col\": 3\n          },\n          \"columns\": [\n            {\n              \"key\": \"name\",\n              \"header\": \"名称\"\n            },\n            {\n              \"key\": \"kind\",\n              \"header\": \"类型\"\n            },\n            {\n              \"key\": \"detail\",\n              \"header\": \"说明\"\n            }\n          ],\n          \"rows\": [\n            {\n              \"name\": \"edu-catalog\",\n              \"kind\": \"5 tools\",\n              \"detail\": \"启材教育目录检索：课程/资料目录、订阅、退订与详情概览（官方启材套件声明的 5 个工具）。\"\n            },\n            {\n              \"name\": \"edu-classroom\",\n              \"kind\": \"3 tools\",\n              \"detail\": \"启材课堂生成：生成课堂材料、查看生成状态（官方启材备课套件声明的 3 个工具）。\"\n            },\n            {\n              \"name\": \"edu-learning\",\n              \"kind\": \"8 tools\",\n              \"detail\": \"启材学习闭环：学习计划、到期复习、作答、图谱与导出（官方启材套件声明的 8 个工具）。\"\n            }\n          ]\n        }\n      ]\n    },\n    {\n      \"id\": \"notes\",\n      \"title\": \"说明\",\n      \"widgets\": [\n        {\n          \"id\": \"notes\",\n          \"type\": \"text\",\n          \"title\": \"说明\",\n          \"static\": true,\n          \"span\": {\n            \"col\": 3\n          },\n          \"text\": \"声明来源为远程市场官方领域包（启材 · 备课套件、启材 · 学习伙伴）与对象技能目录 objects/skills-catalog.json；由 FACET 启动时作为内置声明包刷新。\"\n        }\n      ]\n    }\n  ]\n}\n"
+      }
+    }
+  ],
+  "i18n": {
+    "en": {
+      "name": "Domain MCP Declarations · Education",
+      "description": "MCP declarations required by education-domain skills: three servers (Qicai catalog, classroom and learning) with allowTools declared by the official Qicai suites. Declarations only — no skill bodies or credentials; connections are still resolved by the local MCP catalog/registry/mcp.json.",
+      "notes": "Declared from the official domain packs in the remote market (Qicai Lesson Prep, Qicai Learning Companion) and the object skills catalog objects/skills-catalog.json; refreshed at FACET startup as a builtin declaration pack."
+    }
+  }
+}

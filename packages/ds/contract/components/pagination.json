@@ -1,0 +1,90 @@
+{
+  "name": "Pagination",
+  "status": "stable",
+  "summary": "数据集分页控件。它不改数据，只发信号。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Pagination",
+    "strategy": "native",
+    "base": "self",
+    "baseComponent": "Pagination",
+    "cssClass": "ds-pagination"
+  },
+  "variants": {
+    "size": [
+      "sm",
+      "md"
+    ]
+  },
+  "props": [
+    {
+      "name": "page",
+      "type": "number",
+      "required": true,
+      "description": "当前页，从 1 开始"
+    },
+    {
+      "name": "pageCount",
+      "type": "number",
+      "required": true,
+      "description": "总页数"
+    },
+    {
+      "name": "total",
+      "type": "number",
+      "required": false,
+      "description": "总条数，用于显示"
+    },
+    {
+      "name": "onChange",
+      "type": "function",
+      "required": true,
+      "description": "(page: number) => void"
+    },
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": [
+        "sm",
+        "md"
+      ],
+      "description": "尺寸"
+    }
+  ],
+  "a11y": [
+    "外层 nav + aria-label=\"分页\"",
+    "当前页 aria-current=\"page\"，不要只靠高亮"
+  ],
+  "antiPatterns": [
+    {
+      "id": "PG-01",
+      "bad": "只有“上一页/下一页”没有页码",
+      "good": "页码 + 总数，允许跳页",
+      "why": "无法判断自己在第几页、还剩多少"
+    },
+    {
+      "id": "PG-02",
+      "bad": "切换分页时不重置滚动位置",
+      "good": "切页后回到列表顶部",
+      "why": "用户会以为数据没刷新"
+    }
+  ],
+  "examples": [
+    {
+      "title": "列表底部",
+      "code": "<Pagination page={page} pageCount={12} total={240} onChange={setPage} />"
+    }
+  ],
+  "telemetry": {
+    "events": {
+      "page_change": {
+        "when": "翻页（含上一页/下一页/页码）",
+        "fields": [
+          "page"
+        ]
+      }
+    }
+  }
+}

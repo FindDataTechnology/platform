@@ -1,0 +1,181 @@
+schema: product-blueprint/v1
+version: 5
+updated: '2026-12-31'
+vision: 加一个数据源 = 写一份声明：manifest 落地，调度自动渲染，抓取流式落进统一库， 没有人为某个源手搓一次性 Job。
+problem: 抓取曾经是手工艺品：每个源一套脚本、一次全量 Job、攒内存再写库——一个源 OOM 白跑，调度形态各异。爬虫平台把「源」变成声明（manifest + 适配器），把执行收成 一个胖 runner，把调度收成 GitOps 逐源渲染
+  CronJob；但该能力面没有产品蓝图与 可判场景。
+outcomes:
+- id: O1
+  text: 加源只需 manifest.yaml + 适配器，不改 runner 本体（AGENTS.md 约束）
+- id: O2
+  text: 调度由 manifest.schedule 驱动，ArgoCD 每源渲染一个 CronJob
+- id: O3
+  text: 适配器按条数上限流式写目标存储——全量攒内存 MUST NOT 发生（OOM=零入库）
+- id: O4
+  text: 同一套 manifest + 适配器 + 胖 runner 可搬运到客户本地单机（只有 docker、无集群）运行
+roles:
+- id: r-source-author
+  name: 源作者
+  wants: 写声明就能上线，不用理解调度与执行面
+- id: r-operator
+  name: 运维
+  wants: 每个源一个可观察的调度与运行记录
+out_of_scope:
+- 不对外提供数据问答：只负责采集与落库（capability-domains boundary）
+- 不以手搓 k8s Job 作为上线路径（工作区硬约束）
+- 不做语义层与源排名（归 data-intelligence）
+uses:
+  components:
+  - DataTable
+user_stories:
+- id: us-cp-manifest-goes-live
+  title: 一份 manifest 上线一个新源
+  as_a: 源作者
+  i_want: 写 spiders/<src>/manifest.yaml 与适配器，提交后调度自动出现
+  so_that: 加源不排队等平台改造
+  status: ready
+  links:
+    changes:
+    - crawl-platform-story-evidence
+  roles:
+  - r-source-author
+  domains: []
+  acceptance:
+  - id: A1
+    given: fd-industry-data 合入某新源的 manifest.yaml（含 schedule）
+    when: GitOps 同步
+    then: ArgoCD 渲染出该源专属 CronJob（名字带源标识），无需改动 runner 镜像
+  - id: A2
+    given: manifest 的 schedule 非法
+    when: 同步
+    then: 渲染被拒绝并指出非法字段，不产生半配 CronJob
+- id: us-cp-streams-not-buffers
+  title: 抓取流式落库，条数上限封顶
+  as_a: 运维
+  i_want: 适配器按条数上限流式写目标存储，内存占用与源数据量解耦
+  so_that: 大源不会把 runner OOM 成零入库
+  status: ready
+  links:
+    changes:
+    - crawl-platform-story-evidence
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: A1
+    given: 一个返回海量行的源与一个条数上限配置
+    when: 运行该源抓取
+    then: 写入按上限截止；rusage 峰值内存不随源数据量线性增长（对照旧全量攒内存形态）
+  - id: A2
+    given: 写入中途目标存储不可达
+    when: 抓取运行
+    then: 明确报错并留下运行记录，不静默吞掉已抓数据
+- id: us-cp-portable-local
+  title: 抓取能力搬到客户本地单机
+  as_a: 客户 / 实施工程师
+  i_want: 在同一份 manifest + 适配器上，用三步把真实源跑在只有 docker 的本地机器并落库
+  so_that: 用户能在自己的环境构建信息流，而不依赖集群
+  status: ready
+  links:
+    changes:
+    - crawl-capability-portable
+  roles:
+  - r-source-author
+  - r-operator
+  domains: []
+  acceptance:
+  - id: A1
+    given: 一台只有 docker 的空机器
+    when: 按本地 runbook 三步安装并启动交付包
+    then: 至少一个真实源抓取完成，crawl_runs.rows_written > 0 且 crawl_items 行数 > 0
+  - id: A2
+    given: 本地形态已运行
+    when: 新增 spiders/<src>/manifest.yaml + 适配器
+    then: scheduler 下一次 tick 自动发现并按 schedule 触发，runner 本体文件零改动
+  - id: A3
+    given: 三个真实源的 manifest
+    when: 跑 render parity 探针（真实 AppSet + helm chart vs 本地 scheduler 计划）
+    then: 源标识/参数/时区/backoff/limit/writer 上限逐字段一致；漂移非零退出并点名源与字段
+- id: us-crawl-platform-orchestration-loop
+  title: crawl-platform 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 crawl-platform 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: crawl-platform 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-crawl-platform-orch-1
+    given: crawl-platform 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-crawl-platform-orch-2
+    given: crawl-platform 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-crawl-platform
+- id: us-crawl-platform-acp-packet-parallel
+  title: crawl-platform 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 crawl-platform 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: crawl-platform 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-crawl-platform-pkt-1
+    given: crawl-platform 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-crawl-platform-pkt-2
+    given: crawl-platform 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-crawl-platform
+- id: us-crawl-platform-evidence-self-iteration
+  title: crawl-platform 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 crawl-platform 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: crawl-platform 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-crawl-platform-iter-1
+    given: crawl-platform 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-crawl-platform-iter-2
+    given: crawl-platform 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-crawl-platform
+history:
+- version: 5
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 crawl-platform 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 4
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 crawl-platform 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/crawl-platform.yaml 配对）。
+- version: 3
+  date: 2026-12-26
+  note: crawl-capability-portable 落地：新增可搬运本地单机交付包（compose db+scheduler+runner、 install.sh、.env.local.example、local runbook）与内置
+    manifest 调度循环；render parity 探针改读真实 ApplicationSet helm.parameters + 真实 helm template，对拍本地 scheduler 渲染计划，漂移点名源与字段。证据：7
+    例探针/调度测试绿、真实兄弟仓 3 源 0 漂移； 空机器 docker 三步起量因本机无 docker 记 BLOCKED(needs-environment)（解除条件见 notes）。
+- version: 2
+  date: 2026-12-16
+  note: 2 条 ready 故事挂 links.changes → crawl-platform-story-evidence。验收对象 跨仓既有（fd-industry-data 的 validate_manifests 16 例绿含
+    4 条拒绝负例、 reconcile_render 的 --json/--content-dir 契约、manifest 的 limit_kind 声明）； 4 场景判据实跑绿且负例自证（空桩跨仓 → 拒）。manifest 带 schedule
+    的 135/172。
+- version: 1
+  date: 2026-12-14
+  note: 首版：capability-domains crawl-platform 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、AGENTS.md 抓取约束、scraw crawl plan.json。

@@ -1,0 +1,378 @@
+{
+  "schema": "frontend-ci-customer-view/1",
+  "title": "前端 CI 验收证据 · 手机视口与模拟器流程",
+  "summary": "11 条手机路由在浅色/深色下零溢出、零过小控件且页面就绪；Android 与 iOS 模拟器各 8 个流程通过，截图与录屏随 CI 自动留存。",
+  "highlights": [
+    "浅色 11/11 路由通过，深色 11/11 路由通过",
+    "Android 模拟器：29 张检查点截图 + 8 段录屏",
+    "iOS 模拟器：29 张检查点截图 + 8 段录屏",
+    "三端路由对账 48/48 已分类，未分类 0",
+    "证据来自 GitHub Actions runs 53134107609 (mobile-gates) 与 53107078607 (app-e2e)"
+  ],
+  "blueprint": {
+    "blueprint": "product-blueprints/frontend-solution.yaml",
+    "storyId": "us-frontend-ci-evidence",
+    "scenarioId": "A1",
+    "criteriaHash": "1eec3fe636315afd",
+    "source": "frontend-ci",
+    "kind": "ci-verification",
+    "evidenceMode": "mixed",
+    "note": "真实 GitHub Actions 视口与模拟器运行；页面/模拟器服务的 API 与上游数据由本地测试服务/mock 提供，非生产环境。",
+    "verdict": "pass"
+  },
+  "runs": {
+    "mobileGates": {
+      "runId": "53134107609",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53134107609",
+      "headSha": "346ca56eee1c5bc707906a795fe95cfe9216d834"
+    },
+    "appE2e": {
+      "runId": "53107078607",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607",
+      "headSha": "6151d418c142afa0e2e3c970445cdc200593d698"
+    }
+  },
+  "schemes": {
+    "light": {
+      "pages": 11,
+      "passed": 11,
+      "failed": 0,
+      "overflowPages": 0,
+      "worstOverflowPx": 0,
+      "smallTargetPages": 0,
+      "totalSmallTargets": 0,
+      "interactiveTargets": 500,
+      "lcpBudgetExceededPages": 0,
+      "jsBudgetExceededPages": 0,
+      "ratchetExceededPages": 0,
+      "totalViolations": 0,
+      "consoleErrorPages": 11,
+      "consoleViolationPages": 0,
+      "consoleExemptedPages": 11,
+      "stillLoadingPages": 0,
+      "pageErrorStatePages": 0,
+      "errorStateExemptedPages": 0,
+      "unmarkedPageStatePages": 0
+    },
+    "dark": {
+      "pages": 11,
+      "passed": 11,
+      "failed": 0,
+      "overflowPages": 0,
+      "worstOverflowPx": 0,
+      "smallTargetPages": 0,
+      "totalSmallTargets": 0,
+      "interactiveTargets": 500,
+      "lcpBudgetExceededPages": 0,
+      "jsBudgetExceededPages": 0,
+      "ratchetExceededPages": 0,
+      "totalViolations": 0,
+      "consoleErrorPages": 11,
+      "consoleViolationPages": 0,
+      "consoleExemptedPages": 11,
+      "stillLoadingPages": 0,
+      "pageErrorStatePages": 0,
+      "errorStateExemptedPages": 0,
+      "unmarkedPageStatePages": 0
+    }
+  },
+  "routes": [
+    {
+      "path": "/",
+      "light": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      },
+      "dark": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      }
+    },
+    {
+      "path": "/login",
+      "light": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      },
+      "dark": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      }
+    },
+    {
+      "path": "/chat",
+      "light": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      },
+      "dark": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      }
+    },
+    {
+      "path": "/inbox",
+      "light": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      },
+      "dark": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      }
+    },
+    {
+      "path": "/settings",
+      "light": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      },
+      "dark": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      }
+    },
+    {
+      "path": "/fleet",
+      "light": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      },
+      "dark": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      }
+    },
+    {
+      "path": "/projects",
+      "light": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      },
+      "dark": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      }
+    },
+    {
+      "path": "/machines",
+      "light": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      },
+      "dark": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      }
+    },
+    {
+      "path": "/abilities",
+      "light": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      },
+      "dark": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      }
+    },
+    {
+      "path": "/domains",
+      "light": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      },
+      "dark": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      }
+    },
+    {
+      "path": "/tide",
+      "light": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      },
+      "dark": {
+        "ok": true,
+        "overflowPx": 0,
+        "smallTargetCount": 0,
+        "pageState": "ready"
+      }
+    }
+  ],
+  "platforms": {
+    "android": {
+      "schema": "mobile-e2e-evidence-index/1",
+      "platform": "android",
+      "sourceCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
+      "generatedAt": "2027-01-01T07:52:10.993Z",
+      "runId": "53107078607",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607",
+      "job": "android",
+      "flows": [
+        "capture",
+        "charts",
+        "chat-stream",
+        "language-switch",
+        "pairing",
+        "tabs",
+        "zhiyu",
+        "zhiyu-attachment"
+      ],
+      "counts": {
+        "flows": 8,
+        "checkpoints": 29,
+        "screenshots": 29,
+        "recordings": 8,
+        "files": 69
+      },
+      "screenshotSchemes": [
+        "light"
+      ],
+      "languages": [
+        "en",
+        "zh"
+      ],
+      "capabilities": [
+        "attachments",
+        "capture",
+        "charts",
+        "chat",
+        "i18n",
+        "navigation",
+        "pairing",
+        "zhiyu"
+      ],
+      "bytes": {
+        "screenshots": 969482,
+        "recordings": 1178427
+      },
+      "checkpointCatalog": {
+        "schema": "mobile-e2e-checkpoints/1",
+        "version": 1,
+        "validationErrors": [],
+        "ok": true,
+        "recordingsOk": true,
+        "missingFlows": [],
+        "missingCheckpoints": [],
+        "unexpectedCheckpoints": []
+      },
+      "artifact": {
+        "id": 18389492649,
+        "name": "android-e2e-evidence",
+        "sizeInBytes": 2307764,
+        "digest": "sha256:0a4ffd15004e6f67402d56addcac1b31801a08f7a1eb0d180a4327554f497d99",
+        "expiresAt": "2027-01-31T07:52:11Z"
+      }
+    },
+    "ios": {
+      "schema": "mobile-e2e-evidence-index/1",
+      "platform": "ios",
+      "sourceCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
+      "generatedAt": "2027-01-01T08:21:37.921Z",
+      "runId": "53107078607",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607",
+      "job": "ios-nightly",
+      "flows": [
+        "capture",
+        "charts",
+        "chat-stream",
+        "language-switch",
+        "pairing",
+        "tabs",
+        "zhiyu",
+        "zhiyu-attachment"
+      ],
+      "counts": {
+        "flows": 8,
+        "checkpoints": 29,
+        "screenshots": 29,
+        "recordings": 8,
+        "files": 85
+      },
+      "screenshotSchemes": [
+        "light"
+      ],
+      "languages": [
+        "en",
+        "zh"
+      ],
+      "capabilities": [
+        "attachments",
+        "capture",
+        "charts",
+        "chat",
+        "i18n",
+        "navigation",
+        "pairing",
+        "zhiyu"
+      ],
+      "bytes": {
+        "screenshots": 5229893,
+        "recordings": 36521712
+      },
+      "checkpointCatalog": {
+        "schema": "mobile-e2e-checkpoints/1",
+        "version": 1,
+        "validationErrors": [],
+        "ok": true,
+        "recordingsOk": true,
+        "missingFlows": [],
+        "missingCheckpoints": [],
+        "unexpectedCheckpoints": []
+      },
+      "artifact": {
+        "id": 18390733437,
+        "name": "ios-e2e-evidence",
+        "sizeInBytes": 69181105,
+        "digest": "sha256:634d02ebb6374a57c4886a2de621edd60bb36bf4bc6527bfc6512ec00c875f50",
+        "expiresAt": "2027-01-31T08:21:40Z"
+      }
+    }
+  },
+  "tutorial": "tutorial.md",
+  "rawEvidence": "manifest.json"
+}

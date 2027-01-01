@@ -1,0 +1,950 @@
+{
+  "_fixture": {
+    "kind": "live-read-receipt",
+    "captured_at": "2026-12-28",
+    "endpoint": "https://mcp.finddatatech.cloud/zhiyantai/mcp",
+    "tools": [
+      "ruler_list",
+      "prompt_list",
+      "pipeline_list"
+    ],
+    "arguments": {
+      "legal": {
+        "domain": "legal"
+      },
+      "gov": {
+        "domain": "gov"
+      },
+      "ontology": {
+        "domain": "data-ontology"
+      }
+    },
+    "not_a_write_receipt": true,
+    "note": "2026-12-28 实读 zhiyantai MCP 只读回执（ruler_list / prompt_list / pipeline_list）；只用于核对各域真实存在的 rubric 与 pipeline_list 行形状，不代表 prompt_create / self_heal_pipeline_run 写面已真跑。"
+  },
+  "results": {
+    "legal": {
+      "ruler_list": [
+        {
+          "id": 16,
+          "name": "contract_bailment_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 59,
+          "name": "contract_bailment_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 20,
+          "name": "contract_brokerage_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 63,
+          "name": "contract_brokerage_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 25,
+          "name": "contract_capital_increase_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 68,
+          "name": "contract_capital_increase_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 23,
+          "name": "contract_company_formation_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 66,
+          "name": "contract_company_formation_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 13,
+          "name": "contract_construction_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 56,
+          "name": "contract_construction_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 32,
+          "name": "contract_employment_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 75,
+          "name": "contract_employment_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 18,
+          "name": "contract_entrustment_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 61,
+          "name": "contract_entrustment_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 29,
+          "name": "contract_equity_holding_in_trust_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 72,
+          "name": "contract_equity_holding_in_trust_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 27,
+          "name": "contract_equity_incentive_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 70,
+          "name": "contract_equity_incentive_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 24,
+          "name": "contract_equity_transfer_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 67,
+          "name": "contract_equity_transfer_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 11,
+          "name": "contract_factoring_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 54,
+          "name": "contract_factoring_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 41,
+          "name": "contract_film_production_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 84,
+          "name": "contract_film_production_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 10,
+          "name": "contract_financing_lease_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 53,
+          "name": "contract_financing_lease_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 35,
+          "name": "contract_franchise_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 78,
+          "name": "contract_franchise_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 6,
+          "name": "contract_gift_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 49,
+          "name": "contract_gift_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 8,
+          "name": "contract_guarantee_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 51,
+          "name": "contract_guarantee_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 37,
+          "name": "contract_insurance_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 80,
+          "name": "contract_insurance_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 21,
+          "name": "contract_intermediation_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 64,
+          "name": "contract_intermediation_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 34,
+          "name": "contract_ip_license_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 77,
+          "name": "contract_ip_license_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 33,
+          "name": "contract_labor_dispatch_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 76,
+          "name": "contract_labor_dispatch_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 46,
+          "name": "contract_land_transfer_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 89,
+          "name": "contract_land_transfer_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 9,
+          "name": "contract_lease_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 52,
+          "name": "contract_lease_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 7,
+          "name": "contract_loan_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 50,
+          "name": "contract_loan_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 26,
+          "name": "contract_merger_acquisition_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 69,
+          "name": "contract_merger_acquisition_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 22,
+          "name": "contract_partnership_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 65,
+          "name": "contract_partnership_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 43,
+          "name": "contract_ppp_project_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 86,
+          "name": "contract_ppp_project_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 39,
+          "name": "contract_private_equity_fund_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 82,
+          "name": "contract_private_equity_fund_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 19,
+          "name": "contract_property_service_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 62,
+          "name": "contract_property_service_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 36,
+          "name": "contract_real_estate_development_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 79,
+          "name": "contract_real_estate_development_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 31,
+          "name": "contract_real_estate_lease_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 74,
+          "name": "contract_real_estate_lease_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 30,
+          "name": "contract_real_estate_sale_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 73,
+          "name": "contract_real_estate_sale_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 4,
+          "name": "contract_sale_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 47,
+          "name": "contract_sale_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 45,
+          "name": "contract_service_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 88,
+          "name": "contract_service_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 40,
+          "name": "contract_software_development_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 83,
+          "name": "contract_software_development_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 42,
+          "name": "contract_talent_agency_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 85,
+          "name": "contract_talent_agency_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 15,
+          "name": "contract_technology_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 58,
+          "name": "contract_technology_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 44,
+          "name": "contract_tourism_service_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 87,
+          "name": "contract_tourism_service_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 14,
+          "name": "contract_transport_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 57,
+          "name": "contract_transport_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 38,
+          "name": "contract_trust_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 81,
+          "name": "contract_trust_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 5,
+          "name": "contract_utilities_supply_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 48,
+          "name": "contract_utilities_supply_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 28,
+          "name": "contract_vam_agreement_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 71,
+          "name": "contract_vam_agreement_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 17,
+          "name": "contract_warehousing_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 60,
+          "name": "contract_warehousing_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 12,
+          "name": "contract_work_v1",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 55,
+          "name": "contract_work_v2",
+          "context": "contract",
+          "source": "local",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 1,
+          "name": "task_quality",
+          "context": "check",
+          "source": "harbor:v0.20.0",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        },
+        {
+          "id": 2,
+          "name": "trial_behavior",
+          "context": "analyze",
+          "source": "harbor:v0.20.0",
+          "domain_id": 1,
+          "derived_from": null,
+          "fork_diff": null
+        }
+      ],
+      "prompt_list": []
+    },
+    "gov": {
+      "ruler_list": [
+        {
+          "id": 3,
+          "name": "gov-document-quality",
+          "context": "check",
+          "source": "platform-seed",
+          "domain_id": 3,
+          "derived_from": null,
+          "fork_diff": null
+        }
+      ],
+      "prompt_list": []
+    },
+    "ontology": {
+      "ruler_list": [
+        {
+          "id": 92,
+          "name": "dataset-entity-declaration",
+          "context": "check",
+          "source": "platform-seed",
+          "domain_id": 4,
+          "derived_from": null,
+          "fork_diff": null
+        }
+      ],
+      "prompt_list": []
+    },
+    "pipeline_list": [
+      {
+        "id": 6,
+        "contract_type": "sale",
+        "stance": "balanced",
+        "rubric_name": "contract_sale_v2",
+        "task_desc": null,
+        "score": 0,
+        "max_score": 1,
+        "n_passed": 0,
+        "n_criteria": 0,
+        "all_pass": 0,
+        "iteration": 1,
+        "eval_run_id": 16,
+        "fill_temperature": 0,
+        "created_at": "2026-11-11T04:57:25.444760+00:00"
+      },
+      {
+        "id": 5,
+        "contract_type": "sale",
+        "stance": null,
+        "rubric_name": "contract_sale_v2",
+        "task_desc": null,
+        "score": 1,
+        "max_score": 1,
+        "n_passed": 2,
+        "n_criteria": 2,
+        "all_pass": 1,
+        "iteration": 1,
+        "eval_run_id": 1,
+        "fill_temperature": 0,
+        "created_at": "2026-11-11T04:57:14.475982+00:00"
+      },
+      {
+        "id": 4,
+        "contract_type": "sale",
+        "stance": "balanced",
+        "rubric_name": "contract_sale_v2",
+        "task_desc": null,
+        "score": 0,
+        "max_score": 1,
+        "n_passed": 0,
+        "n_criteria": 0,
+        "all_pass": 0,
+        "iteration": 1,
+        "eval_run_id": 13,
+        "fill_temperature": 0,
+        "created_at": "2026-11-11T04:56:52.626912+00:00"
+      },
+      {
+        "id": 3,
+        "contract_type": "sale",
+        "stance": null,
+        "rubric_name": "contract_sale_v2",
+        "task_desc": null,
+        "score": 1,
+        "max_score": 1,
+        "n_passed": 2,
+        "n_criteria": 2,
+        "all_pass": 1,
+        "iteration": 1,
+        "eval_run_id": 1,
+        "fill_temperature": 0,
+        "created_at": "2026-11-11T04:56:43.911309+00:00"
+      },
+      {
+        "id": 2,
+        "contract_type": "sale",
+        "stance": "balanced",
+        "rubric_name": "contract_sale_v2",
+        "task_desc": null,
+        "score": 0,
+        "max_score": 1,
+        "n_passed": 0,
+        "n_criteria": 0,
+        "all_pass": 0,
+        "iteration": 1,
+        "eval_run_id": 10,
+        "fill_temperature": 0,
+        "created_at": "2026-11-11T04:56:12.754090+00:00"
+      },
+      {
+        "id": 1,
+        "contract_type": "sale",
+        "stance": null,
+        "rubric_name": "contract_sale_v2",
+        "task_desc": null,
+        "score": 1,
+        "max_score": 1,
+        "n_passed": 2,
+        "n_criteria": 2,
+        "all_pass": 1,
+        "iteration": 1,
+        "eval_run_id": 1,
+        "fill_temperature": 0,
+        "created_at": "2026-11-11T04:55:42.469280+00:00"
+      }
+    ]
+  }
+}

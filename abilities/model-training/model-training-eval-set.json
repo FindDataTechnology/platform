@@ -1,0 +1,23 @@
+{
+  "schema": "ability/1",
+  "id": "model-training-eval-set",
+  "name": "冻结评估集与防泄漏校验",
+  "description": "从 ready 训练包的 test split 确定性导出冻结 held-out 评估集，并校验其与训练包之间不存在 train/validation 泄漏。",
+  "owner": "finddata/model-training",
+  "domain": "model-training",
+  "version": "1.0.0",
+  "contract": {
+    "input": "validate-package 通过且 ready 的训练包。",
+    "output": "带 digest 的冻结 held-out 评估集与防泄漏校验回执。",
+    "boundary": "只冻结与校验，不改写训练包或评估集来消除泄漏。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "model-training-eval-set",
+      "content": "# 冻结评估集与防泄漏校验\n\n## 何时使用\n当任务涉及「冻结评估集与防泄漏校验」时加载本能力。从 ready 训练包的 test split 确定性导出冻结 held-out 评估集，并校验其与训练包之间不存在 train/validation 泄漏。\n\n## 输入与输出\n- 输入：validate-package 通过且 ready 的训练包。\n- 输出：带 digest 的冻结 held-out 评估集与防泄漏校验回执。\n\n## 执行步骤\n1. 用 `export-eval-set` 从 ready 包的 test split 导出冻结评估集。\n2. 用 `validate-eval-set` 校验与训练包的防泄漏关系并记录回执。\n\n## 护栏\n- 执行前在 zhiyantai-internal 仓库运行 `python scripts/bench_obs.py <command> --help` 确认真实参数；以命令输出与退出码为准，不编造结果。\n- 只冻结与校验，不改写训练包或评估集来消除泄漏。\n- 发现 train/validation 泄漏即拒绝，不自动修复。\n- 评估集必须绑定训练包版本与 digest。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": []
+}

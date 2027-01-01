@@ -1,0 +1,63 @@
+{
+  "schema": "blueprint-evidence/v1",
+  "product": "tide-dashboard",
+  "generatedAt": "2027-01-01T06:04:48.881Z",
+  "evidence": [
+    {
+      "storyId": "us-local-first-board",
+      "scenarioId": "ac-lfb-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/backfill-visual-tide-local-board/01-01-tide-local-attention.png",
+      "command": "playwright:e2e/tide-verification-historical-visual.spec.js",
+      "result": "1 test(s) recorded; artifacts=3",
+      "criteriaHash": "f2bd99fc6ca4ac51"
+    },
+    {
+      "storyId": "us-story-panorama",
+      "scenarioId": "ac-sp-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/backfill-visual-tide-story-panorama/01-02-tide-story-panorama.png",
+      "command": "playwright:e2e/tide-verification-historical-visual.spec.js",
+      "result": "1 test(s) recorded; artifacts=3",
+      "criteriaHash": "b5a0ec3a78e3615e"
+    },
+    {
+      "storyId": "us-tide-dashboard-acp-packet-parallel",
+      "scenarioId": "acc-tide-dashboard-pkt-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-tide-dashboard-orch-1/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "430a769c585e7c92"
+    },
+    {
+      "storyId": "us-tide-dashboard-evidence-self-iteration",
+      "scenarioId": "acc-tide-dashboard-iter-1",
+      "kind": "local-verification",
+      "source": "tide-verification",
+      "iterationId": "local-20270101-tide-runner-r12",
+      "at": "2027-01-01T06:04:48.881Z",
+      "commit": "ea65b4872001b0c3642e8a406b66fcb477718188",
+      "path": "verification/iterations/local-20270101-tide-runner-r12/iteration.json",
+      "artifact": "verification/iterations/local-20270101-tide-runner-r12/artifacts/bind-tide-dashboard-orch-2/01-lib-domain-orchestration.test.tap",
+      "command": "node:lib/domain-orchestration.test.mjs",
+      "result": "4 test(s) recorded; artifacts=1",
+      "criteriaHash": "8dc8c779a8ad5616"
+    }
+  ]
+}

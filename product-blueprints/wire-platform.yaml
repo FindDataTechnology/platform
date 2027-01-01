@@ -1,0 +1,241 @@
+schema: product-blueprint/v1
+version: 7
+updated: '2026-12-31'
+vision: 一家企业开一个户就拿到一整个隔离的数据世界：一把长命 key 进，专属 cell 与共享 业务面都在，企业之间互不可见互不可调，用量按凭据归属如实计量。
+problem: 把开放数据变成应用与 agent 可依赖的能力，中间缺一层 B2B 供给面：每家企业要独立的 容器与凭据、要有指标目录可浏览、要能提数据需求、计量与计费要跟凭据走而不是跟人走。 2026-10-04 之前柏讯只是「一个 MCP
+  server 的私有镜像」，没有自助开户、没有隔离、 没有计量（fd-wire/README.md 决策段）。架构已按三份 ADR 落地（registry 即门面 / cell 即企业 / 双凭据归属），但仓内没有一份产品蓝图回答「为什么造、给谁、做成什么样、
+  明确不做什么」，也没有可逐条判的验收场景——本蓝图补这个缺口。
+outcomes:
+- id: O1
+  text: 开户即隔离：建户=建 cell+授权+铸 key，A 的 key 调不通也列不到 B 的 cell（onboarding 文档 §1）
+- id: O2
+  text: 凭据纪律：`wgk-` 长命 key 只认 Bearer 头、明文仅交付一次、平台只存哈希、吊销即时生效（§3）
+- id: O3
+  text: 计量归属跟凭据走：客户 key 的调用计入该企业账，平台侧探索性调用不计（ADR-0003 双凭据）
+- id: O4
+  text: 看板数据口径可复核：每块面板带自己的取数时间，kept 快照显式标陈旧（2026-12-05 实测，44028fd 归档）
+- id: O5
+  text: 开户幂等：重跑不重复建容器、不换已有授权，同一企业可安全重入（§2）
+roles:
+- id: r-customer
+  name: 对接方（企业）
+  wants: 一把 key 接完整个数据面，互不串户，凭据泄露有明确处置路径
+- id: r-agent
+  name: 客户侧 agent
+  wants: 持 key 经 wire 入口访问本企业 cell 与共享业务面，目录只列该看的
+- id: r-operator
+  name: 柏讯运营
+  wants: 开户幂等可重入，计量按凭据归属，平台侧调用与客户调用可分开对账
+out_of_scope:
+- 不重复下游领域产品：investment-research / gov-politics / marketing / education 各自蓝图独立，本文件只做平台底座
+- 不做多租户共享 cell：ADR-0002 明确 cell 即企业、cell 内零多租户
+- 不做永久凭据：长命 key 也会吊销；轮换 = 申请新 key → 更新 Secret → 吊销旧 key
+- 不把 key 进代码库/日志/聊天记录：明文只交付一次，平台只存哈希
+uses:
+  components:
+  - DataTable
+  - FilterBar
+  - KPIRow
+user_stories:
+- id: us-wp-safe-self-serve-onboarding
+  title: 开户幂等可重入，重跑不换凭据
+  as_a: 柏讯运营
+  i_want: 同一企业重跑开户流程时不重复建容器、不换掉已有授权与 key
+  so_that: 开户脚本可以放心重试，客户不会因为一次重跑被换 key 断线
+  status: ready
+  links:
+    changes:
+    - wire-platform-safe-onboarding-evidence
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: A1
+    given: 企业 <customer_id> 已开过户（cell 已建、key 已铸、授权已下）
+    when: 以同一 customer_id 重跑开户
+    then: 不新建容器、不换已有 key、原有授权原样保留（onboarding 文档 §2「平台侧开户是幂等的」）
+  - id: A2
+    given: customer_id 不合法（非字母数字开头 / 字符集超出 [A-Za-z0-9._-] / 超过 64 位）
+    when: 发起开户
+    then: 开户被拒并指出不合法原因，不产生半开状态的容器
+- id: us-wp-credential-discipline
+  title: key 只认 Bearer 头，明文仅交付一次
+  as_a: 对接方（企业）
+  i_want: 拿到一把只交付一次、平台只存哈希的长命 key，且只能作为 Bearer 头使用
+  so_that: 凭据泄露面最小化，泄露后吊销即拒、重铸一把即可恢复
+  status: ready
+  links:
+    changes:
+    - wire-platform-story-evidence
+  roles:
+  - r-customer
+  - r-agent
+  domains: []
+  acceptance:
+  - id: A1
+    given: 客户端持 `wgk-` 长命 key
+    when: 把 key 放在 URL 参数而非 Authorization 头里调用
+    then: 请求被拒（onboarding 文档 §3「只认请求头，不支持 URL 参数传 key」）
+  - id: A2
+    given: 某把 key 已被吊销
+    when: 持旧 key 发起下一次调用
+    then: 立即被拒（不是等过期）；重铸的新 key 可用
+- id: us-wp-tenant-isolation
+  title: 企业之间互不可见、互不可调
+  as_a: 对接方（企业）
+  i_want: 我的 key 只看到共享业务面 + 自己那一个 cell，列不到也调不通别家的 cell
+  so_that: 多企业同平台不担心串户
+  status: ready
+  links:
+    changes:
+    - wire-platform-tenant-isolation-evidence
+  roles:
+  - r-customer
+  - r-agent
+  domains: []
+  acceptance:
+  - id: A1
+    given: A、B 两家企业各有一个 cell
+    when: 用 A 的 key 列目录
+    then: 只看到共享业务面 + A 自己的 cell，B 的 cell 不出现在结果里
+  - id: A2
+    given: 已知 B 的 cell 端点
+    when: 用 A 的 key 调 B 的 cell
+    then: 被拒，不返回任何 B 的数据（onboarding 文档 §1「互不可见互不可调」）
+- id: us-wp-metering-follows-credential
+  title: 计量归属跟凭据走，客户与平台调用分开对账
+  as_a: 柏讯运营
+  i_want: 客户 key 的调用计入该企业账单，平台侧探索性调用不进客户账
+  so_that: 月底对账按凭据归属可解释，客户不替平台探索买单
+  status: ready
+  links:
+    changes:
+    - wire-platform-story-evidence
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: A1
+    given: 一次数据读取经客户 key 发起
+    when: 查该企业账单
+    then: 该调用带 rows_returned 计量戳并计入该企业（ADR-0003 双凭据归属）
+  - id: A2
+    given: 一次同量级读取由平台侧凭据发起
+    when: 查任一客户账单
+    then: 该调用不出现在客户账上
+- id: us-wp-panel-caliber-visible
+  title: 看板每块面板自带取数时间，陈旧显式可见
+  as_a: 对接方（企业）
+  i_want: 看到每块面板的数据是什么时候取的；刷新后仍是旧数据的面板带陈旧徽章
+  so_that: 分享出去的截图不会把 kept 快照冒充成「刚刷新」
+  status: ready
+  links:
+    changes:
+    - wire-platform-panel-caliber-evidence
+  roles:
+  - r-customer
+  domains: []
+  acceptance:
+  - id: A1
+    given: 一次刷新后某面板被 kept（数据未更新）
+    when: 观看或导出该面板
+    then: 面板带陈旧徽章与真实的取数时刻；无取数时刻的快照显式说「时间未知」（2026-12-05 实测，85885e9）
+  - id: A2
+    given: 面板正常刷新拿到新数据
+    when: 观看面板
+    then: 时间戳随新数据更新，不残留上一轮的时刻（a733246）
+- id: us-wire-platform-orchestration-loop
+  title: wire-platform 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 wire-platform 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: wire-platform 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-wire-platform-orch-1
+    given: wire-platform 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-wire-platform-orch-2
+    given: wire-platform 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-wire-platform
+- id: us-wire-platform-acp-packet-parallel
+  title: wire-platform 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 wire-platform 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: wire-platform 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-wire-platform-pkt-1
+    given: wire-platform 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-wire-platform-pkt-2
+    given: wire-platform 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-wire-platform
+- id: us-wire-platform-evidence-self-iteration
+  title: wire-platform 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 wire-platform 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: wire-platform 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-wire-platform-iter-1
+    given: wire-platform 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-wire-platform-iter-2
+    given: wire-platform 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-wire-platform
+history:
+- version: 7
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 wire-platform 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 6
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 wire-platform 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/wire-platform.yaml 配对）。
+- version: 5
+  date: 2026-12-28
+  note: 补齐 us-wp-tenant-isolation 故事证据载体：新增 change wire-platform-tenant-isolation-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml
+    用 command-succeeds 绑定 scripts/test-wire-platform-tenant-isolation.mjs 两条场景判据（真实运行兄弟仓 fd-wire cell-manager 隔离/授权束 pytest
+    与真实 provision/grant payload，真实跑 fd-mcp-registry 的 scope 解析、GET /api/servers 目录过滤与 auth_server /validate patch-key 鉴权）；不改故事正文与
+    ready 状态。
+- version: 4
+  date: 2026-12-27
+  note: 补齐 us-wp-safe-self-serve-onboarding 故事证据载体：新增 change wire-platform-safe-onboarding-evidence，蓝图故事登记 links.changes 并由
+    acceptance.yaml 用 command-succeeds 绑定 scripts/test-wire-platform-onboarding.mjs 两条场景判据（真实运行兄弟仓 fd-wire cell-manager 幂等/非法
+    id pytest 5 例、 wire-api 控制台首登开户 pytest 4 例与开户场景探针，核对文档 §2 与接线）； 不改故事正文与 ready 状态。
+- version: 3
+  date: 2026-12-27
+  note: 补齐 us-wp-panel-caliber-visible 故事证据载体：新增 change wire-platform-panel-caliber-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml
+    用 command-succeeds 绑定 scripts/test-wire-platform-panel-caliber.mjs 两条场景判据（真实运行兄弟仓 fd-wire 的 pytest TestPerPanelAsOf、后端场景探针与
+    vitest 逐面板陈旧标记，核对 panelStatus 接线与徽章落位）；不改故事正文与 ready 状态。
+- version: 2
+  date: 2026-12-16
+  note: 2 条 ready 故事挂 links.changes → wire-platform-story-evidence（凭据纪律/计量 跟凭据）。验收锚跨仓既有：wire-ops-mcp 鉴权测试 7 例绿（含匿名拒绝负例）+ line-auth-evidence.md
+    的 Bearer 转发与 wdk 客户凭据语义。另 3 条锚在不存在 的 onboarding 文档上——未挂接（应退回 draft 或补文档）。
+- version: 1
+  date: 2026-12-14
+  note: 首版：柏讯线自身的平台底座蓝图（此前 19 份蓝图无一覆盖 wire 线的开户/凭据/ 隔离/计量/看板底座）。5 故事 10 场景，证据锚 fd-wire README + onboarding 文档 + 2026-12-05
+    看板时间戳两提交（已归档）。us-wp-panel-caliber-visible 有已归档 change 实证标 verified；其余四条按文档契约标 ready。uses.domains 留空待 discovery change
+    的注册表裁决后回填。

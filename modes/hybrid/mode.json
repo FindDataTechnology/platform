@@ -1,0 +1,369 @@
+{
+  "schema": "tide-development-mode/1",
+  "id": "hybrid",
+  "name": "混合方法工程模式",
+  "version": "1.2.0",
+  "description": "按阶段组合多种开发方法：Discovery 探索问题、DDD 建模领域、BDD 写行为规格、TDD 实现、持续验证与 DevOps 集成交付；适合跨阶段且需要方法协同的复杂工作包。",
+  "method": {
+    "id": "hybrid",
+    "name": "Hybrid（阶段级方法组合）",
+    "description": "一个模式不必只绑定一种哲学：每个阶段声明自己的方法与实践要点，由 Prompt 与看板把阶段级方法交给执行者；审批门禁把发现/建模/行为规格与实现阶段分开。",
+    "stageExecution": "serial",
+    "stages": [
+      {
+        "id": "discover",
+        "title": "探索发现",
+        "intent": "先澄清问题、约束、证据与可行选项，再决定是否进入建模与实现。",
+        "exitCriteria": [
+          "问题边界与关键约束清楚",
+          "证据、假设与选项已记录"
+        ],
+        "method": "Discovery 探索",
+        "practices": [
+          "先澄清问题与决策目标",
+          "证据与假设分列并标注置信度"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "model",
+        "title": "领域建模",
+        "intent": "用 DDD 划定限界上下文、统一语言与核心不变量，为行为规格提供领域词汇。",
+        "exitCriteria": [
+          "限界上下文与通用语言明确",
+          "聚合根与不变量可验证"
+        ],
+        "method": "DDD 领域建模",
+        "practices": [
+          "划定限界上下文与通用语言",
+          "明确聚合根与不变量"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "specify",
+        "title": "行为规格",
+        "intent": "用 BDD 把验收转成可执行的 Given/When/Then 行为场景，并覆盖边界与失败路径。",
+        "exitCriteria": [
+          "每个验收场景都有 Given/When/Then",
+          "边界条件与失败路径有对应场景"
+        ],
+        "method": "BDD 行为规格",
+        "practices": [
+          "用 Given/When/Then 描述外部行为",
+          "覆盖边界与失败路径"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "implement",
+        "title": "测试先行实现",
+        "intent": "遵循 TDD 先写失败测试，再以最小实现转绿，并通过重构保持行为清晰。",
+        "exitCriteria": [
+          "测试先于实现并有失败证据",
+          "实现与行为场景逐条对应"
+        ],
+        "method": "TDD 测试先行",
+        "practices": [
+          "先补失败测试再实现",
+          "最小实现转绿后重构"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "verify",
+        "title": "持续验证",
+        "intent": "运行 lint、相关测试与验收命令，逐条核对行为场景并记录真实证据。",
+        "exitCriteria": [
+          "相关验证命令通过或明确阻塞",
+          "验收场景全部有真实通过证据"
+        ],
+        "method": "Continuous Verification（lint/测试/验收）",
+        "practices": [
+          "运行 lint/测试/验收命令",
+          "保存真实输出与场景映射"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "land",
+        "title": "集成交付",
+        "intent": "串行集成、校验对象化文档并落地 main，保留可追溯变更摘要。",
+        "exitCriteria": [
+          "集成验证通过",
+          "探索、模型、行为规格、测试计划与变更摘要文档已产出"
+        ],
+        "method": "DevOps 集成交付",
+        "practices": [
+          "串行集成与验证",
+          "对象化文档完成并入库"
+        ],
+        "role": "integrator"
+      }
+    ],
+    "gates": [
+      {
+        "id": "discover-docs",
+        "stage": "discover",
+        "title": "探索简报完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "检查 discover 阶段必选对象文档：探索简报。"
+      },
+      {
+        "id": "model-docs",
+        "stage": "model",
+        "title": "领域模型完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "检查 model 阶段必选对象文档：领域模型。"
+      },
+      {
+        "id": "specify-docs",
+        "stage": "specify",
+        "title": "行为规格完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "检查 specify 阶段必选对象文档：行为规格。"
+      },
+      {
+        "id": "method-review",
+        "stage": "specify",
+        "title": "方法链评审",
+        "type": "judge",
+        "required": true,
+        "description": "确认 Discovery 结论、领域模型与 BDD 场景一致后再进入 TDD 实现；运行时自动调用 doubao harness 评审（judge.auto），也可用 sprint judge 手动重评或看板/ sprint approve 人工批准。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查探索简报、领域模型与行为规格是否一致：目标与约束无矛盾；限界上下文、统一语言与不变量可验证；每个验收场景有 Given/When/Then 且覆盖边界/失败路径。缺少真实证据或文档内容不完整时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
+      },
+      {
+        "id": "implement-docs",
+        "stage": "implement",
+        "title": "测试计划完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "检查 implement 阶段必选对象文档：测试计划。"
+      },
+      {
+        "id": "acceptance",
+        "stage": "verify",
+        "title": "验收结果",
+        "type": "auto",
+        "required": true,
+        "check": "result-done"
+      },
+      {
+        "id": "verify-command",
+        "stage": "verify",
+        "title": "验证命令",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command"
+      },
+      {
+        "id": "delivery-docs",
+        "stage": "land",
+        "title": "变更摘要完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "检查 land 阶段必选对象文档：变更摘要。"
+      },
+      {
+        "id": "integration",
+        "stage": "land",
+        "title": "集成验证",
+        "type": "auto",
+        "required": true,
+        "check": "integration-verify"
+      }
+    ],
+    "roles": [
+      {
+        "id": "worker",
+        "title": "行为包执行会话",
+        "responsibility": "把故事转成行为场景并完成实现、测试与证据。"
+      },
+      {
+        "id": "integrator",
+        "title": "串行集成器",
+        "responsibility": "按批集成、验证并维护落地记录。"
+      }
+    ],
+    "bindings": {
+      "memory": {
+        "keyBy": "change",
+        "scope": "{sprintId}/{packetId}",
+        "read": "开始前用 memory_query 检索同 change 的既有结论、约束与历史决策。",
+        "write": "结束前用 memory_write_page 写回本次变更摘要、验证证据与阻塞原因。"
+      },
+      "a2a": {
+        "channel": "tide.sprint",
+        "notifyOn": [
+          "packet_blocked",
+          "packet_failed",
+          "verify_failed"
+        ]
+      },
+      "abilities": {
+        "packs": [
+          "source-discovery",
+          "knowledge",
+          "architecture-artifacts",
+          "tide-guide"
+        ],
+        "skills": [
+          "fd-source-discovery",
+          "knowledge-admin",
+          "architecture-artifact",
+          "tide-flow",
+          "tide-evidence"
+        ],
+        "note": "按阶段组合探索、领域建模、规格、实现、验证与交付能力。"
+      }
+    }
+  },
+  "planning": {
+    "sources": [
+      "blueprints",
+      "changes"
+    ],
+    "selection": "round-robin",
+    "groupBy": "blueprint",
+    "capacity": 18,
+    "limit": 200
+  },
+  "execution": {
+    "harness": "doubao-acp",
+    "autoIntegrate": true,
+    "autoLand": false,
+    "landRemote": "gitee",
+    "timeoutMs": 1800000
+  },
+  "prompt": {
+    "role": "你是 Tide 混合方法工程模式 的工作包执行会话，负责工作包 {packetId}。",
+    "constraints": [
+      "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
+      "按阶段顺序执行：Discovery 探索 → DDD 建模 → BDD 行为规格 →（方法链评审通过）→ TDD 实现 → 持续验证 → DevOps 集成交付。",
+      "不要通过修改 product-blueprints/*.yaml、历史归档或台账来把未完成的工作标成完成。",
+      "优先做最小必要修改，并在每个阶段留下可复核的文档或运行证据。",
+      "如果缺少外部环境、凭据或真实依赖而无法完成，明确说明阻塞，不要伪造通过结果。",
+      "按提示词中的文档交付物路径产出必选对象文档；文档缺失、门禁未通过或方法链评审未批准都会被运行时阻断。"
+    ],
+    "resultMarker": "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附上改动摘要、文档产出路径与执行过的验证命令。"
+  },
+  "documents": [
+    {
+      "id": "discovery-brief",
+      "title": "探索简报",
+      "stage": "discover",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-discovery-brief",
+      "template": {
+        "id": "doc-discovery-brief",
+        "version": "1.0.0",
+        "digest": "sha256:b5696d502a20dbb2ce046490de7206ffe8a7807a13a0ecb37bab1b8db2fc85e2"
+      },
+      "format": "object",
+      "scope": "packet"
+    },
+    {
+      "id": "domain-model",
+      "title": "领域模型",
+      "stage": "model",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-domain-model",
+      "template": {
+        "id": "doc-ddd-domain-model",
+        "version": "1.0.0",
+        "digest": "sha256:9c793054f582fb97ed848eba42eb0e5dcd1e2236fd5f4d46bd61901c7809b109"
+      },
+      "format": "object",
+      "scope": "packet"
+    },
+    {
+      "id": "behavior-spec",
+      "title": "行为规格",
+      "stage": "specify",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-feature-spec",
+      "template": {
+        "id": "doc-bdd-scenarios",
+        "version": "1.0.0",
+        "digest": "sha256:fe11e1a37db1738946655e4bb529c62d55440ccee1bee48cfab2758c95a1bec6"
+      },
+      "format": "object",
+      "scope": "packet"
+    },
+    {
+      "id": "test-plan",
+      "title": "测试计划",
+      "stage": "implement",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-test-plan",
+      "template": {
+        "id": "doc-tdd-test-plan",
+        "version": "1.0.0",
+        "digest": "sha256:2e991db5465d887a3575f55b7436588862cbe6dec8b140f93c2333da5b0b0bb4"
+      },
+      "format": "object",
+      "scope": "packet"
+    },
+    {
+      "id": "change-summary",
+      "title": "变更摘要",
+      "stage": "land",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      },
+      "format": "object",
+      "scope": "packet"
+    }
+  ],
+  "materials": [
+    {
+      "id": "hybrid-discovery-ddd-bdd",
+      "title": "Hybrid 探索-建模-行为规格手册",
+      "file": "materials/hybrid-discovery-ddd-bdd.md",
+      "stages": [
+        "discover",
+        "model",
+        "specify"
+      ]
+    },
+    {
+      "id": "hybrid-implementation",
+      "title": "Hybrid TDD 实现与交付手册",
+      "file": "materials/hybrid-implementation.md",
+      "stages": [
+        "implement",
+        "verify",
+        "land"
+      ]
+    }
+  ],
+  "governance": {
+    "template": "batch-ci-release@1",
+    "params": {
+      "preflight": {
+        "enabled": true,
+        "requireBlueprintStory": true,
+        "requireAcceptance": true,
+        "requireCleanWorktree": true,
+        "requiredDocuments": []
+      }
+    }
+  }
+}

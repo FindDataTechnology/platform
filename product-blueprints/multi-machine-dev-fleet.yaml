@@ -1,0 +1,284 @@
+schema: product-blueprint/v1
+version: 6
+updated: '2026-12-31'
+vision: 本地代码通过知库变成可按仓库与提交定位的上下文，Windows 执行机通过 facet/tide 按卡领取、隔离实施、共享判据，四台机器像一支舰队一样共同开发而不是共享一个工作目录。
+problem: 目前 tide lane 全部压在本机：内存、harness 预算与 worktree 争用是单一瓶颈；三台 Tencent WinServer 与 windows-admin 机器闲置；代码只在本地磁盘，远端执行机拿不到 带提交锚点的上下文；如果直接把同一路径当共享
+  workbench，claim 会互相覆盖、 本地绿会被误当完成。
+outcomes:
+- id: O1
+  text: Windows 机器注册为 tide/facet 执行节点，可达性与能力可机检
+- id: O2
+  text: 代码上下文经知库按 repo@commit 开放，密钥和 .env 不进知识页
+- id: O3
+  text: 同一张卡在不同机器拿到不同本地 worktree，claim 与心跳不串台
+- id: O4
+  text: 实施可在 Windows，完成判据仍由 GitHub CI + tide reader 统一裁决
+- id: O5
+  text: 节点掉线后租约超时回收，在线卡不被误判
+- id: O6
+  text: 一个用户在多台机器登录后，可在手机按项目把任务派到承载该项目的机器执行并看到结果
+roles:
+- id: r-operator
+  name: 操作者
+  wants: 一眼看到哪些 Windows 机器在线、能跑什么、当前领了哪些卡
+- id: r-worker
+  name: 远端实施岗
+  wants: 在属于自己的 worktree 里拿到带提交锚点的代码上下文和明确判据
+- id: r-knowledge
+  name: 知库管理员
+  wants: 开放代码地图而不泄露密钥，过期上下文能被标旧
+- id: r-verifier
+  name: 验证岗
+  wants: 不信任本机自报完成，只读 CI 与台账证据出判词
+out_of_scope:
+- 不替代 Git：GitHub 仍是代码写入口，Gitee 仍是 ArgoCD 读取面
+- 不把 CI 判词搬到 Windows：本地绿不折算 pass
+- 不做产品运行舰队调度（那是萬星/deploy-substrate 的事）
+- 不在节点上本地构建镜像
+- 不公开凭据：密码只存 secrets/ssh-config.json，知识页/工作树/日志都不得出现
+uses:
+  capabilities:
+  - coding-workspace
+user_stories:
+- id: us-mm-node-onboard
+  title: Windows 执行节点注册与可达性
+  as_a: 操作者
+  i_want: 三台 Tencent WinServer 与 windows-admin 注册为执行节点并自动探测
+  so_that: 派卡前就知道哪台机器在线、能跑什么
+  status: draft
+  roles:
+  - r-operator
+  links:
+    changes:
+    - tide-workbench-ref-lane-bound
+  acceptance:
+  - id: A1
+    given: secrets/ssh-config.json 有 chengsi-srv/xinru2-win/xinru3-win 三条 Administrator 记录，~/.ssh/config 有对应别名
+    when: 执行节点探测命令
+    then: 可达节点返回 hostname/whoami/Windows 版本，不可达节点返回具名 node_probe_failed 且不参与派卡
+  - id: A2
+    given: 某节点 SSH 密码轮换后认证失败
+    when: 下一轮探测
+    then: 节点状态转 offline 并保留最近成功时间，负例=不把旧成功缓存当在线
+- id: us-mm-workbench-per-node
+  title: workbench_ref 绑到各机本地 worktree
+  as_a: 远端实施岗
+  i_want: 同一 change 在不同机器用不同 workbench_ref 领取，不共用根路径
+  so_that: 多机并发不会触发 uniq_task_claims_active_workbench 假争用
+  status: draft
+  roles:
+  - r-worker
+  links:
+    changes:
+    - tide-workbench-ref-lane-bound
+    - tide-offer-claim-window
+  acceptance:
+  - id: A1
+    given: 两台机器各自用 --repo/--cwd 指向本机 worktree
+    when: 同时 claim 同一 change 的不同卡
+    then: 两张 claim 都 active 且 workbench_ref 互不相同
+  - id: A2
+    given: 两台机器错误地用同一个 workbench_ref
+    when: 第二台 claim
+    then: 返回 workbench_busy 具名错误，负例=不谎报 ledger_contended
+- id: us-mm-code-via-zhiku
+  title: 本地代码经知库开放为 repo@commit 上下文
+  as_a: 知库管理员
+  i_want: 用知库发布仓库地图、契约、runbook 与坑位，每条锚定 repo@commit
+  so_that: 远端机器拿到的上下文和本地真源同一版本
+  status: draft
+  roles:
+  - r-knowledge
+  - r-worker
+  links:
+    changes:
+    - knowledge-coverage-for-fleets
+  acceptance:
+  - id: A1
+    given: 知库中有页面代码目录条目带 repo@commit 与文件路径
+    when: 远端 worker 检索该仓库能力
+    then: 返回带提交 sha 的页面且能定位到具体文件，负例=无 sha 的裸描述被拒
+  - id: A2
+    given: 知识页写入了 .env 内容或密码形态字符串
+    when: 运行知识 lint/导出扫描
+    then: 该页被拒发布并点名文件，负例=密钥出现在 MCP 检索结果
+- id: us-mm-facet-dispatch
+  title: facet 跨节点派发 tide 卡
+  as_a: 操作者
+  i_want: 从 facet 选择目标节点派卡，节点侧自动起 lane
+  so_that: 四台机器共同消化 backlog 而不是一台排队
+  status: draft
+  roles:
+  - r-operator
+  - r-worker
+  links:
+    changes:
+    - multi-machine-dev-fleet-facet-dispatch-evidence
+  acceptance:
+  - id: A1
+    given: 节点注册表含在线节点与其 harness 能力
+    when: 派一张 implement 卡到 xinru2-win
+    then: 该卡在共享台账 claim 为该节点，并在该机 worktree 产生交付提交
+  - id: A2
+    given: 目标节点离线或缺少卡声明的 harness
+    when: 派发
+    then: 卡保持 offered 并记 node_unavailable/capability_missing，负例=静默改派到本机
+- id: us-mm-central-verdict
+  title: 判词仍由 CI 与 tide reader 统一裁决
+  as_a: 验证岗
+  i_want: Windows 上实施的交付推 lane 分支，CI 绿且快照覆盖后才算完成
+  so_that: 多机不降低完成门槛
+  status: draft
+  roles:
+  - r-verifier
+  links:
+    changes:
+    - tide-reader-judge-right-tree
+  acceptance:
+  - id: A1
+    given: Windows lane 产生交付提交并推到 lane 分支
+    when: GitHub Actions 对该提交出绿且 tide ci reader 读快照
+    then: 卡 gate=pass；仅有本机测试绿时 gate=unknown/ci-only，不折算 pass
+  - id: A2
+    given: 快照 base 早于 judged commit
+    when: reader 判词
+    then: 返回 unknown(judge_tree_unreachable) 或等待，负例=把旧绿快照当当前提交通过
+- id: us-mm-lease-reclaim
+  title: 节点租约与掉线回收
+  as_a: 操作者
+  i_want: 执行机心跳停止后卡能被回收重派，在线机不受影响
+  so_that: 机器宕机不让波次静默卡死
+  status: draft
+  roles:
+  - r-operator
+  links:
+    changes:
+    - multi-machine-dev-fleet-lease-reclaim-evidence
+  acceptance:
+  - id: A1
+    given: 某节点心跳超过 lease 且卡仍 running
+    when: 回收器扫描台账
+    then: 该卡转 offered 并记 node_lease_expired，原机器恢复后不得重复交付
+  - id: A2
+    given: 节点心跳正常且持续产出 task_events
+    when: 回收器扫描
+    then: 卡保持 running，负例=按固定时间误杀长跑验证卡
+- id: us-mm-project-routing-mobile
+  title: 项目维度多机路由与手机控制面
+  as_a: 操作者
+  i_want: 在手机上看到每台机器承载哪些项目、按项目派任务，并在任务详情里看到是哪台机器执行的与模型输出
+  so_that: 一个用户在多台机器分别登录豆包 / Marvis 后，可以在手机上按项目控制不同机器上的不同项目
+  status: ready
+  roles:
+  - r-operator
+  links:
+    changes:
+    - facet-work-projects-mobile
+  acceptance:
+  - id: ac-mm-pm-1
+    given: 三台 WinServer 的 `facet work up` 心跳声明了各自 projects 与 harness（win-xinru2 → facet / doubao-cdp，win-chengsi → fd-wire
+      / marvis-cdp，win-xinru3 未声明项目）
+    when: 手机页面或 GET /api/facet/mobile/machines 读取机器与项目列表
+    then: 列出三台在线机器及各自 capabilities / projects / harness，项目列表给出每个项目的承载机器与 harness；未声明项目的节点不抢项目卡（跳过 capability_mismatch）
+  - id: ac-mm-pm-2
+    given: 共享 work 账本里有 requires.project 的任务
+    when: 经 POST /api/facet/mobile/work 给 project=facet 或 fd-wire 派任务
+    then: 任务只由声明该项目的节点领取，并在其 project 映射的工作目录起 harness 会话、结算 committed；无节点承载的项目返回 409 project_unhosted，不静默改派本机
+  - id: ac-mm-pm-3
+    given: 390×844 手机视口打开 /mobile-work.html，后端为已接入共享账本与三台真机的 facet host
+    when: 在页面上选项目「发任务」并等待详情轮询
+    then: 任务详情到终态「已完成」，显示实际执行机器名与含令牌的模型输出，终态隐藏取消按钮，关闭后最近任务列表出现该单；页面无横向溢出、无脚本错误（真 Chrome 脚本 scripts/browser-check-mobile-work.mjs
+      两台机器各跑通一次）
+- id: us-multi-machine-dev-fleet-orchestration-loop
+  title: multi-machine-dev-fleet 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 multi-machine-dev-fleet 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: multi-machine-dev-fleet 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-multi-machine-dev-fleet-orch-1
+    given: multi-machine-dev-fleet 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-multi-machine-dev-fleet-orch-2
+    given: multi-machine-dev-fleet 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-multi-machine-dev-fleet
+- id: us-multi-machine-dev-fleet-acp-packet-parallel
+  title: multi-machine-dev-fleet 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 multi-machine-dev-fleet 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: multi-machine-dev-fleet 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-multi-machine-dev-fleet-pkt-1
+    given: multi-machine-dev-fleet 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-multi-machine-dev-fleet-pkt-2
+    given: multi-machine-dev-fleet 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-multi-machine-dev-fleet
+- id: us-multi-machine-dev-fleet-evidence-self-iteration
+  title: multi-machine-dev-fleet 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 multi-machine-dev-fleet 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: multi-machine-dev-fleet 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  acceptance:
+  - id: acc-multi-machine-dev-fleet-iter-1
+    given: multi-machine-dev-fleet 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-multi-machine-dev-fleet-iter-2
+    given: multi-machine-dev-fleet 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-multi-machine-dev-fleet
+history:
+- version: 6
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 multi-machine-dev-fleet 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 5
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 multi-machine-dev-fleet 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/multi-machine-dev-fleet.yaml
+    配对）。
+- version: 4
+  date: 2026-12-29
+  note: us-mm-lease-reclaim 挂 story-evidence change multi-machine-dev-fleet-lease-reclaim-evidence （收口验收，sprint-20261229-000715/pkt-046）：基线
+    4bd46500a9 的 lib/wave-ledger.js （NODE_LEASE_MS / planNodeLeaseReclaim / reclaimNodeLeases）与 facet/tide-node-dispatch.js
+    （reclaimExpiredNodeLeases / POST /api/facet/tide-dispatch/reclaim）及 lib/node-lease-reclaim.test.js 已覆盖 A1/A2，但故事无 links.changes
+    与载体 change， 实时缺口扫描仍判 no-carrier 缺口；本包扩展可复跑场景探针 scripts/test-multi-machine-dev-fleet-stories.mjs 承接 us-mm-lease-reclaim
+    A1/A2 （真跑对应顶层用例，TAP 汇总核对通过条数与用例名），声明 acceptance.yaml 并登记 links.changes，status 保持 draft（不手改 verified），version 3 → 4。
+- version: 3
+  date: 2026-12-29
+  note: us-mm-facet-dispatch 挂 story-evidence change multi-machine-dev-fleet-facet-dispatch-evidence （收口验收，sprint-20261229-000715/pkt-023）：基线
+    4bd46500a9 的 facet/tide-node-dispatch.js （节点注册表 /api/facet/tide-dispatch/nodes、跨节点派卡 /api/facet/tide-dispatch/cards、 节点侧
+    runTideNodeTick 领取与 worktree 真 git 交付提交）与 facet/tide-node-dispatch.test.mjs 已覆盖 A1/A2 但故事无 links.changes 与载体 change，实时缺口扫描仍判
+    no-carrier 缺口； 本包补可复跑场景探针 scripts/test-multi-machine-dev-fleet-stories.mjs 并声明 acceptance.yaml （A1/A2 真跑对应顶层用例，TAP 汇总核对通过条数），蓝图故事登记
+    links.changes，status 保持 draft（不手改 verified），version 2 → 3。
+- version: 2
+  date: 2026-12-25
+  note: 新增 us-mm-project-routing-mobile 与 O6——用户要的是「一个用户在手机上按项目控制不同机器上的不同项目」：facet 层 pack 无关的 project 维度路由（requires.project/node、节点声明
+    projects/harness、按项目 cwd）+ 手机控制面 API 与 /mobile-work.html 页面；真机三台 + 真 Chrome 视口验收通过，挂 change facet-work-projects-mobile（特殊处置
+    fix 车道交付）。
+- version: 1
+  date: 2026-12-18
+  note: 用户提出三台 Tencent WinServer + windows-admin 作为多机执行面，代码经知库开放，facet/tide 共同开发；先立蓝图，不改实现

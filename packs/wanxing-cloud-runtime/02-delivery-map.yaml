@@ -1,0 +1,140 @@
+# 02 · 产品交付图（canonical 真源；PNG/HTML 由 render-views.mjs 渲染）
+# 槽位：② 产品交付图 ｜ rev: 1 ｜ 更新：2026-12-28
+# 口径：stage_status / outcome_status 定义见 05-glossary-and-rules.yaml
+
+schema: "delivery-map/1"
+slot: "delivery-map"
+project: "wanxing-cloud-runtime"
+rev: 1
+updated: "2026-12-28"
+eyebrow: "领域解决方案 · 萬星 Constellation / constellation"
+title: "萬星（Wanxing · AI 原生云端基础设施） · 产品交付图"
+sub: "AI 原生的云端基础设施：负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行 纳管到同一个平面。\n主链路：入口 → 能力装配 → 执行取证 → 交付 → 边界异常；状态枚举全部命中 05 口径表。"
+inputs:
+  label: "输入"
+  chips:
+    - text: "输入：列出萬星可用的语音模型，并说明其中一个服务的调用方式。"
+      tone: "blue"
+    - text: "入口：萬星（web）"
+      tone: "teal"
+    - text: "能力面：packs 1 / MCP 1"
+      tone: "slate"
+    - text: "证据：3 条目录证据 · stale 0 条"
+      tone: "green"
+  guard: "边界：控制台需登录；可用性取决于上游账号与配额"
+footer_source: "FACET domains.json#wanxing（2026-12-26T21:35:20+00:00） · sources/product-blueprints/wanxing.yaml v27 · 本包 01/05/06"
+stations:
+  - id: "entry"
+    num: "01"
+    title: "入口与请求"
+    command: "https://wanxing.finddatatech.cloud/  ·  web"
+    desc: "列出萬星可用的语音模型，并说明其中一个服务的调用方式。"
+    outputs:
+      - "请求：列出萬星可用的语音模型，并说明其中一个服务的调用方式。"
+      - "入口：萬星（web） · access=login · state=surface-only"
+    exits:
+      kind: "stage"
+      states:
+        - "intake_grounded"
+    badges:
+      - text: "有 demo prompt"
+        tone: "g"
+  - id: "assemble"
+    num: "02"
+    title: "能力装配"
+    command: "packs 1 / MCP 1"
+    desc: "agent 调用该领域登记的工具"
+    outputs:
+      - "packs：萬星机群运营团队"
+      - "MCP：vaas-wanxing"
+    exits:
+      kind: "stage"
+      states:
+        - "capability_assembled"
+  - id: "execute"
+    num: "03"
+    title: "执行与取证"
+    command: "wanxing"
+    desc: "返回带出处/来源的结果"
+    outputs:
+      - "执行口径：返回带出处/来源的结果"
+      - "证据步骤：agent 调用该领域登记的工具"
+      - "证据读数：目录未附逐条读数，需以实际入口回执为准"
+    exits:
+      kind: "stage"
+      states:
+        - "execution_grounded"
+    badges: []
+  - id: "deliver"
+    num: "04"
+    title: "交付结果"
+    command: "上线即运行：任何 AI 能力一次声明即上线——驻留、可达、健康自愈、一个稳定入口"
+    desc: "你会看到「萬星 Agent 服务目录官网」这样的产品界面；登录后进入对应工作台。"
+    outputs:
+      - "目录 O1：上线即运行：任何 AI 能力一次声明即上线——驻留、可达、健康自愈、一个稳定入口"
+      - "目录 O2：一个平面管所有线上运行：租约、配额、预算、凭据、准入、计量计费与可观测统一口径"
+      - "蓝图 O1：上线即运行：任何 AI 能力（agent 服务与集群、模型与推理端点、MCP/工具服务、沙箱、 数据与…"
+      - "蓝图 O2：一个平面管所有线上运行：租约、配额与并发、预算、凭据与权限、准入、计量计费、审计、 可观测与 SLA…"
+    exits:
+      kind: "stage"
+      states:
+        - "artifact_ready"
+  - id: "boundary"
+    num: "05"
+    title: "边界与异常出口"
+    command: "边界：控制台需登录；可用性取决于上游账号与配额"
+    desc: "越界、缺凭据、证据 stale 或源不可达时必须如实标注；不补造、不外推、不把规划口径写成线上实测。"
+    outputs:
+      - "边界：能力边界以实际返回与凭据为准"
+      - "边界：不保证所有服务常开：可用性取决于上游账号与配额"
+    exits:
+      kind: "outcome"
+      states:
+        - "delivered"
+    outcomes:
+      - label: "已交付（按目录/蓝图口径，带来源与边界）"
+        state: "delivered"
+      - label: "降级（证据 stale / 入口受限，显式标注）"
+        state: "degraded"
+        note: "（目录 stale 0 条）"
+      - label: "阻断（缺凭据 / 通道未开 / 上游失败）"
+        state: "blocked"
+      - label: "越界（超出领域边界或受众不适用）"
+        state: "out_of_scope"
+status_legend:
+  title: "状态图例（outcome_status · 汇总层）"
+  rows:
+    - state: "delivered"
+      tone: "g"
+      text: "结果按目录/蓝图口径交付，带来源与边界"
+    - state: "degraded"
+      tone: "a"
+      text: "入口/证据受限或 stale，必须显式标注"
+    - state: "blocked"
+      tone: "r"
+      text: "缺凭据、通道未开或上游失败，停止外推"
+    - state: "out_of_scope"
+      tone: "v"
+      text: "超过领域边界或受众不适用，转人工/退回"
+key_numbers:
+  title: "关键数字（来自目录与蓝图）"
+  items:
+    - v: "v27"
+      k: "产品蓝图版本"
+    - v: "2"
+      k: "目录 faces"
+    - v: "1"
+      k: "MCP / 工具数"
+    - v: "3 / 0"
+      k: "solves 证据 / stale"
+    - v: "62"
+      k: "用户故事"
+    - v: "8"
+      k: "outcomes（蓝图+目录）"
+boundary:
+  title: "明确不做"
+  items:
+    - "控制台需登录；可用性取决于上游账号与配额"
+    - "能力边界以实际返回与凭据为准"
+    - "不保证所有服务常开：可用性取决于上游账号与配额"
+    - "不做通用 IaaS：只做 AI 原生工作负载；虚拟机、对象存储、K8s 发行版不在内"

@@ -1,0 +1,17 @@
+# 会话沙箱的隔离下沉点：RuntimeClass=gvisor（runsc）。
+#
+# 依据设计 v2 §3 不变式 5 与 §6 安全模型：隔离是 RuntimeClass 级的事，不是应用层 process-policy。
+# 这个 CR 只是「声明」；真生效还需要在每个节点上装 runsc 并把 containerd 的 runtime handler
+# 配好（见 README 的安装步骤）。装好之前 apply 本文件不报错，但 Pod 会卡在 RuntimeClassNotFound。
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor
+handler: runsc
+overhead:
+  podFixed:
+    cpu: 100m
+    memory: 64Mi
+scheduling:
+  nodeSelector:
+    facet.io/gvisor: "true"

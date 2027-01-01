@@ -1,0 +1,4 @@
+{
+  "note": "字面色值棘轮已清零（1.2 卡清完）：保留文件仅为兼容既有读取方（scripts/test-facet-components-stories.mjs），files 为空即任何字面色值直接判红。",
+  "files": {}
+}

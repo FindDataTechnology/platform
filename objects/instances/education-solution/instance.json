@@ -1,0 +1,261 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "education-solution",
+  "title": "教育能力解决方案（启材）",
+  "version": "1.1.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "education",
+  "pack": "qicai-education",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "启材（教育）提供带许可层与可回访来源的素材目录（采集时间字段与只读 MCP 同记录为目标行为、待回执），并通过学习伙伴先修门控/FSRS-6 复习与备课套件把取料、备课、互动课堂和学习状态评测串成一条链路。",
+    "capabilities": [
+      {
+        "id": "licensed-material-catalog",
+        "summary": "匿名可查的素材目录，每条带许可层与可回访来源；采集时间字段为目标行为（2026-12-06 抓取样例未展示），网页与智能体读同一记录待 MCP 回执",
+        "status": "declared",
+        "roles": [
+          "teacher-research",
+          "learner",
+          "ai-agent",
+          "catalog-maintainer"
+        ],
+        "skills": [
+          "edu-license-audit"
+        ]
+      },
+      {
+        "id": "readonly-edu-mcp",
+        "summary": "只读 MCP 目标：返回与网页同一份素材记录，不复制第二份数据、不触碰订阅写面；三工具名与 Bearer token 口径冲突未裁决，无带日期回执",
+        "status": "declared",
+        "roles": [
+          "ai-agent",
+          "catalog-maintainer"
+        ]
+      },
+      {
+        "id": "learning-partner",
+        "summary": "学习伙伴：按 208 个知识点图谱做先修门控与 FSRS-6 到期复习，学生在 /learn 直接上课，掌握度只来自作答证据",
+        "status": "declared",
+        "roles": [
+          "teacher-research",
+          "learner"
+        ],
+        "skills": [
+          "edu-tutor",
+          "edu-learn-coach"
+        ]
+      },
+      {
+        "id": "lesson-prep-kit",
+        "summary": "备课套件 v6：从许可目录取料备课、生成互动课堂，并用同一份学习状态评测",
+        "status": "declared",
+        "roles": [
+          "teacher-research",
+          "ai-agent"
+        ],
+        "skills": [
+          "edu-lesson-plan",
+          "edu-quiz-rubric",
+          "edu-classroom"
+        ]
+      },
+      {
+        "id": "subscription-watch",
+        "summary": "订阅/盯梢：唯一写面只碰订阅表，空结果与通道故障按 reason 枚举区分",
+        "status": "planned",
+        "roles": [
+          "teacher-research",
+          "catalog-maintainer"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "teacher-research",
+        "required": [
+          "qicai-education:licensed-material-catalog",
+          "qicai-education:lesson-prep-kit"
+        ],
+        "optional": [
+          "qicai-education:learning-partner",
+          "qicai-education:subscription-watch"
+        ],
+        "budget": {
+          "maxTokens": 6500,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "edu.catalog.read"
+        ]
+      },
+      {
+        "role": "learner",
+        "required": [
+          "qicai-education:learning-partner"
+        ],
+        "optional": [
+          "qicai-education:licensed-material-catalog"
+        ],
+        "budget": {
+          "maxTokens": 4000,
+          "maxOptional": 1
+        }
+      },
+      {
+        "role": "ai-agent",
+        "required": [
+          "qicai-education:readonly-edu-mcp",
+          "qicai-education:licensed-material-catalog"
+        ],
+        "optional": [
+          "qicai-education:lesson-prep-kit"
+        ],
+        "budget": {
+          "maxTokens": 4500,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "edu.catalog.read",
+          "mcp.call"
+        ]
+      },
+      {
+        "role": "catalog-maintainer",
+        "required": [
+          "qicai-education:licensed-material-catalog"
+        ],
+        "optional": [
+          "qicai-education:subscription-watch",
+          "qicai-education:readonly-edu-mcp"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "subscription.write"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "启材首页匿名可查素材目录，示例卡含平台 Project Gutenberg、编号 edu.book.gutenberg.852、类型 书籍·公版、许可层 cc0_pd（2026-12-06 抓取）",
+        "source": "packs/qicai-education/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "「启材 · 学习伙伴」按 208 个知识点图谱做先修门控与 FSRS-6 到期复习，学生可在 /learn 直接上课；默认阈值/参数尚未经真实学习者校准",
+        "source": "packs/qicai-education/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "「启材 · 备课套件」v6 从许可目录取料备课、生成互动课堂并用同一份学习状态评测；faces 含 edu-catalog、edu-classroom、edu-learning 三个 MCP",
+        "source": "packs/qicai-education/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/qicai-education 与 python3 packs/qicai-education/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/qicai-education/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "只读 MCP 三工具名与 market-catalog 单册 edu-catalog + Bearer token 冲突未裁决，仓内无带日期 MCP 调用回执（O2）",
+      "采集时间字段（ingested_at）在 2026-12-06 首页抓取样例未展示，需在目录/编目回执中补齐（O1）",
+      "商业平台只存元数据与外链、不取正文，编目流程尚无带日期回执（O3）",
+      "订阅/盯梢唯一写面尚无带日期回执，空结果与通道故障按 reason 枚举区分仍需验证（O4）",
+      "先修门控/慢答/FSRS-6 采用默认阈值（0.75、90 秒、权重 0.4），尚未经真实学习者校准；/learn 匿名 cookie 不是账号体系"
+    ],
+    "next_steps": [
+      "裁决 MCP 工具名/token 冲突，补一条匿名只读 MCP 与网页同记录的带日期回执",
+      "补商业平台元数据编目与订阅/盯梢写入的带日期回执",
+      "用真实学习者校准先修门控与 FSRS-6 参数，并补入口/课堂端到端实测"
+    ],
+    "decisions": [
+      {
+        "decision": "商业平台只存元数据与外链，不取正文",
+        "consequence": "许可层与来源可审，版权风险不进入全文缓存"
+      },
+      {
+        "decision": "学习者的掌握度只来自作答证据，不承诺提分或替代教师判断",
+        "consequence": "先修门控与复习调度仅作为学习建议，参数需真实数据校准"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/qicai-education/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/qicai-education/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/qicai-education/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/qicai-education/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/qicai-education/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/qicai-education/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/qicai-education/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/qicai-education/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/qicai-education/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/qicai-education/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/qicai-education/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/qicai-education 真源生成领域能力解决方案：5 个能力原子 + 4 个岗位档案 + 4 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
+    }
+  ]
+}

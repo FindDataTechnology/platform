@@ -1,0 +1,33 @@
+schema: tide-verification-bindings/1
+domain: facet-components
+bindings:
+- id: bind-facet-components-orch-1
+  blueprint: product-blueprints/facet-components.yaml
+  story: us-facet-components-orchestration-loop
+  scenario: acc-facet-components-orch-1
+  title: facet-components 领域的长程编排与自迭代闭环
+  evidenceMode: mock
+  note: facet-components 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs
+- id: bind-facet-components-orch-2
+  blueprint: product-blueprints/facet-components.yaml
+  story: us-facet-components-acp-packet-parallel
+  scenario: acc-facet-components-pkt-1
+  title: facet-components 的 18 槽工作包切分与 ACP 并行派发
+  evidenceMode: mock
+  note: facet-components 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs
+- id: bind-facet-components-orch-3
+  blueprint: product-blueprints/facet-components.yaml
+  story: us-facet-components-evidence-self-iteration
+  scenario: acc-facet-components-iter-1
+  title: facet-components 场景级验证绑定与自迭代收敛
+  evidenceMode: mock
+  note: facet-components 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  tests:
+  - kind: node
+    file: lib/domain-orchestration.test.mjs

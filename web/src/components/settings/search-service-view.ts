@@ -1,0 +1,1 @@
+../../../../packages/core/src/shared/components/settings/search-service-view.ts

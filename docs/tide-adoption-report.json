@@ -1,0 +1,279 @@
+{
+  "schema": "tide-adoption-audit/1",
+  "ok": true,
+  "generatedAt": "2026-12-31T01:09:01.542Z",
+  "workspace": "/Users/chengsishi/finddata/paas-tide-workbench-redesign-wt",
+  "level": "L4-tide-native",
+  "score": 100,
+  "gates": [
+    {
+      "id": "blueprints",
+      "label": "蓝图基线（product-blueprints）",
+      "status": "pass",
+      "detail": "65 个蓝图 / 739 条故事 / 1669 个验收场景",
+      "phase": "baseline",
+      "priority": "P0"
+    },
+    {
+      "id": "verification-manifest",
+      "label": "验证绑定清单（verification/verification.yaml）",
+      "status": "pass",
+      "detail": "存在，41 条 binding",
+      "phase": "baseline",
+      "priority": "P0"
+    },
+    {
+      "id": "test-bindings",
+      "label": "存量测试已绑定蓝图场景",
+      "status": "pass",
+      "detail": "29/739 故事、41/1669 场景已绑定（38 node / 3 playwright）",
+      "phase": "bind",
+      "priority": "P1"
+    },
+    {
+      "id": "ci-verification",
+      "label": "CI 固定运行绑定测试并产出证据",
+      "status": "pass",
+      "detail": "已在 28 个 workflow 接入 validate + run-node + evidence job",
+      "phase": "evidence",
+      "priority": "P1"
+    },
+    {
+      "id": "visual-evidence",
+      "label": "用户可见界面的视觉证据",
+      "status": "pass",
+      "detail": "3 条 visual 绑定 / 3 条 playwright 绑定（检测到 83 个 UI 文件）",
+      "phase": "evidence",
+      "priority": "P1"
+    },
+    {
+      "id": "verifiability-gate",
+      "label": "可验证性机检门禁（check-verifiability）",
+      "status": "pass",
+      "detail": "scripts/check-verifiability.mjs 存在且已接入 CI",
+      "phase": "governance",
+      "priority": "P2"
+    },
+    {
+      "id": "openspec-flow",
+      "label": "OpenSpec 变更/规格工作流",
+      "status": "pass",
+      "detail": "openspec/ 已存在（规格 0，change 7）",
+      "phase": "governance",
+      "priority": "P2"
+    },
+    {
+      "id": "evidence-loop",
+      "label": "证据迭代可被 Tide 看板消费",
+      "status": "pass",
+      "detail": "verification/iterations 已存在（2 个迭代）",
+      "phase": "evidence",
+      "priority": "P2"
+    },
+    {
+      "id": "tide-guide",
+      "label": "Tide 流程文档与随包指南",
+      "status": "pass",
+      "detail": "已发现 docs/tide/development-philosophy.md, docs/tide/adoption.md, docs/development-flows.md, packs/tide-guide/manifest.json",
+      "phase": "governance",
+      "priority": "P3"
+    }
+  ],
+  "gaps": [],
+  "inventory": {
+    "package": {
+      "found": true,
+      "name": "platform",
+      "scripts": [
+        "acpx:upgrade-check",
+        "app:install",
+        "app:typecheck",
+        "budget",
+        "check:ability-portfolio",
+        "check:dashboards",
+        "check:domain-abilities",
+        "check:domain-docs-patrol",
+        "check:domain-documents",
+        "check:domain-patterns",
+        "check:domain-patterns:modules",
+        "check:domain-patterns:suite",
+        "check:ds-drift",
+        "check:knowledge-pkg",
+        "check:locales",
+        "check:peers",
+        "check:platform-capabilities",
+        "check:syntax",
+        "check:theme",
+        "check:tokens-usage",
+        "ciyuan:win32:deps",
+        "clean:bundle",
+        "design:lint",
+        "design:lint:changed",
+        "dist",
+        "domain-docs:patrol",
+        "ds",
+        "ds:lint",
+        "ds:lint:imports",
+        "ds:verify",
+        "dsh:contracts",
+        "gateway",
+        "import:mobile-evidence",
+        "knowledge:eval",
+        "knowledge:import",
+        "knowledge:lint",
+        "knowledge:seed",
+        "lint",
+        "lint:changed",
+        "local:pg:init",
+        "miniapp:build",
+        "miniapp:install",
+        "miniapp:typecheck",
+        "packs:export-bundle",
+        "postinstall",
+        "predist",
+        "prepare",
+        "setup:peers",
+        "start",
+        "start:electron",
+        "test:e2e",
+        "test:e2e:live",
+        "test:e2e:live:smoke",
+        "test:e2e:smoke",
+        "test:tide",
+        "test:unit",
+        "test:unit:shard",
+        "test:unit:shard:check",
+        "typecheck",
+        "verify",
+        "web:build",
+        "web:build:e2e",
+        "web:dev",
+        "web:install"
+      ],
+      "testFrameworks": [
+        "playwright"
+      ]
+    },
+    "filesScanned": 20000,
+    "ui": {
+      "hasUi": true,
+      "uiFileCount": 83,
+      "sample": [
+        "app/src/app/(tabs)/_layout.tsx",
+        "app/src/app/(tabs)/cron.tsx",
+        "app/src/app/(tabs)/facet-work.tsx",
+        "app/src/app/(tabs)/inbox.tsx",
+        "app/src/app/(tabs)/index.tsx",
+        "app/src/app/(tabs)/projects.tsx",
+        "app/src/app/(tabs)/resources.tsx",
+        "app/src/app/(tabs)/work.tsx",
+        "app/src/app/(tabs)/zhiyu/[roomId].tsx",
+        "app/src/app/(tabs)/zhiyu/_layout.tsx"
+      ]
+    },
+    "tests": {
+      "count": 1326,
+      "byExt": {
+        "js": 358,
+        "mjs": 968
+      },
+      "sample": [
+        "agent-runner/acp-task-runner.test.js",
+        "agent-runner/test/acp-public-facing.test.mjs",
+        "agent-runner/test/child-isolation-enforced.test.mjs",
+        "agent-runner/test/child-isolation.test.mjs",
+        "agent-runner/test/credentials-scalar.test.mjs",
+        "agent-runner/test/execution-lease.test.mjs",
+        "agent-runner/test/flotilla-acp-lane.test.mjs",
+        "agent-runner/test/flotilla-adapter.test.mjs",
+        "agent-runner/test/flotilla-cli.test.mjs",
+        "agent-runner/test/flotilla-lease-events.test.mjs",
+        "agent-runner/test/flotilla-lease.test.mjs",
+        "agent-runner/test/flotilla-manager-route.test.mjs",
+        "agent-runner/test/flotilla-manifest.test.mjs",
+        "agent-runner/test/flotilla-store-pg.test.mjs",
+        "agent-runner/test/flotilla-store.test.mjs",
+        "agent-runner/test/flotilla-tenant-identity.test.mjs",
+        "agent-runner/test/flotilla-turn.test.mjs",
+        "agent-runner/test/flotilla-upgrade-check.test.mjs",
+        "agent-runner/test/lease-durability.test.mjs",
+        "agent-runner/test/listener.test.mjs"
+      ]
+    },
+    "workflows": {
+      "files": [
+        ".github/workflows/agent-device.yml",
+        ".github/workflows/app-build.yml",
+        ".github/workflows/app-e2e.yml",
+        ".github/workflows/chat-kit-publish.yml",
+        ".github/workflows/ci.yml",
+        ".github/workflows/desktop-update-e2e.yml",
+        ".github/workflows/e2e-evidence.yml",
+        ".github/workflows/e2e-raw-evidence.yml",
+        ".github/workflows/facet-cli-publish.yml",
+        ".github/workflows/facet-components-publish.yml",
+        ".github/workflows/facet-image.yml",
+        ".github/workflows/facet-own-repo-mirror.yml",
+        ".github/workflows/facet-tokens-publish.yml",
+        ".github/workflows/harness-verify.yml",
+        ".github/workflows/image-build-check.yml",
+        ".github/workflows/image-publish.yml",
+        ".github/workflows/image.yml",
+        ".github/workflows/ios-macos-lane.yml",
+        ".github/workflows/lex-offline-kit-tests.yml",
+        ".github/workflows/live-supply-owner-acceptance.yml",
+        ".github/workflows/mcp-registry-publish.yml",
+        ".github/workflows/miniapp-ci.yml",
+        ".github/workflows/mobile-gates.yml",
+        ".github/workflows/plaza-refresh.yml",
+        ".github/workflows/release.yml",
+        ".github/workflows/steward-smoke.yml",
+        ".github/workflows/tide-sprint-verify.yml",
+        ".github/workflows/win-install-smoke.yml"
+      ],
+      "usesTideVerification": true,
+      "hasValidate": true,
+      "hasRunNode": true,
+      "hasEvidenceJob": true,
+      "hasVerifiabilityGate": true
+    },
+    "openspec": {
+      "present": true,
+      "specs": 0,
+      "changes": 7
+    },
+    "docs": {
+      "present": true,
+      "markers": [
+        "docs/tide/development-philosophy.md",
+        "docs/tide/adoption.md",
+        "docs/development-flows.md",
+        "packs/tide-guide/manifest.json"
+      ],
+      "mentionsTide": true
+    },
+    "iterations": {
+      "count": 2,
+      "hasIndex": true
+    }
+  },
+  "verification": {
+    "manifest": "verification/verification.yaml",
+    "manifestExists": true,
+    "manifestParseError": null,
+    "blueprintFiles": 65,
+    "stories": 739,
+    "scenarios": 1669,
+    "bindings": 41,
+    "boundStories": 29,
+    "boundScenarios": 41,
+    "nodeBindings": 38,
+    "playwrightBindings": 3,
+    "visualBindings": 3,
+    "coverage": {
+      "story": 0.03924221921515562,
+      "scenario": 0.02456560814859197
+    },
+    "auditError": null
+  }
+}

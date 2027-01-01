@@ -1,0 +1,193 @@
+schema: tide-verification-bindings/1
+domain: pack-distribution
+bindings:
+- id: bind-pack-distribution-plan-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-plan
+  scenario: A1
+  title: 从 pack manifest 生成分发计划且安装命令复用 facet install
+  evidenceMode: mock
+  note: 纯构建内核测试断言 plan schema、目标 mode/status/artifactPath 与 facet install <packId> --target <harness> --write-mcp；CLI 测试覆盖真实写盘时的同源命令输出。
+  tests:
+  - kind: node
+    file: lib/pack-distribute.test.mjs
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+- id: bind-pack-distribution-plan-a2
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-plan
+  scenario: A2
+  title: 未真实发布时目标状态只标 ready 且护栏明确
+  evidenceMode: mock
+  note: 断言 targets[].status 为 ready、不是 published，guardrails 含不编造数据/不模拟点击/不保存凭据/不迁出核心数据。
+  tests:
+  - kind: node
+    file: lib/pack-distribute.test.mjs
+- id: bind-pack-distribution-bundle-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-bundle
+  scenario: A1
+  title: 生成静态分发页、release.json、分享文案、目标步骤与二维码
+  evidenceMode: mock
+  note: 用临时 manifest 生成完整 bundle，断言 index.html/release.json/share-copy.md/targets/*/qr.svg/dashboard 文件与路径逃逸拒绝。
+  tests:
+  - kind: node
+    file: lib/pack-distribute.test.mjs
+- id: bind-pack-distribution-bundle-a2
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-bundle
+  scenario: A2
+  title: 自包含移动端分发页在手机/桌面视口可用
+  evidenceMode: mixed
+  note: 单测断言 viewport meta、移动端 media query、无外链脚本/样式；另以真实 Playwright 390×844 与 1440×1000 打开 model-training-workbench 样板，scrollWidth===clientWidth、无 console error、二维码可见（截图存于本轮交付目录，见 docs/pack-distribution.md 第 6 节）。
+  tests:
+  - kind: node
+    file: lib/pack-distribute.test.mjs
+- id: bind-pack-distribution-bundle-a3
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-bundle
+  scenario: A3
+  title: 同一输入与 --now 重复构建内容与文件指纹一致
+  evidenceMode: mock
+  note: 连续两次构建同一输入，断言 files 与 releaseJson 完全一致。
+  tests:
+  - kind: node
+    file: lib/pack-distribute.test.mjs
+- id: bind-pack-distribution-publish-fd-pages-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-publish-fd-pages
+  scenario: A1
+  title: --publish fd-pages 真实发布并回填公网链接与二维码
+  evidenceMode: mixed
+  note: facet/cli/distribute-commands.test.mjs 用替身 fd-pages CLI 断言调用顺序 preflight→publish/复用 share→version upload、回填 publish.publicUrl/qrUrl、release.json 的 fd-pages status=published 且其他目标 ready、输出不含凭据；另已对 fd-pages 真实管理 API 发布 model-training-workbench（site sit_fba99c0567bdcc6c version 2）并用 curl 验证公网页面与 qr.svg/qr.png 均 200，见 docs/pack-distribution.md 第 6 节。
+  tests:
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+- id: bind-pack-distribution-publish-fd-pages-a2
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-publish-fd-pages
+  scenario: A2
+  title: 预检失败或参数冲突时返回结构化错误且不标 published
+  evidenceMode: mock
+  note: 替身 fd-pages CLI 在 preflight 返回 ok=false，断言退出码 1、error.code=fd_pages_preflight_failed、release.json 的 fd-pages 目标保持 ready；另断言 --publish fd-pages 与 --public-url 互斥会返回错误。
+  tests:
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+- id: bind-pack-distribution-release-ledger-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-release-ledger
+  scenario: A1
+  title: 真实发布入账、幂等更新、列表与详情可查
+  evidenceMode: mixed
+  note: lib/pack-distribution-release-store.test.mjs 覆盖规范化（published+publicUrl、ready-only/非法 URL 拒绝、同版本幂等 id 与平台版本升级新 id）与内存 store；facet/pack-distribution-routes.test.mjs 覆盖 POST/GET/详情与 401/403/503；facet/cli/distribute-commands.test.mjs 覆盖 --record 与 releases record/list/show。另已用真实 PG（facet 库 packs schema）写入 model-training-workbench 发布记录 pdr_999e53fb7dd1c96c 并通过 CLI list/show 与真实 HTTP+PG 冒烟验证，见 docs/pack-distribution.md 第 8 节。
+  tests:
+  - kind: node
+    file: lib/pack-distribution-release-store.test.mjs
+  - kind: node
+    file: facet/pack-distribution-routes.test.mjs
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+- id: bind-pack-distribution-release-ledger-a2
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-release-ledger
+  scenario: A2
+  title: 撤回登记审计与租户/身份边界，platform:true 联动 fd-pages 真实撤回
+  evidenceMode: mixed
+  note: 路由与 CLI 测试断言默认 revoke 后 status=revoked、revokedBy/revokeReason/revokedAt 写入、响应 platformRevoked=false 且提示 fd-pages 侧撤销；platform:true 时注入 revokePlatformShare 被调用、platformRevoked=true、非 fd-pages 返回 400 且台账保持 published；匿名 401、跨租户 403、缺 PG 503。真实 PG/HTTP 冒烟见 docs 第 8 节。
+  tests:
+  - kind: node
+    file: facet/pack-distribution-routes.test.mjs
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+  - kind: node
+    file: lib/pack-distribution-release-store.test.mjs
+- id: bind-pack-distribution-release-ledger-a3
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-release-ledger
+  scenario: A3
+  title: releases revoke --platform 或 HTTP platform:true 真实撤回 fd-pages 分享并登记台账
+  evidenceMode: mixed
+  note: facet/cli/distribute-commands.test.mjs 覆盖 fdPagesRevokeShare（成功与已撤回幂等）及 CLI --platform（先真实撤回后入账、platformRevoked=true、--platform 仅限 revoke）；facet/pack-distribution-routes.test.mjs 覆盖 HTTP platform:true 注入撤回成功与不支持目标 400；另于 2027-01-01 实测真实 fd-pages 发布→入账→--platform 撤回→公网链接 HTTP 200→404→重复撤回 alreadyRevoked=true→删除测试站点与台账测试租户，见 docs/pack-distribution.md 第 8 节。
+  tests:
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+  - kind: node
+    file: facet/pack-distribution-routes.test.mjs
+  - kind: node
+    file: lib/pack-distribution-release-store.test.mjs
+- id: bind-pack-distribution-release-ledger-a4
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-release-ledger
+  scenario: A4
+  title: 分享 expiresAt 从 fd-pages 持久化到台账并提示即将过期/已过期
+  evidenceMode: mixed
+  note: CLI 替身 fd-pages 返回 expiresAt 并断言 publish、release.json 与台账记录持久化；store 测试断言 normalize/summary/list 返回 expiresAt 且缺失为 null；管理面按 expiresAt 计算 7 天内即将过期/已过期徽标并在详情显示分享有效期。真实 fd-pages 发布记录将补录平台返回的 expiresAt（见 docs 第 8 节）。
+  tests:
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+  - kind: node
+    file: lib/pack-distribution-release-store.test.mjs
+  - kind: node
+    file: facet/pack-distribution-ui.test.mjs
+- id: bind-pack-distribution-ledger-ui-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-ledger-ui
+  scenario: A1
+  title: /pack-distributions 列表、筛选、详情（含有效期与访问统计）与响应式渲染
+  evidenceMode: mixed
+  note: facet/pack-distribution-ui.test.mjs 校验页面结构/同源 API/登录入口/路由与 artifacts 导航接线；2027-01-01 以临时 express 挂载真实 PG 路由 + Playwright 实测（1440×1000 与 390×844）：记录列表、点击详情显示 publicUrl 与 release.json 快照、overflow=0、console error=0，截图 pack-distributions-ui-desktop.png / -mobile.png；v1.5 起详情增加分享有效期/过期提示与 eventStats 访问统计面板。
+  tests:
+  - kind: node
+    file: facet/pack-distribution-ui.test.mjs
+  - kind: node
+    file: facet/pack-distribution-routes.test.mjs
+- id: bind-pack-distribution-ledger-ui-a2
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-ledger-ui
+  scenario: A2
+  title: 管理面登记撤回（默认台账+可选真实撤回 fd-pages）与诚实提示
+  evidenceMode: mixed
+  note: facet/pack-distribution-ui.test.mjs 校验 platformRevoked=false、CLI --platform、revokePlatform 勾选与 platform:true 请求；Playwright 实测默认登记撤回后详情 badge 变 revoked、显示 revokedBy/revokeReason/revokedAt，toast 明确 platformRevoked=false；v1.5 增加勾选真实撤回路径（依赖服务端 FD_PAGES_URL/PAGES_API_TOKEN）与明确失败提示。
+  tests:
+  - kind: node
+    file: facet/pack-distribution-ui.test.mjs
+  - kind: node
+    file: facet/pack-distribution-routes.test.mjs
+- id: bind-pack-distribution-telemetry-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-telemetry
+  scenario: A1
+  title: --telemetry 可选启用无 Cookie beacon 并在页面如实披露
+  evidenceMode: mixed
+  note: facet/cli/distribute-commands.test.mjs 覆盖 --telemetry 构建的 release.json.telemetry（enabled/cookies=false/endpoint/events）、index.html 内联 beacon（siteId/shareId/sendBeacon/view/qr_click/copy_command）、无外链脚本、未启用时保持不采集声明、--telemetry 未搭配 --publish fd-pages 报错；lib/pack-distribute.test.mjs 与 UI 测试校验披露文案。
+  tests:
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+  - kind: node
+    file: lib/pack-distribute.test.mjs
+  - kind: node
+    file: facet/pack-distribution-ui.test.mjs
+- id: bind-pack-distribution-telemetry-a2
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-telemetry
+  scenario: A2
+  title: 公开事件上报限流、按 siteId+shareId 归因、eventStats 返回与管理面展示
+  evidenceMode: mixed
+  note: facet/pack-distribution-routes.test.mjs 覆盖匿名 POST /api/pack-distribute/events 202 recorded、未知站点 202 recorded=false、非法事件 400、每分钟限流 429、详情 eventStats（total/byType/lastEventAt）；lib/pack-distribution-release-store.test.mjs 覆盖事件写入、归因最新发布与租户隔离；UI 测试覆盖访问统计面板与事件类型；真实 PG + 页面 beacon 联调见 docs 第 8 节。
+  tests:
+  - kind: node
+    file: facet/pack-distribution-routes.test.mjs
+  - kind: node
+    file: lib/pack-distribution-release-store.test.mjs
+  - kind: node
+    file: facet/pack-distribution-ui.test.mjs
+- id: bind-pack-distribution-iterate-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-iterate
+  scenario: A1
+  title: blueprint/change/ability/verification/design 文档存在且互相引用
+  evidenceMode: mock
+  note: 读取真实仓库文件，断言蓝图故事、OpenSpec 变更、ability 合同校验文件、验证绑定与设计文档均存在并互相链接。
+  tests:
+  - kind: node
+    file: lib/pack-distribute.test.mjs

@@ -1,0 +1,136 @@
+{
+  "name": "Select",
+  "status": "beta",
+  "summary": "从固定选项里选一个。它不做搜索分页与远程加载，那属于下一批。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Select",
+    "strategy": "wrap",
+    "base": "antd",
+    "baseComponent": "Select",
+    "cssClass": "ds-select",
+    "behavior": {
+      "module": "behavior/ds-behavior.js",
+      "mounter": "select",
+      "engine": "@zag-js/combobox",
+      "engineVersion": "1.49.4",
+      "primitive": "combobox readonly = select-only 组合框（ARIA 1.2）"
+    },
+    "baseVersion": "6.7.4",
+    "adapter": "adapters/react/commodity.tsx",
+    "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。"
+  },
+  "variants": {
+    "size": [
+      "sm",
+      "md",
+      "lg"
+    ],
+    "status": [
+      "default",
+      "error"
+    ]
+  },
+  "props": [
+    {
+      "name": "value",
+      "type": "string",
+      "required": false,
+      "description": "受控值"
+    },
+    {
+      "name": "placeholder",
+      "type": "string",
+      "required": false,
+      "default": "请选择",
+      "description": "未选中时的占位，不能代替 label"
+    },
+    {
+      "name": "options",
+      "type": "Option[]",
+      "required": true,
+      "description": "{ value, label, disabled }"
+    },
+    {
+      "name": "onChange",
+      "type": "function",
+      "required": true,
+      "description": "(value: string) => void"
+    },
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": [
+        "sm",
+        "md",
+        "lg"
+      ],
+      "description": "尺寸"
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": false,
+      "default": "default",
+      "enum": [
+        "default",
+        "error"
+      ],
+      "description": "错误态"
+    },
+    {
+      "name": "label",
+      "type": "string",
+      "required": true,
+      "description": "可访问名称",
+      "a11y": "转为 aria-label；有 FormField 时由 FormField 提供"
+    }
+  ],
+  "a11y": [
+    "触发器 role=\"combobox\" + aria-expanded + aria-controls 指向列表",
+    "焦点停留在触发器，用 aria-activedescendant 标记当前项",
+    "ArrowUp/Down 移动，Home/End 首尾，Enter 选中，Esc 取消并归还焦点"
+  ],
+  "antiPatterns": [
+    {
+      "id": "SL-01",
+      "bad": "用原生 <select> 再手写样式盖住",
+      "good": "用 Select",
+      "why": "原生下拉的弹层无法定制，且移动端表现与桌面不一致"
+    },
+    {
+      "id": "SL-02",
+      "bad": "选项卡用 Select",
+      "good": "2–5 个固定选项用 Tabs 或分段控件",
+      "why": "下拉把选项藏起来，选项少时反而更慢"
+    },
+    {
+      "id": "SL-03",
+      "bad": "选项超过 30 条仍用 Select",
+      "good": "改成可搜索选择器（下一批）",
+      "why": "长列表靠滚动找，键盘与视觉都吃力"
+    }
+  ],
+  "examples": [
+    {
+      "title": "时区选择",
+      "code": "<FormField label=\"时区\">\n  <Select label=\"时区\" value={tz} onChange={setTz} options={tzOptions} />\n</FormField>"
+    }
+  ],
+  "telemetry": {
+    "events": {
+      "pick": {
+        "when": "选中一项",
+        "fields": [
+          "outcome",
+          "size"
+        ]
+      }
+    },
+    "planned": {
+      "open": "等 antd 6 的 onOpenChange 语义确认后再落地；先声明会变成永远不发的事件"
+    }
+  }
+}

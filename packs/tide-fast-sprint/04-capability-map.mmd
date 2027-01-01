@@ -1,0 +1,52 @@
+---
+title: "Tide Fast Sprint · 四层能力与调用链"
+---
+graph TB
+  Operator@{ shape: rectangle, label: "操作者" }
+  subgraph Tide["`Tide Fast Sprint（facet-sprint/1）`"]
+    subgraph Tide.L1["`L1 · ENTRY｜入口层`"]
+      Tide.L1.Cli@{ shape: rectangle, label: "facet sprint CLI" }
+      Tide.L1.Record_view@{ shape: rectangle, label: "sprint 记录（读）" }
+    end
+    subgraph Tide.L2["`L2 · ORCHESTRATION｜编排层`"]
+      Tide.L2.Integrate@{ shape: rectangle, label: "③ integrate · 串行验收" }
+      Tide.L2.Plan@{ shape: rectangle, label: "① plan · 选包并落盘" }
+      Tide.L2.Run@{ shape: rectangle, label: "② run · 并发执行" }
+    end
+    subgraph Tide.L3["`L3 · EXECUTION & DEPS｜依赖与执行层`"]
+      Tide.L3.Scan@{ shape: rectangle, label: "实时缺口扫描" }
+      Tide.L3.Acp@{ shape: rectangle, label: "持久 ACP 会话" }
+      Tide.L3.Quota@{ shape: rectangle, label: "额度续跑" }
+      Tide.L3.Merge@{ shape: rectangle, label: "合并 / 回滚" }
+      Tide.L3.Worktree@{ shape: rectangle, label: "git worktree" }
+    end
+    subgraph Tide.L4["`L4 · DATA & STATE｜数据与状态层`"]
+      Tide.L4.Record@{ shape: rectangle, label: "sprint 记录" }
+      Tide.L4.Branches@{ shape: rectangle, label: "分支" }
+      Tide.L4.Blueprint@{ shape: rectangle, label: "蓝图（输入）" }
+      Tide.L4.Changes@{ shape: rectangle, label: "change 缺口（可选）" }
+      Tide.L4.Worktrees@{ shape: rectangle, label: "工作树" }
+    end
+  end
+  Operator -. "`使用`" .-> Tide.L1.Cli
+  Operator -. "`人工复核 integration 分支`" .-> Tide.L2.Integrate
+  Tide.L1.Cli -. "`读状态`" .-> Tide.L1.Record_view
+  Tide.L1.Cli -. "`plan`" .-> Tide.L2.Plan
+  Tide.L1.Cli -. "`run`" .-> Tide.L2.Run
+  Tide.L1.Cli -. "`integrate`" .-> Tide.L2.Integrate
+  Tide.L2.Plan -. "`scanRepoGaps 实时扫描`" .-> Tide.L3.Scan
+  Tide.L2.Plan -. "`saveSprintRecord 写状态`" .-> Tide.L4.Record
+  Tide.L2.Run -. "`每包一个持久会话`" .-> Tide.L3.Acp
+  Tide.L2.Run -. "`额度提示续跑`" .-> Tide.L3.Quota
+  Tide.L2.Run -. "`串行 ensureWorktree`" .-> Tide.L3.Worktree
+  Tide.L2.Run -. "`写状态 / commitSha`" .-> Tide.L4.Record
+  Tide.L2.Integrate -. "`逐包合并与回滚`" .-> Tide.L3.Merge
+  Tide.L2.Integrate -. "`更新状态`" .-> Tide.L4.Record
+  Tide.L2.Integrate -. "`集成分支`" .-> Tide.L4.Branches
+  Tide.L3.Scan -. "`读 ready 故事`" .-> Tide.L4.Blueprint
+  Tide.L3.Scan -. "`可选 change 任务`" .-> Tide.L4.Changes
+  Tide.L3.Acp -. "`在 worktree 内执行`" .-> Tide.L3.Worktree
+  Tide.L3.Worktree -. "`创建 / 清理`" .-> Tide.L4.Worktrees
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class Operator,Tide.L1.Cli,Tide.L1.Record_view,Tide.L2.Integrate,Tide.L2.Plan,Tide.L2.Run,Tide.L3.Scan,Tide.L3.Acp,Tide.L3.Quota,Tide.L3.Merge,Tide.L3.Worktree,Tide.L4.Record,Tide.L4.Branches,Tide.L4.Blueprint,Tide.L4.Changes,Tide.L4.Worktrees primary
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18 stroke:#8D8D8D,stroke-dasharray:8 4

@@ -1,0 +1,235 @@
+{
+  "_note": "trimmed excerpt of a real running sprint record; capturedAt=2026-12-27 21:25 CST; full record ~/.facet/sprint/sprint-1798376623792.json",
+  "capturedAt": "2026-12-27 21:25 CST",
+  "schema": "facet-sprint/1",
+  "sprintId": "sprint-1798376623792",
+  "status": "awaiting_integration",
+  "capacity": 18,
+  "baseSha": "addf8b492bd6119064f22399f9b88c5d20495931",
+  "createdAt": 1798376623792,
+  "worktreeRoot": "/Users/chengsishi/.facet/sprint/sprint-1798376623792",
+  "stats": {
+    "total": 18,
+    "byStatus": {
+      "awaiting_integration": 16,
+      "failed": 2
+    }
+  },
+  "scanStats": {
+    "blueprintsScanned": 55,
+    "activeChangesScanned": 9,
+    "changeGaps": 0,
+    "storyGaps": 224,
+    "total": 224,
+    "skippedExisting": 0,
+    "returned": 200
+  },
+  "filters": {
+    "blueprint": null,
+    "domain": null,
+    "changes": null,
+    "scanBlueprints": true,
+    "scanChanges": false,
+    "limit": 200
+  },
+  "packets": [
+    {
+      "id": "pkt-001",
+      "title": "补全故事：edu-lti LTI 入口路由切 enforce",
+      "blueprint": "agent-rbac",
+      "storyId": "us-rbac-edu-lti-enforce",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-001",
+      "resultMarker": "DONE",
+      "changedFileCount": 4,
+      "lastError": null
+    },
+    {
+      "id": "pkt-002",
+      "title": "补全故事：人机同面",
+      "blueprint": "ai-native-language",
+      "storyId": "us-ainl-human-ai-shared-surface",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-002",
+      "resultMarker": "DONE",
+      "changedFileCount": 11,
+      "lastError": null
+    },
+    {
+      "id": "pkt-003",
+      "title": "补全故事：草稿随便改，发布是独立一步",
+      "blueprint": "artifact-studio",
+      "storyId": "us-as-draft-then-publish",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-003",
+      "resultMarker": null,
+      "changedFileCount": 10,
+      "lastError": null
+    },
+    {
+      "id": "pkt-004",
+      "title": "补全故事：agent 生成单文件看板（两通道数据合并）",
+      "blueprint": "career",
+      "storyId": "us-a-board-refresh",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-004",
+      "resultMarker": "DONE",
+      "changedFileCount": 4,
+      "lastError": null
+    },
+    {
+      "id": "pkt-005",
+      "title": "补全故事：产物留得住，归属可判",
+      "blueprint": "coding-workspace",
+      "storyId": "us-cw-artifacts-persist",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-005",
+      "resultMarker": "DONE",
+      "changedFileCount": 7,
+      "lastError": null
+    },
+    {
+      "id": "pkt-006",
+      "title": "补全故事：原地修改并校验结构",
+      "blueprint": "document-processing",
+      "storyId": "us-dp-edit-in-place",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-006",
+      "resultMarker": "DONE",
+      "changedFileCount": 9,
+      "lastError": null
+    },
+    {
+      "id": "pkt-007",
+      "title": "补全故事：演示租户的科目余额可查，借贷自洽",
+      "blueprint": "erp",
+      "storyId": "us-erp-ledger-balance",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-007",
+      "resultMarker": "DONE",
+      "changedFileCount": 7,
+      "lastError": null
+    },
+    {
+      "id": "pkt-008",
+      "title": "补全故事：登录演示工作区，三步跑通首个取数请求",
+      "blueprint": "investment-research",
+      "storyId": "us-inv-demo-first-run",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-008",
+      "resultMarker": "DONE",
+      "changedFileCount": 9,
+      "lastError": null
+    },
+    {
+      "id": "pkt-009",
+      "title": "补全故事：多文件批量审查并导出批量 CSV",
+      "blueprint": "law-workbench",
+      "storyId": "us-lw-batch-review",
+      "status": "failed",
+      "branch": "sprint/sprint-1798376623792/pkt-009",
+      "resultMarker": "BLOCKED",
+      "changedFileCount": 0,
+      "lastError": "commit failed: The following paths are ignored by one of your .gitignore files:\n.facet-chat-session.json\nhint: Use -f if you really want to add them.\nhint: Disable this message with \"git config set advice.addIgnoredFile false\""
+    },
+    {
+      "id": "pkt-010",
+      "title": "补全故事：按文书口径检索，结果带口径维度",
+      "blueprint": "legal-text",
+      "storyId": "us-lt-caliber-retrieval",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-010",
+      "resultMarker": "DONE",
+      "changedFileCount": 7,
+      "lastError": null
+    },
+    {
+      "id": "pkt-011",
+      "title": "补全故事：任何告警最终能触达人",
+      "blueprint": "ops",
+      "storyId": "us-alert-reaches-human",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-011",
+      "resultMarker": "DONE",
+      "changedFileCount": 5,
+      "lastError": null
+    },
+    {
+      "id": "pkt-012",
+      "title": "补全故事：登录即看到账户摘要、持仓与最近成交",
+      "blueprint": "securities-trading",
+      "storyId": "us-sec-account-summary",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-012",
+      "resultMarker": "DONE",
+      "changedFileCount": 9,
+      "lastError": null
+    },
+    {
+      "id": "pkt-013",
+      "title": "补全故事：一段文本里的法条与指导案例逐条核验现行状态",
+      "blueprint": "serious-text",
+      "storyId": "us-st-authority-verify",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-013",
+      "resultMarker": "DONE",
+      "changedFileCount": 8,
+      "lastError": null
+    },
+    {
+      "id": "pkt-014",
+      "title": "补全故事：agent 接待无缝转人工",
+      "blueprint": "service-desk",
+      "storyId": "us-sd-seamless-handoff",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-014",
+      "resultMarker": "DONE",
+      "changedFileCount": 11,
+      "lastError": null
+    },
+    {
+      "id": "pkt-015",
+      "title": "补全故事：建队即存构建快照——只依赖内部组件，为以后迭代预存必要信息",
+      "blueprint": "team-builder",
+      "storyId": "us-tb-build-snapshot-prefetch",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-015",
+      "resultMarker": "DONE",
+      "changedFileCount": 8,
+      "lastError": null
+    },
+    {
+      "id": "pkt-016",
+      "title": "补全故事：声明式分镜与字幕，改一处重渲染",
+      "blueprint": "video-generation",
+      "storyId": "us-vg-declarative-cut",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-016",
+      "resultMarker": "DONE",
+      "changedFileCount": 13,
+      "lastError": null
+    },
+    {
+      "id": "pkt-017",
+      "title": "补全故事：外部工具经连接器接入，可重指向",
+      "blueprint": "wanxing-runtime",
+      "storyId": "us-wxr-connectors",
+      "status": "awaiting_integration",
+      "branch": "sprint/sprint-1798376623792/pkt-017",
+      "resultMarker": "DONE",
+      "changedFileCount": 4,
+      "lastError": null
+    },
+    {
+      "id": "pkt-018",
+      "title": "补全故事：预算与准入：谁能被调、花多少有硬护栏",
+      "blueprint": "wanxing",
+      "storyId": "us-wx-admission-budget",
+      "status": "failed",
+      "branch": "sprint/sprint-1798376623792/pkt-018",
+      "resultMarker": "BLOCKED",
+      "changedFileCount": 0,
+      "lastError": "commit failed: The following paths are ignored by one of your .gitignore files:\n.facet-chat-session.json\nhint: Use -f if you really want to add them.\nhint: Disable this message with \"git config set advice.addIgnoredFile false\""
+    }
+  ]
+}

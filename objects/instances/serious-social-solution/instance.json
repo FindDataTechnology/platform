@@ -1,0 +1,213 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "serious-social-solution",
+  "title": "严肃社交能力解决方案（智语）",
+  "version": "1.1.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "serious-social",
+  "pack": "serious-social-zhiyu",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "智语（严肃社交）让场主与自己的智能体分身同处语音/会议空间，并延伸到四平台 IM 群与免登访客席位，分身在场与授权状态有单一读面。",
+    "capabilities": [
+      {
+        "id": "co-attend-voice-room",
+        "summary": "人和自己的智能体分身同处一个语音/会议空间，双方发言可分且可回溯",
+        "status": "declared",
+        "roles": [
+          "room-host",
+          "agent-avatar"
+        ]
+      },
+      {
+        "id": "im-bridge-dedup",
+        "summary": "同一场对话可延伸到四平台 IM 群（WeCom/Feishu/Telegram/微信公众号），消息去重不串台",
+        "status": "declared",
+        "roles": [
+          "room-host",
+          "agent-avatar"
+        ]
+      },
+      {
+        "id": "guest-lane",
+        "summary": "网站嵌入的访客席位不登录也能进门，权限止于该场的声明范围",
+        "status": "declared",
+        "roles": [
+          "room-host",
+          "guest",
+          "agent-avatar"
+        ]
+      },
+      {
+        "id": "presence-read",
+        "summary": "「分身此刻是否在场、以谁的授权说话」有单一读面可判",
+        "status": "declared",
+        "roles": [
+          "room-host",
+          "agent-avatar"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "room-host",
+        "required": [
+          "serious-social-zhiyu:co-attend-voice-room",
+          "serious-social-zhiyu:presence-read"
+        ],
+        "optional": [
+          "serious-social-zhiyu:im-bridge-dedup",
+          "serious-social-zhiyu:guest-lane"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "room.create"
+        ]
+      },
+      {
+        "role": "guest",
+        "required": [
+          "serious-social-zhiyu:guest-lane"
+        ],
+        "optional": [],
+        "budget": {
+          "maxTokens": 2500,
+          "maxOptional": 0
+        }
+      },
+      {
+        "role": "agent-avatar",
+        "required": [
+          "serious-social-zhiyu:co-attend-voice-room",
+          "serious-social-zhiyu:presence-read",
+          "serious-social-zhiyu:im-bridge-dedup"
+        ],
+        "optional": [
+          "serious-social-zhiyu:guest-lane"
+        ],
+        "budget": {
+          "maxTokens": 4500,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "room.speak"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "PRODUCT.md:15/34 记载 multi-party rooms where humans and agent avatars share one table，含 WeCom/Feishu bridges 与 embed guest seats；实现面 server/zhiyu-im-bridge.js、zhiyu-manager-mcp.js、capture-room-messages.js（2026-12-16 核）",
+        "source": "packs/serious-social-zhiyu/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "同一场对话可延伸到四平台 IM 群（WeCom/Feishu/Telegram/微信公众号）；WhatsApp/Slack 等未实现渠道不在范围内",
+        "source": "packs/serious-social-zhiyu/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "网站嵌入访客席位不登录也能进门，权限止于该场声明范围；分身在场与授权有单一读面",
+        "source": "packs/serious-social-zhiyu/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "智能体分身的话由模型生成，不是本人事实陈述；重要决定需本人确认",
+        "source": "packs/serious-social-zhiyu/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/serious-social-zhiyu 与 python3 packs/serious-social-zhiyu/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/serious-social-zhiyu/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "分身发言由模型生成，不应作为本人事实陈述；重要决定需要本人确认",
+      "四平台 IM 桥的消息去重、不串台与场内外权限边界需持续回归测试",
+      "当前主要为目录登记与蓝图口径，本包未实跑入口回执；需补端到端样例"
+    ],
+    "next_steps": [
+      "在智语入口跑一场人+分身同场与访客进门的端到端回执",
+      "补四平台 IM 桥去重与串台回归用例",
+      "刷新目录/蓝图快照并复跑校验"
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/serious-social-zhiyu/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/serious-social-zhiyu/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/serious-social-zhiyu/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/serious-social-zhiyu/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/serious-social-zhiyu/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/serious-social-zhiyu/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/serious-social-zhiyu/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/serious-social-zhiyu/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/serious-social-zhiyu/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/serious-social-zhiyu/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/serious-social-zhiyu/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/serious-social-zhiyu 真源生成领域能力解决方案：4 个能力原子 + 3 个岗位档案 + 5 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
+    }
+  ]
+}

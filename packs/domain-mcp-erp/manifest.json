@@ -1,0 +1,94 @@
+{
+  "id": "domain-mcp-erp",
+  "name": "领域 MCP 声明 · ERP",
+  "description": "ERP 领域技能依赖的 MCP 声明：官方 ERP 账本内核的 32 个账本工具；以及 fd-erp-vertical-api 发票只读面的 9 个工具（来源其真实 tool-surface.json，网关入口 /fd-erp-vertical-api/mcp）。只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。",
+  "tags": [
+    "领域解决方案",
+    "MCP",
+    "能力声明"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "notes": "声明来源：远程市场官方领域包（ERP 账本内核能力包）、对象技能目录 objects/skills-catalog.json，以及 fd-erp-vertical-api 仓库 origin/main 的真实工具面 tool-surface.json（mcp-tool-surface/v1，2026-12-29 核对；端点 /fd-erp-vertical-api/mcp，只读发票面）。由 FACET 启动时作为内置声明包刷新。",
+  "identity": {
+    "mark": {
+      "kind": "glyph",
+      "value": "域"
+    }
+  },
+  "mcpServers": [
+    {
+      "registryName": "fd-erp-ledger-mcp",
+      "description": "ERP 账本内核：事件、凭证、费用、对账、信用与规则审批（官方 ERP 账本内核声明的 32 个工具）。",
+      "allowTools": [
+        "approve_billing_rule",
+        "approve_posting_rule",
+        "bill_event",
+        "bill_period_snapshot",
+        "confirm_proposal",
+        "decide_event",
+        "get_fee_detail",
+        "get_recon_report",
+        "ingest_event",
+        "list_billing_rules",
+        "list_credit_reservations",
+        "list_fees",
+        "list_posting_gaps",
+        "list_posting_rules",
+        "list_proposals",
+        "post_event",
+        "project_event",
+        "query_balance",
+        "query_credit",
+        "query_entries",
+        "query_events",
+        "query_object_balance",
+        "reject_proposal",
+        "release_credit",
+        "reserve_credit",
+        "reverse_fee",
+        "run_reconciliation",
+        "simulate_billing",
+        "submit_billing_rule",
+        "submit_event",
+        "submit_posting_rule",
+        "submit_proposal"
+      ]
+    },
+    {
+      "registryName": "fd-erp-vertical-api",
+      "description": "ERP 行业垂直发票只读面：开票申请队列、回执与未开票、进项抵扣、账票核对、发票台账与汇总（真实 tool-surface.json 声明的 9 个只读工具；入口 /fd-erp-vertical-api/mcp）。",
+      "allowTools": [
+        "get_invoice",
+        "invoice_deduction",
+        "invoice_receipt_reconciliation",
+        "invoice_reconciliation",
+        "invoice_summary",
+        "list_invoice_requests",
+        "list_invoices",
+        "receipts_for",
+        "unissued_invoices"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "pack-overview",
+      "entry": "web/index.html",
+      "assetsDir": "web/",
+      "title": "领域 MCP 声明 · ERP · 管理看板",
+      "height": 948,
+      "files": {
+        "web/index.html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>领域 MCP 声明 · ERP · 管理看板</title>\n<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->\n<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>\n</head>\n<body>\n<main>\n<h1>领域 MCP 声明 · ERP · 管理看板</h1>\n<p class=\"sub\">ERP 领域技能依赖的 MCP 声明：官方 ERP 账本内核的 32 个账本工具；以及 fd-erp-vertical-api 发票只读面的 9 个工具（来源其真实 tool-surface.json，网关入口 /fd-erp-vertical-api/mcp）。只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。</p>\n<h2>概览</h2>\n<div class=\"kpi\"><div class=\"k-label\">技能</div><div class=\"k-value\">0</div><div class=\"k-hint\">skills</div></div>\n<div class=\"kpi\"><div class=\"k-label\">岗位</div><div class=\"k-value\">0</div><div class=\"k-hint\">agents</div></div>\n<div class=\"kpi\"><div class=\"k-label\">MCP 服务</div><div class=\"k-value\">2</div><div class=\"k-hint\">mcpServers</div></div>\n<div class=\"kpi\"><div class=\"k-label\">声明工具</div><div class=\"k-value\">41</div><div class=\"k-hint\">allowTools</div></div>\n<h2>在册清单</h2>\n<h3>MCP 服务</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>fd-erp-ledger-mcp</td><td>32 tools</td><td>ERP 账本内核：事件、凭证、费用、对账、信用与规则审批（官方 ERP 账本内核声明的 32 个工具）。</td></tr><tr><td>fd-erp-vertical-api</td><td>9 tools</td><td>ERP 行业垂直发票只读面：开票申请队列、回执与未开票、进项抵扣、账票核对、发票台账与汇总（真实 tool-surface.json 声明的 9 个只读工具；入口 /fd-erp-vertical-api/mcp）。</td></tr></tbody></table>\n<h2>说明</h2>\n<h3>说明</h3><p class=\"prose\">声明来源：远程市场官方领域包（ERP 账本内核能力包）、对象技能目录 objects/skills-catalog.json，以及 fd-erp-vertical-api 仓库 origin/main 的真实工具面 tool-surface.json（mcp-tool-surface/v1，2026-12-29 核对；端点 /fd-erp-vertical-api/mcp，只读发票面）。由 FACET 启动时作为内置声明包刷新。</p>\n<p class=\"sub\">来源：packs/domain-mcp-erp/manifest.json</p>\n</main>\n</body>\n</html>\n",
+        "web/spec.json": "{\n  \"schema\": \"workbench-spec/1\",\n  \"id\": \"pack-overview\",\n  \"surface\": \"dashboard\",\n  \"domain\": \"pack\",\n  \"title\": \"领域 MCP 声明 · ERP · 管理看板\",\n  \"subtitle\": \"ERP 领域技能依赖的 MCP 声明：官方 ERP 账本内核的 32 个账本工具；以及 fd-erp-vertical-api 发票只读面的 9 个工具（来源其真实 tool-surface.json，网关入口 /fd-erp-vertical-api/mcp）。只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。\",\n  \"sources\": {},\n  \"groups\": [\n    {\n      \"id\": \"overview\",\n      \"title\": \"概览\",\n      \"widgets\": [\n        {\n          \"id\": \"kpi-skills\",\n          \"type\": \"metric\",\n          \"title\": \"技能\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"skills\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-agents\",\n          \"type\": \"metric\",\n          \"title\": \"岗位\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"agents\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-mcp\",\n          \"type\": \"metric\",\n          \"title\": \"MCP 服务\",\n          \"static\": true,\n          \"value\": 2,\n          \"hint\": \"mcpServers\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-tools\",\n          \"type\": \"metric\",\n          \"title\": \"声明工具\",\n          \"static\": true,\n          \"value\": 41,\n          \"hint\": \"allowTools\",\n          \"span\": {\n            \"col\": 1\n          }\n        }\n      ]\n    },\n    {\n      \"id\": \"roster\",\n      \"title\": \"在册清单\",\n      \"widgets\": [\n        {\n          \"id\": \"table-mcp\",\n          \"type\": \"table\",\n          \"title\": \"MCP 服务\",\n          \"static\": true,\n          \"rowKey\": \"name\",\n          \"span\": {\n            \"col\": 3\n          },\n          \"columns\": [\n            {\n              \"key\": \"name\",\n              \"header\": \"名称\"\n            },\n            {\n              \"key\": \"kind\",\n              \"header\": \"类型\"\n            },\n            {\n              \"key\": \"detail\",\n              \"header\": \"说明\"\n            }\n          ],\n          \"rows\": [\n            {\n              \"name\": \"fd-erp-ledger-mcp\",\n              \"kind\": \"32 tools\",\n              \"detail\": \"ERP 账本内核：事件、凭证、费用、对账、信用与规则审批（官方 ERP 账本内核声明的 32 个工具）。\"\n            },\n            {\n              \"name\": \"fd-erp-vertical-api\",\n              \"kind\": \"9 tools\",\n              \"detail\": \"ERP 行业垂直发票只读面：开票申请队列、回执与未开票、进项抵扣、账票核对、发票台账与汇总（真实 tool-surface.json 声明的 9 个只读工具；入口 /fd-erp-vertical-api/mcp）。\"\n            }\n          ]\n        }\n      ]\n    },\n    {\n      \"id\": \"notes\",\n      \"title\": \"说明\",\n      \"widgets\": [\n        {\n          \"id\": \"notes\",\n          \"type\": \"text\",\n          \"title\": \"说明\",\n          \"static\": true,\n          \"span\": {\n            \"col\": 3\n          },\n          \"text\": \"声明来源：远程市场官方领域包（ERP 账本内核能力包）、对象技能目录 objects/skills-catalog.json，以及 fd-erp-vertical-api 仓库 origin/main 的真实工具面 tool-surface.json（mcp-tool-surface/v1，2026-12-29 核对；端点 /fd-erp-vertical-api/mcp，只读发票面）。由 FACET 启动时作为内置声明包刷新。\"\n        }\n      ]\n    }\n  ]\n}\n"
+      }
+    }
+  ],
+  "i18n": {
+    "en": {
+      "name": "Domain MCP Declarations · ERP",
+      "description": "MCP declarations used by ERP-domain skills: 32 ledger tools from the official ERP ledger core plus 9 read-only invoice tools from fd-erp-vertical-api (source: its real tool-surface.json; gateway endpoint /fd-erp-vertical-api/mcp). Declarations only — no skill bodies or credentials; connections are still resolved by the local MCP catalog/registry/mcp.json.",
+      "notes": "Sources: the official remote-market ERP Ledger Core pack, objects/skills-catalog.json, and the real tool-surface.json (mcp-tool-surface/v1, checked 2026-12-29; endpoint /fd-erp-vertical-api/mcp, read-only invoice surface) from fd-erp-vertical-api origin/main. Refreshed at FACET startup as a builtin declaration pack."
+    }
+  }
+}

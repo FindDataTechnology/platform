@@ -1,0 +1,140 @@
+# 02 · 产品交付图（canonical 真源；PNG/HTML 由 render-views.mjs 渲染）
+# 槽位：② 产品交付图 ｜ rev: 1 ｜ 更新：2026-12-28
+# 口径：stage_status / outcome_status 定义见 05-glossary-and-rules.yaml
+
+schema: "delivery-map/1"
+slot: "delivery-map"
+project: "facet-commitment-market"
+rev: 1
+updated: "2026-12-28"
+eyebrow: "领域解决方案 · 谦面 Facet / facet"
+title: "承诺市场（求职/招聘 · 双边可裁） · 产品交付图"
+sub: "承诺市场是「可裁承诺」的交易基础设施：需求方把岗位立成承诺（交付/拒收、判据及版本、期限、在险额）， 供给方带可复跑证据竞契，非执行者按冻结判据裁决；竞价有证据门槛、组合有风险预算、裁决有异议通道， 每一环都留下可复核的凭证，而不是口头自述和一次终局。\n主链路：入口 → 能力装配 → 执行取证 → 交付 → 边界异常；状态枚举全部命中 05 口径表。"
+inputs:
+  label: "输入"
+  chips:
+    - text: "输入：读取承诺 cm-seed20261206 与裁决 v-seed20261206，说明它…"
+      tone: "blue"
+    - text: "入口：承诺市场 · 需求方（facet_pack）"
+      tone: "teal"
+    - text: "能力面：packs 5 / MCP 7"
+      tone: "slate"
+    - text: "证据：3 条目录证据 · stale 0 条"
+      tone: "green"
+  guard: "边界：不做岗位列表站，也不做简历解析、简历匹配或 ATS 内嵌"
+footer_source: "FACET domains.json#commitment-market（2026-12-26T21:35:20+00:00） · sources/product-blueprints/commitment-market.yaml v2 · 本包 01/05/06"
+stations:
+  - id: "entry"
+    num: "01"
+    title: "入口与请求"
+    command: "https://facet.finddatatech.cloud/#/packs/sZCzVC4Jg6NOdg5JfdPFdQ  ·  facet_pack"
+    desc: "读取承诺 cm-seed20261206 与裁决 v-seed20261206，说明它为何曾通过、又为何已标陈旧。"
+    outputs:
+      - "请求：读取承诺 cm-seed20261206 与裁决 v-seed20261206，说明它为何曾通过、又为何已标陈旧。"
+      - "入口：承诺市场 · 需求方（facet_pack） · access=public · state=surface-only"
+    exits:
+      kind: "stage"
+      states:
+        - "intake_grounded"
+    badges:
+      - text: "无 demo prompt"
+        tone: "a"
+  - id: "assemble"
+    num: "02"
+    title: "能力装配"
+    command: "packs 5 / MCP 7"
+    desc: "供给方竞契并附证据；判据派发后冻结，执行者不得自证"
+    outputs:
+      - "packs：承诺市场 · 需求方、承诺市场 · 供给方"
+      - "MCP：fd-find-data-business-mcp、fd-legal-search-mcp、fd-info"
+    exits:
+      kind: "stage"
+      states:
+        - "capability_assembled"
+  - id: "execute"
+    num: "03"
+    title: "执行与取证"
+    command: "facet"
+    desc: "非执行者裁决入账；判据升版或到期即标陈旧，需复跑才恢复现行"
+    outputs:
+      - "执行口径：非执行者裁决入账；判据升版或到期即标陈旧，需复跑才恢复现行"
+      - "证据步骤：供给方竞契并附证据；判据派发后冻结，执行者不得自证"
+      - "证据读数：目录未附逐条读数，需以实际入口回执为准"
+    exits:
+      kind: "stage"
+      states:
+        - "execution_grounded"
+    badges: []
+  - id: "deliver"
+    num: "04"
+    title: "交付结果"
+    command: "一份承诺写清交付与拒收、判据及其版本、期限与在险额"
+    desc: "把岗位打包变成可裁承诺：判据冻结、执行者不自证、通过会过期——卖的是可复跑的凭证，不是招聘软件。"
+    outputs:
+      - "目录 O1：一份承诺写清交付与拒收、判据及其版本、期限与在险额"
+      - "目录 O2：裁决由非执行者按冻结判据给出，分通过/失败/无法判定三态，且会标陈旧"
+      - "蓝图 O1：承诺四件齐备（交付/拒收、判据及版本、期限、在险额），裁决由非执行者按冻结判据给出三态（pass/fa…"
+      - "蓝图 O2：竞价有证据门槛：竞价书与承诺 id、判据版本绑定，每条判据至少一条可复跑证据；引用陈旧裁决的证据不被计入"
+    exits:
+      kind: "stage"
+      states:
+        - "artifact_ready"
+  - id: "boundary"
+    num: "05"
+    title: "边界与异常出口"
+    command: "边界：不做岗位列表站，也不做简历解析、简历匹配或 ATS 内嵌"
+    desc: "越界、缺凭据、证据 stale 或源不可达时必须如实标注；不补造、不外推、不把规划口径写成线上实测。"
+    outputs:
+      - "边界：平台不代赔、不做无限责任，也不保证录用"
+      - "边界：试作必须写清范围、付费与同意三件套"
+    exits:
+      kind: "outcome"
+      states:
+        - "delivered"
+    outcomes:
+      - label: "已交付（按目录/蓝图口径，带来源与边界）"
+        state: "delivered"
+      - label: "降级（证据 stale / 入口受限，显式标注）"
+        state: "degraded"
+        note: "（目录 stale 0 条）"
+      - label: "阻断（缺凭据 / 通道未开 / 上游失败）"
+        state: "blocked"
+      - label: "越界（超出领域边界或受众不适用）"
+        state: "out_of_scope"
+status_legend:
+  title: "状态图例（outcome_status · 汇总层）"
+  rows:
+    - state: "delivered"
+      tone: "g"
+      text: "结果按目录/蓝图口径交付，带来源与边界"
+    - state: "degraded"
+      tone: "a"
+      text: "入口/证据受限或 stale，必须显式标注"
+    - state: "blocked"
+      tone: "r"
+      text: "缺凭据、通道未开或上游失败，停止外推"
+    - state: "out_of_scope"
+      tone: "v"
+      text: "超过领域边界或受众不适用，转人工/退回"
+key_numbers:
+  title: "关键数字（来自目录与蓝图）"
+  items:
+    - v: "v2"
+      k: "产品蓝图版本"
+    - v: "0"
+      k: "目录 faces"
+    - v: "7"
+      k: "MCP / 工具数"
+    - v: "3 / 0"
+      k: "solves 证据 / stale"
+    - v: "3"
+      k: "用户故事"
+    - v: "7"
+      k: "outcomes（蓝图+目录）"
+boundary:
+  title: "明确不做"
+  items:
+    - "不做岗位列表站，也不做简历解析、简历匹配或 ATS 内嵌"
+    - "平台不代赔、不做无限责任，也不保证录用"
+    - "试作必须写清范围、付费与同意三件套"
+    - "不做岗位列表站、简历解析/匹配或 ATS 一体机——求职者工具（投递/跟进/简历）归 career.yaml 的用户层产品"

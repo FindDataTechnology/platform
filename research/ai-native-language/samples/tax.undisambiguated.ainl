@@ -1,0 +1,7 @@
+# 来源：个人所得税预扣率表（综合所得适用）与解释原文片段，未做编译期消歧。
+clause tax.quick_deduction
+  text "全年应纳税所得额超过36000元至144000元的部分，税率为10%，速算扣除数为2520元"
+  modality permission possibility
+  bound unspecified
+  threshold 36000
+end

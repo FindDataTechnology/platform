@@ -1,0 +1,76 @@
+{
+  "schema": "frontend-ci-evidence-index/1",
+  "updatedAt": "2027-01-01T11:58:52.539Z",
+  "iterations": [
+    {
+      "iterationId": "frontend-ci-53134318194",
+      "runId": "53134318194",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53134318194",
+      "sourceMainCommit": "346ca56eee1c5bc707906a795fe95cfe9216d834",
+      "generatedAt": "2027-01-01T11:50:16Z",
+      "ingestedAt": "2027-01-01T11:58:52.539Z",
+      "verdict": "pass",
+      "bundleId": "frontend-ci-evidence-53134318194",
+      "path": "docs/verification/frontend-ci/manifest.json",
+      "mobileGatesRunId": "53134107609",
+      "appE2eRunId": "53107078607",
+      "criteriaHash": "1eec3fe636315afd"
+    },
+    {
+      "iterationId": "frontend-ci-53117754275",
+      "runId": "53117754275",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53117754275",
+      "sourceMainCommit": "b4e563b1d64041d30d043acee3d2a2db7885f37c",
+      "generatedAt": "2027-01-01T09:13:27Z",
+      "ingestedAt": "2027-01-01T09:18:57.606Z",
+      "verdict": "pass",
+      "bundleId": "frontend-ci-evidence-53117754275",
+      "path": "docs/verification/frontend-ci/manifest.json",
+      "mobileGatesRunId": "53107074868",
+      "appE2eRunId": "53107078607",
+      "criteriaHash": "1eec3fe636315afd"
+    },
+    {
+      "iterationId": "frontend-ci-53112574981",
+      "runId": "53112574981",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53112574981",
+      "sourceMainCommit": "30f50d31dfae9b511e1bb9dcc439bdd88a3a6db9",
+      "generatedAt": "2027-01-01T08:23:21Z",
+      "ingestedAt": "2027-01-01T08:26:04.549Z",
+      "verdict": "pass",
+      "bundleId": "frontend-ci-evidence-53112574981",
+      "path": "docs/verification/frontend-ci/manifest.json",
+      "mobileGatesRunId": "53107074868",
+      "appE2eRunId": "53107078607",
+      "criteriaHash": "1eec3fe636315afd"
+    },
+    {
+      "iterationId": "frontend-ci-53107316598",
+      "runId": "53107316598",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107316598",
+      "sourceMainCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
+      "generatedAt": "2027-01-01T07:32:09Z",
+      "ingestedAt": "2027-01-01T07:42:08.511Z",
+      "verdict": "pass",
+      "bundleId": "frontend-ci-evidence-53107316598",
+      "path": "docs/verification/frontend-ci/manifest.json",
+      "mobileGatesRunId": "53107074868",
+      "appE2eRunId": "53088469470",
+      "criteriaHash": "1eec3fe636315afd"
+    },
+    {
+      "iterationId": "frontend-ci-53105703657",
+      "runId": "53105703657",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53105703657",
+      "sourceMainCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
+      "generatedAt": "2027-01-01T07:16:40Z",
+      "ingestedAt": "2027-01-01T07:17:37.155Z",
+      "verdict": "pass",
+      "bundleId": "frontend-ci-evidence-53105703657",
+      "path": "docs/verification/frontend-ci/manifest.json",
+      "mobileGatesRunId": "53088469461",
+      "appE2eRunId": "53088469470",
+      "criteriaHash": "1eec3fe636315afd"
+    }
+  ]
+}

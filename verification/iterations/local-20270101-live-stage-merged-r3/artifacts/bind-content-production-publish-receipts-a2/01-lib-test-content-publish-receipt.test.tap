@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: A1 已完成的上传提交回写回执：六项齐全；缺任一项即不完整回执并点名
+ok 1 - A1 已完成的上传提交回写回执：六项齐全；缺任一项即不完整回执并点名
+  ---
+  duration_ms: 88.1925
+  type: 'test'
+  ...
+# Subtest: A2 记为已发布必须有平台侧可见证据；只见发布成功页记为待复核且判红
+ok 2 - A2 记为已发布必须有平台侧可见证据；只见发布成功页记为待复核且判红
+  ---
+  duration_ms: 175.030083
+  type: 'test'
+  ...
+# Subtest: 清单抽取 + 审计：已发布任务附证据分类，缺字段/只发布成功页都被点名
+ok 3 - 清单抽取 + 审计：已发布任务附证据分类，缺字段/只发布成功页都被点名
+  ---
+  duration_ms: 0.930541
+  type: 'test'
+  ...
+# Subtest: 错误边界：CLI 缺参数 exit 2、坏 JSON exit 2、文件缺失 exit 2；输入形状非法 exit 2
+ok 4 - 错误边界：CLI 缺参数 exit 2、坏 JSON exit 2、文件缺失 exit 2；输入形状非法 exit 2
+  ---
+  duration_ms: 342.782083
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 707.555083

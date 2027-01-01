@@ -1,0 +1,51 @@
+{
+  "schema": "ability/1",
+  "id": "lesson-preparation",
+  "name": "备课与课堂",
+  "description": "用启材许可目录备一课并出题评分：生成带逐条素材署名与许可层的课纲、题目与量规，审计课程能否商用，并把许可合规的素材包变成互动课堂。",
+  "owner": "finddata/education",
+  "domain": "education",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "用启材许可目录备一课并出题评分：生成带逐条素材署名与许可层的课纲、题目与量规，审计课程能否商用，并把许可合规的素材包变成互动课堂。",
+    "boundary": "迁移自 web/public/domains.json（domain=education, packId=FOiQib_-akGSs2Z7A6ptSQ）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "edu-lesson-plan",
+      "content": "---\nname: edu-lesson-plan\ndescription: 用启材许可目录备一课：确认主题/学段/课时 → 检索带许可层的素材 → 产出课纲、每节素材与署名、许可风险与缺口；可导出课程 JSON/.imscc。素材未连时如实降级，不编造引用。\n---\n\n# 启材备课（edu-lesson-plan）\n\n## 何时用\n\n教师/教研员给定一个主题（或一章教材大纲），要一份**能落地**的备课包：课纲、每节用什么素材、每条的许可与署名、哪里没料。\n\n## 工作流\n\n1. **确认口径**：主题、学段/年级、课时数、用途（`commercial` 商用课程 / `noncommercial` 校内使用）。用途决定许可闸，**不得猜**。\n2. **看目录概况**：调 `edu_overview` 取各许可层计数与逐通道 `latest as_of`；把 as_of 写进交付物，不写成永久事实。\n3. **取料**：按概念逐条调 `edu_search`（中文词可先用通用学科词表转英文）；每条记录 `resource_id`、标题、`license_layer`、`commercial_ok`、`source_url`、`creator`、`as_of`、`body_state`。需要确认边界时调 `edu_item_detail`。\n4. **许可闸**：目标是商用 → 丢弃 `commercial_ok=false` 与许可未知；任何目标 → 丢弃缺 `source_url` / 缺 `as_of` / 缺许可的候选。卡层（`metadata_only`）只给外链，不引用正文。\n5. **成课**：输出课纲（章节/小节，每节 1–3 条素材）+ 每节教学要点 + 作业建议。每条素材必须带署名块：`标题 — 创作者 (许可) 来源URL`。\n6. **缺口**：目录覆盖不足时写 `gaps`（缺哪些概念、是 `no_match` 还是通道故障），**不得**用模型生成内容冒充素材。可用模型写教学建议，但必须与「素材」分栏标注。\n7. **导出（环境允许时）**：在 fd-industry-data 仓内可跑\n   `python -m edu_assembly.cli --store <catalog.jsonl> --topic <主题> --target-use <用途> --out <目录>`，\n   产出 `course.json` / `license_manifest.json` / `course.imscc`；用 `python -m edu_assembly.check_consistency --dir <目录>` 三方对账。\n\n## 硬约束\n\n- 素材只能来自 `edu_search`/`edu_item_detail` 的返回，禁止编造标题、链接、许可或作者。\n- 许可层与 `commercial_ok` 原样转述，不美化；NC 素材不得进入商用课。\n- 目录不可达时：明确说「目录通道不可达（原因）」，未取到的部分不得声称已覆盖。\n- 交付物附一行：许可以条目 `as_of` 时点的原站声明为准，正式商用前请复核。\n\n## 降级路径\n\n- 无 MCP 连接：只用用户提供的素材清单做结构整理，逐条标 `[未核许可]`，并说明未连接启材目录。\n- 目录有结果但稀疏：按 `gaps` 如实报，给出「需要补充的素材类型」，不硬凑课时。\n"
+    },
+    {
+      "name": "edu-quiz-rubric",
+      "content": "---\nname: edu-quiz-rubric\ndescription: 基于已选启材素材出题并给评分量规：每题引用素材条目与来源，卡层素材只出外链不引正文；输出题目、参考答案、评分标准与许可提示。\n---\n\n# 启材出题与量规（edu-quiz-rubric）\n\n## 何时用\n\n课纲/素材清单已定，要配套练习、小测与评分量规；要求题目可回溯到具体素材，且不越许可边界。\n\n## 工作流\n\n1. **收输入**：主题、学段、题量、题型（选择/简答/案例）、每题绑定的素材 `resource_id`（没有就先走 `edu_search` 取料，规则同 `edu-lesson-plan`）。\n2. **核对素材**：对每个 `resource_id` 调 `edu_item_detail`，确认许可层与 `body_state`；卡层素材只能基于**公开元数据**（标题/主题/外链）出题，MUST NOT 引用其正文。\n3. **出题**：每题写：题干、参考答案、对应素材（`resource_id` + 署名块）、考察点。题干不得整段复制受版权保护的原文；需要引用时不超过一句并标注来源。\n4. **量规**：给 3–5 档评分标准（维度 × 档位 × 描述），维度与题目考察点一一对应；主观题给可观察的判定语，不给模糊的「好/不好」。\n5. **许可提示**：列出本题组涉及的许可层汇总；商用场景下 NC 素材的题目不得进入付费交付。\n6. **自检**：逐题回查——题干是否可追溯到素材？引用是否超短引用？卡层是否只用了元数据？\n\n## 硬约束\n\n- 不得编造素材标题/链接/作者/许可；所有引用必须来自工具返回。\n- 不得把卡层素材的正文写进题干、答案或解析。\n- 目录不可达时：明确标注，题目只能基于用户提供的材料，并逐题标 `[未核许可]`。\n\n## 输出格式\n\n```\n## 题目\n1. [题型] 题干 —— 素材: <resource_id>（<署名>）\n## 参考答案\n## 评分量规\n| 维度 | 优秀 | 合格 | 待改进 |\n## 许可提示\n```\n"
+    },
+    {
+      "name": "edu-license-audit",
+      "content": "---\nname: edu-license-audit\ndescription: 审一份课纲/课程 JSON/素材清单的许可：逐条核许可层与 commercial_ok，给课程级可否商用结论、必需署名与仅外链条目，指出缺来源/缺采集时间的条目并给替换建议。\n---\n\n# 启材许可审计（edu-license-audit）\n\n## 何时用\n\n课程/课件准备对外交付（尤其商用）前，检查素材许可是否站得住：哪些能落库、哪些只能外链、哪些必须换掉。\n\n## 工作流\n\n1. **收清单**：课程 JSON、课纲、或素材 `resource_id` 列表。没有 `resource_id` 的先按标题在目录里检索对齐，对不上的标 `未在册`。\n2. **逐条核**：对每条调 `edu_item_detail`（或读课程 JSON 的 `citation`），记录：`license_layer`、`commercial_ok`、`source_url`、`as_of`、`body_state`。\n3. **判四类**：\n   - 放行：许可明确且满足用途；\n   - 仅外链：卡层/`metadata_only`，只能给原站链接；\n   - 拦截：`commercial_ok=false` 用于商用、或许可未知；\n   - 缺证：缺来源 URL / 缺采集时间 / 目录中查不到。\n4. **课程级结论**：只要有一条拦截或未知，课程级 `commercial_ok` 必须为 false；MUST NOT 用「多数可商用」下结论。\n5. **替换建议**：对拦截/缺证件，用 `edu_search` 找同类可商用素材（`commercial_ok=true`），给 1–3 个候选与署名；找不到就说找不到。\n6. **输出**：逐条表格 + 聚合结论 + 必需署名清单 + 仅外链清单 + 待处理项。\n\n## 硬约束\n\n- 许可结论只能来自条目字段（`license_layer`/`commercial_ok`）与原站声明；不得凭常识推断「CC 一般都能商用」。\n- 不提供法律意见；交付末尾附一句：许可以原站声明为准，正式商用请法务复核。\n- 目录不可达时：只做结构审计（缺哪些字段），不得给出「可商用」结论。\n\n## 输出格式\n\n```\n| 条目 | 许可层 | 可商用 | 来源 | as_of | 判定 |\n## 课程级结论\ncommercial_ok: true|false（理由）\n必需署名: ...\n仅外链: ...\n待处理: ...\n```\n"
+    },
+    {
+      "name": "edu-classroom",
+      "content": "---\nname: edu-classroom\ndescription: 把一课素材变成可上的互动课堂：用 classroom_material 生成许可合规素材，classroom_generate 提交 OpenMAIC 生成，classroom_status 取课堂链接；署名与 NC 标注随素材进入课堂。\n---\n\n# 启材互动课堂（edu-classroom）\n\n## 何时用\n\n课纲/素材已定，要「当场能上」的互动课堂（AI 老师 + AI 同学 + 幻灯片 + 测验）。\n\n## 工作流\n\n1. **先有课程产物**：用 `edu-lesson-plan` 产出 course JSON（含 `outline`、`citation`、`license_manifest`）。没有就先回去备课，不要凭空生成。\n2. **生成素材**：调 `classroom_material(course=...)`，得到 `material_markdown` 与 `requirement`。素材里每条带标题、来源、许可层、commercial_ok、delivery、item_id、as_of；卡层只有外链。\n3. **检查许可**：商用场景下，素材里出现 `commercial_ok=false` 或 NC 时，必须在 requirement 里保留「不可用于付费内容」的约束；不要把 NC 条目删掉掩饰覆盖。\n4. **提交生成**：调 `classroom_generate(requirement=..., material_markdown=..., wait=false)`，拿 `run_id`。生成通常 5–20 分钟，不要在一个回合里死等；告诉用户稍后取。\n5. **查结果**：`classroom_status(run_id=...)`；`status=succeeded` 时返回 `classroom` 链接。失败/超时如实报，不编造课堂。\n6. **交付**：课堂链接 + 素材许可摘要（可商用/仅外链/必需署名）+ 缺口。\n\n## 硬约束\n\n- 只生成素材来自启材目录的课堂；不得把未判许可的内容塞进 `material_markdown`。\n- 不得改写成正文：卡层素材在课堂里只能以链接/元数据出现。\n- 生成失败、排队超时、通道不可达都要显式报因；不得用「已生成」占位。\n- 课堂链接属于当前 OpenMAIC 部署，可能只在内部网络可达；对外分享前确认可达性。\n\n## 工具面\n\n- `classroom_material` — 课程 → 素材 Markdown + requirement\n- `classroom_generate` — 提交生成任务（`wait=false` 立即返回）\n- `classroom_status` — 查询状态与课堂 URL\n"
+    }
+  ],
+  "mcpServers": [
+    {
+      "registryName": "edu-catalog",
+      "allowTools": [],
+      "endpoint": "https://mcp.finddatatech.cloud/edu-catalog/mcp"
+    },
+    {
+      "registryName": "edu-classroom",
+      "allowTools": [],
+      "endpoint": "https://mcp.finddatatech.cloud/edu-classroom/mcp"
+    },
+    {
+      "registryName": "edu-learning",
+      "allowTools": [],
+      "endpoint": "https://mcp.finddatatech.cloud/edu-learning/mcp"
+    }
+  ],
+  "permissions": []
+}

@@ -1,0 +1,5 @@
+{
+  "schema": "mobile-console-allowlist/1",
+  "note": "视口门的控制台 / HTTP 豁免清单。每条必须窄（不许通配，代码里 isCatchAllPattern 会拒）、必须写 reason（为什么不是页面缺陷）、必须写 review（什么时候该删）、并限定 condition=loopback。当前清单为空：api-backed CI lane 已起独立 FACET 服务（/api/abilities 200）、单进程 server.js 对 POST /api/warm 回 202、未挂智语壳的部署由 /api/config.zhiyuEnabled=false 让前端跳过通知轮询，11 条路由不再需要任何回环豁免换绿。新增条目必须证明是环境回声而非页面缺陷，并同步更新 test/mobile-console-verdict.test.mjs 的空清单断言。另：web/index.html 第 43 行的万星跨线副驾 loader 在 --allow-external 跑法下会因万星 CORS 白名单不含回环源而报错，故意不豁免——那要上生产域名去查（若生产也拦就是真缺陷）。",
+  "entries": []
+}

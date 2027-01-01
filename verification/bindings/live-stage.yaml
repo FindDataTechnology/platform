@@ -1,0 +1,309 @@
+schema: tide-verification-bindings/1
+domain: live-stage
+bindings:
+- id: bind-live-stage-orch-1
+  blueprint: product-blueprints/live-stage.yaml
+  story: us-live-stage-orchestration-loop
+  scenario: acc-live-stage-orch-1
+  title: live-stage 领域的长程编排与自迭代闭环
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-orchestration-loop --scenario acc-live-stage-orch-1：读取真实 product-blueprints/live-stage.yaml 与 verification/bindings 分片做领域编排巡检，实测切出 8 个互不重叠工作包/8 包占 8 槽/30 条绑定；wrapper live-stage/test/orch-stories.test.mjs 用例实跑通过，无桩。
+  tests:
+  - kind: node
+    file: live-stage/test/orch-stories.test.mjs
+- id: bind-live-stage-orch-2
+  blueprint: product-blueprints/live-stage.yaml
+  story: us-live-stage-acp-packet-parallel
+  scenario: acc-live-stage-pkt-1
+  title: live-stage 的 18 槽工作包切分与 ACP 并行派发
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-acp-packet-parallel --scenario acc-live-stage-pkt-1：读取真实 product-blueprints/live-stage.yaml 与 verification/bindings 分片做领域编排巡检，实测切出 8 个互不重叠工作包/8 包占 8 槽/30 条绑定；wrapper live-stage/test/orch-stories.test.mjs 用例实跑通过，无桩。
+  tests:
+  - kind: node
+    file: live-stage/test/orch-stories.test.mjs
+- id: bind-live-stage-orch-3
+  blueprint: product-blueprints/live-stage.yaml
+  story: us-live-stage-evidence-self-iteration
+  scenario: acc-live-stage-iter-1
+  title: live-stage 场景级验证绑定与自迭代收敛
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-evidence-self-iteration --scenario acc-live-stage-iter-1：读取真实 product-blueprints/live-stage.yaml 与 verification/bindings 分片做领域编排巡检，实测切出 8 个互不重叠工作包/8 包占 8 槽/30 条绑定；wrapper live-stage/test/orch-stories.test.mjs 用例实跑通过，无桩。
+  tests:
+  - kind: node
+    file: live-stage/test/orch-stories.test.mjs
+- id: bind-live-stage-orch-loop-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: us-live-stage-orchestration-loop
+  scenario: acc-live-stage-orch-2
+  title: 编排模块缺失 → 批次验收如实报 gap，不把 scaffold 当 implemented
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-orchestration-loop --scenario acc-live-stage-orch-2（live-stage/test/orch-stories.test.mjs 断言 exit 0、stdout 为 pass 行且含「范式门如实报 gap」「不冒充 implemented」）；脚本真读仓内 live-stage 蓝图与模块 implementation.json、平台能力注册表。
+  tests:
+  - kind: node
+    file: live-stage/test/orch-stories.test.mjs
+- id: bind-live-stage-pkt-conflict-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: us-live-stage-acp-packet-parallel
+  scenario: acc-live-stage-pkt-2
+  title: 工作包所有权/绑定分片冲突闸会响，冲突包被拒或重切分片
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-acp-packet-parallel --scenario acc-live-stage-pkt-2（live-stage/test/orch-stories.test.mjs 断言真实计划 0 冲突、合成 story 重叠与分片重复两类冲突均被检出）。
+  tests:
+  - kind: node
+    file: live-stage/test/orch-stories.test.mjs
+- id: bind-live-stage-iter-gap-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: us-live-stage-evidence-self-iteration
+  scenario: acc-live-stage-iter-2
+  title: 未闭合缺口如实标 gap 进入下一轮
+  evidenceMode: real
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-live-stage-evidence-self-iteration --scenario acc-live-stage-iter-2（live-stage/test/orch-stories.test.mjs 断言编排评估如实记 gap：domain-pinned 等，报告与逐项检查一致）。
+  tests:
+  - kind: node
+    file: live-stage/test/orch-stories.test.mjs
+- id: bind-live-stage-corpus-versioned-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-corpus-versioned
+  scenario: A1
+  title: active.json 指向存在的版本时返回该版本语料与版本名
+  evidenceMode: real
+  note: 真读仓内 live-stage/content/active.json 与 content/corpora 版本文件（非夹具），验证默认根相对仓根解析。
+  tests:
+  - kind: node
+    file: live-stage/test/active-version.test.mjs
+- id: bind-live-stage-corpus-versioned-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-corpus-versioned
+  scenario: A2
+  title: 坏版本名抛错并列出可用版本，不静默回落（spy 断言未读其它版本）
+  evidenceMode: real
+  note: 临时真盘目录写入 active.json + corpora 夹具；用 node:test mock 监视 fs.readFileSync，断言只尝试读 active.json 指定的那个版本。
+  tests:
+  - kind: node
+    file: live-stage/test/active-version.test.mjs
+- id: bind-live-stage-hall-public-join-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-hall-public-join
+  scenario: A1
+  title: 公开基址入场全流程（身份→方案卡→对话→留资）真起可走；缺公开配置非零退出
+  evidenceMode: real
+  note: 2027-01-01 真跑 hall-public-join.test.mjs A1：真 createHallApp({root:临时目录, hallBase:"https://hall.example.test"}) 起真 HTTP 服务——GET / 200 含 https://hall.example.test/join 与 /qr.png、GET /join 200 含「先选一下你的身份」「小言 · 寻数」，两页均无内网/tailscale/localhost 地址；POST /api/identity {identity:"founder"} 返回方案卡 潮汐 Tide · 个人版工作台 + bullets + pct；POST /api/chat 两条后 askLead=true；POST /api/lead 落 hall-leads.jsonl 1 行 contact=wx-demo-001 identity=founder；/api/stats count=1 leads=1 publicReachable=true reachability.kind=public。另 hall-base.test.mjs 真子进程验缺配置非零退出点名 HALL_BASE/hall-config.json、端口不可连、resolveHallBase 四分支与 hall.mjs 源码无内网字面值。真·外网手机扫码需公网入口+真机 → env_gated BLOCKED。
+  tests:
+  - kind: node
+    file: live-stage/test/hall-public-join.test.mjs
+  - kind: node
+    file: live-stage/test/hall-base.test.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-public-hall.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-leads-api.mjs
+- id: bind-live-stage-hall-public-join-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-hall-public-join
+  scenario: A2
+  title: 只有 tailscale/私网可达的入场地址判未达成（CLI exit 1、hall 日志与 /api/stats 如实标注）
+  evidenceMode: real
+  note: 2027-01-01 真跑 hall-public-join.test.mjs A2：classifyHallBase 判 <tailnet-ip> → tailscale、192.168.31.40 与 10.8.0.9 → private、127.0.0.1/localhost → loopback、studio.tailnet.ts.net → tailscale、单标签主机名 → private、非法 URL → invalid，hall.example.test 与 8.8.8.8 → public；CLI check-hall-public.mjs --base http://<tailscale-ip>:8790 exit 1 且 stdout 匹配 PUBLIC_ENTRY NOT_ACHIEVED .*tailscale.*A2 判未达成，公开基址 exit 0 PUBLIC_ENTRY ACHIEVED，缺配置 exit 2 PUBLIC_ENTRY UNKNOWN 点名 HALL_BASE；真起 hall.mjs 子进程（HALL_BASE=该 tailscale 地址，临时 LIVE_STAGE_ROOT + 随机端口）日志打 PUBLIC ENTRY NOT ACHIEVED（tailscale），/api/stats publicReachable=false、reachability.kind=tailscale、reason 匹配 CGNAT|tailscale。整套 live-stage/test/ 34/34 绿、check-repo-hygiene ok。
+  tests:
+  - kind: node
+    file: live-stage/test/hall-public-join.test.mjs
+- id: bind-live-stage-reproducible-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-reproducible-in-repo
+  scenario: A1
+  title: 语料默认根相对仓根解析，换 cwd 仍能读到现行版本
+  evidenceMode: real
+  note: 从系统临时目录起干净子进程（不设 LIVE_CONTENT）动态 import live-stage/server/intro.mjs 并 load('live')，验证不依赖机器绝对路径。
+  tests:
+  - kind: node
+    file: live-stage/test/active-version.test.mjs
+- id: bind-live-stage-three-part-answer-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-three-part-answer
+  scenario: A1
+  title: 缺 cta 的夹具条目被 lint 点名并非零退出
+  evidenceMode: real
+  note: 真子进程在仓根跑 node live-stage/scripts/lint.mjs live --corpus live-stage/test/fixtures/corpus-missing-cta.json，断言非零退出且输出点名 fixture-missing-cta 缺 cta。
+  tests:
+  - kind: node
+    file: live-stage/test/lint.test.mjs
+- id: bind-live-stage-stage-server-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-stage-server-runnable
+  scenario: A1
+  title: 舞台页服务在分层仓内真起：静态面按代码树解析、运行态写 LIVE_STAGE_ROOT
+  evidenceMode: real
+  note: 真子进程 STAGE_PORT=<空闲端口> LIVE_STAGE_ROOT=<临时目录> 起 live-stage/server/server.mjs，HTTP 断言 /stage.html /layout.js /ability/stage-present/runtime.js /layout.json /state 均 200，POST /api/state 落运行态根且不写代码树。
+  tests:
+  - kind: node
+    file: live-stage/test/stage-server.test.mjs
+- id: bind-live-stage-stage-server-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-stage-server-runnable
+  scenario: A2
+  title: server.mjs 无盘符路径、无内网 IP 字面值
+  evidenceMode: real
+  note: 读仓内 live-stage/server/server.mjs 源码断言无 D:/ 与 RFC1918/CGNAT 内网字面值。
+  tests:
+  - kind: node
+    file: live-stage/test/stage-server.test.mjs
+- id: bind-live-stage-stage-server-a3
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-stage-server-runnable
+  scenario: A3
+  title: caster.mjs 去 D:/live-stage：运行态根跟 LIVE_STAGE_ROOT、CDP 端口可覆盖
+  evidenceMode: real
+  note: 读仓内 live-stage/server/caster.mjs 断言无 D:/ 与内网字面值、运行态根跟 LIVE_STAGE_ROOT、CDP 端口默认 9222 可覆盖；另于 2027-01-01 本机对真 Chrome(159) CDP 9222 实测 LIVE_STAGE_ROOT=/tmp/ls-caster-smoke node live-stage/server/caster.mjs → connected; page=about:blank / screencast started，out/cast.jpg 3853B、cast.json frames=1。
+  tests:
+  - kind: node
+    file: live-stage/test/stage-server.test.mjs
+- id: bind-live-stage-ability-contract-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-ability-contract-in-repo
+  scenario: A1
+  title: 能力契约自检在分层仓内通过（4 能力 4 频道 + 门面真加载）
+  evidenceMode: real
+  note: node --test live-stage/test/ability-contract.test.mjs 以真子进程跑 ability/tests/test-ability-contract.mjs（真问答 + voice-tts 门面按代码树 import server/tts.mjs）、test-meeting-channel.mjs、test-meeting-presence.mjs，断言 exit 0 且输出 pass。；另（2027-01-01）：meeting-presence/wav.mjs 的 RIFF chunk 解析（带 LIST 块 / size=0 流式 WAV）、meeting-stt v2.0.0 兼容壳（转写唯一实现在 meeting-presence）与 SPEC/README 已与 abilities/live-stage 平铺树对齐，test-meeting-presence 增 readWavHeader RIFF 用例。
+  tests:
+  - kind: node
+    file: live-stage/test/ability-contract.test.mjs
+- id: bind-live-stage-stage-server-a4
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-stage-server-runnable
+  scenario: A4
+  title: browse.mjs 按文件位置读仓内 scripts/scripts.json（cwd 无关），无盘符路径
+  evidenceMode: real
+  note: 真子进程 cwd=os.tmpdir() 跑 node live-stage/scripts/browse.mjs（无参）→ 退出码 2 并输出 have home,products,showcase,repos,diag,domains,research；另于 2027-01-01 本机对真 Chrome CDP 实测 LIVE_STAGE_ROOT=/tmp/ls-browse-smoke node live-stage/scripts/browse.mjs home → BROWSE home —— WAF block try1 -> reload | goto https://www.finddatatech.cloud/zh/ | scroll 520。
+  tests:
+  - kind: node
+    file: live-stage/test/stage-server.test.mjs
+- id: bind-live-stage-reproducible-a3
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-reproducible-in-repo
+  scenario: A3
+  title: 分层仓静态完整性：test/ 之外无 D:/live-stage 盘符字面值、相对 import 无断链
+  evidenceMode: real
+  note: node --test live-stage/test/repo-layout.test.mjs 遍历 live-stage 源码（排除 test/ 与 node_modules）断言无 D:/live-stage、所有 .mjs/.js 的相对 import 解析到已存在文件（修复 pregen 2 处、meet 3 处断链后归零）。
+  tests:
+  - kind: node
+    file: live-stage/test/repo-layout.test.mjs
+- id: bind-live-stage-reproducible-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-reproducible-in-repo
+  scenario: A2
+  title: 代码尚未进仓 → 对舞台能力做机检必须判红（无仓即无 gate）
+  evidenceMode: real
+  note: live-stage/test/repo-layout.test.mjs A2 用例：真临时空壳仓只放 scripts/test-live-stage-abilities.mjs、没有 abilities/live-stage，真子进程跑该门禁断言 exit≠0、不打印 PASS、报 ENOENT/manifest.json；正例对照在真仓跑同一门禁 exit 0 且打印 PASS live-stage abilities。
+  tests:
+  - kind: node
+    file: live-stage/test/repo-layout.test.mjs
+- id: bind-live-stage-answer-or-defer-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-answer-or-defer
+  scenario: A1
+  title: 命中语料返回 hook+body+cta 三段回答并带对应舞台意图
+  evidenceMode: real
+  note: 真子进程 cwd=os.tmpdir() import 仓内 live-stage/server/intro.mjs，读 content/active.json → corpora/live.v1.json 与 recipes.json 真语料；answer("有宣传片吗") → id=promo-video、intent=video:tide-v5、speech hook 句首/body 中段/cta 句尾；answer("看板数据长什么样") → id=showcase、intent=browse:showcase；含子进程启动实测约 95ms（断言 <5s 返回）。实际出声由 Windows 宿主 brain.mjs 的 TTS 播放链承担，本机只验应答生成与意图。另含 live-stage/test/brain-danmaku-answer.test.mjs：真起分层 live-stage/server/brain.mjs 子进程（LIVE_DRY=1 只分派/组稿/写 state）真写 danmaku.jsonl 触发、真读现行语料 active.json→live-v1.4.0.json、真写临时 state.json，4 条真实弹幕断言 state.a 逐字等于条目 hook+body+cta、state.obj 为语料 id、日志出现 [[qr]]/[[video:*]]/[[browse:products]]；并回归分层 intro-corpus 门面缺 catalog/composeById 导出导致 brain 启动即崩的问题。
+  tests:
+  - kind: node
+    file: live-stage/test/answer-or-defer.test.mjs
+  - kind: node
+    file: live-stage/test/brain-danmaku-answer.test.mjs
+- id: bind-live-stage-answer-or-defer-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-answer-or-defer
+  scenario: A2
+  title: 未命中如实说明并登记待补（同问去重）；未命中时大模型三路分派（选语料/依语料正文兜底/记待补），坏输出与上游 5xx 一律回落待补并熔断
+  evidenceMode: mixed
+  note: 真子进程 LIVE_STAGE_ROOT=<临时目录> 调 live-stage/server/intro.mjs：未覆盖问题「请问你们招人吗」问两次 + 空白差异一次均返回 followupNo=1，speech 含「没有核实过的答案」「不瞎编」「待补第 1 号」；新问题返回 no=2；registerFollowup 同问返回 1；临时 followups.jsonl 仅 2 行（修复前每次 append 会重复记账）。LLM 分派路径用回环 HTTP mock 网关（127.0.0.1 随机端口）：abilities/live-stage/tests/test-llm-router.mjs 验 route=corpus/llm/followup、坏 id/坏 JSON/资料不足回落 followup、上游 500 后 90s 熔断不再打网关（intro.answer probe 不登记待补、真读仓内 content 语料 v1.4.0 与真 catalog）；live-stage/test/brain-llm-route.test.mjs 真起分层 brain.mjs 子进程（LIVE_DRY）走分层 llm-router：弹幕→三路分派→固定三段组稿/兜底口播/待补第1号 + out/llm-audit.jsonl 三条审计。因 LLM 网关是 mock，整条绑定记 mixed。
+  tests:
+  - kind: node
+    file: live-stage/test/answer-or-defer.test.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-llm-router.mjs
+  - kind: node
+    file: live-stage/test/brain-llm-route.test.mjs
+- id: bind-live-stage-video-library-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-video-library
+  scenario: A1
+  title: 语料引用片库 → 先念白后放片，播完自动回字幕舞台
+  evidenceMode: real
+  note: 真语料 answer("有宣传片吗") → promo-video + intent=video:tide-v5；临时 LIVE_STAGE_ROOT 真 ffmpeg 生成 mp4 + videos.json，真起 server.mjs 断言 /videos.json、/videos/tide-v5.mp4（200 video/mp4 ftyp）、/video.html 200、POST /api/player 落 out/video-state.json；真起 brain.mjs（TTS 缓存预置、假 node 只拦 director.mjs 替代 Windows OBS 舞台机）弹幕命中后先 CACHE HIT 念白再 director video tide-v5（此前不切空场景），写 video-state ended=true 后 2.5s 调 director stage，序列严格 [video tide-v5, stage]。另 2027-01-01 真 Chrome(159) 1080×1920 自然播完 3s 蓝底 mp4：video-state.json 自然上报 {t:3,d:3,paused:true,ended:true}，页面打开约 5.8s 后 brain 调 stage，片尾态 ended-mode=true mini=false 顶栏复原 LIVE · 放映结束。
+  tests:
+  - kind: node
+    file: live-stage/test/video-library.test.mjs
+- id: bind-live-stage-video-library-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-video-library
+  scenario: A2
+  title: 播放帧无常驻 LIVE 顶栏/讲稿蒙版，字幕只在说话时出现
+  evidenceMode: real
+  note: video-library.test.mjs 断言 video.html 源码规则（cover 默认 cap.hide、shade-bot opacity 0、3s armMini 后 body.mini 隐 top/shade-top、setCap 只跟 state.speaking、showEnd 复原顶栏并收字幕）；另 2027-01-01 真 Chrome(159) headless 1080×1920 对 8s 蓝底 mp4 抽帧实测：t=1.16s topOpacity=1 capOpacity=0；t=4.85s mini=true topOpacity=0 shadeTop=0 capHide=true shadeBot=0；写 state.speaking=true 后 t=6.21s capOpacity=1 hasCap=true shadeBot=0.994；speaking=false 后 t=7.58s capOpacity=0 capHide=true hasCap=false shadeBot=0.006（截图 /tmp/video-open.png /tmp/video-playing.png /tmp/video-speaking.png）。
+  tests:
+  - kind: node
+    file: live-stage/test/video-library.test.mjs
+- id: bind-live-stage-safety-zone-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-safety-zone
+  scenario: A1
+  title: POST /api/layout 切预设只写运行态，页面轮询热重排不 reload OBS 源
+  evidenceMode: real
+  note: 真起 live-stage/server/server.mjs（临时 LIVE_STAGE_ROOT）初始 douyin-phone(170/660/44/44) → POST {preset:"douyin-pc"} 返回 110/170/40/40，/layout.json 与合并 /ability/stage-present/profiles.json 均为 douyin-pc，运行态根 layout.json 落盘、代码树 profiles.json 字节不变；自定义四边覆盖 {top:180,bottom:700,left:44,right:44} 生效且仍只写运行态；非法 preset/channel 400 不改当前预设；runtime.js 轮询 profiles、无 location.reload；director.mjs layout 分支只 fetch /api/layout 不调用 OBS call()。
+  tests:
+  - kind: node
+    file: live-stage/test/safety-zone.test.mjs
+- id: bind-live-stage-safety-zone-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-safety-zone
+  scenario: A2
+  title: 四个 live 预设关键块全部落在安全矩形内且画布等比缩放
+  evidenceMode: real
+  note: safety-zone.test.mjs 用真 headless Chrome(159)+Playwright 打开 1080×1920 stage.html，逐一切 douyin-phone / douyin-phone-tall / douyin-pc / full，量 brandrow/h1/sub/panel/q/a/bar boundingRect 均在安全矩形内（容差 0.75px）、画布 DOMMatrix.a=min(1,safeW/992,safeH/1090)、切四次预设 window.__noReloadMarker 恒为 1；2027-01-01 本机实测 scale 1 / 0.8165 / 1 / 1，四预设 maxOverflow=0.00，截图 /tmp/safety-<preset>.png；无 Chrome 环境退化为档案数学校验。
+  tests:
+  - kind: node
+    file: live-stage/test/safety-zone.test.mjs
+- id: bind-live-stage-browse-real-page-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-browse-real-page
+  scenario: A1
+  title: 命中 browse:showcase → 真 Chrome 打开栏目并滚动，caster 画面经 cast.html 上屏
+  evidenceMode: real
+  note: 2027-01-01 真跑 browse-real-page.test.mjs A1：真语料 answer("看板数据长什么样") → intent browse:showcase；真 scripts.json showcase 含 /showcase/ goto 与 scroll；源码断言 brain SCENE_OF browse→browser、spawn director browse、cast.html 400ms 轮询 /cast.jpg、director 先切 browser 再 spawnSync browse；真 Chrome(159) headless CDP + 真 caster.mjs + 真 server.mjs（临时 LIVE_STAGE_ROOT）+ 本机 HTTP fixture 长页 /long（40 段）跑 browse.mjs fixture exit 0（stdout goto/scroll 800/shot，out/browse-fixture.png >2000B），Playwright connectOverCDP 读页面 location.href=/long、scrollY>300、scrollHeight>scrollY；out/cast.json url 含 /long 且 frames>0，caster stdout connected/screencast started；HTTP /cast.html 200 含「LIVE · AI 正在操作浏览器」、/cast.jpg 200 image/jpeg 真实 JPEG（FF D8 >1000B）、/cast.json url=/long frames>0。整套 live-stage/test/ 30/30 绿。
+  tests:
+  - kind: node
+    file: live-stage/test/browse-real-page.test.mjs
+- id: bind-live-stage-browse-real-page-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-browse-real-page
+  scenario: A2
+  title: 浏览器不可用/目标页打不开 → browse 非零退出，director 回 demo，brain 如实说明并立即回舞台
+  evidenceMode: real
+  note: 2027-01-01 真跑 browse-real-page.test.mjs A2：CDP 端口关着跑 browse.mjs bad → exit 1 stdout BROWSE FAIL bad ::；真 Chrome(159) 跑 404 页 missing → 3 次尝试后 exit 4，stdout 含 HTTP 404 try1 … PAGE_FAIL … http_404；源码断言 director browse 分支 r.status!==0 切 demo 且打印 fallback -> stage、无 sceneName "web"；真 brain.mjs 子进程（临时 LIVE_STAGE_ROOT、TTS 缓存预置命中、PATH 假 node 只拦 director.mjs：参数含 browse 退 7 其余 0）弹幕触发后调用顺序严格 scene browser → browse showcase → stage，brain 日志 [stage] browse failed showcase exit=7 -> fallback stage，state.json kind=browse-fallback、speaking=false、a 含「真实页面这会儿没打开」「不拿空白页当已经上屏」、q.text=看板数据长什么样、obj=showcase、fallbackCode=7。
+  tests:
+  - kind: node
+    file: live-stage/test/browse-real-page.test.mjs
+- id: bind-live-stage-real-kb-a1
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-real-kb
+  scenario: A1
+  title: 固定语料未命中 → 真知库补查带出处（条目 + 命中页面），固定语料仍优先
+  evidenceMode: real
+  note: 2027-01-01 真跑 real-kb.test.mjs A1：真子进程 cwd=os.tmpdir() import 仓内 ability/intro-corpus/index.mjs（临时 LIVE_STAGE_ROOT）——先断言问题「永忆里的经验包靠什么格式跨机携带」本地 answer() 只回 followup（不在现行 live.v1 语料内）；本机 HTTP fixture 充当 fd-memory MCP 端点（返回 structuredContent.results 一条 经验包 experience-bundle/1 / zhiku/experience/index / mem-exp-001），带 {enabled:true,url} 调 answerAsync → kind=kb、sourceLevel=kb、source=fd-memory、intent=null，speech 含「知库」+条目名+命中页面，kbRef 深等 {title,page,entry}，kbHits[0].rank=1；fixture 恰收到 1 次 JSON-RPC tools/call memory_query {q, limit:3}；同进程问「有宣传片吗」仍走本地 promo-video（sourceLevel=local-corpus）且 fixture 不再加请求；知库答上的问题不写 followups.jsonl；真起 brain.mjs（预置匹配 TTS 缓存、KNOWLEDGE_ENABLED=1 + KNOWLEDGE_MCP_URL=fixture）弹幕触发后 state.json kind=kb、speaking=false、a 等于门面同句、sourceLevel=kb、source=fd-memory、kbRef 一致、kbFallback=null，brain 日志 src=kb。整套 live-stage/test/ 32/32 绿。
+  tests:
+  - kind: node
+    file: live-stage/test/real-kb.test.mjs
+- id: bind-live-stage-real-kb-a2
+  blueprint: product-blueprints/live-stage.yaml
+  story: S-live-real-kb
+  scenario: A2
+  title: 知库不可达/无命中/未开启 → 如实回退本地口径并标注来源等级，不冒充知库答案
+  evidenceMode: real
+  note: 2027-01-01 真跑 real-kb.test.mjs A2：知库端口关着 → answerAsync 返回 kind=followup、sourceLevel=local-corpus、无 source/kbRef、kbFallback 非 disabled/no_hits、speech 含「没有核实过的答案」「知库这会儿没连上」「本地语料兜底」「不算知库答案」且不含「刚从知库里查到/出处是知库」、临时 followups.jsonl 1 行；知库可达但 results=[] → kbFallback=no_hits、话术「知库里这条没查到…」；未开启知库 → kbFallback=disabled、话术不提知库、端点请求数不变；真起 brain.mjs（KNOWLEDGE_ENABLED=1 + 不可达 URL）弹幕触发后 state.json kind=followup、speaking=false、a 等于门面回退句、sourceLevel=local-corpus、source=null、kbRef=null、kbFallback 为失败原因，brain 日志 src=local-corpus，followups.jsonl 1 行且 text 为该问题。
+  tests:
+  - kind: node
+    file: live-stage/test/real-kb.test.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-knowledge-adapter.mjs
+  - kind: node
+    file: abilities/live-stage/tests/test-followup-promote.mjs

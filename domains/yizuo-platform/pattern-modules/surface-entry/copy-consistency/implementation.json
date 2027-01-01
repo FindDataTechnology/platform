@@ -1,0 +1,24 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "yizuo-platform",
+  "pattern": "surface-entry",
+  "module": "copy-consistency",
+  "summary": "领域编排解决模式 0.4.0 编排模块：复用平台权威实现并经构造器和验证绑定审计。",
+  "evidence": [
+    "path:lib/ability-manifest.js"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node scripts/check-domain-patterns.mjs --strict",
+    "node scripts/check-platform-capabilities.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    }
+  ]
+}

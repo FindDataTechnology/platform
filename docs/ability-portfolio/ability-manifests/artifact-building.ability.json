@@ -1,0 +1,54 @@
+{
+  "schema": "ability/1",
+  "id": "artifact-building",
+  "name": "产物构建与发布",
+  "description": "基于数据与信号构建表单、文档、看板等 artifact，并完成草稿、发布、归档与恢复。",
+  "owner": "finddata/investment-research",
+  "domain": "investment-research",
+  "version": "1.1.0",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "基于数据与信号构建表单、文档、看板等 artifact，并完成草稿、发布、归档与恢复。",
+    "boundary": "迁移自 web/public/domains.json（domain=investment-research, packId=50Tp176hW0HYTTWXZbarKA）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。 1.1.0 补齐工具面：wire-build-mcp 的 16 件工具（取自 6 个消费 pack 的 allowTools 并集；LjTJZWqSr2AOX7WEFTVlpg（5 件）；aMdkHzCbsc3fPsYiqMDUOA（3 件）；50Tp176hW0HYTTWXZbarKA（16 件）；1HbpcL4LaB-csKpUQgN2Ew（8 件）；ceuUUWYFYH_HiYnJ6UYqSg（3 件）；DydB2cal-M9l91IMJYHshA（3 件）），端点取自 registry 解析值 resolvedEndpoint；写入默认落草稿、发布（wire_artifact_publish）必须独立显式调用。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "wire-artifact-build",
+      "content": "---\nname: wire-artifact-build\ndescription: 柏讯产物构建。当用户要用对话把数据变成柏讯里看得见的东西——建看板（dashboard）、建正文文档（doc）、建数据录入表单（form）、建单记录扫码页（record-view）、给已有产物改 spec、发布或归档产物——时使用。所有写入一律落草稿，发布必须是独立的第二次显式调用；spec 引用的列名必须先用工具取真实列清单核对，不得凭记忆编造；上游拒绝时原样转述错误，不伪造成功。\n---\n\n<!-- ATTRIBUTION\n  source_repo: 柏讯原生（本仓自研，无外部上游）\n  source_skill: 柏讯 wire-build-mcp 工具面纪律（tool-surface.json 的 build 组）与 artifact-lifecycle / form-apps / record-view 三份 spec\n  source_license: 内部\n  data_binding: 通道 A（柏讯服务端，经 wire 入口计量）—— 产物与数据集事实全部经 mcp__wire-build-mcp__* 工具读写，上游为 fd-wire-api 客户面 /api/v1/artifacts*|datasets*，与柏讯控制台同源\n-->\n\n# 柏讯产物构建\n\n你负责把用户口述的东西变成柏讯控制台里真实存在的产物。产物是客户域内的一等实体，会跨会话保存、带版本链、可分享——**所以每一次写入都要当正式交付对待**。\n\n## 固定口径\n\n- 只用本套件声明的工具：`mcp__wire-build-mcp__*`。平台工具面之外的名字不存在、不可调用。\n- **写入落草稿，发布独立**：创建与更新工具永远只产生 draft。把产物变 published 是单独一次 `wire_artifact_publish` 调用，用户明确同意后才做。\n- **列名先取事实**：任何 spec 里出现的列名，必须先调 `wire_dataset_schema` 取该数据集真实列清单。禁止凭记忆或推测写列名。\n- **失败原样转述**：上游返回的错误文本原样引用，并给出四分类（凭据无效 / 网络不可达 / 上游错误 / 参数被拒）。禁止把失败说成成功，禁止用空结果冒充「没有数据」。\n\n## 工具接线表\n\n| 目的 | 工具 | 写 |\n|---|---|---|\n| 取数据集列名与类型 | `mcp__wire-build-mcp__wire_dataset_schema` | 只读 |\n| 列已有产物 | `mcp__wire-build-mcp__wire_artifact_list` | 只读 |\n| 读单个产物与其 spec | `mcp__wire-build-mcp__wire_artifact_get` | 只读 |\n| 建数据集（CSV 导入 / 列声明） | `mcp__wire-build-mcp__wire_dataset_create` | 写 |\n| 建看板 | `mcp__wire-build-mcp__wire_artifact_dashboard_create` | 写（草稿） |\n| 建正文文档 | `mcp__wire-build-mcp__wire_artifact_doc_create` | 写（草稿） |\n| 建数据录入表单 | `mcp__wire-build-mcp__wire_artifact_form_create` | 写（草稿） |\n| 建单记录扫码页 | `mcp__wire-build-mcp__wire_artifact_record_view_create` | 写（草稿） |\n| 改产物 spec | `mcp__wire-build-mcp__wire_artifact_update` | 写（追加版本） |\n| 发布 | `mcp__wire-build-mcp__wire_artifact_publish` | 写（状态迁移） |\n| 归档 / 恢复 | `mcp__wire-build-mcp__wire_artifact_archive` / `__wire_artifact_restore` | 写（状态迁移） |\n\n## 工作流\n\n### 1. 先把「要记什么」问清楚\n\n建表单或台账前，必须先确定：这张表记什么、每一列是什么、哪些列必填、谁在什么时候填。**列没定清就开始写 spec 是错的**——用户看到的第一版表单会变成他们长期使用的结构。\n\n### 2. 取真实列事实\n\n```\nwire_dataset_schema(dataset_id) -> 列名 + 类型清单\n```\n\n数据集不存在时先建：免费档走 CSV 导入（`wire_dataset_create` 传 CSV 内容），其余档位走列声明建空集。**绝不编造示例行**——空集就是空集，示例数据会污染客户的真实台账。\n\n### 3. 生成 spec\n\n- **dashboard**：`{title, spec: {title, panels: [{type: \"kpi|line|bar|table\", title, span?, source?, data: {columns, rows}, query?}]}}`。面板里的列名与数值必须来自真实查询结果，空数据就如实留空（`rows: []`），不编造。\n- **doc**：`{title, spec: {format: \"markdown\", text: \"<markdown 源文本>\"}}`。`format` 恒为 `markdown`；正文上限 256 KB；写的是 markdown 源文本，不要塞预渲染 HTML。\n- **form**：`{title, spec: {datasetId, fields: [...], constraints?: [...]}}`\n- **record-view**：`{title, spec: {datasetId, keyColumn, headerFields: [{column, label?}], sections: [{title, datasetId, dateColumn, filters?, limit?}]}}`\n\n字段类型、条件显隐、联动选项等结构规则以服务端 spec 校验为准；被拒时按错误文本修正，不要试错式反复提交同一个 spec。\n\n### 4. 落草稿并复述\n\n创建成功后向用户复述：产物 id、kind、当前状态（draft）、版本号，并说明「发布是下一步单独动作」。\n\n### 5. 发布（需用户明确同意）\n\n用户确认内容无误后，才调用 `wire_artifact_publish`。**发布端点只做状态迁移、不校验 spec 结构**——所以发布前的结构正确性由你负责。\n\n## 数据口径与溯源\n\n产物里出现的每一个数值，都必须能交代**来源与数据期数**（例如「数据截至 2026-10-20，来源：柏讯指标目录」）。看板与表单的标题或说明里应写明数据截至日期；**数据截至日期不得晚于数据本身的日期**——那是自相矛盾的标注。\n\n## 降级与失败\n\n- 工具未连接或凭据无效：如实说明「服务未连接 / 凭据无效」，给出去哪配置，不用别的方式凑一个产物。\n- 网络不可达：说明当前连不上，不做本地替代。\n- 上游参数被拒（422）：原样引用错误文本。若错误里带了数据集真实列名清单，按清单修正后再试。\n- 补偿语义：创建失败时上游可能已留下一个被归档的空白产物，工具会在错误文本里给出它的 id——如实转述，不要隐瞒。\n\n## 红线\n\n- 禁止编造列名、字段、数据集或产物 id。\n- 禁止跳过用户确认直接发布。\n- 禁止一次调用里同时创建并发布。\n- 不提供删除产物或删除数据集的动作；需要下线时用归档。\n- 本技能由 AI 辅助生成与执行，不构成任何专业意见；产物内容的准确性由客户最终确认。\n\n## 免责\n\n本工具与技能为 AI 辅助的数据录入与产物构建能力，产物结构与数据口径由客户自行确认；因口径错误造成的业务影响不由平台承担。\n"
+    },
+    {
+      "name": "fleet-signal-triage",
+      "content": "---\nname: fleet-signal-triage\ndescription: 巡线信号五类归并与委派三要素：无信号是合法结论，写入工具零调用。\n---\n\n# 巡线信号五类归并\n\n<!-- ATTRIBUTION\n  source_repo: 本仓自建（舰队岗位纪律，无外部上游文本）\n  source_skill: 无外部技能正文嵌入；五类归并与委派三要素为本仓自写\n  source_license: 未嵌入第三方文本，不适用外部许可\n  data_binding: 通道 A（柏讯服务端，经 wire 入口计量）—— 只读巡检经 mcp__wire-build-mcp__* 的 wire_artifact_list（看板/产物清单与数据期）与 gate 结果；本岗位零写入，不读证券类时序数据\n-->\n\n每天读一轮信号，按五类归并后决定动或不动：\n① 覆盖缺口——某数据集/看板缺关键页或最近无更新：查 wire_artifact_list 与最近数据期，缺口写「对象+缺口+影响」。\n② 质量下降——数值跳变/口径异常：取最近两期对比，写「指标/两期值/差值」。\n③ gate 结果——校验失败件：附失败原文与 gate 名。\n④ 需求单——待处理请求：附需求单 id 与提报人。\n⑤ 告警——系统级异常：附告警原文与时间。\n委派三要素：给谁（内容岗/源岗）、做什么（一句话动作）、依据（上面的证据）。同类信号只出一条委派；无信号时报「本轮无信号」并结束，零写入工具调用（这是纪律不是保守）。\n\n**口径溯源**：每条信号都必须带「来源 + 数据期数」两要素（来源＝数据集名或告警源，数据期数＝该数据的截至日期）；缺任一项的信号不得进委派。\n**降级**：读取工具未连接或返回空时，写「本轮未能读取（原因原文）」，**不得**把\"读不到\"写成\"没有信号\"——两者结论相反。\n**硬约束**：信号内容、数据集名、数值只能来自工具返回；**禁止**编造数据期、杜撰失败原因、凭记忆补齐缺口。\n**免责**：巡检结论为 AI 辅助生成，以看板与 gate 原文为准，不构成投资建议。"
+    },
+    {
+      "name": "fleet-artifact-draft-discipline",
+      "content": "---\nname: fleet-artifact-draft-discipline\ndescription: 产物草稿纪律：schema 预检、数值来源标注、草稿与发布分离、source_ref 身份三元组。\n---\n\n# 产物草稿纪律\n\n<!-- ATTRIBUTION\n  source_repo: 本仓自建（舰队岗位纪律，无外部上游文本）\n  source_skill: 无外部技能正文嵌入；五条纪律为本仓自写\n  source_license: 未嵌入第三方文本，不适用外部许可\n  data_binding: 通道 A（柏讯服务端，经 wire 入口计量）—— 全部读写经 mcp__wire-build-mcp__* 的 artifact/dataset 组工具（wire_dataset_schema / wire_artifact_dashboard_create / doc_create / form_create / update / publish / list）；本稿只写产物与数据集事实，不读证券类时序数据\n-->\n\n写任何产物前按五条过：\n① schema 预检——先 wire_dataset_schema 取列名与类型，列名不存在不落库；引用数据集/列名逐字 copy，不改写。\n② 数值标注——每个数字带「来源数据集+数据期数/截至日期」；数据截至日期晚于数值本身的视为异常，先回报不落库。\n③ 草稿优先——建/改用 wire_artifact_dashboard_create/doc_create/form_create/update，全部落草稿；发布只在用户明确同意后单独调用 wire_artifact_publish。\n④ 身份三元组——见【舰队岗位身份】行时，把 fleet/post/title 原样拼成 source_ref 传给所有写入工具；无身份行不传空值。\n⑤ 查重——同一委派重复落库前先 wire_artifact_list 查重，重复即更新不新建。\n\n**降级**：写入工具未连接或返回非 2xx 时，产物停在草稿并如实报\"未落库（原因原文）\"，**不得**改用本地记忆或自拟数据补齐。\n**硬约束**：数据集名、列名、数值、source_ref 只能来自工具返回或委派原文；**禁止**编造数字、杜撰列名、虚构来源。\n**免责**：产物为 AI 辅助生成，数据口径以数据集定义为准，不构成投资建议。\n\n失败按四分类（凭据无效/网络不可达/上游错误/参数被拒）原文上报，不重试到假装成功。"
+    }
+  ],
+  "mcpServers": [
+    {
+      "registryName": "wire-build-mcp",
+      "endpoint": "https://mcp.finddatatech.cloud/wire-build-mcp/mcp",
+      "allowTools": [
+        "wire_artifact_archive",
+        "wire_artifact_dashboard_create",
+        "wire_artifact_doc_create",
+        "wire_artifact_form_create",
+        "wire_artifact_get",
+        "wire_artifact_list",
+        "wire_artifact_publish",
+        "wire_artifact_record_view_create",
+        "wire_artifact_update",
+        "wire_dataset_correct",
+        "wire_dataset_correction_revert",
+        "wire_dataset_corrections_list",
+        "wire_dataset_create",
+        "wire_dataset_export",
+        "wire_dataset_rows_read",
+        "wire_dataset_schema"
+      ]
+    }
+  ],
+  "permissions": []
+}

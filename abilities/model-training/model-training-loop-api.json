@@ -1,0 +1,23 @@
+{
+  "schema": "ability/1",
+  "id": "model-training-loop-api",
+  "name": "训练闭环索引与只读 API",
+  "description": "扫描训练导出与训练包生成确定性就绪/校验/谱系索引，并以与索引同源的只读 HTTP API 暴露训练闭环状态。",
+  "owner": "finddata/model-training",
+  "domain": "model-training",
+  "version": "1.0.0",
+  "contract": {
+    "input": "训练导出目录、训练包目录与闭环状态记录。",
+    "output": "确定性 index-exports 索引与同源只读闭环状态 API。",
+    "boundary": "只读索引与状态 API，不提供训练、评估、晋升或回滚写操作控制面。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "model-training-loop-api",
+      "content": "# 训练闭环索引与只读 API\n\n## 何时使用\n当任务涉及「训练闭环索引与只读 API」时加载本能力。扫描训练导出与训练包生成确定性就绪/校验/谱系索引，并以与索引同源的只读 HTTP API 暴露训练闭环状态。\n\n## 输入与输出\n- 输入：训练导出目录、训练包目录与闭环状态记录。\n- 输出：确定性 index-exports 索引与同源只读闭环状态 API。\n\n## 执行步骤\n1. 用 `index-exports` 扫描导出与包，生成确定性 readiness/validation/lineage 索引。\n2. 运行时以同源只读 API 展示闭环状态，不在此层执行写操作。\n\n## 护栏\n- 执行前在 zhiyantai-internal 仓库运行 `python scripts/bench_obs.py <command> --help` 确认真实参数；以命令输出与退出码为准，不编造结果。\n- 只读索引与状态 API，不提供训练、评估、晋升或回滚写操作控制面。\n- 晋升、回滚与训练执行仍走显式 CLI 与门禁，只读 API 不成为第二套控制面。\n- 索引必须可确定性重建并与磁盘包/导出一致。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": []
+}

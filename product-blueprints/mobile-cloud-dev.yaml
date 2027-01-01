@@ -1,0 +1,215 @@
+schema: product-blueprint/v1
+version: 6
+updated: '2026-12-31'
+vision: 移动端的开发验证不再吃本机内存：设备跑在云端 runner 或自有常驻主机上， agent 与 CI 用同一套 Maestro / automator 流程驱动，截图与录屏作为证据落 artifact——形态与 Steel 之于浏览器相同。
+problem: 本机只有 8GB 内存，跑不起 iOS 模拟器和微信开发者工具；三端验证因此停在 「CI 只验产物」与「人工走查」两档：iOS 没有运行证据、小程序没有真跑证据、 Android 档要人手动 dispatch。而云端能力其实已经具备——公开仓
+  macOS runner 免费、KVM 安卓模拟器免费、小程序自动化支持远端 WebSocket、开源 agent 设备层 可把任意主机变成设备云——缺的是把它们接成一条有判据的链。
+outcomes:
+- id: O1
+  text: iOS 模拟器与 Android 模拟器各有一条 CI 链，真跑 .maestro flow 并留截图+录屏 artifact
+- id: O2
+  text: 小程序能在云端 devtools 上被远端脚本驱动，跑通进页/等待/读元素/截图
+- id: O3
+  text: agent 可以像调 Steel 一样、经开源设备层对云端模拟器做交互式取证
+roles:
+- id: r-dev
+  name: 开发者
+  wants: 不占本机内存就能在真设备环境里验证改动
+- id: r-agent
+  name: AI agent
+  wants: 像用 Steel 一样按会话调用云端设备，拿结构化快照与截图录屏
+- id: r-ops
+  name: 运维
+  wants: 这些链免费或成本可控，且有探针能发现断了
+out_of_scope:
+- 不购买付费云真机（BrowserStack / AWS Device Farm / Appetize）——只用免费额度与自有主机
+- 不建 iOS 真机农场（无 macOS 常驻主机；真机也非当前验证需求）
+- 不替代真微信客户端内的人工走查（抽屉导航、真实登录态仍归人）
+- 本蓝图只立验证设施，不要求改 paas 应用代码
+uses:
+  capabilities:
+  - zhiyu-communication
+user_stories:
+- id: us-mcd-ios-sim-evidence
+  title: iOS 模拟器证据链（公开仓 macOS runner，免费）
+  as_a: 开发者
+  i_want: push 后 iOS lane 在 macos-latest 模拟器上真跑 .maestro flow，并拿到截图与录屏
+  so_that: iOS 侧改动有运行证据，而不用在本机 8GB 上跑 Xcode
+  status: ready
+  roles:
+  - r-dev
+  - r-ops
+  acceptance:
+  - id: A1
+    given: public 仓（platform 快照）macos-latest 上有已接线的 iOS lane
+    when: 手动 dispatch 一次含 takeScreenshot 与 startRecording/stopRecording 的 flow
+    then: run 绿；artifact 里有 .mp4 与 .png；日志里 simctl list 显示真启动的模拟器设备（不是只 build 通过）
+  - id: A2
+    given: 同一条 flow 把一处断言改成必失败
+    when: dispatch
+    then: run 真红且点名失败步骤，同时录屏 artifact 仍被上传（失败也要留证据，不允许只在绿时留）
+  - id: A3
+    given: iOS lane 从未跑过 flow 的现状（ios-macos-lane.yml 注释自述「MINI-PROGRAM iOS GAP」）
+    when: 按本故事接线后复查
+    then: 该 lane 注释与实际能力一致（要么真跑 flow，要么保持明说只 build+boot），不得留过期注释
+  links:
+    changes:
+    - mobile-cloud-dev-story-evidence
+- id: us-mcd-android-cloud
+  title: Android 云端模拟器回归（公开仓 ubuntu KVM，免费）
+  as_a: 开发者
+  i_want: android 档不经手动勾选也能按需跑，同一份 .maestro flow 与 iOS 共用
+  so_that: 一套流程覆盖两端，回归不依赖本机 adb 与内存
+  status: ready
+  roles:
+  - r-dev
+  - r-ops
+  acceptance:
+  - id: A1
+    given: public 仓 android 档已接 KVM 加速步骤（udev 规则 + emulator -accel on）
+    when: dispatch 一次
+    then: run 绿；artifact 有截图与录屏；所用 flow 文件与 iOS 侧跑的是同一份（diff 为空）
+  - id: A2
+    given: 去掉 KVM 使能步骤的 workflow 变体
+    when: dispatch
+    then: 明确报「硬件加速不可用」并红，不得以慢速软渲染静默跑完冒充绿
+  links:
+    changes:
+    - mobile-cloud-dev-story-evidence
+- id: us-mcd-miniapp-remote-devtools
+  title: 小程序云端 devtools 远控（自有 Windows 主机 + automator wsEndpoint）
+  as_a: 开发者
+  i_want: 微信开发者工具常驻在 windows-admin（或重装后的 chengsi），Mac 上脚本经 ws:// 远控它跑通进页/等待/读 testid
+  so_that: 小程序有真跑证据，且不占用本机内存
+  status: ready
+  roles:
+  - r-dev
+  - r-ops
+  acceptance:
+  - id: A1
+    given: windows-admin 上 devtools 以 cli --auto <project> --auto-port 9420 常驻且自动化会话可被保持（交互式桌面会话）
+    when: '从 Mac 上 automator.connect({ wsEndpoint: ''ws://<windows-admin mesh IP>:9420'' }) 执行 reLaunch + waitFor + 读一个 testid'
+    then: 脚本成功返回元素值并落一张 PNG 截图；失败（连不上/会话掉）必须非零退出并点名环节
+  - id: A2
+    given: 脚本指向 app.config.ts 里不存在的页面路径
+    when: 执行
+    then: automator 真报错（页面不存在），不得静默超时或以空元素假装通过
+  - id: A3
+    given: 该链宣称可用（对外可说「小程序云验证跑通」）
+    when: 查链探针登记
+    then: 部署仓的 tools/chain-probes.json 有这条链的探针（四态退出码、证据取 automator/devtools 原生返回）且有每日本地 reader；缺一则不得宣称跑通
+- id: us-mcd-agent-device-layer
+  title: agent 交互式设备层（开源 agent-device，Steel 同款形态）
+  as_a: AI agent
+  i_want: 通过 CLI/MCP 对云端模拟器按会话 open/snapshot/press/screenshot/close
+  so_that: 探索、复现与取证不靠人肉点模拟器，也不占本机内存
+  status: draft
+  roles:
+  - r-agent
+  - r-dev
+  links:
+    changes:
+    - mobile-cloud-dev-agent-device-evidence
+  acceptance:
+  - id: A1
+    given: 设备主机（macOS runner 或接入的模拟器主机）上装好 agent-device
+    when: 跑 doctor 后执行 open→snapshot→screenshot→close 一轮
+    then: doctor 全绿；产出 PNG 证据；close 后无残留 lease（会话超时前清理干净）
+  - id: A2
+    given: 指定一个不存在的设备名
+    when: open
+    then: 明确报错并点名设备，不得静默落到别的设备上执行
+  - id: A3
+    given: 本故事宣称「像 Steel 一样可调」
+    when: 验收时
+    then: 有一条对云端设备主机（proxy 或 ssh -L 路径）的真调用记录可复现；未实测 Windows 原生 host 前不得写进宣称面
+- id: us-mobile-cloud-dev-orchestration-loop
+  title: mobile-cloud-dev 领域的长程编排与自迭代闭环
+  as_a: 领域主理人 / 智能体
+  i_want: 按领域编排解决模式 0.4.0 把 mobile-cloud-dev 的目标、ready 故事与范式模块切成互不重叠的 18 槽工作包，经 ACP 并行、场景级验证绑定与批次 CI 迭代
+  so_that: mobile-cloud-dev 的蓝图故事、模块证据与验证绑定可持续收敛到 verified，而不是停留在一次性文档
+  status: ready
+  roles:
+  - r-dev
+  domains: []
+  acceptance:
+  - id: acc-mobile-cloud-dev-orch-1
+    given: mobile-cloud-dev 存在未闭合的 ready 故事或巡检缺口
+    when: Goal Loop 扫描入队并切出互不重叠的塑形工作包
+    then: 工作包所有权与 verification/bindings 分片互不冲突，批次 CI 留下精确集成 SHA 证据
+  - id: acc-mobile-cloud-dev-orch-2
+    given: mobile-cloud-dev 的编排模块或平台能力绑定缺失
+    when: 批次验收
+    then: 如实标记缺口或 BLOCKED，不把 scaffold 生成当作 implemented 证据
+  links:
+    changes:
+    - domain-orchestration-mobile-cloud-dev
+- id: us-mobile-cloud-dev-acp-packet-parallel
+  title: mobile-cloud-dev 的 18 槽工作包切分与 ACP 并行派发
+  as_a: 领域主理人 / 并行执行岗位
+  i_want: 按领域编排解决模式 0.4.0 把 mobile-cloud-dev 的 ready 故事、open gates 与编排模块切成所有权互不重叠的工作包，经 ACP 派发到独立 worktree 并行执行
+  so_that: mobile-cloud-dev 的长程任务能多包并行推进且不互相覆盖蓝图或验证绑定分片
+  status: ready
+  roles:
+  - r-dev
+  domains: []
+  acceptance:
+  - id: acc-mobile-cloud-dev-pkt-1
+    given: mobile-cloud-dev 的蓝图与范式缺口已由 Goal Loop 扫描入队
+    when: 按不重叠的故事/绑定分片规划 18 槽工作包并经 ACP 并行派发
+    then: 每包持有独立 worktree 租约与验证绑定分片，全局槽位不超过 18
+  - id: acc-mobile-cloud-dev-pkt-2
+    given: mobile-cloud-dev 的某个工作包与另一包触及同一蓝图或绑定分片
+    when: 派发前做分片冲突检查
+    then: 冲突包被拒绝入队或重切分片，不产生并发覆盖
+  links:
+    changes:
+    - domain-orchestration-mobile-cloud-dev
+- id: us-mobile-cloud-dev-evidence-self-iteration
+  title: mobile-cloud-dev 场景级验证绑定与自迭代收敛
+  as_a: 领域验收岗位 / 主理人
+  i_want: 把 mobile-cloud-dev 的 ready 故事场景登记到 verification/bindings 分片，并让批次 CI、叙事记忆与巡检口径驱动下一轮自迭代
+  so_that: mobile-cloud-dev 的每次迭代都有可追溯的场景级验证证据，而不是靠自报完成
+  status: ready
+  roles:
+  - r-dev
+  domains: []
+  acceptance:
+  - id: acc-mobile-cloud-dev-iter-1
+    given: mobile-cloud-dev 的编排故事有 Given/When/Then 验收场景
+    when: 将场景登记到 verification/bindings 分片并运行确定性巡检
+    then: 绑定指向真实存在的测试文件，且场景与 story 在蓝图中可解析
+  - id: acc-mobile-cloud-dev-iter-2
+    given: mobile-cloud-dev 的批次集成通过但暴露出未闭合缺口
+    when: 读取叙事摘要与范式巡检结果，生成下一轮工作包
+    then: 缺口如实标记 gap/BLOCKED 并进入下一轮，不把 scaffold 当作 implemented
+  links:
+    changes:
+    - domain-orchestration-mobile-cloud-dev
+history:
+- version: 6
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补齐 mobile-cloud-dev 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。
+- version: 5
+  date: '2026-12-31'
+  note: 按领域编排解决模式 0.4.0 补 mobile-cloud-dev 的长程编排与自迭代 ready 故事及 2 条验收场景（与 verification/bindings/mobile-cloud-dev.yaml 配对）。
+- version: 4
+  date: '2026-12-29'
+  note: 复核补齐 us-mcd-agent-device-layer 证据载体：change mobile-cloud-dev-agent-device-evidence 补 proposal.md/tasks 使 links.changes
+    关系可解析；A3 回执改由云端设备主机 cheap4（KVM Android 11 模拟器）经 ssh -L + agent-device proxy 真跑落盘（2026-12-29，doctor 全绿 + 五步退出 0 + PNG +
+    disconnect 后无残留；v3 所记 cheap9 复核时已离线、无回执）。A1/A2 回执与 3 条场景判据全部 pass， Goal Loop 扫描不再报该故事缺口；status 保持 draft（CI 模拟器接线未实跑，不手改
+    verified）。
+- version: 3
+  date: '2026-12-28'
+  note: us-mcd-agent-device-layer 挂 mobile-cloud-dev-agent-device-evidence：3 条场景判据走真 agent-device 0.22.17 回执（本机 macOS 设备主机
+    doctor 全绿 + open/snapshot/press/screenshot/ close + PNG + close 后 session 清空；不存在的设备名 DEVICE_NOT_FOUND 点名设备且 dispatched=no；
+    云端设备主机 cheap9 上 Android 模拟器经 ssh -L + agent-device proxy 的真调用记录）。同时新增 scripts/agent-device-device-layer.mjs 驱动与 .github/workflows/agent-device.yml（macOS
+    runner iOS Simulator / ubuntu KVM Android 模拟器，手工 dispatch，尚未在 CI 实跑）。status 保持 draft （未在 CI 模拟器 runner 实跑，不手改 verified）。
+- version: 2
+  date: '2026-12-17'
+  note: 两条故事挂 mobile-cloud-dev-story-evidence；仅 3 个场景真实可证（ios A3 注释一致 + android KVM 两场景）；ios mp4/simctl flow 与 miniapp devtools
+    自动化能力不存在，如实除名。
+- version: 1
+  date: 2026-12-16
+  note: 首版：基于 2026-12-16 一手调研（GitHub billing/KVM/Maestro/automator/agent-device/redroid）立项四条链——iOS 模拟器、Android KVM、小程序远控、agent
+    设备层；付费云真机明确出界。

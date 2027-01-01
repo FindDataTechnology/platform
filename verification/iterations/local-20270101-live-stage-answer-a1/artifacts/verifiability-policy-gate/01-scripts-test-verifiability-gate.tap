@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: classifies UI surfaces, source files, and tests
+ok 1 - classifies UI surfaces, source files, and tests
+  ---
+  duration_ms: 0.942459
+  type: 'test'
+  ...
+# Subtest: UI change without a changed visual Playwright binding fails
+ok 2 - UI change without a changed visual Playwright binding fails
+  ---
+  duration_ms: 0.779625
+  type: 'test'
+  ...
+# Subtest: UI change passes when a visual Playwright binding test is changed too
+ok 3 - UI change passes when a visual Playwright binding test is changed too
+  ---
+  duration_ms: 0.901375
+  type: 'test'
+  ...
+# Subtest: source change requires a changed bound test
+ok 4 - source change requires a changed bound test
+  ---
+  duration_ms: 0.375125
+  type: 'test'
+  ...
+# Subtest: changed unbound test is flagged
+ok 5 - changed unbound test is flagged
+  ---
+  duration_ms: 0.316
+  type: 'test'
+  ...
+# Subtest: valid waiver suppresses a violation; expired waiver is invalid
+ok 6 - valid waiver suppresses a violation; expired waiver is invalid
+  ---
+  duration_ms: 0.416666
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 113.445458

@@ -1,0 +1,154 @@
+# Zhiyu room flow on a real Android runtime (openspec: add-zhiyu-mobile-clients,
+# task 7.2). What this covers from docs/zhiyu-mobile-device-walkthrough.md is
+# exactly the three items that are about the RUNTIME rather than the logic:
+#
+#   1 进房    — the tab, the list, and the tap into a room
+#   2 看流    — the first screen is the TAIL, not row 1 (a 31-row room must not
+#               open on 第 1 条; that regression shipped once on web)
+#   3 翻页    — "加载更早" prepends an ADJACENT older window
+#
+# It runs against e2e/zhiyu-gateway-mock.mjs, which mounts the REAL room kernel,
+# so the tail/cursor rules under test are production's, not a mock's imitation.
+# Everything else in the walkthrough is covered by a node/Playwright gate or is
+# human-only — see the matrix at the top of that document.
+#
+# Run with (the harness prints its own bind code):
+#   (cd app && maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9413 \
+#                            -e PAIRING_CODE=<code> .maestro/zhiyu.yaml)
+appId: com.finddata.platform
+---
+- launchApp
+- runFlow:
+    label: Record walkthrough video (Maestro engine on iOS; Android records via emulator host)
+    when:
+      platform: iOS
+    commands:
+      - startRecording:
+          path: zhiyu-walkthrough
+          label: Record the zhiyu walkthrough
+          optional: true
+# Unpaired cold start lands on local Chat; Work opens the pairing screen.
+- extendedWaitUntil:
+    visible:
+      id: 'mode-work'
+    timeout: 180000
+- tapOn:
+    id: 'mode-work'
+# A release cold start on the software-rendered CI emulator can take far longer
+# than the default assert window before the first JS frame renders.
+- extendedWaitUntil:
+    visible:
+      text: '连接你的壹座|Connect to your Yizuo'
+    timeout: 180000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: 'server-input'
+      - inputText: ${OUTPUT_INSTANCE}
+      - hideKeyboard
+- tapOn:
+    id: 'code-input'
+# iOS Maestro inputText intermittently drops digits (run 52398651281):
+# type one digit per command so the controlled TextInput settles between keys.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - inputText: ${PAIRING_CODE}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - inputText: "${PAIRING_CODE.slice(0, 1)}"
+      - inputText: "${PAIRING_CODE.slice(1, 2)}"
+      - inputText: "${PAIRING_CODE.slice(2, 3)}"
+      - inputText: "${PAIRING_CODE.slice(3, 4)}"
+      - inputText: "${PAIRING_CODE.slice(4, 5)}"
+      - inputText: "${PAIRING_CODE.slice(5, 6)}"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
+      - waitForAnimationToEnd
+# By id, never by text: the text form matched a subtitle once and submit never
+# ran (run 38157370263).
+- tapOn:
+    id: 'bind-button'
+# S-mobile-shell-one-nav A4 fixed the bottom bar at four primaries + More;
+# Zhiyu no longer owns a tab and lives behind the More hub's app-more-zhiyu
+# link (run 53044988829 failed waiting for a direct "智语" tab after pairing).
+- extendedWaitUntil:
+    visible: '.*更多.*|.*More.*'
+    timeout: 180000
+- tapOn: '.*更多.*|.*More.*'
+- extendedWaitUntil:
+    visible:
+      id: 'app-more-zhiyu'
+    timeout: 180000
+# ── 1 进房 ────────────────────────────────────────────────────────────────
+- tapOn:
+    id: 'app-more-zhiyu'
+- extendedWaitUntil:
+    visible:
+      id: 'app-zy-list'
+    timeout: 180000
+- assertVisible: '.*真机走查房.*'
+- takeScreenshot:
+    path: zhiyu-01-room-list
+    label: Zhiyu room list shows the seeded room
+- tapOn: '.*真机走查房.*'
+- extendedWaitUntil:
+    visible:
+      id: 'app-zy-stream'
+    timeout: 180000
+# ── 2 看流：尾部起播 ──────────────────────────────────────────────────────
+# The app opens a room with `tailCount: 30` over a seeded 61-row room
+# (system + 第1…第60), so the tail window is 第31…第60. Both assertions matter:
+# the newest row must be on screen AND the first row must not be — "shows
+# something" would pass even if the room replayed from the top, which is the
+# failure this item names.
+- extendedWaitUntil:
+    visible: '第 60 条消息'
+    timeout: 180000
+- assertNotVisible: '第 1 条消息'
+- takeScreenshot:
+    path: zhiyu-02-room-tail
+    label: Room opens at the newest tail messages
+
+# ── 3 翻页：加载更早 ──────────────────────────────────────────────────────
+# The room opens pinned to the newest rows, so the list header ("load earlier")
+# is above the viewport: scroll up to it before tapping (added in run
+# 51847607735 — the flow previously assumed it was visible from the tail).
+- scrollUntilVisible:
+    element:
+      id: 'app-zy-load-earlier'
+    direction: UP
+    timeout: 180000
+- tapOn:
+    id: 'app-zy-load-earlier'
+# pageSize is 20, so "load earlier" asks for before=32&limit=20 → 第11…第30. The
+# prepended page sits ABOVE the viewport and its NEWEST row (第 30) is adjacent
+# to the tail's oldest (第 31): finding it after one upward scroll is what proves
+# an adjacent window was prepended, not the same window re-rendered.
+- scrollUntilVisible:
+    element:
+      text: '第 30 条消息'
+    direction: UP
+    timeout: 180000
+- takeScreenshot:
+    path: zhiyu-03-load-earlier
+    label: Loading earlier prepends the adjacent older message window
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopRecording

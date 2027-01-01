@@ -1,0 +1,242 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "law-workbench-solution",
+  "title": "法律事项工作台能力解决方案（知验台）",
+  "version": "1.1.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "law-workbench",
+  "pack": "law-workbench-matters",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "知验台法律事项工作台按事项归集材料、审查运行与技能，输出逐条审查结论与引证核验（ok/warn/fail/unverified），并导出审查报告、引证清单与 Word 修订稿交付包。",
+    "capabilities": [
+      {
+        "id": "matter-workspace",
+        "summary": "一个事项归集材料、审查运行与技能；运行记录可回看，不随会话丢失",
+        "status": "declared",
+        "roles": [
+          "lawyer",
+          "enterprise-counsel",
+          "ai-agent"
+        ]
+      },
+      {
+        "id": "review-table-provenance",
+        "summary": "审查表逐条结论 + 引证核验（ok/warn/fail/unverified）统计与风险提示",
+        "status": "declared",
+        "roles": [
+          "lawyer",
+          "enterprise-counsel",
+          "ai-agent"
+        ]
+      },
+      {
+        "id": "deliverable-export",
+        "summary": "导出审查报告（md/docx）、引证清单 csv、Word 修订稿（w:ins 修订 + 批注 + 引证核验表）与交付包 zip（manifest 带 size/sha256）",
+        "status": "declared",
+        "roles": [
+          "lawyer",
+          "enterprise-counsel",
+          "ai-agent"
+        ]
+      },
+      {
+        "id": "batch-review",
+        "summary": "多文件批量审查（单次上限 120 格）并批量导出 csv",
+        "status": "declared",
+        "roles": [
+          "lawyer",
+          "enterprise-counsel",
+          "ai-agent"
+        ]
+      },
+      {
+        "id": "vertical-packs",
+        "summary": "6 个垂直行业包、6 个合规模块（每项带法条依据）、6 个技能模板开箱即用；Skills 可编辑且仅 owner 可改",
+        "status": "declared",
+        "roles": [
+          "lawyer",
+          "enterprise-counsel"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "lawyer",
+        "required": [
+          "law-workbench-matters:matter-workspace",
+          "law-workbench-matters:review-table-provenance",
+          "law-workbench-matters:deliverable-export",
+          "law-workbench-matters:batch-review"
+        ],
+        "optional": [
+          "law-workbench-matters:vertical-packs"
+        ],
+        "budget": {
+          "maxTokens": 9000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "workspace.login",
+          "matter.write"
+        ]
+      },
+      {
+        "role": "enterprise-counsel",
+        "required": [
+          "law-workbench-matters:matter-workspace",
+          "law-workbench-matters:review-table-provenance",
+          "law-workbench-matters:vertical-packs"
+        ],
+        "optional": [
+          "law-workbench-matters:deliverable-export",
+          "law-workbench-matters:batch-review"
+        ],
+        "budget": {
+          "maxTokens": 8000,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "workspace.login",
+          "matter.write"
+        ]
+      },
+      {
+        "role": "ai-agent",
+        "required": [
+          "law-workbench-matters:matter-workspace",
+          "law-workbench-matters:review-table-provenance",
+          "law-workbench-matters:batch-review"
+        ],
+        "optional": [
+          "law-workbench-matters:deliverable-export"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "workspace.api.call"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "事项工作区 /workspace 与 /api/workspace/matters 收材料、运行与导出（2026-12-25 线上 pod 实测）",
+        "source": "packs/law-workbench-matters/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "导出物包含审查报告（md/docx）、引证清单 csv、Word 修订稿（w:ins 修订 + 批注 + 引证核验表）与 manifest 带 size/sha256 的交付包 zip",
+        "source": "packs/law-workbench-matters/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "多文件批量审查单次上限 120 格；6 个行业包、6 个合规模块、6 个技能模板；技能编辑仅 owner 可改，匿名访问工作台返回 401",
+        "source": "packs/law-workbench-matters/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/law-workbench-matters 与 python3 packs/law-workbench-matters/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/law-workbench-matters/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "入口需登录（匿名访问工作台返回 401），本包尚未实跑端到端入口回执（R-03/R-05）",
+      "Word 修订稿（OOXML w:ins + 批注 + 引证核验表）尚未加入真实编辑器打开的金样本",
+      "不出具正式法律意见或裁判预测；审查报告与修订稿需标注「AI 辅助审查材料，不构成正式法律意见」且引用前须人工复核",
+      "目录快照（2026-12-26）与产品蓝图 v7 需定期同步复测，防止口径漂移（R-02）"
+    ],
+    "next_steps": [
+      "用真实入口复跑一条事项审查主场景，落时间/命令/输出摘要进 06 test-evidence",
+      "补一份真实编辑器可打开的 docx 修订稿金样本",
+      "复跑 extract_domain_sources.py --check 并同步蓝图/目录快照"
+    ],
+    "decisions": [
+      {
+        "decision": "Word/WPS 采用 OOXML 文件级修订稿导出，不做原生加载项",
+        "consequence": "交付物可在任意编辑器打开；兼容性检查由金样本保证"
+      },
+      {
+        "decision": "审查报告与修订稿始终带 AI 辅助声明并保留人工复核门",
+        "consequence": "不替代执业律师判断，重大风险交回专业人士"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/law-workbench-matters/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/law-workbench-matters/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/law-workbench-matters/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/law-workbench-matters/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/law-workbench-matters/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/law-workbench-matters/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/law-workbench-matters/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/law-workbench-matters/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/law-workbench-matters/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/law-workbench-matters/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/law-workbench-matters/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/law-workbench-matters 真源生成领域能力解决方案：5 个能力原子 + 3 个岗位档案 + 4 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "schema": "ability/1",
+  "id": "paper-trading-core",
+  "name": "模拟交易内核",
+  "description": "柏讯模拟交易（paper-only）：多租户账户/持仓/订单、标的搜索与 K 线、策略模板与上下线、回测与策略运行记录；只操作调用者本人账户，模拟盘无真实资金。",
+  "owner": "finddata/securities-trading",
+  "domain": "securities-trading",
+  "version": "1.0.0",
+  "contract": {
+    "input": "用户自然语言请求；工具面为 fd-paper-trading 的 19 件工具（按 pack 用量并集），输入参数由工具 schema 约束。",
+    "output": "模拟盘账户/持仓/订单列表与回执、标的搜索结果、K 线、策略与运行记录、回测结果。",
+    "boundary": "工具面迁移自 5 个消费 pack 的 manifest.mcpServers.allowTools 并集（D4ZCg7DsZTMpzIsfuU9wJA（13 件）；aMdkHzCbsc3fPsYiqMDUOA（12 件）；_FN7pti9TH5JMg3YnQut0w（15 件）；DydB2cal-M9l91IMJYHshA（18 件）；egaYyOaZVTf0FWlLvaGAQA（15 件））；端点取自 registry 解析值 resolvedEndpoint；paper-only：模拟盘无真实资金、不代客下单、不承诺收益。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "paper-trading-discipline",
+      "content": "本能力承载柏讯模拟交易 MCP（fd-paper-trading，19 件工具，paper-only）。\n\n使用纪律：\n1. 只操作调用者本人账户：先用 list_accounts / get_account / list_positions / list_orders 核对现状，再执行 place_order / cancel_order。\n2. 下单前先 search_instruments 确认标的、get_bars 取行情；订单与成交结果以工具回执为准，不复述猜测。\n3. 策略生命周期：list_strategy_templates → create_strategy 或 update_strategy → run_backtest 看回测 → start_strategy / stop_strategy；运行记录用 list_strategy_runs / get_strategy_run 回读。\n4. 模拟盘无真实资金、不代客下单、不构成投资建议；任何收益表述都注明「模拟盘结果」。\n5. 工具不在 allowTools 内时如实说「当前会话未挂载该工具」，不假设可调用。"
+    }
+  ],
+  "mcpServers": [
+    {
+      "registryName": "fd-paper-trading",
+      "endpoint": "https://mcp.finddatatech.cloud/fd-paper-trading/mcp",
+      "allowTools": [
+        "cancel_order",
+        "create_account",
+        "create_strategy",
+        "get_account",
+        "get_bars",
+        "get_strategy",
+        "get_strategy_run",
+        "list_accounts",
+        "list_orders",
+        "list_positions",
+        "list_strategies",
+        "list_strategy_runs",
+        "list_strategy_templates",
+        "place_order",
+        "run_backtest",
+        "search_instruments",
+        "start_strategy",
+        "stop_strategy",
+        "update_strategy"
+      ]
+    }
+  ],
+  "permissions": []
+}

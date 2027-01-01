@@ -1,0 +1,53 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to <workspace>/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# Subtest: serves customer view with only customer artifacts and working evidence URLs
+ok 1 - serves customer view with only customer artifacts and working evidence URLs
+  ---
+  duration_ms: 73.072375
+  type: 'test'
+  ...
+# Subtest: rejects traversal, non-json, missing manifest, and malformed bundles
+ok 2 - rejects traversal, non-json, missing manifest, and malformed bundles
+  ---
+  duration_ms: 31.604917
+  type: 'test'
+  ...
+# Subtest: fails closed when an artifact is tampered or missing (409)
+ok 3 - fails closed when an artifact is tampered or missing (409)
+  ---
+  duration_ms: 14.029041
+  type: 'test'
+  ...
+# Subtest: returns 404 when customer view is not opted in, 409 when it leaks emails/tokens
+ok 4 - returns 404 when customer view is not opted in, 409 when it leaks emails/tokens
+  ---
+  duration_ms: 16.587416
+  type: 'test'
+  ...
+# Subtest: lists customer-visible bundles only and hides internal/broken ones
+ok 5 - lists customer-visible bundles only and hides internal/broken ones
+  ---
+  duration_ms: 25.626209
+  type: 'test'
+  ...
+# Subtest: lists nothing when the evidence root is missing or unset
+ok 6 - lists nothing when the evidence root is missing or unset
+  ---
+  duration_ms: 8.534792
+  type: 'test'
+  ...
+# Subtest: serves mapped CI evidence only while its provenance receipt and snapshots match
+ok 7 - serves mapped CI evidence only while its provenance receipt and snapshots match
+  ---
+  duration_ms: 45.248375
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 685.804167

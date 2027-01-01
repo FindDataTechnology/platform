@@ -1,0 +1,50 @@
+# 出口代理（MVP）：沙箱唯一被允许的出站目标。
+#
+# 现在这版只做「TCP 可达的锚点」，用于验证 NetworkPolicy 真的把沙箱出口收窄到代理；
+# 正式的代理要在这里做域名白名单 + 凭证注入（Git token 在代理侧 wire，沙箱内永远拿不到明文）。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: egress-proxy
+  namespace: fd-prod
+  labels: { app: egress-proxy, facet.io/role: egress-proxy }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: egress-proxy }
+  template:
+    metadata:
+      labels: { app: egress-proxy, facet.io/role: egress-proxy }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: proxy
+          image: busybox:1.36
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              echo "egress-proxy mvp listening on :3128"
+              while true; do nc -l -p 3128 -e /bin/cat || true; done
+          ports: [{ containerPort: 3128, name: proxy }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: egress-proxy
+  namespace: fd-prod
+  labels: { app: egress-proxy }
+spec:
+  type: ClusterIP
+  selector: { app: egress-proxy }
+  ports:
+    - name: proxy
+      port: 3128
+      targetPort: 3128

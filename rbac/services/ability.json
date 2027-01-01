@@ -1,0 +1,166 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "ability",
+  "title": "版本化 Ability 注册表 API",
+  "description": "Ability 层业务面：发布不可变版本、通道指针、生命周期、关系、挂载刷新、授权配置与解析校验。资源命名与 lib/ability-auth.js / lib/rbac-wire.js 同口径（api:ability/*）。",
+  "domain": "facet",
+  "kind": "internal",
+  "owner": "facet",
+  "mode": "shadow",
+  "rollout": {
+    "stage": "shadow",
+    "since": "2026-12-29",
+    "target": "enforce"
+  },
+  "upstream": {
+    "repo": "paas"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读查看",
+      "actions": [
+        "validate",
+        "resolve"
+      ]
+    },
+    {
+      "id": "publisher",
+      "title": "Ability 发布员",
+      "actions": [
+        "validate",
+        "resolve",
+        "publish",
+        "channel-move",
+        "channel-rollback",
+        "rollout-set",
+        "lifecycle-set"
+      ]
+    },
+    {
+      "id": "maintainer",
+      "title": "Ability 维护者",
+      "actions": [
+        "validate",
+        "resolve",
+        "publish",
+        "channel-move",
+        "channel-rollback",
+        "rollout-set",
+        "lifecycle-set",
+        "relation-record",
+        "mount-refresh",
+        "mounts-refresh",
+        "grants-set",
+        "execution-outcome"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "Ability 管理员",
+      "actions": [
+        "publish",
+        "channel-move",
+        "channel-rollback",
+        "rollout-set",
+        "lifecycle-set",
+        "relation-record",
+        "mount-refresh",
+        "mounts-refresh",
+        "grants-set",
+        "execution-outcome",
+        "validate",
+        "resolve"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "name": "publish",
+      "title": "发布 ability 版本",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities"
+    },
+    {
+      "name": "channel-move",
+      "title": "移动通道指针",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/abilities/{id}/channels/{channel}"
+    },
+    {
+      "name": "channel-rollback",
+      "title": "回滚通道到上一已知良好版本",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/abilities/{id}/channels/{channel}/rollback"
+    },
+    {
+      "name": "rollout-set",
+      "title": "配置灰度百分比分流",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/abilities/{id}/channels/{channel}/rollout"
+    },
+    {
+      "name": "lifecycle-set",
+      "title": "设置版本生命周期",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/abilities/{id}/versions/{version}/lifecycle"
+    },
+    {
+      "name": "relation-record",
+      "title": "记录能力谱系关系",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/relations"
+    },
+    {
+      "name": "mount-refresh",
+      "title": "刷新单个挂载",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/abilities/mounts/{id}/refresh"
+    },
+    {
+      "name": "mounts-refresh",
+      "title": "批量刷新挂载",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/abilities/mounts/refresh"
+    },
+    {
+      "name": "grants-set",
+      "title": "配置能力权限授予",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/abilities/grants"
+    },
+    {
+      "name": "execution-outcome",
+      "title": "记录执行结果与成本",
+      "kind": "update",
+      "method": "POST",
+      "path": "/api/abilities/executions/{id}/outcome"
+    },
+    {
+      "name": "validate",
+      "title": "校验 ability manifest",
+      "kind": "call",
+      "method": "POST",
+      "path": "/api/abilities/validate"
+    },
+    {
+      "name": "resolve",
+      "title": "解析 ability 挂载快照",
+      "kind": "call",
+      "method": "POST",
+      "path": "/api/abilities/resolve"
+    }
+  ]
+}

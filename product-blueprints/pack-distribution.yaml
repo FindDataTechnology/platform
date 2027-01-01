@@ -1,0 +1,243 @@
+schema: product-blueprint/v1
+version: 6
+updated: '2027-01-01'
+vision: 让在 FACET 里做好的 pack，用一条可审计的统一路径分发到用户正在用的 Harness 与分享渠道：可安装、可打开、可转发、可迭代，而核心数据、权限和审计始终留在 FACET。
+problem: pack 做出来之后，安装入口（facet install 多 target）与市场详情页已经有了，但对外分发仍是断点：每个 Harness 的技能/MCP 路径不同，WorkBuddy / 豆包工作 / Codex / Claude Code 的对外分享设施各有边界，pack 作者只能手动拼安装说明、分享页和二维码；没有统一的发布描述、适配器边界与长期蓝图，后续接自动发布和遥测时容易把平台私有逻辑写进核心。
+outcomes:
+- id: O1
+  text: 一条命令把 pack 投影成确定性的分发包：静态分发页、各 Harness 的安装/人工步骤、分享文案、二维码与 release.json
+- id: O2
+  text: 复用现有 facet install 与 fd-pages：不重做安装链路、不重做静态托管，不把平台私有 API 写进 pack 内核
+- id: O3
+  text: 诚实区分「已生成发布包」与「已对外发布」：没有真实平台 URL 时只标 ready，不伪造 published
+- id: O4
+  text: 有蓝图、变更记录与验证绑定，后续可在这个能力上继续接自动适配器、遥测与模型训练数据回流
+- id: O5
+  text: 通过 fd-pages 管理 API 真实发布分发页，并把平台返回的公网 URL、分享与二维码版本回填进 release.json，使 published 有据可查
+- id: O6
+  text: 把真实发布记录沉淀到 FACET PostgreSQL 发布台账，提供列表、详情、撤回登记与 HTTP API，后续可追溯、审计并接入遥测/模型训练数据
+roles:
+- id: r-pack-author
+  name: pack 作者
+  wants: 不用为每个 Harness 手写安装与分享说明，一条命令拿到可发的页面、文案与步骤
+- id: r-harness-user
+  name: Harness 用户
+  wants: 在 WorkBuddy / Codex / Claude Code / 豆包工作 里按清楚的一条命令或步骤用上 pack
+- id: r-platform-maintainer
+  name: 平台维护者
+  wants: 能力有明确边界、蓝图和验证，后续接入新目标时不破坏既有契约
+out_of_scope:
+- 不重做 facet install 的技能/MCP 安装链路；安装类目标直接复用现有命令
+- 不重做 fd-pages 的静态托管、版本化、受控分享与二维码；pack.distribute 生成的目录交给 fd-pages 发布
+- 不模拟点击 WorkBuddy / 豆包工作 / Codex / Claude 客户端，不保存账号 cookie 或密码，不调用未公开接口
+- 不把核心数据库、RBAC、审计搬出 FACET；需要实时数据走 FACET API / MCP
+- 不把豆包工作工作台配置包说成公网网页；不把生成物说成已真实发布
+- 不做视频 CDN 或流量投放；宣传视频仍由内容生产/视频平台负责
+- 不默认开启访问统计；仅 `--telemetry` 可选启用无 Cookie 事件（view/qr_click/copy_command），不上报身份信息、不做跨站追踪，也不采集评论或表单内容
+uses:
+  domains:
+  - facet
+user_stories:
+- id: us-pack-distribute-plan
+  title: 从 pack 生成可核对的分发计划
+  as_a: pack 作者
+  i_want: 给 pack 目录和 packId，就能拿到每个目标的分发模式、安装命令与步骤
+  so_that: 不用为每个 Harness 猜安装参数，也知道哪些是自动、哪些要人工做
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-pack-author
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 一个含 name/version 的 pack manifest 与显式 packId
+    when: 运行分发计划构建
+    then: 输出 schema 为 pack-distribution-plan/1，每个目标带 mode、status、artifactPath；安装类目标命令包含 facet install <packId> --target <harness> --write-mcp
+  - id: A2
+    given: 尚未调用任何平台发布接口
+    when: 读取 release.json 的目标状态
+    then: status 为 ready 而不是 published，且 guardrails 明确不编造数据、不模拟点击、不保存凭据
+- id: us-pack-distribute-bundle
+  title: 生成可独立打开的静态分发包
+  as_a: Harness 用户
+  i_want: 打开一个自包含的 index.html 就能看 pack 介绍、安装命令、看板入口与分享二维码
+  so_that: 不装 FACET、不依赖本机服务，也能了解并使用这个 pack
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-harness-user
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 一个带技能、看板文件与公开链接的 pack manifest
+    when: 运行 facet distribute 生成输出目录
+    then: 输出 index.html、release.json、share-copy.md、targets/<target>.md 与 qr.svg；内嵌看板文件落在 dashboard/<id>/ 且路径不逃逸输出目录
+  - id: A2
+    given: 生成的 index.html
+    when: 在 390px 手机视口与 1440px 桌面视口用真实浏览器打开
+    then: 页面无 console error、无横向溢出，包含 pack 名称、安装命令、目标卡片与二维码；不依赖外部网络请求
+  - id: A3
+    given: 同一份 manifest、packId、目标与 --now
+    when: 重复生成两次
+    then: release.json 的文件指纹与输出内容一致，便于审计与复现
+- id: us-pack-distribute-publish-fd-pages
+  title: 通过 fd-pages 真实发布并回填公网链接与二维码
+  as_a: pack 作者
+  i_want: 在 facet distribute 上加 --publish fd-pages，自动完成 preflight、发布或复用站点分享、用平台返回的真实公网 URL 重建页面二维码并上传最终版本
+  so_that: 对外可访问的链接与二维码来自平台真实返回，published 状态与版本号可核对
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-pack-author
+  - r-harness-user
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: fd-pages 管理 API 可达且已通过环境变量提供 FD_PAGES_URL / PAGES_API_TOKEN，提供新站点或 --site-id 复用站点
+    when: 运行 facet distribute ... --publish fd-pages --json
+    then: 依次执行 preflight、publish 或复用 active share、用返回的 publicUrl 重建 bundle 与二维码、version upload；release.json 的 publish 含 siteId/shareId/publicUrl/qrUrl/version，fd-pages 目标 status=published，其余目标仍为 ready
+  - id: A2
+    given: preflight 失败或凭据/参数不正确
+    when: 运行 facet distribute ... --publish fd-pages
+    then: 返回非 0 结构化错误且 fd-pages 目标保持 ready，不把令牌写入文件或错误输出
+- id: us-pack-distribute-release-ledger
+  title: 真实发布记录写入发布台账并可查询、撤回（可选真实撤回 fd-pages 分享）
+  as_a: 平台维护者
+  i_want: 把已真实发布的 release.json 写入 FACET PostgreSQL 发布台账（pack_distribution_releases），通过 CLI 或 HTTP API 列表/详情/撤回登记，并可用 CLI --platform 真实撤回 fd-pages 分享后再入账
+  so_that: 每次对外发布都有可追溯记录与撤回审计，对外链接能真实下线，后续分发遥测和模型训练样本可以按 releaseId 归因
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-platform-maintainer
+  - r-pack-author
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 一份 status=published 且带真实 publicUrl 的 release.json，以及可用 PG 与登录身份
+    when: 运行 facet distribute ... --record 或 releases record，或调用 POST /api/pack-distribute/releases
+    then: 写入 pack_distribution_releases，按 tenant 隔离；重复登记同一版本平台发布幂等更新；list/show 可查回公开 URL、siteId/shareId、platformVersion 与 release.json 快照；ready-only 或缺少 publicUrl 的发布包被拒绝（PACK_DISTRIBUTION_RELEASE_INVALID）
+  - id: A2
+    given: 台账中已存在某条发布记录
+    when: 调用 releases revoke 或 POST /api/pack-distribute/releases/:releaseId/revoke（默认不传 platform，或传 platform:true）
+    then: 默认记录 status=revoked 并保存 revokedBy/revokeReason/revokedAt，响应明确 platformRevoked=false 且提示平台侧撤销需由 fd-pages 执行；传 platform:true 时先调用 fd-pages revoke 真实撤回分享再入账并返回 platformRevoked=true，非 fd-pages 或不带 siteId/shareId 返回 PACK_DISTRIBUTION_PLATFORM_REVOKE_UNSUPPORTED；跨租户访问返回 403，匿名访问返回 401，缺 PG 返回 503
+  - id: A3
+    given: 台账中是一条带 siteId/shareId 的 fd-pages published 记录，且有 fd-pages 管理凭据
+    when: 运行 facet distribute releases revoke <releaseId> --platform 或在 HTTP revoke 传 platform:true
+    then: 先调用 fd-pages revoke 真实撤回该分享，公开链接变为不可访问（HTTP 404），再把台账登记为 revoked 并返回 platformRevoked=true；重复执行时对已撤回分享幂等返回 alreadyRevoked=true；非 fd-pages 记录返回 PACK_DISTRIBUTION_PLATFORM_REVOKE_UNSUPPORTED
+  - id: A4
+    given: 台账记录带平台返回的分享有效期 expiresAt（fd-pages publish/shares 返回）
+    when: 读取台账列表/详情或发布入账
+    then: expiresAt 持久化并在 list/show 返回；管理面在 7 天内过期或已过期时显示「即将过期 / 已过期」提示；没有 expiresAt 时显示 — 不编造
+- id: us-pack-distribute-ledger-ui
+  title: /pack-distributions 人侧发布台账管理面
+  as_a: 平台维护者 / pack 作者
+  i_want: 在 FACET 网页 /pack-distributions 查看当前租户发布记录、按状态/目标/关键词筛选、查看公开链接/二维码/审计与 release.json 快照，并登记撤回
+  so_that: 不依赖命令行也能核对发布状态与撤回审计，且页面诚实说明台账撤回不等于平台外链下线
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-platform-maintainer
+  - r-pack-author
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 已登录用户所在租户存在发布记录
+    when: 打开 /pack-distributions
+    then: 页面展示统计、记录列表与筛选；点击记录从 GET /api/pack-distribute/releases/:releaseId 读取详情并显示公开链接/二维码/platformVersion/分享有效期/访问统计/审计与 release_json 快照；390×844 与 1440×1000 无横向溢出、无 console error
+  - id: A2
+    given: 选中一条 published 记录并填写撤回原因
+    when: 点击「登记撤回」并确认（可勾选「同时真实撤回 fd-pages 分享」）
+    then: 默认调用 POST /api/pack-distribute/releases/:releaseId/revoke 后详情状态变为 revoked 并显示 revokedBy/revokeReason/revokedAt，提示 platformRevoked=false；勾选后请求带 platform:true 并显示真实撤回结果（platformRevoked=true 或明确失败原因）；未登录 401 时展示 /auth/login?next=/pack-distributions 登录入口
+- id: us-pack-distribute-iterate
+  title: 用蓝图与变更记录持续迭代分发能力
+  as_a: 平台维护者
+  i_want: 能力有 product blueprint、OpenSpec change 与验证绑定，能逐条核对已实现边界和未做事项
+  so_that: 后续加适配器或遥测时不会把临时实现误当成完整平台能力
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-platform-maintainer
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 平台维护者阅读 pack-distribution 蓝图
+    when: 对照 abilities/pack-distribute、lib/pack-distribute.js、facet/cli/distribute-commands.mjs 与验证绑定
+    then: ready 故事都有对应落点与测试，未做事项留在 out_of_scope 或 draft 故事里
+- id: us-pack-distribute-telemetry
+  title: 可选无 Cookie 分发遥测与按发布归因
+  as_a: pack 作者 / 平台维护者
+  i_want: 在发布页上加 --telemetry 启用无 Cookie 访问统计，把 view/qr_click/copy_command 事件按 siteId+shareId 归因到发布台账，并在管理面看到汇总
+  so_that: 能知道分发页是否被打开、二维码是否被点击、安装命令是否被复制，同时不采集身份信息、不写入 cookie
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-pack-author
+  - r-platform-maintainer
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 使用 --publish fd-pages --telemetry（可选 --telemetry-endpoint）构建发布包
+    when: 检查 release.json 与 index.html
+    then: release.json.telemetry 含 enabled=true、cookies=false、endpoint 与事件白名单；index.html 仅在已获真实 siteId/shareId 时嵌入内联 beacon（无外链脚本），上报 view/qr_click/copy_command；未启用时保持「页面为静态快照，不自动采集访问数据」；--telemetry 未搭配 --publish fd-pages 时报错
+  - id: A2
+    given: 一条已入账且带 siteId/shareId 的发布记录，以及启用 --telemetry 的发布页
+    when: 访问者打开页面并触发二维码/复制命令，向 POST /api/pack-distribute/events 上报事件
+    then: 接口无需登录、CORS 允许公开页面调用、按 IP+siteId 每分钟限流；合法事件按 siteId+shareId 归因到最新发布记录写入 pack_distribution_events，未知 site/share 返回 202 recorded=false 不泄露台账；事件类型非法返回 400；GET release 详情与 CLI releases show 返回 eventStats（total/byType/lastEventAt），管理面展示统计；不保存 IP 或 Cookie
+- id: us-pack-distribute-auto-adapters
+  title: 自动适配器（后续，受平台公开 API 约束）
+  as_a: 平台维护者
+  i_want: 在已有发布包契约上接入有稳定公开 API 的目标平台
+  so_that: 目标平台发布也能自动回填 release 记录
+  status: draft
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-platform-maintainer
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 目标平台存在稳定公开 API 与合规凭据入口
+    when: 接入对应的自动适配器
+    then: 发布结果以平台真实返回 URL 与状态写入 release 记录，失败可回滚/撤回，不把 ready 改成 published 除非平台确认
+history:
+- version: 1
+  date: '2027-01-01'
+  note: 首版：基于 facet install 多 target、marketplace-repo 与 fd-pages 现状，落地 pack.distribute Ability 的第一版可运行闭环（计划、静态分发包、目标步骤、二维码/分享文案、CLI 与测试）；自动适配器与遥测留作 draft。
+- version: 2
+  date: '2027-01-01'
+  note: 接入 fd-pages 管理 API：新增 --publish fd-pages（preflight → publish/复用 share → 回填真实 publicUrl 重建 bundle 与二维码 → version upload），真实发布 model-training-workbench 并对外验证页面与 qr.svg/qr.png；fd-pages 目标升级为 auto，新增 ready 故事 us-pack-distribute-publish-fd-pages。
+- version: 3
+  date: '2027-01-01'
+  note: 新增发布台账（pack_distribution_releases + pack-distribution-api/1）：--record 发布后入账、facet distribute releases list/record/show/revoke 与 /api/pack-distribute/releases 四个 HTTP 路由，租户隔离与撤回审计；已把 model-training-workbench 的真实发布写入 facet 库并验证 list/show/revoke（SQL + 路由测试）。新增 ready 故事 us-pack-distribute-release-ledger。
+- version: 4
+  date: '2027-01-01'
+  note: 台账撤回联动 fd-pages：新增 fdPagesRevokeShare 与 CLI releases revoke --platform（真实撤回分享后入账、已撤回幂等），真实端到端验证 发布→入账→撤回→公网 404→清理；新增 ready 故事验收 A3。
+- version: 5
+  date: '2027-01-01'
+  note: 新增 /pack-distributions 人侧台账管理面（列表/筛选/详情/撤回登记 + artifacts 页入口），真实 PG + Playwright 1440/390 验证无 console error/无横向溢出/界面撤回成功；新增 ready 故事 us-pack-distribute-ledger-ui。
+- version: 6
+  date: '2027-01-01'
+  note: 遥测与台账细节迭代：可选 --telemetry 无 Cookie beacon + 公开限流事件接口 POST /api/pack-distribute/events + pack_distribution_events 表 + GET/CLI eventStats + 管理面统计；分享 expiresAt 持久化与 7 天/过期提示；HTTP revoke 支持 platform:true 联动 fd-pages 真实撤回，管理面增加勾选；新增 ready 故事 us-pack-distribute-telemetry，自动适配器保留 draft 故事 us-pack-distribute-auto-adapters。

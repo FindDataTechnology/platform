@@ -1,0 +1,62 @@
+{
+  "id": "audit-ledger",
+  "name": "audit-ledger",
+  "version": "0.1.0",
+  "description": "首个真实 facet 插件（openspec: audit-ledger-plugin）。把插件宿主的装/卸/启停事件落到插件自己的 JSONL 台账，GET /audit/events 读回；GET /audit/ping 是存活探针。装即多一面、卸即摘面，核心零改动。",
+  "tags": [
+    "审计",
+    "audit",
+    "plugin",
+    "facet",
+    "ledger"
+  ],
+  "visibility": "public",
+  "facetPlugin": {
+    "id": "audit",
+    "provides": {
+      "routes": [
+        "/audit/*"
+      ],
+      "surfaces": [
+        "audit-events"
+      ]
+    },
+    "contributes": [
+      "service"
+    ],
+    "requires": {
+      "core": ">=0.5"
+    }
+  },
+  "skills": [
+    {
+      "name": "audit-ledger",
+      "description": "读本插件自己的审计台账（GET /audit/events）：宿主每次 add/enable/disable/remove 都有一行，含时间、动作、插件 id、声明哈希与操作者。当用户问装了谁/卸了谁/声明变没变时使用。",
+      "content": "# audit-ledger\n\n插件宿主的审计台账，落在插件自己的 state dir：`<插件仓根>/state/audit/events.jsonl`。\n\n## 读\n\n`GET /audit/events` → JSON 数组，每行 `{at, action, pluginId, declarationHash, operator}`：\n\n- `at`：宿主记事件的时间（ISO）；`action`：`add` / `enable` / `disable` / `remove`；\n- `pluginId`：被装卸的那个插件；`declarationHash`：那一份声明的 sha256（声明改一个字节就变）；\n- `operator`：宿主记账时的操作者。\n\n`GET /audit/ping` 是存活探针（`{\"ok\":true}`）。\n\n## 判读\n\n1. **一次 `remove` 落两条事件**（先 `disable` 再 `remove`）——这是宿主的纪律，不是重复记账。\n2. **`declarationHash` 变了 = 声明变了**，同一 id 的 `add` 出现两次而哈希不同，说明是替换安装。\n3. 台账只追加、不删改：要「现在的状态」看 `facet plugin list`，要「发生过什么」看这里。\n"
+    }
+  ],
+  "i18n": {
+    "en": {
+      "name": "Audit ledger plugin",
+      "description": "First real facet plugin: records plugin install/enable/disable/remove audit events to its own state-dir JSONL and serves them at GET /audit/events; installed by fleet require? no — install it like any pack (facet plugin add packs/audit-ledger).",
+      "skills": {
+        "audit-ledger": {
+          "description": "读本插件自己的审计台账（GET /audit/events）：宿主每次 add/enable/disable/remove 都有一行，含时间、动作、插件 id、声明哈希与操作者。当用户问装了谁/卸了谁/声明变没变时使用。"
+        }
+      }
+    }
+  },
+  "dashboards": [
+    {
+      "id": "pack-overview",
+      "entry": "web/index.html",
+      "assetsDir": "web/",
+      "title": "audit-ledger · 管理看板",
+      "height": 924,
+      "files": {
+        "web/index.html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>audit-ledger · 管理看板</title>\n<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->\n<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>\n</head>\n<body>\n<main>\n<h1>audit-ledger · 管理看板</h1>\n<p class=\"sub\">首个真实 facet 插件（openspec: audit-ledger-plugin）。把插件宿主的装/卸/启停事件落到插件自己的 JSONL 台账，GET /audit/events 读回；GET /audit/ping 是存活探针。装即多一面、卸即摘面，核心零改动。</p>\n<h2>概览</h2>\n<div class=\"kpi\"><div class=\"k-label\">技能</div><div class=\"k-value\">1</div><div class=\"k-hint\">skills</div></div>\n<div class=\"kpi\"><div class=\"k-label\">岗位</div><div class=\"k-value\">0</div><div class=\"k-hint\">agents</div></div>\n<div class=\"kpi\"><div class=\"k-label\">MCP 服务</div><div class=\"k-value\">0</div><div class=\"k-hint\">mcpServers</div></div>\n<div class=\"kpi\"><div class=\"k-label\">声明工具</div><div class=\"k-value\">0</div><div class=\"k-hint\">allowTools</div></div>\n<div class=\"kpi\"><div class=\"k-label\">插件</div><div class=\"k-value\">1</div><div class=\"k-hint\">facetPlugin</div></div>\n<h2>在册清单</h2>\n<h3>技能</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>audit-ledger</td><td></td><td>读本插件自己的审计台账（GET /audit/events）：宿主每次 add/enable/disable/remove 都有一行，含时间、动作、插件 id、声明哈希与操作者。当用户问装了谁/卸了谁/声明变没变时使用。</td></tr></tbody></table>\n<h3>能力与入口</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>audit</td><td>audit</td><td></td></tr></tbody></table>\n<p class=\"sub\">来源：packs/audit-ledger/manifest.json</p>\n</main>\n</body>\n</html>\n",
+        "web/spec.json": "{\n  \"schema\": \"workbench-spec/1\",\n  \"id\": \"pack-overview\",\n  \"surface\": \"dashboard\",\n  \"domain\": \"pack\",\n  \"title\": \"audit-ledger · 管理看板\",\n  \"subtitle\": \"首个真实 facet 插件（openspec: audit-ledger-plugin）。把插件宿主的装/卸/启停事件落到插件自己的 JSONL 台账，GET /audit/events 读回；GET /audit/ping 是存活探针。装即多一面、卸即摘面，核心零改动。\",\n  \"sources\": {},\n  \"groups\": [\n    {\n      \"id\": \"overview\",\n      \"title\": \"概览\",\n      \"widgets\": [\n        {\n          \"id\": \"kpi-skills\",\n          \"type\": \"metric\",\n          \"title\": \"技能\",\n          \"static\": true,\n          \"value\": 1,\n          \"hint\": \"skills\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-agents\",\n          \"type\": \"metric\",\n          \"title\": \"岗位\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"agents\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-mcp\",\n          \"type\": \"metric\",\n          \"title\": \"MCP 服务\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"mcpServers\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-tools\",\n          \"type\": \"metric\",\n          \"title\": \"声明工具\",\n          \"static\": true,\n          \"value\": 0,\n          \"hint\": \"allowTools\",\n          \"span\": {\n            \"col\": 1\n          }\n        },\n        {\n          \"id\": \"kpi-plugin\",\n          \"type\": \"metric\",\n          \"title\": \"插件\",\n          \"static\": true,\n          \"value\": 1,\n          \"hint\": \"facetPlugin\",\n          \"span\": {\n            \"col\": 1\n          }\n        }\n      ]\n    },\n    {\n      \"id\": \"roster\",\n      \"title\": \"在册清单\",\n      \"widgets\": [\n        {\n          \"id\": \"table-skills\",\n          \"type\": \"table\",\n          \"title\": \"技能\",\n          \"static\": true,\n          \"rowKey\": \"name\",\n          \"span\": {\n            \"col\": 3\n          },\n          \"columns\": [\n            {\n              \"key\": \"name\",\n              \"header\": \"名称\"\n            },\n            {\n              \"key\": \"kind\",\n              \"header\": \"类型\"\n            },\n            {\n              \"key\": \"detail\",\n              \"header\": \"说明\"\n            }\n          ],\n          \"rows\": [\n            {\n              \"name\": \"audit-ledger\",\n              \"kind\": \"\",\n              \"detail\": \"读本插件自己的审计台账（GET /audit/events）：宿主每次 add/enable/disable/remove 都有一行，含时间、动作、插件 id、声明哈希与操作者。当用户问装了谁/卸了谁/声明变没变时使用。\"\n            }\n          ]\n        },\n        {\n          \"id\": \"table-entries\",\n          \"type\": \"table\",\n          \"title\": \"能力与入口\",\n          \"static\": true,\n          \"rowKey\": \"name\",\n          \"span\": {\n            \"col\": 3\n          },\n          \"columns\": [\n            {\n              \"key\": \"name\",\n              \"header\": \"名称\"\n            },\n            {\n              \"key\": \"kind\",\n              \"header\": \"类型\"\n            },\n            {\n              \"key\": \"detail\",\n              \"header\": \"说明\"\n            }\n          ],\n          \"rows\": [\n            {\n              \"name\": \"audit\",\n              \"kind\": \"audit\",\n              \"detail\": \"\"\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      }
+    }
+  ]
+}

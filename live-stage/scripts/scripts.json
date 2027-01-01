@@ -1,0 +1,142 @@
+{
+  "home": [
+    {
+      "goto": "https://www.finddatatech.cloud/zh/"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "scroll": 520
+    },
+    {
+      "wait": 900
+    }
+  ],
+  "products": [
+    {
+      "goto": "https://www.finddatatech.cloud/zh/"
+    },
+    {
+      "wait": 1600
+    },
+    {
+      "click": "看平台体系"
+    },
+    {
+      "wait": 1800
+    },
+    {
+      "scroll": 620
+    },
+    {
+      "wait": 900
+    },
+    {
+      "scroll": 620
+    },
+    {
+      "wait": 900
+    },
+    {
+      "shot": "browse-products.png"
+    }
+  ],
+  "showcase": [
+    {
+      "goto": "https://www.finddatatech.cloud/zh/showcase/"
+    },
+    {
+      "wait": 1600
+    },
+    {
+      "scroll": 620
+    },
+    {
+      "wait": 900
+    },
+    {
+      "scroll": 520
+    },
+    {
+      "wait": 900
+    },
+    {
+      "shot": "browse-showcase.png"
+    }
+  ],
+  "repos": [
+    {
+      "goto": "https://www.finddatatech.cloud/zh/repos/"
+    },
+    {
+      "wait": 1600
+    },
+    {
+      "scroll": 700
+    },
+    {
+      "wait": 900
+    },
+    {
+      "shot": "browse-repos.png"
+    }
+  ],
+  "diag": [
+    {
+      "goto": "https://www.finddatatech.cloud/zh/"
+    },
+    {
+      "wait": 3500
+    },
+    {
+      "shot": "diag.png"
+    }
+  ],
+  "domains": [
+    {
+      "goto": "https://www.finddatatech.cloud/zh/"
+    },
+    {
+      "wait": 1600
+    },
+    {
+      "click": "看领域方案"
+    },
+    {
+      "wait": 1800
+    },
+    {
+      "scroll": 560
+    },
+    {
+      "wait": 900
+    },
+    {
+      "shot": "browse-domains.png"
+    }
+  ],
+  "research": [
+    {
+      "goto": "https://www.finddatatech.cloud/zh/"
+    },
+    {
+      "wait": 1600
+    },
+    {
+      "click": "星研"
+    },
+    {
+      "wait": 1800
+    },
+    {
+      "scroll": 520
+    },
+    {
+      "wait": 900
+    },
+    {
+      "shot": "browse-research.png"
+    }
+  ]
+}

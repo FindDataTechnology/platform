@@ -1,0 +1,211 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "securities-trading-solution",
+  "title": "证券交易能力解决方案（模拟盘/量化）",
+  "version": "1.1.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "securities-trading",
+  "pack": "wire-securities-trading",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "证券交易（模拟盘/量化）提供注册即得的模拟账户与只读账户/持仓/成交机读字段，目标包括市价单撮合验证与 52 个带计算证据的确定性量化工具；量化工具计数口径与单工具带日期回执待核，演示账户可复位。",
+    "capabilities": [
+      {
+        "id": "paper-account-read",
+        "summary": "注册即得模拟账户；账户摘要、持仓与最近成交返回机读字段（账户/持仓/last_fill）",
+        "status": "declared",
+        "roles": [
+          "paper-trader",
+          "quant-developer",
+          "suite-maintainer"
+        ]
+      },
+      {
+        "id": "paper-order-fill",
+        "summary": "目标行为：市价单进入撮合并返回成交与成交价（验证下单→成交→持仓链路）；只有 solve 文案、无独立订单回执，不进已核实",
+        "status": "planned",
+        "roles": [
+          "paper-trader",
+          "quant-developer",
+          "suite-maintainer"
+        ]
+      },
+      {
+        "id": "deterministic-quant-tools",
+        "summary": "目标行为：52 个确定性量化工具可调且结果带 evidence 字段（计算步骤与参数）；domains.json 52 与 market-catalog.json 58 计数冲突、无单工具带日期回执",
+        "status": "planned",
+        "roles": [
+          "quant-developer",
+          "suite-maintainer"
+        ]
+      },
+      {
+        "id": "paper-account-reset",
+        "summary": "演示账户可随时复位重来，避免试完留下垃圾数据",
+        "status": "declared",
+        "roles": [
+          "paper-trader",
+          "suite-maintainer"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "paper-trader",
+        "required": [
+          "wire-securities-trading:paper-account-read"
+        ],
+        "optional": [
+          "wire-securities-trading:paper-order-fill",
+          "wire-securities-trading:paper-account-reset"
+        ],
+        "budget": {
+          "maxTokens": 4000,
+          "maxOptional": 2
+        }
+      },
+      {
+        "role": "quant-developer",
+        "required": [
+          "wire-securities-trading:paper-account-read"
+        ],
+        "optional": [
+          "wire-securities-trading:deterministic-quant-tools",
+          "wire-securities-trading:paper-order-fill"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "quant.tools.call"
+        ]
+      },
+      {
+        "role": "suite-maintainer",
+        "required": [
+          "wire-securities-trading:paper-account-read",
+          "wire-securities-trading:paper-account-reset"
+        ],
+        "optional": [
+          "wire-securities-trading:paper-order-fill",
+          "wire-securities-trading:deterministic-quant-tools"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "paper.reset"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "paper.finddatatech.cloud 注册即得模拟账户，账户摘要返回 account{currency USD, cash_balance 69884.1600, equity 100000.0000, open_positions 1}、positions 与 last_fill 机读字段",
+        "source": "packs/wire-securities-trading/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "市价单返回 FILLED 与成交价（pt-trial 实测 2026-11-30），但仓内没有独立订单回执，不进入已核实",
+        "source": "packs/wire-securities-trading/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "O3 目标只有 solve 文案（fd-quant 52 工具每次调用返回 evidence 字段，virtual/quant MCP 实测）；工具计数 domains.json（52）与 market-catalog.json（58 commercial tools）冲突，无单工具带日期回执，不进入已核实",
+        "source": "packs/wire-securities-trading/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/wire-securities-trading 与 python3 packs/wire-securities-trading/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/wire-securities-trading/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "当前没有实时行情，市价单可能返回 no_quote；只读账户/持仓/成交可用",
+      "下单→成交→持仓（O2）与量化 evidence（O3）仍属目标行为；缺独立订单/单工具带日期回执，fd-quant 52 与 market-catalog 58 计数口径待核",
+      "不接真实券商、不动真实资金；量化结果不构成投资建议；演示账户复位后的数据清理需持续验证"
+    ],
+    "next_steps": [
+      "补独立订单回执与 fd-quant 工具计数核对",
+      "跑通注册→下单→成交→持仓→复位端到端回执",
+      "复测模拟盘入口、账户隔离与量化 evidence 字段"
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/wire-securities-trading/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/wire-securities-trading/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/wire-securities-trading/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/wire-securities-trading/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/wire-securities-trading/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/wire-securities-trading/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/wire-securities-trading/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/wire-securities-trading/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/wire-securities-trading/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/wire-securities-trading/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/wire-securities-trading/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/wire-securities-trading 真源生成领域能力解决方案：4 个能力原子 + 3 个岗位档案 + 4 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
+    }
+  ]
+}

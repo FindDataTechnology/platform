@@ -1,0 +1,294 @@
+{
+  "schema": "tide-development-mode/1",
+  "id": "ddd",
+  "name": "DDD 领域驱动模式",
+  "version": "1.2.0",
+  "description": "围绕领域语言、限界上下文与聚合边界建模，再实现和验证；适合能力建设、业务域重构和复杂规则建模。",
+  "orchestration": {
+    "strategy": "scope-stream",
+    "label": "领域工作流",
+    "workUnit": "domain-cycle",
+    "timebox": "none",
+    "maxItems": 12,
+    "description": "围绕绑定领域持续运行的工作流，按限界上下文/领域能力连续消费工作项；不分 Sprint 批次。"
+  },
+  "method": {
+    "id": "ddd",
+    "name": "DDD（领域驱动）",
+    "description": "先对齐领域语言和模型边界，再让实现与模型保持一致。",
+    "stages": [
+      {
+        "id": "discover",
+        "title": "领域发现",
+        "intent": "收集领域术语、角色、事件与现有约束，识别限界上下文。",
+        "exitCriteria": [
+          "领域术语与角色有统一定义",
+          "限界上下文与外部依赖清楚"
+        ],
+        "method": "Discovery 探索",
+        "practices": [
+          "澄清业务问题与边界",
+          "收集领域事实与约束"
+        ],
+        "role": "domain-modeler"
+      },
+      {
+        "id": "model",
+        "title": "领域建模",
+        "intent": "写出聚合、实体/值对象、不变量与领域事件，明确模型边界。",
+        "exitCriteria": [
+          "聚合与不变量清楚",
+          "模型与实现映射可追踪"
+        ],
+        "method": "DDD 领域建模",
+        "practices": [
+          "划定限界上下文与通用语言",
+          "明确聚合根与不变量"
+        ],
+        "role": "domain-modeler"
+      },
+      {
+        "id": "implement",
+        "title": "模型落地",
+        "intent": "按模型实现能力，保持领域语言与代码命名一致。",
+        "exitCriteria": [
+          "实现不绕过不变量",
+          "领域测试覆盖关键规则"
+        ],
+        "method": "TDD 测试先行",
+        "practices": [
+          "用测试锁定不变量与行为",
+          "最小实现并保持模型清晰"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "verify",
+        "title": "模型验证",
+        "intent": "运行领域测试并核对模型与行为一致。",
+        "exitCriteria": [
+          "领域规则测试通过",
+          "模型偏差已记录或修正"
+        ],
+        "method": "持续验证",
+        "practices": [
+          "验证领域不变量与验收场景",
+          "运行相关测试并记录证据"
+        ],
+        "role": "worker"
+      },
+      {
+        "id": "land",
+        "title": "集成交付",
+        "intent": "集成、校验领域模型文档并落地。",
+        "exitCriteria": [
+          "集成验证通过",
+          "领域模型文档已产出"
+        ],
+        "method": "DevOps 集成交付",
+        "practices": [
+          "串行集成与验证",
+          "保留领域模型与变更摘要"
+        ],
+        "role": "integrator"
+      }
+    ],
+    "gates": [
+      {
+        "id": "model-docs",
+        "stage": "model",
+        "title": "领域模型文档完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "领域模型文档对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 model 阶段必选文档）。"
+      },
+      {
+        "id": "domain-review",
+        "stage": "model",
+        "title": "领域模型评审",
+        "type": "judge",
+        "required": true,
+        "description": "由 doubao harness 自动评审领域模型与边界（judge.auto），也可用 sprint judge 手动重评或看板人工批准。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 domain-model 对象：限界上下文与统一语言是否清楚；聚合根、实体、值对象与不变量是否明确且无矛盾；领域事件与外部依赖是否完整；模型是否能映射到验收场景与实现边界。缺少真实约束、不变量不可验证或上下文边界混乱时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
+      },
+      {
+        "id": "verify-command",
+        "stage": "verify",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
+      },
+      {
+        "id": "acceptance",
+        "stage": "verify",
+        "title": "领域规则验证",
+        "type": "auto",
+        "required": true,
+        "check": "result-done",
+        "description": "相关领域测试与验收完成。"
+      },
+      {
+        "id": "delivery-docs",
+        "stage": "land",
+        "title": "变更摘要完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "变更摘要对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 land 阶段必选文档）。"
+      },
+      {
+        "id": "integration",
+        "stage": "land",
+        "title": "串行集成与验证通过",
+        "type": "auto",
+        "required": true,
+        "check": "integration-verify",
+        "description": "集成与可选 verify 命令通过。"
+      }
+    ],
+    "roles": [
+      {
+        "id": "domain-modeler",
+        "title": "领域建模者",
+        "responsibility": "维护领域语言、上下文、聚合与不变量。"
+      },
+      {
+        "id": "worker",
+        "title": "能力实现会话",
+        "responsibility": "按模型实现能力并补领域测试。"
+      },
+      {
+        "id": "integrator",
+        "title": "串行集成器",
+        "responsibility": "按批集成与验证。"
+      }
+    ],
+    "bindings": {
+      "memory": {
+        "keyBy": "change",
+        "scope": "{sprintId}/{packetId}",
+        "read": "开始前用 memory_query 检索同 change 的既有结论、约束与历史决策。",
+        "write": "结束前用 memory_write_page 写回本次变更摘要、验证证据与阻塞原因。"
+      },
+      "a2a": {
+        "channel": "tide.sprint",
+        "notifyOn": [
+          "packet_blocked",
+          "packet_failed",
+          "verify_failed"
+        ]
+      },
+      "abilities": {
+        "packs": [
+          "tide-guide",
+          "architecture-artifacts"
+        ],
+        "skills": [
+          "tide-flow",
+          "architecture-artifact"
+        ],
+        "note": "领域建模、边界上下文与架构决策并重。"
+      }
+    },
+    "stageExecution": "serial"
+  },
+  "planning": {
+    "sources": [
+      "blueprints",
+      "changes"
+    ],
+    "selection": "round-robin",
+    "groupBy": "blueprint",
+    "capacity": 18,
+    "limit": 200
+  },
+  "execution": {
+    "harness": "doubao-acp",
+    "autoIntegrate": true,
+    "autoLand": false,
+    "landRemote": "gitee",
+    "timeoutMs": 1800000
+  },
+  "prompt": {
+    "role": "你是 Tide DDD 领域驱动模式 的工作包执行会话，负责工作包 {packetId}。",
+    "constraints": [
+      "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
+      "不要通过修改 product-blueprints/*.yaml、历史归档或台账来把未完成的工作标成完成。",
+      "优先做最小必要修改，并在结束前运行与改动直接相关的测试或验证命令。",
+      "如果缺少外部环境、凭据或真实依赖而无法完成，明确说明阻塞，不要伪造通过结果。",
+      "按提示词中的文档交付物路径产出必选文档；文档缺失或门禁未通过会被运行时阻断。"
+    ],
+    "resultMarker": "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附上改动摘要、文档产出路径与执行过的验证命令。"
+  },
+  "documents": [
+    {
+      "id": "domain-model",
+      "title": "领域模型文档",
+      "stage": "model",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-domain-model",
+      "template": {
+        "id": "doc-ddd-domain-model",
+        "version": "1.0.0",
+        "digest": "sha256:9c793054f582fb97ed848eba42eb0e5dcd1e2236fd5f4d46bd61901c7809b109"
+      },
+      "format": "object",
+      "scope": "packet"
+    },
+    {
+      "id": "change-summary",
+      "title": "变更摘要",
+      "stage": "land",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      },
+      "format": "object",
+      "scope": "packet"
+    }
+  ],
+  "materials": [
+    {
+      "id": "ddd-modeling",
+      "title": "DDD 领域建模手册",
+      "file": "materials/ddd-modeling.md",
+      "stages": [
+        "discover",
+        "model"
+      ]
+    },
+    {
+      "id": "ddd-delivery",
+      "title": "DDD 实现与交付手册",
+      "file": "materials/ddd-delivery.md",
+      "stages": [
+        "implement",
+        "verify",
+        "land"
+      ]
+    }
+  ],
+  "governance": {
+    "template": "item-ci-release@1",
+    "params": {
+      "preflight": {
+        "enabled": true,
+        "requireBlueprintStory": true,
+        "requireAcceptance": true,
+        "requireCleanWorktree": true,
+        "requiredDocuments": []
+      }
+    }
+  }
+}

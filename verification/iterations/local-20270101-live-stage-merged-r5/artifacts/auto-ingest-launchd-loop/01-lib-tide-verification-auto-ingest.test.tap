@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: selectSuccessfulRuns keeps only completed+success runs newest first and readRecordedRunIds reads both ciRunId and ci-<id>
+ok 1 - selectSuccessfulRuns keeps only completed+success runs newest first and readRecordedRunIds reads both ciRunId and ci-<id>
+  ---
+  duration_ms: 10.02225
+  type: 'test'
+  ...
+# Subtest: ingestLatestVerification selects newest uningested success, writes iteration/index/sidecar, and is idempotent
+ok 2 - ingestLatestVerification selects newest uningested success, writes iteration/index/sidecar, and is idempotent
+  ---
+  duration_ms: 27.762708
+  type: 'test'
+  ...
+# Subtest: ingestLatestVerification supports dry-run, explicit --run-id, and injected sync path
+ok 3 - ingestLatestVerification supports dry-run, explicit --run-id, and injected sync path
+  ---
+  duration_ms: 6.239583
+  type: 'test'
+  ...
+# Subtest: ingestLatestVerification fails closed on download failure or missing manifest
+ok 4 - ingestLatestVerification fails closed on download failure or missing manifest
+  ---
+  duration_ms: 2.526916
+  type: 'test'
+  ...
+# Subtest: runAutoIngest: no new record exits successfully without touching git; commit only stages produced evidence paths and pushes with retries
+ok 5 - runAutoIngest: no new record exits successfully without touching git; commit only stages produced evidence paths and pushes with retries
+  ---
+  duration_ms: 3.953208
+  type: 'test'
+  ...
+# Subtest: gallery: LaunchAgent plist generator and installer --print emit 300s interval and ~/.facet/logs/tide-verification-auto-ingest.log
+ok 6 - gallery: LaunchAgent plist generator and installer --print emit 300s interval and ~/.facet/logs/tide-verification-auto-ingest.log
+  ---
+  duration_ms: 138.676084
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 285.857209

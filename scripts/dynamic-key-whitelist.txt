@@ -1,0 +1,33 @@
+# Truly dynamic i18n keys — t(<var>) where the key is computed at runtime.
+#
+# Format: <key>  # <reason>
+#
+# Every entry must have a reason. Keys not listed here will be reported as
+# missing by check-locales (scripts/check-locales.js).
+#
+# Key names are the static property names that hold the i18n key path —
+# e.g. `t(s.i18nKey)` means the key is stored in `s.i18nKey`.
+
+s.i18nKey  # CommandPalette: key from nav entry i18nKey field · 2026-12-05
+s.descKey  # ChatWelcome: command description key from CMD_META · 2026-12-05
+c.descKey  # Composer/HelpDialog: command description key · 2026-12-05
+n.key      # ZhiyuRoomPage: event key from notice object · 2026-12-05
+qr.hint    # BotQrPanel: QR hint key · 2026-12-05
+info.key   # SettingsDialog: section key from info object · 2026-12-05
+s.labelKey  # pack-related: label key from pack entry · 2026-12-05
+f.labelKey  # pack-related: label key from pack entry · 2026-12-05
+entry.labelKey  # pack-related: label key from pack entry · 2026-12-05
+entry.nameKey   # pack-related: name key from pack entry · 2026-12-05
+entry.taglineKey  # pack-related: tagline key from pack entry · 2026-12-05
+entry.label  # pack-related: label key from pack entry · 2026-12-05
+p.text      # pack-related: text key from pack property · 2026-12-05
+p.title     # pack-related: title key from pack property · 2026-12-05
+e.x         # ChatWelcome: error key from error object · 2026-12-05
+notice.key  # app (tabs) chat mode: notice banner key from chatFailMessageKey() (chatmode.*) · 2026-12-09
+entry.i18nKey  # MobileTabBar: 四格 tab 的文案键来自内核保留面（nav.* 由 surfaces 声明） · 2026-12-31
+row.statusKey  # TideBoardPage: 行状态键由 /api/tide/board 载荷给出（tideBoard.statuses.*） · 2026-12-31
+row.gateKey    # TideBoardPage: 闸门结论键由 /api/tide/board 载荷给出（tideBoard.gates.*） · 2026-12-31
+item.labelKey  # nav-model: 主行/控制台导航项的文案键存在 NavEntry.labelKey 字段（唯一声明，不逐项写死）· 2026-12-31
+target.key  # Sidebar collapsed rail: key from the zone primary nav entry · 2026-12-31
+DOC.titleKey  # app legal pages: title key from APP_LEGAL_DOCS (legal.terms.title / legal.privacy.title) · 2027-01-01
+DOC.placeholderKey  # app legal pages: placeholder key from APP_LEGAL_DOCS (legal.terms.placeholder / legal.privacy.placeholder) · 2027-01-01
