@@ -391,6 +391,68 @@ test("fdPagesRevokeShare revokes a share and treats an already-revoked share as 
   assert.deepEqual(calls.at(-1), ["shares", "--site", "sit_test_1", "--status", "revoked", "--json"]);
 });
 
+test("fdPagesRevokeShare http mode revokes through management API without CLI and stays idempotent", async () => {
+  const calls = [];
+  const fetchOk = async (url, init = {}) => {
+    calls.push({ url, method: init.method || "GET", auth: init.headers?.Authorization });
+    return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true }) };
+  };
+  const res = await fdPagesRevokeShare("sit_test_1", "sh_test_1", {
+    http: true,
+    env: { FD_PAGES_URL: "http://fd-pages.internal:80/", PAGES_API_TOKEN: "tok_test" },
+    fetchImpl: fetchOk,
+    now: "2027-01-01T00:00:00.000Z",
+  });
+  assert.equal(res.revoked, true);
+  assert.equal(res.alreadyRevoked, false);
+  assert.deepEqual(calls, [
+    {
+      url: "http://fd-pages.internal:80/v1/sites/sit_test_1/shares/sh_test_1",
+      method: "DELETE",
+      auth: "Bearer tok_test",
+    },
+  ]);
+
+  const calls2 = [];
+  const fetchAlready = async (url, init = {}) => {
+    calls2.push({ url, method: init.method || "GET" });
+    if ((init.method || "GET") === "DELETE") {
+      return {
+        ok: false,
+        status: 404,
+        statusText: "Not Found",
+        text: async () => JSON.stringify({ error: { code: "share_not_found", message: "active share not found" } }),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      text: async () => JSON.stringify({ shares: [{ id: "sh_test_1", status: "revoked" }] }),
+    };
+  };
+  const again = await fdPagesRevokeShare("sit_test_1", "sh_test_1", {
+    http: true,
+    env: { FD_PAGES_URL: "http://fd-pages.internal", FD_PAGES_TOKEN: "tok_test" },
+    fetchImpl: fetchAlready,
+    now: "2027-01-01T00:00:00.000Z",
+  });
+  assert.equal(again.revoked, true);
+  assert.equal(again.alreadyRevoked, true);
+  assert.deepEqual(
+    calls2.map((c) => `${c.method} ${c.url}`),
+    [
+      "DELETE http://fd-pages.internal/v1/sites/sit_test_1/shares/sh_test_1",
+      "GET http://fd-pages.internal/v1/shares?status=revoked&site_id=sit_test_1",
+    ],
+  );
+
+  await assert.rejects(
+    () => fdPagesRevokeShare("sit_test_1", "sh_test_1", { http: true, env: {}, fetchImpl: fetchOk }),
+    (err) => err instanceof Error && err.code === "fd_pages_http_unconfigured",
+  );
+});
+
 test("distribute releases revoke --platform revokes fd-pages share and records ledger audit", async () => {
   const { createMemoryPackDistributionReleaseStore } = await import("../../lib/pack-distribution-release-store.js");
   const store = createMemoryPackDistributionReleaseStore();

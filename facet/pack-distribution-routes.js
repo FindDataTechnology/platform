@@ -372,6 +372,7 @@ export function registerPackDistributionRoutes(
         try {
           platformResult = await revokePlatformShare(existing.siteId, existing.shareId, {
             env,
+            http: true,
             now: new Date(Number(now()) || Date.now()).toISOString(),
           });
         } catch (err) {

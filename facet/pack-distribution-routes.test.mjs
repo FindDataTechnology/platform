@@ -218,7 +218,7 @@ test("pack-distribution routes: revoke with platform=true invokes fd-pages then 
     createStore: () => store,
     env: {},
     revokePlatformShare: async (siteId, shareId, opts) => {
-      calls.push({ siteId, shareId, env: Boolean(opts?.env) });
+      calls.push({ siteId, shareId, env: Boolean(opts?.env), http: opts?.http === true });
       return { target: "fd-pages", siteId, shareId, revoked: true, alreadyRevoked: false, revokedAt: "2027-01-01T12:00:00.000Z" };
     },
   });
@@ -236,7 +236,7 @@ test("pack-distribution routes: revoke with platform=true invokes fd-pages then 
   assert.equal(res.body.platformRevocation.shareId, "sh_demo");
   assert.equal(res.body.release.status, "revoked");
   assert.equal(res.body.release.revokeReason, "平台下线");
-  assert.deepEqual(calls, [{ siteId: "sit_demo", shareId: "sh_demo", env: true }]);
+  assert.deepEqual(calls, [{ siteId: "sit_demo", shareId: "sh_demo", env: true, http: true }]);
 
   // A non-fd-pages record cannot be platform-revoked; the ledger must stay published.
   const otherFixture = releaseFixture({

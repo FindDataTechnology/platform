@@ -94,7 +94,7 @@ facet distribute releases revoke <releaseId> --reason "<原因>" [--platform] [-
 - 未真实发布时 `target.status=ready` 只表示发布包已生成，**不代表已经在目标平台发布**；只有 `fd-pages` 返回真实 `publicUrl` 后才标 `published`，其他目标不伪造 published。
 - 不模拟点击客户端、不保存账号 cookie、不调用未公开接口。
 - 不编造客户/数字/排名/实测结果；页面只使用 manifest 的公开描述与已声明内容。
-- 不把密钥、令牌、数据库连接串写进输出目录；HTTP revoke 真实撤回依赖服务端环境变量 `FD_PAGES_URL`、`PAGES_API_TOKEN`（或 `FD_PAGES_TOKEN`）。
+- 不把密钥、令牌、数据库连接串写进输出目录；HTTP revoke 真实撤回依赖服务端环境变量 `FD_PAGES_URL`、`PAGES_API_TOKEN`（或 `FD_PAGES_TOKEN`），服务端直连 fd-pages 管理 API，不需要在 facet 容器里安装 fd-pages CLI。
 - 不迁移核心数据、RBAC、审计；需要实时数据时走 FACET API / MCP。
 
 ## 验证
