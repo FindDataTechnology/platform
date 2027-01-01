@@ -2,10 +2,225 @@
   "schema": "ability/1",
   "id": "meeting",
   "name": "会议能力（录音、转写、AI 纪要、发送）",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "domain": "serious-social",
   "description": "平台级会议 Ability：统一封装会议录音 capture、分片转写、AI 纪要编辑与显式确认发送到智语房间；提供 contract 语义边界、meeting toolkit、RecordingButton/MinutesEditor/MeetingWidget 组件与会议看板。智语与直播通过 abilityRefs 语义引用，宿主注入主题/i18n/鉴权/租户/路由。",
   "summary": "会议录音、逐字转写、AI 纪要编辑与发送的平台级可组合 Ability kit；契约、工具、组件与看板随能力一起交付，Pack 只做语义引用。",
+  "explain": {
+    "whenToUse": "开会需要录音、把发言转成文字、整理可编辑纪要，并在确认后发到团队房间时。",
+    "delivers": [
+      "分片会议录音、逐字稿合并与 speaker 记录",
+      "可编辑的结构化 AI 纪要（结论、待办、风险）",
+      "确认后发送到智语房间，以及会议组件与看板"
+    ],
+    "boundaries": [
+      "能力只定义契约、工具、组件与看板；音频采集、鉴权、租户隔离、存储与模型路由由平台和宿主注入。",
+      "必须显式绑定参会席位并确认后才能发送；不伪造转写或纪要，不绕过权限审计。"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "When a meeting needs recording, speech-to-text transcription, editable AI minutes, and a confirmed send to the team room.",
+        "delivers": [
+          "Chunked meeting recording, transcript merging and speaker records",
+          "Editable structured AI minutes (decisions, action items, risks)",
+          "Confirmed send to a Zhiyu room plus meeting components and a dashboard"
+        ],
+        "boundaries": [
+          "The ability defines the contract, tools, components and dashboard; audio capture, auth, tenancy, storage and model routing are injected by the platform and host.",
+          "The user must explicitly bind a seat and confirm before sending; it never fabricates transcripts or minutes and never bypasses permission audits."
+        ]
+      },
+      "es": {
+        "whenToUse": "Cuando una reunión necesita grabación, transcripción, actas editables con IA y un envío confirmado a la sala del equipo.",
+        "delivers": [
+          "Grabación por fragmentos, fusión de transcripciones y registro de hablantes",
+          "Actas estructuradas y editables con IA (decisiones, tareas, riesgos)",
+          "Envío confirmado a una sala de Zhiyu, más componentes y panel de reunión"
+        ],
+        "boundaries": [
+          "La habilidad define contrato, herramientas, componentes y panel; la captura de audio, autenticación, aislamiento de inquilinos, almacenamiento y enrutado del modelo los inyecta la plataforma y el anfitrión.",
+          "Hay que vincular explícitamente un asiento y confirmar antes de enviar; no inventa transcripciones ni actas, ni elude la auditoría de permisos."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Lorsqu'une réunion a besoin d'enregistrement, de transcription, de compte rendu IA modifiable et d'un envoi confirmé dans la salle d'équipe.",
+        "delivers": [
+          "Enregistrement par segments, fusion des transcriptions et suivi des locuteurs",
+          "Compte rendu IA structuré et modifiable (décisions, actions, risques)",
+          "Envoi confirmé vers une salle Zhiyu, plus composants et tableau de bord de réunion"
+        ],
+        "boundaries": [
+          "L'ability définit le contrat, les outils, les composants et le tableau de bord ; la capture audio, l'authentification, l'isolation multi-tenant, le stockage et le routage des modèles sont injectés par la plateforme et l'hôte.",
+          "Un siège doit être explicitement lié et l'envoi confirmé ; elle ne fabrique ni transcription ni compte rendu et ne contourne pas l'audit des permissions."
+        ]
+      },
+      "ja": {
+        "whenToUse": "会議を録音し、発言を文字起こしし、編集できる議事録を作り、確認後にチームルームへ送りたいとき。",
+        "delivers": [
+          "分割録音、文字起こしの結合、発言者記録",
+          "編集可能な構造化 AI 議事録（決定・アクション・リスク）",
+          "確認後の智語ルーム送信、会議部品と会議看板"
+        ],
+        "boundaries": [
+          "Ability は契約・ツール・部品・看板を定義し、音声取得・認証・テナント分離・保存・モデル経路はプラットフォームとホストが注入します。",
+          "送信前に参加席の明示的な紐付けと確認が必須です。文字起こしや議事録を捏造せず、権限監査を回避しません。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "title": "会议记录",
+    "tagline": "从开口到纪要，会议记录不再靠手敲",
+    "audience": [
+      "会议组织者",
+      "团队协作者"
+    ],
+    "highlights": [
+      "一键开始会议录音，自动分片转写",
+      "AI 整理结论、待办与风险，纪要继续手改",
+      "确认发送到智语房间，会后还能回听核对"
+    ],
+    "scenarios": [
+      {
+        "title": "开完会立刻拿到纪要",
+        "description": "录音结束后合并逐字稿，生成可编辑的纪要与待办。",
+        "prompt": "帮我准备一个周会纪要流程：录音、转写、整理结论和待办。"
+      },
+      {
+        "title": "把讨论留在同一个房间",
+        "description": "纪要发到智语项目房间，参会人继续在同一个上下文里协作。",
+        "prompt": "把这次会议纪要发送到智语项目房间，并提醒需要确认的待办。"
+      },
+      {
+        "title": "回听与核对关键结论",
+        "description": "保留原话逐字稿，对照修改 AI 纪要，避免误记。",
+        "prompt": "检查这份会议纪要里关于上线时间的结论，并对照逐字稿标出依据。"
+      }
+    ],
+    "preview": "meeting",
+    "i18n": {
+      "en": {
+        "title": "Meeting notes",
+        "tagline": "From spoken word to minutes, without typing them by hand",
+        "audience": [
+          "Meeting organizers",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Start meeting recording with one click and transcribe in chunks",
+          "AI drafts decisions, action items and risks; you keep editing",
+          "Send to a Zhiyu room after confirmation, with the transcript kept for review"
+        ],
+        "scenarios": [
+          {
+            "title": "Get minutes the moment the meeting ends",
+            "description": "Merge the transcript after recording, then generate editable minutes and action items.",
+            "prompt": "Set up a weekly meeting minutes flow: record, transcribe, summarize decisions and action items."
+          },
+          {
+            "title": "Keep the discussion in one room",
+            "description": "Send the minutes to the Zhiyu project room so everyone continues in the same context.",
+            "prompt": "Send these meeting minutes to the Zhiyu project room and flag the action items that need confirmation."
+          },
+          {
+            "title": "Review key decisions against the transcript",
+            "description": "Keep the verbatim transcript and edit the AI minutes against it to avoid mistakes.",
+            "prompt": "Check the launch-date decision in these minutes and cite the supporting lines from the transcript."
+          }
+        ]
+      },
+      "es": {
+        "title": "Notas de reunión",
+        "tagline": "De la conversación al acta, sin teclear cada palabra",
+        "audience": [
+          "Organizadores de reuniones",
+          "Equipo"
+        ],
+        "highlights": [
+          "Inicia la grabación con un clic y transcribe por fragmentos",
+          "La IA redacta decisiones, tareas y riesgos; tú sigues editando",
+          "Envía a una sala de Zhiyu tras confirmar y conserva la transcripción para revisar"
+        ],
+        "scenarios": [
+          {
+            "title": "Ten el acta en cuanto termina la reunión",
+            "description": "Fusiona la transcripción al terminar y genera acta y tareas editables.",
+            "prompt": "Prepara un flujo de acta para la reunión semanal: grabar, transcribir, resumir decisiones y tareas."
+          },
+          {
+            "title": "Mantén la discusión en una sola sala",
+            "description": "Envía el acta a la sala del proyecto en Zhiyu para que todos sigan en el mismo contexto.",
+            "prompt": "Envía esta acta a la sala del proyecto de Zhiyu y marca las tareas que necesitan confirmación."
+          },
+          {
+            "title": "Revisa las decisiones clave con la transcripción",
+            "description": "Conserva la transcripción literal y corrige el acta de IA contra ella.",
+            "prompt": "Revisa la decisión sobre la fecha de lanzamiento en esta acta y cita las líneas que la respaldan en la transcripción."
+          }
+        ]
+      },
+      "fr": {
+        "title": "Compte rendu de réunion",
+        "tagline": "De la parole au compte rendu, sans tout retaper",
+        "audience": [
+          "Organisateurs de réunion",
+          "Équipe"
+        ],
+        "highlights": [
+          "Démarrez l'enregistrement en un clic et transcrivez par segments",
+          "L'IA rédige décisions, actions et risques ; vous continuez à modifier",
+          "Envoyez dans une salle Zhiyu après confirmation, avec la transcription conservée"
+        ],
+        "scenarios": [
+          {
+            "title": "Obtenez le compte rendu dès la fin de la réunion",
+            "description": "Fusionnez la transcription puis générez un compte rendu et des actions modifiables.",
+            "prompt": "Prépare un flux de compte rendu pour la réunion hebdomadaire : enregistrer, transcrire, résumer décisions et actions."
+          },
+          {
+            "title": "Gardez la discussion dans une seule salle",
+            "description": "Envoyez le compte rendu dans la salle projet Zhiyu pour continuer dans le même contexte.",
+            "prompt": "Envoie ce compte rendu dans la salle projet Zhiyu et signale les actions à confirmer."
+          },
+          {
+            "title": "Vérifiez les décisions clés avec la transcription",
+            "description": "Conservez la transcription mot à mot et corrigez le compte rendu IA en la relisant.",
+            "prompt": "Vérifie la décision sur la date de lancement dans ce compte rendu et cite les passages de la transcription qui l'appuient."
+          }
+        ]
+      },
+      "ja": {
+        "title": "会議録",
+        "tagline": "発言から議事録まで、手入力に頼らない",
+        "audience": [
+          "会議の進行役",
+          "チームメンバー"
+        ],
+        "highlights": [
+          "ワンクリックで録音を開始し、分割して文字起こし",
+          "AI が決定・アクション・リスクを整理し、議事録はそのまま編集可能",
+          "確認後に智語ルームへ送信し、文字起こしで後から照合"
+        ],
+        "scenarios": [
+          {
+            "title": "会議が終わったらすぐ議事録",
+            "description": "録音後に文字起こしを結合し、編集できる議事録とアクションを作ります。",
+            "prompt": "週次会議の議事録フローを準備してください：録音、文字起こし、決定とアクションの整理。"
+          },
+          {
+            "title": "議論を同じルームに残す",
+            "description": "議事録を智語のプロジェクトルームへ送り、全員が同じ文脈で続けます。",
+            "prompt": "この議事録を智語のプロジェクトルームへ送り、確認が必要なアクションを目立たせてください。"
+          },
+          {
+            "title": "重要な決定を文字起こしで確認",
+            "description": "発言そのままの文字起こしを残し、AI 議事録を照合して直します。",
+            "prompt": "この議事録のリリース日の決定を確認し、文字起こしの根拠となる箇所を示してください。"
+          }
+        ]
+      }
+    }
+  },
   "contract": {
     "input": "当前用户会话（宿主注入 auth/tenant）、meetingId 或房间上下文、音频流（由宿主采集并提供 capture 接口）、可选会议标题与发言模式",
     "output": "可分片上传并合并的会议逐字稿、结构化可编辑 AI 纪要（markdown）、会议组件渲染结果与发送到智语房间的用户确认回执",

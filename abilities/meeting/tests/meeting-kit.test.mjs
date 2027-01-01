@@ -12,7 +12,7 @@ const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 
 test("meeting ability declares all four delivery surfaces and passes composition validation", () => {
   assert.equal(manifest.id, "meeting");
-  assert.equal(manifest.version, "1.0.0");
+  assert.equal(manifest.version, "1.1.1");
   const result = validateAbilityComposition(manifest, { root: repoRoot });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   assert.deepEqual(result.declared_surfaces, ["contract", "toolkit", "components", "dashboards"]);

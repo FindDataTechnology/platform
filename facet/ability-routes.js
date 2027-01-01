@@ -134,7 +134,16 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     const abilities = store.listAbilities().map((ability) => {
       const detail = store.getAbility(ability.id);
       const summary = abilitySurfaceSummary(detail?.manifest);
-      return { ...ability, surfaces: summary.surfaces, surfaceCounts: summary.surfaceCounts };
+      const presentation =
+        detail?.manifest?.presentation && typeof detail.manifest.presentation === "object" && !Array.isArray(detail.manifest.presentation)
+          ? detail.manifest.presentation
+          : undefined;
+      return {
+        ...ability,
+        surfaces: summary.surfaces,
+        surfaceCounts: summary.surfaceCounts,
+        ...(presentation ? { presentation } : {}),
+      };
     });
     const locale = normalizeAbilityLocale(req.query?.locale);
     const projected = locale ? abilities.map((ability) => projectAbilitySummaryForLocale(ability, locale)) : abilities;

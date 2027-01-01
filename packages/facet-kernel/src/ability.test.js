@@ -13,6 +13,7 @@ import {
   selectVersion,
   validateAbilityInterface,
   validateAbilityManifest,
+  validateAbilityPresentation,
 } from "./ability.js";
 
 const base = (over = {}) => ({
@@ -458,4 +459,54 @@ test("interface: ABILITY_OP_UNRESOLVED — widget.op / action 未在 ops[] 声�
   );
   assert.equal(emptyOp.ok, false);
   assert.ok(codesOf(emptyOp).includes("ABILITY_OP_UNRESOLVED"));
+});
+
+
+test("presentation: 合法的人类视图提示通过校验，且不改变机器语义", () => {
+  const manifest = base({
+    presentation: {
+      title: "对话",
+      tagline: "一句话说清能帮你做什么",
+      audience: ["所有人", "团队协作者"],
+      highlights: ["列出并整理会话", "导出关键对话"],
+      scenarios: [
+        { title: "接着上次继续", description: "调出旧会话继续推进。", prompt: "帮我继续上次关于 Tide 的讨论。" },
+      ],
+      preview: "chat",
+      i18n: {
+        en: {
+          tagline: "What this ability helps you do",
+          highlights: ["List and organize sessions"],
+          scenarios: [{ title: "Continue where you left off", prompt: "Continue the Tide discussion." }],
+        },
+      },
+    },
+  });
+  const result = validateAbilityManifest(manifest);
+  assert.equal(result.ok, true, result.errors.map((e) => e.error).join("; "));
+  // 机器视图字段原样保留
+  assert.equal(manifest.schema, "ability/1");
+  assert.equal(manifest.skills.length, 1);
+});
+
+test("presentation: 非法 preview / 场景 / 语言块 fail-closed", () => {
+  const badPreview = validateAbilityPresentation({ preview: "video" });
+  assert.equal(badPreview.ok, false);
+  assert.ok(badPreview.errors.some((e) => e.code === "ABILITY_PRESENTATION_INVALID" && e.entry === "presentation.preview"));
+
+  const badScenario = validateAbilityPresentation({ scenarios: [{ description: "没有标题" }] });
+  assert.equal(badScenario.ok, false);
+  assert.ok(badScenario.errors.some((e) => e.entry === "presentation.scenarios[0].title"));
+
+  const badLocale = validateAbilityPresentation({ i18n: { EN: { tagline: "upper-case tag" } } });
+  assert.equal(badLocale.ok, false);
+  assert.ok(badLocale.errors.some((e) => e.entry === "presentation.i18n.EN"));
+
+  const emptyTagline = validateAbilityPresentation({ tagline: "   " });
+  assert.equal(emptyTagline.ok, false);
+  assert.ok(emptyTagline.errors.some((e) => e.entry === "presentation.tagline"));
+
+  const longTitle = validateAbilityPresentation({ title: "长".repeat(161) });
+  assert.equal(longTitle.ok, false);
+  assert.ok(longTitle.errors.some((e) => e.entry === "presentation.title"));
 });

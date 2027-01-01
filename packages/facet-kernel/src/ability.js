@@ -117,6 +117,100 @@ export function validateAbilityInterface(source) {
 
   return { ok: errors.length === 0, errors };
 }
+export const ABILITY_PREVIEW_KINDS = Object.freeze(["chat", "meeting", "generic"]);
+
+/**
+ * `presentation` is an optional display hint on the same manifest. It is
+ * validated fail-closed so the human projection never invents malformed copy,
+ * but it carries no runtime execution semantics: AI/consumers keep reading
+ * contract/toolkit/components/dashboards/host_mount unchanged.
+ */
+export function validateAbilityPresentation(source) {
+  const errors = [];
+  const fail = (error, entry, code) => errors.push({ error, ...(entry ? { entry } : {}), ...(code ? { code } : {}) });
+  if (source === undefined) return { ok: true, errors };
+  if (!isObj(source)) {
+    fail("presentation must be an object", "presentation", "ABILITY_PRESENTATION_INVALID");
+    return { ok: false, errors };
+  }
+  const checkBlock = (block, entry, allowPreview) => {
+    if (!isObj(block)) {
+      fail("presentation block must be an object", entry, "ABILITY_PRESENTATION_INVALID");
+      return;
+    }
+    if (block.title !== undefined) {
+      if (typeof block.title !== "string" || !block.title.trim()) {
+        fail("presentation.title must be a non-empty string", `${entry}.title`, "ABILITY_PRESENTATION_INVALID");
+      } else if (block.title.length > 160) {
+        fail("presentation.title is too long (max 160 chars)", `${entry}.title`, "ABILITY_PRESENTATION_INVALID");
+      }
+    }
+    if (block.tagline !== undefined) {
+      if (typeof block.tagline !== "string" || !block.tagline.trim()) {
+        fail("presentation.tagline must be a non-empty string", `${entry}.tagline`, "ABILITY_PRESENTATION_INVALID");
+      } else if (block.tagline.length > 240) {
+        fail("presentation.tagline is too long (max 240 chars)", `${entry}.tagline`, "ABILITY_PRESENTATION_INVALID");
+      }
+    }
+    for (const field of ["audience", "highlights"]) {
+      if (block[field] === undefined) continue;
+      if (!Array.isArray(block[field]) || block[field].some((item) => typeof item !== "string" || !item.trim())) {
+        fail(`presentation.${field} must be an array of non-empty strings`, `${entry}.${field}`, "ABILITY_PRESENTATION_INVALID");
+      } else if (block[field].length > (field === "audience" ? 6 : 8)) {
+        fail(`presentation.${field} carries too many entries`, `${entry}.${field}`, "ABILITY_PRESENTATION_INVALID");
+      }
+    }
+    if (block.scenarios !== undefined) {
+      if (!Array.isArray(block.scenarios)) {
+        fail("presentation.scenarios must be an array", `${entry}.scenarios`, "ABILITY_PRESENTATION_INVALID");
+      } else {
+        if (block.scenarios.length > 5) {
+          fail("presentation.scenarios carries too many entries (max 5)", `${entry}.scenarios`, "ABILITY_PRESENTATION_INVALID");
+        }
+        block.scenarios.forEach((scenario, i) => {
+          const path = `${entry}.scenarios[${i}]`;
+          if (!isObj(scenario)) {
+            fail("presentation scenario must be an object", path, "ABILITY_PRESENTATION_INVALID");
+            return;
+          }
+          if (typeof scenario.title !== "string" || !scenario.title.trim() || scenario.title.length > 120) {
+            fail("presentation scenario title is required (max 120 chars)", `${path}.title`, "ABILITY_PRESENTATION_INVALID");
+          }
+          if (scenario.description !== undefined && (typeof scenario.description !== "string" || scenario.description.length > 400)) {
+            fail("presentation scenario description must be a string (max 400 chars)", `${path}.description`, "ABILITY_PRESENTATION_INVALID");
+          }
+          if (scenario.prompt !== undefined && (typeof scenario.prompt !== "string" || !scenario.prompt.trim() || scenario.prompt.length > 600)) {
+            fail("presentation scenario prompt must be a non-empty string (max 600 chars)", `${path}.prompt`, "ABILITY_PRESENTATION_INVALID");
+          }
+        });
+      }
+    }
+    if (allowPreview && block.preview !== undefined && !ABILITY_PREVIEW_KINDS.includes(block.preview)) {
+      fail(
+        `presentation.preview must be one of ${ABILITY_PREVIEW_KINDS.join(", ")}`,
+        `${entry}.preview`,
+        "ABILITY_PRESENTATION_INVALID",
+      );
+    }
+  };
+  checkBlock(source, "presentation", true);
+  if (source.i18n !== undefined) {
+    if (!isObj(source.i18n)) {
+      fail("presentation.i18n must be an object", "presentation.i18n", "ABILITY_PRESENTATION_INVALID");
+    } else {
+      for (const [locale, block] of Object.entries(source.i18n)) {
+        const entry = `presentation.i18n.${locale}`;
+        if (!/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(locale)) {
+          fail(`presentation locale '${locale}' must be a lower-case BCP-47 tag`, entry, "ABILITY_PRESENTATION_INVALID");
+          continue;
+        }
+        checkBlock(block, entry, false);
+      }
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
 const ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
@@ -463,6 +557,9 @@ export function validateAbilityManifest(manifest) {
   // 界面出口声明（可选块）：surfaces / widgets / actions 一律 fail-closed 校验。
   const iface = validateAbilityInterface(manifest);
   for (const err of iface.errors) errors.push(err);
+  // 人类视图投影提示（可选块）：只约束展示文案形态，不影响机器语义。
+  const presentation = validateAbilityPresentation(manifest.presentation);
+  for (const err of presentation.errors) errors.push(err);
 
   const hasSkills = Array.isArray(manifest.skills) && manifest.skills.length > 0;
   const hasMcp = Array.isArray(manifest.mcpServers) && manifest.mcpServers.length > 0;

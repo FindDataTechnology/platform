@@ -23,6 +23,8 @@ import {
   localizePackLabel,
 } from "../../lib/localizedContent";
 import { abilityFormGroups, abilityInterfaceOf, localizeWidgetTitle, type AbilityFormKind } from "../../lib/ability-forms";
+import { buildAbilityHumanProjection } from "../../lib/ability-presentation";
+import { AbilityHumanPreview } from "./AbilityHumanPreview";
 import {
   abilityManifestList,
   getVersionedAbility,
@@ -296,16 +298,9 @@ export function AbilityDetailView({
     if (value && typeof value === "object") return Object.keys(value as Record<string, unknown>).length;
     return 0;
   };
-  // 「用它」不是导流：能力页读懂之后，下一步要么把它要做的事填进对话，要么
-  // 去提供它的功能集/它所属的领域。对话门由 host 决定跳法，文本由本页给。
-  const usePrompt = t("domainsPage.abilityCatalog.detail.useChatPrompt", {
-    label: abilityLabel,
-    domain: domainLabel,
-    id: ability.id,
-  });
-  const onUseChat = () => {
+  const goChatWith = (prompt: string) => {
     try {
-      useChatStore.getState().setComposerDraft(usePrompt);
+      useChatStore.getState().setComposerDraft(prompt);
     } catch {
       /* store 不可用（非聊天宿主）：仍然把人送到对话面 */
     }
@@ -316,6 +311,25 @@ export function AbilityDetailView({
     if (surface === "facet") window.location.hash = "#/chat";
     else window.location.assign("/chat");
   };
+  // 双面呈现的人类投影：同一份 manifest，先给普通人一句话、场景与预览；
+  // 契约/工具/组件/版本/多语言覆盖仍完整留在下方技术规格里给开发者与 AI。
+  const human = buildAbilityHumanProjection({
+    id: ability.id,
+    name: abilityLabel,
+    description: localizeAbilityDescription(ability, locale),
+    domainLabel,
+    explainDelivers: explain?.delivers ?? [],
+    manifest: manifest as Record<string, unknown> | null,
+    locale,
+  });
+  // 「用它」不是导流：能力页读懂之后，下一步要么把它要做的事填进对话，要么
+  // 去提供它的功能集/它所属的领域。对话门由 host 决定跳法，文本由本页给。
+  const usePrompt = t("domainsPage.abilityCatalog.detail.useChatPrompt", {
+    label: human.displayName || abilityLabel,
+    domain: domainLabel,
+    id: ability.id,
+  });
+  const onUseChat = () => goChatWith(usePrompt);
 
   return (
     <div
@@ -350,17 +364,19 @@ export function AbilityDetailView({
           <span data-testid="ability-detail-crumb-domain">{domainLabel}</span>
         )}
         <span aria-hidden="true" className="text-muted-foreground/50">/</span>
-        <span className="truncate text-foreground" data-testid="ability-detail-crumb-self">{abilityLabel}</span>
+        <span className="truncate text-foreground" data-testid="ability-detail-crumb-self">{human.displayName || abilityLabel}</span>
       </nav>
 
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground" data-testid="ability-detail-title">
-            {localizeAbilityLabel(ability, locale)}
+            {human.displayName || abilityLabel}
           </h1>
-          <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
-            {ability.audience === "self-service" ? t("domainsPage.abilityCatalog.selfService") : t("domainsPage.abilityCatalog.professional")}
-          </span>
+          {human.audience.length ? (
+            <span className="rounded-full border border-border px-2 py-0.5 text-[0.7rem] text-muted-foreground">
+              {human.audience[0]}
+            </span>
+          ) : null}
           {domainExists ? (
             <a href={domainHref(ability.domainId)} className="ml-auto text-xs text-muted-foreground no-underline hover:text-primary hover:underline" data-testid="ability-detail-domain-link">
               {domainLabel} →
@@ -371,9 +387,6 @@ export function AbilityDetailView({
             </span>
           )}
         </div>
-        <p className="text-sm text-muted-foreground">
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.72rem]">{ability.id}</code>
-        </p>
       </header>
 
       <Section
@@ -410,6 +423,90 @@ export function AbilityDetailView({
           ) : null}
         </div>
       </Section>
+
+      <section className="rounded-2xl border border-border bg-muted/20 p-4 md:p-5" data-testid="ability-human-hero">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
+            {t("domainsPage.abilityCatalog.human.heroEyebrow")}
+          </span>
+          {human.curated ? (
+            <span className="rounded-full border border-primary/40 bg-primary/5 px-2 py-0.5 text-[0.68rem] text-primary">
+              {t("domainsPage.abilityCatalog.human.curatedTag")}
+            </span>
+          ) : null}
+        </div>
+        <h2 className="mt-2 max-w-3xl text-xl font-semibold leading-8 tracking-tight text-foreground" data-testid="ability-human-tagline">
+          {human.tagline || "—"}
+        </h2>
+        {human.highlights.length ? (
+          <ul className="mt-3 flex flex-wrap gap-2" data-testid="ability-human-highlights">
+            {human.highlights.map((line) => (
+              <li key={line} className="inline-flex max-w-full items-start gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs leading-5 text-foreground">
+                <span aria-hidden="true" className="text-primary">✓</span>
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {human.audience.length ? (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[0.72rem] text-muted-foreground">
+            <span className="font-medium">{t("domainsPage.abilityCatalog.human.audienceLabel")}</span>
+            {human.audience.map((who) => (
+              <span key={who} className="rounded-full border border-border px-2 py-0.5">{who}</span>
+            ))}
+          </div>
+        ) : null}
+      </section>
+
+      {human.scenarios.length ? (
+        <section className="space-y-3" data-testid="ability-human-scenarios">
+          <div>
+            <h2 className="text-base font-semibold tracking-tight text-foreground">
+              {t("domainsPage.abilityCatalog.human.scenariosTitle")}
+            </h2>
+            <p className="mt-0.5 max-w-3xl text-xs text-muted-foreground">
+              {t("domainsPage.abilityCatalog.human.scenariosHint")}
+            </p>
+          </div>
+          <ul className="grid gap-3 md:grid-cols-3">
+            {human.scenarios.slice(0, 3).map((scenario, index) => (
+              <li key={`${scenario.title}:${index}`} className="flex flex-col rounded-xl border border-border bg-background p-4">
+                <span className="font-mono text-[0.65rem] text-muted-foreground">0{index + 1}</span>
+                <h3 className="mt-1 text-sm font-semibold leading-6 text-foreground">{scenario.title}</h3>
+                {scenario.description ? (
+                  <p className="mt-1 flex-1 text-xs leading-5 text-muted-foreground">{scenario.description}</p>
+                ) : <div className="flex-1" />}
+                <button
+                  type="button"
+                  data-testid={`ability-human-scenario-${index}`}
+                  onClick={() => goChatWith(scenario.prompt || `请用「${abilityLabel}」帮我：${scenario.title}`)}
+                  className="mt-3 inline-flex min-h-11 items-center text-left text-xs font-medium text-primary hover:underline md:min-h-0"
+                >
+                  {t("domainsPage.abilityCatalog.human.tryScenario")} →
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section className="space-y-3" data-testid="ability-human-preview">
+        <div>
+          <h2 className="text-base font-semibold tracking-tight text-foreground">
+            {t("domainsPage.abilityCatalog.human.previewTitle")}
+          </h2>
+          <p className="mt-0.5 max-w-3xl text-xs text-muted-foreground">
+            {t("domainsPage.abilityCatalog.human.previewHint")}
+          </p>
+        </div>
+        <AbilityHumanPreview
+          kind={human.preview}
+          abilityName={abilityLabel}
+          scenarios={human.scenarios}
+          highlights={human.highlights}
+          onUsePrompt={goChatWith}
+        />
+      </section>
 
       <Section title={t("domainsPage.abilityCatalog.detail.whatTitle")} hint={t("domainsPage.abilityCatalog.detail.whatHint")} testId="ability-detail-what">
         <p className="max-w-3xl text-[0.92rem] leading-7 text-foreground">
@@ -469,6 +566,79 @@ export function AbilityDetailView({
         </Section>
       ) : null}
 
+      {versioned && packConsumers.length ? (
+        <Section
+          title={t("domainsPage.abilityCatalog.detail.packRefsTitle")}
+          hint={t("domainsPage.abilityCatalog.detail.packRefsHint")}
+          testId="ability-detail-pack-refs"
+        >
+          <div className="flex flex-wrap gap-2" data-testid="ability-detail-pack-refs-list">
+            {packConsumers.map((consumer) => (
+              <a
+                key={`${consumer.packId}:${consumer.range ?? ""}`}
+                href={packHref(consumer.packId, surface)}
+                className="inline-flex flex-wrap items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground no-underline transition-colors hover:border-primary/40 hover:text-primary"
+                data-testid={`ability-detail-pack-ref-${consumer.packId}`}
+              >
+                <span className="font-medium">{consumer.name}</span>
+                <code className="font-mono text-[0.65rem] text-muted-foreground">{consumer.packId}</code>
+                {consumer.range ? (
+                  <span className="rounded-full border border-border px-1.5 py-0.5 font-mono text-[0.62rem] text-muted-foreground">
+                    {consumer.range}
+                  </span>
+                ) : null}
+              </a>
+            ))}
+          </div>
+          <p className="text-[0.72rem] text-muted-foreground">{t("domainsPage.abilityCatalog.detail.packRefsNote")}</p>
+        </Section>
+      ) : null}
+
+
+      <Section
+        title={t("domainsPage.abilityCatalog.detail.boardsTitle")}
+        hint={t("domainsPage.abilityCatalog.detail.boardsHint")}
+        testId="ability-detail-boards"
+      >
+        {boardsForAbility.length ? (
+          <ul className="grid gap-2 sm:grid-cols-2" data-testid="ability-detail-boards-list">
+            {boardsForAbility.map((b) => (
+              <li key={b.key} className="rounded-lg border border-border p-3">
+                <a
+                  href={boardHref(b)}
+                  data-testid={`ability-detail-board-${b.key}`}
+                  className="text-sm font-semibold text-primary no-underline hover:underline"
+                >
+                  {b.title || b.key} ↗
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground" data-testid="ability-detail-boards-none">
+            {t("domainsPage.abilityCatalog.detail.boardsNone")}
+          </p>
+        )}
+      </Section>
+
+
+
+      <details className="rounded-xl border border-border bg-background" data-testid="ability-detail-technical">
+        <summary
+          className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3.5 text-sm font-medium text-foreground"
+          data-testid="ability-detail-technical-toggle"
+        >
+          <span>{t("domainsPage.abilityCatalog.human.technicalTitle")}</span>
+          {versioned ? (
+            <span className="ml-auto rounded-full border border-border px-2 py-0.5 font-mono text-[0.68rem] font-normal text-muted-foreground">
+              v{versioned.version}
+            </span>
+          ) : null}
+          <span className="w-full text-xs font-normal leading-5 text-muted-foreground">
+            {t("domainsPage.abilityCatalog.human.technicalHint")}
+          </span>
+        </summary>
+        <div className="space-y-8 border-t border-border p-4">
       {hasKitSection ? (
         <Section
           title={t("domainsPage.abilityCatalog.detail.kitTitle")}
@@ -617,33 +787,6 @@ export function AbilityDetailView({
         </Section>
       ) : null}
 
-      {versioned && packConsumers.length ? (
-        <Section
-          title={t("domainsPage.abilityCatalog.detail.packRefsTitle")}
-          hint={t("domainsPage.abilityCatalog.detail.packRefsHint")}
-          testId="ability-detail-pack-refs"
-        >
-          <div className="flex flex-wrap gap-2" data-testid="ability-detail-pack-refs-list">
-            {packConsumers.map((consumer) => (
-              <a
-                key={`${consumer.packId}:${consumer.range ?? ""}`}
-                href={packHref(consumer.packId, surface)}
-                className="inline-flex flex-wrap items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground no-underline transition-colors hover:border-primary/40 hover:text-primary"
-                data-testid={`ability-detail-pack-ref-${consumer.packId}`}
-              >
-                <span className="font-medium">{consumer.name}</span>
-                <code className="font-mono text-[0.65rem] text-muted-foreground">{consumer.packId}</code>
-                {consumer.range ? (
-                  <span className="rounded-full border border-border px-1.5 py-0.5 font-mono text-[0.62rem] text-muted-foreground">
-                    {consumer.range}
-                  </span>
-                ) : null}
-              </a>
-            ))}
-          </div>
-          <p className="text-[0.72rem] text-muted-foreground">{t("domainsPage.abilityCatalog.detail.packRefsNote")}</p>
-        </Section>
-      ) : null}
 
       {legacyAbility ? (
         <>
@@ -719,6 +862,7 @@ export function AbilityDetailView({
       </Section>
         </>
       ) : null}
+
 
       <Section title={t("domainsPage.abilityCatalog.detail.providerTitle")} testId="ability-detail-provider">
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -812,31 +956,6 @@ export function AbilityDetailView({
         </div>
       </Section>
 
-      <Section
-        title={t("domainsPage.abilityCatalog.detail.boardsTitle")}
-        hint={t("domainsPage.abilityCatalog.detail.boardsHint")}
-        testId="ability-detail-boards"
-      >
-        {boardsForAbility.length ? (
-          <ul className="grid gap-2 sm:grid-cols-2" data-testid="ability-detail-boards-list">
-            {boardsForAbility.map((b) => (
-              <li key={b.key} className="rounded-lg border border-border p-3">
-                <a
-                  href={boardHref(b)}
-                  data-testid={`ability-detail-board-${b.key}`}
-                  className="text-sm font-semibold text-primary no-underline hover:underline"
-                >
-                  {b.title || b.key} ↗
-                </a>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground" data-testid="ability-detail-boards-none">
-            {t("domainsPage.abilityCatalog.detail.boardsNone")}
-          </p>
-        )}
-      </Section>
 
       <Section title={t("domainsPage.abilityCatalog.detail.siblingsTitle")} testId="ability-detail-siblings">
         {siblings.length ? (
@@ -854,6 +973,9 @@ export function AbilityDetailView({
           <p className="text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.detail.siblingsNone")}</p>
         )}
       </Section>
+
+        </div>
+      </details>
     </div>
   );
 }

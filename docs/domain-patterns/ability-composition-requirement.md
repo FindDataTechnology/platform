@@ -85,3 +85,12 @@ Ability 可声明四类交付面：`contract`（必须）+ `toolkit` / `componen
 - 16 个领域各落地一条领域契约 Ability（`abilities/<ability>/ability.json`，当前仅声明 `contract` 交付面；宿主注入鉴权/租户/数据面，不伪造 toolkit/components/dashboards 入口），并由对应领域 pack 在 `manifest.json` 中通过 `abilityRefs: [{ id, range: "^1.0.0" }]` 语义引用；领域 `ability-kits/README.md` 勾选三项清单并记录消费方式，`implementation.json` 登记 Ability 清单、pack manifest 与契约测试真实路径，`openspec/changes/archive/2027-01-01-ability-kit-<domain>/tasks.md` 全部勾选并归档。
 - 领域 → Ability / pack：bench→`bench-eval-query`/`packs/bench`；commitment-market→`commitment-contract`/`packs/facet-commitment-market`；data-ontology→`ontology-entity-query`/`packs/facet-data-ontology`；ecommerce→`ecommerce-storefront-catalog`/`packs/facet-ecommerce`；education→`lesson-preparation`/`packs/domain-mcp-education`；erp→`erp-ledger-core`/`packs/domain-mcp-erp`；facet→`market-supply`/`packs/facet-guide`；gov-politics→`policy-transmission-analysis`/`packs/wire-gov-politics`；investment-research→`industry-chain-analysis`/`packs/domain-mcp-investment`；law-workbench→`matter-workspace`/`packs/domain-mcp-legal`；marketing→`marketing-signal-watch`/`packs/facet-marketing`；securities-trading→`paper-trading-conversation`/`packs/wire-securities-trading`；serious-text→`literature-evidence-search`/`packs/domain-mcp-text`；video-creation→`video-production`/`packs/constellation-video-creation`；wanxing→`wanxing-declare-run`/`packs/facet-wanxing`；yizuo-platform→`base-workspace-assembly`/`packs/facet-yizuo-platform`。
 - 契约测试：`abilities/domain-ability-kits.test.mjs` 校验 16 份领域 Ability manifest、`validateAbilityComposition`、各 pack `abilityRefs` 解析与 `validatePackManifest`；`node scripts/domain-docs-patrol.mjs --strict` 输出 `domains=17 gaps=0 abilityKitGaps=0`；`node scripts/check-domain-patterns.mjs --strict` 全绿（192 implemented）。
+
+## 5. 双面呈现（范式级，2027-01-02）
+
+同一份 Ability manifest 是唯一事实源：机器语义（contract / toolkit / components / dashboards /
+host_mount / verifiers / abilityRefs / 版本与 digest）完整保留给 AI 与构建者；面向普通用户的
+能力广场、能力使用页必须从同一 manifest 生成人类投影（`presentation?` 标题 / 一句话 / 适合谁 /
+亮点 / 3 个典型场景 / 可交互预览，五语覆盖），并把技术规格折叠到「给开发者 / AI 读」。禁止在
+页面另写一套与 manifest 不同步的能力介绍；`presentation` 由 kernel fail-closed 校验并随版本发布。
+样板：`chat@1.1.1`、`meeting@1.1.1`。裁决见 `docs/adr/0040-ability-dual-presentation-single-source.md`。
