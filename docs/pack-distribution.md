@@ -1,6 +1,6 @@
 # pack.distribute — Pack 分发与推广能力
 
-> 状态：v1 已落地（`pack.distribute@1.0.0`，`pack-distribution-plan/1`）
+> 状态：v1.1 已落地（`pack.distribute@1.1.0`，`pack-distribution-plan/1`；支持 `--publish fd-pages` 真实发布）
 > 蓝图：`product-blueprints/pack-distribution.yaml`
 > 变更：`openspec/changes/pack-distribution-ability/`
 > Ability：`abilities/pack-distribute/pack.distribute.json`
@@ -30,16 +30,16 @@ pack-distribution-plan/1
   └─ qr.svg（有公开链接时）
         │
         ├─ 安装：复用 facet install（WorkBuddy / Codex / Claude Code）
-        ├─ 托管：建议 fd-pages（整目录）；WorkBuddy 轻量发布可只用 index.html
+        ├─ 托管：`--publish fd-pages` 真实发布（preflight → publish/复用 share → 回填 publicUrl 重建 → version upload）
         ├─ 手动：豆包工作工作台、微信/企业微信、飞书
-        └─ 后续：公开 API 自动适配器、短链/二维码遥测（draft 故事）
+        └─ 后续：其他平台公开 API 自动适配器、短链/二维码遥测（draft 故事）
 ```
 
 ## 2. 设计原则与边界
 
 1. **只读 manifest，生成物可复现**：同一输入 + `--now` 产出同一内容与文件指纹；不修改 pack 本体。
 2. **复用优先**：安装走 `facet install`，静态托管走 `fd-pages`；不重做技能落盘、MCP 写入、静态托管或二维码服务。
-3. **诚实状态**：目标 `mode` 取 `semi-auto` / `manual`；`status=ready` 只表示发布包已生成，**不是 published**。只有平台返回或用户确认的真实 URL 才能记为已发布。
+3. **诚实状态**：目标 `mode` 取 `auto` / `semi-auto` / `manual`；`status=ready` 只表示发布包已生成，**不是 published**。只有 `--publish fd-pages` 拿到平台返回的真实 `publicUrl` 后，`fd-pages` 目标才记为 `published` 并写入 `siteId`/`shareId`/`version`；其他目标不伪造 published。
 4. **不模拟点击、不存凭据**：没有稳定公开 API 的平台输出导入包与人工步骤，不保存 cookie/令牌，不调用未公开接口。
 5. **核心留在 FACET**：不迁移数据库、RBAC、审计；需要实时数据时走 FACET API / MCP，不把私有数据静态写出。
 6. **公开内容合规**：页面只使用 manifest 的公开描述与已声明技能/看板，不编造客户、数字、排名、实测结果；不把 experimental 说成已上线。
@@ -55,7 +55,7 @@ pack-distribution-plan/1
 | `doubao` | workbench | manual | 生成 `targets/doubao-workbench.md` 与 `targets/doubao/skills/` | 在豆包工作里新建/分享工作台，受账号可用范围限制 |
 | `wechat` | share | manual | `share-copy.md` + `qr.svg` + 公开链接 | 不调用微信接口；遵守外链/合规规则 |
 | `feishu` | share | manual | `share-copy.md` + 公开链接 | 不自动写飞书文档/发消息 |
-| `fd-pages` | hosting | semi-auto | 给出 `fd-pages preflight/publish/share` 命令 | 不自动写令牌；默认 noindex，不擅自 `--allow-index` |
+| `fd-pages` | hosting | auto | `facet distribute ... --publish fd-pages`：preflight → publish 新站点或复用 `--site-id` 的 active share → 用平台返回的 `publicUrl` 重建页面/二维码 → `version upload` | 凭据只从 `FD_PAGES_URL` / `PAGES_API_TOKEN` 环境变量读取，不写入文件或日志；默认 noindex，不擅自 `--allow-index` |
 
 新增目标的步骤：
 
@@ -116,13 +116,24 @@ pack-distribution-plan/1
 ## 5. 命令
 
 ```bash
-# 生成并写盘
+# 只生成并写盘（不对外发布，fd-pages 目标保持 ready）
 node facet/cli/facet.js distribute <packDir|manifest.json> \
   --out <输出目录> \
   --pack-id <packId> \
   --targets workbuddy,codex,claude-code,doubao,wechat,feishu,fd-pages \
-  --public-url <分发页真实发布后的 HTTPS 链接> \
   --json
+
+# 生成并通过 fd-pages 管理 API 真实发布（推荐）
+# 凭据通过环境变量传入，例如：
+#   FD_PAGES_URL=http://127.0.0.1:18080 PAGES_API_TOKEN=... \
+#   FD_PAGES_CLI=/path/to/fd-pages/bin/fd-pages.js \
+#   node facet/cli/facet.js distribute <packDir> --out <dir> --publish fd-pages \
+#     [--slug <slug>] [--site-id <siteId>] [--ttl-hours <h>] --json
+# 首次发布不带 --site-id；更新已有站点带 --site-id <siteId> 复用 active share。
+# 输出 publish.publicUrl / publish.qrUrl 来自 fd-pages 返回值。
+
+# 已有公网链接时手工回填（与 --publish fd-pages 互斥）
+node facet/cli/facet.js distribute <packDir> --out <dir> --public-url <HTTPS 链接> --json
 
 # 只看计划
 node facet/cli/facet.js distribute <packDir> --dry-run --json
@@ -134,24 +145,35 @@ node facet/cli/facet.js ability validate --file abilities/pack-distribute/pack.d
 实现位置：
 
 - 构建内核：`lib/pack-distribute.js`
+- 真实发布适配：`lib/fd-pages-publisher.js`（调用 fd-pages CLI/管理 API：preflight、publish、shares、version upload；只读环境变量凭据）
 - CLI：`facet/cli/distribute-commands.mjs` + `facet/cli/facet.js`（早期拦截与 COMMANDS 登记）
 - 能力声明与技能卡：`abilities/pack-distribute/pack.distribute.json`
 - 测试：`lib/pack-distribute.test.mjs`、`facet/cli/distribute-commands.test.mjs`
 
-## 6. 验收证据（v1）
+## 6. 验收证据（v1.1）
 
-- 单元测试：12 条（目标解析、ready≠published、bundle 文件、二维码降级、路径逃逸拒绝、可复现/自包含、文档互链、CLI 写盘/dry-run/错误）
+- 单元测试：17 条（目标解析、ready≠published、bundle 文件、二维码降级、路径逃逸拒绝、可复现/自包含、文档互链、CLI 写盘/dry-run/错误、`--publish fd-pages` 全流程/复用站点 share/预检失败回退/参数互斥与不泄露凭据）
 - 真实样板：`fleet-packs/facet/model-training-workbench`（packId `0J-_Tt1Zb88ZlTLoQcgwRA`）生成 17 个内容文件 + `release.json`（共 18 个文件）
 - 浏览器：Playwright 390×844 / 1440×1000，`scrollWidth === clientWidth`，无 console error / pageerror，二维码可见
+- **真实发布（v1.1 新增）**：
+  - 命令：`node facet/cli/facet.js distribute fleet-packs/facet/model-training-workbench --out ... --pack-id 0J-_Tt1Zb88ZlTLoQcgwRA --publish fd-pages --site-id sit_fba99c0567bdcc6c --json`
+  - 发布结果：`siteId=sit_fba99c0567bdcc6c`，`shareId=sh_02934e2b16ff1c23`，`slug=pack-dist-model-training`，`version=2`，分享有效期已延长到 `2027-01-31T09:53:16.031Z`（30 天）
+  - 公网页面：`https://pages.finddatatech.cloud/p/pack-dist-model-training/` → HTTP 200，标题「模型训练工作台 · Pack 分发页」，页面含真实公网链接与内嵌二维码
+  - 公网二维码：`https://pages.finddatatech.cloud/p/pack-dist-model-training/qr.svg` → HTTP 200（SVG，2077 bytes）；`.../qr.png` → HTTP 200（PNG，2118 bytes）
+  - 公网页面浏览器复验：Playwright 打开上述公网 URL，390×844 与 1440×1000 均 HTTP 200、无 console error、无横向溢出（scrollWidth===clientWidth），页面内嵌二维码 SVG 与本地 `qr.svg` 字节一致，正文含真实公网链接
+  - `release.json` 的 `publish` 记录含 `publicUrl`/`qrUrl`/`siteId`/`shareId`/`version=2`，`fd-pages` 目标 `status=published`，其他目标仍为 `ready`
 - 蓝图检查：`node scripts/check-product-blueprint.mjs --strict`
-- 验证链：`node scripts/verification-chain.mjs --strict --no-run`
+- 验证链：`node scripts/check-verifiability.mjs --base origin/main --head HEAD`
+
+> 注意：fd-pages 分享有 TTL，示例分享当前到 `2027-01-31T09:53:16.031Z`；过期前可用 `fd-pages share update <siteId> <shareId> --ttl-hours <h> --json` 延长或重新发布。凭据令牌不属于验收证据，不写入文档或输出。
 
 ## 7. 后续路线（与蓝图 draft 故事对应）
 
 1. **自动适配器（`us-pack-distribute-adapters-telemetry` A1）**
    - 只在目标平台有稳定公开 API、可合规取得凭据时接入；
    - 发布结果写真实 URL/状态到 release 记录（持久化到 FACET PG），失败可撤回；
-   - 优先评估：fd-pages（已有 CLI）、WorkBuddy 网站应用/轻量发布（若开放 API）、Codex Sites（若开放 API）、Claude Artifacts（若开放组织级 API）。
+   - fd-pages 已接入（`--publish fd-pages`，v1.1 真实发布验证完成）；
+   - 优先评估：WorkBuddy 网站应用/轻量发布（若开放 API）、Codex Sites（若开放 API）、Claude Artifacts（若开放组织级 API）。
 2. **遥测与归因（A2）**
    - 短链/二维码带 `releaseId`，记录浏览、打开、安装命令复制、调用事件，按 release 归因写入 FACET PostgreSQL；
    - 数据用于分发效果评估与后续 `pack.distribute` 决策模型训练；不把原始核心数据迁出 FACET。

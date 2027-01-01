@@ -53,6 +53,26 @@ bindings:
   tests:
   - kind: node
     file: lib/pack-distribute.test.mjs
+- id: bind-pack-distribution-publish-fd-pages-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-publish-fd-pages
+  scenario: A1
+  title: --publish fd-pages 真实发布并回填公网链接与二维码
+  evidenceMode: mixed
+  note: facet/cli/distribute-commands.test.mjs 用替身 fd-pages CLI 断言调用顺序 preflight→publish/复用 share→version upload、回填 publish.publicUrl/qrUrl、release.json 的 fd-pages status=published 且其他目标 ready、输出不含凭据；另已对 fd-pages 真实管理 API 发布 model-training-workbench（site sit_fba99c0567bdcc6c version 2）并用 curl 验证公网页面与 qr.svg/qr.png 均 200，见 docs/pack-distribution.md 第 6 节。
+  tests:
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+- id: bind-pack-distribution-publish-fd-pages-a2
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-publish-fd-pages
+  scenario: A2
+  title: 预检失败或参数冲突时返回结构化错误且不标 published
+  evidenceMode: mock
+  note: 替身 fd-pages CLI 在 preflight 返回 ok=false，断言退出码 1、error.code=fd_pages_preflight_failed、release.json 的 fd-pages 目标保持 ready；另断言 --publish fd-pages 与 --public-url 互斥会返回错误。
+  tests:
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
 - id: bind-pack-distribution-iterate-a1
   blueprint: product-blueprints/pack-distribution.yaml
   story: us-pack-distribute-iterate

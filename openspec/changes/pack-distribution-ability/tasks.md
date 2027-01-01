@@ -11,6 +11,9 @@
 - [x] 4.3 `verification/bindings/pack-distribution.yaml` 场景绑定
 - [x] 5.1 真实样板：`facet distribute fleet-packs/facet/model-training-workbench` 生成产物
 - [x] 5.2 真实浏览器 390px / 1440px 验证无 console error 与横向溢出
+- [x] 5.3 `lib/fd-pages-publisher.js` + `--publish fd-pages`：preflight → publish/复用站点 share → 回填真实 publicUrl 重建 bundle/二维码 → version upload；凭据只读环境变量
+- [x] 5.4 真实发布验证：fd-pages 发布 model-training-workbench（site `sit_fba99c0567bdcc6c`，share `sh_02934e2b16ff1c23`，version 2），公网页面与 qr.svg / qr.png 均 HTTP 200
+- [x] 5.5 测试覆盖：发布/复用站点/预检失败/参数互斥与不泄露凭据（共 17 条）
 - [ ] 6.1 后续：WorkBuddy / 豆包工作 / Codex Sites / Claude Artifacts 有稳定公开 API 时接自动适配器（draft 故事）
 - [ ] 6.2 后续：短链/二维码访问与安装调用遥测，按 releaseId 回流 FACET PostgreSQL
 - [ ] 6.3 后续：把 release 记录持久化到 FACET PG、补齐删除/撤回审计与管理面

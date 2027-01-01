@@ -1336,10 +1336,11 @@ export const COMMANDS = [
   {
     name: "distribute",
     summary: "pack.distribute：把一个 pack 生成可独立托管的静态分发页、各 Harness 的安装/人工步骤、分享文案与二维码",
-    usage: "  facet distribute <packDir|manifest.json> [--out <dir>] [--pack-id <id>] [--targets a,b,c] [--base-url <url>] [--public-url <url>] [--json] [--dry-run]",
+    usage: "  facet distribute <packDir|manifest.json> [--out <dir>] [--pack-id <id>] [--targets a,b,c] [--base-url <url>] [--public-url <url>] [--publish fd-pages [--slug <slug>] [--site-id <id>]] [--json] [--dry-run]",
     usageLines: [
       "  facet distribute <packDir|manifest.json> [--out <dir>] [--pack-id <id>] [--targets a,b,c]",
-      "                    [--base-url <url>] [--public-url <url>] [--json] [--dry-run]",
+      "                    [--base-url <url>] [--public-url <url>] [--publish fd-pages [--slug <slug>] [--site-id <id>]]",
+      "                    [--json] [--dry-run]",
     ],
     flags: [
       { flag: "<packDir|manifest.json>", desc: "本地 pack 目录（读 manifest.json / pack.json）或 manifest JSON 文件" },
@@ -1348,6 +1349,9 @@ export const COMMANDS = [
       { flag: "--targets <a,b,c>", desc: "分发目标；缺省 workbuddy,codex,claude-code,doubao,wechat,feishu；可选 fd-pages" },
       { flag: "--base-url <url>", desc: "FACET 市场地址（缺省 https://facet.finddatatech.cloud）" },
       { flag: "--public-url <url>", desc: "分发页发布后的 HTTPS 链接；提供后生成二维码与分享链接" },
+      { flag: "--publish fd-pages", desc: "调用 fd-pages 管理 API 真实发布：preflight → publish/复用站点 → 回填公网 URL 重建二维码 → version upload" },
+      { flag: "--slug <slug> / --site-id <id> / --ttl-hours <h>", desc: "publish：fd-pages 分享 slug、复用已有 siteId、新分享有效期（小时）" },
+      { flag: "--fd-pages-cli <path>", desc: "publish：fd-pages CLI 路径（也可用 FD_PAGES_CLI；凭据读 FD_PAGES_URL / PAGES_API_TOKEN）" },
       { flag: "--now <iso>", desc: "固定生成时间（测试/可复现构建）" },
       { flag: "--json", desc: "结构化输出（单行 JSON）" },
       { flag: "--dry-run", desc: "只生成计划、不写盘" },

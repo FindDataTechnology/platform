@@ -13,7 +13,7 @@
 #### Scenario: A1 计划字段与安装命令可核对
 
 - **WHEN** 对一个含 `name`/`version` 的 manifest 传入显式 `packId=pack-demo-123` 并构建 `workbuddy`、`doubao`、`fd-pages` 三个目标
-- **THEN** 计划 schema 为 `pack-distribution-plan/1`，三个目标均带 `mode`/`status`/`artifactPath`；`workbuddy.installCommand` 为 `npx @finddatatechnology/facet install pack-demo-123 --target workbuddy --write-mcp`；`doubao` 是 `mode=manual` 且无安装命令；`fd-pages` 步骤包含 `fd-pages preflight`
+- **THEN** 计划 schema 为 `pack-distribution-plan/1`，三个目标均带 `mode`/`status`/`artifactPath`；`workbuddy.installCommand` 为 `npx @finddatatechnology/facet install pack-demo-123 --target workbuddy --write-mcp`；`doubao` 是 `mode=manual` 且无安装命令；`fd-pages` 是 `mode=auto` 且步骤包含 `--publish fd-pages`
 
 #### Scenario: A2 未真实发布时禁止写成 published
 
@@ -36,7 +36,7 @@
 
 ### Requirement: CLI 与能力声明 MUST 可用且保持边界
 
-`facet distribute` MUST 支持 `--out`、`--pack-id`、`--targets`、`--base-url`、`--public-url`、`--now`、`--json`、`--dry-run`；成功返回 0，参数/读取/构建失败返回非 0 并给出结构化错误。`abilities/pack-distribute/pack.distribute.json` MUST 通过 `ability/1` 校验，contract.verifiers 指向真实测试文件。
+`facet distribute` MUST 支持 `--out`、`--pack-id`、`--targets`、`--base-url`、`--public-url`、`--publish fd-pages`（及 `--slug`、`--site-id`、`--ttl-hours`、`--fd-pages-cli`）、`--now`、`--json`、`--dry-run`；成功返回 0，参数/读取/构建/发布失败返回非 0 并给出结构化错误；`--publish fd-pages` MUST NOT 与 `--public-url` 同时使用。`abilities/pack-distribute/pack.distribute.json` MUST 通过 `ability/1` 校验，contract.verifiers 指向真实测试文件。
 
 #### Scenario: A5 CLI 写盘与 dry-run
 
@@ -48,11 +48,25 @@
 - **WHEN** 运行 `node facet/cli/facet.js ability validate --file abilities/pack-distribute/pack.distribute.json`
 - **THEN** 返回 `{"ok":true,"valid":true,"errors":[]}`
 
+### Requirement: `--publish fd-pages` MUST 通过真实管理 API 发布并回填结果
+
+`facet distribute ... --publish fd-pages` MUST 通过 fd-pages CLI/管理 API 读取 `FD_PAGES_URL` 与 `PAGES_API_TOKEN`（或 `FD_PAGES_TOKEN`）完成 preflight；新发布 MUST 调用 `publish` 并在复用站点时通过 `shares --site` 找到 active share 或新建分享； MUST 用平台返回的真实 `publicUrl` 重建 bundle、页面与二维码，再调用 `version upload` 上传最终版本。只有拿到真实 `publicUrl` 时才允许把 `fd-pages` 目标置为 `published` 并记录 `siteId`/`shareId`/`slug`/`publicUrl`/`qrUrl`/`version`；其余目标保持 `ready`。凭据 MUST NOT 写入输出目录或出现在 stdout/stderr。
+
+#### Scenario: A8 自动发布并回填真实公网链接
+
+- **WHEN** 使用测试用 fd-pages CLI 替代实现运行 `facet distribute <packDir> --publish fd-pages --site-id sit_test_1 --json`
+- **THEN** 调用顺序为 preflight → shares → version upload；输出 `publish.publicUrl`/`qrUrl` 为平台返回值，`release.json` 的 fd-pages 目标 `status=published` 且带 `version=2`，`index.html` 含该公网 URL 与内嵌二维码，其他目标仍为 `ready`
+
+#### Scenario: A9 预检失败不标 published
+
+- **WHEN** fd-pages preflight 返回 `ok=false`
+- **THEN** CLI 返回退出码 1 与结构化错误 `fd_pages_preflight_failed`，`release.json` 的 fd-pages 目标保持 `ready`，不写入任何凭据
+
 ### Requirement: 蓝图、变更与验证绑定 MUST 可追溯
 
 `product-blueprints/pack-distribution.yaml` MUST 含 ready 故事与后续 draft 故事；`openspec/changes/pack-distribution-ability/` MUST 记录 proposal/spec/tasks；`verification/bindings/pack-distribution.yaml` MUST 把 A1/A2 场景绑定到真实测试。
 
 #### Scenario: A7 静态校验通过
 
-- **WHEN** 运行 `node scripts/check-product-blueprint.mjs --strict`、OpenSpec 校验与 `node scripts/verification-chain.mjs --strict --no-run`
-- **THEN** 新蓝图/变更通过校验，验证绑定包含 `us-pack-distribute-plan` 与 `us-pack-distribute-bundle` 的场景且指向存在的测试
+- **WHEN** 运行 `node scripts/check-product-blueprint.mjs --strict`、OpenSpec 校验与 `node scripts/check-verifiability.mjs --base origin/main --head HEAD`
+- **THEN** 新蓝图/变更通过校验，验证绑定包含 `us-pack-distribute-plan`、`us-pack-distribute-bundle` 与 `us-pack-distribute-publish-fd-pages` 的场景且指向存在的测试

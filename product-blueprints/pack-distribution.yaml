@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: '2027-01-01'
 vision: 让在 FACET 里做好的 pack，用一条可审计的统一路径分发到用户正在用的 Harness 与分享渠道：可安装、可打开、可转发、可迭代，而核心数据、权限和审计始终留在 FACET。
 problem: pack 做出来之后，安装入口（facet install 多 target）与市场详情页已经有了，但对外分发仍是断点：每个 Harness 的技能/MCP 路径不同，WorkBuddy / 豆包工作 / Codex / Claude Code 的对外分享设施各有边界，pack 作者只能手动拼安装说明、分享页和二维码；没有统一的发布描述、适配器边界与长期蓝图，后续接自动发布和遥测时容易把平台私有逻辑写进核心。
@@ -12,6 +12,8 @@ outcomes:
   text: 诚实区分「已生成发布包」与「已对外发布」：没有真实平台 URL 时只标 ready，不伪造 published
 - id: O4
   text: 有蓝图、变更记录与验证绑定，后续可在这个能力上继续接自动适配器、遥测与模型训练数据回流
+- id: O5
+  text: 通过 fd-pages 管理 API 真实发布分发页，并把平台返回的公网 URL、分享与二维码版本回填进 release.json，使 published 有据可查
 roles:
 - id: r-pack-author
   name: pack 作者
@@ -82,6 +84,29 @@ user_stories:
     given: 同一份 manifest、packId、目标与 --now
     when: 重复生成两次
     then: release.json 的文件指纹与输出内容一致，便于审计与复现
+- id: us-pack-distribute-publish-fd-pages
+  title: 通过 fd-pages 真实发布并回填公网链接与二维码
+  as_a: pack 作者
+  i_want: 在 facet distribute 上加 --publish fd-pages，自动完成 preflight、发布或复用站点分享、用平台返回的真实公网 URL 重建页面二维码并上传最终版本
+  so_that: 对外可访问的链接与二维码来自平台真实返回，published 状态与版本号可核对
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-pack-author
+  - r-harness-user
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: fd-pages 管理 API 可达且已通过环境变量提供 FD_PAGES_URL / PAGES_API_TOKEN，提供新站点或 --site-id 复用站点
+    when: 运行 facet distribute ... --publish fd-pages --json
+    then: 依次执行 preflight、publish 或复用 active share、用返回的 publicUrl 重建 bundle 与二维码、version upload；release.json 的 publish 含 siteId/shareId/publicUrl/qrUrl/version，fd-pages 目标 status=published，其余目标仍为 ready
+  - id: A2
+    given: preflight 失败或凭据/参数不正确
+    when: 运行 facet distribute ... --publish fd-pages
+    then: 返回非 0 结构化错误且 fd-pages 目标保持 ready，不把令牌写入文件或错误输出
 - id: us-pack-distribute-iterate
   title: 用蓝图与变更记录持续迭代分发能力
   as_a: 平台维护者
@@ -126,3 +151,6 @@ history:
 - version: 1
   date: '2027-01-01'
   note: 首版：基于 facet install 多 target、marketplace-repo 与 fd-pages 现状，落地 pack.distribute Ability 的第一版可运行闭环（计划、静态分发包、目标步骤、二维码/分享文案、CLI 与测试）；自动适配器与遥测留作 draft。
+- version: 2
+  date: '2027-01-01'
+  note: 接入 fd-pages 管理 API：新增 --publish fd-pages（preflight → publish/复用 share → 回填真实 publicUrl 重建 bundle 与二维码 → version upload），真实发布 model-training-workbench 并对外验证页面与 qr.svg/qr.png；fd-pages 目标升级为 auto，新增 ready 故事 us-pack-distribute-publish-fd-pages。

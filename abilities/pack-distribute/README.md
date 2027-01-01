@@ -28,24 +28,39 @@ dist/<pack-slug>/
 ## 使用
 
 ```bash
+# 生成发布包（本地静态目录）
 facet distribute <pack目录或manifest.json> \
   --out <输出目录> \
   --pack-id <packId> \
   --targets workbuddy,codex,claude-code,doubao,wechat,feishu,fd-pages \
-  --public-url <分发页真实发布后的 HTTPS 链接> \
   --json
+
+# 生成并通过 fd-pages 管理 API 真实发布（推荐）
+# 凭据只从环境变量读取：FD_PAGES_URL、PAGES_API_TOKEN（或 FD_PAGES_TOKEN）
+# 首次发布不带 --site-id；更新已有站点带 --site-id <siteId> 复用 active share
+facet distribute <pack目录或manifest.json> \
+  --out <输出目录> \
+  --pack-id <packId> \
+  --publish fd-pages \
+  [--slug <slug>] [--site-id <siteId>] [--ttl-hours <h>] \
+  --json
+
+# 已有公网链接时手工回填（与 --publish 互斥）
+facet distribute <pack目录> --out <输出目录> --public-url <HTTPS 链接> --json
 ```
+
+`--publish fd-pages` 的真实流程：`preflight --strict` → `publish` 新站点，或对已有站点 `shares --site` 复用 active share → 用平台返回的 `publicUrl` 重建页面与二维码 → `version upload` 上传最终版本。返回结果中的 `publish.publicUrl` / `publish.qrUrl` 来自平台，`release.json` 的 `fd-pages` 目标标记 `status=published` 并带 `siteId`/`shareId`/`version`；其余目标保持 `ready`。
 
 生成后：
 
 1. 本地打开 `index.html` 核对文案、安装命令与看板链接；
-2. 用 fd-pages 或目标平台托管整个目录（只上传 `index.html` 的轻量发布会使 `dashboard/` 链接失效）；
-3. 拿到 HTTPS 链接后用 `--public-url` 重新生成，更新二维码与分享文案；
+2. 用 `--publish fd-pages` 真实发布（或自行用 fd-pages / 目标平台托管整个目录；只上传 `index.html` 的轻量发布会使 `dashboard/` 链接失效）；
+3. 发布后核对 `release.json.publish` 与返回的 `publicUrl` / `qrUrl`（来自 fd-pages，不是本地拼的）；
 4. 安装类目标按 `targets/<target>.md` 里的 `facet install` 命令执行；没有公开 API 的目标按人工步骤操作。
 
 ## 边界
 
-- `target.status=ready` 只表示发布包已生成，**不代表已经在目标平台发布**；只有真实拿到平台 URL 后才能说 published。
+- 未真实发布时 `target.status=ready` 只表示发布包已生成，**不代表已经在目标平台发布**；只有 `fd-pages` 返回真实 `publicUrl` 后才标 `published`，其他目标不伪造 published。
 - 不模拟点击客户端、不保存账号 cookie、不调用未公开接口。
 - 不编造客户/数字/排名/实测结果；页面只使用 manifest 的公开描述与已声明内容。
 - 不把密钥、令牌、数据库连接串写进输出目录。
