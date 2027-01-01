@@ -3,10 +3,14 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {
   hardwareSlotCeiling,
   hostSlotTotal,
   allocateSlotCapacity,
+  liveRunnerSprintIds,
   DEFAULT_GLOBAL_SLOTS,
 } from "../packages/facet-runtime/src/slot-pool.js";
 import { collectSlotReport } from "../facet/cli/slot-commands.mjs";
@@ -92,6 +96,7 @@ test("collectSlotReport：在跑会话按 workstream 汇总，名义额度单独
     env: { TIDE_SLOT_TARGET: "18" },
     hw: H8,
     records,
+    liveRunnerIds: new Set(["run-a-1", "run-b-1", "run-b-2", "run-nocap"]),
     leases: { limit: 12, active: 0, free: 12, leases: [] },
     sessions: 3,
     swap: { totalMb: 10240, usedMb: 1024 },
@@ -110,9 +115,50 @@ test("collectSlotReport：在跑会话按 workstream 汇总，名义额度单独
     env: { FACET_SLOT_TOTAL: "2" },
     hw: H8,
     records,
+    liveRunnerIds: new Set(["run-a-1", "run-b-1", "run-b-2", "run-nocap"]),
     leases: { limit: 2, active: 0, free: 2, leases: [] },
     sessions: 0,
     swap: null,
   });
   assert.equal(saturated.usage.overCommitted, 2, "在跑 4 个 > 本机 2，要报超配");
+});
+
+test("孤儿 sprint 留下的 running 没有活着 runner 在带 → 不算占用（不能把本机额度永久吃光）", () => {
+  const orphan = {
+    schema: "facet-sprint/1",
+    sprintId: "sprint-orphan",
+    capacity: 18,
+    packets: Array.from({ length: 17 }, (_, i) => ({ id: `pkt-${i + 1}`, status: "running" })),
+  };
+  const real = liveRun("run-real-1", "ws-a", 6);
+  const report = collectSlotReport({
+    env: {},
+    hw: H8,
+    records: [orphan, real],
+    liveRunnerIds: new Set(["run-real-1"]),
+    leases: { limit: 12, active: 0, free: 12, leases: [] },
+    sessions: 1,
+    swap: null,
+  });
+  assert.equal(report.usage.running, 1, "只有带活着 runner 的 run 才算在跑");
+  assert.equal(report.usage.staleRunning, 17, "孤儿的 17 个 running 记为陈旧，不计入占用");
+  assert.equal(report.usage.free, 11, "剩余额度要能看到 11，而不是假饱和");
+  assert.equal(report.usage.overCommitted, 0);
+  assert.equal(report.usage.staleRuns.length, 1, "陈旧 run 单列出来，便于排查死掉的 runner 留下的记录");
+  assert.equal(report.usage.staleRuns[0].runId, "sprint-orphan");
+  assert.equal(report.usage.staleRuns[0].staleRunning, 17);
+  assert.deepEqual(report.usage.byWorkstream.map((w) => w.workstreamId), ["ws-a"], "没有活着 runner 的 run 不进 workstream 占用表");
+});
+
+test("liveRunnerSprintIds：只认 pid 还活着的 runner（workstream / 单 runner / legacy 三个登记文件）", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slot-runners-"));
+  try {
+    fs.writeFileSync(path.join(dir, "workstream-runners.json"), JSON.stringify({ runners: [{ runId: "run-live", pid: 111 }, { runId: "run-dead", pid: 222 }] }));
+    fs.writeFileSync(path.join(dir, "sprint-runners.json"), JSON.stringify({ runners: [{ sprintId: "sprint-live", pid: 333 }] }));
+    fs.writeFileSync(path.join(dir, "sprint-runner.json"), JSON.stringify({ sprintId: "legacy-live", pid: 444 }));
+    const ids = liveRunnerSprintIds(dir, { isAlive: (pid) => [111, 333, 444].includes(pid) });
+    assert.deepEqual([...ids].sort(), ["legacy-live", "run-live", "sprint-live"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -989,3 +989,100 @@ process.exit(0);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("tide-sprint-supervisor ignores stale running packets of a dead orphan sprint when budgeting host slots", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-sprint-sup-orphan-"));
+  const dispatch = path.join(root, "dispatch");
+  const store = path.join(root, "store");
+  const repo = path.join(root, "repo");
+  const wsDir = path.join(dispatch, "workstreams");
+  const fakeCli = path.join(root, "fake-facet.mjs");
+  fs.mkdirSync(wsDir, { recursive: true });
+  fs.mkdirSync(store, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  // 本机总量只有 4：孤儿的 4 个 stale running 若被算成占用，整机就假饱和。
+  fs.writeFileSync(path.join(store, "sprint-orphan.json"), JSON.stringify({
+    schema: "facet-sprint/1",
+    sprintId: "sprint-orphan",
+    status: "running",
+    capacity: 4,
+    packets: [1, 2, 3, 4].map((n) => ({ id: `pkt-00${n}`, status: "running" })),
+  }));
+  fs.writeFileSync(path.join(wsDir, "ws-a.json"), JSON.stringify({
+    schema: "tide-workstream/1",
+    id: "ws-a",
+    name: "ws-a",
+    repo,
+    mode: "fast-sprint",
+    strategy: "batch",
+    label: "Sprint",
+    maxSlots: 4,
+    maxItems: 4,
+    scope: { blueprint: "alpha", domain: null, includeChanges: false },
+    status: "active",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  }), "utf8");
+  fs.writeFileSync(fakeCli, `import fs from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+const get = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
+const id = get("--id");
+const dir = get("--dir") || process.env.FACET_SPRINT_DIR;
+fs.appendFileSync(process.env.FAKE_ARGS_LOG, JSON.stringify(args) + "\\n");
+if (args[0] === "workstream" && args[1] === "tick") {
+  const runId = "run-" + id;
+  fs.writeFileSync(path.join(dir, runId + ".json"), JSON.stringify({ schema: "facet-sprint/1", sprintId: runId, workstreamId: id, mode: "fast-sprint", status: "running", capacity: 4, packets: [{ id: "pkt-001", status: "queued" }] }));
+  console.log(JSON.stringify({ ok: true, workstreamId: id, planned: true, created: [{ runId, mode: "fast-sprint", capacity: 4, total: 1 }], activeRuns: [runId] }));
+  process.exit(0);
+}
+if (args[0] === "sprint" && args[1] === "loop") {
+  setTimeout(() => process.exit(0), 10000);
+} else {
+  process.exit(0);
+}
+`, "utf8");
+  const argsLog = path.join(root, "args.log");
+  let child = null;
+  try {
+    child = spawn(process.execPath, [SUPERVISOR], {
+      env: {
+        ...process.env,
+        TIDE_DRIVE_REPO: repo,
+        TIDE_DISPATCH_DIR: dispatch,
+        FACET_SPRINT_DIR: store,
+        TIDE_FACET_CLI: fakeCli,
+        TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
+        FACET_SPRINT_MIN_FREE_MB: "0",
+        TIDE_SPRINT_SYNC_BEFORE_PLAN: "0",
+        FACET_SLOT_TOTAL: "4",
+        FAKE_ARGS_LOG: argsLog,
+      },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    const hb = await waitFor(() => {
+      try {
+        const cur = JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8"));
+        return cur.workstreamMode && cur.workstreams?.length === 1 && cur.runners?.length === 1 ? cur : null;
+      } catch { return null; }
+    }, 8000);
+    assert.equal(hb.workstreams[0].id, "ws-a");
+    assert.ok(!hb.workstreams[0].slotBudgetExhausted, "孤儿的陈旧 running 不该把本机额度算满");
+    assert.equal(hb.slotBudget.running, 0, "没有活着 runner 的 run 不算在跑");
+    assert.equal(hb.runners[0].workstreamId, "ws-a");
+    const lines = fs.readFileSync(argsLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.ok(lines.some((a) => a[0] === "workstream" && a[1] === "tick"), "tick 不能被假饱和拦住");
+  } finally {
+    if (child && child.pid) {
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    try {
+      const runnersRaw = JSON.parse(fs.readFileSync(path.join(dispatch, "workstream-runners.json"), "utf8"));
+      for (const r of runnersRaw.runners ?? []) {
+        if (r.pid && pidAlive(r.pid)) { try { process.kill(r.pid, "SIGTERM"); } catch { /* ignore */ } }
+      }
+    } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -30,6 +30,29 @@ change-id: facet-host-slot-budget
   同一 workstream 的 4 条 paradigm run（`...-184923 / 194005 / 195103 / 195238`）都是
   这个循环留下的空壳：4×4=16 个包全停在 queued、run 状态 `paused_systemic_acp`。
 
+
+## 第二轮：陈旧 running 把本机额度吃光（2027-01-02 04:16 CST 实测）
+
+发布后（runtime `dc2319e557` 起）泵按新规则领额度，现场收敛到 1 个在跑，但 24h 观察里发现一个漏：
+
+- `supervisor` 把**所有记录**里 `status=running` 的包都算成占用。`~/.facet/sprint/sprint-1798700663133.json`
+  是 2026-12-31T07:17Z 的一次孤儿 sprint（没有 workstreamId、runner 已死、`heartbeatAt` 停在 12-31T07:17Z），
+  里面 17 个包一直挂着 `running`。于是 `runningNow = 17 + 1 = 18 ≥ 12` →
+  `slotsSaturated = true` → `paradigm-consolidation` 永远 `slotBudgetExhausted`、领不到额度；
+  `orchestration-solution` 的 runner 也被降成 `--capacity 1`（心跳 `slotBudget: {running:18, granted:13}`）。
+  实际现场只有 1 个会话，11 个槽位空着。
+- `facet slots show` 只数带 `workstreamId` 的记录，同一时刻报「在跑 1」——与 supervisor 的口径不一致。
+
+修法（判定口径统一到「有活着的 runner 在带」）：
+
+- `packages/facet-runtime/src/slot-pool.js` 新增 `liveRunnerSprintIds(dispatchDir)`：
+  读 `workstream-runners.json` / `sprint-runners.json` / `sprint-runner.json`，`pid` 还活着才算。
+- supervisor 的 `runningNow` 只累加 `liveRunnerSprintIds` 命中的 run 里 `running` 的包；
+  没有活着 runner 也不属于活跃 workstream 的记录不进 `liveRecords`。
+- `facet slots show` 用同一个判定：在跑只算有活着 runner 的 run；没有 runner 的 running 记为
+  `staleRunning` 并单列 `staleRuns`（不再混进「名义额度」）。
+- 不直接改写孤儿记录（只读判定，避免 supervisor 去改别的 sprint 的记录）。
+
 ## 方案
 
 1. **总量归 FACET**：`hostSlotTotal()` 解析本机槽位总量，优先级
