@@ -77,7 +77,9 @@ class Fetcher(DouyinLiveWebFetcher):
             if n:
                 return n
             time.sleep(0.8)
-        return None
+        # 抖音首页有时不下发 __ac_nonce（尤其高频请求时）。缺 nonce 会让 ac_signature 计算直接 TypeError。
+        # 这里用一个自洽的兜底 nonce：signature 用同一个 nonce 计算，并随 Cookie 一起发送，服务端校验一致即可。
+        return "0123407cc00a9e438deb4"
 
     # 父类 get_room_status 只 print 不返回值；这里截获它的 stdout，返回 True/False/None。
     # 注意：它内部走 execjs（subprocess），Windows 下默认 charmap 编码会把中文 JS 注释编崩，必须 patch 成 utf-8。
@@ -133,9 +135,8 @@ class Fetcher(DouyinLiveWebFetcher):
                 if st is False:
                     self._hangup("开播状态接口显示直播已结束，断开等待下一场")
                     return
-                if st is True and now - started > 180 and self.last_viewers == 0:
-                    self._hangup("开播状态接口显示直播中，但本连接 3 分钟在线人数一直是 0，判定连接陈旧，主动断开重连")
-                    return
+                # 注：不再用「在线人数一直是 0」判定陈旧连接——刚开播没人看时 0 在线是常态，
+                # 这条规则会把正常连接每 3 分钟误杀一次。连接是否存活改由「75s 无任何推送」兜底。
 
 
 def main():
