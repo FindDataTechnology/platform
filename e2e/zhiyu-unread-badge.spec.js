@@ -24,6 +24,15 @@ test("an invite-only unread badge is visible, has a matching panel row, and clea
   let unread = 1;
   let readAllCalls = 0;
 
+  // The hermetic single-process server has no zhiyu store, so its /api/config
+  // reports zhiyuEnabled:false and the sidebar skips polling. This spec stubs
+  // the zhiyu API at the network layer; advertise the surface too so the
+  // unread poll (the behavior under test) is enabled.
+  await page.route("**/api/config", async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    await route.fulfill({ response: res, json: { ...body, zhiyuEnabled: true } });
+  });
   await page.route("**/api/zhiyu/notifications**", async (route) => {
     const req = route.request();
     if (req.method() === "POST" && req.url().includes("/read-all")) {
