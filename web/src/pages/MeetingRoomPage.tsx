@@ -21,6 +21,9 @@ import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
 import type { Room as LKRoom, RemoteParticipant, LocalParticipant } from "livekit-client";
 import { Button } from "@/components/ui/button";
+import { MeetingWidget } from "@abilities/meeting/components/MeetingWidget";
+import { CaptureSession } from "@/components/voice/CaptureSession";
+import { fetchCaptureVoiceStatus } from "@/lib/capture-api";
 
 type Status = "connecting" | "connected" | "left" | "error";
 
@@ -38,6 +41,20 @@ export function MeetingRoomPage() {
   const [error, setError] = useState<string | null>(null);
   const [mic, setMic] = useState(false);
   const [peers, setPeers] = useState<{ identity: string; name: string; speaking: boolean }[]>([]);
+  const [captureAvailable, setCaptureAvailable] = useState(false);
+  const [captureOpen, setCaptureOpen] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    fetchCaptureVoiceStatus()
+      .then((voice) => {
+        if (alive) setCaptureAvailable(Boolean(voice?.available));
+      })
+      .catch(() => {
+        if (alive) setCaptureAvailable(false);
+      });
+    return () => { alive = false; };
+  }, []);
 
   const refreshRoster = useCallback(() => {
     const r = roomRef.current;
@@ -144,6 +161,25 @@ export function MeetingRoomPage() {
           ))}
         </ul>
       </section>
+
+      {captureAvailable && (
+        <MeetingWidget
+          title={t("meeting.captureTitle")}
+          description={t("meeting.captureHint")}
+          recording={captureOpen}
+          disabled={status !== "connected"}
+          onToggleRecording={() => setCaptureOpen((open) => !open)}
+          startLabel={t("meeting.captureOpen")}
+          stopLabel={t("meeting.captureClose")}
+          captureSlot={(
+            <CaptureSession
+              open={captureOpen}
+              onOpenChange={setCaptureOpen}
+              meetingId={meetingId}
+            />
+          )}
+        />
+      )}
 
       <footer className="flex gap-2 border-t pt-3">
         <Button

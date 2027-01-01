@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 17
+version: 18
 updated: '2027-01-01'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -573,18 +573,21 @@ user_stories:
   acceptance:
   - id: acc-ability-composition-1
     given: 能力清单 ability/1 声明了 contract（input/output/boundary）及可选 toolkit/components/dashboards 交付面
-    when: 运行 lib/ability-composition.js 的 validateAbilityComposition 校验交付面、入口文件与宿主注入声明
-    then: 合法能力通过且 declared_surfaces 如实列出交付面；缺 contract、交付面重复、入口/tests 证据缺失被拒绝
+    when: 运行 lib/ability-composition.js 的 validateAbilityComposition 与 auditAbilityComposition 校验真实交付面、入口/tests 证据、宿主注入声明与 pack 语义引用
+    then: 合法能力通过且 declared_surfaces 如实列出交付面；缺 contract、交付面重复、入口/tests/tool schema/component props-events/dashboard spec-widgets 缺失被拒绝；无完整 kit 或被 ≥2 pack 语义引用时 audit 失败
   - id: acc-ability-composition-2
     given: pack manifest 以字符串 abilityId@range 或 {id, range} 语义引用能力，不内嵌实现
     when: 运行 resolveAbilityReferences 按满足范围解析到 abilities/ 下的能力清单
     then: 兼容版本解析成功并返回版本与清单文件；范围不匹配返回 ABILITY_RANGE_MISMATCH，缺失能力返回 ABILITY_NOT_FOUND
   - id: acc-ability-composition-3
-    given: 5 套业务范式 0.5.0（active）新增 ability-kits 模块与 ability-composition 能力/门，17 领域全部迁到 0.5.0（education 先行试点）
-    when: 运行 domain-pattern-transition.mjs validate-abilities 与 check-domain-patterns --strict，并对 education 运行 verifyDomainPattern
-    then: 17 领域 pinned=17、behind=0、module-gap=0，validate-abilities 17 abilities / 2 packs / 0 errors；education 的 ability-composition 门 pass 且 ability-kits 模块 readiness=implemented
+    given: 5 套业务范式 0.5.0（active）新增 ability-kits 模块与 ability-composition 能力/门，17 领域全部迁到 0.5.0；meeting@1.0.0 样板已交付 contract/toolkit/components/dashboards 并被智语与直播 pack 通过 abilityRefs 引用
+    when: 运行 domain-pattern-transition.mjs validate-abilities、check-domain-patterns --strict 与 verifyDomainPattern，并运行 ability-composition/meeting/patrol 契约测试
+    then: 17 领域 pinned=17、behind=0、module-gap=0，validate-abilities 19 abilities / 4 packs / 0 errors；ability-composition 门以真实交付面与语义引用（kit=meeting@1.0.0, packs=live-stage,zhiyu）通过；其余领域 ability-kits 缺口由 patrol 生成 ability-kit-<domain> active change
 
 history:
+- version: 18
+  date: '2027-01-01'
+  note: 收严 Ability 组装验收门并落地 meeting@1.0.0 样板：validateAbilityComposition 要求交付面真实入口/tests/tool 契约/component props-events/dashboard spec+widgets+宿主注入，auditAbilityComposition 要求至少一个完整 kit 被 ≥2 pack 语义引用；abilities/meeting 四面交付并接入 MeetingRoomPage，packs/zhiyu 与 packs/live-stage 声明 abilityRefs；domain-docs-patrol 新增 ability-kit 缺口检测与 ability-kit-<domain> active change 入队；validate-abilities 19 abilities / 4 packs / 0 errors（同时纳入快照清理后的蓝图文本并 resolve 规范锁版本）。
 - version: 17
   date: '2027-01-01'
   note: 完成 Ability 组装范式 0.5.0 全领域迁移：其余 16 领域按过渡工作包升级 pin、物化 ability-kits 并登记 ability-composition 证据，5 套 0.5.0 提升 active（17/17 领域 verify pass、192/192 模块 implemented）；loadAbilityManifests 兼容旧版 ability/1 JSON，validate-abilities 17 abilities/2 packs/0 errors。

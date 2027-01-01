@@ -51,6 +51,9 @@
       "@/*": [
         "./src/*"
       ],
+      "@abilities/*": [
+        "../abilities/*"
+      ],
       "@platform/core": [
         "../packages/core/src/index.ts"
       ],

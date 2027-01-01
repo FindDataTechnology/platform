@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会议 Ability · 录音、转写与纪要看板</title>
+<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 spec.json，由宿主 Workbench 渲染 -->
+<style>
+body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}
+main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba}
+.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}
+.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}
+table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}
+th{color:#9aa8ba;font-weight:500;font-size:12px}
+</style>
+</head>
+<body>
+<main data-ability-dashboard="meeting-ability-overview">
+<h1>会议 Ability · 录音、转写与纪要看板</h1>
+<p class="sub">平台级会议能力交付面：统一封装会议录音 capture、逐字切片转写、AI 纪要编辑与发送到智语房间。智语与直播通过 abilityRefs 语义引用本能力，不复制录音或纪要内核。</p>
+<h2>总览</h2>
+<div class="kpi" data-widget-id="meeting-capture-status"><div class="k-label">会议能力版本</div><div class="k-value">1.0.0</div><div class="k-hint">meeting@^1.0.0</div></div>
+<table data-widget-id="meeting-component-roster"><thead><tr><th>组件</th><th>层级</th><th>用途</th></tr></thead><tbody>
+<tr><td>RecordingButton</td><td>atom</td><td>录音/收起触发按钮（宿主注入状态与回调）</td></tr>
+<tr><td>MinutesEditor</td><td>composite</td><td>受控 AI 纪要编辑、保存与取消</td></tr>
+<tr><td>MeetingWidget</td><td>composite</td><td>会议录音与纪要 widget，注入宿主 capture 槽位</td></tr>
+</tbody></table>
+<h2>工具与引用</h2>
+<table data-widget-id="meeting-minutes-list"><thead><tr><th>工具</th><th>权限</th><th>说明</th></tr></thead><tbody>
+<tr><td>meeting_capture_start / bind / list / get / finish</td><td>meeting:capture | meeting:read</td><td>创建、绑定、读取与结束分片录音 capture</td></tr>
+<tr><td>meeting_minutes_generate</td><td>meeting:minutes</td><td>生成结构化 AI 纪要（markdown）</td></tr>
+<tr><td>meeting_room_send</td><td>meeting:send</td><td>显式确认后将逐字稿与纪要发送到智语房间</td></tr>
+</tbody></table>
+<table data-widget-id="meeting-pack-references"><thead><tr><th>Pack</th><th>版本范围</th><th>消费面</th></tr></thead><tbody>
+<tr><td>zhiyu</td><td>^1.0.0</td><td>智语房间消费会议录音与纪要组件</td></tr>
+<tr><td>live-stage</td><td>^1.0.0</td><td>直播复用会在场、录音与纪要工具面</td></tr>
+</tbody></table>
+<p class="sub">来源：abilities/meeting/ability.json</p>
+</main>
+</body>
+</html>

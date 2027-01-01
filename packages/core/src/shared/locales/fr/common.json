@@ -7839,7 +7839,12 @@
     "micOn": "Couper le micro",
     "micOff": "Activer le micro",
     "leave": "Quitter",
-    "noUrl": "URL du service de réunion non configurée"
+    "noUrl": "URL du service de réunion non configurée",
+    "captureTitle": "Enregistrement et compte rendu de la réunion",
+    "captureHint": "Enregistrez l’audio de cette réunion et générez une transcription ainsi qu’un compte rendu IA modifiable à la fin.",
+    "captureOpen": "Commencer l’enregistrement de la réunion",
+    "captureClose": "Fermer l’enregistrement de la réunion"
+
   },
   "packAbilities": {
     "title": "Ce qu'il sait faire"

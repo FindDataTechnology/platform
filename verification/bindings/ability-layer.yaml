@@ -37,10 +37,14 @@ bindings:
   scenario: acc-ability-composition-1
   title: Ability 交付面校验（contract + toolkit/components/dashboards）
   evidenceMode: mock
-  note: lib/ability-composition.test.mjs 校验 validateAbilityComposition 的 contract 必需与交付面/入口证据规则。
+  note: lib/ability-composition.test.mjs 校验 validateAbilityComposition 的 contract 必需与交付面/入口证据规则；abilities/meeting/toolkit 与 components 契约测试校验 meeting toolkit 的 REST 工具契约与 RecordingButton/MinutesEditor/MeetingWidget 的 pack-neutral 组件交付面。
   tests:
   - kind: node
     file: lib/ability-composition.test.mjs
+  - kind: node
+    file: abilities/meeting/toolkit/meeting-tools.test.mjs
+  - kind: node
+    file: abilities/meeting/components/meeting-components.test.mjs
 - id: bind-ability-composition-2
   blueprint: product-blueprints/ability-layer.yaml
   story: us-ability-composition-paradigm
@@ -55,11 +59,19 @@ bindings:
   blueprint: product-blueprints/ability-layer.yaml
   story: us-ability-composition-paradigm
   scenario: acc-ability-composition-3
-  title: 0.5.0 范式转换计划多路隔离与 education 试点验收
-  evidenceMode: mock
-  note: lib/ability-composition.test.mjs 校验 5 套 0.5.0 范式结构、过渡工作包 owns.files 互不重叠、共享 map 串行及 education ability-composition 门 pass；lib/domain-pattern.test.mjs 回归 draft 感知 latest/diff 与既有范式引擎行为。
+  title: 0.5.0 范式转换多路隔离、meeting Ability 样板与缺口巡检验收
+  evidenceMode: mixed
+  visual: true
+  note: lib/ability-composition.test.mjs 校验 5 套 0.5.0 范式结构、过渡工作包 owns.files 互不重叠、共享 map 串行及 education ability-composition 门 pass；abilities/meeting/tests/meeting-kit.test.mjs 校验 meeting@1.0.0 四面交付、dashboard 契约与 zhiyu/live-stage 语义引用；scripts/domain-docs-patrol.test.mjs 校验 ability-kit 缺口巡检与 ability-kit-<domain> active change 幂等入队；lib/domain-pattern.test.mjs 回归 draft 感知 latest/diff 与既有范式引擎行为；Playwright 访问本地真实启动的壹座 web 的 /meetings/:meetingId 路由（meeting 能力与 /api/voice/status 为 route mock、LiveKit token 故意失败），验证录音可用时渲染 MeetingWidget/RecordingButton、不可用时无入口，未连接时按钮禁用且截图留存。
   tests:
   - kind: node
     file: lib/ability-composition.test.mjs
   - kind: node
     file: lib/domain-pattern.test.mjs
+  - kind: node
+    file: abilities/meeting/tests/meeting-kit.test.mjs
+  - kind: node
+    file: scripts/domain-docs-patrol.test.mjs
+  - kind: playwright
+    file: e2e/meeting-ability-widget.spec.js
+    titleIncludes: 会议页在录音能力可用时渲染 meeting Ability widget，不可用时不渲染入口

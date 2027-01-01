@@ -244,6 +244,184 @@ export function enqueuePatternLagChanges({ repoRoot = process.cwd(), lag = [], d
   return { enqueued, existing, wouldEnqueue };
 }
 
+// ── Ability-kit gap patrol ────────────────────────────────────────────────
+//
+// The 0.5.0 migration scaffolded every domain's ability-kits module. A module
+// that still only points at the platform lib/ability-composition.js (or still
+// has unchecked README delivery items) is a real follow-up gap: it means the
+// domain has not yet delivered its own toolkit/components/dashboards surface
+// or pack abilityRefs evidence. Detect that deterministically and enqueue one
+// Tide active change per domain, just like domain-doc and pattern-lag gaps.
+
+const ABILITY_KIT_BASELINE_EVIDENCE = new Set([
+  "lib/ability-composition.js",
+  "docs/domain-patterns/ability-composition-requirement.md",
+]);
+
+function uncheckedReadmeItems(text) {
+  const out = [];
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const m = /^\s*-\s*\[\s\]\s+(.+?)\s*$/.exec(line);
+    if (m) out.push(m[1]);
+  }
+  return out;
+}
+
+function moduleEvidencePaths(impl) {
+  const out = [];
+  for (const item of Array.isArray(impl?.evidence) ? impl.evidence : []) {
+    if (typeof item === "string" && item.startsWith("path:")) out.push(item.slice("path:".length));
+  }
+  return out;
+}
+
+/**
+ * Collect deterministic ability-kit delivery gaps for every domain module.
+ * Pure read; never calls a model.
+ */
+export function collectAbilityKitGaps({ repoRoot = process.cwd() } = {}) {
+  const root = path.resolve(repoRoot);
+  const domainsDir = path.join(root, "domains");
+  const gaps = [];
+  const errors = [];
+  const domainIds = new Set();
+  let moduleCount = 0;
+  if (!isDir(domainsDir)) {
+    return { ok: true, domains: 0, modules: 0, gaps, errors };
+  }
+  const dirs = (dir) => {
+    try {
+      return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+    } catch {
+      return [];
+    }
+  };
+  for (const domainId of dirs(domainsDir)) {
+    const modulesDir = path.join(domainsDir, domainId, "pattern-modules");
+    if (!isDir(modulesDir)) continue;
+    let domainHasKit = false;
+    for (const patternId of dirs(modulesDir)) {
+      const kitDir = path.join(modulesDir, patternId, "ability-kits");
+      if (!isDir(kitDir)) continue;
+      domainHasKit = true;
+      moduleCount += 1;
+      const readmePath = path.join(kitDir, "README.md");
+      const implPath = path.join(kitDir, "implementation.json");
+      const relDir = path.relative(root, kitDir);
+      const reasons = [];
+      let unchecked = [];
+      if (!fs.existsSync(readmePath)) {
+        reasons.push("缺少 ability-kits/README.md");
+      } else {
+        unchecked = uncheckedReadmeItems(fs.readFileSync(readmePath, "utf8"));
+        if (unchecked.length > 0) reasons.push(`README 仍有 ${unchecked.length} 项未勾选`);
+      }
+      if (!fs.existsSync(implPath)) {
+        reasons.push("缺少 ability-kits/implementation.json");
+      } else {
+        let impl = null;
+        try {
+          impl = JSON.parse(fs.readFileSync(implPath, "utf8"));
+        } catch (err) {
+          errors.push(`${relDir}/implementation.json: ${err?.message || err}`);
+          reasons.push("implementation.json 无法解析");
+        }
+        if (impl) {
+          if (impl.status !== "implemented") reasons.push(`implementation.status=${impl.status ?? "missing"}`);
+          const realEvidence = moduleEvidencePaths(impl).filter((p) => fs.existsSync(path.join(root, p)) && !ABILITY_KIT_BASELINE_EVIDENCE.has(p));
+          if (realEvidence.length === 0) reasons.push("证据仍只指向平台 ability-composition 基线（无领域交付面/引用证据）");
+        }
+      }
+      if (reasons.length > 0) {
+        gaps.push({ domainId, patternId, moduleId: "ability-kits", dir: relDir, reasons, unchecked });
+      }
+    }
+    if (domainHasKit) domainIds.add(domainId);
+  }
+  return {
+    ok: errors.length === 0,
+    domains: domainIds.size,
+    modules: moduleCount,
+    gaps: gaps.sort((a, b) => a.domainId.localeCompare(b.domainId) || a.patternId.localeCompare(b.patternId)),
+    errors,
+  };
+}
+
+/** Stable active-change id for one domain's ability-kit gap. */
+export function abilityKitChangeId(domainId) {
+  const safe = String(domainId ?? "").trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  if (!safe) throw new Error(`invalid domain id: ${JSON.stringify(domainId)}`);
+  return `ability-kit-${safe}`;
+}
+
+function abilityKitChangeFiles({ domainId, gaps }) {
+  const changeId = abilityKitChangeId(domainId);
+  const gapLines = gaps
+    .map((g) => `- \`${g.dir}\`（pattern \`${g.patternId}\`）：${g.reasons.join("；")}`)
+    .join("\n");
+  const readmePaths = gaps.map((g) => `\`${g.dir}/README.md\``).join("、");
+  const implPaths = gaps.map((g) => `\`${g.dir}/implementation.json\``).join("、");
+  const proposal = `---
+domain: ${domainId}
+generated-by: ability-kit-patrol
+change-id: ${changeId}
+---
+
+# 领域 Ability 组装补齐：${domainId}
+
+确定性巡检（\`scripts/domain-docs-patrol.mjs\` / \`collectAbilityKitGaps\`）发现该领域的
+ability-kits 仍是脚手架或缺少真实交付面/引用证据：
+
+${gapLines}
+
+按 \`docs/domain-patterns/ability-composition-requirement.md\` 与 ADR-0038：
+本领域应落地可复用的 Ability 交付面（contract 必需；按需提供 toolkit/components/
+dashboards，且每个交付面都要有真实入口、宿主注入边界与契约测试），或让领域 pack
+通过 \`abilityRefs\` 语义引用平台 Ability；禁止把平台实现复制进 pack。
+
+本 change 只在巡检发现缺口时生成；该领域 \`collectAbilityKitGaps\` 恢复无缺口后由正常 Tide 流程收尾归档。
+`;
+  const tasks = `# 领域 Ability 组装补齐：${domainId}
+
+- [ ] 阅读 ${readmePaths} 与 ${implPaths}，确认本领域尚缺的交付面或 pack 语义引用
+- [ ] 落地本领域 Ability 交付面（contract/toolkit/components/dashboards，含宿主注入边界与测试）或为该领域 pack 增加 \`abilityRefs\`（禁止复制实现）
+- [ ] 在 ${implPaths} 登记真实证据路径（交付面入口/契约测试/pack manifest），不得只指向平台 \`lib/ability-composition.js\`
+- [ ] 更新 ${readmePaths} 勾选交付面/引用/测试清单并说明消费方式
+- [ ] 运行 \`node scripts/domain-docs-patrol.mjs --json\` 确认该领域 abilityKitGaps 为 0，并运行 \`node scripts/check-domain-patterns.mjs --strict\`
+`;
+  return { changeId, proposal, tasks };
+}
+
+/** Deterministically create active changes for domains with ability-kit gaps. */
+export function enqueueAbilityKitChanges({ repoRoot = process.cwd(), gaps = [], dryRun = false } = {}) {
+  const root = path.resolve(repoRoot);
+  const byDomain = new Map();
+  for (const gap of gaps) {
+    if (!byDomain.has(gap.domainId)) byDomain.set(gap.domainId, []);
+    byDomain.get(gap.domainId).push(gap);
+  }
+  const enqueued = [];
+  const existing = [];
+  const wouldEnqueue = [];
+  for (const [domainId, domainGaps] of [...byDomain.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const files = abilityKitChangeFiles({ domainId, gaps: domainGaps });
+    const changeDir = path.join(root, "openspec", "changes", files.changeId);
+    if (fs.existsSync(changeDir)) {
+      existing.push({ domainId, changeId: files.changeId, path: path.relative(root, changeDir) });
+      continue;
+    }
+    if (dryRun) {
+      wouldEnqueue.push({ domainId, changeId: files.changeId, path: path.relative(root, changeDir) });
+      continue;
+    }
+    fs.mkdirSync(changeDir, { recursive: true });
+    fs.writeFileSync(path.join(changeDir, "proposal.md"), files.proposal);
+    fs.writeFileSync(path.join(changeDir, "tasks.md"), files.tasks);
+    enqueued.push({ domainId, changeId: files.changeId, path: path.relative(root, changeDir) });
+  }
+  return { enqueued, existing, wouldEnqueue };
+}
+
 function parseArgs(argv) {
   const out = { repo: process.cwd(), json: false, enqueue: false, dryRun: false, strict: false, help: false };
   for (let i = 0; i < argv.length; i += 1) {
@@ -274,22 +452,30 @@ async function main() {
   }
   const collected = collectDomainDocGaps({ repoRoot: args.repo });
   const patternLag = collectPatternLag({ root: args.repo });
+  const abilityKit = collectAbilityKitGaps({ repoRoot: args.repo });
+  const abilityKitDomains = [...new Set(abilityKit.gaps.map((g) => g.domainId))].sort();
+  const errors = [...collected.errors, ...abilityKit.errors];
   const result = {
     schema: DOMAIN_DOCS_PATROL_SCHEMA,
     checkedAt: new Date().toISOString(),
     domains: collected.domains,
-    ok: collected.ok && collected.gaps.length === 0 && patternLag.length === 0,
+    ok: collected.ok && abilityKit.ok && collected.gaps.length === 0 && patternLag.length === 0 && abilityKit.gaps.length === 0,
     gapCount: collected.gaps.length,
     gapDomains: [...collected.byDomain.keys()].sort(),
     gaps: collected.gaps,
     patternLagCount: patternLag.length,
     patternLag,
+    abilityKitGapCount: abilityKit.gaps.length,
+    abilityKitGapDomains: abilityKitDomains,
+    abilityKitGaps: abilityKit.gaps,
+    abilityKitModules: { domains: abilityKit.domains, modules: abilityKit.modules },
     runtime: collected.runtime,
-    errors: collected.errors,
+    errors,
     ...(args.enqueue
       ? {
           enqueue: enqueueDomainDocChanges({ repoRoot: args.repo, gaps: collected.gaps, dryRun: args.dryRun }),
           enqueuePatternLag: enqueuePatternLagChanges({ repoRoot: args.repo, lag: patternLag, dryRun: args.dryRun }),
+          enqueueAbilityKits: enqueueAbilityKitChanges({ repoRoot: args.repo, gaps: abilityKit.gaps, dryRun: args.dryRun }),
         }
       : {}),
   };
@@ -297,13 +483,16 @@ async function main() {
     console.log(JSON.stringify(result, null, 2));
   } else {
     console.log(
-      `[domain-docs-patrol] domains=${result.domains} gaps=${result.gapCount} gapDomains=${result.gapDomains.join(",") || "-"} patternLag=${result.patternLagCount}`,
+      `[domain-docs-patrol] domains=${result.domains} gaps=${result.gapCount} gapDomains=${result.gapDomains.join(",") || "-"} patternLag=${result.patternLagCount} abilityKitGaps=${result.abilityKitGapCount} abilityKitDomains=${result.abilityKitGapDomains.join(",") || "-"}`,
     );
     for (const gap of result.gaps) {
       console.log(`  - ${gap.domainId} ${gap.documentId}=${gap.status}${gap.instanceId ? ` (${gap.instanceId})` : ""}`);
     }
     for (const lag of result.patternLag) {
       console.log(`  - ${lag.domain} pattern ${lag.pin} → ${lag.latestPin}`);
+    }
+    for (const gap of result.abilityKitGaps) {
+      console.log(`  - ${gap.domainId} ${gap.patternId}/ability-kits: ${gap.reasons.join("; ")}`);
     }
     if (result.enqueue) {
       console.log(
@@ -312,11 +501,14 @@ async function main() {
       console.log(
         `  enqueuePatternLag: created=${result.enqueuePatternLag.enqueued.length} existing=${result.enqueuePatternLag.existing.length}${args.dryRun ? ` wouldCreate=${result.enqueuePatternLag.wouldEnqueue.length}` : ""}`,
       );
+      console.log(
+        `  enqueueAbilityKits: created=${result.enqueueAbilityKits.enqueued.length} existing=${result.enqueueAbilityKits.existing.length}${args.dryRun ? ` wouldCreate=${result.enqueueAbilityKits.wouldEnqueue.length}` : ""}`,
+      );
     }
     for (const e of result.errors) console.error(`FAIL ${e}`);
   }
-  if (collected.errors.length) process.exitCode = 1;
-  else if (args.strict && (collected.gaps.length || patternLag.length)) process.exitCode = 1;
+  if (errors.length) process.exitCode = 1;
+  else if (args.strict && (collected.gaps.length || patternLag.length || abilityKit.gaps.length)) process.exitCode = 1;
 }
 
 const isEntry = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

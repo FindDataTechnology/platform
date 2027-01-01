@@ -1,0 +1,323 @@
+{
+  "schema": "ability/1",
+  "id": "meeting",
+  "name": "会议能力（录音、转写、AI 纪要、发送）",
+  "version": "1.0.0",
+  "domain": "serious-social",
+  "description": "平台级会议 Ability：统一封装会议录音 capture、分片转写、AI 纪要编辑与显式确认发送到智语房间；提供 contract 语义边界、meeting toolkit、RecordingButton/MinutesEditor/MeetingWidget 组件与会议看板。智语与直播通过 abilityRefs 语义引用，宿主注入主题/i18n/鉴权/租户/路由。",
+  "summary": "会议录音、逐字转写、AI 纪要编辑与发送的平台级可组合 Ability kit；契约、工具、组件与看板随能力一起交付，Pack 只做语义引用。",
+  "contract": {
+    "input": "当前用户会话（宿主注入 auth/tenant）、meetingId 或房间上下文、音频流（由宿主采集并提供 capture 接口）、可选会议标题与发言模式",
+    "output": "可分片上传并合并的会议逐字稿、结构化可编辑 AI 纪要（markdown）、会议组件渲染结果与发送到智语房间的用户确认回执",
+    "boundary": "Ability 只定义契约、工具面、可复用组件与看板；音频采集、鉴权、租户隔离、存储与模型路由由平台和宿主注入。必须显式绑定参会席位并显式确认后才能发送到房间；不伪造转写或纪要，不把私有 pack 状态写入能力，不绕过权限审计。",
+    "permissions": [
+      "meeting:read",
+      "meeting:capture",
+      "meeting:minutes",
+      "meeting:send"
+    ],
+    "verifiers": [
+      "abilities/meeting/toolkit/meeting-tools.test.mjs",
+      "abilities/meeting/components/meeting-components.test.mjs",
+      "abilities/meeting/tests/meeting-kit.test.mjs"
+    ]
+  },
+  "host_mount": {
+    "theme": "host",
+    "i18n": "host",
+    "auth": "host",
+    "tenancy": "host",
+    "router": "host"
+  },
+  "toolkit": [
+    {
+      "id": "meeting-capture-tools",
+      "name": "会议录音与纪要工具",
+      "entry": "abilities/meeting/toolkit/meeting-tools.mjs",
+      "tests": [
+        "abilities/meeting/toolkit/meeting-tools.test.mjs"
+      ],
+      "tools": [
+        {
+          "name": "meeting_capture_start",
+          "description": "为当前会议创建分片录音 capture",
+          "input": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "meetingId": {
+                "type": "string"
+              },
+              "speakerMode": {
+                "type": "string",
+                "enum": [
+                  "session",
+                  "shared"
+                ]
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "required": [
+              "capture"
+            ]
+          },
+          "permission": "meeting:capture",
+          "example": "meeting_capture_start({ title: '周会', meetingId })",
+          "evaluation": "contract test: POST /api/voice/captures"
+        },
+        {
+          "name": "meeting_capture_bind",
+          "description": "把当前用户的 capture 绑定到会议席位",
+          "input": {
+            "type": "object",
+            "required": [
+              "meetingId",
+              "captureId"
+            ]
+          },
+          "output": {
+            "type": "object"
+          },
+          "permission": "meeting:capture",
+          "example": "meeting_capture_bind({ meetingId, captureId })",
+          "evaluation": "contract test: POST /api/zhiyu/meetings/:id/capture"
+        },
+        {
+          "name": "meeting_capture_list",
+          "description": "列出当前用户可见的 capture",
+          "input": {
+            "type": "object",
+            "properties": {}
+          },
+          "output": {
+            "type": "object"
+          },
+          "permission": "meeting:read",
+          "example": "meeting_capture_list()",
+          "evaluation": "contract test: GET /api/voice/captures"
+        },
+        {
+          "name": "meeting_capture_get",
+          "description": "读取单个 capture 与分片状态",
+          "input": {
+            "type": "object",
+            "required": [
+              "captureId"
+            ]
+          },
+          "output": {
+            "type": "object"
+          },
+          "permission": "meeting:read",
+          "example": "meeting_capture_get({ captureId })",
+          "evaluation": "contract test: GET /api/voice/captures/:id"
+        },
+        {
+          "name": "meeting_capture_finish",
+          "description": "结束 capture 并合并逐字稿",
+          "input": {
+            "type": "object",
+            "required": [
+              "captureId"
+            ]
+          },
+          "output": {
+            "type": "object"
+          },
+          "permission": "meeting:capture",
+          "example": "meeting_capture_finish({ captureId })",
+          "evaluation": "contract test: POST /api/voice/captures/:id/finish"
+        },
+        {
+          "name": "meeting_minutes_generate",
+          "description": "生成结构化 AI 纪要（可编辑 markdown）",
+          "input": {
+            "type": "object",
+            "required": [
+              "captureId"
+            ]
+          },
+          "output": {
+            "type": "object",
+            "required": [
+              "minutes"
+            ]
+          },
+          "permission": "meeting:minutes",
+          "example": "meeting_minutes_generate({ captureId, language: 'zh-CN' })",
+          "evaluation": "contract test: POST /api/voice/captures/:id/minutes"
+        },
+        {
+          "name": "meeting_room_send",
+          "description": "显式确认后把逐字稿与纪要发送到智语房间",
+          "input": {
+            "type": "object",
+            "required": [
+              "captureId",
+              "roomId"
+            ]
+          },
+          "output": {
+            "type": "object"
+          },
+          "permission": "meeting:send",
+          "example": "meeting_room_send({ captureId, roomId })",
+          "evaluation": "contract test: POST /api/voice/captures/:id/zhiyu-room"
+        }
+      ]
+    }
+  ],
+  "components": [
+    {
+      "id": "recording-button",
+      "name": "RecordingButton",
+      "layer": "atom",
+      "entry": "abilities/meeting/components/RecordingButton.tsx",
+      "tests": [
+        "abilities/meeting/components/meeting-components.test.mjs"
+      ],
+      "props": [
+        "recording",
+        "onToggle",
+        "busy",
+        "disabled",
+        "startLabel",
+        "stopLabel",
+        "busyLabel",
+        "className"
+      ],
+      "events": [
+        "onToggle"
+      ]
+    },
+    {
+      "id": "minutes-editor",
+      "name": "MinutesEditor",
+      "layer": "composite",
+      "entry": "abilities/meeting/components/MinutesEditor.tsx",
+      "tests": [
+        "abilities/meeting/components/meeting-components.test.mjs"
+      ],
+      "props": [
+        "value",
+        "onChange",
+        "onSave",
+        "onCancel",
+        "saving",
+        "disabled",
+        "placeholder",
+        "saveLabel",
+        "cancelLabel",
+        "className"
+      ],
+      "events": [
+        "onChange",
+        "onSave",
+        "onCancel"
+      ]
+    },
+    {
+      "id": "meeting-widget",
+      "name": "MeetingWidget",
+      "layer": "composite",
+      "entry": "abilities/meeting/components/MeetingWidget.tsx",
+      "tests": [
+        "abilities/meeting/components/meeting-components.test.mjs"
+      ],
+      "props": [
+        "title",
+        "description",
+        "recording",
+        "busy",
+        "disabled",
+        "startLabel",
+        "stopLabel",
+        "onToggleRecording",
+        "minutes",
+        "captureSlot",
+        "children",
+        "className"
+      ],
+      "events": [
+        "onToggleRecording",
+        "onSave",
+        "onCancel"
+      ],
+      "slots": [
+        "captureSlot",
+        "children"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "meeting-overview-dashboard",
+      "name": "会议能力看板",
+      "route": "#/abilities/meeting",
+      "entry": "abilities/meeting/dashboards/meeting-overview.html",
+      "spec": "abilities/meeting/dashboards/meeting-overview.spec.json",
+      "tests": [
+        "abilities/meeting/tests/meeting-kit.test.mjs"
+      ],
+      "widgets": [
+        {
+          "id": "meeting-capture-status",
+          "name": "会议能力版本",
+          "type": "metric",
+          "binding": "meeting.ability.version",
+          "actions": [],
+          "refresh": "on-load"
+        },
+        {
+          "id": "meeting-minutes-list",
+          "name": "会议工具面",
+          "type": "table",
+          "binding": "meeting.toolkit.tools",
+          "actions": [
+            "meeting_capture_start",
+            "meeting_minutes_generate"
+          ],
+          "refresh": "on-event"
+        },
+        {
+          "id": "meeting-component-roster",
+          "name": "可组合组件",
+          "type": "table",
+          "binding": "meeting.components.roster",
+          "actions": [],
+          "refresh": "on-load"
+        },
+        {
+          "id": "meeting-pack-references",
+          "name": "Pack 语义引用",
+          "type": "table",
+          "binding": "meeting.packRefs",
+          "actions": [],
+          "refresh": "on-load"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "name": "meeting-kit",
+      "description": "会议 Ability 的宿主装配与语义引用指引（工具面、组件、看板）。",
+      "content": "# meeting · 会议 Ability\n\n## 消费方式\n\n- Pack 在 manifest 中只写 `abilityRefs: [{ id: \"meeting\", range: \"^1.0.0\" }]`，不要复制录音/转写/纪要实现。\n- 宿主注入 fetch（same-origin 凭证）、当前用户/租户上下文、主题/i18n/路由；`createMeetingToolkit({ fetch })` 负责调用共享 capture/minutes API。\n- 页面装配 `MeetingWidget`，按需注入 `RecordingButton` 状态与 `MinutesEditor` 受控值；录制会话通过 `captureSlot` 由宿主提供（如现有 CaptureSession）。\n- 看板见 `abilities/meeting/dashboards/meeting-overview.spec.json`（workbench-spec/1），widget 数据绑定与刷新策略已在清单中声明。\n\n## 护栏\n\n- 不伪造转写、纪要与发送回执；发送到房间必须 `confirm: true` 且由用户显式确认。\n- 不把会议内容写入 pack 私有状态或日志；权限、租户与审计由平台统一裁决。\n"
+    }
+  ],
+  "permissions": [
+    "meeting:read",
+    "meeting:capture",
+    "meeting:minutes",
+    "meeting:send"
+  ],
+  "verifiers": [
+    "abilities/meeting/toolkit/meeting-tools.test.mjs",
+    "abilities/meeting/components/meeting-components.test.mjs",
+    "abilities/meeting/tests/meeting-kit.test.mjs"
+  ]
+}

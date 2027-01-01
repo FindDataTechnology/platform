@@ -15,6 +15,17 @@
       "digest": "f313ffe54decafcabfcaa530349c08134f43f8785285a41e82115ec9b37e2af2"
     },
     {
+      "key": "ability:meeting",
+      "class": "spec",
+      "path": "abilities/meeting/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "meeting",
+        "version": "1.0.0"
+      },
+      "digest": "4ff7d779e5f7d1a9c2f54d693274ff75a3fc2dce7cb50e399b603acf6a58179b"
+    },
+    {
       "key": "ability:meeting-presence",
       "class": "spec",
       "path": "abilities/live-stage/meeting-presence/ability.json",
@@ -76,9 +87,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "ability-layer",
-        "version": "17"
+        "version": "18"
       },
-      "digest": "57dfb52bd593a89f2271cddcbc2907f5bfc8ec2741445a5edd57f650d8c0b3d1"
+      "digest": "e1d60e60da8cbff6525751749020be2d453e72fc2ff0d2a90c79b869f7f7c1cb"
     },
     {
       "key": "blueprint:ability-training",
@@ -596,6 +607,17 @@
         "version": "21"
       },
       "digest": "f051c2497e62b146bcc5f02fbc8b5e7043cb7f3f7639ca35d1e1fcd333f3aa05"
+    },
+    {
+      "key": "blueprint:pack-distribution",
+      "class": "spec",
+      "path": "product-blueprints/pack-distribution.yaml",
+      "versioning": "blueprint-version",
+      "identity": {
+        "domain": "pack-distribution",
+        "version": "6"
+      },
+      "digest": "6ea29a3a1ecb1a5fa4b8c241147f4c1abdc292e36b93c40a2e29952ec6c725a2"
     },
     {
       "key": "blueprint:securities-trading",

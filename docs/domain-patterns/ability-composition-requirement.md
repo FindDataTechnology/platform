@@ -1,6 +1,7 @@
 # 范式要求：Ability 组装范式（跨领域，2027-01-01）
 
-> 落地状态（2027-01-01）：5 套业务范式 `0.5.0` 已提升为 `active`，17 个领域均已迁到 `0.5.0` 并通过 `ability-composition` 门；存量实现按本要求继续补齐交付面。
+> 落地状态（2027-01-01）：5 套业务范式 `0.5.0` 已提升为 `active`，17 个领域均已迁到 `0.5.0`。`ability-composition` 门已从“声明/脚手架通过”升级为真实交付面与语义引用审计（要求至少一个 contract+toolkit+components+dashboards 完整 kit 被 ≥2 个 pack 通过 `abilityRefs` 引用，所有入口/测试/引用必须可解析）。
+> 首批样板：`meeting@1.0.0` 已落地（`abilities/meeting/`，智语 `packs/zhiyu` 与直播 `packs/live-stage` 语义引用，桌面会议页 `MeetingRoomPage` 已装配 `MeetingWidget`）；其余领域 ability-kits 缺口由 `scripts/domain-docs-patrol.mjs` 检出并生成 `ability-kit-<domain>` Tide active change。Chat 样板待下一批补齐。
 
 > 状态：已生效（用户 2027-01-01 裁决；范式级重大变更，纳入 Tide 软件设计与领域范式）
 > 对应裁决：`docs/adr/0038-ability-delivers-contract-toolkit-components-dashboard-kit.md`
@@ -58,3 +59,14 @@ Ability 可声明四类交付面：`contract`（必须）+ `toolkit` / `componen
 
 样板以真实引用、真实运行与证据为准；未跑通前不得在对外文档中宣称“已支持任意 Ability
 自动装配”。
+
+### 4.1 meeting 样板落地记录（2027-01-01）
+
+- 契约与清单：`abilities/meeting/ability.json`（`meeting@1.0.0`，contract/toolkit/components/dashboards 四面齐备，`host_mount` 声明 theme/i18n/auth/tenancy/router）。
+- Toolkit：`abilities/meeting/toolkit/meeting-tools.mjs`（宿主注入 fetch + 同源凭证，包装共享 `/api/voice/captures` 与智语房间发送车道；`meeting-tools.test.mjs` 覆盖成功、错误码、URL 编码与缺参 fail-closed）。
+- Components：`RecordingButton`、`MinutesEditor`、`MeetingWidget`（`abilities/meeting/components/`，pack-neutral、不直接 fetch/读会话）；桌面会议页接入 `MeetingWidget` + 既有 `CaptureSession`。
+- Dashboard：`meeting-overview.spec.json`（`workbench-spec/1`，4 个 widget 含 binding/actions/refresh）+ 静态预览 `meeting-overview.html`。
+- 语义引用：`packs/zhiyu/manifest.json` 与 `packs/live-stage/manifest.json` 均声明 `{ id: "meeting", range: "^1.0.0" }`；`auditAbilityComposition` 断言无非法清单、无重复入口，且该完整 kit 被两个 pack 引用。
+- 验收：`lib/ability-composition.test.mjs`、`abilities/meeting/tests/meeting-kit.test.mjs`、`scripts/domain-docs-patrol.test.mjs`；`ability-composition` 领域门在门户汇总中带 `kit=meeting@1.0.0 ... packs=live-stage,zhiyu`。
+- 用户可见面验收：`e2e/meeting-ability-widget.spec.js`（已登记 `verification/bindings/ability-layer.yaml` 的 visual 绑定）在真实会议页验证录音能力可用时渲染 `MeetingWidget`/`RecordingButton`、不可用时无入口、未连接时按钮禁用并留存截图。
+- 巡检入队：`node scripts/domain-docs-patrol.mjs --enqueue` 已为 16 个仍有 ability-kits 缺口的领域生成 `openspec/changes/ability-kit-<domain>/`（`{bench, commitment-market, data-ontology, ecommerce, education, erp, facet, gov-politics, investment-research, law-workbench, marketing, securities-trading, serious-text, video-creation, wanxing, yizuo-platform}`），由 Tide 正常流程派发；`serious-social` 已闭环为无缺口。

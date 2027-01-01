@@ -1,0 +1,87 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "meeting-ability-overview",
+  "surface": "dashboard",
+  "domain": "ability",
+  "title": "会议 Ability · 录音、转写与纪要看板",
+  "subtitle": "平台级会议能力交付面：统一封装会议录音 capture、逐字切片转写、AI 纪要编辑与发送到智语房间。智语与直播通过 abilityRefs 语义引用本能力，宿主注入主题、i18n、鉴权、租户与路由；Pack 不复制录音或纪要内核。",
+  "sources": {
+    "meeting": "abilities/meeting/ability.json"
+  },
+  "groups": [
+    {
+      "id": "overview",
+      "title": "总览",
+      "widgets": [
+        {
+          "id": "meeting-capture-status",
+          "type": "metric",
+          "title": "会议能力版本",
+          "static": true,
+          "value": "1.0.0",
+          "hint": "meeting@^1.0.0",
+          "span": { "col": 1 }
+        },
+        {
+          "id": "meeting-component-roster",
+          "type": "table",
+          "title": "可组合组件",
+          "static": true,
+          "rowKey": "name",
+          "span": { "col": 2 },
+          "columns": [
+            { "key": "name", "header": "组件" },
+            { "key": "layer", "header": "层级" },
+            { "key": "detail", "header": "用途" }
+          ],
+          "rows": [
+            { "name": "RecordingButton", "layer": "atom", "detail": "录音/收起触发按钮（宿主注入状态与回调）" },
+            { "name": "MinutesEditor", "layer": "composite", "detail": "受控 AI 纪要编辑、保存与取消" },
+            { "name": "MeetingWidget", "layer": "composite", "detail": "会议录音与纪要 widget，组合上述组件并注入宿主 capture 槽位" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "capabilities",
+      "title": "工具与引用",
+      "widgets": [
+        {
+          "id": "meeting-minutes-list",
+          "type": "table",
+          "title": "会议工具面",
+          "static": true,
+          "rowKey": "name",
+          "span": { "col": 3 },
+          "columns": [
+            { "key": "name", "header": "工具" },
+            { "key": "permission", "header": "权限" },
+            { "key": "detail", "header": "说明" }
+          ],
+          "rows": [
+            { "name": "meeting_capture_start / bind / list / get / finish", "permission": "meeting:capture | meeting:read", "detail": "创建、绑定、读取与结束分片录音 capture" },
+            { "name": "meeting_minutes_generate", "permission": "meeting:minutes", "detail": "生成结构化 AI 纪要（markdown）" },
+            { "name": "meeting_room_send", "permission": "meeting:send", "detail": "显式确认后将逐字稿与纪要发送到智语房间" }
+          ]
+        },
+        {
+          "id": "meeting-pack-references",
+          "type": "table",
+          "title": "Pack 语义引用",
+          "static": true,
+          "rowKey": "pack",
+          "span": { "col": 3 },
+          "columns": [
+            { "key": "pack", "header": "Pack" },
+            { "key": "range", "header": "版本范围" },
+            { "key": "detail", "header": "消费面" }
+          ],
+          "rows": [
+            { "pack": "zhiyu", "range": "^1.0.0", "detail": "智语房间消费会议录音与纪要组件" },
+            { "pack": "live-stage", "range": "^1.0.0", "detail": "直播复用会在场、录音与纪要工具面" }
+          ]
+        }
+      ]
+    }
+  ]
+}

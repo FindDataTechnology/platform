@@ -3,7 +3,15 @@
   "status": "implemented",
   "evidence": [
     "path:lib/ability-composition.js",
-    "path:docs/domain-patterns/ability-composition-requirement.md"
+    "path:docs/domain-patterns/ability-composition-requirement.md",
+    "path:abilities/meeting/ability.json",
+    "path:abilities/meeting/toolkit/meeting-tools.mjs",
+    "path:abilities/meeting/components/MeetingWidget.tsx",
+    "path:abilities/meeting/dashboards/meeting-overview.spec.json",
+    "path:abilities/meeting/tests/meeting-kit.test.mjs",
+    "path:packs/zhiyu/manifest.json",
+    "path:packs/live-stage/manifest.json",
+    "path:web/src/pages/MeetingRoomPage.tsx"
   ],
   "platform_bindings": [
     {
@@ -13,5 +21,5 @@
       ]
     }
   ],
-  "notes": "由平台能力承载（ability-composition）；领域侧 pack 接入与故事证据在过渡工作包内按蓝图补齐。"
+  "notes": "serious-social 领域首批样板 meeting@1.0.0 已落地：contract/toolkit/components/dashboards，智语与直播 pack 语义引用，桌面会议页真实装配；其余领域 ability-kits 由巡检查出后入 Tide active change 分域补齐。"
 }

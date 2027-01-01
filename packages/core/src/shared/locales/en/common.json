@@ -7839,7 +7839,11 @@
     "micOn": "Mute",
     "micOff": "Unmute",
     "leave": "Leave",
-    "noUrl": "Meeting service URL not configured"
+    "noUrl": "Meeting service URL not configured",
+    "captureTitle": "Meeting recording & minutes",
+    "captureHint": "Record this meeting audio and generate a transcript plus editable AI minutes when done.",
+    "captureOpen": "Start meeting recording",
+    "captureClose": "Close meeting recording"
   },
   "packAbilities": {
     "title": "What it can do"

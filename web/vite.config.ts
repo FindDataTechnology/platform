@@ -29,6 +29,7 @@ export default defineConfig({
       "@ds/blocks": path.resolve(import.meta.dirname, "src/ds/blocks"),
       "@ds/recipes": path.resolve(import.meta.dirname, "src/components/ui/recipes.ts"),
       "@": path.resolve(import.meta.dirname, "src"),
+      "@abilities": path.resolve(import.meta.dirname, "../abilities"),
     },
   },
   base: "/",

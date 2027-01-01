@@ -7839,7 +7839,12 @@
     "micOn": "マイクをオフ",
     "micOff": "マイクをオン",
     "leave": "退出",
-    "noUrl": "会議サービスのURLが未設定です"
+    "noUrl": "会議サービスのURLが未設定です",
+    "captureTitle": "会議の録音と議事録",
+    "captureHint": "この会議の音声を録音し、終了後に文字起こしと編集可能な AI 議事録を生成します。",
+    "captureOpen": "会議の録音を開始",
+    "captureClose": "会議の録音を閉じる"
+
   },
   "packAbilities": {
     "title": "できること"

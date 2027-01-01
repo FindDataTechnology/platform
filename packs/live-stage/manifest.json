@@ -1,0 +1,31 @@
+{
+  "id": "live-stage",
+  "name": "直播",
+  "description": "直播领域的消费 Pack：宿主的在场呈现与直播频道通过 abilityRefs 语义引用平台 meeting 能力（录音、转写、AI 纪要与发送工具面），不复制录音/纪要内核与组件实现。",
+  "i18n": {
+    "en": {
+      "name": "Live Stage",
+      "description": "Live-stage consumer pack: presence and live channels reference the platform meeting ability via abilityRefs (capture, transcription, AI minutes, send toolkit) without copying capture/minutes kernels or components."
+    }
+  },
+  "tags": [
+    "直播",
+    "会议",
+    "abilityRefs"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "abilityRefs": [
+    {
+      "id": "meeting",
+      "range": "^1.0.0"
+    }
+  ],
+  "skills": [
+    {
+      "name": "live-stage-meeting-kit",
+      "description": "直播消费平台 meeting Ability 的装配与语义引用指引。",
+      "content": "---\nname: live-stage-meeting-kit\ndescription: 直播消费平台 meeting Ability 的装配与语义引用指引。\n---\n\n# 直播 · 消费 meeting Ability\n\n直播 Pack 通过 manifest 的 `abilityRefs: [{ id: \"meeting\", range: \"^1.0.0\" }]` 引用平台会议能力，不复制录音、转写、纪要或组件实现。\n\n- 会议录音与纪要入口：宿主注入 `MeetingWidget` / `RecordingButton` / `MinutesEditor`，通过 `captureSlot` 提供现有 capture 会话。\n- 工具面：宿主注入 fetch 后调用 `createMeetingToolkit({ fetch })`，覆盖 capture 开始/绑定/读取/结束、纪要生成与发送到智语房间。\n- 边界：录音与纪要属于平台 meeting 能力；直播只负责在场频道呈现与消费，不把会议数据写入 pack 私有状态。\n"
+    }
+  ]
+}

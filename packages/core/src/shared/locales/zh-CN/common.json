@@ -7839,7 +7839,11 @@
     "micOn": "关闭麦克风",
     "micOff": "打开麦克风",
     "leave": "离开会议",
-    "noUrl": "会议服务地址未配置"
+    "noUrl": "会议服务地址未配置",
+    "captureTitle": "会议录音与纪要",
+    "captureHint": "录制当前会议语音，结束后生成逐字稿与可编辑 AI 纪要。",
+    "captureOpen": "开始会议录音",
+    "captureClose": "收起会议录音"
   },
   "packAbilities": {
     "title": "能做什么"
