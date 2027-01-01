@@ -8,7 +8,7 @@
 // Local mode only (mounted next to registerBoardRoutes): the tide ledger is
 // this machine's operator data, never a hosted surface.
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -777,6 +777,44 @@ export function registerTideOverviewRoutes(app, {
   // Verify Evidence Bundle 客户视图的统一加载器：detail 路由与列表路由共用同一条
   // fail-closed 路径（结构校验 → artifact 重哈希 → customerView 安全扫描），
   // 列表绝不会把内部 manifest 或未脱敏字段漏出去。
+  // Integrity verification re-hashes every screenshot/video in a bundle. Cache
+  // successful loads keyed by the bundle manifest + directory metadata fingerprint
+  // so dashboard polling does not re-read hundreds of MB per request, while any
+  // added/removed/edited artifact invalidates the entry immediately (fail-closed).
+  const customerBundleCache = new Map();
+  const bundleDirFingerprint = (dir) => {
+    const parts = [];
+    const walk = (d, rel, depth) => {
+      if (depth > 6 || parts.length > 5000) return;
+      let entries;
+      try {
+        entries = readdirSync(d, { withFileTypes: true });
+      } catch {
+        parts.push(`!${rel}`);
+        return;
+      }
+      entries.sort((a, b) => a.name.localeCompare(b.name));
+      for (const ent of entries) {
+        if (ent.name === "node_modules" || ent.name.startsWith(".")) continue;
+        const child = path.join(d, ent.name);
+        const childRel = rel ? `${rel}/${ent.name}` : ent.name;
+        try {
+          const st = statSync(child);
+          if (ent.isDirectory()) {
+            parts.push(`d:${childRel}:${st.mtimeMs}`);
+            walk(child, childRel, depth + 1);
+          } else if (ent.isFile()) {
+            parts.push(`f:${childRel}:${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`);
+          }
+        } catch {
+          parts.push(`?:${childRel}`);
+        }
+      }
+    };
+    walk(dir, "", 0);
+    return parts.join("|");
+  };
+
   const loadCustomerBundle = (abs, rootReal) => {
     if (path.extname(abs).toLowerCase() !== ".json") {
       return { status: 415, error: { reason: "bundle_manifest_must_be_json" } };
@@ -798,15 +836,24 @@ export function registerTideOverviewRoutes(app, {
       return { status: 422, error: { reason: "invalid_verify_evidence_bundle", details: structural.errors.slice(0, 20) } };
     }
     const bundleDir = path.dirname(abs);
+    const manifestStat = statSync(abs);
+    const fingerprint = `${manifestStat.size}:${manifestStat.mtimeMs}:${manifestStat.ctimeMs}:${manifestStat.ino}|${bundleDirFingerprint(bundleDir)}`;
+    const cached = customerBundleCache.get(abs);
+    if (cached && cached.fingerprint === fingerprint) {
+      return cached.result;
+    }
     const integrity = verifyBundleIntegrity({ bundle, rootDir: bundleDir });
     if (!integrity.ok) {
+      customerBundleCache.delete(abs);
       return { status: 409, error: { reason: "artifact_integrity_failed", details: integrity.errors.slice(0, 20) } };
     }
     const provenance = verifyEvidenceProvenance({ bundle, bundleAbs: abs });
     if (!provenance.ok) {
+      customerBundleCache.delete(abs);
       return { status: 409, error: { reason: "evidence_provenance_failed", details: provenance.errors.slice(0, 20) } };
     }
     if (bundle.customerView?.visible !== true) {
+      customerBundleCache.delete(abs);
       return { status: 404, error: { reason: "customer_view_unavailable" } };
     }
     const bundleDirRel = path.relative(rootReal, bundleDir).split(path.sep).join("/");
@@ -815,10 +862,11 @@ export function registerTideOverviewRoutes(app, {
     const customerView = buildCustomerView(bundle, { artifactUrl });
     const safe = validateCustomerView(customerView);
     if (!safe.ok) {
+      customerBundleCache.delete(abs);
       return { status: 409, error: { reason: "customer_view_unsafe", details: safe.errors.slice(0, 20) } };
     }
     const customerArtifacts = customerView.scenarios.reduce((n, sc) => n + sc.artifacts.length, 0);
-    return {
+    const result = {
       status: 200,
       bundle: {
         bundleId: bundle.bundleId,
@@ -834,6 +882,12 @@ export function registerTideOverviewRoutes(app, {
       customerView,
       bundleDirRel,
     };
+    if (customerBundleCache.size >= 128) {
+      const oldest = customerBundleCache.keys().next().value;
+      if (oldest !== undefined) customerBundleCache.delete(oldest);
+    }
+    customerBundleCache.set(abs, { fingerprint, result });
+    return result;
   };
 
   // 看板「客户证据」入口的清单面：只扫描 evidence root 下有界深度内的
