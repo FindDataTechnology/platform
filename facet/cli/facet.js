@@ -10722,6 +10722,13 @@ if (isMain) {
       const code = await objectTemplateMain(rawArgs.slice(1));
       await exitAfterFlush(code);
     }
+    // `facet slots <show|leases>` — 本机槽位总量（FACET 拥有）与各 workstream
+    // 已派额度。总量归平台，Tide 的 workstream 只是领额度的消费者。
+    if (rawArgs[0] === "slots") {
+      const { slotMain } = await import("./slot-commands.mjs");
+      const code = await slotMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
+    }
     // `facet sprint <plan|list|show|run|loop|status|recover|integrate>` — Fast Sprint
     // （facet-sprint/1）：实时缺口 → 独立工作包 → 每包一个 worktree + ACP 会话。
     if (rawArgs[0] === "workstream") {

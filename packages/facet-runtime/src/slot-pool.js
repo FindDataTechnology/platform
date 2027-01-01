@@ -160,6 +160,79 @@ export function globalSlotStatus({ dispatchDir = resolveDispatchDir(), limit = D
   return { limit: max, active: active.length, free: Math.max(0, max - active.length), leases: active };
 }
 
+// ── 本机槽位总量：FACET 拥有，Tide 领取 ─────────────────────────────
+//
+// 槽位数是「这台机器同时能跑多少个 ACP 槽位」这个资源，属于 FACET（平台），
+// 不属于某条 Tide workstream。以前每条 workstream 只按自己的 maxSlots 派发，
+// 几条叠加就突破本机总量（实测 8GB/8 核机器上跑到 24 个会话，load 35、
+// swap 9.1GB/10GB）。这里给出本机总量与按总量分配的纯函数，派发侧据此领额度。
+
+const MEM_HEADROOM_MB = 1536; // 操作系统 + 编辑器 + 浏览器等底盘预留
+const MEM_PER_SLOT_MB = 512; // 一个 ACP 槽位（会话 + node 子进程）的经验工作集
+
+export function hardwareSlotCeiling({ cpus, totalMemMb } = {}) {
+  const cores = Number(cpus) > 0 ? Math.floor(Number(cpus)) : 8;
+  const memMb = Number(totalMemMb) > 0 ? Math.floor(Number(totalMemMb)) : 8192;
+  // 实测：8 核机器上 24 个会话把 load 推到 35，约 1.5 负载/会话；
+  // CPU 侧不放超过 1.5 倍核数，内存侧按每槽 512MB 折算。
+  const cpuCeiling = Math.max(1, Math.floor(cores * 1.5));
+  const memCeiling = Math.max(1, Math.floor((memMb - MEM_HEADROOM_MB) / MEM_PER_SLOT_MB));
+  return Math.min(cpuCeiling, memCeiling);
+}
+
+export function hostHardware({ cpus, totalMemMb } = {}) {
+  return {
+    cpus: Number(cpus) > 0 ? Math.floor(Number(cpus)) : os.cpus().length,
+    totalMemMb: Number(totalMemMb) > 0 ? Math.floor(Number(totalMemMb)) : Math.floor(os.totalmem() / (1024 * 1024)),
+  };
+}
+
+function positiveInt(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 1) return null;
+  return Math.min(200, Math.floor(n));
+}
+
+/**
+ * 解析本机槽位总量。
+ * 优先级：显式 FACET_SLOT_TOTAL（不裁剪，是人的决定）
+ *        > TIDE_SLOT_TARGET（兼容旧配置，按硬件上限裁剪）
+ *        > 硬件上限。
+ * FACET_SLOT_TOTAL=auto 表示直接采用硬件上限。
+ */
+export function hostSlotTotal(env = process.env, hw = {}) {
+  const ceiling = hardwareSlotCeiling(hw);
+  const explicitRaw = String(env?.FACET_SLOT_TOTAL ?? "").trim();
+  if (explicitRaw && explicitRaw.toLowerCase() !== "auto") {
+    const explicit = positiveInt(explicitRaw);
+    if (explicit) return { total: explicit, source: "FACET_SLOT_TOTAL", ceiling, requested: explicit, clamped: false };
+  }
+  if (explicitRaw.toLowerCase() === "auto") {
+    return { total: ceiling, source: "hardware", ceiling, requested: ceiling, clamped: false };
+  }
+  const legacy = positiveInt(env?.TIDE_SLOT_TARGET);
+  if (legacy) {
+    const total = Math.min(legacy, ceiling);
+    return { total, source: "TIDE_SLOT_TARGET", ceiling, requested: legacy, clamped: total < legacy };
+  }
+  return { total: ceiling, source: "hardware", ceiling, requested: ceiling, clamped: false };
+}
+
+/**
+ * 从本机总量里给一条 workstream 领额度。
+ * reservations 是「已经派出去、还没结束」的额度占位（每条 run 一条），
+ * 保证 Σ 已派发额度 ≤ 本机总量。
+ */
+export function allocateSlotCapacity({ total, reservations = [], want = 0, excludeWorkstreamId = null } = {}) {
+  const cap = positiveInt(total) ?? DEFAULT_GLOBAL_SLOTS;
+  const reservedTotal = reservations
+    .filter((r) => !excludeWorkstreamId || r.workstreamId !== excludeWorkstreamId)
+    .reduce((sum, r) => sum + Math.max(0, Math.floor(Number(r.capacity) || 0)), 0);
+  const free = Math.max(0, cap - reservedTotal);
+  const wanted = Math.max(0, Math.floor(Number(want) || 0));
+  return { total: cap, reservedTotal, free, granted: Math.min(wanted, free) };
+}
+
 /**
  * Global landing lock keyed by repo + remote + branch. Serializes the
  * merge+verify+push critical section across workstreams/runs.

@@ -1444,6 +1444,9 @@ test("batch workstream tick refills freed slots once the active run's own queue 
   assert.equal(second.planned, true, JSON.stringify(second));
   assert.equal(second.created.length, 1, JSON.stringify(second));
   assert.notEqual(second.created[0].runId, runId);
+  // One of the two slots is still held by the previous run's running packet,
+  // so the refill batch may only claim the remaining headroom.
+  assert.equal(second.created[0].capacity, 1, JSON.stringify(second));
   const rec2 = JSON.parse(fs.readFileSync(path.join(env.FACET_SPRINT_DIR, `${second.created[0].runId}.json`), "utf8"));
   assert.equal(rec2.packets.length, 1);
   assert.notEqual(rec2.packets[0].candidateId, rec.packets[0].candidateId, "next batch claims a fresh candidate");
@@ -1452,4 +1455,42 @@ test("batch workstream tick refills freed slots once the active run's own queue 
   const after = tickWorkstreamById("fast-refill", { env });
   assert.equal(after.planned, false, JSON.stringify(after));
   assert.equal(after.reason, "active_run_exists");
+});
+
+test("batch workstream tick stops refilling once running packets fill the maxSlots budget", () => {
+  const repo = makeRepo();
+  const { dispatchDir, env } = workspaceEnv();
+  createWorkstream({
+    id: "fast-budget",
+    mode: "fast-sprint",
+    repo,
+    blueprint: "alpha",
+    maxSlots: 1,
+    maxItems: 1,
+    strategy: "batch",
+  }, { env, dispatchDir });
+
+  const first = tickWorkstreamById("fast-budget", { env });
+  assert.equal(first.planned, true, JSON.stringify(first));
+  assert.equal(first.created[0].capacity, 1);
+  const recPath = path.join(env.FACET_SPRINT_DIR, `${first.created[0].runId}.json`);
+  const rec = JSON.parse(fs.readFileSync(recPath, "utf8"));
+  rec.packets[0].status = "running";
+  rec.packets[0].workflowState = "running";
+  fs.writeFileSync(recPath, JSON.stringify(rec, null, 2) + "\n");
+
+  // The queue is drained, but the only slot maxSlots allows is still busy:
+  // the tick must not stack a second parallel batch run.
+  const blocked = tickWorkstreamById("fast-budget", { env });
+  assert.equal(blocked.planned, false, JSON.stringify(blocked));
+  assert.equal(blocked.reason, "active_run_exists");
+  assert.equal(fs.readdirSync(env.FACET_SPRINT_DIR).filter((f) => f.endsWith(".json")).length, 1);
+
+  // Once the running packet finishes, the freed budget allows the refill.
+  rec.packets[0].status = "integrated";
+  rec.packets[0].workflowState = "done";
+  fs.writeFileSync(recPath, JSON.stringify(rec, null, 2) + "\n");
+  const refilled = tickWorkstreamById("fast-budget", { env });
+  assert.equal(refilled.planned, true, JSON.stringify(refilled));
+  assert.equal(refilled.created[0].capacity, 1);
 });

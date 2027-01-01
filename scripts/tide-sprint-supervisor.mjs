@@ -30,6 +30,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { pruneDoubaoAcpLocalStorage } from "../facet/cli/doubao-storage.mjs";
 import { clampConcurrency, resolveSlotTarget, resolveSprintCapacityLimit } from "../lib/tide-concurrency.js";
+import { hostSlotTotal } from "../lib/tide-slot-pool.js";
 import { withTideAcpStartupTimeout } from "../lib/tide-acp-env.js";
 import { sweepOrphanLeases } from "../lib/tide-worktree-lease.js";
 
@@ -62,7 +63,33 @@ const runGcIntervalMs = Math.max(60_000, Number(env.FACET_RUN_GC_INTERVAL_MS || 
 const worktreeGcIntervalMs = Math.max(60_000, Number(env.FACET_WORKTREE_GC_INTERVAL_MS || 6 * 60 * 60 * 1000));
 const worktreeGcRoot = env.FACET_WORKTREE_GC_ROOT || path.join(os.homedir(), "finddata");
 const worktreeGcProtect = [repo, path.join(os.homedir(), "finddata", "paas-snap-wt")];
-const maintenance = { lastRunGcAt: 0, lastWorktreeGcAt: 0, lastRunGc: null, lastWorktreeGc: null };
+// Maintenance clocks survive supervisor restarts (release switches restart the
+// supervisor several times a day). Keeping them in memory alone reset both
+// clocks on every start, so the first tick after a restart ran the synchronous
+// multi-minute worktree gc and blocked dispatch for up to its 10 minute timeout.
+const maintenanceStateFile = path.join(dispatchDir, "sprint-supervisor-maintenance.json");
+const maintenance = (() => {
+  let saved = null;
+  try { saved = JSON.parse(fs.readFileSync(maintenanceStateFile, "utf8")); } catch { /* first start */ }
+  return {
+    lastRunGcAt: Number(saved?.lastRunGcAt) || 0,
+    lastWorktreeGcAt: Number(saved?.lastWorktreeGcAt) || 0,
+    lastRunGc: saved?.lastRunGc ?? null,
+    lastWorktreeGc: saved?.lastWorktreeGc ?? null,
+  };
+})();
+function persistMaintenance() {
+  try {
+    writeJsonAtomic(maintenanceStateFile, {
+      lastRunGcAt: maintenance.lastRunGcAt || null,
+      lastWorktreeGcAt: maintenance.lastWorktreeGcAt || null,
+      lastRunGc: maintenance.lastRunGc,
+      lastWorktreeGc: maintenance.lastWorktreeGc,
+      supervisorPid: process.pid,
+      updatedAt: Date.now(),
+    });
+  } catch { /* best effort */ }
+}
 // `interrupted` is resumable but must not pin the pump to a drained sprint:
 // if a batch ends with only quota/timeout-interrupted packets, rotate to a
 // fresh live scan (those gaps are replanned because plan dedupe ignores
@@ -450,6 +477,7 @@ async function runFinishedRunCleanup(reason) {
     prunedBranches: out.parsed?.prunedBranches ?? null,
     error: out.ok ? null : (out.error || "no output"),
   };
+  persistMaintenance();
   if (!out.ok) log(`run cleanup (${reason}) skipped/failed: ${out.error || "no output"}`);
   else if (out.parsed?.removed || out.parsed?.prunedBranches) log(`run cleanup (${reason}): removed=${out.parsed.removed} skipped=${out.parsed.skipped ?? 0} prunedBranches=${out.parsed.prunedBranches ?? 0}`);
   return out;
@@ -459,6 +487,7 @@ async function runFinishedRunCleanup(reason) {
 // are collected; the CLI is report-only unless `--apply` is passed.
 async function runMergedWorktreeGc(reason) {
   maintenance.lastWorktreeGcAt = Date.now();
+  persistMaintenance();
   const args = ["sprint", "worktree", "gc", "--root", worktreeGcRoot, "--apply", "--json", "--protect", worktreeGcProtect.join(path.delimiter)];
   const out = await runFacetJson(args, 600000);
   maintenance.lastWorktreeGc = {
@@ -470,6 +499,7 @@ async function runMergedWorktreeGc(reason) {
     skipped: out.parsed?.skipped ?? null,
     error: out.ok ? null : (out.error || "no output"),
   };
+  persistMaintenance();
   if (!out.ok) log(`merged worktree gc (${reason}) skipped/failed: ${out.error || "no output"}`);
   else if (out.parsed?.removed?.length) log(`merged worktree gc (${reason}): removed=${out.parsed.removed.length} skipped=${JSON.stringify(out.parsed.skipped ?? {})}`);
   return out;
@@ -546,6 +576,27 @@ async function tickWorkstreams(workstreams) {
   }
   const runners = readWorkstreamRunners();
   const records = readRecords();
+  // 本机槽位总量归 FACET：已经在跑的 runner 原样占着额度，本 tick 要新起的
+  // run 只领剩余额度，几条 workstream 不会各自领到同一份空闲。
+  const hostSlots = hostSlotTotal(process.env);
+  const liveRecords = records.filter((r) => isUnfinished(r));
+  // 占额度的是「此刻真在跑」的包（每个 running 包就是一个 ACP 会话），
+  // 不是 run 的名义 capacity：名义值是这条 run 自己的池子上限。
+  const runningOf = (rec) => (rec.packets ?? []).filter((p) => p?.status === "running").length;
+  const capacityOf = (rec) => Math.max(1, Math.floor(Number(rec.capacity) || (rec.runKind === "item" ? 1 : slotTarget)));
+  let runningNow = liveRecords.reduce((sum, r) => sum + runningOf(r), 0);
+  let grantedNow = 0;
+  const grantedByRun = new Map();
+  for (const rec of liveRecords) {
+    if (runners.has(rec.sprintId)) { grantedByRun.set(rec.sprintId, capacityOf(rec)); continue; }
+    const remaining = Math.max(0, hostSlots.total - runningNow - grantedNow);
+    const granted = Math.min(capacityOf(rec), Math.max(1, remaining));
+    grantedByRun.set(rec.sprintId, granted);
+    grantedNow += granted;
+  }
+  const slotSummary = { total: hostSlots.total, source: hostSlots.source, ceiling: hostSlots.ceiling, requested: hostSlots.requested, clamped: hostSlots.clamped, running: runningNow, granted: grantedNow };
+  // 总量派满（此刻在跑的会话已经等于本机总量）时不再新开 run。
+  const slotsSaturated = runningNow >= hostSlots.total;
   const summaries = [];
   const syncedRepos = new Set();
   for (const ws of workstreams) {
@@ -556,16 +607,27 @@ async function tickWorkstreams(workstreams) {
     const active = records.filter((r) => r.workstreamId === ws.id && isUnfinished(r));
     for (const rec of active) {
       if (runners.has(rec.sprintId)) continue;
-      const capacityForRun = ws.strategy === "per-item" || rec.runKind === "item"
+      const baseCapacity = ws.strategy === "per-item" || rec.runKind === "item"
         ? 1
         : clampConcurrency(ws.maxSlots, slotTarget, slotTarget);
+      // A refill batch is planned with only the headroom left under maxSlots;
+      // keep that tighter capacity when its runner is (re)spawned.
+      const recordedCapacity = Number(rec.capacity);
+      const capacityForRun = Number.isFinite(recordedCapacity) && recordedCapacity >= 1 ? Math.min(baseCapacity, recordedCapacity) : baseCapacity;
+      const grantedCapacity = grantedByRun.get(rec.sprintId);
+      // 已经存在的 run 不能不跑：额度被别的 workstream 占满时按最小额度起 runner，
+      // 只是不能再按原来的大额度铺开（否则等于绕开本机总量）。
+      const effectiveCapacity = Number.isFinite(grantedCapacity) && grantedCapacity >= 1 ? Math.min(capacityForRun, grantedCapacity) : Math.min(capacityForRun, 1);
+      if (Number.isFinite(grantedCapacity) && grantedCapacity < 1) {
+        log(`slot budget saturated: ${rec.sprintId} starts with capacity=1 (total=${slotSummary.total} running=${runningNow})`);
+      }
       const limitForRun = ws.strategy === "per-item" ? 1 : Math.max(1, Math.min(200, Number(ws.maxItems) || 200));
       spawnWorkstreamRunner({
         runId: rec.sprintId,
         workstreamId: ws.id,
         repoDir: ws.repo,
         mode: rec.mode || ws.mode,
-        capacity: capacityForRun,
+        capacity: effectiveCapacity,
         limit: limitForRun,
         workstream: ws,
       });
@@ -574,10 +636,19 @@ async function tickWorkstreams(workstreams) {
     const maxRuns = ws.strategy === "per-item" ? clampConcurrency(ws.maxSlots, slotTarget, 1) : 1;
     // Batch runs stop dispatching once their queue drains even while packets are
     // still running; tick the workstream at that point so the next batch can
-    // refill freed slots instead of idling until the run fully drains.
+    // refill freed slots instead of idling until the run fully drains. The
+    // refill never exceeds the workstream's own maxSlots budget: once the
+    // packets already running fill it, the next tick waits instead of stacking
+    // another parallel batch run that would eat the global slot pool.
     const activePacketCount = (status) => active.reduce((sum, r) => sum + (Array.isArray(r.packets) ? r.packets : []).filter((p) => p?.status === status).length, 0);
-    const batchRefill = ws.strategy !== "per-item" && active.length >= 1 && activePacketCount("queued") === 0 && activePacketCount("running") > 0;
+    const maxSlotsBudget = clampConcurrency(ws.maxSlots, slotTarget, slotTarget);
+    const batchRefill = ws.strategy !== "per-item" && active.length >= 1 && activePacketCount("queued") === 0 && activePacketCount("running") > 0 && activePacketCount("running") < maxSlotsBudget;
     const needsMore = active.length === 0 || (ws.strategy === "per-item" && active.length < maxRuns) || batchRefill;
+    if (needsMore && slotsSaturated) {
+      // 本机额度已派满：不再 tick，等已有 run 交回额度。
+      summaries.push({ id: ws.id, mode: ws.mode, strategy: ws.strategy, status: ws.status, activeRuns: active.length, running: [...runners.values()].filter((r) => r.workstreamId === ws.id).length, slotBudgetExhausted: true });
+      continue;
+    }
     if (needsMore) {
       const until = Number(state.workstreamCooldown?.[ws.id] || 0);
       if (Date.now() < until) {
@@ -632,12 +703,13 @@ async function tickWorkstreams(workstreams) {
   heartbeat({
     phase: "running",
     workstreamMode: true,
+    slotBudget: slotSummary,
     workstreams: summaries,
     runners: liveRunners,
     workstreamRunnerFile,
     maintenance: maintenanceSnapshot(),
   });
-  return { workstreams: summaries, runners: liveRunners };
+  return { workstreams: summaries, runners: liveRunners, slotBudget: slotSummary };
 }
 
 async function syncRepoMain() {
