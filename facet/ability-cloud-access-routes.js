@@ -12,6 +12,8 @@
 // 裁决本身走 lib/ability-access.js 的单一裁决点，本文件只做协议与落库，不另写规则。
 
 import { decideAbilityAccess, accessDecisionLine } from "../lib/ability-access.js";
+import { createDeviceChallenge, verifyDeviceAttestation } from "../lib/ability-device-challenge.js";
+import { attributeSample, normalizeMeteringSample, recomputeUsage } from "../lib/ability-metering.js";
 import { mintAbilityToken, summarizeAbilityToken } from "../lib/ability-access-token.js";
 import { subjectOf } from "./ability-call-routes.js";
 
@@ -33,7 +35,7 @@ function abilityOf(body) {
  * 注册路由。`authorizer` 缺省为 null（无 RBAC 池的部署）：此时不做策略裁决，
  * 但身份、撤销、令牌、配额这些**能力侧**规则仍然生效——门不能因为没配 RBAC 就敞开。
  */
-export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, authorizer = null, secret = null, now = () => Date.now(), ttlSec = 300 } = {}) {
+export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, authorizer = null, secret = null, now = () => Date.now(), ttlSec = 300, requireAttestation = true } = {}) {
   if (!store) throw new TypeError("registerAbilityCloudAccessRoutes requires a cloud access store");
   if (typeof resolveUser !== "function") throw new TypeError("registerAbilityCloudAccessRoutes requires resolveUser(req)");
 
@@ -64,14 +66,41 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
   }
 
   // ── 设备 ──────────────────────────────────────────────────────────────────
+  // 挑战一次性：发出去的 nonce 用过即作废（重放同一份签名拿不到第二台设备）。
+  const challenges = new Map(); // nonce → challenge
+
+  app.post(`${BASE}/devices/challenge`, async (req, res) => {
+    const body = bodyOf(req);
+    const deviceId = String(body.deviceId ?? body.device_id ?? "").trim();
+    if (!deviceId) return res.status(400).json({ ok: false, error: "device_id_required" });
+    const ctx = await gate(req, res, "ability.cloud_access.pair", `device:${deviceId}`);
+    if (!ctx) return undefined;
+    const issued = createDeviceChallenge({ deviceId, now: now(), ttlSec: body.ttlSec ?? 120 });
+    if (!issued.ok) return res.status(400).json({ ok: false, error: issued.code });
+    challenges.set(issued.challenge.nonce, { ...issued.challenge, subject: ctx.subject });
+    return res.json({ ok: true, challenge: { deviceId: issued.challenge.deviceId, nonce: issued.challenge.nonce, expiresAt: issued.challenge.expiresAt, message: issued.challenge.message } });
+  });
+
   app.post(`${BASE}/devices`, async (req, res) => {
     const body = bodyOf(req);
     const deviceId = String(body.deviceId ?? body.device_id ?? "").trim();
     if (!deviceId) return res.status(400).json({ ok: false, error: "device_id_required" });
     const ctx = await gate(req, res, "ability.cloud_access.pair", `device:${deviceId}`);
     if (!ctx) return undefined;
+
+    const nonce = String(body.nonce ?? "").trim();
+    const pending = nonce ? challenges.get(nonce) : null;
+    if (requireAttestation) {
+      if (!pending) return res.status(401).json({ ok: false, error: "challenge_missing", code: "ability_device_challenge_missing", message: "先取挑战再配对：没有 nonce 不做登记" });
+      if (pending.subject !== ctx.subject) return res.status(403).json({ ok: false, error: "challenge_subject_mismatch", code: "ability_device_binding_mismatch" });
+      const verdict = verifyDeviceAttestation({ challenge: pending, deviceId, publicKey: body.publicKey ?? body.public_key, signature: body.signature, now: now() });
+      if (!verdict.ok) return res.status(403).json({ ok: false, error: "attestation_failed", code: verdict.code, message: verdict.errors?.[0] ?? null });
+      challenges.delete(nonce); // 一次性
+      const device = store.pairDevice({ subject: ctx.subject, deviceId, name: body.name ?? null, publicKey: verdict.publicKeyPem, at: now() });
+      return res.status(201).json({ ok: true, attested: true, device: { deviceId: device.deviceId, name: device.name, pairedAt: device.pairedAt, revokedAt: device.revokedAt } });
+    }
     const device = store.pairDevice({ subject: ctx.subject, deviceId, name: body.name ?? null, at: now() });
-    return res.status(201).json({ ok: true, device: { deviceId: device.deviceId, name: device.name, pairedAt: device.pairedAt, revokedAt: device.revokedAt } });
+    return res.status(201).json({ ok: true, attested: false, device: { deviceId: device.deviceId, name: device.name, pairedAt: device.pairedAt, revokedAt: device.revokedAt } });
   });
 
   app.get(`${BASE}/devices`, async (req, res) => {
@@ -142,6 +171,34 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     });
     if (!minted.ok) return res.status(500).json({ ok: false, error: minted.code });
     return res.json({ ok: true, token: minted.token, expiresAt: minted.claims.exp, summary: summarizeAbilityToken(minted.claims) });
+  });
+
+  // ── 计量：采样写入 + 只读复算报表（只做数据，不做价目）──────────────────
+  app.post(`${BASE}/metering/samples`, async (req, res) => {
+    const body = bodyOf(req);
+    const ctx = await gate(req, res, "ability.cloud_access.decide", `ability:${String(body.abilityId ?? body.ability_id ?? "")}`);
+    if (!ctx) return undefined;
+    // subject 强制取自已认证身份：样本不能替别人记账。
+    const normalized = normalizeMeteringSample({ ...body, subject: ctx.subject });
+    if (!normalized.ok) return res.status(400).json({ ok: false, error: "sample_invalid", errors: normalized.errors });
+    const { sample, attribution } = attributeSample(normalized.sample);
+    const stored = store.recordMeteringSample(sample);
+    return res.status(201).json({
+      ok: true,
+      traceId: sample.traceId,
+      duplicate: stored === null,
+      attribution,
+      // 归因不到就明说：unknown 是可见状态，不是静默失败。
+      attributed: attribution.ok,
+    });
+  });
+
+  app.get(`${BASE}/metering/report`, async (req, res) => {
+    const ctx = await gate(req, res, "read", "ability-metering:*");
+    if (!ctx) return undefined;
+    const samples = await Promise.resolve(store.listMeteringSamples({ subject: ctx.subject }));
+    const report = recomputeUsage(samples);
+    return res.json({ ok: true, report });
   });
 
   // ── 裁决一次调用 ──────────────────────────────────────────────────────────

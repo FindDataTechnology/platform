@@ -14,6 +14,8 @@ import { serviceAsAbilityEndpoint, validateAbilityService } from "../packages/fa
 import { buildDeployStamp, verifyDeployStamp } from "../lib/ability-deploy-stamp.js";
 import { decideAbilityAccess } from "../lib/ability-access.js";
 import { mintAbilityToken } from "../lib/ability-access-token.js";
+import { createMemoryCloudAccessStore } from "../lib/ability-cloud-access-store.js";
+import { efficiencyMetrics, normalizeMeteringSample, recomputeUsage } from "../lib/ability-metering.js";
 
 const drift = process.argv.includes("--drift");
 const NOW = 1_767_225_600;
@@ -148,6 +150,37 @@ check("令牌没写的工具 → ability_tool_not_granted（令牌是上限）",
 
 const soft = decideAbilityAccess({ ability, service, device, token, secret: SECRET, now: NOW, grant: { ...grant, quota: { calls: 2 } }, usage: { calls: 9 }, tool: "tap" });
 check("超软配额只限速不拦调用", soft.allow === true && soft.limited === true && soft.code === "ability_quota_soft_limited", soft.code ?? "");
+
+// 6) 计量：同一 trace 重放只算一次；效率指标在分母缺失时不出数（不编造）
+const store = createMemoryCloudAccessStore();
+const sampleBody = {
+  traceId: "trace-1",
+  subject: "dev-1",
+  tenant: "tenant-a",
+  abilityId: manifest.id,
+  version: manifest.version,
+  mode: "cloud",
+  residency: "on-demand",
+  status: "ok",
+  durationMs: 900,
+  warmHit: true,
+};
+const first = normalizeMeteringSample(sampleBody);
+store.recordMeteringSample(first.sample);
+const replay = normalizeMeteringSample(sampleBody);
+const dup = store.recordMeteringSample(replay.sample);
+store.recordMeteringSample(normalizeMeteringSample({ ...sampleBody, traceId: "trace-2", durationMs: 300, warmHit: false }).sample);
+const usage = recomputeUsage(store.listMeteringSamples({ subject: "dev-1" }));
+check("同一 trace 重放不重复计账", dup === null && usage.totals.calls === 2, `calls=${usage.totals.calls}`);
+check("温启动命中率按样本复算", usage.totals.warmHitRate === 0.5, String(usage.totals.warmHitRate));
+
+const eff = efficiencyMetrics({
+  cloud: { activeSeconds: usage.totals.durationMs / 1000, provisionedSlotSeconds: 120, warmHits: usage.totals.warmHits, coldStarts: usage.totals.warmMisses, provisionedUnits: 120 },
+  local: { provisionedUnits: 43200 },
+});
+check("云上池化资源账可算（R = 本机常驻 / 云侧占用）", eff.ok === true && eff.metrics.R === 360, eff.ok ? `R=${eff.metrics.R}` : eff.missing.join(","));
+const incomplete = efficiencyMetrics({ cloud: { activeSeconds: 10, provisionedSlotSeconds: 0, warmHits: 0, coldStarts: 0, provisionedUnits: 1 }, local: { provisionedUnits: 100 } });
+check("分母缺失/为零时不编造数字", incomplete.ok === false && incomplete.code === "ability_metrics_incomplete", (incomplete.missing ?? []).join(","));
 
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${drift ? "[漂移模式] " : ""}${results.length - failed.length}/${results.length} 项成立`);
