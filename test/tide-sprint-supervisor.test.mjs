@@ -693,3 +693,113 @@ process.exit(1);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("tide-sprint-supervisor keeps ticking workstreams while slow maintenance runs in the background", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-sprint-sup-async-gc-"));
+  const dispatch = path.join(root, "dispatch");
+  const store = path.join(root, "store");
+  const repo = path.join(root, "repo");
+  const wsDir = path.join(dispatch, "workstreams");
+  const wtRoot = path.join(root, "finddata");
+  const fakeCli = path.join(root, "fake-facet.mjs");
+  fs.mkdirSync(wsDir, { recursive: true });
+  fs.mkdirSync(store, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  fs.mkdirSync(wtRoot, { recursive: true });
+  fs.writeFileSync(path.join(wsDir, "ws-slow.json"), JSON.stringify({
+    schema: "tide-workstream/1",
+    id: "ws-slow",
+    name: "ws-slow",
+    repo,
+    mode: "fast-sprint",
+    strategy: "batch",
+    label: "Sprint",
+    maxSlots: 4,
+    maxItems: 4,
+    scope: { blueprint: "alpha", domain: null, includeChanges: false },
+    status: "active",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  }), "utf8");
+  fs.writeFileSync(fakeCli, `import fs from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+const get = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
+const note = (phase) => fs.appendFileSync(process.env.FAKE_EVENTS_LOG, JSON.stringify({ phase, args, at: Date.now() }) + "\\n");
+note("start");
+if (args[0] === "sprint" && args[1] === "cleanup") {
+  setTimeout(() => { note("end"); console.log(JSON.stringify({ ok: true, removed: 2, skipped: 1, prunedBranches: 1 })); process.exit(0); }, 5000);
+} else if (args[0] === "sprint" && args[1] === "worktree") {
+  setTimeout(() => { note("end"); console.log(JSON.stringify({ ok: true, command: "worktree gc", removed: [], candidates: [] })); process.exit(0); }, 5000);
+} else if (args[0] === "workstream" && args[1] === "tick") {
+  const id = get("--id");
+  const runId = "run-" + id + "-" + Date.now();
+  const dir = process.env.FACET_SPRINT_DIR;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, runId + ".json"), JSON.stringify({ schema: "facet-sprint/1", sprintId: runId, workstreamId: id, runKind: "sprint", mode: "fast-sprint", status: "running", packets: [{ id: "pkt-001", status: "queued" }] }));
+  note("end");
+  console.log(JSON.stringify({ ok: true, workstreamId: id, planned: true, created: [{ runId, mode: "fast-sprint", capacity: 4, total: 1 }], activeRuns: [runId] }));
+  process.exit(0);
+} else if (args[0] === "sprint" && args[1] === "loop") {
+  note("end");
+  setTimeout(() => process.exit(0), 15000);
+} else {
+  note("end");
+  process.exit(0);
+}
+`, "utf8");
+  const eventsLog = path.join(root, "events.log");
+  let child = null;
+  try {
+    const startedAt = Date.now();
+    child = spawn(process.execPath, [SUPERVISOR], {
+      env: {
+        ...process.env,
+        TIDE_DRIVE_REPO: repo,
+        TIDE_DISPATCH_DIR: dispatch,
+        FACET_SPRINT_DIR: store,
+        TIDE_FACET_CLI: fakeCli,
+        TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
+        FACET_SPRINT_MIN_FREE_MB: "0",
+        TIDE_SPRINT_SYNC_BEFORE_PLAN: "0",
+        FACET_WORKTREE_GC_ROOT: wtRoot,
+        FAKE_EVENTS_LOG: eventsLog,
+      },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    const hb = await waitFor(() => {
+      try {
+        const cur = JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8"));
+        return cur.phase === "running" && cur.workstreams?.[0]?.createdNow?.length ? cur : null;
+      } catch { return null; }
+    }, 6000);
+    assert.ok(hb.runners.length >= 1, "workstream runner spawned");
+    const events = () => fs.readFileSync(eventsLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const tick = events().find((e) => e.phase === "start" && e.args[0] === "workstream" && e.args[1] === "tick");
+    assert.ok(tick, "workstream tick ran");
+    assert.ok(tick.at - startedAt < 4000, `tick was not blocked behind the slow sweeps (started after ${tick.at - startedAt}ms)`);
+    const endedCleanup = events().find((e) => e.phase === "end" && e.args[0] === "sprint" && e.args[1] === "cleanup");
+    assert.equal(endedCleanup, undefined, "workstream tick completed while the run sweep was still running");
+    // Background sweeps still finish and land in the heartbeat snapshot.
+    const done = await waitFor(() => {
+      try {
+        const cur = JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8"));
+        return cur.maintenance?.lastRunGc?.ok === true && cur.maintenance?.lastWorktreeGc?.ok === true ? cur : null;
+      } catch { return null; }
+    }, 14000);
+    assert.equal(done.maintenance.lastRunGc.removed, 2);
+    assert.equal(done.maintenance.lastWorktreeGc.removed, 0);
+  } finally {
+    if (child && child.pid) {
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    try {
+      const runnersRaw = JSON.parse(fs.readFileSync(path.join(dispatch, "workstream-runners.json"), "utf8"));
+      for (const r of runnersRaw.runners ?? []) {
+        if (r.pid && pidAlive(r.pid)) { try { process.kill(r.pid, "SIGTERM"); } catch { /* ignore */ } }
+      }
+    } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

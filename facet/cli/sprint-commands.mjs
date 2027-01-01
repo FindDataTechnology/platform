@@ -829,6 +829,47 @@ function seedBuiltinObjects(worktree) {
   } catch { /* built-in object templates are optional for file-only modes */ }
 }
 
+function canonicalTreePath(p) {
+  const abs = path.resolve(String(p));
+  try { return fs.realpathSync(abs); } catch { /* path may be gone */ }
+  try { return path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs)); } catch { return abs; }
+}
+
+// A prior cleanup may have deleted a worktree directory while leaving its
+// registration behind under <git-common-dir>/worktrees (and, in the worst
+// case, a `locked` marker next to it). `git worktree prune` deliberately skips
+// locked entries, so every later `git worktree add` for the same path fails
+// with "is a missing but already registered worktree" and the packet can never
+// run again. Clear only registrations whose checkout is already gone.
+function clearStaleWorktreeRegistration({ repo, worktree }) {
+  const target = path.resolve(String(worktree ?? ""));
+  if (!repo || !worktree || fs.existsSync(target)) return 0;
+  const commonRaw = tryGit(repo, ["rev-parse", "--git-common-dir"], { timeout: 15000 });
+  if (!commonRaw) return 0;
+  const adminRoot = path.join(path.resolve(repo, commonRaw), "worktrees");
+  let names = [];
+  try { names = fs.readdirSync(adminRoot); } catch { return 0; }
+  const targetKey = canonicalTreePath(target);
+  let cleared = 0;
+  for (const name of names) {
+    const admin = path.join(adminRoot, name);
+    let gitdirRaw = "";
+    try { gitdirRaw = fs.readFileSync(path.join(admin, "gitdir"), "utf8").trim(); } catch { continue; }
+    if (!gitdirRaw) continue;
+    const gitdirAbs = path.resolve(admin, gitdirRaw);
+    const registered = path.basename(gitdirAbs) === ".git" ? path.dirname(gitdirAbs) : gitdirAbs;
+    if (canonicalTreePath(registered) !== targetKey) continue;
+    try { fs.rmSync(path.join(admin, "locked"), { force: true }); } catch { /* ignore */ }
+    try { fs.rmSync(admin, { recursive: true, force: true }); cleared += 1; } catch { /* ignore */ }
+  }
+  if (cleared > 0) tryGit(repo, ["worktree", "prune"], { timeout: 30000 });
+  return cleared;
+}
+
+function isStaleWorktreeRegistrationError(text) {
+  return /is a missing but already registered worktree|is a missing but locked worktree|already registered worktree/i.test(String(text ?? ""));
+}
+
 function ensureWorktree({ repo, baseRef, worktree, label = "packet" }) {
   if (isInsideWorktree(worktree)) {
     excludeRuntimeNoise(worktree);
@@ -838,13 +879,18 @@ function ensureWorktree({ repo, baseRef, worktree, label = "packet" }) {
   if (fs.existsSync(worktree)) {
     tryGit(repo, ["worktree", "remove", "--force", worktree], { timeout: 30000 });
     fs.rmSync(worktree, { recursive: true, force: true });
+    try { clearStaleWorktreeRegistration({ repo, worktree }); } catch { /* ignore */ }
   }
   fs.mkdirSync(path.dirname(worktree), { recursive: true });
-  const out = spawnSync("git", ["-C", repo, "worktree", "add", "--detach", worktree, baseRef], {
+  const addWorktree = () => spawnSync("git", ["-C", repo, "worktree", "add", "--detach", worktree, baseRef], {
     encoding: "utf8",
     timeout: 180000,
     maxBuffer: 8 * 1024 * 1024,
   });
+  let out = addWorktree();
+  if (out.status !== 0 && isStaleWorktreeRegistrationError(`${out.stderr || ""}\n${out.stdout || ""}`) && clearStaleWorktreeRegistration({ repo, worktree }) > 0) {
+    out = addWorktree();
+  }
   if (out.status !== 0) {
     throw Object.assign(new Error(`worktree add failed for ${label}: ` + String((out.stderr || out.stdout || "")).trim().slice(-500)), { code: "SPRINT_WORKTREE_FAILED" });
   }
@@ -866,6 +912,7 @@ async function removeWorktreeAsync({ repo, worktree, timeoutMs = 120000 }) {
   try {
     await fs.promises.rm(worktree, { recursive: true, force: true, maxRetries: 0 });
   } catch { /* ignore */ }
+  try { clearStaleWorktreeRegistration({ repo, worktree }); } catch { /* ignore */ }
   await gitAsync(repo, ["worktree", "prune"], { timeout: 30000 });
   return { ok: !fs.existsSync(worktree), removed: true };
 }
@@ -878,7 +925,11 @@ async function ensureWorktreeAsync({ repo, baseRef, worktree, label = "packet", 
   }
   if (fs.existsSync(worktree)) await removeWorktreeAsync({ repo, worktree, timeoutMs: 30000 });
   await fs.promises.mkdir(path.dirname(worktree), { recursive: true });
-  const out = await gitAsync(repo, ["worktree", "add", "--detach", worktree, baseRef], { timeout: timeoutMs });
+  const addWorktree = () => gitAsync(repo, ["worktree", "add", "--detach", worktree, baseRef], { timeout: timeoutMs });
+  let out = await addWorktree();
+  if (!out.ok && isStaleWorktreeRegistrationError(`${out.stderr || ""}\n${out.stdout || ""}`) && clearStaleWorktreeRegistration({ repo, worktree }) > 0) {
+    out = await addWorktree();
+  }
   if (!out.ok) {
     throw Object.assign(new Error(`worktree add failed for ${label}: ` + String(out.stderr || out.stdout || out.error || "timeout").trim().slice(-500)), { code: "SPRINT_WORKTREE_FAILED" });
   }
@@ -930,6 +981,7 @@ function removePacketWorktree({ sprint, packet }) {
   const root = path.resolve(sprint.worktreeRoot);
   if (!path.resolve(wt).startsWith(path.join(root, "workbenches") + path.sep)) return false;
   if (!fs.existsSync(wt)) {
+    try { clearStaleWorktreeRegistration({ repo: sprint.repoRoot, worktree: wt }); } catch { /* ignore */ }
     packet.worktreeRemovedAt = packet.worktreeRemovedAt || Date.now();
     releasePacketLease({ sprint, packet: { ...packet, worktree: wt }, markTerminal: true });
     return false;
@@ -937,6 +989,7 @@ function removePacketWorktree({ sprint, packet }) {
   const r = spawnSync("git", ["-C", sprint.repoRoot, "worktree", "remove", "--force", wt], { encoding: "utf8", timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
   if (r.status !== 0) {
     try { fs.rmSync(wt, { recursive: true, force: true }); } catch { return false; }
+    try { clearStaleWorktreeRegistration({ repo: sprint.repoRoot, worktree: wt }); } catch { /* ignore */ }
     tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
   }
   packet.worktreeRemovedAt = Date.now();
@@ -1743,6 +1796,16 @@ async function runRun({ flags, deps = {} }) {
   const only = flags.only ? new Set(String(flags.only).split(",").map((s) => s.trim()).filter(Boolean)) : null;
   const retryStatuses = new Set(["queued", "interrupted", "blocked", "needs_attention", "no_changes", "failed"]);
   const defaultStatuses = new Set(["queued", "interrupted"]);
+  // The loop itself re-queues `failed` packets whose failure is classified as
+  // retryable infrastructure (infra/systemic/transient), so an outage does not
+  // strand 40+ packets until a human resets the record. Bounded per packet and
+  // overridable/disablable via env.
+  const failedAutoRetryMax = Math.max(0, Number(env.FACET_SPRINT_FAILED_AUTO_RETRY ?? 1) || 0);
+  const autoRetryableFailure = (p) => {
+    if (p.status !== "failed" || failedAutoRetryMax <= 0) return false;
+    if (Number(p.autoRetryCount ?? 0) >= failedAutoRetryMax) return false;
+    return Boolean(failureInfoOfPacket(p).retryable);
+  };
   // `--only` / `--force` also re-run integration-failed packets (`merge_conflict`,
   // `verify_failed`) in a fresh branch/worktree from the latest integration head;
   // default loop runs still never re-run them implicitly.
@@ -1751,7 +1814,7 @@ async function runRun({ flags, deps = {} }) {
     if (p.status === "integrated" || p.status === "awaiting_integration") return false;
     if (INTEGRATION_ATTENTION_STATUSES.has(p.status)) return Boolean(only || flags.force);
     if (flags.force || only) return retryStatuses.has(p.status);
-    return defaultStatuses.has(p.status);
+    return defaultStatuses.has(p.status) || autoRetryableFailure(p);
   };
   const autoIntegrate = flags["no-auto-integrate"] ? false : (flags["auto-integrate"] !== undefined ? Boolean(flags["auto-integrate"]) : Boolean(modeExec.autoIntegrate));
   // Automatic landing to main is forbidden: landing requires batch CI evidence
@@ -1807,9 +1870,32 @@ async function runRun({ flags, deps = {} }) {
     } catch (err) {
       storagePrune = { ok: false, error: String(err?.message ?? err) };
     }
+    let autoRetried = 0;
+    if (!only && !flags.force) {
+      for (const packet of sprint.packets) {
+        if (!autoRetryableFailure(packet)) continue;
+        const info = failureInfoOfPacket(packet);
+        packet.autoRetryCount = Number(packet.autoRetryCount ?? 0) + 1;
+        try {
+          transitionPacketWorkflow(packet, "queued", { actor: "runner", reason: `auto-retry retryable ${info.kind} failure`, evidence: { failureKind: info.kind, autoRetryCount: packet.autoRetryCount } });
+        } catch {
+          packet.status = "queued";
+          packet.workflowState = "queued";
+        }
+        packet.lastError = null;
+        packet.failureKind = null;
+        packet.failureRetryable = null;
+        packet.finishedAt = null;
+        autoRetried += 1;
+      }
+      if (autoRetried > 0) {
+        refreshSprintStats(sprint);
+        persist();
+      }
+    }
     const packets = sprint.packets.filter(shouldRunPacket);
     if (!packets.length) {
-      return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", resetStale, a2aFlush, storagePrune, stats: summarizeSprintPackets(sprint.packets) };
+      return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", resetStale, autoRetried, a2aFlush, storagePrune, stats: summarizeSprintPackets(sprint.packets) };
     }
     // Worktrees are created lazily right before a slot launches, bounded by a
     // small concurrency window: this repo has 26k tracked files, so a single
@@ -2440,6 +2526,7 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
       harness,
       ran: results.length,
       resetStale,
+      autoRetried,
       autoIntegrate,
       autoLand: false,
       autoLandRequested,

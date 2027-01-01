@@ -84,7 +84,18 @@ function log(line) {
 
 function pidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === "EPERM"; }
+  try { process.kill(pid, 0); } catch (e) { if (e?.code !== "EPERM") return false; }
+  // A killed child that its parent never reaped is a zombie: `kill(pid, 0)`
+  // still succeeds for it, so without this check a dead runner entry would
+  // keep blocking a re-spawn until the zombie's parent exits.
+  if (process.platform !== "win32") {
+    try {
+      const out = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8", timeout: 5000 });
+      const stat = String(out.stdout || "").trim().toUpperCase();
+      if (stat.startsWith("Z")) return false;
+    } catch { /* ignore */ }
+  }
+  return true;
 }
 
 function readText(file) {
@@ -289,15 +300,57 @@ function writeWorkstreamRunners(map) {
   writeJsonAtomic(workstreamRunnerFile, { runners: [...map.values()], updatedAt: Date.now(), supervisorPid: process.pid });
 }
 
-function syncRepoMainAt(repoDir) {
+// Async child runner for supervisor-side helper commands (git sync, cleanup,
+// worktree gc, workstream tick). Everything the tick loop shells out to must
+// stay off the event loop: spawnSync here used to freeze the supervisor for up
+// to 600s while gc ran, so heartbeats stopped, dead runners were never
+// re-spawned and the whole pump looked stuck in `starting`.
+function runCommandAsync(command, args, { cwd = null, env: childEnv = process.env, timeoutMs = 180000, maxBuffer = 16 * 1024 * 1024 } = {}) {
+  return new Promise((resolve) => {
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    let timedOut = false;
+    let child;
+    try {
+      child = spawn(command, args, { cwd, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (err) {
+      resolve({ status: null, signal: null, timedOut: false, stdout: "", stderr: "", error: err });
+      return;
+    }
+    const append = (current, chunk) => {
+      const next = current + chunk.toString("utf8");
+      return next.length > maxBuffer ? next.slice(-maxBuffer) : next;
+    };
+    const finish = (code, signal, error = null) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve({ status: code, signal, timedOut, stdout, stderr, error });
+    };
+    const timer = timeoutMs > 0
+      ? setTimeout(() => {
+        timedOut = true;
+        try { child.kill("SIGKILL"); } catch { /* ignore */ }
+      }, timeoutMs)
+      : null;
+    child.stdout?.on("data", (chunk) => { stdout = append(stdout, chunk); });
+    child.stderr?.on("data", (chunk) => { stderr = append(stderr, chunk); });
+    child.on("error", (err) => finish(null, null, err));
+    child.on("close", (code, signal) => finish(code, signal));
+  });
+}
+
+async function syncRepoMainAt(repoDir) {
   if (!repoDir || !fs.existsSync(path.join(repoDir, ".git"))) return;
   if (String(env.TIDE_SPRINT_SYNC_BEFORE_PLAN ?? "1") === "0") return;
   const refspec = `+refs/heads/main:refs/remotes/${landRemote}/main`;
-  const fetched = spawnSync("git", ["-C", repoDir, "fetch", landRemote, refspec], { encoding: "utf8", timeout: 60000 });
+  const fetched = await runCommandAsync("git", ["-C", repoDir, "fetch", landRemote, refspec], { timeoutMs: 60000 });
   if (fetched.status !== 0) return;
-  const sha = spawnSync("git", ["-C", repoDir, "rev-parse", "--verify", `refs/remotes/${landRemote}/main`], { encoding: "utf8", timeout: 10000 }).stdout?.trim();
+  const shaRes = await runCommandAsync("git", ["-C", repoDir, "rev-parse", "--verify", `refs/remotes/${landRemote}/main`], { timeoutMs: 10000 });
+  const sha = String(shaRes.stdout || "").trim();
   if (!sha) return;
-  const reset = spawnSync("git", ["-C", repoDir, "reset", "--hard", sha], { encoding: "utf8", timeout: 60000 });
+  const reset = await runCommandAsync("git", ["-C", repoDir, "reset", "--hard", sha], { timeoutMs: 60000 });
   if (reset.status === 0) log(`workstream repo synced ${repoDir} -> ${landRemote}/main ${sha.slice(0, 10)}`);
 }
 
@@ -359,34 +412,35 @@ function spawnWorkstreamRunner({ runId, workstreamId, repoDir, mode, capacity: r
   return entry;
 }
 
-function runFacetJson(args, timeoutMs = 180000) {
-  if (!fs.existsSync(facetCli)) return { ok: false, error: "facet CLI missing", parsed: null };
-  let res;
-  try {
-    res = spawnSync(process.execPath, [facetCli, ...args], {
-      cwd: fs.existsSync(repo) ? repo : dispatchDir,
-      env: process.env,
-      encoding: "utf8",
-      timeout: timeoutMs,
-      maxBuffer: 16 * 1024 * 1024,
-    });
-  } catch (err) {
-    return { ok: false, error: String(err?.message ?? err), parsed: null };
-  }
+function parseJsonLine(stdout) {
   let parsed = null;
-  const lines = String(res.stdout || "").split(/\r?\n/).filter((l) => l.trim().startsWith("{"));
+  const lines = String(stdout || "").split(/\r?\n/).filter((l) => l.trim().startsWith("{"));
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     try { parsed = JSON.parse(lines[i]); break; } catch { /* keep looking */ }
   }
-  return { ok: res.status === 0 && Boolean(parsed?.ok), code: res.status, parsed, error: String(res.stderr || "").trim().slice(-300) || null };
+  return parsed;
+}
+
+async function runFacetJson(args, timeoutMs = 180000, { cwd = null, env: childEnv = null } = {}) {
+  if (!fs.existsSync(facetCli)) return { ok: false, error: "facet CLI missing", parsed: null };
+  const res = await runCommandAsync(process.execPath, [facetCli, ...args], {
+    cwd: cwd || (fs.existsSync(repo) ? repo : dispatchDir),
+    env: childEnv || process.env,
+    timeoutMs,
+  });
+  const parsed = parseJsonLine(res.stdout);
+  const errText = res.timedOut
+    ? `timeout after ${timeoutMs}ms`
+    : (String(res.stderr || "").trim().slice(-300) || (res.error ? String(res.error?.message ?? res.error) : null));
+  return { ok: res.status === 0 && Boolean(parsed?.ok), code: res.status, parsed, error: errText || null };
 }
 
 // Finished-run sweep: `cleanup --all-sprints` skips every run with unfinished
 // packets or a live runner lock, so this only reclaims runs whose runner died
 // (or that predate the loop's own finalizer) and prunes merged sprint branches.
-function runFinishedRunCleanup(reason) {
+async function runFinishedRunCleanup(reason) {
   maintenance.lastRunGcAt = Date.now();
-  const out = runFacetJson(["sprint", "cleanup", "--all-sprints", "--dir", storeDir, "--prune-branches"]);
+  const out = await runFacetJson(["sprint", "cleanup", "--all-sprints", "--dir", storeDir, "--prune-branches"]);
   maintenance.lastRunGc = {
     at: maintenance.lastRunGcAt,
     reason,
@@ -403,10 +457,10 @@ function runFinishedRunCleanup(reason) {
 
 // Merged dev-worktree sweep: only clean, merged, idle and unprotected checkouts
 // are collected; the CLI is report-only unless `--apply` is passed.
-function runMergedWorktreeGc(reason) {
+async function runMergedWorktreeGc(reason) {
   maintenance.lastWorktreeGcAt = Date.now();
   const args = ["sprint", "worktree", "gc", "--root", worktreeGcRoot, "--apply", "--json", "--protect", worktreeGcProtect.join(path.delimiter)];
-  const out = runFacetJson(args, 600000);
+  const out = await runFacetJson(args, 600000);
   maintenance.lastWorktreeGc = {
     at: maintenance.lastWorktreeGcAt,
     reason,
@@ -421,18 +475,40 @@ function runMergedWorktreeGc(reason) {
   return out;
 }
 
-function runPeriodicMaintenance(reason = "tick") {
-  const now = Date.now();
-  if (now - maintenance.lastRunGcAt >= runGcIntervalMs) runFinishedRunCleanup(reason);
-  if (now - maintenance.lastWorktreeGcAt >= worktreeGcIntervalMs) runMergedWorktreeGc(reason);
+const maintenanceInFlight = new Set();
+
+// Starts a sweep in the background (one in flight per kind) and returns its
+// promise, or null when a sweep of that kind is already running.
+function startMaintenanceTask(kind, factory) {
+  if (maintenanceInFlight.has(kind)) return null;
+  maintenanceInFlight.add(kind);
+  let task;
+  try { task = Promise.resolve(factory()); } catch (err) { task = Promise.reject(err); }
+  task
+    .catch((err) => log(`maintenance ${kind} failed: ${err?.message ?? err}`))
+    .finally(() => maintenanceInFlight.delete(kind));
+  return task;
 }
 
-function runLowDiskMaintenance() {
+function runPeriodicMaintenance(reason = "tick") {
+  const now = Date.now();
+  if (now - maintenance.lastRunGcAt >= runGcIntervalMs) startMaintenanceTask("runGc", () => runFinishedRunCleanup(reason));
+  if (now - maintenance.lastWorktreeGcAt >= worktreeGcIntervalMs) startMaintenanceTask("worktreeGc", () => runMergedWorktreeGc(reason));
+}
+
+async function runLowDiskMaintenance() {
   // Throttle the forced pass: the tick runs every ~15s and both sweeps can
   // take seconds; one pass per minute is enough to notice recovered space.
-  const now = Date.now();
-  if (now - maintenance.lastRunGcAt >= 60_000) runFinishedRunCleanup("low_disk");
-  if (now - maintenance.lastWorktreeGcAt >= 60_000) runMergedWorktreeGc("low_disk");
+  // Low-disk ticks await the sweeps so the pause decision sees their result,
+  // while the sweeps themselves run asynchronously (no event-loop stall).
+  if (Date.now() - maintenance.lastRunGcAt >= 60_000) {
+    const task = startMaintenanceTask("runGc", () => runFinishedRunCleanup("low_disk"));
+    if (task) await Promise.allSettled([task]);
+  }
+  if (Date.now() - maintenance.lastWorktreeGcAt >= 60_000) {
+    const task = startMaintenanceTask("worktreeGc", () => runMergedWorktreeGc("low_disk"));
+    if (task) await Promise.allSettled([task]);
+  }
 }
 
 function maintenanceSnapshot() {
@@ -444,14 +520,14 @@ function maintenanceSnapshot() {
   };
 }
 
-function tickWorkstreams(workstreams) {
+async function tickWorkstreams(workstreams) {
   runPeriodicMaintenance("tick");
   const freeMb = diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir);
   if (freeMb !== null && freeMb < minFreeMb) {
     // Self-heal before pausing: workstream mode used to just park here, so a
     // finished run's workbenches or a pile of merged dev worktrees kept disk
     // below the guard until someone cleaned by hand.
-    runLowDiskMaintenance();
+    await runLowDiskMaintenance();
     const after = diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir);
     if (after === null || after < minFreeMb) {
       const cooldownUntil = Date.now() + 60000;
@@ -510,25 +586,16 @@ function tickWorkstreams(workstreams) {
       }
       if (ws.repo && !syncedRepos.has(ws.repo)) {
         syncedRepos.add(ws.repo);
-        syncRepoMainAt(ws.repo);
+        await syncRepoMainAt(ws.repo);
       }
-      const res = spawnSync(process.execPath, [facetCli, "workstream", "tick", "--id", ws.id], {
+      const res = await runFacetJson(["workstream", "tick", "--id", ws.id], 180000, {
         cwd: ws.repo,
         env: { ...withTideAcpStartupTimeout(process.env), TIDE_DISPATCH_DIR: dispatchDir, FACET_SPRINT_DIR: storeDir },
-        encoding: "utf8",
-        timeout: 180000,
-        maxBuffer: 16 * 1024 * 1024,
       });
-      let parsed = null;
-      try {
-        const lines = String(res.stdout || "").split(/\r?\n/).filter((l) => l.trim().startsWith("{"));
-        for (let i = lines.length - 1; i >= 0; i -= 1) {
-          try { parsed = JSON.parse(lines[i]); break; } catch { /* keep looking */ }
-        }
-      } catch { /* ignore */ }
-      if (res.status !== 0 || !parsed?.ok) {
+      const parsed = res.parsed;
+      if (!res.ok) {
         state.workstreamCooldown = { ...(state.workstreamCooldown || {}), [ws.id]: Date.now() + 60000 };
-        log(`workstream tick failed ${ws.id}: ${String(res.stderr || res.stdout || "").trim().slice(-300)}`);
+        log(`workstream tick failed ${ws.id}: ${res.error || "no output"}`);
       } else if (!parsed.created?.length) {
         const wait = parsed.reason === "no_gaps" ? 600000 : 30000;
         state.workstreamCooldown = { ...(state.workstreamCooldown || {}), [ws.id]: Date.now() + wait };
@@ -573,18 +640,19 @@ function tickWorkstreams(workstreams) {
   return { workstreams: summaries, runners: liveRunners };
 }
 
-function syncRepoMain() {
+async function syncRepoMain() {
   if (!fs.existsSync(path.join(repo, ".git"))) return;
   if (String(env.TIDE_SPRINT_SYNC_BEFORE_PLAN ?? "1") === "0") return;
   const refspec = `+refs/heads/main:refs/remotes/${landRemote}/main`;
-  const fetched = spawnSync("git", ["-C", repo, "fetch", landRemote, refspec], { encoding: "utf8", timeout: 60000 });
+  const fetched = await runCommandAsync("git", ["-C", repo, "fetch", landRemote, refspec], { timeoutMs: 60000 });
   if (fetched.status !== 0) {
     log(`sync ${landRemote}/main failed (continuing on current tree): ${String(fetched.stderr || fetched.stdout || "").trim().slice(-200)}`);
     return;
   }
-  const sha = spawnSync("git", ["-C", repo, "rev-parse", "--verify", `refs/remotes/${landRemote}/main`], { encoding: "utf8", timeout: 10000 }).stdout?.trim();
+  const shaRes = await runCommandAsync("git", ["-C", repo, "rev-parse", "--verify", `refs/remotes/${landRemote}/main`], { timeoutMs: 10000 });
+  const sha = String(shaRes.stdout || "").trim();
   if (!sha) return;
-  const reset = spawnSync("git", ["-C", repo, "reset", "--hard", sha], { encoding: "utf8", timeout: 60000 });
+  const reset = await runCommandAsync("git", ["-C", repo, "reset", "--hard", sha], { timeoutMs: 60000 });
   if (reset.status === 0) log(`synced repo to ${landRemote}/main ${sha.slice(0, 10)} before planning new sprint`);
   else log(`sync reset ${sha.slice(0, 10)} failed (continuing): ${String(reset.stderr || reset.stdout || "").trim().slice(-200)}`);
 }
@@ -703,7 +771,21 @@ function spawnRunner({ sprintId, reuse, runCapacity = capacity }) {
   child.on("close", (code, signal) => settle(code, signal, null));
 }
 
-function tick() {
+let tickInFlight = false;
+
+async function tick() {
+  if (tickInFlight) return;
+  tickInFlight = true;
+  try {
+    await runTick();
+  } catch (err) {
+    log(`tick failed: ${err?.stack || err}`);
+  } finally {
+    tickInFlight = false;
+  }
+}
+
+async function runTick() {
   state.lastTickAt = Date.now();
   const mode = readMode();
   if (mode !== state.lastMode) {
@@ -712,7 +794,7 @@ function tick() {
   }
   const workstreams = readWorkstreamRecords();
   if (mode === "sprint" && workstreams.length > 0) {
-    tickWorkstreams(workstreams);
+    await tickWorkstreams(workstreams);
     return;
   }
   const active = pruneAndReadSprintRunners();
@@ -756,7 +838,7 @@ function tick() {
     // Tail overlap: the active runner(s) have no more queued work, so their
     // unused slots are safe to fill with a fresh batch now instead of waiting
     // for the last running packet to exit.
-    syncRepoMain();
+    await syncRepoMain();
     spawnRunner({ sprintId: makeSprintId(), reuse: false, runCapacity: freeSlots });
     return;
   }
@@ -777,26 +859,14 @@ function tick() {
     let after = free;
     if (fs.existsSync(facetCli)) {
       try {
-        let cleaned = spawnSync(process.execPath, [facetCli, "sprint", "cleanup", "--all-sprints", "--dir", storeDir], {
-          cwd: repo,
-          env: process.env,
-          encoding: "utf8",
-          timeout: 180000,
-          maxBuffer: 16 * 1024 * 1024,
-        });
-        if (cleaned.status !== 0 && latest) {
+        let cleaned = await runFacetJson(["sprint", "cleanup", "--all-sprints", "--dir", storeDir], 180000);
+        if (!cleaned.ok && latest) {
           // Rolling back to a release without --all-sprints: keep the latest
           // sprint as a safe fallback instead of leaving disk unreclaimed.
-          cleaned = spawnSync(process.execPath, [facetCli, "sprint", "cleanup", "--id", latest.sprintId, "--dir", storeDir], {
-            cwd: repo,
-            env: process.env,
-            encoding: "utf8",
-            timeout: 180000,
-            maxBuffer: 16 * 1024 * 1024,
-          });
+          cleaned = await runFacetJson(["sprint", "cleanup", "--id", latest.sprintId, "--dir", storeDir], 180000);
         }
         after = diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir);
-        log(`low disk ${free}MB < ${minFreeMb}MB: sprint cleanup --all-sprints code=${cleaned.status} -> ${after}MB`);
+        log(`low disk ${free}MB < ${minFreeMb}MB: sprint cleanup --all-sprints ok=${cleaned.ok} code=${cleaned.code ?? null} -> ${after}MB`);
       } catch (err) {
         log(`low disk ${free}MB < ${minFreeMb}MB: sprint cleanup failed: ${err?.message ?? err}`);
       }
@@ -823,7 +893,7 @@ function tick() {
     return;
   }
   // New batch: plan from the latest remote main, not a stale pump checkout.
-  syncRepoMain();
+  await syncRepoMain();
   spawnRunner({ sprintId: makeSprintId(), reuse: false });
 }
 
