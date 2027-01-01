@@ -51,3 +51,5 @@ node -e "import('./lib/verification-kernel.js').then(k=>console.log(k.evaluate({
 - `docs/verification/domain-specs/`：游戏 / 硬件 / 健康 / 科研四个方向的四问 spec 与结论
 
 模板里的 `samples/verification/keys/` 是 test-only 密钥，仅用于跑通签名校验，不要用于对外发布。
+
+- `frontend-ci/README.md`：GitHub Actions 在真视口与 iOS/Android 模拟器上产出的前端 CI 证据索引（mobile-gates 深浅双跑、app-e2e 截图/录屏清单与复跑命令）。

@@ -1,0 +1,693 @@
+{
+  "schema": "frontend-ci-evidence/1",
+  "generatedAt": "2027-01-01T03:29:13Z",
+  "blueprint": "product-blueprints/frontend-solution.yaml#us-frontend-ci-evidence",
+  "repository": "FindDataTechnology/platform",
+  "sourceMainCommit": "297f1cd5231613653e52eee7004068923ea53ece",
+  "evidenceValidity": {
+    "note": "Records the real CI artifacts produced for the latest frontend-relevant commits. No web/app/packages/core or workflow trigger paths changed between these source commits and sourceMainCommit (verified by git diff --name-only).",
+    "mobileGatesSourceCommit": "a87b274b92",
+    "appE2eSourceCommit": "d2ed0895f1",
+    "mobileGatesUnchangedPaths": [
+      "web",
+      "packages/core",
+      "scripts/mobile-viewport-gate.mjs",
+      "scripts/mobile-parity-gate.mjs",
+      "scripts/mobile-*",
+      "scripts/serve-spa-static.mjs",
+      "test/mobile-*.test.mjs",
+      ".github/workflows/mobile-gates.yml"
+    ],
+    "appE2eUnchangedPaths": [
+      "app",
+      "packages/core",
+      "e2e",
+      ".github/workflows/app-e2e.yml"
+    ]
+  },
+  "runs": {
+    "mobileGates": {
+      "id": "mobile-gates-53022983445",
+      "workflow": "mobile-gates",
+      "runId": 53022983445,
+      "runNumber": 22,
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53022983445",
+      "event": "push",
+      "conclusion": "success",
+      "headSha": "136c7f80807edb3fb23120c2e39359261cafa099",
+      "giteeSourceCommit": "a87b274b92",
+      "createdAt": "2026-12-31T19:10:34Z",
+      "completedAt": "2026-12-31T19:12:43Z",
+      "job": {
+        "id": 164180483421,
+        "name": "parity → web build → api-backed viewport (light + dark)",
+        "conclusion": "success",
+        "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53022983445/job/164180483421"
+      },
+      "artifact": {
+        "id": 18353985900,
+        "name": "mobile-viewport-evidence-ci-136c7f80807edb3fb23120c2e39359261cafa099",
+        "sizeInBytes": 3730436,
+        "digest": "sha256:7028c8ae04bd23a7095ea22414e79f05865da09ec61deee1e0c36e5afa24a887",
+        "expiresAt": "2027-01-30T19:12:38Z"
+      },
+      "verdict": "pass",
+      "routes": [
+        "/",
+        "/login",
+        "/chat",
+        "/inbox",
+        "/settings",
+        "/fleet",
+        "/projects",
+        "/machines",
+        "/abilities",
+        "/domains",
+        "/tide"
+      ],
+      "schemes": {
+        "light": {
+          "verdict": "pass",
+          "summary": {
+            "pages": 11,
+            "passed": 11,
+            "failed": 0,
+            "overflowPages": 0,
+            "worstOverflowPx": 0,
+            "smallTargetPages": 0,
+            "totalSmallTargets": 0,
+            "interactiveTargets": 500,
+            "lcpBudgetExceededPages": 0,
+            "jsBudgetExceededPages": 0,
+            "ratchetExceededPages": 0,
+            "totalViolations": 0,
+            "consoleErrorPages": 11,
+            "consoleViolationPages": 0,
+            "consoleExemptedPages": 11,
+            "stillLoadingPages": 0,
+            "pageErrorStatePages": 0,
+            "errorStateExemptedPages": 1,
+            "unmarkedPageStatePages": 0
+          },
+          "pages": [
+            {
+              "path": "/",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 21,
+              "lcpMs": 508,
+              "initialJsBytes": 1553397,
+              "violations": [],
+              "screenshot": "viewport-audit-light-01-root.png",
+              "screenshotSha256": "12442e9aa8d86794c238c6d7b1c96814a1118ed5df9336ab2f52b80941bbc39e"
+            },
+            {
+              "path": "/login",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 21,
+              "lcpMs": 468,
+              "initialJsBytes": 1553397,
+              "violations": [],
+              "screenshot": "viewport-audit-light-02-login.png",
+              "screenshotSha256": "b94049f16b9c47d894860b2a4a4e99f4fe823d616fcf744228b22dccdedd4388"
+            },
+            {
+              "path": "/chat",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 24,
+              "lcpMs": 172,
+              "initialJsBytes": 1522441,
+              "violations": [],
+              "screenshot": "viewport-audit-light-03-chat.png",
+              "screenshotSha256": "f7727232c302c5098b2613b80b2461b3f951654f79d12ad70aa5a68a611523c1"
+            },
+            {
+              "path": "/inbox",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 12,
+              "lcpMs": 424,
+              "initialJsBytes": 1541188,
+              "violations": [],
+              "screenshot": "viewport-audit-light-04-inbox.png",
+              "screenshotSha256": "915444770504ea23f52c772ef29a1edc2306bfe543fdf526f2528c9344d71e56"
+            },
+            {
+              "path": "/settings",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 50,
+              "lcpMs": 148,
+              "initialJsBytes": 1525421,
+              "violations": [],
+              "screenshot": "viewport-audit-light-05-settings.png",
+              "screenshotSha256": "a4ba98310af685b25798a54a0557070eb9fff6ccc812ffd1e43b71ef4009bce4"
+            },
+            {
+              "path": "/fleet",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 6,
+              "lcpMs": 452,
+              "initialJsBytes": 1534845,
+              "violations": [],
+              "screenshot": "viewport-audit-light-06-fleet.png",
+              "screenshotSha256": "9518f032b2d89345788d80d2d30bf1808e060088eea9d55783cca38aacf20798"
+            },
+            {
+              "path": "/projects",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 9,
+              "lcpMs": 424,
+              "initialJsBytes": 1544476,
+              "violations": [],
+              "screenshot": "viewport-audit-light-07-projects.png",
+              "screenshotSha256": "083f3478ea78b28ae706299e3d4c37a06984a95e33c4b929f8b8c6677a34edab"
+            },
+            {
+              "path": "/machines",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 8,
+              "lcpMs": 412,
+              "initialJsBytes": 1580497,
+              "violations": [],
+              "screenshot": "viewport-audit-light-08-machines.png",
+              "screenshotSha256": "3cd656c98ab693c58e33475690f2c6da8f53fad3a14299e9409548720adaeacf"
+            },
+            {
+              "path": "/abilities",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "error",
+              "pageStateExempted": true,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 296,
+              "lcpMs": 512,
+              "initialJsBytes": 1600228,
+              "violations": [],
+              "screenshot": "viewport-audit-light-09-abilities.png",
+              "screenshotSha256": "c186969a20e6f2fd19d83cc721654a509c404ac8f39c7a929171bd88b92d2553"
+            },
+            {
+              "path": "/domains",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 47,
+              "lcpMs": 488,
+              "initialJsBytes": 1532992,
+              "violations": [],
+              "screenshot": "viewport-audit-light-10-domains.png",
+              "screenshotSha256": "856bdefaac63a3e787ef5b376349da79112840e3eb8e2b38d28564888f9143c0"
+            },
+            {
+              "path": "/tide",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 6,
+              "lcpMs": 412,
+              "initialJsBytes": 1691121,
+              "violations": [],
+              "screenshot": "viewport-audit-light-11-tide.png",
+              "screenshotSha256": "488ba0411e5b7d45ff60036b27a3283cf4ae5fa0fff4278ea722bdcb8a968b74"
+            }
+          ]
+        },
+        "dark": {
+          "verdict": "pass",
+          "summary": {
+            "pages": 11,
+            "passed": 11,
+            "failed": 0,
+            "overflowPages": 0,
+            "worstOverflowPx": 0,
+            "smallTargetPages": 0,
+            "totalSmallTargets": 0,
+            "interactiveTargets": 500,
+            "lcpBudgetExceededPages": 0,
+            "jsBudgetExceededPages": 0,
+            "ratchetExceededPages": 0,
+            "totalViolations": 0,
+            "consoleErrorPages": 11,
+            "consoleViolationPages": 0,
+            "consoleExemptedPages": 11,
+            "stillLoadingPages": 0,
+            "pageErrorStatePages": 0,
+            "errorStateExemptedPages": 1,
+            "unmarkedPageStatePages": 0
+          },
+          "pages": [
+            {
+              "path": "/",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 21,
+              "lcpMs": 368,
+              "initialJsBytes": 1553397,
+              "violations": [],
+              "screenshot": "viewport-audit-dark-dark-01-root.png",
+              "screenshotSha256": "0352baf9da9d643bf9aa5afc38b3097fd043b33e2e6e04de8a44c2007c5de936"
+            },
+            {
+              "path": "/login",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 21,
+              "lcpMs": 180,
+              "initialJsBytes": 1553397,
+              "violations": [],
+              "screenshot": "viewport-audit-dark-dark-02-login.png",
+              "screenshotSha256": "0352baf9da9d643bf9aa5afc38b3097fd043b33e2e6e04de8a44c2007c5de936"
+            },
+            {
+              "path": "/chat",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 24,
+              "lcpMs": 164,
+              "initialJsBytes": 1522441,
+              "violations": [],
+              "screenshot": "viewport-audit-dark-dark-03-chat.png",
+              "screenshotSha256": "6b3f4004c7faa0a1b22f6e559e4e7e7307a1a62069cd4f34d613e0f93782304c"
+            },
+            {
+              "path": "/inbox",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 12,
+              "lcpMs": 448,
+              "initialJsBytes": 1541188,
+              "violations": [],
+              "screenshot": "viewport-audit-dark-dark-04-inbox.png",
+              "screenshotSha256": "2ea701f3231b28256a6e56ff6af739551670d5d9575bcd08036da0ed4b89aebc"
+            },
+            {
+              "path": "/settings",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 50,
+              "lcpMs": 152,
+              "initialJsBytes": 1525421,
+              "violations": [],
+              "screenshot": "viewport-audit-dark-dark-05-settings.png",
+              "screenshotSha256": "95ccd0c53db36884be98ce2ab1cf39cb5f0ca07ca2e7f0828fe3900fa79287b0"
+            },
+            {
+              "path": "/fleet",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 6,
+              "lcpMs": 416,
+              "initialJsBytes": 1534845,
+              "violations": [],
+              "screenshot": "viewport-audit-dark-dark-06-fleet.png",
+              "screenshotSha256": "2259fafb8dec0ba0ab208489c9fd703df09aae75f9192d365051a76d09c27061"
+            },
+            {
+              "path": "/projects",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 9,
+              "lcpMs": 428,
+              "initialJsBytes": 1544476,
+              "violations": [],
+              "screenshot": "viewport-audit-dark-dark-07-projects.png",
+              "screenshotSha256": "ea60d4aa17def5ebdb3ac5e9202030ab6742410fd732801c195177f949e981ac"
+            },
+            {
+              "path": "/machines",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 8,
+              "lcpMs": 412,
+              "initialJsBytes": 1580497,
+              "violations": [],
+              "screenshot": "viewport-audit-dark-dark-08-machines.png",
+              "screenshotSha256": "da624357c9597683ce7e644cbf726096c2db00a00bbdd7a3ba84477779ef025b"
+            },
+            {
+              "path": "/abilities",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "error",
+              "pageStateExempted": true,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 296,
+              "lcpMs": 504,
+              "initialJsBytes": 1600228,
+              "violations": [],
+              "screenshot": "viewport-audit-dark-dark-09-abilities.png",
+              "screenshotSha256": "3baa7d23b0f9529a1346025be019e1901f5497b6fb78555323fcb04105bd6bb2"
+            },
+            {
+              "path": "/domains",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 47,
+              "lcpMs": 476,
+              "initialJsBytes": 1532992,
+              "violations": [],
+              "screenshot": "viewport-audit-dark-dark-10-domains.png",
+              "screenshotSha256": "dcadbfb6ae7950409446e58bfa0aecf806ef384c548e83ebf4511d35ccaf416a"
+            },
+            {
+              "path": "/tide",
+              "ok": true,
+              "httpStatus": 200,
+              "pageState": "ready",
+              "pageStateExempted": false,
+              "overflowPx": 0,
+              "smallTargetCount": 0,
+              "interactiveCount": 6,
+              "lcpMs": 432,
+              "initialJsBytes": 1691121,
+              "violations": [],
+              "screenshot": "viewport-audit-dark-dark-11-tide.png",
+              "screenshotSha256": "7095a93fa162e06d0c954f94d8e2e2b5b8ae0522db4bf991b3fd51a67c0c7184"
+            }
+          ]
+        }
+      },
+      "indexFiles": [
+        "ci-lane.json",
+        "viewport-audit-light.json",
+        "viewport-audit-dark.json",
+        "viewport-audit-light.md",
+        "viewport-audit-dark.md",
+        "artifact-files.json"
+      ]
+    },
+    "appE2e": {
+      "id": "app-e2e-53058749110",
+      "workflow": "app-e2e",
+      "runId": 53058749110,
+      "runNumber": 285,
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53058749110",
+      "event": "push",
+      "conclusion": "success",
+      "headSha": "a3e479b7c9623369d956e1a53f62520ab1ac843c",
+      "giteeSourceCommit": "d2ed0895f1",
+      "createdAt": "2026-12-31T23:58:00Z",
+      "completedAt": "2027-01-01T00:48:31Z",
+      "jobs": [
+        {
+          "id": 164298267178,
+          "name": "app lint → typecheck → unit",
+          "status": "completed",
+          "conclusion": "success",
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53058749110/job/164298267178"
+        },
+        {
+          "id": 164298268744,
+          "name": "android emulator preflight (KVM)",
+          "status": "completed",
+          "conclusion": "skipped",
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53058749110/job/164298268744"
+        },
+        {
+          "id": 164298914864,
+          "name": "android APK (release, bundled JS)",
+          "status": "completed",
+          "conclusion": "success",
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53058749110/job/164298914864"
+        },
+        {
+          "id": 164298914878,
+          "name": "Maestro (iOS simulator)",
+          "status": "completed",
+          "conclusion": "success",
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53058749110/job/164298914878"
+        },
+        {
+          "id": 164302211373,
+          "name": "Maestro (android emulator)",
+          "status": "completed",
+          "conclusion": "success",
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53058749110/job/164302211373"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 18370564159,
+          "name": "ios-e2e-evidence",
+          "sizeInBytes": 74648420,
+          "digest": "sha256:a5847e6ec2e173fc512cdefad151ce688d15e6ade5ef71149ebfa461161cb086",
+          "expiresAt": "2027-01-31T00:47:46Z"
+        },
+        {
+          "id": 18369783592,
+          "name": "android-e2e-evidence",
+          "sizeInBytes": 2305317,
+          "digest": "sha256:a9313cb9d3c90f0e098ac7779c842fa9ffa17789a6cd567ef914869fb4790eb3",
+          "expiresAt": "2027-01-31T00:30:26Z"
+        },
+        {
+          "id": 18368752196,
+          "name": "yizuo-e2e-apk",
+          "sizeInBytes": 36359519,
+          "digest": "sha256:1c003b9f3186078ee26879fb0963b2ba64638f7317c7945052981605fd24dc45",
+          "expiresAt": "2027-01-08T00:07:58Z"
+        }
+      ],
+      "platforms": {
+        "android": {
+          "schema": "mobile-e2e-evidence-index/1",
+          "platform": "android",
+          "sourceCommit": "a3e479b7c9623369d956e1a53f62520ab1ac843c",
+          "generatedAt": "2027-01-01T00:30:26.148Z",
+          "runId": "53058749110",
+          "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53058749110",
+          "job": "android",
+          "flows": [
+            "capture",
+            "charts",
+            "chat-stream",
+            "language-switch",
+            "pairing",
+            "tabs",
+            "zhiyu",
+            "zhiyu-attachment"
+          ],
+          "counts": {
+            "flows": 8,
+            "screenshots": 29,
+            "checkpoints": 29,
+            "recordings": 8,
+            "files": 69
+          },
+          "screenshotSchemes": [
+            "light"
+          ],
+          "languages": [
+            "en",
+            "zh"
+          ],
+          "capabilities": [
+            "attachments",
+            "capture",
+            "charts",
+            "chat",
+            "i18n",
+            "navigation",
+            "pairing",
+            "zhiyu"
+          ],
+          "bytes": {
+            "screenshots": 968504,
+            "recordings": 1195790
+          },
+          "checkpointCatalog": {
+            "schema": "mobile-e2e-checkpoints/1",
+            "version": 1,
+            "platforms": [
+              "android",
+              "ios"
+            ],
+            "validationErrors": [],
+            "ok": true,
+            "missingFlows": [],
+            "missingCheckpoints": [],
+            "unexpectedCheckpoints": [],
+            "duplicateCheckpoints": [],
+            "recordings": {
+              "ok": true,
+              "missing": [],
+              "unexpected": [],
+              "duplicate": []
+            },
+            "recordingsOk": true
+          },
+          "artifact": {
+            "id": 18369783592,
+            "name": "android-e2e-evidence",
+            "sizeInBytes": 2305317,
+            "digest": "sha256:a9313cb9d3c90f0e098ac7779c842fa9ffa17789a6cd567ef914869fb4790eb3",
+            "expiresAt": "2027-01-31T00:30:26Z"
+          }
+        },
+        "ios": {
+          "schema": "mobile-e2e-evidence-index/1",
+          "platform": "ios",
+          "sourceCommit": "a3e479b7c9623369d956e1a53f62520ab1ac843c",
+          "generatedAt": "2027-01-01T00:47:44.555Z",
+          "runId": "53058749110",
+          "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53058749110",
+          "job": "ios-nightly",
+          "flows": [
+            "capture",
+            "charts",
+            "chat-stream",
+            "language-switch",
+            "pairing",
+            "tabs",
+            "zhiyu",
+            "zhiyu-attachment"
+          ],
+          "counts": {
+            "flows": 8,
+            "screenshots": 29,
+            "checkpoints": 29,
+            "recordings": 8,
+            "files": 85
+          },
+          "screenshotSchemes": [
+            "light"
+          ],
+          "languages": [
+            "en",
+            "zh"
+          ],
+          "capabilities": [
+            "attachments",
+            "capture",
+            "charts",
+            "chat",
+            "i18n",
+            "navigation",
+            "pairing",
+            "zhiyu"
+          ],
+          "bytes": {
+            "screenshots": 5223975,
+            "recordings": 35355872
+          },
+          "checkpointCatalog": {
+            "schema": "mobile-e2e-checkpoints/1",
+            "version": 1,
+            "platforms": [
+              "android",
+              "ios"
+            ],
+            "validationErrors": [],
+            "ok": true,
+            "missingFlows": [],
+            "missingCheckpoints": [],
+            "unexpectedCheckpoints": [],
+            "duplicateCheckpoints": [],
+            "recordings": {
+              "ok": true,
+              "missing": [],
+              "unexpected": [],
+              "duplicate": []
+            },
+            "recordingsOk": true
+          },
+          "artifact": {
+            "id": 18370564159,
+            "name": "ios-e2e-evidence",
+            "sizeInBytes": 74648420,
+            "digest": "sha256:a5847e6ec2e173fc512cdefad151ce688d15e6ade5ef71149ebfa461161cb086",
+            "expiresAt": "2027-01-31T00:47:46Z"
+          }
+        }
+      },
+      "indexFiles": [
+        "android/index.json",
+        "android/store-listing.md",
+        "ios/index.json",
+        "ios/store-listing.md"
+      ]
+    }
+  }
+}
