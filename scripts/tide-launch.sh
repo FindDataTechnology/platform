@@ -136,7 +136,11 @@ slot_up() {
   # the launcher thought 18 slots were alive while 0 real workers existed.
   local have=$(pgrep -f '[n]ode .*/scripts/tide-slot-worker\.mjs$' | wc -l | tr -d " ")
   while [ "$have" -lt "$want" ]; do
-    TIDE_SLOT_ID="slot-$((have + 1))" nohup node "$CODE_ROOT/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
+    # 同 supervisor：槽位池限 2 条连接（每槽另有一条 pg-sync 专用连接）+
+    # 堆上限 256MB，避免 18 槽把 PG 连接预算和 8GB 内存一起打爆。
+    TIDE_SLOT_ID="slot-$((have + 1))" \
+    TIDE_PG_POOL_MAX="${TIDE_SLOT_PG_POOL_MAX:-2}" \
+    nohup node --max-old-space-size="${TIDE_SLOT_HEAP_MB:-256}" "$CODE_ROOT/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
     have=$((have + 1))
   done
 }

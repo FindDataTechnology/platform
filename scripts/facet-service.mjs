@@ -17,7 +17,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const RELEASE_META_FILE = ".facet-release.json";
 
@@ -197,6 +197,42 @@ export function resolveEntryPath(releaseDir, entry) {
   return resolved;
 }
 
+// ── Single-process takeover (2026-12-21) ─────────────────────────────────────
+// The wrapper used to `spawn()` every entrypoint, so each launchd service cost
+// TWO processes: the wrapper (a full node image, 8–12MB) plus the real service.
+// Measured on this host: 11 plists × 2 = 22 node processes for 11 services.
+//
+// JS entries can be taken over in the SAME process instead: every FACET entry
+// decides "am I main?" by comparing `process.argv[1]` with its own
+// `import.meta.url`, so rewriting argv to [execPath, entryPath, ...args] before
+// a dynamic `import()` makes the entry believe it was launched directly. The
+// release env is applied to `process.env` first, so the entry resolves paths
+// exactly as it did under the child.
+//
+// `.sh` entries stay on spawn(): `tide-launch.sh` legitimately re-execs into a
+// newer release, and a re-exec cannot happen in-process — that behaviour is what
+// `detectChildRelease` follows.
+export function canTakeOverInProcess(entryPath) {
+  return !entryPath.endsWith(".sh");
+}
+
+export async function runInProcess(entryPath, args, { env = process.env, releaseDir } = {}) {
+  process.argv = [process.execPath, entryPath, ...args];
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined) continue;
+    process.env[key] = value;
+  }
+  if (releaseDir) {
+    try {
+      process.chdir(releaseDir);
+    } catch {
+      // keep the inherited cwd; entries use absolute paths from release env
+    }
+  }
+  const url = pathToFileURL(entryPath).href;
+  await import(url);
+}
+
 export function main(argv = process.argv.slice(2), { env = process.env } = {}) {
   const [entry, ...args] = argv;
   if (!entry || entry === "--help" || entry === "-h") {
@@ -208,6 +244,36 @@ export function main(argv = process.argv.slice(2), { env = process.env } = {}) {
   const entryPath = resolveEntryPath(releaseDir, entry);
   const meta = readReleaseMeta(releaseDir);
   const childEnv = buildServiceEnv({ baseEnv: env, runtimeDir, releaseDir, meta });
+
+  if (canTakeOverInProcess(entryPath)) {
+    // Same process, no child: the lease names this pid for both wrapper and
+    // child so release pruning sees one live owner (the lease file, not a
+    // `pgrep <releaseDir>` on argv, is what keeps this release from being
+    // pruned — the OS-level argv still says `facet-service.mjs <entry>`).
+    let lease = null;
+    try {
+      lease = startServiceLease({
+        runtimeDir,
+        releaseDir,
+        releaseSha: meta.sha || null,
+        entry,
+        childPid: process.pid,
+        env,
+      });
+    } catch (err) {
+      console.error(`facet-service: failed to write release lease: ${err.message}`);
+    }
+    return runInProcess(entryPath, args, { env: childEnv, releaseDir }).catch((err) => {
+      try {
+        lease?.stop();
+      } catch {
+        // never mask the entry's failure
+      }
+      console.error(`facet-service: ${entryPath} failed: ${err?.stack || err?.message || err}`);
+      process.exit(1);
+    });
+  }
+
   const child = spawn(resolveInterpreter(entryPath), [entryPath, ...args], {
     cwd: releaseDir,
     env: childEnv,

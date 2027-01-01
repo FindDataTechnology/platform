@@ -22,8 +22,60 @@ import {
 
 const DEFAULT_QUIET_MS = 5 * 60_000;
 
+// 2026-12-21（磁盘 98%、107 棵 worktree、单棵 openspec 116MB）：托管 worktree
+// 只增不减的老问题——没有任何一条规则会「因为长期没人用」而提出退役，于是
+// 一年下来 100+ 棵常驻。这里补的正是这条规则，但它只负责**提出**退役：
+// 真正的回收仍然要过 assessManagedWorktree 的全部门（已合入 main、无活
+// 进程、台账无引用、静默期、归档成功）。所以按静默天数标记是安全的：
+// 没合入的树会被闸门挡住，不会丢产物。
+const DEFAULT_IDLE_DAYS = 7;
+
+function lastActivityMs(wtPath) {
+  let newest = 0;
+  for (const rel of [".", ".git", ".git/index", "openspec"]) {
+    try {
+      newest = Math.max(newest, fs.statSync(path.join(wtPath, rel)).mtimeMs);
+    } catch {
+      /* missing is fine */
+    }
+  }
+  return newest;
+}
+
+/** 静默够久、且没有任何活进程 cwd 落在里面的托管 worktree。 */
+export function idleRetireCandidates({ root, now = Date.now(), idleDays = DEFAULT_IDLE_DAYS, entries = null } = {}) {
+  const list = entries ?? readRegistryEntries({ root });
+  const minAge = idleDays * 86_400_000;
+  const cwds = liveCwdSet();
+  if (cwds === null) return { ok: false, why: "live process cwd unreadable — fail-closed", candidates: [] };
+  const candidates = [];
+  const skipped = [];
+  for (const entry of list) {
+    if (entry.state === "removed") continue;
+    if (entry.state === "retire_requested") continue;
+    const wtPath = entry.path;
+    if (!wtPath || !fs.existsSync(wtPath)) {
+      skipped.push(`${entry.token}: path missing`);
+      continue;
+    }
+    const real = realpathSafe(wtPath);
+    const holders = [...cwds].filter((c) => c === real || c.startsWith(real + path.sep));
+    if (holders.length) {
+      skipped.push(`${entry.token}: held by live process (${path.basename(holders[0])})`);
+      continue;
+    }
+    const idleMs = now - lastActivityMs(wtPath);
+    if (idleMs < minAge) {
+      skipped.push(`${entry.token}: active ${Math.floor(idleMs / 3600_000)}h ago`);
+      continue;
+    }
+    candidates.push({ token: entry.token, path: wtPath, idleDays: Number((idleMs / 86_400_000).toFixed(1)) });
+  }
+  return { ok: true, candidates, skipped };
+}
+
 function parseArgs(argv = process.argv.slice(2)) {
-  const opts = { root: defaultWorktreeRoot(), apply: false, json: false, retire: null, mergeSha: null, changeId: null, mergeTaskId: null, now: Date.now(), quietMs: null };
+  const opts = { root: defaultWorktreeRoot(), apply: false, json: false, retire: null, mergeSha: null, changeId: null, mergeTaskId: null, now: Date.now(), quietMs: null, retireIdleDays: null };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const next = () => argv[++i];
@@ -40,6 +92,10 @@ function parseArgs(argv = process.argv.slice(2)) {
     else if (a === "--merge-task-id") opts.mergeTaskId = next();
     else if (a === "--now") opts.now = Number(next());
     else if (a === "--quiet-ms") opts.quietMs = Number(next());
+    else if (a === "--retire-idle-days") {
+      const v = Number(next());
+      opts.retireIdleDays = Number.isFinite(v) && v > 0 ? v : DEFAULT_IDLE_DAYS;
+    }
     else if (a === "--help" || a === "-h") opts.help = true;
     else throw new Error(`unknown argument: ${a}`);
   }
@@ -296,7 +352,7 @@ async function main(argv = process.argv.slice(2)) {
     return 2;
   }
   if (opts.help) {
-    console.log("usage: tide-worktree-maintenance.mjs [--root DIR] [--apply] [--json] [--now MS] [--quiet-ms MS]\n       tide-worktree-maintenance.mjs --retire <worktree-path> [--merge-sha SHA] [--change-id ID] [--merge-task-id ID] [--json] [--root DIR]");
+    console.log("usage: tide-worktree-maintenance.mjs [--root DIR] [--apply] [--json] [--now MS] [--quiet-ms MS] [--retire-idle-days N]\n       tide-worktree-maintenance.mjs --retire <worktree-path> [--merge-sha SHA] [--change-id ID] [--merge-task-id ID] [--json] [--root DIR]");
     return 0;
   }
   if (opts.retire) {
@@ -312,10 +368,33 @@ async function main(argv = process.argv.slice(2)) {
     else console.log(`tide-worktree-maintenance: retire ${res.noop ? `no-op (${res.reason})` : res.already ? "already requested" : "requested"} — ${path.resolve(opts.retire)}`);
     return 0;
   }
+  let idle = null;
+  if (opts.retireIdleDays) {
+    idle = idleRetireCandidates({ root: opts.root, now: opts.now, idleDays: opts.retireIdleDays });
+    if (!idle.ok) {
+      console.error(`tide-worktree-maintenance: ${idle.why}`);
+      return 2;
+    }
+    if (opts.apply) {
+      for (const c of idle.candidates) {
+        try {
+          markRetireRequested({ path: c.path, root: opts.root, now: opts.now });
+          audit(opts.root, { type: "worktree_retire_requested", reason: `idle ${c.idleDays}d`, token: c.token, path: c.path, at: new Date(opts.now).toISOString() });
+        } catch (err) {
+          console.error(`  ✗ retire ${c.token}: ${err?.message ?? err}`);
+        }
+      }
+    }
+  }
   const report = await runMaintenance({ ...opts, minQuietMs: opts.quietMs });
   if (opts.json) console.log(JSON.stringify(report, null, 2));
   else {
     console.log(`tide-worktree-maintenance: root=${opts.root} apply=${opts.apply} entries=${report.entries.length}`);
+    if (idle) {
+      console.log(`  idle≥${opts.retireIdleDays}d 候选 ${idle.candidates.length} 个${opts.apply ? "（已提出退役，仍需过闸门）" : "（只报告，未标记）"}`);
+      for (const c of idle.candidates) console.log(`    retire? ${path.basename(c.path)} — 静默 ${c.idleDays}d`);
+      for (const s of idle.skipped) console.log(`    skip: ${s}`);
+    }
     for (const r of report.entries) {
       console.log(`  ${r.decision} ${path.basename(r.path)}${r.blockers.length ? ` [${r.blockers.join(",")}]` : ""}${r.removed ? " (removed)" : ""}${r.wouldRemove ? " (dry-run)" : ""}`);
     }

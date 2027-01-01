@@ -29,11 +29,46 @@ import {
 const HOME = os.homedir();
 
 // ACP harnesses whose binary is not on PATH by default: catalog id → the
-// absolute install location on this host. A missing entry simply means "probe
-// by name on PATH" (the common case: codex-acp, qwen, gemini, opencode, …).
+// candidate install locations on this host, in preference order. The first
+// candidate that exists wins; no candidate means "probe by name on PATH" (the
+// common case: codex-acp, qwen, gemini, opencode, …).
+//
+// Why doubao lists TWO candidates (measured 2026-12-21, Mac mini M1 / 8GB):
+// `~/.local/share/doubao-native/node_modules/.bin/doubao` is only a symlink to
+// the npm package's `scripts/run.cjs`, which does an update-check round-trip and
+// then `spawn()`s the real Mach-O binary under
+// `~/Library/Application Support/doubao_cli/app/current/doubao`. Spawning the
+// binstub therefore costs one whole extra node process per ACP session (10–12MB
+// RSS, 18 extra PIDs at TIDE_SLOT_TARGET=18) whose only job is argv forwarding.
+// Spawning the native binary directly removes that layer and the per-session
+// update check. The binstub stays as the fallback so a host that only has the
+// npm installation keeps working.
+function doubaoAppBinary() {
+  if (process.platform === "darwin") {
+    return `${HOME}/Library/Application Support/doubao_cli/app/current/doubao`;
+  }
+  if (process.platform === "win32") {
+    const base = process.env.LOCALAPPDATA || `${HOME}/AppData/Local`;
+    return `${base}/doubao_cli/app/current/doubao.exe`;
+  }
+  const dataHome = process.env.XDG_DATA_HOME || `${HOME}/.local/share`;
+  return `${dataHome}/doubao_cli/app/current/doubao`;
+}
+
 const INSTALL_PATHS = Object.freeze({
-  doubao: `${HOME}/.local/share/doubao-native/node_modules/.bin/doubao`,
+  doubao: [
+    doubaoAppBinary(),
+    `${HOME}/.local/share/doubao-native/node_modules/.bin/doubao`,
+  ],
 });
+
+/** First existing path among a candidate list (a bare string works too). */
+function firstExisting(candidates) {
+  for (const p of Array.isArray(candidates) ? candidates : [candidates]) {
+    if (p && !p.includes("undefined/") && existsSync(p)) return p;
+  }
+  return null;
+}
 
 // Friendly model slugs → doubao's own model ids. `doubao acp serve --model`
 // rejects an unknown value by refusing the whole session, so a config written
@@ -81,8 +116,8 @@ export function catalogRowFor(harness) {
 
 /** Where this harness's ACP entrypoint lives on this host, or null. */
 function resolveEntrypoint(row) {
-  const install = INSTALL_PATHS[row.id];
-  if (install && existsSync(install)) return install;
+  const install = firstExisting(INSTALL_PATHS[row.id] ?? []);
+  if (install) return install;
   for (const name of row.execute?.names ?? []) {
     for (const dir of String(process.env.PATH ?? "").split(":")) {
       if (!dir) continue;

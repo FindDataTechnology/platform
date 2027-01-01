@@ -59,7 +59,14 @@ while true; do
       next_id=$(node "$CODE_ROOT/scripts/tide-slot-seat.mjs" "$$" "$want" $used_ids)
       [ -n "$next_id" ] || break
       i=$((i + 1))
-      TIDE_SLOT_ID="$next_id" nohup node "$CODE_ROOT/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
+      # 资源预算（2026-12-21，8GB 机实测超卖）：每个槽位自身 1 条同步连接
+      # (pg-sync worker) + 池上限 TIDE_PG_POOL_MAX。按池默认 20 计算，18 槽
+      # = 18×(1+20)=378 > PG max_connections(300)，必然一半槽位连不上库。
+      # 槽位同一时刻只跑 1 张卡，2 条池连接足够；堆上限压到 256MB 防止单槽
+      # 在 8GB 机上漂到 500MB+。
+      TIDE_SLOT_ID="$next_id" \
+      TIDE_PG_POOL_MAX="${TIDE_SLOT_PG_POOL_MAX:-2}" \
+      nohup node --max-old-space-size="${TIDE_SLOT_HEAP_MB:-256}" "$CODE_ROOT/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
       have=$((have + 1))
     done
     echo "$(date '+%F %T') refilled +$i -> want=$want" >> "$LOG"
