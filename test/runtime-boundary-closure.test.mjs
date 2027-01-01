@@ -85,6 +85,59 @@ test("doubao 自己的会话库 ~/Doubao/chats 进入 allowWrite，~/Doubao 其�
   assert.ok(!settings.filesystem.denyWrite.some((d) => d === `${doubao}*`));
 });
 
+test("macOS srt grants doubao CLI local IPC so real doubao ACP can initialize", () => {
+  const { home, cwd } = world();
+  const settings = settingsOf(compileSandboxPolicy(boundary, { cwd, home, platform: "darwin" }));
+  assert.deepEqual(settings.network.allowUnixSockets, [
+    `/private/tmp/dcli-${process.getuid()}`,
+    path.join(home, "Library/Application Support/doubao_cli/aha_net"),
+  ]);
+  assert.deepEqual(settings.network.allowMachLookup, [
+    "doubao-cli-*",
+    "com.apple.SystemConfiguration.DNSConfiguration",
+    "com.apple.SystemConfiguration.configd",
+    "com.apple.trustd.agent",
+  ]);
+  const linux = settingsOf(compileSandboxPolicy(boundary, { cwd, home, platform: "linux" }));
+  assert.equal(linux.network.allowUnixSockets, undefined, "macOS-only IPC grants must not leak to Linux");
+  assert.equal(linux.network.allowMachLookup, undefined, "macOS-only IPC grants must not leak to Linux");
+});
+
+test("macOS direct-network doubao sessions use the srt filesystem-only launcher", () => {
+  const { home, cwd } = world();
+  const spec = buildSandboxSpawnSpec({
+    command: "/opt/bin/doubao",
+    args: ["acp", "serve", "-y"],
+    env: { HOME: home, PATH: "/usr/bin" },
+    cwd,
+    home,
+    platform: "darwin",
+    boundary,
+    allowedDomains: ["www.doubao.com:443"],
+    directNetwork: true,
+  });
+  assert.equal(spec.command, process.execPath);
+  assert.match(spec.args[0], /lib\/srt-fs-only-launcher\.mjs$/);
+  assert.equal(spec.args[1], "--settings");
+  assert.deepEqual(spec.args.slice(3), ["--", "/opt/bin/doubao", "acp", "serve", "-y"]);
+  assert.equal(spec.enforcement.network, "srt-filesystem-only-unrestricted-network");
+  assert.equal(spec.enforcement.workspaceWrites, "os-sandbox");
+  assert.equal(spec.policy.osSandbox.directNetwork, true);
+  // Other platforms must keep the srt CLI proxy allowlist unchanged.
+  const linux = buildSandboxSpawnSpec({
+    command: "/opt/bin/doubao",
+    args: ["acp", "serve", "-y"],
+    env: { HOME: home, PATH: "/usr/bin" },
+    cwd,
+    home,
+    platform: "linux",
+    boundary,
+    allowedDomains: ["www.doubao.com:443"],
+    directNetwork: true,
+  });
+  assert.equal(linux.enforcement.network, "srt-proxy-allowlist");
+});
+
 test("srt is available on darwin/linux/win32 when the pinned package is installed", () => {
   const { home, cwd } = world();
   for (const platform of ["darwin", "linux", "win32"]) {

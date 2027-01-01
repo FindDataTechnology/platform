@@ -8621,6 +8621,28 @@ export async function openAcpSession({ work, credential, model: requestedModel =
       }
     }
     for (const raw of String(process.env.FACET_SANDBOX_ALLOWED_DOMAINS ?? "").split(",")) addDomainSeed(raw);
+    // doubao 2.41.1 ACP session/new asks its own control plane
+    // (https://www.doubao.com/samantha/skill/list) whether input-skill
+    // permission modes are available. Under srt's allowlist proxy that call
+    // was blocked, so `authorizationModeAvailability()` returned false and
+    // every session/new failed with "所选权限模式不可用". Grant only the
+    // doubao control-plane hosts for doubao CLI sessions, independent of the
+    // model provider base URL.
+    const doubaoAgent = /(^|[\\/])doubao(\.(exe|cmd))?$/i.test(String(agent.command ?? "").trim())
+      || /doubao/i.test(String(agent.id ?? agent.name ?? ""))
+      || harness === "doubao";
+    if (doubaoAgent) {
+      sandboxAllowedDomains.add("www.doubao.com:443");
+      sandboxAllowedDomains.add("accounts.doubao.com:443");
+    }
+    // doubao 2.41.1's native AhaNet HTTP stack ignores HTTP(S)_PROXY and opens
+    // direct TLS sockets, so on macOS the srt allowlist proxy cannot carry its
+    // control-plane preflight or model calls. Keep srt filesystem/read/write
+    // isolation, but drop only the network proxy restriction for doubao
+    // sessions on darwin (measured 2027-01-01; see lib/srt-fs-only-launcher.mjs).
+    const doubaoDirectNetwork = process.platform === "darwin"
+      && (effectiveSandbox.platform ?? process.platform) === "darwin"
+      && doubaoAgent;
     if (!allowedDomainForUrl(credential?.baseUrl)) {
       for (const d of [
         "api.anthropic.com:443",
@@ -8642,6 +8664,7 @@ export async function openAcpSession({ work, credential, model: requestedModel =
         ? { enableWeakerNestedSandbox: true }
         : {}),
       allowedDomains: [...sandboxAllowedDomains],
+      ...(doubaoDirectNetwork ? { directNetwork: true } : {}),
     };
     const policy = compileSandboxPolicy(boundary, {
       cwd: work,
