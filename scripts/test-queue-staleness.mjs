@@ -431,7 +431,12 @@ test("schedulePeriodMs: interval table, and null when it cannot be established",
   assert.equal(schedulePeriodMs({ cron: "0 3 * * *" }), 86_400_000, "a daily cron round is a day long");
   assert.equal(schedulePeriodMs({ cron: "30 8 * * *", tz: "Asia/Shanghai" }), 86_400_000, "cron + tz resolves");
   assert.equal(schedulePeriodMs({ cron: "0 * * * *" }), 3_600_000, "hourly cron stays droppable");
-  assert.equal(schedulePeriodMs({ cron: "0 0 1 1 *" }), 365 * 86_400_000, "yearly cron is a year long");
+  // A yearly cron spans 365 or 366 days depending on whether the leap day falls
+  // inside the current occurrence window (2027-01-01 → 2028-01-01 is 366 days).
+  // Pin "about a year", not one hard-coded calendar year.
+  const yearlyMs = schedulePeriodMs({ cron: "0 0 1 1 *" });
+  assert.ok(yearlyMs === 365 * 86_400_000 || yearlyMs === 366 * 86_400_000,
+    `yearly cron is a year long (365 or 366 days), got ${yearlyMs}`);
   assert.equal(schedulePeriodMs({ cron: "not a cron" }), null, "unparseable schedule is unknown, not exempt");
 });
 

@@ -36,7 +36,9 @@ import fs from "node:fs";
 // make-up policy, NOT the initial arming — measured: probe with CATCHUP=0 still
 // ticked triggers=1). CI ran 08:24Z green / 09:51Z and 10:26Z red on identical
 // code; local CST is outside the window so it always passed. An annual window
-// (Jan 1 00:00) can never fall inside the test's runtime.
+// (Jan 1 00:00) still hit on 2027-01-01 00:xx UTC, so pick a month six months
+// out from the running clock: no occurrence can ever land in the lastRun=now-1h
+// window, on any calendar day.
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cron-interrupt-"));
 process.env.CRON_STORAGE_PATH = tmpRoot;
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
@@ -61,10 +63,11 @@ test.after(() => {
 });
 
 // A fleet-tagged running record, exactly the shape a live restart leaves.
+const fixtureCronMonth = ((new Date().getUTCMonth() + 6) % 12) + 1;
 const runningRecord = (over = {}) => ({
   id: "job_1",
   type: "recurring",
-  cron: "0 0 1 1 *",
+  cron: `0 0 1 ${fixtureCronMonth} *`,
   prompt: "日报",
   preset: "daily-report",
   state: "running",
