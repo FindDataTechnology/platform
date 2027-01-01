@@ -15,10 +15,10 @@
 ## Windows 上的落点
 
 - `C:\facet\fleet.json`（node 段，见 example）
-- `C:\facet\live-stage-watch-tool.mjs`
+- `D:\live-stage\ops\live-stage-watch-tool.mjs`（与仓库 `live-stage/ops/` 同构；`ROOT` 默认取脚本目录的 `..` = `D:\live-stage`）
 - `C:\facet\fleet-node.cmd`
 - 计划任务（AtLogon，Interactive/chengsi，MultipleInstances=IgnoreNew，无超时）：
-  - `FacetLiveStageWatchTool` → `node C:\facet\live-stage-watch-tool.mjs`
+  - `FacetLiveStageWatchTool` → `node D:\live-stage\ops\live-stage-watch-tool.mjs`
   - `FacetWorkNode` → `cmd /c C:\facet\fleet-node.cmd`（批处理里 `:loop` 守着 node：进程挂了 5 秒后自动拉起，
     实测 kill 后 ~10s 新 pid 回来、心跳续上。任务设置里的 RestartCount/RestartInterval 也填了 999/1min，
     但实测 Task Scheduler 没在 1 分钟内拉起失败任务，所以自愈以 cmd 循环为准）
