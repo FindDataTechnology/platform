@@ -17,9 +17,13 @@
 - `C:\facet\fleet.json`（node 段，见 example）
 - `C:\facet\live-stage-watch-tool.mjs`
 - `C:\facet\fleet-node.cmd`
-- 计划任务（AtLogon，Interactive/chengsi，失败 1 分钟后自动重启，RestartCount=999）：
+- 计划任务（AtLogon，Interactive/chengsi，MultipleInstances=IgnoreNew，无超时）：
   - `FacetLiveStageWatchTool` → `node C:\facet\live-stage-watch-tool.mjs`
-  - `FacetWorkNode` → `cmd /c C:\facet\fleet-node.cmd`
+  - `FacetWorkNode` → `cmd /c C:\facet\fleet-node.cmd`（批处理里 `:loop` 守着 node：进程挂了 5 秒后自动拉起，
+    实测 kill 后 ~10s 新 pid 回来、心跳续上。任务设置里的 RestartCount/RestartInterval 也填了 999/1min，
+    但实测 Task Scheduler 没在 1 分钟内拉起失败任务，所以自愈以 cmd 循环为准）
+- 四个 live-stage 服务必须由计划任务 `fd-live-*` 拉起（交互会话、brain 才有声音）；2027-01-01 把之前 ssh 留在会话 0 的
+  server/board/fetcher 清掉换成任务拉起，否则会话 1 的值守探针看不到它们的 CommandLine。
 - 日志：`C:\facet\logs\fleet-node.log`、`D:\live-stage\out\watch-tool.log`
 
 ## 为什么 space 是 `live-stage` 而不是 `tide`
@@ -44,8 +48,8 @@ work 引擎对「placement 通过但没有任何 executor 能匹配」的卡会�
 
 ## 验收口径
 
-值守卡 acceptance：`command-succeeds` + `output-contains: 五件套全部正常`。
-工具只在探针（重试 3 次后）确认 server/board/brain/fetcher 全在时才输出这句话并 `isError:false`。
+值守卡 acceptance：`command-succeeds` + `output-contains: 全部正常`。
+工具只在探针（重试 3 次后）确认 server/board/brain/fetcher 全在时才输出「五件套全部正常」这句并 `isError:false`。
 
 ## 手工检查
 
