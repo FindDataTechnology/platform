@@ -6,31 +6,31 @@ bindings:
   story: us-agent-communication-orchestration-loop
   scenario: acc-agent-communication-orch-1
   title: agent-communication 领域的长程编排与自迭代闭环
-  evidenceMode: mock
-  note: agent-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-orchestration-loop --scenario acc-agent-communication-orch-1：读取真实 product-blueprints/agent-communication.yaml 与 verification/bindings 分片做 Goal Loop 切包巡检，实测切出 7 个互不重叠工作包、每包 ≥2 条验收命令、治理模板 batch-ci-release@1 强制批次 CI 显式发布；wrapper 用例实跑通过，无桩。
   tests:
   - kind: node
-    file: lib/domain-orchestration.test.mjs
+    file: lib/test/agent-comm-orch-stories.test.mjs
 - id: bind-agent-communication-orch-2
   blueprint: product-blueprints/agent-communication.yaml
   story: us-agent-communication-acp-packet-parallel
   scenario: acc-agent-communication-pkt-1
   title: agent-communication 的 18 槽工作包切分与 ACP 并行派发
-  evidenceMode: mock
-  note: agent-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-acp-packet-parallel --scenario acc-agent-communication-pkt-1：基于真实蓝图故事与 7 个工作包计划校验槽位，实测 7 包占 7 个互不重复槽位且不超全局上限 18；wrapper 用例实跑通过，无桩。
   tests:
   - kind: node
-    file: lib/domain-orchestration.test.mjs
+    file: lib/test/agent-comm-orch-stories.test.mjs
 - id: bind-agent-communication-orch-3
   blueprint: product-blueprints/agent-communication.yaml
   story: us-agent-communication-evidence-self-iteration
   scenario: acc-agent-communication-iter-1
   title: agent-communication 场景级验证绑定与自迭代收敛
-  evidenceMode: mock
-  note: agent-communication 领域编排模式确定性巡检：由 lib/domain-orchestration.test.mjs 校验蓝图故事 Given/When/Then 与绑定完整性。
+  evidenceMode: real
+  note: 真子进程运行 scripts/test-domain-orchestration-stories.mjs --story us-agent-communication-evidence-self-iteration --scenario acc-agent-communication-iter-1：扫描真实 verification/bindings/agent-communication.yaml，实测 20 条绑定全部指向真实存在测试文件且本场景已登记；wrapper 用例实跑通过，无桩。
   tests:
   - kind: node
-    file: lib/domain-orchestration.test.mjs
+    file: lib/test/agent-comm-orch-stories.test.mjs
 - id: bind-agent-communication-facet-a1
   blueprint: product-blueprints/agent-communication.yaml
   story: us-facet-agent-comm
