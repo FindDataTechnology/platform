@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 18
+version: 19
 updated: '2027-01-01'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -415,7 +415,7 @@ user_stories:
   as_a: r-domain-owner
   i_want: 把领域解决方案收敛成少量通用 solution（只声明要挂哪些 ability），把内嵌在 pack 里的技能上收到 Ability 层，并用一道静态闸在改动时拦住回退
   so_that: 每个领域保留少数可长期迭代的解决方案，能力被多个方案复用、按版本升级，而不是几百个互不知情、没人能说清挂了什么的 pack
-  status: draft
+  status: ready
   links:
     changes:
     - ability-pack-layering-gate
@@ -585,6 +585,9 @@ user_stories:
     then: 17 领域 pinned=17、behind=0、module-gap=0，validate-abilities 19 abilities / 4 packs / 0 errors；ability-composition 门以真实交付面与语义引用（kit=meeting@1.0.0, packs=live-stage,zhiyu）通过；其余领域 ability-kits 缺口由 patrol 生成 ability-kit-<domain> active change
 
 history:
+- version: 19
+  date: '2027-01-01'
+  note: us-ability-pack-layering 置 ready：ability-layering-gate 的负例从已迁移的「ERP 计费规则与费用团队」改为仍红的「ERP 仓配分销值守团队」，并将 workflow 文件自身纳入 pull_request/push 路径触发；公开仓 main 连续两次 workflow success（53135953707 / 53136149764），不手改 verified。
 - version: 18
   date: '2027-01-01'
   note: 收严 Ability 组装验收门并落地 meeting@1.0.0 样板：validateAbilityComposition 要求交付面真实入口/tests/tool 契约/component props-events/dashboard spec+widgets+宿主注入，auditAbilityComposition 要求至少一个完整 kit 被 ≥2 pack 语义引用；abilities/meeting 四面交付并接入 MeetingRoomPage，packs/zhiyu 与 packs/live-stage 声明 abilityRefs；domain-docs-patrol 新增 ability-kit 缺口检测与 ability-kit-<domain> active change 入队；validate-abilities 19 abilities / 4 packs / 0 errors（同时纳入快照清理后的蓝图文本并 resolve 规范锁版本）。
