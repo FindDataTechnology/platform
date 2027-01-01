@@ -107,7 +107,7 @@ Tide 主泵（`cloud.finddata.tide-dispatch`）与辅助 worker（`tide-ci-reade
 sync
 ```
 
-`sync` 内部有 45 秒 debounce（连续提交会合并到下一批）、180 秒最长等待（远端持续高频提交时仍会收敛并构建当前最新提交）与单写者锁；构建失败时 300 秒内不重复重试同一失败提交，可用 `--force` 立即重试。web 前端构建按真实构建输入（`facet/web` 除 `public/`、`web/src`、`packages`、`scripts/check-locales.js`）与共享依赖 lock 元数据生成缓存 key（`runtimeDir/web-build-cache/`，保留最近 3 份并复制进 release，不需要手工 seed）：只有这些输入变化的提交才真正跑 `npm run build`，纯后端/脚本/文档/`public` 改动直接复用缓存 dist 并把新 release 的 `public/` 覆盖进去，避免 18 并发下每次构建 10+ 分钟导致 runtime 跟不上 main。`git fetch` 写入 runtime 私有 ref `refs/facet-runtime/remotes/<branch>` 并在失败时重试，避免与 Tide 等并发 fetch 更新共享 `refs/remotes/origin/main` 时触发 `incorrect old value provided`。
+`sync` 内部有 45 秒 debounce（连续提交会合并到下一批）、180 秒最长等待（远端持续高频提交时仍会收敛并构建当前最新提交）与单写者锁；构建失败时 300 秒内不重复重试同一失败提交，可用 `--force` 立即重试。web 前端构建**不在本机跑**（用户 2027-01-02 规则：不允许本地大型构建）：`facet/web` 的生产 dist 由 `.github/workflows/facet-web-dist.yml` 在 GitHub 上构建，按构建输入的内容寻址 id（`scripts/facet-web-dist-id.mjs` = `WEB_DIST_INPUT_PATHS` 各子树 git tree id 的 sha256 前 16 位，取 tree id 而不是 commit sha，所以 gitee 提交与 GitHub 快照提交只要输入树相同就得到同一个 id）发布为 artifact `facet-web-dist-<id>`；`sync` 用已登录的 `gh api` 查到 artifact 后解包进 `runtimeDir/web-dist-cache/<id>/`（保留最近 3 份）并复制进 release。artifact 还没出来不算失败：`sync` 记 `lastSkip.reason="waiting-github-web-dist"` 并保持轮询（不写 `failedSha` 退避），这样 18 并发下也不用在本机等 30+ 分钟 vite。旧的真本地构建只在 `runtimeDir/web-build-cache/<cacheKey>` 命中（历史遗留缓存）或显式设 `config.localWebBuild === true` 时才会发生——`web-build-cache` 的 key 覆盖 `facet/web` 除 `public/`、`web/src`、`packages`、`scripts/check-locales.js` 与共享依赖 lock 元数据，纯后端/脚本/文档/`public` 改动直接复用它并把新 release 的 `public/` 覆盖进去。`git fetch` 写入 runtime 私有 ref `refs/facet-runtime/remotes/<branch>` 并在失败时重试，避免与 Tide 等并发 fetch 更新共享 `refs/remotes/origin/main` 时触发 `incorrect old value provided`。
 
 状态面：
 

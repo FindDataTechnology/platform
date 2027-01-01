@@ -201,9 +201,18 @@ node scripts/ops-cli.mjs nodes
 node scripts/ops-cli.mjs events --node win-xinru3 --since 24h
 node scripts/ops-cli.mjs identities
 
-# 5) 端到端验收（真 PG + 真代理进程；撤销后上报必须 403）
+# 5) 下发受控动作 → 机器在下次上报时领活并回执（首版白名单只有只读 runDiagnostic）
+#    服务端：POST /api/ops/act {nodeId, action, args}       ← 人/运维岗，机器不能自己派活
+#    机器侧：report 的响应里直接带 pendingActions，代理执行后 POST /api/ops/act-result 自证
+node scripts/ops-cli.mjs actions            # 看白名单（每项标明是否改机器）
+node scripts/ops-cli.mjs requests           # 看下发/回执账本
+
+# 6) 端到端验收（真 PG + 真代理进程；含"下发→执行→回执"闭环；撤销后上报必须 403）
 node scripts/ops-e2e.mjs            # 用 PG（facet_work / fleet schema）
 node scripts/ops-e2e.mjs --sqlite   # 无 PG 时的本地演练
+
+# 7) Windows 节点（只出站，计划任务每分钟跑一次 once）
+#    .\scripts\ops-agent-windows.ps1 -Url http://<platform> -JoinToken jt_xxx
 ```
 
 环境变量：
@@ -213,7 +222,22 @@ node scripts/ops-e2e.mjs --sqlite   # 无 PG 时的本地演练
 | `OPS_LEDGER_PG_URL` | 账本库连接（与 `work_nodes` 同库同 schema） | `FACET_WORK_STORE_URL` → `postgres://fleetwork@127.0.0.1:5432/facet_work` |
 | `OPS_LEDGER_SCHEMA` | 账本 schema | `fleet` |
 | `FACET_HOME` | 代理本地状态根（私钥与凭据） | `$HOME` |
+| `OPS_CA_PRIVATE_KEY_PEM` / `OPS_CA_KEY_ID` | 用 KMS/外部托管的 CA 私钥覆盖库里那把（多实例或轮换时用） | 无；否则首启生成一行 `ops_ca` 并复用 |
+| `OPS_SERVICE_NAMES` | 代理探哪些服务的存活（逗号分隔，按名字匹配） | POSIX `facet-service,postgres`；Windows `node,postgres` |
 
 装配（生产）：`registerOpsRoutes(app, { service, authorize })`，`authorize({req, action})` 接平台 RBAC——
 `ops.join` / `ops.act` 为写面，`ops.view` 为读面；未接线时 fail-closed（503）。
-`ops.*` 的 ability 投影下一步接 `facet/index.js` 的 `registerAbilityOpsRoutes`（与 12 条平台看板同一 envelope）。
+`ops.*` 的 ability 投影已接 `facet/index.js` 的 `registerAbilityOpsRoutes`（与 12 条平台看板同一 envelope）。
+
+### 8.1 三件"不做就会出假象"的机制
+
+1. **CA 必须跨重启稳定**。进程重启换 CA，所有已签发凭据同时验签失败，表现出来是"机器集体掉线"。
+   所以 CA 落 `ops_ca` 一张单行表：先读，没有才生成，插入用 `ON CONFLICT DO NOTHING` 后再读一次，
+   并发启动以库里那行为准。环境变量可作为覆盖（KMS 托管场景）。
+2. **心跳缺口要有机制去记，而不是等人问**。`facet/index.js` 起一个 60s 的 `setInterval`（`unref`），
+   扫 `work_nodes` 的静默节点，按 `gapKey = nodeId:lastHeartbeatAt` 幂等写 `heartbeat.gap`——
+   同一段静默只记一条，恢复后再掉才是新缺口。这样"三天前就断了"不会变成"刚才才发现"。
+3. **动作只有一个入口**。下发走 `POST /api/ops/act`，取活塞在 report 的响应里（不另开轮询面），
+   回执走 `POST /api/ops/act-result` 并用 bodyHash 覆盖 `nodeId/actionId/state/result` 自证；
+   超时由巡检扫成 `expired` 并留 warn。首版白名单只开只读的 `runDiagnostic`——
+   改机器（`installComponent`/`restartService`）要等审批门与幂等在真机跑顺再开。

@@ -261,11 +261,11 @@ test("全领域注册表：30 个领域全部登记，http-api 域都必须绑�
   }
 });
 
-test("acp-chat 内部系统：清单 45 动作与 Express 扫描 45 路由一致，28 写路由与运行时 wire 表同资源同动作", () => {
+test("acp-chat 内部系统：清单 46 动作与 Express 扫描 46 路由一致，28 写路由与运行时 wire 表同资源同动作", () => {
   const m = normalizeServiceManifest(load("acp-chat"));
   const scanned = scanRepoRoutes(ROOT, m.scan);
   assert.equal(scanned.missingFiles.length, 0);
-  assert.equal(scanned.routes.length, 45);
+  assert.equal(scanned.routes.length, 46);
   const cov = checkManifestCoverage(m, scanned.routes);
   assert.equal(cov.ok, true, cov.errors.join("；"));
   assert.deepEqual(cov.uncoveredWrites, []);

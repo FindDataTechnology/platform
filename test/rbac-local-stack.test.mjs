@@ -94,7 +94,7 @@ test("Coding 工作区 acp-chat 清单已切 enforce 并纳入本地栈角色隔
   assert.equal(m.mode, "enforce");
   assert.equal(m.rollout.stage, "enforce");
   assert.equal(m.identity.require, true);
-  assert.equal(m.actions.length, 45);
+  assert.equal(m.actions.length, 46);
   assert.deepEqual(m.roles.map((r) => r.id), ["viewer", "reviewer", "coder", "admin"]);
   const script = fs.readFileSync(path.join(ROOT, "scripts/rbac-local-stack.mjs"), "utf8");
   assert.match(script, /HOST_INTERNAL_SERVICES\s*=\s*\["acp-chat"\]/);

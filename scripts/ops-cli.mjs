@@ -68,8 +68,30 @@ try {
     const out = await service.opsIdentities({});
     if (json) console.log(JSON.stringify(out, null, 2));
     else for (const line of renderIdentities(out)) console.log(line);
+  } else if (cmd === "actions") {
+    const out = await service.opsActions({});
+    if (json) console.log(JSON.stringify(out, null, 2));
+    else if (out.ok === false) console.log(`不可读：${out.reason}`);
+    else if (!out.data?.length) console.log(`受控动作白名单为空`);
+    else
+      for (const a of out.data) {
+        console.log(`${a.id}\t${a.mutating ? "改机器" : "只读"}\t${a.scope}\t${a.title}`);
+      }
+    if (!json && out.recent?.length) {
+      console.log(`\n最近下发 ${out.recent.length} 条：`);
+      for (const r of out.recent) console.log(`  ${r.actionId}\t${r.nodeId}\t${r.action}\t${r.state}`);
+    }
+  } else if (cmd === "requests") {
+    const out = await service.actionRows({ nodeId: opts.node ?? null, limit: Number(opts.limit ?? 20) });
+    if (json) console.log(JSON.stringify(out, null, 2));
+    else if (!out.length) console.log("动作账本为空（还没有下发过）");
+    else
+      for (const r of out) {
+        const when = r.createdAt ? new Date(r.createdAt).toISOString().slice(11, 19) : "-";
+        console.log(`${when}\t${r.nodeId}\t${r.action}\t${r.state}\t${r.actionId}`);
+      }
   } else {
-    console.error(`未知命令: ${cmd}（可用 nodes / verdict / events / identities）`);
+    console.error(`未知命令: ${cmd}（可用 nodes / verdict / events / identities / actions / requests）`);
     process.exitCode = 1;
   }
 } finally {

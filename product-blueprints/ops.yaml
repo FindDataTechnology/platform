@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 23
+version: 24
 updated: '2027-01-02'
 vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
 problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧
@@ -471,6 +471,10 @@ user_stories:
     given: facet 的运维写面（签发 join token / 下发动作）绑在所有接口上，本机 owner 免登录
     when: 一个非回环地址上的进程（tailnet / 局域网），或一个非人类身份的 Agent，请求签发机器凭据或下发动作
     then: 一律拒绝（403）；只有「回环 + 人类账号」能签发。读面 ops.view 不受此限——Agent 必须能看，否则 AI 看不见机器就等于人看不见机器
+  - id: A5
+    given: 平台进程重启（或并发启动两个实例）
+    when: 重启后再验签一台已登记机器用旧凭据做的上报
+    then: 仍然通过——CA 私钥落 ops_ca 单行表并在启动时先读（插入 ON CONFLICT DO NOTHING 后再读，并发以库里那行为准）。换 CA 会让所有已签发凭据同时失效，表现出来像"机器集体掉线"，这不是可接受的默认行为
 - id: us-node-events-replayable
   title: 机器的经历按时间可回放，且改不了历史
   as_a: 运维岗
@@ -496,6 +500,31 @@ user_stories:
     given: 查询窗口早于事件保留期，且账本里确实没有窗口内数据
     when: 回放该窗口
     then: 返回 outsideWindow:true 并给出原因，不拿空数组冒充「这段时间什么都没发生」
+- id: us-heartbeat-gap-recorded
+  title: 机器静默由机制记录，不是等人问才发现
+  as_a: 运维岗
+  i_want: 平台按周期扫静默机器，把「这段静默」写成幂等事件；恢复后再掉算新缺口
+  so_that: 「AI 看不见机器」不会退化成「没人知道已经断了 14 小时」
+  status: ready
+  roles:
+  - r-oncall
+  - r-owner
+  links:
+    changes:
+    - establish-tide-ops-capability
+  acceptance:
+  - id: A1
+    given: work_nodes 里一台机器最后一次心跳已超 staleAfterMs，且这段静默还没记过
+    when: 巡检扫一次（facet 常驻 60s 一次，unref，不靠某个会话想起来）
+    then: 写一条 heartbeat.gap（静默超 10 倍阈值记 error，否则 warn），payload 带 gapKey=nodeId:lastHeartbeatAt
+  - id: A2
+    given: 同一段静默已经记过
+    when: 下一次巡检
+    then: 不重复写（gaps=0）——判重靠回放比对 gapKey，不靠对 payload 做 LIKE 匹配
+  - id: A3
+    given: 机器恢复心跳后又掉线
+    when: 巡检扫一次
+    then: 新 gapKey 产生新的一条 heartbeat.gap。实测：接入当天首轮巡检对 6 台静默机器（9.9h/14h）各记 1 条 error，重复巡检不再增加
 - id: us-ops-agent-answers-without-web
   title: 运维读面不经公网网页，会话与命令行直接问机器
   as_a: 运维岗
@@ -522,11 +551,11 @@ user_stories:
     when: 跑 node scripts/ops-cli.mjs verdict 与 nodes
     then: 直接输出等级、逐条判据与机器状态表（含静默时长），不依赖任何网页
 - id: us-controlled-component-install
-  title: 运维岗能按白名单与审批给机器装组件，装了什么有回执
+  title: 运维岗能按白名单给机器派活，机器执行并回执，事后有账
   as_a: 运维岗
-  i_want: 受控动作（诊断/装组件/重启服务）走注册表 + 审批 + 幂等 + 回执，白名单外一律拒绝
-  so_that: 「上去装个能回答问题的组件」不是靠 ssh 手打，事后有账可查
-  status: draft
+  i_want: 受控动作（诊断/装组件/重启服务）走注册表 + 幂等 + 回执，白名单外一律拒绝；改机器的动作默认关着
+  so_that: 「上去装个能回答问题的组件」不是靠 ssh 手打，事后有账可查，机器也不会被一条误发指令改坏
+  status: ready
   roles:
   - r-oncall
   - r-owner
@@ -535,10 +564,25 @@ user_stories:
     - establish-tide-ops-capability
   acceptance:
   - id: A1
-    given: 受控动作注册表当前为空（执行器未接线）
-    when: 调 ops.actions，并对一台机器请求 installComponent
-    then: ops.actions 返回空列表并说明「尚未开放」；请求返回 403 ACTION_NOT_ALLOWED，且账本里没有任何 action.* 事件
+    given: 受控动作注册表（代码内白名单）
+    when: 调 ops.actions；对一台机器请求 installComponent
+    then: ops.actions 每项标明 id/mutating/scope（当前只有只读的 runDiagnostic）；installComponent 返回 403 ACTION_NOT_ALLOWED，且账本里没有任何 action.* 事件——被拒的动作不留痕，也不排队
+  - id: A2
+    given: 运维岗对某台机器下发 runDiagnostic（202 accepted）
+    when: 该机器下一次上报
+    then: 上报响应里直接带回 pendingActions（accepted→running 由 CAS 取活，两台机器不会抢到同一单），机器执行后 POST act-result；账本里 action.request 与 action.result 都在，ops.actionRequests 显示 state=done 且带 result——不新开轮询面，动作只有一个入口
+  - id: A3
+    given: 一条已下发但机器一直没来领的动作
+    when: 超过 TTL（默认 10 分钟）后巡检扫一次
+    then: 状态转 expired 并写一条 warn 级 action.result 事件——静默超时必须显形，不能一直挂在 accepted 里假装还在等
+  - id: A4
+    given: 同一 actionId 被重复下发（重试/网络抖动）
+    when: 第二次请求同一个 actionId
+    then: 返回 deduplicated 且账本里只有一行、只有一条 action.request——幂等靠主键，不靠调用方小心
 history:
+- version: 24
+  date: '2027-01-02'
+  note: '把上一轮列出的剩余项收口：① CA 跨重启持久化（ops_ca 单行表，先读后生成，ON CONFLICT 后再读；换 CA 会让所有凭据同时失效、表现得像机器集体掉线）——us-machine-identity-per-host A5；② 心跳缺口由机制记录（facet 60s 巡检 + gapKey 幂等；实测 6 台静默机器各记 1 条 error）——新增 us-heartbeat-gap-recorded；③ 受控动作闭环打通（下发 202 → report 带回 pendingActions 取活 → 回执自证 → 账本 action.request/action.result；超时 expired 显形；同 actionId 幂等）——us-controlled-component-install 由 draft 升 active，A1 重写并补 A2/A3/A4；④ 代理补 Windows 采集面（CIM 取系统盘 + Get-Process 探服务；parseWindowsDisk 纯函数带负例）与计划任务安装脚本。测试：test/ops-actions.test.mjs(10) + test/ops-agent-windows.test.mjs(2)，全量 ops 38 条全绿；真 PG e2e 17 步全绿（含动作闭环）；临时实例实测 CA 首启 generated → 重启 ledger（同 keyId）与 ability op 六个读面 200。'
 - version: 23
   date: '2027-01-02'
   note: 'us-machine-identity-per-host 增 A4：机器凭据的签发面只允许「回环 + 人类账号」，读面 ops.view 对 Agent 开放。来源是一次真实实测——接线后未认证的 POST /api/ops/join 回了 201 + 明文 token（本机 owner 免登录 + 8787 绑所有接口）；收口抽成 facet/ops-authorize.js 纯函数，6 条单测（test/ops-authorize.test.mjs）。同时 ability op 读面接通（ops.nodes/ops.verdict/ops.identities/ops.actions 真实例 200）。'

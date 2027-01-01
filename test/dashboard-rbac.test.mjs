@@ -167,7 +167,7 @@ test("evaluate：五个看板动作都在已知动作集里，未知动作仍 fa
   // 通用五动词保持原样（前端下拉据此渲染），看板动作是追加的一层
   assert.deepEqual([...ACTIONS], ["read", "create", "update", "delete", "call"]);
   // 看板五动作 + 云端访问五动作都进同一颗裁决点，未知动作仍然 fail-closed。
-  assert.equal(KNOWN_ACTIONS.length, 18);
+  assert.equal(KNOWN_ACTIONS.length, 20);
   for (const action of [...DASHBOARD_ACTIONS, ...CLOUD_ACCESS_ACTIONS]) {
     const verdict = evaluate({ principal: { kind: "user", id: "u" }, action, resource: "dashboard:x", policies: [] });
     assert.equal(verdict.verdict, "default-allow", `${action} 应是已知动作`);

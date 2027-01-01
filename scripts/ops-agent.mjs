@@ -15,6 +15,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
@@ -93,38 +94,91 @@ function collect() {
     },
   });
 
-  // volumes（磁盘压力）
-  const df = sh("df", ["-k", "/"]);
-  if (df) {
-    const line = df.split("\n").find((l, i) => i > 0 && l.trim());
-    const parts = (line ?? "").split(/\s+/).filter(Boolean);
-    const usedPct = parts[4] ? Number(String(parts[4]).replace("%", "")) : null;
-    if (Number.isFinite(usedPct)) {
-      events.push({
-        kind: "disk.pressure",
-        subject: "/",
-        severity: usedPct >= 90 ? "warn" : "info",
-        payload: { usedPct, usedKB: Number(parts[2] ?? 0), availKB: Number(parts[3] ?? 0) },
-      });
-    }
+  // volumes（磁盘压力）：POSIX 用 df，Windows 用 CIM。
+  const disk = diskPressure();
+  if (disk) {
+    events.push({
+      kind: "disk.pressure",
+      subject: disk.subject,
+      severity: disk.usedPct >= 90 ? "warn" : "info",
+      payload: { usedPct: disk.usedPct, usedKB: disk.usedKB, availKB: disk.availKB },
+    });
   }
 
   // services：只看几个已登记的服务是否在跑（不扫全进程命令行）
-  const ps = sh("ps", ["-axo", "pid,comm"]);
-  if (ps) {
-    const lines = ps.split("\n");
-    for (const name of ["facet-service", "postgres"]) {
-      const hit = lines.find((l) => l.includes(name));
-      events.push({
-        kind: "service.state",
-        subject: name,
-        severity: hit ? "info" : "warn",
-        payload: { state: hit ? "running" : "missing", pid: hit ? Number(hit.trim().split(/\s+/)[0]) : null },
-      });
-    }
+  for (const svc of serviceStates()) {
+    events.push({
+      kind: "service.state",
+      subject: svc.name,
+      severity: svc.running ? "info" : "warn",
+      payload: { state: svc.running ? "running" : "missing", pid: svc.pid },
+    });
   }
 
   return events;
+}
+
+const IS_WIN = process.platform === "win32";
+
+function ps(command) {
+  return sh("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command]);
+}
+
+/** Windows 版 df：只取第一个固定盘（系统盘），不猜其它盘。返回 null 表示"这次采不到"。 */
+export function parseWindowsDisk(raw) {
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw);
+    const size = Number(d?.Size);
+    const free = Number(d?.FreeSpace);
+    if (!Number.isFinite(size) || !Number.isFinite(free) || size <= 0) return null;
+    return {
+      subject: String(d?.DeviceID ?? "C:"),
+      usedPct: Math.round(((size - free) / size) * 100),
+      usedKB: Math.round((size - free) / 1024),
+      availKB: Math.round(free / 1024),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function diskPressure() {
+  if (IS_WIN) {
+    return parseWindowsDisk(
+      ps(
+        'Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3 and DeviceID=\'C:\'" | Select-Object DeviceID,Size,FreeSpace | ConvertTo-Json -Compress',
+      ),
+    );
+  }
+  const df = sh("df", ["-k", "/"]);
+  if (!df) return null;
+  const line = df.split("\n").find((l, i) => i > 0 && l.trim());
+  const parts = (line ?? "").split(/\s+/).filter(Boolean);
+  const usedPct = parts[4] ? Number(String(parts[4]).replace("%", "")) : null;
+  if (!Number.isFinite(usedPct)) return null;
+  return { subject: "/", usedPct, usedKB: Number(parts[2] ?? 0), availKB: Number(parts[3] ?? 0) };
+}
+
+const DEFAULT_SERVICES = IS_WIN ? ["node", "postgres"] : ["facet-service", "postgres"];
+
+function serviceStates(names = (process.env.OPS_SERVICE_NAMES ? process.env.OPS_SERVICE_NAMES.split(",") : DEFAULT_SERVICES)) {
+  if (IS_WIN) {
+    return names.map((name) => {
+      const out = ps(
+        `$p = Get-Process -Name '${String(name).replace(/'/g, "''")}' -ErrorAction SilentlyContinue | Select-Object -First 1; if ($p) { "$($p.Id)" }`,
+      );
+      const pid = out ? Number(out.trim()) : null;
+      return { name, running: Number.isFinite(pid) && pid > 0, pid: Number.isFinite(pid) ? pid : null };
+    });
+  }
+  const table = sh("ps", ["-axo", "pid,comm"]);
+  if (!table) return [];
+  const lines = table.split("\n");
+  return names.map((name) => {
+    const hit = lines.find((l) => l.includes(name));
+    return { name, running: Boolean(hit), pid: hit ? Number(hit.trim().split(/\s+/)[0]) : null };
+  });
 }
 
 async function post(url, payload) {
@@ -179,6 +233,57 @@ async function maybeRotate({ nodeId, state, url }) {
   return next;
 }
 
+/** runDiagnostic：只读采集（不改机器状态）。Windows 上 df/ps 不存在就少那几项，不假装。 */
+function runDiagnostic() {
+  const events = collect();
+  return {
+    host: os.hostname(),
+    platform: `${process.platform}-${process.arch}`,
+    release: os.release(),
+    uptimeSec: Math.round(os.uptime()),
+    loadavg: os.loadavg().map((n) => Number(n.toFixed(2))),
+    cpuCount: os.cpus()?.length ?? null,
+    memTotalMB: Math.round(os.totalmem() / 1048576),
+    memFreeMB: Math.round(os.freemem() / 1048576),
+    volumes: events.filter((e) => e.kind === "disk.pressure").map((e) => ({ subject: e.subject, ...e.payload })),
+    services: events.filter((e) => e.kind === "service.state").map((e) => ({ subject: e.subject, ...e.payload })),
+    collectedAt: Date.now(),
+  };
+}
+
+/**
+ * 执行一条下发动作并回执。白名单之外的动作用 failed 回执——"代理不认识"必须让
+ * 平台看见（否则动作会静默挂到 expired，看起来像网络问题）。
+ */
+async function executeAction({ url, nodeId, state, action }) {
+  const privateKey = crypto.createPrivateKey(state.privateKeyPem);
+  let outcome = "done";
+  let result = null;
+  if (action?.action === "runDiagnostic") {
+    try {
+      result = runDiagnostic();
+    } catch (error) {
+      outcome = "failed";
+      result = { error: String(error?.message ?? error) };
+    }
+  } else {
+    outcome = "failed";
+    result = { error: `本机代理不认识动作 ${action?.action}` };
+  }
+  const bodyHash = bodyHashOf({ nodeId, actionId: action.actionId, state: outcome, result });
+  const proof = buildProof({ privateKey, method: "POST", path: "/api/ops/act-result", bodyHash });
+  const out = await post(`${url}/api/ops/act-result`, {
+    nodeId,
+    credential: state.credential,
+    proof,
+    bodyHash,
+    actionId: action.actionId,
+    state: outcome,
+    result,
+  });
+  return { actionId: action.actionId, action: action.action, outcome, status: out.status, ok: Boolean(out.body?.ok), code: out.body?.code ?? null };
+}
+
 async function cmdOnce({ url, "node-id": nodeFlag }) {
   const nodeId = nodeFlag || DEFAULT_NODE_ID;
   let state = loadState(nodeId);
@@ -190,6 +295,12 @@ async function cmdOnce({ url, "node-id": nodeFlag }) {
   const proof = buildProof({ privateKey, method: "POST", path: "/api/ops/report", bodyHash });
   const out = await post(`${url}/api/ops/report`, { nodeId, credential: state.credential, proof, bodyHash, events });
   console.log(JSON.stringify({ status: out.status, ok: Boolean(out.body?.ok), accepted: out.body?.accepted, code: out.body?.code, events: events.length }));
+  // 上报的响应顺带带回待执行动作：动作只有一个入口，机器不需要另开常驻轮询。
+  const pending = Array.isArray(out.body?.pendingActions) ? out.body.pendingActions : [];
+  for (const action of pending) {
+    const receipt = await executeAction({ url, nodeId, state, action });
+    console.log(JSON.stringify({ receipt }));
+  }
   if (!out.body?.ok) process.exitCode = 2;
 }
 
@@ -235,7 +346,11 @@ async function main() {
   process.exit(1);
 }
 
-main().catch((error) => {
-  console.error(`[ops-agent] 失败: ${error?.message ?? error}`);
-  process.exit(1);
-});
+// 只有被直接执行才跑 CLI；被测试 import 时不得触发 main（否则一条 import 就会去连平台）。
+const isEntry = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isEntry) {
+  main().catch((error) => {
+    console.error(`[ops-agent] 失败: ${error?.message ?? error}`);
+    process.exit(1);
+  });
+}

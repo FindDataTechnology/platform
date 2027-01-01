@@ -8,6 +8,8 @@
 //   PUT  /api/abilities/cloud-access/grants               授予 (能力@版本 × 工具子集 × 额度 × 有效期)
 //   GET  /api/abilities/cloud-access/grants               列本主体仍有效的授权
 //   DELETE /api/abilities/cloud-access/grants             收回一条授权（下一次签发/裁决即失效）
+//   POST /api/abilities/cloud-access/wake                 按需唤醒：过了访问门才起，起完给租约
+//   POST /api/abilities/cloud-access/wake/release          主动释放（不等 idle 到期）
 //   POST /api/abilities/cloud-access/token                签发短期收窄令牌（只回引用）
 //   POST /api/abilities/cloud-access/decide               裁决一次调用（软配额计数）
 //
@@ -38,7 +40,7 @@ function abilityOf(body) {
  * 注册路由。`authorizer` 缺省为 null（无 RBAC 池的部署）：此时不做策略裁决，
  * 但身份、撤销、令牌、配额这些**能力侧**规则仍然生效——门不能因为没配 RBAC 就敞开。
  */
-export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, authorizer = null, secret = null, now = () => Date.now(), ttlSec = 300, requireAttestation = true } = {}) {
+export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, authorizer = null, secret = null, now = () => Date.now(), ttlSec = 300, requireAttestation = true, wake = null } = {}) {
   if (!store) throw new TypeError("registerAbilityCloudAccessRoutes requires a cloud access store");
   if (typeof resolveUser !== "function") throw new TypeError("registerAbilityCloudAccessRoutes requires resolveUser(req)");
 
@@ -301,5 +303,64 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     const line = { ...accessDecisionLine(result), subject: ctx.subject };
     const status = result.allow ? 200 : 403;
     return res.status(status).json({ ok: result.allow, allow: result.allow, limited: result.limited, code: result.code, reason: result.reason, decision: line });
+  });
+
+  // ── 按需唤醒 ─────────────────────────────────────────────────────────────
+  // 关键顺序：先过访问门（身份/令牌/授权/配额），**门不过就不起进程**。
+  // 起不起来由注入的 executor 决定（真子进程 / pod / 沙箱），这里只管把租约与拒绝原因说清楚。
+  app.post(`${BASE}/wake`, async (req, res) => {
+    if (!wake) {
+      return res.status(503).json({ ok: false, error: "wake_unavailable", code: "ability_wake_unavailable", message: "云端唤醒执行器未配置" });
+    }
+    if (!tokenSecret) {
+      return res.status(503).json({ ok: false, error: "token_secret_missing", message: "FACET_ABILITY_TOKEN_SECRET 未配置：无法校验令牌" });
+    }
+    const body = bodyOf(req);
+    const deviceId = String(body.deviceId ?? body.device_id ?? "").trim();
+    const sessionId = String(body.sessionId ?? body.session_id ?? "").trim();
+    const ability = abilityOf(body);
+    const ctx = await gate(req, res, "ability.cloud_access.wake", `ability:${ability.id}`);
+    if (!ctx) return undefined;
+
+    const device = store.getDevice({ subject: ctx.subject, deviceId });
+    const grant = store.getGrant({ subject: ctx.subject, abilityId: ability.id });
+    const decision = decideAbilityAccess({
+      ability,
+      service: body.service ?? null,
+      auth: body.auth,
+      device,
+      token: body.token ?? null,
+      secret: tokenSecret,
+      now: now(),
+      grant,
+      usage: store.getUsage({ subject: ctx.subject, abilityId: ability.id }),
+      tool: body.tool === undefined ? undefined : String(body.tool),
+    });
+    if (!decision.allow) {
+      return res.status(403).json({ ok: false, allow: false, code: decision.code, reason: decision.reason, decision: { ...accessDecisionLine(decision), subject: ctx.subject } });
+    }
+
+    // 每次唤醒前先扫一遍：到点的 idle 槽真停，warm 过期的真销毁，不靠后台定时器也能收敛。
+    const swept = typeof wake.sweep === "function" ? wake.sweep() : null;
+    const lease = wake.acquire({ sessionId: sessionId || `subject:${ctx.subject}`, meta: { subject: ctx.subject, abilityId: ability.id, version: ability.version ?? null } });
+    if (!lease.ok) {
+      const status = lease.code === "ability_wake_capacity_exhausted" ? 429 : 503;
+      return res.status(status).json({ ok: false, allow: true, code: lease.code, error: lease.error ?? null, decision: { ...accessDecisionLine(decision), subject: ctx.subject } });
+    }
+    store.bumpUsage({ subject: ctx.subject, abilityId: ability.id, calls: 1, seconds: 0, at: now() });
+    return res.json({ ok: true, allow: true, lease, swept, decision: { ...accessDecisionLine(decision), subject: ctx.subject } });
+  });
+
+  app.post(`${BASE}/wake/release`, async (req, res) => {
+    if (!wake) {
+      return res.status(503).json({ ok: false, error: "wake_unavailable", code: "ability_wake_unavailable" });
+    }
+    const body = bodyOf(req);
+    const sessionId = String(body.sessionId ?? body.session_id ?? "").trim();
+    const ctx = await gate(req, res, "ability.cloud_access.release_wake", `ability:${body.abilityId ?? body.ability_id ?? "*"}`);
+    if (!ctx) return undefined;
+    const out = wake.release({ sessionId, reason: "client_release" });
+    if (!out.ok) return res.status(404).json({ ok: false, code: out.code });
+    return res.json({ ok: true, sessionId });
   });
 }

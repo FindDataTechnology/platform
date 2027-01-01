@@ -47,10 +47,10 @@ function fakeRes() {
   return out;
 }
 
-function setup({ user = { email: SUBJECT }, secret = SECRET, authorizer = null, requireAttestation = true } = {}) {
+function setup({ user = { email: SUBJECT }, secret = SECRET, authorizer = null, requireAttestation = true, wake = null } = {}) {
   const store = createMemoryCloudAccessStore({ now: () => NOW });
   const app = fakeApp();
-  registerAbilityCloudAccessRoutes(app, { store, resolveUser: () => user, secret, authorizer, now: () => NOW, requireAttestation });
+  registerAbilityCloudAccessRoutes(app, { store, resolveUser: () => user, secret, authorizer, now: () => NOW, requireAttestation, wake });
 
   const call = async (method, path, body = {}) => {
     const route = app.routes.find((r) => r.method === method && r.path === path);
@@ -94,6 +94,8 @@ test("every documented route is registered", () => {
       "POST /api/abilities/cloud-access/devices/revoke",
       "POST /api/abilities/cloud-access/metering/samples",
       "POST /api/abilities/cloud-access/token",
+      "POST /api/abilities/cloud-access/wake",
+      "POST /api/abilities/cloud-access/wake/release",
       "PUT /api/abilities/cloud-access/grants",
     ],
   );
@@ -373,4 +375,85 @@ test("grants: RBAC 拒绝时不落库且带 decisionId", async () => {
   assert.equal(res.statusCode, 403);
   assert.equal(res.body.decisionId, "dec-9");
   assert.equal(store.listGrants({ subject: SUBJECT }).length, 0);
+});
+
+// ── 唤醒：门不过就不起进程 ───────────────────────────────────────────────────
+function fakeWake({ failOnStart = false } = {}) {
+  const calls = [];
+  return {
+    calls,
+    acquire({ sessionId }) {
+      calls.push(["acquire", sessionId]);
+      if (failOnStart) return { ok: false, code: "ability_wake_failed", error: "boom" };
+      return { ok: true, leaseId: "lease-1", sessionId, slotId: "slot-1", coldStart: true, warmResume: false };
+    },
+    release({ sessionId }) {
+      calls.push(["release", sessionId]);
+      return { ok: true, sessionId };
+    },
+  };
+}
+
+test("wake: 未登录先 401，且执行器一次都没被调用", async () => {
+  const wake = fakeWake();
+  const { call } = setup({ user: null, wake });
+  const res = await call("post", "/api/abilities/cloud-access/wake", { sessionId: "s1", ability: ABILITY });
+  assert.equal(res.statusCode, 401);
+  assert.equal(res.body.code, "ability_login_required");
+  assert.deepEqual(wake.calls, []);
+});
+
+test("wake: 未配置执行器时 503，不假装能起", async () => {
+  const { call } = setup();
+  const res = await call("post", "/api/abilities/cloud-access/wake", { sessionId: "s1", ability: ABILITY });
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.code, "ability_wake_unavailable");
+});
+
+test("wake: 过了门才起，并把租约交回调用方", async () => {
+  const wake = fakeWake();
+  const { call, pair, store } = setup({ wake });
+  assert.ok([200, 201].includes((await pair("dev-1")).statusCode));
+  store.setGrant({ subject: SUBJECT, abilityId: ABILITY.id, version: ABILITY.version, digest: ABILITY.digest, tools: ["tap"], quota: { calls: 100 } });
+  const token = await call("post", "/api/abilities/cloud-access/token", { deviceId: "dev-1", ability: ABILITY, tools: ["tap"] });
+  const res = await call("post", "/api/abilities/cloud-access/wake", { sessionId: "s1", deviceId: "dev-1", ability: ABILITY, token: token.body.token, tool: "tap" });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.lease.slotId, "slot-1");
+  assert.deepEqual(wake.calls, [["acquire", "s1"]]);
+});
+
+test("wake: 令牌不覆盖该工具 → 403 且不起进程", async () => {
+  const wake = fakeWake();
+  const { call, pair, store } = setup({ wake });
+  assert.ok([200, 201].includes((await pair("dev-1")).statusCode));
+  store.setGrant({ subject: SUBJECT, abilityId: ABILITY.id, version: ABILITY.version, digest: ABILITY.digest, tools: ["tap"], quota: { calls: 100 } });
+  const token = await call("post", "/api/abilities/cloud-access/token", { deviceId: "dev-1", ability: ABILITY, tools: ["tap"] });
+  const res = await call("post", "/api/abilities/cloud-access/wake", { sessionId: "s1", deviceId: "dev-1", ability: ABILITY, token: token.body.token, tool: "screenshot" });
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.body.code, "ability_tool_not_granted");
+  assert.deepEqual(wake.calls, []);
+});
+
+test("wake: 容量满返回 429，并说明门是过的", async () => {
+  const wake = fakeWake({ failOnStart: true });
+  const { call, pair, store } = setup({ wake });
+  assert.ok([200, 201].includes((await pair("dev-1")).statusCode));
+  store.setGrant({ subject: SUBJECT, abilityId: ABILITY.id, version: ABILITY.version, digest: ABILITY.digest, tools: ["tap"], quota: { calls: 100 } });
+  const token = await call("post", "/api/abilities/cloud-access/token", { deviceId: "dev-1", ability: ABILITY, tools: ["tap"] });
+  const res = await call("post", "/api/abilities/cloud-access/wake", { sessionId: "s1", deviceId: "dev-1", ability: ABILITY, token: token.body.token, tool: "tap" });
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.code, "ability_wake_failed");
+  assert.equal(res.body.allow, true);
+});
+
+test("wake/release: 释放走 RBAC 门，缺槽 404", async () => {
+  const wake = fakeWake();
+  const { call } = setup({ wake });
+  const ok = await call("post", "/api/abilities/cloud-access/wake/release", { sessionId: "s1" });
+  assert.equal(ok.statusCode, 200);
+  const missing = await (async () => {
+    const { call: c2 } = setup({ wake: { acquire: () => ({ ok: true }), release: () => ({ ok: false, code: "ability_wake_slot_missing" }) } });
+    return c2("post", "/api/abilities/cloud-access/wake/release", { sessionId: "nope" });
+  })();
+  assert.equal(missing.statusCode, 404);
 });

@@ -11,7 +11,14 @@
 
 import { reportBodyHash, bodyHashOf } from "../../lib/node-identity.js";
 
-const READ_ACTIONS = { nodes: "ops.view", nodeEvents: "ops.view", identities: "ops.view", verdict: "ops.view" };
+const READ_ACTIONS = {
+  nodes: "ops.view",
+  nodeEvents: "ops.view",
+  identities: "ops.view",
+  verdict: "ops.view",
+  actions: "ops.view",
+  actionRequests: "ops.view",
+};
 
 function sendError(res, status, code, reason, extra = {}) {
   return res.status(status).json({ ok: false, code, reason, ...extra });
@@ -79,7 +86,14 @@ export function registerOpsRoutes(app, { service, authorize = null, now = () => 
         events: body.events ?? [],
       });
       if (!out.ok) return sendError(res, out.http ?? 401, out.code, out.reason);
-      return res.json({ ok: true, accepted: out.accepted, lastAt: out.lastAt, credentialExpiresAt: out.credentialExpiresAt });
+      // pendingActions 必须原样带回去：上报的响应就是机器的取活口，漏了它动作永远停在 running。
+      return res.json({
+        ok: true,
+        accepted: out.accepted,
+        lastAt: out.lastAt,
+        credentialExpiresAt: out.credentialExpiresAt,
+        pendingActions: out.pendingActions ?? [],
+      });
     } catch (error) {
       return sendError(res, 400, "REPORT_FAILED", String(error?.message ?? error));
     }
@@ -120,10 +134,62 @@ export function registerOpsRoutes(app, { service, authorize = null, now = () => 
     }
   });
 
+  // 下发受控动作（op: ops.act —— 人/运维岗；机器不能自己给自己派活）
+  app.post("/api/ops/act", async (req, res) => {
+    const g = await gate(req, "ops.act");
+    if (!g.ok) return sendError(res, g.status, g.code, g.reason);
+    try {
+      const out = await service.requestAction({
+        nodeId: req.body?.nodeId,
+        action: req.body?.action,
+        args: req.body?.args ?? {},
+        actionId: req.body?.actionId ?? null,
+        requestedBy: req.body?.requestedBy ?? null,
+      });
+      if (!out.ok) return sendError(res, out.http ?? 400, out.code, out.reason);
+      return res.status(202).json(out);
+    } catch (error) {
+      return sendError(res, 400, "ACTION_REQUEST_FAILED", String(error?.message ?? error));
+    }
+  });
+
+  // 机器回执（凭据自证，不需要人的权限；bodyHash 覆盖 nodeId/actionId/state/result）
+  app.post("/api/ops/act-result", async (req, res) => {
+    if (!service) return sendError(res, 503, "OPS_NOT_WIRED", "运维能力未接线");
+    const body = req.body ?? {};
+    const computed = bodyHashOf({
+      nodeId: body.nodeId,
+      actionId: body.actionId,
+      state: body.state,
+      result: body.result ?? null,
+    });
+    if (body.bodyHash && body.bodyHash !== computed) {
+      return sendError(res, 400, "BODY_HASH_MISMATCH", "bodyHash 与请求体不一致（传输被改写或序列化不稳定）");
+    }
+    try {
+      const out = await service.recordActionResult({
+        nodeId: body.nodeId,
+        actionId: body.actionId,
+        state: body.state,
+        result: body.result ?? null,
+        receiptHash: body.receiptHash ?? null,
+        credential: body.credential,
+        proof: body.proof,
+        bodyHash: computed,
+      });
+      if (!out.ok) return sendError(res, out.http ?? 401, out.code, out.reason);
+      return res.json(out);
+    } catch (error) {
+      return sendError(res, 400, "ACTION_RESULT_FAILED", String(error?.message ?? error));
+    }
+  });
+
   // 只读面（ops.view）：给 ability op / agent / 会话用，不给人做网页
   for (const [route, fn] of [
     ["/api/ops/nodes", (s) => s.opsNodes({})],
-    ["/api/ops/nodeEvents", (s, req) => s.opsNodeEvents({ nodeId: req.query?.nodeId, since: req.query?.since ?? null, until: req.query?.until ?? null, limit: req.query?.limit ?? 200 }, {})],
+    ["/api/ops/actions", (s) => s.opsActions({})],
+    ["/api/ops/actionRequests", (s, req) => s.actionRows({ nodeId: req.query?.nodeId ?? null, limit: req.query?.limit ?? 20 }).then((data) => ({ ok: true, data }))],
+    ["/api/ops/nodeEvents", (s, req) => s.opsNodeEvents({ nodeId: req.query?.nodeId, since: req.query?.since ?? null, until: req.query?.until ?? null, kinds: req.query?.kinds ? String(req.query.kinds).split(",") : null, limit: req.query?.limit ?? 200 }, {})],
     ["/api/ops/identities", (s) => s.opsIdentities({})],
     ["/api/ops/verdict", (s) => s.opsVerdict({})],
   ]) {

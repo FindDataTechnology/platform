@@ -15,12 +15,15 @@
 //   npx @finddatatechnology/facet install <packRef> [--target …] [--project <dir>]
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
-import { existsSync, mkdirSync, realpathSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, realpathSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 // facet-pack-deps-base 1.0: `pack deps` 要回答的是「装之前要不要先起本地基座」，
 // 归类逻辑是纯函数，单独成模块以便单测（facet/cli/pack-deps.mjs）。
 import { buildDependencyReport, infraVerdict } from "./pack-deps.mjs";
+// 能力放哪（ability-hosting/1）：定义层只写逻辑名，部署层给端点。这里给的是「人用的入口」。
+import { abilityEndpointsPath, normalizeAbilityEndpoint } from "./ability-endpoints.mjs";
+import { planAbilitySet, applyAbilitySet, describeAbilityRows, probeAbilityEndpoint, ABILITY_MODE_LABEL, LOCAL_DEFAULTS } from "./ability-hosting.mjs";
 
 import crypto from "node:crypto";
 import http from "node:http";
@@ -1009,6 +1012,49 @@ export const COMMANDS = [
     details: [
       "权限模型沿用现有 group/scope/metering。check 读取 pack manifest 的需求声明与注册表的当前授权，对比显示 ✓/✗ 与过期时间。",
       "grant/revoke 直连注册表 API（或本地缓存），不经过 marketplace。权限注册表 API 变更仅改 CLI 适配层。",
+    ],
+  },
+  {
+    name: "hosting",
+    summary: "能力放哪：一个能力三种放法（本机 / 客户自己的服务器 / 我们托管），写进部署层并真连一次",
+    usage: "  facet hosting list [--json]                                  # 每个能力现在落在哪\n" +
+           "  facet hosting set <name> local|self|managed [--mcp-url <u>] [--token-env <ENV>]\n" +
+           "  facet hosting unset <name>                                   # 删覆盖，回落同机装配\n" +
+           "  facet hosting probe <name> [--mcp-url <u>] [--json]    # initialize + tools/list",
+    usageLines: [
+      "  facet hosting list [--json]",
+      "  facet hosting set <name> local|self|managed [--mcp-url <u>] [--token-env <ENV>]",
+      "  facet hosting unset <name>",
+      "  facet hosting show [--json]",
+      "  facet hosting probe <name> [--mcp-url <u>] [--json]",
+    ],
+    flags: [
+      { flag: "<sub>", desc: "list | set | unset | show | probe" },
+      { flag: "<name>", desc: "能力逻辑名（fd-memory、library、steward…）" },
+      { flag: "local|self|managed", desc: "放法：本机装配 / 客户自己的服务器 / 我们托管（托管必须带令牌）" },
+      { flag: "--mcp-url <u>", desc: "MCP 端点（self/managed 必填；probe 可临时指定）" },
+      { flag: "--token-env <ENV>", desc: "保存端点令牌的环境变量名（明文不落盘）" },
+      { flag: "--key <tok>", desc: "直接给令牌（会写进 0600 的部署层文件，优先用 --token-env）" },
+      { flag: "--json", desc: "结构化输出" },
+    ],
+    subcommands: [
+      { name: "list", summary: "每个能力的来源（覆盖 / 同机默认 / 无）与模式" },
+      { name: "set", summary: "选定放法并写 ~/.facet/ability-endpoints.json（0600）" },
+      { name: "unset", summary: "删掉覆盖，回落到同机默认装配" },
+      { name: "show", summary: "原样打印部署层注册表" },
+      { name: "probe", summary: "真实连通性：initialize + tools/list（能识别假握手）" },
+    ],
+    exitCodes: {"0":"成功","1":"参数/端点不合法、探测失败","2":"未知参数"},
+    examples: [
+      "facet hosting list",
+      "facet hosting set fd-memory local",
+      "facet hosting set library self --mcp-url http://203.0.113.9:7392/mcp/library --token-env FACET_GATEWAY_TOKEN",
+      "facet hosting probe fd-memory --json",
+    ],
+    details: [
+      "定义层只写逻辑名（pack manifest 的 mcpServers[].registryName），部署层把它解析成真实端点；本命令改的是部署层。",
+      "local = 删除覆盖，回落同机装配（永忆 127.0.0.1:49375、知库本机 stdio 脚本）；managed 必须带令牌，门在能力与工具级。",
+      "probe 会额外跑 tools/list：2027-01-02 实测网关对任意名字的 initialize 都返回 200，只有 tools/list 才报「未知 server」——只看握手会把空壳当连上。",
     ],
   },
   {
@@ -2365,6 +2411,18 @@ function parseArgs(argv) {
     else if (a === "--password") out.password = rest.shift();
     else if (a === "--group") out.group = rest.shift();
     else if (a === "--ttl") out.ttl = rest.shift();
+    // 能力放哪（facet hosting）：MCP 端点与令牌来源。放法本身是位置参数，不占 --mode；
+    // 也不用 --endpoint（那是 A2A 端点的旗标）。
+    else if (a === "--mcp-url") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error(tmsg("--mcp-url 需要一个值（MCP 端点地址）"));
+      out.mcpUrl = v;
+    }
+    else if (a === "--token-env") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error(tmsg("--token-env 需要一个值（保存令牌的环境变量名）"));
+      out.tokenEnv = v;
+    }
     else if (a === "--name") out.keyName = rest.shift();
     else if (a === "--show") out.show = true;
     else if (a === "--default") out.default = true;
@@ -2386,7 +2444,7 @@ function parseArgs(argv) {
     // / `facet key provision` 都要两个位置参数（子命令 + 目标）。以前第一个位置参数
     // 抢走 packRef，第二个直接撞进「未知参数」，于是文档里写的 `pack deps <id>` 根本跑
     // 不通（0.5.6~0.5.8 一直如此）。这里给这几个命令单独攒位置参数，后面统一拆。
-    else if (!a.startsWith("-") && (out.command === "pack" || out.command === "permission" || out.command === "skills" || out.command === "key") && (out.subArgs ?? []).length < (out.command === "permission" ? 3 : 2)) {
+    else if (!a.startsWith("-") && (out.command === "pack" || out.command === "permission" || out.command === "skills" || out.command === "key" || out.command === "hosting") && (out.subArgs ?? []).length < (out.command === "permission" || out.command === "hosting" ? 3 : 2)) {
       out.subArgs = [...(out.subArgs ?? []), a];
     }
     else if (!a.startsWith("-") && !out.packRef) out.packRef = a;
@@ -2411,14 +2469,14 @@ function parseArgs(argv) {
   }
   // `facet key|permission|pack|skills <sub> [ref]` — 第一个位置参数是子命令，
   // 第二个是目标（packRef）。普通命令仍然只接一个位置参数（多余的就是误输入）。
-  if (out.command === "key" || out.command === "permission" || out.command === "pack" || out.command === "skills") {
+  if (out.command === "key" || out.command === "permission" || out.command === "pack" || out.command === "skills" || out.command === "hosting") {
     const args = out.subArgs ?? [];
     if (args.length > 0) {
       out.subcommand = args[0];
       out.packRef = args[1] ?? null;
       // `facet permission grant <packRef> <scope>` 的 scope 是第三个位置参数，
       // permissionGrant 从 opts.args[0] 读，这里原样递过去。
-      if (out.command === "permission" && args[2] != null) out.args = [args[2]];
+      if ((out.command === "permission" || out.command === "hosting") && args[2] != null) out.args = [args[2]];
     }
     out.subArgs = undefined;
   }
@@ -6341,6 +6399,139 @@ async function packRun(opts) {
     }
     if (report.groups.length > 0) console.log(tmsgT("    · 需要组：{0}", [report.groups.join("、")]));
   }
+}
+
+
+// ── hosting: 一个能力，三种放法（ability-hosting/1） ──────────────────────────
+//
+// 用户判断（2027-01-02）：能力层要能放在三个地方——本机、客户自己的服务器、我们托管。
+// 定义层（pack manifest）只写逻辑名，落地靠部署层 `~/.facet/ability-endpoints.json`
+// （ACP 会话启动时由 platformMcpObligationRows 读）。本命令是那条链的人用入口：
+// 选形态 → 写/删一条覆盖 → probe 真连一次。
+function readAbilityDoc() {
+  const file = abilityEndpointsPath({});
+  try {
+    const raw = readFileSync(file, "utf8");
+    const doc = JSON.parse(raw);
+    return { file, doc: doc && typeof doc === "object" ? doc : null, raw };
+  } catch {
+    return { file, doc: null, raw: null };
+  }
+}
+
+function writeAbilityDoc(file, doc) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`, "utf8");
+  // 端点条目里可能有令牌：文件必须只有本人可读（新文件由 mode 管，老文件补 chmod）。
+  try {
+    chmodSync(file, 0o600);
+  } catch {
+    /* 非 POSIX 或无权限时保持原样，不因此失败 */
+  }
+}
+
+const PROBE_LABEL = {
+  ok: "✓ 可用",
+  empty: "○ 连上了但没有工具",
+  auth: "✗ 需要认证（缺令牌或令牌无效）",
+  unreachable: "✗ 连不上",
+  "fake-handshake": "✗ 假握手：initialize 成功但工具面不认识这个能力",
+  malformed: "✗ 响应形状不对",
+};
+
+async function hostingRun(opts) {
+  const sub = opts.subcommand || "list";
+  const { file, doc } = readAbilityDoc();
+  const endpoints = doc?.endpoints && typeof doc.endpoints === "object" ? doc.endpoints : {};
+
+  if (sub === "show") {
+    if (!doc) {
+      console.log(tmsgT("还没有部署层注册表：{0}（全部能力按同机默认装配）", [file]));
+      return;
+    }
+    console.log(opts.json ? JSON.stringify(doc, null, 2) : `${file}\n${JSON.stringify(doc, null, 2)}`);
+    return;
+  }
+
+  if (sub === "list") {
+    const rows = describeAbilityRows({ endpoints, names: Object.keys(LOCAL_DEFAULTS) });
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: true, file, rows }, null, 2));
+      return;
+    }
+    console.log(tmsgT("能力放哪 · {0}", [file]));
+    for (const r of rows) {
+      const where =
+        r.source === "override"
+          ? `${ABILITY_MODE_LABEL[r.mode] ?? r.mode} → ${r.url}`
+          : r.source === "local-default"
+            ? `本机默认 → ${r.url}`
+            : "没有端点（装相关包会「技能在、工具不在」）";
+      console.log(`  · ${r.name}：${where}${r.source === "override" && r.auth === "yes" ? "（带令牌）" : ""}`);
+    }
+    console.log(tmsg("\n换放法：facet hosting set <name> local|self|managed [--mcp-url <u>] [--token-env <ENV>]（细节见 facet help hosting）"));
+    return;
+  }
+
+  if (sub === "set" || sub === "unset") {
+    const name = opts.packRef;
+    if (!name) throw new Error(tmsg("hosting set/unset 需要 <name>（例如 fd-memory）"));
+    const mode = sub === "unset" ? "local" : String(opts.args?.[0] || "local").trim();
+    const plan = planAbilitySet({
+      name,
+      mode,
+      url: opts.mcpUrl,
+      token: opts.key,
+      tokenEnv: opts.tokenEnv,
+    });
+    if (!plan.ok) throw new Error(plan.error);
+    for (const w of plan.warnings ?? []) console.log(tmsgT("  ！{0}", [w]));
+    const next = applyAbilitySet(doc, plan);
+    writeAbilityDoc(file, next);
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: true, mode: plan.mode, name, file, doc: next, note: plan.note }, null, 2));
+      return;
+    }
+    console.log(tmsgT("✓ {0} → {1}", [plan.name, ABILITY_MODE_LABEL[plan.mode]]));
+    if (plan.note) console.log(`  ${plan.note}`);
+    console.log(tmsgT("  写入 {0}（0600）", [file]));
+    console.log(tmsg("  下一步：facet hosting probe " + plan.name + " 真连一次——握手成功不代表工具面在。"));
+    return;
+  }
+
+  if (sub === "probe") {
+    const name = opts.packRef;
+    if (!name) throw new Error(tmsg("hosting probe 需要 <name>"));
+    let url = opts.mcpUrl ? String(opts.mcpUrl).trim() : "";
+    const headers = {};
+    if (!url) {
+      const norm = normalizeAbilityEndpoint(endpoints[name], { env: process.env });
+      if (norm.ok) {
+        url = norm.endpoint.url;
+        for (const h of norm.endpoint.headers) headers[h.name] = h.value;
+      } else if (LOCAL_DEFAULTS[name]?.kind === "http") {
+        url = LOCAL_DEFAULTS[name].value;
+      }
+    }
+    if (!url) {
+      throw new Error(tmsgT("{0} 没有 http 端点可探（本机形态下单据库走 stdio 脚本，不由 probe 探）。先用 --mcp-url 指定，或 hosting set <name> self/managed 落一条覆盖。", [name]));
+    }
+    if (opts.key) headers.Authorization = /^Bearer\s+/i.test(opts.key) ? opts.key : `Bearer ${opts.key}`;
+    else if (opts.tokenEnv && process.env[opts.tokenEnv]) headers.Authorization = `Bearer ${process.env[opts.tokenEnv]}`;
+    const res = await probeAbilityEndpoint({ url, headers });
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: res.state === "ok", ability: name, url, ...res }, null, 2));
+    } else {
+      console.log(tmsgT("{0} · {1}", [name, url]));
+      console.log(`  ${PROBE_LABEL[res.state] ?? res.state}${res.serverInfo?.name ? `（serverInfo: ${res.serverInfo.name}）` : ""}`);
+      if (res.detail) console.log(`  ${res.detail}`);
+      if (res.state === "fake-handshake") console.log(tmsg("  这不是你的配置问题：网关对未知 server 也会回 initialize。别把这一条当成能用。"));
+    }
+    if (res.state !== "ok") process.exitCode = 1;
+    return;
+  }
+
+  throw new Error(tmsgT("hosting 的子命令只接受 list|set|unset|show|probe（收到 {0}）", [sub]));
 }
 
 // ── list / search (fix-supply-machine-faces 5.x): 不知道 id 也能走到 install ──
@@ -10917,6 +11108,7 @@ if (isMain) {
     else if (opts.command === "skills") await skillsRun(opts);
     else if (opts.command === "permission") await permissionRun(opts);
     else if (opts.command === "pack") await packRun(opts);
+    else if (opts.command === "hosting") await hostingRun(opts);
     else if (opts.command === "plugin") await pluginRun(opts);
     else if (opts.command === "key") await keyRun(opts);
     else if (opts.command === "harness") await harnessRun(opts);

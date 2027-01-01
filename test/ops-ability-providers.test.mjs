@@ -29,11 +29,12 @@ function fakeLedger({ workNodes = [], identities = [], events = [], failTables =
 const now = () => Date.parse("2027-01-02T12:00:00Z");
 const sampledAt = "2027-01-02T12:00:00.000Z";
 
-test("providers() 暴露且只暴露这五个读面 op，命名带能力前缀", () => {
+test("providers() 暴露且只暴露这六个读面 op，命名带能力前缀", () => {
   const { query } = fakeLedger();
   const service = createOpsService({ query, now });
   const ops = service.providers();
   assert.deepEqual(Object.keys(ops).sort(), [
+    `${OPS_ABILITY}/ops.actionRequests`,
     `${OPS_ABILITY}/ops.actions`,
     `${OPS_ABILITY}/ops.identities`,
     `${OPS_ABILITY}/ops.nodeEvents`,

@@ -8243,7 +8243,7 @@
         "kitHostMount": "宿主注入面（host_mount）",
         "versionLabel": "版本",
         "packRefsTitle": "在哪里可以用",
-        "packRefsHint": "这些功能集已经把这项能力接进自己的界面，点进去就能用。",
+        "packRefsHint": "这些智能体已经把这项能力接进自己的界面，点进去就能用。",
         "packRefsNote": "版本范围是 Pack 声明的兼容区间；发布新 Ability 版本不会复制 Pack。"
       },
       "platformDomain": "平台能力",
@@ -8258,7 +8258,7 @@
         "scenariosHint": "选一个最像你问题的场景，直接带着这句话去对话。",
         "tryScenario": "带着这句话去对话",
         "previewTitle": "上手试一下",
-        "previewHint": "先在示意预览里感受一遍流程，再去真实对话或功能集里使用。",
+        "previewHint": "先在示意预览里感受一遍流程，再去真实对话或智能体里使用。",
         "technicalTitle": "给开发者 / AI 读：契约、工具、组件与版本",
         "technicalHint": "一份 manifest 同时服务机器解析与人类展示；这里保留完整技术规格。",
         "curatedTag": "可交互",
@@ -8267,7 +8267,7 @@
         "heroEyebrow": "一句话说清",
         "audienceLabel": "适合谁",
         "howToUseTitle": "现在就能用",
-        "howToUseHint": "直接进对话，或从已经接入这项能力的功能集进入。",
+        "howToUseHint": "直接进对话，或从已经接入这项能力的智能体进入。",
         "defaultScenarioTitle": "直接用这项能力",
         "defaultScenarioDescription": "把任务交给 AI，按这项能力的契约和工具面来完成。",
         "defaultScenarioPrompt": "请用「{{ability}}」帮我完成一个任务。",
@@ -8300,7 +8300,7 @@
         "previewGenericHint": "选一个场景，把提示词带进真实对话。",
         "previewPromptLabel": "将发送给 AI 的话",
         "packRefsTitle": "在哪里可以用",
-        "packRefsHint": "这些功能集已经把这项能力接进自己的界面，点进去就能用。"
+        "packRefsHint": "这些智能体已经把这项能力接进自己的界面，点进去就能用。"
       }
     },
     "detail": {

@@ -919,6 +919,154 @@ export function pruneWebBuildCache(cacheRoot, keep = 3, keepKey = null) {
   return removed;
 }
 
+// ── GitHub-built web dist (user rule 2027-01-02) ─────────────────────────────
+//
+// The dev machine must not run the large vite production build (~36 min under
+// 18 sprint lanes). The dist is built by .github/workflows/facet-web-dist.yml
+// on the public snapshot repo and published as a content-addressed artifact
+// `facet-web-dist-<id>` (id from scripts/facet-web-dist-id.mjs — identical for
+// a gitee commit and its snapshot commit because it hashes git tree ids, not
+// commit shas). The runtime looks the artifact up through the authenticated gh
+// CLI and unpacks it into ~/.facet/runtime/web-dist-cache/<id>.
+//
+// A missing artifact is NOT a failure: sync records
+// lastSkip.reason="waiting-github-web-dist" and keeps polling until the GitHub
+// build lands (no failedSha backoff). config.localWebBuild === true restores
+// the old local `npm run build` path as an emergency escape hatch; the default
+// is GitHub-only.
+
+export const DEFAULT_GITHUB_WEB_DIST_REPO = "FindDataTechnology/platform";
+
+// Content-addressed id of the facet/web build inputs. Lives here (not in its
+// own module) because the promoted manager in ~/.facet/runtime/bin/manager.mjs
+// is a single self-contained file; scripts/facet-web-dist-id.mjs is the CLI
+// shim the GitHub workflow runs (`node scripts/facet-web-dist-id.mjs --repo .`).
+// The id hashes git tree ids of the web-input paths, not commit shas, so a
+// gitee commit and a snapshot commit with identical inputs share one id.
+// WEB_DIST_INPUT_PATHS must stay in sync with the paths: filter in
+// .github/workflows/facet-web-dist.yml (a path in the id but not the filter
+// would change the id without ever triggering a rebuild).
+export const WEB_DIST_ARTIFACT_PREFIX = "facet-web-dist-";
+export const WEB_DIST_INPUT_PATHS = [
+  "facet/web",
+  "web/src",
+  "packages/core",
+  "packages/chat-kit",
+  "packages/facet-components",
+  "packages/facet-tokens",
+  "packages/ds",
+  "scripts/check-locales.js",
+];
+
+export function webDistContentId({ repo, rev = "HEAD", gitFn } = {}) {
+  const run = gitFn || ((args) => String(git(repo, args, { allowFailure: true }) || ""));
+  const lines = WEB_DIST_INPUT_PATHS.map((p) => {
+    let oid = "missing";
+    try {
+      oid = String(run(["rev-parse", "--verify", `${rev}:${p}`]) || "").trim() || "missing";
+    } catch {
+      // keep missing marker
+    }
+    return `${p}\t${oid}`;
+  });
+  return crypto.createHash("sha256").update(`facet-web-dist/1\n${lines.join("\n")}`).digest("hex").slice(0, 16);
+}
+
+export function githubWebDistEnabled(config = {}) {
+  return config.localWebBuild !== true;
+}
+
+export function githubWebDistRepo(config = {}) {
+  return String(config.githubWebDistRepo || DEFAULT_GITHUB_WEB_DIST_REPO).trim();
+}
+
+export class WebDistPendingError extends Error {
+  constructor({ id, sha, detail = "" }) {
+    super(`facet web dist facet-web-dist-${id} not on GitHub yet for ${shortSha(sha)}${detail ? ` (${detail})` : ""}`);
+    this.name = "WebDistPendingError";
+    this.code = "WEB_DIST_PENDING";
+    this.webDistId = id;
+    this.sha = sha;
+  }
+}
+
+function ghCli(args, { encoding = "utf8" } = {}) {
+  const bin = process.env.FACET_RUNTIME_GH_BIN || "gh";
+  return spawnSync(bin, args, {
+    encoding,
+    maxBuffer: 256 * 1024 * 1024,
+    env: {
+      ...process.env,
+      PATH: `/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${process.env.PATH || ""}`,
+    },
+  });
+}
+
+// Newest non-expired artifact named facet-web-dist-<id>, or null.
+// gh missing / not logged in / artifact not built yet all mean "not yet".
+export function findGithubWebDistArtifact({ id, repo = DEFAULT_GITHUB_WEB_DIST_REPO, ghFn = ghCli } = {}) {
+  const name = `${WEB_DIST_ARTIFACT_PREFIX}${id}`;
+  const res = ghFn(["api", `repos/${repo}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=20`]);
+  if (!res || res.error || res.status !== 0) return null;
+  let data;
+  try {
+    data = JSON.parse(String(res.stdout || "{}"));
+  } catch {
+    return null;
+  }
+  const candidates = (data.artifacts || [])
+    .filter((a) => a && a.name === name && a.expired !== true)
+    .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+  return candidates[0] || null;
+}
+
+export function downloadGithubWebDistArtifact({
+  artifactId,
+  repo = DEFAULT_GITHUB_WEB_DIST_REPO,
+  destDir,
+  ghFn = ghCli,
+  log = () => {},
+} = {}) {
+  const res = ghFn(["api", `repos/${repo}/actions/artifacts/${artifactId}/zip`], { encoding: "buffer" });
+  const buf = res && Buffer.isBuffer(res.stdout) ? res.stdout : null;
+  if (!res || res.error || res.status !== 0 || !buf || !buf.length) {
+    const detail = res?.error?.message || String(res?.stderr || "").trim().slice(0, 200) || "empty response";
+    throw new Error(`gh api artifact ${artifactId} zip failed: ${detail}`);
+  }
+  const zipFile = `${destDir}.zip-${process.pid}`;
+  fs.mkdirSync(path.dirname(destDir), { recursive: true });
+  fs.writeFileSync(zipFile, buf);
+  fs.rmSync(destDir, { recursive: true, force: true });
+  fs.mkdirSync(destDir, { recursive: true });
+  const unzip = spawnSync("unzip", ["-q", "-o", zipFile, "-d", destDir], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+  fs.rmSync(zipFile, { force: true });
+  if (unzip.error) throw unzip.error;
+  if (unzip.status !== 0) {
+    throw new Error(`unzip artifact ${artifactId} failed (exit ${unzip.status}): ${(unzip.stderr || "").trim().slice(0, 200)}`);
+  }
+  if (!fs.existsSync(path.join(destDir, "index.html"))) {
+    throw new Error(`artifact ${artifactId} has no index.html at its root`);
+  }
+  log(`downloaded GitHub-built web dist artifact ${artifactId} (${humanBytes(buf.length)}) → web-dist-cache/${path.basename(destDir)}`);
+  return destDir;
+}
+
+// Decides where this sha's dist comes from:
+//   { need:false, localCache:true }   legacy web-build-cache hit — use as-is
+//   { need:false, localBuild:true }   config.localWebBuild escape hatch
+//   { need:true, id, distCacheDir, cached, artifact, available }
+export function probeGithubWebDist({ runtimeDir, repo, sha, config = {}, ghFn = ghCli } = {}) {
+  if (!githubWebDistEnabled(config)) return { need: false, localBuild: true };
+  const cacheKey = webBuildCacheKey({ repo, sha, config });
+  const cacheDir = path.join(runtimeDir, "web-build-cache", cacheKey);
+  if (fs.existsSync(path.join(cacheDir, "index.html"))) return { need: false, localCache: true, cacheKey };
+  const id = webDistContentId({ repo, rev: sha });
+  const distCacheDir = path.join(runtimeDir, "web-dist-cache", id);
+  const cached = fs.existsSync(path.join(distCacheDir, "index.html"));
+  const artifact = cached ? null : findGithubWebDistArtifact({ id, repo: githubWebDistRepo(config), ghFn });
+  return { need: true, id, distCacheDir, cached, artifact, available: cached || Boolean(artifact) };
+}
+
 export function buildRelease({ runtimeDir, repo, sha, config, log }) {
   const startedAt = new Date().toISOString();
   const started = Date.now();
@@ -945,6 +1093,13 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
       },
     };
   }
+  // Where the web dist comes from is decided BEFORE materializing the release
+  // tree: a GitHub-only runtime waiting on the facet-web-dist artifact must not
+  // leave a half-built release dir or a build_start event behind on every poll.
+  const webDist = probeGithubWebDist({ runtimeDir, repo, sha, config });
+  if (webDist.need && !webDist.available) {
+    throw new WebDistPendingError({ id: webDist.id, sha });
+  }
   fs.mkdirSync(path.join(runtimeDir, "releases"), { recursive: true });
   if (fs.existsSync(releaseDir)) removeWorktree(repo, releaseDir, log);
   log.event?.("build_start", { sha: shortSha(sha) });
@@ -969,8 +1124,10 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
     const webStarted = Date.now();
     let builtWeb = false;
     let cacheHit = false;
+    let webSource = "local-build";
     if (fs.existsSync(path.join(cacheDir, "index.html"))) {
       cacheHit = true;
+      webSource = "local-cache";
       fs.rmSync(distDir, { recursive: true, force: true });
       fs.cpSync(cacheDir, distDir, { recursive: true });
       // Overlay the release's own public/ verbatim (cache stores dist without public/).
@@ -979,6 +1136,24 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
         fs.cpSync(path.join(publicDir, entry), path.join(distDir, entry), { recursive: true, force: true });
       }
       log(`reusing cached web dist for ${shortSha(sha)} (${cacheKey.slice(0, 12)})`);
+    } else if (webDist.need) {
+      // GitHub-built dist (facet-web-dist-<id>), fetched once and cached in
+      // web-dist-cache/<id>. No local build: user rule 2027-01-02.
+      if (!fs.existsSync(path.join(webDist.distCacheDir, "index.html"))) {
+        downloadGithubWebDistArtifact({
+          artifactId: webDist.artifact.id,
+          repo: githubWebDistRepo(config),
+          destDir: webDist.distCacheDir,
+          log,
+        });
+        pruneWebBuildCache(path.join(runtimeDir, "web-dist-cache"), 3, webDist.id);
+      } else {
+        log(`reusing GitHub-built web dist for ${shortSha(sha)} (${webDist.id})`);
+      }
+      cacheHit = true;
+      webSource = "github-dist";
+      fs.rmSync(distDir, { recursive: true, force: true });
+      fs.cpSync(webDist.distCacheDir, distDir, { recursive: true });
     } else {
       const buildLog = path.join(runtimeDir, "logs", `build-${shortSha(sha)}.log`);
       fs.mkdirSync(path.dirname(buildLog), { recursive: true });
@@ -1065,6 +1240,8 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
       webBuildMs: webMs,
       cacheKey,
       cacheHit,
+      webSource,
+      webDistId: webDist.need ? webDist.id : null,
       freeBytesAtBuild: buildDisk.freeBytes ?? null,
       loadAvgAtBuild: loadAvg,
       contract: {
@@ -1091,6 +1268,8 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
       webMs,
       cacheKey,
       cacheHit,
+      webSource,
+      webDistId: webDist.need ? webDist.id : null,
       webBuilt: builtWeb,
       webAsset,
       builtAt,
@@ -1098,7 +1277,7 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
       loadAvgAtBuild: loadAvg,
     };
     log.event?.("build_done", build);
-    log(`release ${shortSha(sha)} built in ${build.totalMs}ms (materialize=${build.materialize} ${build.materializeMs}ms, web=${webMs}ms ${cacheHit ? "cache-hit" : "cache-miss"}, webAsset=${webAsset}, free=${buildDisk.freeBytes != null ? humanBytes(buildDisk.freeBytes) : "unknown"}, load=${loadAvg.join("/")})`);
+    log(`release ${shortSha(sha)} built in ${build.totalMs}ms (materialize=${build.materialize} ${build.materializeMs}ms, web=${webMs}ms ${cacheHit ? `cache-hit(${webSource})` : "cache-miss(local-build)"}, webAsset=${webAsset}, free=${buildDisk.freeBytes != null ? humanBytes(buildDisk.freeBytes) : "unknown"}, load=${loadAvg.join("/")})`);
     return { releaseDir, meta, build };
   } catch (err) {
     log.event?.("build_failed", { sha: shortSha(sha), error: err.message, materialize: materialize?.method || null });
@@ -1883,6 +2062,26 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
       writeState(runtimeDir, state);
     }
 
+    // GitHub-built web dist (user rule 2027-01-02): when neither the local web
+    // build cache nor the content-addressed GitHub artifact covers this sha,
+    // wait for the facet-web-dist workflow instead of running vite locally.
+    // Not a failure: no failedSha backoff, next sync (60 s) polls again.
+    if (githubWebDistEnabled(config)) {
+      const webDist = probeGithubWebDist({ runtimeDir, repo: config.repo, sha, config });
+      if (webDist.need && !webDist.available) {
+        state.lastSkip = {
+          at: new Date(now).toISOString(),
+          reason: "waiting-github-web-dist",
+          sha: shortSha(sha),
+          webDistId: webDist.id,
+        };
+        writeState(runtimeDir, state);
+        log(`waiting for GitHub-built web dist ${webDist.id} for ${shortSha(sha)} (no local build; workflow facet-web-dist.yml)`);
+        log.event?.("sync_waiting_web_dist", { sha: shortSha(sha), webDistId: webDist.id });
+        return { code: 0, action: "waiting", sha, reason: "github-web-dist-pending", webDistId: webDist.id };
+      }
+    }
+
     log(`building latest ${config.remote}/${config.branch} = ${shortSha(sha)}`);
     log.event?.("sync_build", { sha: shortSha(sha) });
     const { releaseDir, meta, build } = buildRelease({
@@ -1918,6 +2117,21 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
     log.event?.("sync_complete", { sha: shortSha(sha), webAsset: meta.webAsset, totalMs: build.totalMs, cacheHit: build.cacheHit });
     return { code: 0, action: "activated", sha, webAsset: meta.webAsset, build };
   } catch (err) {
+    // Race between the preflight probe and buildRelease (artifact yanked /
+    // expired): same "waiting" semantics, never a failedSha backoff.
+    if (err && err.code === "WEB_DIST_PENDING") {
+      const state = readState(runtimeDir);
+      state.lastSkip = {
+        at: new Date().toISOString(),
+        reason: "waiting-github-web-dist",
+        sha: shortSha(err.sha),
+        webDistId: err.webDistId,
+      };
+      writeState(runtimeDir, state);
+      log(`waiting for GitHub-built web dist ${err.webDistId} for ${shortSha(err.sha)} (no local build; workflow facet-web-dist.yml)`);
+      log.event?.("sync_waiting_web_dist", { sha: shortSha(err.sha), webDistId: err.webDistId });
+      return { code: 0, action: "waiting", sha: err.sha, reason: "github-web-dist-pending", webDistId: err.webDistId };
+    }
     log(`sync failed: ${err.message}`);
     log.event?.("sync_failed", { error: err.message });
     const state = readState(runtimeDir);

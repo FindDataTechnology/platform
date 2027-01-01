@@ -19,6 +19,7 @@
 // app token — the CLI publish bridge's door. Same pairing modules as the
 // gateway (pairing.js), inert without MP_TOKEN_SECRET.
 
+import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -103,13 +104,14 @@ import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerAbilityCallRoutes } from "./ability-call-routes.js";
 import { registerAbilityCloudAccessRoutes } from "./ability-cloud-access-routes.js";
 import { registerAbilityOpsRoutes } from "./ability-ops-routes.js";
-import { opsActionAllowed } from "./ops-authorize.js";
+import { opsRouteAuthorized } from "./ops-authorize.js";
 import { defaultAbilityOpsProviders } from "../lib/ability-ops.js";
-import { createOpsService, OPS_ABILITY } from "../lib/ops-service.js";
+import { createOpsService, loadOrCreateAuthority, OPS_ABILITY } from "../lib/ops-service.js";
 import { registerOpsRoutes } from "../server/routes/ops.js";
 import { boardSkillOps } from "../lib/board-ops.js";
 import { createAbilityCallStore } from "../lib/ability-call-store.js";
 import { createMemoryCloudAccessStore, createPgCloudAccessStore } from "../lib/ability-cloud-access-store.js";
+import { createAbilityWakeExecutor, createProcessWakeRunner } from "../lib/ability-wake-executor.js";
 import { createDashboardAuthorizer } from "./dashboard-rbac.js";
 import { registerWorkbenchSpecRoutes } from "./workbench-spec-routes.js";
 import { registerConnectorDashboardRoutes } from "./connector-dashboard-routes.js";
@@ -409,16 +411,41 @@ const opsDbUrl = (() => {
   }
 })();
 const opsPool = opsDbUrl ? new pg.Pool({ connectionString: opsDbUrl, max: 4, connectionTimeoutMillis: 3000 }) : null;
-const opsService = opsPool
-  ? createOpsService({
+const opsLedger = opsPool
+  ? {
       query: (sql, params) => opsPool.query(sql, params),
       exec: (sql, params) => opsPool.query(sql, params),
+    }
+  : null;
+// CA 必须跨重启稳定：换了 CA，所有已签发凭据同时验签失败，表现出来就是"机器集体掉线"。
+const opsAuthority = opsLedger
+  ? await loadOrCreateAuthority({ query: opsLedger.query, exec: opsLedger.exec }).catch((e) => {
+      console.warn("[ops] CA 载入失败，运维能力不接线（不放行任何签发）:", e.message);
+      return null;
     })
   : null;
+const opsService =
+  opsLedger && opsAuthority
+    ? createOpsService({ query: opsLedger.query, exec: opsLedger.exec, authority: opsAuthority.authority })
+    : null;
 if (opsService) {
+  console.log(`[ops] CA 来源 ${opsAuthority.source}（keyId=${opsAuthority.keyId}）`);
+  // 心跳缺口与动作超时要有机制去扫，而不是等某个会话想起来：
+  // 一次调度失败只记一条 gap；超时动作按 expired 收尾并留事件。
+  const sweep = async () => {
+    try {
+      await opsService.sweepHeartbeatGaps();
+      await opsService.sweepExpiredActions();
+    } catch (e) {
+      console.warn("[ops] 巡检降级:", e.message);
+    }
+  };
   opsService
     .ensureSchema()
+    .then(sweep)
     .catch((e) => console.warn("[ops] 账本建表降级（读面会如实报 SOURCE_UNAVAILABLE）:", e.message));
+  const timer = setInterval(sweep, 60_000);
+  if (typeof timer.unref === "function") timer.unref();
 }
 if (!rbacPool) console.warn("[rbac] 未配置 PG（facetPgUrl() 为空）：策略面会以 500 呈现，闸走默认档");
 const rbacStore = createRbacStore({
@@ -553,27 +580,24 @@ registerAbilityOpsRoutes(app, {
 // 无 service 时该面 fail-closed 503，不会退化成"看不见就不上报"。
 registerOpsRoutes(app, {
   service: opsService,
-  authorize: rbacStore
-    ? async ({ req, action }) => {
-        const verb = action === "ops.act" ? "run" : "read";
-        const verdict = await createDashboardAuthorizer({ store: rbacStore }).authorize({
-          req,
-          resolveUser,
-          action: verb,
-          resource: `ability:${OPS_ABILITY}`,
-        });
-        if (verdict?.allowed !== true) return false;
-        // 读面（ops.view）Agent 可以看——AI 看不见机器就等于人看不见机器。
-        // 「签发机器凭据」和「给机器下发动作」只允许回环 + 人类账号：本机 owner 免登录
-        // 的语义只在回环成立，而 8787 绑所有接口（HOST 默认为空）。实测不判这一条时，
-        // 未认证的 POST /api/ops/join 会拿到 201 + 明文 token。
-        return opsActionAllowed({
-          action,
-          remoteAddress: req.socket?.remoteAddress,
-          principal: principalFromRequest(req, resolveUser),
-        });
-      }
-    : null,
+  authorize: async ({ req, action }) => {
+    const remoteAddress = req.socket?.remoteAddress;
+    const principal = principalFromRequest(req, resolveUser);
+    // 读面（ops.view）Agent 可以看——AI 看不见机器就等于人看不见机器。
+    // 「签发机器凭据」和「给机器下发动作」只允许回环 + 人类账号：本机 owner 免登录
+    // 的语义只在回环成立，而端口绑所有接口（HOST 默认为空）。实测不判这一条时，
+    // 未认证的 POST /api/ops/join 会拿到 201 + 明文 token。
+    // RBAC 只对"远程/Agent"这半边负责：本机人类写面不该被默认 deny 挡死（见 ops-authorize.js）。
+    if (!rbacStore) return opsRouteAuthorized({ action, remoteAddress, principal, rbacAllowed: false });
+    const verb = action === "ops.act" ? "run" : "read";
+    const verdict = await createDashboardAuthorizer({ store: rbacStore }).authorize({
+      req,
+      resolveUser,
+      action: verb,
+      resource: `ability:${OPS_ABILITY}`,
+    });
+    return opsRouteAuthorized({ action, remoteAddress, principal, rbacAllowed: verdict?.allowed === true });
+  },
 });
 // Ability call telemetry (bind-ability-to-dashboard): widget 取数与动作的留痕 +
 // 统计读面。写入口按事件种类过 dashboard.read / dashboard.run gate（rbacStore 可用时）。
@@ -591,10 +615,25 @@ const cloudAccessStore = rbacPool
   ? createPgCloudAccessStore({ query: (sql, params) => rbacPool.query(sql, params) })
   : createMemoryCloudAccessStore();
 if (!rbacPool) console.warn("[ability-cloud-access] 未配置 PG：设备/授权/用量只在内存里，重启即丢");
+// 按需唤醒执行器：默认关（FACET_ABILITY_WAKE=1 才开）。开了也不是"常驻池"——
+// 槽位只在被调用时起，idle 到点由路由侧 sweep 真停；runner 可换 pod/沙箱而不改契约。
+const abilityWake = process.env.FACET_ABILITY_WAKE === "1"
+  ? createAbilityWakeExecutor({
+      runner: createProcessWakeRunner({ spawn }),
+      policy: {
+        idleReleaseSeconds: Number(process.env.FACET_ABILITY_WAKE_IDLE_SEC || 120),
+        warmHoldSeconds: Number(process.env.FACET_ABILITY_WAKE_WARM_SEC || 600),
+        maxLive: Number(process.env.FACET_ABILITY_WAKE_MAX_LIVE || 2),
+        maxWarm: Number(process.env.FACET_ABILITY_WAKE_MAX_WARM || 2),
+      },
+    })
+  : null;
+if (!abilityWake) console.warn("[ability-cloud-access] 未开启按需唤醒（FACET_ABILITY_WAKE=1 开启）；/wake 将返回 503 而不是假装能起");
 registerAbilityCloudAccessRoutes(app, {
   store: cloudAccessStore,
   resolveUser,
   authorizer: rbacStore ? createDashboardAuthorizer({ store: rbacStore, channel: "facet-cloud-access" }) : null,
+  wake: abilityWake,
 });
 // Personal workbench (per-principal overlay + team-template publish gate).
 registerWorkbenchRoutes(app, {

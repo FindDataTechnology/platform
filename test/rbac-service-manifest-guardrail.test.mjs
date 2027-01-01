@@ -8,7 +8,7 @@
 //      缺/坏凭证 401 RBAC_IDENTITY_INVALID，不回退。
 //   A3 ERP 供应链 app.py+faces.py+trade.py 154/154 全覆盖；agriculture/restaurant/hotel/
 //      ecommerce 独立清单同仓覆盖、uncoveredWrites=[]、staleActions=[]。
-//   A4 acp-chat（scan.repo=self）全路由覆盖（当前基线 45=28 写+17 读）；写路由在
+//   A4 acp-chat（scan.repo=self）全路由覆盖（当前基线 46=28 写+18 读）；写路由在
 //      lib/rbac-wire.js 的 resource/rbacAction 逐条等于清单映射（turn=update、
 //      pty-open=call、workspace-entry-delete=delete）。
 import { test, before, after } from "node:test";
@@ -477,7 +477,7 @@ test(
 );
 
 // ── A4：Coding 工作区 acp-chat 清单 × Express 扫描 × 运行时 wire 表 ──────────────
-test("A4：acp-chat（scan.repo=self）45/45 路由全覆盖（28 写+17 读），28 条写路由与 wire 表 resource/rbacAction 逐条相等", () => {
+test("A4：acp-chat（scan.repo=self）46/46 路由全覆盖（28 写+18 读），28 条写路由与 wire 表 resource/rbacAction 逐条相等", () => {
   const raw = JSON.parse(fs.readFileSync(path.join(SERVICES_DIR, "acp-chat.json"), "utf8"));
   const m = normalizeServiceManifest(raw);
   assert.equal(m.scan.repo, "self");
@@ -487,12 +487,12 @@ test("A4：acp-chat（scan.repo=self）45/45 路由全覆盖（28 写+17 读）�
 
   const scanned = scanRepoRoutes(ROOT, m.scan);
   assert.deepEqual(scanned.missingFiles, []);
-  assert.equal(scanned.routes.length, 45);
-  assert.equal(m.actions.length, 45);
+  assert.equal(scanned.routes.length, 46);
+  assert.equal(m.actions.length, 46);
 
   const cov = checkManifestCoverage(m, scanned.routes);
   assert.equal(cov.ok, true, cov.errors.join("；"));
-  assert.equal(cov.covered, 45);
+  assert.equal(cov.covered, 46);
   assert.deepEqual(cov.uncoveredWrites, []);
   assert.deepEqual(cov.staleActions, []);
 
@@ -514,7 +514,7 @@ test("A4：acp-chat（scan.repo=self）45/45 路由全覆盖（28 写+17 读）�
     writeByAction.set(declared.name, { wire, declared });
   }
   assert.equal(writeRoutes, 28);
-  assert.equal(readRoutes, 17);
+  assert.equal(readRoutes, 18);
 
   // 验收点名的语义映射
   assert.equal(writeByAction.get("turn").declared.rbacAction, "update");
@@ -558,8 +558,8 @@ test("A1/A4：真实 facet/acp-chat.js 追加未声明写路由 → exit 1 点�
       `必须点名 POST ${probePath} 与源文件 facet/acp-chat.js：${redOut.errors.join("\n")}`,
     );
     const redRow = redOut.rows.find((r) => r.service === "acp-chat");
-    assert.equal(redRow.scan.routes, 46, "真实 45 条路由 + 1 条探针写路由");
-    assert.equal(redRow.scan.covered, 45);
+    assert.equal(redRow.scan.routes, 47, "真实 46 条路由 + 1 条探针写路由");
+    assert.equal(redRow.scan.covered, 46);
     assert.deepEqual(redRow.scan.uncoveredWrites, [`POST ${probePath}`]);
 
     // 负向对照：补声明后转绿
@@ -570,8 +570,8 @@ test("A1/A4：真实 facet/acp-chat.js 追加未声明写路由 → exit 1 点�
     const greenOut = JSON.parse(green.stdout);
     assert.equal(greenOut.ok, true);
     const greenRow = greenOut.rows.find((r) => r.service === "acp-chat");
-    assert.equal(greenRow.scan.routes, 46);
-    assert.equal(greenRow.scan.covered, 46);
+    assert.equal(greenRow.scan.routes, 47);
+    assert.equal(greenRow.scan.covered, 47);
     assert.deepEqual(greenRow.scan.uncoveredWrites, []);
     assert.deepEqual(greenRow.scan.staleActions, []);
   } finally {

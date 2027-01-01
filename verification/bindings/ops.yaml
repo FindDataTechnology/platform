@@ -37,7 +37,7 @@ bindings:
   scenario: A1
   title: 一次性 join token 与 24h 短凭据、轮换旧凭据即失效、撤登记即 403
   evidenceMode: real
-  note: 真实 Ed25519 签名与验签（非夹具桩）；三场景 A1/A2/A3 由 test/ops-service.test.mjs 的登记/挪用/轮换/撤销用例覆盖。真 PostgreSQL + 真代理进程的 13 步演练见 scripts/ops-e2e.mjs（本机实跑过，需 PG，不进 gate）。
+  note: 真实 Ed25519 签名与验签（非夹具桩）；三场景 A1/A2/A3 由 test/ops-service.test.mjs 的登记/挪用/轮换/撤销用例覆盖。真 PostgreSQL + 真代理进程的 17 步演练见 scripts/ops-e2e.mjs（本机实跑过，需 PG，不进 gate）。
   tests:
   - kind: node
     file: test/ops-service.test.mjs
@@ -69,12 +69,44 @@ bindings:
   blueprint: product-blueprints/ops.yaml
   story: us-controlled-component-install
   scenario: A1
-  title: 受控动作白名单为空时不假装有能力，白名单外一律 403 且不写 action.*
+  title: 动作通道闭环：白名单外的 403 不留痕，下发→取活→回执→账本可读，超时显形，同 actionId 幂等
   evidenceMode: real
-  note: 故事为 draft（执行器未接线）；A1 判据已可跑：ops.actions 返回空 + 原因，requestAction 对 installComponent 返回 ACTION_NOT_ALLOWED 且 node_events 无 action.* 行。
+  note: A1–A4 全由 test/ops-actions.test.mjs（真 sqlite，不 mock）覆盖：白名单外 403 且零 action.* 事件、白名单项带 mutating 标注、CAS 取活不被二次领取、回执 self-prove 后 state=done 且 result 可读、超时 sweep 成 expired 并留 warn、同 actionId 返回 deduplicated 且只有一行。真 PG + 真代理进程的闭环见 scripts/ops-e2e.mjs 第 8–11 步（202 → report 带回 pendingActions → act-result done → nodeEvents 有 action.request/action.result），本机实跑 17 步全绿。改机器的动作（installComponent/restartService）仍关着。
   tests:
   - kind: node
     file: test/ops-service.test.mjs
+  - kind: node
+    file: test/ops-actions.test.mjs
+- id: bind-tide-ops-heartbeat-gap
+  blueprint: product-blueprints/ops.yaml
+  story: us-heartbeat-gap-recorded
+  scenario: A1
+  title: 静默机器由常驻巡检记成幂等 heartbeat.gap，恢复后再掉算新缺口
+  evidenceMode: real
+  note: 由 test/ops-actions.test.mjs 的「心跳缺口」用例覆盖（同一段静默只记一次、恢复后再掉记新一条）。真实证据：接入当天 facet 临时实例首轮巡检对 6 台静默机器（mac-content 9.9h、win-admin 9.9h、win-chengsi 14h、win-xinru2/2-acp/3 14h）各写 1 条 error 级 heartbeat.gap，随后重复巡检不再增加。
+  tests:
+  - kind: node
+    file: test/ops-actions.test.mjs
+- id: bind-tide-ops-ca-stable
+  blueprint: product-blueprints/ops.yaml
+  story: us-machine-identity-per-host
+  scenario: A5
+  title: CA 跨重启稳定（换 CA 会让所有凭据同时失效，表现为机器集体掉线）
+  evidenceMode: real
+  note: 由 test/ops-actions.test.mjs 的「CA 跨重启稳定」用例覆盖（同库两次载入同公钥；env 覆盖优先级）。真实证据：临时实例首启日志「CA 来源 generated（keyId=facet-ops-ca-1）」→ kill 后重启「CA 来源 ledger（keyId=facet-ops-ca-1）」，ops_ca 表只有这一行。
+  tests:
+  - kind: node
+    file: test/ops-actions.test.mjs
+- id: bind-tide-ops-windows-collect
+  blueprint: product-blueprints/ops.yaml
+  story: us-ops-agent-answers-without-web
+  scenario: A2
+  title: Windows 节点的采集面（无 df/ps 时用 CIM 与 Get-Process，采不到就 null 不编数）
+  evidenceMode: mock
+  note: 解析器在 POSIX 上也能跑，负例（空/非 JSON/Size=0）断言返回 null 而不是 0%。真机上报未接（win 节点尚未装代理），因此 evidenceMode=mock，接上后升 real。
+  tests:
+  - kind: node
+    file: test/ops-agent-windows.test.mjs
 - id: bind-tide-ops-join-gate
   blueprint: product-blueprints/ops.yaml
   story: us-machine-identity-per-host

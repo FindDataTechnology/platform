@@ -1,0 +1,80 @@
+name: facet-web-dist
+
+# GitHub-side production build of facet/web for the local FACET runtime.
+#
+# User rule 2027-01-02: the dev machine must not run the large vite production
+# build (~36 min under 18 sprint lanes). scripts/facet-runtime.mjs no longer
+# runs `npm run build` locally: it computes a content-addressed id of the
+# facet/web build inputs (scripts/facet-web-dist-id.mjs) and downloads the dist
+# from the artifact this workflow publishes — `facet-web-dist-<id>` via
+# `gh api repos/FindDataTechnology/platform/actions/artifacts`.
+#
+# Why content-addressed rather than per-commit: the runtime lives on gitee/main
+# while this workflow runs on the public snapshot repo (unrelated histories,
+# different shas). The id hashes git tree ids of the web-input paths, which are
+# byte-identical between the two trees, so a gitee commit and its snapshot
+# commit resolve to the same artifact. Nothing here depends on the commit sha.
+#
+# The path filter below must stay in sync with WEB_DIST_INPUT_PATHS in
+# scripts/facet-web-dist-id.mjs: a path in the id that is missing here means
+# the artifact id changes without a rebuild ever being triggered.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "facet/web/**"
+      - "web/src/**"
+      - "packages/core/**"
+      - "packages/chat-kit/**"
+      - "packages/facet-components/**"
+      - "packages/facet-tokens/**"
+      - "packages/ds/**"
+      - "scripts/check-locales.js"
+      - "scripts/facet-web-dist-id.mjs"
+      - ".github/workflows/facet-web-dist.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: facet-web-dist-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+
+      # Same install recipe as the CI `build` job, which is the one place that
+      # already builds facet/web (`npm --prefix facet/web run build:budget`).
+      - name: Install dependencies
+        env:
+          PLATFORM_SKIP_WEB_BUILD: "1"
+          PLATFORM_SKIP_BUNDLE: "1"
+        run: |
+          npm ci
+          npm run web:install
+          npm --prefix facet/web install --ignore-scripts
+
+      - name: Build facet/web production dist
+        run: npm --prefix facet/web run build
+
+      - name: Compute content id
+        id: id
+        run: echo "id=$(node scripts/facet-web-dist-id.mjs --repo . --rev HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: facet-web-dist-${{ steps.id.outputs.id }}
+          path: facet/web/dist
+          if-no-files-found: error
+          retention-days: 30

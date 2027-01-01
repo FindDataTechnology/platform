@@ -259,3 +259,15 @@ bindings:
   - kind: playwright
     file: e2e/ability-dual-presentation.spec.js
     titleIncludes: 能力目录默认人类视角
+- id: bind-ability-wake-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-on-demand-residency
+  scenario: A14
+  title: 唤醒执行器真起真停（真子进程，含"门不过不起"）
+  evidenceMode: real
+  note: 进程 runner 真 spawn 子进程，测试用 process.kill(pid,0) 探活、释放后再探应 ESRCH；路由侧测试证明未登录/工具未授权时 executor 零调用。pod/沙箱 runner 未接线，替换 runner 不改契约。
+  tests:
+  - kind: node
+    file: test/ability-wake-executor.test.mjs
+  - kind: node
+    file: test/ability-cloud-access-routes.test.mjs

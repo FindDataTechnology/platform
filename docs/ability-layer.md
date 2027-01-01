@@ -423,7 +423,7 @@ node facet/cli/facet.js ability mount refresh --agent-id agent-1 [--dry-run]
 
 - **三面**：`device`（一台手机/电脑农场）、`data`（几十 GB 级库，本地不下载）、`batch`（长批处理）。服务面是**声明**，可投影成 `ability-endpoints/1` 供 agent 发现。
 - **硬约束**：拒内联凭据（`ABILITY_SERVICE_SECRET_INLINE`）、拒裸 shell（`ABILITY_SERVICE_UNSAFE_TOOL`）、重件必须绑身份（`HEAVY_REQUIRES_IDENTITY`）、`data` 面默认只出结果不导原始行（`ABILITY_DATA_EXPORT_FORBIDDEN`）。这些是"云端替客户处理他不便处理的事"的边界：能代跑，不能代拿数据。
-- **为什么云端更省**：同一份重件（库、设备农场、GPU 型工具）在云上按池化共享，客户本地不必为"偶尔用一次"常驻几十 GB 与一整套依赖；这是资源账，不是话术——见 13.5 的 `R = 本地常驻 / 云端实占`。
+- **为什么云端更省**：同一份重件（库、设备农场、GPU 型工具）在云上按池化共享，客户本地不必为"偶尔用一次"常驻几十 GB 与一整套依赖；这是资源账，不是话术——见 13.6 的 `R = 本地常驻 / 云端实占`。
 
 ### 13.4 云端访问：登录、设备身份、授权五元组、短期令牌
 
@@ -434,7 +434,16 @@ node facet/cli/facet.js ability mount refresh --agent-id agent-1 [--dry-run]
 - **落库**：四张表 `cloud_access_devices / cloud_access_grants / cloud_access_usage / ability_metering_samples`；facet 启动时有 PG 连接池就用 PG store，否则退回内存并 `console.warn`——**内存档只用于单机开发，不是生产形态**。
 - **RBAC 动作**：`CLOUD_ACCESS_ACTIONS` 8 个（`pair`、`list_devices`、`mint`、`decide`、`revoke`、`grant`、`list_grants`、`revoke_grant`），`KNOWN_ACTIONS` 合计 18。
 
-### 13.5 计量：先只做数据，不出价目
+### 13.5 唤醒执行器：只在该起的时候起，到点真停（`ability-wake-executor/1`）
+
+- **生命周期**：`acquire`（调用来了才起）→ `touch`（每次调用续命）→ `sweep`（idle 到点**真 stop**；支持 suspend 的 runner 进 warm 池，超 `warmHoldSeconds` 销毁）→ `release`（主动停）。没有后台"常驻池"：槽位数只由正在被用的会话决定。
+- **会话身份不变**：槽位按 `sessionId` 复用，同一会话反复调用不重复起（`coldStart:false`）；唤醒不新建会话。
+- **代价说清**：`maxLive` 满 → `ability_wake_capacity_exhausted`（HTTP 429），不排无限队列；`runner.start` 抛错 → `ability_wake_failed`（HTTP 503）且不留半死的槽；未配置执行器 → `ability_wake_unavailable` 503，**不假装能起**。
+- **门在起之前**：`POST /api/abilities/cloud-access/wake` 先过 `decideAbilityAccess`（身份 → 令牌 → 授权五元组 → 配额），门不过直接 403 且执行器零调用；过了门才 `acquire`，同时 `bumpUsage`。
+- **runner 可插拔**：`createProcessWakeRunner` 用真子进程（`process.kill(pid,0)` 可探活），pod / 沙箱 runner 只要实现 `start/suspend/resume/stop` 即可替换，契约不变。facet 侧默认关，`FACET_ABILITY_WAKE=1` 才开；idle / warm / 容量都可用环境变量调。
+- **实测**：`test/ability-wake-executor.test.mjs` 12/12（含真子进程探活与退出后 ESRCH）；`scripts/ability-wake-demo.mjs` 7/7（零进程起步 → 真 pid → 同会话不重启 → idle 真停 → `warmHold=0` 如实冷启 → 退出不留孤儿）。
+
+### 13.6 计量：先只做数据，不出价目
 
 - **只采样不结算**：`POST /metering/samples` 归一化采样（`provisionedUnits` / `activeSeconds` / 唯一 `traceId`），缺租户归因落 `unknown` 且**在报表里可见**（不静默丢），按 `traceId` 幂等复算。
 - **两个比值**：`U = 计量单元/调用`、`h = 活跃秒/墙钟秒`、`R = 本地常驻 ÷ 云端实占`（分母缺失或为 0 时报 `ability_metrics_incomplete`，不出数——宁可空着也不编）。

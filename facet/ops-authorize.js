@@ -32,3 +32,21 @@ export function opsActionAllowed({ action, remoteAddress = "", principal = null 
   if (!isLoopbackAddress(remoteAddress)) return false;
   return principal?.kind === "user" && Boolean(principal?.id);
 }
+
+/**
+ * 路由层的组合裁决（facet/index.js 接线用它，测试直接盯它）。
+ *
+ * 为什么需要这一层：RBAC 的默认档是 deny（未授权不写），但"本机 owner 在自己机器上
+ * 给机器派活"不该被这条默认档挡死——否则运维岗连自己的机器都调不动，最后一定有人
+ * 去把 RBAC 默认改成 allow，把远程面一起放开。反过来，"回环"不能变成绕过 RBAC 的洞：
+ *   - 写面（join/act）：回环 + 人类 → 放行；其余一律交给 RBAC。
+ *   - 读面（view）：只由 RBAC 决定（不因回环而放宽，也不因 Agent 身份而收紧）。
+ *
+ * @param {{ action?: string, remoteAddress?: string, principal?: object|null, rbacAllowed?: boolean }} input
+ * @returns {boolean} true = 放行
+ */
+export function opsRouteAuthorized({ action, remoteAddress = "", principal = null, rbacAllowed = false } = {}) {
+  if (action === "ops.view") return rbacAllowed === true;
+  if (opsActionAllowed({ action, remoteAddress, principal })) return true;
+  return rbacAllowed === true;
+}

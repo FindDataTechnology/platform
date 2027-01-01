@@ -43,7 +43,7 @@ function proof({ holder, path, bodyHash, ts }) {
   return buildProof({ privateKey: holder.privateKey, method: "POST", path, bodyHash, ts });
 }
 
-async function enrollNode({ service, clock, nodeId = NODE, scopes = ["report", "diagnose"] }) {
+async function enrollNode({ service, nodeId = NODE, scopes = ["report", "diagnose"] }) {
   await service.ensureSchema();
   const join = await service.issueJoin({ nodeId, scopes });
   const holder = generateHolderKey();
@@ -231,17 +231,20 @@ test("verdict：账本可读但没有节点 → unknown（不画成 ok）", asyn
   assert.ok(v.reason, "必须给出降级原因");
 });
 
-test("ops.actions：白名单为空时回答「现在什么也做不了」而不是假装有", async () => {
+test("ops.actions：白名单只读动作可读，每项都标明是否改机器", async () => {
   const { service } = makeService();
   await service.ensureSchema();
   const out = await service.opsActions({});
   assert.equal(out.ok, true);
-  assert.deepEqual(out.data, []);
-  assert.equal(out.empty, true);
-  assert.match(out.reason, /受控动作尚未开放/);
+  assert.ok(out.data.length >= 1);
+  for (const a of out.data) assert.equal(typeof a.mutating, "boolean");
+  assert.ok(
+    out.data.some((a) => a.id === "runDiagnostic" && a.mutating === false),
+    "首版只开只读诊断：失败了不会让机器更糟",
+  );
   const provider = service.providers()["tide-ops-capability/ops.actions"];
   assert.equal(typeof provider, "function");
-  assert.equal((await provider({})).empty, true);
+  assert.ok((await provider({})).data.length >= 1);
 });
 
 test("requestAction：白名单外的动作一律拒绝，且不写 action.* 事件", async () => {

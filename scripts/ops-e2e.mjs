@@ -86,7 +86,7 @@ await service.ensureSchema();
 step("schema", { ready: true });
 
 // 幂等：清掉本演练节点上一次的记录（只删自己的，不动真节点）
-for (const table of ["node_events", "node_identities", "node_join_tokens"]) {
+for (const table of ["node_events", "node_identities", "node_join_tokens", "ops_action_requests"]) {
   await store.query(`DELETE FROM ${table} WHERE node_id = $1`, [NODE_ID]);
 }
 
@@ -161,6 +161,33 @@ expect(kinds.includes("disk.pressure"), "nodeEvents", { need: "disk.pressure", k
 
 const verdict = await (await fetch(`${base}/api/ops/verdict`)).json();
 step("ops.verdict", { level: verdict.data?.level, itemCount: verdict.data?.items?.length ?? 0 });
+
+// ── 受控动作：下发 → 代理执行 → 回执（这条链必须真跑，否则"能给机器派活"只是说法）──
+const actRes = await fetch(`${base}/api/ops/act`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ nodeId: NODE_ID, action: "runDiagnostic", requestedBy: "ops-e2e" }),
+});
+const actBody = await actRes.json();
+step("act.request", { status: actRes.status, state: actBody.state, actionId: actBody.actionId });
+expect(actRes.status === 202 && Boolean(actBody.actionId), "act.request", actBody);
+
+const acted = await runAgent(["once", "--url", base, "--node-id", NODE_ID]);
+step("agent.act", { exit: acted.status, ...acted.parsed, stderr: acted.stderr || undefined });
+// 代理最后一行是回执（receipt），不是上报结果：动作真的在机器上跑完并自证了
+expect(acted.parsed?.receipt?.ok === true && acted.parsed?.receipt?.outcome === "done", "agent.act", acted.parsed);
+
+const actsRes = await fetch(`${base}/api/ops/actionRequests?nodeId=${NODE_ID}`);
+const actsBody = await actsRes.json();
+const doneAct = (actsBody.data ?? []).find((a) => a.actionId === actBody.actionId);
+step("ops.actionRequests", { count: actsBody.data?.length ?? 0, state: doneAct?.state, hasResult: Boolean(doneAct?.result) });
+expect(doneAct?.state === "done", "ops.actionRequests.state", { got: doneAct?.state });
+expect(Number(doneAct?.result?.memTotalMB) > 0, "ops.actionRequests.result", doneAct?.result ?? null);
+
+const replayAct = await (await fetch(`${base}/api/ops/nodeEvents?nodeId=${NODE_ID}&kinds=action.request,action.result`)).json();
+const actKinds = (replayAct.data ?? []).map((e) => e.kind);
+step("ops.nodeEvents.actions", { kinds: actKinds });
+expect(actKinds.includes("action.request") && actKinds.includes("action.result"), "nodeEvents.actions", actKinds);
 
 // ── 撤销 → 再上报必须失败 ──────────────────────────────────────────────────
 const revokeRes = await fetch(`${base}/api/ops/revoke`, {

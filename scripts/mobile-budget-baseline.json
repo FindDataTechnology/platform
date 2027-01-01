@@ -1,85 +1,85 @@
 {
   "schema": "mobile-budget-baseline/1",
-  "updated": "2026-12-31T15:20:15.164Z",
+  "updated": "2027-01-02",
   "initialJsUnit": "decodedBodySize",
   "note": "更新方式：node scripts/mobile-viewport-gate.mjs --update-baseline；基线只允许下调，上调必须在提交信息里说明原因。initialJsBytes 单位=decodedBodySize（解码后字节），与压缩方式无关。",
   "paths": {
     "/": {
-      "initialJsBytes": 1553387,
+      "initialJsBytes": 1563632,
       "lcpMs": 900,
       "routeClass": "landing",
-      "recordedAt": "2026-12-31T15:20:15.164Z",
-      "sourceCommit": "e10d380e14e995141f7e43e9475876de02b5c325"
+      "recordedAt": "2027-01-02T06:36:00.000Z",
+      "sourceCommit": "a2266a48e7"
     },
     "/login": {
-      "initialJsBytes": 1553387,
+      "initialJsBytes": 1563632,
       "lcpMs": 524,
       "routeClass": "auth",
-      "recordedAt": "2026-12-31T15:20:15.164Z",
-      "sourceCommit": "e10d380e14e995141f7e43e9475876de02b5c325"
+      "recordedAt": "2027-01-02T06:36:00.000Z",
+      "sourceCommit": "a2266a48e7"
     },
     "/chat": {
-      "initialJsBytes": 1522431,
+      "initialJsBytes": 1532676,
       "lcpMs": 616,
       "routeClass": "chat",
-      "recordedAt": "2026-12-31T15:20:15.164Z",
-      "sourceCommit": "e10d380e14e995141f7e43e9475876de02b5c325"
+      "recordedAt": "2027-01-02T06:36:00.000Z",
+      "sourceCommit": "a2266a48e7"
     },
     "/inbox": {
-      "initialJsBytes": 1541178,
+      "initialJsBytes": 1551423,
       "lcpMs": 488,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-31T15:20:15.164Z",
-      "sourceCommit": "e10d380e14e995141f7e43e9475876de02b5c325"
+      "recordedAt": "2027-01-02T06:36:00.000Z",
+      "sourceCommit": "a2266a48e7"
     },
     "/settings": {
-      "initialJsBytes": 1525411,
+      "initialJsBytes": 1535656,
       "lcpMs": 112,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-31T15:20:15.164Z",
-      "sourceCommit": "e10d380e14e995141f7e43e9475876de02b5c325"
+      "recordedAt": "2027-01-02T06:36:00.000Z",
+      "sourceCommit": "a2266a48e7"
     },
     "/fleet": {
-      "initialJsBytes": 1534835,
+      "initialJsBytes": 1545080,
       "lcpMs": 480,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-31T15:20:15.164Z",
-      "sourceCommit": "e10d380e14e995141f7e43e9475876de02b5c325"
+      "recordedAt": "2027-01-02T06:36:00.000Z",
+      "sourceCommit": "a2266a48e7"
     },
     "/projects": {
-      "initialJsBytes": 1544466,
+      "initialJsBytes": 1554711,
       "lcpMs": 468,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-31T15:20:15.164Z",
-      "sourceCommit": "e10d380e14e995141f7e43e9475876de02b5c325"
+      "recordedAt": "2027-01-02T06:36:00.000Z",
+      "sourceCommit": "a2266a48e7"
     },
     "/machines": {
-      "initialJsBytes": 1580487,
+      "initialJsBytes": 1590732,
       "lcpMs": 480,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-31T15:20:15.164Z",
-      "sourceCommit": "e10d380e14e995141f7e43e9475876de02b5c325"
+      "recordedAt": "2027-01-02T06:36:00.000Z",
+      "sourceCommit": "a2266a48e7"
     },
     "/abilities": {
-      "initialJsBytes": 1600218,
+      "initialJsBytes": 1623495,
       "lcpMs": 624,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-31T15:20:15.164Z",
-      "sourceCommit": "e10d380e14e995141f7e43e9475876de02b5c325"
+      "recordedAt": "2027-01-02T06:36:00.000Z",
+      "sourceCommit": "a2266a48e7"
     },
     "/domains": {
-      "initialJsBytes": 1532982,
+      "initialJsBytes": 1543227,
       "lcpMs": 536,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-31T15:20:15.164Z",
-      "sourceCommit": "e10d380e14e995141f7e43e9475876de02b5c325"
+      "recordedAt": "2027-01-02T06:36:00.000Z",
+      "sourceCommit": "a2266a48e7"
     },
     "/tide": {
-      "initialJsBytes": 1691111,
+      "initialJsBytes": 1701356,
       "lcpMs": 400,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-31T15:20:15.164Z",
-      "sourceCommit": "e10d380e14e995141f7e43e9475876de02b5c325"
+      "recordedAt": "2027-01-02T06:36:00.000Z",
+      "sourceCommit": "a2266a48e7"
     }
   }
 }

@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { isLoopbackAddress, opsActionAllowed } from "../facet/ops-authorize.js";
+import { isLoopbackAddress, opsActionAllowed, opsRouteAuthorized } from "../facet/ops-authorize.js";
 
 const TAILNET = ["100", "64", "0", "2"].join(".");
 const human = { kind: "user", id: "chengsishi@finddata" };
@@ -46,4 +46,25 @@ test("ops.act：与 ops.join 同档（给机器下发动作同样只由回环人
   assert.equal(opsActionAllowed({ action: "ops.act", remoteAddress: "127.0.0.1", principal: human }), true);
   assert.equal(opsActionAllowed({ action: "ops.act", remoteAddress: "127.0.0.1", principal: agent }), false);
   assert.equal(opsActionAllowed({ action: "ops.act", remoteAddress: TAILNET, principal: human }), false);
+});
+
+// ── 路由层组合裁决：RBAC 与「回环 + 人类」谁说了算 ────────────────────────────
+
+test("opsRouteAuthorized：本机人类写面不被 RBAC 默认 deny 挡死", () => {
+  // 真实故障：dfs 默认档 deny 让 POST /api/ops/act 回 403「缺少 ops.act」——
+  // 运维岗在自己机器上连自己机器都派不了活，最后一定有人把 RBAC 默认改成 allow。
+  assert.equal(opsRouteAuthorized({ action: "ops.act", remoteAddress: "127.0.0.1", principal: human, rbacAllowed: false }), true);
+  assert.equal(opsRouteAuthorized({ action: "ops.join", remoteAddress: "::1", principal: human, rbacAllowed: false }), true);
+});
+
+test("opsRouteAuthorized：回环不是绕过 RBAC 的洞——远程写面仍由 RBAC 决定", () => {
+  assert.equal(opsRouteAuthorized({ action: "ops.act", remoteAddress: TAILNET, principal: human, rbacAllowed: false }), false);
+  assert.equal(opsRouteAuthorized({ action: "ops.act", remoteAddress: TAILNET, principal: human, rbacAllowed: true }), true);
+  // 回环但身份是 Agent：不享受人类通道，交给 RBAC
+  assert.equal(opsRouteAuthorized({ action: "ops.act", remoteAddress: "127.0.0.1", principal: agent, rbacAllowed: false }), false);
+});
+
+test("opsRouteAuthorized：读面只由 RBAC 决定，不因回环放宽", () => {
+  assert.equal(opsRouteAuthorized({ action: "ops.view", remoteAddress: "127.0.0.1", principal: human, rbacAllowed: false }), false);
+  assert.equal(opsRouteAuthorized({ action: "ops.view", remoteAddress: "127.0.0.1", principal: agent, rbacAllowed: true }), true);
 });

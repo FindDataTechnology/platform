@@ -34,6 +34,9 @@ import {
   syncWrapperScripts,
   webBuildCacheKey,
   updatePendingDebounce,
+  probeGithubWebDist,
+  webDistContentId,
+  WEB_DIST_INPUT_PATHS,
 } from "./facet-runtime.mjs";
 import { runBootstrap, validateManager } from "./facet-runtime-bootstrap.mjs";
 
@@ -795,4 +798,169 @@ test("sprintBusy：没有心跳文件 → 不挡同步（不能让缺文件变�
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+function commitRaw(fx, mutate, message) {
+  mutate(fx.repo);
+  sh("git", ["-C", fx.repo, "add", "-A"]);
+  sh("git", ["-C", fx.repo, "commit", "-q", "-m", message]);
+  sh("git", ["-C", fx.repo, "push", "-q", "origin", "main"]);
+  return sh("git", ["-C", fx.repo, "rev-parse", "main"]);
+}
+
+test("webDistContentId 取 web 输入子树的 tree id：非输入路径不影响，web 源码变化才变", (t) => {
+  const fx = initSyncFixture(t);
+  const base = webDistContentId({ repo: fx.repo, rev: fx.sha });
+  assert.match(base, /^[0-9a-f]{16}$/);
+  const serverOnly = commitRaw(fx, (repo) => writeFile(repo, "lib/server.js", "export const s = 1;\n"), "server only");
+  assert.equal(webDistContentId({ repo: fx.repo, rev: serverOnly }), base, "lib/ 不是构建输入，id 不变");
+  const webChange = commitRaw(fx, (repo) => writeFile(repo, "web/src/app.ts", "export const app = 2;\n"), "web change");
+  assert.notEqual(webDistContentId({ repo: fx.repo, rev: webChange }), base, "web/src 变化必须换 id");
+  const missing = webDistContentId({
+    gitFn: () => {
+      throw new Error("no such path");
+    },
+  });
+  assert.match(missing, /^[0-9a-f]{16}$/, "缺路径降级成稳定 id，不抛");
+});
+
+test("facet-web-dist workflow 的 paths 过滤与 WEB_DIST_INPUT_PATHS 对齐（不漂移）", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const wf = fs.readFileSync(path.join(here, "..", ".github", "workflows", "facet-web-dist.yml"), "utf8");
+  for (const p of WEB_DIST_INPUT_PATHS) {
+    const needle = p.endsWith(".js") || p.endsWith(".mjs") ? `- "${p}"` : `- "${p}/**"`;
+    assert.ok(wf.includes(needle), `workflow paths filter missing ${needle}`);
+  }
+  assert.ok(wf.includes("facet-web-dist-" + "${{ steps.id.outputs.id }}"), "artifact name must be facet-web-dist-<id>");
+});
+
+test("probeGithubWebDist：本地 web-build-cache 命中不查 GitHub；miss 按 artifact 判定", (t) => {
+  const fx = initSyncFixture(t);
+  const notCalled = () => {
+    throw new Error("gh must not be called on a local cache hit");
+  };
+  assert.deepEqual(probeGithubWebDist({ runtimeDir: fx.runtimeDir, repo: fx.repo, sha: fx.sha, config: fx.config, ghFn: notCalled }), {
+    need: false,
+    localCache: true,
+    cacheKey: fx.key,
+  });
+  assert.deepEqual(
+    probeGithubWebDist({ runtimeDir: fx.runtimeDir, repo: fx.repo, sha: fx.sha, config: { ...fx.config, localWebBuild: true }, ghFn: notCalled }),
+    { need: false, localBuild: true },
+  );
+  const sha = commitRaw(fx, (repo) => writeFile(repo, "facet/web/src/app.tsx", "export const x = 1;\n"), "probe miss");
+  const none = probeGithubWebDist({
+    runtimeDir: fx.runtimeDir,
+    repo: fx.repo,
+    sha,
+    config: fx.config,
+    ghFn: () => ({ status: 0, stdout: JSON.stringify({ total_count: 0, artifacts: [] }) }),
+  });
+  assert.equal(none.need, true);
+  assert.equal(none.available, false);
+  assert.equal(none.id, webDistContentId({ repo: fx.repo, rev: sha }));
+  const found = probeGithubWebDist({
+    runtimeDir: fx.runtimeDir,
+    repo: fx.repo,
+    sha,
+    config: fx.config,
+    ghFn: () => ({
+      status: 0,
+      stdout: JSON.stringify({ artifacts: [{ id: 7, name: `facet-web-dist-${none.id}`, expired: false, created_at: "2027-01-02T00:00:00Z" }] }),
+    }),
+  });
+  assert.equal(found.available, true);
+  assert.equal(found.artifact.id, 7);
+});
+
+test("GitHub 构建的 web dist：artifact 未出不报失败只等待，artifact 到位后直接用（不跑本地 vite）", async (t) => {
+  const fx = initSyncFixture(t);
+  const sync = (flags = { force: true, noRestart: true }) => cmdSync({ runtimeDir: fx.runtimeDir, config: fx.config, flags, log: fx.log });
+
+  const first = await sync(); // 预置了本地 web-build-cache → 老路径照旧
+  assert.equal(first.action, "activated");
+
+  // web 源码变化且没有本地 web-build-cache 条目 → 走 GitHub 路径
+  const sha = commitRaw(fx, (repo) => writeFile(repo, "facet/web/src/app.tsx", "export const x = 1;\n"), "web source change");
+  const id = webDistContentId({ repo: fx.repo, rev: sha });
+
+  const zipDir = path.join(fx.root, "dist-src");
+  writeFile(zipDir, "index.html", '<script type="module" src="/assets/index-gh.js"></script>');
+  writeFile(zipDir, "assets/index-gh.js", "// github built\n");
+  const zipPath = path.join(fx.root, "dist.zip");
+  sh("zip", ["-q", "-r", zipPath, "."], { cwd: zipDir });
+  const fakeGh = path.join(fx.root, "fake-gh.cjs");
+  writeFile(
+    fx.root,
+    "fake-gh.cjs",
+    `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+const mode = process.env.FAKE_GH_MODE || "none";
+if (args[0] === "api" && args[1].includes("/actions/artifacts?")) {
+  if (mode !== "artifact") { console.log(JSON.stringify({ total_count: 0, artifacts: [] })); process.exit(0); }
+  const name = decodeURIComponent(args[1].match(/name=([^&]+)/)[1]);
+  console.log(JSON.stringify({ total_count: 1, artifacts: [{ id: 4242, name, expired: false, created_at: "2027-01-02T00:00:00Z" }] }));
+  process.exit(0);
+}
+if (args[0] === "api" && /\\/actions\\/artifacts\\/\\d+\\/zip$/.test(args[1])) {
+  process.stdout.write(fs.readFileSync(process.env.FAKE_GH_ZIP));
+  process.exit(0);
+}
+console.error("unexpected gh args: " + args.join(" "));
+process.exit(1);
+`,
+  );
+  fs.chmodSync(fakeGh, 0o755);
+  const saved = { FACET_RUNTIME_GH_BIN: process.env.FACET_RUNTIME_GH_BIN, FAKE_GH_MODE: process.env.FAKE_GH_MODE, FAKE_GH_ZIP: process.env.FAKE_GH_ZIP };
+  process.env.FACET_RUNTIME_GH_BIN = fakeGh;
+  process.env.FAKE_GH_MODE = "none";
+  process.env.FAKE_GH_ZIP = zipPath;
+  t.after(() => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
+  const countBuildStarts = () => readRecentEvents(fx.runtimeDir, 500).filter((e) => e.event === "build_start").length;
+  const startsBefore = countBuildStarts();
+  const waiting = await sync();
+  assert.equal(waiting.code, 0);
+  assert.equal(waiting.action, "waiting");
+  assert.equal(waiting.reason, "github-web-dist-pending");
+  assert.equal(waiting.webDistId, id);
+  let st = JSON.parse(fs.readFileSync(path.join(fx.runtimeDir, "state.json"), "utf8"));
+  assert.equal(st.lastSkip.reason, "waiting-github-web-dist");
+  assert.equal(st.lastSkip.webDistId, id);
+  assert.ok(!st.failedSha, "等待不是失败：不能写 failedSha 退避");
+  assert.equal(fs.existsSync(path.join(fx.runtimeDir, "releases", sha)), false, "等待期间不物化 release");
+  let evs = readRecentEvents(fx.runtimeDir, 200).map((e) => e.event);
+  assert.ok(evs.includes("sync_waiting_web_dist"));
+  assert.equal(countBuildStarts(), startsBefore, "等待期间不能开始构建");
+
+  // artifact 已发布 → 同一次 sync 用 GitHub dist 激活，build.webBuilt=false
+  process.env.FAKE_GH_MODE = "artifact";
+  const activated = await sync();
+  assert.equal(activated.code, 0);
+  assert.equal(activated.action, "activated");
+  assert.equal(activated.sha, sha);
+  assert.equal(activated.build.webSource, "github-dist");
+  assert.equal(activated.build.webDistId, id);
+  assert.equal(activated.build.webBuilt, false);
+  const meta = readReleaseMeta(path.join(fx.runtimeDir, "releases", sha));
+  assert.equal(meta.webSource, "github-dist");
+  assert.equal(meta.webAsset, "assets/index-gh.js");
+  assert.ok(fs.existsSync(path.join(fx.runtimeDir, "web-dist-cache", id, "index.html")));
+  assert.match(fs.readFileSync(path.join(fx.runtimeDir, "releases", sha, "facet", "web", "dist", "index.html"), "utf8"), /index-gh\.js/);
+
+  // 同 web 输入的后续提交：本地 web-dist-cache 直接命中，gh 不可用也照样能激活
+  process.env.FAKE_GH_MODE = "none";
+  const next = commitRaw(fx, (repo) => writeFile(repo, "docs/note.md", "x\n"), "docs only");
+  const reused = await sync();
+  assert.equal(reused.code, 0);
+  assert.equal(reused.action, "activated");
+  assert.equal(reused.sha, next);
+  assert.equal(reused.build.webSource, "github-dist");
+  assert.equal(reused.build.webBuilt, false);
 });

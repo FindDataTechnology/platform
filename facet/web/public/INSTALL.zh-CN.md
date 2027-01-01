@@ -7,7 +7,7 @@
 - 需要什么：Node.js ≥ 20、一个能联网的终端
 - **不需要**：Docker、PostgreSQL、我们的服务器、任何账号
 
-> 本文所有命令均在 macOS + Node v26.13.0 + facet 0.5.6 / 0.5.7 / 0.5.8 / 0.5.9 上实测通过（2027-01-01 ~ 01-02）。未经实测的部分会明确标注「未实测」。
+> 本文所有命令均在 macOS + Node v26.13.0 + facet 0.5.6 / 0.5.7 / 0.5.8 / 0.5.9 / 0.5.10 上实测通过（2027-01-01 ~ 01-02）。未经实测的部分会明确标注「未实测」。
 
 ---
 
@@ -53,7 +53,7 @@ npm -v
 ## 2. 第一条命令
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.9 list --limit 6
+npx -y @finddatatechnology/facet@0.5.10 list --limit 6
 ```
 
 会打印类似这样的输出（实测）：
@@ -76,7 +76,7 @@ Install: npx @finddatatechnology/facet install <id>
 > 懒人做法：把这一长串定义成别名，后面就只打 `facet`。
 >
 > ```bash
-> facet() { npx -y @finddatatechnology/facet@0.5.9 "$@"; }
+> facet() { npx -y @finddatatechnology/facet@0.5.10 "$@"; }
 > ```
 >
 > 加进 `~/.zshrc` 或 `~/.bashrc` 就能长期用。这等价于 `npx`，不往系统里装任何东西。
@@ -86,14 +86,14 @@ Install: npx @finddatatechnology/facet install <id>
 ## 3. 先体检，别急着装
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.9 doctor
+npx -y @finddatatechnology/facet@0.5.10 doctor
 ```
 
 这是**只读**命令，不改任何东西。它会告诉你缺什么。实测输出长这样：
 
 ```
 facet doctor · 环境体检（target=claude-code）
-  ✓ facet 0.5.9 · node 26.13.0
+  ✓ facet 0.5.10 · node 26.13.0
   ✓ 数据目录 …/.facet
   ✓ 磁盘：可用 32.00 GB（写盘门槛 1.00 GB）
   ✗ 未发现已装的 AI harness
@@ -123,7 +123,7 @@ facet doctor · 环境体检（target=claude-code）
 用自己的模型凭证（BYOK，不进我们的系统）：
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.9 provider \
+npx -y @finddatatechnology/facet@0.5.10 provider \
   --base-url https://api.openai.com/v1 \
   --api-key sk-你的key \
   --model gpt-4o-mini
@@ -142,7 +142,7 @@ pack 是一份打包好的能力：技能正文 + MCP 引用 + 人设。装到�
 ### 4.1 目录里到底有多少包
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.9 list --limit 100
+npx -y @finddatatechnology/facet@0.5.10 list --limit 100
 ```
 
 实测输出 `50 total`（2027-01-01）。按线（`--line`）分开看：
@@ -193,7 +193,7 @@ npx -y @finddatatechnology/facet@0.5.9 list --limit 100
 | 学习与技能工作台 | `rocCEamDFcdWhkt5LWlT8w` | 7 | 推荐学习路径；从零写 / 改 / 量技能；查平台操作与制作指南 |
 
 ```bash
-F="npx -y @finddatatechnology/facet@0.5.9"
+F="npx -y @finddatatechnology/facet@0.5.10"
 $F install vG9ZfKRpcpm7cPAg9wxZhw --target codex --project ~/my-project --no-write-mcp
 ```
 
@@ -234,7 +234,7 @@ $F install <packId> --target codex    # = pack_install
 
 两条边界，写在这里省得你踩：
 
-- **豆包（doubao）装不了 pack。** `install --target` 的 13 个目标里没有 doubao——豆包侧只能把 `facet-core` 当自定义连接器（STDIO `npx -y @finddatatechnology/facet@0.5.9 core mcp`）用工具面，没法把 pack 的 `SKILL.md` 落进去。要在豆包里真正用上某个包的能力，得换一个支持的 harness（WorkBuddy 在名单内），或让 AI 走 Bash 档直接调这个包背后的 MCP。
+- **豆包（doubao）装不了 pack。** `install --target` 的 13 个目标里没有 doubao——豆包侧只能把 `facet-core` 当自定义连接器（STDIO `npx -y @finddatatechnology/facet@0.5.10 core mcp`）用工具面，没法把 pack 的 `SKILL.md` 落进去。要在豆包里真正用上某个包的能力，得换一个支持的 harness（WorkBuddy 在名单内），或让 AI 走 Bash 档直接调这个包背后的 MCP。
 - **要接键的包，装上也用不了。** 目录里 28 个包依赖平台 MCP（`wgk-` 调用键，个别还要进组如 `legal` / `analysts`）。先确认用户有没有键，再决定装不装——别装一堆空壳。
 
 ### 4.5 想自己挑：三条路，都能落地
@@ -315,7 +315,9 @@ $F pack deps DydB2cal-M9l91IMJYHshA     # 柏讯 · 模拟交易工作台
 | 永忆（`fd-memory`）、主理人、蓝图构造师、团队架构师 | **PostgreSQL** + 平台服务（MCP gateway、registry、平台进程） | 平台仓库里是 `docker-compose.lex-full.yaml` 那一套（postgres / qdrant / minio / redis / mcp-gateway / registry） |
 | 法律线全文检索 | 上面那套 + qdrant（向量）+ minio（对象） | 同上，compose 里已有 |
 
-**诚实边界**：目前没有「一条命令把整套本地平台栈起好并接到 harness」的通用脚本——那套 compose 是平台仓库自用的部署面，参数（PG 密码、桶名、网关端口）要按环境填。你要走这条路，说明书写的是 compose 文件与需要哪些变量，而不是假装一键。**装错的表现很好认**：技能在、工具不在——agent 会找 `fd-memory` 这类 MCP 却连不上，`pack deps` 里那一行 `builtin-local` 就是提前量。
+**诚实边界**：目前没有「一条命令把整套本地平台栈起好并接到 harness」的通用脚本——那套 compose 是平台仓库自用的部署面，参数（PG 密码、桶名、网关端口）要按环境填。你要走这条路，说明书写的是 compose 文件与需要哪些变量，而不是假装一键。
+
+如果这套基座你不想装在自己机器上（或者不想每台机器都装一遍），看 4.8：同一个能力可以放在本机、你自己的服务器、或者我们托管的端点，改的只是部署层的一行地址。**装错的表现很好认**：技能在、工具不在——agent 会找 `fd-memory` 这类 MCP 却连不上，`pack deps` 里那一行 `builtin-local` 就是提前量。
 
 想确认权限侧是否也满足（组/scope/计量），用同一份 manifest 的另一条命令：
 
@@ -327,6 +329,87 @@ $F permission check DydB2cal-M9l91IMJYHshA
 ```
 
 0.5.9 修了两个一直没被跑到的问题：`pack deps <id>` / `permission check <id>` 的第二个位置参数以前被判成「未知参数」（所以 4.5 里只能靠 `install` 的输出看依赖）；`permission check` 还会把组需求读漏（组声明在 `mcpServers[].requiredGroup` 上，不在 `manifest.requiredGroups`），现在两处同源。
+
+### 4.8 一个能力，三种放法：本机 / 你自己的服务器 / 我们托管
+
+4.7 里有一类包标着「平台内建服务」——`fd-memory`（永忆）、`steward`、`fleet-architect`、`pack-author`。上一版文档对这类包只说「你必须自己起平台栈」。这句话对了一半：**能力得有个家，但那个家不一定装在你的笔记本上。**
+
+存储这件事对我们和对客户都不便宜（向量库 + 对象存储 + 关系库，一个租户一套账），所以正确做法不是「每个客户都自建一遍」，而是让同一个能力有三种放法：
+
+| 放法 | 谁运维 | 数据在哪 | 适合 |
+|---|---|---|---|
+| `local` | 你自己 | 你这台机器 | 试跑、单人、离网 |
+| `self` | 你自己（自己的服务器） | 你自己的服务器 | 团队共用、合规要求数据不出内网 |
+| `managed` | 我们 | 托管侧（带令牌和配额） | 不想运维、只要能用 |
+
+**关键结构**：能力定义（pack 的 `manifest.json`）里只写**逻辑名**，不写地址。地址是部署层的事，落在一个文件里：`~/.facet/ability-endpoints.json`（`ability-endpoints/1`，权限 0600）。所以同一个 pack 换放法，改的是这一行地址，不是改包。
+
+0.5.10 起这件事有了人用的入口：
+
+```bash
+$F hosting list
+# 能力放哪 · ~/.facet/ability-endpoints.json
+#   · fd-memory：本机默认 → http://127.0.0.1:49375/mcp
+#   · library：本机默认 → server/library-mcp.js（本机脚本）
+```
+
+换放法（客户自己服务器）：
+
+```bash
+$F hosting set library self --mcp-url http://203.0.113.9:7392/mcp/library --token-env FACET_GATEWAY_TOKEN
+# ✓ library → 客户自己的服务器（自建网关）
+#   自建形态：端点由客户自己运维；我们不接触数据。
+#   写入 ~/.facet/ability-endpoints.json（0600）
+```
+
+换回本机（删覆盖、回落同机装配）：
+
+```bash
+$F hosting unset library       # 等同 hosting set library local
+```
+
+托管形态**必须带令牌**——门在能力和工具级，不是「登一次就全通」；令牌优先用 `--token-env`（环境变量名，明文不落盘），只有在你明确接受时才用 `--key` 直接写。写进文件的样子：
+
+```json
+{
+  "schema": "ability-endpoints/1",
+  "endpoints": {
+    "fd-memory": { "url": "https://mcp.finddatatech.cloud/fd-memory/mcp", "tokenEnv": "FACET_GATEWAY_TOKEN", "mode": "managed" }
+  }
+}
+```
+
+**改完一定跑一次 `probe`。** 它不是 ping，而是 `initialize` + `tools/list` 两步：
+
+```bash
+$F hosting probe fd-memory
+# fd-memory · http://127.0.0.1:49375/mcp
+#   ✗ 需要认证（缺令牌或令牌无效）
+```
+
+```bash
+$F hosting probe capability-catalog --mcp-url https://mcp.finddatatech.cloud/capability-catalog/mcp --token-env FACET_GATEWAY_TOKEN
+#   ✓ 可用（serverInfo: fd-mcp-gateway:capability-catalog）
+#   可用，6 个工具
+```
+
+为什么非要两步？因为我们自己的网关在 2027-01-02 实测里是**伪握手**：对一个根本不存在的名字 `no-such-ability-xyz`，`initialize` 照样返回 200，`serverInfo.name` 还会回显成 `fd-mcp-gateway:no-such-ability-xyz`：
+
+```bash
+$F hosting probe no-such-ability-xyz --mcp-url https://mcp.finddatatech.cloud/no-such-ability-xyz/mcp --key <你的wgk键>
+#   ✗ 假握手：initialize 成功但工具面不认识这个能力（serverInfo: fd-mcp-gateway:no-such-ability-xyz）
+#   握手成功但工具面报错：未知 server：no-such-ability-xyz
+```
+
+也就是说：**只看握手 200 就把「能力接上了」写进配置，得到的是一段看起来完美的坏配置**——agent 会一直找工具、一直找不到。`probe` 的 `fake-handshake` 这一档就是专门用来拦这个的（退出码 1，`--json` 里 `state:"fake-handshake"`）。
+
+**诚实边界（这一节现在到哪了）**：
+
+- `local` / `self` 两档是完整可用的：改文件、回落、探测都实测过；`self` 需要客户自己把网关跑起来，我们不提供脚本。
+- `managed` 档的**通道**通了（令牌、目录、探测都实测），但**具体能力还没全挂上**：截至 2027-01-02，网关目录里能真跑的有 `capability-catalog`（6 个工具，实测 `✓`），而 `fd-memory` / `library` / `steward` 尚未注册进网关目录——这时配 `managed` 会得到上面那个 `fake-handshake`。**别把「配好了」当成「能用了」，以 `probe` 结果为准。**
+- 托管侧的配额、计量、租户隔离还没做（`fd-memory` 目前是平台自有单实例，直接开放会串数据）。所以现在推荐的个人路径是 `local`：用你自己的 PG，一条 `docker compose` 起永忆，地址就是 `http://127.0.0.1:49375/mcp`。团队/合规走 `self`。
+
+---
 
 ---
 
@@ -341,7 +424,7 @@ FACET 把能力暴露成一个本地 stdio MCP 服务，任何支持 MCP 的客�
 一条命令，直接把 MCP 配置写进对应工具的配置文件。实测支持的 target **只有 5 个**：
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.9 core install --target claude-code
+npx -y @finddatatechnology/facet@0.5.10 core install --target claude-code
 ```
 
 ```
@@ -358,7 +441,7 @@ facet core install --target claude-code|cursor|gemini-cli|qwen|codex [--project 
 
 ```
 命令：npx
-参数：-y @finddatatechnology/facet@0.5.9 core mcp
+参数：-y @finddatatechnology/facet@0.5.10 core mcp
 ```
 
 这个 stdio 服务实测握手成功：
@@ -366,7 +449,7 @@ facet core install --target claude-code|cursor|gemini-cli|qwen|codex [--project 
 ```json
 {"result":{"protocolVersion":"2024-11-05",
  "capabilities":{"tools":{}},
- "serverInfo":{"name":"facet-core","version":"0.5.9"},
+ "serverInfo":{"name":"facet-core","version":"0.5.10"},
  "instructions":"Facet Core is the harness-agnostic control face for Facet…"}}
 ```
 
@@ -375,7 +458,7 @@ facet core install --target claude-code|cursor|gemini-cli|qwen|codex [--project 
 **如果 MCP 传输出问题，还有 Bash 兜底**（官方在 instructions 里就写了）：
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.9 core call facet_core_status
+npx -y @finddatatechnology/facet@0.5.10 core call facet_core_status
 ```
 
 ### 5.3 豆包（重点，需要手点一次）
@@ -384,7 +467,7 @@ npx -y @finddatatechnology/facet@0.5.9 core call facet_core_status
 
 1. 打开豆包 → 插件 / 连接器页面 → 右上角「+ 添加」→「**新建自定义连接器**
 2. 传输类型选「**STDIO**」（用于连接本地运行的程序）
-3. 命令填 `npx`，参数填 `-y @finddatatechnology/facet@0.5.9 core mcp`
+3. 命令填 `npx`，参数填 `-y @finddatatechnology/facet@0.5.10 core mcp`
 4. 保存 → 确认连接器出现在列表里且状态为已连接
 
 填完的效果：豆包这一侧的对话，可以调用你**本机**的 FACET 工具，算力全在你自己的机器上。
@@ -432,11 +515,11 @@ npm config set registry https://registry.npmmirror.com
 
 **（2）不要从 GitHub raw 取任何东西。** pack 内容一律走 `https://facet.finddatatech.cloud`（实测可用）。如果你自己写脚本去 `raw.githubusercontent.com` 拉文件，在国内客户机上一定失败——这是本机实测过的坑，不是猜的。
 
-**（3）内网 / 离线环境**：`npx` 需要联网。真要离线，先在有网机器上 `npm pack @finddatatechnology/facet@0.5.9` 拿到 tgz，拷过去 `npm i -g ./finddatatechnology-facet-0.5.9.tgz`。
+**（3）内网 / 离线环境**：`npx` 需要联网。真要离线，先在有网机器上 `npm pack @finddatatechnology/facet@0.5.10` 拿到 tgz，拷过去 `npm i -g ./finddatatechnology-facet-0.5.9.tgz`。
 
 ---
 
-## 7. 十一个坑（都是实测踩过的）
+## 7. 十二个坑（都是实测踩过的）
 
 1. **`--dry-run` 会真的写盘。** `install <pack> --dry-run` 实测照样把文件写进 `.codex/skills/`，而且**不进账本**——也就是说 `uninstall` 撤不掉它，留下孤儿文件。**不要在有价值的项目目录里跑 dry-run。**
 2. **`PLATFORM_DATA_DIR` 没设时，可写状态会落到仓库根目录。** 启动时会打印警告：
@@ -451,6 +534,8 @@ npm config set registry https://registry.npmmirror.com
 9. **`uninstall` 只撤账本里记录的字节**，不碰 MCP 配置。想彻底干净，MCP 条目得手动删。
 10. **别把 pack 和「跑起来」混为一谈。** pack 装进去是**能力定义**（技能文本 + MCP 引用）；真要让模型用上，得再接 MCP（第 5 节）。只装 pack 不接 MCP，你的 AI 只是「读到了一个说明书」，不能调用。
 11. **`pack deps` / `permission check` 传 id 曾报错（0.5.6~0.5.8，已修）。** 那三版的解析器把第二个位置参数当成误输入：0.5.6 报 `facet: Unknown option: <packId>`，0.5.7/0.5.8 报 `facet: 未知参数：<packId>`。**0.5.9 起可用**，实测 `$F pack deps DydB2cal-M9l91IMJYHshA` 会打出「基座需求」段（见 4.7）。老版本上想知道依赖，就看 `install` 输出那几行「需要组 / 连接需 wgk-」，等价。
+
+12. **「握手成功」不等于「能力在」。** 我们自己的网关对不存在的 server 也会回 `initialize` 200（`serverInfo` 还回显你给的名字），只有 `tools/list` 才报 `未知 server`。所以别用「curl 一下 200」判断能不能用——用 `$F hosting probe <name>`（见 4.8），`fake-handshake` 就是这种空壳。
 
 ---
 
@@ -472,9 +557,9 @@ npm config set registry https://registry.npmmirror.com
 自查三板斧：
 
 ```bash
-npx -y @finddatatechnology/facet@0.5.9 doctor        # 环境
-npx -y @finddatatechnology/facet@0.5.9 core status   # 工具面是否可达
-npx -y @finddatatechnology/facet@0.5.9 packs         # 装了哪些
+npx -y @finddatatechnology/facet@0.5.10 doctor        # 环境
+npx -y @finddatatechnology/facet@0.5.10 core status   # 工具面是否可达
+npx -y @finddatatechnology/facet@0.5.10 packs         # 装了哪些
 ```
 
 ---
@@ -483,10 +568,10 @@ npx -y @finddatatechnology/facet@0.5.9 packs         # 装了哪些
 
 ```bash
 # 撤掉某个 pack（只撤账本记录的字节）
-npx -y @finddatatechnology/facet@0.5.9 uninstall <packId> --target <t>
+npx -y @finddatatechnology/facet@0.5.10 uninstall <packId> --target <t>
 
 # 停用但保留记录
-npx -y @finddatatechnology/facet@0.5.9 disable <packId> --target <t>
+npx -y @finddatatechnology/facet@0.5.10 disable <packId> --target <t>
 
 # 想全清：删运行态目录
 rm -rf ~/.facet
@@ -508,7 +593,7 @@ rm -rf ~/.facet
 
 两条版本边界，别被文档骗了：
 
-- 那三个市场/安装工具（`market_search` / `market_list` / `pack_install`）**0.5.7** 进 Core（23 → 26 个），**0.5.8** 才挂进主理人窗口——`npx -y @finddatatechnology/facet@0.5.9 core tools` 实测 `count: 26`，`npm pack` 取回的 `dist/facet.js` 里能搜到 `# Facet 主理人（coordinator mode）` 与那 7 个控制工具。用 0.5.6 及更早的客户端没有这三个，走 4.4 里的 CLI 等价命令，效果一样。
+- 那三个市场/安装工具（`market_search` / `market_list` / `pack_install`）**0.5.7** 进 Core（23 → 26 个），**0.5.8** 才挂进主理人窗口——`npx -y @finddatatechnology/facet@0.5.10 core tools` 实测 `count: 26`，`npm pack` 取回的 `dist/facet.js` 里能搜到 `# Facet 主理人（coordinator mode）` 与那 7 个控制工具。用 0.5.6 及更早的客户端没有这三个，走 4.4 里的 CLI 等价命令，效果一样。
 - **国内镜像会滞后。** 本机 `registry` 指向 npmmirror 时实测 `npx …@0.5.7` 报 `ETARGET`（镜像还没同步），加 `--registry=https://registry.npmjs.org` 立刻可用；npm 官方源也可能有几秒到几分钟的索引延迟。
 - 豆包支持是**工具面**的支持，不是**技能面**的支持：豆包能接 `facet-core` 的 MCP 工具，但装不了 pack 的 `SKILL.md`（第 4.4 节边界）。
 
@@ -519,7 +604,7 @@ rm -rf ~/.facet
 ## 附录 A：命令速查
 
 ```bash
-F="npx -y @finddatatechnology/facet@0.5.9"
+F="npx -y @finddatatechnology/facet@0.5.10"
 
 $F list --limit 20          # 看目录
 $F list --line "识律 · 法律智能"   # 按线筛选
@@ -538,6 +623,11 @@ $F core mcp                 # 手工 stdio（给豆包等用）
 $F provider --base-url <u> --api-key <k> --model <m>   # 自带模型
 $F chat --prompt "试一句"   # 本地起一个会话（须先配 provider；本机未实测）
 $F metrics snapshot         # 指标快照
+$F hosting list             # 每个能力现在落在哪（本机/自建/托管）
+$F hosting set <name> self --mcp-url <u> --token-env <ENV>   # 换成客户自己服务器
+$F hosting set <name> managed --mcp-url <u> --token-env <ENV> # 换成我们托管（必须带令牌）
+$F hosting unset <name>     # 回落到本机装配
+$F hosting probe <name>     # initialize + tools/list，能认出假握手
 ```
 
 ## 附录 B：13 个安装目标
@@ -581,6 +671,15 @@ $F metrics snapshot         # 指标快照
 | `facet update`（已最新） | `already latest v11; nothing to update.` |
 | `facet uninstall` | 逐个打印撤掉的 skill 目录，22 → 15 |
 | `facet pack deps <id>` | 0.5.9 实测：柏讯 · 模拟交易工作台 → 「远端工具面 2 个（fd-paper-trading、wire-build-mcp）+ 需要组 wire-customers」；纯技能包（内容创作工作台 v11）→ 「○ 纯技能包：不需要任何基础设施」；主理人种子 → 「平台内建服务 2 个（fleet-architect、steward）—— 需要本地平台栈或壹座」 |
+| `facet hosting list`（空部署层，`FACET_ABILITY_ENDPOINTS_FILE=/tmp/host-test.json`） | 两行「本机默认」：`fd-memory → http://127.0.0.1:49375/mcp`、`library → server/library-mcp.js` |
+| `facet hosting set library self --mcp-url … --token-env …` | 写出 `ability-endpoints/1`，文件权限实为 `-rw-------`；只写 `tokenEnv` 不写明文 |
+| `facet hosting set fd-memory managed`（无令牌） | 拒绝，退出码 1 |
+| `facet hosting set fd-memory managed --token-env …` | 写入 `mode:"managed"` + `tokenEnv` |
+| `facet hosting unset library` | 删覆盖，`list` 回落到本机默认 |
+| `facet hosting probe capability-catalog --mcp-url … --token-env …` | `✓ 可用（fd-mcp-gateway:capability-catalog）`，6 个工具 |
+| `facet hosting probe no-such-ability-xyz --mcp-url …/no-such-ability-xyz/mcp --key <wgk>` | `✗ 假握手`：initialize 200、`serverInfo=fd-mcp-gateway:no-such-ability-xyz`，`tools/list` 报「未知 server」 |
+| `facet hosting probe fd-memory`（本机永忆） | `✗ 需要认证`（`http://127.0.0.1:49375/mcp` 要令牌） |
+| `node --test facet/cli/{pack-deps,ability-hosting,core,mcp-abilities,ability-endpoints}.test.mjs` | 47 pass（新增 ability-hosting 8 条） |
 | `facet permission check <id>` | 0.5.9 实测：同上包 → `group: ✗ wire-customers`（0.5.6~0.5.8 失败/读漏，见第 7 节第 11 条） |
 | `node --test facet/cli/pack-deps.test.mjs` | 5 pass（纯技能 / 远端 / builtin-local / unresolved / 依赖环） |
 | `facet core call facet_core_market_list --args '{"limit":2}'` | `ok:true`，2 条候选（0.5.7 源码/本机构建） |
