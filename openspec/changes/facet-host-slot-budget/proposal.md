@@ -21,6 +21,14 @@ change-id: facet-host-slot-budget
   在 18:49 / 19:40 / 19:51 / 19:52 同时挂 4 条 run，把 4 槽变成 16 槽。
 - 环境变量 `TIDE_SLOT_TARGET=18/20` 是**请求值**，机器根本撑不住；没有谁把它按本机能力裁剪，
   也没有谁保证 Σ 各 workstream 额度 ≤ 本机总量。
+- **锯齿式崩溃循环（2027-01-01 20:21 实测）**：supervisor 每次重启一条被
+  `paused_systemic_acp` 暂停的 run，都按该 run 记录里的 `capacity=18` 一次性铺开
+  （`dispatch/logs/run-orchestration-solution-20270101-154204-1.log` 连续两次
+  `"capacity":18`），18 个会话在 8GB 机器上立刻系统性失败 → 记录被暂停、包退回 queued
+  → 60s 冷却后再次 18 个铺开。所以「18 槽位只有 6–7 个（有时 2 个、有时 24 个）」
+  不是配置没生效，而是**同一份 18 在崩溃循环里反复冲**，任一瞬间只能活下来几个。
+  同一 workstream 的 4 条 paradigm run（`...-184923 / 194005 / 195103 / 195238`）都是
+  这个循环留下的空壳：4×4=16 个包全停在 queued、run 状态 `paused_systemic_acp`。
 
 ## 方案
 
