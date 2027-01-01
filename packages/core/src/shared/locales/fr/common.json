@@ -8014,7 +8014,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "Catalogue des capacités",
-      "subtitle": "Parcourez les solutions par capacité : chaque capacité indique ce qu'elle fait, son domaine et le pack qui la fournit ; les compétences et les kits ne sont que des formes de réalisation, remplaçables.",
+      "subtitle": "Parcourez les solutions de domaine par capacité : chaque capacité indique ce qu'elle fait, son domaine et le pack qui la fournit ; contrat, toolkit, composants et tableaux de bord sont livrés avec la capacité et assemblés par l'hôte.",
       "back": "Retour aux solutions",
       "browse": "Parcourir par capacité",
       "searchPlaceholder": "Rechercher capacités, compétences, kits ou packs",
@@ -8031,7 +8031,7 @@
       "skills": "Compétences",
       "toolkits": "Kits",
       "legacyTitle": "Répertoire des capacités par domaine",
-      "legacySubtitle": "Projection d'affichage depuis domains.json : la capacité vient d'abord (ce qu'elle fait, son domaine, son fournisseur) ; les formes de réalisation (compétences, kits, interfaces, actions) sont repliées sous chaque capacité.",
+      "legacySubtitle": "Projection de compatibilité déclarée dans domains.json : les capacités d'abord (quoi / domaine / fournisseur), les anciennes formes de mise en œuvre (skills, toolkits, sorties d'interface, actions) repliées sous chaque capacité.",
       "versioned": {
         "title": "Registre des capacités versionnées",
         "subtitle": "Chaque capacité est un objet indépendant, immuable et versionné. Les sessions et agents ne lient que des abilityRefs ; le runtime résout et actualise automatiquement les instantanés de montage.",
@@ -8164,7 +8164,15 @@
         "rolloutInvalid": "Le pourcentage doit être un entier de 0 à 100",
         "rollbackAction": "Revenir à la version précédente",
         "confirmPromotion": "Confirmer la promotion à risque",
-        "confirmPromotionHint": "Changements à risque détectés. Confirmez explicitement avant de déplacer le canal."
+        "confirmPromotionHint": "Changements à risque détectés. Confirmez explicitement avant de déplacer le canal.",
+        "surfacesLabel": "Surfaces",
+        "surfacesTitle": "Surfaces de livraison (Ability kit)",
+        "surfaceContract": "Contrat",
+        "surfaceToolkit": "Toolkit",
+        "surfaceComponents": "Composants",
+        "surfaceDashboards": "Tableaux de bord",
+        "hostMount": "Injecté par l'hôte",
+        "openDetail": "Détail"
       },
       "forms": {
         "title": "Formes de réalisation",
@@ -8221,8 +8229,24 @@
         "useDomain": "Ouvrir son domaine",
         "boardsTitle": "Tableaux de bord construits dessus",
         "boardsHint": "Tableaux déclarés par le pack qui fournit cette capacité ; sans déclaration, pas de données ici.",
-        "boardsNone": "Le pack qui la fournit ne déclare pas encore de tableau de bord."
-      }
+        "boardsNone": "Le pack qui la fournit ne déclare pas encore de tableau de bord.",
+        "kitTitle": "Surfaces de livraison de l'Ability kit",
+        "kitHint": "Toolkit, composants réutilisables, tableaux de bord et surfaces injectées par l'hôte livrés avec le contrat ; les packs référencent uniquement la capacité de façon sémantique.",
+        "kitTools": "{{count}} outils",
+        "kitNone": "Aucune surface de livraison déclarée",
+        "kitProps": "Props {{count}}",
+        "kitEvents": "Événements {{count}}",
+        "kitSlots": "Slots {{count}}",
+        "kitRoute": "Route",
+        "kitSpec": "Spec",
+        "kitWidgets": "{{count}} widgets",
+        "kitHostMount": "Surfaces injectées par l'hôte (host_mount)",
+        "versionLabel": "Version",
+        "packRefsTitle": "Référencée par des Packs",
+        "packRefsHint": "Ces Packs référencent cette ability via abilityRefs sans copier son implémentation.",
+        "packRefsNote": "La plage de versions est la fenêtre compatible déclarée par le Pack ; publier une nouvelle version d’ability ne copie pas le Pack."
+      },
+      "platformDomain": "Plateforme"
     },
     "detail": {
       "audience": {

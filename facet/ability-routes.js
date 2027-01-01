@@ -3,6 +3,7 @@
 // GET  /api/abilities                               list abilities (public read)
 // GET  /api/abilities/stats                         read-only operations stats
 // GET  /api/abilities/:id[?version=]                latest/stable/selected version
+// GET  /api/abilities/:id/consumers                 packs that reference this ability via abilityRefs
 // GET  /api/abilities/:id/versions/:version          immutable version record
 // GET  /api/abilities/:id/versions/:version/lifecycle current version lifecycle
 // POST /api/abilities/:id/versions/:version/lifecycle append lifecycle event (creator/platform)
@@ -26,11 +27,58 @@
 // This is a new namespace (`/api/abilities`, schema ability-catalog/2) and does
 // not overwrite the existing display-only `/api/ability-catalog` v1 projection.
 
-import { validateAbilityManifest, normalizeAbilityRefs, ABILITY_SCHEMA } from "../packages/facet-kernel/src/ability.js";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { validateAbilityManifest, normalizeAbilityRefs, ABILITY_SCHEMA, abilitySurfaceSummary } from "../packages/facet-kernel/src/ability.js";
 import { projectAbilitySummaryForLocale, normalizeAbilityLocale } from "../lib/ability-i18n.js";
 import { decideAbilityWrite } from "../lib/ability-auth.js";
 
 const DEFAULT_PUBLISH_GROUPS = ["creators", "platform", "admin"];
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function abilityRefId(ref) {
+  if (typeof ref === "string") {
+    const at = ref.lastIndexOf("@");
+    return { id: at > 0 ? ref.slice(0, at) : ref, range: at > 0 ? ref.slice(at + 1) : "" };
+  }
+  if (ref && typeof ref === "object") {
+    return { id: String(ref.id || ""), range: String(ref.range ?? ref.version ?? "") };
+  }
+  return { id: "", range: "" };
+}
+
+/** Packs whose manifest abilityRefs point at this ability (read-only projection). */
+export function listPackAbilityConsumers(abilityId, repoRoot = REPO_ROOT) {
+  const packsDir = path.join(repoRoot, "packs");
+  let entries = [];
+  try {
+    entries = fs.readdirSync(packsDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const consumers = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    let manifest;
+    try {
+      manifest = JSON.parse(fs.readFileSync(path.join(packsDir, entry.name, "manifest.json"), "utf8"));
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(manifest?.abilityRefs)) continue;
+    for (const rawRef of manifest.abilityRefs) {
+      const ref = abilityRefId(rawRef);
+      if (ref.id !== abilityId) continue;
+      consumers.push({
+        packId: String(manifest.id || entry.name),
+        name: String(manifest.name || manifest.id || entry.name),
+        ...(ref.range ? { range: ref.range } : {}),
+      });
+    }
+  }
+  return consumers.sort((a, b) => a.packId.localeCompare(b.packId));
+}
 const LIFECYCLE_STATUSES = new Set(["deprecated", "archived", "retired"]);
 
 class AbilityPromotionInputError extends Error {
@@ -83,7 +131,11 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
 
   app.get("/api/abilities", (req, res) => {
     res.setHeader("cache-control", "no-store");
-    const abilities = store.listAbilities();
+    const abilities = store.listAbilities().map((ability) => {
+      const detail = store.getAbility(ability.id);
+      const summary = abilitySurfaceSummary(detail?.manifest);
+      return { ...ability, surfaces: summary.surfaces, surfaceCounts: summary.surfaceCounts };
+    });
     const locale = normalizeAbilityLocale(req.query?.locale);
     const projected = locale ? abilities.map((ability) => projectAbilitySummaryForLocale(ability, locale)) : abilities;
     res.json({
@@ -587,6 +639,13 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     } catch (err) {
       handleStoreError(res, err);
     }
+  });
+
+  app.get("/api/abilities/:id/consumers", (req, res) => {
+    const ability = store.getAbility(req.params.id);
+    if (!ability) return sendError(res, 404, "ability_not_found", `ability '${req.params.id}' not found`);
+    const consumers = listPackAbilityConsumers(req.params.id);
+    res.json({ ok: true, schema: "ability-pack-consumers/1", count: consumers.length, consumers });
   });
 
   app.get("/api/abilities/:id", (req, res) => {

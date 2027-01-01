@@ -23,6 +23,13 @@ import {
   localizePackLabel,
 } from "../../lib/localizedContent";
 import { abilityFormGroups, abilityInterfaceOf, localizeWidgetTitle, type AbilityFormKind } from "../../lib/ability-forms";
+import {
+  abilityManifestList,
+  getVersionedAbility,
+  listVersionedAbilityPackConsumers,
+  type VersionedAbilityDetail,
+  type VersionedAbilityPackConsumer,
+} from "../../lib/abilities-client";
 import { LOCALE_DISPLAY_NAMES, SUPPORTED_LOCALES } from "../../i18n/config";
 import { SurfaceState } from "@platform/core/shared/components/states/SurfaceState";
 import { useChatStore } from "@platform/core/store/chat-store";
@@ -61,6 +68,9 @@ export function AbilityDetailView({
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
   const [previewLocale, setPreviewLocale] = useState<string | null>(null);
+  const [versioned, setVersioned] = useState<VersionedAbilityDetail | null>(null);
+  const [versionedLoading, setVersionedLoading] = useState(true);
+  const [packConsumers, setPackConsumers] = useState<VersionedAbilityPackConsumer[]>([]);
   // 看板是「用它做什么」的落地读面：/api/dashboards 只读，失败就少这一节，
   // 不影响能力页本身（能力页的数据底盘是 /domains.json）。
   const [boards, setBoards] = useState<BoardRow[] | null>(null);
@@ -88,11 +98,71 @@ export function AbilityDetailView({
     };
   }, []);
 
+  // Versioned registry detail is the source of truth for the new ability kit
+  // surfaces (contract / toolkit / components / dashboards). Legacy domains.json
+  // entries remain as a fallback for abilities not yet published to the registry.
+  useEffect(() => {
+    let alive = true;
+    setVersionedLoading(true);
+    getVersionedAbility(abilityId)
+      .then((value) => {
+        if (alive) setVersioned(value);
+      })
+      .catch(() => {
+        if (alive) setVersioned(null);
+      })
+      .finally(() => {
+        if (alive) setVersionedLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [abilityId]);
+
+  useEffect(() => {
+    let alive = true;
+    setPackConsumers([]);
+    listVersionedAbilityPackConsumers(abilityId)
+      .then((list) => {
+        if (alive) setPackConsumers(list);
+      })
+      .catch(() => {
+        if (alive) setPackConsumers([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [abilityId]);
+
   const all = useMemo(() => catalogAbilities(data?.domains), [data]);
-  const ability: DomainAbilityEntry | undefined = useMemo(() => {
+  const legacyAbility: DomainAbilityEntry | undefined = useMemo(() => {
     const wanted = String(abilityId ?? "").trim().toLowerCase();
     return all.find((a) => a.id.toLowerCase() === wanted);
   }, [all, abilityId]);
+  const versionedAbility: DomainAbilityEntry | undefined = useMemo(() => {
+    if (!versioned) return undefined;
+    const domainId = versioned.domain ?? "platform";
+    const domain = (data?.domains ?? []).find((d) => d.id === domainId);
+    return {
+      id: versioned.id,
+      label: versioned.name,
+      description: versioned.description,
+      ...(versioned.i18n ? { i18n: versioned.i18n } : {}),
+      ...(legacyAbility?.packId ? { packId: legacyAbility.packId } : {}),
+      ...(legacyAbility?.pack ? { pack: legacyAbility.pack } : {}),
+      ...(legacyAbility?.pack_i18n ? { pack_i18n: legacyAbility.pack_i18n } : {}),
+      ...(legacyAbility?.audience ? { audience: legacyAbility.audience } : {}),
+      ...(versioned.manifest?.explain && typeof versioned.manifest.explain === "object"
+        ? { explain: versioned.manifest.explain as DomainAbilityEntry["explain"] }
+        : {}),
+      domainId,
+      domainLabel: domain?.label ?? (domainId === "platform" ? t("domainsPage.abilityCatalog.platformDomain") : domainId),
+      domainLabel_en: domain?.label_en,
+      domainLabel_i18n: domain?.label_i18n,
+    };
+  }, [versioned, legacyAbility, data, t]);
+  const ability = legacyAbility ?? versionedAbility;
+  const domainExists = Boolean(ability && (data?.domains ?? []).some((d) => d.id === ability.domainId));
 
   const formKindLabel: Record<AbilityFormKind, string> = {
     skill: t("domainsPage.abilityCatalog.forms.skill"),
@@ -105,9 +175,9 @@ export function AbilityDetailView({
   const abilityHref = (id: string) =>
     surface === "facet" ? `#/abilities/${encodeURIComponent(id)}` : `/abilities/${encodeURIComponent(id)}`;
 
-  if (err) {
+  if (err && !versioned) {
     return (
-      <div data-page-state={err || !ability ? "error" : data ? "ready" : "loading"}>
+      <div data-page-state={err || !ability ? "error" : data || versioned ? "ready" : "loading"}>
         <SurfaceState
         status="error"
         title={t("domainsPage.abilityCatalog.detail.errorLoad")}
@@ -118,9 +188,9 @@ export function AbilityDetailView({
       </div>
     );
   }
-  if (!data) {
+  if (!data && versionedLoading) {
     return (
-      <div data-page-state={err || !ability ? "error" : data ? "ready" : "loading"}>
+      <div data-page-state={err || !ability ? "error" : data || versioned ? "ready" : "loading"}>
         <SurfaceState
           status="loading"
           title={t("domainsPage.abilityCatalog.detail.loading")}
@@ -131,9 +201,21 @@ export function AbilityDetailView({
     );
   }
   if (!ability) {
+    if (versionedLoading) {
+      return (
+        <div data-page-state="loading">
+          <SurfaceState
+            status="loading"
+            title={t("domainsPage.abilityCatalog.detail.loading")}
+            loadingType="list"
+            testId="ability-detail-loading"
+          />
+        </div>
+      );
+    }
     // unknown ≠ empty：目录里没有这条 id（可能已下线或链接拼错），给一条回列表的路。
     return (
-      <div data-page-state={err || !ability ? "error" : data ? "ready" : "loading"}>
+      <div data-page-state={err || !ability ? "error" : data || versioned ? "ready" : "loading"}>
         <SurfaceState
           status="unknown"
           title={t("domainsPage.abilityCatalog.detail.missing")}
@@ -175,6 +257,45 @@ export function AbilityDetailView({
     if (surface === "facet") return `#/dashboards/${encodeURIComponent(b.key)}`;
     return `https://facet.finddatatech.cloud/#/dashboards/${encodeURIComponent(b.key)}`;
   };
+  const manifest = versioned?.manifest ?? null;
+  const contractRecord =
+    manifest?.contract && typeof manifest.contract === "object" && !Array.isArray(manifest.contract)
+      ? (manifest.contract as Record<string, unknown>)
+      : null;
+  const contractFieldLabel: Record<string, string> = {
+    input: t("domainsPage.abilityCatalog.versioned.contractInputs"),
+    inputs: t("domainsPage.abilityCatalog.versioned.contractInputs"),
+    output: t("domainsPage.abilityCatalog.versioned.contractOutputs"),
+    outputs: t("domainsPage.abilityCatalog.versioned.contractOutputs"),
+    boundary: t("domainsPage.abilityCatalog.versioned.contractBoundary"),
+    permissions: t("domainsPage.abilityCatalog.versioned.permissions"),
+    verifiers: t("domainsPage.abilityCatalog.versioned.contractVerifiers"),
+    usage: t("domainsPage.abilityCatalog.versioned.contractUsage"),
+  };
+  const contractFields = contractRecord
+    ? Object.entries(contractRecord)
+        .map(([key, value]) => ({ key, label: contractFieldLabel[key] ?? key, values: abilityManifestList(value) }))
+        .filter((entry) => entry.values.length > 0)
+    : [];
+  const kitEntries = (key: "toolkit" | "components" | "dashboards") => {
+    const list = manifest?.[key];
+    if (!Array.isArray(list)) return [] as Array<Record<string, unknown>>;
+    return list.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object" && !Array.isArray(entry));
+  };
+  const toolkitEntries = kitEntries("toolkit");
+  const componentEntries = kitEntries("components");
+  const dashboardEntries = kitEntries("dashboards");
+  const hostMount =
+    manifest?.host_mount && typeof manifest.host_mount === "object" && !Array.isArray(manifest.host_mount)
+      ? (manifest.host_mount as Record<string, unknown>)
+      : null;
+  const hasKitSection = Boolean(manifest && (contractFields.length || toolkitEntries.length || componentEntries.length || dashboardEntries.length || hostMount));
+  const kitEntryName = (entry: Record<string, unknown>) => String(entry.name ?? entry.id ?? "").trim() || String(entry.id ?? "");
+  const countItems = (value: unknown) => {
+    if (Array.isArray(value)) return value.length;
+    if (value && typeof value === "object") return Object.keys(value as Record<string, unknown>).length;
+    return 0;
+  };
   // 「用它」不是导流：能力页读懂之后，下一步要么把它要做的事填进对话，要么
   // 去提供它的功能集/它所属的领域。对话门由 host 决定跳法，文本由本页给。
   const usePrompt = t("domainsPage.abilityCatalog.detail.useChatPrompt", {
@@ -200,7 +321,7 @@ export function AbilityDetailView({
     <div
       className="space-y-8"
       data-testid="ability-detail"
-      data-page-state={err || !ability ? "error" : data ? "ready" : "loading"}
+      data-page-state={err || !ability ? "error" : data || versioned ? "ready" : "loading"}
     >
       {/* 四类详情页过去各写各的返回路径；这里定死一条同构面包屑：
           目录 → 所属领域 → 这一条。返回键仍是同一个 testid，旧断言不受影响。 */}
@@ -217,13 +338,17 @@ export function AbilityDetailView({
           ← {t("domainsPage.abilityCatalog.detail.back")}
         </a>
         <span aria-hidden="true" className="text-muted-foreground/50">/</span>
-        <a
-          href={domainHref(ability.domainId)}
-          className="no-underline hover:text-primary hover:underline"
-          data-testid="ability-detail-crumb-domain"
-        >
-          {domainLabel}
-        </a>
+        {domainExists ? (
+          <a
+            href={domainHref(ability.domainId)}
+            className="no-underline hover:text-primary hover:underline"
+            data-testid="ability-detail-crumb-domain"
+          >
+            {domainLabel}
+          </a>
+        ) : (
+          <span data-testid="ability-detail-crumb-domain">{domainLabel}</span>
+        )}
         <span aria-hidden="true" className="text-muted-foreground/50">/</span>
         <span className="truncate text-foreground" data-testid="ability-detail-crumb-self">{abilityLabel}</span>
       </nav>
@@ -236,9 +361,15 @@ export function AbilityDetailView({
           <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
             {ability.audience === "self-service" ? t("domainsPage.abilityCatalog.selfService") : t("domainsPage.abilityCatalog.professional")}
           </span>
-          <a href={domainHref(ability.domainId)} className="ml-auto text-xs text-muted-foreground no-underline hover:text-primary hover:underline" data-testid="ability-detail-domain-link">
-            {domainLabel} →
-          </a>
+          {domainExists ? (
+            <a href={domainHref(ability.domainId)} className="ml-auto text-xs text-muted-foreground no-underline hover:text-primary hover:underline" data-testid="ability-detail-domain-link">
+              {domainLabel} →
+            </a>
+          ) : (
+            <span className="ml-auto text-xs text-muted-foreground" data-testid="ability-detail-domain-label">
+              {domainLabel}
+            </span>
+          )}
         </div>
         <p className="text-sm text-muted-foreground">
           <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.72rem]">{ability.id}</code>
@@ -268,13 +399,15 @@ export function AbilityDetailView({
               {t("domainsPage.abilityCatalog.detail.usePack", { pack: packLabel })}
             </a>
           ) : null}
-          <a
-            data-testid="ability-detail-use-domain"
-            href={domainHref(ability.domainId)}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border px-3 text-sm text-foreground no-underline hover:border-primary/40 hover:text-primary md:min-h-9"
-          >
-            {t("domainsPage.abilityCatalog.detail.useDomain", { domain: domainLabel })}
-          </a>
+          {domainExists ? (
+            <a
+              data-testid="ability-detail-use-domain"
+              href={domainHref(ability.domainId)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border px-3 text-sm text-foreground no-underline hover:border-primary/40 hover:text-primary md:min-h-9"
+            >
+              {t("domainsPage.abilityCatalog.detail.useDomain", { domain: domainLabel })}
+            </a>
+          ) : null}
         </div>
       </Section>
 
@@ -336,6 +469,184 @@ export function AbilityDetailView({
         </Section>
       ) : null}
 
+      {hasKitSection ? (
+        <Section
+          title={t("domainsPage.abilityCatalog.detail.kitTitle")}
+          hint={t("domainsPage.abilityCatalog.detail.kitHint")}
+          testId="ability-detail-kit"
+        >
+          <div className="space-y-3" data-testid="ability-detail-kit-surfaces">
+            <div className="grid gap-2 lg:grid-cols-2">
+              <div className="rounded-lg border border-border p-3" data-testid="ability-detail-kit-contract">
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
+                    {t("domainsPage.abilityCatalog.versioned.surfaceContract")}
+                  </span>
+                  <span className="text-xs text-muted-foreground">×{contractFields.length ? 1 : 0}</span>
+                </div>
+                {contractFields.length ? (
+                  <dl className="mt-2 space-y-1 text-[0.8rem] leading-6">
+                    {contractFields.map((field) => (
+                      <div key={field.key} className="flex flex-wrap gap-x-2">
+                        <dt className="shrink-0 font-medium text-muted-foreground">{field.label}</dt>
+                        <dd className="min-w-0 flex-1 text-foreground">{field.values.join(" · ")}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="mt-1.5 text-sm text-muted-foreground">—</p>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-border p-3" data-testid="ability-detail-kit-toolkit">
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
+                    {t("domainsPage.abilityCatalog.versioned.surfaceToolkit")}
+                  </span>
+                  <span className="text-xs text-muted-foreground">×{toolkitEntries.length}</span>
+                </div>
+                {toolkitEntries.length ? (
+                  <ul className="mt-2 space-y-2">
+                    {toolkitEntries.map((entry, index) => {
+                      const tools = Array.isArray(entry.tools) ? entry.tools.filter((tool): tool is Record<string, unknown> => Boolean(tool) && typeof tool === "object") : [];
+                      return (
+                        <li key={`${String(entry.id ?? "toolkit")}:${index}`} className="rounded-md border border-border/70 p-2">
+                          <div className="flex flex-wrap items-baseline gap-2">
+                            <span className="text-sm font-medium text-foreground">{kitEntryName(entry)}</span>
+                            <code className="font-mono text-[0.68rem] text-muted-foreground">{String(entry.id ?? "")}</code>
+                          </div>
+                          {entry.entry ? (
+                            <div className="mt-0.5 break-all font-mono text-[0.68rem] text-muted-foreground">{String(entry.entry)}</div>
+                          ) : null}
+                          <div className="mt-1 text-[0.7rem] text-muted-foreground">
+                            {t("domainsPage.abilityCatalog.detail.kitTools", { count: tools.length })}
+                          </div>
+                          {tools.length ? (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {tools.map((tool, toolIndex) => (
+                                <span key={`${String(tool.name ?? "tool")}:${toolIndex}`} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.68rem] text-foreground/80">
+                                  {String(tool.name ?? "—")}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="mt-1.5 text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.detail.kitNone")}</p>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-border p-3" data-testid="ability-detail-kit-components">
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
+                    {t("domainsPage.abilityCatalog.versioned.surfaceComponents")}
+                  </span>
+                  <span className="text-xs text-muted-foreground">×{componentEntries.length}</span>
+                </div>
+                {componentEntries.length ? (
+                  <ul className="mt-2 space-y-2">
+                    {componentEntries.map((entry, index) => (
+                      <li key={`${String(entry.id ?? "component")}:${index}`} className="rounded-md border border-border/70 p-2">
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <span className="text-sm font-medium text-foreground">{kitEntryName(entry)}</span>
+                          <code className="font-mono text-[0.68rem] text-muted-foreground">{String(entry.id ?? "")}</code>
+                          {entry.layer ? (
+                            <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[0.62rem] text-muted-foreground">{String(entry.layer)}</span>
+                          ) : null}
+                        </div>
+                        {entry.entry ? (
+                          <div className="mt-0.5 break-all font-mono text-[0.68rem] text-muted-foreground">{String(entry.entry)}</div>
+                        ) : null}
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[0.7rem] text-muted-foreground">
+                          <span>{t("domainsPage.abilityCatalog.detail.kitProps", { count: countItems(entry.props) })}</span>
+                          <span>{t("domainsPage.abilityCatalog.detail.kitEvents", { count: countItems(entry.events) })}</span>
+                          <span>{t("domainsPage.abilityCatalog.detail.kitSlots", { count: countItems(entry.slots) })}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1.5 text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.detail.kitNone")}</p>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-border p-3" data-testid="ability-detail-kit-dashboards">
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
+                    {t("domainsPage.abilityCatalog.versioned.surfaceDashboards")}
+                  </span>
+                  <span className="text-xs text-muted-foreground">×{dashboardEntries.length}</span>
+                </div>
+                {dashboardEntries.length ? (
+                  <ul className="mt-2 space-y-2">
+                    {dashboardEntries.map((entry, index) => (
+                      <li key={`${String(entry.id ?? "dashboard")}:${index}`} className="rounded-md border border-border/70 p-2">
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <span className="text-sm font-medium text-foreground">{kitEntryName(entry)}</span>
+                          <code className="font-mono text-[0.68rem] text-muted-foreground">{String(entry.id ?? "")}</code>
+                        </div>
+                        {entry.route ? (
+                          <div className="mt-0.5 font-mono text-[0.68rem] text-muted-foreground">{t("domainsPage.abilityCatalog.detail.kitRoute")}: {String(entry.route)}</div>
+                        ) : null}
+                        {entry.spec ? (
+                          <div className="mt-0.5 break-all font-mono text-[0.68rem] text-muted-foreground">{t("domainsPage.abilityCatalog.detail.kitSpec")}: {String(entry.spec)}</div>
+                        ) : null}
+                        <div className="mt-1 text-[0.7rem] text-muted-foreground">
+                          {t("domainsPage.abilityCatalog.detail.kitWidgets", { count: countItems(entry.widgets) })}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1.5 text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.detail.kitNone")}</p>
+                )}
+              </div>
+            </div>
+            {hostMount ? (
+              <div className="flex flex-wrap items-center gap-1.5 text-[0.72rem] text-muted-foreground" data-testid="ability-detail-kit-host-mount">
+                <span className="font-medium">{t("domainsPage.abilityCatalog.detail.kitHostMount")}</span>
+                {Object.entries(hostMount).map(([key, value]) => (
+                  <span key={key} className="rounded-full border border-border px-2 py-0.5 font-mono">{key}={String(value)}</span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </Section>
+      ) : null}
+
+      {versioned && packConsumers.length ? (
+        <Section
+          title={t("domainsPage.abilityCatalog.detail.packRefsTitle")}
+          hint={t("domainsPage.abilityCatalog.detail.packRefsHint")}
+          testId="ability-detail-pack-refs"
+        >
+          <div className="flex flex-wrap gap-2" data-testid="ability-detail-pack-refs-list">
+            {packConsumers.map((consumer) => (
+              <a
+                key={`${consumer.packId}:${consumer.range ?? ""}`}
+                href={packHref(consumer.packId, surface)}
+                className="inline-flex flex-wrap items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground no-underline transition-colors hover:border-primary/40 hover:text-primary"
+                data-testid={`ability-detail-pack-ref-${consumer.packId}`}
+              >
+                <span className="font-medium">{consumer.name}</span>
+                <code className="font-mono text-[0.65rem] text-muted-foreground">{consumer.packId}</code>
+                {consumer.range ? (
+                  <span className="rounded-full border border-border px-1.5 py-0.5 font-mono text-[0.62rem] text-muted-foreground">
+                    {consumer.range}
+                  </span>
+                ) : null}
+              </a>
+            ))}
+          </div>
+          <p className="text-[0.72rem] text-muted-foreground">{t("domainsPage.abilityCatalog.detail.packRefsNote")}</p>
+        </Section>
+      ) : null}
+
+      {legacyAbility ? (
+        <>
       <Section title={t("domainsPage.abilityCatalog.detail.formsTitle")} hint={t("domainsPage.abilityCatalog.detail.formsHint")} testId="ability-detail-forms">
         {formGroups.length ? (
           <ul className="grid gap-2 sm:grid-cols-2" data-testid="ability-detail-form-groups">
@@ -406,13 +717,19 @@ export function AbilityDetailView({
           <p className="text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.detail.interfaceNone")}</p>
         )}
       </Section>
+        </>
+      ) : null}
 
       <Section title={t("domainsPage.abilityCatalog.detail.providerTitle")} testId="ability-detail-provider">
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <dt className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{t("domainsPage.abilityCatalog.detail.domainLabel")}</dt>
             <dd className="mt-0.5 text-sm text-foreground">
-              <a href={domainHref(ability.domainId)} className="text-primary no-underline hover:underline">{domainLabel || ability.domainId}</a>
+              {domainExists ? (
+                <a href={domainHref(ability.domainId)} className="text-primary no-underline hover:underline">{domainLabel || ability.domainId}</a>
+              ) : (
+                <span>{domainLabel || ability.domainId}</span>
+              )}
             </dd>
           </div>
           {ability.lineLabel || ability.lineLabel_en ? (
@@ -423,18 +740,26 @@ export function AbilityDetailView({
               </dd>
             </div>
           ) : null}
-          <div>
-            <dt className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{t("domainsPage.abilityCatalog.detail.packLabel")}</dt>
-            <dd className="mt-0.5 text-sm text-foreground">
-              {ability.packId ? (
-                <a href={packHref(ability.packId, surface)} className="text-primary no-underline hover:underline">
-                  {localizePackLabel(ability, locale) || ability.packId} ↗
-                </a>
-              ) : (
-                <span className="text-muted-foreground">{t("domainsPage.abilityCatalog.detail.packMissing")}</span>
-              )}
-            </dd>
-          </div>
+          {ability.packId || legacyAbility ? (
+            <div>
+              <dt className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{t("domainsPage.abilityCatalog.detail.packLabel")}</dt>
+              <dd className="mt-0.5 text-sm text-foreground">
+                {ability.packId ? (
+                  <a href={packHref(ability.packId, surface)} className="text-primary no-underline hover:underline">
+                    {localizePackLabel(ability, locale) || ability.packId} ↗
+                  </a>
+                ) : (
+                  <span className="text-muted-foreground">{t("domainsPage.abilityCatalog.detail.packMissing")}</span>
+                )}
+              </dd>
+            </div>
+          ) : null}
+          {versioned ? (
+            <div>
+              <dt className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{t("domainsPage.abilityCatalog.detail.versionLabel")}</dt>
+              <dd className="mt-0.5 font-mono text-sm text-foreground">v{versioned.version}</dd>
+            </div>
+          ) : null}
           <div>
             <dt className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{t("domainsPage.abilityCatalog.detail.audienceLabel")}</dt>
             <dd className="mt-0.5 text-sm text-foreground">

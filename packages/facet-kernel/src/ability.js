@@ -271,6 +271,36 @@ export function selectVersion(versions, range) {
   return list[0];
 }
 
+/** Summary of the four composable ability delivery surfaces (contract + kit surfaces). */
+export function abilitySurfaceSummary(manifest) {
+  const listOf = (key) => (isObj(manifest) && Array.isArray(manifest[key]) ? manifest[key] : []);
+  const toolkit = listOf("toolkit");
+  const components = listOf("components");
+  const dashboards = listOf("dashboards");
+  const hasContract = isObj(manifest?.contract) && Object.keys(manifest.contract).length > 0;
+  const surfaces = [
+    ...(hasContract ? ["contract"] : []),
+    ...(toolkit.length > 0 ? ["toolkit"] : []),
+    ...(components.length > 0 ? ["components"] : []),
+    ...(dashboards.length > 0 ? ["dashboards"] : []),
+  ];
+  const countNested = (entries, key) => entries.reduce((n, entry) => {
+    if (!isObj(entry) || !Array.isArray(entry[key])) return n;
+    return n + entry[key].length;
+  }, 0);
+  return {
+    surfaces,
+    surfaceCounts: {
+      contract: hasContract ? 1 : 0,
+      toolkit: toolkit.length,
+      components: components.length,
+      dashboards: dashboards.length,
+      tools: countNested(toolkit, "tools"),
+      widgets: countNested(dashboards, "widgets"),
+    },
+  };
+}
+
 export function validateAbilityManifest(manifest) {
   const errors = [];
   const fail = (error, entry, code) => errors.push({ error, ...(entry ? { entry } : {}), ...(code ? { code } : {}) });
@@ -391,13 +421,60 @@ export function validateAbilityManifest(manifest) {
       });
     }
   }
+  // Composable ability kit surfaces (toolkit/components/dashboards). A manifest
+  // that declares any delivery surface must also declare the host_mount faces
+  // the host injects (theme/i18n/auth/tenancy/router).
+  const kitSurfaces = [];
+  for (const surface of ["toolkit", "components", "dashboards"]) {
+    if (manifest[surface] === undefined) continue;
+    if (!Array.isArray(manifest[surface])) {
+      fail(`${surface} must be an array`, surface, "ABILITY_SURFACE_INVALID");
+      continue;
+    }
+    if (manifest[surface].length > 0) kitSurfaces.push(surface);
+    const seenSurfaceIds = new Set();
+    manifest[surface].forEach((entry, i) => {
+      const path = `${surface}[${i}]`;
+      if (!isObj(entry)) {
+        fail(`${surface} entry must be an object`, path, "ABILITY_SURFACE_INVALID");
+        return;
+      }
+      const entryId = str(entry.id);
+      if (!entryId) fail(`${surface} entry id is required`, path, "ABILITY_SURFACE_INVALID");
+      else if (seenSurfaceIds.has(entryId)) fail(`duplicate ${surface} id '${entryId}'`, path, "ABILITY_SURFACE_INVALID");
+      else seenSurfaceIds.add(entryId);
+    });
+  }
+  if (kitSurfaces.length > 0) {
+    if (!isObj(manifest.host_mount)) {
+      fail(
+        "ability with toolkit/components/dashboards must declare host_mount (theme/i18n/auth/tenancy/router)",
+        "host_mount",
+        "ABILITY_HOST_MOUNT_MISSING",
+      );
+    } else {
+      for (const key of ["theme", "i18n", "auth", "tenancy", "router"]) {
+        if (!str(manifest.host_mount[key])) {
+          fail(`host_mount.${key} must be a non-empty host injection declaration`, `host_mount.${key}`, "ABILITY_HOST_MOUNT_INVALID");
+        }
+      }
+    }
+  }
   // 界面出口声明（可选块）：surfaces / widgets / actions 一律 fail-closed 校验。
   const iface = validateAbilityInterface(manifest);
   for (const err of iface.errors) errors.push(err);
 
   const hasSkills = Array.isArray(manifest.skills) && manifest.skills.length > 0;
   const hasMcp = Array.isArray(manifest.mcpServers) && manifest.mcpServers.length > 0;
-  if (!hasSkills && !hasMcp) fail("ability must provide at least one skill or mcpServers declaration", "skills", "ABILITY_EMPTY");
+  const hasContract = isObj(manifest.contract) && Object.keys(manifest.contract).length > 0;
+  const hasKitSurface = kitSurfaces.length > 0;
+  if (!hasSkills && !hasMcp && !hasContract && !hasKitSurface) {
+    fail(
+      "ability must provide at least one contract, skill, mcpServers, toolkit, components or dashboards declaration",
+      "skills",
+      "ABILITY_EMPTY",
+    );
+  }
   return { ok: errors.length === 0, errors };
 }
 

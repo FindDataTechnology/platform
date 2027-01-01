@@ -5,6 +5,15 @@
 
 import type { LocalizedFieldMap } from "./localizedContent";
 
+export interface VersionedAbilitySurfaceCounts {
+  contract: number;
+  toolkit: number;
+  components: number;
+  dashboards: number;
+  tools: number;
+  widgets: number;
+}
+
 export interface VersionedAbilitySummary {
   id: string;
   name: string;
@@ -18,6 +27,9 @@ export interface VersionedAbilitySummary {
   deprecated: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Declared composable delivery surfaces (contract / toolkit / components / dashboards). */
+  surfaces?: string[];
+  surfaceCounts?: VersionedAbilitySurfaceCounts;
 }
 
 export interface VersionedAbilityVersionRef {
@@ -65,6 +77,12 @@ export interface VersionedAbilityManifest {
   skills?: unknown[];
   mcpServers?: unknown[];
   permissions?: unknown;
+  toolkit?: unknown[];
+  components?: unknown[];
+  dashboards?: unknown[];
+  host_mount?: Record<string, unknown>;
+  summary?: string;
+  domain?: string;
   [key: string]: unknown;
 }
 
@@ -529,6 +547,19 @@ export async function listVersionedAbilityContractEvents(
     `/api/abilities/contract-events?${params.toString()}`,
   );
   return Array.isArray(data.events) ? data.events : [];
+}
+
+export interface VersionedAbilityPackConsumer {
+  packId: string;
+  name: string;
+  range?: string;
+}
+
+export async function listVersionedAbilityPackConsumers(id: string): Promise<VersionedAbilityPackConsumer[]> {
+  const data = await getJson<{ ok?: boolean; consumers?: VersionedAbilityPackConsumer[] }>(
+    `/api/abilities/${encodeURIComponent(id)}/consumers`,
+  );
+  return Array.isArray(data.consumers) ? data.consumers : [];
 }
 
 export async function getVersionedAbility(id: string, version?: string): Promise<VersionedAbilityDetail> {
