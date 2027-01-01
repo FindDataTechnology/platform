@@ -298,7 +298,7 @@
     {
       "service": "zhiyantai",
       "title": "知验台 API",
-      "description": "知验台（法律事项工作台）事项、材料、审查运行、引证核验、导出、行业包、合规模块与技能模板 API 全量路由。",
+      "description": "知验台（评测与本体平台）API 全量路由：域控制台与发布-分发，以及法律事项工作台的事项、材料、审查运行、引证核验、导出、行业包、合规模块与技能模板。",
       "domain": "law-workbench",
       "owner": "serious-text",
       "baseUrlEnv": "ZHIYANTAI_API_URL",

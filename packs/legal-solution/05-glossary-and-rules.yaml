@@ -14,7 +14,7 @@ status: draft
 terms:
   - id: solution
     term: 领域解决方案（solution）
-    definition: FACET 领域目录中的 `serious-text`（严肃文本，识律）：对外 1 个领域入口 + 8 个 ability + 2 个 agent pack；与独立领域 `law-workbench`（知验台 / 良律工作台，事项工作台与复核面）并列登记，不混为同一个读模型。
+    definition: FACET 领域目录中的 `serious-text`（严肃文本，识律）：对外 1 个领域入口 + 8 个 ability + 2 个 agent pack；与独立领域 `law-workbench`（法律事项工作台，事项工作台与复核面）并列登记，不混为同一个读模型。
     source: web/public/domains.json（serious-text / law-workbench）; facet/domain-abilities.js
   - id: ability
     term: Ability（任务能力）
@@ -50,7 +50,7 @@ terms:
     source: web/public/domains.json（serious-text.dossier.solves[0]）
   - id: matter
     term: 事项（matter）
-    definition: 知验台工作台中的一次法律工作单元（id 形如 `mt_...`），承载材料、抽取状态、运行（`review_table` / `batch_review`）与交付物。
+    definition: 法律事项工作台中的一次法律工作单元（id 形如 `mt_...`），承载材料、抽取状态、运行（`review_table` / `batch_review`）与交付物。
     source: 06-golden-samples/golden-legal-workspace-llm-e2e.json; law-workbench dossier
   - id: batch-review
     term: 批量审查（batch_review）

@@ -9,7 +9,7 @@
 |---|---|---|---|
 | 2026-12-25 前后 | 法律领域选型：skill 统一为 ability，收敛子领域 pack | 确定「2 个交付壳 + ability 层」方向；删除 8 个旧法律套件（含兼容包，测试环境不留） | 8 个旧 pack id 已不存在；`golden-ability-catalog.json` 仅 2 packs |
 | 2026-12-27 | FACET 能力层上线 | 领域页 `#/domains/serious-text` 8 ability（7 专业 + 1 自助）；跨域目录 `#/abilities`；五语页面；线上镜像 `facet-61b6268` | 线上 `/api/ability-catalog` summary `domains:1 packs:2 packs_ready:2 abilities:8 skills:27 toolkits:1 unassigned_skills:0 unassigned_toolkits:0 issues:0`（`generated_at 2026-12-27T17:49:34.413Z`；2026-12-28 05:12 CST 复核刷新为 `21:12:28Z`） |
-| 2026-12-27 | 知验台工作台 / 领域验证 | 事项工作台（材料/审查表/引证核验/导出交付包）、`/solution` 验证页、`/api/solutions/legal/metrics` | `golden-legal-solution-verify.json`（2026-12-26T18:19:05Z；2026-12-28 匿名访问 401，需登录复核） |
+| 2026-12-27 | 法律事项工作台 / 领域验证 | 事项工作台（材料/审查表/引证核验/导出交付包）、`/solution` 验证页、`/api/solutions/legal/metrics` | `golden-legal-solution-verify.json`（2026-12-26T18:19:05Z；2026-12-28 匿名访问 401，需登录复核） |
 | 2026-12-26 | 真实 E2E 记录（未通过） | 线上 LLM 端到端：材料抽取通过；`review_table` / `batch_review` 均读超时（`error: The read operation timed out`） | `golden-legal-workspace-llm-e2e.json`（`status: fail`） |
 | 2026-12-28 | 本素材包 v1 | 8 槽位真源 + 交付图/能力图 + 金样本/反例 + 评审页 | 当时工作区 4 pack / 3 领域 `check-workspace` 全绿；`check-pack` 9 槽位通过 |
 | 2026-12-28 | v9 横向纳管 + 评审页上线 | 本包纳入 v9 全领域覆盖（20 pack / 19 领域 / canonical 17/17）；评审页发布 qcnn 短链并写入 `catalog.yaml.online`；同期新增 `law-workbench-matters` 独立素材包 | `catalog.yaml` online 链接 GET 200（2026-12-28 复核）：`https://qcnn004t94ia.doubao.link/app/app_17mt91twuh4` |
@@ -24,7 +24,7 @@
 | **N2 · P0** | 线上 LLM E2E 重跑并修超时（对应任务 #10） | `review_table` / `batch_review` 超时导致合同审查链路不可交付；当前 E2E 是 fail | 中（队列/超时治理 + 重跑） | 新 `legal-workspace-llm-e2e` 记录 status pass，matter 审查表/交付物落地，见新日期金样本 |
 | **N3 · P1** | 刷新 `domains.json` 的 `solves[0]` 读数（已超 90 天） | 旧读数 2026-09-09 已 stale；demo prompt 是用户第一触点 | 小（真调 `law_reference` + 更新日期） | 新 `as_of` + `authority_verify` 状态回填；不再标 stale |
 | **N4 · P1** | `legal_domain_quality` 6/7 → 7/7；cronjobs warn 收口 | 验证页 `overall=attention` 的主要未达标项 | 中 | `/api/solution/legal/metrics` 里 legal_domain_quality pass、cronjobs 不再 warn |
-| **N5 · P2** | 在领域目录写清 `serious-text`（识律能力层）与 `law-workbench`（知验台事项面）的边界并互链 | `domains.json` 里 `law-workbench` 仍是 `backing.kind=none` 的独立条目；v9 已为其单独建素材包 `law-workbench-matters`，但目录侧仍缺互链说明 | 小 | `domains.json` 两处条目说明互相链接；`05` 口径同步 |
+| **N5 · P2** | 在领域目录写清 `serious-text`（识律能力层）与 `law-workbench`（法律事项工作台）的边界并互链 | `domains.json` 里 `law-workbench` 仍是 `backing.kind=none` 的独立条目；v9 已为其单独建素材包 `law-workbench-matters`，但目录侧仍缺互链说明 | 小 | `domains.json` 两处条目说明互相链接；`05` 口径同步 |
 | **N6 · P2** | 增加「自助」场景的独立金样本（消费/人身/治安/婚姻家事） | 当前金样本集中在专业检索与合同，自助链路缺少可回放样本 | 中 | 1 个真实脱敏自助会话样本 + 对应反例（超界/缺信息） |
 
 ## 3 · 风险 / 假设台账

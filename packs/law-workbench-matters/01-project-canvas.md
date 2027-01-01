@@ -1,11 +1,11 @@
 # 01 · 项目一页纸
 
 > 槽位：① 项目一页纸 ｜ rev: 1 ｜ 更新：2026-12-28 ｜ 状态：draft
-> 领域 `law-workbench`（知验台（法律事项工作台） · 识律 Lex）｜ 项目 `law-workbench-matters` ｜ canonical domain `law-workbench`
+> 领域 `law-workbench`（法律事项工作台 · 识律 Lex）｜ 项目 `law-workbench-matters` ｜ canonical domain `law-workbench`
 > 产品蓝图 `sources/product-blueprints/law-workbench.yaml`（v7, 2026-12-27）｜ 目录快照 `sources/domains.json#law-workbench`（2026-12-26T21:35:20+00:00）
 
 ## 一句话定位
-**知验台 · 法律事项工作台**：法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的 审查报告与 Word 修订稿；批量材料、垂直行业包、企业合规自查与 Skills 模板开箱即用， 每条结论都能回溯到引证核验结果。
+**法律事项工作台**：法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的 审查报告与 Word 修订稿；批量材料、垂直行业包、企业合规自查与 Skills 模板开箱即用， 每条结论都能回溯到引证核验结果。
 
 - 目录定位：按事项收材料、跑审查表、核引证，导出审查报告与 Word 修订稿
 - 差异化：唯一把法律事项材料、审查表、引证核验、行业包/合规模块与可交付 Word 修订稿/交付包收在同一个工作台的法律事项产品面。
@@ -58,7 +58,7 @@
 |---|---|
 | canonical 领域 / 条线 | `law-workbench` · 识律 Lex（`lex`） |
 | 可见性 / 状态 / 访问 | public / clickable / auth |
-| 入口 | 知验台（web · https://zhiyantai.finddatatech.cloud/workspace） |
+| 入口 | 法律事项工作台（web · https://zhiyantai.finddatatech.cloud/workspace） |
 | 蓝图版本 / 更新 | v7 / 2026-12-27（product-blueprint/v1） |
 | 蓝图 outcomes / roles / 用户故事 | 5 / 3 / 9 |
 | 目录能力面 / included | faces 1（web） · packs 1 / skills 1 / MCP 2 |

@@ -8,14 +8,14 @@ project: "law-workbench-matters"
 rev: 1
 updated: "2026-12-28"
 eyebrow: "领域解决方案 · 识律 Lex / lex"
-title: "知验台（法律事项工作台） · 产品交付图"
+title: "法律事项工作台 · 产品交付图"
 sub: "法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的 审查报告与 Word 修订稿；批量材料、垂直行业包、企业合规自查与 Skills 模板开箱即用， 每条结论都能回溯到引证核验结果。\n主链路：入口 → 能力装配 → 执行取证 → 交付 → 边界异常；状态枚举全部命中 05 口径表。"
 inputs:
   label: "输入"
   chips:
     - text: "输入：新建一个劳动合同审查事项，上传合同，跑试用期合法性审查表并核验法条引用。"
       tone: "blue"
-    - text: "入口：知验台（web）"
+    - text: "入口：法律事项工作台（web）"
       tone: "teal"
     - text: "能力面：packs 1 / skills 1 / MCP 2"
       tone: "slate"
@@ -31,7 +31,7 @@ stations:
     desc: "新建一个劳动合同审查事项，上传合同文本，跑「试用期约定是否合法」审查表，并核验引用的法条。"
     outputs:
       - "请求：新建一个劳动合同审查事项，上传合同，跑试用期合法性审查表并核验法条引用。"
-      - "入口：知验台（web） · access=auth · state=clickable"
+      - "入口：法律事项工作台（web） · access=auth · state=clickable"
     exits:
       kind: "stage"
       states:
