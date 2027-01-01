@@ -65,6 +65,7 @@
 python3 scripts/lint-pack-ability-layering.py --self-test        # 判据自身有效（6 样本）
 python3 scripts/lint-pack-ability-layering.py --out-dir docs/ability-portfolio   # 对线上注册表出基线
 python3 scripts/lint-pack-ability-layering.py --ability-source <能力目录 URL|JSON>  # R4 真解析
+python3 scripts/lint-pack-ability-layering.py --baseline docs/ability-portfolio/ability-layering-lint-baseline.json  # 棘轮
 node scripts/check-product-blueprint.mjs product-blueprints/ability-layer.yaml
 ```
 
@@ -80,4 +81,7 @@ node scripts/check-product-blueprint.mjs product-blueprints/ability-layer.yaml
 - 闸是**静态判据**，只判结构，不判"这个 ability 到底做得好不好"；能力质量由 Ability 层评测承接。
 - badge 现状偏多（blueprint/toolkit/assistant/facade 等），`classify()` 已按"团队编排优先"兜底；
   badge 收敛到三类后判据会更准（列入后续）。
-- 本仓此刻不接 CI：`tasks.md` 4.1 未完成，story 保持 `draft`，不手改 `verified`。
+- 闸已进 CI（`.github/workflows/ability-layering-gate.yml`）：`--self-test` 阻断，线上跑基线棘轮（`continue-on-error`，
+  注册表不可达不阻断）；棘轮基线 `docs/ability-portfolio/ability-layering-lint-baseline.json` 由实测生成，
+  **只拦新增、不阻断历史欠账**——现在 15 条 R1 不会再涨，也不会把所有人挡在门外。
+- story 仍是 `draft`：workflow 只在本机验证过，没在 main 上连续跑绿，不手改 `verified`。

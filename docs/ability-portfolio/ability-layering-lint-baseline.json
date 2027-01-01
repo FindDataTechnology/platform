@@ -1,0 +1,15 @@
+{
+ "change": "ability-pack-layering-gate",
+ "generated_at": "2027-01-01T13:21:07+08:00",
+ "class_dist": {
+  "bundle": 26,
+  "ability": 8,
+  "solution": 15
+ },
+ "counts": {
+  "R2": 16,
+  "R1": 15,
+  "R3": 13
+ },
+ "note": "棘轮基线：只允许减少，不允许新增同类违规"
+}

@@ -6,6 +6,7 @@ asserts:
   - 声明的 ability 在能力目录里缺失必报 R4 fail 并列未注册项；未提供能力目录时判 unknown，且不把退出码改写为通过
   - 判据自带 --self-test 离线自检，6 条样本各自命中预期规则，合规样本零违规
   - 判据跑在真实注册表上能给出三类分布与违规基线，证据落盘可复现
+  - 基线棘轮只拦新增违规：持平/下降放行，超出基线即拦并指出增量规则；基线由实测生成不得手写
 scenarios:
   - story: us-ability-pack-layering
     scenario: A6
@@ -27,6 +28,11 @@ scenarios:
     kind: command-succeeds
     target: 'python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/resolved.json --json'
     expect: "R4 unknown"
+  - story: us-ability-pack-layering
+    scenario: A7
+    kind: command-succeeds
+    target: 'python3 scripts/lint-pack-ability-layering.py --baseline docs/ability-portfolio/ability-layering-lint-baseline.json'
+    expect: "增量 无"
   - story: us-ability-pack-layering
     scenario: A1
     kind: command-succeeds

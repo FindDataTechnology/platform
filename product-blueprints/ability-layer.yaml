@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: '2027-01-01'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -437,15 +437,24 @@ user_stories:
     given: 提供能力目录（--ability-source，URL 或 JSON）且 solution 声明的 ability 全部可解析
     when: 运行分层闸
     then: 该 solution 无 R4 违规；若目录里缺任一被引用的 ability，则给出 R4 fail 并列出未注册项
+  - id: acc-ability-pack-layering-5
+    given: 基线棘轮文件记录了当前各类违规计数（线上实测 R1 15 / R2 16 / R3 13）
+    when: 以 --baseline 再跑一次，且另造一个新增违规样本
+    then: 与基线持平或违规减少时放行（退出码 0）；任一规则计数超出基线时拦截并指出增量规则与增量数
   - id: acc-ability-pack-layering-4
     given: 离线样本（合规 solution、内嵌 skills 的 solution、超阈值混装包、跨包重复 skill、悬空 ability 引用、无目录）
     when: 运行 --self-test
     then: 六个样本各自命中预期规则，合规样本零违规，自检整体 pass 并以 0 退出
 history:
+- version: 9
+  date: '2027-01-01'
+  note: us-ability-pack-layering 补第 5 条验收（基线棘轮：持平/下降放行、超基线必拦）；闸进 CI
+    （ability-layering-gate.yml：self-test 阻断 + 线上基线棘轮 continue-on-error），story 仍 draft。
 - version: 8
   date: '2027-01-01'
   note: 新增 us-ability-pack-layering（draft）：把"每域一个通用 solution + 能力上收到 Ability 层"落成可判故事，
-    配能力分层静态闸 scripts/lint-pack-ability-layering.py（R1/R2/R3/R4 + --self-test）；不手改 verified，gate 进 CI 后再按证据置位。
+    配能力分层静态闸 scripts/lint-pack-ability-layering.py（R1/R2/R3/R4 + --self-test + 基线棘轮）；
+    CI workflow .github/workflows/ability-layering-gate.yml 落地，story 保持 draft，待 main 上跑绿后按证据置 ready，不手改 verified。
 - version: 7
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 ability-layer 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

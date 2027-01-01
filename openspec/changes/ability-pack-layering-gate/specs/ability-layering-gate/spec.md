@@ -60,3 +60,14 @@ bundle 的 skill 数超过阈值（当前 3）时 MUST 产出 `R2 warn` 并指�
 
 - **WHEN** 执行 `python3 scripts/lint-pack-ability-layering.py --self-test`
 - **THEN** 输出 `self_test=pass`、覆盖 6 个样本，退出码 0；任一规则失效时输出 `self_test=fail` 并列出未命中的样本
+
+### Requirement: 基线棘轮只拦新增，不阻断历史欠账
+
+系统 MUST 支持 `--baseline <json>` 与 `--write-baseline <json>`：基线文件记录各规则的当前计数（`counts`），
+运行 MUST 只在任一规则计数**超出基线**时以非零码退出；与基线持平或计数下降 MUST 放行。
+基线文件 MUST 由实测生成（`--write-baseline`），不得手写期望值。
+
+#### Scenario: A7 持平放行与新增拦截
+
+- **WHEN** 以线上实测基线（R1 15 / R2 16 / R3 13）运行分层闸，另以一份引用了不存在 ability 的样本再跑一次
+- **THEN** 前者增量为空、退出码 0；后者报增量 `R4 +1` 并以非零码退出（历史欠账不阻断，新增必拦）

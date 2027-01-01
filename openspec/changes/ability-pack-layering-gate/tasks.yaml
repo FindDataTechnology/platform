@@ -68,3 +68,20 @@ tasks:
         note: |
           (A1) 蓝图 v8 新增 us-ability-pack-layering（status=draft，links.changes=[ability-pack-layering-gate]），
                含 4 条验收场景；校验器 OK 且 story 计数 15。
+  - id: "4.1"
+    kind: ci
+    role: tide-implementer
+    change: ability-pack-layering-gate
+    harness: doubao
+    title: 闸接入 CI（自检阻断 + 线上基线棘轮）
+    files:
+      - .github/workflows/ability-layering-gate.yml
+      - docs/ability-portfolio/ability-layering-lint-baseline.json
+    acceptance:
+      - id: layering-ratchet
+        kind: command-succeeds
+        command: python3 scripts/lint-pack-ability-layering.py --baseline docs/ability-portfolio/ability-layering-lint-baseline.json
+        note: |
+          (A7) 基线由 --write-baseline 对线上实测生成（R1 15 / R2 16 / R3 13）；与基线持平 → 增量为空、退出码 0；
+               换成引用 ab-ghost 的样本 → 报增量 R4 +1、退出码 1。CI 里 self-test 阻断，ratchet 步骤 continue-on-error
+               （注册表不可达时不阻断），确保"新回退必红、历史欠账不挡所有人"。

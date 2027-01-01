@@ -126,6 +126,16 @@ def evaluate(details, abilities, ability_note):
     return summary, violations, rows
 
 
+def ratchet_growth(current: dict, base_counts: dict) -> dict:
+    """相对基线的增量（只算正向增长，即新增违规）。"""
+    growth = {}
+    for rule in set(base_counts) | set(current):
+        delta = int(current.get(rule, 0)) - int(base_counts.get(rule, 0))
+        if delta > 0:
+            growth[rule] = delta
+    return growth
+
+
 def self_test() -> int:
     """离线自检：四条规则各造一个必触发 / 必不触发的样本。"""
     ok_team = {"name": "ok-team", "badge": "blueprint", "team": {"state": "present"},
@@ -156,6 +166,14 @@ def self_test() -> int:
         if not must_be_clean and not (expect & hit):
             failures.append(f"{name}: 期望命中 {sorted(expect)}，实际 {sorted(hit) or '无'}")
 
+    # 棘轮：基线内不拦，新增即拦，减少不算违规
+    if ratchet_growth({"R1": 1}, {"R1": 1}):
+        failures.append("棘轮：与基线持平时不该拦")
+    if not ratchet_growth({"R1": 2}, {"R1": 1}):
+        failures.append("棘轮：增量必须拦")
+    if ratchet_growth({"R1": 0}, {"R1": 5}):
+        failures.append("棘轮：减少不该拦")
+
     if failures:
         print(json.dumps({"self_test": "fail", "cases": len(cases), "failures": failures}, ensure_ascii=False, indent=1))
         return 1
@@ -168,6 +186,8 @@ def main() -> int:
     ap.add_argument("--out-dir", default=None)
     ap.add_argument("--ability-source", default=None)
     ap.add_argument("--packs-fixture", default=None, help="离线 pack 详情 JSON（列表）")
+    ap.add_argument("--baseline", default=None, help="基线 JSON：只拦超出基线的增量违规（棘轮）")
+    ap.add_argument("--write-baseline", default=None, help="把当前计数写成基线 JSON")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
@@ -203,6 +223,22 @@ def main() -> int:
         print(f"能力目录：{summary['ability_source']}")
         print(f"违规 {summary['violations']}｜fail {summary['fail']} / warn {summary['warn']} / unknown {summary['unknown']}")
 
+    if args.write_baseline:
+        os.makedirs(os.path.dirname(args.write_baseline) or ".", exist_ok=True)
+        with open(args.write_baseline, "w", encoding="utf-8") as fh:
+            json.dump({"change": "ability-pack-layering-gate", "generated_at": summary["generated_at"],
+                       "class_dist": summary["class_dist"], "counts": summary["violations"],
+                       "note": "棘轮基线：只允许减少，不允许新增同类违规"}, fh, ensure_ascii=False, indent=1)
+        print(f"已写基线 {args.write_baseline}")
+
+    ratchet_fail = 0
+    if args.baseline:
+        base = json.load(open(args.baseline, "r", encoding="utf-8"))
+        base_counts = base.get("counts") or {}
+        grown = ratchet_growth(summary["violations"], base_counts)
+        print(f"棘轮基线 {args.baseline}｜基线 {base_counts}｜增量 {grown or '无'}")
+        ratchet_fail = sum(grown.values())
+
     if args.out_dir:
         os.makedirs(args.out_dir, exist_ok=True)
         today = datetime.now().date().isoformat()
@@ -212,6 +248,10 @@ def main() -> int:
             fh.write(render(payload))
         print(f"已写 {args.out_dir}/ability-layering-lint-{today}.md")
 
+    if ratchet_fail:
+        return 1
+    if args.baseline:
+        return 0
     return 1 if summary["fail"] > 0 else 0
 
 

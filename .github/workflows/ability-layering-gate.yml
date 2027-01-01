@@ -1,0 +1,45 @@
+name: ability-layering-gate
+
+# pack → Ability 分层闸：离线自检必须绿（阻断）；线上注册表跑基线棘轮（只拦新增违规，不阻断历史欠账）
+on:
+  pull_request:
+    paths:
+      - 'scripts/lint-pack-ability-layering.py'
+      - 'tests/fixtures/pack-ability-layering/**'
+      - 'docs/ability-portfolio/ability-layering-lint-baseline.json'
+      - 'product-blueprints/ability-layer.yaml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/lint-pack-ability-layering.py'
+      - 'docs/ability-portfolio/ability-layering-lint-baseline.json'
+  workflow_dispatch:
+
+jobs:
+  self-test:
+    name: 判据自检（阻断）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 六样本自检
+        run: python3 scripts/lint-pack-ability-layering.py --self-test | tee /tmp/self-test.json
+      - name: 离线样本：能力目录可解析
+        run: python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/resolved.json --ability-source tests/fixtures/pack-ability-layering/abilities.json
+
+  ratchet:
+    name: 线上基线棘轮（只拦新增）
+    runs-on: ubuntu-latest
+    continue-on-error: true   # 注册表不可达/网络受限时不阻断，交由人工核对
+    steps:
+      - uses: actions/checkout@v4
+      - name: 对线上注册表跑分层闸（基线棘轮）
+        run: |
+          python3 scripts/lint-pack-ability-layering.py \
+            --baseline docs/ability-portfolio/ability-layering-lint-baseline.json \
+            --out-dir docs/ability-portfolio | tee /tmp/ratchet.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ability-layering-lint
+          path: docs/ability-portfolio/ability-layering-lint-*.md
+          if-no-files-found: warn
