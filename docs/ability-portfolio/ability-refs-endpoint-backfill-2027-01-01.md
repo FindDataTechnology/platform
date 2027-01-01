@@ -65,4 +65,4 @@ fd-find-data-business-mcp / fd-legal-search-mcp / fd-open-data-mcp / fd-zhengxin
 云端 facet 的 `/api/abilities/erp-ledger` 仍返回 `deprecated: false` + `lifecycle: deprecated` +
 `replacedBy: erp-ledger-core`——`lib/ability-store.js` 的 deprecated 派生修复只在分支
 `feat/ability-layering-20270101`（commit `94b72db156`），不在 `origin/main`；上生产需要
-main 合并 + 快照出片 `facet-<sha>` + `fd-infra-deploy` 滚 `all-services/prod/facet.yaml` + ArgoCD 同步 + in-pod 实证。
+main 合并 + 快照出片 `facet-<sha>` + 部署仓滚 `all-services/prod/facet.yaml` + ArgoCD 同步 + in-pod 实证。
