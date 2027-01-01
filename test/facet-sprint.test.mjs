@@ -1741,3 +1741,37 @@ test("Tide ACP child env gets a startup timeout floor even without launcher", ()
   const explicit = withTideAcpStartupTimeout({ ACP_STARTUP_TIMEOUT_MS: "45000" });
   assert.equal(explicit.ACP_STARTUP_TIMEOUT_MS, "45000", "explicit user tuning must be preserved");
 });
+
+test("facet sprint cleanup --prune-branches deletes sprint branches already merged into main", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-prune-branches-"));
+  try {
+    const plan = await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "cleanup-prune", "--dir", store]);
+    assert.equal(plan.code, 0, JSON.stringify(plan));
+    // A packet branch already contained in main.
+    const headSha = git(repo, ["rev-parse", "HEAD"]);
+    git(repo, ["branch", "sprint/cleanup-prune/pkt-001", headSha]);
+    // A packet branch with a commit that never reached main.
+    git(repo, ["checkout", "-q", "-b", "sprint/cleanup-prune/pkt-002"]);
+    fs.writeFileSync(path.join(repo, "wip-only.txt"), "not merged\n");
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-qm", "wip only"]);
+    git(repo, ["checkout", "-q", "main"]);
+
+    const r = await runCli(["cleanup", "--id", "cleanup-prune", "--dir", store, "--prune-branches"]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.prunedBranches, 1, JSON.stringify(r.out));
+    assert.deepEqual(r.out.prunedBranchNames, ["sprint/cleanup-prune/pkt-001"]);
+    const left = git(repo, ["for-each-ref", "--format=%(refname:short)", "refs/heads/sprint/"]);
+    assert.equal(left, "sprint/cleanup-prune/pkt-002", "unmerged branch must be kept");
+
+    // Without the flag nothing is pruned.
+    const plain = await runCli(["cleanup", "--id", "cleanup-prune", "--dir", store]);
+    assert.equal(plain.code, 0, JSON.stringify(plain));
+    assert.equal(plain.out.prunedBranches, undefined);
+    assert.ok(git(repo, ["for-each-ref", "--format=%(refname:short)", "refs/heads/sprint/"]).includes("sprint/cleanup-prune/pkt-002"));
+  } finally {
+    fs.rmSync(store, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});

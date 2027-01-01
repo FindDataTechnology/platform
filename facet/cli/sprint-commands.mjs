@@ -104,7 +104,7 @@ import {
   failureInfoOfPacket,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-auto-verify", "no-push", "revoke", "no-history", "all-sprints", "clear", "write", "fill", "approve", "reset", "observe", "land", "all"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-auto-verify", "no-push", "revoke", "no-history", "all-sprints", "clear", "write", "fill", "approve", "reset", "observe", "land", "all", "prune-branches"]);
 // Candidate ids already covered by a prior/active sprint in these states are
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
@@ -177,8 +177,8 @@ const USAGE = [
   "facet sprint loop [--repo .] [--mode fast-sprint|recommend|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--name label] [--include-changes] [--include-planned] [--retry-failed] [--no-auto-integrate] [--no-auto-verify] [--verify-command '...'] [--dir dir]",
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--reset] [--dir dir]",
-  "facet sprint cleanup --id sprintId [--dir dir]",
-  "facet sprint cleanup --all-sprints [--dir dir]",
+  "facet sprint cleanup --id sprintId [--dir dir] [--prune-branches]",
+  "facet sprint cleanup --all-sprints [--dir dir] [--prune-branches]",
   "facet sprint worktree sweep [--json]",
   "facet sprint approve --id sprintId --packet pkt-001 --gate <gateId> [--by who] [--note text] [--revoke] [--dir dir]",
   "facet sprint owner --id sprintId --packet pkt-001 --action <claim|assign|takeover|release> [--to who] [--by who] [--note text] [--dir dir]",
@@ -2826,7 +2826,9 @@ async function landIntegrationUnlocked({ sprint, persist, remote = "gitee", push
       }
       await dropLanding();
       persist();
-      return { ok: true, pushed: true, remote, head, landedSha: head, release: releaseRecord };
+      let prunedBranches = [];
+      try { prunedBranches = pruneMergedSprintBranches({ sprint, mainRev: head }); } catch { /* best-effort */ }
+      return { ok: true, pushed: true, remote, head, landedSha: head, release: releaseRecord, prunedBranches };
     } catch (err) {
       await dropLanding();
       throw err;
@@ -3512,7 +3514,42 @@ async function runIntegrate({ flags, deps = {} }) {
   };
 }
 
-function cleanupSprintRecord(sprint, { dir = null, env = process.env } = {}) {
+/** Delete local sprint branches (`sprint/<sprintId>/*`) that are already merged into main. */
+function pruneMergedSprintBranches({ sprint, mainRev = null, remote = "gitee" } = {}) {
+  const repoRoot = sprint?.repoRoot;
+  const sprintId = sprint?.sprintId;
+  if (!repoRoot || !sprintId) return [];
+  let rev = mainRev || null;
+  if (!rev) {
+    const candidates = [
+      remote ? `refs/remotes/${remote}/main` : null,
+      "refs/remotes/gitee/main",
+      "refs/remotes/origin/main",
+      "refs/heads/main",
+    ].filter(Boolean);
+    for (const cand of candidates) {
+      const r = spawnSync("git", ["-C", repoRoot, "rev-parse", "--verify", "--quiet", cand], { encoding: "utf8", timeout: 30000 });
+      if (r.status === 0) { rev = cand; break; }
+    }
+  }
+  if (!rev) return [];
+  const listed = spawnSync(
+    "git",
+    ["-C", repoRoot, "for-each-ref", "--merged", rev, "--format=%(refname:short)", `refs/heads/sprint/${sprintId}/`],
+    { encoding: "utf8", timeout: 120000, maxBuffer: 8 * 1024 * 1024 }
+  );
+  if (listed.status !== 0) return [];
+  const keep = `sprint/${sprintId}/integration`;
+  const names = String(listed.stdout || "").split("\n").map((s) => s.trim()).filter(Boolean).filter((n) => n !== keep);
+  const pruned = [];
+  for (const name of names) {
+    const del = spawnSync("git", ["-C", repoRoot, "branch", "-D", name], { encoding: "utf8", timeout: 60000 });
+    if (del.status === 0) pruned.push(name);
+  }
+  return pruned;
+}
+
+function cleanupSprintRecord(sprint, { dir = null, env = process.env, pruneBranches = false } = {}) {
   const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null) });
   if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(env), sprint.sprintId);
   const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
@@ -3560,8 +3597,9 @@ function cleanupSprintRecord(sprint, { dir = null, env = process.env } = {}) {
   try { releaseLease({ dispatchDir: cleanupDispatchDir, worktree: path.join(wbRoot, "integration") }); } catch { /* ignore */ }
   try { releaseLease({ dispatchDir: cleanupDispatchDir, worktree: path.join(wbRoot, "landing") }); } catch { /* ignore */ }
   tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
+  const prunedBranches = pruneBranches ? pruneMergedSprintBranches({ sprint }) : [];
   persist();
-  return { sprintId: sprint.sprintId, removed };
+  return { sprintId: sprint.sprintId, removed, prunedBranches };
 }
 
 function sprintHasLiveWork(record) {
@@ -3571,26 +3609,29 @@ function sprintHasLiveWork(record) {
 
 function runCleanup({ flags }) {
   const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const pruneBranches = Boolean(flags["prune-branches"]);
   if (flags["all-sprints"]) {
     const records = listSprintRecords({ dir });
     const sprints = [];
     let removed = 0;
     let skipped = 0;
+    let prunedBranches = 0;
     for (const record of records) {
       if (sprintHasLiveWork(record)) {
         skipped += 1;
         sprints.push({ sprintId: record.sprintId, skipped: "active" });
         continue;
       }
-      const res = cleanupSprintRecord(record, { dir });
+      const res = cleanupSprintRecord(record, { dir, pruneBranches });
       removed += res.removed;
-      sprints.push({ sprintId: record.sprintId, removed: res.removed });
+      prunedBranches += res.prunedBranches.length;
+      sprints.push({ sprintId: record.sprintId, removed: res.removed, ...(pruneBranches ? { prunedBranches: res.prunedBranches.length } : {}) });
     }
-    return { ok: true, allSprints: true, sprints, skipped, removed, freeDiskMb: diskFreeMb(dir ?? sprintStoreDir(process.env)) };
+    return { ok: true, allSprints: true, sprints, skipped, removed, ...(pruneBranches ? { prunedBranches } : {}), freeDiskMb: diskFreeMb(dir ?? sprintStoreDir(process.env)) };
   }
   const sprint = loadRecordOrThrow(flags);
-  const res = cleanupSprintRecord(sprint, { dir });
-  return { ok: true, sprintId: sprint.sprintId, removed: res.removed, freeDiskMb: diskFreeMb(sprint.repoRoot) };
+  const res = cleanupSprintRecord(sprint, { dir, pruneBranches });
+  return { ok: true, sprintId: sprint.sprintId, removed: res.removed, ...(pruneBranches ? { prunedBranches: res.prunedBranches.length, prunedBranchNames: res.prunedBranches } : {}), freeDiskMb: diskFreeMb(sprint.repoRoot) };
 }
 
 async function runLand({ flags, deps = {} }) {
