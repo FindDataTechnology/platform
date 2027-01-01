@@ -1,72 +1,47 @@
 {
   "schema": "frontend-ci-evidence/1",
-  "generatedAt": "2027-01-01T07:32:09Z",
+  "generatedAt": "2027-01-01T08:23:21Z",
   "blueprint": "product-blueprints/frontend-solution.yaml#us-frontend-ci-evidence",
   "repository": "FindDataTechnology/platform",
-  "sourceMainCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
+  "sourceMainCommit": "30f50d31dfae9b511e1bb9dcc439bdd88a3a6db9",
   "verdict": "pass",
   "evidenceWorkflowRun": {
-    "runId": "53107316598",
-    "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107316598"
+    "runId": "53112574981",
+    "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53112574981"
   },
   "evidenceValidity": {
     "note": "Records real GitHub Actions artifacts from the latest successful frontend lanes. A lane reused from an earlier commit is accepted only when git diff shows no trigger-path changes since that lane's headSha; otherwise generation fails closed.",
-    "sourceMainCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
+    "sourceMainCommit": "30f50d31dfae9b511e1bb9dcc439bdd88a3a6db9",
     "mobileGatesSourceCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
-    "appE2eSourceCommit": "dbf5e8776e1389a59e42cc08e37cd2a0085af445",
+    "appE2eSourceCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
     "changedPathsSinceEvidence": [
-      ".github/workflows/frontend-evidence.yml",
       "BUILD-INFO.json",
-      "agent-runner/harness/acp.js",
       "docs/tide/frontend-ci-evidence.md",
-      "docs/tide/modes/orchestration-solution.md",
-      "docs/verification/README.md",
       "docs/verification/frontend-ci/README.md",
-      "docs/verification/frontend-ci/app-e2e-53058749110/android/index.json",
-      "docs/verification/frontend-ci/app-e2e-53058749110/ios/index.json",
-      "docs/verification/frontend-ci/app-e2e-53088469470/android/index.json",
-      "docs/verification/frontend-ci/app-e2e-53088469470/android/store-listing.md",
-      "docs/verification/frontend-ci/app-e2e-53088469470/ios/index.json",
-      "docs/verification/frontend-ci/app-e2e-53088469470/ios/store-listing.md",
+      "docs/verification/frontend-ci/customer-view.json",
       "docs/verification/frontend-ci/manifest.json",
       "docs/verification/frontend-ci/mobile-gates-53088469461/artifact-files.json",
-      "docs/verification/frontend-ci/mobile-gates-53088469461/ci-lane.json",
-      "docs/verification/frontend-ci/mobile-gates-53088469461/parity-candidates.json",
-      "docs/verification/frontend-ci/mobile-gates-53088469461/parity-report.json",
-      "docs/verification/frontend-ci/mobile-gates-53088469461/parity-report.md",
-      "docs/verification/frontend-ci/mobile-gates-53088469461/viewport-audit-dark.json",
-      "docs/verification/frontend-ci/mobile-gates-53088469461/viewport-audit-dark.md",
-      "docs/verification/frontend-ci/mobile-gates-53088469461/viewport-audit-light.json",
-      "docs/verification/frontend-ci/mobile-gates-53088469461/viewport-audit-light.md",
-      "e2e/zhiyu-unread-badge.spec.js",
-      "facet/cli/acp-reliability.test.mjs",
-      "facet/cli/sprint-commands.mjs",
-      "facet/cli/workstream-commands.mjs",
-      "lib/development-modes.js",
-      "lib/domain-pattern-gap-scanner.js",
-      "lib/domain-pattern-gap-scanner.test.mjs",
-      "lib/facet-sprint.js",
+      "docs/verification/frontend-ci/tutorial.md",
       "lib/frontend-ci-evidence-ingest.js",
       "lib/frontend-ci-evidence.js",
-      "lib/goal-loop.js",
-      "lib/tide-workflow-state.js",
-      "modes/orchestration-solution/materials/orchestration-solution-playbook.md",
-      "modes/orchestration-solution/mode.json",
+      "lib/tide-pg.js",
+      "lib/tide-verification.js",
+      "lib/tide-verification.test.mjs",
+      "product-blueprints/frontend-solution.evidence.json",
+      "scripts/facet-service.mjs",
+      "scripts/facet-service.test.mjs",
       "scripts/frontend-ci-evidence-ingest.mjs",
-      "scripts/frontend-ci-evidence.mjs",
-      "scripts/install-frontend-ci-evidence-ingest-launchd.sh",
-      "scripts/tide-run-backlog.mjs",
-      "scripts/tide-sprint-supervisor.mjs",
-      "test/acp-global-index-resume.test.mjs",
-      "test/acp-resume-mcp.test.mjs",
-      "test/acp-session-continuity.test.mjs",
-      "test/facet-sprint.test.mjs",
+      "scripts/lib/worktree-clone-dedupe.mjs",
+      "scripts/tide-launch.sh",
+      "scripts/tide-slot-supervisor.sh",
+      "scripts/tide-slot-worker.mjs",
+      "scripts/tide-verification.mjs",
+      "scripts/tide-worktree-dedupe.mjs",
+      "scripts/tide-worktree-idle-retire.mjs",
+      "scripts/tide-worktree-maintenance.mjs",
+      "server/acp-local-harnesses.js",
       "test/frontend-ci-evidence.test.mjs",
-      "test/tide-run-backlog-quota-nonzero.test.mjs",
-      "test/tide-sprint-supervisor.test.mjs",
-      "test/tide-workflow-governance.test.mjs",
-      "test/tide-workstreams.test.mjs",
-      "verification/verification.yaml"
+      "verification/frontend-ci/index.json"
     ],
     "mobileGatesTriggerPaths": [
       "web/**",
@@ -99,7 +74,7 @@
   "bundle": {
     "artifactName": "verify-evidence-bundle-frontend-ci-evidence",
     "changeId": "frontend-ci-evidence",
-    "bundleId": "frontend-ci-evidence-53107316598",
+    "bundleId": "frontend-ci-evidence-53112574981",
     "verdict": "pass",
     "scenarioCount": 18,
     "artifactCount": 96
@@ -612,9 +587,10 @@
       },
       "validity": {
         "lane": "mobileGates",
-        "mode": "fresh",
+        "mode": "reused",
+        "reason": "no-trigger-paths-changed",
         "laneHeadSha": "6151d418c142afa0e2e3c970445cdc200593d698",
-        "sourceCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
+        "sourceCommit": "30f50d31dfae9b511e1bb9dcc439bdd88a3a6db9",
         "workflowFile": ".github/workflows/mobile-gates.yml",
         "triggerPaths": [
           "web/**",
@@ -627,82 +603,110 @@
           "product-blueprints/mobile-clients.yaml",
           ".github/workflows/mobile-gates.yml"
         ],
-        "changedPaths": [],
+        "changedPaths": [
+          "BUILD-INFO.json",
+          "docs/tide/frontend-ci-evidence.md",
+          "docs/verification/frontend-ci/README.md",
+          "docs/verification/frontend-ci/customer-view.json",
+          "docs/verification/frontend-ci/manifest.json",
+          "docs/verification/frontend-ci/mobile-gates-53088469461/artifact-files.json",
+          "docs/verification/frontend-ci/tutorial.md",
+          "lib/frontend-ci-evidence-ingest.js",
+          "lib/frontend-ci-evidence.js",
+          "lib/tide-pg.js",
+          "lib/tide-verification.js",
+          "lib/tide-verification.test.mjs",
+          "product-blueprints/frontend-solution.evidence.json",
+          "scripts/facet-service.mjs",
+          "scripts/facet-service.test.mjs",
+          "scripts/frontend-ci-evidence-ingest.mjs",
+          "scripts/lib/worktree-clone-dedupe.mjs",
+          "scripts/tide-launch.sh",
+          "scripts/tide-slot-supervisor.sh",
+          "scripts/tide-slot-worker.mjs",
+          "scripts/tide-verification.mjs",
+          "scripts/tide-worktree-dedupe.mjs",
+          "scripts/tide-worktree-idle-retire.mjs",
+          "scripts/tide-worktree-maintenance.mjs",
+          "server/acp-local-harnesses.js",
+          "test/frontend-ci-evidence.test.mjs",
+          "verification/frontend-ci/index.json"
+        ],
         "matchedStalePaths": []
       }
     },
     "appE2e": {
-      "id": "app-e2e-53088469470",
+      "id": "app-e2e-53107078607",
       "workflow": "app-e2e",
-      "runId": "53088469470",
-      "runNumber": 286,
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469470",
-      "event": "push",
+      "runId": "53107078607",
+      "runNumber": 287,
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607",
+      "event": "workflow_dispatch",
       "conclusion": "success",
-      "headSha": "dbf5e8776e1389a59e42cc08e37cd2a0085af445",
-      "createdAt": "2027-01-01T04:28:09Z",
-      "completedAt": "2027-01-01T05:11:03Z",
+      "headSha": "6151d418c142afa0e2e3c970445cdc200593d698",
+      "createdAt": "2027-01-01T07:29:34Z",
+      "completedAt": "2027-01-01T08:22:47Z",
       "jobs": [
         {
-          "id": 164394265422,
+          "id": 164452578106,
           "name": "app lint → typecheck → unit",
           "status": "completed",
           "conclusion": "success",
-          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469470/job/164394265422"
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607/job/164452578106"
         },
         {
-          "id": 164394266760,
+          "id": 164452579181,
           "name": "android emulator preflight (KVM)",
           "status": "completed",
           "conclusion": "skipped",
-          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469470/job/164394266760"
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607/job/164452579181"
         },
         {
-          "id": 164394647593,
-          "name": "android APK (release, bundled JS)",
-          "status": "completed",
-          "conclusion": "success",
-          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469470/job/164394647593"
-        },
-        {
-          "id": 164394647633,
+          "id": 164453058222,
           "name": "Maestro (iOS simulator)",
           "status": "completed",
           "conclusion": "success",
-          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469470/job/164394647633"
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607/job/164453058222"
         },
         {
-          "id": 164399597435,
+          "id": 164453058238,
+          "name": "android APK (release, bundled JS)",
+          "status": "completed",
+          "conclusion": "success",
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607/job/164453058238"
+        },
+        {
+          "id": 164456402761,
           "name": "Maestro (android emulator)",
           "status": "completed",
           "conclusion": "success",
-          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469470/job/164399597435"
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607/job/164456402761"
         }
       ],
       "artifacts": [
         {
-          "id": 18381194781,
+          "id": 18389492649,
           "name": "android-e2e-evidence",
-          "sizeInBytes": 2315669,
-          "digest": "sha256:36f9b697b8ec84543006f18dbe567f586aed43ac6bbc2bd5f375ff6bdf79edec",
-          "expiresAt": "2027-01-31T04:55:35Z"
+          "sizeInBytes": 2307764,
+          "digest": "sha256:0a4ffd15004e6f67402d56addcac1b31801a08f7a1eb0d180a4327554f497d99",
+          "expiresAt": "2027-01-31T07:52:11Z"
         },
         {
-          "id": 18383096076,
+          "id": 18390733437,
           "name": "ios-e2e-evidence",
-          "sizeInBytes": 83559327,
-          "digest": "sha256:3db8ec06aeb149f4e981ba475339a61457820628059a042d62a047ceacee963b",
-          "expiresAt": "2027-01-31T05:10:19Z"
+          "sizeInBytes": 69181105,
+          "digest": "sha256:634d02ebb6374a57c4886a2de621edd60bb36bf4bc6527bfc6512ec00c875f50",
+          "expiresAt": "2027-01-31T08:21:40Z"
         }
       ],
       "platforms": {
         "android": {
           "schema": "mobile-e2e-evidence-index/1",
           "platform": "android",
-          "sourceCommit": "dbf5e8776e1389a59e42cc08e37cd2a0085af445",
-          "generatedAt": "2027-01-01T04:55:32.629Z",
-          "runId": "53088469470",
-          "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469470",
+          "sourceCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
+          "generatedAt": "2027-01-01T07:52:10.993Z",
+          "runId": "53107078607",
+          "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607",
           "job": "android",
           "flows": [
             "capture",
@@ -739,8 +743,8 @@
             "zhiyu"
           ],
           "bytes": {
-            "screenshots": 962157,
-            "recordings": 1210793
+            "screenshots": 969482,
+            "recordings": 1178427
           },
           "checkpointCatalog": {
             "schema": "mobile-e2e-checkpoints/1",
@@ -753,20 +757,20 @@
             "unexpectedCheckpoints": []
           },
           "artifact": {
-            "id": 18381194781,
+            "id": 18389492649,
             "name": "android-e2e-evidence",
-            "sizeInBytes": 2315669,
-            "digest": "sha256:36f9b697b8ec84543006f18dbe567f586aed43ac6bbc2bd5f375ff6bdf79edec",
-            "expiresAt": "2027-01-31T04:55:35Z"
+            "sizeInBytes": 2307764,
+            "digest": "sha256:0a4ffd15004e6f67402d56addcac1b31801a08f7a1eb0d180a4327554f497d99",
+            "expiresAt": "2027-01-31T07:52:11Z"
           }
         },
         "ios": {
           "schema": "mobile-e2e-evidence-index/1",
           "platform": "ios",
-          "sourceCommit": "dbf5e8776e1389a59e42cc08e37cd2a0085af445",
-          "generatedAt": "2027-01-01T05:10:15.378Z",
-          "runId": "53088469470",
-          "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469470",
+          "sourceCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
+          "generatedAt": "2027-01-01T08:21:37.921Z",
+          "runId": "53107078607",
+          "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607",
           "job": "ios-nightly",
           "flows": [
             "capture",
@@ -803,8 +807,8 @@
             "zhiyu"
           ],
           "bytes": {
-            "screenshots": 5296506,
-            "recordings": 41134859
+            "screenshots": 5229893,
+            "recordings": 36521712
           },
           "checkpointCatalog": {
             "schema": "mobile-e2e-checkpoints/1",
@@ -817,11 +821,11 @@
             "unexpectedCheckpoints": []
           },
           "artifact": {
-            "id": 18383096076,
+            "id": 18390733437,
             "name": "ios-e2e-evidence",
-            "sizeInBytes": 83559327,
-            "digest": "sha256:3db8ec06aeb149f4e981ba475339a61457820628059a042d62a047ceacee963b",
-            "expiresAt": "2027-01-31T05:10:19Z"
+            "sizeInBytes": 69181105,
+            "digest": "sha256:634d02ebb6374a57c4886a2de621edd60bb36bf4bc6527bfc6512ec00c875f50",
+            "expiresAt": "2027-01-31T08:21:40Z"
           }
         }
       },
@@ -829,8 +833,8 @@
         "lane": "appE2e",
         "mode": "reused",
         "reason": "no-trigger-paths-changed",
-        "laneHeadSha": "dbf5e8776e1389a59e42cc08e37cd2a0085af445",
-        "sourceCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
+        "laneHeadSha": "6151d418c142afa0e2e3c970445cdc200593d698",
+        "sourceCommit": "30f50d31dfae9b511e1bb9dcc439bdd88a3a6db9",
         "workflowFile": ".github/workflows/app-e2e.yml",
         "triggerPaths": [
           "app/**",
@@ -838,58 +842,33 @@
           ".github/workflows/app-e2e.yml"
         ],
         "changedPaths": [
-          ".github/workflows/frontend-evidence.yml",
           "BUILD-INFO.json",
-          "agent-runner/harness/acp.js",
           "docs/tide/frontend-ci-evidence.md",
-          "docs/tide/modes/orchestration-solution.md",
-          "docs/verification/README.md",
           "docs/verification/frontend-ci/README.md",
-          "docs/verification/frontend-ci/app-e2e-53058749110/android/index.json",
-          "docs/verification/frontend-ci/app-e2e-53058749110/ios/index.json",
-          "docs/verification/frontend-ci/app-e2e-53088469470/android/index.json",
-          "docs/verification/frontend-ci/app-e2e-53088469470/android/store-listing.md",
-          "docs/verification/frontend-ci/app-e2e-53088469470/ios/index.json",
-          "docs/verification/frontend-ci/app-e2e-53088469470/ios/store-listing.md",
+          "docs/verification/frontend-ci/customer-view.json",
           "docs/verification/frontend-ci/manifest.json",
           "docs/verification/frontend-ci/mobile-gates-53088469461/artifact-files.json",
-          "docs/verification/frontend-ci/mobile-gates-53088469461/ci-lane.json",
-          "docs/verification/frontend-ci/mobile-gates-53088469461/parity-candidates.json",
-          "docs/verification/frontend-ci/mobile-gates-53088469461/parity-report.json",
-          "docs/verification/frontend-ci/mobile-gates-53088469461/parity-report.md",
-          "docs/verification/frontend-ci/mobile-gates-53088469461/viewport-audit-dark.json",
-          "docs/verification/frontend-ci/mobile-gates-53088469461/viewport-audit-dark.md",
-          "docs/verification/frontend-ci/mobile-gates-53088469461/viewport-audit-light.json",
-          "docs/verification/frontend-ci/mobile-gates-53088469461/viewport-audit-light.md",
-          "e2e/zhiyu-unread-badge.spec.js",
-          "facet/cli/acp-reliability.test.mjs",
-          "facet/cli/sprint-commands.mjs",
-          "facet/cli/workstream-commands.mjs",
-          "lib/development-modes.js",
-          "lib/domain-pattern-gap-scanner.js",
-          "lib/domain-pattern-gap-scanner.test.mjs",
-          "lib/facet-sprint.js",
+          "docs/verification/frontend-ci/tutorial.md",
           "lib/frontend-ci-evidence-ingest.js",
           "lib/frontend-ci-evidence.js",
-          "lib/goal-loop.js",
-          "lib/tide-workflow-state.js",
-          "modes/orchestration-solution/materials/orchestration-solution-playbook.md",
-          "modes/orchestration-solution/mode.json",
+          "lib/tide-pg.js",
+          "lib/tide-verification.js",
+          "lib/tide-verification.test.mjs",
+          "product-blueprints/frontend-solution.evidence.json",
+          "scripts/facet-service.mjs",
+          "scripts/facet-service.test.mjs",
           "scripts/frontend-ci-evidence-ingest.mjs",
-          "scripts/frontend-ci-evidence.mjs",
-          "scripts/install-frontend-ci-evidence-ingest-launchd.sh",
-          "scripts/tide-run-backlog.mjs",
-          "scripts/tide-sprint-supervisor.mjs",
-          "test/acp-global-index-resume.test.mjs",
-          "test/acp-resume-mcp.test.mjs",
-          "test/acp-session-continuity.test.mjs",
-          "test/facet-sprint.test.mjs",
+          "scripts/lib/worktree-clone-dedupe.mjs",
+          "scripts/tide-launch.sh",
+          "scripts/tide-slot-supervisor.sh",
+          "scripts/tide-slot-worker.mjs",
+          "scripts/tide-verification.mjs",
+          "scripts/tide-worktree-dedupe.mjs",
+          "scripts/tide-worktree-idle-retire.mjs",
+          "scripts/tide-worktree-maintenance.mjs",
+          "server/acp-local-harnesses.js",
           "test/frontend-ci-evidence.test.mjs",
-          "test/tide-run-backlog-quota-nonzero.test.mjs",
-          "test/tide-sprint-supervisor.test.mjs",
-          "test/tide-workflow-governance.test.mjs",
-          "test/tide-workstreams.test.mjs",
-          "verification/verification.yaml"
+          "verification/frontend-ci/index.json"
         ],
         "matchedStalePaths": []
       }
