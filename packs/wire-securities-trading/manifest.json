@@ -1,0 +1,26 @@
+{
+  "id": "wire-securities-trading",
+  "name": "柏讯 · 模拟交易工作台",
+  "version": "0.1.0",
+  "description": "模拟盘对话操作领域 Pack：通过 abilityRefs 语义引用平台 Ability paper-trading-conversation@^1.0.0，不复制能力实现。",
+  "tags": [
+    "securities-trading",
+    "模拟盘对话操作",
+    "abilityRefs"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "abilityRefs": [
+    {
+      "id": "paper-trading-conversation",
+      "range": "^1.0.0"
+    }
+  ],
+  "skills": [
+    {
+      "name": "paper-trading-conversation",
+      "description": "用对话操作模拟盘账户、持仓、下单与撤单；只操作调用者本人账户，模拟盘无真实资金。",
+      "content": "---\nname: paper-trading-conversation\ndescription: 用对话操作模拟盘账户、持仓、下单与撤单；只操作调用者本人账户，模拟盘无真实资金。\n---\n\n# 模拟盘对话操作\n\n## 何时使用\n\n想用对话查询或操作模拟盘账户、持仓，以及提交或撤销模拟盘委托时。\n\n## 工作流\n\n1. 确认当前调用者身份与其本人模拟盘账户。\n2. 查询账户资金、持仓与委托状态。\n3. 按用户明确指令提交模拟下单或撤单，并回显订单参数与结果。\n4. 每次结果都附上“模拟盘、无真实资金”的说明。\n\n## 边界\n\n- 只操作调用者本人模拟盘账户，越权或账户不存在时拒绝。\n- 不连接实盘、不代客理财、不承诺收益，不伪造成交或持仓回报。"
+    }
+  ]
+}

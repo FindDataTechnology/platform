@@ -1,0 +1,83 @@
+{
+  "schema": "ability/1",
+  "id": "lesson-preparation",
+  "name": "备课与课堂",
+  "version": "1.0.0",
+  "domain": "education",
+  "description": "用启材许可目录备一课并出题评分：生成带逐条素材署名与许可层的课纲、题目与量规，审计课程能否商用，并把许可合规的素材包变成互动课堂。",
+  "summary": "备课与课堂：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "课程主题/学段/课时约束、启材许可目录素材（含署名与许可层）",
+    "output": "带逐条素材署名与许可层的课纲、题目与量规、商用许可审计结论与互动课堂配置",
+    "boundary": "只使用启材许可目录中可商用/许可合规素材；不编造素材授权，不绕过许可审计；不替代教师最终教学判断。",
+    "permissions": [
+      "lesson-preparation:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "edu-lesson-plan",
+    "edu-quiz-rubric",
+    "edu-license-audit",
+    "edu-classroom"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:lesson-preparation",
+  "sources": [
+    "web/public/domains.json",
+    "packs/domain-mcp-education/manifest.json"
+  ],
+  "explain": {
+    "whenToUse": "老师要用启材许可目录备一课：出课纲、题目与量规，并审计能否商用时。",
+    "delivers": [
+      "带逐条素材署名与许可层的课纲、题目与量规",
+      "课程商用许可审计与可用的互动课堂素材包"
+    ],
+    "boundaries": [
+      "素材使用受许可目录约束，未获许可的素材不会进入课件"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "A teacher prepares a lesson from the licensed catalog: outline, quiz and rubric, plus a commercial-use audit.",
+        "delivers": [
+          "Lesson outline, questions and rubric with per-item attribution and license layers",
+          "Commercial-use license audit and an interactive classroom materials pack"
+        ],
+        "boundaries": [
+          "Material use follows the license catalog; unlicensed items never enter the lesson."
+        ]
+      },
+      "es": {
+        "whenToUse": "Para preparar una clase con el catálogo de licencias: guion, preguntas y rúbrica, y auditar su uso comercial.",
+        "delivers": [
+          "Guion, preguntas y rúbrica con atribución y capa de licencia por elemento",
+          "Auditoría de licencia comercial y paquete de aula interactiva"
+        ],
+        "boundaries": [
+          "El uso de materiales sigue el catálogo de licencias; los elementos sin licencia no entran en la clase."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Pour préparer une leçon à partir du catalogue sous licence : plan, questions et grille, plus audit d'usage commercial.",
+        "delivers": [
+          "Plan de leçon, questions et grille avec attribution et licence par élément",
+          "Audit de licence commerciale et kit de classe interactive"
+        ],
+        "boundaries": [
+          "L'usage des ressources suit le catalogue de licences ; aucun élément non licencié n'entre dans la leçon."
+        ]
+      },
+      "ja": {
+        "whenToUse": "教員がライセンス目録を使って、授業案・問題・ルーブリックを作成し、商用可否を監査したいとき。",
+        "delivers": [
+          "項目ごとの出典表記とライセンス層付きの授業案・問題・ルーブリック",
+          "商用ライセンス監査とインタラクティブ教室用素材パック"
+        ],
+        "boundaries": [
+          "素材利用はライセンス目録に従い、許諾のない素材は教材に入りません。"
+        ]
+      }
+    }
+  }
+}

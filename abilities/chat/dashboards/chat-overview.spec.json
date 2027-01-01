@@ -1,0 +1,104 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "chat-ability-overview",
+  "surface": "dashboard",
+  "domain": "ability",
+  "title": "Chat Ability · 会话工具面、对话组件与最近会话看板",
+  "subtitle": "平台级对话能力交付面：统一封装会话列表/读取/新建/重命名/置顶/删除/导出工具面，ChatPanel / ChatDock / Thread 复合组件与最近会话 widget。智语房间与 CopilotDock 通过 abilityRefs 语义引用本能力，宿主注入主题、i18n、鉴权、租户与路由；Pack 不复制会话内核。",
+  "sources": {
+    "chat": "abilities/chat/ability.json"
+  },
+  "groups": [
+    {
+      "id": "overview",
+      "title": "总览",
+      "widgets": [
+        {
+          "id": "chat-ability-version",
+          "type": "metric",
+          "title": "对话能力版本",
+          "static": true,
+          "value": "1.0.0",
+          "hint": "chat@^1.0.0",
+          "span": { "col": 1 }
+        },
+        {
+          "id": "chat-component-roster",
+          "type": "table",
+          "title": "可组合组件",
+          "static": true,
+          "rowKey": "name",
+          "span": { "col": 2 },
+          "columns": [
+            { "key": "name", "header": "组件" },
+            { "key": "layer", "header": "层级" },
+            { "key": "detail", "header": "用途" }
+          ],
+          "rows": [
+            { "name": "Thread", "layer": "headless", "detail": "纯展示消息线程，宿主注入消息与渲染函数" },
+            { "name": "ChatPanel", "layer": "composite", "detail": "会话列表 + Thread + 输入框壳，宿主注入数据与回调" },
+            { "name": "ChatDock", "layer": "composite", "detail": "嵌入式停靠壳，CopilotDock 等宿主复用并保留原 testid" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sessions",
+      "title": "最近会话与工具面",
+      "widgets": [
+        {
+          "id": "chat-session-roster",
+          "type": "table",
+          "title": "最近会话 widget",
+          "static": true,
+          "rowKey": "slot",
+          "span": { "col": 3 },
+          "columns": [
+            { "key": "slot", "header": "数据面" },
+            { "key": "binding", "header": "绑定" },
+            { "key": "detail", "header": "说明" }
+          ],
+          "rows": [
+            { "slot": "会话列表", "binding": "chat.sessions.list", "detail": "宿主注入 fetch 后调用 chat_sessions_list → GET /api/chat-history/sessions（按当前用户所有权过滤）" },
+            { "slot": "会话动作", "binding": "chat.sessions.actions", "detail": "chat_session_open / chat_session_pin / chat_session_rename / chat_session_export" }
+          ]
+        },
+        {
+          "id": "chat-toolkit-roster",
+          "type": "table",
+          "title": "对话工具面",
+          "static": true,
+          "rowKey": "name",
+          "span": { "col": 3 },
+          "columns": [
+            { "key": "name", "header": "工具" },
+            { "key": "permission", "header": "权限" },
+            { "key": "detail", "header": "说明" }
+          ],
+          "rows": [
+            { "name": "chat_sessions_list / chat_session_get / chat_session_export", "permission": "chat:read", "detail": "列出、读取与导出会话消息窗口" },
+            { "name": "chat_session_create / chat_session_rename / chat_session_pin", "permission": "chat:write", "detail": "新建、重命名与置顶会话" },
+            { "name": "chat_session_delete", "permission": "chat:delete", "detail": "删除会话；当前活动会话由服务端以 409 拒绝" }
+          ]
+        },
+        {
+          "id": "chat-pack-references",
+          "type": "table",
+          "title": "Pack / 宿主语义引用",
+          "static": true,
+          "rowKey": "pack",
+          "span": { "col": 3 },
+          "columns": [
+            { "key": "pack", "header": "Pack / 宿主" },
+            { "key": "range", "header": "版本范围" },
+            { "key": "detail", "header": "消费面" }
+          ],
+          "rows": [
+            { "pack": "zhiyu", "range": "^1.0.0", "detail": "智语会议房间挂载 ChatPanel（最近会话 widget）" },
+            { "pack": "facet-guide", "range": "^1.0.0", "detail": "CopilotDock 以 ChatDock 壳承载嵌入对话" }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "schema": "ability/1",
+  "id": "matter-workspace",
+  "name": "法律事项工作台",
+  "version": "1.0.0",
+  "domain": "law-workbench",
+  "description": "把案件或合同材料收进同一事项工作台：按民事九步工作流梳理事实与请求，做合同审查并整理证据卡，可把工作底稿转成要素化交付；所有结论须标注证据与原法依据，不替代律师判断与出庭。",
+  "summary": "法律事项工作台：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "案件或合同材料、事项上下文、民事九步工作流输入与证据材料",
+    "output": "事实与请求梳理、合同审查意见、证据卡与可转要素化交付的工作底稿",
+    "boundary": "所有结论须标注证据与原法依据；不替代律师判断与出庭；不伪造法条、证据或司法结论；材料缺失时显式标注待补。",
+    "permissions": [
+      "matter-workspace:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "civil-nine-step-workflow",
+    "contract-review-cn",
+    "evidence-card-organizer",
+    "format-conversion-elementized"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:matter-workspace",
+  "sources": [
+    "web/public/domains.json",
+    "packs/domain-mcp-legal/manifest.json"
+  ],
+  "explain": {
+    "whenToUse": "要把一个案件或一份合同的全套材料收进同一工作台，按流程梳理事实、审查合同并整理证据时。",
+    "delivers": [
+      "同一事项内的民事九步/合同审查/证据卡工作底稿",
+      "可转成要素化交付的工作底稿"
+    ],
+    "boundaries": [
+      "所有结论须标注证据与法条依据；不替代律师判断与出庭"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "You want one case or contract gathered in a single matter workspace: facts, contract review and evidence cards.",
+        "delivers": [
+          "Matter working papers for civil nine-step, contract review and evidence cards",
+          "Working papers convertible into element-based deliverables"
+        ],
+        "boundaries": [
+          "Every conclusion must cite evidence and statutes; it does not replace a lawyer's judgement or appearance."
+        ]
+      },
+      "es": {
+        "whenToUse": "Cuando quieres reunir un caso o contrato completo en un mismo espacio de trabajo: hechos, revisión de contrato y fichas de prueba.",
+        "delivers": [
+          "Papeles de trabajo del asunto: nueve pasos civil, revisión de contrato y fichas de prueba",
+          "Papeles convertibles en entregables por elementos"
+        ],
+        "boundaries": [
+          "Toda conclusión debe citar pruebas y normas; no sustituye el juicio del abogado ni la vista."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Pour réunir une affaire ou un contrat complet dans un même espace de travail : faits, revue de contrat et fiches de preuve.",
+        "delivers": [
+          "Feuilles de travail de l'affaire : neuf étapes civil, revue de contrat, fiches de preuve",
+          "Feuilles convertibles en livrables par éléments"
+        ],
+        "boundaries": [
+          "Chaque conclusion doit citer preuves et textes ; ne remplace pas le jugement de l'avocat ni l'audience."
+        ]
+      },
+      "ja": {
+        "whenToUse": "事件や契約の資料一式を同じワークスペースに集め、事実整理・契約レビュー・証拠整理を行いたいとき。",
+        "delivers": [
+          "同一案件の作業底稿（民事九ステップ・契約レビュー・証拠カード）",
+          "要素式成果物に変換できる作業底稿"
+        ],
+        "boundaries": [
+          "すべての結論に証拠と法令根拠の明示が必要。弁護士の判断や出廷を代替しません。"
+        ]
+      }
+    }
+  }
+}

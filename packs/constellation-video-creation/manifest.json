@@ -1,0 +1,26 @@
+{
+  "id": "constellation-video-creation",
+  "name": "万星 · 视频创作与发布工作台",
+  "version": "0.1.0",
+  "description": "视频制作成片领域 Pack：通过 abilityRefs 语义引用平台 Ability video-production@^1.0.0，不复制能力实现。",
+  "tags": [
+    "video-creation",
+    "视频制作成片",
+    "abilityRefs"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "abilityRefs": [
+    {
+      "id": "video-production",
+      "range": "^1.0.0"
+    }
+  ],
+  "skills": [
+    {
+      "name": "video-production",
+      "description": "用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、按需图生视频或确定性渲染成片、配旁白并取回可核产物，车道不可用时如实降级。",
+      "content": "---\nname: video-production\ndescription: 用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、按需图生视频或确定性渲染成片、配旁白并取回可核产物，车道不可用时如实降级。\n---\n\n# 视频制作成片\n\n## 何时使用\n\n需要把创意或脚本制作成真实视频，并取回可核产物与旁白音轨时。\n\n## 工作流\n\n1. 探查 VAAS 可用车道与模板，确认能力边界。\n2. 拆分分镜并逐镜出图；按需选择图生视频或确定性渲染。\n3. 生成旁白并合成为成片；取回产物与校验信息。\n4. 若车道不可用，如实标记降级原因与可替代路径，不伪造成片。\n\n## 边界\n\n- 不伪造渲染结果、产物或可核凭证。\n- 不绕过内容合规、版权与资产授权；车道不可用时如实降级。"
+    }
+  ]
+}

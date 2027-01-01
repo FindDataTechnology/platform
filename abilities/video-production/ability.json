@@ -1,0 +1,80 @@
+{
+  "schema": "ability/1",
+  "id": "video-production",
+  "name": "视频制作成片",
+  "version": "1.0.0",
+  "domain": "video-creation",
+  "description": "用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、按需图生视频或确定性渲染成片、配旁白并取回可核产物，车道不可用时如实降级。",
+  "summary": "视频制作成片：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "创意/脚本、目标车道与模板、逐镜出图/图生视频或渲染参数、旁白文本与音色",
+    "output": "逐镜图像、视频成片或可核产物、旁白音轨与交付清单",
+    "boundary": "使用 VAAS 可用车道；车道不可用时如实降级并标记；不伪造渲染结果、产物或可核凭证；不绕过内容合规与资产授权。",
+    "permissions": [
+      "video-production:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "fd-vaas-video-studio"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:video-production",
+  "sources": [
+    "web/public/domains.json",
+    "packs/constellation-video-creation/manifest.json"
+  ],
+  "explain": {
+    "whenToUse": "要用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、图生视频或确定性渲染成片时。",
+    "delivers": [
+      "车道与模板探测、逐镜出图、图生视频或确定性渲染成片",
+      "配旁白并取回可核产物；车道不可用时如实降级"
+    ],
+    "boundaries": [
+      "成片依赖可用车道；车道不可用时不假装出片"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "Producing a real video with VAAS: probing lanes and templates, shot-by-shot imagery, image-to-video or deterministic rendering.",
+        "delivers": [
+          "Lane/template probing, per-shot images, image-to-video or deterministic render",
+          "Voiceover and retrievable artifacts; honest degradation when a lane is unavailable"
+        ],
+        "boundaries": [
+          "Output depends on available lanes; if none is available it does not pretend to produce a film."
+        ]
+      },
+      "es": {
+        "whenToUse": "Hay que producir un vídeo real con VAAS: sondear carriles y plantillas, generar imágenes por plano, imagen a vídeo o render determinista.",
+        "delivers": [
+          "Sondeo de carriles/plantillas, imágenes por plano, imagen a vídeo o render determinista",
+          "Voz en off y artefactos recuperables; degradación honesta si no hay carril"
+        ],
+        "boundaries": [
+          "El resultado depende de los carriles disponibles; si no hay, no finge producir un vídeo."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Il faut produire une vraie vidéo avec VAAS : sonder les voies et modèles, images plan par plan, image-vers-vidéo ou rendu déterministe.",
+        "delivers": [
+          "Sondage des voies/modèles, images par plan, image-vers-vidéo ou rendu déterministe",
+          "Voix off et artéfacts récupérables ; dégradation honnête en l'absence de voie"
+        ],
+        "boundaries": [
+          "Le résultat dépend des voies disponibles ; sans voie, il ne simule pas une production."
+        ]
+      },
+      "ja": {
+        "whenToUse": "VAAS でアイデアを実際の動画にしたいとき：レーンとテンプレートの探索、カットごとの画像生成、画像→動画や決定論的レンダリング。",
+        "delivers": [
+          "レーン／テンプレート探索、カットごとの画像、画像→動画または決定論的レンダリング",
+          "ナレーションと検証可能な成果物、レーン不通時は正直に縮退"
+        ],
+        "boundaries": [
+          "成果は利用可能なレーンに依存し、レーンがない場合は制作したふりをしません。"
+        ]
+      }
+    }
+  }
+}

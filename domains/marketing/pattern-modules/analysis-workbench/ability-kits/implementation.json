@@ -3,15 +3,19 @@
   "status": "implemented",
   "evidence": [
     "path:lib/ability-composition.js",
-    "path:docs/domain-patterns/ability-composition-requirement.md"
+    "path:docs/domain-patterns/ability-composition-requirement.md",
+    "path:abilities/marketing-signal-watch/ability.json",
+    "path:packs/facet-marketing/manifest.json",
+    "path:abilities/domain-ability-kits.test.mjs"
   ],
   "platform_bindings": [
     {
       "capability": "ability-composition",
       "evidence": [
-        "path:lib/ability-composition.js"
+        "path:lib/ability-composition.js",
+        "path:abilities/marketing-signal-watch/ability.json"
       ]
     }
   ],
-  "notes": "由平台能力承载（ability-composition）；领域侧 pack 接入与故事证据在过渡工作包内按蓝图补齐。"
+  "notes": "领域契约由 abilities/marketing-signal-watch/ability.json 承载（当前仅声明 contract 交付面，宿主注入鉴权/租户/数据面）；packs/facet-marketing/manifest.json 通过 abilityRefs 语义引用 marketing-signal-watch@^1.0.0；契约测试见 abilities/domain-ability-kits.test.mjs。"
 }

@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 19
+version: 20
 updated: '2027-01-01'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -580,11 +580,14 @@ user_stories:
     when: 运行 resolveAbilityReferences 按满足范围解析到 abilities/ 下的能力清单
     then: 兼容版本解析成功并返回版本与清单文件；范围不匹配返回 ABILITY_RANGE_MISMATCH，缺失能力返回 ABILITY_NOT_FOUND
   - id: acc-ability-composition-3
-    given: 5 套业务范式 0.5.0（active）新增 ability-kits 模块与 ability-composition 能力/门，17 领域全部迁到 0.5.0；meeting@1.0.0 样板已交付 contract/toolkit/components/dashboards 并被智语与直播 pack 通过 abilityRefs 引用
-    when: 运行 domain-pattern-transition.mjs validate-abilities、check-domain-patterns --strict 与 verifyDomainPattern，并运行 ability-composition/meeting/patrol 契约测试
-    then: 17 领域 pinned=17、behind=0、module-gap=0，validate-abilities 19 abilities / 4 packs / 0 errors；ability-composition 门以真实交付面与语义引用（kit=meeting@1.0.0, packs=live-stage,zhiyu）通过；其余领域 ability-kits 缺口由 patrol 生成 ability-kit-<domain> active change
+    given: 5 套业务范式 0.5.0（active）新增 ability-kits 模块与 ability-composition 能力/门，17 领域全部迁到 0.5.0；meeting@1.0.0 与 chat@1.0.0 样板均已交付 contract/toolkit/components/dashboards（meeting 被智语/直播 pack 引用，chat 被智语/谦面指南 pack 引用）；其余 16 个领域 ability-kits 缺口已闭环（领域 contract Ability + pack abilityRefs + 契约测试）
+    when: 运行 domain-pattern-transition.mjs validate-abilities、check-domain-patterns --strict 与 verifyDomainPattern，并运行 ability-composition/meeting/chat/domain-ability-kits/patrol 契约测试
+    then: 17 领域 pinned=17、behind=0、module-gap=0，validate-abilities 36 abilities / 20 packs / 0 errors；ability-composition 门以真实交付面与语义引用（kit=chat@1.0.0 packs=facet-guide,zhiyu；kit=meeting@1.0.0 packs=live-stage,zhiyu）通过；domain-docs-patrol --strict 输出 gaps=0、abilityKitGaps=0，新增缺口仍由 patrol 生成 ability-kit-<domain> active change
 
 history:
+- version: 20
+  date: '2027-01-01'
+  note: 完成 Ability 组装首批样板与全领域缺口闭环：新增 chat@1.0.0 四面交付（chat toolkit 7 工具、Thread/ChatPanel/ChatDock、最近会话 dashboard），packs/zhiyu 与 packs/facet-guide 语义引用，MeetingRoomPage 挂载 ChatPanel、CopilotDock 复用 ChatDock 并保留原 testid；16 个领域落地 contract Ability 并由对应 pack（含 facet-*/wire-*/constellation-video-creation/domain-mcp-*）通过 abilityRefs 引用，domain-ability-kits 契约测试覆盖；domain-docs-patrol --strict 输出 gaps=0/abilityKitGaps=0；validate-abilities 36 abilities / 20 packs / 0 errors。
 - version: 19
   date: '2027-01-01'
   note: us-ability-pack-layering 置 ready：ability-layering-gate 的负例从已迁移的「ERP 计费规则与费用团队」改为仍红的「ERP 仓配分销值守团队」，并将 workflow 文件自身纳入 pull_request/push 路径触发；公开仓 main 连续两次 workflow success（53135953707 / 53136149764），不手改 verified。

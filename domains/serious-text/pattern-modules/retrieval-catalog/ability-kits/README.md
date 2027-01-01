@@ -6,6 +6,13 @@
 - 责任：声明领域交付/消费的 Ability 交付面（contract/toolkit/components/dashboards）与 pack 语义引用（abilityId@range），不复制实现
 - 平台能力绑定：ability-composition
 - 产出物清单：
-  - [ ] Ability 交付面清单（contract/toolkit/components/dashboards）与宿主注入边界
-  - [ ] pack 的 abilityId@range 语义引用与解析证据
-  - [ ] 各交付面的契约测试或可运行证据
+  - [x] Ability 交付面清单（contract/toolkit/components/dashboards）与宿主注入边界
+  - [x] pack 的 abilityId@range 语义引用与解析证据
+  - [x] 各交付面的契约测试或可运行证据
+
+## 交付记录（literature-evidence-search@1.0.0）
+
+- 平台 Ability：`abilities/literature-evidence-search/ability.json`（声明 contract 交付面；未声明 toolkit/components/dashboards，不要求 UI 宿主注入；鉴权/租户/数据访问由宿主注入）。
+- 契约边界：input = 论文/长文本文稿与检索目标（文献、方法、相关工作、结构、人物/场景线索）；output = 可追溯的文献/文稿证据列表，附出处、定位片段与线索关联；boundary = 只检索和引用已有文稿证据；不编造文献、引用或页码；不替代原文阅读与学术判断，证据不足时如实说明。
+- 语义引用：`packs/domain-mcp-text/manifest.json` 通过 `abilityRefs: [{ "id": "literature-evidence-search", "range": "^1.0.0" }]` 引用，不复制实现。
+- 契约测试：`abilities/domain-ability-kits.test.mjs`；巡检证据：`node scripts/domain-docs-patrol.mjs --json`。

@@ -1,7 +1,7 @@
 # 范式要求：Ability 组装范式（跨领域，2027-01-01）
 
 > 落地状态（2027-01-01）：5 套业务范式 `0.5.0` 已提升为 `active`，17 个领域均已迁到 `0.5.0`。`ability-composition` 门已从“声明/脚手架通过”升级为真实交付面与语义引用审计（要求至少一个 contract+toolkit+components+dashboards 完整 kit 被 ≥2 个 pack 通过 `abilityRefs` 引用，所有入口/测试/引用必须可解析）。
-> 首批样板：`meeting@1.0.0` 已落地（`abilities/meeting/`，智语 `packs/zhiyu` 与直播 `packs/live-stage` 语义引用，桌面会议页 `MeetingRoomPage` 已装配 `MeetingWidget`）；其余领域 ability-kits 缺口由 `scripts/domain-docs-patrol.mjs` 检出并生成 `ability-kit-<domain>` Tide active change。Chat 样板待下一批补齐。
+> 首批样板：`meeting@1.0.0`（`abilities/meeting/`）与 `chat@1.0.0`（`abilities/chat/`）均已落地：meeting 由智语 `packs/zhiyu` 与直播 `packs/live-stage` 语义引用，桌面会议页 `MeetingRoomPage` 已装配 `MeetingWidget`；chat 由智语 `packs/zhiyu` 与 `packs/facet-guide` 语义引用，会议房间挂载 `ChatPanel`、`CopilotDock` 复用 `ChatDock`。16 个领域 ability-kits 缺口已全部闭环（领域 contract Ability + pack `abilityRefs` + 契约测试），`node scripts/domain-docs-patrol.mjs --strict` 输出 `abilityKitGaps=0`；新增缺口仍由 patrol 生成 `ability-kit-<domain>` Tide active change。
 
 > 状态：已生效（用户 2027-01-01 裁决；范式级重大变更，纳入 Tide 软件设计与领域范式）
 > 对应裁决：`docs/adr/0038-ability-delivers-contract-toolkit-components-dashboard-kit.md`
@@ -70,3 +70,18 @@ Ability 可声明四类交付面：`contract`（必须）+ `toolkit` / `componen
 - 验收：`lib/ability-composition.test.mjs`、`abilities/meeting/tests/meeting-kit.test.mjs`、`scripts/domain-docs-patrol.test.mjs`；`ability-composition` 领域门在门户汇总中带 `kit=meeting@1.0.0 ... packs=live-stage,zhiyu`。
 - 用户可见面验收：`e2e/meeting-ability-widget.spec.js`（已登记 `verification/bindings/ability-layer.yaml` 的 visual 绑定）在真实会议页验证录音能力可用时渲染 `MeetingWidget`/`RecordingButton`、不可用时无入口、未连接时按钮禁用并留存截图。
 - 巡检入队：`node scripts/domain-docs-patrol.mjs --enqueue` 已为 16 个仍有 ability-kits 缺口的领域生成 `openspec/changes/ability-kit-<domain>/`（`{bench, commitment-market, data-ontology, ecommerce, education, erp, facet, gov-politics, investment-research, law-workbench, marketing, securities-trading, serious-text, video-creation, wanxing, yizuo-platform}`），由 Tide 正常流程派发；`serious-social` 已闭环为无缺口。
+
+### 4.2 Chat 样板落地记录（2027-01-01）
+
+- 契约与清单：`abilities/chat/ability.json`（`chat@1.0.0`，contract/toolkit/components/dashboards 四面齐备，`host_mount` 声明 theme/i18n/auth/tenancy/router）。
+- Toolkit：`abilities/chat/toolkit/chat-tools.mjs`（宿主注入 fetch + 同源凭证，包装共享 `/api/chat-history/sessions` REST 面：会话列表/读取/新建/重命名/置顶/删除/导出共 7 个工具；`chat-tools.test.mjs` 覆盖请求、编码、参数校验、错误码与网络失败）。附 `chat-tools.d.mts` 供宿主 TypeScript 引用。
+- Components：`Thread`（headless 消息线程）、`ChatPanel`（会话列表 + Thread + 输入框壳）、`ChatDock`（嵌入式停靠壳），位于 `abilities/chat/components/`，pack-neutral、不直接 fetch、不读 localStorage/cookie、不硬编码路由。
+- Dashboard：`chat-overview.spec.json`（`workbench-spec/1`，5 个 widget 含最近会话 widget `chat-session-roster` 与 binding/actions/refresh）+ 静态预览 `chat-overview.html`。
+- 语义引用与真实宿主：`packs/zhiyu/manifest.json` 与 `packs/facet-guide/manifest.json` 均声明 `{ id: "chat", range: "^1.0.0" }`；`web/src/pages/MeetingRoomPage.tsx` 通过 `createChatToolkit` 拉取会话并挂载 `ChatPanel`（最近会话 widget），`web/src/components/CopilotDock.tsx` 以 `ChatDock` 承载原 `copilot-dock` 壳并保留全部既有 testid/交互。
+- 验收：`abilities/chat/tests/chat-kit.test.mjs`、`abilities/chat/toolkit/chat-tools.test.mjs`、`abilities/chat/components/chat-components.test.mjs`、`lib/ability-composition.test.mjs`；`e2e/meeting-ability-widget.spec.js` 在真实会议页验证最近会话 `ChatPanel` 渲染（含 `/api/chat-history/sessions` route mock）并留存截图。
+
+### 4.3 16 个领域 ability-kits 缺口闭环（2027-01-01）
+
+- 16 个领域各落地一条领域契约 Ability（`abilities/<ability>/ability.json`，当前仅声明 `contract` 交付面；宿主注入鉴权/租户/数据面，不伪造 toolkit/components/dashboards 入口），并由对应领域 pack 在 `manifest.json` 中通过 `abilityRefs: [{ id, range: "^1.0.0" }]` 语义引用；领域 `ability-kits/README.md` 勾选三项清单并记录消费方式，`implementation.json` 登记 Ability 清单、pack manifest 与契约测试真实路径，`openspec/changes/ability-kit-<domain>/tasks.md` 全部勾选。
+- 领域 → Ability / pack：bench→`bench-eval-query`/`packs/bench`；commitment-market→`commitment-contract`/`packs/facet-commitment-market`；data-ontology→`ontology-entity-query`/`packs/facet-data-ontology`；ecommerce→`ecommerce-storefront-catalog`/`packs/facet-ecommerce`；education→`lesson-preparation`/`packs/domain-mcp-education`；erp→`erp-ledger-core`/`packs/domain-mcp-erp`；facet→`market-supply`/`packs/facet-guide`；gov-politics→`policy-transmission-analysis`/`packs/wire-gov-politics`；investment-research→`industry-chain-analysis`/`packs/domain-mcp-investment`；law-workbench→`matter-workspace`/`packs/domain-mcp-legal`；marketing→`marketing-signal-watch`/`packs/facet-marketing`；securities-trading→`paper-trading-conversation`/`packs/wire-securities-trading`；serious-text→`literature-evidence-search`/`packs/domain-mcp-text`；video-creation→`video-production`/`packs/constellation-video-creation`；wanxing→`wanxing-declare-run`/`packs/facet-wanxing`；yizuo-platform→`base-workspace-assembly`/`packs/facet-yizuo-platform`。
+- 契约测试：`abilities/domain-ability-kits.test.mjs` 校验 16 份领域 Ability manifest、`validateAbilityComposition`、各 pack `abilityRefs` 解析与 `validatePackManifest`；`node scripts/domain-docs-patrol.mjs --strict` 输出 `domains=17 gaps=0 abilityKitGaps=0`；`node scripts/check-domain-patterns.mjs --strict` 全绿（192 implemented）。

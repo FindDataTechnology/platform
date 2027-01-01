@@ -7843,8 +7843,11 @@
     "captureTitle": "Enregistrement et compte rendu de la réunion",
     "captureHint": "Enregistrez l’audio de cette réunion et générez une transcription ainsi qu’un compte rendu IA modifiable à la fin.",
     "captureOpen": "Commencer l’enregistrement de la réunion",
-    "captureClose": "Fermer l’enregistrement de la réunion"
-
+    "captureClose": "Fermer l’enregistrement de la réunion",
+    "chatPanelTitle": "Discussions récentes",
+    "chatPanelLoading": "Chargement des sessions…",
+    "chatPanelEmpty": "Aucune session",
+    "chatPanelOpen": "Ouvrir"
   },
   "packAbilities": {
     "title": "Ce qu'il sait faire"

@@ -71,5 +71,11 @@
       "description": "MCP declarations required by education-domain skills: three servers (Qicai catalog, classroom and learning) with allowTools declared by the official Qicai suites. Declarations only — no skill bodies or credentials; connections are still resolved by the local MCP catalog/registry/mcp.json.",
       "notes": "Declared from the official domain packs in the remote market (Qicai Lesson Prep, Qicai Learning Companion) and the object skills catalog objects/skills-catalog.json; refreshed at FACET startup as a builtin declaration pack."
     }
-  }
+  },
+  "abilityRefs": [
+    {
+      "id": "lesson-preparation",
+      "range": "^1.0.0"
+    }
+  ]
 }

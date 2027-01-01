@@ -1,0 +1,80 @@
+{
+  "schema": "ability/1",
+  "id": "erp-ledger-core",
+  "name": "复式账本内核与对账",
+  "version": "1.0.0",
+  "domain": "erp",
+  "description": "按复式账本纪律查询科目余额、分录、事件与对账报告；写入走提案或事件留痕，不改账；覆盖账本读、写与裁决三类工具包。",
+  "summary": "复式账本内核与对账：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "宿主注入的账本上下文（期间、科目、凭证/事件查询参数）与写入提案（如 CRM/订单事件）",
+    "output": "科目余额、分录、事件、对账报告，以及写入提案/事件留痕与裁决结果",
+    "boundary": "复式账本纪律：写入只走提案或事件留痕，不直接改账；不跳过对账与审计，不伪造余额或分录。",
+    "permissions": [
+      "erp-ledger-core:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "erp-ledger-discipline"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:erp-ledger-core",
+  "sources": [
+    "web/public/domains.json",
+    "packs/domain-mcp-erp/manifest.json"
+  ],
+  "explain": {
+    "whenToUse": "要按复式账本纪律查询科目余额、分录、事件与对账报告，或走提案写入时。",
+    "delivers": [
+      "科目余额、分录、事件与对账报告查询",
+      "提案或事件留痕的写入通道（不改账）"
+    ],
+    "boundaries": [
+      "写入走提案或事件留痕，不直接改账；账本读取与裁决分工具包"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "Querying account balances, journal entries, events and reconciliation reports under double-entry discipline, or writing via proposals.",
+        "delivers": [
+          "Queries for balances, entries, events and reconciliation reports",
+          "Write path via proposals or event trail (never direct editing)"
+        ],
+        "boundaries": [
+          "Writes go through proposals or event records, never direct ledger edits; read/write/decide are separate toolkits."
+        ]
+      },
+      "es": {
+        "whenToUse": "Hay que consultar saldos, asientos, eventos e informes de conciliación con disciplina de partida doble, o escribir mediante propuestas.",
+        "delivers": [
+          "Consulta de saldos, asientos, eventos e informes de conciliación",
+          "Vía de escritura por propuestas o rastro de eventos (sin editar el libro)"
+        ],
+        "boundaries": [
+          "Las escrituras pasan por propuestas o eventos, nunca edición directa; leer/escribir/decidir son toolkits separados."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Il faut consulter soldes, écritures, événements et rapports de rapprochement selon la partie double, ou écrire via des propositions.",
+        "delivers": [
+          "Consultation des soldes, écritures, événements et rapprochements",
+          "Écriture par propositions ou journal d'événements (jamais d'édition directe)"
+        ],
+        "boundaries": [
+          "Les écritures passent par propositions ou événements, jamais par édition directe ; lire/écrire/décider sont des toolkits distincts."
+        ]
+      },
+      "ja": {
+        "whenToUse": "複式簿記の規律に従って勘定残高・仕訳・イベント・照合レポートを照会したり、提案で書き込むとき。",
+        "delivers": [
+          "勘定残高・仕訳・イベント・照合レポートの照会",
+          "提案またはイベント記録による書き込み経路（帳簿の直接編集なし）"
+        ],
+        "boundaries": [
+          "書き込みは提案かイベント記録に限り、帳簿を直接改変しません。読む・書く・裁決は別ツールキットです。"
+        ]
+      }
+    }
+  }
+}

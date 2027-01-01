@@ -36,6 +36,7 @@ import { warmWorkspace } from "@/lib/warm";
 import { subscribePackInspection, type CopilotPackContext } from "@/lib/copilot-pack-context";
 import { resolveCopilotCard, type CopilotCardPatch } from "@platform/core";
 import { Button } from "@/components/ui/button";
+import { ChatDock } from "@abilities/chat/components/ChatDock";
 
 export interface CopilotPreset {
   line: string;
@@ -540,44 +541,17 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   const heightVh = maximized ? 92 : shell.size.height ? Math.round((shell.size.height / 900) * 100) : 70;
 
   return (
-    <aside
-      data-testid="copilot-dock"
-      aria-hidden={!open}
-      data-maximized={maximized ? "on" : "off"}
-      data-placement={shell.placement}
-      // Sits beside the 240px rail so opening the dock never covers nav.
-      className={`fixed bottom-0 ${placementClass} z-40 flex flex-col overflow-hidden rounded-tr-lg border border-border bg-background shadow-2xl ${
-        shell.placement === "left" && !navCollapsed ? "md:left-[240px]" : ""
-      }`}
-      style={{
-        display: open ? undefined : "none",
-        resize: "both",
-        width: `min(${widthPx}px, 92vw)`,
-        height: `${heightVh}dvh`,
-        minWidth: `${shell.size.minWidth}px`,
-        minHeight: `${shell.size.minHeight}px`,
-        maxWidth: "92vw",
-        maxHeight: "92dvh",
-      }}
-      // A resize the user performed is an override of ONE axis; store it as
-      // exactly that, and never let it clobber the card's other axes.
-      onPointerUp={(e) => {
-        const el = e.currentTarget;
-        const size = { width: Math.round(el.offsetWidth), height: Math.round(el.offsetHeight) };
-        setUserSize(size);
-        void fetch("/api/preferences", {
-          method: "PUT",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ key: USER_SIZE_KEY, value: JSON.stringify({ shell: { size } }) }),
-        }).catch(() => {});
-      }}
-    >
-      <div className="flex items-center justify-between border-b border-border bg-card px-3 py-2">
-        <span className="text-sm font-medium">
+    <ChatDock
+      open={open}
+      testId="copilot-dock"
+      title={
+        <>
           {t("copilot.title", { defaultValue: "副驾" })}
           {currentAgentName ? ` · ${currentAgentName}` : ""}
-        </span>
-        <div className="flex items-center gap-1">
+        </>
+      }
+      actions={
+        <>
           <Button variant="bare"
             type="button"
             data-testid="copilot-maximize"
@@ -605,8 +579,38 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>
-        </div>
-      </div>
+        </>
+      }
+      placement={shell.placement}
+      maximized={maximized}
+      ariaHidden={!open}
+      // Sits beside the 240px rail so opening the dock never covers nav.
+      className={`fixed bottom-0 ${placementClass} z-40 flex flex-col overflow-hidden rounded-tr-lg border border-border bg-background shadow-2xl ${
+        shell.placement === "left" && !navCollapsed ? "md:left-[240px]" : ""
+      }`}
+      style={{
+        display: open ? undefined : "none",
+        resize: "both",
+        width: `min(${widthPx}px, 92vw)`,
+        height: `${heightVh}dvh`,
+        minWidth: `${shell.size.minWidth}px`,
+        minHeight: `${shell.size.minHeight}px`,
+        maxWidth: "92vw",
+        maxHeight: "92dvh",
+      }}
+      // A resize the user performed is an override of ONE axis; store it as
+      // exactly that, and never let it clobber the card's other axes.
+      onPointerUp={(e) => {
+        const el = e.currentTarget;
+        const size = { width: Math.round(el.offsetWidth), height: Math.round(el.offsetHeight) };
+        setUserSize(size);
+        void fetch("/api/preferences", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ key: USER_SIZE_KEY, value: JSON.stringify({ shell: { size } }) }),
+        }).catch(() => {});
+      }}
+    >
       {resolved ? (
         <iframe
           data-testid="copilot-frame"
@@ -624,6 +628,6 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
           {t("copilot.loading", { defaultValue: "正在加载副驾…" })}
         </div>
       )}
-    </aside>
+    </ChatDock>
   );
 }

@@ -18,10 +18,12 @@
 // page is lazy-loaded (App.tsx), so it never enters the main bundle.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import type { Room as LKRoom, RemoteParticipant, LocalParticipant } from "livekit-client";
 import { Button } from "@/components/ui/button";
 import { MeetingWidget } from "@abilities/meeting/components/MeetingWidget";
+import { ChatPanel } from "@abilities/chat/components/ChatPanel";
+import { createChatToolkit, type ChatSessionSummary } from "@abilities/chat/toolkit/chat-tools.mjs";
 import { CaptureSession } from "@/components/voice/CaptureSession";
 import { fetchCaptureVoiceStatus } from "@/lib/capture-api";
 
@@ -35,6 +37,7 @@ interface TokenResp {
 
 export function MeetingRoomPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { meetingId } = useParams<{ meetingId: string }>();
   const roomRef = useRef<LKRoom | null>(null);
   const [status, setStatus] = useState<Status>("connecting");
@@ -43,6 +46,24 @@ export function MeetingRoomPage() {
   const [peers, setPeers] = useState<{ identity: string; name: string; speaking: boolean }[]>([]);
   const [captureAvailable, setCaptureAvailable] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
+  const [chatSessions, setChatSessions] = useState<ChatSessionSummary[]>([]);
+  const [chatSessionsLoading, setChatSessionsLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    const toolkit = createChatToolkit({ fetch: window.fetch.bind(window) as typeof fetch });
+    toolkit.listSessions()
+      .then((payload) => {
+        if (alive) setChatSessions(payload.sessions as ChatSessionSummary[]);
+      })
+      .catch(() => {
+        if (alive) setChatSessions([]);
+      })
+      .finally(() => {
+        if (alive) setChatSessionsLoading(false);
+      });
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -161,6 +182,16 @@ export function MeetingRoomPage() {
           ))}
         </ul>
       </section>
+
+      <ChatPanel
+        title={t("meeting.chatPanelTitle")}
+        sessions={chatSessions}
+        loading={chatSessionsLoading}
+        loadingLabel={t("meeting.chatPanelLoading")}
+        emptyLabel={t("meeting.chatPanelEmpty")}
+        openLabel={t("meeting.chatPanelOpen")}
+        onOpenSession={(id) => navigate(`/chat/${encodeURIComponent(id)}`)}
+      />
 
       {captureAvailable && (
         <MeetingWidget

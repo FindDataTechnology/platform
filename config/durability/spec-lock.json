@@ -4,6 +4,83 @@
   "policyVersion": 1,
   "entries": [
     {
+      "key": "ability:base-workspace-assembly",
+      "class": "spec",
+      "path": "abilities/base-workspace-assembly/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "base-workspace-assembly",
+        "version": "1.0.0"
+      },
+      "digest": "dd0d1cd9adaa7c75a93cd04a1499dc6d3f126ee7be76b4401ffb6ff67139a2ff"
+    },
+    {
+      "key": "ability:bench-eval-query",
+      "class": "spec",
+      "path": "abilities/bench-eval-query/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "bench-eval-query",
+        "version": "1.0.0"
+      },
+      "digest": "d158ace55f7e903ac3f196fff3f8602f3303d29b12499a341146c592ae3c6150"
+    },
+    {
+      "key": "ability:chat",
+      "class": "spec",
+      "path": "abilities/chat/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "chat",
+        "version": "1.0.0"
+      },
+      "digest": "4c82b93a1df0a3c13ac14c92ea4a20577a7428dd01df76f364c9963c677de325"
+    },
+    {
+      "key": "ability:commitment-contract",
+      "class": "spec",
+      "path": "abilities/commitment-contract/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "commitment-contract",
+        "version": "1.0.0"
+      },
+      "digest": "01517d44ae421caf8065b69512245f6d047b3c6d1318bfcf2066404959448644"
+    },
+    {
+      "key": "ability:ecommerce-storefront-catalog",
+      "class": "spec",
+      "path": "abilities/ecommerce-storefront-catalog/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "ecommerce-storefront-catalog",
+        "version": "1.0.0"
+      },
+      "digest": "f00010e8c57f226f05037d5918246e0db3c687ce95283e59c4925832dba8f287"
+    },
+    {
+      "key": "ability:erp-ledger-core",
+      "class": "spec",
+      "path": "abilities/erp-ledger-core/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "erp-ledger-core",
+        "version": "1.0.0"
+      },
+      "digest": "f00751ab1eb9d899c6b5bacf85516a89b73eb2ba08edc78f3a104e280a9637e8"
+    },
+    {
+      "key": "ability:industry-chain-analysis",
+      "class": "spec",
+      "path": "abilities/industry-chain-analysis/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "industry-chain-analysis",
+        "version": "1.0.0"
+      },
+      "digest": "678799b8a8ae4778bf024166446092d6e3d933f5404fe22cbe7f9cb08cf26a24"
+    },
+    {
       "key": "ability:intro-corpus",
       "class": "spec",
       "path": "abilities/live-stage/intro-corpus/ability.json",
@@ -13,6 +90,61 @@
         "version": "1.0.0"
       },
       "digest": "f313ffe54decafcabfcaa530349c08134f43f8785285a41e82115ec9b37e2af2"
+    },
+    {
+      "key": "ability:lesson-preparation",
+      "class": "spec",
+      "path": "abilities/lesson-preparation/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "lesson-preparation",
+        "version": "1.0.0"
+      },
+      "digest": "2f0f11df5d96fa8cf19384293a0e72c91d169fe6dd6733435c7d86d78a5579de"
+    },
+    {
+      "key": "ability:literature-evidence-search",
+      "class": "spec",
+      "path": "abilities/literature-evidence-search/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "literature-evidence-search",
+        "version": "1.0.0"
+      },
+      "digest": "7d199d8b40e836747308e9cbd74933875f56ca45030ec6f6bbd653ca778d517c"
+    },
+    {
+      "key": "ability:market-supply",
+      "class": "spec",
+      "path": "abilities/market-supply/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "market-supply",
+        "version": "1.0.0"
+      },
+      "digest": "dfb95d37951a52dca596d498b1814edf43a6bc5c9b7eca48604767cadb851c4d"
+    },
+    {
+      "key": "ability:marketing-signal-watch",
+      "class": "spec",
+      "path": "abilities/marketing-signal-watch/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "marketing-signal-watch",
+        "version": "1.0.0"
+      },
+      "digest": "5bb5b63bd0184560e9d592f2413072bd00cc02d62ca92e99b5a824044a1894e6"
+    },
+    {
+      "key": "ability:matter-workspace",
+      "class": "spec",
+      "path": "abilities/matter-workspace/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "matter-workspace",
+        "version": "1.0.0"
+      },
+      "digest": "33466de9d78d7e6ecacc01b6cc706b52f13a0b2a5c6c294ee30075f8b95fe03c"
     },
     {
       "key": "ability:meeting",
@@ -48,6 +180,39 @@
       "digest": "fd4916334c3c9fe61ad48e1c300248bf963aec70cf21097873301babe5a4bc4d"
     },
     {
+      "key": "ability:ontology-entity-query",
+      "class": "spec",
+      "path": "abilities/ontology-entity-query/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "ontology-entity-query",
+        "version": "1.0.0"
+      },
+      "digest": "f2aba6db199f5b479340d7791cf8afebe532b160228c71a77e2cd9be18cafe44"
+    },
+    {
+      "key": "ability:paper-trading-conversation",
+      "class": "spec",
+      "path": "abilities/paper-trading-conversation/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "paper-trading-conversation",
+        "version": "1.0.0"
+      },
+      "digest": "44d0a189321cd90fd53600c35d04a9a5a75040cf9e08ab5d1f48eba0f735bcd0"
+    },
+    {
+      "key": "ability:policy-transmission-analysis",
+      "class": "spec",
+      "path": "abilities/policy-transmission-analysis/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "policy-transmission-analysis",
+        "version": "1.0.0"
+      },
+      "digest": "52725839549492f2002cecd5b71b8663d7ea6e57fe0e337ac1c033c41e6ff894"
+    },
+    {
       "key": "ability:stage-present",
       "class": "spec",
       "path": "abilities/live-stage/stage-present/ability.json",
@@ -59,6 +224,17 @@
       "digest": "32566c3e98c79abd4525764519b6093e56350c7c13694e3d81592d0c0a01ffb4"
     },
     {
+      "key": "ability:video-production",
+      "class": "spec",
+      "path": "abilities/video-production/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "video-production",
+        "version": "1.0.0"
+      },
+      "digest": "4faefe7fb7e4f8c2b119537e29cd4bd4b03ec6b4c9ac14e9363fed1cf73ba9ff"
+    },
+    {
       "key": "ability:voice-tts",
       "class": "spec",
       "path": "abilities/live-stage/voice-tts/ability.json",
@@ -68,6 +244,17 @@
         "version": "1.0.0"
       },
       "digest": "ee7cdd58297b28625bd9682f9b354c70c5e88cc3d07ba1196bac423333de7923"
+    },
+    {
+      "key": "ability:wanxing-declare-run",
+      "class": "spec",
+      "path": "abilities/wanxing-declare-run/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "wanxing-declare-run",
+        "version": "1.0.0"
+      },
+      "digest": "a5fe9bf13e08b8bdb659dd89cc07df03d8b0a1b244126fff061d68664d7fc4c5"
     },
     {
       "key": "blueprint:ability-decision-model",
@@ -87,9 +274,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "ability-layer",
-        "version": "18"
+        "version": "20"
       },
-      "digest": "e1d60e60da8cbff6525751749020be2d453e72fc2ff0d2a90c79b869f7f7c1cb"
+      "digest": "dea1452b547d01077a58a9e9eb88d7e264f83d7e2ea8cfe120ce26ab12e3abfe"
     },
     {
       "key": "blueprint:ability-training",
@@ -109,9 +296,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "acp-sandbox",
-        "version": "3"
+        "version": "4"
       },
-      "digest": "517c376ca96d8f55d9633b3e3a50c41de9f47f8957edf1e770581d168fd65d8d"
+      "digest": "d76c287ab7f27cbcd97a66ec10e0515c6bf12d59c86ffb61a553cc0a14d4a12c"
     },
     {
       "key": "blueprint:agent-communication",
@@ -538,9 +725,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "long-term-collaboration",
-        "version": "25"
+        "version": "26"
       },
-      "digest": "80937b14fb750d11342c18fd62df6b162502af6f688f3aacb441efcd5f97f9c2"
+      "digest": "1f53888f8bd468efd89d3ff97ed481e5753f5d4e0b2804a1c86b5c38fe9a12f9"
     },
     {
       "key": "blueprint:marketing",

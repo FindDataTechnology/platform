@@ -1,0 +1,88 @@
+{
+  "schema": "ability/1",
+  "id": "market-supply",
+  "name": "市场供给与发布",
+  "version": "1.0.0",
+  "domain": "facet",
+  "description": "在谦面市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
+  "summary": "市场供给与发布：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "需求描述、目标 harness、待安装/发布的 pack 与版本/权限信息",
+    "output": "候选 pack 推荐与权限/安装路径说明、安装结果、经确认门后的市场发布校验与发布回执",
+    "boundary": "不绕过市场校验、权限门与用户确认门；不伪造安装或发布回执；不直接修改他人 pack 或权限策略。",
+    "permissions": [
+      "market-supply:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "facet-browse-guidance",
+    "facet-install-guidance",
+    "facet-market-publishing"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:market-supply",
+  "sources": [
+    "web/public/domains.json",
+    "packs/facet-guide/manifest.json",
+    "packs/facet-guide/skills/facet-chat/SKILL.md",
+    "packs/facet-guide/skills/facet-connect/SKILL.md",
+    "packs/facet-guide/skills/facet-core/SKILL.md",
+    "packs/facet-guide/skills/facet-expose/SKILL.md",
+    "packs/facet-guide/skills/facet-harness/SKILL.md",
+    "packs/facet-guide/skills/facet-install/SKILL.md"
+  ],
+  "explain": {
+    "whenToUse": "要在谦面市场做供给侧的找包、装包与上架发布，并讲清权限与安装路径时。",
+    "delivers": [
+      "按需求推荐 pack 并讲清权限与安装路径",
+      "确认门后用市场发布工具校验并发布新版本"
+    ],
+    "boundaries": [
+      "不绕过校验与权限门；安装目标限于可用 harness"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "Handling the supply side in the Qianmian market: finding, installing and publishing packs while explaining permissions and install paths.",
+        "delivers": [
+          "Need-based pack recommendations with permissions and install paths explained",
+          "After the confirmation gate, validate and publish a new version with market tools"
+        ],
+        "boundaries": [
+          "Never bypasses validation or permission gates; installs target only available harnesses."
+        ]
+      },
+      "es": {
+        "whenToUse": "Para operar el lado de oferta en el mercado Qianmian: buscar, instalar y publicar packs explicando permisos y rutas de instalación.",
+        "delivers": [
+          "Recomendaciones de packs según necesidad, con permisos y rutas explicados",
+          "Tras la compuerta de confirmación, validar y publicar una nueva versión"
+        ],
+        "boundaries": [
+          "Nunca omite validaciones ni compuertas de permisos; instala solo en harness disponibles."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Pour gérer le côté offre du marché Qianmian : trouver, installer et publier des packs en expliquant permissions et chemins d'installation.",
+        "delivers": [
+          "Recommandations de packs selon le besoin, permissions et chemins expliqués",
+          "Après la porte de confirmation, valider et publier une nouvelle version"
+        ],
+        "boundaries": [
+          "Ne contourne jamais validations ni portes de permissions ; installe seulement sur les harness disponibles."
+        ]
+      },
+      "ja": {
+        "whenToUse": "謙面マーケットの供給側として、パックの探索・インストール・公開を行い、権限と導入経路を説明したいとき。",
+        "delivers": [
+          "ニーズに基づくパック提案と権限・導入経路の説明",
+          "確認ゲート後にマーケット公開ツールで検証・新版公開"
+        ],
+        "boundaries": [
+          "検証や権限ゲートを回避せず、利用可能なハーネスにのみ導入します。"
+        ]
+      }
+    }
+  }
+}

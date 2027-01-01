@@ -1,0 +1,82 @@
+{
+  "schema": "ability/1",
+  "id": "ontology-entity-query",
+  "name": "本体与实体查询",
+  "version": "1.0.0",
+  "domain": "data-ontology",
+  "description": "读取数据本体域的实体声明（external_key、kind、tier、keys、display_columns），按 silver/gold 单元质量门判断能否代表 actor 执行；gold 必须人工签名。",
+  "summary": "本体与实体查询：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
+  "contract": {
+    "input": "宿主注入的 data-ontology 查询上下文（entity external_key/kind/tier、keys 等）",
+    "output": "实体声明（external_key、kind、tier、keys、display_columns）与 silver/gold 质量门判定结果",
+    "boundary": "只读实体声明与质量门判断；gold 单元必须有人工签名，不把未签名或低质量单元冒充可代表 actor 执行；不写回本体数据。",
+    "permissions": [
+      "ontology-entity-query:invoke"
+    ],
+    "verifiers": [
+      "abilities/domain-ability-kits.test.mjs"
+    ]
+  },
+  "skillRefs": [
+    "ontology-entity-query"
+  ],
+  "catalogSource": "web/public/domains.json#abilityCatalog:ontology-entity-query",
+  "sources": [
+    "web/public/domains.json",
+    "packs/facet-data-ontology/manifest.json",
+    "packs/facet-data-ontology/skills/legal-kg-citation-trace/SKILL.md",
+    "packs/facet-data-ontology/skills/ontology-entity-query/SKILL.md"
+  ],
+  "explain": {
+    "whenToUse": "需要读取数据本体域的实体声明，判断某实体能否按 silver/gold 质量门代表 actor 执行时。",
+    "delivers": [
+      "实体声明（external_key、kind、tier、keys、display_columns）",
+      "按 silver/gold 质量门的可否代表判断（gold 需人工签名）"
+    ],
+    "boundaries": [
+      "gold 质量门必须人工签名，不由系统自动授予"
+    ],
+    "i18n": {
+      "en": {
+        "whenToUse": "Reading entity declarations in the ontology domain to decide whether an entity can act as an actor under the silver/gold quality gate.",
+        "delivers": [
+          "Entity declarations (external_key, kind, tier, keys, display_columns)",
+          "Silver/gold gate decision on actor eligibility (gold needs a human signature)"
+        ],
+        "boundaries": [
+          "Gold tier always requires a human signature; the system never grants it automatically."
+        ]
+      },
+      "es": {
+        "whenToUse": "Para leer declaraciones de entidades del dominio ontológico y decidir si una entidad puede actuar como actor según la compuerta silver/gold.",
+        "delivers": [
+          "Declaraciones de entidades (external_key, kind, tier, keys, display_columns)",
+          "Decisión de elegibilidad por compuerta silver/gold (gold requiere firma humana)"
+        ],
+        "boundaries": [
+          "El nivel gold siempre exige firma humana; el sistema no lo concede automáticamente."
+        ]
+      },
+      "fr": {
+        "whenToUse": "Pour lire les déclarations d'entités du domaine ontologique et décider si une entité peut agir comme acteur selon le seuil silver/gold.",
+        "delivers": [
+          "Déclarations d'entités (external_key, kind, tier, keys, display_columns)",
+          "Décision d'éligibilité silver/gold (gold exige une signature humaine)"
+        ],
+        "boundaries": [
+          "Le niveau gold exige toujours une signature humaine ; le système ne l'accorde jamais seul."
+        ]
+      },
+      "ja": {
+        "whenToUse": "オントロジー領域のエンティティ宣言を読み、silver/gold 品質ゲートの下で actor として実行可能か判断したいとき。",
+        "delivers": [
+          "エンティティ宣言（external_key、kind、tier、keys、display_columns）",
+          "silver/gold ゲートによる実行可否の判断（gold は人工署名が必要）"
+        ],
+        "boundaries": [
+          "gold は必ず人工署名が必要で、システムが自動付与することはありません。"
+        ]
+      }
+    }
+  }
+}

@@ -7843,8 +7843,11 @@
     "captureTitle": "会議の録音と議事録",
     "captureHint": "この会議の音声を録音し、終了後に文字起こしと編集可能な AI 議事録を生成します。",
     "captureOpen": "会議の録音を開始",
-    "captureClose": "会議の録音を閉じる"
-
+    "captureClose": "会議の録音を閉じる",
+    "chatPanelTitle": "最近のチャット",
+    "chatPanelLoading": "セッションを読み込み中…",
+    "chatPanelEmpty": "セッションなし",
+    "chatPanelOpen": "開く"
   },
   "packAbilities": {
     "title": "できること"
