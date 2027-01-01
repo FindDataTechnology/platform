@@ -157,7 +157,7 @@ bindings:
   scenario: acc-serious-social-iter-2
   title: 自迭代：读取叙事摘要与范式巡检结果生成下一轮，不把 scaffold 当 implemented
   evidenceMode: real
-  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-serious-social-evidence-self-iteration --scenario acc-serious-social-iter-2（lib/test/serious-social-orch-stories.test.mjs 断言 exit 0 与 pass 行）：编排评估全绿，3 条长程故事 + 3 条绑定。
+  note: 真子进程跑 scripts/test-domain-orchestration-stories.mjs --story us-serious-social-evidence-self-iteration --scenario acc-serious-social-iter-2（lib/test/serious-social-orch-stories.test.mjs 断言 exit 0 与 pass 行）：编排评估全绿，3 条长程故事 + 6 条绑定（3 条原 mock 巡检 + 本次 3 条真子进程场景）。
   tests:
   - kind: node
     file: lib/test/serious-social-orch-stories.test.mjs
