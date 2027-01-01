@@ -68,9 +68,15 @@ async function launchChrome(root) {
     "--headless=new", `--remote-debugging-port=${cdp}`, `--user-data-dir=${path.join(root, "chrome")}`,
     "--no-first-run", "--no-default-browser-check", "--window-size=1080,1920", "about:blank",
   ], { stdio: "ignore" });
-  await waitFor(async () => {
-    try { return (await fetch(`http://127.0.0.1:${cdp}/json/version`)).ok; } catch (e) { return false; }
-  }, 10000, "chrome cdp");
+  try {
+    await waitFor(async () => {
+      try { return (await fetch(`http://127.0.0.1:${cdp}/json/version`)).ok; } catch (e) { return false; }
+    }, 60000, "chrome cdp");
+  } catch (e) {
+    // 超时必须回收 Chrome，否则子进程句柄会挂住 node --test worker，拖到整个 run-node 超时。
+    try { chrome.kill("SIGKILL"); } catch (e2) {}
+    throw e;
+  }
   return { chrome, cdp };
 }
 
@@ -91,7 +97,7 @@ function runBrowse(cdpPort, scriptsFile, name, root) {
   });
 }
 
-test("A1 命中 browse:showcase → 真 Chrome 打开栏目并滚动，caster 画面经 cast.html 上屏", async (t) => {
+test("A1 命中 browse:showcase → 真 Chrome 打开栏目并滚动，caster 画面经 cast.html 上屏", { timeout: 120000 }, async (t) => {
   // 真语料命中意图与脚本清单
   const { answer } = await import(pathToFileURL(INTRO).href);
   const hit = answer("看板数据长什么样", "观众", "live");
@@ -183,10 +189,10 @@ test("A1 命中 browse:showcase → 真 Chrome 打开栏目并滚动，caster �
   const cj = await (await fetch(`http://127.0.0.1:${srvPort}/cast.json`)).json();
   assert.match(cj.url, /\/long$/);
   assert.ok(cj.frames > 0);
-  await browser.close();
+  await Promise.race([browser.close().catch(() => {}), sleep(3000)]);
 });
 
-test("A2 浏览器不可用/目标页打不开：非零退出，brain 回字幕舞台并如实说明", async (t) => {
+test("A2 浏览器不可用/目标页打不开：非零退出，brain 回字幕舞台并如实说明", { timeout: 120000 }, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "live-browse-fail-"));
   const scriptsFile = path.join(root, "browse-scripts.json");
   fs.writeFileSync(scriptsFile, JSON.stringify({
