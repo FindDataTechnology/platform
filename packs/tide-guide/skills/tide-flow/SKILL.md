@@ -1,11 +1,11 @@
 ---
 name: tide-flow
-description: 三车道流程编排：先分道（tide-goal：deep / demo / fix）；deep 走目标契约→蓝图→战役→厚 change→派发→验收合并→归档→自迭代下一轮，demo/fix 各走轻流程不套重流程。当用户说从头走一个需求、帮我走全流程、把这个想法从调研到上线走一遍时使用。
+description: 三车道流程编排：先分道（tide-goal：deep / demo / fix）；deep 走目标契约→蓝图→战役→厚 change→派发→验收合并→归档→自迭代下一轮，demo/fix 各走轻流程不套重流程。当用户说从头走一个需求、帮我走全流程、把这个想法从调研到上线走一遍，或要做范式/规范变更（Ability 规范、领域范式、蓝图）时使用。
 allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*), Bash(npx:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.68.3"
+  version: "1.69.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
@@ -19,6 +19,10 @@ metadata:
 - 改用户可见界面（`web/src/**`、`facet/web/src/**`、`packages/core/src/shared/components/**`）必须补/改 `visual: true` 的 Playwright 用例；CI 证据模式自动截图+录屏，缺一不通过。
 - 跨进程/服务/存储/协议边界至少一条真实链路测试（真进程/真盘/真 IO/HTTP）；mock 只能补充，`evidenceMode: mock|mixed` 必须写 note，不得冒充 real。
 - 完成口径：CI 或 `tide-verification.mjs ingest` 生成 `verification/iterations/<id>/` 并同步到看板 `#/tide?view=evidence`；只过本地单测、只推 main 或只有口头结论都不算。
+
+## 范式与资产耐久性红线（碰规范资产前强制）
+`abilities/**/ability.json`、`docs/domain-patterns/**`、`product-blueprints/*.yaml`、平台能力表是 `spec`：内容变化必须抬 `version`（范式文件只能新增 `id@version`，不得同版本改写）；改 Ability 先跑 `node scripts/durability.mjs ability-change --from old.json --to new.json`。普通实现改动不拦；范式变更后只按 `node scripts/durability.mjs plan` / `rebuild --write` 重建 stale 产物，不全仓手改生成物；提交前 `durability.mjs check`。强 AI 在锁内自由重写实现，Harness 负责锁/边界/增量重建回执；细则见 references/durability.md（agent 用）。
+
 ## 第 0 步：入口自检 + 分道
 
 ```bash

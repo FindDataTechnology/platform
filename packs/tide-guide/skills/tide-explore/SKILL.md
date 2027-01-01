@@ -1,11 +1,11 @@
 ---
 name: tide-explore
-description: 调研与蓝图管理（探索态）：对一个领域做事实调研（读台账/数据源/已有 change 与蓝图做核对），与 AI 共创蓝图和目标契约（benchmark/principles/anti_goals + 用户故事 Given/When/Then），落盘 product-blueprints/<domain>.yaml，改既有蓝图走同一 skill 产出 diff 给人看。当用户说调研一下这个领域、帮我想清楚该建什么、写一个蓝图、或改某个领域的蓝图时使用。不写代码、不实现——写蓝图前必须逐次确认。
+description: 调研与蓝图管理（探索态）：对一个领域做事实调研（读台账/数据源/已有 change 与蓝图做核对），与 AI 共创蓝图和目标契约（benchmark/principles/anti_goals + 用户故事 Given/When/Then），落盘 product-blueprints/<domain>.yaml，改既有蓝图走同一 skill 产出 diff 给人看并抬版本重锁。当用户说调研一下这个领域、帮我想清楚该建什么、写一个蓝图、改某个领域的蓝图、改范式/规范时使用。不写代码、不实现——写蓝图前必须逐次确认。
 allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.68.3"
+  version: "1.69.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
@@ -75,9 +75,10 @@ node scripts/check-product-blueprint.mjs --strict product-blueprints/<domain>.ya
 退出码 0 = 蓝图合法；1 = 逐条点名（`STORY_ACCEPTANCE_MISSING` 等）→ 回第 3 步修判据。
 坑：`check-product-blueprint` 默认（blueprints）模式才校验蓝图；`changes` 查 change 的故事声明、`audit` 只列 `story: none` 豁免——拿 `changes`/`audit` 的 0 当「蓝图合法」是接错判事环。
 
-## 改既有蓝图
+## 改既有蓝图（spec 变更）
 
 同一流程走第 4→5→6 步（先 `cat product-blueprints/<domain>.yaml` 看现状）。
+蓝图是 `spec`：内容变化必须抬 `version`，不得同版本原地改写；改前 `node scripts/durability.mjs check`，用户确认写盘后 `node scripts/durability.mjs lock --write` 再 `check`（仓库启用 durability 时）。领域范式升级按域走 `node scripts/domain-pattern-transition.mjs plan|apply`（5 套 0.5.0 已全领域 active，`ability-composition` 经 `ability-kits` 模块落地），不手抄整套新范式；新/改 Ability、pack 按 `ability-composition`（contract 必需，toolkit/components/dashboards 可选；pack 用 `abilityRefs` 引用不复制），细则见 `tide-flow` 的 durability 参考。
 
 ## Output
 

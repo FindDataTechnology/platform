@@ -408,11 +408,13 @@ const LIMITS = {
   "tide-evidence": 100,
   // 2026-12-20 三车道改造：tide-flow 分道+自迭代重写（142 行）；tide-explore 加目标契约字段（98 行）；新增 tide-goal。
   // 2026-12-27 tide-flow 现为 162 行正文，预算从 160 调到 170。
+  // 2027-01-01 新增范式与资产耐久性红线（references/durability.md），tide-flow 正文 174 行，预算 176。
   "tide-goal": 100,
-  "tide-flow": 170,
+  "tide-flow": 176,
   "tide-explore": 110,
   // 2026-12-28 开发模式插件/快捷开发模式进入 tide-guide（SKILL.md 47 行正文，预算 60）。
-  "tide-sprint": 60,
+  // 2027-01-01 新增 packet 的范式与资产耐久性边界，正文 61 行，预算 62。
+  "tide-sprint": 62,
   // 2026-12-25 rbac-onboarding 模式 skill（77 行，无 references/，按 checklist 豁免）。
   "rbac-onboarding": 90,
 };
@@ -424,7 +426,7 @@ const BLACKLIST = ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_
  * LIMITS to sit in exactly one of REFERENCES / NO_REFERENCES, so this is an
  * explicit exemption — never a silent omission.
  */
-const NO_REFERENCES = new Set(["tide-onboard", "tide-adopt", "tide-role", "tide-flow", "tide-explore", "tide-goal", "rbac-onboarding", "tide-evidence"]);
+const NO_REFERENCES = new Set(["tide-onboard", "tide-adopt", "tide-role", "tide-explore", "tide-goal", "rbac-onboarding", "tide-evidence"]);
 
 /**
  * Which references file holds each skill's agent-facing detail. Kept as a table
@@ -433,6 +435,7 @@ const NO_REFERENCES = new Set(["tide-onboard", "tide-adopt", "tide-role", "tide-
  * all three tables.
  */
 const REFERENCES = {
+  "tide-flow": "durability.md",
   "tide-status": "gate-verdicts.md",
   "tide-merge": "merge-internals.md",
   "tide-dispatch": "dispatch-internals.md",
@@ -504,6 +507,7 @@ test("入口自检段是同一句规范行（引用块式技能逐字一致，�
 
 test("every skill's internals really are in references/ (信息不丢失)", () => {
   const need = {
+    "tide-flow": ["spec", "ability-change", "durability.mjs plan", "domain-pattern-transition"],
     "tide-status": ["gate 四态", "queueHealth", "file-whitelist", "maxLive"],
     "tide-merge": ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_pending", "unpaired_cross_repo"],
     "tide-dispatch": ["--fleet", "TIDE_SESSION_MAX", "REPO_IN_FLIGHT", "pairId"],

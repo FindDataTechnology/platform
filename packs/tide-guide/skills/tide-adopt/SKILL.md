@@ -1,11 +1,11 @@
 ---
 name: tide-adopt
-description: 把存量/传统项目改造成 Tide 项目：先 audit 只读盘点和定级（L0–L4），再 plan 出迁移计划、bootstrap 补验证清单骨架，随后按蓝图→测试绑定→CI/视觉证据→可验证性门禁→证据迭代逐批回补。当用户说接入 Tide、Tide 化、改造存量项目、迁移传统项目、回补测试证据时使用。
+description: 把存量/传统项目改造成 Tide 项目：先 audit 只读盘点和定级（L0–L4），再 plan 出迁移计划、bootstrap 补验证清单骨架，随后按蓝图→测试绑定→CI/视觉证据→可验证性门禁→证据迭代逐批回补；也覆盖按当前领域范式（domain-pattern/ability-composition）迁移并重生实现。当用户说接入 Tide、Tide 化、改造存量项目、迁移传统项目、回补测试证据、领域范式升级/迁移时使用。
 allowed-tools: Bash(node:*), Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.68.3"
+  version: "1.69.0"
 ---
 
 # 存量项目 Tide 化（tide-adopt）
@@ -31,6 +31,13 @@ node scripts/tide-adopt.mjs audit --workspace . --out docs/tide-adoption-report.
 | 3 | 蓝图基线 + 存量测试补挂 | `tide-explore` 写 `product-blueprints/<domain>.yaml`；`node scripts/tide-verification-audit.mjs --out verification/backfill-report.md` 找缺口，逐批登记 binding；每批 `node scripts/tide-verification.mjs validate` |
 | 4 | CI + 视觉证据 | CI 固定 `tide-verification.mjs validate`、`run-node`、Playwright 证据模式（`PW_VERIFY_EVIDENCE_DIR`，截图+录屏）；UI 故事登记 `visual: true` 绑定，跨边界改动至少一条真实链路测试 |
 | 5 | 可验证性门禁 + 交付节奏 | `node scripts/check-verifiability.mjs --base origin/main --head HEAD` 进 CI；需求走 `tide-flow`/`tide-sprint`，证据经 `sync`/`ingest` 进 `verification/iterations/` 与 `#/tide?view=evidence` |
+
+## 范式迁移（存量/非本领域 → 当前范式）
+
+- 先分四类：`node scripts/durability.mjs inventory`（policy 存在时）；`spec` 只发新版本、`fact` 只追加、`artifact`/`derived` 可重生；蓝图内容变化抬 `version`，不原地改旧版。
+- 领域范式升级走 `node scripts/domain-pattern-transition.mjs plan|apply --pattern <id> --from <v> --to <v> [--domain <id>] [--write]`：一域一个 packet、先试点单域，共享 `domain-pattern-map.yaml` 只由 integrator 串行收口，禁止全仓大爆炸；0.5.0 的 `ability-kits`/`ability-composition` 已于 2027-01-01 全领域 active，后续范式仍按 draft 试点→逐域→active 推进。
+- Ability 先抽 `ability/1` 规范（contract/skills/验收场景）作为 spec 新版本，再让 AI 在锁内重生实现；改规范或仅换实现都走 `durability.mjs ability-change` + 新版本；pack 只以 `abilityRefs` 引用 Ability、不复制代码；`node scripts/domain-pattern-transition.mjs validate-abilities` 校验。
+- 收口：`node scripts/durability.mjs check` + `plan`（只重建 stale，不全仓手改 `@generated-by`）；`node scripts/check-domain-patterns.mjs --strict` 过门。
 
 ## 补挂规则（硬约束）
 
