@@ -91,9 +91,9 @@ bindings:
   blueprint: product-blueprints/pack-distribution.yaml
   story: us-pack-distribute-release-ledger
   scenario: A2
-  title: 撤回登记审计与租户/身份边界
-  evidenceMode: mock
-  note: 路由与 CLI 测试断言 revoke 后 status=revoked、revokedBy/revokeReason/revokedAt 写入、响应 platformRevoked=false 且提示 fd-pages 侧撤销；匿名 401、跨租户 403、缺 PG 503；真实 PG 自测租户入账→revoke→清理验证 SQL 路径；另以临时 express + 真实 PG 冒烟实测 401/403/201/200/404 与 revoke（见 docs 第 8 节）。
+  title: 撤回登记审计与租户/身份边界，platform:true 联动 fd-pages 真实撤回
+  evidenceMode: mixed
+  note: 路由与 CLI 测试断言默认 revoke 后 status=revoked、revokedBy/revokeReason/revokedAt 写入、响应 platformRevoked=false 且提示 fd-pages 侧撤销；platform:true 时注入 revokePlatformShare 被调用、platformRevoked=true、非 fd-pages 返回 400 且台账保持 published；匿名 401、跨租户 403、缺 PG 503。真实 PG/HTTP 冒烟见 docs 第 8 节。
   tests:
   - kind: node
     file: facet/pack-distribution-routes.test.mjs
@@ -105,21 +105,37 @@ bindings:
   blueprint: product-blueprints/pack-distribution.yaml
   story: us-pack-distribute-release-ledger
   scenario: A3
-  title: releases revoke --platform 真实撤回 fd-pages 分享并登记台账
+  title: releases revoke --platform 或 HTTP platform:true 真实撤回 fd-pages 分享并登记台账
   evidenceMode: mixed
-  note: facet/cli/distribute-commands.test.mjs 覆盖 fdPagesRevokeShare（成功与已撤回幂等）及 CLI --platform（先真实撤回后入账、platformRevoked=true、--platform 仅限 revoke）；另于 2027-01-01 实测真实 fd-pages 发布→入账→--platform 撤回→公网链接 HTTP 200→404→重复撤回 alreadyRevoked=true→删除测试站点与台账测试租户，见 docs/pack-distribution.md 第 8 节。
+  note: facet/cli/distribute-commands.test.mjs 覆盖 fdPagesRevokeShare（成功与已撤回幂等）及 CLI --platform（先真实撤回后入账、platformRevoked=true、--platform 仅限 revoke）；facet/pack-distribution-routes.test.mjs 覆盖 HTTP platform:true 注入撤回成功与不支持目标 400；另于 2027-01-01 实测真实 fd-pages 发布→入账→--platform 撤回→公网链接 HTTP 200→404→重复撤回 alreadyRevoked=true→删除测试站点与台账测试租户，见 docs/pack-distribution.md 第 8 节。
+  tests:
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+  - kind: node
+    file: facet/pack-distribution-routes.test.mjs
+  - kind: node
+    file: lib/pack-distribution-release-store.test.mjs
+- id: bind-pack-distribution-release-ledger-a4
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-release-ledger
+  scenario: A4
+  title: 分享 expiresAt 从 fd-pages 持久化到台账并提示即将过期/已过期
+  evidenceMode: mixed
+  note: CLI 替身 fd-pages 返回 expiresAt 并断言 publish、release.json 与台账记录持久化；store 测试断言 normalize/summary/list 返回 expiresAt 且缺失为 null；管理面按 expiresAt 计算 7 天内即将过期/已过期徽标并在详情显示分享有效期。真实 fd-pages 发布记录将补录平台返回的 expiresAt（见 docs 第 8 节）。
   tests:
   - kind: node
     file: facet/cli/distribute-commands.test.mjs
   - kind: node
     file: lib/pack-distribution-release-store.test.mjs
+  - kind: node
+    file: facet/pack-distribution-ui.test.mjs
 - id: bind-pack-distribution-ledger-ui-a1
   blueprint: product-blueprints/pack-distribution.yaml
   story: us-pack-distribute-ledger-ui
   scenario: A1
-  title: /pack-distributions 列表、筛选、详情与响应式渲染
+  title: /pack-distributions 列表、筛选、详情（含有效期与访问统计）与响应式渲染
   evidenceMode: mixed
-  note: facet/pack-distribution-ui.test.mjs 校验页面结构/同源 API/登录入口/路由与 artifacts 导航接线；2027-01-01 以临时 express 挂载真实 PG 路由 + Playwright 实测（1440×1000 与 390×844）：真实记录与临时记录 2 行、点击详情显示 publicUrl 与 release.json 快照、overflow=0、console error=0，截图 pack-distributions-ui-desktop.png / -mobile.png。
+  note: facet/pack-distribution-ui.test.mjs 校验页面结构/同源 API/登录入口/路由与 artifacts 导航接线；2027-01-01 以临时 express 挂载真实 PG 路由 + Playwright 实测（1440×1000 与 390×844）：记录列表、点击详情显示 publicUrl 与 release.json 快照、overflow=0、console error=0，截图 pack-distributions-ui-desktop.png / -mobile.png；v1.5 起详情增加分享有效期/过期提示与 eventStats 访问统计面板。
   tests:
   - kind: node
     file: facet/pack-distribution-ui.test.mjs
@@ -129,14 +145,42 @@ bindings:
   blueprint: product-blueprints/pack-distribution.yaml
   story: us-pack-distribute-ledger-ui
   scenario: A2
-  title: 管理面登记撤回与诚实提示
+  title: 管理面登记撤回（默认台账+可选真实撤回 fd-pages）与诚实提示
   evidenceMode: mixed
-  note: facet/pack-distribution-ui.test.mjs 校验 platformRevoked=false 与 CLI --platform 提示文案；Playwright 实测填写「界面撤回冒烟」点击登记撤回并确认后，详情 badge 变 revoked、显示 revokedBy/revokeReason/revokedAt，toast 明确 platformRevoked=false，测试临时行随后清理，最终真实记录仍 published；未登录 401 登录入口由页面/路由测试覆盖。
+  note: facet/pack-distribution-ui.test.mjs 校验 platformRevoked=false、CLI --platform、revokePlatform 勾选与 platform:true 请求；Playwright 实测默认登记撤回后详情 badge 变 revoked、显示 revokedBy/revokeReason/revokedAt，toast 明确 platformRevoked=false；v1.5 增加勾选真实撤回路径（依赖服务端 FD_PAGES_URL/PAGES_API_TOKEN）与明确失败提示。
   tests:
   - kind: node
     file: facet/pack-distribution-ui.test.mjs
   - kind: node
     file: facet/pack-distribution-routes.test.mjs
+- id: bind-pack-distribution-telemetry-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-telemetry
+  scenario: A1
+  title: --telemetry 可选启用无 Cookie beacon 并在页面如实披露
+  evidenceMode: mixed
+  note: facet/cli/distribute-commands.test.mjs 覆盖 --telemetry 构建的 release.json.telemetry（enabled/cookies=false/endpoint/events）、index.html 内联 beacon（siteId/shareId/sendBeacon/view/qr_click/copy_command）、无外链脚本、未启用时保持不采集声明、--telemetry 未搭配 --publish fd-pages 报错；lib/pack-distribute.test.mjs 与 UI 测试校验披露文案。
+  tests:
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+  - kind: node
+    file: lib/pack-distribute.test.mjs
+  - kind: node
+    file: facet/pack-distribution-ui.test.mjs
+- id: bind-pack-distribution-telemetry-a2
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-telemetry
+  scenario: A2
+  title: 公开事件上报限流、按 siteId+shareId 归因、eventStats 返回与管理面展示
+  evidenceMode: mixed
+  note: facet/pack-distribution-routes.test.mjs 覆盖匿名 POST /api/pack-distribute/events 202 recorded、未知站点 202 recorded=false、非法事件 400、每分钟限流 429、详情 eventStats（total/byType/lastEventAt）；lib/pack-distribution-release-store.test.mjs 覆盖事件写入、归因最新发布与租户隔离；UI 测试覆盖访问统计面板与事件类型；真实 PG + 页面 beacon 联调见 docs 第 8 节。
+  tests:
+  - kind: node
+    file: facet/pack-distribution-routes.test.mjs
+  - kind: node
+    file: lib/pack-distribution-release-store.test.mjs
+  - kind: node
+    file: facet/pack-distribution-ui.test.mjs
 - id: bind-pack-distribution-iterate-a1
   blueprint: product-blueprints/pack-distribution.yaml
   story: us-pack-distribute-iterate

@@ -13,7 +13,15 @@ test("pack-distributions page lists ledger records, shows snapshot detail and ho
   assert.match(html, /\/api\/pack-distribute\/releases/);
   assert.match(html, /\/revoke`/);
   assert.match(html, /platformRevoked=false/);
-  assert.match(html, /releases revoke \$\{esc\(r\.id\)\} --platform/);
+  assert.match(html, /releases revoke --platform/);
+  assert.match(html, /id="revokePlatform"/);
+  assert.match(html, /同时真实撤回 fd-pages 分享/);
+  assert.match(html, /访问统计/);
+  assert.match(html, /qr_click/);
+  assert.match(html, /copy_command/);
+  assert.match(html, /expiryInfo\(r\.expiresAt\)/);
+  assert.match(html, /即将过期/);
+  assert.match(html, /eventStats/);
   assert.match(html, /\/auth\/login\?next=\/pack-distributions/);
   assert.match(html, /function esc\(/);
   assert.doesNotMatch(html, /<script[^>]+src=/);

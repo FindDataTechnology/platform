@@ -5,6 +5,7 @@
 //                    [--targets workbuddy,codex,claude-code,doubao,wechat,feishu]
 //                    [--base-url <url>] [--public-url <url>] [--now <iso>]
 //                    [--publish fd-pages [--slug <slug>] [--site-id <siteId>] [--ttl-hours H]]
+//                    [--telemetry [--telemetry-endpoint <url>]]
 //                    [--record] [--json] [--dry-run]
 //   facet distribute releases list|record|show|revoke ...
 //
@@ -50,6 +51,8 @@ options:
   --site-id <id>      --publish：复用已有 fd-pages 站点并上传新版本
   --ttl-hours <h>     --publish：新分享的有效期（小时）
   --fd-pages-cli <p>  覆盖 fd-pages CLI 路径（也可用 FD_PAGES_CLI）
+  --telemetry         为发布页启用无 Cookie 访问统计（浏览/二维码点击/复制命令；需 --publish fd-pages）
+  --telemetry-endpoint <url>  覆盖统计上报端点（缺省 ${DEFAULT_BASE_URL}/api/pack-distribute/events）
   --record            发布后把 published 记录写入 FACET PostgreSQL 发布台账
   --tenant <id>       台账租户（缺省 default，或环境变量 FACET_PACK_DISTRIBUTION_TENANT_ID）
   --actor <name>      台账操作人（缺省环境变量 FACET_OPERATOR 或当前用户）
@@ -71,7 +74,7 @@ releases options:
   发布台账使用 FACET_NARRATIVE_DATABASE_URL / TIDE_PG_* / ~/.facet/tide-pg.env。`;
 
 function parseArgs(argv) {
-  const opts = { _: [], json: false, dryRun: false, record: false, platform: false, help: false };
+  const opts = { _: [], json: false, dryRun: false, record: false, platform: false, telemetry: false, help: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (!arg.startsWith("-")) {
@@ -96,6 +99,10 @@ function parseArgs(argv) {
     }
     if (arg === "--platform") {
       opts.platform = true;
+      continue;
+    }
+    if (arg === "--telemetry") {
+      opts.telemetry = true;
       continue;
     }
     const eq = arg.indexOf("=");
@@ -129,6 +136,7 @@ function parseArgs(argv) {
       if (!Number.isFinite(value) || value <= 0) throw new Error("--ttl-hours must be a positive number");
       opts.ttlHours = value;
     } else if (flag === "--fd-pages-cli") opts.fdPagesCli = nextValue();
+    else if (flag === "--telemetry-endpoint") opts.telemetryEndpoint = nextValue();
     else if (flag === "--now") opts.now = nextValue();
     else throw new Error(`unknown option ${flag}`);
   }
@@ -281,7 +289,8 @@ async function runReleasesCommand(opts, deps) {
         err.code = "PACK_DISTRIBUTION_RELEASE_NOT_FOUND";
         throw err;
       }
-      return { ok: true, schema: PACK_DISTRIBUTION_API_SCHEMA, tenantId, release };
+      const eventStats = typeof store.getReleaseEventStats === "function" ? await store.getReleaseEventStats({ tenantId, releaseId: id }) : null;
+      return { ok: true, schema: PACK_DISTRIBUTION_API_SCHEMA, tenantId, release, ...(eventStats ? { eventStats } : {}) };
     }
     if (action === "revoke") {
       const id = opts._[2];
@@ -386,6 +395,9 @@ export async function distributeMain(argv = [], deps = {}) {
     if (opts.record && opts.dryRun) {
       throw new Error("--record cannot be combined with --dry-run");
     }
+    if ((opts.telemetry || opts.telemetryEndpoint) && opts.publish !== "fd-pages") {
+      throw new Error("--telemetry requires --publish fd-pages (attribution uses the fd-pages siteId/shareId)");
+    }
     if (opts.publicUrl) {
       let parsed;
       try {
@@ -408,6 +420,9 @@ export async function distributeMain(argv = [], deps = {}) {
       baseUrl: opts.baseUrl,
       publicUrl: opts.publicUrl,
       now: opts.now,
+      ...(opts.telemetry || opts.telemetryEndpoint
+        ? { telemetry: { enabled: true, ...(opts.telemetryEndpoint ? { endpoint: opts.telemetryEndpoint } : {}) } }
+        : {}),
     };
 
     let bundle = await buildPackDistributionBundle(buildOpts);
@@ -434,6 +449,7 @@ export async function distributeMain(argv = [], deps = {}) {
               slug: draft.slug,
               publicUrl,
               publishedAt: opts.now || new Date().toISOString(),
+              expiresAt: draft.expiresAt || null,
             },
           });
           await writeBundle(outDir, bundle);
@@ -473,6 +489,7 @@ export async function distributeMain(argv = [], deps = {}) {
         version: bundle.plan.pack.version,
       },
       share: bundle.plan.share,
+      telemetry: bundle.plan.telemetry || null,
       publish: publishInfo,
       ...(recordResult
         ? {
@@ -517,7 +534,10 @@ export async function distributeMain(argv = [], deps = {}) {
       if (publishInfo) {
         log(`  已发布：${publishInfo.publicUrl}`);
         log(`  二维码：${publishInfo.qrUrl}`);
-        log(`  fd-pages：site=${publishInfo.siteId} share=${publishInfo.shareId} version=${publishInfo.version}`);
+        log(`  fd-pages：site=${publishInfo.siteId} share=${publishInfo.shareId} version=${publishInfo.version}${publishInfo.expiresAt ? ` expires=${publishInfo.expiresAt}` : ""}`);
+      }
+      if (bundle.plan.telemetry?.enabled) {
+        log(`  访问统计：已启用（无 Cookie，端点 ${bundle.plan.telemetry.endpoint}）`);
       }
       if (recordResult) {
         log(`  发布台账：${recordResult.release.id}（${recordResult.created ? "新建" : "更新"}）`);

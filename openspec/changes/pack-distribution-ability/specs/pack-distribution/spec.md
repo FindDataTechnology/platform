@@ -64,7 +64,7 @@
 
 ### Requirement: 发布台账 MUST 持久化真实发布并支持幂等查询
 
-`pack_distribution_releases` MUST 记录 tenant、pack、target、状态、siteId/shareId、publicUrl/qrUrl、platformVersion、publishedAt、summary、release_json 快照、createdBy 与撤回审计字段。`facet distribute --record` 与 `facet distribute releases record` MUST 只接受 `status=published` 且带 http(s) publicUrl 的 `pack-distribution-plan/1`，否则返回 `PACK_DISTRIBUTION_RELEASE_INVALID`。同一 tenant+pack+target+site/share/publicUrl+platformVersion MUST 幂等更新同一条记录。
+`pack_distribution_releases` MUST 记录 tenant、pack、target、状态、siteId/shareId、publicUrl/qrUrl、platformVersion、publishedAt、expiresAt、summary、release_json 快照、createdBy 与撤回审计字段。`facet distribute --record` 与 `facet distribute releases record` MUST 只接受 `status=published` 且带 http(s) publicUrl 的 `pack-distribution-plan/1`，否则返回 `PACK_DISTRIBUTION_RELEASE_INVALID`。同一 tenant+pack+target+site/share/publicUrl+platformVersion MUST 幂等更新同一条记录。`expiresAt` MUST 来自 fd-pages 返回的分享 `expiresAt`，缺失时为 null，不编造。
 
 #### Scenario: A10 真实发布入账、列表与详情
 
@@ -73,12 +73,12 @@
 
 ### Requirement: 发布台账 HTTP API MUST 提供租户隔离与撤回登记
 
-HTTP API（`pack-distribution-api/1`）MUST 提供 `POST/GET /api/pack-distribute/releases`、`GET /api/pack-distribute/releases/:releaseId`、`POST /api/pack-distribute/releases/:releaseId/revoke`。匿名访问 MUST 401，跨租户 MUST 403，缺 PG MUST 503。revoke MUST 返回 `platformRevoked:false`，不声称平台侧已完成撤销。
+HTTP API（`pack-distribution-api/1`）MUST 提供发布台账列表/登记/详情/撤回接口与租户隔离（匿名 401、跨租户 403、缺 PG 503）。revoke 默认只登记台账；传 `platform:true` 时 MUST 先真实撤回 fd-pages 分享再入账，失败不得改台账。
 
 #### Scenario: A11 撤回登记与访问边界
 
-- **WHEN** 对已入账记录调用 revoke 接口，或匿名/跨租户访问列表
-- **THEN** revoke 后 status=`revoked` 并带 revokedBy/revokeReason/revokedAt，响应 `platformRevoked=false` 且提示需由 fd-pages 等平台执行；匿名访问 401，跨租户 403，缺 PG 503
+- **WHEN** 对已入账记录调用 revoke 接口（默认或 `platform:true`），或匿名/跨租户访问列表
+- **THEN** 默认 revoke 后 status=`revoked` 并带 revokedBy/revokeReason/revokedAt，响应 `platformRevoked=false` 且提示需由 fd-pages 等平台执行；`platform:true` 且注入平台撤回成功后 `platformRevoked=true` 并附带 platformRevocation，非 fd-pages 记录返回 400 且台账保持 published；匿名访问 401，跨租户 403，缺 PG 503
 
 ### Requirement: 台账撤回 CLI MUST 支持 --platform 真实撤回 fd-pages 分享
 
@@ -91,12 +91,26 @@ HTTP API（`pack-distribution-api/1`）MUST 提供 `POST/GET /api/pack-distribut
 
 ### Requirement: 发布台账 MUST 提供人侧管理面 /pack-distributions
 
-登录用户访问 `/pack-distributions` MUST 能看到当前租户发布记录统计、列表、筛选、详情（公开链接、二维码、平台版本、审计、release.json 快照）并登记撤回。页面 MUST 诚实提示台账撤回 `platformRevoked=false` 与 CLI `--platform` 真实撤回路径；未登录 401 MUST 展示登录入口；1440×1000 与 390×844 MUST 无横向溢出、无 console error。
+登录用户访问 `/pack-distributions` MUST 能看到当前租户发布记录统计、列表、筛选、详情（公开链接、二维码、平台版本、分享有效期与 7 天内过期/已过期提示、访问统计、审计、release.json 快照）并登记撤回。撤回 MUST 默认只登记台账，提供「同时真实撤回 fd-pages 分享」勾选（传 platform:true），并诚实提示 `platformRevoked=false` 与失败原因；未登录 401 MUST 展示登录入口；1440×1000 与 390×844 MUST 无横向溢出、无 console error。
 
 #### Scenario: A13 管理面列表、详情与撤回
 
-- **WHEN** 已登录用户打开 /pack-distributions，选择一条 published 记录并填写原因点击「登记撤回」
-- **THEN** 列表与统计来自 GET /api/pack-distribute/releases；详情来自 GET /api/pack-distribute/releases/:releaseId 并显示 release_json 快照；撤回调用 POST /api/pack-distribute/releases/:releaseId/revoke 后状态变 revoked 且提示 platformRevoked=false；390 宽视口无横向溢出
+- **WHEN** 已登录用户打开 /pack-distributions，选择一条 published 记录并填写原因点击「登记撤回」（可勾选真实撤回）
+- **THEN** 列表与统计来自 GET /api/pack-distribute/releases；详情来自 GET /api/pack-distribute/releases/:releaseId 并显示 release_json 快照、分享有效期提示与访问统计；默认撤回调用 POST /api/pack-distribute/releases/:releaseId/revoke 后状态变 revoked 且提示 platformRevoked=false；勾选真实撤回时请求带 platform:true 并显示真实结果；390 宽视口无横向溢出
+
+### Requirement: 分发页访问统计 MUST 可选启用、无 Cookie、公开限流并可归因
+
+访问统计 MUST 默认关闭，仅在 `--publish fd-pages --telemetry` 时可启用；页面 beacon MUST 无 Cookie、不采集身份信息并如实披露。`POST /api/pack-distribute/events` MUST 公开、按 IP+siteId 限流、按 siteId+shareId 归因写入 `pack_distribution_events`；非法事件 400，未知站点 202 `recorded=false`。
+
+#### Scenario: A14 遥测开关与页面 beacon
+
+- **WHEN** 使用 `--publish fd-pages --telemetry --telemetry-endpoint https://facet.example.test/api/pack-distribute/events` 构建发布包，与不加 `--telemetry` 对比
+- **THEN** 启用的 release.json 含 telemetry.cookies=false 与事件白名单，index.html 含内联 beacon 的 siteId/shareId/endpoint 与 view/qr_click/copy_command、无外链脚本且披露无 Cookie 统计；未启用时 release.json 无 telemetry、index.html 保持不采集声明；`--telemetry` 未搭配 `--publish fd-pages` 返回错误
+
+#### Scenario: A15 公开事件上报、限流与台账统计
+
+- **WHEN** 匿名向 `POST /api/pack-distribute/events` 上报合法/非法事件与未知站点事件，随后登录查看详情
+- **THEN** 合法事件返回 202 recorded=true 并写入 pack_distribution_events；未知站点返回 202 recorded=false；非法事件类型 400；超过每分钟限额返回 429 `PACK_DISTRIBUTION_EVENT_RATE_LIMITED`；详情 `eventStats.total/byType/lastEventAt` 正确且按租户隔离；不保存 IP 或 Cookie
 
 ### Requirement: 蓝图、变更与验证绑定 MUST 可追溯
 
@@ -105,4 +119,4 @@ HTTP API（`pack-distribution-api/1`）MUST 提供 `POST/GET /api/pack-distribut
 #### Scenario: A7 静态校验通过
 
 - **WHEN** 运行 `node scripts/check-product-blueprint.mjs --strict`、OpenSpec 校验与 `node scripts/check-verifiability.mjs --base origin/main --head HEAD`
-- **THEN** 新蓝图/变更通过校验，验证绑定包含 `us-pack-distribute-plan`、`us-pack-distribute-bundle`、`us-pack-distribute-publish-fd-pages` 与 `us-pack-distribute-release-ledger` 的场景且指向存在的测试
+- **THEN** 新蓝图/变更通过校验，验证绑定包含 `us-pack-distribute-plan`、`us-pack-distribute-bundle`、`us-pack-distribute-publish-fd-pages`、`us-pack-distribute-release-ledger`、`us-pack-distribute-ledger-ui` 与 `us-pack-distribute-telemetry` 的场景且指向存在的测试

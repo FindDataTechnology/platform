@@ -92,6 +92,18 @@
     .badge.published { background: var(--ok-bg); color: var(--ok); }
     .badge.revoked { background: var(--err-bg); color: var(--err); }
     .badge.target { background: #f1efff; color: #5c43b4; }
+    .badge.expiring { background: var(--warn-bg); color: var(--warn); }
+    .badge.expired { background: var(--err-bg); color: var(--err); }
+    .telemetry { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; background: #fbfcff; }
+    .telemetry h3 { margin: 0 0 8px; font-size: 13px; }
+    .telemetry-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .telemetry-grid div { background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; min-width: 0; }
+    .telemetry-grid b { display: block; font-size: 19px; line-height: 1.2; }
+    .telemetry-grid span { color: var(--muted); font-size: 11.5px; }
+    .telemetry p { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+    @media (max-width: 520px) { .telemetry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .revoke-box .check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #7a514c; margin: 0 0 8px; }
+    .revoke-box .check input { flex: 0 0 auto; min-width: 0; width: auto; }
     .empty { padding: 28px 18px; color: var(--muted); text-align: center; }
     .detail { padding: 18px 20px; min-height: 320px; }
     .detail h2 { margin: 0 0 4px; font-size: 17px; }
@@ -145,7 +157,7 @@
       <span class="arrow">→</span>
       <span><b>published</b> 必须有 fd-pages 真实返回的 publicUrl 才能入账</span>
       <span class="arrow">·</span>
-      <span>这里的撤回只登记台账（platformRevoked=false）；真实撤回 fd-pages 外链请在 CLI 用 <b>releases revoke --platform</b></span>
+      <span>撤回默认只登记台账；勾选「同时真实撤回 fd-pages 分享」或 CLI <b>releases revoke --platform</b> 可真实下线外链</span>
     </div>
 
     <div class="stats" id="stats"></div>
@@ -177,7 +189,7 @@
 
   <script>
     const $ = (id) => document.getElementById(id);
-    const state = { releases: [], selectedId: null, selected: null, query: "", status: "", target: "" };
+    const state = { releases: [], selectedId: null, selected: null, eventStats: null, query: "", status: "", target: "" };
     let toastTimer = null;
 
     function esc(value) {
@@ -194,6 +206,15 @@
       if (!value) return "—";
       const d = new Date(value);
       return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString("zh-CN", { hour12: false });
+    }
+    function expiryInfo(value) {
+      if (!value) return null;
+      const t = new Date(value).getTime();
+      if (Number.isNaN(t)) return null;
+      const days = Math.ceil((t - Date.now()) / 86400000);
+      if (days < 0) return { label: `已过期 ${Math.abs(days)} 天`, cls: "expired" };
+      if (days <= 7) return { label: `即将过期（${days} 天）`, cls: "expiring" };
+      return { label: `有效期至 ${fmtTime(value)}`, cls: "" };
     }
     function toast(message) {
       const el = $("toast");
@@ -250,13 +271,16 @@
       $("list").innerHTML = rows.map((r) => {
         const active = r.id === state.selectedId ? " active" : "";
         const url = safeUrl(r.publicUrl);
+        const expiry = expiryInfo(r.expiresAt);
         return `<button class="row${active}" data-id="${esc(r.id)}" type="button">
           <div class="line1">
             <span class="name">${esc(r.packName || r.packId || "未命名 pack")}${r.packVersion ? ` <span style="color:var(--muted);font-weight:500">v${esc(r.packVersion)}</span>` : ""}</span>
             <span class="badge ${esc(r.status)}">${esc(r.status)}</span>
             <span class="badge target">${esc(r.targetId)}</span>
+            ${expiry && expiry.cls ? `<span class="badge ${expiry.cls}">${esc(expiry.label)}</span>` : ""}
           </div>
           <div class="meta"><span>${esc(r.id)}</span>${r.platformVersion ? `<span>平台 v${esc(r.platformVersion)}</span>` : ""}<span>${esc(fmtTime(r.updatedAt || r.publishedAt))}</span></div>
+          ${expiry && !expiry.cls ? `<div class="meta"><span>${esc(expiry.label)}</span></div>` : ""}
           ${url ? `<div class="meta"><a href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(url)}</a></div>` : ""}
         </button>`;
       }).join("");
@@ -271,6 +295,9 @@
       }
       const url = safeUrl(r.publicUrl);
       const qr = safeUrl(r.qrUrl);
+      const expiry = expiryInfo(r.expiresAt);
+      const stats = state.eventStats || { total: 0, byType: {}, lastEventAt: null };
+      const byType = stats.byType || {};
       const snapshot = JSON.stringify(r.release || null, null, 2);
       box.innerHTML = `
         <h2>${esc(r.packName || r.packId || "未命名 pack")}</h2>
@@ -283,9 +310,20 @@
           <div class="k">site / share</div><div class="v">${esc(r.siteId || "—")} / ${esc(r.shareId || "—")}</div>
           <div class="k">平台版本</div><div class="v">${r.platformVersion != null ? esc(r.platformVersion) : "—"}</div>
           <div class="k">发布时间</div><div class="v">${esc(fmtTime(r.publishedAt))}</div>
+          <div class="k">分享有效期</div><div class="v">${r.expiresAt ? `${expiry?.cls ? `<span class="badge ${expiry.cls}">${esc(expiry.label)}</span> · ` : ""}${esc(fmtTime(r.expiresAt))}` : "—"}</div>
           <div class="k">入账人</div><div class="v">${esc(r.createdBy || "—")}${r.createdAt ? ` · ${esc(fmtTime(r.createdAt))}` : ""}</div>
           <div class="k">更新时间</div><div class="v">${esc(fmtTime(r.updatedAt))}</div>
           ${r.status === "revoked" ? `<div class="k">撤回</div><div class="v">${esc(r.revokedBy || "—")} · ${esc(fmtTime(r.revokedAt))}${r.revokeReason ? ` · ${esc(r.revokeReason)}` : ""}</div>` : ""}
+        </div>
+        <div class="telemetry">
+          <h3>访问统计</h3>
+          <div class="telemetry-grid">
+            <div><b>${esc(stats.total ?? 0)}</b><span>总事件</span></div>
+            <div><b>${esc(byType.view ?? 0)}</b><span>页面浏览</span></div>
+            <div><b>${esc(byType.qr_click ?? 0)}</b><span>二维码点击</span></div>
+            <div><b>${esc(byType.copy_command ?? 0)}</b><span>复制命令</span></div>
+          </div>
+          <p>仅统计启用 <code>--telemetry</code> 的发布页；无 Cookie，只记录事件类型，不采集身份信息。最近事件：${esc(fmtTime(stats.lastEventAt))}</p>
         </div>
         <div class="actions">
           ${url ? `<button class="btn" type="button" id="copyUrlBtn">复制公开链接</button>` : ""}
@@ -293,8 +331,9 @@
         </div>
         ${r.status === "published" ? `
           <div class="revoke-box">
-            <h3>登记台账撤回</h3>
-            <p>只更新台账状态与撤回审计（platformRevoked=false），不会自动撤销 fd-pages 公开链接；需要真实下线请用 CLI <code>facet distribute releases revoke ${esc(r.id)} --platform</code>。</p>
+            <h3>登记撤回</h3>
+            <p>默认只更新台账状态与撤回审计（platformRevoked=false）；勾选下面的选项会先调用 fd-pages 真实撤回该分享，再登记台账（需要服务端配置 FD_PAGES_URL / PAGES_API_TOKEN）。</p>
+            <label class="check"><input id="revokePlatform" type="checkbox" ${r.targetId === "fd-pages" && r.siteId && r.shareId ? "" : "disabled"} /> 同时真实撤回 fd-pages 分享${r.targetId !== "fd-pages" || !r.siteId || !r.shareId ? "（当前记录不支持）" : ""}</label>
             <div class="inline">
               <input id="revokeReason" type="text" maxlength="200" placeholder="撤回原因（可选）" />
               <button class="btn danger" id="revokeBtn" type="button">登记撤回</button>
@@ -315,12 +354,15 @@
       if (revokeBtn) {
         revokeBtn.addEventListener("click", async () => {
           const reason = ($("revokeReason")?.value || "").trim();
-          if (!window.confirm("确认在发布台账登记撤回？这不会自动撤销 fd-pages 公开链接。")) return;
+          const platform = Boolean($("revokePlatform")?.checked);
+          if (!window.confirm(platform
+            ? "确认先真实撤回 fd-pages 分享（公开链接会立即失效），再在发布台账登记撤回？"
+            : "确认在发布台账登记撤回？这不会自动撤销 fd-pages 公开链接。")) return;
           revokeBtn.disabled = true;
           try {
             const data = await api(`/api/pack-distribute/releases/${encodeURIComponent(r.id)}/revoke`, {
               method: "POST",
-              body: JSON.stringify({ reason: reason || null }),
+              body: JSON.stringify({ reason: reason || null, platform }),
             });
             toast(`已登记撤回（platformRevoked=${Boolean(data.platformRevoked)}）：${data.note || ""}`);
             await loadReleases(r.id);
@@ -339,6 +381,7 @@
       try {
         const data = await api(`/api/pack-distribute/releases/${encodeURIComponent(id)}`);
         state.selected = data.release;
+        state.eventStats = data.eventStats || null;
         renderDetail();
       } catch (err) {
         $("detail").innerHTML = `<div class="empty">加载详情失败：${esc(err.message)}</div>`;
@@ -364,6 +407,7 @@
         } else {
           state.selectedId = null;
           state.selected = null;
+          state.eventStats = null;
           renderList();
           renderDetail();
         }

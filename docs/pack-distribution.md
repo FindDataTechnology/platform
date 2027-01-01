@@ -1,6 +1,6 @@
 # pack.distribute — Pack 分发与推广能力
 
-> 状态：v1.4 已落地（`pack.distribute@1.4.0`，`pack-distribution-plan/1` + `pack-distribution-api/1`；支持 `--publish fd-pages` 真实发布、FACET PostgreSQL 发布台账、`releases revoke --platform` 真实撤回 fd-pages 分享，以及人侧管理面 `/pack-distributions`）
+> 状态：v1.5 已落地（`pack.distribute@1.5.0`，`pack-distribution-plan/1` + `pack-distribution-api/1`；支持 `--publish fd-pages` 真实发布、FACET PostgreSQL 发布台账、`releases revoke --platform` / HTTP `platform:true` 真实撤回 fd-pages 分享、`--telemetry` 无 Cookie 访问统计与按发布归因、分享有效期提示，以及人侧管理面 `/pack-distributions`）
 > 蓝图：`product-blueprints/pack-distribution.yaml`
 > 变更：`openspec/changes/pack-distribution-ability/`
 > Ability：`abilities/pack-distribute/pack.distribute.json`
@@ -32,15 +32,16 @@ pack-distribution-plan/1
         ├─ 安装：复用 facet install（WorkBuddy / Codex / Claude Code）
         ├─ 托管：`--publish fd-pages` 真实发布（preflight → publish/复用 share → 回填 publicUrl 重建 → version upload）
         ├─ 台账：`--record` / `facet distribute releases ...` / `/api/pack-distribute/releases` → FACET PostgreSQL
+        ├─ 遥测：`--telemetry` 无 Cookie beacon → `POST /api/pack-distribute/events` → `pack_distribution_events` → `eventStats`
         ├─ 手动：豆包工作工作台、微信/企业微信、飞书
-        └─ 后续：其他平台公开 API 自动适配器、短链/二维码遥测（draft 故事）
+        └─ 后续：其他平台公开 API 自动适配器（draft 故事 us-pack-distribute-auto-adapters）
 ```
 
 ## 2. 设计原则与边界
 
 1. **只读 manifest，生成物可复现**：同一输入 + `--now` 产出同一内容与文件指纹；不修改 pack 本体。
 2. **复用优先**：安装走 `facet install`，静态托管走 `fd-pages`；不重做技能落盘、MCP 写入、静态托管或二维码服务。
-3. **诚实状态**：目标 `mode` 取 `auto` / `semi-auto` / `manual`；`status=ready` 只表示发布包已生成，**不是 published**。只有 `--publish fd-pages` 拿到平台返回的真实 `publicUrl` 后，`fd-pages` 目标才记为 `published` 并写入 `siteId`/`shareId`/`version`；其他目标不伪造 published。发布台账只接受 `published` 且带真实 `publicUrl` 的记录；台账撤回默认只做审计登记（响应 `platformRevoked:false`），显式加 `--platform` 才调用 fd-pages `revoke` 真实撤回分享后再入账（响应 `platformRevoked:true`）。
+3. **诚实状态**：目标 `mode` 取 `auto` / `semi-auto` / `manual`；`status=ready` 只表示发布包已生成，**不是 published**。只有 `--publish fd-pages` 拿到平台返回的真实 `publicUrl` 后，`fd-pages` 目标才记为 `published` 并写入 `siteId`/`shareId`/`version`/`expiresAt`；其他目标不伪造 published。发布台账只接受 `published` 且带真实 `publicUrl` 的记录；台账撤回默认只做审计登记（响应 `platformRevoked:false`），显式加 `--platform`（CLI）或 `platform:true`（HTTP）才调用 fd-pages `revoke` 真实撤回分享后再入账（响应 `platformRevoked:true`）。
 4. **不模拟点击、不存凭据**：没有稳定公开 API 的平台输出导入包与人工步骤，不保存 cookie/令牌，不调用未公开接口。
 5. **核心留在 FACET**：不迁移数据库、RBAC、审计；需要实时数据时走 FACET API / MCP，不把私有数据静态写出。
 6. **公开内容合规**：页面只使用 manifest 的公开描述与已声明技能/看板，不编造客户、数字、排名、实测结果；不把 experimental 说成已上线。
@@ -272,6 +273,26 @@ node facet/cli/facet.js ability validate --file abilities/pack-distribute/pack.d
   - 截图：`/Users/chengsishi/Doubao/chats/2027-01-01/new-chat-2041/pack-distribution-demo/pack-distributions-ui-desktop.png`、`.../pack-distributions-ui-mobile.png`；
   - 清理：临时记录 `where tenant_id='default' and share_id='sh_ui_temp'` 已删除，重启后默认租户只剩真实 published 记录。
 - 单测：`facet/pack-distribution-ui.test.mjs` 校验页面结构、同源 API、401 登录入口、`platformRevoked=false` 与 `--platform` 提示、路由与 artifacts 导航接线。
+
+**v1.5 变更摘要（2027-01-01）**
+
+- 遥测：`--publish fd-pages --telemetry [--telemetry-endpoint <url>]`；`release.json.telemetry`（enabled/endpoint/attribution/cookies:false/events）；仅在拿到真实 siteId/shareId 后于 `index.html` 嵌入内联 beacon（`sendBeacon` 发送 text/plain 避免预检，服务端 `readEventBody` 兼容解析；无外链脚本、无 Cookie）；未启用时页面保持“不自动采集访问数据”。
+- 事件接口：`POST /api/pack-distribute/events` 公开、CORS `*`、按 IP+siteId 每分钟限流（`FACET_PACK_DISTRIBUTION_EVENTS_PER_MINUTE`，缺省 120）；事件白名单 `view`/`qr_click`/`copy_command`；未知 site/share 返回 202 `recorded:false`；非法事件 400；不保存 IP/Cookie，仅存事件类型、path、referrer、user-agent（截断）。
+- 存储：`pack_distribution_events`（按 tenant_id/release_id 与 site_id/share_id 建索引）；`expires_at` 列并带 `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` 兼容旧表；`recordEvent` 按 siteId+shareId 归因到最新发布记录；`getReleaseEventStats` 返回 `{releaseId,total,byType,lastEventAt}`。
+- 台账 API/CLI：`GET /api/pack-distribute/releases/:releaseId` 与 `facet distribute releases show` 返回 `eventStats`；记录/列表/详情持久化并返回 `expiresAt`（来自 fd-pages publish/shares 的 `share.expiresAt`）。
+- HTTP 撤回联动：`POST .../revoke` 传 `platform:true` 时先调用 `fdPagesRevokeShare` 再入账，成功 `platformRevoked:true` 并带 `platformRevocation`（重复撤回 `alreadyRevoked:true`），非 fd-pages 返回 400 `PACK_DISTRIBUTION_PLATFORM_REVOKE_UNSUPPORTED` 且台账不变，fd-pages 失败返回 502 `PACK_DISTRIBUTION_PLATFORM_REVOKE_FAILED` 且台账不变；服务端需配置 `FD_PAGES_URL`/`PAGES_API_TOKEN`（或 `FD_PAGES_TOKEN`）。
+- 管理面 `/pack-distributions`：列表/详情显示分享有效期（≤7 天「即将过期」、已过期「已过期」）；详情增加访问统计面板（总事件/页面浏览/二维码点击/复制命令/最近事件时间）；撤回区增加「同时真实撤回 fd-pages 分享」勾选。
+- 自动适配器：WorkBuddy / 豆包工作 / Codex Sites / Claude Artifacts 仍无稳定公开发布 API，继续保留 semi-auto/manual，不模拟点击、不存 cookie；蓝图保留 draft 故事 `us-pack-distribute-auto-adapters`。
+
+**真实端到端验收（v1.5，2027-01-01）**
+
+- 临时 pack `pack-dist-v15-e2e`（`/tmp/pack-dist-v15-e2e-pack`），真实 fd-pages 发布：site `sit_bd64217d4aaa0a08`、share `sh_36d05c7ff0ee8fc4`、slug `pack-dist-v15-e2e`、version 2、expiresAt `2027-01-01T11:35:30.852Z`（`--ttl-hours 1`）；公网 `https://pages.finddatatech.cloud/p/pack-dist-v15-e2e/` 与 `qr.svg` 均 HTTP 200，HTML 含 telemetry endpoint 与「无 Cookie 访问统计」披露。
+- 入账：真实 PG 记录 `pdr_8d6878dac5f57125`（tenant `pack-dist-v15-e2e`，status published，`release.expiresAt` 与 `summary.expiresAt` 均为平台返回时间）。
+- 浏览器 beacon 联调：临时 express 同源托管发布页 + 真实 `registerPackDistributionRoutes` + 真实 PG store + Playwright：打开页面触发 `view`、点击二维码触发 `qr_click`、点击复制命令触发 `copy_command`；`GET` 详情返回 `eventStats={total:3, byType:{view:1, qr_click:1, copy_command:1}}`，console error 0。
+- 管理面：Playwright 1440×1000 与 390×844 打开 `/pack-distributions`：显示「即将过期」徽标、访问统计 total=3，横向溢出 0、console error 0；截图 `pack-distributions-v15-desktop.png`、`pack-distributions-v15-mobile.png`（位于 `.../pack-distribution-demo/`）。
+- HTTP 真实平台撤回：`POST /api/pack-distribute/releases/pdr_8d6878dac5f57125/revoke {platform:true}` → 200 `platformRevoked:true`、`alreadyRevoked:false`、台账 revoked、revokedBy `e2e@test.local`；公网链接随即 HTTP 404；重复调用返回 `platformRevoked:true`、`alreadyRevoked:true`（幂等）。
+- 清理：`fd-pages delete sit_bd64217d4aaa0a08` 成功；`DELETE FROM pack_distribution_events/releases WHERE tenant_id='pack-dist-v15-e2e'` 共删除 3 事件 + 1 记录，残留 0/0；默认租户真实记录不受影响。
+- 单测：5 个测试文件共 34 条全绿（新增遥测、限流、HTTP 平台撤回、expiresAt、UI 过期/遥测静态断言）。
 
 **复验命令**
 

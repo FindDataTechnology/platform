@@ -115,14 +115,14 @@ if (cmd === "preflight") {
     console.log(JSON.stringify({ ok: true, errors: [], warnings: [], summary: { fileCount: 3 }, securityScan: { status: "clean" } }));
   }
 } else if (cmd === "publish") {
-  console.log(JSON.stringify({ site: { id: "sit_test_1", currentVersion: 1 }, share: { id: "sh_test_1", slug: "slug-test", url: "https://pages.example.test/p/slug-test/" } }));
+  console.log(JSON.stringify({ site: { id: "sit_test_1", currentVersion: 1 }, share: { id: "sh_test_1", slug: "slug-test", url: "https://pages.example.test/p/slug-test/", expiresAt: "2027-02-01T00:00:00.000Z" } }));
 } else if (cmd === "shares") {
   const statusIdx = args.indexOf("--status");
   const status = statusIdx >= 0 ? args[statusIdx + 1] : null;
   if (status === "revoked" && process.env.FAKE_REVOKE_MODE === "already") {
     console.log(JSON.stringify({ shares: [{ id: "sh_test_1", slug: "slug-test", status: "revoked" }], total: 1 }));
   } else {
-    console.log(JSON.stringify({ shares: [{ id: "sh_test_1", slug: "slug-test", url: "https://pages.example.test/p/slug-test/", status: "active" }], total: 1 }));
+    console.log(JSON.stringify({ shares: [{ id: "sh_test_1", slug: "slug-test", url: "https://pages.example.test/p/slug-test/", status: "active", expiresAt: "2027-02-01T00:00:00.000Z" }], total: 1 }));
   }
 } else if (cmd === "revoke") {
   if (process.env.FAKE_REVOKE_MODE === "already") {
@@ -156,6 +156,7 @@ test("distribute --publish fd-pages publishes, rebuilds with real url, uploads f
   assert.equal(summary.publish.siteId, "sit_test_1");
   assert.equal(summary.publish.shareId, "sh_test_1");
   assert.equal(summary.publish.version, 2);
+  assert.equal(summary.publish.expiresAt, "2027-02-01T00:00:00.000Z");
   assert.equal(summary.share.publicUrl, "https://pages.example.test/p/slug-test/");
   const fd = summary.targets.find((t) => t.id === "fd-pages");
   assert.equal(fd.status, "published");
@@ -168,6 +169,7 @@ test("distribute --publish fd-pages publishes, rebuilds with real url, uploads f
   const release = JSON.parse(fs.readFileSync(path.join(outDir, "release.json"), "utf8"));
   assert.equal(release.share.publicUrl, "https://pages.example.test/p/slug-test/");
   assert.equal(release.publish.siteId, "sit_test_1");
+  assert.equal(release.publish.expiresAt, "2027-02-01T00:00:00.000Z");
   assert.equal(release.targets.find((t) => t.id === "fd-pages").status, "published");
   assert.equal(release.targets.find((t) => t.id === "workbuddy").status, "ready");
   assert.ok(fs.existsSync(path.join(outDir, "qr.svg")));
@@ -177,6 +179,50 @@ test("distribute --publish fd-pages publishes, rebuilds with real url, uploads f
   assert.equal(calls[2][1], "upload");
   assert.ok(calls[2].includes("sit_test_1"));
   assert.ok(!JSON.stringify(summary).includes("PAGES_API_TOKEN"));
+});
+
+test("distribute --publish fd-pages --telemetry embeds an opt-in no-cookie beacon and rejects non-fd-pages telemetry", async () => {
+  const packDir = fixturePack();
+  const outDir = path.join(packDir, "published-telemetry");
+  const fake = fakeFdPages(packDir);
+  const r = await invoke(
+    [packDir, "--out", outDir, "--pack-id", "pack-test-1", "--publish", "fd-pages", "--telemetry", "--telemetry-endpoint", "https://facet.example.test/api/pack-distribute/events", "--now", "2027-01-01T00:00:00.000Z", "--json"],
+    { env: fake.env },
+  );
+  assert.equal(r.code, 0, JSON.stringify(r.out));
+  const summary = r.out[0];
+  assert.equal(summary.telemetry.enabled, true);
+  assert.equal(summary.telemetry.cookies, false);
+  assert.equal(summary.telemetry.endpoint, "https://facet.example.test/api/pack-distribute/events");
+  assert.deepEqual(summary.telemetry.events, ["view", "qr_click", "copy_command"]);
+
+  const html = fs.readFileSync(path.join(outDir, "index.html"), "utf8");
+  assert.match(html, /"siteId":"sit_test_1"/);
+  assert.match(html, /"shareId":"sh_test_1"/);
+  assert.match(html, /"endpoint":"https:\/\/facet\.example\.test\/api\/pack-distribute\/events"/);
+  assert.match(html, /sendBeacon/);
+  assert.match(html, /send\("view"\)/);
+  assert.match(html, /copy_command/);
+  assert.match(html, /qr_click/);
+  assert.match(html, /无 Cookie 访问统计/);
+  assert.doesNotMatch(html, /页面为静态快照，不自动采集访问数据/);
+
+  const release = JSON.parse(fs.readFileSync(path.join(outDir, "release.json"), "utf8"));
+  assert.equal(release.telemetry.enabled, true);
+  assert.equal(release.telemetry.cookies, false);
+  assert.ok(release.guardrails.some((g) => /不使用 Cookie/.test(g)));
+
+  const noTelemetryDir = path.join(packDir, "published-no-telemetry");
+  const r2 = await invoke([packDir, "--out", noTelemetryDir, "--pack-id", "pack-test-1", "--publish", "fd-pages", "--json"], { env: fake.env });
+  assert.equal(r2.code, 0, JSON.stringify(r2.out));
+  assert.equal(r2.out[0].telemetry, null);
+  const plainHtml = fs.readFileSync(path.join(noTelemetryDir, "index.html"), "utf8");
+  assert.match(plainHtml, /页面为静态快照，不自动采集访问数据/);
+  assert.doesNotMatch(plainHtml, /sendBeacon/);
+
+  const r3 = await invoke([packDir, "--out", path.join(packDir, "bad-telemetry"), "--telemetry", "--json"]);
+  assert.equal(r3.code, 1);
+  assert.match(r3.out[0].error.message, /--telemetry requires --publish fd-pages/);
 });
 
 test("distribute --publish fd-pages --site-id reuses existing site share", async () => {

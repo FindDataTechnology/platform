@@ -14,8 +14,8 @@
 - [x] 5.3 `lib/fd-pages-publisher.js` + `--publish fd-pages`：preflight → publish/复用站点 share → 回填真实 publicUrl 重建 bundle/二维码 → version upload；凭据只读环境变量
 - [x] 5.4 真实发布验证：fd-pages 发布 model-training-workbench（site `sit_fba99c0567bdcc6c`，share `sh_02934e2b16ff1c23`，version 2），公网页面与 qr.svg / qr.png 均 HTTP 200
 - [x] 5.5 测试覆盖：发布/复用站点/预检失败/参数互斥与不泄露凭据（共 17 条）
-- [ ] 6.1 后续：WorkBuddy / 豆包工作 / Codex Sites / Claude Artifacts 有稳定公开 API 时接自动适配器（draft 故事）
-- [ ] 6.2 后续：短链/二维码访问与安装调用遥测，按 releaseId 回流 FACET PostgreSQL
+- [ ] 6.1 后续：WorkBuddy / 豆包工作 / Codex Sites / Claude Artifacts 有稳定公开 API 时接自动适配器（draft 故事 us-pack-distribute-auto-adapters；当前确无稳定公开发布 API，保留 semi-auto/manual）
+- [x] 6.2 短链/二维码访问与安装调用遥测：`--telemetry` 无 Cookie beacon（view/qr_click/copy_command）、`POST /api/pack-distribute/events` 公开发限流上报、`pack_distribution_events` 表、按 siteId+shareId 归因到最新发布记录、详情/CLI `eventStats` 与管理面展示
 - [x] 7.1 `lib/pack-distribution-release-store.js`：`pack_distribution_releases` 表、规范化校验（仅 published+publicUrl 入账）、PG 与内存实现、租户隔离、撤回审计
 - [x] 7.2 `facet/pack-distribution-routes.js` + `facet/index.js` 接线：`/api/pack-distribute/releases` 列表/登记/详情/撤回登记（pack-distribution-api/1）
 - [x] 7.3 `facet/cli/distribute-commands.mjs`：`--record`、`--tenant/--actor` 与 `distribute releases list|record|show|revoke`
@@ -23,4 +23,4 @@
 - [x] 7.5 真实 PG 验证：真实发布 release.json 入账 facet 库（pdr_999e53fb7dd1c96c，published），list/show 可查；测试租户记录 revoke 后清理
 - [x] 7.6 平台侧撤回联动：`lib/fd-pages-publisher.js` 新增 `fdPagesRevokeShare`；CLI `releases revoke --platform` 真实撤回 fd-pages 分享后再入账，已撤回幂等；真实端到端验证（发布→入账→撤回→公网 404→清理）
 - [x] 7.7 人侧管理面 `/pack-distributions`（facet/web/public/pack-distributions.html + facet/index.js 路由 + artifacts 页入口）：统计/筛选/详情/撤回登记；Playwright 真实 PG 验证 1440 与 390 视口
-- [ ] 7.8 后续：过期提示、HTTP revoke 联动平台撤销（当前只有 CLI --platform 带凭据执行真实撤回）
+- [x] 7.8 台账细节：`expiresAt` 从 fd-pages 分享持久化，管理面 7 天内/已过期提示；HTTP revoke 支持 `platform:true` 联动 fd-pages 真实撤回（管理面勾选，服务端需 FD_PAGES_URL/PAGES_API_TOKEN）；/pack-distributions 增加访问统计与真实撤回勾选

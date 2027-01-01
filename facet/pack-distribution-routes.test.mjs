@@ -32,7 +32,7 @@ function makeApp() {
   return app;
 }
 
-function releaseFixture() {
+function releaseFixture(overrides = {}) {
   return {
     schema: "pack-distribution-plan/1",
     generatedAt: "2027-01-01T10:00:00.000Z",
@@ -62,6 +62,7 @@ function releaseFixture() {
         publishedAt: "2027-01-01T10:00:00.000Z",
       },
     ],
+    ...overrides,
   };
 }
 
@@ -161,4 +162,99 @@ test("pack-distribution routes: platform-admin can query another tenant", async 
   state.user = { email: "owner@t1", tenantId: "t1", groups: [] };
   res = await app.call("POST", "/api/pack-distribute/releases", { body: { release: releaseFixture() } });
   assert.equal(res.statusCode, 201);
+});
+
+test("pack-distribution routes: public telemetry events are attributed and rate-limited", async () => {
+  const app = makeApp();
+  const store = createMemoryPackDistributionReleaseStore();
+  const state = { user: { email: "owner@t1", tenantId: "t1", groups: [] } };
+  registerPackDistributionRoutes(app, {
+    resolveUser: () => state.user,
+    createStore: () => store,
+    env: { FACET_PACK_DISTRIBUTION_EVENTS_PER_MINUTE: "5" },
+  });
+  let res = await app.call("POST", "/api/pack-distribute/releases", { body: { release: releaseFixture() } });
+  assert.equal(res.statusCode, 201);
+  const id = res.body.release.id;
+
+  state.user = null; // public endpoint must not require a login
+  res = await app.call("POST", "/api/pack-distribute/events", {
+    body: { siteId: "sit_demo", shareId: "sh_demo", event: "view", path: "/p/demo/" },
+    headers: { "user-agent": "node-test/1.0" },
+  });
+  assert.equal(res.statusCode, 202, JSON.stringify(res.body));
+  assert.equal(res.body.recorded, true);
+  res = await app.call("POST", "/api/pack-distribute/events", { body: { siteId: "sit_demo", shareId: "sh_demo", event: "qr_click" } });
+  assert.equal(res.statusCode, 202);
+  res = await app.call("POST", "/api/pack-distribute/events", { body: { siteId: "sit_unknown", shareId: "sh_unknown", event: "view" } });
+  assert.equal(res.statusCode, 202);
+  assert.equal(res.body.recorded, false, "unknown site/share is accepted without disclosing ledger info");
+  res = await app.call("POST", "/api/pack-distribute/events", { body: { siteId: "sit_demo", shareId: "sh_demo", event: "evil" } });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, "PACK_DISTRIBUTION_EVENT_INVALID");
+  res = await app.call("POST", "/api/pack-distribute/events", { body: { siteId: "sit_demo", shareId: "sh_demo", event: "view" } });
+  assert.equal(res.statusCode, 202);
+  res = await app.call("POST", "/api/pack-distribute/events", { body: { siteId: "sit_demo", shareId: "sh_demo", event: "view" } });
+  assert.equal(res.statusCode, 202);
+  res = await app.call("POST", "/api/pack-distribute/events", { body: { siteId: "sit_demo", shareId: "sh_demo", event: "view" } });
+  assert.equal(res.statusCode, 429);
+  assert.equal(res.body.error, "PACK_DISTRIBUTION_EVENT_RATE_LIMITED");
+
+  state.user = { email: "owner@t1", tenantId: "t1", groups: [] };
+  res = await app.call("GET", "/api/pack-distribute/releases/:releaseId", { params: { releaseId: id } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.eventStats.total, 4);
+  assert.equal(res.body.eventStats.byType.view, 3);
+  assert.equal(res.body.eventStats.byType.qr_click, 1);
+  assert.ok(res.body.eventStats.lastEventAt);
+});
+
+test("pack-distribution routes: revoke with platform=true invokes fd-pages then records ledger revocation", async () => {
+  const app = makeApp();
+  const store = createMemoryPackDistributionReleaseStore();
+  const calls = [];
+  registerPackDistributionRoutes(app, {
+    resolveUser: () => ({ email: "owner@t1", tenantId: "t1", groups: [] }),
+    createStore: () => store,
+    env: {},
+    revokePlatformShare: async (siteId, shareId, opts) => {
+      calls.push({ siteId, shareId, env: Boolean(opts?.env) });
+      return { target: "fd-pages", siteId, shareId, revoked: true, alreadyRevoked: false, revokedAt: "2027-01-01T12:00:00.000Z" };
+    },
+  });
+  let res = await app.call("POST", "/api/pack-distribute/releases", { body: { release: releaseFixture() } });
+  assert.equal(res.statusCode, 201);
+  const id = res.body.release.id;
+
+  res = await app.call("POST", "/api/pack-distribute/releases/:releaseId/revoke", {
+    params: { releaseId: id },
+    body: { reason: "平台下线", platform: true },
+  });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.platformRevoked, true);
+  assert.equal(res.body.platformRevocation.siteId, "sit_demo");
+  assert.equal(res.body.platformRevocation.shareId, "sh_demo");
+  assert.equal(res.body.release.status, "revoked");
+  assert.equal(res.body.release.revokeReason, "平台下线");
+  assert.deepEqual(calls, [{ siteId: "sit_demo", shareId: "sh_demo", env: true }]);
+
+  // A non-fd-pages record cannot be platform-revoked; the ledger must stay published.
+  const otherFixture = releaseFixture({
+    publish: null,
+    share: { publicUrl: "https://pages.example.test/p/other/" },
+    targets: [
+      { id: "workbuddy", label: "WorkBuddy", status: "published", publicUrl: "https://pages.example.test/p/other/" },
+    ],
+  });
+  res = await app.call("POST", "/api/pack-distribute/releases", { body: { release: otherFixture } });
+  assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+  const otherId = res.body.release.id;
+  res = await app.call("POST", "/api/pack-distribute/releases/:releaseId/revoke", {
+    params: { releaseId: otherId },
+    body: { platform: true },
+  });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, "PACK_DISTRIBUTION_PLATFORM_REVOKE_UNSUPPORTED");
+  assert.equal((await store.getRelease({ tenantId: "t1", id: otherId })).status, "published");
+  assert.equal(calls.length, 1);
 });
