@@ -80,7 +80,7 @@ import { registerAgentMessageRoutes } from "../packages/facet-runtime/src/index.
 // Dispatch-policy read/write face (tide-card-harness-routing 1.3): GET/PUT
 // /api/tide/dispatch-policy — the card routing rule table, same posture.
 import { registerDispatchPolicyRoutes } from "./dispatch-policy-routes.js";
-import { createRbacStore, registerRbacRoutes, rbacMiddleware } from "./rbac-routes.js";
+import { createRbacStore, principalFromRequest, registerRbacRoutes, rbacMiddleware } from "./rbac-routes.js";
 import { createAcpChatRbac } from "../lib/rbac-acp-gate.js";
 import pg from "pg";
 import { facetPgUrl } from "../packages/facet-runtime/src/index.js";
@@ -103,7 +103,10 @@ import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerAbilityCallRoutes } from "./ability-call-routes.js";
 import { registerAbilityCloudAccessRoutes } from "./ability-cloud-access-routes.js";
 import { registerAbilityOpsRoutes } from "./ability-ops-routes.js";
+import { opsActionAllowed } from "./ops-authorize.js";
 import { defaultAbilityOpsProviders } from "../lib/ability-ops.js";
+import { createOpsService, OPS_ABILITY } from "../lib/ops-service.js";
+import { registerOpsRoutes } from "../server/routes/ops.js";
 import { boardSkillOps } from "../lib/board-ops.js";
 import { createAbilityCallStore } from "../lib/ability-call-store.js";
 import { createMemoryCloudAccessStore, createPgCloudAccessStore } from "../lib/ability-cloud-access-store.js";
@@ -385,6 +388,38 @@ const memoryDbUrl = (() => {
   }
 })();
 const memoryPool = memoryDbUrl ? new pg.Pool({ connectionString: memoryDbUrl, max: 3, connectionTimeoutMillis: 3000 }) : null;
+// 运维能力（establish-tide-ops-capability）读面连的是 fleet 共享账本：work_nodes 心跳 +
+// node_identities/node_events（同一 PG 实例、另一个库 facet_work、schema fleet）。
+// 只认显式配置（OPS_LEDGER_PG_URL / FACET_WORK_STORE_URL），否则不接线——宁可直接说
+// "运维能力未接线"，也不拿另一个库的数据冒充机器现状。
+const opsDbUrl = (() => {
+  const raw = process.env.OPS_LEDGER_PG_URL || process.env.FACET_WORK_STORE_URL || null;
+  if (!raw) return null;
+  try {
+    // FACET_WORK_STORE_URL 的形态是 postgres://…:5432/facet_work?schema=fleet。node-postgres
+    // 会把不认识的 query 参数当启动参数发给服务端（服务端不认 schema），所以 schema 必须
+    // 翻译成 search_path 的 options，而不是原样留在连接串里。
+    const url = new URL(raw);
+    const schema = url.searchParams.get("schema") || process.env.OPS_LEDGER_SCHEMA || "fleet";
+    url.searchParams.delete("schema");
+    url.searchParams.set("options", `-c search_path=${schema},public`);
+    return url.toString();
+  } catch {
+    return null;
+  }
+})();
+const opsPool = opsDbUrl ? new pg.Pool({ connectionString: opsDbUrl, max: 4, connectionTimeoutMillis: 3000 }) : null;
+const opsService = opsPool
+  ? createOpsService({
+      query: (sql, params) => opsPool.query(sql, params),
+      exec: (sql, params) => opsPool.query(sql, params),
+    })
+  : null;
+if (opsService) {
+  opsService
+    .ensureSchema()
+    .catch((e) => console.warn("[ops] 账本建表降级（读面会如实报 SOURCE_UNAVAILABLE）:", e.message));
+}
 if (!rbacPool) console.warn("[rbac] 未配置 PG（facetPgUrl() 为空）：策略面会以 500 呈现，闸走默认档");
 const rbacStore = createRbacStore({
   query: async (sql, params) => {
@@ -509,7 +544,36 @@ registerAbilityOpsRoutes(app, {
       query: rbacPool ? (sql, params) => rbacPool.query(sql, params) : null,
       queryMemory: memoryPool ? (sql, params) => memoryPool.query(sql, params) : null,
     }),
+    // 运维岗读面（establish-tide-ops-capability）：会话用 ops.nodes / ops.verdict /
+    // ops.nodeEvents / ops.identities / ops.actions 直接问机器现状，不经任何网页。
+    ...(opsService ? opsService.providers() : {}),
   },
+});
+// 运维 HTTP 面（机器 enroll/report/rotate 自证；join/view/act 过 RBAC 闸）。
+// 无 service 时该面 fail-closed 503，不会退化成"看不见就不上报"。
+registerOpsRoutes(app, {
+  service: opsService,
+  authorize: rbacStore
+    ? async ({ req, action }) => {
+        const verb = action === "ops.act" ? "run" : "read";
+        const verdict = await createDashboardAuthorizer({ store: rbacStore }).authorize({
+          req,
+          resolveUser,
+          action: verb,
+          resource: `ability:${OPS_ABILITY}`,
+        });
+        if (verdict?.allowed !== true) return false;
+        // 读面（ops.view）Agent 可以看——AI 看不见机器就等于人看不见机器。
+        // 「签发机器凭据」和「给机器下发动作」只允许回环 + 人类账号：本机 owner 免登录
+        // 的语义只在回环成立，而 8787 绑所有接口（HOST 默认为空）。实测不判这一条时，
+        // 未认证的 POST /api/ops/join 会拿到 201 + 明文 token。
+        return opsActionAllowed({
+          action,
+          remoteAddress: req.socket?.remoteAddress,
+          principal: principalFromRequest(req, resolveUser),
+        });
+      }
+    : null,
 });
 // Ability call telemetry (bind-ability-to-dashboard): widget 取数与动作的留痕 +
 // 统计读面。写入口按事件种类过 dashboard.read / dashboard.run gate（rbacStore 可用时）。

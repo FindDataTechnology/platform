@@ -1,0 +1,4 @@
+[{"at":0,"traceId":"t0","units":10,"sessionId":"s1"},
+ {"at":3600,"traceId":"t1","units":10,"sessionId":"s1"},
+ {"at":43200,"traceId":"t2","units":10,"sessionId":"s2"},
+ {"at":82800,"traceId":"t3","units":10,"sessionId":"s3"}]

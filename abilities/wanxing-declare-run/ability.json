@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "wanxing-declare-run",
   "name": "声明上线与交付形态",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "wanxing",
   "description": "把 agent、模型端点、MCP/工具服务、沙箱或数据抓取作业一次声明即上线，核对驻留、可达、健康自愈与稳定入口，并说明公有云/私有化/多机同形交付边界。",
   "summary": "声明上线与交付形态：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -75,6 +75,124 @@
         ],
         "boundaries": [
           "納品境界は正直に示し、未検証の環境を約束しません。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "把 agent、模型端点、MCP/工具服务与作业一次声明上线，并核对可达与自愈",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "一次声明的上线与驻留、可达、健康自愈、稳定入口核对",
+      "公有云/私有化/多机同形交付边界说明"
+    ],
+    "scenarios": [
+      {
+        "title": "把 agent、模型端点、MCP/工具服务与作业一次声明上线，并核对可达与自愈",
+        "description": "要把 agent、模型端点、MCP/工具服务、沙箱或抓取作业一次声明即上线并核对可达与自愈时。",
+        "prompt": "请用「声明上线与交付形态」帮我：把 agent、模型端点、MCP/工具服务与作业一次声明上线，并核对可达与自愈。"
+      },
+      {
+        "title": "一次声明的上线与驻留、可达、健康自愈、稳定入口核对",
+        "description": "一次声明的上线与驻留、可达、健康自愈、稳定入口核对",
+        "prompt": "请用「声明上线与交付形态」帮我：一次声明的上线与驻留、可达、健康自愈、稳定入口核对。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Declaring an agent, model endpoint, MCP/tool service, sandbox or crawl job once to get it online, then checking residency, reachability and self-healing",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "One-declaration go-live with residency, reachability, self-healing and stable entry checks",
+          "Delivery-boundary notes for public cloud/private/multi-machine parity"
+        ],
+        "scenarios": [
+          {
+            "title": "Declaring an agent, model endpoint, MCP/tool service, sa",
+            "description": "Declaring an agent, model endpoint, MCP/tool service, sandbox or crawl job once to get it online, then checking residency, reachability and self-healing.",
+            "prompt": "Help me with \"Declare-to-run & delivery forms\": Declaring an agent, model endpoint, MCP/tool service, sandbox or crawl job once to get it online, then checking residency, reachability and self-healing"
+          },
+          {
+            "title": "One-declaration go-live with residency, reachability, se",
+            "description": "One-declaration go-live with residency, reachability, self-healing and stable entry checks",
+            "prompt": "Help me with \"Declare-to-run & delivery forms\": One-declaration go-live with residency, reachability, self-healing and stable entry checks"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Hay que declarar una vez un agente, endpoint de modelo, servicio MCP/herramientas, sandbox o trabajo de rastreo para ponerlo en línea y verificar residencia, al",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "Alta con una sola declaración: residencia, alcanzabilidad, autocuración y entrada estable",
+          "Notas de límites de entrega: nube pública/privada/multimáquina"
+        ],
+        "scenarios": [
+          {
+            "title": "Hay que declarar una vez un agente, endpoint de modelo",
+            "description": "Hay que declarar una vez un agente, endpoint de modelo, servicio MCP/herramientas, sandbox o trabajo de rastreo para ponerlo en línea y verificar residencia, alcanzabilidad y autocuración.",
+            "prompt": "Ayúdame con \"Declaración y ejecución con formas de entrega\": Hay que declarar una vez un agente, endpoint de modelo, servicio MCP/herramientas, sandbox o trabajo de rastreo para ponerlo en línea y verificar residencia, al"
+          },
+          {
+            "title": "Alta con una sola declaración: residencia, alcanzabilida",
+            "description": "Alta con una sola declaración: residencia, alcanzabilidad, autocuración y entrada estable",
+            "prompt": "Ayúdame con \"Declaración y ejecución con formas de entrega\": Alta con una sola declaración: residencia, alcanzabilidad, autocuración y entrada estable"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Il faut déclarer une fois un agent, un endpoint de modèle, un service MCP/outils, un bac à sable ou une tâche de collecte pour le mettre en ligne, puis vérifier",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "Mise en ligne en une déclaration : résidence, joignabilité, auto-réparation et entrée stable",
+          "Notes de limites de livraison : cloud public/privé/multi-machines"
+        ],
+        "scenarios": [
+          {
+            "title": "Il faut déclarer une fois un agent, un endpoint de modèl",
+            "description": "Il faut déclarer une fois un agent, un endpoint de modèle, un service MCP/outils, un bac à sable ou une tâche de collecte pour le mettre en ligne, puis vérifier résidence, joignabilité et auto-réparation.",
+            "prompt": "Aidez-moi avec « Déclaration-exécution et formes de livraison » : Il faut déclarer une fois un agent, un endpoint de modèle, un service MCP/outils, un bac à sable ou une tâche de collecte pour le mettre en ligne, puis vérifier"
+          },
+          {
+            "title": "Mise en ligne en une déclaration : résidence, joignabili",
+            "description": "Mise en ligne en une déclaration : résidence, joignabilité, auto-réparation et entrée stable",
+            "prompt": "Aidez-moi avec « Déclaration-exécution et formes de livraison » : Mise en ligne en une déclaration : résidence, joignabilité, auto-réparation et entrée stable"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "agent・モデルエンドポイント・MCP／ツールサービス・サンドボックス・収集ジョブを一度の宣言で公開し、常駐・到達性・自己修復・安定入口を確認したい",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "一度の宣言での公開と常駐・到達性・自己修復・安定入口の確認",
+          "パブリッククラウド／プライベート／マルチマシン同形の納品境界の説明"
+        ],
+        "scenarios": [
+          {
+            "title": "agent・モデルエンドポイント・MCP／ツールサービス・サンドボックス・収集ジョブを一度の宣言で公開し、常駐・",
+            "description": "agent・モデルエンドポイント・MCP／ツールサービス・サンドボックス・収集ジョブを一度の宣言で公開し、常駐・到達性・自己修復・安定入口を確認したいとき。",
+            "prompt": "「宣言から実行・納品形態」で次を手伝ってください：agent・モデルエンドポイント・MCP／ツールサービス・サンドボックス・収集ジョブを一度の宣言で公開し、常駐・到達性・自己修復・安定入口を確認したい"
+          },
+          {
+            "title": "一度の宣言での公開と常駐・到達性・自己修復・安定入口の確認",
+            "description": "一度の宣言での公開と常駐・到達性・自己修復・安定入口の確認",
+            "prompt": "「宣言から実行・納品形態」で次を手伝ってください：一度の宣言での公開と常駐・到達性・自己修復・安定入口の確認"
+          }
         ]
       }
     }

@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "lesson-preparation",
   "name": "备课与课堂",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "education",
   "description": "用启材许可目录备一课并出题评分：生成带逐条素材署名与许可层的课纲、题目与量规，审计课程能否商用，并把许可合规的素材包变成互动课堂。",
   "summary": "备课与课堂：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -76,6 +76,124 @@
         ],
         "boundaries": [
           "素材利用はライセンス目録に従い、許諾のない素材は教材に入りません。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "从启材许可目录备一课：出课纲、题目与量规，并审计能否商用",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "带逐条素材署名与许可层的课纲、题目与量规",
+      "课程商用许可审计与可用的互动课堂素材包"
+    ],
+    "scenarios": [
+      {
+        "title": "从启材许可目录备一课：出课纲、题目与量规，并审计能否商用",
+        "description": "老师要用启材许可目录备一课：出课纲、题目与量规，并审计能否商用时。",
+        "prompt": "请用「备课助手」帮我：从启材许可目录备一课：出课纲、题目与量规，并审计能否商用。"
+      },
+      {
+        "title": "带逐条素材署名与许可层的课纲、题目与量规",
+        "description": "带逐条素材署名与许可层的课纲、题目与量规",
+        "prompt": "请用「备课与课堂」帮我：带逐条素材署名与许可层的课纲、题目与量规。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Prepare a lesson from the licensed catalog: outline, quiz, rubric and commercial-use audit",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Lesson outline, questions and rubric with per-item attribution and license layers",
+          "Commercial-use license audit and an interactive classroom materials pack"
+        ],
+        "scenarios": [
+          {
+            "title": "Prepare a lesson from the licensed catalog: outline, qui",
+            "description": "A teacher prepares a lesson from the licensed catalog: outline, quiz and rubric, plus a commercial-use audit.",
+            "prompt": "Help me with \"Lesson preparation\": Prepare a lesson from the licensed catalog: outline, quiz, rubric and commercial-use audit"
+          },
+          {
+            "title": "Lesson outline, questions and rubric with per-item attri",
+            "description": "Lesson outline, questions and rubric with per-item attribution and license layers",
+            "prompt": "Help me with \"Lesson preparation & classroom\": Lesson outline, questions and rubric with per-item attribution and license layers"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Para preparar una clase con el catálogo de licencias: guion, preguntas y rúbrica, y auditar su uso comercial",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "Guion, preguntas y rúbrica con atribución y capa de licencia por elemento",
+          "Auditoría de licencia comercial y paquete de aula interactiva"
+        ],
+        "scenarios": [
+          {
+            "title": "Para preparar una clase con el catálogo de licencias: gu",
+            "description": "Para preparar una clase con el catálogo de licencias: guion, preguntas y rúbrica, y auditar su uso comercial.",
+            "prompt": "Ayúdame con \"Preparación de clases y aula\": Para preparar una clase con el catálogo de licencias: guion, preguntas y rúbrica, y auditar su uso comercial"
+          },
+          {
+            "title": "Guion, preguntas y rúbrica con atribución y capa de lice",
+            "description": "Guion, preguntas y rúbrica con atribución y capa de licencia por elemento",
+            "prompt": "Ayúdame con \"Preparación de clases y aula\": Guion, preguntas y rúbrica con atribución y capa de licencia por elemento"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Pour préparer une leçon à partir du catalogue sous licence : plan, questions et grille, plus audit d'usage commercial",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "Plan de leçon, questions et grille avec attribution et licence par élément",
+          "Audit de licence commerciale et kit de classe interactive"
+        ],
+        "scenarios": [
+          {
+            "title": "Pour préparer une leçon à partir du catalogue sous licen",
+            "description": "Pour préparer une leçon à partir du catalogue sous licence : plan, questions et grille, plus audit d'usage commercial.",
+            "prompt": "Aidez-moi avec « Préparation de cours et classe » : Pour préparer une leçon à partir du catalogue sous licence : plan, questions et grille, plus audit d'usage commercial"
+          },
+          {
+            "title": "Plan de leçon, questions et grille avec attribution et l",
+            "description": "Plan de leçon, questions et grille avec attribution et licence par élément",
+            "prompt": "Aidez-moi avec « Préparation de cours et classe » : Plan de leçon, questions et grille avec attribution et licence par élément"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "教員がライセンス目録を使って、授業案・問題・ルーブリックを作成し、商用可否を監査したい",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "項目ごとの出典表記とライセンス層付きの授業案・問題・ルーブリック",
+          "商用ライセンス監査とインタラクティブ教室用素材パック"
+        ],
+        "scenarios": [
+          {
+            "title": "教員がライセンス目録を使って、授業案・問題・ルーブリックを作成し、商用可否を監査したい",
+            "description": "教員がライセンス目録を使って、授業案・問題・ルーブリックを作成し、商用可否を監査したいとき。",
+            "prompt": "「授業準備と教室」で次を手伝ってください：教員がライセンス目録を使って、授業案・問題・ルーブリックを作成し、商用可否を監査したい"
+          },
+          {
+            "title": "項目ごとの出典表記とライセンス層付きの授業案・問題・ルーブリック",
+            "description": "項目ごとの出典表記とライセンス層付きの授業案・問題・ルーブリック",
+            "prompt": "「授業準備と教室」で次を手伝ってください：項目ごとの出典表記とライセンス層付きの授業案・問題・ルーブリック"
+          }
         ]
       }
     }

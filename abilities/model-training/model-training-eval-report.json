@@ -3,9 +3,60 @@
   "id": "model-training-eval-report",
   "name": "评估报告与稳健性汇总",
   "description": "把外部评估器逐样本结果聚合成总体与逐 ability 的 value/n/null/absent 指标，并对多份报告汇总均值、样本标准差与 95% 区间。",
+  "presentation": {
+    "title": "评估报告与稳健性汇总",
+    "tagline": "聚合逐样本评估结果，并给出均值、标准差与 95% 区间",
+    "audience": [
+      "评测工程师",
+      "模型训练团队"
+    ],
+    "highlights": [
+      "按总体与逐能力汇总 value/null/absent",
+      "合并多份报告并计算稳健性区间"
+    ],
+    "scenarios": [
+      {
+        "title": "聚合逐样本评估结果，并给出均值、标准差与 95% 区间",
+        "description": "聚合逐样本评估结果，并给出均值、标准差与 95% 区间",
+        "prompt": "请用「评估报告与稳健性汇总」帮我：聚合逐样本评估结果，并给出均值、标准差与 95% 区间。"
+      },
+      {
+        "title": "按总体与逐能力汇总 value/null/absent",
+        "description": "按总体与逐能力汇总 value/null/absent",
+        "prompt": "请用「评估报告与稳健性汇总」帮我：按总体与逐能力汇总 value/null/absent。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Evaluation report & robustness",
+        "tagline": "Aggregate per-sample evaluations with means, standard deviation and 95% intervals",
+        "audience": [
+          "Evaluation engineers",
+          "Model training teams"
+        ],
+        "highlights": [
+          "Aggregate value/null/absent overall and per ability",
+          "Merge reports and compute robustness intervals"
+        ],
+        "scenarios": [
+          {
+            "title": "Aggregate per-sample evaluations with means, standard de",
+            "description": "Aggregate per-sample evaluations with means, standard deviation and 95% intervals",
+            "prompt": "Help me with \"Evaluation report & robustness\": Aggregate per-sample evaluations with means, standard deviation and 95% intervals"
+          },
+          {
+            "title": "Aggregate value/null/absent overall and per ability",
+            "description": "Aggregate value/null/absent overall and per ability",
+            "prompt": "Help me with \"Evaluation report & robustness\": Aggregate value/null/absent overall and per ability"
+          }
+        ]
+      }
+    }
+  },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": {
     "input": "绑定冻结评估集的外部评估器逐样本结果（可多份重复报告）。",
     "output": "逐 ability 评估报告与多报告稳健性汇总，缺失值保持 unavailable。",

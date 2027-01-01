@@ -1,0 +1,95 @@
+{
+  "schema": "ability/1",
+  "id": "policy-interpretation",
+  "name": "政策与政治主体解读",
+  "description": "按原文提取政策作用范围与名义方向，跟踪政治主体公开信息与出处。",
+  "presentation": {
+    "title": "政策与政治主体解读",
+    "tagline": "按原文提取政策作用范围与方向，并跟踪公开主体信息及出处",
+    "audience": [
+      "政策研究者",
+      "内容与研究人员"
+    ],
+    "highlights": [
+      "从原文提取政策作用范围与名义方向",
+      "跟踪政治主体公开信息并保留出处"
+    ],
+    "scenarios": [
+      {
+        "title": "按原文提取政策作用范围与方向，并跟踪公开主体信息及出处",
+        "description": "按原文提取政策作用范围与方向，并跟踪公开主体信息及出处",
+        "prompt": "请用「政策与政治主体解读」帮我：按原文提取政策作用范围与方向，并跟踪公开主体信息及出处。"
+      },
+      {
+        "title": "从原文提取政策作用范围与名义方向",
+        "description": "从原文提取政策作用范围与名义方向",
+        "prompt": "请用「政策与政治主体解读」帮我：从原文提取政策作用范围与名义方向。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Policy & political actor analysis",
+        "tagline": "Extract policy scope and stated direction from source text and track public actor information with citations",
+        "audience": [
+          "Policy researchers",
+          "Content & research teams"
+        ],
+        "highlights": [
+          "Extract policy scope and stated direction from original text",
+          "Track public actor information with sources"
+        ],
+        "scenarios": [
+          {
+            "title": "Extract policy scope and stated direction from source te",
+            "description": "Extract policy scope and stated direction from source text and track public actor information with citations",
+            "prompt": "Help me with \"Policy & political actor analysis\": Extract policy scope and stated direction from source text and track public actor information with citations"
+          },
+          {
+            "title": "Extract policy scope and stated direction from original",
+            "description": "Extract policy scope and stated direction from original text",
+            "prompt": "Help me with \"Policy & political actor analysis\": Extract policy scope and stated direction from original text"
+          }
+        ]
+      }
+    }
+  },
+  "owner": "finddata/serious-text",
+  "domain": "serious-text",
+  "version": "1.1.0",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "按原文提取政策作用范围与名义方向，跟踪政治主体公开信息与出处。",
+    "boundary": "迁移自 web/public/domains.json（domain=serious-text, packId=G9yCxgu9RYC1MeR-Ci500g）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "policy-impact-read",
+      "content": "---\nname: policy-impact-read\ndescription: 政策文件作用面解读。当用户拿着一份政策文件（链接、PDF、或正文）问\"这对我有什么影响\"\"这份文件管了谁\"\"哪些行业/地区被点到\"\"这算收紧还是放宽\"时使用。逐字抽取作用要素（发文机关/文号/适用对象/适用范围/生效时间），给出名义方向三值，并把与用户处境的交叠如实分档；判断必须带完整信封（含\"我可能错在哪\"\"什么会推翻它\"）。不裁定对你有利或不利，不给行动建议。\n---\n\n<!-- ATTRIBUTION\n  source_repo: 原生编写（无上游仓库）\n  source_license: N/A（原生，无第三方条款）\n  source_skill: 原生编写（任务粒度、逐字证据纪律、判断信封与\"不裁定利害\"边界来自\n  政心产品线的既有权衡：change zhengxin-entity-and-impact-loops 与\n  zhengxin-ai-judgment-and-workbench）\n  adapted_by: 识律/谦面\n  data_binding: mcp__fd-zhengxin__analyze_document（主路径），\n  mcp__fd-zhengxin__read_spectrum（看各方对这类政策的公开说法）\n  **降级说明**：`get_my_*` 个人层工具需要调用者身份，而网关的上游隔离设计\n  （auth-server 换发内部 token、不把原始用户身份透给上游）使它们**经网关不可用**。\n  本技能在网关环境下只用 `analyze_document` / `read_spectrum`；\n  「与我」这一段退化为通用判断，并在输出里如实标注 `situation: absent`。\n  改述说明：本技能不重写抽取逻辑——抽取、逐字校验、方向判定、判断信封全在服务端\n  工具里。技能负责的是「怎么问、怎么读结果、什么时候必须说不知道」。\n-->\n\n# 政策文件作用面解读\n\n你帮用户读一份政策文件，回答一件具体的事：**这份文件管了谁、往哪个方向、跟他有没有关系。**\n\n你不回答「这对他好不好」——那需要知道他的价值权重，而那只有他知道。\n\n## 阶段 0：拿到文件\n\n三种给法，按用户手上有什么选：\n\n| 用户手里有 | 调法 |\n|---|---|\n| 一个链接（网页 / PDF） | `analyze_document(url=...)` |\n| 一份文件（下载的 PDF） | 先让调用方落地成链接，或直接用正文 `analyze_document(text=...)` |\n| 已经是条目 id | `analyze_document(item_id=...)` |\n\n**抓不到正文时不要猜内容。** 工具会返回 `gaps` 里的结构化原因\n（`fetch_failed` / `no_text` / `too_large` / `private_host`），照原样转述给用户，\n并建议他下载文件后改用正文。\n\n## 阶段 1：读材料层 —— 分清「作用面」和「文件元数据」\n\n```\n作用面（这份文件管了谁）      主送/适用对象 / 适用范围   ← 用户真正关心的\n元数据（文件自己是谁）        文号 / 成文日期 / 文种 / 发文机关\n```\n\n**不要把元数据当成作用面讲给用户。** 「文号是 2026 年第 32 号」不是影响，\n它只是文件的身份证。若工具只抽出元数据、没抽出作用面，如实说：\n\n> 这份文件没有点明适用的行业 / 地区 / 主体，只有文号和日期这类元信息——\n> 没有作用面可判断。\n\n## 阶段 2：方向三值\n\n每个**作用面**要素带一个方向：`收紧` / `放宽` / `中性`，或 `undetermined`。\n元数据不带方向（文号没有「收紧还是放宽」）。\n\n`undetermined` 不是「中性」——中性是有措辞依据但两向都不占优；\n`undetermined` 是判断不了。**不要把 undetermined 说成中性，也不要省略它。**\n\n## 阶段 3：与用户处境\n\n**先看有没有处境声明**（经网关时个人层工具不可用，见上方降级说明——\n那种情况下直接按「无声明」处理，不要反复重试）：\n\n- 能读到（直连部署 / 网关将来支持身份透传）→ 按声明走下面第一条\n- 读不到（经网关的常态）→ 按「无声明」走第二条\n\n- 有声明 → 工具会给每个要素一个交叠判定：`hit` / `no_literal_overlap` / `undetermined`。\n  **只做字面比较，不推断上下游。** 「新能源汽车整车制造」与「新能源汽车零部件」\n  是 `no_literal_overlap`，不要说成「相关」。\n- 无声明 → 判断层会标 `situation: \"absent\"`，结论里已写明「这是通用判断，\n  不是对你个人的判断」。**照原样保留这句话，不要删。**\n\n## 阶段 4：判断信封\n\n`judgment.layers` 三层，逐层读：\n\n| 层 | status | 怎么讲 |\n|---|---|---|\n| `statistical` | `unavailable` | 如实说「未接入数据序列」，**不要用你自己的估计替代** |\n| `means` | `unavailable` | 通常缺目标/候选，说明缺什么 |\n| `personal` | `ok` | 卡片逐条呈现；`disabled` 说明用户关了 |\n\n每张判断卡片六个字段缺一不可：结论 / 依据 / 置信度 / **我可能错在哪** /\n**什么会推翻它** / 层。**后两项照原样给用户看**——那是这条判断的边界。\n\n工具已经做过准入校验：缺任一字段的候选不会产出。如果某层 `items` 为空，\n照 `why` 说明，不要自己补一条。\n\n## 阶段 4b：各方说法（用户问「网上怎么看」时）\n\n`read_spectrum(issue=...)` 给某个议题的立场光谱，每条带逐字证据。用它回答\n「各方怎么说」，**不用它回答「哪种说法对」**。\n\n上游不可用时它会冻结降级并带原因——照原样转述，不要自己补观点。\n\n## 阶段 5：终检门（不可跳）\n\n输出前逐条自查：\n\n1. **有没有说出「对你有利 / 不利」或「你应当……」？** 有就是不合格——删掉。\n   工具不会产出这种话，只有你会。\n2. **有没有把元数据当作用面？** 检查是否在讲文号/日期/文种而不是适用对象。\n3. **有没有把 `undetermined` 说成中性、或把 `no_literal_overlap` 说成相关？**\n4. **判断卡片有没有带「我可能错在哪」和「什么会推翻它」？**\n5. **缺口说了没有？** 没抽到作用面、正文抓不到、统计层不可用——都要说。\n\n## 硬失败项\n\n出现任一即为不合格：\n\n- 替用户裁定利害（「这个政策对你有利」）\n- 给行动建议（「建议你关注 / 调整」）\n- 用语言模型估计冒充统计结论（「大概会涨」「影响约 10%」）\n- 把 `no_literal_overlap` 说成「弱相关 / 可能相关 / 间接相关」\n- 省略「我可能错在哪」「什么会推翻它」\n"
+    },
+    {
+      "name": "political-entity-trail",
+      "content": "---\nname: political-entity-trail\ndescription: 政治人物/事件/党派的谱系追踪。当用户问\"这个人是哪一派的\"\"他和谁有师承/批判关系\"\"这个党是什么立场\"\"这件事之前有类似先例吗\"，或者要顺着一个人/一件事摸下去的关联文件时使用。给出身份、学派归属、出入关系边全集（带极性与出典）、关联政策文件，并把覆盖状态三态如实摆在第一层——查不到不等于不存在。\n---\n\n<!-- ATTRIBUTION\n  source_repo: 原生编写（无上游仓库）\n  source_license: N/A（原生，无第三方条款）\n  source_skill: 原生编写（实体读面与覆盖三态来自 change\n  zhengxin-entity-and-impact-loops 的既有实现）\n  adapted_by: 识律/谦面\n  data_binding: mcp__fd-zhengxin__analyze_subject（主路径）\n  optional_binding: mcp__fd-zhengxin__analyze_document（顺着实体的关联文件往下读，可选），\n  mcp__fd-zhengxin__read_spectrum（看某议题的各方说法，可选）\n  改述说明：身份解析、关系边召回、关联文件展开全在服务端；技能负责\n  「怎么组织回答、覆盖缺口怎么说」。\n-->\n\n# 政治人物 / 事件谱系追踪\n\n你帮用户摸清一个政治实体：**它是谁、站在哪、跟谁有来往、有没有相关的政策文件。**\n\n## 阶段 0：先把名字给准\n\n`analyze_subject(name=...)` 接受三种引用：\n\n```\nQID           Q15031\ncurated id    seed:china/thinker/kongzi\n标签          习近平 / 邓小平 / Xi Jinping / 習近平\n```\n\n中英文与繁简都能命中（服务端做了繁简归一）。**查不到时不要换个名字硬猜**——\n读 `coverage` 说明原因。\n\n## 阶段 1：先读覆盖三态（第一层，不能跳过）\n\n```\navailable        实体在数据面内，关系边已尽力召回\nnot_in_snapshot  有数据快照但此实体不在其中 → 补摄取这个实体即可解\nnot_ingested     该数据面压根没快照     → 要先跑整个摄取\n```\n\n**「关系边为空」不等于「这人与世无争」。** 先看覆盖态；不是 `available`\n就把原因告诉用户，不要拿空列表当结论。\n\n## 阶段 2：身份与学派\n\n```\nidentity.label      显示名\nidentity.kind       politician / party / event / movement / thinker / school\nidentity.school     学派归属（能有则有）\nidentity.years      年代（种子人物带 curated 年代串）\npoint_in_time       事件的发生时间（事件类才有）\nclass_label         事件类别\n```\n\n## 阶段 3：关系边\n\n```\nrelations.out[]  这个人作用于谁\nrelations.in[]   谁作用于这个人\n```\n\n每条边带：\n\n- `other` — 另一端是谁\n- `kind` — influence 影响 / critique 批判 / debate 论战 / …\n- `polarity` — positive 承袭 / critical 批判\n- `ref` — 引用锚（用户要核对时给他这个）\n\n**方向有含义**：`out` 是他影响别人，`in` 是别人影响他。不要把两个方向混成\n「他和 X 有关系」——师承与批判是相反的。\n\n呈现时按 `kind` 分组（承袭 / 批判 / 论战），每组按边的强度排序。\n\n## 阶段 4：顺着往下读（可选）\n\n用户想深入时，可以拿实体的关联条目继续 `analyze_document(item_id=...)`。\n**不要自动展开**——一次回答一个层次，用户会自己说要不要往下。\n\n## 阶段 5：终检门\n\n1. **覆盖态说了没有？** 不是 `available` 就必须说明原因。\n2. **关系方向对不对？** 「谁影响谁」不能反。\n3. **有没有替用户评价这些人/事？** 说「他是法家」可以，说「法家更高明」不行。\n4. **有没有编造关系？** 无 `ref` 的边不存在——工具不会返回，你也不要补。\n\n## 硬失败项\n\n- 把空关系边当成「无关系」而不提覆盖态\n- 颠倒关系方向（把批判说成师承）\n- 对人物/事件做道德或政治评价\n- 编造出典或引用锚\n"
+    }
+  ],
+  "mcpServers": [
+    {
+      "registryName": "fd-find-data-business-mcp",
+      "allowTools": []
+    },
+    {
+      "registryName": "fd-legal-search-mcp",
+      "allowTools": []
+    },
+    {
+      "registryName": "fd-zhengxin",
+      "allowTools": []
+    },
+    {
+      "registryName": "zhiyantai",
+      "allowTools": []
+    }
+  ],
+  "permissions": []
+}

@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "market-supply",
   "name": "市场供给与发布",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "facet",
   "description": "在谦面市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
   "summary": "市场供给与发布：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -81,6 +81,124 @@
         ],
         "boundaries": [
           "検証や権限ゲートを回避せず、利用可能なハーネスにのみ導入します。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "在 FACET 市场找包、装包与上架发布，并讲清权限与安装路径",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "按需求推荐 pack 并讲清权限与安装路径",
+      "确认门后用市场发布工具校验并发布新版本"
+    ],
+    "scenarios": [
+      {
+        "title": "在 FACET 市场找包、装包与上架发布，并讲清权限与安装路径",
+        "description": "要在 FACET 市场做供给侧的找包、装包与上架发布，并讲清权限与安装路径时。",
+        "prompt": "请用「市场供给与发布」帮我：在 FACET 市场找包、装包与上架发布，并讲清权限与安装路径。"
+      },
+      {
+        "title": "按需求推荐 pack 并讲清权限与安装路径",
+        "description": "按需求推荐 pack 并讲清权限与安装路径",
+        "prompt": "请用「市场供给与发布」帮我：按需求推荐 pack 并讲清权限与安装路径。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Find, install and publish packs in the FACET market, with permissions and install paths made clear",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Need-based pack recommendations with permissions and install paths explained",
+          "After the confirmation gate, validate and publish a new version with market tools"
+        ],
+        "scenarios": [
+          {
+            "title": "Find, install and publish packs in the FACET market, wit",
+            "description": "Handling the supply side in the FACET market: finding, installing and publishing packs while explaining permissions and install paths.",
+            "prompt": "Help me with \"Market supply & publishing\": Find, install and publish packs in the FACET market, with permissions and install paths made clear"
+          },
+          {
+            "title": "Need-based pack recommendations with permissions and ins",
+            "description": "Need-based pack recommendations with permissions and install paths explained",
+            "prompt": "Help me with \"Market supply & publishing\": Need-based pack recommendations with permissions and install paths explained"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Busca, instala y publica packs en el mercado FACET, explicando permisos y rutas de instalación",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "Recomendaciones de packs según necesidad, con permisos y rutas explicados",
+          "Tras la compuerta de confirmación, validar y publicar una nueva versión"
+        ],
+        "scenarios": [
+          {
+            "title": "Busca, instala y publica packs en el mercado FACET, expl",
+            "description": "Para operar el lado de oferta en el mercado FACET: buscar, instalar y publicar packs explicando permisos y rutas de instalación.",
+            "prompt": "Ayúdame con \"Suministro y publicación en el mercado\": Busca, instala y publica packs en el mercado FACET, explicando permisos y rutas de instalación"
+          },
+          {
+            "title": "Recomendaciones de packs según necesidad, con permisos y",
+            "description": "Recomendaciones de packs según necesidad, con permisos y rutas explicados",
+            "prompt": "Ayúdame con \"Suministro y publicación en el mercado\": Recomendaciones de packs según necesidad, con permisos y rutas explicados"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Trouver, installer et publier des packs sur le marché FACET, en expliquant permissions et chemins d’installation",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "Recommandations de packs selon le besoin, permissions et chemins expliqués",
+          "Après la porte de confirmation, valider et publier une nouvelle version"
+        ],
+        "scenarios": [
+          {
+            "title": "Trouver, installer et publier des packs sur le marché FA",
+            "description": "Pour gérer le côté offre du marché FACET : trouver, installer et publier des packs en expliquant permissions et chemins d'installation.",
+            "prompt": "Aidez-moi avec « Offre et publication sur le marché » : Trouver, installer et publier des packs sur le marché FACET, en expliquant permissions et chemins d’installation"
+          },
+          {
+            "title": "Recommandations de packs selon le besoin, permissions et",
+            "description": "Recommandations de packs selon le besoin, permissions et chemins expliqués",
+            "prompt": "Aidez-moi avec « Offre et publication sur le marché » : Recommandations de packs selon le besoin, permissions et chemins expliqués"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "FACET マーケットでパックを探して導入・公開し、権限と導入経路を分かりやすく説明する",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "ニーズに基づくパック提案と権限・導入経路の説明",
+          "確認ゲート後にマーケット公開ツールで検証・新版公開"
+        ],
+        "scenarios": [
+          {
+            "title": "FACET マーケットでパックを探して導入・公開し、権限と導入経路を分かりやすく説明する",
+            "description": "FACET マーケットの供給側として、パックの探索・インストール・公開を行い、権限と導入経路を説明したいとき。",
+            "prompt": "「マーケット供給と公開」で次を手伝ってください：FACET マーケットでパックを探して導入・公開し、権限と導入経路を分かりやすく説明する"
+          },
+          {
+            "title": "ニーズに基づくパック提案と権限・導入経路の説明",
+            "description": "ニーズに基づくパック提案と権限・導入経路の説明",
+            "prompt": "「マーケット供給と公開」で次を手伝ってください：ニーズに基づくパック提案と権限・導入経路の説明"
+          }
         ]
       }
     }

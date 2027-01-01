@@ -410,7 +410,8 @@ node facet/cli/facet.js ability mount refresh --agent-id agent-1 [--dry-run]
 
 - **封闭字段**：`mountModes`（`resident | spawn | service`）、`isolation`（`cell | pod | process`）、`egress`（`declared-only | open`）、`warmPool`（`hot | warm | cold`）、`redundancy`（`none | multi-node`）、`channelRouting`（`stable | canary`）、`releaseLag`（`seconds | minutes | hours | days`）。未知键一律 `HOST_PROFILE_UNKNOWN_FIELD` 拒绝；**缺失键解释为"不支持"**，不得由其它键推断——这样"本地少了什么"永远能在档案里读到，而不是靠猜。
 - **按需驻留**：`mountModes: ["spawn"] + warmPool: "cold"` 即"只在被调用时起，其余时间不占常驻资源"的声明形态；`service` 表示该能力以长驻服务面提供（`device` / `data` / `batch` 三面）。客户侧不因为驻留形态不同而改调用方式。
-- **代价与边界**：档案只声明事实，不做承诺。唤醒执行器（`admit → bind → turn → release`、warm 槽复用、会话跨唤醒身份不变）仍在 `us-ability-on-demand-residency`（draft）与 change tasks 6.x，尚未实现；当前能保证的是"档案与门禁会说真话"，而不是"唤醒已经跑起来"。
+- **驻留账**：`ability-residency/1`（`simulateResidency`）对一段真实调用序列出账：`awakeSeconds`（实际持有秒数，含 idle 续命）、`residentSecondsIfAlwaysOn`（同窗口常驻占用）、`savedRatio`（两者比）、`coldStarts` / `warmReuses` / `releases`、按 `sessionId` 的分段数与"身份稳定"标记。`warmHoldSeconds` 内再调不重复冷启；`warmSlots=0` 时如实每调都冷启；`maxWakeSegments` 超限报 `ability_residency_segments_exceeded` 并点名会话（防无限续命）；档案没有可承载形态报 `ability_residency_unsupported`，不冒充按需。
+- **边界（说清楚）**：这是**决策层**，不是唤醒执行器。真起容器 / 复用 warm 槽 / 跨唤醒保住会话上下文仍在 `us-ability-on-demand-residency`（draft）与 change tasks 6.x——所以 story 不升 ready。当前能保证的是"账算得出来、话不说满"。
 
 ### 13.2 同源平价（`ability-parity/1`）
 

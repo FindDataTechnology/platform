@@ -3,9 +3,60 @@
   "id": "connector",
   "name": "连接器（Connector）",
   "description": "FACET 全局版本化连接器 Ability：以可插拔 provider（默认 OpenConnector / open-connector-mt）统一托管外部系统凭据、连接绑定、PAT 授权与受控 MCP 调用，供 FACET、万星、壹座、Tide 与各类 Pack 复用；任何产品线都不拥有连接器能力本身。",
+  "presentation": {
+    "title": "连接器",
+    "tagline": "统一管理外部系统连接、凭据与受控调用",
+    "audience": [
+      "应用构建者",
+      "集成工程师"
+    ],
+    "highlights": [
+      "托管外部系统凭据与连接绑定",
+      "支持受控 MCP 调用与 PAT 授权"
+    ],
+    "scenarios": [
+      {
+        "title": "统一管理外部系统连接、凭据与受控调用",
+        "description": "统一管理外部系统连接、凭据与受控调用",
+        "prompt": "请用「连接器」帮我：统一管理外部系统连接、凭据与受控调用。"
+      },
+      {
+        "title": "托管外部系统凭据与连接绑定",
+        "description": "托管外部系统凭据与连接绑定",
+        "prompt": "请用「连接器」帮我：托管外部系统凭据与连接绑定。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Connector",
+        "tagline": "Manage external system connections, credentials and governed tool calls in one place",
+        "audience": [
+          "App builders",
+          "Integration engineers"
+        ],
+        "highlights": [
+          "Host external credentials and connection bindings",
+          "Support governed MCP calls and PAT authorization"
+        ],
+        "scenarios": [
+          {
+            "title": "Manage external system connections, credentials and gove",
+            "description": "Manage external system connections, credentials and governed tool calls in one place",
+            "prompt": "Help me with \"Connector\": Manage external system connections, credentials and governed tool calls in one place"
+          },
+          {
+            "title": "Host external credentials and connection bindings",
+            "description": "Host external credentials and connection bindings",
+            "prompt": "Help me with \"Connector\": Host external credentials and connection bindings"
+          }
+        ]
+      }
+    }
+  },
   "owner": "finddata/facet",
   "domain": "facet",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": {
     "input": "连接器 provider 配置（默认 OpenConnector 的部署 origin 与租户 PAT）；用户/部署者的连接账号、Pack 声明的 connector_bindings（provider、operation classes）、角色映射与调用参数；访客身份或服务身份（用于代调）。",
     "output": "按身份解析的连接状态与绑定台账（satisfied/missing/stale/unwired/unmapped/undetermined）、授权 PAT 与调用结果、OpenConnector tenant catalog/connections 的只读投影，以及可复核的 HTTP/JSON 结果。",

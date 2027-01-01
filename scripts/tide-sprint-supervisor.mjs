@@ -805,7 +805,19 @@ function spawnRunner({ sprintId, reuse, runCapacity = capacity }) {
     if (err) { cooldownMs = 60000; reason = "spawn_error"; }
     else if (code !== 0) { cooldownMs = 60000; reason = `exit_${code ?? signal ?? "unknown"}`; }
     else if (parsed?.lowDisk || rec?.status === "paused_low_disk") { cooldownMs = 180000; reason = "paused_low_disk"; }
-    else if (parsed?.systemicPause || rec?.status === "paused_systemic_acp") { cooldownMs = 60000; reason = "paused_systemic_acp"; }
+    else if (parsed?.systemicPause || rec?.status === "paused_systemic_acp") {
+      // harness 运行时不可用（例：doubao 共享服务起不来）：runner 在 systemicPause
+      // 里给了 cooldownMs（harness 级停顿），按它等，不再 60s 就重启试探。
+      const pause = parsed?.systemicPause ?? {};
+      const wanted = Number(pause.cooldownMs);
+      if (pause.reason === "harness_unavailable" && Number.isFinite(wanted) && wanted > 0) {
+        cooldownMs = Math.min(Math.max(wanted, 60000), 60 * 60 * 1000);
+        reason = "paused_harness_unavailable";
+      } else {
+        cooldownMs = 60000;
+        reason = "paused_systemic_acp";
+      }
+    }
     else if (parsed?.skipped && parsed?.reason === "no runnable packets") {
       const hasWork = (rec?.packets ?? []).some((p) => ["queued", "running", "interrupted", "awaiting_integration"].includes(p.status));
       cooldownMs = hasWork ? 30000 : 600000;

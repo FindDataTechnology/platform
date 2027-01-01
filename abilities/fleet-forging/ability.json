@@ -2,9 +2,60 @@
   "schema": "ability/1",
   "id": "fleet-forging",
   "name": "舰队铸造",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "facet",
   "description": "从舰队缺口与垂直蓝图出发，盘点在岗团队、试算编制变更并产出包级草案/diff，经 propose_action 提案后由拍板队列裁决；不自行发布、不自行建队、不直接上架。",
+  "presentation": {
+    "title": "舰队铸造",
+    "tagline": "从舰队缺口与垂直蓝图出发，盘点团队并起草包级变更",
+    "audience": [
+      "平台构建者",
+      "团队负责人"
+    ],
+    "highlights": [
+      "盘点在岗团队并试算编制变更",
+      "产出包级草案与 diff，提交提案队列裁决"
+    ],
+    "scenarios": [
+      {
+        "title": "从舰队缺口与垂直蓝图出发，盘点团队并起草包级变更",
+        "description": "从舰队缺口与垂直蓝图出发，盘点团队并起草包级变更",
+        "prompt": "请用「舰队铸造」帮我：从舰队缺口与垂直蓝图出发，盘点团队并起草包级变更。"
+      },
+      {
+        "title": "盘点在岗团队并试算编制变更",
+        "description": "盘点在岗团队并试算编制变更",
+        "prompt": "请用「舰队铸造」帮我：盘点在岗团队并试算编制变更。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Fleet forging",
+        "tagline": "Start from fleet gaps and vertical blueprints to audit teams and draft package-level changes",
+        "audience": [
+          "Platform builders",
+          "Team leads"
+        ],
+        "highlights": [
+          "Audit active teams and model staffing changes",
+          "Produce package drafts and diffs for proposal review"
+        ],
+        "scenarios": [
+          {
+            "title": "Start from fleet gaps and vertical blueprints to audit t",
+            "description": "Start from fleet gaps and vertical blueprints to audit teams and draft package-level changes",
+            "prompt": "Help me with \"Fleet forging\": Start from fleet gaps and vertical blueprints to audit teams and draft package-level changes"
+          },
+          {
+            "title": "Audit active teams and model staffing changes",
+            "description": "Audit active teams and model staffing changes",
+            "prompt": "Help me with \"Fleet forging\": Audit active teams and model staffing changes"
+          }
+        ]
+      }
+    }
+  },
   "summary": "舰队铸造：跨域舰队构造流水线（fleet-architect + actions），承接 erp-team-forge / invest-team-forge / shared/harness-constructor。",
   "contract": {
     "input": "舰队缺口清单、现有编制/蓝图与要构造的垂直描述（含岗位、节奏、KPI 槽位、工具面与看板要求）",

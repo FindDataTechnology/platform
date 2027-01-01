@@ -3,9 +3,60 @@
   "id": "model-training-job",
   "name": "训练作业准备与外部执行",
   "description": "只准入已验证且 ready 的训练包，生成确定性训练作业清单，并记录外部 trainer 执行或预构建 adapter 的证据链。",
+  "presentation": {
+    "title": "训练作业准备与外部执行",
+    "tagline": "只接纳已验证的训练包，生成作业清单并记录外部训练证据",
+    "audience": [
+      "模型训练工程师",
+      "训练平台使用者"
+    ],
+    "highlights": [
+      "准入已验证且 ready 的训练包",
+      "生成确定性训练作业清单并追踪外部执行证据"
+    ],
+    "scenarios": [
+      {
+        "title": "只接纳已验证的训练包，生成作业清单并记录外部训练证据",
+        "description": "只接纳已验证的训练包，生成作业清单并记录外部训练证据",
+        "prompt": "请用「训练作业准备与外部执行」帮我：只接纳已验证的训练包，生成作业清单并记录外部训练证据。"
+      },
+      {
+        "title": "准入已验证且 ready 的训练包",
+        "description": "准入已验证且 ready 的训练包",
+        "prompt": "请用「训练作业准备与外部执行」帮我：准入已验证且 ready 的训练包。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Training job preparation & execution",
+        "tagline": "Admit only verified training packages, generate job manifests and record external trainer evidence",
+        "audience": [
+          "Model training engineers",
+          "Training platform users"
+        ],
+        "highlights": [
+          "Admit only verified, ready training packages",
+          "Generate deterministic job manifests and trace external execution"
+        ],
+        "scenarios": [
+          {
+            "title": "Admit only verified training packages, generate job mani",
+            "description": "Admit only verified training packages, generate job manifests and record external trainer evidence",
+            "prompt": "Help me with \"Training job preparation & execution\": Admit only verified training packages, generate job manifests and record external trainer evidence"
+          },
+          {
+            "title": "Admit only verified, ready training packages",
+            "description": "Admit only verified, ready training packages",
+            "prompt": "Help me with \"Training job preparation & execution\": Admit only verified, ready training packages"
+          }
+        ]
+      }
+    }
+  },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": {
     "input": "通过校验且 ready 的训练包、训练配置与外部 trainer 命令（或预构建 adapter 目录）。",
     "output": "含 package_id、dataset_id、文件 digest、配置 hash 与随机种子的训练作业/adapter 记录。",

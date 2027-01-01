@@ -574,7 +574,7 @@ export function AbilityPortfolioBoard({
                 <span className="font-medium">{localizeAbilityLabel(ability, locale)}</span>
                 <code className="font-mono text-[0.68rem] text-muted-foreground">{ability.id}</code>
                 {(ability.surfaces ?? []).map((surfaceKey) => (
-                  <span key={surfaceKey} className="rounded-full border border-border px-1.5 py-0.5 text-[0.62rem] text-muted-foreground">
+                  <span key={surfaceKey} className="inline-flex min-h-7 items-center rounded-full border border-border px-1.5 text-[0.62rem] text-muted-foreground">
                     {surfaceKey}
                   </span>
                 ))}

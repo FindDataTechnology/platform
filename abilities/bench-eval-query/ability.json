@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "bench-eval-query",
   "name": "评测批次查询",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "bench",
   "description": "经 zhiyantai MCP 的 pipeline_list 读取法律、政务、数据本体三域评测批次，统一返回 contract_type、rubric_name、score、n_passed、n_criteria 与 domain。",
   "summary": "评测批次查询：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -74,6 +74,124 @@
         ],
         "boundaries": [
           "評価データの読み取りのみで、新規の評価実行は行いません。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "统一读取法律、政务、数据本体三域的评测批次与通过率",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "评测批次的 contract_type、rubric_name、score、n_passed、n_criteria 与 domain",
+      "按域汇总的评测结果"
+    ],
+    "scenarios": [
+      {
+        "title": "统一读取法律、政务、数据本体三域的评测批次与通过率",
+        "description": "需要统一读取法律、政务、数据本体三域的评测批次与通过率时。",
+        "prompt": "请用「评测批次查询」帮我：统一读取法律、政务、数据本体三域的评测批次与通过率。"
+      },
+      {
+        "title": "评测批次的 contract_type、rubric_name、score、n_passed、n_criteri",
+        "description": "评测批次的 contract_type、rubric_name、score、n_passed、n_criteria 与 domain",
+        "prompt": "请用「评测批次查询」帮我：评测批次的 contract_type、rubric_name、score、n_passed、n_criteria 与 domain。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Reading evaluation batches and pass rates across the legal, government and ontology domains in one shape",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "contract_type, rubric_name, score, n_passed, n_criteria and domain per batch",
+          "Evaluation results grouped by domain"
+        ],
+        "scenarios": [
+          {
+            "title": "Reading evaluation batches and pass rates across the leg",
+            "description": "Reading evaluation batches and pass rates across the legal, government and ontology domains in one shape.",
+            "prompt": "Help me with \"Evaluation batch query\": Reading evaluation batches and pass rates across the legal, government and ontology domains in one shape"
+          },
+          {
+            "title": "contract_type, rubric_name, score, n_passed, n_criteria",
+            "description": "contract_type, rubric_name, score, n_passed, n_criteria and domain per batch",
+            "prompt": "Help me with \"Evaluation batch query\": contract_type, rubric_name, score, n_passed, n_criteria and domain per batch"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Para leer lotes de evaluación y tasas de aprobación de los dominios jurídico, público y ontológico con un formato común",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "contract_type, rubric_name, score, n_passed, n_criteria y domain por lote",
+          "Resultados de evaluación agrupados por dominio"
+        ],
+        "scenarios": [
+          {
+            "title": "Para leer lotes de evaluación y tasas de aprobación de l",
+            "description": "Para leer lotes de evaluación y tasas de aprobación de los dominios jurídico, público y ontológico con un formato común.",
+            "prompt": "Ayúdame con \"Consulta de lotes de evaluación\": Para leer lotes de evaluación y tasas de aprobación de los dominios jurídico, público y ontológico con un formato común"
+          },
+          {
+            "title": "contract_type, rubric_name, score, n_passed, n_criteria",
+            "description": "contract_type, rubric_name, score, n_passed, n_criteria y domain por lote",
+            "prompt": "Ayúdame con \"Consulta de lotes de evaluación\": contract_type, rubric_name, score, n_passed, n_criteria y domain por lote"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Pour lire les lots d'évaluation et taux de réussite des domaines juridique, public et ontologique dans un format unique",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "contract_type, rubric_name, score, n_passed, n_criteria et domain par lot",
+          "Résultats d'évaluation regroupés par domaine"
+        ],
+        "scenarios": [
+          {
+            "title": "Pour lire les lots d'évaluation et taux de réussite des",
+            "description": "Pour lire les lots d'évaluation et taux de réussite des domaines juridique, public et ontologique dans un format unique.",
+            "prompt": "Aidez-moi avec « Requête des lots d'évaluation » : Pour lire les lots d'évaluation et taux de réussite des domaines juridique, public et ontologique dans un format unique"
+          },
+          {
+            "title": "contract_type, rubric_name, score, n_passed, n_criteria",
+            "description": "contract_type, rubric_name, score, n_passed, n_criteria et domain par lot",
+            "prompt": "Aidez-moi avec « Requête des lots d'évaluation » : contract_type, rubric_name, score, n_passed, n_criteria et domain par lot"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "法務・行政・オントロジー三領域の評価バッチと合格率を統一形式で読みたい",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "バッチごとの contract_type・rubric_name・score・n_passed・n_criteria・domain",
+          "領域別に集計した評価結果"
+        ],
+        "scenarios": [
+          {
+            "title": "法務・行政・オントロジー三領域の評価バッチと合格率を統一形式で読みたい",
+            "description": "法務・行政・オントロジー三領域の評価バッチと合格率を統一形式で読みたいとき。",
+            "prompt": "「評価バッチ照会」で次を手伝ってください：法務・行政・オントロジー三領域の評価バッチと合格率を統一形式で読みたい"
+          },
+          {
+            "title": "バッチごとの contract_type・rubric_name・score・n_passed・n_criter",
+            "description": "バッチごとの contract_type・rubric_name・score・n_passed・n_criteria・domain",
+            "prompt": "「評価バッチ照会」で次を手伝ってください：バッチごとの contract_type・rubric_name・score・n_passed・n_criteria・domain"
+          }
         ]
       }
     }

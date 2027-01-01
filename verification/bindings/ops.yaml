@@ -57,12 +57,14 @@ bindings:
   scenario: A1
   title: 读面四态与 evidenceGap（含「有身份无心跳」）、账本不可读判 unknown、文本渲染可断言
   evidenceMode: real
-  note: A1/A2 由 ops-service 用例覆盖（含 reporting/no_heartbeat_ledger 与 unknown 降级）；A3 的输出格式由 test/ops-render.test.mjs 断言表头与行内容。
+  note: A1/A2 由 ops-service 用例覆盖（含 reporting/no_heartbeat_ledger 与 unknown 降级）；A3 的输出格式由 test/ops-render.test.mjs 断言表头与行内容。会话侧出口（ability op providers 的命名、read envelope、缺参拒绝、缺 sources）由 test/ops-ability-providers.test.mjs 盯住——读面接不上线，这条故事就等于没实现。
   tests:
   - kind: node
     file: test/ops-service.test.mjs
   - kind: node
     file: test/ops-render.test.mjs
+  - kind: node
+    file: test/ops-ability-providers.test.mjs
 - id: bind-tide-ops-actions
   blueprint: product-blueprints/ops.yaml
   story: us-controlled-component-install
@@ -73,3 +75,13 @@ bindings:
   tests:
   - kind: node
     file: test/ops-service.test.mjs
+- id: bind-tide-ops-join-gate
+  blueprint: product-blueprints/ops.yaml
+  story: us-machine-identity-per-host
+  scenario: A4
+  title: 机器凭据签发面只允许回环 + 人类账号，读面对 Agent 开放
+  evidenceMode: real
+  note: 来源是接线后的真实漏洞（未认证 POST /api/ops/join 回 201 + 明文 join token）。收口判定抽成 facet/ops-authorize.js 纯函数，test/ops-authorize.test.mjs 覆盖回环三种写法、内网/tailnet 拒绝、Agent 不签发、ops.view 不设限共 6 条。逆向证据：接线后真实例上 /api/ability-ops/tide-ops-capability/ops.nodes 返回 read-envelope/1 与 PG 逐条一致。
+  tests:
+  - kind: node
+    file: test/ops-authorize.test.mjs

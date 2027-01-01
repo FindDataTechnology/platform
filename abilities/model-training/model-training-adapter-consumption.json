@@ -3,9 +3,60 @@
   "id": "model-training-adapter-consumption",
   "name": "Active Adapter 只读消费解析",
   "description": "推理运行时通过只读解析契约获得与 registry active、provenance 和文件摘要一致的 adapter 加载计划；缺失或被篡改时 fail-closed。",
+  "presentation": {
+    "title": "Active Adapter 消费解析",
+    "tagline": "推理运行时按只读契约拿到与注册表一致的 adapter 加载计划，异常即拒绝",
+    "audience": [
+      "模型训练工程师",
+      "推理运行时开发者"
+    ],
+    "highlights": [
+      "对齐 active 指针、溯源与文件摘要",
+      "缺失或篡改时 fail-closed"
+    ],
+    "scenarios": [
+      {
+        "title": "推理运行时按只读契约拿到与注册表一致的 adapter 加载计划，异常即拒绝",
+        "description": "推理运行时按只读契约拿到与注册表一致的 adapter 加载计划，异常即拒绝",
+        "prompt": "请用「Active Adapter 消费解析」帮我：推理运行时按只读契约拿到与注册表一致的 adapter 加载计划，异常即拒绝。"
+      },
+      {
+        "title": "对齐 active 指针、溯源与文件摘要",
+        "description": "对齐 active 指针、溯源与文件摘要",
+        "prompt": "请用「Active Adapter 消费解析」帮我：对齐 active 指针、溯源与文件摘要。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Active adapter consumption",
+        "tagline": "Inference runtimes get a read-only adapter load plan consistent with the registry, failing closed on mismatch",
+        "audience": [
+          "Model training engineers",
+          "Inference runtime developers"
+        ],
+        "highlights": [
+          "Align active pointer, provenance and file digest",
+          "Fail closed when missing or tampered"
+        ],
+        "scenarios": [
+          {
+            "title": "Inference runtimes get a read-only adapter load plan con",
+            "description": "Inference runtimes get a read-only adapter load plan consistent with the registry, failing closed on mismatch",
+            "prompt": "Help me with \"Active adapter consumption\": Inference runtimes get a read-only adapter load plan consistent with the registry, failing closed on mismatch"
+          },
+          {
+            "title": "Align active pointer, provenance and file digest",
+            "description": "Align active pointer, provenance and file digest",
+            "prompt": "Help me with \"Active adapter consumption\": Align active pointer, provenance and file digest"
+          }
+        ]
+      }
+    }
+  },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": {
     "input": "当前 adapter registry、provenance 与文件摘要。",
     "output": "只读 adapter 加载计划，含 active adapter 的版本、基础模型/格式 provenance 与校验结论。",

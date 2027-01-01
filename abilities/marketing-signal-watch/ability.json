@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "marketing-signal-watch",
   "name": "营销信号观察",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "marketing",
   "description": "经 marketing-signals 只读面 signals_recent / signals_by_entity 查看近期与实体信号，逐条保留 provenance 与时间；不创建线索或战役。",
   "summary": "营销信号观察：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -75,6 +75,124 @@
         ],
         "boundaries": [
           "読み取り専用の観察で、リードやキャンペーンは作成しません。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "查看近期与实体相关的营销信号并保留来源与时间",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "近期信号与实体信号（signals_recent / signals_by_entity）",
+      "逐条 provenance 与时间"
+    ],
+    "scenarios": [
+      {
+        "title": "查看近期与实体相关的营销信号并保留来源与时间",
+        "description": "需要查看近期与实体相关的营销信号并保留来源与时间时。",
+        "prompt": "请用「营销信号观察」帮我：查看近期与实体相关的营销信号并保留来源与时间。"
+      },
+      {
+        "title": "近期信号与实体信号（signals_recent / signals_by_entity）",
+        "description": "近期信号与实体信号（signals_recent / signals_by_entity）",
+        "prompt": "请用「营销信号观察」帮我：近期信号与实体信号（signals_recent / signals_by_entity）。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Reviewing recent and entity-level marketing signals while keeping provenance and timestamps",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Recent and per-entity signals (signals_recent / signals_by_entity)",
+          "Provenance and time for every item"
+        ],
+        "scenarios": [
+          {
+            "title": "Reviewing recent and entity-level marketing signals whil",
+            "description": "Reviewing recent and entity-level marketing signals while keeping provenance and timestamps.",
+            "prompt": "Help me with \"Marketing signal watch\": Reviewing recent and entity-level marketing signals while keeping provenance and timestamps"
+          },
+          {
+            "title": "Recent and per-entity signals (signals_recent / signals_",
+            "description": "Recent and per-entity signals (signals_recent / signals_by_entity)",
+            "prompt": "Help me with \"Marketing signal watch\": Recent and per-entity signals (signals_recent / signals_by_entity)"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Para revisar señales de marketing recientes y por entidad conservando procedencia y fecha",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "Señales recientes y por entidad (signals_recent / signals_by_entity)",
+          "Procedencia y hora para cada elemento"
+        ],
+        "scenarios": [
+          {
+            "title": "Para revisar señales de marketing recientes y por entida",
+            "description": "Para revisar señales de marketing recientes y por entidad conservando procedencia y fecha.",
+            "prompt": "Ayúdame con \"Vigilancia de señales de marketing\": Para revisar señales de marketing recientes y por entidad conservando procedencia y fecha"
+          },
+          {
+            "title": "Señales recientes y por entidad (signals_recent / signal",
+            "description": "Señales recientes y por entidad (signals_recent / signals_by_entity)",
+            "prompt": "Ayúdame con \"Vigilancia de señales de marketing\": Señales recientes y por entidad (signals_recent / signals_by_entity)"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Pour examiner les signaux marketing récents et par entité en conservant provenance et horodatage",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "Signaux récents et par entité (signals_recent / signals_by_entity)",
+          "Provenance et horodatage pour chaque élément"
+        ],
+        "scenarios": [
+          {
+            "title": "Pour examiner les signaux marketing récents et par entit",
+            "description": "Pour examiner les signaux marketing récents et par entité en conservant provenance et horodatage.",
+            "prompt": "Aidez-moi avec « Veille des signaux marketing » : Pour examiner les signaux marketing récents et par entité en conservant provenance et horodatage"
+          },
+          {
+            "title": "Signaux récents et par entité (signals_recent / signals_",
+            "description": "Signaux récents et par entité (signals_recent / signals_by_entity)",
+            "prompt": "Aidez-moi avec « Veille des signaux marketing » : Signaux récents et par entité (signals_recent / signals_by_entity)"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "直近のマーケティングシグナルやエンティティ単位のシグナルを、出典と時刻付きで確認したい",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "直近およびエンティティ別シグナル（signals_recent / signals_by_entity）",
+          "項目ごとの provenance と時刻"
+        ],
+        "scenarios": [
+          {
+            "title": "直近のマーケティングシグナルやエンティティ単位のシグナルを、出典と時刻付きで確認したい",
+            "description": "直近のマーケティングシグナルやエンティティ単位のシグナルを、出典と時刻付きで確認したいとき。",
+            "prompt": "「マーケティングシグナル監視」で次を手伝ってください：直近のマーケティングシグナルやエンティティ単位のシグナルを、出典と時刻付きで確認したい"
+          },
+          {
+            "title": "直近およびエンティティ別シグナル（signals_recent / signals_by_entity）",
+            "description": "直近およびエンティティ別シグナル（signals_recent / signals_by_entity）",
+            "prompt": "「マーケティングシグナル監視」で次を手伝ってください：直近およびエンティティ別シグナル（signals_recent / signals_by_entity）"
+          }
         ]
       }
     }

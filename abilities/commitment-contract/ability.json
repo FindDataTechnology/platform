@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "commitment-contract",
   "name": "承诺契约",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "commitment-market",
   "description": "把招聘岗位写成交付物、验收判据、期限与在险额明确的可裁承诺，并输出可供应征方复跑的契约草案；不编造缺失的岗位条件。",
   "summary": "承诺契约：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -75,6 +75,124 @@
         ],
         "boundaries": [
           "欠けた求人条件を捏造せず、不足は明示します。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "把一个招聘岗位写成交付物、验收判据、期限与在险额明确的可裁承诺",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "可裁承诺契约草案（交付物、验收判据、期限、在险额）",
+      "可供应征方复跑的契约草案"
+    ],
+    "scenarios": [
+      {
+        "title": "把一个招聘岗位写成交付物、验收判据、期限与在险额明确的可裁承诺",
+        "description": "要把一个招聘岗位写成交付物、验收判据、期限与在险额明确的可裁承诺时。",
+        "prompt": "请用「承诺契约」帮我：把一个招聘岗位写成交付物、验收判据、期限与在险额明确的可裁承诺。"
+      },
+      {
+        "title": "可裁承诺契约草案（交付物、验收判据、期限、在险额）",
+        "description": "可裁承诺契约草案（交付物、验收判据、期限、在险额）",
+        "prompt": "请用「承诺契约」帮我：可裁承诺契约草案（交付物、验收判据、期限、在险额）。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Turning a job into an adjudicable commitment with deliverables, acceptance criteria, deadline and amount at stake",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Adjudicable commitment draft (deliverables, criteria, deadline, stake)",
+          "A draft the applicant can re-run"
+        ],
+        "scenarios": [
+          {
+            "title": "Turning a job into an adjudicable commitment with delive",
+            "description": "Turning a job into an adjudicable commitment with deliverables, acceptance criteria, deadline and amount at stake.",
+            "prompt": "Help me with \"Commitment contract\": Turning a job into an adjudicable commitment with deliverables, acceptance criteria, deadline and amount at stake"
+          },
+          {
+            "title": "Adjudicable commitment draft (deliverables, criteria, de",
+            "description": "Adjudicable commitment draft (deliverables, criteria, deadline, stake)",
+            "prompt": "Help me with \"Commitment contract\": Adjudicable commitment draft (deliverables, criteria, deadline, stake)"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Hay que convertir un puesto en un compromiso adjudicable con entregables, criterios de aceptación, plazo y monto en riesgo",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "Borrador de compromiso adjudicable (entregables, criterios, plazo, riesgo)",
+          "Borrador que el candidato puede volver a ejecutar"
+        ],
+        "scenarios": [
+          {
+            "title": "Hay que convertir un puesto en un compromiso adjudicable",
+            "description": "Hay que convertir un puesto en un compromiso adjudicable con entregables, criterios de aceptación, plazo y monto en riesgo.",
+            "prompt": "Ayúdame con \"Contrato de compromiso\": Hay que convertir un puesto en un compromiso adjudicable con entregables, criterios de aceptación, plazo y monto en riesgo"
+          },
+          {
+            "title": "Borrador de compromiso adjudicable (entregables, criteri",
+            "description": "Borrador de compromiso adjudicable (entregables, criterios, plazo, riesgo)",
+            "prompt": "Ayúdame con \"Contrato de compromiso\": Borrador de compromiso adjudicable (entregables, criterios, plazo, riesgo)"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Il faut transformer un poste en engagement arbitrable avec livrables, critères d'acceptation, délai et montant en jeu",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "Brouillon d'engagement arbitrable (livrables, critères, délai, enjeu)",
+          "Brouillon rejouable par le candidat"
+        ],
+        "scenarios": [
+          {
+            "title": "Il faut transformer un poste en engagement arbitrable av",
+            "description": "Il faut transformer un poste en engagement arbitrable avec livrables, critères d'acceptation, délai et montant en jeu.",
+            "prompt": "Aidez-moi avec « Contrat d'engagement » : Il faut transformer un poste en engagement arbitrable avec livrables, critères d'acceptation, délai et montant en jeu"
+          },
+          {
+            "title": "Brouillon d'engagement arbitrable (livrables, critères",
+            "description": "Brouillon d'engagement arbitrable (livrables, critères, délai, enjeu)",
+            "prompt": "Aidez-moi avec « Contrat d'engagement » : Brouillon d'engagement arbitrable (livrables, critères, délai, enjeu)"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "求人を、成果物・受入基準・期限・リスク額を明確にした裁定可能な約束として書く",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "裁定可能な約束ドラフト（成果物・受入基準・期限・リスク額）",
+          "応募者が再実行できるドラフト"
+        ],
+        "scenarios": [
+          {
+            "title": "求人を、成果物・受入基準・期限・リスク額を明確にした裁定可能な約束として書く",
+            "description": "求人を、成果物・受入基準・期限・リスク額を明確にした裁定可能な約束として書くとき。",
+            "prompt": "「コミットメント契約」で次を手伝ってください：求人を、成果物・受入基準・期限・リスク額を明確にした裁定可能な約束として書く"
+          },
+          {
+            "title": "裁定可能な約束ドラフト（成果物・受入基準・期限・リスク額）",
+            "description": "裁定可能な約束ドラフト（成果物・受入基準・期限・リスク額）",
+            "prompt": "「コミットメント契約」で次を手伝ってください：裁定可能な約束ドラフト（成果物・受入基準・期限・リスク額）"
+          }
         ]
       }
     }

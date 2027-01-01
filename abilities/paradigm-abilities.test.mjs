@@ -26,12 +26,12 @@ const CASES = {
 };
 
 for (const [id, expected] of Object.entries(CASES)) {
-  test(`${id}@1.0.0 passes kernel and composition validation`, () => {
+  test(`${id}@1.1.0 passes kernel and composition validation`, () => {
     const file = path.join(here, id, "ability.json");
     assert.ok(fs.existsSync(file), `missing ${file}`);
     const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
     assert.equal(manifest.id, id);
-    assert.equal(manifest.version, "1.0.0");
+    assert.equal(manifest.version, "1.1.0");
     const kernel = validateAbilityManifest(manifest);
     assert.equal(kernel.ok, true, JSON.stringify(kernel.errors));
     const composition = validateAbilityComposition(manifest, { root });

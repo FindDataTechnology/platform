@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "base-workspace-assembly",
   "name": "按角色装配工作区",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "yizuo-platform",
   "description": "按角色装配套装、专家与首屏，按模板实例化智能体团队并值守，核查工作面、运行记录、RBAC 权限裁决与用量结算。",
   "summary": "按角色装配工作区：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -76,6 +76,124 @@
         ],
         "boundaries": [
           "装備はテンプレートとロール定義に従い、権限裁定と利用量はプラットフォームの実記録に基づきます。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "按角色装配套装、专家与首屏，按模板组建智能体团队并值守",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "按角色的套装、专家与首屏装配",
+      "按模板实例化的团队、值守、工作面与 RBAC 用量核查"
+    ],
+    "scenarios": [
+      {
+        "title": "按角色装配套装、专家与首屏，按模板组建智能体团队并值守",
+        "description": "要按角色装配套装、专家与首屏，按模板实例化智能体团队并值守时。",
+        "prompt": "请用「按角色装配工作区」帮我：按角色装配套装、专家与首屏，按模板组建智能体团队并值守。"
+      },
+      {
+        "title": "按角色的套装、专家与首屏装配",
+        "description": "按角色的套装、专家与首屏装配",
+        "prompt": "请用「按角色装配工作区」帮我：按角色的套装、专家与首屏装配。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Assembling packs, experts and first screens by role, instantiating agent teams from templates and keeping watch",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Role-based assembly of packs, experts and first screen",
+          "Template-instantiated teams, watch duty, workspace/RBAC/usage checks"
+        ],
+        "scenarios": [
+          {
+            "title": "Assembling packs, experts and first screens by role, ins",
+            "description": "Assembling packs, experts and first screens by role, instantiating agent teams from templates and keeping watch.",
+            "prompt": "Help me with \"Role workspace assembly\": Assembling packs, experts and first screens by role, instantiating agent teams from templates and keeping watch"
+          },
+          {
+            "title": "Role-based assembly of packs, experts and first screen",
+            "description": "Role-based assembly of packs, experts and first screen",
+            "prompt": "Help me with \"Role workspace assembly\": Role-based assembly of packs, experts and first screen"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Hay que ensamblar packs, expertos y pantalla inicial por rol, e instanciar equipos de agentes a partir de plantillas con vigilancia",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "Ensamblaje por rol de packs, expertos y pantalla inicial",
+          "Equipos instanciados, guardia, verificación de espacio/RBAC/uso"
+        ],
+        "scenarios": [
+          {
+            "title": "Hay que ensamblar packs, expertos y pantalla inicial por",
+            "description": "Hay que ensamblar packs, expertos y pantalla inicial por rol, e instanciar equipos de agentes a partir de plantillas con vigilancia.",
+            "prompt": "Ayúdame con \"Ensamblaje del espacio de trabajo por rol\": Hay que ensamblar packs, expertos y pantalla inicial por rol, e instanciar equipos de agentes a partir de plantillas con vigilancia"
+          },
+          {
+            "title": "Ensamblaje por rol de packs, expertos y pantalla inicial",
+            "description": "Ensamblaje por rol de packs, expertos y pantalla inicial",
+            "prompt": "Ayúdame con \"Ensamblaje del espacio de trabajo por rol\": Ensamblaje por rol de packs, expertos y pantalla inicial"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Il faut assembler packs, experts et écran d'accueil par rôle, instancier des équipes d'agents depuis des modèles et assurer la veille",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "Assemblage par rôle des packs, experts et écran d'accueil",
+          "Équipes instanciées, veille, contrôles espace/RBAC/usage"
+        ],
+        "scenarios": [
+          {
+            "title": "Il faut assembler packs, experts et écran d'accueil par",
+            "description": "Il faut assembler packs, experts et écran d'accueil par rôle, instancier des équipes d'agents depuis des modèles et assurer la veille.",
+            "prompt": "Aidez-moi avec « Assemblage de l'espace de travail par rôle » : Il faut assembler packs, experts et écran d'accueil par rôle, instancier des équipes d'agents depuis des modèles et assurer la veille"
+          },
+          {
+            "title": "Assemblage par rôle des packs, experts et écran d'accuei",
+            "description": "Assemblage par rôle des packs, experts et écran d'accueil",
+            "prompt": "Aidez-moi avec « Assemblage de l'espace de travail par rôle » : Assemblage par rôle des packs, experts et écran d'accueil"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "ロール別にパック・エキスパート・初期画面を装備し、テンプレートからエージェントチームを立ち上げて見守りたい",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "ロール別のパック／エキスパート／初期画面の装備",
+          "テンプレートから生成したチーム、見守り、作業面・RBAC・利用量の確認"
+        ],
+        "scenarios": [
+          {
+            "title": "ロール別にパック・エキスパート・初期画面を装備し、テンプレートからエージェントチームを立ち上げて見守りたい",
+            "description": "ロール別にパック・エキスパート・初期画面を装備し、テンプレートからエージェントチームを立ち上げて見守りたいとき。",
+            "prompt": "「ロール別ワークスペース組立」で次を手伝ってください：ロール別にパック・エキスパート・初期画面を装備し、テンプレートからエージェントチームを立ち上げて見守りたい"
+          },
+          {
+            "title": "ロール別のパック／エキスパート／初期画面の装備",
+            "description": "ロール別のパック／エキスパート／初期画面の装備",
+            "prompt": "「ロール別ワークスペース組立」で次を手伝ってください：ロール別のパック／エキスパート／初期画面の装備"
+          }
         ]
       }
     }

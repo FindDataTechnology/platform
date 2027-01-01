@@ -1,0 +1,85 @@
+{
+  "schema": "ability/1",
+  "id": "commercial-analysis-store",
+  "name": "商业分析 · 单店经营与商业计划",
+  "description": "单店/开店经营体检与商业计划书草稿能力",
+  "presentation": {
+    "title": "单店经营与商业计划",
+    "tagline": "做单店经营体检，并起草一份开店商业计划书",
+    "audience": [
+      "门店经营者",
+      "创业开店团队"
+    ],
+    "highlights": [
+      "四段式单店经营体检",
+      "生成开店商业计划书草稿"
+    ],
+    "scenarios": [
+      {
+        "title": "做单店经营体检，并起草一份开店商业计划书",
+        "description": "做单店经营体检，并起草一份开店商业计划书",
+        "prompt": "请用「单店经营与商业计划」帮我：做单店经营体检，并起草一份开店商业计划书。"
+      },
+      {
+        "title": "四段式单店经营体检",
+        "description": "四段式单店经营体检",
+        "prompt": "请用「单店经营与商业计划」帮我：四段式单店经营体检。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Store operations & business plan",
+        "tagline": "Run a single-store health check and draft a business plan for opening or operating a store",
+        "audience": [
+          "Store operators",
+          "Founders planning a store"
+        ],
+        "highlights": [
+          "Four-part single-store health check",
+          "Draft a store-opening business plan"
+        ],
+        "scenarios": [
+          {
+            "title": "Run a single-store health check and draft a business pla",
+            "description": "Run a single-store health check and draft a business plan for opening or operating a store",
+            "prompt": "Help me with \"Store operations & business plan\": Run a single-store health check and draft a business plan for opening or operating a store"
+          },
+          {
+            "title": "Four-part single-store health check",
+            "description": "Four-part single-store health check",
+            "prompt": "Help me with \"Store operations & business plan\": Four-part single-store health check"
+          }
+        ]
+      }
+    }
+  },
+  "version": "1.1.0",
+  "owner": "finddata/commercial-analysis",
+  "domain": "commercial-analysis",
+  "contract": {
+    "input": "门店位置 / 经营参数 / 开店目标",
+    "output": "四段式单店体检 + 商业计划书草稿",
+    "verifiers": [
+      "金额/比率由计算器产出",
+      "缺基数显式标注",
+      "财务预测含假设/情景/敏感性"
+    ],
+    "boundary": "不承诺盈利；模板待建处显式标注"
+  },
+  "skills": [
+    {
+      "name": "info-source-dashboard",
+      "content": "---\nname: info-source-dashboard\ndescription: 商业分析的信息源与看板装配（试点适配）\n---\n\n# 信息源与看板装配（pilot adapter）\n\n先给信息源地图：数据源、指标、地区/年份口径、工具、已取到/未取到/缺口；再定义看板指标与每个数字的来源/期数要求。\n\n- 参考真源：`~/finddata/fd-find-data-business-mcp/README.md`、`~/finddata/fd-open-data-mcp/README.md`。\n- 缺口必须显式标注；不得用模型记忆补数字。\n- 边界：不直接伪造业务结论；输出供后续 ability 消费。"
+    },
+    {
+      "name": "store-business-checkup",
+      "content": "---\nname: store-business-checkup\ndescription: 单店/开店经营分析（试点适配）\n---\n\n# 单店生意体检（pilot adapter）\n\n按四段式执行：问诊建档 → 单店算账 → 行业信号对照 → 行动清单。\n\n- 真源技能：`~/finddata/fd-vertical-packs/skills/mb-business-checkup/SKILL.md` 及三个计算器（breakeven / margin-structure / cashflow-terms）。\n- 金额/比率必须由计算器产出并附公式、输入、来源；缺基数标〔待算〕或 blocked。\n- 工商批次 2023、无注销/关店口径；不得编造关店数/实时客流/租金；代理信号标「反映什么·不等于什么」。"
+    },
+    {
+      "name": "business-plan-draft",
+      "content": "---\nname: business-plan-draft\ndescription: 商业计划书草稿（试点适配，模板待建）\n---\n\n# 商业计划书草稿（pilot adapter）\n\n把已有信息源、单店/公司/行业证据整理为结构化商业计划书：摘要/问题/市场/竞争/产品/商业模式/运营/财务假设与情景/风险/里程碑/行动。\n\n- 财务预测必须写假设、情景与敏感性；不承诺盈利。\n- 仓库尚无专用模板 → 必须标「模板待建」，不得伪称已有专用 skill。\n- 缺数据处标缺口，不补造。"
+    }
+  ],
+  "permissions": []
+}

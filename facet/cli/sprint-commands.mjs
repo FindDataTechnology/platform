@@ -102,9 +102,9 @@ import {
   summarizeSprintPackets,
   refreshSprintStats,
   decideSprintGate,
-  classifySprintFailure,
   failureInfoOfPacket,
 } from "../../lib/facet-sprint.js";
+import { classifyHarnessFailure } from "../../lib/harness-failure-profiles.js";
 
 const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "no-domain-patterns", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-auto-verify", "no-auto-cleanup", "no-push", "revoke", "no-history", "all-sprints", "clear", "write", "fill", "approve", "reset", "observe", "land", "all", "prune-branches", "apply", "include-dirty"]);
 // Candidate ids already covered by a prior/active sprint in these states are
@@ -1020,7 +1020,14 @@ function resetStaleRunningPackets(sprint, persist) {
   return reset;
 }
 
-function isTransientAcpError(text) {
+// 失败判定优先级（用户 2027-01-02）：先看 harness 自己的失败画像
+// （lib/harness-failure-profiles.js，单 Harness / 单 ACP 通道的特异化行为），
+// 命中就用画像的判定；没命中才落到通用表（classifySprintFailure，所有 harness
+// 都适用的兜底）。所以下面三个 *AcpError 都带 harness 参数，且 harness 判定
+// 永远优先于通用正则。
+function isTransientAcpError(text, harness = null) {
+  const verdict = classifyHarnessFailure(text, { harness });
+  if (verdict.source === "harness") return verdict.kind === "transient" && !verdict.noInPacketRetry;
   return /MCP servers did not become ready in time|ACP Internal error|ACP "invalid argument"|ACP agent exited \(code \d+|ACP agent exited \(signal|Local execution is unavailable|SSE open failed|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up|fetch failed|rate limit|too many requests|\b429\b|overloaded|temporarily unavailable|No space left on device/i.test(String(text ?? ""));
 }
 
@@ -1028,20 +1035,22 @@ function isTransientAcpError(text) {
 // session (e.g. Doubao CLI local storage full → `"invalid argument"` on
 // session/new), not that one packet's task is bad. These must never burn a
 // queued packet into `failed`: requeue the packet and trip a circuit breaker.
-function isSystemicAcpError(text) {
+// harness_unavailable（画像判的「该 harness 运行时起不来」）同样只能 requeue。
+function isSystemicAcpError(text, harness = null) {
   // Keep this aligned with classifySprintFailure's systemic bucket: errors like
   // `ACP session/new The requested permission mode is unavailable.` mean the
   // ACP runtime is broken for every session, so the packet must be requeued
   // (and counted toward the circuit breaker) rather than burned into `failed`.
-  return classifySprintFailure(text).kind === "systemic";
+  const verdict = classifyHarnessFailure(text, { harness });
+  return verdict.kind === "systemic" || verdict.kind === "harness_unavailable";
 }
 
 function isImmediateSystemicAcpError(text) {
   return /ACP "invalid argument"/i.test(String(text ?? ""));
 }
 
-function markFailureClassification(packet, errorText) {
-  const info = classifySprintFailure(errorText);
+function markFailureClassification(packet, errorText, harness = null) {
+  const info = classifyHarnessFailure(errorText, { harness });
   packet.failureKind = info.kind;
   packet.failureRetryable = info.retryable;
   return info;
@@ -1362,9 +1371,14 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
         if (session.ok && session.result) break;
         if (session.quotaExhausted || session.timedOut) break;
         const errText = [session.stderr, session.stdout, session.result?.text].filter(Boolean).join("\n");
+        // harness 画像判的「该 harness 运行时不可用」（如 doubao 共享服务起不来）：
+        // 包内 3 次 × 15s 原地重试只是白等（实测一次失败 5 分半），直接回
+        // runOnePacket requeue → worker 按 harness 级停顿处理（见 worker 循环）。
+        const verdict = classifyHarnessFailure(errText, { harness });
+        if (verdict.kind === "harness_unavailable") return { kind: "requeue", errText };
         if (isImmediateSystemicAcpError(errText)) return { kind: "requeue", errText };
         if (isCircuitOpen?.()) break;
-        if (!isTransientAcpError(errText) || attempt >= maxTransient) break;
+        if (!isTransientAcpError(errText, harness) || attempt >= maxTransient) break;
         packet.lastError = `transient ACP failure; retry ${attempt + 1}/${maxTransient}: ${errText.trim().slice(-280)}`;
         refreshSprintStats(sprint);
         persist();
@@ -1382,9 +1396,9 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       }
       if (!session.ok || !session.result) {
         const finalErr = [session.stderr, session.stdout, session.result?.text].filter(Boolean).join("\n") || "facet chat failed";
-        if (isSystemicAcpError(finalErr)) return { kind: "requeue", errText: finalErr };
+        if (isSystemicAcpError(finalErr, harness)) return { kind: "requeue", errText: finalErr };
         const error = String(session.stderr || session.stdout || "facet chat failed").slice(-800);
-        markFailureClassification(packet, finalErr);
+        markFailureClassification(packet, finalErr, harness);
         return { kind: "stop", status: "failed", error };
       }
       return {
@@ -2363,6 +2377,10 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
     };
     const systemicThreshold = Math.max(1, Number(env.FACET_SPRINT_SYSTEMIC_FAILURE_THRESHOLD ?? 3) || 3);
     const systemicWindowMs = Math.max(1000, Number(env.FACET_SPRINT_SYSTEMIC_FAILURE_WINDOW_MS ?? 180000) || 180000);
+    // harness 画像判的「该 harness 运行时不可用」（例：doubao 共享服务起不来）：
+    // 熔断后不再 60s 就重启试探（实测一坏几小时，60s 一轮只是把一批包反复烧一遍），
+    // 按 harness 级冷却停顿；supervisor 读 systemicPause.cooldownMs 决定多久后再起。
+    const harnessUnavailableCooldownMs = Math.max(60000, Number(env.FACET_SPRINT_HARNESS_UNAVAILABLE_COOLDOWN_MS ?? 600000) || 600000);
     const systemicFailures = [];
     // A packet interrupted by a session timeout (or quota stall) should be picked
     // up by a free slot right away instead of idling until the whole run drains
@@ -2462,17 +2480,26 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
         } finally {
           if (globalSlotLease) globalSlotLease.release();
         }
-        if (done.status === "queued" && isSystemicAcpError(done.lastError)) {
+        // 失败判定的 harness 优先：同一句 lastError，先看 harness 自己的画像
+        // （lib/harness-failure-profiles.js）说什么；没命中才落通用 systemic。
+        const doneVerdict = done.status === "queued" ? classifyHarnessFailure(done.lastError, { harness }) : null;
+        if (doneVerdict && (doneVerdict.kind === "systemic" || doneVerdict.kind === "harness_unavailable")) {
+          const harnessUnavailable = doneVerdict.kind === "harness_unavailable";
           const now = Date.now();
           systemicFailures.push(now);
           while (systemicFailures.length && systemicFailures[0] < now - systemicWindowMs) systemicFailures.shift();
           if (!systemicPause && systemicFailures.length >= systemicThreshold) {
             systemicPause = {
-              reason: "systemic_acp_failure",
+              reason: harnessUnavailable ? "harness_unavailable" : "systemic_acp_failure",
               count: systemicFailures.length,
               windowMs: systemicWindowMs,
               sample: String(done.lastError).slice(-300),
               at: now,
+              // harness 运行时不可用（例：doubao 共享服务起不来）不是 60s 能缓过来的：
+              // 熔断后按 harness 级冷却停顿，supervisor 读 cooldownMs 决定多久后再起。
+              ...(harnessUnavailable
+                ? { harness: doneVerdict.harness, ruleId: doneVerdict.ruleId, harnessReason: doneVerdict.reason, cooldownMs: harnessUnavailableCooldownMs }
+                : {}),
             };
             try {
               storagePrune = pruneDoubaoAcpLocalStorage({ env, sprintRoot: dir ?? sprint._recordDir ?? sprintStoreDir(env) });

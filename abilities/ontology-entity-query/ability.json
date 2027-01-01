@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "ontology-entity-query",
   "name": "本体与实体查询",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "data-ontology",
   "description": "读取数据本体域的实体声明（external_key、kind、tier、keys、display_columns），按 silver/gold 单元质量门判断能否代表 actor 执行；gold 必须人工签名。",
   "summary": "本体与实体查询：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -75,6 +75,124 @@
         ],
         "boundaries": [
           "gold は必ず人工署名が必要で、システムが自動付与することはありません。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "查询数据本体中的实体声明，判断它能否按质量门代表角色执行",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "实体声明（external_key、kind、tier、keys、display_columns）",
+      "按 silver/gold 质量门的可否代表判断（gold 需人工签名）"
+    ],
+    "scenarios": [
+      {
+        "title": "查询数据本体中的实体声明，判断它能否按质量门代表角色执行",
+        "description": "需要读取数据本体域的实体声明，判断某实体能否按 silver/gold 质量门代表 actor 执行时。",
+        "prompt": "请用「本体与实体查询」帮我：查询数据本体中的实体声明，判断它能否按质量门代表角色执行。"
+      },
+      {
+        "title": "实体声明（external_key、kind、tier、keys、display_columns）",
+        "description": "实体声明（external_key、kind、tier、keys、display_columns）",
+        "prompt": "请用「本体与实体查询」帮我：实体声明（external_key、kind、tier、keys、display_columns）。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Reading entity declarations in the ontology domain to decide whether an entity can act as an actor under the silver/gold quality gate",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Entity declarations (external_key, kind, tier, keys, display_columns)",
+          "Silver/gold gate decision on actor eligibility (gold needs a human signature)"
+        ],
+        "scenarios": [
+          {
+            "title": "Reading entity declarations in the ontology domain to de",
+            "description": "Reading entity declarations in the ontology domain to decide whether an entity can act as an actor under the silver/gold quality gate.",
+            "prompt": "Help me with \"Ontology & entity query\": Reading entity declarations in the ontology domain to decide whether an entity can act as an actor under the silver/gold quality gate"
+          },
+          {
+            "title": "Entity declarations (external_key, kind, tier, keys, dis",
+            "description": "Entity declarations (external_key, kind, tier, keys, display_columns)",
+            "prompt": "Help me with \"Ontology & entity query\": Entity declarations (external_key, kind, tier, keys, display_columns)"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Para leer declaraciones de entidades del dominio ontológico y decidir si una entidad puede actuar como actor según la compuerta silver/gold",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "Declaraciones de entidades (external_key, kind, tier, keys, display_columns)",
+          "Decisión de elegibilidad por compuerta silver/gold (gold requiere firma humana)"
+        ],
+        "scenarios": [
+          {
+            "title": "Para leer declaraciones de entidades del dominio ontológ",
+            "description": "Para leer declaraciones de entidades del dominio ontológico y decidir si una entidad puede actuar como actor según la compuerta silver/gold.",
+            "prompt": "Ayúdame con \"Consulta de ontología y entidades\": Para leer declaraciones de entidades del dominio ontológico y decidir si una entidad puede actuar como actor según la compuerta silver/gold"
+          },
+          {
+            "title": "Declaraciones de entidades (external_key, kind, tier, ke",
+            "description": "Declaraciones de entidades (external_key, kind, tier, keys, display_columns)",
+            "prompt": "Ayúdame con \"Consulta de ontología y entidades\": Declaraciones de entidades (external_key, kind, tier, keys, display_columns)"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Pour lire les déclarations d'entités du domaine ontologique et décider si une entité peut agir comme acteur selon le seuil silver/gold",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "Déclarations d'entités (external_key, kind, tier, keys, display_columns)",
+          "Décision d'éligibilité silver/gold (gold exige une signature humaine)"
+        ],
+        "scenarios": [
+          {
+            "title": "Pour lire les déclarations d'entités du domaine ontologi",
+            "description": "Pour lire les déclarations d'entités du domaine ontologique et décider si une entité peut agir comme acteur selon le seuil silver/gold.",
+            "prompt": "Aidez-moi avec « Requête d'ontologie et d'entités » : Pour lire les déclarations d'entités du domaine ontologique et décider si une entité peut agir comme acteur selon le seuil silver/gold"
+          },
+          {
+            "title": "Déclarations d'entités (external_key, kind, tier, keys",
+            "description": "Déclarations d'entités (external_key, kind, tier, keys, display_columns)",
+            "prompt": "Aidez-moi avec « Requête d'ontologie et d'entités » : Déclarations d'entités (external_key, kind, tier, keys, display_columns)"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "オントロジー領域のエンティティ宣言を読み、silver/gold 品質ゲートの下で actor として実行可能か判断したい",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "エンティティ宣言（external_key、kind、tier、keys、display_columns）",
+          "silver/gold ゲートによる実行可否の判断（gold は人工署名が必要）"
+        ],
+        "scenarios": [
+          {
+            "title": "オントロジー領域のエンティティ宣言を読み、silver/gold 品質ゲートの下で actor として実行可能か",
+            "description": "オントロジー領域のエンティティ宣言を読み、silver/gold 品質ゲートの下で actor として実行可能か判断したいとき。",
+            "prompt": "「オントロジーとエンティティ照会」で次を手伝ってください：オントロジー領域のエンティティ宣言を読み、silver/gold 品質ゲートの下で actor として実行可能か判断したい"
+          },
+          {
+            "title": "エンティティ宣言（external_key、kind、tier、keys、display_columns）",
+            "description": "エンティティ宣言（external_key、kind、tier、keys、display_columns）",
+            "prompt": "「オントロジーとエンティティ照会」で次を手伝ってください：エンティティ宣言（external_key、kind、tier、keys、display_columns）"
+          }
         ]
       }
     }

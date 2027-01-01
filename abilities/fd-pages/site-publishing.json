@@ -3,9 +3,60 @@
   "id": "site-publishing",
   "name": "fd-pages 站点发布与分享",
   "description": "通过 fd-pages 应用层控制面发布静态站点、管理版本与受控分享、配置站点级部署令牌与 Git 自动化部署、绑定自定义域名，并执行站点级备份导出与恢复校验。",
+  "presentation": {
+    "title": "站点发布与分享",
+    "tagline": "发布静态站点，管理版本、受控分享、自定义域名与备份恢复",
+    "audience": [
+      "内容运营",
+      "站点构建者"
+    ],
+    "highlights": [
+      "发布站点并管理版本与受控分享",
+      "配置部署令牌、Git 自动部署与自定义域名"
+    ],
+    "scenarios": [
+      {
+        "title": "发布静态站点，管理版本、受控分享、自定义域名与备份恢复",
+        "description": "发布静态站点，管理版本、受控分享、自定义域名与备份恢复",
+        "prompt": "请用「站点发布与分享」帮我：发布静态站点，管理版本、受控分享、自定义域名与备份恢复。"
+      },
+      {
+        "title": "发布站点并管理版本与受控分享",
+        "description": "发布站点并管理版本与受控分享",
+        "prompt": "请用「站点发布与分享」帮我：发布站点并管理版本与受控分享。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Site publishing & sharing",
+        "tagline": "Publish static sites and manage versions, controlled sharing, custom domains and backup recovery",
+        "audience": [
+          "Content operators",
+          "Site builders"
+        ],
+        "highlights": [
+          "Publish sites and manage versions and controlled sharing",
+          "Configure deploy tokens, Git auto-deploy and custom domains"
+        ],
+        "scenarios": [
+          {
+            "title": "Publish static sites and manage versions, controlled sha",
+            "description": "Publish static sites and manage versions, controlled sharing, custom domains and backup recovery",
+            "prompt": "Help me with \"Site publishing & sharing\": Publish static sites and manage versions, controlled sharing, custom domains and backup recovery"
+          },
+          {
+            "title": "Publish sites and manage versions and controlled sharing",
+            "description": "Publish sites and manage versions and controlled sharing",
+            "prompt": "Help me with \"Site publishing & sharing\": Publish sites and manage versions and controlled sharing"
+          }
+        ]
+      }
+    }
+  },
   "owner": "finddata/fd-pages",
   "domain": "fd-pages",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": {
     "input": "静态站点目录、zip 或单文件 HTML；站点/版本/分享/域名/部署令牌参数；管理 API 地址与作用域令牌（FD_PAGES_URL、PAGES_API_TOKEN）。",
     "output": "站点 ID 与版本、公开访问或受控分享链接、站点级部署令牌与部署结果、自定义域名验证/激活状态、备份包与校验/恢复结果，以及可复核的 JSON/HTTP 输出。",

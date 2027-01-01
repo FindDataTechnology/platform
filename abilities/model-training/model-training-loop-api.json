@@ -3,9 +3,60 @@
   "id": "model-training-loop-api",
   "name": "训练闭环索引与只读 API",
   "description": "扫描训练导出与训练包生成确定性就绪/校验/谱系索引，并以与索引同源的只读 HTTP API 暴露训练闭环状态。",
+  "presentation": {
+    "title": "训练闭环索引与只读 API",
+    "tagline": "扫描训练导出与训练包，提供同源的训练闭环状态索引",
+    "audience": [
+      "训练平台开发者",
+      "数据工程师"
+    ],
+    "highlights": [
+      "生成确定性就绪/校验/谱系索引",
+      "通过同源只读 API 暴露训练闭环状态"
+    ],
+    "scenarios": [
+      {
+        "title": "扫描训练导出与训练包，提供同源的训练闭环状态索引",
+        "description": "扫描训练导出与训练包，提供同源的训练闭环状态索引",
+        "prompt": "请用「训练闭环索引与只读 API」帮我：扫描训练导出与训练包，提供同源的训练闭环状态索引。"
+      },
+      {
+        "title": "生成确定性就绪/校验/谱系索引",
+        "description": "生成确定性就绪/校验/谱系索引",
+        "prompt": "请用「训练闭环索引与只读 API」帮我：生成确定性就绪/校验/谱系索引。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Training loop index & read-only API",
+        "tagline": "Scan training exports and packages to serve a single-source training-loop status index",
+        "audience": [
+          "Training platform developers",
+          "Data engineers"
+        ],
+        "highlights": [
+          "Build deterministic readiness/validation/lineage indexes",
+          "Expose training-loop status through a read-only API"
+        ],
+        "scenarios": [
+          {
+            "title": "Scan training exports and packages to serve a single-sou",
+            "description": "Scan training exports and packages to serve a single-source training-loop status index",
+            "prompt": "Help me with \"Training loop index & read-only API\": Scan training exports and packages to serve a single-source training-loop status index"
+          },
+          {
+            "title": "Build deterministic readiness/validation/lineage indexes",
+            "description": "Build deterministic readiness/validation/lineage indexes",
+            "prompt": "Help me with \"Training loop index & read-only API\": Build deterministic readiness/validation/lineage indexes"
+          }
+        ]
+      }
+    }
+  },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": {
     "input": "训练导出目录、训练包目录与闭环状态记录。",
     "output": "确定性 index-exports 索引与同源只读闭环状态 API。",

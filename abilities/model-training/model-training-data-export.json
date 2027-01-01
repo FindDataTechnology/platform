@@ -3,9 +3,60 @@
   "id": "model-training-data-export",
   "name": "训练数据导出与就绪门禁",
   "description": "从观测事实确定性导出训练数据与 manifest，复算校验、合并、比较差异，并用显式 preset 判定 ready、ready_with_warnings 或 blocked。",
+  "presentation": {
+    "title": "训练数据导出与就绪门禁",
+    "tagline": "从观测事实确定性导出训练数据，并用显式预设判定是否就绪",
+    "audience": [
+      "数据工程师",
+      "模型训练团队"
+    ],
+    "highlights": [
+      "确定性导出训练数据与 manifest",
+      "复算校验、合并与差异比较，输出 ready/blocked"
+    ],
+    "scenarios": [
+      {
+        "title": "从观测事实确定性导出训练数据，并用显式预设判定是否就绪",
+        "description": "从观测事实确定性导出训练数据，并用显式预设判定是否就绪",
+        "prompt": "请用「训练数据导出与就绪门禁」帮我：从观测事实确定性导出训练数据，并用显式预设判定是否就绪。"
+      },
+      {
+        "title": "确定性导出训练数据与 manifest",
+        "description": "确定性导出训练数据与 manifest",
+        "prompt": "请用「训练数据导出与就绪门禁」帮我：确定性导出训练数据与 manifest。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Training data export & readiness gate",
+        "tagline": "Deterministically export training data from observations and decide readiness with explicit presets",
+        "audience": [
+          "Data engineers",
+          "Model training teams"
+        ],
+        "highlights": [
+          "Deterministically export training data and manifests",
+          "Recompute, merge and diff, returning ready/blocked"
+        ],
+        "scenarios": [
+          {
+            "title": "Deterministically export training data from observations",
+            "description": "Deterministically export training data from observations and decide readiness with explicit presets",
+            "prompt": "Help me with \"Training data export & readiness gate\": Deterministically export training data from observations and decide readiness with explicit presets"
+          },
+          {
+            "title": "Deterministically export training data and manifests",
+            "description": "Deterministically export training data and manifests",
+            "prompt": "Help me with \"Training data export & readiness gate\": Deterministically export training data and manifests"
+          }
+        ]
+      }
+    }
+  },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": {
     "input": "已采集的观测事实、导出配置与就绪 preset（如 sft-ready、strict、production）。",
     "output": "可复算的训练数据目录、manifest 与就绪评估结果，blocker 具名。",

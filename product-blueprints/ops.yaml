@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 22
+version: 23
 updated: '2027-01-02'
 vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
 problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧
@@ -467,6 +467,10 @@ user_stories:
     given: 一台已登记且在正常上报的机器
     when: 轮换后仍用旧凭据上报；以及运维撤登记后再上报
     then: 旧凭据 401 CREDENTIAL_SUPERSEDED（序列比对，不靠缓存过期）；撤登记后 403 IDENTITY_REVOKED，且撤销本身写 credential.revoke 事件
+  - id: A4
+    given: facet 的运维写面（签发 join token / 下发动作）绑在所有接口上，本机 owner 免登录
+    when: 一个非回环地址上的进程（tailnet / 局域网），或一个非人类身份的 Agent，请求签发机器凭据或下发动作
+    then: 一律拒绝（403）；只有「回环 + 人类账号」能签发。读面 ops.view 不受此限——Agent 必须能看，否则 AI 看不见机器就等于人看不见机器
 - id: us-node-events-replayable
   title: 机器的经历按时间可回放，且改不了历史
   as_a: 运维岗
@@ -535,6 +539,9 @@ user_stories:
     when: 调 ops.actions，并对一台机器请求 installComponent
     then: ops.actions 返回空列表并说明「尚未开放」；请求返回 403 ACTION_NOT_ALLOWED，且账本里没有任何 action.* 事件
 history:
+- version: 23
+  date: '2027-01-02'
+  note: 'us-machine-identity-per-host 增 A4：机器凭据的签发面只允许「回环 + 人类账号」，读面 ops.view 对 Agent 开放。来源是一次真实实测——接线后未认证的 POST /api/ops/join 回了 201 + 明文 token（本机 owner 免登录 + 8787 绑所有接口）；收口抽成 facet/ops-authorize.js 纯函数，6 条单测（test/ops-authorize.test.mjs）。同时 ability op 读面接通（ops.nodes/ops.verdict/ops.identities/ops.actions 真实例 200）。'
 - version: 22
   date: '2027-01-02'
   note: '补四条运维承诺：us-machine-identity-per-host（一次性 join + 24h 短凭据 + 撤登记即失效，单测 12 条）/ us-node-events-replayable（append-only + 哈希链 + 回放，改一条即 CHAIN_TAMPERED）/ us-ops-agent-answers-without-web（读面只有 ability op 与 ops-cli 两条入口，并把「有身份无心跳」的机器显式列为 evidenceGap）/ us-controlled-component-install（draft：注册表白名单为空、白名单外 403 且不写 action.*）。挂 establish-tide-ops-capability；受控动作执行器、Windows 代理与 paas-admin 退役仍未做（tasks 5.x/3.3/6.x）。'

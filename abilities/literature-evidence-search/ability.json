@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "literature-evidence-search",
   "name": "文献与文稿证据检索",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "serious-text",
   "description": "检索论文与长文本中的文献、方法、相关工作、结构与人物/场景线索，形成可追溯证据。",
   "summary": "文献与文稿证据检索：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -79,6 +79,124 @@
         ],
         "boundaries": [
           "検索と手掛かり整理のみ。引用した結論は原文で確認してください。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "检索论文与长文本中的文献、方法、相关工作、结构与人物/场景线索并形成可追溯证据",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "论文文献、方法与相关工作检索",
+      "剧本/长文本的结构、人物与场景线索检索"
+    ],
+    "scenarios": [
+      {
+        "title": "检索论文与长文本中的文献、方法、相关工作、结构与人物/场景线索并形成可追溯证据",
+        "description": "要检索论文与长文本中的文献、方法、相关工作、结构与人物/场景线索并形成可追溯证据时。",
+        "prompt": "请用「文献与文稿证据检索」帮我：检索论文与长文本中的文献、方法、相关工作、结构与人物/场景线索并形成可追溯证据。"
+      },
+      {
+        "title": "论文文献、方法与相关工作检索",
+        "description": "论文文献、方法与相关工作检索",
+        "prompt": "请用「文献与文稿证据检索」帮我：论文文献、方法与相关工作检索。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Searching papers and long texts for literature, methods, related work, structure and character/scene leads as traceable evidence",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Paper literature, method and related-work search",
+          "Structure, character and scene lead search for screenplays and long texts"
+        ],
+        "scenarios": [
+          {
+            "title": "Searching papers and long texts for literature, methods",
+            "description": "Searching papers and long texts for literature, methods, related work, structure and character/scene leads as traceable evidence.",
+            "prompt": "Help me with \"Literature & document evidence search\": Searching papers and long texts for literature, methods, related work, structure and character/scene leads as traceable evidence"
+          },
+          {
+            "title": "Paper literature, method and related-work search",
+            "description": "Paper literature, method and related-work search",
+            "prompt": "Help me with \"Literature & document evidence search\": Paper literature, method and related-work search"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Hay que buscar en artículos y textos largos literatura, métodos, trabajo relacionado, estructura y pistas de personajes/escenas como evidencia trazable",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "Búsqueda de literatura, métodos y trabajo relacionado en artículos",
+          "Búsqueda de estructura, personajes y escenas en guiones y textos largos"
+        ],
+        "scenarios": [
+          {
+            "title": "Hay que buscar en artículos y textos largos literatura",
+            "description": "Hay que buscar en artículos y textos largos literatura, métodos, trabajo relacionado, estructura y pistas de personajes/escenas como evidencia trazable.",
+            "prompt": "Ayúdame con \"Búsqueda de evidencia en literatura y documentos\": Hay que buscar en artículos y textos largos literatura, métodos, trabajo relacionado, estructura y pistas de personajes/escenas como evidencia trazable"
+          },
+          {
+            "title": "Búsqueda de literatura, métodos y trabajo relacionado en",
+            "description": "Búsqueda de literatura, métodos y trabajo relacionado en artículos",
+            "prompt": "Ayúdame con \"Búsqueda de evidencia en literatura y documentos\": Búsqueda de literatura, métodos y trabajo relacionado en artículos"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Il faut chercher dans articles et textes longs littérature, méthodes, travaux connexes, structure et indices de personnages/scènes comme preuves traçables",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "Recherche de littérature, méthodes et travaux connexes",
+          "Recherche de structure, personnages et scènes dans scénarios et textes longs"
+        ],
+        "scenarios": [
+          {
+            "title": "Il faut chercher dans articles et textes longs littératu",
+            "description": "Il faut chercher dans articles et textes longs littérature, méthodes, travaux connexes, structure et indices de personnages/scènes comme preuves traçables.",
+            "prompt": "Aidez-moi avec « Recherche de preuves dans la littérature et les documents » : Il faut chercher dans articles et textes longs littérature, méthodes, travaux connexes, structure et indices de personnages/scènes comme preuves traçables"
+          },
+          {
+            "title": "Recherche de littérature, méthodes et travaux connexes",
+            "description": "Recherche de littérature, méthodes et travaux connexes",
+            "prompt": "Aidez-moi avec « Recherche de preuves dans la littérature et les documents » : Recherche de littérature, méthodes et travaux connexes"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "論文や長文から文献・手法・関連研究・構造・人物／場面の手掛かりを検索し、追跡可能な証拠にしたい",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "論文の文献・手法・関連研究検索",
+          "脚本・長文の構造・人物・場面の手掛かり検索"
+        ],
+        "scenarios": [
+          {
+            "title": "論文や長文から文献・手法・関連研究・構造・人物／場面の手掛かりを検索し、追跡可能な証拠にしたい",
+            "description": "論文や長文から文献・手法・関連研究・構造・人物／場面の手掛かりを検索し、追跡可能な証拠にしたいとき。",
+            "prompt": "「文献・文書エビデンス検索」で次を手伝ってください：論文や長文から文献・手法・関連研究・構造・人物／場面の手掛かりを検索し、追跡可能な証拠にしたい"
+          },
+          {
+            "title": "論文の文献・手法・関連研究検索",
+            "description": "論文の文献・手法・関連研究検索",
+            "prompt": "「文献・文書エビデンス検索」で次を手伝ってください：論文の文献・手法・関連研究検索"
+          }
         ]
       }
     }

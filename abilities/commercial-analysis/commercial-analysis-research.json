@@ -1,0 +1,85 @@
+{
+  "schema": "ability/1",
+  "id": "commercial-analysis-research",
+  "name": "商业分析 · 行业与宏观研究",
+  "description": "从信息源看板到宏观周期、行业与产业链分析的通用研究能力",
+  "presentation": {
+    "title": "行业与宏观研究",
+    "tagline": "从信息源看板出发，做宏观周期、行业与产业链分析",
+    "audience": [
+      "研究者",
+      "投资与战略团队"
+    ],
+    "highlights": [
+      "搭建信息源看板",
+      "分析宏观六域、产业链与传导关系"
+    ],
+    "scenarios": [
+      {
+        "title": "从信息源看板出发，做宏观周期、行业与产业链分析",
+        "description": "从信息源看板出发，做宏观周期、行业与产业链分析",
+        "prompt": "请用「行业与宏观研究」帮我：从信息源看板出发，做宏观周期、行业与产业链分析。"
+      },
+      {
+        "title": "搭建信息源看板",
+        "description": "搭建信息源看板",
+        "prompt": "请用「行业与宏观研究」帮我：搭建信息源看板。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Industry & macro research",
+        "tagline": "Start from a source dashboard and analyze macro cycles, industries and supply chains",
+        "audience": [
+          "Researchers",
+          "Investment & strategy teams"
+        ],
+        "highlights": [
+          "Assemble an information-source dashboard",
+          "Analyze macro drivers, industries and transmission chains"
+        ],
+        "scenarios": [
+          {
+            "title": "Start from a source dashboard and analyze macro cycles",
+            "description": "Start from a source dashboard and analyze macro cycles, industries and supply chains",
+            "prompt": "Help me with \"Industry & macro research\": Start from a source dashboard and analyze macro cycles, industries and supply chains"
+          },
+          {
+            "title": "Assemble an information-source dashboard",
+            "description": "Assemble an information-source dashboard",
+            "prompt": "Help me with \"Industry & macro research\": Assemble an information-source dashboard"
+          }
+        ]
+      }
+    }
+  },
+  "version": "1.1.0",
+  "owner": "finddata/commercial-analysis",
+  "domain": "commercial-analysis",
+  "contract": {
+    "input": "行业 / 产业链 / 宏观环境问题",
+    "output": "信息源地图 + 宏观六域与产业链传导分析",
+    "verifiers": [
+      "每个指标带来源与期数要求",
+      "缺口显式标注",
+      "不做未上市/海外实证时标明"
+    ],
+    "boundary": "不做估值/目标价；不提供投资建议"
+  },
+  "skills": [
+    {
+      "name": "info-source-dashboard",
+      "content": "---\nname: info-source-dashboard\ndescription: 商业分析的信息源与看板装配（试点适配）\n---\n\n# 信息源与看板装配（pilot adapter）\n\n先给信息源地图：数据源、指标、地区/年份口径、工具、已取到/未取到/缺口；再定义看板指标与每个数字的来源/期数要求。\n\n- 参考真源：`~/finddata/fd-find-data-business-mcp/README.md`、`~/finddata/fd-open-data-mcp/README.md`。\n- 缺口必须显式标注；不得用模型记忆补数字。\n- 边界：不直接伪造业务结论；输出供后续 ability 消费。"
+    },
+    {
+      "name": "macro-cycle-analysis",
+      "content": "---\nname: macro-cycle-analysis\ndescription: 宏观周期与六域景气（试点适配）\n---\n\n# 宏观周期分析（pilot adapter）\n\n六域扫描（增长/通胀/货币信用/财政/外贸/地产消费）+ 领先-同步-滞后 + 拐点 + 宏观→业务传导链。\n\n- 真源技能：`~/finddata/fd-vertical-packs/skills/macro-cycle-analysis/SKILL.md`。\n- 不做收益率曲线、实际利率 breakeven、利率互换（无序列）；数据缺口如实标。"
+    },
+    {
+      "name": "industry-chain-analysis",
+      "content": "---\nname: industry-chain-analysis\ndescription: 行业与产业链分析（试点适配）\n---\n\n# 行业与产业链分析（pilot adapter）\n\n格局四要素 + 传导四问（冲击源/传导变量/顺畅衰减阻断/时滞）+ GTA 财务面板实证 + 景气三层对照 + 省际对照。\n\n- 真源技能：`~/finddata/fd-vertical-packs/skills/industry-chain-analysis/SKILL.md`。\n- 不做价格/市值/估值、不做未上市与海外实证、不做 TAM 绝对值；技能内「不给投资建议」是分工边界不是领域边界。"
+    }
+  ],
+  "permissions": []
+}

@@ -1,0 +1,104 @@
+{
+  "schema": "ability/1",
+  "id": "commercial-analysis-pilot",
+  "name": "商业分析 · 试点整包",
+  "description": "商业分析试点初始整包能力（已拆分为 research/company/store 三个能力，保留历史版本用于谱系训练）",
+  "presentation": {
+    "title": "商业分析 · 试点整包",
+    "tagline": "了解商业分析试点的最初形态，供版本谱系与历史回溯使用",
+    "audience": [
+      "构建者",
+      "历史版本追溯者"
+    ],
+    "highlights": [
+      "保留商业分析试点原始能力说明",
+      "用于谱系训练与历史对照"
+    ],
+    "scenarios": [
+      {
+        "title": "了解商业分析试点的最初形态，供版本谱系与历史回溯使用",
+        "description": "了解商业分析试点的最初形态，供版本谱系与历史回溯使用",
+        "prompt": "请用「商业分析 · 试点整包」帮我：了解商业分析试点的最初形态，供版本谱系与历史回溯使用。"
+      },
+      {
+        "title": "保留商业分析试点原始能力说明",
+        "description": "保留商业分析试点原始能力说明",
+        "prompt": "请用「商业分析 · 试点整包」帮我：保留商业分析试点原始能力说明。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Commercial analysis · pilot bundle",
+        "tagline": "Explore the original commercial-analysis pilot for lineage and historical reference",
+        "audience": [
+          "Builders",
+          "History researchers"
+        ],
+        "highlights": [
+          "Preserves the original pilot capability notes",
+          "Supports lineage training and historical comparison"
+        ],
+        "scenarios": [
+          {
+            "title": "Explore the original commercial-analysis pilot for linea",
+            "description": "Explore the original commercial-analysis pilot for lineage and historical reference",
+            "prompt": "Help me with \"Commercial analysis · pilot bundle\": Explore the original commercial-analysis pilot for lineage and historical reference"
+          },
+          {
+            "title": "Preserves the original pilot capability notes",
+            "description": "Preserves the original pilot capability notes",
+            "prompt": "Help me with \"Commercial analysis · pilot bundle\": Preserves the original pilot capability notes"
+          }
+        ]
+      }
+    }
+  },
+  "version": "0.2.0",
+  "owner": "finddata/commercial-analysis",
+  "domain": "commercial-analysis",
+  "deprecated": true,
+  "contract": {
+    "input": "商业问题 / 目标 / 岗位",
+    "output": "商业分析与经营决策材料",
+    "verifiers": [
+      "缺口显式标注",
+      "数据带来源与期数",
+      "金额/比率由计算器产出"
+    ],
+    "boundary": "不提供投资建议；不伪造数据"
+  },
+  "skills": [
+    {
+      "name": "info-source-dashboard",
+      "content": "---\nname: info-source-dashboard\ndescription: 商业分析的信息源与看板装配（试点适配）\n---\n\n# 信息源与看板装配（pilot adapter）\n\n先给信息源地图：数据源、指标、地区/年份口径、工具、已取到/未取到/缺口；再定义看板指标与每个数字的来源/期数要求。\n\n- 参考真源：`~/finddata/fd-find-data-business-mcp/README.md`、`~/finddata/fd-open-data-mcp/README.md`。\n- 缺口必须显式标注；不得用模型记忆补数字。\n- 边界：不直接伪造业务结论；输出供后续 ability 消费。"
+    },
+    {
+      "name": "store-business-checkup",
+      "content": "---\nname: store-business-checkup\ndescription: 单店/开店经营分析（试点适配）\n---\n\n# 单店生意体检（pilot adapter）\n\n按四段式执行：问诊建档 → 单店算账 → 行业信号对照 → 行动清单。\n\n- 真源技能：`~/finddata/fd-vertical-packs/skills/mb-business-checkup/SKILL.md` 及三个计算器（breakeven / margin-structure / cashflow-terms）。\n- 金额/比率必须由计算器产出并附公式、输入、来源；缺基数标〔待算〕或 blocked。\n- 工商批次 2023、无注销/关店口径；不得编造关店数/实时客流/租金；代理信号标「反映什么·不等于什么」。"
+    },
+    {
+      "name": "business-plan-draft",
+      "content": "---\nname: business-plan-draft\ndescription: 商业计划书草稿（试点适配，模板待建）\n---\n\n# 商业计划书草稿（pilot adapter）\n\n把已有信息源、单店/公司/行业证据整理为结构化商业计划书：摘要/问题/市场/竞争/产品/商业模式/运营/财务假设与情景/风险/里程碑/行动。\n\n- 财务预测必须写假设、情景与敏感性；不承诺盈利。\n- 仓库尚无专用模板 → 必须标「模板待建」，不得伪称已有专用 skill。\n- 缺数据处标缺口，不补造。"
+    },
+    {
+      "name": "macro-cycle-analysis",
+      "content": "---\nname: macro-cycle-analysis\ndescription: 宏观周期与六域景气（试点适配）\n---\n\n# 宏观周期分析（pilot adapter）\n\n六域扫描（增长/通胀/货币信用/财政/外贸/地产消费）+ 领先-同步-滞后 + 拐点 + 宏观→业务传导链。\n\n- 真源技能：`~/finddata/fd-vertical-packs/skills/macro-cycle-analysis/SKILL.md`。\n- 不做收益率曲线、实际利率 breakeven、利率互换（无序列）；数据缺口如实标。"
+    },
+    {
+      "name": "industry-chain-analysis",
+      "content": "---\nname: industry-chain-analysis\ndescription: 行业与产业链分析（试点适配）\n---\n\n# 行业与产业链分析（pilot adapter）\n\n格局四要素 + 传导四问（冲击源/传导变量/顺畅衰减阻断/时滞）+ GTA 财务面板实证 + 景气三层对照 + 省际对照。\n\n- 真源技能：`~/finddata/fd-vertical-packs/skills/industry-chain-analysis/SKILL.md`。\n- 不做价格/市值/估值、不做未上市与海外实证、不做 TAM 绝对值；技能内「不给投资建议」是分工边界不是领域边界。"
+    },
+    {
+      "name": "corporate-fundamental-analysis",
+      "content": "---\nname: corporate-fundamental-analysis\ndescription: 公司基本面分析（试点适配）\n---\n\n# 上市公司基本面（pilot adapter）\n\n三表速览、杜邦分解、现金流质量、财务红旗、同业分位；附来源与期数。\n\n- 真源技能：`~/finddata/fd-vertical-packs/skills/corporate-fundamental-analysis/SKILL.md` 与 `earnings-cycle-analysis`、`fd-cn-report`。\n- 不做估值/目标价；估值交给 `company-valuation`。"
+    },
+    {
+      "name": "company-valuation",
+      "content": "---\nname: company-valuation\ndescription: 公司估值（试点适配，权限门示例）\n---\n\n# 公司估值（pilot adapter）\n\nDCF/可比公司/WACC/敏感性与目标价区间。\n\n- 真源技能：`~/finddata/fd-vertical-packs/skills/equity-valuation/SKILL.md`。\n- 价格与市值需本地 DAAS 通道；未连接则中止，不给目标价。\n- 声明权限 `market.valuation.read`：未授权时由 capability-set 排除（excluded: permission），不得绕过。"
+    }
+  ],
+  "permissions": [
+    "market.valuation.read"
+  ]
+}

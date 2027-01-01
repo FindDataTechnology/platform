@@ -105,6 +105,7 @@ export function AbilityDetailView({
   // entries remain as a fallback for abilities not yet published to the registry.
   useEffect(() => {
     let alive = true;
+    setVersioned(null);
     setVersionedLoading(true);
     getVersionedAbility(abilityId)
       .then((value) => {
@@ -583,7 +584,7 @@ export function AbilityDetailView({
                 <span className="font-medium">{consumer.name}</span>
                 <code className="font-mono text-[0.65rem] text-muted-foreground">{consumer.packId}</code>
                 {consumer.range ? (
-                  <span className="rounded-full border border-border px-1.5 py-0.5 font-mono text-[0.62rem] text-muted-foreground">
+                  <span className="inline-flex min-h-7 items-center rounded-full border border-border px-1.5 font-mono text-[0.62rem] text-muted-foreground">
                     {consumer.range}
                   </span>
                 ) : null}
@@ -630,7 +631,7 @@ export function AbilityDetailView({
         >
           <span>{t("domainsPage.abilityCatalog.human.technicalTitle")}</span>
           {versioned ? (
-            <span className="ml-auto rounded-full border border-border px-2 py-0.5 font-mono text-[0.68rem] font-normal text-muted-foreground">
+            <span className="ml-auto inline-flex min-h-7 items-center rounded-full border border-border px-2 font-mono text-[0.68rem] font-normal text-muted-foreground">
               v{versioned.version}
             </span>
           ) : null}

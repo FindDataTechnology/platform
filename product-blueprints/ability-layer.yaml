@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 23
+version: 25
 updated: '2027-01-02'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -733,7 +733,7 @@ user_stories:
   title: 云端 agent 只在调用时起、空闲不常驻（本篇只到可判定层）
   as_a: r-platform-operator
   i_want: 把驻留档位（resident / on-demand / scheduled）变成宿主与能力都能声明的显式字段，并让"该宿主是否支持 warm 池、通道、冗余"可被判定
-  so_that: 常驻与按需是两种可验收的形态，云端不必为闲置产能付费；唤醒本体（沙箱冷启、warm 槽、会话跨唤醒身份不变）在后续切片落地
+  so_that: 常驻与按需是两种可验收的形态，云端不必为闲置产能付费；驻留决策已可算（唤醒账、warm 复用、分段上限），真起容器的唤醒执行器仍在后续切片
   status: draft
   links:
     changes:
@@ -748,8 +748,54 @@ user_stories:
     given: 宿主档案声明 warmPool / channelRouting / isolation 的不同组合
     when: 运行 hostProfileSupports 判定某落位能否承载 on-demand 单元（缺省即不支持）
     then: 未声明 warmPool 的宿主不得被判为支持 on-demand；支持与否由档案字段决定而不是调用方假设
+  - id: A13
+    given: 宿主档案 mountModes 含 spawn，一段跨天的调用序列（含同一会话多次唤醒、warm 窗口内外各一次）
+    when: 运行 simulateResidency 出驻留账
+    then: 输出 awakeSeconds 与 residentSecondsIfAlwaysOn 可算且 savedRatio>1；warm 窗口内不重复冷启；同一 sessionId 跨唤醒身份不变；分段数超 maxWakeSegments 时 ok=false 并点名会话；档案无可承载形态时 ability_residency_unsupported
+
+- id: us-ability-dual-presentation
+  title: 一份能力双面呈现（manifest 单源：机器契约 + 人类投影与交互预览）
+  as_a: r-ability-author
+  i_want: 在同一条 ability manifest 里写一份 presentation 人类展示文案（标题/一句话/受众/亮点/场景/预览类型/多语言），人类视图与详情页从这一份单源投影出 AI 与人都能读的展示面，建设视角仍保留完整机器契约
+  so_that: 能力展示不再偏机器读，普通人与 AI 看到的是同一份事实的不同投影面；45 个注册表能力都有人类可读入口，新增能力在 manifest 校验阶段就被要求补齐双面呈现
+  status: ready
+  links:
+    changes:
+    - ability-dual-presentation
+  roles:
+  - r-ability-author
+  - r-platform-operator
+  - r-domain-owner
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: ability manifest 带合法或非法的 presentation（preview 类型、scenarios、audience、highlights、i18n 语言块）
+    when: 运行 validateAbilityPresentation 与 validateAbilityManifest
+    then: 合法 presentation 通过且不改变机器契约语义；非法 preview、场景、语言块 fail-closed 并点名错误码
+  - id: A2
+    given: 仓库内 45 个注册表 Ability manifest（含从 PG 导出的 5 个 DB-only manifest 与 8 个法律领域 manifest）
+    when: 运行 node scripts/test-ability-dual-presentation.mjs
+    then: 45 个 manifest 全部携带 presentation 且通过 kernel 校验；chat/meeting 使用 chat/meeting 交互预览，其余使用 generic；每个都有英文展示块且无旧品牌名（谦面/Qianmian/萬星）
+  - id: A3
+    given: 16 个领域 ability-kits 与 fleet-forging/warehouse-count 等 paradigm Ability 版本升级到 1.1.0（commercial-analysis-pilot 0.2.0）
+    when: 运行 node --test abilities/domain-ability-kits.test.mjs abilities/paradigm-abilities.test.mjs
+    then: 全部 manifest 校验、composition 校验与 pack abilityRefs 范围解析通过，fail 0
+  - id: A4
+    given: 本地运行中的 FACET 可见面（#/abilities 与 #/abilities/<id>）
+    when: 运行 node scripts/browser-check-ability-dual-view.mjs（真实浏览器）
+    then: 人类视图 45 张卡、搜索与领域筛选可用；chat 对话预览可输入/发送/进真实对话；meeting 预览录音→可编辑纪要→勾选确认→发送示意；generic 投影含自动生成中文案与手写法律文案；建设视角仍可切回；移动端无横向溢出；英文 locale 使用英文展示文案；30/30 PASS
 
 history:
+- version: 25
+  date: '2027-01-02'
+  note: 一份能力双面呈现落地并覆盖全部 45 个注册表 Ability：manifest 单源新增 presentation（title/tagline/audience/highlights/scenarios/preview/i18n），kernel fail-closed 校验；#/abilities 默认人类视图（标题/tagline/搜索/领域筛选）、详情页人类 hero + 交互预览（chat/meeting）+ generic 投影 + 技术规格折叠，建设视角保留；45 个 manifest 均升版并发布到本地 PG（45/45 带 presentation）；Tide change ability-dual-presentation、E2E e2e/ability-dual-presentation.spec.js、单测 scripts/test-ability-dual-presentation.mjs 与真浏览器检查 scripts/browser-check-ability-dual-view.mjs 登记。仍待办：无强制项（额外新 Ability 需按本故事补 presentation，测试数量棘轮会拦）。
+- version: 24
+  date: '2027-01-02'
+  note: 驻留决策层落地（ability-residency/1，packages/facet-kernel/src/ability-residency.js + 11/11 测试）：
+    resolveResidencyPolicy（未知键/非法值记 note）、resolveResidencyMode（spawn/service/resident/unsupported）、
+    simulateResidency（活跃区间合并续命、warm 槽复用、分段上限、awakeSeconds 与 residentSecondsIfAlwaysOn 出账）。
+    story us-ability-on-demand-residency 仍为 draft——唤醒执行器（真起容器/复用槽）未实现，故不升 ready；新增 A13。
 - version: 23
   date: '2027-01-02'
   note: 补齐"登录之后能授权"这一环：新增 PUT/GET/DELETE /api/abilities/cloud-access/grants（授权五元组写入/列出/收回，

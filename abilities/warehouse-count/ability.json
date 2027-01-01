@@ -2,9 +2,60 @@
   "schema": "ability/1",
   "id": "warehouse-count",
   "name": "仓配数量观测",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "erp",
   "description": "经 fd-info 四件工具（stream_health / list_since / search_info / get_item）读取来源水位、实时信号与原文证据，为仓配分销的账实数量核对提供外部观测面；不写外部系统、不编造数量。",
+  "presentation": {
+    "title": "仓配数量观测",
+    "tagline": "读取来源水位与原文证据，为仓配账实数量核对提供外部观测",
+    "audience": [
+      "仓储运营",
+      "对账人员"
+    ],
+    "highlights": [
+      "读取来源水位、实时信号与原文证据",
+      "只做外部观测，不写外部系统、不编造数量"
+    ],
+    "scenarios": [
+      {
+        "title": "读取来源水位与原文证据，为仓配账实数量核对提供外部观测",
+        "description": "读取来源水位与原文证据，为仓配账实数量核对提供外部观测",
+        "prompt": "请用「仓配数量观测」帮我：读取来源水位与原文证据，为仓配账实数量核对提供外部观测。"
+      },
+      {
+        "title": "读取来源水位、实时信号与原文证据",
+        "description": "读取来源水位、实时信号与原文证据",
+        "prompt": "请用「仓配数量观测」帮我：读取来源水位、实时信号与原文证据。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Warehouse & fulfillment counts",
+        "tagline": "Read source watermarks and original evidence to support warehouse quantity reconciliation",
+        "audience": [
+          "Warehouse operators",
+          "Reconciliation staff"
+        ],
+        "highlights": [
+          "Read source watermarks, live signals and source evidence",
+          "Observes externally only; never writes external systems or invents counts"
+        ],
+        "scenarios": [
+          {
+            "title": "Read source watermarks and original evidence to support",
+            "description": "Read source watermarks and original evidence to support warehouse quantity reconciliation",
+            "prompt": "Help me with \"Warehouse & fulfillment counts\": Read source watermarks and original evidence to support warehouse quantity reconciliation"
+          },
+          {
+            "title": "Read source watermarks, live signals and source evidence",
+            "description": "Read source watermarks, live signals and source evidence",
+            "prompt": "Help me with \"Warehouse & fulfillment counts\": Read source watermarks, live signals and source evidence"
+          }
+        ]
+      }
+    }
+  },
   "summary": "仓配数量观测：fd-info 4 件工具面，承接 supply-chain-warehousing-fleet / supply-chain-recon-roles 的外部数量与信号证据。",
   "contract": {
     "input": "仓配/物流观测 query：来源健康检查、时间窗增量、关键词检索与条目读取参数",

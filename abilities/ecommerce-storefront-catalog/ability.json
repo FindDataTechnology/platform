@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "ecommerce-storefront-catalog",
   "name": "匿名店面商品目录",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "ecommerce",
   "description": "读取租户店面 /shop/<tenant>/* 的匿名在售 SKU、价格与库存，校验租户路径隔离（无租户头 401、不泄露他租户），并说明与 ERP 账本同源及下单付款边界。",
   "summary": "匿名店面商品目录：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -74,6 +74,124 @@
         ],
         "boundaries": [
           "カタログの読み取りのみで、注文・決済は範囲外です。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "浏览租户店面的匿名在售商品、价格与库存，并校验租户路径隔离",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "匿名在售 SKU、价格与库存",
+      "租户路径隔离校验（无租户头 401、不泄露他租户）与 ERP 账本同源说明"
+    ],
+    "scenarios": [
+      {
+        "title": "浏览租户店面的匿名在售商品、价格与库存，并校验租户路径隔离",
+        "description": "要读取租户店面 /shop/<tenant>/* 的匿名在售 SKU、价格与库存，或校验租户路径隔离时。",
+        "prompt": "请用「匿名店面商品目录」帮我：浏览租户店面的匿名在售商品、价格与库存，并校验租户路径隔离。"
+      },
+      {
+        "title": "匿名在售 SKU、价格与库存",
+        "description": "匿名在售 SKU、价格与库存",
+        "prompt": "请用「匿名店面商品目录」帮我：匿名在售 SKU、价格与库存。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Reading anonymous on-sale SKUs, prices and stock from a tenant storefront /shop/<tenant>/*, or verifying tenant path isolation",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Anonymous SKUs, prices and stock",
+          "Tenant path isolation checks (401 without tenant header, no cross-tenant leak) and ERP-ledger origin note"
+        ],
+        "scenarios": [
+          {
+            "title": "Reading anonymous on-sale SKUs, prices and stock from a",
+            "description": "Reading anonymous on-sale SKUs, prices and stock from a tenant storefront /shop/<tenant>/*, or verifying tenant path isolation.",
+            "prompt": "Help me with \"Anonymous storefront catalog\": Reading anonymous on-sale SKUs, prices and stock from a tenant storefront /shop/<tenant>/*, or verifying tenant path isolation"
+          },
+          {
+            "title": "Anonymous SKUs, prices and stock",
+            "description": "Anonymous SKUs, prices and stock",
+            "prompt": "Help me with \"Anonymous storefront catalog\": Anonymous SKUs, prices and stock"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Hay que leer SKU anónimos a la venta, precios y stock del escaparate /shop/<tenant>/*, o verificar el aislamiento de rutas por inquilino",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "SKU anónimos, precios y stock",
+          "Verificación de aislamiento por inquilino (401 sin cabecera, sin fuga entre inquilinos) y origen del libro ERP"
+        ],
+        "scenarios": [
+          {
+            "title": "Hay que leer SKU anónimos a la venta, precios y stock de",
+            "description": "Hay que leer SKU anónimos a la venta, precios y stock del escaparate /shop/<tenant>/*, o verificar el aislamiento de rutas por inquilino.",
+            "prompt": "Ayúdame con \"Catálogo de escaparate anónimo\": Hay que leer SKU anónimos a la venta, precios y stock del escaparate /shop/<tenant>/*, o verificar el aislamiento de rutas por inquilino"
+          },
+          {
+            "title": "SKU anónimos, precios y stock",
+            "description": "SKU anónimos, precios y stock",
+            "prompt": "Ayúdame con \"Catálogo de escaparate anónimo\": SKU anónimos, precios y stock"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Il faut lire les SKU anonymes en vente, prix et stock de la vitrine /shop/<tenant>/*, ou vérifier l'isolation des chemins par locataire",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "SKU anonymes, prix et stock",
+          "Contrôle d'isolation par locataire (401 sans en-tête, aucune fuite inter-locataires) et origine du grand livre ERP"
+        ],
+        "scenarios": [
+          {
+            "title": "Il faut lire les SKU anonymes en vente, prix et stock de",
+            "description": "Il faut lire les SKU anonymes en vente, prix et stock de la vitrine /shop/<tenant>/*, ou vérifier l'isolation des chemins par locataire.",
+            "prompt": "Aidez-moi avec « Catalogue vitrine anonyme » : Il faut lire les SKU anonymes en vente, prix et stock de la vitrine /shop/<tenant>/*, ou vérifier l'isolation des chemins par locataire"
+          },
+          {
+            "title": "SKU anonymes, prix et stock",
+            "description": "SKU anonymes, prix et stock",
+            "prompt": "Aidez-moi avec « Catalogue vitrine anonyme » : SKU anonymes, prix et stock"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "テナント店舗 /shop/<tenant>/* の匿名販売中 SKU・価格・在庫を読んだり、テナント経路の分離を確認したい",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "匿名販売中 SKU・価格・在庫",
+          "テナント経路分離の検証（テナントヘッダなしは 401、他テナント不漏）と ERP 台帳との同源の説明"
+        ],
+        "scenarios": [
+          {
+            "title": "テナント店舗 /shop/<tenant>/* の匿名販売中 SKU・価格・在庫を読んだり、テナント経路の分離を",
+            "description": "テナント店舗 /shop/<tenant>/* の匿名販売中 SKU・価格・在庫を読んだり、テナント経路の分離を確認したいとき。",
+            "prompt": "「匿名ストアフロントカタログ」で次を手伝ってください：テナント店舗 /shop/<tenant>/* の匿名販売中 SKU・価格・在庫を読んだり、テナント経路の分離を確認したい"
+          },
+          {
+            "title": "匿名販売中 SKU・価格・在庫",
+            "description": "匿名販売中 SKU・価格・在庫",
+            "prompt": "「匿名ストアフロントカタログ」で次を手伝ってください：匿名販売中 SKU・価格・在庫"
+          }
         ]
       }
     }

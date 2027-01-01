@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "policy-transmission-analysis",
   "name": "政策识别与传导分析",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "gov-politics",
   "description": "从政策信号识别、要点映射到区域/实体传导测算与持续跟踪，输出有来源的政策传导工作底稿。",
   "summary": "政策识别与传导分析：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -76,6 +76,124 @@
         ],
         "boundaries": [
           "試算は公開された政策文書とデータに基づき、伝導の強さは推論であり確定結論ではありません。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "从政策信号识别、要点映射到区域/实体传导测算并持续跟踪",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "政策信号识别与要点映射",
+      "区域/实体传导测算与持续跟踪底稿"
+    ],
+    "scenarios": [
+      {
+        "title": "从政策信号识别、要点映射到区域/实体传导测算并持续跟踪",
+        "description": "要从政策信号识别、要点映射到区域/实体传导测算并持续跟踪时。",
+        "prompt": "请用「政策识别与传导分析」帮我：从政策信号识别、要点映射到区域/实体传导测算并持续跟踪。"
+      },
+      {
+        "title": "政策信号识别与要点映射",
+        "description": "政策信号识别与要点映射",
+        "prompt": "请用「政策识别与传导分析」帮我：政策信号识别与要点映射。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "From policy signal detection and key-point mapping to regional/entity transmission estimates and ongoing tracking",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Policy signal detection and key-point mapping",
+          "Regional/entity transmission estimates and a tracking working paper"
+        ],
+        "scenarios": [
+          {
+            "title": "From policy signal detection and key-point mapping to re",
+            "description": "Going from policy signal detection and key-point mapping to regional/entity transmission estimates and ongoing tracking.",
+            "prompt": "Help me with \"Policy transmission analysis\": From policy signal detection and key-point mapping to regional/entity transmission estimates and ongoing tracking"
+          },
+          {
+            "title": "Policy signal detection and key-point mapping",
+            "description": "Policy signal detection and key-point mapping",
+            "prompt": "Help me with \"Policy detection & transmission analysis\": Policy signal detection and key-point mapping"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Para pasar de la detección de señales políticas y el mapeo de puntos clave a la estimación de transmisión regional/por entidad y su seguimiento",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "Detección de señales y mapeo de puntos clave",
+          "Estimación de transmisión regional/por entidad y documento de seguimiento"
+        ],
+        "scenarios": [
+          {
+            "title": "Para pasar de la detección de señales políticas y el map",
+            "description": "Para pasar de la detección de señales políticas y el mapeo de puntos clave a la estimación de transmisión regional/por entidad y su seguimiento.",
+            "prompt": "Ayúdame con \"Detección de políticas y análisis de transmisión\": Para pasar de la detección de señales políticas y el mapeo de puntos clave a la estimación de transmisión regional/por entidad y su seguimiento"
+          },
+          {
+            "title": "Detección de señales y mapeo de puntos clave",
+            "description": "Detección de señales y mapeo de puntos clave",
+            "prompt": "Ayúdame con \"Detección de políticas y análisis de transmisión\": Detección de señales y mapeo de puntos clave"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Pour aller de la détection des signaux politiques et du mappage des points clés à l'estimation de transmission régionale/par entité et au suivi",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "Détection des signaux politiques et mappage des points clés",
+          "Estimation de transmission régionale/par entité et feuille de suivi"
+        ],
+        "scenarios": [
+          {
+            "title": "Pour aller de la détection des signaux politiques et du",
+            "description": "Pour aller de la détection des signaux politiques et du mappage des points clés à l'estimation de transmission régionale/par entité et au suivi.",
+            "prompt": "Aidez-moi avec « Détection des politiques et analyse de transmission » : Pour aller de la détection des signaux politiques et du mappage des points clés à l'estimation de transmission régionale/par entité et au suivi"
+          },
+          {
+            "title": "Détection des signaux politiques et mappage des points c",
+            "description": "Détection des signaux politiques et mappage des points clés",
+            "prompt": "Aidez-moi avec « Détection des politiques et analyse de transmission » : Détection des signaux politiques et mappage des points clés"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "政策シグナルの識別と要点マッピングから、地域・主体への伝導試算と継続的な追跡まで行いたい",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "政策シグナルの識別と要点マッピング",
+          "地域・主体への伝導試算と継続追跡の作業底稿"
+        ],
+        "scenarios": [
+          {
+            "title": "政策シグナルの識別と要点マッピングから、地域・主体への伝導試算と継続的な追跡まで行いたい",
+            "description": "政策シグナルの識別と要点マッピングから、地域・主体への伝導試算と継続的な追跡まで行いたいとき。",
+            "prompt": "「政策検出と伝達分析」で次を手伝ってください：政策シグナルの識別と要点マッピングから、地域・主体への伝導試算と継続的な追跡まで行いたい"
+          },
+          {
+            "title": "政策シグナルの識別と要点マッピング",
+            "description": "政策シグナルの識別と要点マッピング",
+            "prompt": "「政策検出と伝達分析」で次を手伝ってください：政策シグナルの識別と要点マッピング"
+          }
         ]
       }
     }

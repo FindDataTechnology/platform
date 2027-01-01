@@ -3,9 +3,60 @@
   "id": "model-training-lineage",
   "name": "训练数据谱系与挂载快照",
   "description": "记录 ability 版本、谱系边与每次 spawn 的挂载快照，让训练样本按不可变版本与谱系家族归因，不因后续拆分、合并或更名被悄悄改写。",
+  "presentation": {
+    "title": "训练数据谱系与挂载快照",
+    "tagline": "记录能力版本、谱系关系与挂载快照，让样本归因不被悄悄改写",
+    "audience": [
+      "数据治理人员",
+      "模型训练团队"
+    ],
+    "highlights": [
+      "记录能力版本与谱系边",
+      "保存每次 spawn 的不可变挂载快照"
+    ],
+    "scenarios": [
+      {
+        "title": "记录能力版本、谱系关系与挂载快照，让样本归因不被悄悄改写",
+        "description": "记录能力版本、谱系关系与挂载快照，让样本归因不被悄悄改写",
+        "prompt": "请用「训练数据谱系与挂载快照」帮我：记录能力版本、谱系关系与挂载快照，让样本归因不被悄悄改写。"
+      },
+      {
+        "title": "记录能力版本与谱系边",
+        "description": "记录能力版本与谱系边",
+        "prompt": "请用「训练数据谱系与挂载快照」帮我：记录能力版本与谱系边。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Training lineage & mount snapshots",
+        "tagline": "Record ability versions, lineage edges and mount snapshots so sample attribution cannot silently drift",
+        "audience": [
+          "Data governance",
+          "Model training teams"
+        ],
+        "highlights": [
+          "Record ability versions and lineage edges",
+          "Store immutable mount snapshots for each spawn"
+        ],
+        "scenarios": [
+          {
+            "title": "Record ability versions, lineage edges and mount snapsho",
+            "description": "Record ability versions, lineage edges and mount snapshots so sample attribution cannot silently drift",
+            "prompt": "Help me with \"Training lineage & mount snapshots\": Record ability versions, lineage edges and mount snapshots so sample attribution cannot silently drift"
+          },
+          {
+            "title": "Record ability versions and lineage edges",
+            "description": "Record ability versions and lineage edges",
+            "prompt": "Help me with \"Training lineage & mount snapshots\": Record ability versions and lineage edges"
+          }
+        ]
+      }
+    }
+  },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": {
     "input": "FACET ability 发布/谱系事件与 spawn 挂载快照；bench_obs collect-ability 观测入口。",
     "output": "不可变 ability 版本/挂载快照，以及按版本与谱系家族归因的训练行。",

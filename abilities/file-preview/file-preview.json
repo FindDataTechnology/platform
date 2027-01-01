@@ -1,0 +1,80 @@
+{
+  "schema": "ability/1",
+  "id": "file-preview",
+  "name": "文件预览（File Preview）",
+  "description": "全局版本化文件预览 Ability：把文件名称/MIME 解析为稳定的 file-preview-plan/1（video/image/audio/pdf/markdown/text/csv/html/docx/none），不存储、不读取、不代理文件字节；知库是当前参考 provider，壹座、FACET、Tide 与各类 Pack 通过同一契约消费，任何产品线都不拥有文件预览能力本身。",
+  "presentation": {
+    "title": "文件预览",
+    "tagline": "把文件名与类型解析成稳定的预览方案，不读取、不存储文件内容",
+    "audience": [
+      "所有人",
+      "应用使用者"
+    ],
+    "highlights": [
+      "支持视频、图片、音频、PDF、文档、表格等类型",
+      "统一解析为 file-preview-plan，不代理文件字节"
+    ],
+    "scenarios": [
+      {
+        "title": "把文件名与类型解析成稳定的预览方案，不读取、不存储文件内容",
+        "description": "把文件名与类型解析成稳定的预览方案，不读取、不存储文件内容",
+        "prompt": "请用「文件预览」帮我：把文件名与类型解析成稳定的预览方案，不读取、不存储文件内容。"
+      },
+      {
+        "title": "支持视频、图片、音频、PDF、文档、表格等类型",
+        "description": "支持视频、图片、音频、PDF、文档、表格等类型",
+        "prompt": "请用「文件预览」帮我：支持视频、图片、音频、PDF、文档、表格等类型。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "File preview",
+        "tagline": "Resolve file names and MIME types into a stable preview plan without reading or storing file bytes",
+        "audience": [
+          "Everyone",
+          "App users"
+        ],
+        "highlights": [
+          "Covers video, image, audio, PDF, documents, spreadsheets and more",
+          "Resolves to file-preview-plan without proxying file bytes"
+        ],
+        "scenarios": [
+          {
+            "title": "Resolve file names and MIME types into a stable preview",
+            "description": "Resolve file names and MIME types into a stable preview plan without reading or storing file bytes",
+            "prompt": "Help me with \"File preview\": Resolve file names and MIME types into a stable preview plan without reading or storing file bytes"
+          },
+          {
+            "title": "Covers video, image, audio, PDF, documents, spreadsheets",
+            "description": "Covers video, image, audio, PDF, documents, spreadsheets and more",
+            "prompt": "Help me with \"File preview\": Covers video, image, audio, PDF, documents, spreadsheets and more"
+          }
+        ]
+      }
+    }
+  },
+  "owner": "finddata/fd-knowledge",
+  "domain": "platform",
+  "version": "1.1.0",
+  "contract": {
+    "input": "文件描述 { name?: string, mime?: string }。name 是文件名（含扩展名），mime 是可选的原始 MIME；两者至少提供一个。文件内容 URL、鉴权与字节服务由调用方按自己的存储模型解析，不交给 Ability provider 读取或代理。",
+    "output": "file-preview-plan/1：{ schema, ability:{id,version}, input:{name,mime}, kind, renderer, sandboxed, requiresRange, actions, confidence, reason }。kind ∈ video|image|audio|pdf|markdown|text|csv|html|docx|none；renderer ∈ video|img|audio|pdf|markdown|text|csv|html|docx|download；sandboxed=true 的 html/docx 必须在隔离环境渲染；requiresRange=true 的视频/音频字节路由应支持 HTTP Range。",
+    "boundary": "文件预览能力只归属全局 Ability 注册表，不绑定知库 workbench，也不绑定知库存储。当前参考 provider 是 fd-knowledge：GET /api/file-preview/ability 与 GET /api/file-preview/plan?name=&mime=；FACET/壹座通过 FACET 宿主同源路由 GET /api/file-preview/plan 调用（宿主只做 provider 代理），其他 Pack 通过 abilityRefs 引用并用同一接口。任何产品线不得在自己的 workbench/前端里另写一份按 MIME/扩展名判断预览类型的逻辑。",
+    "verifiers": [
+      "ability manifest 通过 ability/1 校验并发布到 FACET Ability 注册表（stable 通道）",
+      "参考 provider 的 GET /api/file-preview/ability 返回 schema=file-preview-ability/1、ability.id=file-preview、ability.version=1.0.0",
+      "参考 provider 的 GET /api/file-preview/plan?name=...&mime=... 对视频/图片/PDF/未知类型返回稳定的 file-preview-plan/1；缺少 name 与 mime 返回 400",
+      "知库 workbench 的预览区按 plan.kind 渲染（video/image），源码中不再有 startsWith('video/') / startsWith('image/') 的类型判断",
+      "FACET 宿主暴露 GET /api/file-preview/plan 代理到已配置 provider（FACET_FILE_PREVIEW_ABILITY_URL），provider 不可用时返回 503 file_preview_ability_unavailable 而不私自兜底类型表"
+    ]
+  },
+  "skills": [
+    {
+      "name": "file-preview",
+      "content": "# 文件预览（File Preview Ability）\n\n## 何时使用\n需要在任何产品界面（知库、壹座、FACET、Tide、Pack）中预览图片、视频、音频、PDF、Markdown、文本、CSV、HTML、DOCX 等文件，或判断某个文件该用哪种渲染器时加载本能力。\n\n## 能力归属与 provider\n- 文件预览是全局版本化 Ability（id `file-preview`），不属于知库 workbench，也不属于任何单一产品线。\n- 当前参考 provider 是 `fd-knowledge`（实现仓库 `fd-knowledge`，代码 `src/core/file-preview-ability.js` 与 `src/http/file-preview-routes.js`）。\n- 其他产品线（壹座、FACET、Tide、各 Pack）只通过 Ability 契约消费，不各自硬编码 `mime.startsWith('video/')` 之类的预览类型表；需要更换 provider 时保持 `file-preview-plan/1` 契约不变。\n- provider 只解析预览计划，不存储/不读取/不代理文件字节：字节 URL、鉴权和 Range 由调用方自己的文件服务提供。\n\n## 调用方式\n1. 查看能力描述：`GET <provider>/api/file-preview/ability`（返回 `file-preview-ability/1` 与支持的 kind/renderer）。\n2. 解析预览计划：`GET <provider>/api/file-preview/plan?name=<encoded-name>&mime=<encoded-mime>`；返回 `{ ok:true, plan:{ schema:\"file-preview-plan/1\", kind, renderer, sandboxed, requiresRange, actions } }`。\n3. FACET / 壹座通过宿主同源路由 `GET /api/file-preview/plan?...` 调用（FACET 代理到 provider，默认 `http://127.0.0.1:3030`，可用 `FACET_FILE_PREVIEW_ABILITY_URL` 覆盖）。\n4. 按 `plan.kind` / `plan.renderer` 渲染：`video` 用带 controls 的 `<video>`（字节端点需支持 Range）；`image` 用 `<img>`；`audio` 用 `<audio controls>`；`sandboxed=true` 的 `html`/`docx` 放隔离环境；`none` 或 provider 不可用时降级为下载。\n\n## 护栏\n- 不要在各产品 workbench 里另写一套 MIME/扩展名到预览类型的映射；新增文件类型时先升级 `file-preview` Ability 的版本与契约。\n- 不要把 provider 地址写死在客户端：FACET/壹座走宿主代理；独立部署的知识库用同源 `/api/file-preview/*`。\n- 默认把 `text/plain` 存储的 `.html`/`.md` 当作纯文本渲染（避免在站内执行 HTML）；只有明确 `text/html` 且需渲染时才按 sandboxed html 处理。\n- 只有 provider 实际返回有效 `plan` 时才渲染富预览；失败/超时按下载降级，不要伪造预览类型。"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": []
+}

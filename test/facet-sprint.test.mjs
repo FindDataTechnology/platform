@@ -1036,6 +1036,46 @@ test("facet sprint circuit-breaks systemic ACP invalid argument errors without b
   }
 });
 
+test("facet sprint: doubao 共享服务起不来走 harness 画像（harness_unavailable），不包内重试、停顿用 harness 冷却", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-harness-unavailable-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "1", "--id", "harness-down", "--dir", store]);
+    let calls = 0;
+    const r = await runCli(["run", "--id", "harness-down", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env: {
+        ...process.env,
+        FACET_SPRINT_TRANSIENT_RETRIES: "3",
+        FACET_SPRINT_RETRY_DELAY_MS: "0",
+        FACET_SPRINT_SYSTEMIC_FAILURE_THRESHOLD: "1",
+        FACET_SPRINT_SYSTEMIC_FAILURE_WINDOW_MS: "60000",
+        FACET_DOUBAO_STORAGE_PRUNE: "0",
+      },
+      sleep: async () => {},
+      runChatTurn: async () => {
+        calls += 1;
+        return { ok: false, result: { ok: false, sessionId: null, text: "" }, stderr: "facet: ACP initialize failed: ACP agent exited (code 3, signal null)" };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(calls, 1, "harness_unavailable 不做包内 3 次原地重试，一次就交回 requeue");
+    assert.ok(r.out.systemicPause, JSON.stringify(r.out));
+    assert.equal(r.out.systemicPause.reason, "harness_unavailable");
+    assert.equal(r.out.systemicPause.harness, "doubao");
+    assert.equal(r.out.systemicPause.ruleId, "doubao-runtime-unavailable");
+    assert.equal(r.out.systemicPause.cooldownMs, 600000);
+    assert.equal(r.out.stats.total, 2);
+    assert.equal(r.out.stats.byStatus.queued, 2, JSON.stringify(r.out.stats));
+    assert.equal(r.out.stats.byStatus.failed ?? 0, 0, "harness_unavailable 只 requeue，不烧成 failed");
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "harness-down.json"), "utf8"));
+    assert.equal(rec.status, "paused_systemic_acp");
+    assert.ok(rec.packets.every((p) => p.status === "queued"));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
 
 test("facet sprint auto-retries classified retryable failures with a bound", async () => {
   const repo = makeRepo();

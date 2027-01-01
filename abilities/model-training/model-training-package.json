@@ -3,9 +3,60 @@
   "id": "model-training-package",
   "name": "训练包打包与完整性校验",
   "description": "把通过就绪门禁的训练导出打成可直接消费的训练包，包含 splits、SFT、agentic 投影、数据卡与可复算 package_manifest。",
+  "presentation": {
+    "title": "训练包打包与完整性校验",
+    "tagline": "把通过门禁的训练数据打成可直接消费、可复算校验的训练包",
+    "audience": [
+      "模型训练工程师",
+      "数据平台工程师"
+    ],
+    "highlights": [
+      "打包 splits、SFT 与 agentic 投影",
+      "生成数据卡与可复算 package_manifest"
+    ],
+    "scenarios": [
+      {
+        "title": "把通过门禁的训练数据打成可直接消费、可复算校验的训练包",
+        "description": "把通过门禁的训练数据打成可直接消费、可复算校验的训练包",
+        "prompt": "请用「训练包打包与完整性校验」帮我：把通过门禁的训练数据打成可直接消费、可复算校验的训练包。"
+      },
+      {
+        "title": "打包 splits、SFT 与 agentic 投影",
+        "description": "打包 splits、SFT 与 agentic 投影",
+        "prompt": "请用「训练包打包与完整性校验」帮我：打包 splits、SFT 与 agentic 投影。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Training package & integrity",
+        "tagline": "Package gated training data into a consumable, recomputable training package",
+        "audience": [
+          "Model training engineers",
+          "Data platform engineers"
+        ],
+        "highlights": [
+          "Bundle splits, SFT and agentic projections",
+          "Generate data cards and a recomputable package_manifest"
+        ],
+        "scenarios": [
+          {
+            "title": "Package gated training data into a consumable, recomputa",
+            "description": "Package gated training data into a consumable, recomputable training package",
+            "prompt": "Help me with \"Training package & integrity\": Package gated training data into a consumable, recomputable training package"
+          },
+          {
+            "title": "Bundle splits, SFT and agentic projections",
+            "description": "Bundle splits, SFT and agentic projections",
+            "prompt": "Help me with \"Training package & integrity\": Bundle splits, SFT and agentic projections"
+          }
+        ]
+      }
+    }
+  },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": {
     "input": "已验证且 ready 的训练导出目录与配置。",
     "output": "带 splits、sft、agentic、dataset_card、package_manifest 的自描述训练包与可复算 package_id。",

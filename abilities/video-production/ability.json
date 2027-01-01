@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "video-production",
   "name": "视频制作成片",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "video-creation",
   "description": "用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、按需图生视频或确定性渲染成片、配旁白并取回可核产物，车道不可用时如实降级。",
   "summary": "视频制作成片：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -73,6 +73,124 @@
         ],
         "boundaries": [
           "成果は利用可能なレーンに依存し、レーンがない場合は制作したふりをしません。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、图生视频或确定性渲染成片",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "车道与模板探测、逐镜出图、图生视频或确定性渲染成片",
+      "配旁白并取回可核产物；车道不可用时如实降级"
+    ],
+    "scenarios": [
+      {
+        "title": "用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、图生视频或确定性渲染成片",
+        "description": "要用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、图生视频或确定性渲染成片时。",
+        "prompt": "请用「视频制作成片」帮我：用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、图生视频或确定性渲染成片。"
+      },
+      {
+        "title": "车道与模板探测、逐镜出图、图生视频或确定性渲染成片",
+        "description": "车道与模板探测、逐镜出图、图生视频或确定性渲染成片",
+        "prompt": "请用「视频制作成片」帮我：车道与模板探测、逐镜出图、图生视频或确定性渲染成片。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Producing a real video with VAAS: probing lanes and templates, shot-by-shot imagery, image-to-video or deterministic rendering",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Lane/template probing, per-shot images, image-to-video or deterministic render",
+          "Voiceover and retrievable artifacts; honest degradation when a lane is unavailable"
+        ],
+        "scenarios": [
+          {
+            "title": "Producing a real video with VAAS: probing lanes and temp",
+            "description": "Producing a real video with VAAS: probing lanes and templates, shot-by-shot imagery, image-to-video or deterministic rendering.",
+            "prompt": "Help me with \"Video production\": Producing a real video with VAAS: probing lanes and templates, shot-by-shot imagery, image-to-video or deterministic rendering"
+          },
+          {
+            "title": "Lane/template probing, per-shot images, image-to-video o",
+            "description": "Lane/template probing, per-shot images, image-to-video or deterministic render",
+            "prompt": "Help me with \"Video production\": Lane/template probing, per-shot images, image-to-video or deterministic render"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Hay que producir un vídeo real con VAAS: sondear carriles y plantillas, generar imágenes por plano, imagen a vídeo o render determinista",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "Sondeo de carriles/plantillas, imágenes por plano, imagen a vídeo o render determinista",
+          "Voz en off y artefactos recuperables; degradación honesta si no hay carril"
+        ],
+        "scenarios": [
+          {
+            "title": "Hay que producir un vídeo real con VAAS: sondear carrile",
+            "description": "Hay que producir un vídeo real con VAAS: sondear carriles y plantillas, generar imágenes por plano, imagen a vídeo o render determinista.",
+            "prompt": "Ayúdame con \"Producción de video\": Hay que producir un vídeo real con VAAS: sondear carriles y plantillas, generar imágenes por plano, imagen a vídeo o render determinista"
+          },
+          {
+            "title": "Sondeo de carriles/plantillas, imágenes por plano, image",
+            "description": "Sondeo de carriles/plantillas, imágenes por plano, imagen a vídeo o render determinista",
+            "prompt": "Ayúdame con \"Producción de video\": Sondeo de carriles/plantillas, imágenes por plano, imagen a vídeo o render determinista"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Il faut produire une vraie vidéo avec VAAS : sonder les voies et modèles, images plan par plan, image-vers-vidéo ou rendu déterministe",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "Sondage des voies/modèles, images par plan, image-vers-vidéo ou rendu déterministe",
+          "Voix off et artéfacts récupérables ; dégradation honnête en l'absence de voie"
+        ],
+        "scenarios": [
+          {
+            "title": "Il faut produire une vraie vidéo avec VAAS : sonder les",
+            "description": "Il faut produire une vraie vidéo avec VAAS : sonder les voies et modèles, images plan par plan, image-vers-vidéo ou rendu déterministe.",
+            "prompt": "Aidez-moi avec « Production vidéo » : Il faut produire une vraie vidéo avec VAAS : sonder les voies et modèles, images plan par plan, image-vers-vidéo ou rendu déterministe"
+          },
+          {
+            "title": "Sondage des voies/modèles, images par plan, image-vers-v",
+            "description": "Sondage des voies/modèles, images par plan, image-vers-vidéo ou rendu déterministe",
+            "prompt": "Aidez-moi avec « Production vidéo » : Sondage des voies/modèles, images par plan, image-vers-vidéo ou rendu déterministe"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "VAAS でアイデアを実際の動画にしたいとき：レーンとテンプレートの探索、カットごとの画像生成、画像→動画や決定論的レンダリング",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "レーン／テンプレート探索、カットごとの画像、画像→動画または決定論的レンダリング",
+          "ナレーションと検証可能な成果物、レーン不通時は正直に縮退"
+        ],
+        "scenarios": [
+          {
+            "title": "VAAS でアイデアを実際の動画にしたいとき：レーンとテンプレートの探索、カットごとの画像生成、画像→動画や決定",
+            "description": "VAAS でアイデアを実際の動画にしたいとき：レーンとテンプレートの探索、カットごとの画像生成、画像→動画や決定論的レンダリング。",
+            "prompt": "「動画制作」で次を手伝ってください：VAAS でアイデアを実際の動画にしたいとき：レーンとテンプレートの探索、カットごとの画像生成、画像→動画や決定論的レンダリング"
+          },
+          {
+            "title": "レーン／テンプレート探索、カットごとの画像、画像→動画または決定論的レンダリング",
+            "description": "レーン／テンプレート探索、カットごとの画像、画像→動画または決定論的レンダリング",
+            "prompt": "「動画制作」で次を手伝ってください：レーン／テンプレート探索、カットごとの画像、画像→動画または決定論的レンダリング"
+          }
         ]
       }
     }

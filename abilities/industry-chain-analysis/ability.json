@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "industry-chain-analysis",
   "name": "行业与产业链分析",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "investment-research",
   "description": "行业景气与产业链映射、传导验证、受益标的、景气跟踪，以及上市公司业务构成、财务指标与财报阅读。",
   "summary": "行业与产业链分析：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -83,6 +83,124 @@
         ],
         "boundaries": [
           "公開データに基づく結論で、受益銘柄は買い推奨ではありません。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "做行业景气、产业链映射与传导验证、找受益标的，或读上市公司业务构成与财报",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "行业景气与产业链映射、传导验证与受益标的",
+      "上市公司业务构成、财务指标与财报阅读"
+    ],
+    "scenarios": [
+      {
+        "title": "做行业景气、产业链映射与传导验证、找受益标的，或读上市公司业务构成与财报",
+        "description": "需要做行业景气、产业链映射与传导验证、找受益标的，或读上市公司业务构成与财报时。",
+        "prompt": "请用「行业与产业链分析」帮我：做行业景气、产业链映射与传导验证、找受益标的，或读上市公司业务构成与财报。"
+      },
+      {
+        "title": "行业景气与产业链映射、传导验证与受益标的",
+        "description": "行业景气与产业链映射、传导验证与受益标的",
+        "prompt": "请用「行业与产业链分析」帮我：行业景气与产业链映射、传导验证与受益标的。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Assessing industry sentiment and chain mapping, verifying transmission, finding beneficiaries, or reading listed-company business composition and filings",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Industry sentiment, chain mapping, transmission checks and beneficiaries",
+          "Listed-company business composition, financial indicators and filing reading"
+        ],
+        "scenarios": [
+          {
+            "title": "Assessing industry sentiment and chain mapping, verifyin",
+            "description": "Assessing industry sentiment and chain mapping, verifying transmission, finding beneficiaries, or reading listed-company business composition and filings.",
+            "prompt": "Help me with \"Industry & supply-chain analysis\": Assessing industry sentiment and chain mapping, verifying transmission, finding beneficiaries, or reading listed-company business composition and filings"
+          },
+          {
+            "title": "Industry sentiment, chain mapping, transmission checks a",
+            "description": "Industry sentiment, chain mapping, transmission checks and beneficiaries",
+            "prompt": "Help me with \"Industry & supply-chain analysis\": Industry sentiment, chain mapping, transmission checks and beneficiaries"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Para evaluar el clima sectorial y el mapeo de cadenas, verificar transmisión, hallar beneficiarios o leer la composición de negocio de cotizadas",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "Clima sectorial, mapeo de cadenas, verificación de transmisión y beneficiarios",
+          "Composición de negocio, indicadores financieros y lectura de informes de cotizadas"
+        ],
+        "scenarios": [
+          {
+            "title": "Para evaluar el clima sectorial y el mapeo de cadenas, v",
+            "description": "Para evaluar el clima sectorial y el mapeo de cadenas, verificar transmisión, hallar beneficiarios o leer la composición de negocio de cotizadas.",
+            "prompt": "Ayúdame con \"Análisis de industria y cadena de suministro\": Para evaluar el clima sectorial y el mapeo de cadenas, verificar transmisión, hallar beneficiarios o leer la composición de negocio de cotizadas"
+          },
+          {
+            "title": "Clima sectorial, mapeo de cadenas, verificación de trans",
+            "description": "Clima sectorial, mapeo de cadenas, verificación de transmisión y beneficiarios",
+            "prompt": "Ayúdame con \"Análisis de industria y cadena de suministro\": Clima sectorial, mapeo de cadenas, verificación de transmisión y beneficiarios"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Pour évaluer le climat sectoriel et la cartographie des chaînes, vérifier la transmission, identifier les bénéficiaires ou lire la composition des sociétés coté",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "Climat sectoriel, cartographie de chaînes, vérification de transmission et bénéficiaires",
+          "Composition d'activité, indicateurs financiers et lecture des rapports des cotées"
+        ],
+        "scenarios": [
+          {
+            "title": "Pour évaluer le climat sectoriel et la cartographie des",
+            "description": "Pour évaluer le climat sectoriel et la cartographie des chaînes, vérifier la transmission, identifier les bénéficiaires ou lire la composition des sociétés cotées.",
+            "prompt": "Aidez-moi avec « Analyse sectorielle et chaîne d'approvisionnement » : Pour évaluer le climat sectoriel et la cartographie des chaînes, vérifier la transmission, identifier les bénéficiaires ou lire la composition des sociétés coté"
+          },
+          {
+            "title": "Climat sectoriel, cartographie de chaînes, vérification",
+            "description": "Climat sectoriel, cartographie de chaînes, vérification de transmission et bénéficiaires",
+            "prompt": "Aidez-moi avec « Analyse sectorielle et chaîne d'approvisionnement » : Climat sectoriel, cartographie de chaînes, vérification de transmission et bénéficiaires"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "業界景気や産業チェーンのマッピング・伝導検証・受益銘柄の抽出、上場企業の事業構成や決算読み込みを行いたい",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "業界景気・産業チェーンマッピング・伝導検証・受益銘柄",
+          "上場企業の事業構成・財務指標・決算書の読み取り"
+        ],
+        "scenarios": [
+          {
+            "title": "業界景気や産業チェーンのマッピング・伝導検証・受益銘柄の抽出、上場企業の事業構成や決算読み込みを行いたい",
+            "description": "業界景気や産業チェーンのマッピング・伝導検証・受益銘柄の抽出、上場企業の事業構成や決算読み込みを行いたいとき。",
+            "prompt": "「業界・サプライチェーン分析」で次を手伝ってください：業界景気や産業チェーンのマッピング・伝導検証・受益銘柄の抽出、上場企業の事業構成や決算読み込みを行いたい"
+          },
+          {
+            "title": "業界景気・産業チェーンマッピング・伝導検証・受益銘柄",
+            "description": "業界景気・産業チェーンマッピング・伝導検証・受益銘柄",
+            "prompt": "「業界・サプライチェーン分析」で次を手伝ってください：業界景気・産業チェーンマッピング・伝導検証・受益銘柄"
+          }
         ]
       }
     }

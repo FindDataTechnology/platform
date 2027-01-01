@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "paper-trading-conversation",
   "name": "模拟盘对话操作",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "securities-trading",
   "description": "用对话操作模拟盘账户、持仓、下单与撤单；只操作调用者本人账户，模拟盘无真实资金。",
   "summary": "模拟盘对话操作：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
@@ -73,6 +73,124 @@
         ],
         "boundaries": [
           "操作できるのは呼び出し者本人の口座のみ。実資金はなく、実取引には触れません。"
+        ]
+      }
+    }
+  },
+  "presentation": {
+    "tagline": "用对话查看和操作模拟盘账户、持仓、下单与撤单",
+    "audience": [
+      "业务人员",
+      "团队协作者"
+    ],
+    "highlights": [
+      "模拟盘账户与持仓查询、下单与撤单",
+      "明确的模拟盘无真实资金说明"
+    ],
+    "scenarios": [
+      {
+        "title": "用对话查看和操作模拟盘账户、持仓、下单与撤单",
+        "description": "用对话查看或操作模拟盘账户、持仓、下单与撤单",
+        "prompt": "请用「纸面交易对话」帮我：用对话查看和操作模拟盘账户、持仓、下单与撤单。"
+      },
+      {
+        "title": "模拟盘账户与持仓查询、下单与撤单",
+        "description": "模拟盘账户与持仓查询、下单与撤单",
+        "prompt": "请用「模拟盘对话操作」帮我：模拟盘账户与持仓查询、下单与撤单。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "tagline": "Inspect and operate paper-trading accounts, positions, orders and cancellations in conversation",
+        "audience": [
+          "Business users",
+          "Team collaborators"
+        ],
+        "highlights": [
+          "Paper account and position queries, order placement and cancellation",
+          "Explicit note that paper trading involves no real funds"
+        ],
+        "scenarios": [
+          {
+            "title": "Inspect and operate paper-trading accounts, positions, orders and cancellations in conversation",
+            "description": "Inspect or operate paper-trading accounts, positions, orders and cancellations in conversation",
+            "prompt": "Help me with \"Paper-trading conversation\": Inspect and operate paper-trading accounts, positions, orders and cancellations in conversation"
+          },
+          {
+            "title": "Paper account and position queries, order placement and",
+            "description": "Paper account and position queries, order placement and cancellation",
+            "prompt": "Help me with \"Paper trading conversation\": Paper account and position queries, order placement and cancellation"
+          }
+        ]
+      },
+      "es": {
+        "tagline": "Para consultar u operar por conversación cuentas de trading simulado, posiciones, órdenes y cancelaciones",
+        "audience": [
+          "Usuarios de negocio",
+          "Colaboradores de equipo"
+        ],
+        "highlights": [
+          "Consulta de cuenta y posiciones simuladas, órdenes y cancelaciones",
+          "Aviso explícito de que el simulado no usa fondos reales"
+        ],
+        "scenarios": [
+          {
+            "title": "Para consultar u operar por conversación cuentas de trad",
+            "description": "Para consultar u operar por conversación cuentas de trading simulado, posiciones, órdenes y cancelaciones.",
+            "prompt": "Ayúdame con \"Conversación de trading simulado\": Para consultar u operar por conversación cuentas de trading simulado, posiciones, órdenes y cancelaciones"
+          },
+          {
+            "title": "Consulta de cuenta y posiciones simuladas, órdenes y can",
+            "description": "Consulta de cuenta y posiciones simuladas, órdenes y cancelaciones",
+            "prompt": "Ayúdame con \"Conversación de trading simulado\": Consulta de cuenta y posiciones simuladas, órdenes y cancelaciones"
+          }
+        ]
+      },
+      "fr": {
+        "tagline": "Pour consulter ou piloter par conversation des comptes de trading fictif, positions, ordres et annulations",
+        "audience": [
+          "Utilisateurs métier",
+          "Collaborateurs d'équipe"
+        ],
+        "highlights": [
+          "Consultation du compte et des positions fictifs, passage et annulation d'ordres",
+          "Mention explicite : le fictif n'utilise aucun fonds réel"
+        ],
+        "scenarios": [
+          {
+            "title": "Pour consulter ou piloter par conversation des comptes d",
+            "description": "Pour consulter ou piloter par conversation des comptes de trading fictif, positions, ordres et annulations.",
+            "prompt": "Aidez-moi avec « Conversation de trading papier » : Pour consulter ou piloter par conversation des comptes de trading fictif, positions, ordres et annulations"
+          },
+          {
+            "title": "Consultation du compte et des positions fictifs, passage",
+            "description": "Consultation du compte et des positions fictifs, passage et annulation d'ordres",
+            "prompt": "Aidez-moi avec « Conversation de trading papier » : Consultation du compte et des positions fictifs, passage et annulation d'ordres"
+          }
+        ]
+      },
+      "ja": {
+        "tagline": "会話で模擬口座の残高・ポジション・注文・取消を確認・操作したい",
+        "audience": [
+          "業務担当者",
+          "チーム協働者"
+        ],
+        "highlights": [
+          "模擬口座とポジションの照会、注文と取消",
+          "模擬口座に実資金はない旨の明示"
+        ],
+        "scenarios": [
+          {
+            "title": "会話で模擬口座の残高・ポジション・注文・取消を確認・操作したい",
+            "description": "会話で模擬口座の残高・ポジション・注文・取消を確認・操作したいとき。",
+            "prompt": "「ペーパートレード対話」で次を手伝ってください：会話で模擬口座の残高・ポジション・注文・取消を確認・操作したい"
+          },
+          {
+            "title": "模擬口座とポジションの照会、注文と取消",
+            "description": "模擬口座とポジションの照会、注文と取消",
+            "prompt": "「ペーパートレード対話」で次を手伝ってください：模擬口座とポジションの照会、注文と取消"
+          }
         ]
       }
     }

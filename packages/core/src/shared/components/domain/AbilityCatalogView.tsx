@@ -761,8 +761,9 @@ export function AbilityCatalogView({
       return 3;
     };
     list.sort((a, b) => rank(a) - rank(b));
-    if (!q) return list;
-    return list.filter((item) => {
+    const byDomain = domainFilter === "all" ? list : list.filter((item) => item.domain === domainFilter);
+    if (!q) return byDomain;
+    return byDomain.filter((item) => {
       const card = item.presentation
         ? buildAbilityHumanProjection({
             id: item.id,
@@ -783,7 +784,7 @@ export function AbilityCatalogView({
         localizeAbilityDescription(item, locale),
       ].join(" ").toLowerCase().includes(q);
     });
-  }, [registry, query, staticI18nById, locale]);
+  }, [registry, query, staticI18nById, locale, domainFilter]);
   const filtered = useMemo(() => filterCatalogAbilities(all, { q: query, audience, domainId: domainFilter }), [all, query, audience, domainFilter]);
   const domainOptions = useMemo(() => {
     const seen = new Map<string, { id: string; label: string; count: number }>();
@@ -1006,6 +1007,18 @@ export function AbilityCatalogView({
               data-testid="ability-human-search"
               className="h-11 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary md:h-9 md:w-72"
             />
+            <select
+              value={domainFilter}
+              onChange={(e) => setDomainFilter(e.target.value)}
+              aria-label={zh ? "按领域筛选能力" : "Filter abilities by domain"}
+              data-testid="ability-human-domain-filter"
+              className="h-11 rounded-md border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary md:h-9 md:text-xs"
+            >
+              <option value="all">{zh ? `全部领域（${domainOptions.length}）` : `All domains (${domainOptions.length})`}</option>
+              {domainOptions.map((o) => (
+                <option key={o.id} value={o.id}>{o.label} ({o.count})</option>
+              ))}
+            </select>
             {!registryLoading && !registryError ? (
               <span className="text-xs text-muted-foreground" data-testid="versioned-ability-count">
                 {t("domainsPage.abilityCatalog.versioned.count", { count: humanCards.length })}

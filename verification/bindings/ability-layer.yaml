@@ -205,3 +205,57 @@ bindings:
   tests:
   - kind: node
     file: packages/facet-kernel/src/ability-host-profile.test.js
+- id: bind-ability-residency-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-on-demand-residency
+  scenario: A13
+  title: 驻留账与 warm 复用可算（决策层，不含真起容器）
+  evidenceMode: real
+  note: 纯内核 simulateResidency 对同一段调用序列出 awakeSeconds / residentSecondsIfAlwaysOn / savedRatio、warm 复用与分段上限；唤醒执行器未实现，故 story 仍 draft。同一 fixture 也可人工跑 `node scripts/ability-residency-report.mjs tests/fixtures/ability-residency/four-calls-one-day.json`（实测 活跃 480s / 常驻等价 82920s → savedRatio 172.75）。
+  tests:
+  - kind: node
+    file: packages/facet-kernel/src/ability-residency.test.js
+- id: bind-ability-dual-presentation-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-dual-presentation
+  scenario: A1
+  title: presentation 单源块的 fail-closed 校验与机器语义不变
+  evidenceMode: mock
+  note: kernel 纯函数测试，覆盖合法 presentation 通过且不改机器语义，以及非法 preview / 场景 / 语言块被拒并点名错误码。
+  tests:
+  - kind: node
+    file: packages/facet-kernel/src/ability.test.js
+- id: bind-ability-dual-presentation-2
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-dual-presentation
+  scenario: A2
+  title: 45 个注册表 Ability 全部携带合法 presentation 且无旧品牌名
+  evidenceMode: real
+  note: 扫描仓库 loadAbilityManifests() 加载的真实 manifest，断言 45 个带 presentation 的 manifest 全部通过 kernel 校验、chat/meeting 用交互预览其余 generic、每个有英文块且无旧品牌名；本地 PG 侧另实测 45/45 稳定版本带 presentation。
+  tests:
+  - kind: node
+    file: scripts/test-ability-dual-presentation.mjs
+- id: bind-ability-dual-presentation-3
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-dual-presentation
+  scenario: A3
+  title: 升版后的领域 ability-kits 与 paradigm Ability 通过校验与引用解析
+  evidenceMode: mock
+  note: 16 个领域 contract Ability 与 fleet-forging/warehouse-count 升级到 1.1.0（pilot 0.2.0）后，manifest 校验、composition 校验与 pack abilityRefs 范围解析全部通过。
+  tests:
+  - kind: node
+    file: abilities/domain-ability-kits.test.mjs
+  - kind: node
+    file: abilities/paradigm-abilities.test.mjs
+- id: bind-ability-dual-presentation-4
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-dual-presentation
+  scenario: A4
+  title: 真浏览器与 E2E 验证人类视图 / 预览 / 领域筛选 / 移动端 / 英文覆盖
+  evidenceMode: mixed
+  visual: true
+  note: e2e/ability-dual-presentation.spec.js 用确定性 /api/abilities fixture 验证人类视图按 presentation 投影、搜索、领域筛选、建设视角切换与英文覆盖；scripts/browser-check-ability-dual-view.mjs 对本地真实运行 FACET 的 45 条注册表能力做 30 项断言（桌面/移动/英文、chat 试问与 CTA、meeting 录音→可编辑纪要→勾选确认→发送示意、generic 自动/手写文案）并留存截图。
+  tests:
+  - kind: playwright
+    file: e2e/ability-dual-presentation.spec.js
+    titleIncludes: 能力目录默认人类视角

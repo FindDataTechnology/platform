@@ -3,9 +3,60 @@
   "id": "model-training-eval-gate",
   "name": "评估门禁与晋升裁决",
   "description": "将绑定评估集的报告与阈值门禁比对；仅当最小重复次数、逐 ability 最小样本与区间下界全部通过时才晋升 adapter。",
+  "presentation": {
+    "title": "评估门禁与晋升裁决",
+    "tagline": "把评估报告与阈值门禁比对，满足样本与区间条件才晋升",
+    "audience": [
+      "模型训练团队",
+      "评测负责人"
+    ],
+    "highlights": [
+      "校验最小重复次数与逐能力样本量",
+      "区间下界全部达标才允许晋升 adapter"
+    ],
+    "scenarios": [
+      {
+        "title": "把评估报告与阈值门禁比对，满足样本与区间条件才晋升",
+        "description": "把评估报告与阈值门禁比对，满足样本与区间条件才晋升",
+        "prompt": "请用「评估门禁与晋升裁决」帮我：把评估报告与阈值门禁比对，满足样本与区间条件才晋升。"
+      },
+      {
+        "title": "校验最小重复次数与逐能力样本量",
+        "description": "校验最小重复次数与逐能力样本量",
+        "prompt": "请用「评估门禁与晋升裁决」帮我：校验最小重复次数与逐能力样本量。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Evaluation gate & promotion",
+        "tagline": "Compare evaluation reports against thresholds and promote only when sample and interval gates pass",
+        "audience": [
+          "Model training teams",
+          "Evaluation owners"
+        ],
+        "highlights": [
+          "Check minimum repetitions and per-ability sample sizes",
+          "Promote adapters only when interval lower bounds pass"
+        ],
+        "scenarios": [
+          {
+            "title": "Compare evaluation reports against thresholds and promot",
+            "description": "Compare evaluation reports against thresholds and promote only when sample and interval gates pass",
+            "prompt": "Help me with \"Evaluation gate & promotion\": Compare evaluation reports against thresholds and promote only when sample and interval gates pass"
+          },
+          {
+            "title": "Check minimum repetitions and per-ability sample sizes",
+            "description": "Check minimum repetitions and per-ability sample sizes",
+            "prompt": "Help me with \"Evaluation gate & promotion\": Check minimum repetitions and per-ability sample sizes"
+          }
+        ]
+      }
+    }
+  },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": {
     "input": "绑定评估集的评估报告、门禁阈值与当前 adapter registry 状态。",
     "output": "带审计记录的晋升或拒绝裁决；失败时保留当前 active adapter 与回滚依据。",

@@ -3,9 +3,60 @@
   "id": "model-training-eval-set",
   "name": "冻结评估集与防泄漏校验",
   "description": "从 ready 训练包的 test split 确定性导出冻结 held-out 评估集，并校验其与训练包之间不存在 train/validation 泄漏。",
+  "presentation": {
+    "title": "冻结评估集与防泄漏校验",
+    "tagline": "从就绪训练包导出冻结评估集，并阻止训练集泄漏",
+    "audience": [
+      "评测工程师",
+      "数据工程师"
+    ],
+    "highlights": [
+      "从 test split 确定性导出 held-out 评估集",
+      "校验训练/验证集与评估集无泄漏"
+    ],
+    "scenarios": [
+      {
+        "title": "从就绪训练包导出冻结评估集，并阻止训练集泄漏",
+        "description": "从就绪训练包导出冻结评估集，并阻止训练集泄漏",
+        "prompt": "请用「冻结评估集与防泄漏校验」帮我：从就绪训练包导出冻结评估集，并阻止训练集泄漏。"
+      },
+      {
+        "title": "从 test split 确定性导出 held-out 评估集",
+        "description": "从 test split 确定性导出 held-out 评估集",
+        "prompt": "请用「冻结评估集与防泄漏校验」帮我：从 test split 确定性导出 held-out 评估集。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Frozen evaluation set & leakage check",
+        "tagline": "Export a frozen held-out set from ready training packages and block train/validation leakage",
+        "audience": [
+          "Evaluation engineers",
+          "Data engineers"
+        ],
+        "highlights": [
+          "Deterministically export a held-out evaluation set from test split",
+          "Verify no leakage from train/validation splits"
+        ],
+        "scenarios": [
+          {
+            "title": "Export a frozen held-out set from ready training package",
+            "description": "Export a frozen held-out set from ready training packages and block train/validation leakage",
+            "prompt": "Help me with \"Frozen evaluation set & leakage check\": Export a frozen held-out set from ready training packages and block train/validation leakage"
+          },
+          {
+            "title": "Deterministically export a held-out evaluation set from",
+            "description": "Deterministically export a held-out evaluation set from test split",
+            "prompt": "Help me with \"Frozen evaluation set & leakage check\": Deterministically export a held-out evaluation set from test split"
+          }
+        ]
+      }
+    }
+  },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": {
     "input": "validate-package 通过且 ready 的训练包。",
     "output": "带 digest 的冻结 held-out 评估集与防泄漏校验回执。",

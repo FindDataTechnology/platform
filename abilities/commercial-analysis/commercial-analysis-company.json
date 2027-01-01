@@ -1,0 +1,83 @@
+{
+  "schema": "ability/1",
+  "id": "commercial-analysis-company",
+  "name": "商业分析 · 公司基本面与估值",
+  "description": "上市公司三表/杜邦/现金流质量/财务红旗与估值能力（估值需显式权限）",
+  "presentation": {
+    "title": "公司基本面与估值",
+    "tagline": "读懂上市公司三表、现金流质量与财务红旗，必要时给出估值区间",
+    "audience": [
+      "投资研究者",
+      "企业经营者"
+    ],
+    "highlights": [
+      "查看三表、杜邦拆解与现金流质量",
+      "识别财务红旗，按权限给出估值区间"
+    ],
+    "scenarios": [
+      {
+        "title": "读懂上市公司三表、现金流质量与财务红旗，必要时给出估值区间",
+        "description": "读懂上市公司三表、现金流质量与财务红旗，必要时给出估值区间",
+        "prompt": "请用「公司基本面与估值」帮我：读懂上市公司三表、现金流质量与财务红旗，必要时给出估值区间。"
+      },
+      {
+        "title": "查看三表、杜邦拆解与现金流质量",
+        "description": "查看三表、杜邦拆解与现金流质量",
+        "prompt": "请用「公司基本面与估值」帮我：查看三表、杜邦拆解与现金流质量。"
+      }
+    ],
+    "preview": "generic",
+    "i18n": {
+      "en": {
+        "title": "Company fundamentals & valuation",
+        "tagline": "Read a listed company's statements, cash-flow quality and red flags, with a valuation range when permitted",
+        "audience": [
+          "Investment researchers",
+          "Business operators"
+        ],
+        "highlights": [
+          "Review statements, DuPont drivers and cash-flow quality",
+          "Spot financial red flags and produce a valuation range when permitted"
+        ],
+        "scenarios": [
+          {
+            "title": "Read a listed company's statements, cash-flow quality an",
+            "description": "Read a listed company's statements, cash-flow quality and red flags, with a valuation range when permitted",
+            "prompt": "Help me with \"Company fundamentals & valuation\": Read a listed company's statements, cash-flow quality and red flags, with a valuation range when permitted"
+          },
+          {
+            "title": "Review statements, DuPont drivers and cash-flow quality",
+            "description": "Review statements, DuPont drivers and cash-flow quality",
+            "prompt": "Help me with \"Company fundamentals & valuation\": Review statements, DuPont drivers and cash-flow quality"
+          }
+        ]
+      }
+    }
+  },
+  "version": "1.1.0",
+  "owner": "finddata/commercial-analysis",
+  "domain": "commercial-analysis",
+  "contract": {
+    "input": "上市公司代码 / 标的",
+    "output": "经营质量与风险清单 + 估值区间（有权限且数据通道可用时）",
+    "verifiers": [
+      "数据带来源与期数",
+      "财务红旗可核验",
+      "估值需 DAAS 价格市值通道，未连接则中止"
+    ],
+    "boundary": "不做无依据的目标价；不构成投资建议"
+  },
+  "skills": [
+    {
+      "name": "corporate-fundamental-analysis",
+      "content": "---\nname: corporate-fundamental-analysis\ndescription: 公司基本面分析（试点适配）\n---\n\n# 上市公司基本面（pilot adapter）\n\n三表速览、杜邦分解、现金流质量、财务红旗、同业分位；附来源与期数。\n\n- 真源技能：`~/finddata/fd-vertical-packs/skills/corporate-fundamental-analysis/SKILL.md` 与 `earnings-cycle-analysis`、`fd-cn-report`。\n- 不做估值/目标价；估值交给 `company-valuation`。"
+    },
+    {
+      "name": "company-valuation",
+      "content": "---\nname: company-valuation\ndescription: 公司估值（试点适配，权限门示例）\n---\n\n# 公司估值（pilot adapter）\n\nDCF/可比公司/WACC/敏感性与目标价区间。\n\n- 真源技能：`~/finddata/fd-vertical-packs/skills/equity-valuation/SKILL.md`。\n- 价格与市值需本地 DAAS 通道；未连接则中止，不给目标价。\n- 声明权限 `market.valuation.read`：未授权时由 capability-set 排除（excluded: permission），不得绕过。"
+    }
+  ],
+  "permissions": [
+    "market.valuation.read"
+  ]
+}
