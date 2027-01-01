@@ -18,6 +18,7 @@
 ## 机制一：run 终态自动收尾 + run 内 worktree 池（`facet/cli/sprint-commands.mjs`）
 
 - **池化复用（默认开启，`FACET_SPRINT_WORKTREE_POOL=0` 可关）**：
+  - 调用方注入了 `deps.removeWorktree`（测试或自定义清理策略）时不启用池：每个终态 worktree 仍交给注入的清理函数处理，池不会把它先移走。
   - 池目录 `<worktreeRoot>/pool/slot-<base36时间戳>-<pid>-<n>`（放在 `workbenches/` 之外，不影响既有 orphan sweep / keep-set 逻辑）。
   - 单包清理时不再 `worktree remove`，而是 `git worktree move` 进池（池上限 = run 的 capacity，超出才真删）；`runRun` 返回值新增 `worktreePool: { enabled, reused, returned }`。
   - 下一个包 `ensurePacketWorktree` 先 `takePooledWorktree`：`git worktree move` 回 `packet.worktree` → `reset --hard <baseRef>` → `clean -fdx` → `excludeRuntimeNoise` → `seedBuiltinObjects`；池空才走原来的 `ensureWorktreeAsyncImpl` 新克隆。实测同一 inode 复用、不产生新 checkout。

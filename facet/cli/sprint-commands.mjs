@@ -1846,7 +1846,10 @@ async function runRun({ flags, deps = {} }) {
     // run's peak disk at ~capacity checkouts instead of one per packet. The
     // pool lives outside `workbenches/`, so the existing orphan sweepers keep
     // treating the workbench directory as packet-owned.
-    const worktreePoolEnabled = String(env.FACET_SPRINT_WORKTREE_POOL ?? "1") !== "0";
+    // An injected `removeWorktree` (tests or a caller-provided cleanup
+    // strategy) owns every terminal checkout: pooling would move the
+    // worktree out from under it, so stay out of its way.
+    const worktreePoolEnabled = String(env.FACET_SPRINT_WORKTREE_POOL ?? "1") !== "0" && !deps.removeWorktree;
     const worktreePoolRoot = path.join(sprint.worktreeRoot, "pool");
     const worktreePoolStats = { enabled: worktreePoolEnabled, reused: 0, returned: 0 };
     const listWorktreePoolSlots = () => {
