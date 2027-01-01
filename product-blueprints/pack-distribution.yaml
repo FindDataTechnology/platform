@@ -1,0 +1,128 @@
+schema: product-blueprint/v1
+version: 1
+updated: '2027-01-01'
+vision: 让在 FACET 里做好的 pack，用一条可审计的统一路径分发到用户正在用的 Harness 与分享渠道：可安装、可打开、可转发、可迭代，而核心数据、权限和审计始终留在 FACET。
+problem: pack 做出来之后，安装入口（facet install 多 target）与市场详情页已经有了，但对外分发仍是断点：每个 Harness 的技能/MCP 路径不同，WorkBuddy / 豆包工作 / Codex / Claude Code 的对外分享设施各有边界，pack 作者只能手动拼安装说明、分享页和二维码；没有统一的发布描述、适配器边界与长期蓝图，后续接自动发布和遥测时容易把平台私有逻辑写进核心。
+outcomes:
+- id: O1
+  text: 一条命令把 pack 投影成确定性的分发包：静态分发页、各 Harness 的安装/人工步骤、分享文案、二维码与 release.json
+- id: O2
+  text: 复用现有 facet install 与 fd-pages：不重做安装链路、不重做静态托管，不把平台私有 API 写进 pack 内核
+- id: O3
+  text: 诚实区分「已生成发布包」与「已对外发布」：没有真实平台 URL 时只标 ready，不伪造 published
+- id: O4
+  text: 有蓝图、变更记录与验证绑定，后续可在这个能力上继续接自动适配器、遥测与模型训练数据回流
+roles:
+- id: r-pack-author
+  name: pack 作者
+  wants: 不用为每个 Harness 手写安装与分享说明，一条命令拿到可发的页面、文案与步骤
+- id: r-harness-user
+  name: Harness 用户
+  wants: 在 WorkBuddy / Codex / Claude Code / 豆包工作 里按清楚的一条命令或步骤用上 pack
+- id: r-platform-maintainer
+  name: 平台维护者
+  wants: 能力有明确边界、蓝图和验证，后续接入新目标时不破坏既有契约
+out_of_scope:
+- 不重做 facet install 的技能/MCP 安装链路；安装类目标直接复用现有命令
+- 不重做 fd-pages 的静态托管、版本化、受控分享与二维码；pack.distribute 生成的目录交给 fd-pages 发布
+- 不模拟点击 WorkBuddy / 豆包工作 / Codex / Claude 客户端，不保存账号 cookie 或密码，不调用未公开接口
+- 不把核心数据库、RBAC、审计搬出 FACET；需要实时数据走 FACET API / MCP
+- 不把豆包工作工作台配置包说成公网网页；不把生成物说成已真实发布
+- 不做视频 CDN 或流量投放；宣传视频仍由内容生产/视频平台负责
+- 不在第一版接自动遥测与转化归因（后续 draft 故事覆盖）
+uses:
+  domains:
+  - facet
+user_stories:
+- id: us-pack-distribute-plan
+  title: 从 pack 生成可核对的分发计划
+  as_a: pack 作者
+  i_want: 给 pack 目录和 packId，就能拿到每个目标的分发模式、安装命令与步骤
+  so_that: 不用为每个 Harness 猜安装参数，也知道哪些是自动、哪些要人工做
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-pack-author
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 一个含 name/version 的 pack manifest 与显式 packId
+    when: 运行分发计划构建
+    then: 输出 schema 为 pack-distribution-plan/1，每个目标带 mode、status、artifactPath；安装类目标命令包含 facet install <packId> --target <harness> --write-mcp
+  - id: A2
+    given: 尚未调用任何平台发布接口
+    when: 读取 release.json 的目标状态
+    then: status 为 ready 而不是 published，且 guardrails 明确不编造数据、不模拟点击、不保存凭据
+- id: us-pack-distribute-bundle
+  title: 生成可独立打开的静态分发包
+  as_a: Harness 用户
+  i_want: 打开一个自包含的 index.html 就能看 pack 介绍、安装命令、看板入口与分享二维码
+  so_that: 不装 FACET、不依赖本机服务，也能了解并使用这个 pack
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-harness-user
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 一个带技能、看板文件与公开链接的 pack manifest
+    when: 运行 facet distribute 生成输出目录
+    then: 输出 index.html、release.json、share-copy.md、targets/<target>.md 与 qr.svg；内嵌看板文件落在 dashboard/<id>/ 且路径不逃逸输出目录
+  - id: A2
+    given: 生成的 index.html
+    when: 在 390px 手机视口与 1440px 桌面视口用真实浏览器打开
+    then: 页面无 console error、无横向溢出，包含 pack 名称、安装命令、目标卡片与二维码；不依赖外部网络请求
+  - id: A3
+    given: 同一份 manifest、packId、目标与 --now
+    when: 重复生成两次
+    then: release.json 的文件指纹与输出内容一致，便于审计与复现
+- id: us-pack-distribute-iterate
+  title: 用蓝图与变更记录持续迭代分发能力
+  as_a: 平台维护者
+  i_want: 能力有 product blueprint、OpenSpec change 与验证绑定，能逐条核对已实现边界和未做事项
+  so_that: 后续加适配器或遥测时不会把临时实现误当成完整平台能力
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-platform-maintainer
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 平台维护者阅读 pack-distribution 蓝图
+    when: 对照 abilities/pack-distribute、lib/pack-distribute.js、facet/cli/distribute-commands.mjs 与验证绑定
+    then: ready 故事都有对应落点与测试，未做事项留在 out_of_scope 或 draft 故事里
+- id: us-pack-distribute-adapters-telemetry
+  title: 自动适配器与分发遥测（后续）
+  as_a: 平台维护者
+  i_want: 在已有发布包契约上接入有公开 API 的目标，并记录短链/二维码访问与安装调用事件
+  so_that: 分发效果可度量，数据可回流到 FACET 训练与评测
+  status: draft
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-platform-maintainer
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 目标平台存在稳定公开 API 与合规凭据入口
+    when: 接入对应的自动适配器
+    then: 发布结果以平台真实返回 URL 与状态写入 release 记录，失败可回滚/撤回，不把 ready 改成 published 除非平台确认
+  - id: A2
+    given: 分发包通过短链或二维码对外分享
+    when: 访问者打开页面或触发安装
+    then: 事件按 releaseId 归因写入 FACET PostgreSQL；不把核心数据搬出 FACET
+history:
+- version: 1
+  date: '2027-01-01'
+  note: 首版：基于 facet install 多 target、marketplace-repo 与 fd-pages 现状，落地 pack.distribute Ability 的第一版可运行闭环（计划、静态分发包、目标步骤、二维码/分享文案、CLI 与测试）；自动适配器与遥测留作 draft。

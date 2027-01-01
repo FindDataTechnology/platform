@@ -1334,6 +1334,37 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "distribute",
+    summary: "pack.distribute：把一个 pack 生成可独立托管的静态分发页、各 Harness 的安装/人工步骤、分享文案与二维码",
+    usage: "  facet distribute <packDir|manifest.json> [--out <dir>] [--pack-id <id>] [--targets a,b,c] [--base-url <url>] [--public-url <url>] [--json] [--dry-run]",
+    usageLines: [
+      "  facet distribute <packDir|manifest.json> [--out <dir>] [--pack-id <id>] [--targets a,b,c]",
+      "                    [--base-url <url>] [--public-url <url>] [--json] [--dry-run]",
+    ],
+    flags: [
+      { flag: "<packDir|manifest.json>", desc: "本地 pack 目录（读 manifest.json / pack.json）或 manifest JSON 文件" },
+      { flag: "--out <dir>", desc: "输出目录（缺省 ./dist/<pack-slug>）" },
+      { flag: "--pack-id <id>", desc: "覆盖 pack id（manifest 不含 id 时建议提供）" },
+      { flag: "--targets <a,b,c>", desc: "分发目标；缺省 workbuddy,codex,claude-code,doubao,wechat,feishu；可选 fd-pages" },
+      { flag: "--base-url <url>", desc: "FACET 市场地址（缺省 https://facet.finddatatech.cloud）" },
+      { flag: "--public-url <url>", desc: "分发页发布后的 HTTPS 链接；提供后生成二维码与分享链接" },
+      { flag: "--now <iso>", desc: "固定生成时间（测试/可复现构建）" },
+      { flag: "--json", desc: "结构化输出（单行 JSON）" },
+      { flag: "--dry-run", desc: "只生成计划、不写盘" },
+    ],
+    subcommands: [],
+    exitCodes: {"0":"成功（生成文件或 dry-run 计划）","1":"参数/读取/构建失败（结构化错误落 stderr 或 JSON）","2":"未知参数"},
+    examples: [
+      'facet distribute ./packs/my-pack --out ./dist/my-pack --pack-id <packId> --public-url https://example.com/p/my-pack --json',
+      'facet distribute ./packs/my-pack --dry-run --json',
+    ],
+    details: [
+      "pack.distribute 是全局 Ability（abilities/pack-distribute/pack.distribute.json）；输出 schema 为 pack-distribution-plan/1，包含 release.json、index.html、share-copy.md、targets/<target>.md 与可选 qr.svg。",
+      "安装类目标复用现有 facet install（WorkBuddy / Codex / Claude Code）；静态托管建议走 fd-pages。没有稳定公开 API 的平台只生成导入包与人工步骤，不模拟点击、不保存凭据，也不把未真实发起的发布记成 published。",
+      "生成的 index.html 自包含样式与脚本，不依赖 FACET 服务；manifest 的 dashboards[].files 会原样落到 dashboard/<id>/ 以便整目录托管。",
+    ],
+  },
+  {
     name: "goal",
     summary: "FACET 目标驱动自迭代控制面（goal-loop/1）：目标契约、证据候选排序、双层收敛轮次与停机决策（PG 持久化）",
     usage: "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive|continue> [options]",
@@ -10517,6 +10548,14 @@ if (isMain) {
     if (rawArgs[0] === "ability") {
       const { abilityMain } = await import("./ability-commands.mjs");
       const code = await abilityMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
+    }
+    // `facet distribute <packDir|manifest.json> [--out <dir>] [--public-url <url>]`
+    // — pack.distribute 的统一分发入口：只读 manifest，生成静态分发页、各 harness
+    // 安装/人工步骤、分享文案与二维码；不调用平台私有接口、不写核心数据。
+    if (rawArgs[0] === "distribute") {
+      const { distributeMain } = await import("./distribute-commands.mjs");
+      const code = await distributeMain(rawArgs.slice(1));
       await exitAfterFlush(code);
     }
     // `facet adm <dataset build|mode>` — ADM (Ability Decision Model) 命令面：

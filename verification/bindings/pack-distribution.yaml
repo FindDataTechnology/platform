@@ -1,0 +1,65 @@
+schema: tide-verification-bindings/1
+domain: pack-distribution
+bindings:
+- id: bind-pack-distribution-plan-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-plan
+  scenario: A1
+  title: 从 pack manifest 生成分发计划且安装命令复用 facet install
+  evidenceMode: mock
+  note: 纯构建内核测试断言 plan schema、目标 mode/status/artifactPath 与 facet install <packId> --target <harness> --write-mcp；CLI 测试覆盖真实写盘时的同源命令输出。
+  tests:
+  - kind: node
+    file: lib/pack-distribute.test.mjs
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+- id: bind-pack-distribution-plan-a2
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-plan
+  scenario: A2
+  title: 未真实发布时目标状态只标 ready 且护栏明确
+  evidenceMode: mock
+  note: 断言 targets[].status 为 ready、不是 published，guardrails 含不编造数据/不模拟点击/不保存凭据/不迁出核心数据。
+  tests:
+  - kind: node
+    file: lib/pack-distribute.test.mjs
+- id: bind-pack-distribution-bundle-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-bundle
+  scenario: A1
+  title: 生成静态分发页、release.json、分享文案、目标步骤与二维码
+  evidenceMode: mock
+  note: 用临时 manifest 生成完整 bundle，断言 index.html/release.json/share-copy.md/targets/*/qr.svg/dashboard 文件与路径逃逸拒绝。
+  tests:
+  - kind: node
+    file: lib/pack-distribute.test.mjs
+- id: bind-pack-distribution-bundle-a2
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-bundle
+  scenario: A2
+  title: 自包含移动端分发页在手机/桌面视口可用
+  evidenceMode: mixed
+  note: 单测断言 viewport meta、移动端 media query、无外链脚本/样式；另以真实 Playwright 390×844 与 1440×1000 打开 model-training-workbench 样板，scrollWidth===clientWidth、无 console error、二维码可见（截图存于本轮交付目录，见 docs/pack-distribution.md 第 6 节）。
+  tests:
+  - kind: node
+    file: lib/pack-distribute.test.mjs
+- id: bind-pack-distribution-bundle-a3
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-bundle
+  scenario: A3
+  title: 同一输入与 --now 重复构建内容与文件指纹一致
+  evidenceMode: mock
+  note: 连续两次构建同一输入，断言 files 与 releaseJson 完全一致。
+  tests:
+  - kind: node
+    file: lib/pack-distribute.test.mjs
+- id: bind-pack-distribution-iterate-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-iterate
+  scenario: A1
+  title: blueprint/change/ability/verification/design 文档存在且互相引用
+  evidenceMode: mock
+  note: 读取真实仓库文件，断言蓝图故事、OpenSpec 变更、ability 合同校验文件、验证绑定与设计文档均存在并互相链接。
+  tests:
+  - kind: node
+    file: lib/pack-distribute.test.mjs
