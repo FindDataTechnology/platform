@@ -66,9 +66,14 @@ function writePersona(p) { fs.writeFileSync(PERSONA, JSON.stringify(p, null, 2),
 
 function writeState(q, a, speakingFlag, extra) {
   const s = { q, a, speaking: speakingFlag, count, updatedAt: Date.now(), persona: readPersona(), corpus: corpusInfo(), ...(extra || {}) };
+  const json = JSON.stringify(s);
   const tmp = STATE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(s));
-  fs.renameSync(tmp, STATE);
+  // Windows 上 state.json 被别的进程读着时 rename 会 EPERM：重试几次，再不行直接覆盖写——
+  // 绝不把异常抛给调用方（否则 speaking=true 卡住、后面的 slowAction 也被跳过）
+  for (let i = 0; i < 3; i++) {
+    try { fs.writeFileSync(tmp, json); fs.renameSync(tmp, STATE); return; } catch (e) {}
+  }
+  try { fs.writeFileSync(STATE, json); } catch (e) { console.log("[state] " + e.message); }
 }
 
 function corpusInfo() {
