@@ -351,11 +351,13 @@ export function registerZhiyuRoutes(app, {
     buckets.set(key, b);
     return true;
   }
-  setInterval(() => {
-    const cutoff = Date.now() - 10 * 60_000;
-    for (const [k, b] of buckets) if (b.at < cutoff) buckets.delete(k);
-    store.widgetNoncePurgeOlderThan(cutoff);
-  }, 60_000).unref?.();
+  if (startTimers) {
+    setInterval(() => {
+      const cutoff = Date.now() - 10 * 60_000;
+      for (const [k, b] of buckets) if (b.at < cutoff) buckets.delete(k);
+      store.widgetNoncePurgeOlderThan(cutoff);
+    }, 60_000).unref?.();
+  }
 
   const cookieHost = (req) => {
     const ref = String(req.headers.referer ?? req.headers.origin ?? "");
