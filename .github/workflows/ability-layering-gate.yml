@@ -36,7 +36,7 @@ jobs:
           if python3 scripts/lint-pack-ability-layering.py \
             --packs-fixture tests/fixtures/pack-ability-layering/fleet-erp-2027-01-01.json \
             --ability-source tests/fixtures/pack-ability-layering/abilities-erp.json \
-            --expect-clean "ERP 计费规则与费用团队"; then
+            --expect-clean "ERP 仓配分销值守团队"; then
             echo "::error::未迁移的 ERP 编排包竟然零违规，说明判据失效"; exit 1
           fi
       - name: 试点包 manifest 过仓库校验器
