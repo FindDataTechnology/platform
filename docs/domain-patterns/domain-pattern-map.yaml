@@ -1,9 +1,9 @@
 schema: domain-pattern-map/v1
 version: 0.2.0
 status: active
-updated: '2026-12-31'
+updated: '2027-01-01'
 source: web/public/domains.json
-note: 领域编排解决模式 0.4.0 全覆盖：5 套形态范式 + orchestration-solution@1.0.0 编排模式；全部 17 领域 pin 现行版本。
+note: Ability 组装范式 0.5.0 全覆盖：5 套形态范式 0.5.0 + orchestration-solution@1.0.0 编排模式；全部 17 领域 pin 现行版本（0.5.0）。
 domains:
   serious-text:
     line: lex
