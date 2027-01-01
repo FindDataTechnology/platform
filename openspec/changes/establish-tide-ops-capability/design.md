@@ -1,5 +1,20 @@
 # Design
 
+## D0 · 生态对照与选型（详见 `docs/ops-capability-architecture.md`）
+
+成熟度按 L0 人肉 → L1 有事实 → L2 有判定 → L3 有诊断 → L4 受控动作 → L5 自动闭环。本 change 做 L1/L2 并把 L3/L4 起步，L5 只写形状不实现。
+
+选型结论（四层，均为"借形状不装服务"）：
+
+| 层 | 代表 | 结论 |
+|---|---|---|
+| 机器身份 | Teleport、step-ca、SPIFFE/SPIRE | 采用**短证书 + 一次性 join + 自动轮换**语义（撤销靠停止轮换，不靠 CRL）；不引入 CA 组件，身份按 SPIFFE 命名留替换点 |
+| 事实采集 | osquery / Fleet、node-problem-detector | 取 osquery 的**数据模型**（进程/监听端口/磁盘/服务/已装组件），live query 由受控动作承载；**不装 Fleet 服务器**（它是 MDM 级 web 平台）。k8s 节点问题沿用 NPD 的 Event/Condition 语义，收进同一账本 |
+| 诊断推理 | HolmesGPT、K8sGPT、kagent、SDO | **均不部署**（与自有 ability 内核/会话/rbac 重复，且各带一个服务面）。吸收三点：只读默认+写路径单列（HolmesGPT）、变更由确定性代码生成并预演校验而模型只给意图（K8sGPT）、事故沉淀为 playbook + 非 LLM detector（SDO） |
+| 执行编排 | StackStorm、Ansible/Salt、Temporal | 采用**有状态工作流**语义（requested→approved→dispatched→accepted→result/failed/expired，幂等键、超时、补偿），落在自有 PG 账本；不引入 RabbitMQ/MongoDB/Ansible/Temporal |
+
+评测借 AIOpsLab 的四类任务（检测/定位/根因/缓解）当运维岗的 rubric，用真机小规模注入做回归。
+
 ## D1 · 没有网页：运维面不出公网，人的入口是会话
 
 运维事实（节点、拓扑、账单、每台机器在发生什么）属于内部信息。把它渲染成一个公网域名下的页面，**信息面本身就成了暴露面**——登录门只决定"谁能看"，不改变"这些东西被组织成一个可枚举站点"这件事。原始提案自己写的第一条约束就是 `zero customer-visible surface`，现在的形态已经越过了它。
@@ -17,13 +32,19 @@
 
 | 维度 | 现状 | 本 change |
 |---|---|---|
-| 凭据 | 一个长期 bearer token | 每台机器一对 Ed25519 密钥，注册时签发 |
-| 存放 | 服务端 Secret 里的明文 token | 私钥只在机器本地（0600）；平台只存公钥、指纹、scope |
-| 撤销 | 换 token = 全体失效 | 撤销单台机器的指纹，下一次请求即拒（策略不缓存） |
+| 凭据 | 一个长期 bearer token | 每台机器一张短期证书（默认 24h，自动轮换），首次用一次性 join token 换取 |
+| 存放 | 服务端 Secret 里的明文 token | 私钥本地生成、不出机（0600）；平台只存公钥、证书序列与 scope |
+| 撤销 | 换 token = 全体失效 | 撤销单台机器的登记，其下一次轮换即失败（不依赖 CRL 分发、不缓存） |
 | 归因 | 不知道是谁读的/报的 | 每次请求可追到 `nodeId` + 凭据用途 |
 | 用途 | 读写混用 | scope 分离：`report`（上报）/ `diagnose`（取诊断）/ `action`（执行动作） |
 
-签名口径：请求体 + 时间戳 + nonce 用私钥签名，服务端用登记的公钥验签并按时间窗与 nonce 防重放。密钥轮换是"新公钥登记 + 旧指纹宽限期后作废"，全流程留事件。
+签发与轮换口径（对齐 SPIFFE/step-ca 语义，但不引入它们的组件）：
+
+1. **join**：运维岗为机器签发一次性 join token（用完即废、有过期时间），机器用它换取首次证书，同时登记 `nodeId`、平台、主机指纹与 scope。
+2. **短证书**：平台内 CA 签发 24h 证书（私钥在机器本地生成，CSR 上行，私钥不出机）；到期前自动轮换，轮换是常规路径而非异常路径。
+3. **请求**：每次上报/动作请求用当前证书签名，附时间戳与 nonce；服务端验链、验序列、按时间窗与 nonce 防重放。
+4. **撤销**：撤登记即生效——该机器的下一次轮换失败、当前证书到期作废；需要立即断流时可加短期拒绝名单（内存 + PG，撤销即失效，不缓存）。
+5. **命名**：`spiffe://finddata/node/<nodeId>`，将来换签发方（step-ca/SPIRE）时只改签发实现，不动协议与账本。
 
 ## D3 · 节点代理：复用现有出站通道，不重造传输
 

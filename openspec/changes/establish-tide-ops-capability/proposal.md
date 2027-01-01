@@ -23,7 +23,7 @@ stories:
 
 ## Stories
 
-- `us-machine-identity-per-host`：每台机器有自己的身份与凭据，注册时签发、可轮换可撤销，私钥不出机；服务端只留公钥指纹与用途范围，任何一次上报或动作都能追到"哪台机器的哪次凭据使用"。
+- `us-machine-identity-per-host`：每台机器有自己的身份与凭据，首次用一次性凭证注册、之后自动轮换，可撤销；私钥不出机；任何一次上报或动作都能追到"哪台机器的哪次凭据使用"。
 - `us-node-events-replayable`：机器上的代理把"发生了什么"（服务起停、磁盘、登录、组件安装、指令执行）作为事件 append 进账本，可按机器、按时间回放；心跳只回答"在线"，事件回答"经历了什么"。
 - `us-ops-agent-answers-without-web`：运维岗 agent 经会话回答「机器还在不在 / 这台为什么掉线 / 最近装了什么」，读数与判定来自同一组能力；平台上**不存在**一个面向运维的公网网页。
 - `us-controlled-component-install`：向机器安装观测/诊断组件（或执行重启、取诊断包）是能力动作，必须带审批门、幂等键、超时与回执；失败如实回滚并留事件；不提供"点一下按钮就执行"的人手入口。
@@ -37,7 +37,7 @@ stories:
 
 ## What Changes
 
-- **机器身份（machine identity）**：每台主机一对密钥（Ed25519），注册时由平台签发并在账本登记指纹、用途 scope（`report` / `diagnose` / `action`）与状态；私钥只在机器本地（0600），平台只存公钥与指纹。轮换/撤销是一条能力动作，撤销即时生效（沿用 `lib/rbac-decision.js` 的"策略不缓存"纪律）。
+- **机器身份（machine identity）**：每台主机一张**短期证书**（默认 24h，自动轮换），首次经一次性 join token 换取；私钥在机器本地生成（0600）不出机，平台只存公钥、证书序列与指纹、用途 scope（`report` / `diagnose` / `action`）。撤销 = 撤登记，其下一次轮换即失败（沿用 `lib/rbac-decision.js` 的"策略不缓存"纪律），不依赖 CRL 分发。命名按 SPIFFE（`spiffe://finddata/node/<nodeId>`），将来换签发方（step-ca/SPIRE）不动协议。
 - **节点代理（node agent）**：机器上常驻，出站长连接（不要求入站可达），职责三条：心跳、事件上报、受控动作执行。采集面最小化（本机状态、服务、端口、磁盘、日志尾部），需要 root 的动作单独授权。
 - **事件账本（node events）**：append-only，按 `nodeId + at` 索引，保留可回放窗口；心跳与事件分离——心跳答在线，事件答经历。判定与排查都以事件为据，不从快照反推。
 - **运维能力（ops ability）**：读面 `ops.nodes` / `ops.nodeEvents` / `ops.workNodes` / `ops.verdict`，写面 `ops.installComponent` / `ops.runDiagnostic` / `ops.restartService`；全部经平台 action gate（审批门）与审计，不提供人直连入口。

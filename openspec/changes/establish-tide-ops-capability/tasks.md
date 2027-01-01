@@ -1,11 +1,19 @@
 # Tasks
 
+## 0. 生态对齐（借形状不装服务）
+
+- [ ] 0.1 采集面按 **osquery 表语义**对齐并出映射表（`processes` → 关键进程与命令行、`listening_ports` → 监听端口、`volumes`/磁盘 → 容量与健康、`services` → 服务状态、`logged_in_users`、已装组件清单），同时列明**不采集**项（环境变量、凭据/钥匙串、用户文档）。
+- [ ] 0.2 k8s 侧节点问题沿用 **node-problem-detector** 语义：永久问题 → condition 类事件、临时问题 → event 类事件，两种都进同一账本（`kind` 命名对齐，便于同一 `nodeId` 维度回放）。
+- [ ] 0.3 运维岗 rubric：按 **AIOpsLab** 四类任务（检测 / 定位 / 根因 / 缓解）各给 1–2 条可判定的场景，用真机小规模注入（停一个服务、塞满磁盘、断网、额度耗尽）跑一轮，结果落成可重复脚本。
+- [ ] 0.4 事件 schema 预留 L5 消费能力：每条事件必须带 `kind` / `subject`（进程、服务、组件、凭据）/ `severity`，使"非 LLM detector + playbook"后续可直接消费，不必改账本。
+- [ ] 0.5 不装清单：把被评估且**不部署**的项目与理由写进 `docs/ops-capability-architecture.md`（HolmesGPT / K8sGPT operator / kagent / Fleet / StackStorm / Temporal / Ansible），避免后人重复调研。
+
 ## 1. 机器身份与凭据
 
-- [ ] 1.1 `lib/node-identity.js`：`issueNodeIdentity(nodeId, scopes)` 生成 Ed25519 密钥对，**私钥只随响应返回一次**（由机器落盘 0600），平台存 `publicKeySpki`、`fingerprint`、`scopes`、`status`、`createdAt`。
-- [ ] 1.2 验签：`verifyNodeRequest({nodeId, method, path, bodyHash, ts, nonce, signature})`——时间窗（±120s）+ nonce 去重 + scope 匹配，任一不符拒绝并留事件。
-- [ ] 1.3 轮换与撤销：`rotateNodeIdentity`（新公钥登记、旧指纹宽限期后作废）、`revokeNodeIdentity`（立即失效，不依赖缓存）；两者都写 `credential.*` 事件。
-- [ ] 1.4 负例单测：旧指纹撤销后下一请求 401；重放 nonce 401；超出 scope 的请求 403；私钥不出现在任何服务端响应或日志里（用日志断言扫描）。
+- [ ] 1.1 `lib/node-identity.js`：`issueJoinToken(nodeId, scopes, ttl)` 一次性 join token（用完即废）+ `enrollNode({joinToken, csrPem})` 完成首次登记并签 24h 证书；私钥由机器本地生成，平台只存公钥、证书序列、指纹、scope、status。
+- [ ] 1.2 验证入口：`verifyNodeRequest({nodeId, certPem, ts, nonce, bodyHash, signature})`——验链与序列、时间窗（±120s）、nonce 去重、scope 匹配，任一不符拒绝并留事件；证书过期前 N 小时必须已轮换（另见 1.3）。
+- [ ] 1.3 轮换与撤销：`rotateNodeCert`（到期前自动，正常路径）、`revokeNodeIdentity`（撤登记 + 立即拒绝名单，撤销即失效、不缓存）；两者都写 `credential.*` 事件。**取消上一版"长期 Ed25519 密钥"方案**。
+- [ ] 1.4 负例单测：撤登记后下一次轮换/上报失败；重放 nonce 401；超出 scope 的请求 403；过期证书即使未撤销也 401；私钥不出现在任何服务端响应、日志或账本里（日志断言扫描）。
 
 ## 2. 事件账本
 
