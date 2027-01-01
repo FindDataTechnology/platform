@@ -1,11 +1,12 @@
 id: ability-layering-finance-erp-pilot
 kind: acceptance
 asserts:
-  - erp-order-to-cash-fleet 声明 abilityRefs 后，分层闸该包零违规（--expect-clean 退出 0），且 manifest 通过仓库校验器、保留 mcpServers
-  - 同一域内未迁移的编排包仍被判 R1（不得因为"域已开始迁移"就整体算绿）
-  - 误发的重复能力 erp-ledger@1.0.0 已被 lifecycle 指向 erp-ledger-core@1.0.0，两身不并存
-  - 域级数字如实报告：19 pack / solution 18 / ability 1 / R1 17（迁移前 18）
-  - 域快照带 provenance 且由脚本生成，不手写、不与注册表数据混同
+  - 方案包声明 abilityRefs 后，分层闸该包零违规（--expect-clean 退出 0），且 manifest 通过仓库校验器、保留 mcpServers
+  - 域内仍有能力缺口的包继续被判 R1（不得因为"域已开始迁移"就整体算绿）：19 pack / solution 18 / ability 1，R1 由 18 → 4
+  - 能力必须承载工具面：erp-ledger-core@1.0.1 声明 fd-erp-ledger-mcp 的 32 件 allowTools（1.0.0 的 mcpServers 是空的）
+  - 引用只按工具面覆盖写：14 个包可挂、4 个包（teamforge×2 / warehouse-dist×2）判为缺口且不写引用
+  - 误发的重复能力 erp-ledger@1.0.0 已被 lifecycle 指向 erp-ledger-core@1.0.0，两身不并存；deprecated 由生命周期派生，不与 lifecycle 字段矛盾
+  - 域快照与能力快照都带 provenance、由脚本/接口生成，不手写、不与注册表数据混同
 scenarios:
   - story: us-ability-layering-finance-erp-pilot
     scenario: A1
@@ -22,6 +23,21 @@ scenarios:
     kind: command-succeeds
     target: 'python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/fleet-erp-2027-01-01.json --ability-source tests/fixtures/pack-ability-layering/abilities-erp.json --expect-clean "ERP 计费规则与费用团队"'
     expect: "R1"
+  - story: us-ability-layering-finance-erp-pilot
+    scenario: A5
+    kind: command-succeeds
+    target: 'python3 -c "import json,urllib.request;a=json.load(urllib.request.urlopen(\"https://facet.finddatatech.cloud/api/abilities/erp-ledger-core\",timeout=40))[\"ability\"];m=a[\"manifest\"];s=(m.get(\"mcpServers\") or [{}])[0];print(a[\"version\"],a[\"stableVersion\"],s.get(\"registryName\"),len(s.get(\"allowTools\") or []));assert len(s.get(\"allowTools\") or [])==32 and s.get(\"registryName\")==\"fd-erp-ledger-mcp\""'
+    expect: "1.0.1 1.0.1 fd-erp-ledger-mcp 32"
+  - story: us-ability-layering-finance-erp-pilot
+    scenario: A6
+    kind: command-succeeds
+    target: 'python3 scripts/derive-ability-refs.py --packs-dir tests/fixtures/pack-ability-layering/fleet-erp-2027-01-01.json --ability-source tests/fixtures/pack-ability-layering/abilities-erp-surfaces-2027-01-01.json --exclude-pack erp-ledger-kernel-pack'
+    expect: "可挂 14"
+  - story: us-ability-layering-finance-erp-pilot
+    scenario: A7
+    kind: command-succeeds
+    target: 'node --test lib/ability-store.test.js'
+    expect: "fail 0"
   - story: us-ability-layering-finance-erp-pilot
     scenario: A4
     kind: command-succeeds

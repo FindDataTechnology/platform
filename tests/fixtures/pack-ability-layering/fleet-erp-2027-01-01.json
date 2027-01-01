@@ -1,10 +1,12 @@
 {
+ "schema": "pack-ability-layering-fixture/1",
  "provenance": {
-  "source_repo": "FindDataTechnology/fleet-packs",
-  "source_path": "erp/",
-  "source_commit": "254b139（本地基准快照）+ 71c42d2（erp/erp-order-to-cash-fleet 声明 abilityRefs，已 push 到 main）",
+  "source_repo": "git@github.com:FindDataTechnology/fleet-packs.git",
+  "source_path": "/tmp/fp-push/erp",
+  "source_commit": "7842b67c412dbc6d5a94152a839887730670f2a5",
   "generated_by": "scripts/pack-fixture-from-fleet.py",
-  "note": "快照用于离线可复现的分层闸验收；线上注册表 pack 不在此快照内"
+  "generated_at": "2027-01-01T14:05:59+08:00",
+  "depth": 2
  },
  "packs": [
   {
@@ -19,9 +21,23 @@
      "erp-billing-discipline"
     ],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "approve_billing_rule",
+       "bill_event",
+       "get_fee_detail",
+       "list_billing_rules",
+       "list_fees",
+       "reverse_fee",
+       "simulate_billing",
+       "submit_billing_rule"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-billing-fleet-roles/manifest.json"
   },
@@ -35,9 +51,23 @@
    "manifest": {
     "skills": [],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "approve_billing_rule",
+       "bill_event",
+       "get_fee_detail",
+       "list_billing_rules",
+       "list_fees",
+       "reverse_fee",
+       "simulate_billing",
+       "submit_billing_rule"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-billing-fleet/manifest.json"
   },
@@ -53,9 +83,21 @@
      "erp-credit-discipline"
     ],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "list_credit_reservations",
+       "query_balance",
+       "query_credit",
+       "query_entries",
+       "release_credit",
+       "reserve_credit"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-credit-fleet-roles/manifest.json"
   },
@@ -69,9 +111,21 @@
    "manifest": {
     "skills": [],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "list_credit_reservations",
+       "query_balance",
+       "query_credit",
+       "query_entries",
+       "release_credit",
+       "reserve_credit"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-credit-fleet/manifest.json"
   },
@@ -87,9 +141,20 @@
      "erp-fact-intake-discipline"
     ],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "decide_event",
+       "ingest_event",
+       "query_events",
+       "query_object_balance",
+       "submit_event"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-fact-intake-fleet-roles/manifest.json"
   },
@@ -103,9 +168,20 @@
    "manifest": {
     "skills": [],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "decide_event",
+       "ingest_event",
+       "query_events",
+       "query_object_balance",
+       "submit_event"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-fact-intake-fleet/manifest.json"
   },
@@ -121,9 +197,24 @@
      "erp-invoice-recon-discipline"
     ],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "confirm_proposal",
+       "decide_event",
+       "get_recon_report",
+       "list_proposals",
+       "query_entries",
+       "query_events",
+       "reject_proposal",
+       "run_reconciliation",
+       "submit_proposal"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-invoice-fleet-roles/manifest.json"
   },
@@ -137,9 +228,24 @@
    "manifest": {
     "skills": [],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "confirm_proposal",
+       "decide_event",
+       "get_recon_report",
+       "list_proposals",
+       "query_entries",
+       "query_events",
+       "reject_proposal",
+       "run_reconciliation",
+       "submit_proposal"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-invoice-fleet/manifest.json"
   },
@@ -155,7 +261,43 @@
      "erp-ledger-discipline"
     ],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "submit_proposal",
+       "list_proposals",
+       "confirm_proposal",
+       "reject_proposal",
+       "query_balance",
+       "query_entries",
+       "run_reconciliation",
+       "get_recon_report",
+       "submit_billing_rule",
+       "approve_billing_rule",
+       "list_billing_rules",
+       "bill_event",
+       "list_fees",
+       "get_fee_detail",
+       "reverse_fee",
+       "simulate_billing",
+       "bill_period_snapshot",
+       "reserve_credit",
+       "release_credit",
+       "query_credit",
+       "list_credit_reservations",
+       "ingest_event",
+       "submit_event",
+       "decide_event",
+       "query_events",
+       "query_object_balance",
+       "project_event",
+       "submit_posting_rule",
+       "approve_posting_rule",
+       "list_posting_rules",
+       "post_event",
+       "list_posting_gaps"
+      ]
+     }
     ],
     "abilityRefs": []
    },
@@ -173,9 +315,21 @@
      "erp-order-to-cash-discipline"
     ],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "confirm_proposal",
+       "list_proposals",
+       "query_balance",
+       "query_entries",
+       "reject_proposal",
+       "submit_proposal"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-order-to-cash-fleet-roles/manifest.json"
   },
@@ -189,7 +343,17 @@
    "manifest": {
     "skills": [],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "confirm_proposal",
+       "list_proposals",
+       "query_balance",
+       "query_entries",
+       "reject_proposal",
+       "submit_proposal"
+      ]
+     }
     ],
     "abilityRefs": [
      "erp-ledger-core@^1"
@@ -209,9 +373,23 @@
      "erp-payables-discipline"
     ],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "confirm_proposal",
+       "get_recon_report",
+       "list_proposals",
+       "query_balance",
+       "query_entries",
+       "reject_proposal",
+       "run_reconciliation",
+       "submit_proposal"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-payables-fleet-roles/manifest.json"
   },
@@ -225,9 +403,23 @@
    "manifest": {
     "skills": [],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "confirm_proposal",
+       "get_recon_report",
+       "list_proposals",
+       "query_balance",
+       "query_entries",
+       "reject_proposal",
+       "run_reconciliation",
+       "submit_proposal"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-payables-fleet/manifest.json"
   },
@@ -243,9 +435,20 @@
      "erp-posting-discipline"
     ],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "approve_posting_rule",
+       "list_posting_gaps",
+       "list_posting_rules",
+       "post_event",
+       "submit_posting_rule"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-posting-fleet-roles/manifest.json"
   },
@@ -259,9 +462,20 @@
    "manifest": {
     "skills": [],
     "mcpServers": [
-     "fd-erp-ledger-mcp"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "approve_posting_rule",
+       "list_posting_gaps",
+       "list_posting_rules",
+       "post_event",
+       "submit_posting_rule"
+      ]
+     }
     ],
-    "abilityRefs": []
+    "abilityRefs": [
+     "erp-ledger-core@^1"
+    ]
    },
    "source": "erp-posting-fleet/manifest.json"
   },
@@ -277,8 +491,21 @@
      "erp-team-forge-discipline"
     ],
     "mcpServers": [
-     "fleet-architect",
-     "actions"
+     {
+      "registryName": "fleet-architect",
+      "allowTools": [
+       "fleet_list",
+       "fleet_spec_read",
+       "fleet_turns_read",
+       "fleet_draft"
+      ]
+     },
+     {
+      "registryName": "actions",
+      "allowTools": [
+       "propose_action"
+      ]
+     }
     ],
     "abilityRefs": []
    },
@@ -294,8 +521,21 @@
    "manifest": {
     "skills": [],
     "mcpServers": [
-     "fleet-architect",
-     "actions"
+     {
+      "registryName": "fleet-architect",
+      "allowTools": [
+       "fleet_list",
+       "fleet_spec_read",
+       "fleet_turns_read",
+       "fleet_draft"
+      ]
+     },
+     {
+      "registryName": "actions",
+      "allowTools": [
+       "propose_action"
+      ]
+     }
     ],
     "abilityRefs": []
    },
@@ -313,8 +553,28 @@
      "erp-supply-recon-discipline"
     ],
     "mcpServers": [
-     "fd-erp-ledger-mcp",
-     "fd-info"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "submit_proposal",
+       "list_proposals",
+       "confirm_proposal",
+       "reject_proposal",
+       "query_balance",
+       "query_entries",
+       "run_reconciliation",
+       "get_recon_report"
+      ]
+     },
+     {
+      "registryName": "fd-info",
+      "allowTools": [
+       "list_since",
+       "search_info",
+       "get_item",
+       "stream_health"
+      ]
+     }
     ],
     "abilityRefs": []
    },
@@ -330,8 +590,28 @@
    "manifest": {
     "skills": [],
     "mcpServers": [
-     "fd-erp-ledger-mcp",
-     "fd-info"
+     {
+      "registryName": "fd-erp-ledger-mcp",
+      "allowTools": [
+       "confirm_proposal",
+       "get_recon_report",
+       "list_proposals",
+       "query_balance",
+       "query_entries",
+       "reject_proposal",
+       "run_reconciliation",
+       "submit_proposal"
+      ]
+     },
+     {
+      "registryName": "fd-info",
+      "allowTools": [
+       "list_since",
+       "search_info",
+       "get_item",
+       "stream_health"
+      ]
+     }
     ],
     "abilityRefs": []
    },

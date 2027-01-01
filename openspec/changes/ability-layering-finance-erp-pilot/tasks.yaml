@@ -33,6 +33,55 @@ tasks:
         note: |
           (A2) 误发的 erp-ledger@1.0.0 已 lifecycle deprecated，replacedBy=erp-ledger-core@1.0.0，
                relationId dac01222-b4a4-4d29-a61a-4fe90ad53a22；erp-ledger-core@1.0.0 保持 stable。
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: ability-layering-finance-erp-pilot
+    harness: doubao
+    title: erp-ledger-core 补工具面（1.0.1：32 件账本工具）
+    files:
+      - docs/ability-portfolio/finance-erp-pilot-2027-01-01.md
+    acceptance:
+      - id: pilot-ability-tool-surface
+        kind: command-succeeds
+        command: 'python3 -c "import json,urllib.request;a=json.load(urllib.request.urlopen("https://facet.finddatatech.cloud/api/abilities/erp-ledger-core",timeout=40))["ability"];s=(a["manifest"].get("mcpServers") or [{}])[0];print(a["version"],s.get("registryName"),len(s.get("allowTools") or []))"'
+        note: |
+          (A5) 1.0.0 的 manifest.mcpServers 是空的（只有纪律卡），不承载工具面；1.0.1 声明
+               fd-erp-ledger-mcp + 32 件 allowTools（逐条取自 pack 0tTprnlfj0d13u9QNgnKOA v10），
+               发布到 stable。没有这一步就拆包的内嵌 mcpServers，会把工具面拆没。
+  - id: "3.2"
+    kind: implement
+    role: tide-implementer
+    change: ability-layering-finance-erp-pilot
+    harness: doubao
+    title: 按工具面覆盖给域内方案写引用（14 可挂 / 4 缺口）
+    files:
+      - scripts/derive-ability-refs.py
+      - tests/fixtures/pack-ability-layering/abilities-erp-surfaces-2027-01-01.json
+    acceptance:
+      - id: pilot-derive-refs
+        kind: command-succeeds
+        command: python3 scripts/derive-ability-refs.py --packs-dir tests/fixtures/pack-ability-layering/fleet-erp-2027-01-01.json --ability-source tests/fixtures/pack-ability-layering/abilities-erp-surfaces-2027-01-01.json --exclude-pack erp-ledger-kernel-pack
+        note: |
+          (A6) 干跑先出表再 --apply；判据是工具面覆盖（同名 server + 工具超集），不是包名相似。
+               结果：14 包可挂 erp-ledger-core@^1（fleet-packs main 36069f4 + 7842b67），
+               4 包判为缺口不写引用（teamforge×2 需"舰队铸造"能力、warehouse-dist×2 需"仓配数量面"能力）。
+  - id: "4.4"
+    kind: implement
+    role: tide-implementer
+    change: ability-layering-finance-erp-pilot
+    harness: doubao
+    title: deprecated 收敛为生命周期单一出处
+    files:
+      - lib/ability-store.js
+      - lib/ability-store.test.js
+    acceptance:
+      - id: deprecated-derived
+        kind: command-succeeds
+        command: node --test lib/ability-store.test.js
+        note: |
+          (A7) show 曾同时返回 lifecycle=deprecated 与 deprecated=false；改为由生命周期关系派生
+               （非 active 即 true），show/list 同一条规则，补单测。云端需部署后生效。
   - id: "3.1"
     kind: verify
     role: tide-verifier

@@ -49,3 +49,36 @@
 
 - **WHEN** 打开 `tests/fixtures/pack-ability-layering/fleet-erp-2027-01-01.json`
 - **THEN** 顶层含 `provenance.source_repo / source_path / source_commit / generated_by`，且 `packs` 数与 `--fleet-dir` 扫描结果一致（19）
+
+### Requirement: 能力必须承载工具面，才谈得上替代包内嵌 MCP
+
+能力 MUST 在 `manifest.mcpServers` 里声明它实际供给的工具面（`registryName` + `allowTools`）。
+`mcpServers` 为空的能力 MUST NOT 被当作"工具面已下沉"的依据——那种能力只有纪律卡，
+方案包必须继续保留自己的 `mcpServers`。据此 `erp-ledger-core` 从 1.0.0（`mcpServers: []`，
+只有 `erp-ledger-discipline` 一张卡）升到 1.0.1（`fd-erp-ledger-mcp` + 32 件 `allowTools`，
+与 pack `0tTprnlfj0d13u9QNgnKOA` 的 `allowTools` 逐条一致）。
+
+#### Scenario: A5 能力声明 32 件账本工具面
+
+- **WHEN** 查 `GET /api/abilities/erp-ledger-core`
+- **THEN** 版本为 1.0.1、`stableVersion` 为 1.0.1，`manifest.mcpServers[0].registryName` 为 `fd-erp-ledger-mcp` 且 `allowTools` 为 32 件
+
+### Requirement: 缺口不得用引用掩盖
+
+方案包的工具面若无法被任何现存能力覆盖（同名 server 且工具超集），MUST 报为缺口并列出未覆盖的 server，
+MUST NOT 挂一个只部分覆盖或不相干的能力充数。缺口是"还没有这个能力"，加引用是自欺。
+
+#### Scenario: A6 两个能力缺口被如实列出
+
+- **WHEN** 以工具面覆盖判据（`scripts/derive-ability-refs.py`）扫描 `erp` 域 18 个非供给包
+- **THEN** 14 个包判定可挂 `erp-ledger-core@^1`；`erp-teamforge` 两包（`fleet-architect` + `actions`）与 `erp-warehouse-dist` 两包（`fd-erp-ledger-mcp` + `fd-info`）判为缺口、不写引用；域级 R1 剩 4 条
+
+### Requirement: deprecated 只能有一个出处
+
+`ability show` / `list` 返回的 `deprecated` MUST 由版本生命周期关系派生（非 `active` 即 deprecated），
+MUST NOT 与同一返回里的 `lifecycle` 字段互相矛盾；版本 metadata 上的旧 `deprecated` 列只作兼容信号参与 OR。
+
+#### Scenario: A7 生命周期关系驱动 deprecated
+
+- **WHEN** `store.setVersionLifecycle({status: "deprecated", replacedBy: {abilityId, version}})` 之后读 `store.getAbility(id)` 与 `store.listAbilities()`
+- **THEN** 两处的 `deprecated` 均为 `true`、`lifecycle` 为 `deprecated`、`replacedBy` 指向正主；`active` 能力两处均为 `false/active`（由 `node --test lib/ability-store.test.js` 覆盖）

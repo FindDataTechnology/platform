@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: '2027-01-01'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -476,7 +476,24 @@ user_stories:
     given: 域快照由 scripts/pack-fixture-from-fleet.py 从 on-disk pack 生成
     when: 打开快照并核对
     then: provenance 四字段齐全、packs 数 19 与扫描一致；快照与线上注册表数据明确区分
+  - id: acc-ability-layering-erp-pilot-5
+    given: erp-ledger-core 1.0.0 的 manifest.mcpServers 是空的（只有纪律卡），不承载 32 件账本工具
+    when: 把它补成 1.0.1（fd-erp-ledger-mcp + 32 件 allowTools，取自 pack 0tTprnlfj0d13u9QNgnKOA v10）并发布到 stable
+    then: 云端 abilities/erp-ledger-core 返回 1.0.1、registryName fd-erp-ledger-mcp、allowTools 32 件；这之后才谈得上拆包内嵌 mcpServers
+  - id: acc-ability-layering-erp-pilot-6
+    given: ERP 域 18 个非供给方案包里，teamforge 两包用 fleet-architect/actions、warehouse-dist 两包多一个 fd-info
+    when: 用工具面覆盖判据（同名 server + 工具超集）扫描并只对覆盖得上的包写引用
+    then: 14 包可挂 erp-ledger-core@^1、4 包判为缺口且不写引用；域级 R1 由 18 降到 4，且这 4 条红就在缺口位置（不用引用充数）
+  - id: acc-ability-layering-erp-pilot-7
+    given: ability show 曾同时返回 lifecycle=deprecated 与 deprecated=false（两个出处）
+    when: 把 deprecated 改为由版本生命周期关系派生，并补单测覆盖 show/list 两条读面
+    then: deprecated 与 lifecycle 不再互相矛盾，replacedBy 指向正主；node --test lib/ability-store.test.js 通过
 history:
+- version: 11
+  date: '2027-01-01'
+  note: 试点跑完域级一半：erp-ledger-core 补成 1.0.1（承载 32 件账本工具面），13 个 ERP 方案按工具面覆盖
+    声明 abilityRefs（fleet-packs 36069f4 + 7842b67），域级 R1 18→4；新增三条验收（工具面承载、缺口不得用
+    引用掩盖、deprecated 单一出处）。缺的 2 个能力（舰队铸造、仓配数量面）是下一轮能力建设。
 - version: 10
   date: '2027-01-01'
   note: 新增 us-ability-layering-finance-erp-pilot（draft）：ERP 域第一个真实迁移（erp-order-to-cash-fleet

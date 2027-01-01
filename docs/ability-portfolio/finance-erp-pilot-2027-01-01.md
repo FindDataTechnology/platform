@@ -70,3 +70,36 @@ python3 scripts/lint-pack-ability-layering.py --packs-fixture /tmp/erp.json \
 CI 同步加了三步真判据（都是离线可复现的）：已迁移包必须退出 0、未迁移包必须仍非零（防止"域已开始迁移"被讲成整体转绿）、试点 manifest 必须过校验器且 `mcpServers` 非空（防止有人提前拆工具面）。
 
 这一条也是本域试点的真正产出之一：**"迁移到位"必须能被一条命令回答，且这条命令自己要先被自检回答。**
+
+## 7. 域级完成度：R1 从 18 降到 4，剩 4 条是「真的还没有这个能力」
+
+先修正一个前提：**能力得先承载工具面，才谈得上替代包内嵌的 MCP**。查云端 `erp-ledger-core@1.0.0`，`manifest.mcpServers` 是**空的**——它只有一张 `erp-ledger-discipline` 纪律卡，不含 32 件账本工具。若照 1.0.0 去拆包的内嵌 `mcpServers`，工具面会被拆没。
+
+所以先把它补成 `1.0.1`：`fd-erp-ledger-mcp` + 32 件 `allowTools`（逐条取自 pack `0tTprnlfj0d13u9QNgnKOA` v10 的 `manifest.mcpServers.allowTools`），已发布到 stable。云端核对：
+
+```
+$ curl -s https://facet.finddatatech.cloud/api/abilities/erp-ledger-core
+version 1.0.1  stableVersion 1.0.1  mcpServers[0] = fd-erp-ledger-mcp, allowTools = 32
+```
+
+然后才写引用。判据不是"包名像账本就挂"，而是**工具面覆盖**：方案包每个 `(registryName, allowTools)` 都得被某能力覆盖（同名 server + 工具超集；包只写名字算整面）。`scripts/derive-ability-refs.py` 干跑先给表，确认后才 `--apply`：
+
+| 结果 | 数量 | 说明 |
+| --- | --- | --- |
+| 可挂 `erp-ledger-core@^1` | 14 | billing / credit / fact-intake / invoice / order-to-cash / payables / posting 各 2 包（fleet + roles） |
+| 缺口、不写引用 | 4 | `erp-teamforge`×2（工具面 `fleet-architect` + `actions`）、`erp-warehouse-dist`×2（`fd-erp-ledger-mcp` + `fd-info`） |
+
+缺口不是"漏了"，是**还没有这两个能力**：要新造「舰队铸造」与「仓配数量面（fd-info 4 件）」两个 ability，这属于能力建设，不属于写引用。
+
+域级分层闸（19 pack / solution 18 / ability 1）现在是 **R1 = 4**（原 18 → 17 → 4），四条红的位置与缺口一一对应；`ERP 订单到收款团队` 等 14 个包 `--expect-clean` 全部退出 0。
+
+fleet-packs 侧提交：`71c42d2`（首个包）→ `36069f4`（13 包声明）→ `7842b67`（见下节事故修复）。**注册表侧的 pack 定义仍与 fleet-packs 不同步**，所以线上那 15 条 R1 不在本次范围内，要另行走发布通道。
+
+## 8. 两个机制修复，和一次必须记住的事故
+
+1. **`deprecated` 两个出处（已修）**：`ability show` 曾同时返回 `lifecycle: "deprecated"` 和 `deprecated: false`——后者读的是版本 metadata 旧列。任何按 `deprecated` 判断的消费方都会拿到错答案。修法是把 `deprecated` 改成由生命周期关系派生（非 `active` 即真），metadata 旧列只作兼容信号；`lib/ability-store.js` 的 `show`/`list` 同一条规则，补单测（`ℹ pass 28 / fail 0`）。**云端要等这次部署才生效**，现在线上还是旧值。
+
+2. **一次写事故（已修，教训写进规则）**：`36069f4` 我用本地旧基线（`254b139`）**整文件覆盖**了 13 个包，把远端已有的 `dashboards`（看板 HTML）删掉了——179 行内容丢失。`7842b67` 从 `71c42d2` 取回这些文件、只在末尾插入 `abilityRefs`，diff 收敛到 40 行纯新增，13 个 manifest 全部过 `validatePackManifest`。
+   > 规则：跨分叉改别人的仓库，**只能"在远端基线上原地改"**，不许"本地整文件覆盖后推"。
+
+3. **一次写结果未知（按幂等重放）**：`facet ability publish` 第一次返回 `pg-sync worker died ... ECONNRESET`，写结果未知。没有换机器、没有改内容，原样重放一次即成功（同内容同 digest 幂等）。这也说明写通道必须按 digest 幂等，而不是"没回应就当失败重做"。

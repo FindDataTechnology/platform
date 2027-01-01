@@ -18,6 +18,7 @@ import argparse
 import glob
 import json
 import os
+import subprocess
 
 
 def skill_names(manifest):
@@ -31,12 +32,14 @@ def skill_names(manifest):
 
 
 def mcp_names(manifest):
+    """保留 allowTools：工具面判据要能分辨「整面」和「只给某几件」，降成纯名字会丢掉这个区别。"""
     out = []
     for s in manifest.get("mcpServers") or []:
         if isinstance(s, str):
             out.append(s)
         elif isinstance(s, dict) and s.get("registryName"):
-            out.append(str(s["registryName"]))
+            tools = s.get("allowTools") or []
+            out.append({"registryName": str(s["registryName"]), "allowTools": list(tools)} if tools else str(s["registryName"]))
     return out
 
 
@@ -68,6 +71,8 @@ def main() -> int:
     ap.add_argument("--fleet-dir", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--depth", type=int, default=2)
+    ap.add_argument("--source-repo", default=None, help="来源仓库标识（默认取 git remote.origin.url）")
+    ap.add_argument("--source-commit", default=None, help="来源提交（默认取该目录 git HEAD）")
     args = ap.parse_args()
 
     pattern = os.path.join(args.fleet_dir, *(["*"] * (args.depth - 1)), "manifest.json")
@@ -93,8 +98,23 @@ def main() -> int:
             "source": os.path.relpath(path, args.fleet_dir),
         })
 
+    def git(*cmd):
+        try:
+            return subprocess.run(["git", "-C", args.fleet_dir, *cmd], capture_output=True, text=True, check=True).stdout.strip()
+        except Exception:
+            return None
+
+    provenance = {
+        "source_repo": args.source_repo or git("config", "--get", "remote.origin.url") or args.fleet_dir,
+        "source_path": os.path.abspath(args.fleet_dir),
+        "source_commit": args.source_commit or git("rev-parse", "HEAD"),
+        "generated_by": "scripts/pack-fixture-from-fleet.py",
+        "generated_at": __import__("datetime").datetime.now().astimezone().isoformat(timespec="seconds"),
+        "depth": args.depth,
+    }
     os.makedirs(os.path.dirname(os.path.abspath(args.out)) or ".", exist_ok=True)
-    json.dump(rows, open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    json.dump({"schema": "pack-ability-layering-fixture/1", "provenance": provenance, "packs": rows},
+              open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     dist = {}
     for r in rows:
         k = r.get("team", {}).get("state") == "present" and "solution" or ("ability" if r["manifest"]["mcpServers"] and len(r["manifest"]["skills"]) <= 2 else "bundle")
