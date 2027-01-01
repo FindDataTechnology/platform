@@ -21,10 +21,6 @@
 
 ## Quick start
 
-> **Only want to install packs into the AI tool you already use (Claude Code / Cursor / Codex / Doubao)?**
-> See **[INSTALL.zh-CN.md](INSTALL.zh-CN.md)** — the FACET CLI local install guide (Chinese). No PostgreSQL, no need to run this repo.
-> One line to start: `npx -y @finddatatechnology/facet@0.5.6 list --limit 6`.
-
 PostgreSQL 16+ (with `pg_trgm` / `pgvector` available) is required for local
 state — SQLite is no longer a runtime fallback. Keep one PostgreSQL instance on
 the machine; services share it through role + database + schema isolation.

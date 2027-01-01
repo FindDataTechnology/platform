@@ -30,7 +30,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { pruneDoubaoAcpLocalStorage } from "../facet/cli/doubao-storage.mjs";
 import { clampConcurrency, resolveSlotTarget, resolveSprintCapacityLimit } from "../lib/tide-concurrency.js";
-import { hostSlotTotal } from "../lib/tide-slot-pool.js";
+import { hostSlotTotal, liveRunnerSprintIds } from "../lib/tide-slot-pool.js";
 import { withTideAcpStartupTimeout } from "../lib/tide-acp-env.js";
 import { sweepOrphanLeases } from "../lib/tide-worktree-lease.js";
 
@@ -579,12 +579,18 @@ async function tickWorkstreams(workstreams) {
   // 本机槽位总量归 FACET：已经在跑的 runner 原样占着额度，本 tick 要新起的
   // run 只领剩余额度，几条 workstream 不会各自领到同一份空闲。
   const hostSlots = hostSlotTotal(process.env);
-  const liveRecords = records.filter((r) => isUnfinished(r));
+  // 只有「有活着的 runner 在带」的 run 里标 running 的包才真的占着 ACP 会话：
+  // 死掉的 runner / 没有 workstream 认领的孤儿 sprint 留下的 running 是陈旧标记，
+  // 不能一直吃本机额度（否则整台机器看起来永远派满，别的 workstream 永远领不到额度）。
+  const liveRunnerIds = liveRunnerSprintIds(dispatchDir);
+  const activeWorkstreamIds = new Set(workstreams.filter((w) => w.status === "active").map((w) => w.id));
+  const liveRecords = records.filter((r) => isUnfinished(r) && (liveRunnerIds.has(r.sprintId) || activeWorkstreamIds.has(r.workstreamId)));
   // 占额度的是「此刻真在跑」的包（每个 running 包就是一个 ACP 会话），
   // 不是 run 的名义 capacity：名义值是这条 run 自己的池子上限。
   const runningOf = (rec) => (rec.packets ?? []).filter((p) => p?.status === "running").length;
+  const occupiedOf = (rec) => (liveRunnerIds.has(rec.sprintId) ? runningOf(rec) : 0);
   const capacityOf = (rec) => Math.max(1, Math.floor(Number(rec.capacity) || (rec.runKind === "item" ? 1 : slotTarget)));
-  let runningNow = liveRecords.reduce((sum, r) => sum + runningOf(r), 0);
+  let runningNow = liveRecords.reduce((sum, r) => sum + occupiedOf(r), 0);
   let grantedNow = 0;
   const grantedByRun = new Map();
   for (const rec of liveRecords) {

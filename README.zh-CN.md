@@ -21,10 +21,6 @@
 
 ## 快速开始
 
-> **只想把 packs 装进你正在用的 AI 工具（Claude Code / Cursor / Codex / 豆包）？**
-> 看 **[INSTALL.zh-CN.md](INSTALL.zh-CN.md)** —— FACET CLI 的本地部署指南：不需要 PostgreSQL，也不需要跑本仓库。
-> 一条命令起手：`npx -y @finddatatechnology/facet@0.5.6 list --limit 6`。
-
 ```bash
 npm install        # 安装后端依赖，并构建 web/dist
 npm start          # http://localhost:3000（无头启动器）

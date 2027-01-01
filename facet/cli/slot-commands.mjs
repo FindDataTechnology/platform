@@ -12,6 +12,7 @@ import {
   hardwareSlotCeiling,
   globalSlotStatus,
   resolveDispatchDir,
+  liveRunnerSprintIds,
 } from "../../lib/tide-slot-pool.js";
 import { listSprintRecords } from "../../lib/facet-sprint.js";
 
@@ -57,19 +58,30 @@ function readSwap() {
 /**
  * 汇总本机槽位状况。records/leases 可注入，便于测试。
  */
-export function collectSlotReport({ env = process.env, hw = {}, records = null, leases = null, sessions, swap } = {}) {
+export function collectSlotReport({ env = process.env, hw = {}, records = null, leases = null, sessions, swap, liveRunnerIds = null } = {}) {
   const hardware = hostHardware(hw);
   const budget = hostSlotTotal(env, hardware);
   const all = records ?? listSprintRecords({ env });
-  const live = all.filter((rec) => isLiveRun(rec) && rec?.workstreamId);
-  // 占额度的是「此刻真在跑」的包：每个 running 包就是一个 ACP 会话。
-  // 名义 capacity 只是这条 run 自己的池子上限，单独列出来供核对。
+  const liveIds = liveRunnerIds ?? liveRunnerSprintIds(resolveDispatchDir(env));
+  const live = all.filter(isLiveRun);
+  // 占额度的是「此刻真在跑」的包（每个 running 包就是一个 ACP 会话），
+  // 而且只有「有活着 runner 在带」的 run 才算：死掉的 runner / 没人认领的孤儿
+  // sprint 留下的 running 是陈旧标记（重起该 run 时会被 resetStaleRunningPackets
+  // 复位），不能一直吃本机额度。名义 capacity 是这条 run 自己的池子上限，单列供核对。
   const runningOf = (rec) => (rec.packets ?? []).filter((p) => p?.status === "running").length;
-  const reservations = live.map((rec) => ({
-    runId: rec.sprintId ?? rec.id ?? null,
-    workstreamId: rec.workstreamId,
+  const idOf = (rec) => rec.sprintId ?? rec.id ?? null;
+  const withRunner = live.filter((rec) => liveIds.has(idOf(rec)));
+  const withoutRunner = live.filter((rec) => !liveIds.has(idOf(rec)) && runningOf(rec) > 0);
+  const reservations = withRunner.map((rec) => ({
+    runId: idOf(rec),
+    workstreamId: rec.workstreamId ?? "(未归属)",
     running: runningOf(rec),
     capacity: runCapacity(rec),
+  }));
+  const staleRuns = withoutRunner.map((rec) => ({
+    runId: idOf(rec),
+    workstreamId: rec.workstreamId ?? "(未归属)",
+    staleRunning: runningOf(rec),
   }));
   const byWorkstream = new Map();
   for (const r of reservations) {
@@ -77,18 +89,21 @@ export function collectSlotReport({ env = process.env, hw = {}, records = null, 
     byWorkstream.set(r.workstreamId, { running: cur.running + r.running, capacity: cur.capacity + (r.capacity ?? 0) });
   }
   const running = reservations.reduce((sum, r) => sum + r.running, 0);
+  const staleRunning = staleRuns.reduce((sum, r) => sum + r.staleRunning, 0);
   const grantedCapacity = reservations.reduce((sum, r) => sum + (r.capacity ?? 0), 0);
   return {
     hardware: { cpus: hardware.cpus, totalMemMb: hardware.totalMemMb, ceiling: hardwareSlotCeiling(hardware) },
     budget: { total: budget.total, source: budget.source, requested: budget.requested, ceiling: budget.ceiling, clamped: budget.clamped },
     usage: {
       running,
+      staleRunning,
       grantedCapacity,
       free: Math.max(0, budget.total - running),
       overCommitted: Math.max(0, running - budget.total),
       byWorkstream: [...byWorkstream.entries()]
         .map(([workstreamId, v]) => ({ workstreamId, running: v.running, capacity: v.capacity }))
         .sort((a, b) => b.running - a.running || b.capacity - a.capacity),
+      staleRuns,
       reservations,
     },
     leases: leases ?? globalSlotStatus({ dispatchDir: resolveDispatchDir(env), limit: budget.total }),
@@ -145,6 +160,7 @@ export async function slotMain(argv, { log = console.log, env = process.env } = 
   lines.push(`本机槽位总量 ${report.budget.total}（来源 ${report.budget.source}；硬件上限 ${report.budget.ceiling}；请求 ${report.budget.requested}${report.budget.clamped ? "，已按硬件裁剪" : ""}）`);
   lines.push(`硬件 ${report.hardware.cpus} 核 / ${Math.round(report.hardware.totalMemMb / 1024)}GB；load(1m) ${report.loadAvg1m}${report.swap ? `；swap ${report.swap.usedMb}/${report.swap.totalMb}MB` : ""}`);
   lines.push(`在跑 ${report.usage.running} / 本机总量 ${report.budget.total}，剩余 ${report.usage.free}${report.usage.overCommitted ? `，超配 ${report.usage.overCommitted}` : ""}；名义额度 ${report.usage.grantedCapacity}；租约 ${report.leases.active}/${report.leases.limit}；现场 ACP 会话 ${report.sessions ?? "未知"}`);
+  if (report.usage.staleRunning) lines.push(`陈旧 running（没有活着 runner 在带，不计入占用）：${report.usage.staleRunning}`);
   if (report.usage.byWorkstream.length) {
     lines.push("按 workstream（在跑 / 名义额度）：");
     for (const w of report.usage.byWorkstream) lines.push(`  ${w.workstreamId}  ${w.running} / ${w.capacity}`);

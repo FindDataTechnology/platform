@@ -233,6 +233,37 @@ export function allocateSlotCapacity({ total, reservations = [], want = 0, exclu
   return { total: cap, reservedTotal, free, granted: Math.min(wanted, free) };
 }
 
+// ── 占用槽位的判定：只认「有活着的 runner 在带」的 run ──────────────
+//
+// A run 记录里的 `running` 包只有在它自己的 runner 进程还活着时才算一个
+// 在跑的 ACP 会话。runner 被杀 / 机器重启 / 孤儿 sprint（没有 workstream 认领、
+// 也不会有 runner 去接手）留下的 running 是陈旧标记：重起该 run 时
+// `resetStaleRunningPackets` 会把它复位成 interrupted，但没人重起的记录会一直
+// 挂着 running，如果照样计入占用，整台机器就「看起来永远派满」——实测
+// sprint-1798700663133 从 2026-12-31T07:17Z 起挂着 17 个 running，把 8 核 8GB
+// 机器的 12 个槽位全吃光，paradigm-consolidation 一直 slot_budget_exhausted。
+//
+// 三条登记文件任一命中且 pid 活着就算在跑：workstream-runners.json（runId）、
+// sprint-runners.json（sprintId）、sprint-runner.json（legacy 单 runner）。
+export function liveRunnerSprintIds(dispatchDir = resolveDispatchDir(), { isAlive = pidAlive } = {}) {
+  const ids = new Set();
+  const add = (id, pid) => {
+    const key = id ? String(id) : "";
+    if (key && isAlive(Number(pid))) ids.add(key);
+  };
+  for (const name of ["workstream-runners.json", "sprint-runners.json"]) {
+    const raw = readJson(path.join(dispatchDir, name));
+    for (const r of Array.isArray(raw?.runners) ? raw.runners : []) {
+      add(r?.runId, r?.pid);
+      add(r?.sprintId, r?.pid);
+    }
+  }
+  const legacy = readJson(path.join(dispatchDir, "sprint-runner.json"));
+  if (legacy?.sprintId) add(legacy.sprintId, legacy.pid);
+  return ids;
+}
+
+
 /**
  * Global landing lock keyed by repo + remote + branch. Serializes the
  * merge+verify+push critical section across workstreams/runs.
