@@ -18,6 +18,10 @@
 import { existsSync, mkdirSync, realpathSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
+// facet-pack-deps-base 1.0: `pack deps` 要回答的是「装之前要不要先起本地基座」，
+// 归类逻辑是纯函数，单独成模块以便单测（facet/cli/pack-deps.mjs）。
+import { buildDependencyReport, infraVerdict } from "./pack-deps.mjs";
+
 import crypto from "node:crypto";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -805,6 +809,27 @@ export const COMMANDS = [
     examples: ["facet metrics snapshot", "facet metrics show --json"],
     details: [
       "Facet 持有通用观测底座：collector 注册表、宿主机采集、按 Asia/Shanghai 日桶的本地快照存储与基线对比。组件领域指标（例如 tide metrics）通过 collector 接入，不在 Tide 内重复建通用监控栈。",
+    ],
+  },
+  {
+    name: "slots",
+    summary: "本机槽位总量、各 workstream 已派额度、租约与现场 ACP 会话数（只读）",
+    usage: "  facet slots <show|leases> [--json]",
+    usageLines: [
+      "  facet slots show [--json]      本机槽位总量、各 workstream 已派额度、租约与现场会话数",
+      "  facet slots leases [--json]    只看租约文件（用于排查 shell 重启后卡住的槽位）",
+    ],
+    flags: [
+      { flag: "--json", desc: "机器可读 JSON" },
+    ],
+    subcommands: [
+      { name: "show", summary: "本机槽位总量、工作流占用与租约总览" },
+      { name: "leases", summary: "只看全局槽位租约文件" },
+    ],
+    exitCodes: {"0":"成功","1":"读取失败","2":"未知子命令/参数"},
+    examples: ["facet slots show", "facet slots leases --json"],
+    details: [
+      "槽位总量归 FACET（FACET_SLOT_TOTAL / 硬件上限），Tide workstream 只是领额度的消费者；show 会把总量、在跑、名义额度、租约与现场会话数摊开，便于核对是否超配。",
     ],
   },
   {
@@ -2357,6 +2382,13 @@ function parseArgs(argv) {
     else if (!a.startsWith("-") && out.command === "plugin" && (out.pluginArgs ?? []).length < 2) {
       out.pluginArgs = [...(out.pluginArgs ?? []), a];
     }
+    // `facet pack deps <id>` / `facet permission check <id>` / `facet skills sync <ref>`
+    // / `facet key provision` 都要两个位置参数（子命令 + 目标）。以前第一个位置参数
+    // 抢走 packRef，第二个直接撞进「未知参数」，于是文档里写的 `pack deps <id>` 根本跑
+    // 不通（0.5.6~0.5.8 一直如此）。这里给这几个命令单独攒位置参数，后面统一拆。
+    else if (!a.startsWith("-") && (out.command === "pack" || out.command === "permission" || out.command === "skills" || out.command === "key") && (out.subArgs ?? []).length < (out.command === "permission" ? 3 : 2)) {
+      out.subArgs = [...(out.subArgs ?? []), a];
+    }
     else if (!a.startsWith("-") && !out.packRef) out.packRef = a;
     // `facet cmd <packRef> <command>` takes a SECOND positional. Every other
     // command keeps rejecting extras — a stray word there is a mistake, not data.
@@ -2377,26 +2409,18 @@ function parseArgs(argv) {
     out.helpFor = out.packRef;
     out.packRef = null;
   }
-  // `facet key <provision|status>` — the first positional is the subcommand,
-  // not a packRef.
-  if (out.command === "key" && out.packRef) {
-    out.subcommand = out.packRef;
-    out.packRef = null;
-  }
-  // `facet permission <check|grant|revoke|list>` — first positional is subcommand.
-  if (out.command === "permission" && out.packRef) {
-    out.subcommand = out.packRef;
-    out.packRef = null;
-  }
-  // `facet pack <deps>` — first positional is subcommand.
-  if (out.command === "pack" && out.packRef) {
-    out.subcommand = out.packRef;
-    out.packRef = null;
-  }
-  // `facet skills sync` — first positional is subcommand.
-  if (out.command === "skills" && out.packRef) {
-    out.subcommand = out.packRef;
-    out.packRef = null;
+  // `facet key|permission|pack|skills <sub> [ref]` — 第一个位置参数是子命令，
+  // 第二个是目标（packRef）。普通命令仍然只接一个位置参数（多余的就是误输入）。
+  if (out.command === "key" || out.command === "permission" || out.command === "pack" || out.command === "skills") {
+    const args = out.subArgs ?? [];
+    if (args.length > 0) {
+      out.subcommand = args[0];
+      out.packRef = args[1] ?? null;
+      // `facet permission grant <packRef> <scope>` 的 scope 是第三个位置参数，
+      // permissionGrant 从 opts.args[0] 读，这里原样递过去。
+      if (out.command === "permission" && args[2] != null) out.args = [args[2]];
+    }
+    out.subArgs = undefined;
   }
   // `facet plugin <sub> [ref]` — 位置参数最多两个：子命令 + 目标。
   if (out.command === "plugin") {
@@ -6089,8 +6113,16 @@ async function permissionCheck(opts, registry, base) {
   if (!detail?.id) throw new Error(tmsgT("智能体未找到：{0}", [packId]));
 
   const manifest = detail.manifest ?? {};
+  // 组需求有两处声明：manifest.requiredGroups，和每个 MCP 自己的 requiredGroup。
+  // 只看前者会漏掉「工具面要进组」的包（实测柏讯 · 模拟交易工作台：组只在
+  // mcpServers[].requiredGroup 上，manifest.requiredGroups 是空的），于是
+  // permission check 会误报「不需要授权」，而 pack deps 又显示需要组 —— 两处必须同源。
+  const mcpGroups = (manifest.mcpServers ?? []).map(m => m?.requiredGroup).filter(Boolean);
   const required = {
-    group: (manifest.requiredGroups ?? []).map(g => typeof g === "string" ? g : g?.name).filter(Boolean),
+    group: [...new Set([
+      ...(manifest.requiredGroups ?? []).map(g => typeof g === "string" ? g : g?.name).filter(Boolean),
+      ...mcpGroups,
+    ])],
     scope: (manifest.requiredScopes ?? []).map(s => typeof s === "string" ? s : s?.name).filter(Boolean),
     metering: (manifest.requiredMetering ?? []).map(m => typeof m === "string" ? m : m?.name).filter(Boolean),
   };
@@ -6132,8 +6164,14 @@ async function permissionCheck(opts, registry, base) {
   }
 
   console.log(tmsgT("权限检查 · {0}（{1}）", [detail.name, detail.id]));
-  for (const [cat, items] of Object.entries(result)) {
+  // 只渲染三类权限：result 里还有 packId / packName 两个字符串字段，直接
+  // Object.entries 会把它们当数组迭代，打出「✗ undefined」。以前位置参数不通，
+  // 这段从没被真正跑到过（0.5.9 修参数才暴露）。
+  let printed = 0;
+  for (const cat of ["group", "scope", "metering"]) {
+    const items = result[cat] ?? [];
     if (items.length === 0) continue;
+    printed += items.length;
     console.log(tmsgT("  {0}：", [cat]));
     for (const item of items) {
       const status = item.satisfied ? "✓" : (item.expired ? "✗ (过期)" : "✗");
@@ -6141,6 +6179,7 @@ async function permissionCheck(opts, registry, base) {
       console.log(`    ${status} ${item.name}${exp}`);
     }
   }
+  if (printed === 0) console.log(tmsg("  这个包不要求组/权限/计量——不需要额外授权。"));
 }
 
 async function permissionGrant(opts, registry) {
@@ -6249,61 +6288,58 @@ async function packRun(opts) {
   const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(extractPackId(packRef))}`).catch(() => null);
   if (!detail?.id) throw new Error(tmsgT("智能体未找到：{0}", [packRef]));
 
-  const manifest = detail.manifest ?? {};
-  const deps = {
-    skills: (manifest.skills ?? []).map(s => ({ name: s.name, description: s.description, dependencies: s.dependencies ?? [] })),
-    mcpServers: (manifest.mcpServers ?? []).map(m => ({ registryName: m.registryName, allowTools: m.allowTools ?? [], dependencies: m.dependencies ?? [] })),
-    agents: (manifest.agents ?? []).map(a => ({ id: a.id, name: a.name, persona: a.persona, resources: a.resources ?? {} })),
-  };
-
-  // Detect cycles in skill dependencies
-  const visited = new Set();
-  const recStack = new Set();
-  const cycles = [];
-  function dfs(node, path) {
-    if (recStack.has(node)) {
-      cycles.push([...path.slice(path.indexOf(node)), node]);
-      return;
-    }
-    if (visited.has(node)) return;
-    visited.add(node);
-    recStack.add(node);
-    const skill = deps.skills.find(s => s.name === node);
-    if (skill?.dependencies) {
-      for (const dep of skill.dependencies) dfs(dep, [...path, node]);
-    }
-    recStack.delete(node);
-  }
-  for (const skill of deps.skills) {
-    if (skill.dependencies?.length) dfs(skill.name, []);
-  }
+  const report = buildDependencyReport(detail.manifest ?? {});
+  const verdict = infraVerdict(report.infra);
 
   if (opts.json) {
-    console.log(JSON.stringify({ ok: true, packId: detail.id, packName: detail.name, version: detail.version, deps, cycles }, null, 2));
+    console.log(JSON.stringify({ ok: true, packId: detail.id, packName: detail.name, version: detail.version, verdict, ...report }, null, 2));
     return;
   }
 
   console.log(tmsgT("依赖树 · {0}（{1}）v{2}", [detail.name, detail.id, detail.version]));
   console.log(tmsg("  技能："));
-  for (const s of deps.skills) {
+  for (const s of report.skills) {
     const depStr = s.dependencies?.length ? ` → ${s.dependencies.join(", ")}` : "";
     console.log(`    · ${s.name}${depStr}`);
   }
   console.log(tmsg("  MCP："));
-  for (const m of deps.mcpServers) {
+  for (const m of report.mcpServers) {
     const toolStr = m.allowTools?.length ? `（工具：${m.allowTools.join(", ")}）` : "";
     const depStr = m.dependencies?.length ? ` → ${m.dependencies.join(", ")}` : "";
-    console.log(`    · ${m.registryName}${toolStr}${depStr}`);
+    const kindStr = m.resolvedKind ? ` [${m.resolvedKind}]` : "";
+    console.log(`    · ${m.registryName}${kindStr}${toolStr}${depStr}`);
   }
   console.log(tmsg("  人设/岗位："));
-  for (const a of deps.agents) {
+  for (const a of report.agents) {
     const skills = a.resources?.skills ?? [];
     const mcp = a.resources?.mcpServers ?? [];
     console.log(`    · ${a.id} (${a.name ?? a.id}) 技能: ${skills.join(", ") || "（无）"} MCP: ${mcp.join(", ") || "（无）"}`);
   }
-  if (cycles.length > 0) {
+  if (report.cycles.length > 0) {
     console.log(tmsg("  ⚠ 检测到循环依赖："));
-    for (const c of cycles) console.log(`    ${c.join(" → ")}`);
+    for (const c of report.cycles) console.log(`    ${c.join(" → ")}`);
+  }
+
+  // 基座需求 —— 这一节就是「装之前要不要先起自己的基础设施」的答案。
+  console.log(tmsg("\n  基座需求："));
+  if (verdict === "pure-skills") {
+    console.log(tmsg("    ○ 纯技能包：不需要任何基础设施，装完即用。"));
+  } else {
+    if (report.infra.remote.length > 0) {
+      const names = report.infra.remote.map((m) => m.registryName).join("、");
+      const ep = report.infra.remote.find((m) => m.resolvedEndpoint)?.resolvedEndpoint;
+      console.log(tmsgT("    ● 远端工具面 {0} 个：{1}", [String(report.infra.remote.length), names]));
+      if (ep) console.log(tmsgT("      由 {0} 提供——客户不用起服务，只需要调用键或进组。", [ep]));
+    }
+    if (report.infra.local.length > 0) {
+      const names = report.infra.local.map((m) => m.registryName).join("、");
+      console.log(tmsgT("    ● 平台内建服务 {0} 个：{1} —— 需要本地平台栈（PG + 平台服务）或跑在壹座里。", [String(report.infra.local.length), names]));
+    }
+    if (report.infra.unknown.length > 0) {
+      const names = report.infra.unknown.map((m) => m.registryName).join("、");
+      console.log(tmsgT("    ？ 解析不出来 {0} 个：{1} —— 待确认，别当成能直接用。", [String(report.infra.unknown.length), names]));
+    }
+    if (report.groups.length > 0) console.log(tmsgT("    · 需要组：{0}", [report.groups.join("、")]));
   }
 }
 
