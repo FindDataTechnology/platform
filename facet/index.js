@@ -101,10 +101,12 @@ import { registerDomainOpsRoutes } from "../server/routes/domain-ops.js";
 import { registerRuntimeRoutes } from "./runtime-status.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerAbilityCallRoutes } from "./ability-call-routes.js";
+import { registerAbilityCloudAccessRoutes } from "./ability-cloud-access-routes.js";
 import { registerAbilityOpsRoutes } from "./ability-ops-routes.js";
 import { defaultAbilityOpsProviders } from "../lib/ability-ops.js";
 import { boardSkillOps } from "../lib/board-ops.js";
 import { createAbilityCallStore } from "../lib/ability-call-store.js";
+import { createMemoryCloudAccessStore } from "../lib/ability-cloud-access-store.js";
 import { createDashboardAuthorizer } from "./dashboard-rbac.js";
 import { registerWorkbenchSpecRoutes } from "./workbench-spec-routes.js";
 import { registerConnectorDashboardRoutes } from "./connector-dashboard-routes.js";
@@ -518,6 +520,13 @@ if (rbacPool) {
     authorizer: rbacStore ? createDashboardAuthorizer({ store: rbacStore }) : null,
   });
 }
+// 云端能力访问门（ability-hosting）：设备配对、撤销、短期收窄令牌、调用裁决。
+// 设备/授权/用量是内存小口径实现（行形状与 PG 版一致），换后端不动调用方。
+registerAbilityCloudAccessRoutes(app, {
+  store: createMemoryCloudAccessStore(),
+  resolveUser,
+  authorizer: rbacStore ? createDashboardAuthorizer({ store: rbacStore, channel: "facet-cloud-access" }) : null,
+});
 // Personal workbench (per-principal overlay + team-template publish gate).
 registerWorkbenchRoutes(app, {
   resolveUser,

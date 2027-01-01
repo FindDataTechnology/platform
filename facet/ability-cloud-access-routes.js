@@ -1,0 +1,179 @@
+// ── Cloud ability access routes（ability-cloud-access/1）─────────────────────
+//
+// 本地调云端能力的门，落到 HTTP 面上：
+//
+//   POST /api/abilities/cloud-access/devices              配对一台设备（登记）
+//   GET  /api/abilities/cloud-access/devices              列本主体已配对设备（不含凭据）
+//   POST /api/abilities/cloud-access/devices/revoke       撤销（下一请求即失效）
+//   POST /api/abilities/cloud-access/token                签发短期收窄令牌（只回引用）
+//   POST /api/abilities/cloud-access/decide               裁决一次调用（软配额计数）
+//
+// 每个入口都过同一颗 evaluate()（rbac-decision），动作是 ability.cloud_access.*；
+// 裁决本身走 lib/ability-access.js 的单一裁决点，本文件只做协议与落库，不另写规则。
+
+import { decideAbilityAccess, accessDecisionLine } from "../lib/ability-access.js";
+import { mintAbilityToken, summarizeAbilityToken } from "../lib/ability-access-token.js";
+import { subjectOf } from "./ability-call-routes.js";
+
+const BASE = "/api/abilities/cloud-access";
+
+function bodyOf(req) {
+  return req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+}
+
+function abilityOf(body) {
+  const raw = body.ability && typeof body.ability === "object" ? body.ability : body;
+  const id = String(raw.id ?? raw.abilityId ?? raw.ability_id ?? "").trim();
+  const version = raw.version === undefined ? undefined : String(raw.version);
+  const digest = raw.digest === undefined ? undefined : String(raw.digest);
+  return { id, version, digest };
+}
+
+/**
+ * 注册路由。`authorizer` 缺省为 null（无 RBAC 池的部署）：此时不做策略裁决，
+ * 但身份、撤销、令牌、配额这些**能力侧**规则仍然生效——门不能因为没配 RBAC 就敞开。
+ */
+export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, authorizer = null, secret = null, now = () => Date.now(), ttlSec = 300 } = {}) {
+  if (!store) throw new TypeError("registerAbilityCloudAccessRoutes requires a cloud access store");
+  if (typeof resolveUser !== "function") throw new TypeError("registerAbilityCloudAccessRoutes requires resolveUser(req)");
+
+  const tokenSecret = secret ?? process.env.FACET_ABILITY_TOKEN_SECRET ?? null;
+
+  async function gate(req, res, action, resource) {
+    const user = resolveUser(req);
+    const subject = subjectOf(user);
+    if (!subject) {
+      res.status(401).json({ ok: false, error: "login_required", code: "ability_login_required", message: "云端能力需要已登录的设备身份", loginUrl: "/auth/login" });
+      return null;
+    }
+    if (!authorizer) return { subject, user };
+    const verdict = await authorizer.authorize({ req, resolveUser, action, resource, audit: true });
+    if (!verdict.allowed) {
+      res.status(403).json({
+        ok: false,
+        error: "not_allowed",
+        code: "ability_action_not_allowed",
+        action,
+        resource,
+        reason: verdict.reason ?? null,
+        decisionId: verdict.decisionId ?? null,
+      });
+      return null;
+    }
+    return { subject, user };
+  }
+
+  // ── 设备 ──────────────────────────────────────────────────────────────────
+  app.post(`${BASE}/devices`, async (req, res) => {
+    const body = bodyOf(req);
+    const deviceId = String(body.deviceId ?? body.device_id ?? "").trim();
+    if (!deviceId) return res.status(400).json({ ok: false, error: "device_id_required" });
+    const ctx = await gate(req, res, "ability.cloud_access.pair", `device:${deviceId}`);
+    if (!ctx) return undefined;
+    const device = store.pairDevice({ subject: ctx.subject, deviceId, name: body.name ?? null, at: now() });
+    return res.status(201).json({ ok: true, device: { deviceId: device.deviceId, name: device.name, pairedAt: device.pairedAt, revokedAt: device.revokedAt } });
+  });
+
+  app.get(`${BASE}/devices`, async (req, res) => {
+    const ctx = await gate(req, res, "ability.cloud_access.list_devices", "device:*");
+    if (!ctx) return undefined;
+    const devices = store.listDevices({ subject: ctx.subject }).map((d) => ({
+      deviceId: d.deviceId,
+      name: d.name,
+      pairedAt: d.pairedAt,
+      revokedAt: d.revokedAt,
+      status: d.revokedAt ? "revoked" : "active",
+    }));
+    return res.json({ ok: true, devices, count: devices.length });
+  });
+
+  app.post(`${BASE}/devices/revoke`, async (req, res) => {
+    const body = bodyOf(req);
+    const deviceId = String(body.deviceId ?? body.device_id ?? "").trim();
+    if (!deviceId) return res.status(400).json({ ok: false, error: "device_id_required" });
+    const ctx = await gate(req, res, "ability.cloud_access.revoke", `device:${deviceId}`);
+    if (!ctx) return undefined;
+    const device = store.revokeDevice({ subject: ctx.subject, deviceId, at: now() });
+    if (!device) return res.status(404).json({ ok: false, error: "device_not_found" });
+    return res.json({ ok: true, device: { deviceId: device.deviceId, revokedAt: device.revokedAt } });
+  });
+
+  // ── 令牌 ──────────────────────────────────────────────────────────────────
+  app.post(`${BASE}/token`, async (req, res) => {
+    if (!tokenSecret) {
+      return res.status(503).json({ ok: false, error: "token_secret_missing", message: "FACET_ABILITY_TOKEN_SECRET 未配置：拒绝签发而不是用默认密钥兜底" });
+    }
+    const body = bodyOf(req);
+    const deviceId = String(body.deviceId ?? body.device_id ?? "").trim();
+    const ability = abilityOf(body);
+    const ctx = await gate(req, res, "ability.cloud_access.mint", `ability:${ability.id}`);
+    if (!ctx) return undefined;
+
+    const device = store.getDevice({ subject: ctx.subject, deviceId });
+    if (!device) return res.status(404).json({ ok: false, error: "device_not_paired", code: "ability_login_required" });
+    if (device.revokedAt) return res.status(403).json({ ok: false, error: "device_revoked", code: "ability_device_revoked" });
+
+    const grant = store.getGrant({ subject: ctx.subject, abilityId: ability.id });
+    if (!grant) return res.status(403).json({ ok: false, error: "grant_missing", code: "ability_grant_missing", abilityId: ability.id });
+
+    // 令牌是授权与请求的交集：请求要的工具必须都在授权里，版本/摘要也必须对得上。
+    const requested = Array.isArray(body.tools) ? body.tools.map(String) : grant.tools;
+    const outside = requested.filter((t) => !grant.tools.includes(t));
+    if (outside.length > 0) {
+      return res.status(403).json({ ok: false, error: "tool_not_granted", code: "ability_tool_not_granted", tools: outside });
+    }
+    if (grant.version && ability.version && grant.version !== ability.version) {
+      return res.status(409).json({ ok: false, error: "version_not_granted", code: "ability_token_scope_mismatch", field: "version" });
+    }
+    if (grant.digest && ability.digest && grant.digest !== ability.digest) {
+      return res.status(409).json({ ok: false, error: "digest_not_granted", code: "ability_token_scope_mismatch", field: "digest" });
+    }
+
+    const minted = mintAbilityToken({
+      scope: {
+        tenant: ctx.subject,
+        sub: { type: "device", id: device.deviceId },
+        abilities: [{ id: ability.id, version: ability.version ?? grant.version ?? "", digest: ability.digest ?? grant.digest ?? "", tools: requested }],
+        quota: grant.quota,
+      },
+      secret: tokenSecret,
+      now: now(),
+      ttlSec: body.ttlSec ?? body.ttl_sec ?? ttlSec,
+    });
+    if (!minted.ok) return res.status(500).json({ ok: false, error: minted.code });
+    return res.json({ ok: true, token: minted.token, expiresAt: minted.claims.exp, summary: summarizeAbilityToken(minted.claims) });
+  });
+
+  // ── 裁决一次调用 ──────────────────────────────────────────────────────────
+  app.post(`${BASE}/decide`, async (req, res) => {
+    if (!tokenSecret) {
+      return res.status(503).json({ ok: false, error: "token_secret_missing", message: "FACET_ABILITY_TOKEN_SECRET 未配置：无法校验令牌" });
+    }
+    const body = bodyOf(req);
+    const deviceId = String(body.deviceId ?? body.device_id ?? "").trim();
+    const ability = abilityOf(body);
+    const tool = body.tool === undefined ? undefined : String(body.tool);
+    const ctx = await gate(req, res, "ability.cloud_access.decide", `ability:${ability.id}`);
+    if (!ctx) return undefined;
+
+    const device = store.getDevice({ subject: ctx.subject, deviceId });
+    const grant = store.getGrant({ subject: ctx.subject, abilityId: ability.id });
+    const result = decideAbilityAccess({
+      ability,
+      service: body.service ?? null,
+      auth: body.auth,
+      device,
+      token: body.token ?? null,
+      secret: tokenSecret,
+      now: now(),
+      grant,
+      usage: store.getUsage({ subject: ctx.subject, abilityId: ability.id }),
+      tool,
+    });
+
+    if (result.allow) store.bumpUsage({ subject: ctx.subject, abilityId: ability.id, calls: 1, seconds: 0, at: now() });
+    const line = { ...accessDecisionLine(result), subject: ctx.subject };
+    const status = result.allow ? 200 : 403;
+    return res.status(status).json({ ok: result.allow, allow: result.allow, limited: result.limited, code: result.code, reason: result.reason, decision: line });
+  });
+}

@@ -11,6 +11,7 @@ import { abilityDigest, abilitySurfaceSummary, validateAbilityManifest } from ".
 import { hostProfileSupports } from "../packages/facet-kernel/src/ability-host-profile.js";
 import { buildParityReport } from "../packages/facet-kernel/src/ability-parity.js";
 import { serviceAsAbilityEndpoint, validateAbilityService } from "../packages/facet-kernel/src/ability-service.js";
+import { buildDeployStamp, verifyDeployStamp } from "../lib/ability-deploy-stamp.js";
 import { decideAbilityAccess } from "../lib/ability-access.js";
 import { mintAbilityToken } from "../lib/ability-access-token.js";
 
@@ -112,6 +113,12 @@ const report = buildParityReport({
 const expectParity = !drift;
 check(`等价判定 = ${report.verdict}（预期 ${expectParity ? "parity" : "blocked"}）`, report.verdict === (expectParity ? "parity" : "blocked"),
   report.hosts.map((h) => `${h.id}:${h.status}${h.diffs.length ? `(${h.diffs.map((d) => d.tool ? `${d.server}.${d.tool}` : d.field).join(" ")})` : ""}`).join("  "));
+
+// 3.5) 部署戳：内核版本、digest、宿主档案三样任一不符即拒跑
+const stamp = buildDeployStamp({ ability: { id: manifest.id, version: manifest.version, digest: mount.digest }, kernelVersion: "2.1.0", hostProfile: wanxingPool });
+check("万星池部署戳通过校验", stamp.ok && verifyDeployStamp(stamp.stamp, { ability: { id: manifest.id, version: manifest.version, digest: mount.digest }, kernelVersion: "2.1.0", hostProfile: wanxingPool }).ok);
+check("把该制品放到本地 cell（无 pod/warm 声明）即拒跑", verifyDeployStamp(stamp.stamp, { ability: { id: manifest.id, version: manifest.version, digest: mount.digest }, kernelVersion: "2.1.0", hostProfile: localCell }).code === "ability_host_profile_mismatch");
+check("内核版本不锁步即拒跑", verifyDeployStamp(stamp.stamp, { ability: { id: manifest.id, version: manifest.version, digest: mount.digest }, kernelVersion: "2.2.0", hostProfile: wanxingPool }).code === "ability_kernel_mismatch");
 
 // 4) service 面：重型资源必须带门
 const serviceCheck = validateAbilityService(service);
