@@ -60,9 +60,16 @@ fd-find-data-business-mcp / fd-legal-search-mcp / fd-open-data-mcp / fd-zhengxin
 `GET https://facet.finddatatech.cloud/api/abilities?pageSize=200` 逐条核对：60 个 ability 无缺 `endpoint`，
 版本号与发布台账一致。
 
-## 三、仍未收口（如实记录）
+## 三、deprecated 派生修复上生产（闭环，2027-01-01 17:12–17:25 CST）
 
-云端 facet 的 `/api/abilities/erp-ledger` 仍返回 `deprecated: false` + `lifecycle: deprecated` +
-`replacedBy: erp-ledger-core`——`lib/ability-store.js` 的 deprecated 派生修复只在分支
-`feat/ability-layering-20270101`（commit `94b72db156`），不在 `origin/main`；上生产需要
-main 合并 + 快照出片 `facet-<sha>` + `fd-infra-deploy` 滚 `all-services/prod/facet.yaml` + ArgoCD 同步 + in-pod 实证。
+- 分支 `feat/ability-layering-20270101` 合入 gitee/main（`c453ab0fc4`，其上再叠维护提交 `7dfee4002d`）。
+- 快照：`FindDataTechnology/platform` main `b4e563b1d6`（`snapshot: paas gitee/main 7dfee4002d`）；
+  途中公开快照门因 live-stage 证据/tailnet IP 与本文提及私有部署仓名被拒，同批提交 `7dfee4002d` 解阻断（2 个证据 JSON 进 EXCLUDE_PATHS、hall.mjs 与断言测试同步 scrub 回环地址、本文改为「部署仓」）。
+- `facet-image` run `53115396484` success（5m24s）→ `已铸 facet-b4e563b`；cheap9 tcr-relay 回执
+  `OK finddata/zhiyantai-facet:facet-b4e563b (249s)`；ccr skopeo 实测 digest
+  `sha256:ccba0899d9eb967bf2440fead034068f6884a11115e7e42614e908c62967dddc`。
+- 部署仓 gitee/main `fe10428a` 滚 `all-services/prod/facet.yaml` 到 `facet-b4e563b`
+  （回滚 tag `facet-85c1734`）；ArgoCD `all-services-prod` sync 后 `deploy/facet` 1/1，`/api/health` 200。
+  注意：facet 部署是 Recreate 策略，节点上拉新镜像用了 10m37s，期间公网 502（既有风险，非本次引入）。
+- 云端实证：`GET /api/abilities/erp-ledger` → `deprecated: true`、`lifecycle: deprecated`、
+  `replacedBy: erp-ledger-core`；`/api/abilities` 60 条，`legal-research` 1.2.1 的 2/2 mcp 行带 endpoint。

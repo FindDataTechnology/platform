@@ -7,7 +7,7 @@
     "Android 模拟器：29 张检查点截图 + 8 段录屏",
     "iOS 模拟器：29 张检查点截图 + 8 段录屏",
     "三端路由对账 48/48 已分类，未分类 0",
-    "证据来自 GitHub Actions runs 53088469461 (mobile-gates) 与 53088469470 (app-e2e)"
+    "证据来自 GitHub Actions runs 53107074868 (mobile-gates) 与 53107078607 (app-e2e)"
   ],
   "blueprint": {
     "blueprint": "product-blueprints/frontend-solution.yaml",
@@ -22,14 +22,14 @@
   },
   "runs": {
     "mobileGates": {
-      "runId": "53088469461",
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469461",
-      "headSha": "dbf5e8776e1389a59e42cc08e37cd2a0085af445"
+      "runId": "53107074868",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107074868",
+      "headSha": "6151d418c142afa0e2e3c970445cdc200593d698"
     },
     "appE2e": {
-      "runId": "53088469470",
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469470",
-      "headSha": "dbf5e8776e1389a59e42cc08e37cd2a0085af445"
+      "runId": "53107078607",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607",
+      "headSha": "6151d418c142afa0e2e3c970445cdc200593d698"
     }
   },
   "schemes": {
@@ -247,10 +247,10 @@
     "android": {
       "schema": "mobile-e2e-evidence-index/1",
       "platform": "android",
-      "sourceCommit": "dbf5e8776e1389a59e42cc08e37cd2a0085af445",
-      "generatedAt": "2027-01-01T04:55:32.629Z",
-      "runId": "53088469470",
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469470",
+      "sourceCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
+      "generatedAt": "2027-01-01T07:52:10.993Z",
+      "runId": "53107078607",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607",
       "job": "android",
       "flows": [
         "capture",
@@ -287,8 +287,8 @@
         "zhiyu"
       ],
       "bytes": {
-        "screenshots": 962157,
-        "recordings": 1210793
+        "screenshots": 969482,
+        "recordings": 1178427
       },
       "checkpointCatalog": {
         "schema": "mobile-e2e-checkpoints/1",
@@ -301,20 +301,20 @@
         "unexpectedCheckpoints": []
       },
       "artifact": {
-        "id": 18381194781,
+        "id": 18389492649,
         "name": "android-e2e-evidence",
-        "sizeInBytes": 2315669,
-        "digest": "sha256:36f9b697b8ec84543006f18dbe567f586aed43ac6bbc2bd5f375ff6bdf79edec",
-        "expiresAt": "2027-01-31T04:55:35Z"
+        "sizeInBytes": 2307764,
+        "digest": "sha256:0a4ffd15004e6f67402d56addcac1b31801a08f7a1eb0d180a4327554f497d99",
+        "expiresAt": "2027-01-31T07:52:11Z"
       }
     },
     "ios": {
       "schema": "mobile-e2e-evidence-index/1",
       "platform": "ios",
-      "sourceCommit": "dbf5e8776e1389a59e42cc08e37cd2a0085af445",
-      "generatedAt": "2027-01-01T05:10:15.378Z",
-      "runId": "53088469470",
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53088469470",
+      "sourceCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
+      "generatedAt": "2027-01-01T08:21:37.921Z",
+      "runId": "53107078607",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53107078607",
       "job": "ios-nightly",
       "flows": [
         "capture",
@@ -351,8 +351,8 @@
         "zhiyu"
       ],
       "bytes": {
-        "screenshots": 5296506,
-        "recordings": 41134859
+        "screenshots": 5229893,
+        "recordings": 36521712
       },
       "checkpointCatalog": {
         "schema": "mobile-e2e-checkpoints/1",
@@ -365,11 +365,11 @@
         "unexpectedCheckpoints": []
       },
       "artifact": {
-        "id": 18383096076,
+        "id": 18390733437,
         "name": "ios-e2e-evidence",
-        "sizeInBytes": 83559327,
-        "digest": "sha256:3db8ec06aeb149f4e981ba475339a61457820628059a042d62a047ceacee963b",
-        "expiresAt": "2027-01-31T05:10:19Z"
+        "sizeInBytes": 69181105,
+        "digest": "sha256:634d02ebb6374a57c4886a2de621edd60bb36bf4bc6527bfc6512ec00c875f50",
+        "expiresAt": "2027-01-31T08:21:40Z"
       }
     }
   },

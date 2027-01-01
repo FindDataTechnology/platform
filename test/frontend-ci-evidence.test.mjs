@@ -863,12 +863,43 @@ test("runFrontendEvidenceIngestCycle fast-forwards, commits evidence paths and p
   assert.equal(res.committed, true);
   assert.equal(res.pushed, true);
   assert.equal(res.iterationId, "frontend-ci-999");
-  assert.deepEqual(calls.slice(0, 5), [
+  assert.deepEqual(calls.slice(0, 6), [
     "fetch origin main",
     "merge --ff-only FETCH_HEAD",
+    "rev-list --count FETCH_HEAD..HEAD",
     "add -- docs/verification/frontend-ci verification/frontend-ci/index.json product-blueprints/frontend-solution.evidence.json",
     "diff --cached --quiet -- docs/verification/frontend-ci verification/frontend-ci/index.json product-blueprints/frontend-solution.evidence.json",
     "commit -m chore(frontend-ci): ingest frontend CI evidence frontend-ci-999 -- docs/verification/frontend-ci verification/frontend-ci/index.json product-blueprints/frontend-solution.evidence.json",
   ]);
   assert.equal(calls.at(-1), "push origin HEAD:refs/heads/main");
+});
+
+test("runFrontendEvidenceIngestCycle replays and pushes a pending evidence commit after a failed push", async () => {
+  const calls = [];
+  const git = async (args) => {
+    calls.push(args.join(" "));
+    if (args[0] === "merge") return { ok: false, status: 1, stdout: "", stderr: "fatal: Not possible to fast-forward" };
+    if (args[0] === "rev-list") return { ok: true, status: 0, stdout: "1\n", stderr: "" };
+    return { ok: true, status: 0, stdout: "", stderr: "" };
+  };
+  const ingest = async () => ({ ok: true, ingested: false, skipped: true, reason: "no-new-successful-run", checked: 1 });
+  const res = await runFrontendEvidenceIngestCycle({
+    workspace: "/tmp/frontend-ci-pending-test",
+    remote: "origin",
+    branch: "main",
+    ingest,
+    git,
+    pushRetries: 2,
+    pushRetryDelayMs: 1,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.skipped, true);
+  assert.equal(res.pushedPending, true);
+  assert.deepEqual(calls, [
+    "fetch origin main",
+    "merge --ff-only FETCH_HEAD",
+    "rebase FETCH_HEAD",
+    "rev-list --count FETCH_HEAD..HEAD",
+    "push origin HEAD:refs/heads/main",
+  ]);
 });

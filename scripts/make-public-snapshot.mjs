@@ -106,6 +106,8 @@ const EXCLUDE_PATHS = new Set([
   "scripts/check_registry_image_lineage.py",
   "docs/registry-lineage.json", // 同一台账：tag↔commit↔出片仓，本仓路径与集群事实
   "test/error-redaction.test.mjs", // tailnet IP in test fixture (ECONNREFUSED 100.64.0.3:30432)
+  "abilities/live-stage/evidence-hear-live-meeting.json", // 直播在场证据：tailnet IP（100.64.0.10）+ 集群节点名（cheap-1/cheap-3）
+  "abilities/live-stage/evidence-windows-probe.json", // 直播在场 Windows 探针证据：tailnet IP（100.64.0.10）
   // internal deploy plumbing
   "Makefile", // k8s/argocd deploy wrapper + prod live-service URL
   "Jenkinsfile",
@@ -556,7 +558,10 @@ const SCRUBS = [
   // internal deploy repo in a comment and a default manifest path. The public
   // build resolves it from TIDE_MAINTENANCE_ROOTS or the same neutral default;
   // the private name is not part of the mechanism.
-
+  // 直播在场（2027-01-01）：hall.mjs 的开发兜底地址与断言它的测试都写死 tailnet IP；
+  // 公开快照两处同步换成回环地址，断言仍成立（src.includes 两边一致）。
+  ["abilities/live-stage/hall.mjs", "http://100\\.64\\.0\\.10:8790", "http://127.0.0.1:8790", 1],
+  ["abilities/live-stage/tests/test-public-hall.mjs", "http://100\\.64\\.0\\.10:8790", "http://127.0.0.1:8790", 1],
 ];
 
 // Deliberate exceptions: content that matches a forbidden pattern but is

@@ -1,10 +1,10 @@
 {
   "schema": "mobile-viewport-audit/1",
-  "generatedAt": "2027-01-01T04:29:50.611Z",
-  "name": "viewport-audit-dark",
-  "sourceCommit": "dbf5e8776e1389a59e42cc08e37cd2a0085af445",
+  "generatedAt": "2027-01-01T07:30:56.623Z",
+  "name": "viewport-audit-light",
+  "sourceCommit": "6151d418c142afa0e2e3c970445cdc200593d698",
   "base": "http://127.0.0.1:4180",
-  "scheme": "dark",
+  "scheme": "light",
   "device": {
     "width": 390,
     "height": 844,
@@ -87,8 +87,8 @@
       "url": "http://127.0.0.1:4180/",
       "path": "/",
       "status": 200,
-      "loadMs": 1112,
-      "screenshot": "viewport-audit-dark-dark-01-root.png",
+      "loadMs": 1159,
+      "screenshot": "viewport-audit-light-01-root.png",
       "title": "Platform",
       "h1": "工作台",
       "routeClass": "landing",
@@ -116,7 +116,7 @@
         "offenderCount": 0,
         "interactiveCount": 21,
         "smallTargetCount": 0,
-        "lcpMs": 336,
+        "lcpMs": 364,
         "lcpSource": "p.mt-1.text-sm",
         "initialJsBytes": 1553505,
         "scriptCount": 12,
@@ -125,13 +125,13 @@
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 3
+        "readyWaitMs": 2
       },
       "scripts": [
         {
@@ -229,8 +229,8 @@
       "url": "http://127.0.0.1:4180/login",
       "path": "/login",
       "status": 200,
-      "loadMs": 1612,
-      "screenshot": "viewport-audit-dark-dark-02-login.png",
+      "loadMs": 1616,
+      "screenshot": "viewport-audit-light-02-login.png",
       "title": "Platform",
       "h1": "工作台",
       "routeClass": "auth",
@@ -258,7 +258,7 @@
         "offenderCount": 0,
         "interactiveCount": 21,
         "smallTargetCount": 0,
-        "lcpMs": 468,
+        "lcpMs": 472,
         "lcpSource": "p.mt-1.text-sm",
         "initialJsBytes": 1553505,
         "scriptCount": 12,
@@ -267,10 +267,10 @@
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 2
@@ -371,8 +371,8 @@
       "url": "http://127.0.0.1:4180/chat",
       "path": "/chat",
       "status": 200,
-      "loadMs": 1017,
-      "screenshot": "viewport-audit-dark-dark-03-chat.png",
+      "loadMs": 1037,
+      "screenshot": "viewport-audit-light-03-chat.png",
       "title": "Platform",
       "h1": "今天我可以帮你什么？",
       "routeClass": "chat",
@@ -400,7 +400,7 @@
         "offenderCount": 0,
         "interactiveCount": 24,
         "smallTargetCount": 0,
-        "lcpMs": 172,
+        "lcpMs": 168,
         "lcpSource": "unknown",
         "initialJsBytes": 1522549,
         "scriptCount": 6,
@@ -409,13 +409,13 @@
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.19 0 0)",
-          "luma": 0.19
+          "color": "oklch(1 0 0)",
+          "luma": 1
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 1
+        "readyWaitMs": 9
       },
       "scripts": [
         {
@@ -471,8 +471,8 @@
       "url": "http://127.0.0.1:4180/inbox",
       "path": "/inbox",
       "status": 200,
-      "loadMs": 1596,
-      "screenshot": "viewport-audit-dark-dark-04-inbox.png",
+      "loadMs": 1623,
+      "screenshot": "viewport-audit-light-04-inbox.png",
       "title": "Platform",
       "h1": "待办",
       "routeClass": "control-plane",
@@ -500,7 +500,7 @@
         "offenderCount": 0,
         "interactiveCount": 12,
         "smallTargetCount": 0,
-        "lcpMs": 416,
+        "lcpMs": 440,
         "lcpSource": "p.mt-1.text-sm",
         "initialJsBytes": 1541296,
         "scriptCount": 10,
@@ -509,10 +509,10 @@
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 2
@@ -599,8 +599,8 @@
       "url": "http://127.0.0.1:4180/settings",
       "path": "/settings",
       "status": 200,
-      "loadMs": 1198,
-      "screenshot": "viewport-audit-dark-dark-05-settings.png",
+      "loadMs": 1211,
+      "screenshot": "viewport-audit-light-05-settings.png",
       "title": "Platform",
       "h1": "今天我可以帮你什么？",
       "routeClass": "control-plane",
@@ -628,7 +628,7 @@
         "offenderCount": 0,
         "interactiveCount": 50,
         "smallTargetCount": 0,
-        "lcpMs": 140,
+        "lcpMs": 144,
         "lcpSource": "unknown",
         "initialJsBytes": 1525529,
         "scriptCount": 7,
@@ -637,10 +637,10 @@
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 3
@@ -706,8 +706,8 @@
       "url": "http://127.0.0.1:4180/fleet",
       "path": "/fleet",
       "status": 200,
-      "loadMs": 1645,
-      "screenshot": "viewport-audit-dark-dark-06-fleet.png",
+      "loadMs": 1599,
+      "screenshot": "viewport-audit-light-06-fleet.png",
       "title": "Platform",
       "h1": "机群",
       "routeClass": "control-plane",
@@ -735,7 +735,7 @@
         "offenderCount": 0,
         "interactiveCount": 6,
         "smallTargetCount": 0,
-        "lcpMs": 468,
+        "lcpMs": 420,
         "lcpSource": "p",
         "initialJsBytes": 1534953,
         "scriptCount": 7,
@@ -744,10 +744,10 @@
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 1
@@ -814,7 +814,7 @@
       "path": "/projects",
       "status": 200,
       "loadMs": 1610,
-      "screenshot": "viewport-audit-dark-dark-07-projects.png",
+      "screenshot": "viewport-audit-light-07-projects.png",
       "title": "Platform",
       "h1": "项目",
       "routeClass": "control-plane",
@@ -842,7 +842,7 @@
         "offenderCount": 0,
         "interactiveCount": 9,
         "smallTargetCount": 0,
-        "lcpMs": 416,
+        "lcpMs": 428,
         "lcpSource": "p.mt-1.text-sm",
         "initialJsBytes": 1544584,
         "scriptCount": 11,
@@ -851,13 +851,13 @@
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 1
+        "readyWaitMs": 2
       },
       "scripts": [
         {
@@ -948,8 +948,8 @@
       "url": "http://127.0.0.1:4180/machines",
       "path": "/machines",
       "status": 200,
-      "loadMs": 1588,
-      "screenshot": "viewport-audit-dark-dark-08-machines.png",
+      "loadMs": 1589,
+      "screenshot": "viewport-audit-light-08-machines.png",
       "title": "Platform",
       "h1": "机器",
       "routeClass": "control-plane",
@@ -977,7 +977,7 @@
         "offenderCount": 0,
         "interactiveCount": 8,
         "smallTargetCount": 0,
-        "lcpMs": 412,
+        "lcpMs": 428,
         "lcpSource": "div.text-sm.font-medium",
         "initialJsBytes": 1580605,
         "scriptCount": 11,
@@ -986,13 +986,13 @@
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 2
+        "readyWaitMs": 1
       },
       "scripts": [
         {
@@ -1083,8 +1083,8 @@
       "url": "http://127.0.0.1:4180/abilities",
       "path": "/abilities",
       "status": 200,
-      "loadMs": 1661,
-      "screenshot": "viewport-audit-dark-dark-09-abilities.png",
+      "loadMs": 1699,
+      "screenshot": "viewport-audit-light-09-abilities.png",
       "title": "Platform",
       "h1": "能力目录",
       "routeClass": "control-plane",
@@ -1112,7 +1112,7 @@
         "offenderCount": 0,
         "interactiveCount": 296,
         "smallTargetCount": 0,
-        "lcpMs": 504,
+        "lcpMs": 516,
         "lcpSource": "p.max-w-3xl.text-sm",
         "initialJsBytes": 1600336,
         "scriptCount": 9,
@@ -1121,10 +1121,10 @@
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
         "readyWaitMs": 2
@@ -1204,8 +1204,8 @@
       "url": "http://127.0.0.1:4180/domains",
       "path": "/domains",
       "status": 200,
-      "loadMs": 1756,
-      "screenshot": "viewport-audit-dark-dark-10-domains.png",
+      "loadMs": 1838,
+      "screenshot": "viewport-audit-light-10-domains.png",
       "title": "Platform",
       "h1": "领域方案",
       "routeClass": "control-plane",
@@ -1233,7 +1233,7 @@
         "offenderCount": 0,
         "interactiveCount": 47,
         "smallTargetCount": 0,
-        "lcpMs": 492,
+        "lcpMs": 600,
         "lcpSource": "http://127.0.0.1:4180/domain-covers/serious-text.svg",
         "initialJsBytes": 1533100,
         "scriptCount": 8,
@@ -1242,13 +1242,13 @@
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 2
+        "readyWaitMs": 1
       },
       "scripts": [
         {
@@ -1318,8 +1318,8 @@
       "url": "http://127.0.0.1:4180/tide",
       "path": "/tide",
       "status": 200,
-      "loadMs": 1596,
-      "screenshot": "viewport-audit-dark-dark-11-tide.png",
+      "loadMs": 1618,
+      "screenshot": "viewport-audit-light-11-tide.png",
       "title": "Platform",
       "h1": "潮汐控制台",
       "routeClass": "control-plane",
@@ -1347,7 +1347,7 @@
         "offenderCount": 0,
         "interactiveCount": 6,
         "smallTargetCount": 0,
-        "lcpMs": 424,
+        "lcpMs": 416,
         "lcpSource": "div.max-w-[46ch].text-xs",
         "initialJsBytes": 1691229,
         "scriptCount": 9,
@@ -1356,13 +1356,13 @@
         "httpErrors": 0,
         "pageErrors": 0,
         "backdrop": {
-          "color": "oklch(0.16 0 0)",
-          "luma": 0.16
+          "color": "oklch(0.98 0 0)",
+          "luma": 0.98
         },
-        "scheme": "dark",
+        "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 1
+        "readyWaitMs": 2
       },
       "scripts": [
         {
