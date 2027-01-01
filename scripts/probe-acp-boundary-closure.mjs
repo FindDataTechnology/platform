@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildSandboxSpawnSpec, compileSandboxPolicy } from "../lib/runtime-sandbox.js";
+import { buildSandboxSpawnSpec } from "../lib/runtime-sandbox.js";
 import { materializeAcpWorkspace } from "../agent-runner/compose-acp.js";
 
 const argv = process.argv.slice(2);

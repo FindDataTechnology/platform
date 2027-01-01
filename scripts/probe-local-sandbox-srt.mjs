@@ -15,7 +15,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import net from "node:net";
 import { spawn, spawnSync } from "node:child_process";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -244,10 +243,10 @@ const parseJson = (s) => { try { return JSON.parse(s.trim().split("\n").pop()); 
   `);
   record("network.direct-denied", /DENIED:/.test(direct.stdout) && !direct.stdout.includes("CONNECTED"), `status=${direct.status} stdout=${direct.stdout.trim()} stderr=${direct.stderr.trim().slice(0, 120)}`);
 
-  const server = http.createServer((req, res) => { res.writeHead(200, { "content-type": "text/plain" }); res.end("pong"); });
+  const server = http.createServer((_req, res) => { res.writeHead(200, { "content-type": "text/plain" }); res.end("pong"); });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = server.address().port;
-  const other = http.createServer((req, res) => { res.writeHead(200); res.end("leak"); });
+  const other = http.createServer((_req, res) => { res.writeHead(200); res.end("leak"); });
   await new Promise((resolve) => other.listen(0, "127.0.0.1", resolve));
   const otherPort = other.address().port;
   // Standard env-respecting clients bypass the proxy for 127.0.0.1 because
