@@ -1,129 +1,89 @@
 # 前端 CI 证据索引（frontend-ci-evidence/1）
 
-本目录把公开仓 `FindDataTechnology/platform` 的真实 GitHub Actions 产出**随仓留档**：
-每个文件都是 CI 在真实模拟器 / 真视口上生成的原始 JSON、Markdown 报告或从产物原样复制的索引，
-并带 `sourceCommit`、运行号、artifact 校验和与可复跑的 `gh` 命令。
+> 自动生成，勿手改。由 `.github/workflows/frontend-evidence.yml` 在 GitHub Actions 中运行 `scripts/frontend-ci-evidence.mjs`，从真实 GitHub Actions artifacts 校验并生成；随后 `scripts/frontend-ci-evidence-ingest.mjs` 将它回写到仓库、蓝图证据 sidecar 与看板证据根。
 
-- 对应契约：`product-blueprints/frontend-solution.yaml` → `us-frontend-ci-evidence` A1
-- 机器可读总清单：`manifest.json`（schema `frontend-ci-evidence/1`）
-- 公共仓库：`FindDataTechnology/platform`
-- 证据源公开快照提交：`dbf5e8776e1389a59e42cc08e37cd2a0085af445`（其提交信息声明 `snapshot: paas gitee/main 43f355491b4b2d397d72ace4ed551803f3e91433`）
-- 采集时 gitee 主干：`7d3436e56d7ec90300740784ec29170ea81ebe43`（本目录是其后仅新增证据文档的提交）
+## 本次证据
 
-## 两条流水线与结果
+- 生成时间：`2027-01-01T07:16:40Z`
+- 对应公开快照提交：`6151d418c142afa0e2e3c970445cdc200593d698`
+- 契约：`product-blueprints/frontend-solution.yaml#us-frontend-ci-evidence` → story `us-frontend-ci-evidence` / 场景 `A1`（criteriaHash `1eec3fe636315afd`）
+- 证据判定：**pass**
+- 汇总工作流运行：https://github.com/FindDataTechnology/platform/actions/runs/53105703657
 
-| 证据套件 | GitHub run | 公开快照 sourceCommit | 对应 gitee 源提交 | 结论 |
-|---|---|---|---|---|
-| mobile-gates（三端对账 + 视口门浅色 + 深色双跑） | [53088469461](https://github.com/FindDataTechnology/platform/actions/runs/53088469461)（#23） | `dbf5e8776e1389a59e42cc08e37cd2a0085af445` | `43f355491b4b2d397d72ace4ed551803f3e91433` | **success · verdict=pass** |
-| app-e2e（iOS 模拟器 + Android 模拟器录屏与截图） | [53088469470](https://github.com/FindDataTechnology/platform/actions/runs/53088469470)（#286） | `dbf5e8776e1389a59e42cc08e37cd2a0085af445` | `43f355491b4b2d397d72ace4ed551803f3e91433` | **success（gates / apk / Android / iOS 均 success；KVM preflight 按设计 skipped）** |
+- `mobile-gates`：run [53088469461](https://github.com/FindDataTechnology/platform/actions/runs/53088469461)（#23，success，head `dbf5e8776e1389a59e42cc08e37cd2a0085af445`，event push）
+- `app-e2e`：run [53088469470](https://github.com/FindDataTechnology/platform/actions/runs/53088469470)（#286，success，head `dbf5e8776e1389a59e42cc08e37cd2a0085af445`，event push）
 
-两次运行都是公开快照主干的 `push` 触发，非手工伪造；`gitee 源提交` 来自公开快照提交里的 `snapshot: paas gitee/main <sha>`。
+### 证据为何对当前快照有效
 
-证据与采集时 gitee main `7d3436e56d` 的对应关系：`git diff --name-only 43f355491..7d3436e56` 只有 7 个路径：
-`e2e/zhiyu-unread-badge.spec.js`、`facet/cli/sprint-commands.mjs`、`facet/cli/workstream-commands.mjs`、
-`scripts/tide-sprint-supervisor.mjs`、`test/facet-sprint.test.mjs`、`test/tide-sprint-supervisor.test.mjs`、
-`test/tide-workstreams.test.mjs`。它们都不是 mobile-gates 的触发路径（`web/**`、`packages/core/**`、`scripts/mobile-*`、
-`scripts/serve-spa-static.mjs`、`test/mobile-*.test.mjs`、`product-blueprints/mobile-clients.yaml`、
-`.github/workflows/mobile-gates.yml`），也不是 app-e2e 的触发路径（`app/**`、`packages/core/**`、
-`.github/workflows/app-e2e.yml`；注意 `e2e/**` 不在该 workflow 的 push paths 内）。所以这两套证据仍然对应当前主干的真实前端代码。
+`evidenceValidity` 记录了两条 lane 各自的触发路径与 `git diff --name-only <laneHead>..<sourceMainCommit>` 的实际变更文件：复用旧 run 时，只有变更完全不命中该 lane 的触发路径才接受，否则生成直接 fail-closed（`LANE_STALE`）。
 
-## mobile-gates：对账门 + 11/11 路由 × 深浅双跑
+- mobile-gates：reused（无触发路径变更；比对 52 个文件）
+- app-e2e：reused（无触发路径变更；比对 52 个文件）
+- 自证据 commit 以来的全部变更路径：`.github/workflows/frontend-evidence.yml`、`BUILD-INFO.json`、`agent-runner/harness/acp.js`、`docs/tide/frontend-ci-evidence.md`、`docs/tide/modes/orchestration-solution.md`、`docs/verification/README.md`、`docs/verification/frontend-ci/README.md`、`docs/verification/frontend-ci/app-e2e-53058749110/android/index.json`、`docs/verification/frontend-ci/app-e2e-53058749110/ios/index.json`、`docs/verification/frontend-ci/app-e2e-53088469470/android/index.json`、`docs/verification/frontend-ci/app-e2e-53088469470/android/store-listing.md`、`docs/verification/frontend-ci/app-e2e-53088469470/ios/index.json`、`docs/verification/frontend-ci/app-e2e-53088469470/ios/store-listing.md`、`docs/verification/frontend-ci/manifest.json`、`docs/verification/frontend-ci/mobile-gates-53088469461/artifact-files.json`、`docs/verification/frontend-ci/mobile-gates-53088469461/ci-lane.json`、`docs/verification/frontend-ci/mobile-gates-53088469461/parity-candidates.json`、`docs/verification/frontend-ci/mobile-gates-53088469461/parity-report.json`、`docs/verification/frontend-ci/mobile-gates-53088469461/parity-report.md`、`docs/verification/frontend-ci/mobile-gates-53088469461/viewport-audit-dark.json`、`docs/verification/frontend-ci/mobile-gates-53088469461/viewport-audit-dark.md`、`docs/verification/frontend-ci/mobile-gates-53088469461/viewport-audit-light.json`、`docs/verification/frontend-ci/mobile-gates-53088469461/viewport-audit-light.md`、`e2e/zhiyu-unread-badge.spec.js`、`facet/cli/acp-reliability.test.mjs`、`facet/cli/sprint-commands.mjs`、`facet/cli/workstream-commands.mjs`、`lib/development-modes.js`、`lib/domain-pattern-gap-scanner.js`、`lib/domain-pattern-gap-scanner.test.mjs`、`lib/facet-sprint.js`、`lib/frontend-ci-evidence-ingest.js`、`lib/frontend-ci-evidence.js`、`lib/goal-loop.js`、`lib/tide-workflow-state.js`、`modes/orchestration-solution/materials/orchestration-solution-playbook.md`、`modes/orchestration-solution/mode.json`、`scripts/frontend-ci-evidence-ingest.mjs`、`scripts/frontend-ci-evidence.mjs`、`scripts/install-frontend-ci-evidence-ingest-launchd.sh`、`scripts/tide-run-backlog.mjs`、`scripts/tide-sprint-supervisor.mjs`、`test/acp-global-index-resume.test.mjs`、`test/acp-resume-mcp.test.mjs`、`test/acp-session-continuity.test.mjs`、`test/facet-sprint.test.mjs`、`test/frontend-ci-evidence.test.mjs`、`test/tide-run-backlog-quota-nonzero.test.mjs`、`test/tide-sprint-supervisor.test.mjs`、`test/tide-workflow-governance.test.mjs`、`test/tide-workstreams.test.mjs`、`verification/verification.yaml`
 
-文件目录：`mobile-gates-53088469461/`
+## 1. 三端路由对账门（mobile-gates）
 
-- `ci-lane.json`：聚合判词，`schema=mobile-viewport-ci-lane/1`，`sourceCommit=dbf5e87…`，`routes` 11 条，`light.verdict=pass`、`dark.verdict=pass`、总 `verdict=pass`。
-- `viewport-audit-light.json` / `viewport-audit-dark.json`：两次真视口跑（iPhone 13 390×844 DPR3 touch zh-CN）的完整逐页指标与截图文件名。
-- `viewport-audit-light.md` / `viewport-audit-dark.md`：CI 生成的 Markdown 报告（带复跑命令）。
-- `parity-report.md` / `parity-report.json` / `parity-candidates.json`：同一 run 的三端对账门原始输出。
-- `artifact-files.json`：artifact 内 27 个文件的路径 / 字节数 / SHA-256（包括 22 张 PNG 截图），并记录 artifact 名称与根路径。
+- verdict：**pass**
+- 分类：48/48 个 web 页面路由；未分类 0；计划中老化 0；候选 0
+- 状态分布：已有 32 / 计划中 43 / 明确不做 21
 
-核心统计（浅色与深色各自都是）：
+## 2. 真视口门 —— 11 条手机路由 × 浅色/深色
 
-| 指标 | 浅色 | 深色 |
-|---|---|---|
-| 路由通过 / 失败 | 11 / 0 | 11 / 0 |
-| 横向溢出页 / 最坏溢出 | 0 / 0px | 0 / 0px |
-| 过小控件页 / 过小控件数 | 0 / 0（共 500 个独立控件） | 0 / 0（共 500 个独立控件） |
-| LCP 超预算页 | 0 | 0 |
-| 初始 JS 超预算页 | 0 | 0 |
-| 棘轮超限页 | 0 | 0 |
-| 控制台报错页 / 豁免后违规页 | 11 / 0 | 11 / 0 |
-| 仍在加载页 / 报错页面态页 / 豁免页面态页 / 未接页面态契约页 | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+- light: 11/11 页通过，横向溢出页=0（最坏 0px），过小控件页=0（0 个），页面态未 ready=0，控制台违规页=0
+- dark: 11/11 页通过，横向溢出页=0（最坏 0px），过小控件页=0（0 个），页面态未 ready=0，控制台违规页=0
+- 控制台豁免白名单：entries=[]，used=[]；consoleExemptedPages=11/11 仅来自门主动阻断并回显的外链请求 ["https://wanxing.finddatatech.cloud/copilot.js"]（rule=echo-of-blocked-external），不是白名单豁免。
 
-路由清单：`/`、`/login`、`/chat`、`/inbox`、`/settings`、`/fleet`、`/projects`、`/machines`、`/abilities`、`/domains`、`/tide`。
-**11/11 路由页面态均为 `ready`，`pageStateExempted=false`；无任何页面态豁免**（`errorStateExemptedPages=0`）。
-`/abilities` 由本仓 `server.js` 代理到独立 FACET 服务（SQLite 夹具）返回 `ability-catalog/2`，不再落错误态。
+| 路由 | 浅色（结果 / 溢出 / 过小控件 / 页面态） | 深色（结果 / 溢出 / 过小控件 / 页面态） |
+| --- | --- | --- |
+| `/` | pass / 0px / 0 / ready | pass / 0px / 0 / ready |
+| `/login` | pass / 0px / 0 / ready | pass / 0px / 0 / ready |
+| `/chat` | pass / 0px / 0 / ready | pass / 0px / 0 / ready |
+| `/inbox` | pass / 0px / 0 / ready | pass / 0px / 0 / ready |
+| `/settings` | pass / 0px / 0 / ready | pass / 0px / 0 / ready |
+| `/fleet` | pass / 0px / 0 / ready | pass / 0px / 0 / ready |
+| `/projects` | pass / 0px / 0 / ready | pass / 0px / 0 / ready |
+| `/machines` | pass / 0px / 0 / ready | pass / 0px / 0 / ready |
+| `/abilities` | pass / 0px / 0 / ready | pass / 0px / 0 / ready |
+| `/domains` | pass / 0px / 0 / ready | pass / 0px / 0 / ready |
+| `/tide` | pass / 0px / 0 / ready | pass / 0px / 0 / ready |
 
-如实说明：
-- `consoleAllowlist.entries=[]`、`consoleAllowlist.used=[]`，没有使用任何 console allowlist 豁免；
-- `consoleErrorPages=11` / `consoleExemptedPages=11` 来自视口门自己对页面外链脚本 `https://wanxing.finddatatech.cloud/copilot.js`
-  的自动拦截（`echoExempted.echo-of-blocked-external=11`，`blockedExternalRequests` 记录该 URL），属于门自身的第三方脚本隔离，
-  不是 allowlist 豁免，也不是页面自身报错；`consoleViolationPages=0`。
+逐路由的完整 json/md 与 22 张截图在 mobile-gates artifacts 中；索引副本在本目录的 `mobile-gates-53088469461/`。
 
-三端对账门（`parity-report.json`）：`verdict=pass`，web 页面路由 48 条全部已分类（`classified=48`、`unclassified=0`；
-另有 21 条 redirect 路由）；状态分布「已有 32 · 计划中 43 · 明确不做 21」；老化「计划中」超 14 天阈值 0 条，
-`parity-candidates.json` 生成候选 0 条（`count=0`，机制无红）。
+## 3. 模拟器证据（app-e2e）
 
-Artifact：
-- `mobile-viewport-evidence-ci-dbf5e8776e1389a59e42cc08e37cd2a0085af445`：id `18381126816`，大小 `3,722,466` bytes，digest `sha256:c0a5dc8c3f8a51bbc14e20ce4a3a8ab0f3cfac39dc3717c0ea4087fdc494fb93`，保留至 `2027-01-31T04:30:08Z`
-- `mobile-gate-evidence`（对账报告原包）：id `18381292313`，大小 `12,864` bytes，digest `sha256:ae58742526b6cd4d32543faeb576f1af4f0672e10634fa6f6f4e777890bfa358`，保留至 `2027-01-15T04:30:07Z`
+| 平台 | flows | 检查点截图 | 录屏 | 文件数 | 校验 | artifact |
+| --- | --- | --- | --- | --- | --- | --- |
+| android | 8 | 29 | 8 | 69 | validationErrors=[] / ok=true / recordingsOk=true | `android-e2e-evidence` (2.2 MB) |
+| ios | 8 | 29 | 8 | 85 | validationErrors=[] / ok=true / recordingsOk=true | `ios-e2e-evidence` (79.7 MB) |
 
-复跑 / 取回：
+- Android 能力覆盖：attachments、capture、charts、chat、i18n、navigation、pairing、zhiyu
+- iOS 能力覆盖：attachments、capture、charts、chat、i18n、navigation、pairing、zhiyu
+- 两端索引与商店上架材料副本：`app-e2e-53088469470/android/`、`app-e2e-53088469470/ios/`
 
-```bash
-# 取回已产出的深浅双跑原始证据（含 22 张截图）
-gh run download 53088469461 --repo FindDataTechnology/platform \
-  -n mobile-viewport-evidence-ci-dbf5e8776e1389a59e42cc08e37cd2a0085af445 -D /tmp/ev-mg
-gh run download 53088469461 --repo FindDataTechnology/platform -n mobile-gate-evidence -D /tmp/ev-parity
+## 4. 原始 artifacts 与复跑
 
-# 重新触发整条 mobile-gates（含 parity gate、web 构建、api-backed 浅色/深色视口两跑）
-gh workflow run mobile-gates.yml --repo FindDataTechnology/platform --ref main
-```
-
-## app-e2e：iOS / Android 模拟器截图与录屏
-
-文件目录：`app-e2e-53088469470/`
-- `android/index.json`、`ios/index.json`：CI 的 `e2e/mobile-evidence-index.mjs` 原样生成的索引（`schema=mobile-e2e-evidence-index/1`），每条 checkpoint/recording 带 `path`、`bytes`、`sha256`、`sourceCommit`、`scheme`、`language`、`capability`。
-- `android/store-listing.md`、`ios/store-listing.md`：同一 CI 生成的上架材料索引（App Store 审核截图、录屏清单与如实 limitations）。
-
-两份索引的共同结果（`sourceCommit=dbf5e8776e1389a59e42cc08e37cd2a0085af445`，`runId=53088469470`）：
-
-| 平台 | flows | checkpoints / 截图 | recordings | 索引校验 | 截图配色 | 语言 |
-|---|---|---|---|---|---|---|
-| Android 模拟器（job `android`） | 8 | 29 / 29 PNG | 8 MP4 | `validationErrors=[] · ok=true · recordingsOk=true` | light | zh / en |
-| iOS 模拟器（job `ios-nightly`） | 8 | 29 / 29 PNG | 8 MP4 | `validationErrors=[] · ok=true · recordingsOk=true` | light | zh / en |
-
-共同 flows：`capture`、`charts`、`chat-stream`、`language-switch`、`pairing`、`tabs`、`zhiyu`、`zhiyu-attachment`。
-能力覆盖：`attachments`、`capture`、`charts`、`chat`、`i18n`、`navigation`、`pairing`、`zhiyu`。
-
-Job 结论：`app lint → typecheck → unit` success；`android APK (release, bundled JS)` success；
-`Maestro (android emulator)` success；`Maestro (iOS simulator)` success；`android emulator preflight (KVM)` skipped
-（workflow 只在该 job 的 `schedule` 事件执行，push 事件按设计跳过，不是门禁跳过或豁免）。
-
-Artifact：
-- Android `android-e2e-evidence`（id `18381194781`，`2,315,669` bytes，`sha256:36f9b697b8ec84543006f18dbe567f586aed43ac6bbc2bd5f375ff6bdf79edec`，保留至 `2027-01-31T04:55:35Z`）
-- iOS `ios-e2e-evidence`（id `18383096076`，`83,559,327` bytes，`sha256:3db8ec06aeb149f4e981ba475339a61457820628059a042d62a047ceacee963b`，保留至 `2027-01-31T05:10:19Z`）
-- `yizuo-e2e-apk`（id `18380404882`，大小 `36,359,512` bytes，`sha256:d7f2c056308f66823f0a126d8ccfe9aa3e3be87b4e795a9095bc2314a9dcca9d`，保留至 `2027-01-08T04:44:20Z`）
-
-复跑 / 取回：
+| lane | artifact | id | 大小 | digest | 保留至 |
+| --- | --- | --- | --- | --- | --- |
+| mobile-gates | `mobile-viewport-evidence-ci-dbf5e8776e1389a59e42cc08e37cd2a0085af445` | 18381126816 | 3.6 MB | `sha256:c0a5dc8c3f8a51bbc14e20ce4a3a8ab0f3cfac39dc3717c0ea4087fdc494fb93` | 2027-01-31T04:30:08Z |
+| mobile-gates | `mobile-gate-evidence` | 18381292313 | 12.6 KB | `sha256:ae58742526b6cd4d32543faeb576f1af4f0672e10634fa6f6f4e777890bfa358` | 2027-01-15T04:30:07Z |
+| app-e2e | `android-e2e-evidence` | 18381194781 | 2.2 MB | `sha256:36f9b697b8ec84543006f18dbe567f586aed43ac6bbc2bd5f375ff6bdf79edec` | 2027-01-31T04:55:35Z |
+| app-e2e | `ios-e2e-evidence` | 18383096076 | 79.7 MB | `sha256:3db8ec06aeb149f4e981ba475339a61457820628059a042d62a047ceacee963b` | 2027-01-31T05:10:19Z |
 
 ```bash
-# 取回双端真实证据（iOS 解压约 300MB，含 29 张 PNG + 8 段 MP4）
-gh run download 53088469470 --repo FindDataTechnology/platform -n android-e2e-evidence -D /tmp/ev-android
-gh run download 53088469470 --repo FindDataTechnology/platform -n ios-e2e-evidence -D /tmp/ev-ios
-
-# 重新触发 app-e2e（gates + apk + Android 模拟器 + iOS 模拟器）
-gh workflow run app-e2e.yml --repo FindDataTechnology/platform --ref main
+# 下载原始产物（GitHub CLI）
+gh run download 53088469461 -R FindDataTechnology/platform -n mobile-viewport-evidence-ci-dbf5e8776e1389a59e42cc08e37cd2a0085af445 -D /tmp/ev-mobile
+gh run download 53088469461 -R FindDataTechnology/platform -n mobile-gate-evidence -D /tmp/ev-parity
+gh run download 53088469470 -R FindDataTechnology/platform -n android-e2e-evidence -D /tmp/ev-android
+gh run download 53088469470 -R FindDataTechnology/platform -n ios-e2e-evidence -D /tmp/ev-ios
+# 重新生成/刷新证据包（CI 同款入口）
+gh workflow run frontend-evidence.yml -R FindDataTechnology/platform --ref main
 ```
 
-## 为什么仓库里没有直接提交二进制
+> 注：iOS 原始证据解压约 300MB；仓库只提交从 artifact 原样提取的 json/md 清单，不提交截图/录屏二进制。逐文件 sha256/bytes 在 manifest 与各 index.json 中。
 
-`e2e/mobile-evidence-index.mjs` 的 `store-listing.md` 已明确：**索引引用 CI artifact 里真实存在的截图与录屏（路径 + SHA-256），不随 git 仓提交二进制**；iOS 原始产物解压约 300MB，若每次 push 都进 git 会把公开快照撑爆。本目录沿用该口径：
-- 随仓：CI 原始 JSON/Markdown、每条截图与录屏的路径/字节数/SHA-256、artifact 名称/id/digest/过期时间、复跑命令；
-- 完整二进制：按上面的 `gh run download` 从对应 run 取回，或在 30 天保留期前 `gh workflow run` 重跑复现。
+## 5. 与 verify / 看板 / 教程的关联
 
-## 证据边界
+- manifest.verification 指向 `product-blueprints/frontend-solution.yaml#us-frontend-ci-evidence` 的 `us-frontend-ci-evidence.A1`，带 `criteriaHash=1eec3fe636315afd`；Tide 侧 ingest 会把它写入 `product-blueprints/frontend-solution.evidence.json`。
+- 同一份证据还会打包成 `verify-evidence-bundle-frontend-ci-evidence`（verify-evidence-bundle/1，含 22 张视口截图 + 两端 58 张检查点截图 + 16 段录屏），由 Tide 侧导入证据根后进入看板客户证据页。
+- 面向客户的逐步讲解见 `tutorial.md`；机器可读的客户投影见 `customer-view.json`。
 
-- mobile-gates 的 11/11 路由在深浅双色下均页面态 `ready`，无页面态豁免，零横向溢出、零过小控件、无 LCP/JS/棘轮超预算、无 console allowlist 豁免后违规；11 次 console 豁免只来自门自动阻断第三方 `copilot.js` 外链，详见上。
-- app-e2e 证据为模拟器（iOS Simulator / Android Emulator），不含真机；上架截图尺寸拼图、真机状态与 App Store 实际提审状态见 `ios/store-listing.md` 的 limitations，未伪造。
-- `app-e2e` run 53088469470 的 `android emulator preflight (KVM)` job 按 workflow 设计只在 `schedule` 事件执行，push 事件为 skipped，不是门禁跳过或豁免。
