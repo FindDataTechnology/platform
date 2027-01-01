@@ -573,12 +573,25 @@ bindings:
     blueprint: product-blueprints/frontend-solution.yaml
     story: us-frontend-ci-evidence
     scenario: A1
-    title: 移动端证据索引与商店上架材料生成
+    title: 前端 CI 证据聚合、客户教程与导入闭环
     evidenceMode: mock
-    note: 证据索引纯函数单测（公开快照随 test/ 出货）用夹具索引验证证据标记与商店材料生成，不连真实 CI/设备。
+    note: 夹具单测伪造 GitHub run/artifact 目录与 gh 输出，验证证据包聚合、client/customer 教程生成、verify-evidence-bundle 构建、Tide 侧 docs/index/sidecar/看板导入与幂等；不连真实 CI/设备，真实运行由 frontend-evidence workflow 的 artifact 承担。
     tests:
       - kind: node
         file: test/mobile-evidence-index.test.mjs
+      - kind: node
+        file: test/frontend-ci-evidence.test.mjs
+
+  - id: ci-frontend-evidence-aggregator-fail-closed-a2
+    blueprint: product-blueprints/frontend-solution.yaml
+    story: us-frontend-ci-evidence
+    scenario: A2
+    title: 前端 CI 证据聚合器对红门、篡改与白名单豁免零容忍
+    evidenceMode: mock
+    note: 夹具单测验证聚合器对含过小控件（如 40px 按钮）、横向溢出、白名单豁免、非回显豁免、截图缺失、sha256 篡改的视口/移动证据一律 fail-closed，且 criteriaHash 过期与触发路径变更时拒绝复用旧 lane；40px 控件与深色白底本身的视口红判由 mobile-gates 视口门执行，本单测保证门红后不可能产出 PASS 证据包。
+    tests:
+      - kind: node
+        file: test/frontend-ci-evidence.test.mjs
 
   - id: bind-memory-sharing-share-audit-a1
     blueprint: product-blueprints/memory-sharing.yaml

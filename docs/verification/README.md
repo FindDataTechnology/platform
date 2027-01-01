@@ -52,4 +52,4 @@ node -e "import('./lib/verification-kernel.js').then(k=>console.log(k.evaluate({
 
 模板里的 `samples/verification/keys/` 是 test-only 密钥，仅用于跑通签名校验，不要用于对外发布。
 
-- `frontend-ci/README.md`：GitHub Actions 在真视口与 iOS/Android 模拟器上产出的前端 CI 证据索引（mobile-gates 深浅双跑、app-e2e 截图/录屏清单与复跑命令）。
+- `frontend-ci/README.md`：GitHub Actions 在真视口与 iOS/Android 模拟器上产出的前端 CI 证据索引（mobile-gates 深浅双跑、app-e2e 截图/录屏清单与复跑命令）；同目录 `tutorial.md`/`customer-view.json` 是自动生成的客户教程与投影。该目录由 `.github/workflows/frontend-evidence.yml` 产出 artifact、`scripts/frontend-ci-evidence-ingest.mjs` 自动回写，说明见 `docs/tide/frontend-ci-evidence.md`。

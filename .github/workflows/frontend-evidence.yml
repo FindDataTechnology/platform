@@ -1,0 +1,117 @@
+name: frontend-evidence
+
+# Frontend CI evidence aggregator (product-blueprints/frontend-solution.yaml
+# story us-frontend-ci-evidence).
+#
+# Runs AFTER the two raw frontend lanes finish, inside GitHub Actions — never
+# on a developer machine:
+#
+#   mobile-gates.yml → parity gate + api-backed viewport audit (light + dark)
+#   app-e2e.yml      → Android + iOS simulator Maestro screenshots/recordings
+#
+# scripts/frontend-ci-evidence.mjs downloads the latest successful artifacts,
+# re-validates every gate + sha256/bytes + artifact expiry, verifies that a lane
+# reused from an earlier commit has NO trigger-path changes since that commit
+# (`git diff laneHead..sourceMainCommit`), then produces:
+#
+#   artifact frontend-ci-evidence
+#     manifest.json / README.md / tutorial.md / customer-view.json
+#     + extracted mobile-gates-<runId>/ and app-e2e-<runId>/{android,ios}/ reports
+#   artifact verify-evidence-bundle-frontend-ci-evidence
+#     verify-evidence-bundle/1 (22 viewport screenshots + 58 mobile checkpoint
+#     screenshots + 16 recordings) consumed by Tide's canonical evidence importer
+#     so the live dashboard and the generated customer tutorial stay in sync.
+#
+# It does NOT push back into the repo (the public mirror is generated from the
+# private main and must not receive extra commits); the Tide-side ingest loop
+# (scripts/frontend-ci-evidence-ingest.mjs, installed with
+# scripts/install-frontend-ci-evidence-ingest-launchd.sh) downloads these
+# artifacts, updates docs/verification/frontend-ci/, merges the blueprint
+# evidence sidecar and imports the bundle into FACET_EVIDENCE_DIR.
+#
+# Loop safety: triggering raw lanes only watch web/**, app/**, packages/core/**
+# and their own workflow files — none of which include this workflow or the
+# docs it produces — so the docs commit made by ingest never retriggers it.
+on:
+  workflow_run:
+    workflows: ["mobile-gates", "app-e2e"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: frontend-evidence-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  evidence:
+    name: aggregate mobile-gates + app-e2e artifacts (fail-closed)
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+
+      - name: Build frontend CI evidence package and verify bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          node scripts/frontend-ci-evidence.mjs sync \
+            --repo "${{ github.repository }}" \
+            --workspace . \
+            --out dist/frontend-ci-evidence \
+            --bundle-out dist/verify-evidence-bundle \
+            --run-id "${{ github.run_id }}" \
+            --source-commit "${{ github.sha }}" \
+            --generated-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --json > dist/frontend-ci-evidence-result.json
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("dist/frontend-ci-evidence-result.json","utf8"));
+            if (!r.ok) { console.error(JSON.stringify(r.error, null, 2)); process.exit(1); }
+            const m = r.manifest;
+            const lines = [
+              "## Frontend CI evidence",
+              "",
+              `- sourceMainCommit: \`${m.sourceMainCommit}\``,
+              `- verdict: **${m.verdict}**`,
+              `- mobile-gates run: ${m.runs.mobileGates.runId} (${m.runs.mobileGates.validity.mode})`,
+              `- app-e2e run: ${m.runs.appE2e.runId} (${m.runs.appE2e.validity.mode})`,
+              `- viewport: light ${m.runs.mobileGates.schemes.light.summary.passed}/${m.runs.mobileGates.schemes.light.summary.pages}, dark ${m.runs.mobileGates.schemes.dark.summary.passed}/${m.runs.mobileGates.schemes.dark.summary.pages}`,
+              `- android: ${m.runs.appE2e.platforms.android.counts.screenshots} screenshots / ${m.runs.appE2e.platforms.android.counts.recordings} recordings across ${m.runs.appE2e.platforms.android.flows.length} flows`,
+              `- ios: ${m.runs.appE2e.platforms.ios.counts.screenshots} screenshots / ${m.runs.appE2e.platforms.ios.counts.recordings} recordings across ${m.runs.appE2e.platforms.ios.flows.length} flows`,
+              `- verify bundle: ${m.bundle.bundleId} (${m.bundle.scenarioCount} scenarios, ${m.bundle.artifactCount} artifacts)`,
+            ];
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+            console.log(lines.join("\n"));
+          '
+
+      - name: Upload frontend CI evidence package
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-ci-evidence
+          path: dist/frontend-ci-evidence/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload verify evidence bundle (dashboard / tutorial)
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-evidence-bundle-frontend-ci-evidence
+          path: dist/verify-evidence-bundle/
+          retention-days: 30
+          if-no-files-found: error
