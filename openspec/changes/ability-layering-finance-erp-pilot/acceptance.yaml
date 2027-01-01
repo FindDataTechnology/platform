@@ -1,0 +1,29 @@
+id: ability-layering-finance-erp-pilot
+kind: acceptance
+asserts:
+  - erp-order-to-cash-fleet 声明 abilityRefs 后，分层闸该包零违规（--expect-clean 退出 0），且 manifest 通过仓库校验器、保留 mcpServers
+  - 同一域内未迁移的编排包仍被判 R1（不得因为"域已开始迁移"就整体算绿）
+  - 误发的重复能力 erp-ledger@1.0.0 已被 lifecycle 指向 erp-ledger-core@1.0.0，两身不并存
+  - 域级数字如实报告：19 pack / solution 18 / ability 1 / R1 17（迁移前 18）
+  - 域快照带 provenance 且由脚本生成，不手写、不与注册表数据混同
+scenarios:
+  - story: us-ability-layering-finance-erp-pilot
+    scenario: A1
+    kind: command-succeeds
+    target: 'python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/fleet-erp-2027-01-01.json --ability-source tests/fixtures/pack-ability-layering/abilities-erp.json --expect-clean "ERP 订单到收款团队"'
+    expect: "pass"
+  - story: us-ability-layering-finance-erp-pilot
+    scenario: A1
+    kind: command-succeeds
+    target: 'node --input-type=module -e "import fs from \"node:fs\"; import { validatePackManifest } from \"./lib/pack-manifest.js\"; const m=JSON.parse(fs.readFileSync(\"tests/fixtures/pack-ability-layering/erp-order-to-cash-fleet.manifest.json\",\"utf8\")); const r=validatePackManifest(m); console.log(JSON.stringify({errors:r.errors, abilityRefs:m.abilityRefs, mcp:(m.mcpServers||[]).length})); if((r.errors||[]).length) process.exit(1)"'
+    expect: "errors:[]"
+  - story: us-ability-layering-finance-erp-pilot
+    scenario: A3
+    kind: command-succeeds
+    target: 'python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/fleet-erp-2027-01-01.json --ability-source tests/fixtures/pack-ability-layering/abilities-erp.json --expect-clean "ERP 计费规则与费用团队"'
+    expect: "R1"
+  - story: us-ability-layering-finance-erp-pilot
+    scenario: A4
+    kind: command-succeeds
+    target: 'node scripts/check-product-blueprint.mjs product-blueprints/ability-layer.yaml'
+    expect: "通过"

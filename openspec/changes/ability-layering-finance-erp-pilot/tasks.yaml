@@ -1,0 +1,52 @@
+change: ability-layering-finance-erp-pilot
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: ability-layering-finance-erp-pilot
+    harness: doubao
+    title: ERP 订单到收款方案声明 abilityRefs（保留工具面）
+    files:
+      - ~/finddata/fleet-packs/erp/erp-order-to-cash-fleet/manifest.json
+      - tests/fixtures/pack-ability-layering/erp-order-to-cash-fleet.manifest.json
+    acceptance:
+      - id: pilot-refs-valid
+        kind: command-succeeds
+        command: node --input-type=module -e "import fs from 'node:fs'; import { validatePackManifest } from './lib/pack-manifest.js'; const m=JSON.parse(fs.readFileSync('tests/fixtures/pack-ability-layering/erp-order-to-cash-fleet.manifest.json','utf8')); console.log((validatePackManifest(m).errors||[]).length)"
+        note: |
+          (A1) manifest 增加 abilityRefs: ["erp-ledger-core@^1"]；validatePackManifest errors 为 0；
+               mcpServers 保留 fd-erp-ledger-mcp（ability 的 mcpServers 目前只渲染成依赖声明，不代挂）。
+               已 push 到 fleet-packs main：71c42d2。
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: ability-layering-finance-erp-pilot
+    harness: doubao
+    title: 重复能力回收（erp-ledger → erp-ledger-core）
+    files:
+      - docs/ability-portfolio/finance-erp-pilot-2027-01-01.md
+    acceptance:
+      - id: pilot-dup-ability-deprecated
+        kind: command-succeeds
+        command: facet ability show erp-ledger
+        note: |
+          (A2) 误发的 erp-ledger@1.0.0 已 lifecycle deprecated，replacedBy=erp-ledger-core@1.0.0，
+               relationId dac01222-b4a4-4d29-a61a-4fe90ad53a22；erp-ledger-core@1.0.0 保持 stable。
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: ability-layering-finance-erp-pilot
+    harness: doubao
+    title: 域快照与迁移判据（--expect-clean）
+    files:
+      - scripts/pack-fixture-from-fleet.py
+      - tests/fixtures/pack-ability-layering/fleet-erp-2027-01-01.json
+      - tests/fixtures/pack-ability-layering/abilities-erp.json
+    acceptance:
+      - id: pilot-domain-snapshot
+        kind: command-succeeds
+        command: python3 scripts/lint-pack-ability-layering.py --packs-fixture tests/fixtures/pack-ability-layering/fleet-erp-2027-01-01.json --ability-source tests/fixtures/pack-ability-layering/abilities-erp.json --expect-clean "ERP 订单到收款团队"
+        note: |
+          (A3) 域快照 19 pack（solution 18 / ability 1）；已迁移包零违规退出 0；未迁移包（如 ERP 计费规则与费用团队）仍报 R1；
+               域级 R1 17（迁移前 18）。--expect-clean 是"迁移到位"的可执行判据。

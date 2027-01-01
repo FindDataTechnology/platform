@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: '2027-01-01'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -445,7 +445,43 @@ user_stories:
     given: 离线样本（合规 solution、内嵌 skills 的 solution、超阈值混装包、跨包重复 skill、悬空 ability 引用、无目录）
     when: 运行 --self-test
     then: 六个样本各自命中预期规则，合规样本零违规，自检整体 pass 并以 0 退出
+- id: us-ability-layering-finance-erp-pilot
+  title: 金融/ERP 域第一个真实迁移：方案只声明 abilityRefs，工具面暂不拆
+  as_a: r-domain-owner
+  i_want: 让 ERP 订单到收款方案包改成声明它要挂的账本能力（abilityRefs 指向 erp-ledger-core 的 ^1 范围），同时保留自己的 MCP 工具面，直到宿主能按能力声明代挂
+  so_that: 「方案只声明、能力在 Ability 层」在真实域上先跑通一条可回滚的路，而不是先拆包把在跑的业务打断
+  status: draft
+  links:
+    changes:
+    - ability-layering-finance-erp-pilot
+  roles:
+  - r-domain-owner
+  - r-platform-operator
+  domains:
+  - facet
+  acceptance:
+  - id: acc-ability-layering-erp-pilot-1
+    given: fleet-packs 里 ERP 域 19 个 pack（编排型 18、单职责 1），能力侧只有 1 个 erp-ledger-core@1.0.0
+    when: 给 erp-order-to-cash-fleet 的 manifest 加 abilityRefs 并用 validatePackManifest 校验
+    then: 校验 errors 为空；mcpServers 仍保留 fd-erp-ledger-mcp，因为宿主目前只把 ability 的 mcpServers 渲染成依赖声明
+  - id: acc-ability-layering-erp-pilot-2
+    given: 分层闸新增 expect-clean 选项，命中即非零退出
+    when: 对迁移后的方案包与同域未迁移的方案包分别跑闸
+    then: 已迁移包零违规退出 0；未迁移包仍报 R1 并非零退出；域级 R1 由 18 降到 17，不整体宣布为绿
+  - id: acc-ability-layering-erp-pilot-3
+    given: 试点中误发了一个与账本能力同义的 erp-ledger@1.0.0
+    when: 用 facet ability lifecycle 标 deprecated 并 replaced-by 指向 erp-ledger-core 的 1.0.0
+    then: 两身不再并存，relationId 可追溯，erp-ledger-core 保持 stable
+  - id: acc-ability-layering-erp-pilot-4
+    given: 域快照由 scripts/pack-fixture-from-fleet.py 从 on-disk pack 生成
+    when: 打开快照并核对
+    then: provenance 四字段齐全、packs 数 19 与扫描一致；快照与线上注册表数据明确区分
 history:
+- version: 10
+  date: '2027-01-01'
+  note: 新增 us-ability-layering-finance-erp-pilot（draft）：ERP 域第一个真实迁移（erp-order-to-cash-fleet
+    声明 abilityRefs 指向 erp-ledger-core 的 ^1 范围，fleet-packs@71c42d2），并记录顺序约束——ability 的 mcpServers
+    目前只渲染成依赖声明，去内嵌工具面必须等宿主代挂能力落地。
 - version: 9
   date: '2027-01-01'
   note: us-ability-pack-layering 补第 5 条验收（基线棘轮：持平/下降放行、超基线必拦）；闸进 CI
