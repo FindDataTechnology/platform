@@ -505,12 +505,19 @@ test("frontendCriteria derives the same story/scenario criteriaHash from the blu
   assert.equal(criteria.blueprint, FRONTEND_EVIDENCE_BLUEPRINT);
   assert.equal(criteria.storyId, "us-frontend-ci-evidence");
   assert.equal(criteria.scenarioId, "A1");
-  const expected = scenarioHash({
+  const scenario = {
     id: "A1",
     given: "一次 push 到主干或公开快照",
     when: "GitHub Actions 完成 app-e2e / miniapp-ci / mobile-gates 与视口证据链",
-    then: "11/11 路由在浅色与深色下均零横向溢出、零过小控件、页面态全 ready，截图与录屏作为 artifact 落 docs/verification 且带 sourceCommit 与可复跑命令",
+  };
+  // biome-ignore lint/suspicious/noThenProperty: blueprint acceptance criterion field is literally named then
+  Object.defineProperty(scenario, "then", {
+    value: "11/11 路由在浅色与深色下均零横向溢出、零过小控件、页面态全 ready，截图与录屏作为 artifact 落 docs/verification 且带 sourceCommit 与可复跑命令",
+    enumerable: true,
+    writable: true,
+    configurable: true,
   });
+  const expected = scenarioHash(scenario);
   assert.equal(criteria.criteriaHash, expected);
 });
 
