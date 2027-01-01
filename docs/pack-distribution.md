@@ -1,6 +1,6 @@
 # pack.distribute — Pack 分发与推广能力
 
-> 状态：v1.1 已落地（`pack.distribute@1.1.0`，`pack-distribution-plan/1`；支持 `--publish fd-pages` 真实发布）
+> 状态：v1.2 已落地（`pack.distribute@1.2.0`，`pack-distribution-plan/1` + `pack-distribution-api/1`；支持 `--publish fd-pages` 真实发布与 FACET PostgreSQL 发布台账）
 > 蓝图：`product-blueprints/pack-distribution.yaml`
 > 变更：`openspec/changes/pack-distribution-ability/`
 > Ability：`abilities/pack-distribute/pack.distribute.json`
@@ -31,6 +31,7 @@ pack-distribution-plan/1
         │
         ├─ 安装：复用 facet install（WorkBuddy / Codex / Claude Code）
         ├─ 托管：`--publish fd-pages` 真实发布（preflight → publish/复用 share → 回填 publicUrl 重建 → version upload）
+        ├─ 台账：`--record` / `facet distribute releases ...` / `/api/pack-distribute/releases` → FACET PostgreSQL
         ├─ 手动：豆包工作工作台、微信/企业微信、飞书
         └─ 后续：其他平台公开 API 自动适配器、短链/二维码遥测（draft 故事）
 ```
@@ -39,7 +40,7 @@ pack-distribution-plan/1
 
 1. **只读 manifest，生成物可复现**：同一输入 + `--now` 产出同一内容与文件指纹；不修改 pack 本体。
 2. **复用优先**：安装走 `facet install`，静态托管走 `fd-pages`；不重做技能落盘、MCP 写入、静态托管或二维码服务。
-3. **诚实状态**：目标 `mode` 取 `auto` / `semi-auto` / `manual`；`status=ready` 只表示发布包已生成，**不是 published**。只有 `--publish fd-pages` 拿到平台返回的真实 `publicUrl` 后，`fd-pages` 目标才记为 `published` 并写入 `siteId`/`shareId`/`version`；其他目标不伪造 published。
+3. **诚实状态**：目标 `mode` 取 `auto` / `semi-auto` / `manual`；`status=ready` 只表示发布包已生成，**不是 published**。只有 `--publish fd-pages` 拿到平台返回的真实 `publicUrl` 后，`fd-pages` 目标才记为 `published` 并写入 `siteId`/`shareId`/`version`；其他目标不伪造 published。发布台账只接受 `published` 且带真实 `publicUrl` 的记录；台账撤回只做审计登记，响应 `platformRevoked:false`，不谎称平台侧已撤销。
 4. **不模拟点击、不存凭据**：没有稳定公开 API 的平台输出导入包与人工步骤，不保存 cookie/令牌，不调用未公开接口。
 5. **核心留在 FACET**：不迁移数据库、RBAC、审计；需要实时数据时走 FACET API / MCP，不把私有数据静态写出。
 6. **公开内容合规**：页面只使用 manifest 的公开描述与已声明技能/看板，不编造客户、数字、排名、实测结果；不把 experimental 说成已上线。
@@ -113,6 +114,25 @@ pack-distribution-plan/1
 - `artifacts` 覆盖除 `release.json` 自身外的生成文件（含 `README.md`），用于审计与复现。
 - 看板文件来自 manifest `dashboards[].files`，输出到 `dashboard/<safeId>/<safePath>`；绝对路径与 `..` 段会被拒绝。
 
+### 4.1 发布台账 `pack-distribution-api/1`
+
+表 `pack_distribution_releases`（随连接角色 search_path 建表，facet 库为 `packs` schema；主键 `id = pdr_<sha256前16位>`）：
+
+| 字段 | 含义 |
+|---|---|
+| `tenant_id` | 租户隔离维度（默认 `default`，可用 `--tenant` / `FACET_PACK_DISTRIBUTION_TENANT_ID` / `FACET_ARTIFACT_TENANT_ID` / `FACET_COLLAB_TENANT_ID` 指定） |
+| `pack_id`, `pack_name`, `pack_version` | 被分发 pack |
+| `target_id`, `target_label` | 分发目标（如 `fd-pages`） |
+| `status` | `published` / `revoked` |
+| `site_id`, `share_id`, `slug`, `public_url`, `qr_url` | 真实发布返回信息 |
+| `platform_version`, `published_at` | 平台版本与发布时间 |
+| `release_json` (jsonb) | 完整 `pack-distribution-plan/1` 快照 |
+| `summary` (jsonb) | 列表用摘要（pack 名/版本、publicUrl、平台/命令行与 actor） |
+| `created_by`, `created_at`, `updated_at` | 创建/更新审计 |
+| `revoked_at`, `revoked_by`, `revoke_reason` | 撤回登记审计 |
+
+幂等键：`tenant + packId + packVersion + targetId + (siteId 或 shareId/publicUrl) + platformVersion`；同一平台发布重复入账复用同一 id（`created=false`），平台版本升级生成新记录。
+
 ## 5. 命令
 
 ```bash
@@ -135,6 +155,15 @@ node facet/cli/facet.js distribute <packDir|manifest.json> \
 # 已有公网链接时手工回填（与 --publish fd-pages 互斥）
 node facet/cli/facet.js distribute <packDir> --out <dir> --public-url <HTTPS 链接> --json
 
+# 发布后写入发布台账（与 --dry-run 互斥）
+node facet/cli/facet.js distribute <packDir> --out <dir> --publish fd-pages --record --json
+
+# 发布台账管理（list / record / show / revoke）
+node facet/cli/facet.js distribute releases list [--pack-id <id>] [--target fd-pages] [--status published|revoked] [--json]
+node facet/cli/facet.js distribute releases record <release.json> [--tenant <id>] [--actor <name>] [--json]
+node facet/cli/facet.js distribute releases show <releaseId> [--json]
+node facet/cli/facet.js distribute releases revoke <releaseId> --reason "<原因>" [--json]
+
 # 只看计划
 node facet/cli/facet.js distribute <packDir> --dry-run --json
 
@@ -146,13 +175,15 @@ node facet/cli/facet.js ability validate --file abilities/pack-distribute/pack.d
 
 - 构建内核：`lib/pack-distribute.js`
 - 真实发布适配：`lib/fd-pages-publisher.js`（调用 fd-pages CLI/管理 API：preflight、publish、shares、version upload；只读环境变量凭据）
+- 发布台账存储：`lib/pack-distribution-release-store.js`（PostgreSQL + 内存实现；规范化校验、幂等 id、租户隔离、撤回登记）
+- HTTP API：`facet/pack-distribution-routes.js`（挂载于 `facet/index.js`：`GET/POST /api/pack-distribute/releases`、`GET /api/pack-distribute/releases/:releaseId`、`POST /api/pack-distribute/releases/:releaseId/revoke`）
 - CLI：`facet/cli/distribute-commands.mjs` + `facet/cli/facet.js`（早期拦截与 COMMANDS 登记）
 - 能力声明与技能卡：`abilities/pack-distribute/pack.distribute.json`
-- 测试：`lib/pack-distribute.test.mjs`、`facet/cli/distribute-commands.test.mjs`
+- 测试：`lib/pack-distribute.test.mjs`、`lib/pack-distribution-release-store.test.mjs`、`facet/cli/distribute-commands.test.mjs`、`facet/pack-distribution-routes.test.mjs`
 
-## 6. 验收证据（v1.1）
+## 6. 验收证据（v1.1 / v1.2）
 
-- 单元测试：17 条（目标解析、ready≠published、bundle 文件、二维码降级、路径逃逸拒绝、可复现/自包含、文档互链、CLI 写盘/dry-run/错误、`--publish fd-pages` 全流程/复用站点 share/预检失败回退/参数互斥与不泄露凭据）
+- 单元测试：26 条（v1.1 原有 17 条 + 台账 store 3 条 + HTTP 路由 3 条 + CLI `--record`/互斥/ready-only 拒绝/`releases record/list/show/revoke` 3 条），`node --test lib/pack-distribute.test.mjs lib/pack-distribution-release-store.test.mjs facet/cli/distribute-commands.test.mjs facet/pack-distribution-routes.test.mjs` 全绿
 - 真实样板：`fleet-packs/facet/model-training-workbench`（packId `0J-_Tt1Zb88ZlTLoQcgwRA`）生成 17 个内容文件 + `release.json`（共 18 个文件）
 - 浏览器：Playwright 390×844 / 1440×1000，`scrollWidth === clientWidth`，无 console error / pageerror，二维码可见
 - **真实发布（v1.1 新增）**：
@@ -162,7 +193,9 @@ node facet/cli/facet.js ability validate --file abilities/pack-distribute/pack.d
   - 公网二维码：`https://pages.finddatatech.cloud/p/pack-dist-model-training/qr.svg` → HTTP 200（SVG，2077 bytes）；`.../qr.png` → HTTP 200（PNG，2118 bytes）
   - 公网页面浏览器复验：Playwright 打开上述公网 URL，390×844 与 1440×1000 均 HTTP 200、无 console error、无横向溢出（scrollWidth===clientWidth），页面内嵌二维码 SVG 与本地 `qr.svg` 字节一致，正文含真实公网链接
   - `release.json` 的 `publish` 记录含 `publicUrl`/`qrUrl`/`siteId`/`shareId`/`version=2`，`fd-pages` 目标 `status=published`，其他目标仍为 `ready`
+- **发布台账（v1.2 新增）**：真实 model-training-workbench 发布通过 `facet distribute ... --record --json` 入账 facet 库 `packs.pack_distribution_releases`，`releaseId=pdr_999e53fb7dd1c96c`（tenant `default`），list/show 可查回 `https://pages.finddatatech.cloud/p/pack-dist-model-training/` 与 `platformVersion=2`；自测租户 `pack-dist-self-test` 验证 record→list→show→revoke（`revokedBy=smoke`，`revokeReason=自动化验证`，`platformRevoked=false`）后已清理，不污染台账。详见第 8 节。
 - 蓝图检查：`node scripts/check-product-blueprint.mjs --strict`
+- OpenSpec：`openspec validate pack-distribution-ability --strict`
 - 验证链：`node scripts/check-verifiability.mjs --base origin/main --head HEAD`
 
 > 注意：fd-pages 分享有 TTL，示例分享当前到 `2027-01-31T09:53:16.031Z`；过期前可用 `fd-pages share update <siteId> <shareId> --ttl-hours <h> --json` 延长或重新发布。凭据令牌不属于验收证据，不写入文档或输出。
@@ -177,10 +210,54 @@ node facet/cli/facet.js ability validate --file abilities/pack-distribute/pack.d
 2. **遥测与归因（A2）**
    - 短链/二维码带 `releaseId`，记录浏览、打开、安装命令复制、调用事件，按 release 归因写入 FACET PostgreSQL；
    - 数据用于分发效果评估与后续 `pack.distribute` 决策模型训练；不把原始核心数据迁出 FACET。
-3. **管理面与撤回**
-   - release 列表、状态、过期/撤回、审计；`pack.distribute` 作为平台 Ability 通过能力库发布与挂载。
+3. **管理面与撤回（v1.2 已完成台账/API/CLI 基础，管理面前端与平台撤销联动待做）**
+   - 已完成：`pack_distribution_releases` 持久化、HTTP API 列表/详情/登记/撤回登记、CLI `releases` 子命令与 `--record`、租户隔离与审计字段；
+   - 待做：台账管理面（前端列表/撤回按钮）、过期提示、fd-pages 平台侧 share 撤销/删除联动、能力库挂载展示。
 4. **多语言与品牌素材**
    - 英文/多语言页面与品牌模板（Brand Pack），但保持「不编造数据、不绕过合规闸」。
 5. **与模型训练/决策模型的连接**
    - 将「什么受众 × 什么目标 Harness × 什么页面/文案 → 打开/安装/调用」沉淀为结构化样本；
    - 先在离线评测中验证，再考虑微调或决策模型；不在本能力内硬编码模型逻辑。
+
+
+## 8. 发布台账（v1.2）验证记录
+
+**数据与接口**
+
+- 存储：`lib/pack-distribution-release-store.js` → PostgreSQL 表 `pack_distribution_releases`（`CREATE TABLE IF NOT EXISTS`，facet 库由 `facet` 角色连接时落在 `packs` schema）；测试用同形内存实现。
+- API（`pack-distribution-api/1`，挂载于 `facet/index.js`）：
+  - `GET /api/pack-distribute/releases?packId=&targetId=|target=&status=&limit=&offset=` → `{ ok, schema: "pack-distribution-api/1", tenantId, count, releases }`（列表项含 summary，不含完整 `release_json` 快照）
+  - `GET /api/pack-distribute/releases/:releaseId` → `{ schema, release }`
+  - `POST /api/pack-distribute/releases`（body `{ release, targetId? }` 或直接 release；`target` 可由查询参数或 body 覆盖自动选中的已发布目标）→ 201 新建 / 200 幂等更新，`{ schema, release, created }`
+  - `POST /api/pack-distribute/releases/:releaseId/revoke`（body `{ reason? }`）→ `{ schema, release, platformRevoked: false, note }`
+  - 鉴权：无登录 401（`Authentication required`，带 `loginUrl: /auth/login`）；跨租户 403 `PACK_DISTRIBUTION_CROSS_TENANT`（`platform-admin` 组或 `FACET_PACK_DISTRIBUTION_ADMINS`/`FACET_ARTIFACT_ADMINS` 允许跨租户）；缺 PG 503 `PACK_DISTRIBUTION_PG_REQUIRED`；校验失败 400 `PACK_DISTRIBUTION_RELEASE_INVALID`；不存在 404 `PACK_DISTRIBUTION_RELEASE_NOT_FOUND`。
+- CLI：
+  - `facet distribute ... --publish fd-pages --record --json` → summary 增加 `releaseId`、`record`（含 `created` 与台账记录摘要）
+  - `facet distribute releases list|record|show|revoke ... --json`
+  - 默认 actor 取 `--actor` / `FACET_OPERATOR` / OS 用户；`--record` 与 `--dry-run` 互斥；ready-only release 写台账被拒（`PACK_DISTRIBUTION_RELEASE_INVALID`）。
+
+**真实 PG 实测（2027-01-01）**
+
+- 目标：facet CLI 默认加载的 `FACET_PG_URI` 指向 facet 库（经本机隧道到集群 PostgreSQL，端口 15432；库内 `facet` 角色 search_path 落在 `packs` schema）。直接 Node store 在无 core-env 时回退到本机 5432/facet，两条路径连接的是不同实例，因此用 CLI 路径做真实验收，并已用 node 脚本直接查 `15432/facet` 核验落库。
+- 入账：真实发布记录 `pdr_999e53fb7dd1c96c`（tenant `default`，pack `0J-_Tt1Zb88ZlTLoQcgwRA`「模型训练工作台」，target `fd-pages`，status `published`，publicUrl `https://pages.finddatatech.cloud/p/pack-dist-model-training/`，platformVersion `2`，createdBy `doubao`，首次 `created=true`、重复登记 `created=false`）。
+- 列表/详情：`facet distribute releases list --pack-id 0J-_Tt1Zb88ZlTLoQcgwRA --json` 返回 1 条；`releases show pdr_999e53fb7dd1c96c --json` 返回完整 `release_json` 快照。
+- 撤回：自测租户 `pack-dist-self-test` 记录 `pdr_c0eaa9b00a32e928` 执行 `releases revoke --reason 自动化验证 --actor smoke --json` → status `revoked`，响应 `platformRevoked=false`，`revokedBy=smoke`、`revokeReason=自动化验证`、`revokedAt` 已写入；随后按 tenant 清理该自测记录。
+- HTTP 路由单测：`facet/pack-distribution-routes.test.mjs` 用 stub 存储 + stub 鉴权覆盖登记/幂等/列表/详情/撤回/401/403/503/400/404。
+- 真实 HTTP+PG 冒烟（2027-01-01，临时 express 挂载 `registerPackDistributionRoutes` + 真实 `createPackDistributionReleaseStore` 连 facet 库，HTTP fetch 实测后清理 `pack-dist-http-test` 租户）：
+  - 匿名 `GET /api/pack-distribute/releases` → 401 `Authentication required`
+  - 普通用户 `GET /api/pack-distribute/releases?packId=0J-_Tt1Zb88ZlTLoQcgwRA` → 200，count=1，列表项不含完整 release 快照
+  - `GET /api/pack-distribute/releases/pdr_999e53fb7dd1c96c` → 200，`release.schema=pack-distribution-plan/1`、`publicUrl=https://pages.finddatatech.cloud/p/pack-dist-model-training/`
+  - 普通用户跨租户 `POST`（tenant `pack-dist-http-test`）→ 403 `PACK_DISTRIBUTION_CROSS_TENANT`
+  - platform-admin `POST` → 201 新建 `pdr_f7ec39d5c2f4ebe1`；`POST .../revoke` → 200，`platformRevoked=false`，status=`revoked`，`revokedBy=ops@test.local`；列表可见 revoked；不存在记录 → 404 `PACK_DISTRIBUTION_RELEASE_NOT_FOUND`
+  - 冒烟后已删除测试租户记录，默认租户真实记录仍为 published。
+
+**复验命令**
+
+```bash
+node --test lib/pack-distribute.test.mjs lib/pack-distribution-release-store.test.mjs \
+  facet/cli/distribute-commands.test.mjs facet/pack-distribution-routes.test.mjs
+node facet/cli/facet.js ability validate --file abilities/pack-distribute/pack.distribute.json
+node scripts/check-product-blueprint.mjs --strict
+openspec validate pack-distribution-ability --strict
+node scripts/check-verifiability.mjs --base origin/main --head HEAD
+```

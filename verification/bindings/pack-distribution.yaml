@@ -73,6 +73,34 @@ bindings:
   tests:
   - kind: node
     file: facet/cli/distribute-commands.test.mjs
+- id: bind-pack-distribution-release-ledger-a1
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-release-ledger
+  scenario: A1
+  title: 真实发布入账、幂等更新、列表与详情可查
+  evidenceMode: mixed
+  note: lib/pack-distribution-release-store.test.mjs 覆盖规范化（published+publicUrl、ready-only/非法 URL 拒绝、同版本幂等 id 与平台版本升级新 id）与内存 store；facet/pack-distribution-routes.test.mjs 覆盖 POST/GET/详情与 401/403/503；facet/cli/distribute-commands.test.mjs 覆盖 --record 与 releases record/list/show。另已用真实 PG（facet 库 packs schema）写入 model-training-workbench 发布记录 pdr_999e53fb7dd1c96c 并通过 CLI list/show 与真实 HTTP+PG 冒烟验证，见 docs/pack-distribution.md 第 8 节。
+  tests:
+  - kind: node
+    file: lib/pack-distribution-release-store.test.mjs
+  - kind: node
+    file: facet/pack-distribution-routes.test.mjs
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+- id: bind-pack-distribution-release-ledger-a2
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-release-ledger
+  scenario: A2
+  title: 撤回登记审计与租户/身份边界
+  evidenceMode: mock
+  note: 路由与 CLI 测试断言 revoke 后 status=revoked、revokedBy/revokeReason/revokedAt 写入、响应 platformRevoked=false 且提示 fd-pages 侧撤销；匿名 401、跨租户 403、缺 PG 503；真实 PG 自测租户入账→revoke→清理验证 SQL 路径；另以临时 express + 真实 PG 冒烟实测 401/403/201/200/404 与 revoke（见 docs 第 8 节）。
+  tests:
+  - kind: node
+    file: facet/pack-distribution-routes.test.mjs
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+  - kind: node
+    file: lib/pack-distribution-release-store.test.mjs
 - id: bind-pack-distribution-iterate-a1
   blueprint: product-blueprints/pack-distribution.yaml
   story: us-pack-distribute-iterate

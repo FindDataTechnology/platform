@@ -5,14 +5,17 @@
 //                    [--targets workbuddy,codex,claude-code,doubao,wechat,feishu]
 //                    [--base-url <url>] [--public-url <url>] [--now <iso>]
 //                    [--publish fd-pages [--slug <slug>] [--site-id <siteId>] [--ttl-hours H]]
-//                    [--json] [--dry-run]
+//                    [--record] [--json] [--dry-run]
+//   facet distribute releases list|record|show|revoke ...
 //
 // `--publish fd-pages` 会调用既有 fd-pages CLI（管理 API）：preflight → publish
 // （或复用站点 active share）→ 用真实 publicUrl 重建二维码/页面 → version upload。
 // 只有拿到 fd-pages 返回的真实 URL 才把 fd-pages 目标标为 published。
+// `--record` 把已 published 的分发记录写入 FACET PostgreSQL 发布台账（需要 PG 配置）。
 // 凭据只从 FD_PAGES_URL / PAGES_API_TOKEN 环境变量读取，不写入输出目录、不打印。
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   applyFdPagesPublication,
@@ -22,9 +25,15 @@ import {
   DISTRIBUTION_TARGETS,
   parseDistributionTargets,
 } from "../../lib/pack-distribute.js";
+import {
+  createPackDistributionReleaseStore,
+  PACK_DISTRIBUTION_API_SCHEMA,
+  PACK_DISTRIBUTION_RELEASE_STATUSES,
+} from "../../lib/pack-distribution-release-store.js";
 import { fdPagesPublishAndRefresh, FdPagesCliError } from "../../lib/fd-pages-publisher.js";
 
 export const DISTRIBUTE_USAGE = `usage: facet distribute <packDir|manifest.json> [options]
+       facet distribute releases <list|record|show|revoke> [options]
 
   从 pack manifest 生成静态分发页、各 Harness 的安装/人工步骤、分享文案与二维码。
   不调用未公开的平台接口、不模拟点击、不保存账号凭据。
@@ -41,15 +50,25 @@ options:
   --site-id <id>      --publish：复用已有 fd-pages 站点并上传新版本
   --ttl-hours <h>     --publish：新分享的有效期（小时）
   --fd-pages-cli <p>  覆盖 fd-pages CLI 路径（也可用 FD_PAGES_CLI）
+  --record            发布后把 published 记录写入 FACET PostgreSQL 发布台账
+  --tenant <id>       台账租户（缺省 default，或环境变量 FACET_PACK_DISTRIBUTION_TENANT_ID）
+  --actor <name>      台账操作人（缺省环境变量 FACET_OPERATOR 或当前用户）
   --now <iso>         固定生成时间（测试/可复现构建用）
   --json              输出单行 JSON 结果
   --dry-run           只生成计划、不写盘、不发布
   -h, --help          显示本帮助
 
-  环境变量（仅 --publish fd-pages 使用）：FD_PAGES_URL、PAGES_API_TOKEN（或 FD_PAGES_TOKEN）。`;
+releases options:
+  facet distribute releases list [--pack-id <id>] [--target <id>] [--status ${PACK_DISTRIBUTION_RELEASE_STATUSES.join("|")}] [--limit N] [--tenant <id>] [--json]
+  facet distribute releases record <release.json> [--target <id>] [--tenant <id>] [--actor <name>] [--json]
+  facet distribute releases show <releaseId> [--tenant <id>] [--json]
+  facet distribute releases revoke <releaseId> [--reason <text>] [--tenant <id>] [--actor <name>] [--json]
+
+  环境变量：--publish 使用 FD_PAGES_URL、PAGES_API_TOKEN（或 FD_PAGES_TOKEN）；
+  发布台账使用 FACET_NARRATIVE_DATABASE_URL / TIDE_PG_* / ~/.facet/tide-pg.env。`;
 
 function parseArgs(argv) {
-  const opts = { _: [], json: false, dryRun: false, help: false };
+  const opts = { _: [], json: false, dryRun: false, record: false, help: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (!arg.startsWith("-")) {
@@ -68,6 +87,10 @@ function parseArgs(argv) {
       opts.dryRun = true;
       continue;
     }
+    if (arg === "--record") {
+      opts.record = true;
+      continue;
+    }
     const eq = arg.indexOf("=");
     const flag = eq >= 0 ? arg.slice(0, eq) : arg;
     const valueFromEq = eq >= 0 ? arg.slice(eq + 1) : null;
@@ -80,7 +103,16 @@ function parseArgs(argv) {
     if (flag === "--out") opts.out = nextValue();
     else if (flag === "--pack-id") opts.packId = nextValue();
     else if (flag === "--targets") opts.targets = nextValue();
-    else if (flag === "--base-url") opts.baseUrl = nextValue();
+    else if (flag === "--target") opts.target = nextValue();
+    else if (flag === "--status") opts.status = nextValue();
+    else if (flag === "--reason") opts.reason = nextValue();
+    else if (flag === "--tenant") opts.tenant = nextValue();
+    else if (flag === "--actor") opts.actor = nextValue();
+    else if (flag === "--limit") {
+      const value = Number(nextValue());
+      if (!Number.isFinite(value) || value <= 0) throw new Error("--limit must be a positive number");
+      opts.limit = Math.trunc(value);
+    } else if (flag === "--base-url") opts.baseUrl = nextValue();
     else if (flag === "--public-url") opts.publicUrl = nextValue();
     else if (flag === "--publish") opts.publish = nextValue();
     else if (flag === "--slug") opts.slug = nextValue();
@@ -159,6 +191,112 @@ async function writeBundle(outDir, bundle) {
   await fs.promises.writeFile(path.join(outDir, "release.json"), bundle.releaseJson, "utf8");
 }
 
+function tenantFrom(opts, deps = {}) {
+  const env = deps.env || process.env;
+  return (
+    String(
+      opts.tenant ||
+        deps.tenant ||
+        env.FACET_PACK_DISTRIBUTION_TENANT_ID ||
+        env.FACET_ARTIFACT_TENANT_ID ||
+        env.FACET_COLLAB_TENANT_ID ||
+        "default",
+    ).trim() || "default"
+  );
+}
+
+function actorFrom(opts, deps = {}) {
+  const env = deps.env || process.env;
+  if (opts.actor || deps.actor || env.FACET_OPERATOR) return String(opts.actor || deps.actor || env.FACET_OPERATOR).trim();
+  try {
+    return os.userInfo().username || "local";
+  } catch {
+    return "local";
+  }
+}
+
+async function withReleaseStore(deps, fn) {
+  const provided = deps.releaseStore || (typeof deps.createReleaseStore === "function" ? deps.createReleaseStore() : null);
+  if (provided) return fn(provided);
+  const store = createPackDistributionReleaseStore({ env: deps.env || process.env });
+  try {
+    return await fn(store);
+  } finally {
+    try {
+      await store?.close?.();
+    } catch {
+      /* best-effort */
+    }
+  }
+}
+
+async function runReleasesCommand(opts, deps) {
+  const action = String(opts._[1] ?? "").trim();
+  if (!action || opts.help) return { help: true };
+  const tenantId = tenantFrom(opts, deps);
+  const actor = actorFrom(opts, deps);
+  return withReleaseStore(deps, async (store) => {
+    if (action === "list") {
+      const status = opts.status ? String(opts.status).trim() : null;
+      if (status && !PACK_DISTRIBUTION_RELEASE_STATUSES.includes(status)) {
+        throw new Error(`--status must be one of ${PACK_DISTRIBUTION_RELEASE_STATUSES.join("|")}`);
+      }
+      const releases = await store.listReleases({
+        tenantId,
+        packId: opts.packId || null,
+        targetId: opts.target || null,
+        status,
+        limit: opts.limit || 50,
+      });
+      return { ok: true, schema: PACK_DISTRIBUTION_API_SCHEMA, tenantId, count: releases.length, releases };
+    }
+    if (action === "record") {
+      const file = opts._[2];
+      if (!file) throw new Error("missing release.json path for `facet distribute releases record`");
+      const release = await readJsonFile(path.resolve(file));
+      const result = await store.recordRelease({ release, targetId: opts.target || null, tenantId, actor });
+      return {
+        ok: true,
+        schema: PACK_DISTRIBUTION_API_SCHEMA,
+        tenantId,
+        created: Boolean(result.created),
+        release: result.release,
+        recordedAt: result.recordedAt,
+      };
+    }
+    if (action === "show") {
+      const id = opts._[2];
+      if (!id) throw new Error("missing releaseId for `facet distribute releases show`");
+      const release = await store.getRelease({ tenantId, id });
+      if (!release) {
+        const err = new Error(`发布记录不存在：${id}`);
+        err.code = "PACK_DISTRIBUTION_RELEASE_NOT_FOUND";
+        throw err;
+      }
+      return { ok: true, schema: PACK_DISTRIBUTION_API_SCHEMA, tenantId, release };
+    }
+    if (action === "revoke") {
+      const id = opts._[2];
+      if (!id) throw new Error("missing releaseId for `facet distribute releases revoke`");
+      const release = await store.revokeRelease({ tenantId, id, actor, reason: opts.reason || null });
+      return {
+        ok: true,
+        schema: PACK_DISTRIBUTION_API_SCHEMA,
+        tenantId,
+        release,
+        platformRevoked: false,
+        note: "已在发布台账登记撤回；平台侧分享/站点的撤销需由 fd-pages 等目标平台执行",
+      };
+    }
+    throw new Error(`unknown releases action '${action}' (supported: list, record, show, revoke)`);
+  });
+}
+
+function formatReleaseLine(rel) {
+  const pack = [rel.packName, rel.packVersion ? `v${rel.packVersion}` : null].filter(Boolean).join(" ");
+  return `${rel.id} · ${pack} · ${rel.targetId} · ${rel.status}${rel.publicUrl ? ` · ${rel.publicUrl}` : ""}`;
+}
+
 export async function distributeMain(argv = [], deps = {}) {
   const log = deps.log || ((line) => console.log(line));
   const logError = deps.logError || ((line) => console.error(line));
@@ -174,6 +312,25 @@ export async function distributeMain(argv = [], deps = {}) {
     return 0;
   }
   try {
+    if (opts._[0] === "releases") {
+      const result = await runReleasesCommand(opts, deps);
+      if (result.help) {
+        log(DISTRIBUTE_USAGE);
+        return 0;
+      }
+      if (opts.json) {
+        log(JSON.stringify(result));
+      } else if (Array.isArray(result.releases)) {
+        log(`pack.distribute 发布台账 · 租户 ${result.tenantId} · ${result.count} 条`);
+        for (const rel of result.releases) log(`  - ${formatReleaseLine(rel)}`);
+      } else if (result.release) {
+        log(formatReleaseLine(result.release));
+        if (result.note) log(`  ${result.note}`);
+      } else {
+        log(JSON.stringify(result));
+      }
+      return 0;
+    }
     if (opts._.length === 0) throw new Error("missing pack directory or manifest.json path");
     if (opts._.length > 1) throw new Error(`unexpected positional argument: ${opts._[1]}`);
     if (opts.publish && opts.publish !== "fd-pages") {
@@ -181,6 +338,9 @@ export async function distributeMain(argv = [], deps = {}) {
     }
     if (opts.publish && opts.publicUrl) {
       throw new Error("--publish fd-pages cannot be combined with --public-url (the public URL comes from fd-pages)");
+    }
+    if (opts.record && opts.dryRun) {
+      throw new Error("--record cannot be combined with --dry-run");
     }
     if (opts.publicUrl) {
       let parsed;
@@ -245,6 +405,17 @@ export async function distributeMain(argv = [], deps = {}) {
 
     const fileList = Object.keys(bundle.files).sort();
     const allFiles = [...fileList, "release.json"];
+    let recordResult = null;
+    if (opts.record) {
+      recordResult = await withReleaseStore(deps, (store) =>
+        store.recordRelease({
+          release: bundle.plan,
+          targetId: opts.target || null,
+          tenantId: tenantFrom(opts, deps),
+          actor: actorFrom(opts, deps),
+        }),
+      );
+    }
     const summary = {
       ok: true,
       schema: bundle.plan.schema,
@@ -259,6 +430,19 @@ export async function distributeMain(argv = [], deps = {}) {
       },
       share: bundle.plan.share,
       publish: publishInfo,
+      ...(recordResult
+        ? {
+            releaseId: recordResult.release.id,
+            record: {
+              id: recordResult.release.id,
+              tenantId: recordResult.release.tenantId,
+              status: recordResult.release.status,
+              created: Boolean(recordResult.created),
+              createdAt: recordResult.release.createdAt,
+              updatedAt: recordResult.release.updatedAt,
+            },
+          }
+        : {}),
       targets: bundle.plan.targets.map((target) => ({
         id: target.id,
         label: target.label,
@@ -290,6 +474,9 @@ export async function distributeMain(argv = [], deps = {}) {
         log(`  已发布：${publishInfo.publicUrl}`);
         log(`  二维码：${publishInfo.qrUrl}`);
         log(`  fd-pages：site=${publishInfo.siteId} share=${publishInfo.shareId} version=${publishInfo.version}`);
+      }
+      if (recordResult) {
+        log(`  发布台账：${recordResult.release.id}（${recordResult.created ? "新建" : "更新"}）`);
       }
       for (const target of summary.targets) {
         log(`  - ${target.label}: ${target.mode} / ${target.status}${target.installCommand ? ` / ${target.installCommand}` : ` / ${target.artifactPath}`}`);

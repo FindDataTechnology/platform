@@ -16,4 +16,9 @@
 - [x] 5.5 测试覆盖：发布/复用站点/预检失败/参数互斥与不泄露凭据（共 17 条）
 - [ ] 6.1 后续：WorkBuddy / 豆包工作 / Codex Sites / Claude Artifacts 有稳定公开 API 时接自动适配器（draft 故事）
 - [ ] 6.2 后续：短链/二维码访问与安装调用遥测，按 releaseId 回流 FACET PostgreSQL
-- [ ] 6.3 后续：把 release 记录持久化到 FACET PG、补齐删除/撤回审计与管理面
+- [x] 7.1 `lib/pack-distribution-release-store.js`：`pack_distribution_releases` 表、规范化校验（仅 published+publicUrl 入账）、PG 与内存实现、租户隔离、撤回审计
+- [x] 7.2 `facet/pack-distribution-routes.js` + `facet/index.js` 接线：`/api/pack-distribute/releases` 列表/登记/详情/撤回登记（pack-distribution-api/1）
+- [x] 7.3 `facet/cli/distribute-commands.mjs`：`--record`、`--tenant/--actor` 与 `distribute releases list|record|show|revoke`
+- [x] 7.4 测试：store 单测、路由测试、CLI 台账/入账测试（共 26 条）
+- [x] 7.5 真实 PG 验证：真实发布 release.json 入账 facet 库（pdr_999e53fb7dd1c96c，published），list/show 可查；测试租户记录 revoke 后清理
+- [ ] 7.6 后续：台账管理面（前端列表/撤回按钮）与平台侧撤销联动（fd-pages revoke/delete）

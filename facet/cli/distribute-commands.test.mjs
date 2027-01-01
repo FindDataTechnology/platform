@@ -200,3 +200,111 @@ test("distribute rejects combining --publish fd-pages with --public-url", async 
   assert.equal(r.code, 1);
   assert.match(r.out[0].error.message, /cannot be combined/);
 });
+
+test("distribute --publish fd-pages --record writes a release ledger record", async () => {
+  const { createMemoryPackDistributionReleaseStore } = await import("../../lib/pack-distribution-release-store.js");
+  const store = createMemoryPackDistributionReleaseStore();
+  const packDir = fixturePack();
+  const outDir = path.join(packDir, "published-recorded");
+  const fake = fakeFdPages(packDir);
+  const r = await invoke(
+    [packDir, "--out", outDir, "--pack-id", "pack-test-1", "--publish", "fd-pages", "--record", "--tenant", "t1", "--actor", "alice", "--now", "2027-01-01T00:00:00.000Z", "--json"],
+    { env: fake.env, releaseStore: store },
+  );
+  assert.equal(r.code, 0, JSON.stringify(r.out));
+  const summary = r.out[0];
+  assert.match(summary.releaseId, /^pdr_[0-9a-f]{16}$/);
+  assert.equal(summary.record.id, summary.releaseId);
+  assert.equal(summary.record.created, true);
+  assert.equal(summary.record.status, "published");
+  assert.equal(summary.record.tenantId, "t1");
+  const list = await store.listReleases({ tenantId: "t1" });
+  assert.equal(list.length, 1);
+  assert.equal(list[0].packId, "pack-test-1");
+  assert.equal(list[0].publicUrl, "https://pages.example.test/p/slug-test/");
+  assert.equal(list[0].createdBy, "alice");
+});
+
+test("distribute --record rejects dry-run and ready-only bundles", async () => {
+  const { createMemoryPackDistributionReleaseStore } = await import("../../lib/pack-distribution-release-store.js");
+  const store = createMemoryPackDistributionReleaseStore();
+  const packDir = fixturePack();
+  let r = await invoke([packDir, "--out", path.join(packDir, "out"), "--record", "--dry-run", "--json"], { releaseStore: store });
+  assert.equal(r.code, 1);
+  assert.match(r.out[0].error.message, /--record cannot be combined with --dry-run/);
+
+  r = await invoke([packDir, "--out", path.join(packDir, "out2"), "--record", "--json"], { releaseStore: store });
+  assert.equal(r.code, 1);
+  assert.equal(r.out[0].error.code, "PACK_DISTRIBUTION_RELEASE_INVALID");
+  assert.match(r.out[0].error.message, /published/);
+});
+
+test("distribute releases record/list/show/revoke manages the ledger", async () => {
+  const { createMemoryPackDistributionReleaseStore } = await import("../../lib/pack-distribution-release-store.js");
+  const store = createMemoryPackDistributionReleaseStore();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `facet-dist-release-${process.pid}-`));
+  const releaseFile = path.join(dir, "release.json");
+  fs.writeFileSync(
+    releaseFile,
+    JSON.stringify({
+      schema: "pack-distribution-plan/1",
+      generatedAt: "2027-01-01T10:00:00.000Z",
+      pack: { id: "pack-ledger-1", name: "台账测试 Pack", version: "1.0.0" },
+      share: { publicUrl: "https://pages.example.test/p/ledger/" },
+      publish: {
+        target: "fd-pages",
+        siteId: "sit_ledger",
+        shareId: "sh_ledger",
+        slug: "ledger",
+        publicUrl: "https://pages.example.test/p/ledger/",
+        qrUrl: "https://pages.example.test/p/ledger/qr.svg",
+        version: 1,
+        publishedAt: "2027-01-01T10:00:00.000Z",
+      },
+      targets: [
+        { id: "workbuddy", label: "WorkBuddy", status: "ready" },
+        {
+          id: "fd-pages",
+          label: "fd-pages 静态托管",
+          status: "published",
+          siteId: "sit_ledger",
+          shareId: "sh_ledger",
+          publicUrl: "https://pages.example.test/p/ledger/",
+          qrUrl: "https://pages.example.test/p/ledger/qr.svg",
+          version: 1,
+          publishedAt: "2027-01-01T10:00:00.000Z",
+        },
+      ],
+    }),
+  );
+
+  let r = await invoke(["releases", "record", releaseFile, "--tenant", "t1", "--actor", "alice", "--json"], { releaseStore: store });
+  assert.equal(r.code, 0, JSON.stringify(r.out));
+  const id = r.out[0].release.id;
+  assert.equal(r.out[0].created, true);
+  assert.equal(r.out[0].release.createdBy, "alice");
+
+  r = await invoke(["releases", "list", "--tenant", "t1", "--status", "published", "--json"], { releaseStore: store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].count, 1);
+  assert.equal(r.out[0].releases[0].id, id);
+
+  r = await invoke(["releases", "show", id, "--tenant", "t1", "--json"], { releaseStore: store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].release.packName, "台账测试 Pack");
+  assert.equal(r.out[0].release.release.schema, "pack-distribution-plan/1");
+
+  r = await invoke(["releases", "show", "pdr_missing", "--tenant", "t1", "--json"], { releaseStore: store });
+  assert.equal(r.code, 1);
+  assert.equal(r.out[0].error.code, "PACK_DISTRIBUTION_RELEASE_NOT_FOUND");
+
+  r = await invoke(["releases", "revoke", id, "--tenant", "t1", "--actor", "bob", "--reason", "下线", "--json"], { releaseStore: store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].release.status, "revoked");
+  assert.equal(r.out[0].release.revokedBy, "bob");
+  assert.equal(r.out[0].release.revokeReason, "下线");
+  assert.equal(r.out[0].platformRevoked, false);
+
+  r = await invoke(["releases", "list", "--tenant", "t1", "--json"], { releaseStore: store });
+  assert.equal(r.out[0].releases[0].status, "revoked");
+});

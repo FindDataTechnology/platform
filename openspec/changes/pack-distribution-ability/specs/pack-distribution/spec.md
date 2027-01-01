@@ -62,6 +62,24 @@
 - **WHEN** fd-pages preflight 返回 `ok=false`
 - **THEN** CLI 返回退出码 1 与结构化错误 `fd_pages_preflight_failed`，`release.json` 的 fd-pages 目标保持 `ready`，不写入任何凭据
 
+### Requirement: 发布台账 MUST 持久化真实发布并支持幂等查询
+
+`pack_distribution_releases` MUST 记录 tenant、pack、target、状态、siteId/shareId、publicUrl/qrUrl、platformVersion、publishedAt、summary、release_json 快照、createdBy 与撤回审计字段。`facet distribute --record` 与 `facet distribute releases record` MUST 只接受 `status=published` 且带 http(s) publicUrl 的 `pack-distribution-plan/1`，否则返回 `PACK_DISTRIBUTION_RELEASE_INVALID`。同一 tenant+pack+target+site/share/publicUrl+platformVersion MUST 幂等更新同一条记录。
+
+#### Scenario: A10 真实发布入账、列表与详情
+
+- **WHEN** 登记一份 `pack-distribution-plan/1`（fd-pages 目标 `status=published` 且 publicUrl=`https://pages.example.test/p/demo/`，version=2）
+- **THEN** 返回 `pack-distribution-api/1` 记录且 `created=true`，id 匹配 `pdr_<16 hex>`；同输入再次登记 `created=false` 且 id 不变；按 tenant 列表可查到记录且列表项不含完整 release 快照；详情包含 `release.schema=pack-distribution-plan/1` 与公开 URL
+
+### Requirement: 发布台账 HTTP API MUST 提供租户隔离与撤回登记
+
+HTTP API（`pack-distribution-api/1`）MUST 提供 `POST/GET /api/pack-distribute/releases`、`GET /api/pack-distribute/releases/:releaseId`、`POST /api/pack-distribute/releases/:releaseId/revoke`。匿名访问 MUST 401，跨租户 MUST 403，缺 PG MUST 503。revoke MUST 返回 `platformRevoked:false`，不声称平台侧已完成撤销。
+
+#### Scenario: A11 撤回登记与访问边界
+
+- **WHEN** 对已入账记录调用 revoke 接口，或匿名/跨租户访问列表
+- **THEN** revoke 后 status=`revoked` 并带 revokedBy/revokeReason/revokedAt，响应 `platformRevoked=false` 且提示需由 fd-pages 等平台执行；匿名访问 401，跨租户 403，缺 PG 503
+
 ### Requirement: 蓝图、变更与验证绑定 MUST 可追溯
 
 `product-blueprints/pack-distribution.yaml` MUST 含 ready 故事与后续 draft 故事；`openspec/changes/pack-distribution-ability/` MUST 记录 proposal/spec/tasks；`verification/bindings/pack-distribution.yaml` MUST 把 A1/A2 场景绑定到真实测试。
@@ -69,4 +87,4 @@
 #### Scenario: A7 静态校验通过
 
 - **WHEN** 运行 `node scripts/check-product-blueprint.mjs --strict`、OpenSpec 校验与 `node scripts/check-verifiability.mjs --base origin/main --head HEAD`
-- **THEN** 新蓝图/变更通过校验，验证绑定包含 `us-pack-distribute-plan`、`us-pack-distribute-bundle` 与 `us-pack-distribute-publish-fd-pages` 的场景且指向存在的测试
+- **THEN** 新蓝图/变更通过校验，验证绑定包含 `us-pack-distribute-plan`、`us-pack-distribute-bundle`、`us-pack-distribute-publish-fd-pages` 与 `us-pack-distribute-release-ledger` 的场景且指向存在的测试

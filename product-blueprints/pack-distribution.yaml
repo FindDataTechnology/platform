@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: '2027-01-01'
 vision: 让在 FACET 里做好的 pack，用一条可审计的统一路径分发到用户正在用的 Harness 与分享渠道：可安装、可打开、可转发、可迭代，而核心数据、权限和审计始终留在 FACET。
 problem: pack 做出来之后，安装入口（facet install 多 target）与市场详情页已经有了，但对外分发仍是断点：每个 Harness 的技能/MCP 路径不同，WorkBuddy / 豆包工作 / Codex / Claude Code 的对外分享设施各有边界，pack 作者只能手动拼安装说明、分享页和二维码；没有统一的发布描述、适配器边界与长期蓝图，后续接自动发布和遥测时容易把平台私有逻辑写进核心。
@@ -14,6 +14,8 @@ outcomes:
   text: 有蓝图、变更记录与验证绑定，后续可在这个能力上继续接自动适配器、遥测与模型训练数据回流
 - id: O5
   text: 通过 fd-pages 管理 API 真实发布分发页，并把平台返回的公网 URL、分享与二维码版本回填进 release.json，使 published 有据可查
+- id: O6
+  text: 把真实发布记录沉淀到 FACET PostgreSQL 发布台账，提供列表、详情、撤回登记与 HTTP API，后续可追溯、审计并接入遥测/模型训练数据
 roles:
 - id: r-pack-author
   name: pack 作者
@@ -107,6 +109,29 @@ user_stories:
     given: preflight 失败或凭据/参数不正确
     when: 运行 facet distribute ... --publish fd-pages
     then: 返回非 0 结构化错误且 fd-pages 目标保持 ready，不把令牌写入文件或错误输出
+- id: us-pack-distribute-release-ledger
+  title: 真实发布记录写入发布台账并可查询、撤回登记
+  as_a: 平台维护者
+  i_want: 把已真实发布的 release.json 写入 FACET PostgreSQL 发布台账（pack_distribution_releases），通过 CLI 或 HTTP API 列表/详情/撤回登记，并按租户隔离
+  so_that: 每次对外发布都有可追溯记录与撤回审计，后续分发遥测和模型训练样本可以按 releaseId 归因
+  status: ready
+  links:
+    changes:
+    - pack-distribution-ability
+  roles:
+  - r-platform-maintainer
+  - r-pack-author
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 一份 status=published 且带真实 publicUrl 的 release.json，以及可用 PG 与登录身份
+    when: 运行 facet distribute ... --record 或 releases record，或调用 POST /api/pack-distribute/releases
+    then: 写入 pack_distribution_releases，按 tenant 隔离；重复登记同一版本平台发布幂等更新；list/show 可查回公开 URL、siteId/shareId、platformVersion 与 release.json 快照；ready-only 或缺少 publicUrl 的发布包被拒绝（PACK_DISTRIBUTION_RELEASE_INVALID）
+  - id: A2
+    given: 台账中已存在某条发布记录
+    when: 调用 releases revoke 或 POST /api/pack-distribute/releases/:releaseId/revoke
+    then: 记录 status=revoked 并保存 revokedBy/revokeReason/revokedAt；响应明确 platformRevoked=false 且提示平台侧撤销需由 fd-pages 执行；跨租户访问返回 403，匿名访问返回 401，缺 PG 返回 503
 - id: us-pack-distribute-iterate
   title: 用蓝图与变更记录持续迭代分发能力
   as_a: 平台维护者
@@ -154,3 +179,6 @@ history:
 - version: 2
   date: '2027-01-01'
   note: 接入 fd-pages 管理 API：新增 --publish fd-pages（preflight → publish/复用 share → 回填真实 publicUrl 重建 bundle 与二维码 → version upload），真实发布 model-training-workbench 并对外验证页面与 qr.svg/qr.png；fd-pages 目标升级为 auto，新增 ready 故事 us-pack-distribute-publish-fd-pages。
+- version: 3
+  date: '2027-01-01'
+  note: 新增发布台账（pack_distribution_releases + pack-distribution-api/1）：--record 发布后入账、facet distribute releases list/record/show/revoke 与 /api/pack-distribute/releases 四个 HTTP 路由，租户隔离与撤回审计；已把 model-training-workbench 的真实发布写入 facet 库并验证 list/show/revoke（SQL + 路由测试）。新增 ready 故事 us-pack-distribute-release-ledger。

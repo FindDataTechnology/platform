@@ -115,6 +115,8 @@ import { registerGoalRoutes } from "./goal-routes.js";
 import { registerExecutionPlanRoutes } from "./execution-plan-routes.js";
 import { registerHumanBriefRoutes } from "./human-brief-routes.js";
 import { registerArtifactRoutes } from "./artifact-routes.js";
+import { registerPackDistributionRoutes } from "./pack-distribution-routes.js";
+import { createPackDistributionReleaseStore } from "../lib/pack-distribution-release-store.js";
 import { registerWorkNarrativeRoutes } from "./narrative-routes.js";
 import { createCollabContextAccessStore } from "../lib/collab-context-access.js";
 import { createHarnessLayerStore } from "../lib/harness-layer-store.js";
@@ -529,6 +531,15 @@ registerGoalRoutes(app, { resolveUser });
 registerExecutionPlanRoutes(app, { resolveUser });
 registerHumanBriefRoutes(app, { resolveUser });
 registerArtifactRoutes(app, { resolveUser, env: process.env });
+// pack.distribute 发布台账（pack-distribution-api/1）：真实发布后的记录、
+// 列表、详情与撤回登记，落在共享 PG（与 artifact 台账同一 rbacPool）。
+registerPackDistributionRoutes(app, {
+  resolveUser,
+  env: process.env,
+  createStore: rbacPool
+    ? () => createPackDistributionReleaseStore({ query: (sql, params) => rbacPool.query(sql, params) })
+    : undefined,
+});
 registerWorkNarrativeRoutes(app, {
   resolveUser,
   createContextAccessStore: () => createCollabContextAccessStore({ env: process.env }),

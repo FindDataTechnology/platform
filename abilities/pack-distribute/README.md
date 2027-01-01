@@ -47,6 +47,15 @@ facet distribute <pack目录或manifest.json> \
 
 # 已有公网链接时手工回填（与 --publish 互斥）
 facet distribute <pack目录> --out <输出目录> --public-url <HTTPS 链接> --json
+
+# 发布后写入 FACET PostgreSQL 发布台账
+facet distribute <pack目录> --out <输出目录> --publish fd-pages --record --json
+
+# 台账查询与撤回登记（list / record / show / revoke）
+facet distribute releases list [--pack-id <id>] [--target fd-pages] [--status published|revoked] [--json]
+facet distribute releases record <release.json> [--tenant <id>] [--actor <name>] [--json]
+facet distribute releases show <releaseId> [--json]
+facet distribute releases revoke <releaseId> --reason "<原因>" [--json]
 ```
 
 `--publish fd-pages` 的真实流程：`preflight --strict` → `publish` 新站点，或对已有站点 `shares --site` 复用 active share → 用平台返回的 `publicUrl` 重建页面与二维码 → `version upload` 上传最终版本。返回结果中的 `publish.publicUrl` / `publish.qrUrl` 来自平台，`release.json` 的 `fd-pages` 目标标记 `status=published` 并带 `siteId`/`shareId`/`version`；其余目标保持 `ready`。
@@ -57,6 +66,15 @@ facet distribute <pack目录> --out <输出目录> --public-url <HTTPS 链接> -
 2. 用 `--publish fd-pages` 真实发布（或自行用 fd-pages / 目标平台托管整个目录；只上传 `index.html` 的轻量发布会使 `dashboard/` 链接失效）；
 3. 发布后核对 `release.json.publish` 与返回的 `publicUrl` / `qrUrl`（来自 fd-pages，不是本地拼的）；
 4. 安装类目标按 `targets/<target>.md` 里的 `facet install` 命令执行；没有公开 API 的目标按人工步骤操作。
+
+## 发布台账
+
+`--record` / `releases` 把真实发布记录写入 FACET PostgreSQL 表 `pack_distribution_releases`，并通过 `pack-distribution-api/1` 提供列表、详情、登记、撤回登记：
+
+- HTTP：`GET/POST /api/pack-distribute/releases`、`GET /api/pack-distribute/releases/:releaseId`、`POST /api/pack-distribute/releases/:releaseId/revoke`，按登录用户租户隔离（匿名 401、跨租户 403、缺 PG 503）。
+- 只接受 `status=published` 且带 http(s) `publicUrl` 的 `pack-distribution-plan/1`；ready-only 返回 `PACK_DISTRIBUTION_RELEASE_INVALID`。
+- 同租户同 pack/target/site/platformVersion 重复入账幂等；平台版本升级生成新记录。
+- revoke 只是台账审计登记，返回 `platformRevoked:false`，平台侧分享撤销仍需 fd-pages 执行。
 
 ## 边界
 
@@ -69,7 +87,8 @@ facet distribute <pack目录> --out <输出目录> --public-url <HTTPS 链接> -
 ## 验证
 
 ```bash
-node --test lib/pack-distribute.test.mjs facet/cli/distribute-commands.test.mjs
+node --test lib/pack-distribute.test.mjs lib/pack-distribution-release-store.test.mjs \
+  facet/cli/distribute-commands.test.mjs facet/pack-distribution-routes.test.mjs
 node facet/cli/facet.js ability validate --file abilities/pack-distribute/pack.distribute.json
 ```
 
