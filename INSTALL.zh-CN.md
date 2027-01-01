@@ -158,14 +158,11 @@ npx -y @finddatatechnology/facet@0.5.6 list --limit 100
 
 比「有多少个」更要紧的是一个分水岭：**50 个里有 22 个是纯技能包**——不接任何 MCP、不需要任何键，装进去 AI 就多会一件本事；**另外 28 个要接平台 MCP**（需要 `wgk-` 调用键，个别还要求你进某个组）。所以第一步先装纯技能的，等你确认这套流程顺了，再去接键。
 
-### 4.2 起步三件套：一条命令装完，不需要任何键
+### 4.2 最小起步：先装一个，别一次装一堆
 
-```bash
-F="npx -y @finddatatechnology/facet@0.5.6"
-for id in vG9ZfKRpcpm7cPAg9wxZhw ijGYaDI-QRXFZyjjLi4cUQ rocCEamDFcdWhkt5LWlT8w; do
-  $F install $id --target codex --project ~/my-project --no-write-mcp
-done
-```
+**不要预装全量。** 50 个包今天在目录里，明天可能 100 个：领域越铺越宽，一次性塞给客户几十个智能体，是心智负担而不是能力。起步只装**一个**跟你当下活儿对得上的包，跑通这条链路，剩下的用它自己的机制按需加。
+
+三个不需要任何键的候选（实测，2027-01-02）：
 
 | 包 | id | 技能数 | 装完你会多出什么 |
 |---|---|---|---|
@@ -173,11 +170,52 @@ done
 | 工程实践工作台 | `ijGYaDI-QRXFZyjjLi4cUQ` | 2 | 按工程指南设计并实现 MCP server；用 Playwright 验前端、排查 UI 行为 |
 | 学习与技能工作台 | `rocCEamDFcdWhkt5LWlT8w` | 7 | 推荐学习路径；从零写 / 改 / 量技能；查平台操作与制作指南 |
 
-实测（2027-01-02）：三个包依次装完共落 **22 个 `SKILL.md`**（13 + 2 + 7），单包约 3.5 秒；`facet packs` 三行都在账本里。
+```bash
+F="npx -y @finddatatechnology/facet@0.5.6"
+$F install vG9ZfKRpcpm7cPAg9wxZhw --target codex --project ~/my-project --no-write-mcp
+```
 
-把 `--target codex` 换成你自己的工具（13 个目标见[附录 B](#附录-b13-个安装目标)）；`--project` 不填就是装到用户级全局，不跟项目走。
+实测：单包装完约 3.5 秒，内容创作工作台落 13 个 `SKILL.md`（三个包合计 22 个），`facet packs` 立刻能查。把 `--target codex` 换成你自己的工具（13 个目标见[附录 B](#附录-b13-个安装目标)）；`--project` 不填就是装到用户级全局，不跟项目走。
 
-### 4.3 想自己挑：三条路，都能落地
+> 想让 AI 在你干活时自己判断「要不要再加一个包」，看下一节——那才是长期该走的路，4.2 只是让你有东西先跑起来。
+
+### 4.3 缺能力时：让 AI 自己搜市场、按需装
+
+这是这次新增的机制，也是我们不愿意预装全量的底气。`facet-core` 的工具面里补了三个工具，任何接了 `facet-core` 的 harness 里的 agent 都能自己走完「发现 → 报价 → 装一个」：
+
+| 工具 | 干什么 | 读/写 |
+|---|---|---|
+| `facet_core_market_search` | 按关键词搜目录（跨线），返回包 id、所属线、技能数、是否官方 | 读（联网） |
+| `facet_core_market_list` | 按线浏览目录（`line` + `limit`），看清这一线有什么 | 读（联网） |
+| `facet_core_pack_install` | 装**一个**包，`packId` + `target`（可选 `project`） | 写，必须 `confirm:true` |
+
+写工具的规矩和别的 Core 写工具一致：先向用户说明「装哪个、装到哪、要不要接键」，用户点头才带 `confirm:true`；返回审计回执（`~/.facet/core/audit.jsonl`）与 `idempotencyKey` 幂等。**我们的预期行为是一次装一个、装完就用**，不是把目录批量搬下来。
+
+实测（2027-01-02，跑在本机 `facet core call` 上）：
+
+```
+facet_core_market_search {"q":"法律","limit":2}      → 命中「知验台评测工作台」等 2 条，带 lineLabel / skillCount
+facet_core_pack_install {"packId":"rocCEamDFcdWhkt5LWlT8w","target":"claude-code",
+                         "project":"/tmp/demo","confirm":true}
+  → result.written: /tmp/demo/.claude/skills/<7 个技能>/SKILL.md + .mcp.json
+  → receipt.id 落审计；重放同 idempotencyKey 直接返回缓存结果，不重复写
+facet uninstall rocCEamDFcdWhkt5LWlT8w  → 账本清空，回到「本地无安装记录」
+```
+
+CLI 版本旧、工具面还没有这三个（0.5.6 及以前）时，agent 走等价的命令行即可，效果一样：
+
+```bash
+$F search 法律                        # = market_search
+$F list --line "识律 · 法律智能"       # = market_list
+$F install <packId> --target codex    # = pack_install
+```
+
+两条边界，写在这里省得你踩：
+
+- **豆包（doubao）装不了 pack。** `install --target` 的 13 个目标里没有 doubao——豆包侧只能把 `facet-core` 当自定义连接器（STDIO `npx -y @finddatatechnology/facet@0.5.6 core mcp`）用工具面，没法把 pack 的 `SKILL.md` 落进去。要在豆包里真正用上某个包的能力，得换一个支持的 harness（WorkBuddy 在名单内），或让 AI 走 Bash 档直接调这个包背后的 MCP。
+- **要接键的包，装上也用不了。** 目录里 28 个包依赖平台 MCP（`wgk-` 调用键，个别还要进组如 `legal` / `analysts`）。先确认用户有没有键，再决定装不装——别装一堆空壳。
+
+### 4.4 想自己挑：三条路，都能落地
 
 1. **按线看**：`$F list --line "识律 · 法律智能"` → 实测 3 条（法律自助、法律工作台、伴随助手）
 2. **按词搜**：`$F search 法律` → 实测 4 条，跨线命中（法律三包 + 知验台评测、数据本体）
@@ -192,7 +230,7 @@ done
 
 看到这一段就说明这个包不是纯技能的，想真用得上得走第 5 节接 MCP。不想要的包，`uninstall` 撤掉即可（只撤账本记录的字节）。
 
-### 4.4 装完之后：查、更新、停用、撤
+### 4.5 装完之后：查、更新、停用、撤
 
 ```bash
 $F packs                              # 已装了什么（离线可读账本）
@@ -212,7 +250,7 @@ $F uninstall <packId> --target codex  # 撤掉（实测逐个打印撤掉的 ski
 | `--no-write-mcp` | 不代写这个包的 MCP 连接配置 | 默认会代写 |
 | `--dry-run` | 预演 | **有已知缺陷，见第 7 节** |
 
-> 关于「内置包」：我们不把 pack 打进 npm 包。理由三条——内容创作工作台已经到 v11、客户装到的 CLI 可能是半年前的版本，内置必然过期；内置等于把内容版本绑死在 CLI 版本上；而从市场按 id 装只要几秒、可卸载可回滚，还能自己发布。所以「随指南一起装」这件事做成了上面 4.2 那条循环命令，而不是塞进安装包。
+> 关于「内置包」：我们不把 pack 打进 npm 包。理由三条——内容创作工作台已经到 v11、客户装到的 CLI 可能是半年前的版本，内置必然过期；内置等于把内容版本绑死在 CLI 版本上；而从市场按 id 装只要几秒、可卸载可回滚，还能自己发布。所以「随指南一起装」做成了 4.2 的一条 `install` 命令，而不是塞进安装包；而「以后要加哪个」交给 4.3 那套发现—安装机制。
 
 ---
 
@@ -392,6 +430,11 @@ rm -rf ~/.facet
 | 模型凭证可以是你自己的 key，不进我们的系统 | 我们不做模型的代理转发 |
 | 你可以自己发布 pack 到市场 | 我们不会替你审核别人的内容质量 |
 
+两条版本边界，别被文档骗了：
+
+- 4.3 那三个市场/安装工具（`market_search` / `market_list` / `pack_install`）在 **CLI 源码里已实现并测试（26 个 Core 工具）**，但 **npm 上最新仍是 0.5.6（23 个）**——0.5.7 还没发布。发布前，agent 只能走 4.3 里的 CLI 等价命令，效果一样。
+- 豆包支持是**工具面**的支持，不是**技能面**的支持：豆包能接 `facet-core` 的 MCP 工具，但装不了 pack 的 `SKILL.md`（第 4.3 节边界）。
+
 一句话：**装在你机器上，跑在你机器上，凭证在你自己手里。**
 
 ---
@@ -450,13 +493,20 @@ $F metrics snapshot         # 指标快照
 | `facet search 法律` | 4 total，显示 3 条 |
 | `facet doctor` | 全项输出正常，含 4 个 ✗ 提示 |
 | `facet core status` | `ok:true`，PG 全 false 仍可用 |
-| `facet core tools` | `ok:true`，`count: 23` |
+| `facet core tools` | `ok:true`，`count: 26`（0.5.7 起；0.5.6 是 23） |
 | `facet core mcp` 握手 | `facet-core 0.5.6`，protocol `2024-11-05` |
 | `facet install … --target codex` | 写出 4 个 SKILL.md，记账成功 |
 | 起步三件套（内容创作 / 工程实践 / 学习与技能） | 3.5 秒/包，共 22 个 SKILL.md（13+2+7），三行进账本 |
 | `facet update`（已最新） | `already latest v11; nothing to update.` |
 | `facet uninstall` | 逐个打印撤掉的 skill 目录，22 → 15 |
 | `facet pack deps <id>` / `permission check <id>` | **0.5.6 缺陷：Unknown option**（见第 7 节第 11 条） |
+| `facet core call facet_core_market_list --args '{"limit":2}'` | `ok:true`，2 条候选（0.5.7 源码/本机构建） |
+| `facet core call facet_core_market_search --args '{"q":"法律","limit":2}'` | `ok:true`，跨线命中 2 条 |
+| `facet core call facet_core_pack_install`（`dryRun:true`） | 返回 `argvPreview` + `confirmationRequired:true`，不写 |
+| 同上缺 `confirm` | `CONFIRMATION_REQUIRED`，状态未变 |
+| 同上 `confirm:true` + `--project /tmp/demo` | 落 7 个 `SKILL.md` + `.mcp.json`，返回 `receipt.id` |
+| 同 `idempotencyKey` 重放 | 返回缓存结果，不重复写 |
+| `facet uninstall <id>` | 撤掉技能目录，账本回到「本地无安装记录」 |
 | `facet packs` | 3 行已装，含 manifest |
 | `npm ping` | PONG 598ms |
 | `registry.npmmirror.com` | HTTP 200，0.22s |

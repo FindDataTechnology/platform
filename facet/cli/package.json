@@ -1,6 +1,6 @@
 {
   "name": "@finddatatechnology/facet",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "description": "千面 Facet CLI — list/search the market, install packs (skills) into editor targets, connect MCP references with a caller key, and return self-hosted packs to the official market (publish).",
   "type": "module",
   "bin": {
