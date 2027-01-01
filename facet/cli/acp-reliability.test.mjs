@@ -6,7 +6,7 @@ import {
   writeTranscriptIndex,
   recordTranscript,
   lookupTranscript,
-  ACP_TRANSCRIPTS_INDEX_PATH,
+  acpTranscriptsIndexPath,
   ACP_STARTUP_TIMEOUT_MS_DEFAULT,
   ACP_MAX_STARTUP_FAILURES_DEFAULT,
 } from "../../agent-runner/harness/acp.js";
@@ -14,25 +14,35 @@ import { rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-// Test uses a temporary home directory
+// Test uses a temporary home directory. The index path is resolved at CALL
+// time (acpTranscriptsIndexPath) so FACET_ACP_TRANSCRIPTS_INDEX must point at
+// the temp file — before 2027-01-01 this suite read a module-level const that
+// was frozen at import (real HOME), so its beforeEach rmSync **deleted the
+// operator's real ~/.facet/acp-transcripts.json**.
 const originalHome = process.env.HOME;
 const originalFacetHome = process.env.FACET_HOME;
+const originalIndexOverride = process.env.FACET_ACP_TRANSCRIPTS_INDEX;
 const testHome = path.join(tmpdir(), `facet-test-home-${Date.now()}`);
+const testIndexFile = path.join(testHome, "acp-transcripts.json");
 
 describe("ACP Transcript Global Index", () => {
   before(() => {
     process.env.HOME = testHome;
     process.env.FACET_HOME = testHome;
+    process.env.FACET_ACP_TRANSCRIPTS_INDEX = testIndexFile;
   });
 
   after(() => {
     process.env.HOME = originalHome;
     if (originalFacetHome) process.env.FACET_HOME = originalFacetHome; else delete process.env.FACET_HOME;
+    if (originalIndexOverride !== undefined) process.env.FACET_ACP_TRANSCRIPTS_INDEX = originalIndexOverride; else delete process.env.FACET_ACP_TRANSCRIPTS_INDEX;
     try { rmSync(testHome, { recursive: true, force: true }); } catch {}
   });
 
   beforeEach(() => {
-    try { rmSync(ACP_TRANSCRIPTS_INDEX_PATH, { force: true }); } catch {}
+    // Belt and braces: never rm anything outside the temp dir.
+    assert.equal(acpTranscriptsIndexPath(), testIndexFile, "the index path must be sandboxed under the temp home");
+    try { rmSync(testIndexFile, { force: true }); } catch {}
   });
 
   it("readTranscriptIndex returns empty object for missing file", () => {
@@ -43,8 +53,8 @@ describe("ACP Transcript Global Index", () => {
   it("writeTranscriptIndex creates file with correct content", () => {
     const testIndex = { "session-1": { cwd: "/tmp/work", jsonlPath: "/path/to/transcript.jsonl", at: "2026-12-10T00:00:00.000Z" } };
     writeTranscriptIndex(testIndex);
-    assert.ok(existsSync(ACP_TRANSCRIPTS_INDEX_PATH));
-    const content = JSON.parse(readFileSync(ACP_TRANSCRIPTS_INDEX_PATH, "utf8"));
+    assert.ok(existsSync(testIndexFile));
+    const content = JSON.parse(readFileSync(testIndexFile, "utf8"));
     assert.deepStrictEqual(content, testIndex);
   });
 

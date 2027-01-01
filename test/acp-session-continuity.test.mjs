@@ -11,6 +11,11 @@ import { openWorkHarnessSession } from "../facet/cli/work-session.mjs";
 import { createSessionHarnessExecutor } from "../packages/facet-kernel/src/work.js";
 import { resolveCapabilitySet } from "../packages/facet-kernel/src/capability-assembly.js";
 
+// Sandbox the global transcript index: this suite exercises recordTranscript/
+// lookupTranscript in-process — without the override it writes into the
+// operator's real ~/.facet/acp-transcripts.json.
+process.env.FACET_ACP_TRANSCRIPTS_INDEX = path.join(os.tmpdir(), `acp-transcripts-test-${process.pid}.json`);
+
 const CATALOG = [
   { id: "pack:tool-a", kind: "tool", ref: "verify-cli", summary: "goal verify tool", roles: ["worker"], triggers: ["continuity"], permissions: [] },
 ];

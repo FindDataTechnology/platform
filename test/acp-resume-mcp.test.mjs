@@ -8,6 +8,11 @@ import os from "node:os";
 import path from "node:path";
 import { AcpHarnessAdapter } from "../agent-runner/harness/acp.js";
 
+// Sandbox the global transcript index: this suite exercises recordTranscript/
+// lookupTranscript in-process — without the override it writes into the
+// operator's real ~/.facet/acp-transcripts.json.
+process.env.FACET_ACP_TRANSCRIPTS_INDEX = path.join(os.tmpdir(), `acp-transcripts-test-${process.pid}.json`);
+
 const SILENT_LOG = { log() {}, warn() {}, error() {} };
 
 // Fake agent that tracks mcpServers on resume and new. When SNAPSHOT_FILE is
