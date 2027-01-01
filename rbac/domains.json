@@ -14,7 +14,7 @@
     },
     {
       "id": "law-workbench",
-      "title": "法律事项工作台（知验台 · 法律域）",
+      "title": "法律事项工作台",
       "status": "http-api",
       "services": ["zhiyantai"],
       "surfaces": [

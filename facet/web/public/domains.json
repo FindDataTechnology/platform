@@ -546,7 +546,7 @@
   {
    "id": "law-workbench",
    "visibility": "public",
-   "label": "法律事项工作台（知验台 · 法律域）",
+   "label": "法律事项工作台",
    "label_en": "Law Workbench",
    "tagline": "按事项收材料、跑审查表、核引证，导出审查报告与 Word 修订稿",
    "tagline_en": "Matter workspace: collect materials, run review tables, verify citations, export reports and Word redlines",
