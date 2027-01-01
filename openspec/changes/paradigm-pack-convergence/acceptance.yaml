@@ -1,0 +1,31 @@
+id: paradigm-pack-convergence
+kind: acceptance
+asserts:
+  - 判定是纯函数：同一份 pack 现状在任意处理顺序下产出同一组判定与违规（self-test 10 个用例覆盖 entry/folded/needs-ability/keep-asset/platform/未登记域/P5/P4/P0）
+  - 判定权在目录文件：域目录存在时以目录为权威（entry/folded 可覆盖脚本评分），缺失时只给临时结论并报 P0 warn
+  - 折叠是幂等的：已带 supersededBy + paradigm 的文件不重复插入，改目标时只改值、保持原缩进（格式用例断言只加两行）
+  - 引用形状以内核校验器为准：`"id@^1"` 被 fix 归一为 `{id, range}`，且 fix 前后错误数只减不增
+  - 棘轮闸：与基线持平不阻断，任何规则正向增长非零退出；历史欠账如实计数（P0 8 / P4 2 / P5 4）
+  - 迁移不越界：apply 只改被判定为 folded 的文件，needs-ability 一律不动（能力上收是要人来定调的活）
+  - 真数据可复现：fleet-packs main 上 73 包判定分布 platform 20 / entry 10 / keep-asset 12 / needs-ability 21 / folded 10
+scenarios:
+  - story: us-paradigm-pack-convergence
+    scenario: A1
+    kind: command-succeeds
+    target: 'node scripts/paradigm-migrate.mjs self-test'
+    expect: 'self_test: pass'
+  - story: us-paradigm-pack-convergence
+    scenario: A2
+    kind: command-succeeds
+    target: 'node scripts/paradigm-migrate.mjs lint --packs tests/fixtures/paradigm-packs --directory tests/fixtures/paradigm-directories --definition config/paradigms/solution-pack-consolidation.json'
+    expect: '"ok": true'
+  - story: us-paradigm-pack-convergence
+    scenario: A3
+    kind: command-succeeds
+    target: 'node scripts/paradigm-migrate.mjs lint --packs "$HOME/.cache/facet/fleet-packs" --definition config/paradigms/solution-pack-consolidation.json --baseline config/paradigm-baselines/solution-pack-consolidation.json'
+    expect: '"mode": "ratchet"'
+  - story: us-paradigm-pack-convergence
+    scenario: A4
+    kind: command-succeeds
+    target: 'node scripts/paradigm-migrate.mjs verify --packs tests/fixtures/paradigm-packs --validator lib/pack-manifest.js'
+    expect: '"bad": 0'

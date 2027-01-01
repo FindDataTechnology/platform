@@ -1,0 +1,46 @@
+{
+  "id": "solution-pack-consolidation",
+  "version": 1,
+  "title": "域解决方案收敛：每域一个通用智能体 + ability 上收",
+  "status": "active",
+  "adr": "ADR-0038",
+  "rationale": "一个域里堆几十个 pack，没人知道也没人在意；能力应上收到 Ability 层，由域内一个通用智能体按 abilityRefs 现挂，用户可另配长期 ability。",
+  "target": {
+    "repo": "fleet-packs",
+    "shape": [
+      "业务域有且只有一个 entry 方案（category=fleet，带 board/console/monitoring，agents>0）",
+      "同一方案的 X 与 X-roles 双胞胎只保留 X，X-roles 折叠并标 supersededBy=<X>",
+      "pack 不内嵌能力（skills），只声明 abilityRefs（分层闸 R1 已覆盖）",
+      "岗位与纪律上收为 ability 的 toolkit/components，pack 侧只留编排与人设"
+    ]
+  },
+  "scope": {
+    "businessDomains": ["erp", "invest", "lex", "crossborder", "hotel", "restaurant", "marketing", "tide", "commitment", "agriculture-traceability", "flower", "qicai"],
+    "platformDomains": ["shared", "blueprints", "facet", "wanxing", "wire", "releases", "adopted"],
+    "platformDomainsNote": "平台域不做域收敛（它们本身是平台能力/协议/发布面），只受分层闸 R1–R4 约束"
+  },
+  "verdicts": {
+    "entry": "域内唯一方案：category=fleet 且 agents>0，按 (有 abilityRefs, board+console, agents 数, id) 依次比较取最大值",
+    "folded": "entry 的 -roles 双胞胎：折叠、标 supersededBy",
+    "needs-ability": "域内第二个及以后的方案：先把能力上收为 ability，再作为 entry 的一个岗位/组件并入",
+    "keep-asset": "agents=0 的资产包（内核包/协议/指南/术语），保留但须声明其承担的工具面",
+    "platform": "平台域包，不受域收敛约束"
+  },
+  "quota": {
+    "maxActivePacksPerDomain": 2,
+    "note": "active = entry + keep-asset；needs-ability 在迁移完成前计入欠账，由棘轮基线拦住新增"
+  },
+  "gates": {
+    "P1": "每个业务域必须有且只有一个 entry",
+    "P2": "双胞胎必须折叠：X-roles 存在时须带 supersededBy=X",
+    "P3": "折叠包必须同时标 paradigm=solution-pack-consolidation@<version>",
+    "P4": "entry 必须声明 abilityRefs（否则能力仍内嵌）",
+    "P5": "域内 active 包数不得超出 quota（棘轮：历史欠账按基线放行，新增即拦）"
+  },
+  "waves": {
+    "note": "每一波按域切分，每域一路 ACP 会话；不同波次不得同时改同一域目录，避免并行冲突",
+    "wave1": ["erp", "invest", "marketing", "tide"],
+    "wave2": ["lex", "crossborder", "hotel", "restaurant"],
+    "wave3": ["commitment", "shared", "blueprints", "wire"]
+  }
+}

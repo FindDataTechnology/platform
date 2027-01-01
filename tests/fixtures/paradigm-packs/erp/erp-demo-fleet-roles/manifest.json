@@ -1,0 +1,10 @@
+{
+  "supersededBy": "erp-demo-fleet",
+  "paradigm": "solution-pack-consolidation@1",
+  "name": "ERP 示例舰队岗位包",
+  "description": "已折叠的双胞胎夹具：必须带 supersededBy + paradigm 标记。",
+  "category": "facet",
+  "skills": [],
+  "abilityRefs": [{ "id": "erp-ledger-core", "range": "^1" }],
+  "agents": [{ "id": "demo-watcher", "name": "巡检岗", "description": "只读巡检" }]
+}

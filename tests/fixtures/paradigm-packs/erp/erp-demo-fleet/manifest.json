@@ -1,0 +1,11 @@
+{
+  "name": "ERP 示例舰队",
+  "description": "范式闸的离线夹具：一个域一个 entry 的合规形态。",
+  "category": "fleet",
+  "skills": [],
+  "abilityRefs": [{ "id": "erp-ledger-core", "range": "^1" }],
+  "agents": [{ "id": "demo-watcher", "name": "巡检岗", "description": "只读巡检" }],
+  "board": { "sections": [] },
+  "console": { "tabs": [] },
+  "monitoring": { "intervalMinutes": 60 }
+}

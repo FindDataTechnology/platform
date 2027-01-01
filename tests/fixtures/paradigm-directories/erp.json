@@ -1,0 +1,10 @@
+{
+  "domain": "erp",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": "erp-demo-fleet",
+  "folded": [{ "id": "erp-demo-fleet-roles", "supersededBy": "erp-demo-fleet" }],
+  "keepAsset": [],
+  "pendingUplift": [],
+  "decidedBy": "fixture",
+  "decidedAt": "2027-01-01"
+}

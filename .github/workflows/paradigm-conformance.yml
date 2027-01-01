@@ -1,0 +1,44 @@
+name: paradigm-conformance
+
+on:
+  push:
+    paths:
+      - 'scripts/paradigm-migrate.mjs'
+      - 'config/paradigms/**'
+      - 'config/paradigm-directories/**'
+      - 'config/paradigm-baselines/**'
+      - 'tests/fixtures/paradigm-packs/**'
+      - '.github/workflows/paradigm-conformance.yml'
+  pull_request:
+    paths:
+      - 'scripts/paradigm-migrate.mjs'
+      - 'config/paradigms/**'
+      - 'config/paradigm-directories/**'
+      - 'config/paradigm-baselines/**'
+      - 'tests/fixtures/paradigm-packs/**'
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      # 判定逻辑的离线自检：10 个判定用例 + 格式保持用例，不依赖网络
+      - name: self-test
+        run: node scripts/paradigm-migrate.mjs self-test
+      # 夹具上的端到端：scan 出稳定分布，lint 必须零违规
+      - name: scan fixture
+        run: |
+          node scripts/paradigm-migrate.mjs scan \
+            --packs tests/fixtures/paradigm-packs \
+            --directory tests/fixtures/paradigm-directories \
+            --definition config/paradigms/solution-pack-consolidation.json > /tmp/scan.json
+          node -e "const d=require('/tmp/scan.json'); if(d.summary.fail||d.summary.warn) { console.error(JSON.stringify(d.summary)); process.exit(1) }"
+      - name: lint fixture
+        run: |
+          node scripts/paradigm-migrate.mjs lint \
+            --packs tests/fixtures/paradigm-packs \
+            --directory tests/fixtures/paradigm-directories \
+            --definition config/paradigms/solution-pack-consolidation.json

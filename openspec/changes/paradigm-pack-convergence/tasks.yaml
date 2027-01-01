@@ -1,0 +1,38 @@
+change: paradigm-pack-convergence
+flow_template: tide-standard
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: paradigm-pack-convergence
+    harness: doubao
+    title: 范式机四件套（定义 / 判定 / 迁移 / 闸）
+    files:
+      - config/paradigms/solution-pack-consolidation.json
+      - config/paradigm-baselines/solution-pack-consolidation.json
+      - scripts/paradigm-migrate.mjs
+      - scripts/paradigm-gate.sh
+      - .github/workflows/paradigm-conformance.yml
+      - tests/fixtures/paradigm-packs
+    acceptance:
+      - id: paradigm-self-test
+        kind: command-succeeds
+        command: node scripts/paradigm-migrate.mjs self-test
+        note: |
+          (A1) 10 个判定用例 + 1 个格式保持用例；纯函数 judged，多路并行下结论一致。
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: paradigm-pack-convergence
+    harness: doubao
+    title: erp / invest 域目录决策 + 折叠真改
+    files:
+      - config/paradigm-directories/solution-pack-consolidation/erp.json
+      - config/paradigm-directories/solution-pack-consolidation/invest.json
+    acceptance:
+      - id: paradigm-lint-ratchet
+        kind: command-succeeds
+        command: bash scripts/paradigm-gate.sh
+        note: |
+          (A3) 真仓库 73 包：P2 由 10 降到 0（折叠 10 个双胞胎，fleet-packs 54cd7dd + b8865ef），
+               棘轮模式 ok=true；残留 P0 8 / P4 2 / P5 4 计入基线。

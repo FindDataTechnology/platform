@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 14
+version: 15
 updated: '2027-01-01'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -488,6 +488,42 @@ user_stories:
     given: ability show 曾同时返回 lifecycle=deprecated 与 deprecated=false（两个出处）
     when: 把 deprecated 改为由版本生命周期关系派生，并补单测覆盖 show/list 两条读面
     then: deprecated 与 lifecycle 不再互相矛盾，replacedBy 指向正主；node --test lib/ability-store.test.js 通过
+- id: us-paradigm-pack-convergence
+  title: 跨域范式迁移机：每域一个通用智能体、能力回到 Ability 层、双胞胎折叠
+  as_a: r-domain-owner
+  i_want: 一次范式调整（pack 收敛 / 能力上收 / 同方案双胞胎折叠）不必逐包手改，而是用一份范式定义 + 纯函数判定 + 确定性迁移 + 棘轮闸跑完全仓，判定权按域切成可并行的目录文件
+  so_that: 73 个 pack 分布在 19 个目录、21 个域标签里的历史堆积能被持续收敛，且 24 小时迭代里任何新增长都被闸当场拦住，而不是清理一次第二天又长回来
+  status: draft
+  links:
+    changes:
+    - paradigm-pack-convergence
+  roles:
+  - r-domain-owner
+  - r-ability-author
+  domains:
+  - facet
+  acceptance:
+  - id: acc-paradigm-1
+    given: 范式定义 config/paradigms/solution-pack-consolidation.json 声明 business/platform 域清单、P0–P5 与每域配额
+    when: 跑 node scripts/paradigm-migrate.mjs self-test
+    then: 10 个判定用例（entry / folded / needs-ability / keep-asset / platform / 未登记域 / P5 / P4 / P0）与 1 个格式保持用例全部通过
+  - id: acc-paradigm-2
+    given: fleet-packs main 的 73 个包中 erp 8 对、invest 2 对是 X 与 X-roles 双胞胎
+    when: 用域目录决策（erp entry = erp-order-to-cash-fleet）跑 apply --write 并提交
+    then: 10 个 roles 包带 supersededBy=<域 entry> + paradigm=solution-pack-consolidation@1，闸 P2 由 10 降到 0（fleet-packs 54cd7dd + b8865ef）
+  - id: acc-paradigm-3
+    given: 34 个包的 abilityRefs 是 "id@^1" 拼接串、内核 validatePackManifest 判 ABILITY_REF_INVALID
+    when: 跑 fix --write 归一为 {id, range} 并对 73 包全量校验
+    then: 错误数 35 → 5（残留 5 个是 commitment/* 的 version 非 semver，另案），fix 前后错误只减不增
+  - id: acc-paradigm-4
+    given: 棘轮基线 config/paradigm-baselines/solution-pack-consolidation.json 记录 P0 8 / P4 2 / P5 4
+    when: 对真仓库跑 lint --baseline
+    then: 与基线持平时 ok=true 退出 0；任一规则正向增长输出 growth 并以非零退出
+  - id: acc-paradigm-5
+    given: 8 个域还没有目录决策（marketing / tide / lex / crossborder / hotel / restaurant / agriculture-traceability / commitment）
+    when: 跑 scan
+    then: 这些域报 P0 warn 并给临时结论，不得表现为已决策；plan --wave wave1 按域切出互不改写的并行车道
+
 - id: us-ability-host-mount
   title: 宿主按 ability 声明代挂 MCP + 工具面矩阵前三件能力承接
   as_a: r-agent-runtime
@@ -524,6 +560,14 @@ user_stories:
     when: 逐个从 /api/packs/<id> resolvedEndpoint 与 market-catalog.json configTemplate.url 两源比对一致后补 endpoint、patch 升版并 facet ability publish --channel stable
     then: 19 个新版全部发布成功（18 个 1.0.0→1.0.1、legal-research 1.2.0→1.2.1），云端复核 60 个 ability 无缺 endpoint；台账见 docs/ability-portfolio/ability-refs-endpoint-backfill-2027-01-01.md
 history:
+- version: 15
+  date: '2027-01-01'
+  note: 新增 us-paradigm-pack-convergence（draft）：跨域范式调整做成范式机——config/paradigms/solution-pack-consolidation.json
+    定义目标形态/P0–P5/配额/波次，scripts/paradigm-migrate.mjs 提供纯函数判定 judge()、幂等迁移 apply/fix、
+    棘轮闸 lint --baseline、字段级 verify、按域切波次的 plan；判定权下放到 config/paradigm-directories/<范式>/<域>.json
+    （一路会话一个文件，互不改写）。实测 73 包：platform 20 / entry 10 / keep-asset 12 / needs-ability 21 / folded 10；
+    折叠 10 个 X-roles 双胞胎（fleet-packs 54cd7dd + b8865ef，P2 10→0），abilityRefs 拼接串归一使校验错误 35→5；
+    基线 P0 8 / P4 2 / P5 4 棘轮拦住新增。证据 docs/ability-portfolio/paradigm-solution-pack-consolidation-2027-01-01.md。
 - version: 14
   date: '2027-01-01'
   note: deprecated 派生修复上生产：分支合入 gitee/main（c453ab0fc4 + 7dfee4002d 快照门解阻断）→ 快照 b4e563b

@@ -1,0 +1,37 @@
+{
+  "domain": "erp",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": "erp-order-to-cash-fleet",
+  "folded": [
+    { "id": "erp-billing-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
+    { "id": "erp-credit-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
+    { "id": "erp-fact-intake-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
+    { "id": "erp-invoice-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
+    { "id": "erp-order-to-cash-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
+    { "id": "erp-payables-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
+    { "id": "erp-posting-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
+    { "id": "erp-team-forge-roles", "supersededBy": "erp-order-to-cash-fleet" }
+  ],
+  "keepAsset": ["erp-ledger-kernel-pack"],
+  "pendingUplift": [
+    "erp-billing-fleet",
+    "erp-credit-fleet",
+    "erp-fact-intake-fleet",
+    "erp-invoice-fleet",
+    "erp-payables-fleet",
+    "erp-posting-fleet",
+    "erp-team-forge",
+    "supply-chain-recon-roles",
+    "supply-chain-warehousing-fleet"
+  ],
+  "abilities": [
+    "erp-ledger-core@^1（已承接 32 件账本工具面）",
+    "fleet-forging@^1（待建：fleet-architect + actions，承接 erp-team-forge / invest-team-forge）",
+    "warehouse-count@^1（待建：fd-info 4 件，承接 supply-chain-warehousing-fleet / supply-chain-recon-roles）"
+  ],
+  "rationale": "ERP 域 19 个包里 8 对是同一方案的双胞胎，另 7 个舰队是账本的不同业务面（计费/信用/进项/发票/应付/过账），本质是同一套账本工具面的岗位编排差异，应按需挂 erp-ledger-core 的 allowTools 子集，而不是各占一个 pack。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-01",
+  "evidence": "docs/ability-portfolio/paradigm-solution-pack-consolidation-erp.md",
+  "nextStep": "erp 的 9 个待上收包按面拆 ability（billing/credit/fact-intake/invoice/payables/posting 六个账本子面 + 铸造 + 仓配数量面），entry 用 abilityRefs 声明后在 runtime 按需挂"
+}

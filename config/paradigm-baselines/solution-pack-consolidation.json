@@ -1,0 +1,16 @@
+{
+ "byRule": {
+  "P0": 8,
+  "P4": 2,
+  "P5": 4
+ },
+ "packs": 73,
+ "byVerdict": {
+  "platform": 20,
+  "entry": 10,
+  "keep-asset": 12,
+  "needs-ability": 21,
+  "folded": 10
+ },
+ "at": "2027-01-01T09:44:46.697Z"
+}
