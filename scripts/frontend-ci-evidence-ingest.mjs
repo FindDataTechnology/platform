@@ -103,7 +103,7 @@ export function parseIngestArgs(argv) {
 }
 
 function defaultGit(args, { cwd, env = process.env } = {}) {
-  const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", env, timeout: 180000, killSignal: "SIGKILL" });
+  const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", env, timeout: 600000, killSignal: "SIGKILL" });
   return {
     ok: r.status === 0 && !r.error,
     status: r.status ?? null,
