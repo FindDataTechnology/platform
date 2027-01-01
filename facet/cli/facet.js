@@ -502,7 +502,7 @@ export const COMMANDS = [
   {
     name: "chat",
     summary: "在本机起一轮会话（内建 dsh 或外部 ACP agent），可带 pack 的 persona+技能",
-    usage: "  facet chat [--prompt \"...\" ] [--harness dsh|acp|<catalog-id>] [--pack <packRef> [--agent <id>]]\n                          [--mode auto|solo|coordinator] [--base-url <url> --api-key <key> --model <name>]\n                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，\n                          # 用 provider 解析出的凭证直连，不触达平台\n                          # --harness 可指名任何已装 ACP 入口的 catalog harness（codex/qwen/gemini/doubao/…）\n                          # --pack：把包的 persona+技能装进会话工作区再跑（不开控制台/IDE）\n                          # --mode：MCP tool=ability 的挂载策略。auto(默认)=有包 solo/无包 coordinator；\n                          #         solo=单窗口拿当前岗位能力；coordinator=只挂 4 个控制面工具并派发岗位",
+    usage: "  facet chat [--prompt \"...\" ] [--harness dsh|acp|<catalog-id>] [--pack <packRef> [--agent <id>]]\n                          [--mode auto|solo|coordinator] [--base-url <url> --api-key <key> --model <name>]\n                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，\n                          # 用 provider 解析出的凭证直连，不触达平台\n                          # --harness 可指名任何已装 ACP 入口的 catalog harness（codex/qwen/gemini/doubao/…）\n                          # --pack：把包的 persona+技能装进会话工作区再跑（不开控制台/IDE）\n                          # --mode：MCP tool=ability 的挂载策略。auto(默认)=有包 solo/无包 coordinator；\n                          #         solo=单窗口拿当前岗位能力；coordinator=主理人窗口，只挂 7 个控制面工具（看/查市场/装包/派发）",
     usageLines: [
       "  facet chat [--prompt \"...\" ] [--harness dsh|acp|<catalog-id>] [--pack <packRef> [--agent <id>]]",
       "                          [--mode auto|solo|coordinator] [--base-url <url> --api-key <key> --model <name>]",
@@ -516,7 +516,7 @@ export const COMMANDS = [
       { flag: "--harness dsh|acp|<catalog-id>", desc: "dsh 内建（默认）/ 外部 ACP stdio agent（catalog 里装了的都能指名：codex、qwen、gemini、doubao…）" },
       { flag: "--pack <packRef>", desc: "把包的 persona+技能装进会话工作区再跑" },
       { flag: "--agent <id>", desc: "多岗包里选哪个岗" },
-      { flag: "--mode auto|solo|coordinator", desc: "执行模式/ability 挂载策略：auto 有包→solo、无包→coordinator；solo 单窗口直接执行（岗位+义务+Core 能力）；coordinator 只挂 4 个控制面 Core 工具，任务用 facet_core_role_dispatch 派发" },
+      { flag: "--mode auto|solo|coordinator", desc: "执行模式/ability 挂载策略：auto 有包→solo、无包→coordinator；solo 单窗口直接执行（岗位+义务+Core 能力）；coordinator=主理人窗口，只挂 7 个控制面 Core 工具（看已装/查市场/装包/派发），执行用 facet_core_role_dispatch 派给岗位" },
       { flag: "--work <dir>", desc: "会话在哪个目录跑（缺省 ~/.facet/chat/workspace）" },
       { flag: "--resume <sid|last>", desc: "续接同 cwd 的 ACP 会话" },
       { flag: "--base-url / --api-key / --model", desc: "显式覆盖 provider" },
@@ -533,7 +533,7 @@ export const COMMANDS = [
     details: [
       "会话状态落 ~/.facet/chat（dsh 家目录与工作区，与 provider.json 同级），不触达平台。",
       "--json 输出 {ok, text, stopReason, harness, model, sessionId, pack, mode, abilities, elapsedMs, usage?}，分发器读这一行。",
-      "MCP tool 视为 ability：solo 按角色收窄 MCP allowlist（网关拦截 tools/list 与 tools/call），coordinator 只挂 facet_core_status/packs_list/pack_show/role_dispatch 四个控制工具；岗位包 MCP 与平台义务 MCP 不进入协调者窗口。",
+      "MCP tool 视为 ability：solo 按角色收窄 MCP allowlist（网关拦截 tools/list 与 tools/call），coordinator 只挂 7 个控制工具（status / packs_list / pack_show / market_list / market_search / pack_install / role_dispatch）；岗位包 MCP 与平台义务 MCP 不进入协调者窗口。",
     ],
   },
   {
@@ -7737,9 +7737,11 @@ export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, 
 }
 
 /**
- * Coordinator-mode system prompt: this window is a dispatcher, not a role.
- * Keeps the main context small (only 4 control Core tools) and tells the model
- * to delegate concrete work to a solo role session instead of role-playing it.
+ * Coordinator-mode ("主理人") system prompt: this window talks to the user,
+ * procures capability, and dispatches work — it is not a role. Keeps the main
+ * context small (7 control Core tools: see / look / add / dispatch) and tells
+ * the model to delegate concrete work to a solo role session instead of
+ * role-playing it.
  */
 export function coordinatorSystemPrompt({ pack = null, packRef = null } = {}) {
   const roles = pack ? packAgents(pack) : [];
@@ -7748,12 +7750,13 @@ export function coordinatorSystemPrompt({ pack = null, packRef = null } = {}) {
     : "（当前未指定岗位包，可通过 --pack <packRef> 指定，或直接询问用户要调用哪个包/岗位）";
   const packLine = packRef ? `\n当前默认 pack：${packRef}` : "";
   return [
-    "# Facet 协调者（coordinator mode）",
-    "本会话只挂载控制面 MCP ability：facet-core 的 4 个控制工具（facet_core_status、facet_core_packs_list、facet_core_pack_show、facet_core_role_dispatch）。没有挂载岗位包技能、fd-memory、library 或任何岗位 MCP 工具。",
-    "不要在当前窗口扮演其他岗位，也不要假装拥有未挂载的工具。需要执行具体岗位任务时，调用 facet_core_role_dispatch，传入 role 与 task；它会启动该岗位的 solo 会话（只挂该岗位的 ability）并把结果返回。",
+    "# Facet 主理人（coordinator mode）",
+    "你在这个窗口是用户的主理人：先听清他要做什么，再决定用什么能力、装哪个包、派给谁。本会话只挂 7 个控制面工具：facet_core_status、facet_core_packs_list、facet_core_pack_show、facet_core_market_list、facet_core_market_search、facet_core_pack_install、facet_core_role_dispatch。没有挂载岗位包技能、fd-memory、library 或任何岗位 MCP；未挂载的工具不要假装可用。",
+    "选包/装包是你的活，顺序固定：① 先 packs_list / pack_show 看已经有什么，别重复装；② 不够用时用 market_search（或 market_list 按线）找候选，把「这包能做什么、要不要 wgk- 调用键或进组、装到哪个 harness」讲清楚；③ 用户点头后再 pack_install（confirm:true），一次只装一个，报写入路径与回执；④ 具体执行不在这个窗口扮演，用 role_dispatch 传 role + task 派给对应岗位的 solo 会话，再把结果整合给用户。",
+    "「怎么用 Tide / 用哪个开发模式 / 要不要 Postgres」这类选择也归你：先问清目标是单机试用、多人协同还是持续调度，再给一条明确路径，不要把多个选项一起丢给用户让他自己选。",
+    "任务只靠当前控制面工具就能回答时直接答；需要装包或派发时，先说清你的判断，再动手。",
     packLine,
     `可选岗位：\n${roleLines}`,
-    "如果任务很简单且只需要当前控制面工具，可以直接回答；否则优先派发给最合适的岗位。",
   ].join("\n");
 }
 

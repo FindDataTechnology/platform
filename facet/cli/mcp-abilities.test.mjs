@@ -22,7 +22,7 @@ test("mode resolution: auto = pack ? solo : coordinator; explicit wins", () => {
   assert.throws(() => resolveChatMode({ mode: "everything", hasPack: true }), /unknown --mode/);
 });
 
-test("coordinator ability plan mounts only the 4 control Core tools", () => {
+test("coordinator ability plan mounts only the 7 control Core tools", () => {
   const plan = buildChatAbilityPlan({ mode: "coordinator", hasPack: false });
   assert.equal(plan.schema, ABILITY_PLAN_SCHEMA);
   assert.equal(plan.mode, "coordinator");
@@ -124,7 +124,7 @@ test("packMcpPlan(coordinator): only facet-core control row; pack/obligation row
   assert.deepEqual(plan.abilities.servers[0].allowTools, [...CONTROL_CORE_TOOLS]);
   assert.ok(plan.abilities.excluded.includes("pack-mcp"));
   assert.equal(plan.unresolved, 0, "filtered pack servers are intentional, not unresolved");
-  assert.match(formatAbilityMount(plan.abilities), /facet-core 4 个工具/);
+  assert.match(formatAbilityMount(plan.abilities), /facet-core 7 个工具/);
 });
 
 test("packMcpPlan(solo): role allowlist wraps external row in gateway; role-excluded server is not mounted", () => {
