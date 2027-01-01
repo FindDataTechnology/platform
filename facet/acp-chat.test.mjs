@@ -2756,6 +2756,74 @@ test("AcpChatSession ability contract blocks required MCP missing before session
   }
 });
 
+test("AcpChatSession host-mounts ability-declared MCP rows onto session/new (gateway-narrowed)", async () => {
+  const { root, workspace, agent } = makeTempRoot();
+  const storeDir = path.join(root, "acp-chat");
+  const { db } = openFacetDatabase({ file: path.join(root, "packs.db"), label: "packs" });
+  const store = createAbilityStore({ db });
+  store.publish({
+    manifest: {
+      schema: "ability/1",
+      id: "erp-ledger-core",
+      name: "ERP 台账内核",
+      description: "对账与凭证",
+      version: "1.0.0",
+      mcpServers: [
+        {
+          registryName: "fd-erp-ledger-mcp",
+          required: true,
+          allowTools: ["query_balance", "submit_proposal"],
+          endpoint: "https://mcp.example/fd-erp-ledger-mcp/mcp",
+        },
+      ],
+    },
+  });
+  const abilityRuntime = {
+    resolve: ({ refs, agentId }) => {
+      const r = store.resolve({ bindings: refs, agentId, mode: "resident" });
+      return { ok: true, snapshot: r.snapshot, mountId: r.mountId };
+    },
+    refresh: ({ mountId }) => {
+      const r = store.refreshMount(mountId);
+      return { ok: true, changed: r.changed, snapshot: r.snapshot, mountId };
+    },
+  };
+  const gatewayScript = path.join(root, "mcp-ability-gateway.mjs");
+  fs.writeFileSync(gatewayScript, "// test stub\n");
+  const record = recordFor({ workspace, harness: "claude" });
+  record.abilityRefs = [{ id: "erp-ledger-core", range: "^1.0.0" }];
+  const session = new AcpChatSession({ record, storeDir, log: SILENT, spawnSpecFor: spawnSpecFor(agent), abilityRuntime });
+  try {
+    session.env = {
+      MCP_CONFIG_PATH: path.join(root, "missing-mcp.json"),
+      FACET_MCP_ABILITY_GATEWAY_SCRIPT: gatewayScript,
+      HOME: root,
+      PATH: process.env.PATH || "",
+    };
+    const result = await session.runTurn("MCPINFO", () => {});
+    assert.equal(result.status, "done");
+    const block = result.blocks.find((b) => b.kind === "text" && String(b.text).startsWith("mcpinfo:"));
+    assert.ok(block, "expected mcpinfo text block");
+    const rows = JSON.parse(block.text.slice("mcpinfo:".length));
+    assert.equal(rows.length, 1, "ability-declared MCP server must reach session/new without operator config");
+    assert.equal(rows[0].name, "fd-erp-ledger-mcp");
+    assert.equal(rows[0].command, process.execPath);
+    assert.equal(Object.hasOwn(rows[0], "type"), false, "http harness (claude) wire row must omit type");
+    assert.ok(rows[0].args.includes("--allow"));
+    assert.ok(rows[0].args.includes("query_balance,submit_proposal"));
+    assert.ok(rows[0].args.includes("--http-url"));
+    assert.ok(rows[0].args.includes("https://mcp.example/fd-erp-ledger-mcp/mcp"));
+    const turnAbility = session.record.turns.at(-1).ability;
+    assert.equal(turnAbility.contract.ok, true);
+    assert.deepEqual(turnAbility.contract.resolvedMcp, ["fd-erp-ledger-mcp"]);
+    assert.deepEqual(session.record.abilityMount.mcp.wired, ["fd-erp-ledger-mcp"]);
+    assert.equal(session.record.abilityMount.mcp.mode, "http");
+  } finally {
+    await session?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("AcpChatSession ability contract marks optional MCP unresolved transparently and enforces env permissions", async () => {
   const { root, workspace, agent } = makeTempRoot();
   const storeDir = path.join(root, "acp-chat");

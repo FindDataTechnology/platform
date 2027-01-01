@@ -41,6 +41,9 @@ import multer from "multer";
 import { HARNESSES } from "../lib/harness-catalog.js";
 import { availableLocalHarnesses, catalogRowFor, localAcpSpawnSpec } from "../server/acp-local-harnesses.js";
 import { readOperatorAcpMcpServers } from "./acp-operator-mcp.js";
+import { abilityMcpRows } from "./acp-ability-mcp.mjs";
+import { probeMcpBridge, probeAbilityGateway } from "./cli/mcp-bridge-probe.mjs";
+import { loadMarketMcpCatalog, resolveMcpInvocationKey } from "./cli/work-mcp.mjs";
 import {
   REGISTRY_TO_CATALOG_ID,
   acpRegistryTargetKey,
@@ -2886,8 +2889,10 @@ export class AcpChatSession {
       warn: (msg) => this.log?.warn?.(`[facet-acp-chat] ${msg}`),
     });
     const specMcpServers = Array.isArray(spec.acpMcpServers) ? spec.acpMcpServers : [];
+    // ability 声明的工具面（宿主代挂）排在最后 set 之前的起点：operator / 显式行同名时覆盖它。
+    const abilityMcpServers = Array.isArray(this._abilityMcp?.rows) ? this._abilityMcp.rows : [];
     const mcpByName = new Map();
-    for (const row of [...operatorMcpServers, ...specMcpServers]) {
+    for (const row of [...abilityMcpServers, ...operatorMcpServers, ...specMcpServers]) {
       if (row && typeof row.name === "string" && row.name) mcpByName.set(row.name, row);
     }
     const created = await this.#request(
@@ -3414,7 +3419,10 @@ export class AcpChatSession {
   #prepareAbilityTurn() {
     const record = this.record;
     const hasRefs = Array.isArray(record.abilityRefs) && record.abilityRefs.length > 0;
-    if (!hasRefs && !record.packId) return { prompt: "", meta: null, error: null };
+    if (!hasRefs && !record.packId) {
+      this._abilityMcp = null;
+      return { prompt: "", meta: null, error: null };
+    }
     const runtime = this.abilityRuntime || {};
     let snapshot = null;
     let mountId = record.abilityMount?.mountId ?? null;
@@ -3457,9 +3465,33 @@ export class AcpChatSession {
       env,
       warn: (msg) => this.log?.warn?.(`[facet-acp-chat] ${msg}`),
     });
+    // 宿主代挂（us-ability-host-mount）：ability 在 manifest.mcpServers 里声明的工具面
+    // 由宿主挂进本会话——此前它只渲染成提示词里的一句「依赖工具面声明」。operator 的
+    // 同名行优先；allowTools 必须经网关收窄（见 acp-ability-mcp.mjs 的硬规则）。
+    const abilityMcp = abilityMcpRows({
+      snapshot,
+      existingNames: operatorServers.map((row) => row.name),
+      gateway: probeAbilityGateway(env),
+      bridge: probeMcpBridge(env),
+      harness: record.harness,
+      catalog: loadMarketMcpCatalog({ env, cwd: record.cwd ?? null })?.servers ?? null,
+      key: resolveMcpInvocationKey({ env }),
+    });
+    this._abilityMcp = abilityMcp;
+    if (abilityMcp.declared > 0) {
+      record.abilityMount = {
+        ...(record.abilityMount ?? { mountId, digest: snapshot.digest, abilities: mountedAbilitySummaries(snapshot) }),
+        mcp: {
+          mode: abilityMcp.mode,
+          wired: abilityMcp.rows.map((row) => row.name),
+          skipped: abilityMcp.skipped,
+        },
+      };
+    }
+    const planRows = [...operatorServers, ...abilityMcp.rows];
     const mcpPlan = {
-      resolved: operatorServers.map((row) => ({ name: row.name, ref: row.name })),
-      rows: operatorServers,
+      resolved: planRows.map((row) => ({ name: row.name, ref: row.name })),
+      rows: planRows,
     };
     const recordPermissions = Array.isArray(record.grantedPermissions) ? record.grantedPermissions : null;
     const envPermissions = typeof env?.FACET_ABILITY_GRANTED_PERMISSIONS === "string" && env.FACET_ABILITY_GRANTED_PERMISSIONS.trim()
