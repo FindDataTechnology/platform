@@ -86,8 +86,14 @@ def iter_packs(src):
             manifest.setdefault("name", row.get("name"))
             yield row.get("dir") or row.get("id") or row.get("name"), manifest
         return
-    for path in sorted(glob.glob(os.path.join(src, "*/manifest.json"))):
-        yield os.path.basename(os.path.dirname(path)), json.load(open(path, encoding="utf-8"))
+    seen = set()
+    for pattern in ("*/manifest.json", "*/*/manifest.json"):
+        for path in sorted(glob.glob(os.path.join(src, pattern))):
+            rel = os.path.relpath(os.path.dirname(path), src)
+            if rel in seen:
+                continue
+            seen.add(rel)
+            yield rel, json.load(open(path, encoding="utf-8"))
 
 
 def main():
@@ -99,28 +105,25 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--self-ref-range", default="^1", help="写入的版本范围，默认 ^1")
+    ap.add_argument("--coverage", choices=["pack", "server"], default="pack",
+                    help="pack=一个能力必须覆盖整包（默认，ERP 试点的口径）；server=按 server 逐个找覆盖它的能力，"
+                         "部分覆盖也写引用并把未覆盖 server 如实列为缺口")
+    ap.add_argument("--only-abilities", default="", help="逗号分隔的能力 id 白名单（server 模式下限定候选能力）")
     args = ap.parse_args()
 
     abilities = [a for a in load_abilities(args.ability_source) if not a["deprecated"]]
+    only = {x.strip() for x in args.only_abilities.split(",") if x.strip()}
+    if only:
+        abilities = [a for a in abilities if a["id"] in only]
+    ability_ids = [a["id"] for a in abilities]
     rows, gaps, applied = [], [], []
-    for pack_dir, manifest in iter_packs(args.packs_dir):
-        if pack_dir in args.exclude_pack:
-            continue
-        ps = pack_surfaces(manifest)
-        hits = [a["id"] for a in abilities if ps and covers(a["surfaces"], ps)]
-        uncovered = [] if hits else sorted(ps)
-        row = {"pack": manifest.get("name"), "dir": pack_dir,
-               "servers": sorted(ps), "covered_by": hits, "uncovered_servers": uncovered,
-               "existing_refs": manifest.get("abilityRefs") or []}
-        rows.append(row)
-        if not hits:
-            gaps.append(row)
-            continue
+
+    def apply_refs(pack_dir, manifest, hits, extra):
         refs = list(manifest.get("abilityRefs") or [])
-        wanted = [f"{aid}@{args.self_ref_range}" if aid in [a["id"] for a in abilities] else aid for aid in hits]
+        wanted = [f"{aid}@{args.self_ref_range}" if aid in ability_ids else aid for aid in hits]
         added = [r for r in wanted if not any(str(x).split("@")[0] == r.split("@")[0] for x in refs)]
         if added:
-            row["added_refs"] = added
+            extra["added_refs"] = added
             if args.apply:
                 if args.packs_dir.endswith(".json"):
                     raise SystemExit("--apply 只对 pack 目录有效；对 fixture 只做判定")
@@ -130,17 +133,75 @@ def main():
                 json.dump(manifest, open(target, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
                 open(target, "a", encoding="utf-8").write("\n")
                 applied.append({"dir": pack_dir, "added": added})
+        return added
 
-    print(f"pack {len(rows)}｜可挂 {len(rows)-len(gaps)}｜缺口 {len(gaps)}｜写回 {len(applied)}")
-    for r in rows:
-        mark = "✔" if r["covered_by"] else "✖"
-        print(f"  {mark} {r['pack']}｜servers {r['servers']}｜ability {r['covered_by'] or '—'}｜新增 {r.get('added_refs', [])}")
-    if gaps:
-        print("缺口（需要新能力，不是加引用能解决的）：")
-        for g in gaps:
-            print(f"  · {g['pack']}｜未覆盖工具面 {g['uncovered_servers']}")
+    for pack_dir, manifest in iter_packs(args.packs_dir):
+        if pack_dir in args.exclude_pack:
+            continue
+        ps = pack_surfaces(manifest)
+        if args.coverage == "pack":
+            hits = [a["id"] for a in abilities if ps and covers(a["surfaces"], ps)]
+            uncovered = [] if hits else sorted(ps)
+            row = {"pack": manifest.get("name"), "dir": pack_dir,
+                   "servers": sorted(ps), "covered_by": hits, "uncovered_servers": uncovered,
+                   "existing_refs": manifest.get("abilityRefs") or []}
+            rows.append(row)
+            if not hits:
+                gaps.append(row)
+                continue
+            apply_refs(pack_dir, manifest, hits, row)
+            continue
+        # server 模式：每个 server 单独找「同名且工具超集」的能力；整包全覆 / 部分覆盖 分开记。
+        per_server, hits, uncovered = {}, [], []
+        for server, tools in sorted(ps.items()):
+            covers_here = []
+            for a in abilities:
+                if server not in a["surfaces"]:
+                    continue
+                surface = a["surfaces"][server]
+                if tools is None:
+                    if surface is None:
+                        covers_here.append(a["id"])
+                elif surface is None or tools <= surface:
+                    covers_here.append(a["id"])
+            per_server[server] = covers_here
+            if covers_here:
+                if len(covers_here) == 1:
+                    hits.append(covers_here[0])
+            else:
+                uncovered.append(server)
+        hits = sorted(set(hits))
+        full = not uncovered
+        row = {"pack": manifest.get("name"), "dir": pack_dir, "servers": sorted(ps),
+               "covered_by": hits, "per_server": per_server, "uncovered_servers": uncovered,
+               "coverage": "full" if full else ("partial" if hits else "none"),
+               "existing_refs": manifest.get("abilityRefs") or []}
+        rows.append(row)
+        if not full:
+            gaps.append(row)
+        if hits:
+            apply_refs(pack_dir, manifest, hits, row)
+
+    if args.coverage == "pack":
+        print(f"pack {len(rows)}｜可挂 {len(rows)-len(gaps)}｜缺口 {len(gaps)}｜写回 {len(applied)}")
+        for r in rows:
+            mark = "✔" if r["covered_by"] else "✖"
+            print(f"  {mark} {r['pack']}｜servers {r['servers']}｜ability {r['covered_by'] or '—'}｜新增 {r.get('added_refs', [])}")
+        if gaps:
+            print("缺口（需要新能力，不是加引用能解决的）：")
+            for g in gaps:
+                print(f"  · {g['pack']}｜未覆盖工具面 {g['uncovered_servers']}")
+    else:
+        full_n = sum(1 for r in rows if r["coverage"] == "full")
+        part_n = sum(1 for r in rows if r["coverage"] == "partial")
+        none_n = sum(1 for r in rows if r["coverage"] == "none")
+        print(f"pack {len(rows)}｜全覆 {full_n}｜部分 {part_n}｜缺口 {none_n}｜写回 {len(applied)}")
+        for r in rows:
+            mark = "✔" if r["coverage"] == "full" else ("◐" if r["coverage"] == "partial" else "✖")
+            print(f"  {mark} {r['pack']}｜servers {r['servers']}｜未覆盖 {r['uncovered_servers']}｜ability {r['covered_by']}｜新增 {r.get('added_refs', [])}")
     if args.out:
-        json.dump({"packs_dir": args.packs_dir, "ability_source": args.ability_source,
+        json.dump({"packs_dir": args.packs_dir, "ability_source": args.ability_source, "coverage": args.coverage,
+                   "only_abilities": sorted(only),
                    "rows": rows, "gaps": [g["dir"] for g in gaps], "applied": applied},
                   open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         print(f"已写 {args.out}")
