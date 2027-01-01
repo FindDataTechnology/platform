@@ -1,0 +1,16 @@
+{
+  "domain": "agriculture-traceability",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": "agriculture-traceability-roles",
+  "folded": [],
+  "keepAsset": [],
+  "pendingUplift": [],
+  "abilities": [
+    "erp-ledger-core@^1（承接农业溯源三岗对账与确认门面）"
+  ],
+  "rationale": "农业溯源域只有 agriculture-traceability-roles 一个方案包（三岗 preset 源），保留为唯一 entry 并补 erp-ledger-core@^1 声明，避免能力内嵌。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-agriculture-traceability.md",
+  "nextStep": " agriculture 域 active=1（entry）；无待上收包"
+}

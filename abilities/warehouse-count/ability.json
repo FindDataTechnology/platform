@@ -1,0 +1,38 @@
+{
+  "schema": "ability/1",
+  "id": "warehouse-count",
+  "name": "仓配数量观测",
+  "version": "1.0.0",
+  "domain": "erp",
+  "description": "经 fd-info 四件工具（stream_health / list_since / search_info / get_item）读取来源水位、实时信号与原文证据，为仓配分销的账实数量核对提供外部观测面；不写外部系统、不编造数量。",
+  "summary": "仓配数量观测：fd-info 4 件工具面，承接 supply-chain-warehousing-fleet / supply-chain-recon-roles 的外部数量与信号证据。",
+  "contract": {
+    "input": "仓配/物流观测 query：来源健康检查、时间窗增量、关键词检索与条目读取参数",
+    "output": "来源水位与健康状态、信号条目列表与带来源的原文片段，供账实差异核对引用",
+    "boundary": "只读观测面：不写 WMS/承运商/客户系统，不改账本；来源不可达或条目缺失如实报 NOT_WIRED/未取得，不猜测数量、不伪造批次或作业记录。",
+    "permissions": [
+      "warehouse-count:invoke"
+    ],
+    "verifiers": [
+      "abilities/paradigm-abilities.test.mjs"
+    ]
+  },
+  "mcpServers": [
+    {
+      "registryName": "fd-info",
+      "endpoint": "https://mcp.finddatatech.cloud/fd-info/mcp",
+      "allowTools": [
+        "stream_health",
+        "list_since",
+        "search_info",
+        "get_item"
+      ]
+    }
+  ],
+  "sources": [
+    "abilities/warehouse-count/ability.json",
+    "fleet-packs:erp/supply-chain-warehousing-fleet/manifest.json",
+    "fleet-packs:erp/supply-chain-recon-roles/manifest.json",
+    "web/public/domains.json"
+  ]
+}

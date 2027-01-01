@@ -1,0 +1,37 @@
+{
+  "domain": "marketing",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": "official-site-content-fleet",
+  "folded": [
+    {
+      "id": "content-production-fleet",
+      "supersededBy": "official-site-content-fleet"
+    },
+    {
+      "id": "video-studio-fleet",
+      "supersededBy": "official-site-content-fleet"
+    },
+    {
+      "id": "content-production-roles",
+      "supersededBy": "official-site-content-fleet"
+    },
+    {
+      "id": "video-studio-roles",
+      "supersededBy": "official-site-content-fleet"
+    }
+  ],
+  "keepAsset": [
+    "content-studio"
+  ],
+  "pendingUplift": [],
+  "abilities": [
+    "artifact-building@^1（entry 已声明，承接官网稿件草稿与发布前产物面）",
+    "content-studio-artifacts@^1（承接 content-production-roles 的文档/PPT/页面/视觉物料面）",
+    "video-production@^1（承接 video-studio-roles 的视频制作面）"
+  ],
+  "rationale": "营销域 6 个包中 official-site-content-fleet 是唯一带完整四岗链与发布闸的方案；content-production-fleet / video-studio-fleet 为 0 岗位壳包，其 roles 包是同一内容生产方案的岗位预设，物料与视频能力分别上收 content-studio-artifacts / video-production，四包统一折叠到 official-site-content-fleet；content-studio 作为内容资产保留。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-marketing.md",
+  "nextStep": "营销域 active=2（entry + content-studio 资产）；内容制作与视频岗位能力按需经 ability 挂载，无待上收包"
+}

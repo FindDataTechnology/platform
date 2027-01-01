@@ -1,0 +1,30 @@
+{
+  "domain": "invest",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": "invest-team-grader",
+  "folded": [
+    {
+      "id": "invest-team-grader-roles",
+      "supersededBy": "invest-team-grader"
+    },
+    {
+      "id": "invest-team-forge-roles",
+      "supersededBy": "invest-team-grader"
+    },
+    {
+      "id": "invest-team-forge",
+      "supersededBy": "invest-team-grader"
+    }
+  ],
+  "keepAsset": [],
+  "pendingUplift": [],
+  "abilities": [
+    "quant-compute-core@^1（已承接 fd-quant 53 件）",
+    "fleet-forging@^1（已建：承接 invest-team-forge——铸造是跨域流水线，不在 invest/erp 各存一个 pack）"
+  ],
+  "rationale": "投研域 4 个包只有两种语义：评测（量化核算 + 判分）与铸造。评测留作域唯一 entry invest-team-grader；铸造上收为平台级 fleet-forging ability，invest-team-forge 及其 roles 双胞胎一并折叠。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-invest-forging.md",
+  "nextStep": "invest 域 active=1（entry）；invest-team-forge 能力已由 fleet-forging 承接，无待上收包"
+}

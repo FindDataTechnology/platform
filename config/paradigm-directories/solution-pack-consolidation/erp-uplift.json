@@ -1,0 +1,89 @@
+{
+  "domain": "erp",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": "erp-order-to-cash-fleet",
+  "folded": [
+    {
+      "id": "erp-billing-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-credit-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-fact-intake-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-invoice-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-order-to-cash-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-payables-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-posting-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-team-forge-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-billing-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-credit-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-fact-intake-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-invoice-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-payables-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-posting-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-team-forge",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "supply-chain-recon-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "supply-chain-warehousing-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    }
+  ],
+  "keepAsset": [
+    "erp-ledger-kernel-pack"
+  ],
+  "pendingUplift": [],
+  "abilities": [
+    "erp-ledger-core@^1（已承接 32 件账本工具面；billing/credit/fact-intake/invoice/payables/posting 六面按需挂 allowTools 子集）",
+    "fleet-forging@^1（已建：fleet-architect + actions，承接 erp-team-forge / invest-team-forge / shared/harness-constructor）",
+    "warehouse-count@^1（已建：fd-info 4 件，承接 supply-chain-warehousing-fleet / supply-chain-recon-roles 的数量观测面）"
+  ],
+  "rationale": "ERP 域 19 个包里 8 对是同一方案的双胞胎，另 9 个舰队/岗位包是账本不同业务面与跨域铸造/仓配观测面：六面账本编排已声明 erp-ledger-core@^1，铸造上收 fleet-forging、仓配数量面上收 warehouse-count，全部折叠到唯一 entry erp-order-to-cash-fleet；仅保留 erp-ledger-kernel-pack 作为资产。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-erp-uplift.md",
+  "nextStep": "erp 域 active=2（entry + 账本内核资产）；entry 按需挂 erp-ledger-core / fleet-forging / warehouse-count，无待上收包"
+}

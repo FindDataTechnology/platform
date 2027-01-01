@@ -1,0 +1,89 @@
+{
+  "schema": "paradigm-ref-sync/1",
+  "ok": true,
+  "packsRoot": "/Users/chengsishi/finddata/fleet-packs-paradigm-wt",
+  "manifests": 86,
+  "knownAbilities": 79,
+  "referenced": [
+    "artifact-building",
+    "content-studio-artifacts",
+    "erp-ledger-core",
+    "facet-tide-sprint",
+    "fleet-forging",
+    "quant-compute-core",
+    "video-production",
+    "warehouse-count"
+  ],
+  "refs": {
+    "artifact-building": [
+      "blueprints/cross-border-ecom-policy/manifest.json",
+      "blueprints/meta-industry-analyst/manifest.json",
+      "blueprints/meta-optimizer/manifest.json",
+      "commitment/commitment-market-owner/manifest.json",
+      "commitment/commitment-market-seeker/manifest.json",
+      "crossborder/compliance-triage-fleet/manifest.json",
+      "crossborder/crossborder-watch-roles/manifest.json",
+      "crossborder/industry-monitor-fleet/manifest.json",
+      "crossborder/logistics-watch-fleet/manifest.json",
+      "flower/flower-industry-watch-fleet/manifest.json",
+      "hotel/hotel-industry-watch-fleet/manifest.json",
+      "lex/lex-marketing-fleet/manifest.json",
+      "lex/statute-update-fleet/manifest.json",
+      "lex/zhengxin-watch-fleet/manifest.json",
+      "marketing/content-production-roles/manifest.json",
+      "marketing/official-site-content-fleet/manifest.json",
+      "marketing/video-studio-roles/manifest.json",
+      "restaurant/restaurant-industry-watch-fleet/manifest.json",
+      "shared/fleet-board-contribution/manifest.json",
+      "shared/fleet-eval-sentinel/manifest.json",
+      "wire/intel-sentinel-fleet/manifest.json"
+    ],
+    "content-studio-artifacts": [
+      "marketing/content-production-roles/manifest.json"
+    ],
+    "erp-ledger-core": [
+      "agriculture-traceability/agriculture-traceability-roles/manifest.json",
+      "erp/erp-billing-fleet/manifest.json",
+      "erp/erp-billing-fleet-roles/manifest.json",
+      "erp/erp-credit-fleet/manifest.json",
+      "erp/erp-credit-fleet-roles/manifest.json",
+      "erp/erp-fact-intake-fleet/manifest.json",
+      "erp/erp-fact-intake-fleet-roles/manifest.json",
+      "erp/erp-invoice-fleet/manifest.json",
+      "erp/erp-invoice-fleet-roles/manifest.json",
+      "erp/erp-order-to-cash-fleet/manifest.json",
+      "erp/erp-order-to-cash-fleet-roles/manifest.json",
+      "erp/erp-payables-fleet/manifest.json",
+      "erp/erp-payables-fleet-roles/manifest.json",
+      "erp/erp-posting-fleet/manifest.json",
+      "erp/erp-posting-fleet-roles/manifest.json",
+      "erp/supply-chain-recon-roles/manifest.json",
+      "erp/supply-chain-warehousing-fleet/manifest.json"
+    ],
+    "facet-tide-sprint": [
+      "tide/tide-coding-roles/manifest.json"
+    ],
+    "fleet-forging": [
+      "erp/erp-team-forge/manifest.json",
+      "invest/invest-team-forge/manifest.json",
+      "shared/harness-constructor/manifest.json"
+    ],
+    "quant-compute-core": [
+      "invest/invest-team-grader/manifest.json",
+      "invest/invest-team-grader-roles/manifest.json"
+    ],
+    "video-production": [
+      "marketing/video-studio-roles/manifest.json"
+    ],
+    "warehouse-count": [
+      "erp/supply-chain-recon-roles/manifest.json",
+      "erp/supply-chain-warehousing-fleet/manifest.json"
+    ]
+  },
+  "unknown": [],
+  "sources": [
+    "abilities/*/ability.json",
+    "docs/ability-portfolio/ability-manifests/*.ability.json",
+    "web/public/domains.json#abilityCatalog"
+  ]
+}

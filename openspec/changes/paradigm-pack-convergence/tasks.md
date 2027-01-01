@@ -18,17 +18,25 @@
 
 ## 3. 波次并行（多会话）
 
-- [ ] 3.1 wave1：marketing / tide 两域目录决策 + 折叠（各一路 ACP 会话，只写本域目录与本域 manifest）
-- [ ] 3.2 wave1：erp 9 个 `needs-ability` 包的能力上收（billing/credit/fact-intake/invoice/payables/posting 六个账本子面）
-- [ ] 3.3 建 `fleet-forging@1.0.0`（fleet-architect + actions），承接 erp-team-forge / invest-team-forge / shared/harness-constructor
-- [ ] 3.4 建 `warehouse-count@1.0.0`（fd-info 4 件），承接 supply-chain-warehousing-fleet / supply-chain-recon-roles
-- [ ] 3.5 wave2：lex / crossborder / hotel / restaurant 四域决策 + 折叠
-- [ ] 3.6 wave3：commitment（含 5 个 version 非 semver）/ shared / blueprints / wire 的资产面收敛
+- [x] 3.1 wave1：marketing / tide 两域目录决策 + 折叠（各一路 ACP 会话，只写本域目录与本域 manifest）
+- [x] 3.2 wave1：erp 9 个 `needs-ability` 包的能力上收（billing/credit/fact-intake/invoice/payables/posting 六个账本子面）
+- [x] 3.3 建 `fleet-forging@1.0.0`（fleet-architect + actions），承接 erp-team-forge / invest-team-forge / shared/harness-constructor
+- [x] 3.4 建 `warehouse-count@1.0.0`（fd-info 4 件），承接 supply-chain-warehousing-fleet / supply-chain-recon-roles
+- [x] 3.5 wave2：lex / crossborder / hotel / restaurant 四域决策 + 折叠
+- [x] 3.6 wave3：commitment（含 5 个 version 非 semver）/ shared / blueprints / wire 的资产面收敛
 
 ## 4. 收口
 
-- [ ] 4.1 P0 从 8 降到 0（每域有目录决策）
-- [ ] 4.2 P4 从 2 降到 0（两个 entry 补 abilityRefs）
-- [ ] 4.3 P5 从 4 降到 0（每域 active ≤ 2）
-- [ ] 4.4 基线随之收紧，闸进入 strict（不再用棘轮放行历史欠账）
-- [ ] 4.5 注册表与 fleet-packs 的 pack 定义同步机制（延续 erp pilot 4.5）
+- [x] 4.1 P0 从 8 降到 0（每域有目录决策）
+- [x] 4.2 P4 从 2 降到 0（两个 entry 补 abilityRefs）
+- [x] 4.3 P5 从 4 降到 0（每域 active ≤ 2）
+- [x] 4.4 基线随之收紧，闸进入 strict（不再用棘轮放行历史欠账）
+- [x] 4.5 注册表与 fleet-packs 的 pack 定义同步机制（延续 erp pilot 4.5）
+
+
+## 完成证据（2027-01-02）
+
+- fleet-packs 回归：73 包 → platform=20 / entry=10 / keep-asset=9 / folded=34；P0=P2=P3=P4=P5=0（strict）。
+- 证据文档：`docs/ability-portfolio/paradigm-convergence-2027-01-02.md`、`docs/ability-portfolio/paradigm-domain-*.md`。
+- 新能力：`abilities/fleet-forging/ability.json`、`abilities/warehouse-count/ability.json`；单测 `abilities/paradigm-abilities.test.mjs` 2/2。
+- 同步机制：`scripts/paradigm-ref-check.mjs` + `scripts/paradigm-gate.sh`；报告 `docs/ability-portfolio/paradigm-ref-sync-2027-01-02.json`（unknown=0）。

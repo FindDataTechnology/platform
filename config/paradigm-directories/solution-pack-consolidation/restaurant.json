@@ -1,0 +1,22 @@
+{
+  "domain": "restaurant",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": "restaurant-industry-watch-fleet",
+  "folded": [
+    {
+      "id": "restaurant-dailyclose-roles",
+      "supersededBy": "restaurant-industry-watch-fleet"
+    }
+  ],
+  "keepAsset": [],
+  "pendingUplift": [],
+  "abilities": [
+    "artifact-building@^1（entry 已声明）",
+    "erp-ledger-core@^1（承接门店日结的账本对账与确认门面）"
+  ],
+  "rationale": "restaurant 域 2 包中 restaurant-industry-watch-fleet 是域 entry；restaurant-dailyclose-roles 的门店日结对账/确认门能力上收 erp-ledger-core 后折叠到 entry。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-restaurant.md",
+  "nextStep": "restaurant 域 active=1（entry）；日结能力按需挂 erp-ledger-core，无待上收包"
+}

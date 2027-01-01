@@ -3,35 +3,87 @@
   "paradigm": "solution-pack-consolidation@1",
   "entry": "erp-order-to-cash-fleet",
   "folded": [
-    { "id": "erp-billing-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
-    { "id": "erp-credit-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
-    { "id": "erp-fact-intake-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
-    { "id": "erp-invoice-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
-    { "id": "erp-order-to-cash-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
-    { "id": "erp-payables-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
-    { "id": "erp-posting-fleet-roles", "supersededBy": "erp-order-to-cash-fleet" },
-    { "id": "erp-team-forge-roles", "supersededBy": "erp-order-to-cash-fleet" }
+    {
+      "id": "erp-billing-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-credit-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-fact-intake-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-invoice-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-order-to-cash-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-payables-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-posting-fleet-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-team-forge-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-billing-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-credit-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-fact-intake-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-invoice-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-payables-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-posting-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "erp-team-forge",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "supply-chain-recon-roles",
+      "supersededBy": "erp-order-to-cash-fleet"
+    },
+    {
+      "id": "supply-chain-warehousing-fleet",
+      "supersededBy": "erp-order-to-cash-fleet"
+    }
   ],
-  "keepAsset": ["erp-ledger-kernel-pack"],
-  "pendingUplift": [
-    "erp-billing-fleet",
-    "erp-credit-fleet",
-    "erp-fact-intake-fleet",
-    "erp-invoice-fleet",
-    "erp-payables-fleet",
-    "erp-posting-fleet",
-    "erp-team-forge",
-    "supply-chain-recon-roles",
-    "supply-chain-warehousing-fleet"
+  "keepAsset": [
+    "erp-ledger-kernel-pack"
   ],
+  "pendingUplift": [],
   "abilities": [
-    "erp-ledger-core@^1（已承接 32 件账本工具面）",
-    "fleet-forging@^1（待建：fleet-architect + actions，承接 erp-team-forge / invest-team-forge）",
-    "warehouse-count@^1（待建：fd-info 4 件，承接 supply-chain-warehousing-fleet / supply-chain-recon-roles）"
+    "erp-ledger-core@^1（已承接 32 件账本工具面；billing/credit/fact-intake/invoice/payables/posting 六面按需挂 allowTools 子集）",
+    "fleet-forging@^1（已建：fleet-architect + actions，承接 erp-team-forge / invest-team-forge / shared/harness-constructor）",
+    "warehouse-count@^1（已建：fd-info 4 件，承接 supply-chain-warehousing-fleet / supply-chain-recon-roles 的数量观测面）"
   ],
-  "rationale": "ERP 域 19 个包里 8 对是同一方案的双胞胎，另 7 个舰队是账本的不同业务面（计费/信用/进项/发票/应付/过账），本质是同一套账本工具面的岗位编排差异，应按需挂 erp-ledger-core 的 allowTools 子集，而不是各占一个 pack。",
+  "rationale": "ERP 域 19 个包里 8 对是同一方案的双胞胎，另 9 个舰队/岗位包是账本不同业务面与跨域铸造/仓配观测面：六面账本编排已声明 erp-ledger-core@^1，铸造上收 fleet-forging、仓配数量面上收 warehouse-count，全部折叠到唯一 entry erp-order-to-cash-fleet；仅保留 erp-ledger-kernel-pack 作为资产。",
   "decidedBy": "doubao",
-  "decidedAt": "2027-01-01",
-  "evidence": "docs/ability-portfolio/paradigm-solution-pack-consolidation-erp.md",
-  "nextStep": "erp 的 9 个待上收包按面拆 ability（billing/credit/fact-intake/invoice/payables/posting 六个账本子面 + 铸造 + 仓配数量面），entry 用 abilityRefs 声明后在 runtime 按需挂"
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-erp-uplift.md",
+  "nextStep": "erp 域 active=2（entry + 账本内核资产）；entry 按需挂 erp-ledger-core / fleet-forging / warehouse-count，无待上收包"
 }

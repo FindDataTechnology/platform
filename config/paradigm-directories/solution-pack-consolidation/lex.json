@@ -1,0 +1,33 @@
+{
+  "domain": "lex",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": "lex-marketing-fleet",
+  "folded": [
+    {
+      "id": "esign-contract-fleet",
+      "supersededBy": "lex-marketing-fleet"
+    },
+    {
+      "id": "statute-update-fleet",
+      "supersededBy": "lex-marketing-fleet"
+    },
+    {
+      "id": "zhengxin-watch-fleet",
+      "supersededBy": "lex-marketing-fleet"
+    }
+  ],
+  "keepAsset": [
+    "lex-surface-orientation"
+  ],
+  "pendingUplift": [],
+  "abilities": [
+    "artifact-building@^1（entry 已声明，承接产物草稿面）",
+    "legal-research@^1（承接法规检索面）",
+    "policy-transmission-analysis@^1（承接政心监测面）"
+  ],
+  "rationale": "lex 域 5 包中 lex-marketing-fleet 是唯一带 artifact-building 声明的域 entry；esign-contract-fleet / statute-update-fleet / zhengxin-watch-fleet 分别承接合同签署、法规更新、政心监测，能力上收 legal-research / policy-transmission-analysis / artifact-building 后折叠到 entry；lex-surface-orientation 作为定位资产保留。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-lex.md",
+  "nextStep": "lex 域 active=2（entry + 定位资产）；三支舰队按需挂 ability，无待上收包"
+}

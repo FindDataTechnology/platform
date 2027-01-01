@@ -1,0 +1,36 @@
+{
+  "domain": "crossborder",
+  "paradigm": "solution-pack-consolidation@1",
+  "entry": "compliance-triage-fleet",
+  "folded": [
+    {
+      "id": "crossborder-recon-roles",
+      "supersededBy": "compliance-triage-fleet"
+    },
+    {
+      "id": "crossborder-watch-roles",
+      "supersededBy": "compliance-triage-fleet"
+    },
+    {
+      "id": "industry-monitor-fleet",
+      "supersededBy": "compliance-triage-fleet"
+    },
+    {
+      "id": "logistics-watch-fleet",
+      "supersededBy": "compliance-triage-fleet"
+    }
+  ],
+  "keepAsset": [],
+  "pendingUplift": [],
+  "abilities": [
+    "artifact-building@^1（entry 已声明）",
+    "erp-ledger-core@^1（承接对账账本面）",
+    "industry-chain-analysis@^1（承接行业监测面）",
+    "policy-transmission-analysis@^1（承接政策传导面）"
+  ],
+  "rationale": "crossborder 域 5 包中 compliance-triage-fleet 是唯一带 artifact-building 的合规分流 entry；对账、行业监测、物流值守与岗位角色分别上收 erp-ledger-core / industry-chain-analysis / policy-transmission-analysis / artifact-building 后折叠到 entry。",
+  "decidedBy": "doubao",
+  "decidedAt": "2027-01-02",
+  "evidence": "docs/ability-portfolio/paradigm-domain-crossborder.md",
+  "nextStep": "crossborder 域 active=1（entry）；四支子舰队按需挂 ability，无待上收包"
+}
