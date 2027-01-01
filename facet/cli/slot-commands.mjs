@@ -5,6 +5,8 @@
 // 这条命令把「总量 / 已派额度 / 租约 / 现场会话数」摊开，便于核对是否超配。
 
 import os from "node:os";
+import fs from "node:fs";
+import path from "node:path";
 import { execFileSync } from "node:child_process";
 import {
   hostSlotTotal,
@@ -56,11 +58,61 @@ function readSwap() {
 }
 
 /**
+ * 派发进程（launchd 里的 supervisor / facet-service）实际用的槽位总量。
+ *
+ * 槽位总量是「派发进程的环境」定的（FACET_SLOT_TOTAL 写在
+ * cloud.finddata.tide-dispatch.plist 里），而人在 shell 里跑 `facet slots show`
+ * 是没有那个环境的。只看自己 env 算出来的数会跟真正在派发的总量对不上
+ * （常见现象：命令说 12，泵实际按 18 跑）。所以以派发心跳里记下的
+ * slotBudget 为准，本 CLI 自己算的那个只作为对照。
+ */
+export function readDispatchBudget({ env = process.env, dispatchDir = null, now = Date.now(), staleAfterMs = 10 * 60 * 1000 } = {}) {
+  const dir = dispatchDir ?? resolveDispatchDir(env);
+  let hb = null;
+  try {
+    hb = JSON.parse(fs.readFileSync(path.join(dir, "sprint.heartbeat"), "utf8"));
+  } catch {
+    return null;
+  }
+  const sb = hb?.slotBudget ?? null;
+  const total = Number(sb?.total);
+  if (!Number.isFinite(total) || total < 1) return null;
+  const at = Number(hb?.at) || null;
+  const ageMs = at ? Math.max(0, now - at) : null;
+  const ceiling = Number(sb?.ceiling);
+  const requested = Number(sb?.requested);
+  return {
+    total: Math.floor(total),
+    source: String(sb?.source ?? "heartbeat"),
+    requested: Number.isFinite(requested) ? Math.floor(requested) : Math.floor(total),
+    ceiling: Number.isFinite(ceiling) ? Math.floor(ceiling) : null,
+    clamped: Boolean(sb?.clamped),
+    at,
+    ageMs,
+    stale: ageMs === null || ageMs > staleAfterMs,
+  };
+}
+
+/**
  * 汇总本机槽位状况。records/leases 可注入，便于测试。
  */
-export function collectSlotReport({ env = process.env, hw = {}, records = null, leases = null, sessions, swap, liveRunnerIds = null } = {}) {
+export function collectSlotReport({ env = process.env, hw = {}, records = null, leases = null, sessions, swap, liveRunnerIds = null, dispatchBudget = undefined, now = Date.now() } = {}) {
   const hardware = hostHardware(hw);
-  const budget = hostSlotTotal(env, hardware);
+  const cliBudget = hostSlotTotal(env, hardware);
+  // dispatchBudget 传 null 表示「不读派发心跳」（测试/离线核对用），undefined 才去读。
+  const dispatch = dispatchBudget === undefined ? readDispatchBudget({ env, now }) : dispatchBudget;
+  // 派发进程的配置才是「这台机器此刻真的在花几个槽位」，优先用它；
+  // 心跳缺失（派发没起来 / 文件被挪走）才退回本 CLI 环境自己算的值。
+  const budget = dispatch && !dispatch.stale
+    ? {
+      total: dispatch.total,
+      source: dispatch.source,
+      requested: dispatch.requested,
+      ceiling: dispatch.ceiling ?? cliBudget.ceiling,
+      clamped: dispatch.clamped,
+      from: "dispatch",
+    }
+    : { ...cliBudget, from: "cli" };
   const all = records ?? listSprintRecords({ env });
   const liveIds = liveRunnerIds ?? liveRunnerSprintIds(resolveDispatchDir(env));
   const live = all.filter(isLiveRun);
@@ -93,7 +145,16 @@ export function collectSlotReport({ env = process.env, hw = {}, records = null, 
   const grantedCapacity = reservations.reduce((sum, r) => sum + (r.capacity ?? 0), 0);
   return {
     hardware: { cpus: hardware.cpus, totalMemMb: hardware.totalMemMb, ceiling: hardwareSlotCeiling(hardware) },
-    budget: { total: budget.total, source: budget.source, requested: budget.requested, ceiling: budget.ceiling, clamped: budget.clamped },
+    budget: {
+      total: budget.total,
+      source: budget.source,
+      requested: budget.requested,
+      ceiling: budget.ceiling,
+      clamped: budget.clamped,
+      from: budget.from,
+    },
+    cliBudget: { total: cliBudget.total, source: cliBudget.source, requested: cliBudget.requested, ceiling: cliBudget.ceiling },
+    dispatch: dispatch ? { total: dispatch.total, source: dispatch.source, ageMs: dispatch.ageMs, stale: dispatch.stale } : null,
     usage: {
       running,
       staleRunning,
@@ -142,8 +203,10 @@ export async function slotMain(argv, { log = console.log, env = process.env } = 
     return 0;
   }
   if (cmd === "leases") {
+    const dispatch = readDispatchBudget({ env });
     const budget = hostSlotTotal(env);
-    const status = globalSlotStatus({ dispatchDir: resolveDispatchDir(env), limit: budget.total });
+    const limit = dispatch && !dispatch.stale ? dispatch.total : budget.total;
+    const status = globalSlotStatus({ dispatchDir: resolveDispatchDir(env), limit: limit });
     log(JSON.stringify({ ok: true, limit: status.limit, active: status.active, free: status.free, leases: status.leases }, null, flags.json ? 0 : 2));
     return 0;
   }
@@ -157,7 +220,13 @@ export async function slotMain(argv, { log = console.log, env = process.env } = 
     return 0;
   }
   const lines = [];
-  lines.push(`本机槽位总量 ${report.budget.total}（来源 ${report.budget.source}；硬件上限 ${report.budget.ceiling}；请求 ${report.budget.requested}${report.budget.clamped ? "，已按硬件裁剪" : ""}）`);
+  const sourceLabel = report.budget.from === "dispatch"
+    ? `派发心跳${report.dispatch?.ageMs !== null && report.dispatch?.ageMs !== undefined ? ` ${Math.round(report.dispatch.ageMs / 1000)}s 前` : ""}`
+    : "本 CLI 环境（派发心跳缺失或已过期）";
+  lines.push(`本机槽位总量 ${report.budget.total}（来源 ${report.budget.source} · ${sourceLabel}；硬件上限 ${report.budget.ceiling}；请求 ${report.budget.requested}${report.budget.clamped ? "，已按硬件裁剪" : ""}）`);
+  if (report.budget.from === "dispatch" && report.cliBudget.total !== report.budget.total) {
+    lines.push(`注：本 shell 没带派发环境，按 ${report.cliBudget.source} 会算成 ${report.cliBudget.total}——以派发心跳的 ${report.budget.total} 为准`);
+  }
   lines.push(`硬件 ${report.hardware.cpus} 核 / ${Math.round(report.hardware.totalMemMb / 1024)}GB；load(1m) ${report.loadAvg1m}${report.swap ? `；swap ${report.swap.usedMb}/${report.swap.totalMb}MB` : ""}`);
   lines.push(`在跑 ${report.usage.running} / 本机总量 ${report.budget.total}，剩余 ${report.usage.free}${report.usage.overCommitted ? `，超配 ${report.usage.overCommitted}` : ""}；名义额度 ${report.usage.grantedCapacity}；租约 ${report.leases.active}/${report.leases.limit}；现场 ACP 会话 ${report.sessions ?? "未知"}`);
   if (report.usage.staleRunning) lines.push(`陈旧 running（没有活着 runner 在带，不计入占用）：${report.usage.staleRunning}`);
