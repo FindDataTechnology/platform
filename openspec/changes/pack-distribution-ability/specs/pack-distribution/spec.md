@@ -80,6 +80,15 @@ HTTP API（`pack-distribution-api/1`）MUST 提供 `POST/GET /api/pack-distribut
 - **WHEN** 对已入账记录调用 revoke 接口，或匿名/跨租户访问列表
 - **THEN** revoke 后 status=`revoked` 并带 revokedBy/revokeReason/revokedAt，响应 `platformRevoked=false` 且提示需由 fd-pages 等平台执行；匿名访问 401，跨租户 403，缺 PG 503
 
+### Requirement: 台账撤回 CLI MUST 支持 --platform 真实撤回 fd-pages 分享
+
+`facet distribute releases revoke <releaseId> --platform` MUST 先调用 fd-pages revoke 撤回记录关联的 shareId，成功后再把台账登记为 revoked 并返回 `platformRevoked=true`。平台已撤回时 MUST 幂等返回 `alreadyRevoked=true`。非 fd-pages 或缺少 siteId/shareId MUST 返回 `PACK_DISTRIBUTION_PLATFORM_REVOKE_UNSUPPORTED` 且不改台账。
+
+#### Scenario: A12 真实撤回 fd-pages 分享
+
+- **WHEN** 对一条带 siteId/shareId 的 fd-pages published 记录运行 `facet distribute releases revoke <releaseId> --platform`
+- **THEN** fd-pages 分享被真实撤回、公开链接返回 HTTP 404，台账 status=revoked 且 platformRevoked=true；再次运行幂等返回 alreadyRevoked=true；非 fd-pages 记录报 PACK_DISTRIBUTION_PLATFORM_REVOKE_UNSUPPORTED
+
 ### Requirement: 蓝图、变更与验证绑定 MUST 可追溯
 
 `product-blueprints/pack-distribution.yaml` MUST 含 ready 故事与后续 draft 故事；`openspec/changes/pack-distribution-ability/` MUST 记录 proposal/spec/tasks；`verification/bindings/pack-distribution.yaml` MUST 把 A1/A2 场景绑定到真实测试。

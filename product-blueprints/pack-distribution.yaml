@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: '2027-01-01'
 vision: 让在 FACET 里做好的 pack，用一条可审计的统一路径分发到用户正在用的 Harness 与分享渠道：可安装、可打开、可转发、可迭代，而核心数据、权限和审计始终留在 FACET。
 problem: pack 做出来之后，安装入口（facet install 多 target）与市场详情页已经有了，但对外分发仍是断点：每个 Harness 的技能/MCP 路径不同，WorkBuddy / 豆包工作 / Codex / Claude Code 的对外分享设施各有边界，pack 作者只能手动拼安装说明、分享页和二维码；没有统一的发布描述、适配器边界与长期蓝图，后续接自动发布和遥测时容易把平台私有逻辑写进核心。
@@ -110,10 +110,10 @@ user_stories:
     when: 运行 facet distribute ... --publish fd-pages
     then: 返回非 0 结构化错误且 fd-pages 目标保持 ready，不把令牌写入文件或错误输出
 - id: us-pack-distribute-release-ledger
-  title: 真实发布记录写入发布台账并可查询、撤回登记
+  title: 真实发布记录写入发布台账并可查询、撤回（可选真实撤回 fd-pages 分享）
   as_a: 平台维护者
-  i_want: 把已真实发布的 release.json 写入 FACET PostgreSQL 发布台账（pack_distribution_releases），通过 CLI 或 HTTP API 列表/详情/撤回登记，并按租户隔离
-  so_that: 每次对外发布都有可追溯记录与撤回审计，后续分发遥测和模型训练样本可以按 releaseId 归因
+  i_want: 把已真实发布的 release.json 写入 FACET PostgreSQL 发布台账（pack_distribution_releases），通过 CLI 或 HTTP API 列表/详情/撤回登记，并可用 CLI --platform 真实撤回 fd-pages 分享后再入账
+  so_that: 每次对外发布都有可追溯记录与撤回审计，对外链接能真实下线，后续分发遥测和模型训练样本可以按 releaseId 归因
   status: ready
   links:
     changes:
@@ -132,6 +132,10 @@ user_stories:
     given: 台账中已存在某条发布记录
     when: 调用 releases revoke 或 POST /api/pack-distribute/releases/:releaseId/revoke
     then: 记录 status=revoked 并保存 revokedBy/revokeReason/revokedAt；响应明确 platformRevoked=false 且提示平台侧撤销需由 fd-pages 执行；跨租户访问返回 403，匿名访问返回 401，缺 PG 返回 503
+  - id: A3
+    given: 台账中是一条带 siteId/shareId 的 fd-pages published 记录，且有 fd-pages 管理凭据
+    when: 运行 facet distribute releases revoke <releaseId> --platform
+    then: 先调用 fd-pages revoke 真实撤回该分享，公开链接变为不可访问（HTTP 404），再把台账登记为 revoked 并返回 platformRevoked=true；重复执行时对已撤回分享幂等返回 alreadyRevoked=true；非 fd-pages 记录返回 PACK_DISTRIBUTION_PLATFORM_REVOKE_UNSUPPORTED
 - id: us-pack-distribute-iterate
   title: 用蓝图与变更记录持续迭代分发能力
   as_a: 平台维护者
@@ -182,3 +186,6 @@ history:
 - version: 3
   date: '2027-01-01'
   note: 新增发布台账（pack_distribution_releases + pack-distribution-api/1）：--record 发布后入账、facet distribute releases list/record/show/revoke 与 /api/pack-distribute/releases 四个 HTTP 路由，租户隔离与撤回审计；已把 model-training-workbench 的真实发布写入 facet 库并验证 list/show/revoke（SQL + 路由测试）。新增 ready 故事 us-pack-distribute-release-ledger。
+- version: 4
+  date: '2027-01-01'
+  note: 台账撤回联动 fd-pages：新增 fdPagesRevokeShare 与 CLI releases revoke --platform（真实撤回分享后入账、已撤回幂等），真实端到端验证 发布→入账→撤回→公网 404→清理；新增 ready 故事验收 A3。

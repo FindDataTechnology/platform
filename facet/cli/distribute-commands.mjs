@@ -30,7 +30,7 @@ import {
   PACK_DISTRIBUTION_API_SCHEMA,
   PACK_DISTRIBUTION_RELEASE_STATUSES,
 } from "../../lib/pack-distribution-release-store.js";
-import { fdPagesPublishAndRefresh, FdPagesCliError } from "../../lib/fd-pages-publisher.js";
+import { fdPagesPublishAndRefresh, fdPagesRevokeShare, FdPagesCliError } from "../../lib/fd-pages-publisher.js";
 
 export const DISTRIBUTE_USAGE = `usage: facet distribute <packDir|manifest.json> [options]
        facet distribute releases <list|record|show|revoke> [options]
@@ -62,13 +62,16 @@ releases options:
   facet distribute releases list [--pack-id <id>] [--target <id>] [--status ${PACK_DISTRIBUTION_RELEASE_STATUSES.join("|")}] [--limit N] [--tenant <id>] [--json]
   facet distribute releases record <release.json> [--target <id>] [--tenant <id>] [--actor <name>] [--json]
   facet distribute releases show <releaseId> [--tenant <id>] [--json]
-  facet distribute releases revoke <releaseId> [--reason <text>] [--tenant <id>] [--actor <name>] [--json]
+  facet distribute releases revoke <releaseId> [--reason <text>] [--platform] [--tenant <id>] [--actor <name>] [--json]
+
+  --platform：仅对 fd-pages 记录有效，调用 fd-pages revoke 真实撤回分享后再登记台账；
+  不加 --platform 时只登记台账撤回（platformRevoked=false）。
 
   环境变量：--publish 使用 FD_PAGES_URL、PAGES_API_TOKEN（或 FD_PAGES_TOKEN）；
   发布台账使用 FACET_NARRATIVE_DATABASE_URL / TIDE_PG_* / ~/.facet/tide-pg.env。`;
 
 function parseArgs(argv) {
-  const opts = { _: [], json: false, dryRun: false, record: false, help: false };
+  const opts = { _: [], json: false, dryRun: false, record: false, platform: false, help: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (!arg.startsWith("-")) {
@@ -89,6 +92,10 @@ function parseArgs(argv) {
     }
     if (arg === "--record") {
       opts.record = true;
+      continue;
+    }
+    if (arg === "--platform") {
+      opts.platform = true;
       continue;
     }
     const eq = arg.indexOf("=");
@@ -233,6 +240,7 @@ async function withReleaseStore(deps, fn) {
 async function runReleasesCommand(opts, deps) {
   const action = String(opts._[1] ?? "").trim();
   if (!action || opts.help) return { help: true };
+  if (opts.platform && action !== "revoke") throw new Error("--platform is only valid with `facet distribute releases revoke`");
   const tenantId = tenantFrom(opts, deps);
   const actor = actorFrom(opts, deps);
   return withReleaseStore(deps, async (store) => {
@@ -278,14 +286,49 @@ async function runReleasesCommand(opts, deps) {
     if (action === "revoke") {
       const id = opts._[2];
       if (!id) throw new Error("missing releaseId for `facet distribute releases revoke`");
+      const existing = await store.getRelease({ tenantId, id });
+      if (!existing) {
+        const err = new Error(`发布记录不存在：${id}`);
+        err.code = "PACK_DISTRIBUTION_RELEASE_NOT_FOUND";
+        throw err;
+      }
+      let platformResult = null;
+      if (opts.platform) {
+        if (existing.targetId !== "fd-pages" || !existing.siteId || !existing.shareId) {
+          const err = new Error(
+            `记录 ${id} 的目标不是可程序化撤回的 fd-pages（target=${existing.targetId || "unknown"}，需带 siteId/shareId）`,
+          );
+          err.code = "PACK_DISTRIBUTION_PLATFORM_REVOKE_UNSUPPORTED";
+          throw err;
+        }
+        const revokeShare = deps.fdPagesRevokeShare || fdPagesRevokeShare;
+        platformResult = await revokeShare(existing.siteId, existing.shareId, {
+          env: deps.env || process.env,
+          cliPath: opts.fdPagesCli || deps.fdPagesCli,
+          now: opts.now,
+        });
+      }
       const release = await store.revokeRelease({ tenantId, id, actor, reason: opts.reason || null });
+      if (!platformResult) {
+        return {
+          ok: true,
+          schema: PACK_DISTRIBUTION_API_SCHEMA,
+          tenantId,
+          release,
+          platformRevoked: false,
+          note: "已在发布台账登记撤回；平台侧分享/站点的撤销需由 fd-pages 等目标平台执行（可加 --platform 调用 fd-pages 撤回）",
+        };
+      }
       return {
         ok: true,
         schema: PACK_DISTRIBUTION_API_SCHEMA,
         tenantId,
         release,
-        platformRevoked: false,
-        note: "已在发布台账登记撤回；平台侧分享/站点的撤销需由 fd-pages 等目标平台执行",
+        platformRevoked: true,
+        platformRevocation: platformResult,
+        note: platformResult.alreadyRevoked
+          ? "fd-pages 分享此前已撤回（幂等确认）；台账已登记撤回"
+          : "已在 fd-pages 真实撤回分享并登记台账撤回",
       };
     }
     throw new Error(`unknown releases action '${action}' (supported: list, record, show, revoke)`);
@@ -333,6 +376,7 @@ export async function distributeMain(argv = [], deps = {}) {
     }
     if (opts._.length === 0) throw new Error("missing pack directory or manifest.json path");
     if (opts._.length > 1) throw new Error(`unexpected positional argument: ${opts._[1]}`);
+    if (opts.platform) throw new Error("--platform is only valid with `facet distribute releases revoke`");
     if (opts.publish && opts.publish !== "fd-pages") {
       throw new Error(`unknown --publish target '${opts.publish}' (supported: fd-pages)`);
     }

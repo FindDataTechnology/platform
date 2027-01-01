@@ -55,7 +55,7 @@ facet distribute <pack目录> --out <输出目录> --publish fd-pages --record -
 facet distribute releases list [--pack-id <id>] [--target fd-pages] [--status published|revoked] [--json]
 facet distribute releases record <release.json> [--tenant <id>] [--actor <name>] [--json]
 facet distribute releases show <releaseId> [--json]
-facet distribute releases revoke <releaseId> --reason "<原因>" [--json]
+facet distribute releases revoke <releaseId> --reason "<原因>" [--platform] [--json]
 ```
 
 `--publish fd-pages` 的真实流程：`preflight --strict` → `publish` 新站点，或对已有站点 `shares --site` 复用 active share → 用平台返回的 `publicUrl` 重建页面与二维码 → `version upload` 上传最终版本。返回结果中的 `publish.publicUrl` / `publish.qrUrl` 来自平台，`release.json` 的 `fd-pages` 目标标记 `status=published` 并带 `siteId`/`shareId`/`version`；其余目标保持 `ready`。
@@ -74,7 +74,7 @@ facet distribute releases revoke <releaseId> --reason "<原因>" [--json]
 - HTTP：`GET/POST /api/pack-distribute/releases`、`GET /api/pack-distribute/releases/:releaseId`、`POST /api/pack-distribute/releases/:releaseId/revoke`，按登录用户租户隔离（匿名 401、跨租户 403、缺 PG 503）。
 - 只接受 `status=published` 且带 http(s) `publicUrl` 的 `pack-distribution-plan/1`；ready-only 返回 `PACK_DISTRIBUTION_RELEASE_INVALID`。
 - 同租户同 pack/target/site/platformVersion 重复入账幂等；平台版本升级生成新记录。
-- revoke 只是台账审计登记，返回 `platformRevoked:false`，平台侧分享撤销仍需 fd-pages 执行。
+- revoke 默认只是台账审计登记（`platformRevoked:false`）；加 `--platform` 时仅对带 siteId/shareId 的 fd-pages 记录调用 fd-pages `revoke` 真实撤回分享后再入账，返回 `platformRevoked:true`，已撤回的分享幂等返回 `alreadyRevoked:true`。
 
 ## 边界
 

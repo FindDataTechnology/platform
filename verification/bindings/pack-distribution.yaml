@@ -101,6 +101,18 @@ bindings:
     file: facet/cli/distribute-commands.test.mjs
   - kind: node
     file: lib/pack-distribution-release-store.test.mjs
+- id: bind-pack-distribution-release-ledger-a3
+  blueprint: product-blueprints/pack-distribution.yaml
+  story: us-pack-distribute-release-ledger
+  scenario: A3
+  title: releases revoke --platform 真实撤回 fd-pages 分享并登记台账
+  evidenceMode: mixed
+  note: facet/cli/distribute-commands.test.mjs 覆盖 fdPagesRevokeShare（成功与已撤回幂等）及 CLI --platform（先真实撤回后入账、platformRevoked=true、--platform 仅限 revoke）；另于 2027-01-01 实测真实 fd-pages 发布→入账→--platform 撤回→公网链接 HTTP 200→404→重复撤回 alreadyRevoked=true→删除测试站点与台账测试租户，见 docs/pack-distribution.md 第 8 节。
+  tests:
+  - kind: node
+    file: facet/cli/distribute-commands.test.mjs
+  - kind: node
+    file: lib/pack-distribution-release-store.test.mjs
 - id: bind-pack-distribution-iterate-a1
   blueprint: product-blueprints/pack-distribution.yaml
   story: us-pack-distribute-iterate

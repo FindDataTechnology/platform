@@ -21,4 +21,5 @@
 - [x] 7.3 `facet/cli/distribute-commands.mjs`：`--record`、`--tenant/--actor` 与 `distribute releases list|record|show|revoke`
 - [x] 7.4 测试：store 单测、路由测试、CLI 台账/入账测试（共 26 条）
 - [x] 7.5 真实 PG 验证：真实发布 release.json 入账 facet 库（pdr_999e53fb7dd1c96c，published），list/show 可查；测试租户记录 revoke 后清理
-- [ ] 7.6 后续：台账管理面（前端列表/撤回按钮）与平台侧撤销联动（fd-pages revoke/delete）
+- [x] 7.6 平台侧撤回联动：`lib/fd-pages-publisher.js` 新增 `fdPagesRevokeShare`；CLI `releases revoke --platform` 真实撤回 fd-pages 分享后再入账，已撤回幂等；真实端到端验证（发布→入账→撤回→公网 404→清理）
+- [ ] 7.7 后续：台账管理面（前端列表/撤回按钮）与过期提示

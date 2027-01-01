@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { distributeMain } from "./distribute-commands.mjs";
+import { fdPagesRevokeShare } from "../../lib/fd-pages-publisher.js";
 
 async function invoke(argv, deps = {}) {
   const out = [];
@@ -116,7 +117,19 @@ if (cmd === "preflight") {
 } else if (cmd === "publish") {
   console.log(JSON.stringify({ site: { id: "sit_test_1", currentVersion: 1 }, share: { id: "sh_test_1", slug: "slug-test", url: "https://pages.example.test/p/slug-test/" } }));
 } else if (cmd === "shares") {
-  console.log(JSON.stringify({ shares: [{ id: "sh_test_1", slug: "slug-test", url: "https://pages.example.test/p/slug-test/", status: "active" }], total: 1 }));
+  const statusIdx = args.indexOf("--status");
+  const status = statusIdx >= 0 ? args[statusIdx + 1] : null;
+  if (status === "revoked" && process.env.FAKE_REVOKE_MODE === "already") {
+    console.log(JSON.stringify({ shares: [{ id: "sh_test_1", slug: "slug-test", status: "revoked" }], total: 1 }));
+  } else {
+    console.log(JSON.stringify({ shares: [{ id: "sh_test_1", slug: "slug-test", url: "https://pages.example.test/p/slug-test/", status: "active" }], total: 1 }));
+  }
+} else if (cmd === "revoke") {
+  if (process.env.FAKE_REVOKE_MODE === "already") {
+    console.error(JSON.stringify({ error: { code: "share_not_found", message: "active share not found" } }));
+    process.exit(1);
+  }
+  console.log(JSON.stringify({ ok: true, share: { id: args[2], status: "revoked" } }));
 } else if (cmd === "version" && args[1] === "upload") {
   console.log(JSON.stringify({ version: { version: 2 }, activated: true }));
 } else {
@@ -307,4 +320,92 @@ test("distribute releases record/list/show/revoke manages the ledger", async () 
 
   r = await invoke(["releases", "list", "--tenant", "t1", "--json"], { releaseStore: store });
   assert.equal(r.out[0].releases[0].status, "revoked");
+});
+
+
+test("fdPagesRevokeShare revokes a share and treats an already-revoked share as idempotent", async () => {
+  const packDir = fixturePack();
+  const fake = fakeFdPages(packDir);
+  const ok = fdPagesRevokeShare("sit_test_1", "sh_test_1", { env: fake.env, now: "2027-01-01T00:00:00.000Z" });
+  assert.equal(ok.revoked, true);
+  assert.equal(ok.alreadyRevoked, false);
+  assert.equal(ok.target, "fd-pages");
+  assert.equal(ok.siteId, "sit_test_1");
+  assert.equal(ok.shareId, "sh_test_1");
+  let calls = fs.readFileSync(fake.log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(calls.at(-1), ["revoke", "sit_test_1", "sh_test_1", "--json"]);
+
+  const again = fdPagesRevokeShare("sit_test_1", "sh_test_1", {
+    env: { ...fake.env, FAKE_REVOKE_MODE: "already" },
+    now: "2027-01-01T00:00:00.000Z",
+  });
+  assert.equal(again.revoked, true);
+  assert.equal(again.alreadyRevoked, true);
+  calls = fs.readFileSync(fake.log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(calls.at(-1), ["shares", "--site", "sit_test_1", "--status", "revoked", "--json"]);
+});
+
+test("distribute releases revoke --platform revokes fd-pages share and records ledger audit", async () => {
+  const { createMemoryPackDistributionReleaseStore } = await import("../../lib/pack-distribution-release-store.js");
+  const store = createMemoryPackDistributionReleaseStore();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `facet-dist-platform-revoke-${process.pid}-`));
+  const releaseFile = path.join(dir, "release.json");
+  fs.writeFileSync(
+    releaseFile,
+    JSON.stringify({
+      schema: "pack-distribution-plan/1",
+      generatedAt: "2027-01-01T10:00:00.000Z",
+      pack: { id: "pack-platform-1", name: "平台撤回测试 Pack", version: "1.0.0" },
+      share: { publicUrl: "https://pages.example.test/p/platform/" },
+      publish: {
+        target: "fd-pages",
+        siteId: "sit_platform",
+        shareId: "sh_platform",
+        slug: "platform",
+        publicUrl: "https://pages.example.test/p/platform/",
+        qrUrl: "https://pages.example.test/p/platform/qr.svg",
+        version: 1,
+        publishedAt: "2027-01-01T10:00:00.000Z",
+      },
+      targets: [
+        {
+          id: "fd-pages",
+          label: "fd-pages 静态托管",
+          status: "published",
+          siteId: "sit_platform",
+          shareId: "sh_platform",
+          publicUrl: "https://pages.example.test/p/platform/",
+          qrUrl: "https://pages.example.test/p/platform/qr.svg",
+          version: 1,
+          publishedAt: "2027-01-01T10:00:00.000Z",
+        },
+      ],
+    }),
+  );
+  const rec = await invoke(["releases", "record", releaseFile, "--tenant", "t1", "--json"], { releaseStore: store });
+  assert.equal(rec.code, 0, JSON.stringify(rec.out));
+  const id = rec.out[0].release.id;
+  const calls = [];
+  const r = await invoke(
+    ["releases", "revoke", id, "--tenant", "t1", "--actor", "carol", "--reason", "平台下线", "--platform", "--json"],
+    {
+      releaseStore: store,
+      fdPagesRevokeShare: async (siteId, shareId, opts) => {
+        calls.push({ siteId, shareId, now: opts.now ?? null });
+        return { target: "fd-pages", siteId, shareId, revoked: true, alreadyRevoked: false, revokedAt: "2027-01-01T00:00:00.000Z" };
+      },
+    },
+  );
+  assert.equal(r.code, 0, JSON.stringify(r.out));
+  assert.deepEqual(calls, [{ siteId: "sit_platform", shareId: "sh_platform", now: null }]);
+  assert.equal(r.out[0].platformRevoked, true);
+  assert.equal(r.out[0].platformRevocation.alreadyRevoked, false);
+  assert.equal(r.out[0].release.status, "revoked");
+  assert.equal(r.out[0].release.revokedBy, "carol");
+  assert.equal(r.out[0].release.revokeReason, "平台下线");
+  assert.match(r.out[0].note, /fd-pages 真实撤回/);
+
+  const bad = await invoke(["releases", "list", "--platform", "--tenant", "t1", "--json"], { releaseStore: store });
+  assert.equal(bad.code, 1);
+  assert.match(bad.out[0].error.message, /--platform is only valid/);
 });
