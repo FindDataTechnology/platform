@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: '2027-01-01'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -524,6 +524,12 @@ user_stories:
     when: 逐个从 /api/packs/<id> resolvedEndpoint 与 market-catalog.json configTemplate.url 两源比对一致后补 endpoint、patch 升版并 facet ability publish --channel stable
     then: 19 个新版全部发布成功（18 个 1.0.0→1.0.1、legal-research 1.2.0→1.2.1），云端复核 60 个 ability 无缺 endpoint；台账见 docs/ability-portfolio/ability-refs-endpoint-backfill-2027-01-01.md
 history:
+- version: 14
+  date: '2027-01-01'
+  note: deprecated 派生修复上生产：分支合入 gitee/main（c453ab0fc4 + 7dfee4002d 快照门解阻断）→ 快照 b4e563b
+    → facet-image 铸 facet-b4e563b → relay 到 ccr（digest ccba0899…）→ fd-infra-deploy gitee/main fe10428a 滚 all-services/prod/facet.yaml
+    → ArgoCD 同步 deploy/facet 1/1 → 线上 /api/abilities/erp-ledger deprecated=true、60 ability、legal-research@1.2.1 端点 2/2；
+    证据 docs/ability-portfolio/ability-refs-endpoint-backfill-2027-01-01.md §三。
 - version: 13
   date: '2027-01-01'
   note: 能力引用与端点回填收口：derive-ability-refs.py 加 --coverage server / --only-abilities（按 server 匹配、工具超集即全覆），
