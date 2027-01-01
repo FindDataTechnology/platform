@@ -42,6 +42,7 @@ const ROUTE_PATH = "/api/config";
 // res.json，最后把名字加到这里——三处都动，测试才绿。
 export const DEPLOYMENT_PARITY_FIELDS = Object.freeze([
   "documentsEnabled",
+  "zhiyuEnabled",
   "kernel",
   "packMarketplace",
   "assistantName",

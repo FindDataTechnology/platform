@@ -12,9 +12,12 @@ name: mobile-gates
 # api-backed 视口证据 lane（story: product-blueprints/frontend-solution.yaml#us-frontend-ci-evidence）:
 # 视口门判的是「用户真会看到的页面」，静态 origin 把每条 /api 都回 503，每页只剩
 # 「无法加载认证状态」错误卡（r23 起错误态一律不算通过）。所以 CI 在 ubuntu runner 上
-# 起两段真进程：本仓 server.js（PORT=3155，AUTH_MODE=none + 显式内存 work store）回答
-# /api；scripts/serve-spa-static.mjs --api 反代 /api/* + WS，同时服务刚构建的 web/dist。
-# 起来后必须 /api/health 200 {"ok":true} 且经代理也回 JSON（不回退 index.html）。
+# 起三段真进程：本仓 server.js（PORT=3155，AUTH_MODE=none + 显式内存 work store）回答
+# /api；独立 FACET 服务（facet/index.js，PORT=3156，SQLite 测试夹具）回答 /api/abilities
+# 等 FACET 托管读面，server.js 通过 FACET_BASE_URL 把它代理到同源；
+# scripts/serve-spa-static.mjs --api 反代 /api/* + WS，同时服务刚构建的 web/dist。
+# 起来后必须 /api/health 200 {"ok":true}、经代理 /api/abilities 200
+# {"schema":"ability-catalog/2",...} 且经代理 /api 回 JSON（不回退 index.html）。
 #
 # 随后对 11 条手机路径跑浅色 + 深色两跑（--scheme light / --scheme dark）：两跑各自把
 # md/json/截图写到 evidence/mobile-audit/ci-<sha>/，任一跑红即判红（两跑都先跑完，证据
@@ -114,6 +117,33 @@ jobs:
           done
           echo "playwright install failed after 3 attempts"; exit 1
 
+      # FACET hosted read surfaces: /api/abilities lives on the FACET service,
+      # not in the single-process gateway. Boot the real FACET process in its
+      # loopback + SQLite test-fixture posture, then point server.js at it via
+      # FACET_BASE_URL so /abilities renders a real ready catalog instead of a
+      # 404 error state covered by a console exemption.
+      - name: Boot FACET service (hosted abilities read face)
+        run: |
+          mkdir -p /tmp/mobile-ci/facet-data /tmp/mobile-ci/facet-home
+          (HOME=/tmp/mobile-ci/facet-home PLATFORM_DATA_DIR=/tmp/mobile-ci/facet-data \
+           PLATFORM_ALLOW_SQLITE_TESTS=1 AUTH_MODE=none HOST=127.0.0.1 PORT=3156 \
+           FACET_INTERNAL_TOKEN=ci-mobile-gates-facet-token LLM_API_KEY="" \
+           nohup node facet/index.js > /tmp/mobile-ci/facet.log 2>&1 &)
+          ok=0
+          for i in $(seq 1 120); do
+            if curl -sf -m 2 http://127.0.0.1:3156/api/health -o /tmp/mobile-ci/facet-health.json; then ok=1; break; fi
+            sleep 1
+          done
+          if [ "$ok" != "1" ]; then
+            echo "FACET did not become healthy in 120s"
+            tail -100 /tmp/mobile-ci/facet.log || true
+            exit 1
+          fi
+          cat /tmp/mobile-ci/facet-health.json
+          grep -q '"service":"facet"' /tmp/mobile-ci/facet-health.json
+          curl -sf -m 5 http://127.0.0.1:3156/api/abilities -o /tmp/mobile-ci/facet-abilities.json
+          grep -q '"ability-catalog/2"' /tmp/mobile-ci/facet-abilities.json
+
       # 真后端：本仓 server.js 的显式内存 work-store 形态（AUTH_MODE=none 单人 owner）。
       # health 不过就判红，不允许退回「静态 503 假绿」。
       - name: Boot api-backed backend (server.js)
@@ -121,6 +151,7 @@ jobs:
           mkdir -p /tmp/mobile-ci/data /tmp/mobile-ci/facet /tmp/mobile-ci/dsh
           (PORT=3155 HOST=127.0.0.1 AUTH_MODE=none PLATFORM_ALLOW_SQLITE_TESTS=1 \
            FACET_ROOT=/tmp/mobile-ci/facet FACET_WORK_STORE_BACKEND=memory \
+           FACET_BASE_URL=http://127.0.0.1:3156 FACET_INTERNAL_TOKEN=ci-mobile-gates-facet-token \
            PLATFORM_DATA_DIR=/tmp/mobile-ci/data DSH_HOME=/tmp/mobile-ci/dsh \
            MCP_CONFIG_PATH=/tmp/mobile-ci/data/mcp.json LLM_API_KEY="" \
            nohup node server.js > /tmp/mobile-ci/server.log 2>&1 &)
@@ -136,6 +167,23 @@ jobs:
           fi
           cat /tmp/mobile-ci/health.json
           grep -q '"ok":true' /tmp/mobile-ci/health.json
+          # /api/health only says the HTTP process is up. /api/ready flips 200
+          # only after the dsh runtime is initialized; pages opened before that
+          # get an "Agent is still initializing" WS error from set_model/list_models.
+          ready=0
+          for i in $(seq 1 120); do
+            if curl -sf -m 2 http://127.0.0.1:3155/api/ready -o /tmp/mobile-ci/ready.json; then ready=1; break; fi
+            sleep 1
+          done
+          if [ "$ready" != "1" ]; then
+            echo "backend did not become ready (/api/ready) in 120s"
+            tail -100 /tmp/mobile-ci/server.log || true
+            exit 1
+          fi
+          cat /tmp/mobile-ci/ready.json
+          grep -q '"ready":true' /tmp/mobile-ci/ready.json
+          curl -sf -m 5 http://127.0.0.1:3155/api/abilities -o /tmp/mobile-ci/gateway-abilities.json
+          grep -q '"ability-catalog/2"' /tmp/mobile-ci/gateway-abilities.json
 
       - name: Serve built web with /api proxy (api-backed lane)
         run: |
@@ -152,6 +200,15 @@ jobs:
           fi
           # 经代理 /api 必须是真后端 JSON（不是 index.html 回落）
           grep -q '"ok":true' /tmp/mobile-ci/proxied-health.json
+          # /abilities 走 server.js → FACET 真接口；单进程 /api/warm no-op 202；
+          # 未挂智语的通知轮询由 /api/config.zhiyuEnabled=false 关掉，不再制造 404。
+          curl -sf -m 5 http://127.0.0.1:4180/api/abilities -o /tmp/mobile-ci/proxied-abilities.json
+          grep -q '"ability-catalog/2"' /tmp/mobile-ci/proxied-abilities.json
+          warm_code=$(curl -s -m 5 -o /tmp/mobile-ci/proxied-warm.json -w '%{http_code}' \
+            -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:4180/api/warm)
+          test "$warm_code" = "202"
+          curl -sf -m 5 http://127.0.0.1:4180/api/config -o /tmp/mobile-ci/proxied-config.json
+          grep -q '"zhiyuEnabled":false' /tmp/mobile-ci/proxied-config.json
           curl -sf -m 5 http://127.0.0.1:4180/ -o /dev/null
 
       - name: Viewport gate — api-backed light + dark (11 routes each)
@@ -219,5 +276,6 @@ jobs:
             evidence/mobile-audit/ci-${{ github.sha }}
             /tmp/mobile-ci/server.log
             /tmp/mobile-ci/spa.log
+            /tmp/mobile-ci/facet.log
           retention-days: 30
           if-no-files-found: warn

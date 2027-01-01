@@ -167,7 +167,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
   };
   // The deployment's own name (ASSISTANT_NAME) wins over the localized default.
   const { brand } = useBranding();
-  const { resolvedLayout, documentsEnabled, memoryEnabled } = useAppConfig();
+  const { resolvedLayout, documentsEnabled, memoryEnabled, zhiyuEnabled } = useAppConfig();
   // The nav renders from the server-resolved layout (layout-configuration).
   // A server that predates the field (null) falls back to the factory snapshot
   // — byte-identical to the pre-change hardcoded list. The desktop-only
@@ -763,10 +763,17 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
 
   // Zhiyu unread (add-zhiyu-room): the in-app notification lane's unread
   // counter over the 智语 nav item. Same light-poll posture as the fleets
-  // badge; on non-zhiyu deployments the route 404s and the badge stays silent.
+  // badge. The deployment flag (`/api/config.zhiyuEnabled`) tells whether the
+  // route exists at all: polling a single-process deployment without the zhiyu
+  // shell only produces a 404 console error on every page. Older servers omit
+  // the flag and keep the previous optimistic behavior.
   const [zhiyuUnread, setZhiyuUnread] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: location.pathname re-arms the poll on navigation — an intentional trigger, not a value this effect reads
   useEffect(() => {
+    if (!zhiyuEnabled) {
+      setZhiyuUnread(0);
+      return;
+    }
     let alive = true;
     const fetchUnread = async () => {
       try {
@@ -784,7 +791,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
       alive = false;
       clearInterval(timer);
     };
-  }, [location.pathname]);
+  }, [location.pathname, zhiyuEnabled]);
 
   // Immediate badge clear (openspec: polish-web-surfaces, zhiyu-room 通知与触达):
   // the zhiyu page marks the lane read on view and broadcasts the fresh count,

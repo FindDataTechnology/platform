@@ -42,7 +42,11 @@ test("allowlist: the checked-in file is valid and every entry is narrowed to a c
   const doc = readAllowlist();
   assert.equal(doc.schema, CONSOLE_ALLOWLIST_SCHEMA);
   assert.deepEqual(validateConsoleAllowlist(doc), []);
-  assert.ok(doc.entries.length >= 3);
+  // The api-backed CI lane now boots a real FACET service for /api/abilities,
+  // answers POST /api/warm with a single-process 202, and skips the optional
+  // zhiyu poll via /api/config.zhiyuEnabled=false — no loopback waiver should
+  // be needed for the 11-route gate to stay green.
+  assert.equal(doc.entries.length, 0, "checked-in allowlist must stay empty; fix the loopback environment instead of waiving a route");
   for (const e of doc.entries) {
     assert.equal(e.condition, "loopback", `${e.id} 必须限定回环跑法，否则等于对生产也豁免`);
     assert.ok(String(e.review || "").length > 8, `${e.id} 缺 review（什么时候删）`);
@@ -182,9 +186,18 @@ test("console verdict: echoes are separated from exemptions", () => {
   assert.equal(allowed.violations[0].kind, "console-error");
 });
 
+const wsAllowEntry = {
+  id: "loopback-ws-root-200",
+  kind: "console",
+  condition: "loopback",
+  pattern: "^WebSocket connection to 'ws://127\\.0\\.0\\.1:\\d+/' failed: Error during WebSocket handshake: Unexpected response code: 200$",
+  reason: "合成用例：验证回环 WS 握手 200 回声可由窄条目豁免（真清单保持为空）",
+  review: "仅测试内使用，不对真的 checked-in 清单放行",
+};
+
 test("console verdict: WebSocket handshake failure is a violation unless a loopback entry matches it", () => {
   const text = "WebSocket connection to 'ws://127.0.0.1:4180/' failed: Error during WebSocket handshake: Unexpected response code: 200";
-  const allow = readAllowlist().entries;
+  const allow = [wsAllowEntry];
   const loop = classifyConsole({ consoleErrors: [text], allowlist: allow, loopback: true });
   assert.equal(loop.violations.length, 0);
   assert.deepEqual(loop.usedEntries, ["loopback-ws-root-200"]);
@@ -208,7 +221,7 @@ test("evaluatePage: a rendered page with an exempted loopback console error pass
     url: "http://127.0.0.1:4180/",
     measurement,
     scheme: "light",
-    consoleAllowlist: readAllowlist().entries,
+    consoleAllowlist: [wsAllowEntry],
     loopback: true,
   });
   assert.equal(allowed.ok, true, allowed.violations.map((v) => v.message).join(" ; "));

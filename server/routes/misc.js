@@ -675,6 +675,11 @@ export function registerMiscRoutes(ctx) {
     });
     res.json({
       documentsEnabled: db.isDbReady(),
+      // Whether `/api/zhiyu/notifications` has a serving backend: hosted cells
+      // proxy it to their gateway, self-hosted single-process deployments mount
+      // the local zhiyu kernel only when zhiyu PG is configured. The web skips
+      // polling this optional lane when false instead of provoking a 404.
+      zhiyuEnabled: Boolean(ctx.CLOUD_MODE || ctx.zhiyuLocal),
       // The memory service is configured for this deployment (env-driven, like
       // fd-knowledge at boot). The web uses it to reveal the pack-declared
       // memory face when no pack declares it.

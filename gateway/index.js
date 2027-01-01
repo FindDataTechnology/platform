@@ -321,6 +321,11 @@ app.get("/api/config", async (req, res, next) => {
   if (resolveUser(req)?.email) return next();
   res.json({
     documentsEnabled: true,
+    // The gateway owns the zhiyu room kernel and `/api/zhiyu/notifications`
+    // (registerZhiyuRoutes below), so the unread poll is always serviceable on
+    // a gateway-fronted deployment. A single-process deployment reports its
+    // own zhiyu mount state from server/routes/misc.js.
+    zhiyuEnabled: true,
     // Substrate kernel seam status (facet-substrate-kernel). Declared HERE as
     // well as in the cell's /api/config for the same multi-entrypoint reason as
     // `ownerInbox` below: the web reads /api/config once at boot from the

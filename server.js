@@ -412,6 +412,13 @@ ctx.logtoAuth?.register(app);
 app.get("/api/health", (_req, res) => {
   res.status(200).json({ ok: true, ...healthIdentity(ctx.logtoAuth) });
 });
+// The browser fires an intent pre-warm on mount/focus. Hosted deployments
+// handle it in the gateway (it wakes the user's cell); a single-process
+// deployment has no cell to wake, so answer the same best-effort 202 instead
+// of letting the call land on the SPA fallback as a 404 console error.
+app.post("/api/warm", jsonBodyParser, (_req, res) => {
+  res.status(202).json({ ok: true, warmed: false, reason: "single-process" });
+});
 // FACET domain solution-ops read model (anonymous, sanitized aggregates only).
 // Mounted before the session gate for the same reason /api/health is: it is
 // a public read-only projection consumed by FACET's public ops endpoint, never

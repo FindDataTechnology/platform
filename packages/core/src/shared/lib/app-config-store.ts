@@ -15,6 +15,10 @@ export interface AppConfig {
   // gate terminal verdicts on configLoaded (distinguish-market-transient).
   configLoaded: boolean;
   documentsEnabled: boolean;
+  // Whether `/api/zhiyu/notifications` has a serving backend. False on a
+  // single-process deployment without the local zhiyu kernel; older servers
+  // omit the field and keep the previous optimistic poll behavior.
+  zhiyuEnabled: boolean;
   // Whether the deployment's memory service is configured (memoryEnabled).
   // Absent on an older server ⇒ false; the memory face then stays hidden
   // unless a pack declares it.
@@ -81,7 +85,7 @@ export interface AppConfig {
   copilotCards: Partial<Record<"chat" | "dock" | "fleets" | "zhiyu" | "wanxing", unknown>>;
 }
 
-let config: AppConfig = { configLoaded: false, documentsEnabled: true, memoryEnabled: false, assistantName: null, companyName: null, brandIconUrl: null, loginFooterText: null, loginHero: null, packMarketplace: false, roles: null, resolvedLayout: null, voice: null, meeting: null, lineBoardsEnabled: false, tideBoardUrl: null, copilotEnabled: true, compositionModesVisible: false, copilotCards: {} };
+let config: AppConfig = { configLoaded: false, documentsEnabled: true, zhiyuEnabled: true, memoryEnabled: false, assistantName: null, companyName: null, brandIconUrl: null, loginFooterText: null, loginHero: null, packMarketplace: false, roles: null, resolvedLayout: null, voice: null, meeting: null, lineBoardsEnabled: false, tideBoardUrl: null, copilotEnabled: true, compositionModesVisible: false, copilotCards: {} };
 const listeners = new Set<() => void>();
 
 function emit(next: AppConfig) {
@@ -141,6 +145,7 @@ export async function loadAppConfig(
     emit({
       configLoaded: true,
       documentsEnabled: body?.documentsEnabled ?? true,
+      zhiyuEnabled: body?.zhiyuEnabled !== false,
       memoryEnabled: body?.memoryEnabled === true,
       assistantName: str(body?.assistantName),
       companyName: str(body?.companyName),
