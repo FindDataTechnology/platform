@@ -159,10 +159,12 @@ bindings:
   scenario: A8
   title: HTTP 面每入口都过权限判定，缺密钥不兜底
   evidenceMode: mock
-  note: 用假 app 注册真实路由处理器；401/403(decisionId)/503 与 metering 写入的 subject 强制取自已认证身份。PG 多实例并发不进 gate。
+  note: 用假 app 注册真实路由处理器；401/403(decisionId)/503 与 metering 写入的 subject 强制取自已认证身份。PG 多实例并发不进 gate。dashboard-rbac 同步改为 15 个已知动作（新增 5 个 cloud access 动作）。
   tests:
   - kind: node
     file: test/ability-cloud-access-routes.test.mjs
+  - kind: node
+    file: test/dashboard-rbac.test.mjs
 - id: bind-ability-metering-1
   blueprint: product-blueprints/ability-layer.yaml
   story: us-ability-metering-data-model
