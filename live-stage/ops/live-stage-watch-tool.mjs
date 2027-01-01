@@ -98,8 +98,10 @@ export async function runWatch() {
 
   let doctorOut = "";
   let doctorCode = 0;
+  // 分层布局（仓内版）doctor 在 <StageRoot>/ops/doctor.mjs；旧扁平布局仍在 <StageRoot>/doctor.mjs
+  const doctorPath = [path.join(ROOT, "ops", "doctor.mjs"), path.join(ROOT, "doctor.mjs")].find((p) => fs.existsSync(p)) || path.join(ROOT, "ops", "doctor.mjs");
   try {
-    doctorOut = execFileSync(process.execPath, [path.join(ROOT, "doctor.mjs")], {
+    doctorOut = execFileSync(process.execPath, [doctorPath], {
       cwd: ROOT,
       encoding: "utf8",
       timeout: 90000,

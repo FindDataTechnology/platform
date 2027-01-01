@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小研 · 语料看板</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{--bg:#07110f;--panel:#0d1a17;--panel2:#10221e;--line:#1d3a33;--line2:#2a544a;--text:#e8f5f1;--muted:#7fa39b;--dim:#56756e;--acc:#2ee6a6;--acc2:#8ff0cf;--warn:#ffb347;--bad:#ff6b6b;--blue:#62b6ff;--purple:#c39bff}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 10% -10%,#0e2a23 0%,transparent 60%),var(--bg);color:var(--text);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",Segoe UI,Roboto,sans-serif}
+  a{color:var(--acc)}
+  header{padding:22px 28px 12px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
+  .brand{display:flex;gap:14px;align-items:center}
+  .logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#2ee6a6,#0e7a5b);box-shadow:0 0 22px rgba(46,230,166,.35);display:flex;align-items:center;justify-content:center;font-weight:800;color:#03140f;font-size:18px}
+  h1{font-size:20px;margin:0;letter-spacing:.5px}
+  .sub{color:var(--muted);font-size:12px;margin-top:2px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{background:var(--panel);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:4px 11px;font-size:12px;white-space:nowrap}
+  .chip b{color:var(--text);font-weight:600}
+  .chip.good b{color:var(--acc)}
+  nav{display:flex;gap:4px;padding:10px 24px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  nav button{background:none;border:none;color:var(--muted);padding:9px 14px 11px;font-size:13.5px;cursor:pointer;border-bottom:2px solid transparent;border-radius:6px 6px 0 0}
+  nav button:hover{color:var(--text);background:rgba(46,230,166,.05)}
+  nav button.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:600}
+  nav .cnt{display:inline-block;margin-left:5px;font-size:11px;background:var(--panel2);border-radius:999px;padding:0 6px;color:var(--muted)}
+  main{padding:18px 24px 60px;max-width:1500px;margin:0 auto}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  input,select,textarea{background:#081614;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font:inherit;outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0 2px rgba(46,230,166,.12)}
+  .search{flex:1;min-width:200px;max-width:380px}
+  .btn{background:var(--panel2);border:1px solid var(--line2);color:var(--text);border-radius:8px;padding:8px 13px;cursor:pointer;font-size:13px;white-space:nowrap}
+  .btn:hover{border-color:var(--acc);color:var(--acc2)}
+  .btn.primary{background:linear-gradient(135deg,#1fbf8a,#0e8a66);border-color:#1fbf8a;color:#03140f;font-weight:700}
+  .btn.primary:hover{filter:brightness(1.08);color:#03140f}
+  .btn.small{padding:4px 10px;font-size:12px}
+  .btn.ghost{background:transparent}
+  .btn.danger:hover{border-color:var(--bad);color:var(--bad)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:12px}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:12px;padding:13px 15px;display:flex;flex-direction:column;gap:7px;position:relative}
+  .card:hover{border-color:var(--line2)}
+  .card .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .id{font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:13.5px;color:var(--acc2);letter-spacing:.2px}
+  .badge{font-size:11px;border-radius:999px;padding:1px 8px;border:1px solid var(--line2);color:var(--muted);background:#0a1916}
+  .badge.cat{color:var(--blue);border-color:#1d3c55}
+  .badge.core{color:var(--acc);border-color:#1c5c48;background:#0b2a22}
+  .badge.normal{color:var(--muted)}
+  .keys{display:flex;flex-wrap:wrap;gap:5px}
+  .k{font-size:11.5px;background:#0a1916;border:1px solid var(--line);color:var(--muted);border-radius:6px;padding:1px 7px}
+  .k.ent{color:var(--purple);border-color:#3a2a54}
+  .hook{color:var(--muted)}
+  .body{font-size:14.5px;line-height:1.65}
+  .cta{color:var(--acc2);font-size:13.5px;opacity:.95}
+  .meta{display:flex;justify-content:space-between;align-items:center;color:var(--dim);font-size:11.5px;margin-top:2px}
+  .card .actions{display:flex;gap:6px}
+  .empty{color:var(--muted);padding:30px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .row{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:center;justify-content:space-between}
+  .row .no{font-family:monospace;color:var(--warn);font-size:12.5px;min-width:28px}
+  .row .q{flex:1}
+  .row .who{color:var(--dim);font-size:12px}
+  .section-title{font-size:13px;color:var(--muted);letter-spacing:1px;margin:20px 0 8px;text-transform:uppercase}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px}
+  th{color:var(--muted);font-weight:600;font-size:12px;background:#0a1815}
+  tr:last-child td{border-bottom:none}
+  tr.active td{background:rgba(46,230,166,.06)}
+  pre.log{background:#06100e;border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:#b9d8d0;font:12px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;max-height:340px;overflow:auto}
+  .recipe{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 15px;margin-bottom:10px}
+  .recipe h3{margin:0 0 4px;font-size:14px;color:var(--acc2)}
+  .recipe .v{color:var(--muted);font-size:12.5px;margin:2px 0 0}
+  .recipe .v b{color:var(--dim);font-weight:400;margin-right:6px}
+  /* modal */
+  .mask{position:fixed;inset:0;background:rgba(1,8,6,.72);backdrop-filter:blur(3px);display:none;align-items:flex-start;justify-content:center;z-index:50;overflow:auto;padding:40px 16px}
+  .mask.on{display:flex}
+  .modal{background:var(--panel2);border:1px solid var(--line2);border-radius:14px;width:min(760px,100%);padding:18px 20px 16px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .modal h2{margin:0 0 10px;font-size:16px}
+  .form{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+  .form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+  .form .full{grid-column:1/-1}
+  .form textarea{resize:vertical;min-height:58px;line-height:1.5}
+  .modal .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;align-items:center}
+  .modal .hint{color:var(--dim);font-size:12px;margin-right:auto}
+  .lintbox{grid-column:1/-1;background:#06100e;border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:12px/1.55 ui-monospace,Consolas,monospace;white-space:pre-wrap;color:#b9d8d0;max-height:180px;overflow:auto}
+  .lintbox.bad{border-color:#6b2b2b;color:#ffb3b3}
+  #toast{position:fixed;right:20px;bottom:20px;z-index:99;display:flex;flex-direction:column;gap:8px}
+  .toast{background:#0e2620;border:1px solid var(--acc);color:var(--text);padding:10px 14px;border-radius:10px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:420px}
+  .toast.bad{border-color:var(--bad);background:#2a1414}
+  .pill{font-size:11px;padding:1px 7px;border-radius:999px;background:#0b2a22;color:var(--acc);border:1px solid #1c5c48}
+  @media (max-width:720px){.grid{grid-template-columns:1fr}.form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">研</div>
+    <div>
+      <h1>小研 · 语料看板</h1>
+      <div class="sub">寻数 FINDData · live-stage 直播语料（intro-corpus）· 实时读取 D:\live-stage\content</div>
+    </div>
+  </div>
+  <div class="chips" id="chips"></div>
+</header>
+<nav id="nav">
+  <button data-tab="live" class="on">直播语料<span class="cnt" id="c-live">-</span></button>
+  <button data-tab="hall">会场语料<span class="cnt" id="c-hall">-</span></button>
+  <button data-tab="followups">待补问题<span class="cnt" id="c-fu">-</span></button>
+  <button data-tab="versions">版本与切换</button>
+  <button data-tab="recipes">配方</button>
+  <button data-tab="changelog">变更记录</button>
+</nav>
+<main>
+  <div id="view"></div>
+</main>
+
+<div class="mask" id="mask">
+  <div class="modal">
+    <h2 id="m-title">编辑条目</h2>
+    <div class="form" id="m-form">
+      <label>id（稳定标识）<input id="f-id"></label>
+      <label>分类 cat<select id="f-cat"></select></label>
+      <label>层级 tier<select id="f-tier"><option value="core">core（优先，固定话术）</option><option value="normal">normal</option></select></label>
+      <label>意图 intent（可选，如 browse:products / web:home / video:tide-v5）
+        <input id="f-intent" placeholder="留空=无舞台动作"></label>
+      <label class="full">触发词 match.k（逗号或换行分隔）
+        <input id="f-k" placeholder="例如：壹座,base,工作台"></label>
+      <label class="full">对象名 match.ent（命中加权 +12）
+        <input id="f-ent" placeholder="例如：壹座"></label>
+      <label class="full">排除词 match.not（可选）
+        <input id="f-not"></label>
+      <label class="full">hook 开场
+        <textarea id="f-hook"></textarea></label>
+      <label class="full">body 正文（短版，默认念这条；结尾要有句号）
+        <textarea id="f-body" style="min-height:70px"></textarea></label>
+      <label class="full">bodyFull 长版正文（观众说「详细讲讲」时念，可空）
+        <textarea id="f-bodyfull"></textarea></label>
+      <label class="full">cta 收尾
+        <textarea id="f-cta"></textarea></label>
+      <div class="lintbox" id="m-lint" style="display:none"></div>
+    </div>
+    <div class="foot">
+      <span class="hint" id="m-hint">保存会生成新版本快照 → 跑 lint 门禁（不过自动回滚）→ 后台预生成语音</span>
+      <button class="btn" onclick="closeModal()">取消</button>
+      <button class="btn primary" id="m-save" onclick="saveModal()">保存并生效</button>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+let S = null;           // /api/state
+let TAB = 'live';
+let HALL_ACTIVE = false; // tab hall=false 只在会场语料视图
+let modalCtx = null;     // {mode:'create'|'update', scene, origId, followupNo}
+const CATS = ['product','capability','company','compare','commercial','demo','smalltalk','video','fallback'];
+const DEFAULT_RECIPE_CATS = CATS;
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtTime = (ts) => { if (!ts) return ''; const d = new Date(ts); return isNaN(d) ? '' : d.toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(/\//g, '-'); };
+const toast = (msg, bad) => { const d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.textContent = msg; $('#toast').appendChild(d); setTimeout(() => d.remove(), bad ? 6000 : 3500); };
+
+async function refresh() {
+  const r = await fetch('/api/state'); S = await r.json(); render();
+}
+function activeScene() { return TAB === 'hall' ? 'hall' : 'live'; }
+function curCorpus() { return TAB === 'hall' ? S.hall : S.live; }
+
+function render() {
+  // chips
+  const liveN = S.live ? S.live.items.length : 0;
+  const hallN = S.hall ? S.hall.items.length : 0;
+  $('#chips').innerHTML = [
+    `<span class="chip good"><b>${liveN}</b> 条直播范本</span>`,
+    `<span class="chip">直播 <b>v${esc(S.live && S.live.version)}</b> · ${esc(S.active.live)}</span>`,
+    `<span class="chip">会场 <b>${hallN}</b> 条</span>`,
+    `<span class="chip">待补 <b>${S.followups.length}</b></span>`,
+    `<span class="chip">语音缓存 <b>${S.tts}</b> mp3</span>`,
+    S.pregen && S.pregen.running ? '<span class="chip good"><b>语音预生成中…</b></span>' : ''
+  ].join('');
+  $('#c-live').textContent = liveN; $('#c-hall').textContent = hallN; $('#c-fu').textContent = S.followups.length;
+  const v = $('#view');
+  if (TAB === 'live' || TAB === 'hall') v.innerHTML = corpusView(TAB);
+  else if (TAB === 'followups') v.innerHTML = followupsView();
+  else if (TAB === 'versions') v.innerHTML = versionsView();
+  else if (TAB === 'recipes') v.innerHTML = recipesView();
+  else v.innerHTML = `<pre class="log">${esc(S.changelog || '（无）')}</pre>`;
+  if (TAB === 'live' || TAB === 'hall') bindCorpus();
+}
+
+function corpusView(scene) {
+  const c = scene === 'hall' ? S.hall : S.live;
+  if (!c) return `<div class="empty">没有语料</div>`;
+  return `
+  <div class="toolbar">
+    <input class="search" id="q" placeholder="搜索 id / 触发词 / 话术…" oninput="renderCards()">
+    <select id="fcat" onchange="renderCards()"><option value="">全部分类</option>${CATS.map(x => `<option>${x}</option>`).join('')}</select>
+    <select id="ftier" onchange="renderCards()"><option value="">全部层级</option><option value="core">core</option><option value="normal">normal</option></select>
+    <span class="chip" id="shown"></span>
+    <span style="flex:1"></span>
+    <button class="btn primary" onclick="openCreate()">＋ 新增条目</button>
+  </div>
+  <div class="grid" id="grid"></div>`;
+}
+function bindCorpus() { renderCards(); }
+
+function renderCards() {
+  const c = curCorpus(); if (!c) return;
+  const q = ($('#q')?.value || '').trim().toLowerCase();
+  const fc = $('#fcat')?.value || '', ft = $('#ftier')?.value || '';
+  const items = c.items.filter(it => {
+    if (fc && it.cat !== fc) return false;
+    if (ft && (it.tier || 'normal') !== ft) return false;
+    if (!q) return true;
+    const hay = [it.id, it.cat, it.hook, it.body, it.bodyFull, it.cta, (it.match?.k || []).join(' '), (it.match?.ent || []).join(' ')].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  const shown = $('#shown'); if (shown) shown.textContent = `${items.length} / ${c.items.length} 条`;
+  const g = $('#grid'); if (!g) return;
+  if (!items.length) { g.innerHTML = `<div class="empty" style="grid-column:1/-1">没有匹配的条目</div>`; return; }
+  g.innerHTML = items.map(it => {
+    const k = (it.match?.k || []), ent = (it.match?.ent || []);
+    const len = [it.hook, it.body, it.cta].filter(Boolean).join('').length;
+    return `<div class="card">
+      <div class="top">
+        <span class="id">${esc(it.id)}</span>
+        <span class="badge cat">${esc(it.cat)}</span>
+        <span class="badge ${it.tier === 'core' ? 'core' : 'normal'}">${esc(it.tier || 'normal')}</span>
+        ${it.intent ? `<span class="badge" style="color:var(--warn);border-color:#4d3a1d">${esc(it.intent)}</span>` : ''}
+        <span style="flex:1"></span>
+        <button class="btn small ghost" onclick="openEdit('${esc(it.id)}')">编辑</button>
+      </div>
+      <div class="keys">${[...k.map(x => `<span class="k">${esc(x)}</span>`), ...ent.map(x => `<span class="k ent">★ ${esc(x)}</span>`)].join('')}</div>
+      ${it.hook ? `<div class="hook">${esc(it.hook)}</div>` : ''}
+      <div class="body">${esc(it.body)}</div>
+      ${it.cta ? `<div class="cta">${esc(it.cta)}</div>` : ''}
+      <div class="meta"><span>${len} 字${it.bodyFull ? '（含长版）' : ''}</span><span>${esc(it.id)}</span></div>
+    </div>`;
+  }).join('');
+}
+
+function followupsView() {
+  if (!S.followups.length) return `<div class="empty">没有待补问题 🎉</div>`;
+  return `<div class="list">${S.followups.map(f => `
+    <div class="row">
+      <span class="no">#${f.no}</span>
+      <div class="q"><div>${esc(f.text)}</div><div class="who">${esc(f.user || '匿名')} · ${fmtTime(f.ts)}</div></div>
+      <button class="btn small primary" onclick="openFromFollowup(${Number(f.no)})">写答案 →</button>
+      <button class="btn small ghost danger" onclick="dismissFollowup(${Number(f.no)})">忽略</button>
+    </div>`).join('')}</div>
+    <p style="color:var(--dim);font-size:12px">「写答案」会新建一条直播语料条目，保存过 lint 后自动从待补里移除。</p>`;
+}
+
+function versionsView() {
+  const active = S.active;
+  return `
+  <div class="section-title">当前生效</div>
+  <table><tr><th>场景</th><th>语料文件</th><th>版本</th><th>条数</th></tr>
+    <tr><td>直播 live</td><td>${esc(active.live)}</td><td>v${esc(S.live?.version)}</td><td>${S.live?.items.length}</td></tr>
+    <tr><td>会场 hall</td><td>${esc(active.hall)}</td><td>v${esc(S.hall?.version)}</td><td>${S.hall?.items.length}</td></tr>
+    <tr><td>会议 meeting</td><td>${esc(active.meeting)}（复用直播语料 + scenes/meeting.json 声层）</td><td>v${esc((active.meeting === active.live ? S.live : S.hall)?.version)}</td><td>-</td></tr>
+  </table>
+  <div class="section-title">所有语料版本（旧版本保留，可一行回滚）</div>
+  <table><tr><th>文件</th><th>语料</th><th>版本</th><th>条数</th><th>日期</th><th></th></tr>
+    ${S.corpora.map(c => {
+      const isLiveActive = c.file === S.active.live, isHallActive = c.file === S.active.hall;
+      return `<tr class="${isLiveActive || isHallActive ? 'active' : ''}">
+        <td style="font-family:monospace">${esc(c.file)} ${isLiveActive ? '<span class="pill">直播生效中</span>' : ''}${isHallActive ? '<span class="pill">会场生效中</span>' : ''}</td>
+        <td>${esc(c.corpus)}</td><td>v${esc(c.version)}</td><td>${c.count}</td><td>${esc(c.updatedAt || '')}</td>
+        <td>${(c.corpus === 'live' && !isLiveActive) ? `<button class="btn small" onclick="switchVersion('live','${esc(c.file)}')">切到此版本</button>` : ''}
+            ${(c.corpus === 'hall' && !isHallActive) ? `<button class="btn small" onclick="switchVersion('hall','${esc(c.file)}')">切到此版本</button>` : ''}</td></tr>`;
+    }).join('')}
+  </table>
+  <div class="section-title">工具</div>
+  <div class="toolbar">
+    <button class="btn" onclick="runLint()">跑 lint（直播语料）</button>
+    <button class="btn" onclick="runPregen()">重新预生成语音</button>
+    <span class="chip" id="pregen-chip">${S.pregen?.running ? '语音预生成中…' : (S.pregen?.finishedAt ? ('上次预生成 ' + (S.pregen.ok ? '成功' : '失败') + ' · ' + fmtTime(S.pregen.finishedAt)) : '未运行')}</span>
+  </div>
+  <pre class="log" id="tool-log" style="display:none"></pre>
+  <div class="section-title">场景声层</div>
+  <pre class="log">${esc(Object.entries(S.scenes || {}).map(([k, v]) => k + ': replace ' + Object.keys(v.replace || {}).length + ' 条' + (v.scene ? ' · ' + v.scene : '')).join('\n'))}</pre>`;
+}
+
+function recipesView() {
+  const rec = S.recipes?.recipes || {};
+  return `<div class="toolbar"><span class="chip">recipes v${esc(S.recipes?.version)} · ${Object.keys(rec).length} 套</span></div>` +
+    Object.entries(rec).map(([k, v]) => `<div class="recipe">
+      <h3>${esc(k)}</h3>
+      ${v.hook !== undefined ? `<p class="v"><b>hook</b>${Array.isArray(v.hook) ? v.hook.map(esc).join(' ｜ ') : esc(v.hook)}</p>` : ''}
+      ${v.cta !== undefined ? `<p class="v"><b>cta</b>${Array.isArray(v.cta) ? v.cta.map(esc).join(' ｜ ') : esc(v.cta)}</p>` : ''}
+      ${v.demo ? `<p class="v"><b>demo</b>${esc(JSON.stringify(v.demo))}</p>` : ''}
+    </div>`).join('');
+}
+
+// ---- modal ----
+function fillCats(sel) { const cats = Object.keys(S.recipes?.recipes || {}); $('#f-cat').innerHTML = [...new Set([...DEFAULT_RECIPE_CATS, ...cats])].map(c => `<option>${c}</option>`).join(''); if (sel) $('#f-cat').value = sel; }
+function showModal(title) { $('#m-title').textContent = title; $('#m-lint').style.display = 'none'; $('#mask').classList.add('on'); }
+function closeModal() { $('#mask').classList.remove('on'); modalCtx = null; }
+
+function openCreate(prefill) {
+  modalCtx = { mode: 'create', scene: activeScene(), origId: null, followupNo: null, extra: {} };
+  fillCats('capability'); $('#f-tier').value = 'normal';
+  ['f-id', 'f-k', 'f-ent', 'f-not', 'f-hook', 'f-body', 'f-bodyfull', 'f-cta', 'f-intent'].forEach(id => $('#' + id).value = '');
+  if (prefill) { if (prefill.id) $('#f-id').value = prefill.id; if (prefill.k) $('#f-k').value = prefill.k; if (prefill.followupNo != null) modalCtx.followupNo = prefill.followupNo; }
+  $('#m-save').textContent = '保存并生效'; $('#m-hint').style.display = '';
+  showModal(modalCtx.followupNo != null ? `待补 #${modalCtx.followupNo} · 写答案` : '新增条目');
+}
+function openFromFollowup(no) {
+  const f = S.followups.find(x => Number(x.no) === Number(no)); if (!f) return;
+  openCreate({ id: 'followup-' + no, k: String(f.text || '').slice(0, 20), followupNo: no });
+  $('#f-ent').value = String(f.text || '').slice(0, 8);
+}
+function openEdit(id) {
+  const c = curCorpus(); const it = c.items.find(x => x.id === id); if (!it) return;
+  modalCtx = { mode: 'update', scene: activeScene(), origId: id, followupNo: null, extra: it };
+  fillCats(it.cat || 'capability'); $('#f-tier').value = it.tier === 'core' ? 'core' : 'normal';
+  $('#f-id').value = it.id || ''; $('#f-k').value = (it.match?.k || []).join(', '); $('#f-ent').value = (it.match?.ent || []).join(', '); $('#f-not').value = (it.match?.not || []).join(', ');
+  $('#f-hook').value = it.hook || ''; $('#f-body').value = it.body || ''; $('#f-bodyfull').value = it.bodyFull || ''; $('#f-cta').value = it.cta || ''; $('#f-intent').value = it.intent || '';
+  $('#m-save').textContent = '保存并生效'; $('#m-hint').style.display = '';
+  showModal('编辑 · ' + id);
+}
+
+async function saveModal() {
+  if (!modalCtx) return;
+  const item = {
+    id: $('#f-id').value.trim(), cat: $('#f-cat').value, tier: $('#f-tier').value,
+    match: { k: $('#f-k').value, ent: $('#f-ent').value, not: $('#f-not').value },
+    hook: $('#f-hook').value.trim(), body: $('#f-body').value.trim(), bodyFull: $('#f-bodyfull').value.trim(),
+    cta: $('#f-cta').value.trim(), intent: $('#f-intent').value.trim(),
+  };
+  if (modalCtx.extra) for (const k of Object.keys(modalCtx.extra)) if (!(k in item) && k !== 'match') item[k] = modalCtx.extra[k];
+  if (modalCtx.extra?.match) { /* merged via fields */ }
+  const btn = $('#m-save'); btn.disabled = true; btn.textContent = '保存中…';
+  try {
+    const r = await fetch('/api/item', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scene: modalCtx.scene, mode: modalCtx.mode, id: item.id, origId: modalCtx.origId, item, followupNo: modalCtx.followupNo }) });
+    const j = await r.json();
+    const box = $('#m-lint'); box.style.display = 'block'; box.classList.toggle('bad', !j.ok); box.textContent = (j.ok ? '✓ 已生效 v' + j.version + '（' + j.file + '）\n' : '✗ ' + (j.error || '保存失败') + '\n') + (j.lint || '');
+    if (j.ok) { toast('已保存并切到 v' + j.version + (j.pregen ? '，语音在后台预生成' : '')); await refresh(); if (TAB === 'followups' || modalCtx?.followupNo == null) closeModal(); setTimeout(pollPregen, 1500); }
+  } catch (e) { box.style.display = 'block'; box.classList.add('bad'); box.textContent = '请求失败: ' + e.message; }
+  btn.disabled = false; btn.textContent = '保存并生效';
+}
+
+async function switchVersion(scene, file) {
+  if (!confirm(`把 ${scene} 切到 ${file} ？`)) return;
+  const r = await fetch('/api/switch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scene, file }) });
+  const j = await r.json();
+  if (j.ok) { toast(`已切到 ${file}`); refresh(); } else { alert((j.error || '切换失败') + '\n' + (j.lint || '')); }
+}
+async function dismissFollowup(no) {
+  if (!confirm(`忽略待补 #${no} ？`)) return;
+  const r = await fetch('/api/followup/dismiss', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ no }) });
+  const j = await r.json(); if (j.ok) { toast('已忽略'); refresh(); }
+}
+async function runLint() {
+  const box = $('#tool-log'); box.style.display = 'block'; box.textContent = 'lint 运行中…';
+  const r = await fetch('/api/lint?scene=live'); const j = await r.json();
+  box.textContent = (j.ok ? '✓ ' : '✗ ') + j.out;
+}
+async function runPregen() {
+  await fetch('/api/pregen', { method: 'POST' }); toast('语音预生成已启动'); setTimeout(pollPregen, 800);
+}
+async function pollPregen() {
+  try {
+    const r = await fetch('/api/pregen-state'); const j = await r.json();
+    const chip = $('#pregen-chip'); if (chip) chip.textContent = j.running ? '语音预生成中…' : ('上次预生成 ' + (j.ok ? '成功' : '失败') + ' · ' + fmtTime(j.finishedAt));
+    if (j.running) setTimeout(pollPregen, 2000); else if (j.finishedAt) toast(j.ok ? '语音预生成完成' : '语音预生成失败，见 out/board-pregen.log', !j.ok);
+  } catch {}
+}
+
+// nav
+document.querySelectorAll('#nav button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#nav button').forEach(x => x.classList.remove('on')); b.classList.add('on'); TAB = b.dataset.tab; render();
+}));
+$('#mask').addEventListener('click', (e) => { if (e.target === $('#mask')) closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+refresh(); setInterval(() => { if (TAB === 'live' || TAB === 'hall' || TAB === 'followups') refresh().catch(() => {}); }, 15000);
+</script>
+</body>
+</html>
