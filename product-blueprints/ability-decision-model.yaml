@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 8
-updated: '2026-12-31'
+version: 9
+updated: '2027-01-02'
 vision: 能力装配的下一步是学出来的：在已确认的能力原子上，用一个小的选项打分模型增强 （最终部分替代）词面规则打分，让「目标 → 能力集」的排列组合决策更准、更省、 可校准，并把每次决策变成可追溯、可再训练的数据。
 problem: v0 的能力装配（capability-set/1）只有词面触发（triggers/provides/id 命中）与 可选的历史 utility；目标表述一变（同义、中英混写、trigger 漏写）就掉成 no_match，
   产生误选 / 漏选；v0 的 out_of_scope 已写明「语义召回等数据证明需要后再做」。 同时，每次装配已经留下 capabilitySet 快照、evidence、ledger 与 capability-attribution/1
@@ -151,6 +151,31 @@ user_stories:
     given: 已批准 plan
     when: 执行 facet adm train --plan …，GPU 分钟到 cap 的 100%
     then: 被强停为 over_budget 并发告警；结束后 actual vs estimate 写回对账，偏差 >20% 产出 estimate 修订草稿
+- id: us-adm-task-plan-decision-ledger
+  title: 任务→方案决策账本：task_plan_event/1 决策快照与 task_plan_outcome/1 结果信封
+  as_a: r-operator
+  i_want: 每次 facet chat 都落一条 task_plan_event/1 决策快照，并在回合收尾追加同一 event_id 的 task_plan_outcome/1 结果信封
+  so_that: 任务→方案决策能与真实执行结果 join，成为可审计、可导出的训练样本来源，而不是只有决策时刻的快照
+  status: draft
+  roles:
+  - r-owner
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-task-plan-outcome-envelope
+  acceptance:
+  - id: ac-adm-task-plan-outcome
+    given: 一次 facet chat 已写出 task_plan_event/1 决策快照（有 pack 的候选快照或无 pack 的 uninstrumented 快照）
+    when: 回合结束（成功或失败）时收尾
+    then: 在 task_plan 账本追加一条 schema=task_plan_outcome/1 信封，event_id / task_id / domain 与决策快照一致；execution.status 只取真实
+      done|failed，verification.verdict=unknown 且 label_source=none，失败带 failure_class=execution_error 与错误摘要；决策行不被改写，同一
+      event_id 的 outcome 以最后追加的为准
+  - id: ac-adm-task-plan-export
+    given: task_plan 账本里同时有 task_plan_event/1 决策行与 task_plan_outcome/1 结果信封
+    when: 执行 facet work task-plan-events 导出并经 lawbench plan_exporter export/dataset
+    then: 导出按 schema 分流为 decision_snapshots.jsonl 与 outcome_segments.jsonl（valid_decisions / valid_outcomes 分列），dataset 按 event_id
+      join：缺 outcome 记 pending_outcome，plan_id 为空的反事实快照记 fallback_without_plan，不生成伪造标签样本
 - id: us-ability-decision-model-orchestration-loop
   title: ability-decision-model 领域的长程编排与自迭代闭环
   as_a: 领域主理人 / 智能体
@@ -215,6 +240,10 @@ user_stories:
     changes:
     - domain-orchestration-ability-decision-model
 history:
+- version: 9
+  date: '2027-01-02'
+  note: 新增 us-adm-task-plan-decision-ledger（task_plan_event/1 决策快照 + task_plan_outcome/1 结果信封）并绑定 facet chat 收尾与导出测试；links.changes
+    指向 facet-task-plan-outcome-envelope，status 保持 draft。
 - version: 8
   date: '2026-12-31'
   note: 按领域编排解决模式 0.4.0 补齐 ability-decision-model 的 ACP 并行切包与场景级验证自迭代 ready 故事，角色绑定蓝图既有岗位。

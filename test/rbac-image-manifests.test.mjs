@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOCKERFILE = fs.readFileSync(path.join(ROOT, "Dockerfile"), "utf8");
 const DOCKERFILE_FACET = fs.readFileSync(path.join(ROOT, "Dockerfile.facet"), "utf8");
-const ONBOARDING_LIB_DEPS = ["rbac-service-manifest.js", "rbac-route-scan.js", "rbac-decision.js", "rbac-conditions.js"];
+const ONBOARDING_LIB_DEPS = ["rbac-service-manifest.js", "rbac-route-scan.js", "rbac-decision.js", "rbac-conditions.js", "ability-actions.js"];
 
 function runtimeStageOf(source, label) {
   const at = source.indexOf(" AS runtime");

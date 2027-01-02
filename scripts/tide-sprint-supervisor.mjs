@@ -28,6 +28,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { pruneDoubaoAcpLocalStorage } from "../facet/cli/doubao-storage.mjs";
 import { clampConcurrency, resolveSlotTarget, resolveSprintCapacityLimit } from "../lib/tide-concurrency.js";
 import { hostSlotTotal, liveRunnerSprintIds } from "../lib/tide-slot-pool.js";
@@ -936,8 +937,35 @@ async function tick() {
   }
 }
 
+function supervisorRuntimeReleaseDir() {
+  const script = path.resolve(process.argv[1] || fileURLToPath(import.meta.url));
+  const m = script.match(/^(.*\/\.facet\/runtime\/releases\/[^/]+)\//);
+  return m ? path.resolve(m[1]) : null;
+}
+
+function runtimeCurrentReleaseDir() {
+  try {
+    const root = env.FACET_RUNTIME_DIR || path.join(os.homedir(), ".facet", "runtime");
+    return path.resolve(fs.realpathSync(path.join(root, "current")));
+  } catch { return null; }
+}
+
 async function runTick() {
   state.lastTickAt = Date.now();
+  // A supervisor pinned by the launcher guard while a sprint was busy must not
+  // roll into the next sprint after its old release stops being active: retire
+  // at the first idle moment so the launcher starts the current release.
+  const ownRelease = supervisorRuntimeReleaseDir();
+  const currentRelease = runtimeCurrentReleaseDir();
+  if (ownRelease && currentRelease && path.resolve(ownRelease) !== currentRelease) {
+    const liveRunners = pruneAndReadSprintRunners().length + readWorkstreamRunners().size;
+    const trackedAlive = state.runnerPid ? pidAlive(Number(state.runnerPid)) : false;
+    if (liveRunners === 0 && !trackedAlive) {
+      log(`release switched ${path.basename(ownRelease)} -> ${path.basename(currentRelease)}; no live runner, exiting so launcher starts the new supervisor`);
+      try { cleanupPid(); } catch { /* best effort */ }
+      process.exit(0);
+    }
+  }
   const mode = readMode();
   if (mode !== state.lastMode) {
     log(`mode=${mode}`);

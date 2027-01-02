@@ -31,3 +31,27 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-ability-decision-model-task-plan-outcome
+  blueprint: product-blueprints/ability-decision-model.yaml
+  story: us-adm-task-plan-decision-ledger
+  scenario: ac-adm-task-plan-outcome
+  title: facet chat 收尾追加 task_plan_outcome/1 信封并与决策快照同 event_id
+  evidenceMode: mixed
+  note: kernel/service 单测用进程内夹具；chat e2e 走真实 facet CLI 子进程 + 假 ACP agent + 真实落盘 work store（不伪造 pass/fail 标签，verdict 保持 unknown）。
+  tests:
+  - kind: node
+    file: packages/facet-kernel/src/task-plan.test.js
+  - kind: node
+    file: lib/chat-task-plan.test.mjs
+  - kind: node
+    file: test/task-plan-record.test.mjs
+- id: bind-ability-decision-model-task-plan-export
+  blueprint: product-blueprints/ability-decision-model.yaml
+  story: us-adm-task-plan-decision-ledger
+  scenario: ac-adm-task-plan-export
+  title: facet work task-plan-events 同文件导出决策与结果两种 schema
+  evidenceMode: mock
+  note: 平台侧用临时 sqlite work store 跑真实 facet CLI 导出两种 schema；lawbench plan_exporter 的 export/dataset join 由 lawbench 仓 tests/test_plan_exporter.py 覆盖（跨仓，不在本清单）。
+  tests:
+  - kind: node
+    file: test/task-plan-record.test.mjs

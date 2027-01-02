@@ -715,7 +715,9 @@ test("facet sprint dispatches before slow background worktree cleanup finishes",
     let cleanupCalls = 0;
     let dispatched = false;
     const runPromise = runCli(["run", "--id", "cleanup-bg", "--dir", store, "--capacity", "1", "--harness", "doubao-acp"], {
-      env: { ...process.env, FACET_SPRINT_MIN_FREE_MB: "0", FACET_SPRINT_WORKTREE_CLEANUP_TIMEOUT_MS: "5000" },
+      // The cleanup gate is held for 30s, so "dispatch did not wait" stays provable even on a
+      // loaded host; the wait budget below only has to beat the CLI's own startup cost.
+      env: { ...process.env, FACET_SPRINT_MIN_FREE_MB: "0", FACET_SPRINT_WORKTREE_CLEANUP_TIMEOUT_MS: "30000" },
       removeWorktree: async (wt) => {
         cleanupCalls += 1;
         await cleanupGate;
@@ -732,7 +734,7 @@ test("facet sprint dispatches before slow background worktree cleanup finishes",
     let timer;
     const outcome = await Promise.race([
       runPromise.then((result) => ({ kind: "done", result })),
-      new Promise((resolve) => { timer = setTimeout(() => resolve({ kind: "blocked" }), 500); }),
+      new Promise((resolve) => { timer = setTimeout(() => resolve({ kind: "blocked" }), 8000); }),
     ]);
     clearTimeout(timer);
     if (outcome.kind === "blocked") releaseCleanup();
@@ -2265,22 +2267,41 @@ test("spawnFacetTurn restarts the turn clock once the ACP session is ready (init
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-turn-ready-"));
   const script = path.join(dir, "fake-chat.mjs");
   const marker = path.join(dir, ".facet-acp-sessions.json");
-  // 假 chat：300ms 时（相当于 init 闸放行、session/new 建好）写 ready 标记；2700ms 才退出。
+  // 假 chat：300ms 时（相当于 init 闸放行、session/new 建好）写 ready 标记，然后
+  // 等测试写 `go` 文件才退出。不用固定延时退出——延时退出要靠"重置后的计时器一定
+  // 晚于它"来赢，在本机 load 15–27 时余量只有 300ms，同一份代码实测 4.0s / 通过
+  // 两种结果都出现过（flaky）。改成外部信号后余量由 timeoutMs 决定，与负载无关。
+  const goFile = path.join(dir, "go");
   fs.writeFileSync(script, `
 import fs from "node:fs";
 const marker = process.argv[2];
+const go = process.argv[3];
 if (marker !== "none") setTimeout(() => { fs.writeFileSync(marker, JSON.stringify({ sid: "s1" })); }, 300);
-setTimeout(() => { console.log(JSON.stringify({ ok: true, text: "SPRINT_RESULT: DONE" })); process.exit(0); }, 2700);
+const poll = setInterval(() => {
+  if (go && fs.existsSync(go)) {
+    clearInterval(poll);
+    console.log(JSON.stringify({ ok: true, text: "SPRINT_RESULT: DONE" }));
+    process.exit(0);
+  }
+}, 50);
 `.trimStart());
   try {
     // 没有 ready 标记：2000ms 超时到点杀掉（2700ms 的完成来不及）。
     const killed = await spawnFacetTurn({ facetScript: script, args: ["none"], cwd: dir, timeoutMs: 2000, env: process.env });
     assert.equal(killed.timedOut, true, "without a ready marker the turn timeout still fires");
-    // 有 ready 标记：300ms 写标记 → 1s 轮询看到后重置计时器（到 ~3000ms），2700ms 完成。
-    const out = await spawnFacetTurn({
-      facetScript: script, args: [marker], cwd: dir, timeoutMs: 2000, env: process.env,
+    // 有 ready 标记：300ms 写标记 → 1s 轮询看到后重置计时器；测试在标记出现后再放行
+    // 退出，所以"重置后的 2000ms 预算远大于收尾耗时"这件事本身不受负载影响。
+    const pending = spawnFacetTurn({
+      facetScript: script, args: [marker, goFile], cwd: dir, timeoutMs: 2000, env: process.env,
       readyMarker: marker, readySince: Date.now(),
     });
+    const waitStart = Date.now();
+    while (!fs.existsSync(marker)) {
+      assert.ok(Date.now() - waitStart < 15000, "fake chat must signal readiness");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    fs.writeFileSync(goFile, "go\n");
+    const out = await pending;
     assert.equal(out.timedOut, false, "timeout must be reset after the session becomes ready");
     assert.equal(out.ok, true);
   } finally {

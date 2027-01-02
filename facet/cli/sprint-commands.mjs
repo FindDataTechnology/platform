@@ -904,6 +904,18 @@ function isStaleWorktreeRegistrationError(text) {
   return /is a missing but already registered worktree|is a missing but locked worktree|already registered worktree/i.test(String(text ?? ""));
 }
 
+// 并发建/删 worktree 时 git 会去读别的 worktree 的 admin 元数据
+// （`.git/worktrees/<other>/commondir`）。如果那个 worktree 正在被回收，读失败会让
+// `git worktree add` 直接报 "failed to read .git/worktrees/.../commondir"——这是竞态，
+// 不是这个包自己的问题。2027-01-02 18 槽位实测：pkt-002 因此被判 failed。
+function isWorktreeAdminRaceError(text) {
+  return /failed to read .*\.git\/worktrees\/|failed to read \.git\/worktrees\/|commondir/i.test(String(text ?? ""));
+}
+
+function sleepSyncMs(ms) {
+  try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* ignore */ }
+}
+
 function ensureWorktree({ repo, baseRef, worktree, label = "packet" }) {
   if (isInsideWorktree(worktree)) {
     excludeRuntimeNoise(worktree);
@@ -923,6 +935,11 @@ function ensureWorktree({ repo, baseRef, worktree, label = "packet" }) {
   });
   let out = addWorktree();
   if (out.status !== 0 && isStaleWorktreeRegistrationError(`${out.stderr || ""}\n${out.stdout || ""}`) && clearStaleWorktreeRegistration({ repo, worktree }) > 0) {
+    out = addWorktree();
+  }
+  for (let attempt = 1; out.status !== 0 && attempt <= 3 && isWorktreeAdminRaceError(`${out.stderr || ""}\n${out.stdout || ""}`); attempt += 1) {
+    sleepSyncMs(300 * attempt);
+    try { tryGit(repo, ["worktree", "prune"], { timeout: 30000 }); } catch { /* ignore */ }
     out = addWorktree();
   }
   if (out.status !== 0) {
@@ -963,6 +980,11 @@ async function ensureWorktreeAsync({ repo, baseRef, worktree, label = "packet", 
   const addWorktree = () => gitAsync(repo, ["worktree", "add", "--detach", worktree, baseRef], { timeout: timeoutMs });
   let out = await addWorktree();
   if (!out.ok && isStaleWorktreeRegistrationError(`${out.stderr || ""}\n${out.stdout || ""}`) && clearStaleWorktreeRegistration({ repo, worktree }) > 0) {
+    out = await addWorktree();
+  }
+  for (let attempt = 1; !out.ok && attempt <= 3 && isWorktreeAdminRaceError(`${out.stderr || ""}\n${out.stdout || ""}`); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
+    await gitAsync(repo, ["worktree", "prune"], { timeout: 30000 });
     out = await addWorktree();
   }
   if (!out.ok) {
@@ -1397,9 +1419,24 @@ async function snapshotPacketWorktree({ sprint, packet, reason = "" }) {
   return { branch: ref.ok ? branch : null, sha, files: files.length, reason: String(reason ?? "").slice(0, 120), at: Date.now() };
 }
 
+// 一个包的真实 diff 基准。优先用建 worktree 时记下的 packet.baseSha；恢复/老记录
+// 上该字段可能缺失，此时退回 `merge-base(sprint.baseSha, HEAD)`——worktree 分支正是
+// 从那儿分出来的。直接拿 sprint.baseSha 做基准会把"建 worktree 之前别人合入的历史"
+// 全算成本包改动：2027-01-02 实测每个包 7048 个文件 → 误派 architecture_changed，
+// 逼所有包写 architecture-impact 文档，3 个包因此 verify_failed。
+function packetDiffBase(wt, sprint, packet) {
+  if (packet.baseSha) return packet.baseSha;
+  return tryGit(wt, ["merge-base", sprint.baseSha, "HEAD"]) || sprint.baseSha;
+}
+
+async function packetDiffBaseAsync(wt, sprint, packet) {
+  if (packet.baseSha) return packet.baseSha;
+  return (await tryGitAsync(wt, ["merge-base", sprint.baseSha, "HEAD"], { timeout: 60000 })) || sprint.baseSha;
+}
+
 function commitPacketWorktree({ sprint, packet }) {
   const wt = packet.worktree;
-  const baseSha = sprint.baseSha;
+  const baseSha = packetDiffBase(wt, sprint, packet);
   const dirty = dirtyEntries(wt);
   if (dirty.length) {
     // Restore tracked runtime noise before staging. NEVER pass an ignored path as
@@ -1443,7 +1480,7 @@ function commitPacketWorktree({ sprint, packet }) {
 // 是同步 CLI 路径，仍保留同步版。
 async function commitPacketWorktreeAsync({ sprint, packet }) {
   const wt = packet.worktree;
-  const baseSha = sprint.baseSha;
+  const baseSha = await packetDiffBaseAsync(wt, sprint, packet);
   const statusOut = await gitAsync(wt, ["status", "--porcelain"], { timeout: 60000 });
   const dirty = !statusOut.ok ? [] : statusOut.stdout.split(/\r?\n/).filter(Boolean).map((line) => line.slice(3).trim()).filter((f) => f && !NOISE_PATHS.has(f));
   if (dirty.length) {
@@ -1550,6 +1587,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     if (!isInsideWorktree(packet.worktree)) {
       const restore = resumingInterrupted ? await resolvePacketRestoreRef({ sprint, packet }) : null;
       const baseRef = restore?.ref || sprint.baseSha;
+      // See runRun's worktree creation: remember the diff base of this packet.
+      if (!restore) packet.baseSha = baseRef;
       const leaseInfo = ensureWorktreeLease({ sprint, env, worktree: packet.worktree, packetId: packet.id, kind: "packet", branch: packet.branch, metadata: { mode: sprint.mode ?? null } });
       packet.worktreeLeaseId = leaseInfo.lease.leaseId;
       packet.leaseStoreDir = leaseInfo.dispatchDir;
@@ -1795,7 +1834,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
         return commit;
       }
       const newSha = tryGit(packet.worktree, ["rev-parse", "HEAD"]);
-      const changedFiles = (tryGit(packet.worktree, ["diff", "--name-only", `${sprint.baseSha}..HEAD`]) || "").split(/\r?\n/).filter(Boolean);
+      const changedFiles = (tryGit(packet.worktree, ["diff", "--name-only", `${packetDiffBase(packet.worktree, sprint, packet)}..HEAD`]) || "").split(/\r?\n/).filter(Boolean);
       return { ...commit, commitSha: newSha || commit.commitSha, changedFiles };
     };
 
@@ -2292,6 +2331,14 @@ async function runRun({ flags, deps = {} }) {
           restore = await resolvePacketRestoreRef({ sprint, packet });
           if (restore.source !== "base") baseRef = restore.ref;
         }
+        // Record the commit this packet's worktree actually starts from.
+        // changedFiles (and the document conditions derived from it) must be
+        // relative to the tree the packet branched off — not to sprint.baseSha,
+        // which is fixed at sprint creation and can be hundreds of commits
+        // stale by the time a packet runs. Diffing against the stale base made
+        // every packet appear to touch ~7000 files and falsely derived
+        // `architecture_changed` (→ spurious architecture-impact doc gates).
+        if (!restore) packet.baseSha = baseRef;
         try {
           const reused = await takePooledWorktree(packet, baseRef);
           if (!reused) await ensureWorktreeAsyncImpl({ repo: sprint.repoRoot, baseRef, worktree: packet.worktree, label: packet.id });
@@ -3719,7 +3766,7 @@ function runReopen({ flags }) {
   for (let j = idx - 1; j >= 0; j -= 1) {
     if (results[j]?.commitSha) { priorCommit = results[j].commitSha; break; }
   }
-  if (!priorCommit) priorCommit = packet.baseSha ?? sprint.baseSha ?? null;
+  if (!priorCommit) priorCommit = packetDiffBase(wt, sprint, packet) || null;
   if (!priorCommit) {
     throw Object.assign(new Error("cannot resolve commit before reopened stage"), { code: "ISOLATED_BASE_MISSING", details: { packetId, stageId } });
   }
@@ -3778,8 +3825,9 @@ function runReopen({ flags }) {
   packet.lastError = null;
   packet.resultMarker = null;
   packet.summary = null;
-  packet.commitSha = priorCommit === (packet.baseSha ?? sprint.baseSha) ? null : priorCommit;
-  packet.changedFiles = (tryGit(wt, ["diff", "--name-only", `${sprint.baseSha}..HEAD`]) || "").split(/\r?\n/).filter(Boolean);
+  const reopenBase = packetDiffBase(wt, sprint, packet);
+  packet.commitSha = priorCommit === reopenBase ? null : priorCommit;
+  packet.changedFiles = (tryGit(wt, ["diff", "--name-only", `${reopenBase}..HEAD`]) || "").split(/\r?\n/).filter(Boolean);
   const reopenedGateIds = [];
   if (Array.isArray(packet.gateResults)) {
     packet.gateResults = packet.gateResults.map((g) => {

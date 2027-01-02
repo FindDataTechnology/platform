@@ -34,5 +34,9 @@
   {
     "code": "CHAIN_FORK",
     "reason": "Ops node-event chain verification verdict (lib/node-events.js verifyChain → lib/ops-service.js ackChain): labels a concurrent fork (two writers racing the same chain head), a degraded-state classification rather than a transported error. It never flows through publicError/publicCode; adding it to SAFE_CODES would wrongly expose an internal ledger verdict vocabulary."
+  },
+  {
+    "code": "INVALID_TASK_PLAN_OUTCOME",
+    "reason": "Internal append-only outcome-ledger invariant (lib/capability-assembly-service.js appendTaskPlanOutcome): validateTaskPlanOutcome runs on a record immediately built from normalized chat outcome fields; any error is a builder programming bug, not a client-facing refusal. Caller recordChatTaskPlanOutcome is not wired to an HTTP route; add to SAFE_CODES only if a route starts returning it to clients."
   }
 ]

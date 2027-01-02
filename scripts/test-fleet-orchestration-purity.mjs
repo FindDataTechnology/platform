@@ -77,8 +77,11 @@ test("purity: team-rbac.js's import face stays pure (rbac-decision + rbac-condit
   const imports = (rel) => [...fs.readFileSync(new URL(rel, import.meta.url), "utf8")
     .matchAll(/^\s*import\s+(?:[\s\S]*?from\s+)?["']([^"']+)["']/gm)].map((m) => m[1]).sort();
   assert.deepEqual(imports("../lib/team-rbac.js"), ["./rbac-conditions.js", "./rbac-decision.js"]);
-  assert.deepEqual(imports("../lib/rbac-decision.js"), ["./rbac-conditions.js"]);
+  // rbac-decision 的云端访问动作由 ability-actions/1 派生（2027-01-02 单一真相
+  // 源收口）：依赖面多这一项的前提是它自己保持零 import 的纯数据表。
+  assert.deepEqual(imports("../lib/rbac-decision.js"), ["./ability-actions.js", "./rbac-conditions.js"]);
   assert.deepEqual(imports("../lib/rbac-conditions.js"), [], "rbac-conditions.js must stay zero-import");
+  assert.deepEqual(imports("../lib/ability-actions.js"), [], "ability-actions.js must stay zero-import");
 });
 
 test("purity: team-knowledge.js itself carries zero imports（上面那条白名单的前提）", () => {
