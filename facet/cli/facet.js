@@ -1079,6 +1079,7 @@ export const COMMANDS = [
     ],
     details: [
       "读 pack manifest 的 skills/mcpServers/agents 声明，并结合已装技能的依赖声明（如有）组装依赖树。循环依赖会被检测并标注，不死循环。",
+      "<packRef> 可以是「本地目录（读 manifest.json / pack.json）」「manifest JSON 文件」或市场 id/URL：本地优先，离线也能看自己正在做的包；只有本地路径不存在时才去市场，市场 5xx 会明说「暂时不可用」，不再误报「智能体未找到」。",
     ],
   },
   {
@@ -6336,6 +6337,37 @@ async function permissionList(opts, registry) {
 }
 
 // ── pack: pack 依赖图与元数据查询（tide-facet-pack-install-upgrade） ───────────
+// 本地 pack 目录（读 manifest.json / pack.json）或直接给 manifest JSON 文件。
+// 只做形状校验；字段合规仍由安装/市场校验负责，读依赖树这一步不拦。
+async function readLocalPackDetail(ref) {
+  const asPath = path.resolve(String(ref));
+  const st = await stat(asPath).catch(() => null);
+  if (!st) return null;
+  let manifest = null;
+  let baseDir = null;
+  if (st.isDirectory()) {
+    baseDir = asPath;
+    for (const name of ["manifest.json", "pack.json"]) {
+      try {
+        const parsed = JSON.parse(await readFile(path.join(asPath, name), "utf8"));
+        if (parsed && typeof parsed === "object") { manifest = parsed; break; }
+      } catch { /* 没有这个文件或不是 JSON：试下一个 */ }
+    }
+    if (!manifest) return null;
+  } else if (st.isFile()) {
+    if (!/\.json$/i.test(asPath)) return null;
+    try {
+      manifest = JSON.parse(await readFile(asPath, "utf8"));
+    } catch (e) {
+      throw new Error(tmsgT("清单不是合法 JSON：{0}", [e.message]));
+    }
+    baseDir = path.dirname(asPath);
+  }
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) return null;
+  const id = manifest.id || path.basename(baseDir);
+  return { id, name: manifest.name || id, version: manifest.version || "local", manifest };
+}
+
 async function packRun(opts) {
   const sub = opts.subcommand || "deps";
   if (sub !== "deps") throw new Error(tmsgT("pack 的子命令只接受 deps（收到 {0}）", [sub]));
@@ -6343,19 +6375,34 @@ async function packRun(opts) {
   const packRef = opts.packRef;
   if (!packRef) throw new Error(tmsg("pack deps 需要 <packRef>"));
 
-  const base = String(opts.base || DEFAULT_BASE).replace(/\/+$/, "");
-  const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(extractPackId(packRef))}`).catch(() => null);
-  if (!detail?.id) throw new Error(tmsgT("智能体未找到：{0}", [packRef]));
+  // 本地目录/清单优先：自己正在做的包，装之前就该能看依赖，不该逼人先发到市场，
+  // 也不该因为市场 5xx 就把「包不存在」错报到用户脸上。
+  let detail = await readLocalPackDetail(packRef);
+  const source = detail ? "local" : "market";
+  if (!detail) {
+    const base = String(opts.base || DEFAULT_BASE).replace(/\/+$/, "");
+    let failure = null;
+    detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(extractPackId(packRef))}`)
+      .catch((e) => { failure = e; return null; });
+    if (!detail?.id) {
+      const msg = String(failure?.message || "");
+      if (/HTTP 5\d\d/.test(msg)) {
+        throw new Error(tmsgT("市场暂时不可用（{0}）——这不代表包不存在；稍后重试，或直接指到本地目录/清单", [msg]));
+      }
+      throw new Error(tmsgT("智能体未找到：{0}", [packRef]));
+    }
+  }
 
   const report = buildDependencyReport(detail.manifest ?? {});
   const verdict = infraVerdict(report.infra);
 
   if (opts.json) {
-    console.log(JSON.stringify({ ok: true, packId: detail.id, packName: detail.name, version: detail.version, verdict, ...report }, null, 2));
+    console.log(JSON.stringify({ ok: true, source, packId: detail.id, packName: detail.name, version: detail.version, verdict, ...report }, null, 2));
     return;
   }
 
-  console.log(tmsgT("依赖树 · {0}（{1}）v{2}", [detail.name, detail.id, detail.version]));
+  const fromStr = source === "local" ? tmsg("本地") : tmsg("市场");
+  console.log(tmsgT("依赖树 · {0}（{1}）v{2} · {3}", [detail.name, detail.id, detail.version, fromStr]));
   console.log(tmsg("  技能："));
   for (const s of report.skills) {
     const depStr = s.dependencies?.length ? ` → ${s.dependencies.join(", ")}` : "";
