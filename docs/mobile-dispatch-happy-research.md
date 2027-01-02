@@ -1,4 +1,4 @@
-# 移动端派活架构：Happy 研究 + 壹座/谦面落脚
+# 移动端派活架构：Happy 研究 + 壹座/FACET 落脚
 
 > 2026-12-09。为 `split-mobile-chat-and-work-modes` + `facet-mobile-dispatch` 两条 change 的设计依据。
 > 一手来源：github.com/slopus/happy（25k★，MIT）docs/{backend-architecture,realtime-sync-and-rpc,multi-process,protocol,api,encryption,cli-architecture,session-protocol-claude,user-identity}.md
@@ -17,24 +17,24 @@ App Store/Google Play 真实在架（4.9/5.0 分）的"手机控电脑 AI coding
 - **E2E 加密**：客户端加密（NaCl secretbox 旧版 / AES-256-GCM dataKey 新版），服务端盲。
 - **Push**：独立 happy-push-server + `happy notify`。
 
-## 对壹座/谦面的裁定
+## 对壹座/FACET 的裁定
 
-| Happy | 壹座/谦面 | 抄? |
+| Happy | 壹座/FACET | 抄? |
 |---|---|---|
-| 独立中继 | 谦面即中继（工作模式控制面） | **抄** |
-| 三作用域房间 | 壹座单会话广播全体；无房间 | **不引入**：手机走谦面 SSE、桌面走 cell WS |
+| 独立中继 | FACET 即中继（工作模式控制面） | **抄** |
+| 三作用域房间 | 壹座单会话广播全体；无房间 | **不引入**：手机走 FACET SSE、桌面走 cell WS |
 | machine daemon | 壹座 cell 即长驻 server，mesh/edge 已通 | **不建** |
-| RPC 房间 | 谦面 run-bridge 已点对点（owner,pack→fleetId） | **取教训**（快速失败/回补），不建房间 |
+| RPC 房间 | FACET run-bridge 已点对点（owner,pack→fleetId） | **取教训**（快速失败/回补），不建房间 |
 | session-protocol | 壹座已有 dsh→WS 事件词 | **不新建** |
 | E2E | 自托管中继=自有机器 | **v1 不做**（留 opaque） |
-| push server | 谦面零 push；但 FCM/Expo/ntfy 在中国断档 | **自建**：复用手机↔谦面既有长连接推（在线即时）+ 轮询兜底；iOS APNs（账号门槛）；不引 FCM/Expo/ntfy |
+| push server | FACET 零 push；但 FCM/Expo/ntfy 在中国断档 | **自建**：复用手机↔FACET 既有长连接推（在线即时）+ 轮询兜底；iOS APNs（账号门槛）；不引 FCM/Expo/ntfy |
 | QR 配对+公钥 | `facet/pairing.js` 逐字复用 device-pairing | **已现成** |
 
 ## 落脚架构
 
 ```
-聊天模式  手机 ——HTTPS直连——> 萬星 /v1/chat/completions       零 cell / 零配对
-工作模式  手机 ——HTTPS/WS——> 谦面（控制面，唯一新建服务端）
+聊天模式  手机 ——HTTPS直连——> 万星 /v1/chat/completions       零 cell / 零配对
+工作模式  手机 ——HTTPS/WS——> FACET（控制面，唯一新建服务端）
                               ├ POST /api/facet/mobile/dispatch  (app token 身份)
                               ├ run-bridge → 壹座 cell/fleet      (cast/start/decision 全已存在)
                               ├ GET  /api/facet/mobile/stream    (代理 AG-UI SSE，seq 回补)
@@ -42,11 +42,11 @@ App Store/Google Play 真实在架（4.9/5.0 分）的"手机控电脑 AI coding
 桌面/web 浏览器 ——WS——> 壹座 cell（现状广播，不动）
 ```
 
-**真正从零建的只有**：①谦面面向手机的 dispatch+stream 薄 API（架在 run-bridge 上），②push。其余全复用。
+**真正从零建的只有**：①FACET 面向手机的 dispatch+stream 薄 API（架在 run-bridge 上），②push。其余全复用。
 
 ## 为什么这样是"最好"而不是"最重"
 
-Happy 从零造了整个中继 + daemon + E2E + push。我们的中继（谦面）、run-bridge、配对身份、AG-UI 流都已在——只补手机入口与 push 两件。RPC 房间那套复杂度（Redis adapter、presence poll、TTL 治理）在我们这不需要，因为寻址是 fleetId 直连、不是 socket 房间。
+Happy 从零造了整个中继 + daemon + E2E + push。我们的中继（FACET）、run-bridge、配对身份、AG-UI 流都已在——只补手机入口与 push 两件。RPC 房间那套复杂度（Redis adapter、presence poll、TTL 治理）在我们这不需要，因为寻址是 fleetId 直连、不是 socket 房间。
 
 ## 未覆盖 / 后续
 

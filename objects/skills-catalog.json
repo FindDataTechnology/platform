@@ -731,7 +731,7 @@
     {
       "id": "facet-chat",
       "name": "facet-chat",
-      "description": "在本机跑一轮谦面会话（内建 dsh 或外部 ACP agent，可带 pack 的 persona+技能+MCP，BYOK 不触达平台）。当用户说用 facet 跑一轮、facet chat、本地会话、带 pack 聊时使用。",
+      "description": "在本机跑一轮 FACET 会话（内建 dsh 或外部 ACP agent，可带 pack 的 persona+技能+MCP，BYOK 不触达平台）。当用户说用 facet 跑一轮、facet chat、本地会话、带 pack 聊时使用。",
       "sources": [
         "tide-packs/facet-guide/skills/facet-chat/SKILL.md"
       ],
@@ -742,7 +742,7 @@
     {
       "id": "facet-connect",
       "name": "facet-connect",
-      "description": "铸造 wgk- 调用键并连接谦面 MCP，让本会话能真调 facet 工具面。当用户说要连谦面 MCP、铸调用键、facet connect、用 facet 的工具时使用。",
+      "description": "铸造 wgk- 调用键并连接 FACET MCP，让本会话能真调 facet 工具面。当用户说要连 FACET MCP、铸调用键、facet connect、用 facet 的工具时使用。",
       "sources": [
         "tide-packs/facet-guide/skills/facet-connect/SKILL.md"
       ],
@@ -777,7 +777,7 @@
     {
       "id": "facet-install",
       "name": "facet-install",
-      "description": "装一个谦面（facet）市场功能集（pack）到当前 harness——技能、persona、MCP 引用落进 harness 的技能目录。当用户说装功能集/套件/pack、facet install、install a facet pack 时使用。",
+      "description": "装一个 FACET 市场功能集（pack）到当前 harness——技能、persona、MCP 引用落进 harness 的技能目录。当用户说装功能集/套件/pack、facet install、install a facet pack 时使用。",
       "sources": [
         "tide-packs/facet-guide/skills/facet-install/SKILL.md"
       ],
@@ -1230,7 +1230,7 @@
     {
       "id": "mb-breakeven-calculator",
       "name": "mb-breakeven-calculator",
-      "description": "盈亏平衡计算器（谦面·面向个体户与微型企业的三个原子计算器之一）。当小老板或代账要算「一个月卖到多少才不亏」「每天要来多少客人/多少单才保本」「离保本线还有多远」「按现在的流水多少天能 cover 固定成本」时使用。产出月盈亏平衡流水、保本客流/单量、安全边际、保本天数，每个数字附计算公式、输入基数与来源标注。只做计算，不做问诊。",
+      "description": "盈亏平衡计算器（FACET·面向个体户与微型企业的三个原子计算器之一）。当小老板或代账要算「一个月卖到多少才不亏」「每天要来多少客人/多少单才保本」「离保本线还有多远」「按现在的流水多少天能 cover 固定成本」时使用。产出月盈亏平衡流水、保本客流/单量、安全边际、保本天数，每个数字附计算公式、输入基数与来源标注。只做计算，不做问诊。",
       "sources": [
         "fd-vertical-packs/skills/mb-breakeven-calculator/SKILL.md"
       ],
@@ -1278,7 +1278,7 @@
     {
       "id": "mb-business-checkup",
       "name": "mb-business-checkup",
-      "description": "生意体检（谦面·面向个体户与微型企业的内核入口技能）。当小老板描述自己的店（餐馆/便利店/花店/网店）、或代账、银行普惠客户经理、园区运营要为商户做经营诊断时使用。四段式：问诊建档 → 单店算账（点名盈亏平衡/毛利结构/现金流账期三计算器）→ 行业信号对照 → 行动清单。数值只由计算器产出并附公式与来源；未装行业信号包时如实标注，不中断分析。",
+      "description": "生意体检（FACET·面向个体户与微型企业的内核入口技能）。当小老板描述自己的店（餐馆/便利店/花店/网店）、或代账、银行普惠客户经理、园区运营要为商户做经营诊断时使用。四段式：问诊建档 → 单店算账（点名盈亏平衡/毛利结构/现金流账期三计算器）→ 行业信号对照 → 行动清单。数值只由计算器产出并附公式与来源；未装行业信号包时如实标注，不中断分析。",
       "sources": [
         "fd-vertical-packs/skills/mb-business-checkup/SKILL.md"
       ],
@@ -1332,7 +1332,7 @@
     {
       "id": "mb-cashflow-terms-calculator",
       "name": "mb-cashflow-terms-calculator",
-      "description": "现金流与账期计算器（谦面·面向个体户与微型企业的三个原子计算器之一）。当小老板或代账要算「手里要留多少周转金」「什么时候会缺钱」「供应商账期和客户账期对不上怎么办」「旺季备货钱够不够」时使用。产出最少周转金、现金流缺口时段与金额、账期占款、季节性缓冲建议。每个数字附计算公式、输入基数与来源标注；外部基数取不到即中止该项，禁止用模型记忆的行业数字填充。只做计算，不做问诊。",
+      "description": "现金流与账期计算器（FACET·面向个体户与微型企业的三个原子计算器之一）。当小老板或代账要算「手里要留多少周转金」「什么时候会缺钱」「供应商账期和客户账期对不上怎么办」「旺季备货钱够不够」时使用。产出最少周转金、现金流缺口时段与金额、账期占款、季节性缓冲建议。每个数字附计算公式、输入基数与来源标注；外部基数取不到即中止该项，禁止用模型记忆的行业数字填充。只做计算，不做问诊。",
       "sources": [
         "fd-vertical-packs/skills/mb-cashflow-terms-calculator/SKILL.md"
       ],
@@ -1380,7 +1380,7 @@
     {
       "id": "mb-margin-structure-calculator",
       "name": "mb-margin-structure-calculator",
-      "description": "毛利结构计算器（谦面·面向个体户与微型企业的三个原子计算器之一）。当小老板或代账要算「毛利有多少」「哪块成本占得最重」「房租人工占流水几成」「涨价能多赚多少」时使用。产出固定/变动成本拆分、各项成本占流水比、毛利率与边际贡献率、成本结构诊断。每个数字附计算公式、输入基数与来源标注；外部基数取不到即中止该项，禁止用模型记忆的行业数字填充。只做计算，不做问诊。",
+      "description": "毛利结构计算器（FACET·面向个体户与微型企业的三个原子计算器之一）。当小老板或代账要算「毛利有多少」「哪块成本占得最重」「房租人工占流水几成」「涨价能多赚多少」时使用。产出固定/变动成本拆分、各项成本占流水比、毛利率与边际贡献率、成本结构诊断。每个数字附计算公式、输入基数与来源标注；外部基数取不到即中止该项，禁止用模型记忆的行业数字填充。只做计算，不做问诊。",
       "sources": [
         "fd-vertical-packs/skills/mb-margin-structure-calculator/SKILL.md"
       ],
@@ -1428,7 +1428,7 @@
     {
       "id": "mb-signal-catering",
       "name": "mb-signal-catering",
-      "description": "餐饮行业环境信号包（谦面·生意体检姊妹件，需与内核套件 mb-core 叠加安装）。读三类信号：食材成本趋势（大商所期货生猪/豆粕/玉米/棕榈油，餐饮最大变动成本项）、商圈活跃度代理（专资办电影票房日榜/周榜）、堂食外卖切换代理（中央气象台天气），并可选查同业密度（工商登记区县+行业小类）。每个信号标注代理性质与局限，源不可用即如实标注未连接，不填模型记忆值。工商类带批次年份与「历史格局、非实时」，且明示无注销口径、不做关店量。",
+      "description": "餐饮行业环境信号包（FACET·生意体检姊妹件，需与内核套件 mb-core 叠加安装）。读三类信号：食材成本趋势（大商所期货生猪/豆粕/玉米/棕榈油，餐饮最大变动成本项）、商圈活跃度代理（专资办电影票房日榜/周榜）、堂食外卖切换代理（中央气象台天气），并可选查同业密度（工商登记区县+行业小类）。每个信号标注代理性质与局限，源不可用即如实标注未连接，不填模型记忆值。工商类带批次年份与「历史格局、非实时」，且明示无注销口径、不做关店量。",
       "sources": [
         "fd-vertical-packs/skills/mb-signal-catering/SKILL.md"
       ],
@@ -1469,7 +1469,7 @@
     {
       "id": "mb-signal-retail",
       "name": "mb-signal-retail",
-      "description": "零售行业环境信号包（谦面·生意体检姊妹件，需与内核套件 mb-core 叠加安装）。读四类信号：批发价参考（昆明花拍日度价，花店/生鲜进货直接参考）、城市基本面（中国城市面板 209 变量×297 城，判断社区消费力与选址）、同业密度（工商登记区县+行业小类，可筛个体工商户）、快递大盘景气（邮政局月报，兼营电商参考）。工商数据最新批次 2023、滞后约 3 年，一律标注「历史格局、非实时」；无注销口径，「关了多少家」明示做不了并给存量状态分布替代，禁止编造关店量。",
+      "description": "零售行业环境信号包（FACET·生意体检姊妹件，需与内核套件 mb-core 叠加安装）。读四类信号：批发价参考（昆明花拍日度价，花店/生鲜进货直接参考）、城市基本面（中国城市面板 209 变量×297 城，判断社区消费力与选址）、同业密度（工商登记区县+行业小类，可筛个体工商户）、快递大盘景气（邮政局月报，兼营电商参考）。工商数据最新批次 2023、滞后约 3 年，一律标注「历史格局、非实时」；无注销口径，「关了多少家」明示做不了并给存量状态分布替代，禁止编造关店量。",
       "sources": [
         "fd-vertical-packs/skills/mb-signal-retail/SKILL.md"
       ],

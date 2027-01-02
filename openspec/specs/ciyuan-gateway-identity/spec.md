@@ -2,7 +2,7 @@
 
 ## Purpose
 
-萬星·词元（FindDataRouter）多宿主部署下的登录身份闭环：OIDC 授权启动与回调
+万星·词元（FindDataRouter）多宿主部署下的登录身份闭环：OIDC 授权启动与回调
 在 token/router 两域均可完成（别名白名单派生回调），且不存在由请求 Host 派生的
 任意回调地址。
 

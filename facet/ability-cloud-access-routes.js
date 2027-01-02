@@ -21,6 +21,8 @@ import { createDeviceChallenge, verifyDeviceAttestation } from "../lib/ability-d
 import { attributeSample, normalizeMeteringSample, recomputeUsage } from "../lib/ability-metering.js";
 import { mintAbilityToken, summarizeAbilityToken } from "../lib/ability-access-token.js";
 import { subjectOf } from "./ability-call-routes.js";
+import { buildCloudCatalog } from "../lib/ability-cloud-catalog.js";
+import { buildAbilityCloudSelf } from "../lib/ability-cloud-self.js";
 
 const BASE = "/api/abilities/cloud-access";
 
@@ -28,13 +30,39 @@ function bodyOf(req) {
   return req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
 }
 
-/** 令牌来源：请求体优先，其次 `Authorization: Bearer …`（本机 sid 用 `facet hosting` 落的是 header，不是 body）。 */
+/**
+ * 令牌来源：请求体优先 → `x-ability-token` → `Authorization: Bearer …`。
+ *
+ * 三条必须成立的事实：
+ *   · 本机用 `facet hosting` 落的是 header，所以 header 路径不能少；
+ *   · 平台身份本身也是 `Authorization: Bearer rbac1.…`（见 lib/rbac-identity.js）。这种三段
+ *     的 `rbac1.` 令牌**不是** ability 令牌，所以从 Authorization 里读到它时按"没带令牌"处理，
+ *     否则"带着平台身份来裁一次"会被报成 `ability_token_invalid`——客户第一次调用就失败。
+ *     要同时带两种凭据，ability 令牌走 `x-ability-token`；写进 body.token 的 rbac1 令牌仍按
+ *     令牌校验（fail-closed，不静默当成没带）；
+ *   · 客户首登拿到的是 app 配对令牌（`POST /api/app/pair`），它是 JWT（`h.p.s`，两个点）躺在
+ *     同一处 `Authorization: Bearer …`。而 ability 令牌是两段（`<claims>.<sig>`，一个点）。
+ *     判据就用这个**结构差异**：一个点的按能力令牌校验（验不过就报 `ability_token_invalid`，
+ *     不静默吞掉），其余按平台身份处理（真实不成立时 gate 早已 401）。
+ *     要同时带两种凭据时令牌走 `x-ability-token`（或 body.token）。
+ */
 function tokenOf(req, body) {
   const inline = typeof body.token === "string" ? body.token.trim() : "";
   if (inline) return inline;
+  const dedicated = typeof req.headers?.["x-ability-token"] === "string" ? req.headers["x-ability-token"].trim() : "";
+  if (dedicated) return dedicated;
   const header = typeof req.headers?.authorization === "string" ? req.headers.authorization.trim() : "";
   const match = /^Bearer\s+(.+)$/i.exec(header);
-  return match ? match[1].trim() : null;
+  if (!match) return null;
+  const value = match[1].trim();
+  if (isPlatformIdentity(value)) return null;
+  // 两段 = ability 令牌形状；三段（JWT：app 配对令牌 / mp 令牌）或不成形 = 平台身份。
+  return value.split(".").length === 2 ? value : null;
+}
+
+/** 平台 RBAC 身份凭证（`rbac1.<payload>.<sig>`）不是 ability 令牌。 */
+function isPlatformIdentity(token) {
+  return typeof token === "string" && /^rbac1\./.test(token.trim());
 }
 
 function abilityOf(body) {
@@ -49,7 +77,7 @@ function abilityOf(body) {
  * 注册路由。`authorizer` 缺省为 null（无 RBAC 池的部署）：此时不做策略裁决，
  * 但身份、撤销、令牌、配额这些**能力侧**规则仍然生效——门不能因为没配 RBAC 就敞开。
  */
-export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, authorizer = null, secret = null, now = () => Date.now(), ttlSec = 300, requireAttestation = true, wake = null } = {}) {
+export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, authorizer = null, secret = null, now = () => Date.now(), ttlSec = 300, requireAttestation = true, wake = null, listHosted = null, hostProfileId = null } = {}) {
   if (!store) throw new TypeError("registerAbilityCloudAccessRoutes requires a cloud access store");
   if (typeof resolveUser !== "function") throw new TypeError("registerAbilityCloudAccessRoutes requires resolveUser(req)");
 
@@ -62,6 +90,9 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
       res.status(401).json({ ok: false, error: "login_required", code: "ability_login_required", message: "云端能力需要已登录的设备身份", loginUrl: "/auth/login" });
       return null;
     }
+    // 把已解析的主体挂到 req 上：下游靠它区分"Authorization 里这枚 Bearer 是平台身份"还是
+    // "是 ability 令牌"。gate 是唯一解析点，不重复解析身份。
+    req.user = user;
     if (!authorizer) return { subject, user };
     const verdict = await authorizer.authorize({ req, resolveUser, action, resource, audit: true });
     if (!verdict.allowed) {
@@ -78,6 +109,18 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     }
     return { subject, user };
   }
+
+  // ── 目录：云端有哪些能力真的能承担（客户在本机先"看见"，再决定调不调）────────
+  app.get(`${BASE}/catalog`, async (req, res) => {
+    const ctx = await gate(req, res, "ability.cloud_access.catalog", "ability-catalog:*");
+    if (!ctx) return undefined;
+    let hosted = [];
+    if (typeof listHosted === "function") {
+      hosted = (await Promise.resolve(listHosted({ subject: ctx.subject }))) ?? [];
+    }
+    const catalog = buildCloudCatalog({ abilities: hosted, now: now(), hostProfileId: hostProfileId ?? null });
+    return res.json({ ok: true, catalog });
+  });
 
   // ── 设备 ──────────────────────────────────────────────────────────────────
   // 挑战一次性：发出去的 nonce 用过即作废（重放同一份签名拿不到第二台设备）。
@@ -281,6 +324,33 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     return res.json({ ok: true, report });
   });
 
+  // ── 自助面：我有什么、用了多少、还剩多少 ─────────────────────────────────
+  // 这是客户侧第一次能自己回答"我这套云端能力现在什么状态"，不必找我方运维。
+  // 只读本主体的行（subject 强制取自已认证身份），不跨租户聚合。
+  app.get(`${BASE}/self`, async (req, res) => {
+    const ctx = await gate(req, res, "read", "ability-cloud-access:self");
+    if (!ctx) return undefined;
+    const devices = (await Promise.resolve(store.listDevices?.({ subject: ctx.subject }))) ?? [];
+    const grants = (await Promise.resolve(store.listGrants({ subject: ctx.subject }))) ?? [];
+    const usageCache = new Map();
+    const usageOf = (abilityId) => {
+      if (!usageCache.has(abilityId)) {
+        usageCache.set(abilityId, store.getUsage({ subject: ctx.subject, abilityId }) ?? null);
+      }
+      return usageCache.get(abilityId);
+    };
+    const self = buildAbilityCloudSelf({
+      subject: ctx.subject,
+      hostProfileId: hostProfileId ?? null,
+      devices,
+      grants,
+      usageOf,
+      now: now(),
+    });
+    res.setHeader("cache-control", "no-store");
+    return res.json({ ok: true, self });
+  });
+
   // ── 裁决一次调用 ──────────────────────────────────────────────────────────
   app.post(`${BASE}/decide`, async (req, res) => {
     if (!tokenSecret) {
@@ -358,6 +428,87 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     }
     store.bumpUsage({ subject: ctx.subject, abilityId: ability.id, calls: 1, seconds: 0, at: now() });
     return res.json({ ok: true, allow: true, lease, swept, decision: { ...accessDecisionLine(decision), subject: ctx.subject } });
+  });
+
+  // ── 真调用：门 → 唤醒（或复用）→ 执行 → 续命 ─────────────────────────────
+  // 这是"云端 ability 能干活"的入口。顺序不能变：**门不过就不起进程、不执行任何东西**。
+  // 执行本身交给 executor 的 invoke（它拿到 runner 的 handle，handle 决定是真进程、pod 还是沙箱）。
+  app.post(`${BASE}/invoke`, async (req, res) => {
+    if (!wake) {
+      return res.status(503).json({ ok: false, error: "wake_unavailable", code: "ability_wake_unavailable", message: "云端唤醒执行器未配置" });
+    }
+    if (!tokenSecret) {
+      return res.status(503).json({ ok: false, error: "token_secret_missing", message: "FACET_ABILITY_TOKEN_SECRET 未配置：无法校验令牌" });
+    }
+    if (typeof wake.invoke !== "function") {
+      return res.status(503).json({ ok: false, error: "invoke_unsupported", code: "ability_invoke_unsupported", message: "执行器不支持调用（只支持唤醒）" });
+    }
+    const body = bodyOf(req);
+    const deviceId = String(body.deviceId ?? body.device_id ?? "").trim();
+    const sessionId = String(body.sessionId ?? body.session_id ?? "").trim();
+    const ability = abilityOf(body);
+    const tool = String(body.tool ?? "").trim();
+    const args = body.args === undefined ? null : body.args;
+    const ctx = await gate(req, res, "ability.cloud_access.invoke", `ability:${ability.id}`);
+    if (!ctx) return undefined;
+
+    const device = store.getDevice({ subject: ctx.subject, deviceId });
+    const grant = store.getGrant({ subject: ctx.subject, abilityId: ability.id });
+    const decision = decideAbilityAccess({
+      ability,
+      service: body.service ?? null,
+      auth: body.auth,
+      device,
+      token: tokenOf(req, body),
+      secret: tokenSecret,
+      now: now(),
+      grant,
+      usage: store.getUsage({ subject: ctx.subject, abilityId: ability.id }),
+      tool,
+    });
+    if (!decision.allow) {
+      return res.status(403).json({ ok: false, allow: false, code: decision.code, reason: decision.reason, decision: { ...accessDecisionLine(decision), subject: ctx.subject } });
+    }
+
+    const swept = typeof wake.sweep === "function" ? wake.sweep() : null;
+    const out = await wake.invoke({
+      sessionId: sessionId || `subject:${ctx.subject}`,
+      tool,
+      args,
+      ability: { id: ability.id, version: ability.version ?? null, digest: ability.digest ?? null },
+      timeoutMs: Number(body.timeoutMs) > 0 ? Number(body.timeoutMs) : null,
+    });
+    if (!out.ok) {
+      const status =
+        out.code === "ability_wake_capacity_exhausted"
+          ? 429
+          : out.code === "ability_invoke_timeout"
+            ? 504
+            : out.code === "ability_invoke_unsupported" || out.code === "ability_wake_failed" || out.code === "ability_worker_exited"
+              ? 503
+              : 500;
+      return res.status(status).json({
+        ok: false,
+        allow: true,
+        code: out.code,
+        error: out.error ?? null,
+        phase: out.phase ?? null,
+        lease: out.lease ?? null,
+        decision: { ...accessDecisionLine(decision), subject: ctx.subject },
+      });
+    }
+
+    store.bumpUsage({ subject: ctx.subject, abilityId: ability.id, calls: 1, seconds: Math.max(0, Math.round((out.durationMs ?? 0) / 1000)), at: now() });
+    return res.json({
+      ok: true,
+      allow: true,
+      executionId: `${ctx.subject}|${ability.id}@${ability.version ?? "-"}|${tool}|${sessionId || `subject:${ctx.subject}`}|${out.lease?.leaseId ?? "-"}`,
+      lease: out.lease,
+      durationMs: out.durationMs,
+      result: out.result ?? null,
+      swept,
+      decision: { ...accessDecisionLine(decision), subject: ctx.subject },
+    });
   });
 
   app.post(`${BASE}/wake/release`, async (req, res) => {

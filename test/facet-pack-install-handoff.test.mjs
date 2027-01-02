@@ -5,7 +5,7 @@
 //
 // facet-market-conversation-surface 2.2 reverses that: the footer now opens
 // facet's OWN in-page window, and 壹座 stays as the secondary "去壹座做更多"
-// link. The spec's negative case is explicit — still jumping out of 谦面 fails.
+// link. The spec's negative case is explicit — still jumping out of FACET fails.
 // Red-before: `onOpenChat={null}` suppressed the footer, so the user had no
 // next step at all.
 import { test } from "node:test";
@@ -26,8 +26,8 @@ test("the next-step handler opens the in-page window, not a jump to 壹座", () 
   assert.ok(m, "PackDetailPage must wire an onOpenChat handler");
   // The handler opens the facet conversation window…
   assert.match(m[1], /setChatTarget/, "handler opens the in-page conversation window");
-  // …and does not push the visitor out of 谦面 (spec: still-jumping fails).
-  assert.doesNotMatch(m[1], /window\.open|location\.assign/, "no more jumping out of 谦面");
+  // …and does not push the visitor out of FACET (spec: still-jumping fails).
+  assert.doesNotMatch(m[1], /window\.open|location\.assign/, "no more jumping out of FACET");
   assert.doesNotMatch(m[1], /platform\.finddatatech\.cloud/, "the handler itself never leaves the page");
   // The window is mounted, and the 壹座 landing survives as the secondary link.
   assert.match(appSrc, /<ConversationWindow/, "the in-page window is mounted");

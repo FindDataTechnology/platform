@@ -2,7 +2,7 @@
 
 ## Purpose
 
-人类可读的记忆浏览统一面：壹座 web 新增「记忆」面板供用户浏览自己的 owner 记忆，萬星 console 新增部署者对自部署 agent/舰队记忆根（d/）的浏览入口；两面共用同一份 visibility 读取 API、同一筛选语义与同族空态，并让「人类/AI 勘探器的标签与分层修正」从界面写回记忆。
+人类可读的记忆浏览统一面：壹座 web 新增「记忆」面板供用户浏览自己的 owner 记忆，万星 console 新增部署者对自部署 agent/舰队记忆根（d/）的浏览入口；两面共用同一份 visibility 读取 API、同一筛选语义与同族空态，并让「人类/AI 勘探器的标签与分层修正」从界面写回记忆。
 
 ## Requirements
 
@@ -15,9 +15,9 @@
 - **WHEN** 用户进入记忆面板并勾选 tier=canonical
 - **THEN** 只列出 canonical 条目，含 type/title/time/tier 与来源；无条时无命中态提示
 
-### Requirement: 萬星 console 部署者记忆浏览
+### Requirement: 万星 console 部署者记忆浏览
 
-萬星 console（fleet/agent 相关界面）SHALL 为部署者提供浏览其自部署根（`d/<packId>/<agentId>`）记忆内容的入口，经 platform/runner 族受信 lane 调用 visibility 读面（rootKey 语义跟 fd-memory 侧现状一致）；部署者 SHALL 能用与壹座面板同族的筛选条件（scope/layer/tier/tags/time）修走记忆内容，并区分「AI 提议」与「人类确认」的 tag/tier 来源。agent 本身在此面零扩权——它经各 MCP 面访记，不因本浏览面获得 owner 级枚举。
+万星 console（fleet/agent 相关界面）SHALL 为部署者提供浏览其自部署根（`d/<packId>/<agentId>`）记忆内容的入口，经 platform/runner 族受信 lane 调用 visibility 读面（rootKey 语义跟 fd-memory 侧现状一致）；部署者 SHALL 能用与壹座面板同族的筛选条件（scope/layer/tier/tags/time）修走记忆内容，并区分「AI 提议」与「人类确认」的 tag/tier 来源。agent 本身在此面零扩权——它经各 MCP 面访记，不因本浏览面获得 owner 级枚举。
 
 #### Scenario: 部署者筛某 agent 的 L2 主干经验
 
@@ -35,7 +35,7 @@
 
 ### Requirement: 无配置优雅降级
 
-壹座 web 与萬星 console 的记忆领域读取面失效（服务未配置或遭遇超时）时，面板 SHALL 显示可重读的解释性降级态而非空白；修正手势 SHALL 在降级态下不可用并说明原因，不得出现一步操作后立即数据回滚的假象。成果页的记忆手势 SHALL 以服务端 503（memory_unavailable）为降级判据：一旦收到即全部置灰并给出原因，任一手势成功后恢复可用。
+壹座 web 与万星 console 的记忆领域读取面失效（服务未配置或遭遇超时）时，面板 SHALL 显示可重读的解释性降级态而非空白；修正手势 SHALL 在降级态下不可用并说明原因，不得出现一步操作后立即数据回滚的假象。成果页的记忆手势 SHALL 以服务端 503（memory_unavailable）为降级判据：一旦收到即全部置灰并给出原因，任一手势成功后恢复可用。
 
 #### Scenario: fd-memory 未接记忆面板的姿态
 

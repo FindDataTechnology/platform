@@ -3,7 +3,7 @@
 ## Purpose
 
 保证「实现存在、导出存在、测试绿、装配没了」这种塌方在合并前就被抓住。判据是静态的：从三个
-可部署入口（cell `server.js` / 网关 `gateway/index.js` / 谦面宿主 `facet/index.js`）出发求相对
+可部署入口（cell `server.js` / 网关 `gateway/index.js` / FACET 宿主 `facet/index.js`）出发求相对
 import 的可达集，再在可达集内找每个导出的路由注册函数的调用点。只被测试脚本自己 import 再自己
 register 的模块不算装配。
 
@@ -18,7 +18,7 @@ register 的模块不算装配。
 （`register*Routes` / `create*Routes`，下称「路由族」）在生产装配的可达集内存在至少一个调用点。
 
 可达集 SHALL 定义为：从三个可部署入口 —— `server.js`（cell）、`gateway/index.js`（网关）、
-`facet/index.js`（谦面宿主）—— 出发，递归跟随相对 import 能够到达的全部源文件。
+`facet/index.js`（FACET 宿主）—— 出发，递归跟随相对 import 能够到达的全部源文件。
 判定 SHALL 在可达集内进行，而不是只在入口文件本身；装配存在两跳以上的合法路径
 （例如 `facet/index.js → studio.js → blueprints.js`）。
 

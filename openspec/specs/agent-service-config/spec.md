@@ -3,13 +3,13 @@
 ## Purpose
 为 Agent 服务的部署实例立「服务配置」层：部署者可重写的运行参数集（工作节奏、回合预算、AgentCard 展示字段、模型），挂部署不挂版本——定义其读写面、写时车道校验、两档生效语义与升级存续。
 
-> 实现归属：萬星 console 前端（console agent 详情页）在 console 实现仓——本仓承载 API 双门（gateway/packs.js）与 runner 热切——跨仓行为契约，审计时按文件间一致性核对。
+> 实现归属：万星 console 前端（console agent 详情页）在 console 实现仓——本仓承载 API 双门（gateway/packs.js）与 runner 热切——跨仓行为契约，审计时按文件间一致性核对。
 
 ## Requirements
 
 ### Requirement: 服务配置读写面
 
-平台 SHALL 在萬星 console 的 agent 详情页暴露服务配置的读写面，谦面 pack 详情的部署区以跳转指向它；可写维度为工作节奏、回合预算、AgentCard 展示字段与模型。写入权限限定于该部署的部署者与平台管理员（与部署动作同门禁）；pack 作者不能修改非本人部署的服务。读取 SHALL 呈现每个维度的生效值及其来源（部署者已覆盖 / 跟随声明默认）。一切写入 SHALL 落在部署的 registry descriptor（经 facet 部署面 API）；门面（wanxing facade）不承载服务配置。
+平台 SHALL 在万星 console 的 agent 详情页暴露服务配置的读写面，FACET pack 详情的部署区以跳转指向它；可写维度为工作节奏、回合预算、AgentCard 展示字段与模型。写入权限限定于该部署的部署者与平台管理员（与部署动作同门禁）；pack 作者不能修改非本人部署的服务。读取 SHALL 呈现每个维度的生效值及其来源（部署者已覆盖 / 跟随声明默认）。一切写入 SHALL 落在部署的 registry descriptor（经 facet 部署面 API）；门面（wanxing facade）不承载服务配置。
 
 #### Scenario: 部署者在 console 改写节奏
 

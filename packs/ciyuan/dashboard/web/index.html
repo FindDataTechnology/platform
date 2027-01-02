@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>萬星词元 · 管理看板</title>
+<title>万星词元 · 管理看板</title>
 <style>
   :root {
     --bg: #0e1117; --panel: #161b24; --panel-2: #1c2330; --line: #2a3342;
@@ -99,8 +99,8 @@
 <div class="wrap">
   <header>
     <div class="eyebrow">FACET INFRA · LAYER 7 · READ-ONLY</div>
-    <h1>萬星词元 · 管理看板</h1>
-    <p class="sub">词元是独立服务：FACET 只按契约只读纳管健康、账号池、分组与用量摘要，不复制计费真源，不在本页修改任何配置。写操作请前往词元工作台。</p>
+    <h1>万星词元 · 管理看板</h1>
+    <p class="sub">词元是独立服务：千面（FACET）只按契约只读纳管健康、账号池、分组与用量摘要，不复制计费真源，不在本页修改任何配置。写操作请前往词元工作台。</p>
     <div class="badges">
       <span class="badge soft">v0.13.1 真实 Windows 直装加固 + Pack 0.13.1</span>
       <span id="statusBadge" class="badge soft">加载中…</span>
@@ -120,7 +120,7 @@
       </div>
     </div>
     <div class="live-grid">
-      <div class="live-cell"><div class="live-label">FACET 构建</div><div class="live-value" id="live-build">—</div><div class="live-hint" id="live-built-at">—</div></div>
+      <div class="live-cell"><div class="live-label">千面构建</div><div class="live-value" id="live-build">—</div><div class="live-hint" id="live-built-at">—</div></div>
       <div class="live-cell"><div class="live-label">发布版本</div><div class="live-value" id="live-release">—</div><div class="live-hint" id="live-update">—</div></div>
       <div class="live-cell"><div class="live-label">本地运行时</div><div class="live-value" id="live-runtime">—</div><div class="live-hint" id="live-disk">—</div></div>
       <div class="live-cell"><div class="live-label">本 Pack</div><div class="live-value" id="live-pack">—</div><div class="live-hint" id="live-pack-hint">—</div></div>
@@ -133,11 +133,11 @@
 
   <div class="notes">
     <ul>
-      <li><strong>边界：</strong>词元保持独立进程与数据；FACET 只从 <span class="mono">/api/infra/ciyuan/summary</span> 读同一份只读快照。</li>
+      <li><strong>边界：</strong>词元保持独立进程与数据；千面只从 <span class="mono">/api/infra/ciyuan/summary</span> 读同一份只读快照。</li>
       <li><strong>写操作：</strong>账号、余额、API Key、分组、语音凭证都在词元工作台完成；本看板不提供写入口。</li>
       <li><strong>缺口诚实：</strong>读不到的数据显示「—」，不补 0、不编造；具体原因列在「来源与缺口」。</li>
       <li><strong>MCP 只读桥接：</strong>本 pack 声明 <span class="mono">ciyuan-admin</span>（6 个只读工具：dashboard / ops / groups / accounts / runtime status / doctor），支持 operator stdio 与 <span class="mono">fd-mcp-gateway</span> 双通道；下方卡片分别显示声明绑定与两条通道的只读检测状态（mcp.json / 网关目录），未挂载时不会假装可用。</li>
-      <li><strong>本地部署自检：</strong>下方向导读取 <span class="mono">details.localRecipe</span> 的只读元信息（状态目录、.env 权限、二进制、launchd / Windows 登录任务运行态）；不读取 .env 内容。直接部署用 <span class="mono">node scripts/ciyuan-local-deploy.mjs</span>（macOS/Linux 自动取得公开 sub2api 仓并启动服务；Windows 走原生直装，不依赖 Docker，复用本机 PostgreSQL 5432 的 <span class="mono">ciyuan/ciyuan_local</span> 逻辑隔离，并把 <span class="mono">sub2api.exe</span>/Redis/本地定价缓存随 FACET 安装包携带；首次迁移预算 600s，部署后把服务交给 Windows 登录任务托管），也可手工走 <span class="mono">sub2api/deploy/facet-local.sh</span>。</li>
+      <li><strong>本地部署自检：</strong>下方向导读取 <span class="mono">details.localRecipe</span> 的只读元信息（状态目录、.env 权限、二进制、launchd / Windows 登录任务运行态）；不读取 .env 内容。直接部署用 <span class="mono">node scripts/ciyuan-local-deploy.mjs</span>（macOS/Linux 自动取得公开 sub2api 仓并启动服务；Windows 走原生直装，不依赖 Docker，复用本机 PostgreSQL 5432 的 <span class="mono">ciyuan/ciyuan_local</span> 逻辑隔离，并把 <span class="mono">sub2api.exe</span>/Redis/本地定价缓存随千面安装包携带；首次迁移预算 600s，部署后把服务交给 Windows 登录任务托管），也可手工走 <span class="mono">sub2api/deploy/facet-local.sh</span>。</li>
       <li><strong>统一自检 doctor：</strong>顶部「统一自检」卡片把健康探针、管理只读面、端点一致性、MCP 绑定与双通道、本地 recipe、本地端口探针、缺口收敛为 8 项 pass/warn/fail/skip 检查、修复提示与修复计划；同一结果可通过 <span class="mono">node scripts/ciyuan-doctor.mjs</span> 或专用只读面 <span class="mono">GET /api/infra/ciyuan/doctor</span>（<span class="mono">?format=markdown</span> / <span class="mono">/doctor.md</span>）读取，不执行任何写操作。</li>
       <li><strong>本地端口探针：</strong>对本地 recipe 的 HTTP（默认 32080）与 Redis（默认 6390）做 127.0.0.1 TCP 监听探测（只识监听态，不发认证、不读 <span class="mono">.env</span>）；按平台识别 launchd（macOS）或 Windows 登录任务（schtasks），用于发现「服务运行但端口未监听」「端口有进程但服务未加载/未注册」「Redis 未监听」。</li>
     </ul>
@@ -222,7 +222,7 @@
     const b = d.mcpBinding;
     const ch = d.mcpChannels;
     const box = $("mcpCard");
-    if (!b && !ch) { box.innerHTML = emptyText("快照未携带 mcpBinding / mcpChannels（FACET 版本较旧或尚未采集）。"); return; }
+    if (!b && !ch) { box.innerHTML = emptyText("快照未携带 mcpBinding / mcpChannels（千面版本较旧或尚未采集）。"); return; }
     let html = "";
     const tools = Array.isArray(b && b.tools) ? b.tools : [];
     const servers = Array.isArray(b && b.servers) ? b.servers : [];
@@ -245,12 +245,12 @@
       if (!ch.anyLive) {
         html += '<p><span class="pill warn">未生效</span> 两条通道都未挂载/注册：当前会话不会出现 ciyuan_* 工具，请按下方路径修复，不要假装可用。</p>';
       }
-      html += "<p>两条通道共用同一只读桥接（6 个工具，含 <span class=\"mono\">ciyuan_get_doctor</span> 自检面，可返回 JSON/Markdown，读取 FACET <span class=\"mono\">/api/infra/ciyuan/doctor</span>，需 broker 可达），写操作仍回词元工作台；operator 状态来自 <span class=\"mono\">mcp.json</span>，gateway 状态来自 <span class=\"mono\">/api/servers</span> 只读探测。</p>";
+      html += "<p>两条通道共用同一只读桥接（6 个工具，含 <span class=\"mono\">ciyuan_get_doctor</span> 自检面，可返回 JSON/Markdown，读取千面 <span class=\"mono\">/api/infra/ciyuan/doctor</span>，需 broker 可达），写操作仍回词元工作台；operator 状态来自 <span class=\"mono\">mcp.json</span>，gateway 状态来自 <span class=\"mono\">/api/servers</span> 只读探测。</p>";
     } else {
       html += "<p><span class=\"pill soft\">通道未采集</span> 快照未携带 mcpChannels；不能据此声称通道已可用。</p>";
     }
     if (!(b && b.bound) || (ch && !ch.anyLive)) {
-      html += "<p>修复路径：把 <span class=\"mono\">deploy/facet-local.sh mcp-json</span> 输出加入 operator mcp.json（stdio），或在 FACET 仓执行 <span class=\"mono\">node scripts/ciyuan-gateway-register.mjs</span>（网关）；用 <span class=\"mono\">--status</span> 只读核对注册态。</p>";
+      html += "<p>修复路径：把 <span class=\"mono\">deploy/facet-local.sh mcp-json</span> 输出加入 operator mcp.json（stdio），或在千面仓执行 <span class=\"mono\">node scripts/ciyuan-gateway-register.mjs</span>（网关）；用 <span class=\"mono\">--status</span> 只读核对注册态。</p>";
     }
     box.innerHTML = html;
   }
@@ -261,7 +261,7 @@
     if (!doc || !Array.isArray(doc.checks)) {
       badge.className = "badge soft";
       badge.textContent = "自检：未采集";
-      box.innerHTML = emptyText("快照未携带 details.doctor（FACET 版本较旧或尚未采集）。");
+      box.innerHTML = emptyText("快照未携带 details.doctor（千面版本较旧或尚未采集）。");
       return;
     }
     const toneMap = { ok: "ok", warn: "warn", fail: "bad" };
@@ -287,7 +287,7 @@
       : '<p><span class="pill ok">✓ 无需修复</span> 当前没有 warn / fail 修复项。</p>';
     const ep = layer.details && layer.details.endpoints;
     const epHtml = ep
-      ? '<p>端点：FACET <span class="mono">' + esc(ep.facetBaseUrl || "—") + '</span> · MCP <span class="mono">' +
+      ? '<p>端点：千面 <span class="mono">' + esc(ep.facetBaseUrl || "—") + '</span> · MCP <span class="mono">' +
         esc(ep.mcpBaseUrl || "—") + '</span> · recipe <span class="mono">' + esc(ep.localRecipeBaseUrl || "—") + "</span></p>"
       : "";
     box.innerHTML =
@@ -301,7 +301,7 @@
   function renderLocalRecipe(layer) {
     const r = layer.details && layer.details.localRecipe;
     const box = $("localRecipeCard");
-    if (!r) { box.innerHTML = emptyText("快照未携带 localRecipe（FACET 版本较旧或尚未采集）。"); return; }
+    if (!r) { box.innerHTML = emptyText("快照未携带 localRecipe（千面版本较旧或尚未采集）。"); return; }
     if (!r.detected) {
       box.innerHTML = emptyText("未检测到本机 facet-local recipe（" + (r.stateDir || "~/.facet/ciyuan-local") + "）；远程或容器部署无需本地 recipe。");
       return;
@@ -397,7 +397,7 @@
     $("footerState").textContent = "加载中…";
     try {
       const res = await fetch("/api/infra/ciyuan/summary", { cache: "no-store", credentials: "omit", headers: { accept: "application/json" } });
-      if (res.status === 401) throw new Error("未登录或登录已过期：请先登录 FACET（401）。");
+      if (res.status === 401) throw new Error("未登录或登录已过期：请先登录千面（401）。");
       if (!res.ok) throw new Error("读取快照失败：HTTP " + res.status);
       const data = await res.json();
       if (!data.ok || !data.layer) throw new Error("快照格式异常：" + (data.error || "missing layer"));
@@ -443,9 +443,9 @@
     var rt = m.runtime || null;
     var stats = m.stats || {};
     var parts = [];
-    if (facet.ok === false) parts.push("FACET 离线");
-    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + shortSha(facet.buildSha));
-    else parts.push("FACET 在线");
+    if (facet.ok === false) parts.push("千面离线");
+    else if (facet.buildSha) parts.push("千面在线 · 构建 " + shortSha(facet.buildSha));
+    else parts.push("千面在线");
     if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
     else parts.push("本 Pack 未安装");
     if (rt && rt.pendingShort) parts.push("待更新 " + rt.pendingShort);
@@ -455,7 +455,7 @@
     if (!panel) return;
     panel.hidden = false;
     panel.setAttribute("data-live", facet.ok === false ? "offline" : "live");
-    setText("live-state", (facet.ok === false ? "FACET 离线" : "运行态已连接") + " · 快照 " + fmtTime(m.sampledAt));
+    setText("live-state", (facet.ok === false ? "千面离线" : "运行态已连接") + " · 快照 " + fmtTime(m.sampledAt));
     setText("live-build", facet.buildSha ? shortSha(facet.buildSha) : "—");
     setText("live-built-at", facet.builtAt ? "构建于 " + fmtDateTime(facet.builtAt) : "构建时间不可用");
     if (rt) {

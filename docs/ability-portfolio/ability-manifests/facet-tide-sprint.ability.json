@@ -1,0 +1,74 @@
+{
+  "schema": "ability/1",
+  "id": "facet-tide-sprint",
+  "name": "潮汐冲刺",
+  "description": "读取本机 Tide 波次真实账本：波次清单、任务分组状态、并发容量。没有波次时返回空态并说明原因。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.0",
+  "contract": {
+    "input": "通过 /api/ability-ops/facet-tide-sprint/<op> 读取；ops: tide.waves, tide.packets, tide.capacity",
+    "output": "读取本机 Tide 波次真实账本：波次清单、任务分组状态、并发容量。没有波次时返回空态并说明原因。",
+    "boundary": "无数据时给空态与原因，不伪造波次",
+    "verifiers": []
+  },
+  "skills": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Declared UI/dashboard ability backed by lib/board-ops.js; no deterministic verifier is referenced. Labels require human or ai_reviewer review."
+  },
+  "surfaces": [
+    "dashboard",
+    "workbench"
+  ],
+  "widgets": [
+    {
+      "op": "tide.capacity",
+      "type": "metric",
+      "gate": "dashboard.read",
+      "title": "并发容量",
+      "title_i18n": {
+        "en": "Concurrency capacity",
+        "es": "Capacidad de concurrencia",
+        "fr": "Capacité de concurrence",
+        "ja": "並列容量"
+      }
+    },
+    {
+      "op": "tide.packets",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "任务分组",
+      "title_i18n": {
+        "en": "Task groups",
+        "es": "Grupos de tareas",
+        "fr": "Groupes de tâches",
+        "ja": "タスクグループ"
+      }
+    },
+    {
+      "op": "tide.waves",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "波次",
+      "title_i18n": {
+        "en": "Waves",
+        "es": "Oleadas",
+        "fr": "Vagues",
+        "ja": "ウェーブ"
+      }
+    }
+  ],
+  "actions": [],
+  "ops": [
+    "tide.waves",
+    "tide.packets",
+    "tide.capacity"
+  ]
+}

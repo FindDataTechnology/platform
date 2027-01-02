@@ -2,7 +2,7 @@
 // ── Four-surface conversation DOM contract (unify-conversation-surface 8.4) ─
 //
 // One turn must look the same wherever it is read: 壹座 main chat, the
-// in-surface copilot, 智语 (member room + guest embed), and 谦面. This pins
+// in-surface copilot, 智语 (member room + guest embed), and FACET. This pins
 // that the surfaces CONSUME the shared chat-kit presentation instead of each
 // hand-rolling a second bubble/markdown — the divergence 8.2's global gate
 // (check-chat-kit-single-source.mjs) catches anywhere; this pins it PER SURFACE
@@ -81,11 +81,11 @@ const SURFACES = [
     ],
   },
   {
-    // 谦面 has no conversation surface of its own; since the surface migration
+    // FACET has no conversation surface of its own; since the surface migration
     // (2026-12-31) it consumes the shared @platform/core source instead of the
     // `@` alias into web/src. The contract: the alias resolves to repo-root
     // packages/core/src (same source as 壹座), and facet ships no bubble/markdown copy.
-    name: "谦面（facet）",
+    name: "FACET（facet）",
     files: ["facet/web/src/App.tsx", "facet/web/vite.config.ts", "facet/web/tsconfig.json"],
     requires: [
       {

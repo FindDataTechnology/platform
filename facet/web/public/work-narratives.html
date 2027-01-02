@@ -133,6 +133,7 @@
     .att-k-fleet_escalation { background: #f4f0ff; color: #6941c6; border-color: #e4d7ff; }
     .att-k-standard_revision { background: #fff1f3; color: #b42318; border-color: #fbd5d9; }
     .att-k-manual_request { background: #fef7ec; color: #a15c07; border-color: #f6e1bd; }
+    .att-k-action_approval { background: #eef6ff; color: #0b5cad; border-color: #cfe4fb; }
     .att-banner { border-radius: 10px; padding: 9px 12px; font-size: 12.5px; line-height: 1.5; margin: 10px 0 0; border: 1px solid; }
     .att-banner.ok { background: var(--ok-bg); border-color: #bfe8d5; color: #0f6b4f; }
     .att-banner.ro { background: var(--warn-bg); border-color: #f6e1bd; color: var(--warn); }
@@ -275,12 +276,13 @@
       <section class="panel">
         <div class="filters">
           <select id="att-kind">
-            <option value="all">全部来源（五类）</option>
+            <option value="all">全部来源</option>
             <option value="goal_decision">目标决策</option>
             <option value="tide_landing_approval">Tide 落地审批</option>
             <option value="fleet_escalation">Fleet 值守升级</option>
             <option value="standard_revision">标准修订</option>
             <option value="manual_request">人工请求</option>
+            <option value="action_approval">动作审批</option>
           </select>
           <select id="att-status">
             <option value="pending" selected>待拍板</option>
@@ -353,7 +355,7 @@
     const KIND = { goal: "目标", change: "变更", work: "工作", fleet_duty: "值守", standard: "标准", profile: "交互配置" };
     const KIND_EN = { goal: "Goal", change: "Change", work: "Work", fleet_duty: "Fleet duty", standard: "Standard", profile: "Profile" };
     const STATUS_EN = { active: "Active", paused: "Paused", blocked: "Blocked", completed: "Completed", archived: "Archived", unknown: "Unknown" };
-    const ATT_KIND_EN = { goal_decision: "Goal decision", tide_landing_approval: "Tide landing approval", fleet_escalation: "Fleet escalation", standard_revision: "Standard revision", manual_request: "Manual request" };
+    const ATT_KIND_EN = { goal_decision: "Goal decision", tide_landing_approval: "Tide landing approval", fleet_escalation: "Fleet escalation", standard_revision: "Standard revision", manual_request: "Manual request", action_approval: "Action approval" };
     const ATT_STATUS_EN = { pending: "Pending", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled" };
     const ATT_PRIORITY_EN = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" };
     const ATT_ACTION_EN = { approve: "Approve", reject: "Reject", assign: "Assign" };
@@ -370,7 +372,7 @@
     const attStatusLabel = (st) => (isEn() ? (ATT_STATUS_EN[st] || st) : (ATT_STATUS[st] || st));
     const attPriorityLabel = (p) => (isEn() ? (ATT_PRIORITY_EN[p] || p) : (ATT_PRIORITY[p] || p));
     const attActionLabel = (a) => (isEn() ? (ATT_ACTION_EN[a] || a) : (ATT_ACTION[a] || a));
-    const ATT_KIND = { goal_decision: "目标决策", tide_landing_approval: "Tide 落地审批", fleet_escalation: "Fleet 值守升级", standard_revision: "标准修订", manual_request: "人工请求" };
+    const ATT_KIND = { goal_decision: "目标决策", tide_landing_approval: "Tide 落地审批", fleet_escalation: "Fleet 值守升级", standard_revision: "标准修订", manual_request: "人工请求", action_approval: "动作审批" };
     const ATT_STATUS = { pending: "待拍板", approved: "已批准", rejected: "已拒绝", cancelled: "已取消" };
     const ATT_PRIORITY = { low: "低", normal: "普通", high: "高", urgent: "紧急" };
     const ATT_ACTION = { approve: "批准", reject: "拒绝", assign: "指派" };

@@ -1,6 +1,6 @@
 ---
 name: facet-chat
-description: 在本机跑一轮谦面会话（内建 dsh 或外部 ACP agent，可带 pack 的 persona+技能+MCP，BYOK 不触达平台）。当用户说用 facet 跑一轮、facet chat、本地会话、带 pack 聊时使用。
+description: 在本机跑一轮千面（FACET）会话（内建 dsh 或外部 ACP agent，可带 pack 的 persona+技能+MCP，BYOK 不触达平台）。当用户说用 facet 跑一轮、facet chat、本地会话、带 pack 聊时使用。
 allowed-tools: Bash(facet:*)
 license: MIT
 metadata:

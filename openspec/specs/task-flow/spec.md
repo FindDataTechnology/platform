@@ -187,7 +187,7 @@ MUST NOT 用它参与调度决策、MUST NOT 校验其内部形状。流程语�
 
 `command-succeeds` 的 `target` MUST 变为可选：便携卡片没有具名 shell 命令时，执行本身就是命令；缺 target 不得被拒绝，也不得改变求值语义（仍读执行成功标志）。
 
-`browser-steps` MUST 要求一个步骤序列（`steps`，非空）与可选 `provider`；求值经谦面浏览器能力域的 A 形态执行，全部步骤满足求值为 `pass`、明确不满足为 `fail`、页面不可达/超时/无可判定证据为 `unknown`。求值为 `unknown` 时 MUST NOT 记为 pass。
+`browser-steps` MUST 要求一个步骤序列（`steps`，非空）与可选 `provider`；求值经 FACET 浏览器能力域的 A 形态执行，全部步骤满足求值为 `pass`、明确不满足为 `fail`、页面不可达/超时/无可判定证据为 `unknown`。求值为 `unknown` 时 MUST NOT 记为 pass。
 
 #### Scenario: 文件读不到是 unknown
 

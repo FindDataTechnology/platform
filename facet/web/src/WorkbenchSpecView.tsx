@@ -1,4 +1,4 @@
-// WorkbenchSpecView.tsx — FACET 宿主里的 #/workbench/:specId（add-workbench-runtime 4.1）。
+// WorkbenchSpecView.tsx — 千面（FACET）宿主里的 #/workbench/:specId（add-workbench-runtime 4.1）。
 //
 // 与壹座 WorkbenchRoute 同构：只取 spec + ability 目录，交给 <Workbench>；动作落
 // POST /api/ability-calls 留痕。看板专属布局代码为零。

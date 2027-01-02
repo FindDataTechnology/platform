@@ -28,7 +28,10 @@ import {
   recordRuleDecisionForTask,
   summarizeAdmDecision,
   archiveCatalogSnapshot,
+  appendTaskPlanEvent,
+  summarizeTaskPlanEvent,
 } from "../../lib/capability-assembly-service.js";
+import { buildRuleCandidatesForTask } from "../../lib/task-plan-candidates.js";
 import { createWorkEngine, createSessionHarnessExecutor, createToolExecutor, workError } from "../../packages/facet-kernel/src/work.js";
 import { readExecutionPlanRecord } from "../../lib/execution-plan-store.js";
 import { materializePlanToWork, planCardWorkId, planMergeWorkId } from "../../server/execution-plan-work.js";
@@ -56,7 +59,7 @@ import {
 } from "./work-session.mjs";
 
 export const WORK_USAGE = [
-  "usage: facet work <declare|import-plan|list|show|ledger|nodes|pause|resume|run-now|cancel|tick|up|audit> [options]",
+  "usage: facet work <declare|import-plan|list|show|ledger|task-plan-events|nodes|domain|pause|resume|run-now|cancel|tick|up|audit> [options]",
   "",
   "  declare --card <path|json> [--now <iso|ms>]",
   "          [--goal <text>] [--role <r>] [--require <id,id>] [--max-tokens N]",
@@ -74,6 +77,7 @@ export const WORK_USAGE = [
   "  list",
   "  show <id>",
   "  ledger [--task <id>]",
+  "  task-plan-events [--task <id>] --out <file.jsonl>",
   "  nodes [--now <iso|ms>] [--prune-stale] [--retire <nodeId>] [--dry-run]",
   "  pause <id>",
   "  resume <id> [--now <iso|ms>]",
@@ -91,6 +95,18 @@ export const WORK_USAGE = [
   "          (lane health: pending / due / dead-window / failed per space,",
   "           which lanes a live node actually serves, and the problems:",
   "           pending_without_window, stale_working, unserved_space. Exit 1 when not ok.)",
+  "  domain list",
+  "  domain show <id>",
+  "  domain set --id <id> [--title <text>] [--description <text>] [--paths <a,b>]",
+  "          [--mode owner|pool|overflow] [--owner <nodeId|none>] [--members <a,b>]",
+  "          [--overflow-after-ms N] [--reason <text>] [--by <who>]",
+  "          (virtual domain seat: module path globs + mutable machine assignment in the shared ledger)",
+  "  domain assign <id> [--owner <nodeId|none>] [--members <a,b>] [--mode <mode>]",
+  "          [--overflow-after-ms N] [--reason <text>] [--by <who>]",
+  "          (change only the current binding; takes effect on the next claim, no node restart/card rewrite)",
+  "  domain remove <id>",
+  "  domain resolve <path>",
+  "          (which declared domains own a repo-relative path)",
   "",
   "common options: --root <dir> --space <name> --holder <id> --harness <name>",
   "                --cwd <abs dir> --json",
@@ -607,6 +623,33 @@ async function cmdDeclare({ flags, deps = {} }) {
         admDecision = { error: String(err?.message ?? err) };
       }
     }
+    // task_plan_event/1 decision snapshot: same best-effort discipline as the
+    // ADM record — decision-time only, never blocks task declaration.
+    let taskPlanEvent = null;
+    if (assembled?.capabilitySet && assembled?.registry) {
+      try {
+        const candidates = buildRuleCandidatesForTask({
+          goal: assembled.capabilitySet.goal,
+          atoms: assembled.atoms,
+          taskId: task.id,
+          capabilitySet: assembled.capabilitySet,
+        });
+        const planRecorded = appendTaskPlanEvent({
+          store: ctx.store,
+          taskId: task.id,
+          capabilitySet: assembled.capabilitySet,
+          registry: assembled.registry,
+          source: "facet.work",
+          domain: typeof card?.domain === "string" && card.domain.trim() ? card.domain : "coding",
+          now,
+          splitGroup: `task:${task.id}`,
+          ...(candidates ? { candidates } : {}),
+        });
+        taskPlanEvent = summarizeTaskPlanEvent(planRecorded);
+      } catch (err) {
+        taskPlanEvent = { error: String(err?.message ?? err) };
+      }
+    }
     emit(deps, {
       ok: true,
       root: ctx.root,
@@ -627,6 +670,7 @@ async function cmdDeclare({ flags, deps = {} }) {
           }
         : {}),
       ...(admDecision ? { admDecision } : {}),
+      ...(taskPlanEvent ? { taskPlanEvent } : {}),
       ...(calibrated.applied.length ? { verificationCalibrations: calibrated.applied } : {}),
       ...(warnings.length ? { warnings } : {}),
     });
@@ -958,6 +1002,22 @@ async function cmdLedger({ flags, positional = [], deps = {} }) {
   }
 }
 
+async function cmdTaskPlanEvents({ flags, positional = [], deps = {} }) {
+  const taskId = strFlag(flags, "task") ?? positional[1] ?? null;
+  const outPath = strFlag(flags, "out");
+  if (!outPath) throw usageError("task-plan-events requires --out <file.jsonl>");
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const rows = ctx.store.listRecords("task_plan", { taskId });
+    fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
+    fs.writeFileSync(outPath, rows.map((row) => JSON.stringify(row)).join("\n") + (rows.length ? "\n" : ""), "utf8");
+    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, task: taskId, count: rows.length, out: outPath });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
 async function cmdNodes({ flags, deps = {} }) {
   const ctx = await buildContext({ flags, deps });
   try {
@@ -995,6 +1055,112 @@ function requireId(positional, sub) {
   const id = positional[1];
   if (!id) throw usageError(`${sub} requires a task id`);
   return id;
+}
+
+function parseDomainCsv(raw, flagName) {
+  if (raw === undefined) return undefined;
+  if (raw === true) throw usageError(`--${flagName} needs a comma-separated value (or 'none' to clear)`);
+  const text = String(raw).trim();
+  if (!text || text.toLowerCase() === "none") return [];
+  return [...new Set(text.split(",").map((item) => item.trim()).filter(Boolean))];
+}
+
+function parseDomainAssignmentFlags(flags) {
+  const changes = {};
+  if (flags.owner !== undefined) {
+    if (flags.owner === true) throw usageError("--owner needs a node id (or 'none' to unassign)");
+    const value = String(flags.owner).trim();
+    changes.ownerNode = !value || value.toLowerCase() === "none" ? null : value;
+  }
+  if (flags.members !== undefined) changes.memberNodes = parseDomainCsv(flags.members, "members");
+  if (flags.mode !== undefined) {
+    if (flags.mode === true) throw usageError("--mode needs one of owner|pool|overflow");
+    changes.mode = String(flags.mode).trim();
+  }
+  if (flags["overflow-after-ms"] !== undefined) {
+    if (flags["overflow-after-ms"] === true) throw usageError("--overflow-after-ms needs a non-negative number");
+    const n = Number(flags["overflow-after-ms"]);
+    if (!Number.isFinite(n) || n < 0) throw usageError("--overflow-after-ms needs a non-negative number");
+    changes.overflowAfterMs = Math.floor(n);
+  }
+  return changes;
+}
+
+async function cmdDomain({ flags, positional = [], deps = {} }) {
+  const action = positional[1] ?? "list";
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const now = resolveNow(flags, deps);
+    const by = strFlag(flags, "by") ?? nonEmptyEnv(ctx.env?.USER) ?? nonEmptyEnv(ctx.env?.USERNAME) ?? null;
+    const reason = strFlag(flags, "reason");
+    if (action === "list") {
+      const domains = ctx.engine.listDomains();
+      emit(deps, { ok: true, root: ctx.root, backend: ctx.backend, count: domains.length, domains });
+      return 0;
+    }
+    if (action === "show") {
+      const id = positional[2] ?? strFlag(flags, "id");
+      if (!id) throw usageError("domain show requires a domain id");
+      const domain = ctx.engine.getDomain(id);
+      if (!domain) throw usageError(`no work domain '${id}'`);
+      emit(deps, { ok: true, root: ctx.root, backend: ctx.backend, domain });
+      return 0;
+    }
+    if (action === "resolve") {
+      const filePath = positional[2];
+      if (!filePath) throw usageError("domain resolve requires a repo-relative path");
+      const matches = ctx.engine.domainsForPath(filePath);
+      emit(deps, {
+        ok: true,
+        root: ctx.root,
+        backend: ctx.backend,
+        path: filePath,
+        count: matches.length,
+        domain: matches[0] ?? null,
+        domains: matches,
+      });
+      return 0;
+    }
+    if (action === "set") {
+      const id = positional[2] ?? strFlag(flags, "id");
+      if (!id) throw usageError("domain set requires --id <id>");
+      const input = { id };
+      if (flags.title !== undefined) {
+        if (flags.title === true) throw usageError("--title needs a value");
+        input.title = String(flags.title);
+      }
+      if (flags.description !== undefined) {
+        if (flags.description === true) throw usageError("--description needs a value");
+        input.description = String(flags.description);
+      }
+      if (flags.paths !== undefined) input.paths = parseDomainCsv(flags.paths, "paths");
+      Object.assign(input, parseDomainAssignmentFlags(flags));
+      const domain = ctx.engine.setDomain(input, { now, by, reason });
+      emit(deps, { ok: true, root: ctx.root, backend: ctx.backend, domain });
+      return 0;
+    }
+    if (action === "assign") {
+      const id = positional[2] ?? strFlag(flags, "id");
+      if (!id) throw usageError("domain assign requires a domain id");
+      const changes = parseDomainAssignmentFlags(flags);
+      if (Object.keys(changes).length === 0) {
+        throw usageError("domain assign needs at least one of --owner/--members/--mode/--overflow-after-ms");
+      }
+      const domain = ctx.engine.assignDomain(id, changes, { now, by, reason });
+      emit(deps, { ok: true, root: ctx.root, backend: ctx.backend, domain });
+      return 0;
+    }
+    if (action === "remove") {
+      const id = positional[2] ?? strFlag(flags, "id");
+      if (!id) throw usageError("domain remove requires a domain id");
+      const removed = ctx.engine.removeDomain(id);
+      emit(deps, { ok: true, root: ctx.root, backend: ctx.backend, removed: removed.id });
+      return 0;
+    }
+    throw usageError(`unknown domain action '${action}' (list|show|set|assign|remove|resolve)`);
+  } finally {
+    ctx.store.close();
+  }
 }
 
 async function cmdPause({ flags, positional = [], deps = {} }) {
@@ -1205,7 +1371,9 @@ export async function workMain(argv = [], deps = {}) {
       case "list": return await cmdList({ flags, positional, deps });
       case "show": return await cmdShow({ flags, positional, deps });
       case "ledger": return await cmdLedger({ flags, positional, deps });
+      case "task-plan-events": return await cmdTaskPlanEvents({ flags, positional, deps });
       case "nodes": return await cmdNodes({ flags, positional, deps });
+      case "domain": return await cmdDomain({ flags, positional, deps });
       case "pause": return await cmdPause({ flags, positional, deps });
       case "resume": return await cmdResume({ flags, positional, deps });
       case "cancel": return await cmdCancel({ flags, positional, deps });

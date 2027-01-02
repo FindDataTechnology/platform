@@ -1,7 +1,7 @@
 # 01 · 项目一页纸
 
 > 槽位：① 项目一页纸 ｜ rev: 1 ｜ 更新：2026-12-28 ｜ 状态：draft
-> 领域 `commitment-market`（承诺市场（求职/招聘 · 双边可裁） · 谦面 Facet）｜ 项目 `facet-commitment-market` ｜ canonical domain `commitment-market`
+> 领域 `commitment-market`（承诺市场（求职/招聘 · 双边可裁） · 千面（FACET） Facet）｜ 项目 `facet-commitment-market` ｜ canonical domain `commitment-market`
 > 产品蓝图 `sources/product-blueprints/commitment-market.yaml`（v2, 2026-12-15）｜ 目录快照 `sources/domains.json#commitment-market`（2026-12-26T21:35:20+00:00）
 
 ## 一句话定位
@@ -53,7 +53,7 @@
 
 | 项 | 值 |
 |---|---|
-| canonical 领域 / 条线 | `commitment-market` · 谦面 Facet（`facet`） |
+| canonical 领域 / 条线 | `commitment-market` · 千面 Facet（`facet`） |
 | 可见性 / 状态 / 访问 | public / surface-only / public |
 | 入口 | 承诺市场 · 需求方（facet_pack · https://facet.finddatatech.cloud/#/packs/sZCzVC4Jg6NOdg5JfdPFdQ） |
 | 蓝图版本 / 更新 | v2 / 2026-12-15（product-blueprint/v1） |

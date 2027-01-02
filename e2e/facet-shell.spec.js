@@ -610,7 +610,7 @@ test("market refetches when the locale switches, list and open dialog alike", as
   // The card's own testid is stable across the locale switch too.
   const card = page.getByTestId("pack-card-facet-shell-smoke");
   await expect(card).toBeVisible();
-  await expect(card).toContainText("谦面壳冒烟包");
+  await expect(card).toContainText("FACET 壳冒烟包");
 
   // 五槽位卡片 (overhaul-market-catalog-presentation P2): identity seal, name,
   // badges, version, then the PROMISE — the first sentence only, never the
@@ -662,7 +662,7 @@ test("market refetches when the locale switches, list and open dialog alike", as
   // ⑦ version history stays at the content tail (resident section)
   await expect(detail.getByTestId("pack-version-section")).toBeVisible();
   await page.getByTestId("facet-locale-switcher").selectOption("zh-CN");
-  await expect(detail).toContainText("谦面壳冒烟包");
+  await expect(detail).toContainText("FACET 壳冒烟包");
   await page.getByTestId("pack-page-back").click();
 
   expect(pageErrors, pageErrors.join(" | ")).toEqual([]);

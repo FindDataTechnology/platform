@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2027-01-01
 pattern: surface-entry@0.5.0
 vision: 壹座（Base）是 AI 原生执行底座：按角色装配工作面、实例化并值守智能体团队，运行记录与权限裁决同源可查。
@@ -19,7 +19,7 @@ roles:
   name: 团队成员
   wants: 在自己的工作面接过任务并交付
 out_of_scope:
-- 不做市场分发（归谦面 facet），不做线上运行托管（归萬星）
+- 不做市场分发（归 FACET facet），不做线上运行托管（归万星）
 user_stories:
 - id: us-yizuo-domain-role-assembled-workspace
   title: 按角色装配工作面
@@ -161,6 +161,9 @@ user_stories:
     changes:
     - domain-orchestration-yizuo-platform
 history:
+- version: 5
+  date: '2027-01-02'
+  note: 旧名清扫：统一为 FACET · 万星 命名（内容变化，按耐久性门抬版本）。
 - version: 4
   date: 2027-01-01
   note: >-

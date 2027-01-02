@@ -3,14 +3,14 @@ import { pinLocaleEn } from "./helpers.js";
 
 // Line-boards UX sentinels (openspec: fix-line-boards-ux, task 3.1).
 //
-// The 2026-11-02 user audit: 谦面/柏讯 boards "too simple, violate the
+// The 2026-11-02 user audit: FACET/柏讯 boards "too simple, violate the
 // interaction paradigm, cannot go back to the app center". Root causes pinned
 // here against a mocked facet board in the NEW adapter shape (blocks carry
 // `tab`, metric keys are snake_case):
 //   - tabs sync via replaceState: clicking tabs never pushes history, so one
 //     browser back leaves the board for /apps;
 //   - the page header carries an explicit 返回应用中心 control;
-//   - the tab↔block contract fills 谦面's two historically-empty tabs;
+//   - the tab↔block contract fills FACET's two historically-empty tabs;
 //   - metric labels localize (no raw weeklyActivePacks-style keys in DOM);
 //   - `under_construction` renders the neutral card, not the red failure one.
 
@@ -28,7 +28,7 @@ const ORIGIN = "https://facet.finddatatech.cloud";
 function facetBoard() {
   return {
     line: "facet",
-    title: "谦面",
+    title: "FACET",
     originUrl: ORIGIN,
     tabs: ["overview", "my-packs", "publish-history"],
     connected: true,
@@ -150,7 +150,7 @@ test("lex board renders its four tabs, one block each", async ({ page }) => {
   await expect(page.locator('[data-testid^="block-"]')).toHaveCount(1);
 });
 
-// ── 萬星: a wholly under-construction line says it once ─────────────────────
+// ── 万星: a wholly under-construction line says it once ─────────────────────
 test("a wholly under-construction line collapses into one statement", async ({ page }) => {
   await pinLocaleEn(page);
   await enableBoards(page);
@@ -160,7 +160,7 @@ test("a wholly under-construction line collapses into one statement", async ({ p
       contentType: "application/json",
       body: JSON.stringify({
         line: "wanxing",
-        title: "萬星",
+        title: "万星",
         originUrl: ORIGIN,
         tabs: ["fleet-summary", "missions", "deployments"],
         connected: true,

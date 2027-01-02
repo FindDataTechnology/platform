@@ -1,6 +1,6 @@
 # 07 · 验收标尺（canonical 真源）
 # 槽位：⑦ 验收标尺 ｜ rev: 2 ｜ 更新：2026-12-28
-# v2 纠偏：加入 FACET 定位复核门（G6 / H1 / 红线），防止再退回「只有智能体市场」的单面描述。
+# v2 纠偏：加入千面（FACET）定位复核门（G6 / H1 / 红线），防止再退回「只有智能体市场」的单面描述。
 
 schema: "acceptance-rubric/1"
 slot: "acceptance-rubric"
@@ -8,7 +8,7 @@ project: "facet-market"
 rev: 2
 updated: "2026-12-28"
 verdicts:
-  pass: "全部阻断项通过，定位复核通过（FACET = Multi-Harness × Multi-Agent 编排与长期协作，不是只有市场），且无虚假声明（不把快照口径写成实测、不隐藏 stale）"
+  pass: "全部阻断项通过，定位复核通过（千面 = Multi-Harness × Multi-Agent 编排与长期协作，不是只有市场），且无虚假声明（不把快照口径写成实测、不隐藏 stale）"
   block: "任一阻断项失败或定位复核失败 → 不得标记 verified / ready-to-release"
   waived: "仅限非阻断项，必须记录豁免人、原因、到期条件"
 gates:
@@ -53,23 +53,23 @@ gates:
     last_observed: "2026-12-28 · v2 重写后待本机复跑回填（见 test-evidence.md）"
     blocks_release: true
   - id: "G6"
-    name: "领域定位复核：FACET 不是只有市场"
+    name: "领域定位复核：千面不是只有市场"
     severity: "blocking"
     cwd: "planning-packs 工作区根"
     command: "读 01/02/03/05/08 + sources/research/facet.md，核对定位关键词与核心机制"
-    expect: "全包把 FACET 定位为 Multi-Harness × Multi-Agent 编排与长期协作平台；覆盖 ACP 多 harness、capability-set/1 能力装配、Facet work/Goal Loop、agent RBAC、agent 交流单一账本、Work Narrative/context pack；市场仅作为供给/发现/安装入口面，不出现「FACET = 智能体市场」式定位"
+    expect: "全包把千面定位为 Multi-Harness × Multi-Agent 编排与长期协作平台；覆盖 ACP 多 harness、capability-set/1 能力装配、Facet work/Goal Loop、agent RBAC、agent 交流单一账本、Work Narrative/context pack；市场仅作为供给/发现/安装入口面，不出现「千面 = 智能体市场」式定位"
     last_observed: "2026-12-28 · v2 已按 sources/research/facet.md 重写"
     blocks_release: true
 human_checks:
   - id: "H1"
     title: "定位不再是市场单面"
-    check: "让评审人只看 01/02（不看旧 v1），能否说清 FACET 的核心闭环：目标/工作卡 → 按目标装配能力集 → 跨 harness 执行 + 独立验证 → 工作叙事/同源 context pack；并能指出市场只是供给入口面。说不清即不通过。"
+    check: "让评审人只看 01/02（不看旧 v1），能否说清千面的核心闭环：目标/工作卡 → 按目标装配能力集 → 跨 harness 执行 + 独立验证 → 工作叙事/同源 context pack；并能指出市场只是供给入口面。说不清即不通过。"
   - id: "H2"
     title: "统一内核不重复"
     check: "抽查 01/03/05：权限是否只引用 agent RBAC 单一裁决点；agent 交流是否只引用 agent_messages 单一账本；叙事/上下文是否只读投影权威执行账本；是否明确不造第二套 IM/权限/调度/记忆。"
   - id: "H3"
     title: "多 harness 真实能力、不写死单家"
-    check: "核对 01/02/03/05：是否写清 ACP 真实握手（agentInfo/configOptions/modes）、会话内切模型/思考力度、上下文用量/注入可控；是否避免把某一家 harness 写成 FACET 默认前提、不编造别家模型。"
+    check: "核对 01/02/03/05：是否写清 ACP 真实握手（agentInfo/configOptions/modes）、会话内切模型/思考力度、上下文用量/注入可控；是否避免把某一家 harness 写成千面默认前提、不编造别家模型。"
   - id: "H4"
     title: "人机同源、Git diff 可读"
     check: "任取 01/02/04/05/06：Agent 直接读文本 + research dossier，人看 00-pack-review.html 与图；改源后 diff 为语义文本变化，视图可一键重建。"
@@ -82,7 +82,7 @@ human_rubric:
     - id: "dim_positioning"
       name: "定位与架构准确"
       weight: 0.3
-      anchors: "5=准确表达 FACET 是 Multi-Harness × Multi-Agent 编排与长期协作平台，核心机制齐备、边界清楚；3=提到编排但机制不全或仍有市场主位残留；1=仍把 FACET 写成只有智能体市场/只有 pack 安装"
+      anchors: "5=准确表达千面是 Multi-Harness × Multi-Agent 编排与长期协作平台，核心机制齐备、边界清楚；3=提到编排但机制不全或仍有市场主位残留；1=仍把千面写成只有智能体市场/只有 pack 安装"
     - id: "dim_chain"
       name: "链路与状态"
       weight: 0.25
@@ -99,7 +99,7 @@ human_rubric:
   revise: "加权均分 3.5–3.99 或任一维度 =3（无 <3）→ 修订后再评"
   reject: "任一维度 <3 或加权均分 <3.5 或 G6/H1 不通过 → 打回"
 deliverable_dod:
-  - deliverable: "FACET 项目一页纸与交付图（01/02）"
+  - deliverable: "千面项目一页纸与交付图（01/02）"
     must:
       - "一句话定位为 Multi-Harness × Multi-Agent 编排与长期协作平台；Problem 覆盖多 harness 割裂/静态团队/统一内核缺失/长期协作断层"
       - "7 条 outcomes（O1–O7，市场是 O7 供给面）；边界 8 条；关键蓝图版本与调研档案引用齐全"
@@ -113,10 +113,10 @@ deliverable_dod:
       - "domain-entry.json、product-blueprint.yaml、related/facet-core.yaml 与原快照可复跑一致；新增 research-evidence.md 跨蓝图证据索引；反例 ≥5 条且包含「只写市场」误读反例"
       - "G1–G6 机器门可跑，last_observed 与 test-evidence 留有本机输出摘要"
 red_lines:
-  - "把 FACET 写成只有智能体市场 / 只有 pack 免登浏览与订阅安装（v1 定位错误）"
+  - "把千面写成只有智能体市场 / 只有 pack 免登浏览与订阅安装（v1 定位错误）"
   - "漏掉 Multi-Harness（ACP 真实握手/模型与上下文控制）或 Multi-Agent 编排（能力装配/工作卡/独立验证/证据归因）任一核心"
-  - "把某一家 harness 写死为 FACET 默认前提，或编造别家模型/能力"
-  - "要求 FACET 替代 Goal Loop/Tide change/Facet work/fleet，或另造第二套权限/IM/记忆/话题账本"
+  - "把某一家 harness 写死为千面默认前提，或编造别家模型/能力"
+  - "要求千面替代 Goal Loop/Tide change/Facet work/fleet，或另造第二套权限/IM/记忆/话题账本"
   - "把目录/蓝图快照口径写成 2026-12-28 本机实测或线上回执"
   - "手改 PNG/HTML/评审页当改内容，或不升 rev 不登记 revHistory；把只有图片/截图当唯一真源"
 evidence_policy:

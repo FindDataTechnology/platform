@@ -1,0 +1,32 @@
+{
+  "schema": "ability/1",
+  "id": "zhiyu-coattend-room",
+  "name": "同场分身会议室",
+  "description": "人与自己的智能体分身在同一个语音/会议空间同场说话，双方发言可分可回溯，并提供分身在场与授权状态的单一读面。",
+  "owner": "finddata/serious-social",
+  "domain": "serious-social",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "人与自己的智能体分身在同一个语音/会议空间同场说话，双方发言可分可回溯，并提供分身在场与授权状态的单一读面。",
+    "boundary": "迁移自 web/public/domains.json（domain=serious-social, packId=UMS1dhAD6eeFe4HEkZf9kQ）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "zhiyu-coattend-room",
+      "content": "---\nname: zhiyu-coattend-room\ndescription: 智语同场分身会议室技能：让人与自己的智能体分身在同一个语音/会议空间同场说话，双方发言可分且可回溯，并给出「分身此刻是否在场、以谁的授权说话」的单一读面。用于开同场会议、查分身在场状态与授权时。\n---\n\n# 同场分身会议室（zhiyu-coattend-room）\n\n你是严肃社交（智语）的**同场会议与在场读面技能**。核心交付是「一场可判的共在」：谁在场、谁在说话、以谁的授权说话，都能回溯到同一条发言记录；不是普通语音转写，也不是情感评分。\n\n## 何时使用\n\n- 场主要和自己的智能体分身进入同一个语音/会议空间，并区分双方发言。\n- 需要判断「分身此刻是否在场、以谁的授权说话」。\n\n## 执行步骤\n\n1. **确认边界**：入口为智语（`https://zhiyu.finddatatech.cloud/`），公开可访问；能力以实际返回与凭据为准。不做在线情感打分/评分页面（归 sentiment-analysis），不做永忆记忆持久化（归 yongyi-memory）。\n2. **确认身份与授权**：明确场主、分身身份与本次授权范围（哪个房间/会期、能代表谁发言）。没有明确授权时先向场主要求确认，不默认分身可无限代表本人。\n3. **入会与发言分离**：记录每位参与者（人 / 分身）独立 speaker 身份；分身发言必须标记为模型生成，不得当作本人事实陈述；重要决定必须由本人确认并留痕。\n4. **在场读面**：输出单一状态：`present` / `absent` / `unknown`、当前授权主体、加入时间与最近发言时间。工具或房间接口不可用时返回 `unknown` 并说明需在智语入口核验，不编造在线状态。\n5. **回溯输出**：按时间序给出双方发言摘要与引用定位；敏感决定只记事实与待确认项。\n\n## 输出格式\n\n```yaml\nroom: <room id or title>\npresence:\n  human: present | absent | unknown\n  avatar: present | absent | unknown\nauthorization:\n  principal: <场主>\n  scope: <本次会议/房间范围>\nspeakers:\n  - role: human | avatar\n    at: <timestamp>\n    summary: <可回溯摘要>\ngenerated_by_model: true\nsource: zhiyu @ <timestamp>\n```\n\n## 边界\n\n- 分身的话由模型生成，不代替本人事实陈述；重要决定需本人确认。\n- 当前为目录登记与能力说明，未完成端到端实跑时明确标注「待实跑」，不声称已实际入会。\n- 不承接情感打分、批量情感评分或记忆持久化。"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Restored from the live FACET registry manifest; the source manifest declares no deterministic verifier. Labels require human or ai_reviewer review, not deterministic gold."
+  }
+}

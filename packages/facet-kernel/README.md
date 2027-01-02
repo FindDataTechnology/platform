@@ -2,7 +2,7 @@
 
 The open-core execution substrate kernel: five host-agnostic route seams
 (`harness` / `capability` / `memory` / `economic` / `work`) plus the session
-runtime built on them. 壹座 (single-node rich form), 萬星 (multi-machine service
+runtime built on them. 壹座 (single-node rich form), 万星 (multi-machine service
 form) and any third-party AI harness are hosts that **consume** this package; the
 kernel never depends on a host.
 

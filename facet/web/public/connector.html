@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>连接器中枢 — FACET Connector Ability</title>
+<title>连接器中枢 — 千面（FACET） Connector Ability</title>
 <style>
   :root {
     color-scheme: dark;
@@ -469,7 +469,7 @@
     <span class="logo-mark" aria-hidden="true"></span>
     <div>
       <h1>连接器中枢</h1>
-      <p class="subtitle">FACET Connector Ability · 连接、绑定、授权与运行的一条真源</p>
+      <p class="subtitle">千面 Connector Ability · 连接、绑定、授权与运行的一条真源</p>
     </div>
   </div>
   <div class="top-actions">
@@ -581,14 +581,14 @@
         <div>
           <p class="eyebrow">IDENTITY &amp; ACCOUNTS</p>
           <h2 id="accountsTitle">连接者档案</h2>
-          <p class="sub">左边是 FACET 为当前身份保存的连接账号，右边是连接器租户内的 SaaS 连接；两边都只看到状态，不看到令牌。</p>
+          <p class="sub">左边是千面为当前身份保存的连接账号，右边是连接器租户内的 SaaS 连接；两边都只看到状态，不看到令牌。</p>
         </div>
         <span id="accountsSummary" class="summary-chip">—</span>
       </div>
       <div class="accounts-grid">
         <div class="subpanel">
           <div class="subpanel-head">
-            <h3>FACET 连接账号</h3>
+            <h3>千面连接账号</h3>
             <span class="caption">按身份保存 · 令牌不出服务端</span>
           </div>
           <div id="localAccounts">
@@ -618,7 +618,7 @@
         <div>
           <p class="eyebrow">PACK LEDGER</p>
           <h2 id="bindingsTitle">Pack 绑定台账</h2>
-          <p class="sub">Pack 声明「这个工作流需要什么外部系统与能力」，FACET 为当前身份记下每条绑定的满足、缺失或失效。</p>
+          <p class="sub">Pack 声明「这个工作流需要什么外部系统与能力」，千面为当前身份记下每条绑定的满足、缺失或失效。</p>
         </div>
         <span id="bindingsSummary" class="summary-chip">—</span>
       </div>
@@ -669,7 +669,7 @@
 </main>
 
 <footer class="page-foot">
-  <p><strong>数据口径</strong>　本页是 FACET Connector Ability 的自有看板，不代理上游 OpenConnector 控制台。所有响应均为后端投影：不含令牌、PAT、账号凭据正文，也不含运行的输入 / 输出正文；未知与 0 严格区分。</p>
+  <p><strong>数据口径</strong>　本页是千面 Connector Ability 的自有看板，不代理上游 OpenConnector 控制台。所有响应均为后端投影：不含令牌、PAT、账号凭据正文，也不含运行的输入 / 输出正文；未知与 0 严格区分。</p>
   <p id="footMeta">FACET connector board</p>
 </footer>
 
@@ -717,7 +717,7 @@
   const UNKNOWN_COPY = {
     no_credential: {
       title: "还没有可用的连接凭据",
-      desc: "FACET 尚未为当前身份找到活动的连接器凭据。先在连接器控制台完成账号连接，再回到这里刷新。",
+      desc: "千面尚未为当前身份找到活动的连接器凭据。先在连接器控制台完成账号连接，再回到这里刷新。",
     },
     connector_not_configured: {
       title: "连接器运行时尚未配置",
@@ -1496,7 +1496,7 @@
     if (!rows.length) {
       body.append(emptyBox({
         title: "还没有 Pack 声明连接器绑定",
-        desc: "当已安装的 Pack 在其 manifest 里声明 connector_bindings 后，FACET 会为当前身份在此建账。可以先到看板中心查看已安装 Pack，或在连接器控制台确认账号已连接。",
+        desc: "当已安装的 Pack 在其 manifest 里声明 connector_bindings 后，千面会为当前身份在此建账。可以先到看板中心查看已安装 Pack，或在连接器控制台确认账号已连接。",
         actions: [externalLink("/dashboards", "去看板中心", "btn tiny")],
       }));
       return;

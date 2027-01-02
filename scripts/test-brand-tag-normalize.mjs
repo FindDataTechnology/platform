@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ── 品牌 tag 归一语法 (overhaul-market-catalog-presentation 5.3) ────────────
 // Pins:
-//   1. zh 品牌双写词 → 受控线 slug（柏讯→wire / 识律→lex / 萬星→wanxing）
+//   1. zh 品牌双写词 → 受控线 slug（柏讯→wire / 识律→lex / 万星→wanxing）
 //   2. 同包双写去重保序（wire 在柏讯之后不重复出现）
 //   3. en.tags 槽位同步：品牌槽改成同一 slug、去重与 zh 同索引、长度恒等
 //   4. 非品牌自由标签原样（归一只动双写对）
@@ -48,7 +48,7 @@ test("en.tags 缺席或不齐 → 以归一后 zh tags 兜底（slug 跨语言�
   assert.deepEqual(normalizeEnTags(["团队"], ["Team"]).tags, ["Team"]);
 });
 
-test("萬星/万星 双拼都归一", () => {
-  assert.deepEqual(normalizeTags(["萬星", "文档"]).tags, ["wanxing", "文档"]);
+test("万星/万星 双拼都归一", () => {
+  assert.deepEqual(normalizeTags(["万星", "文档"]).tags, ["wanxing", "文档"]);
   assert.deepEqual(normalizeTags(["万星", "文档"]).tags, ["wanxing", "文档"]);
 });

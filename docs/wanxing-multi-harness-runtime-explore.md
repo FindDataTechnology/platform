@@ -1,4 +1,4 @@
-# 萬星多 harness 运行层 调研底稿（谦面×萬星×壹座 agent 规模线）
+# 万星多 harness 运行层 调研底稿（FACET×万星×壹座 agent 规模线）
 
 > 2026-10-14 `/opsx:explore` 调研收口。**状态：调研完成、未立项**——本文是后续 change
 > 的单一事实源，切片序列见文末；伞文档关系：产品计划归 `facet-wanxing-roadmap.md`，
@@ -8,9 +8,9 @@
 
 ## 命题（用户原话拆解）
 
-1. **谦面兼容**：pack 要能装进主流 AI harness（dsh 之外：Claude Code / Codex / Gemini CLI…）。
-2. **萬星底座抽象**：萬星部署运行 agent 的底座不只 dsh，还包括主流 harness。
-3. **萬星=运行管理层**：统一监控管理常驻 agents 和短期 agents。
+1. **FACET 兼容**：pack 要能装进主流 AI harness（dsh 之外：Claude Code / Codex / Gemini CLI…）。
+2. **万星底座抽象**：万星部署运行 agent 的底座不只 dsh，还包括主流 harness。
+3. **万星=运行管理层**：统一监控管理常驻 agents 和短期 agents。
 4. **规模**：壹座上数百个 agents 的运行和管理。
 
 ## 现状与硬约束（调研实证）
@@ -41,8 +41,8 @@ runner 服务车道共用 dsh-profile.js 写入器）——抽象缝是**下沉*
 
 ### 生命周期现状裂缝
 
-常驻 agents 住在 runner 舰队（萬星域），短期 agents 住在壹座 cell 内 task engine +
-worker-pool（用户的 cell）。「萬星作为运行管理层」有甲/乙两种读法（只管 runner 舰队
+常驻 agents 住在 runner 舰队（万星域），短期 agents 住在壹座 cell 内 task engine +
+worker-pool（用户的 cell）。「万星作为运行管理层」有甲/乙两种读法（只管 runner 舰队
 vs 全壹座统一管理面），是本线最上游的待决分叉（见未决问题）。
 
 ## DS Bot 参照（github.com/Fei2411/DeepSeek-Bot）
@@ -71,7 +71,7 @@ vs 全壹座统一管理面），是本线最上游的待决分叉（见未决�
 | 2 | **subagent 服务=进程内多 agent 编排**：槽位池 `maxActiveSubagents`（默认 8）；one-shot（跑完即收+结构化输出）vs continuable（持久会话/后续消息/可中断）；per-child options 覆写；子代理 crash 隔离+独立 flat 作用域 | dsh-subagent | 短期/常驻两种生命周期的上游原生形状；槽位池=现成准入控制 |
 | 3 | **外部 harness 子代理后端**：「A composition can offer in-process, ACP, SDK, Codex, or Claude Code children side by side」 | dsh-subagent + dsh-acp 等 | dsh 已是**元 harness**——委派面（agent↔agent/短期任务）的多 harness 现成 |
 | 4 | **preset 注册表会话级选择**：「Declare several presets and let sessions select one」 | dsh-agent-preset（0.1.1 的 agent-presets 重组改名） | 0.1.1 缺的 per-session persona 那根线**上游已补**；桥只差接线 |
-| 5 | **ACP profile=标准协议会话管理服务端**：create/resume/list/close、选模型+effort、挂 MCP、submit/cancel、跨进程重启持久化 | dsh-acp | 萬星↔harness 缝的标准化候选（ACP 生态已有 Claude Code/Gemini 适配器） |
+| 5 | **ACP profile=标准协议会话管理服务端**：create/resume/list/close、选模型+effort、挂 MCP、submit/cancel、跨进程重启持久化 | dsh-acp | 万星↔harness 缝的标准化候选（ACP 生态已有 Claude Code/Gemini 适配器） |
 | 6 | **headless profile**：`dsh --profile headless "job"` 一次性持久会话跑完打印退出 | dsh | 短期 agent 的独立进程原生形状 |
 | 7 | **MCP sidecar 进程级共享**：每服务器一行插件、进程一份 | dsh-mcp-client | pod 内 sidecar 数量**不随 agent 数增长**（内存分摊结构保证；per-agent 只差可见性 scope） |
 | 8 | 会话=事件源日志：内存态+可插持久化 backend、fork、compaction 隐藏不删 | dsh-session | warm zone（杀进程留状态）语义上游本就支持 |
@@ -135,7 +135,7 @@ HarnessAdapter（agent 级接口）
   ONE-queue 纪律天然如此）。
 - 生命周期词汇表：**短期=one-shot**（进程内 child 或 headless 独立进程），**常驻=
   continuable**（持久会话+按序消息+可中断）+ 我们 residency 层（rhythm/warm-zone/日滚动）
-  叠加。萬星管理层获得一致原语来源。
+  叠加。万星管理层获得一致原语来源。
 - **合同⑩-⑭ 全绿两轮（2026-10-14，change extend-dsh-contracts-020-capabilities）**：
   preset 会话级选择与隔离（alt persona 只落 alt 会话的 system prompt）、per-agent
   工具裁剪不越界、subagent one-shot+per-child 模型覆写+槽位准入
@@ -151,7 +151,7 @@ HarnessAdapter（agent 级接口）
 - **委派面**（agent↔agent、短期任务）：dsh subagent 外部后端直接可用——dsh agent 把
   子任务丢给 Codex/Claude Code 子代理，M3 场景B 的现成地基；但生命周期归父回合，
   **不能**当 serving 宿主。
-- 谦面 pack 物化器（manifest→各 harness 布局落盘）独立成立，与 serving 面在
+- FACET pack 物化器（manifest→各 harness 布局落盘）独立成立，与 serving 面在
   「pack 清单→harness 布局」映射处会合。
 
 ## 风险与待实证
@@ -277,13 +277,13 @@ manifest/安装流程必须为 peer 时代重写。
    Claude Agent SDK 读 env `ANTHROPIC_API_KEY` → `AGENT_RUNNER_ACP_ENV` 注入，
    非文件通道）。心跳 runner_stats 增 `harness` 自报 + 部署门同形（HARNESS_NOT_HOSTED）。
    单测 18+60 绿、**合同⑰ 两轮 17/17 绿**、lint 18 名单绿。
-4. ~~**谦面物化器**（pack 清单→各 harness 布局映射，与 3 在映射处会合）。~~ ✅ **2026-10-15
+4. ~~**FACET 物化器**（pack 清单→各 harness 布局映射，与 3 在映射处会合）。~~ ✅ **2026-10-15
    完结（change add-harness-materializer）**：harness 感知组合分派（dsh 路径字节级零变化）+
    `materializeAcpWorkspace`（persona→工作区 CLAUDE.md、skills→`.claude/skills/`、MCP 经
    `session/new` 透传 streamable-http、deployment secrets fail-closed、未知 ACP harness 裸降级
-   显式 warn）；谦面 CLI 五 target（claude-code/cursor/zcode/codex/gemini-cli；2026-10-30 增第六 workbuddy）本地安装成品复用。
+   显式 warn）；FACET CLI 五 target（claude-code/cursor/zcode/codex/gemini-cli；2026-10-30 增第六 workbuddy）本地安装成品复用。
    v1 布局表仅 acp-claude-code。**至此本线五切片全部完结。**
-5. **萬星管理面统一**（短期/常驻统一舰队视图；先解「甲/乙读法」未决问题）。
+5. **万星管理面统一**（短期/常驻统一舰队视图；先解「甲/乙读法」未决问题）。
    **2026-10-15 立项+实施+生产实证（change unify-wanxing-management-plane + 姊妹仓
    fd-wanxing add-fleet-cell-views）——本线全部切片完结**：甲/乙定案（管理=甲只覆盖
    runner 舰队；监控=统一只读，cell 短期执行经 gateway 代采以 cell_stats 进舰队面，
@@ -298,7 +298,7 @@ manifest/安装流程必须为 peer 时代重写。
 
 | # | 问题 | 影响 |
 |---|---|---|
-| 1 | 萬星管理层边界：只管 runner 舰队（甲），还是全壹座统一管理面含 cell 内 worker（乙，需 cell 自报控制协议）？ | 切片 5 的形状；乙侵入面大得多。**已答（2026-10-15 切片⑤）**：管理=甲（控制动作全在部署面，永不伸进用户 cell——ADR-0008）；监控=统一只读（gateway 代采 cell 任务 stats→cell_stats 进舰队面；cell 零新凭据、零入站控制面）。CONTEXT.md 萬星词条的「监控与管理」两半各归其位 |
+| 1 | 万星管理层边界：只管 runner 舰队（甲），还是全壹座统一管理面含 cell 内 worker（乙，需 cell 自报控制协议）？ | 切片 5 的形状；乙侵入面大得多。**已答（2026-10-15 切片⑤）**：管理=甲（控制动作全在部署面，永不伸进用户 cell——ADR-0008）；监控=统一只读（gateway 代采 cell 任务 stats→cell_stats 进舰队面；cell 零新凭据、零入站控制面）。CONTEXT.md 万星词条的「监控与管理」两半各归其位 |
 | 2 | ACP 与平台 JSON-RPC 的分工：ACP 只驾驶、计量走平台插件？还是计量也上 ACP？ | 切片 3 接口基线。**切片级答案（add-harness-adapter）**：ACP = 驾驶面（initialize/session/prompt/cancel/流式/usage_update）；dsh 平台深控（preset 泊靠/工具门/platform-stream）是 dsh 深度、不进接口；能力自报 + 结构化拒绝兜底。计费口径：usage_update 原样交给既有 `tokensOf`（跨 harness 同族） |
 | 3 | 短期 agents 执行宿：留在 cell worker-pool，还是搬上 runner 舰队（ephemeral slot 用完即收）？ | 与切片 5 联动；涉及任务引擎归属。**已答（2026-10-15 切片⑤）**：留在 cell（fd-prod 串行是内存预算的诚实现状；跨租户计费/隔离不支持把用户 cell 任务搬平台 runner；mission 类平台侧短期工作本就在 runner） |
 | 4 | pod 密度档策略：默认 pod 还是默认 solo、按流量晋级？ | 切片 2 的部署语义。**v1 已答（add-dsh-pod-adapter）**：默认 solo（`AGENT_RUNNER_POD_MODE` 默认 0，字节级零变化）、pod 按 runner 级 opt-in 面向长尾 pack（≥2 serving agents 且过资格门才共宿）；默认翻转/按流量晋级待生产实证后再议 |
@@ -315,4 +315,4 @@ manifest/安装流程必须为 peer 时代重写。
 
 **⑨b 从 FAIL 转 PASS**：两会话回合同时收尾不再互相饿死。0.2.0 时代记的「收尾串行是进程级结构限制、每 pod 单在途回合是纪律」**在 0.2.2 上不再成立**。翻转 `turn-dispatch` 默认策略仍未做，需要独立证据链与回滚面（见 `follow-dsh-0-2-2` 设计 D6）。
 
-**多 harness 的含义**：`0.2.2` 把 Claude Code / Codex 组合包与 `subagent_oar`（把任务交给本机 Codex/Claude CLI）收进官方 bundles，这正是萬星「多底座并列」的现成零件；本变更不借，记在 `adopt-dsh-runtime-surface` 的候选清单里。
+**多 harness 的含义**：`0.2.2` 把 Claude Code / Codex 组合包与 `subagent_oar`（把任务交给本机 Codex/Claude CLI）收进官方 bundles，这正是万星「多底座并列」的现成零件；本变更不借，记在 `adopt-dsh-runtime-surface` 的候选清单里。

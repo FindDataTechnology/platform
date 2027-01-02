@@ -2,7 +2,7 @@
 
 > 对应 change `facet-substrate-kernel`，spec 为 `openspec/specs/substrate-kernel`。
 > 本文只做**归属标注与依赖方向核对**，不搬代码、不改行为（P1 纪律：壹座行为零变化）。
-> 目的：把「谦面是底座」从口径推进到「哪些文件属于内核面、哪些属于宿主适配面」的可核对清单，
+> 目的：把「FACET 是底座」从口径推进到「哪些文件属于内核面、哪些属于宿主适配面」的可核对清单，
 > 让 P2 的第三方宿主链有明确落点。
 
 ## 0. 分类原则
@@ -101,7 +101,7 @@ P2 的第三方宿主链有现成起点，验收重点是「装完能跑回合 +
 |---|---|---|---|
 | 壹座 → harness 契约（adapter.js） | 宿主→内核 | 是（agent-runner 侧） | 内核契约无 dsh 概念 |
 | 壹座 local → harness 契约 | 宿主→内核 | **部分**：local 仍直连 dsh-bridge/dsh-profile | P2 补显式消费 |
-| 萬星 serving → harness 契约 | 宿主→内核 | 是 | `harness-adapter` spec + registry |
+| 万星 serving → harness 契约 | 宿主→内核 | 是 | `harness-adapter` spec + registry |
 | 第三方 harness → 能力路由（facet.js） | 宿主→内核 | 是 | facet.js 已装进 Claude Code 等 |
 | 内核 → 任一宿主 | 内核→宿主 | 否（不得存在） | 负例清单守护 |
 | 内核本地回合 → 词元在线 | 内核→收费服务 | **否（达标）**：自托管可绕词元 | open-core 分界 |

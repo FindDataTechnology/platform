@@ -2,7 +2,7 @@
 //
 // Two ledgers, one board. The curation board's usage column used to read only
 // the chat lane's per-cell `pack_usage_events` (keyed by pack id), so a pack
-// used only through 萬星 A2A/embed or the facet CLI/MCP rendered as "no usage"
+// used only through 万星 A2A/embed or the facet CLI/MCP rendered as "no usage"
 // while the catalog's heat signal (`turns7d`) was > 0.
 //
 // The union joins the two by deployment bookkeeping: the wanxing facade keys

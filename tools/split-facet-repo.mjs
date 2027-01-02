@@ -7,7 +7,8 @@
 // root *.js modules:
 //   facet/** · packages/** · gateway/** · server/** · lib/** · fd-payments/**
 //   scripts/** · rbac/** · packs/** · site-plaza/** · web/** · app/src/** · miniapp/src/**
-//   services/search-relay/scoped-token.js · Dockerfile.facet · root runtime JSON/JS
+//   services/search-relay/scoped-token.js · dsh-matrix/prune-control-plane.mjs ·
+//   Dockerfile.facet · root runtime JSON/JS
 //   .github/workflows/facet-image.yml
 // The 2026-12-26 CI failures were the proof: the mirror only carried facet/**,
 // so the workflow died on missing scripts/check-facet-image-modules.mjs before
@@ -49,6 +50,7 @@ const ROOT_IMAGE_FILES = new Set([
   "market-annotations.json",
   "builtin-annotations.json",
   "chart-replay-allowlist.json",
+  "facet-image-prune.json",
 ]);
 
 const IN_SCOPE = [
@@ -69,6 +71,11 @@ const IN_SCOPE = [
   (p) => p.startsWith("miniapp/src/"),
   (p) => p === "services/search-relay/scoped-token.js",
   (p) => p === ".github/workflows/facet-image.yml",
+  // Dockerfile.facet 在 builder 阶段跑 `node dsh-matrix/prune-control-plane.mjs --tree /app`
+  // 裁掉只经由 @deepseek-ai/dsh 才可达的 426 个包（600MB 未压缩，ability-cloud-split 2.4）。
+  // 只镜像这一个自包含脚本（import 全是 node: 内置）；漏了它，独立 facet 仓的镜像构建会
+  // 在 prune 步直接 "Cannot find module"——和 2026-12-26 缺 facet-image-prune.json 同一类。
+  (p) => p === "dsh-matrix/prune-control-plane.mjs",
   (p) => ROOT_IMAGE_FILES.has(p),
   (p) => /^[^/]+\.js$/.test(p),
 ];

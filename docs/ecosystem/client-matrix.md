@@ -1,6 +1,6 @@
 # 客户端支持矩阵
 
-13 家编辑器/CLI 客户端在谦面（facet）上的能力一览。**每一格都来自单一真源**：
+13 家编辑器/CLI 客户端在 FACET（facet）上的能力一览。**每一格都来自单一真源**：
 `lib/harness-catalog.json`（CLI 写什么 + 真环境验证到哪一档）；`facet/web/src/cliFacts.ts`
 与文档矩阵都从它渲染，`scripts/test-facet-docs-facts.mjs` 钉住 CLI 表与它一致。
 
@@ -24,7 +24,7 @@
 ## 公开发现面（不分客户端）
 
 上面那张表是「装进某个客户端之后」的能力；这张表是「还没装、怎么被搜到」。
-两行都属于 `add-marketplace-projection-fanout`，是分发漏斗的顶（发现 → 免键试用 → 想常驻则去萬星）。
+两行都属于 `add-marketplace-projection-fanout`，是分发漏斗的顶（发现 → 免键试用 → 想常驻则去万星）。
 
 | 面 | 状态 | 地址 / 端点 | 判据与出处 |
 |---|---|---|---|
@@ -50,7 +50,7 @@
 - **「MCP 配置写」**=持 wgk- 键后 `install --write-mcp` 代写该客户端的原生连接配置；
   条目形状逐字节见矩阵单元格。连通性另需该 server 在注册处健康/启用且键所属组可见
   （停用=405、组不可见=401，诚实边界详见各指南）。
-- **「模型键写入 · sk-」**=`facet key provision --target <t>` 铸一把归客户自己的萬星词元
+- **「模型键写入 · sk-」**=`facet key provision --target <t>` 铸一把归客户自己的万星词元
   `sk-` 键（`POST /auth/login` → `POST /keys`，计入客户余额）并写进该客户端的 LLM 配置。
   ✅=写入后**真跑通一个模型回合**（`claude -p` 回标记）；◐=配置已写、但回合在测试环境未验成
   （codex 本机二进制缺、gemini 测试组无可用上游账号——部署缺口，非代码）；—=该客户端无 LLM

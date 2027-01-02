@@ -2,7 +2,7 @@
   "schema": "object-instance/1",
   "envelope": "spec-envelope/1",
   "id": "wanxing-solution",
-  "title": "萬星云端基础设施能力解决方案",
+  "title": "万星云端基础设施能力解决方案",
   "version": "1.1.0",
   "status": "review",
   "owner": "planning-packs",
@@ -20,7 +20,7 @@
     "stage": "review"
   },
   "blocks": {
-    "summary": "萬星（Wanxing）是 AI 原生云端基础设施：任何 AI 能力一次声明即上线（驻留、可达、健康自愈、稳定入口），以一个平面统一租约/配额/预算/凭据/准入/计量计费/审计/可观测，并纳管其他 AI 原生基础设施。",
+    "summary": "万星（Wanxing）是 AI 原生云端基础设施：任何 AI 能力一次声明即上线（驻留、可达、健康自愈、稳定入口），以一个平面统一租约/配额/预算/凭据/准入/计量计费/审计/可观测，并纳管其他 AI 原生基础设施。",
     "capabilities": [
       {
         "id": "declare-to-run",
@@ -55,7 +55,7 @@
       },
       {
         "id": "multi-form-delivery",
-        "summary": "交付形态目标：公有云、私有化、多机同形；外部团队把 AI 服务放进萬星即可上线（尚无真实部署验收）",
+        "summary": "交付形态目标：公有云、私有化、多机同形；外部团队把 AI 服务放进万星即可上线（尚无真实部署验收）",
         "status": "declared",
         "roles": [
           "service-provider",

@@ -430,7 +430,7 @@ test("6.1c a dead join link answers a human page, identically for every cause", 
   }
 });
 
-test("6.2 guest shells never ship the 萬星 cross-line copilot", async () => {
+test("6.2 guest shells never ship the 万星 cross-line copilot", async () => {
   // The copilot is a static <script> in web/index.html, and the guest pages are
   // that SAME file through an SPA route — so a visitor used to get a floating
   // 「壹座」 button on a link they were handed. The shell strips the tag.

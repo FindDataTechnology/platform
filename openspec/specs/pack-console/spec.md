@@ -1,7 +1,7 @@
 # pack-console Specification
 
 ## Purpose
-团队的"自己的脸"：pack 声明这个团队要看哪几块，平台与谦面两个宿主读到同一份 view model、用同一份渲染实现呈现；声明只选块与参数，不携带取数方式，不声明则与今天字节一致。
+团队的"自己的脸"：pack 声明这个团队要看哪几块，平台与 FACET 两个宿主读到同一份 view model、用同一份渲染实现呈现；声明只选块与参数，不携带取数方式，不声明则与今天字节一致。
 
 ## Requirements
 
@@ -48,7 +48,7 @@ pack manifest SHALL 可选携带 `console` 对象，形状为 `{ headline?, bloc
 
 #### Scenario: 两个宿主取到同一份 view model
 
-- **WHEN** 同一团队的控制台分别在平台页与谦面分享页打开
+- **WHEN** 同一团队的控制台分别在平台页与 FACET 分享页打开
 - **THEN** 两次取数返回相同的块集合与数值（`sampledAt` 可不同），两侧渲染的块标题、顺序与数值一致
 
 #### Scenario: share 面在服务端被裁
@@ -87,7 +87,7 @@ pack manifest SHALL 可选携带 `console` 对象，形状为 `{ headline?, bloc
 
 ### Requirement: 两个宿主共用一个渲染实现
 
-块渲染 SHALL 由平台前端与谦面前端共享的单一实现提供（workspace 包），两个宿主 SHALL NOT 各自实现同一块的渲染。块标题与摘要的本地化 SHALL 沿用 pack 的 locale 轨道（zh / en / ja / es / fr），缺语 SHALL 回落 `en`，SHALL NOT 机器翻译或省略。未知块（声明来自更新版本的校验器）SHALL 渲染为"此块需要更新版本"的降级位，SHALL NOT 让整页失败。
+块渲染 SHALL 由平台前端与 FACET 前端共享的单一实现提供（workspace 包），两个宿主 SHALL NOT 各自实现同一块的渲染。块标题与摘要的本地化 SHALL 沿用 pack 的 locale 轨道（zh / en / ja / es / fr），缺语 SHALL 回落 `en`，SHALL NOT 机器翻译或省略。未知块（声明来自更新版本的校验器）SHALL 渲染为"此块需要更新版本"的降级位，SHALL NOT 让整页失败。
 
 #### Scenario: 新增一块只改一处
 
@@ -154,7 +154,7 @@ pack 详情页 SHALL 让声明的看板与可打开的看板入口对上，四�
 
 #### Scenario: 已发布给分享链接
 - **WHEN** 某 pack 声明了 `console`，其模板集群已建且已发布（有 slug）
-- **THEN** 详情页出现「查看对外看板」链接，指向谦面公开页 `/t/<slug>`
+- **THEN** 详情页出现「查看对外看板」链接，指向 FACET 公开页 `/t/<slug>`
 - **AND THEN** 该链接的目标是只读 `share` 面
 
 #### Scenario: 未发布不给死链

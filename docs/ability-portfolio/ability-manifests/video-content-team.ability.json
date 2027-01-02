@@ -1,0 +1,51 @@
+{
+  "schema": "ability/1",
+  "id": "video-content-team",
+  "name": "视频内容团队制作与审核",
+  "description": "按视频内容团队岗位流程完成前期样例、旁白方向、审片清单与回复口径，保留可核证据账本。",
+  "owner": "finddata/video-creation",
+  "domain": "video-creation",
+  "version": "1.0.0",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "按视频内容团队岗位流程完成前期样例、旁白方向、审片清单与回复口径，保留可核证据账本。",
+    "boundary": "各岗位产出留证据，不跳过审片清单",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "video-evidence-ledger",
+      "content": "选题与脚本都要维护「断言→来源」台账：\n① 选题卡必须带 ≥1 条 source_evidence（type: comment|trend|metric|event, ref, quote）；取不到写「未取得：<原因>」，不得凭印象立题。\n② 数字类断言：能追到来源才写；追不到改量级表述或删。\n③ 因果类断言：须有机制或来源；仅相关就写「同时出现」。\n④ 承诺/效果类：对外稿不写保证类句式。\n台账随稿交付（一行一断言：原句/类别/来源或处理方式），闸位抽查，抽查不过整片打回。"
+    },
+    {
+      "name": "video-preproduction-sample",
+      "content": "对外视频进入制作前的方案确认门（单次自制片与舰队任务同用）：\n① 方案包在脚本/分镜/标题/封面/平台变体之外，必须同时带三项：a) 视觉风格说明（色板、字体、版心、字幕样式、动效节奏、画面性质）；b) 2-3 张代表性风格样板帧（与脚本镜头对应，按目标画幅实际排版；示意 UI 不得冒充真实后台截图或真实数据）；c) 至少 2 个口播音色试听（同一段 3-5 句脚本，可直接播放的音频文件，标注音色名、instructions 语气指令、时长、推荐项；至少 1 组「无指令 vs 带 instructions」A/B，证明语气真的生效，只换音色不加语气不合格）。\n② 样板帧自检：字幕不孤字、不超框、不遮主体；口播与字幕一致；不出现未授权字体/素材/外部链接。\n③ 确认门：方案交付后停下，等用户明确确认「风格 / 音色 / 脚本」三项；未确认前不得全量配音、不得渲染、不得发布。用户只说「开始做/继续」但尚未看过方案与试听时，只视为继续出方案。\n④ 制作位开工前核验方案包与用户确认记录，缺件退回；审片闸先核方案门，再做成片五项审读；成片与确认样板不一致即打回。\n⑤ 确认记录随方案包与成片一起留档（谁确认、何时、确认了哪三项）。"
+    },
+    {
+      "name": "video-voiceover-direction",
+      "content": "视频口播的配音语气与声音导演（音频/配音 skill；编导位出方向、制作位执行、闸位验收）：\n① 声音方向卡（编导位随方案包交付）：写 voiceDirection——音色（Brand Pack 指定或用户确认的音色）、整体气质（如沉稳专业/亲和）、语速/音量/音高范围、逐镜情绪曲线；每镜必须给 1–2 句可执行的中文 instructions（表达指令），并标出需要重音/停顿的词与句。只写音色名不写表达指令视为不合格。\n② 生成（制作位）：用 voiceover_assemble 的逐段 instructions 或 generate_voice 的 instructions + model（火山 Seed-TTS 3.0：model=doubao-seed-tts-3.0，voice_settings.instructions/速度/音量/音高）；音色必须在 models_voices 在册。provider/车道不支持语气参数时必须显式报错并改走支持车道，不得静默忽略或回落到默认音色。逐镜/逐段生成，把 provider/model/voice/instructions/speed/volume/pitch/实测 duration_ms 记录到 voiceover-direction.json。\n③ 试听与 A/B：方案确认门至少 2 个音色候选；每个候选同一段脚本给「无指令 vs 带 instructions」A/B 文件，标音色名、instructions、时长、推荐项。用户确认「风格/音色/脚本」后才全量生成。\n④ 停顿、重音与时间线：用标点/分句/逐镜气口控制节奏，不靠变速或裁切硬压时长；每镜间留 0.35–0.5s 气口，结尾定格留 1.2–1.5s；全片时间线按每段实测 duration_ms 倒排；over-window 先改稿或改语气，不得静默压缩。\n⑤ 混音与交付：口播干声先验；BGM 电平以口播为准（约 -22～-24 dB，不得盖过口播），响度目标 -15 LUFS±1、True Peak ≤ -1.5 dBFS；口播先于 BGM，音效只服务转场/重点，不堆砌；无配音 key 时出静音并明说是静音的，不假装有声；字幕与口播逐句一致。\n⑥ 审片闸验收：先核确认音色与声音方向卡；再核「instructions 是否真的生效（看 A/B 与参数留档，不能只换音色）」「逐镜语气是否匹配场景、是否机械念稿」「重音/停顿/气口」「口播-字幕对齐」「响度/爆音/BGM 遮挡」「实测时长与时间线一致」。任一项不合格按「时间码→问题→违反哪条→改法方向」打回；最多 3 轮，第 4 轮升级人工。"
+    },
+    {
+      "name": "video-review-checklist",
+      "content": "审片闸先核方案确认门：方案包须含风格说明、≥2 张代表性样板帧、≥2 个口播试听，且有用户对风格/音色/脚本的明确确认记录；缺件或无确认记录直接打回，不得进入制作或分发；成片须与确认样板一致。\n\n通过方案门后逐项给结论（通过/打回/不适用），不得只给总评：\n① 红线：违禁词、平台合规、不夸大不承诺效果、不贬损竞品、不涉未成年人/隐私。\n② 事实：数字与承诺必须有来源；无来源打回。\n③ 质量：字幕错字、口播与字幕不一致、错别字、黑帧/爆音、封面与内容不符、时长超限、成片与用户确认的风格/音色/脚本或样板不一致。\n④ 平台适配：标题字数、话题数、画幅、封面尺寸（按 publish 面 platform-registry 的平台硬限）。\n⑤ 证据链：选题卡 source_evidence 与脚本引用一致。\n放行动作 = 事件层 decide_event(accepted)，驳回 = rejected；每片最多打回 3 轮，第 4 轮升级人工。"
+    },
+    {
+      "name": "video-reply-policy",
+      "content": "互动位回复纪律：\n① 分类六类：咨询、意向、纠错、负面、垃圾、其他。只对「咨询、纠错」出回复草稿；「意向」标 lead 交人工跟进；「负面、垃圾」只记录不回复。\n② 先审后发：P0 阶段全部草稿进审核队列，用户确认后才发；P1 起仅 reply-policy.json 白名单类别可自动。\n③ 语气：礼貌、简短（≤40 字）、不承诺效果、不引战、不要隐私、不引流站外、不出现其他平台名。\n④ 频率：受 rate_limit 限制（默认 10 条/小时），夜间静默；被验证码/限流打停 → 报异常不硬刚。\n⑤ 红线：不刷量、不群发、不伪造用户身份；投诉/法律风险一律升级人工。"
+    },
+    {
+      "name": "solution-catalog-attribution",
+      "content": "统一方案目录与投放归因（所有对外物料必守）：\n① 绑定唯一方案：每条物料（视频/落地页/文章/海报/PPT/文档/图片）都必须写 solution_id，取值来自统一方案目录（17 个方案 / 8 大业务族，公开端点 /solution-catalog.json）；品牌级内容也须绑定最贴近的核心方案 id（如 facet/wanxing），不得留空或自造 id。\n② 绑定战役：campaign_key 统一为 solution-<solution_id> 或 solution-<solution_id>-<批次>；同一战役的视频、落地页、文章、置顶评论、主页链接必须使用同一 campaign_key。\n③ 落地页与 UTM：landing_url 使用官网方案详情页 /zh/domains/<solution_id>（英文 /domains/<solution_id>），必须带 utm_source=<channel>、utm_medium=<material_type>、utm_campaign=<campaign_key>、utm_content=<material_id>，可选 utm_term=<solution_id>；描述、置顶评论、主页链接、二维码、短链展开后必须保留同一组参数，不得只写裸链或自行新增查询参数。\n④ 物料登记：方案包/发布单必须包含 material_id、material_type、solution_id、campaign_key、channel、placement、landing_url、brand_pack{id,version}、evidence_ledger_ref、catalog_generated_at；任一项缺失或对不上，审片闸直接打回（fail-closed），不得进入确认门或制作。\n⑤ 事实依据：方案事实只从统一方案目录与对应方案详情页取，引用其证据清单（probe/source/metric/real-run 等）与 as-of 日期；目录没有的能力不得写成已交付；方案目录更新后按新 generatedAt 重新登记。\n⑥ 分发落地：置顶评论、简介、主页链接、二维码、短链统一使用带 UTM 的 landing_url；视频结尾口播/字幕给可读引导（「主页」「置顶评论」），不口播难记的长 query；分发位发布前逐条校验 UTM 未被平台截断。\n⑦ 指标归因：效果快照在 content-production 指标快照中带 solution_id、campaign_key、material_type、utm 关联字段，按 solution_id + campaign_key 汇总「触达/互动/转化」；只陈述归因读数，不把相关性写成因果；平台拿不到写「未取得：<原因>」，不补零不估算。\n⑧ 命名边界：宣传页/视频角标可显方案名，但不得混淆 Tide/壹座 Base/万星 Constellation/千面 FACET 的层级；领域方案按业务问题命名，不按旧产品线导览。"
+    }
+  ],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Generated from the domains.json catalog declaration and public pack skill contents; no deterministic verifier is declared. Labels require human or ai_reviewer review."
+  }
+}

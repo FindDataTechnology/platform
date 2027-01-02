@@ -12,7 +12,7 @@
 // `--publish fd-pages` 会调用既有 fd-pages CLI（管理 API）：preflight → publish
 // （或复用站点 active share）→ 用真实 publicUrl 重建二维码/页面 → version upload。
 // 只有拿到 fd-pages 返回的真实 URL 才把 fd-pages 目标标为 published。
-// `--record` 把已 published 的分发记录写入 FACET PostgreSQL 发布台账（需要 PG 配置）。
+// `--record` 把已 published 的分发记录写入千面（FACET） PostgreSQL 发布台账（需要 PG 配置）。
 // 凭据只从 FD_PAGES_URL / PAGES_API_TOKEN 环境变量读取，不写入输出目录、不打印。
 
 import fs from "node:fs";
@@ -44,7 +44,7 @@ options:
   --pack-id <id>      覆盖 pack id（manifest 里没有 id 时建议提供）
   --targets <a,b,c>   分发目标（缺省 ${DEFAULT_DISTRIBUTION_TARGETS.join(",")}）
                       可选：${Object.keys(DISTRIBUTION_TARGETS).join(" | ")}
-  --base-url <url>    FACET 市场地址（缺省 ${DEFAULT_BASE_URL}）
+  --base-url <url>    千面市场地址（缺省 ${DEFAULT_BASE_URL}）
   --public-url <url>  分发页已发布后的 HTTPS 链接（不自动发布时手工传入）
   --publish fd-pages  调用 fd-pages 管理 API 真实发布，回填公网 URL 与二维码
   --slug <slug>       --publish：fd-pages 分享 slug（缺省由 fd-pages 生成）
@@ -53,7 +53,7 @@ options:
   --fd-pages-cli <p>  覆盖 fd-pages CLI 路径（也可用 FD_PAGES_CLI）
   --telemetry         为发布页启用无 Cookie 访问统计（浏览/二维码点击/复制命令；需 --publish fd-pages）
   --telemetry-endpoint <url>  覆盖统计上报端点（缺省 ${DEFAULT_BASE_URL}/api/pack-distribute/events）
-  --record            发布后把 published 记录写入 FACET PostgreSQL 发布台账
+  --record            发布后把 published 记录写入千面 PostgreSQL 发布台账
   --tenant <id>       台账租户（缺省 default，或环境变量 FACET_PACK_DISTRIBUTION_TENANT_ID）
   --actor <name>      台账操作人（缺省环境变量 FACET_OPERATOR 或当前用户）
   --now <iso>         固定生成时间（测试/可复现构建用）

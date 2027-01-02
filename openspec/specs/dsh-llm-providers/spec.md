@@ -1,7 +1,7 @@
 # dsh-llm-providers Specification
 
 ## Purpose
-How upstream LLM providers are wired into the dsh runtime: the 萬星词元 (sub2api) OpenAI-compatible endpoint is registered as a dsh `ctx.llm` adapter plugin under provider id `ciyuan` (legacy id `volces` accepted read-only during migration), API keys are routed through dsh's hot-reloaded `dsh-credentials-local` store so a rotated key reaches the next request without a restart, a hosted cell's bound ciyuan account key overrides the deployment seed for the ciyuan provider's env ref, and every generated provider profile carries a bounded exponential-backoff retry policy for transient failures.
+How upstream LLM providers are wired into the dsh runtime: the 万星词元 (sub2api) OpenAI-compatible endpoint is registered as a dsh `ctx.llm` adapter plugin under provider id `ciyuan` (legacy id `volces` accepted read-only during migration), API keys are routed through dsh's hot-reloaded `dsh-credentials-local` store so a rotated key reaches the next request without a restart, a hosted cell's bound ciyuan account key overrides the deployment seed for the ciyuan provider's env ref, and every generated provider profile carries a bounded exponential-backoff retry policy for transient failures.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ In hosted deployments where each cell serves exactly one identity, the credentia
 
 ### Requirement: 词元 provider is registered as a dsh llm adapter plugin（provider id `ciyuan`）
 
-服务 SHALL 把萬星词元（sub2api）的 OpenAI 兼容端点注册为 dsh `ctx.llm` adapter，
+服务 SHALL 把万星词元（sub2api）的 OpenAI 兼容端点注册为 dsh `ctx.llm` adapter，
 provider id SHALL 为 `ciyuan`，并出现在模型选择器的暴露集合中。
 
 #### Scenario: ciyuan adapter loaded at startup

@@ -1,4 +1,4 @@
-// ── 萬星词元（Ciyuan）只读 MCP 桥接（stdio）─────────────────────────────────
+// ── 万星词元（Ciyuan）只读 MCP 桥接（stdio）─────────────────────────────────
 //
 // 为什么是 FACET 侧桥接而不是直接用 sub2api 内置 MCP：sub2api 的 /api/v1/mcp
 // 只认 OAuth access token，且 token TTL 仅 10 分钟并轮换 refresh token，静态
@@ -11,7 +11,7 @@
 //   ciyuan_list_groups          分组只读清单（白名单投影）
 //   ciyuan_list_accounts        账号池只读分页（白名单投影，不含凭证）
 //   ciyuan_get_runtime_status   服务健康探针 + 本地部署 recipe 元信息（不读 .env 内容）
-//   ciyuan_get_doctor           FACET 统一只读自检 doctor（8 项检查 + 修复计划，可返回 markdown）
+//   ciyuan_get_doctor FACET 统一只读自检 doctor（8 项检查 + 修复计划，可返回 markdown）
 //
 // 写操作（改余额、建 key、改分组/账号、语音凭证等）仍只在词元工作台完成。
 
@@ -29,25 +29,25 @@ export const TOOLS = [
   {
     name: "ciyuan_get_dashboard",
     description:
-      "读取萬星词元全站经营概览（今日请求/实际扣费/用户与 API Key 计数等 dashboard stats）。只读。",
+      "读取万星词元全站经营概览（今日请求/实际扣费/用户与 API Key 计数等 dashboard stats）。只读。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
   {
     name: "ciyuan_get_ops_overview",
-    description: "读取萬星词元全站运维健康概览（账号可用性、并发、错误率等 ops dashboard overview）。只读。",
+    description: "读取万星词元全站运维健康概览（账号可用性、并发、错误率等 ops dashboard overview）。只读。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
   {
     name: "ciyuan_list_groups",
-    description: "列出萬星词元的所有分组（id/name/platform/status/倍率）。只读白名单投影。",
+    description: "列出万星词元的所有分组（id/name/platform/status/倍率）。只读白名单投影。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
   {
     name: "ciyuan_list_accounts",
-    description: "分页列出萬星词元账号池的只读摘要（id/name/platform/type/status/schedulable/优先级/并发/倍率，不含任何凭证）。",
+    description: "分页列出万星词元账号池的只读摘要（id/name/platform/type/status/schedulable/优先级/并发/倍率，不含任何凭证）。",
     inputSchema: {
       type: "object",
       properties: {
@@ -62,7 +62,7 @@ export const TOOLS = [
   {
     name: "ciyuan_get_runtime_status",
     description:
-      "读取萬星词元健康探针与本地部署 recipe 的只读元信息（状态目录、.env 权限、二进制、服务运行态——macOS launchd / Windows schtasks 登录任务；绝不读取密钥内容）。只读。",
+      "读取万星词元健康探针与本地部署 recipe 的只读元信息（状态目录、.env 权限、二进制、服务运行态——macOS launchd / Windows schtasks 登录任务；绝不读取密钥内容）。只读。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },

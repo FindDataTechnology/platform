@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ── 萬星词元 · 统一只读自检 CLI（v0.7）──────────────────────────────────────
+// ── 万星词元 · 统一只读自检 CLI（v0.7）──────────────────────────────────────
 //
 // 读取 FACET 只读快照 /api/infra/ciyuan/summary 的 details.doctor，并核对本仓
 // packs/ciyuan/manifest.json 的版本、技能与只读 MCP 工具声明。不执行写操作，
@@ -169,7 +169,7 @@ export async function collectDoctorReport({
 export function formatReport(report) {
   const d = report.doctor;
   const lines = [];
-  lines.push(`萬星词元 · 统一自检（${report.facetUrl}）`);
+  lines.push(`万星词元 · 统一自检（${report.facetUrl}）`);
   lines.push(
     `整体：${OVERALL_LABEL[d.status] || d.status}（${d.status}）· ${d.summary.pass} pass · ${d.summary.warn} warn · ${d.summary.fail} fail · ${d.summary.skip} skip` +
       (report.pack?.version ? ` · Pack ${report.pack.version}` : "") +
@@ -201,7 +201,7 @@ export async function runCli(argv = process.argv.slice(2), io = {}) {
     stdout(
       [
         "用法：node scripts/ciyuan-doctor.mjs [--facet-url URL] [--token TOKEN] [--timeout MS] [--json]",
-        "只读自检萬星词元：健康探针、管理只读面、MCP 绑定与双通道、本地部署 recipe、缺口与 Pack 声明。",
+        "只读自检万星词元：健康探针、管理只读面、MCP 绑定与双通道、本地部署 recipe、缺口与 Pack 声明。",
         "退出码：0=通过/提示，1=存在失败项，2=参数或读取失败。",
       ].join("\n"),
     );

@@ -2,7 +2,7 @@
 //   - 仓库内 45 个注册表 Ability 的 manifest 全部携带 presentation（人类投影单源）；
 //   - 每个 presentation 通过 kernel fail-closed 校验，且至少含 zh + en 展示文案；
 //   - chat / meeting 使用交互预览（chat / meeting），其余能力使用 generic 预览；
-//   - 人类展示文案不含已废弃品牌名（谦面 / Qianmian / 萬星）。
+//   - 人类展示文案不含已退役品牌名（为避免仓内留存字面量，清单以码点转义书写）。
 //
 // 运行：node scripts/test-ability-dual-presentation.mjs
 import assert from "node:assert/strict";
@@ -34,7 +34,7 @@ for (const manifest of withPresentation) {
   assert.equal(p.preview, expectedPreview, `${manifest.id}: preview 应为 ${expectedPreview}`);
 
   const raw = JSON.stringify(p);
-  for (const bad of ["谦面", "Qianmian", "萬星"]) {
+  for (const bad of ["\u8c26\u9762", "Qianmian", "\u842c\u661f"]) {
     assert.equal(raw.includes(bad), false, `${manifest.id}: presentation 不应包含旧品牌名 ${bad}`);
   }
 }

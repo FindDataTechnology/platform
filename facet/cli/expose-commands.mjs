@@ -1,6 +1,6 @@
 // expose-commands — `facet expose …`：跨机对外入口的控制面 CLI（openspec: cross-machine-expose）。
 //
-// 直连本机（或 --hub 指定的）FACET 的 `/api/expose/*`：本机直连（回环）时 local
+// 直连本机（或 --hub 指定的）千面（FACET）的 `/api/expose/*`：本机直连（回环）时 local
 // auth provider 自动认作本机 owner，无需登录；远程 hub 走 `--cookie`（或
 // FACET_EXPOSE_COOKIE）携带登录会话。`facet expose node` 在前台跑节点代理（出站
 // 连边缘的 /agent），通常被 systemd/launchd 托管或直接在用户机器上跑。
@@ -116,7 +116,7 @@ function usage() {
                                           配置落 ~/.facet/expose/node.json（0600，密钥只在里面）
   node status | uninstall [--purge]       查看常驻服务状态 / 卸载（--purge 连配置一起删）
 
-全局选项: --hub <FACET 地址>（默认 ${DEFAULT_HUB}）、--cookie <facet_auth>、--json
+全局选项: --hub <千面地址>（默认 ${DEFAULT_HUB}）、--cookie <facet_auth>、--json
 `;
 }
 

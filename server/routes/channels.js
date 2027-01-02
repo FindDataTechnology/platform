@@ -3,7 +3,7 @@
 // A user binds a named channel — a (botId, chatKey) they own — into
 // bot_channels with owner_email = their identity. The send side is
 // bots.relaySendForOwner (reached via the exempt /api/bots/relay/owner prefix);
-// these routes are the user-facing CRUD behind 壹座 settings / 谦面「我的」.
+// these routes are the user-facing CRUD behind 壹座 settings / FACET「我的」.
 //
 // Identity: req.user.email (forward_auth / gateway) or req.ssoUser.email
 // (optional SSO). No identity ⇒ 403. Ownerless operator channels never appear

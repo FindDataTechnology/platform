@@ -1,7 +1,7 @@
 # 舰队编排范式扩展与规模化 explore(fleet-orchestration-scale)
 
 > 来源:用户需求「让集群支持更多范式(开源或自建),客户通过自然语言实现数百个 agents 的编排、管理与持续迭代」,基于 `docs/fleet-orchestration-modes.md`(O1-O5 架构提案),经三轮拷问 12 问决议收口。
-> 对象:paas(壹座 + 萬星)仓。
+> 对象:paas(壹座 + 万星)仓。
 > 状态:**explore 收口,未立项**。本文是后续 OpenSpec change(暂名能力面 `agent-fleet-orchestration`)的前置底稿。
 > 定位:在 O1-O5 之上做两个升级——**范式从封闭枚举升级为编导代数**,**成员从单一 persona 升级为三层承载(bot/persona/agent)**——外加壹座内的自然语言编译面(架构师 pack)。
 

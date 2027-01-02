@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# ── Facet-only image（谦面独立镜像） ──────────────────────────────────────────
+# ── Facet-only image（FACET 独立镜像） ──────────────────────────────────────────
 #
 # 背景：facet 一直是 platform 同片的「第二个角色」（`node facet/index.js`，见
 # Dockerfile 头注）。代价是市场面每滚一次都要捎上平台的全部负重：/opt/dsh
@@ -67,6 +67,23 @@ RUN npm ci --omit=dev --ignore-scripts \
 
 COPY . .
 
+# 平台负重摘除（facet-image-prune/1）：node_modules 展开 1.1GB，量出来的大头是
+# LibreOffice WASM(146MB)/pdfjs-dist(71)/pdf-parse(57)/tesseract core(44)/sherpa-onnx(32)…
+# 而 facet/index.js 的导入闭包只引用 59 个裸包。名单在 facet-image-prune.json，
+# 每条写清 facet 为什么不需要它；这里做**传递闭包校验后**才删——仍被闭包或传递依赖
+# 需要的会自动跳过并打印原因，宁可少省几十 MB，也不删掉运行时要的东西。
+RUN node scripts/facet-image-prune.mjs --apply --repo /app --app /app
+
+# dsh 运行时家族摘除（复用 platform 控制面那道闸：dsh-matrix/prune-control-plane.mjs）：
+# @deepseek-ai/dsh-sdk-client 的 package.json 里写着依赖 @deepseek-ai/dsh，npm ci 因此把
+# 整个 dsh 家族（dsh 本体 + 91 个插件 + 它们拉进来的 openai/@anthropic-ai/sdk/
+# @google/genai/@opentelemetry/sherpa-onnx/libreoffice-kit-wasm… 约 600MB 未压缩）
+# 装进了 facet 树；而 facet 只 import dsh-sdk-client 的 HarnessClient（运行时只要
+# dsh-session / dsh-sdk-protocol / dsh-llm / cordis 这几个 peer，不碰 dsh 本体）。
+# 算法与 KEEP 名单（yaml 等根 package.json 没声明、靠 hoist 才解析得到的包）同见该脚本；
+# 它按 package-lock 算「只经由 @deepseek-ai/dsh 才可达」的包，不是按名字一刀切。
+RUN node dsh-matrix/prune-control-plane.mjs --tree /app
+
 # 出片溯源：公开快照会带 BUILD-INFO.json；私有仓/分支没有，就给诚实的 unknown。
 RUN [ -f BUILD-INFO.json ] || printf '%s\n' \
       '{"baseRef":"unknown","baseCommit":"unknown","builtAt":null}' > BUILD-INFO.json
@@ -103,10 +120,13 @@ FROM ${BASE_IMAGE} AS runtime
 # curl：CI 冒烟探针 + 运维排查。
 # python3/pip：facet 的 studio 预览面（docx/xlsx/pptx 生成）与平台共用 office 层，
 # 依赖清单固定在同仓 requirements-office.txt（~60MB）。
+# 运行时只执行 `node facet/index.js`，没人敲 npm/npx/corepack —— 一并摘掉（约 15MB 压缩片）。
 RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl python3 python3-pip \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+              /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
 WORKDIR /app
 
@@ -146,10 +166,20 @@ COPY --chown=node:node --from=builder /app/BUILD-INFO.json ./
 # office 执行层（studio 预览）。放在源码 COPY 之后：requirements 变更只 cache-bust
 # 这一层，不动上面 1GB+ 的 node_modules 层。
 COPY --chown=node:node --from=builder /app/requirements-office.txt ./
-RUN pip3 install --no-cache-dir --break-system-packages \
+# 运行时不需要 pip/setuptools/wheel（全仓无一处运行期 pip install），也不需要在
+# site-packages 里留 __pycache__ 与包自带测试：这几项纯粹是构建期产物，跟着一起清掉。
+RUN pip3 install --no-cache-dir --no-compile --break-system-packages \
         -i https://mirrors.aliyun.com/pypi/simple/ \
         -r requirements-office.txt \
-    && rm requirements-office.txt
+    && rm requirements-office.txt \
+    && rm -rf /usr/local/lib/python3*/site-packages/pip* \
+              /usr/local/lib/python3*/site-packages/wheel* \
+              /usr/local/lib/python3*/site-packages/_distutils_hack \
+    && find /usr/local/lib/python3* -name '__pycache__' -type d -prune -exec rm -rf {} + \
+    && rm -f /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.*
+
+# setuptools 故意留着：site-packages 里仍有库在 import pkg_resources，删了只有跑到那条
+# 路径时才炸（studio 预览），这种"删了看起来省了、坏了才知道"的省法不划算。
 
 # runtime 状态全在挂载点：/data/facet（packs.db 等）与 /srv/facet-site（导出物）。
 # 只在这两个目录可写；部署侧 hostPath 会盖掉这层，属主由 initContainer 修

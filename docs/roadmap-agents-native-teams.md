@@ -125,7 +125,7 @@
 **目标**：存量包符合新词表与规范。
 
 - 现状盘点：`docs/legacy-pack-name-cleanup-requirements.md`（2026-10-27 需求单）已列清**长尾旧名**
-  （`萬星舰队助手`/`数据-指标工坊`/`数据-自助分析` 等）与**旧类目**（daas/docs/data/authoring/company
+  （`万星舰队助手`/`数据-指标工坊`/`数据-自助分析` 等）与**旧类目**（daas/docs/data/authoring/company
   应向「线/供给域」统合）。姊妹单：集群改名批次、pack-i18n。
 - 要做：按 §2 词表逐包改名（id 不变、显示名走新版）、category 归位、副轨录入。
 - **明确不做**：packId/作者面/分组关系/版本纪律**零改**（沿用该需求单的纪律）。
@@ -180,7 +180,7 @@
 | 1 | ✅ `add-agent-teams-first-class`（综合看板 + 管理看板 + 行内编辑 + 批量 + 词表 spec 收口） | 1b/1c | 0 | 中 |
 | 2 | ✅ `add-official-pack-showcase`（**已实施**：gateway 匿名读开关+官方三段聚合+official 徽章+登录墙前段+市场筛选，测试 5/5+回归 77/77+e2e 3/3） | 3b | 无 | 中 |
 | 3 | ✅ `add-official-packs-i18n`（12 份官方资产 en 副轨已填 + 防漂移门已建，validate 绿） | 3a | pack-locale-tracks 已归档 | 中 |
-| 4 | ✅ `add-legacy-pack-rebrand`（已立案+在仓改名已执行：团队架构师/萬星机群助手；市场长尾三名与 category 归位待运营班） | 4 | 0 | 中 |
+| 4 | ✅ `add-legacy-pack-rebrand`（已立案+在仓改名已执行：团队架构师/万星机群助手；市场长尾三名与 category 归位待运营班） | 4 | 0 | 中 |
 | 5 | ✅ `add-builder-team-templates`（**已实施**：两桥两桥子+三处接线+两份新种子+locale 门扩展+入口接线，单测 6/6+七套 85/85；e2e/铸造随走查班） | 2 | 1 | 大 |
 | 6 | ✅ `add-zhiyu-team-memory`（**已实施**：f/ 记忆捕获+fleetContext 记忆段+空间订阅桥+一键召唤；单测 13/13+回归 165/165；真机走查随滚版班） | 5a/5b | 1、5 | 大 |
 | 7 | ✅ `add-skill-self-evolution`（**已实施 f5aefc45**：v109 候选表+skill_propose 单工具桥+paas 侧 A/B 评测器（judge 同车道/匿名盲评/不劣于门）+web 待确认面+lineage；真机走查随滚版班） | 5.2 | memory-eval 已归档 | 大 |

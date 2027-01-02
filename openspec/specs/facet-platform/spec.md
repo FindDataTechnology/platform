@@ -1,7 +1,7 @@
 # facet-platform Specification
 
 ## Purpose
-谦面（facet）独立服务的平台契约：功能集市场与注册处以独立部署的形态对外（ADR-0015），壹座深度嵌入但互不隶属，身份经同一 IdP 双通道到达，服务面经内部只读 API 取部署数据。
+FACET（facet）独立服务的平台契约：功能集市场与注册处以独立部署的形态对外（ADR-0015），壹座深度嵌入但互不隶属，身份经同一 IdP 双通道到达，服务面经内部只读 API 取部署数据。
 
 ## Requirements
 
@@ -33,7 +33,7 @@ The fleet organization plane is **not** an execution plane: its independence req
 
 ### Requirement: The serving plane reads deployments from the facet service
 
-The facet service SHALL expose an internal read-only deployments API for the serving plane (萬星 facade): listing all deployments, resolving a pack's author identity, and listing a pack's deployment rows. The API SHALL be authenticated by an internal shared credential and SHALL NOT be reachable through the public surface without it. The facade SHALL resolve deployed agents through this API rather than any process-local access to the marketplace store.
+The facet service SHALL expose an internal read-only deployments API for the serving plane (万星 facade): listing all deployments, resolving a pack's author identity, and listing a pack's deployment rows. The API SHALL be authenticated by an internal shared credential and SHALL NOT be reachable through the public surface without it. The facade SHALL resolve deployed agents through this API rather than any process-local access to the marketplace store.
 
 #### Scenario: Facade resolves an agent after the marketplace moved out
 
@@ -473,7 +473,7 @@ The facet service SHALL expose per-pack usage aggregates (weekly active users an
 
 ### Requirement: Site marks are text characters sized by placement
 
-Every site mark in the shell SHALL be a text character block (a styled square rendered from text, no image asset): the header navigation SHALL use the line's single character (谦), and the footer brand block and the ladder rows SHALL use the line's two-character mark (谦面, 壹座, 识律, 柏讯, 萬星). The Chinese characters SHALL be preserved in every locale, and the shell SHALL add no SVG or raster mark asset.
+Every site mark in the shell SHALL be a text character block (a styled square rendered from text, no image asset): the header navigation SHALL use the line's single character (谦), and the footer brand block and the ladder rows SHALL use the line's two-character mark (FACET, 壹座, 识律, 柏讯, 万星). The Chinese characters SHALL be preserved in every locale, and the shell SHALL add no SVG or raster mark asset.
 
 #### Scenario: header uses the single character
 
@@ -483,7 +483,7 @@ Every site mark in the shell SHALL be a text character block (a styled square re
 #### Scenario: footer and ladder use two-character marks
 
 - **WHEN** the footer brand block and the ladder rows render
-- **THEN** each mark renders as the line's two-character mark (谦面 in the brand block; 壹座/识律/柏讯/谦面/萬星 in the ladder)
+- **THEN** each mark renders as the line's two-character mark (FACET in the brand block; 壹座/识律/柏讯/FACET/万星 in the ladder)
 
 #### Scenario: marks carry no image asset
 
@@ -492,13 +492,13 @@ Every site mark in the shell SHALL be a text character block (a styled square re
 
 ### Requirement: The shell footer carries the five-line ladder
 
-The intro landing's footer SHALL render a "寻数产品线" ladder: one row per line carrying the line's two-character mark (壹座, 识律, 柏讯, 谦面, 萬星), the ladder number written as the Chinese numeral (一, 十, 百, 千, 万 — per the naming contract 壹=1, 识=10, 柏=100, 谦=1000, 萬=10000), and the contract Chinese line name, with the facet row marked 当前站点. Each row SHALL link to that line's official page, following the active locale (`/zh/products/<line>/` under zh, `/products/<line>/` otherwise). Under non-Chinese locales the line-name column SHALL use the English concept names (Base, Lex, Wire, Facet, Constellation) while the two-character marks keep their Chinese characters. The figure SHALL be plain text with no image assets. The ladder is an intro-landing element: the tool views (`#/packs`, `#/mcp`, `#/docs`, `#/mine`, `#/curate`) carry the filing-only footer (see: brand, contact, mission, and filing statements) and SHALL NOT render the ladder.
+The intro landing's footer SHALL render a "寻数产品线" ladder: one row per line carrying the line's two-character mark (壹座, 识律, 柏讯, FACET, 万星), the ladder number written as the Chinese numeral (一, 十, 百, 千, 万 — per the naming contract 壹=1, 识=10, 柏=100, 谦=1000, 萬=10000), and the contract Chinese line name, with the facet row marked 当前站点. Each row SHALL link to that line's official page, following the active locale (`/zh/products/<line>/` under zh, `/products/<line>/` otherwise). Under non-Chinese locales the line-name column SHALL use the English concept names (Base, Lex, Wire, Facet, Constellation) while the two-character marks keep their Chinese characters. The figure SHALL be plain text with no image assets. The ladder is an intro-landing element: the tool views (`#/packs`, `#/mcp`, `#/docs`, `#/mine`, `#/curate`) carry the filing-only footer (see: brand, contact, mission, and filing statements) and SHALL NOT render the ladder.
 
 #### Scenario: ladder on every view
 
 - **WHEN** a visitor opens any view other than the intro landing `#/`
 - **THEN** the footer renders no ladder figure
-- **AND** on the intro landing the footer renders the five rows 一 壹座, 十 识律, 百 柏讯, 千 谦面 (marked 当前站点), 万 萬星
+- **AND** on the intro landing the footer renders the five rows 一 壹座, 十 识律, 百 柏讯, 千 FACET (marked 当前站点), 万 万星
 
 #### Scenario: tool views carry no ladder
 
@@ -522,7 +522,7 @@ The intro landing's footer SHALL render a "寻数产品线" ladder: one row per 
 
 ### Requirement: The shell footer carries brand, contact, mission, and filing statements
 
-The intro landing's footer SHALL carry: (a) the brand block — the two-character mark 谦面, the name 谦面 Facet, and the tagline AI 编辑器的功能集与工具分发市场; (b) a contact block labeled 联系 with the email `1253774197@qq.com` as a `mailto:` link and the phone `17753221425` as a `tel:` link; (c) an entries list — packs market, MCP service catalog, the official facet line page (locale-following, per the ladder rule), and the CLI `npx @finddatatechnology/facet help`; (d) the company mission sentence 寻数科技聚焦AI时代下的文本和数据处理的基础设施建设，致力于推动信息平权，最终促进社会公平。 authored in all five locales (the Chinese text verbatim; en/es/fr/ja translated), rendered as a full-width text line. The filing statements — a copyright line (© 2026 寻数（FindData）· 谦面 Facet) alongside the ICP filing `粤ICP备2026118740号-1` linking to `https://beian.miit.gov.cn/` and the public-security filing `粤公网安备44030002016558号` linking to the public-security query platform (`https://beian.mps.gov.cn/#/query/webSearch?code=44030002016558`), with no badge image — SHALL render on EVERY view: the full footer block on the intro landing, and a filing-only slim footer (the copyright and both filing links, nothing else) on the tool views (`#/packs`, `#/mcp`, `#/docs`, `#/mine`, `#/curate`). The footer SHALL be static — no state beyond links.
+The intro landing's footer SHALL carry: (a) the brand block — the two-character mark FACET, the name FACET Facet, and the tagline AI 编辑器的功能集与工具分发市场; (b) a contact block labeled 联系 with the email `1253774197@qq.com` as a `mailto:` link and the phone `17753221425` as a `tel:` link; (c) an entries list — packs market, MCP service catalog, the official facet line page (locale-following, per the ladder rule), and the CLI `npx @finddatatechnology/facet help`; (d) the company mission sentence 寻数科技聚焦AI时代下的文本和数据处理的基础设施建设，致力于推动信息平权，最终促进社会公平。 authored in all five locales (the Chinese text verbatim; en/es/fr/ja translated), rendered as a full-width text line. The filing statements — a copyright line (© 2026 寻数（FindData）· FACET Facet) alongside the ICP filing `粤ICP备2026118740号-1` linking to `https://beian.miit.gov.cn/` and the public-security filing `粤公网安备44030002016558号` linking to the public-security query platform (`https://beian.mps.gov.cn/#/query/webSearch?code=44030002016558`), with no badge image — SHALL render on EVERY view: the full footer block on the intro landing, and a filing-only slim footer (the copyright and both filing links, nothing else) on the tool views (`#/packs`, `#/mcp`, `#/docs`, `#/mine`, `#/curate`). The footer SHALL be static — no state beyond links.
 
 #### Scenario: brand, contact, and entries present
 
@@ -804,11 +804,11 @@ rather than finding.
 - **WHEN** a browsing list presents the pack species
 - **THEN** it is labelled `功能集`, and `智能体` appears only on the trading view's name or on a running instance
 
-### Requirement: 谦面提供团队控制台分享页
+### Requirement: FACET 提供团队控制台分享页
 
-谦面 SHALL 提供团队控制台分享页 `/t/:slug`，按 slug 解析到一支已公开该控制台的团队，并 SHALL 经平台的单一公开读数端点（`surface=share`）取数。谦面 SHALL NOT 复制团队数据、SHALL NOT 直连团队的库、SHALL NOT 对该页提供任何写路径（启动/暂停/派发/拍板应答一律不在分享面出现）。
+FACET SHALL 提供团队控制台分享页 `/t/:slug`，按 slug 解析到一支已公开该控制台的团队，并 SHALL 经平台的单一公开读数端点（`surface=share`）取数。FACET SHALL NOT 复制团队数据、SHALL NOT 直连团队的库、SHALL NOT 对该页提供任何写路径（启动/暂停/派发/拍板应答一律不在分享面出现）。
 
-团队控制台 SHALL 是**可选面**：平台的读数端点不可达时，该页 SHALL 呈现"控制台暂不可用"的诚实降级，并 SHALL NOT 影响谦面的市场面——包浏览、详情、技能下载与直接 OIDC 登录在千座全停时 SHALL 仍按 `facet-platform` 既有独立性要求工作。
+团队控制台 SHALL 是**可选面**：平台的读数端点不可达时，该页 SHALL 呈现"控制台暂不可用"的诚实降级，并 SHALL NOT 影响 FACET 的市场面——包浏览、详情、技能下载与直接 OIDC 登录在千座全停时 SHALL 仍按 `facet-platform` 既有独立性要求工作。
 
 slug 未公开、团队不存在或团队已归档时，该页 SHALL 返回 404 语义的"未公开"页面，且 SHALL NOT 泄露团队存在性以外的任何信息。
 
@@ -829,7 +829,7 @@ slug 未公开、团队不存在或团队已归档时，该页 SHALL 返回 404 
 
 ### Requirement: 登录完成后落在用户的工作面
 
-谦面的登录完成落地 SHALL 由发起登录的入口决定，MUST NOT 一律落回介绍页。
+FACET 的登录完成落地 SHALL 由发起登录的入口决定，MUST NOT 一律落回介绍页。
 
 外壳上**主动发起**的登录（页头的「登录」按钮、账号菜单里指向登录的条目）SHALL 携带同源返回路径，指向已登录用户的默认工作面（创作台 `#/studio`）。**因某个动作被迫**发起的登录（例如订阅/安装时被要求先登录）SHALL 携带该动作所在的地址，完成后回到该地址，MUST NOT 跳到工作面而丢掉用户原本的意图。
 
@@ -854,15 +854,15 @@ slug 未公开、团队不存在或团队已归档时，该页 SHALL 返回 404 
 
 ### Requirement: 已登录访客在门面页得到进入工作面的入口
 
-已登录访客打开谦面的公开门面（介绍视图 `#/`）时，该页 SHALL 提供一个显眼的「进入创作台」主入口。
+已登录访客打开 FACET 的公开门面（介绍视图 `#/`）时，该页 SHALL 提供一个显眼的「进入创作台」主入口。
 
-该页 MUST NOT 在未声明意图的情况下自动把已登录访客重定向离开——`#/` 是谦面的公开地址，登录状态不改变它的意义（收藏或分享该地址的访客看到的仍是同一页）。
+该页 MUST NOT 在未声明意图的情况下自动把已登录访客重定向离开——`#/` 是 FACET 的公开地址，登录状态不改变它的意义（收藏或分享该地址的访客看到的仍是同一页）。
 
 该入口 SHALL 只在登录状态已确认时出现；登录状态尚未确认时 MUST NOT 先渲染一个随后消失的入口（那会让页面在加载中闪一次）。
 
 #### Scenario: 已登录访客看到主入口
 
-- **WHEN** 已登录访客打开谦面根地址
+- **WHEN** 已登录访客打开 FACET 根地址
 - **THEN** 介绍页照常渲染，并显示一个指向创作台的主入口
 
 #### Scenario: 不强制跳走
@@ -1174,16 +1174,16 @@ The pack detail page's heading structure SHALL be continuous — a section headi
 - **WHEN** the detail page renders any of its sections
 - **THEN** every section heading is one level below the page's own title, with no skipped levels in the document outline
 
-### Requirement: 谦面提供试用对话面
+### Requirement: FACET 提供试用对话面
 
-谦面 SHALL 提供试用对话面（整页或面内副驾壳），用于把市场/领域入口的试用落到真实回合；匿名或无运行条件时 SHALL 如实降级并给出下一步。MUST NOT 以 `onOpenChat={null}` 静默关闭装包后的下一步。
+FACET SHALL 提供试用对话面（整页或面内副驾壳），用于把市场/领域入口的试用落到真实回合；匿名或无运行条件时 SHALL 如实降级并给出下一步。MUST NOT 以 `onOpenChat={null}` 静默关闭装包后的下一步。
 
 #### Scenario: 匿名访客可得到诚实结果
-- **WHEN** 匿名访客在谦面点击某个试用入口
+- **WHEN** 匿名访客在 FACET 点击某个试用入口
 - **THEN** 要么进入受限的真实试用，要么看到明确的登录/去运行域说明，MUST NOT 无反应
 
 #### Scenario: 与壹座同形
-- **WHEN** 同一 agent 的试用回合在谦面与壹座显示
+- **WHEN** 同一 agent 的试用回合在 FACET 与壹座显示
 - **THEN** 气泡、活动组与问询卡同形，仅宿主栏与强调色不同
 
 ### Requirement: The entry page's first screen states what it is and who it serves

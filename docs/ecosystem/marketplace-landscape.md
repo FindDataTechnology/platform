@@ -1,6 +1,6 @@
 # 主流市场兼容：免费与公开资源调研（2026-10-31）
 
-> 面向：谦面（facet）分发线的「公开发现」补齐。
+> 面向：FACET（facet）分发线的「公开发现」补齐。
 > 关联 change：`openspec/changes/add-marketplace-projection-fanout`（本调研是其前提事实来源）。
 > 已有姊妹文档：[`client-matrix.md`](client-matrix.md)（六客户端能力矩阵）、
 > [`universal-keyless-mcp-auth.md`](universal-keyless-mcp-auth.md)（免键三道）、
@@ -214,11 +214,11 @@ mcp-publisher login dns --domain finddatatech.cloud --private-key key.pem
  │ 需求 2  凭据拒写贯穿投影          → 复用 CREDENTIAL_RE             代码 │
  │ 需求 3  CI 上架(GitHub OIDC)      → .github/workflows + 脚本       代码 │
  │ 需求 4  技能市场可索引            → 公开仓形状 + 登记              运营 │
- │ 需求 5  漏斗钩子(→萬星)          → 条目说明尾/README               文案 │
+ │ 需求 5  漏斗钩子(→万星)          → 条目说明尾/README               文案 │
  └───────────────────────────────────────────────────────────┘
               │
               ▼
-        发现(免费) ──> 试用(免键) ──> 想 7×24? ──> 萬星(变现)
+        发现(免费) ──> 试用(免键) ──> 想 7×24? ──> 万星(变现)
 ```
 
 ## 8. 事实核对表（写文档时逐条查过）

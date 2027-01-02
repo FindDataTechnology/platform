@@ -578,7 +578,7 @@ const MIGRATIONS = [
   },
   {
     version: 23,
-    // connector-credentials (add-connector-credentials, design D2): the 萬星
+    // connector-credentials (add-connector-credentials, design D2): the 万星
     // connector's per-user PAT (oct_…, no expiry — revocation is user-driven).
     // Same shape as user_registry_credentials but a separate table: the two
     // credentials have independent lifecycles (connecting one side must never
@@ -3823,7 +3823,7 @@ export function markRegistryCredentialStale(email) {
     .run(nowIso(), normalizeIdentityEmail(email)).changes > 0;
 }
 
-// ── Connector credentials (萬星 connector PAT, rows per (email, slot)) ───────
+// ── Connector credentials (万星 connector PAT, rows per (email, slot)) ───────
 //
 // add-connector-account-picker: one email may hold several connector accounts.
 // slot is the user-readable account name (zero-paste names it after the

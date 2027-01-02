@@ -1,13 +1,13 @@
 # facet-bench-resources Specification
 
 ## Purpose
-谦面作为知验台（bench）数据的**客户主视图**：把「已发布本体 + 公开标准对齐 + 覆盖率」以清晰、可用、好看的方式呈现，并按每域可见性（公开/需登录/私有，默认公开）裁剪；呈现层守 facet 设计契约。
+FACET 作为知验台（bench）数据的**客户主视图**：把「已发布本体 + 公开标准对齐 + 覆盖率」以清晰、可用、好看的方式呈现，并按每域可见性（公开/需登录/私有，默认公开）裁剪；呈现层守 facet 设计契约。
 
 ## Requirements
 
 ### Requirement: 目录只呈现已发布本体，并给出主要读数
 
-谦面资源目录 SHALL 只列出**已发布**（`ontology_publications` 有最新版本）的本体域，每域卡片 SHALL 至少显示：域名称、实体总数、已对齐的标准徽章、覆盖率、`as_of`/版本/新鲜度。
+FACET 资源目录 SHALL 只列出**已发布**（`ontology_publications` 有最新版本）的本体域，每域卡片 SHALL 至少显示：域名称、实体总数、已对齐的标准徽章、覆盖率、`as_of`/版本/新鲜度。
 未发布或已下线的域 MUST NOT 出现在目录；缺字段时 SHALL 显示「未取得」而非编造。
 
 #### Scenario: 未发布的域不出现
@@ -37,7 +37,7 @@
 - `public`：匿名目录与详情可见（含标准徽章/覆盖率）；
 - `login`：匿名目录可见摘要（域/实体数），**明细（对齐表/实例/覆盖率细目）需登录**；
 - `private`：匿名目录不出现，仅登录且授权可见。
-可见性 SHALL 在上游机器面（匿名 `/api/public/overview`、机器 `/ontology`）与谦面呈现两处一致生效，MUST NOT 一处公开一处封锁。
+可见性 SHALL 在上游机器面（匿名 `/api/public/overview`、机器 `/ontology`）与 FACET 呈现两处一致生效，MUST NOT 一处公开一处封锁。
 
 #### Scenario: 默认公开
 - **WHEN** 某域未显式配置可见性
@@ -45,7 +45,7 @@
 
 #### Scenario: 私有域匿名不可见
 - **WHEN** 某域可见性为 `private`
-- **THEN** 匿名 `/api/public/overview` 不列它，谦面目录也不出现
+- **THEN** 匿名 `/api/public/overview` 不列它，FACET 目录也不出现
 
 ### Requirement: 呈现层遵守 facet 设计契约并被重设计
 

@@ -58,7 +58,7 @@ test("1.1 each official assistant resolves to its own line only", () => {
   const facet = resolveCopilotPreset("facet", packs, quiet);
   assert.equal(facet?.packId, "p-facet");
   assert.equal(facet?.agentId, FACET.agents[0].id);
-  assert.equal(facet?.agentName, "谦面助手");
+  assert.equal(facet?.agentName, "FACET 助手");
   assert.equal(resolveCopilotPreset("wanxing", packs, quiet)?.packId, "p-wanxing");
   assert.equal(resolveCopilotPreset("wire", packs, quiet)?.packId, "p-wire");
   // Cross-line: only the facet pack installed → the other lines see nothing.
@@ -104,15 +104,15 @@ test("1.4 a server outside the line, or a skipped agent, rejects", () => {
 
 test("1.5 two candidates → the most recently installed wins and the warning names the other", () => {
   const older = installed("p-older", FACET, { installedAt: "2026-10-01T00:00:00.000Z" });
-  const newer = installed("p-newer", { ...structuredClone(FACET), name: "谦面助手·社区版" }, { installedAt: "2026-10-20T00:00:00.000Z" });
+  const newer = installed("p-newer", { ...structuredClone(FACET), name: "FACET 助手·社区版" }, { installedAt: "2026-10-20T00:00:00.000Z" });
   const warnings = [];
   const pick = resolveCopilotPreset("facet", [older, newer], { warn: (m) => warnings.push(m) });
   assert.equal(pick?.packId, "p-newer");
-  assert.equal(pick?.packName, "谦面助手·社区版");
+  assert.equal(pick?.packName, "FACET 助手·社区版");
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /2 focused assistant packs/);
-  assert.match(warnings[0], /谦面助手·社区版/);
-  assert.match(warnings[0], /others: 谦面助手/);
+  assert.match(warnings[0], /FACET 助手·社区版/);
+  assert.match(warnings[0], /others: FACET 助手/);
   // Order of the input list does not change the pick.
   assert.equal(resolveCopilotPreset("facet", [newer, older], quiet)?.packId, "p-newer");
 });
@@ -203,7 +203,7 @@ test("2.3 installed facet assistant → its agent for facet, null for wanxing; a
     assert.equal(facet.body.line, "facet");
     assert.equal(facet.body.copilot?.agentId, FACET.agents[0].id);
     assert.equal(facet.body.copilot?.packId, "qCEIutJzQd49jnDtV4qeqw");
-    assert.equal(facet.body.copilot?.packName, "谦面助手");
+    assert.equal(facet.body.copilot?.packName, "FACET 助手");
 
     const wanxing = mockRes();
     await copilotRoute({ params: { line: "wanxing" }, user: { email: "o@test.example" } }, wanxing);

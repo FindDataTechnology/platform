@@ -268,8 +268,8 @@ test("provisioner: on-duty target conflicts degrade to a staffable vacancy", asy
 test("provisioner: intra-template duplicate conflicts; a2a exempt", async () => {
   const dup = goodManifest();
   dup.fleet.members.push({ ref: "assist2", title: "助理二岗", parentRef: "ceo", target: { kind: "existing-persona", id: "user-assist" }, cadence: null });
-  dup.fleet.members.push({ ref: "wx", title: "萬星岗", parentRef: "ceo", target: { kind: "existing-a2a", id: "wx-a" }, cadence: null });
-  dup.fleet.members.push({ ref: "wx2", title: "萬星二岗", parentRef: "ceo", target: { kind: "existing-a2a", id: "wx-a" }, cadence: null });
+  dup.fleet.members.push({ ref: "wx", title: "万星岗", parentRef: "ceo", target: { kind: "existing-a2a", id: "wx-a" }, cadence: null });
+  dup.fleet.members.push({ ref: "wx2", title: "万星二岗", parentRef: "ceo", target: { kind: "existing-a2a", id: "wx-a" }, cadence: null });
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
 
   const out = await provisionFleetFromTemplate({ packId: "pack_dup", version: 1, manifest: dup, ownerEmail: "owner@test", deps });
@@ -282,7 +282,7 @@ test("provisioner: intra-template duplicate conflicts; a2a exempt", async () => 
   const members = fleetDb.listMembers(out.fleet.id);
   assert.equal(members.find((m) => m.title === "助理岗").targetId, "user-assist", "first claim keeps the target");
   assert.equal(members.find((m) => m.title === "助理二岗").targetId, "", "second claim gets the sentinel");
-  // a2a is exempt from uniqueness (D8): both 萬星 posts hold the target.
+  // a2a is exempt from uniqueness (D8): both 万星 posts hold the target.
   assert.equal(out.conflicts.some((c) => c.ref.startsWith("wx")), false);
   assert.equal(members.filter((m) => m.targetId === "wx-a").length, 2);
 });

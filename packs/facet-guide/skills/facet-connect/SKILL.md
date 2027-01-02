@@ -1,6 +1,6 @@
 ---
 name: facet-connect
-description: 铸造 wgk- 调用键并连接谦面 MCP，让本会话能真调 facet 工具面。当用户说要连谦面 MCP、铸调用键、facet connect、用 facet 的工具时使用。
+description: 铸造 wgk- 调用键并连接千面（FACET） MCP，让本会话能真调 facet 工具面。当用户说要连千面 MCP、铸调用键、facet connect、用 facet 的工具时使用。
 allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
@@ -8,7 +8,7 @@ metadata:
   version: "1.13.0"
 ---
 
-# 连谦面 MCP（facet-connect）
+# 连千面 MCP（facet-connect）
 
 Facet 有两类 MCP 面，别混：
 
@@ -51,12 +51,12 @@ facet core status                                # 自检本地核心是否可�
 
 ## 跨机对外入口（另一台机器要访问本机看板/服务）
 
-本机端口要开放给另一台机器/另一个人的 AI 或浏览器时，走 FACET 的 expose 机制（默认拒绝、逐次审计；完整步骤与排障见 `facet-expose` 技能），不要手工 `tailscale serve` 或裸反代：
+本机端口要开放给另一台机器/另一个人的 AI 或浏览器时，走千面的 expose 机制（默认拒绝、逐次审计；完整步骤与排障见 `facet-expose` 技能），不要手工 `tailscale serve` 或裸反代：
 
 ```bash
 facet expose status                      # 总览：机器 / 服务 / grant / 审计
 facet expose machine add <机器名>        # 登记机器，拿一次性节点密钥 exn_…
-facet expose node install --machine <id> --token <exn_…> --hub <FACET 地址>   # 在目标机器上装成常驻服务（launchd/systemd）
+facet expose node install --machine <id> --token <exn_…> --hub <千面地址>   # 在目标机器上装成常驻服务（launchd/systemd）
 facet expose node status                 # ● 运行中 / ○ 已安装未运行 / ○ 未安装
 facet expose service add --machine <id> --name 看板 --slug dash --upstream 127.0.0.1:3155 --mode private
 facet expose grant add <服务 id|slug> --sub <主体> [--ttl 600]         # 给别的机器/人签一次性访问链接

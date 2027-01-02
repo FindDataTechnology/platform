@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：520 条写 + 565 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：522 条写 + 567 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -101,6 +101,13 @@
       "path": "/api/abilities/channels/events"
     },
     {
+      "name": "abilities-cloud-access-catalog",
+      "title": "GET /api/abilities/cloud-access/catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/cloud-access/catalog"
+    },
+    {
       "name": "abilities-cloud-access-decide",
       "title": "POST /api/abilities/cloud-access/decide",
       "kind": "create",
@@ -155,6 +162,13 @@
       "kind": "update",
       "method": "PUT",
       "path": "/api/abilities/cloud-access/grants"
+    },
+    {
+      "name": "abilities-cloud-access-invoke",
+      "title": "POST /api/abilities/cloud-access/invoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/cloud-access/invoke"
     },
     {
       "name": "abilities-cloud-access-metering-report",
@@ -1919,6 +1933,20 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/connector/tenant-overview"
+    },
+    {
+      "name": "credentials",
+      "title": "GET /api/credentials",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/credentials"
+    },
+    {
+      "name": "credentials-id-reveal",
+      "title": "POST /api/credentials/{id}/reveal",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/credentials/{id}/reveal"
     },
     {
       "name": "credentials-degraded",
@@ -7635,6 +7663,7 @@
         "abilities-id-versions-version",
         "abilities-id-versions-version-lifecycle",
         "abilities-channels-events",
+        "abilities-cloud-access-catalog",
         "abilities-cloud-access-devices-get",
         "abilities-cloud-access-grants-get",
         "abilities-cloud-access-metering-report",
@@ -7767,6 +7796,7 @@
         "connector-providers",
         "connector-role-mappings",
         "connector-tenant-overview",
+        "credentials",
         "credentials-degraded",
         "cron-get",
         "custody-backups",
@@ -8206,6 +8236,7 @@
         "abilities-id-versions-version",
         "abilities-id-versions-version-lifecycle",
         "abilities-channels-events",
+        "abilities-cloud-access-catalog",
         "abilities-cloud-access-decide",
         "abilities-cloud-access-devices-get",
         "abilities-cloud-access-devices-post",
@@ -8214,6 +8245,7 @@
         "abilities-cloud-access-grants-delete",
         "abilities-cloud-access-grants-get",
         "abilities-cloud-access-grants-put",
+        "abilities-cloud-access-invoke",
         "abilities-cloud-access-metering-report",
         "abilities-cloud-access-metering-samples",
         "abilities-cloud-access-token",
@@ -8466,6 +8498,8 @@
         "connector-role-mappings-role-delete",
         "connector-role-mappings-role-put",
         "connector-tenant-overview",
+        "credentials",
+        "credentials-id-reveal",
         "credentials-degraded",
         "cron-get",
         "cron-post",

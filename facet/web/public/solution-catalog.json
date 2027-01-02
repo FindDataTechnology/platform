@@ -538,12 +538,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -824,12 +824,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -1096,12 +1096,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -1334,12 +1334,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -1595,12 +1595,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -2187,12 +2187,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -2561,12 +2561,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -2900,12 +2900,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -3168,12 +3168,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -3375,7 +3375,7 @@
         {
           "kind": "source",
           "summary": {
-            "zh": "人查网页、智能体调 API 看到的不是同一份记录，备课与学习工具彼此断开 — 启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 教与学工作台」FOiQib_-akGSs2Z7A6ptSQ（v9）可在 FACET 安装（2026-12-29 实测 200）",
+            "zh": "人查网页、智能体调 API 看到的不是同一份记录，备课与学习工具彼此断开 — 启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 教与学工作台」FOiQib_-akGSs2Z7A6ptSQ（v9）可在千面（FACET）安装（2026-12-29 实测 200）",
             "en": "People on the web and agents on the API see different records, and lesson-prep and learning tools are disconnected — Qicai web, /learn and the edu-catalog / edu-classroom / edu-learning MCPs share one backend catalog and learning state; public pack Qicai Teaching & Learning Workbench FOiQib_-akGSs2Z7A6ptSQ (v9) is installable on FACET (live 200, 2026-12-29)"
           },
           "asOf": "2026-12-26",
@@ -3559,12 +3559,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -3838,12 +3838,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -4050,12 +4050,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -4415,12 +4415,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -4695,12 +4695,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -4905,12 +4905,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -5213,12 +5213,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }
@@ -5500,12 +5500,12 @@
             "en": "Data & runtime foundation"
           },
           "summary": {
-            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "zh": "由壹座 Base、千面（FACET）与万星 Constellation 提供运行、数据与模型基础设施。",
             "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
           },
           "items": [
             "壹座 Base",
-            "千面 FACET",
+            "千面（FACET）",
             "万星 Constellation"
           ]
         }

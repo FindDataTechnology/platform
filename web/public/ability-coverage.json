@@ -142,7 +142,7 @@
     "facet-pack-builder": {
       "status": "excluded",
       "category": "onboarding_or_tooling_doc",
-      "reason": "FACET pack 构建指南，属于开发者文档"
+      "reason": "千面（FACET） pack 构建指南，属于开发者文档"
     },
     "xingyan-academy-yizuo": {
       "status": "excluded",

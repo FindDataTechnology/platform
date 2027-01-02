@@ -53,12 +53,12 @@ const DASHBOARDS = {
       id: "p2A:ops-overview",
       dashboardId: "ops-overview",
       title: "运行总览",
-      description: "萬星运行台 · v2",
+      description: "万星运行台 · v2",
       source: "pack",
       href: "/api/pack-dashboard/p2A/ops-overview/",
       openMode: "new-tab",
       packId: "p2A",
-      packName: "萬星运行台",
+      packName: "万星运行台",
       version: 2,
       height: 900,
     },
@@ -67,12 +67,12 @@ const DASHBOARDS = {
       id: "p2A:cost",
       dashboardId: "cost",
       title: "成本",
-      description: "萬星运行台 · v2",
+      description: "万星运行台 · v2",
       source: "pack",
       href: "/api/pack-dashboard/p2A/cost/",
       openMode: "new-tab",
       packId: "p2A",
-      packName: "萬星运行台",
+      packName: "万星运行台",
       version: 2,
     },
     { key: "bad", source: "pack", href: "" },
@@ -86,11 +86,11 @@ const MYPACKS = {
   packs: [
     {
       packId: "p2A",
-      name: "萬星运行台",
+      name: "万星运行台",
       version: 2,
       source: "market",
       manifest: {
-        name: "萬星运行台",
+        name: "万星运行台",
         description: "只读运行台",
         skills: [{ name: "s1" }],
         agents: [{ id: "a1" }, { id: "a2" }],
@@ -131,7 +131,7 @@ test("buildWorkbenchModel groups pack boards with installed-pack metadata", () =
   assert.equal(model.packs.length, 1, "only packs with dashboards appear");
   const pack = model.packs[0];
   assert.equal(pack.packId, "p2A");
-  assert.equal(pack.name, "萬星运行台");
+  assert.equal(pack.name, "万星运行台");
   assert.equal(pack.description, "只读运行台");
   assert.equal(pack.skillCount, 1);
   assert.equal(pack.boards.length, 2);
@@ -148,7 +148,7 @@ test("buildWorkbenchModel keeps boards when mypacks is unavailable and reports a
     error: { reason: "installed_packs_unreadable" },
   });
   assert.equal(model.packs.length, 1);
-  assert.equal(model.packs[0].name, "萬星运行台", "falls back to board.packName");
+  assert.equal(model.packs[0].name, "万星运行台", "falls back to board.packName");
   assert.equal(model.packs[0].description, null);
   assert.equal(model.packWarning, "installed_packs_unreadable");
 });
@@ -223,7 +223,7 @@ test("filterWorkbench narrows packs/boards and keeps a pack-name match whole", (
   assert.equal(filterWorkbench(model, ""), model, "empty query returns the same model reference");
   assert.equal(filterWorkbench(model, "   "), model);
 
-  const byPack = filterWorkbench(model, "萬星运行台");
+  const byPack = filterWorkbench(model, "万星运行台");
   assert.equal(byPack.packs.length, 1);
   assert.equal(byPack.packs[0].boards.length, 2, "pack-name hit keeps all its views");
   assert.equal(byPack.platform.length, 0);
@@ -244,7 +244,7 @@ test("filterWorkbench narrows packs/boards and keeps a pack-name match whole", (
 });
 
 test("packGlyph returns one CJK glyph or two Latin initials", () => {
-  assert.equal(packGlyph("萬星运行台"), "萬");
+  assert.equal(packGlyph("万星运行台"), "万");
   assert.equal(packGlyph("wanxing"), "WA");
   assert.equal(packGlyph("  "), "P");
 });

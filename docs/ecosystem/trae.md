@@ -1,4 +1,4 @@
-# 在 Trae 中使用谦面功能集（仅技能）
+# 在 Trae 中使用 FACET 功能集（仅技能）
 
 **这个 target 只装技能，不接 MCP。** Trae 没有自己的 MCP 配置面，所以 facet 不写任何
 MCP 条目；想用工具面请走别的客户端（claude-code / cursor / codex / gemini-cli / qwen /
@@ -28,7 +28,7 @@ npx @finddatatechnology/facet install <packRef> --target trae
 - 技能落 `~/.trae/skills/<skill>/SKILL.md`（用户级）或 `<dir>/.trae/skills/`（`--project <dir>`）。
 - **不要加 `--write-mcp`**：这个 target 没有 MCP 目标，加了也没有可写的位置。
 
-`<packRef>` = 谦面市场（https://facet.finddatatech.com）详情页的功能集 id。
+`<packRef>` = FACET 市场（https://facet.finddatatech.com）详情页的功能集 id。
 
 ## 3. 让 Trae 读到你
 

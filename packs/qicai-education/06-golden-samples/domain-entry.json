@@ -159,7 +159,7 @@
           "en": "People on the web and agents on the API see different records, and lesson-prep and learning tools are disconnected"
         },
         "evidence": {
-          "zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 学习伙伴」6jqSKVYBlwmAAZkWwBq_Lg（v1）与「启材 · 备课套件」FOiQib_-akGSs2Z7A6ptSQ（v6）均在 FACET 可安装（2026-12-26 实测 200）",
+          "zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 学习伙伴」6jqSKVYBlwmAAZkWwBq_Lg（v1）与「启材 · 备课套件」FOiQib_-akGSs2Z7A6ptSQ（v6）均在千面（FACET）可安装（2026-12-26 实测 200）",
           "en": "Qicai web, /learn and the edu-catalog / edu-classroom / edu-learning MCPs share one backend catalog and learning state; public packs Qicai Learning Companion 6jqSKVYBlwmAAZkWwBq_Lg (v1) and Qicai Lesson-Prep Suite FOiQib_-akGSs2Z7A6ptSQ (v6) are both installable on FACET (live 200, 2026-12-26)"
         }
       }
@@ -313,7 +313,7 @@
     {
       "problem_zh": "人查网页、智能体调 API 看到的不是同一份记录，备课与学习工具彼此断开",
       "problem_en": "People on the web and agents on the API see different records, and lesson-prep and learning tools are disconnected",
-      "evidence_zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 学习伙伴」6jqSKVYBlwmAAZkWwBq_Lg（v1）与「启材 · 备课套件」FOiQib_-akGSs2Z7A6ptSQ（v6）均在 FACET 可安装（2026-12-26 实测 200）",
+      "evidence_zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 学习伙伴」6jqSKVYBlwmAAZkWwBq_Lg（v1）与「启材 · 备课套件」FOiQib_-akGSs2Z7A6ptSQ（v6）均在千面可安装（2026-12-26 实测 200）",
       "evidence_en": "Qicai web, /learn and the edu-catalog / edu-classroom / edu-learning MCPs share one backend catalog and learning state; public packs Qicai Learning Companion 6jqSKVYBlwmAAZkWwBq_Lg (v1) and Qicai Lesson-Prep Suite FOiQib_-akGSs2Z7A6ptSQ (v6) are both installable on FACET (live 200, 2026-12-26)"
     }
   ],

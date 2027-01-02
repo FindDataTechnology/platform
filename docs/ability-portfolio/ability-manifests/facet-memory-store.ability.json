@@ -1,0 +1,61 @@
+{
+  "schema": "ability/1",
+  "id": "facet-memory-store",
+  "name": "永忆记忆",
+  "description": "读取永忆页库的真实规模与最近页面（fd_memory 库 memory.pages / writes / page_links：1,183 页、22,744 条页间链接），协作摘要（public.collab_memory_entries）作为并列口径。库不可用返回错误态，不补 0。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.0",
+  "contract": {
+    "input": "通过 /api/ability-ops/facet-memory-store/<op> 读取；ops: memory.stats, memory.entries",
+    "output": "读取永忆页库的真实规模与最近页面（fd_memory 库 memory.pages / writes / page_links：1,183 页、22,744 条页间链接），协作摘要（public.collab_memory_entries）作为并列口径。库不可用返回错误态，不补 0。",
+    "boundary": "库不可用返回错误态，不补 0",
+    "verifiers": []
+  },
+  "skills": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Declared UI/dashboard ability backed by lib/board-ops.js; no deterministic verifier is referenced. Labels require human or ai_reviewer review."
+  },
+  "surfaces": [
+    "dashboard",
+    "workbench"
+  ],
+  "widgets": [
+    {
+      "op": "memory.stats",
+      "type": "metric",
+      "gate": "dashboard.read",
+      "title": "记忆页",
+      "title_i18n": {
+        "en": "Memory pages",
+        "es": "Páginas de memoria",
+        "fr": "Pages de mémoire",
+        "ja": "記憶ページ"
+      }
+    },
+    {
+      "op": "memory.entries",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "最近记忆页",
+      "title_i18n": {
+        "en": "Recent memory pages",
+        "es": "Páginas de memoria recientes",
+        "fr": "Pages de mémoire récentes",
+        "ja": "最近の記憶ページ"
+      }
+    }
+  ],
+  "actions": [],
+  "ops": [
+    "memory.stats",
+    "memory.entries"
+  ]
+}

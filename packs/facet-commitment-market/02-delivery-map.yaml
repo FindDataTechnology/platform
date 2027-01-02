@@ -7,7 +7,7 @@ slot: "delivery-map"
 project: "facet-commitment-market"
 rev: 1
 updated: "2026-12-28"
-eyebrow: "领域解决方案 · 谦面 Facet / facet"
+eyebrow: "领域解决方案 · 千面（FACET） Facet / facet"
 title: "承诺市场（求职/招聘 · 双边可裁） · 产品交付图"
 sub: "承诺市场是「可裁承诺」的交易基础设施：需求方把岗位立成承诺（交付/拒收、判据及版本、期限、在险额）， 供给方带可复跑证据竞契，非执行者按冻结判据裁决；竞价有证据门槛、组合有风险预算、裁决有异议通道， 每一环都留下可复核的凭证，而不是口头自述和一次终局。\n主链路：入口 → 能力装配 → 执行取证 → 交付 → 边界异常；状态枚举全部命中 05 口径表。"
 inputs:
@@ -22,7 +22,7 @@ inputs:
     - text: "证据：3 条目录证据 · stale 0 条"
       tone: "green"
   guard: "边界：不做岗位列表站，也不做简历解析、简历匹配或 ATS 内嵌"
-footer_source: "FACET domains.json#commitment-market（2026-12-26T21:35:20+00:00） · sources/product-blueprints/commitment-market.yaml v2 · 本包 01/05/06"
+footer_source: "千面 domains.json#commitment-market（2026-12-26T21:35:20+00:00） · sources/product-blueprints/commitment-market.yaml v2 · 本包 01/05/06"
 stations:
   - id: "entry"
     num: "01"

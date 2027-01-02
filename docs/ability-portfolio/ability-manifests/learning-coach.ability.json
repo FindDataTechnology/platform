@@ -5,7 +5,7 @@
   "description": "按到期复习与真实掌握度带学生：先过先修门控，按策略给脚手架而不是答案，每回合检查越界披露，作答记时并用 FSRS-6 排复习，掌握度只由证据推导。",
   "owner": "finddata/education",
   "domain": "education",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "contract": {
     "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
     "output": "按到期复习与真实掌握度带学生：先过先修门控，按策略给脚手架而不是答案，每回合检查越界披露，作答记时并用 FSRS-6 排复习，掌握度只由证据推导。",
@@ -39,5 +39,14 @@
       "endpoint": "https://mcp.finddatatech.cloud/edu-learning/mcp"
     }
   ],
-  "permissions": []
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Explicit manual policy added during the 2027-01-02 contract rollout; no deterministic verifier is declared. Labels require human or ai_reviewer review."
+  }
 }

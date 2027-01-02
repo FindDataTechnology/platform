@@ -2049,3 +2049,205 @@ test("real PG: a round pinned to an offline host waits, and arms once the host h
     await store.close?.();
   }
 });
+
+function initL4GitRepo(name) {
+  const repo = fs.mkdtempSync(path.join(TMP, name));
+  const git = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+  git("init", "-q");
+  git("config", "user.email", "goal-loop-l4@test.local");
+  git("config", "user.name", "Goal Loop L4 Test");
+  fs.writeFileSync(path.join(repo, "README.md"), "goal loop L4 staging fixture\n");
+  git("add", ".");
+  git("commit", "-q", "-m", "init");
+  const head = git("rev-parse", "HEAD");
+  assert.equal(head.status, 0, head.stderr);
+  return { repo, sha: head.stdout.trim() };
+}
+
+function l4DeployContract(goalId, deployOver = {}) {
+  return goalContract(goalId, {
+    autonomy: { allowDeploy: true },
+    nonGoals: ["不自动发布生产"],
+    deployment: {
+      environment: "staging",
+      deployCommand: "deploy-cmd",
+      rollbackCommand: "rollback-cmd",
+      healthUrl: "http://127.0.0.1:1/staging/health",
+      healthShaField: "buildSha",
+      timeoutMs: 5000,
+      healthTimeoutMs: 1000,
+      canary: {
+        percent: 10,
+        healthUrl: "http://127.0.0.1:1/canary/health",
+        rollbackCommand: "rollback-cmd",
+      },
+      ...deployOver,
+    },
+    verification: { localCommand: "local-cmd", ciCommand: "ci-cmd", timeoutMs: 30000 },
+    execution: { space: "goal-drive-test", workerCapabilities: ["macos"], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+  });
+}
+
+function l4FetchImpl(state) {
+  return async (url) => {
+    const pathname = new URL(url).pathname;
+    const value = pathname.startsWith("/canary") ? state.canary : state.staging;
+    return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, buildSha: value }) };
+  };
+}
+
+test("real PG: L4 deploy_pending deploys staging + canary with exact head sha, then verifies and completes", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  const goalId = `drive-l4-ok-${Date.now().toString(36)}`;
+  try {
+    const { repo, sha } = initL4GitRepo("l4-ok-");
+    const calls = [];
+    const { engine } = makeWorkEngine({ capabilities: ["macos"], calls });
+    assert.ok(sha.length >= 40, "fixture repo needs a real HEAD sha");
+    const deployState = { staging: null, canary: null };
+    const deployCalls = [];
+    const runCommand = async (cmd, { env }) => {
+      if (cmd === "local-cmd" || cmd === "ci-cmd") return { ok: true, exitCode: 0 };
+      if (cmd === "rollback-cmd") return { ok: true, exitCode: 0 };
+      if (cmd === "deploy-cmd") {
+        deployCalls.push({
+          phase: env.FACET_DEPLOY_PHASE,
+          percent: env.FACET_DEPLOY_CANARY_PERCENT,
+          sha: env.FACET_DEPLOY_SHA,
+          expected: env.FACET_DEPLOY_EXPECTED_SHA,
+          env: env.FACET_DEPLOY_ENV,
+        });
+        if (env.FACET_DEPLOY_PHASE === "staging") deployState.staging = env.FACET_DEPLOY_SHA;
+        if (env.FACET_DEPLOY_PHASE === "canary") deployState.canary = env.FACET_DEPLOY_SHA;
+        return { ok: true, exitCode: 0 };
+      }
+      return { ok: false, exitCode: 127, error: `unexpected command ${cmd}` };
+    };
+    await declareGoal({ store, contract: l4DeployContract(goalId), now: T0 });
+    const d1 = await driveGoal({
+      store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR },
+      now: () => T0, runCommand, fetchImpl: l4FetchImpl(deployState), deployPollMs: 5,
+    });
+    assert.deepEqual(d1.actions.map((a) => a.action), ["start_round", "declare_work", "waiting_work"]);
+    await engine.tick(T0 + 5000);
+    const d2 = await driveGoal({
+      store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR },
+      now: () => T0 + 6000, runCommand, fetchImpl: l4FetchImpl(deployState), deployPollMs: 5,
+    });
+    const events = d2.actions.filter((a) => a.action === "round_event").map((a) => a.eventType);
+    assert.deepEqual(events, ["local_green", "ci_green", "deploy_green"]);
+    const deployAction = d2.actions.find((a) => a.action === "deploy");
+    assert.ok(deployAction, "a deploy action must be recorded");
+    assert.equal(deployAction.status, "green");
+    assert.equal(deployAction.sha, sha);
+    assert.equal(d2.goalStatus, "completed");
+    assert.equal(d2.pauseReason, "candidates_exhausted");
+    assert.deepEqual(deployCalls.map((c) => `${c.phase}:${c.percent}`), ["staging:0", "canary:10"]);
+    assert.ok(deployCalls.every((c) => c.sha === sha && c.expected === sha && c.env === "staging"));
+    assert.equal(calls.length, 1);
+
+    const view = await getGoalView({ store, goalId, now: T0 + 7000 });
+    const round = view.rounds[0];
+    assert.equal(round.status, "verified");
+    assert.deepEqual(round.events.map((e) => e.type), ["local_green", "ci_green", "deploy_green"]);
+    assert.equal(round.execution.ciVerify.headSha, sha);
+    assert.equal(round.execution.deploymentVerify.schema, "goal-loop-deployment/1");
+    assert.equal(round.execution.deploymentVerify.status, "green");
+    assert.equal(round.execution.deploymentVerify.sha, sha);
+    assert.equal(round.execution.deploymentVerify.canary.active, true);
+    assert.equal(round.execution.deploymentVerify.canary.percent, 10);
+    assert.equal(round.execution.deploymentVerify.canary.promoted, false);
+    assert.equal(round.execution.deploymentVerify.rollback, null);
+  } finally {
+    await store.deleteGoal(goalId).catch(() => {});
+    await store.close?.();
+  }
+});
+
+test("real PG: L4 deployment failure pauses with deployment_failed; resume retries deploy only without re-running work", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  const goalId = `drive-l4-fail-${Date.now().toString(36)}`;
+  try {
+    const { repo, sha } = initL4GitRepo("l4-fail-");
+    const calls = [];
+    const { engine } = makeWorkEngine({ capabilities: ["macos"], calls });
+    const deployState = { staging: null, canary: null };
+    const control = { deployOk: false, deployAttempts: 0, rollbackAttempts: 0 };
+    const runCommand = async (cmd, { env }) => {
+      if (cmd === "local-cmd" || cmd === "ci-cmd") return { ok: true, exitCode: 0 };
+      if (cmd === "rollback-cmd") {
+        control.rollbackAttempts += 1;
+        return { ok: true, exitCode: 0 };
+      }
+      if (cmd === "deploy-cmd") {
+        control.deployAttempts += 1;
+        if (!control.deployOk) return { ok: false, exitCode: 7, error: "staging deploy refused" };
+        if (env.FACET_DEPLOY_PHASE === "staging") deployState.staging = env.FACET_DEPLOY_SHA;
+        if (env.FACET_DEPLOY_PHASE === "canary") deployState.canary = env.FACET_DEPLOY_SHA;
+        return { ok: true, exitCode: 0 };
+      }
+      return { ok: false, exitCode: 127, error: `unexpected command ${cmd}` };
+    };
+    await declareGoal({ store, contract: l4DeployContract(goalId), now: T0 });
+    const d1 = await driveGoal({
+      store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR },
+      now: () => T0, runCommand, fetchImpl: l4FetchImpl(deployState), deployPollMs: 5,
+    });
+    assert.equal(d1.actions[0].action, "start_round");
+    await engine.tick(T0 + 5000);
+    const d2 = await driveGoal({
+      store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR },
+      now: () => T0 + 6000, runCommand, fetchImpl: l4FetchImpl(deployState), deployPollMs: 5,
+    });
+    const deployAction = d2.actions.find((a) => a.action === "deploy");
+    assert.ok(deployAction, "a deploy action must be attempted");
+    assert.equal(deployAction.status, "failed");
+    assert.equal(deployAction.reason, "staging_deploy_failed");
+    assert.equal(d2.goalStatus, "paused");
+    assert.equal(d2.pauseReason, "deployment_failed");
+    assert.equal(calls.length, 1, "work session runs exactly once before deployment");
+    assert.equal(control.deployAttempts, 1);
+    assert.equal(control.rollbackAttempts, 1);
+
+    const paused = await getGoalView({ store, goalId, now: T0 + 7000 });
+    assert.equal(paused.rounds[0].status, "paused");
+    assert.equal(paused.rounds[0].pauseReason, "deployment_failed");
+    assert.equal(paused.rounds[0].execution.deploymentVerify.status, "failed");
+    assert.equal(paused.rounds[0].execution.deploymentVerify.rollback.ok, true);
+    assert.ok(paused.rounds[0].events.some((e) => e.type === "deploy_red"));
+    assert.equal(paused.goal.decision?.reason, "deployment_failed");
+    assert.ok(Array.isArray(paused.goal.decision?.nextSteps) && paused.goal.decision.nextSteps.length > 0, "deployment failure must produce a decision packet");
+
+    // Operator fixes staging and resumes: the round returns to deploy_pending,
+    // the stale deployment result is cleared, and code work is NOT repeated.
+    control.deployOk = true;
+    const resumed = await resumeGoal({ store, goalId, now: T0 + 8000 });
+    assert.equal(resumed.goal.status, "active");
+    assert.equal(resumed.goal.pauseReason, null);
+    const afterResume = await getGoalView({ store, goalId, now: T0 + 8000 });
+    const resumedRound = afterResume.rounds[0];
+    assert.equal(resumedRound.status, "deploy_pending");
+    assert.equal(resumedRound.pauseReason, null);
+    assert.equal(resumedRound.execution.deploymentVerify, undefined);
+    assert.equal(resumedRound.events.at(-1).type, "deployment_retry");
+
+    const d3 = await driveGoal({
+      store, goalId, workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR },
+      now: () => T0 + 9000, runCommand, fetchImpl: l4FetchImpl(deployState), deployPollMs: 5,
+    });
+    assert.equal(d3.actions.some((a) => a.action === "start_round"), false, "resume must not open a new round");
+    assert.equal(d3.actions.some((a) => a.action === "declare_work"), false, "resume must not re-arm work");
+    assert.equal(d3.goalStatus, "completed");
+    assert.equal(calls.length, 1, "work session is never repeated by a deployment retry");
+    assert.equal(control.deployAttempts, 3, "retry runs staging deploy + canary deploy");
+    const finalView = await getGoalView({ store, goalId, now: T0 + 10000 });
+    assert.equal(finalView.rounds.length, 1);
+    assert.equal(finalView.rounds[0].status, "verified");
+    assert.equal(finalView.rounds[0].execution.deploymentVerify.status, "green");
+    assert.equal(finalView.rounds[0].execution.deploymentVerify.sha, sha);
+    assert.deepEqual(finalView.rounds[0].events.map((e) => e.type), ["local_green", "ci_green", "deploy_red", "deployment_retry", "deploy_green"]);
+  } finally {
+    await store.deleteGoal(goalId).catch(() => {});
+    await store.close?.();
+  }
+});

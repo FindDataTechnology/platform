@@ -29,13 +29,19 @@ function fakeLedger({ workNodes = [], identities = [], events = [], failTables =
 const now = () => Date.parse("2027-01-02T12:00:00Z");
 const sampledAt = "2027-01-02T12:00:00.000Z";
 
-test("providers() 暴露且只暴露这六个读面 op，命名带能力前缀", () => {
+test("providers() 暴露且只暴露这十个读面 op（六个账本读面 + 四个看板投影），命名带能力前缀", () => {
   const { query } = fakeLedger();
   const service = createOpsService({ query, now });
   const ops = service.providers();
   assert.deepEqual(Object.keys(ops).sort(), [
     `${OPS_ABILITY}/ops.actionRequests`,
     `${OPS_ABILITY}/ops.actions`,
+    // 四个看板投影：只重排上面读面的结果，供本机看板 widget 取数
+    // （establish-tide-ops-capability us-ops-fleet-board）。
+    `${OPS_ABILITY}/ops.board.machines`,
+    `${OPS_ABILITY}/ops.board.retired`,
+    `${OPS_ABILITY}/ops.board.signals`,
+    `${OPS_ABILITY}/ops.board.summary`,
     `${OPS_ABILITY}/ops.identities`,
     `${OPS_ABILITY}/ops.nodeEvents`,
     `${OPS_ABILITY}/ops.nodes`,

@@ -6,7 +6,7 @@
   "tagline": "剧创把剧本转成分镜与生成提示词，真出图并经 VAAS 图生视频出片",
   "tagline_en": "Juchuang turns a script into shots and generation prompts, generates real images, and produces video via VAAS image-to-video",
   "line": "constellation",
-  "lineLabel": "萬星 Constellation",
+  "lineLabel": "万星 Constellation",
   "lineLabel_en": "Constellation",
   "entry": {
     "kind": "web",
@@ -76,7 +76,7 @@
     ],
     "included": {
       "packs": [
-        "萬星 · 本地内容发布套件"
+        "万星 · 本地内容发布套件"
       ],
       "skills": [],
       "mcp": [
@@ -247,8 +247,8 @@
   "backing": {
     "kind": "pack",
     "packs": [
-      "萬星 · 视频制作套件",
-      "萬星 · 本地内容发布套件"
+      "万星 · 视频制作套件",
+      "万星 · 本地内容发布套件"
     ],
     "recipe": null
   },

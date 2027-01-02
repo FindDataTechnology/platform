@@ -1416,7 +1416,7 @@ async function checkAlertDeliveryLog() {
       fail("负例未变红：真实响应 receipt.status 改 failed 仍判通过");
     }
 
-    // 可见面：投研详情页（壹座 + 谦面）都挂载日志区并读这个接口
+    // 可见面：投研详情页（壹座 + FACET）都挂载日志区并读这个接口
     const section = readText("web/src/components/domain/AlertDeliveryLogSection.tsx");
     need(/triggeredAt/.test(section) && /deliveredAt/.test(section) && /receipt\?\.status|receipt\.status/.test(section),
       "AlertDeliveryLogSection 未渲染触发时间/投递时间/渠道回执状态");
@@ -1425,7 +1425,7 @@ async function checkAlertDeliveryLog() {
       need(src.includes("/api/investment-research/alerts/delivery-log"), `${file} 未接投递日志接口`);
       need(src.includes("alertDeliveryLog"), `${file} 未把投递日志传给 DomainSolutionView`);
     }
-    return `回执 date=${receipt.receipt_date}（loopback-http）+ 真实 loopback HTTP 路由复跑：订阅 ${receipt.fixture.subscription_id} 两条触发告警经真实 webhook 渠道投递（2 次真实 POST），投递日志 ${entries.length} 条逐条含 triggeredAt / deliveredAt / receipt.status=delivered；投研详情页（web + 谦面）已挂载日志区并读该接口；回执与真实响应负例（去日期/改日期/投递时间置空/回执状态改 failed/触发时间改错/删条目/webhook 数 0）均判红`;
+    return `回执 date=${receipt.receipt_date}（loopback-http）+ 真实 loopback HTTP 路由复跑：订阅 ${receipt.fixture.subscription_id} 两条触发告警经真实 webhook 渠道投递（2 次真实 POST），投递日志 ${entries.length} 条逐条含 triggeredAt / deliveredAt / receipt.status=delivered；投研详情页（web + FACET）已挂载日志区并读该接口；回执与真实响应负例（去日期/改日期/投递时间置空/回执状态改 failed/触发时间改错/删条目/webhook 数 0）均判红`;
   } finally {
     configureChannelRuntime({ env: () => ({}), fetchImpl: null });
     await routes.close();

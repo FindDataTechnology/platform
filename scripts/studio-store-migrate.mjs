@@ -3,7 +3,7 @@
 // 壹座 blueprints.db → facet studio-docs.db 一次性搬库：读 pre-cutover
 // 壹座库（只读），逐行写脊柱侧 studio store（写路径=存储层原语，凭据禁带
 // 闸照跑），然后对账——行数相等 + 每行 content_json 逐字节相等（D2 的对账
-// 口径）+ owner_email 原样映射（同域 Logto 同邮箱即同人；无谦面身份的 owner
+// 口径）+ owner_email 原样映射（同域 Logto 同邮箱即同人；无 FACET 身份的 owner
 // 首访按邮箱认领——无搬库动作，身份键就是邮箱）。
 //
 // 用法（静窗，从有两侧数据目录访问权的机器执行）：

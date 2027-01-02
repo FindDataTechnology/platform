@@ -1,13 +1,13 @@
 # commitment-market-solution Specification
 
 ## Purpose
-定义求职/招聘方案（承诺市场）在谦面方案频道的对外行为：双边角色与套装绑定、三态裁决与陈旧、雇主核验三态、首试只读、工具链闭合与边界声明。
+定义求职/招聘方案（承诺市场）在 FACET 方案频道的对外行为：双边角色与套装绑定、三态裁决与陈旧、雇主核验三态、首试只读、工具链闭合与边界声明。
 
 ## Requirements
 
 ### Requirement: 方案在册与可深链
 
-系统 SHALL 以 id `commitment-market` 在领域目录、方案档案与就绪账本中登记该方案，三处 id 集合相等；`line` 为 `facet`，`visibility` 为 `public`。方案页 MUST 可从谦面 `#/domains/commitment-market` 与 `#/solutions/commitment-market` 打开，MUST NOT 因「板块」跳过任何一处登记。
+系统 SHALL 以 id `commitment-market` 在领域目录、方案档案与就绪账本中登记该方案，三处 id 集合相等；`line` 为 `facet`，`visibility` 为 `public`。方案页 MUST 可从 FACET `#/domains/commitment-market` 与 `#/solutions/commitment-market` 打开，MUST NOT 因「板块」跳过任何一处登记。
 
 #### Scenario: 目录有方案但档案缺失
 

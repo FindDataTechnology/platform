@@ -1,7 +1,7 @@
-# 萬星/壹座侧需求：Agent 集群的多模式编排（fleet-orchestration-modes）
+# 万星/壹座侧需求：Agent 集群的多模式编排（fleet-orchestration-modes）
 
 > 来源：柏讯内容舰队（`fd-wire` change `wire-content-fleet`）实施与评审中发现
-> 对象：paas（壹座 + 萬星）仓
+> 对象：paas（壹座 + 万星）仓
 > 状态：**架构级提案，待评审**。与 `wire-content-fleet-requirements.md`、`fleet-post-model-requirements.md` 独立。
 > 定位：不是「给舰队补一个工具」，是把**一次回合的契约**从隐式变显式，让编排模式成为它的取值组合。
 

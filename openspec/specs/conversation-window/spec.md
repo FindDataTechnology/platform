@@ -10,7 +10,7 @@
 所有对外窗口 SHALL 由同一个发布版 ChatKit 渲染，并只消费 `conversation-contract` 的 turn/block 模型。宿主 MUST NOT 自带第二套气泡、流式指示、Markdown 或问询/提案卡。
 
 #### Scenario: 同一回合跨窗同形
-- **WHEN** 同一 agent 的同一条回答出现在萬星站内、嵌入件与线路官网副驾
+- **WHEN** 同一 agent 的同一条回答出现在万星站内、嵌入件与线路官网副驾
 - **THEN** 回合结构、活动组、工具/问询/提案卡与流式指示一致，仅强调色与宿主栏不同
 
 #### Scenario: 新宿主不新画窗口
@@ -43,7 +43,7 @@
 
 ### Requirement: loader 协议不变，窗口实现可替换
 
-萬星 loader 的 postMessage 握手、身份递送、上下文与意图白名单 SHALL 保持；内部换成 ChatKit MUST NOT 要求宿主改代码。未绑定/暂停/关闭时 SHALL 零注入。
+万星 loader 的 postMessage 握手、身份递送、上下文与意图白名单 SHALL 保持；内部换成 ChatKit MUST NOT 要求宿主改代码。未绑定/暂停/关闭时 SHALL 零注入。
 
 #### Scenario: 宿主零改动升级
 - **WHEN** 外窗升级到 ChatKit
@@ -53,26 +53,26 @@
 - **WHEN** 某线无可解析绑定
 - **THEN** 页面不出现启动器或空面板
 
-### Requirement: 谦面站点作为对外窗口宿主
+### Requirement: FACET 站点作为对外窗口宿主
 
-谦面的 pack 详情页与分享页 SHALL 以对外窗口宿主之一接入 `conversation-window` 的同一 ChatKit 渲染会话，SHALL NOT 用跳转到另一站点来完成对话；窗口的会话来源 SHALL 是托管会话端点或本地网关，BYOK 透传语义与托管端点一致。
+FACET 的 pack 详情页与分享页 SHALL 以对外窗口宿主之一接入 `conversation-window` 的同一 ChatKit 渲染会话，SHALL NOT 用跳转到另一站点来完成对话；窗口的会话来源 SHALL 是托管会话端点或本地网关，BYOK 透传语义与托管端点一致。
 
 #### Scenario: 页内开窗而非跳转
 
-- **WHEN** 用户在谦面 pack 详情页点“对话”
+- **WHEN** 用户在 FACET pack 详情页点“对话”
 - **THEN** 对话在页内窗口打开并跑通一轮，不再跳转到壹座 /chat
 
 #### Scenario: 与会话端点同源
 
-- **WHEN** 谦面窗口发起一轮 turn
-- **THEN** 它打到托管会话端点（或配置的本地网关），执行经内核会话运行层，不在谦面前端自建执行
+- **WHEN** FACET 窗口发起一轮 turn
+- **THEN** 它打到托管会话端点（或配置的本地网关），执行经内核会话运行层，不在 FACET 前端自建执行
 
 #### Scenario: 负例——仍靠跳转即违约
 
-- **WHEN** 谦面“对话”仍用 window.open 跳到 external /chat 完成
+- **WHEN** FACET“对话”仍用 window.open 跳到 external /chat 完成
 - **THEN** 判定未满足页内开窗
 
-### Requirement: 谦面窗口诚实降级
+### Requirement: FACET 窗口诚实降级
 
 当会话端点不可达、用户未登录或未配置 provider 时，窗口 SHALL 如实显示不可用与下一步（配 provider / 登录），MUST NOT 渲染假对话或留空面板。
 

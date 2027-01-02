@@ -196,7 +196,7 @@ export async function disconnectRegistry(): Promise<RegistryConnection> {
   return res.json();
 }
 
-// ── Connector connection (萬星 connector PAT) ────────────────────────────────
+// ── Connector connection (万星 connector PAT) ────────────────────────────────
 //
 // Same write-only contract: the PAT never appears in any response. The paste
 // endpoint validates shape (oct_ prefix) and probes the connector once — a 401

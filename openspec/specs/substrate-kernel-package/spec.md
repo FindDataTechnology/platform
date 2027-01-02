@@ -26,13 +26,13 @@ TBD - created by archiving change facet-work-route. Update Purpose after archive
 
 ### Requirement: 宿主 SHALL 消费发布物而非自带副本
 
-壹座、萬星与任一第三方 harness SHALL 通过依赖该公开包来获得内核能力，SHALL NOT 各自维护一份内核实现的私有副本。宿主的私有概念（进程模型、会话、home 布局）SHALL 只出现在宿主自己的适配中，不进内核包。
+壹座、万星与任一第三方 harness SHALL 通过依赖该公开包来获得内核能力，SHALL NOT 各自维护一份内核实现的私有副本。宿主的私有概念（进程模型、会话、home 布局）SHALL 只出现在宿主自己的适配中，不进内核包。
 
 宿主 MAY 以显式 `local-source` 声明把仓内副本立为真源，前提是：消费点文件 import 该副本（而非把同一实现再写一遍），且副本与最近一次发布的内容对拍通过或差异被逐条登记。声明 MUST 是数据文件，MUST NOT 只是文档段落。
 
 #### Scenario: 单一来源
 
-- **WHEN** 审查 壹座/萬星 的内核相关依赖
+- **WHEN** 审查 壹座/万星 的内核相关依赖
 - **THEN** 两者都指向同一公开包版本，或都指向同一份被声明为真源的副本，而非各自的私有实现
 
 #### Scenario: 负例——内核实现被复制进宿主即违约

@@ -192,7 +192,7 @@
     {
       "slug": "wanxing-runtime",
       "cluster": "run",
-      "labels": { "zh-CN": "萬星·运行时与连接器", "en": "Wanxing runtime & connectors", "es": "萬星·运行时与连接器", "fr": "萬星·运行时与连接器", "ja": "萬星·运行时与连接器" },
+      "labels": { "zh-CN": "万星·运行时与连接器", "en": "Wanxing runtime & connectors", "es": "万星·运行时与连接器", "fr": "万星·运行时与连接器", "ja": "万星·运行时与连接器" },
       "summary": {
         "zh-CN": "把 AI 工作负载上线运行：驻留、门面、调度、按量计费与观测，并纳管其他 AI 原生基础设施的线上运行。",
         "en": "Take AI workloads online: residency, facade, scheduling, usage billing and observability — and manage the runtime of other AI-native infrastructure.",
@@ -201,11 +201,11 @@
         "ja": "把 AI 工作负载上线运行：驻留、门面、调度、按量计费与观测，并纳管其他 AI 原生基础设施的线上运行。"
       },
       "boundary": {
-        "zh-CN": "负责 AI 的线上运行；不做通用 IaaS、模型训练托管、建管编排（壹座）与市场分发（谦面）。",
-        "en": "Runs AI online; it does not do general IaaS, model training hosting, build-orchestration (Yizuo), or marketplace distribution (Qianmian).",
-        "es": "负责 AI 的线上运行；不做通用 IaaS、模型训练托管、建管编排（壹座）与市场分发（谦面）。",
-        "fr": "负责 AI 的线上运行；不做通用 IaaS、模型训练托管、建管编排（壹座）与市场分发（谦面）。",
-        "ja": "负责 AI 的线上运行；不做通用 IaaS、模型训练托管、建管编排（壹座）与市场分发（谦面）。"
+        "zh-CN": "负责 AI 的线上运行；不做通用 IaaS、模型训练托管、建管编排（壹座）与市场分发（FACET）。",
+        "en": "Runs AI online; it does not do general IaaS, model training hosting, build-orchestration (Yizuo), or marketplace distribution (FACET).",
+        "es": "负责 AI 的线上运行；不做通用 IaaS、模型训练托管、建管编排（壹座）与市场分发（FACET）。",
+        "fr": "负责 AI 的线上运行；不做通用 IaaS、模型训练托管、建管编排（壹座）与市场分发（FACET）。",
+        "ja": "负责 AI 的线上运行；不做通用 IaaS、模型训练托管、建管编排（壹座）与市场分发（FACET）。"
       },
       "entry": { "kind": "web", "url": "https://wanxing.finddatatech.cloud/" }
     },
@@ -221,11 +221,11 @@
         "ja": "集群的主人在这里组队、管理与迭代：把能力域组合成持续运行的智能体团队。"
       },
       "boundary": {
-        "zh-CN": "负责编排，不负责跨机驻留与计费（归萬星）。",
+        "zh-CN": "负责编排，不负责跨机驻留与计费（归万星）。",
         "en": "Orchestrates; cross-machine residency and billing belong to Wanxing.",
-        "es": "负责编排，不负责跨机驻留与计费（归萬星）。",
-        "fr": "负责编排，不负责跨机驻留与计费（归萬星）。",
-        "ja": "负责编排，不负责跨机驻留与计费（归萬星）。"
+        "es": "负责编排，不负责跨机驻留与计费（归万星）。",
+        "fr": "负责编排，不负责跨机驻留与计费（归万星）。",
+        "ja": "负责编排，不负责跨机驻留与计费（归万星）。"
       },
       "entry": { "kind": "web", "url": "https://agent.finddatatech.cloud/" }
     },
@@ -261,11 +261,11 @@
         "ja": "把一条需求拆成有边界的任务卡，交给一组开发岗位按波次派发、验证、合并——开源 CLI 与编排引擎。"
       },
       "boundary": {
-        "zh-CN": "只做开发任务的编排与派发，不负责集群驻留与计费（归萬星），也不替代壹座的集群运行面。",
+        "zh-CN": "只做开发任务的编排与派发，不负责集群驻留与计费（归万星），也不替代壹座的集群运行面。",
         "en": "Orchestrates and dispatches development tasks only; it does not host cluster residency or billing (that is Wanxing), nor replace Yizuo's cluster runtime.",
-        "es": "只做开发任务的编排与派发，不负责集群驻留与计费（归萬星），也不替代壹座的集群运行面。",
-        "fr": "只做开发任务的编排与派发，不负责集群驻留与计费（归萬星），也不替代壹座的集群运行面。",
-        "ja": "只做开发任务的编排与派发，不负责集群驻留与计费（归萬星），也不替代壹座的集群运行面。"
+        "es": "只做开发任务的编排与派发，不负责集群驻留与计费（归万星），也不替代壹座的集群运行面。",
+        "fr": "只做开发任务的编排与派发，不负责集群驻留与计费（归万星），也不替代壹座的集群运行面。",
+        "ja": "只做开发任务的编排与派发，不负责集群驻留与计费（归万星），也不替代壹座的集群运行面。"
       },
       "entry": {
         "kind": "web",

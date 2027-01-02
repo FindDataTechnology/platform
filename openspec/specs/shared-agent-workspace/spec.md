@@ -11,7 +11,7 @@ TBD - created by archiving change surface-shared-workspace-across-entries. Updat
 
 - 本机路径（如 `/Users/me/proj`）——盘在本机，认领由本地 `fd-workspace` 原子裁决；
 - 自托管主机地址（如 `user-host:port`）——盘在用户控制的主机，认领经该主机的 HTTP 服务裁决；
-- 平台托管卷地址（如 `ws://<platform>/<id>`）——盘在平台，认领经平台服务（可按萬星计量）。
+- 平台托管卷地址（如 `ws://<platform>/<id>`）——盘在平台，认领经平台服务（可按万星计量）。
 
 无论哪种地址，认领 SHALL 由同一份核心协议经该地址的宿主裁决；地址类型只改变"认领打到哪、谁付费、离不离线"，MUST NOT 改变认领语义（原子、TTL、三态、过期可夺）。系统 SHALL NOT 让用户选择"架构形态"，只让其指定盘地址。
 

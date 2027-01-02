@@ -11,7 +11,7 @@
 |---|---|---|
 | ① 自部署发布 | 本地 facet 实例（同版本代码）+ 真 vertical manifest | 实例 detail：`市场快讯 · 一页速览` v1，serving agent `market-flash-briefer` |
 | ② 官方上架 | `facet publish <id> --from http://127.0.0.1:3299`（静默续登） | 官方 id `ev5E51eth7e5McvyDrl9Rg` v1，作者 platform-test@findmail.com，保持公开 |
-| ③ 萬星部署 | 控制台部署端点（向导同源），绑定部署者自有 sub2api 键 | `deployed:[{agentId: market-flash-briefer, slug: packs-ev5e51…}]`，目录 `deployable:true` |
+| ③ 万星部署 | 控制台部署端点（向导同源），绑定部署者自有 sub2api 键 | `deployed:[{agentId: market-flash-briefer, slug: packs-ev5e51…}]`，目录 `deployable:true` |
 | ④ 真金回合 | 外部调用者（独立账号键 73）`POST /a2a/<slug>` message/send | 15.5s 真回合，506 字固定版式速览；usage `wu_c75a7720…` 1min×$0.10 settled |
 | ⑤ 分成落账 | trySettle 成功旁路→`wanxing_deployer_earnings` | deployer=platform-test，revenue $0.10 → **share $0.07**（抽成 0.30），settled |
 
@@ -32,7 +32,7 @@ facet publish Bk1x3Qk0RQMbta_hSa_PZw --from http://127.0.0.1:3299 \
 # → 已发布到官方市场：ev5E51eth7e5McvyDrl9Rg v1（作者 platform-test@findmail.com）
 # → 已记 id 映射 Bk1x3Qk0RQMbta_hSa_PZw → ev5E51eth7e5McvyDrl9Rg
 
-# ③ 萬星目录收录（自动）+ 部署（控制台向导同端点，键=部署者自有）
+# ③ 万星目录收录（自动）+ 部署（控制台向导同端点，键=部署者自有）
 POST /api/wanxing/v1/console/my/packs/ev5E51eth7e5McvyDrl9Rg/deploy
   { agents:["market-flash-briefer"], billingKey:"sk-…（部署者）",
     models:{"market-flash-briefer":"deepseek-v4.1-flash"} }

@@ -1,7 +1,7 @@
-# 萬星/壹座侧需求：舰队岗位级模型（fleet-post-model）
+# 万星/壹座侧需求：舰队岗位级模型（fleet-post-model）
 
 > 来源：柏讯内容舰队（`fd-wire` change `wire-content-fleet`）实施中发现的能力缺口
-> 对象：paas（壹座 + 萬星）仓
+> 对象：paas（壹座 + 万星）仓
 > 状态：**paas 已立项**（`paas/openspec/changes/add-fleet-post-model`，proposal + design 已就绪，即将实施）。
 > 本文是需求源，paas 的 proposal 引用它；实施细节以 paas 的 design 为准，两处冲突时以本文口径为准并回写。
 > 与上一份 `wire-content-fleet-requirements.md` 独立，可分开排期。

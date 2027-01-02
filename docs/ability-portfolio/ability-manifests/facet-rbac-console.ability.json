@@ -1,0 +1,61 @@
+{
+  "schema": "ability/1",
+  "id": "facet-rbac-console",
+  "name": "权限与决策",
+  "description": "读取 agent RBAC 的真实档位、策略与裁决计数。数据库不可用时返回错误态，不伪造策略数。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.0",
+  "contract": {
+    "input": "通过 /api/ability-ops/facet-rbac-console/<op> 读取；ops: rbac.mode, rbac.policies",
+    "output": "读取 agent RBAC 的真实档位、策略与裁决计数。数据库不可用时返回错误态，不伪造策略数。",
+    "boundary": "数据库不可用时返回错误态，不伪造策略数",
+    "verifiers": []
+  },
+  "skills": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Declared UI/dashboard ability backed by lib/board-ops.js; no deterministic verifier is referenced. Labels require human or ai_reviewer review."
+  },
+  "surfaces": [
+    "dashboard",
+    "workbench"
+  ],
+  "widgets": [
+    {
+      "op": "rbac.mode",
+      "type": "metric",
+      "gate": "dashboard.read",
+      "title": "当前档位",
+      "title_i18n": {
+        "en": "Current mode",
+        "es": "Modo actual",
+        "fr": "Mode actuel",
+        "ja": "現在のモード"
+      }
+    },
+    {
+      "op": "rbac.policies",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "策略",
+      "title_i18n": {
+        "en": "Policies",
+        "es": "Políticas",
+        "fr": "Politiques",
+        "ja": "ポリシー"
+      }
+    }
+  ],
+  "actions": [],
+  "ops": [
+    "rbac.mode",
+    "rbac.policies"
+  ]
+}

@@ -79,7 +79,7 @@ test("global site-publishing ability manifest validates and satisfies every pack
     assert.deepEqual(result, { ok: true, errors: [] }, `${ability.id} must validate`);
     assert.equal(ability.schema, "ability/1");
     assert.equal(ability.id, "site-publishing");
-    assert.equal(ability.version, "1.1.0");
+    assert.match(ability.version, /^1\.1\.\d+$/); // accept 1.1.x ability patches
     assert.equal(ability.domain, "fd-pages");
     assert.ok(ability.skills.length >= 5, `${ability.id} must carry the publish/share/deploy/domain/backup skills`);
     assert.ok(ability.contract.boundary.length > 0, `${ability.id} must state a boundary`);

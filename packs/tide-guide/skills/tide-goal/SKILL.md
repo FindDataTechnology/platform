@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(node:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.69.0"
+  version: "1.70.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
@@ -59,6 +59,16 @@ tide blueprint list      # 只读探测：该领域有没有既有蓝图
 2. 写/改 `product-blueprints/<domain>.yaml`（可选字段 `benchmark` / `principles` / `anti_goals`）。
 3. 跑 `node scripts/check-product-blueprint.mjs --strict product-blueprints/<domain>.yaml`，非零不宣称完成。
 4. 把目标拆成**战役**：3~6 个能力里程碑（milestone），每个是用户可感知的能力增量（不是台账活）。第一个里程碑交 `tide-flow` 立厚 change。
+
+## 第 4 步：动作治理边界（涉及生产发布 / 删除 / 外部副作用时）
+
+若目标包含发布上线、不可逆变更或对外副作用，在目标契约里写清（而不是把原则硬编码进 Goal Loop）：
+
+- **哪些动作**需要约束（在 `config/governance/actions/` 声明 `action-descriptor/1`，如实标 `read/reversible/irreversible`）；
+- **哪些 scope**（workspace/project/service/ability/action）在什么环境需要流程（默认内部测试/迭代保持自动；生产发布可按需绑定 `production-release-approval` 预置模式或客户自定义模式）；
+- **「完成」是否包含生产发布**：若包含，说明由哪个人/角色审批 `action_approval`（`facet attention` / 看板），以及执行回执如何 `consume-approval`。
+
+范式细节见 facet-guide 的 `facet-governance` 技能与 `docs/action-governance.md`。动作治理默认不绑定模式即保持现状；L5 只是生产发布的可选模式，不是平台强加原则。
 
 ## Output
 

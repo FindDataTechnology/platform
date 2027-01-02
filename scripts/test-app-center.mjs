@@ -187,7 +187,7 @@ test("connectTargetFor: first non-connected in declaration order; null when all 
   assert.deepEqual(APP_CONNECTIONS["paper-trading"], ["paper-trading"]);
 });
 
-test("APP_CONNECTIONS maps only known ids; search never mapped; 壹座/萬星 cards badge-free (2.3)", () => {
+test("APP_CONNECTIONS maps only known ids; search never mapped; 壹座/万星 cards badge-free (2.3)", () => {
   for (const ids of Object.values(APP_CONNECTIONS)) {
     for (const id of ids) assert.ok(KNOWN_CONNECTION_IDS.includes(id), `unknown connection id ${id}`);
   }

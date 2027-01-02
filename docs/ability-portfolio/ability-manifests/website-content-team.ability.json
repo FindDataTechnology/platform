@@ -1,0 +1,51 @@
+{
+  "schema": "ability/1",
+  "id": "website-content-team",
+  "name": "官网内容生产与口径",
+  "description": "按官网内容团队规范完成文案纪律、报价清晰度、节奏简报契约、断言来源账本与机器可读章节。",
+  "owner": "finddata/marketing",
+  "domain": "marketing",
+  "version": "1.0.0",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "按官网内容团队规范完成文案纪律、报价清晰度、节奏简报契约、断言来源账本与机器可读章节。",
+    "boundary": "官网文案须遵守文案纪律，断言必须可溯源",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "web-copywriting-discipline",
+      "content": "写任何对外文案前后按六条过一遍：\n① 读者具体化——写之前用一句话说清「谁在什么处境下读」。说不出具体处境，这篇稿还没有读者，只是自我表达。禁「企业用户」「行业客户」这类无处境的说法。\n② 一个主张——全文只推进一个判断。两个主张等于零个主张；想说的第二件事另起一篇。\n③ 具体优于抽象——「三分钟出初稿」优于「高效」，「不用再翻三份表格」优于「提升效率」。抽象词出现即问：具体是哪件事？答不出来就删。\n④ 动词优先——把「进行优化」改成「改」；把「实现提升」改成「提上去多少、怎么提」。名词化的动词是躲闪。\n⑤ 删掉修饰——「非常」「极大地」「全面」「深度」全部删掉后读一遍，读得通就永久删。形容词不增加信息就不是形容词。\n⑥ 标题是承诺——标题必须兑现正文；正文里没有的东西不许进标题。承诺了就得在前面就给出，别留到最后。\n交付时附一句自查：六条各自「过/改了什么」。"
+    },
+    {
+      "name": "web-offer-clarity",
+      "content": "每篇对外稿必须先过四问，四问答不全就退回采集位：\n① 解决谁的什么卡点——具体到岗位与动作（「采购在比对三家报价时」优于「企业决策者」），并说清卡在哪一步。\n② 不做会怎样——现状的代价是什么（多花时间/漏掉机会/返工）。说不出代价，读者没有理由改变。\n③ 凭什么信——给出可查的东西：能力事实、口径说明、可验证的范围。禁「行业领先」「深受好评」这类无主体无出处的断言；没有可查来源就降级成能力陈述，不写评价。\n④ 下一步做什么——读者看完能做什么（试用/看文档/联系我们）。禁含糊的「欢迎了解」。\n纪律：四问的答案必须能被机器逐条核对——①②③④各占一行，写在稿件抬头。答不出②③的稿不进入审读。"
+    },
+    {
+      "name": "web-cadence-brief-contract",
+      "content": "四岗交接只认交接物，口头交接口头不认：\n① 采集位交「立项单」：每题为一行（场景-痛点-产品面+为什么现在发+建议栏目），未取得项单列。\n② 合成位交「成稿包」：稿件正文+标题候选 3 个+建议栏目+断言溯源台账+机器可读五条自查结论。\n③ 闸位交「放行标记」：「已放行：<依据一行>」或打回明细（原句→违反哪条→改法）。放行标记是产出位落稿的唯一凭证。\n④ 产出位交「落稿回执」：artifact id+source_ref 三元组+未放行件清单。\n错峰纪律：各岗 cron 间隔≥30 分钟，下游只处理上游「本回合已完成」的交接物；上游缺位时按「未收到：<岗位>」如实报，不代跑。"
+    },
+    {
+      "name": "web-assertion-source-ledger",
+      "content": "成稿时同步维护「断言→来源」台账，三类断言逐条过：\n① 数字类（金额、比例、期限、覆盖率、性能）——每条必须能追到一个可查来源（原文链接/数据集名+口径）；追不到的，改量级表述（「数万」「数百万」）或删除，不许含糊保留。\n② 因果类（因为…所以…、带来、导致）——必须有机制说明或来源支撑；仅相关性不给因果措辞，改「同时出现」。\n③ 承诺类（保证、确保、可达、必将）——一律删除或改成条件句（「在…条件下可」），对外稿不写保证类句式。\n台账随稿交付：一行一断言（断言原句/类别/来源或处理方式）。闸位抽查按台账逐条核，抽查不过整篇打回。"
+    },
+    {
+      "name": "web-machine-readable-sections",
+      "content": "交稿前按五条自查，每条给通过/不通过：\n① 小节自足——把任一小节单独抽出来读，能否看懂？标题是否自带语境（「成本对比：三个方案」优于「对比」）？正文是否有「如前所述」「见上」这类跨节指代？\n② 术语唯一——一个概念全文只用一个词（选词一次后全文统一），禁同义词轮换。\n③ 结论先行——每节第一句给判断，再给依据；禁「先铺垫再结论」。\n④ 表格优先——两维以上对比用表格，枚举用列表，禁长段散文堆叠。\n⑤ 标题锚点——不写 H1；二级标题本身是一句可被引用的断言（「三类客户中中小律所增速最快」优于「客户分析」）。\n不通过项必须修完再交，自查结论随稿交付（五条逐条：通过/不通过+修法）。"
+    },
+    {
+      "name": "solution-catalog-attribution",
+      "content": "统一方案目录与投放归因（所有对外物料必守）：\n① 绑定唯一方案：每条物料（视频/落地页/文章/海报/PPT/文档/图片）都必须写 solution_id，取值来自统一方案目录（17 个方案 / 8 大业务族，公开端点 /solution-catalog.json）；品牌级内容也须绑定最贴近的核心方案 id（如 facet/wanxing），不得留空或自造 id。\n② 绑定战役：campaign_key 统一为 solution-<solution_id> 或 solution-<solution_id>-<批次>；同一战役的视频、落地页、文章、置顶评论、主页链接必须使用同一 campaign_key。\n③ 落地页与 UTM：landing_url 使用官网方案详情页 /zh/domains/<solution_id>（英文 /domains/<solution_id>），必须带 utm_source=<channel>、utm_medium=<material_type>、utm_campaign=<campaign_key>、utm_content=<material_id>，可选 utm_term=<solution_id>；描述、置顶评论、主页链接、二维码、短链展开后必须保留同一组参数，不得只写裸链或自行新增查询参数。\n④ 物料登记：方案包/发布单必须包含 material_id、material_type、solution_id、campaign_key、channel、placement、landing_url、brand_pack{id,version}、evidence_ledger_ref、catalog_generated_at；任一项缺失或对不上，审片闸直接打回（fail-closed），不得进入确认门或制作。\n⑤ 事实依据：方案事实只从统一方案目录与对应方案详情页取，引用其证据清单（probe/source/metric/real-run 等）与 as-of 日期；目录没有的能力不得写成已交付；方案目录更新后按新 generatedAt 重新登记。\n⑥ 分发落地：置顶评论、简介、主页链接、二维码、短链统一使用带 UTM 的 landing_url；视频结尾口播/字幕给可读引导（「主页」「置顶评论」），不口播难记的长 query；分发位发布前逐条校验 UTM 未被平台截断。\n⑦ 指标归因：效果快照在 content-production 指标快照中带 solution_id、campaign_key、material_type、utm 关联字段，按 solution_id + campaign_key 汇总「触达/互动/转化」；只陈述归因读数，不把相关性写成因果；平台拿不到写「未取得：<原因>」，不补零不估算。\n⑧ 命名边界：宣传页/视频角标可显方案名，但不得混淆 Tide/壹座 Base/万星 Constellation/千面 FACET 的层级；领域方案按业务问题命名，不按旧产品线导览。"
+    }
+  ],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Generated from the domains.json catalog declaration and public pack skill contents; no deterministic verifier is declared. Labels require human or ai_reviewer review."
+  }
+}

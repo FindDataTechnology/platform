@@ -1,6 +1,6 @@
-// Fleet bridge — AG-UI run-lifecycle stream for 谦面 (facet-agui-run-and-review).
+// Fleet bridge — AG-UI run-lifecycle stream for FACET (facet-agui-run-and-review).
 //
-// 谦面 already reads run facts via GET /api/fleets/run-readout (facet-fleet-run-
+// FACET already reads run facts via GET /api/fleets/run-readout (facet-fleet-run-
 // readout). This adds the ONE thing a snapshot cannot: a live, AG-UI-typed event
 // stream of the fleet's run LIFECYCLE.
 //

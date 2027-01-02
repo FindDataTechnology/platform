@@ -35,7 +35,7 @@ supervisor 有序停机（drain 全部 runtime children）后真正退出。未�
 /api/wanxing/fleet/catalog` **默认读 cell 本机 feed（本机部署目录），外部
 registry 凭据存在时可切换为公网 a2a 目录的只读桥**。两端点 SHALL 走标准 cell
 鉴权。舰队页与它的导航入口 SHALL 只在 Electron 桌面壳内可达（以 preload
-bridge 的存在为准，`window.platform`）——纯浏览器里导航不渲染「萬星舰队」
+bridge 的存在为准，`window.platform`）——纯浏览器里导航不渲染「万星舰队」
 入口，路由直达也落在一个明确的桌面专属说明页，而非两个恒空的读区：本机
 runner 概念只对桌面进程成立，网页访客没有"本机"。渲染层 SHALL NOT 拥有任何
 写路径：全部写动作经 cell 写面（见下条）。

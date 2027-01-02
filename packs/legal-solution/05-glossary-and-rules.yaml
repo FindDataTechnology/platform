@@ -14,7 +14,7 @@ status: draft
 terms:
   - id: solution
     term: 领域解决方案（solution）
-    definition: FACET 领域目录中的 `serious-text`（严肃文本，识律）：对外 1 个领域入口 + 8 个 ability + 2 个 agent pack；与独立领域 `law-workbench`（法律事项工作台，事项工作台与复核面）并列登记，不混为同一个读模型。
+    definition: 千面（FACET）领域目录中的 `serious-text`（严肃文本，识律）：对外 1 个领域入口 + 8 个 ability + 2 个 agent pack；与独立领域 `law-workbench`（法律事项工作台，事项工作台与复核面）并列登记，不混为同一个读模型。
     source: web/public/domains.json（serious-text / law-workbench）; facet/domain-abilities.js
   - id: ability
     term: Ability（任务能力）
@@ -102,7 +102,7 @@ rules:
     text: DOCX 走 OOXML 直接读写（`w:ins` 修订 + 批注 + 引证核验表），不做 Word/WPS 原生加载项，不绑定客户端。
     source: 01-project-canvas.md#out-of-scope; 用户体验记录（2026-12-26）
   - id: R8
-    text: 看板跟 pack（`serious-text-board`），不做知验台独立看板或 derived 兜底；领域产品只提供脱敏只读 ops，由 FACET 通过 `opsUrl` 消费。
+    text: 看板跟 pack（`serious-text-board`），不做知验台独立看板或 derived 兜底；领域产品只提供脱敏只读 ops，由千面通过 `opsUrl` 消费。
     source: pack manifest dashboard serious-text-board; domains.json#law-workbench
   - id: R9
     text: 素材包内不得出现凭证、作者邮箱、未脱敏材料原文或个人信息；金样本必须脱敏，只保留可验证结构与数字。

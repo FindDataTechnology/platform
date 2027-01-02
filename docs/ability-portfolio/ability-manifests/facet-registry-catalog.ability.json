@@ -1,0 +1,74 @@
+{
+  "schema": "ability/1",
+  "id": "facet-registry-catalog",
+  "name": "注册目录",
+  "description": "读取已安装功能集、技能与 MCP 工具的注册名册，口径与能力注册表一致。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.0",
+  "contract": {
+    "input": "通过 /api/ability-ops/facet-registry-catalog/<op> 读取；ops: registry.packs, registry.skills, registry.mcp",
+    "output": "读取已安装功能集、技能与 MCP 工具的注册名册，口径与能力注册表一致。",
+    "boundary": "名册只读，口径以注册表为准，不合并两套数字",
+    "verifiers": []
+  },
+  "skills": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Declared UI/dashboard ability backed by lib/board-ops.js; no deterministic verifier is referenced. Labels require human or ai_reviewer review."
+  },
+  "surfaces": [
+    "dashboard",
+    "workbench"
+  ],
+  "widgets": [
+    {
+      "op": "registry.packs",
+      "type": "metric",
+      "gate": "dashboard.read",
+      "title": "已装功能集",
+      "title_i18n": {
+        "en": "Installed packs",
+        "es": "Packs instalados",
+        "fr": "Packs installés",
+        "ja": "導入済みパック"
+      }
+    },
+    {
+      "op": "registry.skills",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "技能",
+      "title_i18n": {
+        "en": "Skills",
+        "es": "Habilidades",
+        "fr": "Compétences",
+        "ja": "スキル"
+      }
+    },
+    {
+      "op": "registry.mcp",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "MCP 服务",
+      "title_i18n": {
+        "en": "MCP services",
+        "es": "Servicios MCP",
+        "fr": "Services MCP",
+        "ja": "MCP サービス"
+      }
+    }
+  ],
+  "actions": [],
+  "ops": [
+    "registry.packs",
+    "registry.skills",
+    "registry.mcp"
+  ]
+}

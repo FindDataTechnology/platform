@@ -2,9 +2,9 @@
   "schema": "ability/1",
   "id": "market-supply",
   "name": "市场供给与发布",
-  "version": "1.1.0",
+  "version": "1.1.2",
   "domain": "facet",
-  "description": "在谦面市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
+  "description": "在 FACET 市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
   "summary": "市场供给与发布：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
   "contract": {
     "input": "需求描述、目标 harness、待安装/发布的 pack 与版本/权限信息",
@@ -34,7 +34,7 @@
     "packs/facet-guide/skills/facet-install/SKILL.md"
   ],
   "explain": {
-    "whenToUse": "要在谦面市场做供给侧的找包、装包与上架发布，并讲清权限与安装路径时。",
+    "whenToUse": "要在 FACET 市场做供给侧的找包、装包与上架发布，并讲清权限与安装路径时。",
     "delivers": [
       "按需求推荐 pack 并讲清权限与安装路径",
       "确认门后用市场发布工具校验并发布新版本"
@@ -44,7 +44,7 @@
     ],
     "i18n": {
       "en": {
-        "whenToUse": "Handling the supply side in the Qianmian market: finding, installing and publishing packs while explaining permissions and install paths.",
+        "whenToUse": "Handling the supply side in the FACET market: finding, installing and publishing packs while explaining permissions and install paths.",
         "delivers": [
           "Need-based pack recommendations with permissions and install paths explained",
           "After the confirmation gate, validate and publish a new version with market tools"
@@ -54,7 +54,7 @@
         ]
       },
       "es": {
-        "whenToUse": "Para operar el lado de oferta en el mercado Qianmian: buscar, instalar y publicar packs explicando permisos y rutas de instalación.",
+        "whenToUse": "Para operar el lado de oferta en el mercado FACET: buscar, instalar y publicar packs explicando permisos y rutas de instalación.",
         "delivers": [
           "Recomendaciones de packs según necesidad, con permisos y rutas explicados",
           "Tras la compuerta de confirmación, validar y publicar una nueva versión"
@@ -64,7 +64,7 @@
         ]
       },
       "fr": {
-        "whenToUse": "Pour gérer le côté offre du marché Qianmian : trouver, installer et publier des packs en expliquant permissions et chemins d'installation.",
+        "whenToUse": "Pour gérer le côté offre du marché FACET : trouver, installer et publier des packs en expliquant permissions et chemins d'installation.",
         "delivers": [
           "Recommandations de packs selon le besoin, permissions et chemins expliqués",
           "Après la porte de confirmation, valider et publier une nouvelle version"
@@ -74,7 +74,7 @@
         ]
       },
       "ja": {
-        "whenToUse": "謙面マーケットの供給側として、パックの探索・インストール・公開を行い、権限と導入経路を説明したいとき。",
+        "whenToUse": "FACET マーケットの供給側として、パックの探索・インストール・公開を行い、権限と導入経路を説明したいとき。",
         "delivers": [
           "ニーズに基づくパック提案と権限・導入経路の説明",
           "確認ゲート後にマーケット公開ツールで検証・新版公開"

@@ -2,7 +2,7 @@
 // ── Supply-store migration loader (add-supply-store-unification 3.1) ─────────
 //
 // One-shot row copy: registry admin API (legacy Mongo behind /api/servers,
-// /api/skills) → 谦面 spine SQLite via the HTTP write gate, source="migration",
+// /api/skills) → FACET spine SQLite via the HTTP write gate, source="migration",
 // then a row-count + per-field reconciliation against the spine projection.
 //
 //   node scripts/supply-store-migrate.mjs                # dry-run (default)

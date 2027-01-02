@@ -7,31 +7,31 @@ slot: "delivery-map"
 project: "wanxing-cloud-runtime"
 rev: 1
 updated: "2026-12-28"
-eyebrow: "领域解决方案 · 萬星 Constellation / constellation"
-title: "萬星（Wanxing · AI 原生云端基础设施） · 产品交付图"
+eyebrow: "领域解决方案 · 万星 Constellation / constellation"
+title: "万星（Wanxing · AI 原生云端基础设施） · 产品交付图"
 sub: "AI 原生的云端基础设施：负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行 纳管到同一个平面。\n主链路：入口 → 能力装配 → 执行取证 → 交付 → 边界异常；状态枚举全部命中 05 口径表。"
 inputs:
   label: "输入"
   chips:
-    - text: "输入：列出萬星可用的语音模型，并说明其中一个服务的调用方式。"
+    - text: "输入：列出万星可用的语音模型，并说明其中一个服务的调用方式。"
       tone: "blue"
-    - text: "入口：萬星（web）"
+    - text: "入口：万星（web）"
       tone: "teal"
     - text: "能力面：packs 1 / MCP 1"
       tone: "slate"
     - text: "证据：3 条目录证据 · stale 0 条"
       tone: "green"
   guard: "边界：控制台需登录；可用性取决于上游账号与配额"
-footer_source: "FACET domains.json#wanxing（2026-12-26T21:35:20+00:00） · sources/product-blueprints/wanxing.yaml v27 · 本包 01/05/06"
+footer_source: "千面（FACET） domains.json#wanxing（2026-12-26T21:35:20+00:00） · sources/product-blueprints/wanxing.yaml v27 · 本包 01/05/06"
 stations:
   - id: "entry"
     num: "01"
     title: "入口与请求"
     command: "https://wanxing.finddatatech.cloud/  ·  web"
-    desc: "列出萬星可用的语音模型，并说明其中一个服务的调用方式。"
+    desc: "列出万星可用的语音模型，并说明其中一个服务的调用方式。"
     outputs:
-      - "请求：列出萬星可用的语音模型，并说明其中一个服务的调用方式。"
-      - "入口：萬星（web） · access=login · state=surface-only"
+      - "请求：列出万星可用的语音模型，并说明其中一个服务的调用方式。"
+      - "入口：万星（web） · access=login · state=surface-only"
     exits:
       kind: "stage"
       states:
@@ -45,7 +45,7 @@ stations:
     command: "packs 1 / MCP 1"
     desc: "agent 调用该领域登记的工具"
     outputs:
-      - "packs：萬星机群运营团队"
+      - "packs：万星机群运营团队"
       - "MCP：vaas-wanxing"
     exits:
       kind: "stage"
@@ -69,7 +69,7 @@ stations:
     num: "04"
     title: "交付结果"
     command: "上线即运行：任何 AI 能力一次声明即上线——驻留、可达、健康自愈、一个稳定入口"
-    desc: "你会看到「萬星 Agent 服务目录官网」这样的产品界面；登录后进入对应工作台。"
+    desc: "你会看到「万星 Agent 服务目录官网」这样的产品界面；登录后进入对应工作台。"
     outputs:
       - "目录 O1：上线即运行：任何 AI 能力一次声明即上线——驻留、可达、健康自愈、一个稳定入口"
       - "目录 O2：一个平面管所有线上运行：租约、配额、预算、凭据、准入、计量计费与可观测统一口径"

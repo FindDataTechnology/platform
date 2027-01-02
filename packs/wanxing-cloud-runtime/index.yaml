@@ -7,7 +7,7 @@ domain: "wanxing"
 domainPack: "../../domains/wanxing.yaml"
 project:
   id: "wanxing-cloud-runtime"
-  name: "萬星 · AI 原生云端基础设施"
+  name: "万星 · AI 原生云端基础设施"
   canonicalDomain: "wanxing"
   repo: "/Users/chengsishi/finddata/paas-domain-ops-all-20261227"
   blueprint: "sources/product-blueprints/wanxing.yaml"
@@ -20,7 +20,7 @@ updated: "2026-12-28"
 status: "draft"
 owner: "main-agent"
 reviewer: null
-reviewNote: "首版（横向覆盖扩展）：萬星（Wanxing · AI 原生云端基础设施）（wanxing）规划素材包；目录快照 2026-12-26T21:35:20+00:00 + 产品蓝图 v27；真实金样本拷贝 + 反例；未含线上实时回执（stale 0 条如实标注）。"
+reviewNote: "首版（横向覆盖扩展）：万星（Wanxing · AI 原生云端基础设施）（wanxing）规划素材包；目录快照 2026-12-26T21:35:20+00:00 + 产品蓝图 v27；真实金样本拷贝 + 反例；未含线上实时回执（stale 0 条如实标注）。"
 slots:
   - id: "canvas"
     question: "为什么做、给谁、什么算成功、不做什么、关键假设"
@@ -164,4 +164,4 @@ revHistory: []
 history:
   - version: 1
     date: "2026-12-28"
-    note: "首版：萬星（Wanxing · AI 原生云端基础设施） · 萬星 · AI 原生云端基础设施（canonical wanxing）；8 槽位 + LikeC4 5 层 + 真实快照金样本 + 评审页"
+    note: "首版：万星（Wanxing · AI 原生云端基础设施） · 万星 · AI 原生云端基础设施（canonical wanxing）；8 槽位 + LikeC4 5 层 + 真实快照金样本 + 评审页"

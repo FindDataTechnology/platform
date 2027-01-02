@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 22
+version: 23
 updated: 2027-01-01
 pattern: analysis-workbench@0.5.0
 vision: 投研团队一句话问到带来源标识与最新日期的真实数据行，按系列订阅告警，看板与取数同口径； 数据系列、告警、看板三件事收进同一条 MCP 面（web/public/domains.json:1274）， 不再自己凑工具、口径和来源三件事（:1169）。
@@ -335,6 +335,9 @@ user_stories:
     changes:
     - domain-orchestration-investment-research
 history:
+- version: 23
+  date: '2027-01-02'
+  note: 旧名清扫：统一为 FACET · 万星 命名（内容变化，按耐久性门抬版本）。
 - version: 22
   date: 2027-01-01
   note: >-
@@ -372,7 +375,7 @@ history:
 - version: 13
   date: 2026-12-29
   note: 'us-inv-alert-delivery-log 挂 investment-research-alert-delivery-log-evidence：补齐故事验收载体 （前序 pkt-088 / pkt-044 已落地的投递日志实现
-    lib/alert-delivery-log.js + REST 路由 server/routes/investment-alert-delivery-log.js + webhook 渠道失败原因保留 + 壹座/谦面投研详情页 AlertDeliveryLogSection
+    lib/alert-delivery-log.js + REST 路由 server/routes/investment-alert-delivery-log.js + webhook 渠道失败原因保留 + 壹座/FACET 投研详情页 AlertDeliveryLogSection
     不变）；新增 scripts/capture-investment-research-alert-delivery-log.mjs 经真实 loopback HTTP 路由（真实 createAlertDeliveryLog + JSON
     文件落盘）与真实 loopback webhook sink 采集 2026-12-29 带日期回执（同订阅两条告警投递日志逐条含 triggeredAt/deliveredAt/ receipt.status=delivered；渠道不可达失败记录
     failureReason=network_error: fetch failed (ECONNREFUSED) 且 deliveredAt=null，同端口恢复后重试成功同一告警追加 kind=redelivery 补投记录 保留原失败，再次重试

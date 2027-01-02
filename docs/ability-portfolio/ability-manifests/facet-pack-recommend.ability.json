@@ -1,0 +1,40 @@
+{
+  "schema": "ability/1",
+  "id": "facet-pack-recommend",
+  "name": "功能集推荐与概念解释",
+  "description": "按用户需求先问诊再推荐功能集（pack），解释 pack、订阅与安装的区别、版本快照语义及 MCP 工具权限披露口径。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "按用户需求先问诊再推荐功能集（pack），解释 pack、订阅与安装的区别、版本快照语义及 MCP 工具权限披露口径。",
+    "boundary": "迁移自 web/public/domains.json（domain=facet, packId=0RdQE184anPUaMhIvFwndA）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "facet-recommend",
+      "content": "# 按需推荐流程\n\n1. 先弄清用途：用户要什么能力（行业垂类/工具面/多角色协作）。\n2. 用 `facet_market_pack_browse(q=…)` 或 `facet_market_pack_browse(category=…)` 检索；`featured=true` 是策展精选。\n3. 对候选用 `facet_market_pack_read(id, metadata_fields=[\"tools\", \"guide\"])` 看工具面与使用指南，再推荐。\n\n推荐时给出 pack 的 id 与名称（用户可搜索直达），并说明推荐理由（工具面/技能构成）。不臆造市场上的包。\n"
+    },
+    {
+      "name": "facet-concepts",
+      "content": "# Facet 概念问答\n\n## pack 是什么\n一个 pack 捆绑技能源码、MCP 引用和 agent 角色三部分，外加版本/标签/作者信息。详情页可看每个技能的完整正文与版本历史。\n\n## 订阅 ≠ 安装\n- **订阅**：在市场记录一条订阅关系（与壹座 Store 同一身份）。\n- **安装**：把内容真正落到工作面。壹座内一键安装进对话运行时；外部编辑器用 CLI 安装。\n订阅是市场侧的记录，安装才是内容落位。\n\n## 版本快照\n每次安装取的是**确定版本**；再次运行 install 会取**新快照**（新版本）。CLI 不写任何 MCP 配置、不持有凭据——MCP 凭据只在壹座内接线。\n\n回答时引用这些定义，不要自创口径。\n"
+    },
+    {
+      "name": "facet-permissions",
+      "content": "# 工具面权限解释\n\npack 的每条 MCP 引用都声明 `allowTools` 白名单——安装后只能调用声明的工具。详情页的「工具面」逐条披露：\n- 每条引用允许的工具清单（名称+描述）。\n- 需要哪些组（requiredGroups）才能连接。\n\n解释时用 `facet_market_pack_read(id, metadata_fields=[\"tools\"])` 的实际数据说话。本助手自身也是这个口径：白名单内只读（browse/read/versions/validate + ops 只读两件），写操作只能提议、经动作闸确认。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Restored from the live FACET registry manifest; the source manifest declares no deterministic verifier. Labels require human or ai_reviewer review, not deterministic gold."
+  }
+}

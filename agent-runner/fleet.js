@@ -5,7 +5,7 @@
 // flush, replay across restarts, id-dedupe on the observer (same ULID
 // retried until acked never double-counts). Inert when no URL is configured
 // — the runner's behavior is otherwise untouched. Does NOT ride the registry
-// (design: the observer is its own endpoint; Qianmian stays out of the data
+// (design: the observer is its own endpoint; FACET stays out of the data
 // path). slugFor/ulid are the annotated copies of the facade's helpers.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";

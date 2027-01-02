@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 4
-updated: 2027-01-01
+version: 6
+updated: 2027-01-02
 pattern: surface-entry@0.5.0
 vision: 千面（FACET）是免登可先看的方案与能力目录：技能、MCP 与角色在发布前就能看清声明与边界，订阅后一键装配进壹座工作区或 CLI。
 problem: 技能、MCP 与角色散在仓库和配置里；客户想找一个能装的功能集，却没有一个免登的市场能先看。
@@ -19,7 +19,7 @@ roles:
   name: 订阅者
   wants: 选择套装并装配进工作区或 CLI
 out_of_scope:
-- 不做运行时托管（归萬星），不做建管与组队（归壹座 base 线）
+- 不做运行时托管（归万星），不做建管与组队（归壹座 base 线）
 user_stories:
 - id: us-facet-domain-anonymous-browse
   title: 匿名浏览公开功能集目录
@@ -141,7 +141,45 @@ user_stories:
   links:
     changes:
     - domain-orchestration-facet
+- id: us-facet-surface-ia-rework
+  title: FACET 可见面按当前架构重排（使用面四门 + 控制台五项）
+  as_a: 使用 FACET 的人与构建者
+  i_want: 默认只看到工作台、对话、能力、方案四扇门，构建与治理折叠进控制台，个人入口收进账号菜单，旧入口兼容跳转；首页/能力域/建设看板的能力计数只认版本化注册表的 45 个已发布 Ability
+  so_that: 展示面的逻辑与当前产品架构一致，人不必在 Harness、73 条领域声明旧口径和旧对象模型里辨认真实对象
+  status: ready
+  links:
+    changes:
+    - facet-surface-ia-rework
+  roles:
+  - r-browser
+  domains:
+  - facet
+  acceptance:
+  - id: A1
+    given: 源码中的 nav-model、App 路由、五语 locale、DomainsView/HomeView/AbilityPortfolioBoard 与 AcpChatView
+    when: 运行 node scripts/test-facet-surface-ia.mjs
+    then: 主行恰好为 工作台/对话/能力/方案 四门；控制台只含 tide/infra/expose/rbac/comm 五项；旧 hash 有兼容跳转；五语无 dotted 字面 key；能力口径只认已发布 45；#/chat 执行设置默认折叠，全部断言通过
+  - id: A2
+    given: 本地运行中的 FACET 可见面（#/home、#/domains、#/abilities/board、#/chat）
+    when: 运行 node scripts/browser-check-facet-surface-ia.mjs（真实浏览器）
+    then: 首页规模能力为 45 而非 73；能力域摘要为 17 个能力域 / 45 个已发布 Ability / 73 条仅规划口径，入口指向 45 且改去方案市场；建设看板 KPI 为 45 且不再出现 45/73；#/chat 默认不出现 Harness、工作目录与经典 dsh 入口，点击执行设置后展开；主行四门与控制台五项成立；ALL PASS
+  - id: A3
+    given: Playwright fast 套件与 FACET 壳 E2E 环境
+    when: 运行 npx playwright test e2e/facet-surface-ia.spec.js --project=fast --reporter=line
+    then: 主行四门/控制台五项/旧 hash 跳转、能力域摘要 45 口径、#/chat 执行设置默认折叠与展开三条用例全部通过
+  - id: A4
+    given: 现有壳层对话与 fleets 前端回归测试
+    when: 运行 node --test facet/web/src/chat-entry.test.mjs scripts/test-facet-fleets-frontend.mjs
+    then: chat 公共入口行按新 primaryNav 断言、fleets 不再作为控制台入口且 #/fleets 兼容跳到 #/tide，fail 0
+
 history:
+- version: 6
+  date: '2027-01-02'
+  note: 旧名清扫：统一为 FACET · 万星 命名（内容变化，按耐久性门抬版本）。
+- version: 5
+  date: 2027-01-02
+  note: >-
+    新增 us-facet-surface-ia-rework：按可见面审计把 FACET 交互壳从旧「工作台/对话/能力/看板/资源」五组 + 控制台九项重排为使用面四门（工作台/对话/能力/方案）+ 控制台五项（Tide 构建/运行观测/对外入口/权限与决策/交流中心），个人入口收进账号菜单，旧 #/catalog #/objects #/studio #/fleets 兼容跳转；首页、能力域、建设看板的能力计数统一认版本化注册表 45 个已发布 Ability，73 条领域声明只作规划缺口；#/chat 默认折叠 Harness/模型/思考力度/工作目录/经典 dsh 入口到「执行设置」。
 - version: 4
   date: 2027-01-01
   note: >-

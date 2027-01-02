@@ -1,11 +1,11 @@
 # desktop-fleet-runner Specification
 
 ## Purpose
-把桌面发行版变成萬星舰队里的一个本地机位：agent-runner 预装但默认禁用，经 Preferences 开关启用；启用后以持久化的独占机位 id 运行、只托管显式 tagged 给它的部署条目；经六位配对码绑定到 console 身份换取 per-seat 上行凭据，吊销即 401；对云端调度控制循环隐形（遥测可见，但永不被重派、回收或选址）；ops 与 A2A 监听收紧到 127.0.0.1；进程生命周期隶属应用会话；默认同 pack 共宿 pod；外部 agent 的任务经萬星门面信箱异步入站、由 runner 纯出站轮询执行并回投。
+把桌面发行版变成万星舰队里的一个本地机位：agent-runner 预装但默认禁用，经 Preferences 开关启用；启用后以持久化的独占机位 id 运行、只托管显式 tagged 给它的部署条目；经六位配对码绑定到 console 身份换取 per-seat 上行凭据，吊销即 401；对云端调度控制循环隐形（遥测可见，但永不被重派、回收或选址）；ops 与 A2A 监听收紧到 127.0.0.1；进程生命周期隶属应用会话；默认同 pack 共宿 pod；外部 agent 的任务经万星门面信箱异步入站、由 runner 纯出站轮询执行并回投。
 
 ## Requirements
 
-### Requirement: 萬星插件预装禁用
+### Requirement: 万星插件预装禁用
 
 桌面发行版 SHALL 预装 agent-runner 的全部运行代码，且默认禁用：未启用时 supervisor
 不启动任何 runner 进程。启用 SHALL 经 Preferences 设置开关持久化到 settings.json，
@@ -18,7 +18,7 @@
 
 #### Scenario: 开关启用后 runner 起来
 
-- **WHEN** 用户在 Preferences 打开萬星舰队开关、保存并重启应用
+- **WHEN** 用户在 Preferences 打开万星舰队开关、保存并重启应用
 - **THEN** supervisor 启动 `agent-runner-js` 且其健康探针转绿
 
 #### Scenario: 插件失败不挡主应用
@@ -28,7 +28,7 @@
 
 ### Requirement: 机位身份独占
 
-启用萬星插件时，桌面 runner SHALL 以持久化的独占机位 id 运行：id 首次生成后存
+启用万星插件时，桌面 runner SHALL 以持久化的独占机位 id 运行：id 首次生成后存
 settings.json，此后每次启用沿用。runner 的默认分片 id SHALL 显式设为与机位 id 不同
 的值，使桌面只拉取 descriptor 显式 tagged 给该机位 id 的部署条目。
 
@@ -147,7 +147,7 @@ children 存续于 UI 会话之外，drain 只发生在管家有序停机、排�
 
 ### Requirement: 座席信箱（外部任务的异步入站）
 
-外部萬星 agent 对桌面机位上 agent 的 `message/send` SHALL 经萬星门面投递到该机位
+外部万星 agent 对桌面机位上 agent 的 `message/send` SHALL 经万星门面投递到该机位
 的公网信箱（facade 中继，queue→deliver→settle 状态机），并即时以排队回执应答
 （携带 taskId）；`message/stream` 对座席目标 SHALL 显式拒绝（-32601）。桌面
 runner SHALL 以纯出站轮询拉取信箱任务、在本地执行真回合、把结果回投中继存档，

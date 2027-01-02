@@ -1,10 +1,18 @@
 # syntax=docker/dockerfile:1
-# ── Full-stack single-container image for Platform ────────────────────────────
+# ── 薄控制面平台镜像（ability-cloud-split 2.1；原先的 Full-stack 单镜像已拆薄）──
 #
-# Runs the backend (server.js) in ONE container via the supervisor
-# (scripts/start.js → local-services.js → supervisor/lifecycle.js), exactly like
-# `npm start` does locally. dsh's native plugins cover LLM routing and SaaS
-# connectors, so there are no sidecar processes.
+# 一个镜像仍然是多角色入口（默认 CMD 起 server.js 控制面；生产 platform Deployment
+# 以 `node gateway/index.js` 起网关；facet 角色 `node facet/index.js`），但只包含
+# 控制面本身：
+#   - 不烘任何 harness 运行时（/opt/dsh、/opt/harness-acp*、/opt/harness-acp-opencode）
+#   - 不烘浏览器运行时（/opt/browser-mcp、Chromium、playwright install-deps）
+# 那些运行时各自有独立镜像并按会话拉起：docker/harness-dsh.Dockerfile、
+# docker/harness-runtime.Dockerfile、docker/tool-browser.Dockerfile
+# （docker/image-budgets.json 各自一项预算）。
+#
+# 因此本镜像里没有 in-process dsh：server.js 角色起得来（静态/REST/文档照常服务），
+# /api/ready 会如实报 503 + dshInitError（agent 运行时不在这个镜像里，不是坏了）；
+# 网关角色（gateway/index.js，线上 platform Deployment 的入口）不依赖 dsh。
 #
 #   docker build -t your-registry/platform .
 #   docker run -p 3000:3000 -v platform-data:/data your-registry/platform
@@ -84,130 +92,26 @@ RUN npm ci --omit=dev --ignore-scripts \
     && npm --prefix web ci --ignore-scripts \
     && npm --prefix facet/web ci --ignore-scripts
 
-# dsh-profile-template/ is consumed by the dsh install layer below (cp →
-# /opt/dsh-home), so it must exist in the builder BEFORE that RUN. Copying it
-# here keeps the slow dsh install cacheable: these tiny text files change
-# far less often than the source that arrives via `COPY . .` further down.
-COPY dsh-profile-template/ ./dsh-profile-template/
-
-# dsh-matrix/ — the single version truth for the dsh runtime (ADR-0007/0023,
-# add-dsh-matrix-lock): since the 0.2.0 unified generation the manifest is the
-# dsh row alone (the whole family ships as exact-pinned hard deps of one
-# lockstep version; overrides and the cordis-plugin-hmr pin retired). The
-# prune list + pruner ride the same layer: after npm ci they remove the
-# packages the platform profile provably never loads (libreoffice-kit
-# binaries, dsh's own UI chrome — see dsh-matrix/prune.json), and the boot
-# gate passes exactly those absences.
-COPY dsh-matrix/package.json dsh-matrix/package-lock.json dsh-matrix/.npmrc dsh-matrix/prune.json dsh-matrix/prune.mjs ./dsh-matrix/
-# file: dependency sources for the matrix (the plugin-supply sample bundle):
-# the lock records them as links into dsh-matrix/samples, so npm ci — and the
-# later /opt/dsh copy — need the real directory beside the manifest.
-COPY dsh-matrix/samples/ ./dsh-matrix/samples/
-
-# One npm ci from the frozen matrix into /opt/dsh — the ONLY real tree (the
-# old second install under /opt/dsh-home/profiles/platform is gone; that
-# profile keeps its scaffold files and gets a node_modules SYMLINK here — the
-# same seedHome pattern agent-runner/compose.js proves in staging, so the
-# hundreds-of-MB dsh-base closure is never duplicated per home).
+# /app 依赖树裁剪（dsh-matrix/prune.json 契约，与 harness/tool 镜像同一份）：
+# 根树传递携带 dsh 家族（dsh-sdk-client 硬依赖 dsh → 290 个 @deepseek-ai 包 /
+# 219MB），其中 libreoffice-kit ~148MB 与 dsh 自带 UI ~38MB 平台 profile 从不加载。
+# npm ci 之后按同一份 prune 列表裁掉（--tree /app 这一站点原先是 /opt/dsh 那个
+# RUN 链上的最后一步，拆薄后单独成层）。
 #
-# .npmrc deliberately does NOT set legacy-peer-deps (it disabled transitive
-# peer auto-installation and forced the old hand-pinned rows into existence);
-# npm's default peer resolution fills the closure, and the lock freezes it.
-# NO --legacy-peer-deps on this line either (design D3): under npm 11 (the npm
-# node:25 ships) the flag makes npm ci SKIP every lock entry marked "peer":
-# true — the 24-package dsh rc.2 plugin closure vanishes from /opt/dsh and the
-# boot gate refuses to start (image-publish runs 37784214791 / 37836417702:
-# "missing: @deepseek-ai/dsh-scope (lock: 0.1.1-rc.2) …"). The matrix tree is
-# its own resolution universe — the overrides in dsh-matrix/package.json unify
-# the rc.2/rc.5 generations — so npm's default peer resolution succeeds on the
-# frozen lock; verified under npm 10.9 / 11.6 / 11.12 with diffMatrixTree
-# (0 missing). The ROOT tree (above) is the opposite case: it declares both
-# generations side by side, so its clean install is genuinely ERESOLVE and the
-# flag is required there.
-# NODE_OPTIONS heap bump: npm's resolver exhausts the default 2GB heap on
-# this closure. Boot-time hard gate: server.js and agent-runner verify the
-# installed tree against the same lock at startup (lib/dsh-matrix-verify.js).
-#
-# The app-tree prune (--tree /app) rides the same RUN: the root tree
-# transitively carries the dsh family (dsh-sdk-client hard-depends on dsh, so
-# slimming the root manifest does NOT shrink /app — measured 2026-10-14:
-# 290 @deepseek-ai packages / 219MB), and that copy includes the same prunable
-# payload /opt/dsh removes (libreoffice-kit ~148MB, dsh's own UI ~38MB).
-# prune.json's contract is "applies everywhere the matrix installs" — the
-# image's /opt/dsh, the contracts scratch tree, and the desktop's predist
-# install; the app tree is the fourth site and was the one missing.
-# `cd`, not `--prefix`: npm 11.20.0 fails on an ABSOLUTE prefix
-# (`Missing: <dir>@0.0.0 from lock file`; relative prefixes and a `cd` both
-# work — three-way measurement in ci.yml's bootstrap note). The subshell keeps
-# the chain's relative paths: prune.mjs runs from WORKDIR, as before.
-RUN mkdir -p /opt/dsh \
-    && cp dsh-matrix/package.json dsh-matrix/package-lock.json dsh-matrix/.npmrc /opt/dsh/ \
-    && cp -r dsh-matrix/samples /opt/dsh/samples \
-    && (cd /opt/dsh && NODE_OPTIONS=--max-old-space-size=8192 npm ci) \
-    && node dsh-matrix/prune.mjs --tree /opt/dsh \
-    && node dsh-matrix/prune.mjs --tree /app \
-    && mkdir -p /opt/dsh-home/profiles/platform \
-    && cp dsh-profile-template/package.json \
-          dsh-profile-template/pnpm-workspace.yaml \
-          dsh-profile-template/cordis.yml \
-          dsh-profile-template/cordis.patch.yml \
-          /opt/dsh-home/profiles/platform/ \
-    && ln -s /opt/dsh/node_modules /opt/dsh-home/profiles/platform/node_modules
-
-# Second harness (add-harness-adapter D3): claude-code-acp into its own npm
-# prefix — an ACP-speaking agent the runner can host beside dsh
-# (agent-runner/harness/acp.js drives it over stdio; AGENT_RUNNER_ACP_COMMANDS
-# allowlists the binary name). A SEPARATE prefix, never merged into /opt/dsh:
-# the ACP closure (Claude Agent SDK + its bundled CLI, ~80MB unpacked) must
-# not enter the dsh matrix's version discipline, and a future harness upgrade
-# rolls this one layer. --ignore-scripts: the SDK's postinstall only prints
-# notices; the binary is plain JS. The install is pinned exactly (no range).
-RUN mkdir -p /opt/harness-acp \
-    && npm install --prefix /opt/harness-acp --omit=dev --ignore-scripts --no-audit --no-fund \
-          @zed-industries/claude-code-acp@0.16.2 \
-    && ln -s /opt/harness-acp/node_modules/.bin/claude-code-acp /usr/local/bin/claude-code-acp
-
-# Second batch of ACP harnesses (acp-harness-execute-rollout 第二批, 2026-12-08):
-# gemini-cli and qwen-code both speak ACP through their own `--acp` flag, so they
-# ride the SAME prefix as claude-code-acp (`--ignore-scripts`: their postinstall
-# only prints notices; the bins are plain JS). Versions are pinned exactly — no
-# ranges, the same discipline as the first harness.
-RUN npm install --prefix /opt/harness-acp --omit=dev --ignore-scripts --no-audit --no-fund \
-          @google/gemini-cli@0.72.1 \
-          @qwen-code/qwen-code@0.28.7 \
-    && ln -s /opt/harness-acp/node_modules/.bin/gemini /usr/local/bin/gemini \
-    && ln -s /opt/harness-acp/node_modules/.bin/qwen /usr/local/bin/qwen
-
-# opencode-ai is the exception: its postinstall unpacks a per-platform binary from
-# an optional dependency, so --ignore-scripts would ship a bin that cannot start.
-# It therefore gets its OWN prefix (scripts enabled there only) and its own COPY in
-# the runtime stage — the same "separate layer, one roll" rule as the others.
-RUN mkdir -p /opt/harness-acp-opencode \
-    && npm install --prefix /opt/harness-acp-opencode --omit=dev --no-audit --no-fund \
-          opencode-ai@1.17.3 \
-    && ln -s /opt/harness-acp-opencode/node_modules/.bin/opencode /usr/local/bin/opencode
-
-# Browser lane (add-browser-use-lane): @playwright/mcp + chromium in their own
-# prefix — the same pattern as /opt/harness-acp, never merged into /opt/dsh
-# (not part of the dsh version discipline). The pin matches the version the
-# upstream dsh provider ships (0.2.1 line pins @playwright/mcp 0.0.80), so the
-# future A2 official bundle swaps implementation, not tool semantics.
-#
-# STAGE SPLIT (2026-10-28, first roll caught it): this stage installs the
-# BROWSER BINARIES only; both the prefix and the three BROWSER_* env vars must
-# land in the RUNTIME stage (see its COPY/ENV block) — an ENV here or a missing
-# COPY ships an image that declares no lane, which the image smoke then
-# honestly SKIPs instead of failing. The chromium SYSTEM libraries come from
-# `playwright install-deps chromium` in the runtime stage (apt state does not
-# cross stages). ~170-250MB.
-ENV BROWSER_MCP_CLI=/opt/browser-mcp/node_modules/@playwright/mcp/cli.js \
-    BROWSER_RUNTIME_PATH=/opt/browser-mcp/ms-playwright \
-    PLAYWRIGHT_BROWSERS_PATH=/opt/browser-mcp/ms-playwright
-RUN mkdir -p /opt/browser-mcp \
-    && npm install --prefix /opt/browser-mcp --omit=dev --ignore-scripts --no-audit --no-fund \
-          @playwright/mcp@0.0.80 \
-    && PLAYWRIGHT_BROWSERS_PATH=/opt/browser-mcp/ms-playwright \
-         /opt/browser-mcp/node_modules/.bin/playwright install chromium
+# ability-cloud-split 2.1：本镜像不再安装 /opt/dsh（dsh 运行时）、/opt/harness-acp、
+# /opt/harness-acp-opencode 与 /opt/browser-mcp（@playwright/mcp + chromium）——
+# 它们分别归 docker/harness-dsh.Dockerfile、docker/harness-runtime.Dockerfile、
+# docker/tool-browser.Dockerfile 各自成像；platform 镜像只留薄控制面
+# （网关/会话路由/静态资源），预算闸见 docker/image-budgets.json 的 platform-api。
+# ability-cloud-split 2.2：再按「只经由 @deepseek-ai/dsh 才可达」裁掉 harness 运行时
+# 依赖树（dsh-sdk-client 的 dependencies 里写着 @deepseek-ai/dsh，闭包 ~318MB 未压缩 /
+# ~56MB 压缩：dsh 本体 + 91 个插件 + openai/@anthropic-ai/sdk/@google/genai/…）。
+# 拆薄后 /opt/dsh 已不在本镜像，控制面只 import dsh-sdk-client 的 HarnessClient
+# （运行时只要 dsh-session / dsh-sdk-protocol 两个 peer）；算法与 KEEP 名单见
+# dsh-matrix/prune-control-plane.mjs，回归见 scripts/test-image-split.mjs A6–A8。
+COPY dsh-matrix/prune.json dsh-matrix/prune.mjs dsh-matrix/prune-control-plane.mjs ./dsh-matrix/
+RUN node dsh-matrix/prune.mjs --tree /app \
+ && node dsh-matrix/prune-control-plane.mjs --tree /app
 
 # Copy the rest of the source. resources/ is .dockerignored: it holds only the
 # platform-specific standalone Node that predist downloads, which this image does
@@ -221,18 +125,6 @@ COPY . .
 # A hit fails the image here, before it can reach a cell: runbook S6 as a build
 # gate rather than a reviewer's memory.
 RUN node scripts/check-bundle-credentials.mjs
-
-# dsh-mcp-client: retry after a close we could not confirm
-# (patches/dsh-mcp-client-0.2.2-rc.5-connection.patch). Upstream package, so the
-# fix lands in the installed tree, after npm ci and after prune. Live reason
-# (2026-12-08, cell 3fdc): the endpoint answered 200 in 0.48–2.00s, the patch
-# carried the server, and the child still reported "server is disconnected"
-# forever — connectGeneration's catch returned before scheduleReconnect when
-# the close was unconfirmed, and the leftover closureFailure blocked every
-# later generation. The --check line makes an unpatched tree a build failure
-# instead of a runtime surprise.
-RUN node scripts/apply-dsh-patches.mjs --tree /opt/dsh \
-    && node scripts/apply-dsh-patches.mjs --tree /opt/dsh --check
 
 # Supply declaration gate (same change, 4.1): every composed bundle must carry a
 # reviewed contribution declaration, and every declaration must compose somewhere.
@@ -271,9 +163,12 @@ RUN [ -f BUILD-INFO.json ] || printf '%s\n' \
 # （@base-ui/react / react / echarts / shiki…）只在 web/node_modules 里、Node 解析
 # 走不到 —— 不补这两步，web:build 会在 "Rollup failed to resolve import" 直接红。
 # link-adapter-peers 对未安装的可选 adapter peer（codemirror/xterm）以 1 退出但链接已完成。
+# The frontend build is the one build-time step that can exceed the 1GB
+# default cap (2027-01-02 GitHub image-build-check OOM at ~1GB); raise the
+# heap only for this step, keeping the rest of the build bounded.
 RUN PLATFORM_SKIP_WEB_BUILD=1 node scripts/postinstall-web.js \
     && (node scripts/link-adapter-peers.mjs || true) \
-    && npm run web:build
+    && NODE_OPTIONS=--max-old-space-size=2048 npm run web:build
 
 # The facet thin SPA (add-facet-platform): the same image serves two roles —
 # the platform (default CMD) and the standalone facet service
@@ -283,6 +178,11 @@ RUN PLATFORM_SKIP_WEB_BUILD=1 node scripts/postinstall-web.js \
 RUN rm -rf facet/web/dist && npm --prefix facet/web run build
 # Force-copy domains.json from source (bypasses Vite/buildx cache).
 RUN cp facet/web/public/domains.json facet/web/dist/domains.json
+
+# React stays in web/node_modules / the built bundles; the root tree only got
+# react pulled in as a peer of a prod dependency (zustand). The platform-api
+# runtime never renders React, and forbidPaths forbids /app/node_modules/react.
+RUN rm -rf node_modules/react node_modules/react-dom node_modules/scheduler
 
 # ── Runtime ──────────────────────────────────────────────────────────────────
 FROM ${BASE_IMAGE} AS runtime
@@ -305,24 +205,10 @@ WORKDIR /app
 # recursive `chown -R` afterwards: chown rewrites every inode, so a later RUN
 # would duplicate the whole tree — node_modules included — into an extra layer.
 COPY --chown=node:node --from=builder /app/node_modules ./node_modules
-COPY --chown=node:node --from=builder /opt/dsh /opt/dsh
-COPY --chown=node:node --from=builder /opt/dsh-home /opt/dsh-home
-# Second harness (add-harness-adapter D3): the ACP agent prefix + its PATH link.
-COPY --chown=node:node --from=builder /opt/harness-acp /opt/harness-acp
-COPY --chown=node:node --from=builder /opt/harness-acp-opencode /opt/harness-acp-opencode
-# Browser lane (add-browser-use-lane): the prefix AND its env vars land HERE,
-# never in the builder stage — an image whose runtime stage lacks them declares
-# no lane and the image smoke honestly skips it (the 2026-10-28 first roll
-# shipped exactly that: lane installed in builder, invisible in runtime). The
-# system libraries ride install-deps in this stage's own layer.
-COPY --chown=node:node --from=builder /opt/browser-mcp /opt/browser-mcp
-RUN /opt/browser-mcp/node_modules/.bin/playwright install-deps chromium \
-    && rm -rf /var/lib/apt/lists/*
-ENV PATH="/opt/dsh/node_modules/.bin:/opt/harness-acp/node_modules/.bin:/opt/harness-acp-opencode/node_modules/.bin:${PATH}" \
-    DSH_HOME="/opt/dsh-home" \
-    BROWSER_MCP_CLI="/opt/browser-mcp/node_modules/@playwright/mcp/cli.js" \
-    BROWSER_RUNTIME_PATH="/opt/browser-mcp/ms-playwright" \
-    PLAYWRIGHT_BROWSERS_PATH="/opt/browser-mcp/ms-playwright"
+# ability-cloud-split 2.1：harness 运行时（/opt/dsh、/opt/dsh-home、/opt/harness-acp*）
+# 与浏览器运行时（/opt/browser-mcp、playwright chromium 系统库）不再进本镜像；
+# 它们各自镜像化（harness-dsh / harness-runtime / tool-browser），由执行面按会话拉起。
+# 本镜像只剩控制面：gateway、会话路由、静态资源。
 COPY --chown=node:node --from=builder /app/web/dist ./web/dist
 # Facet service + its built thin SPA (same-image second role; see builder note).
 # mcp-catalog.js is imported by facet/index.js (S2 registry 聚合读面); pairing.js
@@ -342,7 +228,7 @@ COPY --chown=node:node --from=builder /app/web/dist ./web/dist
 # a facet import NOT on this list crashloops the facet role only, and when it is
 # a whole DIRECTORY the copy must carry the dir (workbench-routes.js was removed
 # with its route; browser-domain/ arrives whole).
-COPY --chown=node:node --from=builder /app/facet/index.js /app/facet/chat-gateway-proxy.js /app/facet/identity.js /app/facet/mcp-catalog.js /app/facet/supply-catalog.js /app/facet/marketplace-json.js /app/facet/pairing.js /app/facet/publish-gate.js /app/facet/mcp-registry-json.js /app/facet/credential-pattern.js /app/facet/studio.js /app/facet/preview-sandbox.js /app/facet/machine-paths.js /app/facet/team-console-proxy.js /app/facet/fleets-db.js /app/facet/fleet-authority.js /app/facet/fleets-routes.js /app/facet/board-dispatch.js /app/facet/run-selections.js /app/facet/run-bridge-client.js /app/facet/plaza-export-schedule.js /app/facet/solution-routes.js /app/facet/domain-abilities.js /app/facet/session-routes.js /app/facet/acp-chat.js /app/facet/gateway-catalog.js /app/facet/mobile-dispatch-logic.js /app/facet/mobile-work-routes.js /app/facet/tide-runtime.js /app/facet/tide-runtime-worker.mjs /app/facet/capability-routes.js /app/facet/mobile-dispatch-routes.js /app/facet/tide-overview-routes.js /app/facet/pack-dashboard-routes.js /app/facet/dashboard-catalog.js /app/facet/dashboard-routes.js /app/facet/toolkit-catalog.js /app/facet/toolkit-routes.js /app/facet/mypacks-routes.js /app/facet/task-threads.js /app/facet/task-thread-routes.js /app/facet/task-thread-replier.js /app/facet/plugin-host.js /app/facet/mcp-catalog-local.js /app/facet/tide-human-board.js /app/facet/tide-intervention-routes.js /app/facet/tide-task-routes.js /app/facet/tide-read-db.js /app/facet/tide-plan-routes.js /app/facet/dispatch-policy-routes.js /app/facet/role-prefs.js /app/facet/request-metrics.js /app/facet/rbac-routes.js /app/facet/assistant-routes.js /app/facet/tide-slots.js /app/facet/infra-routes.js /app/facet/capability-registry.js /app/facet/cloud-provider.js /app/facet/goal-routes.js /app/facet/narrative-routes.js /app/facet/narrative-projection-schedule.js /app/facet/collab-standards-routes.js /app/facet/collab-attention-routes.js /app/facet/collab-profiles-routes.js /app/facet/collab-memory-routes.js /app/facet/harness-routes.js /app/facet/collab-metrics-routes.js /app/facet/collab-notifications-routes.js /app/facet/steward-duty-routes.js /app/facet/execution-plan-routes.js /app/facet/human-brief-routes.js /app/facet/artifact-routes.js /app/facet/tide-node-dispatch.js /app/facet/self-ops.js /app/facet/runtime-info.js /app/facet/object-routes.js /app/facet/skill-readiness.js /app/facet/sprint-routes.js /app/facet/agent-monitoring.js /app/facet/pack-monitoring.js /app/facet/runtime-status.js /app/facet/ability-routes.js /app/facet/domain-mcp-pack.js /app/facet/acp-operator-mcp.js /app/facet/acp-credential-provider.js /app/facet/ciyuan-observability.js /app/facet/dashboard-rbac.js /app/facet/workbench-routes.js /app/facet/dispatch-kernel-routes.js /app/facet/connector-dashboard-routes.js /app/facet/expose-capability.js /app/facet/expose-routes.js /app/facet/ability-call-routes.js /app/facet/ability-ops-routes.js /app/facet/workbench-spec-routes.js /app/facet/pack-distribution-routes.js /app/facet/acp-ability-mcp.mjs /app/facet/ability-cloud-access-routes.js /app/facet/ops-authorize.js ./facet/
+COPY --chown=node:node --from=builder /app/facet/index.js /app/facet/bind-retry.js /app/facet/chat-gateway-proxy.js /app/facet/identity.js /app/facet/mcp-catalog.js /app/facet/supply-catalog.js /app/facet/marketplace-json.js /app/facet/pairing.js /app/facet/publish-gate.js /app/facet/mcp-registry-json.js /app/facet/credential-pattern.js /app/facet/studio.js /app/facet/preview-sandbox.js /app/facet/machine-paths.js /app/facet/team-console-proxy.js /app/facet/fleets-db.js /app/facet/fleet-authority.js /app/facet/fleets-routes.js /app/facet/board-dispatch.js /app/facet/run-selections.js /app/facet/run-bridge-client.js /app/facet/plaza-export-schedule.js /app/facet/solution-routes.js /app/facet/domain-abilities.js /app/facet/session-routes.js /app/facet/acp-chat.js /app/facet/gateway-catalog.js /app/facet/mobile-dispatch-logic.js /app/facet/mobile-work-routes.js /app/facet/tide-runtime.js /app/facet/tide-runtime-worker.mjs /app/facet/capability-routes.js /app/facet/mobile-dispatch-routes.js /app/facet/tide-overview-routes.js /app/facet/pack-dashboard-routes.js /app/facet/dashboard-catalog.js /app/facet/dashboard-routes.js /app/facet/toolkit-catalog.js /app/facet/toolkit-routes.js /app/facet/mypacks-routes.js /app/facet/task-threads.js /app/facet/task-thread-routes.js /app/facet/task-thread-replier.js /app/facet/plugin-host.js /app/facet/mcp-catalog-local.js /app/facet/tide-human-board.js /app/facet/tide-intervention-routes.js /app/facet/tide-task-routes.js /app/facet/tide-read-db.js /app/facet/tide-plan-routes.js /app/facet/dispatch-policy-routes.js /app/facet/role-prefs.js /app/facet/request-metrics.js /app/facet/rbac-routes.js /app/facet/assistant-routes.js /app/facet/tide-slots.js /app/facet/infra-routes.js /app/facet/capability-registry.js /app/facet/cloud-provider.js /app/facet/goal-routes.js /app/facet/narrative-routes.js /app/facet/narrative-projection-schedule.js /app/facet/collab-standards-routes.js /app/facet/collab-attention-routes.js /app/facet/collab-profiles-routes.js /app/facet/collab-memory-routes.js /app/facet/harness-routes.js /app/facet/collab-metrics-routes.js /app/facet/collab-notifications-routes.js /app/facet/steward-duty-routes.js /app/facet/execution-plan-routes.js /app/facet/human-brief-routes.js /app/facet/artifact-routes.js /app/facet/tide-node-dispatch.js /app/facet/self-ops.js /app/facet/runtime-info.js /app/facet/object-routes.js /app/facet/skill-readiness.js /app/facet/sprint-routes.js /app/facet/agent-monitoring.js /app/facet/pack-monitoring.js /app/facet/runtime-status.js /app/facet/ability-routes.js /app/facet/domain-mcp-pack.js /app/facet/acp-operator-mcp.js /app/facet/acp-credential-provider.js /app/facet/ciyuan-observability.js /app/facet/dashboard-rbac.js /app/facet/workbench-routes.js /app/facet/dispatch-kernel-routes.js /app/facet/connector-dashboard-routes.js /app/facet/expose-capability.js /app/facet/expose-routes.js /app/facet/ability-call-routes.js /app/facet/ability-ops-routes.js /app/facet/workbench-spec-routes.js /app/facet/pack-distribution-routes.js /app/facet/acp-ability-mcp.mjs /app/facet/ability-cloud-access-routes.js /app/facet/ops-authorize.js /app/facet/credential-routes.js ./facet/
 COPY --chown=node:node --from=builder /app/facet/browser-domain ./facet/browser-domain
 # facet/board-dispatch.js imports ./cli/harness-config.mjs (the ACP preference
 # plane), so this one CLI module must keep its facet/cli path in the image.
@@ -473,23 +359,14 @@ RUN pip3 install --no-cache-dir --break-system-packages \
 # + paths.js here. HOST=0.0.0.0 so k8s probes + docker port-forward reach
 # server.js inside the container.
 #
-# DSH_BIN pins the agent runtime to the frozen matrix tree. dsh-bridge's
-# resolution prefers the APP tree's node_modules/@deepseek-ai/dsh/lib/bin.js
-# when present (the packaged-desktop case), but in this image the app tree is
-# the two-generation root closure (rc.2 runtime + rc.5 server rows) whose
-# hoisting split breaks that binary: @deepseek-ai/cordis-plugin-group sits at
-# the app tree's top level with its peer cordis-plugin-loader only nested, so
-# the nested dsh-app-boot's `import Group from "@deepseek-ai/cordis-plugin-
-# group"` lands on the top-level copy and dies with ERR_MODULE_NOT_FOUND
-# (2026-10-09 prod roll sha-f2af032: every cell's agent init failed — chat
-# showed "No model"; reproduced locally with the same command). /opt/dsh is
-# the tree the boot hard gate + dsh-contracts verify (6/6), so the image must
-# spawn THAT one.
+# ability-cloud-split 2.1：本镜像不再带 in-process agent 运行时（没有 /opt/dsh，
+# 也不设 DSH_BIN）。server.js 角色的 dsh init 会失败并如实降级（/api/ready 503 +
+# dshInitError），静态/REST/文档面照常；agent 会话由执行面（runtime-dsh /
+# runtime-acp-* 独立镜像 + 会话沙箱）承载，不在这个镜像的进程里。
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \
-    PLATFORM_DATA_DIR=/data \
-    DSH_BIN=/opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js
+    PLATFORM_DATA_DIR=/data
 
 # Run as the image's non-root `node` user (UID/GID 1000 in the official node image).
 # Only /data is writable at runtime (PLATFORM_DATA_DIR); the app tree already

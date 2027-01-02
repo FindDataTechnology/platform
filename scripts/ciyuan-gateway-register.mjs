@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 把萬星词元只读 MCP 桥接（ciyuan-admin）注册进 fd-mcp-gateway。
+// 把万星词元只读 MCP 桥接（ciyuan-admin）注册进 fd-mcp-gateway。
 //
 // 注册的是 stdio 入口 server/ciyuan-mcp-local.sh（从本地 recipe 的 600 权限
 // .env 读取只读凭据），所以网关数据库的 server.env 里不落明文 key；网关

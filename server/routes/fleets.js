@@ -588,7 +588,7 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     fleetId: member.fleetId,
     title: member.title,
     // 模板 ref（merge-member-status-into-linked-console 5.2）：运行域团队块带出该列，
-    // 供谦面按 ref 对齐；旧行（无模板来源）为 null，回落到标题对齐。
+    // 供 FACET 按 ref 对齐；旧行（无模板来源）为 null，回落到标题对齐。
     ref: member.ref ?? null,
     parentId: member.parentId,
     target: { kind: member.targetKind, id: member.targetId, label: target.label, servingPath: target.servingPath ?? null },
@@ -1013,7 +1013,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   });
 
   // Audit attribution (add-fleet-row-update-audit): every fleet-row write
-  // Cross-domain service writes (facet-agui-run-and-review): 谦面 acts for the
+  // Cross-domain service writes (facet-agui-run-and-review): FACET acts for the
   // logged-in owner over the shared FACET_INTERNAL_TOKEN. The token alone can
   // name any owner, so it is narrowed to an explicit verb allowlist AND the
   // caller must state the owner (x-facet-owner); requireOwnedFleet then still

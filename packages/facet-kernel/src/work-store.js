@@ -34,7 +34,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { createSyncPgClient, parsePgUrl, redactPgUrl } from "./pg-wire.js";
-import { matchNodeResources, nodeProfileLabels } from "./work.js";
+import { domainPlacementVerdict, matchNodeResources, nodeProfileLabels } from "./work.js";
 
 const require = createRequire(import.meta.url);
 
@@ -50,7 +50,7 @@ export function workStoreError(code, message, details = {}) {
 }
 
 const LEASE_KINDS = new Set(["task", "tick"]);
-const RECORD_KINDS = new Set(["run", "evidence", "settlement", "ledger", "missed", "decision", "catalog", "transcript"]);
+const RECORD_KINDS = new Set(["run", "evidence", "settlement", "ledger", "missed", "decision", "task_plan", "catalog", "transcript"]);
 
 function assertLeaseKind(kind) {
   if (!LEASE_KINDS.has(kind)) throw workStoreError("INVALID_LEASE_KIND", `unknown lease kind '${kind}' (known: ${[...LEASE_KINDS].join(", ")})`);
@@ -78,7 +78,7 @@ function isRecordObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function taskLeasePlacementGate({ kind, key, holder, getTask, listSpaces, listTasks, getNode }) {
+function taskLeasePlacementGate({ kind, key, holder, getTask, listSpaces, listTasks, getNode, getDomain = null, listNodes = null, now = Date.now() }) {
   if (kind !== "task") return null;
   let task = getTask(key);
   if (!task) {
@@ -89,38 +89,74 @@ function taskLeasePlacementGate({ kind, key, holder, getTask, listSpaces, listTa
     }
   }
   const req = task?.card?.requires;
-  if (!req || !req.resources) return null;
-  const record = getNode(holder);
-  if (!record) return null; // local engine holder (kernel-<pid>): no fleet node row
-  if (!isRecordObject(record.profile)) {
-    return {
-      ok: false,
-      code: "NODE_PROFILE_MISSING",
-      message: "节点不支持/无画像：共享账本里节点没有上报节点画像（profile），不能领取声明 requires.resources 的 work",
-      detail: {
-        node: holder,
-        taskId: task.id,
-        reason: "node_profile_missing",
-        message: "节点不支持/无画像：共享账本里节点没有上报节点画像（profile），不能领取声明 requires.resources 的 work",
-        labels: {},
-        unmatched: matchNodeResources(null, req.resources).unmatched,
-      },
-    };
+  if (!req) return null;
+  if (req.resources) {
+    const record = getNode(holder);
+    if (record) {
+      if (!isRecordObject(record.profile)) {
+        return {
+          ok: false,
+          code: "NODE_PROFILE_MISSING",
+          message: "节点不支持/无画像：共享账本里节点没有上报节点画像（profile），不能领取声明 requires.resources 的 work",
+          detail: {
+            node: holder,
+            taskId: task.id,
+            reason: "node_profile_missing",
+            message: "节点不支持/无画像：共享账本里节点没有上报节点画像（profile），不能领取声明 requires.resources 的 work",
+            labels: {},
+            unmatched: matchNodeResources(null, req.resources).unmatched,
+          },
+        };
+      }
+      const placed = matchNodeResources(record.profile, req.resources);
+      if (!placed.ok) {
+        return {
+          ok: false,
+          code: "NO_MATCHING_NODE",
+          message: `节点画像不满足 requires.resources：${placed.unmatched.map((u) => `${u.resource} ${u.actual ?? "null"} < ${u.required}`).join(", ")}`,
+          detail: {
+            node: holder,
+            taskId: task.id,
+            reason: "no_matching_node",
+            labels: nodeProfileLabels(record.profile),
+            unmatched: placed.unmatched,
+          },
+        };
+      }
+    }
+    // no work_nodes row for the holder → local engine (kernel-<pid>): unchanged
   }
-  const placed = matchNodeResources(record.profile, req.resources);
-  if (!placed.ok) {
-    return {
-      ok: false,
-      code: "NO_MATCHING_NODE",
-      message: `节点画像不满足 requires.resources：${placed.unmatched.map((u) => `${u.resource} ${u.actual ?? "null"} < ${u.required}`).join(", ")}`,
-      detail: {
-        node: holder,
-        taskId: task.id,
-        reason: "no_matching_node",
-        labels: nodeProfileLabels(record.profile),
-        unmatched: placed.unmatched,
-      },
-    };
+  // us-wxr-domain-ownership: ledger-side hard gate for OLD bundles that do not
+  // know `requires.domain`. The shared domain record is read at claim time, so
+  // an ownership change takes effect on the very next lease without editing any
+  // card or node config. An explicit `requires.node` pin wins over the policy.
+  const domainId = typeof req.domain === "string" && req.domain.trim() ? req.domain.trim() : null;
+  if (domainId && !req.node) {
+    const domain = typeof getDomain === "function" ? getDomain(domainId) : null;
+    const nodeList = typeof listNodes === "function" ? listNodes() : [];
+    const verdict = domainPlacementVerdict({ domain, nodeId: holder, task, nowMs: Number(now) || Date.now(), nodes: nodeList });
+    if (!verdict.ok) {
+      const code = verdict.reason === "domain_unknown"
+        ? "DOMAIN_UNKNOWN"
+        : verdict.reason === "domain_unassigned"
+          ? "DOMAIN_UNASSIGNED"
+          : verdict.reason === "domain_owner_active"
+            ? "DOMAIN_OWNER_ACTIVE"
+            : "DOMAIN_NOT_OWNER";
+      const message = verdict.reason === "domain_unknown"
+        ? `领域 '${domainId}' 未在共享工作账登记，不能领取声明 requires.domain 的 work`
+        : verdict.reason === "domain_unassigned"
+          ? `领域 '${domainId}' 尚未分配 ownerNode/memberNodes，不能领取（domain_unassigned）`
+          : verdict.reason === "domain_owner_active"
+            ? `领域 '${domainId}' 的已分配节点在线且任务未超过溢出阈值，其他节点不能领取`
+            : `节点 '${holder}' 不是领域 '${domainId}' 当前分配的 owner/member，不能领取`;
+      return {
+        ok: false,
+        code,
+        message,
+        detail: { ...(verdict.detail ?? {}), reason: verdict.reason, node: holder, taskId: task.id },
+      };
+    }
   }
   return null;
 }
@@ -185,6 +221,11 @@ function openSqlite(filePath) {
       heartbeat_at INTEGER NOT NULL,
       json TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS domains (
+      domain_id TEXT PRIMARY KEY,
+      updated_at INTEGER NOT NULL,
+      json TEXT NOT NULL
+    );
   `;
   let pragmaError = null;
   for (let attempt = 0; attempt < 50; attempt += 1) {
@@ -232,6 +273,11 @@ function openSqlite(filePath) {
     getNode: db.prepare(`SELECT json FROM nodes WHERE node_id = ?`),
     listNodes: db.prepare(`SELECT json FROM nodes ORDER BY node_id`),
     deleteNode: db.prepare(`DELETE FROM nodes WHERE node_id = ?`),
+    putDomain: db.prepare(`INSERT INTO domains (domain_id, updated_at, json) VALUES (?, ?, ?)
+      ON CONFLICT(domain_id) DO UPDATE SET updated_at = excluded.updated_at, json = excluded.json`),
+    getDomain: db.prepare(`SELECT json FROM domains WHERE domain_id = ?`),
+    listDomains: db.prepare(`SELECT json FROM domains ORDER BY domain_id`),
+    deleteDomain: db.prepare(`DELETE FROM domains WHERE domain_id = ?`),
   };
 
   return {
@@ -267,11 +313,13 @@ function openSqlite(filePath) {
       if (!Number.isFinite(ttlMs) || ttlMs <= 0) throw workStoreError("INVALID_TTL", "lease ttlMs must be a positive number");
       const nowMs = Number(now);
       const refused = taskLeasePlacementGate({
-        kind, key, holder,
+        kind, key, holder, now: nowMs,
         getTask: (id) => { const row = stmt.getTask.get(id); return row ? JSON.parse(row.json) : null; },
         listSpaces: () => stmt.listSpaces.all().map((row) => String(row.space)),
         listTasks: (space) => stmt.listTasks.all(space).map((row) => JSON.parse(row.json)),
         getNode: (nodeId) => { const row = stmt.getNode.get(nodeId); return row ? JSON.parse(row.json) : null; },
+        getDomain: (id) => { const row = stmt.getDomain.get(id); return row ? JSON.parse(row.json) : null; },
+        listNodes: () => stmt.listNodes.all().map((row) => JSON.parse(row.json)),
       });
       if (refused) return refused;
       return tx(() => {
@@ -305,7 +353,7 @@ function openSqlite(filePath) {
     },
     append(kind, row) {
       assertRecordKind(kind);
-      const out = stmt.append.run(kind, row.taskId ?? null, Number(row.at ?? Date.now()), JSON.stringify(row));
+      const out = stmt.append.run(kind, row.taskId ?? row.task_id ?? null, Number(row.at ?? Date.now()), JSON.stringify(row));
       return Number(out.lastInsertRowid);
     },
     listRecords(kind, { taskId = null } = {}) {
@@ -324,6 +372,19 @@ function openSqlite(filePath) {
     },
     deleteNode(nodeId) {
       return stmt.deleteNode.run(nodeId).changes > 0;
+    },
+    putDomain(domain) {
+      stmt.putDomain.run(domain.id, Number(Date.parse(domain.updatedAt ?? "") || Date.now()), JSON.stringify(domain));
+    },
+    getDomain(id) {
+      const row = stmt.getDomain.get(id);
+      return row ? JSON.parse(row.json) : null;
+    },
+    listDomains() {
+      return stmt.listDomains.all().map((row) => JSON.parse(row.json));
+    },
+    deleteDomain(id) {
+      return stmt.deleteDomain.run(String(id)).changes > 0;
     },
     close() {
       db.close();
@@ -349,6 +410,7 @@ function openJsonl(filePath) {
   const leases = new Map(); // `${kind}\u0000${key}` -> lease
   const records = []; // {seq, kind, taskId, at, row}
   const nodes = new Map(); // nodeId -> node
+  const domains = new Map(); // domain id -> domain
   let seq = 0;
 
   const leaseKey = (kind, key) => `${kind}\u0000${key}`;
@@ -380,6 +442,12 @@ function openJsonl(filePath) {
         break;
       case "node.remove":
         nodes.delete(String(event.nodeId));
+        break;
+      case "domain.put":
+        domains.set(event.domain.id, event.domain);
+        break;
+      case "domain.remove":
+        domains.delete(String(event.domainId));
         break;
       default:
         // Unknown op from a newer writer: fail loud rather than mis-read state.
@@ -447,11 +515,13 @@ function openJsonl(filePath) {
       const current = leases.get(leaseKey(kind, key));
       if (current && current.expiresAt > nowMs) return { ok: false, code: "BUSY", lease: { ...current } };
       const refused = taskLeasePlacementGate({
-        kind, key, holder,
+        kind, key, holder, now: nowMs,
         getTask: (id) => { const t = tasks.get(id); return t ? JSON.parse(JSON.stringify(t)) : null; },
         listSpaces: () => [...new Set([...tasks.values()].map((t) => String(t.space)))].sort(),
         listTasks: (space) => [...tasks.values()].filter((t) => t.space === space).map((t) => JSON.parse(JSON.stringify(t))),
         getNode: (nodeId) => { const n = nodes.get(nodeId); return n ? JSON.parse(JSON.stringify(n)) : null; },
+        getDomain: (id) => { const d = domains.get(id); return d ? JSON.parse(JSON.stringify(d)) : null; },
+        listNodes: () => [...nodes.values()].map((n) => JSON.parse(JSON.stringify(n))),
       });
       if (refused) return refused;
       const lease = {
@@ -489,7 +559,7 @@ function openJsonl(filePath) {
     append(kind, row) {
       assertRecordKind(kind);
       const next = seq + 1;
-      write({ op: "record.append", seq: next, kind, taskId: row.taskId ?? null, at: Number(row.at ?? Date.now()), row });
+      write({ op: "record.append", seq: next, kind, taskId: row.taskId ?? row.task_id ?? null, at: Number(row.at ?? Date.now()), row });
       return next;
     },
     listRecords(kind, { taskId = null } = {}) {
@@ -515,6 +585,23 @@ function openJsonl(filePath) {
         .map((node) => JSON.parse(JSON.stringify(node)))
         .sort((a, b) => String(a.nodeId).localeCompare(String(b.nodeId)));
     },
+    putDomain(domain) {
+      write({ op: "domain.put", at: Date.parse(domain.updatedAt ?? "") || Date.now(), domain: JSON.parse(JSON.stringify(domain)) });
+    },
+    deleteDomain(id) {
+      const had = domains.delete(String(id));
+      if (had) write({ op: "domain.remove", at: Date.now(), domainId: String(id) });
+      return had;
+    },
+    getDomain(id) {
+      const domain = domains.get(id);
+      return domain ? JSON.parse(JSON.stringify(domain)) : null;
+    },
+    listDomains() {
+      return [...domains.values()]
+        .map((domain) => JSON.parse(JSON.stringify(domain)))
+        .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    },
     close() {},
   };
 }
@@ -526,6 +613,7 @@ function openMemory() {
   const leases = new Map();
   const records = [];
   const nodes = new Map();
+  const domains = new Map();
   let seq = 0;
   const leaseKey = (kind, key) => `${kind}\u0000${key}`;
   return {
@@ -545,11 +633,13 @@ function openMemory() {
       const current = leases.get(leaseKey(kind, key));
       if (current && current.expiresAt > nowMs) return { ok: false, code: "BUSY", lease: { ...current } };
       const refused = taskLeasePlacementGate({
-        kind, key, holder,
+        kind, key, holder, now: nowMs,
         getTask: (id) => { const t = tasks.get(id); return t ? JSON.parse(JSON.stringify(t)) : null; },
         listSpaces: () => [...new Set([...tasks.values()].map((t) => String(t.space)))].sort(),
         listTasks: (space) => [...tasks.values()].filter((t) => t.space === space).map((t) => JSON.parse(JSON.stringify(t))),
         getNode: (nodeId) => { const n = nodes.get(nodeId); return n ? JSON.parse(JSON.stringify(n)) : null; },
+        getDomain: (id) => { const d = domains.get(id); return d ? JSON.parse(JSON.stringify(d)) : null; },
+        listNodes: () => [...nodes.values()].map((n) => JSON.parse(JSON.stringify(n))),
       });
       if (refused) return refused;
       const lease = { kind, key, holder, acquiredAt: nowMs, renewedAt: nowMs, expiresAt: nowMs + ttlMs, generation: (current?.generation ?? -1) + 1 };
@@ -575,7 +665,7 @@ function openMemory() {
     append(kind, row) {
       assertRecordKind(kind);
       seq += 1;
-      records.push({ seq, kind, taskId: row.taskId ?? null, at: Number(row.at ?? Date.now()), row: JSON.parse(JSON.stringify(row)) });
+      records.push({ seq, kind, taskId: row.taskId ?? row.task_id ?? null, at: Number(row.at ?? Date.now()), row: JSON.parse(JSON.stringify(row)) });
       return seq;
     },
     listRecords(kind, { taskId = null } = {}) {
@@ -587,6 +677,12 @@ function openMemory() {
     getNode(nodeId) { const n = nodes.get(nodeId); return n ? JSON.parse(JSON.stringify(n)) : null; },
     listNodes() {
       return [...nodes.values()].map((n) => JSON.parse(JSON.stringify(n))).sort((a, b) => String(a.nodeId).localeCompare(String(b.nodeId)));
+    },
+    putDomain(domain) { domains.set(domain.id, JSON.parse(JSON.stringify(domain))); },
+    deleteDomain(id) { return domains.delete(String(id)); },
+    getDomain(id) { const d = domains.get(id); return d ? JSON.parse(JSON.stringify(d)) : null; },
+    listDomains() {
+      return [...domains.values()].map((d) => JSON.parse(JSON.stringify(d))).sort((a, b) => String(a.id).localeCompare(String(b.id)));
     },
     close() {},
   };
@@ -638,7 +734,79 @@ const PG_SCHEMA_STATEMENTS = [
     heartbeat_at BIGINT NOT NULL,
     json TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS work_domains (
+    domain_id TEXT PRIMARY KEY,
+    updated_at BIGINT NOT NULL,
+    json TEXT NOT NULL
+  )`,
 ];
+
+// us-wxr-domain-ownership: work_domains is read by every fleet node on tick
+// and by the lease trigger, so it must carry the same owner/grants as
+// work_tasks. A schema owner opening a fresh ledger would otherwise leave
+// fleet workers with "permission denied for table work_domains" (observed on
+// the 5 Windows nodes, 2026-01-02). Only the table owner/superuser can sync;
+// other roles hit insufficient_privilege and keep their existing grants.
+const SQL_DOMAIN_PRIVILEGES = `DO $$
+   DECLARE
+     v_owner_oid oid;
+     v_task_owner_oid oid;
+     v_is_super boolean;
+     r record;
+   BEGIN
+     SELECT c.relowner, pr.rolsuper INTO v_owner_oid, v_is_super
+       FROM pg_class c JOIN pg_roles pr ON pr.oid = c.relowner
+       WHERE c.oid = 'work_domains'::regclass;
+     SELECT c.relowner INTO v_task_owner_oid FROM pg_class c WHERE c.oid = 'work_tasks'::regclass;
+     IF v_is_super AND v_owner_oid IS DISTINCT FROM v_task_owner_oid THEN
+       EXECUTE format('ALTER TABLE work_domains OWNER TO %I', pg_get_userbyid(v_task_owner_oid));
+     END IF;
+     IF v_is_super OR v_owner_oid = (SELECT oid FROM pg_roles WHERE rolname = current_user) THEN
+       FOR r IN
+         SELECT DISTINCT t.grantee
+           FROM information_schema.role_table_grants t
+           JOIN pg_roles pr ON pr.rolname = t.grantee
+           WHERE t.table_schema = current_schema()
+             AND t.table_name = 'work_tasks'
+             AND t.grantee <> current_user
+             AND t.grantee <> pg_get_userbyid(v_task_owner_oid)
+             AND t.privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')
+       LOOP
+         EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE work_domains TO %I', r.grantee);
+       END LOOP;
+     END IF;
+   EXCEPTION WHEN insufficient_privilege THEN
+     NULL;
+   END $$`;
+
+function domainPrivilegesNeedSync(opened) {
+  try {
+    const row = opened.query(`SELECT (
+      (SELECT relowner FROM pg_class WHERE oid = 'work_domains'::regclass)
+        IS DISTINCT FROM (SELECT relowner FROM pg_class WHERE oid = 'work_tasks'::regclass)
+      OR EXISTS (
+        SELECT 1
+          FROM information_schema.role_table_grants t
+          WHERE t.table_schema = current_schema()
+            AND t.table_name = 'work_tasks'
+            AND t.grantee <> current_user
+            AND t.grantee <> (SELECT tableowner FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'work_tasks')
+            AND t.privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')
+            AND NOT EXISTS (
+              SELECT 1
+                FROM information_schema.role_table_grants d
+                WHERE d.table_schema = t.table_schema
+                  AND d.table_name = 'work_domains'
+                  AND d.grantee = t.grantee
+                  AND d.privilege_type = t.privilege_type
+            )
+      )
+    ) AS needs`).rows[0];
+    return row?.needs === true || row?.needs === "t" || row?.needs === "true";
+  } catch {
+    return false;
+  }
+}
 
 // us-wxr-node-placement-gate: ledger-side hard gate for OLD bundles. An old
 // bundle's acquireLease is its own SQL (it never sees the JS gate above), so
@@ -671,6 +839,80 @@ const SQL_PLACEMENT_GATE_TRIGGER = `CREATE OR REPLACE FUNCTION work_task_lease_p
    END $$;
    DROP TRIGGER IF EXISTS work_task_lease_placement_gate ON work_leases;
    CREATE TRIGGER work_task_lease_placement_gate BEFORE INSERT OR UPDATE ON work_leases FOR EACH ROW WHEN (NEW.kind = 'task') EXECUTE FUNCTION work_task_lease_placement_gate()`;
+
+// us-wxr-domain-ownership: ledger-side hard gate for old bundles that do not
+// understand `requires.domain`. The trigger reads work_domains at lease time,
+// so an ownership change is effective for the next claim immediately and an
+// old node (whose kernel would ignore the unknown requires key) still cannot
+// steal a domain-owned card. Explicit `requires.node` pins remain authoritative.
+const SQL_DOMAIN_GATE_TRIGGER = `CREATE OR REPLACE FUNCTION work_task_lease_domain_gate() RETURNS trigger LANGUAGE plpgsql AS $$
+   DECLARE
+     task_json jsonb;
+     req jsonb;
+     v_domain_id text;
+     domain_json jsonb;
+     mode text;
+     owner_node text;
+     member_nodes jsonb;
+     assigned_online boolean;
+     now_ms bigint;
+     due_ms bigint;
+     overflow_ms bigint;
+   BEGIN
+     IF NEW.kind <> 'task' THEN RETURN NEW; END IF;
+     SELECT t.json::jsonb INTO task_json FROM work_tasks t WHERE t.id = NEW.key;
+     IF task_json IS NULL THEN
+       SELECT t.json::jsonb INTO task_json FROM work_tasks t WHERE (t.json::jsonb -> 'card' ->> 'workbench') = NEW.key LIMIT 1;
+     END IF;
+     IF task_json IS NULL THEN RETURN NEW; END IF;
+     req := task_json -> 'card' -> 'requires';
+     IF req IS NULL OR jsonb_typeof(req) <> 'object' THEN RETURN NEW; END IF;
+     IF req ->> 'node' IS NOT NULL AND btrim(req ->> 'node') <> '' THEN RETURN NEW; END IF;
+     v_domain_id := btrim(coalesce(req ->> 'domain', ''));
+     IF v_domain_id = '' THEN RETURN NEW; END IF;
+     SELECT d.json::jsonb INTO domain_json FROM work_domains d WHERE d.domain_id = v_domain_id;
+     IF domain_json IS NULL THEN
+       RAISE EXCEPTION 'DOMAIN_UNKNOWN: 领域 % 未在共享工作账登记，不能领取 requires.domain 卡 %', v_domain_id, NEW.key USING ERRCODE = 'P0001';
+     END IF;
+     mode := coalesce(nullif(domain_json ->> 'mode', ''), 'owner');
+     IF mode = 'pool' THEN RETURN NEW; END IF;
+     owner_node := nullif(btrim(coalesce(domain_json ->> 'ownerNode', '')), '');
+     member_nodes := coalesce(domain_json -> 'memberNodes', '[]'::jsonb);
+     IF (owner_node IS NOT NULL AND NEW.holder = owner_node)
+        OR (jsonb_typeof(member_nodes) = 'array' AND member_nodes ? NEW.holder) THEN
+       RETURN NEW;
+     END IF;
+     IF owner_node IS NULL AND (jsonb_typeof(member_nodes) <> 'array' OR jsonb_array_length(member_nodes) = 0) THEN
+       RAISE EXCEPTION 'DOMAIN_UNASSIGNED: 领域 % 尚未分配 ownerNode/memberNodes，不能领取卡 %', v_domain_id, NEW.key USING ERRCODE = 'P0001';
+     END IF;
+     IF mode = 'overflow' THEN
+       now_ms := (EXTRACT(EPOCH FROM now()) * 1000)::bigint;
+       SELECT (
+         EXISTS (
+           SELECT 1 FROM work_nodes n
+           WHERE ((owner_node IS NOT NULL AND n.node_id = owner_node)
+              OR (jsonb_typeof(member_nodes) = 'array' AND member_nodes ? n.node_id))
+             AND (n.json::jsonb ->> 'heartbeatAt') IS NOT NULL
+             AND ((n.json::jsonb ->> 'heartbeatAt')::bigint
+               + coalesce(nullif(n.json::jsonb ->> 'staleAfterMs', '')::bigint, 180000)) >= now_ms
+         )
+       ) INTO assigned_online;
+       IF NOT assigned_online THEN RETURN NEW; END IF;
+       BEGIN
+         IF (task_json ->> 'nextAt') IS NOT NULL THEN
+           due_ms := (EXTRACT(EPOCH FROM ((task_json ->> 'nextAt')::timestamptz)) * 1000)::bigint;
+         END IF;
+       EXCEPTION WHEN others THEN
+         due_ms := NULL;
+       END;
+       overflow_ms := coalesce(nullif(domain_json ->> 'overflowAfterMs', '')::bigint, 300000);
+       IF due_ms IS NOT NULL AND (now_ms - due_ms) >= overflow_ms THEN RETURN NEW; END IF;
+       RAISE EXCEPTION 'DOMAIN_OWNER_ACTIVE: 领域 % 的已分配节点在线且任务未超过溢出阈值，节点 % 不能领取卡 %', v_domain_id, NEW.holder, NEW.key USING ERRCODE = 'P0001';
+     END IF;
+     RAISE EXCEPTION 'DOMAIN_NOT_OWNER: 节点 % 不是领域 % 当前分配的 owner/member，不能领取卡 %', NEW.holder, v_domain_id, NEW.key USING ERRCODE = 'P0001';
+   END $$;
+   DROP TRIGGER IF EXISTS work_task_lease_domain_gate ON work_leases;
+   CREATE TRIGGER work_task_lease_domain_gate BEFORE INSERT OR UPDATE ON work_leases FOR EACH ROW WHEN (NEW.kind = 'task') EXECUTE FUNCTION work_task_lease_domain_gate()`;
 
 function openPostgres(url) {
   if (!url) {
@@ -709,6 +951,15 @@ function openPostgres(url) {
         opened.exec(`SET search_path TO ${config.schema}`);
       }
       for (const statement of PG_SCHEMA_STATEMENTS) opened.exec(statement);
+      if (domainPrivilegesNeedSync(opened)) {
+        try {
+          opened.exec(SQL_DOMAIN_PRIVILEGES);
+        } catch (err) {
+          // A concurrent schema owner opening the same ledger can race on
+          // catalog rows (XX000); the next open retries if still missing.
+          if (err?.code !== "XX000" && err?.code !== "42501") throw err;
+        }
+      }
       const hasPlacementGate = () => opened.query(
         `SELECT 1 FROM pg_trigger WHERE tgname = 'work_task_lease_placement_gate' AND tgrelid = 'work_leases'::regclass`,
       ).rows.length > 0;
@@ -719,6 +970,16 @@ function openPostgres(url) {
           // A concurrent store open may install it between probe and CREATE and
           // PG answers XX000 "tuple concurrently updated": fine if it is there now.
           if (!hasPlacementGate()) throw err;
+        }
+      }
+      const hasDomainGate = () => opened.query(
+        `SELECT 1 FROM pg_trigger WHERE tgname = 'work_task_lease_domain_gate' AND tgrelid = 'work_leases'::regclass`,
+      ).rows.length > 0;
+      if (!hasDomainGate()) {
+        try {
+          opened.exec(SQL_DOMAIN_GATE_TRIGGER);
+        } catch (err) {
+          if (!hasDomainGate()) throw err;
         }
       }
       return opened;
@@ -828,6 +1089,8 @@ function openPostgres(url) {
         listSpaces: () => query(`SELECT DISTINCT space FROM work_tasks ORDER BY space`).rows.map((row) => String(row.space)),
         listTasks: (space) => query(`SELECT json FROM work_tasks WHERE space = $1 ORDER BY updated_at, id`, [space]).rows.map((row) => JSON.parse(row.json)),
         getNode: (nodeId) => { const r = query(`SELECT json FROM work_nodes WHERE node_id = $1`, [nodeId]); return r.rows[0] ? JSON.parse(r.rows[0].json) : null; },
+        getDomain: (id) => { const r = query(`SELECT json FROM work_domains WHERE domain_id = $1`, [id]); return r.rows[0] ? JSON.parse(r.rows[0].json) : null; },
+        listNodes: () => query(`SELECT json FROM work_nodes ORDER BY node_id`).rows.map((row) => JSON.parse(row.json)),
       });
       if (refused) return refused;
       const res = query(
@@ -870,7 +1133,7 @@ function openPostgres(url) {
       assertRecordKind(kind);
       const res = query(
         `INSERT INTO work_records (kind, task_id, at, json) VALUES ($1, $2::text, $3::bigint, $4) RETURNING seq`,
-        [kind, row.taskId ?? null, Number(row.at ?? Date.now()), JSON.stringify(row)],
+        [kind, row.taskId ?? row.task_id ?? null, Number(row.at ?? Date.now()), JSON.stringify(row)],
       );
       return Number(res.rows[0]?.seq);
     },
@@ -899,6 +1162,25 @@ function openPostgres(url) {
     },
     deleteNode(nodeId) {
       const res = query(`DELETE FROM work_nodes WHERE node_id = $1 RETURNING node_id`, [String(nodeId)]);
+      return res.rows.length > 0;
+    },
+    putDomain(domain) {
+      query(
+        `INSERT INTO work_domains (domain_id, updated_at, json) VALUES ($1, $2::bigint, $3)
+         ON CONFLICT (domain_id) DO UPDATE SET updated_at = EXCLUDED.updated_at, json = EXCLUDED.json`,
+        [domain.id, Number(Date.parse(domain.updatedAt ?? "") || Date.now()), JSON.stringify(domain)],
+      );
+    },
+    getDomain(id) {
+      const res = query(`SELECT json FROM work_domains WHERE domain_id = $1`, [id]);
+      return res.rows[0] ? JSON.parse(res.rows[0].json) : null;
+    },
+    listDomains() {
+      const res = query(`SELECT json FROM work_domains ORDER BY domain_id`);
+      return res.rows.map((row) => JSON.parse(row.json));
+    },
+    deleteDomain(id) {
+      const res = query(`DELETE FROM work_domains WHERE domain_id = $1 RETURNING domain_id`, [String(id)]);
       return res.rows.length > 0;
     },
     close() {

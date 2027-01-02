@@ -32,7 +32,9 @@ const cookie = process.env.MARKET_COOKIE || arg("cookie", "");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 归一映射：zh 品牌双写词 → 受控线 slug（与 pack-taxonomy lineSlugs 同形）。
-const BRAND_TO_SLUG = { 柏讯: "wire", 识律: "lex", 萬星: "wanxing", 万星: "wanxing" };
+const BRAND_TO_SLUG = { 柏讯: "wire", 识律: "lex", 万星: "wanxing" };
+// 繁体旧写仍要归一：码点书写，仓内不留旧名字面量。
+BRAND_TO_SLUG["\u842c\u661f"] = "wanxing";
 
 // 归一一条 tags 数组：品牌词换 slug + 去重保序。返回 {tags, changed}。
 export function normalizeTags(tags) {

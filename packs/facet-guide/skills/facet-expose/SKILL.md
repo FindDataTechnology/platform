@@ -10,9 +10,9 @@ metadata:
 
 # 跨机对外入口（facet-expose）
 
-Facet 的「对外入口（expose）」= 把某台机器上的本地端口登记成 `<slug>.<domain>`，经 FACET 边缘按**默认拒绝**的授权裁决，转发给那台机器上的**出站节点代理**（`facet expose node`，主动出站连 `<hub>/agent`，不需要公网 IP/入站端口）。授权不绑传输：Tailscale / 反代 / CF Tunnel 只是「谁把外部流量送到 FACET」的传输选择，**不要**再手工 `tailscale serve` 或裸反代绕过它。
+Facet 的「对外入口（expose）」= 把某台机器上的本地端口登记成 `<slug>.<domain>`，经千面（FACET）边缘按**默认拒绝**的授权裁决，转发给那台机器上的**出站节点代理**（`facet expose node`，主动出站连 `<hub>/agent`，不需要公网 IP/入站端口）。授权不绑传输：Tailscale / 反代 / CF Tunnel 只是「谁把外部流量送到千面」的传输选择，**不要**再手工 `tailscale serve` 或裸反代绕过它。
 
-跨机访问是**转发到那台机器上的原服务**（看板/端口），不是把数据或数据库搬到 hub；不同机器的本地服务各自归各自机器，统一从 FACET 边缘按授权访问。
+跨机访问是**转发到那台机器上的原服务**（看板/端口），不是把数据或数据库搬到 hub；不同机器的本地服务各自归各自机器，统一从千面边缘按授权访问。
 
 ## 第一站：先体检
 
@@ -26,7 +26,7 @@ facet expose auth            # 当前鉴权 provider 与登录状态
 
 ## 控制台网页（#/expose）
 
-FACET 控制台左侧「对外入口」页（`<hub>/#/expose`）与 CLI 同一套 `/api/expose/*`：顶部总览账号/在线机器/服务/生效授权/鉴权模式；`给别的机器用的枢纽地址` 填别的机器可达的 hub 地址（如 `http://chengs-mac:3155`），用于生成目标机安装命令、grant 的枢纽直连链接，以及每个服务的枢纽直连地址（机器调用面 `<hub>/api/expose/x/<slug><path>`、浏览器访问面 `<hub>/api/expose/b/<slug><path>`）。页面上可登记机器（拿到一次性 nodeToken 与目标机 `node install` 命令，密钥只显示一次）、登记/停用/移除服务、签发/撤销 grant，并看最近 20 条访问审计。更多权限的 API 调用未登录会显示登录门（`/api/expose/auth/login`）。
+千面控制台左侧「对外入口」页（`<hub>/#/expose`）与 CLI 同一套 `/api/expose/*`：顶部总览账号/在线机器/服务/生效授权/鉴权模式；`给别的机器用的枢纽地址` 填别的机器可达的 hub 地址（如 `http://chengs-mac:3155`），用于生成目标机安装命令、grant 的枢纽直连链接，以及每个服务的枢纽直连地址（机器调用面 `<hub>/api/expose/x/<slug><path>`、浏览器访问面 `<hub>/api/expose/b/<slug><path>`）。页面上可登记机器（拿到一次性 nodeToken 与目标机 `node install` 命令，密钥只显示一次）、登记/停用/移除服务、签发/撤销 grant，并看最近 20 条访问审计。更多权限的 API 调用未登录会显示登录门（`/api/expose/auth/login`）。
 
 ## 一条最小链路（四步）
 
@@ -39,7 +39,7 @@ facet expose machine add <机器名>       # 返回 machine id 与 nodeToken
 2. 在**那台机器**上把节点代理装成常驻服务（出站 WS、断线指数退避重连；macOS LaunchAgent / Linux systemd --user，加载即启动、崩溃自拉起）：
 
 ```bash
-facet expose node install --machine <machineId> --token <exn_…> --hub <FACET 地址>   # 首次布置：写 0600 配置 + 服务文件并立即启动
+facet expose node install --machine <machineId> --token <exn_…> --hub <千面地址>   # 首次布置：写 0600 配置 + 服务文件并立即启动
 facet expose node status                     # ● 运行中 / ○ 已安装未运行 / ○ 未安装
 facet expose node uninstall [--purge]        # 卸载常驻服务（--purge 连配置一起删）
 ```
@@ -47,7 +47,7 @@ facet expose node uninstall [--purge]        # 卸载常驻服务（--purge 连�
 临时前台调试也可以直接跑（Ctrl-C 退出）：
 
 ```bash
-facet expose node --machine <machineId> --token <exn_…> --hub <FACET 地址>
+facet expose node --machine <machineId> --token <exn_…> --hub <千面地址>
 ```
 
 - 令牌只落一份：`~/.facet/expose/node.json`（0600）；plist / unit 只带 `--config <node.json>`，不含明文令牌；日志在 `~/.facet/expose/node.log`。`install` 加 `--dry-run` 只打印将写入的文件。
@@ -139,7 +139,7 @@ facet expose auth login --email <邮箱> --password <密码> --bootstrap-token <
 
 - 不把节点密钥 `exn_…`、grant 令牌、登录密码写进回复、日志或技能文件；`nodeToken` 只在 `machine add` 时显示一次，回复里用 `<exn_…>` 占位。
 - 默认不给 `public-anonymous`；非用不可时用 `--path` 收窄前缀并设短 `--ttl`。
-- 授权裁决永远在 FACET 边缘（`decideExposeAccess` 纯函数、现读目录不缓存），不把「在 tailnet 里 / 能连到端口」当成已授权。
+- 授权裁决永远在千面边缘（`decideExposeAccess` 纯函数、现读目录不缓存），不把「在 tailnet 里 / 能连到端口」当成已授权。
 - 不手工 `tailscale serve`、不裸反代本机端口绕过 expose；不把跨机访问做成复制数据库/明文共享令牌。
 
 ## Input

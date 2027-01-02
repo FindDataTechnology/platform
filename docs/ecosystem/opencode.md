@@ -1,4 +1,4 @@
-# 在 opencode 中使用谦面功能集
+# 在 opencode 中使用 FACET 功能集
 
 从发现到可用三步：连接 → 安装 → 验证。全程不需要壹座账号。
 
@@ -26,7 +26,7 @@ npx @finddatatechnology/facet install <packRef> --target opencode --write-mcp
 - MCP 写 `~/.config/opencode/opencode.json` 的 **`mcp`** 键下，条目是
   `{"type":"remote","url":…,"headers":{…},"enabled":true}`，CLI 打印所写文件清单。
 
-`<packRef>` = 谦面市场（https://facet.finddatatech.cloud）详情页的功能集 id。
+`<packRef>` = FACET 市场（https://facet.finddatatech.cloud）详情页的功能集 id。
 
 ## 3. 验证
 

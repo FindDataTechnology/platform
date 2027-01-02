@@ -1279,7 +1279,7 @@
           "zh": {
             "name": "套件编写",
             "summary": "列出、校验、保存套件草案，并挑注册表 MCP 服务器。",
-            "whenToUse": "要做一个谦面套件时。"
+            "whenToUse": "要做一个 FACET 套件时。"
           }
         },
         "provenance": {

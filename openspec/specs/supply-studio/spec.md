@@ -21,11 +21,11 @@ The supply-domain Studio face: the single creation surface for agent and team do
 
 ### Requirement: 创作者身份一张票
 
-创作者 SHALL 以谦面身份（Logto 轻账号）完成注册→创作→预览→发布全程；创作与发布路径 SHALL NOT 要求壹座账号或壹座会话。「运行」动作（部署团队）SHALL 在进入壹座运行域时如实标注需要壹座账号，并引导注册——MUST NOT 静默降级或伪造成功。
+创作者 SHALL 以 FACET 身份（Logto 轻账号）完成注册→创作→预览→发布全程；创作与发布路径 SHALL NOT 要求壹座账号或壹座会话。「运行」动作（部署团队）SHALL 在进入壹座运行域时如实标注需要壹座账号，并引导注册——MUST NOT 静默降级或伪造成功。
 
 #### Scenario: 无壹座账号的创作者完成发布
 
-- **WHEN** 仅持谦面身份的创作者走完创作→预览→发布
+- **WHEN** 仅持 FACET 身份的创作者走完创作→预览→发布
 - **THEN** 文档经发布闸成为市场包，全程未要求壹座账号
 
 #### Scenario: 部署动作的诚实边界
@@ -33,9 +33,9 @@ The supply-domain Studio face: the single creation surface for agent and team do
 - **WHEN** 无壹座账号的创作者点击「部署团队」
 - **THEN** 界面如实说明运行需要壹座账号并引导注册/登录，MUST NOT 呈现已部署的假状态
 
-### Requirement: 文档存储宿主在谦面侧并执行凭据禁带闸
+### Requirement: 文档存储宿主在 FACET 侧并执行凭据禁带闸
 
-蓝图文档 SHALL 物理存储于谦面侧 Studio 文档库（含 owner 谦面身份、版本号、生命周期、铸造追溯）；任何写路径落笔前 SHALL 执行凭据扫描——携带端点/token/secret 的文档结构性不可存储，v1 方言形状不可存储。壹座侧原存储退役为只读归档，文档 id SHALL 跨迁移保持稳定。
+蓝图文档 SHALL 物理存储于 FACET 侧 Studio 文档库（含 owner FACET 身份、版本号、生命周期、铸造追溯）；任何写路径落笔前 SHALL 执行凭据扫描——携带端点/token/secret 的文档结构性不可存储，v1 方言形状不可存储。壹座侧原存储退役为只读归档，文档 id SHALL 跨迁移保持稳定。
 
 #### Scenario: 携带凭据的文档被拒
 
@@ -96,7 +96,7 @@ SHALL 可用。
 
 ### Requirement: 深链契约
 
-Studio SHALL 支持 `?new=agent`（一次点击新建）、`?doc=<id>`（打开指定文档）、`?fork=<id>`（fork 深链）；深链 SHALL 在谦面域下解析。宿主（谦面薄壳）SHALL 把其地址栏的深链参数原样转发给 Studio 的局部路由，且 Studio 内部导航产生的文档切换 SHALL 不改变宿主的顶层视图地址（`#/studio` 保持为唯一顶层 hash）。
+Studio SHALL 支持 `?new=agent`（一次点击新建）、`?doc=<id>`（打开指定文档）、`?fork=<id>`（fork 深链）；深链 SHALL 在 FACET 域下解析。宿主（FACET 薄壳）SHALL 把其地址栏的深链参数原样转发给 Studio 的局部路由，且 Studio 内部导航产生的文档切换 SHALL 不改变宿主的顶层视图地址（`#/studio` 保持为唯一顶层 hash）。
 
 #### Scenario: 深链直达文档
 
@@ -119,7 +119,7 @@ Studio SHALL 支持 `?new=agent`（一次点击新建）、`?doc=<id>`（打开�
 
 ### Requirement: 发布经供给域发布闸
 
-发布 SHALL 走谦面既有发布闸（manifest 校验、注释层强制、身份落戳、版本不可变快照），与 pack 发布同闸同 UX 家族；发布产物进入统一供给目录（W1 契约）。AI 起草（判官桥）SHALL 逐字段采用——采用只写本次草稿产出的字段，未产字段逐字节不动。
+发布 SHALL 走 FACET 既有发布闸（manifest 校验、注释层强制、身份落戳、版本不可变快照），与 pack 发布同闸同 UX 家族；发布产物进入统一供给目录（W1 契约）。AI 起草（判官桥）SHALL 逐字段采用——采用只写本次草稿产出的字段，未产字段逐字节不动。
 
 #### Scenario: 发布产物入统一目录
 
@@ -189,7 +189,7 @@ MUST NOT 把试用渲染成「运行成功」「已验证」或任何质量结�
 
 #### Scenario: 没有运行域会话时诚实降级
 
-- **WHEN** 当前部署没有可用的运行域会话（例如自部署谦面）
+- **WHEN** 当前部署没有可用的运行域会话（例如自部署 FACET）
 - **THEN** 动作降级为说明「去哪里可以试」，不打开空会话、不伪造运行结果
 
 #### Scenario: 试用状态不是质量结论
@@ -218,7 +218,7 @@ MUST NOT 把试用渲染成「运行成功」「已验证」或任何质量结�
 
 ### Requirement: 嵌入宿主的导航必须真实可达
 
-Studio 被谦面薄壳嵌入时，视图内的每一个导航控件 SHALL 要么在宿主提供的局部路由表内解析，要么以真实外链指向壹座对应页面；SHALL NOT 呈现指向宿主不存在路由的控件——静默无操作的按钮视为缺陷。宿主 SHALL 为返回类动作提供域内落点，为运行域动作（集群/团队承接）提供带 SSO 的外链。
+Studio 被 FACET 薄壳嵌入时，视图内的每一个导航控件 SHALL 要么在宿主提供的局部路由表内解析，要么以真实外链指向壹座对应页面；SHALL NOT 呈现指向宿主不存在路由的控件——静默无操作的按钮视为缺陷。宿主 SHALL 为返回类动作提供域内落点，为运行域动作（集群/团队承接）提供带 SSO 的外链。
 
 #### Scenario: 返回动作落到域内
 

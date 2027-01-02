@@ -41,7 +41,7 @@ test("us-ability-browser-control A2: providers 与 facet/browser-domain/provider
     assert.ok(wired, `facet/index.js 未接线 provider ${p.name}`);
   }
   // provider 名字是能力契约的一部分：改名单/换引擎必须动这份清单（与 broker.test.mjs 的注册键一致）
-  assert.deepEqual(manifest.providers.map((p) => p.name).sort(), ["cdp-cloud", "steel"]);
+  assert.deepEqual(manifest.providers.map((p) => p.name).sort(), ["cdp-cloud", "playwright", "steel"]);
 });
 
 test("us-ability-browser-control A3: 声明的 op 路由与 broker.js 注册的 /api/browser 路由对得上", () => {

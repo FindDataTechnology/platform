@@ -250,7 +250,7 @@ test("the reverse mapping survives a registryName that itself contains '__'", ()
 // Every fixture above has an ASCII name, which is exactly the blind spot: a name
 // like "CRM Desk Suite" slugs to "crm-desk-suite", so a local fallback literal
 // (the code used to be `slugFromName(name) || "pack"`) never fired in tests while
-// every real official pack — 柏讯助手, 萬星机群助手, 谦面助手 — exported as "pack".
+// every real official pack — 柏讯助手, 万星机群助手, FACET 助手 — exported as "pack".
 
 test("a CJK-only name resolves to draft-pack, not a literal", () => {
   const built = exportPackage(
@@ -286,7 +286,7 @@ test("an explicit packId wins over the derived one, in both envelopes", () => {
 test("the dsh envelope derives from the same rule, so neither can drift", () => {
   // Same CJK name, no explicit id: the two envelopes must agree with each other
   // AND with the platform. Before this fix each carried its own `|| "pack"`.
-  const subject = manifest({ name: "萬星机群助手" });
+  const subject = manifest({ name: "万星机群助手" });
   const ir = projectManifestToIR(subject);
   const bundle = toDshBundle(ir);
   const plugin = toAgentPluginsPackage(ir, { dropped: droppedSections(subject) });

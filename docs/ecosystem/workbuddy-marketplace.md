@@ -1,6 +1,6 @@
-# 在 WorkBuddy 里用市场仓安装谦面功能集
+# 在 WorkBuddy 里用市场仓安装 FACET 功能集
 
-WorkBuddy（及同族的 CodeBuddy）的插件市场支持**按地址添加外部市场**。谦面出了一份 CodeBuddy 兼容的
+WorkBuddy（及同族的 CodeBuddy）的插件市场支持**按地址添加外部市场**。FACET 出了一份 CodeBuddy 兼容的
 市场仓，加进去即可浏览、安装——不需要我们进他们的官方市场（他们也没有第三方自助提交口）。
 
 ## 为什么是"仓"而不是"一个地址"
@@ -15,12 +15,12 @@ WorkBuddy（及同族的 CodeBuddy）的插件市场支持**按地址添加外�
 ## 用法
 
 1. 打开 WorkBuddy → 左侧**插件** → 市场区域右上角 `+` → 输入市场地址。
-2. 谦面官方市场仓地址（公开 GitHub，免鉴权克隆）：**`FindDataTechnology/facet-marketplace`**
+2. FACET 官方市场仓地址（公开 GitHub，免鉴权克隆）：**`FindDataTechnology/facet-marketplace`**
    （等价 HTTPS：`https://github.com/FindDataTechnology/facet-marketplace`）。客户端地址解析器
    代码级确认：`owner/repo` 形状走 GitHub 源、https 仓库 URL 走 Git 源（5.9.3 出厂 bundle `parseSource`）。
    注意该客户端的仓库地址以"包含 `.codebuddy-plugin/marketplace.json` 的仓库"为准——本仓正是该形状。
 3. 添加成功后即可浏览与安装条目。可选：为该市场打开**自动更新**（第三方市场默认关闭，官方市场默认开启）。
-4. 维护方（我们）：内容投影自谦面生产库——从 facet pod 取 `packs.db`
+4. 维护方（我们）：内容投影自 FACET 生产库——从 facet pod 取 `packs.db`
    （`kubectl --context cheap -n fd-prod cp <facet-pod>:/data/facet/packs.db …`），跑
    `node scripts/export-marketplace-repo.mjs --db <packs.db> --out <市场仓工作树> --push`；
    自检不过不落盘（last-good 契约），仓里**永不出现凭据形状字符串**（出现即上游发布闸门失守，导出器拒写）。
@@ -31,7 +31,7 @@ WorkBuddy（及同族的 CodeBuddy）的插件市场支持**按地址添加外�
   关闭开关 ≠ 卸载（关闭只是暂停模型调用，文件仍在）。
 - **智能体**：插件携带的 agents 成为可用的专属助手。
 - **MCP**：**不随插件自动连接**。插件 README 给出每个引用服务的端点与组要求；连接方式是
-  `--target workbuddy --write-mcp` 由谦面 CLI 写配置——今日可用的是贴键车道（`facet connect` 铸
+  `--target workbuddy --write-mcp` 由 FACET CLI 写配置——今日可用的是贴键车道（`facet connect` 铸
   wgk- 键，键写进 `~/.workbuddy/mcp.json`）；另有免键前瞻条目（加 `--oauth`，只带静态 client_id、
   零凭据落盘；服务端侧 2026-10-30 端到端实证，5.9.3 客户端的用户文件加载器暂不消费该块——
   两层状态与配方见 `workbuddy.md` §1a）。
@@ -63,7 +63,7 @@ WorkBuddy（及同族的 CodeBuddy）的插件市场支持**按地址添加外�
 
 - 客户端一侧：其官方文档的「插件」与「插件市场（Plugin Marketplaces）」两页（2026-10-30 核对）——
   插件组成、市场添加方式、`.codebuddy-plugin/marketplace.json` 清单形状、URL 型市场的限制、自动更新默认值。
-- 谦面一侧：`facet/marketplace-repo.js`（投影与自检）+ `scripts/export-marketplace-repo.mjs`（导出与推送），
+- FACET 一侧：`facet/marketplace-repo.js`（投影与自检）+ `scripts/export-marketplace-repo.mjs`（导出与推送），
   行为由 `scripts/test-facet-marketplace-repo.mjs` 钉住（13 项，含三个端到端 git 用例与清单一致性）。
 
 ## 实证记录（2026-10-30，macOS 真机）

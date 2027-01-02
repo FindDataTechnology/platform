@@ -2,7 +2,7 @@
   "schema": "ability/1",
   "id": "meeting-stt",
   "name": "会议语音转写入口（兼容壳）",
-  "version": "2.0.0",
+  "version": "2.0.2",
   "deprecated": true,
   "supersededBy": "meeting-presence",
   "domain": "serious-social",
@@ -12,6 +12,14 @@
     "output": "与 meeting-presence 相同：{ ok:true, text } 或 { ok:false, reason, fallback:'chat-only' }；status() 返回 sttStatus 的 { enabled, mode, endpoint? }。",
     "boundary": "只做转发，不含任何转写实现（唯一实现在 meeting-presence/stt-client.mjs）。"
   },
-  "consumers": ["meet.mjs"],
-  "exposes": ["ability.json", "SPEC.md", "index.mjs"]
+  "consumers": [
+    "meet.mjs"
+  ],
+  "exposes": [
+    "ability.json",
+    "SPEC.md",
+    "index.mjs"
+  ],
+  "permissions": [],
+  "description": "兼容壳：转写与分段的唯一实现已迁到 meeting-presence，这里只做转发（transcribe / status），不再有第二份 HTTP 实现。"
 }

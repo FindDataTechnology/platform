@@ -4,10 +4,10 @@ The visual truth for this package is [`../DESIGN.md`](../DESIGN.md) ("The Night 
 
 ## Conversation presentation
 
-All AI conversation surfaces in this package — `/chat`, the in-page copilot dock, 智语 rooms/embeds, and the 谦面 smoke — render through **one** kit: `web/src/components/chat-kit/` (the in-tree source that publishes `packages/chat-kit/`). Its signature components are `Composer`, `AssistantTurn`, `UserTurn`, `MessageBubble`, `ActivityGroup`, `ToolBlock`, `InputRequestCard`, `Welcome`, and `Markdown`.
+All AI conversation surfaces in this package — `/chat`, the in-page copilot dock, 智语 rooms/embeds, and the FACET smoke — render through **one** kit: `web/src/components/chat-kit/` (the in-tree source that publishes `packages/chat-kit/`). Its signature components are `Composer`, `AssistantTurn`, `UserTurn`, `MessageBubble`, `ActivityGroup`, `ToolBlock`, `InputRequestCard`, `Welcome`, and `Markdown`.
 
 - A page or host MUST NOT hand-write a second bubble, composer, ask card, or Markdown renderer. `scripts/check-chat-kit-single-source.mjs` (folded into `design-lint`) treats one as new debt; the one accounted exception is the knowledge editor's `react-markdown` import.
-- The kit imports no store singleton. Hosts bind stores through injected controllers/hooks (for example `hooks/useControlStripController.ts`); this is what lets 谦面 and 萬星 consume the same components.
+- The kit imports no store singleton. Hosts bind stores through injected controllers/hooks (for example `hooks/useControlStripController.ts`); this is what lets FACET and 万星 consume the same components.
 
 ## Tokens and theming
 

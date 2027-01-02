@@ -1,0 +1,91 @@
+{
+  "schema": "ability-domain-owners/1",
+  "updated_at": "2027-01-02",
+  "policy": "Domain-level accountable team is the default owner for every ability in that domain. An ability manifest may keep an optional owner override; it does not need to repeat the domain owner.",
+  "domains": {
+    "bench": {
+      "owner": "finddata/bench",
+      "source": "default-domain-convention"
+    },
+    "commercial-analysis": {
+      "owner": "finddata/commercial-analysis",
+      "source": "derived-from-existing-manifest-owner"
+    },
+    "commitment-market": {
+      "owner": "finddata/commitment-market",
+      "source": "default-domain-convention"
+    },
+    "data-ontology": {
+      "owner": "finddata/data-ontology",
+      "source": "default-domain-convention"
+    },
+    "ecommerce": {
+      "owner": "finddata/ecommerce",
+      "source": "default-domain-convention"
+    },
+    "education": {
+      "owner": "finddata/education",
+      "source": "derived-from-existing-manifest-owner"
+    },
+    "erp": {
+      "owner": "finddata/erp",
+      "source": "default-domain-convention"
+    },
+    "facet": {
+      "owner": "finddata/facet",
+      "source": "derived-from-existing-manifest-owner"
+    },
+    "fd-pages": {
+      "owner": "finddata/fd-pages",
+      "source": "derived-from-existing-manifest-owner"
+    },
+    "gov-politics": {
+      "owner": "finddata/gov-politics",
+      "source": "default-domain-convention"
+    },
+    "investment-research": {
+      "owner": "finddata/investment-research",
+      "source": "derived-from-existing-manifest-owner"
+    },
+    "law-workbench": {
+      "owner": "finddata/law-workbench",
+      "source": "derived-from-existing-manifest-owner"
+    },
+    "marketing": {
+      "owner": "finddata/marketing",
+      "source": "default-domain-convention"
+    },
+    "model-training": {
+      "owner": "finddata/model-training",
+      "source": "derived-from-existing-manifest-owner"
+    },
+    "platform": {
+      "owner": "finddata/platform",
+      "source": "default-domain-convention"
+    },
+    "securities-trading": {
+      "owner": "finddata/securities-trading",
+      "source": "derived-from-existing-manifest-owner"
+    },
+    "serious-social": {
+      "owner": "finddata/serious-social",
+      "source": "default-domain-convention"
+    },
+    "serious-text": {
+      "owner": "finddata/serious-text",
+      "source": "derived-from-existing-manifest-owner"
+    },
+    "video-creation": {
+      "owner": "finddata/video-creation",
+      "source": "default-domain-convention"
+    },
+    "wanxing": {
+      "owner": "finddata/wanxing",
+      "source": "default-domain-convention"
+    },
+    "yizuo-platform": {
+      "owner": "finddata/yizuo-platform",
+      "source": "default-domain-convention"
+    }
+  }
+}

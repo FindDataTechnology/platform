@@ -1,0 +1,32 @@
+{
+  "schema": "ability/1",
+  "id": "facet-gateway-operations",
+  "name": "FACET 网关目录运维",
+  "description": "以安全方式浏览、登记、更新、启停与查重 AgentCard 网关目录，解释网关错误语义并保留变更依据。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "以安全方式浏览、登记、更新、启停与查重 AgentCard 网关目录，解释网关错误语义并保留变更依据。",
+    "boundary": "迁移自 web/public/domains.json（domain=facet, packId=0RdQE184anPUaMhIvFwndA）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "facet-gateway-ops",
+      "content": "# FACET 网关操作（facet-gateway-ops）\n\n## 工具面（facet_agent_* / facet_catalog_browse）\n\n- facet_catalog_browse：网关目录（query/limit/offset 分页）\n- facet_agent_read：条目详情（404=无此条目）\n- facet_agent_publish：登记新 AgentCard——必填 name / url / supportedProtocol；is_proxied=true 需配 proxy_target_url\n- facet_agent_update：更新已有定义（仅属主/有权者）\n- facet_agent_toggle：启用/停用（enabled 显式布尔）\n- facet_agent_duplicate_check：登记前查重（恒 200，advisory 不阻塞）\n\n## 身份与错误语义\n\n每个调用以你的 registry 凭据执行（壹座注入）；可见域与写权限由网关判定。401=凭据失效（提示用户重连）；403=无权限（如实转述，别绕）；404=无此条目；unreachable=网关故障（不冒充业务错误）。空结果如实为空，绝不编造。\n\n## 纪律\n\n- 登记/更新前必查重；写操作先 facet_agent_read 确认属主与现状。\n- 401 后停止写操作，提示用户到设置重连 registry 凭据。\n- 面边界：本面包的是网关 AgentCard 面；功集发布走 facet_market_*（见姊妹技能）。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Restored from the live FACET registry manifest; the source manifest declares no deterministic verifier. Labels require human or ai_reviewer review, not deterministic gold."
+  }
+}

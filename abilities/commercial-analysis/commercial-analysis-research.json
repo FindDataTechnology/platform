@@ -54,7 +54,7 @@
       }
     }
   },
-  "version": "1.1.0",
+  "version": "1.1.1",
   "owner": "finddata/commercial-analysis",
   "domain": "commercial-analysis",
   "contract": {
@@ -81,5 +81,14 @@
       "content": "---\nname: industry-chain-analysis\ndescription: 行业与产业链分析（试点适配）\n---\n\n# 行业与产业链分析（pilot adapter）\n\n格局四要素 + 传导四问（冲击源/传导变量/顺畅衰减阻断/时滞）+ GTA 财务面板实证 + 景气三层对照 + 省际对照。\n\n- 真源技能：`~/finddata/fd-vertical-packs/skills/industry-chain-analysis/SKILL.md`。\n- 不做价格/市值/估值、不做未上市与海外实证、不做 TAM 绝对值；技能内「不给投资建议」是分工边界不是领域边界。"
     }
   ],
-  "permissions": []
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Explicit manual policy for legacy criteria verifier_refs; the refs are acceptance criteria strings, not an executable deterministic verifier."
+  }
 }

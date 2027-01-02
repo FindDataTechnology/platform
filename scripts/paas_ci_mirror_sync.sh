@@ -57,7 +57,7 @@ set -uo pipefail
 # checkout sits on whatever branch a parallel session left behind, and its copy
 # of make-public-snapshot.mjs may predate the additive fix (measured 12-12:
 # mirror dead 15h because that branch's script refused the 16 public-only files).
-REPO=/Users/chengsishi/finddata/paas-snap-wt  // absolute-ok: pump runs only on this Mac; the snapshot worktree is machine-local by design
+REPO=/Users/chengsishi/finddata/paas-snap-wt  # absolute-ok: pump runs only on this Mac; the snapshot worktree is machine-local by design
 LOG=/tmp/paas-ci-mirror.log
 STATE=/tmp/paas-ci-mirror.pump-state.json
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
@@ -67,7 +67,7 @@ export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 # exited 1 and the snapshot chain silently stopped). If the dir is gone,
 # recreate it from the main checkout — the pin is reproducible by design.
 if [ ! -d "$REPO" ]; then
-  MAIN=/Users/chengsishi/finddata/paas  // absolute-ok: same machine-bound self-heal source checkout
+  MAIN=/Users/chengsishi/finddata/paas  # absolute-ok: same machine-bound self-heal source checkout
   echo "  ↻ $REPO missing — recreating from $MAIN gitee/main" >>"$LOG"
   git -C "$MAIN" worktree add "$REPO" gitee/main >>"$LOG" 2>&1 || {
     echo "✗ cannot recreate $REPO" >>"$LOG"; exit 1; }

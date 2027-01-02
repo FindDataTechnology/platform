@@ -10,9 +10,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "base-workspace-assembly",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "dd0d1cd9adaa7c75a93cd04a1499dc6d3f126ee7be76b4401ffb6ff67139a2ff"
+      "digest": "c0576556eb8e84ebe74702b209a0d99b7995f7d1fd07c95b0992e38fde8b872b"
     },
     {
       "key": "ability:bench-eval-query",
@@ -21,9 +21,20 @@
       "versioning": "ability-version",
       "identity": {
         "id": "bench-eval-query",
+        "version": "1.1.0"
+      },
+      "digest": "717c44463585d7cdec5bd4d1f85311b7162795b4ddc7031568af04cef23333b0"
+    },
+    {
+      "key": "ability:browser-control",
+      "class": "spec",
+      "path": "abilities/browser-control/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "browser-control",
         "version": "1.0.0"
       },
-      "digest": "d158ace55f7e903ac3f196fff3f8602f3303d29b12499a341146c592ae3c6150"
+      "digest": "75ea98b576b1ec4f2f6864351c406cb346828c1e94872d5ce36ab21d264dbb87"
     },
     {
       "key": "ability:chat",
@@ -32,9 +43,20 @@
       "versioning": "ability-version",
       "identity": {
         "id": "chat",
-        "version": "1.0.0"
+        "version": "1.1.1"
       },
-      "digest": "4c82b93a1df0a3c13ac14c92ea4a20577a7428dd01df76f364c9963c677de325"
+      "digest": "aad86c92a098e029dcff97df9b51bce05c335ae401f3754224729dcd19a50229"
+    },
+    {
+      "key": "ability:civil-litigation",
+      "class": "spec",
+      "path": "abilities/civil-litigation/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "civil-litigation",
+        "version": "1.1.2"
+      },
+      "digest": "810f1052d027d0bca99df5b0841d64a6eb7ebfd23d195e006736dac8d6a97f99"
     },
     {
       "key": "ability:commitment-contract",
@@ -43,9 +65,31 @@
       "versioning": "ability-version",
       "identity": {
         "id": "commitment-contract",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "01517d44ae421caf8065b69512245f6d047b3c6d1318bfcf2066404959448644"
+      "digest": "e1f34cfc989d30a3e2a07af3be368a136684ac4be4713e3a8edcbb93ba33c891"
+    },
+    {
+      "key": "ability:contract-review",
+      "class": "spec",
+      "path": "abilities/contract-review/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "contract-review",
+        "version": "1.1.2"
+      },
+      "digest": "ccf5854cfd0ff77d24a83e46ec4b8912a1719e22c139930a3ab00066636989b5"
+    },
+    {
+      "key": "ability:criminal-defense",
+      "class": "spec",
+      "path": "abilities/criminal-defense/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "criminal-defense",
+        "version": "1.1.2"
+      },
+      "digest": "d8d229374284ac27275c7ef927c3394f18e4870294c507122e1b62411ea3b007"
     },
     {
       "key": "ability:ecommerce-storefront-catalog",
@@ -54,9 +98,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "ecommerce-storefront-catalog",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "f00010e8c57f226f05037d5918246e0db3c687ce95283e59c4925832dba8f287"
+      "digest": "b59a9b174231f8efed3874392d18e3da67150d60b0a4730ba198a0513fd4b91a"
     },
     {
       "key": "ability:erp-ledger-core",
@@ -65,9 +109,20 @@
       "versioning": "ability-version",
       "identity": {
         "id": "erp-ledger-core",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "f00751ab1eb9d899c6b5bacf85516a89b73eb2ba08edc78f3a104e280a9637e8"
+      "digest": "1c035ba9c154fa99ea7baf6dba07b7fd23017dcbe49769e6f8f5146744ceee98"
+    },
+    {
+      "key": "ability:fleet-forging",
+      "class": "spec",
+      "path": "abilities/fleet-forging/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "fleet-forging",
+        "version": "1.1.0"
+      },
+      "digest": "e3941e332edff22a8acc7d6c6639997091c028a625d270ed60ffec5235985263"
     },
     {
       "key": "ability:industry-chain-analysis",
@@ -76,9 +131,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "industry-chain-analysis",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "678799b8a8ae4778bf024166446092d6e3d933f5404fe22cbe7f9cb08cf26a24"
+      "digest": "0fd78ea70a2a88444b0365e9d6f7112dd54c7a1394269acb487383bd640c368d"
     },
     {
       "key": "ability:intro-corpus",
@@ -87,9 +142,42 @@
       "versioning": "ability-version",
       "identity": {
         "id": "intro-corpus",
-        "version": "1.0.0"
+        "version": "1.0.2"
       },
-      "digest": "f313ffe54decafcabfcaa530349c08134f43f8785285a41e82115ec9b37e2af2"
+      "digest": "232121ab743b40c843617f132ec7d1942062dc89bfe4a318f5d5a9d8449cf220"
+    },
+    {
+      "key": "ability:labor-compensation",
+      "class": "spec",
+      "path": "abilities/labor-compensation/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "labor-compensation",
+        "version": "1.1.2"
+      },
+      "digest": "f24b5e2ee489daf2d01765a0678b9ec07b24bf8174b918afa66be6215c1fd643"
+    },
+    {
+      "key": "ability:legal-research",
+      "class": "spec",
+      "path": "abilities/legal-research/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "legal-research",
+        "version": "1.1.2"
+      },
+      "digest": "67f2808f621945a19e2b502809f5686fe6464a62ade6215a2df366de8520391b"
+    },
+    {
+      "key": "ability:legal-selfhelp",
+      "class": "spec",
+      "path": "abilities/legal-selfhelp/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "legal-selfhelp",
+        "version": "1.1.2"
+      },
+      "digest": "73cde4451b112272435aeae79d6bf578e144b3e80423b5af1273a20348b4c2a8"
     },
     {
       "key": "ability:lesson-preparation",
@@ -98,9 +186,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "lesson-preparation",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "2f0f11df5d96fa8cf19384293a0e72c91d169fe6dd6733435c7d86d78a5579de"
+      "digest": "b17e9711b1e74e008914ff75e8943f5d21040b7bdcccc5fd741ab1caf65d1510"
     },
     {
       "key": "ability:literature-evidence-search",
@@ -109,9 +197,20 @@
       "versioning": "ability-version",
       "identity": {
         "id": "literature-evidence-search",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "7d199d8b40e836747308e9cbd74933875f56ca45030ec6f6bbd653ca778d517c"
+      "digest": "b3653d9f3ca7ed45043f363a180e2d7dac2ac35d14dfe8d56d888be21dd3e8f0"
+    },
+    {
+      "key": "ability:litigation-docs",
+      "class": "spec",
+      "path": "abilities/litigation-docs/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "litigation-docs",
+        "version": "1.1.2"
+      },
+      "digest": "f7dd90f641cb48b1abae41e9189f05264609d269075eb12e47e18cfe90522372"
     },
     {
       "key": "ability:market-supply",
@@ -120,9 +219,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "market-supply",
-        "version": "1.0.0"
+        "version": "1.1.2"
       },
-      "digest": "dfb95d37951a52dca596d498b1814edf43a6bc5c9b7eca48604767cadb851c4d"
+      "digest": "ba6d70b7458123d8a356eea3de301278b7c9d7bb266e888e399e1a7407284514"
     },
     {
       "key": "ability:marketing-signal-watch",
@@ -131,9 +230,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "marketing-signal-watch",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "5bb5b63bd0184560e9d592f2413072bd00cc02d62ca92e99b5a824044a1894e6"
+      "digest": "4a116e5cbfb08b94488a68c025d171b47d9bf16c43ce3015a7502aff7e2396cf"
     },
     {
       "key": "ability:matter-workspace",
@@ -142,9 +241,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "matter-workspace",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "33466de9d78d7e6ecacc01b6cc706b52f13a0b2a5c6c294ee30075f8b95fe03c"
+      "digest": "d2215232e37542e996e826064e466e8a4939fceddc68e6e0a3af8d03cc36928a"
     },
     {
       "key": "ability:meeting",
@@ -153,9 +252,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "meeting",
-        "version": "1.0.0"
+        "version": "1.1.1"
       },
-      "digest": "4ff7d779e5f7d1a9c2f54d693274ff75a3fc2dce7cb50e399b603acf6a58179b"
+      "digest": "f2dc6fe84bfe449a0ee1b1fc2a7d59fab3aea58e039f3162435aae008690034e"
     },
     {
       "key": "ability:meeting-presence",
@@ -164,9 +263,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "meeting-presence",
-        "version": "1.0.0"
+        "version": "1.0.2"
       },
-      "digest": "f57b8a130e4ea5b7ec5fc8cfc78535c1a2fee0bb67ed853266aeb4714ae39ac9"
+      "digest": "b103aacebf82b25947aea7c778b0bc353be14142240b24a5ed165449a685b0aa"
     },
     {
       "key": "ability:meeting-stt",
@@ -175,9 +274,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "meeting-stt",
-        "version": "2.0.0"
+        "version": "2.0.2"
       },
-      "digest": "fd4916334c3c9fe61ad48e1c300248bf963aec70cf21097873301babe5a4bc4d"
+      "digest": "e30cb6637617b2d6fda9517a8c188768f6ff76678a49d73dcd87e8cf32339a62"
     },
     {
       "key": "ability:ontology-entity-query",
@@ -186,9 +285,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "ontology-entity-query",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "f2aba6db199f5b479340d7791cf8afebe532b160228c71a77e2cd9be18cafe44"
+      "digest": "0db3006f657e72d69231a6472d0fed992eda0a377856d2374ac52953243bdb24"
     },
     {
       "key": "ability:paper-trading-conversation",
@@ -197,9 +296,20 @@
       "versioning": "ability-version",
       "identity": {
         "id": "paper-trading-conversation",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "44d0a189321cd90fd53600c35d04a9a5a75040cf9e08ab5d1f48eba0f735bcd0"
+      "digest": "4b0209c2a7c250213ebf1e8d985f4863669cf05551f17c1efcc889320e022cc4"
+    },
+    {
+      "key": "ability:policy-interpretation",
+      "class": "spec",
+      "path": "abilities/policy-interpretation/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "policy-interpretation",
+        "version": "1.1.2"
+      },
+      "digest": "cbe3921d6c859cf19db750768d127f418791fe655b5f8c368e177642bdd07dbc"
     },
     {
       "key": "ability:policy-transmission-analysis",
@@ -208,9 +318,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "policy-transmission-analysis",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "52725839549492f2002cecd5b71b8663d7ea6e57fe0e337ac1c033c41e6ff894"
+      "digest": "8e305632368867a7cf17b9b9e07c91e4769edcc50cd6c0d64fa756a7a733e7a2"
     },
     {
       "key": "ability:stage-present",
@@ -219,9 +329,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "stage-present",
-        "version": "1.0.0"
+        "version": "1.0.2"
       },
-      "digest": "32566c3e98c79abd4525764519b6093e56350c7c13694e3d81592d0c0a01ffb4"
+      "digest": "af11e6d29c4f49178b2e7f1d75a6f0de0e43248fdc0adfe68a758a452ec17c57"
     },
     {
       "key": "ability:video-production",
@@ -230,9 +340,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "video-production",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "4faefe7fb7e4f8c2b119537e29cd4bd4b03ec6b4c9ac14e9363fed1cf73ba9ff"
+      "digest": "0193db40ca10b62257c12c6991c421c98f9d95b3448ee29dfe8db1f391fa1966"
     },
     {
       "key": "ability:voice-tts",
@@ -241,9 +351,9 @@
       "versioning": "ability-version",
       "identity": {
         "id": "voice-tts",
-        "version": "1.0.0"
+        "version": "1.0.2"
       },
-      "digest": "ee7cdd58297b28625bd9682f9b354c70c5e88cc3d07ba1196bac423333de7923"
+      "digest": "c413a1fc5b24415d935f0daa5d81fe3df3d636377f62233c288a71963c9dc06f"
     },
     {
       "key": "ability:wanxing-declare-run",
@@ -252,9 +362,20 @@
       "versioning": "ability-version",
       "identity": {
         "id": "wanxing-declare-run",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
-      "digest": "a5fe9bf13e08b8bdb659dd89cc07df03d8b0a1b244126fff061d68664d7fc4c5"
+      "digest": "8f1c97866cc38ce2de13983f1b171bfadfdd2df866317c0081c867750701d305"
+    },
+    {
+      "key": "ability:warehouse-count",
+      "class": "spec",
+      "path": "abilities/warehouse-count/ability.json",
+      "versioning": "ability-version",
+      "identity": {
+        "id": "warehouse-count",
+        "version": "1.1.0"
+      },
+      "digest": "160f33d21777a21aedf8141a396dd81d2b18b5658fa30018b607804d96898818"
     },
     {
       "key": "blueprint:ability-decision-model",
@@ -274,9 +395,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "ability-layer",
-        "version": "20"
+        "version": "42"
       },
-      "digest": "dea1452b547d01077a58a9e9eb88d7e264f83d7e2ea8cfe120ce26ab12e3abfe"
+      "digest": "0a4b558e48db9058d01c509dac29fb4abe98f7b2993c3736e88e74f277437bd2"
     },
     {
       "key": "blueprint:ability-training",
@@ -538,9 +659,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "facet",
-        "version": "4"
+        "version": "6"
       },
-      "digest": "91987540907d36aad6977841b8703fff1713a6cf0c1fe21423008db41839e661"
+      "digest": "ea9ecf2c2332bf9671f5d759138caf861956e7c6f2450f6f2bee1e44c07e7f4f"
     },
     {
       "key": "blueprint:facet-capability-assembly",
@@ -571,9 +692,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "facet-core",
-        "version": "44"
+        "version": "46"
       },
-      "digest": "740f81e69ed60889d61f495c7911de6d659af3bafe976ac31eb68ede0b436ada"
+      "digest": "435c379988c7597673cd2ee836a8358c7e7cb8d192950de6e828d79251be69c1"
     },
     {
       "key": "blueprint:facet-infra-observability",
@@ -681,9 +802,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "investment-research",
-        "version": "22"
+        "version": "23"
       },
-      "digest": "2bbba43ebfaac7e9959a4c63971f47fd1d5d5587b6dffbf8ed219c38d86712f2"
+      "digest": "55712aee4e0f9b3c4160cc7b3e83b5c6beeb8612383baea01b84088c7c36c651"
     },
     {
       "key": "blueprint:law-workbench",
@@ -736,9 +857,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "marketing",
-        "version": "19"
+        "version": "20"
       },
-      "digest": "26779170b36882a42138dcd6085619da012fadfaeb144754613ed673ce533ccf"
+      "digest": "94d072d1a461f367ce43bb4faaba76c77c41e623cbc97c53824885f83ca7049d"
     },
     {
       "key": "blueprint:memory-sharing",
@@ -780,9 +901,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "multi-machine-dev-fleet",
-        "version": "6"
+        "version": "7"
       },
-      "digest": "99229e558db53a7f77a76f7ca1af63e7a150ec6cf171ce6b44f34e084e05f589"
+      "digest": "a9d04ac20805f27ca81c0897fc5d6493d3ec57c4c630e36e56c574bf4f619675"
     },
     {
       "key": "blueprint:ops",
@@ -791,9 +912,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "ops",
-        "version": "21"
+        "version": "36"
       },
-      "digest": "f051c2497e62b146bcc5f02fbc8b5e7043cb7f3f7639ca35d1e1fcd333f3aa05"
+      "digest": "a58e4a4b2e43953d4dab6ecfba676e9d8bd7dbcb4d1dace8a576157fe1b0d18d"
     },
     {
       "key": "blueprint:pack-distribution",
@@ -945,9 +1066,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "wanxing",
-        "version": "44"
+        "version": "45"
       },
-      "digest": "fbfc219c4f9afe9738409d75842319d233eb4ae5fa63f83940dd1a2beab5a3b8"
+      "digest": "7c34a4a39a11f19bdf3562daa6cdc539062f8a09d5fec23c20e5bf3b9a79f201"
     },
     {
       "key": "blueprint:wanxing-runtime",
@@ -956,9 +1077,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "wanxing-runtime",
-        "version": "16"
+        "version": "18"
       },
-      "digest": "ae26395ef00a5590ef804348b0049b7ea9a6875e0d40dad68ab161baed1b75a4"
+      "digest": "8602edc03ccffcb6a489f644e4e6e11c518436af4d861c5779b0965045ee3aae"
     },
     {
       "key": "blueprint:wire-platform",
@@ -1011,9 +1132,9 @@
       "versioning": "blueprint-version",
       "identity": {
         "domain": "yizuo-platform",
-        "version": "4"
+        "version": "5"
       },
-      "digest": "0422ff15884187513f7cd7d16a5b5969934a2503b6a35fa2a3bb0840714c1e45"
+      "digest": "5c4262ba37efdf71ba5452be131d3e2355f5f33ccf78b5226e27c74bcc05c8cf"
     },
     {
       "key": "blueprint:yongyi-memory",

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ── us-wx-catalog-browse 真跑探针（vaas-wanxing MCP + 萬星公开目录面）──────────
+// ── us-wx-catalog-browse 真跑探针（vaas-wanxing MCP + 万星公开目录面）──────────
 //
 // 用法：node scripts/wanxing-catalog-browse-probe.mjs <root> <acc-wx-1|acc-wx-2>
 //
@@ -155,7 +155,7 @@ function runModelsVoicesProbe() {
   return `models_voices 经真实 fastmcp 客户端可调（tools=${out.tool_count}，listed=true）：${providerNames.length} providers / ${models.length} models / ${voices.length} voices，逐条含 model_id(public_model)/voice_id(voices[].id)/pricing(price_note)；样例 model_id=${sample.model_id} voice_id=${sample.voice_id} pricing=${sample.pricing}`;
 }
 
-// ── acc-wx-2：萬星公开目录面 · 按类别可筛 + 每条可展开看调用方式 ───────────
+// ── acc-wx-2：万星公开目录面 · 按类别可筛 + 每条可展开看调用方式 ───────────
 const CATALOG = [
   { category: "模型", slug: "packs-cat-model-a", agentPath: "/packs/cat-model/deployments/a", packId: "cat-model", name: "模型服务" },
   { category: "语音", slug: "packs-cat-voice-a", agentPath: "/packs/cat-voice/deployments/a", packId: "cat-voice", name: "语音服务" },

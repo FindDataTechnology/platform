@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 为 FACET Windows 安装包准备萬星词元本地直装依赖：
+// 为 FACET Windows 安装包准备万星词元本地直装依赖：
 //   resources/ciyuan/win32-x64/sub2api.exe
 //   resources/ciyuan/win32-x64/redis/redis-server.exe（及同目录 DLL）
 //

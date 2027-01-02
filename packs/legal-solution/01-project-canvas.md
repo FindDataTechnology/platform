@@ -1,6 +1,6 @@
 # 01 · 项目一页纸 · 法律领域解决方案（识律）
 
-> 领域 `legal` ｜ 项目 `legal-solution` ｜ 对应 FACET 领域 `serious-text`（识律）｜ 蓝图 `sources/product-blueprints/serious-text.yaml`（v8, 2026-12-27）｜ 素材包 v2 ｜ 更新 2026-12-28 ｜ 状态 draft
+> 领域 `legal` ｜ 项目 `legal-solution` ｜ 对应千面（FACET）领域 `serious-text`（识律）｜ 蓝图 `sources/product-blueprints/serious-text.yaml`（v8, 2026-12-27）｜ 素材包 v2 ｜ 更新 2026-12-28 ｜ 状态 draft
 
 ## 一句话
 
@@ -16,9 +16,9 @@
 
 | 角色 | 入口 | 核心诉求 | 对应 ability |
 |---|---|---|---|
-| 律师 / 企业法务 | FACET 领域页 `#/domains/serious-text`、识律 web、MCP | 检索与效力核查、合同审查、诉讼流程与文书、刑事/劳动、政策解读 | `legal-research`、`contract-review`、`civil-litigation`、`criminal-defense`、`labor-compensation`、`litigation-docs`、`policy-interpretation` |
+| 律师 / 企业法务 | 千面领域页 `#/domains/serious-text`、识律 web、MCP | 检索与效力核查、合同审查、诉讼流程与文书、刑事/劳动、政策解读 | `legal-research`、`contract-review`、`civil-litigation`、`criminal-defense`、`labor-compensation`、`litigation-docs`、`policy-interpretation` |
 | 普通用户 | `识律 · 法律自助` pack / 领域入口 | 用口语问消费维权、人身损害、治安应对、婚姻家事、和解与文书草稿 | `legal-selfhelp` |
-| AI agent / harness | FACET 能力目录 `#/abilities`、MCP 网关 | 找到唯一可调用的 ability / pack / skill，不猜、不漂移 | 8 个 ability 全部可由目录读模型解析 |
+| AI agent / harness | 千面能力目录 `#/abilities`、MCP 网关 | 找到唯一可调用的 ability / pack / skill，不猜、不漂移 | 8 个 ability 全部可由目录读模型解析 |
 | 复核者 / 运营 | 法律事项工作台（`law-workbench` 领域）、领域看板、`/solution` 验证页 | 看事项、运行、引证核验、交付物与证据新鲜度 | `serious-text-board`、`/api/solutions/serious-text/abilities`、`/api/solutions/legal/metrics` |
 
 ## Outcomes（可观测判据）
@@ -43,7 +43,7 @@
 
 | 指标 | 数值 | 口径 |
 |---|---|---|
-| 领域 | 1 | FACET `serious-text`（识律） |
+| 领域 | 1 | 千面 `serious-text`（识律） |
 | Agent Pack | 2 | `识律 · 法律工作台`（`G9yCxgu9RYC1MeR-Ci500g`）、`识律 · 法律自助`（`kIWhSZNDno-jsOk1e5yoNg`） |
 | Ability | 8 | professional 7 + self-service 1 |
 | Skill 席位 | 27（去重 25） | API `summary.skills` 按 pack 计数：工作台 18 + 自助 9；共享 2：`evidence-card-organizer`、`litigation-drafting` |
@@ -54,7 +54,7 @@
 
 ## 关键假设
 
-- **A1**：FACET 的「领域解决方案」使用统一 ability 层，而不是一子领域一 pack；用户可通过 `#/abilities` 跨域找能力、通过 `#/domains/serious-text` 看该领域全部能力。
+- **A1**：千面的「领域解决方案」使用统一 ability 层，而不是一子领域一 pack；用户可通过 `#/abilities` 跨域找能力、通过 `#/domains/serious-text` 看该领域全部能力。
 - **A2**：2 个 pack 是交付壳（agent + skills + MCP + 展示面），ability 是任务视角的聚合，可在不改 pack 的情况下重组（目录读模型生成，不在 pack 里写死）。
 - **A3**：所有引用必须带可回访出处与效力状态；人工复核是产品流程的一部分，不是可选项。
 - **A4**：当前 `sources/product-blueprints/serious-text.yaml` v8 仍描述旧 8 个 `packBindings` / 3 个面；本素材包以 2026-12-28 实时能力目录（`generated_at 2026-12-27T21:12:28Z`）为基线，蓝图 v9 对齐列入 N1（见 `08-roadmap-and-risks.md`）。
@@ -64,7 +64,7 @@
 
 | 日期 | 版本 | 变更 |
 |---|---|---|
-| 2026-12-28 | v1 | 首版：2 pack / 8 ability / 27 skill / 1 toolkit / 4+2 MCP；对接 FACET ability 目录与 domain dossier。 |
+| 2026-12-28 | v1 | 首版：2 pack / 8 ability / 27 skill / 1 toolkit / 4+2 MCP；对接千面 ability 目录与 domain dossier。 |
 | 2026-12-28 | v2 | 打磨：刷新 21:12Z 能力目录快照；更正 skill 计数（27 席位 / 去重 25，共享 2）；补 `law-workbench-matters` 独立素材包事实；验收陈述改为本包 gate（check-pack + verify-golden）。 |
 
 ## 读法（JSON / YAML 为什么手写、为什么短）

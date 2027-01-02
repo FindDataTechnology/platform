@@ -604,7 +604,7 @@ registerPackUsageRoutes(ctx);
 // Environment pool read face (virtualized-agent-environments). Read-only,
 // fail-closed: no `environmentPool` in ctx ⇒ the route answers 503.
 registerEnvironmentRoutes(ctx);
-// 萬星 connector PAT (connector-credentials) — same route family as the
+// 万星 connector PAT (connector-credentials) — same route family as the
 // registry credential endpoints.
 registerConnectorRoutes(ctx);
 // Connector BINDINGS (add-connector-bindings): the per-binding status face, the
@@ -791,7 +791,7 @@ app.locals.wakeMetrics = () => {
 };
 // Admin dashboard (agent-cluster-platform Phase 8)
 createAdminRoutes(app);
-// 谦面市场设备凭据 (facet-market-credentials, C1.1-B) — same family again:
+// FACET 市场设备凭据 (facet-market-credentials, C1.1-B) — same family again:
 // pair-by-bind-code, silent relogin, injection via credentialRef.
 registerFacetMarketRoutes(ctx);
 // 各线操作 MCP 凭据 (line-credentials): wire-customer / lex (browser silent
@@ -960,7 +960,7 @@ registerCellPackRoutes(ctx);
 // here over the shared internal credential (x-facet-token); the report returns
 // in one body and the doc of record stays on the facet side (D1).
 createTrialExecRoutes(app);
-// Fleet bridge (facet-agui-run-and-review): 谦面's AG-UI-typed run lifecycle
+// Fleet bridge (facet-agui-run-and-review): FACET's AG-UI-typed run lifecycle
 // SSE, resolved by (owner, packId). Same service credential as trial-exec.
 // Read-only — never a write, never a dispatch.
 createFleetBridgeRoutes(app, ctx);

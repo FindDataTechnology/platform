@@ -1,0 +1,40 @@
+{
+  "schema": "ability/1",
+  "id": "facet-pack-forge",
+  "name": "功能集铸造与合规改编",
+  "description": "发现可用 MCP 工具与技能、组装功能集 manifest 并做发布前校验；改编外部技能前先判定许可证与署名并换成平台工具。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "发现可用 MCP 工具与技能、组装功能集 manifest 并做发布前校验；改编外部技能前先判定许可证与署名并换成平台工具。",
+    "boundary": "迁移自 web/public/domains.json（domain=facet, packId=0RdQE184anPUaMhIvFwndA）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "facet-validate-guidance",
+      "content": "# Publish Pre-validation\n\n在发布新包或新版本前，先用 `facet_market_pack_validate` 做 dry-run 检查。\n\n## 用法示例\n\n```json\n{\n  \"manifest\": {\n    \"name\": \"我的法律助手\",\n    \"description\": \"...\",\n    \"skills\": [...],\n    \"mcpServers\": [{ \"registryName\": \"fd-open-data-mcp\", \"allowTools\": [...] }]\n  }\n}\n```\n\nvalidate 会返回 `{valid: true/false, errors: [...]}`，错误清单会指明需要修正的问题（如 allowTools 格式、技能名合法性等）。\n\n验证通过后才能调用 `facet_market_pack_publish`。\n"
+    },
+    {
+      "name": "facet-forge-assembly",
+      "content": "---\nname: facet-forge-assembly\ndescription: 在 FACET 把想法铸成功能集（pack）：先发现可用的 MCP 工具与技能，再组装 manifest（内联技能 + MCP 引用 + 角色），预校验通过后发布。用户要「做一个功能集/预设套件/上架」「把某能力打包给用户装」「我有个想法想做成 AI 助手」时使用。\n---\n\n# 铸一个功能集（facet-forge-assembly）\n\nFACET（facet）是寻数的功能集市场。一个 **pack** 装进用户的壹座后带来三样东西：\n\n| 装进去的 | 用户在哪看到 | 是什么 |\n|---|---|---|\n| 技能（skills） | 设置 → 技能 | 内联的方法论文本，模型按它工作 |\n| MCP 服务器引用 | 设置 → MCP | 指向平台在册的 MCP server（**不能自带端点**） |\n| 角色（agents） | 对话选择器 | persona，只定人格不定模型 |\n\n你的工作不是写代码，是把**一件事该怎么做**写成技能，接上**已经存在的数据/能力**，摆好**谁来说**。\n\n## 零、先想清楚三件事（别急着组 manifest）\n\n1. **给谁用、解决什么问题**——一句话能说完吗？说不完就是两个 pack。\n2. **数据/能力从哪来**——平台在册的 MCP 里有现成的吗？（→ 第一步）没有的话，这个 pack 做不成，\n   v1 不允许自带端点。\n3. **别人是不是已经做过了**——（→ 第二步查重）有近似的，做差异化或就别做。\n\n## 一、发现可用的料\n\n**找工具**（要什么能力）：\n\n```\nmcp__airegistry-tools__search_registry        # 语义搜索，主力：一句话描述你需要的\nmcp__airegistry-tools__list_services          # 列全部 server（含各自工具清单）\nmcp__airegistry-tools__get_skill_content      # 读某个技能的完整内容\n```\n\n- `search_registry` 是首选——用**自然语言描述你需要的能力**，它跨 server/tool/agent/skill 排序返回。\n- 结果只包含**你自己有权用**的东西（按你的身份裁剪）。\n- 注意：`intelligent_tool_finder` 已废弃，别用。\n\n**判定标准**：能在结果里点名具体的 `server` + `tool`，才算找到料。找不到就如实告诉用户\n\"这个能力平台上还没有\"，**不要**编一个工具名塞进 manifest。\n\n## 二、查重（强制，不是建议）\n\n发布前**必须**查一次：\n\n```\nmcp__facet-market-mcp__facet_market_pack_browse    # search=\"关键词\" 语义/字面匹配名称与描述\n```\n\n**必须把结果呈现给用户**：已有几个近似的？你的差异在哪？如果已有 3 个以上高度重叠的，\n先跟用户确认要不要继续。市场里重复供给是真实成本（用户要在货架上挑）。\n\n## 三、组装 manifest\n\n完整字段与限额见 `references/manifest-limits.md`（**发布前必读**，超限会被拒）。\n最小可用骨架见 `references/manifest-skeleton.json`。\n\n四个要点：\n\n1. **技能 content 是全文**（含 frontmatter），单技能 ≤64KiB。技能名匹配 `[A-Za-z0-9._-]{1,64}`。\n2. **技能里点名 MCP 工具必须用完整形态** `mcp__<server>__<tool>`——模型只认这个。用到哪个\n   server 就必须在 `mcpServers` 里声明它。\n3. **`allowTools` 收窄到真正要用的工具**（可选但强烈建议）：不写=给用户全部工具，\n   写=只给这几个，权限面更干净，也更好解释。\n4. **角色 persona 只写人格与工作方式**——不能带 model/baseUrl/apiKey。\n\n给 pack 起名与写描述：**描述决定用户能不能在货架上找到它**，写清\"给谁、解决什么、数据从哪来\"。\n\n## 四、预校验（发布前的硬门）\n\n```\nmcp__facet-market-mcp__facet_market_pack_validate   { manifest }\n```\n\n返回 `{valid, errors, caller}`：\n\n- `errors` 为**全量**（一次给全部问题，不用反复试）。每项就是发布时会被拒的原始判词\n  （含 `code`、`toolGate` 标记）——**原样转述给用户，不要改写**。\n- `caller.publishEligible=false` 表示当前身份还不能发布（需要创作者身份）。\n  **要和用户明说**，不要让 `valid:true` 造成\"已经能发了\"的错觉。\n- 这个调用**不会**发布、不占配额，可以放心多跑几轮改到 `valid:true`。\n\n**常见不过门的原因**：\n\n| 判词关键词 | 意思 | 怎么办 |\n|---|---|---|\n| `Invalid manifest` + 具体字段 | 结构/限额问题 | 按 entry 与字段名改，见 references/manifest-limits.md |\n| `pack-files-disabled` | 带辅助文件的包在当前市场未开门 | 去掉 files，或告知平台运营 |\n| `toolGate` / `does not expose declared tool` | 声明的工具名对不上 registry 快照 | 用发现工具核对准确工具名；确认该 server 已上牌 |\n| `Creator group required` | 身份不是创作者 | 申请创作者身份（见下） |\n\n**发布还需要创作身份**：FACET 目前是邀请制——请联系平台开通 `creators` 组。\n（对话中发现的 `caller.publishEligible` 就是这个开关的读数。）\n\n## 五、发布\n\n```\nmcp__facet-market-mcp__facet_market_pack_publish    { manifest }              # 新建\nmcp__facet-market-mcp__facet_market_pack_publish    { manifest, packId }      # 发新版本\n```\n\n**发布前必须做的三件事**（缺一不可）：\n\n1. `validate` 已返回 `valid:true`；\n2. **把 manifest 摘要复述给用户**并得到明确同意——至少包含：包名、技能清单（名+一句话）、\n   MCP 清单（server + 工具数）、角色名、是新建还是续版；\n3. 用户明确说了「发布」（\"好\"/\"可以\"不构成确认）。\n\n**续版前先确认归属**：`facet_market_pack_read { id }` 看是不是你自己发布的（不是作者会被拒）。\n\n**发布后的两件事**：\n\n- 默认 **public**（匿名可见）。要改成私享：告诉用户去壹座 → 设置 → 功能集 → 我的创作 → 该包 → 可见性。\n- 提醒用户走一遍 `facet-forge-acceptance` 的自查（**发布 ≠ 可用**）。\n\n## 六、跟用户怎么说话\n\n- 用**用户的语言**说事，别暴露内部机制（registry 快照、组门控这些词对创作者是噪音）。\n- 报问题时报**它怎么办**，不是它为什么发生：不说\"tool_list 快照滞后\"，说\"这个工具名还没在平台上登记好，我们换个已登记的写法\"。\n- 用户的想法太空（\"做个金融助手\"）时，**先问三个问题**（给谁/解决什么/数据哪来），别直接开写。\n\n## 参考\n\n- `references/manifest-limits.md` — 全部字段、限额、常见拒绝原因（发布前必读）\n- `references/manifest-skeleton.json` — 最小可用骨架（复制后改）\n- `references/three-step-guide.md` — 三步使用指南模板（装了之后怎么用）\n- 技能改编（用别人的技能做底子）→ 同包技能 `facet-forge-adaptation`\n- 发布后自查 → 同包技能 `facet-forge-acceptance`\n"
+    },
+    {
+      "name": "facet-forge-adaptation",
+      "content": "---\nname: facet-forge-adaptation\ndescription: 把别人的技能（GitHub 开源技能、外部技能市场条目、FACET 已上架 pack 里的技能）改编成自己的功能集内容时的合规与改编方法：许可证能不能用、怎么署名、怎么把数据环节换成平台工具。用户说\"照着这个开源项目做一个\"\"把这个技能抄过来改改\"\"参考某某套件\"时使用。\n---\n\n# 改编别人的技能（facet-forge-adaptation）\n\n用户经常想拿现成的技能做底子。\"参考\"和\"抄\"之间有条线，这条线**由许可证划**，不由感觉划。\n\n## 一、先分类：这个来源能不能用\n\n| 来源 | 能不能改编 | 怎么处理 |\n|---|---|---|\n| 公开仓技能（GitHub 等） | **看 LICENSE**（见第二节） | 过门后按第三、四节改编 |\n| 外部技能市场货架（壹座扩展市场里的外部条目） | ✅ 可参考 | 条目自带来源与审校标记；**仍要查原始许可** |\n| FACET 其他创作者 pack 里的技能 | ⚠️ **默认不许** | 见第五节 |\n| 用户自己写的/自己拥有的 | ✅ | 直接用 |\n\n## 二、公开仓许可证门（硬门，不过就走人）\n\n**查上游的 LICENSE 文件**。分三类：\n\n| LICENSE | 判断 |\n|---|---|\n| MIT / Apache-2.0 / BSD / ISC | ✅ 可改编，**保留版权声明与许可证全文** |\n| GPL / AGPL / LGPL | ⚠️ 可改编但有传染性——**先问平台运营**（我们的产物是商业供给面） |\n| **CC BY-NC-ND** | ❌ **不可**（禁演绎 + 非商业，两条都踩） |\n| **无 LICENSE 文件** | ❌ **不可**（默认保留全部权利） |\n| 自定义/看不懂 | ❌ 不可，**除非用户能证明他有权** |\n\n**没有 LICENSE 不等于可以白用**。这种时候正确的做法是：\n\n1. 如实告诉用户：\"这个仓库没有许可证，法律上默认不可改编。\"\n2. 给出两条路：联系原作者求授权 / 我们从头写一份方法论（可以借鉴思路，不复制文本）。\n3. **不要**\"改几个字\"就当自己的——这是最常见的越线方式。\n\n## 三、改编的核心动作\n\n改编不是抄一遍改措辞。**保留方法论，替换数据环节**：\n\n| 上游技能里 | 改成 |\n|---|---|\n| 调某 API / 某 SDK 的代码 | 换成本平台在册 MCP 工具的调用（用发现工具查） |\n| `pip install` / `npm i` 的依赖 | 去掉——技能里不能带执行依赖 |\n| 上游自己的数据源 | 平台在册 server 的对应数据面 |\n| 硬编码的路径/凭据 | 全部删掉（技能正文里**绝不能**出现真实凭据、IP、内网地址） |\n\n**为什么这是核心价值**：上游技能的价值是\"怎么做这件事\"的方法论；数据从哪来是平台的事。\n把方法论接上平台的真数据，才是可用的 pack；直接照搬会得到一个跑不起来的空壳。\n\n## 四、改编稿必须带的三样\n\n每一份改编稿都要有（这不是形式，是护栏）：\n\n**1. attribution 块**（写在技能开头）：\n\n```markdown\n> 改编自 <来源仓 URL> 的 <技能名>（许可证：<LICENSE>，版权归原作者）。\n> 本稿保留了原方法论，数据获取环节改为本平台 MCP 工具。\n```\n\n**2. 降级路径**——数据取不到时怎么办：\n\n```markdown\n数据未连接或取不到时，如实说明\"这项数据当前取不到\"，**不得**凭记忆或推测给出数字。\n```\n\n**3. 防编造硬约束**（按领域写具体）：\n\n```markdown\n所有数字必须来自工具实取并标注来源；未取到的项写「待核」，不得估算。\n引用条款/案例必须实取原文，不得凭印象引用。\n```\n\n## 五、FACET 其他创作者的 pack：默认不许抄\n\n`facet_market_pack_read` 能看到别人 pack 里技能的全文——**看到不等于可以复制**。\nmanifest 目前没有许可证字段，别人没给许可，默认就是不许。\n\n**可以做的**：学它的**结构**（怎么分技能、怎么组织提示、怎么接工具）。\n**不可以做的**：复制它的文本内容。\n\n用户说\"参考 XX 套件\"时：看结构、聊思路，文本自己写。**或者更简单——直接联系那位创作者**\n拿许可（FACET 详情页有作者信息）。\n\n## 六、做完之后\n\n改编稿和原创稿走**同一道门**：组装（`facet-forge-assembly`）→ 预校验 →\n发布前复述 + 用户确认 → 发布 → 自查（`facet-forge-acceptance`）。\n\n额外检查一项：**技能正文里不得残留上游的内网信息**。改完 grep 一遍\n（IP、域名、令牌前缀、上游账号名）。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Restored from the live FACET registry manifest; the source manifest declares no deterministic verifier. Labels require human or ai_reviewer review, not deterministic gold."
+  }
+}

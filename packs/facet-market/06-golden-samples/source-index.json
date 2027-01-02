@@ -33,7 +33,7 @@
   "staleSolves": [],
   "demo": {
     "hasPrompt": true,
-    "prompt": "在谦面市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
+    "prompt": "在千面（FACET）市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
     "expectedPreview": "{\"total\":167,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略工坊\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易套件\",\"category\":\"wire\"}]}"
   },
   "honestLimits": "只含目录快照与蓝图原文，不含线上实时回执、工具清单全量或运行日志；需要端到端证据时另行实跑。"

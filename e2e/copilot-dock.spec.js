@@ -15,11 +15,11 @@ import { pinLocaleEn } from "./helpers.js";
 
 const FACET_BOARD = {
   line: "facet",
-  title: "谦面",
+  title: "FACET",
   originUrl: "https://facet.finddatatech.cloud",
   blocks: [{ id: "overview_metrics", type: "metrics", title: "概览", data: { weeklyActivePacks: 0, totalInstalls: 0 } }],
 };
-const ASSISTANT = { line: "facet", copilot: { agentId: "facet-assistant", agentName: "谦面助手", packId: "qCEI", packName: "谦面助手" } };
+const ASSISTANT = { line: "facet", copilot: { agentId: "facet-assistant", agentName: "FACET 助手", packId: "qCEI", packName: "FACET 助手" } };
 const NO_ASSISTANT = { line: "facet", copilot: null };
 
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -118,11 +118,11 @@ test("focused assistant: URL carries preset, the embed sends set_agent once and 
   // re-applies until the value sticks — the same defence the file's own header
   // documents for `current_agent`.
   await seedAgent(frame, "facet-assistant", {
-    agents: [{ id: "local", name: "Local" }, { id: "facet-assistant", name: "谦面助手" }],
+    agents: [{ id: "local", name: "Local" }, { id: "facet-assistant", name: "FACET 助手" }],
     pendingConfig: null,
   });
   await expect(frame.getByTestId("copilot-focus")).toHaveAttribute("data-state", "focused");
-  await expect(frame.getByTestId("copilot-focus")).toContainText("谦面助手");
+  await expect(frame.getByTestId("copilot-focus")).toContainText("FACET 助手");
   // Still exactly one switch: a focused embed never re-sends.
   expect(await sentAgents(frame)).toHaveLength(1);
   // Board context sits beside the focus segment and stays clearable.
@@ -192,7 +192,7 @@ test("no assistant installed: no preset, no specialist offer, nothing sent", asy
 
 // ── Market tab carries the facet line (add-facet-copilot) ────────────────────
 // The pack market surface (/packs — the route the dissolved agents hub's Market
-// tab became) opens the dock with the facet line: the focused 谦面助手 preset
+// tab became) opens the dock with the facet line: the focused FACET 助手 preset
 // rides the URL exactly like the board path, and the inspected pack reaches the
 // embed's context bar via the dock's postMessage.
 
@@ -255,7 +255,7 @@ test("market tab: the dock carries the facet line and the pack context flows int
   const bar = frame.getByTestId("copilot-context-bar");
   await expect(bar).toBeVisible({ timeout: 15000 });
   await seedAgent(frame, "facet-assistant", {
-    agents: [{ id: "local", name: "Local" }, { id: "facet-assistant", name: "谦面助手" }],
+    agents: [{ id: "local", name: "Local" }, { id: "facet-assistant", name: "FACET 助手" }],
     pendingConfig: null,
   });
   await expect(frame.getByTestId("copilot-focus")).toHaveAttribute("data-state", "focused", { timeout: 15000 });
@@ -300,7 +300,7 @@ test("no line context, no dock entry: /chat and /knowledge render no trigger", a
   // scope-copilot-dock-to-line-surfaces D1: the trigger is page-held, and only
   // surfaces that resolve a line mount it. Those pages used to grow a global
   // FAB that opened a context-free second conversation — the thing the change
-  // removes. The 萬星 copilot owns the conversation entry there.
+  // removes. The 万星 copilot owns the conversation entry there.
   await page.goto("/chat");
   await expect(page.getByTestId("copilot-fab")).toHaveCount(0);
 

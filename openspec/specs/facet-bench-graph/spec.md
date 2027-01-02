@@ -1,7 +1,7 @@
 # facet-bench-graph Specification
 
 ## Purpose
-谦面的本体图必须如实表达跨域引用：外部端点不是本域节点，但也不能消失或伪装成本域实体。
+FACET 的本体图必须如实表达跨域引用：外部端点不是本域节点，但也不能消失或伪装成本域实体。
 
 ## Requirements
 

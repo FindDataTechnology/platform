@@ -31,6 +31,17 @@ RUN test -d /opt/browser-mcp/ms-playwright \
     && test -z "$(ls /opt/browser-mcp/ms-playwright | grep headless_shell || true)" \
     && echo "browser: single chromium, no headless_shell"
 
+# 入口：browser-mcp-entry（ability-cloud-split 2.3）把 --config 的生成与 CLI argv
+# 复用 lib/browser-runtime.js（与 browser-lane-service 同一份 resolveBrowserLaunchConfig /
+# upstreamArgs），所以 tool-browser 镜像自己就能起 playwright MCP —— 平台 Pod 用这个镜像
+# 作为一个独立容器跑它，browser-lane 经 BROWSER_SHARED_UPSTREAM_URL 接上去，平台镜像里
+# 不再需要 /opt/browser-mcp。
+# package.json 带 "type":"module"：lib/browser-runtime.js 是 ESM，落进镜像的不一定
+# 有最近的 package.json（别赌 Node 的语法检测）。
+COPY docker/browser-runtime-package.json /opt/browser-runtime/package.json
+COPY lib/browser-runtime.js /opt/browser-runtime/lib/browser-runtime.js
+COPY docker/browser-mcp-entry.mjs /opt/browser-runtime/docker/main.mjs
+
 USER node
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["node", "/opt/browser-mcp/node_modules/@playwright/mcp/cli.js", "--help"]
+CMD ["node", "/opt/browser-runtime/docker/main.mjs"]

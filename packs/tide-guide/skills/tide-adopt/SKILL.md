@@ -5,7 +5,7 @@ allowed-tools: Bash(node:*), Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.69.0"
+  version: "1.70.0"
 ---
 
 # 存量项目 Tide 化（tide-adopt）

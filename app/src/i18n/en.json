@@ -14,7 +14,7 @@
     "chat": "Chat",
     "work": "Work",
     "whereChat": "This runs on this phone — direct single-turn",
-    "whereWork": "This runs through Qianmian — dispatched to your team",
+    "whereWork": "This runs through FACET — dispatched to your team",
     "whereWorkLocked": "Dispatch needs the team control plane first"
   },
   "chatmode": {
@@ -50,9 +50,9 @@
   "dispatch": {
     "title": "Dispatch work",
     "entry": "Dispatch",
-    "readyShort": "via Qianmian",
+    "readyShort": "via FACET",
     "notReadyShort": "needs the team control plane",
-    "subtitle": "Teams are dispatched through Qianmian, the control plane that knows your account and packs.",
+    "subtitle": "Teams are dispatched through FACET, the control plane that knows your account and packs.",
     "needsPairing": "Pair your instance first — dispatch carries your account identity.",
     "needsDispatch": "Dispatch needs the team control plane. It is not connected yet, so this entry stays read-only and never claims a job was dispatched.",
     "packLabel": "Pack",

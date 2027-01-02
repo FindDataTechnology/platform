@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { sprintMain, packetWhitespaceFailure } from "../facet/cli/sprint-commands.mjs";
+import { sprintMain, packetWhitespaceFailure, spawnFacetTurn } from "../facet/cli/sprint-commands.mjs";
 import { appendCiRun, integrationHeadSha } from "../lib/tide-ci-release.js";
 import { TIDE_ACP_STARTUP_TIMEOUT_MS_DEFAULT, withTideAcpStartupTimeout } from "../lib/tide-acp-env.js";
 import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult, resolveSprintName, buildPacketPrompt, classifySprintFailure, failureInfoOfPacket } from "../lib/facet-sprint.js";
@@ -144,6 +144,11 @@ test("classifySprintFailure categorizes retryable and terminal failures", () => 
   assert.deepEqual(classifySprintFailure("facet: ACP session/prompt SSE open failed: HTTP 200"), { kind: "transient", retryable: true });
   assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "facet: ACP session/prompt Local execution is unavailable. Please try again." }), { kind: "transient", retryable: true }, "ACP local-execution blip previously stored as candidate is retried");
   assert.deepEqual(classifySprintFailure("agent gave up without a recognizable runtime problem"), { kind: "candidate", retryable: false });
+  assert.deepEqual(classifySprintFailure("facet chat failed"), { kind: "transient", retryable: true }, "silent chat exit is a runtime failure, not a bad task");
+  assert.deepEqual(classifySprintFailure("facet chat failed (exit code 1)"), { kind: "transient", retryable: true });
+  assert.deepEqual(classifySprintFailure("facet chat failed (signal SIGKILL)"), { kind: "transient", retryable: true });
+  assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "facet chat failed" }), { kind: "transient", retryable: true }, "2027-01-01 storm packets stored as candidate are released for one auto-retry");
+  assert.deepEqual(classifySprintFailure("agent said: facet chat failed before"), { kind: "candidate", retryable: false }, "the rule only matches the synthetic silent-exit message at the start of the text");
   assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "ERR_MODULE_NOT_FOUND" }), { kind: "infra", retryable: true }, "stale candidate classification is upgraded when the error text is retryable");
   assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "facet: ACP initialize failed: ACP initialize timed out after 30000ms" }), { kind: "systemic", retryable: true }, "historical ACP initialize timeout miscandidate is retried");
   assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "agent gave up without a recognizable runtime problem" }), { kind: "candidate", retryable: false }, "genuine candidate failure stays terminal");
@@ -2099,5 +2104,32 @@ test("integration whitespace gate judges the packet's own commit, not the lineag
     );
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("spawnFacetTurn restarts the turn clock once the ACP session is ready (init-gate wait is not work budget)", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-turn-ready-"));
+  const script = path.join(dir, "fake-chat.mjs");
+  const marker = path.join(dir, ".facet-acp-sessions.json");
+  // 假 chat：300ms 时（相当于 init 闸放行、session/new 建好）写 ready 标记；2700ms 才退出。
+  fs.writeFileSync(script, `
+import fs from "node:fs";
+const marker = process.argv[2];
+if (marker !== "none") setTimeout(() => { fs.writeFileSync(marker, JSON.stringify({ sid: "s1" })); }, 300);
+setTimeout(() => { console.log(JSON.stringify({ ok: true, text: "SPRINT_RESULT: DONE" })); process.exit(0); }, 2700);
+`.trimStart());
+  try {
+    // 没有 ready 标记：2000ms 超时到点杀掉（2700ms 的完成来不及）。
+    const killed = await spawnFacetTurn({ facetScript: script, args: ["none"], cwd: dir, timeoutMs: 2000, env: process.env });
+    assert.equal(killed.timedOut, true, "without a ready marker the turn timeout still fires");
+    // 有 ready 标记：300ms 写标记 → 1s 轮询看到后重置计时器（到 ~3000ms），2700ms 完成。
+    const out = await spawnFacetTurn({
+      facetScript: script, args: [marker], cwd: dir, timeoutMs: 2000, env: process.env,
+      readyMarker: marker, readySince: Date.now(),
+    });
+    assert.equal(out.timedOut, false, "timeout must be reset after the session becomes ready");
+    assert.equal(out.ok, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

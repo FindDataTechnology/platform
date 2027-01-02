@@ -1,7 +1,7 @@
 # mobile-chat-and-work-modes Specification
 
 ## Purpose
-移动端的双模式执行拓扑：把"轻对话"和"重派活"落到两个明确的执行位置——聊天模式由手机直连 LLM 完成、不启动任何实例；工作模式把任务经谦面（控制面）派给壹座执行。两者边界清晰，谁不冒充谁。
+移动端的双模式执行拓扑：把"轻对话"和"重派活"落到两个明确的执行位置——聊天模式由手机直连 LLM 完成、不启动任何实例；工作模式把任务经 FACET（控制面）派给壹座执行。两者边界清晰，谁不冒充谁。
 
 ## Requirements
 
@@ -33,13 +33,13 @@
 - **WHEN** 设备离线且未内置本地模型
 - **THEN** 聊天模式说明当前不可用（因为需要网络），而不是卡住或伪装成在思考
 
-### Requirement: 工作模式经谦面派活，手机不直连执行体
+### Requirement: 工作模式经 FACET 派活，手机不直连执行体
 
-工作模式 SHALL 把任务交给**谦面**作为控制面（它负责识别用户、可用 pack、目标团队），由谦面驱动壹座执行；手机 MUST NOT 直接向执行体（cell/fleet）发起执行写操作。完成与待批 SHALL 回到手机（推送或可轮询的收件面）。工作模式 SHALL 与聊天模式互不冒充：聊天模式的单轮对话 MUST NOT 被计为一次派活，工作模式的团队执行 MUST NOT 被降级成手机本地单轮。
+工作模式 SHALL 把任务交给**FACET**作为控制面（它负责识别用户、可用 pack、目标团队），由 FACET 驱动壹座执行；手机 MUST NOT 直接向执行体（cell/fleet）发起执行写操作。完成与待批 SHALL 回到手机（推送或可轮询的收件面）。工作模式 SHALL 与聊天模式互不冒充：聊天模式的单轮对话 MUST NOT 被计为一次派活，工作模式的团队执行 MUST NOT 被降级成手机本地单轮。
 
 #### Scenario: 派活走控制面
 - **WHEN** 用户在工作模式派一支团队去完成一项多步任务
-- **THEN** 请求经谦面（带用户身份与目标 pack/团队）转给壹座执行，手机不直接调执行端点
+- **THEN** 请求经 FACET（带用户身份与目标 pack/团队）转给壹座执行，手机不直接调执行端点
 
 #### Scenario: 完成与待批回到手机
 - **WHEN** 一次工作模式的派活完成或需要用户拍板
@@ -49,9 +49,9 @@
 - **WHEN** 用户在聊天模式问一句话
 - **THEN** 它不创建任何团队/派活记录；反之工作模式的执行不被当作聊天单轮在本地完成
 
-### Requirement: 工作模式派活只走谦面 dispatch 契约
+### Requirement: 工作模式派活只走 FACET dispatch 契约
 
-手机工作模式的派活请求 SHALL 对准谦面的 `POST /api/facet/mobile/dispatch`（路径与形状作为下一条 `facet-mobile-dispatch` 的客户端输入）：`Authorization: Bearer <kind="app" 的配对 token>`，请求体 `{packId, params:{task,…}, version?}`，成功响应 `{fleetId, streamUrl}`；`not-deployed`/`pack_missing`/`unauthorized`/`unreachable` SHALL 原样呈现。执行实况与待批的来源 SHALL 是成功响应给出的 `streamUrl`（谦面转发的 AG-UI SSE）与 `GET /api/facet/mobile/inbox`（owner-only 口径），拍板沿用既有 `answerDecision` 语义。客户端 MUST 在响应含非空 `fleetId` 前视为未派活。
+手机工作模式的派活请求 SHALL 对准 FACET 的 `POST /api/facet/mobile/dispatch`（路径与形状作为下一条 `facet-mobile-dispatch` 的客户端输入）：`Authorization: Bearer <kind="app" 的配对 token>`，请求体 `{packId, params:{task,…}, version?}`，成功响应 `{fleetId, streamUrl}`；`not-deployed`/`pack_missing`/`unauthorized`/`unreachable` SHALL 原样呈现。执行实况与待批的来源 SHALL 是成功响应给出的 `streamUrl`（FACET 转发的 AG-UI SSE）与 `GET /api/facet/mobile/inbox`（owner-only 口径），拍板沿用既有 `answerDecision` 语义。客户端 MUST 在响应含非空 `fleetId` 前视为未派活。
 
 #### Scenario: 成功以 fleetId 为准
 - **WHEN** dispatch 返回 HTTP 200 但缺少非空 fleetId

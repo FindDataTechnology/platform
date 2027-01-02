@@ -1,4 +1,4 @@
-# pack 与集群市场的多语言供给 · paas/谦面侧需求书
+# pack 与集群市场的多语言供给 · paas/FACET 侧需求书
 
 > 交付对象：paas 实施者。来源：2026-10-27 产品线叙面会话——用户裁决明确：
 > 「多语言要支持、但中国主市场，命名符合中国用户使用习惯」。即**中文是默认主轨
@@ -15,7 +15,7 @@
 当前 pack 形态的全链都只有单一语言：
 
 - **manifest 层**：`name`/`description`/`tagline`/`guide.steps` 是纯字符串，无 locale 维度；
-- **市场条目层**：市场 API 返回单名字段，壹座「设置→功能集」与谦面市场页没有按语言渲染的路径；
+- **市场条目层**：市场 API 返回单名字段，壹座「设置→功能集」与 FACET 市场页没有按语言渲染的路径；
 - **内容层**：SKILL.md 正文、persona 文本、集群模板岗位描述只有一份（现全为中文）；
 - **铸造工具链**：`facet-pack-builder` 的 validate 只检字符串上限，没有「主轨必填、副轨可选、逐 locale 校验」的规则。
 
@@ -67,7 +67,7 @@
 ## 6. 与既有资产的锚
 
 - manifest 形状契约主体：paas `lib/pack-manifest.js`（PACK_LIMITS）+ facet-pack-builder `validate_manifest.py`（真校验器）。
-- 市场/商店渲染：壹座「设置→功能集」+ 谦面市场条目端点（台账在 MCP-REGISTRY）。
+- 市场/商店渲染：壹座「设置→功能集」+ FACET 市场条目端点（台账在 MCP-REGISTRY）。
 - 改名批次源：`fleet-packs/` 仓（六共用包+八舰模板），铸造配方见其 README，packId 台账不动。
 
 ## 7. 配套（不需要本单做的）

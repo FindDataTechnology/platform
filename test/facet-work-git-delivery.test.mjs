@@ -258,3 +258,59 @@ test("integrateGitDelivery refuses a diverged canonical repo", () => {
   assert.equal(res.ok, false);
   assert.equal(res.code, "DELIVERY_BASE_DIVERGED");
 });
+
+test("domain scope gate refuses out-of-domain files before merging and accepts in-scope deliveries", () => {
+  const { root, origin } = setupOrigin();
+  const nodeDir = cloneFrom(origin, path.join(root, "node-scope"));
+  const centralDir = cloneFrom(origin, path.join(root, "central-scope"));
+  const env = {
+    FACET_WORK_GIT_DELIVERY: "1",
+    FACET_WORK_GIT_REMOTE: "origin",
+    FACET_WORK_GIT_BASE_REF: "main",
+  };
+  const prepare = prepareGitDeliveryWorkspace({ cwd: nodeDir, env });
+  assert.equal(prepare.ok, true);
+
+  // Touch one owned file and one file outside the domain's globs.
+  fs.mkdirSync(path.join(nodeDir, "packages", "facet-kernel", "src"), { recursive: true });
+  fs.writeFileSync(path.join(nodeDir, "packages", "facet-kernel", "src", "work.js"), "// owned\n");
+  fs.writeFileSync(path.join(nodeDir, "README.md"), "changed by mistake\n");
+  const delivered = deliverGitWorkspaceChanges({ cwd: nodeDir, taskId: "task-scope", nodeId: "n", env, baseSha: prepare.baseSha });
+  assert.equal(delivered.ok, true);
+
+  const beforeHead = git(centralDir, ["rev-parse", "HEAD"]).trim();
+  const refused = integrateGitDelivery({
+    repoRoot: centralDir,
+    taskId: "task-scope",
+    remoteUrl: origin,
+    env,
+    domainId: "kernel",
+    scopePaths: ["packages/facet-kernel/**"],
+  });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.code, "DOMAIN_SCOPE_VIOLATION");
+  assert.equal(refused.domainId, "kernel");
+  assert.deepEqual(refused.outside, ["README.md"]);
+  assert.equal(git(centralDir, ["rev-parse", "HEAD"]).trim(), beforeHead, "refused merge leaves HEAD untouched");
+  assert.equal(fs.existsSync(path.join(centralDir, "packages", "facet-kernel", "src", "work.js")), false);
+
+  // A second delivery that stays inside the domain globs integrates normally.
+  const prepare2 = prepareGitDeliveryWorkspace({ cwd: nodeDir, env });
+  assert.equal(prepare2.ok, true);
+  fs.mkdirSync(path.join(nodeDir, "packages", "facet-kernel", "src"), { recursive: true });
+  fs.writeFileSync(path.join(nodeDir, "packages", "facet-kernel", "src", "work.js"), "// owned and clean\n");
+  const delivered2 = deliverGitWorkspaceChanges({ cwd: nodeDir, taskId: "task-scope-ok", nodeId: "n", env, baseSha: prepare2.baseSha });
+  assert.equal(delivered2.ok, true);
+  const integrated = integrateGitDelivery({
+    repoRoot: centralDir,
+    taskId: "task-scope-ok",
+    remoteUrl: origin,
+    env,
+    domainId: "kernel",
+    scopePaths: ["packages/facet-kernel/**"],
+  });
+  assert.equal(integrated.ok, true);
+  assert.equal(integrated.integrated, true);
+  assert.equal(integrated.domainId, "kernel");
+  assert.deepEqual(integrated.files, ["packages/facet-kernel/src/work.js"]);
+});

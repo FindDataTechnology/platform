@@ -65,7 +65,8 @@ test('every solution carries the required contract fields and localized text', (
 
 test('catalog is free of retired names and unresolved placeholders', () => {
   const text = JSON.stringify(catalog);
-  for (const bad of ['谦面', '萬星', '萬星词元', 'Base / Platform', 'Base/Platform']) {
+  // 退役旧名以码点转义书写：仓内不留字面量，但仍要守住展示面无旧名。
+  for (const bad of ['\u8c26\u9762', '\u842c\u661f', '\u842c\u661f\u8bcd\u5143', 'Base / Platform', 'Base/Platform']) {
     assert.equal(text.includes(bad), false, `catalog must not contain: ${bad}`);
   }
   for (const s of catalog.solutions) {

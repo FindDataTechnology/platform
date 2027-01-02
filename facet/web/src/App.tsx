@@ -67,6 +67,8 @@ const ObjectDocDetailView = lazy(() => import("./ObjectDocsView").then((m) => ({
 const FleetsView = lazy(() => import("./FleetsView").then((m) => ({ default: m.FleetsView })));
 const ExposeView = lazy(() => import("./ExposeView").then((m) => ({ default: m.ExposeView })));
 const RbacView = lazy(() => import("./RbacView").then((m) => ({ default: m.RbacView })));
+// 凭据（credential ability）：清单 + owner 审批后的明文读取（us-credentials-web-face）。
+const CredentialsView = lazy(() => import("./CredentialsView").then((m) => ({ default: m.CredentialsView })));
 const WorkbenchView = lazy(() => import("./WorkbenchView").then((m) => ({ default: m.WorkbenchView })));
 const WorkbenchSpecView = lazy(() => import("./WorkbenchSpecView").then((m) => ({ default: m.WorkbenchSpecView })));
 const BoardWorkbenchView = lazy(() =>
@@ -111,7 +113,7 @@ const ChatEntryView = lazy(() => import("./ChatEntryView").then((m) => ({ defaul
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "home" | "chat" | "infra" | "expose" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "abilityDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "dashboardBoard" | "workbench" | "workbenchSpec" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
+type View = "intro" | "home" | "chat" | "infra" | "expose" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "abilityDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "dashboardBoard" | "workbench" | "workbenchSpec" | "settings" | "rbac" | "credentials" | "comm" | "legalTerms" | "legalPrivacy";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -164,6 +166,8 @@ const VIEW_HASH: Record<View, string> = {
   settings: "#/settings",
   // 权限与决策（agent-rbac 可见面）：只读策略与裁决记录的中枢一页。
   rbac: "#/rbac",
+  // 凭据（credential ability）：元数据清单 + 明文要本机 owner 确认+用途。
+  credentials: "#/credentials",
   // 平台基础层观测台（facet-infra-observability）：六层共用一份快照。
   infra: "#/infra",
   // 对外入口（cross-machine-expose 的控制台可见面）：机器 / 服务 / grant / 审计。
@@ -253,7 +257,21 @@ function hashFleetView(hash: string): FleetView {
 // FleetsView's prop must accept the same deep link App.tsx derives.
 export type { FleetView };
 
+/** 旧可见面入口 → 新 IA 的兼容跳转（facet-surface-ia-rework）。
+ *  素材目录/旧 MCP 归能力；方案对象/旧创作台/我的团队归方案或 Tide 构建；旧 hash 不 404。 */
+export function canonicalHash(hash: string): string {
+  const [path, query] = hash.split("?");
+  let next = path;
+  if (path === "#/catalog" || path === "#/mcp") next = "#/abilities";
+  else if (path === "#/objects" || path.startsWith("#/objects/")) next = "#/packs";
+  else if (path === "#/studio") next = "#/tide";
+  else if (path === "#/fleets") next = "#/tide";
+  if (next === path) return hash;
+  return `${next}${query ? `?${query}` : ""}`;
+}
+
 function viewFromHash(hash: string, user: WhoamiUser): View {
+  hash = canonicalHash(hash);
   const path = hash.split("?")[0];
   // 工作台首页（IA 收紧）：登录后可读；匿名深链退回介绍页（四份读面本身也 401）。
   if (path === "#/home") return user ? "home" : "intro";
@@ -294,6 +312,8 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/workbench") return user ? "workbench" : "intro";
   // 权限与决策（agent-rbac）：签入即可读自己的裁决面；匿名深链退回 intro。
   if (path === "#/rbac") return user ? "rbac" : "intro";
+  // 凭据：签入即可读清单；明文由后端按本机 owner 再判一次，匿名深链退回 intro。
+  if (path === "#/credentials") return user ? "credentials" : "intro";
   // 平台基础层（facet-infra-observability）：签入后可读六层快照；匿名深链退回 intro。
   if (path === "#/infra") return user ? "infra" : "intro";
   // 对外入口（cross-machine-expose）：签入后可管理机器/服务/grant；匿名深链退回 intro。
@@ -868,9 +888,20 @@ export function App() {
     window.location.hash = HOME_HASH;
   }, [user]);
 
+  // 旧 hash 入口（#/catalog、#/objects、#/studio、#/fleets）落到新 IA 的对应页面。
+  useEffect(() => {
+    const canonical = canonicalHash(window.location.hash);
+    if (canonical !== window.location.hash) window.location.hash = canonical;
+  }, []);
+
   useEffect(() => {
     const onHash = () => {
       const hash = window.location.hash;
+      const canonical = canonicalHash(hash);
+      if (canonical !== hash) {
+        window.location.hash = canonical;
+        return;
+      }
       // 刚离开的那一条若不是详情，它就是「来处」。从这里进详情时记下。
       const prev = lastHashRef.current;
       if (viewFromHash(hash, user) === "packDetail" && prev && viewFromHash(prev, user) !== "packDetail") {
@@ -1111,7 +1142,7 @@ export function App() {
               className="flex shrink-0 items-center gap-2 rounded-md text-left"
               title={t(user ? "facetShell.entries.home" : "facetShell.entries.intro")}
             >
-              <SiteMark chars="谦" size="sm" />
+              <SiteMark chars="面" size="sm" />
               <span className="text-sm font-semibold">千面 FACET</span>
             </button>
             <span className="text-xs text-muted-foreground" aria-hidden>/</span>
@@ -1147,7 +1178,7 @@ export function App() {
             className="flex shrink-0 items-center gap-2 rounded-md text-left md:gap-3"
             title={t("facetShell.entries.intro")}
           >
-            <SiteMark chars="谦" size="md" />
+            <SiteMark chars="面" size="md" />
             <span className="text-base font-semibold md:text-lg">千面 FACET</span>
           </button>
           {/* Primary row carries local work surfaces only; cloud-facing pages
@@ -1549,6 +1580,7 @@ export function App() {
           {view === "dashboardBoard" && <BoardWorkbenchView />}
           {view === "workbenchSpec" && <WorkbenchSpecView />}
           {view === "rbac" && <RbacView />}
+          {view === "credentials" && <CredentialsView />}
           {view === "infra" && <InfraView />}
           {view === "expose" && <ExposeView />}
           {view === "comm" && (

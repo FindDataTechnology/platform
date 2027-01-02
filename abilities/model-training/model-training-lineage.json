@@ -56,7 +56,7 @@
   },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "contract": {
     "input": "FACET ability 发布/谱系事件与 spawn 挂载快照；bench_obs collect-ability 观测入口。",
     "output": "不可变 ability 版本/挂载快照，以及按版本与谱系家族归因的训练行。",
@@ -70,5 +70,14 @@
     }
   ],
   "mcpServers": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "No deterministic verifier is wired for this control-plane ability yet; training labels require human confirmation and ai_reviewer output is silver only."
+  },
   "permissions": []
 }

@@ -22,7 +22,7 @@ inputs:
     - text: "证据：3 条目录证据 · stale 0 条"
       tone: "green"
   guard: "边界：不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查材料，不构成正式法律…"
-footer_source: "FACET domains.json#law-workbench（2026-12-26T21:35:20+00:00） · sources/product-blueprints/law-workbench.yaml v7 · 本包 01/05/06"
+footer_source: "千面（FACET） domains.json#law-workbench（2026-12-26T21:35:20+00:00） · sources/product-blueprints/law-workbench.yaml v7 · 本包 01/05/06"
 stations:
   - id: "entry"
     num: "01"

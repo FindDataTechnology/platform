@@ -50,7 +50,7 @@
       "addressing": "席位 id（zy_room_members.id）；解析由 gateway/zhiyu 既有 seatAuth/成员表完成"
     },
     "a2a-slug": {
-      "label_zh": "萬星 A2A 部署",
+      "label_zh": "万星 A2A 部署",
       "caps": ["text", "asset"],
       "max_ack": "delivered",
       "addressing": "部署 slug；解析由 wanxing-facade resolveDeployment 完成"

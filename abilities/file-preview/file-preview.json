@@ -56,7 +56,7 @@
   },
   "owner": "finddata/fd-knowledge",
   "domain": "platform",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "contract": {
     "input": "文件描述 { name?: string, mime?: string }。name 是文件名（含扩展名），mime 是可选的原始 MIME；两者至少提供一个。文件内容 URL、鉴权与字节服务由调用方按自己的存储模型解析，不交给 Ability provider 读取或代理。",
     "output": "file-preview-plan/1：{ schema, ability:{id,version}, input:{name,mime}, kind, renderer, sandboxed, requiresRange, actions, confidence, reason }。kind ∈ video|image|audio|pdf|markdown|text|csv|html|docx|none；renderer ∈ video|img|audio|pdf|markdown|text|csv|html|docx|download；sandboxed=true 的 html/docx 必须在隔离环境渲染；requiresRange=true 的视频/音频字节路由应支持 HTTP Range。",
@@ -76,5 +76,14 @@
     }
   ],
   "mcpServers": [],
-  "permissions": []
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Explicit manual policy for legacy criteria verifier_refs; the refs are acceptance criteria strings, not an executable deterministic verifier."
+  }
 }

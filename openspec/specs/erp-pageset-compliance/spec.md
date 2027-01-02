@@ -21,7 +21,7 @@ ERP 页面集上线的合规契约：提审材料（类目、隐私声明、演�
 
 ### Requirement: 移动端 BYOK 凭证零落库
 
-移动端 SHALL 只持会话 PAT（底座既有登录态），MUST NOT 持有任何外部系统凭证；外部系统授权（如金蝶第三方应用授权） SHALL 只进连接器凭证面（萬星 custom_credential），经「端→壹座后端→连接器」token 链调用。验收 SHALL 以三面核证为准：页面网络抓包、端上本地存储、日志审计（连接器+壹座后端）均无外部系统凭证字段出现（redact 纪律对齐连接器 secret redact）。
+移动端 SHALL 只持会话 PAT（底座既有登录态），MUST NOT 持有任何外部系统凭证；外部系统授权（如金蝶第三方应用授权） SHALL 只进连接器凭证面（万星 custom_credential），经「端→壹座后端→连接器」token 链调用。验收 SHALL 以三面核证为准：页面网络抓包、端上本地存储、日志审计（连接器+壹座后端）均无外部系统凭证字段出现（redact 纪律对齐连接器 secret redact）。
 
 #### Scenario: 三面核证零凭证
 

@@ -128,7 +128,7 @@ jobs:
       - name: Build bundled resources + verify
         run: npm run predist
 
-      # 萬星词元 Windows 原生直装（v0.12）：把 sub2api.exe 与 Redis 8.12.2
+      # 万星词元 Windows 原生直装（v0.12）：把 sub2api.exe 与 Redis 8.12.2
       # 打进 resources/ciyuan/win32-x64，随安装包分发给 Windows 用户，
       # 用户端不依赖 Docker。共享 PG 5432 由运行时脚本复用（不在打包阶段建库）。
       - name: Prepare ciyuan Windows native deps

@@ -1,0 +1,32 @@
+{
+  "schema": "ability/1",
+  "id": "facet-pack-acceptance",
+  "name": "功能集发布后验收",
+  "description": "按发布后自查清单确认用户装得上、装上了能用、工具真被调用过，并在工具不支持时检查是否诚实降级。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "按发布后自查清单确认用户装得上、装上了能用、工具真被调用过，并在工具不支持时检查是否诚实降级。",
+    "boundary": "迁移自 web/public/domains.json（domain=facet, packId=0RdQE184anPUaMhIvFwndA）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "facet-forge-acceptance",
+      "content": "---\nname: facet-forge-acceptance\ndescription: 功能集发布之后的自查清单：确认用户装得上、装上了能用、工具真的被调用过、工具说做不到时是否诚实。用户说\"我发布了这个功能集，接下来呢\"\"怎么知道它有没有用\"\"用户反馈装不上/用不了\"时使用。\n---\n\n# 发布之后：自查（facet-forge-acceptance）\n\n**发布 ≠ 可用。** 发布只是把内容摆上货架；装得上、跑得通、说得诚实，是另外三件事。\n\n## 一、装机自查（自己试一遍）\n\n用**你自己的账号**走一遍真实路径：\n\n1. 壹座 → 设置 → 功能集 → 找到你的包 → 订阅并安装。\n2. 看三样东西是否**都**物化了：\n   - 设置 → 技能：你的技能在列表里，**点开能看到内容**（不是空壳）；\n   - 设置 → MCP：你的 MCP 服务器在列表里，状态不是报错；\n   - 对话选择器：你的角色出现，能选中。\n3. 缺哪样，对着下表看：\n\n| 症状 | 大概率原因 | 你能做的 |\n|---|---|---|\n| 装包时报 `requires group: xxx` | 你的 pack 引用的 server 属于某个用户组，你的测试账号不在组里 | 把包的描述写清\"适合谁用\"，或换用公开权限的 server |\n| 装包时报 `credential-required` | 测试账号还没连过市场凭据 | 用户本人去 设置 → MCP 市场 → 连接（这一步只能本人点，你不能代做） |\n| 装包后技能是空的 | 技能内容没进去 | 回去查 manifest 的 `skills[].content` 是否非空 |\n| 装包后 MCP 连不上 | server 未在册或组权限 | 用发现工具确认该 server 可用，必要时换一个 |\n\n**重要**：用户在装机时遇到的前两类问题，**不是你 pack 的缺陷**——但它们会影响体验。\n所以包描述里写清\"需要先连接市场 / 适合哪个用户群\"，比事后解释便宜。\n\n## 二、功能自查（让它真干活）\n\n发一条**真实的问题**（不要问\"你好\"）：\n\n1. 看回答里有没有**真实数据**——数字、条款、案例是否来自工具，而不是模型编的。\n2. 在会话的 **trace / 工具调用**视图里确认 `mcp__<server>__<tool>` **真的被调用了**。\n   - 工具被调用 + 有结果 = 通了；\n   - 没有调用记录但回答里有数据 = **编造**，必须改技能（把\"必须调用工具\"写死）。\n3. 试一次**取不到**的情况（比如问一个你的数据覆盖不到的问题）：\n   应该如实说\"取不到\"，而不是编一个像样的答案。这一条比第一条更重要。\n\n## 三、能改的与改不了的\n\n**你自己能改**（改完重发新版本）：\n\n- 技能内容（措辞、步骤、防编造约束）\n- 包名与描述（影响搜索）\n- 三样东西的增删（技能/MCP/角色）\n- 可见性（public / private）\n\n**要联系平台运营**：\n\n- 需要新的 MCP server（你自己加不了）\n- 某个 server 的工具名对不上（登记层的事）\n- 调用报计费/额度类错误（`CALLER_NOT_MAPPED` 等）\n- 用户组权限开通\n\n**改完记得**：改内容 → 预校验 → 复述确认 → **发新版本**（`packId` 续版）。\n已发布的版本不可变，用户装的是他们订阅时的版本；发新版后用户可以升。\n\n## 四、收集反馈\n\n货架上的包可以在 设置 → 功能集 → 我的创作 看到订阅数。\n有人装、没人用很常见——回去看技能的第一步（准备）是不是没说清，\n或者包描述没让正确的人找到它。\n\n## 关联\n\n- 组装与发布 → `facet-forge-assembly`\n- 用了别人的技能打底 → `facet-forge-adaptation`\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Restored from the live FACET registry manifest; the source manifest declares no deterministic verifier. Labels require human or ai_reviewer review, not deterministic gold."
+  }
+}

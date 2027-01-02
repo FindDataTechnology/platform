@@ -2,7 +2,7 @@
 
 ## Purpose
 
-萬星·词元（sub2api 增量谱系 fork）在 chat 订阅池之外对外提供三类非 chat 模型能力——
+万星·词元（sub2api 增量谱系 fork）在 chat 订阅池之外对外提供三类非 chat 模型能力——
 语音（ASR+TTS）、rerank、serpapi 式搜索中转——规定其对外协议形状、鉴权口径、
 计量单位与账本归属，使外部调用者凭词元 key 按量消费、平台凭既有账本机器收费。
 
@@ -289,7 +289,7 @@ vue-i18n 转义约定书写。消息编译类缺陷 SHALL 被 CI 关键测试清
 
 ### Requirement: 词元的非 chat 模型能力含嵌入且与 chat 入口同源
 
-萬星·词元的非 chat 模型能力 SHALL 含嵌入（embedding）。嵌入经 OpenAI 兼容
+万星·词元的非 chat 模型能力 SHALL 含嵌入（embedding）。嵌入经 OpenAI 兼容
 `/v1/embeddings` 入口暴露，与 chat 入口同源（经 chat 网关族的鉴权、调度与账本
 链路），而非 rerank/audio/websearch 三车道的 LaneAdapter 链路；其专属契约
 （模型与维度、上游池、价目、上游钉扎）由 capability `ciyuan-embedding-lane`

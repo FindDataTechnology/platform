@@ -1,6 +1,6 @@
 # 免键 MCP 鉴权：跨客户端的整体方案
 
-> 面向：谦面/萬星 的功能集要装进**任何**主流编辑器与市场（Claude Code、Cursor、ZCode、Codex CLI、
+> 面向：FACET/万星 的功能集要装进**任何**主流编辑器与市场（Claude Code、Cursor、ZCode、Codex CLI、
 > Gemini CLI、WorkBuddy/CodeBuddy、VS Code、Windsurf、Cline、Continue、Zed、JetBrains、
 > Claude Desktop、ChatGPT 连接器……），用户**不该被要求粘贴任何密钥**。
 >

@@ -391,7 +391,7 @@
     "y8gnMHFMze-Mylsd6JXpkA": {
       "reviewed": true,
       "identity": { "mark": { "kind": "glyph", "value": "配" }, "accent": "facet" },
-      "promise": "外部系统对接经萬星连接器，凭证不出库",
+      "promise": "外部系统对接经万星连接器，凭证不出库",
       "audience": ["ops"],
       "domain": ["ops", "data-eng"],
       "outcomes": [

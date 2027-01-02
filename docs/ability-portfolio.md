@@ -138,7 +138,7 @@
 - **线上 ability（4 条新增，在线总数 33→37，覆盖领域 7→10）**：
   - `law-workbench`：`matter-workspace@1.0.0`（digest `5f13698b4b590601db3ace63e7e5a3ce7818f8a6b9ea533082b13cfbf057c3a5`），绑定公开 pack `识律 · 法律工作台`（`G9yCxgu9RYC1MeR-Ci500g`），复用 `civil-nine-step-workflow`、`contract-review-cn`、`evidence-card-organizer`、`format-conversion-elementized`，dry-run ready → 线上 201 → resolve 200。
   - `commitment-market`：新建并发布公开 pack `承诺市场工作台`（`lQMUm4COSGNONDeAnOZ3ig` v1，含 `commitment-contract`、`independent-verdict` 两个技能）；发布 `commitment-contract@1.0.0`（digest `53875cd2f3d4a5880aeb76eb628f0d7f85998b786593a43d2af3f269a311d8a2`）与 `independent-verdict@1.0.0`（digest `39d78a378b52c2ce9368d6909a0b7be7e4f25d3ba43985816a828ddca3e63e43`），均 dry-run ready → 线上 201 → resolve 200。
-  - `facet`：把 `backing` 从 `千面工作台` 修正为公开 pack `谦面工作台`（`0RdQE184anPUaMhIvFwndA`）；发布 `market-supply@1.0.0`（digest `ce7bd0260eabc4a9999ac80fc717c4d258e4c86053891cebb143c74076b3ae13`），复用 `facet-browse-guidance`、`facet-install-guidance`、`facet-market-publishing` 与 toolkit `market-ops`，dry-run ready → 线上 201 → resolve 200。
+  - `facet`：把 `backing` 从 `千面工作台` 修正为公开 pack `FACET 工作台`（`0RdQE184anPUaMhIvFwndA`）；发布 `market-supply@1.0.0`（digest `ce7bd0260eabc4a9999ac80fc717c4d258e4c86053891cebb143c74076b3ae13`），复用 `facet-browse-guidance`、`facet-install-guidance`、`facet-market-publishing` 与 toolkit `market-ops`，dry-run ready → 线上 201 → resolve 200。
 - **当前审计（`node scripts/ability-portfolio-audit.mjs --online https://facet.finddatatech.cloud`）**：17 领域 / **10 live** / **7 capability-only** / 0 blank；abilities declared 37 / online 37；剩余 7 个待建设领域的 solution capabilities 为 **30**（25 declared / 5 planned）；逐一缺口仍见看板卡片。
 - **证据与验收命令**：见 `docs/ability-portfolio/evidence-batch1-20261230.md`；前端本地验证：`npm --prefix web run typecheck`、`npm --prefix web run build`、独立预览页 Playwright 检查 17 张领域卡、0 console/page error（截图 `/tmp/ability-portfolio-board.png`）。线上 `#/abilities/board` 与 domains.json 的新增 ability 在部署后复核。
 
@@ -170,7 +170,7 @@
 
 - **结果**：新增 **8 条** versioned ability（`@1.0.0`，复用既有公开 pack 的 skills，无占位技能），线上 abilities **49 → 57**；`/api/ability-catalog` 的 `unassigned_skills` 从 **22 → 0**。
 - **law-workbench**：`1 → 5` 条 Ability ——新增 `review-table-provenance`、`deliverable-export`、`batch-review`、`vertical-packs`；5 条 declared capability 各有独立 Ability，18 个 skills 全部覆盖（含此前 14 个未归属 skills）。
-- **facet**：`1 → 5` 条 Ability ——新增 `facet-pack-recommend`、`facet-pack-forge`、`facet-pack-acceptance`、`facet-gateway-operations`；谦面工作台 11 个 skills 全部覆盖（含此前 8 个未归属 skills）。
+- **facet**：`1 → 5` 条 Ability ——新增 `facet-pack-recommend`、`facet-pack-forge`、`facet-pack-acceptance`、`facet-gateway-operations`；FACET 工作台 11 个 skills 全部覆盖（含此前 8 个未归属 skills）。
 - **发布实证**：importer dry-run 8 ready / 0 blocked / 0 missing；线上 apply 8 × 201；RBAC viewer resolve 8 × 200 `ok:true`。
 - **边界**：这是把既有 pack skills 编排成更细颗粒度 Ability（非新增工具实现）；planning 的 12 条 solution capability 仍未冒充已交付；更进一步的领域能力拆分（如 facet 平台 6 项 declared capability、其他聚合能力）留待后续批次。
 - **证据文档**：`docs/ability-portfolio/evidence-batch3-20261230.md`。

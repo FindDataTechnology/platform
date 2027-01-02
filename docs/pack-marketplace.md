@@ -1,13 +1,13 @@
 # 功能集市场（Pack Marketplace）运维手册
 
-功能集（pack）= 内联技能内容 + registry MCP 引用 + persona 角色的版本化清单，发布到 **谦面（facet）服务**的注册处（自有 SQLite `packs.db`），其他用户在「设置 → 功能集」浏览、检查、一键订阅。设计决策：OpenSpec change `add-pack-marketplace`（D1–D15，已归档）+ `add-facet-platform`（S0–S4，市场归属迁至谦面；ADR-0015）。
+功能集（pack）= 内联技能内容 + registry MCP 引用 + persona 角色的版本化清单，发布到 **FACET（facet）服务**的注册处（自有 SQLite `packs.db`），其他用户在「设置 → 功能集」浏览、检查、一键订阅。设计决策：OpenSpec change `add-pack-marketplace`（D1–D15，已归档）+ `add-facet-platform`（S0–S4，市场归属迁至 FACET；ADR-0015）。
 
 组合模型锚：市场条目的内容模型即「智能体文档 Agent Document」——persona + skills + mcp 三桶作为一个单元创作、校验与呈现（三桶规格书），发布门与安装门共用同一套 manifest 校验器；契约见 `openspec/specs/agent-document/spec.md`（`define-agent-document`）。
 
 ## 1. 架构速览（facet 拓扑，2026-10-03 cutover 后）
 
 ```
-壹座（gateway / fd-prod server.js）          谦面 facet（独立 Deployment，facet.finddatatech.cloud）
+壹座（gateway / fd-prod server.js） FACET facet（独立 Deployment，facet.finddatatech.cloud）
   浏览器 ──> /api/packs… 全前缀代理 ──────> facet 服务（PACK_MARKETPLACE 面：browse/publish/
              （FACET_BASE_URL 设时；                subscribe/deploy/skill-md；store = FACET_DATA_ROOT/packs.db）
               转发身份 x-facet-user/token）          ├─ 直连（facet 域名）：Logto OIDC 自持 session
@@ -15,7 +15,7 @@
                  草稿 + 已装 + 物化）                    └─ 匿名开放面：public 且未 unlisted 的 browse/详情/skill-md 下载
 ```
 
-- **归属**：市场数据面（注册处 = registry 软件 + packs 库）归谦面；壹座只嵌 UI（同源代理，前端零改动）。k8s envFrom 破折号键陷阱与数据迁移全表 diff 纪律见内部部署手册（本文档已内联结论）。
+- **归属**：市场数据面（注册处 = registry 软件 + packs 库）归 FACET；壹座只嵌 UI（同源代理，前端零改动）。k8s envFrom 破折号键陷阱与数据迁移全表 diff 纪律见内部部署手册（本文档已内联结论）。
 - **身份双通道**：壹座走代理转发身份（`FACET_INTERNAL_TOKEN` + 转发头）；facet 域名直连走 Logto OIDC（同租户 SSO，静默过）。伪造转发头被忽略（无 internal credential 即匿名）。
 - **发布门控**：平台 groups 含 `creators`（Logto 组织）。两通道同构（`PACK_CREATOR_GROUPS` ∩ groups）。
 - **版本不可变**：发布即追加 vN+1；下架 = unlisted（浏览隐藏，已装快照不受影响）。
@@ -37,7 +37,7 @@
 ```yaml
 PACK_MARKETPLACE: "1"                  # 总开关：显示功能集 UI
 FACET_BASE_URL: "http://127.0.0.1:3200"  # /api/packs 全前缀代理到 facet（摘除即回滚，见 §5）
-PACKS_INTERNAL_BASE_URL: "http://127.0.0.1:3200"  # 萬星 facade internal 三接口指向
+PACKS_INTERNAL_BASE_URL: "http://127.0.0.1:3200"  # 万星 facade internal 三接口指向
 PACK_CREATOR_GROUPS: "creators"        # 可选；默认 creators，可加组织 ID
 PACK_BASELINE_MCP: "websearch"         # 可选；聚焦模式仍加载的基线 MCP
 ```

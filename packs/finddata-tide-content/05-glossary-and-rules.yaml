@@ -50,7 +50,7 @@ terms:
   - term: Brand Pack（品牌公共资产包）
     definition: "品牌层（跨物料恒定）+ 物料层（按形态复用）的版本化包；目录 `marketing/brand-packs/<brand-slug>/brand-pack.json`；当前 Tide 为 `finddata-tide@0.1.0`"
   - term: 品牌 / 产品层级
-    definition: "寻数科技 / FindData（公司）→ FACET（平台/基础设施层，对外正式定义未取得，不得把 Tide 等同 FACET 全部）→ Tide（企业级 Multi-Harness × BDD 解决方案）"
+    definition: "寻数科技 / FindData（公司）→ 千面 FACET（平台/基础设施层，对外正式定义未取得，不得把 Tide 等同千面全部）→ Tide（企业级 Multi-Harness × BDD 解决方案）"
   - term: 定位卡
     definition: "编导方案必备：品牌/产品层级、目标受众、旧方案/替代方案、单一主张、≤4 支柱 + 证据、禁用表述；视频另含 3 个 3 秒钩子候选（经去品牌名测试后选 1）"
   - term: 去品牌名测试
@@ -81,11 +81,11 @@ rules:
     source: "marketing/brand-packs/README.md §3/§4/§5 · brand-pack.json::version,changelog · content-production-roles/manifest.json::agents[content-writer].description"
   - id: C-02
     title: 官方资产未取得就写未取得，不得编造
-    rule: "官方 Logo 源文件/安全区、品牌手册、FACET 正式定义等未取得的资产必须写「未取得：<原因>」，可暂用已声明占位（Tide 文字字标 + 三波纹/三条水平波形线）并请用户确认，不得把占位稿伪装成官方资产；Logo 未取得时不得声称已取得。"
+    rule: "官方 Logo 源文件/安全区、品牌手册、千面正式定义等未取得的资产必须写「未取得：<原因>」，可暂用已声明占位（Tide 文字字标 + 三波纹/三条水平波形线）并请用户确认，不得把占位稿伪装成官方资产；Logo 未取得时不得声称已取得。"
     source: "brand-pack.json::visual.logo, brand.brand.hierarchy[1].status · BRAND_PACK.md §3/§6 · brand-packs/README.md §5"
   - id: C-03
     title: 品牌层级与禁用表述红线
-    rule: "必须保留 寻数科技/FindData → FACET → Tide 层级，不得把 Tide 说成 FACET 或寻数全部；禁用旧片钩子「AI 很会回答问题，但靠什么把事做完？」、内部口径「18 槽位」、无来源客户案例/性能倍率/排名；「全球一流」不得升级为「全球第一」；不得编造官方 Logo/FACET 定义。"
+    rule: "必须保留 寻数科技/FindData → 千面 → Tide 层级，不得把 Tide 说成千面或寻数全部；禁用旧片钩子「AI 很会回答问题，但靠什么把事做完？」、内部口径「18 槽位」、无来源客户案例/性能倍率/排名；「全球一流」不得升级为「全球第一」；不得编造官方 Logo/FACET 定义。"
     source: "brand-pack.json::brand.positioning.forbidden_claims, brand.brand.hierarchy · BRAND_PACK.md §1/§2"
   - id: C-04
     title: 确认门前置于生产（三件套）

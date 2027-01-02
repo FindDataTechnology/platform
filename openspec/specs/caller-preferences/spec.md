@@ -3,7 +3,7 @@
 ## Purpose
 为调用者立「调用者偏好」层：调用者对某 Agent 服务的个人化定制（回合完成回调、上下文收割窗），随调用键生效、止步门面——定义其维度、调用键认证的读写面、回调的签名/送达/重试/幂等语义与收割窗的解析回落。
 
-> 实现归属：sub2api fork 仓（门面实体）与萬星 facade（`fd-wanxing/services/wanxing-facade/`）。本仓只保留 outbound a2a 调用缝 —— `server/a2a-client.js`（`runA2aTurn` / `resolveGatewayCredential`）；实际调用方：`server/cron-runner.js`、`server/agent-session.js`、`gateway/zhiyu/agent-lane.js`（`server/turn-request.js` 注释提及）。跨仓行为契约，审计时按文件间一致性核对。
+> 实现归属：sub2api fork 仓（门面实体）与万星 facade（`fd-wanxing/services/wanxing-facade/`）。本仓只保留 outbound a2a 调用缝 —— `server/a2a-client.js`（`runA2aTurn` / `resolveGatewayCredential`）；实际调用方：`server/cron-runner.js`、`server/agent-session.js`、`gateway/zhiyu/agent-lane.js`（`server/turn-request.js` 注释提及）。跨仓行为契约，审计时按文件间一致性核对。
 
 ## Requirements
 

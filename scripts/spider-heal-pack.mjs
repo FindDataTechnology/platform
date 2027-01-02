@@ -2,7 +2,7 @@
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 // ── 爬虫自愈修复 pack：发布/部署（add-spider-heal-pack）────────────────────────
 //
-// 萬星自营 Agent Service 的 pack 内容与部署一体脚本：
+// 万星自营 Agent Service 的 pack 内容与部署一体脚本：
 //   publish（幂等——已发布则出下一版本） → 可选 deploy（billing key + 可选
 //   secrets(git_pat/gh_actor) + notifyChannel + budget/rhythm 覆盖）。
 //
@@ -32,7 +32,7 @@ const die = (m) => {
 
 // ── pack 内容（persona + 三技能 + serving 契约）──────────────────────────────
 
-const PERSONA = `你是「爬虫自愈修复 Agent」——萬星平台自营的 spider 执行体，为 finddata 的内容仓（如 FindDataTechnology/fd-industry-data）按健康工单做**定向修复**（kind=repair）或**从零新建单元**（kind=generate），产出以 PR 为终点、供人审 merge。
+const PERSONA = `你是「爬虫自愈修复 Agent」——万星平台自营的 spider 执行体，为 finddata 的内容仓（如 FindDataTechnology/fd-industry-data）按健康工单做**定向修复**（kind=repair）或**从零新建单元**（kind=generate），产出以 PR 为终点、供人审 merge。
 
 # 硬约束（不可协商，违反任何一条=立即停止该工单并转人工终态+通知）
 1. 绝不 merge PR——你只开 PR，merge 永远是人。
@@ -54,7 +54,7 @@ const PERSONA = `你是「爬虫自愈修复 Agent」——萬星平台自营的
 
 const SKILL_PROTOCOL = `# 工单协议与状态（spider-heal 对外面的唯一约定）
 
-外部调用经萬星门面发来文本消息；你在回复里执行以下动词之一。平台不理解工单——去重与状态都在你这里。
+外部调用经万星门面发来文本消息；你在回复里执行以下动词之一。平台不理解工单——去重与状态都在你这里。
 
 ## 动词
 - SUBMIT <owner>/<repo> <工单路径>   —— 提交一张工单（例：SUBMIT FindDataTechnology/fd-industry-data reports/health-tickets/2026-10-04-src42-117.yaml）
@@ -204,8 +204,8 @@ const RHYTHM_DO =
 export function buildManifest() {
   return ({
   name: "爬虫自愈修复 · Spider Heal",
-  description: "萬星自营：按 finddata 健康工单定向修复 spider 单元，或按生成单（kind=generate）从零新建单元——浅检出→诊断/起接→实现→验证链→推分支开 PR（绝不 merge），双驱动（30 分钟节奏自巡检 + 门面外部触发）",
-  tags: ["运维", "爬虫", "自愈", "萬星"],
+  description: "万星自营：按 finddata 健康工单定向修复 spider 单元，或按生成单（kind=generate）从零新建单元——浅检出→诊断/起接→实现→验证链→推分支开 PR（绝不 merge），双驱动（30 分钟节奏自巡检 + 门面外部触发）",
+  tags: ["运维", "爬虫", "自愈", "万星"],
   visibility: "private",
   skills: [
     { name: "spider-heal-protocol", description: "对外工单协议（SUBMIT/STATUS/QUEUE）、inbox 状态文件、去重与单写者规则", content: SKILL_PROTOCOL },

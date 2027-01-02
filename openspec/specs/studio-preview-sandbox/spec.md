@@ -7,7 +7,7 @@ The ephemeral preview sandbox of the supply domain: a facet-side dry-run preview
 
 ### Requirement: 预览不落库且不依赖壹座
 
-预览 SHALL 在谦面服务端 ephemeral 执行（静态校验+manifest 组装+LLM 起草干跑），产物随响应返回、不写入任何存储；预览路径 SHALL NOT 依赖壹座服务、cell 或舰队语境。
+预览 SHALL 在 FACET 服务端 ephemeral 执行（静态校验+manifest 组装+LLM 起草干跑），产物随响应返回、不写入任何存储；预览路径 SHALL NOT 依赖壹座服务、cell 或舰队语境。
 
 #### Scenario: 预览零残留
 

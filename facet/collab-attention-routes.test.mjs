@@ -224,7 +224,7 @@ test("GET list: ordered items, complete view fields, source/topic links, actiona
   assert.equal(ownerRes.body.counts.actionable, 2);
   assert.equal(ownerRes.body.profile.profileId, "system-default");
   assert.equal(ownerRes.body.profile.profileFallback, true);
-  assert.deepEqual(ownerRes.body.kinds, ["goal_decision", "tide_landing_approval", "fleet_escalation", "standard_revision", "adm.resource_plan", "manual_request"]);
+  assert.deepEqual(ownerRes.body.kinds, ["goal_decision", "tide_landing_approval", "fleet_escalation", "standard_revision", "adm.resource_plan", "manual_request", "action_approval"]);
 
   const tideView = ownerRes.body.items.find((it) => it.itemId === "tide:c1:landing");
   assert.equal(tideView.narrativeId, "change:c1");

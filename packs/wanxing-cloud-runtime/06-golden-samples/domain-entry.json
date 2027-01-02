@@ -1,21 +1,21 @@
 {
   "id": "wanxing",
   "visibility": "public",
-  "label": "萬星（Wanxing · AI 原生云端基础设施）",
+  "label": "万星（Wanxing · AI 原生云端基础设施）",
   "label_en": "Wanxing (AI-native cloud infrastructure)",
   "tagline": "AI 原生云端基础设施：负责 AI 的线上运行",
   "tagline_en": "AI-native cloud infrastructure: responsible for AI's online running",
   "line": "constellation",
-  "lineLabel": "萬星 Constellation",
+  "lineLabel": "万星 Constellation",
   "lineLabel_en": "Constellation",
   "entry": {
     "kind": "web",
-    "name": "萬星",
+    "name": "万星",
     "name_en": "Wanxing",
     "url": "https://wanxing.finddatatech.cloud/"
   },
   "access": "login",
-  "intro": "AI 上线运行要自己处理部署、驻留、门面、鉴权、调度、配额与计费，也没有一个平面能看清所有线上运行。萬星是 AI 原生云端基础设施：任何 AI 能力一次声明即上线运行，租约、配额、计量与观测一个平面管住，并把其他 AI 原生基础设施纳管进来。",
+  "intro": "AI 上线运行要自己处理部署、驻留、门面、鉴权、调度、配额与计费，也没有一个平面能看清所有线上运行。万星是 AI 原生云端基础设施：任何 AI 能力一次声明即上线运行，租约、配额、计量与观测一个平面管住，并把其他 AI 原生基础设施纳管进来。",
   "intro_en": "Running AI online means handling deployment, hosting, facade, auth, scheduling, quota and metering yourself, with no single plane over what is live. Wanxing is AI-native cloud infrastructure: declare any AI capability and it runs, with leases, quotas, metering and observability in one plane — and other AI-native infrastructure managed in the same plane.",
   "state": "surface-only",
   "externalLinkAllowed": false,
@@ -40,7 +40,7 @@
         "en": "Deliverable: public cloud, private deployment and multi-machine share one shape"
       }
     ],
-    "quickstart": "列出萬星可用的语音模型，并说明其中一个服务的调用方式。",
+    "quickstart": "列出万星可用的语音模型，并说明其中一个服务的调用方式。",
     "quickstart_en": "List Wanxing's available voice models and explain how to call one of the services.",
     "audience": {
       "fit": [
@@ -80,7 +80,7 @@
     ],
     "included": {
       "packs": [
-        "萬星机群运营团队"
+        "万星机群运营团队"
       ],
       "skills": [],
       "mcp": [
@@ -131,7 +131,7 @@
           "en": "Deployed services lack per-call metering; console cannot show usage/settlement"
         },
         "evidence": {
-          "zh": "萬星控制台按角色展示用量与结算（domain-catalog.cn demo.expected 源=vaas-wanxing models_voices 可核）",
+          "zh": "万星控制台按角色展示用量与结算（domain-catalog.cn demo.expected 源=vaas-wanxing models_voices 可核）",
           "en": "Wanxing console shows usage and settlement by role (verifiable in domain-catalog.json demo.expected source=vaas-wanxing models_voices)"
         }
       },
@@ -152,22 +152,22 @@
   },
   "demo": {
     "kind": "web",
-    "prompt": "列出萬星可用的语音模型，并说明其中一个服务的调用方式。",
+    "prompt": "列出万星可用的语音模型，并说明其中一个服务的调用方式。",
     "screens": [
       {
         "src": "/domain-demo/wanxing/page.webp",
-        "alt": "萬星 Agent 服务目录官网",
+        "alt": "万星 Agent 服务目录官网",
         "captured_at": "2026-11-29",
         "alt_en": "Wanxing agent service catalog"
       }
     ],
     "entry": {
       "kind": "product",
-      "label": "打开萬星",
+      "label": "打开万星",
       "url": "https://wanxing.finddatatech.cloud/"
     },
     "agent": {
-      "name": "萬星服务助手",
+      "name": "万星服务助手",
       "name_en": "Wanxing service assistant",
       "blurb": "查语音模型与服务目录，说明调用方式。",
       "blurb_en": "Looks up voice models and the service catalog, and explains how to call them."
@@ -177,14 +177,14 @@
       "product"
     ],
     "expected": {
-      "zh": "你会看到「萬星 Agent 服务目录官网」这样的产品界面；登录后进入对应工作台。",
+      "zh": "你会看到「万星 Agent 服务目录官网」这样的产品界面；登录后进入对应工作台。",
       "en": "You should see the product surface shown here (\"Wanxing agent service catalog\"); sign in to reach its workspace.",
       "source": "vaas-wanxing/models_voices MCP",
       "as_of": "2026-12-06"
     },
     "steps": [
       {
-        "zh": "打开萬星，按页面提示浏览或登录。",
+        "zh": "打开万星，按页面提示浏览或登录。",
         "en": "Open Wanxing and browse or sign in as the page explains."
       },
       {
@@ -230,7 +230,7 @@
   "backing": {
     "kind": "pack",
     "packs": [
-      "萬星机群运营团队"
+      "万星机群运营团队"
     ],
     "recipe": null
   },
@@ -260,7 +260,7 @@
     {
       "problem_zh": "服务部署后无按调用计量、控制台不可查用量结算",
       "problem_en": "Deployed services lack per-call metering; console cannot show usage/settlement",
-      "evidence_zh": "萬星控制台按角色展示用量与结算（domain-catalog.cn demo.expected 源=vaas-wanxing models_voices 可核）",
+      "evidence_zh": "万星控制台按角色展示用量与结算（domain-catalog.cn demo.expected 源=vaas-wanxing models_voices 可核）",
       "evidence_en": "Wanxing console shows usage and settlement by role (verifiable in domain-catalog.json demo.expected source=vaas-wanxing models_voices)"
     },
     {

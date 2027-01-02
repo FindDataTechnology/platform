@@ -393,7 +393,7 @@ export function buildWanxingOps({ overview, fetchMs, now = Date.now, source = "w
   const managedUnreachable = Number(managed.unreachable || 0);
   const managedBad = managedUnhealthy + managedUnreachable;
   const checks = [
-    check("service_health", "萬星控制台概览可达", fetchMs != null ? "pass" : "fail", `公开 ops overview 可读（${fetchMs ?? "?"}ms）`),
+    check("service_health", "万星控制台概览可达", fetchMs != null ? "pass" : "fail", `公开 ops overview 可读（${fetchMs ?? "?"}ms）`),
     check("workload_surface", "在役工作负载", onlineOk ? "pass" : "fail",
       `live ${workloads.live ?? 0} / online ${workloads.online ?? 0} / 健康 ${workloads.health?.healthy ?? 0} / 异常 ${unhealthy}`),
     check("managed_infra", "被管基础设施", managedBad === 0 ? "pass" : "fail",
@@ -404,7 +404,7 @@ export function buildWanxingOps({ overview, fetchMs, now = Date.now, source = "w
   const signals = [
     {
       id: "service:overview",
-      label: "萬星公开概览",
+      label: "万星公开概览",
       ok: fetchMs != null,
       status: fetchMs != null ? "pass" : "fail",
       detail: `可读 · ${fetchMs ?? "?"}ms · 上游生成时间 ${o.generated_at ? new Date(Number(o.generated_at)).toISOString() : "未知"}`,

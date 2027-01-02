@@ -1,7 +1,7 @@
 # browser-capability-domain Specification
 
 ## Purpose
-谦面身份化的浏览器执行资源域：按调用方身份与所选 provider，提供 A（判据：给步骤 → 返回 pass/fail + 证据）与 B（租借：给会话句柄 → 调用方自驱动）两种形态，登录态按 owner 复用且跨 owner 严格隔离。它是 tide gate、验证岗、外部控制器的统一浏览器判据/执行面。
+FACET 身份化的浏览器执行资源域：按调用方身份与所选 provider，提供 A（判据：给步骤 → 返回 pass/fail + 证据）与 B（租借：给会话句柄 → 调用方自驱动）两种形态，登录态按 owner 复用且跨 owner 严格隔离。它是 tide gate、验证岗、外部控制器的统一浏览器判据/执行面。
 
 ## Requirements
 

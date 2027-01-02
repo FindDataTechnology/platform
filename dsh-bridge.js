@@ -575,7 +575,7 @@ export class DshBridge {
     // the write path already refuses to COMPOSE a foreign model route, but the
     // patch file is also hand-editable, so assert on what is on disk before the
     // child starts. A profile that routes models outside the platform loses the
-    // 萬星词元 lane AND the metering lane — a half-working boot is worse than a
+    // 万星词元 lane AND the metering lane — a half-working boot is worse than a
     // loud failure, so this throws and the caller sees a failed start.
     //
     // Scope, stated honestly: this inspects the profile's patch layer, which is

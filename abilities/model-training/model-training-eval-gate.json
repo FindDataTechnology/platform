@@ -56,7 +56,7 @@
   },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "contract": {
     "input": "绑定评估集的评估报告、门禁阈值与当前 adapter registry 状态。",
     "output": "带审计记录的晋升或拒绝裁决；失败时保留当前 active adapter 与回滚依据。",
@@ -70,5 +70,14 @@
     }
   ],
   "mcpServers": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "No deterministic verifier is wired for this control-plane ability yet; training labels require human confirmation and ai_reviewer output is silver only."
+  },
   "permissions": []
 }

@@ -1,6 +1,6 @@
-# FACET 本地部署指南
+# 千面（FACET）本地部署指南
 
-**不用装我们的软件。你自己机器上粘一条命令，FACET 就在本地跑起来。**
+**不用装我们的软件。你自己机器上粘一条命令，千面就在本地跑起来。**
 
 - 适用系统：macOS / Linux / Windows（WSL）
 - 全程耗时：约 3 分钟
@@ -13,7 +13,7 @@
 
 ## 0. 先选一条路
 
-不同的人装 FACET 是为了不同的事，别一上来就全装。
+不同的人装千面是为了不同的事，别一上来就全装。
 
 | 你是 | 想要 | 走 |
 |---|---|---|
@@ -23,7 +23,7 @@
 
 绝大多数人只需要 **A**。A 路走完，你在终端里只会用到 `npx`，不用记别的。
 
-**一条必须先说清的事：FACET 本体是个空内核，能力全在 pack 里。** 只跑完第 2、3 步，你的 AI 助手什么都不会多——所以第 4 步不是可选项。
+**一条必须先说清的事：千面本体是个空内核，能力全在 pack 里。** 只跑完第 2、3 步，你的 AI 助手什么都不会多——所以第 4 步不是可选项。
 
 ---
 
@@ -62,7 +62,7 @@ npx -y @finddatatechnology/facet@0.5.10 list --limit 6
 Facet catalog · https://facet.finddatatech.cloud
 
 0J-_Tt1Zb88ZlTLoQcgwRA  v1  模型训练工作台 · facet
-    FACET 模型飞轮的 pack 自带工作台：一页看清 17 个领域走到哪一步…
+ 千面模型飞轮的 pack 自带工作台：一页看清 17 个领域走到哪一步…
 fHSGscAwbnzV3F83J2giPg  v1  模型训练 · tool
     面向企业与个人训练专属决策模型的交付 Pack…
 
@@ -118,7 +118,7 @@ facet doctor · 环境体检（target=claude-code）
 | `✗ 缺 sk-` | 没有平台发放的模型键 | 可选，你也可以用自己的 API key |
 | `✓ 已装 N 个 pack` | 已装的包数量 | 信息项 |
 
-**最重要的一条注意事项：FACET 不自带模型。** 它是个执行与编排层，模型调用要么用你自己的 API key，要么用平台发的 `sk-` 键。没有凭证，CLI 能跑、pack 能装、工具能列，但**对话不会出结果**。
+**最重要的一条注意事项：千面不自带模型。** 它是个执行与编排层，模型调用要么用你自己的 API key，要么用平台发的 `sk-` 键。没有凭证，CLI 能跑、pack 能装、工具能列，但**对话不会出结果**。
 
 用自己的模型凭证（BYOK，不进我们的系统）：
 
@@ -133,11 +133,11 @@ npx -y @finddatatechnology/facet@0.5.10 provider \
 
 ---
 
-## 4. 装 packs（FACET 本体不含能力）
+## 4. 装 packs（千面本体不含能力）
 
 pack 是一份打包好的能力：技能正文 + MCP 引用 + 人设。装到你的 AI 工具里就能用。
 
-先把这句记住：**FACET 本体是内核，不是应用。** 它干四件事——装包、记账、暴露本地 MCP 工具面、在你要跑团队时当控制面。真正的「会做事」全在 pack 里。只装 CLI 不装包，你的 AI 助手什么都不会多。
+先把这句记住：**千面本体是内核，不是应用。** 它干四件事——装包、记账、暴露本地 MCP 工具面、在你要跑团队时当控制面。真正的「会做事」全在 pack 里。只装 CLI 不装包，你的 AI 助手什么都不会多。
 
 ### 4.1 目录里到底有多少包
 
@@ -151,7 +151,7 @@ npx -y @finddatatechnology/facet@0.5.10 list --limit 100
 |---|---|---|
 | 壹座 · 智能体团队 | 13 | 多岗团队模板：内容流水线、客服班组、投研晨会、官网内容团队… |
 | toolkit | 8 | 单领域工具箱：数据本体、电商店面、营销信号、壹座建队验收… |
-| 千面 · 业务流 | 6 | 内容制作岗位包、文本引擎、模型训练工作台、谦面工作台… |
+| 千面 · 业务流 | 6 | 内容制作岗位包、文本引擎、模型训练工作台、千面工作台… |
 | 柏讯 · 数据与情报 | 6 | 取数 / 商业分析 / 策略事件 / 舆情风险 / 模拟交易 |
 | 识律 · 法律智能 | 3 | 法律自助、法律工作台、识律控制台伴随助手 |
 | 未标线 + agent + tool | 14 | Builder 建队队、分身工坊、寻数分身、团队架构师、模型训练… |
@@ -160,7 +160,7 @@ npx -y @finddatatechnology/facet@0.5.10 list --limit 100
 
 ### 4.2 主理人是入口，不是一个必装的包
 
-这件事先说清，不然很容易把它做成「客户先装一个自己还不会用的东西」：FACET 的**主理人**有两种壳，两者不是一回事。
+这件事先说清，不然很容易把它做成「客户先装一个自己还不会用的东西」：千面的**主理人**有两种壳，两者不是一回事。
 
 | 壳 | 怎么来的 | 什么时候用 |
 |---|---|---|
@@ -300,8 +300,8 @@ $F pack deps DydB2cal-M9l91IMJYHshA     # 柏讯 · 模拟交易工作台
 
 规模感（2027-01-02 实测，目录 50 个包、成功解析 49 个）：
 
-- **22 个是纯技能包**，零基座。所以「用 FACET 就一定要装一堆基础设施」这个说法只对一部分包成立——起步三件套（4.3）就属于这 22 个。
-- 27 个带 MCP，共 74 条引用：**62 条是远端工具面**（靠键进场，客户侧零部署）、**11 条是平台内建服务**（`fd-memory` / `model-training` / `pack-author` / `fleet-architect` / `steward` / `actions` / `blueprint-author`）、1 条解析不出来（谦面工作台的 `airegistry-tools`）。
+- **22 个是纯技能包**，零基座。所以「用千面就一定要装一堆基础设施」这个说法只对一部分包成立——起步三件套（4.3）就属于这 22 个。
+- 27 个带 MCP，共 74 条引用：**62 条是远端工具面**（靠键进场，客户侧零部署）、**11 条是平台内建服务**（`fd-memory` / `model-training` / `pack-author` / `fleet-architect` / `steward` / `actions` / `blueprint-author`）、1 条解析不出来（千面工作台的 `airegistry-tools`）。
 - 落到包上：依赖平台内建服务的只有 5 个——模型训练、智能体作者（官方种子）、团队架构师（官方种子）、团队主理人（官方种子）、蓝图构造师。这 5 个的共同点是**它们要读写平台状态**（记忆、蓝图、团队、市场），不是单纯调用数据。
 
 所以顺序应该是：**先 `pack deps` 看一眼，再决定装不装、要不要起基座**。反过来（先把一整套基座起来再想用哪个包）是浪费——这也是 4.3 只让你先装一个包的原因。
@@ -417,7 +417,7 @@ $F hosting probe no-such-ability-xyz --mcp-url https://mcp.finddatatech.cloud/no
 
 这一步是「**让它真的能用**」和「**只是把文件放过去**」的分界线。
 
-FACET 把能力暴露成一个本地 stdio MCP 服务，任何支持 MCP 的客户端都能接。接入方式有两类：
+千面把能力暴露成一个本地 stdio MCP 服务，任何支持 MCP 的客户端都能接。接入方式有两类：
 
 ### 5.1 自动写入（省事）
 
@@ -470,7 +470,7 @@ npx -y @finddatatechnology/facet@0.5.10 core call facet_core_status
 3. 命令填 `npx`，参数填 `-y @finddatatechnology/facet@0.5.10 core mcp`
 4. 保存 → 确认连接器出现在列表里且状态为已连接
 
-填完的效果：豆包这一侧的对话，可以调用你**本机**的 FACET 工具，算力全在你自己的机器上。
+填完的效果：豆包这一侧的对话，可以调用你**本机**的千面工具，算力全在你自己的机器上。
 
 **这一步不能自动化**，必须点一次 UI。这是豆包客户端的设计，不是我们的限制。
 
@@ -526,7 +526,7 @@ npm config set registry https://registry.npmmirror.com
    `[paths] PLATFORM_DATA_DIR and the store override are both unset; 'llm-providers.json' pins to <repo>/…/llm-providers.json (repo root, not cwd)`。
    建议显式设一下：`export PLATFORM_DATA_DIR=~/.facet/data`。
 3. **你以为要装 Postgres，其实不用。** `core status` 在 PG 全部未配置时依然返回 `ok: true`，26 个工具全套可用。**别为了试用去装数据库。**
-4. **FACET 不自带模型。** 没配 provider / `sk-` 时，CLI 能跑、能列工具，但对话出不来结果。这不是 bug。
+4. **千面不自带模型。** 没配 provider / `sk-` 时，CLI 能跑、能列工具，但对话出不来结果。这不是 bug。
 5. **装完必须重启你的 AI 工具。** MCP 配置大多数客户端只在进程启动时读取。
 6. **`doctor` 的 harness 探测不准。** 它可能报「未发现 harness」而你明明装了。用 `--target` 手动指定即可绕过，不影响后续使用。
 7. **`install --target` 是 13 个，`core install --target` 只有 5 个。** 两个列表不一样，别混。前者决定「技能写到哪个目录」，后者决定「MCP 配置写进谁」。
@@ -577,7 +577,7 @@ npx -y @finddatatechnology/facet@0.5.10 disable <packId> --target <t>
 rm -rf ~/.facet
 ```
 
-`~/.facet` 是 FACET 的全部本地状态（目录含 `data`、`chat`、`runtime`、`installed.json`）。删了等于恢复出厂。**别在它下面放别的东西。**
+`~/.facet` 是千面的全部本地状态（目录含 `data`、`chat`、`runtime`、`installed.json`）。删了等于恢复出厂。**别在它下面放别的东西。**
 
 ---
 

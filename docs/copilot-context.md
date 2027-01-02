@@ -46,7 +46,7 @@ postMessage 只在**同一个文档**内的 iframe↔宿主之间传递。模型
 用户消息：<用户真正打的字>
 ```
 
-措辞照抄已在生产跑通的萬星宿主实现（`fd-wanxing/wanxing-web/src/chat-core.js`
+措辞照抄已在生产跑通的万星宿主实现（`fd-wanxing/wanxing-web/src/chat-core.js`
 的 `contextPrefix()`）—— agent 的提示词已经按这个标记调过，换一种写法等于教它两种方言。
 
 ## 开关与回滚

@@ -1,6 +1,6 @@
 # wanxing-facade Specification
 
-> **MOVED (2026-11-06, change unify-wanxing-a2a-face 4.2)**：萬星门面的正本 spec 已迁至
+> **MOVED (2026-11-06, change unify-wanxing-a2a-face 4.2)**：万星门面的正本 spec 已迁至
 > **FindDataTechnology/fd-wanxing `openspec/specs/wanxing-facade/`**（2026-10-04 fork 后独立
 > 生长至今；本仓 twin 同步纪律随 platform 域卡片路由摘挂废止）。本文为历史存档，保留 platform
 > 域卡片时代的 4 场景幂等硬化记录（fix-agent-serving-stability，已回灌 fd 侧）。摘挂后本仓

@@ -1564,7 +1564,7 @@ export function ObjectDocDetailView({ id }: { id: string }) {
                 {data.skillCatalog?.generatedAt ? <span className="ml-auto">{lt("目录生成于")} <span className="font-mono">{data.skillCatalog.generatedAt}</span></span> : null}
                 {readinessSummary ? (
                   <p className="w-full text-[0.68rem] leading-4 text-muted-foreground">
-                    {lt("运行态就绪仅校验已安装 pack 与 FACET 第一方内置 MCP 的 mcpServers / allowTools 声明层，不探测上游连通性与凭据。")}
+                    {lt("运行态就绪仅校验已安装 pack 与千面（FACET）第一方内置 MCP 的 mcpServers / allowTools 声明层，不探测上游连通性与凭据。")}
                   </p>
                 ) : null}
               </div>
@@ -1653,7 +1653,7 @@ export function ObjectDocDetailView({ id }: { id: string }) {
                       {rd?.status === "ready" ? (
                         <div className="mt-2 text-[0.68rem] leading-4 text-primary/80">
                           {firstPartyReady
-                            ? lt("由 FACET 第一方内置提供（facet chat / facet work 会话自动注入，无需安装 pack）")
+                            ? lt("由千面第一方内置提供（facet chat / facet work 会话自动注入，无需安装 pack）")
                             : readyPackNames.length
                               ? ltFmt("由 {{0}} 在声明层覆盖该技能的 MCP server 与 tool 依赖", [readyPackNames.join("、")])
                               : lt("已安装 pack 在声明层覆盖该技能的 MCP server 与 tool 依赖")}

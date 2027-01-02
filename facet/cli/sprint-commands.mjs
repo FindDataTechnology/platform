@@ -119,6 +119,8 @@ const PLANNED_SKIP_STATUSES = new Set(["queued", "running", "awaiting_integratio
 const PLANNED_REPLAN_FAILURE_STATUSES = new Set(["merge_conflict", "verify_failed"]);
 const INTEGRATION_ATTENTION_STATUSES = new Set(["merge_conflict", "verify_failed"]);
 const NOISE_PATHS = new Set([".facet-chat-session.json", ".facet-acp-sessions.json"]);
+// 心跳落盘节流（1 个 loop 进程内所有 worker 共享）：见 heartbeat() 处注释。
+let lastSprintHeartbeatPersistAt = 0;
 
 function governanceOfSprint(sprint, env = process.env) {
   const existing = sprint?.modeSnapshot?.governance ?? sprint?.modePlugin?.governance ?? null;
@@ -543,8 +545,23 @@ function planCandidatePolicy(records, sprintId, { env = process.env, repoRoot = 
   return { excluded: [...excluded], prior };
 }
 
+// workstream 的 modeSnapshot 是创建时的快照。mode.json 改了执行参数（如
+// execution.timeoutMs 30min→60min，2027-01-01 b032567f3c）之后，老的 workstream
+// 会一直钉在旧快照上：之后 plan 出来的 sprint 继承的 modeSnapshot 还是旧值
+// （2027-01-02 实测：workstream 快照 timeoutMs=1800000，仓里 mode.json 已经是
+// 3600000，16 个包 30 分钟到点全被杀掉）。快照只需要保证「同一个 sprint 从 plan
+// 到执行结束」配置不变；跨 sprint 重新 plan 时按当前 mode 定义刷新。
+function refreshPinnedModeSnapshot(pinned, repo, env) {
+  if (!pinned || typeof pinned !== "object" || !pinned.id) return pinned;
+  try {
+    const current = loadDevModeSnapshot(pinned.id, { repoRoot: repo, env });
+    if (current?.digest && pinned.digest && current.digest !== pinned.digest) return current;
+  } catch { /* 读不到当前定义就退回旧快照 */ }
+  return pinned;
+}
+
 function resolveModeForPlan(flags, repo, { env = process.env, sprintId = null } = {}) {
-  if (flags._modeSnapshot) return { snapshot: flags._modeSnapshot, recommendation: null, experiment: null };
+  if (flags._modeSnapshot) return { snapshot: refreshPinnedModeSnapshot(flags._modeSnapshot, repo, env), recommendation: null, experiment: null };
   const explicit = flags.mode === undefined ? "" : String(flags.mode).trim();
   if (explicit === "none") return { snapshot: null, recommendation: null, experiment: null, selection: { source: "explicit-none", id: null } };
   const selection = resolveDevModeSelection({ explicit, repoRoot: repo, env });
@@ -696,7 +713,7 @@ export function runPlan({ flags, deps = {} }) {
     sprint.workstreamId = workstream.id;
     sprint.runKind = runKind;
     sprint.modeLabel = workstream.label;
-    sprint.orchestration = workstream.modeSnapshot?.orchestration ?? modeSnapshot?.orchestration ?? null;
+    sprint.orchestration = modeSnapshot?.orchestration ?? workstream.modeSnapshot?.orchestration ?? null;
     sprint.globalSlotPool = true;
     sprint.slotPoolLimit = resolveSlotTarget(env);
   }
@@ -782,8 +799,25 @@ function runShow({ flags }) {
   };
 }
 
+// 工作树根目录 .git 链接有效吗：工作树里 .git 是文件（`gitdir: <repo>/.git/worktrees/<name>`），
+// 主仓里是目录。纯 fs 判定，不起 git 子进程。
+function gitLinkPointsSomewhere(dir) {
+  try {
+    const gitPath = path.join(dir, ".git");
+    const st = fs.statSync(gitPath);
+    if (st.isDirectory()) return true;
+    const m = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(gitPath, "utf8"));
+    return Boolean(m && fs.existsSync(path.resolve(dir, m[1].trim())));
+  } catch { return false; }
+}
+
 function isInsideWorktree(dir) {
-  return Boolean(dir) && fs.existsSync(dir) && tryGit(dir, ["rev-parse", "--is-inside-work-tree"]) === "true";
+  if (!dir || !fs.existsSync(dir)) return false;
+  // 先走纯 fs 快路：以前每次都 spawnSync git rev-parse（15s 超时）。39k 文件仓库 +
+  // 高负载时一次调用能慢到超时 → 被误判成「不在工作树里」→ 好的工作树被 git worktree
+  // remove 拆掉重建（2027-01-02 05:55Z 实测 pkt-032）；18 路派发还会在主线程串行阻塞。
+  if (gitLinkPointsSomewhere(dir)) return true;
+  return tryGit(dir, ["rev-parse", "--is-inside-work-tree"]) === "true";
 }
 
 function appendWorktreeExcludes(worktree, patterns = []) {
@@ -901,6 +935,7 @@ function ensureWorktree({ repo, baseRef, worktree, label = "packet" }) {
 
 async function isInsideWorktreeAsync(dir) {
   if (!dir || !fs.existsSync(dir)) return false;
+  if (gitLinkPointsSomewhere(dir)) return true;
   const out = await gitAsync(dir, ["rev-parse", "--is-inside-work-tree"], { timeout: 15000 });
   return out.ok && out.stdout === "true";
 }
@@ -997,6 +1032,30 @@ function removePacketWorktree({ sprint, packet }) {
   return true;
 }
 
+// 异步版 removePacketWorktree：runOnePacket 收尾（blocked / no_changes）时在事件循环里调用，
+// 不能再用 spawnSync + fs.rmSync 把 loop 卡住（同 takePooledWorktree 的 rmSync 问题）。
+async function removePacketWorktreeAsync({ sprint, packet }) {
+  const wt = packet?.worktree;
+  if (!wt || !sprint.worktreeRoot) return false;
+  const root = path.resolve(sprint.worktreeRoot);
+  if (!path.resolve(wt).startsWith(path.join(root, "workbenches") + path.sep)) return false;
+  if (!fs.existsSync(wt)) {
+    try { clearStaleWorktreeRegistration({ repo: sprint.repoRoot, worktree: wt }); } catch { /* ignore */ }
+    packet.worktreeRemovedAt = packet.worktreeRemovedAt || Date.now();
+    releasePacketLease({ sprint, packet: { ...packet, worktree: wt }, markTerminal: true });
+    return false;
+  }
+  const r = await gitAsync(sprint.repoRoot, ["worktree", "remove", "--force", wt], { timeout: 120000 });
+  if (!r.ok) {
+    try { await fs.promises.rm(wt, { recursive: true, force: true, maxRetries: 0 }); } catch { return false; }
+    try { clearStaleWorktreeRegistration({ repo: sprint.repoRoot, worktree: wt }); } catch { /* ignore */ }
+    await gitAsync(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
+  }
+  packet.worktreeRemovedAt = Date.now();
+  releasePacketLease({ sprint, packet: { ...packet, worktree: wt }, markTerminal: true });
+  return true;
+}
+
 function resetStaleRunningPackets(sprint, persist) {
   let reset = 0;
   for (const packet of sprint.packets) {
@@ -1063,26 +1122,55 @@ function readSessionFile(worktree) {
   } catch { return null; }
 }
 
-function spawnFacetTurn({ facetScript, args, cwd, timeoutMs, env = process.env }) {
+// doubao-acp 专属：冷启动要排队过 ACP init 闸（18 槽串行 initialize +
+// session/new|load，一轮 7–15 分钟）。这段时间不该吃工作包的工作预算，否则排在
+// 闸后面的会话还没开始干活就被 turn 超时杀掉——2027-01-02 实测：16 个包 30 分钟
+// 到点全灭、零文件改动（闸里就等了 4–10 分钟，initialize/session 建好之后只剩
+// 20 分钟不到）。会话一旦建好，facet 会把 agent 会话 id 写进
+// `<worktree>/.facet-acp-sessions.json`（mtime 晚于本次 spawn），看到它就把计时
+// 器重置成一个完整的 timeoutMs。会话始终建不起来时，原来的 timeoutMs 仍然兜底。
+export function spawnFacetTurn({ facetScript, args, cwd, timeoutMs, env = process.env, readyMarker = null, readySince = 0 }) {
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
     let timedOut = false;
     const child = spawn(process.execPath, [facetScript, ...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
-    const timer = setTimeout(() => {
-      timedOut = true;
-      try { child.kill("SIGTERM"); } catch { /* ignore */ }
-      setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* ignore */ } }, 5000).unref?.();
-    }, timeoutMs);
-    timer.unref?.();
+    let timer = null;
+    let readyPoll = null;
+    const armTimeout = (ms) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timedOut = true;
+        try { child.kill("SIGTERM"); } catch { /* ignore */ }
+        setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* ignore */ } }, 5000).unref?.();
+      }, ms);
+      timer.unref?.();
+    };
+    const stopTimers = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (readyPoll) { clearInterval(readyPoll); readyPoll = null; }
+    };
+    armTimeout(timeoutMs);
+    if (readyMarker) {
+      readyPoll = setInterval(() => {
+        try {
+          if (fs.statSync(readyMarker).mtimeMs >= readySince - 1000) {
+            clearInterval(readyPoll);
+            readyPoll = null;
+            armTimeout(timeoutMs);
+          }
+        } catch { /* session not established yet */ }
+      }, 1000);
+      readyPoll.unref?.();
+    }
     child.stdout.on("data", (d) => { stdout += d.toString(); if (stdout.length > 32 * 1024 * 1024) stdout = stdout.slice(-16 * 1024 * 1024); });
     child.stderr.on("data", (d) => { stderr += d.toString(); if (stderr.length > 32 * 1024 * 1024) stderr = stderr.slice(-16 * 1024 * 1024); });
     child.on("error", (err) => {
-      clearTimeout(timer);
-      resolve({ ok: false, result: null, stdout, stderr: stderr + "\n" + (err?.message ?? err), timedOut: false, exitCode: null });
+      stopTimers();
+      resolve({ ok: false, result: null, stdout, stderr: stderr + "\n" + (err?.message ?? err), timedOut: false, exitCode: null, exitSignal: null });
     });
-    child.on("close", (code) => {
-      clearTimeout(timer);
+    child.on("close", (code, signal) => {
+      stopTimers();
       let result = null;
       const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
       for (let i = lines.length - 1; i >= 0; i -= 1) {
@@ -1092,7 +1180,7 @@ function spawnFacetTurn({ facetScript, args, cwd, timeoutMs, env = process.env }
         } catch { /* not JSON line */ }
       }
       const ok = code === 0 && Boolean(result) && result.ok !== false;
-      resolve({ ok, result, stdout, stderr, timedOut, exitCode: code });
+      resolve({ ok, result, stdout, stderr, timedOut, exitCode: code, exitSignal: signal ?? null });
     });
   });
 }
@@ -1118,7 +1206,12 @@ async function defaultTurn({ sprint, packet, harness, timeoutMs, prompt, resume,
     childEnv.FACET_SPRINT_ABILITY_SKILLS = (packet.abilityBinding.skills ?? []).join(",");
     if (packet.abilityBinding.note) childEnv.FACET_SPRINT_ABILITY_NOTE = packet.abilityBinding.note;
   }
-  const out = await spawnFacetTurn({ facetScript: script, args, cwd: sprint.repoRoot, timeoutMs, env: childEnv });
+  const out = await spawnFacetTurn({
+    facetScript: script, args, cwd: sprint.repoRoot, timeoutMs, env: childEnv,
+    // ACP init 闸里排队的时间不算工作预算：会话建好后 .facet-acp-sessions.json 被写新，计时器重置。
+    readyMarker: packet.worktree ? path.join(packet.worktree, ".facet-acp-sessions.json") : null,
+    readySince: Date.now(),
+  });
   if (!out.result && out.ok) {
     const sid = readSessionFile(packet.worktree);
     if (sid) out.result = { ok: true, sessionId: sid, text: out.stdout.slice(-1200) };
@@ -1177,25 +1270,30 @@ function dirtyEntries(worktree) {
 // after a runner restart). Snapshot the dirty tree into a `wip/<run>/<packet>`
 // branch before the packet is marked failed/interrupted so a later retry, or a
 // human, can always recover it.
-function snapshotPacketWorktree({ sprint, packet, reason = "" }) {
+// 同步 spawnSync 版本在 39k 文件的大仓上每条 git 命令 4–10s（git status 实测
+// 9.4s），会卡住整个 loop 的事件循环：一波 12 个超时包仅快照就要 6+ 分钟才落完
+// 账，期间所有 worker 的退出/定时器全被推迟（2027-01-02 实测超时漂移 31→39 分钟）。
+// 改走异步子进程（gitAsync），git 依旧慢，但不再阻塞其它 worker。
+async function snapshotPacketWorktree({ sprint, packet, reason = "" }) {
   const wt = packet?.worktree;
   if (!wt || !fs.existsSync(wt)) return null;
-  let dirty = [];
-  try { dirty = dirtyEntries(wt); } catch { return null; }
+  const statusOut = await gitAsync(wt, ["status", "--porcelain"], { timeout: 60000 });
+  if (!statusOut.ok) return null;
+  const dirty = statusOut.stdout.split(/\r?\n/).filter(Boolean).map((line) => line.slice(3).trim()).filter((f) => f && !NOISE_PATHS.has(f));
   if (!dirty.length) return null;
-  tryGit(wt, ["checkout", "--", ".facet-acp-sessions.json"]);
-  const add = tryGitWithError(wt, ["add", "-A"]);
+  await gitAsync(wt, ["checkout", "--", ".facet-acp-sessions.json"]);
+  const add = await gitAsync(wt, ["add", "-A"], { timeout: 180000 });
   if (!add.ok) return null;
-  const staged = tryGit(wt, ["diff", "--cached", "--name-only"]);
+  const staged = await tryGitAsync(wt, ["diff", "--cached", "--name-only"], { timeout: 60000 });
   if (!staged) return null;
   const files = staged.split(/\r?\n/).filter(Boolean);
   const msg = `wip(${sprint.sprintId}/${packet.id}): 在途工作快照（未验收）`;
-  const commit = tryGitWithError(wt, ["-c", "user.name=Tide Sprint", "-c", "user.email=tide-sprint@local", "commit", "-m", msg]);
+  const commit = await gitAsync(wt, ["-c", "user.name=Tide Sprint", "-c", "user.email=tide-sprint@local", "commit", "-m", msg], { timeout: 180000 });
   if (!commit.ok) return null;
-  const sha = tryGit(wt, ["rev-parse", "HEAD"]);
+  const sha = await tryGitAsync(wt, ["rev-parse", "HEAD"], { timeout: 60000 });
   if (!sha) return null;
   const branch = `wip/${sprint.sprintId}/${packet.id}`;
-  const ref = tryGitWithError(sprint.repoRoot, ["branch", "-f", branch, sha]);
+  const ref = await gitAsync(sprint.repoRoot, ["branch", "-f", branch, sha], { timeout: 60000 });
   return { branch: ref.ok ? branch : null, sha, files: files.length, reason: String(reason ?? "").slice(0, 120), at: Date.now() };
 }
 
@@ -1236,6 +1334,44 @@ function commitPacketWorktree({ sprint, packet }) {
     }
   }
   const changedFiles = (tryGit(wt, ["diff", "--name-only", `${baseSha}..HEAD`]) || "").split(/\r?\n/).filter(Boolean);
+  return { ok: true, changed: changedFiles.length > 0, commitSha: head, changedFiles };
+}
+
+// 同上（commitPacketWorktree）的异步版本：runOnePacket 成功收尾走这里。大仓上
+// 一串 git（status 9.4s / add -A / commit / diff）同步跑会阻塞 loop 事件循环
+// 30s+，18 个 worker 同时收尾时把其它 worker 的超时/退出全部拖住。runRecover
+// 是同步 CLI 路径，仍保留同步版。
+async function commitPacketWorktreeAsync({ sprint, packet }) {
+  const wt = packet.worktree;
+  const baseSha = sprint.baseSha;
+  const statusOut = await gitAsync(wt, ["status", "--porcelain"], { timeout: 60000 });
+  const dirty = !statusOut.ok ? [] : statusOut.stdout.split(/\r?\n/).filter(Boolean).map((line) => line.slice(3).trim()).filter((f) => f && !NOISE_PATHS.has(f));
+  if (dirty.length) {
+    // 与同步版同注释：禁止把 ignored 路径当显式 pathspec 传给 git add。
+    await gitAsync(wt, ["checkout", "--", ".facet-acp-sessions.json"], { timeout: 60000 });
+    const add = await gitAsync(wt, ["add", "-A"], { timeout: 180000 });
+    if (!add.ok) return { ok: false, error: add.stderr || "git add failed" };
+    const staged = await tryGitAsync(wt, ["diff", "--cached", "--name-only"], { timeout: 60000 });
+    if (staged) {
+      const msg = `sprint(${sprint.sprintId}): ${packet.id} ${String(packet.title ?? "").slice(0, 80)}`;
+      const commit = await gitAsync(wt, ["-c", "user.name=Tide Sprint", "-c", "user.email=tide-sprint@local", "commit", "-m", msg], { timeout: 180000 });
+      if (!commit.ok) return { ok: false, error: commit.stderr || "git commit failed" };
+    }
+  }
+  const head = await tryGitAsync(wt, ["rev-parse", "HEAD"], { timeout: 60000 });
+  if (!head || head === baseSha) {
+    return { ok: true, changed: false, commitSha: null, changedFiles: [] };
+  }
+  const branchCheckout = await gitAsync(wt, ["checkout", "-q", "-B", packet.branch], { timeout: 120000 });
+  if (!branchCheckout.ok) {
+    const ref = `refs/heads/${packet.branch}`;
+    const update = await gitAsync(wt, ["update-ref", ref, head], { timeout: 60000 });
+    const attach = update.ok ? await gitAsync(wt, ["symbolic-ref", "HEAD", ref], { timeout: 60000 }) : update;
+    if (!update.ok || !attach.ok) {
+      return { ok: false, error: branchCheckout.stderr || update.stderr || attach.stderr || "git checkout -B failed" };
+    }
+  }
+  const changedFiles = ((await tryGitAsync(wt, ["diff", "--name-only", `${baseSha}..HEAD`], { timeout: 120000 })) || "").split(/\r?\n/).filter(Boolean);
   return { ok: true, changed: changedFiles.length > 0, commitSha: head, changedFiles };
 }
 
@@ -1347,9 +1483,17 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     const executeTurnFlow = async ({ firstPrompt, fullPrompt }) => {
       const heartbeatMs = Math.max(500, Number(env.FACET_SPRINT_HEARTBEAT_MS ?? 15000) || 15000);
       const heartbeat = () => {
-        packet.heartbeatAt = Date.now();
-        sprint.heartbeatAt = packet.heartbeatAt;
-        sprint.updatedAt = packet.heartbeatAt;
+        const now = Date.now();
+        packet.heartbeatAt = now;
+        sprint.heartbeatAt = now;
+        sprint.updatedAt = now;
+        // heartbeatAt 是存活标记（仓库内没有读它的人）。此前每个 worker 每 15s
+        // 各 persist 一次：18 槽 × 1/15s ≈ 1.2 次/秒全量重写 8MB 记录（读旧文件 +
+        // JSON.parse + pretty stringify + rename + 事件 diff），把 loop 主线程打满，
+        // 30 分钟 turn 超时定时器被饿到 31–39 分钟才落账（2027-01-02 实测）。
+        // 改为所有 worker 共用节流：每个心跳周期最多落盘一次。
+        if (now - lastSprintHeartbeatPersistAt < heartbeatMs) return;
+        lastSprintHeartbeatPersistAt = now;
         try { persist(); } catch { /* heartbeat must never break execution */ }
       };
       const heartbeatTimer = setInterval(heartbeat, heartbeatMs);
@@ -1395,9 +1539,14 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
         return { kind: "stop", status: "interrupted", error: `session timed out after ${timeoutMs}ms` };
       }
       if (!session.ok || !session.result) {
-        const finalErr = [session.stderr, session.stdout, session.result?.text].filter(Boolean).join("\n") || "facet chat failed";
+        // 静默退出（没有任何 stdio 输出）时把退出方式记进错误文本，便于事后归因；
+        // 分类器把 `facet chat failed…` 认成 transient（见 classifySprintFailure）。
+        const exitNote = session.exitSignal
+          ? ` (signal ${session.exitSignal})`
+          : (session.exitCode === undefined || session.exitCode === null ? "" : ` (exit code ${session.exitCode})`);
+        const finalErr = [session.stderr, session.stdout, session.result?.text].filter(Boolean).join("\n") || `facet chat failed${exitNote}`;
         if (isSystemicAcpError(finalErr, harness)) return { kind: "requeue", errText: finalErr };
-        const error = String(session.stderr || session.stdout || "facet chat failed").slice(-800);
+        const error = String(session.stderr || session.stdout || finalErr).slice(-800);
         markFailureClassification(packet, finalErr, harness);
         return { kind: "stop", status: "failed", error };
       }
@@ -1653,7 +1802,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
           const parsed = outcome.parsed;
           packet.resultMarker = parsed.marker;
           packet.summary = parsed.summary;
-          let commit = commitPacketWorktree({ sprint, packet });
+          let commit = await commitPacketWorktreeAsync({ sprint, packet });
           commit = commitWithDocAutofill({ commit, stage: stage.id });
           if (commit.ok && commit.changed) {
             packet.commitSha = commit.commitSha;
@@ -1723,7 +1872,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       recordTurnUsage(packet, outcome, Date.now() - turnStartedAt);
       if (outcome.kind === "stop") {
         packet.lastError = outcome.error;
-        const wip = snapshotPacketWorktree({ sprint, packet, reason: outcome.status });
+        const wip = await snapshotPacketWorktree({ sprint, packet, reason: outcome.status });
         if (wip) packet.wipSnapshot = wip;
         try { transitionPacketWorkflow(packet, outcome.status === "interrupted" ? "interrupted" : "failed", { actor: "runtime", reason: "packet turn stopped", evidence: { reason: outcome.error, wipBranch: wip?.branch ?? null, wipSha: wip?.sha ?? null } }); } catch { packet.status = outcome.status; packet.workflowState = outcome.status; }
         packet.finishedAt = Date.now();
@@ -1734,7 +1883,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       const parsed = outcome.parsed;
       packet.resultMarker = parsed.marker;
       packet.summary = parsed.summary;
-      let commit = commitPacketWorktree({ sprint, packet });
+      let commit = await commitPacketWorktreeAsync({ sprint, packet });
       commit = commitWithDocAutofill({ commit });
       // Conditions derived from the actual diff (e.g. architecture_changed) must
       // be visible to the gate evaluator, so pin commit provenance first.
@@ -1780,13 +1929,13 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
   } catch (err) {
     packet.lastError = String(err?.message ?? err);
     markFailureClassification(packet, packet.lastError);
-    const wip = snapshotPacketWorktree({ sprint, packet, reason: "runner-error" });
+    const wip = await snapshotPacketWorktree({ sprint, packet, reason: "runner-error" });
     if (wip) packet.wipSnapshot = wip;
     try { transitionPacketWorkflow(packet, "failed", { actor: "runtime", reason: "packet runner error", evidence: { reason: String(err?.message ?? err), wipBranch: wip?.branch ?? null, wipSha: wip?.sha ?? null } }); } catch { packet.status = "failed"; packet.workflowState = "failed"; }
   }
   packet.finishedAt = Date.now();
   const stagedIncomplete = isStagedIncompletePacket(packet, modeMethod);
-  if (!stagedIncomplete && (packet.status === "blocked" || packet.status === "no_changes")) removePacketWorktree({ sprint, packet });
+  if (!stagedIncomplete && (packet.status === "blocked" || packet.status === "no_changes")) await removePacketWorktreeAsync({ sprint, packet });
   refreshSprintStats(sprint);
   persist();
   return packet;
@@ -1973,16 +2122,21 @@ async function runRun({ flags, deps = {} }) {
         return true;
       } catch { return false; }
     };
+    // 39k 文件的工作树用同步 fs.rmSync 删会把整个事件循环按下去 5–9 分钟：
+    // 2027-01-02 06:20–06:26Z 实测 takePooledWorktree 删 pkt-032 旧工作树时 loop 卡在
+    // remove_all_impl，期间子进程退出收不到 SIGCHLD（chat 变 <defunct>）、其余 worker 全停摆、
+    // 排队包几十个不派发。删除一律走线程池的异步 rm。
+    const rmWorktreeDir = async (dir) => {
+      try { await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 0 }); } catch { /* ignore */ }
+    };
     const takePooledWorktree = async (packet, baseRef) => {
       if (!worktreePoolEnabled) return false;
       for (const slot of listWorktreePoolSlots()) {
         if (!isInsideWorktree(slot)) {
-          try { fs.rmSync(slot, { recursive: true, force: true }); } catch { /* ignore */ }
+          await rmWorktreeDir(slot);
           continue;
         }
-        if (fs.existsSync(packet.worktree)) {
-          try { fs.rmSync(packet.worktree, { recursive: true, force: true }); } catch { /* ignore */ }
-        }
+        if (fs.existsSync(packet.worktree)) await rmWorktreeDir(packet.worktree);
         const moved = await gitAsync(sprint.repoRoot, ["worktree", "move", slot, packet.worktree], { timeout: 120000 });
         if (!moved.ok) continue;
         // Hand the recycled checkout to its new packet at the requested base:

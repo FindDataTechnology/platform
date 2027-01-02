@@ -1,7 +1,7 @@
 # connector-credentials Specification
 
 ## Purpose
-壹座侧的萬星 connector 凭据：用户把 connector 铸造的 PAT 粘贴进壹座后，它按用户存储、只写不读地暴露状态，并在每次有效 profile 写入时注入到 connector MCP 服务行的 Authorization 头，使 dsh 会话能以用户自己的身份使用 connector 里保存的 SaaS 连接。
+壹座侧的万星 connector 凭据：用户把 connector 铸造的 PAT 粘贴进壹座后，它按用户存储、只写不读地暴露状态，并在每次有效 profile 写入时注入到 connector MCP 服务行的 Authorization 头，使 dsh 会话能以用户自己的身份使用 connector 里保存的 SaaS 连接。
 
 ## Requirements
 

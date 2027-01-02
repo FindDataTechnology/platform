@@ -132,6 +132,9 @@ export const UNIT_DIRS = [
   // walks only the top level of a lane dir, so the bare `{ dir: "facet" }` entry
   // above does NOT reach them (caught by the coverage gate on 2026-12-10).
   { dir: "facet/browser-domain", test: (f) => f.endsWith(".test.mjs") },
+  // 2027-01-02: providers/playwright.provider.test.mjs 新增在 browser-domain 的
+  // 一级子目录（unitFiles 只看顶层目录，browser-domain 那条看不见）。
+  { dir: "facet/browser-domain/providers", test: (f) => f.endsWith(".test.mjs") },
   // `research/ai-native-language/` (diagnose.test.mjs + parser.test.mjs) was
   // authored beside the modules and sat outside every lane; the coverage gate
   // flagged both files on 2026-12-26. Measured green (10 tests) before onboarding.

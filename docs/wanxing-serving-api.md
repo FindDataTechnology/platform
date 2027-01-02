@@ -1,10 +1,10 @@
-# 萬星对外服务 API — finddata 对接一页纸
+# 万星对外服务 API — finddata 对接一页纸
 
 > **本副本已过时，勿据此对接。** 权威版在 `../fd-wanxing/docs/wanxing-serving-api.md`
-> （萬星自 2026-11-06 起是独立项目，服务面代码与其文档同仓演进；本仓这份是当年
+> （万星自 2026-11-06 起是独立项目，服务面代码与其文档同仓演进；本仓这份是当年
 > narrow 迁移前留下的拷贝，字段以后者为准）。
 
-> 对应 openspec change `add-wanxing-serving-api`；ADR-0014（萬星门面 / 调用键即 API key / 边界结算）。
+> 对应 openspec change `add-wanxing-serving-api`；ADR-0014（万星门面 / 调用键即 API key / 边界结算）。
 > 面向以外部账号调用已部署 Agent 服务的集成方（首个客户：finddata 爬虫自愈）。
 
 ## 速览

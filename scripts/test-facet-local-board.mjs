@@ -18,7 +18,7 @@
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync, readFileSync, existsSync, readdirSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, existsSync, readdirSync, mkdirSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -99,6 +99,48 @@ test("2.2 boardUrl/boardDataRoot/boardServerEntry resolve without guessing", () 
   assert.equal(none.origin, "none");
   assert.equal(cli.boardServerEntry({ dir: "/tmp/nowhere", exists: () => false, env: { FACET_BOARD_ENTRY: "/nope" } }).missing, "/nope");
   assert.equal(cli.boardWebDist({ entry: SERVICE, exists: () => false }), null);
+});
+
+test("2.2b boardWebDist: a self-built shell counts, a source index.html does not, FACET_WEB_DIST wins", () => {
+  // Open-source users build the SPA themselves (docs/local-dashboard-self-build.md):
+  // the shell is whatever built dist is on disk, and an explicit FACET_WEB_DIST
+  // (the same variable facet/index.js reads) must be honoured — otherwise the
+  // CLI would print "missing" for a shell the page actually serves.
+  const tmp = mkdtempSync(path.join(tmpdir(), "facet-board-webdist-"));
+  try {
+    const entry = path.join(tmp, "app", "facet", "index.js"); // layout: <root>/facet/index.js
+    const put = (rel, html) => {
+      const dir = path.join(tmp, rel);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, "index.html"), html);
+      return dir;
+    };
+    const built = '<!doctype html><script type="module" src="/assets/index-abc.js"></script>';
+    const source = '<!doctype html><script type="module" src="/src/main.tsx"></script>';
+
+    // Only the vite source shell exists (a checkout that never ran the build):
+    // that is NOT a servable page — boardWebDist must not hand it to the server.
+    put(path.join("app", "facet", "web"), source);
+    assert.equal(cli.boardWebDist({ entry, env: {} }), null);
+
+    // A root `npm install` builds the platform SPA (web/dist) via postinstall
+    // but not facet/web: that dist is the fallback, never a dead end.
+    const platformBuilt = put(path.join("app", "web", "dist"), built);
+    assert.equal(cli.boardWebDist({ entry, env: {} }), platformBuilt);
+
+    // facet/web built too → the FACET SPA wins over the platform one (it is the
+    // shell every facet release serves and e2e mounts).
+    const facetBuilt = put(path.join("app", "facet", "web", "dist"), built);
+    assert.equal(cli.boardWebDist({ entry, env: {} }), facetBuilt);
+
+    // FACET_WEB_DIST wins over on-disk candidates; still needs an index.html.
+    const custom = put("elsewhere/dist", built);
+    assert.equal(cli.boardWebDist({ entry, env: { FACET_WEB_DIST: custom } }), custom);
+    assert.equal(cli.boardWebDist({ entry, env: { FACET_WEB_DIST: path.join(tmp, "nope") } }), null);
+    assert.equal(cli.boardWebDist({ entry, env: { FACET_WEB_DIST: "  " } }), facetBuilt);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test("2.3 a valueless --port / --data is a usage error, not a silent default", async () => {

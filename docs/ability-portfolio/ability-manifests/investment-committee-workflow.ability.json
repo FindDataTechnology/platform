@@ -1,0 +1,39 @@
+{
+  "schema": "ability/1",
+  "id": "investment-committee-workflow",
+  "name": "投研晨会与决策记录",
+  "description": "把投研结论组织为投委视角卡、晨会纪要与可追溯的投资决策记录，沉淀团队复盘依据。",
+  "owner": "finddata/investment-research",
+  "domain": "investment-research",
+  "version": "1.0.0",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "把投研结论组织为投委视角卡、晨会纪要与可追溯的投资决策记录，沉淀团队复盘依据。",
+    "boundary": "纪要整理与决策留痕；不替代投委的最终表决",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "invest-view-card",
+      "content": "每条投研观点按四件套输出，缺一不算观点：\n① 观点——一个可被证伪的陈述句（「X 会因为 Y 在 Z 前走弱」），禁止「值得关注」这类空判断。\n② 证据——支撑数据每条带来源与日期；只有一条证据的观点自动降为低置信度。\n③ 反方——一句话说出最强反对理由；写不出反方观点说明还没想清楚。\n④ 置信度——高（多源一致+逻辑闭合）/中（单源或逻辑有跳步）/低（证据缺口大）；低置信度不得进入升级与决策链。\n数据取不到时观点卡整体标「未取得」，不许用印象替代数据。"
+    },
+    {
+      "name": "morning-note-template",
+      "content": "晨会纪要四段，顺序固定：\n【共识】宏观与行业一致的判断，各附证据锚点（来源+日期）。\n【分歧】冲突处并陈双方观点与各自证据，写清「分歧卡在什么数据上」——分歧不是坏事，藏分歧才是。\n【待拍板】需要主人定夺的事项，用决策卡格式（背景/事实/两选项+代价/建议），同类合并、低置信度不入。\n【观察清单】今日盯什么（标的+触发条件），触发条件必须可观察（价格/数据点位），不许写「持续关注」。\n全篇禁止出现无证据的形容词（重大/显著/剧烈），要用数字说话。"
+    },
+    {
+      "name": "invest-decision-log",
+      "content": "---\nname: invest-decision-log\ndescription: 晨会岗位的落账与到期结算纪律（投研晨会套件的记账闸）。当岗位本轮产出了判定（Rating）、或需要查回自己历史判定与教训、或复盘窗口要结到期项时使用。产出即落账，不攒批、不事后补记；本轮确实没有判定时必须写明\"本轮无判定\"及原因；修订＝新记录 + revises 指针，历史判定永不被就地改写；到期结算由本稿的列举入口驱动，价格与基准序列一律由调用方传入（账本不取数）。\n---\n\n<!-- ATTRIBUTION\n  source_repo: 原生编写\n  source_skill: 原生（结构对齐本仓 decision-review-log 的落账纪律与 decision-review-settlement 的结算纪律，\n    但把\"每轮必落\"作为本稿的硬约束——那两个稿子面向复盘套件的通用用法，不约束晨会节奏）\n  source_license: 不适用（原生文本）\n  data_binding: 通道 Q（fd-quant 决策账本面，不取数、不联网、不调 LLM）——\n    mcp__fd-quant__record_decision / mcp__fd-quant__list_pending_decisions /\n    mcp__fd-quant__settle_decision / mcp__fd-quant__retrieve_decisions /\n    mcp__fd-quant__summarize_pack_performance；\n    结算窗价格与基准序列由调用方从通道 B（mcp__fd-daas-mcp__*）取，本稿不取数。\n  改述说明：原生编写。与 decision-review-log 的分工——那个管\"怎么记才对\"，本稿管\"每轮必须记\"。\n-->\n\n# 柏讯 · 晨会落账（每轮必落 · 到期必结）\n\n## 口径声明（每次输出都要带）\n\n本次取数的三样东西必须原样转述，不得凭记忆补：**来源**（`source_id` 与库内 `source_used`）、\n**复权口径与锚点**（`qfq`/`hfq`/`none`/`not_applicable` + 锚点）、**数据期数**（一律取工具返回的\n`as_of_max`，不得写死日期）。\n\n价格与市值走通道 B；账本只做存储与算术（通道 Q），**账本不取数**——序列由你传入。\n\n---\n\n## 四条硬规则（后面每段都是它的展开）\n\n① **产出即落账**：本轮产出了判定就调 `record_decision`，不得攒批、不得等下一轮补记。\n② **无判定也要留痕**：本轮确实没有可落账的判定（取数失败、覆盖不足、无观察标的）时，\n在产出正文里写明 **\"本轮无判定 + 原因\"**；**不得以\"没写\"表达同一件事**——\n账本为 0 既可能是\"没判定\"也可能是\"没落账\"，只有正文能分开这两者。\n③ **幂等与追加**：幂等键是 `(caller, as_of, symbol, pack, skill)`；重复提交被拒并返回既有\n`decision_id`。修订＝**新记录 + `revises` 指针**，原记录逐字不动。\n④ **不美化**：落账内容必须与产出正文一致；判定有好有坏，账本不是成绩单。\n\n---\n\n## §1 落账（每轮必做）\n\n| 动作 | 工具 | 必填 |\n|---|---|---|\n| 落一条判定 | `mcp__fd-quant__record_decision` | `as_of`、`pack`、`skill`、`payload`（Rating 完整实例）、**`thesis`（论点标识）**；单体记录 `record_kind='single'` 且 `symbol` 必填 |\n| 查回自己的历史 | `mcp__fd-quant__retrieve_decisions` | 只回**结算日不晚于检索日**的记录（点内检索，防未来信息） |\n| 按 pack 看战绩 | `mcp__fd-quant__summarize_pack_performance` | — |\n\n- `pack` 一律写 **`投研晨会`**，`skill` 一律写 **`invest-decision-log`**——这两列是命中率的分母主语，\n  留空会让\"哪份方法更准\"永远无法回答。\n- `payload.basis` 写判定理由（1–3 句）；`evidence` 填引用数组（本轮取到的事实）。\n- **论点标识 `thesis`（必填，2026-11-30 起）**：每条判定必须给 `thesis`——一句主张的不透明短标识（如 `semiconductor-chain-retreat`、`baijiu-stabilize`）。**同一主张跨标的、跨日期必须复用同一 id**（今日重申昨日论点就沿用原 id，不要另造），使命中率把「一句判断打在多标的上」算 1 注而非按标的行数虚增；不同主张才用新 id。结算/聚合按 thesis 去重，不写就无法如实统计独立论点数。\n- **没有判定时**：不落账，但在正文写 `本轮无判定：<原因>`（例：`本轮无判定：通道 B 价格水位\n  早于 as_of 超阈值，未出评级`）。\n\n## §2 到期结算（复盘窗口）\n\n| 步骤 | 工具 | 要点 |\n|---|---|---|\n| ① 列待结算 | `mcp__fd-quant__list_pending_decisions` | 按调用者隔离；未到期的**留在清单里**并标 `matured=false` 与缺的交易日估计，**不是报\"查不到\"** |\n| ② 取结算窗序列 | 通道 B（`mcp__fd-daas-mcp__*`） | 标的与基准各一条；**基准必须是指数序列** |\n| ③ 结算 | `mcp__fd-quant__settle_decision` | 传 `benchmark_symbol` 显式声明；持有期默认 5 个交易日 |\n\n**基准纪律（硬）**：指数基准 MUST 显式传 `benchmark_symbol='000300.SH'`（沪深300），\nMUST NOT 用同码个股表——`000001` 在 A 股既是上证综指（`000001.SH`）也是平安银行（`000001.SZ`），\nDAAS 里 `scraw_000001_daily` 装的是后者（2026-11-06 收盘 11.81，综指在 4000 上下）。\n拿错了不会有任何报错：算术复核逐位一致、归因行还写着\"上证综指\"，**两条判据都不会红**。\n判据取库内自述口径（`scraw_configs.columns_json.source` 须为 `index_zh_a_hist`），不从表名推断。\n\n**结算失败要分清三种**：\n\n- 持有期未满 ⇒ 账本**拒绝结算**、不落任何行、状态仍 `pending`（\"半窗 alpha\"比没有 alpha 更坏）；\n- 价格水位过旧 ⇒ 记 `insufficient_data` 且 `gap_kinds` 点名「价格水位」，给两侧日期；\n- 基准不可得 ⇒ 记 `insufficient_data` 且点名「基准序列」。\n  **MUST NOT** 以旧价格模拟成交后记 `hit`/`miss`，MUST NOT 用个股序列冒充基准充数。\n\n## §3 结算之后的反思\n\n结算记录可带 `reflection`（2–4 句，由你生成后传入）。反思缺失**不阻塞**结算，但缺失会让\n\"同一份方法错在哪\"永远学不到。反思不得改写历史判定，只能作为新字段追加。\n\n---\n\n## 反例（这些都不算\"落账了\"）\n\n- 在正文里写\"已结 N 条\"而不调 `record_decision`——正文不是账本。\n- 把三只票的判定合成一条记录——幂等键是单标的的，合成会让 `retrieve_decisions` 查不到其中两只。\n- 改了 `payload` 再提交同一 `(caller, as_of, symbol, pack, skill)` 想\"更正\"——会被幂等键拒绝；\n  更正的正路是**新记录 + `revises`**。\n\n\n## 决策流程硬规则（判断质量，2026-11-30；据 11-13..11-20 真实决策复盘）\n\n下列规则针对已暴露缺陷（同一论点每日跨标的重复落账、在大跌当日事后定性\"退潮确立\"而卖在低位、论点含无止期的滚动确认线）新增，判定/落账前须满足：\n\n1. **论点必带证伪条件 + 止期**：每条 thesis 必须写明「证伪条件」（一个价位/结构，如\"收盘收复 949 则本论点作废\"）与「止期」（默认 5 个交易日）。到期未证伪也未证实 → 关闭该 thesis 并在正文写\"论点到期未决\"，**不得静默续期**。\n2. **不追当日跌（anti-chase）**：方向性 `sell` 的触发不得是\"因当日跌幅本身而事后定性趋势\"。触发须是**在下跌之前已写定的价位/结构**（上一张观点卡预设的离场线）；当日若无预设线，本轮只能给 `hold`/`review`，不得新增 `sell`。\n3. **同一论点不重复落新决策**：一个 thesis 在同向未结算期间，不得把\"每日重申\"记成新的独立决策。重申要么是对原决策的 `revises`（带新的预设触发），要么正文写明\"延续、非新增注\"且**不再** `record_decision` 重复计——命中率按论点计，重复落账会虚增样本。\n4. **单日印证的置信度封顶**：`conviction > 0.6` 需 ≥2 个交易日的确认结构；仅单日单印 → `conviction ≤ 0.5`。\n"
+    }
+  ],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Generated from the domains.json catalog declaration and public pack skill contents; no deterministic verifier is declared. Labels require human or ai_reviewer review."
+  }
+}

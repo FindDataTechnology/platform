@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ── 萬星词元 usage attribution (run-card-bridge 3.3) ────────────────────────
+// ── 万星词元 usage attribution (run-card-bridge 3.3) ────────────────────────
 //
 // USD comes from sub2api's actual_cost, attributed by card execution window.
 // Overlap is unknown, never a double count. Run: node --test scripts/test-sub2api-usage.mjs

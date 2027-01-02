@@ -2,12 +2,12 @@
 // ── 两扇门写同一份规则：paas 这扇门也跑同一份夹具 ──────────────────────────
 //
 // 暂停/恢复只写一个字段——registry 条目的 `metadata.paused`——但有两扇门写它：
-// 萬星门面的控制台，与壹座这边的 packs 面（`lib/agent-serving.js` 的
+// 万星门面的控制台，与壹座这边的 packs 面（`lib/agent-serving.js` 的
 // `setAgentPaused`，`gateway/packs.js` 调用）。两扇门必须写**同一份**载荷，不然
 // 症状是静默的：一边把 agent 停了、另一边看不见，或者恢复后留下一个
 // `paused: false` 的形状让下一个消费者踩到。
 //
-// 判据是 vendored 的 `facet/contract/lifecycle-write.fixture.json`（萬星持有，
+// 判据是 vendored 的 `facet/contract/lifecycle-write.fixture.json`（万星持有，
 // 逐字节副本）。本测试不调断言层面的"等价"，而是捕获**真正要 PUT 出去的 body**
 // 逐字段比对——等价物写法（先写 false 再删）在最终 body 上才看得出差别。
 //

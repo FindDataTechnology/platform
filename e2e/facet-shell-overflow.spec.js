@@ -20,10 +20,10 @@ const LOCALES = ["en", "zh-CN", "es", "fr", "ja"];
 const VIEWS = [
   ["#/", "intro-cta-packs", "intro"],
   ["#/packs", "pack-search-input", "packs"],
-  // `#/mcp` 退役（unify-material-catalog-page 2.2）：旧地址仍可用，但落到目录页
-  // 的 MCP 页签，渲染的是 CatalogView（`catalog-view`）。旧的 McpCatalog 目录
-  // 外壳已由 polish-facet-mcp-surface 整份删除。锚点跟着产品走，旧地址本身仍在测。
-  ["#/mcp", "catalog-view", "mcp"],
+  // `#/mcp` 退役（unify-material-catalog-page 2.2 + facet-surface-ia-rework）：
+  // 旧地址不断，canonicalHash 把它并入 #/abilities，渲染 AbilityCatalogView
+  // （`ability-catalog`）。锚点跟着产品走，旧地址本身仍在测。
+  ["#/mcp", "ability-catalog", "abilities (legacy mcp)"],
   ["#/docs", "docs-install", "docs"],
 ];
 const WIDTHS = [1920, 1280, 1024, 900, 768, 390];

@@ -8,7 +8,7 @@
 | 日期 | 里程碑 | 结果 | 证据 |
 |---|---|---|---|
 | 2026-12-25 前后 | 法律领域选型：skill 统一为 ability，收敛子领域 pack | 确定「2 个交付壳 + ability 层」方向；删除 8 个旧法律套件（含兼容包，测试环境不留） | 8 个旧 pack id 已不存在；`golden-ability-catalog.json` 仅 2 packs |
-| 2026-12-27 | FACET 能力层上线 | 领域页 `#/domains/serious-text` 8 ability（7 专业 + 1 自助）；跨域目录 `#/abilities`；五语页面；线上镜像 `facet-61b6268` | 线上 `/api/ability-catalog` summary `domains:1 packs:2 packs_ready:2 abilities:8 skills:27 toolkits:1 unassigned_skills:0 unassigned_toolkits:0 issues:0`（`generated_at 2026-12-27T17:49:34.413Z`；2026-12-28 05:12 CST 复核刷新为 `21:12:28Z`） |
+| 2026-12-27 | 千面（FACET）能力层上线 | 领域页 `#/domains/serious-text` 8 ability（7 专业 + 1 自助）；跨域目录 `#/abilities`；五语页面；线上镜像 `facet-61b6268` | 线上 `/api/ability-catalog` summary `domains:1 packs:2 packs_ready:2 abilities:8 skills:27 toolkits:1 unassigned_skills:0 unassigned_toolkits:0 issues:0`（`generated_at 2026-12-27T17:49:34.413Z`；2026-12-28 05:12 CST 复核刷新为 `21:12:28Z`） |
 | 2026-12-27 | 法律事项工作台 / 领域验证 | 事项工作台（材料/审查表/引证核验/导出交付包）、`/solution` 验证页、`/api/solutions/legal/metrics` | `golden-legal-solution-verify.json`（2026-12-26T18:19:05Z；2026-12-28 匿名访问 401，需登录复核） |
 | 2026-12-26 | 真实 E2E 记录（未通过） | 线上 LLM 端到端：材料抽取通过；`review_table` / `batch_review` 均读超时（`error: The read operation timed out`） | `golden-legal-workspace-llm-e2e.json`（`status: fail`） |
 | 2026-12-28 | 本素材包 v1 | 8 槽位真源 + 交付图/能力图 + 金样本/反例 + 评审页 | 当时工作区 4 pack / 3 领域 `check-workspace` 全绿；`check-pack` 9 槽位通过 |

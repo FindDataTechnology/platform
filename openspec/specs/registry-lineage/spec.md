@@ -2,7 +2,7 @@
 
 ## Purpose
 
-注册处（谦面组件，`mcp.finddatatech.cloud`）的独立谱系契约：自 fd-1.0.0 起，运行的软件是本方独立迭代的 fork 谱系，与上游 mcp-gateway-registry 的关系收敛为「仅安全修复移植」，本方差异化能力（per-user 长命 key、转发前额度预检）随谱系携带并在生产可达。
+注册处（FACET 组件，`mcp.finddatatech.cloud`）的独立谱系契约：自 fd-1.0.0 起，运行的软件是本方独立迭代的 fork 谱系，与上游 mcp-gateway-registry 的关系收敛为「仅安全修复移植」，本方差异化能力（per-user 长命 key、转发前额度预检）随谱系携带并在生产可达。
 
 ## Requirements
 

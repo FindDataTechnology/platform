@@ -1,7 +1,7 @@
 // ── 市场来源的唯一判据（align-yizuo-market-origin-judgment 1.1）───────────────
 //
 // 「这条目是不是来自市场」在服务端与前端必须得到同一个答案。市场由两个通道
-// 供货：旧的 registry feed（origin "registry"）与谦面目录投影（"facet-catalog"）。
+// 供货：旧的 registry feed（origin "registry"）与 FACET 目录投影（"facet-catalog"）。
 //
 // 两处手写比较就是漂移的机制——2026-11-22 实测：服务端已双认，而六处前端 +
 // 一处服务端过滤仍只认 "registry"。后果不是「少个徽标」：作者的工具选择器漏

@@ -5,7 +5,7 @@
   "description": "fd-quant 确定性计算面与决策账本：估值与财务质量、技术指标、因子暴露与信息系数、组合风险与绩效、期权定价与策略盈亏、regime/冲击检测、决策提案与结算留痕；数字带来源与期数，仅研究参考、不代客下单、不构成投资建议。",
   "owner": "finddata/securities-trading",
   "domain": "securities-trading",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "contract": {
     "input": "用户自然语言请求；工具面为 fd-quant 的 53 件工具（按 pack 用量并集），输入参数由工具 schema 约束。",
     "output": "计算结果（估值/财务/技术/因子/组合/期权/regime/决策账本）带来源与期数的结构化数值与列表。",
@@ -79,5 +79,14 @@
       ]
     }
   ],
-  "permissions": []
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Explicit manual policy added during the 2027-01-02 contract rollout; no deterministic verifier is declared. Labels require human or ai_reviewer review."
+  }
 }

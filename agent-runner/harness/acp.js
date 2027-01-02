@@ -2,7 +2,7 @@
 //
 // Drives ANY ACP-speaking agent binary (Agent Client Protocol over stdio) as a
 // harness: the second implementation of the adapter contract, and the seam
-// that makes 萬星's serving substrate harness-independent (dsh today,
+// that makes 万星's serving substrate harness-independent (dsh today,
 // claude-code-acp / codex-acp next — both npm-published stdio ACP agents).
 //
 // The wire is hand-rolled newline-delimited JSON-RPC — the same shape the
@@ -43,6 +43,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { unsupportedCapability } from "./adapter.js";
 import { normalizePermissionRequest } from "../acp-permission-policy.js";
 import { registerChildProcess } from "../../lib/temp-registry.mjs";
+import { acquireAcpInitSlot } from "../../lib/acp-init-gate.js";
 import { DEFAULT_LIMITS } from "../../packages/facet-kernel/src/session-supervise.js";
 import { homedir } from "node:os";
 // The flotilla session layer (openspec: flotilla-multi-device-session-layer).
@@ -100,6 +101,11 @@ const envInt = (name, fallback) => {
 };
 export const ACP_STARTUP_TIMEOUT_MS = () => envInt("ACP_STARTUP_TIMEOUT_MS", ACP_STARTUP_TIMEOUT_MS_DEFAULT);
 export const ACP_MAX_STARTUP_FAILURES = () => envInt("ACP_MAX_STARTUP_FAILURES", ACP_MAX_STARTUP_FAILURES_DEFAULT);
+// session/new 没有协议超时：MCP 起得慢时它就一直挂着不回（CLI 侧 15s 只是
+// mcp_start_timeout 那条分支）。而 #ensureSession 此刻正攥着 ACP 闸名额 ——
+// 挂死的 session/new 会把同 harness 的其它会话全堵在闸外，所以给它一个上限。
+export const ACP_SESSION_NEW_TIMEOUT_MS_DEFAULT = 90_000;
+export const ACP_SESSION_NEW_TIMEOUT_MS = () => envInt("ACP_SESSION_NEW_TIMEOUT_MS", ACP_SESSION_NEW_TIMEOUT_MS_DEFAULT);
 
 // ── Turn liveness clocks (add-acp-turn-watchdog 1.1) ─────────────────────────
 // A session/prompt has no protocol deadline. These clocks sit in the adapter
@@ -330,6 +336,7 @@ export function parseRetryDelays(raw) {
 
 export class AcpHarnessAdapter {
   #proc = null;
+  #initSlotRelease = null; // ACP init/session 闸名额的释放函数（见 #acquireInitSlot）
   #rl = null;
   #rlErr = null;
   #pending = new Map(); // request id → {resolve, reject}
@@ -447,12 +454,29 @@ export class AcpHarnessAdapter {
     if (!cwd || !isAbsolute(cwd)) {
       throw new Error(`AcpHarnessAdapter requires an absolute cwd (got ${JSON.stringify(cwd)})`);
     }
+    // ACP 闸（lib/acp-init-gate.js）：同一个 harness 同时只放 limit 个
+    // 会话去「拉起子进程 + initialize 握手 + 第一次会话建立（session/new|load）」
+    // ——doubao CLI 背后是本机共享 js-service（18 路同时 initialize 时
+    // `ACP agent exited (code 3)`），而且 session/new 会把 3 个 stdio MCP server
+    // （永忆/知库/core mcp）拉起来等它们 READY，CLI 侧 15s 硬上限
+    // （native: mcp_start_timeout "MCP servers did not become ready in time."）。
+    // 18 路同时建会话 → 大面积 15s 超时 → systemic requeue 死循环。
+    // 所以名额从 spawn 前拿，一直留到第一次会话建立完成（#ensureSession 的
+    // finally 里放；initialize 成功不再放）；任何失败/子进程先退都立刻放行下一个。
+    // 会话起来之后并发不受影响。
+    this.#initSlotRelease = await this.#acquireInitSlot();
     // stderr is OURS to own (tide-turn-convergence 3.1). Inheriting it forwards
     // every agent-side log line straight into the runner log; claude-code-acp
     // prints one `Unexpected case: {…"type":"system"…}` per `thinking_tokens` message,
     // so a single turn can flood thousands of identical lines. Piped + filtered
     // keeps real errors visible and counts the known-benign class instead.
-    const proc = spawn(command, args, { cwd, env: { ...env }, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
+    let proc;
+    try {
+      proc = spawn(command, args, { cwd, env: { ...env }, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
+    } catch (e) {
+      this.#releaseInitSlot();
+      throw e;
+    }
     this.#proc = proc;
     // 注册到进程级清理面：父 facet 被 SIGTERM/异常退出时，temp-registry 的
     // exit/signal 钩子会 kill 整个 ACP 进程组，避免它拉起的 vitest/openclaw-acp
@@ -464,6 +488,7 @@ export class AcpHarnessAdapter {
     this.#rlErr = createInterface({ input: proc.stderr });
     this.#rlErr.on("line", (line) => this.#onStderr(line));
     proc.once("exit", (code, signal) => {
+      this.#releaseInitSlot(); // 还没握手完就退了（多半就是 initialize 抢不到共享服务）→ 立刻让下一个来
       this.#exited = { code, signal };
       // Fail every parked request: a dead runtime must never hang a turn.
       for (const [, p] of this.#pending) p.reject(new Error(`ACP agent exited (code ${code}, signal ${signal})`));
@@ -487,6 +512,8 @@ export class AcpHarnessAdapter {
         // (-32602); spec-native agents ignore it, so this is additive.
         clientInfo: { name: "facet-agent-runner", version: "1.0.0" },
       }, ACP_STARTUP_TIMEOUT_MS());
+      // 握手成功不再放行：名额留到 #ensureSession 第一次会话建立完成（session/new|load
+      // 会把 MCP scope 拉起来，那才是 doubao 侧最挤的一段）。见 #ensureSession 的 finally。
       clearTimeout(this.#startupTimer);
       this.#startupTimer = null;
       this.#loadSession = res?.agentCapabilities?.loadSession !== false;
@@ -495,12 +522,34 @@ export class AcpHarnessAdapter {
     } catch (e) {
       // A failed handshake must not leave the process behind (the dsh path's
       // orphan rule, same reasoning: an unowned 100MB+ runtime).
+      this.#releaseInitSlot(); // 握手失败 → 也要放行下一个（幂等）
       clearTimeout(this.#startupTimer);
       this.#startupTimer = null;
       await this.stop().catch(() => {});
       this.#handleStartupFailure("initialize_failed");
       throw new Error(`ACP initialize failed: ${e?.message || e}`);
     }
+  }
+
+  /** 拿 ACP 闸名额（画像 initGate.limit）；没有闸门/闸门故障一律直通。 */
+  async #acquireInitSlot() {
+    const gate = this.spawnSpec?.acpInitGate;
+    const limit = Math.floor(Number(gate?.limit));
+    if (!gate || !Number.isFinite(limit) || limit <= 0) return () => {};
+    try {
+      return await acquireAcpInitSlot({ key: gate.key || this.key, limit });
+    } catch {
+      return () => {};
+    }
+  }
+
+  /** 放掉当前持有的 ACP 闸名额（幂等；没拿过就是空操作）。 */
+  #releaseInitSlot() {
+    const release = this.#initSlotRelease;
+    this.#initSlotRelease = null;
+    try {
+      release?.();
+    } catch { /* ignore */ }
   }
 
   #handleStartupFailure(reason) {
@@ -714,7 +763,7 @@ export class AcpHarnessAdapter {
     let attempt = 0;
     for (;;) {
       try {
-        return await this.#request("session/new", params);
+        return await this.#request("session/new", params, ACP_SESSION_NEW_TIMEOUT_MS());
       } catch (err) {
         if (!this.#isTransientSessionNewError(err) || attempt >= delays.length) throw err;
         const wait = delays[attempt++];
@@ -779,6 +828,21 @@ export class AcpHarnessAdapter {
       }
       return existing;
     }
+    // 会话建立（session/load|resume 或 session/new）会把 MCP scope 拉起来并等它们
+    // READY —— doubao CLI 侧 15s 硬上限（mcp_start_timeout "MCP servers did not
+    // become ready in time."），18 路同时建会话就大面积超时。所以这一步和
+    // initialize 一样要过 ACP 闸：start() 拿的名额一直留到这里，建立完成
+    // （成功或失败）才在 finally 里放行。名额已被放掉时（上一轮建立失败后的
+    // 重试、或没走 start 的路径）这里补拿一个再建，避免并发重建。
+    if (!this.#initSlotRelease) this.#initSlotRelease = await this.#acquireInitSlot();
+    try {
+      return await this.#establishSession(sessionId, cwdOverride);
+    } finally {
+      this.#releaseInitSlot();
+    }
+  }
+
+  async #establishSession(sessionId, cwdOverride) {
     const cwd = cwdOverride ?? this.spawnSpec.cwd;
     const ownedCwd = cwd === this.spawnSpec.cwd;
     const mcpServers = Array.isArray(this.spawnSpec.acpMcpServers) ? this.spawnSpec.acpMcpServers : [];
@@ -1310,6 +1374,7 @@ export class AcpHarnessAdapter {
   }
 
   async stop() {
+    this.#releaseInitSlot(); // 还没走到会话建立就被停：别把名额攥着
     if (this.#startupTimer) {
       clearTimeout(this.#startupTimer);
       this.#startupTimer = null;

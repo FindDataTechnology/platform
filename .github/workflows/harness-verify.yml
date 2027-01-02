@@ -8,7 +8,7 @@
 #
 # Secrets required:
 #   FACET_CALLER_KEY  wgk- caller key (tool face)
-#   FACET_MODEL_KEY   sk- model key minted in 萬星词元 (group: harness-rig-test)
+#   FACET_MODEL_KEY   sk- model key minted in 万星词元 (group: harness-rig-test)
 #
 # Only harnesses whose LLM config the CLI can write are in the matrix. pi /
 # openclaw (no LLM write path), cursor / zcode / workbuddy (GUI-only), qoder

@@ -192,9 +192,9 @@ test("the schedule's trigger debounces a burst into one run", async () => {
 
 test("seedFrontHall copies the page assets, never generated/ or deploy/, and owns NOT index.html", () => {
   // 门厅的资产（css/js/icon/locales）随镜像走**代码**，不是导出产物。但根路径
-  // 自 merge-plaza-into-facet-entry D1（2026-11-21）归谦面 SPA：seedFrontHall
+  // 自 merge-plaza-into-facet-entry D1（2026-11-21）归 FACET SPA：seedFrontHall
   // **不再铺 index.html 且主动删残留**——否则 express.static 的 index 会把 `GET /`
-  // 吃掉，谦面八个 hash 视图全不可达。旧断言（必须铺 index.html）方向已反。
+  // 吃掉，FACET 八个 hash 视图全不可达。旧断言（必须铺 index.html）方向已反。
   const src = fs.mkdtempSync(path.join(os.tmpdir(), "hall-src-"));
   const dst = fs.mkdtempSync(path.join(os.tmpdir(), "hall-dst-"));
   for (const f of ["index.html", "style.css", "script.js", "favicon.svg"]) {

@@ -57,7 +57,7 @@ const CRED_ID = "wx-play-cred";
 const UNIT_PRICE_USD = 0.003;
 const CRED_NAME = "WX_PLAYGROUND_PROBE_CRED";
 const LISTING_INPUT = {
-  description: "萬星试调探针：带定价、可直接试调的回声服务",
+  description: "万星试调探针：带定价、可直接试调的回声服务",
   category: "mcp-tool",
   calling_method: `POST /api/fleet/v1/workloads/${ENABLED_ID}/entry（Bearer 调用方凭据）`,
   playground_enabled: true,
@@ -174,7 +174,7 @@ function declaration(id, entryUrl, extra = {}) {
   return {
     id,
     kind: "mcp-tool",
-    display_name: `萬星试调探针 ${id}`,
+    display_name: `万星试调探针 ${id}`,
     owner: "provider-a",
     tenant: "tenant-a",
     entry_url: entryUrl,

@@ -1,0 +1,256 @@
+{
+  "schema": "ability/1",
+  "id": "facet-runtime-observability",
+  "name": "运行时观测",
+  "description": "读取 FACET 运行时真实状态：本地端口与进程、Tide 收尾闸门回执、harness 目录。失败如实报错，不把缺数据画成 0。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.0",
+  "contract": {
+    "input": "通过 /api/ability-ops/facet-runtime-observability/<op> 读取；ops: runtime.ports, runtime.gate-receipts, runtime.harness, obs.workstations, obs.blueprints, obs.bdd, obs.bdd.missing, obs.harness, obs.runtime, obs.retro, obs.eval, obs.observation, obs.capability, obs.goals, obs.narratives, obs.collab, obs.collab.detail",
+    "output": "读取 FACET 运行时真实状态：本地端口与进程、Tide 收尾闸门回执、harness 目录。失败如实报错，不把缺数据画成 0。",
+    "boundary": "不把缺数据画成 0；读取失败就报失败",
+    "verifiers": []
+  },
+  "skills": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Declared UI/dashboard ability backed by lib/board-ops.js; no deterministic verifier is referenced. Labels require human or ai_reviewer review."
+  },
+  "surfaces": [
+    "dashboard",
+    "workbench"
+  ],
+  "widgets": [
+    {
+      "op": "runtime.ports",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "本地端口",
+      "title_i18n": {
+        "en": "Local ports",
+        "es": "Puertos locales",
+        "fr": "Ports locaux",
+        "ja": "ローカルポート"
+      }
+    },
+    {
+      "op": "runtime.gate-receipts",
+      "type": "metric",
+      "gate": "dashboard.read",
+      "title": "闸门回执",
+      "title_i18n": {
+        "en": "Gate receipts",
+        "es": "Recibos de compuerta",
+        "fr": "Reçus de porte",
+        "ja": "ゲート回執"
+      }
+    },
+    {
+      "op": "runtime.harness",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "Harness 目录",
+      "title_i18n": {
+        "en": "Harness catalog",
+        "es": "Catálogo de harness",
+        "fr": "Catalogue des harness",
+        "ja": "ハーネス一覧"
+      }
+    },
+    {
+      "op": "obs.workstations",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "数字工位墙（固定席位）",
+      "title_i18n": {
+        "en": "Digital workstation wall (fixed seats)",
+        "es": "Muro de puestos digitales (asientos fijos)",
+        "fr": "Mur de postes numériques (sièges fixes)",
+        "ja": "デジタル工位ウォール（固定席）"
+      }
+    },
+    {
+      "op": "obs.blueprints",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "蓝图进度与预计完成时间",
+      "title_i18n": {
+        "en": "Blueprint progress and ETA",
+        "es": "Progreso del blueprint y ETA",
+        "fr": "Avancement du blueprint et ETA",
+        "ja": "ブループリント進捗と完了予定"
+      }
+    },
+    {
+      "op": "obs.bdd",
+      "type": "metric",
+      "gate": "dashboard.read",
+      "title": "BDD 验收覆盖",
+      "title_i18n": {
+        "en": "BDD acceptance coverage",
+        "es": "Cobertura de aceptación BDD",
+        "fr": "Couverture d'acceptation BDD",
+        "ja": "BDD 受入カバレッジ"
+      }
+    },
+    {
+      "op": "obs.bdd.missing",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "BDD 未完整覆盖故事",
+      "title_i18n": {
+        "en": "Stories not fully covered by BDD",
+        "es": "Historias sin cobertura BDD completa",
+        "fr": "Récits non couverts entièrement par BDD",
+        "ja": "BDD 未完全カバーのストーリー"
+      }
+    },
+    {
+      "op": "obs.harness",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "规范驱动 Harness 层",
+      "title_i18n": {
+        "en": "Spec-driven harness layer",
+        "es": "Capa de harness guiada por especificación",
+        "fr": "Couche harness pilotée par spécification",
+        "ja": "規範駆動ハーネス層"
+      }
+    },
+    {
+      "op": "obs.runtime",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "L1 · Facet 平台运行时",
+      "title_i18n": {
+        "en": "L1 · FACET platform runtime",
+        "es": "L1 · Runtime de la plataforma FACET",
+        "fr": "L1 · Runtime de la plateforme FACET",
+        "ja": "L1 · FACET プラットフォームランタイム"
+      }
+    },
+    {
+      "op": "obs.retro",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "Tide 收尾与质量（L3）",
+      "title_i18n": {
+        "en": "Tide wrap-up and quality (L3)",
+        "es": "Cierre y calidad de Tide (L3)",
+        "fr": "Clôture et qualité Tide (L3)",
+        "ja": "Tide 収束と品質（L3）"
+      }
+    },
+    {
+      "op": "obs.eval",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "Tide 评测 v2 · 节拍 / 质量 / 成本",
+      "title_i18n": {
+        "en": "Tide evaluation v2 · cadence / quality / cost",
+        "es": "Evaluación Tide v2 · cadencia / calidad / costo",
+        "fr": "Évaluation Tide v2 · cadence / qualité / coût",
+        "ja": "Tide 評価 v2 · テンポ／品質／コスト"
+      }
+    },
+    {
+      "op": "obs.observation",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "统一观测 · bench_obs",
+      "title_i18n": {
+        "en": "Unified observation · bench_obs",
+        "es": "Observación unificada · bench_obs",
+        "fr": "Observation unifiée · bench_obs",
+        "ja": "統合オブザーブ · bench_obs"
+      }
+    },
+    {
+      "op": "obs.capability",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "能力装配自迭代闭环（L4）",
+      "title_i18n": {
+        "en": "Capability assembly self-iteration loop (L4)",
+        "es": "Bucle de autoiteración de ensamblaje de capacidades (L4)",
+        "fr": "Boucle d'auto-itération d'assemblage des capacités (L4)",
+        "ja": "能力装配の自己反復ループ（L4）"
+      }
+    },
+    {
+      "op": "obs.goals",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "目标驱动自迭代（Goal Loop）",
+      "title_i18n": {
+        "en": "Goal-driven self-iteration (Goal Loop)",
+        "es": "Autoiteración guiada por objetivos (Goal Loop)",
+        "fr": "Auto-itération guidée par objectifs (Goal Loop)",
+        "ja": "目標駆動の自己反復（Goal Loop）"
+      }
+    },
+    {
+      "op": "obs.narratives",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "持续工作叙事（Work Narrative）",
+      "title_i18n": {
+        "en": "Ongoing work narrative",
+        "es": "Narrativa de trabajo continuo",
+        "fr": "Récit du travail continu",
+        "ja": "継続作業ナラティブ"
+      }
+    },
+    {
+      "op": "obs.collab",
+      "type": "metric",
+      "gate": "dashboard.read",
+      "title": "长期协作指标",
+      "title_i18n": {
+        "en": "Long-term collaboration metrics",
+        "es": "Métricas de colaboración a largo plazo",
+        "fr": "Indicateurs de collaboration long terme",
+        "ja": "長期協働指標"
+      }
+    },
+    {
+      "op": "obs.collab.detail",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "长期协作指标明细",
+      "title_i18n": {
+        "en": "Long-term collaboration details",
+        "es": "Detalle de colaboración a largo plazo",
+        "fr": "Détail de la collaboration long terme",
+        "ja": "長期協働指標の明細"
+      }
+    }
+  ],
+  "actions": [],
+  "ops": [
+    "runtime.ports",
+    "runtime.gate-receipts",
+    "runtime.harness",
+    "obs.workstations",
+    "obs.blueprints",
+    "obs.bdd",
+    "obs.bdd.missing",
+    "obs.harness",
+    "obs.runtime",
+    "obs.retro",
+    "obs.eval",
+    "obs.observation",
+    "obs.capability",
+    "obs.goals",
+    "obs.narratives",
+    "obs.collab",
+    "obs.collab.detail"
+  ]
+}
