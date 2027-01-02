@@ -105,6 +105,29 @@ export function extractFileRoutes(file) {
       });
     }
   }
+  // 同文件的注册包装器：const route = (method, path, handler) => app[method](path, ...)
+  // 调用形态 route("post", `${BASE}/x`, ...)；它确实注册到 app，只是不以 app.post 字面出现。
+  const wrappedTargets = new Set();
+  for (const m of source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\(\s*method\s*,\s*path\b[^)]*\)\s*=>\s*app\[method\]\(\s*path\b/g)) {
+    wrappedTargets.add(m[1]);
+  }
+  if (wrappedTargets.size > 0) {
+    const wrappedRe = /\b([A-Za-z_$][\w$]*)\(\s*["'](get|post|put|patch|delete)["']\s*,\s*["'`]([^"'`]+)["'`]/g;
+    for (const m of source.matchAll(wrappedRe)) {
+      const [, target, method, rawRawPath] = m;
+      if (!wrappedTargets.has(target)) continue;
+      for (const rawPath of expandAll(rawRawPath)) {
+        const resolvedPath = normPath(rawPath);
+        routes.push({
+          method: method.toUpperCase(),
+          path: resolvedPath,
+          file: path.relative(ROOT, file),
+          mounted: true,
+          unresolved: rawPath.includes("${") || resolvedPath.includes("${"),
+        });
+      }
+    }
+  }
   return routes;
 }
 

@@ -99,15 +99,21 @@ test("路由提取支持默认挂载、同文件常量与 for-of 模板展开", 
         '  for (const gesture of ["accept", "ignore"]) {',
         `    app.post(\`/api/gestures/${tplOpen}gesture}\`, handler);`,
         "  }",
+        '  const BASE = "/api/wrapped";',
+        "  const route = (method, path, handler) => app[method](path, (req, res) => handler(req, res));",
+        '  route("post", `${BASE}/items`, handler);',
+        '  route("get", `${BASE}/items`, handler);',
         "}",
       ].join("\n"),
     );
     const routes = extractFileRoutes(file).map((r) => `${r.method} ${r.path}`).sort();
     assert.deepEqual(routes, [
+      "GET /api/wrapped/items",
       "POST /api/demo/items",
       "POST /api/gestures/accept",
       "POST /api/gestures/ignore",
       "POST /api/relay/send",
+      "POST /api/wrapped/items",
     ]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
