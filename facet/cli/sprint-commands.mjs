@@ -875,12 +875,19 @@ function canonicalTreePath(p) {
 // locked entries, so every later `git worktree add` for the same path fails
 // with "is a missing but already registered worktree" and the packet can never
 // run again. Clear only registrations whose checkout is already gone.
+const worktreeAdminRootCache = new Map();
+
 function clearStaleWorktreeRegistration({ repo, worktree }) {
   const target = path.resolve(String(worktree ?? ""));
   if (!repo || !worktree || fs.existsSync(target)) return 0;
-  const commonRaw = tryGit(repo, ["rev-parse", "--git-common-dir"], { timeout: 15000 });
-  if (!commonRaw) return 0;
-  const adminRoot = path.join(path.resolve(repo, commonRaw), "worktrees");
+  const cacheKey = path.resolve(repo);
+  let adminRoot = worktreeAdminRootCache.get(cacheKey);
+  if (!adminRoot) {
+    const commonRaw = tryGit(repo, ["rev-parse", "--git-common-dir"], { timeout: 15000 });
+    if (!commonRaw) return 0;
+    adminRoot = path.join(path.resolve(repo, commonRaw), "worktrees");
+    worktreeAdminRootCache.set(cacheKey, adminRoot);
+  }
   let names = [];
   try { names = fs.readdirSync(adminRoot); } catch { return 0; }
   const targetKey = canonicalTreePath(target);

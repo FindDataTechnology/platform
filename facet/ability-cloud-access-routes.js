@@ -131,7 +131,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
   // `grant.tools.includes` 抛 TypeError → unhandledRejection → 进程退出、所有租户一起掉线。
   // 兜底不等于掩盖：仍然回 500 + code，日志里能看到原因，只是不再用整进程陪葬。
   const route = (method, path, handler) => app[method](path, (req, res) => {
-    Promise.resolve()
+    return Promise.resolve()
       .then(() => handler(req, res))
       .catch((err) => {
         const body = { ok: false, error: "ability_cloud_route_error", code: "ability_cloud_route_error", message: String(err?.message || err) };

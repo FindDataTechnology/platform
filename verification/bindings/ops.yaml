@@ -430,6 +430,18 @@ bindings:
   - kind: node
     file: test/ops-board-ability-catalog.test.mjs
 
+- id: bind-tide-ops-catalog-off-request-path
+  blueprint: product-blueprints/ops.yaml
+  story: us-ops-fleet-board
+  scenario: A5
+  title: 目录读面不在请求路径上重建，端口冲突说清是谁占着
+  evidenceMode: real
+  note: '本机实测：/api/dashboards 三次 30.0s / 14.4s / 6.6s，而 buildDashboardCatalogPayload({packs:[]}) 只要 6ms —— 成本在已装包投影，TTL(10s) 短于构建耗时等于每次重建；请求一慢页面就重试，慢变死。断言：签名变了也先回旧目录且后台单飞重建、TTL 内不重建、冷启盘上快照顶第一发、构建失败不毁旧目录；EADDRINUSE 诊断能区分另一个 FACET 实例（带 buildSha）/ 端口转发 / 只是别的地址被占（tailnet 监听同一端口），不误伤非 EADDRINUSE 错误。HOST 默认值未改（null 同时是绑全网卡与禁用回环免密 owner 的判据）。'
+  tests:
+  - kind: node
+    file: test/dashboard-catalog-cache.test.mjs
+  - kind: node
+    file: test/port-holder-diagnosis.test.mjs
 - id: bind-tide-ops-fleet-board-cold-start
   blueprint: product-blueprints/ops.yaml
   story: us-ops-fleet-board

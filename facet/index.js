@@ -167,6 +167,7 @@ import { readJsonOr } from "../packages/facet-runtime/src/index.js";
 import * as db from "../db.js";
 import { ensurePlatformPgReady } from "../lib/platform-pg-bootstrap.js";
 import { createBenchKernelSupervisor } from "../lib/bench-kernel-supervisor.js";
+import { explainBindFailure } from "./port-holder.js";
 
 const PORT = Number(process.env.PORT || 8080);
 // The port the socket ACTUALLY holds (filled in onListening). PORT=0 means
@@ -1671,8 +1672,12 @@ listenWithRetry(server, {
   intervalMs: Number(process.env.FACET_BIND_RETRY_INTERVAL_MS || 2000),
   onListening,
   onFatal: (err) => {
-    console.error(`[facet] bind ${HOST ?? "0.0.0.0"}:${PORT} 失败：${err?.message}`);
-    process.exit(1);
+    // 一句 EADDRINUSE 不带上下文，值班的人只能猜（2027-01-02 本机实证）。
+    // 先问一句"占着我这个端口的是不是另一个 FACET"，再退出。
+    void explainBindFailure(err, { port: PORT, host: HOST })
+      .then((line) => console.error(line))
+      .catch(() => console.error(`[facet] bind ${HOST ?? "0.0.0.0"}:${PORT} 失败：${err?.message}`))
+      .finally(() => process.exit(1));
   },
 });
 // 跨机对外入口的节点代理隧道（/agent 的 WS upgrade）。要先于 chat relay 注册：

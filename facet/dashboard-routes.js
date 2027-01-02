@@ -23,6 +23,7 @@ import {
 } from "./dashboard-rbac.js";
 import { dashboardResourceKey, normalizeWidgetAbilityIds } from "../lib/dashboard-rbac.js";
 import { DASHBOARD_ACTIONS } from "../lib/rbac-decision.js";
+import { createDashboardCatalogCache, defaultSnapshotPath } from "./dashboard-catalog-cache.js";
 
 export function platformWorkbenchUrlOverrides(env = process.env) {
   const overrides = {};
@@ -45,10 +46,10 @@ export function registerDashboardRoutes(
   const authorizer = rbacStore ? createDashboardAuthorizer({ store: rbacStore }) : null;
 
   // 一次 /api/dashboards 要把 27 份看板 spec（内置板 + 每块板的 widget 与数据源）
-  // 全量重建一遍。这份目录与"谁在看"无关，只有已装包会改它，所以按包签名记忆
-  // 一小段时间，让连点、并发与页面重新挂载共用同一次构建。
-  const CATALOG_BUILD_TTL_MS = Number(process.env.FACET_DASHBOARD_CATALOG_TTL_MS || 10000) || 0;
-  const catalogMemo = { at: 0, key: "", payload: null };
+  // 全量重建一遍。这份目录与"谁在看"无关，只有已装包会改它，所以按包签名记忆，
+  // 并且构建不放在请求路径上：有旧目录就先给旧的，后台重建（见
+  // facet/dashboard-catalog-cache.js）。慢机器上第一个请求不该转十几秒。
+  const CATALOG_BUILD_TTL_MS = Number(process.env.FACET_DASHBOARD_CATALOG_TTL_MS || 60000) || 0;
   const packsSignature = (packs) =>
     (packs ?? [])
       .map((p) => `${p?.id ?? p?.packId ?? p?.pack_id ?? ""}@${p?.version ?? ""}#${p?.installedAt ?? p?.installed_at ?? ""}`)
@@ -65,17 +66,14 @@ export function registerDashboardRoutes(
     });
   }
 
+  const catalogCache = createDashboardCatalogCache({
+    build: (key, packs) => buildBasePayload(packs),
+    ttlMs: CATALOG_BUILD_TTL_MS,
+    snapshotPath: defaultSnapshotPath(process.env),
+  });
+
   function basePayloadFor(packs) {
-    const key = packsSignature(packs);
-    const now = Date.now();
-    if (CATALOG_BUILD_TTL_MS > 0 && catalogMemo.payload && catalogMemo.key === key && now - catalogMemo.at < CATALOG_BUILD_TTL_MS) {
-      return catalogMemo.payload;
-    }
-    const payload = buildBasePayload(packs);
-    catalogMemo.at = Date.now();
-    catalogMemo.key = key;
-    catalogMemo.payload = payload;
-    return payload;
+    return catalogCache.get({ key: packsSignature(packs), packs }).payload;
   }
 
   function buildPayloadForRequest(req, { packs, store, error } = {}) {
