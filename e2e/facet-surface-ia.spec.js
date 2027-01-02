@@ -50,7 +50,9 @@ test("能力域摘要只把版本化注册表的已发布 Ability 计入已发�
   const summary = (await page.getByTestId("domains-summary").innerText()).replace(/\s+/g, " ");
   expect(summary).toContain("个已发布 Ability");
   expect(summary).toContain("2 个已发布 Ability");
-  expect(summary).toContain("蓝图声明 73 条（规划口径，非已发布）");
+  // 蓝图声明条数来自 domains.json（能力域内容演进会变），这里只钉口径：
+  // 它是规划声明，既不等于也不冒充版本化注册表的已发布条数。
+  expect(summary).toMatch(/蓝图声明 \d+ 条（规划口径，非已发布）/);
   await expect(page.getByTestId("domain-abilities-link")).toContainText("查看全部 2 个");
   await expect(page.getByTestId("domain-packs-link")).toHaveAttribute("href", "#/packs");
 });

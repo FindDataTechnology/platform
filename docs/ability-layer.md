@@ -1331,3 +1331,15 @@ grant / list_grants / revoke_grant / mint / decide / wake / release_wake / invok
 判定层的白名单是另一个入口；只要它还手写，新动作就永远是"未知动作"。
 
 全量回归 **122/122**（121 + 本条回归 1）。
+
+修完的**现场证据**（同一份代码起在 `127.0.0.1:3199`，loopback 无登录 = 本机 owner 身份，走的是同一条 gate）：
+
+| 面 | 修前 | 修后 |
+| --- | --- | --- |
+| `GET /cloud-access/actions` | `403 ability_action_not_allowed` + `unknown_action` | `200`，`schema ability-actions/1`，`count=15` |
+| `GET /cloud-access/self` | `403` 同上 | `200`，`self.subject=owner@local`，`schema ability-cloud-self/1` |
+| `GET /cloud-access/metering/report` | 未测（动作同样在旧清单外） | `200` |
+| `GET /cloud-access/catalog` | `200`（动作本来就在旧 12 条里） | `200` |
+
+线上 `GET /api/abilities/cloud-access/actions` 匿名仍 `401 ability_login_required`（门在工作），
+镜像 `facet-debe51b` 已滚 prod 并通过健康 + 401 双探针。
