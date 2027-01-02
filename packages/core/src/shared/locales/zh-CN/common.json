@@ -2334,22 +2334,22 @@
     },
     "entries": {
       "intro": "介绍",
-      "packs": "智能体市场",
+      "packs": "方案市场",
       "mcp": "MCP 与技能",
       "docs": "使用指南",
       "studio": "创作台",
       "fleets": "我的团队",
-      "tide": "Tide 看板",
+      "tide": "Tide 构建",
       "dashboards": "工作台",
       "catalog": "素材目录",
-      "domains": "领域方案",
+      "domains": "能力域",
       "objects": "方案对象",
       "abilities": "能力目录",
       "recruitment": "招聘投递",
-      "mypacks": "我的图表",
+      "mypacks": "我的方案",
       "rbac": "权限与决策",
       "comm": "交流中心",
-      "infra": "基础层",
+      "infra": "运行观测",
       "expose": "对外入口",
       "home": "工作台"
     },
@@ -2358,7 +2358,7 @@
       "mine": "我的发布",
       "curate": "内容运营",
       "settings": "设置",
-      "mypacks": "我的图表"
+      "mypacks": "我的方案"
     },
     "langLabel": "语言",
     "conversation": {
@@ -5287,8 +5287,8 @@
     "saving": "保存中…"
   },
   "facetDomains": {
-    "title": "领域方案",
-    "subtitle": "每个规划中的领域一条入口，按产品线分组。「能否直接用」按浏览器真实访问方式标注；工具面/API 是给 agent 调用的接口，最快用一句话在 demo 沙箱试。",
+    "title": "能力域",
+    "subtitle": "按产品线分组的能力域视图；下方展示每个领域已绑定的版本化 Ability，未发布的蓝图声明只作为规划缺口，不计入已发布能力。",
     "access": {
       "public": "可直接打开",
       "login": "需登录",
@@ -5303,7 +5303,7 @@
     },
     "errorLoad": "领域目录暂时不可用。",
     "notFound": "找不到这个领域。",
-    "backAll": "← 全部领域方案"
+    "backAll": "← 全部能力域"
   },
   "facetMine": {
     "title": "我的发布",
@@ -8921,17 +8921,18 @@
     "resources": "资源",
     "dashboards": "看板",
     "console": "控制台",
-    "consoleHint": "创作台、团队、基础层、权限、交流与设置",
-    "groupHint": "组内还有其它入口"
+    "consoleHint": "Tide 构建、运行观测、对外入口、权限与决策、交流中心",
+    "groupHint": "组内还有其它入口",
+    "solutions": "方案"
   },
   "facetHome": {
     "title": "工作台",
     "greeting": "欢迎回来，{{email}}",
-    "subtitle": "从这里进入你的看板、能力与数据；装配入口在「资源」，运行与治理在「控制台」。",
+    "subtitle": "从当前工作与成果出发，进入能力与方案；构建在「Tide 构建」，运行与治理在「控制台」。",
     "actions": {
       "dashboards": "打开看板工作台",
       "abilities": "浏览能力",
-      "packs": "智能体市场"
+      "packs": "方案市场"
     },
     "stats": {
       "label": "规模概览",

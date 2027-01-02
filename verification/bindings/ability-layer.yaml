@@ -184,7 +184,7 @@ bindings:
   note: 真实读文件跑 CLI；fixture 三行样本含一条 trace 重放。
   tests:
   - kind: node
-    file: scripts/ability-metering-report.mjs
+    file: test/ability-metering-report.test.mjs
 - id: bind-ability-metering-3
   blueprint: product-blueprints/ability-layer.yaml
   story: us-ability-metering-data-model
@@ -194,7 +194,7 @@ bindings:
   note: 同一脚本附资源账输出 U/h/R，作为"云上更省"的可复算证据，不是宣称。
   tests:
   - kind: node
-    file: scripts/ability-metering-report.mjs
+    file: test/ability-metering-report.test.mjs
 - id: bind-ability-on-demand-1
   blueprint: product-blueprints/ability-layer.yaml
   story: us-ability-on-demand-residency
@@ -281,3 +281,97 @@ bindings:
   tests:
   - kind: node
     file: scripts/ability-cloud-access-e2e.mjs
+- id: bind-ability-cloud-client-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-device-client
+  scenario: A16
+  title: 本机设备客户端与 facet-cloud 命令行走完登录→配对→授权→令牌→唤醒→释放→收回
+  evidenceMode: real
+  note: 客户端测试挂生产同一份路由的真 express，并在"无平台身份"路径上用计数 fetch 证明一个请求都没发；CLI 测试真 spawn 子进程跑 facet/cli/ability-cloud.mjs，对着真 HTTP 服务依次 login/pair/grant/token/decide/wake/release/status/revoke，包含 exit 码与错误码断言、密钥文件 0600 断言、释放后进程消失断言。令牌不落盘（每次现换）。
+  tests:
+  - kind: node
+    file: test/ability-cloud-client.test.mjs
+  - kind: node
+    file: test/ability-cloud-cli.test.mjs
+- id: bind-ability-credential-slot-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-device-client
+  scenario: A17
+  title: 平台身份与 ability 令牌可以同时携带且不互相污染槽位
+  evidenceMode: real
+  note: 路由测试真起路由（真状态码）验证：Authorization 带 rbac1 + x-ability-token 带 ability 令牌 → 裁决通过；只带平台身份 → 按未带令牌拒绝而不是 ability_token_invalid；把 rbac1 写进 body.token → fail-closed 报 ability_token_invalid。客户端测试用 lib/rbac-identity 真签一个 rbac1 令牌验证离线自检（kind/id/剩余秒数/过期）。
+  tests:
+  - kind: node
+    file: test/ability-cloud-access-routes.test.mjs
+  - kind: node
+    file: test/ability-cloud-client.test.mjs
+- id: bind-ability-invoke-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-cloud-execution
+  scenario: A18
+  title: 云端 ability 真执行（真 worker 子进程、真结果、真进程探活）
+  evidenceMode: real
+  note: 路由挂生产同一份代码起真 HTTP；runner 真 spawn worker 子进程走行分隔 JSON 协议；断言用进程数与 pid 比对（同会话复用同一 pid），不靠状态字段声称"没常驻"。失败分类实测：未登录 401 零进程、未授权 403 零进程、工具报错 500 且进程仍在、超时 504 且半死 worker 被销毁、未知工具 500 不返回假结果。
+  tests:
+  - kind: node
+    file: test/ability-invoke.test.mjs
+  - kind: node
+    file: scripts/ability-invoke-demo.mjs
+- id: bind-ability-first-login-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-first-login
+  scenario: A19
+  title: 首登真链（绑定码 → app token → 配对 → 授权 → 真执行）
+  evidenceMode: real
+  note: 真 express 挂生产配对路由与云访问路由，绑定码由服务端码池 issueBindCode 真发，token 由 createAppAuth 真签，设备用真 Ed25519 密钥（SPKI DER → JWK x 现场转换），invoke 起真 worker 子进程。CLI 侧另用真子进程跑 facet-cloud login --code，验证状态文件、status 与后续 pair 都能用，并验坏码 exit=1 且报 ability_bind_code_invalid。
+  tests:
+  - kind: node
+    file: test/ability-cloud-first-login.test.mjs
+  - kind: node
+    file: test/ability-cloud-cli.test.mjs
+- id: bind-ability-cloud-catalog-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-cloud-catalog
+  scenario: A20
+  title: 云端能力目录（只列真能承担的，跳过的带原因）
+  evidenceMode: real
+  note: 真 express 起 GET /cloud-access/catalog：未登录 401、登录后返回目录；builder 对五种输入做真过滤（重件取服务面字段、未声明驻留档/服务面不自洽/缺 id 分别进 skipped 并带错误码）；CLI 用真子进程跑 catalog --json，断言 count/heavyCount/hostProfileId/工具清单/skipped 与目录一致。
+  tests:
+  - kind: node
+    file: test/ability-cloud-catalog.test.mjs
+  - kind: node
+    file: test/ability-cloud-cli.test.mjs
+  - kind: node
+    file: test/check-facet-init-order.test.mjs
+- id: bind-ability-residency-plan-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-residency-plan
+  scenario: A21
+  title: 挂载期驻留规划（一份挂载声明 → 本地/云端/不通）
+  evidenceMode: real
+  note: 纯内核确定性规划 + 真子进程 CLI 对照：内核四条断言（本地优先、云端已授权、云端未授权 blocked、两边都没有 blocked、匿名可用不要登录、空输入不抛错）；CLI plan 在真 HTTP 服务上取目录与授权，输出与同一份计划一致。
+  tests:
+  - kind: node
+    file: packages/facet-kernel/src/ability-residency-plan.test.js
+  - kind: node
+    file: test/ability-cloud-cli.test.mjs
+- id: bind-ability-pod-runner-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-pod-runner
+  scenario: A22
+  title: 能力执行通道可换 pod（kubectl exec -i），协议与失败码不变
+  evidenceMode: real
+  note: 用真子进程假 kubectl（她不是 mock 函数，是会被 exec 的可执行文件）验证：argv 拼装严格含 exec -i / --context / -n / -c / pod / -- node script；echo 成功且 stdout 非协议行进 notes；worker 的 fail 错误码原样上抛；通道退出后 alive=false 且后续请求 ability_worker_exited；缺 pod/缺脚本构造即 throw，避免空转 runner。
+  tests:
+  - kind: node
+    file: test/ability-pod-runner.test.mjs
+- id: bind-ability-roll-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-ability-roll-window
+  scenario: A23
+  title: 滚版窗口可度量可回退（facet-roll/1）
+  evidenceMode: real
+  note: scripts/facet-roll.mjs 把前滚做成固定顺序：读旧片 → 停节点镜像 GC → 预热 → 切 → rollout → 探针 → 恢复 GC，失败自动回退。单测用假 kubectl（记录 argv 的可执行函数）与注入式探针覆盖：预热失败/超时绝不切镜像、rollout 失败切回旧片并留下 rollback 步骤、探针 500 也要回退并把窗口内坏样本记成数字、preflight-only 不动 Deployment、任何路径都恢复 GC；CLI --dry-run 输出 facet-roll/1 且不碰 kubectl。
+  tests:
+  - kind: node
+    file: test/facet-roll.test.mjs

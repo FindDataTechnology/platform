@@ -85,6 +85,7 @@ test("every documented route is registered", () => {
     app.routes.map((r) => `${r.method.toUpperCase()} ${r.path}`).sort(),
     [
       "DELETE /api/abilities/cloud-access/grants",
+      "GET /api/abilities/cloud-access/catalog",
       "GET /api/abilities/cloud-access/devices",
       "GET /api/abilities/cloud-access/grants",
       "GET /api/abilities/cloud-access/metering/report",
@@ -92,6 +93,7 @@ test("every documented route is registered", () => {
       "POST /api/abilities/cloud-access/devices",
       "POST /api/abilities/cloud-access/devices/challenge",
       "POST /api/abilities/cloud-access/devices/revoke",
+      "POST /api/abilities/cloud-access/invoke",
       "POST /api/abilities/cloud-access/metering/samples",
       "POST /api/abilities/cloud-access/token",
       "POST /api/abilities/cloud-access/wake",
@@ -470,8 +472,61 @@ test("a token placed in the Authorization header is accepted the same as in the 
   assert.equal(viaHeader.statusCode, 200);
   assert.equal(viaHeader.body.allow, true);
 
-  // 头里放一个坏令牌仍要拒，不能因为"没写 body.token"就当成匿名放行
-  const bad = await call("post", "/api/abilities/cloud-access/decide", { deviceId: "dev-1", ability: ABILITY, tool: "tap" }, { authorization: "Bearer not-a-token" });
+  // 头里放一个形状对、验不过的令牌仍要拒，不能因为"没写 body.token"就当成匿名放行
+  const bad = await call("post", "/api/abilities/cloud-access/decide", { deviceId: "dev-1", ability: ABILITY, tool: "tap" }, { authorization: "Bearer eyJ2IjoxLCJhYmlsaXRpZXMiOltdfQ.deadbeef" });
   assert.equal(bad.statusCode, 403);
   assert.equal(bad.body.code, "ability_token_invalid");
+});
+
+test("平台身份（rbac1.…）占着 Authorization 时，不被误当成 ability 令牌", async () => {
+  const { call, pair, store } = setup();
+  await pair("dev-1");
+  store.setGrant({ subject: SUBJECT, abilityId: ABILITY.id, tools: ["tap"], expiresAt: NOW + 3_600_000 });
+  const minted = await call("post", "/api/abilities/cloud-access/token", { deviceId: "dev-1", ability: ABILITY, tools: ["tap"], ttlSec: 60 });
+  assert.equal(minted.statusCode, 200);
+
+  // 真实现场：Authorization 带平台身份，ability 令牌走 x-ability-token
+  const both = await call(
+    "post",
+    "/api/abilities/cloud-access/decide",
+    { deviceId: "dev-1", ability: ABILITY, tool: "tap" },
+    { authorization: "Bearer rbac1.eyJraW5kIjoidXNlciIsImlkIjoidTEifQ.sig", "x-ability-token": minted.body.token },
+  );
+  assert.equal(both.statusCode, 200);
+  assert.equal(both.body.allow, true);
+
+  // 只有平台身份、没有任何 ability 令牌：按"没带令牌"处理，不能报成 ability_token_invalid
+  const onlyIdentity = await call(
+    "post",
+    "/api/abilities/cloud-access/decide",
+    { deviceId: "dev-1", ability: ABILITY, tool: "tap" },
+    { authorization: "Bearer rbac1.eyJraW5kIjoidXNlciIsImlkIjoidTEifQ.sig" },
+  );
+  assert.notEqual(onlyIdentity.body.code, "ability_token_invalid");
+  assert.ok(onlyIdentity.statusCode >= 400);
+
+  // 把平台身份写进 body.token 是调用方搞错了槽位：fail-closed，不静默当成没带
+  const wrongSlot = await call("post", "/api/abilities/cloud-access/decide", {
+    deviceId: "dev-1",
+    ability: ABILITY,
+    tool: "tap",
+    token: "rbac1.eyJraW5kIjoidXNlciIsImlkIjoidTEifQ.sig",
+  });
+  assert.equal(wrongSlot.statusCode, 403);
+  assert.equal(wrongSlot.body.code, "ability_token_invalid");
+});
+
+test("x-ability-token 头单独可用（无 Authorization、无 body.token）", async () => {
+  const { call, pair, store } = setup();
+  await pair("dev-1");
+  store.setGrant({ subject: SUBJECT, abilityId: ABILITY.id, tools: ["screenshot"], expiresAt: NOW + 3_600_000 });
+  const minted = await call("post", "/api/abilities/cloud-access/token", { deviceId: "dev-1", ability: ABILITY, tools: ["screenshot"], ttlSec: 60 });
+  const out = await call(
+    "post",
+    "/api/abilities/cloud-access/decide",
+    { deviceId: "dev-1", ability: ABILITY, tool: "screenshot" },
+    { "x-ability-token": minted.body.token },
+  );
+  assert.equal(out.statusCode, 200);
+  assert.equal(out.body.allow, true);
 });

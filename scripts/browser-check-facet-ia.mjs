@@ -1,7 +1,7 @@
 // 真浏览器验收 FACET 交互壳的 IA（facet-ia-rework 第一版）：
 // 登录落点 → 工作台首页四格规模/看板/已装功能集/样板/能力地图的真实数据 →
-// 主行五组（工作台/对话/能力/看板/资源）+ 控制台八项的分组菜单都能真点进目标页 →
-// 首页看板卡片落到 #/dashboards 并由 surface 现场渲染 → 未登录面不空白。
+// 主行四门（工作台/对话/能力/方案）+ 控制台五项的分组菜单都能真点进目标页 →
+// 首页看板卡片落到 #/dashboards 并由 surface 现场渲染 → 旧 hash 兼容跳转 → 未登录面不空白。
 //
 // 这是「外壳的骨架」契约：IA 声明在 facet/web/src/nav-model.ts，首页取数在
 // home-model.ts，任何一侧改了口径都会在这里挂掉。
@@ -14,7 +14,7 @@ import { chromium } from "playwright";
 const BASE = process.env.FACET_BASE || "http://127.0.0.1:3223";
 const SHOT_HOME = process.env.FACET_IA_HOME_SHOT || "/tmp/facet-home-1440.png";
 const SHOT_CONSOLE = process.env.FACET_IA_CONSOLE_SHOT || "/tmp/facet-console-menu.png";
-const PRIMARY_ORDER = ["工作台", "对话", "能力", "看板", "资源"];
+const PRIMARY_ORDER = ["工作台", "对话", "能力", "方案"];
 
 function assert(cond, msg) {
   if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
@@ -66,32 +66,39 @@ try {
   const more = await page.getByTestId("facet-home-boards").locator("text=/共 \\d+ 块|of \\d+/").count();
   assert(more > 0, "看板区给出总块数提示");
 
-  // 5) 主行是新的五组，且顺序固定。
+  // 5) 主行是新的四门，且顺序固定。
   const labels = (await page.locator('[data-testid="facet-tabs"] button').allInnerTexts()).map((text) => text.trim()).filter(Boolean);
   assert(JSON.stringify(labels.slice(0, PRIMARY_ORDER.length)) === JSON.stringify(PRIMARY_ORDER), `主行 ${labels.join(" | ")}`);
-  for (const id of ["home", "chat", "abilities", "dashboards", "catalog", "console"]) {
+  for (const id of ["home", "chat", "abilities", "packs", "console"]) {
     await page.waitForSelector(`[data-testid="facet-nav-${id}"]`, { timeout: 5000 });
   }
-  assert(true, "六个入口 testid 齐（home/chat/abilities/dashboards/catalog/console）");
+  assert(true, "五个入口 testid 齐（home/chat/abilities/packs/console）");
 
-  // 6) 分组菜单真能点到目标页：能力 → 能力看板，资源 → 智能体市场，控制台 → 基础层。
+  // 6) 分组菜单真能点到目标页：能力 → 建设看板，方案 → 方案市场，控制台 → 运行观测。
   await page.getByTestId("facet-nav-abilities").click();
   await page.getByTestId("facet-nav-abilitiesBoard-menu-item").click();
   await page.waitForFunction(() => window.location.hash === "#/abilities/board", null, { timeout: 10000 });
   assert(true, "能力菜单 → #/abilities/board");
 
-  await page.getByTestId("facet-nav-catalog").click();
+  await page.getByTestId("facet-nav-packs").click();
   await page.getByTestId("facet-nav-packs-menu-item").click();
   await page.waitForFunction(() => window.location.hash === "#/packs", null, { timeout: 10000 });
-  assert(true, "资源菜单 → #/packs");
+  assert(true, "方案菜单 → #/packs");
 
   await page.getByTestId("facet-nav-console").click();
   const consoleItems = await page.locator('[data-testid="facet-nav-console-panel"] [role="menuitem"]').count();
-  assert(consoleItems >= 6, `控制台菜单 ${consoleItems} 项（studio/fleets/tide/infra/rbac/comm/mine/settings）`);
+  assert(consoleItems === 5, `控制台菜单 ${consoleItems} 项（tide/infra/expose/rbac/comm）`);
   await page.screenshot({ path: SHOT_CONSOLE });
   await page.getByTestId("facet-nav-infra-menu-item").click();
   await page.waitForFunction(() => window.location.hash === "#/infra", null, { timeout: 10000 });
   assert(true, "控制台 → #/infra");
+
+  // 6b) 旧入口兼容跳转：catalog → abilities，objects → packs，fleets/studio → tide。
+  for (const [from, to] of [["#/catalog", "#/abilities"], ["#/objects", "#/packs"], ["#/fleets", "#/tide"], ["#/studio", "#/tide"]]) {
+    await page.goto(`${BASE}/${from}`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction((expected) => window.location.hash === expected, to, { timeout: 10000 });
+    assert(true, `${from} → ${to}`);
+  }
 
   // 7) 看板卡片点到 #/dashboards 后由 surface 现场渲染（不是空白页/不是 404）。
   await page.goto(`${BASE}/#/home`, { waitUntil: "domcontentloaded" });

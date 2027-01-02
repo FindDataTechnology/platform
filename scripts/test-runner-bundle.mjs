@@ -4,7 +4,7 @@
 //     无 dev 标记、无 electron/playwright/react/typescript/exceljs/officeparser/@llamaindex/各 harness SDK；
 //   - 恶意改动（删包 / 加无关包 / 标 dev / 改版本 / package.json 漏声明）都能被抓到；
 //   - docker/platform-api.Dockerfile 确实只按独立锁安装，且 COPY 了闭包所在全部顶层目录；
-//   - docker/image-budgets.json 的 platform-api 仍 enforced:false（无实测不冒充达标）并已加 forbid/require 路径。
+//   - docker/image-budgets.json 的 platform-api 已随 ability-cloud-split 2.2 收为 enforced:true（CI 接体积闸），并带 forbid/require 路径。
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -166,7 +166,7 @@ check("1.6 build-runner-bundle.mjs --check：当前状态零发现；任一篡�
   }
 });
 
-check("1.6 Dockerfile / 预算接线：只按独立锁 npm ci、COPY 闭包全部顶层目录、无 harness/playwright 安装；platform-api 仍 enforced:false 且已加 forbid/require", () => {
+check("1.6 Dockerfile / 预算接线：只按独立锁 npm ci、COPY 闭包全部顶层目录、无 harness/playwright 安装；platform-api enforced:true 且已加 forbid/require", () => {
   const df = fs.readFileSync(path.join(ROOT, "docker", "platform-api.Dockerfile"), "utf8");
   assert.match(df, /^COPY agent-runner\/package\.json \.\/package\.json$/m);
   assert.match(df, /^COPY agent-runner\/package-lock\.json \.\/package-lock\.json$/m);
@@ -190,9 +190,10 @@ check("1.6 Dockerfile / 预算接线：只按独立锁 npm ci、COPY 闭包全�
   const budgets = readJson(path.join(ROOT, "docker", "image-budgets.json"));
   const b = budgets.budgets["platform-api"];
   assert.equal(b.mb, 350);
-  assert.equal(b.enforced, false, "没有 CI 实测前不许把 enforced 改 true（不冒充达标）");
-  assert.match(b.note, /runner bundle/);
-  assert.match(b.note, /待 CI 出片/);
+  // ability-cloud-split 2.2：platform-api 的 350MB 预算已随拆薄 + 控制面闭包裁剪收为 enforced:true，
+  // CI 两条流水线都接了 --scope platform-api 的体积闸（红绿判据见
+  // scripts/test-image-split.mjs 的 A3/A4/A5）。
+  assert.equal(b.enforced, true, "拆薄落地后 platform-api 必须 enforced:true（CI 已接体积闸）");
   assert.ok(Array.isArray(budgets.forbidPaths["platform-api"]) && budgets.forbidPaths["platform-api"].includes("/opt/browser-mcp"));
   assert.ok(budgets.forbidPaths["platform-api"].includes("/app/node_modules/electron"));
   assert.ok(Array.isArray(budgets.requirePaths["platform-api"]) && budgets.requirePaths["platform-api"].includes("/app/agent-runner/index.js"));

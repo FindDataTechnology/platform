@@ -1086,3 +1086,125 @@ if (args[0] === "sprint" && args[1] === "loop") {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("tide-sprint-supervisor honors a workstream runner's harness-unavailable cooldown instead of respawning it", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-sprint-sup-ws-cooldown-"));
+  const dispatch = path.join(root, "dispatch");
+  const store = path.join(root, "store");
+  const repo = path.join(root, "repo");
+  const wsDir = path.join(dispatch, "workstreams");
+  const fakeCli = path.join(root, "fake-facet.mjs");
+  fs.mkdirSync(wsDir, { recursive: true });
+  fs.mkdirSync(store, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  fs.writeFileSync(path.join(wsDir, "ws-cool.json"), JSON.stringify({
+    schema: "tide-workstream/1",
+    id: "ws-cool",
+    name: "ws-cool",
+    repo,
+    mode: "fast-sprint",
+    strategy: "batch",
+    label: "Sprint",
+    maxSlots: 18,
+    maxItems: 54,
+    scope: { blueprint: "alpha", domain: null, includeChanges: false },
+    status: "active",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  }), "utf8");
+  // 一条还没跑完的 run、此刻没有 runner 在带：正常情况下 supervisor 立刻给它起 loop。
+  fs.writeFileSync(path.join(store, "run-cool.json"), JSON.stringify({
+    schema: "facet-sprint/1",
+    sprintId: "run-cool",
+    workstreamId: "ws-cool",
+    runKind: "sprint",
+    mode: "fast-sprint",
+    status: "paused_systemic_acp",
+    packets: [{ id: "pkt-001", status: "queued" }],
+  }), "utf8");
+  fs.writeFileSync(fakeCli, `import fs from "node:fs";
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_ARGS_LOG, JSON.stringify(args) + "\\n");
+if (args[0] === "sprint" && args[1] === "loop") {
+  // 模拟 doubao 共享 js-service 起不来：一轮里 3 个包 code 3 → harness 级熔断 10 分钟
+  console.log(JSON.stringify({ ok: true, mode: "loop", ran: 3, stats: { total: 1, byStatus: { queued: 1 } }, systemicPause: { reason: "harness_unavailable", count: 3, windowMs: 180000, sample: "ACP initialize failed: ACP agent exited (code 3, signal null)", at: Date.now(), harness: "doubao", ruleId: "doubao-runtime-unavailable", harnessReason: "doubao_runtime_unavailable", cooldownMs: 600000 } }));
+  setTimeout(() => process.exit(0), 150);
+} else {
+  process.exit(0);
+}
+`, "utf8");
+  const argsLog = path.join(root, "args.log");
+  let child = null;
+  try {
+    child = spawn(process.execPath, [SUPERVISOR], {
+      env: {
+        ...process.env,
+        TIDE_DRIVE_REPO: repo,
+        TIDE_DISPATCH_DIR: dispatch,
+        FACET_SPRINT_DIR: store,
+        TIDE_FACET_CLI: fakeCli,
+        TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
+        FACET_SPRINT_MIN_FREE_MB: "0",
+        TIDE_SPRINT_SYNC_BEFORE_PLAN: "0",
+        FACET_SLOT_TOTAL: "18",
+        FAKE_ARGS_LOG: argsLog,
+      },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    await waitFor(() => {
+      try {
+        return fs.readFileSync(argsLog, "utf8").split("\n").some((l) => {
+          const a = JSON.parse(l);
+          return a[0] === "sprint" && a[1] === "loop" && a.includes("run-cool");
+        });
+      } catch { return false; }
+    }, 8000);
+    // loop 已在 ~150ms 后退出（带 10 分钟 harness 冷却）。supervisor 的 tick 间隔
+    // 最短 5s（TIDE_SPRINT_SUPERVISOR_INTERVAL 最小 5 秒），所以等 7.5 秒覆盖掉
+    // 下一次 tick：旧代码在 tick 时冷却（2s）早已过期，会立刻重起第 2 次；正确
+    // 行为是冷却期内只起过 1 次。
+    await new Promise((resolve) => setTimeout(resolve, 7500));
+    const lines = fs.readFileSync(argsLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const loops = lines.filter((a) => a[0] === "sprint" && a[1] === "loop" && a.includes("run-cool"));
+    assert.equal(loops.length, 1, "harness_unavailable 的 10 分钟冷却期内不得重起 workstream runner");
+    // 冷却必须落盘（runtime 滚版 / launchd 重起 supervisor 后 state 内存清空，
+    // 观测到 2027-01-02 01:24 滚版后冷却被无视、立刻又起一轮）。
+    const cdFile = path.join(dispatch, "sprint-supervisor-cooldown.json");
+    const cd = JSON.parse(fs.readFileSync(cdFile, "utf8"));
+    assert.ok(cd.workstreamCooldown["ws-cool"] > Date.now() + 5 * 60 * 1000, "10 分钟冷却必须写进 sprint-supervisor-cooldown.json");
+    // 重启 supervisor：冷却从磁盘读回，tick 一轮后也不得重起。
+    try { child.kill("SIGTERM"); } catch { /* ignore */ }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    child = spawn(process.execPath, [SUPERVISOR], {
+      env: {
+        ...process.env,
+        TIDE_DRIVE_REPO: repo,
+        TIDE_DISPATCH_DIR: dispatch,
+        FACET_SPRINT_DIR: store,
+        TIDE_FACET_CLI: fakeCli,
+        TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
+        FACET_SPRINT_MIN_FREE_MB: "0",
+        TIDE_SPRINT_SYNC_BEFORE_PLAN: "0",
+        FACET_SLOT_TOTAL: "18",
+        FAKE_ARGS_LOG: argsLog,
+      },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 6500));
+    const lines2 = fs.readFileSync(argsLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const loops2 = lines2.filter((a) => a[0] === "sprint" && a[1] === "loop" && a.includes("run-cool"));
+    assert.equal(loops2.length, 1, "supervisor 重启后必须从磁盘读回冷却，冷却期内依旧不重起");
+  } finally {
+    if (child && child.pid) {
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    try {
+      const runnersRaw = JSON.parse(fs.readFileSync(path.join(dispatch, "workstream-runners.json"), "utf8"));
+      for (const r of runnersRaw.runners ?? []) {
+        if (r.pid && pidAlive(r.pid)) { try { process.kill(r.pid, "SIGTERM"); } catch { /* ignore */ } }
+      }
+    } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

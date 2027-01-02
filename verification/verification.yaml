@@ -424,9 +424,11 @@ bindings:
     scenario: ac-lfb-1
     title: 本地 facet dashboard 打开 /tide 即见本机台账
     evidenceMode: mixed
-    note: Playwright 访问真实启动的本机 facet shell（默认 3209）并走真实 /tide -> #/tide 路由渲染，数据接口由 route mock 提供确定性台账夹具；截图与录屏随证据模式留存。
+    note: Playwright 访问真实启动的本机 facet shell（默认 3209）并走真实 /tide -> #/tide 路由渲染，数据接口由 route mock 提供确定性台账夹具；截图与录屏随证据模式留存。另有纯函数测试（boardWebDist）验证源码 index.html 不算壳、facet/web/dist 与 web/dist 被采纳、FACET_WEB_DIST 优先且缺 index.html 返回 null。
     visual: true
     tests:
+      - kind: node
+        file: scripts/test-facet-local-board.mjs
       - kind: playwright
         file: e2e/tide-verification-historical-visual.spec.js
         titleIncludes: Tide 本地看板打开 /tide 即见本机台账骨架

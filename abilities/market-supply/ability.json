@@ -4,7 +4,7 @@
   "name": "市场供给与发布",
   "version": "1.1.0",
   "domain": "facet",
-  "description": "在谦面市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
+  "description": "在 FACET 市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
   "summary": "市场供给与发布：领域契约 Ability（当前仅声明 contract 交付面；数据访问与鉴权/租户边界由宿主注入）。",
   "contract": {
     "input": "需求描述、目标 harness、待安装/发布的 pack 与版本/权限信息",
@@ -34,7 +34,7 @@
     "packs/facet-guide/skills/facet-install/SKILL.md"
   ],
   "explain": {
-    "whenToUse": "要在谦面市场做供给侧的找包、装包与上架发布，并讲清权限与安装路径时。",
+    "whenToUse": "要在 FACET 市场做供给侧的找包、装包与上架发布，并讲清权限与安装路径时。",
     "delivers": [
       "按需求推荐 pack 并讲清权限与安装路径",
       "确认门后用市场发布工具校验并发布新版本"

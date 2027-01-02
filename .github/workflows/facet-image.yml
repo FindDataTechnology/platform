@@ -58,6 +58,7 @@ on:
       - "market-*.json"
       - "builtin-annotations.json"
       - "chart-replay-allowlist.json"
+      - "facet-image-prune.json"
       - ".github/workflows/facet-image.yml"
   workflow_dispatch:
 
@@ -149,6 +150,15 @@ jobs:
           tags: ${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }},${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:main
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # 瘦身要能被复核：只报一个总数，没人知道下次该从哪儿下手。这里按目录打
+      # 一版「fat list」，与 pruning 名单（facet-image-prune.json）对照着看。
+      - name: Report fattest paths (slimming input)
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.tag.outputs.tag }}"
+          IMG="${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:$TAG"
+          docker run --rm --entrypoint sh "$IMG" -c 'du -sm /app/* /app/node_modules/* /app/node_modules/@*/* /usr/local/lib/* 2>/dev/null | sort -n | tail -20' | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Record image size + budget gate
         run: |

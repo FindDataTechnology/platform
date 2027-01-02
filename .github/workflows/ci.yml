@@ -728,6 +728,26 @@ jobs:
       - name: Facet image modules shipped
         run: node scripts/check-facet-image-modules.mjs
 
+      # 启动期 TDZ（2027-01-02 ability-hosting 实撞）：给 register* 调用加参数时引用了
+      # 同文件后面才声明的 let——模块求值即 ReferenceError，facet 起不来。语法检查
+      # 与单测都不触达这一步，只有真启动才炸；这里把它提前到离线。
+      - name: Facet entry init order
+        run: node scripts/check-facet-init-order.mjs --file facet/index.js
+
+      # 滚版编排（facet-roll/1）：顺序错了就是生产掉十几分钟，所以离线钉住。
+      # dry-run 证明脚本不碰集群也能给出完整计划；单测证明预热没成就一格都不切、
+      # rollout/探针失败必须回退、GC 在任何路径都恢复。
+      - name: Facet roll orchestration (dry-run + ordering)
+        run: |
+          node scripts/facet-roll.mjs --tag facet-ci0001 --probe https://example.invalid/api/health=200 --kubectl /nonexistent/kubectl --dry-run
+          node --test test/facet-roll.test.mjs
+
+      # 镜像瘦身的名单必须和代码一致：pruning 名单里的包若被 facet 闭包直接引用，
+      # 构建期会「因为仍在传递闭包里」而跳过（不会硬删），于是瘦身悄悄失效、没人发现。
+      # 这条离线闸把「名单 vs 代码」的不一致提前到 PR 上。
+      - name: Facet image prune list vs import closure
+        run: node scripts/facet-image-prune.mjs
+
       # agent-runner 角色同一形态（2026-12-13：compose-acp.js 静态 import
       # ../claude/settings.js 但 COPY 没跟上 → fd-prod 三个 runner pod 起就崩）。
       - name: agent-runner image modules shipped

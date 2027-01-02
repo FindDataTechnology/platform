@@ -1,0 +1,46 @@
+{
+  "schema": "facet-image-prune/1",
+  "note": "facet 镜像里 node_modules 展开 1.1GB，其中大头是平台负重（LibreOffice WASM、PDF/OCR 解析、Office 表格引擎）。facet 自己的导入闭包只有 60 来个包，这些重件不在闭包里。这里登记「打算不进 facet 片」的包：每条必须写为什么 facet 不需要它；apply 时还会按闭包做传递闭包校验，仍被需要的会自动跳过而不是硬删。",
+  "prune": [
+    {
+      "package": "@deepseek-ai/libreoffice-kit-wasm",
+      "mb": 146,
+      "why": "LibreOffice WASM 是平台侧文档转换的执行体（壹座工作室），facet 的 office 能力走 python 的 mammoth/openpyxl/python-pptx（requirements-office.txt），不在 facet 闭包里"
+    },
+    {
+      "package": "pdfjs-dist",
+      "mb": 71,
+      "why": "PDF 渲染/抽取归平台文档面与 fd-office 共享容器，facet 的市场面不做 PDF 版面"
+    },
+    {
+      "package": "pdf-parse",
+      "mb": 57,
+      "why": "同上：PDF 文本抽取只服务平台摄取链路，facet 闭包不引用"
+    },
+    {
+      "package": "tesseract.js-core",
+      "mb": 44,
+      "why": "OCR 引擎（44MB wasm）只在图片转文本的摄取链路里用，facet 无此入口"
+    },
+    {
+      "package": "sherpa-onnx-linux-x64",
+      "mb": 32,
+      "why": "离线语音识别运行时，属平台会议/同传面，facet 市场面不跑 ASR"
+    },
+    {
+      "package": "@img/sharp-linux-x64",
+      "mb": 28,
+      "why": "图片缩放的原生二进制；facet 只出 SPA 静态物与 API，不做图片加工（若被传递依赖需要，apply 会跳过）"
+    },
+    {
+      "package": "exceljs",
+      "mb": 24,
+      "why": "表格读写只有平台侧报表链路用；facet 的 xlsx 走 python openpyxl"
+    },
+    {
+      "package": "officeparser",
+      "mb": 13,
+      "why": "文档抽取的 node 侧统一入口，与 python office 层重复，facet 用后者"
+    }
+  ]
+}

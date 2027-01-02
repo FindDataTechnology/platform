@@ -24,6 +24,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import { createServer } from "node:http";
 import { createRequestMetrics } from "./request-metrics.js";
 import { healthPayload } from "./runtime-info.js";
 import { TURN_TIMEOUT_MS } from "./task-thread-replier.js";
@@ -67,6 +68,7 @@ import { sendDomainsCatalog } from "../packages/facet-runtime/src/index.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { registerAcpChatRoutes } from "./acp-chat.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
+import { listenWithRetry } from "./bind-retry.js";
 import { registerTideOverviewRoutes, registerTideConfigRoute, tideDbPath } from "./tide-overview-routes.js";
 import { registerSprintRoutes } from "./sprint-routes.js";
 import { registerAssistantRoutes, readRetroFromDb } from "./assistant-routes.js";
@@ -112,6 +114,7 @@ import { boardSkillOps } from "../lib/board-ops.js";
 import { createAbilityCallStore } from "../lib/ability-call-store.js";
 import { createMemoryCloudAccessStore, createPgCloudAccessStore } from "../lib/ability-cloud-access-store.js";
 import { createAbilityWakeExecutor, createProcessWakeRunner } from "../lib/ability-wake-executor.js";
+import { createPodWakeRunner, createWorkerWakeRunner } from "../lib/ability-worker-runner.js";
 import { createDashboardAuthorizer } from "./dashboard-rbac.js";
 import { registerWorkbenchSpecRoutes } from "./workbench-spec-routes.js";
 import { registerConnectorDashboardRoutes } from "./connector-dashboard-routes.js";
@@ -141,6 +144,7 @@ import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/bro
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
 import { createSteelProvider } from "./browser-domain/providers/steel.js";
 import { createCdpCloudProvider } from "./browser-domain/providers/cdp.js";
+import { createPlaywrightProvider } from "./browser-domain/providers/playwright.js";
 import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
 import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
@@ -617,9 +621,34 @@ const cloudAccessStore = rbacPool
 if (!rbacPool) console.warn("[ability-cloud-access] 未配置 PG：设备/授权/用量只在内存里，重启即丢");
 // 按需唤醒执行器：默认关（FACET_ABILITY_WAKE=1 才开）。开了也不是"常驻池"——
 // 槽位只在被调用时起，idle 到点由路由侧 sweep 真停；runner 可换 pod/沙箱而不改契约。
+// runner 三档，都实现同一个 ability-worker-runner/1 契约（换通道不改调用方）：
+//   1. FACET_ABILITY_POD 给了目标 pod → `kubectl exec -i` 进 pod 跑 worker（云端托管形态，
+//      进程活在 pod 的 cgroup 里，pod 回收即结束，不占宿主常驻）；
+//   2. FACET_ABILITY_WORKER 给了脚本路径 → 本机子进程跑同一个 worker（单机自托管）；
+//   3. 都没有 → 只起进程的 runner：支持 wake 但不支持 invoke，/invoke 会明说 503 unsupported，
+//      不会假装执行过。
+const abilityPodTarget = process.env.FACET_ABILITY_POD || "";
+const abilityWakeRunner = abilityPodTarget
+  ? createPodWakeRunner({
+      pod: abilityPodTarget,
+      namespace: process.env.FACET_ABILITY_POD_NS || null,
+      context: process.env.FACET_ABILITY_KUBE_CONTEXT || null,
+      container: process.env.FACET_ABILITY_POD_CONTAINER || null,
+      script: process.env.FACET_ABILITY_WORKER || "/app/ability-worker.mjs",
+      spawn,
+      timeoutMs: Number(process.env.FACET_ABILITY_WORKER_TIMEOUT_MS || 0) || 30_000,
+    })
+  : process.env.FACET_ABILITY_WORKER
+    ? createWorkerWakeRunner({
+        script: process.env.FACET_ABILITY_WORKER,
+        spawn,
+        timeoutMs: Number(process.env.FACET_ABILITY_WORKER_TIMEOUT_MS || 0) || 15_000,
+      })
+    : createProcessWakeRunner({ spawn });
+if (abilityPodTarget) console.log(`[ability-cloud-access] runner=pod ${abilityPodTarget}${process.env.FACET_ABILITY_POD_NS ? `@${process.env.FACET_ABILITY_POD_NS}` : ""}`);
 const abilityWake = process.env.FACET_ABILITY_WAKE === "1"
   ? createAbilityWakeExecutor({
-      runner: createProcessWakeRunner({ spawn }),
+      runner: abilityWakeRunner,
       policy: {
         idleReleaseSeconds: Number(process.env.FACET_ABILITY_WAKE_IDLE_SEC || 120),
         warmHoldSeconds: Number(process.env.FACET_ABILITY_WAKE_WARM_SEC || 600),
@@ -629,11 +658,35 @@ const abilityWake = process.env.FACET_ABILITY_WAKE === "1"
     })
   : null;
 if (!abilityWake) console.warn("[ability-cloud-access] 未开启按需唤醒（FACET_ABILITY_WAKE=1 开启）；/wake 将返回 503 而不是假装能起");
+// Versioned Ability registry (ability layer): packs/agents bind abilityRefs;
+// the runtime resolves them into immutable mount snapshots, so abilities can
+// be updated independently of pack releases.
+let abilityStore = null;
+try {
+  const abilityDb = openFacetDatabase({ file: path.join(DATA_ROOT, "packs.db"), label: "packs" }).db;
+  abilityStore = createAbilityStore({ db: abilityDb });
+} catch (err) {
+  console.warn(`[facet] ability registry unavailable: ${err?.message || err}`);
+}
+
 registerAbilityCloudAccessRoutes(app, {
   store: cloudAccessStore,
   resolveUser,
   authorizer: rbacStore ? createDashboardAuthorizer({ store: rbacStore, channel: "facet-cloud-access" }) : null,
   wake: abilityWake,
+  // 目录：只列"云端真能承担"的能力 = 有版本、且 manifest 声明了驻留档；服务面声明自洽。
+  listHosted: abilityStore
+    ? () =>
+        abilityStore
+          .listAbilities()
+          .filter((a) => !a.deprecated)
+          .map((a) => {
+            const version = a.stableVersion ?? a.latestVersion;
+            const row = version ? abilityStore.getVersion(a.id, version) : null;
+            return row ? { abilityId: row.abilityId, version: row.version, digest: row.digest, manifest: row.manifest } : null;
+          })
+          .filter(Boolean)
+    : null,
 });
 // Personal workbench (per-principal overlay + team-template publish gate).
 registerWorkbenchRoutes(app, {
@@ -968,16 +1021,6 @@ registerSolutionRoutes(app, {
   rbacStore,
 });
 
-// Versioned Ability registry (ability layer): packs/agents bind abilityRefs;
-// the runtime resolves them into immutable mount snapshots, so abilities can
-// be updated independently of pack releases.
-let abilityStore = null;
-try {
-  const abilityDb = openFacetDatabase({ file: path.join(DATA_ROOT, "packs.db"), label: "packs" }).db;
-  abilityStore = createAbilityStore({ db: abilityDb });
-} catch (err) {
-  console.warn(`[facet] ability registry unavailable: ${err?.message || err}`);
-}
 if (abilityStore) {
   registerAbilityRoutes(app, { store: abilityStore, resolveUser, rbac: { store: rbacStore } });
 }
@@ -1043,6 +1086,10 @@ if (process.env.STEEL_BASE_URL) {
 if (process.env.BROWSER_CDP_ENDPOINT) {
   browserProviders["cdp-cloud"] = createCdpCloudProvider({ cdpEndpoint: process.env.BROWSER_CDP_ENDPOINT });
 }
+// playwright 是内置运行时 provider（ability-cloud-split 1.4）：总是接线，运行时
+// （@playwright/mcp 的 playwright-core + chromium）缺失时由 provider 自己如实报
+// unavailable（拆薄后的 platform 镜像不再烘浏览器运行时，它随 tool-browser 镜像走）。
+browserProviders.playwright = createPlaywrightProvider();
 if (Object.keys(browserProviders).length > 0) {
   // Login-state store. Backends: memory (v1/local default) or a persistent
   // SQLite file when CONTEXT_STORE_FILE is set (survives restarts, replica-shared
@@ -1058,7 +1105,7 @@ if (Object.keys(browserProviders).length > 0) {
   const browserBroker = createBrowserBroker({
     providers: browserProviders,
     contextStore: browserContextStore,
-    order: ["steel", "cdp-cloud"],
+    order: ["steel", "cdp-cloud", "playwright"],
   });
   registerBrowserRoutes(app, { resolveUser, broker: browserBroker, rejectUnauthenticated });
 }
@@ -1588,7 +1635,20 @@ function onListening() {
 }
 // HOST is explicit when set (facet board pins 127.0.0.1); otherwise the historical
 // every-interface bind stays, and the identity fallback stays OFF with it.
-const server = HOST ? app.listen(PORT, HOST, onListening) : app.listen(PORT, onListening);
+// hostNetwork 单副本（strategy: Recreate）：旧进程只要还占着 PORT 几十秒，直接崩就会
+// 被 kubelet 反复重启，把端口交接放大成几分钟 502。这里改成「等端口」，超时才退出。
+const server = createServer(app);
+listenWithRetry(server, {
+  port: PORT,
+  host: HOST,
+  retryMs: Number(process.env.FACET_BIND_RETRY_MS || 90000),
+  intervalMs: Number(process.env.FACET_BIND_RETRY_INTERVAL_MS || 2000),
+  onListening,
+  onFatal: (err) => {
+    console.error(`[facet] bind ${HOST ?? "0.0.0.0"}:${PORT} 失败：${err?.message}`);
+    process.exit(1);
+  },
+});
 // 跨机对外入口的节点代理隧道（/agent 的 WS upgrade）。要先于 chat relay 注册：
 // 它接管 /agent 并在 socket 上打标记，chat relay 见标记后不再销毁非 "/" 的 upgrade。
 exposeCapability.attachUpgrade(server);

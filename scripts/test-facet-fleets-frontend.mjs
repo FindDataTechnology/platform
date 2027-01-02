@@ -53,7 +53,9 @@ test("4.3 App.tsx registers a signed-in fleets view and nav entry", () => {
   // 路由解析改为表驱动：`#/fleets` 经 path 判定后要求已登录（未登录落 intro），导航入口在 nav-model。
   assert.match(src, /path === "#\/fleets"[^\n]*"fleets"\s*:\s*"intro"/, "fleets path is gated on a signed-in user");
   assert.match(src, /<FleetsView\b/, "the view mounts");
-  assert.match(read("facet/web/src/nav-model.ts"), /entry\("fleets", "facetShell\.entries\.fleets", "#\/fleets"\)/, "nav-model carries the fleets entry");
+  // 2027-01-02 IA 重排：控制台不再保留独立「我的团队」入口；#/fleets 兼容跳到 Tide 构建。
+  assert.doesNotMatch(read("facet/web/src/nav-model.ts"), /entry\("fleets"/, "fleets is no longer a primary/console nav entry");
+  assert.match(src, /path === "#\/fleets"\) next = "#\/tide"/, "legacy #/fleets redirects to #/tide");
 });
 
 test("PLATFORM_INTERNAL_URL is absent from the whole fleet plane", () => {

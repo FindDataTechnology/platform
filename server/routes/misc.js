@@ -989,8 +989,8 @@ export function registerMiscRoutes(ctx) {
     };
 
     const items = [
-      fromStatus("registry", "谦面·工具市场", registryCredentials.status(email)),
-      fromStatus("facet-market", "谦面市场（设备配对）", facetMarketCredentials.status(email)),
+      fromStatus("registry", "FACET·工具市场", registryCredentials.status(email)),
+      fromStatus("facet-market", "FACET 市场（设备配对）", facetMarketCredentials.status(email)),
     ];
 
     // Connector is multi-slot: any live slot counts as connected; slots that

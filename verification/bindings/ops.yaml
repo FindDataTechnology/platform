@@ -117,3 +117,125 @@ bindings:
   tests:
   - kind: node
     file: test/ops-authorize.test.mjs
+- id: bind-tide-cred-single-source
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-single-source
+  scenario: A1
+  title: 凭据只有一处真源 —— ls 只出元数据，vault.json 里没有明文
+  evidenceMode: real
+  note: 真实 AES-256-GCM 加解密（非夹具桩）：roundtrip 取回原文，而落盘的 vault.json 不含 `BEGIN ... PRIVATE KEY`；ls 的每条都不带 nonce/ciphertext。同时钉住 AAD 绑定 id+kind —— 改密文一位、或把 id 改名，都返回 CRED_TAMPERED 而不是解出脏数据。
+  tests:
+  - kind: node
+    file: test/credential-vault.test.mjs
+- id: bind-tide-cred-deny-audited
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-single-source
+  scenario: A2
+  title: 无权限读明文被拒，并落 cred.reveal.denied
+  evidenceMode: real
+  note: 裁决走 lib/rbac-decision.js 的同一颗 evaluate()（credential.read|write 已登记为已知动作，不再 fail-closed 成 unknown_action）。test/credential-rbac-wiring.test.mjs 覆盖：只授权单条凭据时别的条目 deny、显式 deny 压过元数据默认 allow、shadow 档只记录不拦截而 enforce 才拦、无策略来源时明文一律 deny。
+  tests:
+  - kind: node
+    file: test/credential-vault.test.mjs
+  - kind: node
+    file: test/credential-rbac-wiring.test.mjs
+- id: bind-tide-cred-host-scope
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-single-source
+  scenario: A3
+  title: 按 host 收窄 —— resolve 给该用哪条，用错主机读就 CRED_OUT_OF_SCOPE
+  evidenceMode: real
+  note: scope.hosts 同时作用于 list 与 reveal；resolve 按 meta.priority 选主用并给出 candidates。实测 CLI：`facet cred resolve windows-admin` → cred-winadmin (ssh-key, user=Admin, port=22)。
+  tests:
+  - kind: node
+    file: test/credential-vault.test.mjs
+- id: bind-tide-cred-ephemeral-key
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-single-source
+  scenario: A4
+  title: 直连用临时私钥（0600），退出即删
+  evidenceMode: real
+  note: 实测 `facet cred ssh windows-admin` 期间 `creds_materialize` 落 0600 文件，命令结束后 /tmp/facet-cred-* 计数回到 0；私钥不落 ~/.ssh。单测断言文件 mode==0600 且 cleanup 后目录不存在。
+  tests:
+  - kind: node
+    file: test/credential-vault.test.mjs
+- id: bind-tide-cred-plaintext-audit
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-single-source
+  scenario: A5
+  title: 明文残留可审计（内联私钥 / password 字段 / 带口令 PG URL）
+  evidenceMode: real
+  note: 实测对一把临时私钥文件 `facet cred audit --path` 输出 `PLAINTEXT ... [private_key_inline]` 且退出码 1；单测覆盖 password_field 与 clean 判定。
+  tests:
+  - kind: node
+    file: test/credential-vault.test.mjs
+- id: bind-tide-cred-migrate
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-single-source
+  scenario: A6
+  title: 迁移把 ssh-config 收进 vault，且收口不打断机器心跳
+  evidenceMode: real
+  note: 迁移脚本三种行为由 test/import-ssh-config.test.mjs 覆盖（正常迁移 + 缺私钥文件跳过 / dry-run 不落盘 / keep-missing 只登元数据、明文为空）。真机已跑完：Mac 侧 ssh-config 16 条 + 6 把散落私钥 + fleet 账本 URL 共 23 条入库（vault 内 0 处 PRIVATE KEY 字面量，master.key/vault.json/audit.log 均 0600）；5 台 Windows 节点部署同一份运行时并各自播种 vault，启动脚本改为 CLI 取用（bash eval / cmd for-f），重启后 5 个节点 work_nodes 心跳 age 均 <30s；备份脚本、引导脚本与历史日志里的口令替换为 ***，chengsi-srv 的机器级/用户级 FACET_WORK_STORE_URL 删除后仍心跳正常。
+  tests:
+  - kind: node
+    file: test/import-ssh-config.test.mjs
+- id: bind-tide-ops-heartbeat-ledger
+  blueprint: product-blueprints/ops.yaml
+  story: us-heartbeat-gap-recorded
+  scenario: A4
+  title: 代理上报即落运维心跳账，未进调度账本的机器也能判在线
+  evidenceMode: real
+  note: 真 PG 端到端（scripts/ops-e2e.mjs，17 步全绿）读 ops.nodes 对 mac-ops-e2e 判 state=online、heartbeatLedger=ops.heartbeats、evidenceGap=null；单测覆盖「上报→online→静默超阈→silent」。ops_heartbeats 是运维自己的心跳账（report 每次 upsert），与 fleet.work_nodes 并读、heartbeatAt 取大者，避免新接入机器被判 no_heartbeat_ledger。
+  tests:
+  - kind: node
+    file: test/ops-service.test.mjs
+- id: bind-tide-ops-identity-reuse
+  blueprint: product-blueprints/ops.yaml
+  story: us-machine-identity-per-host
+  scenario: A6
+  title: 一台机器一份身份——接入沿用既有 nodeId，重复登记是更新不是新增
+  evidenceMode: real
+  note: 单测覆盖同 nodeId 重复 enroll 后 ops.identities 仍只有一行且 holder 指纹已换。真机：5 台 Windows（win-laptop-acp / win-xinru2-acp / win-xinru3-acp / win-admin / win-chengsi-acp）与 Mac（mac-steward-duty）均沿用调度账本既有 nodeId 登记，清理掉误建的 5 个 win-*-ops 与 bruces-mac 后，ops.nodes 恢复一行一台。
+  tests:
+  - kind: node
+    file: test/ops-service.test.mjs
+- id: bind-tide-cred-agent-principal
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-agent-principal
+  scenario: A1
+  title: agent 会话以 agent:<id> 被裁决，不再默认借用本机 owner 全权
+  evidenceMode: real
+  note: '实测本机（Bruce''s Mac）`facet cred doctor` 的 principal 从 `user:chengsishi` 变为 `agent:doubao_moa ← agent_env:DOUBAO_OFFICE_AGENT_NAME`，审计每条 decision 带 principal/sessionId；没有 agent 标记的终端仍解析成 user:<账号>（source=os_owner）。resolvePrincipal 的优先级（显式 > FACET_AGENT_ID/TIDE_SLOT_ID/FACET_SLOT_ID/DOUBAO_OFFICE_AGENT_NAME > 本机账号）由单测钉住。'
+  tests:
+  - kind: node
+    file: test/credential-agent-principal.test.mjs
+- id: bind-tide-cred-agent-least-privilege
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-agent-principal
+  scenario: A2
+  title: agent 只读授权主机/空间的凭据，cheap-* 与 scope 为空的私钥被 deny 挡住
+  evidenceMode: real
+  note: '策略随能力装（config/rbac/credentials.policies.json → <凭据目录>/policies.json，自动发现）。本机 23 条实测：agent 读 cred-fleet-store（space=tide）与 windows-admin 成功；读 cred-host-a 返回 `error: CRED_DENIED 命中 deny 策略 cred-agent-deny-root-password-farm`；元数据列面仍 200。单测另覆盖 scope 为空的散落私钥对 agent 不可读。'
+  tests:
+  - kind: node
+    file: test/credential-agent-principal.test.mjs
+- id: bind-tide-cred-owner-escalation
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-agent-principal
+  scenario: A3
+  title: 写操作只给人类 owner；agent 代写要显式 --as-owner 并留痕
+  evidenceMode: real
+  note: '实测 agent 身份 `cred set cred-tmp-probe` 返回 CRED_DENIED（cred-agent-no-write）；加 `--as-owner 某人` 被拒（退出码 2，只能代本机 owner）；`--as-owner chengsishi` 写入成功且 audit.log 出现 `{"event":"cred.escalation","principal":"user:chengsishi","escalatedBy":"agent:doubao_moa","verb":"set","sessionId":...}`，随后按 owner 身份 reveal 校验并删除。单测覆盖三种分支。'
+  tests:
+  - kind: node
+    file: test/credential-agent-principal.test.mjs
+- id: bind-tide-cred-runtime-selfserve
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-agent-principal
+  scenario: A4
+  title: 缺运行时的机器显式报 CRED_RUNTIME_MISSING 并能一键自举
+  evidenceMode: real
+  note: '云主机实测：装前 `facet cred ls` → `error: CRED_RUNTIME_MISSING /home/user/.facet/credentials`（退出码 3，且不建目录，只读命令不留痕）；跑 `scripts/install-cred-runtime.sh` 后 runtime 落到 ~/.facet/runtime（4 文件依赖闭包）、入口 ~/.local/bin/facet-cred、`init` 建空 vault、`doctor` 显示 runtime present + policy enforce。单测钉住「缺运行时退出码 3 且不建目录」与「init 后 doctor 转 present」。'
+  tests:
+  - kind: node
+    file: test/credential-agent-principal.test.mjs

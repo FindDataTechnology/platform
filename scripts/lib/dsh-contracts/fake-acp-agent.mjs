@@ -91,9 +91,18 @@ rl.on("line", (line) => {
 async function handle(msg) {
   const { id, method, params } = msg;
   switch (method) {
-    case "initialize":
+    case "initialize": {
+      // 测试用：FAKE_ACP_INIT_MS 让 initialize 慢下来并打点（acp-init-gate 的
+      // 串行化测试要看「握手区间不重叠」）。不设该变量 → 行为与原来完全一致。
+      const initMs = Number(process.env.FAKE_ACP_INIT_MS) > 0 ? Number(process.env.FAKE_ACP_INIT_MS) : 0;
+      if (initMs > 0) {
+        logEvent({ event: "initialize", phase: "start", at: Date.now(), pid: process.pid });
+        await new Promise((r) => setTimeout(r, initMs));
+        logEvent({ event: "initialize", phase: "end", at: Date.now(), pid: process.pid });
+      }
       out({ jsonrpc: "2.0", id, result: { protocolVersion: 1, agentCapabilities: { loadSession: mode !== "noresume" } } });
       return;
+    }
     case "session/new": {
       const cwd = params?.cwd;
       // The adapter must send an absolute cwd (the real agents reject relatives).

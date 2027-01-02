@@ -1,9 +1,8 @@
 // nav-model.ts — 千面壳的唯一一份信息架构（IA）声明。
 //
-// 产品从"功能入口列表"变成"工作面"：看板、能力、工作台、功能集不再是并列的六个
-// 页面，而是同一套对象在不同视角下的呈现。壳层因此不再用一张扁平的 tab 数组
-// （旧做法：对话 / 基础层 / 创作台 / 看板 / 舰队 / 权限）——那是实现顺序，不是
-// 用户的心智模型。
+// 面向人的使用面只有四扇门：工作台 / 对话 / 能力 / 方案。构建与治理面（Tide 构建、
+// 运行观测、对外入口、权限与决策、交流中心）折叠在「控制台」菜单里；个人内容
+// （我的方案 / 我的发布 / 设置）留在账号菜单。实现顺序、旧入口与执行层设置不进入主行。
 //
 // 这里的模型是纯数据：谁进主行、谁进控制台、谁在组里有子项、当前视图点亮谁。
 // App.tsx 只负责渲染，不再自己拼数组（否则下一次改 IA 又要在 1400 行组件里找）。
@@ -53,48 +52,44 @@ function entry(id: NavTarget, labelKey: string, hash: string, extra: Partial<Nav
   return { id, labelKey, hash, testId: `facet-nav-${id}`, ...extra };
 }
 
-/** 主行：一天里反复用的工作面。登录前只有公开面。 */
+/** 主行：一天里反复用的四扇门。登录前只有公开面（对话 / 能力 / 方案）。 */
 export function primaryNav(signedIn: boolean): NavEntry[] {
+  // 能力 = Ability 目录 + 能力域（domainBindings 视图）+ 建设看板（仅建设者看）。
+  // 领域方案不再另立 73 条声明口径：能力域与能力目录同源，建设看板只标规划缺口。
   const abilities = entry("abilities", "facetNav.abilities", "#/abilities", {
     children: [
       entry("abilities", "facetNav.abilitiesCatalog", "#/abilities"),
+      entry("domains", "facetShell.entries.domains", "#/domains"),
       entry("abilitiesBoard", "facetNav.abilitiesBoard", "#/abilities/board"),
     ],
   });
-  // 资源 = 素材目录（六物种）+ 市场 + 领域方案 + 方案对象。它们原来散在主导航、
-  // 账号菜单和页脚三处，现在一个入口、四个去处，深链一条不变。
-  const resources = entry("catalog", "facetNav.resources", "#/catalog", {
+  // 方案 = 由 Ability 组装的 Pack / 应用市场 + 看板工作台。旧的素材目录（六物种）/
+  // 智能体市场（按 agent 数筛）/ 方案对象不再作为主入口，旧 hash 走兼容跳转。
+  const solutions = entry("packs", "facetNav.solutions", "#/packs", {
     children: [
-      entry("catalog", "facetShell.entries.catalog", "#/catalog"),
       entry("packs", "facetShell.entries.packs", "#/packs"),
-      entry("domains", "facetShell.entries.domains", "#/domains"),
-      entry("objects", "facetShell.entries.objects", "#/objects"),
+      entry("dashboards", "facetNav.dashboards", "#/dashboards"),
     ],
   });
   const chat = entry("chat", "nav.chat", "#/chat");
-  if (!signedIn) return [chat, abilities, resources];
+  if (!signedIn) return [chat, abilities, solutions];
   return [
     entry("home", "facetShell.entries.home", HOME_HASH),
     chat,
     abilities,
-    entry("dashboards", "facetNav.dashboards", "#/dashboards"),
-    resources,
+    solutions,
   ];
 }
 
-/** 控制台：装、跑、审、看的地方。按月用几次，不占主行宽度。 */
+/** 控制台：构建、运行、治理、协作。按月用几次，不占主行宽度；个人入口在账号菜单。 */
 export function consoleNav(signedIn: boolean): NavEntry[] {
   if (!signedIn) return [];
   return [
-    entry("studio", "facetShell.entries.studio", "#/studio"),
-    entry("fleets", "facetShell.entries.fleets", "#/fleets"),
     entry("tide", "facetShell.entries.tide", "#/tide"),
     entry("infra", "facetShell.entries.infra", "#/infra"),
     entry("expose", "facetShell.entries.expose", "#/expose"),
     entry("rbac", "facetShell.entries.rbac", "#/rbac"),
     entry("comm", "facetShell.entries.comm", "#/comm"),
-    entry("mine", "facetShell.entries.mine", "#/mine"),
-    entry("settings", "facetShell.account.settings", "#/settings"),
   ];
 }
 
@@ -105,28 +100,27 @@ const ACTIVE_BY_VIEW: Record<string, NavTarget> = {
   abilities: "abilities",
   abilitiesBoard: "abilities",
   abilityDetail: "abilities",
-  dashboards: "dashboards",
-  // 单块看板、spec 画布、旧工作台都是「看板」这一组的不同呈现。
-  dashboardBoard: "dashboards",
-  workbench: "dashboards",
-  workbenchSpec: "dashboards",
-  catalog: "catalog",
-  packs: "catalog",
-  packDetail: "catalog",
-  domains: "catalog",
-  domainDetail: "catalog",
-  objects: "catalog",
-  objectDetail: "catalog",
-  studio: "studio",
-  expose: "expose",
-  fleets: "fleets",
+  // 能力域是能力目录的一个视图（domainBindings），不再属于旧的「资源」。
+  domains: "abilities",
+  domainDetail: "abilities",
+  // 方案 = Pack 市场 / 我的方案 / 看板工作台 / 方案详情。
+  packs: "packs",
+  packDetail: "packs",
+  dashboards: "packs",
+  dashboardBoard: "packs",
+  workbench: "packs",
+  workbenchSpec: "packs",
+  // 旧路由（App 会跳到新地址，保留兜底映射避免导航丢高亮）。
+  catalog: "abilities",
+  objects: "packs",
+  objectDetail: "packs",
+  // 构建与治理面。
   tide: "tide",
   infra: "infra",
+  expose: "expose",
   rbac: "rbac",
   comm: "comm",
-  mine: "mine",
-  curate: "curate",
-  settings: "settings",
+  // 账号菜单里的个人页（我的方案 / 我的发布 / 设置）不点亮主行/控制台。
 };
 
 /** 当前视图该点亮哪一项；介绍页/法务页不属于任何一组（返回 null）。 */

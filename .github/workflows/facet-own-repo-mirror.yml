@@ -52,6 +52,7 @@ on:
       - "market-*.json"
       - "builtin-annotations.json"
       - "chart-replay-allowlist.json"
+      - "facet-image-prune.json"
       - ".github/workflows/facet-image.yml"
       - ".github/workflows/facet-own-repo-mirror.yml"
       - "tools/split-facet-repo.mjs"

@@ -25,6 +25,8 @@
 > 看 **[INSTALL.zh-CN.md](INSTALL.zh-CN.md)** —— FACET CLI 的本地部署指南：不需要 PostgreSQL，也不需要跑本仓库。
 > 一条命令起手：`npx -y @finddatatechnology/facet@0.5.6 list --limit 6`。
 
+> **想在本地用 FACET 看板（`facet dashboard`）？** 发布包不带页面壳，开源用户自己构建即可（免登录、不依赖我们的服务）：看 **[docs/local-dashboard-self-build.md](docs/local-dashboard-self-build.md)**。
+
 ```bash
 npm install        # 安装后端依赖，并构建 web/dist
 npm start          # http://localhost:3000（无头启动器）

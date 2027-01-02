@@ -14,7 +14,7 @@
     "chat": "聊天",
     "work": "工作",
     "whereChat": "在手机上直接完成（单轮）",
-    "whereWork": "经谦面派给壹座团队执行",
+    "whereWork": "经 FACET 派给壹座团队执行",
     "whereWorkLocked": "派活需先连接团队控制面"
   },
   "chatmode": {
@@ -50,9 +50,9 @@
   "dispatch": {
     "title": "派活",
     "entry": "派活",
-    "readyShort": "经谦面",
+    "readyShort": "经 FACET",
     "notReadyShort": "需先连接团队控制面",
-    "subtitle": "任务经谦面（团队控制面）派给壹座执行，它知道你的账号与可用 pack。",
+    "subtitle": "任务经 FACET（团队控制面）派给壹座执行，它知道你的账号与可用 pack。",
     "needsPairing": "先连接你的实例——派活要携带账号身份。",
     "needsDispatch": "派活需先连接团队控制面。目前尚未连接，此入口保持只读，绝不声称已派活。",
     "packLabel": "Pack",

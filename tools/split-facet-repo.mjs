@@ -49,6 +49,7 @@ const ROOT_IMAGE_FILES = new Set([
   "market-annotations.json",
   "builtin-annotations.json",
   "chart-replay-allowlist.json",
+  "facet-image-prune.json",
 ]);
 
 const IN_SCOPE = [

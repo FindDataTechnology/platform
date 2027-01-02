@@ -43,6 +43,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { unsupportedCapability } from "./adapter.js";
 import { normalizePermissionRequest } from "../acp-permission-policy.js";
 import { registerChildProcess } from "../../lib/temp-registry.mjs";
+import { acquireAcpInitSlot } from "../../lib/acp-init-gate.js";
 import { DEFAULT_LIMITS } from "../../packages/facet-kernel/src/session-supervise.js";
 import { homedir } from "node:os";
 // The flotilla session layer (openspec: flotilla-multi-device-session-layer).
@@ -447,12 +448,24 @@ export class AcpHarnessAdapter {
     if (!cwd || !isAbsolute(cwd)) {
       throw new Error(`AcpHarnessAdapter requires an absolute cwd (got ${JSON.stringify(cwd)})`);
     }
+    // ACP initialize 闸（lib/acp-init-gate.js）：同一个 harness 同时只放 limit 个
+    // 会话去「拉起子进程 + initialize 握手」（doubao CLI 背后是本机共享 js-service，
+    // 18 路同时 initialize 时大多数 `ACP agent exited (code 3)`）。必须在 spawn
+    // 之前拿名额（起子进程本身就在抢共享服务）；initialize 握手一结束（成功/失败）
+    // 或子进程先退了，立刻放行下一个。会话起来之后并发不受影响。
+    const releaseInitSlot = await this.#acquireInitSlot();
     // stderr is OURS to own (tide-turn-convergence 3.1). Inheriting it forwards
     // every agent-side log line straight into the runner log; claude-code-acp
     // prints one `Unexpected case: {…"type":"system"…}` per `thinking_tokens` message,
     // so a single turn can flood thousands of identical lines. Piped + filtered
     // keeps real errors visible and counts the known-benign class instead.
-    const proc = spawn(command, args, { cwd, env: { ...env }, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
+    let proc;
+    try {
+      proc = spawn(command, args, { cwd, env: { ...env }, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
+    } catch (e) {
+      releaseInitSlot();
+      throw e;
+    }
     this.#proc = proc;
     // 注册到进程级清理面：父 facet 被 SIGTERM/异常退出时，temp-registry 的
     // exit/signal 钩子会 kill 整个 ACP 进程组，避免它拉起的 vitest/openclaw-acp
@@ -464,6 +477,7 @@ export class AcpHarnessAdapter {
     this.#rlErr = createInterface({ input: proc.stderr });
     this.#rlErr.on("line", (line) => this.#onStderr(line));
     proc.once("exit", (code, signal) => {
+      releaseInitSlot(); // 还没握手完就退了（多半就是 initialize 抢不到共享服务）→ 立刻让下一个来
       this.#exited = { code, signal };
       // Fail every parked request: a dead runtime must never hang a turn.
       for (const [, p] of this.#pending) p.reject(new Error(`ACP agent exited (code ${code}, signal ${signal})`));
@@ -487,6 +501,7 @@ export class AcpHarnessAdapter {
         // (-32602); spec-native agents ignore it, so this is additive.
         clientInfo: { name: "facet-agent-runner", version: "1.0.0" },
       }, ACP_STARTUP_TIMEOUT_MS());
+      releaseInitSlot(); // 握手完成（成功）→ 放行下一个会话初始化；后续 turn 照常并发
       clearTimeout(this.#startupTimer);
       this.#startupTimer = null;
       this.#loadSession = res?.agentCapabilities?.loadSession !== false;
@@ -495,11 +510,24 @@ export class AcpHarnessAdapter {
     } catch (e) {
       // A failed handshake must not leave the process behind (the dsh path's
       // orphan rule, same reasoning: an unowned 100MB+ runtime).
+      releaseInitSlot(); // 握手失败 → 也要放行下一个（幂等）
       clearTimeout(this.#startupTimer);
       this.#startupTimer = null;
       await this.stop().catch(() => {});
       this.#handleStartupFailure("initialize_failed");
       throw new Error(`ACP initialize failed: ${e?.message || e}`);
+    }
+  }
+
+  /** 拿 ACP initialize 名额（画像 initGate.limit）；没有闸门/闸门故障一律直通。 */
+  async #acquireInitSlot() {
+    const gate = this.spawnSpec?.acpInitGate;
+    const limit = Math.floor(Number(gate?.limit));
+    if (!gate || !Number.isFinite(limit) || limit <= 0) return () => {};
+    try {
+      return await acquireAcpInitSlot({ key: gate.key || this.key, limit });
+    } catch {
+      return () => {};
     }
   }
 

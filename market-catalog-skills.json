@@ -865,7 +865,7 @@
     {
       "name": "/skills/facet-install-anywhere",
       "displayName": "facet-install-anywhere",
-      "description": "把一个谦面 pack 一键装进任意 AI harness（claude-code / codex / gemini-cli / qwen / opencode / qoder / trae / pi / openclaw / hermes / cursor / zcode / workbuddy），并自动处理每家客户端的认证、MCP 审批、编码等已知坑。Use when the user asks to install/deploy a 谦面 pack, \"把 XX 装到 YY 上\", \"一句话安装\", \"适配某个 harness\", or wants a pack usable in a specific AI client.",
+      "description": "把一个 FACET pack 一键装进任意 AI harness（claude-code / codex / gemini-cli / qwen / opencode / qoder / trae / pi / openclaw / hermes / cursor / zcode / workbuddy），并自动处理每家客户端的认证、MCP 审批、编码等已知坑。Use when the user asks to install/deploy a FACET pack, \"把 XX 装到 YY 上\", \"一句话安装\", \"适配某个 harness\", or wants a pack usable in a specific AI client.",
       "category": "Catalog",
       "icon": "file-text",
       "origin": "facet-catalog",

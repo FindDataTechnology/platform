@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 24
+version: 28
 updated: '2027-01-02'
 vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
 problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧
@@ -475,6 +475,10 @@ user_stories:
     given: 平台进程重启（或并发启动两个实例）
     when: 重启后再验签一台已登记机器用旧凭据做的上报
     then: 仍然通过——CA 私钥落 ops_ca 单行表并在启动时先读（插入 ON CONFLICT DO NOTHING 后再读，并发以库里那行为准）。换 CA 会让所有已签发凭据同时失效，表现出来像"机器集体掉线"，这不是可接受的默认行为
+  - id: A6
+    given: 一台机器在调度账本里已有身份（如 win-laptop-acp / mac-steward-duty / mac-content）
+    when: 给这台机器接入运维代理（或机器重装后重新接入）
+    then: 沿用该 nodeId 登记，一台机器只能有一份身份；误建的第二身份（如 win-laptop-ops）必须清理——删 ops_heartbeats 与 node_identities 行，事件账本 append-only 不动。实测：5 台 Windows 与 Mac 全部沿用既有 nodeId 后 ops.nodes 一行一台、无重复；同 nodeId 重登记是更新凭据（holder 指纹变化）而不是新增行
 - id: us-node-events-replayable
   title: 机器的经历按时间可回放，且改不了历史
   as_a: 运维岗
@@ -525,6 +529,10 @@ user_stories:
     given: 机器恢复心跳后又掉线
     when: 巡检扫一次
     then: 新 gapKey 产生新的一条 heartbeat.gap。实测：接入当天首轮巡检对 6 台静默机器（9.9h/14h）各记 1 条 error，重复巡检不再增加
+  - id: A4
+    given: 一台机器只经运维代理上报、从未进调度账本 work_nodes
+    when: 读 ops.nodes
+    then: 判 online（heartbeatLedger=ops.heartbeats），不落 reporting-without-heartbeat；最后一次上报超 staleAfterMs 转 silent。实测：真 PG 端到端对 mac-ops-e2e 判 state=online / heartbeatLedger=ops.heartbeats / evidenceGap=null，静默超阈后转 silent
 - id: us-ops-agent-answers-without-web
   title: 运维读面不经公网网页，会话与命令行直接问机器
   as_a: 运维岗
@@ -579,7 +587,85 @@ user_stories:
     given: 同一 actionId 被重复下发（重试/网络抖动）
     when: 第二次请求同一个 actionId
     then: 返回 deduplicated 且账本里只有一行、只有一条 action.request——幂等靠主键，不靠调用方小心
+- id: us-credential-single-source
+  title: 运维凭据只有一处真源，任何会话有权限就能取到，不用再翻文件
+  as_a: 运维岗
+  i_want: 用 `facet cred` 一条命令看到本机有哪些凭据、覆盖哪些主机，按主机直连，而不必去翻 ~/finddata/secrets、~/.ssh 与各节点启动脚本
+  so_that: 凭据不再散落 5 类位置、不再每个会话重新找一遍；轮换与越权访问都有账可查
+  status: ready
+  roles:
+  - r-oncall
+  - r-owner
+  links:
+    changes:
+    - establish-credential-ability
+  acceptance:
+  - id: A1
+    given: vault 里已有 ssh-key 与 password 两类凭据（~/.facet/credentials/vault.json 只存 AES-256-GCM 密文）
+    when: 执行 `facet cred ls --json`
+    then: 每条只含 id/kind/label/scope/meta/rotatedAt，不含 ciphertext 与 nonce；输出里不出现 `BEGIN ` 私钥字面量
+  - id: A2
+    given: 一个没有 `credential.read@cred-winadmin` 的会话身份
+    when: 它执行 `facet cred get cred-winadmin --reveal`
+    then: 返回 CRED_DENIED，账本出现 `cred.reveal.denied`；输出不含任何明文片段
+  - id: A3
+    given: 条目 scope.hosts 为 ["windows-admin","192.0.2.5"]
+    when: 分别执行 `facet cred ls --for-host windows-admin` 与 `--for-host xinru3`，以及用 host=xinru3 读该条
+    then: 前者命中、后者为空；用错主机读该条返回 CRED_OUT_OF_SCOPE（scope 收窄在读面上生效，不靠调用方自觉）
+  - id: A4
+    given: 有权读该 ssh-key
+    when: 执行 `facet cred ssh windows-admin -- hostname`
+    then: ssh 期间私钥落在随机临时目录且权限 0600，命令结束后该目录被删除——私钥不落 ~/.ssh、不落工作区
+  - id: A5
+    given: 三处同名 ssh-config.json 与各节点启动脚本仍含明文凭据
+    when: 执行 `facet cred audit --path <各文件>`
+    then: 逐条列出文件路径与原因（private_key_inline / password_field / pg_url_with_password / authorized_keys），发现残留时退出码非 0
+  - id: A6
+    given: 迁移完成（vault 接管 ssh-config 与私钥，节点启动脚本改为引用 credentialId）
+    when: 在 windows-admin / windows-laptop / xinru2 上复扫启动脚本与 fleet.json，并等一个心跳周期
+    then: 不再出现 `postgres://user:pass@` 形态，且节点仍在 fleet.work_nodes 心跳新鲜——收口不影响机器活着
+- id: us-credential-agent-principal
+  title: 凭据能力对 agent 是"有权限才看得到"，不是"谁在这台机器上就有全权"
+  as_a: 运维岗
+  i_want: agent 会话以 agent 身份被裁决，只能拿到授权主机/空间的凭据，且不能建/轮换/删除凭据
+  so_that: 凭据不是"谁开了会话谁能翻"，越权读被 deny 挡住、代写留痕，出事能从账本追到具体会话
+  status: ready
+  roles:
+  - r-oncall
+  - r-owner
+  links:
+    changes:
+    - establish-credential-ability
+  acceptance:
+  - id: A1
+    given: 一个带 agent 会话标记（FACET_AGENT_ID / TIDE_SLOT_ID / FACET_SLOT_ID / DOUBAO_OFFICE_AGENT_NAME）的会话
+    when: 执行 `facet cred doctor`
+    then: principal 显示为 `agent:<id>`（source=agent_env），而不是 `user:<本机账号>`；没有 agent 标记的终端仍是 `user:<本机账号>`
+  - id: A2
+    given: 能力自带策略（<凭据目录>/policies.json，随能力一起装）生效
+    when: agent 读 scope 命中 windows-admin/<admin-host-ip>/windows-laptop/<windows-host-ip>/tide 空间的凭据，再读 cheap-* 与 scope 为空的散落私钥
+    then: 前者 CRED_OK；后者 CRED_DENIED 且 reason 指出命中的 deny 策略；同一 agent 列元数据仍可成功
+  - id: A3
+    given: agent 会话要新增/轮换/删除凭据
+    when: 直接 `facet cred set`，再 `--as-owner <本机用户名>` 重试；用别的用户名重试
+    then: 直接写 CRED_DENIED；本机 owner 名可写且审计出现 `cred.escalation`（escalatedBy=agent 身份 + sessionId）；冒充他人被拒（退出码 2）
+  - id: A4
+    given: 一台没装 credential 运行时的机器（如云主机）
+    when: 直接执行 `facet cred ls` / `doctor`
+    then: 返回 CRED_RUNTIME_MISSING（退出码 3）并指向 scripts/install-cred-runtime.sh，且不在该机器上建 vault 目录；跑完安装脚本后 `doctor` 转 present、`init` 建出空 vault
 history:
+- version: 28
+  date: '2027-01-02'
+  note: '收掉凭据能力的三个真缺口（上一轮实测出来的）：① agent 身份没接线——以前审计里 principal 全是 user:<OS账号>，等于 agent 借用 owner 全权、针对 agent 的 deny 压不住；现在 resolvePrincipal 按「显式 > agent 会话标记 > 本机人类账号」解析，agent 以 agent:<id> 被裁决，审计带 agentEnv 来源与会话线索。② 策略没随能力装——新增 config/rbac/credentials.policies.json 与 <凭据目录>/policies.json 自动发现（优先级 FACET_RBAC_POLICIES_FILE > 能力自带 > FACET_CRED_POLICY > 引导期 owner）；实测 agent 能读 windows-admin/windows-laptop/tide 空间的 23 条中的授权项，读 cheap-* 报 CRED_DENIED（命中 cred-agent-deny-root-password-farm），写全部报 CRED_DENIED（cred-agent-no-write），人（user:<账号>）仍可读写。③ 运行时没普及——新增 facet cred doctor/init 与 scripts/install-cred-runtime.sh，缺运行时的机器显式 CRED_RUNTIME_MISSING（退出码 3）并且不建目录；云主机实测：装前 ls 直接报缺运行时，装后 doctor present（0 entries，钥匙各机自持）。另修 rbac 条件上下文的根（原来塞了 scope 根，条件策略永远 fail-closed）：统一装成 args/resource/principal/env/meta 五根，deny 条件不再误伤元数据列面。写操作新增 --as-owner（只能代本机 owner，审计记 escalatedBy），agent 代写留痕。测试 25→33 条全绿（新增 test/credential-agent-principal.test.mjs 8 条）。'
+- version: 27
+  date: '2027-01-02'
+  note: '心跳账并读 + 一台机器一份身份：① ops_heartbeats 单表（report 每次上报即 upsert，写失败不改变上报结论）与 fleet.work_nodes 并读，heartbeatAt 取大者、透出 heartbeatLedger —— 只读调度账本时，经代理接入但不在调度表的机器被判 no_heartbeat_ledger，verdict 里冒 reporting-without-heartbeat 噪声（us-heartbeat-gap-recorded A4）；② 接入必须沿用机器既有 nodeId，一台机器一份身份，重复登记是更新凭据而不是新增行（us-machine-identity-per-host A6）。真机落实：5 台 Windows（计划任务 TideOpsAgent 每 5 分钟）+ Mac（launchd 每 60s）全部复用既有 nodeId 上报，清理掉误建的 5 个 win-*-ops 与 bruces-mac 后 ops.nodes 八台一行一台、5 台 Windows 与 Mac 均 online；跨机通道用 launchd 常驻反向隧道（Windows 127.0.0.1:13155 → Mac 127.0.0.1:3155），不动 broker 监听。测试 43 条全绿，真 PG 端到端 17 步全绿。'
+- version: 26
+  date: '2027-01-02'
+  note: '凭据能力从本机走到整条机队：5 台 Windows 节点（windows-admin / windows-laptop / xinru2 / xinru3 / chengsi-srv）都装了同一份 credential 运行时（lib/credential-vault.js + rbac 两份 + facet/cli/cred-commands.mjs，按原目录拷到 C:\facet\cred，零外部依赖、无第二份实现），每台自建 vault 与 master.key（钥匙不出本机）并播种 cred-fleet-store（xinru2 另存 cred-tide-pg）。启动脚本改由 CLI 取用：bash 形态 eval "$( … cred env … )"、cmd 形态 for /f 取 `cred env --style cmd` 的 set "K=V"（新增 --style cmd 与用例）。顺带修掉 Windows 上直跑判定失效（new URL().pathname 带前导斜杠导致脚本静默不执行）——改 fileURLToPath 并加子进程回归用例。老明文一并清出：备份/引导脚本/日志里的口令替换为 ***，chengsi-srv 上机器级与用户级 FACET_WORK_STORE_URL 环境变量删除后节点仍心跳新鲜。实测：5 个节点重启后 work_nodes 心跳 age 全部 <30s（pid 与重启后进程一致），windows-admin 真连 hostname 回 desktop-f05d…；测试 23→25 条全绿。'
+- version: 25
+  date: '2027-01-02'
+  note: '新增 us-credential-single-source（运维凭据只有一个真源）：lib/credential-vault.js（AES-256-GCM 密文，AAD 绑定 id+kind，master.key 0600 只在本机）+ facet/cli/cred-commands.mjs（facet cred ls/get/resolve/ssh/set/rotate/rm/audit，ls 永不出明文）+ scripts/import-ssh-config.mjs（ssh-config 迁移，支持 dry-run）+ 裁决接线（lib/rbac-decision.js 新增 credential.read|write 两个已知动作，同一颗 evaluate()：deny 优先、未知 fail-closed、shadow 只记录、enforce 才拦；没有策略来源时只放行元数据）。场景 A1..A6 与 verification/bindings/ops.yaml 配对，test/credential-vault.test.mjs + test/import-ssh-config.test.mjs + test/credential-rbac-wiring.test.mjs 共 20 条全绿。'
 - version: 24
   date: '2027-01-02'
   note: '把上一轮列出的剩余项收口：① CA 跨重启持久化（ops_ca 单行表，先读后生成，ON CONFLICT 后再读；换 CA 会让所有凭据同时失效、表现得像机器集体掉线）——us-machine-identity-per-host A5；② 心跳缺口由机制记录（facet 60s 巡检 + gapKey 幂等；实测 6 台静默机器各记 1 条 error）——新增 us-heartbeat-gap-recorded；③ 受控动作闭环打通（下发 202 → report 带回 pendingActions 取活 → 回执自证 → 账本 action.request/action.result；超时 expired 显形；同 actionId 幂等）——us-controlled-component-install 由 draft 升 active，A1 重写并补 A2/A3/A4；④ 代理补 Windows 采集面（CIM 取系统盘 + Get-Process 探服务；parseWindowsDisk 纯函数带负例）与计划任务安装脚本。测试：test/ops-actions.test.mjs(10) + test/ops-agent-windows.test.mjs(2)，全量 ops 38 条全绿；真 PG e2e 17 步全绿（含动作闭环）；临时实例实测 CA 首启 generated → 重启 ledger（同 keyId）与 ability op 六个读面 200。'

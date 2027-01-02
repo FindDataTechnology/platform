@@ -3628,12 +3628,12 @@
    "backing": {
     "kind": "pack",
     "packs": [
-     "谦面工作台"
+     "FACET 工作台"
     ],
     "packBindings": [
      {
       "packId": "0RdQE184anPUaMhIvFwndA",
-      "displayName": "谦面工作台",
+      "displayName": "FACET 工作台",
       "role": "市场与建包工作台",
       "requirement": "required"
      }
@@ -10518,10 +10518,10 @@
    "id": "market-supply",
    "label": "市场供给与发布",
    "label_en": "Market supply & publishing",
-   "description": "在谦面市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
+   "description": "在 FACET 市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
    "description_en": "Handle the supply side of the Qianmian market: recommend packs for a need and explain permissions and install paths, install into a target harness, and publish new versions through the market publishing flow after the confirmation gate; never bypass validation or permission gates.",
    "packId": "0RdQE184anPUaMhIvFwndA",
-   "pack": "谦面工作台",
+   "pack": "FACET 工作台",
    "audience": "professional",
    "skills": [
     "facet-browse-guidance",
@@ -10565,7 +10565,7 @@
     }
    },
    "explain": {
-    "whenToUse": "要在谦面市场做供给侧的找包、装包与上架发布，并讲清权限与安装路径时。",
+    "whenToUse": "要在 FACET 市场做供给侧的找包、装包与上架发布，并讲清权限与安装路径时。",
     "delivers": [
      "按需求推荐 pack 并讲清权限与安装路径",
      "确认门后用市场发布工具校验并发布新版本"
@@ -10624,7 +10624,7 @@
    "description": "按用户需求先问诊再推荐功能集（pack），解释 pack、订阅与安装的区别、版本快照语义及 MCP 工具权限披露口径。",
    "description_en": "Recommend packs after clarifying the user need, and explain pack concepts, subscription vs installation, version snapshot semantics and MCP tool-permission disclosure.",
    "packId": "0RdQE184anPUaMhIvFwndA",
-   "pack": "谦面工作台",
+   "pack": "FACET 工作台",
    "audience": "business",
    "skills": [
     "facet-recommend",
@@ -10723,7 +10723,7 @@
    "description": "发现可用 MCP 工具与技能、组装功能集 manifest 并做发布前校验；改编外部技能前先判定许可证与署名并换成平台工具。",
    "description_en": "Discover available MCP tools and skills, assemble a pack manifest and run pre-publish validation; check licenses and attribution before adapting external skills.",
    "packId": "0RdQE184anPUaMhIvFwndA",
-   "pack": "谦面工作台",
+   "pack": "FACET 工作台",
    "audience": "professional",
    "skills": [
     "facet-validate-guidance",
@@ -10822,7 +10822,7 @@
    "description": "按发布后自查清单确认用户装得上、装上了能用、工具真被调用过，并在工具不支持时检查是否诚实降级。",
    "description_en": "Use the post-publish checklist to verify installability, real usability, actual tool calls, and honest degradation when tools are unavailable.",
    "packId": "0RdQE184anPUaMhIvFwndA",
-   "pack": "谦面工作台",
+   "pack": "FACET 工作台",
    "audience": "business",
    "skills": [
     "facet-forge-acceptance"
@@ -10950,12 +10950,12 @@
   },
   {
    "id": "facet-gateway-operations",
-   "label": "谦面网关目录运维",
+   "label": "FACET 网关目录运维",
    "label_en": "Facet gateway operations",
    "description": "以安全方式浏览、登记、更新、启停与查重 AgentCard 网关目录，解释网关错误语义并保留变更依据。",
    "description_en": "Safely browse, register, update, enable/disable and deduplicate AgentCard gateway entries, explaining gateway errors and preserving change evidence.",
    "packId": "0RdQE184anPUaMhIvFwndA",
-   "pack": "谦面工作台",
+   "pack": "FACET 工作台",
    "audience": "professional",
    "skills": [
     "facet-gateway-ops"

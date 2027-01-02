@@ -25,6 +25,8 @@
 > See **[INSTALL.zh-CN.md](INSTALL.zh-CN.md)** — the FACET CLI local install guide (Chinese). No PostgreSQL, no need to run this repo.
 > One line to start: `npx -y @finddatatechnology/facet@0.5.6 list --limit 6`.
 
+> **Want the local FACET dashboard (`facet dashboard`) from source?** The published package ships without the page shell; open-source users build it locally (no login, no FindData service needed) — see **[docs/local-dashboard-self-build.md](docs/local-dashboard-self-build.md)** (Chinese).
+
 PostgreSQL 16+ (with `pg_trgm` / `pgvector` available) is required for local
 state — SQLite is no longer a runtime fallback. Keep one PostgreSQL instance on
 the machine; services share it through role + database + schema isolation.

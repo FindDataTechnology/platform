@@ -1,6 +1,9 @@
 {
   "type": "module",
   "name": "platform",
+  "bin": {
+    "facet-cloud": "facet/cli/ability-cloud.mjs"
+  },
   "version": "1.3.29",
   "description": "Platform - browser-based AI assistant built on the DeepSeek Harness (dsh) runtime",
   "main": "electron/main.js",
@@ -67,7 +70,8 @@
     "test:durability": "node --test lib/asset-durability.test.mjs",
     "check:platform-capabilities": "node scripts/check-platform-capabilities.mjs",
     "check:domain-patterns:modules": "node scripts/check-domain-pattern-modules.mjs",
-    "check:domain-patterns:suite": "node scripts/check-domain-patterns.mjs --strict && node scripts/check-platform-capabilities.mjs && node scripts/domain-pattern-transition.mjs validate-abilities && node scripts/check-domain-pattern-modules.mjs --run && node --test lib/domain-pattern.test.mjs lib/ability-composition.test.mjs lib/platform-capabilities.test.mjs scripts/domain-docs-patrol.test.mjs lib/transaction-lifecycle.test.mjs lib/ontology-declaration-diff.test.mjs lib/marketing-calibration.test.mjs && node scripts/durability.mjs check && node --test lib/asset-durability.test.mjs && node scripts/domain-orchestration.mjs verify --all --strict && node --test lib/domain-orchestration.test.mjs && node scripts/test-domain-orchestration-stories.mjs --sweep",    "ds": "node packages/ds/scripts/cli.mjs",
+    "check:domain-patterns:suite": "node scripts/check-domain-patterns.mjs --strict && node scripts/check-platform-capabilities.mjs && node scripts/domain-pattern-transition.mjs validate-abilities && node scripts/check-domain-pattern-modules.mjs --run && node --test lib/domain-pattern.test.mjs lib/ability-composition.test.mjs lib/platform-capabilities.test.mjs scripts/domain-docs-patrol.test.mjs lib/transaction-lifecycle.test.mjs lib/ontology-declaration-diff.test.mjs lib/marketing-calibration.test.mjs && node scripts/durability.mjs check && node --test lib/asset-durability.test.mjs && node scripts/domain-orchestration.mjs verify --all --strict && node --test lib/domain-orchestration.test.mjs && node scripts/test-domain-orchestration-stories.mjs --sweep",
+    "ds": "node packages/ds/scripts/cli.mjs",
     "setup:peers": "node scripts/link-adapter-peers.mjs",
     "check:peers": "node scripts/link-adapter-peers.mjs --check",
     "check:theme": "node scripts/check-theme-hardcoding.mjs",

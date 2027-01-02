@@ -222,7 +222,7 @@ describe("App source — #/chat 路由与入口", () => {
     // 匿名与登录两档第一项都是 chat。
     assert.match(appSource, /const tabs = primaryNav\(Boolean\(user\)\);/);
     assert.match(navSource, /const chat = entry\("chat", "nav\.chat", "#\/chat"\);/);
-    assert.match(navSource, /if \(!signedIn\) return \[chat, abilities, resources\];/);
+    assert.match(navSource, /if \(!signedIn\) return \[chat, abilities, solutions\];/);
   });
 
   test("the chat view renders ChatEntryView", () => {

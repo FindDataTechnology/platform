@@ -19,6 +19,9 @@ export function DomainsView() {
   const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
   const zh = locale.toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
+  // 已发布 Ability 来自版本化注册表；domains.json 的 73 条是蓝图声明/绑定，
+  // 只能作为规划口径，不能当成已发布资产数（2027-01-02 可见面审计）。
+  const [publishedIds, setPublishedIds] = useState<Set<string> | null>(null);
   const [err, setErr] = useState(false);
   const [nonce, setNonce] = useState(0);
   // 筛选状态写进 hash query（domain-solution-filters）：与 CatalogView 同模式
@@ -33,8 +36,17 @@ export function DomainsView() {
     // 与能力目录/看板同一份装配：domains.json 的 abilityCatalog + 绑定要挂回
     // 各领域的 abilities[]，否则这页会印「0 Ability / 在 Ability 目录查看全部 0 个」，
     // 和目录里的 73 项对不上（2026-12-31 真机实测到）。
-    fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((raw) => { if (alive) setData(hydrateDomainAbilities(raw as DomainPayload)); }).catch(() => { if (alive) setErr(true); });
+    Promise.all([
+      fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))),
+      fetch("/api/abilities").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).catch(() => null),
+    ])
+      .then(([raw, registry]) => {
+        if (!alive) return;
+        setData(hydrateDomainAbilities(raw as DomainPayload));
+        const rows = Array.isArray(registry?.abilities) ? registry.abilities : null;
+        setPublishedIds(rows ? new Set(rows.map((a: { id?: string }) => String(a?.id ?? "")).filter(Boolean)) : null);
+      })
+      .catch(() => { if (alive) setErr(true); });
     return () => { alive = false; };
   }, [nonce]);
 
@@ -66,8 +78,10 @@ export function DomainsView() {
   const groups = groupDomains({ lines: data.lines, domains: filtered });
   const cov = coverageStats(data);
   const abilityTotal = data.domains.reduce((n, d) => n + abilityRows(d.abilities).length, 0);
-  const capabilityTotal = (data.capabilities ?? []).length;
-  const solutionsWithAbilities = data.domains.filter((d) => abilityRows(d.abilities).length > 0).length;
+  const publishedTotal = publishedIds ? publishedIds.size : null;
+  const solutionsWithAbilities = publishedIds
+    ? data.domains.filter((d) => abilityRows(d.abilities).some((a) => publishedIds.has(a.id))).length
+    : 0;
   const active = (key: string) => (status === key || (!status && key === "all") ? true : false);
   const chipCls = (on: boolean) =>
     `inline-flex min-h-7 items-center rounded-full border px-3 py-1 text-xs ${on ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`;
@@ -82,17 +96,17 @@ export function DomainsView() {
 
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/20 p-4" data-testid="domains-summary">
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 text-xs text-muted-foreground">
-          <span className="inline-flex items-baseline gap-1.5"><b className="font-mono text-xl leading-none text-primary">{data.domains.length}</b>{zh ? "个方案" : "solutions"}</span>
-          <span className="inline-flex items-baseline gap-1.5"><b className="font-mono text-xl leading-none text-primary">{abilityTotal}</b>Ability</span>
-          <span className="inline-flex items-baseline gap-1.5"><b className="font-mono text-xl leading-none text-primary">{capabilityTotal}</b>{zh ? "个能力域" : "capability domains"}</span>
-          <span className="inline-flex items-baseline gap-1.5"><b className="font-mono text-xl leading-none text-primary">{solutionsWithAbilities}</b>{zh ? "个方案已登记 Ability" : "solutions with Abilities"}</span>
+          <span className="inline-flex items-baseline gap-1.5"><b className="font-mono text-xl leading-none text-primary">{data.domains.length}</b>{zh ? "个能力域" : "ability domains"}</span>
+          <span className="inline-flex items-baseline gap-1.5"><b className="font-mono text-xl leading-none text-primary">{publishedTotal ?? "—"}</b>{zh ? "个已发布 Ability" : "published Abilities"}</span>
+          <span className="inline-flex items-baseline gap-1.5"><b className="font-mono text-xl leading-none text-primary">{publishedIds ? solutionsWithAbilities : "—"}</b>{zh ? "个领域已绑定已发布能力" : "domains with published abilities"}</span>
+          <span className="inline-flex items-baseline gap-1.5 text-muted-foreground">{zh ? `蓝图声明 ${abilityTotal} 条（规划口径，非已发布）` : `${abilityTotal} blueprint declarations (planned, not published)`}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <a href="#/abilities" data-testid="domain-abilities-link" className="inline-flex items-center rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground no-underline hover:brightness-105">
-            {zh ? `在 Ability 目录查看全部 ${abilityTotal} 个` : `Browse all ${abilityTotal} Abilities`} ↗
+            {zh ? `在 Ability 目录查看全部 ${publishedTotal ?? "—"} 个` : `Browse all ${publishedTotal ?? "—"} Abilities`} ↗
           </a>
-          <a href="#/objects" data-testid="domain-objects-link" className="inline-flex items-center rounded-lg border border-border px-3.5 py-2 text-xs text-foreground no-underline hover:border-primary/50">
-            {t("facetShell.entries.objects")} →
+          <a href="#/packs" data-testid="domain-packs-link" className="inline-flex items-center rounded-lg border border-border px-3.5 py-2 text-xs text-foreground no-underline hover:border-primary/50">
+            {t("facetShell.entries.packs")} →
           </a>
         </div>
       </section>
@@ -137,6 +151,9 @@ export function DomainsView() {
           </div>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {g.items.map((d) => {
+              const declaredRows = abilityRows(d.abilities);
+              const publishedInDomain = publishedIds ? declaredRows.filter((a) => publishedIds.has(a.id)).length : null;
+              const plannedGap = publishedInDomain === null ? 0 : Math.max(0, declaredRows.length - publishedInDomain);
               const cls = cardEvidenceState(d);
               const clickable = cls === "available" || cls === "login" || cls === "stale" || cls === "web";
               const isGreen = cls === "available";
@@ -160,7 +177,8 @@ export function DomainsView() {
                   ) : null}
                   <span className="text-sm text-muted-foreground">{pick(d.dossier?.outcomes?.[0]?.zh ?? d.intro ?? d.tagline, d.dossier?.outcomes?.[0]?.en ?? d.intro_en ?? d.tagline_en)}</span>
                   <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[0.72rem]" data-testid="domain-card-counts">
-                    <span className="text-primary">{abilityRows(d.abilities).length} {zh ? "个 Ability" : "Abilities"}</span>
+                    <span className="text-primary">{publishedInDomain ?? "—"} {zh ? "个已发布 Ability" : "published Abilities"}</span>
+                    {plannedGap > 0 ? <span className="text-muted-foreground">{zh ? `规划 ${plannedGap}` : `planned ${plannedGap}`}</span> : null}
                     <span className="text-muted-foreground">{(d.dossier?.uses ?? d.uses ?? []).length} {zh ? "个能力域" : "capability domains"}</span>
                     {packLabels(d.backing).length ? <span className="text-muted-foreground">{packLabels(d.backing).length} Packs</span> : null}
                   </span>

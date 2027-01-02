@@ -317,3 +317,14 @@ test("catalog: doubao/kimi declare no landing spot for persona or skills", () =>
   }
   assert.ok(acpLandingFor("claude-code")?.personaFile, "claude-code still lands a persona file");
 });
+
+test("macOS srt filesystem-only launcher grants mach-register for doubao-cli-* (bootstrap_check_in)", () => {
+  // 实测（2027-01-02）：不补这条 Seatbelt 规则，doubao CLI 的共享 js-service
+  // backend 无法 bootstrap_check_in doubao-cli-<uuid>（Permission denied 1100），
+  // frontend 等 30s 连接共享服务超时 → acp serve exit code 3 → ACP initialize
+  // failed。settings 的 allowMachLookup 只生成 mach-lookup，srt 不支持 register。
+  const src = fs.readFileSync(new URL("../lib/srt-fs-only-launcher.mjs", import.meta.url), "utf8");
+  assert.match(src, /\(allow mach-register \(global-name-prefix "doubao-cli-"\)\)/);
+  assert.match(src, /\(allow system-socket \(socket-domain AF_UNIX\)\)/);
+  assert.match(src, /\(allow network\*\)/);
+});

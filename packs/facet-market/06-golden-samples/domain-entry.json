@@ -1,16 +1,16 @@
 {
   "id": "facet",
   "visibility": "public",
-  "label": "谦面（Facet · 智能体市场）",
+  "label": "FACET（Facet · 智能体市场）",
   "label_en": "Facet (agent marketplace)",
   "tagline": "智能体市场：公开 pack 匿名可浏览，按物种与分类筛选，订阅安装进工作区",
   "tagline_en": "Agent marketplace: browse public packs anonymously, filter by species/category, subscribe to install into your workspace",
   "line": "facet",
-  "lineLabel": "谦面 Facet",
+  "lineLabel": "FACET Facet",
   "lineLabel_en": "Facet",
   "entry": {
     "kind": "web",
-    "name": "谦面市场",
+    "name": "FACET 市场",
     "name_en": "Facet market",
     "url": "https://facet.finddatatech.cloud/"
   },
@@ -36,7 +36,7 @@
         "en": "Bundles can be subscribed and installed into Base or the CLI"
       }
     ],
-    "quickstart": "在谦面市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
+    "quickstart": "在 FACET 市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
     "quickstart_en": "Find an investment-research pack in the Facet market and describe the skills and MCP servers it bundles.",
     "audience": {
       "fit": [
@@ -76,7 +76,7 @@
     ],
     "included": {
       "packs": [
-        "谦面市场助手"
+        "FACET 市场助手"
       ],
       "skills": [],
       "mcp": [
@@ -148,7 +148,7 @@
   },
   "demo": {
     "kind": "web",
-    "prompt": "在谦面市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
+    "prompt": "在 FACET 市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
     "sample": {
       "kind": "json",
       "title": "市场公开目录（示例 3 条 / 共 167）",
@@ -161,18 +161,18 @@
     "screens": [
       {
         "src": "/domain-demo/facet/page.webp",
-        "alt": "谦面 Facet 官网",
+        "alt": "FACET Facet 官网",
         "captured_at": "2026-11-29",
         "alt_en": "Facet homepage"
       }
     ],
     "entry": {
       "kind": "product",
-      "label": "打开谦面市场",
+      "label": "打开 FACET 市场",
       "url": "https://facet.finddatatech.cloud/"
     },
     "agent": {
-      "name": "谦面市场助手",
+      "name": "FACET 市场助手",
       "name_en": "Facet market assistant",
       "blurb": "在 167 个公开 pack 里找套装，说明内容与安装方式。",
       "blurb_en": "Finds bundles among 167 public packs and explains contents and installation."
@@ -189,7 +189,7 @@
     },
     "steps": [
       {
-        "zh": "打开谦面市场，按页面提示浏览或登录。",
+        "zh": "打开 FACET 市场，按页面提示浏览或登录。",
         "en": "Open the Facet market and browse or sign in as the page explains."
       },
       {
@@ -229,7 +229,7 @@
   "backing": {
     "kind": "pack",
     "packs": [
-      "谦面市场助手"
+      "FACET 市场助手"
     ],
     "recipe": null
   },

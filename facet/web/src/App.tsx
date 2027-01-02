@@ -253,7 +253,21 @@ function hashFleetView(hash: string): FleetView {
 // FleetsView's prop must accept the same deep link App.tsx derives.
 export type { FleetView };
 
+/** 旧可见面入口 → 新 IA 的兼容跳转（facet-surface-ia-rework）。
+ *  素材目录/旧 MCP 归能力；方案对象/旧创作台/我的团队归方案或 Tide 构建；旧 hash 不 404。 */
+export function canonicalHash(hash: string): string {
+  const [path, query] = hash.split("?");
+  let next = path;
+  if (path === "#/catalog" || path === "#/mcp") next = "#/abilities";
+  else if (path === "#/objects" || path.startsWith("#/objects/")) next = "#/packs";
+  else if (path === "#/studio") next = "#/tide";
+  else if (path === "#/fleets") next = "#/tide";
+  if (next === path) return hash;
+  return `${next}${query ? `?${query}` : ""}`;
+}
+
 function viewFromHash(hash: string, user: WhoamiUser): View {
+  hash = canonicalHash(hash);
   const path = hash.split("?")[0];
   // 工作台首页（IA 收紧）：登录后可读；匿名深链退回介绍页（四份读面本身也 401）。
   if (path === "#/home") return user ? "home" : "intro";
@@ -868,9 +882,20 @@ export function App() {
     window.location.hash = HOME_HASH;
   }, [user]);
 
+  // 旧 hash 入口（#/catalog、#/objects、#/studio、#/fleets）落到新 IA 的对应页面。
+  useEffect(() => {
+    const canonical = canonicalHash(window.location.hash);
+    if (canonical !== window.location.hash) window.location.hash = canonical;
+  }, []);
+
   useEffect(() => {
     const onHash = () => {
       const hash = window.location.hash;
+      const canonical = canonicalHash(hash);
+      if (canonical !== hash) {
+        window.location.hash = canonical;
+        return;
+      }
       // 刚离开的那一条若不是详情，它就是「来处」。从这里进详情时记下。
       const prev = lastHashRef.current;
       if (viewFromHash(hash, user) === "packDetail" && prev && viewFromHash(prev, user) !== "packDetail") {
@@ -1111,7 +1136,7 @@ export function App() {
               className="flex shrink-0 items-center gap-2 rounded-md text-left"
               title={t(user ? "facetShell.entries.home" : "facetShell.entries.intro")}
             >
-              <SiteMark chars="谦" size="sm" />
+              <SiteMark chars="面" size="sm" />
               <span className="text-sm font-semibold">千面 FACET</span>
             </button>
             <span className="text-xs text-muted-foreground" aria-hidden>/</span>
@@ -1147,7 +1172,7 @@ export function App() {
             className="flex shrink-0 items-center gap-2 rounded-md text-left md:gap-3"
             title={t("facetShell.entries.intro")}
           >
-            <SiteMark chars="谦" size="md" />
+            <SiteMark chars="面" size="md" />
             <span className="text-base font-semibold md:text-lg">千面 FACET</span>
           </button>
           {/* Primary row carries local work surfaces only; cloud-facing pages
