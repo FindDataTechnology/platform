@@ -1343,3 +1343,117 @@ grant / list_grants / revoke_grant / mint / decide / wake / release_wake / invok
 
 线上 `GET /api/abilities/cloud-access/actions` 匿名仍 `401 ability_login_required`（门在工作），
 镜像 `facet-debe51b` 已滚 prod 并通过健康 + 401 双探针。
+
+## §13.29 用测试账号真登一次：目录从 0 条到 2 条（2027-01-02）
+
+前面几节的能力读面一直有个隐含前提没被满足：**没有任何一次验证是用真账号登录后做的**。
+本机 loopback 的 `owner@local` 与受限的 `rbac1` 服务令牌都不是「客户」，前者绕过了登录门，
+后者进不了能力门（`ability_login_required`）。这一节把这条缺口补上。
+
+### 13.29.1 登录到底认什么（踩坑记录）
+
+| 尝试 | 结果 | 结论 |
+| --- | --- | --- |
+| 直接 `POST` Logto `/oidc/token`（client_credentials）查账号 | `400 invalid_request` | facet 那个 app 不是 M2M，拿不到管理 API，此路不通 |
+| facet 登录页填邮箱 | `The username is invalid` | 该租户的登录标识是 **username**，不是 email；邮箱形态直接判非法 |
+| `craw.finddatatech.cloud/login` 找「Sign in with FindData account」 | 找不到按钮 | 真实文案是 **Sign in with SSO**，且它是个 `<a>`（不是 button），`getByRole("button")` 永远 0 命中 |
+| 直连 `auth…/sign-in?app_id=…` 填表 | 输入框 20s 等不到 | 不经 OIDC 授权端点直连 sign-in 拿不到合法的 app 会话，必须从业务站 `/auth/login` 进 |
+
+正路：Logto 库里读出测试账号的 `username`（`logto` 库 `users.username`），从业务站 `/auth/login`
+进 OIDC，用户名 + 密码两步。
+
+### 13.29.2 登录后拿到的第一手事实
+
+同一浏览器上下文里 `fetch` 四个读面（登录态即 cookie 会话）：
+
+| 读面 | 状态 | 关键字段 |
+| --- | --- | --- |
+| `GET /api/abilities/cloud-access/actions` | 200 | `schema ability-actions/1`，`count=15` |
+| `GET /api/abilities/cloud-access/self` | 200 | `subject=aloadtree@gmail.com`（真主体，不是 `owner@local`），`devices=0`、`grants=0` |
+| `GET /api/abilities/cloud-access/catalog` | 200 | 修前 `count=0`、`skipped=102` |
+| `GET /api/abilities/cloud-access/metering/report` | 200 | `ability-metering-report/1`，`sampleCount=0` |
+
+`count=0` 不是 bug，是口径：目录只列**声明了驻留档**的能力，而公有态 105 条能力里一条都没声明
+（`ability_residency_undeclared`，reason「manifest 未声明 hostProfile：云端不承诺承担」）。
+换句话说：**云端托管的承诺当时一条都没有**，客户登录后只能看见空目录。
+
+### 13.29.3 首批两条声明（让承诺变成可核清单）
+
+落仓 + 发布器 + 回归：
+
+- `config/ability-cloud-residency/facet-cloud-runner.json`：`batch` 面，工具 `echo / describe / count / fail / sleep`，
+  `residency: on-demand`（`warm: cold`，`idleReleaseSec: 120`），`auth: device-identity`，`degrade: fail-closed`。
+- `config/ability-cloud-residency/facet-registry-dataset.json`：`data` 面，工具 `dataset.list / dataset.query`，
+  `dataBoundary.exportMode: results-only`（数据面只出结果，不承诺导出整库）。
+- `scripts/ability-cloud-residency-seed.mjs`：只走 `store.publish()`（不手写 SQL），发布后立刻用
+  `hostedVersionsFrom` + `buildCloudCatalog` 复算目录，**对不上就非零退出**。
+- `test/ability-cloud-residency-seed.test.mjs`（3 条）：声明过 `ability/1` + `ability-service/1`；
+  每个工具名必须落在云端执行体 `scripts/ability-worker.mjs` 的真实工具表（声明面与实现面各写一份清单必须对得上，
+  这条挡的是"承诺了但跑不起来"）；同 digest 重复发布幂等。
+
+两类声明共同的前提是**云端真能跑**：`fd-prod` 里 `FACET_ABILITY_WAKE=1`、
+`FACET_ABILITY_WORKER=/app/scripts/ability-worker.mjs`，worker 的 `TOOLS` 恰好就是这两条声明的工具面。
+
+真发布（在 pod 内跑 seed，走的是线上同一个 `packs` schema）：
+
+```
+kubectl -n fd-prod cp scripts/ability-cloud-residency-seed.mjs <pod>:/tmp/seed.mjs
+kubectl -n fd-prod exec <pod> -- node /tmp/seed.mjs --dir /tmp/residency --store-module /app/lib/ability-store.js
+```
+
+发布结果：`facet-cloud-runner@1.0.0` digest `1454624396f92eb3…`、`facet-registry-dataset@1.0.0` digest `eb67e6533a0280dc…`。
+**同一登录态**再读目录：
+
+| 字段 | 值 |
+| --- | --- |
+| `count` / `heavyCount` | **2 / 2** |
+| `skipped` | 102 条，仍带 `ability_residency_undeclared`（不是静默消失） |
+| `facet-cloud-runner` | `heavy=true`、`serviceFace=batch`、`residency=on-demand`、`tools=[count,describe,echo,fail,sleep]`、`loginRequired=true` |
+| `facet-registry-dataset` | `heavy=true`、`serviceFace=data`、`dataBoundary=results-only`、`tools=[dataset.list,dataset.query]` |
+
+这就是「云端承担」第一次以**客户能自己核对的清单**出现：版本、摘要、工具面、要不要登录，都在目录里。
+
+## §13.30 真调用路径在 PG 后端下必崩：漏 await 把整个 gateway 带走（2027-01-02 补）
+
+§13.29 之后想再走一步——用登录态走完「配对 → 授权 → 换令牌 → 真调用」。
+结果是 `/token` 直接 502，紧接着 `kubectl get pods` 显示 `facet` 容器 `RESTARTS 1`。日志：
+
+```
+[gateway] uncaught exception: TypeError: Cannot read properties of undefined (reading 'includes')
+    at file:///app/facet/ability-cloud-access-routes.js:231
+```
+
+根因：`cloud-access` 的 store 在 prod 是 **PG 后端**（`lib/ability-cloud-access-store.js` 的 PG 实现，
+每个方法返回 Promise），而 `/token` 写的是
+
+```js
+const grant = store.getGrant({ subject, abilityId });   // ← 没 await，拿到的是 Promise
+const outside = requested.filter((t) => !grant.tools.includes(t));   // ← Promise.tools 是 undefined
+```
+
+`unhandledRejection` 再被 `gateway/process-guards.js` 判成"状态不可信"→ `process.exit`。
+代价不对等：**一个租户换令牌，全平台掉线。**
+
+这不是一处笔误，是一个模式：
+
+- `/token`、`/decide`、`/wake`、`/invoke` 四处都用同步写法读 store（`getDevice` / `getGrant` / `getUsage` / `bumpUsage`）；
+- `/self` 更隐蔽：`usageOf` 是**同步回调**（`buildAbilityCloudSelf` 里同步调），把 Promise 塞进去不会崩，
+  只会把"用了多少"算成错的（静默错数，比崩溃更难发现）。
+
+修法三件：
+
+1. **17 条路由统一 await** store 读取（`pairDevice` / `revokeDevice` / `getDevice` / `getGrant` / `setGrant` /
+   `revokeGrant` / `recordMeteringSample` / `getUsage` / `bumpUsage`）；
+2. `/self` 改成**先取齐用量再组投影**：授权列表逐个 `await getUsage` 填进缓存，
+   `usageOf` 退化为纯缓存读（同步回调里不许再碰异步 store）；
+3. 新增请求域错误网 `route(method, path, handler)`：处理器抛错回 `500 code=ability_cloud_route_error`，
+   **不**把进程带走。这不是放宽兜底纪律——`installProcessGuards` 的判据是"状态是否坏了"，
+   而"某一条请求的路径上有 bug"不等于进程状态坏了，用整进程陪葬是错的代价。
+
+回归 `test/ability-cloud-access-async-store.test.mjs`（2 条）：把内存 store 的**每个方法都包成 async**
+以模拟 PG 形状，断言①配对→授权→换令牌全 200，工具越界仍 `403 ability_tool_not_granted`（不放宽）；
+②故意让 `getGrant` 抛错，该请求回 `500 ability_cloud_route_error`，**同一实例下一次请求仍正常**。
+全量回归 **126/126**（124 + 2）。
+
+一句话记住的形状：**"同步/异步 store"必须是同一种契约，不能让某条路由自己猜。** 本地 SQLite 测不出来，
+只有真后端会把这类漏 `await` 变成线上崩溃——这也是"必须在真环境跑一次真账号"的价值。

@@ -126,8 +126,22 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     return { subject, user };
   }
 
+  // 请求作用域的错误网：能力面任一处理器抛错只坏这一条请求，不把整个 gateway 带走。
+  // 生产实证（2027-01-02）：`/token` 里漏了 await，PG 后端的 `store.getGrant` 返回 Promise，
+  // `grant.tools.includes` 抛 TypeError → unhandledRejection → 进程退出、所有租户一起掉线。
+  // 兜底不等于掩盖：仍然回 500 + code，日志里能看到原因，只是不再用整进程陪葬。
+  const route = (method, path, handler) => app[method](path, (req, res) => {
+    Promise.resolve()
+      .then(() => handler(req, res))
+      .catch((err) => {
+        const body = { ok: false, error: "ability_cloud_route_error", code: "ability_cloud_route_error", message: String(err?.message || err) };
+        if (res.headersSent) { try { res.end(); } catch { /* 连接已经断了 */ } return; }
+        res.status(500).json(body);
+      });
+  });
+
   // ── 目录：云端有哪些能力真的能承担（客户在本机先"看见"，再决定调不调）────────
-  app.get(`${BASE}/catalog`, async (req, res) => {
+  route("get", `${BASE}/catalog`, async (req, res) => {
     const ctx = await gate(req, res, ABILITY_ACTIONS.catalog, "ability-catalog:*");
     if (!ctx) return undefined;
     let hosted = [];
@@ -139,7 +153,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
   });
 
   // ── 动作表：客户端与策略工具据此对齐，不用去读路由代码猜字符串 ──────────────
-  app.get(`${BASE}/actions`, async (req, res) => {
+  route("get", `${BASE}/actions`, async (req, res) => {
     const ctx = await gate(req, res, ABILITY_ACTIONS.actions, "ability-actions:*");
     if (!ctx) return undefined;
     res.setHeader("cache-control", "no-cache");
@@ -150,7 +164,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
   // 挑战一次性：发出去的 nonce 用过即作废（重放同一份签名拿不到第二台设备）。
   const challenges = new Map(); // nonce → challenge
 
-  app.post(`${BASE}/devices/challenge`, async (req, res) => {
+  route("post", `${BASE}/devices/challenge`, async (req, res) => {
     const body = bodyOf(req);
     const deviceId = String(body.deviceId ?? body.device_id ?? "").trim();
     if (!deviceId) return res.status(400).json({ ok: false, error: "device_id_required" });
@@ -162,7 +176,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     return res.json({ ok: true, challenge: { deviceId: issued.challenge.deviceId, nonce: issued.challenge.nonce, expiresAt: issued.challenge.expiresAt, message: issued.challenge.message } });
   });
 
-  app.post(`${BASE}/devices`, async (req, res) => {
+  route("post", `${BASE}/devices`, async (req, res) => {
     const body = bodyOf(req);
     const deviceId = String(body.deviceId ?? body.device_id ?? "").trim();
     if (!deviceId) return res.status(400).json({ ok: false, error: "device_id_required" });
@@ -177,14 +191,14 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
       const verdict = verifyDeviceAttestation({ challenge: pending, deviceId, publicKey: body.publicKey ?? body.public_key, signature: body.signature, now: now() });
       if (!verdict.ok) return res.status(403).json({ ok: false, error: "attestation_failed", code: verdict.code, message: verdict.errors?.[0] ?? null });
       challenges.delete(nonce); // 一次性
-      const device = store.pairDevice({ subject: ctx.subject, deviceId, name: body.name ?? null, publicKey: verdict.publicKeyPem, at: now() });
+      const device = await store.pairDevice({ subject: ctx.subject, deviceId, name: body.name ?? null, publicKey: verdict.publicKeyPem, at: now() });
       return res.status(201).json({ ok: true, attested: true, device: { deviceId: device.deviceId, name: device.name, pairedAt: device.pairedAt, revokedAt: device.revokedAt } });
     }
-    const device = store.pairDevice({ subject: ctx.subject, deviceId, name: body.name ?? null, at: now() });
+    const device = await store.pairDevice({ subject: ctx.subject, deviceId, name: body.name ?? null, at: now() });
     return res.status(201).json({ ok: true, attested: false, device: { deviceId: device.deviceId, name: device.name, pairedAt: device.pairedAt, revokedAt: device.revokedAt } });
   });
 
-  app.get(`${BASE}/devices`, async (req, res) => {
+  route("get", `${BASE}/devices`, async (req, res) => {
     const ctx = await gate(req, res, ABILITY_ACTIONS.list_devices, "device:*");
     if (!ctx) return undefined;
     const devices = store.listDevices({ subject: ctx.subject }).map((d) => ({
@@ -197,19 +211,19 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     return res.json({ ok: true, devices, count: devices.length });
   });
 
-  app.post(`${BASE}/devices/revoke`, async (req, res) => {
+  route("post", `${BASE}/devices/revoke`, async (req, res) => {
     const body = bodyOf(req);
     const deviceId = String(body.deviceId ?? body.device_id ?? "").trim();
     if (!deviceId) return res.status(400).json({ ok: false, error: "device_id_required" });
     const ctx = await gate(req, res, ABILITY_ACTIONS.revoke, `device:${deviceId}`);
     if (!ctx) return undefined;
-    const device = store.revokeDevice({ subject: ctx.subject, deviceId, at: now() });
+    const device = await store.revokeDevice({ subject: ctx.subject, deviceId, at: now() });
     if (!device) return res.status(404).json({ ok: false, error: "device_not_found" });
     return res.json({ ok: true, device: { deviceId: device.deviceId, revokedAt: device.revokedAt } });
   });
 
   // ── 令牌 ──────────────────────────────────────────────────────────────────
-  app.post(`${BASE}/token`, async (req, res) => {
+  route("post", `${BASE}/token`, async (req, res) => {
     if (!tokenSecret) {
       return res.status(503).json({ ok: false, error: "token_secret_missing", message: "FACET_ABILITY_TOKEN_SECRET 未配置：拒绝签发而不是用默认密钥兜底" });
     }
@@ -219,11 +233,11 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     const ctx = await gate(req, res, ABILITY_ACTIONS.mint, `ability:${ability.id}`);
     if (!ctx) return undefined;
 
-    const device = store.getDevice({ subject: ctx.subject, deviceId });
+    const device = await store.getDevice({ subject: ctx.subject, deviceId });
     if (!device) return res.status(404).json({ ok: false, error: "device_not_paired", code: "ability_login_required" });
     if (device.revokedAt) return res.status(403).json({ ok: false, error: "device_revoked", code: "ability_device_revoked" });
 
-    const grant = store.getGrant({ subject: ctx.subject, abilityId: ability.id });
+    const grant = await store.getGrant({ subject: ctx.subject, abilityId: ability.id });
     if (!grant) return res.status(403).json({ ok: false, error: "grant_missing", code: "ability_grant_missing", abilityId: ability.id });
 
     // 令牌是授权与请求的交集：请求要的工具必须都在授权里，版本/摘要也必须对得上。
@@ -288,20 +302,20 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     };
   }
 
-  app.put(`${BASE}/grants`, async (req, res) => {
+  route("put", `${BASE}/grants`, async (req, res) => {
     const body = bodyOf(req);
     const ctx = await gate(req, res, ABILITY_ACTIONS.grant, `ability:${String(body.abilityId ?? body.ability_id ?? body.id ?? "")}`);
     if (!ctx) return undefined;
     const { errors, grant } = grantShape(body);
     if (errors.length > 0) return res.status(400).json({ ok: false, error: "grant_invalid", errors });
-    const stored = store.setGrant({ subject: ctx.subject, ...grant });
+    const stored = await store.setGrant({ subject: ctx.subject, ...grant });
     return res.status(201).json({
       ok: true,
       grant: { abilityId: stored.abilityId, version: stored.version, digest: stored.digest, tools: stored.tools, quota: stored.quota, expiresAt: stored.expiresAt },
     });
   });
 
-  app.get(`${BASE}/grants`, async (req, res) => {
+  route("get", `${BASE}/grants`, async (req, res) => {
     const ctx = await gate(req, res, ABILITY_ACTIONS.list_grants, "ability-grant:*");
     if (!ctx) return undefined;
     const grants = await Promise.resolve(store.listGrants({ subject: ctx.subject }));
@@ -309,19 +323,19 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     return res.json({ ok: true, grants });
   });
 
-  app.delete(`${BASE}/grants`, async (req, res) => {
+  route("delete", `${BASE}/grants`, async (req, res) => {
     const body = bodyOf(req);
     const abilityId = String(body.abilityId ?? body.ability_id ?? "").trim();
     const ctx = await gate(req, res, ABILITY_ACTIONS.revoke_grant, `ability:${abilityId}`);
     if (!ctx) return undefined;
     if (!abilityId) return res.status(400).json({ ok: false, error: "grant_invalid", errors: ["abilityId 必填"] });
-    const removed = store.revokeGrant({ subject: ctx.subject, abilityId });
+    const removed = await store.revokeGrant({ subject: ctx.subject, abilityId });
     if (!removed) return res.status(404).json({ ok: false, error: "grant_not_found" });
     return res.json({ ok: true, grant: { abilityId: removed.abilityId, revoked: true } });
   });
 
   // ── 计量：采样写入 + 只读复算报表（只做数据，不做价目）──────────────────
-  app.post(`${BASE}/metering/samples`, async (req, res) => {
+  route("post", `${BASE}/metering/samples`, async (req, res) => {
     const body = bodyOf(req);
     const ctx = await gate(req, res, ABILITY_ACTIONS.decide, `ability:${String(body.abilityId ?? body.ability_id ?? "")}`);
     if (!ctx) return undefined;
@@ -329,7 +343,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     const normalized = normalizeMeteringSample({ ...body, subject: ctx.subject });
     if (!normalized.ok) return res.status(400).json({ ok: false, error: "sample_invalid", errors: normalized.errors });
     const { sample, attribution } = attributeSample(normalized.sample);
-    const stored = store.recordMeteringSample(sample);
+    const stored = await store.recordMeteringSample(sample);
     return res.status(201).json({
       ok: true,
       traceId: sample.traceId,
@@ -340,7 +354,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     });
   });
 
-  app.get(`${BASE}/metering/report`, async (req, res) => {
+  route("get", `${BASE}/metering/report`, async (req, res) => {
     const ctx = await gate(req, res, ABILITY_ACTIONS.metering, "ability-metering:*");
     if (!ctx) return undefined;
     const samples = await Promise.resolve(store.listMeteringSamples({ subject: ctx.subject }));
@@ -351,18 +365,20 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
   // ── 自助面：我有什么、用了多少、还剩多少 ─────────────────────────────────
   // 这是客户侧第一次能自己回答"我这套云端能力现在什么状态"，不必找我方运维。
   // 只读本主体的行（subject 强制取自已认证身份），不跨租户聚合。
-  app.get(`${BASE}/self`, async (req, res) => {
+  route("get", `${BASE}/self`, async (req, res) => {
     const ctx = await gate(req, res, ABILITY_ACTIONS.self, "ability-cloud-access:self");
     if (!ctx) return undefined;
     const devices = (await Promise.resolve(store.listDevices?.({ subject: ctx.subject }))) ?? [];
     const grants = (await Promise.resolve(store.listGrants({ subject: ctx.subject }))) ?? [];
+    // 用法先取齐再组 self：`buildAbilityCloudSelf` 的 usageOf 是同步回调，而 PG 后端的
+    // `store.getUsage` 是 Promise——在回调里直接调会把 Promise 当用量塞进去（静默错数）。
     const usageCache = new Map();
-    const usageOf = (abilityId) => {
-      if (!usageCache.has(abilityId)) {
-        usageCache.set(abilityId, store.getUsage({ subject: ctx.subject, abilityId }) ?? null);
-      }
-      return usageCache.get(abilityId);
-    };
+    for (const grant of grants) {
+      const abilityId = String(grant?.abilityId ?? "").trim();
+      if (!abilityId || usageCache.has(abilityId)) continue;
+      usageCache.set(abilityId, (await Promise.resolve(store.getUsage?.({ subject: ctx.subject, abilityId }))) ?? null);
+    }
+    const usageOf = (abilityId) => usageCache.get(String(abilityId ?? "").trim()) ?? null;
     const self = buildAbilityCloudSelf({
       subject: ctx.subject,
       hostProfileId: hostProfileId ?? null,
@@ -376,7 +392,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
   });
 
   // ── 裁决一次调用 ──────────────────────────────────────────────────────────
-  app.post(`${BASE}/decide`, async (req, res) => {
+  route("post", `${BASE}/decide`, async (req, res) => {
     if (!tokenSecret) {
       return res.status(503).json({ ok: false, error: "token_secret_missing", message: "FACET_ABILITY_TOKEN_SECRET 未配置：无法校验令牌" });
     }
@@ -387,8 +403,8 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     const ctx = await gate(req, res, ABILITY_ACTIONS.decide, `ability:${ability.id}`);
     if (!ctx) return undefined;
 
-    const device = store.getDevice({ subject: ctx.subject, deviceId });
-    const grant = store.getGrant({ subject: ctx.subject, abilityId: ability.id });
+    const device = await store.getDevice({ subject: ctx.subject, deviceId });
+    const grant = await store.getGrant({ subject: ctx.subject, abilityId: ability.id });
     const result = decideAbilityAccess({
       ability,
       service: body.service ?? null,
@@ -398,11 +414,11 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
       secret: tokenSecret,
       now: now(),
       grant,
-      usage: store.getUsage({ subject: ctx.subject, abilityId: ability.id }),
+      usage: await store.getUsage({ subject: ctx.subject, abilityId: ability.id }),
       tool,
     });
 
-    if (result.allow) store.bumpUsage({ subject: ctx.subject, abilityId: ability.id, calls: 1, seconds: 0, at: now() });
+    if (result.allow) await store.bumpUsage({ subject: ctx.subject, abilityId: ability.id, calls: 1, seconds: 0, at: now() });
     const line = { ...accessDecisionLine(result), subject: ctx.subject };
     const status = result.allow ? 200 : 403;
     return res.status(status).json({ ok: result.allow, allow: result.allow, limited: result.limited, code: result.code, reason: result.reason, decision: line });
@@ -411,7 +427,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
   // ── 按需唤醒 ─────────────────────────────────────────────────────────────
   // 关键顺序：先过访问门（身份/令牌/授权/配额），**门不过就不起进程**。
   // 起不起来由注入的 executor 决定（真子进程 / pod / 沙箱），这里只管把租约与拒绝原因说清楚。
-  app.post(`${BASE}/wake`, async (req, res) => {
+  route("post", `${BASE}/wake`, async (req, res) => {
     if (!wake) {
       return res.status(503).json({ ok: false, error: "wake_unavailable", code: "ability_wake_unavailable", message: "云端唤醒执行器未配置" });
     }
@@ -425,8 +441,8 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     const ctx = await gate(req, res, ABILITY_ACTIONS.wake, `ability:${ability.id}`);
     if (!ctx) return undefined;
 
-    const device = store.getDevice({ subject: ctx.subject, deviceId });
-    const grant = store.getGrant({ subject: ctx.subject, abilityId: ability.id });
+    const device = await store.getDevice({ subject: ctx.subject, deviceId });
+    const grant = await store.getGrant({ subject: ctx.subject, abilityId: ability.id });
     const decision = decideAbilityAccess({
       ability,
       service: body.service ?? null,
@@ -436,7 +452,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
       secret: tokenSecret,
       now: now(),
       grant,
-      usage: store.getUsage({ subject: ctx.subject, abilityId: ability.id }),
+      usage: await store.getUsage({ subject: ctx.subject, abilityId: ability.id }),
       tool: body.tool === undefined ? undefined : String(body.tool),
     });
     if (!decision.allow) {
@@ -450,14 +466,14 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
       const status = lease.code === "ability_wake_capacity_exhausted" ? 429 : 503;
       return res.status(status).json({ ok: false, allow: true, code: lease.code, error: lease.error ?? null, decision: { ...accessDecisionLine(decision), subject: ctx.subject } });
     }
-    store.bumpUsage({ subject: ctx.subject, abilityId: ability.id, calls: 1, seconds: 0, at: now() });
+    await store.bumpUsage({ subject: ctx.subject, abilityId: ability.id, calls: 1, seconds: 0, at: now() });
     return res.json({ ok: true, allow: true, lease, swept, decision: { ...accessDecisionLine(decision), subject: ctx.subject } });
   });
 
   // ── 真调用：门 → 唤醒（或复用）→ 执行 → 续命 ─────────────────────────────
   // 这是"云端 ability 能干活"的入口。顺序不能变：**门不过就不起进程、不执行任何东西**。
   // 执行本身交给 executor 的 invoke（它拿到 runner 的 handle，handle 决定是真进程、pod 还是沙箱）。
-  app.post(`${BASE}/invoke`, async (req, res) => {
+  route("post", `${BASE}/invoke`, async (req, res) => {
     if (!wake) {
       return res.status(503).json({ ok: false, error: "wake_unavailable", code: "ability_wake_unavailable", message: "云端唤醒执行器未配置" });
     }
@@ -476,8 +492,8 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     const ctx = await gate(req, res, ABILITY_ACTIONS.invoke, `ability:${ability.id}`);
     if (!ctx) return undefined;
 
-    const device = store.getDevice({ subject: ctx.subject, deviceId });
-    const grant = store.getGrant({ subject: ctx.subject, abilityId: ability.id });
+    const device = await store.getDevice({ subject: ctx.subject, deviceId });
+    const grant = await store.getGrant({ subject: ctx.subject, abilityId: ability.id });
     const decision = decideAbilityAccess({
       ability,
       service: body.service ?? null,
@@ -487,7 +503,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
       secret: tokenSecret,
       now: now(),
       grant,
-      usage: store.getUsage({ subject: ctx.subject, abilityId: ability.id }),
+      usage: await store.getUsage({ subject: ctx.subject, abilityId: ability.id }),
       tool,
     });
     if (!decision.allow) {
@@ -522,7 +538,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
       });
     }
 
-    store.bumpUsage({ subject: ctx.subject, abilityId: ability.id, calls: 1, seconds: Math.max(0, Math.round((out.durationMs ?? 0) / 1000)), at: now() });
+    await store.bumpUsage({ subject: ctx.subject, abilityId: ability.id, calls: 1, seconds: Math.max(0, Math.round((out.durationMs ?? 0) / 1000)), at: now() });
     return res.json({
       ok: true,
       allow: true,
@@ -535,7 +551,7 @@ export function registerAbilityCloudAccessRoutes(app, { store, resolveUser, auth
     });
   });
 
-  app.post(`${BASE}/wake/release`, async (req, res) => {
+  route("post", `${BASE}/wake/release`, async (req, res) => {
     if (!wake) {
       return res.status(503).json({ ok: false, error: "wake_unavailable", code: "ability_wake_unavailable" });
     }

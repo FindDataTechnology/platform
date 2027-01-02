@@ -1,0 +1,79 @@
+{
+  "schema": "ability/1",
+  "id": "facet-cloud-runner",
+  "version": "1.0.0",
+  "name": "云端执行通道",
+  "description": "按需唤醒的云端执行体：echo / describe / count / fail / sleep 五项窄工具。不调用就不存在（没有常驻进程表），被调用时活真跑在云端 pod 里、用完按空闲回收；失败与超时给可区分码（ability_tool_error / ability_tool_invalid_args / ability_invoke_timeout），调用方不用猜。",
+  "domain": "ability-hosting",
+  "owner": "ops@finddatatech.cloud",
+  "hostProfile": {
+    "residency": "cloud",
+    "warm": "cold"
+  },
+  "contract": {
+    "tools": [
+      {
+        "name": "echo"
+      },
+      {
+        "name": "describe"
+      },
+      {
+        "name": "count"
+      },
+      {
+        "name": "fail"
+      },
+      {
+        "name": "sleep"
+      }
+    ]
+  },
+  "service": {
+    "schema": "ability-service/1",
+    "resourceProfile": "batch",
+    "endpoint": {
+      "name": "facet-cloud-worker",
+      "transport": "http",
+      "authRef": "svc.facet-cloud-worker"
+    },
+    "auth": "device-identity",
+    "tools": [
+      {
+        "name": "echo"
+      },
+      {
+        "name": "describe"
+      },
+      {
+        "name": "count",
+        "quota": {
+          "calls": 1000
+        }
+      },
+      {
+        "name": "fail"
+      },
+      {
+        "name": "sleep"
+      }
+    ],
+    "residency": {
+      "mode": "on-demand",
+      "warm": "cold",
+      "idleReleaseSec": 120
+    },
+    "dataBoundary": {
+      "residency": "tenant",
+      "exportMode": "results-only"
+    },
+    "metering": [
+      "call",
+      "duration"
+    ],
+    "degrade": {
+      "mode": "fail-closed",
+      "reason": "云端执行体不可用时直接报错，不给降级假结果"
+    }
+  }
+}

@@ -505,3 +505,35 @@ bindings:
   tests:
   - kind: node
     file: test/ability-actions.test.mjs
+
+- id: bind-cloud-residency-first-batch-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-cloud-residency-first-batch
+  scenario: A33
+  title: 首批云端驻留声明（声明自洽 / 工具名落在云端执行体 / 目录列得出来 / 重复发布幂等）
+  evidenceMode: real
+  note: 线上实证 2027-01-02：fd-prod 以 ops:cloud-residency-seed 发布 facet-cloud-runner@1.0.0（digest 1454624…）
+    与 facet-registry-dataset@1.0.0（digest eb67e65…）后，同一登录态（测试账号 aloadtree@gmail.com）GET
+    /api/abilities/cloud-access/catalog 得 count=2 / heavyCount=2 / skipped=102（102 条都在 skipped 里带
+    ability_residency_undeclared，不是静默消失），两条 tools 与声明逐条一致、loginRequired=true。
+    测试侧钉三件事：声明过 ability/1 + ability-service/1；工具名必须在 scripts/ability-worker.mjs 的真实工具表里
+    （WORKER_TOOLS，声明面与实现面各写一份清单必须对得上）；同 digest 重复发布幂等（unchanged=true）。
+  tests:
+  - kind: node
+    file: test/ability-cloud-residency-seed.test.mjs
+
+- id: bind-cloud-access-async-store-safety-1
+  blueprint: product-blueprints/ability-layer.yaml
+  story: us-cloud-access-async-store-safety
+  scenario: A34
+  title: 异步 store（PG 形状）下 /token 不崩、越界仍 403、抛错只坏一条请求
+  evidenceMode: real
+  note: 线上实证 2027-01-02：fd-prod facet pod RESTARTS 1，日志 `TypeError: Cannot read properties of undefined
+    (reading 'includes')` at facet/ability-cloud-access-routes.js:231（/token 里 store.getGrant 未 await，
+    PG 后端返回 Promise）→ unhandledRejection → gateway 进程退出。修法：17 条路由统一 await store 读取；
+    /self 先把每个授权的用量取齐再组投影（buildAbilityCloudSelf 的 usageOf 是同步回调，塞 Promise 会静默错数）；
+    新增请求域错误网 route()，处理器抛错回 500 code=ability_cloud_route_error。测试把内存 store 全部方法包成 async
+    模拟 PG 形状，断言换令牌 200、工具越界 403 ability_tool_not_granted、抛错后同实例下一次请求仍正常。
+  tests:
+  - kind: node
+    file: test/ability-cloud-access-async-store.test.mjs

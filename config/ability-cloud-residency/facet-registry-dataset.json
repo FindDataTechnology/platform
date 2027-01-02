@@ -1,0 +1,62 @@
+{
+  "schema": "ability/1",
+  "id": "facet-registry-dataset",
+  "version": "1.0.0",
+  "name": "云端注册库查询（只读）",
+  "description": "能力目录与版本历史的只读查询面：dataset.list 列出可查视图，dataset.query 只接受平台声明的视图名与参数，SQL 不对外透传，行数封顶，只回结果不回整库。客户本机不存这份库，也能查。",
+  "domain": "ability-hosting",
+  "owner": "ops@finddatatech.cloud",
+  "hostProfile": {
+    "residency": "cloud",
+    "warm": "cold"
+  },
+  "contract": {
+    "tools": [
+      {
+        "name": "dataset.list"
+      },
+      {
+        "name": "dataset.query"
+      }
+    ]
+  },
+  "service": {
+    "schema": "ability-service/1",
+    "resourceProfile": "data",
+    "endpoint": {
+      "name": "facet-cloud-worker",
+      "transport": "http",
+      "authRef": "svc.facet-cloud-worker"
+    },
+    "auth": "device-identity",
+    "tools": [
+      {
+        "name": "dataset.list"
+      },
+      {
+        "name": "dataset.query",
+        "quota": {
+          "calls": 500
+        }
+      }
+    ],
+    "residency": {
+      "mode": "on-demand",
+      "warm": "cold",
+      "idleReleaseSec": 120
+    },
+    "dataBoundary": {
+      "residency": "tenant",
+      "exportMode": "results-only"
+    },
+    "metering": [
+      "call",
+      "duration",
+      "egress"
+    ],
+    "degrade": {
+      "mode": "fail-closed",
+      "reason": "云端执行体不可用时直接报错，不给降级假结果"
+    }
+  }
+}

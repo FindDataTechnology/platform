@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 45
+version: 46
 updated: '2027-01-02'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -1129,7 +1129,55 @@ user_stories:
     then: 错配的动作一律不进 authorizer、以 500 action_contract_violation 明确报出（不是 403，避免客户误判为权限问题）；合法请求里 authorizer 收到的动作全部来自表、资源落在族内且可为具体实例（如 ability:device-farm）；/actions 返回的集合与表逐条一致（count=15）；未登录时 /actions 与其它入口同一句话（ability_login_required + loginUrl）
 
 
+- id: us-cloud-residency-first-batch
+  title: 云端承担的第一批可核清单（真登录看得见、进得目录）
+  as_a: r-platform-operator
+  i_want: 至少几条重件能力在 manifest 里显式声明驻留档（residency=cloud + 服务面 batch/data），连同"云端执行体真实现这些工具"的证据一起发布，让客户登录后看到的云端目录不再是空的
+  so_that: 「云端 Ability 托管」从一句承诺变成客户能自己核对的一份清单：哪条能力、什么版本、摘要多少、哪些工具、要不要登录；而不是只有内部文档说它在
+  status: ready
+  links:
+    changes:
+    - ability-hosting
+  roles:
+  - r-platform-operator
+  domains:
+  - facet
+  acceptance:
+  - id: A33
+    given: 线上 facet 以真实账号登录，公有态注册表 105 条能力一条都没声明 hostProfile
+    when: 按 scripts/ability-cloud-residency-seed.mjs 发布首批两条声明（facet-cloud-runner：batch 面 echo/describe/count/fail/sleep；facet-registry-dataset：data 面 dataset.list/dataset.query），再用同一登录态 GET /api/abilities/cloud-access/catalog
+    then: 目录 count=2、heavyCount=2，两条都 heavy=true、residency=on-demand、loginRequired=true，工具面与声明逐条一致；未被声明的 102 条仍留在 skipped 里带 ability_residency_undeclared（不是静默消失）；声明里的每个工具名都能在云端执行体 scripts/ability-worker.mjs 的工具表里找到，声明面与实现面不许各写一份
+- id: us-cloud-access-async-store-safety
+  title: 云端能力面在 PG（异步 store）下不许把进程带走
+  as_a: r-platform-operator
+  i_want: cloud-access 的所有 store 读取都按异步写（await），且任一处理器抛错只回 500 + code，不让一条请求的异常把整个 gateway 进程带走
+  so_that: 「按需调用云端能力」这条主链在真后端上不出两种行为：以前真调用路径（/token、/decide、/wake、/invoke）一撞上异步 store 就是 TypeError → unhandledRejection → 进程退出，所有租户一起掉线
+  status: ready
+  links:
+    changes:
+    - ability-hosting
+  roles:
+  - r-platform-operator
+  domains:
+  - facet
+  acceptance:
+  - id: A34
+    given: cloud-access 使用 PG 后端（每个 store 方法返回 Promise），某主体已有设备配对与一条授权
+    when: 客户端换短期令牌并真调用一次云端能力；另一路故意让 getGrant 抛错
+    then: 异步 store 下配对 → 授权 → 换令牌全部 200 且工具越界仍是 403 ability_tool_not_granted（不放宽）；抛错的那条请求回 500 code=ability_cloud_route_error 且同实例下一次请求仍正常；测试用"把内存 store 全部方法包成 async"模拟 PG 形状，同步/异步两种后端行为一致
+
+
 history:
+- version: 46
+  date: '2027-01-02'
+  note: 真账号闭环（openspec 9.7/9.8）。①新增 us-cloud-residency-first-batch（ready，A33）：首批两条云端驻留声明落仓
+    （config/ability-cloud-residency/）+ 走正常 publish 的 seed 脚本 + 3 条回归测试（声明自洽、工具名必须落在云端执行体
+    真实工具表里、重复发布幂等）；已在 fd-prod 真发布，同一登录态 GET /cloud-access/catalog 得 count=2/heavyCount=2，
+    另 102 条留在 skipped 带 ability_residency_undeclared。②新增 us-cloud-access-async-store-safety（ready，A34）：
+    真调用路径在 PG 后端必崩——/token 里 store.getGrant 未 await，Promise 上取 .includes → TypeError →
+    unhandledRejection → 进程退出（线上实证：facet pod RESTARTS 1）。修法：17 条路由统一 await store 读取、
+    /self 先取齐用量再组投影（同步回调不许塞 Promise）、并加请求域错误网 route() 让异常回 500
+    ability_cloud_route_error 而不是杀进程。全量 126/126。
 - version: 45
   date: '2027-01-02'
   note: 动作表落地（openspec 9.5）。新增 us-ability-actions-registry（ready，A32）：lib/ability-actions.js 定义
