@@ -54,7 +54,7 @@
       }
     }
   },
-  "version": "1.1.0",
+  "version": "1.1.1",
   "owner": "finddata/commercial-analysis",
   "domain": "commercial-analysis",
   "contract": {
@@ -81,5 +81,14 @@
       "content": "---\nname: business-plan-draft\ndescription: 商业计划书草稿（试点适配，模板待建）\n---\n\n# 商业计划书草稿（pilot adapter）\n\n把已有信息源、单店/公司/行业证据整理为结构化商业计划书：摘要/问题/市场/竞争/产品/商业模式/运营/财务假设与情景/风险/里程碑/行动。\n\n- 财务预测必须写假设、情景与敏感性；不承诺盈利。\n- 仓库尚无专用模板 → 必须标「模板待建」，不得伪称已有专用 skill。\n- 缺数据处标缺口，不补造。"
     }
   ],
-  "permissions": []
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Explicit manual policy for legacy criteria verifier_refs; the refs are acceptance criteria strings, not an executable deterministic verifier."
+  }
 }

@@ -1,7 +1,7 @@
 {
   "name": "AI 公司",
   "version": "1.0.0",
-  "description": "官方集群模板样板：CEO 巡视（{{fleetContext}} 注入）+ 三真数据岗（开源/投资）+ 助理引用岗 + 两连接器空态岗（电商/内容，演示待补岗降级）+ 萬星集群 a2a optional 成员（演示依赖缺位降级）。pack 自带 agents 上限 3（铸造实证），故助理为 existing-persona 引用岗；编导段为 supervisor 式 dispatch——CEO 可向各部门派活（显式 dispatch 边，非全舰 implicit）。铸造上架时 packId/占位符按铸造脚本补齐；本文件是清单真源，测试钉住其必须通过 fleet 段预校验。",
+  "description": "官方集群模板样板：CEO 巡视（{{fleetContext}} 注入）+ 三真数据岗（开源/投资）+ 助理引用岗 + 两连接器空态岗（电商/内容，演示待补岗降级）+ 万星集群 a2a optional 成员（演示依赖缺位降级）。pack 自带 agents 上限 3（铸造实证），故助理为 existing-persona 引用岗；编导段为 supervisor 式 dispatch——CEO 可向各部门派活（显式 dispatch 边，非全舰 implicit）。铸造上架时 packId/占位符按铸造脚本补齐；本文件是清单真源，测试钉住其必须通过 fleet 段预校验。",
   "agents": [
     {
       "id": "company-ceo",
@@ -175,7 +175,7 @@
       },
       {
         "ref": "wanxing",
-        "title": "萬星机群席",
+        "title": "万星机群席",
         "parentRef": "ceo",
         "target": {
           "kind": "existing-a2a",
@@ -185,7 +185,7 @@
         "cadence": {
           "cron": "${weeklySyncCron}",
           "tz": "Asia/Shanghai",
-          "promptTemplate": "调用萬星机群汇总上周部署概况。{{fleetContext}}"
+          "promptTemplate": "调用万星机群汇总上周部署概况。{{fleetContext}}"
         }
       }
     ],
@@ -257,7 +257,7 @@
       {
         "name": "wanxing_cluster",
         "type": "string",
-        "label": "萬星机群席的 a2a 目标 id",
+        "label": "万星机群席的 a2a 目标 id",
         "required": true
       },
       {

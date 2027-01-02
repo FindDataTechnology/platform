@@ -661,6 +661,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const [contextControlsBySession, setContextControlsBySession] = useState<Record<string, AcpContextControls>>({});
   const [configBusy, setConfigBusy] = useState(false);
   const [contextPanelOpen, setContextPanelOpen] = useState(false);
+  // 使用面默认只呈现对话本身；Harness / 模型 / 思考力度 / 工作目录属于执行设置，按需展开。
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   // Escape closes the context panel — important when it presents as an overlay
   // sheet on narrow screens, where there is no persistent side rail to dismiss.
@@ -2240,7 +2242,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
           <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-3">
             <div className="min-w-0">
               <div className="text-sm font-semibold tracking-tight">{lt("对话")}</div>
-              <div className="text-[10px] text-muted-foreground">{lt("多 Harness · 按工作区")}</div>
+              <div className="text-[10px] text-muted-foreground">{lt("对话记录")}</div>
             </div>
             <div className="flex items-center gap-0.5">
               <button
@@ -2308,7 +2310,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
             )}
             {!loading && grouped.length === 0 && (
               <div className="px-2 py-4 text-xs leading-relaxed text-muted-foreground" data-testid="acp-session-empty">
-                {searchQuery.trim() ? lt("没有匹配的会话。") : lt("还没有会话。选一个 Harness 和工作区，发送第一条消息即可开始。")}
+                {searchQuery.trim() ? lt("没有匹配的会话。") : lt("还没有会话。发送第一条消息开始对话。")}
               </div>
             )}
             {grouped.map((group) => {
@@ -2470,107 +2472,126 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
             })}
           </div>
 
-          <div className="space-y-1 border-t border-border/70 p-2 text-[11px] text-muted-foreground">
-            {onOpenClassic && (
-              <button
-                type="button"
-                onClick={onOpenClassic}
-                className="w-full rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted hover:text-foreground"
-                data-testid="acp-open-classic"
-              >
-                {lt("经典多智能体对话（dsh）→")}
-              </button>
-            )}
-            <div className="px-2 pb-0.5 text-[10px] opacity-70">{lt("会话保存在本机 facet 数据目录")}</div>
-          </div>
+          {advancedOpen && (
+            <div className="space-y-1 border-t border-border/70 p-2 text-[11px] text-muted-foreground" data-testid="acp-advanced-sidebar">
+              {onOpenClassic && (
+                <button
+                  type="button"
+                  onClick={onOpenClassic}
+                  className="w-full rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted hover:text-foreground"
+                  data-testid="acp-open-classic"
+                >
+                  {lt("经典多智能体对话（dsh）→")}
+                </button>
+              )}
+              <div className="px-2 pb-0.5 text-[10px] opacity-70">{lt("会话保存在本机 facet 数据目录")}</div>
+            </div>
+          )}
         </aside>
       )}
 
       {/* Main conversation column. */}
       <section className="flex min-w-0 flex-1 flex-col bg-card/30">
         <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-1.5 border-b border-border bg-card px-3 py-1.5 md:h-12 md:flex-nowrap md:py-0">
-          <div className="flex min-w-0 max-w-full items-center gap-1">
-            <select
-              className="h-8 min-w-0 max-w-[168px] rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-ring"
-              value={headerHarnessId}
-              onChange={(e) => handleHarnessChange(e.target.value)}
-              data-testid="acp-harness-select"
-              aria-label={lt("选择 Harness")}
-              title={lt("选择 Harness（全部可用与可安装见右侧按钮）")}
-            >
-              {!selectableHarnesses.some((h) => h.id === headerHarnessId) && headerHarnessId ? (
-                <option value={headerHarnessId} disabled>
-                  {headerHarness?.label ?? headerHarnessId}
-                </option>
-              ) : null}
-              {selectableHarnesses.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.label}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => setHarnessManagerOpen(true)}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title={ltFmt("浏览全部 {{0}} 个 Harness（含 ACP Registry）", [harnesses.length])}
-              aria-label={lt("浏览全部 Harness")}
-              data-testid="acp-harness-manage"
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-            </button>
-            {activeAgentInfo ? (
-              <span
-                className="hidden max-w-[150px] items-center gap-1 truncate rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground lg:inline-flex"
-                data-testid="acp-harness-version"
-                title={[activeAgentInfo.name, activeAgentInfo.title, activeAgentInfo.version].filter(Boolean).join(" · ")}
-              >
-                {activeAgentInfo.title || activeAgentInfo.name || headerHarnessId}
-                {activeAgentInfo.version ? ` v${activeAgentInfo.version}` : ""}
-              </span>
-            ) : null}
-            <span className="mx-1 hidden h-4 w-px bg-border md:block" />
-            <select
-              className="h-8 min-w-0 max-w-[188px] rounded-lg border border-transparent bg-transparent px-2 text-xs font-medium text-foreground outline-none transition-colors hover:bg-muted focus:ring-2 focus:ring-ring disabled:opacity-60"
-              value={selectedModel}
-              onChange={(e) => void handleModelChange(e.target.value)}
-              disabled={configBusy}
-              data-testid="acp-model-select"
-              aria-label={lt("选择模型")}
-              title={
-                modelOption
-                  ? ltFmt("{{0}}：来自 Harness ACP 握手{{1}}", [modelOption.name || modelOption.id, modelOption.currentValue ? ltFmt("（当前 {{0}}）", [modelOption.currentValue]) : ""])
-                  : lt("当前 Harness 尚未上报模型配置；已有缓存提示则来自历史握手")
-              }
-            >
-              <option value="">{modelOption ? lt("默认（Harness 当前值）") : lt("默认模型")}</option>
-              {modelChoices.map((choice) => (
-                <option key={choice.value} value={choice.value} title={choice.description}>
-                  {formatConfigChoiceLabel(choice)}
-                </option>
-              ))}
-            </select>
-            {effortOption ? (
+          {advancedOpen && (
+            <div className="flex min-w-0 max-w-full items-center gap-1">
               <select
-                className="h-8 min-w-0 max-w-[132px] rounded-lg border border-transparent bg-transparent px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus:ring-2 focus:ring-ring disabled:opacity-60"
-                value={selectedEffort}
-                onChange={(e) => void handleEffortChange(e.target.value)}
-                disabled={configBusy}
-                data-testid="acp-effort-select"
-                aria-label={lt("选择思考力度")}
-                title={ltFmt("{{0}}：来自 Harness ACP 握手", [effortOption.name || lt("思考力度")])}
+                className="h-8 min-w-0 max-w-[168px] rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-ring"
+                value={headerHarnessId}
+                onChange={(e) => handleHarnessChange(e.target.value)}
+                data-testid="acp-harness-select"
+                aria-label={lt("选择 Harness")}
+                title={lt("选择 Harness（全部可用与可安装见右侧按钮）")}
               >
-                <option value="">{lt("默认")}</option>
-                {effortChoices.map((choice) => (
+                {!selectableHarnesses.some((h) => h.id === headerHarnessId) && headerHarnessId ? (
+                  <option value={headerHarnessId} disabled>
+                    {headerHarness?.label ?? headerHarnessId}
+                  </option>
+                ) : null}
+                {selectableHarnesses.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setHarnessManagerOpen(true)}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                title={ltFmt("浏览全部 {{0}} 个 Harness（含 ACP Registry）", [harnesses.length])}
+                aria-label={lt("浏览全部 Harness")}
+                data-testid="acp-harness-manage"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+              </button>
+              {activeAgentInfo ? (
+                <span
+                  className="hidden max-w-[150px] items-center gap-1 truncate rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground lg:inline-flex"
+                  data-testid="acp-harness-version"
+                  title={[activeAgentInfo.name, activeAgentInfo.title, activeAgentInfo.version].filter(Boolean).join(" · ")}
+                >
+                  {activeAgentInfo.title || activeAgentInfo.name || headerHarnessId}
+                  {activeAgentInfo.version ? ` v${activeAgentInfo.version}` : ""}
+                </span>
+              ) : null}
+              <span className="mx-1 hidden h-4 w-px bg-border md:block" />
+              <select
+                className="h-8 min-w-0 max-w-[188px] rounded-lg border border-transparent bg-transparent px-2 text-xs font-medium text-foreground outline-none transition-colors hover:bg-muted focus:ring-2 focus:ring-ring disabled:opacity-60"
+                value={selectedModel}
+                onChange={(e) => void handleModelChange(e.target.value)}
+                disabled={configBusy}
+                data-testid="acp-model-select"
+                aria-label={lt("选择模型")}
+                title={
+                  modelOption
+                    ? ltFmt("{{0}}：来自 Harness ACP 握手{{1}}", [modelOption.name || modelOption.id, modelOption.currentValue ? ltFmt("（当前 {{0}}）", [modelOption.currentValue]) : ""])
+                    : lt("当前 Harness 尚未上报模型配置；已有缓存提示则来自历史握手")
+                }
+              >
+                <option value="">{modelOption ? lt("默认（Harness 当前值）") : lt("默认模型")}</option>
+                {modelChoices.map((choice) => (
                   <option key={choice.value} value={choice.value} title={choice.description}>
                     {formatConfigChoiceLabel(choice)}
                   </option>
                 ))}
               </select>
-            ) : null}
-          </div>
+              {effortOption ? (
+                <select
+                  className="h-8 min-w-0 max-w-[132px] rounded-lg border border-transparent bg-transparent px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus:ring-2 focus:ring-ring disabled:opacity-60"
+                  value={selectedEffort}
+                  onChange={(e) => void handleEffortChange(e.target.value)}
+                  disabled={configBusy}
+                  data-testid="acp-effort-select"
+                  aria-label={lt("选择思考力度")}
+                  title={ltFmt("{{0}}：来自 Harness ACP 握手", [effortOption.name || lt("思考力度")])}
+                >
+                  <option value="">{lt("默认")}</option>
+                  {effortChoices.map((choice) => (
+                    <option key={choice.value} value={choice.value} title={choice.description}>
+                      {formatConfigChoiceLabel(choice)}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+            </div>
+          )}
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((v) => !v)}
+              aria-expanded={advancedOpen}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
+                advancedOpen
+                  ? "border-primary/40 bg-primary/10 text-primary"
+                  : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+              title={lt("展开 Harness、模型、思考力度与工作目录等执行设置")}
+              data-testid="acp-advanced-toggle"
+            >
+              <Settings2 className="h-3.5 w-3.5" aria-hidden />
+              {lt("执行设置")}
+            </button>
             <button
               type="button"
               onClick={() => setAbilityManagerOpen(true)}
@@ -2688,31 +2709,34 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
           </div>
         </header>
 
-        <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border/70 bg-card/70 px-3">
-          <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <input
-            className="h-7 min-w-0 flex-1 truncate border-0 bg-transparent px-0.5 font-mono text-[11px] text-muted-foreground outline-none placeholder:text-muted-foreground/70 focus:text-foreground"
-            value={shownCwd}
-            onChange={(e) => handleCwdChange(e.target.value)}
-            placeholder={lt("工作目录，例如 ~/repo 或 /path/to/repo")}
-            data-testid="acp-cwd-input"
-            aria-label={lt("工作目录")}
-            title={activeSession ? ltFmt("当前会话工作目录：{{0}}", [activeSession.cwd]) : lt("新会话工作目录")}
-          />
-          <span className="hidden max-w-[220px] truncate text-[11px] text-muted-foreground md:inline" title={activeSessionTitle}>
-            {activeSession ? activeSessionTitle : ""}
-          </span>
-          <button
-            type="button"
-            onClick={handleNewConversation}
-            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[11px] text-foreground transition-colors hover:bg-muted"
-            title={lt("保留当前 Harness / 模型 / 思考力度 / 工作目录，开始新对话")}
-            data-testid="acp-new-with-config"
-          >
-            <Plus className="h-3 w-3" />
-            {lt("新会话")}
-          </button>
-        </div>
+        {advancedOpen && (
+          <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border/70 bg-card/70 px-3">
+            <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <input
+              className="h-7 min-w-0 flex-1 truncate border-0 bg-transparent px-0.5 font-mono text-[11px] text-muted-foreground outline-none placeholder:text-muted-foreground/70 focus:text-foreground"
+              value={shownCwd}
+              onChange={(e) => handleCwdChange(e.target.value)}
+              placeholder={lt("工作目录，例如 ~/repo 或 /path/to/repo")}
+              data-testid="acp-cwd-input"
+              aria-label={lt("工作目录")}
+              title={activeSession ? ltFmt("当前会话工作目录：{{0}}", [activeSession.cwd]) : lt("新会话工作目录")}
+            />
+            <span className="hidden max-w-[220px] truncate text-[11px] text-muted-foreground md:inline" title={activeSessionTitle}>
+              {activeSession ? activeSessionTitle : ""}
+            </span>
+            <button
+              type="button"
+              onClick={handleNewConversation}
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[11px] text-foreground transition-colors hover:bg-muted"
+              title={lt("保留当前 Harness / 模型 / 思考力度 / 工作目录，开始新对话")}
+              data-testid="acp-new-with-config"
+            >
+              <Plus className="h-3 w-3" />
+              {lt("新会话")}
+            </button>
+          </div>
+        )}
+
 
         <div className="relative flex min-h-0 flex-1">
           <div className="flex min-w-0 flex-1 flex-col">
@@ -2747,29 +2771,32 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                     <div className="space-y-2">
                       <h2 className="text-2xl font-semibold tracking-tight">{lt("开始一段新对话")}</h2>
                       <p className="mx-auto max-w-md text-sm leading-relaxed text-muted-foreground">
-                        {lt("选一个 Harness，描述你要完成的事。回复、工具轨迹与产出会沉淀在当前会话中，随时可以回来继续。")}
+                        {lt("描述你要完成的事。回复、工具轨迹与产出会保留在当前会话中，随时可以回来继续。")}
                       </p>
                     </div>
-                    <div
-                      className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-muted-foreground"
-                      data-testid="acp-welcome-current"
-                    >
-                      <span className="inline-flex max-w-[260px] items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1" title={shownCwd || defaultCwd}>
-                        <Folder className="h-3 w-3 shrink-0" aria-hidden />
-                        <span className="truncate">{shownWorkspaceName}</span>
-                      </span>
-                      <span className="rounded-full border border-border bg-background px-2.5 py-1">
-                        {currentHarness?.label ?? lt("未选择 Harness")}
-                      </span>
-                      <span className="rounded-full border border-border bg-background px-2.5 py-1">
-                        {selectedModel || lt("默认模型")}
-                      </span>
-                      {selectedEffort ? (
-                        <span className="rounded-full border border-border bg-background px-2.5 py-1">
-                          {lt("思考")} {selectedEffort}
+                    {advancedOpen && (
+                      <div
+                        className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-muted-foreground"
+                        data-testid="acp-welcome-current"
+                      >
+                        <span className="inline-flex max-w-[260px] items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1" title={shownCwd || defaultCwd}>
+                          <Folder className="h-3 w-3 shrink-0" aria-hidden />
+                          <span className="truncate">{shownWorkspaceName}</span>
                         </span>
-                      ) : null}
-                    </div>
+                        <span className="rounded-full border border-border bg-background px-2.5 py-1">
+                          {currentHarness?.label ?? lt("未选择 Harness")}
+                        </span>
+                        <span className="rounded-full border border-border bg-background px-2.5 py-1">
+                          {selectedModel || lt("默认模型")}
+                        </span>
+                        {selectedEffort ? (
+                          <span className="rounded-full border border-border bg-background px-2.5 py-1">
+                            {lt("思考")} {selectedEffort}
+                          </span>
+                        ) : null}
+                      </div>
+                    )}
+
                     <div
                       className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-muted-foreground"
                       data-testid="acp-welcome-abilities"
@@ -2803,42 +2830,45 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                         <span className="opacity-75">{lt("未绑定能力（普通对话）；绑定后每轮自动解析并挂载能力契约")}</span>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center justify-center gap-2" data-testid="acp-harness-cards">
-                      {featuredHarnesses.map((h) => {
-                        const selected = h.id === selectedHarnessId;
-                        return (
-                          <button
-                            key={h.id}
-                            type="button"
-                            onClick={() => handleHarnessChange(h.id)}
-                            className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
-                              selected
-                                ? "border-primary/60 bg-primary/5 text-foreground"
-                                : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground"
-                            }`}
-                            data-testid={`acp-harness-card-${h.id}`}
-                          >
-                            <span className="font-medium">{h.label}</span>
-                            <span className="font-mono text-[10px] opacity-70">
-                              {h.version ? `v${h.version}` : transportLabel(h)}
-                            </span>
-                            {selected ? <Check className="h-3 w-3 text-primary" aria-hidden /> : null}
-                          </button>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        onClick={() => setHarnessManagerOpen(true)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-border px-3 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/5"
-                        data-testid="acp-harness-browse"
-                      >
-                        <LayoutGrid className="h-3.5 w-3.5" aria-hidden />
-                        {lt("全部")} {harnesses.length} {lt("个 Harness")}
-                        {registryInfo?.count ? (
-                          <span className="font-normal text-muted-foreground">· ACP Registry {registryInfo.count}</span>
-                        ) : null}
-                      </button>
-                    </div>
+                    {advancedOpen && (
+                      <div className="flex flex-wrap items-center justify-center gap-2" data-testid="acp-harness-cards">
+                        {featuredHarnesses.map((h) => {
+                          const selected = h.id === selectedHarnessId;
+                          return (
+                            <button
+                              key={h.id}
+                              type="button"
+                              onClick={() => handleHarnessChange(h.id)}
+                              className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                                selected
+                                  ? "border-primary/60 bg-primary/5 text-foreground"
+                                  : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                              }`}
+                              data-testid={`acp-harness-card-${h.id}`}
+                            >
+                              <span className="font-medium">{h.label}</span>
+                              <span className="font-mono text-[10px] opacity-70">
+                                {h.version ? `v${h.version}` : transportLabel(h)}
+                              </span>
+                              {selected ? <Check className="h-3 w-3 text-primary" aria-hidden /> : null}
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => setHarnessManagerOpen(true)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-border px-3 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/5"
+                          data-testid="acp-harness-browse"
+                        >
+                          <LayoutGrid className="h-3.5 w-3.5" aria-hidden />
+                          {lt("全部")} {harnesses.length} {lt("个 Harness")}
+                          {registryInfo?.count ? (
+                            <span className="font-normal text-muted-foreground">· ACP Registry {registryInfo.count}</span>
+                          ) : null}
+                        </button>
+                      </div>
+                    )}
+
                     <div className="text-[11px] text-muted-foreground/80">
                       {lt("当前目录已发布")} {publishedRulesCount === null ? "—" : ltFmt("{{0}} 条", [publishedRulesCount])}{lt("规则，下一轮自动注入")}
                     </div>

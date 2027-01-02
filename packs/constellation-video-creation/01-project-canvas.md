@@ -1,7 +1,7 @@
 # 01 · 项目一页纸
 
 > 槽位：① 项目一页纸 ｜ rev: 1 ｜ 更新：2026-12-28 ｜ 状态：draft
-> 领域 `video-creation`（视频创作 · 萬星 Constellation）｜ 项目 `constellation-video-creation` ｜ canonical domain `video-creation`
+> 领域 `video-creation`（视频创作 · 万星 Constellation）｜ 项目 `constellation-video-creation` ｜ canonical domain `video-creation`
 > 产品蓝图 `sources/product-blueprints/video-creation.yaml`（v4, 2026-12-15）｜ 目录快照 `sources/domains.json#video-creation`（2026-12-26T21:35:20+00:00）
 
 ## 一句话定位
@@ -52,7 +52,7 @@
 
 | 项 | 值 |
 |---|---|
-| canonical 领域 / 条线 | `video-creation` · 萬星 Constellation（`constellation`） |
+| canonical 领域 / 条线 | `video-creation` · 万星 Constellation（`constellation`） |
 | 可见性 / 状态 / 访问 | public / surface-only / login |
 | 入口 | 剧创（web · https://juchuang.finddatatech.cloud/） |
 | 蓝图版本 / 更新 | v4 / 2026-12-15（product-blueprint/v1） |

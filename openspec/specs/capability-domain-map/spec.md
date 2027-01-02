@@ -1,7 +1,7 @@
 # capability-domain-map Specification
 
 ## Purpose
-The controlled, curated map of the platform's **infrastructure capability domains** — the "整体解决方案 / overall solution" axis the materials plaza presents alongside (never inside) the material inventory. A capability domain is a plane the platform provides to agent clusters: data acquisition, crawling, legal text, document processing, video generation, coding workspace, 智语 communication, 永忆 memory, customer-service desk, 萬星 runtime & connectors, 壹座 cluster orchestration. This axis is orthogonal to the marketplace subject axis (`pack-domain-taxonomy`): that classifies what a *material* is about; this names what the *platform itself* can do.
+The controlled, curated map of the platform's **infrastructure capability domains** — the "整体解决方案 / overall solution" axis the materials plaza presents alongside (never inside) the material inventory. A capability domain is a plane the platform provides to agent clusters: data acquisition, crawling, legal text, document processing, video generation, coding workspace, 智语 communication, 永忆 memory, customer-service desk, 万星 runtime & connectors, 壹座 cluster orchestration. This axis is orthogonal to the marketplace subject axis (`pack-domain-taxonomy`): that classifies what a *material* is about; this names what the *platform itself* can do.
 
 ## Requirements
 

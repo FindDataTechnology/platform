@@ -31,3 +31,51 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-facet-surface-ia-1
+  blueprint: product-blueprints/facet.yaml
+  story: us-facet-surface-ia-rework
+  scenario: A1
+  title: 导航四门/控制台六项、旧路由兼容与五语嵌套键静态契约
+  evidenceMode: real
+  note: node scripts/test-facet-surface-ia.mjs 扫描真实源码与五语 common.json：主行四门、控制台六项（含 credentials 凭据）、个人页不点亮、canonicalHash 旧路由、locale 无 dotted 字面 key、首页/DomainsView 走 /api/abilities 已发布口径、AcpChatView advancedOpen 默认折叠。
+  tests:
+  - kind: node
+    file: scripts/test-facet-surface-ia.mjs
+- id: bind-facet-surface-ia-2
+  blueprint: product-blueprints/facet.yaml
+  story: us-facet-surface-ia-rework
+  scenario: A2
+  title: 真浏览器验证能力域已发布口径与 #/chat 执行设置折叠
+  evidenceMode: real
+  note: CI 在 FACET 壳 e2e 服务（3209）上以 Playwright 真浏览器验证能力域摘要（已发布 Ability 口径）与 #/chat 执行设置默认折叠/展开；scripts/browser-check-facet-surface-ia.mjs 依赖本机运行中的 FACET（3155），仅作手工真机巡检保留，不再挂进 unit 车道（CI lint 任务没有运行中的 3155 服务）。
+  tests:
+  - kind: playwright
+    file: e2e/facet-surface-ia.spec.js
+    titleIncludes: 能力域摘要
+  - kind: playwright
+    file: e2e/facet-surface-ia.spec.js
+    titleIncludes: "#/chat 默认折叠执行设置"
+- id: bind-facet-surface-ia-3
+  blueprint: product-blueprints/facet.yaml
+  story: us-facet-surface-ia-rework
+  scenario: A3
+  title: Playwright fast E2E：导航/legacy、domains 摘要、chat 折叠
+  evidenceMode: mixed
+  visual: true
+  note: e2e/facet-surface-ia.spec.js 三条用例在 FACET 壳 e2e 服务（3209）上验证主行四门与控制台六项、旧 hash 跳转、能力域 45 已发布/73 规划摘要、#/chat 执行设置默认折叠与展开；本地缺 chromium_headless_shell 时以 PW_CHANNEL=chrome 运行（3 passed），CI 默认 chromium。
+  tests:
+  - kind: playwright
+    file: e2e/facet-surface-ia.spec.js
+    titleIncludes: 主行四门
+- id: bind-facet-surface-ia-4
+  blueprint: product-blueprints/facet.yaml
+  story: us-facet-surface-ia-rework
+  scenario: A4
+  title: chat-entry 与 fleets 前端既有回归
+  evidenceMode: mock
+  note: node --test facet/web/src/chat-entry.test.mjs scripts/test-facet-fleets-frontend.mjs 断言匿名 primaryNav 改为 [chat, abilities, solutions]、fleets 不再作为导航入口且 #/fleets 兼容跳到 #/tide；29 tests pass。
+  tests:
+  - kind: node
+    file: facet/web/src/chat-entry.test.mjs
+  - kind: node
+    file: scripts/test-facet-fleets-frontend.mjs

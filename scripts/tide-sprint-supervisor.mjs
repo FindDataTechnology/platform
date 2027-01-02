@@ -41,6 +41,10 @@ const storeDir = env.FACET_SPRINT_DIR ? path.resolve(env.FACET_SPRINT_DIR) : pat
 const supervisorPidFile = path.join(dispatchDir, "sprint-supervisor.pid");
 const runnerPidFile = path.join(dispatchDir, "sprint-runner.pid");
 const runnerStateFile = path.join(dispatchDir, "sprint-runner.json");
+// workstream 冷却（harness 熔断 10 分钟等）要跨 supervisor 重启存活：runtime
+// 滚版 / launchd 重起 supervisor 后 state 内存清空，以前就立刻又拉起 loop
+// （实测 2027-01-02 01:24 滚版后冷却被无视）。落盘在 dispatchDir 里。
+const cooldownStateFile = path.join(dispatchDir, "sprint-supervisor-cooldown.json");
 const runnersStateFile = path.join(dispatchDir, "sprint-runners.json");
 const workstreamRunnerFile = path.join(dispatchDir, "workstream-runners.json");
 const workstreamsDir = path.join(dispatchDir, "workstreams");
@@ -102,8 +106,40 @@ const state = {
   cooldownUntil: 0,
   lastMode: null,
   lastTickAt: null,
-  workstreamCooldown: {},
+  workstreamCooldown: loadWorkstreamCooldowns(),
 };
+
+/** 读回落盘的 workstream 冷却（只保留还没过期的）；文件不存在/坏了 → {}。 */
+function loadWorkstreamCooldowns() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(cooldownStateFile, "utf8"));
+    const raw = saved?.workstreamCooldown && typeof saved.workstreamCooldown === "object" ? saved.workstreamCooldown : {};
+    const now = Date.now();
+    const out = {};
+    for (const [id, until] of Object.entries(raw)) {
+      const n = Number(until);
+      if (n > now) out[id] = n;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** 设一个 workstream 的冷却（写到该时刻的 epoch ms）并落盘。 */
+function setWorkstreamCooldown(wsId, until) {
+  if (!wsId) return;
+  const now = Date.now();
+  const next = {};
+  for (const [id, t] of Object.entries(state.workstreamCooldown || {})) {
+    if (Number(t) > now) next[id] = Number(t);
+  }
+  next[wsId] = until;
+  state.workstreamCooldown = next;
+  try {
+    writeJsonAtomic(cooldownStateFile, { workstreamCooldown: next, supervisorPid: process.pid, updatedAt: now });
+  } catch { /* best effort */ }
+}
 
 function log(line) {
   console.log(`${new Date().toISOString()} [sprint-supervisor] ${line}`);
@@ -416,8 +452,10 @@ function spawnWorkstreamRunner({ runId, workstreamId, repoDir, mode, capacity: r
   const entry = { runId, workstreamId, pid: child.pid, mode: mode || null, startedAt, logFile: wsLogFile, supervisorPid: process.pid, verifyCommand: runVerifyCommand || null };
   runners.set(runId, entry);
   writeWorkstreamRunners(runners);
+  let tail = "";
   const onData = (chunk) => {
     try { logStream.write(chunk); } catch { /* ignore */ }
+    tail = (tail + chunk.toString("utf8")).slice(-256 * 1024);
   };
   child.stdout.on("data", onData);
   child.stderr.on("data", onData);
@@ -431,8 +469,17 @@ function spawnWorkstreamRunner({ runId, workstreamId, repoDir, mode, capacity: r
       writeWorkstreamRunners(current);
     }
     const elapsed = Date.now() - startedAt;
-    log(`workstream runner exited workstream=${workstreamId} run=${runId} code=${code ?? signal} elapsed=${Math.round(elapsed / 1000)}s`);
-    if (workstream?.id) state.workstreamCooldown = { ...(state.workstreamCooldown || {}), [workstream.id]: Date.now() + (code === 0 ? 2000 : 30000) };
+    // 冷却不能只看退出码：loop 最后一行 JSON 里的 systemicPause（harness 级熔断，
+    // 例 doubao 共享 js-service 起不来的 10 分钟冷却）得照它等，否则一退出就
+    // 2 秒重起，把冷却吃光、整轮空转（实测 2027-01-02 06:49–08:46 空转了几十轮）。
+    const parsed = parseJsonLine(tail);
+    const rec = readJson(path.join(storeDir, `${runId}.json`));
+    let cooldownMs = code === 0 ? 2000 : 30000;
+    let reason = code === 0 ? "completed" : `exit_${code ?? signal ?? "unknown"}`;
+    const pauseCd = systemicPauseCooldown(parsed, rec);
+    if (pauseCd) { cooldownMs = pauseCd.cooldownMs; reason = pauseCd.reason; }
+    log(`workstream runner exited workstream=${workstreamId} run=${runId} code=${code ?? signal} elapsed=${Math.round(elapsed / 1000)}s reason=${reason} cooldown=${Math.round(cooldownMs / 1000)}s`);
+    if (workstream?.id) setWorkstreamCooldown(workstream.id, Date.now() + cooldownMs);
   };
   child.on("error", (err) => settle(null, String(err?.message || "error")));
   child.on("close", (code, signal) => settle(code, signal));
@@ -446,6 +493,20 @@ function parseJsonLine(stdout) {
     try { parsed = JSON.parse(lines[i]); break; } catch { /* keep looking */ }
   }
   return parsed;
+}
+
+// sprint loop 退出时的 systemPause 冷却（tide / workstream 两条路径共用）。
+// harness_unavailable（例 doubao 共享 js-service 起不来）按 loop 给的 harness
+// 级 cooldownMs（默认 10 分钟，夹 60s..1h）；其它 systemic 熔断 60s。
+// 返回 null 表示不是熔断退出。
+function systemicPauseCooldown(parsed, rec) {
+  const pause = parsed?.systemicPause ?? null;
+  if (!pause && rec?.status !== "paused_systemic_acp") return null;
+  const wanted = Number(pause?.cooldownMs);
+  if (pause?.reason === "harness_unavailable" && Number.isFinite(wanted) && wanted > 0) {
+    return { cooldownMs: Math.min(Math.max(wanted, 60000), 60 * 60 * 1000), reason: "paused_harness_unavailable" };
+  }
+  return { cooldownMs: 60000, reason: "paused_systemic_acp" };
 }
 
 async function runFacetJson(args, timeoutMs = 180000, { cwd = null, env: childEnv = null } = {}) {
@@ -611,8 +672,14 @@ async function tickWorkstreams(workstreams) {
       continue;
     }
     const active = records.filter((r) => r.workstreamId === ws.id && isUnfinished(r));
+    // 冷却期（harness 熔断 10 分钟 / 无缺口等）里不重起 unfinished run 的
+    // runner：以前只在 needsMore 分支看 workstreamCooldown，这条「有 run 没
+    // runner」的路径不看，熔断退出后 2 秒就又拉起一轮，冷却形同虚设。
+    const coolingUntil = Number(state.workstreamCooldown?.[ws.id] || 0);
+    const cooling = Date.now() < coolingUntil;
     for (const rec of active) {
       if (runners.has(rec.sprintId)) continue;
+      if (cooling) break;
       const baseCapacity = ws.strategy === "per-item" || rec.runKind === "item"
         ? 1
         : clampConcurrency(ws.maxSlots, slotTarget, slotTarget);
@@ -671,11 +738,11 @@ async function tickWorkstreams(workstreams) {
       });
       const parsed = res.parsed;
       if (!res.ok) {
-        state.workstreamCooldown = { ...(state.workstreamCooldown || {}), [ws.id]: Date.now() + 60000 };
+        setWorkstreamCooldown(ws.id, Date.now() + 60000);
         log(`workstream tick failed ${ws.id}: ${res.error || "no output"}`);
       } else if (!parsed.created?.length) {
         const wait = parsed.reason === "no_gaps" ? 600000 : 30000;
-        state.workstreamCooldown = { ...(state.workstreamCooldown || {}), [ws.id]: Date.now() + wait };
+        setWorkstreamCooldown(ws.id, Date.now() + wait);
       } else {
         for (const c of parsed.created) {
           spawnWorkstreamRunner({
@@ -805,18 +872,12 @@ function spawnRunner({ sprintId, reuse, runCapacity = capacity }) {
     if (err) { cooldownMs = 60000; reason = "spawn_error"; }
     else if (code !== 0) { cooldownMs = 60000; reason = `exit_${code ?? signal ?? "unknown"}`; }
     else if (parsed?.lowDisk || rec?.status === "paused_low_disk") { cooldownMs = 180000; reason = "paused_low_disk"; }
-    else if (parsed?.systemicPause || rec?.status === "paused_systemic_acp") {
+    else if (systemicPauseCooldown(parsed, rec)) {
       // harness 运行时不可用（例：doubao 共享服务起不来）：runner 在 systemicPause
       // 里给了 cooldownMs（harness 级停顿），按它等，不再 60s 就重启试探。
-      const pause = parsed?.systemicPause ?? {};
-      const wanted = Number(pause.cooldownMs);
-      if (pause.reason === "harness_unavailable" && Number.isFinite(wanted) && wanted > 0) {
-        cooldownMs = Math.min(Math.max(wanted, 60000), 60 * 60 * 1000);
-        reason = "paused_harness_unavailable";
-      } else {
-        cooldownMs = 60000;
-        reason = "paused_systemic_acp";
-      }
+      const pauseCd = systemicPauseCooldown(parsed, rec);
+      cooldownMs = pauseCd.cooldownMs;
+      reason = pauseCd.reason;
     }
     else if (parsed?.skipped && parsed?.reason === "no runnable packets") {
       const hasWork = (rec?.packets ?? []).some((p) => ["queued", "running", "interrupted", "awaiting_integration"].includes(p.status));
@@ -1008,8 +1069,19 @@ process.on("unhandledRejection", (err) => { log(`unhandled: ${err?.stack || err}
 
 log(`up pid=${process.pid} repo=${repo} store=${storeDir} mode=${readMode()} devMode=${readDevMode()} capacity=${capacity} limit=${limit} facetCli=${facetCli}`);
 try {
-  const swept = sweepOrphanLeases({ dispatchDir, removeWorktrees: true });
-  if (swept.swept.length) log(`startup worktree lease sweep: released=${swept.swept.length} active=${swept.active}`);
+  // Keep checkouts of resumable packets even if their old runner's lease is
+  // orphaned: the next `sprint loop` resumes the same ACP session in this
+  // worktree with "继续", so sweeping it here would destroy uncommitted WIP.
+  const keepWorktrees = new Set();
+  const resumable = new Set(["running", "queued", "interrupted", "verify_failed", "blocked", "needs_attention", "awaiting_integration"]);
+  for (const rec of readRecords()) {
+    for (const pkt of rec?.packets ?? []) {
+      if (!pkt?.worktree) continue;
+      if (resumable.has(pkt.status)) keepWorktrees.add(path.resolve(pkt.worktree));
+    }
+  }
+  const swept = sweepOrphanLeases({ dispatchDir, removeWorktrees: true, keepWorktrees });
+  if (swept.swept.length) log(`startup worktree lease sweep: released=${swept.swept.length} kept=${swept.swept.filter((l) => l.worktreeKept).length} active=${swept.active}`);
 } catch (err) {
   log(`startup worktree lease sweep failed: ${err?.message ?? err}`);
 }

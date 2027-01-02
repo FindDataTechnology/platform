@@ -54,7 +54,7 @@
       }
     }
   },
-  "version": "1.1.0",
+  "version": "1.1.1",
   "owner": "finddata/commercial-analysis",
   "domain": "commercial-analysis",
   "contract": {
@@ -79,5 +79,14 @@
   ],
   "permissions": [
     "market.valuation.read"
-  ]
+  ],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Explicit manual policy for legacy criteria verifier_refs; the refs are acceptance criteria strings, not an executable deterministic verifier."
+  }
 }

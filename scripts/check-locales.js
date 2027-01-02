@@ -188,7 +188,7 @@ if (errors) {
 // 11-18 的 `zhiyu.event.im_delivery_failed` 就是这么漏到生产屏幕上的。棘轮把
 // 「永远绿的告警」换成「一次记账、之后一步不许退」。
 // 两个源树共用同一套 locale 资源：`web/src`（壹座主应用）和 `facet/web/src`
-// （谦面壳；通过 `@` 别名引入 web/src 的 i18n）。只扫前者会让谦面子树的裸键
+// （FACET 壳；通过 `@` 别名引入 web/src 的 i18n）。只扫前者会让 FACET 子树的裸键
 // 一路绿灯（真实事故：CurateView 的 common.search / facetCurate.loading）。
 // 每个源树按**它自己的** locale 资源判定。web 与 facet 共用 web/src/locales
 // （facet 通过 @ 别名引入 web/src 的 i18n）；Expo app 有自己的
@@ -341,7 +341,7 @@ const DYNAMIC_KEY_VALUES = {
   // tide 波次泳道（add-tide-coding-domain 4.5）：簇状态三态 + 升级处置三档
   "console.wave.status.": ["ready", "claimed", "merged"],
   "console.wave.escalationMode.": ["block-until-human", "record-and-continue", "silent"],
-  // 谦面领域卡徽章：DomainsView 的 accessLabel(cls) 拼 cardEvidenceState 分类
+  // FACET 领域卡徽章：DomainsView 的 accessLabel(cls) 拼 cardEvidenceState 分类
   // （available/stale/login/tool/internal/web/none/unknown 各自一义）。登记以免动态键漏检。
   "facetDomains.access.": ["available", "stale", "login", "tool", "internal", "web", "none", "unknown"],
   // 方案详情共享体（DomainSolutionView）的 12 个 face kind；动态键 t(`domainsPage.face.${kind}`)。

@@ -50,8 +50,13 @@ export const DEFAULT_CONFIG = {
   healthTimeoutSec: 60,
   healthPollMs: 1000,
   // Self-protection: refuse to build when the runtime volume drops below this
-  // watermark. 4 GiB leaves room for the broker/PG logs and a release clone.
-  minFreeBytes: 4 * 1024 * 1024 * 1024,
+  // watermark. 1 GiB is enough here because **releases are built in GitHub CI**
+  // (snapshot pump → facet-image → ccr) and this lane only materialises a
+  // release; the 4 GiB default was from when the local lane also built images,
+  // and it wedged the sync on a machine whose volume hovers at 1.5–3 GiB
+  // (measured 2027-01-02: "disk free 1.5 GiB < 4.0 GiB watermark; skipping build").
+  // Raise it (config or --min-free-bytes) if you re-enable local image builds.
+  minFreeBytes: 1024 * 1024 * 1024,
   leaseTtlMs: 45000,
   leaseHeartbeatMs: 10000,
   rollbackHistoryLimit: 10,

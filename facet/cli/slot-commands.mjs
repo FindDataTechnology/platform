@@ -1,7 +1,7 @@
 // `facet slots <show|leases>` — 本机槽位总量与额度占用。
 //
-// 槽位是 FACET 的本机资源：这台机器一次能并行跑多少个 ACP 槽位，
-// 由 FACET 定总量（FACET_SLOT_TOTAL / 硬件上限），Tide 的 workstream 领额度。
+// 槽位是千面（FACET）的本机资源：这台机器一次能并行跑多少个 ACP 槽位，
+// 由千面定总量（FACET_SLOT_TOTAL / 硬件上限），Tide 的 workstream 领额度。
 // 这条命令把「总量 / 已派额度 / 租约 / 现场会话数」摊开，便于核对是否超配。
 
 import os from "node:os";

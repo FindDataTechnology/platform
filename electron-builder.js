@@ -113,7 +113,7 @@ const extraResources = [
     filter: ["**/*", "!*.tar.gz"],
   },
 ];
-// 萬星词元 Windows 原生直装依赖（v0.12）：由 scripts/prepare-ciyuan-win32.mjs 生成，
+// 万星词元 Windows 原生直装依赖（v0.12）：由 scripts/prepare-ciyuan-win32.mjs 生成，
 // 目录存在才随安装包携带（不进 git）。
 if (existsSync("resources/ciyuan")) {
   extraResources.push({

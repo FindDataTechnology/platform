@@ -3,7 +3,7 @@ import { pinLocaleEn } from "./helpers.js";
 
 // App center sentinel (openspec: app-center-unified-grid 5.x): nav
 // reachability, ONE grid with brand-ordered cards (brand cards + the bundled
-// catalog products 壹座·Packs / 萬星·词元 / 萬星·连接器), the platform-self
+// catalog products 壹座·Packs / 万星·词元 / 万星·连接器), the platform-self
 // card has no outbound link, early lines wear the honest badge, outbound
 // links carry the right hrefs, the embedded product routes in-app, and the
 // connection badges / connect actions follow /api/connections. The hermetic
@@ -155,7 +155,7 @@ test("fresh store: seven cards disconnected with connect actions; two brand card
     );
     await expect(page.getByTestId(`app-card-${id}-connect`)).toBeVisible();
   }
-  // 壹座 and 萬星 are brand umbrellas: no badge, no connect action.
+  // 壹座 and 万星 are brand umbrellas: no badge, no connect action.
   await expect(page.getByTestId("app-card-yizuo-connection-badge")).toHaveCount(0);
   await expect(page.getByTestId("app-card-yizuo-connect")).toHaveCount(0);
   await expect(page.getByTestId("app-card-wanxing-connection-badge")).toHaveCount(0);

@@ -2334,31 +2334,32 @@
     },
     "entries": {
       "intro": "紹介",
-      "packs": "エージェント市場",
+      "packs": "ソリューション市場",
       "mcp": "MCP とスキル",
       "docs": "ガイド",
       "studio": "作成スタジオ",
       "fleets": "マイチーム",
-      "tide": "Tide ボード",
+      "tide": "Tide ビルド",
       "dashboards": "ワークベンチ",
       "catalog": "カタログ",
-      "domains": "領域",
+      "domains": "能力ドメイン",
       "objects": "ソリューションオブジェクト",
       "abilities": "ケイパビリティカタログ",
       "recruitment": "求人",
-      "mypacks": "マイチャート",
+      "mypacks": "マイソリューション",
       "rbac": "権限と判断",
       "comm": "交流センター",
-      "infra": "インフラ",
+      "infra": "実行観測",
       "expose": "外部公開",
-      "home": "ワークスペース"
+      "home": "ワークスペース",
+      "credentials": "認証情報"
     },
     "account": {
       "menuLabel": "アカウント",
       "mine": "マイ公開",
       "curate": "コンテンツ運用",
       "settings": "設定",
-      "mypacks": "マイチャート"
+      "mypacks": "マイソリューション"
     },
     "langLabel": "言語",
     "conversation": {
@@ -5287,8 +5288,8 @@
     "saving": "保存中…"
   },
   "facetDomains": {
-    "title": "ドメイン別ソリューション",
-    "subtitle": "計画中の各ドメインを一つの入口として、製品ライン別にまとめています。「すぐ使えるか」はブラウザが実際に得られるものに従って表示し、ツール面／API のカードはエージェントから呼び出せます — デモ用サンドボックスで一行で試せます。",
+    "title": "能力ドメイン",
+    "subtitle": "製品ライン別の能力ドメインビュー。各ドメインに公開済みのバージョン管理 Ability を表示し、未構築の青図宣言は計画上のギャップとしてのみ示します。",
     "access": {
       "public": "開く",
       "login": "ログインが必要",
@@ -5303,7 +5304,7 @@
     },
     "errorLoad": "現在、ドメインカタログは利用できません。",
     "notFound": "ドメインが見つかりません。",
-    "backAll": "← すべてのドメイン別ソリューション"
+    "backAll": "← すべての能力ドメイン"
   },
   "facetMine": {
     "title": "マイ公開",
@@ -8921,17 +8922,18 @@
     "resources": "リソース",
     "dashboards": "ダッシュボード",
     "console": "コンソール",
-    "consoleHint": "制作スタジオ／チーム／基盤層／権限／交流／設定",
-    "groupHint": "このグループの他の入口"
+    "consoleHint": "Tide ビルド、実行観測、外部公開、権限と判断、交流センター",
+    "groupHint": "このグループの他の入口",
+    "solutions": "ソリューション"
   },
   "facetHome": {
     "title": "ワークスペース",
     "greeting": "おかえりなさい、{{email}}",
-    "subtitle": "ダッシュボード・能力・データはここから。組み立ては「リソース」、運用と統制は「コンソール」にあります。",
+    "subtitle": "現在の作業と成果から能力・ソリューションへ。構築は「Tide ビルド」、運用と統制は「コンソール」にあります。",
     "actions": {
       "dashboards": "ダッシュボードを開く",
       "abilities": "能力を見る",
-      "packs": "エージェント市場"
+      "packs": "ソリューション市場"
     },
     "stats": {
       "label": "規模の概要",

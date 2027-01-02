@@ -4,7 +4,7 @@
 // → `{fleetId, state, consoleSlug}` or `null`.
 //
 // Red-before: the facet only had `/api/fleets/by-source`, so the shared
-// `fetchConsoleHandle` worked on 谦面 and 404'd on 壹座 (the pack dashboard
+// `fetchConsoleHandle` worked on FACET and 404'd on 壹座 (the pack dashboard
 // rendered on one host and read "no team" on the other).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";

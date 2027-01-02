@@ -1,4 +1,4 @@
-// ciyuan-account-credentials.js — the user's 词元 (萬星·词元) account binding
+// ciyuan-account-credentials.js — the user's 词元 (万星·词元) account binding
 // (ciyuan-account-lane, design D4/D5).
 //
 // One server-minted long-lived `sk-` key per identity: the connect route logs

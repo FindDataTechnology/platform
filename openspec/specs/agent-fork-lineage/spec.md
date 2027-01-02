@@ -57,7 +57,7 @@ A surface presenting a forked agent SHALL be able to show its lineage ("forked f
 
 ### Requirement: Cross-domain fork writes land in the user's cell only
 
-The fork affordance on the facet (谦面) surface SHALL be a deep link: activating it on facet routes the user to 壹座 (Logto SSO as today) where the fork is materialized in their cell. facet SHALL NOT perform the fork write itself; cell-side authoring remains a 壹座 surface.
+The fork affordance on the facet (FACET) surface SHALL be a deep link: activating it on facet routes the user to 壹座 (Logto SSO as today) where the fork is materialized in their cell. facet SHALL NOT perform the fork write itself; cell-side authoring remains a 壹座 surface.
 
 #### Scenario: Fork from facet
 

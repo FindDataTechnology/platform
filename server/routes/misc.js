@@ -989,8 +989,8 @@ export function registerMiscRoutes(ctx) {
     };
 
     const items = [
-      fromStatus("registry", "谦面·工具市场", registryCredentials.status(email)),
-      fromStatus("facet-market", "谦面市场（设备配对）", facetMarketCredentials.status(email)),
+      fromStatus("registry", "FACET·工具市场", registryCredentials.status(email)),
+      fromStatus("facet-market", "FACET 市场（设备配对）", facetMarketCredentials.status(email)),
     ];
 
     // Connector is multi-slot: any live slot counts as connected; slots that
@@ -998,10 +998,10 @@ export function registerMiscRoutes(ctx) {
     const slots = connectorCredentials.listForClient(email);
     const connectorItem =
       slots.some((s) => s.connected)
-        ? entry("connector", "萬星·连接器", "connected")
+        ? entry("connector", "万星·连接器", "connected")
         : slots.length > 0
-          ? entry("connector", "萬星·连接器", "stale", "stale")
-          : entry("connector", "萬星·连接器", "disconnected");
+          ? entry("connector", "万星·连接器", "stale", "stale")
+          : entry("connector", "万星·连接器", "disconnected");
     // Binding projection (add-connector-bindings 6.1): what the user's packs
     // DECLARE, resolved per binding, so the card can say "N packs need M
     // bindings, K unresolved" and deep-link each one. Built field-by-field on
@@ -1022,7 +1022,7 @@ export function registerMiscRoutes(ctx) {
     }
     // 词元账号 (ciyuan-account-lane): replaces the retired line-wanxing-caller entry —
     // the account key (or a legacy pasted caller key) is one connection, one card.
-    items.push(fromStatus("ciyuan-account", "萬星·词元", ciyuanAccountCredentials.status(email)));
+    items.push(fromStatus("ciyuan-account", "万星·词元", ciyuanAccountCredentials.status(email)));
     items.push(fromStatus("paper-trading", "柏讯·模拟交易", paperTradingCredentials.status(email)));
 
     // Search: the user's own key serves first, then the deployment's shared
@@ -1303,13 +1303,13 @@ export function registerStaticAndFallback(ctx) {
   // hashed assets live forever — same leaf module the gateway uses, so the
   // two servers cannot drift.
   // index: false —— 让「/」也走下面的 SPA 兜底路由，否则 express.static 会把
-  // dist/index.html 原样吐出去，匿名访客照样挂萬星副驾、也拿不到 Vary: Cookie。
+  // dist/index.html 原样吐出去，匿名访客照样挂万星副驾、也拿不到 Vary: Cookie。
   // 其余静态文件（含 /index.html 这个具体文件名）行为不变。
   app.use(express.static(WEB_DIST, { index: false, setHeaders: (res, filePath) => applySpaHeaders(res, filePath) }));
   // SPA fallback: any GET that isn't an API route, proxy path, or static asset
   // serves index.html so the client router handles it. `assets/` stays excluded
   // so a missing bundle 404s instead of silently returning index.html.
-  // 登录页壳不发萬星跨线副驾 loader（同 gateway/index.js：匿名第一屏不挂副驾，
+  // 登录页壳不发万星跨线副驾 loader（同 gateway/index.js：匿名第一屏不挂副驾，
   // 少拉 wanxing 两个脚本 ≈119KB）。
   app.get(/^\/login\/?$/, (_req, res) => {
     // 共享缓存按 Cookie 区分：登录页壳始终是裁剪壳（不挂副驾），但同一 URL 对带会话的
@@ -1324,7 +1324,7 @@ export function registerStaticAndFallback(ctx) {
     }
   });
   app.get(/^\/(?!api\/|external\/|assets\/).*/, (req, res) => {
-    // 匿名访客（没有 paas_session）拿裁剪壳：不挂萬星副驾，省 ≈119KB 首屏 JS，也
+    // 匿名访客（没有 paas_session）拿裁剪壳：不挂万星副驾，省 ≈119KB 首屏 JS，也
     // 避免匿名态副驾打 wanxing packs 接口留 401/409/429。登录态原样下发完整壳。
     res.setHeader("Vary", "Cookie");
     if (!hasBrowserSession(req.headers.cookie)) {

@@ -78,13 +78,14 @@ test("catalog includes built-in boards even when no pack has a dashboard", async
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
   const builtins = res.body.dashboards.filter((d) => d.source === "builtin");
-  assert.deepEqual(builtins.map((d) => d.id), ["observability", "connector", "artifacts", "tide-sprint", "tide-human-board"]);
-  // observability.html was retired — the board lives in the workbench spec, so the catalog exposes no external href.
+  assert.deepEqual(builtins.map((d) => d.id), ["observability", "fleet", "connector", "artifacts", "tide-sprint", "tide-human-board"]);
+  // observability.html / fleet have no standalone page — their boards live in the workbench spec, so the catalog exposes no external href.
   assert.equal(builtins[0].href, "");
-  assert.equal(builtins[1].href, "/connector");
-  assert.equal(builtins[2].href, "/artifacts");
-  assert.equal(builtins[3].href, "/sprint");
-  assert.equal(builtins[4].href, "#/tide");
+  assert.equal(builtins[1].href, "");
+  assert.equal(builtins[2].href, "/connector");
+  assert.equal(builtins[3].href, "/artifacts");
+  assert.equal(builtins[4].href, "/sprint");
+  assert.equal(builtins[5].href, "#/tide");
   assert.equal(res.body.store, undefined);
   assert.equal(res.body.error, undefined);
 });
@@ -113,7 +114,7 @@ test("store not ready → built-ins still listed, honest store reason", async ()
   const res = await callCatalog({ db: mockDb({ ready: false }) });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
-  assert.equal(res.body.dashboards.filter((d) => d.source === "builtin").length, 5);
+  assert.equal(res.body.dashboards.filter((d) => d.source === "builtin").length, 6);
   assert.equal(res.body.dashboards.filter((d) => d.source === "pack").length, 0);
   assert.deepEqual(res.body.store, { ready: false, reason: "store_not_ready" });
 });
@@ -122,7 +123,7 @@ test("installed packs unreadable → built-ins still usable, error reason is sur
   const res = await callCatalog({ db: mockDb({ ready: true, listThrows: true }) });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
-  assert.equal(res.body.dashboards.filter((d) => d.source === "builtin").length, 5);
+  assert.equal(res.body.dashboards.filter((d) => d.source === "builtin").length, 6);
   assert.equal(res.body.error?.reason, "installed_packs_unreadable");
   assert.equal(typeof res.body.error?.detail, "string");
   assert.ok(res.body.error.detail.length <= 200);

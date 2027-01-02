@@ -78,7 +78,7 @@ export default defineConfig({
         // autoplay gate (so the 朗读 player's play() resolves headlessly).
         //
         // Third-party resolution is refused outright: web/index.html and
-        // facet/web/index.html both carry the LIVE 萬星 copilot loader, whose
+        // facet/web/index.html both carry the LIVE 万星 copilot loader, whose
         // cross-site iframe is `position:fixed; bottom:0; right:0` with a
         // protocol-owned z-index — in a headless run it covers the bottom-right
         // corner of EVERY page and swallows clicks there ("<iframe title="助手">

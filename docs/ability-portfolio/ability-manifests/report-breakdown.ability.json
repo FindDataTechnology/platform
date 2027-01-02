@@ -1,0 +1,32 @@
+{
+  "schema": "ability/1",
+  "id": "report-breakdown",
+  "name": "研报与公告拆解",
+  "description": "拆解公告与研报要点，提取事件、财务、产业链与预期差线索，形成可追溯的研报拆解稿。",
+  "owner": "finddata/investment-research",
+  "domain": "investment-research",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "拆解公告与研报要点，提取事件、财务、产业链与预期差线索，形成可追溯的研报拆解稿。",
+    "boundary": "迁移自 web/public/domains.json（domain=investment-research, packId=egaYyOaZVTf0FWlLvaGAQA）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "report-breakdown",
+      "content": "---\nname: report-breakdown\ndescription: 研报拆解。当用户给一份研究报告/公告/卖方研报，要求提取其观点、评级、关键假设、风险与可信度时使用。逐条给「结论—证据—反证—可信度」，每个数字带来源与期数；只拆解不新造观点，不把卖方评级当事实；原文经通道 A（披露/公告）取，取不到如实标注。\n---\n\n<!-- ATTRIBUTION\n  source_repo: 原生编写（结构借鉴 AlphaGBM/skills 的 report-breakdown「结论+证据+反证+可信度」输出形态；正文、接线、口径纪律均为柏讯原生，未复制其技能文本，不依赖其 run.py / 后端）\n  source_skill: 原生（仅借鉴输出结构，未复制上游技能文本）\n  source_license: 原生（被借鉴上游为 MIT，仅借结构）\n  data_binding: 通道 A（柏讯服务端披露/公告）—— mcp__fd-cn-report__list_filings / get_filing / get_section / search_reports / get_company / list_report_types；\n    mcp__fd-open-data-mcp__resolve_entity / get_entity / list_entities\n-->\n\n# 柏讯 · 研报拆解\n\n## 口径声明（每次输出都要带）\n- **来源 + 数据期数**：每个数字/评级都标来源工具与期数（as_of），缺则「未取得」。\n- 原文出处：报告标识 + 发布日；只拆解读到的内容，**不虚构未读到章节**。\n\n## 硬规则\n1. **只拆解、不新造**：提取原文的观点/评级/假设/风险，**不添加原报告中不存在的判断**；原报告没说清的地方标「原文未说明」。\n2. **评级≠事实**：卖方/机构评级只作为「原文观点」转述，附其依据与日期；不得当作客观事实或投资建议。\n3. **每条结论配证据与反证**：给出支持证据（原文锚点）与最强反证/可证伪条件；找不到反证写「未提供反证」（不等于没有）。\n4. **可信度定性分档**：`高`（有原文数字锚点+方法透明）/`中`（有依据但口径不全）/`低`（纯观点/无出处），不得给伪精确分数。\n5. **不臆造**：原文取不到→「未取得（通道不可达/无全文）」，不得用摘要当全文、不得补写数字。\n\n## 流程\n1. **定位原文（通道 A）**：`mcp__fd-open-data-mcp__resolve_entity` 锁公司 → `mcp__fd-cn-report__list_filings`/`search_reports` 找报告 → `get_filing`/`get_section` 取正文/关键章节。\n2. **结构化提取**：观点一句话、评级（含机构/日期）、关键假设清单、风险清单、目标价/预测（带期数与币种）。\n3. **逐条锚定**：每条结论挂原文位置；数字标来源+期数。\n4. **反证与可证伪**：为每条主结论写「什么情况会推翻它」；原文未给则标注。\n5. **可信度分档 + 缺口**：逐条给高/中/低；列缺口（缺哪章、为什么、可取的路径）。\n\n## 降级\n- 无全文（仅摘要/标题）→ 明示「仅有摘要级信息」，不产全文级结论。\n- 通道 A 不可用 → 「未取得原文（通道不可达）」，只交付框架与缺口，不编造。\n\n## 防编造硬约束\n- ❌ 不得虚构原文观点、数字、评级、目标价；不得把摘要当全文；不得把评级当事实；不得给伪精确可信度分数。\n- ❌ 每个数字缺「来源或期数」即不得进正文。\n\n> **免责声明**：本技能输出为对**他人研报的转述与结构化拆解**，非原创研究、不构成投资建议；所有内容以原文为准，未取得部分如实标注。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Restored from the live FACET registry manifest; the source manifest declares no deterministic verifier. Labels require human or ai_reviewer review, not deterministic gold."
+  }
+}

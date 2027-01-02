@@ -424,9 +424,11 @@ bindings:
     scenario: ac-lfb-1
     title: 本地 facet dashboard 打开 /tide 即见本机台账
     evidenceMode: mixed
-    note: Playwright 访问真实启动的本机 facet shell（默认 3209）并走真实 /tide -> #/tide 路由渲染，数据接口由 route mock 提供确定性台账夹具；截图与录屏随证据模式留存。
+    note: Playwright 访问真实启动的本机 facet shell（默认 3209）并走真实 /tide -> #/tide 路由渲染，数据接口由 route mock 提供确定性台账夹具；截图与录屏随证据模式留存。另有纯函数测试（boardWebDist）验证源码 index.html 不算壳、facet/web/dist 与 web/dist 被采纳、FACET_WEB_DIST 优先且缺 index.html 返回 null。
     visual: true
     tests:
+      - kind: node
+        file: scripts/test-facet-local-board.mjs
       - kind: playwright
         file: e2e/tide-verification-historical-visual.spec.js
         titleIncludes: Tide 本地看板打开 /tide 即见本机台账骨架
@@ -711,3 +713,16 @@ bindings:
         file: scripts/test-cron-interruption-turn-event.mjs
       - kind: node
         file: scripts/test-queue-staleness.mjs
+
+  - id: bind-facet-work-domain-ownership-multi-node
+    blueprint: product-blueprints/facet-core.yaml
+    story: us-facet-work-multi-node
+    scenario: ac-fwmn-1
+    title: 领域虚拟归属与多模式调度（owner/pool/overflow），归属变更下一次领取即生效
+    evidenceMode: mixed
+    note: 扩展现有多机 work 验收场景：内存/SQLite 测试验证领域虚拟席位、owner/member 动态迁移不经改卡或重启节点、pool/overflow 与路径 glob 判据；临时真实 git 仓验证交付范围门禁合并前拒绝越域文件；设置 FACET_WORK_STORE_TEST_URL 时 PostgreSQL 触发器真跑拒绝旧 bundle 裸 SQL 抢非归属节点的领域卡（本机 facet_work.fleet 已实测）。
+    tests:
+      - kind: node
+        file: test/facet-work-domain.test.mjs
+      - kind: node
+        file: test/facet-work-git-delivery.test.mjs

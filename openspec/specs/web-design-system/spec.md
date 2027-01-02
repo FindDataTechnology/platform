@@ -351,11 +351,11 @@ design-lint 棘轮 SHALL 承接该规则：在既有六类规则之外，对 `we
 
 ### Requirement: A shared component holds on every host it renders in
 
-A component that renders in more than one product host (the 壹座 workbench and the 谦面 standalone site, or the mini-program) SHALL satisfy the foundation contract on every host. A change made for one host MUST NOT introduce a host-conditional visual or interaction branch that only that host receives; when a surface needs a different presentation, the difference SHALL live in the host's shell, not in the shared primitive.
+A component that renders in more than one product host (the 壹座 workbench and the FACET standalone site, or the mini-program) SHALL satisfy the foundation contract on every host. A change made for one host MUST NOT introduce a host-conditional visual or interaction branch that only that host receives; when a surface needs a different presentation, the difference SHALL live in the host's shell, not in the shared primitive.
 
 #### Scenario: no host-only visual branch
 
-- **WHEN** a shared primitive or packs/studio/console component renders in both the 壹座 workbench and the 谦面 site
+- **WHEN** a shared primitive or packs/studio/console component renders in both the 壹座 workbench and the FACET site
 - **THEN** no unregistered host-conditional styling changes its appearance between the two hosts
 
 #### Scenario: both hosts are accepted
@@ -399,7 +399,7 @@ A refinement that touches shared primitives, packs surfaces, the studio page, or
 设计系统 SHALL 提供对话面的语义 token（至少含对话强调色、用户气泡填充、活动块表面、工具三态色），并 MUST 与既有状态/系列 token 一样以成对的亮暗值定义。宿主 SHALL 只能通过注入 token 值改变品牌色，MUST NOT 在对话组件内写死颜色或另开主题分支。
 
 #### Scenario: 强调色合法替换
-- **WHEN** 萬星注入其品牌强调色
+- **WHEN** 万星注入其品牌强调色
 - **THEN** 对比度闸对亮暗两态均判定通过；组件内无硬编码颜色
 
 #### Scenario: 第二种暗色机制被拒绝

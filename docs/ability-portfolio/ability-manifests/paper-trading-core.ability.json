@@ -5,7 +5,7 @@
   "description": "柏讯模拟交易（paper-only）：多租户账户/持仓/订单、标的搜索与 K 线、策略模板与上下线、回测与策略运行记录；只操作调用者本人账户，模拟盘无真实资金。",
   "owner": "finddata/securities-trading",
   "domain": "securities-trading",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "contract": {
     "input": "用户自然语言请求；工具面为 fd-paper-trading 的 19 件工具（按 pack 用量并集），输入参数由工具 schema 约束。",
     "output": "模拟盘账户/持仓/订单列表与回执、标的搜索结果、K 线、策略与运行记录、回测结果。",
@@ -45,5 +45,14 @@
       ]
     }
   ],
-  "permissions": []
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Explicit manual policy added during the 2027-01-02 contract rollout; no deterministic verifier is declared. Labels require human or ai_reviewer review."
+  }
 }

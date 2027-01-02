@@ -49,11 +49,11 @@ fleet 段的 pack）、`assistants`（官方助手 packs）、`featured`（curat
 
 ### Requirement: 壹座市场匿名读与登录墙前呈现
 
-壹座 gateway 的市场挂载 SHALL 支持部署侧开关的匿名读（默认关；开启后与谦面挂载同语义：
+壹座 gateway 的市场挂载 SHALL 支持部署侧开关的匿名读（默认关；开启后与 FACET 挂载同语义：
 public 可浏览/查详情/读版本史/下载技能正文，private/unlisted 404，全部写路由 401）。
 壹座 pre-login 壳 SHALL 呈现官方资产段（官方团队模板 + 官方精选卡片），未登录点击卡片
 SHALL 呈现「登录后安装」引导而非触发写动作；已登录用户 SHALL 直达既有市场详情。
-谦面市场列表 SHALL 增「官方」筛选片，命中官方集合的 pack 呈现官方徽章。
+FACET 市场列表 SHALL 增「官方」筛选片，命中官方集合的 pack 呈现官方徽章。
 
 #### Scenario: 登录墙前看官方资产
 

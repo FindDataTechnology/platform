@@ -22,7 +22,7 @@ inputs:
     - text: "证据：3 条目录证据 · stale 0 条"
       tone: "green"
   guard: "边界：控制台需登录；没有公开 demo"
-footer_source: "FACET domains.json#data-ontology（2026-12-26T21:35:20+00:00） · sources/product-blueprints/data-ontology.yaml v12 · 本包 01/05/06"
+footer_source: "千面（FACET） domains.json#data-ontology（2026-12-26T21:35:20+00:00） · sources/product-blueprints/data-ontology.yaml v12 · 本包 01/05/06"
 stations:
   - id: "entry"
     num: "01"

@@ -1,4 +1,4 @@
-# MCP Registry publish — 谦面公开 server → 官方 MCP Registry
+# MCP Registry publish — FACET 公开 server → 官方 MCP Registry
 #
 # Publishes the facet's public MCP servers (groups = []) to
 # registry.modelcontextprotocol.io under the organization namespace

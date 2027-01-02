@@ -1,4 +1,4 @@
-// facet-market-credentials.js — per-user 谦面市场设备凭据 (add-facet-market-credentials).
+// facet-market-credentials.js — per-user FACET 市场设备凭据 (add-facet-market-credentials).
 //
 // The market's app tokens live 12h (MP_TOKEN_TTL_HOURS) — a pasted terminal
 // token is not viable. Instead each identity holds ONE device identity
@@ -23,7 +23,7 @@ import * as db from "./db.js";
 import { ownerKey } from "./registry-credentials.js";
 
 export const FACET_MARKET_CREDENTIAL_REF = "facet-market";
-export const DEVICE_LABEL = "壹座·谦面市场";
+export const DEVICE_LABEL = "壹座·FACET 市场";
 
 // Fresh-mint margin: a cache with less than this left is refreshed in the
 // background while still being injected this round (exp is in seconds).
@@ -40,7 +40,7 @@ const UNCONNECTED = {
 export function facetMarketUrl() {
   // 市场公网域（设备配对协议+面板指路都在它上），与 FACET_BASE_URL（同 pod
   // facet 内部服务，k8s 自动注入的 env 会指向 127.0.0.1:3200——生产实测）无关。
-  // 专用 env 名避免误吸内部基址；缺省=谦面市场生产域。
+  // 专用 env 名避免误吸内部基址；缺省=FACET 市场生产域。
   return (
     process.env.FACET_MARKET_URL ||
     "https://facet.finddatatech.cloud"

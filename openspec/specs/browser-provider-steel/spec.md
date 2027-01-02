@@ -1,7 +1,7 @@
 # browser-provider-steel Specification
 
 ## Purpose
-Steel 自托管 provider：把 Steel（开源浏览器 API）作为谦面浏览器能力域在 Linux 集群上的默认 provider，提供 session/context 复用、CDP 句柄、以及到 broker 两形态（A/B）的适配与健康/配额契约。
+Steel 自托管 provider：把 Steel（开源浏览器 API）作为 FACET 浏览器能力域在 Linux 集群上的默认 provider，提供 session/context 复用、CDP 句柄、以及到 broker 两形态（A/B）的适配与健康/配额契约。
 
 ## Requirements
 

@@ -22,7 +22,7 @@ inputs:
     - text: "证据：3 条目录证据 · stale 0 条"
       tone: "green"
   guard: "边界：当前没有实时行情，下单会返回 no_quote；只读账户/持仓/成交可用"
-footer_source: "FACET domains.json#securities-trading（2026-12-26T21:35:20+00:00） · sources/product-blueprints/securities-trading.yaml v5 · 本包 01/05/06"
+footer_source: "千面（FACET） domains.json#securities-trading（2026-12-26T21:35:20+00:00） · sources/product-blueprints/securities-trading.yaml v5 · 本包 01/05/06"
 stations:
   - id: "entry"
     num: "01"

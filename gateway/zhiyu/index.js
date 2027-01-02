@@ -1,6 +1,6 @@
 // ── Zhiyu room kernel wiring (add-zhiyu-room) ────────────────────────────────
 //
-// 萬星·智语 phase 1: multi-human × multi-agent rooms, mounted on the gateway
+// 万星·智语 phase 1: multi-human × multi-agent rooms, mounted on the gateway
 // process because a room is a cross-user object and cells are per-user
 // processes (design D-A). The module owns the whole /api/zhiyu prefix: every
 // room route goes through resolveUser membership auth, and anything the
@@ -2173,7 +2173,7 @@ export function registerZhiyuRoutes(app, {
 
   // ── Widget public lanes ────────────────────────────────────────────────────
 
-  // Guest lanes must not ship the 萬星 cross-line copilot. It is mounted from a
+  // Guest lanes must not ship the 万星 cross-line copilot. It is mounted from a
   // static <script> in web/index.html, and every guest page is the SAME
   // index.html delivered through an SPA route — so a visitor (no 壹座 account,
   // no business seeing a product-line entry) got a floating 「壹座」 button on a

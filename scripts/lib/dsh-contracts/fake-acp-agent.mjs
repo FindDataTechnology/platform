@@ -91,9 +91,18 @@ rl.on("line", (line) => {
 async function handle(msg) {
   const { id, method, params } = msg;
   switch (method) {
-    case "initialize":
+    case "initialize": {
+      // 测试用：FAKE_ACP_INIT_MS 让 initialize 慢下来并打点（acp-init-gate 的
+      // 串行化测试要看「握手区间不重叠」）。不设该变量 → 行为与原来完全一致。
+      const initMs = Number(process.env.FAKE_ACP_INIT_MS) > 0 ? Number(process.env.FAKE_ACP_INIT_MS) : 0;
+      if (initMs > 0) {
+        logEvent({ event: "initialize", phase: "start", at: Date.now(), pid: process.pid });
+        await new Promise((r) => setTimeout(r, initMs));
+        logEvent({ event: "initialize", phase: "end", at: Date.now(), pid: process.pid });
+      }
       out({ jsonrpc: "2.0", id, result: { protocolVersion: 1, agentCapabilities: { loadSession: mode !== "noresume" } } });
       return;
+    }
     case "session/new": {
       const cwd = params?.cwd;
       // The adapter must send an absolute cwd (the real agents reject relatives).
@@ -101,9 +110,22 @@ async function handle(msg) {
         out({ jsonrpc: "2.0", id, error: { code: -32602, message: "cwd must be an absolute path" } });
         return;
       }
+      // 测试用：FAKE_ACP_SESSION_NEW_MS 让 session/new 慢下来并打点（acp 闸的
+      // 「initialize + 会话建立」串行化测试要看 session/new 区间不重叠）；
+      // FAKE_ACP_SESSION_NEW_FAIL=params 则回 -32602（建立失败路径，验放锁）。
+      const newMs = Number(process.env.FAKE_ACP_SESSION_NEW_MS) > 0 ? Number(process.env.FAKE_ACP_SESSION_NEW_MS) : 0;
+      if (newMs > 0) {
+        logEvent({ event: "session/new", phase: "start", at: Date.now(), pid: process.pid });
+        await new Promise((r) => setTimeout(r, newMs));
+        logEvent({ event: "session/new", phase: "end", at: Date.now(), pid: process.pid });
+      }
+      if (process.env.FAKE_ACP_SESSION_NEW_FAIL === "params") {
+        out({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid params" } });
+        return;
+      }
       const sessionId = `fake-session-${nextSession++}`;
       sessions.set(sessionId, { cwd, model: null, mcp: Array.isArray(params?.mcpServers) ? params.mcpServers : null });
-      logEvent({ event: "session/new", sessionId, cwd });
+      if (newMs <= 0) logEvent({ event: "session/new", sessionId, cwd });
       out({ jsonrpc: "2.0", id, result: { sessionId } });
       return;
     }

@@ -57,7 +57,7 @@ const SKILL_COLUMNS = [
 
 // ── Instance report family (close-supply-loop-interfaces) ───────────────────
 //
-// One-way registry of RUNNING instance state (萬星→脊柱, charter D4): 壹座
+// One-way registry of RUNNING instance state (万星→脊柱, charter D4): 壹座
 // reports deployment changes through the write gate; the store only records.
 // There is deliberately NO read face that drives runtime — projection exposes
 // rows for humans/owner views, never as a control channel.

@@ -1,0 +1,28 @@
+[Unit]
+# Tide 运维代理（常驻形态）
+#
+# 为什么不是 oneshot + timer：周期写两份配置（timer 的 OnUnitActiveSec 与代理自己的
+# OPS_INTERVAL_SEC）就会漂移——实际发生过一台写 300s、其余 90s，于是那台每隔几分钟
+# 被判一次"静默"，判定层举牌说机器坏了。周期只留一个来源：进程里的 --interval。
+# 另外 oneshot 失败后要等下一个周期才重试（broker 滚版那 150s 里必然错过一轮），
+# 常驻形态失败 15s 内就重试，静默窗口不会拖到判定阈值。
+Description=Tide ops agent — 常驻采集本机状态并上报运维账本
+After=network-online.target
+Wants=network-online.target
+# 崩了就一直重启（默认 5 次/10s 会永久停在一个"看起来在线、其实不发报表"的状态）
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=FACET_HOME=/opt/facet-ops/state
+Environment=OPS_SERVICE_NAMES=__SERVICES__
+Environment=OPS_INTERVAL_SEC=__INTERVAL__
+# 周期只从 OPS_INTERVAL_SEC（秒）来，ExecStart 不另写一个数字（两处数字必然漂移）
+ExecStart=/opt/facet-ops/bin/node /opt/facet-ops/agent/scripts/ops-agent.mjs loop --url __TAILNET__ --node-id __NODE_ID__ --retry-sec 15
+Restart=always
+RestartSec=10
+# 退避重试用不到 stop 信号，给足 20s 免得 systemd 记一次 KILL
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

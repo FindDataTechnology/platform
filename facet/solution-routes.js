@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Router } from "express";
 import { openFacetDatabase } from "../lib/facet-pg-store.js";
-import { readDomainsCatalogText } from "../lib/domains-catalog.js";
+import { readDomainsCatalogText, resolveDomainsCatalogCandidates } from "../lib/domains-catalog.js";
 import { normalizeToolkits } from "../lib/pack-toolkit-spec.js";
 import { buildSolutionAbilities, buildAbilityCatalog, hydrateDomainsPayload } from "./domain-abilities.js";
 import { findDashboardDeclaration, normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
@@ -757,7 +757,41 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist, rb
     }
   };
 
+  // 首页与看板会并发拉这份 660KB 的目录，而它每次请求都要读整份 domains.json、
+  // hydrate 出全部能力、再建 74 条能力视图。输入指纹（catalog 文件 + 覆盖声明
+  // 文件的 size/mtime）不变时在 15s 内复用同一份响应——与下面 Cache-Control:
+  // max-age=15 同口径，改过的目录文件仍会立刻被下一次请求读进来。
+  const ABILITY_CATALOG_TTL_MS = Number(process.env.FACET_ABILITY_CATALOG_TTL_MS || 15000) || 0;
+  const catalogResponseMemo = { at: 0, stamp: "", payload: null };
+  const catalogInputStamp = () => {
+    const parts = resolveDomainsCatalogCandidates({ env: process.env, fallbackFile }).map((file) => {
+      try {
+        const st = fs.statSync(file);
+        return `${file}|${st.size}|${st.mtimeMs}`;
+      } catch {
+        return `${file}|-`;
+      }
+    });
+    try {
+      const st = fs.statSync(path.join(webDist || path.join(dataRoot, "web", "dist"), "ability-coverage.json"));
+      parts.push(`coverage|${st.size}|${st.mtimeMs}`);
+    } catch {
+      parts.push("coverage|-");
+    }
+    return parts.join(";");
+  };
+
   const buildCatalogResponse = () => {
+    const stamp = catalogInputStamp();
+    const now = Date.now();
+    if (
+      ABILITY_CATALOG_TTL_MS > 0 &&
+      catalogResponseMemo.payload &&
+      catalogResponseMemo.stamp === stamp &&
+      now - catalogResponseMemo.at < ABILITY_CATALOG_TTL_MS
+    ) {
+      return catalogResponseMemo.payload;
+    }
     const data = loadCatalogData(fallbackFile);
     const domains = data ? hydrateDomainsPayload(data) : [];
     const packRowsByDomainId = new Map();
@@ -766,12 +800,16 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist, rb
         packRowsByDomainId.set(domain.id, lookupDomainPacks(domain, packsDb));
       }
     }
-    return buildAbilityCatalog(domains, packRowsByDomainId, new Date(), {
+    const payload = buildAbilityCatalog(domains, packRowsByDomainId, new Date(), {
       abilityCatalog: Array.isArray(data?.abilityCatalog) ? data.abilityCatalog : undefined,
       domainBindings: Array.isArray(data?.domainBindings) ? data.domainBindings : undefined,
       allPackRows: allPublicPackRows(),
       coverageDispositions: readCoverageDispositions(),
     });
+    catalogResponseMemo.at = now;
+    catalogResponseMemo.stamp = stamp;
+    catalogResponseMemo.payload = payload;
+    return payload;
   };
 
   app.get("/api/ability-catalog", (_req, res) => {

@@ -316,8 +316,8 @@ function goldenDshRow(url, token) {
 test("mounts: memoryNamespaceFor — metadata.agentId is the coordinate, display name only a legacy fallback", { skip: mountsSkip }, () => {
   const withBoth = { name: "爬虫自愈修复 Agent", metadata: { packId: "KkCi", agentId: "spider-heal" } };
   assert.equal(YongYi.memoryNamespaceFor(withBoth), "d/KkCi/spider-heal");
-  const legacyNameOnly = { name: "萬星 Planner", metadata: { packId: "i262" } };
-  assert.equal(YongYi.memoryNamespaceFor(legacyNameOnly), "d/i262/萬星 Planner");
+  const legacyNameOnly = { name: "万星 Planner", metadata: { packId: "i262" } };
+  assert.equal(YongYi.memoryNamespaceFor(legacyNameOnly), "d/i262/万星 Planner");
   assert.equal(YongYi.memoryNamespaceFor({ metadata: { packId: "p" } }), null);
   assert.equal(YongYi.memoryNamespaceFor({ name: "x", metadata: {} }), null);
   assert.equal(YongYi.memoryNamespaceFor(null), null);

@@ -1,4 +1,4 @@
-// 萬星副驾挂载判定的单元测试（unify-yizuo-copilot-surface 1.1/1.2）。
+// 万星副驾挂载判定的单元测试（unify-yizuo-copilot-surface 1.1/1.2）。
 //
 // 判定必须是纯函数：它决定「本路由有没有原生对话入口」，而原生对话入口的
 // 挂载点由 CopilotDockTrigger 定义——两处口径漂移会让某一面同时出现两个
@@ -15,7 +15,7 @@ const {
   shouldShowWanxingCopilot,
 } = await import("../web/src/lib/copilotSurfaces.ts");
 
-test("有原生对话入口的面：萬星退场", () => {
+test("有原生对话入口的面：万星退场", () => {
   for (const path of [
     "/chat",
     "/chat/abc",
@@ -39,7 +39,7 @@ test("市场 tab 退场，其它 tab 保留", () => {
   assert.equal(shouldMountWanxingCopilot("/agents", "?tab=apps"), true);
 });
 
-test("配置类面无对话入口：萬星保留", () => {
+test("配置类面无对话入口：万星保留", () => {
   for (const path of [
     "/",
     "/knowledge",
@@ -114,7 +114,7 @@ test("宿主只定义一次，且主布局里确实渲染它", () => {
   assert.equal(mounts.length, 1, `宿主应只出现 1 次（提取成常量），实际 ${mounts.length} 次`);
 
   // 2026-11-20 生产事故：这条断言原先写反了——它要求「宿主不再滞留在主布局里」，
-  // 于是把闸从正常页面里摘了出去。后果：/chat 上萬星 loader 注入的 420x80 iframe
+  // 于是把闸从正常页面里摘了出去。后果：/chat 上万星 loader 注入的 420x80 iframe
   // 无人隐藏，正好压在发送按钮上（elementFromPoint 命中 IFRAME），鼠标点发送无反应，
   // 键盘回车还能发，所以很隐蔽。早返回分支要挂，主布局同样要挂——两者是互补的，
   // 不是二选一。

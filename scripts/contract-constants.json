@@ -284,7 +284,7 @@
     ],
     "forbidden": [],
     "exact": true,
-    "why": "The product lines with line-credential handling. A silent add/remove reroutes auth for a whole brand (Wire/Lex/萬星)."
+    "why": "The product lines with line-credential handling. A silent add/remove reroutes auth for a whole brand (Wire/Lex/万星)."
   },
   {
     "file": "line-credentials.js",

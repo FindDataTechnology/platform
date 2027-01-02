@@ -265,7 +265,7 @@ export async function buildLlmProfile({
     providers[route] = {
       retryPolicy: { ...RETRY_POLICY, backoff: { ...RETRY_POLICY.backoff } },
       apiKeyEnv: "LLM_API_KEY",
-      displayName: "萬星词元",
+      displayName: "万星词元",
       api: "openai-completions",
       baseURL: override ? effective.baseURL : normalizeBaseUrl(llmBaseUrl),
       models: volcesModels.map((m) => ({ ...m, input: ["text"], reasoningEfforts: declaredEfforts(m.id) })),
@@ -488,7 +488,7 @@ export async function writeLlmProfile(opts = {}) {
   });
   // Route exclusivity (harden-plugin-supply-gates D2): the filter above
   // deliberately preserves every row we do not own, so a supplied bundle can
-  // contribute a second model route — bypassing 萬星词元 and the metering lane.
+  // contribute a second model route — bypassing 万星词元 and the metering lane.
   // Assert on the composition, before it reaches disk.
   //
   // Fail closed by default. DSH_ROUTE_EXCLUSIVITY=warn exists for the one

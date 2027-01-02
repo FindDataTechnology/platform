@@ -1,7 +1,7 @@
 # ciyuan-embedding-lane Specification
 
 ## Purpose
-萬星·词元的嵌入（embedding）能力契约：经既有 OpenAI 兼容 `/v1/embeddings`
+万星·词元的嵌入（embedding）能力契约：经既有 OpenAI 兼容 `/v1/embeddings`
 入口供给向量化，规定其入口形状、模型与维度契约、上游池与失败转移、计费与上游
 provider 钉扎口径、以及上游故障时的错误面，使内部消费方（文本引擎、法条检索）
 共用同一契约模型与同一把内部密钥按量消费向量，并在上游波动时获得与其它能力

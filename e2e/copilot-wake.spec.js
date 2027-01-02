@@ -120,7 +120,7 @@ test("opening the copilot dock fires the warm ensure endpoint", async ({ page })
   });
   await enableBoards(page);
   await page.route("**/api/boards/facet", (route) =>
-    route.fulfill(json({ line: "facet", title: "谦面", originUrl: "https://facet.finddatatech.cloud", blocks: [] })),
+    route.fulfill(json({ line: "facet", title: "FACET", originUrl: "https://facet.finddatatech.cloud", blocks: [] })),
   );
   await page.route("**/api/boards/facet/copilot", (route) => route.fulfill(json({ line: "facet", copilot: null })));
 

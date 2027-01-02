@@ -2,7 +2,7 @@
 //
 // The open-core execution substrate kernel: five host-agnostic ROUTE SEAMS
 // (harness / capability / memory / economic / work) plus the session runtime
-// built on them. Hosts (壹座 / 萬星 / any third-party harness) consume this
+// built on them. Hosts (壹座 / 万星 / any third-party harness) consume this
 // package and supply their own adapters and executors; the kernel never depends
 // on a host. Import has no side effects, starts no timer and needs no network. Built-in harnesses are dsh (kernel owns
 // profile+adapter, host injects transport) and acp (host injects the adapter):

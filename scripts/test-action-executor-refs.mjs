@@ -352,7 +352,7 @@ test("5.2 requireExecutionCredential: unconnected → the ref's connect pointer;
   assert.equal(refused.ok, false);
   assert.equal(refused.credentialRef, "facet-market");
   assert.equal(refused.connectPath, "/settings/connections?panel=facet-market");
-  assert.match(refused.details, /谦面市场/);
+  assert.match(refused.details, /FACET 市场/);
 
   const unconnectedRegistry = await hook({ email: EMAIL }, {}, action("facet.agent.toggle"));
   assert.equal(unconnectedRegistry.ok, false);

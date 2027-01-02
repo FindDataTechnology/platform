@@ -577,7 +577,7 @@ test("2.2 App.tsx pack detail opens the window in-page; the 壹座 link survives
   const source = fs.readFileSync(path.join(ROOT, "facet/web/src/App.tsx"), "utf8");
   const openChat = /onOpenChat=\{\(target\)[\s\S]{0,200}\}/.exec(source);
   assert.ok(openChat, "the pack detail still wires onOpenChat");
-  assert.equal(openChat[0].includes("window.open"), false, "no more jumping out of 谦面");
+  assert.equal(openChat[0].includes("window.open"), false, "no more jumping out of FACET");
   assert.equal(openChat[0].includes("platform.finddatatech.cloud"), false);
   assert.match(source, /去壹座|gotoPlatform/);
 });

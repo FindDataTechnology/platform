@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 44
+version: 45
 updated: 2027-01-01
 pattern: surface-entry@0.5.0
 vision: AI 原生的云端基础设施：负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行 纳管到同一个平面。
@@ -12,7 +12,7 @@ outcomes:
 - id: O3
   text: 纳管其他 AI 原生基础设施：runner 机群、词元/模型网关、registry、记忆、共享工作区、 沙箱等成为被管对象——清单、健康、容量、成本、SLA、生命周期，契约接入、可重指向。
 - id: O4
-  text: 可交付：公有云、私有化、多机同形；外部团队把 AI 服务放进萬星就能上线。
+  text: 可交付：公有云、私有化、多机同形；外部团队把 AI 服务放进万星就能上线。
 roles:
 - id: r-provider
   name: 服务提供者 / 部署者
@@ -25,16 +25,16 @@ roles:
   wants: 所有线上运行的状态、用量、成本、SLA 在一个平面可观察、可管
 - id: r-infra-owner
   name: 被管基础设施的主人
-  wants: 把自有的 AI 原生基础设施（runner 机群、模型网关、记忆、共享工作区、沙箱）接入萬星平面，被统一观测、计量与调度，但产权与实现不变
+  wants: 把自有的 AI 原生基础设施（runner 机群、模型网关、记忆、共享工作区、沙箱）接入万星平面，被统一观测、计量与调度，但产权与实现不变
 out_of_scope:
 - 不保证所有服务常开：可用性取决于上游账号与配额
 - 不做通用 IaaS：只做 AI 原生工作负载；虚拟机、对象存储、K8s 发行版不在内
 - 不做模型训练、微调与权重托管：模型能力来自上游 provider
 - 不做建管、编排与组队（归壹座 base 线）
-- 不做市场分发与素材发布（归谦面 facet 线）
+- 不做市场分发与素材发布（归 FACET facet 线）
 - 不夺被管基础设施的产权：纳管走契约，runner / 词元 / registry 等归属不变
 - 不做通用聊天：只服务「上线运行 + 一个平面管住」这条链（audience.not_fit）
-- 不在本仓实现萬星本体：产品在 wanxing.finddatatech.cloud，本仓只登记领域与目录入口
+- 不在本仓实现万星本体：产品在 wanxing.finddatatech.cloud，本仓只登记领域与目录入口
 uses:
   domains:
   - wanxing
@@ -46,7 +46,7 @@ user_stories:
 - id: us-wx-run-any-ai-workload
   title: 任何 AI 能力一次声明即上线运行
   as_a: 服务提供者
-  i_want: 用一份声明把一个 AI 能力（agent 服务/集群、模型与推理端点、MCP/工具服务、沙箱、数据作业）上线，驻留、健康与稳定入口由萬星负责
+  i_want: 用一份声明把一个 AI 能力（agent 服务/集群、模型与推理端点、MCP/工具服务、沙箱、数据作业）上线，驻留、健康与稳定入口由万星负责
   so_that: 不用为每一种 AI 负载重搭一套运行底座
   status: ready
   roles:
@@ -113,7 +113,7 @@ user_stories:
 - id: us-wx-managed-infra
   title: 纳管其他 AI 原生基础设施（契约接入，不夺产权）
   as_a: 被管基础设施的主人
-  i_want: 把自有的 AI 原生基础设施（runner 机群、词元/模型网关、记忆、共享工作区、沙箱等）经契约接入萬星平面，看到清单、健康、容量、成本与 SLA
+  i_want: 把自有的 AI 原生基础设施（runner 机群、词元/模型网关、记忆、共享工作区、沙箱等）经契约接入万星平面，看到清单、健康、容量、成本与 SLA
   so_that: 一个平面纳管所有线上运行，同时产权与实现不变
   status: ready
   roles:
@@ -125,7 +125,7 @@ user_stories:
   - id: acc-wx-mi-1
     given: 一个线上运行中的 AI 原生基础设施，提供契约约定的健康与用量端点
     when: 把它登记为被管对象
-    then: 萬星平面出现该对象的清单、健康、容量与用量读数；端点可重指向且调用方无感
+    then: 万星平面出现该对象的清单、健康、容量与用量读数；端点可重指向且调用方无感
   - id: acc-wx-mi-2
     given: 被管对象不可达或未提供读数
     when: 查它的状态
@@ -133,7 +133,7 @@ user_stories:
   - id: acc-wx-mi-3
     given: 被管对象完成接入
     when: 查产权与归属
-    then: 对象仍归原主（不改归属、不改实现）；萬星只持有契约读数
+    then: 对象仍归原主（不改归属、不改实现）；万星只持有契约读数
   links:
     changes:
     - wanxing-ai-native-cloud-infra
@@ -151,7 +151,7 @@ user_stories:
   acceptance:
   - id: acc-wx-dl-1
     given: 同一份 AI 能力声明
-    when: 分别在公有云与私有化部署的萬星运行面上线
+    when: 分别在公有云与私有化部署的万星运行面上线
     then: 两边经同一契约可被调用；响应形状与状态字段一致
   - id: acc-wx-dl-2
     given: 私有化部署缺某个能力（如某租户面）
@@ -163,7 +163,7 @@ user_stories:
 - id: us-wx-catalog-browse
   title: 目录里查得到服务，含定价与调用方式
   as_a: 调用方
-  i_want: 在萬星目录里列出可用服务，每条带 model_id / voice_id / pricing 与调用方式
+  i_want: 在万星目录里列出可用服务，每条带 model_id / voice_id / pricing 与调用方式
   so_that: 选服务时当场知道能力、价格与怎么调，不用问人
   status: ready
   roles:
@@ -530,7 +530,7 @@ user_stories:
 - id: us-wx-managed-infra-remove
   title: 被管基础设施移除纳管
   as_a: 被管基础设施主人 / 平台运营
-  i_want: 在控制台把不再纳管的被管对象从萬星侧移除，只删萬星里的声明与最近读数
+  i_want: 在控制台把不再纳管的被管对象从万星侧移除，只删万星里的声明与最近读数
   so_that: 纳管清单保持准确，同时明确不动对象本身及其归属（契约纳管不夺产权）
   status: ready
   roles:
@@ -542,7 +542,7 @@ user_stories:
   - id: acc-wx-mir-1
     given: 一个已登记且可能已有读数的被管对象
     when: 请求 DELETE /api/fleet/v1/managed-infra/:id
-    then: 返回 200 与 removed=true、id、object（含 id/kind/display_name/owner）；快照与看板 summary 计数相应减少，该对象声明与最近读数一并删除，但萬星不删除或修改对象本身及其归属；重复移除或未知
+    then: 返回 200 与 removed=true、id、object（含 id/kind/display_name/owner）；快照与看板 summary 计数相应减少，该对象声明与最近读数一并删除，但万星不删除或修改对象本身及其归属；重复移除或未知
       id 返回 404 MANAGED_INFRA_NOT_FOUND；契约 managed-infra.v1.json 增 removalResponse 并说明边界
   - id: acc-wx-mir-2
     given: 运营在控制台
@@ -1796,6 +1796,9 @@ user_stories:
     changes:
     - domain-orchestration-wanxing
 history:
+- version: 45
+  date: '2027-01-02'
+  note: 旧名清扫：统一为 FACET · 万星 命名（内容变化，按耐久性门抬版本）。
 - version: 44
   date: 2027-01-01
   note: >-
@@ -2302,7 +2305,7 @@ history:
     .../:id/test、GET /alert-deliveries；订阅 budget 与 managed_infra 事件，x-wanxing-signature 为 sha256=HMAC-SHA256 原始请求体，按 (webhook,
     alert_key) 冷却去重， 升级（warning→exceeded、unhealthy→unreachable）换键立即投递，每次尝试落投递记录并更新 last_attempt_at/ last_status/last_error，60s
     定时扫描 + 启动首轮，能力开关 alert_webhooks。全局审计：GET /api/fleet/v1/audit 跨 workload 生命周期事件（at DESC, id DESC），limit 默认 50 最大 500，workload_id/action/since/until
-    过滤， 非法 400 INVALID_QUERY，明确只覆盖 workload 级事件（租户配额是租户级配置不写入）。被管基础设施移除： DELETE /api/fleet/v1/managed-infra/:id 只删萬星侧声明与最近读数，不动对象及归属，重复/未知
+    过滤， 非法 400 INVALID_QUERY，明确只覆盖 workload 级事件（租户配额是租户级配置不写入）。被管基础设施移除： DELETE /api/fleet/v1/managed-infra/:id 只删万星侧声明与最近读数，不动对象及归属，重复/未知
     404 MANAGED_INFRA_NOT_FOUND，契约 managed-infra.v1.json 增 removalResponse。租户配额控制台： POST /api/wanxing/v1/console/tenants/:tenant/quota
     以 PUT 转发 observer 并归属 console actor，非法 400 INVALID_QUOTA；OpsView 新增租户配额表单、告警 Webhook 面板、投递记录、审计面板与「移除纳管」按钮。 契约 wanxing-runtime.v1.json（新端点/错误码/字段/顶层
     alerts 段）、docs/runtime-plane.md §2.8 与 docs/managed-infra-plane.md 同步；SQLite/PG 幂等新增 runtime_alert_webhooks/runtime_alert_deliveries

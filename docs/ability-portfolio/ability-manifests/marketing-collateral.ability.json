@@ -1,0 +1,32 @@
+{
+  "schema": "ability/1",
+  "id": "marketing-collateral",
+  "name": "宣传物料制作",
+  "description": "把一句产品定位或脚本做成可出片的宣传视频、文本/PDF/网页物料：本地渲染面自举、五种视频类型开箱可用、本地出片，物料按受众显式分享。",
+  "owner": "finddata/video-creation",
+  "domain": "video-creation",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "把一句产品定位或脚本做成可出片的宣传视频、文本/PDF/网页物料：本地渲染面自举、五种视频类型开箱可用、本地出片，物料按受众显式分享。",
+    "boundary": "迁移自 web/public/domains.json（domain=video-creation, packId=Zlq2Nry7UxydjLuML14SYQ）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "content-studio",
+      "content": "---\nname: content-studio\ndescription: 产品的宣传物料（文本/PDF/网页/视频）：fd-caas 本地基建一条命令自举、渲染面与 MCP 工具面、出片最短路径、知库显式分享与 audience ACL。\n---\n# 宣传物料与视频（content-studio）\n\n本 pack 面向「做产品的宣传材料：文本/PDF/网页/视频，并把产出分享出去」。\n视频能力来自 fd-caas（VAAS）的渲染面与 23 工具 MCP 面；分享能力走知库\n`fd-knowledge` 的显式发布与 audience ACL。\n\n## 一、本地基建一条命令自举\n\n视频渲染面不是纯 npm 包——它需要本机 Chrome 与 ffmpeg。安装即自举：\n\n```bash\n# 已经克隆好 fd-caas 时（推荐）\ncd <fd-caas 根> && ./install.sh\n\n# 未克隆时（脚本自己克隆到 ./fd-caas）\ncurl -fsSL https://raw.githubusercontent.com/FindDataTechnology/fd-caas/main/install.sh | bash\n```\n\n`install.sh` 有意「任何检查失败只警告不中断」，结束时汇总：\nNode 18+/git/ffmpeg+ffprobe/python3+uv 必需；patchright 用于平台发布；\nego-browser/cap/officecli 仅录屏与自有图文逻辑需要。\n\n装完验证三连：\n\n```bash\ncd fd-caas\nnode scripts/doctor.mjs                 # 逐项体检（缺什么它会点名怎么装）\npython3 -m pip install -e mcp-server    # stdio MCP 面（23 工具）\nnode render-plane/server.mjs            # 起渲染面，默认 :8099\ncurl -s localhost:8099/healthz          # {\"ok\":true, engineer:\"hyperframes@...\"}\n```\n\n渲染面健康里 `doctor.checks` 的 Memory ✗ 表示本机可用内存低于出片建议值\n（8GB Mac 常见）——短切片可跑，长片会把 Chrome 拖到 OOM；换 16GB+ 机器。\n\n## 二、密钥（按需，缺失只影响对应能力）\n\n- 语音合成 / BGM：火山引擎 Ark（`VOL_AGENT_API_KEY` 或 `ARK_API_KEY`，写进\n  fd-caas 的 `.env`）。没有 key 时 `generate_voice` 不可用，**画面与字幕仍可出片**\n  （TTS 缺席 = 静音片，不是失败）。\n- 平台发布（抖音/小红书等）：`/fd-vaas-login` 扫码，cookie 本地保存。\n- 托管渲染面（不自建时）：`/fd-vaas-pull-from-cloud`。\n\n## 三、工具面（MCP 引用，装包时不落本地 endpoint）\n\n`mcpServers` 只写 registry 名，端点由安装方的网关解析：\n\n- `vaas-wanxing`：生成（voice/image/video_submit）、渲染（render_video /\n  render_still / render_document）、模板、资产、内容源检索与引用存证。\n- `fd-knowledge`：知库读写面（页面、发布、audience ACL），用于把产出入库与\n  按 audience 分享。\n\n## 四、做一支片子的最短路径\n\n1. `templates_list(domain=\"video\")` 看五种类型（carousel/listicle/data-viz/\n   kinetic-quote/news-flash）的输入契约。\n2. `render_video(type=<id>, script=..., inputs=...)` —— 场景构建器产\n   composition，渲染面（Hyperframes）切片出 mp4。\n3. 产物落 fd-caas 资产面（`assets_list` 可查）；要分享时把产物挂进知库页面，\n   用 audience ACL 指定可见的组/人。\n\n## 四之二、渲染面直接契约（MCP 面不在手边时，手写 composition 出片）\n\nMCP 工具面没接上、或要完全控制画面时，直接对渲染面 POST。**已实测跑通**（豆包\nACP 2026-12-17，1920×1080/30fps/8s 成片）。两步：先写自包含 HTML，再 POST。\n\n```bash\n# 渲染面：默认 http://127.0.0.1:8099，Bearer = local-dev（fd-caas/render-plane/server.mjs）\ncurl -s localhost:8099/healthz   # {\"ok\":true,...} 才继续\n```\n\n**HTML 契约（HyperFrames，违反即渲染失败或黑屏）：**\n1. 根元素：`<div id=\"root\" data-composition-id=\"<id>\" data-duration=\"<秒>\" data-width=\"1920\" data-height=\"1080\">`\n2. 每个时间元素 `class=\"clip\" data-start=\"<秒>\" data-duration=\"<秒>\"`\n3. 注册暂停时间线：`window.__timelines[\"<id>\"] = gsap.timeline({paused:true})`，id 与根元素一致\n4. **画面只能是时间的函数**：禁 `Date.now()`、未播种 `Math.random()`、`fetch`、\n   `setTimeout/setInterval`、`repeat:-1`\n5. 字体只用通用族 `sans-serif / serif / monospace`（渲染机没有你的字体）\n6. 正文对比度 ≥4.5:1（深底用 `#eef2f8` 级亮色）\n7. **GSAP 必须内联**（渲染面离线，不抓任何外部资源）——把\n   `<fd-caas>/render-plane/node_modules/hyperframes/dist/vendor/npm/gsap@*/dist/gsap.min.js`\n   （取版本最大的那个）整个塞进 `<script>` 标签。\n\n**自检（必做）**：HTML 存为目录下的 `index.html`，先跑\n`npx hyperframes@0.10.2 check`（或 render-plane 自带的\n`node_modules/.bin/hyperframes check`），输出 `ok:true` 再渲染。\n\n**出片：**\n```python\nimport json, urllib.request\nhtml = open('index.html').read()\nbody = json.dumps({\"job_id\": \"promo-001\", \"composition\": {\"html\": html},\n  \"width\": 1920, \"height\": 1080, \"fps\": 30, \"quality\": \"high\"}).encode()\nreq = urllib.request.Request(\"http://127.0.0.1:8099/v1/render\", data=body,\n  headers={\"content-type\": \"application/json\", \"authorization\": \"Bearer local-dev\"}, method=\"POST\")\nwith urllib.request.urlopen(req, timeout=600) as r:\n    open('out.mp4','wb').write(r.read()); print(\"rendered\", r.headers.get(\"content-type\"))\n```\n失败时渲染面回 4xx/5xx + `{\"error\":...,\"phase\":...}`——按 phase 修：`validate`=请求体\n形状错；`composition`=HTML 契约违反（check 先跑）。\n\n## 五、分享：知库的显式发布 + 产物实体存储\n\n知库的共享是**显式**的（`team-knowledge-scope`）：没有「默认全员可见」。\n- 页面 frontmatter `audience: open` = 公开；`audience: <group>` = 指定组；\n  缺省 = 私有。\n- 发布面 `knowledge-publication.js` 只在显式开启（`KNOWLEDGE_PUBLIC_DIR`）时\n  把脱敏 JSON 投影给匿名读者——verification/audience/visibility 不出投影面。\n- 想让「特定 agent/人」基于公开内容二次创作：把内容以 `open` 或指定组发布，\n  对方用只读凭据经 MCP/HTTP 读面取用；写回不发生在公开面。\n\n**产物本体可以入库**（knowledge-artifacts，2026-12-17）：\n```bash\n# 上传（字节体 + 文件名）→ 内容寻址引用 {sha256,name,mime,bytes}\ncurl -X POST \"<knowledge>/api/knowledge/artifacts?name=promo.mp4\" --data-binary @promo.mp4\n# 把引用挂进页面 frontmatter.artifacts（同一把写锁）\ncurl -X POST \"<knowledge>/api/knowledge/pages/<id>/artifacts\" -d '{\"artifacts\":[…]}'\n# 读者按引用拉取；服务端重算校验和，不符即 409（引用是判据不是断言）\ncurl \"<knowledge>/api/knowledge/artifacts/<sha256>\"\n```\n- 可见性继承页面：只有调用者**能读的页面**引用的 sha 才可下载；\n  匿名面（`/api/knowledge/public/artifacts/<sha256>`）只认已发布页面的引用。\n- `index.html` 类产物以 `text/plain` 分发字节——请在前端沙箱 iframe 渲染，\n  服务端绝不在自己的 origin 执行产物内容。\n- 单件上限默认 64MiB（`KNOWLEDGE_ARTIFACT_MAX_BYTES`）；MIME 白名单：\n  图片/PDF/音视频/纯文本/JSON。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Restored from the live FACET registry manifest; the source manifest declares no deterministic verifier. Labels require human or ai_reviewer review, not deterministic gold."
+  }
+}

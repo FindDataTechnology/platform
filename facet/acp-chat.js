@@ -81,6 +81,7 @@ import {
   summarizePublication,
 } from "../lib/rule-publications.js";
 import { abilityPromptContext } from "../lib/ability-context.js";
+import { idleReclaimConfig, planIdleReclaim } from "../lib/acp-idle-reclaim.js";
 import { evaluateAbilityContract, summarizeAbilityContract } from "../lib/ability-contract.js";
 import {
   refreshAbilityRuntime,
@@ -2551,6 +2552,9 @@ export class AcpChatSession {
     this.cancelRequested = false;
     this.cancelTimer = null;
     this.idleFlushTimer = null;
+    // 空闲计时：不是"最后一条消息的时间"，而是"最后一次有任何活动的时刻"——
+    // warm 也会刷新它，因为 warm 本身就是一次有人在意这个会话的证据。
+    this.lastActivityMs = Date.now();
     this.flushCancelRequested = false;
     this.lastStderr = "";
     this.stopped = false;
@@ -2585,6 +2589,20 @@ export class AcpChatSession {
     return this.record.lifecycle?.state === "parked";
   }
 
+  /** 记一次"有人动过"：空闲回收据此判断该不该收。 */
+  touch() {
+    this.lastActivityMs = Date.now();
+  }
+
+  get idleMs() {
+    return Math.max(0, Date.now() - this.lastActivityMs);
+  }
+
+  /** 正在握手起进程（start 还没 resolve）：回收不能碰它。 */
+  get startingHandshake() {
+    return Boolean(this.starting);
+  }
+
   summary() {
     const turns = this.record.turns;
     const last = turns[turns.length - 1];
@@ -2603,6 +2621,7 @@ export class AcpChatSession {
       lastStatus: last?.status ?? null,
       resident: this.resident,
       parked: this.parked,
+      idleMs: this.idleMs,
       lifecycle: this.record.lifecycle ?? null,
       sessionCheckpoint: this.record.sessionCheckpoint ?? null,
       resumeState: this.record.resumeState ?? null,
@@ -2798,6 +2817,7 @@ export class AcpChatSession {
 
   /** Start (or reuse) the agent and wait for its `available_commands_update`. */
   async warmCommands(timeoutMs = COMMANDS_WARM_TIMEOUT_MS) {
+    this.touch();
     if (Array.isArray(this.record.availableCommands) && this.record.availableCommands.length > 0) {
       return this.record.availableCommands;
     }
@@ -3671,6 +3691,7 @@ export class AcpChatSession {
     }
     this.#clearIdleFlush();
     this.busy = true;
+    this.touch();
     this.cancelRequested = false;
     this.flushCancelRequested = false;
     const turn = {
@@ -3968,6 +3989,7 @@ export class AcpChatSession {
     this.commandsLoaded = false;
     if (pid) this.lastPid = pid;
     const parkedAt = nowIso();
+    this.lastActivityMs = Date.now();
     const turns = this.record.turns ?? [];
     const lastTurn = turns[turns.length - 1] ?? null;
     this.record.acpSessionId = acpSessionId;
@@ -4115,6 +4137,9 @@ export function registerAcpChatRoutes(
     autoParkAfterTurn === null || autoParkAfterTurn === undefined
       ? process.env.FACET_ACP_CHAT_AUTO_PARK !== "0"
       : Boolean(autoParkAfterTurn);
+  // 空闲回收与驻留上限：默认开（空闲 10 分钟、同时驻留 8 个），环境变量可关可调。
+  // 这是"不常驻"的**默认值**，不是可选项——要让机器真正按需，就不能靠运维记得去打开它。
+  const reclaim = idleReclaimConfig(process.env);
   const storeDir = path.join(dataRoot, "acp-chat");
   const live = new Map();
   const execRuns = new Map();
@@ -4364,9 +4389,62 @@ export function registerAcpChatRoutes(
         autoParkAfterTurn: shouldAutoPark,
       });
       live.set(record.id, session);
+      // 新会话进来时先收一轮：容量上限要在**起进程之前**判断，否则先超了再收，
+      // 峰值内存已经付过账了。这里是 fire-and-forget，不能因为回收失败就挡住开新会话。
+      reapIdleSessions({ reason: "session_open" }).catch(() => {});
     }
     return session;
   }
+
+  const reclaimState = { reapedTotal: 0, lastReapAt: null, lastParked: [] };
+
+  /**
+   * 收掉该收的驻留进程。判定本身是纯函数（lib/acp-idle-reclaim.js），这里只负责
+   * "读事实 → 算 → 收 → 记账"，所以同一套判据在单测里跑过就等于在生产里跑过。
+   */
+  async function reapIdleSessions({ reason = "sweep" } = {}) {
+    if (!reclaim.idleParkMs && !reclaim.residentCap) return { parked: [] };
+    const sessions = [...live.values()];
+    if (sessions.length === 0) return { parked: [] };
+    const plan = planIdleReclaim({
+      sessions: sessions.map((session) => ({
+        id: session.record.id,
+        resident: session.resident,
+        busy: session.busy,
+        starting: Boolean(session.startingHandshake),
+        idleMs: session.idleMs,
+      })),
+      idleParkMs: reclaim.idleParkMs,
+      residentCap: reclaim.residentCap,
+    });
+    const parked = [];
+    for (const entry of plan.park) {
+      const session = live.get(entry.id);
+      if (!session) continue;
+      try {
+        const result = await session.park(entry.reason === "resident_cap" ? "resident_cap" : "idle");
+        if (result?.parked) {
+          parked.push({ id: entry.id, reason: entry.reason, idleMs: entry.idleMs, released: Boolean(result.released) });
+        }
+      } catch (err) {
+        log.warn?.(`[acp-chat] 空闲回收 ${entry.id} 失败：${String(err?.message || err)}`);
+      }
+    }
+    if (parked.length > 0) {
+      reclaimState.reapedTotal += parked.length;
+      reclaimState.lastReapAt = nowIso();
+      reclaimState.lastParked = parked.slice(0, 20);
+      log.info?.(`[acp-chat] ${reason} 回收 ${parked.length} 个空闲会话：${parked.map((p) => `${p.id}(${p.reason})`).join(", ")}`);
+    }
+    return { parked };
+  }
+
+  // 60 秒一轮。unref 是为了让进程能正常退出（测试里尤其重要：一个不 unref 的定时器
+  // 会让 node --test 永远不结束）。
+  const reclaimTimer = (reclaim.idleParkMs || reclaim.residentCap)
+    ? setInterval(() => { reapIdleSessions({ reason: "idle_sweep" }).catch(() => {}); }, 60_000)
+    : null;
+  reclaimTimer?.unref?.();
 
   function poolStats() {
     const sessions = [...live.values()];
@@ -4377,6 +4455,12 @@ export function registerAcpChatRoutes(
       activeTurns: sessions.filter((session) => session.busy).length,
       persistedSessions: listRecords().length,
       autoParkAfterTurn: shouldAutoPark,
+      // 空闲回收的可观测面：不看这个，"按需"就只是口号。
+      idleParkMs: reclaim.idleParkMs,
+      residentCap: reclaim.residentCap,
+      reapedTotal: reclaimState.reapedTotal,
+      lastReapAt: reclaimState.lastReapAt,
+      lastParked: reclaimState.lastParked,
     };
   }
 

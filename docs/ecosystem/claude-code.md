@@ -1,4 +1,4 @@
-# 在 Claude Code 中使用谦面功能集
+# 在 Claude Code 中使用 FACET 功能集
 
 从发现到可用三步：进店 → 连接 → 安装。全程不需要壹座账号。
 
@@ -9,7 +9,7 @@
 
 ## 1. 进店（两种姿态）
 
-**插件市场形态**（推荐）：谦面就是一个原生 Claude 插件市场：
+**插件市场形态**（推荐）：FACET 就是一个原生 Claude 插件市场：
 
 ```bash
 /plugin marketplace add https://facet.finddatatech.cloud/api/marketplace/marketplace.json
@@ -28,7 +28,7 @@ npx @finddatatechnology/facet install <packRef> --target claude-code
 
 ## 2. 连接（MCP 需要）
 
-功能集引用的 MCP（law-bench、fd-open-data 等）经谦面网关调用，需要一把 wgk- 调用键：
+功能集引用的 MCP（law-bench、fd-open-data 等）经 FACET 网关调用，需要一把 wgk- 调用键：
 
 ```bash
 npx @finddatatechnology/facet connect

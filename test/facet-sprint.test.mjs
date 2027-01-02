@@ -5,11 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { sprintMain, packetWhitespaceFailure } from "../facet/cli/sprint-commands.mjs";
+import { sprintMain, packetWhitespaceFailure, spawnFacetTurn } from "../facet/cli/sprint-commands.mjs";
 import { appendCiRun, integrationHeadSha } from "../lib/tide-ci-release.js";
 import { TIDE_ACP_STARTUP_TIMEOUT_MS_DEFAULT, withTideAcpStartupTimeout } from "../lib/tide-acp-env.js";
 import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult, resolveSprintName, buildPacketPrompt, classifySprintFailure, failureInfoOfPacket } from "../lib/facet-sprint.js";
 import { applyProjectPattern, auditProjectPattern } from "../lib/domain-pattern-rollout.js";
+import { acquireLease, sweepOrphanLeases } from "../lib/tide-worktree-lease.js";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../facet/cli/facet.js");
 
@@ -144,6 +145,15 @@ test("classifySprintFailure categorizes retryable and terminal failures", () => 
   assert.deepEqual(classifySprintFailure("facet: ACP session/prompt SSE open failed: HTTP 200"), { kind: "transient", retryable: true });
   assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "facet: ACP session/prompt Local execution is unavailable. Please try again." }), { kind: "transient", retryable: true }, "ACP local-execution blip previously stored as candidate is retried");
   assert.deepEqual(classifySprintFailure("agent gave up without a recognizable runtime problem"), { kind: "candidate", retryable: false });
+  assert.deepEqual(classifySprintFailure("facet chat failed"), { kind: "transient", retryable: true }, "silent chat exit is a runtime failure, not a bad task");
+  assert.deepEqual(classifySprintFailure("facet chat failed (exit code 1)"), { kind: "transient", retryable: true });
+  assert.deepEqual(classifySprintFailure("facet chat failed (signal SIGKILL)"), { kind: "transient", retryable: true });
+  assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "facet chat failed" }), { kind: "transient", retryable: true }, "2027-01-01 storm packets stored as candidate are released for one auto-retry");
+  assert.deepEqual(classifySprintFailure("facet: ACP turn stalled (stall; silent 302330ms, last update tool_call_update)"), { kind: "transient", retryable: true }, "ACP turn stall is a runtime failure, not a bad task");
+  assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "facet: ACP turn stalled (stall; silent 311744ms, last update tool_call_update)" }), { kind: "transient", retryable: true }, "2027-01-02 stalled packets stored as candidate are released for one auto-retry");
+  assert.deepEqual(classifySprintFailure("facet: ACP session/prompt 查询执行环境状态超时。"), { kind: "transient", retryable: true }, "CLI env-status query timeout is a runtime failure, not a bad task");
+  assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "facet: ACP session/prompt 查询执行环境状态超时。" }), { kind: "transient", retryable: true }, "2027-01-02 pkt-022 stored as candidate is released for one auto-retry");
+  assert.deepEqual(classifySprintFailure("agent said: facet chat failed before"), { kind: "candidate", retryable: false }, "the rule only matches the synthetic silent-exit message at the start of the text");
   assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "ERR_MODULE_NOT_FOUND" }), { kind: "infra", retryable: true }, "stale candidate classification is upgraded when the error text is retryable");
   assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "facet: ACP initialize failed: ACP initialize timed out after 30000ms" }), { kind: "systemic", retryable: true }, "historical ACP initialize timeout miscandidate is retried");
   assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "agent gave up without a recognizable runtime problem" }), { kind: "candidate", retryable: false }, "genuine candidate failure stays terminal");
@@ -462,6 +472,122 @@ test("facet sprint recovers stale running packets by resuming the same session w
     assert.ok(
       finalRec.packets[0].stateLog.some((e) => e.from === "running" && e.to === "interrupted" && /previous runner exited mid-session/.test(e.reason)),
       "stale running reset leaves a running->interrupted workflow entry",
+    );
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint preserves dirty worktree of a crashed runner and resumes the same session", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-preserve-wip-"));
+  const dispatch = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-preserve-dispatch-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "preserve-wip", "--dir", store]);
+    const recordPath = path.join(store, "preserve-wip.json");
+    const rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    const wt = path.join(store, "preserve-wip", "workbenches", "pkt-001");
+    git(repo, ["worktree", "add", "--detach", wt, "HEAD"]);
+    fs.writeFileSync(path.join(wt, "wip.txt"), "uncommitted work\n");
+    const lease = acquireLease({
+      dispatchDir: dispatch,
+      repoRoot: repo,
+      worktree: wt,
+      branch: rec.packets[0].branch || null,
+      runId: rec.sprintId,
+      packetId: rec.packets[0].id,
+      ownerPid: 999999,
+      env: { ...process.env, TIDE_DISPATCH_DIR: dispatch },
+    });
+    rec.packets[0].status = "running";
+    rec.packets[0].workflowState = "running";
+    rec.packets[0].sessionId = "sid-preserved";
+    rec.packets[0].worktree = wt;
+    rec.packets[0].worktreeLeaseId = lease.leaseId;
+    rec.packets[0].leaseStoreDir = dispatch;
+    rec.dispatchDir = dispatch;
+    fs.writeFileSync(recordPath, JSON.stringify(rec, null, 2) + "\n");
+    let saw = null;
+    const env = { ...process.env, TIDE_DISPATCH_DIR: dispatch, FACET_DISPATCH_DIR: dispatch, FACET_SPRINT_RETRY_DELAY_MS: "0" };
+    const r = await runCli(["run", "--id", "preserve-wip", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env,
+      sleep: async () => {},
+      runChatTurn: async ({ packet, prompt, resume }) => {
+        const file = path.join(packet.worktree, "wip.txt");
+        saw = { prompt, resume, exists: fs.existsSync(file), content: fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null };
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\npreserved", sessionId: "sid-preserved" } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.resetStale, 1, JSON.stringify(r.out));
+    assert.deepEqual(saw, { prompt: "继续", resume: "sid-preserved", exists: true, content: "uncommitted work\n" });
+    assert.equal(fs.existsSync(path.join(wt, "wip.txt")), true, "dirty worktree survived runner restart");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+    fs.rmSync(dispatch, { recursive: true, force: true });
+  }
+});
+
+test("sweepOrphanLeases keeps resumable worktrees when keepWorktrees matches", () => {
+  const repo = makeRepo();
+  const dispatch = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-keep-dispatch-"));
+  const wt = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-keep-wt-"));
+  try {
+    fs.rmSync(wt, { recursive: true, force: true });
+    git(repo, ["worktree", "add", "--detach", wt, "HEAD"]);
+    fs.writeFileSync(path.join(wt, "wip.txt"), "keep me\n");
+    acquireLease({ dispatchDir: dispatch, repoRoot: repo, worktree: wt, runId: "run-keep", packetId: "pkt-001", ownerPid: 999999 });
+    const swept = sweepOrphanLeases({ dispatchDir: dispatch, removeWorktrees: true, keepWorktrees: new Set([wt]) });
+    assert.equal(swept.swept.length, 1);
+    assert.equal(swept.swept[0].worktreeKept, true);
+    assert.equal(swept.swept[0].worktreeRemoved, false);
+    assert.equal(fs.existsSync(path.join(wt, "wip.txt")), true);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(dispatch, { recursive: true, force: true });
+    fs.rmSync(wt, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint restores a missing worktree from the WIP snapshot before resuming", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-restore-wip-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "restore-wip", "--dir", store]);
+    const recordPath = path.join(store, "restore-wip.json");
+    const rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    const snapWt = path.join(store, "snapshot-wt");
+    git(repo, ["worktree", "add", "--detach", snapWt, "HEAD"]);
+    fs.writeFileSync(path.join(snapWt, "wip-snapshot.txt"), "saved wip\n");
+    git(snapWt, ["add", "."]);
+    git(snapWt, ["commit", "-qm", "wip snapshot"]);
+    const sha = git(snapWt, ["rev-parse", "HEAD"]);
+    git(repo, ["worktree", "remove", "--force", snapWt]);
+    const wt = path.join(store, "restore-wip", "workbenches", "pkt-001");
+    rec.packets[0].status = "interrupted";
+    rec.packets[0].workflowState = "interrupted";
+    rec.packets[0].sessionId = "sid-restore";
+    rec.packets[0].worktree = wt;
+    rec.packets[0].wipSnapshot = { branch: "wip/restore-wip/pkt-001", sha, files: 1, reason: "test", at: Date.now() };
+    fs.writeFileSync(recordPath, JSON.stringify(rec, null, 2) + "\n");
+    let saw = null;
+    const r = await runCli(["run", "--id", "restore-wip", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env: { ...process.env, FACET_SPRINT_RETRY_DELAY_MS: "0" },
+      sleep: async () => {},
+      runChatTurn: async ({ packet, prompt, resume }) => {
+        const file = path.join(packet.worktree, "wip-snapshot.txt");
+        saw = { prompt, resume, exists: fs.existsSync(file), content: fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null };
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nrestored", sessionId: "sid-restore" } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.deepEqual(saw, { prompt: "继续", resume: "sid-restore", exists: true, content: "saved wip\n" });
+    const finalRec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.ok(
+      (finalRec.packets[0].recoveryLog ?? []).some((e) => e.action === "restore-worktree-ref" && e.source === "wipSnapshot" && e.sha === sha),
+      "recovery log records which snapshot restored the worktree",
     );
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
@@ -1870,12 +1996,45 @@ test("facet sprint requeues ACP session/new permission-mode unavailable errors i
       },
     });
     assert.equal(r.code, 0, JSON.stringify(r));
-    assert.equal(calls, 2);
+    // 2 个包 × (首发 1 + in-run 重试 2) = 6：requeue 的包会放回队列再试，但单包 in-run
+    // 重试有上限（FACET_SPRINT_IN_RUN_PACKET_RETRIES 默认 2），超过就搁置留到下一轮 run，
+    // 不会无限空转。
+    assert.equal(calls, 6);
     assert.equal(r.out.stats.byStatus.failed ?? 0, 0, "systemic permission-mode errors must not burn packets into failed");
     assert.equal(r.out.stats.byStatus.queued, 2, JSON.stringify(r.out.stats));
     const rec = JSON.parse(fs.readFileSync(path.join(store, "perm-mode.json"), "utf8"));
     assert.ok(rec.packets.every((p) => p.status === "queued"));
     assert.ok(rec.packets.every((p) => /systemic_acp_failure/.test(String(p.lastError ?? ""))));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint re-dispatches systemically requeued packets instead of letting the worker pool drain", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-requeue-redispatch-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "1", "--id", "requeue-redispatch", "--dir", store]);
+    const calls = [];
+    const r = await runCli(["run", "--id", "requeue-redispatch", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env: { ...process.env, FACET_SPRINT_RETRY_DELAY_MS: "0", FACET_SPRINT_SYSTEMIC_FAILURE_THRESHOLD: "10" },
+      sleep: async () => {},
+      runChatTurn: async ({ packet }) => {
+        const n = calls.filter((id) => id === packet.id).length + 1;
+        calls.push(packet.id);
+        if (n === 1) {
+          return { ok: false, result: { ok: false, sessionId: null, text: "" }, stderr: "facet: ACP session/new The requested permission mode is unavailable." };
+        }
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `work for ${packet.id}\n`);
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented " + packet.id } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    // 旧实现里第一个包被 systemic requeue 后 worker 直接取下一个、queue 取空就 return，
+    // 两个包永远拿不到第二次机会（正是 2027-01-02 22 queued + 10 interrupted 卡死的样子）。
+    assert.equal(r.out.stats.byStatus.awaiting_integration, 2, JSON.stringify(r.out.stats));
+    assert.deepEqual([...calls].sort(), ["pkt-001", "pkt-001", "pkt-002", "pkt-002"]);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
@@ -2099,5 +2258,32 @@ test("integration whitespace gate judges the packet's own commit, not the lineag
     );
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("spawnFacetTurn restarts the turn clock once the ACP session is ready (init-gate wait is not work budget)", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-turn-ready-"));
+  const script = path.join(dir, "fake-chat.mjs");
+  const marker = path.join(dir, ".facet-acp-sessions.json");
+  // 假 chat：300ms 时（相当于 init 闸放行、session/new 建好）写 ready 标记；2700ms 才退出。
+  fs.writeFileSync(script, `
+import fs from "node:fs";
+const marker = process.argv[2];
+if (marker !== "none") setTimeout(() => { fs.writeFileSync(marker, JSON.stringify({ sid: "s1" })); }, 300);
+setTimeout(() => { console.log(JSON.stringify({ ok: true, text: "SPRINT_RESULT: DONE" })); process.exit(0); }, 2700);
+`.trimStart());
+  try {
+    // 没有 ready 标记：2000ms 超时到点杀掉（2700ms 的完成来不及）。
+    const killed = await spawnFacetTurn({ facetScript: script, args: ["none"], cwd: dir, timeoutMs: 2000, env: process.env });
+    assert.equal(killed.timedOut, true, "without a ready marker the turn timeout still fires");
+    // 有 ready 标记：300ms 写标记 → 1s 轮询看到后重置计时器（到 ~3000ms），2700ms 完成。
+    const out = await spawnFacetTurn({
+      facetScript: script, args: [marker], cwd: dir, timeoutMs: 2000, env: process.env,
+      readyMarker: marker, readySince: Date.now(),
+    });
+    assert.equal(out.timedOut, false, "timeout must be reset after the session becomes ready");
+    assert.equal(out.ok, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -1,4 +1,4 @@
-// ── 萬星词元 usage attribution (run-card-bridge) ─────────────────────────────
+// ── 万星词元 usage attribution (run-card-bridge) ─────────────────────────────
 //
 // The billing truth for a turn is sub2api's `usage_logs.actual_cost`. The admin
 // door is GET /api/v1/admin/usage with `x-api-key: admin-…`; the user door

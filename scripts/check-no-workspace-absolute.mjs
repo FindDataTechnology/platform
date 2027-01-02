@@ -20,7 +20,8 @@
 // on CI it is ENOENT, and in judgments it is a machine-specific fact.
 //
 // EXEMPTIONS are explicit and inline: a line carrying the marker
-//   // absolute-ok: <reason>
+//   // absolute-ok: <reason>      (JS/TS etc.)
+//   # absolute-ok: <reason>       (shell scripts: `//` is not a comment in bash)
 // is skipped (the reason is mandatory and printed in --list mode). Count the
 // exemptions; a growing list is the smell, not the marker.
 //
@@ -39,7 +40,7 @@ const PATTERNS = [
   { re: /\/home\/[A-Za-z0-9._-]+\//, label: "Linux absolute path" },
   { re: /[A-Z]:\\\\Users\\\\/i, label: "Windows absolute path" },
 ];
-const MARKER = /\/\/\s*absolute-ok:\s*\S/;
+const MARKER = /(?:\/\/|#)\s*absolute-ok:\s*\S/;
 
 const listOnly = process.argv.includes("--list");
 

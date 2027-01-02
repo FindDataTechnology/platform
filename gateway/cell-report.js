@@ -6,7 +6,7 @@
 // pulling ONLY its own machine's deployment desired set. Payloads are
 // whitelisted BY SHAPE — content fields are absent from the whitelist's type
 // space, so prompts, sessions and tool args never reach the relay or the
-// machines store. presence/manifest relay onward to the 萬星 ingest the
+// machines store. presence/manifest relay onward to the 万星 ingest the
 // gateway's own cell-sampler uses (OpsView unchanged by this change);
 // cell_detail is store-only. Without FLEET_INGEST_* set the relay door
 // accepts-and-drops (202) — degrade-open: reporting never blocks a cell.

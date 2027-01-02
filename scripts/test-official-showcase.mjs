@@ -38,7 +38,7 @@ const FLEET_MANIFEST = () => ({
 });
 
 const ASSISTANT_MANIFEST = () => ({
-  name: "谦面助手",
+  name: "FACET 助手",
   description: "官方助手：市场向导",
   visibility: "public",
   tags: ["助手"],

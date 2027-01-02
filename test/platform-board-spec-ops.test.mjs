@@ -1,4 +1,4 @@
-// 12 条 builtin/layer 平台看板：spec 带真实 ability op widget，op 有真实 provider，
+// 13 条 builtin/layer 平台看板：spec 带真实 ability op widget，op 有真实 provider，
 // 无本机数据源的平台页如实报 SOURCE_UNAVAILABLE（不画 0）。
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -6,18 +6,24 @@ import { BUILTIN_DASHBOARDS } from "../facet/dashboard-catalog.js";
 import { buildCapabilityRegistry } from "../facet/capability-registry.js";
 import { BOARD_ABILITY, BOARD_WIDGETS, PLATFORM_PAGE_BOARDS, platformBoardSpec } from "../lib/platform-board-spec.js";
 import { boardSkillOps } from "../lib/board-ops.js";
+import { createOpsService } from "../lib/ops-service.js";
 import { validateWorkbenchSpec, workbenchAbilities } from "../packages/facet-components/src/workbench/spec.mjs";
 
 const registry = buildCapabilityRegistry({ builtins: BUILTIN_DASHBOARDS });
 const boards = registry.capabilities.dashboards.filter((d) => d.source === "builtin" || d.source === "layer");
-const providers = boardSkillOps({});
+const providers = {
+  ...boardSkillOps({}),
+  // builtin:fleet 的 widget 走 tide-ops-capability 的 ops.board.* 读 op（由 ops service 提供）；
+  // 用空账本桩只需证明 provider 已接线、答案诚实（empty/ok:false 带原因，不画 0）。
+  ...createOpsService({ query: async () => ({ rows: [] }), exec: async () => ({ rows: [] }) }).providers(),
+};
 
 function dataWidgets(spec) {
   return spec.groups.flatMap((g) => g.widgets).filter((w) => w.static !== true && w.ability && w.op);
 }
 
 test("every platform board spec validates and declares its abilities", () => {
-  assert.equal(boards.length, 12);
+  assert.equal(boards.length, 13);
   for (const board of boards) {
     const result = validateWorkbenchSpec(board.spec);
     assert.equal(result.ok, true, `${board.key}: ${JSON.stringify(result.errors)}`);
@@ -26,12 +32,12 @@ test("every platform board spec validates and declares its abilities", () => {
   }
 });
 
-test("12 data boards bind real ops; no board falls back to the platform-page stub", () => {
+test("13 data boards bind real ops; no board falls back to the platform-page stub", () => {
   const dataBoards = boards.filter((b) => BOARD_WIDGETS[b.key]);
   const pageBoards = boards.filter((b) => PLATFORM_PAGE_BOARDS.includes(b.key));
   // knowledge 是最后一条脱离 platform.external 的看板：本地 PG 有 main.knowledge_*
   // 主结构，表在而内容未导入属于 empty（带原因），不该再报"没有数据源"。
-  assert.equal(dataBoards.length, 12);
+  assert.equal(dataBoards.length, 13);
   assert.equal(pageBoards.length, 0);
   assert.equal(dataBoards.length, boards.length);
 

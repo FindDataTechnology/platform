@@ -15,7 +15,7 @@ const turn = (proposalState) => ({
   type: "session_loaded",
   id: "action-card-session",
   messages: [
-    { role: "user", content: "把包「谦面助手」改成私有" },
+    { role: "user", content: "把包「FACET 助手」改成私有" },
     {
       role: "assistant",
       content: "已提交提案，请确认。",
@@ -37,7 +37,7 @@ const turn = (proposalState) => ({
           result: JSON.stringify({
             proposalId: "p-e2e-1",
             state: proposalState,
-            impact: "将包「谦面助手」可见性改为 private",
+            impact: "将包「FACET 助手」可见性改为 private",
             risk: "write",
             target: "cloud",
             tier: "inline",
@@ -66,7 +66,7 @@ test("a pending proposal renders as the confirmation card, visible without expan
   await page.evaluate((t) => window.__chatStore.getState().apply(t), turn("pending"));
   // No click anywhere: the group holding the pending proposal is open.
   await expect(page.getByTestId("action-card-pending")).toBeVisible();
-  await expect(page.getByTestId("action-card-pending")).toContainText("谦面助手");
+  await expect(page.getByTestId("action-card-pending")).toContainText("FACET 助手");
   await expect(page.getByTestId("action-confirm")).toBeVisible();
   await expect(page.getByTestId("action-cancel")).toBeVisible();
   // The proposal is the card, never a generic tool block; the read call beside
@@ -106,12 +106,12 @@ test("a proposal that lands AFTER the card mounted fills it in (in-place block m
       toolCallId: "t2",
       name: "mcp__actions__propose_action",
       isError: false,
-      result: JSON.stringify({ proposalId: "p-e2e-late", state: "pending", impact: "将包「谦面助手」可见性改为 private", risk: "write", target: "cloud", tier: "inline", userFilledArgs: [] }),
+      result: JSON.stringify({ proposalId: "p-e2e-late", state: "pending", impact: "将包「FACET 助手」可见性改为 private", risk: "write", target: "cloud", tier: "inline", userFilledArgs: [] }),
     }),
   );
   await expect(page.getByTestId("action-confirm")).toBeVisible();
   await expect(page.getByTestId("action-cancel")).toBeVisible();
-  await expect(page.getByTestId("action-card-pending")).toContainText("谦面助手");
+  await expect(page.getByTestId("action-card-pending")).toContainText("FACET 助手");
 });
 
 

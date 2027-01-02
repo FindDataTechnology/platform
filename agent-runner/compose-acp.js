@@ -4,7 +4,7 @@
 // harness is an ACP binary gets its pack content in the layout THAT harness
 // natively reads — a private workspace, never a DSH_HOME (the pre-slice④
 // runner composed a dsh home no ACP process ever opened, and the pack's
-// persona/skills/MCP silently never reached the agent). The 谦面 CLI
+// persona/skills/MCP silently never reached the agent). The FACET CLI
 // (facet/cli) owns the local-install half over the same manifest fields; the
 // two halves converge on the pack manifest, not on shared code (different
 // surfaces: a user's ~/.claude vs a runner-private workspace plus the ACP

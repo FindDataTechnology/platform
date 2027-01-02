@@ -60,3 +60,14 @@ node scripts/durability.mjs ability-change --from old.json --to new.json [--json
 - `docs/adr/0039-asset-durability-contract.md`、`docs/tide/durability-contract.md`
 - `docs/adr/0038-ability-delivers-contract-toolkit-components-dashboard-kit.md`、`docs/domain-patterns/ability-composition-requirement.md`
 - `docs/domain-pattern-transition.md`、`docs/tide/development-philosophy.md`
+
+## 动作治理（action-governance/1）
+
+**动作权限管理 + 流程模式 + 人工审批是平台机制，不硬编码进 Goal Loop。** 写新代码 / 新项目 / 改 Ability 时按 `facet-governance`（facet-guide）与 `docs/action-governance.md` 接入：
+
+- **动作是原子单位**：Ability 暴露动作并在 `config/governance/actions/` 声明 `action-descriptor/1`（`effect` 如实标 `read` / `reversible` / `irreversible`）；对外/mutating 动作统一走 `evaluateActionGovernance` 边界，不留旁路。
+- **RBAC 在先**：先 `rbacEvaluate`；动作治理只在 allow 之上叠加 `require_checks` / `require_approval` / `deny`，不能放宽权限；缺 RBAC / 未知模式 / 坏配置 fail-closed。
+- **默认全自动**：未绑定治理模式 = 保持现状；内部测试/迭代/CI 不绑定审批，继续由 AI 自主完成。
+- **L5 生产发布只是可选模式**：需要生产审批的环境/服务用 `config/governance/bindings.yaml` 绑定 `production-release-approval`（或客户自定义模式）；`release.apply` / `release.promote` 命中生产资源需人工审批（`facet governance request-approval` → `facet attention approve` → `facet governance decide --approval-id` → 执行后 `consume-approval --receipt`）。
+- **审批人只能是真实的人**：`action_approval` 走 `governance.approve` 动作权限（`facet attention` 或看板审批队列）；agent 即使是被审批项 owner 也不能批准；审批绑定 action/ability/resource/paramsDigest 且一次性消费，参数变化需重新审批。
+- **目标即模式**：新需求若涉及生产发布/不可逆动作，在蓝图/目标契约里写清「哪些动作、在哪个 scope、要求什么治理模式」，由配置生效而不是写死代码。

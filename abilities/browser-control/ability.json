@@ -4,7 +4,7 @@
   "name": "浏览器控制",
   "version": "1.0.0",
   "domain": "facet",
-  "description": "按 owner 身份获取浏览器会话、执行判据步骤并留存证据的浏览器控制能力：judge（steps → pass|fail|unknown + evidence）、lease（acquire → sessionId + cdpEndpoint，可 release / live-view）、context（owner 登录态按 owner 隔离复用）。浏览器引擎（steel、cdp-cloud，后续 playwright）只是 provider 绑定，不是能力本体。",
+  "description": "按 owner 身份获取浏览器会话、执行判据步骤并留存证据的浏览器控制能力：judge（steps → pass|fail|unknown + evidence）、lease（acquire → sessionId + cdpEndpoint，可 release / live-view）、context（owner 登录态按 owner 隔离复用）。浏览器引擎（steel、cdp-cloud、playwright）只是 provider 绑定，不是能力本体。",
   "summary": "浏览器控制 ability：规范层声明三件 op（judge / lease / context）与 provider 绑定；实现落在 facet/browser-domain 既有 broker 与 /api/browser 路由，浏览器引擎按 provider 替换。",
   "contract": {
     "input": "owner 身份（会话用户）+ op 参数：judge 的 steps[]/provider?/runId?，lease 的 provider?，context 的 owner",
@@ -57,6 +57,11 @@
       "name": "cdp-cloud",
       "file": "facet/browser-domain/providers/cdp.js",
       "role": "CDP 远端浏览器 provider（BROWSER_CDP_ENDPOINT 配置后可用；无 live-view/screenshots/contextReuse）"
+    },
+    {
+      "name": "playwright",
+      "file": "facet/browser-domain/providers/playwright.js",
+      "role": "内置 playwright 运行时 provider（@playwright/mcp 的 playwright-core + Chromium；只服务 judge/screenshot，无 CDP 句柄与 live-view；运行时不在拆薄后的 platform 镜像里，缺失时如实 unavailable）"
     }
   ],
   "sources": [
@@ -66,6 +71,7 @@
     "facet/browser-domain/providers/steel.js",
     "facet/browser-domain/providers/cdp.js",
     "facet/index.js",
-    "openspec/specs/browser-capability-domain/spec.md"
+    "openspec/specs/browser-capability-domain/spec.md",
+    "facet/browser-domain/providers/playwright.js"
   ]
 }

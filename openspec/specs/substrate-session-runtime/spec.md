@@ -7,7 +7,7 @@
 
 ### Requirement: 会话运行层宿主无关
 
-会话运行层 SHALL 以宿主无关的方式对外提供 `createSession`，接受 `{ harness, spawnSpec, provider }`，返回可 `turn` / `stop` / `info` 的会话句柄；SHALL NOT 要求任何特定宿主（壹座/萬星/某产品）存在或先运行。
+会话运行层 SHALL 以宿主无关的方式对外提供 `createSession`，接受 `{ harness, spawnSpec, provider }`，返回可 `turn` / `stop` / `info` 的会话句柄；SHALL NOT 要求任何特定宿主（壹座/万星/某产品）存在或先运行。
 
 #### Scenario: 只装内核也能起一个会话
 

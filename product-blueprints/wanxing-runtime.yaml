@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 17
+version: 18
 updated: '2027-01-02'
 vision: AI 原生云端基础设施的运行面：上线即驻留、门面可调、用量按次计， 外部工具经连接器接进来。
 problem: AI 服务上线要自己处理驻留（空闲不退出）、门面（对外一个稳定入口）、鉴权、 按量计费、以及连到外部工具与服务的连接器——这些是重复且易错的基础设施。
@@ -934,6 +934,9 @@ user_stories:
     then: warm 槽回收到 0；被会话认领的槽转化为该会话实例，释放后回池或销毁，池账与实例账对账一致
 
 history:
+- version: 18
+  date: '2027-01-02'
+  note: 旧名清扫：统一为 FACET · 万星 命名（内容变化，按耐久性门抬版本）。
 - version: 17
   date: '2027-01-02'
   note: 按用户 2027-01-02 裁定把 harness 从「常驻槽位」改为「声明式制品（harness/1）+ 按会话以 ACP 拉起 + 用完销毁」：us-wxr-exec-plane-decouple 标题/描述去掉「常驻槽位」措辞（A1–A6 判据保留，常驻复用降为可选缓存策略）；新增 us-wxr-harness-ephemeral-artifact（draft，挂 ability-cloud-split；制品校验/按会话拉起/池可缩到 0 三条场景待 tasks 3.x 落地）。
@@ -982,7 +985,7 @@ history:
     \ internal route + 真实 mediation 读 mcp.json 指向第二实例实现重指向；无监听端口验证显式 connector_unreachable + 落日志且不降级为空结果）； 不改故事正文与 ready 状态。"
 - version: 3
   date: 2026-12-25
-  note: 定位对齐萬星 v4「AI 原生云端基础设施」：vision 改为运行面口径，新增 O5 多负载共用同一运行面契约；故事未改。
+  note: 定位对齐万星 v4「AI 原生云端基础设施」：vision 改为运行面口径，新增 O5 多负载共用同一运行面契约；故事未改。
 - version: 2
   date: '2026-12-17'
   note: 两条故事挂 wanxing-runtime-story-evidence（4 场景：门面/计量/不计费语义）；connectors 除名（无连接器锚）。

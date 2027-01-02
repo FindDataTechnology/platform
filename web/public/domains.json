@@ -74,7 +74,7 @@
   },
   {
    "id": "facet",
-   "label": "千面 FACET",
+   "label": "千面（FACET）",
    "label_en": "FACET",
    "note": "技能与发布的供给面",
    "note_en": "Skills & publishing",
@@ -3200,7 +3200,7 @@
        "en": "People on the web and agents on the API see different records, and lesson-prep and learning tools are disconnected"
       },
       "evidence": {
-       "zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 教与学工作台」FOiQib_-akGSs2Z7A6ptSQ（v9）可在 FACET 安装（2026-12-29 实测 200）",
+       "zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 教与学工作台」FOiQib_-akGSs2Z7A6ptSQ（v9）可在千面（FACET）安装（2026-12-29 实测 200）",
        "en": "Qicai web, /learn and the edu-catalog / edu-classroom / edu-learning MCPs share one backend catalog and learning state; public pack Qicai Teaching & Learning Workbench FOiQib_-akGSs2Z7A6ptSQ (v9) is installable on FACET (live 200, 2026-12-29)"
       }
      }
@@ -3361,7 +3361,7 @@
     {
      "problem_zh": "人查网页、智能体调 API 看到的不是同一份记录，备课与学习工具彼此断开",
      "problem_en": "People on the web and agents on the API see different records, and lesson-prep and learning tools are disconnected",
-     "evidence_zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 教与学工作台」FOiQib_-akGSs2Z7A6ptSQ（v9）可在 FACET 安装（2026-12-29 实测 200）",
+     "evidence_zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 教与学工作台」FOiQib_-akGSs2Z7A6ptSQ（v9）可在千面安装（2026-12-29 实测 200）",
      "evidence_en": "Qicai web, /learn and the edu-catalog / edu-classroom / edu-learning MCPs share one backend catalog and learning state; public pack Qicai Teaching & Learning Workbench FOiQib_-akGSs2Z7A6ptSQ (v9) is installable on FACET (live 200, 2026-12-29)"
     }
    ],
@@ -3405,7 +3405,7 @@
    "tagline": "智能体团队、Packs 与能力目录",
    "tagline_en": "Agent teams, packs and capability catalog",
    "line": "facet",
-   "lineLabel": "千面 FACET",
+   "lineLabel": "千面（FACET）",
    "lineLabel_en": "FACET",
    "entry": {
     "kind": "web",
@@ -3560,7 +3560,7 @@
     "screens": [
      {
       "src": "/domain-demo/facet/page.webp",
-      "alt": "千面 FACET 官网",
+      "alt": "千面（FACET）官网",
       "captured_at": "2026-11-29",
       "alt_en": "Facet homepage"
      }
@@ -3628,12 +3628,12 @@
    "backing": {
     "kind": "pack",
     "packs": [
-     "谦面工作台"
+     "千面工作台"
     ],
     "packBindings": [
      {
       "packId": "0RdQE184anPUaMhIvFwndA",
-      "displayName": "谦面工作台",
+      "displayName": "千面工作台",
       "role": "市场与建包工作台",
       "requirement": "required"
      }
@@ -3716,7 +3716,7 @@
    "tagline": "把岗位打包变成可裁承诺：边界、判据、期限与在险额写进一份可复跑的凭证",
    "tagline_en": "Job packages turned into adjudicable commitments: scope, criteria, deadline and amount at risk in one re-runnable voucher",
    "line": "facet",
-   "lineLabel": "千面 FACET",
+   "lineLabel": "千面（FACET）",
    "lineLabel_en": "FACET",
    "entry": {
     "kind": "internal",
@@ -10518,10 +10518,10 @@
    "id": "market-supply",
    "label": "市场供给与发布",
    "label_en": "Market supply & publishing",
-   "description": "在谦面市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
-   "description_en": "Handle the supply side of the Qianmian market: recommend packs for a need and explain permissions and install paths, install into a target harness, and publish new versions through the market publishing flow after the confirmation gate; never bypass validation or permission gates.",
+   "description": "在千面市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
+   "description_en": "Handle the supply side of the FACET market: recommend packs for a need and explain permissions and install paths, install into a target harness, and publish new versions through the market publishing flow after the confirmation gate; never bypass validation or permission gates.",
    "packId": "0RdQE184anPUaMhIvFwndA",
-   "pack": "谦面工作台",
+   "pack": "千面工作台",
    "audience": "professional",
    "skills": [
     "facet-browse-guidance",
@@ -10535,37 +10535,37 @@
    "i18n": {
     "en": {
      "label": "Market supply & publishing",
-     "description": "Handle the supply side of the Qianmian market: recommend packs for a need and explain permissions and install paths, install into a target harness, and publish new versions through the market publishing flow after the confirmation gate; never bypass validation or permission gates."
+     "description": "Handle the supply side of the FACET market: recommend packs for a need and explain permissions and install paths, install into a target harness, and publish new versions through the market publishing flow after the confirmation gate; never bypass validation or permission gates."
     },
     "es": {
      "label": "Suministro y publicación en el mercado",
-     "description": "Gestiona el lado de suministro del mercado Qianmian: recomienda paquetes para una necesidad y explica permisos y rutas de instalación, instala en un harness objetivo y publica nuevas versiones mediante el flujo de publicación del mercado tras la puerta de confirmación; nunca omite la validación ni las puertas de permisos."
+     "description": "Gestiona el lado de suministro del mercado FACET: recomienda paquetes para una necesidad y explica permisos y rutas de instalación, instala en un harness objetivo y publica nuevas versiones mediante el flujo de publicación del mercado tras la puerta de confirmación; nunca omite la validación ni las puertas de permisos."
     },
     "fr": {
      "label": "Offre et publication sur le marché",
-     "description": "Gère le côté offre du marché Qianmian : recommande des packs pour un besoin et explique permissions et chemins d'installation, installe dans un harness cible, et publie de nouvelles versions via le flux de publication du marché après la porte de confirmation ; ne contourne jamais la validation ni les portes de permission."
+     "description": "Gère le côté offre du marché FACET : recommande des packs pour un besoin et explique permissions et chemins d'installation, installe dans un harness cible, et publie de nouvelles versions via le flux de publication du marché après la porte de confirmation ; ne contourne jamais la validation ni les portes de permission."
     },
     "ja": {
      "label": "マーケット供給と公開",
-     "description": "Qianmianマーケットの供給側を担当：ニーズに合うパックを推薦し、権限と導入手順を説明し、対象ハーネスにインストールし、確認ゲート後にマーケット公開フローで新バージョンを公開します。検証や権限ゲートを決して迂回しません。"
+     "description": "FACET マーケットの供給側を担当：ニーズに合うパックを推薦し、権限と導入手順を説明し、対象ハーネスにインストールし、確認ゲート後にマーケット公開フローで新バージョンを公開します。検証や権限ゲートを決して迂回しません。"
     }
    },
    "pack_i18n": {
     "en": {
-     "label": "Qianmian Workbench"
+     "label": "FACET Workbench"
     },
     "es": {
-     "label": "Mesa de trabajo Qianmian"
+     "label": "Mesa de trabajo FACET"
     },
     "fr": {
-     "label": "Espace de travail Qianmian"
+     "label": "Espace de travail FACET"
     },
     "ja": {
-     "label": "Qianmianワークスペース"
+     "label": "FACET ワークスペース"
     }
    },
    "explain": {
-    "whenToUse": "要在谦面市场做供给侧的找包、装包与上架发布，并讲清权限与安装路径时。",
+    "whenToUse": "要在千面市场做供给侧的找包、装包与上架发布，并讲清权限与安装路径时。",
     "delivers": [
      "按需求推荐 pack 并讲清权限与安装路径",
      "确认门后用市场发布工具校验并发布新版本"
@@ -10575,7 +10575,7 @@
     ],
     "i18n": {
      "en": {
-      "whenToUse": "Handling the supply side in the Qianmian market: finding, installing and publishing packs while explaining permissions and install paths.",
+      "whenToUse": "Handling the supply side in the FACET market: finding, installing and publishing packs while explaining permissions and install paths.",
       "delivers": [
        "Need-based pack recommendations with permissions and install paths explained",
        "After the confirmation gate, validate and publish a new version with market tools"
@@ -10585,7 +10585,7 @@
       ]
      },
      "es": {
-      "whenToUse": "Para operar el lado de oferta en el mercado Qianmian: buscar, instalar y publicar packs explicando permisos y rutas de instalación.",
+      "whenToUse": "Para operar el lado de oferta en el mercado FACET: buscar, instalar y publicar packs explicando permisos y rutas de instalación.",
       "delivers": [
        "Recomendaciones de packs según necesidad, con permisos y rutas explicados",
        "Tras la compuerta de confirmación, validar y publicar una nueva versión"
@@ -10595,7 +10595,7 @@
       ]
      },
      "fr": {
-      "whenToUse": "Pour gérer le côté offre du marché Qianmian : trouver, installer et publier des packs en expliquant permissions et chemins d'installation.",
+      "whenToUse": "Pour gérer le côté offre du marché FACET : trouver, installer et publier des packs en expliquant permissions et chemins d'installation.",
       "delivers": [
        "Recommandations de packs selon le besoin, permissions et chemins expliqués",
        "Après la porte de confirmation, valider et publier une nouvelle version"
@@ -10605,7 +10605,7 @@
       ]
      },
      "ja": {
-      "whenToUse": "謙面マーケットの供給側として、パックの探索・インストール・公開を行い、権限と導入経路を説明したいとき。",
+      "whenToUse": "FACET マーケットの供給側として、パックの探索・インストール・公開を行い、権限と導入経路を説明したいとき。",
       "delivers": [
        "ニーズに基づくパック提案と権限・導入経路の説明",
        "確認ゲート後にマーケット公開ツールで検証・新版公開"
@@ -10624,7 +10624,7 @@
    "description": "按用户需求先问诊再推荐功能集（pack），解释 pack、订阅与安装的区别、版本快照语义及 MCP 工具权限披露口径。",
    "description_en": "Recommend packs after clarifying the user need, and explain pack concepts, subscription vs installation, version snapshot semantics and MCP tool-permission disclosure.",
    "packId": "0RdQE184anPUaMhIvFwndA",
-   "pack": "谦面工作台",
+   "pack": "千面工作台",
    "audience": "business",
    "skills": [
     "facet-recommend",
@@ -10651,16 +10651,16 @@
    },
    "pack_i18n": {
     "en": {
-     "label": "Qianmian Workbench"
+     "label": "FACET Workbench"
     },
     "es": {
-     "label": "Mesa de trabajo Qianmian"
+     "label": "Mesa de trabajo FACET"
     },
     "fr": {
-     "label": "Espace de travail Qianmian"
+     "label": "Espace de travail FACET"
     },
     "ja": {
-     "label": "Qianmianワークスペース"
+     "label": "FACET ワークスペース"
     }
    },
    "explain": {
@@ -10723,7 +10723,7 @@
    "description": "发现可用 MCP 工具与技能、组装功能集 manifest 并做发布前校验；改编外部技能前先判定许可证与署名并换成平台工具。",
    "description_en": "Discover available MCP tools and skills, assemble a pack manifest and run pre-publish validation; check licenses and attribution before adapting external skills.",
    "packId": "0RdQE184anPUaMhIvFwndA",
-   "pack": "谦面工作台",
+   "pack": "千面工作台",
    "audience": "professional",
    "skills": [
     "facet-validate-guidance",
@@ -10750,16 +10750,16 @@
    },
    "pack_i18n": {
     "en": {
-     "label": "Qianmian Workbench"
+     "label": "FACET Workbench"
     },
     "es": {
-     "label": "Mesa de trabajo Qianmian"
+     "label": "Mesa de trabajo FACET"
     },
     "fr": {
-     "label": "Espace de travail Qianmian"
+     "label": "Espace de travail FACET"
     },
     "ja": {
-     "label": "Qianmianワークスペース"
+     "label": "FACET ワークスペース"
     }
    },
    "explain": {
@@ -10822,7 +10822,7 @@
    "description": "按发布后自查清单确认用户装得上、装上了能用、工具真被调用过，并在工具不支持时检查是否诚实降级。",
    "description_en": "Use the post-publish checklist to verify installability, real usability, actual tool calls, and honest degradation when tools are unavailable.",
    "packId": "0RdQE184anPUaMhIvFwndA",
-   "pack": "谦面工作台",
+   "pack": "千面工作台",
    "audience": "business",
    "skills": [
     "facet-forge-acceptance"
@@ -10847,16 +10847,16 @@
    },
    "pack_i18n": {
     "en": {
-     "label": "Qianmian Workbench"
+     "label": "FACET Workbench"
     },
     "es": {
-     "label": "Mesa de trabajo Qianmian"
+     "label": "Mesa de trabajo FACET"
     },
     "fr": {
-     "label": "Espace de travail Qianmian"
+     "label": "Espace de travail FACET"
     },
     "ja": {
-     "label": "Qianmianワークスペース"
+     "label": "FACET ワークスペース"
     }
    },
    "ops": [
@@ -10950,12 +10950,12 @@
   },
   {
    "id": "facet-gateway-operations",
-   "label": "谦面网关目录运维",
+   "label": "千面网关目录运维",
    "label_en": "Facet gateway operations",
    "description": "以安全方式浏览、登记、更新、启停与查重 AgentCard 网关目录，解释网关错误语义并保留变更依据。",
    "description_en": "Safely browse, register, update, enable/disable and deduplicate AgentCard gateway entries, explaining gateway errors and preserving change evidence.",
    "packId": "0RdQE184anPUaMhIvFwndA",
-   "pack": "谦面工作台",
+   "pack": "千面工作台",
    "audience": "professional",
    "skills": [
     "facet-gateway-ops"
@@ -10980,16 +10980,16 @@
    },
    "pack_i18n": {
     "en": {
-     "label": "Qianmian Workbench"
+     "label": "FACET Workbench"
     },
     "es": {
-     "label": "Mesa de trabajo Qianmian"
+     "label": "Mesa de trabajo FACET"
     },
     "fr": {
-     "label": "Espace de travail Qianmian"
+     "label": "Espace de travail FACET"
     },
     "ja": {
-     "label": "Qianmianワークスペース"
+     "label": "FACET ワークスペース"
     }
    },
    "ops": [
@@ -12927,7 +12927,7 @@
    "id": "facet-runtime-observability",
    "label": "运行时观测",
    "label_en": "Runtime observability",
-   "description": "读取 FACET 运行时真实状态：本地端口与进程、Tide 收尾闸门回执、harness 目录。失败如实报错，不把缺数据画成 0。",
+   "description": "读取千面运行时真实状态：本地端口与进程、Tide 收尾闸门回执、harness 目录。失败如实报错，不把缺数据画成 0。",
    "description_en": "Read the FACET runtime as it really is: local ports and processes, Tide gate receipts, and the harness catalog. Failures are reported, never drawn as zero.",
    "audience": "professional",
    "skills": [],
@@ -13180,7 +13180,7 @@
    ],
    "actions": [],
    "explain": {
-    "whenToUse": "要读取 FACET 运行时的真实状态：本地端口与进程、Tide 收尾闸门回执、harness 目录时。",
+    "whenToUse": "要读取千面运行时的真实状态：本地端口与进程、Tide 收尾闸门回执、harness 目录时。",
     "delivers": [
      "本地端口、进程、Tide 收尾闸门回执与 harness 目录读数",
      "失败时的如实报错"
@@ -13227,6 +13227,161 @@
       ],
       "boundaries": [
        "欠けたデータを 0 として描かず、失敗は失敗として報告します。"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "tide-ops-capability",
+   "label": "机队运维",
+   "label_en": "Fleet operations",
+   "description": "读取机队运维账本：机器在线与静默、心跳 age、最近事件、判定项、退役在册。真 PG 直读、与 ops-cli 同一批读函数；失败如实报错，不把看不见算成健康。",
+   "description_en": "Read the fleet operations ledger: which machines are online or silent, heartbeat age, latest events, verdict items and retired nodes. Straight from the real store, same reads as ops-cli; failures are reported, never drawn as health.",
+   "audience": "professional",
+   "skills": [],
+   "i18n": {
+    "en": {
+     "label": "Fleet operations",
+     "description": "Read the fleet operations ledger: which machines are online or silent, heartbeat age, latest events, verdict items and retired nodes. Straight from the real store, same reads as ops-cli; failures are reported, never drawn as health."
+    },
+    "es": {
+     "label": "Operación de flota",
+     "description": "Lee el libro de operación de la flota: qué máquinas están en línea o silenciosas, antigüedad del latido, últimos eventos, veredictos y nodos retirados. Directo del almacén real, las mismas lecturas que ops-cli; los fallos se reportan, nunca se dibujan como salud."
+    },
+    "fr": {
+     "label": "Exploitation de parc",
+     "description": "Lit le registre d'exploitation du parc : machines en ligne ou silencieuses, âge du battement, derniers événements, verdicts et nœuds retirés. Directement depuis le magasin réel, les mêmes lectures que ops-cli ; un échec est signalé, jamais dessiné comme santé."
+    },
+    "ja": {
+     "label": "フリート運用",
+     "description": "フリート運用台帳を読み取ります：マシンのオンライン／無音、ハートビート経過時間、直近イベント、判定項目、退役済み。実ストアを直接、ops-cli と同じ読み取り関数。失敗はそのまま報告し、見えないものを健全として描きません。"
+    }
+   },
+   "ops": [
+    "ops.board.summary",
+    "ops.board.machines",
+    "ops.board.signals",
+    "ops.board.retired",
+    "ops.nodes",
+    "ops.nodeEvents",
+    "ops.identities",
+    "ops.verdict",
+    "ops.actions"
+   ],
+   "surfaces": [
+    "dashboard",
+    "workbench"
+   ],
+   "widgets": [
+    {
+     "op": "ops.board.summary",
+     "type": "metric",
+     "gate": "dashboard.read",
+     "title": "机队判定",
+     "title_i18n": {
+      "en": "Fleet verdict",
+      "es": "Veredicto de flota",
+      "fr": "Verdict du parc",
+      "ja": "フリート判定"
+     }
+    },
+    {
+     "op": "ops.board.machines",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "逐台机器（离线在前、最久没动静在前）",
+     "title_i18n": {
+      "en": "Machines (offline first, longest quiet first)",
+      "es": "Máquinas (primero fuera de línea, luego más tiempo sin señal)",
+      "fr": "Machines (hors ligne d'abord, puis les plus silencieuses)",
+      "ja": "各マシン（オフライン優先、最も長く無音のものを先に）"
+     }
+    },
+    {
+     "op": "ops.board.signals",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "需要处理（判定项）",
+     "title_i18n": {
+      "en": "Needs attention (verdict items)",
+      "es": "Requiere atención (elementos del veredicto)",
+      "fr": "À traiter (éléments du verdict)",
+      "ja": "要対応（判定項目）"
+     }
+    },
+    {
+     "op": "ops.board.retired",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "退役在册（结案留痕，不是删证据）",
+     "title_i18n": {
+      "en": "Retired registry (a verdict, not deleted evidence)",
+      "es": "Registro de retirados (veredicto, no evidencia borrada)",
+      "fr": "Registre des retirés (un verdict, pas une preuve effacée)",
+      "ja": "退役登録（結論であり、証拠の削除ではない）"
+     }
+    }
+   ],
+   "actions": [],
+   "explain": {
+    "whenToUse": "要看机队现在的真实状况（哪些机器在线、多久没动静、有什么要处理、谁已经退役）时。",
+    "delivers": [
+     "机队判定、逐台机器、需处理项、退役在册四块读数（与 ops-cli 同源）",
+     "失败时的如实报错"
+    ],
+    "boundaries": [
+     "只读；受控动作走审批门，不在看板里直接执行",
+     "看不见就是 unknown，不算成健康",
+     "退役是结案留痕，不删历史事件"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "When you need the fleet's real state: which machines are online, how long since they were last heard, what needs attention, and who is already retired.",
+      "delivers": [
+       "Four readings — fleet verdict, machines, attention items, retired registry — from the same source as ops-cli",
+       "Honest errors when a read fails"
+      ],
+      "boundaries": [
+       "Read-only; controlled actions go through the approval gate, never executed from the board",
+       "Unseen is unknown, never health",
+       "Retiring records a verdict; history is never deleted"
+      ]
+     },
+     "es": {
+      "whenToUse": "Cuando se necesita el estado real de la flota: qué máquinas están en línea, cuánto tiempo sin señal, qué requiere atención y quién ya fue retirado.",
+      "delivers": [
+       "Cuatro lecturas — veredicto, máquinas, elementos de atención y registro de retirados — desde la misma fuente que ops-cli",
+       "Errores honestos cuando falla una lectura"
+      ],
+      "boundaries": [
+       "Solo lectura; las acciones controladas pasan por la compuerta de aprobación",
+       "Lo no visto es desconocido, nunca salud",
+       "Retirar registra un veredicto; el historial no se borra"
+      ]
+     },
+     "fr": {
+      "whenToUse": "Lorsqu'il faut l'état réel du parc : quelles machines sont en ligne, depuis combien de temps sans signal, ce qui reste à traiter et qui est déjà retiré.",
+      "delivers": [
+       "Quatre lectures — verdict du parc, machines, points à traiter, registre des retirés — de la même source que ops-cli",
+       "Erreurs honnêtes en cas d'échec de lecture"
+      ],
+      "boundaries": [
+       "Lecture seule ; les actions contrôlées passent par la porte d'approbation",
+       "Non vu = inconnu, jamais santé",
+       "Retirer consigne un verdict ; l'historique n'est jamais supprimé"
+      ]
+     },
+     "ja": {
+      "whenToUse": "フリートの実状態（どのマシンがオンラインか、どれくらい無音か、何を処理すべきか、誰が退役済みか）を見たいとき。",
+      "delivers": [
+       "フリート判定・各マシン・要対応項目・退役登録の四点（ops-cli と同源）",
+       "読み取り失敗時の正直なエラー"
+      ],
+      "boundaries": [
+       "読み取り専用。制御動作は承認ゲート経由で、看板から直接実行しない",
+       "見えないものは unknown。健全として扱わない",
+       "退役は結論の記録であり、履歴は削除しない"
       ]
      }
     }
@@ -14508,6 +14663,11 @@
   {
    "domainId": "facet",
    "abilityId": "facet-runtime-observability",
+   "relation": "owns"
+  },
+  {
+   "domainId": "facet",
+   "abilityId": "tide-ops-capability",
    "relation": "owns"
   },
   {

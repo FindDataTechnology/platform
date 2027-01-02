@@ -6,7 +6,7 @@
 //
 // 2026-11-21 之前，`seedFrontHall` 把素材广场的静态页铺成 SITE_ROOT/index.html，
 // 而 facet 又把 SITE_ROOT 的静态挂载排在 WEB_DIST 之前、带 `index:"index.html"`。
-// 于是 `GET /` 被广场页吃掉，谦面 SPA 的 hash 视图（我的发布 / 运营板 / 创作台）
+// 于是 `GET /` 被广场页吃掉，FACET SPA 的 hash 视图（我的发布 / 运营板 / 创作台）
 // 全部不可达——**产品失去操作界面**，而没有任何闸看见它。
 //
 // 修法两条，本测试各钉一条：
@@ -25,7 +25,7 @@ import express from "express";
 
 import { seedFrontHall } from "../facet/plaza-export-schedule.js";
 
-const SHELL = "<!doctype html><html><head><title>谦面 Facet — 智能体市场</title></head><body>shell</body></html>";
+const SHELL = "<!doctype html><html><head><title>FACET Facet — 智能体市场</title></head><body>shell</body></html>";
 const PLAZA = "<!doctype html><html><head><title>壹座·智能体素材广场</title></head><body>plaza</body></html>";
 
 function makeSiteRoot({ staleIndex = false } = {}) {
@@ -84,7 +84,7 @@ test("the root path serves the shell, not a site-root index", async () => {
     const res = await fetch(`${app.base}/`);
     assert.equal(res.status, 200);
     const body = await res.text();
-    assert.match(body, /谦面 Facet/, "root must render the shell");
+    assert.match(body, /FACET Facet/, "root must render the shell");
     assert.equal(body.includes("壹座·智能体素材广场"), false, "root must never be the plaza static page");
   } finally {
     await app.close();
@@ -98,7 +98,7 @@ test("even with a stray site-root index.html, index:false keeps the root on the 
   const app = await startApp({ siteRoot, shellDir });
   try {
     const body = await (await fetch(`${app.base}/`)).text();
-    assert.match(body, /谦面 Facet/, "index:false alone must prevent the stale index from owning /");
+    assert.match(body, /FACET Facet/, "index:false alone must prevent the stale index from owning /");
   } finally {
     await app.close();
   }
@@ -119,7 +119,7 @@ test("every hash view's document address serves the same shell document", async 
       bodies.add(await res.text());
     }
     assert.equal(bodies.size, 1, "all views must share one document");
-    assert.match([...bodies][0], /谦面 Facet/, "and that document is the shell");
+    assert.match([...bodies][0], /FACET Facet/, "and that document is the shell");
   } finally {
     await app.close();
   }

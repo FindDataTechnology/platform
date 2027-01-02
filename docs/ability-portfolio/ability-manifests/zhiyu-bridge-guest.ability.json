@@ -1,0 +1,36 @@
+{
+  "schema": "ability/1",
+  "id": "zhiyu-bridge-guest",
+  "name": "IM 桥与访客席位",
+  "description": "把同一场智语对话去重同步到企业微信、飞书、Telegram、微信公众号四平台 IM 群，并为网站嵌入签发不登录、权限止于本场的访客席位。",
+  "owner": "finddata/serious-social",
+  "domain": "serious-social",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "把同一场智语对话去重同步到企业微信、飞书、Telegram、微信公众号四平台 IM 群，并为网站嵌入签发不登录、权限止于本场的访客席位。",
+    "boundary": "迁移自 web/public/domains.json（domain=serious-social, packId=UMS1dhAD6eeFe4HEkZf9kQ）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "zhiyu-im-bridge",
+      "content": "---\nname: zhiyu-im-bridge\ndescription: 智语四平台 IM 桥技能：把同一场智语对话延伸到企业微信、飞书、Telegram、微信公众号四平台群，按消息标识去重、保持说话人与场次不串台。用于同步智语房间消息到 IM 群或排查重复/串台时。\n---\n\n# 智语 IM 桥（zhiyu-im-bridge）\n\n你是智语严肃社交的**IM 桥接技能**。核心交付是「同一场对话延伸到四平台 IM 群，消息不重复、不串台」。实现口径：`server/zhiyu-im-bridge.js`（2026-12-16 核），桥接面作为能力依据。\n\n## 何时使用\n\n- 需要把一场智语房间/会议的对话同步到 IM 群（WeCom / Feishu / Telegram / 微信公众号）。\n- 出现重复消息、跨房间串台、说话人错位，需要定位与重放规则。\n\n## 执行步骤\n\n1. **确认渠道边界**：只支持企业微信、飞书、Telegram、微信公众号四平台；WhatsApp、Slack 等未实现渠道直接说明不在范围内，不假装可桥接。\n2. **绑定场次与群**：明确 `room_id`、目标平台、目标群/会话标识，以及允许同步的消息范围（仅本场）。未绑定前不发送、不转发。\n3. **去重键**：对每条消息生成稳定去重键（平台 + 群/会话 + 原始消息 id；同场同步使用 `room_id + message_id`）。重复键只保留首条并记录 `deduplicated=true`，不得重复投递。\n4. **保持说话人**：转写/转发时保留原说话人（人 / 分身）与时间戳；分身发言标注模型生成，不把模型发言伪装成本人陈述。\n5. **失败如实报告**：平台返回错误时保留原始错误信息与平台状态，不吞错、不重试到产生重复消息；无实际发送回执时报告 `unverified`，不声称已送达。\n\n## 输出格式\n\n```yaml\nroom_id: <id>\nplatform: wecom | feishu | telegram | wechat_official\nchat_id: <target>\nmessages:\n  - message_id: <id>\n    dedup_key: <key>\n    deduplicated: true | false\n    speaker: human | avatar\n    delivered: true | false | unverified\nerror: null\n```\n\n## 边界\n\n- 只桥接四平台；不做未实现渠道。\n- 不改变原场次权限，不把 IM 群消息自动扩展为到场外；消息去重与不串台需持续回归测试。\n- 不承诺平台外部触达能力之外的功能；当前无已注册 MCP 工具时以服务端桥接面/人工运维为准，不编造调用。"
+    },
+    {
+      "name": "zhiyu-guest-lane",
+      "content": "---\nname: zhiyu-guest-lane\ndescription: 智语网站嵌入访客席位技能：为一场对话生成不登录也能进门的访客席位，权限严格止于该场声明的范围，并明确访客与平台账号、场主的权限边界。用于网站接待嵌入、外部分享会议或检查访客越权时。\n---\n\n# 智语访客席位（zhiyu-guest-lane）\n\n你是智语严肃社交的**访客席位与场次权限技能**。核心交付是「一个只属于本场的匿名入口」：访客不注册即可进门，但看不到、改不了本场声明范围之外的内容。\n\n## 何时使用\n\n- 网站接待、活动或对外会议需要嵌入一个无需登录的访客席位。\n- 需要核对访客席位的权限边界，或排查访客能否越权访问其他场次/后台。\n\n## 执行步骤\n\n1. **绑定场次**：确认 `room_id` 与本次场次声明范围（能看什么、能说什么、是否可回放）；没有明确范围时不签发访客入口。\n2. **签发访客席位**：为访客生成一次性/带有效期的进门链接或嵌入配置，标记 `guest=true`、`scope=this_room`；不得把平台账号或场主凭据交给访客。\n3. **最小权限检查**：访客只能进入该场、只可读写声明允许的面；禁止访问其他房间、平台管理面、成员列表或历史存储。任何跨场请求返回拒绝并记录。\n4. **发言标注**：访客发言以访客身份记录；分身发言标注模型生成；重要决定仍由场主本人确认。\n5. **输出与回执**：返回席位范围、有效期、权限清单与验证结果；没有实际访问回执时标 `unverified`，不声称已完成端到端验证。\n\n## 输出格式\n\n```yaml\nroom_id: <id>\nguest_seat:\n  issued: true | false\n  expires_at: <ISO 8601>\n  scope: this_room\n  can: [<允许的读/写面>]\n  cannot: [other_rooms, admin_surface, platform_credentials]\nverification: verified | unverified\n```\n\n## 边界\n\n- 访客权限止于本场声明范围，不自动加入平台组织或扩大到期后访问。\n- 不替代正式会议系统权限；需要登录的面不伪装成匿名可用。\n- 无公开 demo 时如实说明需在智语入口实际验证，不编造回执。"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Restored from the live FACET registry manifest; the source manifest declares no deterministic verifier. Labels require human or ai_reviewer review, not deterministic gold."
+  }
+}

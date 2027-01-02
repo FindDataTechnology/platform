@@ -1,4 +1,4 @@
-# 在 Pi 中使用谦面功能集
+# 在 Pi 中使用 FACET 功能集
 
 从发现到可用三步：连接 → 安装 → 验证。全程不需要壹座账号。
 
@@ -24,7 +24,7 @@ npx @finddatatechnology/facet install <packRef> --target pi --write-mcp
 - 技能落 `~/.pi/agent/skills/<skill>/SKILL.md`（用户级）或 `<dir>/.pi/agent/skills/`（`--project <dir>`）。
 - MCP 写 `~/.pi/agent/mcp.json`：**顶层就是服务器映射**（名字 → `{url, headers}`），没有 `mcpServers` 包装层。CLI 打印所写文件清单。
 
-`<packRef>` = 谦面市场（https://facet.finddatatech.cloud）详情页的功能集 id。
+`<packRef>` = FACET 市场（https://facet.finddatatech.cloud）详情页的功能集 id。
 
 ## 3. 验证
 

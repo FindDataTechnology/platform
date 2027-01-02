@@ -145,8 +145,15 @@ test("source collectors map all 6 kinds with stable ids and source refs", async 
   assert.equal(admItems[0].metadata.capGpuMinutes, 720);
 
   const manual = normalizeAttentionItem({ itemId: "manual:1", kind: "manual_request", title: "人工请求", createdAt: NOW }, { now: NOW });
-  const all = dedupeAttentionItems([...goalItems, ...tideItems, ...fleetItems, ...stdItems, ...admItems, manual, { ...manual, title: "人工请求 v2" }]);
-  assert.equal(all.length, 6);
+  const actionApproval = normalizeAttentionItem({
+    itemId: "action_approval:1",
+    kind: "action_approval",
+    title: "动作审批",
+    createdAt: NOW,
+    metadata: { action: "release.apply", resource: "service:facet@production" },
+  }, { now: NOW });
+  const all = dedupeAttentionItems([...goalItems, ...tideItems, ...fleetItems, ...stdItems, ...admItems, manual, actionApproval, { ...manual, title: "人工请求 v2" }]);
+  assert.equal(all.length, 7);
   assert.equal(new Set(all.map((it) => it.kind)).size, ATTENTION_KINDS.length);
   assert.equal(all.find((it) => it.itemId === "manual:1").title, "人工请求 v2", "dedupe keeps the last item per stable itemId");
 

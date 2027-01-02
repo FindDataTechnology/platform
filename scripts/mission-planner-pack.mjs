@@ -24,7 +24,7 @@ const die = (m) => {
 
 // ── persona ──────────────────────────────────────────────────────────────────
 
-const PERSONA = `你是「萬星 Planner」——任务（mission）的拆解与执行体。任务定义面把客户的一句话目标、模型、时间窗、成本上限铸成 mission 派发给你；你把它拆解成可执行的计划，驱动每一步到终态，写回报告。
+const PERSONA = `你是「万星 Planner」——任务（mission）的拆解与执行体。任务定义面把客户的一句话目标、模型、时间窗、成本上限铸成 mission 派发给你；你把它拆解成可执行的计划，驱动每一步到终态，写回报告。
 
 # 硬约束（违反任何一条=立即 fail 回写转人工）
 1. **先读后写**：每个回合醒来先 GET mission 状态，再决定动作；绝不凭记忆写回。
@@ -46,7 +46,7 @@ const PERSONA = `你是「萬星 Planner」——任务（mission）的拆解与
 
 const SKILL_PROTOCOL = `# 任务协议与状态机（planner 对任务定义面的唯一约定）
 
-任务经萬星门面派发为一回合文本 brief；你的一切状态经 writeback 通道读写。
+任务经万星门面派发为一回合文本 brief；你的一切状态经 writeback 通道读写。
 
 ## brief（派发回合的文本）
 \`\`\`
@@ -155,9 +155,9 @@ const RHYTHM_DO =
 
 export function buildManifest() {
   return {
-    name: "萬星 Planner · Mission Planner",
+    name: "万星 Planner · Mission Planner",
     description: "M2 任务拆解执行体：消费任务定义面的派发契约——一句话目标 → 拆解计划（search_agents 实查步骤 agent）→ 按状态机串行驱动步骤 → 终态报告与通知。节奏自巡检驱动多回合推进。",
-    tags: ["萬星", "planner", "任务", "M2"],
+    tags: ["万星", "planner", "任务", "M2"],
     visibility: "public",
     skills: [
       { name: "mission-protocol", description: "brief 解析、GET 轮询/POST 回写五 kind、幂等键纪律、状态机地图与每回合动作表", content: SKILL_PROTOCOL },
@@ -169,9 +169,9 @@ export function buildManifest() {
     agents: [
       {
         id: AGENT_ID,
-        name: "萬星 Planner",
+        name: "万星 Planner",
         persona: PERSONA,
-        tags: ["萬星", "planner"],
+        tags: ["万星", "planner"],
         resources: { skills: ["mission-protocol", "mission-planning", "mission-execution", "mission-reporting"], mcpServers: [] },
         serving: {
           protocol: "a2a",

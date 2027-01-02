@@ -7,7 +7,7 @@
 
 ### M0 · 品牌包与契约基线（现状 v0.1.0，已达成但有缺口）
 - 已完成：Brand Pack `finddata-tide@0.1.0` 落盘（JSON `status: approved`，用户 2026-12-27 确认开工）；色板 7 色 + 语气/禁用表述/CTA/免责 + 口播默认 101001 智瑜、备选 101013 智辉；13 条模板 4 条 `derived_from_user_confirmed_v4_style` 可用。
-- 未完成：官方 Logo 源文件/安全区、FACET 正式对外定义、9 条 `to_build` 模板；`BRAND_PACK.md` / `brand-packs/README.md` 状态与 JSON 漂移（见 R-01 / R-02 / R-05）。
+- 未完成：官方 Logo 源文件/安全区、千面（FACET）正式对外定义、9 条 `to_build` 模板；`BRAND_PACK.md` / `brand-packs/README.md` 状态与 JSON 漂移（见 R-01 / R-02 / R-05）。
 
 ### M1 · 首条视频样板走通确认门与审片闸（下一步最近的里程碑）
 - 交付：1 条 `video-promo` 方案包（定位卡 + 3 个 3 秒钩子候选经去品牌名测试 + 方案包 + 证据台账）+ 2–3 张风格样板帧 + ≥2 个口播试听（复杂产品再加 ≥15 秒 animatic 或 6 帧关键帧时间轴），停用户确认门；确认后制作 → 闸位 8 维打分 → `decide_event` → 用户拍板 → `distribution[]` 回写。
@@ -32,7 +32,7 @@
 
 | ID | 风险 | 级别 | 证据 / 现状 | 缓解与下一步 | 责任 / 复查 |
 |---|---|---|---|---|---|
-| R-01 | 官方 Logo 源文件/安全区、FACET 正式对外定义未取得 → 物料可能越界或编造 | 高 | Brand Pack 中 Logo 为 `未取得`；FACET 层级标 `status: 未取得`；BRAND_PACK.md §6 写官方 Logo 未取得 | 一律写「未取得：原因」+ 用已声明占位（Tide 文字字标 + 三波纹）并请用户确认；禁止伪装官方资产；向用户取官方文件 | 用户/品牌负责人；每次新物料前复核 |
+| R-01 | 官方 Logo 源文件/安全区、千面正式对外定义未取得 → 物料可能越界或编造 | 高 | Brand Pack 中 Logo 为 `未取得`；千面层级标 `status: 未取得`；BRAND_PACK.md §6 写官方 Logo 未取得 | 一律写「未取得：原因」+ 用已声明占位（Tide 文字字标 + 三波纹）并请用户确认；禁止伪装官方资产；向用户取官方文件 | 用户/品牌负责人；每次新物料前复核 |
 | R-02 | Brand Pack 文档与 JSON 真源漂移 | 高 | JSON `status: approved`、`approval: 2026-12-27 确认开工`、`disclaimers.cta_status: approved`；`BRAND_PACK.md` 与 `brand-packs/README.md` 仍写「待用户确认」；`BRAND_PACK.md §6` 写 CTA 候选待确认 | 本包以 JSON 为机器真源并如实记风险；下一版同步两份文档并写 changelog；在同步前对外文案按已批准执行但注明以 JSON 为准 | 内容负责人；M5 |
 | R-03 | acceptance 臂数文档滞后 | 中 | 真实 manifest `acceptance` 共 32 条（a1–a32）；`SNAPSHOT_CONTRACT.md` 写「共 29 臂」 | 验收以 manifest 32 条为准；更新 SNAPSHOT_CONTRACT 为 32 并标日期 | 工具/内容负责人；M3 |
 | R-04 | manifest `allowTools` 未校验（registry pod 不可达） | 中 | 2026-12-28 实跑 fleet / roles 均 `degraded=true`：cheap-ts `ns=mcp-registry` pod 未取到；形状合法（skills 10 / mcp 2 / agents 7） | 如实记录 degraded，不宣称全部有效；恢复集群访问后跑 `--strict-allowtools`；期间用岗位 toolkits ∩ mcpTools ∩ allowTools 做运行时收窄复核 | 平台/运维；M3 |

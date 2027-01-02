@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ── 萬星词元 · Windows 原生直装（v0.13.1，无 Docker）────────────────────────
+// ── 万星词元 · Windows 原生直装（v0.13.1，无 Docker）────────────────────────
 //
 // 设计约束：
 //   · 复用本机唯一 PostgreSQL（127.0.0.1:5432），只建逻辑 role=ciyuan + database=ciyuan_local；
@@ -669,7 +669,7 @@ export function writeFacetEnvPs1({ file, baseUrl, adminKey }) {
   fs.writeFileSync(
     file,
     [
-      "# 萬星词元 · FACET Windows 接入环境（自动生成；不要提交到版本库）",
+      "# 万星词元 · FACET Windows 接入环境（自动生成；不要提交到版本库）",
       `$env:FACET_CIYUAN_URL = "${baseUrl}"`,
       `$env:FACET_CIYUAN_WORKBENCH_URL = "${baseUrl}"`,
       `$env:SUB2API_BASE_URL = "${baseUrl}"`,

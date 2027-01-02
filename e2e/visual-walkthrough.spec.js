@@ -109,7 +109,7 @@ const BOARD = (line, title, tabs, blocks) => ({ line, title, originUrl: `https:/
 test("five line boards at 1440", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const boards = {
-    facet: BOARD("facet", "谦面", ["overview", "my-packs", "publish-history"], [
+    facet: BOARD("facet", "FACET", ["overview", "my-packs", "publish-history"], [
       { id: "overview_metrics", type: "metrics", tab: "overview", title: "概览", data: { my_packs: 2, published_versions: 3 } },
       { id: "my_packs", type: "list", tab: "my-packs", title: "我的包", data: [{ id: "a", title: "台账助手", subtitle: "v3" }] },
       { id: "publish_history", type: "timeline", tab: "publish-history", title: "发布记录", data: [] },
@@ -127,7 +127,7 @@ test("five line boards at 1440", async ({ page }) => {
       { id: "demands_timeline", type: "timeline", tab: "demands", title: "需求单", data: [] },
     ]),
     // A wholly under-construction line: one statement, no tab strip (D2).
-    wanxing: BOARD("wanxing", "萬星", ["fleet-summary", "missions", "deployments"], [
+    wanxing: BOARD("wanxing", "万星", ["fleet-summary", "missions", "deployments"], [
       { id: "fleet_summary_metrics", type: "metrics", tab: "fleet-summary", title: "集群概况", error: "under_construction" },
       { id: "missions", type: "list", tab: "missions", title: "任务", error: "under_construction" },
       { id: "deployments", type: "list", tab: "deployments", title: "部署", error: "under_construction" },

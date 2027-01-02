@@ -243,7 +243,7 @@ test("未声明 dashboard 的 pack 没有入口也没有死按钮；未装的不
 
   // The catalog pack exists (the market lists it) but is not installed here.
   await expect(page.getByTestId(`facet-mypacks-row-${NOT_INSTALLED_PACK}`)).toHaveCount(0);
-  await expect(page.getByTestId("facet-mypacks-panel")).not.toContainText("谦面壳冒烟包");
+  await expect(page.getByTestId("facet-mypacks-panel")).not.toContainText("FACET 壳冒烟包");
 });
 
 test("账号入口直达，刷新停在同一个子视图", async ({ page }) => {

@@ -1,0 +1,78 @@
+{
+  "schema": "facet.ability-contract-policy/1",
+  "updated_at": "2027-01-02",
+  "owner_policy": {
+    "authority": "abilities/domain-owners.json",
+    "manifest_owner": "optional override",
+    "missing_owner_gate": "count domains without a registered owner; do not count each ability as separately missing owner"
+  },
+  "permissions_policy": {
+    "explicit_list_required": true,
+    "empty_list_means_no_permissions": true,
+    "high_risk_requires_owner_review": true
+  },
+  "verification_policy": {
+    "tiers": [
+      "deterministic",
+      "manual",
+      "unknown"
+    ],
+    "deterministic_requires_verifier_refs_or_policy": true,
+    "manual_allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "unknown_cannot_produce_gold_labels": true
+  },
+  "high_risk_abilities": {
+    "browser-control": {
+      "reason": "浏览器会话控制、页面操作与证据留存",
+      "review_status": "approved",
+      "reviewed_by": "user-delegated-main-agent",
+      "reviewed_at": "2027-01-02",
+      "review_evidence": "docs/ability-portfolio/high-risk-owner-review-checklist.md#delegated-review-2027-01-02"
+    },
+    "connector": {
+      "reason": "外部系统凭据托管与受控 MCP 调用",
+      "review_status": "approved",
+      "reviewed_by": "user-delegated-main-agent",
+      "reviewed_at": "2027-01-02",
+      "review_evidence": "docs/ability-portfolio/high-risk-owner-review-checklist.md#delegated-review-2027-01-02"
+    },
+    "meeting": {
+      "reason": "会议录音采集与显式发送纪要",
+      "review_status": "approved",
+      "reviewed_by": "user-delegated-main-agent",
+      "reviewed_at": "2027-01-02",
+      "review_evidence": "docs/ability-portfolio/high-risk-owner-review-checklist.md#delegated-review-2027-01-02"
+    },
+    "model-training-job": {
+      "reason": "调用外部 trainer 命令并记录训练产物",
+      "review_status": "approved",
+      "reviewed_by": "user-delegated-main-agent",
+      "reviewed_at": "2027-01-02",
+      "review_evidence": "docs/ability-portfolio/high-risk-owner-review-checklist.md#delegated-review-2027-01-02"
+    },
+    "pack.distribute": {
+      "reason": "生成公开分发页并可真实发布到 fd-pages",
+      "review_status": "approved",
+      "reviewed_by": "user-delegated-main-agent",
+      "reviewed_at": "2027-01-02",
+      "review_evidence": "docs/ability-portfolio/high-risk-owner-review-checklist.md#delegated-review-2027-01-02"
+    },
+    "site-publishing": {
+      "reason": "发布静态站点、管理版本/域名与部署令牌",
+      "review_status": "approved",
+      "reviewed_by": "user-delegated-main-agent",
+      "reviewed_at": "2027-01-02",
+      "review_evidence": "docs/ability-portfolio/high-risk-owner-review-checklist.md#delegated-review-2027-01-02"
+    },
+    "market-supply": {
+      "reason": "在市场安装、校验并发布 pack 版本",
+      "review_status": "approved",
+      "reviewed_by": "user-delegated-main-agent",
+      "reviewed_at": "2027-01-02",
+      "review_evidence": "docs/ability-portfolio/high-risk-owner-review-checklist.md#delegated-review-2027-01-02"
+    }
+  }
+}

@@ -1,7 +1,7 @@
-# 萬星/壹座侧需求：柏讯内容舰队（wire-content-fleet）
+# 万星/壹座侧需求：柏讯内容舰队（wire-content-fleet）
 
 > 来源：`fd-wire` change `wire-content-fleet`（已实施 16/28，代码侧全绿）
-> 对象：paas（壹座 + 萬星）仓
+> 对象：paas（壹座 + 万星）仓
 > 状态：**待评审**。本文只列 paas 侧必须做的事，柏讯侧改动已完成，不在本文范围。
 
 ## 一、背景（一段话）

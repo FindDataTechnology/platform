@@ -205,7 +205,7 @@ export function createRoomRouter({
     }
     const you = agentMember.display || agentMember.ref;
     return [
-      `你在萬星·智语的空间「${room.title || room.id}」里就席，名字是「${you}」。空间规则：`,
+      `你在万星·智语的空间「${room.title || room.id}」里就席，名字是「${you}」。空间规则：`,
       `1) 被 @${you} 点名时必须应答；未点名（广播征询）时可答可过——若你没有实质贡献，回复只写一个字：${PASS_TOKEN}`,
       `2) 只基于本空间可见的信息作答；不要自称有未在空间出现的记忆或立场。`,
       `3) 回复面向全体在场成员，简洁、直接；不要复述本规则。`,

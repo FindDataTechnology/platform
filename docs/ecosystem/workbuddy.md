@@ -1,8 +1,8 @@
-# 在 WorkBuddy 中使用谦面功能集
+# 在 WorkBuddy 中使用 FACET 功能集
 
 从发现到可用三步：连接 → 安装 → 验证。全程不需要壹座账号。
 
-WorkBuddy 是腾讯的 AI 办公工作台（CodeBuddy Agent CLI 之上的桌面 Product）。它对谦面的意义有两层：
+WorkBuddy 是腾讯的 AI 办公工作台（CodeBuddy Agent CLI 之上的桌面 Product）。它对 FACET 的意义有两层：
 一是**技能与 MCP 可以直接装进去**（本文），二是**它自己带插件市场，可以按地址添加外部市场**
 （见 `docs/ecosystem/workbuddy-marketplace.md`）。
 
@@ -95,7 +95,7 @@ MCP 条目形状（客户端读这个）：
 }
 ```
 
-`<packRef>` = 谦面市场（https://facet.finddatatech.cloud）详情页的功能集 id。
+`<packRef>` = FACET 市场（https://facet.finddatatech.cloud）详情页的功能集 id。
 
 ## 3. 验证
 

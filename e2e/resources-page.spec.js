@@ -326,9 +326,10 @@ test("cards show their creation time", async ({ page }) => {
   await gotoResources(page);
   const stamp = page.locator(`[data-resource-id="${rows.pdf.id}"]`).getByTestId("resource-created-at");
   await expect(stamp).toBeVisible();
-  // Short absolute form: MM-DD HH:mm for the current year, never a blank.
+  // Short absolute form: MM-DD HH:mm within the current year; a row from a
+  // previous year (seeded 2 days ago across New Year) carries the year too.
   await expect(stamp).toHaveAttribute("data-created-at", rows.pdf.created_at);
-  await expect(stamp).toContainText(/^\d{2}-\d{2} \d{2}:\d{2}$/);
+  await expect(stamp).toContainText(/^(?:\d{2}-\d{2}|\d{4}-\d{2}-\d{2}) \d{2}:\d{2}$/);
   // The full timestamp is available on hover.
   await expect(stamp).toHaveAttribute("title", /.+/);
 });

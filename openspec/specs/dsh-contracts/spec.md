@@ -108,7 +108,7 @@
 
 ### Requirement: 0.2.0 多 agent 能力面合同族（⑩-⑭）
 
-套件 SHALL 新增五条合同（⑩-⑭），钉住平台在 dsh 0.2.0 多 agent 能力面上的行为依赖（萬星多 harness 运行层的地基，见 docs/wanxing-multi-harness-runtime-explore.md），与既有合同同流程：候选模式、独立执行、独立报告、任一 fail 退出码非零。⑩⑪⑫经**进程内探针插件**断言（test-only patch 行注入候选安装的临时 profile，装载机制与 platform-sdk-server 同型——合同⑤已钉住的 disable+insert 语义；探针的 `@deepseek-ai/*` 直引仅限适配层名单内文件）。五条合同：
+套件 SHALL 新增五条合同（⑩-⑭），钉住平台在 dsh 0.2.0 多 agent 能力面上的行为依赖（万星多 harness 运行层的地基，见 docs/wanxing-multi-harness-runtime-explore.md），与既有合同同流程：候选模式、独立执行、独立报告、任一 fail 退出码非零。⑩⑪⑫经**进程内探针插件**断言（test-only patch 行注入候选安装的临时 profile，装载机制与 platform-sdk-server 同型——合同⑤已钉住的 disable+insert 语义；探针的 `@deepseek-ai/*` 直引仅限适配层名单内文件）。五条合同：
 
 10. **preset 会话级选择与组合隔离**：profile 声明 ≥2 个 preset 时，两个会话可各选不同 preset 且各自组合生效（系统提示词/工具面按所选 preset 分层，互不渗透）；选择未知 preset 的会话创建在发布前失败并回滚（不留半组合 agent）；
 11. **per-agent 工具裁剪作用域**：对某 agent 施加工具裁剪（restrict deny 名单）后，该 agent 的工具面收窄而同进程其他 agent 不受影响；裁剪可重复施加直到钉住（时序容忍）；

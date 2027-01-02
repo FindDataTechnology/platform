@@ -1,0 +1,92 @@
+{
+  "schema": "ability/1",
+  "id": "tide-ops-capability",
+  "name": "机队运维",
+  "description": "读取机队运维账本：机器在线与静默、心跳 age、最近事件、判定项、退役在册。真 PG 直读、与 ops-cli 同一批读函数；失败如实报错，不把看不见算成健康。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.0",
+  "contract": {
+    "input": "通过 /api/ability-ops/tide-ops-capability/<op> 读取；ops: ops.board.summary, ops.board.machines, ops.board.signals, ops.board.retired, ops.nodes, ops.nodeEvents, ops.identities, ops.verdict, ops.actions",
+    "output": "机队判定、逐台机器（在线/静默、心跳 age、最近事件）、需要处理的判定项、退役在册四块读数；与 ops-cli 同源。",
+    "boundary": "只读面；受控动作走审批门。看不见就是 unknown，不画成健康；退役是结案留痕，不删历史事件。",
+    "verifiers": []
+  },
+  "skills": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Declared dashboard/UI ability backed by lib/ops-service.js providers + lib/ops-board-view.js projections; contract and catalog registration are covered by test/ops-board-ability-catalog.test.mjs, widget projections by test/ops-board-view.test.mjs."
+  },
+  "surfaces": [
+    "dashboard",
+    "workbench"
+  ],
+  "widgets": [
+    {
+      "op": "ops.board.summary",
+      "type": "metric",
+      "gate": "dashboard.read",
+      "title": "机队判定",
+      "title_i18n": {
+        "en": "Fleet verdict",
+        "es": "Veredicto de flota",
+        "fr": "Verdict du parc",
+        "ja": "フリート判定"
+      }
+    },
+    {
+      "op": "ops.board.machines",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "逐台机器（离线在前、最久没动静在前）",
+      "title_i18n": {
+        "en": "Machines (offline first, longest quiet first)",
+        "es": "Máquinas (primero fuera de línea, luego más tiempo sin señal)",
+        "fr": "Machines (hors ligne d'abord, puis les plus silencieuses)",
+        "ja": "各マシン（オフライン優先、最も長く無音のものを先に）"
+      }
+    },
+    {
+      "op": "ops.board.signals",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "需要处理（判定项）",
+      "title_i18n": {
+        "en": "Needs attention (verdict items)",
+        "es": "Requiere atención (elementos del veredicto)",
+        "fr": "À traiter (éléments du verdict)",
+        "ja": "要対応（判定項目）"
+      }
+    },
+    {
+      "op": "ops.board.retired",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "退役在册（结案留痕，不是删证据）",
+      "title_i18n": {
+        "en": "Retired registry (a verdict, not deleted evidence)",
+        "es": "Registro de retirados (veredicto, no evidencia borrada)",
+        "fr": "Registre des retirés (un verdict, pas une preuve effacée)",
+        "ja": "退役登録（結論であり、証拠の削除ではない）"
+      }
+    }
+  ],
+  "actions": [],
+  "ops": [
+    "ops.board.summary",
+    "ops.board.machines",
+    "ops.board.signals",
+    "ops.board.retired",
+    "ops.nodes",
+    "ops.nodeEvents",
+    "ops.identities",
+    "ops.verdict",
+    "ops.actions"
+  ]
+}

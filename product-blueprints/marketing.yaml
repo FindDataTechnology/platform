@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 19
+version: 20
 updated: 2027-01-01
 pattern: analysis-workbench@0.5.0
 vision: 营销运营在一处看到境外采购信号、可查的实体目录与可承接咨询的公开落地页； 信号能被解析成实体并归档来源，中文营销用户从落地页进入即可开始。
@@ -61,7 +61,7 @@ user_stories:
     when: 匿名访问落地页根路径
     then: '返回 200（channel_evidence「product: marketing.finddatatech.cloud 200」:2210），页面可见；status.kind=available、last_verified=2026-11-30（:2214-2217）'
   - id: acc-mkt-landing-2
-    given: solves 登记落地页含对话营销/萬星发布/网店支持/跨境电商四条线与客服台入口（2026-11-28 实测页面结构，web/public/domains.json:2114-2123）
+    given: solves 登记落地页含对话营销/万星发布/网店支持/跨境电商四条线与客服台入口（2026-11-28 实测页面结构，web/public/domains.json:2114-2123）
     when: 在落地页查找客服台入口
     then: 客服台入口出现在页面上且可点击；evidence.public_ok=true / click_ok=true / fresh=true（:2219-2226）
   links:
@@ -414,6 +414,9 @@ user_stories:
     changes:
     - domain-orchestration-marketing
 history:
+- version: 20
+  date: '2027-01-02'
+  note: 旧名清扫：统一为 FACET · 万星 命名（内容变化，按耐久性门抬版本）。
 - version: 19
   date: 2027-01-01
   note: >-

@@ -142,7 +142,7 @@ export function tickWorkstreamById(id, { env = process.env, deps = {}, dryRun = 
   }
   const active = activeRunsForWorkstream(ws.id, { env, sprintDir });
   const slotTarget = resolveSlotTarget(env);
-  // 槽位总量是 FACET 的本机资源（谁是主人），Tide 的 workstream 只是领额度。
+  // 槽位总量是千面（FACET）的本机资源（谁是主人），Tide 的 workstream 只是领额度。
   // 这里把「已经派出去还没结束」的额度汇总起来，本 workstream 只能领剩下的。
   const hostSlots = hostSlotTotal(env);
   // 占额度的是「此刻真在跑」的包（每个 running 包就是一个 ACP 会话），

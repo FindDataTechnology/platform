@@ -103,7 +103,7 @@ python3 scripts/ability-tool-surface-matrix.py --out-dir docs/ability-portfolio
 | `wire-build-mcp` | 6 | 官网内容团队、柏讯 · 数据自助分析 |
 | `fd-paper-trading` | 5 | 柏讯 · 投研交易舱、模拟交易工作台 |
 | `fd-info` | 4 | 官网内容团队、晨报情报站 |
-| `vaas-wanxing` | 4 | 内容制作团队、萬星 · 视频创作与发布工作台 |
+| `vaas-wanxing` | 4 | 内容制作团队、万星 · 视频创作与发布工作台 |
 | `fleet-architect` | 3 | 团队主理人、团队架构师、蓝图构造师 |
 
 这张表就是能力建设的排期依据：**从上往下造能力**，造一个就能拆一批包的内嵌工具面。反过来先拆包、后造能力，等于把在跑的工具面拆空——ERP 试点里 `erp-ledger-core@1.0.0` 的 `mcpServers` 是空的，就是活例子（已补成 1.0.1）。

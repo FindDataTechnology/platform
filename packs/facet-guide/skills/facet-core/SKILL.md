@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.13.0"
+  version: "1.14.0"
 ---
 
 # 不打开看板用 Facet Core（facet-core）
@@ -17,7 +17,7 @@ metadata:
 
 两档返回同一个信封：`{schema:"facet-core-tool-result/1", ok, tool, data|error}`。
 
-## FACET 实现流程的可验证性红线（强制）
+## 千面（FACET）实现流程的可验证性红线（强制）
 
 **在 FACET/壹座仓库里实现任何可感知能力或修复缺陷时，可验证性先于实现**：写测试代码的同时就要产出可被 Tide verify 消费的证据，而不是先改实现再补断言。
 

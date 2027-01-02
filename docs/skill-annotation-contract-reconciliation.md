@@ -14,7 +14,7 @@
 | F3 | registry 技能 DB 直补唯一落点 = `metadata.extra.annotations`（registry SkillMetadata 序列化只透 author/version/extra，顶层未知键被丢）；272 行已实写 | 贵侧 5.3/4.1 注记 + sync 脚本 docstring |
 | F4 | paas 桥 `mapSkill` 现只透传 `s.metadata?.annotations`（对象形才过）——因 F3 恒空，DB 通道对 paas/facet **当前不可见** | `registry-bridge.js:311` 实查 |
 | F5 | paas 文件装载器 `lib/market-annotations.js` 只有 `entries`（server 形状校验）——`skills` 键未装载 | 实查 |
-| F6 | 谦面 skills 目录投影管道已就绪，只等上游数据可见——贵侧 5.1 验收被 paas 消费面阻塞 | 贵侧 5.1 注记 |
+| F6 | FACET skills 目录投影管道已就绪，只等上游数据可见——贵侧 5.1 验收被 paas 消费面阻塞 | 贵侧 5.1 注记 |
 
 ## 二、逐字段对账（`skills` 键索引名 · origin · 注释形状）
 
@@ -37,7 +37,7 @@
 - **方案 B（推荐）**：**统一走 `skills` 键**——`mapSkill` 增与 `mapServer` 同构的合并（`registry metadata.annotations 透传 > 仓库 skills 键 > 原文`），不读 `extra.annotations`。理由：
   1. **真源单一**：贵侧已声明「两通道同源，真源=注释文件」；读文件即全量覆盖 registry 272 + 文件 6，DB 行免维护；
   2. **不依赖序列化器行为**：今天 `metadata.annotations` 因 F3 恒空、透传保留零害（registry 将来真修好了，透传自动胜出，四源合并序不变）；`extra.annotations` 这个事故落点则**完全不进 paas 读面**；
-  3. **一面喂两面**：`mapSkill` 产物同喂谦面目录与壹座——合并落地后贵侧 5.1 验收阻塞即解除，无需动 DB 通道。
+  3. **一面喂两面**：`mapSkill` 产物同喂 FACET 目录与壹座——合并落地后贵侧 5.1 验收阻塞即解除，无需动 DB 通道。
 
 **方案 B 下各侧账务**：paas 侧任务 2.2 的分流措辞据此修订（registry 来源 = metadata.annotations 透传 + skills 键兜底合并，与 mapServer 同构；非「只走 metadata.annotations」）；贵侧 DB 直补脚本（4.1，272 行已写）**存续与否归贵侧自裁**（registry API 面消费者仍可受益；paas/facet 链路对它零依赖）→ **R4**。
 
@@ -56,7 +56,7 @@
 **finddata 侧义务**（沿贵侧既定）：导出逐字节稳定；覆盖锚快照节奏（技能上牌 runbook 带重取快照 + 14 天陈旧告警）；R2 撞键卫兵口径。
 
 **验收对照面**（数据可见即逐面过）：
-1. 谦面 `/api/skills-catalog?locale=zh|en` 对照——zh 出中文通俗名、en 出英文、未注释原文直通（**贵侧 5.1**，方案 B 落地即解阻）；
+1. FACET `/api/skills-catalog?locale=zh|en` 对照——zh 出中文通俗名、en 出英文、未注释原文直通（**贵侧 5.1**，方案 B 落地即解阻）；
 2. 壹座扩展页技能卡 zh/en 对照（paas 本单 4.2）；
 3. chat 技能调用块 slug 旁通俗标签（paas 本单 4.2）。
 
@@ -75,7 +75,7 @@
 
 | 对账单表述 | 实况（finddata 侧核证） |
 |---|---|
-| F4「mapSkill 零 skills 感知」 | 任务 0.1 已落：`registry-bridge.js` `mapSkill` 读 `s.metadata?.annotations ?? s.metadata?.extra?.annotations`——**DB 272 行已对谦面可见（待滚版验收）**，5.1 阻塞解除到「滚版即可验」程度 |
+| F4「mapSkill 零 skills 感知」 | 任务 0.1 已落：`registry-bridge.js` `mapSkill` 读 `s.metadata?.annotations ?? s.metadata?.extra?.annotations`——**DB 272 行已对 FACET 可见（待滚版验收）**，5.1 阻塞解除到「滚版即可验」程度 |
 | F5「装载器只有 entries」 | 任务 2.1 已落：`lib/market-annotations.js` 装载 `skills` 键（skillsMap + getRepoSkillAnnotation，origin 两值闸 + 同款 validateAnnotation 门 + 非法弃条 warn，真文件冒烟过） |
 | R1「任务 2.2 分流措辞修订」 | 任务 2.2 已按实测落地（extensions 端点只出文件技能 + DB 自定义技能；registry 来源技能在市场目录走 mapSkill）；**mapSkill × skills 键（registry 域）合并在本任务单中尚无任务——回执要求补一条任务再实施**（见 R1-3） |
 
@@ -86,7 +86,7 @@
 1. **合并序钉死**（mapSkill，与 mapServer 同构、唯一合并点）：
    `metadata.annotations`（透传）> `skills` 键（文件，registry 域按名直查）> 原文。
 2. **唯一红线：`skills` 键必须压过 `metadata.extra.annotations`。** extra 是序列化器事故落点（F3），不得位于真源之上；0.1 已落的 extra 读位在 mapSkill 合并任务落地时按上述顺序重排：撤除（最净，严格 B 原案）或降为 `skills` 键之下垫底（保留渐进窗，零害），归 paas 自裁。两选均满足 finddata 全部义务。
-3. **paas 任务单需补一条：`mapSkill` 增 `skills` 键合并（registry 域）**。0.1 只做了 DB fallback、2.1 只做了装载器——合并任务不落地，谦面就永远吊在 DB 通道上，R4 的「零依赖」前提不成立。
+3. **paas 任务单需补一条：`mapSkill` 增 `skills` 键合并（registry 域）**。0.1 只做了 DB fallback、2.1 只做了装载器——合并任务不落地，FACET 就永远吊在 DB 通道上，R4 的「零依赖」前提不成立。
 
 ### R2：红，且红在校验层（早于导出）
 
@@ -105,7 +105,7 @@ validate.py skill 轨明文「whenToUse 可选，写则 1..{WHEN_MAX}」（≤16
 
 ### 验收对照面更新
 
-- 对照面 1（谦面 zh/en）：阻塞已因 0.1 + 272 行解除到「滚版即验」；R1 合并任务落地后与 DB 彻底脱钩，此后纯文件通道。
+- 对照面 1（FACET zh/en）：阻塞已因 0.1 + 272 行解除到「滚版即验」；R1 合并任务落地后与 DB 彻底脱钩，此后纯文件通道。
 - 对照面 2/3（壹座扩展页、chat 索引）：paas 2.1/2.2/3.1 已先行落地（工作树未提交），4.2 真机验收时一并过。
 
 > 证据链：finddata 侧 tasks.md 5.3 于本日勾讫（回执落 paas 本仓）；validate.py skill 校验轨（R3）、export.py 跨键空间卫兵（R2）、paas registry-bridge.js mapSkill（0.1）、paas lib/market-annotations.js skill 装载段（2.1）。

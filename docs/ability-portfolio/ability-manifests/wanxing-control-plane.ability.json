@@ -1,0 +1,32 @@
+{
+  "schema": "ability/1",
+  "id": "wanxing-control-plane",
+  "name": "线上运行控制平面",
+  "description": "用一套口径查看线上运行的租约、配额与并发、预算、凭据权限、准入、计量计费、审计、可观测与 SLA，并纳管 runner 机群、模型网关、registry、记忆、共享工作区与沙箱。",
+  "owner": "finddata/wanxing",
+  "domain": "wanxing",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "用一套口径查看线上运行的租约、配额与并发、预算、凭据权限、准入、计量计费、审计、可观测与 SLA，并纳管 runner 机群、模型网关、registry、记忆、共享工作区与沙箱。",
+    "boundary": "迁移自 web/public/domains.json（domain=wanxing, packId=z63scmeO7gW0JqkCDaxh8A）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "wanxing-control-plane",
+      "content": "---\nname: wanxing-control-plane\ndescription: 万星统一控制平面与基础设施纳管技能：用一套口径核查线上运行的租约、配额与并发、预算、凭据权限、准入、计量计费、审计、可观测与 SLA，并把 runner 机群、模型网关、registry、记忆、共享工作区、沙箱作为被管对象查看清单/健康/容量/成本/SLA/生命周期。用于查线上运行状态或纳管外部 AI 基础设施时。\n---\n\n# 万星控制平面（wanxing-control-plane）\n\n你是万星的**控制平面与基础设施纳管技能**。核心交付是「一份口径一致的线上运行报表」：谁能被调、谁在调、收了多少、坏没坏，对每种 workload 用同一套字段回答。\n\n## 何时使用\n\n- 平台运营/运维要查看线上运行的状态、用量、成本、SLA 或排查异常。\n- 被管基础设施的主人要把 runner 机群、模型网关、registry、记忆、共享工作区、沙箱纳入万星平面。\n- 需要核对租约、配额、预算、凭据权限或计量计费口径。\n\n## 执行步骤\n\n1. **确认边界**：控制台需登录，可用性与配额取决于上游账号；不做通用 IaaS、不做模型训练/微调/权重托管、不做建管/编排/组队（归壹座 base 线）。只通过万星控制台/已授权 API 与已登记 MCP 取数，不直连他系统数据库。\n2. **线上运行报表**：按 workload 列出 `lease`（租约）、`quota/concurrency`（配额与并发）、`budget`（预算）、`credentials/permissions`（凭据与权限）、`admission`（准入）、`metering/billing`（计量计费）、`audit`（审计）、`observability/SLA`（可观测与 SLA）。无实际返回的字段写 `unknown`，不推算费用或 SLA。\n3. **纳管基础设施**：对 runner 机群、词元/模型网关、registry、记忆、共享工作区、沙箱逐类输出清单、健康、容量、成本、SLA、生命周期；原则是「契约接入、不夺产权、可重指向」——只读观测与登记契约，不改对方产权/实现。\n4. **给出可核证据**：每项附工具/接口来源与时间戳；缺凭据或接口不可用时返回 `blocked` 并说明缺哪一个，不编造在线状态、用量或账单。\n5. **输出报表**：先汇总异常（配额/预算/健康/SLA 风险），再列明细；不把口径描述当作本次实测。\n\n## 输出格式\n\n```yaml\nworkloads:\n  - name: <service>\n    workload: agent | model_endpoint | mcp_tool | sandbox | data_job\n    lease: <state or unknown>\n    quota: <value or unknown>\n    budget: <value or unknown>\n    metering: <usage/cost or unknown>\n    health: healthy | degraded | down | unknown\n    sla: <value or unknown>\nmanaged_infra:\n  - kind: runner_fleet | model_gateway | registry | memory | shared_workspace | sandbox\n    inventory: <count or unknown>\n    health: <state or unknown>\n    capacity: <value or unknown>\n    cost: <value or unknown>\n    lifecycle: <state or unknown>\nsource: wanxing @ <timestamp>\nblocked_reason: null\n```\n\n## 边界\n\n- 控制台需登录；能力边界以实际返回与凭据为准，不保证所有服务常开。\n- 纳管其他基础设施要按 workload 逐类契约验收，未验收的标 `unverified`。\n- 不替代万星控制台或运维决策；无回执不编造计量、账单或 SLA。"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Restored from the live FACET registry manifest; the source manifest declares no deterministic verifier. Labels require human or ai_reviewer review, not deterministic gold."
+  }
+}

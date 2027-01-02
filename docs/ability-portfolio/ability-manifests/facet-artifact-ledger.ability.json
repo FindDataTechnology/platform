@@ -1,0 +1,61 @@
+{
+  "schema": "ability/1",
+  "id": "facet-artifact-ledger",
+  "name": "产出物台账",
+  "description": "读取 Tide 收紧后的交付证据台账：按结论统计的闸门回执与最近通过的产出物。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.0",
+  "contract": {
+    "input": "通过 /api/ability-ops/facet-artifact-ledger/<op> 读取；ops: artifacts.receipts, artifacts.recent",
+    "output": "读取 Tide 收紧后的交付证据台账：按结论统计的闸门回执与最近通过的产出物。",
+    "boundary": "只读台账，不修改回执结论",
+    "verifiers": []
+  },
+  "skills": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Declared UI/dashboard ability backed by lib/board-ops.js; no deterministic verifier is referenced. Labels require human or ai_reviewer review."
+  },
+  "surfaces": [
+    "dashboard",
+    "workbench"
+  ],
+  "widgets": [
+    {
+      "op": "artifacts.receipts",
+      "type": "metric",
+      "gate": "dashboard.read",
+      "title": "回执结论",
+      "title_i18n": {
+        "en": "Receipt verdicts",
+        "es": "Veredictos de recibos",
+        "fr": "Verdicts des reçus",
+        "ja": "回執の結論"
+      }
+    },
+    {
+      "op": "artifacts.recent",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "最近交付",
+      "title_i18n": {
+        "en": "Recent deliveries",
+        "es": "Entregas recientes",
+        "fr": "Livraisons récentes",
+        "ja": "最近の納品"
+      }
+    }
+  ],
+  "actions": [],
+  "ops": [
+    "artifacts.receipts",
+    "artifacts.recent"
+  ]
+}

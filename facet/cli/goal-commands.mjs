@@ -80,7 +80,7 @@ export const GOAL_USAGE = [
   "       带 --goal 且非 --dry-run 时自动追加到 goal 候选队列（已存在的 id 去重跳过）；",
   "       目标声明 artifacts 时同时扫描 Artifact Ledger 缺口（待评审/发布为等待态，不算候选）。",
   "  drive --goal <id> [--repo <dir>] [--scan] [--blueprint] [--domain] [--change]",
-  "        [--space <name>] [--project <id>] [--node <id>] [--role <r>] [--packs-dir <dir>]",
+  "        [--space <name>] [--project <id>] [--node <id>] [--domain <id>] [--role <r>] [--packs-dir <dir>]",
   "        [--artifact-tenant <id>] [--local-command <cmd>] [--ci-command <cmd>] [--timeout-ms N]",
   "        [--work-url <postgres-url>] [--work-dir <dir>] [--work-backend <backend>]",
   "        [--no-dispatch] [--no-ci] [--max-steps N] [--harness <lane>]",
@@ -278,7 +278,7 @@ const GOAL_CONTINUE_SCHEMA = "goal-continue/1";
 const GOAL_CONTINUE_LOCK_PREFIX = "goal-continue:";
 const DEFAULT_CONTINUE_BACKOFF_MAX_MS = 30 * 60 * 1000;
 const CONTINUE_FLAG_MAPPING = [
-  ["space", "space"], ["project", "project"], ["node", "node"], ["role", "role"],
+  ["space", "space"], ["project", "project"], ["node", "node"], ["domain", "domain"], ["role", "role"],
   ["packs-dir", "packsDir"], ["local-command", "localCommand"], ["ci-command", "ciCommand"],
   ["timeout-ms", "timeoutMs"], ["repo", "repo"], ["artifact-tenant", "artifactTenant"],
   ["harness-cooldown-ms", "harnessCooldownMs"], ["harness-max-waits", "harnessMaxWaits"],

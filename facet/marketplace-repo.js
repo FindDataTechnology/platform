@@ -35,7 +35,7 @@ import { LANE, CAPABILITIES, selectLane } from "./cli/mcp-auth-capability.js";
 export const MANIFEST_DIR = ".codebuddy-plugin";
 export const MANIFEST_NAME = "marketplace.json";
 
-export const DEFAULT_OWNER = { name: "FindData · 千面" };
+export const DEFAULT_OWNER = { name: "FindData · 千面（FACET）" };
 export const DEFAULT_MARKET_NAME = "facet";
 
 // Credential shapes that must never appear in exported bytes. The generator

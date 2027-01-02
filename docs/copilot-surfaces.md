@@ -10,7 +10,7 @@
 | 线看板副驾 | `dock` | **本仓** | 有（页面内控件） | line / page / board / viewSummary / selection | `board_read` |
 | 主对话 | `chat` | **本仓** | 无（有原生对话入口） | 无（v1 默认） | 无 |
 | 智语房间 | `zhiyu` | **本仓** | 无（房间自己就是对话面） | 房间 / 成员（房间自身机制，不走副驾 card） | 无 |
-| 萬星跨线副驾 | `wanxing` | **他仓** `fd-wanxing` | 有（配置类页面） | `{ line?, page?, entity?, intent? }` | 见萬星协议 |
+| 万星跨线副驾 | `wanxing` | **他仓** `fd-wanxing` | 有（配置类页面） | `{ line?, page?, entity?, intent? }` | 见万星协议 |
 
 「有无 dock 入口」的判据是**互斥**的：`web-chat-ui`「同一时刻每面至多一个对话入口」。
 新增入口前先确认该面还没有对话入口，否则用户会看到两个都能打字的框。
@@ -23,7 +23,7 @@ dock        副驾 card(dock)       副驾 card(dock)         副驾 card(dock)
             ← 部署→角色→用户      ← 宿主递交(见下)        ← readTools + presetId
 chat        副驾 card(chat)       无                       无
 zhiyu       不适用                房间自身机制             房间席位
-wanxing     萬星 loader 自己的    宿主 context() 钩子      萬星绑定
+wanxing     万星 loader 自己的    宿主 context() 钩子      万星绑定
 ```
 
 副驾 card 的解析在 `packages/core/src/lib/copilot-card.ts`：**逐轴**回落，
@@ -53,9 +53,9 @@ BoardsPage  ── BOARD_VIEW_EVENT ──►  dock                   ▼
 
 前缀的形状与措辞见 `docs/copilot-context.md`。
 
-## 萬星面：本仓只出契约
+## 万星面：本仓只出契约
 
-萬星跨线副驾在 `fd-wanxing` 仓，有自己的 openspec、自己的 loader 协议
+万星跨线副驾在 `fd-wanxing` 仓，有自己的 openspec、自己的 loader 协议
 （`contracts/wanxing-public-api.v1.json` 的 `copilotHost` 段）。壹座侧**只声明它会提交什么**：
 
 ```js
@@ -70,12 +70,12 @@ BoardsPage  ── BOARD_VIEW_EVENT ──►  dock                   ▼
 约束：
 
 - 壹座 **不实现** `identify()`。壹座的身份是 forward_auth（代理头注入，浏览器无 ID token），
-  与萬星的 identify 契约不兼容；身份升级走萬星自己的 popup 登录。
+  与万星的 identify 契约不兼容；身份升级走万星自己的 popup 登录。
 - 壹座 **不自行实现** `copilotHost` 的 postMessage 协议——loader 负责收发。
 - 要扩展这个键集，改 `WanxingCopilotHost.tsx` 的 `context()`，并同步通知 `fd-wanxing`。
   **不要**在壹座侧为了「让模型看到」而绕过 loader 另开通道。
 
-**待办（他仓）**：萬星侧若要用上 `viewSummary` / `selection` 这类新键，
+**待办（他仓）**：万星侧若要用上 `viewSummary` / `selection` 这类新键，
 需要在 `fd-wanxing` 单独开 change。本变更不承诺它的实现。
 
 ## 本仓三面的验收判据

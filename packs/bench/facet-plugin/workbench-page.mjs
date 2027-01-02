@@ -1,4 +1,4 @@
-// ── FACET · 知验台统一工作台（/bench/workbench） ─────────────────────────────
+// ── 千面（FACET） · 知验台统一工作台（/bench/workbench） ─────────────────────────────
 //
 // One same-origin page served by the bench plugin itself (NOT under the
 // sandboxed pack-dashboard CSP): it uses the FACET session through the plugin
@@ -16,7 +16,7 @@ export const WORKBENCH_HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>知验台工作台 · FACET</title>
+<title>知验台工作台 · 千面</title>
 <style>
   :root {
     --bg: #0b1220; --panel: #121c2c; --panel-2: #0f1826; --line: #223347;
@@ -86,9 +86,9 @@ export const WORKBENCH_HTML = `<!doctype html>
 <div class="wrap">
   <header>
     <div>
-      <div class="eyebrow">FACET · 知验台知识评测内核</div>
+      <div class="eyebrow">千面 · 知验台知识评测内核</div>
       <h1>知验台工作台</h1>
-      <p class="sub">FACET 统一入口 · 评测标准、Prompt、评测运行、对比与资产一屏核对；内核走 FACET 本地托管与可信身份代理。</p>
+      <p class="sub">千面统一入口 · 评测标准、Prompt、评测运行、对比与资产一屏核对；内核走千面本地托管与可信身份代理。</p>
     </div>
     <div class="status">
       <span id="kernel-dot" class="dot"></span>
@@ -121,11 +121,11 @@ export const WORKBENCH_HTML = `<!doctype html>
       </div>
       <div class="grid2">
         <section class="panel">
-          <div class="panel-head"><h2>内核状态</h2><span class="meta">FACET 托管 / 外部内核</span></div>
+          <div class="panel-head"><h2>内核状态</h2><span class="meta">千面托管 / 外部内核</span></div>
           <div id="overview-kernel" class="empty">正在探测…</div>
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>能力入口</h2><span class="meta">同源 FACET 会话</span></div>
+          <div class="panel-head"><h2>能力入口</h2><span class="meta">同源千面会话</span></div>
           <div class="chips">
             <span class="chip">评测标准 <b>/api/rubrics</b></span>
             <span class="chip">Prompt <b>/api/prompts</b></span>
@@ -135,7 +135,7 @@ export const WORKBENCH_HTML = `<!doctype html>
           </div>
           <dl class="kv">
             <dt>内核代理</dt><dd class="mono">/bench/kernel/*</dd>
-            <dt>身份透传</dt><dd>FACET 会话 → 可信网关头（不把共享密钥发到浏览器）</dd>
+            <dt>身份透传</dt><dd>千面会话 → 可信网关头（不把共享密钥发到浏览器）</dd>
             <dt>离线读面</dt><dd class="mono">/bench/status · /bench/assets</dd>
           </dl>
         </section>
@@ -305,7 +305,7 @@ export const WORKBENCH_HTML = `<!doctype html>
       val.textContent = '在线';
       val.className = 'value ok-text';
       meta.textContent = '127.0.0.1 本地内核 / 代理可达';
-      $('overview-kernel').innerHTML = '<div class="ok-text">内核健康检查通过（/bench/kernel/healthz 200）。</div>' + kvList({ status: 'ok', via: '/bench/kernel proxy', auth: 'FACET trusted headers' });
+      $('overview-kernel').innerHTML = '<div class="ok-text">内核健康检查通过（/bench/kernel/healthz 200）。</div>' + kvList({ status: 'ok', via: '/bench/kernel proxy', auth: '千面 trusted headers' });
       return;
     }
     var why = k.status === 503
@@ -316,7 +316,7 @@ export const WORKBENCH_HTML = `<!doctype html>
     val.className = 'value ' + (k.status === 503 ? 'warn-text' : 'bad-text');
     meta.textContent = '健康检查失败';
     var hint = k.status === 503
-      ? '未配置本地知验台内核：在 FACET 环境设置 BENCH_KERNEL_CMD 或 BENCH_KERNEL_REPO（也可先按 .env.example 启动后设 BENCH_KERNEL_URL），重启 FACET 后这里会自动探测。'
+      ? '未配置本地知验台内核：在千面环境设置 BENCH_KERNEL_CMD 或 BENCH_KERNEL_REPO（也可先按 .env.example 启动后设 BENCH_KERNEL_URL），重启千面后这里会自动探测。'
       : '内核当前不可达（可能正在启动/崩溃重启，或 BENCH_KERNEL_URL 指向的服务未运行）。代理会返回 502，页面不伪造数据。';
     $('overview-kernel').innerHTML = '<div class="' + (k.status === 503 ? 'warn-text' : 'bad-text') + '">' + esc(why) + '</div><div class="empty">' + esc(hint) + '</div>';
   }
@@ -540,7 +540,7 @@ export function serveWorkbench(req, res) {
     res.statusCode = 401;
     res.setHeader("content-type", "text/plain; charset=utf-8");
     res.setHeader("cache-control", "no-store");
-    res.end("FACET 登录后才能打开知验台工作台。");
+    res.end("千面登录后才能打开知验台工作台。");
     return;
   }
   res.statusCode = 200;

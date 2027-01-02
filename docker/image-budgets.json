@@ -45,8 +45,8 @@
     },
     "platform-api": {
       "mb": 350,
-      "enforced": false,
-      "note": "runner bundle 已落地（agent-runner/package.json + agent-runner/package-lock.json：10 个直接依赖 / 868 个包，由 scripts/build-runner-bundle.mjs 从根 lock 裁剪；docker/platform-api.Dockerfile 只按该锁 npm ci）。镜像实测压缩体积（≤350MB）待 CI 出片回填：本机无 docker，实测前 enforced 保持 false，只记录不 gate。"
+      "enforced": true,
+      "note": "拆薄后的 platform 镜像（根 Dockerfile，ability-cloud-split 2.1/2.2）：不烘 /opt/dsh、/opt/harness-acp*、/opt/browser-mcp 与 playwright chromium 系统库，只剩控制面（gateway/会话路由/静态资源）；/app 依赖树再经 dsh-matrix/prune-control-plane.mjs 裁掉「只经由 @deepseek-ai/dsh 才可达」的 harness 运行时闭包（~318MB 未压缩 / ~56MB 压缩）。CI（image-build-check 的 build-check job 与 image-publish 的 smoke 门）用 docker save|gzip -9 上界实测并 gate（enforced:true）；forbidPaths 兜「拆薄没拆干净」，requirePaths 兜「拆薄做成了少装」。2027-01-02 拆薄后首次实测 389.5MB（含 dsh 依赖树）→ 加闭包裁剪后估算 ≈330MB，回到 ≤350MB 预算。"
     }
   },
   "forbidPaths": {

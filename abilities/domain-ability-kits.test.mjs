@@ -52,7 +52,7 @@ test("all 16 domain ability contracts validate and point at real sources", () =>
     const manifest = JSON.parse(fs.readFileSync(abilityPath, "utf8"));
     assert.equal(manifest.schema, "ability/1");
     assert.equal(manifest.id, abilityId);
-    assert.equal(manifest.version, "1.1.0");
+    assert.match(manifest.version, /^1\.1\.\d+$/);
     assert.equal(manifest.domain, domain);
     const result = validateAbilityComposition(manifest, { root: repoRoot });
     assert.equal(result.ok, true, `${domain}: ${JSON.stringify(result.errors)}`);

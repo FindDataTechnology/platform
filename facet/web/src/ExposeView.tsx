@@ -367,7 +367,7 @@ export function ExposeView() {
     <section className="rounded-lg border p-5 space-y-3" data-testid="facet-expose-login">
       <h2 className="font-medium">{lt("对外入口管理需要单独登录")}</h2>
       <p className="text-sm text-muted-foreground">
-        {lt("对外入口按自己的账号边界管理（FACET_AUTH_MODE 可配 local / oidc / forward-auth / tailscale / none），与 FACET 控制台登录相互独立。")}
+        {lt("对外入口按自己的账号边界管理（FACET_AUTH_MODE 可配 local / oidc / forward-auth / tailscale / none），与千面（FACET）控制台登录相互独立。")}
         {auth?.mode ? ` ${lt("当前 provider：")}${auth.mode}` : ""}
       </p>
       <a
@@ -601,7 +601,7 @@ export function ExposeView() {
                       className="w-full rounded border px-2 py-1.5 bg-transparent"
                       value={svcForm.name}
                       onChange={(e) => setSvcForm({ ...svcForm, name: e.target.value })}
-                      placeholder={lt("如：FACET 看板")}
+                      placeholder={lt("如：千面看板")}
                     />
                   </label>
                   <label className="text-sm space-y-1">
@@ -682,7 +682,7 @@ export function ExposeView() {
             )}
 
             {services.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{lt("还没有登记服务。登记一个本机端口，例如 127.0.0.1:3155（FACET 看板）或 127.0.0.1:7391（永忆/知库 MCP）。")}</p>
+              <p className="text-sm text-muted-foreground">{lt("还没有登记服务。登记一个本机端口，例如 127.0.0.1:3155（千面看板）或 127.0.0.1:7391（永忆/知库 MCP）。")}</p>
             ) : (
               <div className="space-y-3">
                 {services.map((s) => {

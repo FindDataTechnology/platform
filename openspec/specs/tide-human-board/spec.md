@@ -7,7 +7,7 @@ TBD - created by archiving change tide-board-multi-pack-hub. Update Purpose afte
 
 ### Requirement: 多 pack 看板总览
 
-谦面宿主 SHALL 提供一个看板总览视图，列出本机已安装且 manifest 声明了 dashboard 段的 pack，每个 pack 一组（含 packId、版本、名称与「打开看板」入口）；tide 自身的人工看板（attention/stories/activity）与 pack 来源的看板 MUST 分块呈现并各自标明来源。
+FACET 宿主 SHALL 提供一个看板总览视图，列出本机已安装且 manifest 声明了 dashboard 段的 pack，每个 pack 一组（含 packId、版本、名称与「打开看板」入口）；tide 自身的人工看板（attention/stories/activity）与 pack 来源的看板 MUST 分块呈现并各自标明来源。
 
 #### Scenario: 三个 pack 三块看板
 

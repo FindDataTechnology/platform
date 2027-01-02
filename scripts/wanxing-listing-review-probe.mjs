@@ -54,7 +54,7 @@ const PLATFORM_TOKEN = "wanxing-listing-review-probe-token";
 const WORKLOAD_ID = "wx-listing-review";
 const UNIT_PRICE_USD = 0.015;
 const LISTING_INPUT = {
-  description: "萬星上架审核闸探针：带定价与调用方式的语音合成服务",
+  description: "万星上架审核闸探针：带定价与调用方式的语音合成服务",
   category: "voice",
   calling_method: `POST /api/fleet/v1/workloads/${WORKLOAD_ID}/entry/synthesize`,
   playground_enabled: false,
@@ -160,7 +160,7 @@ function declaration(entryUrl) {
   return {
     id: WORKLOAD_ID,
     kind: "agent-service",
-    display_name: "萬星上架审核闸探针服务",
+    display_name: "万星上架审核闸探针服务",
     owner: "provider-a",
     tenant: "tenant-a",
     entry_url: entryUrl,

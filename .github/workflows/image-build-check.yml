@@ -18,8 +18,8 @@ on:
 # QUEUED, not cancelling (openspec: queue-release-ci-runs): same reason as ci.yml
 # — a long build superseded by the next push reports nothing at all.
 concurrency:
-  group: image-check-${{ github.sha }}
-  cancel-in-progress: false
+  group: image-check-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -117,67 +117,39 @@ jobs:
             exit 1
           fi
 
-      # Agent-liveness gate: /api/config is the SHALLOW route (it answers while
-      # dsh init is still running) — a dead agent runtime still returns 200
-      # there. /api/ready flips 200 only after the dsh child completed its
-      # initialize handshake, which is what every cell's chat actually needs.
-      # 2026-10-09 prod roll sha-f2af032 shipped with /api/config green while
-      # EVERY cell's dsh child died on ERR_MODULE_NOT_FOUND
-      # (@deepseek-ai/cordis-plugin-loader via the app-tree dsh binary);
-      # /api/ready was 503 the whole time. This step is that gate.
-      - name: Smoke test (agent liveness — /api/ready)
+      # ability-cloud-split 2.1 拆薄闸门：这个镜像只剩薄控制面 —— harness 运行时
+      # （/opt/dsh、/opt/harness-acp*）与浏览器运行时（/opt/browser-mcp）必须不在。
+      # 旧的三道 dsh 门（/api/ready 200、dsh-contracts on /opt/dsh、profile 解析
+      # module-identity）断言的是「镜像里烘着 dsh」——拆薄后它们的前提没了，改由
+      # 本闸 + 体积预算闸（下一步）替代；dsh 运行时自己的契约门在 runtime-dsh 镜像。
+      - name: Smoke test (thin control plane — no harness/browser runtime baked)
         run: |
           set -e
-          ok=0
-          for i in $(seq 1 24); do
-            code="$(docker exec platform-smoke curl -sS -m 5 -o /tmp/ready.json -w '%{http_code}' http://127.0.0.1:3000/api/ready 2>/dev/null || echo 000)"
-            if [ "$code" = "200" ]; then
-              ok=1; echo "smoke: /api/ready green after ~$((i*5))s: $(docker exec platform-smoke cat /tmp/ready.json)"; break
+          for p in /opt/dsh /opt/dsh-home /opt/harness-acp /opt/harness-acp-opencode /opt/browser-mcp; do
+            if docker exec platform-smoke test -e "$p"; then
+              echo "THIN IMAGE FAILED — $p is still baked into the platform image"
+              exit 1
             fi
-            sleep 5
           done
-          if [ "$ok" != "1" ]; then
-            echo "SMOKE TEST FAILED — agent runtime did not become ready (/api/ready never 200); last body + logs follow"
-            docker exec platform-smoke cat /tmp/ready.json 2>/dev/null | head -c 2000 || true
-            echo
-            docker logs platform-smoke 2>&1 | tail -50
-            exit 1
-          fi
+          echo "thin: no harness/browser runtime paths in the platform image"
+          # 没有 in-process dsh 时 server.js 必须仍然活着、静态/REST 面照常：
+          # 再等一轮确认 /api/config 仍 200（degraded but serving，不是崩溃退出）。
+          sleep 15
+          test "$(docker inspect -f '{{.State.Running}}' platform-smoke)" = "true"
+          docker exec platform-smoke curl -fsS -m 5 http://127.0.0.1:3000/api/config >/dev/null
+          echo "thin: control plane still serving /api/config with no agent runtime baked"
 
-      # The dsh-contracts gate (add-dsh-contracts, ADR-0007): the six
-      # upstream-behavior contracts run IN the container against the image's
-      # own /opt/dsh install.
-      - name: Smoke test (dsh contracts on /opt/dsh)
-        run: docker exec platform-smoke node /app/scripts/dsh-contracts.mjs --tree /opt/dsh
-
-      # Module-identity gate: the child resolves its plugins through the
-      # PROFILE dir, not /opt/dsh directly — and if anything shadows the
-      # runtime's packages with the app tree's copies, the child loads two
-      # instances of a package and its Symbols stop matching (2026-10-09
-      # sha-e956091: every tool call died on undefined.prepare). Contracts on
-      # /opt/dsh cannot see this; this probe resolves from the profile path
-      # and requires every bridge package to land inside the matrix tree.
-      - name: Smoke test (module identity — profile resolution)
+      # 体积 + 内容闸（ability-cloud-split 2.2）：docker/image-budgets.json 的 platform-api
+      # 350MB 预算 enforced:true（2027-01-02 拆薄后首次实测 389.5MB → 加 dsh-matrix/prune-control-plane.mjs 控制面闭包裁剪压回 ≤350MB）。docker save | gzip -9 是上界 proxy（见
+      # scripts/image-size-budget.mjs 头注），上界不过预算，registry 压缩层总和就不会过；
+      # forbid/require 逐路径判定（forbid 命中 = 拆薄没做干净，require 缺 = 拆薄做成了少装）。
+      - name: Size + content gate (platform-api ≤ 350MB)
         run: |
-          docker exec platform-smoke node --input-type=module -e '
-            import { createRequire } from "node:module";
-            import { realpathSync } from "node:fs";
-            const anchor = "/opt/dsh-home/profiles/platform/package.json";
-            const req = createRequire(anchor);
-            const pkgs = ["@deepseek-ai/schemastery", "@deepseek-ai/dsh-session", "@deepseek-ai/dsh-tools", "@deepseek-ai/dsh-sdk-jsonrpc-server"];
-            const bad = [];
-            for (const p of pkgs) {
-              let real;
-              try { real = realpathSync(req.resolve(p + "/package.json")); }
-              catch { real = realpathSync(req.resolve(p)); }
-              if (!real.startsWith("/opt/dsh/")) bad.push(`${p} -> ${real}`);
-            }
-            if (bad.length) {
-              console.error("MODULE IDENTITY FAILED — profile resolution escapes the matrix tree:\n  " + bad.join("\n  "));
-              process.exit(1);
-            }
-            console.log("module identity ok: all bridge packages resolve inside /opt/dsh");
-          '
+          set -euo pipefail
+          node scripts/image-size-budget.mjs \
+            --scope platform-api \
+            --from-docker platform-api=platform:check \
+            --paths platform-api=platform:check | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Summarize
         run: echo "build-check passed (size above; no image was pushed)" | tee -a "$GITHUB_STEP_SUMMARY"

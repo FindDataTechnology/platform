@@ -12,13 +12,13 @@
 
 平台里 all the machinery 都在：Agent Cluster Platform（pack-as-cluster、ClusterComposerModal、集群调度，见 `AGENT_CLUSTER_README.md`）、
 舰队模板契约（岗位骨架、trigger/handoff/escalate、KPI 槽位）、L1 共用包、市场分发、
-萬星 runtime（驻留/门面/计费，多机运行已是既有事实）。
+万星 runtime（驻留/门面/计费，多机运行已是既有事实）。
 
 但这些都是**机器能看**，不是**主人能经营**：
 - 集群主人没有一个面，能看见自己（或自己组织）的集群**正在跑什么、报了多少数、哪里要拍板、花了多少钱**；
 - 迭代回路（「集群跑得怎样→改蓝图/改配置→发新版→升级跟新」）目前只有内部 harness 在跑，客户面无入口；
 - 对外叙事的北极星已经改判（10-27 叙面层 change `reposition-fleet-platform-narrative`，finddata 根）——
-  「壹座=集群平台，萬星=上线运行」要变成界面事实，不能只是口径句。
+  「壹座=集群平台，万星=上线运行」要变成界面事实，不能只是口径句。
 
 **结论**：缺的不是底层能力，是一层主人视角的「经营坞」。本单明确其最小完整面。
 

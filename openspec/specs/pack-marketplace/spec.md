@@ -659,7 +659,7 @@ On the 壹座 pack market surface — the market tab of the 智能体市场 surf
 
 #### Scenario: opening the guide from the Market tab injects the focused preset
 
-- **WHEN** a signed-in user on `/agents?tab=market` opens the copilot dock and the 谦面助手 pack is installed
+- **WHEN** a signed-in user on `/agents?tab=market` opens the copilot dock and the FACET 助手 pack is installed
 - **THEN** the guide session runs under the `facet-assistant` focused preset and the context bar names it
 
 #### Scenario: the inspected pack reaches the guide's context
@@ -679,7 +679,7 @@ On the 壹座 pack market surface — the market tab of the 智能体市场 surf
 
 #### Scenario: honest degradation without the assistant pack
 
-- **WHEN** the 谦面助手 pack is not installed on the cell
+- **WHEN** the FACET 助手 pack is not installed on the cell
 - **THEN** the Market tab shows the guidance hint toward the assistant's market entry and the guide does not claim a focused preset
 
 #### Scenario: the standalone site carries no guide

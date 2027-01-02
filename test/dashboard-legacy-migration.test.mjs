@@ -11,8 +11,9 @@ import { validateWorkbenchSpec, declaredSourceUrls } from "../packages/facet-com
 const registry = buildCapabilityRegistry({ builtins: BUILTIN_DASHBOARDS });
 const hostAndLayer = registry.capabilities.dashboards.filter((d) => d.source === "builtin" || d.source === "layer");
 
-test("12 builtin/layer boards are all workbench-spec/1 backed with digest", () => {
-  assert.equal(hostAndLayer.length, 12);
+test("13 builtin/layer boards are all workbench-spec/1 backed with digest", () => {
+  // 13 = 原 12 条 + 机队运维看板（builtin:fleet，establish-tide-ops-capability）。
+  assert.equal(hostAndLayer.length, 13);
   for (const board of hostAndLayer) {
     assert.equal(board.renderMode, "workbench", `${board.key} renderMode`);
     assert.equal(board.legacy, false, `${board.key} legacy`);
@@ -26,9 +27,12 @@ test("every migrated board declares its original route as a source and never emb
     const widgets = board.spec.groups.flatMap((g) => g.widgets);
     assert.equal(widgets.find((w) => w.type === "iframe"), undefined, `${board.key} must not embed the old page`);
     if (!board.href) {
-      // 物理下线后的看板（add-dashboard-spec-migration 2.6）没有独立页面可声明：
-      // 只有 observability，它的内容全部由 spec widget 承载，sources 里不再有 page。
-      assert.equal(board.key, "builtin:observability", `${board.key} has no page route — only a retired page board may omit href`);
+      // 从来没有独立页面的 spec-only 看板：observability（原手写页已物理下线）
+      // 与 fleet（生来就只有 spec，widget 直接吃 tide-ops-capability 读 op）。
+      assert.ok(
+        ["builtin:observability", "builtin:fleet"].includes(board.key),
+        `${board.key} has no page route — only a spec-only board may omit href`,
+      );
       assert.equal(board.spec.sources.page, undefined, `${board.key} must not declare a page source after retirement`);
       continue;
     }

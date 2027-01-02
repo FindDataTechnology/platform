@@ -586,7 +586,7 @@
       "capabilitySummary": "上线即运行：agent、模型端点、MCP/工具服务、沙箱、数据与抓取作业一次声明即上线——驻留、可达、健康自愈、一个稳定入口",
       "status": "declared",
       "kind": "platform-property",
-      "reason": "一次声明即上线由萬星云端控制面实现，属平台行为"
+      "reason": "一次声明即上线由万星云端控制面实现，属平台行为"
     },
     {
       "solutionId": "wanxing-solution",
@@ -595,7 +595,7 @@
       "capabilitySummary": "一个平面管所有线上运行：租约、配额与并发、预算、凭据与权限、准入、计量计费、审计、可观测与 SLA 用一套口径",
       "status": "declared",
       "kind": "platform-property",
-      "reason": "统一控制平面（租约/配额/计费/审计等）由萬星平台实现"
+      "reason": "统一控制平面（租约/配额/计费/审计等）由万星平台实现"
     },
     {
       "solutionId": "wanxing-solution",
@@ -604,13 +604,13 @@
       "capabilitySummary": "纳管其他 AI 原生基础设施：runner 机群、模型网关、registry、记忆、共享工作区、沙箱的清单/健康/容量/成本/SLA/生命周期，契约接入、可重指向",
       "status": "declared",
       "kind": "platform-property",
-      "reason": "基础设施纳管由萬星平台契约接入能力实现"
+      "reason": "基础设施纳管由万星平台契约接入能力实现"
     },
     {
       "solutionId": "wanxing-solution",
       "domain": "wanxing",
       "capabilityId": "multi-form-delivery",
-      "capabilitySummary": "交付形态目标：公有云、私有化、多机同形；外部团队把 AI 服务放进萬星即可上线（尚无真实部署验收）",
+      "capabilitySummary": "交付形态目标：公有云、私有化、多机同形；外部团队把 AI 服务放进万星即可上线（尚无真实部署验收）",
       "status": "declared",
       "kind": "planned",
       "reason": "公有云/私有化/多机同形交付为蓝图目标，尚无真实部署验收与技能"

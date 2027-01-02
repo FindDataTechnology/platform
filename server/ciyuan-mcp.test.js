@@ -75,7 +75,7 @@ test("ciyuan MCP calls read projections and clamps account pagination", async ()
     }),
     doctorFn: async ({ format }) =>
       format === "markdown"
-        ? "# 萬星词元 · 统一只读自检\n- 整体：ok"
+        ? "# 万星词元 · 统一只读自检\n- 整体：ok"
         : { ok: true, readonly: true, doctor: { status: "ok", summary: { total: 8, pass: 8 } } },
   });
   try {
@@ -115,7 +115,7 @@ test("ciyuan MCP calls read projections and clamps account pagination", async ()
 
     const doctorMd = await client.callTool({ name: "ciyuan_get_doctor", arguments: { format: "markdown" } });
     assert.equal(doctorMd.isError, undefined);
-    assert.match(doctorMd.content[0].text, /^# 萬星词元 · 统一只读自检/);
+    assert.match(doctorMd.content[0].text, /^# 万星词元 · 统一只读自检/);
   } finally {
     await close();
   }

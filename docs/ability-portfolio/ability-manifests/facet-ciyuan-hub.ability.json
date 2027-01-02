@@ -1,0 +1,61 @@
+{
+  "schema": "ability/1",
+  "id": "facet-ciyuan-hub",
+  "name": "词元通道",
+  "description": "本机自检词元 MCP 通道（operator mcp.json + fd-mcp-gateway）：已挂载/已注册/未配置逐项如实。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.0",
+  "contract": {
+    "input": "通过 /api/ability-ops/facet-ciyuan-hub/<op> 读取；ops: ciyuan.summary, ciyuan.channels",
+    "output": "本机自检词元 MCP 通道（operator mcp.json + fd-mcp-gateway）：已挂载/已注册/未配置逐项如实。",
+    "boundary": "未配置就是未配置，不把未配置说成已挂载",
+    "verifiers": []
+  },
+  "skills": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Declared UI/dashboard ability backed by lib/board-ops.js; no deterministic verifier is referenced. Labels require human or ai_reviewer review."
+  },
+  "surfaces": [
+    "dashboard",
+    "workbench"
+  ],
+  "widgets": [
+    {
+      "op": "ciyuan.summary",
+      "type": "metric",
+      "gate": "dashboard.read",
+      "title": "词元通道",
+      "title_i18n": {
+        "en": "Ciyuan channels",
+        "es": "Canales de Ciyuan",
+        "fr": "Canaux Ciyuan",
+        "ja": "詞元チャネル"
+      }
+    },
+    {
+      "op": "ciyuan.channels",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "MCP 通道",
+      "title_i18n": {
+        "en": "MCP channels",
+        "es": "Canales MCP",
+        "fr": "Canaux MCP",
+        "ja": "MCP チャネル"
+      }
+    }
+  ],
+  "actions": [],
+  "ops": [
+    "ciyuan.summary",
+    "ciyuan.channels"
+  ]
+}

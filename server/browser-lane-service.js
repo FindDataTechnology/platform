@@ -67,7 +67,12 @@ import {
   rewriteArtifactArgs,
 } from "../lib/browser-lane-artifacts.js";
 import { resolvePeerCell } from "../lib/browser-lane-identity.js";
-import { resolveBrowserLaunchConfig } from "../lib/browser-runtime.js";
+import { resolveBrowserLaunchConfig, upstreamArgs } from "../lib/browser-runtime.js";
+
+// upstreamArgs lives in lib/browser-runtime.js (single source shared with the
+// tool-browser image entrypoint); re-exported here because existing callers and
+// tests import it from this module.
+export { upstreamArgs };
 import { defaultCellsRoot } from "../lib/proc-memory.js";
 
 const SERVICE_VERSION = "1.0.0";
@@ -114,46 +119,6 @@ async function waitForListening({ host, port, timeoutMs, isAborted }) {
     await new Promise((r) => setTimeout(r, 200));
   }
   return false;
-}
-
-// The upstream CLI's argv. --shared-browser-context is NEVER passed: per-session
-// contexts are the isolation boundary (D3). --isolated keeps the profile in
-// memory so a shared pod-level browser cannot leave a cell's cookies on disk
-// where another cell could open them.
-// --host 127.0.0.1 is NOT optional: the CLI's default is `localhost`, which on
-// a dual-stack host can bind ::1 only — the frontend (and its readiness probe)
-// then gets ECONNREFUSED on 127.0.0.1 even though the CLI is "listening"
-// (caught by the local smoke run, 2026-11-08). Pinning the literal loopback
-// address also keeps the lane unreachable from outside the pod's netns.
-// --allowed-hosts must carry the PORT: the CLI's own guard compares the
-// request's Host header against this list, and its default entry is
-// `localhost:<port>`. Binding 127.0.0.1 without an allowed-host entry of
-// `127.0.0.1:<port>` yields a hard 403 ("Access is only allowed at …") for the
-// frontend's own SSE connection — found by the local smoke run, 2026-11-08.
-// The entry stays exact rather than '*' so the guard keeps its teeth.
-export function upstreamArgs({ configPath, port, outputRoot, host = "127.0.0.1" }) {
-  const args = [
-    "--config",
-    configPath,
-    "--host",
-    host,
-    "--allowed-hosts",
-    `${host}:${port}`,
-    "--port",
-    String(port),
-    "--isolated",
-    // The pin sandboxes file writes to its "workspace roots" (cwd by default).
-    // This service has no single workspace — it writes into whichever CELL the
-    // call belongs to, and the lane must also READ files the agent uploads from
-    // that cell. Per-cell cwds are exactly the shape being removed, so the
-    // sandbox is opened here deliberately; the frontend still forces every
-    // output filename down to a basename inside the caller's artifact dir, so a
-    // model cannot use these args to walk the filesystem
-    // (caught by scripts/smoke-browser-lane-shared.mjs, 2026-11-08).
-    "--allow-unrestricted-file-access",
-  ];
-  if (outputRoot) args.push("--output-dir", outputRoot);
-  return args;
 }
 
 export function createBrowserLaneService({

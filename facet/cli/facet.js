@@ -69,6 +69,8 @@ import {
 import { resolveLibraryMcpScript, obligationSummary } from "./acp-obligations.mjs";
 import { builtinByAnyName } from "../../lib/builtin-capabilities.js";
 import { recordAbilitySpawnExecution, recordAbilityExecutionOutcome } from "../../lib/ability-runtime.js";
+import { openChatWorkStore, recordChatTaskPlanEvent } from "../../lib/chat-task-plan.js";
+import { randomUUID } from "node:crypto";
 import { NO_ABILITY_MOUNT_ID } from "../../lib/ability-store.js";
 import { coreAcpStdioRow, coreEnvFilePath, loadCliCoreEnvDefaults, writeCoreEnvFile } from "./core-install.mjs";
 import {
@@ -98,6 +100,7 @@ import * as skillRouter from "../../skill-materialize.js";
 // effectiveMcpTools the deploy gate uses — two surfaces, one definition.
 import { roleSkillReport } from "../../lib/agent-serving.js";
 import { effectiveMcpSurface, effectiveMcpTools } from "../../lib/pack-manifest.js";
+import { harnessInitGateLimit, harnessProfileKey } from "../../lib/harness-failure-profiles.js";
 import { budgetSkillPrompt, formatSkillPromptLine } from "../../scripts/lib/skill-prompt-budget.mjs";
 // 插件清单（openspec: facet-plugin-host，ADR-0007）：CLI 与宿主共用同一份逻辑，
 // 免得「命令行看到的」和「服务装上的」是两套判定。
@@ -832,7 +835,7 @@ export const COMMANDS = [
     exitCodes: {"0":"成功","1":"读取失败","2":"未知子命令/参数"},
     examples: ["facet slots show", "facet slots leases --json"],
     details: [
-      "槽位总量归 FACET（FACET_SLOT_TOTAL / 硬件上限），Tide workstream 只是领额度的消费者；show 会把总量、在跑、名义额度、租约与现场会话数摊开，便于核对是否超配。",
+      "槽位总量归千面 FACET（FACET_SLOT_TOTAL / 硬件上限），Tide workstream 只是领额度的消费者；show 会把总量、在跑、名义额度、租约与现场会话数摊开，便于核对是否超配。",
     ],
   },
   {
@@ -852,7 +855,7 @@ export const COMMANDS = [
       "  facet expose endpoints sync [--config <node.json>] [--out <path>] [--dry-run]",
     ],
     flags: [
-      { flag: "--hub <url>", desc: "FACET 地址（缺省 FACET_HUB_URL / FACET_URL / http://127.0.0.1:3155）" },
+      { flag: "--hub <url>", desc: "千面地址（缺省 FACET_HUB_URL / FACET_URL / http://127.0.0.1:3155）" },
       { flag: "--cookie <facet_auth>", desc: "远程 hub 的登录会话（也可设 FACET_EXPOSE_COOKIE）" },
       { flag: "--json", desc: "机器可读 JSON" },
       { flag: "--machine <id>", desc: "service add：机器 id 或名称（必给）" },
@@ -885,7 +888,7 @@ export const COMMANDS = [
       "facet expose audit --limit 50",
     ],
     details: [
-      "授权裁决在 FACET 边缘（lib/expose-authorize.js 纯函数，默认拒绝、现读目录不缓存）：private 同账号、granted 持 Ed25519 令牌（?grant= 或 Bearer，撤销下一请求生效）、public-anonymous 必须显式 pathPrefixes 且有限流/TTL。节点代理主动出站，不需要公网 IP/入站端口。",
+      "授权裁决在千面边缘（lib/expose-authorize.js 纯函数，默认拒绝、现读目录不缓存）：private 同账号、granted 持 Ed25519 令牌（?grant= 或 Bearer，撤销下一请求生效）、public-anonymous 必须显式 pathPrefixes 且有限流/TTL。节点代理主动出站，不需要公网 IP/入站端口。",
       "能力端点投影：带 --ability 的服务是能力端点的单一来源；同账号机器凭节点凭据（x-expose-machine + Bearer exn_…）可直达这类服务，并在 GET /api/expose/ability-endpoints 拉到 ability-endpoints/1（只有 url）。节点上 `facet expose endpoints sync` 或常驻 node 代理把它落成 ~/.facet/ability-endpoints.json（含调用头，0600），ACP 会话启动时按逻辑名挂载。",
       "枢纽直连（不依赖泛域名 DNS/TLS）：机器调用走 <hub>/api/expose/x/<slug><path>（只认同账号节点凭据、只放能力服务）；人类浏览器走 <hub>/api/expose/b/<slug><path>（正常 private 登录 / ?grant= 短链 / public-anonymous 裁决，私有页未登录会跳到 /api/expose/auth/login）。grant add 返回的 hubGrantUrl 就是给别的机器直接打开的链接。",
       "鉴权 provider 由 FACET_AUTH_MODE 配置（local 缺省 / oidc / forward-auth / tailscale / none）；本机回环直连 local/none 自动认作 owner。数据落 <DATA_ROOT>/expose/ 与 <DATA_ROOT>/auth/。",
@@ -1079,6 +1082,7 @@ export const COMMANDS = [
     ],
     details: [
       "读 pack manifest 的 skills/mcpServers/agents 声明，并结合已装技能的依赖声明（如有）组装依赖树。循环依赖会被检测并标注，不死循环。",
+      "<packRef> 可以是「本地目录（读 manifest.json / pack.json）」「manifest JSON 文件」或市场 id/URL：本地优先，离线也能看自己正在做的包；只有本地路径不存在时才去市场，市场 5xx 会明说「暂时不可用」，不再误报「智能体未找到」。",
     ],
   },
   {
@@ -1268,11 +1272,12 @@ export const COMMANDS = [
       "dashboard（别名 board）是本机看板：服务只绑 127.0.0.1，且不配置登录——此时匿名请求即机主（owner@local），#/fleets 免登录可达。绑到非 loopback 地址时这条回落关闭，仍按未认证处理（防「免登录管理员」暴露公网）。",
       "派发走既有底座：波次派发 = 进程内 tide 引擎（同一个 fleets.db 台账）；单岗派活 = ACP 子进程（facet chat --harness acp），与 tide runner 同一条。本机没有 ACP agent / provider 时如实报缺，不记「已派发」。",
       "发布形态从 dist/board/index.js 起；仓内从 facet/index.js 起。两者都没有时明确报前置，不假装可用。",
+      "页面壳（SPA）来自预先构建的 dist：发布包带 dist/board/web；开源用户也可以在仓库里自己构建（npm --prefix facet/web install && npm --prefix facet/web run build → facet/web/dist），或用 FACET_WEB_DIST 指到已有构建产物。这条路径不需要登录我们的任何服务，完整步骤见 docs/local-dashboard-self-build.md。",
     ],
   },
   {
     name: "work",
-    summary: "FACET 本地任务执行面：声明/查看/驱动 work 卡（与内核 work 路由同一本账、同一引擎）",
+    summary: "千面本地任务执行面：声明/查看/驱动 work 卡（与内核 work 路由同一本账、同一引擎）",
     usage: "  facet work <declare|list|show|ledger|pause|resume|run-now|cancel|tick|up> [options]",
     usageLines: [
       "  facet work <declare|list|show|ledger|pause|resume|run-now|cancel|tick|up> [options]",
@@ -1316,7 +1321,7 @@ export const COMMANDS = [
   },
   {
     name: "capability",
-    summary: "FACET 能力集装配：从 pack 的能力清单按目标 + 角色 + 权限 + 预算装配最小充分集（capability-set/1 快照）",
+    summary: "千面能力集装配：从 pack 的能力清单按目标 + 角色 + 权限 + 预算装配最小充分集（capability-set/1 快照）",
     usage: "  facet capability <catalog|resolve> [options]",
     usageLines: [
       "  facet capability <catalog|resolve> [options]",
@@ -1345,6 +1350,49 @@ export const COMMANDS = [
     ],
     details: [
       "装配纯函数在 packages/facet-kernel/src/capability-assembly.js（无 IO）；宿主目录来自 lib/capability-catalog.js。能力声明写在各 pack manifest.json 的 capabilities[]，没声明的 skills/mcpServers 自动派生为 origin=derived 原子。",
+    ],
+  },
+  {
+    name: "cred",
+    summary: "运维凭据的唯一读面：密文库（AES-256-GCM）+ 按主机反查 + 临时私钥直连 + 明文残留审计；裁决复用 RBAC credential.read|write",
+    usage: "  facet cred <ls|get|resolve|ssh|set|rotate|rm|audit> [options]",
+    usageLines: [
+      "  facet cred ls [--for-host <h>] [--project <p>] [--space <s>] [--json]",
+      "  facet cred get <id> [--reveal] [--json]",
+      "  facet cred resolve <host> [--json]",
+      "  facet cred ssh <host> [--as <user>] -- <remote command...>",
+      "  facet cred set <id> --kind <ssh-key|password|token|url|note> [--host <h,..>] [--user <u>] [--port <n>] (--file <p>|--stdin)",
+      "  facet cred rotate <id> (--file <p>|--stdin)",
+      "  facet cred rm <id>",
+      "  facet cred audit [--path <p> ...] [--json]",
+    ],
+    flags: [
+      { flag: "--for-host <h>", desc: "ls：只看该主机可用的凭据" },
+      { flag: "--reveal", desc: "get：输出明文（需 credential.read + scope 命中，否则 deny 并审计）" },
+      { flag: "--as <user>", desc: "ssh：覆盖条目里的登录用户名" },
+      { flag: "--file <p> / --stdin", desc: "set/rotate：凭据内容来源（口令走 stdin，避免进 history）" },
+      { flag: "--verbose", desc: "把审计事件回显到 stderr（默认写 FACET_CRED_AUDIT_LOG）" },
+      { flag: "--json", desc: "机器可读输出" },
+    ],
+    subcommands: [
+      { name: "ls", summary: "只列元数据（id/kind/scope/rotatedAt），永不输出明文" },
+      { name: "get", summary: "取一条；默认遮罩，--reveal 出明文" },
+      { name: "resolve", summary: "按主机反查该用哪条凭据（id/user/port/candidates）" },
+      { name: "ssh", summary: "解析凭据 → 临时私钥 0600 → 起 ssh → 退出即清理" },
+      { name: "set", summary: "入库或覆盖一条凭据" },
+      { name: "rotate", summary: "轮换一条凭据（旧值即刻失效）" },
+      { name: "rm", summary: "删除一条凭据" },
+      { name: "audit", summary: "扫描仍在明文保存凭据的文件" },
+    ],
+    exitCodes: { 0: "成功", 1: "被拒 / 未找到 / audit 发现明文残留", 2: "用法或参数缺失" },
+    examples: [
+      "facet cred ls",
+      "facet cred resolve windows-admin",
+      "facet cred ssh windows-admin -- hostname",
+      "facet cred audit --path ~/finddata/secrets/ssh-config.json",
+    ],
+    details: [
+      "库在 ~/.facet/credentials/（vault.json 只存密文，master.key 0600 只在本机）；AAD 绑定 id+kind，改 id 即解密失败。裁决调用 lib/rbac-decision.js 的 evaluate（action credential.read|write），无策略来源时只放行元数据、其余 fail-closed。迁移脚本：scripts/import-ssh-config.mjs。",
     ],
   },
   {
@@ -1419,13 +1467,13 @@ export const COMMANDS = [
       { flag: "--out <dir>", desc: "输出目录（缺省 ./dist/<pack-slug>）" },
       { flag: "--pack-id <id>", desc: "覆盖 pack id（manifest 不含 id 时建议提供）" },
       { flag: "--targets <a,b,c>", desc: "分发目标；缺省 workbuddy,codex,claude-code,doubao,wechat,feishu；可选 fd-pages" },
-      { flag: "--base-url <url>", desc: "FACET 市场地址（缺省 https://facet.finddatatech.cloud）" },
+      { flag: "--base-url <url>", desc: "千面市场地址（缺省 https://facet.finddatatech.cloud）" },
       { flag: "--public-url <url>", desc: "分发页发布后的 HTTPS 链接；提供后生成二维码与分享链接" },
       { flag: "--publish fd-pages", desc: "调用 fd-pages 管理 API 真实发布：preflight → publish/复用站点 → 回填公网 URL 重建二维码 → version upload" },
       { flag: "--slug <slug> / --site-id <id> / --ttl-hours <h>", desc: "publish：fd-pages 分享 slug、复用已有 siteId、新分享有效期（小时）" },
       { flag: "--fd-pages-cli <path>", desc: "publish：fd-pages CLI 路径（也可用 FD_PAGES_CLI；凭据读 FD_PAGES_URL / PAGES_API_TOKEN）" },
       { flag: "--telemetry / --telemetry-endpoint <url>", desc: "publish fd-pages：为发布页启用无 Cookie 访问统计（view/qr_click/copy_command），可覆盖上报端点" },
-      { flag: "--record / --tenant <id> / --actor <name>", desc: "发布后写入 FACET PostgreSQL 发布台账（仅 published 目标可入账；记录平台分享 expiresAt）" },
+      { flag: "--record / --tenant <id> / --actor <name>", desc: "发布后写入千面 PostgreSQL 发布台账（仅 published 目标可入账；记录平台分享 expiresAt）" },
       { flag: "releases <list|record|show|revoke> [--platform]", desc: "发布台账管理：列表、登记 release.json、查看详情（含 eventStats）、撤回登记；revoke 加 --platform 会调用 fd-pages revoke 真实撤回分享后再入账" },
       { flag: "--now <iso>", desc: "固定生成时间（测试/可复现构建）" },
       { flag: "--json", desc: "结构化输出（单行 JSON）" },
@@ -1445,12 +1493,12 @@ export const COMMANDS = [
       "安装类目标复用现有 facet install（WorkBuddy / Codex / Claude Code）；静态托管走 fd-pages。没有稳定公开 API 的平台只生成导入包与人工步骤，不模拟点击、不保存凭据，也不把未真实发起的发布记成 published。",
       "发布台账（pack_distribution_releases）只接受 status=published 且带真实 publicUrl 的目标；revoke 默认只登记台账撤回（platformRevoked=false），加 --platform 或 HTTP body platform:true 才会调用 fd-pages revoke 真实撤回分享后再登记台账（platformRevoked=true）。人侧台账管理面在 /pack-distributions，展示分享有效期/过期提示、访问统计，并可勾选真实撤回。",
       "访问统计默认关闭；加 --telemetry 后在发布页嵌入无 Cookie 内联 beacon，只上报 view/qr_click/copy_command 到 POST /api/pack-distribute/events（按 IP+siteId 限流、按 siteId+shareId 归因到最新发布记录），不采集身份信息；台账详情返回 eventStats。",
-      "生成的 index.html 自包含样式与脚本，不依赖 FACET 服务；manifest 的 dashboards[].files 会原样落到 dashboard/<id>/ 以便整目录托管。",
+      "生成的 index.html 自包含样式与脚本，不依赖千面服务；manifest 的 dashboards[].files 会原样落到 dashboard/<id>/ 以便整目录托管。",
     ],
   },
   {
     name: "goal",
-    summary: "FACET 目标驱动自迭代控制面（goal-loop/1）：目标契约、证据候选排序、双层收敛轮次与停机决策（PG 持久化）",
+    summary: "千面目标驱动自迭代控制面（goal-loop/1）：目标契约、证据候选排序、双层收敛轮次与停机决策（PG 持久化）",
     usage: "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive|continue> [options]",
     usageLines: [
       "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive|continue> [options]",
@@ -1878,7 +1926,7 @@ export const COMMANDS = [
   },
   {
     name: "msg",
-    summary: "FACET agent 通讯面：一份信封多种形式（notice/topic/alert/request/ask/handoff/delegate）的收发、认领、回复、结案与卡点扫描",
+    summary: "千面 agent 通讯面：一份信封多种形式（notice/topic/alert/request/ask/handoff/delegate）的收发、认领、回复、结案与卡点扫描",
     usage: "  facet msg <send|inbox|list|ack|reply|resolve|promote|scan> [options]",
     usageLines: [
       "  facet msg <send|inbox|list|ack|reply|resolve|promote|scan> [options]",
@@ -1933,7 +1981,44 @@ export const COMMANDS = [
     ],
     exitCodes: {"0":"成功","1":"执行失败","2":"用法错误"},
     examples: ["facet attention list --status pending --json", "facet attention metrics"],
-    details: ["待拍板/审批队列的 CLI 读面与动作；与 Core 的 facet_core_attention_list 读同一份核心。"],
+    details: [
+      "待拍板/审批队列的 CLI 读面与动作；与 Core 的 facet_core_attention_list 读同一份核心。",
+      "action_approval 类审批只能由已认证的人拍板；权限走 governance.approve 动作，owner 快捷通道不适用。",
+    ],
+  },
+  {
+    name: "governance",
+    summary: "动作治理：RBAC 之上的动作权限 + 模式化流程 + 人工审批（action-governance/1）",
+    usage: "  facet governance <modes|show|actions|validate|decide|request-approval|consume-approval> [options]",
+    usageLines: [
+      "  facet governance <modes|show|actions|validate|decide|request-approval|consume-approval> [options]",
+    ],
+    flags: [
+      { flag: "--action <action>", desc: "被治理的动作 id（如 release.apply）" },
+      { flag: "--resource <resource>", desc: "动作作用的资源（如 service:facet@production）" },
+      { flag: "--modes <m1,m2>", desc: "显式模式；省略时按 config/governance/bindings 解析，无绑定保持现状" },
+      { flag: "--rbac allow|deny", desc: "RBAC 裁决结果；未提供按 fail-closed 处理" },
+    ],
+    subcommands: [
+      { name: "modes", summary: "列出预置与自定义治理模式" },
+      { name: "show", summary: "查看单个模式定义" },
+      { name: "actions", summary: "列出 Ability 动作声明（action-descriptor/1）" },
+      { name: "validate", summary: "校验治理配置或单个模式/绑定/动作文件" },
+      { name: "decide", summary: "评估一个动作：allow / deny / require_checks / require_approval" },
+      { name: "request-approval", summary: "把 require_approval 决策写入 attention 队列生成 action_approval" },
+      { name: "consume-approval", summary: "动作执行后一次性消费已批准项" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败","2":"用法错误"},
+    examples: [
+      "facet governance modes",
+      "facet governance show production-release-approval",
+      "facet governance decide --action release.apply --resource service:facet@production --rbac allow",
+    ],
+    details: [
+      "动作治理只叠加约束：RBAC deny 永远优先，模式不能授予或放宽权限；未知动作/坏配置 fail-closed。",
+      "预置模式：autonomous / guarded / production-release-approval（L5 生产发布可选模式）/ manual-only；客户可在 config/governance/ 自定义模式与绑定。",
+      "审批复用统一 attention 队列（kind=action_approval），人通过 facet attention approve/reject 或网页拍板；审批绑定 action/resource/ability/paramsDigest 与过期时间，执行后 consume 防重放。",
+    ],
   },
   {
     name: "collab-memory",
@@ -6335,6 +6420,37 @@ async function permissionList(opts, registry) {
 }
 
 // ── pack: pack 依赖图与元数据查询（tide-facet-pack-install-upgrade） ───────────
+// 本地 pack 目录（读 manifest.json / pack.json）或直接给 manifest JSON 文件。
+// 只做形状校验；字段合规仍由安装/市场校验负责，读依赖树这一步不拦。
+async function readLocalPackDetail(ref) {
+  const asPath = path.resolve(String(ref));
+  const st = await stat(asPath).catch(() => null);
+  if (!st) return null;
+  let manifest = null;
+  let baseDir = null;
+  if (st.isDirectory()) {
+    baseDir = asPath;
+    for (const name of ["manifest.json", "pack.json"]) {
+      try {
+        const parsed = JSON.parse(await readFile(path.join(asPath, name), "utf8"));
+        if (parsed && typeof parsed === "object") { manifest = parsed; break; }
+      } catch { /* 没有这个文件或不是 JSON：试下一个 */ }
+    }
+    if (!manifest) return null;
+  } else if (st.isFile()) {
+    if (!/\.json$/i.test(asPath)) return null;
+    try {
+      manifest = JSON.parse(await readFile(asPath, "utf8"));
+    } catch (e) {
+      throw new Error(tmsgT("清单不是合法 JSON：{0}", [e.message]));
+    }
+    baseDir = path.dirname(asPath);
+  }
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) return null;
+  const id = manifest.id || path.basename(baseDir);
+  return { id, name: manifest.name || id, version: manifest.version || "local", manifest };
+}
+
 async function packRun(opts) {
   const sub = opts.subcommand || "deps";
   if (sub !== "deps") throw new Error(tmsgT("pack 的子命令只接受 deps（收到 {0}）", [sub]));
@@ -6342,19 +6458,34 @@ async function packRun(opts) {
   const packRef = opts.packRef;
   if (!packRef) throw new Error(tmsg("pack deps 需要 <packRef>"));
 
-  const base = String(opts.base || DEFAULT_BASE).replace(/\/+$/, "");
-  const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(extractPackId(packRef))}`).catch(() => null);
-  if (!detail?.id) throw new Error(tmsgT("智能体未找到：{0}", [packRef]));
+  // 本地目录/清单优先：自己正在做的包，装之前就该能看依赖，不该逼人先发到市场，
+  // 也不该因为市场 5xx 就把「包不存在」错报到用户脸上。
+  let detail = await readLocalPackDetail(packRef);
+  const source = detail ? "local" : "market";
+  if (!detail) {
+    const base = String(opts.base || DEFAULT_BASE).replace(/\/+$/, "");
+    let failure = null;
+    detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(extractPackId(packRef))}`)
+      .catch((e) => { failure = e; return null; });
+    if (!detail?.id) {
+      const msg = String(failure?.message || "");
+      if (/HTTP 5\d\d/.test(msg)) {
+        throw new Error(tmsgT("市场暂时不可用（{0}）——这不代表包不存在；稍后重试，或直接指到本地目录/清单", [msg]));
+      }
+      throw new Error(tmsgT("智能体未找到：{0}", [packRef]));
+    }
+  }
 
   const report = buildDependencyReport(detail.manifest ?? {});
   const verdict = infraVerdict(report.infra);
 
   if (opts.json) {
-    console.log(JSON.stringify({ ok: true, packId: detail.id, packName: detail.name, version: detail.version, verdict, ...report }, null, 2));
+    console.log(JSON.stringify({ ok: true, source, packId: detail.id, packName: detail.name, version: detail.version, verdict, ...report }, null, 2));
     return;
   }
 
-  console.log(tmsgT("依赖树 · {0}（{1}）v{2}", [detail.name, detail.id, detail.version]));
+  const fromStr = source === "local" ? tmsg("本地") : tmsg("市场");
+  console.log(tmsgT("依赖树 · {0}（{1}）v{2} · {3}", [detail.name, detail.id, detail.version, fromStr]));
   console.log(tmsg("  技能："));
   for (const s of report.skills) {
     const depStr = s.dependencies?.length ? ` → ${s.dependencies.join(", ")}` : "";
@@ -8925,6 +9056,12 @@ export async function openAcpSession({ work, credential, model: requestedModel =
     spawnEnv = wrapped.env;
     sandboxEnforcement = wrapped.enforcement;
   }
+  // ACP initialize 闸（lib/acp-init-gate.js）：画像里声明了 initGate 的 harness
+  // （doubao limit=1）同一个时刻只放一个会话做「拉起子进程 + initialize 握手」。
+  // 注意 createSession 是惰性的——握手发生在第一次 session.turn 里（adapter.start()），
+  // 所以这个闸会随 spawnSpec 传进 AcpHarnessAdapter.start()，由它 acquire/release，
+  // 不能在这里（openAcpSession 返回时）就放行。
+  const initGateLimit = harnessInitGateLimit(harness);
   const session = createSession({
     harness: createHarnessRegistry({
       adapters: { [CHAT_ACP_HARNESS]: (options) => new AcpHarnessAdapter({ ...options, log: quietHarnessLog() }) },
@@ -8941,6 +9078,7 @@ export async function openAcpSession({ work, credential, model: requestedModel =
       env: spawnEnv,
       provider: "anthropic",
       model,
+      ...(initGateLimit ? { acpInitGate: { key: harnessProfileKey(harness), limit: initGateLimit } } : {}),
       // codex-acp 通过 argv `-c model=...` 在启动时已拿到模型；ACP set_config_option
       // 的 tuple 形（["anthropic", model]）会被它当字面模型名，反而弄坏请求。
       ...(harness === "codex" ? { acpModelAtBoot: true } : {}),
@@ -9329,6 +9467,42 @@ async function chatRun(opts) {
   let chatTurns = 0;
   let chatOutcomeRecorded = false;
   const chatSpawnStartedAt = Date.now();
+  // Task-plan capture: record the decision-time capability assembly for this
+  // chat turn (pack surface -> capability-set -> task_plan_event/1). Best-effort
+  // and opt-in on runtime configuration; chat never fails because of it.
+  let chatTaskPlanStore = null;
+  let chatTaskPlanSummary = null;
+  if (process.env.FACET_WORK_STORE_URL || process.env.FACET_ROOT) {
+    try {
+      chatTaskPlanStore = openChatWorkStore(process.env);
+      if (!chatTaskPlanStore) chatTaskPlanSummary = { skipped: "no_work_store" };
+    } catch (err) {
+      chatTaskPlanSummary = { skipped: "store_open_failed", error: String(err?.message ?? err).slice(0, 200) };
+    }
+  } else {
+    chatTaskPlanSummary = { skipped: "no_work_store" };
+  }
+  const captureSessionKey = acp ? (wantSession || acpSessionId || null) : null;
+  const captureChatTaskPlan = (promptText) => {
+    if (!chatTaskPlanStore || !String(promptText ?? "").trim()) return chatTaskPlanSummary;
+    try {
+      const taskId = process.env.TIDE_TASK_ID || `chat:${captureSessionKey || randomUUID()}`;
+      const recorded = recordChatTaskPlanEvent({
+        store: chatTaskPlanStore,
+        taskId,
+        prompt: String(promptText),
+        pack: packForTurn,
+        agentId: capability?.agent?.id ?? opts.agent ?? null,
+        env: process.env,
+        splitGroup: process.env.TIDE_TASK_ID ? null : `task:${taskId}`,
+      });
+      chatTaskPlanSummary = recorded.summary ?? { skipped: recorded.skipped ?? "unknown" };
+      if (recorded.error) chatTaskPlanSummary.error = recorded.error;
+    } catch (err) {
+      chatTaskPlanSummary = { skipped: "record_failed", error: String(err?.message ?? err).slice(0, 200) };
+    }
+    return chatTaskPlanSummary;
+  };
   if (process.env.FACET_PG_URI || process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || process.env.PLATFORM_DATA_DIR) {
     const recordedSpawn = recordAbilitySpawnExecution({
       mountId: NO_ABILITY_MOUNT_ID,
@@ -9386,6 +9560,7 @@ async function chatRun(opts) {
 
   try {
     if (opts.prompt) {
+      captureChatTaskPlan(opts.prompt);
       const started = Date.now();
       let result;
       try {
@@ -9424,6 +9599,7 @@ async function chatRun(opts) {
           pack: capability ? { id: capability.pack.id, agent: capability.agent.id } : null,
           mode: mcpPlan?.abilities?.mode ?? effectiveMode,
           abilities: mcpPlan?.abilities ?? null,
+          taskPlanEvent: chatTaskPlanSummary,
           elapsedMs: elapsed,
           ...((result.usage && typeof result.usage === "object") ? { usage: result.usage } : ((result.turnUsage && typeof result.turnUsage === "object") ? { usage: result.turnUsage } : {})),
           ...(opts.jsonExtra ?? {}),
@@ -9452,6 +9628,7 @@ async function chatRun(opts) {
         }
         if (!line) continue;
         if (line === "/exit" || line === "/quit") break;
+        captureChatTaskPlan(line);
         let result;
         try {
           result = await session.turn(acp ? promptForHarness(line, sessionSystemPrompt, acpHarness, { inject: systemPromptPending }) : line);
@@ -9471,6 +9648,7 @@ async function chatRun(opts) {
     recordChatOutcome("failed", err);
     throw err;
   } finally {
+    try { chatTaskPlanStore?.close?.(); } catch { /* best-effort close */ }
     await session.stop().catch(() => {});
   }
 }
@@ -10497,18 +10675,31 @@ export function boardUrl(port) {
 }
 
 /**
- * Where the SPA shell lives for this entry — `dist/board/web/` (published
- * bundle) or `facet/web/dist` (repo). `null` means the shell is not built: the
- * API still serves, the PAGE 404s, and this command says exactly that instead of
- * opening a blank tab (task 5.3's honest prerequisite).
+ * Where the SPA shell lives for this entry — an explicit `FACET_WEB_DIST`,
+ * `dist/board/web/` (published bundle) or the repo's built FACET SPA
+ * (`facet/web/dist`, falling back to the platform `web/dist`). `null` means the
+ * shell is not built: the API still serves, the PAGE 404s, and this command
+ * says exactly that instead of opening a blank tab (task 5.3's honest prerequisite).
+ *
+ * OSS users build the shell themselves in a clone (docs/local-dashboard-self-build.md);
+ * both ways out — build it in place, or point FACET_WEB_DIST at any prebuilt
+ * dist — land here, so the CLI never reports "missing" for a shell it will serve.
  */
-export function boardWebDist({ entry, exists = existsSync } = {}) {
+export function boardWebDist({ entry, exists = existsSync, env = process.env } = {}) {
   if (!entry) return null;
+  const explicit = String(env?.FACET_WEB_DIST ?? "").trim();
+  if (explicit) return exists(path.join(explicit, "index.html")) ? explicit : null;
   const entryDir = path.dirname(entry);
   const candidates = [
     path.join(entryDir, "web"), // dist/board/web/ (bundle layout — only dist assets)
-    path.join(entryDir, "..", "web", "dist"), // facet/web/dist (built SPA)
-    path.join(entryDir, "web", "dist"), // facet/web/dist when entry is facet/
+    // facet/web/dist when entry is <repo>/facet/index.js. Checked BEFORE the
+    // platform `web/dist` below: a plain `npm install` at the repo root builds
+    // web/dist too (postinstall), and the FACET SPA is the shell the facet
+    // service actually serves (FACET_WEB_DIST=facet/web/dist in every release,
+    // and what e2e/facet-shell-server.mjs mounts). Preferring web/dist here
+    // would silently serve the other product's UI.
+    path.join(entryDir, "web", "dist"),
+    path.join(entryDir, "..", "web", "dist"), // platform SPA (fallback when facet/web was not built)
   ];
   // Prefer a real built bundle (its index.html references /assets/*.js). A
   // source index.html (references /src/main.tsx) is NOT a servable SPA — skip it,
@@ -10709,8 +10900,14 @@ async function boardRun(opts) {
   if (webDist) console.log(tmsgT("  页面壳    {0}", [webDist]));
   else {
     // Say it BEFORE the user opens a blank tab. The API (and thus the board's
-    // write faces) is usable over HTTP; only the SPA shell is missing.
-    console.log(tmsg("  页面壳    缺失——SPA 未构建（npm --prefix facet/web run build）。API 可用，打开页面会 404。"));
+    // write faces) is usable over HTTP; only the SPA shell is missing. The
+    // published package ships without the shell, so spell out the open-source
+    // way out (build it in a clone — no login to any FindData service) instead
+    // of a bare command that only makes sense inside the repo.
+    console.log(tmsg("  页面壳    缺失——SPA 未构建。API 可用，打开页面会 404。"));
+    console.log(tmsg("             自己构建（仓库根目录，免登录）：npm --prefix facet/web install && npm --prefix facet/web run build"));
+    console.log(tmsg("             或指定已有构建产物：FACET_WEB_DIST=<含 index.html 的 dist 目录>"));
+    console.log(tmsg("             完整步骤：docs/local-dashboard-self-build.md（开源仓）"));
   }
   console.log(tmsgT("  地址      {0}", [boardUrl(port)]));
 
@@ -10830,7 +11027,7 @@ if (isMain) {
       await exitAfterFlush(code || 0);
     }
     // `facet work <declare|list|show|ledger|pause|resume|run-now|cancel|tick|up>`
-    // — FACET 本地任务执行面（openspec: facet-work-runtime 1.2）。实现在
+    // — 千面本地任务执行面（openspec: facet-work-runtime 1.2）。实现在
     // work-commands.mjs，复用 kernel work route（createWorkEngine/createWorkStore）
     // 与 ACP 会话运行时；与 task/metrics 一样的早期拦截，不进 parseArgs。
     if (rawArgs[0] === "work") {
@@ -10853,6 +11050,15 @@ if (isMain) {
           loadCredentials,
         },
       });
+      await exitAfterFlush(code);
+    }
+    // `facet cred <ls|get|resolve|ssh|set|rotate|rm|audit>` — 运维凭据的唯一读面
+    // （openspec: establish-credential-ability）。密文库在 ~/.facet/credentials/，
+    // 裁决走 lib/rbac-decision.js（credential.read|write）。同 work/capability 一样
+    // 的早期拦截，不进 parseArgs。
+    if (rawArgs[0] === "cred") {
+      const { credMain } = await import("./cred-commands.mjs");
+      const code = await credMain(rawArgs.slice(1));
       await exitAfterFlush(code);
     }
     // `facet capability <catalog|resolve>` — 能力集装配的用户面（capability-set/1）：
@@ -10906,7 +11112,7 @@ if (isMain) {
       await exitAfterFlush(code);
     }
     // `facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume>`
-    // — FACET 目标驱动自迭代控制面（goal-loop/1）。早期拦截，不进 parseArgs。
+    // — 千面目标驱动自迭代控制面（goal-loop/1）。早期拦截，不进 parseArgs。
     if (rawArgs[0] === "goal") {
       const { goalMain } = await import("./goal-commands.mjs");
       // Same ACP helper handover as `facet work`: goal drive --harness may open
@@ -10952,7 +11158,7 @@ if (isMain) {
       const code = await objectTemplateMain(rawArgs.slice(1));
       await exitAfterFlush(code);
     }
-    // `facet slots <show|leases>` — 本机槽位总量（FACET 拥有）与各 workstream
+    // `facet slots <show|leases>` — 本机槽位总量（千面拥有）与各 workstream
     // 已派额度。总量归平台，Tide 的 workstream 只是领额度的消费者。
     if (rawArgs[0] === "slots") {
       const { slotMain } = await import("./slot-commands.mjs");
@@ -10997,6 +11203,13 @@ if (isMain) {
     if (rawArgs[0] === "attention") {
       const { attentionMain } = await import("./collab-attention-commands.mjs");
       const code = await attentionMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
+    }
+    // `facet governance <modes|show|actions|validate|decide|request-approval|consume-approval>` —
+    // 动作权限 + 模式化流程 + 人工审批（action-governance/1）。早期拦截。
+    if (rawArgs[0] === "governance") {
+      const { governanceMain } = await import("./governance-commands.mjs");
+      const code = await governanceMain(rawArgs.slice(1));
       await exitAfterFlush(code);
     }
     // `facet profiles <list|show|resolve|validate|save|diff|audit|digest>` —

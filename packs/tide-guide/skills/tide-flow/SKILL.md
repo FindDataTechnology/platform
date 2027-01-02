@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*), Bash(npx:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.69.0"
+  version: "1.70.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
@@ -20,6 +20,8 @@ metadata:
 - 跨进程/服务/存储/协议边界至少一条真实链路测试（真进程/真盘/真 IO/HTTP）；mock 只能补充，`evidenceMode: mock|mixed` 必须写 note，不得冒充 real。
 - 完成口径：CI 或 `tide-verification.mjs ingest` 生成 `verification/iterations/<id>/` 并同步到看板 `#/tide?view=evidence`；只过本地单测、只推 main 或只有口头结论都不算。
 
+## 动作治理红线（涉及发布 / 删除 / 外部副作用动作时强制）
+按 `facet-governance`（facet-guide）与 `docs/action-governance.md` 接入动作治理（RBAC 在先、`action-descriptor/1`、统一 `evaluateActionGovernance` 边界、默认全自动、L5 生产审批只由真实的人拍板）；完整细则见 references/durability.md（agent 用）。
 ## 范式与资产耐久性红线（碰规范资产前强制）
 `abilities/**/ability.json`、`docs/domain-patterns/**`、`product-blueprints/*.yaml`、平台能力表是 `spec`：内容变化必须抬 `version`（范式文件只能新增 `id@version`，不得同版本改写）；改 Ability 先跑 `node scripts/durability.mjs ability-change --from old.json --to new.json`。普通实现改动不拦；范式变更后只按 `node scripts/durability.mjs plan` / `rebuild --write` 重建 stale 产物，不全仓手改生成物；提交前 `durability.mjs check`。强 AI 在锁内自由重写实现，Harness 负责锁/边界/增量重建回执；细则见 references/durability.md（agent 用）。
 

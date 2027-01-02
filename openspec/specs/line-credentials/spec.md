@@ -129,7 +129,7 @@ SHALL 置 stale 并提示重连/重贴（网络失败不动缓存）。turn 工�
 #### Scenario: 粘贴入口在词元账号卡
 
 - WHEN 用户打开连接分节
-- THEN 产品线操作卡只含 wire 与 lex 两行；`sk-` 粘贴入口位于萬星·词元卡
+- THEN 产品线操作卡只含 wire 与 lex 两行；`sk-` 粘贴入口位于万星·词元卡
 
 ### Requirement: Line connection routes are token-free
 

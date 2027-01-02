@@ -218,7 +218,7 @@
 
 会用界面之后，下一步是让它真正动手干完一件可交付的事——装功能集、带真实工具调用产出结论、用 trace 自证、最后交出一条分享链接。见课程一《壹座上手：从零完成第一个可交付任务》（`/zh/research/academy/yizuo-getting-started`）。
 
-想把自己的工作流部署成服务给程序调用，见课程二《萬星与谦面协作入门》（`/zh/research/academy/wanxing-facet-workflow`）。
+想把自己的工作流部署成服务给程序调用，见课程二《万星与千面（FACET）协作入门》（`/zh/research/academy/wanxing-facet-workflow`）。
 
 ---
 

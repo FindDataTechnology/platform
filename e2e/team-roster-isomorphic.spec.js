@@ -3,7 +3,7 @@ import { E2E_FACET_URL } from "./helpers.js";
 
 // 编制段在两个域名的同构 + 三态（openspec: team-derivation-and-export 2.5 / 7.2）
 //
-// 验的是 pillar-surfaces 那条纪律：**同一个 pack 在壹座与谦面两个域名下，编制段
+// 验的是 pillar-surfaces 那条纪律：**同一个 pack 在壹座与 FACET 两个域名下，编制段
 // 渲染出相同的段落集合、相同的状态与相同的值**。宿主可以有各自的页面外壳，但内容
 // 不得分叉。
 //

@@ -12,7 +12,7 @@
 
 - `lib/connector-ability.js`：provider 注册表与 `connector` Ability 描述；默认 `open-connector`，可用 `FACET_CONNECTOR_PROVIDER` 选择已注册 provider。
 - `connector-credentials.js` / `connector-bindings.js` / `connector-grants.js` / `lib/connector-mediation.js`：OpenConnector provider 的具体实现。
-- 其他产品线（万星、壹座、谦面、Tide、Packs）通过 `abilityRefs` 引用 `connector`，不直连 provider origin，也不接触用户 token。
+- 其他产品线（万星、壹座、FACET、Tide、Packs）通过 `abilityRefs` 引用 `connector`，不直连 provider origin，也不接触用户 token。
 - 未来接入 Nango 等实现时，新增第二 provider 并保持同一契约，不替换 Ability 本身。
 
 ## 发布与校验

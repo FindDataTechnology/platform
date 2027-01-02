@@ -117,3 +117,326 @@ bindings:
   tests:
   - kind: node
     file: test/ops-authorize.test.mjs
+- id: bind-tide-cred-single-source
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-single-source
+  scenario: A1
+  title: 凭据只有一处真源 —— ls 只出元数据，vault.json 里没有明文
+  evidenceMode: real
+  note: 真实 AES-256-GCM 加解密（非夹具桩）：roundtrip 取回原文，而落盘的 vault.json 不含 `BEGIN ... PRIVATE KEY`；ls 的每条都不带 nonce/ciphertext。同时钉住 AAD 绑定 id+kind —— 改密文一位、或把 id 改名，都返回 CRED_TAMPERED 而不是解出脏数据。
+  tests:
+  - kind: node
+    file: test/credential-vault.test.mjs
+- id: bind-tide-cred-deny-audited
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-single-source
+  scenario: A2
+  title: 无权限读明文被拒，并落 cred.reveal.denied
+  evidenceMode: real
+  note: 裁决走 lib/rbac-decision.js 的同一颗 evaluate()（credential.read|write 已登记为已知动作，不再 fail-closed 成 unknown_action）。test/credential-rbac-wiring.test.mjs 覆盖：只授权单条凭据时别的条目 deny、显式 deny 压过元数据默认 allow、shadow 档只记录不拦截而 enforce 才拦、无策略来源时明文一律 deny。
+  tests:
+  - kind: node
+    file: test/credential-vault.test.mjs
+  - kind: node
+    file: test/credential-rbac-wiring.test.mjs
+- id: bind-tide-cred-host-scope
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-single-source
+  scenario: A3
+  title: 按 host 收窄 —— resolve 给该用哪条，用错主机读就 CRED_OUT_OF_SCOPE
+  evidenceMode: real
+  note: scope.hosts 同时作用于 list 与 reveal；resolve 按 meta.priority 选主用并给出 candidates。实测 CLI：`facet cred resolve windows-admin` → cred-winadmin (ssh-key, user=Admin, port=22)。
+  tests:
+  - kind: node
+    file: test/credential-vault.test.mjs
+- id: bind-tide-cred-ephemeral-key
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-single-source
+  scenario: A4
+  title: 直连用临时私钥（0600），退出即删
+  evidenceMode: real
+  note: 实测 `facet cred ssh windows-admin` 期间 `creds_materialize` 落 0600 文件，命令结束后 /tmp/facet-cred-* 计数回到 0；私钥不落 ~/.ssh。单测断言文件 mode==0600 且 cleanup 后目录不存在。
+  tests:
+  - kind: node
+    file: test/credential-vault.test.mjs
+- id: bind-tide-cred-plaintext-audit
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-single-source
+  scenario: A5
+  title: 明文残留可审计（内联私钥 / password 字段 / 带口令 PG URL）
+  evidenceMode: real
+  note: 实测对一把临时私钥文件 `facet cred audit --path` 输出 `PLAINTEXT ... [private_key_inline]` 且退出码 1；单测覆盖 password_field 与 clean 判定。
+  tests:
+  - kind: node
+    file: test/credential-vault.test.mjs
+- id: bind-tide-cred-migrate
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-single-source
+  scenario: A6
+  title: 迁移把 ssh-config 收进 vault，且收口不打断机器心跳
+  evidenceMode: real
+  note: 迁移脚本三种行为由 test/import-ssh-config.test.mjs 覆盖（正常迁移 + 缺私钥文件跳过 / dry-run 不落盘 / keep-missing 只登元数据、明文为空）。真机已跑完：Mac 侧 ssh-config 16 条 + 6 把散落私钥 + fleet 账本 URL 共 23 条入库（vault 内 0 处 PRIVATE KEY 字面量，master.key/vault.json/audit.log 均 0600）；5 台 Windows 节点部署同一份运行时并各自播种 vault，启动脚本改为 CLI 取用（bash eval / cmd for-f），重启后 5 个节点 work_nodes 心跳 age 均 <30s；备份脚本、引导脚本与历史日志里的口令替换为 ***，chengsi-srv 的机器级/用户级 FACET_WORK_STORE_URL 删除后仍心跳正常。
+  tests:
+  - kind: node
+    file: test/import-ssh-config.test.mjs
+- id: bind-tide-ops-heartbeat-ledger
+  blueprint: product-blueprints/ops.yaml
+  story: us-heartbeat-gap-recorded
+  scenario: A4
+  title: 代理上报即落运维心跳账，未进调度账本的机器也能判在线
+  evidenceMode: real
+  note: 真 PG 端到端（scripts/ops-e2e.mjs，17 步全绿）读 ops.nodes 对 mac-ops-e2e 判 state=online、heartbeatLedger=ops.heartbeats、evidenceGap=null；单测覆盖「上报→online→静默超阈→silent」。ops_heartbeats 是运维自己的心跳账（report 每次 upsert），与 fleet.work_nodes 并读、heartbeatAt 取大者，避免新接入机器被判 no_heartbeat_ledger。
+  tests:
+  - kind: node
+    file: test/ops-service.test.mjs
+- id: bind-tide-ops-identity-reuse
+  blueprint: product-blueprints/ops.yaml
+  story: us-machine-identity-per-host
+  scenario: A6
+  title: 一台机器一份身份——接入沿用既有 nodeId，重复登记是更新不是新增
+  evidenceMode: real
+  note: 单测覆盖同 nodeId 重复 enroll 后 ops.identities 仍只有一行且 holder 指纹已换。真机：5 台 Windows（win-laptop-acp / win-xinru2-acp / win-xinru3-acp / win-admin / win-chengsi-acp）与 Mac（mac-steward-duty）均沿用调度账本既有 nodeId 登记，清理掉误建的 5 个 win-*-ops 与 bruces-mac 后，ops.nodes 恢复一行一台。
+  tests:
+  - kind: node
+    file: test/ops-service.test.mjs
+- id: bind-tide-cred-agent-principal
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-agent-principal
+  scenario: A1
+  title: agent 会话以 agent:<id> 被裁决，不再默认借用本机 owner 全权
+  evidenceMode: real
+  note: '实测本机（Bruce''s Mac）`facet cred doctor` 的 principal 从 `user:chengsishi` 变为 `agent:doubao_moa ← agent_env:DOUBAO_OFFICE_AGENT_NAME`，审计每条 decision 带 principal/sessionId；没有 agent 标记的终端仍解析成 user:<账号>（source=os_owner）。resolvePrincipal 的优先级（显式 > FACET_AGENT_ID/TIDE_SLOT_ID/FACET_SLOT_ID/DOUBAO_OFFICE_AGENT_NAME > 本机账号）由单测钉住。'
+  tests:
+  - kind: node
+    file: test/credential-agent-principal.test.mjs
+- id: bind-tide-cred-agent-least-privilege
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-agent-principal
+  scenario: A2
+  title: agent 只读授权主机/空间的凭据，cheap-* 与 scope 为空的私钥被 deny 挡住
+  evidenceMode: real
+  note: '策略随能力装（config/rbac/credentials.policies.json → <凭据目录>/policies.json，自动发现）。本机 23 条实测：agent 读 cred-fleet-store（space=tide）与 windows-admin 成功；读 cred-host-a 返回 `error: CRED_DENIED 命中 deny 策略 cred-agent-deny-root-password-farm`；元数据列面仍 200。单测另覆盖 scope 为空的散落私钥对 agent 不可读。'
+  tests:
+  - kind: node
+    file: test/credential-agent-principal.test.mjs
+- id: bind-tide-cred-owner-escalation
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-agent-principal
+  scenario: A3
+  title: 写操作只给人类 owner；agent 代写要显式 --as-owner 并留痕
+  evidenceMode: real
+  note: '实测 agent 身份 `cred set cred-tmp-probe` 返回 CRED_DENIED（cred-agent-no-write）；加 `--as-owner 某人` 被拒（退出码 2，只能代本机 owner）；`--as-owner chengsishi` 写入成功且 audit.log 出现 `{"event":"cred.escalation","principal":"user:chengsishi","escalatedBy":"agent:doubao_moa","verb":"set","sessionId":...}`，随后按 owner 身份 reveal 校验并删除。单测覆盖三种分支。'
+  tests:
+  - kind: node
+    file: test/credential-agent-principal.test.mjs
+- id: bind-tide-cred-runtime-selfserve
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-agent-principal
+  scenario: A4
+  title: 缺运行时的机器显式报 CRED_RUNTIME_MISSING 并能一键自举
+  evidenceMode: real
+  note: '云主机实测：装前 `facet cred ls` → `error: CRED_RUNTIME_MISSING /home/user/.facet/credentials`（退出码 3，且不建目录，只读命令不留痕）；跑 `scripts/install-cred-runtime.sh` 后 runtime 落到 ~/.facet/runtime（4 文件依赖闭包）、入口 ~/.local/bin/facet-cred、`init` 建空 vault、`doctor` 显示 runtime present + policy enforce。单测钉住「缺运行时退出码 3 且不建目录」与「init 后 doctor 转 present」。'
+  tests:
+  - kind: node
+    file: test/credential-agent-principal.test.mjs
+- id: bind-tide-cred-fleet-mirror-keygen
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-fleet-mirror
+  scenario: A1
+  title: 节点密钥对私钥只留本机，库里只有公钥与指纹
+  evidenceMode: real
+  note: '本机 `facet cred mirror init` 生成 RSA-2048 节点密钥对，私钥写 <凭据目录>/node-key.json（0600），只把 SPKI 公钥与 sha256 指纹登记进 credential_ability.node_keys；重复 init 是幂等的（复用钥匙只补登记，避免换钥匙导致别的节点已包好的行全解不开）。'
+  tests:
+  - kind: node
+    file: test/credential-fleet-mirror.test.mjs
+- id: bind-tide-cred-mirror-target-selection
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-fleet-mirror
+  scenario: A2
+  title: 只给 RBAC 放行的节点包 dataKey，deny 的节点拿不到任何行
+  evidenceMode: real
+  note: 'push 时对每个候选节点以 principal=agent:node:<nodeId> 问同一颗裁决点；放行才生成 RSA-OAEP 包裹。真机 E2E：Mac 推 cred-windows-admin-control-windows-admin 只出现 target_node=node-test-a 一行；库里 ciphertext 里查不到明文关键字。'
+  tests:
+  - kind: node
+    file: test/credential-fleet-mirror.test.mjs
+- id: bind-tide-cred-mirror-pull-integrity
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-fleet-mirror
+  scenario: A3
+  title: 目标节点用自己私钥还原，内容与源机逐字节一致；篡改一律不写回
+  evidenceMode: real
+  note: '真机：node-test-a pull 后 owner 身份 reveal，与 Mac 上原值的 sha256 完全相等（f28307d9…9714da）；contentHash 不符或 AAD（cred_id/kind/revision）被改时拒绝写回本机 vault。'
+  tests:
+  - kind: node
+    file: test/credential-fleet-mirror.test.mjs
+- id: bind-tide-cred-mirror-owner-only
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-fleet-mirror
+  scenario: A4
+  title: push/pull 只给本机 owner，代做留痕；库不可达给人话错误
+  evidenceMode: real
+  note: 'agent 会话直接 mirror push/pull 退出码 2 并提示 --as-owner；owner 代做写 cred.escalation（escalatedBy + sessionId）。库不可达/权限不足时报 CRED_MIRROR_UNREACHABLE / CRED_MIRROR_PG_UNAVAILABLE 或 status 里 mirror store unavailable，不抛栈、不假装正常。'
+  tests:
+  - kind: node
+    file: test/credential-fleet-mirror.test.mjs
+- id: bind-tide-cred-mirror-host-narrowing
+  blueprint: product-blueprints/ops.yaml
+  story: us-credential-fleet-mirror
+  scenario: A5
+  title: 节点声明 hosts 后只收自己那台机器的凭据，不把别的机器私钥顺手镜像过去
+  evidenceMode: real
+  note: '`cred mirror init --hosts <h1,h2>` 把节点负责的主机登记进 credential_ability.node_keys.hosts；push 在 RBAC 裁决之前再收一层：凭据 scope.hosts 与节点 hosts 无交集就不包 dataKey（节点未声明 hosts 时保持只按 RBAC 裁决，兼容老节点）。单测覆盖 admin/laptop 两节点各自只拿到自己的私钥、空间级凭据仍按 RBAC 发给全部放行节点。'
+  tests:
+  - kind: node
+    file: test/credential-fleet-mirror.test.mjs
+- id: bind-tide-cred-web-face-metadata
+  blueprint: product-blueprints/ops.yaml
+  story: us-credentials-web-face
+  scenario: A1
+  title: 网页面/元数据 API 只给清单，绝不含明文
+  evidenceMode: real
+  note: '`GET /api/credentials` 返回 id/kind/scope/rotatedAt 且 Cache-Control: no-store；测试断言响应体不含任何 secret 字面量；页面本身内联、无外部依赖（不需要前端构建）。'
+  tests:
+  - kind: node
+    file: test/credential-fleet-mirror.test.mjs
+- id: bind-tide-cred-web-face-owner-approval
+  blueprint: product-blueprints/ops.yaml
+  story: us-credentials-web-face
+  scenario: A2
+  title: 明文要 owner 确认+用途；agent 走 CLI 裁决
+  evidenceMode: real
+  note: 'POST /api/credentials/:id/reveal 无 confirm 或用途 <4 字 → 400 CRED_REVEAL_NEEDS_APPROVAL；agent（非本机 owner）→ 403 CRED_WEB_OWNER_ONLY 并指向 CLI；owner 通过并落 cred.reveal.web（身份+用途+会话）。'
+  tests:
+  - kind: node
+    file: test/credential-fleet-mirror.test.mjs
+- id: bind-tide-cred-web-face-local-identity
+  blueprint: product-blueprints/ops.yaml
+  story: us-credentials-web-face
+  scenario: A4
+  title: 免登录 loopback 的占位身份按本机账号认人（否则本机人被挡在自家页面门外）
+  evidenceMode: real
+  note: '活体验证抓到的真错：localMode 下 resolveUser 给的是 owner@local，isLocalOwner 只认本机账号，于是 confirm+用途齐了也 403。修后按 via=local 映射到本机 OS 账号；真 facet 服务（HOST=127.0.0.1）实测：匿名 401、元数据 200/23 条无 secret 字段、reveal 200 取回明文、audit.log 出现 cred.reveal.web 且 principal 是本机账号、reason 原样。回归用例在 test/credential-fleet-mirror.test.mjs。'
+  tests:
+  - kind: node
+    file: test/credential-fleet-mirror.test.mjs
+- id: bind-tide-ops-fleet-ingest-cadence
+  blueprint: product-blueprints/ops.yaml
+  story: us-fleet-ingest-native-per-os
+  scenario: A2
+  title: 上报周期必须配得上陈旧阈值（60/90 ok、120 warn、300 error），且稳态观测去抖
+  evidenceMode: real
+  note: 2027-01-02 接云端 Linux 时踩到真坑：systemd timer 300s vs staleAfterMs 180000，活着的机器两轮之间被判 silent，账本长出成串 heartbeat.gap。抽出 lib/ops-cadence.js（纯函数，9 条测试覆盖 ok/warn/error、字符串周期、非法阈值退回默认），代理在 once 结束时按 OPS_INTERVAL_SEC 自检并告警但不阻断上报。另抽出 lib/ops-dedup.js（8 条测试）：心跳每轮都带，磁盘/服务只在值或严重度变化时上报，稳态不再往 append-only 账本灌重复观测。真机：Mac 60s、Windows 计划任务 90s、Linux systemd timer 90s；node-4 第二轮日志明确 `去抖：2 条…未重复上报`、accepted=2。
+  tests:
+  - kind: node
+    file: test/ops-cadence.test.mjs
+  - kind: node
+    file: test/ops-dedup.test.mjs
+- id: bind-tide-ops-cloud-linux-ingest
+  blueprint: product-blueprints/ops.yaml
+  story: us-fleet-ingest-native-per-os
+  scenario: A1
+  title: 9 台云上 Linux 从零接入（systemd timer + tailnet 入口 + 一台一份身份）
+  evidenceMode: real
+  note: 真实机队：k3s 集群 8 节点（node-4 / node-5 / node-6 / node-7 / node-8 / cn-node-1 / cn-node-2 / cn-node-3，Debian 12 x86_64、systemd 252、无 node 运行时）+ 迁移机 node-9（跑 docker：vaas-render / openbao / pullthrough）。做法：镜像源取 node 运行时放在 /opt/facet-ops（只补 libatomic1，不碰系统包），代理与 lib 放在 /opt/facet-ops/agent，凭据 FACET_HOME=/opt/facet-ops/state（0600），systemd oneshot + timer；服务名按机器角色配（k3s 节点 k3s,containerd；迁移机 sshd,docker），避免默认 facet-service/postgres 刷假 warn。通道不改 broker 监听（broker 仍只绑 127.0.0.1），新增 launchd 常驻 tailnet 入口 cloud.finddata.ops-tailnet-gateway（198.51.100.2:3160 → 127.0.0.1:3155，只绑 tailscale 地址），9 台实测 curl /api/health 200。接入后 ops.nodes 17 台一行一台全 online（9 Linux + 5 Windows + 2 Mac），verdict 只剩「win-admin-desktop-acp 无事件」一条——该条随后按身份分型收口（无 ops 身份 → no_agent 信息项，见 bind-tide-ops-no-fork-and-ack）。
+  tests:
+  - kind: node
+    file: test/ops-service.test.mjs
+- id: bind-tide-ops-no-fork-and-ack
+  blueprint: product-blueprints/ops.yaml
+  story: us-node-events-no-fork
+  scenario: A1
+  title: 两个写者抢同一个链头时不许分叉（链闸 + 重读链头重试），分叉/断点/改写三种定性分开
+  evidenceMode: real
+  note: 2027-01-02 真机取证：win-xinru3-acp 在 1798856928097 出现 prev_hash 不连续，查库发现该 prev_hash 已被另一条（1798856923939）占用 —— 回滚重装期间新旧两份代理同时读到同一个链头，各挂一条后继，内容没被改。修法三层：DDL 加表达式唯一索引 node_events_chain_head_uq（COALESCE(prev_hash,'')，覆盖首条 NULL 链头；只对 at >= 1798857000000 生效，历史分叉不要求改旧行）；append 撞唯一冲突即重读链头重试（≤5 次）；verifyChain 把「指向链上早有的 hash」判 CHAIN_FORK、「指向不存在」判 CHAIN_BROKEN、「内容与 hash 不符」判 CHAIN_TAMPERED。真库已建索引且同链头计数 = 0，broker 热修后机队 17 台全 online。ops 测试 71 条全绿。
+  tests:
+  - kind: node
+    file: test/ops-chain-fork.test.mjs
+  - kind: node
+    file: test/ops-chain-ack.test.mjs
+  - kind: node
+    file: test/ops-exec-slot-gap.test.mjs
+- id: bind-tide-ops-agent-self-heal
+  blueprint: product-blueprints/ops.yaml
+  story: us-ops-agent-self-heal
+  scenario: A1
+  title: 代理常驻，周期只有一个来源，一轮失败 15s 内重试
+  evidenceMode: real
+  note: 2027-01-02 真机：cheap9 静默 9 分钟，查下来 timer 写的是 OnUnitActiveSec=300s（九台里八台 90s，它是早期手工装的那台），而 service 里又写 OPS_INTERVAL_SEC=90——周期两份配置、必然漂移。改常驻进程后周期只从 OPS_INTERVAL_SEC 取，ExecStart 不再写数字；失败退避 nextLoopWait（15s 起、2x/4x、上限 max(15s, interval/2)、成功清零）。九台全部 provision 到常驻形态，实测 103s 一轮（90s 周期 + 上报耗时），verdict LEVEL ok。部署形态落仓库 deploy/ops/linux/{service 模板, provision.sh（幂等 + --check 漂移核对）}。趟过的坑：`--interval 90` 被按毫秒读成 5 秒（已改为环境变量唯一来源）；批量循环里 ssh 吃掉 stdin 只跑第一台（加 -n）；`RAW=$(curl …)` 在 set -e 下无声退出（改 || true + 自己重试）。
+  tests:
+  - kind: node
+    file: test/ops-agent-loop.test.mjs
+- id: bind-tide-ops-fleet-registry
+  blueprint: product-blueprints/ops.yaml
+  story: us-ops-fleet-registry
+  scenario: A1
+  title: 一台机器只算一个在编节点；revoke / retire / reinstate 三条正规动作
+  evidenceMode: real
+  note: 2027-01-02 真机事故：provision 传的是 cheap4 而真机身份是 <node-id>，于是又 enroll 一次——同一台机器变成两个节点，老的从此不上报（verdict 报 5 台静默），新的从零算历史。已 revoke（不许再写）+ retire（摘出在编机队）收口两条空壳共 5 个（cheap4..cheap8），远端误建身份文件清理；provision.sh 加闸：远端 nodes/ 已有别的身份就拒绝新 enroll（退出 4）。退役后不参与 nodes-silent / events-missing 判定，但 data.retired 与 sources 留痕；reinstate 可撤销。真库验证：verdict LEVEL ok、17 台在编、retired 5 条。
+  tests:
+  - kind: node
+    file: test/ops-retire.test.mjs
+- id: bind-tide-cred-node-scope
+  blueprint: product-blueprints/ops.yaml
+  story: us-credentials-node-scope
+  scenario: A1
+  title: 节点读面细化到 agent:node:*（跨节点读 deny）
+  evidenceMode: real
+  note: '镜像层按 target_node+hosts 收窄只是第二道；第一道是 RBAC。新增 6 条按节点策略（mac-chengsi 作为 vault 源头保留 fleet 全量，5 台 Windows 只读自己声明主机 + tide 空间），非节点 agent 保持在 fleet 授权内。真机实测：Mac 与 xinru2 上 agent:node:win-xinru2 读自己的钥匙 200、读 windows-admin 的钥匙 CRED_DENIED、读 cred-fleet-store 200（不给 DSN mirror 就发不动）。'
+  tests:
+  - kind: node
+    file: test/credential-node-scope-policies.test.mjs
+- id: bind-tide-cred-node-scope-denies
+  blueprint: product-blueprints/ops.yaml
+  story: us-credentials-node-scope
+  scenario: A3
+  title: deny 优先——空 scope / 写 / root 口令农场，节点也读不到
+  evidenceMode: real
+  note: '节点 agent 读空 scope 凭据 deny、写任何凭据 deny、读 cred-china-cheap* deny；元数据仍对所有 agent 开放（看得见有什么、看不到明文）。这组断言的方向是"容许的东西不许随节点权限漂移"，所以每个节点都跑一遍。'
+  tests:
+  - kind: node
+    file: test/credential-node-scope-policies.test.mjs
+- id: bind-tide-cred-installer-packaged
+  blueprint: product-blueprints/ops.yaml
+  story: us-credentials-node-scope
+  scenario: A4
+  title: pg 依赖随安装包走（sh/ps1），节点不再手工 npm install
+  evidenceMode: real
+  note: '严格按 <运行时>/node_modules/pg/package.json 判定（require.resolve 会向上爬导致假阳性），并写/补 package.json 的 type=module；5 台 Windows 真跑，跑完 doctor present、mirror status 报 store ok。ps1 真机才暴露的三个坑：无 BOM 的 UTF-8 被 PowerShell 5.1 当 ANSI 读、-Source 指运行时目录时自己拷自己、远程跑中文变问号。'
+  tests:
+  - kind: node
+    file: test/cred-commands.test.mjs
+- id: bind-tide-ops-fleet-board
+  blueprint: product-blueprints/ops.yaml
+  story: us-ops-fleet-board
+  scenario: A1
+  title: 机队看板在本机渲染，四个 widget 吃与 ops-cli 同一批读 op
+  evidenceMode: real
+  note: 2027-01-02 本地实测（真 PG，17 台在编 / 5 条退役 / 1 条链断点已结案）：ops.board.summary 972ms 返回 ok 与「17 台在编 · 17 台在线 · 0 台未在线 · 5 条退役在册」；ops.board.machines 17 行且离线在前、事件带年龄（heartbeat.gap(error) 7h前）；ops.board.signals 只出判定项（all-clear）；ops.board.retired 5 行带原因；同屏第二次取数 0ms 命中 10s 判定记忆。踩到的坑：Number(null) === 0 让「没给采样时间」变 1970，整表年龄全成负数、还写出「退役于 — 前」，已用 sampleAt() 收口并加回归用例。看板形态是本地（随 FACET 进程、127.0.0.1，widget 只走 ability op），不开公网面、不另存一份凭据。
+  tests:
+  - kind: node
+    file: test/ops-board-view.test.mjs
+  # 加一块内置看板会同时变更「每条 builtin/layer 看板都是 spec 承载」这条不变式
+  # （计数 12→13，且 fleet 是第二个没有独立页面的 spec-only 看板），所以两处一起绑。
+  - kind: node
+    file: test/dashboard-legacy-migration.test.mjs
+- id: bind-tide-ops-fleet-board-catalog
+  blueprint: product-blueprints/ops.yaml
+  story: us-ops-fleet-board
+  scenario: A3
+  title: 能力登记进目录，看板才画得出来（ABILITY_NOT_IN_CATALOG 的根因）
+  evidenceMode: real
+  note: '本机实测（127.0.0.1:3155 + 真 PG）：第一版只加了看板 spec 与四个 op，页面报 ABILITY_NOT_IN_CATALOG；补齐 abilityCatalog 条目 + domainBindings{domainId: facet} + manifest 后渲染链才通。断言五条：目录里有该能力、两份 domains.json 条目一致、界面声明过 validateAbilityInterface、看板 widget op ⊆ 声明 ops、声明 ops 全部有 provider 实现。'
+  tests:
+  - kind: node
+    file: test/ops-board-ability-catalog.test.mjs
+
+- id: bind-tide-ops-fleet-board-cold-start
+  blueprint: product-blueprints/ops.yaml
+  story: us-ops-fleet-board
+  scenario: A4
+  title: 目录读面按文件指纹记忆，冷启与并发下看板仍能打开
+  evidenceMode: real
+  note: '本机实测（127.0.0.1:3155）：冷启后 /api/dashboards 首测 64.5s、/api/ability-catalog 23.9s（660KB），两个卡住的看板页各自重试把单事件循环压死（/api/health 90s 不回）；关页后单发请求恢复 19ms / 0.74s / 1.1s。断言：同一份未改的 domains.json 只解析一次并复用同一结果、就地改文件立刻生效、companion ability-catalog.json 单独改动也失效、坏文件仍回落 bundled。缓存的只是与请求者无关的目录本体，RBAC 裁决不缓存。'
+  tests:
+  - kind: node
+    file: test/domains-catalog-memo.test.mjs

@@ -157,85 +157,38 @@ jobs:
             exit 1
           fi
 
-      # Agent-liveness gate: /api/config is the SHALLOW route — a dead agent
-      # runtime still returns 200 there. /api/ready flips 200 only after the
-      # dsh child completed its initialize handshake, i.e. what every cell's
-      # chat actually needs. 2026-10-09 prod roll sha-f2af032 passed the
-      # /api/config probe and the /opt/dsh contracts while EVERY cell's dsh
-      # child died on ERR_MODULE_NOT_FOUND (@deepseek-ai/cordis-plugin-loader
-      # via the app-tree dsh binary dsh-bridge prefers) — this probe is that
-      # missing gate; it would have caught the roll before it reached prod.
-      - name: Smoke test (agent liveness — /api/ready)
+      # ability-cloud-split 2.1 拆薄闸门：镜像只剩薄控制面 —— harness 运行时
+      # （/opt/dsh、/opt/harness-acp*）与浏览器运行时（/opt/browser-mcp）必须不在。
+      # 旧的 /api/ready 200 / dsh-contracts / browser-lane / module-identity 冒烟
+      # 断言的是「镜像里烘着 dsh + 浏览器」，拆薄后前提没了；这些运行时自己的门在
+      # 各自镜像（harness-images 矩阵）里，本镜像改由「薄」+ 体积预算两道闸把关。
+      - name: Smoke test (thin control plane — no harness/browser runtime baked)
         run: |
           set -e
-          ok=0
-          for i in $(seq 1 24); do
-            code="$(docker exec platform-smoke curl -sS -m 5 -o /tmp/ready.json -w '%{http_code}' http://127.0.0.1:3000/api/ready 2>/dev/null || echo 000)"
-            if [ "$code" = "200" ]; then
-              ok=1; echo "smoke: /api/ready green after ~$((i*5))s: $(docker exec platform-smoke cat /tmp/ready.json)"; break
+          TAG="${{ steps.tag.outputs.tag }}"
+          IMG="${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:$TAG"
+          for p in /opt/dsh /opt/dsh-home /opt/harness-acp /opt/harness-acp-opencode /opt/browser-mcp; do
+            if docker exec platform-smoke test -e "$p"; then
+              echo "THIN IMAGE FAILED — $p is still baked into the platform image"
+              exit 1
             fi
-            sleep 5
           done
-          if [ "$ok" != "1" ]; then
-            echo "SMOKE TEST FAILED — agent runtime did not become ready (/api/ready never 200); last body + logs follow"
-            docker exec platform-smoke cat /tmp/ready.json 2>/dev/null | head -c 2000 || true
-            echo
-            docker logs platform-smoke 2>&1 | tail -50
-            exit 1
-          fi
+          echo "thin: no harness/browser runtime paths in the platform image"
+          sleep 15
+          test "$(docker inspect -f '{{.State.Running}}' platform-smoke)" = "true"
+          docker exec platform-smoke curl -fsS -m 5 http://127.0.0.1:3000/api/config >/dev/null
+          echo "thin: control plane still serving /api/config with no agent runtime baked"
 
-      # The dsh-contracts gate (add-dsh-contracts, ADR-0007): the six
-      # upstream-behavior contracts run IN the container against the image's
-      # own /opt/dsh install — materializing a throwaway profile home, never
-      # the baked /opt/dsh-home. Smoke passing now means boot probe + six
-      # contracts, not just /api/config; a red contract keeps the image out of
-      # the registry.
-      - name: Smoke test (dsh contracts on /opt/dsh)
-        run: docker exec platform-smoke node /app/scripts/dsh-contracts.mjs --tree /opt/dsh
-
-      # Browser lane gate (add-browser-use-lane): the lane's MCP launcher must
-      # complete an MCP handshake and answer tools/list inside the image —
-      # catches a broken launcher/missing BROWSER_MCP_CLI before rollout.
-      - name: Smoke test (browser lane — MCP handshake)
-        run: docker exec platform-smoke node /app/scripts/browser-lane-smoke.mjs
-
-      # Shared browser lane gate (slim-browser-lane-footprint 3.3): the pod-level
-      # service must spawn the pinned CLI, accept a cell session over
-      # streamable-http, ACTUALLY navigate, and route the screenshot into the
-      # calling cell's workspace. Skips when the image declares no lane.
-      # This is the PROD channel's copy — the two pipelines were separate files
-      # and only image.yml (demo namespace) had the gate.
-      - name: Smoke test (shared browser lane — real navigation)
-        run: docker exec platform-smoke node /app/scripts/smoke-browser-lane-shared.mjs
-
-      # Module-identity gate: the child resolves its plugins through the
-      # PROFILE dir, not /opt/dsh directly — if anything shadows the runtime's
-      # packages with the app tree's copies, the child loads two instances of
-      # a package and its Symbols stop matching (2026-10-09 sha-e956091: every
-      # tool call died on undefined.prepare; contracts on /opt/dsh cannot see
-      # this). This probe resolves from the profile path and requires every
-      # bridge package to land inside the matrix tree.
-      - name: Smoke test (module identity — profile resolution)
+      # 体积 + 内容闸（ability-cloud-split 2.2）：platform-api 350MB 预算 enforced:true（2027-01-02 拆薄后首次实测 389.5MB → 加 dsh-matrix/prune-control-plane.mjs 控制面闭包裁剪压回 ≤350MB）。
+      - name: Size + content gate (platform-api ≤ 350MB)
         run: |
-          docker exec platform-smoke node --input-type=module -e '
-            import { createRequire } from "node:module";
-            import { realpathSync } from "node:fs";
-            const anchor = "/opt/dsh-home/profiles/platform/package.json";
-            const req = createRequire(anchor);
-            const pkgs = ["@deepseek-ai/schemastery", "@deepseek-ai/dsh-session", "@deepseek-ai/dsh-tools", "@deepseek-ai/dsh-sdk-jsonrpc-server"];
-            const bad = [];
-            for (const p of pkgs) {
-              let real;
-              try { real = realpathSync(req.resolve(p + "/package.json")); }
-              catch { real = realpathSync(req.resolve(p)); }
-              if (!real.startsWith("/opt/dsh/")) bad.push(`${p} -> ${real}`);
-            }
-            if (bad.length) {
-              console.error("MODULE IDENTITY FAILED — profile resolution escapes the matrix tree:\n  " + bad.join("\n  "));
-              process.exit(1);
-            }
-            console.log("module identity ok: all bridge packages resolve inside /opt/dsh");
-          '
+          set -euo pipefail
+          TAG="${{ steps.tag.outputs.tag }}"
+          IMG="${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:$TAG"
+          node scripts/image-size-budget.mjs \
+            --scope platform-api \
+            --from-docker platform-api="$IMG" \
+            --paths platform-api="$IMG" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # 内容闸门（2026-11-09，同 image.yml）：只推滚动 main，digest 变了才铸 sha-<commit>。
       # NEW 从 registry 的 :main 读回——本 workflow 是 load→冒烟→push，build-push 的
@@ -287,3 +240,143 @@ jobs:
             echo ""
             echo "Deploy: relay lands it on ccr within ≤5 min; then set \`${{ env.CCR_IMAGE }}:${TAG}\` in this deployment's own manifests (see the image pipeline section of the ops runbook)."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ── 拆分运行时镜像（ability-cloud-split 2.3）────────────────────────────────
+  # platform 镜像已是薄控制面（≤350MB、不烘任何运行时）；dsh 树与浏览器运行时各自成
+  # 镜像、各自摘要，复用现有 finddata/zhiyantai-platform 仓库的独立 tag 命名空间：
+  #   runtime-dsh   ← docker/harness-dsh.Dockerfile   (/opt/dsh，含 prune + dsh-mcp-client 补丁)
+  #   tool-browser  ← docker/tool-browser.Dockerfile  (/opt/browser-mcp + chromium + browser-mcp 入口)
+  # hkccr 个人版每地域仓库数已到个人配额上限（100），新建 zhiyantai-runtime-* 仓库会被
+  # registry 拒（has reached its limit(100)），所以不再另开仓库；relay 的 repos.conf 已登记
+  # finddata/zhiyantai-platform，新 tag 会自动同步到 ccr。
+  # 推送沿用 platform 的内容闸：只更新滚动 alias，digest 变了才铸 <alias>-sha-<commit7>。
+  # 只在相关文件变化时构建（快照提交的 HEAD~1..HEAD diff 就是 gitee 那一段变更）。
+  # 部署面消费：fd-prod platform 用 tool-browser 当独立容器、runtime-dsh 当 initContainer
+  # 拷入 emptyDir（见部署仓 all-services/prod/platform.yaml）。
+  runtime-images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: zhiyantai-runtime-dsh
+            alias: runtime-dsh
+            dockerfile: docker/harness-dsh.Dockerfile
+            needs_base: "1"
+          - name: zhiyantai-tool-browser
+            alias: tool-browser
+            dockerfile: docker/tool-browser.Dockerfile
+            needs_base: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: 相关文件有变才构建
+        id: gate
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "run=1" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only HEAD~1 HEAD | grep -qE '^(docker/base\.Dockerfile|docker/harness-dsh\.Dockerfile|docker/tool-browser\.Dockerfile|docker/browser-mcp-entry\.mjs|docker/browser-runtime-package\.json|dsh-matrix/|dsh-profile-template/|scripts/apply-dsh-patches\.mjs|patches/|lib/browser-runtime\.js|\.github/workflows/image-publish\.yml)'; then
+            echo "run=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - id: tag
+        if: steps.gate.outputs.run == '1'
+        run: echo "tag=sha-$(echo "${{ github.sha }}" | cut -c1-7)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        if: steps.gate.outputs.run == '1'
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.TCR_USERNAME }}
+          password: ${{ secrets.TCR_PASSWORD }}
+
+      - id: prev
+        name: 读滚动 tag 当前 digest（内容基线）
+        if: steps.gate.outputs.run == '1'
+        run: |
+          img="${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:${{ matrix.alias }}"
+          cur=$(docker buildx imagetools inspect "$img" --format '{{.Manifest.Digest}}' 2>/dev/null || true)
+          echo "digest=$cur" >> "$GITHUB_OUTPUT"
+          echo "${{ matrix.alias }} 当前 digest: ${cur:-<不存在，本次为首次推送>}"
+
+      # 纯 docker build（不是 buildx/build-push-action）：runtime-dsh FROM 本地构建的
+      # base-runtime，docker-container 驱动看不见宿主的本地镜像库（image-build-check
+      # 在 2026-12-31 撞过同一面墙）。
+      - name: 构建 base-runtime（本地输入）
+        if: steps.gate.outputs.run == '1' && matrix.needs_base == '1'
+        run: docker build --platform linux/amd64 -f docker/base.Dockerfile -t base-runtime:local .
+
+      - name: 构建 ${{ matrix.name }}
+        if: steps.gate.outputs.run == '1'
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.tag.outputs.tag }}"
+          if [ "${{ matrix.needs_base }}" = "1" ]; then
+            docker build --platform linux/amd64 -f ${{ matrix.dockerfile }} \
+              --build-arg BASE_IMAGE=base-runtime:local -t "${{ matrix.name }}:$TAG" .
+          else
+            docker build --platform linux/amd64 -f ${{ matrix.dockerfile }} -t "${{ matrix.name }}:$TAG" .
+          fi
+
+      - name: 冒烟 ${{ matrix.name }}
+        if: steps.gate.outputs.run == '1'
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.tag.outputs.tag }}"
+          case "${{ matrix.name }}" in
+            zhiyantai-runtime-dsh)
+              docker run --rm --entrypoint sh "zhiyantai-runtime-dsh:$TAG" -c '
+                set -e
+                test -d /opt/dsh/node_modules/@deepseek-ai/dsh
+                grep -q "platform-patch: reconnect-after-unclosed-close" /opt/dsh/node_modules/@deepseek-ai/dsh-mcp-client/lib/types/connection.js
+                test ! -e /opt/harness
+                test ! -e /opt/browser-mcp
+                node --version
+                echo "runtime-dsh: dsh tree present (patched), no foreign runtime"
+              '
+              ;;
+            zhiyantai-tool-browser)
+              docker run --rm "zhiyantai-tool-browser:$TAG" node /opt/browser-runtime/docker/main.mjs --check
+              docker run --rm --entrypoint sh "zhiyantai-tool-browser:$TAG" -c '
+                set -e
+                test -d /opt/browser-mcp/ms-playwright
+                test ! -e /opt/dsh
+                test ! -e /opt/harness
+                echo "tool-browser: browser + entrypoint present, no foreign runtime"
+              '
+              ;;
+          esac
+
+      - name: 推 ${{ matrix.alias }}
+        if: steps.gate.outputs.run == '1'
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.tag.outputs.tag }}"
+          repo="${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}"
+          docker tag "${{ matrix.name }}:$TAG" "$repo:${{ matrix.alias }}"
+          docker push "$repo:${{ matrix.alias }}"
+          echo "Pushed \`$repo:${{ matrix.alias }}\`（relay → ccr ≤5 min）" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 内容变了才铸不可变 tag
+        if: steps.gate.outputs.run == '1'
+        env:
+          OLD: ${{ steps.prev.outputs.digest }}
+        run: |
+          set -euo pipefail
+          repo="${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}"
+          NEW=$(docker buildx imagetools inspect "$repo:${{ matrix.alias }}" --format '{{.Manifest.Digest}}' 2>/dev/null || true)
+          [ -n "$NEW" ] || { echo "::error::构建未产出 digest"; exit 1; }
+          if [ "$NEW" = "$OLD" ]; then
+            echo "内容未变（$NEW）：不铸新 tag"
+            exit 0
+          fi
+          tag="${{ matrix.alias }}-sha-${GITHUB_SHA::7}"
+          docker buildx imagetools create -t "$repo:$tag" "$repo@$NEW"
+          echo "已铸 $tag → $NEW"

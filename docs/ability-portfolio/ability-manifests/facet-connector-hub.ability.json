@@ -1,0 +1,61 @@
+{
+  "schema": "ability/1",
+  "id": "facet-connector-hub",
+  "name": "连接器中枢",
+  "description": "读取本机连接器台账：已登记 MCP 服务、凭证与注册表状态。凭证缺失如实标注未知。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.0",
+  "contract": {
+    "input": "通过 /api/ability-ops/facet-connector-hub/<op> 读取；ops: connector.servers, connector.credential",
+    "output": "读取本机连接器台账：已登记 MCP 服务、凭证与注册表状态。凭证缺失如实标注未知。",
+    "boundary": "凭证缺失如实标注未知，不显示为已就绪",
+    "verifiers": []
+  },
+  "skills": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Declared UI/dashboard ability backed by lib/board-ops.js; no deterministic verifier is referenced. Labels require human or ai_reviewer review."
+  },
+  "surfaces": [
+    "dashboard",
+    "workbench"
+  ],
+  "widgets": [
+    {
+      "op": "connector.credential",
+      "type": "metric",
+      "gate": "dashboard.read",
+      "title": "凭证状态",
+      "title_i18n": {
+        "en": "Credential status",
+        "es": "Estado de credenciales",
+        "fr": "État des identifiants",
+        "ja": "認証情報の状態"
+      }
+    },
+    {
+      "op": "connector.servers",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "连接器服务",
+      "title_i18n": {
+        "en": "Connector services",
+        "es": "Servicios de conector",
+        "fr": "Services de connecteur",
+        "ja": "コネクタサービス"
+      }
+    }
+  ],
+  "actions": [],
+  "ops": [
+    "connector.servers",
+    "connector.credential"
+  ]
+}

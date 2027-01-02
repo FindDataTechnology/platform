@@ -35,7 +35,7 @@ outcome_status:
     meaning: "超出领域边界或受众不适用，转人工/退回"
 terms:
   - term: "canonical domain"
-    definition: "`commitment-market`（承诺市场（求职/招聘 · 双边可裁） · 谦面 Facet / facet），以 sources/domains.json 快照为准"
+    definition: "`commitment-market`（承诺市场（求职/招聘 · 双边可裁） · 千面（FACET） Facet / facet），以 sources/domains.json 快照为准"
   - term: "领域口径"
     definition: "目录口径（tagline/intro/outcomes/boundaries） + 产品蓝图（sources/product-blueprints/commitment-market.yaml v2）；两者冲突时在 08 风险台账如实登记"
   - term: "入口与面（faces）"

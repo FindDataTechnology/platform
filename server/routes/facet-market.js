@@ -1,4 +1,4 @@
-// Per-user 谦面市场设备凭据 API (add-facet-market-credentials, design D5).
+// Per-user FACET 市场设备凭据 API (add-facet-market-credentials, design D5).
 //
 // Mirrors the connector credential routes' shape and rules: secret write-only
 // (projections carry state — here not even a token exists to leak; the
@@ -60,7 +60,7 @@ export function registerFacetMarketRoutes(ctx) {
     }
     const { code } = req.body || {};
     if (typeof code !== "string" || !/^\d{6}$/.test(code.trim())) {
-      return res.status(400).json({ error: "请输入 6 位绑定码（在谦面市场设置页生成）" });
+      return res.status(400).json({ error: "请输入 6 位绑定码（在FACET 市场设置页生成）" });
     }
     const user = identity(req);
     try {
@@ -74,7 +74,7 @@ export function registerFacetMarketRoutes(ctx) {
         return res.status(out.status).json(out.body);
       }
       console.warn(`[facet-market] pair failed: ${e?.message || e}`);
-      return res.status(502).json({ error: "谦面市场不可达，请稍后重试" });
+      return res.status(502).json({ error: "FACET 市场不可达，请稍后重试" });
     }
     reapplyProfile(ctx, user?.email ?? null, user?.groups ?? null);
   });

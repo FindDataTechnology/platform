@@ -1,7 +1,7 @@
 # facet-hosted-session Specification
 
 ## Purpose
-谦面云的托管会话端点：让浏览器与远端 harness 能起一个会话、跑流式回合、停止会话，执行引擎与本地 CLI 同源于内核会话运行层。它是内核之上的可选托管层，BYOK provider 可客户端透传且不落库；平台通道只是可选便捷项。
+FACET 云的托管会话端点：让浏览器与远端 harness 能起一个会话、跑流式回合、停止会话，执行引擎与本地 CLI 同源于内核会话运行层。它是内核之上的可选托管层，BYOK provider 可客户端透传且不落库；平台通道只是可选便捷项。
 
 ## Requirements
 

@@ -1,0 +1,32 @@
+{
+  "schema": "ability/1",
+  "id": "marketing-landing-catalog",
+  "name": "落地页与实体目录",
+  "description": "核对营销公开落地页与客服台入口，并经 market-public/list_entities 按实体类型返回带 code、名称与外部 anchors 的真实目录行。",
+  "owner": "finddata/marketing",
+  "domain": "marketing",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "核对营销公开落地页与客服台入口，并经 market-public/list_entities 按实体类型返回带 code、名称与外部 anchors 的真实目录行。",
+    "boundary": "迁移自 web/public/domains.json（domain=marketing, packId=eAsx-RYwIdUGWG2Pufz0dA）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "marketing-landing-catalog",
+      "content": "---\nname: marketing-landing-catalog\ndescription: 营销公开落地页与实体目录查询技能：核对 marketing.finddatatech.cloud 的公开落地页与客服台入口，并经 market-public 的 list_entities 按实体类型查询带 code、名称与外部 anchors 的真实目录行。用于找营销入口、核公开面或查实体目录时。\n---\n\n# 落地页与实体目录（marketing-landing-catalog）\n\n你是营销（信号 → 线索 → 战役）领域的**公开面与实体目录查询技能**。核心交付是「可核的公开落地页入口 + 带出处的实体目录行」，不是 CRM 线索管理或战役编排。\n\n## 何时使用\n\n- 用户要找营销公开入口、确认落地页与客服台是否可匿名访问。\n- 需要按实体类型查询营销实体目录（`market-public/list_entities`）。\n\n## 执行步骤\n\n1. **确认边界**：营销公开落地页为 `https://marketing.finddatatech.cloud/`（目录口径 2026-11-30 实测 200，以实际访问为准）；不做 CRM 流水线（无 lead/campaign 工具），不做写面/爬取控制/策略/认证/覆盖报告。\n2. **核对落地页**：检查公开落地页可访问性与客服台入口是否存在；只报告实际访问结果（状态码、页面标题/入口），访问失败如实说明，不凭记忆声称 200。\n3. **查询实体目录**：经 `market-public` MCP 调用 `list_entities`，传入目标实体类型；逐行保留 `code`、名称、外部 `anchors` 与来源字段。空结果/错误分开报告，不补造实体行。\n4. **标注时效**：记录调用时间与 `as_of`（若返回）；没有带日期回执时标记 `unverified`，不把目录口径当实时数据。\n5. **输出**：给出入口核验结果与实体目录表；只做只读查询。\n\n## 输出格式\n\n```yaml\nlanding_page:\n  url: https://marketing.finddatatech.cloud/\n  reachable: true | false | unverified\n  support_entry: true | false | unknown\nentities:\n  - type: <entity type>\n    code: <code>\n    name: <name>\n    anchors: []\nsource: market-public/list_entities @ <timestamp>\n```\n\n## 边界\n\n- `market-public` 是公开只读面；不发消息、不创建线索或战役、不做境外信号直连。\n- 不替代营销专业判断；无实际回执时标未验证，不编造访问结果。"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Restored from the live FACET registry manifest; the source manifest declares no deterministic verifier. Labels require human or ai_reviewer review, not deterministic gold."
+  }
+}

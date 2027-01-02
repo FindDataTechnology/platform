@@ -56,7 +56,7 @@
   },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "contract": {
     "input": "已验证且 ready 的训练导出目录与配置。",
     "output": "带 splits、sft、agentic、dataset_card、package_manifest 的自描述训练包与可复算 package_id。",
@@ -70,5 +70,14 @@
     }
   ],
   "mcpServers": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "No deterministic verifier is wired for this control-plane ability yet; training labels require human confirmation and ai_reviewer output is silver only."
+  },
   "permissions": []
 }

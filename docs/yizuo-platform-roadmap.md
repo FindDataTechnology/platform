@@ -2,10 +2,10 @@
 
 > 2026-10-13 `/opsx:explore` 定案（2026-10-12 首轮定位展开的续集，三形状问题本轮全关）。
 > 本文是壹座**自己的**单一事实源：多端矩阵、产品线承载、非技术用户旅程。
-> 与既有双文档的分工：伞文档 `docs/facet-wanxing-roadmap.md` 管谦面×萬星产品计划；
-> `docs/facet-market-roadmap.md` 管谦面市场线；本文管壹座端矩阵+承载面+用户旅程。
-> 交界处（谦面 pack 在壹座运行、萬星群蜂被壹座承载）互相引用，不重复规划。
-> **供给域边界（2026-11-05 起）**：目录/创作/发布的供给域路线移驾 `docs/supply-domain-roadmap.md`（W1 目录统一已归档；W2 创作面迁谦面在途 add-supply-studio-migration；D2 裁定创作者全程不需壹座账号）——壹座退为纯运行域（装机/调优/执行），本表供给相关条目以该文为准。
+> 与既有双文档的分工：伞文档 `docs/facet-wanxing-roadmap.md` 管 FACET×万星产品计划；
+> `docs/facet-market-roadmap.md` 管 FACET 市场线；本文管壹座端矩阵+承载面+用户旅程。
+> 交界处（FACET pack 在壹座运行、万星群蜂被壹座承载）互相引用，不重复规划。
+> **供给域边界（2026-11-05 起）**：目录/创作/发布的供给域路线移驾 `docs/supply-domain-roadmap.md`（W1 目录统一已归档；W2 创作面迁 FACET 在途 add-supply-studio-migration；D2 裁定创作者全程不需壹座账号）——壹座退为纯运行域（装机/调优/执行），本表供给相关条目以该文为准。
 
 > 2026-11-06 回写：挂账表与端矩阵按现势对账（体检 backlog P1 尾），销已裁决项、补改判项。
 
@@ -14,12 +14,12 @@
 **壹座 = 寻数五线的多端 agents 执行平台 + 统一门户。**
 
 - 多端矩阵：windows / mac / web / android / ios / 微信小程序。web 与电脑端是**承载
-  所有寻数产品线的执行平台**（识律、柏讯、谦面、萬星、萬星 connector），深度融合，
+  所有寻数产品线的执行平台**（识律、柏讯、FACET、万星、万星·连接器），深度融合，
   且具备完整的 AI harness 系统功能；移动端是**远程指挥面**——安排任务、监控执行、
   简单对话、查看关键信息（对话/产出文档）、分享。
 - 目标用户：**不太擅长技术的文本和数据处理人员**。他们在壹座上长期迭代自己的 AI
   系统，形成独属于自己的文本和数据 AI 解决方案，并便捷地分享/使用别人的解决方案。
-- 谦面的 pack 资源与萬星的群蜂模式都运行在壹座上；柏讯和识律的产品也顺利可用。
+- FACET 的 pack 资源与万星的群蜂模式都运行在壹座上；柏讯和识律的产品也顺利可用。
 
 ## 多端矩阵与职责
 
@@ -43,7 +43,7 @@
                     │  cell 执行层·任务引擎·harness  │
                     └──────────┬───────────────────┘
         ┌──────────────┬───────┴────┬───────────────┐
-   识律 lex          柏讯 wire      谦面 facet      萬星 wanxing
+   识律 lex          柏讯 wire FACET facet      万星 wanxing
    lex.finddata…    wire.finddata… facet.finddata… wanxing.finddata…
    法律数据·应用·模型 B2B 数据中台    pack 市场供给面   agent 执行层
    四入口(官网/       三入口(官网/    介绍页 LIVE      介绍页 LIVE
@@ -57,8 +57,8 @@
 关键事实：
 
 - **深度融合已在架构层成立**：柏讯 ADR-0002 定案「企业 cell = 壹座 cell」——柏讯的
-  企业租户就是壹座 cell；识律检索本体是 MCP 服务（谦面识律 pack×6 即消费它）；
-  谦面 pack 经订阅一键装 cell。执行承载不是待建，是待**呈现**。
+  企业租户就是壹座 cell；识律检索本体是 MCP 服务（FACET 识律 pack×6 即消费它）；
+ FACET pack 经订阅一键装 cell。执行承载不是待建，是待**呈现**。
 - **身份统一已成立**：五线统一 IdP（Logto 同租户），用户不重复注册；授权直通 =
   同租户 SSO 跳转即登录，无新建身份工作。
 - **呈现层缺口**：~~识律/柏讯官网为占位/骨架~~（**2026-11-07 已核证消除**：两线官网均真实上线——wire bundle 2.38MB、lex 646KB，console/admin/callback 全 200，见 A0 `clear-line-integration-drift` 6.1）；壹座 web `/` 直跳 `/chat`，无发现面。
@@ -73,17 +73,17 @@
 
 | 线 | 操作面资产 | 缺口 |
 |---|---|---|
-| 谦面 | registry API+publish 桥（F3.2 刚收口） | 动作 MCP + skills（facet-pack-builder 为手册底稿） |
-| 萬星 | serving API 三路由（A2A+允许清单+usage，ADR-0014） | 薄 wanxing-mcp + 工单动词手册（SUBMIT/STATUS） |
+| FACET | registry API+publish 桥（F3.2 刚收口） | 动作 MCP + skills（facet-pack-builder 为手册底稿） |
+| 万星 | serving API 三路由（A2A+允许清单+usage，ADR-0014） | 薄 wanxing-mcp + 工单动词手册（SUBMIT/STATUS） |
 | 识律 | 检索 MCP 10 工具（全只读）；law-bench 52 工具含大量写 | 主要缺 skills/手册（内容层），工具基本在 |
-| 柏讯 | fd-wire-api ~126 路由（需求单/萬星分派/市场/pipelines） | **无 MCP**，wire 入口未在 MCP-REGISTRY 在册 |
+| 柏讯 | fd-wire-api ~126 路由（需求单/万星分派/市场/pipelines） | **无 MCP**，wire 入口未在 MCP-REGISTRY 在册 |
 | 连接器 | open-connector-mt 生产在跑：/v1/actions 真写 + 5 元 MCP 工具（get_action_guide=手册即工具）+ 壹座凭据注入轨道全链 | 基本不缺，做策展 |
 
 **统一形状：每线一个操作 pack** = {各线动作 MCP 接线 + skills（playbook）+
 手册（AI 可读、事实单源在各线仓）+ 凭据 ref（各线 key 类型接进 credential-refs，
 复用粘贴即连接+探活+401 翻面整套)}——识律 pack×6 已验证此模式。
 工具形状分两型：调用型（发布/建单/管理）常规命名工具 1:1 包 REST；
-对话型（萬星 A2A 长活流式）薄专用 MCP，不塞调用型框架。
+对话型（万星 A2A 长活流式）薄专用 MCP，不塞调用型框架。
 连接器双定位：外部 SaaS 动作总线（1000+ provider）+ 全线凭据注入地基。
 
 **接入规约（各线自包 MCP 的对齐清单，壹座侧产出；已落盘 finddata
@@ -95,14 +95,14 @@ law-bench 既有实践为种子）；④工具命名动词_名词+线前缀、�
 （台账先行；wire 域名入口已于 2026-10-13 补登记 §1.2）。
 
 **切片顺序**：C0 共轨（credential-refs 泛化各线 key + wire 台账注册）✅ →
-C1 谦面（动作面最小+publish 桥现成+吃狗粮）✅（含 C1.1 市场面+凭据 ref，2026-10-14 全收口）→
-C2 萬星（八工具双凭据分型，wanxing-ops-mcp @31895）✅ 2026-10-15 生产上线 →
+C1 FACET（动作面最小+publish 桥现成+吃狗粮）✅（含 C1.1 市场面+凭据 ref，2026-10-14 全收口）→
+C2 万星（八工具双凭据分型，wanxing-ops-mcp @31895）✅ 2026-10-15 生产上线 →
 C3 柏讯（十工具：需求单+数据面读+市场订阅，wire-ops-mcp @31896，双轨鉴权透传）✅ 2026-10-15 生产上线；C3.1 挂账 wire-customer 凭据 ref →
 C4 识律（lex-ops-mcp @31897：全景导览+账户四+凭据三；检索面/套件面早已在产——C4 补的是"操作识律"的口子）✅ 2026-10-15 生产上线。
 
-**五线 AI 操作面 2026-10-15 全线收官**：壹座里的 agent 至此可以操作谦面（网关目录+市场发布）、
-萬星（舰队目录+回合+部署者管理）、柏讯（需求单+数据读+市场订阅）、识律（账户+凭据+全景导览）、
-萬星·连接器（外部 SaaS 动作总线，早就在产）。凭据轨道三 ref 在产（registry/connector/facet-market），
+**五线 AI 操作面 2026-10-15 全线收官**：壹座里的 agent 至此可以操作 FACET（网关目录+市场发布）、
+万星（舰队目录+回合+部署者管理）、柏讯（需求单+数据读+市场订阅）、识律（账户+凭据+全景导览）、
+万星·连接器（外部 SaaS 动作总线，早就在产）。凭据轨道三 ref 在产（registry/connector/facet-market），
 wire-customer/lex/wanxing-caller ref 按需补（各线粘贴 ID token/caller key 路径已可用）。
 
 **进度（2026-10-13 当日）**：C0 ✅（规约落盘 `LINES-MCP-CONFORMANCE.md`+wire 域名
@@ -149,8 +149,8 @@ credential-refs 轨 `paper-trading`（paste 形最简实例——fdt_ 长命 tok
 | 愿景要件 | 已有资产 |
 |---|---|
 | 第三方项目承载 | 壹座 web `/external/:appId`：同源 iframe + 服务端代理注入 token（密钥不落前端），agents.json external-service 目录注册，现嵌 NEW API；注释原话 "we embed, not reimplement" |
-| 介绍页基建 | 谦面/萬星 intro 页三仓三 change 已 LIVE（2026-10-05） |
-| 统一身份 | Logto 同租户：壹座/谦面/萬星已接（萬星 chat 门 Logto 登录访客已实证 SSO 形态） |
+| 介绍页基建 | FACET/万星 intro 页三仓三 change 已 LIVE（2026-10-05） |
+| 统一身份 | Logto 同租户：壹座/FACET/万星已接（万星 chat 门 Logto 登录访客已实证 SSO 形态） |
 | 指挥引擎 | 任务引擎+cron+mission 状态机+bot_notify 通知（C3）+`/api/app/*` 设备配对端点+capabilities 通告——移动端指挥面的服务端全在 |
 | 嵌入降级 | iframe blocked 自动降级"新开标签"（EmbeddedFrame 已实现） |
 
@@ -164,10 +164,10 @@ credential-refs 轨 `paper-trading`（paste 形最简实例——fdt_ 长命 tok
 ```
 
 - **Y1 应用中心（呈现层）✅ 2026-10-13 全链上线**（add-app-center 归档；镜像 sha-b5f7dc5
-  双清单滚，GitOps f087a4d）：壹座 web「应用」导航 `/apps`——五线卡片（壹座 self/谦面·萬星
+  双清单滚，GitOps f087a4d）：壹座 web「应用」导航 `/apps`——五线卡片（壹座 self/FACET·万星
   live/识律·柏讯 early 如实徽标）+平台应用区（external-service 目录聚合，空则隐藏）；
   单源 appCatalog.ts+五语；in-pod 实证 chunk 在位+/api/catalog 门正常+Logto issuer 同域。
-  **生产眼见 ✅ 2026-10-13 用户验收**：五卡渲染正确（截图在案）+谦面/萬星双线
+  **生产眼见 ✅ 2026-10-13 用户验收**：五卡渲染正确（截图在案）+FACET/万星双线
   SSO 直通（点击「打开」新页面均免重登）。识律/柏讯官网填充后徽标转 live。
   **Y1 至此全项闭环。**
 - **Y2 端矩阵收口**：add-mobile-app 真机尾巴（14/16）——**全部待用户行动项**（Apple
@@ -179,7 +179,7 @@ credential-refs 轨 `paper-trading`（paste 形最简实例——fdt_ 长命 tok
   聚合端点+三区页[待答问询→会话深链/任务异常→任务页/近期完成]+抽屉入口；
   单测 4/4+构建绿+生产端点实证；MP 页面眼见随下个提审窗；实施中改判=cron 新建
   表单已既有无需重做）；**第二片=通知触达闭环**（微信订阅消息直达对应会话/任务
-  ——依赖模板申请=用户行动项，挂账）。萬星舰队维度（跨域信号）留 v2。
+  ——依赖模板申请=用户行动项，挂账）。万星舰队维度（跨域信号）留 v2。
 - **Y4 用户创作闭环**：非技术用户「在对话里调教出好用法 → 沉淀为我的解决方案
   （pack 容器）→ 一键复用/分享给别人」。**第一刀 ✅ 2026-10-13 上线归档**
   （add-session-to-preset，sha-8e1516b：会话菜单「存为我的方案」提炼向导
@@ -203,7 +203,7 @@ credential-refs 轨 `paper-trading`（paste 形最简实例——fdt_ 长命 tok
 
 ## 与双星伞文档的对齐
 
-- 谦面线（F1-F3）与萬星线（M0-M4）的推进节奏**不变**，伞文档仍是那两星的事实源；
+- FACET 线（F1-F3）与万星线（M0-M4）的推进节奏**不变**，伞文档仍是那两星的事实源；
   本文只在壹座侧消费它们的产物（pack 进 cell、群蜂在壹座可触达）。
 - M4⑤ 开放前置（serving runner 独立 deployment）等伞文档挂账继续有效。
 - 资源竞争时优先级裁决：壹座 Y 线与双星 M/F 线冲突时按「非技术用户旅程完整度」

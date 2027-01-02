@@ -31,3 +31,47 @@ bindings:
   tests:
   - kind: node
     file: lib/domain-orchestration.test.mjs
+- id: bind-goal-l4-contract-and-state
+  blueprint: product-blueprints/goal-driven-self-iteration.yaml
+  story: us-goal-l4-staging-deploy
+  scenario: ac-goal-l4-staging-contract
+  title: goal-loop/1 L4 部署契约 fail-closed 与 deploy_pending 状态机
+  evidenceMode: mock
+  note: 单元测试构造归一化契约与 round 事件夹具，校验 staging-only、allowDeploy 成对、健康门禁、canary 百分比与 deploy_green/deploy_red 状态迁移。
+  tests:
+  - kind: node
+    file: lib/goal-loop.test.mjs
+- id: bind-goal-l4-deploy-runner
+  blueprint: product-blueprints/goal-driven-self-iteration.yaml
+  story: us-goal-l4-staging-deploy
+  scenario: ac-goal-l4-deploy-green-health
+  title: staging/canary 部署 runner 精确 SHA 独立健康门禁与重复 tick 幂等
+  evidenceMode: mixed
+  note: 单元测试用进程内 HTTP 健康服务与命令夹具覆盖 staging/canary/promote/健康门禁；真实 PG 驱动测试以内存 work 引擎和虚构部署命令验证 deploy_pending→deploy_green→completed 及 execution.deploymentVerify。
+  tests:
+  - kind: node
+    file: lib/goal-loop-deploy.test.mjs
+  - kind: node
+    file: test/facet-goal-loop-drive-pg.test.mjs
+- id: bind-goal-l4-failure-resume
+  blueprint: product-blueprints/goal-driven-self-iteration.yaml
+  story: us-goal-l4-staging-deploy
+  scenario: ac-goal-l4-failure-rollback-resume
+  title: 部署失败回滚、deployment_failed 决策包与 resume 仅重试部署
+  evidenceMode: mock
+  note: 单元测试与真实 PG 驱动测试使用失败命令夹具验证回滚记录、paused/deployment_failed 决策包，以及 resume 后 round 返回 deploy_pending、不重跑 work、重试成功才 verified。
+  tests:
+  - kind: node
+    file: lib/goal-loop-deploy.test.mjs
+  - kind: node
+    file: test/facet-goal-loop-drive-pg.test.mjs
+- id: bind-goal-l4-local-staging-target
+  blueprint: product-blueprints/goal-driven-self-iteration.yaml
+  story: us-goal-l4-staging-deploy
+  scenario: ac-goal-l4-local-staging-target
+  title: 本机隔离 staging/canary 部署脚本与真实 FACET /api/health 端到端闭环
+  evidenceMode: real
+  note: 通过 FACET_GOAL_L4_STAGING_E2E=1 运行真实 PG goal 账本、真实 scripts/facet-staging-deploy.mjs、git archive 精确 SHA 与两个隔离 FACET 进程的 /api/health 校验，结束后回滚停止槽位。
+  tests:
+  - kind: node
+    file: test/facet-goal-loop-staging-e2e.test.mjs

@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>谦面使用指南 · 管理看板</title>
+<title>千面（FACET）使用指南 · 管理看板</title>
 <!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->
 <style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}.kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}.k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>
 </head>
 <body>
 <main>
-<h1>谦面使用指南 · 管理看板</h1>
-<p class="sub">在任何 AI harness（Claude Code / Codex / Cursor / Qwen / opencode…）里使用谦面 facet：装市场功能集、铸造调用键连 MCP、跑本地会话、按名选 harness。新装机先跑 facet doctor 体检；装完即得可 /调用的动词技能，不必打开 web 控制台。</p>
+<h1>千面使用指南 · 管理看板</h1>
+<p class="sub">在任何 AI harness（Claude Code / Codex / Cursor / Qwen / opencode…）里使用千面：装市场功能集、铸造调用键连 MCP、跑本地会话、按名选 harness。新装机先跑 facet doctor 体检；装完即得可 /调用的动词技能，不必打开 web 控制台。</p>
 <h2>概览</h2>
 <div class="kpi"><div class="k-label">技能</div><div class="k-value">5</div><div class="k-hint">skills</div></div>
 <div class="kpi"><div class="k-label">岗位</div><div class="k-value">0</div><div class="k-hint">agents</div></div>
 <div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">0</div><div class="k-hint">mcpServers</div></div>
 <div class="kpi"><div class="k-label">声明工具</div><div class="k-value">0</div><div class="k-hint">allowTools</div></div>
 <h2>在册清单</h2>
-<h3>技能</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>facet-install</td><td></td><td>装一个谦面市场功能集（pack）到当前 harness：技能 + persona + MCP 引用落进 harness 的技能目录。当用户说装功能集/套件/pack、facet install、install a facet pack 时使用。</td></tr><tr><td>facet-connect</td><td></td><td>铸造 wgk- 调用键并连接谦面 MCP，让本会话能真调 facet 的工具面。当用户说要连谦面 MCP、铸调用键、facet connect、用 facet 的工具时使用。</td></tr><tr><td>facet-chat</td><td></td><td>在本机跑一轮谦面会话（内建 dsh 或外部 ACP agent，可带 pack 的 persona+技能+MCP，BYOK 不触达平台）。当用户说用 facet 跑一轮、facet chat、本地会话、带 pack 聊时使用。</td></tr><tr><td>facet-harness</td><td></td><td>配置 facet 用哪个 AI harness：全局默认 / 按 pack / 按 agent 三层。当用户说配 harness、默认用豆包/qwen、按 agent 指定 harness、facet harness 时使用。</td></tr><tr><td>facet-core</td><td></td><td>不打开 Facet 看板也能用核心：在任意 harness 里通过 facet core CLI 或 facet-core MCP 查状态、主理人值守/升级、work 卡、msg 收发/确认/结案、goal、narrative、attention、记忆检索、packs、tide status。当用户问 Facet 核心功能、主理人值守台、任务卡、消息、目标、叙事、审批或看板之外的读写时使用。</td></tr></tbody></table>
+<h3>技能</h3><table><thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>facet-install</td><td></td><td>装一个千面市场功能集（pack）到当前 harness：技能 + persona + MCP 引用落进 harness 的技能目录。当用户说装功能集/套件/pack、facet install、install a facet pack 时使用。</td></tr><tr><td>facet-connect</td><td></td><td>铸造 wgk- 调用键并连接千面 MCP，让本会话能真调 facet 的工具面。当用户说要连千面 MCP、铸调用键、facet connect、用 facet 的工具时使用。</td></tr><tr><td>facet-chat</td><td></td><td>在本机跑一轮千面会话（内建 dsh 或外部 ACP agent，可带 pack 的 persona+技能+MCP，BYOK 不触达平台）。当用户说用 facet 跑一轮、facet chat、本地会话、带 pack 聊时使用。</td></tr><tr><td>facet-harness</td><td></td><td>配置 facet 用哪个 AI harness：全局默认 / 按 pack / 按 agent 三层。当用户说配 harness、默认用豆包/qwen、按 agent 指定 harness、facet harness 时使用。</td></tr><tr><td>facet-core</td><td></td><td>不打开 Facet 看板也能用核心：在任意 harness 里通过 facet core CLI 或 facet-core MCP 查状态、主理人值守/升级、work 卡、msg 收发/确认/结案、goal、narrative、attention、记忆检索、packs、tide status。当用户问 Facet 核心功能、主理人值守台、任务卡、消息、目标、叙事、审批或看板之外的读写时使用。</td></tr></tbody></table>
 <p class="sub">来源：packs/facet-guide/manifest.json</p>
 </main>
 </body>

@@ -136,7 +136,7 @@
     {
       "name": "facet-market-mcp",
       "displayName": "facet-market-mcp",
-      "description": "谦面市场操作 MCP（C1.1-A）：发布/浏览/版本/可见性/策展，facet /api/packs* 六工具，用户委托鉴权（市场 app token）",
+      "description": "FACET 市场操作 MCP（C1.1-A）：发布/浏览/版本/可见性/策展，facet /api/packs* 六工具，用户委托鉴权（市场 app token）",
       "category": "Catalog",
       "icon": "box",
       "configTemplate": {
@@ -152,7 +152,7 @@
     {
       "name": "facet-ops-mcp",
       "displayName": "facet-ops-mcp",
-      "description": "谦面市场操作 MCP（五线 AI 操作面 C1）：目录/详情/发布/更新/上下架/查重，用户委托鉴权",
+      "description": "FACET 市场操作 MCP（五线 AI 操作面 C1）：目录/详情/发布/更新/上下架/查重，用户委托鉴权",
       "category": "Catalog",
       "icon": "box",
       "configTemplate": {
@@ -552,7 +552,7 @@
     {
       "name": "wanxing-ops-mcp",
       "displayName": "wanxing-ops-mcp",
-      "description": "萬星舰队操作 MCP（C2）：公开目录/AgentCard/允许清单/启停 7 调用型（平台令牌用户委托）+A2A 回合（caller key 计费门）；回执不冒充结果",
+      "description": "万星舰队操作 MCP（C2）：公开目录/AgentCard/允许清单/启停 7 调用型（平台令牌用户委托）+A2A 回合（caller key 计费门）；回执不冒充结果",
       "category": "Catalog",
       "icon": "box",
       "configTemplate": {

@@ -13,6 +13,7 @@
 import { AcpHarnessAdapter } from "./acp.js";
 import { ownAcpConfigDir } from "./acp-config-dir.js";
 import { FLOTILLA_HARNESS, FLOTILLA_PREFIX, canonicalHarnessId, getHarness, parseFlotillaTarget } from "../../lib/harness-catalog.js";
+import { harnessInitGateLimit, harnessProfileKey } from "../../lib/harness-failure-profiles.js";
 
 export const DEFAULT_HARNESS = "dsh";
 
@@ -213,6 +214,15 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
       // deployer-attribution semantics the dsh path's applyBillingKey carries.
       // acpMcpServers (compose-acp.js shape) rides to session/new untouched.
       const childEnv = { ...spawnSpec.env, ...acpEnv, ...(spawnSpec.acpCredentialEnv ?? {}) };
+      // ACP initialize 闸（lib/acp-init-gate.js）：同一个 harness 同时只放 limit 个
+      // 拉起子进程 + initialize（doubao CLI 的共享 js-service 被并发 initialize 时
+      // 会起不来 → exit code 3）。传入的 acpInitGate 优先（facet chat 的
+      // openAcpSession 按画像放的）；没带就按 harness 名查画像，查不到＝不加闸。
+      const gateSpec = spawnSpec.acpInitGate && Number(spawnSpec.acpInitGate.limit) > 0 ? spawnSpec.acpInitGate : null;
+      const gateLimit = gateSpec ? Math.floor(Number(gateSpec.limit)) : harnessInitGateLimit(name);
+      const acpInitGate = gateSpec
+        ? { key: gateSpec.key || harnessProfileKey(name), limit: gateLimit }
+        : gateLimit ? { key: harnessProfileKey(name), limit: gateLimit } : null;
       // harden-acp-credential-channel + own-acp-harness-config: the credentials
       // above ARE the channel, so a config file that also carries them is a
       // persistent plaintext copy on the runner's volume (measured 2026-11-12: a
@@ -244,6 +254,7 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
           ...(typeof spawnSpec.memoryPrefacePrefix === "string" && spawnSpec.memoryPrefacePrefix
             ? { memoryPrefacePrefix: spawnSpec.memoryPrefacePrefix }
             : {}),
+          ...(acpInitGate ? { acpInitGate } : {}),
         },
         log: childLog,
         onExit,

@@ -1,4 +1,4 @@
-# 记忆架构 v2（壹座 × 谦面 × 萬星 多 agents 记忆面）
+# 记忆架构 v2（壹座 × FACET × 万星 多 agents 记忆面）
 
 > **状态**：2026-10-22 方向经用户拍板（ADR-0030），实施经三个 change（§12）。本文接替
 > `docs/memory-and-stats-plane-explore.md`（10-19 底稿）成为记忆面的长期真源；底稿保留为历史
@@ -38,7 +38,7 @@
 ```
   +-- 消费契约 (版本化, 稳定) ----------------------------------------------------+
   |  MCP 工具面 (dsh / ACP / cell agents)      capture API (manager 代采, /hook 本地节点) |
-  |  admin & visibility API (萬星 console: 部署者看自己的 scope; 铸币; reindex)          |
+  |  admin & visibility API (万星 console: 部署者看自己的 scope; 铸币; reindex)          |
   +------------------------------------------+------------------------------------+
                                              |
   +-- 底座 fd-memory (自有, 保持小) -----------+------------------------------------+
@@ -191,7 +191,7 @@ tier 阶梯曾 99.8% 停在 draft（2435/2/4），根因是打标车道选材过
 - 跑分器：自建最小 harness；方法论借 Supermemory MemoryBench / mem0 memory-benchmarks（可换 provider）与 CMB（编码 agent 长程记忆，仅论文）。
 - 门：引擎/检索/脱敏变更必跑；分数进 change 的 verify 任务。
 
-## 11. 可见性（萬星 console）
+## 11. 可见性（万星 console）
 
 部署者可读自己 owner 根下所有 scope（v2.1）；按 scope / 层 / 时间筛；可手动 forget 一页；审计表可查。agent 默认不读 owner 级（Q3），v3 经 pack manifest 声明开放只读。
 
@@ -247,6 +247,6 @@ tier 阶梯曾 99.8% 停在 draft（2435/2/4），根因是打标车道选材过
 2. **三级分层 draft|stable|canonical**：自动捕获默认 draft；被 open/改名/引用升级 stable；钉住/分享/召回/同题终审胜出进 canonical。**canonical 永仅经人类手势或信号授予，AI 打标最高 stable**；降级只走 supersede 链。
 3. **单写纪律**：tier/tags 真源 = fd-memory reference 页（`/pages/write` 建页、`/pages/mutate` 改页）；成果行 `resources.tier/tags` 只是镜像，只由服务端受信写面同步，客户端无直改路径。
 4. **打标支线**：蒸馏器 `/tag` 端点按 owner 日预算门提议 tags/tier（标 `AI 提议`）；人类修正在 UI 一键完成、写为「修正：」note，后续打标读它适配词表。
-5. **读取面两端共用**：壹座「记忆」面板（person 令牌）与萬星 console 部署者抽屉（platform lane + rootKey `d-<packId>`、project=agentId）吃同一张 `/memory` 可见性读面，筛选语义 scope/layer/tier/tag/time 全同。
+5. **读取面两端共用**：壹座「记忆」面板（person 令牌）与万星 console 部署者抽屉（platform lane + rootKey `d-<packId>`、project=agentId）吃同一张 `/memory` 可见性读面，筛选语义 scope/layer/tier/tag/time 全同。
 6. **四平面边界不变**：转录/轨迹/资料库/工作记忆仍不合并；本增补只新增「资料库/成果在记忆里的名份投影」与「读缝/浏览面的统一」。
 7. **已知受阻项**：facade/智语房间宿主的 prompt 装配不在 paas 仓，digest 读缝能力已备（platform token + rootKey），接线改动需在 zhiyu 服务仓完成。

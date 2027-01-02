@@ -1,4 +1,4 @@
-# 在 Gemini CLI 中使用谦面功能集
+# 在 Gemini CLI 中使用 FACET 功能集
 
 从发现到可用三步：连接 → 安装 → 验证。全程不需要壹座账号。
 
@@ -24,7 +24,7 @@ npx @finddatatechnology/facet install <packRef> --target gemini-cli --write-mcp
 - 技能落 `~/.gemini/skills/<skill>/SKILL.md`（用户级）或 `<dir>/.gemini/skills/`（`--project <dir>`）。
 - MCP 写 `~/.gemini/settings.json` 的 `mcpServers`（**`httpUrl`** + headers——Gemini CLI 对 streamable HTTP 用 `httpUrl` 而非 `url`），CLI 打印所写文件清单。
 
-`<packRef>` = 谦面市场（https://facet.finddatatech.cloud）详情页的功能集 id。
+`<packRef>` = FACET 市场（https://facet.finddatatech.cloud）详情页的功能集 id。
 
 ## 3. 验证
 

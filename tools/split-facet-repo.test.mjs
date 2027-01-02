@@ -51,6 +51,7 @@ test("scope: facet face + Dockerfile.facet build inputs, and no private/paas-onl
     "app/src/i18n/en.json",
     "miniapp/src/app.ts",
     "services/search-relay/scoped-token.js",
+    "dsh-matrix/prune-control-plane.mjs",
     "Dockerfile.facet",
     ".dockerignore",
     "package.json",

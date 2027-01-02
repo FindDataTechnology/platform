@@ -16,7 +16,7 @@ TBD - created by archiving change facet-work-route. Update Purpose after archive
 
 #### Scenario: 宿主嵌入不另起时钟
 
-- **WHEN** 壹座或萬星嵌入内核并驱动工作路由
+- **WHEN** 壹座或万星嵌入内核并驱动工作路由
 - **THEN** 它把 tick 交给内核引擎，同一调度空间只有内核这一个时钟
 
 #### Scenario: 负例——内核必须依赖宿主 cron 才触发即违约

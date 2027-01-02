@@ -10,10 +10,10 @@
 
 The Settings modal SHALL provide a `connections` section (route `/settings/connections`), placed first in the Capabilities group. It SHALL host, as connect cards, every user-level credential surface that previously rendered inside the Tools & Skills market tab, plus the search wiring that previously rendered in the Network search section, plus the ciyuan account binding introduced by `ciyuan-account`:
 
-- **萬星·词元**（ciyuan account card）: zero-paste binding (ciyuan email + password → server-side mint), test / disconnect, and a secondary paste-`sk-` entry
-- **谦面**（grouped brand card）: 工具市场登录（registry JWT）and 市场设备配对（facet-market device pairing）as two rows under one card
-- **萬星·连接器**: connector PAT accounts with slot list and active switching
-- **产品线操作**: wire and lex ID-token mints（the former 萬星 Caller row moves into the 萬星·词元 card）
+- **万星·词元**（ciyuan account card）: zero-paste binding (ciyuan email + password → server-side mint), test / disconnect, and a secondary paste-`sk-` entry
+- **FACET**（grouped brand card）: 工具市场登录（registry JWT）and 市场设备配对（facet-market device pairing）as two rows under one card
+- **万星·连接器**: connector PAT accounts with slot list and active switching
+- **产品线操作**: wire and lex ID-token mints（the former 万星 Caller row moves into the 万星·词元 card）
 - **柏讯·模拟交易**: paper-trading token
 - **搜索服务**: the user's own search key zone, plus the deployment shared-search wiring zone (relay configuration and pool health), the latter admin-only
 
@@ -26,7 +26,7 @@ The **连接器绑定账本**（connector-bindings ledger: the binding-first vie
 #### Scenario: the section renders all connect cards
 
 - **WHEN** a signed-in user opens `/settings/connections`
-- **THEN** the 萬星·词元 card, the grouped 谦面 card, the connector card, the product-line card (wire + lex only), the paper-trading card, and the search-service card all render, each with its role subtitle
+- **THEN** the 万星·词元 card, the grouped FACET card, the connector card, the product-line card (wire + lex only), the paper-trading card, and the search-service card all render, each with its role subtitle
 
 #### Scenario: connect flows work unchanged from the new home
 
@@ -56,7 +56,7 @@ The **连接器绑定账本**（connector-bindings ledger: the binding-first vie
 
 ### Requirement: Brand quick-reference in the connections section
 
-The section SHALL present a collapsible brand quick-reference listing each ecosystem brand（萬星·词元、谦面、萬星·连接器、柏讯、识律）with a one-line description of what it is. It SHALL be collapsed by default and expandable in place; it SHALL NOT be a separate page or navigation target.
+The section SHALL present a collapsible brand quick-reference listing each ecosystem brand（万星·词元、FACET、万星·连接器、柏讯、识律）with a one-line description of what it is. It SHALL be collapsed by default and expandable in place; it SHALL NOT be a separate page or navigation target.
 
 #### Scenario: quick reference collapses by default and expands in place
 
@@ -82,7 +82,7 @@ Deep links issued from outside the modal SHALL keep working as a contract, not a
 #### Scenario: ciyuan account panel is addressable, legacy alias resolves
 
 - **WHEN** a user opens `/settings/connections?panel=ciyuan-account` or `?panel=line-wanxing-caller`
-- **THEN** the 萬星·词元 card is the one highlighted
+- **THEN** the 万星·词元 card is the one highlighted
 
 #### Scenario: unknown panel degrades gracefully
 
@@ -111,7 +111,7 @@ Deep links issued from outside the modal SHALL keep working as a contract, not a
 
 ### Requirement: Read-only connection status aggregation endpoint
 
-The platform SHALL expose `GET /api/connections` returning, for the current user, a projection of every connection the connections section renders. Each entry SHALL carry a stable connection id, a display name, a state of `connected` / `stale` / `disconnected` / `not-configured`, and a short human-readable state reason where the underlying credential module provides one. The id set SHALL be `registry`, `facet-market`, `connector`, `line-wire-customer`, `line-lex`, `ciyuan-account`（display name 萬星·词元; replaces the retired `line-wanxing-caller`）, `paper-trading`, `search`. The response MUST NOT contain credential material of any form — no tokens, keys, JWTs, or secrets, in any field or nesting. Entries SHALL be per-user: one user's response SHALL NOT reflect another user's connections, and with auth off the projection SHALL describe the machine-owner identity. The search entry SHALL additionally report whether a user search key is set, and for admins the shared pool's health summary.
+The platform SHALL expose `GET /api/connections` returning, for the current user, a projection of every connection the connections section renders. Each entry SHALL carry a stable connection id, a display name, a state of `connected` / `stale` / `disconnected` / `not-configured`, and a short human-readable state reason where the underlying credential module provides one. The id set SHALL be `registry`, `facet-market`, `connector`, `line-wire-customer`, `line-lex`, `ciyuan-account`（display name 万星·词元; replaces the retired `line-wanxing-caller`）, `paper-trading`, `search`. The response MUST NOT contain credential material of any form — no tokens, keys, JWTs, or secrets, in any field or nesting. Entries SHALL be per-user: one user's response SHALL NOT reflect another user's connections, and with auth off the projection SHALL describe the machine-owner identity. The search entry SHALL additionally report whether a user search key is set, and for admins the shared pool's health summary.
 
 The `connector` entry SHALL additionally carry a **binding projection** so downstream surfaces (settings card, app badges, chat guidance) can render per-requirement state without a second call: the applied packs that declare connector bindings, and per binding its key, provider, operation class, state (`satisfied` / `missing` / `stale` / `unwired` / `undetermined`; `deprecated` rows are omitted because they are history, not requirements), and whether it is optional; plus aggregate counts (bindings total, unresolved, unwired). The projection MUST NOT carry binding tokens, PAT ids, connection credentials, or connection ids of providers the user has not authorized.
 
@@ -240,7 +240,7 @@ With an empty query the grid SHALL render every card unchanged. A query that mat
 
 ### Requirement: 设置页连接器卡片呈现该清单
 
-设置 → 连接的「萬星·连接器」卡片 SHALL 呈现该清单，紧接在账号列表之后；每行 SHALL 呈现 provider 名、连接名（与 provider 名不同时）与来源标注，并在 origin 可用时呈现深链。UI SHALL 用两句不同的话分别表达「无法读取」与「还没有连接」。
+设置 → 连接的「万星·连接器」卡片 SHALL 呈现该清单，紧接在账号列表之后；每行 SHALL 呈现 provider 名、连接名（与 provider 名不同时）与来源标注，并在 origin 可用时呈现深链。UI SHALL 用两句不同的话分别表达「无法读取」与「还没有连接」。
 
 #### Scenario: 卡片呈现已连清单
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-萬星半边的舰队投影：cell 把主人视角下的全部舰队快照压缩为一个有界聚合端点
+万星半边的舰队投影：cell 把主人视角下的全部舰队快照压缩为一个有界聚合端点
 （`GET /api/fleets/overview`），网关的 fleet-cells 采样器经身份信道取样并
 relay 到观察板（OpsView）——远端一面镜子就能看见每支团队此刻的运转
 （健康六态分布、待拍板题面、各岗最新报数一行）。纯读投影，不另造状态机：
@@ -43,7 +43,7 @@ cell fleet reporter SHALL 扩展第二路 tick：在与 `cell_stats` 相同的�
 - **WHEN** ingest 因品种未注册而 400/因网络失败
 - **THEN** log-only，下 tick 再试，无重放
 
-### Requirement: 萬星观察商店接受细胞舰队品种
+### Requirement: 万星观察商店接受细胞舰队品种
 
 fleet-observer SHALL 在 EVENT_KINDS 枚举注册 `cell_fleets`（未注册前 ingest 对它是 400——部署先位）。payload SHALL 透传存储。
 
@@ -52,7 +52,7 @@ fleet-observer SHALL 在 EVENT_KINDS 枚举注册 `cell_fleets`（未注册前 i
 - **WHEN** `cell_fleets` 事件带合法四元组到达 `/ingest`
 - **THEN** 201 落库非 400
 
-### Requirement: 萬星提供细胞舰队最新快照读点
+### Requirement: 万星提供细胞舰队最新快照读点
 
 fleet-observer SHALL 提供 `GET /api/fleet/v1/cell-fleets`（ops Bearer gate 与 board 同构），以 raw kind 窗（默认 6h）逐 agent 合成「最新一份 cell_fleets 快照」；响应含每 cell 的 sampledAt 与 staleness 判定（样龄 > 3×tick→stale 标识）。
 
@@ -61,7 +61,7 @@ fleet-observer SHALL 提供 `GET /api/fleet/v1/cell-fleets`（ops Bearer gate �
 - **WHEN** 某 cell 在窗内发了 3 份快照、另一 cell 在 10h 前发过一份
 - **THEN** 前者呈窗内最新份、后者呈其 10h 前那份并标 stale
 
-### Requirement: 萬星控制台 OpsView 增壹座舰队镜像段
+### Requirement: 万星控制台 OpsView 增壹座舰队镜像段
 
 OpsView SHALL 新增「壹座舰队镜像」段，随 board 刷新周期（30s）刷新：每舰队一卡（名/状态/健康 chips/待拍板 N 件 top3/各岗 latest 一行/样龄或 stale 徽）+深链 paas `/fleets/:id`。observer 未升级（端点 404/空数据）时该段 SHALL 隐去不渲染，避免误读「下入锅」。UI SHALL 只读：不提供任何写动作。
 

@@ -147,6 +147,6 @@
   "packDependencies": {
    "fleet-board-contribution": "Mo3_aWe7tF2eFVzkqFT9mA"
   },
-  "note": "连接器 pack 为 pack v2 形状且免自指（fleet target 指向在册 fleet-board-contribution 真实 packId）。对账舰队蓝图见 recon-fleet/template.json（本包随四件套清单分发）。publish-ready：谦面市场上架为独立部署步骤（挂账）。"
+  "note": "连接器 pack 为 pack v2 形状且免自指（fleet target 指向在册 fleet-board-contribution 真实 packId）。对账舰队蓝图见 recon-fleet/template.json（本包随四件套清单分发）。publish-ready：FACET 市场上架为独立部署步骤（挂账）。"
  }
 }

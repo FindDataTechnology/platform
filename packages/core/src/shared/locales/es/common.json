@@ -2334,31 +2334,32 @@
     },
     "entries": {
       "intro": "Introducción",
-      "packs": "Mercado de agentes",
+      "packs": "Mercado de soluciones",
       "mcp": "MCP y habilidades",
       "docs": "Guía",
       "studio": "Estudio de creación",
       "fleets": "Mis equipos",
-      "tide": "Tablero Tide",
+      "tide": "Construcción Tide",
       "dashboards": "Área de trabajo",
       "catalog": "Catálogo",
-      "domains": "Dominios",
+      "domains": "Dominios de capacidades",
       "objects": "Objetos de solución",
       "abilities": "Catálogo de capacidades",
       "recruitment": "Reclutamiento",
-      "mypacks": "Mis gráficos",
+      "mypacks": "Mis soluciones",
       "rbac": "Permisos",
       "comm": "Centro de comunicación",
-      "infra": "Infraestructura",
+      "infra": "Observabilidad de ejecución",
       "expose": "Acceso externo",
-      "home": "Espacio de trabajo"
+      "home": "Espacio de trabajo",
+      "credentials": "Credenciales"
     },
     "account": {
       "menuLabel": "Cuenta",
       "mine": "Mis publicaciones",
       "curate": "Operación de contenido",
       "settings": "Ajustes",
-      "mypacks": "Mis gráficos"
+      "mypacks": "Mis soluciones"
     },
     "langLabel": "Idioma",
     "conversation": {
@@ -5287,8 +5288,8 @@
     "saving": "Guardando…"
   },
   "facetDomains": {
-    "title": "Soluciones por dominio",
-    "subtitle": "Cada dominio planificado como una entrada, agrupado por línea de producto. El acceso se etiqueta según lo que realmente obtiene un navegador; las tarjetas de interfaz de herramientas / API son invocables por agentes: pruébalas en una línea en el sandbox de demostración.",
+    "title": "Dominios de capacidades",
+    "subtitle": "Vista de dominios de capacidades agrupada por línea de producto. Cada dominio muestra sus Ability versionadas publicadas; las declaraciones de blueprint sin construir solo aparecen como brechas planificadas.",
     "access": {
       "public": "Abrir",
       "login": "Iniciar sesión",
@@ -5303,7 +5304,7 @@
     },
     "errorLoad": "El catálogo de dominios no está disponible ahora mismo.",
     "notFound": "Dominio no encontrado.",
-    "backAll": "← Todas las soluciones por dominio"
+    "backAll": "← Todos los dominios de capacidades"
   },
   "facetMine": {
     "title": "Mis publicaciones",
@@ -8921,17 +8922,18 @@
     "resources": "Recursos",
     "dashboards": "Paneles",
     "console": "Consola",
-    "consoleHint": "Estudio, equipos, infraestructura, permisos, comunicación y ajustes",
-    "groupHint": "Más entradas de este grupo"
+    "consoleHint": "Construcción Tide, observabilidad, acceso externo, permisos y comunicación",
+    "groupHint": "Más entradas de este grupo",
+    "solutions": "Soluciones"
   },
   "facetHome": {
     "title": "Espacio de trabajo",
     "greeting": "Bienvenido de nuevo, {{email}}",
-    "subtitle": "Tus paneles, capacidades y datos empiezan aquí. El ensamblaje está en Recursos; la operación y el gobierno en Consola.",
+    "subtitle": "Parte del trabajo y los resultados actuales y entra en capacidades y soluciones. La construcción está en Construcción Tide; la operación y el gobierno en Consola.",
     "actions": {
       "dashboards": "Abrir paneles",
       "abilities": "Explorar capacidades",
-      "packs": "Mercado de agentes"
+      "packs": "Mercado de soluciones"
     },
     "stats": {
       "label": "De un vistazo",

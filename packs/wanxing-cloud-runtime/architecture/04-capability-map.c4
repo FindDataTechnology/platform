@@ -1,5 +1,5 @@
 // 04 · 能力 / 系统图（LikeC4 canonical 真源）
-// 领域：萬星（Wanxing · AI 原生云端基础设施）（wanxing）｜ 项目：wanxing-cloud-runtime ｜ rev: 1 ｜ 更新：2026-12-28
+// 领域：万星（Wanxing · AI 原生云端基础设施）（wanxing）｜ 项目：wanxing-cloud-runtime ｜ rev: 1 ｜ 更新：2026-12-28
 // 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
 // 读图顺序：L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界
 
@@ -22,7 +22,7 @@ model {
     description '按登记入口/MCP 调用领域能力；不越过 allowTools、凭据与 05 边界'
   }
 
-  sys = system '萬星（Wanxing · AI 原生云端基础设施） · 领域系统' {
+  sys = system '万星（Wanxing · AI 原生云端基础设施） · 领域系统' {
     description 'AI 原生的云端基础设施：负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行 纳管到同一个平面。'
     metadata {
       slot 'capability-map'
@@ -50,7 +50,7 @@ model {
 
     l1 = layer 'L1 · ENTRY｜入口与触发' {
       description '目录入口、MCP / 工作区与外部 harness 接入面'
-      e_main = entry '萬星' {
+      e_main = entry '万星' {
         description 'web · https://wanxing.finddatatech.cloud/'
       }
       e_mcp = entry 'MCP / Harness 接入面' {
@@ -60,7 +60,7 @@ model {
 
     l2 = layer 'L2 · CAPABILITIES｜领域能力装配' {
       description 'packs / skills / abilities 按请求装配；能力目录与工具有效性以源为准'
-      cap_main = capability '萬星机群运营团队' {
+      cap_main = capability '万星机群运营团队' {
         description '领域主能力'
       }
       cap_support = capability '领域任务编排' {
@@ -118,7 +118,7 @@ model {
 
 views {
   view capability {
-    title '萬星（Wanxing · AI 原生云端基础设施） · 五层能力与边界'
+    title '万星（Wanxing · AI 原生云端基础设施） · 五层能力与边界'
     description 'L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界；对应 metadata.domain_mapping'
     include user, agent, sys.**
   }

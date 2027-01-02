@@ -67,7 +67,7 @@ import { registerErpProxyRoutes } from "../server/routes/erp-proxy.js";
 import { registerDomainOpsRoutes } from "../server/routes/domain-ops.js";
 import { isBusinessRole } from "../server/roles.js";
 // wanxing mount 摘挂（unify-wanxing-a2a-face 4.x）：卡片/目录/管理路由的唯一出面
-// 是萬星 facade（wanxing.finddatatech.cloud，fd-wanxing 仓）；platform 域不再挂载。
+// 是万星 facade（wanxing.finddatatech.cloud，fd-wanxing 仓）；platform 域不再挂载。
 import { registerZhiyuRoutes } from "./zhiyu/index.js";
 import { createServingResolver } from "./serving-resolver.js";
 import { createAccountRoomSeeder } from "./account-room-seeder.js";
@@ -239,7 +239,7 @@ if (cellRegistryDb) {
 }
 
 // Cell fleet telemetry (unify-wanxing-management-plane): read-only short-term
-// execution visibility for the 萬星 board. The gateway samples each live
+// execution visibility for the 万星 board. The gateway samples each live
 // cell's task stats and relays cell_stats to the fleet ingest — inert without
 // FLEET_INGEST_URL/TOKEN (zero behavior change), and one-directional by
 // construction: no control action rides this channel into a cell.
@@ -484,14 +484,14 @@ app.get("/domains.json", (_req, res) => {
 // revalidates, content-hashed build output lives forever — one leaf module
 // owns the rule so the single-process server cannot drift from it.
 // index: false —— 让「/」也走下面的 SPA 兜底路由，否则 express.static 会把
-// dist/index.html 原样吐出去，匿名访客照样挂萬星副驾、也拿不到 Vary: Cookie。
+// dist/index.html 原样吐出去，匿名访客照样挂万星副驾、也拿不到 Vary: Cookie。
 // 其余静态文件（含 /index.html 这个具体文件名）行为不变。
 app.use(express.static(WEB_DIST, { index: false, setHeaders: (res, filePath) => applySpaHeaders(res, filePath) }));
 // zhiyu/embed + zhiyu/join + zhiyu/widget are gateway-served lanes with their
 // OWN headers (dynamic CSP, loader MIME) — the SPA fallback must not swallow
 // them before the zhiyu module answers. The member-facing /zhiyu page route
 // stays on the SPA fallback in the same breath.
-// 登录页壳：去掉萬星跨线副驾 loader。匿名访客第一屏不挂副驾（没有产品线界面），
+// 登录页壳：去掉万星跨线副驾 loader。匿名访客第一屏不挂副驾（没有产品线界面），
 // 也不该为它多拉 wanxing 两个脚本 ≈119KB（同 zhiyu 访客车道的裁剪口径）。
 app.get(/^\/login\/?$/, (_req, res) => {
   res.setHeader("Cache-Control", SHELL_CACHE_CONTROL);
@@ -1363,12 +1363,12 @@ if (facetBase) {
 // this process imports gateway/wanxing anymore.
 
 // ── Zhiyu room kernel (add-zhiyu-room) ──────────────────────────────────────
-// 萬星·智语 phase 1: multi-human × multi-agent rooms. Lives at the gateway
+// 万星·智语 phase 1: multi-human × multi-agent rooms. Lives at the gateway
 // because rooms are cross-user objects (cells are per-user); owns the whole
 // /api/zhiyu prefix before the cell-proxy catch-all. Agent seats dispatch
 // onto the registry-proxy a2a lane, resolving deployments straight from the
 // packs internal API (unify-wanxing-a2a-face 4.1 解耦：不再经 wanxing mount 的
-// bookkeeping——該 mount 的卡片/目录/管理路由已摘挂至萬星 facade，见
+// bookkeeping——該 mount 的卡片/目录/管理路由已摘挂至万星 facade，见
 // FindDataTechnology/fd-wanxing；本进程不再 import gateway/wanxing）。
 const zhiyuLane = createZhiyuAgentLane({
   packsInternalBase: () =>

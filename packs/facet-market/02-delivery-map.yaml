@@ -1,15 +1,15 @@
 # 02 · 产品交付图（canonical 真源；PNG/HTML 由 render-views.mjs 渲染）
 # 槽位：② 产品交付图 ｜ rev: 2 ｜ 更新：2026-12-28
 # 口径：stage_status / outcome_status 定义见 05-glossary-and-rules.yaml
-# v2 纠偏：FACET = Multi-Harness × Multi-Agent 编排与长期协作平台；市场是供给入口面，不是主链路。
+# v2 纠偏：千面（FACET） = Multi-Harness × Multi-Agent 编排与长期协作平台；市场是供给入口面，不是主链路。
 
 schema: "delivery-map/1"
 slot: "delivery-map"
 project: "facet-market"
 rev: 2
 updated: "2026-12-28"
-eyebrow: "领域解决方案 · 谦面 FACET / facet"
-title: "FACET · Multi-Harness × Multi-Agent 编排与长期协作 · 产品交付图"
+eyebrow: "领域解决方案 · 千面 / facet"
+title: "千面 · Multi-Harness × Multi-Agent 编排与长期协作 · 产品交付图"
 sub: "从目标/工作卡出发：按目标、岗位、权限与预算装配最小充分能力集 → 交给任意已安装 harness/agent 执行 → 独立验证与证据归因 → 工作叙事与同源上下文包交付；市场只是供给入口面。\n主链路：目标与工作卡 → 能力装配 → Harness 执行与独立验证 → 叙事与交付 → 边界异常；状态枚举全部命中 05 口径表。"
 inputs:
   label: "输入"
@@ -22,7 +22,7 @@ inputs:
       tone: "slate"
     - text: "证据：12+ 核心蓝图与 docs/facet-work-nodes；线上未实测（如实标注）"
       tone: "green"
-  guard: "边界：FACET 不是智能体市场，不只是单家 harness 壳；不替代权威执行账本，不造第二套权限/IM/记忆"
+  guard: "边界：千面不是智能体市场，不只是单家 harness 壳；不替代权威执行账本，不造第二套权限/IM/记忆"
 footer_source: "sources/research/facet.md（2026-12-28） · 核心蓝图群（facet-core v39 / capability-assembly v10 / long-term-collaboration v23 / goal-driven-self-iteration v2 / harness-context-control v3 / agent-rbac v40 / agent-communication v2） · 本包 01/05/06"
 stations:
   - id: "entry"
@@ -50,7 +50,7 @@ stations:
       - "能力原子：成本 / 触发 / 依赖 / 权限 / 岗位 / 验证器"
       - "装配快照：capability-set/1 随工作卡固化入账"
       - "权限：每个能力的权限走 agent RBAC 统一裁决（主体×动作×资源，deny 优先）"
-      - "不按团队静态隔离 skills + MCP；能力由 FACET 装配注入"
+      - "不按团队静态隔离 skills + MCP；能力由千面装配注入"
     exits:
       kind: "stage"
       states:
@@ -90,7 +90,7 @@ stations:
     command: "边界：不是智能体市场；不替代权威执行账本；不造第二套权限/IM/记忆"
     desc: "缺 harness/凭据、能力装配失败、权限拒绝、证据缺失、超预算或不可逆操作时必须如实收场：走 blocked / degraded / out_of_scope，不补造、不静默成功、不把规划口径写成线上实测。"
     outputs:
-      - "边界：市场（facet-market）只是供给入口面，不是 FACET 全部"
+      - "边界：市场（facet-market）只是供给入口面，不是千面全部"
       - "边界：不替代 Goal Loop / Tide change / Facet work kernel / fleet 值守等权威执行系统"
       - "边界：不做第二套权限引擎 / IM / 话题 / 记忆账本；Mattermost 已退役"
       - "边界：不做付费与结算（本期）；不做自动部署或不可逆操作；不做模型训练/微调流水线"
@@ -141,7 +141,7 @@ key_numbers:
 boundary:
   title: "明确不做"
   items:
-    - "不是「智能体市场」：市场只是供给/发现/安装入口面，不是 FACET 核心目的"
+    - "不是「智能体市场」：市场只是供给/发现/安装入口面，不是千面核心目的"
     - "不是单家 harness 的壳；不修改 ACP 协议本体；不做跨 harness 统一模型映射"
     - "不替代 Goal Loop / Tide change store / Facet work kernel / fleet 值守等权威执行/调度系统"
     - "不做第二套权限 / IM / 话题 / 记忆账本；不做按团队静态隔离复制 skills/MCP"

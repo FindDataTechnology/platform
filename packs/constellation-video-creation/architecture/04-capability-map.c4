@@ -60,7 +60,7 @@ model {
 
     l2 = layer 'L2 · CAPABILITIES｜领域能力装配' {
       description 'packs / skills / abilities 按请求装配；能力目录与工具有效性以源为准'
-      cap_main = capability '萬星 · 本地内容发布套件' {
+      cap_main = capability '万星 · 本地内容发布套件' {
         description '领域主能力'
       }
       cap_support = capability '领域任务编排' {

@@ -44,16 +44,42 @@ export function registerDashboardRoutes(
   }
   const authorizer = rbacStore ? createDashboardAuthorizer({ store: rbacStore }) : null;
 
-  function buildPayloadForRequest(req, { packs, store, error } = {}) {
-    const payload = buildDashboardCatalogPayload({
+  // 一次 /api/dashboards 要把 27 份看板 spec（内置板 + 每块板的 widget 与数据源）
+  // 全量重建一遍。这份目录与"谁在看"无关，只有已装包会改它，所以按包签名记忆
+  // 一小段时间，让连点、并发与页面重新挂载共用同一次构建。
+  const CATALOG_BUILD_TTL_MS = Number(process.env.FACET_DASHBOARD_CATALOG_TTL_MS || 10000) || 0;
+  const catalogMemo = { at: 0, key: "", payload: null };
+  const packsSignature = (packs) =>
+    (packs ?? [])
+      .map((p) => `${p?.id ?? p?.packId ?? p?.pack_id ?? ""}@${p?.version ?? ""}#${p?.installedAt ?? p?.installed_at ?? ""}`)
+      .join(",");
+
+  function buildBasePayload(packs, extra = {}) {
+    return buildDashboardCatalogPayload({
       builtins,
       packs: packs ?? [],
       now: Date.now(),
       workspaceUrl: process.env.FACET_PLATFORM_WORKSPACE || undefined,
       workbenchUrls: platformWorkbenchUrlOverrides(process.env),
-      ...(store ? { store } : {}),
-      ...(error ? { error } : {}),
+      ...extra,
     });
+  }
+
+  function basePayloadFor(packs) {
+    const key = packsSignature(packs);
+    const now = Date.now();
+    if (CATALOG_BUILD_TTL_MS > 0 && catalogMemo.payload && catalogMemo.key === key && now - catalogMemo.at < CATALOG_BUILD_TTL_MS) {
+      return catalogMemo.payload;
+    }
+    const payload = buildBasePayload(packs);
+    catalogMemo.at = Date.now();
+    catalogMemo.key = key;
+    catalogMemo.payload = payload;
+    return payload;
+  }
+
+  function buildPayloadForRequest(req, { packs, store, error } = {}) {
+    const payload = store || error ? buildBasePayload(packs ?? [], { ...(store ? { store } : {}), ...(error ? { error } : {}) }) : basePayloadFor(packs ?? []);
     if (!authorizer) return payload;
     return authorizer.filterDashboards({
       req,
@@ -69,6 +95,22 @@ export function registerDashboardRoutes(
       },
     }));
   }
+
+  function catalogForCurrentStore() {
+    if (!dbImpl.isDbReady()) return buildBasePayload([]);
+    return basePayloadFor(dbImpl.listInstalledPacks());
+  }
+
+  // 开机就把这份目录构建一次（不占请求路径），首个页面挂载直接命中记忆。
+  const warmTimer = setTimeout(() => {
+    try {
+      catalogForCurrentStore();
+    } catch {
+      // 预热失败不影响任何请求：真实请求会自己重建。
+    }
+  }, 0);
+  if (typeof warmTimer?.unref === "function") warmTimer.unref();
+
 
   app.get("/api/dashboards", async (req, res) => {
     const user = resolveUser(req);
@@ -116,13 +158,7 @@ export function registerDashboardRoutes(
 
     let payload;
     try {
-      payload = buildDashboardCatalogPayload({
-        builtins,
-        packs: dbImpl.isDbReady() ? dbImpl.listInstalledPacks() : [],
-        now: Date.now(),
-        workspaceUrl: process.env.FACET_PLATFORM_WORKSPACE || undefined,
-        workbenchUrls: platformWorkbenchUrlOverrides(process.env),
-      });
+      payload = catalogForCurrentStore();
     } catch (err) {
       return res.status(503).json({ ok: false, error: "dashboard_catalog_unavailable", detail: String(err?.message ?? err).slice(0, 160) });
     }
@@ -179,13 +215,7 @@ export function registerDashboardRoutes(
 
     let dashboard = null;
     try {
-      const payload = buildDashboardCatalogPayload({
-        builtins,
-        packs: dbImpl.isDbReady() ? dbImpl.listInstalledPacks() : [],
-        now: Date.now(),
-        workspaceUrl: process.env.FACET_PLATFORM_WORKSPACE || undefined,
-        workbenchUrls: platformWorkbenchUrlOverrides(process.env),
-      });
+      const payload = catalogForCurrentStore();
       dashboard = (payload.dashboards ?? []).find((d) => d.key === dashboardKey || d.id === dashboardKey) ?? null;
     } catch {
       dashboard = null;

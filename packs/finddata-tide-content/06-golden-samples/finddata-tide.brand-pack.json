@@ -3,7 +3,7 @@
   "id": "finddata-tide",
   "version": "0.1.0",
   "status": "approved",
-  "owner": "寻数科技 / FACET / Tide",
+  "owner": "寻数科技 / 千面（FACET） / Tide",
   "updated_at": "2026-12-27",
   "brand": {
     "name_zh": "寻数科技",
@@ -18,13 +18,13 @@
       {
         "level": 2,
         "name": "FACET",
-        "role": "比单一 Coding 产品更丰富内涵的平台/基础设施层；对外正式定义、边界与固定介绍未取得：待官方口径。不得把 Tide 等同于 FACET 全部。",
+        "role": "比单一 Coding 产品更丰富内涵的平台/基础设施层；对外正式定义、边界与固定介绍未取得：待官方口径。不得把 Tide 等同于千面全部。",
         "status": "pending_official_definition"
       },
       {
         "level": 3,
         "name": "Tide",
-        "role": "寻数面向 Coding 的解决方案：企业级 Multi-Harness × BDD 开发解决方案，不是 FACET 全部。",
+        "role": "寻数面向 Coding 的解决方案：企业级 Multi-Harness × BDD 开发解决方案，不是千面全部。",
         "status": "user_confirmed"
       }
     ],
@@ -49,10 +49,10 @@
       ],
       "forbidden_claims": [
         "「AI 很会回答问题，但靠什么把事做完？」作为开场钩子（v4 旧片开场，用户明确认为过于通用，已废弃）。",
-        "把 Tide 说成 FACET 或寻数的全部（必须保留品牌/产品层级）。",
+        "把 Tide 说成千面或寻数的全部（必须保留品牌/产品层级）。",
         "内部口径「18 槽位」等不得出现在对外物料。",
         "未提供来源的客户案例、性能倍率、排名或「全球第一」；用户原话是「全球一流」，不得升级为绝对化排名。",
-        "未取得的官方 Logo、品牌手册或 FACET 定义不得编造。"
+        "未取得的官方 Logo、品牌手册或千面定义不得编造。"
       ]
     }
   },

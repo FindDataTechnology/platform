@@ -922,7 +922,7 @@ function CiyuanSection({ layer, onRefresh }: { layer: InfraLayer; onRefresh?: ()
 
   if (!baseUrl) {
     return (
-      <Card title={lt("词元只读观测")} subtitle={lt("FACET 第七层：只读纳管，写操作回词元工作台")}>
+      <Card title={lt("词元只读观测")} subtitle={lt("千面（FACET）第七层：只读纳管，写操作回词元工作台")}>
         <EmptyHint>
           {layer.status === "unconfigured"
             ? lt("未配置词元地址：设置 FACET_CIYUAN_URL（本地可运行 sub2api/deploy/facet-local.sh up）后重新连接；这里不展示伪造的词元数据。")
@@ -964,7 +964,7 @@ function CiyuanSection({ layer, onRefresh }: { layer: InfraLayer; onRefresh?: ()
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <Chip tone="green">{lt("只读")}</Chip>
-              <span>{lt("词元独立进程；FACET 不复制计费/用量真源，不在此修改账号或 Key。")}</span>
+              <span>{lt("词元独立进程；千面不复制计费/用量真源，不在此修改账号或 Key。")}</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-left text-sm" data-testid="infra-ciyuan-accounts">
@@ -1025,7 +1025,7 @@ function CiyuanSection({ layer, onRefresh }: { layer: InfraLayer; onRefresh?: ()
 
         <Card title={lt("治理边界")} subtitle={lt("与架构口径对齐：词元保持独立服务")}>
           <ul className="space-y-2 text-sm leading-relaxed text-muted-foreground">
-            <li>{lt("• 词元是独立服务，FACET 只按契约只读纳管，不把进程与数据并入 FACET。")}</li>
+            <li>{lt("• 词元是独立服务，千面只按契约只读纳管，不把进程与数据并入千面。")}</li>
             <li>{lt("• 账号、余额、Key、语音凭证等写动作仍在词元工作台完成。")}</li>
             <li>{lt("• 词元计量与账单真源仍在词元内部；本层不维护第二套计费数据。")}</li>
             <li>

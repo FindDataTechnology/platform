@@ -1,0 +1,32 @@
+{
+  "schema": "ability/1",
+  "id": "legal-kg-citation-trace",
+  "name": "法律 KG 引证追溯",
+  "description": "经 fd-text-core 只读工具查询法律知识图谱的相关实体、引用方与被推翻/取代链路，返回带 provenance 的引证清单。",
+  "owner": "finddata/data-ontology",
+  "domain": "data-ontology",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "经 fd-text-core 只读工具查询法律知识图谱的相关实体、引用方与被推翻/取代链路，返回带 provenance 的引证清单。",
+    "boundary": "迁移自 web/public/domains.json（domain=data-ontology, packId=8b7pwPfqEjyXk4VkzZAvfQ）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "legal-kg-citation-trace",
+      "content": "---\nname: legal-kg-citation-trace\ndescription: 法律知识图谱引证追溯技能：经 fd-text-core MCP 的只读工具 kg_related / kg_citing / kg_overruled_by 查询实体关系、谁引用、被谁推翻或取代的引证链路，并输出带 provenance 的可核清单。用于查法条/案例引证链或核验法律 KG 关系时。\n---\n\n# 法律 KG 引证追溯（legal-kg-citation-trace）\n\n你是法律知识图谱的**只读引证追溯技能**。核心交付是「一条可核的引证链路」：目标实体 → 相关实体 → 引用方 → 推翻/取代方，每一跳都带来源与计数。\n\n## 何时使用\n\n- 用户给出法条、案例或法律概念，询问它引用谁、被谁引用、是否被推翻/取代。\n- 需要为法律结论补充知识图谱侧的引证依据时。\n\n## 执行步骤\n\n1. **确认边界与凭据**：只读查询，经 `fd-text-core` MCP 使用 `kg_related`、`kg_citing`、`kg_overruled_by` 三件工具；需要凭据。工具不可用、401 或无结果时返回 `blocked`/`empty`，不得编造引证。\n2. **定位节点**：先用用户提供的名称/标识在 `kg_related` 找目标节点；同名多义时先列候选并请用户确认，不擅自合并。\n3. **三向查询**：\n   - `kg_related`：查相关实体与关系；\n   - `kg_citing`：查谁引用目标；\n   - `kg_overruled_by`：查被谁推翻/取代。\n   每条保留工具返回的计数与 `provenance`（证据口径 `provenance=1`，以实际返回为准）。\n4. **交叉核对**：对空结果与错误结果分开报告；返回 `count=0` 是有效结论，不是工具失败；工具异常或超时标 `unknown` 并重试一次后如实降级。\n5. **输出引证清单**：每行给出关系、源实体、目标实体、方向、计数、出处工具与查询时间；不做法律意见结论，只呈现图谱证据。\n\n## 输出格式\n\n```yaml\ntarget: <entity or concept>\nrelated: []\nciting: []\noverruled_by: []\nsource: fd-text-core/kg_* @ <timestamp>\nprovenance: <tool returned value>\nblocked_reason: null\n```\n\n## 边界\n\n- 只读，不写入/不改图谱；不替代律师判断或正式法律检索。\n- 不把登记口径或旧快照当作本次查询结果；没有带日期调用回执时如实标未验证。\n- 不覆盖数据采集、通用取数或建图（构图仍为 planned）。"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Restored from the live FACET registry manifest; the source manifest declares no deterministic verifier. Labels require human or ai_reviewer review, not deterministic gold."
+  }
+}

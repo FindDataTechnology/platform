@@ -1,16 +1,16 @@
 # 01 · 项目一页纸
 
 > 槽位：① 项目一页纸 ｜ rev: 2 ｜ 更新：2026-12-28 ｜ 状态：draft
-> 领域 `facet`（FACET · Multi-Harness × Multi-Agent 编排与长期协作）｜ 项目 `facet-market`（packId 沿用历史 id）｜ canonical domain `facet`
+> 领域 `facet`（千面（FACET） · Multi-Harness × Multi-Agent 编排与长期协作）｜ 项目 `facet-market`（packId 沿用历史 id）｜ canonical domain `facet`
 > 一级依据：`sources/research/facet.md`（2026-12-28 领域调研档案）｜ 核心证据：`facet-core` v39、`facet-capability-assembly` v10、`long-term-collaboration` v23、`goal-driven-self-iteration` v2、`harness-context-control` v3、`agent-rbac` v40、`agent-communication` v2、`facet-steward-team` v3、`team-builder` v4、`work-narrative` v1、`docs/facet-work-nodes.md`、`docs/fix-log.md` 等
 > 目录/市场快照：`sources/domains.json#facet`（2026-12-26T21:35:20+00:00，仅作供给入口面证据）
 
 ## 一句话定位
 
-**FACET 是 AI-native、Multi-Harness × Multi-Agent 的编排与长期协作平台**：把任意已安装的 harness（ACP 可接入的编码/对话 agent 等）与 agent 团队，统一编排到同一套**目标 / 工作 / 能力装配 / 权限 / 验证 / 记忆与叙事**机制上，让个人、团队与企业把跨天、跨月、跨 harness 的长期工作持续推进下去。
+**千面是 AI-native、Multi-Harness × Multi-Agent 的编排与长期协作平台**：把任意已安装的 harness（ACP 可接入的编码/对话 agent 等）与 agent 团队，统一编排到同一套**目标 / 工作 / 能力装配 / 权限 / 验证 / 记忆与叙事**机制上，让个人、团队与企业把跨天、跨月、跨 harness 的长期工作持续推进下去。
 
-- **用户口径（2026-12-28）**：「做 FACET 的时候，你好像完全没有理解 FACET 的核心目的到底是什么。FACET 应该是 Multi-Harness、Multi-Agent 的编排。」
-- **市场的位置**：`facet-market` 只是 FACET 的**供给/发现/安装入口面**（免登浏览 pack、按物种/分类筛选、`facet install`）——它很重要，但不是 FACET 的核心目的；v1 把市场当全部是定位错误。
+- **用户口径（2026-12-28）**：「做千面的时候，你好像完全没有理解千面的核心目的到底是什么。千面应该是 Multi-Harness、Multi-Agent 的编排。」
+- **市场的位置**：`facet-market` 只是千面的**供给/发现/安装入口面**（免登浏览 pack、按物种/分类筛选、`facet install`）——它很重要，但不是千面的核心目的；v1 把市场当全部是定位错误。
 
 ## 为什么做（Problem）
 
@@ -28,11 +28,11 @@
 | 个人用户 / 任务负责人 | 写一次目标就能持续迭代；在驾驶舱看懂进展、待拍板项；主理人团队帮发现/安装团队、排计划、给证据化建议 |
 | Agent 团队 / 岗位 | 拿到与当前目标匹配的最小能力集与同源上下文，跨 harness 执行、留证据、可归因；按岗位声明记忆/通知/知库/RBAC |
 | 企业管理员 / 权限负责人 | 权限可收窄、可撤销、可审计；按企业/角色配置信息密度、通知节奏、升级 SLA、语言与上下文预算 |
-| 任何已安装的 harness | 经 ACP 接入 FACET #/chat 与工作卡；真实握手拿到模型/思考力度/上下文；接手长期任务时拿到目标、阶段、决策、标准版本、证据与记忆 |
+| 任何已安装的 harness | 经 ACP 接入千面 #/chat 与工作卡；真实握手拿到模型/思考力度/上下文；接手长期任务时拿到目标、阶段、决策、标准版本、证据与记忆 |
 | Pack 作者 / 供给方 | 把 skill/MCP/knowledge/tool 声明为可计算能力原子并上架；被装配器选中/延后/排除可解释 |
-| 市场访客 / 安装者（子集） | 免登浏览在架 pack、按物种/分类筛选、订阅安装进壹座或命令行 harness（市场面职责，不是 FACET 全部） |
+| 市场访客 / 安装者（子集） | 免登浏览在架 pack、按物种/分类筛选、订阅安装进壹座或命令行 harness（市场面职责，不是千面全部） |
 
-- **不适合**：把 FACET 当单家 harness 壳的人；要求 FACET 替代 Tide 调度/通用 IM/第二套权限或记忆系统的人；要求把团队静态隔离成 skills/MCP 清单的人。
+- **不适合**：把千面当单家 harness 壳的人；要求千面替代 Tide 调度/通用 IM/第二套权限或记忆系统的人；要求把团队静态隔离成 skills/MCP 清单的人。
 
 ## 做成什么样（Outcomes）
 
@@ -52,11 +52,11 @@
 
 ## 边界（Out of scope）
 
-- **不是「智能体市场」**：市场只是供给/发现/安装入口面；不得用市场浏览/筛选/订阅替代 FACET 编排与长期协作的核心叙述。
+- **不是「智能体市场」**：市场只是供给/发现/安装入口面；不得用市场浏览/筛选/订阅替代千面编排与长期协作的核心叙述。
 - **不是单家 harness 的壳**：不绑定豆包/Claude Code/Codex 等某一 harness；不修改 ACP 协议本体；不做跨 harness 统一模型重写/映射（模型值以各 harness 真实握手为准）。
-- **不替代权威执行/调度系统**：不替代 Goal Loop、Tide change store、Facet work kernel、fleet 值守；FACET 提供统一编排控制面、能力装配、权限、叙事与上下文包，消费其权威事实。
+- **不替代权威执行/调度系统**：不替代 Goal Loop、Tide change store、Facet work kernel、fleet 值守；千面提供统一编排控制面、能力装配、权限、叙事与上下文包，消费其权威事实。
 - **不新建第二套权限 / IM / 话题 / 记忆账本**：不新建通用 IM/群聊平台（不找回已退役 Mattermost）；权限复用 `lib/rbac-decision.js`；长期话题复用 gateway/zhiyu；任务义务与拍板归 `agent_messages`；不把原始聊天记录整体灌入知识库/永忆。
-- **不做按团队静态隔离 / 复制 skills 与 MCP**：能力由 FACET 按目标装配注入，要取代的就是静态隔离这条路。
+- **不做按团队静态隔离 / 复制 skills 与 MCP**：能力由千面按目标装配注入，要取代的就是静态隔离这条路。
 - **不做付费与结算（本期）**：市场只做发现与安装入口；付费/计量另立。
 - **不做可编辑/写操作叙事看板**：Work Narrative 只读权威台账 + 同步/已读/摘要/导出；不调用模型生成无证据状态/指标/摘要（里程碑/周报用确定性模板 + 事件证据引用）。
 - **不做自动部署或不可逆操作**：`autonomy.allowIrreversible/allowDeploy` 为 true 直接拒绝；模型训练/微调流水线不做（数字分身只做可测的全景记忆+偏好+委托基础）。
@@ -65,7 +65,7 @@
 
 | 项 | 值 |
 |---|---|
-| canonical 领域 / 条线 | `facet` · 谦面 Facet（`facet`） |
+| canonical 领域 / 条线 | `facet` · 千面 Facet（`facet`） |
 | 领域本质 | AI-native、Multi-Harness × Multi-Agent 编排与长期协作平台（市场是供给面） |
 | 核心蓝图群（版本） | `facet-core` v39（2026-12-25）；`facet-capability-assembly` v10（2026-12-28）；`long-term-collaboration` v23（2026-12-27）；`goal-driven-self-iteration` v2（2026-12-26）；`harness-context-control` v3（2026-12-25）；`agent-rbac` v40（2026-12-27）；`agent-communication` v2（2026-12-25）；`facet-steward-team` v3（2026-12-24）；`team-builder` v4（2026-12-26）；`work-narrative` v1（2026-12-26）；`facet-market` v4（2026-12-16） |
 | 关键机制 | capability-set/1 能力装配；ACP 真实握手；Facet work `run-card/1` 多节点；Goal Loop `goal-loop/1`；Work Narrative + context pack；agent RBAC 统一裁决；agent_messages 单一账本 |

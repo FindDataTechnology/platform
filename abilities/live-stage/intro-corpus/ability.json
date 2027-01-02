@@ -2,15 +2,26 @@
   "schema": "ability/1",
   "id": "intro-corpus",
   "name": "三段式对象化讲解",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "domain": "serious-social",
   "summary": "把产品介绍从现场生成变成调用带版本的固定语料对象：输入场景名与观众问题，输出 hook+body+cta 三段式回答与配套舞台意图。",
   "contract": {
     "input": "answer(text, user, scene)：text=观众/参会者提问；user=发言者；scene=语料场景名（live / hall / booth…），由 active.json 映射到版本化语料文件。",
     "output": "{ speech, bodyOnly, intent, id, cat, tier, recipe, kind, version, file, followupNo? }；命中对象时 intent 为 browse:/web:/qr/video:；未命中返回 followup 编号，不现场编造。",
     "boundary": "只负责问答与演示意图决策；不执行舞台动作、不合成语音、不内联产品页面或演示脚本。数据根由 LIVE_CONTENT 指定，待补登记由 LIVE_FOLLOWUPS 指定。",
-    "verifiers": ["ability/test-ability-contract.mjs"]
+    "verifiers": [
+      "ability/test-ability-contract.mjs"
+    ]
   },
-  "consumers": ["brain.mjs", "meet.mjs"],
-  "exposes": ["ability.json", "SPEC.md", "index.mjs"]
+  "consumers": [
+    "brain.mjs",
+    "meet.mjs"
+  ],
+  "exposes": [
+    "ability.json",
+    "SPEC.md",
+    "index.mjs"
+  ],
+  "permissions": [],
+  "description": "把产品介绍从现场生成变成调用带版本的固定语料对象：输入场景名与观众问题，输出 hook+body+cta 三段式回答与配套舞台意图。"
 }

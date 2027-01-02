@@ -17,15 +17,21 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY dsh-matrix/package.json dsh-matrix/package-lock.json dsh-matrix/.npmrc dsh-matrix/prune.json dsh-matrix/prune.mjs /tmp/dsh-matrix/
 COPY dsh-matrix/samples /tmp/dsh-matrix/samples
 COPY dsh-profile-template/package.json dsh-profile-template/pnpm-workspace.yaml dsh-profile-template/cordis.yml dsh-profile-template/cordis.patch.yml /tmp/dsh-profile/
+# dsh 树的平台补丁（dsh-mcp-client 未确认关闭后不重连，2026-12-08 线上实证）：旧平台
+# 镜像在 builder 里对 /opt/dsh 打过；拆到独立镜像后补丁必须跟 dsh 树一起走（ability-cloud-split 2.3）。
+COPY scripts/apply-dsh-patches.mjs /tmp/dsh-patch/scripts/apply-dsh-patches.mjs
+COPY patches /tmp/dsh-patch/patches
 
 RUN mkdir -p /opt/dsh /opt/dsh-home/profiles/platform \
     && cp /tmp/dsh-matrix/package.json /tmp/dsh-matrix/package-lock.json /tmp/dsh-matrix/.npmrc /opt/dsh/ \
     && cp -r /tmp/dsh-matrix/samples /opt/dsh/samples \
     && (cd /opt/dsh && NODE_OPTIONS=--max-old-space-size=8192 npm ci) \
     && node /tmp/dsh-matrix/prune.mjs --tree /opt/dsh \
+    && node /tmp/dsh-patch/scripts/apply-dsh-patches.mjs --tree /opt/dsh \
+    && node /tmp/dsh-patch/scripts/apply-dsh-patches.mjs --tree /opt/dsh --check \
     && cp /tmp/dsh-profile/* /opt/dsh-home/profiles/platform/ \
     && ln -s /opt/dsh/node_modules /opt/dsh-home/profiles/platform/node_modules \
-    && rm -rf /tmp/dsh-matrix /tmp/dsh-profile \
+    && rm -rf /tmp/dsh-matrix /tmp/dsh-profile /tmp/dsh-patch \
     && chown -R node:node /opt/dsh /opt/dsh-home
 
 RUN mkdir -p /data/sessions && chown -R node:node /data/sessions

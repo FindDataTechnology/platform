@@ -321,7 +321,7 @@ MUST NOT 呈现为读取失败，MUST NOT 呈现为空白面板。
 流转面 SHALL 为一每张卡片提供三项读数：完成时间（从 `flow.stakedAt` 到 `flow.verdict.at` 的耗时）、完成质量（`flow.verdict.outcome`，无裁定为 `unknown`）、完成成本。完成成本 MUST 同时给出：
 
 - **四项 token 分项**：输入、输出、缓存读、缓存写，以及总数；从该卡自己的执行历史求和。
-- **估值 `value_usd`**：四项 tokens × 价目表（本地 `MODEL_PRICE_TABLE` 优先，其次萬星词元 model-pricing）；没有价目行时为 `null`。估值 MUST 标为 estimate，MUST NOT 冒充结算值。
+- **估值 `value_usd`**：四项 tokens × 价目表（本地 `MODEL_PRICE_TABLE` 优先，其次万星词元 model-pricing）；没有价目行时为 `null`。估值 MUST 标为 estimate，MUST NOT 冒充结算值。
 - **USD（结算值）**：MUST 只在能把一次 usage 行**确定归属**给该卡时写出；归属键不足时 MUST 为 `null` 并给出原因。MUST NOT 用「执行时间窗内所有 usage 行之和」充当该卡的结算值——时间窗是相关关系，不是同一关系，同 cell 并发时必然包含他人调用。
 
 三项 MUST 从客观记录算出，MUST NOT 由展示层估算，MUST NOT 用 `0` 代填算不出的项。后台打标 MUST NOT 依赖计费面可达性：计费读面失败 SHALL 只让 USD 降级，MUST NOT 让板面读取失败。

@@ -6,6 +6,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import Database from "better-sqlite3";
+import { createHash } from "node:crypto";
+
+const sha256Hex16 = (s) => createHash("sha256").update(Buffer.from(String(s), "base64url")).digest("hex").slice(0, 16);
 
 const { createOpsService } = await import("../lib/ops-service.js");
 const { generateHolderKey, buildProof, reportBodyHash, bodyHashOf } = await import("../lib/node-identity.js");
@@ -258,4 +261,65 @@ test("requestAction：白名单外的动作一律拒绝，且不写 action.* 事
   assert.equal(noName.code, "ACTION_REQUIRED");
   const rows = db.prepare(`SELECT count(*) AS c FROM node_events WHERE kind LIKE 'action.%'`).get();
   assert.equal(Number(rows.c), 0);
+});
+
+test("心跳账：上报即落 ops_heartbeats，ops.nodes 判为 online（不进调度账本的机器也能被看见）", async () => {
+  const { service, clock, advance } = makeService();
+  const { holder, enrolled } = await enrollNode({ service });
+  const rep = await reportOnce({
+    service,
+    clock,
+    holder,
+    credential: enrolled.credential,
+    events: [{ kind: "heartbeat", subject: NODE }],
+  });
+  assert.equal(rep.ok, true, JSON.stringify(rep));
+
+  const nodes = await service.opsNodes();
+  const self = nodes.data.find((n) => n.nodeId === NODE);
+  assert.ok(self, JSON.stringify(nodes));
+  // 只读调度账本(fleet.work_nodes)时这台机器是"no_heartbeat_ledger"；并读运维心跳账后应判 online
+  assert.equal(self.state, "online");
+  assert.equal(self.heartbeatLedger, "ops.heartbeats");
+  assert.equal(self.evidenceGap, null);
+
+  // 静默超过 staleAfterMs 后必须掉成 silent（在线判定不能只写在注册那一刻）
+  advance(10 * 60 * 1000);
+  const later = await service.opsNodes();
+  assert.equal(later.data.find((n) => n.nodeId === NODE)?.state, "silent");
+});
+
+test("一台机器一份登记：同一 nodeId 重复登记是更新凭据，不新增第二份身份", async () => {
+  const { service } = makeService();
+  await enrollNode({ service });
+  const before = await service.opsIdentities();
+  assert.equal(before.data.filter((i) => i.nodeId === NODE).length, 1);
+
+  // 换一把持有者公钥重新登记（例如机器重装后重新接入）——必须仍是同一行
+  const join2 = await service.issueJoin({ nodeId: NODE, scopes: ["report"] });
+  const holder2 = generateHolderKey();
+  const again = await service.enroll({ joinToken: join2.token, holderSpki: holder2.holderSpki });
+  assert.equal(again.ok, true, JSON.stringify(again));
+
+  const after = await service.opsIdentities();
+  const rows = after.data.filter((i) => i.nodeId === NODE);
+  assert.equal(rows.length, 1, "同一台机器不能有第二份身份");
+  assert.equal(rows[0].holderFingerprint, sha256Hex16(holder2.holderSpki));
+});
+
+test("撤销的机器退出 ops.nodes 清单（历史仍在账本里，不进「现在要看的机器」）", async () => {
+  const { service } = makeService();
+  const { holder, enrolled } = await enrollNode({ service });
+  await reportOnce({
+    service,
+    clock: () => 1_700_000_000_000,
+    holder,
+    credential: enrolled.credential,
+    events: [{ kind: "heartbeat", subject: NODE }],
+  });
+  assert.ok((await service.opsNodes()).data.some((n) => n.nodeId === NODE));
+
+  await service.revoke({ nodeId: NODE, reason: "e2e 演练结束" });
+  const after = await service.opsNodes();
+  assert.equal(after.data?.some((n) => n.nodeId === NODE) ?? false, false, "已撤销节点不应再出现在在线清单");
 });

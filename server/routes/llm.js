@@ -91,7 +91,7 @@ export function registerLlmRoutes(ctx) {
         }
         envProviders.push({
           id: "ciyuan",
-          name: "萬星词元",
+          name: "万星词元",
           baseUrl: baseURL,
           type: "openai-completions",
           hasKey: true,

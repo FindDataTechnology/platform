@@ -44,25 +44,12 @@ test("all four shell views render without a routing provider", async ({ page }) 
   await expect(detail.getByTestId("pack-version-section")).toBeVisible();
   await expect(detail.getByTestId("pack-version-manifest-1")).toBeVisible();
 
-  // mcp: the catalog must mount with its narrative and both tabs
-  // (add-facet-infra-pages). The shell server now wires the e2e registry stub,
-  // so the servers tab carries real stub entries.
-  // #/mcp 并入素材目录后，旧地址落到目录页的 MCP 页签——验它仍能到、
-  // 且服务页签在（旧的独立 MCP 页及其 infra-narrative 已不存在）。
+  // mcp: facet-surface-ia-rework 把旧的素材目录 / MCP 页并入能力目录：
+  // 旧地址 #/mcp 仍可达，canonicalHash 落到 #/abilities（能力目录）。
   await page.goto(`${base}/#/mcp`);
-  await expect(page.getByTestId("catalog-view")).toBeVisible();
-  await expect(page.getByTestId("catalog-tab-mcp")).toHaveAttribute("aria-selected", "true");
-
-  // 目录页的服务页签列出 stub 服务器（unify-material-catalog-page 之后，
-  // 独立的 MCP 深度视图与 skills-catalog 不再存在——这两段旧断言随功能一起退役）。
-  await expect(page.getByTestId("catalog-grid")).toBeVisible();
-  const mcpCard = page.locator('[data-testid^="catalog-card-mcp:"]').first();
-  await expect(mcpCard).toBeVisible();
-
-  // 技能的来源标注在目录页的技能页签上仍要诚实呈现。
-  await page.getByTestId("catalog-tab-skill").click();
-  const skillCards = page.locator('[data-testid^="catalog-card-skill:"]');
-  await expect(skillCards.first()).toBeVisible();
+  await expect(page).toHaveURL(/#\/abilities$/);
+  await expect(page.getByTestId("ability-catalog")).toBeVisible();
+  await expect(page.getByTestId("ability-view-human")).toBeVisible();
 
   // docs (add-facet-docs-view): the three sections render statically, 壹座
   // leads the install tabs, a target page carries the single-sourced facts,
@@ -332,19 +319,21 @@ test("no view scrolls horizontally at 390px, in every locale", async ({ page }) 
   }
 });
 
-// 预览列表以前嵌在 <button> 里（非法内容模型 + 272 字符的可访问名）。
-// 这条只在「全部」页签有数据时成立，因此要等 preview 块真的出现。
-test("catalog preview rows are not nested inside a button", async ({ page }) => {
+// facet-surface-ia-rework 后旧的素材目录（六物种）不再挂载：
+// #/catalog、#/catalog?species=… 与 #/mcp 由 canonicalHash 落到能力目录，
+// 旧物种页签 / 预览列表随目录整体退役。这里钉住旧 hash 的兼容落点与无 404。
+test("legacy catalog hashes land on the ability catalog", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
-  await page.goto(`${base}/#/catalog`);
-  const previews = page.locator('ul[data-testid^="catalog-all-preview-"]');
-  await expect(previews.first()).toBeVisible({ timeout: 20000 });
-  const nested = await page.evaluate(
-    () =>
-      [...document.querySelectorAll('ul[data-testid^="catalog-all-preview-"]')].filter((u) => u.closest("button"))
-        .length,
-  );
-  expect(nested, "preview lists must not live inside a <button>").toBe(0);
+  for (const [from, to] of [
+    ["#/catalog", "#/abilities"],
+    ["#/catalog?species=mcp", "#/abilities?species=mcp"],
+    ["#/mcp", "#/abilities"],
+  ]) {
+    await page.goto(`${base}/${from}`);
+    await expect.poll(() => page.evaluate(() => window.location.hash), { timeout: 10_000 }).toBe(to);
+    await expect(page.getByTestId("ability-catalog")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator("main h1")).toHaveCount(1);
+  }
 });
 
 test("unauthorized deep links fall back to the intro landing", async ({ page }) => {
@@ -610,7 +599,7 @@ test("market refetches when the locale switches, list and open dialog alike", as
   // The card's own testid is stable across the locale switch too.
   const card = page.getByTestId("pack-card-facet-shell-smoke");
   await expect(card).toBeVisible();
-  await expect(card).toContainText("谦面壳冒烟包");
+  await expect(card).toContainText("FACET 壳冒烟包");
 
   // 五槽位卡片 (overhaul-market-catalog-presentation P2): identity seal, name,
   // badges, version, then the PROMISE — the first sentence only, never the
@@ -662,7 +651,7 @@ test("market refetches when the locale switches, list and open dialog alike", as
   // ⑦ version history stays at the content tail (resident section)
   await expect(detail.getByTestId("pack-version-section")).toBeVisible();
   await page.getByTestId("facet-locale-switcher").selectOption("zh-CN");
-  await expect(detail).toContainText("谦面壳冒烟包");
+  await expect(detail).toContainText("FACET 壳冒烟包");
   await page.getByTestId("pack-page-back").click();
 
   expect(pageErrors, pageErrors.join(" | ")).toEqual([]);
@@ -977,26 +966,20 @@ test("the market tiles on a wide viewport and collapses on a narrow one", async 
   expect(overflow.scroll).toBeLessThanOrEqual(overflow.client + 1);
 });
 
-// ── Embedded face navigation (overhaul-facet-shell-ia-and-space D4) ──────────
-// The creation face embeds 壹座's studio page inside a scoped route table. Its
-// back control used to link to /agents?tab=build, a route this host does not
-// serve, so the button was a silent no-op (supply-studio: 不存在静默无操作).
-test("the creation face's back control actually moves the host view", async ({ page }) => {
+// ── Retired studio hash (facet-surface-ia-rework) ────────────────────────────
+// 旧的创作台入口 #/studio 已随 IA 重排退役：canonicalHash 把它落到 Tide 构建，
+// 旧书签不断链，也不再出现 404 / 空白页。
+test("the retired studio hash lands on Tide build", async ({ page }) => {
   await page.route("**/api/whoami", (route) =>
     route.fulfill({ json: { email: "ops@e2e.local", groups: ["creators"], creator: true } }),
   );
+  await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(String(e)));
 
   await page.goto(`${base}/#/studio`);
-  await expect(page.getByTestId("facet-studio-face")).toBeVisible();
-  const back = page.getByTestId("ws-back");
-  await expect(back).toBeVisible();
-
-  await back.click();
-  // The host moved to the market — not a no-op, and not a blank route.
-  await expect(page.getByTestId("pack-market-section")).toBeVisible();
-  await expect(page).toHaveURL(/#\/packs$/);
+  await expect.poll(() => page.evaluate(() => window.location.hash), { timeout: 10_000 }).toBe("#/tide");
+  await expect(page.locator("main h1")).toContainText("Tide 构建");
   expect(pageErrors, pageErrors.join(" | ")).toEqual([]);
 });
 
@@ -1049,10 +1032,10 @@ test("every public view carries exactly one page heading", async ({ page }) => {
     // 入口页的 h1 = entryPlaza.hero.title。2026-12-01 首屏文案随「面向新人」重写为
     // 「智能体能用的能力，这里有人打包好了。」（web/src/locales/<l>/common.json）；测试跟文案走。
     ["#/", "智能体能用的能力"],
-    ["#/packs", "智能体市场"],
-    // #/mcp 已并入素材目录（unify-material-catalog-page）：旧地址仍解析，
-    // 落到目录页并带上它自己的标题与 h1。
-    ["#/mcp", "素材目录"],
+    // 方案市场（facet-surface-ia-rework 后的名称，facetShell.entries.packs）。
+    ["#/packs", "方案市场"],
+    // #/mcp 旧入口经 canonicalHash 落到 #/abilities 能力目录，h1 随视图名。
+    ["#/mcp", "能力目录"],
     ["#/docs", "使用指南"],
   ];
   for (const [hash, title] of EXPECTED) {
@@ -1077,16 +1060,15 @@ test("the document title names the current view in the current locale", async ({
     [
       "zh-CN",
       [
-        titleFor("#/packs", "智能体市场"),
-        // #/mcp 已并入素材目录（unify-material-catalog-page）：旧地址仍可
-        // 解析，但落到的视图与标题都是「素材目录」。
-        titleFor("#/mcp", "素材目录"),
-        titleFor("#/catalog", "素材目录"),
+        titleFor("#/packs", "方案市场"),
+        // #/mcp 与 #/catalog 旧入口都落到 #/abilities，文档标题随之变为「能力目录」。
+        titleFor("#/mcp", "能力目录"),
+        titleFor("#/catalog", "能力目录"),
         titleFor("#/docs", "使用指南"),
         titleFor("#/", "介绍"),
       ],
     ],
-    ["en", [titleFor("#/packs", "Agent market"), titleFor("#/docs", "Guide")]],
+    ["en", [titleFor("#/packs", "Solution market"), titleFor("#/docs", "Guide")]],
   ]) {
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -1105,76 +1087,22 @@ test("the document title names the current view in the current locale", async ({
   }
 });
 
-// ── A blank team document is authorable end to end (complete-team-authoring- ──
-// loop, batch 2's acceptance leg).
-//
-// Before this change a team document created blank could NEVER pass
-// validation: `fleet.members` must be non-empty, and the only editor on the
-// canvas was the three-bucket card, which writes {agents, skills, mcpServers}
-// and has no path into `fleet.members`. The only ways forward were pasting
-// JSON into the document track or seeding from a starter — so "make a team
-// from scratch in the GUI" was structurally unreachable.
-//
-// This leg walks exactly that path in a real browser against the real facet
-// service: new team → add two posts on the canvas → validate → green. It is
-// also batch 1's closure leg: every post added here carries a self-referencing
-// target whose presetId must equal an agents[].id, so a document built this way
-// is exactly what `fleet_preset_unresolved` rejects when the pairing breaks.
-//
-// The identity is REAL, through the facet proxy channel — the token + identity
-// pair the service accepts from its gateway. Stubbing only the whoami RESPONSE
-// is not enough: the client store would believe it while the server still
-// judged the caller anonymous, and every document write would 401.
-test("a blank team document reaches a green validation through the canvas", async ({ page }) => {
-  const identity = Buffer.from(JSON.stringify({ email: "ops@e2e.local", groups: ["creators"] })).toString("base64url");
-  await page.setExtraHTTPHeaders({ "x-facet-token": "e2e-facet-token", "x-facet-user": identity });
+// ── Retired studio deep link keeps its query (facet-surface-ia-rework) ───────
+// #/studio?doc=… 旧深链照旧不 404：canonicalHash 把路径换成 #/tide 并原样保留查询串。
+// 创作台 / 团队画布入口随 IA 重排退役，原空白团队画布用例随旧路径一起退场。
+test("the retired studio deep link keeps its doc query on the Tide view", async ({ page }) => {
+  await page.route("**/api/whoami", (route) =>
+    route.fulfill({ json: { email: "ops@e2e.local", groups: ["creators"], creator: true } }),
+  );
   await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(String(e)));
 
-  await page.goto(`${base}/#/studio`);
-  await expect(page.getByTestId("facet-studio-face")).toBeVisible({ timeout: 20000 });
-
-  // New TEAM document (the agent-kind entry beside it is a different shape).
-  await page.getByTestId("ws-new-team").click();
-  await expect(page.getByTestId("ws-canvas-empty")).toBeHidden({ timeout: 20000 });
-
-  // A fresh team document has zero posts — the empty graph must offer the one
-  // action that makes it satisfiable (fleet_members_empty is a hard gate).
-  await expect(page.getByTestId("ws-graph-add-post-empty")).toBeVisible();
-
-  const drawer = page.getByTestId("ws-post-drawer");
-
-  // Post 1 from the empty state: a title AND a declared cadence, so this covers
-  // cadence reaching the document, not just the member existing.
-  await page.getByTestId("ws-graph-add-post-empty").click();
-  await expect(drawer).toBeVisible();
-  await drawer.getByTestId("ws-post-title").fill("晨报岗");
-  await drawer.getByTestId("ws-post-cadence-mode").selectOption("daily");
-  await expect(drawer.getByTestId("ws-post-cadence-time")).toBeVisible();
-  await drawer.getByTestId("ws-post-cadence-prompt").fill("汇总昨日政策变动，收尾调用 report_status 报数。");
-  await drawer.getByTestId("ws-post-save").click();
-
-  // Post 2 from the canvas toolbar.
-  await page.getByTestId("ws-graph-add-post").click();
-  await expect(drawer).toBeVisible();
-  await drawer.getByTestId("ws-post-title").fill("汇总岗");
-  await drawer.getByTestId("ws-post-save").click();
-  await expect(drawer).toBeHidden();
-
-  // Validation reads the SAVED record, so wait for the debounce PUT to land.
-  await expect(page.getByTestId("ws-save-state")).toContainText("已保存", { timeout: 25000 });
-
-  // The gate this change exists to open: a team assembled ONLY through the
-  // canvas passes. fleet_members_empty is gone (posts exist) and
-  // fleet_preset_unresolved is gone (each post's self-referencing presetId
-  // names the agent the canvas added beside it).
-  await expect(page.getByTestId("ws-validation")).toBeVisible();
-  await expect(page.getByTestId("ws-validation-error")).toHaveCount(0);
-  await expect(page.getByTestId("ws-validation-ok")).toBeVisible({ timeout: 30000 });
-  await expect(page.getByTestId("ws-validation")).not.toContainText("fleet_members_empty");
-  await expect(page.getByTestId("ws-validation")).not.toContainText("fleet_preset_unresolved");
-
+  await page.goto(`${base}/#/studio?doc=bp_x`);
+  await expect
+    .poll(() => page.evaluate(() => window.location.hash), { timeout: 10_000 })
+    .toBe("#/tide?doc=bp_x");
+  await expect(page.locator("main h1")).toContainText("Tide 构建");
   expect(pageErrors, pageErrors.join(" | ")).toEqual([]);
 });
 
@@ -1241,7 +1169,9 @@ const PREVIEW_FIXTURE = {
   },
 };
 
-test("catalog 全部页签内嵌预览，且不拉任何物种端点", async ({ page }) => {
+// 旧的六物种素材目录页签已随 facet-surface-ia-rework 退役（#/catalog 落到
+// 能力目录）；这里保留一条退役边界：旧入口仍可达、且不再请求旧的物种库存端点。
+test("legacy catalog entry lands on the ability catalog without retired species fetches", async ({ page }) => {
   const speciesFetches = [];
   page.on("request", (r) => {
     const u = r.url();
@@ -1249,157 +1179,17 @@ test("catalog 全部页签内嵌预览，且不拉任何物种端点", async ({ 
       if (u.includes(p)) speciesFetches.push(u);
     }
   });
-  await page.route("**/generated/counts.json", (route) => route.fulfill({ json: PREVIEW_FIXTURE }));
+  await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
   await page.goto(`${base}/#/catalog`);
-
-  const packCard = page.getByTestId("catalog-all-pack");
-  await expect(packCard).toBeVisible({ timeout: 20000 });
-  await expect(page.getByTestId("catalog-all-preview-pack")).toBeVisible();
-  await expect(packCard).toContainText("识律 · 政心");
-  await expect(packCard).toContainText("把一份政策文件读成结构化的理解");
-  // 每个铺出的物种都有预览块
-  for (const s of ["skill", "mcp", "facade", "data-anchor"]) {
-    await expect(page.getByTestId(`catalog-all-preview-${s}`)).toBeVisible();
-  }
-  // 「全部」页签绝不拉物种库存
-  expect(speciesFetches, `不应拉物种端点，实际：${speciesFetches.join(", ")}`).toEqual([]);
+  await expect.poll(() => page.evaluate(() => window.location.hash), { timeout: 10_000 }).toBe("#/abilities");
+  await expect(page.getByTestId("ability-catalog")).toBeVisible({ timeout: 20_000 });
+  expect(speciesFetches, `不应拉旧物种端点，实际：${speciesFetches.join(", ")}`).toEqual([]);
 });
 
-test("MCP 卡片在列表上就能判断规模与用途（polish-facet-mcp-surface 2.2）", async ({ page }) => {
-  // Deterministic fixture rather than the stub's ordering: what is pinned is the
-  // CARD CONTRACT — two very different tool counts must read differently
-  // without opening either, and an absent field must be omitted, not zeroed.
-  await page.route("**/api/mcp-catalog", (route) =>
-    route.fulfill({
-      json: {
-        servers: [
-          {
-            name: "big",
-            displayName: "big",
-            description: "A big surface",
-            endpoint: "https://mcp.example/big",
-            requiredGroups: [],
-            toolCount: 161,
-            annotation: { name: "大工具面", summary: "多工具。", whenToUse: "不知道该用哪个专用服务时。", source: null },
-          },
-          {
-            name: "small",
-            displayName: "small",
-            description: "A tiny surface",
-            endpoint: "https://mcp.example/small",
-            requiredGroups: [],
-            toolCount: 1,
-            // No annotation ⇒ no whenToUse line. The count still renders.
-          },
-          {
-            name: "unknown",
-            displayName: "unknown",
-            description: "No snapshot captured yet",
-            endpoint: "https://mcp.example/unknown",
-            requiredGroups: [],
-            toolCount: null,
-          },
-        ],
-      },
-    }),
-  );
-  await page.goto(`${base}/#/catalog?species=mcp`);
-  await expect(page.getByTestId("catalog-card-mcp:big")).toBeVisible({ timeout: 20000 });
-
-  // Scale is readable per card, without opening either detail.
-  await expect(page.getByTestId("catalog-card-toolcount-big")).toContainText("161");
-  await expect(page.getByTestId("catalog-card-toolcount-small")).toContainText("1");
-
-  // "When to use" renders only where the source declares it.
-  await expect(page.getByTestId("catalog-card-when-big")).toContainText("不知道该用哪个专用服务时。");
-  await expect(page.getByTestId("catalog-card-when-small")).toHaveCount(0);
-
-  // An unknown count is OMITTED — never rendered as 0.
-  await expect(page.getByTestId("catalog-card-toolcount-unknown")).toHaveCount(0);
-  await expect(page.getByTestId("catalog-card-facts-unknown")).toHaveCount(0);
-});
-
-test("MCP 深度视图提供组级跳转，且能按检索词预填过滤（polish-facet-mcp-surface 3.1/3.2）", async ({ page }) => {
-  // The stub's depth entry carries a grouped surface: alpha_* (2), beta_* (2),
-  // plus loners — so more than one group exists and the jump nav must render.
-  await page.goto(`${base}/#/catalog?species=mcp`);
-  const card = page.getByTestId("catalog-card-mcp:e2e-catalog-depth-mcp");
-  await expect(card).toBeVisible({ timeout: 20000 });
-  await page.getByTestId("catalog-depth-open-e2e-catalog-depth-mcp").click();
-
-  const depth = page.getByTestId("mcp-depth-e2e-catalog-depth-mcp");
-  await expect(depth).toBeVisible({ timeout: 20000 });
-
-  // 3.1 the jump navigation names every group with its member count.
-  const nav = page.getByTestId("mcp-depth-jump");
-  await expect(nav).toBeVisible();
-  await expect(page.getByTestId("mcp-depth-jump-alpha")).toContainText("2");
-  await expect(page.getByTestId("mcp-depth-jump-beta")).toContainText("2");
-
-  // Clicking one lands on that group's block (scrollIntoView runs; assert the
-  // anchor target exists and is the element the link points at).
-  await page.waitForTimeout(200); // the entrance tween moves the block under the cursor
-  await page.getByTestId("mcp-depth-jump-beta").click();
-  const beta = page.getByTestId("mcp-tool-group-beta");
-  await expect(beta).toBeVisible();
-  const betaInView = await beta.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    return r.top >= -8 && r.top < window.innerHeight;
-  });
-  expect(betaInView, "the jumped-to group is in the viewport").toBe(true);
-
-  // 3.2 a search hit lands in the depth view with the filter pre-filled: the
-  // tool is on screen without the reader typing anything.
-  //
-  // Back out rather than re-navigate: a hash-only goto from inside the depth
-  // view does not remount CatalogView, and the App routes on hashchange.
-  await page.getByTestId("mcp-depth-back").click();
-  const search = page.getByTestId("catalog-search");
-  await expect(search).toBeVisible({ timeout: 20000 });
-  // "purge" exists ONLY inside a tool (read/search/purge on e2e-registry-mcp);
-  // no server card's own text carries it, so entry-level filtering must miss.
-  await search.fill("purge");
-  const hit = page.getByTestId("catalog-tool-hit-e2e-registry-mcp-purge");
-  await expect(hit).toBeVisible({ timeout: 20000 });
-  await hit.click();
-
-  const entered = page.getByTestId("mcp-depth-e2e-registry-mcp");
-  await expect(entered).toBeVisible({ timeout: 20000 });
-  await expect(page.getByTestId("mcp-depth-tools-filter")).toHaveValue("purge");
-  await expect(page.getByTestId("mcp-tool-purge")).toBeVisible();
-  // The filter really did narrow: the other two tools of that server are gone.
-  await expect(page.getByTestId("mcp-tool-read")).toHaveCount(0);
-});
-
-test("技能卡片在目录内打开自己的详情（polish-facet-mcp-surface 4.1）", async ({ page }) => {
-  await page.goto(`${base}/#/catalog?species=skill`);
-  const card = page.locator('[data-testid^="catalog-card-skill:"]').first();
-  await expect(card).toBeVisible({ timeout: 20000 });
-
-  // Read the title BEFORE clicking: opening the panel replaces the grid, so a
-  // locator captured now would be detached and innerText() would hang.
-  const title = await card.locator("h3").textContent();
-
-  // The button that used to send the reader to another tab now opens the
-  // skill's own panel in place.
-  const openBtn = page.locator('[data-testid^="catalog-depth-open-"]').first();
-  await openBtn.click();
-
-  const panel = page.locator('[data-testid^="catalog-skill-detail-"]');
-  await expect(panel).toBeVisible();
-  // Declared metadata renders; nothing here is invented.
-  await expect(page.getByTestId("catalog-skill-back")).toBeVisible();
-  await expect(panel).toContainText(title);
-
-  // Absent fields say so explicitly — the stub skill declares no author/license.
-  const body = await panel.textContent();
-  expect(body).toMatch(/未标注|not declared|未申告|non déclaré|no declarado/i);
-
-  // Back returns to the same species tab, not to a blank first visit.
-  await page.getByTestId("catalog-skill-back").click();
-  await expect(page.getByTestId("catalog-tab-skill")).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator('[data-testid^="catalog-card-skill:"]').first()).toBeVisible();
-});
+// ── 旧素材目录的三条卡片 / 深度视图 / 技能详情用例已随 facet-surface-ia-rework ──
+// 退役：六物种 CatalogView 不再有路由（#/catalog、#/mcp 都落到能力目录 #/abilities），
+// 配套的 MCP 深度视图与技能详情面板没有挂载点。能力目录可见面由
+// e2e/facet-surface-ia.spec.js 与 scripts/test-facet-surface-ia.mjs 覆盖。
 
 test("入口页显示 3 张真实缩略卡，取数失败退回灰底 chip", async ({ page }) => {
   await page.route("**/api/whoami", (route) => route.fulfill({ json: { email: null, groups: [] } }));

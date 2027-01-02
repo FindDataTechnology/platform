@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ── Facet conversation reuse + render smoke (unify-conversation-surface 6.1/6.2) ─
 //
-// 谦面 (facet) has no conversation surface of its own, but it must be able to
+// FACET (facet) has no conversation surface of its own, but it must be able to
 // reuse the shared chat-kit presentation through the shared alias without
 // instantiating 壹座's store or adding zustand to its dependencies (6.1), and a
 // fake controller must render a turn containing a tool/ask with the SAME DOM

@@ -21,7 +21,7 @@
 // and createPublishRateLimiter() caps the publish rate per author.
 
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { openFacetDatabase } from "../../../lib/facet-pg-store.js";
 import express from "express";
@@ -129,9 +129,56 @@ function projectManifestForDetail(manifest) {
   };
 }
 
-export function createPackRegistry({ file }) {
+// Official publisher identity (market-official-author): every internal upload
+// account is the same publisher. MARKET_OFFICIAL_AUTHOR names the one canonical
+// author that publishes are stamped with; MARKET_OFFICIAL_AUTHOR_ALIASES lists
+// the accounts allowed to act as it. Absent env => identity mapping, so the
+// pre-change contract stays byte-identical for every existing mount and test.
+export function ownerOfFromEnv() {
+  const canonical = String(process.env.MARKET_OFFICIAL_AUTHOR ?? "").trim().toLowerCase();
+  if (!canonical) return (email) => String(email ?? "");
+  const aliases = new Set(
+    [canonical, ...String(process.env.MARKET_OFFICIAL_AUTHOR_ALIASES ?? "").split(",")]
+      .map((entry) => String(entry).trim().toLowerCase())
+      .filter(Boolean),
+  );
+  return (email) => {
+    const raw = String(email ?? "");
+    return aliases.has(raw.trim().toLowerCase()) ? canonical : raw;
+  };
+}
+
+export function createPackRegistry({ file, ownerOf = ownerOfFromEnv(), onPublished = null }) {
   mkdirSync(path.dirname(file), { recursive: true });
   const { db, backend } = openFacetDatabase({ file, label: "packs" });
+  // A legacy SQLite file under DATA_ROOT is DEAD WEIGHT once Postgres owns the
+  // store: openFacetDatabase ignores `file` entirely in PG mode (returns
+  // file:null), so editing it changes nothing while looking like it should.
+  // Found live 2027-01-02: the whole first pass of the official-author
+  // migration was applied to /data/facet/packs.db and produced zero visible
+  // effect. Say it out loud at boot instead of leaving the trap armed.
+  if (backend === "pg" && file && existsSync(file)) {
+    console.warn(
+      `[facet-market] backend=pg 忽略遗留 sqlite ${file}（真源是 Postgres，改它不会生效）`,
+    );
+  }
+  // Every committed publish leaves through ONE fan-out, whoever called it: the
+  // HTTP route or a direct registry call from a script/ops session. Export
+  // surfaces (marketplace.json, plaza generated/) used to refresh only on the
+  // HTTP path, so a direct registry.publishVersion left them silently stale
+  // (found live 2027-01-02: a pack renamed to 千面工作台 stayed old in exports).
+  const notifyPublished = (payload) => {
+    if (typeof onPublished !== "function") return;
+    try {
+      const out = onPublished(payload);
+      if (out && typeof out.then === "function") out.catch(() => {});
+    } catch {
+      // A listener must never fail a publish that already committed.
+    }
+  };
+  // Ownership is compared in the official-author namespace, so a historical
+  // upload account and the canonical author are the same publisher.
+  const sameOwner = (a, b) => ownerOf(a) === ownerOf(b);
   db.exec(`CREATE TABLE IF NOT EXISTS packs (
     id TEXT PRIMARY KEY,
     author_email TEXT NOT NULL,
@@ -704,7 +751,7 @@ export function createPackRegistry({ file }) {
   function visibleTo(pack, user, { admin = false } = {}) {
     if (!pack) return false;
     if (pack.visibility !== "private") return true;
-    return !!user && (pack.author_email === user.email || admin === true);
+    return !!user && (sameOwner(pack.author_email, user.email) || admin === true);
   }
 
   // Stored versions are always retrievable — "immutable" includes the unlisted
@@ -736,7 +783,7 @@ export function createPackRegistry({ file }) {
       // pack row at mint; a manifest without it leaves the column NULL
       // (未归类 until curation or the backfill migration fills it).
       const domains = sanitizeDomains(manifest.domain);
-      db.prepare(`INSERT INTO packs (id, author_email, created_at, visibility, category, domains) VALUES (?, ?, ?, ?, ?, ?)`).run(id, email, now(), visibility, category, domains.length > 0 ? JSON.stringify(domains) : null);
+      db.prepare(`INSERT INTO packs (id, author_email, created_at, visibility, category, domains) VALUES (?, ?, ?, ?, ?, ?)`).run(id, ownerOf(email), now(), visibility, category, domains.length > 0 ? JSON.stringify(domains) : null);
       db.prepare(
         `INSERT INTO pack_versions (pack_id, version, name, description, tags, manifest, author_email, published_at, vendor, price_usd, price_kind, period_days)
          VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -746,16 +793,16 @@ export function createPackRegistry({ file }) {
         manifest.description || "",
         JSON.stringify(manifest.tags ?? []),
         JSON.stringify(manifest),
-        email,
+        ownerOf(email),
         now(),
         vendor,
         pricing?.priceUsd ?? null,
         pricing?.kind ?? null,
         pricing?.kind === "period" ? pricing?.periodDays ?? null : null,
       );
+      notifyPublished({ id, version: 1 });
       return { id, version: 1 };
     },
-
     // Subsequent publish: author-checked append of the next version. Stored
     // versions are immutable — this is the only write path that touches one.
     // Atomic version allocation (openspec: atomic-pack-version-publish): the
@@ -766,7 +813,7 @@ export function createPackRegistry({ file }) {
     publishVersion({ email, id, manifest, vendor = null, pricing = null }) {
       const pack = packRow(id);
       if (!pack) return { error: "not_found" };
-      if (pack.author_email !== email) return { error: "forbidden" };
+      if (!sameOwner(pack.author_email, email)) return { error: "forbidden" };
       // Visibility is a PACK-level attribute (owner-scoped everywhere); a
       // version cannot flip it — publish a new pack to change exposure.
       // A fresh version restores listing (facetMine.unpublishNote promises
@@ -796,7 +843,7 @@ export function createPackRegistry({ file }) {
             manifest.description || "",
             JSON.stringify(manifest.tags ?? []),
             JSON.stringify(manifest),
-            email,
+            ownerOf(email),
             now(),
             vendor,
             pricing?.priceUsd ?? null,
@@ -817,6 +864,7 @@ export function createPackRegistry({ file }) {
         });
         try {
           tx();
+          notifyPublished({ id, version });
           return { id, version };
         } catch (e) {
           const isUnique = e?.code === "SQLITE_CONSTRAINT" && /UNIQUE constraint failed/.test(e?.message ?? "");
@@ -838,7 +886,7 @@ export function createPackRegistry({ file }) {
     setCuration({ id, actor, category, featured, domains }) {
       const pack = packRow(id);
       if (!pack) return { error: "not_found" };
-      const isAuthor = pack.author_email === actor.email;
+      const isAuthor = sameOwner(pack.author_email, actor.email);
       const isAdmin = actor.admin === true;
       if (featured !== undefined && !isAdmin) return { error: "forbidden" };
       if (category !== undefined && !isAuthor && !isAdmin) return { error: "forbidden" };
@@ -879,7 +927,7 @@ export function createPackRegistry({ file }) {
     setVisibility({ id, actor, visibility }) {
       const pack = packRow(id);
       if (!pack) return { error: "not_found" };
-      if (pack.author_email !== actor.email && actor.admin !== true) return { error: "forbidden" };
+      if (!sameOwner(pack.author_email, actor.email) && actor.admin !== true) return { error: "forbidden" };
       const next = visibility === "private" ? "private" : "public";
       db.prepare(`UPDATE packs SET visibility = ? WHERE id = ?`).run(next, id);
       return { id, visibility: next };
@@ -1022,7 +1070,7 @@ export function createPackRegistry({ file }) {
       // invariant on its own — a stranger's author filter still hides
       // unlisted packs.
       const widenUnlisted =
-        (Boolean(author) && (author === viewer?.email || viewer?.admin === true)) || includeUnlisted === true;
+        (Boolean(author) && (sameOwner(author, viewer?.email) || viewer?.admin === true)) || includeUnlisted === true;
       const where = [widenUnlisted ? "1 = 1" : "p.unlisted = 0"];
       const params = [];
       // Private packs: owner sees their own; nobody else's (admin listing goes
@@ -1031,7 +1079,7 @@ export function createPackRegistry({ file }) {
         where.push("1 = 1");
       } else {
         where.push("(p.visibility IS NULL OR p.visibility != 'private' OR p.author_email = ?)");
-        params.push(String(viewer?.email ?? ""));
+        params.push(ownerOf(viewer?.email ?? ""));
       }
       if (search) {
         const pat = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -1085,7 +1133,7 @@ export function createPackRegistry({ file }) {
       }
       if (author) {
         where.push("p.author_email = ?");
-        params.push(String(author));
+        params.push(ownerOf(author));
       }
       if (unlined) {
         // Unlined filter (polish-facet-read-surfaces D4): packs whose stored
@@ -1245,7 +1293,7 @@ export function createPackRegistry({ file }) {
     setUnlisted({ email, id }) {
       const pack = packRow(id);
       if (!pack) return false;
-      if (pack.author_email !== email) return false;
+      if (!sameOwner(pack.author_email, email)) return false;
       db.prepare(`UPDATE packs SET unlisted = 1 WHERE id = ?`).run(id);
       return true;
     },
@@ -1624,6 +1672,9 @@ export function createPublishRateLimiter({ windowMs = 60 * 60_000, max = 10 } = 
 
 export function registerPackRoutes(app, {
   registry,
+  // Official-author mapping (market-official-author): ownership comparisons and
+  // publish stamps resolve through this. Defaults to the env-derived mapping.
+  ownerOf = ownerOfFromEnv(),
   resolveUser,
   rejectUnauthenticated,
   creatorGroups,
@@ -1842,6 +1893,8 @@ export function registerPackRoutes(app, {
     .map((e) => String(e).trim().toLowerCase())
     .filter(Boolean);
   const isOfficial = (email) => officialRoster.includes(String(email ?? "").trim().toLowerCase());
+  // Same-publisher test in the official-author namespace (see ownerOfFromEnv).
+  const sameOwner = (a, b) => ownerOf(a) === ownerOf(b);
   // The flag rides EVERY row (pack-marketplace delta: listing/detail SHALL
   // carry it) — an empty roster means all-false, not a missing key.
   // publisherType (surface-publisher-type-and-vendor-tier) rides the same map:
@@ -1956,7 +2009,7 @@ export function registerPackRoutes(app, {
     if (packId) {
       const pack = registry.packRowPublic(packId);
       if (!pack) errors.push({ error: "Pack not found" });
-      else if (pack.author_email !== user.email) errors.push({ error: "Only the pack author may publish new versions" });
+      else if (!sameOwner(pack.author_email, user.email)) errors.push({ error: "Only the pack author may publish new versions" });
     }
     res.json({
       valid: errors.length === 0,
@@ -2154,7 +2207,7 @@ export function registerPackRoutes(app, {
     if (!user) return rejectUnauthenticated(req, res);
     const pack = registry.packRowPublic(req.params.id);
     if (!pack) return res.status(404).json({ error: "Pack not found" });
-    const author = pack.author_email === user.email;
+    const author = sameOwner(pack.author_email, user.email);
     const admin = isAdmin(user);
     if (!registry.visibleTo(pack, user, { admin }) || (pack.unlisted && !author && !admin)) {
       return res.status(404).json({ error: "Pack not found" });
@@ -2180,7 +2233,7 @@ export function registerPackRoutes(app, {
     const user = authRead(req);
     if (!user) return rejectUnauthenticated(req, res);
     const id = req.params.id;
-    const isAuthor = registry.authorEmail(id) === user.email;
+    const isAuthor = sameOwner(registry.authorEmail(id), user.email);
     const subscription = registry.subscription(user.email, id);
     const isSubscriber = Boolean(subscription);
     const pack = registry.get(id, { includeUnlisted: isAuthor || isSubscriber });
@@ -2304,7 +2357,7 @@ export function registerPackRoutes(app, {
     const user = authRead(req);
     if (!user) return rejectUnauthenticated(req, res);
     const id = req.params.id;
-    const isAuthor = registry.authorEmail(id) === user.email;
+    const isAuthor = sameOwner(registry.authorEmail(id), user.email);
     const subscription = registry.subscription(user.email, id);
     const isSubscriber = Boolean(subscription);
     const pack = registry.get(id, { includeUnlisted: isAuthor || isSubscriber });
@@ -2439,7 +2492,7 @@ export function registerPackRoutes(app, {
     const user = auth(req, res);
     if (!user) return;
     const id = req.params.id;
-    const isAuthor = registry.authorEmail(id) === user.email;
+    const isAuthor = sameOwner(registry.authorEmail(id), user.email);
     // Deploy tenancy (add-deploy-tenancy D1): the author's deploy keeps the
     // legacy unsuffixed service address; any other deployer registers under
     // a stable per-identity segment — second deployers never touch the first
@@ -3628,7 +3681,7 @@ export function registerPackRoutes(app, {
     // Deploy tenancy: the viewer sees their OWN rows (the author of the pack
     // and admins see everything — they manage the pack's deployments).
     const all = registry.deployments(req.params.id);
-    const isPackAuthor = registry.authorEmail(req.params.id) === user.email;
+    const isPackAuthor = sameOwner(registry.authorEmail(req.params.id), user.email);
     const rows = isPackAuthor || isAdmin(user) ? all : all.filter((d) => d.deployedBy === user.email);
     const cfg = deployConfig();
     const paused = {};
@@ -4097,7 +4150,7 @@ export function registerPackRoutes(app, {
     res.json({ ok: true });
   });
 
-  // 我的订阅读面 (fix-facet-subscription-ui-honest 2.1): 谦面只写不读,
+  // 我的订阅读面 (fix-facet-subscription-ui-honest 2.1): FACET 只写不读,
   // 补齐订阅列表供 MineView 与详情页判定已订阅态。返回所有有效订阅,
   // 不只带更新的行。
   app.get("/api/packs/subscriptions/mine", (req, res) => {

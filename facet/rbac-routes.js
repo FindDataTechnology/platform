@@ -690,6 +690,16 @@ export function rbacMiddleware({
   channel = "facet-api",
   shouldCheck = (req) =>
     WRITE_METHODS.has(req.method) && !req.path.startsWith("/api/rbac") && !PUBLIC_WRITE_PATHS.has(req.path),
+  // 匿名（完全没带身份坐标）时要交给"路由自己的登录门"回话的路径前缀。
+  //
+  // 背景（2027-01-02 实测）：严格身份模式下，一个**什么都没带**的 POST 会先被这里
+  // 判成 RBAC_IDENTITY_INVALID（"invalid identity credential"），而路由自己的门本来
+  // 会答 `ability_login_required` + `loginUrl`。客户拿到的话术因此变成"凭证非法"，
+  // 而不是"请先登录"——两条门都说 401，但说的不是一件事。
+  //
+  // 只在前缀命中、且错误码正是 RBAC_IDENTITY_REQUIRED（= 压根没带凭证）时放行到路由；
+  // 带了坏凭证（签名/过期/受众不对）仍旧 fail-closed 401，绝不放宽。
+  anonymousFallThroughPaths = [],
   onError = null,
   // 策略读面是热路径：DB 抖动不能把每个写请求拖成 5s 等待。超时即熔断 30s，
   // 期间按空策略集走默认档（并如实写进 reason），恢复后自动再试。
@@ -706,6 +716,16 @@ export function rbacMiddleware({
       // 身份凭证存在但非法/过期/缺失（严格模式）→ 401，不能当成匿名放过；
       // 没有携带任何身份坐标的匿名请求仍交给各路由自己的登录/令牌鉴权处理。
       if (req.rbacIdentityError) {
+        // 完全没带凭证 + 命中"路由自己有登录门"的前缀 → 交给路由答 login_required。
+        // 只认 RBAC_IDENTITY_REQUIRED：带坏凭证、过期、受众不对一律仍在这里 401。
+        const bareAnonymous = req.rbacIdentityError.code === "RBAC_IDENTITY_REQUIRED";
+        const pathOf = String(req.path || "");
+        if (
+          bareAnonymous &&
+          anonymousFallThroughPaths.some((prefix) => prefix && pathOf.startsWith(prefix))
+        ) {
+          return next();
+        }
         proceed = false;
         return res.status(401).json({ error: "invalid identity credential", code: "RBAC_IDENTITY_INVALID", reasonCode: req.rbacIdentityError.code, reason: req.rbacIdentityError.error });
       }

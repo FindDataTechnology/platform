@@ -163,7 +163,7 @@ test("overview formation.members: a2a posts carry targetId+servingPath; persona 
     cellUserEmail: "owner@test",
     fleetTargetResolver: (m) => {
       if (m.targetKind === "a2a") {
-        return { alive: true, label: "萬星机群席", clusterName: null, servingPath: "/packs/p1/mp-9" };
+        return { alive: true, label: "万星机群席", clusterName: null, servingPath: "/packs/p1/mp-9" };
       }
       return { alive: true, label: "分诊岗", clusterName: null, servingPath: null };
     },

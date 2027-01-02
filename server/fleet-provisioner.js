@@ -292,7 +292,7 @@ async function materializeFleetFromTemplate({
       fleetId: fleet.id,
       title: r.member.title,
       // 模板 ref（merge-member-status-into-linked-console 5.2）：模板成员的稳定身份，
-      // 随岗位落库。谦面按 ref（而非易变的标题）对齐运行域成员。
+      // 随岗位落库。FACET 按 ref（而非易变的标题）对齐运行域成员。
       ref: r.member.ref,
       parentId: r.member.parentRef ? (idByRef.get(r.member.parentRef) ?? null) : null,
       targetKind: r.targetKind,

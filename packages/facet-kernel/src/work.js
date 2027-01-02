@@ -711,17 +711,19 @@ function normalizeRequires(requires) {
   if (requires === undefined || requires === null) return { capabilities: [], kinds: [] };
   if (typeof requires === "string") return { capabilities: [requires], kinds: [] };
   if (Array.isArray(requires)) return { capabilities: requires.map(String), kinds: [] };
-  if (!isObject(requires)) fail("INVALID_CARD", "requires must be an array or {capabilities,kinds,project,node,resources}");
+  if (!isObject(requires)) fail("INVALID_CARD", "requires must be an array or {capabilities,kinds,project,node,domain,resources}");
   const capabilities = Array.isArray(requires.capabilities) ? requires.capabilities.map(String) : [];
   const kinds = Array.isArray(requires.kinds) ? requires.kinds.map(String) : [];
   for (const kind of kinds) {
     if (!EXECUTOR_KINDS.includes(kind)) fail("INVALID_CARD", `requires.kinds '${kind}' is not a known executor kind (tool|harness)`);
   }
-  // `project` / `node` / `resources` are optional routing constraints: a
-  // project id the claiming node must host (its heartbeat advertises
-  // `projects`), an explicit node pin, and a resource request matched against
-  // the node's heartbeat profile/labels. Absent keys stay absent so existing
-  // card shapes and deep-equal assertions are unchanged.
+  // `project` / `node` / `domain` / `resources` are optional routing
+  // constraints: a project id the claiming node must host (its heartbeat
+  // advertises `projects`), an explicit node pin, a virtual domain seat whose
+  // current owner/members are resolved from the shared domain registry at
+  // claim time, and a resource request matched against the node's heartbeat
+  // profile/labels. Absent keys stay absent so existing card shapes and
+  // deep-equal assertions are unchanged.
   const out = { capabilities, kinds };
   if (requires.project !== undefined && requires.project !== null) {
     const project = typeof requires.project === "string" ? requires.project.trim() : "";
@@ -733,9 +735,247 @@ function normalizeRequires(requires) {
     if (!node) fail("INVALID_CARD", "requires.node must be a non-empty string");
     out.node = node;
   }
+  if (requires.domain !== undefined && requires.domain !== null) {
+    const domain = typeof requires.domain === "string" ? requires.domain.trim() : "";
+    if (!domain) fail("INVALID_CARD", "requires.domain must be a non-empty string");
+    out.domain = domain;
+  }
   const resources = normalizeResourceRequest(requires.resources);
   if (resources !== undefined) out.resources = resources;
   return out;
+}
+
+// ── Virtual domain ownership (work-domain/1) ─────────────────────────────────
+//
+// A domain is a virtual seat (id + module path globs + a scheduling policy).
+// The machine that owns the seat is a mutable assignment stored in the shared
+// work ledger, not a node capability or startup flag: changing the assignment
+// takes effect on the next claim, without touching any node's configuration or
+// already-declared cards. Cards carry only `requires.domain` (the virtual
+// identity); `requires.node` remains an explicit hard pin that wins over the
+// domain policy.
+
+export const WORK_DOMAIN_SCHEMA = "work-domain/1";
+export const DOMAIN_MODES = Object.freeze(["owner", "pool", "overflow"]);
+export const DEFAULT_DOMAIN_OVERFLOW_MS = 300_000;
+const DOMAIN_HISTORY_MAX = 50;
+const DOMAIN_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const DOMAIN_PATH_MAX = 128;
+
+function normalizeDomainId(raw) {
+  const id = typeof raw === "string" ? raw.trim() : "";
+  if (!id) fail("INVALID_DOMAIN", "domain id must be a non-empty string");
+  if (!DOMAIN_ID_RE.test(id)) fail("INVALID_DOMAIN", `domain id '${id}' must match ${DOMAIN_ID_RE}`);
+  return id;
+}
+
+function normalizeDomainNodeId(raw, field) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "string") fail("INVALID_DOMAIN", `domain.${field} must be a string or null`);
+  const value = raw.trim();
+  if (!value || value === "none") return null;
+  return value;
+}
+
+function normalizeDomainPaths(raw) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) fail("INVALID_DOMAIN", "domain.paths must be an array of path globs");
+  const out = [];
+  for (const value of raw) {
+    if (typeof value !== "string" || !value.trim()) fail("INVALID_DOMAIN", "domain.paths entries must be non-empty strings");
+    const pattern = value.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+    if (!out.includes(pattern)) out.push(pattern);
+  }
+  if (out.length > DOMAIN_PATH_MAX) fail("INVALID_DOMAIN", `domain.paths declares more than ${DOMAIN_PATH_MAX} patterns`);
+  return out;
+}
+
+function normalizeDomainMode(raw) {
+  const mode = raw === undefined || raw === null || raw === "" ? "owner" : String(raw).trim();
+  if (!DOMAIN_MODES.includes(mode)) {
+    fail("INVALID_DOMAIN", `domain.mode '${mode}' is not a known scheduling mode (${DOMAIN_MODES.join("|")})`);
+  }
+  return mode;
+}
+
+function normalizeDomainOverflowMs(raw) {
+  if (raw === undefined || raw === null || raw === "") return DEFAULT_DOMAIN_OVERFLOW_MS;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) fail("INVALID_DOMAIN", "domain.overflowAfterMs must be a non-negative number");
+  return Math.floor(n);
+}
+
+/** Validate the definition fields of a domain record. Pure. */
+export function normalizeDomainInput(input) {
+  if (!isObject(input)) fail("INVALID_DOMAIN", "domain must be an object");
+  const id = normalizeDomainId(input.id);
+  const title = typeof input.title === "string" && input.title.trim() ? input.title.trim() : id;
+  const description = typeof input.description === "string" ? input.description.trim() : "";
+  const paths = normalizeDomainPaths(input.paths);
+  const mode = normalizeDomainMode(input.mode);
+  const ownerNode = normalizeDomainNodeId(input.ownerNode, "ownerNode");
+  const memberInput = input.memberNodes === undefined || input.memberNodes === null ? [] : input.memberNodes;
+  if (!Array.isArray(memberInput)) fail("INVALID_DOMAIN", "domain.memberNodes must be an array of node ids");
+  const memberNodes = [];
+  for (const raw of memberInput) {
+    const node = normalizeDomainNodeId(raw, "memberNodes");
+    if (node && node !== ownerNode && !memberNodes.includes(node)) memberNodes.push(node);
+  }
+  const overflowAfterMs = normalizeDomainOverflowMs(input.overflowAfterMs);
+  return { id, title, description, paths, mode, ownerNode, memberNodes, overflowAfterMs };
+}
+
+function domainAssignmentSummary(record) {
+  return {
+    ownerNode: record?.ownerNode ?? null,
+    memberNodes: Array.isArray(record?.memberNodes) ? [...record.memberNodes] : [],
+    mode: record?.mode ?? null,
+    overflowAfterMs: record?.overflowAfterMs ?? null,
+  };
+}
+
+/**
+ * Build the persisted record. `previous` keeps history/revision monotonic;
+ * every create/update/assign is auditable (who changed what and why).
+ */
+export function buildDomainRecord(input, { previous = null, now = Date.now(), by = null, reason = null, action = null } = {}) {
+  const next = normalizeDomainInput(input);
+  const nowMs = toMs(now);
+  const prev = isObject(previous) ? previous : null;
+  const before = prev ? domainAssignmentSummary(prev) : null;
+  const after = domainAssignmentSummary(next);
+  const history = Array.isArray(prev?.history) ? prev.history.slice(-DOMAIN_HISTORY_MAX) : [];
+  const entry = {
+    at: iso(nowMs),
+    action: action ?? (prev ? "update" : "create"),
+    by: typeof by === "string" && by.trim() ? by.trim() : null,
+    reason: typeof reason === "string" && reason.trim() ? reason.trim() : null,
+    ...(before ? { from: before } : {}),
+    to: after,
+  };
+  history.push(entry);
+  return {
+    schema: WORK_DOMAIN_SCHEMA,
+    ...next,
+    updatedAt: iso(nowMs),
+    updatedBy: entry.by,
+    reason: entry.reason,
+    revision: prev ? Number(prev.revision ?? 0) + 1 : 1,
+    history: history.slice(-DOMAIN_HISTORY_MAX),
+  };
+}
+
+function domainNodeOnline(node, nowMs) {
+  if (!isObject(node)) return false;
+  if (typeof node.status === "string") return node.status === "online";
+  const last = Number(node.heartbeatAt ?? 0);
+  const ttl = Number.isFinite(Number(node.staleAfterMs)) ? Number(node.staleAfterMs) : 180_000;
+  return Number.isFinite(last) && last + ttl >= nowMs;
+}
+
+/**
+ * Pure routing verdict for a domain-scoped card on one node, given the domain
+ * record as it exists at claim time and the current node registry image.
+ *
+ *   owner    — only ownerNode + memberNodes may claim; empty assignment blocks
+ *              everyone (domain_unassigned) instead of silently widening.
+ *   pool     — current shared-pool behaviour; any capable node may claim.
+ *   overflow — assigned nodes first; another capable node may claim only when
+ *              no assigned node is online, or the card has waited past
+ *              overflowAfterMs (assigned nodes are busy/starved).
+ */
+export function domainPlacementVerdict({ domain = null, nodeId = null, task = null, nowMs = Date.now(), nodes = [] } = {}) {
+  if (!isObject(domain)) {
+    return {
+      ok: false,
+      reason: "domain_unknown",
+      detail: { domain: task?.card?.requires?.domain ?? null, message: "domain is not declared in the shared registry" },
+    };
+  }
+  const domainId = String(domain.id ?? "");
+  const mode = DOMAIN_MODES.includes(domain.mode) ? domain.mode : "owner";
+  if (mode === "pool") return { ok: true };
+  const ownerNode = typeof domain.ownerNode === "string" && domain.ownerNode.trim() ? domain.ownerNode.trim() : null;
+  const memberNodes = Array.isArray(domain.memberNodes) ? domain.memberNodes.map(String).filter(Boolean) : [];
+  const assigned = [...new Set([ownerNode, ...memberNodes].filter(Boolean))];
+  if (assigned.length === 0) {
+    return {
+      ok: false,
+      reason: "domain_unassigned",
+      detail: { domain: domainId, mode, message: "domain has no ownerNode or memberNodes assigned" },
+    };
+  }
+  if (nodeId && assigned.includes(nodeId)) return { ok: true };
+  const detail = { domain: domainId, mode, node: nodeId, ownerNode, memberNodes };
+  if (mode === "owner") return { ok: false, reason: "domain_not_owner", detail };
+  // overflow
+  const nodeList = Array.isArray(nodes) ? nodes : [];
+  const anyAssignedOnline = assigned.some((id) => domainNodeOnline(nodeList.find((n) => n?.nodeId === id), nowMs));
+  if (!anyAssignedOnline) return { ok: true, via: "overflow_owner_offline", detail };
+  const dueAt = Date.parse(task?.nextAt ?? "");
+  const overdueMs = Number.isFinite(dueAt) ? nowMs - dueAt : 0;
+  const threshold = Number.isFinite(Number(domain.overflowAfterMs)) ? Number(domain.overflowAfterMs) : DEFAULT_DOMAIN_OVERFLOW_MS;
+  if (overdueMs >= threshold) return { ok: true, via: "overflow_wait", detail: { ...detail, overdueMs, overflowAfterMs: threshold } };
+  return {
+    ok: false,
+    reason: "domain_owner_active",
+    detail: { ...detail, overdueMs: Math.max(0, overdueMs), overflowAfterMs: threshold },
+  };
+}
+
+function globToRegExp(pattern) {
+  const source = [];
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i];
+    if (ch === "*") {
+      if (pattern[i + 1] === "*") {
+        i += 1;
+        if (pattern[i + 1] === "/") {
+          i += 1;
+          source.push("(?:.*/)?");
+        } else {
+          source.push(".*");
+        }
+      } else {
+        source.push("[^/]*");
+      }
+    } else if (ch === "?") {
+      source.push("[^/]");
+    } else {
+      source.push(ch.replace(/[.+^${}()|[\]\\]/g, "\\$&"));
+    }
+  }
+  return new RegExp(`^${source.join("")}$`);
+}
+
+/** Does one repo-relative path match a domain path glob? Pure. */
+export function matchDomainPath(pattern, filePath) {
+  if (typeof pattern !== "string" || !pattern.trim()) return false;
+  const rel = String(filePath ?? "").replace(/\\/g, "/").replace(/^\.\//, "");
+  const pat = pattern.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+  if (!rel) return false;
+  return globToRegExp(pat).test(rel);
+}
+
+/** Resolve which declared domains own a changed file path. Pure. */
+export function domainsForPath(domains, filePath) {
+  const list = Array.isArray(domains) ? domains : [];
+  return list.filter((domain) => Array.isArray(domain?.paths) && domain.paths.some((pattern) => matchDomainPath(pattern, filePath)));
+}
+
+/**
+ * Code-scope gate for a domain delivery: every changed file must sit under at
+ * least one path glob declared by the domain. Domains with no paths declare no
+ * module scope and leave the delivery unchecked (the ownership record still
+ * routes the card to the right seat).
+ */
+export function domainScopeVerdict(domain, files = []) {
+  if (!isObject(domain)) return { ok: false, code: "DOMAIN_UNKNOWN", outside: Array.isArray(files) ? [...files] : [] };
+  const paths = normalizeDomainPaths(domain.paths);
+  if (paths.length === 0) return { ok: true, domainId: domain.id ?? null, paths, files: [...(files ?? [])], outside: [] };
+  const changed = Array.isArray(files) ? files.filter((f) => typeof f === "string" && f.trim()).map((f) => f.trim()) : [];
+  const outside = changed.filter((file) => !paths.some((pattern) => matchDomainPath(pattern, file)));
+  return { ok: outside.length === 0, domainId: domain.id ?? null, paths, files: changed, outside };
 }
 
 /**
@@ -2071,7 +2311,7 @@ export function createWorkEngine({
    * node mismatches keep `capability_mismatch`; a resource-profile mismatch is
    * `no_matching_node` with the unmatched fields.
    */
-  function nodePlacementVerdict(task) {
+  function nodePlacementVerdict(task, nowMs = Date.now()) {
     if (!nodeId) return { ok: true };
     const req = task?.card?.requires ?? {};
     const snapshot = [{ id: nodeId, verified: "present", capabilities: [...nodeCaps], projects: [...nodeProjectIds], score: 1 }];
@@ -2082,6 +2322,15 @@ export function createWorkEngine({
       capable = false; // a malformed requirement never widens eligibility
     }
     if (!capable) return { ok: false, reason: "capability_mismatch" };
+    // Domain routing is evaluated from the shared registry on every claim --
+    // never cached in the node or baked into the card as a node pin. An
+    // explicit `requires.node` is a deliberate hard pin and stays authoritative.
+    if (req.domain && !req.node) {
+      const domain = typeof store.getDomain === "function" ? store.getDomain(req.domain) : null;
+      const nodeList = nodes({ now: nowMs });
+      const verdict = domainPlacementVerdict({ domain, nodeId, task, nowMs, nodes: nodeList });
+      if (!verdict.ok) return verdict;
+    }
     if (req.resources) {
       // The shared-ledger row is the authority for a fleet node: a row with no
       // `profile` (an old bundle's heartbeat) fails closed with
@@ -2544,7 +2793,7 @@ export function createWorkEngine({
     // Fleet gate: a node must not claim (nor settle `no_executor` for) a task
     // whose `requires` it cannot satisfy — that task belongs to another node.
     // Local engines (no `node`) keep the old single-host behaviour.
-    const placement = nodePlacementVerdict(task);
+    const placement = nodePlacementVerdict(task, nowMs);
     if (!placement.ok) {
       return {
         taskId: task.id,
@@ -2570,12 +2819,19 @@ export function createWorkEngine({
       // a resource-gated task refuses a holder whose shared-ledger node record
       // has no profile or does not satisfy the request. Surface it as a
       // placement skip (kept pending), not as contention (`busy`).
-      if (lease.code === "NODE_PROFILE_MISSING" || lease.code === "NO_MATCHING_NODE") {
+      if (lease.code === "NODE_PROFILE_MISSING" || lease.code === "NO_MATCHING_NODE"
+        || lease.code === "DOMAIN_UNKNOWN" || lease.code === "DOMAIN_UNASSIGNED"
+        || lease.code === "DOMAIN_NOT_OWNER" || lease.code === "DOMAIN_OWNER_ACTIVE") {
+        const reason = lease.code === "NODE_PROFILE_MISSING"
+          ? "node_profile_missing"
+          : lease.code === "NO_MATCHING_NODE"
+            ? "no_matching_node"
+            : lease.code.toLowerCase();
         return {
           taskId: task.id,
           state: task.state,
           skipped: true,
-          reason: lease.code === "NODE_PROFILE_MISSING" ? "node_profile_missing" : "no_matching_node",
+          reason,
           ...(lease.detail ? { detail: lease.detail } : {}),
         };
       }
@@ -2605,11 +2861,40 @@ export function createWorkEngine({
       task.leaseExpiresAt = lease.lease.expiresAt;
       patch(task, "leased", { updatedAt: nowMs });
       patch(task, "working", { updatedAt: nowMs });
+      // 长任务续租（2027-01-02 多机并行演练的实证）：`taskTtlMs` 默认 5 分钟，而
+      // 一次 harness 会话常见 10–20 分钟。执行期间不续租的话，租约一到点，**别的
+      // 节点**下一次 tick 的 recoverStaleWorking 就会把这张还在跑的卡判成
+      // `worker_lost: lease expired` 收掉——机器越多越必现（单机因为 tick 被同一
+      // 进程串行挡住才看不出来）。所以执行期间按 ttl/3 续租，并把续出来的过期时间
+      // 写回任务行（recover 扫的是行上的 leaseExpiresAt，不是租约表）。
+      let leaseKeeper = null;
+      const taskTtlForRenew = Number.isFinite(taskTtlMs) && taskTtlMs > 0 ? taskTtlMs : 300_000;
+      if (typeof setInterval === "function") {
+        const renewEveryMs = Math.max(300, Math.floor(taskTtlForRenew / 3));
+        leaseKeeper = setInterval(() => {
+          try {
+            const at = Date.now();
+            const renewed = store.renewLease({ kind: "task", key: leaseKey, holder, ttlMs: taskTtlForRenew, now: at });
+            if (!renewed || renewed.ok !== true) return;
+            const fresh = store.getTask(task.id);
+            if (!fresh || fresh.leaseHolder !== holder || fresh.state !== "working") return;
+            fresh.leaseExpiresAt = iso(at + taskTtlForRenew);
+            fresh.updatedAt = at;
+            store.putTask(fresh);
+            task = fresh;
+          } catch {
+            /* 续租失败不打断执行：到点仍由 recover 收，语义不变 */
+          }
+        }, renewEveryMs);
+        if (typeof leaseKeeper.unref === "function") leaseKeeper.unref();
+      }
       let draft;
       try {
         draft = await executor.execute(task, lease.lease);
       } catch (err) {
         draft = { success: false, output: "", facts: {}, error: err?.message || String(err) };
+      } finally {
+        if (leaseKeeper) clearInterval(leaseKeeper);
       }
       const draftObj = isObject(draft) ? draft : { success: false, output: "" };
       // A host executor may hand the work to its own turn runner and settle
@@ -2785,7 +3070,7 @@ export function createWorkEngine({
             }
             return;
           }
-          const placement = nodePlacementVerdict(current);
+          const placement = nodePlacementVerdict(current, nowMs);
           if (!placement.ok) {
             // Another node's task: skip it whole — no missed-window count, no
             // trigger, and above all no `no_executor` settlement on this node.
@@ -2950,6 +3235,78 @@ export function createWorkEngine({
       }
       store.putTask(task);
       return engine.get(taskId, { now: nowMs });
+    },
+    // ── virtual domain seats (work-domain/1) ────────────────────────────────
+    // Domain definitions and their current machine assignments live in the
+    // shared work ledger. `setDomain` upserts the definition/assignment,
+    // `assignDomain` mutates only the binding, and both append an auditable
+    // history entry. A running task keeps its lease; the next claim reads the
+    // new assignment immediately (no node restart, no card rewrite).
+    listDomains() {
+      const rows = typeof store.listDomains === "function" ? store.listDomains() : [];
+      return rows.slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    },
+    getDomain(id) {
+      const key = typeof id === "string" ? id.trim() : "";
+      if (!key || typeof store.getDomain !== "function") return null;
+      return store.getDomain(key);
+    },
+    setDomain(input = {}, { now = Date.now(), by = null, reason = null } = {}) {
+      if (typeof store.putDomain !== "function") fail("DOMAIN_STORE_UNSUPPORTED", "this work store cannot persist domains");
+      const raw = isObject(input) ? input : {};
+      const id = normalizeDomainId(raw.id);
+      const previous = store.getDomain(id) ?? null;
+      const merged = previous
+        ? {
+            ...previous,
+            ...raw,
+            id,
+            ...(raw.paths === undefined ? { paths: previous.paths } : {}),
+            ...(raw.memberNodes === undefined ? { memberNodes: previous.memberNodes } : {}),
+            ...(raw.ownerNode === undefined ? { ownerNode: previous.ownerNode } : {}),
+            ...(raw.mode === undefined ? { mode: previous.mode } : {}),
+            ...(raw.overflowAfterMs === undefined ? { overflowAfterMs: previous.overflowAfterMs } : {}),
+          }
+        : { ...raw, id };
+      const record = buildDomainRecord(merged, {
+        previous,
+        now,
+        by,
+        reason: reason ?? raw.reason ?? null,
+        action: previous ? "update" : "create",
+      });
+      store.putDomain(record);
+      return record;
+    },
+    assignDomain(id, changes = {}, { now = Date.now(), by = null, reason = null } = {}) {
+      if (typeof store.putDomain !== "function") fail("DOMAIN_STORE_UNSUPPORTED", "this work store cannot persist domains");
+      const key = normalizeDomainId(id);
+      const previous = store.getDomain(key);
+      if (!previous) fail("NO_DOMAIN", `no work domain '${key}'`);
+      const patch = isObject(changes) ? changes : {};
+      const allowed = ["ownerNode", "memberNodes", "mode", "overflowAfterMs", "title", "description", "paths"];
+      const merged = { ...previous, id: key };
+      for (const field of allowed) {
+        if (patch[field] !== undefined) merged[field] = patch[field];
+      }
+      const record = buildDomainRecord(merged, {
+        previous,
+        now,
+        by,
+        reason: reason ?? patch.reason ?? null,
+        action: "assign",
+      });
+      store.putDomain(record);
+      return record;
+    },
+    removeDomain(id) {
+      if (typeof store.deleteDomain !== "function") fail("DOMAIN_STORE_UNSUPPORTED", "this work store cannot persist domains");
+      const key = normalizeDomainId(id);
+      if (!store.deleteDomain(key)) fail("NO_DOMAIN", `no work domain '${key}'`);
+      return { ok: true, id: key };
+    },
+    domainsForPath(filePath) {
+      return domainsForPath(engine.listDomains(), filePath);
     },
     /**
      * Update the envelope of an existing task (host `cron_update`): the id,

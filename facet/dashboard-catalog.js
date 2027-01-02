@@ -27,6 +27,14 @@ export const BUILTIN_DASHBOARDS = Object.freeze([
     kind: "static",
   }),
   Object.freeze({
+    id: "fleet",
+    title: "机队运维看板",
+    description: "机器在线与静默、心跳 age、最近事件、需要处理的判定项、退役在册；数据只走 tide-ops-capability 读 op，随本机 FACET 渲染，不开公网面",
+    // 与 observability 同款：没有独立页面，整张看板就是 platformBoardSpec 生成的
+    // spec。本机 127.0.0.1 上渲染，谁登录本机看板谁看得到，不对外暴露机器清单。
+    kind: "static",
+  }),
+  Object.freeze({
     id: "connector",
     title: "连接器中枢",
     description: "FACET Connector Ability 自有看板：连接链路、账号、Pack 绑定台账、运行脉冲与 Provider 目录",

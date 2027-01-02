@@ -6,7 +6,7 @@ One shared presentation contract for an agent: persona, skills, and MCP tool fac
 
 ### Requirement: One shared spec-sheet contract, many surfaces
 
-The system SHALL define a single spec-sheet presentation contract for an agent, consumed by every surface that presents one — at minimum the market detail, the conversation picker, the studio preview pane, and the official gallery. A consuming surface SHALL supply the agent's data and SHALL NOT define its own layout of the three buckets. The same agent SHALL render identically on 壹座 and on the facet (谦面) surface.
+The system SHALL define a single spec-sheet presentation contract for an agent, consumed by every surface that presents one — at minimum the market detail, the conversation picker, the studio preview pane, and the official gallery. A consuming surface SHALL supply the agent's data and SHALL NOT define its own layout of the three buckets. The same agent SHALL render identically on 壹座 and on the facet (FACET) surface.
 
 #### Scenario: Same agent, same rendering
 - **WHEN** the same agent is presented in the market detail on 壹座 and on the facet surface
@@ -159,7 +159,7 @@ Each rendered segment SHALL be reachable from the detail page's section navigati
 
 ### Requirement: 能力块由声明推导，位于规格书之前
 
-共享规格书 SHALL 增加一个能力块，取该智能体或团队声明的能力陈述（pack 的 `outcomes`、岗位的 persona 与 KPI 槽位标签）以「能做 + 产出」的动词句呈现，并在阅读顺序上先于三个桶（persona / skills / MCP 工具面）。条目未声明任何能力陈述时 SHALL 整块省略，MUST NOT 用描述、技能名或工具名拼凑能力句。能力块与三个桶 SHALL 共用同一份规格书契约，壹座与谦面渲染一致。
+共享规格书 SHALL 增加一个能力块，取该智能体或团队声明的能力陈述（pack 的 `outcomes`、岗位的 persona 与 KPI 槽位标签）以「能做 + 产出」的动词句呈现，并在阅读顺序上先于三个桶（persona / skills / MCP 工具面）。条目未声明任何能力陈述时 SHALL 整块省略，MUST NOT 用描述、技能名或工具名拼凑能力句。能力块与三个桶 SHALL 共用同一份规格书契约，壹座与 FACET 渲染一致。
 
 #### Scenario: 有能力陈述时前置渲染
 

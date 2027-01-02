@@ -255,7 +255,7 @@ test("summon plan (positive): a2a posts join real deployments on servingPath; un
     fleetShape("fleet_ok", "客服班组", {
       formation: {
         members: [
-          { id: "m-a2a", title: "萬星机群席", targetKind: "a2a", status: "on_duty", targetId: "registry-packs-p1-mp", servingPath: "/packs/p1/mp" },
+          { id: "m-a2a", title: "万星机群席", targetKind: "a2a", status: "on_duty", targetId: "registry-packs-p1-mp", servingPath: "/packs/p1/mp" },
           { id: "m-ext", title: "外部哨", targetKind: "a2a", status: "on_duty", targetId: "registry-ext", servingPath: null },
           { id: "m-gap", title: "漂移哨", targetKind: "a2a", status: "on_duty", targetId: "registry-packs-p9-gap", servingPath: "/packs/p9/gap" },
         ],
@@ -263,7 +263,7 @@ test("summon plan (positive): a2a posts join real deployments on servingPath; un
         truncated: false,
       },
       stream: [
-        { title: "萬星机群席", at: 1, summarySnip: "", metrics: {} },
+        { title: "万星机群席", at: 1, summarySnip: "", metrics: {} },
         { title: "质检员", at: 1, summarySnip: "", metrics: {} },
       ],
     }),
@@ -279,10 +279,10 @@ test("summon plan (positive): a2a posts join real deployments on servingPath; un
     assert.equal(r.status, 200);
     assert.deepEqual(
       r.body.plan.summonable,
-      [{ ref: "p1:mp", title: "萬星机群席", targetId: "registry-packs-p1-mp", onBehalfOf: OWNER, voice: null }],
+      [{ ref: "p1:mp", title: "万星机群席", targetId: "registry-packs-p1-mp", onBehalfOf: OWNER, voice: null }],
       "the aligned deployment becomes the seat ref packId:agentId with the deployer as onBehalfOf; no declared voice reads null",
     );
-    assert.deepEqual(r.body.plan.cockpitOnly, ["萬星机群席", "质检员"], "persona posts named cockpit-only, stream verbatim");
+    assert.deepEqual(r.body.plan.cockpitOnly, ["万星机群席", "质检员"], "persona posts named cockpit-only, stream verbatim");
     assert.equal(r.body.plan.fleetName, "客服班组");
   } finally {
     server2.close();
@@ -344,7 +344,7 @@ test("summon carries the post's declared voice onto the invite", async () => {
     sample = overview([
       fleetShape("fleet_ok", "客服班组", {
         stream: [
-          { title: "萬星机群席", at: 1, summarySnip: "", metrics: {} },
+          { title: "万星机群席", at: 1, summarySnip: "", metrics: {} },
           { title: "质检员", at: 1, summarySnip: "", metrics: {} },
         ],
       }),
@@ -358,7 +358,7 @@ test("summon plan (degrade): ledger face unavailable → summonable honestly emp
     const r = await call2("POST", `/api/zhiyu/rooms/${room.id}/fleet-summon`, { fleetId: "fleet_ok", dryRun: true });
     assert.equal(r.status, 200);
     assert.deepEqual(r.body.plan.summonable, [], "no serving face → nothing summonable, honestly");
-    assert.deepEqual(r.body.plan.cockpitOnly, ["萬星机群席", "质检员"]);
+    assert.deepEqual(r.body.plan.cockpitOnly, ["万星机群席", "质检员"]);
   } finally {
     server2.close();
   }

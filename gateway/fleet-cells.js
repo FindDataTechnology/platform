@@ -1,6 +1,6 @@
 // ── Cell fleet reporter (unify-wanxing-management-plane) ────────────────────
 //
-// The 萬星 management plane's short-term half, read-only by design D1/D2:
+// The 万星 management plane's short-term half, read-only by design D1/D2:
 // sample every live cell's task-stats endpoint over the gateway's internal
 // identity channel and relay one cell_stats event per cell per tick to the
 // fleet ingest — the same observation plane runner heartbeats use. Management
@@ -8,7 +8,7 @@
 // new credential (the gateway is the only one talking to the observer).
 //   SECOND LANE (agent-fleet-cockpit-projection): a slower, separate tick
 // samples each live cell's /api/fleets/overview and relays it verbatim as a
-// `cell_fleets` event — the compact fleet mirror for the 萬星 ops board. Own
+// `cell_fleets` event — the compact fleet mirror for the 万星 ops board. Own
 // interval + kill switch; identical fault model (log-only, no replay, live
 // cells only — a sleeping cell simply reports nothing this tick).
 //

@@ -1,7 +1,7 @@
 # harness-library-modules Specification
 
 ## Purpose
-扩展谦面功能集可装配的模块种类：在今天的 skills 与 MCP 引用之外，让 pack 声明 **纯声明类** 的 instructions、slash commands、rules、subagents，并写入目标 harness 的原生落点。这些模块让一个「预设套件」能表达一个人整套 AI 工作方式，而不只是几个技能。**可执行类模块（hooks、envVars）明确排除在市场 pack 之外**——这是信任边界，不是能力缺口。
+扩展 FACET 功能集可装配的模块种类：在今天的 skills 与 MCP 引用之外，让 pack 声明 **纯声明类** 的 instructions、slash commands、rules、subagents，并写入目标 harness 的原生落点。这些模块让一个「预设套件」能表达一个人整套 AI 工作方式，而不只是几个技能。**可执行类模块（hooks、envVars）明确排除在市场 pack 之外**——这是信任边界，不是能力缺口。
 
 ## Requirements
 

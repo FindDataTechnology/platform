@@ -56,7 +56,7 @@
   },
   "owner": "finddata/model-training",
   "domain": "model-training",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "contract": {
     "input": "当前 adapter registry、provenance 与文件摘要。",
     "output": "只读 adapter 加载计划，含 active adapter 的版本、基础模型/格式 provenance 与校验结论。",
@@ -70,5 +70,14 @@
     }
   ],
   "mcpServers": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "No deterministic verifier is wired for this control-plane ability yet; training labels require human confirmation and ai_reviewer output is silver only."
+  },
   "permissions": []
 }

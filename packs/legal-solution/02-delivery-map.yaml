@@ -7,7 +7,7 @@ project: legal-solution
 rev: 2
 updated: 2026-12-28
 
-eyebrow: 法律领域解决方案 · 识律 · FACET 领域 `serious-text`
+eyebrow: 法律领域解决方案 · 识律 · 千面（FACET）领域 `serious-text`
 title: 从一句法律事务请求，到可追溯、可复核、可交付的材料
 sub: |
   2 个 Agent Pack（法律工作台 / 法律自助）× 8 个 Ability（7 专业 + 1 自助）× 27 个 Skill 席位（去重 25）× 1 个 Toolkit。
@@ -17,7 +17,7 @@ sub: |
 inputs:
   label: 入口与输入
   chips:
-    - text: "FACET 领域页 `#/domains/serious-text`"
+    - text: "千面领域页 `#/domains/serious-text`"
       tone: blue
     - text: "跨域能力目录 `#/abilities`"
       tone: violet

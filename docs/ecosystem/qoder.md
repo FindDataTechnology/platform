@@ -1,4 +1,4 @@
-# 在 Qoder 中使用谦面功能集
+# 在 Qoder 中使用 FACET 功能集
 
 从发现到可用三步：连接 → 安装 → 验证。全程不需要壹座账号。
 
@@ -29,7 +29,7 @@ npx @finddatatechnology/facet install <packRef> --target qoder --write-mcp
 
 由 Qoder 自己维护配置，facet 只负责把正确的 URL 与 wgk- 头递进去。
 
-`<packRef>` = 谦面市场（https://facet.finddatatech.cloud）详情页的功能集 id。
+`<packRef>` = FACET 市场（https://facet.finddatatech.cloud）详情页的功能集 id。
 
 ## 3. 验证
 

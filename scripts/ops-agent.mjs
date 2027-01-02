@@ -25,6 +25,8 @@ import {
   reportBodyHash,
   bodyHashOf,
 } from "../lib/node-identity.js";
+import { cadenceAdvisory } from "../lib/ops-cadence.js";
+import { filterChangedEvents } from "../lib/ops-dedup.js";
 
 const HOME = process.env.FACET_HOME || os.homedir();
 const STATE_DIR = path.join(HOME, ".facet", "ops-agent", "nodes");
@@ -302,18 +304,26 @@ async function cmdOnce({ url, "node-id": nodeFlag }) {
   if (!state) throw new Error(`没有 ${nodeId} 的本地状态，先 enroll`);
   state = await maybeRotate({ nodeId, state, url });
   const privateKey = crypto.createPrivateKey(state.privateKeyPem);
-  const events = collect();
+  const collected = collect();
+  // 去抖：心跳每轮都带（「我在」），磁盘/服务只在相对上一轮变化时带（不往账本灌重复观测）。
+  const { events, fingerprints, dropped } = filterChangedEvents(collected, state.eventFingerprints);
+  if (dropped > 0) console.error(`[ops-agent] 去抖：${dropped} 条与上一轮一致的观测事件未重复上报`);
   const bodyHash = reportBodyHash({ nodeId, events });
   const proof = buildProof({ privateKey, method: "POST", path: "/api/ops/report", bodyHash });
   const out = await post(`${url}/api/ops/report`, { nodeId, credential: state.credential, proof, bodyHash, events });
+  if (out.body?.ok) saveState(nodeId, { ...state, eventFingerprints: fingerprints });
   console.log(JSON.stringify({ status: out.status, ok: Boolean(out.body?.ok), accepted: out.body?.accepted, code: out.body?.code, events: events.length }));
+  // 上报周期自检：定时器周期是部署时定的，陈旧阈值是平台定的，两者没对齐会让活着的机器周期性地被判离线。
+  // 这里只告警不阻断——上报本身永远是第一位的。
+  const cadence = cadenceAdvisory({ intervalSec: process.env.OPS_INTERVAL_SEC ?? null });
+  if (!cadence.ok) console.error(`[ops-agent] cadence ${cadence.level}: ${cadence.message}`);
   // 上报的响应顺带带回待执行动作：动作只有一个入口，机器不需要另开常驻轮询。
   const pending = Array.isArray(out.body?.pendingActions) ? out.body.pendingActions : [];
   for (const action of pending) {
     const receipt = await executeAction({ url, nodeId, state, action });
     console.log(JSON.stringify({ receipt }));
   }
-  if (!out.body?.ok) process.exitCode = 2;
+  return Boolean(out.body?.ok);
 }
 
 async function cmdStatus({ "node-id": nodeFlag }) {
@@ -335,24 +345,59 @@ async function cmdStatus({ "node-id": nodeFlag }) {
   );
 }
 
+/**
+ * 常驻循环的下一轮等待：成功就等正常周期，失败就短退避（1x/2x/4x 封顶）。
+ * 上限取 max(retry, interval/2)，保证"失败也不会比正常周期更慢"，且不会把轮次拖成 0。
+ * 抽成纯函数是为了能单测——退避写错的代价是机队在 broker 重启期间集体静默。
+ */
+export function nextLoopWait({ ok, failures, intervalMs, retryMs }) {
+  if (ok) return { failures: 0, wait: intervalMs };
+  const streak = failures + 1;
+  const backoff = retryMs * 2 ** Math.min(streak - 1, 2);
+  return { failures: streak, wait: Math.min(backoff, Math.max(retryMs, intervalMs / 2)) };
+}
+
 async function main() {
   const { cmd, opts } = parseArgs(process.argv.slice(2));
   const url = String(opts.url || "http://127.0.0.1:4711").replace(/\/$/, "");
   // 采集面自述：便于事后审计"这台机器到底被采了什么"
   console.error(`[ops-agent] 采集面=processes/listening_ports(no)/volumes/services；不采环境变量/凭据/用户文档`);
   if (cmd === "enroll") return cmdEnroll({ ...opts, url });
-  if (cmd === "once") return cmdOnce({ ...opts, url });
+  if (cmd === "once") {
+    // 一次性形态（systemd timer 触发）仍用退出码表达成败；常驻形态由 loop 自己按返回值决定退避。
+    const ok = await cmdOnce({ ...opts, url });
+    if (!ok) process.exitCode = 2;
+    return;
+  }
   if (cmd === "status") return cmdStatus(opts);
   if (cmd === "loop") {
-    const interval = Math.max(5000, Number(opts.interval) || 30000);
-    for (;;) {
+    // 常驻形态：周期由代理自己掌握，不再由 systemd timer 决定。
+    // 这样"部署时定的周期"和"平台判静默的窗口"不会因为两份配置各写一个数字而漂移；
+    // 失败（broker 重启、网络抖、PG 负载）不用等满一个周期，短退避后立刻重试。
+    // 周期只有一个来源：OPS_INTERVAL_SEC（秒），与 cadence 自检读的是同一个变量。
+    // --interval 保留毫秒语义（历史参数），但走 systemd 时不要同时写两处——
+    // 第一版 unit 里写 `--interval 90`（想表达 90s），代码按毫秒读成 5 秒，机队每 5 秒报一次。
+    const intervalSecEnv = Number(process.env.OPS_INTERVAL_SEC);
+    const interval = Math.max(
+      5000,
+      Number(opts.interval) || (intervalSecEnv > 0 ? intervalSecEnv * 1000 : 90_000),
+    );
+    const retry = Math.max(1000, Number(opts["retry-sec"]) * 1000 || 15000);
+    const rounds = Number(opts.rounds) > 0 ? Number(opts.rounds) : Infinity;
+    let failures = 0;
+    for (let i = 0; i < rounds; i += 1) {
+      let ok = false;
       try {
-        await cmdOnce({ ...opts, url });
+        ok = await cmdOnce({ ...opts, url });
       } catch (error) {
         console.error(`[ops-agent] ${error?.message ?? error}`);
       }
-      await new Promise((r) => setTimeout(r, interval));
+      const next = nextLoopWait({ ok, failures, intervalMs: interval, retryMs: retry });
+      failures = next.failures;
+      if (i + 1 >= rounds) break;
+      await new Promise((r) => setTimeout(r, next.wait));
     }
+    return;
   }
   console.error(`未知命令: ${cmd}`);
   process.exit(1);

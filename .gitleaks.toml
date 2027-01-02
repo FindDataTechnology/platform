@@ -95,6 +95,11 @@ useDefault = true
     # deterministic test-only Ed25519 key used by the manifest/signature sample
     # and unit tests; never a production credential.
     '''samples/verification/keys/test_ed25519_private\.pem''',
+    # Ability cloud-access route test (2026-12-30 public-snapshot gate hit):
+    # `token: "rbac1.eyJraW5kIjoidXNlciIsImlkIjoidTEifQ.sig"` is a literal dummy
+    # shape whose whole job is to be rejected as the wrong token slot (403
+    # ability_token_invalid) — never a credential.
+    '''test/ability-cloud-access-routes\.test\.mjs''',
   ]
   # Docker rollback tag in the registry-fork patch README — tag-shaped, not a
   # credential (its entropy trips the generic-api-key rule).

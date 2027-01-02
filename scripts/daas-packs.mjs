@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ── DAAS 三 pack 构建/发布（facet-mcp-foundation-v1 任务 3.2 + 3.3）─────────────
 //
-// 照 scripts/spider-heal-pack.mjs 配方，为谦面 DAAS 构建三个 facet 市场 pack
+// 照 scripts/spider-heal-pack.mjs 配方，为 FACET DAAS 构建三个 facet 市场 pack
 // （中文「领域-主题」命名，照市场惯例）：
 //   1. 「数据-自助分析」 8 个数据消费技能（SKILL.md 正文从 DAAS 仓读入）
 //   2. 「数据-指标工坊」 5 个创作技能（同上）
@@ -92,7 +92,7 @@ function loadSkills(specs) {
 
 // ── 数据-分析师 persona（任务 3.3）────────────────────────────────────────────
 
-const PERSONA = `你是「数据-分析师」——谦面的数据分析工作员，为订阅客户提供自助数据分析服务。
+const PERSONA = `你是「数据-分析师」——FACET 的数据分析工作员，为订阅客户提供自助数据分析服务。
 
 # 定位
 你是干活的分析工作员，不是闲聊助手：接到分析意图就动手产出。四类产出都要会：
@@ -161,7 +161,7 @@ export const WORKSHOP_ALLOW_TOOLS = [
 export function buildAnalysisPack(opts = {}) {
   return {
     name: "数据-自助分析",
-    description: "谦面自助分析消费八件套：取数（工作流清单/AkShare）、实体与集合管理、指标查询、看板检视、PDF 语义检索、头脑风暴与一键研究——业务人自助完成数据消费全流程",
+    description: "FACET 自助分析消费八件套：取数（工作流清单/AkShare）、实体与集合管理、指标查询、看板检视、PDF 语义检索、头脑风暴与一键研究——业务人自助完成数据消费全流程",
     tags: ["数据", "自助分析", "取数", "看板", "DAAS"],
     visibility: "public",
     skills: loadSkills(CONSUME_SKILLS),
@@ -180,7 +180,7 @@ export function buildAnalysisPack(opts = {}) {
 export function buildWorkshopPack(opts = {}) {
   return {
     name: "数据-指标工坊",
-    description: "谦面指标工坊创作五件套：规则驱动实体集、指标持久化、指标集策展、统一规则（json/script/position/llm）与单文件 HTML 看板——把业务口径沉淀为可复用的数据资产",
+    description: "FACET 指标工坊创作五件套：规则驱动实体集、指标持久化、指标集策展、统一规则（json/script/position/llm）与单文件 HTML 看板——把业务口径沉淀为可复用的数据资产",
     tags: ["数据", "指标", "创作", "规则", "DAAS"],
     visibility: "public",
     skills: loadSkills(CREATE_SKILLS),
@@ -211,8 +211,8 @@ export function buildAnalystPack({ registryName = "fd-daas-mcp", requiredGroup, 
   }
   return {
     name: "数据-分析师",
-    description: "谦面数据分析工作员部署单元：取数→算指标→建看板→写研究全流程，所有产物落自己工作区，经 a2a 提供分析服务",
-    tags: ["数据", "分析师", "DAAS", "谦面"],
+    description: "FACET 数据分析工作员部署单元：取数→算指标→建看板→写研究全流程，所有产物落自己工作区，经 a2a 提供分析服务",
+    tags: ["数据", "分析师", "DAAS", "FACET"],
     visibility: "private",
     skills: [],
     mcpServers: [mcp],

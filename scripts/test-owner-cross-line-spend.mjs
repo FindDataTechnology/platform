@@ -7,7 +7,7 @@
 //   2. 单线降级：market store 缺失 → 仅 market degraded，其余线照常。
 //   3. lex/wire 凭据态：无凭据 → unconnected（零上游调用）；上游 401 →
 //      unconnected/expired（凭据翻面）；上游 500 → 仅该线 degraded。
-//   4. 萬星代读：WANXING_FACADE_URL+token 注入 mock facade → 按主人 email
+//   4. 万星代读：WANXING_FACADE_URL+token 注入 mock facade → 按主人 email
 //      过滤 caller 行聚合；无 caller 行 → metrics 如实空（无 caller 行≠0 填充
 //      ——字段缺失，不出恒零）。facade 不可达 → degraded。
 //   5. 只读铁律：端点处理器源码 grep 零写路径（1.4 的机器可核版本）。
@@ -213,7 +213,7 @@ test("1.4 lex 上游 401 → 凭据翻面 unconnected/expired；上游 500 → �
   lc.disconnect(EMAIL, "lex");
 });
 
-test("1.5 萬星代读：mock facade → 按主人 email 过滤聚合；无 caller 行 → 字段如实缺席（非 0 填充）", async () => {
+test("1.5 万星代读：mock facade → 按主人 email 过滤聚合；无 caller 行 → 字段如实缺席（非 0 填充）", async () => {
   const seen = [];
   const up = http.createServer((req, res) => {
     seen.push({ url: req.url, auth: req.headers.authorization });

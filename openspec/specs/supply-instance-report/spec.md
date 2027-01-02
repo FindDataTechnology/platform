@@ -1,7 +1,7 @@
 # supply-instance-report Specification
 
 ## Purpose
-实例回报单向登记契约（供给域闭环三接口之一，章程 D4「单向 + 出处 + 诚实降级」）：萬星实例的运行状态 SHALL 经脊柱写闸登记进脊柱登记处并带 provenance，使「脊柱登记处能读到实例状态且可反查出处」；脊柱侧 MUST NOT 存在任何回写实例运行态的路径（登记不驱动）。登记通道失败 SHALL 诚实降级（部署面无感），MUST NOT 阻塞实例部署。
+实例回报单向登记契约（供给域闭环三接口之一，章程 D4「单向 + 出处 + 诚实降级」）：万星实例的运行状态 SHALL 经脊柱写闸登记进脊柱登记处并带 provenance，使「脊柱登记处能读到实例状态且可反查出处」；脊柱侧 MUST NOT 存在任何回写实例运行态的路径（登记不驱动）。登记通道失败 SHALL 诚实降级（部署面无感），MUST NOT 阻塞实例部署。
 
 ## Requirements
 
@@ -11,7 +11,7 @@
 
 #### Scenario: 部署变更后登记处可读带出处
 
-- **WHEN** 一支萬星实例完成部署且脊柱写闸可达
+- **WHEN** 一支万星实例完成部署且脊柱写闸可达
 - **THEN** 脊柱 instances 登记处出现该实例条目，读面可反查 provenance（reported_at/source/seat）
 
 #### Scenario: 脊柱无回写运行态路径

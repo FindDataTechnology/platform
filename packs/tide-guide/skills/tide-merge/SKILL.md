@@ -5,13 +5,15 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.69.0"
+  version: "1.70.0"
 ---
 
 # gate pass 之后：收尾合并（tide-merge）
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
 
 gate pass 只在台账里，分支还在 worker 的 worktree——不合等于没交付。
+
+合并本身是代码集成；若收尾还要触发**生产发布 / 删除 / 对外副作用动作**，走 `facet-governance` 的动作治理边界（按环境绑定 `production-release-approval` 等模式，审批经 `facet attention` 的 `action_approval`，执行后 `consume-approval`），不要绕过动作权限直接执行。详见 `docs/action-governance.md`。
 
 流程模板核对：`tide flow resolve <changeId>` 必须落在含 `merge` 节点的流程（`tide-standard` / `tide-fast-fix` / `tide-env-gated`）；`tide-quick`（`tide-hotfix`）没有 merge 节点，不能走 steward 合并。已 landed 的 change 用 `tide closeout --apply` 确定性收口（默认 dry-run，反复幂等）。
 

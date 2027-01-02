@@ -1,5 +1,5 @@
 #!/bin/sh
-# 萬星词元只读 MCP 桥接 · 本地网关 shim
+# 万星词元只读 MCP 桥接 · 本地网关 shim
 #
 # 供 fd-mcp-gateway 的 stdio server 入口调用：网关进程环境通常没有
 # SUB2API_ADMIN_KEY，也不应把明文 key 写进网关数据库的 server.env。

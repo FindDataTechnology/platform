@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ── 萬星词元 · FACET 本地直装（v0.12）──────────────────────────────────────
+// ── 万星词元 · FACET 本地直装（v0.12）──────────────────────────────────────
 //
 // 面向 FACET 用户的本地直接部署入口：一条命令完成
 //   preflight（依赖检查/可选的 macOS Homebrew 补装）
@@ -299,7 +299,7 @@ export function writeFacetEnvFile({ stateDir, baseUrl, adminKey }) {
   fs.writeFileSync(
     file,
     [
-      "# 萬星词元 · FACET 接入环境（自动生成；不要提交到版本库）",
+      "# 万星词元 · FACET 接入环境（自动生成；不要提交到版本库）",
       `export FACET_CIYUAN_URL=${baseUrl}`,
       `export FACET_CIYUAN_WORKBENCH_URL=${baseUrl}`,
       `export SUB2API_BASE_URL=${baseUrl}`,
@@ -651,7 +651,7 @@ export function formatHuman(result) {
   const d = result.verify?.local;
   const facet = result.verify?.facet;
   const lines = [
-    "✓ 萬星词元本地部署完成",
+    "✓ 万星词元本地部署完成",
     `  工作台：${result.workbenchUrl || result.baseUrl}`,
     `  健康检查：${d?.ok ? "ok" : "fail"}（HTTP ${d?.status ?? "—"}）`,
     `  仓库来源：${result.sourceAction}${result.repoDir ? `（${result.repoDir}）` : ""}`,
@@ -663,18 +663,18 @@ export function formatHuman(result) {
       lines.push(`  登录自启：${result.service.installed ? `已注册计划任务 ${result.service.taskName}` : `未注册（${result.service.error || "schtasks 失败"}）`}`);
     }
     if (result.wire) {
-      lines.push(`  FACET 接入：MCP=${result.wire.mcpUpdated ? "已写入" : "未写入"}；settings.json=${result.wire.settingsUpdated ? `已写入（重启 FACET 后生效）` : `未写入（${result.wire.settingsReason || "未找到"}）`}`);
-      lines.push(`  FACET 接入环境：. ${result.wire.facetEnvFile}（PowerShell）`);
+      lines.push(` FACET 接入：MCP=${result.wire.mcpUpdated ? "已写入" : "未写入"}；settings.json=${result.wire.settingsUpdated ? `已写入（重启 FACET 后生效）` : `未写入（${result.wire.settingsReason || "未找到"}）`}`);
+      lines.push(` FACET 接入环境：. ${result.wire.facetEnvFile}（PowerShell）`);
     }
   } else if (result.wire) {
-    lines.push(`  FACET 接入：MCP=${result.wire.mcpUpdated ? "已写入" : "未写入"}；broker plist=${result.wire.broker?.plistUpdated ? "已更新" : "未发现/未更新"}${result.wire.broker?.restarted ? "，已重启" : ""}`);
-    lines.push(`  FACET 接入环境：source ${result.wire.facetEnvFile}`);
+    lines.push(` FACET 接入：MCP=${result.wire.mcpUpdated ? "已写入" : "未写入"}；broker plist=${result.wire.broker?.plistUpdated ? "已更新" : "未发现/未更新"}${result.wire.broker?.restarted ? "，已重启" : ""}`);
+    lines.push(` FACET 接入环境：source ${result.wire.facetEnvFile}`);
   }
   if (result.verify?.facet && !result.verify.facet.skipped) {
     const s = facet?.summary;
-    lines.push(`  FACET 自检：${facet?.ok ? "通过" : "未通过"}${s ? `（${s.pass}/${s.total} pass）` : facet?.error ? `（${facet.error}）` : ""}`);
+    lines.push(` FACET 自检：${facet?.ok ? "通过" : "未通过"}${s ? `（${s.pass}/${s.total} pass）` : facet?.error ? `（${facet.error}）` : ""}`);
   } else if (result.verify?.facet?.skipped) {
-    lines.push("  FACET 自检：已略过（未接入或需要登录）");
+    lines.push(" FACET 自检：已略过（未接入或需要登录）");
   }
   lines.push("  下一步：打开上面工作台完成管理员登录/账号配置；如需只读 MCP，确认 FACET 已重启并可读词元层。");
   return lines.join("\n");

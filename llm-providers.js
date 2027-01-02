@@ -77,7 +77,7 @@ import {
 export const KNOWN_LLM_UPSTREAMS = Object.freeze([
   { id: "deepseek", label: "DeepSeek", baseUrl: "https://api.deepseek.com/v1" },
   { id: "openai", label: "OpenAI", baseUrl: "https://api.openai.com/v1" },
-  { id: "ciyuan", label: "萬星词元", baseUrl: null }, // resolved from LLM_BASE_URL
+  { id: "ciyuan", label: "万星词元", baseUrl: null }, // resolved from LLM_BASE_URL
 ]);
 
 function assertKnownUpstream(baseUrl) {
@@ -99,7 +99,7 @@ const DEFAULT_PATH = storeDir("llm-default.json", process.env.LLM_DEFAULT_STORE)
 // ── Legacy provider id aliases (retire-volces-naming D2) ──────────────────────
 //
 // The env-driven route used to be called `volces` (火山引擎). The upstream has been
-// 萬星词元 (sub2api) for a long time; the id is now `ciyuan`. Stored configs
+// 万星词元 (sub2api) for a long time; the id is now `ciyuan`. Stored configs
 // (settings.yaml, llm-default.json) still carry the old id on cells that have not
 // been rewritten, so every READ goes through this map. WRITES always emit the
 // canonical id.

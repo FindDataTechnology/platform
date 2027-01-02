@@ -10,7 +10,7 @@
    ```bash
    node facet/cli/facet.js ability validate --file abilities/fd-pages/site-publishing.json
    ```
-2. 本机开发环境发布到 FACET Ability 注册表（仅操作本机库）：
+2. 本机开发环境发布到千面（FACET） Ability 注册表（仅操作本机库）：
    ```bash
    node facet/cli/facet.js ability publish \
      --file abilities/fd-pages/site-publishing.json \

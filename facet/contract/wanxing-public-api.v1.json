@@ -1110,7 +1110,7 @@
     },
     "prefsResponse": {
       "type": "object",
-      "description": "GET /api/wanxing/v1/prefs/{slug} 与 PUT 同一路由的响应（调用键即凭证）。消费者：谦面 `facet prefs` 子命令（paas facet/cli/facet.js）——它读 prefs.callbackUrl / callbackSecretSet / reapMinutes。密钥只报存在，永不回显值。",
+      "description": "GET /api/wanxing/v1/prefs/{slug} 与 PUT 同一路由的响应（调用键即凭证）。消费者：FACET `facet prefs` 子命令（paas facet/cli/facet.js）——它读 prefs.callbackUrl / callbackSecretSet / reapMinutes。密钥只报存在，永不回显值。",
       "required": [
         "prefs"
       ],

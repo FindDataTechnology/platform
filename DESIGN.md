@@ -266,7 +266,7 @@ For each: character line, then shape, color, states. All controls share the focu
 
 ### Conversation kit (signature source)
 
-Every AI conversation surface — 壹座 page chat, the in-page copilot dock, 智语 rooms and embeds, 萬星 station/embed, 谦面 smoke — renders through ONE presentation layer: `web/src/components/chat-kit/` (published as `packages/chat-kit/`). Its signature nouns are `Composer`, `AssistantTurn`, `UserTurn`, `MessageBubble`, `ActivityGroup`, `ToolBlock`, `InputRequestCard`, `Welcome`, and `Markdown`; a page or host MUST NOT hand-write a second bubble, composer, card, or Markdown renderer (`scripts/check-chat-kit-single-source.mjs`, folded into `design-lint`).
+Every AI conversation surface — 壹座 page chat, the in-page copilot dock, 智语 rooms and embeds, 万星 station/embed, FACET smoke — renders through ONE presentation layer: `web/src/components/chat-kit/` (published as `packages/chat-kit/`). Its signature nouns are `Composer`, `AssistantTurn`, `UserTurn`, `MessageBubble`, `ActivityGroup`, `ToolBlock`, `InputRequestCard`, `Welcome`, and `Markdown`; a page or host MUST NOT hand-write a second bubble, composer, card, or Markdown renderer (`scripts/check-chat-kit-single-source.mjs`, folded into `design-lint`).
 
 **Token injection, not forks.** The kit reads semantic tokens only — `--color-chat-accent`, `--color-chat-user-bubble`, `--color-chat-user-bubble-foreground`, `--color-chat-activity-surface`, `--color-chat-tool-{running,done,error}` — defined as `light-dark()` pairs in `web/src/styles/globals.css`. A host changes its brand by overriding those token VALUES; it MUST NOT hardcode colors inside kit components or open a theme branch.
 

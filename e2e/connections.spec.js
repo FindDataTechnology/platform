@@ -128,7 +128,7 @@ test.describe("connections section", () => {
     // 词元那把钥在门 K 里只出现一次——多条线吃同一把钥不等于多把钥。
     // This spec pins the en locale, so the localized refName wins over the
     // server's Chinese name (settings.connections.doors.refName.ciyuan-account
-    // = "Wanxing Ciyuan"; zh-CN keeps "萬星·词元").
+    // = "Wanxing Ciyuan"; zh-CN keeps "万星·词元").
     const customerKeySection = card.locator("section").filter({ hasText: "Customer key" });
     await expect(customerKeySection.getByText("Wanxing Ciyuan")).toHaveCount(1);
 

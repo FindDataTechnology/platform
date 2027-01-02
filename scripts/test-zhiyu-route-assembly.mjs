@@ -40,12 +40,12 @@ const sampleFleetsWithServing = async () => ({
     {
       id: OWNED_FLEET,
       name: "自有团队",
-      stream: [{ title: "萬星机群席", at: 1, summarySnip: "", metrics: {} }],
+      stream: [{ title: "万星机群席", at: 1, summarySnip: "", metrics: {} }],
       counts: {},
       openDecisions: { count: 0, top: [] },
       formation: {
         members: [
-          { id: "m1", title: "萬星机群席", targetKind: "a2a", status: "on_duty", targetId: "registry-packs-p1-mp", servingPath: "/packs/p1/mp" },
+          { id: "m1", title: "万星机群席", targetKind: "a2a", status: "on_duty", targetId: "registry-packs-p1-mp", servingPath: "/packs/p1/mp" },
         ],
         edges: [],
         truncated: false,
@@ -219,10 +219,10 @@ test("production assembly: summon plan joins a2a posts to the deployment ledger"
   assert.equal(plan.status, 200, JSON.stringify(plan.body));
   assert.deepEqual(
     plan.body.plan.summonable,
-    [{ ref: "p1:mp", title: "萬星机群席", targetId: "registry-packs-p1-mp", onBehalfOf: "owner@test", voice: null }],
+    [{ ref: "p1:mp", title: "万星机群席", targetId: "registry-packs-p1-mp", onBehalfOf: "owner@test", voice: null }],
     "seat ref = packId:agentId, onBehalfOf = ledger deployer, voice null (undeclared)",
   );
-  assert.deepEqual(plan.body.plan.cockpitOnly, ["萬星机群席"]);
+  assert.deepEqual(plan.body.plan.cockpitOnly, ["万星机群席"]);
 });
 
 test("production assembly: summon plan degrades to empty summonable when the ledger is unreachable", async (t) => {
@@ -232,7 +232,7 @@ test("production assembly: summon plan degrades to empty summonable when the led
   const plan = await h.call("POST", `${P}/fleet-summon`, { fleetId: OWNED_FLEET, dryRun: true });
   assert.equal(plan.status, 200);
   assert.deepEqual(plan.body.plan.summonable, []);
-  assert.deepEqual(plan.body.plan.cockpitOnly, ["萬星机群席"], "cockpitOnly stays honest");
+  assert.deepEqual(plan.body.plan.cockpitOnly, ["万星机群席"], "cockpitOnly stays honest");
 });
 
 // ── 注入形 resolver 的正路径（2026-11-19 生产三连崩的回归） ────────────────────

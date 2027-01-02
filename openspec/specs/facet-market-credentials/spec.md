@@ -2,10 +2,10 @@
 
 ## Purpose
 
-壹座侧的谦面市场设备凭据：每 identity 一台设备身份（Ed25519 密钥），经 facet 既有
+壹座侧的 FACET 市场设备凭据：每 identity 一台设备身份（Ed25519 密钥），经 facet 既有
 device-pairing-auth 协议配对后**静默续登铸造短命 app token**（TTL 12h），在每次有效
 profile 写入时注入 facet-market MCP 服务行的 Authorization 头——使 dsh 会话能以用户
-自己的市场身份操作谦面市场（发布/浏览/策展）。终牌不落库（过期即废），设备私钥与
+自己的市场身份操作 FACET 市场（发布/浏览/策展）。终牌不落库（过期即废），设备私钥与
 token 只存服务端。
 
 ## Requirements
@@ -31,7 +31,7 @@ deviceId、Ed25519 密钥对、facet 侧账号、配对时间、stale 标记与 
 ### Requirement: Pairing redeems a bind code and persists the device binding
 
 `POST /api/facet-market/pair`（绑定码）SHALL 以 6 位绑定码走 facet `POST /api/app/pair`
-（deviceId+raw32B base64url 公钥+label「壹座·谦面市场」）；成功 SHALL 持久化设备身份并
+（deviceId+raw32B base64url 公钥+label「壹座·FACET 市场」）；成功 SHALL 持久化设备身份并
 以返回 token 验证存缓存；facet 侧 400/401 SHALL 原语义透传给面板且不落任何本地行。
 同 identity 重复配对 SHALL 整体替换设备身份（旧设备的吊销交 facet 侧设备管理）。
 

@@ -1,4 +1,4 @@
-# 在 Hermes 中使用谦面功能集
+# 在 Hermes 中使用 FACET 功能集
 
 从发现到可用三步：连接 → 安装 → 验证。全程不需要壹座账号。
 
@@ -24,7 +24,7 @@ npx @finddatatechnology/facet install <packRef> --target hermes --write-mcp
 - 技能落 `~/.hermes/skills/<skill>/SKILL.md`（用户级）或 `<dir>/.hermes/skills/`（`--project <dir>`）。
 - MCP 写 `~/.hermes/config.yaml`（**YAML，不是 JSON**）的顶层 `mcp_servers` 映射，条目形如 `名字: {url, headers}`。CLI 用真正的 YAML 解析器写入，不拼接字符串。
 
-`<packRef>` = 谦面市场（https://facet.finddatatech.cloud）详情页的功能集 id。
+`<packRef>` = FACET 市场（https://facet.finddatatech.cloud）详情页的功能集 id。
 
 ## 3. 验证
 

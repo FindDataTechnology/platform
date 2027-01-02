@@ -1,0 +1,74 @@
+{
+  "schema": "ability/1",
+  "id": "facet-knowledge-base",
+  "name": "知识库",
+  "description": "读取知识库主结构的真实状态（facet 库 main.knowledge_pages / knowledge_feeds / knowledge_digests）。表在而内容未导入时报空态并说明原因，不报\"没有数据源\"，也不补 0。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.0",
+  "contract": {
+    "input": "通过 /api/ability-ops/facet-knowledge-base/<op> 读取；ops: knowledge.pages, knowledge.sources, knowledge.recent",
+    "output": "读取知识库主结构的真实状态（facet 库 main.knowledge_pages / knowledge_feeds / knowledge_digests）。表在而内容未导入时报空态并说明原因，不报\"没有数据源\"，也不补 0。",
+    "boundary": "不报「没有数据源」，也不补 0",
+    "verifiers": []
+  },
+  "skills": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Declared UI/dashboard ability backed by lib/board-ops.js; no deterministic verifier is referenced. Labels require human or ai_reviewer review."
+  },
+  "surfaces": [
+    "dashboard",
+    "workbench"
+  ],
+  "widgets": [
+    {
+      "op": "knowledge.pages",
+      "type": "metric",
+      "gate": "dashboard.read",
+      "title": "知识页",
+      "title_i18n": {
+        "en": "Knowledge pages",
+        "es": "Páginas de conocimiento",
+        "fr": "Pages de connaissance",
+        "ja": "ナレッジページ"
+      }
+    },
+    {
+      "op": "knowledge.sources",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "知识来源",
+      "title_i18n": {
+        "en": "Knowledge sources",
+        "es": "Fuentes de conocimiento",
+        "fr": "Sources de connaissance",
+        "ja": "ナレッジソース"
+      }
+    },
+    {
+      "op": "knowledge.recent",
+      "type": "table",
+      "gate": "dashboard.read",
+      "title": "最近知识页",
+      "title_i18n": {
+        "en": "Recent knowledge pages",
+        "es": "Páginas de conocimiento recientes",
+        "fr": "Pages de connaissance récentes",
+        "ja": "最近のナレッジページ"
+      }
+    }
+  ],
+  "actions": [],
+  "ops": [
+    "knowledge.pages",
+    "knowledge.sources",
+    "knowledge.recent"
+  ]
+}

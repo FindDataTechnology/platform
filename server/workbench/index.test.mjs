@@ -46,7 +46,7 @@ test("有波次 ⇒ 四栏都有真实数据", () => {
   w.claimCluster(wave.waveId, "C1", "impl-1", "implementer", "br1");
   w.recordEscalation(wave.waveId, { category: "ci-red", payload: "x", clusterId: "C1" });
 
-  const vm = buildWaveView({ db: {}, now: Date.now() });
+  const vm = buildWaveView({ db: {}, now: Date.now(), waveId: wave.waveId });
   assert.ok(vm.wave, "波次卡必须存在");
   assert.equal(vm.wave.capacity, 3);
   assert.equal(vm.wave.clusterCount, 2);
@@ -60,7 +60,7 @@ test("簇泳道带持有者与已运行时长", () => {
   const wave = w.createWave({ capacity: 2 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "H1", changeIds: ["x"], width: 1 }]);
   w.claimCluster(wave.waveId, "H1", "impl-A", "implementer", "brA");
-  const vm = buildWaveView({ db: {}, now: Date.now() + 5000 });
+  const vm = buildWaveView({ db: {}, now: Date.now() + 5000, waveId: wave.waveId });
   const c = vm.clusters.find((c) => c.clusterId === "H1");
   assert.equal(c.holder.agent, "impl-A");
   assert.equal(c.holder.role, "implementer");
@@ -100,7 +100,7 @@ test("打回轮次分布覆盖全部 change（含 0 轮）", () => {
   w.recordReview(wave.waveId, { changeId: "two-block", verdict: "block", reasons: ["r1"] });
   w.recordReview(wave.waveId, { changeId: "two-block", verdict: "block", reasons: ["r2"] });
 
-  const vm = buildWaveView({ db: {}, now: Date.now() });
+  const vm = buildWaveView({ db: {}, now: Date.now(), waveId: wave.waveId });
   const d = vm.metrics.reviewRounds;
   assert.equal(d.zero, 1, "pass-first-try 0 轮");
   assert.equal(d.one, 1, "one-block 1 轮");
@@ -118,7 +118,7 @@ test("打回理由逐条可读（页面显示的素材）", () => {
     verdict: "block",
     reasons: ["类型不符：status 不是 DomainEvidence", "as any 绕过"],
   });
-  const vm = buildWaveView({ db: {}, now: Date.now() });
+  const vm = buildWaveView({ db: {}, now: Date.now(), waveId: wave.waveId });
   const c = vm.clusters.find((c) => c.clusterId === "D1");
   assert.equal(c.reviews.length, 1);
   assert.equal(c.reviews[0].round, 1);
@@ -131,7 +131,7 @@ test("CI 结论取不到时如实标 unknown，不猜绿", () => {
   w.setWaveClusters(wave.waveId, [{ clusterId: "M1", changeIds: ["mc"], width: 1 }]);
   w.claimCluster(wave.waveId, "M1", "i", "implementer", "b");
   w.releaseCluster(wave.waveId, "M1", "i", "merged");
-  const vm = buildWaveView({ db: {}, now: Date.now() });
+  const vm = buildWaveView({ db: {}, now: Date.now(), waveId: wave.waveId });
   const done = vm.completed.find((c) => c.clusterId === "M1");
   assert.ok(done, "merged 簇必须进完成列表");
   assert.equal(done.ci.status, "unknown");
@@ -141,7 +141,7 @@ test("岗位空列表时 posts 为空数组（不是 [null]）", () => {
   pin();
   const wave = w.createWave({ capacity: 1 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "P1", changeIds: ["p"], width: 1 }]);
-  const vm = buildWaveView({ db: {}, now: Date.now() });
+  const vm = buildWaveView({ db: {}, now: Date.now(), waveId: wave.waveId });
   assert.deepEqual(vm.posts, []);
 });
 
@@ -154,7 +154,7 @@ test("token 无记录时标 unknown，不补零", () => {
     spendProjection: () => ({ allTime: { runs: 0, turns: 0 }, windows: {} }),
     listRunningTurnEvents: () => [],
   };
-  const vm = buildWaveView({ db: dbStub, now: Date.now() });
+  const vm = buildWaveView({ db: dbStub, now: Date.now(), waveId: wave.waveId });
   const p = vm.posts[0];
   assert.equal(p.state, "idle", "无 running 回合必须标空闲");
   assert.equal(p.tokens.status, "unknown", "无用量必须标 unknown 而不是 0");
@@ -170,7 +170,7 @@ test("running 回合让岗位显示运行中并计时", () => {
     spendProjection: () => ({ allTime: { runs: 1, turns: 1, usageInput: 100, usageOutput: 50 }, windows: {} }),
     listRunningTurnEvents: () => [{ memberId: "m9", status: "running", startedAt: now - 30000 }],
   };
-  const vm = buildWaveView({ db: dbStub, now });
+  const vm = buildWaveView({ db: dbStub, now, waveId: wave.waveId });
   const p = vm.posts[0];
   assert.equal(p.state, "running");
   assert.ok(p.runningMs >= 30000);
@@ -181,7 +181,7 @@ test("每个读数都带可追源定位", () => {
   pin();
   const wave = w.createWave({ capacity: 1 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "S1", changeIds: ["s"], width: 1 }]);
-  const vm = buildWaveView({ db: {}, now: Date.now() });
+  const vm = buildWaveView({ db: {}, now: Date.now(), waveId: wave.waveId });
   for (const key of ["wave", "clusters", "escalations", "reviews", "posts"]) {
     assert.ok(vm.sources[key], `sources.${key} 必须声明出处`);
   }

@@ -1,4 +1,4 @@
-// Per-user 萬星 connector PAT API (connector-credentials, design D6;
+// Per-user 万星 connector PAT API (connector-credentials, design D6;
 // multi-account per add-connector-account-picker).
 //
 // Mirrors the registry credential routes' shape and rules: token write-only

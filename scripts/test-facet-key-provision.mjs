@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ── facet key provision/status (facet-key-provisioning 3.x) ──────────────────
 //
-// Runs the real CLI against an in-process fake 萬星词元 router so the mint path
+// Runs the real CLI against an in-process fake 万星词元 router so the mint path
 // is exercised WITHOUT network: login → mint under the caller → store 0600 →
 // status verifies against /v1/models. Also pins the two-domain rule (3.3): a
 // wgk- key presented as a model key is rejected, and vice versa, each pointing

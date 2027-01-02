@@ -135,7 +135,7 @@ The market SHALL impose no display-name suffix rules on pack authors: names are 
 The in-repo official seeds and official assistant manifests SHALL carry v4-lexicon display names on
 their next mint/publish, with packIds, agent ids, and placeholder contracts unchanged:
 「集群架构师（官方种子）」→ **「团队架构师（官方种子）」** (the architect composes agent teams, not
-clusters), and 「萬星舰队助手」→ **「万星机群助手」** (the Wanxing assistant operates the machine/runner
+clusters), and 「万星舰队助手」→ **「万星机群助手」** (the Wanxing assistant operates the machine/runner
 fleet — 机群 semantics, consistent with the desktop-only nav item). The persona self-references inside
 those assets SHALL use the same names. The en secondary track already carries the matching English
 names (Team Architect / Wanxing Ops Assistant) and SHALL NOT change.

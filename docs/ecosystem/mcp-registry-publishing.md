@@ -1,6 +1,6 @@
-# MCP Registry 上架指南（谦面公开 server → 官方 Registry）
+# MCP Registry 上架指南（FACET 公开 server → 官方 Registry）
 
-> 面向：运维/发布执行者。本文讲**怎么把谦面的公开 MCP server 挂到官方 MCP Registry**，
+> 面向：运维/发布执行者。本文讲**怎么把 FACET 的公开 MCP server 挂到官方 MCP Registry**，
 > 以及为什么只有一条发布路径。
 > 相关文档：[marketplace-landscape.md](marketplace-landscape.md)（全景调研与事实核对表）、
 > [universal-keyless-mcp-auth.md](universal-keyless-mcp-auth.md)（免键车道）、
@@ -12,7 +12,7 @@
 
 官方 MCP Registry（`registry.modelcontextprotocol.io`）是社区驱动的 MCP server 目录，
 **只托管元数据、不托管产物**，免费公开。用户在主流客户端里搜得到、加得上，就是我们想要的
-**零摩擦发现入口**；真要 7×24 常驻就跑萬星。
+**零摩擦发现入口**；真要 7×24 常驻就跑万星。
 
 我们的做法是**再挂一个投影头**，不加第二套规则：
 
@@ -62,7 +62,7 @@ dry-run 是我们本地校验，看不见服务端约束。2026-10-31 首次真�
 6 条短的过了、8 条长的被拒，就是这么发现的。
 
 所以整个描述（正文 + 漏斗尾缀）**共享一个 100 字符预算**：先预留尾缀
-（`— 想 7×24 常驻 → 萬星`，12 字符），剩下的才是正文额度，正文按**码点**截断
+（`— 想 7×24 常驻 → 万星`，12 字符），剩下的才是正文额度，正文按**码点**截断
 （不是 UTF-16 code unit——中文一个字就是 1，emoji 算 1 但要占 2 个 code unit，
 按码点截才不会劈开代理对）并补 `…` 表示被截。
 

@@ -1,0 +1,36 @@
+{
+  "schema": "ability/1",
+  "id": "options-research",
+  "name": "期权研究与定价",
+  "description": "期权定价、波动率与策略构建，输出带假设、参数与风险提示的期权研究结论。",
+  "owner": "finddata/investment-research",
+  "domain": "investment-research",
+  "version": "1.0.1",
+  "contract": {
+    "input": "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+    "output": "期权定价、波动率与策略构建，输出带假设、参数与风险提示的期权研究结论。",
+    "boundary": "迁移自 web/public/domains.json（domain=investment-research, packId=_FN7pti9TH5JMg3YnQut0w）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "options-strategy",
+      "content": "---\nname: options-strategy\ndescription: 期权策略组合评估。当用户说「评估一个价差/跨式/备兑策略」「盈亏平衡在哪」「最大亏损多少」时使用（本套件入口）。各腿 strike/premium 由用户给定（无期权行情不提供市场报价）；盈亏平衡、最大损益、损益曲线来自 fd-quant compute_option_strategy_pnl，禁止自算；计算面不可用时明示未完成、不给估计。\n---\n\n<!-- ATTRIBUTION\n  source_repo: 原生编写（策略损益/盈亏平衡口径原生接线 fd-quant 计算面）\n  source_skill: 原生（无上游技能文本复制）\n  source_license: 原生\n  data_binding: 通道 Q（fd-quant 计算面，不取数）—— mcp__fd-quant__compute_option_strategy_pnl / estimate_option_price / compute_option_greeks;\n    通道 B（本地 DAAS 价格，标的现价，可选）—— mcp__fd-daas-mcp__daas_get_indicator。无期权行情：premium 须用户给定。\n-->\n\n# 柏讯 · 期权策略组合（套件入口）\n\n## 口径声明（每次输出都要带）\n\n- **各腿**：type(call/put) / position(long/short) / strike / premium / contracts 逐项回显，每个数值带来源与数据期数（as_of）。\n- **premium 来源**：无期权行情时 **premium 必须由用户给定**，注明「用户给定，非市场报价」；不得伪造市场权利金。\n- **单位**：价格与 premium 同货币/股；payoff 单位=货币/股×张数；spot_points 为标的价网格。\n\n## 硬规则\n\n1. **只叙述不计算**：盈亏平衡、最大盈亏、损益曲线 MUST 来自 `mcp__fd-quant__compute_option_strategy_pnl` 返回，**禁止模型自算**。\n2. **premium 不臆造**：本套件**不提供期权市场报价**；premium 缺省时如实说「缺 premium，无法计算，请给定或接入期权行情」，**不得估计**。\n3. **最大损益限定口径**：`compute_option_strategy_pnl` 的 max_profit/max_loss 是**在给定 spot_points 网格上**的极值，不是解析极值；报告须写明网格与这一限定。\n4. **降级不臆造**：计算面不可用时整段标「期权策略损益未完成（计算面不可用）」，不给估计值。\n\n## 流程\n\n1. **收集各腿**：每条腿 type/position/strike/premium（用户给定或接入行情）/contracts；确认方向与数量。\n2. **定网格**：按各腿 strike 与现价（可选通道 B）选取 spot_points（严格递增），覆盖最大盈亏拐点。\n3. **计算**：`mcp__fd-quant__compute_option_strategy_pnl`（legs + spot_points + as_of），取 payoff / breakevens / max_profit / max_loss。\n4. **呈现**：各腿表 → 净权利金（成本/收入，由各腿 premium 与 position 相加并写明口径）→ 盈亏平衡点 → 最大盈亏（注明「网格上」）→ 损益曲线。\n5. **风险说明**：指明最大亏损是否有上限、盈亏平衡个数、对波动率/时间的敏感（如需希腊字母，转 `options-pricing`）。\n\n## 降级\n\n- premium 缺失 → 「缺 premium，无法计算」；不估计。\n- 计算面不可用 → 「期权策略损益未完成（计算面不可用）」，不给数值。\n- 现价通道不可用 → 网格可由用户给定，明示「现价未取得」。\n\n## 防编造硬约束\n\n- ❌ 不得自算盈亏平衡或最大盈亏；不得把「网格上极值」写成「理论最大损益」；不得伪造 premium 或期权报价。\n- ❌ 不得把不同到期/不同标的的结果张冠李戴。\n\n> **免责声明**：本技能输出为研究口径的策略损益整理，**不构成投资建议或交易信号**；premium 为用户给定或标注来源，所有数值来自所标注的工具返回，未做估算填充。\n"
+    },
+    {
+      "name": "options-pricing",
+      "content": "---\nname: options-pricing\ndescription: 期权定价与希腊字母。当用户要算某只标的的欧式期权权利金、delta/gamma/theta/vega/rho，或问「这个期权贵不贵」时使用。标的现价走通道 B；波动率由用户给定；定价与希腊字母全部来自 fd-quant 计算面，禁止自算；计算面不可用时明示未完成、不给估计。\n---\n\n<!-- ATTRIBUTION\n  source_repo: 原生编写（期权定价/希腊字母口径为 Black-Scholes 标准公式，原生接线 fd-quant 计算面）\n  source_skill: 原生（无上游技能文本复制）\n  source_license: 原生\n  data_binding: 通道 B（本地 DAAS 价格，标的现价）—— mcp__fd-daas-mcp__daas_list_indicators / daas_get_indicator / daas_search_entities;\n    通道 Q（fd-quant 计算面，不取数）—— mcp__fd-quant__estimate_option_price / mcp__fd-quant__compute_option_greeks\n-->\n\n# 柏讯 · 期权定价与希腊字母\n\n## 口径声明（每次输出都要带）\n\n- **来源**：现价来自通道 B 的哪个工具与数据期数（as_of）；定价/希腊字母来自 `mcp__fd-quant__*` 的哪次调用——每个数值都带来源与数据期数。\n- **输入假设**：spot / strike / rate / vol / time_to_expiry 逐项回显（vol 为隐含或用户给定，须注明口径）。\n- **单位**：价格与 strike 同货币/股；rate/vol/time_to_expiry 为小数或年；vega 按波动率 +1.00 计、theta 按年计、rho 按利率 +1.00 计。\n\n## 硬规则\n\n1. **只叙述不计算**：定价与希腊字母 MUST 来自 `mcp__fd-quant__estimate_option_price` / `compute_option_greeks` 返回，**禁止模型自算**（含用近似公式凑数）。\n2. **现价走通道 B**：标的现价经通道 B 取，记工具名与 as_of；取不到就写「未取得现价（原因 + 路径）」，**不得用记忆或估计值冒充现价**。\n3. **波动率来源必须交代**：隐含波动率若无期权行情则**不可得**——须由用户给定，或明示「以历史波动率代理（口径与窗口写明）」；不得凭空给一个 vol 当成客观值。\n4. **降级不臆造**：计算面不可用时整段标「期权定价未完成（计算面不可用）」，**不给任何估计值**。\n\n## 流程\n\n1. **取现价（通道 B）**：`mcp__fd-daas-mcp__daas_search_entities` 锁定标的 → `daas_get_indicator` 读现价序列最新值，记 as_of。\n2. **收集假设**：strike、到期年化时间 time_to_expiry、无风险利率 rate、波动率 vol（来源交代）、可选 dividend yield。\n3. **定价**：`mcp__fd-quant__estimate_option_price`（option 映射 + as_of），取 call_price / put_price。\n4. **希腊字母**：`mcp__fd-quant__compute_option_greeks`，取 delta/gamma/theta/vega/rho。\n5. **口径表**：逐项列出输入与输出，标注来源工具与 as_of；比率写小数、价格写货币/股。\n\n## 降级\n\n- 现价通道不可用 → 现价留空写「未取得」，定价无法进行，明示缺口；不拿账面值或同业价冒充。\n- 计算面不可用 → 「期权定价未完成（计算面不可用）」，不返回任何定价/希腊字母数字。\n\n## 防编造硬约束\n\n- ❌ 不得自算权利金或希腊字母；不得用「约/大概」掩盖无出处；不得把不同到期/不同 strike 的结果张冠李戴。\n- ❌ 不得编造隐含波动率；无期权行情时如实说明「隐含波动率不可得，改用历史波动率代理（窗口/口径）」。\n\n> **免责声明**：本技能输出为研究口径的定价与希腊字母整理，**不构成投资建议或交易信号**；所有数值来自所标注的工具返回，未做任何估算填充。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": [],
+  "verification_policy": {
+    "tier": "manual",
+    "allowed_label_sources": [
+      "human",
+      "ai_reviewer"
+    ],
+    "deterministic_gold": false,
+    "note": "Restored from the live FACET registry manifest; the source manifest declares no deterministic verifier. Labels require human or ai_reviewer review, not deterministic gold."
+  }
+}

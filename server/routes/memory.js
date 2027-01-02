@@ -1,6 +1,6 @@
 // ── 记忆读面 + 浏览 API（add-unified-memory-and-outputs 3.3 / 4.1）───────────
 //
-// 壹座「记忆」面板与萬星 console 部署者视角共用同一条代理：以调用者身份的
+// 壹座「记忆」面板与万星 console 部署者视角共用同一条代理：以调用者身份的
 // person 令牌（owner 自视）或受信 platform lane（deployer 看 d/）读 fd-memory
 // 的 visibility 读面（/memory）：scope/layer/tier/tag/time 筛选语义与
 // fd-memory 现状全同，本层只做身份解析与透传，不再多建一套查询语言。

@@ -65,8 +65,16 @@ check("缺一个被 gate 的镜像 → 红（缺省不等于达标）；--scope 
 });
 
 check("enforced:false 的项超预算只记录不 gate", () => {
+  // ability-cloud-split 2.2 之后真实表里已经没有 enforced:false 的项（platform-api 收成
+  // enforced:true），所以这里用一份临时预算表把 platform-api 放松回 enforced:false
+  // 来验证「只记录不 gate」这条语义本身；真实表的 enforced 状态由
+  // scripts/test-image-split.mjs 断言。
+  const relaxed = JSON.parse(readFileSync(BUDGETS, "utf8"));
+  relaxed.budgets["platform-api"].enforced = false;
+  const relaxedPath = path.join(ROOT, "budgets-unenforced.json");
+  writeFileSync(relaxedPath, JSON.stringify(relaxed));
   const images = { ...atBudget, "platform-api": { compressedBytes: 5_600 * MB } };
-  const r = run(reportPath("unenforced.json", { images }));
+  const r = run(reportPath("unenforced.json", { images }), ["--budgets", relaxedPath]);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /OVER-UNENFORCED/);
 });
