@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 41
+version: 42
 updated: '2027-01-02'
 vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
 problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧
@@ -886,6 +886,9 @@ user_stories:
       不是一句 EADDRINUSE
 
 history:
+- version: 42
+  date: '2027-01-02'
+  note: '一处比看板白屏更要紧的实证：本机自更新在负载下会自我打转。① 触发现场：切版到含本轮修复的 release 时三次失败，日志只有 `facet-api-health: unreachable: fetch failed`（180s 超时），而手工用同一份 env 起同一个入口 24–48s 就 200——差别不在代码，在节奏：broker 冷启实测 ~150s，`facet-runtime-sync` 每 60s 一轮，每次切版把 broker 与一串 launchd 作业全重启，冷启还没完成就被下一轮重启打断；放宽 healthTimeoutSec 到 300 后一次成功（150s 探到 200）。② 第二处：web dist 工件按 commit sha 命名，rebase 改写历史后旧工件不再覆盖新 sha（`git diff --quiet <工件sha> <目标sha> -- web 输入路径` 证明输入没变，却一直报 waiting-github-web-dist），于是 sync 永远等一个不会来的构建；这次用同输入 dist 播种 `web-build-cache/<树指纹键>` 才走过去，根因应按树指纹而不是 commit sha 认工件。③ 诱因是机器被压满：105 个 node 进程、剩余盘 6.5G、swap 12G/13G、load 24，冷启被内存与 IO 拖过阈值。④ 结果：最终 active 47ff2aa70458（含本轮目录缓存与端口诊断），/api/dashboards 冷启 4.73s、热 0.03s、TTL 过后 2.68s（余下时间是 RBAC 策略读，不再是目录重建），原先 30.0/14.4/6.6s 的三连慢消失；盘上快照落在 ~/.facet/cache/dashboard-catalog.json。机制本身没改（tasks 13.7 记着），这轮只把阈值与节奏对齐到事实。'
 - version: 41
   date: '2027-01-02'
   note: '同一轮收尾：us-ops-fleet-board 新增 A5（目录读面不在请求路径上重建 + 端口冲突要说清是谁占着），acceptance 35→36，并挂 bind-tide-ops-catalog-off-request-path（两个测试文件）；措辞把「改 HOST 默认值」明确列为未做、单独裁决，避免被当成顺手改动。'

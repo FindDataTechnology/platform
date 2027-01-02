@@ -513,7 +513,7 @@ bindings:
   title: 首批云端驻留声明（声明自洽 / 工具名落在云端执行体 / 目录列得出来 / 重复发布幂等）
   evidenceMode: real
   note: 线上实证 2027-01-02：fd-prod 以 ops:cloud-residency-seed 发布 facet-cloud-runner@1.0.0（digest 1454624…）
-    与 facet-registry-dataset@1.0.0（digest eb67e65…）后，同一登录态（测试账号 aloadtree@gmail.com）GET
+    与 facet-registry-dataset@1.0.0（digest eb67e65…）后，同一登录态（真实测试账号，邮箱已脱敏）GET
     /api/abilities/cloud-access/catalog 得 count=2 / heavyCount=2 / skipped=102（102 条都在 skipped 里带
     ability_residency_undeclared，不是静默消失），两条 tools 与声明逐条一致、loginRequired=true。
     测试侧钉三件事：声明过 ability/1 + ability-service/1；工具名必须在 scripts/ability-worker.mjs 的真实工具表里

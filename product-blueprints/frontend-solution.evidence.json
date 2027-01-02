@@ -1,22 +1,22 @@
 {
   "schema": "blueprint-evidence/v1",
   "product": "frontend-solution",
-  "generatedAt": "2027-01-02T10:31:40Z",
+  "generatedAt": "2027-01-02T11:22:19Z",
   "evidence": [
     {
       "storyId": "us-frontend-ci-evidence",
       "scenarioId": "A1",
       "kind": "ci-verification",
       "source": "frontend-ci",
-      "iterationId": "frontend-ci-53285012455",
-      "at": "2027-01-02T10:31:40Z",
-      "commit": "debe51b4964e019d7cb47212161fde31ed258b99",
-      "ciRunId": "53285012455",
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53285012455",
+      "iterationId": "frontend-ci-53290289007",
+      "at": "2027-01-02T11:22:19Z",
+      "commit": "1cb3ca4f5cc510750d78dc891cf3e7ed549e4052",
+      "ciRunId": "53290289007",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53290289007",
       "path": "docs/verification/frontend-ci/manifest.json",
       "artifact": "docs/verification/frontend-ci/manifest.json",
       "command": "gh workflow run frontend-evidence.yml -R FindDataTechnology/platform",
-      "result": "viewport light/dark 11/11 pass; android 8 flows/29 shots; ios 8 flows/29 shots; mobile-gates 53279902690, app-e2e 53279902522",
+      "result": "viewport light/dark 11/11 pass; android 8 flows/29 shots; ios 8 flows/29 shots; mobile-gates 53285502938, app-e2e 53285503036",
       "criteriaHash": "1eec3fe636315afd"
     }
   ]

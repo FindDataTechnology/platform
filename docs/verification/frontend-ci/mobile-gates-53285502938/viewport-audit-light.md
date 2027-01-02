@@ -2,8 +2,8 @@
 
 > 由 `scripts/mobile-viewport-gate.mjs` 生成，勿手改。故事：`product-blueprints/mobile-clients.yaml#S-mobile-touch-and-perf-gate`。
 
-- 生成时间：2027-01-02T09:43:45.151Z
-- 来源 commit：`6ab547d6420bc9230a33911eb1851dbd64d8fc07`
+- 生成时间：2027-01-02T10:37:04.983Z
+- 来源 commit：`82c56cc33faed26a2ef65285662d65dc2a9a5efe`
 - 被测入口：`http://127.0.0.1:4180`
 - 系统配色：**浅色**（深色是独立一跑：只把浅色跑绿，等于没测过夜间）
 - 预算（按路由分级，见 scripts/mobile-budget-policy.json）：横向溢出 ≤ 0px · 独立控件 ≥ 44×44pt · LCP ≤ 2500ms · 初始 JS landing 1664KB · auth 1664KB · chat 1664KB · control-plane 1664KB
@@ -28,17 +28,17 @@
 
 | # | 路径 | 状态 | 页面态（等就绪 ms） | 溢出 px | 过小控件/控件数 | LCP ms | 初始 JS KB | 底色（亮度） | 结论 | 截图 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `/` | PASS | ready · 2ms | 0 | 0/21 | 396 | 1527.1 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-01-root.png` |
-| 2 | `/login` | PASS | ready · 2ms | 0 | 0/21 | 472 | 1527.1 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-02-login.png` |
-| 3 | `/chat` | PASS | ready · 2ms | 0 | 0/24 | 208 | 1496.9 | oklch(1 0 0)（1） | 通过 | `viewport-audit-light-03-chat.png` |
-| 4 | `/inbox` | PASS | ready · 1ms | 0 | 0/12 | 420 | 1515.2 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-04-inbox.png` |
-| 5 | `/settings` | PASS | ready · 3ms | 0 | 0/50 | 148 | 1499.8 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-05-settings.png` |
-| 6 | `/fleet` | PASS | ready · 1ms | 0 | 0/6 | 432 | 1509.0 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-06-fleet.png` |
-| 7 | `/projects` | PASS | ready · 2ms | 0 | 0/9 | 428 | 1518.4 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-07-projects.png` |
-| 8 | `/machines` | PASS | ready · 2ms | 0 | 0/8 | 428 | 1553.6 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-08-machines.png` |
-| 9 | `/abilities` | PASS | ready · 1ms | 0 | 0/12 | 460 | 1585.6 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-09-abilities.png` |
-| 10 | `/domains` | PASS | ready · 2ms | 0 | 0/47 | 548 | 1507.2 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-10-domains.png` |
-| 11 | `/tide` | PASS | ready · 2ms | 0 | 0/6 | 444 | 1661.6 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-11-tide.png` |
+| 1 | `/` | PASS | ready · 2ms | 0 | 0/21 | 256 | 1527.1 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-01-root.png` |
+| 2 | `/login` | PASS | ready · 1ms | 0 | 0/21 | 436 | 1527.1 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-02-login.png` |
+| 3 | `/chat` | PASS | ready · 2ms | 0 | 0/24 | 132 | 1496.9 | oklch(1 0 0)（1） | 通过 | `viewport-audit-light-03-chat.png` |
+| 4 | `/inbox` | PASS | ready · 1ms | 0 | 0/12 | 400 | 1515.2 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-04-inbox.png` |
+| 5 | `/settings` | PASS | ready · 20ms | 0 | 0/50 | 120 | 1499.8 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-05-settings.png` |
+| 6 | `/fleet` | PASS | ready · 1ms | 0 | 0/6 | 408 | 1509.0 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-06-fleet.png` |
+| 7 | `/projects` | PASS | ready · 1ms | 0 | 0/9 | 408 | 1518.4 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-07-projects.png` |
+| 8 | `/machines` | PASS | ready · 1ms | 0 | 0/8 | 396 | 1553.6 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-08-machines.png` |
+| 9 | `/abilities` | PASS | ready · 1ms | 0 | 0/12 | 412 | 1585.6 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-09-abilities.png` |
+| 10 | `/domains` | PASS | ready · 1ms | 0 | 0/47 | 452 | 1507.2 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-10-domains.png` |
+| 11 | `/tide` | PASS | ready · 1ms | 0 | 0/6 | 408 | 1661.6 | oklch(0.98 0 0)（0.98） | 通过 | `viewport-audit-light-11-tide.png` |
 
 ## 复跑
 

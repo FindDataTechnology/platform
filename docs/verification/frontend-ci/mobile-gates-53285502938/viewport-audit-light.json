@@ -1,8 +1,8 @@
 {
   "schema": "mobile-viewport-audit/1",
-  "generatedAt": "2027-01-02T09:43:45.151Z",
+  "generatedAt": "2027-01-02T10:37:04.983Z",
   "name": "viewport-audit-light",
-  "sourceCommit": "6ab547d6420bc9230a33911eb1851dbd64d8fc07",
+  "sourceCommit": "82c56cc33faed26a2ef65285662d65dc2a9a5efe",
   "base": "http://127.0.0.1:4180",
   "scheme": "light",
   "device": {
@@ -87,7 +87,7 @@
       "url": "http://127.0.0.1:4180/",
       "path": "/",
       "status": 200,
-      "loadMs": 1225,
+      "loadMs": 1004,
       "screenshot": "viewport-audit-light-01-root.png",
       "title": "Platform",
       "h1": "工作台",
@@ -116,7 +116,7 @@
         "offenderCount": 0,
         "interactiveCount": 21,
         "smallTargetCount": 0,
-        "lcpMs": 396,
+        "lcpMs": 256,
         "lcpSource": "p.mt-1.text-sm",
         "initialJsBytes": 1563772,
         "scriptCount": 12,
@@ -229,7 +229,7 @@
       "url": "http://127.0.0.1:4180/login",
       "path": "/login",
       "status": 200,
-      "loadMs": 1674,
+      "loadMs": 1550,
       "screenshot": "viewport-audit-light-02-login.png",
       "title": "Platform",
       "h1": "工作台",
@@ -258,7 +258,7 @@
         "offenderCount": 0,
         "interactiveCount": 21,
         "smallTargetCount": 0,
-        "lcpMs": 472,
+        "lcpMs": 436,
         "lcpSource": "p.mt-1.text-sm",
         "initialJsBytes": 1563772,
         "scriptCount": 12,
@@ -273,7 +273,7 @@
         "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 2
+        "readyWaitMs": 1
       },
       "scripts": [
         {
@@ -371,7 +371,7 @@
       "url": "http://127.0.0.1:4180/chat",
       "path": "/chat",
       "status": 200,
-      "loadMs": 1088,
+      "loadMs": 880,
       "screenshot": "viewport-audit-light-03-chat.png",
       "title": "Platform",
       "h1": "今天我可以帮你什么？",
@@ -400,7 +400,7 @@
         "offenderCount": 0,
         "interactiveCount": 24,
         "smallTargetCount": 0,
-        "lcpMs": 208,
+        "lcpMs": 132,
         "lcpSource": "unknown",
         "initialJsBytes": 1532816,
         "scriptCount": 6,
@@ -471,7 +471,7 @@
       "url": "http://127.0.0.1:4180/inbox",
       "path": "/inbox",
       "status": 200,
-      "loadMs": 1633,
+      "loadMs": 1556,
       "screenshot": "viewport-audit-light-04-inbox.png",
       "title": "Platform",
       "h1": "待办",
@@ -500,7 +500,7 @@
         "offenderCount": 0,
         "interactiveCount": 12,
         "smallTargetCount": 0,
-        "lcpMs": 420,
+        "lcpMs": 400,
         "lcpSource": "p.mt-1.text-sm",
         "initialJsBytes": 1551563,
         "scriptCount": 10,
@@ -599,7 +599,7 @@
       "url": "http://127.0.0.1:4180/settings",
       "path": "/settings",
       "status": 200,
-      "loadMs": 1212,
+      "loadMs": 1083,
       "screenshot": "viewport-audit-light-05-settings.png",
       "title": "Platform",
       "h1": "今天我可以帮你什么？",
@@ -628,7 +628,7 @@
         "offenderCount": 0,
         "interactiveCount": 50,
         "smallTargetCount": 0,
-        "lcpMs": 148,
+        "lcpMs": 120,
         "lcpSource": "unknown",
         "initialJsBytes": 1535796,
         "scriptCount": 7,
@@ -643,7 +643,7 @@
         "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 3
+        "readyWaitMs": 20
       },
       "scripts": [
         {
@@ -706,7 +706,7 @@
       "url": "http://127.0.0.1:4180/fleet",
       "path": "/fleet",
       "status": 200,
-      "loadMs": 1615,
+      "loadMs": 1540,
       "screenshot": "viewport-audit-light-06-fleet.png",
       "title": "Platform",
       "h1": "机群",
@@ -735,7 +735,7 @@
         "offenderCount": 0,
         "interactiveCount": 6,
         "smallTargetCount": 0,
-        "lcpMs": 432,
+        "lcpMs": 408,
         "lcpSource": "p",
         "initialJsBytes": 1545220,
         "scriptCount": 7,
@@ -813,7 +813,7 @@
       "url": "http://127.0.0.1:4180/projects",
       "path": "/projects",
       "status": 200,
-      "loadMs": 1643,
+      "loadMs": 1556,
       "screenshot": "viewport-audit-light-07-projects.png",
       "title": "Platform",
       "h1": "项目",
@@ -842,7 +842,7 @@
         "offenderCount": 0,
         "interactiveCount": 9,
         "smallTargetCount": 0,
-        "lcpMs": 428,
+        "lcpMs": 408,
         "lcpSource": "p.mt-1.text-sm",
         "initialJsBytes": 1554851,
         "scriptCount": 11,
@@ -857,7 +857,7 @@
         "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 2
+        "readyWaitMs": 1
       },
       "scripts": [
         {
@@ -948,7 +948,7 @@
       "url": "http://127.0.0.1:4180/machines",
       "path": "/machines",
       "status": 200,
-      "loadMs": 1624,
+      "loadMs": 1543,
       "screenshot": "viewport-audit-light-08-machines.png",
       "title": "Platform",
       "h1": "机器",
@@ -977,7 +977,7 @@
         "offenderCount": 0,
         "interactiveCount": 8,
         "smallTargetCount": 0,
-        "lcpMs": 428,
+        "lcpMs": 396,
         "lcpSource": "div.text-sm.font-medium",
         "initialJsBytes": 1590872,
         "scriptCount": 11,
@@ -992,7 +992,7 @@
         "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 2
+        "readyWaitMs": 1
       },
       "scripts": [
         {
@@ -1083,7 +1083,7 @@
       "url": "http://127.0.0.1:4180/abilities",
       "path": "/abilities",
       "status": 200,
-      "loadMs": 1662,
+      "loadMs": 1555,
       "screenshot": "viewport-audit-light-09-abilities.png",
       "title": "Platform",
       "h1": "能力目录",
@@ -1112,7 +1112,7 @@
         "offenderCount": 0,
         "interactiveCount": 12,
         "smallTargetCount": 0,
-        "lcpMs": 460,
+        "lcpMs": 412,
         "lcpSource": "p.max-w-3xl.text-xs",
         "initialJsBytes": 1623635,
         "scriptCount": 10,
@@ -1211,7 +1211,7 @@
       "url": "http://127.0.0.1:4180/domains",
       "path": "/domains",
       "status": 200,
-      "loadMs": 1800,
+      "loadMs": 1667,
       "screenshot": "viewport-audit-light-10-domains.png",
       "title": "Platform",
       "h1": "能力域",
@@ -1240,7 +1240,7 @@
         "offenderCount": 0,
         "interactiveCount": 47,
         "smallTargetCount": 0,
-        "lcpMs": 548,
+        "lcpMs": 452,
         "lcpSource": "http://127.0.0.1:4180/domain-covers/serious-text.svg",
         "initialJsBytes": 1543367,
         "scriptCount": 8,
@@ -1255,7 +1255,7 @@
         "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 2
+        "readyWaitMs": 1
       },
       "scripts": [
         {
@@ -1325,7 +1325,7 @@
       "url": "http://127.0.0.1:4180/tide",
       "path": "/tide",
       "status": 200,
-      "loadMs": 1654,
+      "loadMs": 1567,
       "screenshot": "viewport-audit-light-11-tide.png",
       "title": "Platform",
       "h1": "潮汐控制台",
@@ -1354,7 +1354,7 @@
         "offenderCount": 0,
         "interactiveCount": 6,
         "smallTargetCount": 0,
-        "lcpMs": 444,
+        "lcpMs": 408,
         "lcpSource": "div.max-w-[46ch].text-xs",
         "initialJsBytes": 1701496,
         "scriptCount": 9,
@@ -1369,7 +1369,7 @@
         "scheme": "light",
         "pageState": "ready",
         "pageStateExempted": false,
-        "readyWaitMs": 2
+        "readyWaitMs": 1
       },
       "scripts": [
         {
