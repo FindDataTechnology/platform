@@ -45,8 +45,8 @@
     },
     "platform-api": {
       "mb": 350,
-      "enforced": false,
-      "note": "runner bundle 已落地（agent-runner/package.json + agent-runner/package-lock.json：10 个直接依赖 / 868 个包，由 scripts/build-runner-bundle.mjs 从根 lock 裁剪；docker/platform-api.Dockerfile 只按该锁 npm ci）。镜像实测压缩体积（≤350MB）待 CI 出片回填：本机无 docker，实测前 enforced 保持 false，只记录不 gate。"
+      "enforced": true,
+      "note": "拆薄后的 platform 镜像（根 Dockerfile，ability-cloud-split 2.1）：不烘 /opt/dsh、/opt/harness-acp*、/opt/browser-mcp 与 playwright chromium 系统库，只剩控制面（gateway/会话路由/静态资源）。CI（image-build-check 的 build-check job 与 image-publish 的 smoke 门）用 docker save|gzip -9 上界实测并 gate（enforced:true）；forbidPaths 兜「拆薄没拆干净」，requirePaths 兜「拆薄做成了少装」。"
     }
   },
   "forbidPaths": {

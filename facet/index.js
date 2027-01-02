@@ -142,6 +142,7 @@ import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/bro
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
 import { createSteelProvider } from "./browser-domain/providers/steel.js";
 import { createCdpCloudProvider } from "./browser-domain/providers/cdp.js";
+import { createPlaywrightProvider } from "./browser-domain/providers/playwright.js";
 import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
 import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
@@ -1083,6 +1084,10 @@ if (process.env.STEEL_BASE_URL) {
 if (process.env.BROWSER_CDP_ENDPOINT) {
   browserProviders["cdp-cloud"] = createCdpCloudProvider({ cdpEndpoint: process.env.BROWSER_CDP_ENDPOINT });
 }
+// playwright 是内置运行时 provider（ability-cloud-split 1.4）：总是接线，运行时
+// （@playwright/mcp 的 playwright-core + chromium）缺失时由 provider 自己如实报
+// unavailable（拆薄后的 platform 镜像不再烘浏览器运行时，它随 tool-browser 镜像走）。
+browserProviders.playwright = createPlaywrightProvider();
 if (Object.keys(browserProviders).length > 0) {
   // Login-state store. Backends: memory (v1/local default) or a persistent
   // SQLite file when CONTEXT_STORE_FILE is set (survives restarts, replica-shared
@@ -1098,7 +1103,7 @@ if (Object.keys(browserProviders).length > 0) {
   const browserBroker = createBrowserBroker({
     providers: browserProviders,
     contextStore: browserContextStore,
-    order: ["steel", "cdp-cloud"],
+    order: ["steel", "cdp-cloud", "playwright"],
   });
   registerBrowserRoutes(app, { resolveUser, broker: browserBroker, rejectUnauthenticated });
 }
