@@ -528,7 +528,8 @@ bindings:
   scenario: A34
   title: 异步 store（PG 形状）下 /token 不崩、越界仍 403、抛错只坏一条请求
   evidenceMode: real
-  note: 线上实证 2027-01-02：fd-prod facet pod RESTARTS 1，日志 `TypeError: Cannot read properties of undefined
+  note: >-
+    线上实证 2027-01-02：fd-prod facet pod RESTARTS 1，日志 `TypeError: Cannot read properties of undefined
     (reading 'includes')` at facet/ability-cloud-access-routes.js:231（/token 里 store.getGrant 未 await，
     PG 后端返回 Promise）→ unhandledRejection → gateway 进程退出。修法：17 条路由统一 await store 读取；
     /self 先把每个授权的用量取齐再组投影（buildAbilityCloudSelf 的 usageOf 是同步回调，塞 Promise 会静默错数）；

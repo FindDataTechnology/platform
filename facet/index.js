@@ -497,7 +497,10 @@ app.use(rbacMiddleware({
   channel: "facet-api",
   // 云端能力接入面自己有登录门（ability_login_required + loginUrl）。匿名 POST 交给它回话，
   // 不要让 RBAC 先答"凭证非法"——两条门都说 401，但客户需要看到"请先登录"。
-  anonymousFallThroughPaths: ["/api/abilities/cloud-access/"],
+  // 导出刷新端点自带门（x-facet-internal-token；未配 token 即 403 endpoint_closed）。
+  // 运维脚本/流水线没有 RBAC 身份，匿名 POST 若先被 RBAC 判成"凭证非法"，
+  // 这条门就永远走不到——交回路由自己答（403 reason 与 202 都在那里）。
+  anonymousFallThroughPaths: ["/api/abilities/cloud-access/", "/api/market/export/refresh"],
   onError: (e) => console.error("[rbac] policy read degraded:", e.message),
 }));
 // ACP 会话的目录读改闸：fs 请求走同一颗裁决点 evaluateDirAccess（默认拒绝、
