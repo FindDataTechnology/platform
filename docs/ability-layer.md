@@ -398,9 +398,224 @@ node facet/cli/facet.js ability mount refresh --agent-id agent-1 [--dry-run]
 - **运行时上报**：spawn 会话 `facet/cli/work-session.mjs` 每轮 transcript 结束时通过 `createAbilityOutcomeTracker` 累计 `turnCount/durationMs/tokens/costUsd/outcome/error/finishedAt`，仅上报存在的 executionId；tokens 支持 `totalTokens/total_tokens/tokens` 或 input+output 求和，成本仅接受 USD 口径，缺失保持 null；上报失败不影响会话。
 - **HTTP / CLI / 可见面**：`POST /api/abilities/executions/:id/outcome`（RBAC `executionOutcome`）；`facet ability outcome <executionId> --outcome ... [--duration-ms] [--tokens] [--cost-usd] [--turns] [--error]`；`abilities-client.ts` 类型与健康字段扩展；`#/abilities` 版本健康行展示 outcome 成功率、样本与均值（有观测时），五语言 locale 同步。
 
+### 13.8 客户本机那一侧：`facet-cloud` 一条命令，不是一份接入文档
+
+前面几节全是云端在做的事。但"本地能调云端"这件事在客户眼里只有一个面：
+**在自己机器上敲一条命令，然后能力就能用**。所以补了两件东西，不是一个 SDK 说明书：
+
+- `lib/ability-cloud-client.js`（`ability-cloud-client/1`）——设备侧客户端。每次新建客户端都
+  从盘上取/生成一对 Ed25519 设备密钥（`0600`），挑战-应答签名在本地做；`pair / listDevices /
+  revokeDevice / setGrant / listGrants / revokeGrant / mintToken / decide / wake / releaseWake /
+  report` 一一对应服务端 13 条路由。
+- `facet/cli/ability-cloud.mjs`（命令名 `facet-cloud`）——把上面这些包成可敲的命令：
+  `login / pair / devices / grant / grants / revoke / token / decide / wake / release / status / report`，
+  全部支持 `--json`（给 agent 和脚本读），用法错误 exit=2、业务拒绝 exit=1 并原样打出错误码。
+
+三条刻意的设计：
+
+1. **登录要真验一次**。`login` 不是把 token 写进文件就完事——它会先调一次 `GET /devices`，
+   只有云端认这个身份才落盘；否则你会在三天后发现"登录过"却一直 401。
+2. **令牌不落盘、不缓存**。`mintToken` 每次现换（TTL ≤3600s），CLI 的 `decide/wake` 没给令牌就
+   当场换一个 120 秒的。这样"收回授权后立刻失效"才是真的——盘上没有任何能继续用的凭据。
+3. **没有平台身份就不发请求**。`createAbilityCloudClient` 在 bearer 为空时直接抛
+   `ability_login_required`，测试里用一个计数 `fetch` 证明**零请求发出**。不做"先试着连一下看看"，
+   因为那会变成匿名放行的后门。
+
+设备身份与主体身份是两件事：bearer 证明"你是这个客户"，设备密钥证明"是这台机器"。
+两者都在，云端才认；只有其中一个，云端给的是可区分的拒绝码（`ability_login_required` /
+`ability_device_attestation_invalid` / `ability_device_binding_mismatch`），而不是一句笼统的 403。
+
+验证：`test/ability-cloud-client.test.mjs` 4/4（真 express + 真 HTTP；含密钥 `0600` 与复用不重生成）、
+`test/ability-cloud-cli.test.mjs` 1/1（真子进程跑 CLI，真 HTTP，释放后进程必须消失）。
+
+### 13.9 一个"客户第一次调用必然失败"的槽位冲突（已修）
+
+平台身份本身就是 `Authorization: Bearer rbac1.…`（`lib/rbac-identity.js` 的 HMAC 短期凭证），
+而云访问路由的取令牌逻辑此前把 `Authorization` 里**任何** Bearer 都当成 ability 令牌。于是真实现场是这样：
+
+```
+Authorization: Bearer rbac1.<payload>.<sig>     ← 平台身份
+（没带 ability 令牌）
+→ 路由把它当 ability 令牌 → ability_token_invalid → 403
+```
+
+客户第一次接进来就会撞上，而且现象像"令牌坏了"，实际是**槽位冲突**。
+
+现在的规则（顺序固定）：
+
+| 位置 | 含义 | 是否当 ability 令牌 |
+| --- | --- | --- |
+| `body.token` | 显式令牌槽位 | 是（哪怕写的是 rbac1，也照令牌校验 → fail-closed，不静默当成没带） |
+| `x-ability-token` | ability 令牌专用头 | 是 |
+| `Authorization: Bearer <非 rbac1>` | 兼容 `facet hosting` 落的端点配置 | 是 |
+| `Authorization: Bearer rbac1.…` | 平台身份 | **否**，按"没带令牌"处理 |
+
+客户端随之把 ability 令牌改走 `x-ability-token`，于是两种凭据能同时带（这才是真实现场：
+"我是谁"和"我被授权用哪个能力的哪个工具"是两件事，不该抢同一个头）。
+
+顺带补了 `inspectPlatformIdentity(token)`：离线读出 `rbac1` 的 `kind/id/exp/剩余秒数`（不验签，
+客户端没有 secret）。作用是 `facet-cloud login` 能在**发请求之前**告诉你"这个身份还剩 8 分钟"
+或者直接 `ability_login_expired`——比让用户对着 401 猜要强。
+
+验证：路由套件 **30 → 32**（新增槽位冲突三态 + `x-ability-token` 单独可用）、客户端 **4 → 5**（离线自检）。
+
+### 13.10 从"能唤醒"到"能干活"：`POST /cloud-access/invoke`
+
+唤醒跑通时有个真问题没解决：**起来的那 120 秒在干什么？** 之前是 `setInterval(()=>{},1000)`——
+账是真的、活是假的。这一节补的就是"活"。
+
+一次调用只发一个请求（不用先 wake 再 invoke，调用本身就是唤醒）：
+
+```
+门（身份/令牌/授权/配额） → 唤醒或复用槽 → 执行工具 → 续命 → 返回结果
+```
+
+四类失败必须能分辨，否则运维就是在猜：
+
+| 情况 | HTTP | 错误码 | 机器状态 |
+| --- | --- | --- | --- |
+| 我的参数/工具不对 | 403 | `ability_tool_not_granted` | 零进程（门在起之前） |
+| 工具自己报错 | 500 | `ability_tool_error` | 进程仍在（机器没死，是能力返回了错） |
+| 超过超时 | 504 | `ability_invoke_timeout` | 半死 worker **被销毁**（留着它账会记错人） |
+| worker 掉线 | 503 | `ability_worker_exited` | 槽被销毁，下次调用重新冷启 |
+| 没登录 | 401 | `ability_login_required` | 零进程 |
+| worker 不认识这个工具 | 500 | `ability_tool_not_found` | 不返回假结果 |
+
+通道是 `ability-worker-runner/1`：真子进程 + 行分隔 JSON（`ability-worker-request/1` /
+`ability-worker-response/1`）。接入真能力时换的是工具映射，不是协议。当前参照 worker 在
+`scripts/ability-worker-reference.mjs`，facet 侧用 `FACET_ABILITY_WORKER=<脚本路径>` 接上；
+没配就 `/invoke` 返回 503 `ability_invoke_unsupported`——**不假装执行过**。
+
+实测（`node scripts/ability-invoke-demo.mjs`，8/8，本机真跑）：
+
+```
+✓ 调用前云端 worker 进程数为 0                 实测 0 个
+✓ 第一次 invoke 真的执行出结果                 "来自本机的调用"
+✓ 第一次是冷启                                92ms
+✓ 同会话复用同一个 worker 进程                 pid 67879
+✓ 热调用更快                                  冷启 92ms vs 热调 1ms
+✓ 重活留在云端（100 万次循环）                3ms，结果 1000000
+✓ 执行时云端确实只有 1 个常驻 worker           实测 1 个
+✓ 释放后进程归零                              实测 0 个
+```
+
+冷启 92ms vs 热调 1ms 这组数字就是"唤醒成本只付一次"的直接证据；本机只承担 1ms 的往返，
+100 万次循环留在云端跑——这才是"重件不必搬到本机"的具体含义。
+
+顺手修掉一个零值缺陷：`timeoutMs` 缺省时 `Number(null) === 0`，被当成"0 毫秒超时"，
+每次调用立刻 504。路由、runner、客户端三处统一改成"只认正数"，并加了 CLI 侧的真实调用用例。
+
 ### 验证范围
 
 - `node --test` 覆盖 store/kernel/route/CLI/client/guard/work-session：晋级三态与确认、blocked 阈值、守卫回滚与防振荡、rollout 分桶与校验、outcome 校验/聚合/自动上报；`openspec validate ability-promotion-gates ability-rollouts ability-outcome-observability --strict`；`npm run check:locales`；Biome；`node scripts/rbac-host-wire-gen.mjs --check`；`tsc --noEmit -p web/tsconfig.json`（仅既有无关错误）。
+
+### 13.11 客户第一次怎么进来：绑定码换平台身份（第十片）
+
+前九片把"本地能调云端"做通了，但入口一直是"现成的 bearer 传进来"。客户第一次没有 bearer——
+这一片把首登接上真实机制，而不是自造一套：
+
+**正路是 facet 自己的配对门**：`POST /api/app/pair {code, deviceId, pubkey, label}` → `{token, email}`。
+那枚 token 就是平台身份（`withAppBearer` → `appAuth.accountFromToken` 解析出的 account），
+也就是云访问门 `subject` 的来源。绑定码来自 `/api/mp/bindcode`（登录后可见，6 位、5 分钟、单次消费）。
+
+```
+facet-cloud login --url https://facet.example.com --code 482913
+#  → POST /api/app/pair（用同一对设备公钥）→ app token → 写 0600 状态文件
+#  → 立刻 GET /devices 真验一次，验不过就不算登录成功
+facet-cloud pair --name my-mac
+facet-cloud grant --ability phone-farm@1.2.0 --tools echo,count --expires 7d
+facet-cloud invoke --session s1 --ability phone-farm --tool echo --args '{"text":"hi"}'
+```
+
+同一对 Ed25519 密钥，两处编码（这里吃过的两个 400 都来自这件事，已修）：
+
+| 层面 | 要求的形态 | 原来的写法 |
+| --- | --- | --- |
+| 配对门 `pubkey` | JWK 的 `x`：base64url 裸 32 字节，`^[A-Za-z0-9_-]{43}$` | SPKI DER 的 base64（直接被 400 "无效的设备公钥"） |
+| 配对门 `deviceId` | `^[A-Za-z0-9._-]{1,64}$` | CLI 默认 `cli:<host>`（冒号，400 "无效的设备标识"） |
+
+现在客户端在边界上就归一：`normalizeDeviceId()` 一律改写成合法字符集并截断，`publicKeyJwkX()`
+现场把 DER 转成 JWK `x`——客户不需要知道有这两种写法。
+
+**`Authorization` 里的 Bearer 到底是谁**：三片下来这条规则演化了三次，最终按**结构**判：
+
+| 形态 | 是谁 | 处理 |
+| --- | --- | --- |
+| `rbac1.<payload>.<sig>` | 平台 RBAC 身份 | 按"没带令牌"处理 |
+| `<claims>.<sig>`（一个点） | ability 短期令牌 | 按能力令牌校验，验不过就 `ability_token_invalid` |
+| `h.p.s`（两个点，JWT） | app 配对令牌 / mp 令牌 | 平台身份，不当令牌 |
+| 不成形 | 谁也说不清 | 平台身份（真不成立时 `gate` 早已 401） |
+
+这条规则是被三个真实失败逼出来的：先是"任何 Bearer 都当令牌"（首调必挂），再是"已登录就忽略 Bearer"（把
+'已登录主体用 header 带令牌'这条旧路径弄坏），最后落到"按段数判"——旧路径与首登路径同时成立。
+
+**登录之后"感觉不到差异"**：调用时没给令牌，客户端就现换一枚（TTL ≤ 3600s，按 `(能力, 工具)` 收窄）。
+这不是绕过鉴权——收窄范围正好等于本次这一调，只补上时间边界；换来的令牌一样被门校验，
+按 `count` 换的令牌去调 `echo` 仍然 `ability_tool_not_granted`（测试里真断言了这一条）。
+
+**码是一次性的**：同一个绑定码再用第二次 → `ability_bind_code_invalid`（配对门的 400 只回中文文案、
+不带机器码，客户端在这一处补稳定码，不让中文句子冒充 `code`）。
+
+### 验证范围（第十片后）
+
+- `node --test packages/facet-kernel/src/ability*.test.js test/ability-cloud-access*.test.mjs test/ability-deploy-stamp.test.mjs test/ability-device-challenge.test.mjs test/ability-metering.test.mjs test/dashboard-rbac.test.mjs test/ability-wake-executor.test.mjs test/ability-cloud-client.test.mjs test/ability-cloud-cli.test.mjs test/ability-invoke.test.mjs test/ability-cloud-first-login.test.mjs` → **170/170**（新增首登链 1 + CLI 首登 1）。
+- 首登链那一测不是 mock：真 express 挂生产配对路由与云访问路由，绑定码由服务端码池真发，
+  真换 token、真配对设备、真授权、真跑 worker 子进程，再验"码不可复用"与"没有身份不许放行"。
+
+### 13.12 云端能力目录：先"看见"再调（第十一片）
+
+本地要能自己发现"云端能承担什么"，而不是靠人抄一份清单。`GET /api/abilities/cloud-access/catalog`
+（`ability-cloud-catalog/1`）只收**manifest 声明了驻留档**的能力——"云端跑得起来"是一句承诺，
+不能拿没声明的东西凑数；服务面（重件）声明不自洽的也不上目录（fail-closed）。
+
+```
+facet-cloud catalog
+# 云端能力 3 个（重件 1 个）
+#   phone-farm@1.2.0    重件·device  驻留 on-demand   2 个工具  需登录
+#   legal-research@1.0.0 常规         驻留 on-demand   4 个工具  需登录
+# 未上目录：
+#   - mystery-kit: ability_residency_undeclared（manifest 未声明 hostProfile：云端不承诺承担）
+```
+
+每条给客户的事实：`ability{id,version,digest}`、`residency`（服务面声明的 mode 优先）、
+`serviceFace`（device/data/batch 或 null）、`heavy`、`tools`、`eval.loginRequired` / `eval.anonymousAllowed`。
+被跳过的进 `skipped[]` 带 `code` 与 `reason`——不静默丢，运维能当场看出"为什么它不在"。
+
+facet 侧的来源是能力注册表本身（`abilityStore` 的 stable/latest 版本 manifest），不是另一份手写配置：
+注册表里发布的能力一旦声明了驻留档，就会自动出现在目录里。RBAC 动作 `ability.cloud_access.catalog`
+（已知动作 21→22），未登录 401 且不下发目录。
+
+### 验证范围（第十一片后）
+
+- ability 全量 **172/172**（新增目录 2 条：builder 五种输入的真过滤 + 未登录 401/登录后 200）；
+  CLI 套件在同一个真服务里断言 `catalog --json` 的 count/heavyCount/hostProfileId/工具清单/skipped。
+
+### 13.13 挂载期驻留规划：客户只写「要哪个能力」（第十二片）
+
+前面几片解决了"能不能调云端"，这一片解决"客户要不要改挂载"。答案是**不用改**：
+`planAbilityResidency`（`ability-residency-plan/1`）把一份只写能力名的挂载落成三态，且是纯函数、无 I/O：
+
+| 情形 | 结果 | 说明 |
+| --- | --- | --- |
+| 本地装得下 | `local` | 本机优先：延迟与离线都不吃亏 |
+| 本地没有、云端目录有、已授权 | `cloud` | 重件带 `serviceFace`/`heavy`；`requires` 按目录 `eval` 判登录 |
+| 本地没有、云端有、未授权 | `blocked` + `ability_not_granted` | 能看见 ≠ 能用，不假装可用 |
+| 两边都没有 | `blocked` + `ability_not_available` | 明确说不通，而不是静默跳过 |
+
+```
+facet-cloud plan --bindings phone-farm,legal-research,mystery-kit --local legal-research
+# 挂载 3 个能力：本地 1 · 云端 1 · 不通 1
+#   legal-research  本地
+#   phone-farm      云端  重件·device 需登录  2 个工具
+#   mystery-kit     不通  ability_not_available（not-local-and-not-in-cloud-catalog）
+```
+
+这就是"托管到万星不用改挂载"的那一层：同一条声明在本地与云端都能跑，差异只在结果从哪儿取，
+agent 不感知两套东西。规划层不猜价格、不算配额——那些属于计量与账务。
+
+### 验证范围（第十二片后）
+
+- ability 全量 **176/176**（新增规划 4 条）；CLI 套件在真服务上跑 `plan --json`，与内核同一份计划对照。
 
 ## 13. Ability v9：云端托管与本地调用（同一能力，两种驻留）
 
@@ -472,6 +687,36 @@ node facet/cli/facet.js ability mount refresh --agent-id agent-1 [--dry-run]
 
 ### 验证范围
 
-- `node --test packages/facet-kernel/src/ability*.test.js test/ability-cloud-access*.test.mjs test/ability-deploy-stamp.test.mjs test/ability-device-challenge.test.mjs test/ability-metering.test.mjs test/dashboard-rbac.test.mjs test/ability-wake-executor.test.mjs` → 157/157；`node scripts/ability-hosting-demo.mjs` → 22/22（`--drift` 仍按设计 blocked 并点名 `device.device_info`）；`node scripts/ability-metering-report.mjs tests/fixtures/ability-metering/two-tenants.jsonl --json`。
+- `node --test packages/facet-kernel/src/ability*.test.js test/ability-cloud-access*.test.mjs test/ability-deploy-stamp.test.mjs test/ability-device-challenge.test.mjs test/ability-metering.test.mjs test/dashboard-rbac.test.mjs test/ability-wake-executor.test.mjs` → 159/159（路由套件 32）；`node --test test/ability-cloud-client.test.mjs test/ability-cloud-cli.test.mjs` → 6/6（客户端 5 + CLI 1）；两组合计 165/165；加 `test/ability-invoke.test.mjs` 后总计 **168/168**；`node scripts/ability-hosting-demo.mjs` → 22/22（`--drift` 仍按设计 blocked 并点名 `device.device_info`）；`node scripts/ability-metering-report.mjs tests/fixtures/ability-metering/two-tenants.jsonl --json`。
 - `node scripts/ability-cloud-access-e2e.mjs` → 12/12；`node scripts/ability-wake-demo.mjs` → 7/7；`node scripts/ability-residency-report.mjs tests/fixtures/ability-residency/four-calls-one-day.json` → `savedRatio 172.75`。
-- `node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-layer.yaml`（v28 / 26 stories）；change 包 `openspec/changes/ability-hosting/`（acceptance A1–A15 全绑可跑命令）。
+- `node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-layer.yaml`（v31 / 28 stories）；change 包 `openspec/changes/ability-hosting/`（acceptance A1–A18 全绑可跑命令）；`node scripts/ability-invoke-demo.mjs` → 8/8。
+
+## 13.14 云端能力执行通道 pod 化（A22）
+
+唤醒执行器只认一句契约：`runner.start({sessionId})` 回一个带 `request()` 的 handle。落地时有两条通道，
+**协议、超时、失败码、日志处理一字不改**（`ability-worker-channel/1`，一行一个 JSON）：
+
+| 通道 | 怎么建 | 用在哪 |
+| --- | --- | --- |
+| `createWorkerWakeRunner` | `node <script>` 起本机子进程 | 单机自托管、开发、CI |
+| `createPodWakeRunner` | `kubectl exec -i [--context] [-n] [-c] <pod> -- node <script>` | 云端托管（进程活在 pod cgroup 里，pod 回收即结束，不在宿主进程表常驻） |
+
+实现上两者共用一个 `createLineChannel()`：差异只剩 `buildArgv()`。故意不把"建 pod / 删 pod"放进 runner——
+那是编排层的事，塞进来这里就变成第二个调度器，而契约只承诺"把请求送进一个已经跑着的 pod"。
+
+facet 侧三档选择（`facet/index.js`）：
+`FACET_ABILITY_POD`（目标 pod）> `FACET_ABILITY_WORKER`（本机脚本）> 都没有 → 只起进程的 runner
+（支持 wake、`/invoke` 明说 503 `ability_invoke_unsupported`，不假装执行过）。pod 档默认 pod 内脚本
+`/app/ability-worker.mjs`、单次超时 30s（`FACET_ABILITY_WORKER_TIMEOUT_MS` 可调）。
+
+验证用**真子进程的假 kubectl**（一个会被 exec 的可执行文件，不是 mock 函数）：记 argv、按行回协议响应。
+四条判据——argv 拼装严格、echo 成功且非协议 stdout 进 `notes`、`fail` 的 worker 错误码原样上抛、
+通道退出后 `alive=false` 且后续请求 `ability_worker_exited`。缺 pod / 缺脚本构造即 throw，避免"空转 runner"。
+
+### 同轮修的真实缺陷：启动期 TDZ
+
+把 `listHosted: abilityStore ? … : null` 加进 `registerAbilityCloudAccessRoutes({...})` 时，`let abilityStore`
+还写在同文件后面 350 行——模块求值先执行注册调用，读到未初始化的 `let`，`ReferenceError: Cannot access
+'abilityStore' before initialization`，facet 直接起不来。单测全绿、`node --check` 也绿（语法没问题）。
+修法是把 registry 初始化提到注册之前；防复发是 `scripts/check-facet-init-order.mjs`（+ `test/check-facet-init-order.test.mjs`，
+CI 步骤 `Facet entry init order`）：扫出一模块里被顶层 `register*()` 调用引用、却在后面才声明的 `let/const`，点名名字与行号。

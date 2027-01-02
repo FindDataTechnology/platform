@@ -38,7 +38,7 @@ const COGNATES = new Set(["fr.entries.docs", "fr.entries.rbac", "fr.entries.infr
 /** The decided label set (proposal: naming by task, one concept one name). */
 const ZH_ENTRIES = {
   intro: "介绍",
-  packs: "智能体市场",
+  packs: "方案市场",
   mcp: "MCP 与技能",
   docs: "使用指南",
   studio: "创作台",
@@ -48,22 +48,22 @@ const ZH_ENTRIES = {
   catalog: "素材目录",
   // 2026-11-29: 谦面/壹座 接入领域方案页（与官网 /domains 同源）加了这一格。
   // 五语都已就位（Domains/Dominios/Domaines/領域）；这里补的是断言，不是文案。
-  domains: "领域方案",
+  domains: "能力域",
   // 2026-12-07: CO/EJ added recruitment entry for 谦面招聘投递页; all five locales in sync.
   recruitment: "招聘投递",
   // 2026-12-19: add-facet-pack-dashboard-ia 的 mine 子视图标题（#/packs?view=mine）
   // 需要一个 entries 键；五语已就位（My charts / マイチャート / Mis gráficos /
   // Mes graphiques）。同前几格：这里补的是断言，不是文案。
-  mypacks: "我的图表",
+  mypacks: "我的方案",
   // 2026-12-24: Facet 级看板目录与 Tide 人工看板入口（#/dashboards、#/tide）。
   // 2026-12-27: #/dashboards 升级为 Pack 工作台（Pack 看板 + 平台看板统一入口），
   // 五语同步由「看板」改为「工作台」。
-  tide: "Tide 看板",
+  tide: "Tide 构建",
   dashboards: "工作台",
   // 2026-12-24: agent-rbac 可见面入口（origin/main 已加五语文案，这里补断言）。
   rbac: "权限与决策",
   // 2026-12-24: 本地 Facet 六层基础层观测台（#/infra）入口。
-  infra: "基础层",
+  infra: "运行观测",
   // 2026-12-25: 交流中心（#/comm，agent 交流单账本可见面；五语已就位，这里补断言）。
   comm: "交流中心",
   // 2026-12-27: 能力目录（#/abilities，领域能力目录可见面；五语已就位，这里补断言）。
@@ -82,7 +82,7 @@ const ZH_ACCOUNT = {
   // facet-settings-surface (D): the account menu gains the settings doorway.
   settings: "设置",
   // 2026-12-19: 账号菜单的「我的功能集」入口（与 entries.mypacks 同文案）。
-  mypacks: "我的图表",
+  mypacks: "我的方案",
 };
 
 const load = (locale) =>
@@ -202,8 +202,8 @@ test("no facet-owned surface uses the retired term 功能集", () => {
   }
   // And the browser tab must name the market the way the entry row does.
   const html = readFileSync(path.join(root, "facet", "web", "index.html"), "utf8");
-  assert.equal(html.includes("智能体市场"), true, "index.html <title> must use the same market label as the entry row");
-  assert.equal(html.includes("智能体市场") && html.includes("<title>"), true);
+  assert.equal(html.includes("方案市场"), true, "index.html <title> must use the same market label as the entry row");
+  assert.equal(html.includes("方案市场") && html.includes("<title>"), true);
 });
 
 test("no facet-owned surface carries a truncated copy of the retired term", () => {

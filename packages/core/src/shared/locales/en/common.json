@@ -2334,22 +2334,22 @@
     },
     "entries": {
       "intro": "Intro",
-      "packs": "Agent market",
+      "packs": "Solution market",
       "mcp": "MCP & skills",
       "docs": "Guide",
       "studio": "Creator studio",
       "fleets": "My teams",
-      "tide": "Tide board",
+      "tide": "Tide build",
       "dashboards": "Workbench",
       "catalog": "Catalog",
-      "domains": "Domains",
+      "domains": "Ability domains",
       "objects": "Solution Objects",
       "abilities": "Ability catalog",
       "recruitment": "Recruitment",
-      "mypacks": "My charts",
+      "mypacks": "My solutions",
       "rbac": "Permissions",
       "comm": "Comm Center",
-      "infra": "Infrastructure",
+      "infra": "Runtime observability",
       "expose": "External access",
       "home": "Workspace"
     },
@@ -2358,7 +2358,7 @@
       "mine": "My packs",
       "curate": "Content ops",
       "settings": "Settings",
-      "mypacks": "My charts"
+      "mypacks": "My solutions"
     },
     "langLabel": "Language",
     "conversation": {
@@ -5287,8 +5287,8 @@
     "saving": "Saving…"
   },
   "facetDomains": {
-    "title": "Domain solutions",
-    "subtitle": "Each planned domain as one entry, grouped by product line. Access is labeled by what a browser really gets; Tool face / API cards are agent-callable — try them in one line at the demo sandbox.",
+    "title": "Ability domains",
+    "subtitle": "Ability domains grouped by product line. Each domain shows its published versioned Abilities; unbuilt blueprint declarations appear only as planned gaps, not published abilities.",
     "access": {
       "public": "Open",
       "login": "Sign-in",
@@ -5303,7 +5303,7 @@
     },
     "errorLoad": "The domain catalog is unavailable right now.",
     "notFound": "Domain not found.",
-    "backAll": "← All domain solutions"
+    "backAll": "← All ability domains"
   },
   "facetMine": {
     "title": "My packs",
@@ -8921,17 +8921,18 @@
     "resources": "Resources",
     "dashboards": "Dashboards",
     "console": "Console",
-    "consoleHint": "Studio, teams, infrastructure, access, comms and settings",
-    "groupHint": "More entries in this group"
+    "consoleHint": "Tide build, runtime observability, external access, permissions and comms",
+    "groupHint": "More entries in this group",
+    "solutions": "Solutions"
   },
   "facetHome": {
     "title": "Workspace",
     "greeting": "Welcome back, {{email}}",
-    "subtitle": "Your dashboards, abilities and data start here. Assembly lives under Resources; operation and governance under Console.",
+    "subtitle": "Start from current work and outcomes, then move into abilities and solutions. Build lives under Tide build; runtime and governance under Console.",
     "actions": {
       "dashboards": "Open dashboards",
       "abilities": "Browse abilities",
-      "packs": "Agent market"
+      "packs": "Solution market"
     },
     "stats": {
       "label": "At a glance",

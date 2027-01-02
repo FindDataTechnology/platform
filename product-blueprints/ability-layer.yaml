@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 28
+version: 35
 updated: '2027-01-02'
 vision: 能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变， 智能体会话与 spawn 只声明「要哪些 ability」并锁定一个挂载快照，而不必把能力实现写进自己的提示词
   或代码里；平台运营者能看清谁在用哪个版本、升级会不会破坏现有挂载、哪个版本健康变差并可按通道 门禁/灰度/回滚把变化收敛；领域负责人可以把领域能力清单确定性地做成线上可解析的版本。
@@ -769,6 +769,111 @@ user_stories:
     when: 依次做 未登录挑战→Ed25519 配对→写授权五元组→签短期令牌→裁决→唤醒→释放→收回授权再裁决
     then: 12 项全部成立（裁决走 Authorization 头）；未登录 401 不下发挑战；令牌只含被授予的工具，令牌外工具 403 ability_tool_not_granted；唤醒起的是真进程且同会话复用；释放后进程消失；收回授权后裁决立即 ability_grant_missing；令牌与挑战的有效期以毫秒计（ttlSec=60 真活 60 秒，不是 60 毫秒）
 
+- id: us-ability-device-client
+  title: 客户本机以设备身份登录并调用云端能力（用户面是一条命令，不是一份文档）
+  as_a: r-platform-operator
+  i_want: 在客户本机上用一条命令完成登录、配对、授权、换令牌、调用、释放，并且失败时给出可区分的错误码，让"本地用云端能力"和"本地用本地能力"在 agent 眼里没有差别
+  so_that: 本地能力不足（手机/电脑农场、几十 GB 库、长批处理）时不必把重件搬到本机；客户端不落盘令牌、不缓存授权结论，身份是被云端验证过的设备身份而不是一个字符串
+  status: ready
+  links:
+    changes:
+    - ability-hosting
+  roles:
+  - r-platform-operator
+  - r-agent-runtime
+  domains:
+  - facet
+  acceptance:
+  - id: A16
+    given: 客户本机（无任何云端状态）、云端挂生产同一份云访问路由，且本机已有一份平台身份
+    when: 依次跑 facet-cloud login / pair / grant / token / decide / wake / release / status / revoke
+    then: 每一步 exit=0 且可被机器读（--json）；未登录时 exit=1 且错误码 ability_login_required（客户端根本不发请求）；设备私钥与状态文件落 0600 且复用不重生成；拒绝原因可区分（工具未授权 ability_tool_not_granted、授权已收回 ability_grant_missing）；唤醒起真进程、释放后进程消失；令牌不写盘（每次现换）
+
+
+  - id: A17
+    given: 调用方同时持有平台身份（`rbac1.…`）与 ability 短期令牌
+    when: 平台身份放在 Authorization、ability 令牌放在 x-ability-token（或反之写错槽位）
+    then: 两个凭据可同时生效且裁决正常；Authorization 里的 rbac1 令牌不被当成 ability 令牌（不报 ability_token_invalid）；只带平台身份而无令牌时按"未带令牌"拒绝而非令牌错；把 rbac1 令牌写进 body.token 属槽位错，fail-closed 报 ability_token_invalid
+- id: us-ability-cloud-execution
+  title: 云端能力真的能干活：调用到达才唤醒、真执行、失败原因可区分
+  as_a: r-agent-runtime
+  i_want: 一次调用只发一个请求（不用先 wake 再 invoke），云端按需唤醒后真执行工具并把结果返回，失败时能区分"我的参数错 / 机器没了 / 超时 / 没授权"
+  so_that: 重件能力（手机农场、电脑农场、几十 GB 库、长批处理）留在云端跑，本机只拿结果；"没常驻"是可被进程数验证的事实，而不是配置承诺
+  status: ready
+  links:
+    changes:
+    - ability-hosting
+  roles:
+  - r-agent-runtime
+  - r-platform-operator
+  domains:
+  - facet
+  acceptance:
+  - id: A18
+    given: 真 express（挂生产同一份路由）+ 真 worker 子进程 runner，设备已配对且持有覆盖工具的短期令牌
+    when: 依次做 invoke（echo）→ invoke（describe，同会话）→ 重活 invoke（count 300000）→ release
+    then: 调用前 worker 进程数为 0；第一次是真冷启且结果正确；同会话第二次复用同一 pid（coldStart=false）；重活结果正确返回；释放后进程数回到 0；未授权工具 403 ability_tool_not_granted 且零进程启动；未登录 401 且零进程；工具自身报错 500 ability_tool_error 且进程仍在（机器没死）；超时 504 ability_invoke_timeout 且半死 worker 被销毁；worker 未知工具 500 ability_tool_not_found 且不返回假结果
+
+- id: us-ability-first-login
+  title: 客户第一次进来就有身份：绑定码换平台身份，之后一条链直接用
+  as_a: r-platform-operator
+  i_want: 客户拿到一枚绑定码就能在这台机器上登录云端（`facet-cloud login --code`），登录后的身份就是云访问门认的主体，不用我们手工造 token 或让他去改配置文件
+  so_that: 「本地装不下就调云端」这条路对客户是自洽的：一枚码 → 登录 → 配对设备 → 授权 → 调用，中间没有一处需要平台侧介入；身份用完后还能撤销
+  status: ready
+  links:
+    changes:
+    - ability-hosting
+  roles:
+  - r-platform-operator
+  - r-agent-runtime
+  domains:
+  - facet
+  acceptance:
+  - id: A19
+    given: 真 express 挂生产配对路由（createFacetPairing + registerPairingRoutes + withAppBearer）与云访问路由，绑定码由服务端码池真发，设备持一对 Ed25519 密钥
+    when: 依次做 login（绑定码 → app token）→ listDevices → pair → grant → invoke（echo）→ 复用同一个码再 login 一次 → 不带任何身份 listDevices
+    then: 绑定码换到的 token 被认作平台身份且能列设备；设备配对成功；授权成功；invoke 返回真 worker 结果（冷启 true）；同一个码复用被拒 ability_bind_code_invalid；无身份调用被拒 ability_login_required（不匿名放行）；用 count 收窄的令牌去调 echo 仍 ability_tool_not_granted（登录不等于万能）
+
+- id: us-ability-cloud-catalog
+  title: 本机先看见云端能承担什么：目录只列真能跑的，跳过的带原因
+  as_a: r-agent-runtime
+  i_want: 在本机一条命令（`facet-cloud catalog`）就看清云端有哪些能力、哪些是重件（走服务面）、要不要登录、有几个工具，而不是靠人抄清单或逐个试
+  so_that: 「本地装不下就调云端」是可发现的：客户先看见"这个能力云端能承担"，再决定授权与调用；没声明驻留档或服务面不自洽的能力不会被我方目录冒充成"云端能跑"
+  status: ready
+  links:
+    changes:
+    - ability-hosting
+  roles:
+  - r-agent-runtime
+  - r-platform-operator
+  domains:
+  - facet
+  acceptance:
+  - id: A20
+    given: 一批 ability 版本（含声明 device 服务面的重件、只声明驻留档的常规能力、未声明 hostProfile 的、服务面暴露 shell 的、缺 id 的）
+    when: 调 GET /api/abilities/cloud-access/catalog（未登录一次、登录一次），再跑 facet-cloud catalog --json
+    then: 未登录 401 且不下发目录；登录后只出现"有驻留档且服务面自洽"的能力；重件标 serviceFace=device 且 heavy=true、驻留取服务面声明、工具清单来自服务面；未声明驻留档与不自洽服务面进 skipped 并带错误码原因（不静默丢）；CLI 输出与目录一致
+
+- id: us-ability-residency-plan
+  title: 挂载只写「要哪个能力」：本地/云端/不通由规划层决定，agent 不用改
+  as_a: r-agent-runtime
+  i_want: 一份挂载声明（只写能力名）落成三态计划：本地装得下就走本地、本地没有但云端能承担就走云端、两边都没有就明确标不通并给原因
+  so_that: 客户把智能体托管到万星时，挂载不用改写成"云版本"；同一条声明在本地与云端都能跑，差异只体现在"从哪儿取结果"，而不是让 agent 感知到两套东西
+  status: ready
+  links:
+    changes:
+    - ability-hosting
+  roles:
+  - r-agent-runtime
+  - r-platform-operator
+  domains:
+  - facet
+  acceptance:
+  - id: A21
+    given: 一份挂载（含本地已装的能力、云端重件、云端普通能力、云端有但未授权、两边都没有的），以及云端目录与授权清单
+    when: 运行 planAbilityResidency，并用 facet-cloud plan --bindings … --local … 真跑一遍
+    then: 本地已装 → local；云端有且已授权 → cloud（重件标 serviceFace 与 heavy，需登录与否按目录 eval 判）；云端有但未授权 → blocked + ability_not_granted（不假装可用）；两边都没有 → blocked + ability_not_available；计数与 summary 一致；CLI 输出与同一份计划一致
+
 - id: us-ability-dual-presentation
   title: 一份能力双面呈现（manifest 单源：机器契约 + 人类投影与交互预览）
   as_a: r-ability-author
@@ -802,7 +907,92 @@ user_stories:
     when: 运行 node scripts/browser-check-ability-dual-view.mjs（真实浏览器）
     then: 人类视图 45 张卡、搜索与领域筛选可用；chat 对话预览可输入/发送/进真实对话；meeting 预览录音→可编辑纪要→勾选确认→发送示意；generic 投影含自动生成中文案与手写法律文案；建设视角仍可切回；移动端无横向溢出；英文 locale 使用英文展示文案；30/30 PASS
 
+- id: us-ability-pod-runner
+  title: 云端能力跑在 pod 里而不是宿主进程表里：换通道不改 agent 的调用方式
+  as_a: r-platform-operator
+  i_want: 唤醒执行器挂的 worker 通道可以是「进一个已就绪 pod 里跑」，也可以是本机子进程；两侧同一份协议、同一套超时与失败码，调用方一字不改
+  so_that: 客户的智能体托管到万星时，能力进程活在 pod 的 cgroup 里，pod 回收即结束，不在宿主上留下常驻；而 agent 看到的调用、错误码与取消语义与本地自托管完全一致
+  status: ready
+  links:
+    changes:
+    - ability-hosting
+  roles:
+  - r-platform-operator
+  - r-agent-runtime
+  domains:
+  - facet
+  acceptance:
+  - id: A22
+    given: 一个假 kubectl（只记录 argv 并按行回协议响应）作为通道命令
+    when: 用 createPodWakeRunner 起会话、发 echo / fail / bye 三种请求，并核对 argv 与状态迁移
+    then: argv 严格为 exec -i [--context] [-n] [-c] <pod> -- node <script>；echo 回显成功且非协议日志作为 notes 保留；fail 的 worker 错误码原样上抛（不吞成通用错误）；通道退出后请求以 ability_worker_exited 失败且 alive=false；缺 pod 或缺脚本构造即拒
+
 history:
+- version: 35
+  date: '2027-01-02'
+  note: 云端能力执行通道 pod 化（A22）：lib/ability-worker-runner.js 收成一条公共行分隔 JSON 通道（createLineChannel），
+    上面两个 runner 只差「通道怎么建」——createWorkerWakeRunner 起本机子进程、createPodWakeRunner 走 kubectl exec -i 进已就绪 pod；
+    请求/超时/退出/日志处理一字不改，换 pod 不改契约。facet/index.js 三档选择（FACET_ABILITY_POD > FACET_ABILITY_WORKER > 只起进程），
+    pod 档默认 pod 内脚本 /app/ability-worker.mjs、超时 30s。另修 2027-01-02 启动期 TDZ 实撞（register 调用引用后置 let abilityStore），
+    新增 scripts/check-facet-init-order.mjs + test/check-facet-init-order.test.mjs 进 CI，把这类顺序错误提前到离线。
+- version: 34
+  date: '2027-01-02'
+  note: 挂载期驻留规划（A21）：新增 packages/facet-kernel/src/ability-residency-plan.js（ability-residency-plan/1），
+    把"客户只写要哪个能力"落成 local / cloud / blocked 三态（确定性、无 I/O）：本地装得下走 local；
+    本地没有而云端目录有且已授权走 cloud（重件带 serviceFace/heavy，requires 按目录 eval 判登录）；
+    云端有但未授权标 blocked + ability_not_granted（不假装可用）；两边都没有标 ability_not_available。
+    CLI 增 plan 子命令（--bindings a,b[@range] --local x），输出与内核同一份计划一致。
+- version: 33
+  date: '2027-01-02'
+  note: 云端能力目录（A20）：新增 lib/ability-cloud-catalog.js（ability-cloud-catalog/1）与
+    GET /api/abilities/cloud-access/catalog（RBAC 动作 21→22：ability.cloud_access.catalog），
+    facet 侧 listHosted 由 abilityStore 的 stable/latest 版本 manifest 提供；目录只收"manifest 声明了
+    hostProfile 且服务面自洽"的能力，被跳过的带 code+原因（ability_residency_undeclared /
+    ability_service_invalid / ability_identity_missing）。重件（service.resourceProfile=device/data/batch）
+    标 serviceFace 与 heavy=true，驻留取 service.residency.mode。客户端增 catalog()，CLI 增 catalog 子命令
+    （重件/常规、驻留、工具数、需登录与否一行一条）。
+- version: 32
+  date: '2027-01-02'
+  note: 首登接上真实机制（A19）：facet-cloud login --code 用绑定码走 facet 自己的配对门 POST /api/app/pair
+    （同一对 Ed25519 密钥）换 app token 作平台身份，写 0600 状态文件并立刻 GET /devices 真验一次；
+    客户端新增 pairWithCode，CLI 新增 --code/--label。修两处"同一密钥两种编码"造成的 400：pubkey 需 JWK x
+    （base64url 裸 32 字节）而非 SPKI DER base64，deviceId 需 ^[A-Za-z0-9._-]{1,64}$ 而非 cli:host
+    （客户端 normalizeDeviceId 与 publicKeyJwkX 归一）。Authorization 里 Bearer 的归属改为按结构判
+    （一个点=ability 令牌，两个点 JWT=app 令牌属平台身份，rbac1 前缀=平台身份），首登路径与旧 header 路径同时成立。
+    调用时若未给令牌，客户端按 (能力, 工具) 现换一枚（TTL≤3600s）——收窄范围等于本次调用，令牌仍是上限，
+    工具不符仍 ability_tool_not_granted。配对门 400 只回中文文案，客户端补稳定码 ability_bind_code_invalid。
+- version: 31
+  date: '2027-01-02'
+  note: 云端能力从"能唤醒"走到"能干活"（A18）：新增 POST /cloud-access/invoke（门 → 唤醒/复用 → 执行 → 续命），
+    执行器增 invoke（acquire 自带唤醒，runner handle 必须实现 request，否则明说 ability_invoke_unsupported）；
+    新增 lib/ability-worker-runner.js（ability-worker-runner/1：真子进程 + 行分隔 JSON 协议，
+    超时 ability_invoke_timeout 且销毁半死槽、worker 掉线 ability_worker_exited、未知工具 ability_tool_not_found）
+    与 scripts/ability-worker-reference.mjs 参照 worker（echo/describe/count/fail/sleep）。
+    facet 侧 FACET_ABILITY_WORKER 指向 worker 脚本即用真可执行 runner，未配则 /invoke 503 不假装执行。
+    客户端与 facet-cloud 增 invoke（自身即唤醒，不需要先 wake）。RBAC 动作 20→21（ability.cloud_access.invoke）。
+    修一处零值缺陷：timeoutMs 缺省经 Number(null)=0 变成"0 毫秒超时"，路由/runner/客户端三处都改为"只认正数"。
+    实测 168/168 单测 + 演示 8/8（冷启 92ms vs 热调 1ms，100 万次循环 3ms，释放后进程归零）。
+- version: 30
+  date: '2027-01-02'
+  note: 修掉一个"客户第一次调用必然失败"的凭据槽位冲突：
+    平台身份本身就是 Authorization 头里的 Bearer rbac1 令牌（lib/rbac-identity.js），而云访问路由此前把
+    Authorization 里的任何 Bearer 都当成 ability 令牌 —— 于是"带着平台身份去裁决"只会得到
+    ability_token_invalid。现改为：令牌来源 = body.token → `x-ability-token` → Authorization 里的非 rbac1 Bearer；
+    Authorization 里的 rbac1 视为平台身份（不是令牌、不报令牌错），而写进 body.token 的 rbac1 仍按令牌校验
+    （fail-closed，不静默当成没带）。
+    客户端随之把 ability 令牌改走 `x-ability-token` 专用头（两种凭据可同时带），并新增
+    `inspectPlatformIdentity`：离线读出 rbac1 的 kind/id/是否过期/剩余秒数，`facet-cloud login` 在过期时
+    直接 ability_login_expired 不发请求。场景 A17；路由套件 30→32，客户端 4→5，总计 165/165。
+- version: 29
+  date: '2027-01-02'
+  note: 设备侧调用面落地（能力体系闭环到"本机能用"）：
+    lib/ability-cloud-client.js（ability-cloud-client/1）：Ed25519 设备密钥（0600，坏文件重建）、挑战应答、
+    配对/设备/授权/令牌/裁决/唤醒/释放/报表 全套方法与错误码原样透出；无平台身份直接 ability_login_required 且不发请求；
+    令牌不缓存不落盘。
+    facet/cli/ability-cloud.mjs（facet-cloud）：login（真验一次再记住）、pair、devices、grant、grants、revoke、token、
+    decide、wake、release、status、report，--json 机器可读，用法错误 exit=2、业务拒绝 exit=1 带错误码。
+    测试：test/ability-cloud-client.test.mjs 4/4（含"未登录不发请求""密钥 0600 复用"）、
+    test/ability-cloud-cli.test.mjs 1/1（真子进程真 HTTP 走完整条链）。新增 story us-ability-device-client，场景 A16。
 - version: 28
   date: '2027-01-02'
   note: 端到端打通"本地设备调云端能力"，并修掉两处让链路在生产里必然偶发失败的时钟单位缺陷：

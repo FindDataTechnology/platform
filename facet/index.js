@@ -112,6 +112,7 @@ import { boardSkillOps } from "../lib/board-ops.js";
 import { createAbilityCallStore } from "../lib/ability-call-store.js";
 import { createMemoryCloudAccessStore, createPgCloudAccessStore } from "../lib/ability-cloud-access-store.js";
 import { createAbilityWakeExecutor, createProcessWakeRunner } from "../lib/ability-wake-executor.js";
+import { createPodWakeRunner, createWorkerWakeRunner } from "../lib/ability-worker-runner.js";
 import { createDashboardAuthorizer } from "./dashboard-rbac.js";
 import { registerWorkbenchSpecRoutes } from "./workbench-spec-routes.js";
 import { registerConnectorDashboardRoutes } from "./connector-dashboard-routes.js";
@@ -617,9 +618,34 @@ const cloudAccessStore = rbacPool
 if (!rbacPool) console.warn("[ability-cloud-access] 未配置 PG：设备/授权/用量只在内存里，重启即丢");
 // 按需唤醒执行器：默认关（FACET_ABILITY_WAKE=1 才开）。开了也不是"常驻池"——
 // 槽位只在被调用时起，idle 到点由路由侧 sweep 真停；runner 可换 pod/沙箱而不改契约。
+// runner 三档，都实现同一个 ability-worker-runner/1 契约（换通道不改调用方）：
+//   1. FACET_ABILITY_POD 给了目标 pod → `kubectl exec -i` 进 pod 跑 worker（云端托管形态，
+//      进程活在 pod 的 cgroup 里，pod 回收即结束，不占宿主常驻）；
+//   2. FACET_ABILITY_WORKER 给了脚本路径 → 本机子进程跑同一个 worker（单机自托管）；
+//   3. 都没有 → 只起进程的 runner：支持 wake 但不支持 invoke，/invoke 会明说 503 unsupported，
+//      不会假装执行过。
+const abilityPodTarget = process.env.FACET_ABILITY_POD || "";
+const abilityWakeRunner = abilityPodTarget
+  ? createPodWakeRunner({
+      pod: abilityPodTarget,
+      namespace: process.env.FACET_ABILITY_POD_NS || null,
+      context: process.env.FACET_ABILITY_KUBE_CONTEXT || null,
+      container: process.env.FACET_ABILITY_POD_CONTAINER || null,
+      script: process.env.FACET_ABILITY_WORKER || "/app/ability-worker.mjs",
+      spawn,
+      timeoutMs: Number(process.env.FACET_ABILITY_WORKER_TIMEOUT_MS || 0) || 30_000,
+    })
+  : process.env.FACET_ABILITY_WORKER
+    ? createWorkerWakeRunner({
+        script: process.env.FACET_ABILITY_WORKER,
+        spawn,
+        timeoutMs: Number(process.env.FACET_ABILITY_WORKER_TIMEOUT_MS || 0) || 15_000,
+      })
+    : createProcessWakeRunner({ spawn });
+if (abilityPodTarget) console.log(`[ability-cloud-access] runner=pod ${abilityPodTarget}${process.env.FACET_ABILITY_POD_NS ? `@${process.env.FACET_ABILITY_POD_NS}` : ""}`);
 const abilityWake = process.env.FACET_ABILITY_WAKE === "1"
   ? createAbilityWakeExecutor({
-      runner: createProcessWakeRunner({ spawn }),
+      runner: abilityWakeRunner,
       policy: {
         idleReleaseSeconds: Number(process.env.FACET_ABILITY_WAKE_IDLE_SEC || 120),
         warmHoldSeconds: Number(process.env.FACET_ABILITY_WAKE_WARM_SEC || 600),
@@ -629,11 +655,35 @@ const abilityWake = process.env.FACET_ABILITY_WAKE === "1"
     })
   : null;
 if (!abilityWake) console.warn("[ability-cloud-access] 未开启按需唤醒（FACET_ABILITY_WAKE=1 开启）；/wake 将返回 503 而不是假装能起");
+// Versioned Ability registry (ability layer): packs/agents bind abilityRefs;
+// the runtime resolves them into immutable mount snapshots, so abilities can
+// be updated independently of pack releases.
+let abilityStore = null;
+try {
+  const abilityDb = openFacetDatabase({ file: path.join(DATA_ROOT, "packs.db"), label: "packs" }).db;
+  abilityStore = createAbilityStore({ db: abilityDb });
+} catch (err) {
+  console.warn(`[facet] ability registry unavailable: ${err?.message || err}`);
+}
+
 registerAbilityCloudAccessRoutes(app, {
   store: cloudAccessStore,
   resolveUser,
   authorizer: rbacStore ? createDashboardAuthorizer({ store: rbacStore, channel: "facet-cloud-access" }) : null,
   wake: abilityWake,
+  // 目录：只列"云端真能承担"的能力 = 有版本、且 manifest 声明了驻留档；服务面声明自洽。
+  listHosted: abilityStore
+    ? () =>
+        abilityStore
+          .listAbilities()
+          .filter((a) => !a.deprecated)
+          .map((a) => {
+            const version = a.stableVersion ?? a.latestVersion;
+            const row = version ? abilityStore.getVersion(a.id, version) : null;
+            return row ? { abilityId: row.abilityId, version: row.version, digest: row.digest, manifest: row.manifest } : null;
+          })
+          .filter(Boolean)
+    : null,
 });
 // Personal workbench (per-principal overlay + team-template publish gate).
 registerWorkbenchRoutes(app, {
@@ -968,16 +1018,6 @@ registerSolutionRoutes(app, {
   rbacStore,
 });
 
-// Versioned Ability registry (ability layer): packs/agents bind abilityRefs;
-// the runtime resolves them into immutable mount snapshots, so abilities can
-// be updated independently of pack releases.
-let abilityStore = null;
-try {
-  const abilityDb = openFacetDatabase({ file: path.join(DATA_ROOT, "packs.db"), label: "packs" }).db;
-  abilityStore = createAbilityStore({ db: abilityDb });
-} catch (err) {
-  console.warn(`[facet] ability registry unavailable: ${err?.message || err}`);
-}
 if (abilityStore) {
   registerAbilityRoutes(app, { store: abilityStore, resolveUser, rbac: { store: rbacStore } });
 }

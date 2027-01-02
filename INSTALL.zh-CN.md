@@ -20,6 +20,7 @@
 | **A. 我只想用现成的能力**（装在 Claude Code / Cursor / Codex / 豆包 / WorkBuddy 里） | 让我的 AI 助手会做具体领域的事 | [第 2 步](#2-第一条命令) → [第 4 步](#4-装-packsfacet-本体不含能力) → [第 5 步](#5-接入你的-ai-工具) |
 | **B. 我要 AI 在我本机动真格**（改代码、跑命令、写文件） | 一个能干活的本地 agent | [第 2 步](#2-第一条命令) → [第 4 步](#4-装-packsfacet-本体不含能力) → [第 5.2 节](#52-通用接入任意-mcp-客户端) |
 | **C. 我要在自己机器上跑团队 / 多机** | 一套持续运行的 agent 集群 | [第 2 步](#2-第一条命令) → [第 4 步](#4-装-packsfacet-本体不含能力) → [附录 C](#附录-c什么时候才真的需要-postgres) |
+| **D. 我要从源码本地跑 FACET 看板** | 本机看板 `facet dashboard`（开源自建，免登录） | [docs/local-dashboard-self-build.md](docs/local-dashboard-self-build.md) |
 
 绝大多数人只需要 **A**。A 路走完，你在终端里只会用到 `npx`，不用记别的。
 
@@ -647,6 +648,8 @@ $F hosting probe <name>     # initialize + tools/list，能认出假握手
 3. 要跑 Tide 的持续调度与配额
 
 单机自用、只装 pack、只接 MCP —— **完全不需要**。别提前装。
+
+例外：要跑本地**服务进程**（例如 `facet dashboard` 本地看板，见 [docs/local-dashboard-self-build.md](docs/local-dashboard-self-build.md)）就需要本机 PG——那是 FACET 服务自己的状态后端，跟装 pack 是两回事。
 
 ## 附录 D：本文档的实测记录
 

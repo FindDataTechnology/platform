@@ -46,6 +46,7 @@ const FACE_LABELS: Array<[string, string]> = [
   ["mypacks", "mypacks"],
   ["specs", "specs"],
   ["catalog", "catalog"],
+  ["published", "abilities"],
 ];
 
 export function HomeView({ email }: { email?: string }) {
@@ -58,14 +59,15 @@ export function HomeView({ email }: { email?: string }) {
     let alive = true;
     setState({ status: "loading" });
     (async () => {
-      const [dashboards, mypacks, specs, catalog] = await Promise.all([
+      const [dashboards, mypacks, specs, catalog, published] = await Promise.all([
         readFace<DashboardPayloadLike>("/api/dashboards", (body) => body as DashboardPayloadLike),
         readFace<MyPacksPayloadLike>("/api/mypacks", (body) => body as MyPacksPayloadLike),
         readFace<SpecsPayloadLike>("/api/workbench-specs", (body) => body as SpecsPayloadLike),
         readFace<unknown>("/api/ability-catalog", (body) => body),
+        readFace<unknown>("/api/abilities", (body) => body),
       ]);
       if (!alive) return;
-      if (!dashboards.ok && !mypacks.ok && !specs.ok && !catalog.ok) {
+      if (!dashboards.ok && !mypacks.ok && !specs.ok && !catalog.ok && !published.ok) {
         setState({ status: "error", reason: dashboards.ok ? "unreachable" : dashboards.reason });
         return;
       }
@@ -74,9 +76,14 @@ export function HomeView({ email }: { email?: string }) {
         mypacks: mypacks.ok ? mypacks.data : null,
         specs: specs.ok ? specs.data : null,
         catalog: catalog.ok ? (catalog.data as never) : null,
+        published: published.ok ? (published.data as never) : null,
       });
       const failures = FACE_LABELS.filter(([key]) =>
-        key === "dashboards" ? !dashboards.ok : key === "mypacks" ? !mypacks.ok : key === "specs" ? !specs.ok : !catalog.ok,
+        key === "dashboards" ? !dashboards.ok
+          : key === "mypacks" ? !mypacks.ok
+            : key === "specs" ? !specs.ok
+              : key === "catalog" ? !catalog.ok
+                : !published.ok,
       ).map(([, label]) => label);
       setState({ status: "ready", facts, failures });
     })();

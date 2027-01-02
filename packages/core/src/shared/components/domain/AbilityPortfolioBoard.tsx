@@ -357,14 +357,16 @@ export function AbilityPortfolioBoard({
         </div>
         <div className="rounded-xl border border-border bg-background p-4" data-testid="portfolio-kpi-abilities">
           <div className="text-xs text-muted-foreground">{zh ? "已发布 Ability" : "Published abilities"}</div>
-          <div className="mt-1 text-2xl font-semibold">
-            {summary.abilitiesOnline}
-            <span className="text-sm font-normal text-muted-foreground"> / {summary.abilitiesDeclared} {zh ? "领域声明" : "domain-declared"}</span>
+          <div className="mt-1 text-2xl font-semibold">{summary.abilitiesOnline}</div>
+          <div className="mt-1 text-[0.7rem] text-muted-foreground">
+            {zh
+              ? `版本化注册表的真实资产 · 领域绑定已上线 ${summary.domainAbilitiesOnline}`
+              : `Real assets in the versioned registry · ${summary.domainAbilitiesOnline} domain bindings live`}
           </div>
           <div className="mt-1 text-[0.7rem] text-muted-foreground">
             {zh
-              ? `版本化注册表已发布 · 领域绑定已上线 ${summary.domainAbilitiesOnline} / ${summary.abilitiesDeclared}`
-              : `Published in versioned registry · ${summary.domainAbilitiesOnline} / ${summary.abilitiesDeclared} domain bindings live`}
+              ? `另有 ${summary.abilitiesDeclared} 条蓝图/领域声明，只作规划缺口，不计入已发布`
+              : `Plus ${summary.abilitiesDeclared} blueprint/domain declarations, tracked as planned gaps only`}
           </div>
         </div>
         <div className="rounded-xl border border-border bg-background p-4" data-testid="portfolio-kpi-pending">

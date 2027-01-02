@@ -2334,22 +2334,22 @@
     },
     "entries": {
       "intro": "Présentation",
-      "packs": "Marché des agents",
+      "packs": "Marché des solutions",
       "mcp": "MCP et compétences",
       "docs": "Guide",
       "studio": "Atelier de création",
       "fleets": "Mes équipes",
-      "tide": "Tableau Tide",
+      "tide": "Construction Tide",
       "dashboards": "Espace de travail",
       "catalog": "Catalogue",
-      "domains": "Domaines",
+      "domains": "Domaines de capacités",
       "objects": "Objets de solution",
       "abilities": "Catalogue des capacités",
       "recruitment": "Recrutement",
-      "mypacks": "Mes graphiques",
+      "mypacks": "Mes solutions",
       "rbac": "Permissions",
       "comm": "Centre d'échanges",
-      "infra": "Infrastructure",
+      "infra": "Observabilité d’exécution",
       "expose": "Accès externe",
       "home": "Espace de travail"
     },
@@ -2358,7 +2358,7 @@
       "mine": "Mes publications",
       "curate": "Gestion de contenu",
       "settings": "Paramètres",
-      "mypacks": "Mes graphiques"
+      "mypacks": "Mes solutions"
     },
     "langLabel": "Langue",
     "conversation": {
@@ -5287,8 +5287,8 @@
     "saving": "Enregistrement…"
   },
   "facetDomains": {
-    "title": "Solutions par domaine",
-    "subtitle": "Chaque domaine prévu comme une entrée, groupé par ligne de produit. L'accès est étiqueté selon ce qu'un navigateur obtient réellement ; les cartes interface d'outils / API sont appelables par des agents — essayez-les en une ligne dans le bac à sable de démonstration.",
+    "title": "Domaines de capacités",
+    "subtitle": "Vue des domaines de capacités par ligne de produit. Chaque domaine montre ses Ability versionnées publiées ; les déclarations de blueprint non construites restent des écarts planifiés, hors capacités publiées.",
     "access": {
       "public": "Ouvrir",
       "login": "Se connecter",
@@ -5303,7 +5303,7 @@
     },
     "errorLoad": "Le catalogue des domaines est indisponible pour le moment.",
     "notFound": "Domaine introuvable.",
-    "backAll": "← Toutes les solutions par domaine"
+    "backAll": "← Tous les domaines de capacités"
   },
   "facetMine": {
     "title": "Mes publications",
@@ -8921,17 +8921,18 @@
     "resources": "Ressources",
     "dashboards": "Tableaux de bord",
     "console": "Console",
-    "consoleHint": "Studio, équipes, infrastructure, accès, échanges et réglages",
-    "groupHint": "Autres entrées de ce groupe"
+    "consoleHint": "Construction Tide, observabilité, accès externe, permissions et échanges",
+    "groupHint": "Autres entrées de ce groupe",
+    "solutions": "Solutions"
   },
   "facetHome": {
     "title": "Espace de travail",
     "greeting": "Bon retour, {{email}}",
-    "subtitle": "Vos tableaux de bord, capacités et données commencent ici. L’assemblage est sous Ressources, l’exploitation et la gouvernance sous Console.",
+    "subtitle": "Partez du travail et des résultats en cours, puis entrez dans les capacités et les solutions. La construction est sous Construction Tide ; l’exploitation et la gouvernance sous Console.",
     "actions": {
       "dashboards": "Ouvrir les tableaux",
       "abilities": "Parcourir les capacités",
-      "packs": "Marché d’agents"
+      "packs": "Marché des solutions"
     },
     "stats": {
       "label": "En un coup d’œil",

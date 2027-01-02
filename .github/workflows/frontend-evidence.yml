@@ -33,8 +33,12 @@ name: frontend-evidence
 # and their own workflow files — none of which include this workflow or the
 # docs it produces — so the docs commit made by ingest never retriggers it.
 on:
+  # Only app-e2e completion triggers the aggregator: app-e2e is the longer lane
+  # (30–50m) and mobile-gates normally finishes first.  Triggering on
+  # mobile-gates too made the aggregator fail transiently while app-e2e was
+  # still running (and on superseded runs cancelled by push concurrency).
   workflow_run:
-    workflows: ["mobile-gates", "app-e2e"]
+    workflows: ["app-e2e"]
     types: [completed]
   workflow_dispatch:
 
@@ -53,7 +57,7 @@ defaults:
 jobs:
   evidence:
     name: aggregate mobile-gates + app-e2e artifacts (fail-closed)
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch == 'main' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

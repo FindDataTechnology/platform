@@ -417,6 +417,17 @@ bindings:
       - kind: node
         file: facet/acp-chat.test.mjs
 
+  - id: facet-local-board-shell-self-build
+    blueprint: product-blueprints/tide-dashboard.yaml
+    story: us-local-first-board
+    scenario: ac-lfb-1
+    title: 本地看板页面壳：自建 dist 与 FACET_WEB_DIST 显式指定（开源用户自建路径）
+    evidenceMode: mock
+    note: 纯函数测试（boardWebDist）：在临时目录放真实 index.html 夹具，验证「源码 index.html 不算壳 / facet/web/dist 与 web/dist 被采纳 / FACET_WEB_DIST 优先且缺 index.html 时返回 null」；不起服务、不连网络。
+    tests:
+      - kind: node
+        file: scripts/test-facet-local-board.mjs
+
   # ── 既有非验证体系故事的视觉验证（A3） ────────────────────────────────────
   - id: backfill-visual-tide-local-board
     blueprint: product-blueprints/tide-dashboard.yaml

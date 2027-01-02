@@ -1268,6 +1268,7 @@ export const COMMANDS = [
       "dashboard（别名 board）是本机看板：服务只绑 127.0.0.1，且不配置登录——此时匿名请求即机主（owner@local），#/fleets 免登录可达。绑到非 loopback 地址时这条回落关闭，仍按未认证处理（防「免登录管理员」暴露公网）。",
       "派发走既有底座：波次派发 = 进程内 tide 引擎（同一个 fleets.db 台账）；单岗派活 = ACP 子进程（facet chat --harness acp），与 tide runner 同一条。本机没有 ACP agent / provider 时如实报缺，不记「已派发」。",
       "发布形态从 dist/board/index.js 起；仓内从 facet/index.js 起。两者都没有时明确报前置，不假装可用。",
+      "页面壳（SPA）来自预先构建的 dist：发布包带 dist/board/web；开源用户也可以在仓库里自己构建（npm --prefix facet/web install && npm --prefix facet/web run build → facet/web/dist），或用 FACET_WEB_DIST 指到已有构建产物。这条路径不需要登录我们的任何服务，完整步骤见 docs/local-dashboard-self-build.md。",
     ],
   },
   {
@@ -10497,18 +10498,31 @@ export function boardUrl(port) {
 }
 
 /**
- * Where the SPA shell lives for this entry — `dist/board/web/` (published
- * bundle) or `facet/web/dist` (repo). `null` means the shell is not built: the
- * API still serves, the PAGE 404s, and this command says exactly that instead of
- * opening a blank tab (task 5.3's honest prerequisite).
+ * Where the SPA shell lives for this entry — an explicit `FACET_WEB_DIST`,
+ * `dist/board/web/` (published bundle) or the repo's built FACET SPA
+ * (`facet/web/dist`, falling back to the platform `web/dist`). `null` means the
+ * shell is not built: the API still serves, the PAGE 404s, and this command
+ * says exactly that instead of opening a blank tab (task 5.3's honest prerequisite).
+ *
+ * OSS users build the shell themselves in a clone (docs/local-dashboard-self-build.md);
+ * both ways out — build it in place, or point FACET_WEB_DIST at any prebuilt
+ * dist — land here, so the CLI never reports "missing" for a shell it will serve.
  */
-export function boardWebDist({ entry, exists = existsSync } = {}) {
+export function boardWebDist({ entry, exists = existsSync, env = process.env } = {}) {
   if (!entry) return null;
+  const explicit = String(env?.FACET_WEB_DIST ?? "").trim();
+  if (explicit) return exists(path.join(explicit, "index.html")) ? explicit : null;
   const entryDir = path.dirname(entry);
   const candidates = [
     path.join(entryDir, "web"), // dist/board/web/ (bundle layout — only dist assets)
-    path.join(entryDir, "..", "web", "dist"), // facet/web/dist (built SPA)
-    path.join(entryDir, "web", "dist"), // facet/web/dist when entry is facet/
+    // facet/web/dist when entry is <repo>/facet/index.js. Checked BEFORE the
+    // platform `web/dist` below: a plain `npm install` at the repo root builds
+    // web/dist too (postinstall), and the FACET SPA is the shell the facet
+    // service actually serves (FACET_WEB_DIST=facet/web/dist in every release,
+    // and what e2e/facet-shell-server.mjs mounts). Preferring web/dist here
+    // would silently serve the other product's UI.
+    path.join(entryDir, "web", "dist"),
+    path.join(entryDir, "..", "web", "dist"), // platform SPA (fallback when facet/web was not built)
   ];
   // Prefer a real built bundle (its index.html references /assets/*.js). A
   // source index.html (references /src/main.tsx) is NOT a servable SPA — skip it,
@@ -10709,8 +10723,14 @@ async function boardRun(opts) {
   if (webDist) console.log(tmsgT("  页面壳    {0}", [webDist]));
   else {
     // Say it BEFORE the user opens a blank tab. The API (and thus the board's
-    // write faces) is usable over HTTP; only the SPA shell is missing.
-    console.log(tmsg("  页面壳    缺失——SPA 未构建（npm --prefix facet/web run build）。API 可用，打开页面会 404。"));
+    // write faces) is usable over HTTP; only the SPA shell is missing. The
+    // published package ships without the shell, so spell out the open-source
+    // way out (build it in a clone — no login to any FindData service) instead
+    // of a bare command that only makes sense inside the repo.
+    console.log(tmsg("  页面壳    缺失——SPA 未构建。API 可用，打开页面会 404。"));
+    console.log(tmsg("             自己构建（仓库根目录，免登录）：npm --prefix facet/web install && npm --prefix facet/web run build"));
+    console.log(tmsg("             或指定已有构建产物：FACET_WEB_DIST=<含 index.html 的 dist 目录>"));
+    console.log(tmsg("             完整步骤：docs/local-dashboard-self-build.md（开源仓）"));
   }
   console.log(tmsgT("  地址      {0}", [boardUrl(port)]));
 

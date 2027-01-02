@@ -1467,5 +1467,10 @@
   "暂无审计记录。别的机器/人访问过某个对外入口后，这里会列出结果与原因。": "No audit entries yet. After another machine or person accesses an external entry, results and reasons appear here.",
   "结果": "Result",
   "请求": "Request",
-  "通道": "Via"
+  "通道": "Via",
+  "执行设置": "Execution settings",
+  "对话记录": "Conversations",
+  "还没有会话。发送第一条消息开始对话。": "No conversations yet. Send your first message to start.",
+  "描述你要完成的事。回复、工具轨迹与产出会保留在当前会话中，随时可以回来继续。": "Describe what you want done. Replies, tool traces and outcomes stay in this conversation so you can come back anytime.",
+  "展开 Harness、模型、思考力度与工作目录等执行设置": "Show execution settings: Harness, model, effort and working directory"
 }
