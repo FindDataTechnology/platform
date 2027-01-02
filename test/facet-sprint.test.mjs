@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { sprintMain, packetWhitespaceFailure, spawnFacetTurn } from "../facet/cli/sprint-commands.mjs";
+import { sprintMain, packetWhitespaceFailure, spawnFacetTurn, packetDiffBase, commitPacketWorktree } from "../facet/cli/sprint-commands.mjs";
 import { appendCiRun, integrationHeadSha } from "../lib/tide-ci-release.js";
 import { TIDE_ACP_STARTUP_TIMEOUT_MS_DEFAULT, withTideAcpStartupTimeout } from "../lib/tide-acp-env.js";
 import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult, resolveSprintName, buildPacketPrompt, classifySprintFailure, failureInfoOfPacket } from "../lib/facet-sprint.js";
@@ -692,6 +692,44 @@ test("facet sprint reclaims stale terminal worktrees before waiting for disk", a
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("a packet's changedFiles are diffed from the tree it branched off, not the stale sprint base", () => {
+  // 2027-01-02：sprint.baseSha 建 sprint 时固定，几小时后已落后 152 个 commit；每个包的
+  // worktree 却是从当时的 integration/repo HEAD 建的。用 sprint.baseSha 做基准 ⇒ 每个包都
+  // 显示改了 7048 个文件 ⇒ 派生 architecture_changed ⇒ 逼所有包写架构文档、全部卡门。
+  const repo = makeRepo();
+  try {
+    const sprintBase = git(repo, ["rev-parse", "HEAD"]);
+    // 建 sprint 之后别人合入的历史（这些改动不属于任何包）
+    for (const name of ["merged-a.txt", "merged-b.txt"]) {
+      fs.writeFileSync(path.join(repo, name), name + "\n");
+      git(repo, ["add", name]);
+      git(repo, ["commit", "-q", "-m", "unrelated " + name]);
+    }
+    const worktreeBase = git(repo, ["rev-parse", "HEAD"]);
+    const wt = path.join(repo, "..", path.basename(repo) + "-pkt-001");
+    git(repo, ["worktree", "add", "--detach", wt, worktreeBase]);
+    fs.writeFileSync(path.join(wt, "packet-only.txt"), "packet\n");
+    git(wt, ["add", "packet-only.txt"]);
+    git(wt, ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "packet work"]);
+
+    const sprint = { sprintId: "diff-base", repoRoot: repo, baseSha: sprintBase };
+    const packet = { id: "pkt-001", branch: "sprint/diff-base/pkt-001", worktree: wt };
+
+    // 没有记录 packet.baseSha 时（恢复/老记录），基准取 worktree 分支的 merge-base。
+    assert.equal(packetDiffBase(wt, sprint, packet), worktreeBase);
+    const commit = commitPacketWorktree({ sprint, packet });
+    assert.equal(commit.ok, true);
+    assert.deepEqual(commit.changedFiles, ["packet-only.txt"]);
+
+    // 记录过 packet.baseSha 时以它为准，不再走 merge-base。
+    const explicit = { ...packet, baseSha: sprintBase };
+    assert.equal(packetDiffBase(wt, sprint, explicit), sprintBase);
+    fs.rmSync(wt, { recursive: true, force: true });
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
   }
 });
 

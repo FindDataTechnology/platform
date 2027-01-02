@@ -150,6 +150,7 @@ import { createPlaywrightProvider } from "./browser-domain/providers/playwright.
 import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
 import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
+import { registerMarketExportRefreshRoute } from "./market-export-refresh.js";
 import { startNarrativeProjectionSchedule } from "./narrative-projection-schedule.js";
 import { getAgentEntries as getBridgeAgentEntries, getMarketEntries as getBridgeMarketEntries } from "../registry-bridge.js";
 import { installProcessGuards } from "../gateway/process-guards.js";
@@ -1141,6 +1142,11 @@ const plazaExport = startExportSchedule({
   frontHallSource: path.resolve(process.cwd(), "site-plaza"),
   intervalSecs: Number(process.env.PLAZA_EXPORT_INTERVAL_SECS || 86400),
 });
+
+// 发布出口的另一半：跨进程写入（脚本 / kubectl exec / 外部流水线）不经过任何
+// 调用方钩子，写完必须显式敲门。端点默认关闭（没配 FACET_INTERNAL_TOKEN 就 403），
+// 打开后是一次 immediate（不去抖）的导出，结果去导出状态读面看。
+registerMarketExportRefreshRoute(app, { trigger: (opts) => plazaExport.trigger(opts) });
 
 // Work Narrative auto projection: one run shortly after boot, then every
 // FACET_NARRATIVE_PROJECTION_INTERVAL_MS (default 30s). Runs inside the broker

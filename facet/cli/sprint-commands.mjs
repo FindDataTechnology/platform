@@ -1424,17 +1424,48 @@ async function snapshotPacketWorktree({ sprint, packet, reason = "" }) {
 // 从那儿分出来的。直接拿 sprint.baseSha 做基准会把"建 worktree 之前别人合入的历史"
 // 全算成本包改动：2027-01-02 实测每个包 7048 个文件 → 误派 architecture_changed，
 // 逼所有包写 architecture-impact 文档，3 个包因此 verify_failed。
-function packetDiffBase(wt, sprint, packet) {
+// 包的分支是从"当时的 integration/main HEAD"分出来的，不是从 sprint.baseSha 分出来的：
+// `merge-base(sprint.baseSha, HEAD)` 会一路退回最老公共祖先（sprint.baseSha 自己就是祖先），
+// 于是又变回"整个仓库都算本包改动"。要跟当前 integration 分支（没有就跟 repo HEAD）求
+// merge-base，那才是这棵树真正的分叉点。
+function packetDiffFallbackRef(sprint) {
+  const repo = sprint?.repoRoot;
+  if (!repo) return null;
+  const branch = sprint.sprintId ? sprintIntegrationBranch(sprint.sprintId) : null;
+  if (branch) {
+    const sha = tryGit(repo, ["rev-parse", "--verify", `refs/heads/${branch}`]);
+    if (sha) return sha;
+  }
+  return tryGit(repo, ["rev-parse", "--verify", "HEAD"]);
+}
+
+export function packetDiffBase(wt, sprint, packet) {
   if (packet.baseSha) return packet.baseSha;
-  return tryGit(wt, ["merge-base", sprint.baseSha, "HEAD"]) || sprint.baseSha;
+  const ref = packetDiffFallbackRef(sprint);
+  if (ref) {
+    const mb = tryGit(wt, ["merge-base", ref, "HEAD"]);
+    if (mb) return mb;
+  }
+  return sprint.baseSha;
 }
 
 async function packetDiffBaseAsync(wt, sprint, packet) {
   if (packet.baseSha) return packet.baseSha;
-  return (await tryGitAsync(wt, ["merge-base", sprint.baseSha, "HEAD"], { timeout: 60000 })) || sprint.baseSha;
+  const repo = sprint?.repoRoot;
+  let ref = null;
+  if (repo) {
+    const branch = sprint.sprintId ? sprintIntegrationBranch(sprint.sprintId) : null;
+    if (branch) ref = await tryGitAsync(repo, ["rev-parse", "--verify", `refs/heads/${branch}`], { timeout: 60000 });
+    if (!ref) ref = await tryGitAsync(repo, ["rev-parse", "--verify", "HEAD"], { timeout: 60000 });
+  }
+  if (ref) {
+    const mb = await tryGitAsync(wt, ["merge-base", ref, "HEAD"], { timeout: 60000 });
+    if (mb) return mb;
+  }
+  return sprint.baseSha;
 }
 
-function commitPacketWorktree({ sprint, packet }) {
+export function commitPacketWorktree({ sprint, packet }) {
   const wt = packet.worktree;
   const baseSha = packetDiffBase(wt, sprint, packet);
   const dirty = dirtyEntries(wt);

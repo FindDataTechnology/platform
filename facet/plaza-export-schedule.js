@@ -320,11 +320,34 @@ export function startExportSchedule({
   }
 
   return {
-    /** Publish events call this; bursts collapse into one run. */
-    trigger() {
-      if (debounce) clearTimeout(debounce);
+    /**
+     * Publish events call this; bursts collapse into one run.
+     *
+     * `immediate` 是给跨进程写入方（脚本 / `kubectl exec` / 外部流水线）用的：
+     * 那些写入没有调用方钩子能通知本进程，只能写完自己敲门，等 60s 去抖就失去了
+     * 「敲完立刻一致」的意义。返回 mode 只表示「已接受」，结果看 lastResult。
+     *
+     * @param {{immediate?: boolean, reason?: string}} [opts]
+     * @returns {{mode: "debounced"|"immediate", reason: string, coalesced?: boolean}}
+     */
+    trigger(opts = {}) {
+      const immediate = opts?.immediate === true;
+      const reason = String(opts?.reason ?? "manual").trim() || "manual";
+      if (debounce) {
+        clearTimeout(debounce);
+        debounce = null;
+      }
+      if (immediate) {
+        if (running) {
+          pending = true;
+          return { mode: "immediate", reason, coalesced: true };
+        }
+        void run(reason);
+        return { mode: "immediate", reason, coalesced: false };
+      }
       debounce = setTimeout(() => void run("publish"), debounceMs);
       debounce.unref?.();
+      return { mode: "debounced", reason: "publish" };
     },
     stop() {
       clearTimeout(boot);
