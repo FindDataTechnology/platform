@@ -1,29 +1,24 @@
 {
   "schema": "frontend-ci-evidence/1",
-  "generatedAt": "2027-01-01T13:16:22Z",
+  "generatedAt": "2027-01-02T10:31:40Z",
   "blueprint": "product-blueprints/frontend-solution.yaml#us-frontend-ci-evidence",
   "repository": "FindDataTechnology/platform",
-  "sourceMainCommit": "221a9bbf93583b52447d2e548bb69f51da7f3197",
+  "sourceMainCommit": "debe51b4964e019d7cb47212161fde31ed258b99",
   "verdict": "pass",
   "evidenceWorkflowRun": {
-    "runId": "53143735463",
-    "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53143735463"
+    "runId": "53285012455",
+    "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53285012455"
   },
   "evidenceValidity": {
     "note": "Records real GitHub Actions artifacts from the latest successful frontend lanes. A lane reused from an earlier commit is accepted only when git diff shows no trigger-path changes since that lane's headSha; otherwise generation fails closed.",
-    "sourceMainCommit": "221a9bbf93583b52447d2e548bb69f51da7f3197",
-    "mobileGatesSourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
-    "appE2eSourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
+    "sourceMainCommit": "debe51b4964e019d7cb47212161fde31ed258b99",
+    "mobileGatesSourceCommit": "6ab547d6420bc9230a33911eb1851dbd64d8fc07",
+    "appE2eSourceCommit": "6ab547d6420bc9230a33911eb1851dbd64d8fc07",
     "changedPathsSinceEvidence": [
       "BUILD-INFO.json",
-      "docs/domain-patterns/ability-composition-requirement.md",
-      "lib/ci-path-tier.test.mjs",
-      "scripts/check-locales.js",
-      "scripts/locale-parity.mjs",
-      "scripts/test-locale-parity-gate.mjs",
-      "scripts/test-story-gate-stale-worktree.mjs",
-      "scripts/tide-run-backlog.mjs",
-      "scripts/unit-shard.mjs"
+      "docs/ability-layer.md",
+      "lib/rbac-decision.js",
+      "test/ability-actions.test.mjs"
     ],
     "mobileGatesTriggerPaths": [
       "web/**",
@@ -56,42 +51,42 @@
   "bundle": {
     "artifactName": "verify-evidence-bundle-frontend-ci-evidence",
     "changeId": "frontend-ci-evidence",
-    "bundleId": "frontend-ci-evidence-53143735463",
+    "bundleId": "frontend-ci-evidence-53285012455",
     "verdict": "pass",
     "scenarioCount": 18,
     "artifactCount": 96
   },
   "runs": {
     "mobileGates": {
-      "id": "mobile-gates-53138631404",
+      "id": "mobile-gates-53279902690",
       "workflow": "mobile-gates",
-      "runId": "53138631404",
-      "runNumber": 26,
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631404",
+      "runId": "53279902690",
+      "runNumber": 60,
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902690",
       "event": "push",
       "conclusion": "success",
-      "headSha": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
-      "createdAt": "2027-01-01T12:30:06Z",
-      "completedAt": "2027-01-01T12:32:08Z",
+      "headSha": "6ab547d6420bc9230a33911eb1851dbd64d8fc07",
+      "createdAt": "2027-01-02T09:42:14Z",
+      "completedAt": "2027-01-02T09:44:24Z",
       "job": {
-        "id": 164551129930,
+        "id": 164999969911,
         "name": "parity → web build → api-backed viewport (light + dark)",
         "conclusion": "success",
-        "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631404/job/164551129930"
+        "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902690/job/164999969911"
       },
       "artifact": {
-        "id": 18400214387,
-        "name": "mobile-viewport-evidence-ci-186fb041bdc4fe43b8b79598000432d13ab8dd15",
-        "sizeInBytes": 3717116,
-        "digest": "sha256:1f7c58993f645142e4b6adcce58f02107d676b7211d95fa62cddc783e4a103e6",
-        "expiresAt": "2027-01-31T12:31:59Z"
+        "id": 18458561540,
+        "name": "mobile-viewport-evidence-ci-6ab547d6420bc9230a33911eb1851dbd64d8fc07",
+        "sizeInBytes": 3526390,
+        "digest": "sha256:769256870d93532335095c07463889eecbae96e7a190d17fa3c6cce5b778317c",
+        "expiresAt": "2027-02-01T09:44:21Z"
       },
       "parityArtifact": {
-        "id": 18400832714,
+        "id": 18457994588,
         "name": "mobile-gate-evidence",
-        "sizeInBytes": 12867,
-        "digest": "sha256:8f662b7b4d73e84d0105273b851797e3da15700bb1d32c57a0440bc224741cf8",
-        "expiresAt": "2027-01-15T12:31:58Z"
+        "sizeInBytes": 12868,
+        "digest": "sha256:62b5738c52bfe9887111445f86784704c743f373992eef1e6ceb1c104d8ee926",
+        "expiresAt": "2027-01-16T09:44:20Z"
       },
       "verdict": "pass",
       "routes": [
@@ -138,7 +133,7 @@
             "worstOverflowPx": 0,
             "smallTargetPages": 0,
             "totalSmallTargets": 0,
-            "interactiveTargets": 500,
+            "interactiveTargets": 216,
             "lcpBudgetExceededPages": 0,
             "jsBudgetExceededPages": 0,
             "ratchetExceededPages": 0,
@@ -178,12 +173,12 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 21,
-              "lcpMs": 304,
-              "initialJsBytes": 1554742,
+              "lcpMs": 396,
+              "initialJsBytes": 1563772,
               "violations": [],
               "screenshot": "viewport-audit-light-01-root.png",
-              "screenshotSha256": "e7823259a8eb0bc472dcf3ab4207ba854ff068e55b80f9a8d74dbc260b9299b5",
-              "screenshotBytes": 146657
+              "screenshotSha256": "6c0d94cddda18641342ac70b855b95e183621a1c32a3f844ec5bc8c6bf700f00",
+              "screenshotBytes": 147852
             },
             {
               "path": "/login",
@@ -194,12 +189,12 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 21,
-              "lcpMs": 140,
-              "initialJsBytes": 1554742,
+              "lcpMs": 472,
+              "initialJsBytes": 1563772,
               "violations": [],
               "screenshot": "viewport-audit-light-02-login.png",
-              "screenshotSha256": "e7823259a8eb0bc472dcf3ab4207ba854ff068e55b80f9a8d74dbc260b9299b5",
-              "screenshotBytes": 146657
+              "screenshotSha256": "6c0d94cddda18641342ac70b855b95e183621a1c32a3f844ec5bc8c6bf700f00",
+              "screenshotBytes": 147852
             },
             {
               "path": "/chat",
@@ -210,8 +205,8 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 24,
-              "lcpMs": 136,
-              "initialJsBytes": 1523786,
+              "lcpMs": 208,
+              "initialJsBytes": 1532816,
               "violations": [],
               "screenshot": "viewport-audit-light-03-chat.png",
               "screenshotSha256": "f7727232c302c5098b2613b80b2461b3f951654f79d12ad70aa5a68a611523c1",
@@ -226,12 +221,12 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 12,
-              "lcpMs": 408,
-              "initialJsBytes": 1542533,
+              "lcpMs": 420,
+              "initialJsBytes": 1551563,
               "violations": [],
               "screenshot": "viewport-audit-light-04-inbox.png",
-              "screenshotSha256": "5031376f24949d8c0f18b3aa0ce6ce5f8a03fed12d7bfa3b1a4b3c55c967e713",
-              "screenshotBytes": 125774
+              "screenshotSha256": "f583c479eebec7ca3ec0c1a7d928ae6d4a40f90007ff8fff3c63705c5950843d",
+              "screenshotBytes": 126567
             },
             {
               "path": "/settings",
@@ -242,8 +237,8 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 50,
-              "lcpMs": 152,
-              "initialJsBytes": 1526766,
+              "lcpMs": 148,
+              "initialJsBytes": 1535796,
               "violations": [],
               "screenshot": "viewport-audit-light-05-settings.png",
               "screenshotSha256": "a4ba98310af685b25798a54a0557070eb9fff6ccc812ffd1e43b71ef4009bce4",
@@ -258,8 +253,8 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 6,
-              "lcpMs": 412,
-              "initialJsBytes": 1536190,
+              "lcpMs": 432,
+              "initialJsBytes": 1545220,
               "violations": [],
               "screenshot": "viewport-audit-light-06-fleet.png",
               "screenshotSha256": "9518f032b2d89345788d80d2d30bf1808e060088eea9d55783cca38aacf20798",
@@ -274,8 +269,8 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 9,
-              "lcpMs": 412,
-              "initialJsBytes": 1545821,
+              "lcpMs": 428,
+              "initialJsBytes": 1554851,
               "violations": [],
               "screenshot": "viewport-audit-light-07-projects.png",
               "screenshotSha256": "083f3478ea78b28ae706299e3d4c37a06984a95e33c4b929f8b8c6677a34edab",
@@ -290,8 +285,8 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 8,
-              "lcpMs": 400,
-              "initialJsBytes": 1581842,
+              "lcpMs": 428,
+              "initialJsBytes": 1590872,
               "violations": [],
               "screenshot": "viewport-audit-light-08-machines.png",
               "screenshotSha256": "3cd656c98ab693c58e33475690f2c6da8f53fad3a14299e9409548720adaeacf",
@@ -305,13 +300,13 @@
               "pageStateExempted": false,
               "overflowPx": 0,
               "smallTargetCount": 0,
-              "interactiveCount": 296,
-              "lcpMs": 480,
-              "initialJsBytes": 1601573,
+              "interactiveCount": 12,
+              "lcpMs": 460,
+              "initialJsBytes": 1623635,
               "violations": [],
               "screenshot": "viewport-audit-light-09-abilities.png",
-              "screenshotSha256": "a7b455caf93d2870fd350bf539123fd567cc27eaff7ee16b0ab6e7ec35278f60",
-              "screenshotBytes": 270668
+              "screenshotSha256": "8fcbca30de4c52695fa85da4bc752ea33f00d712b7f40d73c0968b10494b107b",
+              "screenshotBytes": 165872
             },
             {
               "path": "/domains",
@@ -322,12 +317,12 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 47,
-              "lcpMs": 460,
-              "initialJsBytes": 1534337,
+              "lcpMs": 548,
+              "initialJsBytes": 1543367,
               "violations": [],
               "screenshot": "viewport-audit-light-10-domains.png",
-              "screenshotSha256": "856bdefaac63a3e787ef5b376349da79112840e3eb8e2b38d28564888f9143c0",
-              "screenshotBytes": 549086
+              "screenshotSha256": "ed3c15a262435c76ea2f9b659104ea3fc4c06975c9e9e3a69d44ceb3e4145803",
+              "screenshotBytes": 551744
             },
             {
               "path": "/tide",
@@ -338,12 +333,12 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 6,
-              "lcpMs": 400,
-              "initialJsBytes": 1692466,
+              "lcpMs": 444,
+              "initialJsBytes": 1701496,
               "violations": [],
               "screenshot": "viewport-audit-light-11-tide.png",
-              "screenshotSha256": "488ba0411e5b7d45ff60036b27a3283cf4ae5fa0fff4278ea722bdcb8a968b74",
-              "screenshotBytes": 108419
+              "screenshotSha256": "dcb157ec654727d67804ec85dbcbda4873f749b417e16caeb633ceeb31e1669f",
+              "screenshotBytes": 109262
             }
           ]
         },
@@ -357,7 +352,7 @@
             "worstOverflowPx": 0,
             "smallTargetPages": 0,
             "totalSmallTargets": 0,
-            "interactiveTargets": 500,
+            "interactiveTargets": 216,
             "lcpBudgetExceededPages": 0,
             "jsBudgetExceededPages": 0,
             "ratchetExceededPages": 0,
@@ -397,12 +392,12 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 21,
-              "lcpMs": 284,
-              "initialJsBytes": 1554742,
+              "lcpMs": 392,
+              "initialJsBytes": 1563772,
               "violations": [],
               "screenshot": "viewport-audit-dark-dark-01-root.png",
-              "screenshotSha256": "402e6e39e6dc4b7bb2f0f933751d6b35823fce4a2930b9210c1adbd710726ff9",
-              "screenshotBytes": 143971
+              "screenshotSha256": "79d36df36fc6a92acc324860b88a791d285b4a497463cdcc89c3841249ce5d77",
+              "screenshotBytes": 144731
             },
             {
               "path": "/login",
@@ -413,12 +408,12 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 21,
-              "lcpMs": 436,
-              "initialJsBytes": 1554742,
+              "lcpMs": 468,
+              "initialJsBytes": 1563772,
               "violations": [],
               "screenshot": "viewport-audit-dark-dark-02-login.png",
-              "screenshotSha256": "402e6e39e6dc4b7bb2f0f933751d6b35823fce4a2930b9210c1adbd710726ff9",
-              "screenshotBytes": 143971
+              "screenshotSha256": "79d36df36fc6a92acc324860b88a791d285b4a497463cdcc89c3841249ce5d77",
+              "screenshotBytes": 144731
             },
             {
               "path": "/chat",
@@ -429,8 +424,8 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 24,
-              "lcpMs": 140,
-              "initialJsBytes": 1523786,
+              "lcpMs": 216,
+              "initialJsBytes": 1532816,
               "violations": [],
               "screenshot": "viewport-audit-dark-dark-03-chat.png",
               "screenshotSha256": "6b3f4004c7faa0a1b22f6e559e4e7e7307a1a62069cd4f34d613e0f93782304c",
@@ -445,12 +440,12 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 12,
-              "lcpMs": 404,
-              "initialJsBytes": 1542533,
+              "lcpMs": 420,
+              "initialJsBytes": 1551563,
               "violations": [],
               "screenshot": "viewport-audit-dark-dark-04-inbox.png",
-              "screenshotSha256": "09ab7af567b0fd72f090d3208a926d5b083b274e55f7d8f9031a81e2e89781e0",
-              "screenshotBytes": 125175
+              "screenshotSha256": "9bb4f2aa01e441d4a3706cd5fc802fb8166e5bff8a414c66d0961102aa3a9cba",
+              "screenshotBytes": 125606
             },
             {
               "path": "/settings",
@@ -461,8 +456,8 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 50,
-              "lcpMs": 120,
-              "initialJsBytes": 1526766,
+              "lcpMs": 172,
+              "initialJsBytes": 1535796,
               "violations": [],
               "screenshot": "viewport-audit-dark-dark-05-settings.png",
               "screenshotSha256": "95ccd0c53db36884be98ce2ab1cf39cb5f0ca07ca2e7f0828fe3900fa79287b0",
@@ -477,8 +472,8 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 6,
-              "lcpMs": 412,
-              "initialJsBytes": 1536190,
+              "lcpMs": 420,
+              "initialJsBytes": 1545220,
               "violations": [],
               "screenshot": "viewport-audit-dark-dark-06-fleet.png",
               "screenshotSha256": "2259fafb8dec0ba0ab208489c9fd703df09aae75f9192d365051a76d09c27061",
@@ -493,8 +488,8 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 9,
-              "lcpMs": 412,
-              "initialJsBytes": 1545821,
+              "lcpMs": 428,
+              "initialJsBytes": 1554851,
               "violations": [],
               "screenshot": "viewport-audit-dark-dark-07-projects.png",
               "screenshotSha256": "ea60d4aa17def5ebdb3ac5e9202030ab6742410fd732801c195177f949e981ac",
@@ -509,8 +504,8 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 8,
-              "lcpMs": 400,
-              "initialJsBytes": 1581842,
+              "lcpMs": 428,
+              "initialJsBytes": 1590872,
               "violations": [],
               "screenshot": "viewport-audit-dark-dark-08-machines.png",
               "screenshotSha256": "da624357c9597683ce7e644cbf726096c2db00a00bbdd7a3ba84477779ef025b",
@@ -524,13 +519,13 @@
               "pageStateExempted": false,
               "overflowPx": 0,
               "smallTargetCount": 0,
-              "interactiveCount": 296,
-              "lcpMs": 468,
-              "initialJsBytes": 1601573,
+              "interactiveCount": 12,
+              "lcpMs": 452,
+              "initialJsBytes": 1623635,
               "violations": [],
               "screenshot": "viewport-audit-dark-dark-09-abilities.png",
-              "screenshotSha256": "58cee98745a2cc9d3b40ff568d016d0fe03410c482dcc30808deef7a4c31bfcf",
-              "screenshotBytes": 266396
+              "screenshotSha256": "8125f989a4a3eda9fadcac390a3ff68448cb29ec6fe49a215b2b461222904d3b",
+              "screenshotBytes": 162926
             },
             {
               "path": "/domains",
@@ -541,12 +536,12 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 47,
-              "lcpMs": 468,
-              "initialJsBytes": 1534337,
+              "lcpMs": 488,
+              "initialJsBytes": 1543367,
               "violations": [],
               "screenshot": "viewport-audit-dark-dark-10-domains.png",
-              "screenshotSha256": "dcadbfb6ae7950409446e58bfa0aecf806ef384c548e83ebf4511d35ccaf416a",
-              "screenshotBytes": 547758
+              "screenshotSha256": "11517a922037bbfde99b6d6d6b8eca9181f6c2115c9663e013384316a3641e83",
+              "screenshotBytes": 550022
             },
             {
               "path": "/tide",
@@ -557,12 +552,12 @@
               "overflowPx": 0,
               "smallTargetCount": 0,
               "interactiveCount": 6,
-              "lcpMs": 420,
-              "initialJsBytes": 1692466,
+              "lcpMs": 480,
+              "initialJsBytes": 1701496,
               "violations": [],
               "screenshot": "viewport-audit-dark-dark-11-tide.png",
-              "screenshotSha256": "7095a93fa162e06d0c954f94d8e2e2b5b8ae0522db4bf991b3fd51a67c0c7184",
-              "screenshotBytes": 107872
+              "screenshotSha256": "fdf277dad63d040eaf83218a815f75a1c682d3b2108cdebbeafa6b947e0be5ff",
+              "screenshotBytes": 108704
             }
           ]
         }
@@ -571,8 +566,8 @@
         "lane": "mobileGates",
         "mode": "reused",
         "reason": "no-trigger-paths-changed",
-        "laneHeadSha": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
-        "sourceCommit": "221a9bbf93583b52447d2e548bb69f51da7f3197",
+        "laneHeadSha": "6ab547d6420bc9230a33911eb1851dbd64d8fc07",
+        "sourceCommit": "debe51b4964e019d7cb47212161fde31ed258b99",
         "workflowFile": ".github/workflows/mobile-gates.yml",
         "triggerPaths": [
           "web/**",
@@ -587,90 +582,85 @@
         ],
         "changedPaths": [
           "BUILD-INFO.json",
-          "docs/domain-patterns/ability-composition-requirement.md",
-          "lib/ci-path-tier.test.mjs",
-          "scripts/check-locales.js",
-          "scripts/locale-parity.mjs",
-          "scripts/test-locale-parity-gate.mjs",
-          "scripts/test-story-gate-stale-worktree.mjs",
-          "scripts/tide-run-backlog.mjs",
-          "scripts/unit-shard.mjs"
+          "docs/ability-layer.md",
+          "lib/rbac-decision.js",
+          "test/ability-actions.test.mjs"
         ],
         "matchedStalePaths": []
       }
     },
     "appE2e": {
-      "id": "app-e2e-53138631407",
+      "id": "app-e2e-53279902522",
       "workflow": "app-e2e",
-      "runId": "53138631407",
-      "runNumber": 288,
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631407",
+      "runId": "53279902522",
+      "runNumber": 322,
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902522",
       "event": "push",
       "conclusion": "success",
-      "headSha": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
-      "createdAt": "2027-01-01T12:30:06Z",
-      "completedAt": "2027-01-01T13:15:57Z",
+      "headSha": "6ab547d6420bc9230a33911eb1851dbd64d8fc07",
+      "createdAt": "2027-01-02T09:42:14Z",
+      "completedAt": "2027-01-02T10:31:20Z",
       "jobs": [
         {
-          "id": 164551130078,
+          "id": 165000099932,
           "name": "app lint → typecheck → unit",
           "status": "completed",
           "conclusion": "success",
-          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631407/job/164551130078"
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902522/job/165000099932"
         },
         {
-          "id": 164551131688,
+          "id": 165000101348,
           "name": "android emulator preflight (KVM)",
           "status": "completed",
           "conclusion": "skipped",
-          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631407/job/164551131688"
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902522/job/165000101348"
         },
         {
-          "id": 164551627865,
-          "name": "Maestro (iOS simulator)",
-          "status": "completed",
-          "conclusion": "success",
-          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631407/job/164551627865"
-        },
-        {
-          "id": 164551627923,
+          "id": 165000554878,
           "name": "android APK (release, bundled JS)",
           "status": "completed",
           "conclusion": "success",
-          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631407/job/164551627923"
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902522/job/165000554878"
         },
         {
-          "id": 164556820481,
+          "id": 165000554944,
+          "name": "Maestro (iOS simulator)",
+          "status": "completed",
+          "conclusion": "success",
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902522/job/165000554944"
+        },
+        {
+          "id": 165003259820,
           "name": "Maestro (android emulator)",
           "status": "completed",
           "conclusion": "success",
-          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631407/job/164556820481"
+          "htmlUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902522/job/165003259820"
         }
       ],
       "artifacts": [
         {
-          "id": 18402361496,
+          "id": 18458802815,
           "name": "android-e2e-evidence",
-          "sizeInBytes": 2313502,
-          "digest": "sha256:88319532c620a94bc6ebc3ea1bfe8c372fcdaf4a80a47e29fec477fbdf73e51b",
-          "expiresAt": "2027-01-31T12:56:42Z"
+          "sizeInBytes": 2304750,
+          "digest": "sha256:73b60a7e38812d5c75555e19ab4ee17e0e2fd49206d417c9fb03708e5890c935",
+          "expiresAt": "2027-02-01T10:02:49Z"
         },
         {
-          "id": 18402403726,
+          "id": 18460014273,
           "name": "ios-e2e-evidence",
-          "sizeInBytes": 65280573,
-          "digest": "sha256:38a8f2b8d8b1b95134681de5f57abd5b7bbb03020919a63e1776a238ce54268f",
-          "expiresAt": "2027-01-31T13:15:11Z"
+          "sizeInBytes": 75077425,
+          "digest": "sha256:9e129ab53e2d588f6b9ab8f9f57abba10984d1abcf9ec40e0ab19b2e5d29d18a",
+          "expiresAt": "2027-02-01T10:30:21Z"
         }
       ],
       "platforms": {
         "android": {
           "schema": "mobile-e2e-evidence-index/1",
           "platform": "android",
-          "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
-          "generatedAt": "2027-01-01T12:56:41.056Z",
-          "runId": "53138631407",
-          "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631407",
+          "sourceCommit": "6ab547d6420bc9230a33911eb1851dbd64d8fc07",
+          "generatedAt": "2027-01-02T10:02:48.731Z",
+          "runId": "53279902522",
+          "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902522",
           "job": "android",
           "flows": [
             "capture",
@@ -707,8 +697,8 @@
             "zhiyu"
           ],
           "bytes": {
-            "screenshots": 972932,
-            "recordings": 1178609
+            "screenshots": 966420,
+            "recordings": 1177691
           },
           "checkpointCatalog": {
             "schema": "mobile-e2e-checkpoints/1",
@@ -721,20 +711,20 @@
             "unexpectedCheckpoints": []
           },
           "artifact": {
-            "id": 18402361496,
+            "id": 18458802815,
             "name": "android-e2e-evidence",
-            "sizeInBytes": 2313502,
-            "digest": "sha256:88319532c620a94bc6ebc3ea1bfe8c372fcdaf4a80a47e29fec477fbdf73e51b",
-            "expiresAt": "2027-01-31T12:56:42Z"
+            "sizeInBytes": 2304750,
+            "digest": "sha256:73b60a7e38812d5c75555e19ab4ee17e0e2fd49206d417c9fb03708e5890c935",
+            "expiresAt": "2027-02-01T10:02:49Z"
           }
         },
         "ios": {
           "schema": "mobile-e2e-evidence-index/1",
           "platform": "ios",
-          "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
-          "generatedAt": "2027-01-01T13:15:09.446Z",
-          "runId": "53138631407",
-          "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631407",
+          "sourceCommit": "6ab547d6420bc9230a33911eb1851dbd64d8fc07",
+          "generatedAt": "2027-01-02T10:30:19.122Z",
+          "runId": "53279902522",
+          "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902522",
           "job": "ios-nightly",
           "flows": [
             "capture",
@@ -771,8 +761,8 @@
             "zhiyu"
           ],
           "bytes": {
-            "screenshots": 5225726,
-            "recordings": 37799611
+            "screenshots": 5278490,
+            "recordings": 35779777
           },
           "checkpointCatalog": {
             "schema": "mobile-e2e-checkpoints/1",
@@ -785,11 +775,11 @@
             "unexpectedCheckpoints": []
           },
           "artifact": {
-            "id": 18402403726,
+            "id": 18460014273,
             "name": "ios-e2e-evidence",
-            "sizeInBytes": 65280573,
-            "digest": "sha256:38a8f2b8d8b1b95134681de5f57abd5b7bbb03020919a63e1776a238ce54268f",
-            "expiresAt": "2027-01-31T13:15:11Z"
+            "sizeInBytes": 75077425,
+            "digest": "sha256:9e129ab53e2d588f6b9ab8f9f57abba10984d1abcf9ec40e0ab19b2e5d29d18a",
+            "expiresAt": "2027-02-01T10:30:21Z"
           }
         }
       },
@@ -797,8 +787,8 @@
         "lane": "appE2e",
         "mode": "reused",
         "reason": "no-trigger-paths-changed",
-        "laneHeadSha": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
-        "sourceCommit": "221a9bbf93583b52447d2e548bb69f51da7f3197",
+        "laneHeadSha": "6ab547d6420bc9230a33911eb1851dbd64d8fc07",
+        "sourceCommit": "debe51b4964e019d7cb47212161fde31ed258b99",
         "workflowFile": ".github/workflows/app-e2e.yml",
         "triggerPaths": [
           "app/**",
@@ -807,14 +797,9 @@
         ],
         "changedPaths": [
           "BUILD-INFO.json",
-          "docs/domain-patterns/ability-composition-requirement.md",
-          "lib/ci-path-tier.test.mjs",
-          "scripts/check-locales.js",
-          "scripts/locale-parity.mjs",
-          "scripts/test-locale-parity-gate.mjs",
-          "scripts/test-story-gate-stale-worktree.mjs",
-          "scripts/tide-run-backlog.mjs",
-          "scripts/unit-shard.mjs"
+          "docs/ability-layer.md",
+          "lib/rbac-decision.js",
+          "test/ability-actions.test.mjs"
         ],
         "matchedStalePaths": []
       }
@@ -830,12 +815,12 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 21,
-      "lcpMs": 304,
-      "initialJsBytes": 1554742,
+      "lcpMs": 396,
+      "initialJsBytes": 1563772,
       "violations": [],
       "screenshot": "viewport-audit-light-01-root.png",
-      "screenshotSha256": "e7823259a8eb0bc472dcf3ab4207ba854ff068e55b80f9a8d74dbc260b9299b5",
-      "screenshotBytes": 146657
+      "screenshotSha256": "6c0d94cddda18641342ac70b855b95e183621a1c32a3f844ec5bc8c6bf700f00",
+      "screenshotBytes": 147852
     },
     {
       "path": "/login",
@@ -846,12 +831,12 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 21,
-      "lcpMs": 140,
-      "initialJsBytes": 1554742,
+      "lcpMs": 472,
+      "initialJsBytes": 1563772,
       "violations": [],
       "screenshot": "viewport-audit-light-02-login.png",
-      "screenshotSha256": "e7823259a8eb0bc472dcf3ab4207ba854ff068e55b80f9a8d74dbc260b9299b5",
-      "screenshotBytes": 146657
+      "screenshotSha256": "6c0d94cddda18641342ac70b855b95e183621a1c32a3f844ec5bc8c6bf700f00",
+      "screenshotBytes": 147852
     },
     {
       "path": "/chat",
@@ -862,8 +847,8 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 24,
-      "lcpMs": 136,
-      "initialJsBytes": 1523786,
+      "lcpMs": 208,
+      "initialJsBytes": 1532816,
       "violations": [],
       "screenshot": "viewport-audit-light-03-chat.png",
       "screenshotSha256": "f7727232c302c5098b2613b80b2461b3f951654f79d12ad70aa5a68a611523c1",
@@ -878,12 +863,12 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 12,
-      "lcpMs": 408,
-      "initialJsBytes": 1542533,
+      "lcpMs": 420,
+      "initialJsBytes": 1551563,
       "violations": [],
       "screenshot": "viewport-audit-light-04-inbox.png",
-      "screenshotSha256": "5031376f24949d8c0f18b3aa0ce6ce5f8a03fed12d7bfa3b1a4b3c55c967e713",
-      "screenshotBytes": 125774
+      "screenshotSha256": "f583c479eebec7ca3ec0c1a7d928ae6d4a40f90007ff8fff3c63705c5950843d",
+      "screenshotBytes": 126567
     },
     {
       "path": "/settings",
@@ -894,8 +879,8 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 50,
-      "lcpMs": 152,
-      "initialJsBytes": 1526766,
+      "lcpMs": 148,
+      "initialJsBytes": 1535796,
       "violations": [],
       "screenshot": "viewport-audit-light-05-settings.png",
       "screenshotSha256": "a4ba98310af685b25798a54a0557070eb9fff6ccc812ffd1e43b71ef4009bce4",
@@ -910,8 +895,8 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 6,
-      "lcpMs": 412,
-      "initialJsBytes": 1536190,
+      "lcpMs": 432,
+      "initialJsBytes": 1545220,
       "violations": [],
       "screenshot": "viewport-audit-light-06-fleet.png",
       "screenshotSha256": "9518f032b2d89345788d80d2d30bf1808e060088eea9d55783cca38aacf20798",
@@ -926,8 +911,8 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 9,
-      "lcpMs": 412,
-      "initialJsBytes": 1545821,
+      "lcpMs": 428,
+      "initialJsBytes": 1554851,
       "violations": [],
       "screenshot": "viewport-audit-light-07-projects.png",
       "screenshotSha256": "083f3478ea78b28ae706299e3d4c37a06984a95e33c4b929f8b8c6677a34edab",
@@ -942,8 +927,8 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 8,
-      "lcpMs": 400,
-      "initialJsBytes": 1581842,
+      "lcpMs": 428,
+      "initialJsBytes": 1590872,
       "violations": [],
       "screenshot": "viewport-audit-light-08-machines.png",
       "screenshotSha256": "3cd656c98ab693c58e33475690f2c6da8f53fad3a14299e9409548720adaeacf",
@@ -957,13 +942,13 @@
       "pageStateExempted": false,
       "overflowPx": 0,
       "smallTargetCount": 0,
-      "interactiveCount": 296,
-      "lcpMs": 480,
-      "initialJsBytes": 1601573,
+      "interactiveCount": 12,
+      "lcpMs": 460,
+      "initialJsBytes": 1623635,
       "violations": [],
       "screenshot": "viewport-audit-light-09-abilities.png",
-      "screenshotSha256": "a7b455caf93d2870fd350bf539123fd567cc27eaff7ee16b0ab6e7ec35278f60",
-      "screenshotBytes": 270668
+      "screenshotSha256": "8fcbca30de4c52695fa85da4bc752ea33f00d712b7f40d73c0968b10494b107b",
+      "screenshotBytes": 165872
     },
     {
       "path": "/domains",
@@ -974,12 +959,12 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 47,
-      "lcpMs": 460,
-      "initialJsBytes": 1534337,
+      "lcpMs": 548,
+      "initialJsBytes": 1543367,
       "violations": [],
       "screenshot": "viewport-audit-light-10-domains.png",
-      "screenshotSha256": "856bdefaac63a3e787ef5b376349da79112840e3eb8e2b38d28564888f9143c0",
-      "screenshotBytes": 549086
+      "screenshotSha256": "ed3c15a262435c76ea2f9b659104ea3fc4c06975c9e9e3a69d44ceb3e4145803",
+      "screenshotBytes": 551744
     },
     {
       "path": "/tide",
@@ -990,12 +975,12 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 6,
-      "lcpMs": 400,
-      "initialJsBytes": 1692466,
+      "lcpMs": 444,
+      "initialJsBytes": 1701496,
       "violations": [],
       "screenshot": "viewport-audit-light-11-tide.png",
-      "screenshotSha256": "488ba0411e5b7d45ff60036b27a3283cf4ae5fa0fff4278ea722bdcb8a968b74",
-      "screenshotBytes": 108419
+      "screenshotSha256": "dcb157ec654727d67804ec85dbcbda4873f749b417e16caeb633ceeb31e1669f",
+      "screenshotBytes": 109262
     }
   ],
   "darkPages": [
@@ -1008,12 +993,12 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 21,
-      "lcpMs": 284,
-      "initialJsBytes": 1554742,
+      "lcpMs": 392,
+      "initialJsBytes": 1563772,
       "violations": [],
       "screenshot": "viewport-audit-dark-dark-01-root.png",
-      "screenshotSha256": "402e6e39e6dc4b7bb2f0f933751d6b35823fce4a2930b9210c1adbd710726ff9",
-      "screenshotBytes": 143971
+      "screenshotSha256": "79d36df36fc6a92acc324860b88a791d285b4a497463cdcc89c3841249ce5d77",
+      "screenshotBytes": 144731
     },
     {
       "path": "/login",
@@ -1024,12 +1009,12 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 21,
-      "lcpMs": 436,
-      "initialJsBytes": 1554742,
+      "lcpMs": 468,
+      "initialJsBytes": 1563772,
       "violations": [],
       "screenshot": "viewport-audit-dark-dark-02-login.png",
-      "screenshotSha256": "402e6e39e6dc4b7bb2f0f933751d6b35823fce4a2930b9210c1adbd710726ff9",
-      "screenshotBytes": 143971
+      "screenshotSha256": "79d36df36fc6a92acc324860b88a791d285b4a497463cdcc89c3841249ce5d77",
+      "screenshotBytes": 144731
     },
     {
       "path": "/chat",
@@ -1040,8 +1025,8 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 24,
-      "lcpMs": 140,
-      "initialJsBytes": 1523786,
+      "lcpMs": 216,
+      "initialJsBytes": 1532816,
       "violations": [],
       "screenshot": "viewport-audit-dark-dark-03-chat.png",
       "screenshotSha256": "6b3f4004c7faa0a1b22f6e559e4e7e7307a1a62069cd4f34d613e0f93782304c",
@@ -1056,12 +1041,12 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 12,
-      "lcpMs": 404,
-      "initialJsBytes": 1542533,
+      "lcpMs": 420,
+      "initialJsBytes": 1551563,
       "violations": [],
       "screenshot": "viewport-audit-dark-dark-04-inbox.png",
-      "screenshotSha256": "09ab7af567b0fd72f090d3208a926d5b083b274e55f7d8f9031a81e2e89781e0",
-      "screenshotBytes": 125175
+      "screenshotSha256": "9bb4f2aa01e441d4a3706cd5fc802fb8166e5bff8a414c66d0961102aa3a9cba",
+      "screenshotBytes": 125606
     },
     {
       "path": "/settings",
@@ -1072,8 +1057,8 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 50,
-      "lcpMs": 120,
-      "initialJsBytes": 1526766,
+      "lcpMs": 172,
+      "initialJsBytes": 1535796,
       "violations": [],
       "screenshot": "viewport-audit-dark-dark-05-settings.png",
       "screenshotSha256": "95ccd0c53db36884be98ce2ab1cf39cb5f0ca07ca2e7f0828fe3900fa79287b0",
@@ -1088,8 +1073,8 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 6,
-      "lcpMs": 412,
-      "initialJsBytes": 1536190,
+      "lcpMs": 420,
+      "initialJsBytes": 1545220,
       "violations": [],
       "screenshot": "viewport-audit-dark-dark-06-fleet.png",
       "screenshotSha256": "2259fafb8dec0ba0ab208489c9fd703df09aae75f9192d365051a76d09c27061",
@@ -1104,8 +1089,8 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 9,
-      "lcpMs": 412,
-      "initialJsBytes": 1545821,
+      "lcpMs": 428,
+      "initialJsBytes": 1554851,
       "violations": [],
       "screenshot": "viewport-audit-dark-dark-07-projects.png",
       "screenshotSha256": "ea60d4aa17def5ebdb3ac5e9202030ab6742410fd732801c195177f949e981ac",
@@ -1120,8 +1105,8 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 8,
-      "lcpMs": 400,
-      "initialJsBytes": 1581842,
+      "lcpMs": 428,
+      "initialJsBytes": 1590872,
       "violations": [],
       "screenshot": "viewport-audit-dark-dark-08-machines.png",
       "screenshotSha256": "da624357c9597683ce7e644cbf726096c2db00a00bbdd7a3ba84477779ef025b",
@@ -1135,13 +1120,13 @@
       "pageStateExempted": false,
       "overflowPx": 0,
       "smallTargetCount": 0,
-      "interactiveCount": 296,
-      "lcpMs": 468,
-      "initialJsBytes": 1601573,
+      "interactiveCount": 12,
+      "lcpMs": 452,
+      "initialJsBytes": 1623635,
       "violations": [],
       "screenshot": "viewport-audit-dark-dark-09-abilities.png",
-      "screenshotSha256": "58cee98745a2cc9d3b40ff568d016d0fe03410c482dcc30808deef7a4c31bfcf",
-      "screenshotBytes": 266396
+      "screenshotSha256": "8125f989a4a3eda9fadcac390a3ff68448cb29ec6fe49a215b2b461222904d3b",
+      "screenshotBytes": 162926
     },
     {
       "path": "/domains",
@@ -1152,12 +1137,12 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 47,
-      "lcpMs": 468,
-      "initialJsBytes": 1534337,
+      "lcpMs": 488,
+      "initialJsBytes": 1543367,
       "violations": [],
       "screenshot": "viewport-audit-dark-dark-10-domains.png",
-      "screenshotSha256": "dcadbfb6ae7950409446e58bfa0aecf806ef384c548e83ebf4511d35ccaf416a",
-      "screenshotBytes": 547758
+      "screenshotSha256": "11517a922037bbfde99b6d6d6b8eca9181f6c2115c9663e013384316a3641e83",
+      "screenshotBytes": 550022
     },
     {
       "path": "/tide",
@@ -1168,12 +1153,12 @@
       "overflowPx": 0,
       "smallTargetCount": 0,
       "interactiveCount": 6,
-      "lcpMs": 420,
-      "initialJsBytes": 1692466,
+      "lcpMs": 480,
+      "initialJsBytes": 1701496,
       "violations": [],
       "screenshot": "viewport-audit-dark-dark-11-tide.png",
-      "screenshotSha256": "7095a93fa162e06d0c954f94d8e2e2b5b8ae0522db4bf991b3fd51a67c0c7184",
-      "screenshotBytes": 107872
+      "screenshotSha256": "fdf277dad63d040eaf83218a815f75a1c682d3b2108cdebbeafa6b947e0be5ff",
+      "screenshotBytes": 108704
     }
   ]
 }

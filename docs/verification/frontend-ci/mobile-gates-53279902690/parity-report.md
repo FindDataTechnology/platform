@@ -2,8 +2,8 @@
 
 > 由 `scripts/mobile-parity-gate.mjs` 生成，勿手改。故事：`product-blueprints/mobile-clients.yaml#S-mobile-version-drift-gate`。
 
-- 生成时间：2027-01-01T12:30:47.209Z
-- 来源 commit：`186fb041bdc4fe43b8b79598000432d13ab8dd15`
+- 生成时间：2027-01-02T09:42:56.765Z
+- 来源 commit：`6ab547d6420bc9230a33911eb1851dbd64d8fc07`
 - 对账清单：`scripts/mobile-parity-classification.json`（schema `mobile-parity-classification/1`）
 - 三端页面清单：web `web/src/App.tsx` · miniapp `miniapp/src/app.config.ts` · app `app/src/app`
 - 生产实测证据（r27 两批，随仓可追踪）：`docs/verification/mobile-r27-rollout/`（prod-ff04373 / prod-38eb4f8 的 .md + .json）

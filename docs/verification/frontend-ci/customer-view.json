@@ -7,7 +7,7 @@
     "Android 模拟器：29 张检查点截图 + 8 段录屏",
     "iOS 模拟器：29 张检查点截图 + 8 段录屏",
     "三端路由对账 48/48 已分类，未分类 0",
-    "证据来自 GitHub Actions runs 53138631404 (mobile-gates) 与 53138631407 (app-e2e)"
+    "证据来自 GitHub Actions runs 53279902690 (mobile-gates) 与 53279902522 (app-e2e)"
   ],
   "blueprint": {
     "blueprint": "product-blueprints/frontend-solution.yaml",
@@ -22,14 +22,14 @@
   },
   "runs": {
     "mobileGates": {
-      "runId": "53138631404",
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631404",
-      "headSha": "186fb041bdc4fe43b8b79598000432d13ab8dd15"
+      "runId": "53279902690",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902690",
+      "headSha": "6ab547d6420bc9230a33911eb1851dbd64d8fc07"
     },
     "appE2e": {
-      "runId": "53138631407",
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631407",
-      "headSha": "186fb041bdc4fe43b8b79598000432d13ab8dd15"
+      "runId": "53279902522",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902522",
+      "headSha": "6ab547d6420bc9230a33911eb1851dbd64d8fc07"
     }
   },
   "schemes": {
@@ -41,7 +41,7 @@
       "worstOverflowPx": 0,
       "smallTargetPages": 0,
       "totalSmallTargets": 0,
-      "interactiveTargets": 500,
+      "interactiveTargets": 216,
       "lcpBudgetExceededPages": 0,
       "jsBudgetExceededPages": 0,
       "ratchetExceededPages": 0,
@@ -62,7 +62,7 @@
       "worstOverflowPx": 0,
       "smallTargetPages": 0,
       "totalSmallTargets": 0,
-      "interactiveTargets": 500,
+      "interactiveTargets": 216,
       "lcpBudgetExceededPages": 0,
       "jsBudgetExceededPages": 0,
       "ratchetExceededPages": 0,
@@ -247,10 +247,10 @@
     "android": {
       "schema": "mobile-e2e-evidence-index/1",
       "platform": "android",
-      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
-      "generatedAt": "2027-01-01T12:56:41.056Z",
-      "runId": "53138631407",
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631407",
+      "sourceCommit": "6ab547d6420bc9230a33911eb1851dbd64d8fc07",
+      "generatedAt": "2027-01-02T10:02:48.731Z",
+      "runId": "53279902522",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902522",
       "job": "android",
       "flows": [
         "capture",
@@ -287,8 +287,8 @@
         "zhiyu"
       ],
       "bytes": {
-        "screenshots": 972932,
-        "recordings": 1178609
+        "screenshots": 966420,
+        "recordings": 1177691
       },
       "checkpointCatalog": {
         "schema": "mobile-e2e-checkpoints/1",
@@ -301,20 +301,20 @@
         "unexpectedCheckpoints": []
       },
       "artifact": {
-        "id": 18402361496,
+        "id": 18458802815,
         "name": "android-e2e-evidence",
-        "sizeInBytes": 2313502,
-        "digest": "sha256:88319532c620a94bc6ebc3ea1bfe8c372fcdaf4a80a47e29fec477fbdf73e51b",
-        "expiresAt": "2027-01-31T12:56:42Z"
+        "sizeInBytes": 2304750,
+        "digest": "sha256:73b60a7e38812d5c75555e19ab4ee17e0e2fd49206d417c9fb03708e5890c935",
+        "expiresAt": "2027-02-01T10:02:49Z"
       }
     },
     "ios": {
       "schema": "mobile-e2e-evidence-index/1",
       "platform": "ios",
-      "sourceCommit": "186fb041bdc4fe43b8b79598000432d13ab8dd15",
-      "generatedAt": "2027-01-01T13:15:09.446Z",
-      "runId": "53138631407",
-      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53138631407",
+      "sourceCommit": "6ab547d6420bc9230a33911eb1851dbd64d8fc07",
+      "generatedAt": "2027-01-02T10:30:19.122Z",
+      "runId": "53279902522",
+      "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/53279902522",
       "job": "ios-nightly",
       "flows": [
         "capture",
@@ -351,8 +351,8 @@
         "zhiyu"
       ],
       "bytes": {
-        "screenshots": 5225726,
-        "recordings": 37799611
+        "screenshots": 5278490,
+        "recordings": 35779777
       },
       "checkpointCatalog": {
         "schema": "mobile-e2e-checkpoints/1",
@@ -365,11 +365,11 @@
         "unexpectedCheckpoints": []
       },
       "artifact": {
-        "id": 18402403726,
+        "id": 18460014273,
         "name": "ios-e2e-evidence",
-        "sizeInBytes": 65280573,
-        "digest": "sha256:38a8f2b8d8b1b95134681de5f57abd5b7bbb03020919a63e1776a238ce54268f",
-        "expiresAt": "2027-01-31T13:15:11Z"
+        "sizeInBytes": 75077425,
+        "digest": "sha256:9e129ab53e2d588f6b9ab8f9f57abba10984d1abcf9ec40e0ab19b2e5d29d18a",
+        "expiresAt": "2027-02-01T10:30:21Z"
       }
     }
   },
