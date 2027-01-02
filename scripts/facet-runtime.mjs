@@ -1556,7 +1556,9 @@ export function syncWrapperScripts({ runtimeDir, releaseDir, log = () => {} } = 
  * 现象是「18 个会话突然清零、包回到 running/queued、runner 变孤儿」。所以自动
  * 同步在 sprint 忙的时候只登记 pending，不构建也不激活，等这一批跑完再切。
  * 判定用派发心跳（phase/slotBudget.running/runners）并核对 runner pid 是否真活着，
- * 避免陈旧心跳把同步永久挡在门外；defer 窗口见 config.sprintQuiesceMaxSec。
+ * 避免陈旧心跳把同步永久挡在门外。**sprint 活跃期间永远不自动强切**（以前
+ * sprintQuiesceMaxSec 到点 `activating ... anyway` 会在跑满 30 分钟时直接掐断
+ * 18 个会话）；要立即切版只能显式传 --force。
  */
 export function sprintBusy({ env = process.env, now = Date.now(), staleAfterMs = 180000, isAlive = defaultPidAlive } = {}) {
   const dir = env.TIDE_DISPATCH_DIR || env.FACET_DISPATCH_DIR || path.join(os.homedir(), ".facet", "dispatch");
@@ -1569,9 +1571,20 @@ export function sprintBusy({ env = process.env, now = Date.now(), staleAfterMs =
   const at = Number(hb?.at) || 0;
   if (!at || now - at > staleAfterMs) return { busy: false, running: 0, liveRunners: 0, phase: hb?.phase ?? null, reason: "stale-heartbeat" };
   const running = Number(hb?.slotBudget?.running) || 0;
+  const phase = hb?.phase ?? null;
   const runners = Array.isArray(hb?.runners) ? hb.runners : [];
   const liveRunners = runners.filter((r) => isAlive(Number(r?.pid))).length;
-  return { busy: running > 0 && liveRunners > 0, running, liveRunners, phase: hb?.phase ?? null, reason: null };
+  // phase=running 且 runner 活着的整段时间都算忙：即使 18 个槽位此刻恰好空着
+  // （正在判审/收尾下一个包），loop 进程仍然活着，换 release 依然会把它和它
+  // 的会话一起掐断。
+  const activeLoop = phase === "running" && liveRunners > 0;
+  return { busy: liveRunners > 0 && (running > 0 || activeLoop), running, liveRunners, phase, reason: null };
+}
+
+// Auto-activation is deferred for as long as a sprint is busy — no time-based
+// escape hatch. Only an explicit --force may switch releases mid-sprint.
+export function shouldDeferRuntimeActivation({ sprintState = null, flags = {} } = {}) {
+  return Boolean(sprintState?.busy && !flags?.force);
 }
 
 function defaultPidAlive(pid) {
@@ -2091,20 +2104,16 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
     }
 
     const sprintState = config.sprintQuiesce === true ? sprintBusy({}) : { busy: false, running: 0, liveRunners: 0 };
-    if (sprintState.busy && !flags.force) {
+    if (shouldDeferRuntimeActivation({ sprintState, flags })) {
       const prev = state.sprintBusyDefer && state.sprintBusyDefer.sha === shortSha(sha) ? state.sprintBusyDefer : null;
       const firstAt = prev?.firstAt ?? new Date(now).toISOString();
       const waitedMs = now - Date.parse(firstAt);
-      const windowMs = (config.sprintQuiesceMaxSec ?? 1800) * 1000;
       state.sprintBusyDefer = { sha: shortSha(sha), firstAt, count: (prev?.count ?? 0) + 1, ...sprintState };
       state.lastSkip = { at: new Date(now).toISOString(), reason: "sprint-busy", sha: shortSha(sha), ...sprintState };
       writeState(runtimeDir, state);
-      if (waitedMs < windowMs) {
-        log(`deferring ${shortSha(sha)}: sprint busy (${sprintState.running} packets running, ${sprintState.liveRunners} live runners) — 切换 release 会掐断在跑的 ACP 会话，等 sprint 排空再切`);
-        log.event?.("sync_deferred_sprint_busy", { sha: shortSha(sha), waitedMs, ...sprintState });
-        return { code: 0, action: "deferred", sha, reason: "sprint-busy" };
-      }
-      log(`sprint still busy after ${Math.round(waitedMs / 60000)}min defer window; activating ${shortSha(sha)} anyway`);
+      log(`deferring ${shortSha(sha)}: sprint busy (${sprintState.running} packets running, ${sprintState.liveRunners} live runners, phase=${sprintState.phase}) — 自动切版不会打断在跑的 sprint，已等待 ${Math.round(waitedMs / 1000)}s，等 sprint 排空再切（需立即切用 --force）`);
+      log.event?.("sync_deferred_sprint_busy", { sha: shortSha(sha), waitedMs, ...sprintState });
+      return { code: 0, action: "deferred", sha, reason: "sprint-busy" };
     } else if (state.sprintBusyDefer) {
       state.sprintBusyDefer = null;
       writeState(runtimeDir, state);

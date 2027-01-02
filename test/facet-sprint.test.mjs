@@ -2287,3 +2287,73 @@ setTimeout(() => { console.log(JSON.stringify({ ok: true, text: "SPRINT_RESULT: 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("spawnFacetTurn settles on child exit even if a detached grandchild inherited stdout/stderr", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-turn-inherited-pipe-"));
+  const script = path.join(dir, "fake-chat.mjs");
+  const gcPidFile = path.join(dir, "grandchild.pid");
+  fs.writeFileSync(script, `
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+const gc = spawn(process.execPath, ["-e", "setTimeout(() => {}, 8000)"], { detached: true, stdio: ["ignore", 1, 2] });
+fs.writeFileSync(process.argv[2], String(gc.pid));
+gc.unref();
+console.log(JSON.stringify({ ok: true, text: "done with inherited pipe" }));
+process.exit(0);
+`.trimStart());
+  let gcPid = 0;
+  try {
+    const started = Date.now();
+    const out = await spawnFacetTurn({ facetScript: script, args: [gcPidFile], cwd: dir, timeoutMs: 10000, env: process.env });
+    const elapsed = Date.now() - started;
+    assert.equal(out.ok, true, JSON.stringify(out));
+    assert.equal(out.result?.text, "done with inherited pipe");
+    assert.ok(elapsed < 3500, `exit must settle without waiting for the inherited pipe (took ${elapsed}ms)`);
+    try { gcPid = Number(fs.readFileSync(gcPidFile, "utf8")) || 0; } catch { /* ignore */ }
+  } finally {
+    if (gcPid) { try { process.kill(gcPid, "SIGKILL"); } catch { /* already gone */ } }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("cleanup never sweeps a crashed running sprint or its verify_failed/blocked worktrees", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-preserve-wip-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "wip-keep", "--dir", store]);
+    const recordPath = path.join(store, "wip-keep.json");
+    const rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    const wbRoot = path.join(store, "wip-keep", "workbenches");
+    rec.status = "running";
+    const statuses = ["verify_failed", "blocked"];
+    rec.packets.slice(0, 2).forEach((pkt, i) => {
+      const wt = path.join(wbRoot, pkt.id);
+      git(repo, ["worktree", "add", "--detach", wt, "HEAD"]);
+      fs.writeFileSync(path.join(wt, "wip.txt"), `recoverable ${statuses[i]}\n`);
+      pkt.status = statuses[i];
+      pkt.worktree = wt;
+      pkt.branch = `sprint/wip-keep/${pkt.id}`;
+    });
+    fs.writeFileSync(recordPath, JSON.stringify(rec, null, 2) + "\n");
+
+    const sweep = await runCli(["cleanup", "--all-sprints", "--dir", store]);
+    assert.equal(sweep.code, 0, JSON.stringify(sweep));
+    assert.ok(sweep.out.skipped >= 1, JSON.stringify(sweep.out));
+    for (const status of statuses) {
+      const wt = path.join(wbRoot, rec.packets[statuses.indexOf(status)].id);
+      assert.equal(fs.existsSync(path.join(wt, "wip.txt")), true, `${status} worktree must survive cleanup --all-sprints`);
+    }
+    // Even an explicit cleanup of the record must keep failed/blocked packet WIP.
+    const direct = await runCli(["cleanup", "--id", "wip-keep", "--dir", store]);
+    assert.equal(direct.code, 0, JSON.stringify(direct));
+    assert.equal(direct.out.removed, 0, JSON.stringify(direct.out));
+    for (const status of statuses) {
+      const wt = path.join(wbRoot, rec.packets[statuses.indexOf(status)].id);
+      assert.equal(fs.existsSync(path.join(wt, "wip.txt")), true, `${status} worktree must survive explicit cleanup`);
+      assert.equal(fs.readFileSync(path.join(wt, "wip.txt"), "utf8"), `recoverable ${status}\n`);
+    }
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});

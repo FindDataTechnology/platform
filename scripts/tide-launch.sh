@@ -168,25 +168,61 @@ if [ "${TIDE_SLOT_SUPERVISOR:-1}" != "0" ]; then
 fi
 # Fast Sprint supervisor (2026-12-27): a long-lived mode-aware supervisor that
 # keeps one `facet sprint loop` alive in mode=sprint and idles in mode=tide.
-# Same single-instance/restart discipline as the slot supervisor above.
-if [ "${TIDE_SPRINT_SUPERVISOR:-1}" != "0" ]; then
-  if [ -f "$D/sprint-supervisor.pid" ]; then
-    old_ssup=$(cat "$D/sprint-supervisor.pid" 2>/dev/null || true)
-    if [ -n "$old_ssup" ] && kill -0 "$old_ssup" 2>/dev/null && ps -p "$old_ssup" -o command= 2>/dev/null | grep -q 'tide-sprint-supervisor\.mjs'; then
-      kill "$old_ssup" 2>/dev/null || true
-      for _i in $(seq 1 60); do
-        ps -p "$old_ssup" -o stat= 2>/dev/null | grep -q '^ *Z' && break
-        kill -0 "$old_ssup" 2>/dev/null || break
-        sleep 0.2
-      done
-      if kill -0 "$old_ssup" 2>/dev/null && ! ps -p "$old_ssup" -o stat= 2>/dev/null | grep -q '^ *Z'; then
-        kill -9 "$old_ssup" 2>/dev/null || true
-      fi
-      wait "$old_ssup" 2>/dev/null || true
-    fi
+#
+# 2027-01-02 事故修复：以前这里每次 launcher 启动都无条件杀掉旧 supervisor 再
+# 起新 release 的 supervisor；而 launcher 在 runtime 切 current 后又会 exec
+# 新 release。于是每次自动切版/launchd 重起都会打断正在跑 18 个 ACP 会话的
+# sprint（旧版 startup sweep 还会删掉 orphan worktree）。现在：
+#   - 同一 release 的存活 supervisor：原样保留（keep）
+#   - 跨 release 但 sprint 仍活跃（心跳 phase=running + live runner）：推迟
+#     替换（defer），旧 supervisor 继续带完当前 sprint
+#   - sprint 排空后下一个 tick 才终止旧 supervisor 并拉起当前 release 的
+#     supervisor（replace）
+# 判定逻辑在 scripts/tide-sprint-supervisor-guard.mjs，有独立单测。
+sprint_supervisor_ensure() {
+  [ "${TIDE_SPRINT_SUPERVISOR:-1}" != "0" ] || return 0
+  local pidfile="$D/sprint-supervisor.pid"
+  local old="" action=""
+  [ -f "$pidfile" ] && old=$(cat "$pidfile" 2>/dev/null || true)
+  action=$(node "$CODE_ROOT/scripts/tide-sprint-supervisor-guard.mjs" decide \
+    --pid "${old:-0}" \
+    --script "$CODE_ROOT/scripts/tide-sprint-supervisor.mjs" \
+    --dispatch-dir "$D" 2>/dev/null || true)
+  if [ -z "$action" ]; then
+    if [ -n "$old" ] && kill -0 "$old" 2>/dev/null; then action="keep"; else action="spawn"; fi
   fi
-  ( exec node "$CODE_ROOT/scripts/tide-sprint-supervisor.mjs" ) >> /tmp/tide-sprint-supervisor.log 2>&1 &
-fi
+  case "$action" in
+    keep)
+      rm -f "$D/sprint-supervisor-defer-release" 2>/dev/null || true
+      return 0
+      ;;
+    defer)
+      local marker="$D/sprint-supervisor-defer-release"
+      if [ "$(cat "$marker" 2>/dev/null || true)" != "$CODE_ROOT" ]; then
+        printf '%s\n' "$CODE_ROOT" > "$marker" 2>/dev/null || true
+        echo "$(date -u +%FT%TZ) tide-launch: sprint busy — keeping supervisor pid=${old:-?} on its current release instead of switching to $CODE_ROOT" >> /tmp/tide-drive.log
+      fi
+      return 0
+      ;;
+    replace|spawn)
+      if [ "$action" = "replace" ] && [ -n "$old" ] && kill -0 "$old" 2>/dev/null; then
+        kill "$old" 2>/dev/null || true
+        for _i in $(seq 1 60); do
+          ps -p "$old" -o stat= 2>/dev/null | grep -q '^ *Z' && break
+          kill -0 "$old" 2>/dev/null || break
+          sleep 0.2
+        done
+        if kill -0 "$old" 2>/dev/null && ! ps -p "$old" -o stat= 2>/dev/null | grep -q '^ *Z'; then
+          kill -9 "$old" 2>/dev/null || true
+        fi
+        wait "$old" 2>/dev/null || true
+      fi
+      rm -f "$D/sprint-supervisor-defer-release" 2>/dev/null || true
+      ( exec node "$CODE_ROOT/scripts/tide-sprint-supervisor.mjs" ) >> /tmp/tide-sprint-supervisor.log 2>&1 &
+      ;;
+  esac
+}
+sprint_supervisor_ensure
 TICK=0
 # 低频维护段（12-15 07:5x b7）：旧布局失败在「串行 tick 被单个 drive 子进程拖死」
 # ——一个 drive 跑 10.6min，后面 mirror sync/land-sweep/archive 全被堵，快照断了
@@ -256,6 +292,8 @@ while true; do
   fi
   # 心跳（tide-pump-heartbeat-and-versioned-launcher 1.1）：拍首也写一次。
   hb_beat
+  # 每拍核对 sprint supervisor：同 release 保活；跨 release 只在 sprint 排空后替换。
+  sprint_supervisor_ensure
   # facet CLI 自愈（2026-12-21 20:36 复发第二次）：全局包是扁平发布形状——bin 指向
   # dist/facet.js，但全局安装不带 dist/（只在包内自带 tgz 里）。任何一次全局重装/清理
   # 抹掉 dist/ 后，每条 lane 的 facet chat 都会在 claim 后 50-640ms 内 spawn ENOENT

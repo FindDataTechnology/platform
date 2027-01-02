@@ -1087,6 +1087,8 @@ const RESUMABLE_WORKTREE_STATUSES = new Set([
   "blocked",
   "needs_attention",
   "awaiting_integration",
+  "merge_conflict",
+  "failed",
 ]);
 
 function resumableWorktreePaths(packets = []) {
@@ -1201,21 +1203,55 @@ export function spawnFacetTurn({ facetScript, args, cwd, timeoutMs, env = proces
     let stdout = "";
     let stderr = "";
     let timedOut = false;
+    let settled = false;
+    let exitInfo = null;
+    let exitFallback = null;
+    let timeoutFallback = null;
     const child = spawn(process.execPath, [facetScript, ...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     let timer = null;
     let readyPoll = null;
+    const stopTimers = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (readyPoll) { clearInterval(readyPoll); readyPoll = null; }
+      if (exitFallback) { clearTimeout(exitFallback); exitFallback = null; }
+      if (timeoutFallback) { clearTimeout(timeoutFallback); timeoutFallback = null; }
+    };
     const armTimeout = (ms) => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         timedOut = true;
         try { child.kill("SIGTERM"); } catch { /* ignore */ }
         setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* ignore */ } }, 5000).unref?.();
+        // Last-resort settlement: even if a grandchild inherited stdout/stderr
+        // (so Node never emits `close`), never leak the slot forever.
+        if (timeoutFallback) clearTimeout(timeoutFallback);
+        timeoutFallback = setTimeout(() => finalize(exitInfo?.code ?? null, exitInfo?.signal ?? "SIGKILL"), 7000);
+        timeoutFallback.unref?.();
       }, ms);
       timer.unref?.();
     };
-    const stopTimers = () => {
-      if (timer) { clearTimeout(timer); timer = null; }
-      if (readyPoll) { clearInterval(readyPoll); readyPoll = null; }
+    const settle = (payload) => {
+      if (settled) return;
+      settled = true;
+      stopTimers();
+      // Release pipe handles so an inherited fd held by a background grandchild
+      // cannot pin this child's slot after the chat process itself has exited.
+      try { child.stdout?.destroy(); } catch { /* ignore */ }
+      try { child.stderr?.destroy(); } catch { /* ignore */ }
+      resolve(payload);
+    };
+    const finalize = (code, signal) => {
+      if (settled) return;
+      let result = null;
+      const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
+      for (let i = lines.length - 1; i >= 0; i -= 1) {
+        try {
+          const parsed = JSON.parse(lines[i]);
+          if (parsed && typeof parsed === "object") { result = parsed; break; }
+        } catch { /* not JSON line */ }
+      }
+      const ok = code === 0 && Boolean(result) && result.ok !== false;
+      settle({ ok, result, stdout, stderr, timedOut, exitCode: code ?? null, exitSignal: signal ?? null });
     };
     armTimeout(timeoutMs);
     if (readyMarker) {
@@ -1233,22 +1269,19 @@ export function spawnFacetTurn({ facetScript, args, cwd, timeoutMs, env = proces
     child.stdout.on("data", (d) => { stdout += d.toString(); if (stdout.length > 32 * 1024 * 1024) stdout = stdout.slice(-16 * 1024 * 1024); });
     child.stderr.on("data", (d) => { stderr += d.toString(); if (stderr.length > 32 * 1024 * 1024) stderr = stderr.slice(-16 * 1024 * 1024); });
     child.on("error", (err) => {
-      stopTimers();
-      resolve({ ok: false, result: null, stdout, stderr: stderr + "\n" + (err?.message ?? err), timedOut: false, exitCode: null, exitSignal: null });
+      settle({ ok: false, result: null, stdout, stderr: stderr + "\n" + (err?.message ?? err), timedOut: false, exitCode: null, exitSignal: null });
     });
-    child.on("close", (code, signal) => {
-      stopTimers();
-      let result = null;
-      const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
-      for (let i = lines.length - 1; i >= 0; i -= 1) {
-        try {
-          const parsed = JSON.parse(lines[i]);
-          if (parsed && typeof parsed === "object") { result = parsed; break; }
-        } catch { /* not JSON line */ }
-      }
-      const ok = code === 0 && Boolean(result) && result.ok !== false;
-      resolve({ ok, result, stdout, stderr, timedOut, exitCode: code, exitSignal: signal ?? null });
+    child.on("exit", (code, signal) => {
+      exitInfo = { code: code ?? null, signal: signal ?? null };
+      if (settled) return;
+      // `close` waits for every pipe holder; a shared daemon that inherited
+      // stdout/stderr can keep it from ever firing after the chat exits. Give
+      // buffered output a short drain window, then settle from `exit`.
+      if (exitFallback) return;
+      exitFallback = setTimeout(() => finalize(exitInfo.code, exitInfo.signal), 1500);
+      exitFallback.unref?.();
     });
+    child.on("close", (code, signal) => finalize(code, signal));
   });
 }
 
@@ -4118,34 +4151,31 @@ function cleanupSprintRecord(sprint, { dir = null, env = process.env, pruneBranc
   const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null) });
   if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(env), sprint.sprintId);
   const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
+  const activeUnfinished = sprint.status === "running" && sprintHasUnfinishedPackets(sprint);
+  // Only fully-landed packet checkouts are safe to reclaim. Everything that
+  // can still hold WIP/evidence for a retry (interrupted/verify_failed/
+  // blocked/merge_conflict/failed/needs_attention) is kept until an explicit
+  // human cleanup after the work is truly finished.
+  const removableStatuses = new Set(["integrated", "no_changes"]);
   let removed = 0;
   for (const packet of sprint.packets) {
     if (isStagedIncompletePacket(packet, method)) continue;
-    if (["integrated", "blocked", "no_changes", "merge_conflict", "verify_failed"].includes(packet.status)) {
+    if (removableStatuses.has(packet.status)) {
       if (removePacketWorktree({ sprint, packet })) removed += 1;
-    } else if (packet.status === "failed" && packet.worktree && fs.existsSync(packet.worktree)) {
-      // Only reclaim failed worktrees with no uncommitted changes; a failed
-      // session may have left recoverable edits behind.
-      let dirty = 1;
-      try { dirty = dirtyEntries(packet.worktree).length; } catch { /* keep */ }
-      if (dirty === 0 && removePacketWorktree({ sprint, packet })) removed += 1;
     }
   }
   const keep = new Map();
   for (const packet of sprint.packets) {
     if (!packet.worktree) continue;
     if (isStagedIncompletePacket(packet, method)) { keep.set(path.resolve(packet.worktree), packet); continue; }
-    if (["integrated", "blocked", "no_changes", "merge_conflict", "verify_failed"].includes(packet.status)) continue;
-    if (packet.status === "failed" && fs.existsSync(packet.worktree)) {
-      let dirty = 1;
-      try { dirty = dirtyEntries(packet.worktree).length; } catch { /* keep */ }
-      if (dirty === 0) continue;
-    }
+    if (removableStatuses.has(packet.status)) continue;
     keep.set(path.resolve(packet.worktree), packet);
   }
   const wbRoot = path.join(sprint.worktreeRoot, "workbenches");
   const cleanupDispatchDir = sprint.integrationLease?.storeDir || sprint.dispatchDir || resolveSlotDispatchDir(env);
-  if (fs.existsSync(wbRoot)) {
+  // A live, unfinished sprint still owns its parked pool / unknown checkouts
+  // and leases; never sweep them out from under the runner.
+  if (!activeUnfinished && fs.existsSync(wbRoot)) {
     for (const name of fs.readdirSync(wbRoot)) {
       const full = path.join(wbRoot, name);
       if (keep.has(path.resolve(full))) continue;
@@ -4159,12 +4189,14 @@ function cleanupSprintRecord(sprint, { dir = null, env = process.env, pruneBranc
       try { releaseLease({ dispatchDir: cleanupDispatchDir, worktree: full }); } catch { /* ignore */ }
     }
   }
-  try { releaseLease({ dispatchDir: cleanupDispatchDir, worktree: path.join(wbRoot, "integration") }); } catch { /* ignore */ }
-  try { releaseLease({ dispatchDir: cleanupDispatchDir, worktree: path.join(wbRoot, "landing") }); } catch { /* ignore */ }
+  if (!activeUnfinished) {
+    try { releaseLease({ dispatchDir: cleanupDispatchDir, worktree: path.join(wbRoot, "integration") }); } catch { /* ignore */ }
+    try { releaseLease({ dispatchDir: cleanupDispatchDir, worktree: path.join(wbRoot, "landing") }); } catch { /* ignore */ }
+  }
   // Recycled checkouts parked outside workbenches/ belong to this run too:
-  // drop them with the rest of the run's worktrees.
+  // drop them with the rest of the run's worktrees (unless the run is live).
   const poolRoot = path.join(sprint.worktreeRoot, "pool");
-  if (fs.existsSync(poolRoot)) {
+  if (!activeUnfinished && fs.existsSync(poolRoot)) {
     for (const name of fs.readdirSync(poolRoot)) {
       const full = path.join(poolRoot, name);
       try {
@@ -4177,7 +4209,7 @@ function cleanupSprintRecord(sprint, { dir = null, env = process.env, pruneBranc
       try { releaseLease({ dispatchDir: cleanupDispatchDir, worktree: full }); } catch { /* ignore */ }
     }
   }
-  tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
+  if (!activeUnfinished) tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
   const prunedBranches = pruneBranches ? pruneMergedSprintBranches({ sprint }) : [];
   persist();
   return { sprintId: sprint.sprintId, removed, prunedBranches };
@@ -4195,12 +4227,17 @@ function sprintHasUnfinishedPackets(record) {
   return (record?.packets ?? []).some((p) => ["queued", "running", "awaiting_integration"].includes(p.status));
 }
 
-// "Live" means: unfinished packets, or a runner lock held by a live process.
-// A stale `status: "running"` left behind by a crashed runner (no lock or a
-// dead pid) is not live work — without this the swept run could never be
-// reclaimed by `cleanup --all-sprints`.
+// "Live" means: a sprint record still marked running/paused/interrupted,
+// unfinished packets, resumable checkouts still on disk, or a live runner lock.
+// A stale `status: "running"` left behind by a crashed runner used to be
+// treated as garbage and had its whole worktree set swept — the exact bug that
+// destroyed WIP during the 2027-01-02 upgrade. A crashed sprint is resumable,
+// not reclaimable; cleanup of abandoned runs must be an explicit human action.
 function sprintHasLiveWork(record, { dir = null, env = process.env } = {}) {
+  if (!record) return false;
+  if (["running", "paused", "interrupted"].includes(record.status)) return true;
   if (sprintHasUnfinishedPackets(record)) return true;
+  if ((record.packets ?? []).some((p) => p?.worktree && RESUMABLE_WORKTREE_STATUSES.has(p.status) && fs.existsSync(p.worktree))) return true;
   return sprintRunnerLockAlive(record, { dir, env });
 }
 

@@ -11,11 +11,15 @@
 import { createHash } from "node:crypto";
 
 export const TASK_PLAN_EVENT_SCHEMA = "task_plan_event/1";
+export const TASK_PLAN_OUTCOME_SCHEMA = "task_plan_outcome/1";
 export const TASK_PLAN_OUTCOME_FIELDS = Object.freeze(["execution", "verification", "measurements", "attribution"]);
 export const TASK_PLAN_SOURCES = Object.freeze(["facet.work", "facet.chat", "tide.sprint", "api"]);
 export const TASK_PLAN_RISKS = Object.freeze(["low", "medium", "high"]);
 export const TASK_PLAN_GENERATION_SOURCES = Object.freeze(["rule", "embedding", "template", "graph_search", "llm"]);
 export const TASK_PLAN_SELECTOR_SOURCES = Object.freeze(["rule", "embedding", "cpu_model", "qwen_lora", "orchestrator", "human"]);
+export const TASK_PLAN_EXECUTION_STATUSES = Object.freeze(["passed", "failed", "done", "unavailable", "forced_closed"]);
+export const TASK_PLAN_VERIFICATION_VERDICTS = Object.freeze(["pass", "fail", "unknown"]);
+export const TASK_PLAN_LABEL_SOURCES = Object.freeze(["deterministic", "human", "ai_reviewer", "none"]);
 export const TASK_PLAN_FAILURE_CLASSES = Object.freeze([
   "coverage_gap",
   "selection_error",
@@ -268,6 +272,202 @@ export function validateTaskPlanDecision(event) {
     if (!isNonEmptyString(d.plan_id)) errors.push("decision.plan_id: required when fallback_required=false");
     else if (!byId.has(d.plan_id)) errors.push("decision.plan_id: selected plan is not present in candidates");
     else if (byId.get(d.plan_id).eligible !== true) errors.push("decision.plan_id: selected candidate must have eligible=true");
+  }
+  return errors;
+}
+
+function requiredNonEmptyString(value, field) {
+  if (!isNonEmptyString(value)) throw Object.assign(new Error(`${field}: required non-empty string`), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  return value.trim();
+}
+
+function nonNegativeNumber(value, field, fallback = 0) {
+  if (value === undefined || value === null) return fallback;
+  if (!isFiniteNumber(value) || value < 0) {
+    throw Object.assign(new Error(`${field}: must be a non-negative number`), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  }
+  return value;
+}
+
+function nonNegativeInteger(value, field, fallback = 0) {
+  if (value === undefined || value === null) return fallback;
+  if (!Number.isInteger(value) || value < 0) {
+    throw Object.assign(new Error(`${field}: must be a non-negative integer`), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  }
+  return value;
+}
+
+function stringList(value, field) {
+  if (!Array.isArray(value)) {
+    throw Object.assign(new Error(`${field}: required list of non-empty strings`), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  }
+  return value.map((item) => requiredNonEmptyString(item, field));
+}
+
+function normalizeExecution(execution) {
+  if (!isPlainObject(execution)) throw Object.assign(new Error("execution: must be an object"), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  const status = execution.status;
+  if (!TASK_PLAN_EXECUTION_STATUSES.includes(status)) {
+    throw Object.assign(new Error(`execution.status: must be one of ${TASK_PLAN_EXECUTION_STATUSES.join(", ")}`), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  }
+  const harness = requiredNonEmptyString(execution.harness, "execution.harness");
+  const retries = nonNegativeInteger(execution.retries, "execution.retries");
+  if (!Array.isArray(execution.steps)) {
+    throw Object.assign(new Error("execution.steps: required list"), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  }
+  const steps = execution.steps.map((step, index) => {
+    if (!isPlainObject(step)) {
+      throw Object.assign(new Error(`execution.steps[${index}]: must be an object`), { code: "INVALID_TASK_PLAN_OUTCOME" });
+    }
+    const abilityId = requiredNonEmptyString(step.ability_id, `execution.steps[${index}].ability_id`);
+    const stepStatus = requiredNonEmptyString(step.status, `execution.steps[${index}].status`);
+    const normalized = { ...step, ability_id: abilityId, status: stepStatus };
+    if (step.latency_ms !== undefined) normalized.latency_ms = nonNegativeNumber(step.latency_ms, `execution.steps[${index}].latency_ms`);
+    if (step.cost !== undefined) normalized.cost = nonNegativeNumber(step.cost, `execution.steps[${index}].cost`);
+    return normalized;
+  });
+  return { status, harness, retries, steps };
+}
+
+function normalizeVerification(verification = {}) {
+  if (verification == null) verification = {};
+  if (!isPlainObject(verification)) throw Object.assign(new Error("verification: must be an object"), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  const verdict = verification.verdict ?? "unknown";
+  if (!TASK_PLAN_VERIFICATION_VERDICTS.includes(verdict)) {
+    throw Object.assign(new Error(`verification.verdict: must be one of ${TASK_PLAN_VERIFICATION_VERDICTS.join(", ")}`), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  }
+  const labelSource = verification.label_source ?? "none";
+  if (!TASK_PLAN_LABEL_SOURCES.includes(labelSource)) {
+    throw Object.assign(new Error(`verification.label_source: must be one of ${TASK_PLAN_LABEL_SOURCES.join(", ")}`), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  }
+  return {
+    verdict,
+    verifier_refs: stringList(verification.verifier_refs ?? [], "verification.verifier_refs"),
+    failure_reasons: stringList(verification.failure_reasons ?? [], "verification.failure_reasons"),
+    label_source: labelSource,
+  };
+}
+
+function normalizeMeasurements(measurements = {}) {
+  if (measurements == null) measurements = {};
+  if (!isPlainObject(measurements)) throw Object.assign(new Error("measurements: must be an object"), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  return {
+    latency_ms: nonNegativeNumber(measurements.latency_ms, "measurements.latency_ms"),
+    cost: nonNegativeNumber(measurements.cost, "measurements.cost"),
+    tokens: nonNegativeNumber(measurements.tokens, "measurements.tokens"),
+    tool_calls: nonNegativeNumber(measurements.tool_calls, "measurements.tool_calls"),
+  };
+}
+
+function normalizeAttribution(attribution = {}, executionStatus = "unavailable") {
+  if (attribution == null) attribution = {};
+  if (!isPlainObject(attribution)) throw Object.assign(new Error("attribution: must be an object"), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  const fallback = executionStatus === "failed" ? "execution_error" : "none";
+  const failureClass = attribution.failure_class ?? fallback;
+  if (!TASK_PLAN_FAILURE_CLASSES.includes(failureClass)) {
+    throw Object.assign(new Error(`attribution.failure_class: must be one of ${TASK_PLAN_FAILURE_CLASSES.join(", ")}`), { code: "INVALID_TASK_PLAN_OUTCOME" });
+  }
+  return { failure_class: failureClass };
+}
+
+/** Build an append-only task_plan_outcome/1 envelope linked to a decision event. */
+export function buildTaskPlanOutcomeEvent({
+  eventId,
+  taskId,
+  runId = null,
+  source = "facet.chat",
+  occurredAt = Date.now(),
+  domain = null,
+  tenantId = "default",
+  execution,
+  verification = null,
+  measurements = null,
+  attribution = null,
+} = {}) {
+  const linkedEventId = requiredNonEmptyString(eventId, "event_id");
+  const linkedTaskId = requiredNonEmptyString(taskId, "task_id");
+  const normalizedExecution = normalizeExecution(execution);
+  const event = {
+    schema: TASK_PLAN_OUTCOME_SCHEMA,
+    event_id: linkedEventId,
+    task_id: linkedTaskId,
+    tenant_id: isNonEmptyString(tenantId) ? tenantId : "default",
+    occurred_at: formatOccurredAt(occurredAt),
+    source: TASK_PLAN_SOURCES.includes(source) ? source : "facet.chat",
+    execution: normalizedExecution,
+    verification: normalizeVerification(verification),
+    measurements: normalizeMeasurements(measurements),
+    attribution: normalizeAttribution(attribution, normalizedExecution.status),
+  };
+  if (isNonEmptyString(domain)) event.domain = domain;
+  if (runId !== null && runId !== undefined) {
+    event.run_id = requiredNonEmptyString(runId, "run_id");
+  }
+  return event;
+}
+
+/** Validate a standalone task_plan_outcome/1 envelope. Returns string[]. */
+export function validateTaskPlanOutcome(event) {
+  const errors = [];
+  if (!isPlainObject(event)) return ["event: must be an object"];
+  if (event.schema !== TASK_PLAN_OUTCOME_SCHEMA) errors.push(`schema: must be '${TASK_PLAN_OUTCOME_SCHEMA}'`);
+  for (const field of ["event_id", "task_id"]) {
+    if (!isNonEmptyString(event[field])) errors.push(`${field}: required non-empty string`);
+  }
+  if (event.occurred_at !== undefined && (!isNonEmptyString(event.occurred_at) || !ISO_TZ_RE.test(event.occurred_at) || !Number.isFinite(Date.parse(event.occurred_at)))) {
+    errors.push("occurred_at: required ISO-8601 datetime with timezone when present");
+  }
+  if (event.run_id !== undefined && event.run_id !== null && !isNonEmptyString(event.run_id)) errors.push("run_id: must be a non-empty string");
+  if (event.source !== undefined && !TASK_PLAN_SOURCES.includes(event.source)) errors.push(`source: must be one of ${TASK_PLAN_SOURCES.join(", ")}`);
+
+  for (const field of TASK_PLAN_OUTCOME_FIELDS) {
+    if (!isPlainObject(event[field])) errors.push(`${field}: required object`);
+  }
+  if (!isPlainObject(event.execution)) return errors;
+
+  if (!TASK_PLAN_EXECUTION_STATUSES.includes(event.execution.status)) {
+    errors.push(`execution.status: must be one of ${TASK_PLAN_EXECUTION_STATUSES.join(", ")}`);
+  }
+  if (!isNonEmptyString(event.execution.harness)) errors.push("execution.harness: required non-empty string");
+  if (!Number.isInteger(event.execution.retries) || event.execution.retries < 0) errors.push("execution.retries: required non-negative integer");
+  if (!Array.isArray(event.execution.steps)) errors.push("execution.steps: required list");
+  else {
+    event.execution.steps.forEach((step, i) => {
+      const prefix = `execution.steps[${i}]`;
+      if (!isPlainObject(step)) { errors.push(`${prefix}: must be an object`); return; }
+      if (!isNonEmptyString(step.ability_id)) errors.push(`${prefix}.ability_id: required non-empty string`);
+      if (!isNonEmptyString(step.status)) errors.push(`${prefix}.status: required non-empty string`);
+      for (const numericField of ["latency_ms", "cost"]) {
+        if (step[numericField] !== undefined && (!isFiniteNumber(step[numericField]) || step[numericField] < 0)) {
+          errors.push(`${prefix}.${numericField}: must be a non-negative number`);
+        }
+      }
+    });
+  }
+
+  if (!isPlainObject(event.verification)) return errors;
+  if (!TASK_PLAN_VERIFICATION_VERDICTS.includes(event.verification.verdict)) {
+    errors.push(`verification.verdict: must be one of ${TASK_PLAN_VERIFICATION_VERDICTS.join(", ")}`);
+  }
+  for (const field of ["verifier_refs", "failure_reasons"]) {
+    if (!Array.isArray(event.verification[field]) || !event.verification[field].every(isNonEmptyString)) {
+      errors.push(`verification.${field}: required list of non-empty strings`);
+    }
+  }
+  if (!TASK_PLAN_LABEL_SOURCES.includes(event.verification.label_source)) {
+    errors.push(`verification.label_source: must be one of ${TASK_PLAN_LABEL_SOURCES.join(", ")} (machine_self_eval is not accepted)`);
+  }
+
+  if (!isPlainObject(event.measurements)) return errors;
+  for (const field of ["latency_ms", "cost", "tokens", "tool_calls"]) {
+    if (!isFiniteNumber(event.measurements[field]) || event.measurements[field] < 0) {
+      errors.push(`measurements.${field}: required non-negative number`);
+    }
+  }
+
+  if (!isPlainObject(event.attribution)) return errors;
+  if (!TASK_PLAN_FAILURE_CLASSES.includes(event.attribution.failure_class)) {
+    errors.push(`attribution.failure_class: must be one of ${TASK_PLAN_FAILURE_CLASSES.join(", ")}`);
   }
   return errors;
 }

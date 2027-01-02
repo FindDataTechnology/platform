@@ -69,7 +69,7 @@ import {
 import { resolveLibraryMcpScript, obligationSummary } from "./acp-obligations.mjs";
 import { builtinByAnyName } from "../../lib/builtin-capabilities.js";
 import { recordAbilitySpawnExecution, recordAbilityExecutionOutcome } from "../../lib/ability-runtime.js";
-import { openChatWorkStore, recordChatTaskPlanEvent } from "../../lib/chat-task-plan.js";
+import { openChatWorkStore, recordChatTaskPlanEvent, recordChatTaskPlanOutcome } from "../../lib/chat-task-plan.js";
 import { randomUUID } from "node:crypto";
 import { NO_ABILITY_MOUNT_ID } from "../../lib/ability-store.js";
 import { coreAcpStdioRow, coreEnvFilePath, loadCliCoreEnvDefaults, writeCoreEnvFile } from "./core-install.mjs";
@@ -9466,12 +9466,16 @@ async function chatRun(opts) {
   let chatSpawnExecutionId = null;
   let chatTurns = 0;
   let chatOutcomeRecorded = false;
+  let chatTokens = 0;
   const chatSpawnStartedAt = Date.now();
   // Task-plan capture: record the decision-time capability assembly for this
   // chat turn (pack surface -> capability-set -> task_plan_event/1). Best-effort
   // and opt-in on runtime configuration; chat never fails because of it.
   let chatTaskPlanStore = null;
   let chatTaskPlanSummary = null;
+  let chatTaskPlanTaskId = null;
+  let chatTaskPlanDomain = null;
+  let chatTaskPlanOutcomeSummary = null;
   if (process.env.FACET_WORK_STORE_URL || process.env.FACET_ROOT) {
     try {
       chatTaskPlanStore = openChatWorkStore(process.env);
@@ -9498,10 +9502,27 @@ async function chatRun(opts) {
       });
       chatTaskPlanSummary = recorded.summary ?? { skipped: recorded.skipped ?? "unknown" };
       if (recorded.error) chatTaskPlanSummary.error = recorded.error;
+      // Remember what the outcome envelope has to link back to (same event_id
+      // + task_id + domain as the decision snapshot just persisted/deduped).
+      if (chatTaskPlanSummary?.eventId) {
+        chatTaskPlanTaskId = taskId;
+        chatTaskPlanDomain = recorded.result?.record?.domain ?? null;
+      }
     } catch (err) {
       chatTaskPlanSummary = { skipped: "record_failed", error: String(err?.message ?? err).slice(0, 200) };
     }
     return chatTaskPlanSummary;
+  };
+  const addChatTurnUsage = (result) => {
+    const usage = (result?.usage && typeof result.usage === "object")
+      ? result.usage
+      : ((result?.turnUsage && typeof result.turnUsage === "object") ? result.turnUsage : null);
+    if (!usage) return;
+    const pick = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
+    const total = pick(usage.totalTokens ?? usage.total_tokens ?? usage.total);
+    const input = pick(usage.inputTokens ?? usage.input_tokens ?? usage.input);
+    const output = pick(usage.outputTokens ?? usage.output_tokens ?? usage.output);
+    chatTokens += total !== null ? total : ((input ?? 0) + (output ?? 0));
   };
   if (process.env.FACET_PG_URI || process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || process.env.PLATFORM_DATA_DIR) {
     const recordedSpawn = recordAbilitySpawnExecution({
@@ -9545,17 +9566,42 @@ async function chatRun(opts) {
     }
   }
   const recordChatOutcome = (outcome, error = null) => {
-    if (!chatSpawnExecutionId || chatOutcomeRecorded) return;
+    if (chatOutcomeRecorded) return;
     chatOutcomeRecorded = true;
-    recordAbilityExecutionOutcome({
-      executionId: chatSpawnExecutionId,
-      outcome,
-      durationMs: Math.max(0, Date.now() - chatSpawnStartedAt),
-      turnCount: chatTurns,
-      finishedAt: new Date().toISOString(),
-      error: error ? String(error?.message ?? error) : null,
-      env: process.env,
-    });
+    const durationMs = Math.max(0, Date.now() - chatSpawnStartedAt);
+    const finishedAt = new Date().toISOString();
+    if (chatSpawnExecutionId) {
+      recordAbilityExecutionOutcome({
+        executionId: chatSpawnExecutionId,
+        outcome,
+        durationMs,
+        turnCount: chatTurns,
+        finishedAt,
+        error: error ? String(error?.message ?? error) : null,
+        env: process.env,
+      });
+    }
+    // Append the observed run outcome as a separate task_plan_outcome/1 row
+    // linked to the decision event captured at turn start. Honest by
+    // construction: verdict stays "unknown"/label_source "none".
+    if (chatTaskPlanStore && chatTaskPlanTaskId && chatTaskPlanSummary?.eventId) {
+      try {
+        const recorded = recordChatTaskPlanOutcome({
+          store: chatTaskPlanStore,
+          eventId: chatTaskPlanSummary.eventId,
+          taskId: chatTaskPlanTaskId,
+          outcome,
+          harness: acp ? acpHarness : harness,
+          error,
+          durationMs,
+          tokens: chatTokens,
+          domain: chatTaskPlanDomain,
+        });
+        chatTaskPlanOutcomeSummary = recorded.summary ?? { skipped: recorded.skipped ?? "unknown" };
+      } catch (err) {
+        chatTaskPlanOutcomeSummary = { skipped: "record_failed", error: String(err?.message ?? err).slice(0, 200) };
+      }
+    }
   };
 
   try {
@@ -9566,6 +9612,7 @@ async function chatRun(opts) {
       try {
         result = await session.turn(acp ? promptForHarness(String(opts.prompt), sessionSystemPrompt, acpHarness, { inject: systemPromptPending }) : String(opts.prompt));
         chatTurns += 1;
+        addChatTurnUsage(result);
         systemPromptPending = false;
       } catch (err) {
         // ACP handshake (session/new) is lazy — it happens inside the first
@@ -9588,6 +9635,8 @@ async function chatRun(opts) {
         // out to `facet chat --json` and reads exactly this line). The session
         // id rides along so the caller can --resume this worker later.
         // `jsonExtra` lets `facet cmd` add its own fields to the SAME shape.
+        // Record the outcome BEFORE printing so the line carries its summary.
+        recordChatOutcome("success");
         const out = {
           ok: true,
           text: result.text ?? "",
@@ -9600,12 +9649,12 @@ async function chatRun(opts) {
           mode: mcpPlan?.abilities?.mode ?? effectiveMode,
           abilities: mcpPlan?.abilities ?? null,
           taskPlanEvent: chatTaskPlanSummary,
+          taskPlanOutcome: chatTaskPlanOutcomeSummary,
           elapsedMs: elapsed,
           ...((result.usage && typeof result.usage === "object") ? { usage: result.usage } : ((result.turnUsage && typeof result.turnUsage === "object") ? { usage: result.turnUsage } : {})),
           ...(opts.jsonExtra ?? {}),
         };
         console.log(JSON.stringify(out));
-        recordChatOutcome("success");
         return out;
       }
       say.log("");
@@ -9633,6 +9682,7 @@ async function chatRun(opts) {
         try {
           result = await session.turn(acp ? promptForHarness(line, sessionSystemPrompt, acpHarness, { inject: systemPromptPending }) : line);
           chatTurns += 1;
+          addChatTurnUsage(result);
           systemPromptPending = false;
         } catch (err) {
           const acpHint = acp ? acpMcpStartFailureHint(err, { harness: acpHarness, rows: packMcpRows }) : null;

@@ -4,11 +4,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   TASK_PLAN_EVENT_SCHEMA,
+  TASK_PLAN_OUTCOME_SCHEMA,
   buildTaskPlanEvent,
+  buildTaskPlanOutcomeEvent,
   candidateFromCapabilitySet,
   taskPlanEventId,
   taskPlanHash,
   validateTaskPlanDecision,
+  validateTaskPlanOutcome,
 } from "./task-plan.js";
 
 const capabilitySet = {
@@ -97,4 +100,44 @@ test("explicit candidates + selected decision are preserved", () => {
   assert.equal(event.decision.plan_id, "p_llm");
   assert.equal(event.decision.selector_source, "orchestrator");
   assert.deepEqual(validateTaskPlanDecision(event), []);
+});
+
+test("outcome builder normalizes optional segments and validates", () => {
+  const outcome = buildTaskPlanOutcomeEvent({
+    eventId: "tpe_001",
+    taskId: "task_001",
+    source: "facet.chat",
+    domain: "law-workbench",
+    occurredAt: "2027-01-02T00:00:00Z",
+    execution: { status: "passed", harness: "doubao", retries: 0, steps: [] },
+  });
+  assert.equal(outcome.schema, TASK_PLAN_OUTCOME_SCHEMA);
+  assert.equal(outcome.tenant_id, "default");
+  assert.equal(outcome.domain, "law-workbench");
+  assert.deepEqual(outcome.verification, {
+    verdict: "unknown",
+    verifier_refs: [],
+    failure_reasons: [],
+    label_source: "none",
+  });
+  assert.deepEqual(outcome.measurements, { latency_ms: 0, cost: 0, tokens: 0, tool_calls: 0 });
+  assert.deepEqual(outcome.attribution, { failure_class: "none" });
+  assert.deepEqual(validateTaskPlanOutcome(outcome), []);
+});
+
+test("outcome validator rejects malformed execution, verification and measurements", () => {
+  const base = buildTaskPlanOutcomeEvent({
+    eventId: "tpe_001",
+    taskId: "task_001",
+    execution: { status: "passed", harness: "doubao", retries: 0, steps: [] },
+  });
+
+  const badStatus = { ...base, execution: { status: "queued", harness: "doubao", retries: 0, steps: [] } };
+  assert.ok(validateTaskPlanOutcome(badStatus).some((e) => e.includes("execution.status")));
+
+  const badLabel = { ...base, verification: { verdict: "pass", verifier_refs: [], failure_reasons: [], label_source: "machine_self_eval" } };
+  assert.ok(validateTaskPlanOutcome(badLabel).some((e) => e.includes("label_source")));
+
+  const badMeasurements = { ...base, measurements: { latency_ms: -1, cost: 0, tokens: 0, tool_calls: 0 } };
+  assert.ok(validateTaskPlanOutcome(badMeasurements).some((e) => e.includes("measurements.latency_ms")));
 });

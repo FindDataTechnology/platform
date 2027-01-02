@@ -13,6 +13,7 @@ import {
   cmdActivate,
   cmdSync,
   sprintBusy,
+  shouldDeferRuntimeActivation,
   createLogger,
   diskStatus,
   evaluateDiskGuard,
@@ -796,6 +797,23 @@ test("sprintBusy：没有心跳文件 → 不挡同步（不能让缺文件变�
     const out = sprintBusy({ env: { FACET_DISPATCH_DIR: dir } });
     assert.equal(out.busy, false);
     assert.equal(out.reason, "no-heartbeat");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sprintBusy：phase=running 且 loop 活着（哪怕槽位暂空）也算忙，自动切版永不因超时强切", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "runtime-sprint-active-loop-"));
+  try {
+    const now = 1798840000000;
+    fs.writeFileSync(path.join(dir, "sprint.heartbeat"), JSON.stringify({
+      at: now - 1000, phase: "running", slotBudget: { running: 0 }, runners: [{ runId: "run-a", pid: 222 }],
+    }));
+    const state = sprintBusy({ env: { FACET_DISPATCH_DIR: dir }, now, isAlive: (pid) => pid === 222 });
+    assert.equal(state.busy, true, "loop 进程活着就不能切版，哪怕当前没占满槽位");
+    assert.equal(shouldDeferRuntimeActivation({ sprintState: state, flags: {} }), true);
+    assert.equal(shouldDeferRuntimeActivation({ sprintState: state, flags: { force: true } }), false, "只有显式 --force 才允许强切");
+    assert.equal(shouldDeferRuntimeActivation({ sprintState: { busy: false }, flags: {} }), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
